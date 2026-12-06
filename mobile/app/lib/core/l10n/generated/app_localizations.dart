@@ -98,10 +98,10 @@ abstract class AppLocalizations {
   /// **'SwarmBox'**
   String get appTitle;
 
-  /// Next to the box's name in the head of screen 04 when the box is the demo box, not a real one. Upper case, mono.
+  /// Next to the box's name in the head of screen 04 when the box is the demo box, not a real one. Sentence case, mono.
   ///
   /// In en, this message translates to:
-  /// **'DEMO'**
+  /// **'Demo'**
   String get demoBadge;
 
   /// The Back button's label for screen readers (an arrow, top left).
@@ -127,12 +127,6 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Settings'**
   String get settingsTitle;
-
-  /// The title of the screen for a link the app does not know.
-  ///
-  /// In en, this message translates to:
-  /// **'Nothing here'**
-  String get notFoundTitle;
 
   /// Next to the box's name in the head of screen 04 when an action waits for Allow.
   ///
@@ -314,10 +308,10 @@ abstract class AppLocalizations {
   /// **'This box has no sysop: install it in the box with swarmbox-addon install sysop.'**
   String get feedNoSysop;
 
-  /// Next to the box's name in the head of screen 04 when the app reads a real box through its Web Studio and cannot act on it yet. Upper case, mono.
+  /// Next to the box's name in the head of screen 04 when the app reads a real box through its Web Studio and cannot act on it yet. Sentence case, mono.
   ///
   /// In en, this message translates to:
-  /// **'READ-ONLY'**
+  /// **'Read-only'**
   String get readOnlyBadge;
 
   /// Said when Allow or Cancel is used on the read-only view of a real box.
@@ -335,7 +329,7 @@ abstract class AppLocalizations {
   /// The agent's state, large, at the top of its Lens.
   ///
   /// In en, this message translates to:
-  /// **'{status, select, working{Working} blocked{Blocked} done{Done} idle{Idle} error{Error} other{Unknown}}'**
+  /// **'{status, select, starting{Starting} stuck{Stuck?} working{Working} blocked{Blocked} done{Done} idle{Idle} error{Error} other{Unknown}}'**
   String lensState(String status);
 
   /// After the state in the Lens: how far it is and for how long.
@@ -611,7 +605,7 @@ abstract class AppLocalizations {
   /// Screen 04's head while the link is lost: when the box was last seen live. {time} is a time of day.
   ///
   /// In en, this message translates to:
-  /// **'offline since {time}'**
+  /// **'Offline since {time}'**
   String linkOfflineSince(DateTime time);
 
   /// Screen 04's head when something in front of the box (Cloudflare Access) asks for a login.
@@ -703,18 +697,6 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Read through the Web Studio, read-only.'**
   String get connectionStudioLine;
-
-  /// The button that tries to reach the box again.
-  ///
-  /// In en, this message translates to:
-  /// **'Try again'**
-  String get connectionTryAgain;
-
-  /// The button that tries to reach the box now, without waiting.
-  ///
-  /// In en, this message translates to:
-  /// **'Try now'**
-  String get connectionTryNow;
 
   /// A diagnostics row: the box's name.
   ///
@@ -1031,7 +1013,7 @@ abstract class AppLocalizations {
   /// What happened to a recording, in a line above the dock.
   ///
   /// In en, this message translates to:
-  /// **'{state, select, sent{Sent to the sysop} nothingHeard{Nothing heard: nothing was sent} noListener{Nobody is listening: the sysop is not running} busy{The sysop is busy: try again in a moment} busDown{The box\'s bus is down: nothing was sent} unavailable{This box has no voice service} tooShort{Recording was too short} discarded{Discarded} denied{SwarmBox cannot use the microphone} micError{The microphone could not start} failed{The recording could not be sent} other{Done}}'**
+  /// **'{state, select, sent{Sent to the sysop} sentToAgent{Typed into the agent\'s terminal} nothingHeard{Nothing heard: nothing was sent} noListener{Nobody is listening: the sysop is not running} busy{The sysop is busy: try again in a moment} busDown{The box\'s bus is down: nothing was sent} unavailable{This box has no voice service} noDirect{This box can\'t write speech down for an agent: speak through the sysop} tooShort{Too short: say a few words, then send} discarded{Discarded} denied{Microphone access is off for SwarmBox} noMicrophone{No microphone on this device} micError{The microphone could not start} failed{The recording could not be sent} other{Done}}'**
   String voiceOutcome(String state);
 
   /// After the microphone was refused: how to allow it.
@@ -1382,58 +1364,10 @@ abstract class AppLocalizations {
   /// **'New shell'**
   String get newShellTitle;
 
-  /// Label above the agent/shell picker in the New session sheet.
-  ///
-  /// In en, this message translates to:
-  /// **'Kind'**
-  String get newSessionKind;
-
-  /// Label above the repo/folder picker in the New session sheet.
-  ///
-  /// In en, this message translates to:
-  /// **'Repository / Folder'**
-  String get newSessionPlace;
-
-  /// Label above the subfolder picker in the New session sheet.
-  ///
-  /// In en, this message translates to:
-  /// **'Start in (subfolder & stack)'**
-  String get newSessionStartIn;
-
-  /// Chip that opens a custom subfolder path input.
-  ///
-  /// In en, this message translates to:
-  /// **'Other…'**
-  String get newSessionOther;
-
-  /// Placeholder for the custom subfolder path input.
-  ///
-  /// In en, this message translates to:
-  /// **'~/repo/subfolder'**
-  String get newSessionOtherHint;
-
-  /// Label above New worktree / Same folder in the New session sheet.
-  ///
-  /// In en, this message translates to:
-  /// **'Workspace'**
-  String get newSessionWorkspace;
-
-  /// Choice to isolate a new agent in its own git worktree.
-  ///
-  /// In en, this message translates to:
-  /// **'New worktree'**
-  String get newSessionNewWorktree;
-
-  /// Choice to open a new agent in the repository's main folder.
-  ///
-  /// In en, this message translates to:
-  /// **'Same folder'**
-  String get newSessionSameFolder;
-
   /// Label above the optional first prompt input in the New session sheet.
   ///
   /// In en, this message translates to:
-  /// **'First task (optional)'**
+  /// **'First task'**
   String get newSessionFirstTask;
 
   /// Placeholder for the optional first prompt input.
@@ -1451,14 +1385,8 @@ abstract class AppLocalizations {
   /// Primary CTA of the New session sheet for a shell.
   ///
   /// In en, this message translates to:
-  /// **'Open Shell in {place}'**
+  /// **'Open a shell in {place}'**
   String newSessionOpenShellInPlace(String place);
-
-  /// Option to start a session in the box user's home directory.
-  ///
-  /// In en, this message translates to:
-  /// **'~ (home)'**
-  String get newSessionHomeFolder;
 
   /// Header of the live terminal preview card inside an agent screen.
   ///
@@ -1466,47 +1394,11 @@ abstract class AppLocalizations {
   /// **'AGENT TERMINAL · live'**
   String get agentTerminalLabel;
 
-  /// Action on the live terminal preview card.
-  ///
-  /// In en, this message translates to:
-  /// **'Open terminal →'**
-  String get openTerminal;
-
   /// Placeholder of the direct input in a basic shell.
   ///
   /// In en, this message translates to:
   /// **'Run in shell (e.g. git status, ls)…'**
   String get basicShellPrompt;
-
-  /// Segmented toggle in the agent dock: talk through the sysop.
-  ///
-  /// In en, this message translates to:
-  /// **'SYSOP'**
-  String get modeSysop;
-
-  /// Segmented toggle in the agent dock: send directly to the agent's terminal.
-  ///
-  /// In en, this message translates to:
-  /// **'DIRECT'**
-  String get modeDirect;
-
-  /// Amber warning above the agent dock when DIRECT mode is selected.
-  ///
-  /// In en, this message translates to:
-  /// **'GOES STRAIGHT TO {agent}\'S TERMINAL, AS TYPED'**
-  String directModeWarn(String agent);
-
-  /// Placeholder in the agent dock when DIRECT mode is selected.
-  ///
-  /// In en, this message translates to:
-  /// **'Type into {agent}\'s terminal…'**
-  String typeIntoTerminal(String agent);
-
-  /// Placeholder in the agent dock when SYSOP mode is selected.
-  ///
-  /// In en, this message translates to:
-  /// **'Tell the sysop about {agent}…'**
-  String tellSysopAbout(String agent);
 
   /// Day divider in an agent's reading timeline.
   ///
@@ -1568,28 +1460,22 @@ abstract class AppLocalizations {
   /// **'{count, plural, =1{1 item needs you in Inbox.} other{{count} items need you in Inbox.}}'**
   String sysopNeedsAttention(int count);
 
-  /// Feedback shown when a new session request is sent through the sysop.
-  ///
-  /// In en, this message translates to:
-  /// **'Asked the sysop to open {kind} in {place}'**
-  String newSessionRequested(String kind, String place);
-
   /// Short mono tag for a plain shell row.
   ///
   /// In en, this message translates to:
   /// **'shell'**
   String get shellLabel;
 
-  /// The badge of a summary in an agent's timeline: why the sysop wrote it. Upper case, short.
+  /// The badge of a summary in an agent's timeline: why the sysop wrote it. Sentence case, short: a quiet word beside an icon.
   ///
   /// In en, this message translates to:
-  /// **'{cause, select, turn{TURN ENDED} done{DONE} blocked{BLOCKED} cwd{NEW FOLDER} asked{YOU ASKED} catchup{CATCH-UP} other{UPDATE}}'**
+  /// **'{cause, select, turn{Turn ended} done{Done} blocked{Blocked} cwd{New folder} asked{You asked} catchup{Catch-up} other{Update}}'**
   String timelinePill(String cause);
 
-  /// The badge of something the sysop did in this tab, in an agent's timeline. Upper case, short.
+  /// The badge of something the sysop did in this tab, in an agent's timeline. Sentence case, short: a quiet word beside an icon.
   ///
   /// In en, this message translates to:
-  /// **'{state, select, running{SYSOP · RUNNING} failed{SYSOP · FAILED} other{SYSOP}}'**
+  /// **'{state, select, running{Sysop · running} failed{Sysop · failed} other{Sysop}}'**
   String timelineStepPill(String state);
 
   /// Title of the card when an agent's own permission dialog (1. Yes / 3. No) is open in its terminal.
@@ -1609,12 +1495,6 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'More keys'**
   String get moreKeys;
-
-  /// Hides the keys of an agent's dialog.
-  ///
-  /// In en, this message translates to:
-  /// **'Fewer keys'**
-  String get fewerKeys;
 
   /// The sysop's catch-up in its chat, above the list of agents with a new summary.
   ///
@@ -1676,10 +1556,10 @@ abstract class AppLocalizations {
   /// **'Type to {agent}…'**
   String terminalTypeAgent(String agent);
 
-  /// Kicker above the Sysop operator deck on Home.
+  /// Header of the Sysop card on Home, beside its state dot: how many agents it watches. Sentence case, read aloud as is.
   ///
   /// In en, this message translates to:
-  /// **'OPERATOR · WATCHING {count}'**
+  /// **'{count, plural, =1{Watching 1 agent} other{Watching {count} agents}}'**
   String operatorWatching(int count);
 
   /// Section divider between the Sysop operator deck and repositories on Home.
@@ -1687,12 +1567,6 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'WORKSPACES'**
   String get workspacesLabel;
-
-  /// Footer CTA on the Sysop operator deck on Home.
-  ///
-  /// In en, this message translates to:
-  /// **'Open conversation →'**
-  String get openConversation;
 
   /// Tooltip for the header button that starts a fresh Sysop conversation.
   ///
@@ -1817,7 +1691,7 @@ abstract class AppLocalizations {
   /// Under Settings › Language: where the app's language is chosen on this device; the Studio has its own.
   ///
   /// In en, this message translates to:
-  /// **'{picker, select, ios{Chosen in the iPhone\'s Settings, as for any app.} android{Chosen in Android\'s App languages, as for any app.} other{On this device only.}} The box\'s own language is chosen in the Studio.'**
+  /// **'{picker, select, ios{Chosen in the iPhone\'s Settings, as for any app.} android{Chosen in Android\'s App languages, as for any app.} other{On this device only.}} The box\'s own languages are box settings, not this device\'s.'**
   String languageNote(String picker);
 
   /// Connection › Last problem: what went wrong last with the link. {detail} is the client's or the box's own technical words (not translated); /m/v1 is the protocol path.
@@ -1844,17 +1718,11 @@ abstract class AppLocalizations {
   /// **'Shell'**
   String get newSessionShell;
 
-  /// Settings › Appearance: the theme choice that follows the phone's own dark or light setting, beside Mocha and Latte (names, not translated). pt-BR: Sistema.
+  /// Settings › Appearance › Mode: the choice that follows the phone's own dark or light setting, beside Light and Dark. pt-BR: Sistema.
   ///
   /// In en, this message translates to:
   /// **'System'**
   String get appearanceSystem;
-
-  /// The note under Settings › Appearance. pt-BR: Sistema segue o modo claro ou escuro deste aparelho.
-  ///
-  /// In en, this message translates to:
-  /// **'System follows this device\'s dark or light mode.'**
-  String get appearanceSystemLine;
 
   /// In a web address's action sheet (a long press on it in the terminal): opens it in the browser view inside the app.
   ///
@@ -1927,24 +1795,6 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Could not open this link'**
   String get linkOpenFailed;
-
-  /// The Lens of a tab the box no longer has: under its last known name.
-  ///
-  /// In en, this message translates to:
-  /// **'This session has ended'**
-  String get closedTabEnded;
-
-  /// Under 'This session has ended' when the box keeps the session parked, to wake.
-  ///
-  /// In en, this message translates to:
-  /// **'It is parked: wake it to pick up where it left off.'**
-  String get closedTabParked;
-
-  /// Under 'This session has ended' when there is nothing to wake.
-  ///
-  /// In en, this message translates to:
-  /// **'Its tab closed on the box.'**
-  String get closedTabGone;
 
   /// Button: wakes the parked session of a closed tab and opens it.
   ///
@@ -2239,12 +2089,6 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'{range, select, day{Last 24 hours} week{Last 7 days} month{Last 30 days} other{All time}}'**
   String usageRangeLong(String range);
-
-  /// Segment of Usage's switch: count in US dollars.
-  ///
-  /// In en, this message translates to:
-  /// **'\$'**
-  String get usageMeasureCost;
 
   /// Segment of Usage's switch: count in tokens.
   ///
@@ -2621,7 +2465,7 @@ abstract class AppLocalizations {
   /// Under the viewer's error title: what the person can do.
   ///
   /// In en, this message translates to:
-  /// **'{problem, select, restricted{Keys, logins and the box\'s own settings stay on the box.} unsupported{Update the box to open files from the app.} unreachable{Pull down to try again.} other{Pull down to try again.}}'**
+  /// **'{problem, select, restricted{Keys, logins and the box\'s own settings stay on the box.} unsupported{Update the box to open files from the app.} notFound{It may have moved or been deleted.} unreachable{Pull down to try again.} other{Pull down to try again.}}'**
   String viewerProblemHint(String problem);
 
   /// Button of the viewer's error state.
@@ -2948,24 +2792,6 @@ abstract class AppLocalizations {
   /// **'{count, plural, =0{empty} =1{1 item} other{{count} items}}'**
   String folderItems(int count);
 
-  /// The folder browser's layout button, while it shows rows.
-  ///
-  /// In en, this message translates to:
-  /// **'Show as grid'**
-  String get folderShowGrid;
-
-  /// The folder browser's layout button, while it shows tiles.
-  ///
-  /// In en, this message translates to:
-  /// **'Show as list'**
-  String get folderShowList;
-
-  /// Read by screen readers for the folder browser's order control.
-  ///
-  /// In en, this message translates to:
-  /// **'Sort by'**
-  String get folderSortBy;
-
   /// A folder's entries ordered by name.
   ///
   /// In en, this message translates to:
@@ -2977,12 +2803,6 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Date'**
   String get folderSortDate;
-
-  /// The toggle that shows or hides dot files (.env, .github) in the folder browser.
-  ///
-  /// In en, this message translates to:
-  /// **'Hidden files'**
-  String get folderHidden;
 
   /// The button of a folder that holds only hidden files.
   ///
@@ -3272,6 +3092,60 @@ abstract class AppLocalizations {
   /// **'This device has no haptics.'**
   String get feedbackHapticsNone;
 
+  /// Screen reader label of home's skeleton while the app reads its paired boxes.
+  ///
+  /// In en, this message translates to:
+  /// **'Loading your box'**
+  String get homeStateLoading;
+
+  /// Home, on a box with no agents, shells or parked sessions: the empty state's title.
+  ///
+  /// In en, this message translates to:
+  /// **'No sessions yet'**
+  String get homeStateEmptyTitle;
+
+  /// Home's empty state: under the title, what to do next.
+  ///
+  /// In en, this message translates to:
+  /// **'Start an agent in one of your repositories, or tell the sysop what you want done.'**
+  String get homeStateEmptyBody;
+
+  /// Home's empty state: the second button, which opens the conversation with the sysop.
+  ///
+  /// In en, this message translates to:
+  /// **'Ask the sysop'**
+  String get homeStateAskSysop;
+
+  /// Home's banner while the link to the box is lost; the list under it is the last state, dimmed. {time} is when the box was last seen live.
+  ///
+  /// In en, this message translates to:
+  /// **'Offline since {time} · showing what the box last said'**
+  String homeStateOfflineSince(DateTime time);
+
+  /// Home's banner while the link is lost, when the app never saw the box live.
+  ///
+  /// In en, this message translates to:
+  /// **'Offline · showing what the box last said'**
+  String get homeStateOffline;
+
+  /// Home's banner, under the offline line, once the link has been lost for 10 seconds.
+  ///
+  /// In en, this message translates to:
+  /// **'Still trying. Check the box is running (swarmbox on the host) or your tunnel.'**
+  String get homeStateStuck;
+
+  /// Home's offline banner: the button that makes the link try again now.
+  ///
+  /// In en, this message translates to:
+  /// **'Retry'**
+  String get homeStateRetry;
+
+  /// Home's banner for 2 seconds after the link to the box came back.
+  ///
+  /// In en, this message translates to:
+  /// **'Back online'**
+  String get homeStateBack;
+
   /// Settings: the section for local notifications and the app icon badge.
   ///
   /// In en, this message translates to:
@@ -3289,12 +3163,6 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Off'**
   String get notifEnableValue;
-
-  /// Settings › Notifications: row that opens the OS notification settings when permission was denied.
-  ///
-  /// In en, this message translates to:
-  /// **'Notification settings'**
-  String get notifOpenSystemSettings;
 
   /// Settings › Notifications: trailing value when notifications are denied at the OS or browser level.
   ///
@@ -3341,19 +3209,19 @@ abstract class AppLocalizations {
   /// Settings › Notifications: footnote before permission is requested.
   ///
   /// In en, this message translates to:
-  /// **'Turn on notifications to hear when an agent blocks, a goal finishes or the sysop asks.'**
+  /// **'Allow notifications to hear when an agent blocks, a goal finishes or the sysop asks. Until then, none of these is sent.'**
   String get notifFootAsk;
 
   /// Settings › Notifications: footnote on mobile when system notification permission is denied.
   ///
   /// In en, this message translates to:
-  /// **'Notifications are turned off in system settings. Open them to allow SwarmBox.'**
+  /// **'Notifications are off for SwarmBox in the system\'s settings, so none of these is sent.'**
   String get notifFootDeniedSystem;
 
   /// Settings › Notifications: footnote on web when browser notification permission is denied.
   ///
   /// In en, this message translates to:
-  /// **'Notifications are blocked in this browser. Allow them from the address bar.'**
+  /// **'Notifications are blocked in this browser, so none of these is sent. Allow them from the address bar.'**
   String get notifFootDeniedWeb;
 
   /// Settings › Notifications: footnote when the platform has no notification API.
@@ -3409,6 +3277,2898 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'{box} · Sysop'**
   String notifSysopNoticeTitle(String box);
+
+  /// What an agent is doing, in a word beside its icon on its card (the Studio's agent axis): starting (loading its environment), working, blocked on you, error, stuck (working but silent too long), done (its answer waits), idle.
+  ///
+  /// In en, this message translates to:
+  /// **'{axis, select, starting{starting} working{working} blocked{blocked} error{error} stuck{stuck?} done{done} idle{idle} other{unknown}}'**
+  String cardAxis(String axis);
+
+  /// An agent's card while it works and says how far it is.
+  ///
+  /// In en, this message translates to:
+  /// **'working {progress}%'**
+  String cardWorkingProgress(int progress);
+
+  /// Beside an idle agent whose last turn left jobs running (a dev server): how many.
+  ///
+  /// In en, this message translates to:
+  /// **'{n, plural, =1{1 in background} other{{n} in background}}'**
+  String cardBackground(int n);
+
+  /// Where the work of a worktree stands, beside its icon (the Studio's work axis): files not committed, commits not merged into its base, a conflict with its base, everything already in its base.
+  ///
+  /// In en, this message translates to:
+  /// **'{kind, select, changed{{n} uncommitted} unmerged{{n} to merge} conflict{conflict} merged{in {base}} other{}}'**
+  String cardWork(String kind, int n, String base);
+
+  /// The one next step under a card that needs you; a tap does it (opens the dialog, the answer, the conflict).
+  ///
+  /// In en, this message translates to:
+  /// **'{step, select, answer{Answer it} readError{Read the error} readAnswer{Read the answer} resolve{Resolve the conflicts} other{Open it}}'**
+  String cardNext(String step);
+
+  /// Screen reader hint of a card's next-step line.
+  ///
+  /// In en, this message translates to:
+  /// **'Next step'**
+  String get cardNextHint;
+
+  /// Title of the sheet a tap on a card's 'stuck?' chip opens.
+  ///
+  /// In en, this message translates to:
+  /// **'Possibly stuck'**
+  String get cardStuckTitle;
+
+  /// Body of the stuck sheet: why the card says 'stuck?'.
+  ///
+  /// In en, this message translates to:
+  /// **'It is working, but has said nothing and shown no activity for {minutes} min. Nothing is done automatically: choose below what to do.'**
+  String cardStuckBody(int minutes);
+
+  /// Under the Detected section when the box supports managing previews: how to share a server.
+  ///
+  /// In en, this message translates to:
+  /// **'Servers listening in a repository of the box. Swipe right or tap one to share it.'**
+  String get previewsDetectedNoteManage;
+
+  /// Action on a detected server: shares its port as a preview with a public address.
+  ///
+  /// In en, this message translates to:
+  /// **'Share as a preview'**
+  String get previewsShareServer;
+
+  /// Destructive action on a shared preview: stops sharing its port.
+  ///
+  /// In en, this message translates to:
+  /// **'Stop sharing'**
+  String get previewsStopSharing;
+
+  /// Title of the confirm dialog before stopping a live shared preview.
+  ///
+  /// In en, this message translates to:
+  /// **'Stop sharing {name}?'**
+  String previewsStopConfirmTitle(String name);
+
+  /// Body of the confirm dialog before stopping a live shared preview.
+  ///
+  /// In en, this message translates to:
+  /// **':{port} stops being reachable at its public address. Its server keeps running.'**
+  String previewsStopConfirmBody(int port);
+
+  /// Snackbar after sharing a detected port as a preview.
+  ///
+  /// In en, this message translates to:
+  /// **'Port {port} is now shared.'**
+  String previewsSharedDone(int port);
+
+  /// Snackbar after removing a down preview (paired with Undo).
+  ///
+  /// In en, this message translates to:
+  /// **'Stopped sharing :{port}'**
+  String previewsStoppedDone(int port);
+
+  /// Snackbar action to re-share a down preview that was just removed.
+  ///
+  /// In en, this message translates to:
+  /// **'Undo'**
+  String get previewsUndo;
+
+  /// Footer button under Shared previews when one or more shared previews are down.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{Remove 1 down preview} other{Remove {count} down previews}}'**
+  String previewsRemoveDownButton(int count);
+
+  /// Title of the confirm dialog before pruning down previews.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{Remove 1 down preview?} other{Remove {count} down previews?}}'**
+  String previewsPruneConfirmTitle(int count);
+
+  /// Body of the prune confirm dialog listing the down previews' names and ports.
+  ///
+  /// In en, this message translates to:
+  /// **'Stop sharing ports nothing listens on anymore:\n\n{list}'**
+  String previewsPruneConfirmBody(String list);
+
+  /// Destructive confirm button for pruning down previews.
+  ///
+  /// In en, this message translates to:
+  /// **'Remove'**
+  String get previewsPruneConfirmAction;
+
+  /// Snackbar after pruning down previews.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{Removed 1 down preview} other{Removed {count} down previews}}'**
+  String previewsPrunedDone(int count);
+
+  /// Reason under a disabled preview write when the box lacks previews.manage.
+  ///
+  /// In en, this message translates to:
+  /// **'Update the box to manage previews here'**
+  String get previewsUnableNoCapability;
+
+  /// Reason under a disabled preview write when the link to the box is not live.
+  ///
+  /// In en, this message translates to:
+  /// **'Waiting for the box connection'**
+  String get previewsUnableNotLive;
+
+  /// Fallback error message when sharing a port fails without a box message.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not share :{port}'**
+  String previewsShareFailed(int port);
+
+  /// Fallback error message when stopping a preview fails without a box message.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not stop sharing :{port}'**
+  String previewsStopFailed(int port);
+
+  /// Fallback error message when pruning down previews fails without a box message.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not remove down previews'**
+  String get previewsPruneFailed;
+
+  /// An agent's action: close its terminal and keep its conversation to wake later (a swipe button and a sheet item).
+  ///
+  /// In en, this message translates to:
+  /// **'Park'**
+  String get parkAction;
+
+  /// Under Park in an agent's actions sheet: what parking does.
+  ///
+  /// In en, this message translates to:
+  /// **'Closes the terminal and keeps the conversation to wake later.'**
+  String get parkActionLine;
+
+  /// Title of the confirm before parking an agent that is working.
+  ///
+  /// In en, this message translates to:
+  /// **'Park {title}?'**
+  String parkConfirmTitle(String title);
+
+  /// Body of the confirm before parking a working agent.
+  ///
+  /// In en, this message translates to:
+  /// **'It is working: parking stops it mid-task. Its conversation is kept, to wake later.'**
+  String get parkConfirmBody;
+
+  /// Snackbar after an agent was parked.
+  ///
+  /// In en, this message translates to:
+  /// **'Parked {title}'**
+  String parkDone(String title);
+
+  /// Snackbar action after parking: wakes the session again.
+  ///
+  /// In en, this message translates to:
+  /// **'Undo'**
+  String get parkUndo;
+
+  /// A parked session's action: open its tab again with its conversation (swipe button and sheet item).
+  ///
+  /// In en, this message translates to:
+  /// **'Wake'**
+  String get parkWake;
+
+  /// A parked session's action: give it another name.
+  ///
+  /// In en, this message translates to:
+  /// **'Rename'**
+  String get parkRename;
+
+  /// Title of the sheet that renames a parked session.
+  ///
+  /// In en, this message translates to:
+  /// **'Rename the parked session'**
+  String get parkRenameTitle;
+
+  /// A parked session's destructive action: remove it for good (swipe button, sheet item, confirm button).
+  ///
+  /// In en, this message translates to:
+  /// **'Forget'**
+  String get parkForget;
+
+  /// Title of the destructive confirm before forgetting a parked session.
+  ///
+  /// In en, this message translates to:
+  /// **'Forget {title}?'**
+  String parkForgetTitle(String title);
+
+  /// Body of the confirm before forgetting a parked session: what is lost.
+  ///
+  /// In en, this message translates to:
+  /// **'The conversation can\'t be woken again.'**
+  String get parkForgetBody;
+
+  /// Snackbar after a parked session was forgotten.
+  ///
+  /// In en, this message translates to:
+  /// **'Forgot {title}'**
+  String parkForgot(String title);
+
+  /// Under Rename and Forget of a parked session, dimmed, when the box is too old to do them.
+  ///
+  /// In en, this message translates to:
+  /// **'This box can\'t change parked sessions.'**
+  String get parkUnsupported;
+
+  /// Connect's secondary button: opens the demo box that lives in the app.
+  ///
+  /// In en, this message translates to:
+  /// **'Try the demo box'**
+  String get onboardingTryDemo;
+
+  /// The capsule above home's dock while the demo box is shown; a tap opens Connect.
+  ///
+  /// In en, this message translates to:
+  /// **'Demo · Connect your box'**
+  String get onboardingDemoCapsule;
+
+  /// Screen-reader hint of the demo capsule.
+  ///
+  /// In en, this message translates to:
+  /// **'Opens Connect, to pair this phone with your own box'**
+  String get onboardingDemoCapsuleHint;
+
+  /// The welcome pager's button that ends it at once.
+  ///
+  /// In en, this message translates to:
+  /// **'Skip'**
+  String get onboardingSkip;
+
+  /// The welcome pager's button to the next page.
+  ///
+  /// In en, this message translates to:
+  /// **'Continue'**
+  String get onboardingContinue;
+
+  /// The welcome pager's button on its last page.
+  ///
+  /// In en, this message translates to:
+  /// **'Get started'**
+  String get onboardingStart;
+
+  /// Screen-reader label of the welcome pager's dots.
+  ///
+  /// In en, this message translates to:
+  /// **'Page {page} of {count}'**
+  String onboardingPage(int page, int count);
+
+  /// Welcome page 1 title.
+  ///
+  /// In en, this message translates to:
+  /// **'The sysop is home'**
+  String get onboardingHomeTitle;
+
+  /// Welcome page 1 body.
+  ///
+  /// In en, this message translates to:
+  /// **'One agent looks after the box for you. Tell it what you want: it starts the agents, follows them and tells you what changed.'**
+  String get onboardingHomeBody;
+
+  /// Welcome page 2 title.
+  ///
+  /// In en, this message translates to:
+  /// **'Approvals in your hand'**
+  String get onboardingApprovalsTitle;
+
+  /// Welcome page 2 body.
+  ///
+  /// In en, this message translates to:
+  /// **'When an agent wants to run something risky, it waits for you. Press and hold to allow; a tap never does.'**
+  String get onboardingApprovalsBody;
+
+  /// Welcome page 3 title.
+  ///
+  /// In en, this message translates to:
+  /// **'Speak to your box'**
+  String get onboardingSpeakTitle;
+
+  /// Welcome page 3 body.
+  ///
+  /// In en, this message translates to:
+  /// **'Hold Speak and say what you want. The sysop hears you and gets to work.'**
+  String get onboardingSpeakBody;
+
+  /// One-time tip on home, the first time it shows an agent.
+  ///
+  /// In en, this message translates to:
+  /// **'Hold an agent to point the sysop at it'**
+  String get onboardingTipHoldToPoint;
+
+  /// One-time tip above the first held approval.
+  ///
+  /// In en, this message translates to:
+  /// **'Press and hold to allow'**
+  String get onboardingTipHoldToAllow;
+
+  /// The close button of a tip, for screen readers.
+  ///
+  /// In en, this message translates to:
+  /// **'Dismiss tip'**
+  String get onboardingTipDismiss;
+
+  /// Settings section header.
+  ///
+  /// In en, this message translates to:
+  /// **'Help'**
+  String get onboardingHelpSection;
+
+  /// Settings › Help row: opens the welcome pager.
+  ///
+  /// In en, this message translates to:
+  /// **'Show the welcome again'**
+  String get onboardingShowWelcome;
+
+  /// Settings › Help row: every tip shows again.
+  ///
+  /// In en, this message translates to:
+  /// **'Reset tips'**
+  String get onboardingResetTips;
+
+  /// Shown after Reset tips.
+  ///
+  /// In en, this message translates to:
+  /// **'The tips will show again, once each'**
+  String get onboardingTipsReset;
+
+  /// Settings › Help row, in the demo: back to Connect or the paired box.
+  ///
+  /// In en, this message translates to:
+  /// **'Leave the demo'**
+  String get onboardingLeaveDemo;
+
+  /// Settings › Help footer.
+  ///
+  /// In en, this message translates to:
+  /// **'Each tip shows once, where it helps.'**
+  String get onboardingHelpLine;
+
+  /// Screen-reader label of a text field's counter, matching the visible count/max.
+  ///
+  /// In en, this message translates to:
+  /// **'{count} of {max} characters'**
+  String onboardingCounter(int count, int max);
+
+  /// Tablet two-pane layout: the title of the right side when nothing is open in it yet.
+  ///
+  /// In en, this message translates to:
+  /// **'Nothing open'**
+  String get twoPaneEmptyTitle;
+
+  /// Tablet two-pane layout: what to do when nothing is open on the right; home's list is on the left.
+  ///
+  /// In en, this message translates to:
+  /// **'Tap an agent, the sysop or the box on the left, and it opens here.'**
+  String get twoPaneEmptyBody;
+
+  /// Settings › This box: the head of the group of the box's own settings (languages, default agent, new sessions).
+  ///
+  /// In en, this message translates to:
+  /// **'BOX SETTINGS'**
+  String get boxSettingsHead;
+
+  /// Settings › This box: the row and screen title of the language the box writes to agents in.
+  ///
+  /// In en, this message translates to:
+  /// **'Agents\' language'**
+  String get boxSettingsAgentLanguage;
+
+  /// Settings › This box: the row and screen title of the language of the Web Studio's words.
+  ///
+  /// In en, this message translates to:
+  /// **'Interface language'**
+  String get boxSettingsUiLanguage;
+
+  /// Settings › This box: the row and screen title of the agent a new session starts with.
+  ///
+  /// In en, this message translates to:
+  /// **'Default agent'**
+  String get boxSettingsDefaultAgent;
+
+  /// Settings › This box: the row and screen title of where a new session in a repository works.
+  ///
+  /// In en, this message translates to:
+  /// **'New sessions in'**
+  String get boxSettingsNewSessions;
+
+  /// Agents' language choice: follow the interface language.
+  ///
+  /// In en, this message translates to:
+  /// **'Same as the interface'**
+  String get boxSettingsAgentAuto;
+
+  /// Interface language choice: each device shows its own language.
+  ///
+  /// In en, this message translates to:
+  /// **'Each device\'s own'**
+  String get boxSettingsUiAuto;
+
+  /// New sessions choice: ask whether to use a worktree each time.
+  ///
+  /// In en, this message translates to:
+  /// **'Ask each time'**
+  String get boxSettingsAsk;
+
+  /// New sessions choice: each new session gets its own worktree.
+  ///
+  /// In en, this message translates to:
+  /// **'A new worktree'**
+  String get boxSettingsWorktree;
+
+  /// New sessions choice: a new session works in the repository's own folder.
+  ///
+  /// In en, this message translates to:
+  /// **'The same folder'**
+  String get boxSettingsSameFolder;
+
+  /// Detail under Ask each time.
+  ///
+  /// In en, this message translates to:
+  /// **'Choose when you open one'**
+  String get boxSettingsAskDetail;
+
+  /// Detail under A new worktree.
+  ///
+  /// In en, this message translates to:
+  /// **'Its own branch and folder; main stays clean'**
+  String get boxSettingsWorktreeDetail;
+
+  /// Detail under The same folder.
+  ///
+  /// In en, this message translates to:
+  /// **'Works in the repository\'s folder'**
+  String get boxSettingsSameFolderDetail;
+
+  /// Footer of the Agents' language list.
+  ///
+  /// In en, this message translates to:
+  /// **'What SwarmBox writes to agents in: its prompts and the sysop\'s words to them. Code, commits and docs keep the project\'s own language.'**
+  String get boxSettingsAgentLanguageFoot;
+
+  /// Footer of the Interface language list.
+  ///
+  /// In en, this message translates to:
+  /// **'The Web Studio\'s words on every computer that opens it. This app keeps its own language.'**
+  String get boxSettingsUiLanguageFoot;
+
+  /// Footer of the Default agent list.
+  ///
+  /// In en, this message translates to:
+  /// **'The agent a new session starts with: here, in the Studio and for the sysop.'**
+  String get boxSettingsDefaultAgentFoot;
+
+  /// Footer of the New sessions list.
+  ///
+  /// In en, this message translates to:
+  /// **'Where an agent opened in a repository works.'**
+  String get boxSettingsNewSessionsFoot;
+
+  /// Default agent row value when the box has no agent installed.
+  ///
+  /// In en, this message translates to:
+  /// **'No agent installed'**
+  String get boxSettingsNoAgents;
+
+  /// Footer under the box settings group.
+  ///
+  /// In en, this message translates to:
+  /// **'Changes apply to the whole box, for every device.'**
+  String get boxSettingsFoot;
+
+  /// Row shown when GET /box/settings failed; tapping it tries again.
+  ///
+  /// In en, this message translates to:
+  /// **'Couldn\'t read the box\'s settings'**
+  String get boxSettingsLoadFailed;
+
+  /// Value of the failed-load row: tapping retries.
+  ///
+  /// In en, this message translates to:
+  /// **'Try again'**
+  String get boxSettingsTryAgain;
+
+  /// Settings › This box: the head of the read-only facts (version, image, commit, counts).
+  ///
+  /// In en, this message translates to:
+  /// **'ABOUT THIS BOX'**
+  String get boxSettingsFactsHead;
+
+  /// Fact row: the box's version.
+  ///
+  /// In en, this message translates to:
+  /// **'Version'**
+  String get boxSettingsVersion;
+
+  /// Fact row: the container image the box runs.
+  ///
+  /// In en, this message translates to:
+  /// **'Image'**
+  String get boxSettingsImage;
+
+  /// Fact row: the commit the image was built from.
+  ///
+  /// In en, this message translates to:
+  /// **'Commit'**
+  String get boxSettingsCommit;
+
+  /// Fact row: the voice addon's speech-to-text model.
+  ///
+  /// In en, this message translates to:
+  /// **'Voice model'**
+  String get boxSettingsVoiceModel;
+
+  /// Fact row: how many packages are installed for the whole box.
+  ///
+  /// In en, this message translates to:
+  /// **'Packages'**
+  String get boxSettingsPackages;
+
+  /// Fact row: how many local models are downloaded.
+  ///
+  /// In en, this message translates to:
+  /// **'Local models'**
+  String get boxSettingsLocalModels;
+
+  /// Fact row: how many addons are installed.
+  ///
+  /// In en, this message translates to:
+  /// **'Addons'**
+  String get boxSettingsAddons;
+
+  /// Footer of the facts group: long press copies.
+  ///
+  /// In en, this message translates to:
+  /// **'Touch and hold the version, image or commit to copy it.'**
+  String get boxSettingsFactsFoot;
+
+  /// Brief message after a fact was copied by a long press.
+  ///
+  /// In en, this message translates to:
+  /// **'Copied'**
+  String get boxSettingsCopied;
+
+  /// Escape-hatch row that opens the box's Web Studio in the in-app browser view.
+  ///
+  /// In en, this message translates to:
+  /// **'More in the Web Studio'**
+  String get boxSettingsMoreInStudio;
+
+  /// Footer of the escape-hatch row.
+  ///
+  /// In en, this message translates to:
+  /// **'Jobs, stacks, packages, addons and local models open in the Studio, inside the app.'**
+  String get boxSettingsMoreFoot;
+
+  /// Brief message when the in-app browser could not open the Studio.
+  ///
+  /// In en, this message translates to:
+  /// **'Couldn\'t open the Web Studio'**
+  String get boxSettingsOpenFailed;
+
+  /// Settings › Help: the row that lists the hardware keyboard's shortcuts.
+  ///
+  /// In en, this message translates to:
+  /// **'Keyboard shortcuts'**
+  String get shortcutsRow;
+
+  /// Title of the sheet listing the hardware keyboard's shortcuts.
+  ///
+  /// In en, this message translates to:
+  /// **'Keyboard shortcuts'**
+  String get shortcutsTitle;
+
+  /// Keyboard shortcut: focus home's search field.
+  ///
+  /// In en, this message translates to:
+  /// **'Search'**
+  String get shortcutsSearch;
+
+  /// Keyboard shortcut: open the New session sheet.
+  ///
+  /// In en, this message translates to:
+  /// **'New session'**
+  String get shortcutsNewSession;
+
+  /// Keyboard shortcut: open the agent at that place on home (Cmd+1 … Cmd+9).
+  ///
+  /// In en, this message translates to:
+  /// **'Open agent 1 to 9'**
+  String get shortcutsAgent;
+
+  /// Keyboard shortcut: open Settings.
+  ///
+  /// In en, this message translates to:
+  /// **'Settings'**
+  String get shortcutsSettings;
+
+  /// Keyboard shortcut (Esc): go back, or close the sheet on top.
+  ///
+  /// In en, this message translates to:
+  /// **'Back, or close the sheet'**
+  String get shortcutsBack;
+
+  /// Keyboard shortcut (arrow keys): move the selection in a list.
+  ///
+  /// In en, this message translates to:
+  /// **'Move through a list'**
+  String get shortcutsMove;
+
+  /// Keyboard shortcut (Return): open the selected row.
+  ///
+  /// In en, this message translates to:
+  /// **'Open the selection'**
+  String get shortcutsOpen;
+
+  /// Keyboard shortcut: open this list of shortcuts.
+  ///
+  /// In en, this message translates to:
+  /// **'Show these shortcuts'**
+  String get shortcutsHelp;
+
+  /// The Control key's name on a key cap, on Android and PC keyboards.
+  ///
+  /// In en, this message translates to:
+  /// **'Ctrl'**
+  String get shortcutsCtrl;
+
+  /// The Meta (Windows or Search) key's name, on Android and PC keyboards.
+  ///
+  /// In en, this message translates to:
+  /// **'Meta'**
+  String get shortcutsMeta;
+
+  /// Under the shortcuts list: the terminal takes the keys; command is the key the app's shortcuts use there (⌘ or Meta).
+  ///
+  /// In en, this message translates to:
+  /// **'In the terminal every key goes to the program, Esc and Ctrl included. Shortcuts with {command} still work there.'**
+  String shortcutsTerminalNote(String command);
+
+  /// Worktree screen chip: its commits not in its base.
+  ///
+  /// In en, this message translates to:
+  /// **'{count} ahead'**
+  String wtAhead(int count);
+
+  /// Worktree screen chip: commits of its base it does not have.
+  ///
+  /// In en, this message translates to:
+  /// **'{count} behind'**
+  String wtBehind(int count);
+
+  /// Worktree screen chip: files changed but not committed in it.
+  ///
+  /// In en, this message translates to:
+  /// **'{count} changed'**
+  String wtChanged(int count);
+
+  /// Worktree screen chip: a merge into its base would conflict.
+  ///
+  /// In en, this message translates to:
+  /// **'conflict'**
+  String get wtConflictChip;
+
+  /// Worktree screen chip: its changes are already in its base.
+  ///
+  /// In en, this message translates to:
+  /// **'already in {base}'**
+  String wtLandedChip(String base);
+
+  /// A worktree whose HEAD is detached: its name.
+  ///
+  /// In en, this message translates to:
+  /// **'detached at {head}'**
+  String wtDetached(String head);
+
+  /// Worktree screen: head of the list of its commits.
+  ///
+  /// In en, this message translates to:
+  /// **'Commits'**
+  String get wtCommits;
+
+  /// Worktree screen: under the commits when the box sent only the newest.
+  ///
+  /// In en, this message translates to:
+  /// **'{shown} of {total} commits shown'**
+  String wtCommitsMore(int shown, int total);
+
+  /// Worktree screen: the commits list is empty.
+  ///
+  /// In en, this message translates to:
+  /// **'No commits of its own yet'**
+  String get wtNoCommits;
+
+  /// Screen reader: one commit row.
+  ///
+  /// In en, this message translates to:
+  /// **'{subject}, commit {sha} by {author}, {when}'**
+  String wtCommitSpoken(String subject, String sha, String author, String when);
+
+  /// Worktree screen: head of the changed files, with the lines added and removed in all.
+  ///
+  /// In en, this message translates to:
+  /// **'Changed files · +{added} −{deleted}'**
+  String wtFilesHead(int added, int deleted);
+
+  /// Worktree screen: under the files when the box sent only the first 100.
+  ///
+  /// In en, this message translates to:
+  /// **'{shown} of {total} files shown'**
+  String wtFilesMore(int shown, int total);
+
+  /// Worktree screen: the changed files list is empty.
+  ///
+  /// In en, this message translates to:
+  /// **'No changes against {base}'**
+  String wtNoFiles(String base);
+
+  /// Worktree screen: under the files when it has uncommitted changes.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{1 file is not committed yet: a merge brings in only commits.} other{{count} files are not committed yet: a merge brings in only commits.}}'**
+  String wtUncommittedNote(int count);
+
+  /// Screen reader: one changed file row; change is how it changed.
+  ///
+  /// In en, this message translates to:
+  /// **'{path}, {change, select, added{added} modified{modified} deleted{deleted} renamed{renamed} copied{copied} typeChanged{type changed} other{changed}}, {added} lines added, {deleted} removed'**
+  String wtFileSpoken(String path, String change, int added, int deleted);
+
+  /// Worktree screen: head of the repository main checkout section (what Merge writes into and Push sends).
+  ///
+  /// In en, this message translates to:
+  /// **'Main checkout'**
+  String get wtMain;
+
+  /// Worktree screen: what the main checkout would push (its upstream is in the row title).
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =0{Up to date} =1{1 commit to push} other{{count} commits to push}}'**
+  String wtMainToPush(int count);
+
+  /// Worktree screen: the main checkout has no upstream.
+  ///
+  /// In en, this message translates to:
+  /// **'No upstream to push to yet'**
+  String get wtMainNoUpstream;
+
+  /// Worktree screen: the main checkout has uncommitted changes.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{1 file not committed} other{{count} files not committed}}'**
+  String wtMainDirty(int count);
+
+  /// Button: push the repository main checkout to its upstream.
+  ///
+  /// In en, this message translates to:
+  /// **'Push'**
+  String get wtPush;
+
+  /// A push is running.
+  ///
+  /// In en, this message translates to:
+  /// **'Pushing…'**
+  String get wtPushing;
+
+  /// A push ended well.
+  ///
+  /// In en, this message translates to:
+  /// **'Pushed'**
+  String get wtPushed;
+
+  /// A push failed.
+  ///
+  /// In en, this message translates to:
+  /// **'Push failed'**
+  String get wtPushFailed;
+
+  /// Title of the push progress sheet.
+  ///
+  /// In en, this message translates to:
+  /// **'Push {branch} to {upstream}'**
+  String wtPushTitle(String branch, String upstream);
+
+  /// Push sheet: the step where the pre-push hook runs.
+  ///
+  /// In en, this message translates to:
+  /// **'Run the {hook} hook'**
+  String wtPushStepHook(String hook);
+
+  /// Push sheet: the step where git sends the commits.
+  ///
+  /// In en, this message translates to:
+  /// **'Send to {upstream}'**
+  String wtPushStepSend(String upstream);
+
+  /// Push sheet: the last step, once pushed.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =0{Pushed} =1{Pushed 1 commit} other{Pushed {count} commits}}'**
+  String wtPushStepDone(int count);
+
+  /// Push sheet: how long it has been running, in seconds.
+  ///
+  /// In en, this message translates to:
+  /// **'{seconds} s'**
+  String wtPushElapsed(int seconds);
+
+  /// Push sheet: head of the output tail.
+  ///
+  /// In en, this message translates to:
+  /// **'Output'**
+  String get wtPushOutput;
+
+  /// Push sheet: under the steps while it runs.
+  ///
+  /// In en, this message translates to:
+  /// **'It goes on if you close this; you are told how it ends.'**
+  String get wtPushBackground;
+
+  /// Push sheet button while it runs: close the sheet, the push goes on.
+  ///
+  /// In en, this message translates to:
+  /// **'Hide'**
+  String get wtPushHide;
+
+  /// Push sheet button once it ended.
+  ///
+  /// In en, this message translates to:
+  /// **'Done'**
+  String get wtPushDone;
+
+  /// Notification title: a push ended well while the app was in the background.
+  ///
+  /// In en, this message translates to:
+  /// **'Pushed {branch}'**
+  String wtPushNoticePushed(String branch);
+
+  /// Notification body of a push that ended well.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =0{{upstream} is up to date} =1{1 commit sent to {upstream}} other{{count} commits sent to {upstream}}}'**
+  String wtPushNoticePushedBody(int count, String upstream);
+
+  /// Notification title: a push failed while the app was in the background.
+  ///
+  /// In en, this message translates to:
+  /// **'Push of {branch} failed'**
+  String wtPushNoticeFailed(String branch);
+
+  /// Notification body of a failed push, when the box gave no reason.
+  ///
+  /// In en, this message translates to:
+  /// **'Open the worktree to see its output'**
+  String get wtPushNoticeFailedBody;
+
+  /// Worktree screen primary button.
+  ///
+  /// In en, this message translates to:
+  /// **'Merge into {base}'**
+  String wtMergeInto(String base);
+
+  /// Worktree screen primary button when a merge would conflict: hands the conflict to the sysop.
+  ///
+  /// In en, this message translates to:
+  /// **'Resolve with the Sysop'**
+  String get wtResolveSysop;
+
+  /// Worktree screen, above the bottom: why Merge is not offered.
+  ///
+  /// In en, this message translates to:
+  /// **'{reason, select, nothingToMerge{Nothing to merge yet: no commits of its own.} landed{Its changes are already in {base}.} mainDirty{{base} has uncommitted changes: commit them first.} baseMissing{{base} no longer exists.} detachedHead{Its HEAD is detached: there is no branch to merge.} baseElsewhere{{base} is checked out in another worktree.} other{The box will not merge it now.}}'**
+  String wtNoMergeWhy(String reason, String base);
+
+  /// Worktree screen: the conflict card title.
+  ///
+  /// In en, this message translates to:
+  /// **'A merge into {base} would conflict'**
+  String wtConflictTitle(String base);
+
+  /// Worktree screen: under the conflict card title, before the files.
+  ///
+  /// In en, this message translates to:
+  /// **'Nothing was changed. The Sysop can resolve it in the worktree.'**
+  String get wtConflictBody;
+
+  /// Title of the merge options sheet.
+  ///
+  /// In en, this message translates to:
+  /// **'Merge {branch} into {base}'**
+  String wtMergeSheetTitle(String branch, String base);
+
+  /// Merge sheet: what goes into the base.
+  ///
+  /// In en, this message translates to:
+  /// **'{commits, plural, =1{1 commit} other{{commits} commits}} · {files, plural, =1{1 file} other{{files} files}}'**
+  String wtMergeSummary(int commits, int files);
+
+  /// Merge sheet switch: merge as one commit.
+  ///
+  /// In en, this message translates to:
+  /// **'Squash'**
+  String get wtSquash;
+
+  /// Merge sheet: under the Squash switch.
+  ///
+  /// In en, this message translates to:
+  /// **'As one commit in {base}'**
+  String wtSquashHint(String base);
+
+  /// Merge sheet switch: delete the worktree and its branch after the merge.
+  ///
+  /// In en, this message translates to:
+  /// **'Close & remove'**
+  String get wtCloseRemove;
+
+  /// Merge sheet: under the Close & remove switch.
+  ///
+  /// In en, this message translates to:
+  /// **'Delete the worktree and its branch after the merge'**
+  String get wtCloseRemoveHint;
+
+  /// Merge sheet: under the Close & remove switch when the worktree has uncommitted files (the switch is off and disabled).
+  ///
+  /// In en, this message translates to:
+  /// **'Off: its uncommitted files would be lost'**
+  String get wtCloseRemoveDirty;
+
+  /// Merge sheet: the button that merges.
+  ///
+  /// In en, this message translates to:
+  /// **'Merge'**
+  String get wtMergeButton;
+
+  /// Confirm after the merge sheet when Close & remove is on.
+  ///
+  /// In en, this message translates to:
+  /// **'Merge and remove {branch}?'**
+  String wtMergeConfirmTitle(String branch);
+
+  /// Body of the merge-and-remove confirm.
+  ///
+  /// In en, this message translates to:
+  /// **'Its commits go into {base}; then the worktree and the branch {branch} are deleted.'**
+  String wtMergeConfirmBody(String base, String branch);
+
+  /// The confirm button of the merge-and-remove confirm.
+  ///
+  /// In en, this message translates to:
+  /// **'Merge and remove'**
+  String get wtMergeConfirmOk;
+
+  /// Said briefly after a merge that also removed the worktree.
+  ///
+  /// In en, this message translates to:
+  /// **'Merged {branch} into {base} and removed it'**
+  String wtMergedRemoved(String branch, String base);
+
+  /// Worktree screen: the trailing menu button (sync, push, remove).
+  ///
+  /// In en, this message translates to:
+  /// **'More'**
+  String get wtMore;
+
+  /// Worktree screen menu: bring the base new commits in.
+  ///
+  /// In en, this message translates to:
+  /// **'Sync with {base}'**
+  String wtSync(String base);
+
+  /// Title of the sync choices.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =0{{base} has nothing new} =1{Bring 1 new commit of {base} in} other{Bring {count} new commits of {base} in}}'**
+  String wtSyncTitle(int count, String base);
+
+  /// Sync choice: by a merge.
+  ///
+  /// In en, this message translates to:
+  /// **'Merge {base} in'**
+  String wtSyncMerge(String base);
+
+  /// Sync choice: by a rebase.
+  ///
+  /// In en, this message translates to:
+  /// **'Rebase onto {base}'**
+  String wtSyncRebase(String base);
+
+  /// Said briefly after a sync.
+  ///
+  /// In en, this message translates to:
+  /// **'Synced with {base}'**
+  String wtSynced(String base);
+
+  /// Dialog title when bringing the base in would conflict.
+  ///
+  /// In en, this message translates to:
+  /// **'Sync stopped: conflicts'**
+  String get wtSyncConflictTitle;
+
+  /// Dialog body when a sync would conflict (the files follow).
+  ///
+  /// In en, this message translates to:
+  /// **'Bringing {base} in would conflict; nothing was changed.'**
+  String wtSyncConflictBody(String base);
+
+  /// The goal sent to the sysop after a sync conflict, in the app language.
+  ///
+  /// In en, this message translates to:
+  /// **'Bring {base} into the worktree {branch} and resolve its conflicts ({files})'**
+  String wtSyncConflictGoal(String base, String branch, String files);
+
+  /// Worktree screen menu: push the main checkout.
+  ///
+  /// In en, this message translates to:
+  /// **'Push {branch}'**
+  String wtPushMain(String branch);
+
+  /// Worktree screen: menu item and row that delete the worktree.
+  ///
+  /// In en, this message translates to:
+  /// **'Remove worktree'**
+  String get wtRemove;
+
+  /// Destructive confirm title.
+  ///
+  /// In en, this message translates to:
+  /// **'Remove {branch}?'**
+  String wtRemoveTitle(String branch);
+
+  /// Destructive confirm body when work is lost; what lists it.
+  ///
+  /// In en, this message translates to:
+  /// **'Lost for good: {what}. The folder and the branch are deleted.'**
+  String wtRemoveLoses(String what);
+
+  /// Part of what Remove loses.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{1 commit not in {base}} other{{count} commits not in {base}}}'**
+  String wtRemoveLosesCommits(int count, String base);
+
+  /// Part of what Remove loses.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{1 uncommitted file} other{{count} uncommitted files}}'**
+  String wtRemoveLosesFiles(int count);
+
+  /// Joins the two parts of what Remove loses.
+  ///
+  /// In en, this message translates to:
+  /// **'{first} and {second}'**
+  String wtRemoveAnd(String first, String second);
+
+  /// Destructive confirm body when no work is lost.
+  ///
+  /// In en, this message translates to:
+  /// **'Nothing is lost: its work is in {base}. The folder and the branch are deleted.'**
+  String wtRemoveSafe(String base);
+
+  /// Destructive confirm button.
+  ///
+  /// In en, this message translates to:
+  /// **'Remove'**
+  String get wtRemoveOk;
+
+  /// The reason the phone biometric prompt shows before a remove that loses work.
+  ///
+  /// In en, this message translates to:
+  /// **'Remove {branch} and lose its work'**
+  String wtRemoveStepUp(String branch);
+
+  /// Said briefly after a worktree was removed.
+  ///
+  /// In en, this message translates to:
+  /// **'Removed {branch}'**
+  String wtRemoved(String branch);
+
+  /// Commit sheet: copy its hash.
+  ///
+  /// In en, this message translates to:
+  /// **'Copy SHA'**
+  String get wtCommitCopy;
+
+  /// Said briefly after the hash was copied.
+  ///
+  /// In en, this message translates to:
+  /// **'SHA copied'**
+  String get wtCommitCopied;
+
+  /// Commit sheet: why there is no per-commit diff.
+  ///
+  /// In en, this message translates to:
+  /// **'The box shows the branch changes as a whole: see Changed files.'**
+  String get wtCommitNote;
+
+  /// Diff screen head: which file of how many.
+  ///
+  /// In en, this message translates to:
+  /// **'{index} of {count}'**
+  String wtDiffOf(int index, int count);
+
+  /// Diff screen: a binary file.
+  ///
+  /// In en, this message translates to:
+  /// **'A binary file: no lines to show.'**
+  String get wtDiffBinary;
+
+  /// Diff screen: a file whose diff has no lines.
+  ///
+  /// In en, this message translates to:
+  /// **'No line changed (only its mode or name).'**
+  String get wtDiffEmpty;
+
+  /// Diff screen: under a truncated diff.
+  ///
+  /// In en, this message translates to:
+  /// **'The box sent only the start of this diff.'**
+  String get wtDiffTruncated;
+
+  /// Diff screen: the read failed.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not read this diff'**
+  String get wtDiffFailed;
+
+  /// Button: read again after a failure.
+  ///
+  /// In en, this message translates to:
+  /// **'Try again'**
+  String get wtRetry;
+
+  /// Worktree screen: the box no longer has it.
+  ///
+  /// In en, this message translates to:
+  /// **'This worktree is gone'**
+  String get wtGone;
+
+  /// Worktree screen: under wtGone.
+  ///
+  /// In en, this message translates to:
+  /// **'It was merged or removed.'**
+  String get wtGoneBody;
+
+  /// Worktree screen: the read failed.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not read this worktree'**
+  String get wtLoadFailed;
+
+  /// Worktree screen: the box lacks the capability.
+  ///
+  /// In en, this message translates to:
+  /// **'This box does not show worktrees in full yet: update it.'**
+  String get wtUnsupported;
+
+  /// Why a worktree command did not go through; code is the box refusal code.
+  ///
+  /// In en, this message translates to:
+  /// **'{code, select, dirty_worktree{It has uncommitted files} unmerged_commits{It has commits not merged} push_running{A push is already running} dirty_base{The main checkout has uncommitted changes} no_remote{The repository has no upstream to push to} detached_head{The checkout is on a detached HEAD} no_such_worktree{This worktree is gone} unreachable{Could not reach the box: nothing was sent} unsupported{This box does not do this yet: update it} read_only{This view of the box only reads it} other{The box said no}}'**
+  String wtFailed(String code);
+
+  /// A refusal with the box own words after it.
+  ///
+  /// In en, this message translates to:
+  /// **'{words}: {message}'**
+  String wtFailedSaid(String words, String message);
+
+  /// Screen reader hint of a home worktree row.
+  ///
+  /// In en, this message translates to:
+  /// **'Opens the worktree'**
+  String get wtOpenHint;
+
+  /// Settings › Appearance: the label of the mode choice (System, Light, Dark).
+  ///
+  /// In en, this message translates to:
+  /// **'Mode'**
+  String get appearanceMode;
+
+  /// Settings › Appearance › Mode: always the theme's light variant.
+  ///
+  /// In en, this message translates to:
+  /// **'Light'**
+  String get appearanceLight;
+
+  /// Settings › Appearance › Mode: always the theme's dark variant.
+  ///
+  /// In en, this message translates to:
+  /// **'Dark'**
+  String get appearanceDark;
+
+  /// Settings › Appearance: the row that opens the theme family list, and that list's title.
+  ///
+  /// In en, this message translates to:
+  /// **'Theme'**
+  String get appearanceTheme;
+
+  /// The theme choice that shows the family the box's people chose in the Web Studio or the cockpit (the default).
+  ///
+  /// In en, this message translates to:
+  /// **'Same as the box'**
+  String get appearanceThemeBox;
+
+  /// Under "Same as the box": the family the box shows now (a name: Catppuccin, Nord…).
+  ///
+  /// In en, this message translates to:
+  /// **'{family} in the Studio now'**
+  String appearanceThemeBoxNow(String family);
+
+  /// Under "Same as the box" when the box is older or not a paired one: the family shown meanwhile.
+  ///
+  /// In en, this message translates to:
+  /// **'{family}: this box does not say its theme'**
+  String appearanceThemeBoxSilent(String family);
+
+  /// The head over the five theme families of the list: a family chosen here applies to this device only. Upper case, mono.
+  ///
+  /// In en, this message translates to:
+  /// **'THIS DEVICE'**
+  String get appearanceThemeFamiliesHead;
+
+  /// The footer of the theme family list.
+  ///
+  /// In en, this message translates to:
+  /// **'Every theme has a light and a dark variant: Mode says which one shows. A theme chosen here stays on this device; the box and the Studio keep theirs.'**
+  String get appearanceThemeFoot;
+
+  /// The note under Settings › Appearance's mode choice.
+  ///
+  /// In en, this message translates to:
+  /// **'System follows this device\'s dark or light mode, in the theme you choose below.'**
+  String get appearanceModeLine;
+
+  /// The not-found screen's sentence, under its illustration: a path the app does not know.
+  ///
+  /// In en, this message translates to:
+  /// **'This page isn\'t in the app'**
+  String get notFoundLine;
+
+  /// Under 'This page isn't in the app': why it can happen.
+  ///
+  /// In en, this message translates to:
+  /// **'The link may come from an older version of the app, or be mistyped.'**
+  String get notFoundHint;
+
+  /// Not-found screen's primary button: goes to the home screen.
+  ///
+  /// In en, this message translates to:
+  /// **'Back to home'**
+  String get notFoundHome;
+
+  /// Not-found screen's secondary button, when opened from a link outside the app: writes to the sysop about the link.
+  ///
+  /// In en, this message translates to:
+  /// **'Ask the sysop'**
+  String get notFoundAsk;
+
+  /// The message to the sysop, already written, about an unknown link (path: the link's path).
+  ///
+  /// In en, this message translates to:
+  /// **'I opened a link the app doesn\'t know: {path}. What was it for?'**
+  String notFoundAskDraft(String path);
+
+  /// The disclosure under the not-found screen that shows the raw path.
+  ///
+  /// In en, this message translates to:
+  /// **'Details'**
+  String get notFoundDetails;
+
+  /// A closed tab's Lens, one sentence: when it closed (time: 04:14), and that it can be woken.
+  ///
+  /// In en, this message translates to:
+  /// **'Closed at {time} and parked: wake it to pick up where it left off.'**
+  String closedTabParkedAt(String time);
+
+  /// A closed tab's Lens, one sentence: when it closed (time: 04:14), with nothing to wake.
+  ///
+  /// In en, this message translates to:
+  /// **'Closed at {time}: its tab is gone from the box.'**
+  String closedTabGoneAt(String time);
+
+  /// A closed tab's Lens when the app did not see it close: parked, to wake.
+  ///
+  /// In en, this message translates to:
+  /// **'Closed and parked: wake it to pick up where it left off.'**
+  String get closedTabParkedEarlier;
+
+  /// A closed tab's Lens when the app did not see it close, and nothing to wake.
+  ///
+  /// In en, this message translates to:
+  /// **'It closed on the box before this app saw it.'**
+  String get closedTabGoneEarlier;
+
+  /// After a closed tab's name in its app bar: its state (lower case, mono).
+  ///
+  /// In en, this message translates to:
+  /// **'closed'**
+  String get closedTabState;
+
+  /// Label over a closed tab's last summary from the sysop. Upper case, mono.
+  ///
+  /// In en, this message translates to:
+  /// **'LAST SUMMARY'**
+  String get closedTabLastSummary;
+
+  /// Button on a file that is not there anymore: opens the nearest folder of its path that still exists.
+  ///
+  /// In en, this message translates to:
+  /// **'Open its folder'**
+  String get viewerMissingOpenFolder;
+
+  /// Button on a file that is not there anymore: writes to the sysop about it.
+  ///
+  /// In en, this message translates to:
+  /// **'Ask the sysop where it went'**
+  String get viewerMissingAsk;
+
+  /// The message to the sysop, already written, about a missing file (path: the file's path).
+  ///
+  /// In en, this message translates to:
+  /// **'Where did {path} go?'**
+  String viewerMissingAskDraft(String path);
+
+  /// Connection screen row: tries the link to the box again now.
+  ///
+  /// In en, this message translates to:
+  /// **'Reconnect now'**
+  String get connectionReconnect;
+
+  /// Connection screen row: makes a new pairing with the same box.
+  ///
+  /// In en, this message translates to:
+  /// **'Pair again'**
+  String get connectionPairAgain;
+
+  /// Confirm title before pairing again (box: the box's name).
+  ///
+  /// In en, this message translates to:
+  /// **'Pair again with {box}?'**
+  String connectionPairAgainTitle(String box);
+
+  /// Confirm body before pairing again (box: the box's name).
+  ///
+  /// In en, this message translates to:
+  /// **'This phone gets a new pairing with {box}, at the same address. The old one stays listed on the box until it is removed there.'**
+  String connectionPairAgainBody(String box);
+
+  /// Said briefly after a new pairing (box: the box's name).
+  ///
+  /// In en, this message translates to:
+  /// **'Paired again with {box}'**
+  String connectionPairAgainDone(String box);
+
+  /// Said briefly when pairing again failed.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not pair again: the old pairing stays.'**
+  String get connectionPairAgainFailed;
+
+  /// The step-up's reason and exact action before forgetting a box (box: its name).
+  ///
+  /// In en, this message translates to:
+  /// **'Forget {box} on this phone'**
+  String connectionForgetStepUp(String box);
+
+  /// Connection screen: the disclosure over the API, journal and versions.
+  ///
+  /// In en, this message translates to:
+  /// **'Technical details'**
+  String get connectionDetails;
+
+  /// Said briefly after a long press copied the technical details.
+  ///
+  /// In en, this message translates to:
+  /// **'Technical details copied'**
+  String get connectionDetailsCopied;
+
+  /// Under the technical details.
+  ///
+  /// In en, this message translates to:
+  /// **'Press and hold to copy them for a bug report.'**
+  String get connectionDetailsFoot;
+
+  /// Connection screen row in the demo: opens Connect to pair a real box.
+  ///
+  /// In en, this message translates to:
+  /// **'Connect your own box'**
+  String get connectionDemoConnect;
+
+  /// Box hub: the head over the administration rows. Upper case, mono.
+  ///
+  /// In en, this message translates to:
+  /// **'ADMINISTRATION'**
+  String get adminHead;
+
+  /// Box hub › Administration: the stacks row, and the Stacks screen's title.
+  ///
+  /// In en, this message translates to:
+  /// **'Stacks'**
+  String get adminStacks;
+
+  /// Box hub › Administration: the packages row and screen title.
+  ///
+  /// In en, this message translates to:
+  /// **'Packages'**
+  String get adminPackages;
+
+  /// Box hub › Administration: the addons row and screen title.
+  ///
+  /// In en, this message translates to:
+  /// **'Addons'**
+  String get adminAddons;
+
+  /// Box hub › Administration: the local models row and screen title.
+  ///
+  /// In en, this message translates to:
+  /// **'Local models'**
+  String get adminModels;
+
+  /// Box hub › Administration: the row that restarts the box (red).
+  ///
+  /// In en, this message translates to:
+  /// **'Restart the box'**
+  String get adminRestart;
+
+  /// The Stacks row's value: projects waiting for the person to trust them.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{1 to trust} other{{count} to trust}}'**
+  String adminStacksWaiting(int count);
+
+  /// The Stacks row's value: how many projects have a stack.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =0{No projects} =1{1 project} other{{count} projects}}'**
+  String adminProjectsCount(int count);
+
+  /// The Packages row's value.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =0{None} =1{1 installed} other{{count} installed}}'**
+  String adminPackagesCount(int count);
+
+  /// The Addons row's value: how many addons are on.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{1 on} other{{count} on}}'**
+  String adminAddonsOn(int count);
+
+  /// The Local models row's value: the model loaded now.
+  ///
+  /// In en, this message translates to:
+  /// **'{model} loaded'**
+  String adminModelLoadedValue(String model);
+
+  /// The Local models row's value when no model is loaded.
+  ///
+  /// In en, this message translates to:
+  /// **'None loaded'**
+  String get adminNoModelLoaded;
+
+  /// Under the hub's administration rows.
+  ///
+  /// In en, this message translates to:
+  /// **'Changes here apply to the whole box, and each asks you to confirm it is you.'**
+  String get adminFoot;
+
+  /// Box hub: the one row shown when this phone may not administer the box.
+  ///
+  /// In en, this message translates to:
+  /// **'Administration'**
+  String get adminNotAllowedRow;
+
+  /// That row's value.
+  ///
+  /// In en, this message translates to:
+  /// **'Not allowed'**
+  String get adminNotAllowedValue;
+
+  /// Under that row: how to allow administration at pairing.
+  ///
+  /// In en, this message translates to:
+  /// **'This phone was paired without administration. To manage stacks, packages, addons and models from here, pair it again and allow Administration on the box\'s pairing screen.'**
+  String get adminNotAllowedFoot;
+
+  /// A job's title (sheet, hub row): what it does; target is a path, package, addon or model.
+  ///
+  /// In en, this message translates to:
+  /// **'{kind, select, stackTrust{Trust and build {target}} stackBuild{Build {target}} stackGc{Free space} packageAdd{Add {target}} packageRemove{Remove {target}} addonEnable{Turn on {target}} addonDisable{Turn off {target}} modelLoad{Load {target}} modelUnload{Unload {target}} modelDefault{Make {target} the default} modelRemove{Remove {target}} modelAdd{Download {target}} restart{Restart the box} other{A job on the box}}'**
+  String adminJobTitle(String kind, String target);
+
+  /// A job's state, under its title.
+  ///
+  /// In en, this message translates to:
+  /// **'{state, select, running{Running} ok{Done} failed{Failed} cancelled{Cancelled} other{}}'**
+  String adminJobState(String state);
+
+  /// Job sheet: the head over its phases. Upper case, mono.
+  ///
+  /// In en, this message translates to:
+  /// **'STEPS'**
+  String get adminJobPhases;
+
+  /// Job sheet: the head over the end of its log. Upper case, mono.
+  ///
+  /// In en, this message translates to:
+  /// **'LOG'**
+  String get adminJobLog;
+
+  /// Job sheet: closes the sheet while the job keeps running.
+  ///
+  /// In en, this message translates to:
+  /// **'Hide'**
+  String get adminJobBackground;
+
+  /// Job sheet: closes the sheet of a job that ended.
+  ///
+  /// In en, this message translates to:
+  /// **'Close'**
+  String get adminJobClose;
+
+  /// Job sheet, under the log while it runs.
+  ///
+  /// In en, this message translates to:
+  /// **'You can close this: the job keeps running on the box, and the Box screen shows it.'**
+  String get adminJobBackgroundNote;
+
+  /// Job sheet: the destructive button that cancels the job, and its confirm.
+  ///
+  /// In en, this message translates to:
+  /// **'Cancel job'**
+  String get adminJobCancel;
+
+  /// The cancel confirm's title.
+  ///
+  /// In en, this message translates to:
+  /// **'Cancel this job?'**
+  String get adminJobCancelTitle;
+
+  /// The cancel confirm's body.
+  ///
+  /// In en, this message translates to:
+  /// **'The box stops it where it is; what it finished stays.'**
+  String get adminJobCancelBody;
+
+  /// The cancel confirm's way out.
+  ///
+  /// In en, this message translates to:
+  /// **'Keep running'**
+  String get adminJobKeepRunning;
+
+  /// Snackbar after a quick change that needed no progress sheet.
+  ///
+  /// In en, this message translates to:
+  /// **'{title}: done'**
+  String adminJobDoneSnack(String title);
+
+  /// Local notification title when a box job ends well while the app is in the background.
+  ///
+  /// In en, this message translates to:
+  /// **'Box job finished'**
+  String get adminNotifJobDone;
+
+  /// Local notification title when a box job fails while the app is in the background.
+  ///
+  /// In en, this message translates to:
+  /// **'Box job failed'**
+  String get adminNotifJobFailed;
+
+  /// The biometric prompt's reason before an administration change.
+  ///
+  /// In en, this message translates to:
+  /// **'Confirm it is you to change the box'**
+  String get adminStepUpReason;
+
+  /// An administration screen whose read failed.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not read this from the box'**
+  String get adminLoadFailed;
+
+  /// Under that line: read it again.
+  ///
+  /// In en, this message translates to:
+  /// **'Try again'**
+  String get adminTryAgain;
+
+  /// Stacks: the box's free disk space.
+  ///
+  /// In en, this message translates to:
+  /// **'Free on disk'**
+  String get adminStoreFree;
+
+  /// Stacks: the store space no stack uses (what Free space gives back).
+  ///
+  /// In en, this message translates to:
+  /// **'Unused by any stack'**
+  String get adminStoreReclaimable;
+
+  /// Stacks: the row that frees the unused store space (gc).
+  ///
+  /// In en, this message translates to:
+  /// **'Free space'**
+  String get adminFreeSpace;
+
+  /// The free-space confirm's title; size like 1.0 GB.
+  ///
+  /// In en, this message translates to:
+  /// **'Free {size}?'**
+  String adminFreeSpaceTitle(String size);
+
+  /// The free-space confirm's body.
+  ///
+  /// In en, this message translates to:
+  /// **'Deletes from the Nix store what no stack uses. A project that needs it again downloads it again.'**
+  String get adminFreeSpaceBody;
+
+  /// Stacks: the free-space row's value when nothing is unused.
+  ///
+  /// In en, this message translates to:
+  /// **'Nothing to free'**
+  String get adminFreeSpaceNothing;
+
+  /// Stacks: the head over the projects. Upper case, mono.
+  ///
+  /// In en, this message translates to:
+  /// **'PROJECTS'**
+  String get adminProjectsHead;
+
+  /// A stack project's state.
+  ///
+  /// In en, this message translates to:
+  /// **'{state, select, waiting{Waits for trust} ready{Ready} notBuilt{Not built} building{Building} orphan{Folder gone} other{}}'**
+  String adminProjectState(String state);
+
+  /// Under the projects.
+  ///
+  /// In en, this message translates to:
+  /// **'Swipe a project to build it again. A project you have not trusted yet asks in the Inbox.'**
+  String get adminProjectsFoot;
+
+  /// The swipe action on a stack project.
+  ///
+  /// In en, this message translates to:
+  /// **'Build again'**
+  String get adminBuildAgain;
+
+  /// Stacks on a box without Nix.
+  ///
+  /// In en, this message translates to:
+  /// **'This box has no stacks.'**
+  String get adminStacksUnavailable;
+
+  /// A project's second line when an agent works in it.
+  ///
+  /// In en, this message translates to:
+  /// **'an agent works here'**
+  String get adminAgentHere;
+
+  /// Inbox item: a project waiting for trust.
+  ///
+  /// In en, this message translates to:
+  /// **'{path} wants to load its devenv'**
+  String adminTrustTitle(String path);
+
+  /// Under that title.
+  ///
+  /// In en, this message translates to:
+  /// **'Loading it runs the project\'s code on the box.'**
+  String get adminTrustBody;
+
+  /// The Inbox item's button, and its confirm.
+  ///
+  /// In en, this message translates to:
+  /// **'Trust and build'**
+  String get adminTrustAction;
+
+  /// The trust confirm's title.
+  ///
+  /// In en, this message translates to:
+  /// **'Trust {path}?'**
+  String adminTrustConfirmTitle(String path);
+
+  /// The trust confirm's body.
+  ///
+  /// In en, this message translates to:
+  /// **'Its devenv runs as you on the box, with your files and keys. Trust only a project you know.'**
+  String get adminTrustConfirmBody;
+
+  /// Packages: the search field's placeholder.
+  ///
+  /// In en, this message translates to:
+  /// **'Search nixpkgs'**
+  String get adminPackagesSearch;
+
+  /// Packages: the head over the installed ones. Upper case, mono.
+  ///
+  /// In en, this message translates to:
+  /// **'INSTALLED ON THE BOX'**
+  String get adminPackagesInstalledHead;
+
+  /// A search's head over what it found. Upper case, mono.
+  ///
+  /// In en, this message translates to:
+  /// **'RESULTS'**
+  String get adminResultsHead;
+
+  /// A search that found nothing.
+  ///
+  /// In en, this message translates to:
+  /// **'Nothing matches “{query}”'**
+  String adminNoResults(String query);
+
+  /// Packages with none installed.
+  ///
+  /// In en, this message translates to:
+  /// **'No packages installed yet. Search to add one.'**
+  String get adminPackagesNone;
+
+  /// Under the installed packages.
+  ///
+  /// In en, this message translates to:
+  /// **'For the whole box: every shell and agent has them. Swipe one to remove it.'**
+  String get adminPackagesFoot;
+
+  /// Package sheet: adds it.
+  ///
+  /// In en, this message translates to:
+  /// **'Add to the box'**
+  String get adminPackageAdd;
+
+  /// A destructive remove action (package, model) and its confirm.
+  ///
+  /// In en, this message translates to:
+  /// **'Remove'**
+  String get adminRemove;
+
+  /// A remove confirm's title.
+  ///
+  /// In en, this message translates to:
+  /// **'Remove {name}?'**
+  String adminRemoveTitle(String name);
+
+  /// The package remove confirm's body.
+  ///
+  /// In en, this message translates to:
+  /// **'Shells and agents on the box stop finding it. A project\'s own stack keeps its copy.'**
+  String get adminPackageRemoveBody;
+
+  /// Package sheet and results: it is on the box already.
+  ///
+  /// In en, this message translates to:
+  /// **'Installed'**
+  String get adminPackageInstalled;
+
+  /// Package sheet: its version row.
+  ///
+  /// In en, this message translates to:
+  /// **'Version'**
+  String get adminVersion;
+
+  /// A search waiting for the box.
+  ///
+  /// In en, this message translates to:
+  /// **'Searching…'**
+  String get adminSearching;
+
+  /// Addons: the head over the agents. Upper case, mono.
+  ///
+  /// In en, this message translates to:
+  /// **'AGENTS'**
+  String get adminAddonsAgentsHead;
+
+  /// Addons: the head over the services. Upper case, mono.
+  ///
+  /// In en, this message translates to:
+  /// **'SERVICES'**
+  String get adminAddonsServicesHead;
+
+  /// Under the agents.
+  ///
+  /// In en, this message translates to:
+  /// **'An agent turned off leaves New session; its open tabs keep running.'**
+  String get adminAddonsAgentsFoot;
+
+  /// Under the services; names lists the addons that restart it.
+  ///
+  /// In en, this message translates to:
+  /// **'Turning {names} on or off restarts the box\'s web service for a moment: this app reconnects by itself.'**
+  String adminAddonsRestartFoot(String names);
+
+  /// Local models: where models run (GPU or CPU).
+  ///
+  /// In en, this message translates to:
+  /// **'Runs on'**
+  String get adminModelsRunsOn;
+
+  /// Local models: the memory free for a model.
+  ///
+  /// In en, this message translates to:
+  /// **'Free memory'**
+  String get adminModelsHeadroom;
+
+  /// Its value, like 8.8 GB of 15.9 GB.
+  ///
+  /// In en, this message translates to:
+  /// **'{free} of {total}'**
+  String adminModelsHeadroomValue(String free, String total);
+
+  /// Local models: the head over the catalogue. Upper case, mono.
+  ///
+  /// In en, this message translates to:
+  /// **'MODELS'**
+  String get adminModelsHead;
+
+  /// A local model's state.
+  ///
+  /// In en, this message translates to:
+  /// **'{state, select, loaded{Loaded} downloaded{Downloaded} missing{Not downloaded} other{}}'**
+  String adminModelState(String state);
+
+  /// A local model's mark when it is the default.
+  ///
+  /// In en, this message translates to:
+  /// **'Default'**
+  String get adminModelDefault;
+
+  /// Under the models.
+  ///
+  /// In en, this message translates to:
+  /// **'Tap a model to load, unload or remove it.'**
+  String get adminModelsFoot;
+
+  /// Local models: the row that opens the model search, and its title.
+  ///
+  /// In en, this message translates to:
+  /// **'Add a model'**
+  String get adminModelAdd;
+
+  /// Model sheet: load it.
+  ///
+  /// In en, this message translates to:
+  /// **'Load'**
+  String get adminModelLoad;
+
+  /// Model sheet: unload it.
+  ///
+  /// In en, this message translates to:
+  /// **'Unload'**
+  String get adminModelUnload;
+
+  /// Model sheet: make it the default.
+  ///
+  /// In en, this message translates to:
+  /// **'Make default'**
+  String get adminModelMakeDefault;
+
+  /// The model remove confirm's body.
+  ///
+  /// In en, this message translates to:
+  /// **'Deletes its {size} file from the box. Downloading it again takes a while.'**
+  String adminModelRemoveBody(String size);
+
+  /// Model sheet's message.
+  ///
+  /// In en, this message translates to:
+  /// **'{size} · needs {need} of memory'**
+  String adminModelSheetMessage(String size, String need);
+
+  /// Local models on a box without the addon.
+  ///
+  /// In en, this message translates to:
+  /// **'Local models are off. Turn on the local-models addon to use them.'**
+  String get adminModelsUnavailable;
+
+  /// Add a model: the search field's placeholder.
+  ///
+  /// In en, this message translates to:
+  /// **'Search Hugging Face'**
+  String get adminModelSearch;
+
+  /// Add a model before a search.
+  ///
+  /// In en, this message translates to:
+  /// **'Type a model\'s name: qwen3, gemma, llama.'**
+  String get adminModelSearchHint;
+
+  /// A found model fits in the box's memory.
+  ///
+  /// In en, this message translates to:
+  /// **'Fits'**
+  String get adminModelFits;
+
+  /// A found model does not fit.
+  ///
+  /// In en, this message translates to:
+  /// **'Too big'**
+  String get adminModelTooBig;
+
+  /// Found model sheet: its file row.
+  ///
+  /// In en, this message translates to:
+  /// **'File'**
+  String get adminModelFile;
+
+  /// Found model sheet: its download size.
+  ///
+  /// In en, this message translates to:
+  /// **'Size'**
+  String get adminModelSize;
+
+  /// Found model sheet: the memory it needs.
+  ///
+  /// In en, this message translates to:
+  /// **'Needs'**
+  String get adminModelNeeds;
+
+  /// Found model sheet: the memory the box has for models (GPU or RAM).
+  ///
+  /// In en, this message translates to:
+  /// **'Box memory'**
+  String get adminModelFreeNow;
+
+  /// The headroom check, when it fits.
+  ///
+  /// In en, this message translates to:
+  /// **'It fits: it needs {need} of the box\'s {total}.'**
+  String adminModelHeadroomOk(String need, String total);
+
+  /// The headroom check, when it does not fit.
+  ///
+  /// In en, this message translates to:
+  /// **'It does not fit: it needs {need} and the box has {total}. It would run slowly, if at all.'**
+  String adminModelHeadroomNo(String need, String total);
+
+  /// Found model sheet: starts the download job.
+  ///
+  /// In en, this message translates to:
+  /// **'Download {size}'**
+  String adminModelDownload(String size);
+
+  /// Found model sheet: download a model that does not fit.
+  ///
+  /// In en, this message translates to:
+  /// **'Download anyway'**
+  String get adminModelDownloadAnyway;
+
+  /// The restart confirm's title.
+  ///
+  /// In en, this message translates to:
+  /// **'Restart the box?'**
+  String get adminRestartTitle;
+
+  /// The restart confirm's body (the Studio's own note).
+  ///
+  /// In en, this message translates to:
+  /// **'Running sessions end; the pinned tabs come back. This app reconnects by itself.'**
+  String get adminRestartBody;
+
+  /// The restart confirm's destructive button.
+  ///
+  /// In en, this message translates to:
+  /// **'Restart'**
+  String get adminRestartConfirm;
+
+  /// Restart screen: asked, before the box drops.
+  ///
+  /// In en, this message translates to:
+  /// **'Restarting the box…'**
+  String get adminRestartGoing;
+
+  /// Restart screen: the box is down, the app reconnects.
+  ///
+  /// In en, this message translates to:
+  /// **'Waiting for the box to answer again…'**
+  String get adminRestartWaiting;
+
+  /// Restart screen: it answers again.
+  ///
+  /// In en, this message translates to:
+  /// **'The box is back'**
+  String get adminRestartBack;
+
+  /// Restart screen: under the state.
+  ///
+  /// In en, this message translates to:
+  /// **'This comes back by itself: you can leave this screen.'**
+  String get adminRestartNote;
+
+  /// Inbox: the section of what the Sysop holds for you or asks you, beside its sprite.
+  ///
+  /// In en, this message translates to:
+  /// **'The sysop asks'**
+  String get inboxSysopAsks;
+
+  /// Inbox: the section of agents blocked on their own dialog.
+  ///
+  /// In en, this message translates to:
+  /// **'Agents ask'**
+  String get inboxAgentsAsk;
+
+  /// Inbox: the section of projects waiting for their stack to be trusted.
+  ///
+  /// In en, this message translates to:
+  /// **'Projects ask'**
+  String get inboxProjectsAsk;
+
+  /// Inbox: what a tap on a blocked agent does, for screen readers.
+  ///
+  /// In en, this message translates to:
+  /// **'Opens its Lens, to answer it there'**
+  String get inboxOpenLens;
+
+  /// Sysop chat: the app bar's menu button (iOS pull-down, Android overflow), for screen readers.
+  ///
+  /// In en, this message translates to:
+  /// **'More'**
+  String get sysopChatMenu;
+
+  /// Usage on a box where no agent has used a model yet: title.
+  ///
+  /// In en, this message translates to:
+  /// **'No usage yet'**
+  String get usageNeverTitle;
+
+  /// Usage on a box where no agent has used a model yet: what counts, under the title.
+  ///
+  /// In en, this message translates to:
+  /// **'Every request an agent makes to a model counts here, in tokens and in dollars at list prices.'**
+  String get usageNeverBody;
+
+  /// Usage, while a finger is on the bar still counting: what it covers, in place of its date. size is hour, day or week.
+  ///
+  /// In en, this message translates to:
+  /// **'{size, select, hour{This hour so far} week{This week so far} other{Today so far}}'**
+  String usageSoFar(String size);
+
+  /// Usage chart: the tick under the bar still counting. size is hour, day or week.
+  ///
+  /// In en, this message translates to:
+  /// **'{size, select, hour{Now} week{This week} other{Today}}'**
+  String usageTickNow(String size);
+
+  /// Usage chart, for a screen reader: the value of the line at the top of the plot ($50).
+  ///
+  /// In en, this message translates to:
+  /// **'Top line, {value}'**
+  String usageChartScale(String value);
+
+  /// Box hub: the row that offers the box's worktrees.
+  ///
+  /// In en, this message translates to:
+  /// **'Worktrees'**
+  String get hubWorktrees;
+
+  /// Box hub: the title of the sheet that lists the worktrees to open.
+  ///
+  /// In en, this message translates to:
+  /// **'Open a worktree'**
+  String get hubWorktreesPick;
+
+  /// Box hub's worktree sheet: one worktree (its repository, its branch and the branch it merges into).
+  ///
+  /// In en, this message translates to:
+  /// **'{repo} · {branch} → {base}'**
+  String hubWorktreeAction(String repo, String branch, String base);
+
+  /// Box hub: the section with the link to the box, its address and API.
+  ///
+  /// In en, this message translates to:
+  /// **'CONNECTION'**
+  String get hubConnectionHead;
+
+  /// Box hub's header: the box's release.
+  ///
+  /// In en, this message translates to:
+  /// **'SwarmBox {version}'**
+  String hubHeaderVersion(String version);
+
+  /// Settings: under the box's name in the top row that opens the Box hub.
+  ///
+  /// In en, this message translates to:
+  /// **'Its connection, previews, usage and settings'**
+  String get settingsHubRowDetail;
+
+  /// Settings: the section with this app's version.
+  ///
+  /// In en, this message translates to:
+  /// **'ABOUT THE APP'**
+  String get settingsAboutAppSection;
+
+  /// Said once by a screen reader when the link to the box is lost (mobile plan M59).
+  ///
+  /// In en, this message translates to:
+  /// **'Lost the box. Showing what it last said.'**
+  String get staleLost;
+
+  /// Home's offline banner, whose head already says since when the box is offline.
+  ///
+  /// In en, this message translates to:
+  /// **'Showing what the box last said'**
+  String get staleShowing;
+
+  /// Offline banner: the button that opens Connection, what the link is doing.
+  ///
+  /// In en, this message translates to:
+  /// **'Details'**
+  String get staleDetails;
+
+  /// The dock's field, disabled while the box is offline: its placeholder says why. Short: it sits beside a switch or an agent's chip.
+  ///
+  /// In en, this message translates to:
+  /// **'Offline: can\'t send'**
+  String get staleDockOffline;
+
+  /// The Lens's terminal card, offline: its header instead of 'live'. {time} is when the box was last seen live.
+  ///
+  /// In en, this message translates to:
+  /// **'TERMINAL · last seen {time}'**
+  String staleLastSeen(DateTime time);
+
+  /// The Lens's terminal card, offline, when the app never saw the box live.
+  ///
+  /// In en, this message translates to:
+  /// **'TERMINAL · last seen earlier'**
+  String get staleLastSeenUnknown;
+
+  /// Previews' head, offline: how many shared previews answered when the box was last seen live.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =0{none up at {time}} =1{1 up at {time}} other{{count} up at {time}}}'**
+  String stalePreviewsCount(int count, DateTime time);
+
+  /// In the sheet a long press on a row of the JSON tree opens: copies the row's value (a container as indented JSON).
+  ///
+  /// In en, this message translates to:
+  /// **'Copy value'**
+  String get viewerJsonCopyValue;
+
+  /// In the sheet a long press on a row of the JSON tree opens: copies where the value is, such as paths./orders.
+  ///
+  /// In en, this message translates to:
+  /// **'Copy path'**
+  String get viewerJsonCopyPath;
+
+  /// App bar button of the JSON tree: opens every object and array.
+  ///
+  /// In en, this message translates to:
+  /// **'Expand all'**
+  String get viewerJsonExpandAll;
+
+  /// App bar button of the JSON tree when everything is open: back to the first level.
+  ///
+  /// In en, this message translates to:
+  /// **'Collapse all'**
+  String get viewerJsonCollapseAll;
+
+  /// The table viewer's subtitle, before the file's folder: how many rows the CSV has.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{1 row} other{{count} rows}}'**
+  String viewerTableRows(int count);
+
+  /// The table viewer's subtitle when the CSV has more rows than the viewer reads.
+  ///
+  /// In en, this message translates to:
+  /// **'First {count} rows'**
+  String viewerTableRowsCut(int count);
+
+  /// At the right edge of the table's header while columns are hidden past it; a tap scrolls to them.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{1 more column} other{{count} more columns}}'**
+  String viewerTableMoreColumns(int count);
+
+  /// The footer row of a card that says stuck?: a tap explains why in a sheet, with the way to check on the agent.
+  ///
+  /// In en, this message translates to:
+  /// **'Why it may be stuck'**
+  String get cardStuckWhy;
+
+  /// What a screen reader hears, once, for a screen's skeleton while it waits for the box.
+  ///
+  /// In en, this message translates to:
+  /// **'Loading'**
+  String get loadingLabel;
+
+  /// Under a loading screen's skeleton after 8 s: the wait is longer than it should be.
+  ///
+  /// In en, this message translates to:
+  /// **'Taking longer than usual'**
+  String get loadingSlow;
+
+  /// Beside 'Taking longer than usual': opens the Connection screen, what the link to the box is doing.
+  ///
+  /// In en, this message translates to:
+  /// **'Connection details'**
+  String get loadingDetails;
+
+  /// At the bottom of a loading screen after 30 s: reads again (the link tries again now).
+  ///
+  /// In en, this message translates to:
+  /// **'Retry'**
+  String get loadingRetry;
+
+  /// Semantics label of the Lens composer's mode control (sysop or straight to the agent).
+  ///
+  /// In en, this message translates to:
+  /// **'Where your words go'**
+  String get lensModeLabel;
+
+  /// Lens composer mode: what you type goes to the sysop, who acts on it.
+  ///
+  /// In en, this message translates to:
+  /// **'Through the sysop'**
+  String get lensModeSysop;
+
+  /// Lens composer mode: what you type goes into the agent's terminal as typed.
+  ///
+  /// In en, this message translates to:
+  /// **'Straight to the agent'**
+  String get lensModeDirect;
+
+  /// Placeholder of the Lens composer in sysop mode. Short: it never truncates on a 320 px phone.
+  ///
+  /// In en, this message translates to:
+  /// **'Tell the sysop…'**
+  String get lensComposerSysop;
+
+  /// Placeholder of the Lens composer when it goes straight to the agent. Short: it never truncates.
+  ///
+  /// In en, this message translates to:
+  /// **'Type to the agent…'**
+  String get lensComposerDirect;
+
+  /// Held button of an agent's permission dialog: yes, and do not ask again in this session.
+  ///
+  /// In en, this message translates to:
+  /// **'Allow for this session'**
+  String get lensDialogAllowSession;
+
+  /// Screen reader hint and tap hint of the held Allow for this session button.
+  ///
+  /// In en, this message translates to:
+  /// **'Hold to allow for this session'**
+  String get lensDialogHoldSession;
+
+  /// Button of an agent's permission dialog: answers No and opens the composer, straight to the agent, to tell it what to do instead.
+  ///
+  /// In en, this message translates to:
+  /// **'Say another way…'**
+  String get lensDialogSayAnother;
+
+  /// Title of the sheet with the terminal's keys, opened from More keys on an agent's dialog.
+  ///
+  /// In en, this message translates to:
+  /// **'Keys for {agent}'**
+  String lensDialogKeysTitle(String agent);
+
+  /// The Lens's status strip, offline, for an agent the box last showed working, with no progress known.
+  ///
+  /// In en, this message translates to:
+  /// **'Last seen working'**
+  String get lensLastSeenWorking;
+
+  /// The Lens's status strip, offline: the agent was last seen working, this far.
+  ///
+  /// In en, this message translates to:
+  /// **'Last seen working · {progress}%'**
+  String lensLastSeenWorkingAt(int progress);
+
+  /// The Lens's status strip, offline: {what} (the 'Last seen working' words) and when the box was last seen live.
+  ///
+  /// In en, this message translates to:
+  /// **'{what} at {time}'**
+  String lensLastSeenTime(String what, DateTime time);
+
+  /// The stuck sheet: opens the agent's terminal full screen, to see what it does.
+  ///
+  /// In en, this message translates to:
+  /// **'Open terminal'**
+  String get stuckOpen;
+
+  /// The stuck sheet: the line under Open terminal.
+  ///
+  /// In en, this message translates to:
+  /// **'See what its screen shows now'**
+  String get stuckOpenLine;
+
+  /// The stuck sheet: sends one Enter to the agent, in case it waits for one.
+  ///
+  /// In en, this message translates to:
+  /// **'Nudge'**
+  String get stuckNudge;
+
+  /// The stuck sheet: the line under Nudge.
+  ///
+  /// In en, this message translates to:
+  /// **'Sends Enter, in case it waits for one'**
+  String get stuckNudgeLine;
+
+  /// The stuck sheet: asks the sysop to look at this agent and say what it does.
+  ///
+  /// In en, this message translates to:
+  /// **'Ask the sysop to look'**
+  String get stuckAsk;
+
+  /// The stuck sheet: the line under Ask the sysop to look.
+  ///
+  /// In en, this message translates to:
+  /// **'It reads the screen and tells you what it sees'**
+  String get stuckAskLine;
+
+  /// What the stuck sheet's Ask the sysop to look sends to the sysop. {name} is the tab's title.
+  ///
+  /// In en, this message translates to:
+  /// **'{name} may be stuck: it has been silent for a while. Look at its screen and tell me what it is doing.'**
+  String stuckAskGoal(String name);
+
+  /// Said after Ask the sysop to look was sent.
+  ///
+  /// In en, this message translates to:
+  /// **'Asked the sysop to look at {name}'**
+  String stuckAsked(String name);
+
+  /// Said after Nudge sent an Enter to the agent.
+  ///
+  /// In en, this message translates to:
+  /// **'Sent Enter to {name}'**
+  String stuckNudged(String name);
+
+  /// The stuck sheet: the line under Interrupt.
+  ///
+  /// In en, this message translates to:
+  /// **'Stops what it is doing now; the session stays open'**
+  String get stuckInterruptLine;
+
+  /// The confirm before the stuck sheet's Interrupt. {name} is the tab's title.
+  ///
+  /// In en, this message translates to:
+  /// **'Interrupt {name}?'**
+  String stuckInterruptTitle(String name);
+
+  /// The body of the confirm before the stuck sheet's Interrupt.
+  ///
+  /// In en, this message translates to:
+  /// **'It stops what it is doing now, as Escape would. The session stays open and you can tell it what to do next.'**
+  String get stuckInterruptBody;
+
+  /// Row of the New session form that pushes the list of agents.
+  ///
+  /// In en, this message translates to:
+  /// **'Agent'**
+  String get newSessionAgent;
+
+  /// Row of the New session form that pushes the list of places (recent, repositories, another folder).
+  ///
+  /// In en, this message translates to:
+  /// **'Where'**
+  String get newSessionWhere;
+
+  /// Switch of the New session form: the agent gets its own git worktree.
+  ///
+  /// In en, this message translates to:
+  /// **'Work in a new worktree'**
+  String get newSessionWorktreeSwitch;
+
+  /// Footer under the worktree switch when it is on.
+  ///
+  /// In en, this message translates to:
+  /// **'Its own branch and folder beside the main checkout: nothing it does touches the checkout until you merge it.'**
+  String get newSessionWorktreeFootOn;
+
+  /// Footer under the worktree switch when it is off.
+  ///
+  /// In en, this message translates to:
+  /// **'It works in the folder itself, on its current branch.'**
+  String get newSessionWorktreeFootOff;
+
+  /// Footer under the worktree switch when it is off and the box is set to ask.
+  ///
+  /// In en, this message translates to:
+  /// **'It works in the folder itself; if an agent already works there, the box asks first.'**
+  String get newSessionWorktreeFootAsk;
+
+  /// Mark beside the box's default agent in the New session Agent list.
+  ///
+  /// In en, this message translates to:
+  /// **'Default'**
+  String get newSessionDefault;
+
+  /// Section of the New session Where list: the last places used from this device.
+  ///
+  /// In en, this message translates to:
+  /// **'Recent'**
+  String get newSessionRecent;
+
+  /// Section of the New session Where list: the box's repositories and folders.
+  ///
+  /// In en, this message translates to:
+  /// **'Repositories'**
+  String get newSessionRepositories;
+
+  /// Section of the New session Where list: the home folder and Another folder…
+  ///
+  /// In en, this message translates to:
+  /// **'Other places'**
+  String get newSessionFolders;
+
+  /// Row of the New session Where list: the box user's home folder.
+  ///
+  /// In en, this message translates to:
+  /// **'Home folder'**
+  String get newSessionHome;
+
+  /// Row of the New session Where list: browse the box's folders to pick one.
+  ///
+  /// In en, this message translates to:
+  /// **'Another folder…'**
+  String get newSessionAnotherFolder;
+
+  /// First row of a repository's parts: start at the repository's root.
+  ///
+  /// In en, this message translates to:
+  /// **'All of {repo}'**
+  String newSessionWhole(String repo);
+
+  /// Section of a repository's parts list in the New session sheet: its folders.
+  ///
+  /// In en, this message translates to:
+  /// **'Parts'**
+  String get newSessionParts;
+
+  /// Screen reader label of the button that pushes a repository's parts; also that list's title.
+  ///
+  /// In en, this message translates to:
+  /// **'Parts of {repo}'**
+  String newSessionPartsOf(String repo);
+
+  /// Footer under a repository's parts in the New session sheet.
+  ///
+  /// In en, this message translates to:
+  /// **'Start in one part of the repository, with its own folder and stack.'**
+  String get newSessionPartsFoot;
+
+  /// A folder of the New session pick list that holds no folders.
+  ///
+  /// In en, this message translates to:
+  /// **'No folders inside'**
+  String get newSessionNoFolders;
+
+  /// Bottom button of the New session folder pick list: start the session in the folder shown.
+  ///
+  /// In en, this message translates to:
+  /// **'Use this folder'**
+  String get newSessionUseFolder;
+
+  /// Title of the folder pick list of the New session sheet, at the home folder.
+  ///
+  /// In en, this message translates to:
+  /// **'Choose a folder'**
+  String get newSessionPickTitle;
+
+  /// Title above the box's own words when it refused to start a session.
+  ///
+  /// In en, this message translates to:
+  /// **'The box did not start it'**
+  String get newSessionRefused;
+
+  /// Action when the box says an agent already works there: open that agent.
+  ///
+  /// In en, this message translates to:
+  /// **'Open the existing one'**
+  String get newSessionOpenExisting;
+
+  /// Action when the box says an agent already works there: start this one in a new worktree.
+  ///
+  /// In en, this message translates to:
+  /// **'Start in a new worktree'**
+  String get newSessionUseWorktree;
+
+  /// Shown after a New session started.
+  ///
+  /// In en, this message translates to:
+  /// **'Started {kind} in {place}'**
+  String newSessionStarted(String kind, String place);
+
+  /// One line under each agent of the New session Agent list.
+  ///
+  /// In en, this message translates to:
+  /// **'{kind, select, claude{Anthropic\'s coding agent} codex{OpenAI\'s coding agent} agy{Google\'s Antigravity agent} opencode{Open source, any model} shell{A terminal, no agent} other{An agent of this box}}'**
+  String newSessionAgentLine(String kind);
+
+  /// A folder's entries ordered by size, largest first (in the folder browser's menu).
+  ///
+  /// In en, this message translates to:
+  /// **'Size'**
+  String get folderSortSize;
+
+  /// Read by screen readers for the folder browser's menu (sort, hidden files, list or grid).
+  ///
+  /// In en, this message translates to:
+  /// **'View options'**
+  String get folderViewOptions;
+
+  /// The folder browser's menu choice that shows entries as rows.
+  ///
+  /// In en, this message translates to:
+  /// **'List'**
+  String get folderViewList;
+
+  /// The folder browser's menu choice that shows entries as tiles with thumbnails.
+  ///
+  /// In en, this message translates to:
+  /// **'Icons'**
+  String get folderViewGrid;
+
+  /// The folder browser's search field (placeholder), and its search button on Android.
+  ///
+  /// In en, this message translates to:
+  /// **'Search this folder'**
+  String get folderSearch;
+
+  /// Read by screen readers for the button that closes the folder browser's search on Android.
+  ///
+  /// In en, this message translates to:
+  /// **'Close search'**
+  String get folderSearchClose;
+
+  /// In place of a folder's entries when none matches what the person searched.
+  ///
+  /// In en, this message translates to:
+  /// **'No results for “{query}”'**
+  String folderNoMatch(String query);
+
+  /// Under folderNoMatch.
+  ///
+  /// In en, this message translates to:
+  /// **'Only the names in this folder are searched.'**
+  String get folderNoMatchHint;
+
+  /// Read by screen readers: what a tap on the folder's title (or a long press on Back) does.
+  ///
+  /// In en, this message translates to:
+  /// **'Show the path'**
+  String get folderPathHint;
+
+  /// The short word on a folder row's swipe action that copies its path.
+  ///
+  /// In en, this message translates to:
+  /// **'Copy'**
+  String get folderSwipeCopy;
+
+  /// The short word on a folder row's swipe action that tells the sysop about the entry.
+  ///
+  /// In en, this message translates to:
+  /// **'Sysop'**
+  String get folderSwipeSysop;
+
+  /// Read by screen readers for the image viewer's menu button (Info).
+  ///
+  /// In en, this message translates to:
+  /// **'More'**
+  String get viewerImageMenu;
+
+  /// The image viewer's menu item that opens a sheet with the picture's dimensions, size and modified time.
+  ///
+  /// In en, this message translates to:
+  /// **'Info'**
+  String get viewerImageInfo;
+
+  /// A row label in a picture's Info sheet: its width and height in pixels.
+  ///
+  /// In en, this message translates to:
+  /// **'Dimensions'**
+  String get viewerImageDimensions;
+
+  /// A picture's width and height in pixels, in its Info sheet.
+  ///
+  /// In en, this message translates to:
+  /// **'{width} × {height} px'**
+  String viewerImagePixels(int width, int height);
+
+  /// A row label in a picture's Info sheet: the file's size (12.4 KB).
+  ///
+  /// In en, this message translates to:
+  /// **'Size'**
+  String get viewerImageSize;
+
+  /// A row label in a picture's Info sheet: when the file last changed.
+  ///
+  /// In en, this message translates to:
+  /// **'Modified'**
+  String get viewerImageModified;
+
+  /// Button on a worktree's row on home, and its swipe action: opens the merge sheet for its commits into the base.
+  ///
+  /// In en, this message translates to:
+  /// **'Merge'**
+  String get worktreeRowMerge;
+
+  /// Button on a worktree's row on home when merging it would conflict, and its swipe action: hands the conflict to the Sysop.
+  ///
+  /// In en, this message translates to:
+  /// **'Resolve'**
+  String get worktreeRowResolve;
+
+  /// Under a worktree's branch on home, when the box does not say where its work stands: its commits not in the base.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =0{nothing to merge} =1{1 commit} other{{count} commits}}'**
+  String worktreeRowCommits(int count);
+
+  /// Title of the confirm before home's Merge, where the box does not serve the worktree's own screen and its merge sheet.
+  ///
+  /// In en, this message translates to:
+  /// **'Merge {branch} into {base}?'**
+  String worktreeRowMergeTitle(String branch, String base);
+
+  /// Body of that confirm.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{Its commit goes} other{Its {count} commits go}} into {base}. The worktree stays.'**
+  String worktreeRowMergeBody(int count, String base);
+
+  /// Confirm button of that dialog.
+  ///
+  /// In en, this message translates to:
+  /// **'Merge'**
+  String get worktreeRowMergeOk;
+
+  /// Recording straight to an agent (the Lens's long press on its mic): followed by the agent's name. Upper case, mono.
+  ///
+  /// In en, this message translates to:
+  /// **'SPEAK TO'**
+  String get voiceSpeakTo;
+
+  /// While a tapped recording runs, beside Discard and Send: the bar can be swiped away.
+  ///
+  /// In en, this message translates to:
+  /// **'Swipe left to discard'**
+  String get voiceHintTap;
+
+  /// While Speak is held (long press): what the finger does next.
+  ///
+  /// In en, this message translates to:
+  /// **'Slide left to discard, lift to send'**
+  String get voiceHintHeld;
+
+  /// The finger slid past the discard line.
+  ///
+  /// In en, this message translates to:
+  /// **'Let go to discard'**
+  String get voiceHintLetGo;
+
+  /// Ends a tapped recording and sends it.
+  ///
+  /// In en, this message translates to:
+  /// **'Send'**
+  String get voiceSend;
+
+  /// Screen reader label of the small language tag on the recording bar: the box's agents' language.
+  ///
+  /// In en, this message translates to:
+  /// **'Speech in {language}'**
+  String voiceLanguage(String language);
+
+  /// Button after the microphone was refused: opens the phone's settings for this app.
+  ///
+  /// In en, this message translates to:
+  /// **'Settings'**
+  String get voiceMicSettings;
+
+  /// On the web, after the microphone was refused: how to allow it.
+  ///
+  /// In en, this message translates to:
+  /// **'Allow it in the browser\'s site settings, then tap the mic again.'**
+  String get voiceDeniedWeb;
+
+  /// Screen reader hint of the Lens's mic: a long press records straight to the agent.
+  ///
+  /// In en, this message translates to:
+  /// **'Hold to speak straight to {agent}'**
+  String voiceSpeakDirectHint(String agent);
+
+  /// Settings › Notifications on iOS, after the person denied the permission: the row that opens the system's Settings app for SwarmBox.
+  ///
+  /// In en, this message translates to:
+  /// **'Turn on in Settings'**
+  String get notifTurnOnIos;
+
+  /// The same row on Android, where the system app is also called Settings.
+  ///
+  /// In en, this message translates to:
+  /// **'Turn on in Settings'**
+  String get notifTurnOnAndroid;
+
+  /// Settings › Notifications, once allowed: the row that sends one notification at once, to see how they look.
+  ///
+  /// In en, this message translates to:
+  /// **'Send a test notification'**
+  String get notifSendTest;
+
+  /// Title of that test notification.
+  ///
+  /// In en, this message translates to:
+  /// **'Test notification'**
+  String get notifTestTitle;
+
+  /// Body of that test notification.
+  ///
+  /// In en, this message translates to:
+  /// **'Notifications are on. This is how the box will reach you.'**
+  String get notifTestBody;
+
+  /// The quiet line at the end of a list that is not live: when it was last read from the box (pull down to read it again).
+  ///
+  /// In en, this message translates to:
+  /// **'Updated {time}'**
+  String refreshUpdated(DateTime time);
+
+  /// Segment of the unit toggle beside Usage's hero number: count in dollars. Its other segment is usageMeasureTokens.
+  ///
+  /// In en, this message translates to:
+  /// **'\$'**
+  String get usageUnitDollars;
+
+  /// Usage: the unit toggle's name for a screen reader (dollars or tokens).
+  ///
+  /// In en, this message translates to:
+  /// **'Unit'**
+  String get usageUnitLabel;
+
+  /// Button under a Mermaid block's source: draws it as a diagram.
+  ///
+  /// In en, this message translates to:
+  /// **'Show diagram'**
+  String get viewerDiagramShow;
+
+  /// Button (and a tap on the diagram): opens the diagram full screen, to pinch and pan.
+  ///
+  /// In en, this message translates to:
+  /// **'Full screen'**
+  String get viewerDiagramFullScreen;
+
+  /// Share button of a diagram: the diagram as a PNG, through the system's share sheet.
+  ///
+  /// In en, this message translates to:
+  /// **'Share as image'**
+  String get viewerDiagramShare;
+
+  /// What a screen reader says while the diagram is being drawn.
+  ///
+  /// In en, this message translates to:
+  /// **'Drawing the diagram…'**
+  String get viewerDiagramDrawing;
+
+  /// Under a Mermaid block whose diagram could not be drawn; error is Mermaid's own message, in English.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not draw this diagram: {error}'**
+  String viewerDiagramFailed(String error);
+
+  /// File name (without .png) of a diagram shared as an image.
+  ///
+  /// In en, this message translates to:
+  /// **'diagram'**
+  String get viewerDiagramFileName;
+
+  /// What a screen reader says of an .html file drawn as its page.
+  ///
+  /// In en, this message translates to:
+  /// **'Web page {name}'**
+  String viewerHtmlPage(String name);
+
+  /// Toggle of the viewer's bar on an .html file showing its source: back to the page.
+  ///
+  /// In en, this message translates to:
+  /// **'Show page'**
+  String get viewerHtmlShowPage;
+
+  /// Title of the sheet at the end of the demo's story.
+  ///
+  /// In en, this message translates to:
+  /// **'You ran a box from your phone'**
+  String get demoStoryEndTitle;
+
+  /// Body of that sheet: what the person just did.
+  ///
+  /// In en, this message translates to:
+  /// **'You gave a goal, allowed a risky command with a hold, and merged the work. Your own box works the same way.'**
+  String get demoStoryEndBody;
+
+  /// Primary button of that sheet: opens Connect.
+  ///
+  /// In en, this message translates to:
+  /// **'Connect your own box'**
+  String get demoStoryEndConnect;
+
+  /// Secondary button of that sheet: closes it, the demo stays.
+  ///
+  /// In en, this message translates to:
+  /// **'Keep exploring'**
+  String get demoStoryEndStay;
+
+  /// Pill over the live terminal while it is scrolled back through its history: brings the live bottom back (the Studio's page.jump_live).
+  ///
+  /// In en, this message translates to:
+  /// **'Back to live'**
+  String get terminalLiveJump;
+
+  /// The Lens's stuck strip: the words before its chevron; a tap opens the stuck sheet.
+  ///
+  /// In en, this message translates to:
+  /// **'What to do'**
+  String get lensStuckAction;
+
+  /// Screen-reader hint of the Lens's stuck strip: what a tap does.
+  ///
+  /// In en, this message translates to:
+  /// **'Shows why it may be stuck and the ways out'**
+  String get lensStuckHint;
+
+  /// The Lens: the terminal button's tooltip, and the hint of the terminal card (a tap opens it full screen).
+  ///
+  /// In en, this message translates to:
+  /// **'Open terminal'**
+  String get lensOpenTerminal;
+
+  /// The Lens's timeline of a stuck agent the sysop has not summed up.
+  ///
+  /// In en, this message translates to:
+  /// **'No summary yet. Open its terminal to see where it stopped.'**
+  String get summaryNoneStuck;
+
+  /// Screen-reader hint of the sysop's card on home: a tap opens the conversation with the sysop.
+  ///
+  /// In en, this message translates to:
+  /// **'Opens the conversation'**
+  String get homeSysopCardHint;
+
+  /// The pill at the foot of a terminal scrolled back into its history: a tap scrolls to the newest lines.
+  ///
+  /// In en, this message translates to:
+  /// **'Back to live'**
+  String get shortSideJumpToLive;
+
+  /// Button on the sysop's one-line card (a phone on its side): opens the full card in place.
+  ///
+  /// In en, this message translates to:
+  /// **'Show the whole card'**
+  String get shortSideSysopExpand;
+
+  /// Button on the sysop's full card (a phone on its side): folds it back to one line.
+  ///
+  /// In en, this message translates to:
+  /// **'Show less'**
+  String get shortSideSysopCollapse;
 
   /// Placeholder text inside the home pull-down search bar and the search screen field.
   ///

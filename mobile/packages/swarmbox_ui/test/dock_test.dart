@@ -37,6 +37,24 @@ void main() {
     expect(calls, ['clear', 'capsule', 'stop', 'speak']);
   });
 
+  testWidgets('compact, the dock is one 48 px row with its controls still 48 px', (tester) async {
+    // In a column, as at the foot of a screen.
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: SbTheme.dark(),
+        home: const Scaffold(
+          body: Column(
+            mainAxisAlignment: MainAxisAlignment.end,
+            children: [SbDock(placeholder: 'Steer…', stopLabel: 'Stop', speakLabel: 'Speak', compact: true)],
+          ),
+        ),
+      ),
+    );
+    expect(tester.getSize(find.byType(SbDock)).height, 48 + SbDock.compactPadding.vertical);
+    expect(tester.getSize(find.byKey(const Key('dock-capsule'))).height, 48);
+    expect(tester.getSize(find.byKey(const Key('dock-speak'))).height, 48);
+  });
+
   testWidgets('without a goal running there is no Stop, and without a target no chip', (tester) async {
     await _pump(tester, const SbDock(placeholder: 'Tell the sysop…', speakLabel: 'Speak', speakWithLabel: true));
     expect(find.byKey(const Key('dock-stop')), findsNothing);

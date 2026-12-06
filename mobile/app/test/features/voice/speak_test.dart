@@ -2,6 +2,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:swarmbox/core/connection/demo_link.dart';
+import 'package:swarmbox/features/voice/application/speech_settings.dart';
 import 'package:swarmbox/router/router.dart';
 import 'package:swarmbox/router/routes.dart';
 import 'package:swarmbox_protocol/swarmbox_protocol.dart';
@@ -22,7 +23,7 @@ Future<void> _untilRecording(WidgetTester tester, FakeMicrophone mic) async {
     await tester.pump(const Duration(milliseconds: 10));
   }
   await tester.pump();
-  expect(mic.recording, mic.allowed);
+  expect(mic.recording, mic.allowed && mic.device);
 }
 
 /// Taps Speak, feeds [seconds] of sound, then taps Send (or Discard when [discard] is true).
@@ -69,7 +70,7 @@ void main() {
     expect(find.byKey(const Key('voice-panel')), findsOneWidget);
     expect(find.text('LISTENING'), findsOneWidget);
     expect(find.text('0:01'), findsOneWidget);
-    expect(find.text('Tap Send when done'), findsOneWidget);
+    expect(find.byKey(const Key('voice-send')), findsOneWidget);
     expect(mic.recording, isTrue);
     await tester.tap(find.byKey(const Key('voice-send')));
     await tester.pumpAndSettle();
@@ -89,22 +90,44 @@ void main() {
     expect(link.box.snapshot.sysop!.goals.length, goals);
   });
 
-  testWidgets('tapping Send immediately (under 400 ms) says recording was too short', (tester) async {
+  testWidgets('tapping Send immediately (under 400 ms) says it was too short', (tester) async {
     final mic = FakeMicrophone();
     await pumpDemoApp(tester, microphone: mic);
     await tester.tap(find.byKey(const Key('dock-speak')));
     await _untilRecording(tester, mic);
     await tester.tap(find.byKey(const Key('voice-send')));
     await tester.pumpAndSettle();
-    expect(_line(tester), 'Recording was too short');
+    expect(_line(tester), 'Too short: say a few words, then send');
   });
 
-  testWidgets('the microphone refused: says how to allow it, and records nothing', (tester) async {
+  testWidgets('the microphone refused: says so, records nothing, and Settings opens the phone\'s page', (tester) async {
     final mic = FakeMicrophone(allowed: false);
+    var opened = 0;
+    await pumpDemoApp(
+      tester,
+      microphone: mic,
+      overrides: [openMicSettingsProvider.overrideWithValue(() async => opened++)],
+    );
+    await _speak(tester, mic);
+    expect(_line(tester), 'Microphone access is off for SwarmBox');
+    expect(mic.recording, isFalse);
+    await tester.tap(find.byKey(const Key('voice-mic-settings')));
+    expect(opened, 1);
+  });
+
+  testWidgets('refused where there is no settings page (the web): the line says where to allow it', (tester) async {
+    final mic = FakeMicrophone(allowed: false);
+    await pumpDemoApp(tester, microphone: mic, overrides: [openMicSettingsProvider.overrideWithValue(null)]);
+    await _speak(tester, mic);
+    expect(_line(tester), startsWith('Microphone access is off for SwarmBox. Allow it in the browser'));
+    expect(find.byKey(const Key('voice-mic-settings')), findsNothing);
+  });
+
+  testWidgets('a device without a microphone says so, not that it was refused', (tester) async {
+    final mic = FakeMicrophone(device: false);
     await pumpDemoApp(tester, microphone: mic);
     await _speak(tester, mic);
-    expect(_line(tester), startsWith('SwarmBox cannot use the microphone. Allow it in'));
-    expect(mic.recording, isFalse);
+    expect(_line(tester), 'No microphone on this device');
   });
 
   testWidgets('nothing heard, nobody listening, busy: each in words, inline', (tester) async {

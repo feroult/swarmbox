@@ -48,7 +48,7 @@
       "$ref": "common.schema.json#/$defs/seq"
     },
     "capabilities": {
-      "description": "What this box can do. The app hides what is missing; a half-built part ships behind its capability (swarm-plan). 1.10 adds the writes: previews.manage (share, stop sharing, prune), agents.park (park on close, rename and forget a parked session), worktrees.commit (commit, resolve with its agent, cancel a queued merge), repos.main (the main checkout's actions, merge all).",
+      "description": "What this box can do. The app hides what is missing; a half-built part ships behind its capability (swarm-plan). 1.10 adds the writes: previews.manage (share, stop sharing, prune), agents.park (park on close, rename and forget a parked session), worktrees.commit (commit, resolve with its agent, cancel a queued merge), repos.main (the main checkout's actions, merge all). 1.12 adds box.settings (GET and PATCH /box/settings: the languages, the default agent, the worktree mode, read-only facts). 1.13 adds terminal.stream (WS /agents/{id}/terminal/ws: the tab's terminal live, as its PTY paints it).",
       "type": "array",
       "uniqueItems": true,
       "items": {
@@ -73,7 +73,9 @@
           "previews.manage",
           "agents.park",
           "worktrees.commit",
-          "repos.main"
+          "repos.main",
+          "box.settings",
+          "terminal.stream"
         ]
       }
     },
@@ -102,6 +104,10 @@
         "en-US",
         "pt-BR"
       ]
+    },
+    "theme": {
+      "description": "The theme family the box's people chose for the Studio and the cockpit (1.12): the app's \"Same as the box\" choice shows it; a box.theme event tells a change. Absent before 1.12.",
+      "$ref": "common.schema.json#/$defs/theme"
     },
     "deprecations": {
       "description": "Fields on their way out: a field is never repurposed, and a removal is announced here first (04 §4.5).",

@@ -1,0 +1,8 @@
+{
+  "agent_language": "auto",
+  "ui_language": "auto",
+  "default_agent": "claude",
+  "agents": [{ "id": "claude", "name": "Claude Code" }],
+  "worktree_mode": "auto",
+  "facts": { "version": "0.42.0", "commit": null, "image": null, "voice_model": null, "packages": 0, "local_models": null, "addons": 3 }
+}

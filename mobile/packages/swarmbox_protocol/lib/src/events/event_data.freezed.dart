@@ -73,6 +73,7 @@ extension EventDataPatterns on EventData {
     TResult Function(AgentDialogResolvedEvent value)? agentDialogResolved,
     TResult Function(AgentStalledEvent value)? agentStalled,
     TResult Function(SysopNotifyEvent value)? sysopNotify,
+    TResult Function(BoxThemeEvent value)? boxTheme,
     TResult Function(UnknownEvent value)? unknown,
     required TResult orElse(),
   }) {
@@ -126,6 +127,8 @@ extension EventDataPatterns on EventData {
         return agentStalled(_that);
       case SysopNotifyEvent() when sysopNotify != null:
         return sysopNotify(_that);
+      case BoxThemeEvent() when boxTheme != null:
+        return boxTheme(_that);
       case UnknownEvent() when unknown != null:
         return unknown(_that);
       case _:
@@ -172,6 +175,7 @@ extension EventDataPatterns on EventData {
     required TResult Function(AgentDialogResolvedEvent value) agentDialogResolved,
     required TResult Function(AgentStalledEvent value) agentStalled,
     required TResult Function(SysopNotifyEvent value) sysopNotify,
+    required TResult Function(BoxThemeEvent value) boxTheme,
     required TResult Function(UnknownEvent value) unknown,
   }) {
     final _that = this;
@@ -224,6 +228,8 @@ extension EventDataPatterns on EventData {
         return agentStalled(_that);
       case SysopNotifyEvent():
         return sysopNotify(_that);
+      case BoxThemeEvent():
+        return boxTheme(_that);
       case UnknownEvent():
         return unknown(_that);
     }
@@ -267,6 +273,7 @@ extension EventDataPatterns on EventData {
     TResult? Function(AgentDialogResolvedEvent value)? agentDialogResolved,
     TResult? Function(AgentStalledEvent value)? agentStalled,
     TResult? Function(SysopNotifyEvent value)? sysopNotify,
+    TResult? Function(BoxThemeEvent value)? boxTheme,
     TResult? Function(UnknownEvent value)? unknown,
   }) {
     final _that = this;
@@ -319,6 +326,8 @@ extension EventDataPatterns on EventData {
         return agentStalled(_that);
       case SysopNotifyEvent() when sysopNotify != null:
         return sysopNotify(_that);
+      case BoxThemeEvent() when boxTheme != null:
+        return boxTheme(_that);
       case UnknownEvent() when unknown != null:
         return unknown(_that);
       case _:
@@ -364,6 +373,7 @@ extension EventDataPatterns on EventData {
     TResult Function(AgentDialogResolved resolved)? agentDialogResolved,
     TResult Function(AgentStalled stalled)? agentStalled,
     TResult Function(SysopNotify notify)? sysopNotify,
+    TResult Function(BoxThemeChanged changed)? boxTheme,
     TResult Function(String type, Map<String, Object?> data)? unknown,
     required TResult orElse(),
   }) {
@@ -417,6 +427,8 @@ extension EventDataPatterns on EventData {
         return agentStalled(_that.stalled);
       case SysopNotifyEvent() when sysopNotify != null:
         return sysopNotify(_that.notify);
+      case BoxThemeEvent() when boxTheme != null:
+        return boxTheme(_that.changed);
       case UnknownEvent() when unknown != null:
         return unknown(_that.type, _that.data);
       case _:
@@ -463,6 +475,7 @@ extension EventDataPatterns on EventData {
     required TResult Function(AgentDialogResolved resolved) agentDialogResolved,
     required TResult Function(AgentStalled stalled) agentStalled,
     required TResult Function(SysopNotify notify) sysopNotify,
+    required TResult Function(BoxThemeChanged changed) boxTheme,
     required TResult Function(String type, Map<String, Object?> data) unknown,
   }) {
     final _that = this;
@@ -515,6 +528,8 @@ extension EventDataPatterns on EventData {
         return agentStalled(_that.stalled);
       case SysopNotifyEvent():
         return sysopNotify(_that.notify);
+      case BoxThemeEvent():
+        return boxTheme(_that.changed);
       case UnknownEvent():
         return unknown(_that.type, _that.data);
     }
@@ -558,6 +573,7 @@ extension EventDataPatterns on EventData {
     TResult? Function(AgentDialogResolved resolved)? agentDialogResolved,
     TResult? Function(AgentStalled stalled)? agentStalled,
     TResult? Function(SysopNotify notify)? sysopNotify,
+    TResult? Function(BoxThemeChanged changed)? boxTheme,
     TResult? Function(String type, Map<String, Object?> data)? unknown,
   }) {
     final _that = this;
@@ -610,6 +626,8 @@ extension EventDataPatterns on EventData {
         return agentStalled(_that.stalled);
       case SysopNotifyEvent() when sysopNotify != null:
         return sysopNotify(_that.notify);
+      case BoxThemeEvent() when boxTheme != null:
+        return boxTheme(_that.changed);
       case UnknownEvent() when unknown != null:
         return unknown(_that.type, _that.data);
       case _:
@@ -2392,6 +2410,79 @@ class _$SysopNotifyEventCopyWithImpl<$Res> implements $SysopNotifyEventCopyWith<
   $SysopNotifyCopyWith<$Res> get notify {
     return $SysopNotifyCopyWith<$Res>(_self.notify, (value) {
       return _then(_self.copyWith(notify: value));
+    });
+  }
+}
+
+/// @nodoc
+
+class BoxThemeEvent extends EventData {
+  const BoxThemeEvent(this.changed) : super._();
+
+  final BoxThemeChanged changed;
+
+  /// Create a copy of EventData
+  /// with the given fields replaced by the non-null parameter values.
+  @JsonKey(includeFromJson: false, includeToJson: false)
+  @pragma('vm:prefer-inline')
+  $BoxThemeEventCopyWith<BoxThemeEvent> get copyWith => _$BoxThemeEventCopyWithImpl<BoxThemeEvent>(this, _$identity);
+
+  @override
+  bool operator ==(Object other) {
+    return identical(this, other) ||
+        (other.runtimeType == runtimeType &&
+            other is BoxThemeEvent &&
+            (identical(other.changed, changed) || other.changed == changed));
+  }
+
+  @override
+  int get hashCode {
+    return Object.hash(runtimeType, changed);
+  }
+
+  @override
+  String toString() {
+    return 'EventData.boxTheme(changed: $changed)';
+  }
+}
+
+/// @nodoc
+abstract mixin class $BoxThemeEventCopyWith<$Res> implements $EventDataCopyWith<$Res> {
+  factory $BoxThemeEventCopyWith(BoxThemeEvent value, $Res Function(BoxThemeEvent) _then) = _$BoxThemeEventCopyWithImpl;
+  @useResult
+  $Res call({BoxThemeChanged changed});
+
+  $BoxThemeChangedCopyWith<$Res> get changed;
+}
+
+/// @nodoc
+class _$BoxThemeEventCopyWithImpl<$Res> implements $BoxThemeEventCopyWith<$Res> {
+  _$BoxThemeEventCopyWithImpl(this._self, this._then);
+
+  final BoxThemeEvent _self;
+  final $Res Function(BoxThemeEvent) _then;
+
+  /// Create a copy of EventData
+  /// with the given fields replaced by the non-null parameter values.
+  @pragma('vm:prefer-inline')
+  $Res call({Object? changed = null}) {
+    return _then(
+      BoxThemeEvent(
+        null == changed
+            ? _self.changed
+            : changed // ignore: cast_nullable_to_non_nullable
+                  as BoxThemeChanged,
+      ),
+    );
+  }
+
+  /// Create a copy of EventData
+  /// with the given fields replaced by the non-null parameter values.
+  @override
+  @pragma('vm:prefer-inline')
+  $BoxThemeChangedCopyWith<$Res> get changed {
+    return $BoxThemeChangedCopyWith<$Res>(_self.changed, (value) {
+      return _then(_self.copyWith(changed: value));
     });
   }
 }

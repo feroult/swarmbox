@@ -1,6 +1,7 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:swarmbox_client/swarmbox_client.dart';
 
+import '../../../core/connection/demo_mode.dart';
 import '../../../core/connection/known_boxes.dart';
 import '../domain/pairing.dart';
 
@@ -41,6 +42,7 @@ class ConnectController extends Notifier<ConnectState> {
     state = const ConnectState(busy: true);
     try {
       await ref.read(knownBoxesProvider.notifier).pair(base, deviceName: deviceName.trim());
+      ref.read(demoModeProvider.notifier).leave(); // a real box now: the demo, if it was on, ends
       state = const ConnectState();
       return true;
     } on Object catch (e) {
@@ -49,8 +51,11 @@ class ConnectController extends Notifier<ConnectState> {
     }
   }
 
-  /// Links to a box of the list.
-  Future<void> select(String boxId) => ref.read(knownBoxesProvider.notifier).select(boxId);
+  /// Links to a box of the list (and leaves the demo, if it was on).
+  Future<void> select(String boxId) async {
+    await ref.read(knownBoxesProvider.notifier).select(boxId);
+    ref.read(demoModeProvider.notifier).leave();
+  }
 
   /// Forgets a box of the list (one that unpaired this phone, say): its record, key, offline copy and sign-in.
   Future<void> forget(String boxId) => ref.read(knownBoxesProvider.notifier).forget(boxId);

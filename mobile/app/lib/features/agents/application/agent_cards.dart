@@ -2,8 +2,8 @@ import 'package:swarmbox_protocol/swarmbox_protocol.dart' as wire;
 
 import '../domain/agent_card.dart';
 
-/// An agent of the box as the screens show it.
-AgentCard agentCard(wire.Agent a) => AgentCard(
+/// An agent of the box as the screens show it, with what it does this second when it pulses.
+AgentCard agentCard(wire.Agent a, {AgentPulse? pulse}) => AgentCard(
   agentId: a.agentId,
   index: a.index,
   title: a.title,
@@ -16,7 +16,8 @@ AgentCard agentCard(wire.Agent a) => AgentCard(
     wire.AgentState.blocked => AgentStatus.blocked,
     wire.AgentState.done => AgentStatus.done,
     wire.AgentState.error => AgentStatus.error,
-    wire.AgentState.stalled => AgentStatus.blocked,
+    // Stalled is working, silent too long (the Studio's `stuck?`): not a block, nothing waits for you.
+    wire.AgentState.stalled => AgentStatus.working,
     wire.AgentState.unknown => AgentStatus.unknown,
   },
   progress: a.progress,
@@ -26,7 +27,18 @@ AgentCard agentCard(wire.Agent a) => AgentCard(
   blockedKind: a.blockedKind,
   summary: a.summary == null ? null : tabSummary(a.summary!, a),
   dialog: a.dialog == null ? null : agentDialog(a.dialog!),
+  stuck: a.state == wire.AgentState.stalled,
+  starting:
+      a.context == wire.SessionContext.preparing &&
+      (a.state == wire.AgentState.working || a.state == wire.AgentState.idle),
+  background: a.background,
+  since: a.stateSince,
+  pulse: a.state == wire.AgentState.working ? pulse : null,
 );
+
+/// Where a worktree's work stands, from what the box says of it.
+WorkAxis workAxisOf(wire.Worktree w) =>
+    WorkAxis.of(ahead: w.ahead, uncommitted: w.uncommitted, canMerge: w.canMerge, conflicts: w.conflicts, base: w.base);
 
 /// Maps a wire [wire.DialogDescriptor] to a plain [AgentDialog].
 AgentDialog agentDialog(wire.DialogDescriptor d) => AgentDialog(

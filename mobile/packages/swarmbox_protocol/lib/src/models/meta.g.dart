@@ -29,6 +29,7 @@ _BoxMeta _$BoxMetaFromJson(Map<String, dynamic> json) => $checkedCreate(
         'ui_language',
         (v) => $enumDecodeNullable(_$UiLanguageEnumMap, v, unknownValue: UiLanguage.unknown),
       ),
+      theme: $checkedConvert('theme', (v) => $enumDecodeNullable(_$BoxThemeEnumMap, v, unknownValue: BoxTheme.unknown)),
       deprecations: $checkedConvert(
         'deprecations',
         (v) => (v as List<dynamic>?)?.map((e) => Deprecation.fromJson(e as Map<String, dynamic>)).toList(),
@@ -60,6 +61,7 @@ Map<String, dynamic> _$BoxMetaToJson(_BoxMeta instance) => <String, dynamic>{
   'min_app_version': instance.minAppVersion,
   'sysop': ?instance.sysop?.toJson(),
   'ui_language': ?_$UiLanguageEnumMap[instance.uiLanguage],
+  'theme': ?_$BoxThemeEnumMap[instance.theme],
   'deprecations': ?instance.deprecations?.map((e) => e.toJson()).toList(),
 };
 
@@ -68,6 +70,15 @@ const _$UiLanguageEnumMap = {
   UiLanguage.enUs: 'en-US',
   UiLanguage.ptBr: 'pt-BR',
   UiLanguage.unknown: 'unknown',
+};
+
+const _$BoxThemeEnumMap = {
+  BoxTheme.catppuccin: 'catppuccin',
+  BoxTheme.purpleGlow: 'purple-glow',
+  BoxTheme.tokyoNight: 'tokyo-night',
+  BoxTheme.nord: 'nord',
+  BoxTheme.rosePine: 'rose-pine',
+  BoxTheme.unknown: 'unknown',
 };
 
 _MetaSysop _$MetaSysopFromJson(Map<String, dynamic> json) => $checkedCreate('_MetaSysop', json, ($checkedConvert) {

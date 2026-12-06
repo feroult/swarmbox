@@ -106,6 +106,24 @@ void main() {
     expect({for (final e in contractExamples.entries) e.key: jsonDecode(e.value)}, onDisk);
   });
 
+  test('the state gallery adds a tab in each state a card shows, and waiting work in each state', () {
+    final box = FakeBox.design();
+    final events = <BoxEvent>[];
+    box.events.listen(events.add);
+    box.addStateGallery();
+    final states = box.snapshot.agents.map((a) => a.state).toSet();
+    expect(states, containsAll(AgentState.values.where((s) => s != AgentState.unknown)));
+    expect(box.snapshot.agents.any((a) => (a.background ?? 0) > 0), isTrue);
+    expect(box.snapshot.agents.any((a) => a.context == SessionContext.preparing), isTrue);
+    expect(
+      box.snapshot.worktrees.map((w) => (w.uncommitted > 0, w.conflicts > 0)),
+      containsAll([(true, false), (false, true)]),
+    );
+    for (final e in events) {
+      expect(contractErrors('event', e.toJson()), isEmpty);
+    }
+  });
+
   test('everything it says is valid against the contract', () {
     final clock = _Clock();
     final box = _box(clock);

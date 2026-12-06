@@ -2,6 +2,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:swarmbox/core/connection/known.dart';
 import 'package:swarmbox/core/l10n/generated/app_localizations_en.dart';
 import 'package:swarmbox/core/l10n/generated/app_localizations_pt.dart';
 import 'package:swarmbox/core/platform/platform_look.dart';
@@ -77,7 +78,7 @@ void main() {
       final catalogPt = buildSearchEntries(
         sessions: null,
         home: null,
-        hub: const BoxHub(previews: true, usage: true),
+        hub: const BoxHub(previews: Known.present('1.9'), usage: Known.present('1.9')),
         l10n: AppLocalizationsPt(),
       );
       String? topId(List<SearchEntry> list, String q) {
@@ -93,7 +94,7 @@ void main() {
       final catalogEn = buildSearchEntries(
         sessions: null,
         home: null,
-        hub: const BoxHub(previews: true, usage: true),
+        hub: const BoxHub(previews: Known.present('1.9'), usage: Known.present('1.9')),
         l10n: AppLocalizationsEn(),
       );
       expect(topId(catalogEn, 'custo'), 'action:usage');
@@ -105,7 +106,7 @@ void main() {
       final catalog = buildSearchEntries(
         sessions: null,
         home: null,
-        hub: const BoxHub(previews: true, usage: true),
+        hub: const BoxHub(previews: Known.present('1.9'), usage: Known.present('1.9')),
         l10n: AppLocalizationsEn(),
       );
       final empty = groupSearchResults(catalog: catalog, recentIds: const ['action:usage'], query: '');

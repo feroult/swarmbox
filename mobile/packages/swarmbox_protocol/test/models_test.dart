@@ -19,6 +19,7 @@ final _models = <String, Map<String, Object?> Function(Map<String, Object?>)>{
   'snapshot': (j) => Snapshot.fromJson(j).toJson(),
   'event': (j) => BoxEvent.fromJson(j).toJson(),
   'frame': (j) => ControlFrame.fromJson(j).toJson(),
+  'terminal-frame': (j) => TerminalFrame.fromJson(j).toJson(),
   'pair-offer': (j) => PairOffer.fromJson(j).toJson(),
   'pair-request': (j) => PairRequest.fromJson(j).toJson(),
   'pair-response': (j) => PairResponse.fromJson(j).toJson(),
@@ -56,6 +57,8 @@ final _models = <String, Map<String, Object?> Function(Map<String, Object?>)>{
   'repo-main-request': (j) => RepoMainRequest.fromJson(j).toJson(),
   'merge-all-request': (j) => MergeAllRequest.fromJson(j).toJson(),
   'merge-all-result': (j) => MergeAllResult.fromJson(j).toJson(),
+  'box-settings': (j) => BoxSettings.fromJson(j).toJson(),
+  'box-settings-request': (j) => UpdateBoxSettingsRequest.fromJson(j).toJson(),
 };
 
 /// A JSON value through an encode and decode, so maps and lists compare by value.
@@ -114,8 +117,19 @@ void main() {
       expect(_plain(event.toJson()), _plain(json));
     });
 
+    test('the box\'s theme reads as its family, one it does not know as unknown (1.12)', () {
+      final event = BoxEvent.fromJson(_example('event/28-box.theme.json'));
+      expect(event.data, const EventData.boxTheme(BoxThemeChanged(theme: BoxTheme.rosePine)));
+      expect(BoxMeta.fromJson(_example('meta/box-1.12-with-theme.json')).theme, BoxTheme.nord);
+      expect(
+        BoxMeta.fromJson({..._example('meta/box-1.12-with-theme.json'), 'theme': 'solarized'}).theme,
+        BoxTheme.unknown,
+      );
+    });
+
     test('a frame type it does not know reads as unknown', () {
       expect(ControlFrame.fromJson({'type': 'telepathy', 'level': 9}), const ControlFrame.unknown());
+      expect(TerminalFrame.fromJson({'type': 'telepathy', 'level': 9}), const TerminalFrame.unknown());
     });
 
     test('a file category, a push state or a box language it does not know reads as unknown (1.9)', () {

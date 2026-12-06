@@ -274,6 +274,13 @@ class BoxSession {
   /// `GET /usage` (1.9): spend and tokens of [period].
   Future<UsageReport> usage({UsagePeriod period = UsagePeriod.week}) => _withToken(() => _authed.usage(period: period));
 
+  /// `GET /box/settings` (1.12): the box's languages, default agent, worktree mode and facts.
+  Future<BoxSettings> boxSettings() => _withToken(() => _authed.boxSettings());
+
+  /// `PATCH /box/settings` (1.12, `box.settings`): changes what [request] carries; the settings after it.
+  Future<BoxSettings> updateBoxSettings(UpdateBoxSettingsRequest request, {bool stepUp = false}) =>
+      _commandAs('box/settings', request.toJson(), BoxSettings.fromJson, method: 'PATCH', stepUp: stepUp);
+
   /// `GET /worktrees/{id}` (1.9): the worktree in full, and its main checkout's push.
   Future<WorktreeDetail> worktree(String worktreeId) => _withToken(() => _authed.worktree(worktreeId));
 

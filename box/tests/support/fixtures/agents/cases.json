@@ -1,5 +1,5 @@
 {
-  "_comment": "Shared vectors of the agent registry: run by swarmbox_agents.py and by agents.mjs (tests/fast/test_agents_registry.py). The world: the repository's addons as the image level, plus the user-level addon `fakebot` (agent id fakebot, command fbot, alias fake-bot, no RESUME_ARGS), with `installed` the addons that have an install record.",
+  "_comment": "Shared vectors of the agent registry: run by swarmbox_agents.py and by agents.mjs (tests/fast/test_agents_registry.py). The world: the repository's addons as the image level, plus the user-level addon `fakebot` (agent id fakebot, command fbot, alias fake-bot, no RESUME_ARGS), with `installed` the addons that have an install record and `prefs` the session-prefs.json of that HOME (the box's own default agent).",
   "resolve": [
     ["claude", "claude"], ["claude-code", "claude"], ["Claude-Code", "claude"], ["agy", "agy"], ["antigravity", "agy"],
     ["ANTIGRAVITY", "agy"], ["/home/agent/.local/bin/agy", "agy"], ["-claude", "claude"], ["opencode", "opencode"],
@@ -15,7 +15,10 @@
     {"env": {"SWARMBOX_WITH": "gcloud"}, "installed": ["opencode"], "want": "opencode"},
     {"env": {}, "installed": ["claude", "antigravity"], "want": "agy"},
     {"env": {}, "installed": [], "want": ""},
-    {"env": {"SWARMBOX_AGENT": "yolo"}, "installed": [], "want": ""}
+    {"env": {"SWARMBOX_AGENT": "yolo"}, "installed": [], "want": ""},
+    {"env": {"SWARMBOX_AGENT": "claude"}, "installed": ["opencode"], "prefs": {"default_agent": "opencode"}, "want": "opencode"},
+    {"env": {"SWARMBOX_AGENT": "claude"}, "installed": [], "prefs": {"default_agent": "opencode"}, "want": "claude"},
+    {"env": {}, "installed": ["claude"], "prefs": {"default_agent": "gcloud", "boot_mode": "parked"}, "want": "claude"}
   ],
   "detect": [
     {"term": {"status": {"app": "claude-code", "state": "idle"}}, "want": "claude", "live": "claude"},

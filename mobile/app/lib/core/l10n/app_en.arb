@@ -4,9 +4,9 @@
   "@appTitle": {
     "description": "The app's name: the window and task switcher title. A brand: keep it as is."
   },
-  "demoBadge": "DEMO",
+  "demoBadge": "Demo",
   "@demoBadge": {
-    "description": "Next to the box's name in the head of screen 04 when the box is the demo box, not a real one. Upper case, mono."
+    "description": "Next to the box's name in the head of screen 04 when the box is the demo box, not a real one. Sentence case, mono."
   },
   "back": "Back",
   "@back": {
@@ -23,10 +23,6 @@
   "settingsTitle": "Settings",
   "@settingsTitle": {
     "description": "Screen 10's title."
-  },
-  "notFoundTitle": "Nothing here",
-  "@notFoundTitle": {
-    "description": "The title of the screen for a link the app does not know."
   },
   "sysopAllowAsk": "allow?",
   "@sysopAllowAsk": {
@@ -218,9 +214,9 @@
   "@feedNoSysop": {
     "description": "Screen 04 on a box without the sysop addon."
   },
-  "readOnlyBadge": "READ-ONLY",
+  "readOnlyBadge": "Read-only",
   "@readOnlyBadge": {
-    "description": "Next to the box's name in the head of screen 04 when the app reads a real box through its Web Studio and cannot act on it yet. Upper case, mono."
+    "description": "Next to the box's name in the head of screen 04 when the app reads a real box through its Web Studio and cannot act on it yet. Sentence case, mono."
   },
   "failureReadOnly": "This view only reads the box: decide in the Studio",
   "@failureReadOnly": {
@@ -240,7 +236,7 @@
       }
     }
   },
-  "lensState": "{status, select, working{Working} blocked{Blocked} done{Done} idle{Idle} error{Error} other{Unknown}}",
+  "lensState": "{status, select, starting{Starting} stuck{Stuck?} working{Working} blocked{Blocked} done{Done} idle{Idle} error{Error} other{Unknown}}",
   "@lensState": {
     "description": "The agent's state, large, at the top of its Lens.",
     "placeholders": {
@@ -575,7 +571,7 @@
   "@linkReconnecting": {
     "description": "Screen 04's head, after the box's name, while the link tries again after it was lost. Lower case, mono."
   },
-  "linkOfflineSince": "offline since {time}",
+  "linkOfflineSince": "Offline since {time}",
   "@linkOfflineSince": {
     "description": "Screen 04's head while the link is lost: when the box was last seen live. {time} is a time of day.",
     "placeholders": {
@@ -678,14 +674,6 @@
   "connectionStudioLine": "Read through the Web Studio, read-only.",
   "@connectionStudioLine": {
     "description": "Under the state, for the Studio bridge (a preview before pairing)."
-  },
-  "connectionTryAgain": "Try again",
-  "@connectionTryAgain": {
-    "description": "The button that tries to reach the box again."
-  },
-  "connectionTryNow": "Try now",
-  "@connectionTryNow": {
-    "description": "The button that tries to reach the box now, without waiting."
   },
   "connectionBox": "Box",
   "@connectionBox": {
@@ -1000,7 +988,7 @@
   "@voiceHint": {
     "description": "How to end a recording, on the inline voice bar."
   },
-  "voiceOutcome": "{state, select, sent{Sent to the sysop} nothingHeard{Nothing heard: nothing was sent} noListener{Nobody is listening: the sysop is not running} busy{The sysop is busy: try again in a moment} busDown{The box's bus is down: nothing was sent} unavailable{This box has no voice service} tooShort{Recording was too short} discarded{Discarded} denied{SwarmBox cannot use the microphone} micError{The microphone could not start} failed{The recording could not be sent} other{Done}}",
+  "voiceOutcome": "{state, select, sent{Sent to the sysop} sentToAgent{Typed into the agent's terminal} nothingHeard{Nothing heard: nothing was sent} noListener{Nobody is listening: the sysop is not running} busy{The sysop is busy: try again in a moment} busDown{The box's bus is down: nothing was sent} unavailable{This box has no voice service} noDirect{This box can't write speech down for an agent: speak through the sysop} tooShort{Too short: say a few words, then send} discarded{Discarded} denied{Microphone access is off for SwarmBox} noMicrophone{No microphone on this device} micError{The microphone could not start} failed{The recording could not be sent} other{Done}}",
   "@voiceOutcome": {
     "description": "What happened to a recording, in a line above the dock.",
     "placeholders": {
@@ -1313,15 +1301,21 @@
   "@newUpdatesCount": {
     "description": "Badge on the pinned Sysop card when there are unread agent summaries.",
     "placeholders": {
-      "count": { "type": "int" }
+      "count": {
+        "type": "int"
+      }
     }
   },
   "shellsAndParked": "Shells ({shells}) · Parked ({parked})",
   "@shellsAndParked": {
     "description": "Collapsible secondary row on Home for plain shells and parked sessions.",
     "placeholders": {
-      "shells": { "type": "int" },
-      "parked": { "type": "int" }
+      "shells": {
+        "type": "int"
+      },
+      "parked": {
+        "type": "int"
+      }
     }
   },
   "newSessionTitle": "New session",
@@ -1332,39 +1326,7 @@
   "@newShellTitle": {
     "description": "Title of the + bottom sheet when opening a new shell."
   },
-  "newSessionKind": "Kind",
-  "@newSessionKind": {
-    "description": "Label above the agent/shell picker in the New session sheet."
-  },
-  "newSessionPlace": "Repository / Folder",
-  "@newSessionPlace": {
-    "description": "Label above the repo/folder picker in the New session sheet."
-  },
-  "newSessionStartIn": "Start in (subfolder & stack)",
-  "@newSessionStartIn": {
-    "description": "Label above the subfolder picker in the New session sheet."
-  },
-  "newSessionOther": "Other…",
-  "@newSessionOther": {
-    "description": "Chip that opens a custom subfolder path input."
-  },
-  "newSessionOtherHint": "~/repo/subfolder",
-  "@newSessionOtherHint": {
-    "description": "Placeholder for the custom subfolder path input."
-  },
-  "newSessionWorkspace": "Workspace",
-  "@newSessionWorkspace": {
-    "description": "Label above New worktree / Same folder in the New session sheet."
-  },
-  "newSessionNewWorktree": "New worktree",
-  "@newSessionNewWorktree": {
-    "description": "Choice to isolate a new agent in its own git worktree."
-  },
-  "newSessionSameFolder": "Same folder",
-  "@newSessionSameFolder": {
-    "description": "Choice to open a new agent in the repository's main folder."
-  },
-  "newSessionFirstTask": "First task (optional)",
+  "newSessionFirstTask": "First task",
   "@newSessionFirstTask": {
     "description": "Label above the optional first prompt input in the New session sheet."
   },
@@ -1376,61 +1338,30 @@
   "@newSessionStartInPlace": {
     "description": "Primary CTA of the New session sheet for an agent.",
     "placeholders": {
-      "kind": { "type": "String" },
-      "place": { "type": "String" }
+      "kind": {
+        "type": "String"
+      },
+      "place": {
+        "type": "String"
+      }
     }
   },
-  "newSessionOpenShellInPlace": "Open Shell in {place}",
+  "newSessionOpenShellInPlace": "Open a shell in {place}",
   "@newSessionOpenShellInPlace": {
     "description": "Primary CTA of the New session sheet for a shell.",
     "placeholders": {
-      "place": { "type": "String" }
+      "place": {
+        "type": "String"
+      }
     }
-  },
-  "newSessionHomeFolder": "~ (home)",
-  "@newSessionHomeFolder": {
-    "description": "Option to start a session in the box user's home directory."
   },
   "agentTerminalLabel": "AGENT TERMINAL · live",
   "@agentTerminalLabel": {
     "description": "Header of the live terminal preview card inside an agent screen."
   },
-  "openTerminal": "Open terminal →",
-  "@openTerminal": {
-    "description": "Action on the live terminal preview card."
-  },
   "basicShellPrompt": "Run in shell (e.g. git status, ls)…",
   "@basicShellPrompt": {
     "description": "Placeholder of the direct input in a basic shell."
-  },
-  "modeSysop": "SYSOP",
-  "@modeSysop": {
-    "description": "Segmented toggle in the agent dock: talk through the sysop."
-  },
-  "modeDirect": "DIRECT",
-  "@modeDirect": {
-    "description": "Segmented toggle in the agent dock: send directly to the agent's terminal."
-  },
-  "directModeWarn": "GOES STRAIGHT TO {agent}'S TERMINAL, AS TYPED",
-  "@directModeWarn": {
-    "description": "Amber warning above the agent dock when DIRECT mode is selected.",
-    "placeholders": {
-      "agent": { "type": "String" }
-    }
-  },
-  "typeIntoTerminal": "Type into {agent}'s terminal…",
-  "@typeIntoTerminal": {
-    "description": "Placeholder in the agent dock when DIRECT mode is selected.",
-    "placeholders": {
-      "agent": { "type": "String" }
-    }
-  },
-  "tellSysopAbout": "Tell the sysop about {agent}…",
-  "@tellSysopAbout": {
-    "description": "Placeholder in the agent dock when SYSOP mode is selected.",
-    "placeholders": {
-      "agent": { "type": "String" }
-    }
   },
   "todayLabel": "TODAY",
   "@todayLabel": {
@@ -1460,9 +1391,15 @@
   "@sysopChatSub": {
     "description": "Subtitle in the Sysop multi-agent screen header.",
     "placeholders": {
-      "box": { "type": "String" },
-      "repos": { "type": "int" },
-      "agents": { "type": "int" }
+      "box": {
+        "type": "String"
+      },
+      "repos": {
+        "type": "int"
+      },
+      "agents": {
+        "type": "int"
+      }
     }
   },
   "sysopCoordinateHint": "Coordinate agents or worktrees…",
@@ -1473,41 +1410,43 @@
   "@sysopMultiAgentSummary": {
     "description": "Fallback one-line summary on the pinned Sysop card on Home.",
     "placeholders": {
-      "busy": { "type": "int" },
-      "done": { "type": "int" }
+      "busy": {
+        "type": "int"
+      },
+      "done": {
+        "type": "int"
+      }
     }
   },
   "sysopNeedsAttention": "{count, plural, =1{1 item needs you in Inbox.} other{{count} items need you in Inbox.}}",
   "@sysopNeedsAttention": {
     "description": "One-line summary on the pinned Sysop card on Home when items are waiting.",
     "placeholders": {
-      "count": { "type": "int" }
-    }
-  },
-  "newSessionRequested": "Asked the sysop to open {kind} in {place}",
-  "@newSessionRequested": {
-    "description": "Feedback shown when a new session request is sent through the sysop.",
-    "placeholders": {
-      "kind": { "type": "String" },
-      "place": { "type": "String" }
+      "count": {
+        "type": "int"
+      }
     }
   },
   "shellLabel": "shell",
   "@shellLabel": {
     "description": "Short mono tag for a plain shell row."
   },
-  "timelinePill": "{cause, select, turn{TURN ENDED} done{DONE} blocked{BLOCKED} cwd{NEW FOLDER} asked{YOU ASKED} catchup{CATCH-UP} other{UPDATE}}",
+  "timelinePill": "{cause, select, turn{Turn ended} done{Done} blocked{Blocked} cwd{New folder} asked{You asked} catchup{Catch-up} other{Update}}",
   "@timelinePill": {
-    "description": "The badge of a summary in an agent's timeline: why the sysop wrote it. Upper case, short.",
+    "description": "The badge of a summary in an agent's timeline: why the sysop wrote it. Sentence case, short: a quiet word beside an icon.",
     "placeholders": {
-      "cause": { "type": "String" }
+      "cause": {
+        "type": "String"
+      }
     }
   },
-  "timelineStepPill": "{state, select, running{SYSOP · RUNNING} failed{SYSOP · FAILED} other{SYSOP}}",
+  "timelineStepPill": "{state, select, running{Sysop · running} failed{Sysop · failed} other{Sysop}}",
   "@timelineStepPill": {
-    "description": "The badge of something the sysop did in this tab, in an agent's timeline. Upper case, short.",
+    "description": "The badge of something the sysop did in this tab, in an agent's timeline. Sentence case, short: a quiet word beside an icon.",
     "placeholders": {
-      "state": { "type": "String" }
+      "state": {
+        "type": "String"
+      }
     }
   },
   "permissionInTerminal": "Permission dialog in terminal",
@@ -1522,23 +1461,25 @@
   "@moreKeys": {
     "description": "Shows every key and a field to answer an agent's dialog."
   },
-  "fewerKeys": "Fewer keys",
-  "@fewerKeys": {
-    "description": "Hides the keys of an agent's dialog."
-  },
   "catchUpSince": "{count, plural, =1{1 update since {time}:} other{{count} updates since {time}:}}",
   "@catchUpSince": {
     "description": "The sysop's catch-up in its chat, above the list of agents with a new summary.",
     "placeholders": {
-      "count": { "type": "int" },
-      "time": { "type": "String" }
+      "count": {
+        "type": "int"
+      },
+      "time": {
+        "type": "String"
+      }
     }
   },
   "catchUpMeta": "{time} · catch-up",
   "@catchUpMeta": {
     "description": "Under the sysop's catch-up: the newest summary's time.",
     "placeholders": {
-      "time": { "type": "String" }
+      "time": {
+        "type": "String"
+      }
     }
   },
   "yesterdayLabel": "YESTERDAY",
@@ -1546,31 +1487,51 @@
     "description": "Day divider in an agent's timeline, for what happened yesterday."
   },
   "keyTab": "Tab",
-  "@keyTab": {"description": "The terminal key bar's Tab key."},
+  "@keyTab": {
+    "description": "The terminal key bar's Tab key."
+  },
   "keyCtrlC": "Ctrl+C",
-  "@keyCtrlC": {"description": "What the terminal key bar's ^C key is called for a screen reader: it interrupts the program."},
+  "@keyCtrlC": {
+    "description": "What the terminal key bar's ^C key is called for a screen reader: it interrupts the program."
+  },
   "keyLeft": "Left",
-  "@keyLeft": {"description": "The terminal key bar's left arrow, for a screen reader."},
+  "@keyLeft": {
+    "description": "The terminal key bar's left arrow, for a screen reader."
+  },
   "keyUp": "Up",
-  "@keyUp": {"description": "The terminal key bar's up arrow, for a screen reader."},
+  "@keyUp": {
+    "description": "The terminal key bar's up arrow, for a screen reader."
+  },
   "keyDown": "Down",
-  "@keyDown": {"description": "The terminal key bar's down arrow, for a screen reader."},
+  "@keyDown": {
+    "description": "The terminal key bar's down arrow, for a screen reader."
+  },
   "keyRight": "Right",
-  "@keyRight": {"description": "The terminal key bar's right arrow, for a screen reader."},
+  "@keyRight": {
+    "description": "The terminal key bar's right arrow, for a screen reader."
+  },
   "terminalTypeAgent": "Type to {agent}…",
-  "@terminalTypeAgent": {"description": "The full-screen terminal's field for an agent: what is typed goes into its terminal, with Enter.", "placeholders": {"agent": {"type": "String", "example": "Backoff Cap"}}},
-  "operatorWatching": "OPERATOR · WATCHING {count}",
+  "@terminalTypeAgent": {
+    "description": "The full-screen terminal's field for an agent: what is typed goes into its terminal, with Enter.",
+    "placeholders": {
+      "agent": {
+        "type": "String",
+        "example": "Backoff Cap"
+      }
+    }
+  },
+  "operatorWatching": "{count, plural, =1{Watching 1 agent} other{Watching {count} agents}}",
   "@operatorWatching": {
-    "description": "Kicker above the Sysop operator deck on Home.",
-    "placeholders": { "count": { "type": "int" } }
+    "description": "Header of the Sysop card on Home, beside its state dot: how many agents it watches. Sentence case, read aloud as is.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
   },
   "workspacesLabel": "WORKSPACES",
   "@workspacesLabel": {
     "description": "Section divider between the Sysop operator deck and repositories on Home."
-  },
-  "openConversation": "Open conversation →",
-  "@openConversation": {
-    "description": "Footer CTA on the Sysop operator deck on Home."
   },
   "newConversationTooltip": "New conversation",
   "@newConversationTooltip": {
@@ -1600,8 +1561,14 @@
   "@mergeConflictBody": {
     "description": "Body of the merge-conflict dialog; the conflicting files follow it, one per line.",
     "placeholders": {
-      "branch": { "type": "String", "example": "sb/backoff-cap" },
-      "base": { "type": "String", "example": "main" }
+      "branch": {
+        "type": "String",
+        "example": "sb/backoff-cap"
+      },
+      "base": {
+        "type": "String",
+        "example": "main"
+      }
     }
   },
   "mergeConflictEscalate": "Resolve with Sysop",
@@ -1612,15 +1579,24 @@
   "@mergedInto": {
     "description": "Said briefly after a worktree was merged into its base.",
     "placeholders": {
-      "branch": { "type": "String", "example": "sb/backoff-cap" },
-      "base": { "type": "String", "example": "main" }
+      "branch": {
+        "type": "String",
+        "example": "sb/backoff-cap"
+      },
+      "base": {
+        "type": "String",
+        "example": "main"
+      }
     }
   },
   "wokeParked": "Woke {title}",
   "@wokeParked": {
     "description": "Said briefly after a parked session was woken.",
     "placeholders": {
-      "title": { "type": "String", "example": "Backoff Cap" }
+      "title": {
+        "type": "String",
+        "example": "Backoff Cap"
+      }
     }
   },
   "voiceUndo": "Undo",
@@ -1635,7 +1611,10 @@
   "@connectForgetBox": {
     "description": "What a screen reader says for Forget on a known box's line of screen 01 (one that unpaired this phone).",
     "placeholders": {
-      "box": { "type": "String", "example": "devbox" }
+      "box": {
+        "type": "String",
+        "example": "devbox"
+      }
     }
   },
   "languageSection": "LANGUAGE",
@@ -1658,7 +1637,10 @@
   "@languageSystemNamed": {
     "description": "Settings › Language's value when the in-app choice is System: the language that gives.",
     "placeholders": {
-      "language": { "type": "String", "example": "English" }
+      "language": {
+        "type": "String",
+        "example": "English"
+      }
     }
   },
   "languageEnglish": "English",
@@ -1669,39 +1651,70 @@
   "@languagePortuguese": {
     "description": "Brazilian Portuguese. Always written in Portuguese, whatever the app's language."
   },
-  "languageNote": "{picker, select, ios{Chosen in the iPhone's Settings, as for any app.} android{Chosen in Android's App languages, as for any app.} other{On this device only.}} The box's own language is chosen in the Studio.",
+  "languageNote": "{picker, select, ios{Chosen in the iPhone's Settings, as for any app.} android{Chosen in Android's App languages, as for any app.} other{On this device only.}} The box's own languages are box settings, not this device's.",
   "@languageNote": {
     "description": "Under Settings › Language: where the app's language is chosen on this device; the Studio has its own.",
     "placeholders": {
-      "picker": { "type": "String" }
+      "picker": {
+        "type": "String"
+      }
     }
   },
   "linkProblem": "{kind, select, boxSaid{The box answered {detail}} signInAgain{Cloudflare Access: sign in again ({detail})} accessRequired{The box is behind Cloudflare Access: sign in} accessRefused{Cloudflare Access refused the sign-in} unexpected{Unexpected answer: {detail}} unreachable{Unreachable: {detail}} socketClosed{The connection closed} noAnswer{No answer in time: {detail}} otherApi{The box speaks /m/v{boxApi}, this app /m/v1} appTooOld{The box asks for the app {minApp} or newer; this is {thisApp}} other{{detail}}}",
   "@linkProblem": {
     "description": "Connection › Last problem: what went wrong last with the link. {detail} is the client's or the box's own technical words (not translated); /m/v1 is the protocol path.",
     "placeholders": {
-      "kind": { "type": "String" },
-      "detail": { "type": "String", "example": "403 forbidden: device unknown" },
-      "boxApi": { "type": "String", "example": "2" },
-      "minApp": { "type": "String", "example": "9.0.0" },
-      "thisApp": { "type": "String", "example": "0.1.0" }
+      "kind": {
+        "type": "String"
+      },
+      "detail": {
+        "type": "String",
+        "example": "403 forbidden: device unknown"
+      },
+      "boxApi": {
+        "type": "String",
+        "example": "2"
+      },
+      "minApp": {
+        "type": "String",
+        "example": "9.0.0"
+      },
+      "thisApp": {
+        "type": "String",
+        "example": "0.1.0"
+      }
     }
   },
   "mergeConflictGoal": "Resolve the merge conflict of {branch} into {base}",
   "@mergeConflictGoal": {
     "description": "The goal sent to the sysop by Resolve with Sysop, after a merge with conflicts (in the app's language: the sysop answers in it).",
     "placeholders": {
-      "branch": { "type": "String", "example": "retry-jitter" },
-      "base": { "type": "String", "example": "main" }
+      "branch": {
+        "type": "String",
+        "example": "retry-jitter"
+      },
+      "base": {
+        "type": "String",
+        "example": "main"
+      }
     }
   },
   "mergeConflictGoalFiles": "Resolve the merge conflict of {branch} into {base} (conflicts: {files})",
   "@mergeConflictGoalFiles": {
     "description": "As mergeConflictGoal, with the files in conflict, comma-separated.",
     "placeholders": {
-      "branch": { "type": "String", "example": "retry-jitter" },
-      "base": { "type": "String", "example": "main" },
-      "files": { "type": "String", "example": "lib/retry.dart, test/retry_test.dart" }
+      "branch": {
+        "type": "String",
+        "example": "retry-jitter"
+      },
+      "base": {
+        "type": "String",
+        "example": "main"
+      },
+      "files": {
+        "type": "String",
+        "example": "lib/retry.dart, test/retry_test.dart"
+      }
     }
   },
   "newSessionShell": "Shell",
@@ -1710,11 +1723,7 @@
   },
   "appearanceSystem": "System",
   "@appearanceSystem": {
-    "description": "Settings › Appearance: the theme choice that follows the phone's own dark or light setting, beside Mocha and Latte (names, not translated). pt-BR: Sistema."
-  },
-  "appearanceSystemLine": "System follows this device's dark or light mode.",
-  "@appearanceSystemLine": {
-    "description": "The note under Settings › Appearance. pt-BR: Sistema segue o modo claro ou escuro deste aparelho."
+    "description": "Settings › Appearance › Mode: the choice that follows the phone's own dark or light setting, beside Light and Dark. pt-BR: Sistema."
   },
   "linkOpen": "Open",
   "@linkOpen": {
@@ -1763,18 +1772,6 @@
   "linkOpenFailed": "Could not open this link",
   "@linkOpenFailed": {
     "description": "Said briefly when the phone could not open a web address from the terminal."
-  },
-  "closedTabEnded": "This session has ended",
-  "@closedTabEnded": {
-    "description": "The Lens of a tab the box no longer has: under its last known name."
-  },
-  "closedTabParked": "It is parked: wake it to pick up where it left off.",
-  "@closedTabParked": {
-    "description": "Under 'This session has ended' when the box keeps the session parked, to wake."
-  },
-  "closedTabGone": "Its tab closed on the box.",
-  "@closedTabGone": {
-    "description": "Under 'This session has ended' when there is nothing to wake."
   },
   "closedTabWake": "Wake",
   "@closedTabWake": {
@@ -1827,17 +1824,29 @@
   "homeSubAgents": "{count, plural, =1{1 agent} other{{count} agents}}",
   "@homeSubAgents": {
     "description": "Home's head, under the box's name: how many agents (the part always shown).",
-    "placeholders": { "count": { "type": "int" } }
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
   },
   "homeSubBusy": "{count} busy",
   "@homeSubBusy": {
     "description": "Home's head: how many agents are working (dropped second when the line is narrow).",
-    "placeholders": { "count": { "type": "int" } }
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
   },
   "homeSubShells": "{count, plural, =1{1 shell} other{{count} shells}}",
   "@homeSubShells": {
     "description": "Home's head: how many plain shells (dropped first when the line is narrow).",
-    "placeholders": { "count": { "type": "int" } }
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
   },
   "homeHeadHint": "Opens the box",
   "@homeHeadHint": {
@@ -1862,7 +1871,12 @@
   "hubUsageToday": "{amount} today",
   "@hubUsageToday": {
     "description": "Value of the Box hub's Usage row: the spend of the last 24 hours, already formatted as money.",
-    "placeholders": { "amount": { "type": "String", "example": "$3.20" } }
+    "placeholders": {
+      "amount": {
+        "type": "String",
+        "example": "$3.20"
+      }
+    }
   },
   "hubFiles": "Files",
   "@hubFiles": {
@@ -1995,101 +2009,297 @@
     }
   },
   "usageTitle": "Usage",
-  "@usageTitle": {"description": "Title of the Usage screen (what the agents spent), and its row in Settings."},
+  "@usageTitle": {
+    "description": "Title of the Usage screen (what the agents spent), and its row in Settings."
+  },
   "usageRange24h": "24 h",
-  "@usageRange24h": {"description": "Segment of Usage's period control: the last 24 hours. Short."},
+  "@usageRange24h": {
+    "description": "Segment of Usage's period control: the last 24 hours. Short."
+  },
   "usageRange7d": "7 d",
-  "@usageRange7d": {"description": "Segment of Usage's period control: the last 7 days. Short."},
+  "@usageRange7d": {
+    "description": "Segment of Usage's period control: the last 7 days. Short."
+  },
   "usageRange30d": "30 d",
-  "@usageRange30d": {"description": "Segment of Usage's period control: the last 30 days. Short."},
+  "@usageRange30d": {
+    "description": "Segment of Usage's period control: the last 30 days. Short."
+  },
   "usageRangeAll": "All",
-  "@usageRangeAll": {"description": "Segment of Usage's period control: all the history."},
+  "@usageRangeAll": {
+    "description": "Segment of Usage's period control: all the history."
+  },
   "usageRangeLong": "{range, select, day{Last 24 hours} week{Last 7 days} month{Last 30 days} other{All time}}",
-  "@usageRangeLong": {"description": "The chosen period in words, under a drill-down's title and in the chart's spoken summary.", "placeholders": {"range": {"type": "String"}}},
-  "usageMeasureCost": "$",
-  "@usageMeasureCost": {"description": "Segment of Usage's switch: count in US dollars."},
+  "@usageRangeLong": {
+    "description": "The chosen period in words, under a drill-down's title and in the chart's spoken summary.",
+    "placeholders": {
+      "range": {
+        "type": "String"
+      }
+    }
+  },
   "usageMeasureTokens": "Tokens",
-  "@usageMeasureTokens": {"description": "Segment of Usage's switch: count in tokens."},
+  "@usageMeasureTokens": {
+    "description": "Segment of Usage's switch: count in tokens."
+  },
   "usageChangeUp": "{pct} more than the {range, select, day{24 hours} week{7 days} other{30 days}} before",
-  "@usageChangeUp": {"description": "Under the hero number: the spend went up against the previous period of the same length.", "placeholders": {"pct": {"type": "String", "example": "12%"}, "range": {"type": "String"}}},
+  "@usageChangeUp": {
+    "description": "Under the hero number: the spend went up against the previous period of the same length.",
+    "placeholders": {
+      "pct": {
+        "type": "String",
+        "example": "12%"
+      },
+      "range": {
+        "type": "String"
+      }
+    }
+  },
   "usageChangeDown": "{pct} less than the {range, select, day{24 hours} week{7 days} other{30 days}} before",
-  "@usageChangeDown": {"description": "Under the hero number: the spend went down against the previous period of the same length.", "placeholders": {"pct": {"type": "String", "example": "12%"}, "range": {"type": "String"}}},
+  "@usageChangeDown": {
+    "description": "Under the hero number: the spend went down against the previous period of the same length.",
+    "placeholders": {
+      "pct": {
+        "type": "String",
+        "example": "12%"
+      },
+      "range": {
+        "type": "String"
+      }
+    }
+  },
   "usageChangeSame": "Same as the {range, select, day{24 hours} week{7 days} other{30 days}} before",
-  "@usageChangeSame": {"description": "Under the hero number: no change against the previous period.", "placeholders": {"range": {"type": "String"}}},
+  "@usageChangeSame": {
+    "description": "Under the hero number: no change against the previous period.",
+    "placeholders": {
+      "range": {
+        "type": "String"
+      }
+    }
+  },
   "usagePaceMonth": "≈ {amount} / 30 days at this pace",
-  "@usagePaceMonth": {"description": "The pace of spend: what 30 days would cost at the period's rate.", "placeholders": {"amount": {"type": "String", "example": "$41"}}},
+  "@usagePaceMonth": {
+    "description": "The pace of spend: what 30 days would cost at the period's rate.",
+    "placeholders": {
+      "amount": {
+        "type": "String",
+        "example": "$41"
+      }
+    }
+  },
   "usagePaceDay": "≈ {amount} a day",
-  "@usagePaceDay": {"description": "The pace of spend: the period's average per day.", "placeholders": {"amount": {"type": "String", "example": "$1.37"}}},
+  "@usagePaceDay": {
+    "description": "The pace of spend: the period's average per day.",
+    "placeholders": {
+      "amount": {
+        "type": "String",
+        "example": "$1.37"
+      }
+    }
+  },
   "usageShareOfRange": "{pct} of the period",
-  "@usageShareOfRange": {"description": "While a finger is on a bar: that bar's share of the whole period.", "placeholders": {"pct": {"type": "String", "example": "14%"}}},
+  "@usageShareOfRange": {
+    "description": "While a finger is on a bar: that bar's share of the whole period.",
+    "placeholders": {
+      "pct": {
+        "type": "String",
+        "example": "14%"
+      }
+    }
+  },
   "usageWeekOf": "Week of {date}",
-  "@usageWeekOf": {"description": "The label of a bar that covers a week.", "placeholders": {"date": {"type": "String", "example": "Nov 24"}}},
+  "@usageWeekOf": {
+    "description": "The label of a bar that covers a week.",
+    "placeholders": {
+      "date": {
+        "type": "String",
+        "example": "Nov 24"
+      }
+    }
+  },
   "usageTokenCount": "{count} tokens",
-  "@usageTokenCount": {"description": "A number of tokens, already shortened (12.4M).", "placeholders": {"count": {"type": "String", "example": "12.4M"}}},
+  "@usageTokenCount": {
+    "description": "A number of tokens, already shortened (12.4M).",
+    "placeholders": {
+      "count": {
+        "type": "String",
+        "example": "12.4M"
+      }
+    }
+  },
   "usageShowAll": "Show every agent",
-  "@usageShowAll": {"description": "What tapping the agent chip over the chart does (a screen reader's hint): drop the filter."},
+  "@usageShowAll": {
+    "description": "What tapping the agent chip over the chart does (a screen reader's hint): drop the filter."
+  },
   "usageChartSummary": "{range}, {total}. Highest {when}, {peak}.",
-  "@usageChartSummary": {"description": "What a screen reader says for the bar chart.", "placeholders": {"range": {"type": "String", "example": "Last 7 days"}, "total": {"type": "String", "example": "$12.40"}, "when": {"type": "String", "example": "Tue, Nov 24"}, "peak": {"type": "String", "example": "$3.10"}}},
+  "@usageChartSummary": {
+    "description": "What a screen reader says for the bar chart.",
+    "placeholders": {
+      "range": {
+        "type": "String",
+        "example": "Last 7 days"
+      },
+      "total": {
+        "type": "String",
+        "example": "$12.40"
+      },
+      "when": {
+        "type": "String",
+        "example": "Tue, Nov 24"
+      },
+      "peak": {
+        "type": "String",
+        "example": "$3.10"
+      }
+    }
+  },
   "usageChartHint": "Touch and drag across the bars to read each one.",
-  "@usageChartHint": {"description": "A screen reader's hint for the bar chart."},
+  "@usageChartHint": {
+    "description": "A screen reader's hint for the bar chart."
+  },
   "usageBreakdown": "WHERE IT WENT",
-  "@usageBreakdown": {"description": "Section head over the drill-downs (by agent, model, worktree, cache)."},
+  "@usageBreakdown": {
+    "description": "Section head over the drill-downs (by agent, model, worktree, cache)."
+  },
   "usageByAgent": "By agent",
-  "@usageByAgent": {"description": "Drill-down row and screen title: spend per agent."},
+  "@usageByAgent": {
+    "description": "Drill-down row and screen title: spend per agent."
+  },
   "usageByModel": "By model",
-  "@usageByModel": {"description": "Drill-down row and screen title: spend per model."},
+  "@usageByModel": {
+    "description": "Drill-down row and screen title: spend per model."
+  },
   "usageByWorktree": "By worktree",
-  "@usageByWorktree": {"description": "Drill-down row and screen title: spend per worktree (folder) and agent."},
+  "@usageByWorktree": {
+    "description": "Drill-down row and screen title: spend per worktree (folder) and agent."
+  },
   "usageCache": "Cache",
-  "@usageCache": {"description": "Drill-down row and screen title: what the prompt cache did."},
+  "@usageCache": {
+    "description": "Drill-down row and screen title: what the prompt cache did."
+  },
   "usageCacheHit": "{pct} cache hit",
-  "@usageCacheHit": {"description": "The share of the input read back from the cache. 'cache hit' stays in English in pt-BR.", "placeholders": {"pct": {"type": "String", "example": "62%"}}},
+  "@usageCacheHit": {
+    "description": "The share of the input read back from the cache. 'cache hit' stays in English in pt-BR.",
+    "placeholders": {
+      "pct": {
+        "type": "String",
+        "example": "62%"
+      }
+    }
+  },
   "usageCacheHitRate": "Cache hit",
-  "@usageCacheHitRate": {"description": "Under the Cache screen's big percentage: the share of the input read back from the cache (kept in English in pt-BR)."},
+  "@usageCacheHitRate": {
+    "description": "Under the Cache screen's big percentage: the share of the input read back from the cache (kept in English in pt-BR)."
+  },
   "usageSessions": "{count, plural, =1{1 session} other{{count} sessions}}",
-  "@usageSessions": {"description": "How many agent sessions.", "placeholders": {"count": {"type": "int"}}},
+  "@usageSessions": {
+    "description": "How many agent sessions.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
   "usageMessages": "{count, plural, =1{1 request} other{{count} requests}}",
-  "@usageMessages": {"description": "How many requests to the model.", "placeholders": {"count": {"type": "int"}}},
+  "@usageMessages": {
+    "description": "How many requests to the model.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
   "usageNoPrice": "no list price",
-  "@usageNoPrice": {"description": "A model the box has no price for: its tokens are in no cost."},
+  "@usageNoPrice": {
+    "description": "A model the box has no price for: its tokens are in no cost."
+  },
   "usageByAgentHint": "Tap an agent to show only it on the chart.",
-  "@usageByAgentHint": {"description": "Under the list of agents in By agent."},
+  "@usageByAgentHint": {
+    "description": "Under the list of agents in By agent."
+  },
   "usageByWorktreeNote": "A session counts for the folder it started in.",
-  "@usageByWorktreeNote": {"description": "Under the list of By worktree."},
+  "@usageByWorktreeNote": {
+    "description": "Under the list of By worktree."
+  },
   "usageCacheSaved": "Saved ≈ {amount} against the input price",
-  "@usageCacheSaved": {"description": "Under the cache hit rate: what the cache saved.", "placeholders": {"amount": {"type": "String", "example": "$8.20"}}},
+  "@usageCacheSaved": {
+    "description": "Under the cache hit rate: what the cache saved.",
+    "placeholders": {
+      "amount": {
+        "type": "String",
+        "example": "$8.20"
+      }
+    }
+  },
   "usageCacheReads": "Cache read",
-  "@usageCacheReads": {"description": "Row: tokens read back from the cache (the vendors' word, kept in English in pt-BR)."},
+  "@usageCacheReads": {
+    "description": "Row: tokens read back from the cache (the vendors' word, kept in English in pt-BR)."
+  },
   "usageCacheWrites": "Cache write",
-  "@usageCacheWrites": {"description": "Row: tokens written to the cache (the vendors' word, kept in English in pt-BR)."},
+  "@usageCacheWrites": {
+    "description": "Row: tokens written to the cache (the vendors' word, kept in English in pt-BR)."
+  },
   "usageCacheInput": "Uncached input",
-  "@usageCacheInput": {"description": "Row: input tokens that did not come from the cache."},
+  "@usageCacheInput": {
+    "description": "Row: input tokens that did not come from the cache."
+  },
   "usageCacheByModel": "CACHE HIT BY MODEL",
-  "@usageCacheByModel": {"description": "Section head of the Cache screen: the cache hit of each model."},
+  "@usageCacheByModel": {
+    "description": "Section head of the Cache screen: the cache hit of each model."
+  },
   "usageCacheDefinition": "Cache hit = cache read ÷ input. It falls with a new session, a long pause or a change at the start of the prompt.",
-  "@usageCacheDefinition": {"description": "Note at the foot of the Cache screen."},
+  "@usageCacheDefinition": {
+    "description": "Note at the foot of the Cache screen."
+  },
   "usagePricesAsOf": "An estimate at list prices of {date}, not a bill.",
-  "@usagePricesAsOf": {"description": "Foot note of Usage.", "placeholders": {"date": {"type": "String", "example": "Nov 15, 2026"}}},
+  "@usagePricesAsOf": {
+    "description": "Foot note of Usage.",
+    "placeholders": {
+      "date": {
+        "type": "String",
+        "example": "Nov 15, 2026"
+      }
+    }
+  },
   "usageTruncated": "Some rows were left out; the totals count everything.",
-  "@usageTruncated": {"description": "Foot note when the box cut a list."},
+  "@usageTruncated": {
+    "description": "Foot note when the box cut a list."
+  },
   "usageEmptyTitle": "Nothing spent",
-  "@usageEmptyTitle": {"description": "Usage with no usage in the period: title."},
+  "@usageEmptyTitle": {
+    "description": "Usage with no usage in the period: title."
+  },
   "usageEmptyBody": "No agent used a model in this period. Try a longer one.",
-  "@usageEmptyBody": {"description": "Usage with no usage in the period: the line under the title."},
+  "@usageEmptyBody": {
+    "description": "Usage with no usage in the period: the line under the title."
+  },
   "usageUnsupportedTitle": "This box does not report usage",
-  "@usageUnsupportedTitle": {"description": "Usage on a box too old to serve it: title."},
+  "@usageUnsupportedTitle": {
+    "description": "Usage on a box too old to serve it: title."
+  },
   "usageUnsupportedBody": "Update SwarmBox on the box to see what the agents spend.",
-  "@usageUnsupportedBody": {"description": "Usage on a box too old to serve it: what to do."},
+  "@usageUnsupportedBody": {
+    "description": "Usage on a box too old to serve it: what to do."
+  },
   "usageUnavailableTitle": "No usage to read yet",
-  "@usageUnavailableTitle": {"description": "Usage when the box has no ledger: title."},
+  "@usageUnavailableTitle": {
+    "description": "Usage when the box has no ledger: title."
+  },
   "usageUnavailableBody": "The box has no usage report: update its image.",
-  "@usageUnavailableBody": {"description": "Usage when the box has no ledger: what to do."},
+  "@usageUnavailableBody": {
+    "description": "Usage when the box has no ledger: what to do."
+  },
   "usageFailedTitle": "Could not read the usage",
-  "@usageFailedTitle": {"description": "Usage when the read failed: title."},
+  "@usageFailedTitle": {
+    "description": "Usage when the read failed: title."
+  },
   "usageFailedBody": "Pull down to try again.",
-  "@usageFailedBody": {"description": "Usage when the read failed: what to do."},
+  "@usageFailedBody": {
+    "description": "Usage when the read failed: what to do."
+  },
   "usageRetry": "Try again",
-  "@usageRetry": {"description": "Button: read the usage again."},
+  "@usageRetry": {
+    "description": "Button: read the usage again."
+  },
   "viewerShare": "Share",
   "@viewerShare": {
     "description": "App bar button of the file viewer: shares the file itself through the system's share sheet."
@@ -2220,7 +2430,7 @@
       }
     }
   },
-  "viewerProblemHint": "{problem, select, restricted{Keys, logins and the box's own settings stay on the box.} unsupported{Update the box to open files from the app.} unreachable{Pull down to try again.} other{Pull down to try again.}}",
+  "viewerProblemHint": "{problem, select, restricted{Keys, logins and the box's own settings stay on the box.} unsupported{Update the box to open files from the app.} notFound{It may have moved or been deleted.} unreachable{Pull down to try again.} other{Pull down to try again.}}",
   "@viewerProblemHint": {
     "description": "Under the viewer's error title: what the person can do.",
     "placeholders": {
@@ -2581,18 +2791,6 @@
       }
     }
   },
-  "folderShowGrid": "Show as grid",
-  "@folderShowGrid": {
-    "description": "The folder browser's layout button, while it shows rows."
-  },
-  "folderShowList": "Show as list",
-  "@folderShowList": {
-    "description": "The folder browser's layout button, while it shows tiles."
-  },
-  "folderSortBy": "Sort by",
-  "@folderSortBy": {
-    "description": "Read by screen readers for the folder browser's order control."
-  },
   "folderSortName": "Name",
   "@folderSortName": {
     "description": "A folder's entries ordered by name."
@@ -2600,10 +2798,6 @@
   "folderSortDate": "Date",
   "@folderSortDate": {
     "description": "A folder's entries ordered by date changed, newest first."
-  },
-  "folderHidden": "Hidden files",
-  "@folderHidden": {
-    "description": "The toggle that shows or hides dot files (.env, .github) in the folder browser."
   },
   "folderShowHidden": "Show hidden files",
   "@folderShowHidden": {
@@ -2855,6 +3049,48 @@
   "@feedbackHapticsNone": {
     "description": "Settings: under the haptics switch, on a device that cannot vibrate (the web)."
   },
+  "homeStateLoading": "Loading your box",
+  "@homeStateLoading": {
+    "description": "Screen reader label of home's skeleton while the app reads its paired boxes."
+  },
+  "homeStateEmptyTitle": "No sessions yet",
+  "@homeStateEmptyTitle": {
+    "description": "Home, on a box with no agents, shells or parked sessions: the empty state's title."
+  },
+  "homeStateEmptyBody": "Start an agent in one of your repositories, or tell the sysop what you want done.",
+  "@homeStateEmptyBody": {
+    "description": "Home's empty state: under the title, what to do next."
+  },
+  "homeStateAskSysop": "Ask the sysop",
+  "@homeStateAskSysop": {
+    "description": "Home's empty state: the second button, which opens the conversation with the sysop."
+  },
+  "homeStateOfflineSince": "Offline since {time} · showing what the box last said",
+  "@homeStateOfflineSince": {
+    "description": "Home's banner while the link to the box is lost; the list under it is the last state, dimmed. {time} is when the box was last seen live.",
+    "placeholders": {
+      "time": {
+        "type": "DateTime",
+        "format": "Hm"
+      }
+    }
+  },
+  "homeStateOffline": "Offline · showing what the box last said",
+  "@homeStateOffline": {
+    "description": "Home's banner while the link is lost, when the app never saw the box live."
+  },
+  "homeStateStuck": "Still trying. Check the box is running (swarmbox on the host) or your tunnel.",
+  "@homeStateStuck": {
+    "description": "Home's banner, under the offline line, once the link has been lost for 10 seconds."
+  },
+  "homeStateRetry": "Retry",
+  "@homeStateRetry": {
+    "description": "Home's offline banner: the button that makes the link try again now."
+  },
+  "homeStateBack": "Back online",
+  "@homeStateBack": {
+    "description": "Home's banner for 2 seconds after the link to the box came back."
+  },
   "notifSection": "NOTIFICATIONS",
   "@notifSection": {
     "description": "Settings: the section for local notifications and the app icon badge."
@@ -2866,10 +3102,6 @@
   "notifEnableValue": "Off",
   "@notifEnableValue": {
     "description": "Settings › Notifications: trailing state on the Allow notifications row before permission is granted."
-  },
-  "notifOpenSystemSettings": "Notification settings",
-  "@notifOpenSystemSettings": {
-    "description": "Settings › Notifications: row that opens the OS notification settings when permission was denied."
   },
   "notifBlockedValue": "Off in system",
   "@notifBlockedValue": {
@@ -2899,15 +3131,15 @@
   "@notifFootGranted": {
     "description": "Settings › Notifications: footnote when permission is granted."
   },
-  "notifFootAsk": "Turn on notifications to hear when an agent blocks, a goal finishes or the sysop asks.",
+  "notifFootAsk": "Allow notifications to hear when an agent blocks, a goal finishes or the sysop asks. Until then, none of these is sent.",
   "@notifFootAsk": {
     "description": "Settings › Notifications: footnote before permission is requested."
   },
-  "notifFootDeniedSystem": "Notifications are turned off in system settings. Open them to allow SwarmBox.",
+  "notifFootDeniedSystem": "Notifications are off for SwarmBox in the system's settings, so none of these is sent.",
   "@notifFootDeniedSystem": {
     "description": "Settings › Notifications: footnote on mobile when system notification permission is denied."
   },
-  "notifFootDeniedWeb": "Notifications are blocked in this browser. Allow them from the address bar.",
+  "notifFootDeniedWeb": "Notifications are blocked in this browser, so none of these is sent. Allow them from the address bar.",
   "@notifFootDeniedWeb": {
     "description": "Settings › Notifications: footnote on web when browser notification permission is denied."
   },
@@ -2962,6 +3194,1223 @@
       }
     }
   },
+  "cardAxis": "{axis, select, starting{starting} working{working} blocked{blocked} error{error} stuck{stuck?} done{done} idle{idle} other{unknown}}",
+  "@cardAxis": {
+    "description": "What an agent is doing, in a word beside its icon on its card (the Studio's agent axis): starting (loading its environment), working, blocked on you, error, stuck (working but silent too long), done (its answer waits), idle.",
+    "placeholders": {
+      "axis": {
+        "type": "String",
+        "example": "working"
+      }
+    }
+  },
+  "cardWorkingProgress": "working {progress}%",
+  "@cardWorkingProgress": {
+    "description": "An agent's card while it works and says how far it is.",
+    "placeholders": {
+      "progress": {
+        "type": "int"
+      }
+    }
+  },
+  "cardBackground": "{n, plural, =1{1 in background} other{{n} in background}}",
+  "@cardBackground": {
+    "description": "Beside an idle agent whose last turn left jobs running (a dev server): how many.",
+    "placeholders": {
+      "n": {
+        "type": "int"
+      }
+    }
+  },
+  "cardWork": "{kind, select, changed{{n} uncommitted} unmerged{{n} to merge} conflict{conflict} merged{in {base}} other{}}",
+  "@cardWork": {
+    "description": "Where the work of a worktree stands, beside its icon (the Studio's work axis): files not committed, commits not merged into its base, a conflict with its base, everything already in its base.",
+    "placeholders": {
+      "kind": {
+        "type": "String",
+        "example": "changed"
+      },
+      "n": {
+        "type": "int",
+        "example": "3"
+      },
+      "base": {
+        "type": "String",
+        "example": "main"
+      }
+    }
+  },
+  "cardNext": "{step, select, answer{Answer it} readError{Read the error} readAnswer{Read the answer} resolve{Resolve the conflicts} other{Open it}}",
+  "@cardNext": {
+    "description": "The one next step under a card that needs you; a tap does it (opens the dialog, the answer, the conflict).",
+    "placeholders": {
+      "step": {
+        "type": "String",
+        "example": "answer"
+      }
+    }
+  },
+  "cardNextHint": "Next step",
+  "@cardNextHint": {
+    "description": "Screen reader hint of a card's next-step line."
+  },
+  "cardStuckTitle": "Possibly stuck",
+  "@cardStuckTitle": {
+    "description": "Title of the sheet a tap on a card's 'stuck?' chip opens."
+  },
+  "cardStuckBody": "It is working, but has said nothing and shown no activity for {minutes} min. Nothing is done automatically: choose below what to do.",
+  "@cardStuckBody": {
+    "description": "Body of the stuck sheet: why the card says 'stuck?'.",
+    "placeholders": {
+      "minutes": {
+        "type": "int"
+      }
+    }
+  },
+  "previewsDetectedNoteManage": "Servers listening in a repository of the box. Swipe right or tap one to share it.",
+  "@previewsDetectedNoteManage": {
+    "description": "Under the Detected section when the box supports managing previews: how to share a server."
+  },
+  "previewsShareServer": "Share as a preview",
+  "@previewsShareServer": {
+    "description": "Action on a detected server: shares its port as a preview with a public address."
+  },
+  "previewsStopSharing": "Stop sharing",
+  "@previewsStopSharing": {
+    "description": "Destructive action on a shared preview: stops sharing its port."
+  },
+  "previewsStopConfirmTitle": "Stop sharing {name}?",
+  "@previewsStopConfirmTitle": {
+    "description": "Title of the confirm dialog before stopping a live shared preview.",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "previewsStopConfirmBody": ":{port} stops being reachable at its public address. Its server keeps running.",
+  "@previewsStopConfirmBody": {
+    "description": "Body of the confirm dialog before stopping a live shared preview.",
+    "placeholders": {
+      "port": {
+        "type": "int"
+      }
+    }
+  },
+  "previewsSharedDone": "Port {port} is now shared.",
+  "@previewsSharedDone": {
+    "description": "Snackbar after sharing a detected port as a preview.",
+    "placeholders": {
+      "port": {
+        "type": "int"
+      }
+    }
+  },
+  "previewsStoppedDone": "Stopped sharing :{port}",
+  "@previewsStoppedDone": {
+    "description": "Snackbar after removing a down preview (paired with Undo).",
+    "placeholders": {
+      "port": {
+        "type": "int"
+      }
+    }
+  },
+  "previewsUndo": "Undo",
+  "@previewsUndo": {
+    "description": "Snackbar action to re-share a down preview that was just removed."
+  },
+  "previewsRemoveDownButton": "{count, plural, =1{Remove 1 down preview} other{Remove {count} down previews}}",
+  "@previewsRemoveDownButton": {
+    "description": "Footer button under Shared previews when one or more shared previews are down.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "previewsPruneConfirmTitle": "{count, plural, =1{Remove 1 down preview?} other{Remove {count} down previews?}}",
+  "@previewsPruneConfirmTitle": {
+    "description": "Title of the confirm dialog before pruning down previews.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "previewsPruneConfirmBody": "Stop sharing ports nothing listens on anymore:\n\n{list}",
+  "@previewsPruneConfirmBody": {
+    "description": "Body of the prune confirm dialog listing the down previews' names and ports.",
+    "placeholders": {
+      "list": {
+        "type": "String"
+      }
+    }
+  },
+  "previewsPruneConfirmAction": "Remove",
+  "@previewsPruneConfirmAction": {
+    "description": "Destructive confirm button for pruning down previews."
+  },
+  "previewsPrunedDone": "{count, plural, =1{Removed 1 down preview} other{Removed {count} down previews}}",
+  "@previewsPrunedDone": {
+    "description": "Snackbar after pruning down previews.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "previewsUnableNoCapability": "Update the box to manage previews here",
+  "@previewsUnableNoCapability": {
+    "description": "Reason under a disabled preview write when the box lacks previews.manage."
+  },
+  "previewsUnableNotLive": "Waiting for the box connection",
+  "@previewsUnableNotLive": {
+    "description": "Reason under a disabled preview write when the link to the box is not live."
+  },
+  "previewsShareFailed": "Could not share :{port}",
+  "@previewsShareFailed": {
+    "description": "Fallback error message when sharing a port fails without a box message.",
+    "placeholders": {
+      "port": {
+        "type": "int"
+      }
+    }
+  },
+  "previewsStopFailed": "Could not stop sharing :{port}",
+  "@previewsStopFailed": {
+    "description": "Fallback error message when stopping a preview fails without a box message.",
+    "placeholders": {
+      "port": {
+        "type": "int"
+      }
+    }
+  },
+  "previewsPruneFailed": "Could not remove down previews",
+  "@previewsPruneFailed": {
+    "description": "Fallback error message when pruning down previews fails without a box message."
+  },
+  "parkAction": "Park",
+  "@parkAction": {
+    "description": "An agent's action: close its terminal and keep its conversation to wake later (a swipe button and a sheet item)."
+  },
+  "parkActionLine": "Closes the terminal and keeps the conversation to wake later.",
+  "@parkActionLine": {
+    "description": "Under Park in an agent's actions sheet: what parking does."
+  },
+  "parkConfirmTitle": "Park {title}?",
+  "@parkConfirmTitle": {
+    "description": "Title of the confirm before parking an agent that is working.",
+    "placeholders": {
+      "title": {
+        "type": "String"
+      }
+    }
+  },
+  "parkConfirmBody": "It is working: parking stops it mid-task. Its conversation is kept, to wake later.",
+  "@parkConfirmBody": {
+    "description": "Body of the confirm before parking a working agent."
+  },
+  "parkDone": "Parked {title}",
+  "@parkDone": {
+    "description": "Snackbar after an agent was parked.",
+    "placeholders": {
+      "title": {
+        "type": "String"
+      }
+    }
+  },
+  "parkUndo": "Undo",
+  "@parkUndo": {
+    "description": "Snackbar action after parking: wakes the session again."
+  },
+  "parkWake": "Wake",
+  "@parkWake": {
+    "description": "A parked session's action: open its tab again with its conversation (swipe button and sheet item)."
+  },
+  "parkRename": "Rename",
+  "@parkRename": {
+    "description": "A parked session's action: give it another name."
+  },
+  "parkRenameTitle": "Rename the parked session",
+  "@parkRenameTitle": {
+    "description": "Title of the sheet that renames a parked session."
+  },
+  "parkForget": "Forget",
+  "@parkForget": {
+    "description": "A parked session's destructive action: remove it for good (swipe button, sheet item, confirm button)."
+  },
+  "parkForgetTitle": "Forget {title}?",
+  "@parkForgetTitle": {
+    "description": "Title of the destructive confirm before forgetting a parked session.",
+    "placeholders": {
+      "title": {
+        "type": "String"
+      }
+    }
+  },
+  "parkForgetBody": "The conversation can't be woken again.",
+  "@parkForgetBody": {
+    "description": "Body of the confirm before forgetting a parked session: what is lost."
+  },
+  "parkForgot": "Forgot {title}",
+  "@parkForgot": {
+    "description": "Snackbar after a parked session was forgotten.",
+    "placeholders": {
+      "title": {
+        "type": "String"
+      }
+    }
+  },
+  "parkUnsupported": "This box can't change parked sessions.",
+  "@parkUnsupported": {
+    "description": "Under Rename and Forget of a parked session, dimmed, when the box is too old to do them."
+  },
+  "onboardingTryDemo": "Try the demo box",
+  "@onboardingTryDemo": {
+    "description": "Connect's secondary button: opens the demo box that lives in the app."
+  },
+  "onboardingDemoCapsule": "Demo · Connect your box",
+  "@onboardingDemoCapsule": {
+    "description": "The capsule above home's dock while the demo box is shown; a tap opens Connect."
+  },
+  "onboardingDemoCapsuleHint": "Opens Connect, to pair this phone with your own box",
+  "@onboardingDemoCapsuleHint": {
+    "description": "Screen-reader hint of the demo capsule."
+  },
+  "onboardingSkip": "Skip",
+  "@onboardingSkip": {
+    "description": "The welcome pager's button that ends it at once."
+  },
+  "onboardingContinue": "Continue",
+  "@onboardingContinue": {
+    "description": "The welcome pager's button to the next page."
+  },
+  "onboardingStart": "Get started",
+  "@onboardingStart": {
+    "description": "The welcome pager's button on its last page."
+  },
+  "onboardingPage": "Page {page} of {count}",
+  "@onboardingPage": {
+    "description": "Screen-reader label of the welcome pager's dots.",
+    "placeholders": {
+      "page": {
+        "type": "int"
+      },
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "onboardingHomeTitle": "The sysop is home",
+  "@onboardingHomeTitle": {
+    "description": "Welcome page 1 title."
+  },
+  "onboardingHomeBody": "One agent looks after the box for you. Tell it what you want: it starts the agents, follows them and tells you what changed.",
+  "@onboardingHomeBody": {
+    "description": "Welcome page 1 body."
+  },
+  "onboardingApprovalsTitle": "Approvals in your hand",
+  "@onboardingApprovalsTitle": {
+    "description": "Welcome page 2 title."
+  },
+  "onboardingApprovalsBody": "When an agent wants to run something risky, it waits for you. Press and hold to allow; a tap never does.",
+  "@onboardingApprovalsBody": {
+    "description": "Welcome page 2 body."
+  },
+  "onboardingSpeakTitle": "Speak to your box",
+  "@onboardingSpeakTitle": {
+    "description": "Welcome page 3 title."
+  },
+  "onboardingSpeakBody": "Hold Speak and say what you want. The sysop hears you and gets to work.",
+  "@onboardingSpeakBody": {
+    "description": "Welcome page 3 body."
+  },
+  "onboardingTipHoldToPoint": "Hold an agent to point the sysop at it",
+  "@onboardingTipHoldToPoint": {
+    "description": "One-time tip on home, the first time it shows an agent."
+  },
+  "onboardingTipHoldToAllow": "Press and hold to allow",
+  "@onboardingTipHoldToAllow": {
+    "description": "One-time tip above the first held approval."
+  },
+  "onboardingTipDismiss": "Dismiss tip",
+  "@onboardingTipDismiss": {
+    "description": "The close button of a tip, for screen readers."
+  },
+  "onboardingHelpSection": "Help",
+  "@onboardingHelpSection": {
+    "description": "Settings section header."
+  },
+  "onboardingShowWelcome": "Show the welcome again",
+  "@onboardingShowWelcome": {
+    "description": "Settings › Help row: opens the welcome pager."
+  },
+  "onboardingResetTips": "Reset tips",
+  "@onboardingResetTips": {
+    "description": "Settings › Help row: every tip shows again."
+  },
+  "onboardingTipsReset": "The tips will show again, once each",
+  "@onboardingTipsReset": {
+    "description": "Shown after Reset tips."
+  },
+  "onboardingLeaveDemo": "Leave the demo",
+  "@onboardingLeaveDemo": {
+    "description": "Settings › Help row, in the demo: back to Connect or the paired box."
+  },
+  "onboardingHelpLine": "Each tip shows once, where it helps.",
+  "@onboardingHelpLine": {
+    "description": "Settings › Help footer."
+  },
+  "onboardingCounter": "{count} of {max} characters",
+  "@onboardingCounter": {
+    "description": "Screen-reader label of a text field's counter, matching the visible count/max.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      },
+      "max": {
+        "type": "int"
+      }
+    }
+  },
+  "twoPaneEmptyTitle": "Nothing open",
+  "@twoPaneEmptyTitle": {"description": "Tablet two-pane layout: the title of the right side when nothing is open in it yet."},
+  "twoPaneEmptyBody": "Tap an agent, the sysop or the box on the left, and it opens here.",
+  "@twoPaneEmptyBody": {"description": "Tablet two-pane layout: what to do when nothing is open on the right; home's list is on the left."},
+  "boxSettingsHead": "BOX SETTINGS",
+  "@boxSettingsHead": {"description": "Settings › This box: the head of the group of the box's own settings (languages, default agent, new sessions)."},
+  "boxSettingsAgentLanguage": "Agents' language",
+  "@boxSettingsAgentLanguage": {"description": "Settings › This box: the row and screen title of the language the box writes to agents in."},
+  "boxSettingsUiLanguage": "Interface language",
+  "@boxSettingsUiLanguage": {"description": "Settings › This box: the row and screen title of the language of the Web Studio's words."},
+  "boxSettingsDefaultAgent": "Default agent",
+  "@boxSettingsDefaultAgent": {"description": "Settings › This box: the row and screen title of the agent a new session starts with."},
+  "boxSettingsNewSessions": "New sessions in",
+  "@boxSettingsNewSessions": {"description": "Settings › This box: the row and screen title of where a new session in a repository works."},
+  "boxSettingsAgentAuto": "Same as the interface",
+  "@boxSettingsAgentAuto": {"description": "Agents' language choice: follow the interface language."},
+  "boxSettingsUiAuto": "Each device's own",
+  "@boxSettingsUiAuto": {"description": "Interface language choice: each device shows its own language."},
+  "boxSettingsAsk": "Ask each time",
+  "@boxSettingsAsk": {"description": "New sessions choice: ask whether to use a worktree each time."},
+  "boxSettingsWorktree": "A new worktree",
+  "@boxSettingsWorktree": {"description": "New sessions choice: each new session gets its own worktree."},
+  "boxSettingsSameFolder": "The same folder",
+  "@boxSettingsSameFolder": {"description": "New sessions choice: a new session works in the repository's own folder."},
+  "boxSettingsAskDetail": "Choose when you open one",
+  "@boxSettingsAskDetail": {"description": "Detail under Ask each time."},
+  "boxSettingsWorktreeDetail": "Its own branch and folder; main stays clean",
+  "@boxSettingsWorktreeDetail": {"description": "Detail under A new worktree."},
+  "boxSettingsSameFolderDetail": "Works in the repository's folder",
+  "@boxSettingsSameFolderDetail": {"description": "Detail under The same folder."},
+  "boxSettingsAgentLanguageFoot": "What SwarmBox writes to agents in: its prompts and the sysop's words to them. Code, commits and docs keep the project's own language.",
+  "@boxSettingsAgentLanguageFoot": {"description": "Footer of the Agents' language list."},
+  "boxSettingsUiLanguageFoot": "The Web Studio's words on every computer that opens it. This app keeps its own language.",
+  "@boxSettingsUiLanguageFoot": {"description": "Footer of the Interface language list."},
+  "boxSettingsDefaultAgentFoot": "The agent a new session starts with: here, in the Studio and for the sysop.",
+  "@boxSettingsDefaultAgentFoot": {"description": "Footer of the Default agent list."},
+  "boxSettingsNewSessionsFoot": "Where an agent opened in a repository works.",
+  "@boxSettingsNewSessionsFoot": {"description": "Footer of the New sessions list."},
+  "boxSettingsNoAgents": "No agent installed",
+  "@boxSettingsNoAgents": {"description": "Default agent row value when the box has no agent installed."},
+  "boxSettingsFoot": "Changes apply to the whole box, for every device.",
+  "@boxSettingsFoot": {"description": "Footer under the box settings group."},
+  "boxSettingsLoadFailed": "Couldn't read the box's settings",
+  "@boxSettingsLoadFailed": {"description": "Row shown when GET /box/settings failed; tapping it tries again."},
+  "boxSettingsTryAgain": "Try again",
+  "@boxSettingsTryAgain": {"description": "Value of the failed-load row: tapping retries."},
+  "boxSettingsFactsHead": "ABOUT THIS BOX",
+  "@boxSettingsFactsHead": {"description": "Settings › This box: the head of the read-only facts (version, image, commit, counts)."},
+  "boxSettingsVersion": "Version",
+  "@boxSettingsVersion": {"description": "Fact row: the box's version."},
+  "boxSettingsImage": "Image",
+  "@boxSettingsImage": {"description": "Fact row: the container image the box runs."},
+  "boxSettingsCommit": "Commit",
+  "@boxSettingsCommit": {"description": "Fact row: the commit the image was built from."},
+  "boxSettingsVoiceModel": "Voice model",
+  "@boxSettingsVoiceModel": {"description": "Fact row: the voice addon's speech-to-text model."},
+  "boxSettingsPackages": "Packages",
+  "@boxSettingsPackages": {"description": "Fact row: how many packages are installed for the whole box."},
+  "boxSettingsLocalModels": "Local models",
+  "@boxSettingsLocalModels": {"description": "Fact row: how many local models are downloaded."},
+  "boxSettingsAddons": "Addons",
+  "@boxSettingsAddons": {"description": "Fact row: how many addons are installed."},
+  "boxSettingsFactsFoot": "Touch and hold the version, image or commit to copy it.",
+  "@boxSettingsFactsFoot": {"description": "Footer of the facts group: long press copies."},
+  "boxSettingsCopied": "Copied",
+  "@boxSettingsCopied": {"description": "Brief message after a fact was copied by a long press."},
+  "boxSettingsMoreInStudio": "More in the Web Studio",
+  "@boxSettingsMoreInStudio": {"description": "Escape-hatch row that opens the box's Web Studio in the in-app browser view."},
+  "boxSettingsMoreFoot": "Jobs, stacks, packages, addons and local models open in the Studio, inside the app.",
+  "@boxSettingsMoreFoot": {"description": "Footer of the escape-hatch row."},
+  "boxSettingsOpenFailed": "Couldn't open the Web Studio",
+  "@boxSettingsOpenFailed": {"description": "Brief message when the in-app browser could not open the Studio."},
+  "shortcutsRow": "Keyboard shortcuts",
+  "@shortcutsRow": {"description": "Settings › Help: the row that lists the hardware keyboard's shortcuts."},
+  "shortcutsTitle": "Keyboard shortcuts",
+  "@shortcutsTitle": {"description": "Title of the sheet listing the hardware keyboard's shortcuts."},
+  "shortcutsSearch": "Search",
+  "@shortcutsSearch": {"description": "Keyboard shortcut: focus home's search field."},
+  "shortcutsNewSession": "New session",
+  "@shortcutsNewSession": {"description": "Keyboard shortcut: open the New session sheet."},
+  "shortcutsAgent": "Open agent 1 to 9",
+  "@shortcutsAgent": {"description": "Keyboard shortcut: open the agent at that place on home (Cmd+1 … Cmd+9)."},
+  "shortcutsSettings": "Settings",
+  "@shortcutsSettings": {"description": "Keyboard shortcut: open Settings."},
+  "shortcutsBack": "Back, or close the sheet",
+  "@shortcutsBack": {"description": "Keyboard shortcut (Esc): go back, or close the sheet on top."},
+  "shortcutsMove": "Move through a list",
+  "@shortcutsMove": {"description": "Keyboard shortcut (arrow keys): move the selection in a list."},
+  "shortcutsOpen": "Open the selection",
+  "@shortcutsOpen": {"description": "Keyboard shortcut (Return): open the selected row."},
+  "shortcutsHelp": "Show these shortcuts",
+  "@shortcutsHelp": {"description": "Keyboard shortcut: open this list of shortcuts."},
+  "shortcutsCtrl": "Ctrl",
+  "@shortcutsCtrl": {"description": "The Control key's name on a key cap, on Android and PC keyboards."},
+  "shortcutsMeta": "Meta",
+  "@shortcutsMeta": {"description": "The Meta (Windows or Search) key's name, on Android and PC keyboards."},
+  "shortcutsTerminalNote": "In the terminal every key goes to the program, Esc and Ctrl included. Shortcuts with {command} still work there.",
+  "@shortcutsTerminalNote": {"description": "Under the shortcuts list: the terminal takes the keys; command is the key the app's shortcuts use there (⌘ or Meta).", "placeholders": {"command": {"type": "String"}}},
+  "wtAhead": "{count} ahead",
+  "@wtAhead": {"description": "Worktree screen chip: its commits not in its base.", "placeholders": {"count": {"type": "int"}}},
+  "wtBehind": "{count} behind",
+  "@wtBehind": {"description": "Worktree screen chip: commits of its base it does not have.", "placeholders": {"count": {"type": "int"}}},
+  "wtChanged": "{count} changed",
+  "@wtChanged": {"description": "Worktree screen chip: files changed but not committed in it.", "placeholders": {"count": {"type": "int"}}},
+  "wtConflictChip": "conflict",
+  "@wtConflictChip": {"description": "Worktree screen chip: a merge into its base would conflict."},
+  "wtLandedChip": "already in {base}",
+  "@wtLandedChip": {"description": "Worktree screen chip: its changes are already in its base.", "placeholders": {"base": {"type": "String"}}},
+  "wtDetached": "detached at {head}",
+  "@wtDetached": {"description": "A worktree whose HEAD is detached: its name.", "placeholders": {"head": {"type": "String"}}},
+  "wtCommits": "Commits",
+  "@wtCommits": {"description": "Worktree screen: head of the list of its commits."},
+  "wtCommitsMore": "{shown} of {total} commits shown",
+  "@wtCommitsMore": {"description": "Worktree screen: under the commits when the box sent only the newest.", "placeholders": {"shown": {"type": "int"}, "total": {"type": "int"}}},
+  "wtNoCommits": "No commits of its own yet",
+  "@wtNoCommits": {"description": "Worktree screen: the commits list is empty."},
+  "wtCommitSpoken": "{subject}, commit {sha} by {author}, {when}",
+  "@wtCommitSpoken": {"description": "Screen reader: one commit row.", "placeholders": {"subject": {"type": "String"}, "sha": {"type": "String"}, "author": {"type": "String"}, "when": {"type": "String"}}},
+  "wtFilesHead": "Changed files · +{added} −{deleted}",
+  "@wtFilesHead": {"description": "Worktree screen: head of the changed files, with the lines added and removed in all.", "placeholders": {"added": {"type": "int"}, "deleted": {"type": "int"}}},
+  "wtFilesMore": "{shown} of {total} files shown",
+  "@wtFilesMore": {"description": "Worktree screen: under the files when the box sent only the first 100.", "placeholders": {"shown": {"type": "int"}, "total": {"type": "int"}}},
+  "wtNoFiles": "No changes against {base}",
+  "@wtNoFiles": {"description": "Worktree screen: the changed files list is empty.", "placeholders": {"base": {"type": "String"}}},
+  "wtUncommittedNote": "{count, plural, =1{1 file is not committed yet: a merge brings in only commits.} other{{count} files are not committed yet: a merge brings in only commits.}}",
+  "@wtUncommittedNote": {"description": "Worktree screen: under the files when it has uncommitted changes.", "placeholders": {"count": {"type": "int"}}},
+  "wtFileSpoken": "{path}, {change, select, added{added} modified{modified} deleted{deleted} renamed{renamed} copied{copied} typeChanged{type changed} other{changed}}, {added} lines added, {deleted} removed",
+  "@wtFileSpoken": {"description": "Screen reader: one changed file row; change is how it changed.", "placeholders": {"path": {"type": "String"}, "change": {"type": "String"}, "added": {"type": "int"}, "deleted": {"type": "int"}}},
+  "wtMain": "Main checkout",
+  "@wtMain": {"description": "Worktree screen: head of the repository main checkout section (what Merge writes into and Push sends)."},
+  "wtMainToPush": "{count, plural, =0{Up to date} =1{1 commit to push} other{{count} commits to push}}",
+  "@wtMainToPush": {"description": "Worktree screen: what the main checkout would push (its upstream is in the row title).", "placeholders": {"count": {"type": "int"}}},
+  "wtMainNoUpstream": "No upstream to push to yet",
+  "@wtMainNoUpstream": {"description": "Worktree screen: the main checkout has no upstream."},
+  "wtMainDirty": "{count, plural, =1{1 file not committed} other{{count} files not committed}}",
+  "@wtMainDirty": {"description": "Worktree screen: the main checkout has uncommitted changes.", "placeholders": {"count": {"type": "int"}}},
+  "wtPush": "Push",
+  "@wtPush": {"description": "Button: push the repository main checkout to its upstream."},
+  "wtPushing": "Pushing…",
+  "@wtPushing": {"description": "A push is running."},
+  "wtPushed": "Pushed",
+  "@wtPushed": {"description": "A push ended well."},
+  "wtPushFailed": "Push failed",
+  "@wtPushFailed": {"description": "A push failed."},
+  "wtPushTitle": "Push {branch} to {upstream}",
+  "@wtPushTitle": {"description": "Title of the push progress sheet.", "placeholders": {"branch": {"type": "String"}, "upstream": {"type": "String"}}},
+  "wtPushStepHook": "Run the {hook} hook",
+  "@wtPushStepHook": {"description": "Push sheet: the step where the pre-push hook runs.", "placeholders": {"hook": {"type": "String"}}},
+  "wtPushStepSend": "Send to {upstream}",
+  "@wtPushStepSend": {"description": "Push sheet: the step where git sends the commits.", "placeholders": {"upstream": {"type": "String"}}},
+  "wtPushStepDone": "{count, plural, =0{Pushed} =1{Pushed 1 commit} other{Pushed {count} commits}}",
+  "@wtPushStepDone": {"description": "Push sheet: the last step, once pushed.", "placeholders": {"count": {"type": "int"}}},
+  "wtPushElapsed": "{seconds} s",
+  "@wtPushElapsed": {"description": "Push sheet: how long it has been running, in seconds.", "placeholders": {"seconds": {"type": "int"}}},
+  "wtPushOutput": "Output",
+  "@wtPushOutput": {"description": "Push sheet: head of the output tail."},
+  "wtPushBackground": "It goes on if you close this; you are told how it ends.",
+  "@wtPushBackground": {"description": "Push sheet: under the steps while it runs."},
+  "wtPushHide": "Hide",
+  "@wtPushHide": {"description": "Push sheet button while it runs: close the sheet, the push goes on."},
+  "wtPushDone": "Done",
+  "@wtPushDone": {"description": "Push sheet button once it ended."},
+  "wtPushNoticePushed": "Pushed {branch}",
+  "@wtPushNoticePushed": {"description": "Notification title: a push ended well while the app was in the background.", "placeholders": {"branch": {"type": "String"}}},
+  "wtPushNoticePushedBody": "{count, plural, =0{{upstream} is up to date} =1{1 commit sent to {upstream}} other{{count} commits sent to {upstream}}}",
+  "@wtPushNoticePushedBody": {"description": "Notification body of a push that ended well.", "placeholders": {"count": {"type": "int"}, "upstream": {"type": "String"}}},
+  "wtPushNoticeFailed": "Push of {branch} failed",
+  "@wtPushNoticeFailed": {"description": "Notification title: a push failed while the app was in the background.", "placeholders": {"branch": {"type": "String"}}},
+  "wtPushNoticeFailedBody": "Open the worktree to see its output",
+  "@wtPushNoticeFailedBody": {"description": "Notification body of a failed push, when the box gave no reason."},
+  "wtMergeInto": "Merge into {base}",
+  "@wtMergeInto": {"description": "Worktree screen primary button.", "placeholders": {"base": {"type": "String"}}},
+  "wtResolveSysop": "Resolve with the Sysop",
+  "@wtResolveSysop": {"description": "Worktree screen primary button when a merge would conflict: hands the conflict to the sysop."},
+  "wtNoMergeWhy": "{reason, select, nothingToMerge{Nothing to merge yet: no commits of its own.} landed{Its changes are already in {base}.} mainDirty{{base} has uncommitted changes: commit them first.} baseMissing{{base} no longer exists.} detachedHead{Its HEAD is detached: there is no branch to merge.} baseElsewhere{{base} is checked out in another worktree.} other{The box will not merge it now.}}",
+  "@wtNoMergeWhy": {"description": "Worktree screen, above the bottom: why Merge is not offered.", "placeholders": {"reason": {"type": "String"}, "base": {"type": "String"}}},
+  "wtConflictTitle": "A merge into {base} would conflict",
+  "@wtConflictTitle": {"description": "Worktree screen: the conflict card title.", "placeholders": {"base": {"type": "String"}}},
+  "wtConflictBody": "Nothing was changed. The Sysop can resolve it in the worktree.",
+  "@wtConflictBody": {"description": "Worktree screen: under the conflict card title, before the files."},
+  "wtMergeSheetTitle": "Merge {branch} into {base}",
+  "@wtMergeSheetTitle": {"description": "Title of the merge options sheet.", "placeholders": {"branch": {"type": "String"}, "base": {"type": "String"}}},
+  "wtMergeSummary": "{commits, plural, =1{1 commit} other{{commits} commits}} · {files, plural, =1{1 file} other{{files} files}}",
+  "@wtMergeSummary": {"description": "Merge sheet: what goes into the base.", "placeholders": {"commits": {"type": "int"}, "files": {"type": "int"}}},
+  "wtSquash": "Squash",
+  "@wtSquash": {"description": "Merge sheet switch: merge as one commit."},
+  "wtSquashHint": "As one commit in {base}",
+  "@wtSquashHint": {"description": "Merge sheet: under the Squash switch.", "placeholders": {"base": {"type": "String"}}},
+  "wtCloseRemove": "Close & remove",
+  "@wtCloseRemove": {"description": "Merge sheet switch: delete the worktree and its branch after the merge."},
+  "wtCloseRemoveHint": "Delete the worktree and its branch after the merge",
+  "@wtCloseRemoveHint": {"description": "Merge sheet: under the Close & remove switch."},
+  "wtCloseRemoveDirty": "Off: its uncommitted files would be lost",
+  "@wtCloseRemoveDirty": {"description": "Merge sheet: under the Close & remove switch when the worktree has uncommitted files (the switch is off and disabled)."},
+  "wtMergeButton": "Merge",
+  "@wtMergeButton": {"description": "Merge sheet: the button that merges."},
+  "wtMergeConfirmTitle": "Merge and remove {branch}?",
+  "@wtMergeConfirmTitle": {"description": "Confirm after the merge sheet when Close & remove is on.", "placeholders": {"branch": {"type": "String"}}},
+  "wtMergeConfirmBody": "Its commits go into {base}; then the worktree and the branch {branch} are deleted.",
+  "@wtMergeConfirmBody": {"description": "Body of the merge-and-remove confirm.", "placeholders": {"base": {"type": "String"}, "branch": {"type": "String"}}},
+  "wtMergeConfirmOk": "Merge and remove",
+  "@wtMergeConfirmOk": {"description": "The confirm button of the merge-and-remove confirm."},
+  "wtMergedRemoved": "Merged {branch} into {base} and removed it",
+  "@wtMergedRemoved": {"description": "Said briefly after a merge that also removed the worktree.", "placeholders": {"branch": {"type": "String"}, "base": {"type": "String"}}},
+  "wtMore": "More",
+  "@wtMore": {"description": "Worktree screen: the trailing menu button (sync, push, remove)."},
+  "wtSync": "Sync with {base}",
+  "@wtSync": {"description": "Worktree screen menu: bring the base new commits in.", "placeholders": {"base": {"type": "String"}}},
+  "wtSyncTitle": "{count, plural, =0{{base} has nothing new} =1{Bring 1 new commit of {base} in} other{Bring {count} new commits of {base} in}}",
+  "@wtSyncTitle": {"description": "Title of the sync choices.", "placeholders": {"count": {"type": "int"}, "base": {"type": "String"}}},
+  "wtSyncMerge": "Merge {base} in",
+  "@wtSyncMerge": {"description": "Sync choice: by a merge.", "placeholders": {"base": {"type": "String"}}},
+  "wtSyncRebase": "Rebase onto {base}",
+  "@wtSyncRebase": {"description": "Sync choice: by a rebase.", "placeholders": {"base": {"type": "String"}}},
+  "wtSynced": "Synced with {base}",
+  "@wtSynced": {"description": "Said briefly after a sync.", "placeholders": {"base": {"type": "String"}}},
+  "wtSyncConflictTitle": "Sync stopped: conflicts",
+  "@wtSyncConflictTitle": {"description": "Dialog title when bringing the base in would conflict."},
+  "wtSyncConflictBody": "Bringing {base} in would conflict; nothing was changed.",
+  "@wtSyncConflictBody": {"description": "Dialog body when a sync would conflict (the files follow).", "placeholders": {"base": {"type": "String"}}},
+  "wtSyncConflictGoal": "Bring {base} into the worktree {branch} and resolve its conflicts ({files})",
+  "@wtSyncConflictGoal": {"description": "The goal sent to the sysop after a sync conflict, in the app language.", "placeholders": {"base": {"type": "String"}, "branch": {"type": "String"}, "files": {"type": "String"}}},
+  "wtPushMain": "Push {branch}",
+  "@wtPushMain": {"description": "Worktree screen menu: push the main checkout.", "placeholders": {"branch": {"type": "String"}}},
+  "wtRemove": "Remove worktree",
+  "@wtRemove": {"description": "Worktree screen: menu item and row that delete the worktree."},
+  "wtRemoveTitle": "Remove {branch}?",
+  "@wtRemoveTitle": {"description": "Destructive confirm title.", "placeholders": {"branch": {"type": "String"}}},
+  "wtRemoveLoses": "Lost for good: {what}. The folder and the branch are deleted.",
+  "@wtRemoveLoses": {"description": "Destructive confirm body when work is lost; what lists it.", "placeholders": {"what": {"type": "String"}}},
+  "wtRemoveLosesCommits": "{count, plural, =1{1 commit not in {base}} other{{count} commits not in {base}}}",
+  "@wtRemoveLosesCommits": {"description": "Part of what Remove loses.", "placeholders": {"count": {"type": "int"}, "base": {"type": "String"}}},
+  "wtRemoveLosesFiles": "{count, plural, =1{1 uncommitted file} other{{count} uncommitted files}}",
+  "@wtRemoveLosesFiles": {"description": "Part of what Remove loses.", "placeholders": {"count": {"type": "int"}}},
+  "wtRemoveAnd": "{first} and {second}",
+  "@wtRemoveAnd": {"description": "Joins the two parts of what Remove loses.", "placeholders": {"first": {"type": "String"}, "second": {"type": "String"}}},
+  "wtRemoveSafe": "Nothing is lost: its work is in {base}. The folder and the branch are deleted.",
+  "@wtRemoveSafe": {"description": "Destructive confirm body when no work is lost.", "placeholders": {"base": {"type": "String"}}},
+  "wtRemoveOk": "Remove",
+  "@wtRemoveOk": {"description": "Destructive confirm button."},
+  "wtRemoveStepUp": "Remove {branch} and lose its work",
+  "@wtRemoveStepUp": {"description": "The reason the phone biometric prompt shows before a remove that loses work.", "placeholders": {"branch": {"type": "String"}}},
+  "wtRemoved": "Removed {branch}",
+  "@wtRemoved": {"description": "Said briefly after a worktree was removed.", "placeholders": {"branch": {"type": "String"}}},
+  "wtCommitCopy": "Copy SHA",
+  "@wtCommitCopy": {"description": "Commit sheet: copy its hash."},
+  "wtCommitCopied": "SHA copied",
+  "@wtCommitCopied": {"description": "Said briefly after the hash was copied."},
+  "wtCommitNote": "The box shows the branch changes as a whole: see Changed files.",
+  "@wtCommitNote": {"description": "Commit sheet: why there is no per-commit diff."},
+  "wtDiffOf": "{index} of {count}",
+  "@wtDiffOf": {"description": "Diff screen head: which file of how many.", "placeholders": {"index": {"type": "int"}, "count": {"type": "int"}}},
+  "wtDiffBinary": "A binary file: no lines to show.",
+  "@wtDiffBinary": {"description": "Diff screen: a binary file."},
+  "wtDiffEmpty": "No line changed (only its mode or name).",
+  "@wtDiffEmpty": {"description": "Diff screen: a file whose diff has no lines."},
+  "wtDiffTruncated": "The box sent only the start of this diff.",
+  "@wtDiffTruncated": {"description": "Diff screen: under a truncated diff."},
+  "wtDiffFailed": "Could not read this diff",
+  "@wtDiffFailed": {"description": "Diff screen: the read failed."},
+  "wtRetry": "Try again",
+  "@wtRetry": {"description": "Button: read again after a failure."},
+  "wtGone": "This worktree is gone",
+  "@wtGone": {"description": "Worktree screen: the box no longer has it."},
+  "wtGoneBody": "It was merged or removed.",
+  "@wtGoneBody": {"description": "Worktree screen: under wtGone."},
+  "wtLoadFailed": "Could not read this worktree",
+  "@wtLoadFailed": {"description": "Worktree screen: the read failed."},
+  "wtUnsupported": "This box does not show worktrees in full yet: update it.",
+  "@wtUnsupported": {"description": "Worktree screen: the box lacks the capability."},
+  "wtFailed": "{code, select, dirty_worktree{It has uncommitted files} unmerged_commits{It has commits not merged} push_running{A push is already running} dirty_base{The main checkout has uncommitted changes} no_remote{The repository has no upstream to push to} detached_head{The checkout is on a detached HEAD} no_such_worktree{This worktree is gone} unreachable{Could not reach the box: nothing was sent} unsupported{This box does not do this yet: update it} read_only{This view of the box only reads it} other{The box said no}}",
+  "@wtFailed": {"description": "Why a worktree command did not go through; code is the box refusal code.", "placeholders": {"code": {"type": "String"}}},
+  "wtFailedSaid": "{words}: {message}",
+  "@wtFailedSaid": {"description": "A refusal with the box own words after it.", "placeholders": {"words": {"type": "String"}, "message": {"type": "String"}}},
+  "wtOpenHint": "Opens the worktree",
+  "@wtOpenHint": {"description": "Screen reader hint of a home worktree row."},
+  "appearanceMode": "Mode",
+  "@appearanceMode": {"description": "Settings › Appearance: the label of the mode choice (System, Light, Dark)."},
+  "appearanceLight": "Light",
+  "@appearanceLight": {"description": "Settings › Appearance › Mode: always the theme's light variant."},
+  "appearanceDark": "Dark",
+  "@appearanceDark": {"description": "Settings › Appearance › Mode: always the theme's dark variant."},
+  "appearanceTheme": "Theme",
+  "@appearanceTheme": {"description": "Settings › Appearance: the row that opens the theme family list, and that list's title."},
+  "appearanceThemeBox": "Same as the box",
+  "@appearanceThemeBox": {"description": "The theme choice that shows the family the box's people chose in the Web Studio or the cockpit (the default)."},
+  "appearanceThemeBoxNow": "{family} in the Studio now",
+  "@appearanceThemeBoxNow": {"description": "Under \"Same as the box\": the family the box shows now (a name: Catppuccin, Nord…).", "placeholders": {"family": {"type": "String"}}},
+  "appearanceThemeBoxSilent": "{family}: this box does not say its theme",
+  "@appearanceThemeBoxSilent": {"description": "Under \"Same as the box\" when the box is older or not a paired one: the family shown meanwhile.", "placeholders": {"family": {"type": "String"}}},
+  "appearanceThemeFamiliesHead": "THIS DEVICE",
+  "@appearanceThemeFamiliesHead": {"description": "The head over the five theme families of the list: a family chosen here applies to this device only. Upper case, mono."},
+  "appearanceThemeFoot": "Every theme has a light and a dark variant: Mode says which one shows. A theme chosen here stays on this device; the box and the Studio keep theirs.",
+  "@appearanceThemeFoot": {"description": "The footer of the theme family list."},
+  "appearanceModeLine": "System follows this device's dark or light mode, in the theme you choose below.",
+  "@appearanceModeLine": {"description": "The note under Settings › Appearance's mode choice."},
+  "notFoundLine": "This page isn't in the app",
+  "@notFoundLine": {"description": "The not-found screen's sentence, under its illustration: a path the app does not know."},
+  "notFoundHint": "The link may come from an older version of the app, or be mistyped.",
+  "@notFoundHint": {"description": "Under 'This page isn't in the app': why it can happen."},
+  "notFoundHome": "Back to home",
+  "@notFoundHome": {"description": "Not-found screen's primary button: goes to the home screen."},
+  "notFoundAsk": "Ask the sysop",
+  "@notFoundAsk": {"description": "Not-found screen's secondary button, when opened from a link outside the app: writes to the sysop about the link."},
+  "notFoundAskDraft": "I opened a link the app doesn't know: {path}. What was it for?",
+  "@notFoundAskDraft": {"description": "The message to the sysop, already written, about an unknown link (path: the link's path).", "placeholders": {"path": {"type": "String"}}},
+  "notFoundDetails": "Details",
+  "@notFoundDetails": {"description": "The disclosure under the not-found screen that shows the raw path."},
+  "closedTabParkedAt": "Closed at {time} and parked: wake it to pick up where it left off.",
+  "@closedTabParkedAt": {"description": "A closed tab's Lens, one sentence: when it closed (time: 04:14), and that it can be woken.", "placeholders": {"time": {"type": "String"}}},
+  "closedTabGoneAt": "Closed at {time}: its tab is gone from the box.",
+  "@closedTabGoneAt": {"description": "A closed tab's Lens, one sentence: when it closed (time: 04:14), with nothing to wake.", "placeholders": {"time": {"type": "String"}}},
+  "closedTabParkedEarlier": "Closed and parked: wake it to pick up where it left off.",
+  "@closedTabParkedEarlier": {"description": "A closed tab's Lens when the app did not see it close: parked, to wake."},
+  "closedTabGoneEarlier": "It closed on the box before this app saw it.",
+  "@closedTabGoneEarlier": {"description": "A closed tab's Lens when the app did not see it close, and nothing to wake."},
+  "closedTabState": "closed",
+  "@closedTabState": {"description": "After a closed tab's name in its app bar: its state (lower case, mono)."},
+  "closedTabLastSummary": "LAST SUMMARY",
+  "@closedTabLastSummary": {"description": "Label over a closed tab's last summary from the sysop. Upper case, mono."},
+  "viewerMissingOpenFolder": "Open its folder",
+  "@viewerMissingOpenFolder": {"description": "Button on a file that is not there anymore: opens the nearest folder of its path that still exists."},
+  "viewerMissingAsk": "Ask the sysop where it went",
+  "@viewerMissingAsk": {"description": "Button on a file that is not there anymore: writes to the sysop about it."},
+  "viewerMissingAskDraft": "Where did {path} go?",
+  "@viewerMissingAskDraft": {"description": "The message to the sysop, already written, about a missing file (path: the file's path).", "placeholders": {"path": {"type": "String"}}},
+  "connectionReconnect": "Reconnect now",
+  "@connectionReconnect": {"description": "Connection screen row: tries the link to the box again now."},
+  "connectionPairAgain": "Pair again",
+  "@connectionPairAgain": {"description": "Connection screen row: makes a new pairing with the same box."},
+  "connectionPairAgainTitle": "Pair again with {box}?",
+  "@connectionPairAgainTitle": {"description": "Confirm title before pairing again (box: the box's name).", "placeholders": {"box": {"type": "String"}}},
+  "connectionPairAgainBody": "This phone gets a new pairing with {box}, at the same address. The old one stays listed on the box until it is removed there.",
+  "@connectionPairAgainBody": {"description": "Confirm body before pairing again (box: the box's name).", "placeholders": {"box": {"type": "String"}}},
+  "connectionPairAgainDone": "Paired again with {box}",
+  "@connectionPairAgainDone": {"description": "Said briefly after a new pairing (box: the box's name).", "placeholders": {"box": {"type": "String"}}},
+  "connectionPairAgainFailed": "Could not pair again: the old pairing stays.",
+  "@connectionPairAgainFailed": {"description": "Said briefly when pairing again failed."},
+  "connectionForgetStepUp": "Forget {box} on this phone",
+  "@connectionForgetStepUp": {"description": "The step-up's reason and exact action before forgetting a box (box: its name).", "placeholders": {"box": {"type": "String"}}},
+  "connectionDetails": "Technical details",
+  "@connectionDetails": {"description": "Connection screen: the disclosure over the API, journal and versions."},
+  "connectionDetailsCopied": "Technical details copied",
+  "@connectionDetailsCopied": {"description": "Said briefly after a long press copied the technical details."},
+  "connectionDetailsFoot": "Press and hold to copy them for a bug report.",
+  "@connectionDetailsFoot": {"description": "Under the technical details."},
+  "connectionDemoConnect": "Connect your own box",
+  "@connectionDemoConnect": {"description": "Connection screen row in the demo: opens Connect to pair a real box."},
+  "adminHead": "ADMINISTRATION",
+  "@adminHead": {"description": "Box hub: the head over the administration rows. Upper case, mono."},
+  "adminStacks": "Stacks",
+  "@adminStacks": {"description": "Box hub › Administration: the stacks row, and the Stacks screen's title."},
+  "adminPackages": "Packages",
+  "@adminPackages": {"description": "Box hub › Administration: the packages row and screen title."},
+  "adminAddons": "Addons",
+  "@adminAddons": {"description": "Box hub › Administration: the addons row and screen title."},
+  "adminModels": "Local models",
+  "@adminModels": {"description": "Box hub › Administration: the local models row and screen title."},
+  "adminRestart": "Restart the box",
+  "@adminRestart": {"description": "Box hub › Administration: the row that restarts the box (red)."},
+  "adminStacksWaiting": "{count, plural, =1{1 to trust} other{{count} to trust}}",
+  "@adminStacksWaiting": {"description": "The Stacks row's value: projects waiting for the person to trust them.", "placeholders": {"count": {"type": "int"}}},
+  "adminProjectsCount": "{count, plural, =0{No projects} =1{1 project} other{{count} projects}}",
+  "@adminProjectsCount": {"description": "The Stacks row's value: how many projects have a stack.", "placeholders": {"count": {"type": "int"}}},
+  "adminPackagesCount": "{count, plural, =0{None} =1{1 installed} other{{count} installed}}",
+  "@adminPackagesCount": {"description": "The Packages row's value.", "placeholders": {"count": {"type": "int"}}},
+  "adminAddonsOn": "{count, plural, =1{1 on} other{{count} on}}",
+  "@adminAddonsOn": {"description": "The Addons row's value: how many addons are on.", "placeholders": {"count": {"type": "int"}}},
+  "adminModelLoadedValue": "{model} loaded",
+  "@adminModelLoadedValue": {"description": "The Local models row's value: the model loaded now.", "placeholders": {"model": {"type": "String"}}},
+  "adminNoModelLoaded": "None loaded",
+  "@adminNoModelLoaded": {"description": "The Local models row's value when no model is loaded."},
+  "adminFoot": "Changes here apply to the whole box, and each asks you to confirm it is you.",
+  "@adminFoot": {"description": "Under the hub's administration rows."},
+  "adminNotAllowedRow": "Administration",
+  "@adminNotAllowedRow": {"description": "Box hub: the one row shown when this phone may not administer the box."},
+  "adminNotAllowedValue": "Not allowed",
+  "@adminNotAllowedValue": {"description": "That row's value."},
+  "adminNotAllowedFoot": "This phone was paired without administration. To manage stacks, packages, addons and models from here, pair it again and allow Administration on the box's pairing screen.",
+  "@adminNotAllowedFoot": {"description": "Under that row: how to allow administration at pairing."},
+  "adminJobTitle": "{kind, select, stackTrust{Trust and build {target}} stackBuild{Build {target}} stackGc{Free space} packageAdd{Add {target}} packageRemove{Remove {target}} addonEnable{Turn on {target}} addonDisable{Turn off {target}} modelLoad{Load {target}} modelUnload{Unload {target}} modelDefault{Make {target} the default} modelRemove{Remove {target}} modelAdd{Download {target}} restart{Restart the box} other{A job on the box}}",
+  "@adminJobTitle": {"description": "A job's title (sheet, hub row): what it does; target is a path, package, addon or model.", "placeholders": {"kind": {"type": "String"}, "target": {"type": "String"}}},
+  "adminJobState": "{state, select, running{Running} ok{Done} failed{Failed} cancelled{Cancelled} other{}}",
+  "@adminJobState": {"description": "A job's state, under its title.", "placeholders": {"state": {"type": "String"}}},
+  "adminJobPhases": "STEPS",
+  "@adminJobPhases": {"description": "Job sheet: the head over its phases. Upper case, mono."},
+  "adminJobLog": "LOG",
+  "@adminJobLog": {"description": "Job sheet: the head over the end of its log. Upper case, mono."},
+  "adminJobBackground": "Hide",
+  "@adminJobBackground": {"description": "Job sheet: closes the sheet while the job keeps running."},
+  "adminJobClose": "Close",
+  "@adminJobClose": {"description": "Job sheet: closes the sheet of a job that ended."},
+  "adminJobBackgroundNote": "You can close this: the job keeps running on the box, and the Box screen shows it.",
+  "@adminJobBackgroundNote": {"description": "Job sheet, under the log while it runs."},
+  "adminJobCancel": "Cancel job",
+  "@adminJobCancel": {"description": "Job sheet: the destructive button that cancels the job, and its confirm."},
+  "adminJobCancelTitle": "Cancel this job?",
+  "@adminJobCancelTitle": {"description": "The cancel confirm's title."},
+  "adminJobCancelBody": "The box stops it where it is; what it finished stays.",
+  "@adminJobCancelBody": {"description": "The cancel confirm's body."},
+  "adminJobKeepRunning": "Keep running",
+  "@adminJobKeepRunning": {"description": "The cancel confirm's way out."},
+  "adminJobDoneSnack": "{title}: done",
+  "@adminJobDoneSnack": {"description": "Snackbar after a quick change that needed no progress sheet.", "placeholders": {"title": {"type": "String"}}},
+  "adminNotifJobDone": "Box job finished",
+  "@adminNotifJobDone": {"description": "Local notification title when a box job ends well while the app is in the background."},
+  "adminNotifJobFailed": "Box job failed",
+  "@adminNotifJobFailed": {"description": "Local notification title when a box job fails while the app is in the background."},
+  "adminStepUpReason": "Confirm it is you to change the box",
+  "@adminStepUpReason": {"description": "The biometric prompt's reason before an administration change."},
+  "adminLoadFailed": "Could not read this from the box",
+  "@adminLoadFailed": {"description": "An administration screen whose read failed."},
+  "adminTryAgain": "Try again",
+  "@adminTryAgain": {"description": "Under that line: read it again."},
+  "adminStoreFree": "Free on disk",
+  "@adminStoreFree": {"description": "Stacks: the box's free disk space."},
+  "adminStoreReclaimable": "Unused by any stack",
+  "@adminStoreReclaimable": {"description": "Stacks: the store space no stack uses (what Free space gives back)."},
+  "adminFreeSpace": "Free space",
+  "@adminFreeSpace": {"description": "Stacks: the row that frees the unused store space (gc)."},
+  "adminFreeSpaceTitle": "Free {size}?",
+  "@adminFreeSpaceTitle": {"description": "The free-space confirm's title; size like 1.0 GB.", "placeholders": {"size": {"type": "String"}}},
+  "adminFreeSpaceBody": "Deletes from the Nix store what no stack uses. A project that needs it again downloads it again.",
+  "@adminFreeSpaceBody": {"description": "The free-space confirm's body."},
+  "adminFreeSpaceNothing": "Nothing to free",
+  "@adminFreeSpaceNothing": {"description": "Stacks: the free-space row's value when nothing is unused."},
+  "adminProjectsHead": "PROJECTS",
+  "@adminProjectsHead": {"description": "Stacks: the head over the projects. Upper case, mono."},
+  "adminProjectState": "{state, select, waiting{Waits for trust} ready{Ready} notBuilt{Not built} building{Building} orphan{Folder gone} other{}}",
+  "@adminProjectState": {"description": "A stack project's state.", "placeholders": {"state": {"type": "String"}}},
+  "adminProjectsFoot": "Swipe a project to build it again. A project you have not trusted yet asks in the Inbox.",
+  "@adminProjectsFoot": {"description": "Under the projects."},
+  "adminBuildAgain": "Build again",
+  "@adminBuildAgain": {"description": "The swipe action on a stack project."},
+  "adminStacksUnavailable": "This box has no stacks.",
+  "@adminStacksUnavailable": {"description": "Stacks on a box without Nix."},
+  "adminAgentHere": "an agent works here",
+  "@adminAgentHere": {"description": "A project's second line when an agent works in it."},
+  "adminTrustTitle": "{path} wants to load its devenv",
+  "@adminTrustTitle": {"description": "Inbox item: a project waiting for trust.", "placeholders": {"path": {"type": "String"}}},
+  "adminTrustBody": "Loading it runs the project's code on the box.",
+  "@adminTrustBody": {"description": "Under that title."},
+  "adminTrustAction": "Trust and build",
+  "@adminTrustAction": {"description": "The Inbox item's button, and its confirm."},
+  "adminTrustConfirmTitle": "Trust {path}?",
+  "@adminTrustConfirmTitle": {"description": "The trust confirm's title.", "placeholders": {"path": {"type": "String"}}},
+  "adminTrustConfirmBody": "Its devenv runs as you on the box, with your files and keys. Trust only a project you know.",
+  "@adminTrustConfirmBody": {"description": "The trust confirm's body."},
+  "adminPackagesSearch": "Search nixpkgs",
+  "@adminPackagesSearch": {"description": "Packages: the search field's placeholder."},
+  "adminPackagesInstalledHead": "INSTALLED ON THE BOX",
+  "@adminPackagesInstalledHead": {"description": "Packages: the head over the installed ones. Upper case, mono."},
+  "adminResultsHead": "RESULTS",
+  "@adminResultsHead": {"description": "A search's head over what it found. Upper case, mono."},
+  "adminNoResults": "Nothing matches “{query}”",
+  "@adminNoResults": {"description": "A search that found nothing.", "placeholders": {"query": {"type": "String"}}},
+  "adminPackagesNone": "No packages installed yet. Search to add one.",
+  "@adminPackagesNone": {"description": "Packages with none installed."},
+  "adminPackagesFoot": "For the whole box: every shell and agent has them. Swipe one to remove it.",
+  "@adminPackagesFoot": {"description": "Under the installed packages."},
+  "adminPackageAdd": "Add to the box",
+  "@adminPackageAdd": {"description": "Package sheet: adds it."},
+  "adminRemove": "Remove",
+  "@adminRemove": {"description": "A destructive remove action (package, model) and its confirm."},
+  "adminRemoveTitle": "Remove {name}?",
+  "@adminRemoveTitle": {"description": "A remove confirm's title.", "placeholders": {"name": {"type": "String"}}},
+  "adminPackageRemoveBody": "Shells and agents on the box stop finding it. A project's own stack keeps its copy.",
+  "@adminPackageRemoveBody": {"description": "The package remove confirm's body."},
+  "adminPackageInstalled": "Installed",
+  "@adminPackageInstalled": {"description": "Package sheet and results: it is on the box already."},
+  "adminVersion": "Version",
+  "@adminVersion": {"description": "Package sheet: its version row."},
+  "adminSearching": "Searching…",
+  "@adminSearching": {"description": "A search waiting for the box."},
+  "adminAddonsAgentsHead": "AGENTS",
+  "@adminAddonsAgentsHead": {"description": "Addons: the head over the agents. Upper case, mono."},
+  "adminAddonsServicesHead": "SERVICES",
+  "@adminAddonsServicesHead": {"description": "Addons: the head over the services. Upper case, mono."},
+  "adminAddonsAgentsFoot": "An agent turned off leaves New session; its open tabs keep running.",
+  "@adminAddonsAgentsFoot": {"description": "Under the agents."},
+  "adminAddonsRestartFoot": "Turning {names} on or off restarts the box's web service for a moment: this app reconnects by itself.",
+  "@adminAddonsRestartFoot": {"description": "Under the services; names lists the addons that restart it.", "placeholders": {"names": {"type": "String"}}},
+  "adminModelsRunsOn": "Runs on",
+  "@adminModelsRunsOn": {"description": "Local models: where models run (GPU or CPU)."},
+  "adminModelsHeadroom": "Free memory",
+  "@adminModelsHeadroom": {"description": "Local models: the memory free for a model."},
+  "adminModelsHeadroomValue": "{free} of {total}",
+  "@adminModelsHeadroomValue": {"description": "Its value, like 8.8 GB of 15.9 GB.", "placeholders": {"free": {"type": "String"}, "total": {"type": "String"}}},
+  "adminModelsHead": "MODELS",
+  "@adminModelsHead": {"description": "Local models: the head over the catalogue. Upper case, mono."},
+  "adminModelState": "{state, select, loaded{Loaded} downloaded{Downloaded} missing{Not downloaded} other{}}",
+  "@adminModelState": {"description": "A local model's state.", "placeholders": {"state": {"type": "String"}}},
+  "adminModelDefault": "Default",
+  "@adminModelDefault": {"description": "A local model's mark when it is the default."},
+  "adminModelsFoot": "Tap a model to load, unload or remove it.",
+  "@adminModelsFoot": {"description": "Under the models."},
+  "adminModelAdd": "Add a model",
+  "@adminModelAdd": {"description": "Local models: the row that opens the model search, and its title."},
+  "adminModelLoad": "Load",
+  "@adminModelLoad": {"description": "Model sheet: load it."},
+  "adminModelUnload": "Unload",
+  "@adminModelUnload": {"description": "Model sheet: unload it."},
+  "adminModelMakeDefault": "Make default",
+  "@adminModelMakeDefault": {"description": "Model sheet: make it the default."},
+  "adminModelRemoveBody": "Deletes its {size} file from the box. Downloading it again takes a while.",
+  "@adminModelRemoveBody": {"description": "The model remove confirm's body.", "placeholders": {"size": {"type": "String"}}},
+  "adminModelSheetMessage": "{size} · needs {need} of memory",
+  "@adminModelSheetMessage": {"description": "Model sheet's message.", "placeholders": {"size": {"type": "String"}, "need": {"type": "String"}}},
+  "adminModelsUnavailable": "Local models are off. Turn on the local-models addon to use them.",
+  "@adminModelsUnavailable": {"description": "Local models on a box without the addon."},
+  "adminModelSearch": "Search Hugging Face",
+  "@adminModelSearch": {"description": "Add a model: the search field's placeholder."},
+  "adminModelSearchHint": "Type a model's name: qwen3, gemma, llama.",
+  "@adminModelSearchHint": {"description": "Add a model before a search."},
+  "adminModelFits": "Fits",
+  "@adminModelFits": {"description": "A found model fits in the box's memory."},
+  "adminModelTooBig": "Too big",
+  "@adminModelTooBig": {"description": "A found model does not fit."},
+  "adminModelFile": "File",
+  "@adminModelFile": {"description": "Found model sheet: its file row."},
+  "adminModelSize": "Size",
+  "@adminModelSize": {"description": "Found model sheet: its download size."},
+  "adminModelNeeds": "Needs",
+  "@adminModelNeeds": {"description": "Found model sheet: the memory it needs."},
+  "adminModelFreeNow": "Box memory",
+  "@adminModelFreeNow": {"description": "Found model sheet: the memory the box has for models (GPU or RAM)."},
+  "adminModelHeadroomOk": "It fits: it needs {need} of the box's {total}.",
+  "@adminModelHeadroomOk": {"description": "The headroom check, when it fits.", "placeholders": {"need": {"type": "String"}, "total": {"type": "String"}}},
+  "adminModelHeadroomNo": "It does not fit: it needs {need} and the box has {total}. It would run slowly, if at all.",
+  "@adminModelHeadroomNo": {"description": "The headroom check, when it does not fit.", "placeholders": {"need": {"type": "String"}, "total": {"type": "String"}}},
+  "adminModelDownload": "Download {size}",
+  "@adminModelDownload": {"description": "Found model sheet: starts the download job.", "placeholders": {"size": {"type": "String"}}},
+  "adminModelDownloadAnyway": "Download anyway",
+  "@adminModelDownloadAnyway": {"description": "Found model sheet: download a model that does not fit."},
+  "adminRestartTitle": "Restart the box?",
+  "@adminRestartTitle": {"description": "The restart confirm's title."},
+  "adminRestartBody": "Running sessions end; the pinned tabs come back. This app reconnects by itself.",
+  "@adminRestartBody": {"description": "The restart confirm's body (the Studio's own note)."},
+  "adminRestartConfirm": "Restart",
+  "@adminRestartConfirm": {"description": "The restart confirm's destructive button."},
+  "adminRestartGoing": "Restarting the box…",
+  "@adminRestartGoing": {"description": "Restart screen: asked, before the box drops."},
+  "adminRestartWaiting": "Waiting for the box to answer again…",
+  "@adminRestartWaiting": {"description": "Restart screen: the box is down, the app reconnects."},
+  "adminRestartBack": "The box is back",
+  "@adminRestartBack": {"description": "Restart screen: it answers again."},
+  "adminRestartNote": "This comes back by itself: you can leave this screen.",
+  "@adminRestartNote": {"description": "Restart screen: under the state."},
+  "inboxSysopAsks": "The sysop asks",
+  "@inboxSysopAsks": {"description": "Inbox: the section of what the Sysop holds for you or asks you, beside its sprite."},
+  "inboxAgentsAsk": "Agents ask",
+  "@inboxAgentsAsk": {"description": "Inbox: the section of agents blocked on their own dialog."},
+  "inboxProjectsAsk": "Projects ask",
+  "@inboxProjectsAsk": {"description": "Inbox: the section of projects waiting for their stack to be trusted."},
+  "inboxOpenLens": "Opens its Lens, to answer it there",
+  "@inboxOpenLens": {"description": "Inbox: what a tap on a blocked agent does, for screen readers."},
+  "sysopChatMenu": "More",
+  "@sysopChatMenu": {"description": "Sysop chat: the app bar's menu button (iOS pull-down, Android overflow), for screen readers."},
+  "usageNeverTitle": "No usage yet",
+  "@usageNeverTitle": {"description": "Usage on a box where no agent has used a model yet: title."},
+  "usageNeverBody": "Every request an agent makes to a model counts here, in tokens and in dollars at list prices.",
+  "@usageNeverBody": {"description": "Usage on a box where no agent has used a model yet: what counts, under the title."},
+  "usageSoFar": "{size, select, hour{This hour so far} week{This week so far} other{Today so far}}",
+  "@usageSoFar": {"description": "Usage, while a finger is on the bar still counting: what it covers, in place of its date. size is hour, day or week.", "placeholders": {"size": {"type": "String"}}},
+  "usageTickNow": "{size, select, hour{Now} week{This week} other{Today}}",
+  "@usageTickNow": {"description": "Usage chart: the tick under the bar still counting. size is hour, day or week.", "placeholders": {"size": {"type": "String"}}},
+  "usageChartScale": "Top line, {value}",
+  "@usageChartScale": {"description": "Usage chart, for a screen reader: the value of the line at the top of the plot ($50).", "placeholders": {"value": {"type": "String"}}},
+  "hubWorktrees": "Worktrees",
+  "@hubWorktrees": {"description": "Box hub: the row that offers the box's worktrees."},
+  "hubWorktreesPick": "Open a worktree",
+  "@hubWorktreesPick": {"description": "Box hub: the title of the sheet that lists the worktrees to open."},
+  "hubWorktreeAction": "{repo} · {branch} → {base}",
+  "@hubWorktreeAction": {"description": "Box hub's worktree sheet: one worktree (its repository, its branch and the branch it merges into).", "placeholders": {"repo": {"type": "String"}, "branch": {"type": "String"}, "base": {"type": "String"}}},
+  "hubConnectionHead": "CONNECTION",
+  "@hubConnectionHead": {"description": "Box hub: the section with the link to the box, its address and API."},
+  "hubHeaderVersion": "SwarmBox {version}",
+  "@hubHeaderVersion": {"description": "Box hub's header: the box's release.", "placeholders": {"version": {"type": "String"}}},
+  "settingsHubRowDetail": "Its connection, previews, usage and settings",
+  "@settingsHubRowDetail": {"description": "Settings: under the box's name in the top row that opens the Box hub."},
+  "settingsAboutAppSection": "ABOUT THE APP",
+  "@settingsAboutAppSection": {"description": "Settings: the section with this app's version."},
+  "staleLost": "Lost the box. Showing what it last said.",
+  "@staleLost": {"description": "Said once by a screen reader when the link to the box is lost (mobile plan M59)."},
+  "staleShowing": "Showing what the box last said",
+  "@staleShowing": {"description": "Home's offline banner, whose head already says since when the box is offline."},
+  "staleDetails": "Details",
+  "@staleDetails": {"description": "Offline banner: the button that opens Connection, what the link is doing."},
+  "staleDockOffline": "Offline: can't send",
+  "@staleDockOffline": {"description": "The dock's field, disabled while the box is offline: its placeholder says why. Short: it sits beside a switch or an agent's chip."},
+  "staleLastSeen": "TERMINAL · last seen {time}",
+  "@staleLastSeen": {"description": "The Lens's terminal card, offline: its header instead of 'live'. {time} is when the box was last seen live.", "placeholders": {"time": {"type": "DateTime", "format": "Hm"}}},
+  "staleLastSeenUnknown": "TERMINAL · last seen earlier",
+  "@staleLastSeenUnknown": {"description": "The Lens's terminal card, offline, when the app never saw the box live."},
+  "stalePreviewsCount": "{count, plural, =0{none up at {time}} =1{1 up at {time}} other{{count} up at {time}}}",
+  "@stalePreviewsCount": {"description": "Previews' head, offline: how many shared previews answered when the box was last seen live.", "placeholders": {"count": {"type": "int"}, "time": {"type": "DateTime", "format": "Hm"}}},
+  "viewerJsonCopyValue": "Copy value",
+  "@viewerJsonCopyValue": {"description": "In the sheet a long press on a row of the JSON tree opens: copies the row's value (a container as indented JSON)."},
+  "viewerJsonCopyPath": "Copy path",
+  "@viewerJsonCopyPath": {"description": "In the sheet a long press on a row of the JSON tree opens: copies where the value is, such as paths./orders."},
+  "viewerJsonExpandAll": "Expand all",
+  "@viewerJsonExpandAll": {"description": "App bar button of the JSON tree: opens every object and array."},
+  "viewerJsonCollapseAll": "Collapse all",
+  "@viewerJsonCollapseAll": {"description": "App bar button of the JSON tree when everything is open: back to the first level."},
+  "viewerTableRows": "{count, plural, =1{1 row} other{{count} rows}}",
+  "@viewerTableRows": {"description": "The table viewer's subtitle, before the file's folder: how many rows the CSV has.", "placeholders": {"count": {"type": "int"}}},
+  "viewerTableRowsCut": "First {count} rows",
+  "@viewerTableRowsCut": {"description": "The table viewer's subtitle when the CSV has more rows than the viewer reads.", "placeholders": {"count": {"type": "int"}}},
+  "viewerTableMoreColumns": "{count, plural, =1{1 more column} other{{count} more columns}}",
+  "@viewerTableMoreColumns": {"description": "At the right edge of the table's header while columns are hidden past it; a tap scrolls to them.", "placeholders": {"count": {"type": "int"}}},
+  "cardStuckWhy": "Why it may be stuck",
+  "@cardStuckWhy": {"description": "The footer row of a card that says stuck?: a tap explains why in a sheet, with the way to check on the agent."},
+  "loadingLabel": "Loading",
+  "@loadingLabel": {"description": "What a screen reader hears, once, for a screen's skeleton while it waits for the box."},
+  "loadingSlow": "Taking longer than usual",
+  "@loadingSlow": {"description": "Under a loading screen's skeleton after 8 s: the wait is longer than it should be."},
+  "loadingDetails": "Connection details",
+  "@loadingDetails": {"description": "Beside 'Taking longer than usual': opens the Connection screen, what the link to the box is doing."},
+  "loadingRetry": "Retry",
+  "@loadingRetry": {"description": "At the bottom of a loading screen after 30 s: reads again (the link tries again now)."},
+  "lensModeLabel": "Where your words go",
+  "@lensModeLabel": {"description": "Semantics label of the Lens composer's mode control (sysop or straight to the agent)."},
+  "lensModeSysop": "Through the sysop",
+  "@lensModeSysop": {"description": "Lens composer mode: what you type goes to the sysop, who acts on it."},
+  "lensModeDirect": "Straight to the agent",
+  "@lensModeDirect": {"description": "Lens composer mode: what you type goes into the agent's terminal as typed."},
+  "lensComposerSysop": "Tell the sysop…",
+  "@lensComposerSysop": {"description": "Placeholder of the Lens composer in sysop mode. Short: it never truncates on a 320 px phone."},
+  "lensComposerDirect": "Type to the agent…",
+  "@lensComposerDirect": {"description": "Placeholder of the Lens composer when it goes straight to the agent. Short: it never truncates."},
+  "lensDialogAllowSession": "Allow for this session",
+  "@lensDialogAllowSession": {"description": "Held button of an agent's permission dialog: yes, and do not ask again in this session."},
+  "lensDialogHoldSession": "Hold to allow for this session",
+  "@lensDialogHoldSession": {"description": "Screen reader hint and tap hint of the held Allow for this session button."},
+  "lensDialogSayAnother": "Say another way…",
+  "@lensDialogSayAnother": {"description": "Button of an agent's permission dialog: answers No and opens the composer, straight to the agent, to tell it what to do instead."},
+  "lensDialogKeysTitle": "Keys for {agent}",
+  "@lensDialogKeysTitle": {"description": "Title of the sheet with the terminal's keys, opened from More keys on an agent's dialog.", "placeholders": {"agent": {"type": "String"}}},
+  "lensLastSeenWorking": "Last seen working",
+  "@lensLastSeenWorking": {"description": "The Lens's status strip, offline, for an agent the box last showed working, with no progress known."},
+  "lensLastSeenWorkingAt": "Last seen working · {progress}%",
+  "@lensLastSeenWorkingAt": {"description": "The Lens's status strip, offline: the agent was last seen working, this far.", "placeholders": {"progress": {"type": "int"}}},
+  "lensLastSeenTime": "{what} at {time}",
+  "@lensLastSeenTime": {"description": "The Lens's status strip, offline: {what} (the 'Last seen working' words) and when the box was last seen live.", "placeholders": {"what": {"type": "String"}, "time": {"type": "DateTime", "format": "Hm"}}},
+  "stuckOpen": "Open terminal",
+  "@stuckOpen": {"description": "The stuck sheet: opens the agent's terminal full screen, to see what it does."},
+  "stuckOpenLine": "See what its screen shows now",
+  "@stuckOpenLine": {"description": "The stuck sheet: the line under Open terminal."},
+  "stuckNudge": "Nudge",
+  "@stuckNudge": {"description": "The stuck sheet: sends one Enter to the agent, in case it waits for one."},
+  "stuckNudgeLine": "Sends Enter, in case it waits for one",
+  "@stuckNudgeLine": {"description": "The stuck sheet: the line under Nudge."},
+  "stuckAsk": "Ask the sysop to look",
+  "@stuckAsk": {"description": "The stuck sheet: asks the sysop to look at this agent and say what it does."},
+  "stuckAskLine": "It reads the screen and tells you what it sees",
+  "@stuckAskLine": {"description": "The stuck sheet: the line under Ask the sysop to look."},
+  "stuckAskGoal": "{name} may be stuck: it has been silent for a while. Look at its screen and tell me what it is doing.",
+  "@stuckAskGoal": {"description": "What the stuck sheet's Ask the sysop to look sends to the sysop. {name} is the tab's title.", "placeholders": {"name": {"type": "String"}}},
+  "stuckAsked": "Asked the sysop to look at {name}",
+  "@stuckAsked": {"description": "Said after Ask the sysop to look was sent.", "placeholders": {"name": {"type": "String"}}},
+  "stuckNudged": "Sent Enter to {name}",
+  "@stuckNudged": {"description": "Said after Nudge sent an Enter to the agent.", "placeholders": {"name": {"type": "String"}}},
+  "stuckInterruptLine": "Stops what it is doing now; the session stays open",
+  "@stuckInterruptLine": {"description": "The stuck sheet: the line under Interrupt."},
+  "stuckInterruptTitle": "Interrupt {name}?",
+  "@stuckInterruptTitle": {"description": "The confirm before the stuck sheet's Interrupt. {name} is the tab's title.", "placeholders": {"name": {"type": "String"}}},
+  "stuckInterruptBody": "It stops what it is doing now, as Escape would. The session stays open and you can tell it what to do next.",
+  "@stuckInterruptBody": {"description": "The body of the confirm before the stuck sheet's Interrupt."},
+  "newSessionAgent": "Agent",
+  "@newSessionAgent": {"description": "Row of the New session form that pushes the list of agents."},
+  "newSessionWhere": "Where",
+  "@newSessionWhere": {"description": "Row of the New session form that pushes the list of places (recent, repositories, another folder)."},
+  "newSessionWorktreeSwitch": "Work in a new worktree",
+  "@newSessionWorktreeSwitch": {"description": "Switch of the New session form: the agent gets its own git worktree."},
+  "newSessionWorktreeFootOn": "Its own branch and folder beside the main checkout: nothing it does touches the checkout until you merge it.",
+  "@newSessionWorktreeFootOn": {"description": "Footer under the worktree switch when it is on."},
+  "newSessionWorktreeFootOff": "It works in the folder itself, on its current branch.",
+  "@newSessionWorktreeFootOff": {"description": "Footer under the worktree switch when it is off."},
+  "newSessionWorktreeFootAsk": "It works in the folder itself; if an agent already works there, the box asks first.",
+  "@newSessionWorktreeFootAsk": {"description": "Footer under the worktree switch when it is off and the box is set to ask."},
+  "newSessionDefault": "Default",
+  "@newSessionDefault": {"description": "Mark beside the box's default agent in the New session Agent list."},
+  "newSessionRecent": "Recent",
+  "@newSessionRecent": {"description": "Section of the New session Where list: the last places used from this device."},
+  "newSessionRepositories": "Repositories",
+  "@newSessionRepositories": {"description": "Section of the New session Where list: the box's repositories and folders."},
+  "newSessionFolders": "Other places",
+  "@newSessionFolders": {"description": "Section of the New session Where list: the home folder and Another folder…"},
+  "newSessionHome": "Home folder",
+  "@newSessionHome": {"description": "Row of the New session Where list: the box user's home folder."},
+  "newSessionAnotherFolder": "Another folder…",
+  "@newSessionAnotherFolder": {"description": "Row of the New session Where list: browse the box's folders to pick one."},
+  "newSessionWhole": "All of {repo}",
+  "@newSessionWhole": {"description": "First row of a repository's parts: start at the repository's root.", "placeholders": {"repo": {"type": "String"}}},
+  "newSessionParts": "Parts",
+  "@newSessionParts": {"description": "Section of a repository's parts list in the New session sheet: its folders."},
+  "newSessionPartsOf": "Parts of {repo}",
+  "@newSessionPartsOf": {"description": "Screen reader label of the button that pushes a repository's parts; also that list's title.", "placeholders": {"repo": {"type": "String"}}},
+  "newSessionPartsFoot": "Start in one part of the repository, with its own folder and stack.",
+  "@newSessionPartsFoot": {"description": "Footer under a repository's parts in the New session sheet."},
+  "newSessionNoFolders": "No folders inside",
+  "@newSessionNoFolders": {"description": "A folder of the New session pick list that holds no folders."},
+  "newSessionUseFolder": "Use this folder",
+  "@newSessionUseFolder": {"description": "Bottom button of the New session folder pick list: start the session in the folder shown."},
+  "newSessionPickTitle": "Choose a folder",
+  "@newSessionPickTitle": {"description": "Title of the folder pick list of the New session sheet, at the home folder."},
+  "newSessionRefused": "The box did not start it",
+  "@newSessionRefused": {"description": "Title above the box's own words when it refused to start a session."},
+  "newSessionOpenExisting": "Open the existing one",
+  "@newSessionOpenExisting": {"description": "Action when the box says an agent already works there: open that agent."},
+  "newSessionUseWorktree": "Start in a new worktree",
+  "@newSessionUseWorktree": {"description": "Action when the box says an agent already works there: start this one in a new worktree."},
+  "newSessionStarted": "Started {kind} in {place}",
+  "@newSessionStarted": {"description": "Shown after a New session started.", "placeholders": {"kind": {"type": "String"}, "place": {"type": "String"}}},
+  "newSessionAgentLine": "{kind, select, claude{Anthropic's coding agent} codex{OpenAI's coding agent} agy{Google's Antigravity agent} opencode{Open source, any model} shell{A terminal, no agent} other{An agent of this box}}",
+  "@newSessionAgentLine": {"description": "One line under each agent of the New session Agent list.", "placeholders": {"kind": {"type": "String"}}},
+  "folderSortSize": "Size",
+  "@folderSortSize": {"description": "A folder's entries ordered by size, largest first (in the folder browser's menu)."},
+  "folderViewOptions": "View options",
+  "@folderViewOptions": {"description": "Read by screen readers for the folder browser's menu (sort, hidden files, list or grid)."},
+  "folderViewList": "List",
+  "@folderViewList": {"description": "The folder browser's menu choice that shows entries as rows."},
+  "folderViewGrid": "Icons",
+  "@folderViewGrid": {"description": "The folder browser's menu choice that shows entries as tiles with thumbnails."},
+  "folderSearch": "Search this folder",
+  "@folderSearch": {"description": "The folder browser's search field (placeholder), and its search button on Android."},
+  "folderSearchClose": "Close search",
+  "@folderSearchClose": {"description": "Read by screen readers for the button that closes the folder browser's search on Android."},
+  "folderNoMatch": "No results for “{query}”",
+  "@folderNoMatch": {"description": "In place of a folder's entries when none matches what the person searched.", "placeholders": {"query": {"type": "String"}}},
+  "folderNoMatchHint": "Only the names in this folder are searched.",
+  "@folderNoMatchHint": {"description": "Under folderNoMatch."},
+  "folderPathHint": "Show the path",
+  "@folderPathHint": {"description": "Read by screen readers: what a tap on the folder's title (or a long press on Back) does."},
+  "folderSwipeCopy": "Copy",
+  "@folderSwipeCopy": {"description": "The short word on a folder row's swipe action that copies its path."},
+  "folderSwipeSysop": "Sysop",
+  "@folderSwipeSysop": {"description": "The short word on a folder row's swipe action that tells the sysop about the entry."},
+  "viewerImageMenu": "More",
+  "@viewerImageMenu": {"description": "Read by screen readers for the image viewer's menu button (Info)."},
+  "viewerImageInfo": "Info",
+  "@viewerImageInfo": {"description": "The image viewer's menu item that opens a sheet with the picture's dimensions, size and modified time."},
+  "viewerImageDimensions": "Dimensions",
+  "@viewerImageDimensions": {"description": "A row label in a picture's Info sheet: its width and height in pixels."},
+  "viewerImagePixels": "{width} × {height} px",
+  "@viewerImagePixels": {"description": "A picture's width and height in pixels, in its Info sheet.", "placeholders": {"width": {"type": "int"}, "height": {"type": "int"}}},
+  "viewerImageSize": "Size",
+  "@viewerImageSize": {"description": "A row label in a picture's Info sheet: the file's size (12.4 KB)."},
+  "viewerImageModified": "Modified",
+  "@viewerImageModified": {"description": "A row label in a picture's Info sheet: when the file last changed."},
+  "worktreeRowMerge": "Merge",
+  "@worktreeRowMerge": {"description": "Button on a worktree's row on home, and its swipe action: opens the merge sheet for its commits into the base."},
+  "worktreeRowResolve": "Resolve",
+  "@worktreeRowResolve": {"description": "Button on a worktree's row on home when merging it would conflict, and its swipe action: hands the conflict to the Sysop."},
+  "worktreeRowCommits": "{count, plural, =0{nothing to merge} =1{1 commit} other{{count} commits}}",
+  "@worktreeRowCommits": {"description": "Under a worktree's branch on home, when the box does not say where its work stands: its commits not in the base.", "placeholders": {"count": {"type": "int"}}},
+  "worktreeRowMergeTitle": "Merge {branch} into {base}?",
+  "@worktreeRowMergeTitle": {"description": "Title of the confirm before home's Merge, where the box does not serve the worktree's own screen and its merge sheet.", "placeholders": {"branch": {"type": "String"}, "base": {"type": "String"}}},
+  "worktreeRowMergeBody": "{count, plural, =1{Its commit goes} other{Its {count} commits go}} into {base}. The worktree stays.",
+  "@worktreeRowMergeBody": {"description": "Body of that confirm.", "placeholders": {"count": {"type": "int"}, "base": {"type": "String"}}},
+  "worktreeRowMergeOk": "Merge",
+  "@worktreeRowMergeOk": {"description": "Confirm button of that dialog."},
+  "voiceSpeakTo": "SPEAK TO",
+  "@voiceSpeakTo": {"description": "Recording straight to an agent (the Lens's long press on its mic): followed by the agent's name. Upper case, mono."},
+  "voiceHintTap": "Swipe left to discard",
+  "@voiceHintTap": {"description": "While a tapped recording runs, beside Discard and Send: the bar can be swiped away."},
+  "voiceHintHeld": "Slide left to discard, lift to send",
+  "@voiceHintHeld": {"description": "While Speak is held (long press): what the finger does next."},
+  "voiceHintLetGo": "Let go to discard",
+  "@voiceHintLetGo": {"description": "The finger slid past the discard line."},
+  "voiceSend": "Send",
+  "@voiceSend": {"description": "Ends a tapped recording and sends it."},
+  "voiceLanguage": "Speech in {language}",
+  "@voiceLanguage": {"description": "Screen reader label of the small language tag on the recording bar: the box's agents' language.", "placeholders": {"language": {"type": "String", "example": "English"}}},
+  "voiceMicSettings": "Settings",
+  "@voiceMicSettings": {"description": "Button after the microphone was refused: opens the phone's settings for this app."},
+  "voiceDeniedWeb": "Allow it in the browser's site settings, then tap the mic again.",
+  "@voiceDeniedWeb": {"description": "On the web, after the microphone was refused: how to allow it."},
+  "voiceSpeakDirectHint": "Hold to speak straight to {agent}",
+  "@voiceSpeakDirectHint": {"description": "Screen reader hint of the Lens's mic: a long press records straight to the agent.", "placeholders": {"agent": {"type": "String", "example": "Auth Retry Fix"}}},
+  "notifTurnOnIos": "Turn on in Settings",
+  "@notifTurnOnIos": {"description": "Settings › Notifications on iOS, after the person denied the permission: the row that opens the system's Settings app for SwarmBox."},
+  "notifTurnOnAndroid": "Turn on in Settings",
+  "@notifTurnOnAndroid": {"description": "The same row on Android, where the system app is also called Settings."},
+  "notifSendTest": "Send a test notification",
+  "@notifSendTest": {"description": "Settings › Notifications, once allowed: the row that sends one notification at once, to see how they look."},
+  "notifTestTitle": "Test notification",
+  "@notifTestTitle": {"description": "Title of that test notification."},
+  "notifTestBody": "Notifications are on. This is how the box will reach you.",
+  "@notifTestBody": {"description": "Body of that test notification."},
+  "refreshUpdated": "Updated {time}",
+  "@refreshUpdated": {"description": "The quiet line at the end of a list that is not live: when it was last read from the box (pull down to read it again).", "placeholders": {"time": {"type": "DateTime", "format": "Hm"}}},
+  "usageUnitDollars": "$",
+  "@usageUnitDollars": {"description": "Segment of the unit toggle beside Usage's hero number: count in dollars. Its other segment is usageMeasureTokens."},
+  "usageUnitLabel": "Unit",
+  "@usageUnitLabel": {"description": "Usage: the unit toggle's name for a screen reader (dollars or tokens)."},
+  "viewerDiagramShow": "Show diagram",
+  "@viewerDiagramShow": {"description": "Button under a Mermaid block's source: draws it as a diagram."},
+  "viewerDiagramFullScreen": "Full screen",
+  "@viewerDiagramFullScreen": {"description": "Button (and a tap on the diagram): opens the diagram full screen, to pinch and pan."},
+  "viewerDiagramShare": "Share as image",
+  "@viewerDiagramShare": {"description": "Share button of a diagram: the diagram as a PNG, through the system's share sheet."},
+  "viewerDiagramDrawing": "Drawing the diagram…",
+  "@viewerDiagramDrawing": {"description": "What a screen reader says while the diagram is being drawn."},
+  "viewerDiagramFailed": "Could not draw this diagram: {error}",
+  "@viewerDiagramFailed": {"description": "Under a Mermaid block whose diagram could not be drawn; error is Mermaid's own message, in English.", "placeholders": {"error": {"type": "String"}}},
+  "viewerDiagramFileName": "diagram",
+  "@viewerDiagramFileName": {"description": "File name (without .png) of a diagram shared as an image."},
+  "viewerHtmlPage": "Web page {name}",
+  "@viewerHtmlPage": {"description": "What a screen reader says of an .html file drawn as its page.", "placeholders": {"name": {"type": "String"}}},
+  "viewerHtmlShowPage": "Show page",
+  "@viewerHtmlShowPage": {"description": "Toggle of the viewer's bar on an .html file showing its source: back to the page."},
+  "demoStoryEndTitle": "You ran a box from your phone",
+  "@demoStoryEndTitle": {"description": "Title of the sheet at the end of the demo's story."},
+  "demoStoryEndBody": "You gave a goal, allowed a risky command with a hold, and merged the work. Your own box works the same way.",
+  "@demoStoryEndBody": {"description": "Body of that sheet: what the person just did."},
+  "demoStoryEndConnect": "Connect your own box",
+  "@demoStoryEndConnect": {"description": "Primary button of that sheet: opens Connect."},
+  "demoStoryEndStay": "Keep exploring",
+  "@demoStoryEndStay": {"description": "Secondary button of that sheet: closes it, the demo stays."},
+  "terminalLiveJump": "Back to live",
+  "@terminalLiveJump": {"description": "Pill over the live terminal while it is scrolled back through its history: brings the live bottom back (the Studio's page.jump_live)."},
+  "lensStuckAction": "What to do",
+  "@lensStuckAction": {"description": "The Lens's stuck strip: the words before its chevron; a tap opens the stuck sheet."},
+  "lensStuckHint": "Shows why it may be stuck and the ways out",
+  "@lensStuckHint": {"description": "Screen-reader hint of the Lens's stuck strip: what a tap does."},
+  "lensOpenTerminal": "Open terminal",
+  "@lensOpenTerminal": {"description": "The Lens: the terminal button's tooltip, and the hint of the terminal card (a tap opens it full screen)."},
+  "summaryNoneStuck": "No summary yet. Open its terminal to see where it stopped.",
+  "@summaryNoneStuck": {"description": "The Lens's timeline of a stuck agent the sysop has not summed up."},
+  "homeSysopCardHint": "Opens the conversation",
+  "@homeSysopCardHint": {"description": "Screen-reader hint of the sysop's card on home: a tap opens the conversation with the sysop."},
+  "shortSideJumpToLive": "Back to live",
+  "@shortSideJumpToLive": {"description": "The pill at the foot of a terminal scrolled back into its history: a tap scrolls to the newest lines."},
+  "shortSideSysopExpand": "Show the whole card",
+  "@shortSideSysopExpand": {"description": "Button on the sysop's one-line card (a phone on its side): opens the full card in place."},
+  "shortSideSysopCollapse": "Show less",
+  "@shortSideSysopCollapse": {"description": "Button on the sysop's full card (a phone on its side): folds it back to one line."},
   "searchPlaceholder": "Search agents, repos, actions…",
   "@searchPlaceholder": {
     "description": "Placeholder text inside the home pull-down search bar and the search screen field."
