@@ -8,7 +8,6 @@ import { createHash } from 'node:crypto';
 import http from 'node:http';
 
 import {
-  AUTONOMY_LEVELS,
   HOME,
   SYSOP_BIN,
   cleanSessionTitle,
@@ -25,6 +24,8 @@ import { AuthError } from './mobile-auth.mjs';
 import { isClientId, mobileSnapshot } from './mobile-dto.mjs';
 import { handleMobileBoxSettings } from './mobile-box-settings.mjs';
 import { handleMobileManage } from './mobile-manage.mjs';
+import { handleMobileAdmin } from './mobile-admin.mjs';
+import { sysopConfigPatch } from './mobile-sysop.mjs';
 import { handleMobileRepo } from './mobile-repos.mjs';
 import { handleMobileWorktree } from './mobile-worktrees.mjs';
 import { runSysopAnswer, runSysopGoal } from './routes-system.mjs';
@@ -342,13 +343,19 @@ export async function handleMobileCommand(req, res, url, route, { m, ctx, send, 
   }
 
   if (method === 'PATCH' && pathname === '/sysop/config') {
+    // 1.7 autonomy; 1.14 brain, model, countdown, autoname, autocontext, summaries (mobile-sysop.mjs), into the file the sysop
+    // lays over the Studio's settings (sysop-store.mjs writeSysopConfig)
     const { who, raw } = await signed('goal');
     const body = jsonObject(raw);
-    if (!only(body, ['autonomy']) || typeof body.autonomy !== 'string' || !AUTONOMY_LEVELS.has(body.autonomy)) {
-      throw new AuthError(400, 'bad_body', 'config takes {autonomy: confirm-all|confirm-risky|auto|full-auto}');
+    const { patch, why } = sysopConfigPatch(body);
+    if (!patch) throw new AuthError(400, 'bad_body', why);
+    auditOrFail('mobile.sysop.config', { device_id: who.deviceId, ...patch });
+    try {
+      writeSysopConfig(patch, { by: who.deviceId, now: m.now });
+    } catch (err) {
+      m.log(`mobile: sysop config not written: ${err && err.message ? err.message : err}`);
+      throw new AuthError(503, 'state_damaged', 'the sysop\'s config.json cannot be written', { retryable: false });
     }
-    auditOrFail('mobile.sysop.config', { device_id: who.deviceId, autonomy: body.autonomy });
-    writeSysopConfig({ autonomy: body.autonomy }, { by: who.deviceId, now: m.now });
     changed();
     return ack();
   }
@@ -682,6 +689,9 @@ export async function handleMobileCommand(req, res, url, route, { m, ctx, send, 
 
   // Previews and parked sessions (1.10): share, stop sharing, prune, rename and forget (mobile-manage.mjs).
   if (await handleMobileManage(req, url, method, pathname, { m, ctx, send, envelope, helpers: { signed, auditOrFail, ack, jsonObject, only, text } })) return true;
+
+  // The box's administration (1.14, box.admin, step-up always): jobs, restart, stacks, packages, addons, local models (mobile-admin.mjs).
+  if (await handleMobileAdmin(req, url, method, pathname, { m, ctx, send, envelope, helpers: { signed, auditOrFail, jsonObject, only } })) return true;
 
   // The worktree screen (1.9 & 1.10): detail, diff, push, sync, remove, commit, resolve, queued-merge (mobile-worktrees.mjs).
   if (pathname.startsWith('/worktrees/')) {
