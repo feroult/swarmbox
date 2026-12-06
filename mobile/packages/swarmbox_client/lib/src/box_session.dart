@@ -164,9 +164,16 @@ class BoxSession {
 
   /// `POST /agents/{id}/send`: straight to a tab, as a line to run or as keys (its own dialog). [stepUp]: needed into
   /// a `blocked` agent.
-  Future<CommandAck> send(String agentId, SendMode mode, String text, {bool stepUp = false}) => _command(
+  /// [attachments] (1.14, `uploads`, `run` only): box paths [upload] gave, 1 to 5; [text] may then be empty.
+  Future<CommandAck> send(
+    String agentId,
+    SendMode mode,
+    String text, {
+    bool stepUp = false,
+    List<String>? attachments,
+  }) => _command(
     'agents/${Uri.encodeComponent(agentId)}/send',
-    SendRequest(mode: mode.name, text: text).toJson(),
+    SendRequest(mode: mode.name, text: text, attachments: attachments).toJson(),
     stepUp: stepUp,
   );
 
@@ -247,7 +254,12 @@ class BoxSession {
 
   /// `PATCH /sysop/config` (1.7): what the sysop may do alone.
   Future<CommandAck> updateSysopConfig(Autonomy autonomy) =>
-      _command('sysop/config', UpdateSysopConfigRequest(autonomy: autonomy).toJson(), method: 'PATCH');
+      updateSysopSettings(UpdateSysopConfigRequest(autonomy: autonomy));
+
+  /// `PATCH /sysop/config` (1.14): any of autonomy, brain, model, countdown, autoname, autocontext and summaries, as
+  /// [request] carries them (at least one).
+  Future<CommandAck> updateSysopSettings(UpdateSysopConfigRequest request) =>
+      _command('sysop/config', request.toJson(), method: 'PATCH');
 
   /// `POST /voice/transcribe` (1.7): a recording's words and confidence, to show before they become a goal. Signed
   /// anew at each call: a retry is a new command with a new key.
@@ -396,6 +408,133 @@ class BoxSession {
         MergeAllResult.fromJson,
         stepUp: stepUp,
       );
+
+  // ---- 1.14 (04 §4.11): sysop activity, repository context, uploads ----
+
+  /// `GET /sysop/events` (1.14, `sysop.activity`): what the sysop did on its own, of [repo] (a folder's name) when
+  /// given, after [since].
+  Future<SysopEventList> sysopEvents({String? repo, DateTime? since}) => _withToken(
+    () => _authed.getAs(
+      'sysop/events',
+      SysopEventList.fromJson,
+      query: {'repo': ?repo, 'since': ?since?.toUtc().toIso8601String()},
+    ),
+  );
+
+  /// `GET /sysop/automations` (1.14, `sysop.activity`): the schedules and triggers, active, paused and just ended.
+  Future<AutomationList> automations() => _withToken(() => _authed.getAs('sysop/automations', AutomationList.fromJson));
+
+  /// `POST /sysop/automations/{id}` (1.14): pause, resume, or cancel (`confirm: true`, after the person confirmed).
+  Future<CommandAck> automationAction(String automationId, AutomationAction action) =>
+      _command('sysop/automations/${Uri.encodeComponent(automationId)}', AutomationActionRequest.of(action).toJson());
+
+  /// `GET /sysop/notes` (1.14, `sysop.activity`): the sysop's notes, by name.
+  Future<SysopNoteList> sysopNotes() => _withToken(() => _authed.getAs('sysop/notes', SysopNoteList.fromJson));
+
+  /// `DELETE /sysop/notes/{name}` (1.14): deletes a note, `confirm: true` always (the person confirmed first).
+  Future<CommandAck> deleteSysopNote(String name) =>
+      _command('sysop/notes/${Uri.encodeComponent(name)}', const DeleteSysopNoteRequest().toJson(), method: 'DELETE');
+
+  /// `GET /repos/{repo}/context` (1.14, `repos.context`): the repository's orientation, its state and age.
+  Future<RepoContextDetail> repoContext(String repoId) =>
+      _withToken(() => _authed.getAs('repos/${Uri.encodeComponent(repoId)}/context', RepoContextDetail.fromJson));
+
+  /// `POST /repos/{repo}/context/rewrite` (1.14, `repos.context`): writes it again in the background; [repoContext]
+  /// says `writing` until it is `ready`.
+  Future<CommandAck> rewriteRepoContext(String repoId) =>
+      _command('repos/${Uri.encodeComponent(repoId)}/context/rewrite', const {});
+
+  /// `POST /uploads` (1.14, `uploads`): an image or a file (10 MiB at most), for [send]'s `attachments`.
+  Future<UploadResult> upload(Uint8List bytes, {required String mime, String? filename}) =>
+      _signedCall((sign) => _authed.upload(bytes, mime: mime, filename: filename, sign: sign));
+
+  // ---- 1.14 (04 §4.11): box administration, `box.admin`; every write is signed with step-up ----
+
+  /// `GET /jobs` (1.14): the administration's jobs, running first.
+  Future<JobList> jobs() => _withToken(() => _authed.getAs('jobs', JobList.fromJson));
+
+  /// `GET /jobs/{id}` (1.14): one job, its phases and the end of its log.
+  Future<AdminJob> job(String jobId) =>
+      _withToken(() => _authed.getAs('jobs/${Uri.encodeComponent(jobId)}', JobResponse.fromJson)).then((r) => r.job);
+
+  /// [jobId] read every [every] until it ends: each reading, the last one ended (`ok`, `failed`, `cancelled`). A
+  /// refusal of a read (`job_lost`) ends the stream with it.
+  Stream<AdminJob> followJob(String jobId, {Duration every = const Duration(seconds: 1)}) async* {
+    while (true) {
+      final j = await job(jobId);
+      yield j;
+      if (j.state != JobState.running) return;
+      await Future<void>.delayed(every);
+    }
+  }
+
+  /// `POST /jobs/{id}/cancel` (1.14): cancels a cancellable job, `confirm: true` always; the job as it is then.
+  Future<AdminJob> cancelJob(String jobId) =>
+      _admin('jobs/${Uri.encodeComponent(jobId)}/cancel', const CancelJobRequest().toJson());
+
+  /// `POST /box/restart` (1.14): restarts the box, `confirm: true` always. It answers before it goes; then the link
+  /// drops and comes back.
+  Future<AdminJob> restartBox() => _admin('box/restart', const RestartBoxRequest().toJson());
+
+  /// `GET /stacks` (1.14): the store and the projects with a devenv.
+  Future<StackList> stacks() => _withToken(() => _authed.getAs('stacks', StackList.fromJson));
+
+  /// `POST /stacks/project` (1.14): trusts or builds a project of [stacks].
+  Future<AdminJob> stackProject(String path, StackProjectAction action) =>
+      _admin('stacks/project', StackProjectRequest(path: path, action: action).toJson());
+
+  /// `POST /stacks/gc` (1.14): frees the store's unused space, `confirm: true` always.
+  Future<AdminJob> stackGc() => _admin('stacks/gc', const StackGcRequest().toJson());
+
+  /// `GET /packages` (1.14): the box-wide packages.
+  Future<PackageList> packages() => _withToken(() => _authed.getAs('packages', PackageList.fromJson));
+
+  /// `GET /packages/search?q=` (1.14): nixpkgs' packages that match [query].
+  Future<PackageSearchResult> searchPackages(String query) =>
+      _withToken(() => _authed.getAs('packages/search', PackageSearchResult.fromJson, query: {'q': query}));
+
+  /// `POST /packages/{name}` (1.14): adds or removes a package (remove sends `confirm: true`).
+  Future<AdminJob> packageAction(String name, PackageAction action) =>
+      _admin('packages/${Uri.encodeComponent(name)}', PackageActionRequest.of(action).toJson());
+
+  /// `GET /addons` (1.14): the addons, installed or not.
+  Future<AddonList> addons() => _withToken(() => _authed.getAs('addons', AddonList.fromJson));
+
+  /// `POST /addons/{name}` (1.14): turns an addon on or off.
+  Future<AdminJob> addonAction(String name, AddonAction action) =>
+      _admin('addons/${Uri.encodeComponent(name)}', AddonActionRequest(action: action).toJson());
+
+  /// `GET /models` (1.14): the local models, the loaded one and the headroom.
+  Future<ModelList> models() => _withToken(() => _authed.getAs('models', ModelList.fromJson));
+
+  /// `GET /models/search?q=` (1.14): Hugging Face's GGUF files that match [query], each with whether it fits.
+  Future<ModelSearchResult> searchModels(String query) =>
+      _withToken(() => _authed.getAs('models/search', ModelSearchResult.fromJson, query: {'q': query}));
+
+  /// `POST /models/{id}` (1.14): load, unload, default, or remove (`confirm: true`). The job of a long one; null when
+  /// the box did it at once (its `ack`).
+  Future<AdminJob?> modelAction(String modelId, ModelAction action) =>
+      _adminMaybe('models/${Uri.encodeComponent(modelId)}', ModelActionRequest.of(action).toJson());
+
+  /// `POST /models/add` (1.14): downloads a `.gguf` by [ref] into the catalogue, as [name] when given.
+  Future<AdminJob> addModel(String ref, {String? name}) =>
+      _admin('models/add', ModelAddRequest(ref: ref, name: name).toJson());
+
+  /// `POST /models/engine` (1.14): updates (a job) or resets (`confirm: true`; null, its `ack`) an inference engine.
+  Future<AdminJob?> modelEngine(ModelEngineAction action, {ModelEngineBackend? backend, String? version}) =>
+      _adminMaybe('models/engine', ModelEngineRequest.of(action, backend: backend, version: version).toJson());
+
+  /// A `box.admin` write: signed with step-up, always (the app asked the platform's biometric or PIN first).
+  Future<AdminJob> _admin(String path, Map<String, Object?> body) =>
+      _commandAs(path, body, (json) => JobResponse.fromJson(json).job, stepUp: true);
+
+  /// A `box.admin` write answered by a job, or by an ack when it was quick (null).
+  Future<AdminJob?> _adminMaybe(String path, Map<String, Object?> body) => _commandAs(
+    path,
+    body,
+    (json) => json.containsKey('job') ? JobResponse.fromJson(json).job : (CommandAck.fromJson(json), null).$2,
+    stepUp: true,
+  );
 
   /// Signs with the device key in the box's time (the skew its last answer showed).
   late final CommandSigner _signer = CommandSigner(

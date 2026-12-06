@@ -631,6 +631,12 @@ class PairedLink implements BoxLink {
   Future<MergeAllResult> mergeAllWorktrees(String repoId, {bool? squash, bool? clean}) =>
       _needs(BoxCapability.reposMain, () => _session.mergeAllWorktrees(repoId, squash: squash, clean: clean));
 
+  /// The box's administration (1.14, [BoxCapability.boxAdmin]): [call] on this box's session, refused `unsupported`
+  /// without the capability; the box's refusals and a lost link as every command reports them. The admin feature's
+  /// data layer is its only caller (`BoxAdminSource`).
+  Future<T> admin<T>(Future<T> Function(BoxSession session) call) =>
+      _needs(BoxCapability.boxAdmin, () => call(_session));
+
   /// [call] when the box serves [capability], else refused `unsupported`.
   Future<T> _needs<T>(String capability, Future<T> Function() call) async {
     requireCapability(this, capability);
