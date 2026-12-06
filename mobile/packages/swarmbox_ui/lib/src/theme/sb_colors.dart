@@ -32,6 +32,12 @@ class SbColors extends ThemeExtension<SbColors> {
     required this.attentionBg,
   });
 
+  /// The stage of a picture shown full screen, in both flavours (as Photos shows one): black.
+  static const Color stage = Color(0xFF000000);
+
+  /// Text and icons over [stage].
+  static const Color onStage = Color(0xFFFFFFFF);
+
   factory SbColors.fromPalette(SbPalette p) => SbColors(
     background: p.bg,
     surface: p.surface,

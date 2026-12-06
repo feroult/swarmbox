@@ -1486,4 +1486,331 @@ class AppLocalizationsEn extends AppLocalizations {
     String _temp0 = intl.Intl.pluralLogic(count, locale: localeName, other: '$count up', one: '1 up', zero: 'none up');
     return '$_temp0';
   }
+
+  @override
+  String get usageTitle => 'Usage';
+
+  @override
+  String get usageRange24h => '24 h';
+
+  @override
+  String get usageRange7d => '7 d';
+
+  @override
+  String get usageRange30d => '30 d';
+
+  @override
+  String get usageRangeAll => 'All';
+
+  @override
+  String usageRangeLong(String range) {
+    String _temp0 = intl.Intl.selectLogic(range, {
+      'day': 'Last 24 hours',
+      'week': 'Last 7 days',
+      'month': 'Last 30 days',
+      'other': 'All time',
+    });
+    return '$_temp0';
+  }
+
+  @override
+  String get usageMeasureCost => '\$';
+
+  @override
+  String get usageMeasureTokens => 'Tokens';
+
+  @override
+  String usageChangeUp(String pct, String range) {
+    String _temp0 = intl.Intl.selectLogic(range, {'day': '24 hours', 'week': '7 days', 'other': '30 days'});
+    return '$pct more than the $_temp0 before';
+  }
+
+  @override
+  String usageChangeDown(String pct, String range) {
+    String _temp0 = intl.Intl.selectLogic(range, {'day': '24 hours', 'week': '7 days', 'other': '30 days'});
+    return '$pct less than the $_temp0 before';
+  }
+
+  @override
+  String usageChangeSame(String range) {
+    String _temp0 = intl.Intl.selectLogic(range, {'day': '24 hours', 'week': '7 days', 'other': '30 days'});
+    return 'Same as the $_temp0 before';
+  }
+
+  @override
+  String usagePaceMonth(String amount) {
+    return '≈ $amount / 30 days at this pace';
+  }
+
+  @override
+  String usagePaceDay(String amount) {
+    return '≈ $amount a day';
+  }
+
+  @override
+  String usageShareOfRange(String pct) {
+    return '$pct of the period';
+  }
+
+  @override
+  String usageWeekOf(String date) {
+    return 'Week of $date';
+  }
+
+  @override
+  String usageTokenCount(String count) {
+    return '$count tokens';
+  }
+
+  @override
+  String get usageShowAll => 'Show every agent';
+
+  @override
+  String usageChartSummary(String range, String total, String when, String peak) {
+    return '$range, $total. Highest $when, $peak.';
+  }
+
+  @override
+  String get usageChartHint => 'Touch and drag across the bars to read each one.';
+
+  @override
+  String get usageBreakdown => 'WHERE IT WENT';
+
+  @override
+  String get usageByAgent => 'By agent';
+
+  @override
+  String get usageByModel => 'By model';
+
+  @override
+  String get usageByWorktree => 'By worktree';
+
+  @override
+  String get usageCache => 'Cache';
+
+  @override
+  String usageCacheHit(String pct) {
+    return '$pct cache hit';
+  }
+
+  @override
+  String get usageCacheHitRate => 'Cache hit';
+
+  @override
+  String usageSessions(int count) {
+    String _temp0 = intl.Intl.pluralLogic(count, locale: localeName, other: '$count sessions', one: '1 session');
+    return '$_temp0';
+  }
+
+  @override
+  String usageMessages(int count) {
+    String _temp0 = intl.Intl.pluralLogic(count, locale: localeName, other: '$count requests', one: '1 request');
+    return '$_temp0';
+  }
+
+  @override
+  String get usageNoPrice => 'no list price';
+
+  @override
+  String get usageByAgentHint => 'Tap an agent to show only it on the chart.';
+
+  @override
+  String get usageByWorktreeNote => 'A session counts for the folder it started in.';
+
+  @override
+  String usageCacheSaved(String amount) {
+    return 'Saved ≈ $amount against the input price';
+  }
+
+  @override
+  String get usageCacheReads => 'Cache read';
+
+  @override
+  String get usageCacheWrites => 'Cache write';
+
+  @override
+  String get usageCacheInput => 'Uncached input';
+
+  @override
+  String get usageCacheByModel => 'CACHE HIT BY MODEL';
+
+  @override
+  String get usageCacheDefinition =>
+      'Cache hit = cache read ÷ input. It falls with a new session, a long pause or a change at the start of the prompt.';
+
+  @override
+  String usagePricesAsOf(String date) {
+    return 'An estimate at list prices of $date, not a bill.';
+  }
+
+  @override
+  String get usageTruncated => 'Some rows were left out; the totals count everything.';
+
+  @override
+  String get usageEmptyTitle => 'Nothing spent';
+
+  @override
+  String get usageEmptyBody => 'No agent used a model in this period. Try a longer one.';
+
+  @override
+  String get usageUnsupportedTitle => 'This box does not report usage';
+
+  @override
+  String get usageUnsupportedBody => 'Update SwarmBox on the box to see what the agents spend.';
+
+  @override
+  String get usageUnavailableTitle => 'No usage to read yet';
+
+  @override
+  String get usageUnavailableBody => 'The box has no usage report: update its image.';
+
+  @override
+  String get usageFailedTitle => 'Could not read the usage';
+
+  @override
+  String get usageFailedBody => 'Pull down to try again.';
+
+  @override
+  String get usageRetry => 'Try again';
+
+  @override
+  String get viewerShare => 'Share';
+
+  @override
+  String get viewerShowSource => 'Show source';
+
+  @override
+  String get viewerShowFormatted => 'Show formatted';
+
+  @override
+  String get viewerWrapLines => 'Wrap lines';
+
+  @override
+  String get viewerFullPath => 'Full path';
+
+  @override
+  String get viewerCopyPath => 'Copy path';
+
+  @override
+  String get viewerCopied => 'Copied';
+
+  @override
+  String get viewerCopyCode => 'Copy code';
+
+  @override
+  String get viewerDiagram => 'Mermaid diagram';
+
+  @override
+  String viewerTruncated(String shown, String size) {
+    return 'Showing the first $shown of $size';
+  }
+
+  @override
+  String get viewerLoadMore => 'Load more';
+
+  @override
+  String viewerRowsCut(int count) {
+    return 'The first $count rows';
+  }
+
+  @override
+  String viewerRowTitle(int number) {
+    return 'Row $number';
+  }
+
+  @override
+  String viewerJsonKeys(int count) {
+    String _temp0 = intl.Intl.pluralLogic(count, locale: localeName, other: '$count keys', one: '1 key');
+    return '$_temp0';
+  }
+
+  @override
+  String viewerJsonItems(int count) {
+    String _temp0 = intl.Intl.pluralLogic(count, locale: localeName, other: '$count items', one: '1 item');
+    return '$_temp0';
+  }
+
+  @override
+  String get viewerNotJson => 'This JSON could not be read: its source is shown';
+
+  @override
+  String viewerImageCount(int index, int count) {
+    return '$index of $count';
+  }
+
+  @override
+  String get viewerOpenIn => 'Open in…';
+
+  @override
+  String get viewerOtherHint => 'Another app on this device opens it.';
+
+  @override
+  String viewerKind(String kind) {
+    String _temp0 = intl.Intl.selectLogic(kind, {
+      'pdf': 'PDF document',
+      'video': 'Video',
+      'audio': 'Audio',
+      'html': 'Web page',
+      'other': 'File',
+    });
+    return '$_temp0';
+  }
+
+  @override
+  String viewerProblem(String problem) {
+    String _temp0 = intl.Intl.selectLogic(problem, {
+      'notFound': 'This file is not there anymore',
+      'outsideRoot': 'This file is outside the folders the box shares',
+      'restricted': 'The box never shows this file',
+      'tooLarge': 'This file is too large for the phone',
+      'folder': 'This is a folder',
+      'notText': 'This file is not text',
+      'unsupported': 'This box does not show files yet',
+      'unreachable': 'The box cannot be reached',
+      'other': 'The file could not be read',
+    });
+    return '$_temp0';
+  }
+
+  @override
+  String viewerProblemHint(String problem) {
+    String _temp0 = intl.Intl.selectLogic(problem, {
+      'restricted': 'Keys, logins and the box\'s own settings stay on the box.',
+      'unsupported': 'Update the box to open files from the app.',
+      'unreachable': 'Pull down to try again.',
+      'other': 'Pull down to try again.',
+    });
+    return '$_temp0';
+  }
+
+  @override
+  String get viewerRetry => 'Try again';
+
+  @override
+  String get viewerShareFailed => 'Could not share this file';
+
+  @override
+  String get viewerImageFailed => 'This picture could not be shown';
+
+  @override
+  String get viewerChecked => 'done';
+
+  @override
+  String get viewerUnchecked => 'to do';
+
+  @override
+  String viewerAlert(String kind) {
+    String _temp0 = intl.Intl.selectLogic(kind, {
+      'note': 'Note',
+      'tip': 'Tip',
+      'important': 'Important',
+      'warning': 'Warning',
+      'caution': 'Caution',
+      'other': 'Note',
+    });
+    return '$_temp0';
+  }
+
+  @override
+  String get viewerLoading => 'Loading the file';
 }

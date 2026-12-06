@@ -1,10 +1,13 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'package:material_ui/material_ui.dart';
 
 import '../features/agent_detail/presentation/lens_screen.dart';
 import '../features/agent_detail/presentation/terminal_screen.dart';
 import '../features/common/presentation/not_found_screen.dart';
 import '../features/connection/presentation/connection_screen.dart';
+import '../features/files/domain/file_doc.dart';
+import '../features/files/presentation/file_viewer_screen.dart';
 import '../features/hub/presentation/box_hub_screen.dart';
 import '../features/pairing/presentation/connect_screen.dart';
 import '../features/previews/presentation/previews_screen.dart';
@@ -13,6 +16,8 @@ import '../features/settings/presentation/language_screen.dart';
 import '../features/settings/presentation/settings_screen.dart';
 import '../features/sysop/presentation/sysop_chat_screen.dart';
 import '../features/sysop/presentation/sysop_screen.dart';
+import '../features/usage/presentation/usage_breakdown_screen.dart';
+import '../features/usage/presentation/usage_screen.dart';
 import 'routes.dart';
 
 /// The app's routes. Every screen is a child of the sysop's, so a deep link builds the way back to it.
@@ -45,6 +50,41 @@ final routerProvider = Provider<GoRouter>((ref) {
           GoRoute(path: Routes.autonomy.substring(1), builder: (context, state) => const AutonomyScreen()),
           GoRoute(path: Routes.box.substring(1), builder: (context, state) => const BoxHubScreen()),
           GoRoute(path: Routes.previews.substring(1), builder: (context, state) => const PreviewsScreen()),
+          GoRoute(
+            path: Routes.usage.substring(1),
+            builder: (context, state) => const UsageScreen(),
+            routes: [
+              GoRoute(
+                path: Routes.usageBreakdownPattern,
+                builder: (context, state) {
+                  final kind = UsageBreakdownKind.values.asNameMap()[state.pathParameters['kind']];
+                  return kind == null
+                      ? NotFoundScreen(location: state.uri.toString())
+                      : UsageBreakdownScreen(kind: kind);
+                },
+              ),
+            ],
+          ),
+          GoRoute(
+            path: Routes.fileViewPath.substring(1),
+            pageBuilder: (context, state) {
+              final path = state.uri.queryParameters['path'] ?? '';
+              final screen = FileViewerScreen(path: path, cwd: state.uri.queryParameters['cwd']);
+              // A picture opens as Photos opens one: fading in over the page it was in, which shows through as it is
+              // dragged down to close. Any other file is a pushed page, with the platform's transition and back swipe.
+              return looksLikeImage(path)
+                  ? CustomTransitionPage<void>(
+                      key: state.pageKey,
+                      opaque: false,
+                      transitionDuration: const Duration(milliseconds: 200),
+                      reverseTransitionDuration: const Duration(milliseconds: 160),
+                      transitionsBuilder: (context, animation, _, child) =>
+                          FadeTransition(opacity: animation, child: child),
+                      child: screen,
+                    )
+                  : MaterialPage<void>(key: state.pageKey, child: screen);
+            },
+          ),
         ],
       ),
     ],

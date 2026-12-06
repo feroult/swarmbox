@@ -2203,6 +2203,468 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'{count, plural, =0{none up} =1{1 up} other{{count} up}}'**
   String previewsCount(int count);
+
+  /// Title of the Usage screen (what the agents spent), and its row in Settings.
+  ///
+  /// In en, this message translates to:
+  /// **'Usage'**
+  String get usageTitle;
+
+  /// Segment of Usage's period control: the last 24 hours. Short.
+  ///
+  /// In en, this message translates to:
+  /// **'24 h'**
+  String get usageRange24h;
+
+  /// Segment of Usage's period control: the last 7 days. Short.
+  ///
+  /// In en, this message translates to:
+  /// **'7 d'**
+  String get usageRange7d;
+
+  /// Segment of Usage's period control: the last 30 days. Short.
+  ///
+  /// In en, this message translates to:
+  /// **'30 d'**
+  String get usageRange30d;
+
+  /// Segment of Usage's period control: all the history.
+  ///
+  /// In en, this message translates to:
+  /// **'All'**
+  String get usageRangeAll;
+
+  /// The chosen period in words, under a drill-down's title and in the chart's spoken summary.
+  ///
+  /// In en, this message translates to:
+  /// **'{range, select, day{Last 24 hours} week{Last 7 days} month{Last 30 days} other{All time}}'**
+  String usageRangeLong(String range);
+
+  /// Segment of Usage's switch: count in US dollars.
+  ///
+  /// In en, this message translates to:
+  /// **'\$'**
+  String get usageMeasureCost;
+
+  /// Segment of Usage's switch: count in tokens.
+  ///
+  /// In en, this message translates to:
+  /// **'Tokens'**
+  String get usageMeasureTokens;
+
+  /// Under the hero number: the spend went up against the previous period of the same length.
+  ///
+  /// In en, this message translates to:
+  /// **'{pct} more than the {range, select, day{24 hours} week{7 days} other{30 days}} before'**
+  String usageChangeUp(String pct, String range);
+
+  /// Under the hero number: the spend went down against the previous period of the same length.
+  ///
+  /// In en, this message translates to:
+  /// **'{pct} less than the {range, select, day{24 hours} week{7 days} other{30 days}} before'**
+  String usageChangeDown(String pct, String range);
+
+  /// Under the hero number: no change against the previous period.
+  ///
+  /// In en, this message translates to:
+  /// **'Same as the {range, select, day{24 hours} week{7 days} other{30 days}} before'**
+  String usageChangeSame(String range);
+
+  /// The pace of spend: what 30 days would cost at the period's rate.
+  ///
+  /// In en, this message translates to:
+  /// **'≈ {amount} / 30 days at this pace'**
+  String usagePaceMonth(String amount);
+
+  /// The pace of spend: the period's average per day.
+  ///
+  /// In en, this message translates to:
+  /// **'≈ {amount} a day'**
+  String usagePaceDay(String amount);
+
+  /// While a finger is on a bar: that bar's share of the whole period.
+  ///
+  /// In en, this message translates to:
+  /// **'{pct} of the period'**
+  String usageShareOfRange(String pct);
+
+  /// The label of a bar that covers a week.
+  ///
+  /// In en, this message translates to:
+  /// **'Week of {date}'**
+  String usageWeekOf(String date);
+
+  /// A number of tokens, already shortened (12.4M).
+  ///
+  /// In en, this message translates to:
+  /// **'{count} tokens'**
+  String usageTokenCount(String count);
+
+  /// What tapping the agent chip over the chart does (a screen reader's hint): drop the filter.
+  ///
+  /// In en, this message translates to:
+  /// **'Show every agent'**
+  String get usageShowAll;
+
+  /// What a screen reader says for the bar chart.
+  ///
+  /// In en, this message translates to:
+  /// **'{range}, {total}. Highest {when}, {peak}.'**
+  String usageChartSummary(String range, String total, String when, String peak);
+
+  /// A screen reader's hint for the bar chart.
+  ///
+  /// In en, this message translates to:
+  /// **'Touch and drag across the bars to read each one.'**
+  String get usageChartHint;
+
+  /// Section head over the drill-downs (by agent, model, worktree, cache).
+  ///
+  /// In en, this message translates to:
+  /// **'WHERE IT WENT'**
+  String get usageBreakdown;
+
+  /// Drill-down row and screen title: spend per agent.
+  ///
+  /// In en, this message translates to:
+  /// **'By agent'**
+  String get usageByAgent;
+
+  /// Drill-down row and screen title: spend per model.
+  ///
+  /// In en, this message translates to:
+  /// **'By model'**
+  String get usageByModel;
+
+  /// Drill-down row and screen title: spend per worktree (folder) and agent.
+  ///
+  /// In en, this message translates to:
+  /// **'By worktree'**
+  String get usageByWorktree;
+
+  /// Drill-down row and screen title: what the prompt cache did.
+  ///
+  /// In en, this message translates to:
+  /// **'Cache'**
+  String get usageCache;
+
+  /// The share of the input read back from the cache. 'cache hit' stays in English in pt-BR.
+  ///
+  /// In en, this message translates to:
+  /// **'{pct} cache hit'**
+  String usageCacheHit(String pct);
+
+  /// Under the Cache screen's big percentage: the share of the input read back from the cache (kept in English in pt-BR).
+  ///
+  /// In en, this message translates to:
+  /// **'Cache hit'**
+  String get usageCacheHitRate;
+
+  /// How many agent sessions.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{1 session} other{{count} sessions}}'**
+  String usageSessions(int count);
+
+  /// How many requests to the model.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{1 request} other{{count} requests}}'**
+  String usageMessages(int count);
+
+  /// A model the box has no price for: its tokens are in no cost.
+  ///
+  /// In en, this message translates to:
+  /// **'no list price'**
+  String get usageNoPrice;
+
+  /// Under the list of agents in By agent.
+  ///
+  /// In en, this message translates to:
+  /// **'Tap an agent to show only it on the chart.'**
+  String get usageByAgentHint;
+
+  /// Under the list of By worktree.
+  ///
+  /// In en, this message translates to:
+  /// **'A session counts for the folder it started in.'**
+  String get usageByWorktreeNote;
+
+  /// Under the cache hit rate: what the cache saved.
+  ///
+  /// In en, this message translates to:
+  /// **'Saved ≈ {amount} against the input price'**
+  String usageCacheSaved(String amount);
+
+  /// Row: tokens read back from the cache (the vendors' word, kept in English in pt-BR).
+  ///
+  /// In en, this message translates to:
+  /// **'Cache read'**
+  String get usageCacheReads;
+
+  /// Row: tokens written to the cache (the vendors' word, kept in English in pt-BR).
+  ///
+  /// In en, this message translates to:
+  /// **'Cache write'**
+  String get usageCacheWrites;
+
+  /// Row: input tokens that did not come from the cache.
+  ///
+  /// In en, this message translates to:
+  /// **'Uncached input'**
+  String get usageCacheInput;
+
+  /// Section head of the Cache screen: the cache hit of each model.
+  ///
+  /// In en, this message translates to:
+  /// **'CACHE HIT BY MODEL'**
+  String get usageCacheByModel;
+
+  /// Note at the foot of the Cache screen.
+  ///
+  /// In en, this message translates to:
+  /// **'Cache hit = cache read ÷ input. It falls with a new session, a long pause or a change at the start of the prompt.'**
+  String get usageCacheDefinition;
+
+  /// Foot note of Usage.
+  ///
+  /// In en, this message translates to:
+  /// **'An estimate at list prices of {date}, not a bill.'**
+  String usagePricesAsOf(String date);
+
+  /// Foot note when the box cut a list.
+  ///
+  /// In en, this message translates to:
+  /// **'Some rows were left out; the totals count everything.'**
+  String get usageTruncated;
+
+  /// Usage with no usage in the period: title.
+  ///
+  /// In en, this message translates to:
+  /// **'Nothing spent'**
+  String get usageEmptyTitle;
+
+  /// Usage with no usage in the period: the line under the title.
+  ///
+  /// In en, this message translates to:
+  /// **'No agent used a model in this period. Try a longer one.'**
+  String get usageEmptyBody;
+
+  /// Usage on a box too old to serve it: title.
+  ///
+  /// In en, this message translates to:
+  /// **'This box does not report usage'**
+  String get usageUnsupportedTitle;
+
+  /// Usage on a box too old to serve it: what to do.
+  ///
+  /// In en, this message translates to:
+  /// **'Update SwarmBox on the box to see what the agents spend.'**
+  String get usageUnsupportedBody;
+
+  /// Usage when the box has no ledger: title.
+  ///
+  /// In en, this message translates to:
+  /// **'No usage to read yet'**
+  String get usageUnavailableTitle;
+
+  /// Usage when the box has no ledger: what to do.
+  ///
+  /// In en, this message translates to:
+  /// **'The box has no usage report: update its image.'**
+  String get usageUnavailableBody;
+
+  /// Usage when the read failed: title.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not read the usage'**
+  String get usageFailedTitle;
+
+  /// Usage when the read failed: what to do.
+  ///
+  /// In en, this message translates to:
+  /// **'Pull down to try again.'**
+  String get usageFailedBody;
+
+  /// Button: read the usage again.
+  ///
+  /// In en, this message translates to:
+  /// **'Try again'**
+  String get usageRetry;
+
+  /// App bar button of the file viewer: shares the file itself through the system's share sheet.
+  ///
+  /// In en, this message translates to:
+  /// **'Share'**
+  String get viewerShare;
+
+  /// App bar button of the file viewer: shows a Markdown, JSON or table file as its plain text.
+  ///
+  /// In en, this message translates to:
+  /// **'Show source'**
+  String get viewerShowSource;
+
+  /// App bar button of the file viewer: back from the plain text to the formatted page, tree or table.
+  ///
+  /// In en, this message translates to:
+  /// **'Show formatted'**
+  String get viewerShowFormatted;
+
+  /// App bar toggle of the code viewer: long lines wrap onto the next line instead of scrolling sideways.
+  ///
+  /// In en, this message translates to:
+  /// **'Wrap lines'**
+  String get viewerWrapLines;
+
+  /// Title of the sheet a tap on the file viewer's title opens: the file's whole path, to copy.
+  ///
+  /// In en, this message translates to:
+  /// **'Full path'**
+  String get viewerFullPath;
+
+  /// Button of the full-path sheet: copies the file's path.
+  ///
+  /// In en, this message translates to:
+  /// **'Copy path'**
+  String get viewerCopyPath;
+
+  /// Said briefly after something of a file (its path, a code block, a value) was copied.
+  ///
+  /// In en, this message translates to:
+  /// **'Copied'**
+  String get viewerCopied;
+
+  /// Button on a code block of a Markdown file: copies the code.
+  ///
+  /// In en, this message translates to:
+  /// **'Copy code'**
+  String get viewerCopyCode;
+
+  /// Chip over a Mermaid block of a Markdown file, whose source is shown (the diagram is not drawn yet).
+  ///
+  /// In en, this message translates to:
+  /// **'Mermaid diagram'**
+  String get viewerDiagram;
+
+  /// Under a long file the viewer shows only the start of. shown and size are sizes such as '256 KB' and '1.2 MB'.
+  ///
+  /// In en, this message translates to:
+  /// **'Showing the first {shown} of {size}'**
+  String viewerTruncated(String shown, String size);
+
+  /// Button under a truncated file: reads more of it.
+  ///
+  /// In en, this message translates to:
+  /// **'Load more'**
+  String get viewerLoadMore;
+
+  /// Under a table of separated values when the file has more rows than shown.
+  ///
+  /// In en, this message translates to:
+  /// **'The first {count} rows'**
+  String viewerRowsCut(int count);
+
+  /// Title of the sheet that shows one row of a table, field by field.
+  ///
+  /// In en, this message translates to:
+  /// **'Row {number}'**
+  String viewerRowTitle(int number);
+
+  /// What a folded JSON object holds.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{1 key} other{{count} keys}}'**
+  String viewerJsonKeys(int count);
+
+  /// What a folded JSON array holds.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{1 item} other{{count} items}}'**
+  String viewerJsonItems(int count);
+
+  /// Above the plain text of a .json file that does not parse.
+  ///
+  /// In en, this message translates to:
+  /// **'This JSON could not be read: its source is shown'**
+  String get viewerNotJson;
+
+  /// Under a picture's name in the full-screen viewer: which picture of the folder it is.
+  ///
+  /// In en, this message translates to:
+  /// **'{index} of {count}'**
+  String viewerImageCount(int index, int count);
+
+  /// The main button for a file the phone does not show itself: the share sheet, to open it in another app.
+  ///
+  /// In en, this message translates to:
+  /// **'Open in…'**
+  String get viewerOpenIn;
+
+  /// Under the name and size of a PDF, video, web page or binary file in the viewer.
+  ///
+  /// In en, this message translates to:
+  /// **'Another app on this device opens it.'**
+  String get viewerOtherHint;
+
+  /// What a file the viewer does not draw is, before its size.
+  ///
+  /// In en, this message translates to:
+  /// **'{kind, select, pdf{PDF document} video{Video} audio{Audio} html{Web page} other{File}}'**
+  String viewerKind(String kind);
+
+  /// Title of the viewer's error state, by why the file could not be read.
+  ///
+  /// In en, this message translates to:
+  /// **'{problem, select, notFound{This file is not there anymore} outsideRoot{This file is outside the folders the box shares} restricted{The box never shows this file} tooLarge{This file is too large for the phone} folder{This is a folder} notText{This file is not text} unsupported{This box does not show files yet} unreachable{The box cannot be reached} other{The file could not be read}}'**
+  String viewerProblem(String problem);
+
+  /// Under the viewer's error title: what the person can do.
+  ///
+  /// In en, this message translates to:
+  /// **'{problem, select, restricted{Keys, logins and the box\'s own settings stay on the box.} unsupported{Update the box to open files from the app.} unreachable{Pull down to try again.} other{Pull down to try again.}}'**
+  String viewerProblemHint(String problem);
+
+  /// Button of the viewer's error state.
+  ///
+  /// In en, this message translates to:
+  /// **'Try again'**
+  String get viewerRetry;
+
+  /// Said briefly when the file could not be downloaded for the share sheet.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not share this file'**
+  String get viewerShareFailed;
+
+  /// In place of a picture that did not load.
+  ///
+  /// In en, this message translates to:
+  /// **'This picture could not be shown'**
+  String get viewerImageFailed;
+
+  /// Read by screen readers for a ticked item of a Markdown task list.
+  ///
+  /// In en, this message translates to:
+  /// **'done'**
+  String get viewerChecked;
+
+  /// Read by screen readers for an unticked item of a Markdown task list.
+  ///
+  /// In en, this message translates to:
+  /// **'to do'**
+  String get viewerUnchecked;
+
+  /// Title of a GitHub alert block in a Markdown file.
+  ///
+  /// In en, this message translates to:
+  /// **'{kind, select, note{Note} tip{Tip} important{Important} warning{Warning} caution{Caution} other{Note}}'**
+  String viewerAlert(String kind);
+
+  /// Read by screen readers while the viewer's placeholder shows.
+  ///
+  /// In en, this message translates to:
+  /// **'Loading the file'**
+  String get viewerLoading;
 }
 
 class _AppLocalizationsDelegate extends LocalizationsDelegate<AppLocalizations> {
