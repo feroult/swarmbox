@@ -402,3 +402,83 @@ Widget adaptiveSwitch({Key? key, required bool value, required ValueChanged<bool
     return Switch(value: value, onChanged: onChanged, activeTrackColor: c.accent, activeThumbColor: c.background);
   },
 );
+
+/// One item of [AdaptiveMenuButton]: what it says, its `SbIcon` name, what it does, and whether it destroys something.
+class SbMenuItem {
+  const SbMenuItem({required this.label, required this.onSelected, this.icon, this.destructive = false, this.key});
+
+  final String label;
+  final VoidCallback onSelected;
+  final String? icon;
+  final bool destructive;
+  final Key? key;
+}
+
+/// The screen's menu of less frequent actions, in the platform's idiom: on iOS the pull-down menu of an ellipsis
+/// button (`CupertinoMenuAnchor`, opened by a tap or a press and drag); on Android the app bar's overflow menu (⋮).
+/// A 48 px target either way; [label] is what screen readers say for the button.
+class AdaptiveMenuButton extends StatelessWidget {
+  const AdaptiveMenuButton({super.key, required this.label, required this.items, this.buttonKey});
+
+  final String label;
+  final List<SbMenuItem> items;
+  final Key? buttonKey;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = SbColors.of(context);
+    if (isCupertino(context)) {
+      return CupertinoMenuAnchor(
+        menuChildren: [
+          for (final i in items)
+            CupertinoMenuItem(
+              key: i.key,
+              isDestructiveAction: i.destructive,
+              onPressed: i.onSelected,
+              trailing: i.icon == null ? null : SbIcon(i.icon!, size: 17, color: i.destructive ? c.danger : c.text),
+              child: Text(i.label),
+            ),
+        ],
+        builder: (context, controller, _) => Semantics(
+          button: true,
+          label: label,
+          child: CupertinoButton(
+            key: buttonKey,
+            minimumSize: const Size(48, 48),
+            padding: EdgeInsets.zero,
+            onPressed: () => controller.isOpen ? controller.close() : controller.open(),
+            child: SbIcon('more', size: 22, color: c.accent),
+          ),
+        ),
+      );
+    }
+    return PopupMenuButton<int>(
+      key: buttonKey,
+      tooltip: '',
+      // The overflow's ⋮: the app's own dots, upright (no icon font to load).
+      icon: Semantics(
+        label: label,
+        child: RotatedBox(quarterTurns: 1, child: SbIcon('more', size: 22, color: c.textMuted)),
+      ),
+      color: c.surfaceRaised,
+      onSelected: (index) => items[index].onSelected(),
+      itemBuilder: (_) => [
+        for (final (index, i) in items.indexed)
+          PopupMenuItem<int>(
+            key: i.key,
+            value: index,
+            height: 48,
+            child: Row(
+              children: [
+                if (i.icon != null) ...[
+                  SbIcon(i.icon!, size: 17, color: i.destructive ? c.danger : c.textMuted),
+                  const SizedBox(width: 14),
+                ],
+                Text(i.label, style: SbTheme.sans(fontSize: 15, color: i.destructive ? c.danger : c.text)),
+              ],
+            ),
+          ),
+      ],
+    );
+  }
+}

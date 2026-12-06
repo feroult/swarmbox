@@ -38,6 +38,7 @@ import '../application/tab_refs_provider.dart';
 import '../application/unread_provider.dart';
 import '../domain/sysop_home.dart';
 import 'command_words.dart';
+import 'home_skeleton.dart';
 import 'new_session_sheet.dart';
 import 'sysop_dock.dart';
 import 'sysop_head.dart';
@@ -82,7 +83,7 @@ class _SysopScreenState extends ConsumerState<SysopScreen> {
           true => const WelcomeScreen(),
           false => const ConnectScreen(home: true),
         },
-        SysopStart.loading => const _HomeSkeleton(),
+        SysopStart.loading => const HomeSkeleton(),
         SysopStart.reaching => _Reaching(name: ref.watch(linkedBoxNameProvider) ?? ''),
       };
     }
@@ -1296,114 +1297,6 @@ class _Reaching extends StatelessWidget {
                 ),
               ],
             ),
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-/// Home before the app knows its box (the paired boxes still being read): the shape of home in quiet, breathing
-/// blocks (the head, the sysop's card, a few agents), not a blank screen.
-class _HomeSkeleton extends StatelessWidget {
-  const _HomeSkeleton();
-
-  @override
-  Widget build(BuildContext context) {
-    final c = SbColors.of(context);
-    Widget card({required double height, required Widget child}) => Container(
-      height: height,
-      padding: const EdgeInsets.all(12),
-      decoration: BoxDecoration(
-        color: c.surfaceRaised,
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: c.separator),
-      ),
-      child: child,
-    );
-    Widget agent(double titleWidth) => Padding(
-      padding: const EdgeInsets.only(bottom: 8),
-      child: card(
-        height: 102,
-        child: Row(
-          children: [
-            const SbSkeleton(width: 44, height: 44, radius: 12),
-            const SizedBox(width: 12),
-            Expanded(
-              child: Column(
-                mainAxisAlignment: MainAxisAlignment.center,
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  SbSkeleton(width: titleWidth, height: 13),
-                  const SizedBox(height: 10),
-                  const SbSkeleton(height: 10),
-                  const SizedBox(height: 6),
-                  const SbSkeleton(width: 120, height: 10),
-                ],
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-    return Scaffold(
-      key: const Key('home-skeleton'),
-      body: AdaptiveSafeArea(
-        child: Semantics(
-          label: context.l10n.homeStateLoading,
-          liveRegion: true,
-          child: ListView(
-            physics: const NeverScrollableScrollPhysics(),
-            padding: const EdgeInsets.fromLTRB(16, 12, 16, 16),
-            children: [
-              const Row(
-                children: [
-                  SbSkeleton.circle(size: 28),
-                  SizedBox(width: 12),
-                  Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      SbSkeleton(width: 110, height: 15),
-                      SizedBox(height: 6),
-                      SbSkeleton(width: 170, height: 9),
-                    ],
-                  ),
-                ],
-              ),
-              const SizedBox(height: 20),
-              card(
-                height: 150,
-                child: const Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Row(
-                      children: [
-                        SbSkeleton(width: 44, height: 44, radius: 12),
-                        SizedBox(width: 12),
-                        Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            SbSkeleton(width: 90, height: 9),
-                            SizedBox(height: 8),
-                            SbSkeleton(width: 70, height: 14),
-                          ],
-                        ),
-                      ],
-                    ),
-                    SizedBox(height: 14),
-                    SbSkeleton(height: 11),
-                    SizedBox(height: 7),
-                    SbSkeleton(width: 200, height: 11),
-                  ],
-                ),
-              ),
-              const SizedBox(height: 22),
-              const Align(alignment: Alignment.centerLeft, child: SbSkeleton(width: 96, height: 9)),
-              const SizedBox(height: 14),
-              agent(150),
-              agent(110),
-              agent(170),
-            ],
           ),
         ),
       ),

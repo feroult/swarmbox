@@ -52,7 +52,7 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('back')));
     await tester.pumpAndSettle();
-    expect(find.textContaining('Settings', findRichText: true), findsOneWidget);
+    expect(find.byKey(const Key('settings')), findsOneWidget);
     await tester.tap(find.byKey(const Key('back')));
     await tester.pumpAndSettle();
     expect(_home, findsOneWidget);

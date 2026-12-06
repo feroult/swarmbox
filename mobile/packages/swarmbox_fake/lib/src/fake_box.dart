@@ -1047,10 +1047,14 @@ class FakeBox {
     return _previews = [...list.previews];
   }
 
-  /// What the agents spent in [period] (`GET /usage`), from a ledger of 40 days that is the same at each reload.
+  /// Whether [usage] reads its ledger of 40 days, or an empty one (nothing ran yet: `?demo=empty`, the tests of it).
+  bool hasUsage = true;
+
+  /// What the agents spent in [period] (`GET /usage`), from a ledger of 40 days that is the same at each reload; all
+  /// zeros without [hasUsage].
   UsageReport usage({UsagePeriod period = UsagePeriod.week}) {
     if (period == UsagePeriod.unknown) throw FakeBoxRefusal('bad_request', 'period is 24h, 7d, 30d or all');
-    return _usageReport(_clock(), _snapshot.headSeq, period);
+    return _usageReport(_clock(), _snapshot.headSeq, period, ledger: hasUsage);
   }
 
   /// A worktree in full (`GET /worktrees/{id}`): one of the snapshot's, or one a tab works in (`wt_<branch>`).

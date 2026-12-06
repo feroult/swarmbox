@@ -66,7 +66,11 @@ class FolderScreen extends ConsumerWidget {
         onRetry: () => unawaited(_refresh(ref)),
       );
     } else if (items == null) {
-      body = const _FolderSkeleton();
+      body = LoadingSlot(
+        label: l10n.folderLoading,
+        onRetry: () => unawaited(_refresh(ref)),
+        child: const _FolderSkeleton(),
+      );
     } else if (items.isEmpty) {
       body = _EmptyFolder(
         onlyHidden: folder.value!.items.isNotEmpty,

@@ -2162,12 +2162,6 @@ abstract class AppLocalizations {
   /// **'{range, select, day{Last 24 hours} week{Last 7 days} month{Last 30 days} other{All time}}'**
   String usageRangeLong(String range);
 
-  /// Segment of Usage's switch: count in US dollars.
-  ///
-  /// In en, this message translates to:
-  /// **'\$'**
-  String get usageMeasureCost;
-
   /// Segment of Usage's switch: count in tokens.
   ///
   /// In en, this message translates to:
@@ -5420,6 +5414,114 @@ abstract class AppLocalizations {
   /// **'This comes back by itself: you can leave this screen.'**
   String get adminRestartNote;
 
+  /// Inbox: the section of what the Sysop holds for you or asks you, beside its sprite.
+  ///
+  /// In en, this message translates to:
+  /// **'The sysop asks'**
+  String get inboxSysopAsks;
+
+  /// Inbox: the section of agents blocked on their own dialog.
+  ///
+  /// In en, this message translates to:
+  /// **'Agents ask'**
+  String get inboxAgentsAsk;
+
+  /// Inbox: the section of projects waiting for their stack to be trusted.
+  ///
+  /// In en, this message translates to:
+  /// **'Projects ask'**
+  String get inboxProjectsAsk;
+
+  /// Inbox: what a tap on a blocked agent does, for screen readers.
+  ///
+  /// In en, this message translates to:
+  /// **'Opens its Lens, to answer it there'**
+  String get inboxOpenLens;
+
+  /// Sysop chat: the app bar's menu button (iOS pull-down, Android overflow), for screen readers.
+  ///
+  /// In en, this message translates to:
+  /// **'More'**
+  String get sysopChatMenu;
+
+  /// Usage on a box where no agent has used a model yet: title.
+  ///
+  /// In en, this message translates to:
+  /// **'No usage yet'**
+  String get usageNeverTitle;
+
+  /// Usage on a box where no agent has used a model yet: what counts, under the title.
+  ///
+  /// In en, this message translates to:
+  /// **'Every request an agent makes to a model counts here, in tokens and in dollars at list prices.'**
+  String get usageNeverBody;
+
+  /// Usage, while a finger is on the bar still counting: what it covers, in place of its date. size is hour, day or week.
+  ///
+  /// In en, this message translates to:
+  /// **'{size, select, hour{This hour so far} week{This week so far} other{Today so far}}'**
+  String usageSoFar(String size);
+
+  /// Usage chart: the tick under the bar still counting. size is hour, day or week.
+  ///
+  /// In en, this message translates to:
+  /// **'{size, select, hour{Now} week{This week} other{Today}}'**
+  String usageTickNow(String size);
+
+  /// Usage chart, for a screen reader: the value of the line at the top of the plot ($50).
+  ///
+  /// In en, this message translates to:
+  /// **'Top line, {value}'**
+  String usageChartScale(String value);
+
+  /// Usage hero number, for a screen reader: what a tap on it switches to. measure is tokens or cost.
+  ///
+  /// In en, this message translates to:
+  /// **'{measure, select, tokens{Count in tokens} other{Count in dollars}}'**
+  String usageMeasureHint(String measure);
+
+  /// Box hub: the row that offers the box's worktrees.
+  ///
+  /// In en, this message translates to:
+  /// **'Worktrees'**
+  String get hubWorktrees;
+
+  /// Box hub: the title of the sheet that lists the worktrees to open.
+  ///
+  /// In en, this message translates to:
+  /// **'Open a worktree'**
+  String get hubWorktreesPick;
+
+  /// Box hub's worktree sheet: one worktree (its repository, its branch and the branch it merges into).
+  ///
+  /// In en, this message translates to:
+  /// **'{repo} · {branch} → {base}'**
+  String hubWorktreeAction(String repo, String branch, String base);
+
+  /// Box hub: the section with the link to the box, its address and API.
+  ///
+  /// In en, this message translates to:
+  /// **'CONNECTION'**
+  String get hubConnectionHead;
+
+  /// Box hub's header: the box's release.
+  ///
+  /// In en, this message translates to:
+  /// **'SwarmBox {version}'**
+  String hubHeaderVersion(String version);
+
+  /// Settings: under the box's name in the top row that opens the Box hub.
+  ///
+  /// In en, this message translates to:
+  /// **'Its connection, previews, usage and settings'**
+  String get settingsHubRowDetail;
+
+  /// Settings: the section with this app's version.
+  ///
+  /// In en, this message translates to:
+  /// **'ABOUT THE APP'**
+  String get settingsAboutAppSection;
+
   /// Said once by a screen reader when the link to the box is lost (mobile plan M59).
   ///
   /// In en, this message translates to:
@@ -5503,6 +5605,30 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'{count, plural, =1{1 more column} other{{count} more columns}}'**
   String viewerTableMoreColumns(int count);
+
+  /// What a screen reader hears, once, for a screen's skeleton while it waits for the box.
+  ///
+  /// In en, this message translates to:
+  /// **'Loading'**
+  String get loadingLabel;
+
+  /// Under a loading screen's skeleton after 8 s: the wait is longer than it should be.
+  ///
+  /// In en, this message translates to:
+  /// **'Taking longer than usual'**
+  String get loadingSlow;
+
+  /// Beside 'Taking longer than usual': opens the Connection screen, what the link to the box is doing.
+  ///
+  /// In en, this message translates to:
+  /// **'Connection details'**
+  String get loadingDetails;
+
+  /// At the bottom of a loading screen after 30 s: reads again (the link tries again now).
+  ///
+  /// In en, this message translates to:
+  /// **'Retry'**
+  String get loadingRetry;
 
   /// Semantics label of the Lens composer's mode control (sysop or straight to the agent).
   ///

@@ -134,6 +134,7 @@ class _ConversationState extends State<Conversation> {
       key: const Key('conversation'),
       controller: _scroll,
       reverse: true, // the newest at the bottom, as the design's feed is anchored there
+      physics: const AlwaysScrollableScrollPhysics(), // a short conversation still pulls to refresh
       padding: const EdgeInsets.all(16),
       itemCount: items.length,
       separatorBuilder: (_, _) => const SizedBox(height: 16),

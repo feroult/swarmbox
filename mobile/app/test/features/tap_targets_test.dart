@@ -101,7 +101,7 @@ void main() {
     await tester.ensureVisible(find.byKey(const Key('answer-words')));
     await tester.enterText(find.byKey(const Key('answer-words')), 'a new shell');
     await tester.pumpAndSettle();
-    await _meetsGuidelines(tester, const [Key('sysop-reset-button'), Key('answer-send')]);
+    await _meetsGuidelines(tester, const [Key('sysop-chat-menu'), Key('answer-send')]);
     // No live goal and nobody pointed at: the dock is the capsule, the mic inside it, Send once there is text.
     demo.box.stop();
     await tester.pumpAndSettle();
@@ -132,6 +132,8 @@ void main() {
     final en = AppLocalizationsEn();
     await pumpDemoApp(tester);
     await _go(tester, Routes.sysopChat);
+    await tester.tap(find.byKey(const Key('sysop-chat-menu')));
+    await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('sysop-reset-button')));
     await tester.pumpAndSettle();
     expect(find.text(en.sysopResetTitle), findsOneWidget);
