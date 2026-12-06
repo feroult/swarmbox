@@ -64,7 +64,10 @@ class DemoScript {
       return [done, summary];
     }
     final next = progress + step;
-    return [box.setStatus(_agentId, AgentState.working, progress: next, message: _running(next))];
+    final status = box.setStatus(_agentId, AgentState.working, progress: next, message: _running(next));
+    // What it does this very second, live (`agent.pulse`): the card's line follows it.
+    box.pulse(_agentId, PulseKind.test, 'pytest -q (${(_tests * next / 100).round()}/$_tests)', progress: next);
+    return [status];
   }
 
   /// How many beats ran.

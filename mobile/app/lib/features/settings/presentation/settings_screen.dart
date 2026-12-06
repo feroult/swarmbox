@@ -17,6 +17,7 @@ import '../application/settings_provider.dart';
 import 'appearance_section.dart';
 import 'feedback_section.dart';
 import 'language_section.dart';
+import 'notifications_section.dart';
 import 'sysop_section.dart';
 import 'usage_section.dart';
 
@@ -89,6 +90,7 @@ class SettingsScreen extends ConsumerWidget {
               SetFoot(l10n.settingsForgetNotHere, key: const Key('forget-not-here'), first: true),
           ],
           const FeedbackSection(),
+          const NotificationsSection(),
           SetHead(l10n.settingsAboutSection),
           SetGroup(
             children: [

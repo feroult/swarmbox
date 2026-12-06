@@ -335,7 +335,7 @@ abstract class AppLocalizations {
   /// The agent's state, large, at the top of its Lens.
   ///
   /// In en, this message translates to:
-  /// **'{status, select, working{Working} blocked{Blocked} done{Done} idle{Idle} error{Error} other{Unknown}}'**
+  /// **'{status, select, starting{Starting} stuck{Stuck?} working{Working} blocked{Blocked} done{Done} idle{Idle} error{Error} other{Unknown}}'**
   String lensState(String status);
 
   /// After the state in the Lens: how far it is and for how long.
@@ -3062,6 +3062,192 @@ abstract class AppLocalizations {
   /// **'{name}, a tab no longer open'**
   String tabRefGone(String name);
 
+  /// Screen reader label for the ^D key on the terminal accessory bar.
+  ///
+  /// In en, this message translates to:
+  /// **'Ctrl+D'**
+  String get terminalKeyCtrlD;
+
+  /// Screen reader label for the ^Z key on the terminal accessory bar.
+  ///
+  /// In en, this message translates to:
+  /// **'Ctrl+Z'**
+  String get terminalKeyCtrlZ;
+
+  /// Screen reader label for the ^L key on the terminal accessory bar.
+  ///
+  /// In en, this message translates to:
+  /// **'Ctrl+L'**
+  String get terminalKeyCtrlL;
+
+  /// Screen reader label for the ^R key on the terminal accessory bar.
+  ///
+  /// In en, this message translates to:
+  /// **'Ctrl+R'**
+  String get terminalKeyCtrlR;
+
+  /// Screen reader label for the ^A key on the terminal accessory bar.
+  ///
+  /// In en, this message translates to:
+  /// **'Ctrl+A'**
+  String get terminalKeyCtrlA;
+
+  /// Screen reader label for the ^E key on the terminal accessory bar.
+  ///
+  /// In en, this message translates to:
+  /// **'Ctrl+E'**
+  String get terminalKeyCtrlE;
+
+  /// Screen reader label for the Shift+Tab key on the terminal accessory bar.
+  ///
+  /// In en, this message translates to:
+  /// **'Shift+Tab'**
+  String get terminalKeyShiftTab;
+
+  /// Label and screen reader name for the Home key on the terminal accessory bar.
+  ///
+  /// In en, this message translates to:
+  /// **'Home'**
+  String get terminalKeyHome;
+
+  /// Label and screen reader name for the End key on the terminal accessory bar.
+  ///
+  /// In en, this message translates to:
+  /// **'End'**
+  String get terminalKeyEnd;
+
+  /// Screen reader label for the PgUp key on the terminal accessory bar.
+  ///
+  /// In en, this message translates to:
+  /// **'Page Up'**
+  String get terminalKeyPgUp;
+
+  /// Screen reader label for the PgDn key on the terminal accessory bar.
+  ///
+  /// In en, this message translates to:
+  /// **'Page Down'**
+  String get terminalKeyPgDn;
+
+  /// Screen reader label for the | symbol key on the terminal accessory bar.
+  ///
+  /// In en, this message translates to:
+  /// **'Pipe'**
+  String get terminalKeyPipe;
+
+  /// Screen reader label for the ~ symbol key on the terminal accessory bar.
+  ///
+  /// In en, this message translates to:
+  /// **'Tilde'**
+  String get terminalKeyTilde;
+
+  /// Screen reader label for the / symbol key on the terminal accessory bar.
+  ///
+  /// In en, this message translates to:
+  /// **'Slash'**
+  String get terminalKeySlash;
+
+  /// Screen reader label for the - symbol key on the terminal accessory bar.
+  ///
+  /// In en, this message translates to:
+  /// **'Hyphen'**
+  String get terminalKeyHyphen;
+
+  /// Screen reader label for the _ symbol key on the terminal accessory bar.
+  ///
+  /// In en, this message translates to:
+  /// **'Underscore'**
+  String get terminalKeyUnderscore;
+
+  /// Screen reader label for the ` symbol key on the terminal accessory bar.
+  ///
+  /// In en, this message translates to:
+  /// **'Backtick'**
+  String get terminalKeyBacktick;
+
+  /// Screen reader label for a page indicator dot of the terminal accessory bar.
+  ///
+  /// In en, this message translates to:
+  /// **'Keys page {page} of {total}'**
+  String terminalKeyPage(int page, int total);
+
+  /// Action in the terminal context menu and key bar that pastes the clipboard.
+  ///
+  /// In en, this message translates to:
+  /// **'Paste'**
+  String get terminalPaste;
+
+  /// Action in the terminal long-press context menu that copies the visible screen with wrapped lines rejoined.
+  ///
+  /// In en, this message translates to:
+  /// **'Copy screen'**
+  String get terminalCopyScreen;
+
+  /// Confirmation shown after Copy screen writes to the clipboard.
+  ///
+  /// In en, this message translates to:
+  /// **'Screen copied'**
+  String get terminalScreenCopied;
+
+  /// Notice shown when Paste is tapped and the clipboard has no text.
+  ///
+  /// In en, this message translates to:
+  /// **'Clipboard is empty'**
+  String get terminalClipboardEmpty;
+
+  /// Heading of the confirmation sheet shown before pasting multiple lines into the terminal.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{Paste 1 line?} other{Paste {count} lines?}}'**
+  String terminalPasteTitle(int count);
+
+  /// Short explanation inside the multi-line paste confirmation sheet.
+  ///
+  /// In en, this message translates to:
+  /// **'Each line runs as if you pressed Enter in this terminal.'**
+  String get terminalPasteNote;
+
+  /// Confirm button of the multi-line paste confirmation sheet.
+  ///
+  /// In en, this message translates to:
+  /// **'Paste'**
+  String get terminalPasteConfirm;
+
+  /// Transient badge shown over the terminal while pinching to change its font size.
+  ///
+  /// In en, this message translates to:
+  /// **'{size} pt'**
+  String terminalFontSize(int size);
+
+  /// Transient badge shown when a two-finger double-tap resets the terminal font size.
+  ///
+  /// In en, this message translates to:
+  /// **'Default · {size} pt'**
+  String terminalFontSizeReset(int size);
+
+  /// Heading of the sheet opened by tapping the truncated folder path in the terminal head.
+  ///
+  /// In en, this message translates to:
+  /// **'Working folder'**
+  String get terminalCwdTitle;
+
+  /// Action in the terminal working-folder sheet that copies the full path.
+  ///
+  /// In en, this message translates to:
+  /// **'Copy path'**
+  String get terminalCwdCopy;
+
+  /// Confirmation shown after copying the terminal working folder path.
+  ///
+  /// In en, this message translates to:
+  /// **'Path copied'**
+  String get terminalCwdCopied;
+
+  /// Action in the terminal working-folder sheet that opens the folder in the file browser.
+  ///
+  /// In en, this message translates to:
+  /// **'Browse files'**
+  String get terminalCwdBrowse;
+
   /// Settings: the section of touch feedback (haptics).
   ///
   /// In en, this message translates to:
@@ -3085,6 +3271,366 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'This device has no haptics.'**
   String get feedbackHapticsNone;
+
+  /// Screen reader label of home's skeleton while the app reads its paired boxes.
+  ///
+  /// In en, this message translates to:
+  /// **'Loading your box'**
+  String get homeStateLoading;
+
+  /// Home, on a box with no agents, shells or parked sessions: the empty state's title.
+  ///
+  /// In en, this message translates to:
+  /// **'No sessions yet'**
+  String get homeStateEmptyTitle;
+
+  /// Home's empty state: under the title, what to do next.
+  ///
+  /// In en, this message translates to:
+  /// **'Start an agent in one of your repositories, or tell the sysop what you want done.'**
+  String get homeStateEmptyBody;
+
+  /// Home's empty state: the second button, which opens the conversation with the sysop.
+  ///
+  /// In en, this message translates to:
+  /// **'Ask the sysop'**
+  String get homeStateAskSysop;
+
+  /// Home's banner while the link to the box is lost; the list under it is the last state, dimmed. {time} is when the box was last seen live.
+  ///
+  /// In en, this message translates to:
+  /// **'Offline since {time} · showing what the box last said'**
+  String homeStateOfflineSince(DateTime time);
+
+  /// Home's banner while the link is lost, when the app never saw the box live.
+  ///
+  /// In en, this message translates to:
+  /// **'Offline · showing what the box last said'**
+  String get homeStateOffline;
+
+  /// Home's banner, under the offline line, once the link has been lost for 10 seconds.
+  ///
+  /// In en, this message translates to:
+  /// **'Still trying. Check the box is running (swarmbox on the host) or your tunnel.'**
+  String get homeStateStuck;
+
+  /// Home's offline banner: the button that makes the link try again now.
+  ///
+  /// In en, this message translates to:
+  /// **'Retry'**
+  String get homeStateRetry;
+
+  /// Home's banner for 2 seconds after the link to the box came back.
+  ///
+  /// In en, this message translates to:
+  /// **'Back online'**
+  String get homeStateBack;
+
+  /// Settings: the section for local notifications and the app icon badge.
+  ///
+  /// In en, this message translates to:
+  /// **'NOTIFICATIONS'**
+  String get notifSection;
+
+  /// Settings › Notifications: row that asks the system or browser for notification permission in context.
+  ///
+  /// In en, this message translates to:
+  /// **'Allow notifications'**
+  String get notifEnable;
+
+  /// Settings › Notifications: trailing state on the Allow notifications row before permission is granted.
+  ///
+  /// In en, this message translates to:
+  /// **'Off'**
+  String get notifEnableValue;
+
+  /// Settings › Notifications: row that opens the OS notification settings when permission was denied.
+  ///
+  /// In en, this message translates to:
+  /// **'Notification settings'**
+  String get notifOpenSystemSettings;
+
+  /// Settings › Notifications: trailing value when notifications are denied at the OS or browser level.
+  ///
+  /// In en, this message translates to:
+  /// **'Off in system'**
+  String get notifBlockedValue;
+
+  /// Settings › Notifications: per-kind switch for held actions waiting for approval.
+  ///
+  /// In en, this message translates to:
+  /// **'Approvals'**
+  String get notifApprovals;
+
+  /// Settings › Notifications: per-kind switch for questions from the sysop.
+  ///
+  /// In en, this message translates to:
+  /// **'Questions'**
+  String get notifQuestions;
+
+  /// Settings › Notifications: per-kind switch for agents waiting on their own permission dialog.
+  ///
+  /// In en, this message translates to:
+  /// **'Blocked agents'**
+  String get notifBlockedAgents;
+
+  /// Settings › Notifications: per-kind switch for sysop goals that finish or fail.
+  ///
+  /// In en, this message translates to:
+  /// **'Finished goals'**
+  String get notifFinishedGoals;
+
+  /// Settings › Notifications: per-kind switch for sysop.notify messages.
+  ///
+  /// In en, this message translates to:
+  /// **'Sysop notices'**
+  String get notifSysopNotices;
+
+  /// Settings › Notifications: footnote when permission is granted.
+  ///
+  /// In en, this message translates to:
+  /// **'Sent while connected. The app icon badge matches the Inbox count.'**
+  String get notifFootGranted;
+
+  /// Settings › Notifications: footnote before permission is requested.
+  ///
+  /// In en, this message translates to:
+  /// **'Turn on notifications to hear when an agent blocks, a goal finishes or the sysop asks.'**
+  String get notifFootAsk;
+
+  /// Settings › Notifications: footnote on mobile when system notification permission is denied.
+  ///
+  /// In en, this message translates to:
+  /// **'Notifications are turned off in system settings. Open them to allow SwarmBox.'**
+  String get notifFootDeniedSystem;
+
+  /// Settings › Notifications: footnote on web when browser notification permission is denied.
+  ///
+  /// In en, this message translates to:
+  /// **'Notifications are blocked in this browser. Allow them from the address bar.'**
+  String get notifFootDeniedWeb;
+
+  /// Settings › Notifications: footnote when the platform has no notification API.
+  ///
+  /// In en, this message translates to:
+  /// **'This browser does not support notifications.'**
+  String get notifFootUnsupported;
+
+  /// Local notification title when an approval arrives without a specific agent.
+  ///
+  /// In en, this message translates to:
+  /// **'Approval needed'**
+  String get notifApprovalTitle;
+
+  /// Local notification title when an approval arrives for a named agent.
+  ///
+  /// In en, this message translates to:
+  /// **'Approval needed · {agent}'**
+  String notifApprovalForAgent(String agent);
+
+  /// Local notification title when the sysop asks a question.
+  ///
+  /// In en, this message translates to:
+  /// **'Sysop asks'**
+  String get notifQuestionTitle;
+
+  /// Local notification title when an agent enters the blocked state.
+  ///
+  /// In en, this message translates to:
+  /// **'{agent} needs you'**
+  String notifBlockedTitle(String agent);
+
+  /// Local notification body fallback when a blocked agent has no dialog text or message.
+  ///
+  /// In en, this message translates to:
+  /// **'Waiting for permission'**
+  String get notifBlockedFallback;
+
+  /// Local notification title when a sysop goal finishes.
+  ///
+  /// In en, this message translates to:
+  /// **'Goal finished'**
+  String get notifGoalFinishedTitle;
+
+  /// Local notification title when a sysop goal fails.
+  ///
+  /// In en, this message translates to:
+  /// **'Goal failed'**
+  String get notifGoalFailedTitle;
+
+  /// Local notification title for a sysop.notify message from a box.
+  ///
+  /// In en, this message translates to:
+  /// **'{box} · Sysop'**
+  String notifSysopNoticeTitle(String box);
+
+  /// What an agent is doing, in a word beside its icon on its card (the Studio's agent axis): starting (loading its environment), working, blocked on you, error, stuck (working but silent too long), done (its answer waits), idle.
+  ///
+  /// In en, this message translates to:
+  /// **'{axis, select, starting{starting} working{working} blocked{blocked} error{error} stuck{stuck?} done{done} idle{idle} other{unknown}}'**
+  String cardAxis(String axis);
+
+  /// An agent's card while it works and says how far it is.
+  ///
+  /// In en, this message translates to:
+  /// **'working {progress}%'**
+  String cardWorkingProgress(int progress);
+
+  /// Beside an idle agent whose last turn left jobs running (a dev server): how many.
+  ///
+  /// In en, this message translates to:
+  /// **'{n, plural, =1{1 in background} other{{n} in background}}'**
+  String cardBackground(int n);
+
+  /// Where the work of a worktree stands, beside its icon (the Studio's work axis): files not committed, commits not merged into its base, a conflict with its base, everything already in its base.
+  ///
+  /// In en, this message translates to:
+  /// **'{kind, select, changed{{n} uncommitted} unmerged{{n} to merge} conflict{conflict} merged{in {base}} other{}}'**
+  String cardWork(String kind, int n, String base);
+
+  /// The one next step under a card that needs you; a tap does it (opens the dialog, the answer, the conflict).
+  ///
+  /// In en, this message translates to:
+  /// **'{step, select, answer{Answer it} readError{Read the error} readAnswer{Read the answer} resolve{Resolve the conflicts} other{Open it}}'**
+  String cardNext(String step);
+
+  /// Screen reader hint of a card's next-step line.
+  ///
+  /// In en, this message translates to:
+  /// **'Next step'**
+  String get cardNextHint;
+
+  /// Title of the sheet a tap on a card's 'stuck?' chip opens.
+  ///
+  /// In en, this message translates to:
+  /// **'Possibly stuck'**
+  String get cardStuckTitle;
+
+  /// Body of the stuck sheet: why the card says 'stuck?'.
+  ///
+  /// In en, this message translates to:
+  /// **'It is working, but has said nothing and shown no activity for {minutes} min. Nothing is done automatically: open it to see what it is doing.'**
+  String cardStuckBody(int minutes);
+
+  /// The stuck sheet's button: opens the agent.
+  ///
+  /// In en, this message translates to:
+  /// **'Check on it'**
+  String get cardStuckOpen;
+
+  /// Screen reader hint of the 'stuck?' chip: a tap explains it.
+  ///
+  /// In en, this message translates to:
+  /// **'Explains why'**
+  String get cardStuckHint;
+
+  /// Under the Detected section when the box supports managing previews: how to share a server.
+  ///
+  /// In en, this message translates to:
+  /// **'Servers listening in a repository of the box. Swipe right or tap one to share it.'**
+  String get previewsDetectedNoteManage;
+
+  /// Action on a detected server: shares its port as a preview with a public address.
+  ///
+  /// In en, this message translates to:
+  /// **'Share as a preview'**
+  String get previewsShareServer;
+
+  /// Destructive action on a shared preview: stops sharing its port.
+  ///
+  /// In en, this message translates to:
+  /// **'Stop sharing'**
+  String get previewsStopSharing;
+
+  /// Title of the confirm dialog before stopping a live shared preview.
+  ///
+  /// In en, this message translates to:
+  /// **'Stop sharing {name}?'**
+  String previewsStopConfirmTitle(String name);
+
+  /// Body of the confirm dialog before stopping a live shared preview.
+  ///
+  /// In en, this message translates to:
+  /// **':{port} stops being reachable at its public address. Its server keeps running.'**
+  String previewsStopConfirmBody(int port);
+
+  /// Snackbar after sharing a detected port as a preview.
+  ///
+  /// In en, this message translates to:
+  /// **'Port {port} is now shared.'**
+  String previewsSharedDone(int port);
+
+  /// Snackbar after removing a down preview (paired with Undo).
+  ///
+  /// In en, this message translates to:
+  /// **'Stopped sharing :{port}'**
+  String previewsStoppedDone(int port);
+
+  /// Snackbar action to re-share a down preview that was just removed.
+  ///
+  /// In en, this message translates to:
+  /// **'Undo'**
+  String get previewsUndo;
+
+  /// Footer button under Shared previews when one or more shared previews are down.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{Remove 1 down preview} other{Remove {count} down previews}}'**
+  String previewsRemoveDownButton(int count);
+
+  /// Title of the confirm dialog before pruning down previews.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{Remove 1 down preview?} other{Remove {count} down previews?}}'**
+  String previewsPruneConfirmTitle(int count);
+
+  /// Body of the prune confirm dialog listing the down previews' names and ports.
+  ///
+  /// In en, this message translates to:
+  /// **'Stop sharing ports nothing listens on anymore:\n\n{list}'**
+  String previewsPruneConfirmBody(String list);
+
+  /// Destructive confirm button for pruning down previews.
+  ///
+  /// In en, this message translates to:
+  /// **'Remove'**
+  String get previewsPruneConfirmAction;
+
+  /// Snackbar after pruning down previews.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{Removed 1 down preview} other{Removed {count} down previews}}'**
+  String previewsPrunedDone(int count);
+
+  /// Reason under a disabled preview write when the box lacks previews.manage.
+  ///
+  /// In en, this message translates to:
+  /// **'Update the box to manage previews here'**
+  String get previewsUnableNoCapability;
+
+  /// Reason under a disabled preview write when the link to the box is not live.
+  ///
+  /// In en, this message translates to:
+  /// **'Waiting for the box connection'**
+  String get previewsUnableNotLive;
+
+  /// Fallback error message when sharing a port fails without a box message.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not share :{port}'**
+  String previewsShareFailed(int port);
+
+  /// Fallback error message when stopping a preview fails without a box message.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not stop sharing :{port}'**
+  String previewsStopFailed(int port);
+
+  /// Fallback error message when pruning down previews fails without a box message.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not remove down previews'**
+  String get previewsPruneFailed;
 
   /// An agent's action: close its terminal and keep its conversation to wake later (a swipe button and a sheet item).
   ///
