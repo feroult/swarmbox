@@ -1,3 +1,4 @@
+import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -20,12 +21,16 @@ import '../support/app_harness.dart';
 /// The demo box, with usage refused, failing, empty (a quiet period, or no ledger at all), or missing from its
 /// capabilities.
 class _UsageLink extends DemoLink {
-  _UsageLink({this.refusal, this.empty = false, this.served = true, bool ledger = true})
+  _UsageLink({this.refusal, this.empty = false, this.served = true, bool ledger = true, this.spend, this.requests})
     : super(box: FakeBox.design(clock: () => designMoment)..hasUsage = ledger);
 
   LinkRefusal? refusal;
   final bool empty;
   final bool served;
+
+  /// The period's total, as a big box spends it; and every agent's requests.
+  final double? spend;
+  final int? requests;
   int reads = 0;
 
   @override
@@ -35,7 +40,9 @@ class _UsageLink extends DemoLink {
   Future<UsageReport> usage({UsagePeriod period = UsagePeriod.week}) async {
     reads += 1;
     if (refusal != null) throw refusal!;
-    final r = await super.usage(period: period);
+    var r = await super.usage(period: period);
+    if (spend != null) r = r.copyWith(total: r.total.copyWith(cost: spend!));
+    if (requests != null) r = r.copyWith(agents: [for (final a in r.agents) a.copyWith(messages: requests!)]);
     if (!empty) return r;
     return r.copyWith(
       total: r.total.copyWith(cost: 0, totalTokens: 0),
@@ -50,8 +57,8 @@ class _UsageLink extends DemoLink {
 void _go(WidgetTester tester, String path) =>
     ProviderScope.containerOf(tester.element(find.byType(MaterialApp))).read(routerProvider).go(path);
 
-Future<void> _open(WidgetTester tester, {DemoLink? link, SbFlavor flavor = SbFlavor.mocha}) async {
-  await pumpDemoApp(tester, link: link, flavor: flavor);
+Future<void> _open(WidgetTester tester, {DemoLink? link, SbFlavor flavor = SbFlavor.mocha, Locale? locale}) async {
+  await pumpDemoApp(tester, link: link, flavor: flavor, locale: locale);
   _go(tester, Routes.usage);
   await tester.pumpAndSettle();
 }
@@ -230,6 +237,32 @@ void main() {
       NumberFormat.percentPattern('en').format(week.cache.hit),
     );
   });
+
+  testWidgets(
+    'in Portuguese a four-figure spend fits whole beside the toggle, the axis is in US\$, counts are grouped',
+    (tester) async {
+      // A real box's week, read on a phone in pt-BR: `US\$ 1.562` was cut to `US\$ 1...`, the axis said `\$ 500` (reais,
+      // to a Brazilian reader) and the requests read `40484`.
+      final handle = tester.ensureSemantics();
+      await _open(tester, link: _UsageLink(spend: 1562.4, requests: 40484), locale: const Locale('pt'));
+      final hero = find.byKey(const Key('usage-hero-number'));
+      expect(
+        _hero(tester),
+        NumberFormat.currency(locale: 'pt', name: 'USD', symbol: r'US$', decimalDigits: 0).format(1562.4),
+      );
+      expect(tester.renderObject<RenderParagraph>(hero).didExceedMaxLines, isFalse, reason: 'no ellipsis');
+      expect(
+        tester.getRect(hero).right,
+        lessThanOrEqualTo(tester.getRect(find.byKey(const Key('segment-Tokens'))).left),
+      );
+      final scale = tester.getSemantics(find.byKey(const Key('usage-chart'))).getSemanticsData().value;
+      expect(scale, contains(r'US$'));
+      await tester.tap(find.byKey(const Key('usage-by-agent')));
+      await tester.pumpAndSettle();
+      expect(find.textContaining('40.484'), findsWidgets);
+      handle.dispose();
+    },
+  );
 
   testWidgets('a period with nothing spent says so, and keeps the periods to pick another', (tester) async {
     await _open(tester, link: _UsageLink(empty: true));

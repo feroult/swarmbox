@@ -415,16 +415,25 @@ class _Hero extends ConsumerWidget {
             // reader hears it with the number.
             Row(
               children: [
+                // A figure wider than its room (`US$ 1.562` beside the toggle on a phone) shrinks to fit, never
+                // ends in an ellipsis: the number is the screen's point. Its row keeps the full height, so the lines
+                // under it do not jump while a finger scrubs from a short figure to a long one.
                 Expanded(
-                  child: Text(
-                    number, // the hero figure: sans 48 · 700, proportional figures
-                    key: const Key('usage-hero-number'),
-                    semanticsLabel: measure == UsageMeasure.tokens
-                        ? '$number ${l10n.usageMeasureTokens.toLowerCase()}'
-                        : null,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: SbTheme.sans(fontSize: 48, height: 56 / 48, fontWeight: FontWeight.w700, color: c.text),
+                  child: SizedBox(
+                    height: 56 * MediaQuery.textScalerOf(context).scale(1),
+                    child: FittedBox(
+                      fit: BoxFit.scaleDown,
+                      alignment: AlignmentDirectional.centerStart,
+                      child: Text(
+                        number, // the hero figure: sans 48 · 700, proportional figures
+                        key: const Key('usage-hero-number'),
+                        semanticsLabel: measure == UsageMeasure.tokens
+                            ? '$number ${l10n.usageMeasureTokens.toLowerCase()}'
+                            : null,
+                        maxLines: 1,
+                        style: SbTheme.sans(fontSize: 48, height: 56 / 48, fontWeight: FontWeight.w700, color: c.text),
+                      ),
+                    ),
                   ),
                 ),
                 const SizedBox(width: 12),
