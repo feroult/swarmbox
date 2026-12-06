@@ -5,8 +5,9 @@ import '../../../core/connection/box_link.dart';
 import '../../agents/application/agent_cards.dart';
 import '../domain/closed_tab.dart';
 
-/// A tab as this app last saw it: enough to name it once it has closed.
-typedef SeenTab = ({String title, String sprite, String? pinId});
+/// A tab as this app last saw it: enough to name it once it has closed, its last summary, and when it went from the
+/// box's state ([closedAt], null while it is there).
+typedef SeenTab = ({String title, String sprite, String? pinId, String? summary, DateTime? closedAt});
 
 /// Every tab seen since the app started, by its address: a closed tab's Lens still shows its name and sprite.
 final seenTabsProvider = NotifierProvider<SeenTabs, Map<String, SeenTab>>(SeenTabs.new);
@@ -23,9 +24,30 @@ class SeenTabs extends Notifier<Map<String, SeenTab>> {
 
   static Map<String, SeenTab> _with(Map<String, SeenTab> seen, List<wire.Agent> agents) {
     Map<String, SeenTab>? changed;
+    final here = <String>{};
     for (final a in agents) {
-      final tab = (title: a.title, sprite: spriteOf(a.kind), pinId: a.pinId);
-      if (seen[a.agentId] != tab) (changed ??= {...seen})[a.agentId] = tab;
+      here.add(a.agentId);
+      final before = seen[a.agentId];
+      final tab = (
+        title: a.title,
+        sprite: spriteOf(a.kind),
+        pinId: a.pinId,
+        summary: a.summary?.text ?? before?.summary,
+        closedAt: null,
+      );
+      if (before != tab) (changed ??= {...seen})[a.agentId] = tab;
+    }
+    final now = DateTime.now();
+    for (final MapEntry(key: id, value: tab) in seen.entries) {
+      if (tab.closedAt == null && !here.contains(id)) {
+        (changed ??= {...seen})[id] = (
+          title: tab.title,
+          sprite: tab.sprite,
+          pinId: tab.pinId,
+          summary: tab.summary,
+          closedAt: now,
+        );
+      }
     }
     return changed ?? seen;
   }
@@ -41,5 +63,7 @@ final closedTabProvider = Provider.family<ClosedTab, String>((ref, agentId) {
     title: seen?.title ?? pin?.title,
     sprite: seen?.sprite ?? (pin == null ? null : spriteOf(pin.kind)),
     parkedPinId: pin?.pinId,
+    summary: seen?.summary,
+    closedAt: seen?.closedAt,
   );
 });

@@ -2,15 +2,19 @@ import 'dart:async';
 
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:swarmbox_ui/swarmbox_ui.dart';
 
 import '../../../core/l10n/l10n.dart';
 import '../../../core/layout/adaptive_scaffold.dart';
 import '../../../core/platform/adaptive.dart';
+import '../../../router/routes.dart';
 import '../../common/application/link_actions.dart';
 import '../../common/presentation/back_to_sysop.dart';
+import '../../common/presentation/link_sheet.dart';
 import '../application/file_viewer.dart';
+import '../application/folder_browser.dart';
 import '../domain/file_doc.dart';
 import 'code_view.dart';
 import 'file_states.dart';
@@ -57,6 +61,25 @@ class _FileViewerScreenState extends ConsumerState<FileViewerScreen> {
     }
   }
 
+  /// The path asked for, made whole with [FileViewerScreen.cwd] when it is relative.
+  String get _wanted {
+    final p = widget.path;
+    final cwd = widget.cwd;
+    if (p.startsWith('/') || p.startsWith('~') || cwd == null) return p;
+    return cwd.endsWith('/') ? '$cwd$p' : '$cwd/$p';
+  }
+
+  /// A missing file's folder: the nearest one of its path that the box still lists, pushed in the browser.
+  Future<void> _openFolder() async {
+    final folder = await ref.read(folderFinderProvider).nearest(_wanted);
+    if (!mounted) return;
+    if (folder == null) {
+      sayBriefly(context, context.l10n.viewerProblem(FileProblem.unreachable.name));
+      return;
+    }
+    unawaited(context.push(Routes.filesBrowseAt(folder)));
+  }
+
   Future<void> _share(FileDoc doc, BuildContext anchor) async {
     final box = anchor.findRenderObject() as RenderBox?;
     final origin = box == null ? null : box.localToGlobal(Offset.zero) & box.size;
@@ -96,6 +119,9 @@ class _FileViewerScreenState extends ConsumerState<FileViewerScreen> {
       body = FileProblemView(
         problem: e is FileFailure ? e.problem : FileProblem.other,
         onRetry: () => unawaited(_refresh()),
+        onOpenFolder: () => unawaited(_openFolder()),
+        onAsk: () =>
+            unawaited(tellSysopAbout(context, _wanted, draft: context.l10n.viewerMissingAskDraft(_bare(_wanted)))),
       );
     } else if (loaded == null) {
       body = const FileSkeleton();

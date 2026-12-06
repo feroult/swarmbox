@@ -128,12 +128,6 @@ abstract class AppLocalizations {
   /// **'Settings'**
   String get settingsTitle;
 
-  /// The title of the screen for a link the app does not know.
-  ///
-  /// In en, this message translates to:
-  /// **'Nothing here'**
-  String get notFoundTitle;
-
   /// Next to the box's name in the head of screen 04 when an action waits for Allow.
   ///
   /// In en, this message translates to:
@@ -703,18 +697,6 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Read through the Web Studio, read-only.'**
   String get connectionStudioLine;
-
-  /// The button that tries to reach the box again.
-  ///
-  /// In en, this message translates to:
-  /// **'Try again'**
-  String get connectionTryAgain;
-
-  /// The button that tries to reach the box now, without waiting.
-  ///
-  /// In en, this message translates to:
-  /// **'Try now'**
-  String get connectionTryNow;
 
   /// A diagnostics row: the box's name.
   ///
@@ -1922,24 +1904,6 @@ abstract class AppLocalizations {
   /// **'Could not open this link'**
   String get linkOpenFailed;
 
-  /// The Lens of a tab the box no longer has: under its last known name.
-  ///
-  /// In en, this message translates to:
-  /// **'This session has ended'**
-  String get closedTabEnded;
-
-  /// Under 'This session has ended' when the box keeps the session parked, to wake.
-  ///
-  /// In en, this message translates to:
-  /// **'It is parked: wake it to pick up where it left off.'**
-  String get closedTabParked;
-
-  /// Under 'This session has ended' when there is nothing to wake.
-  ///
-  /// In en, this message translates to:
-  /// **'Its tab closed on the box.'**
-  String get closedTabGone;
-
   /// Button: wakes the parked session of a closed tab and opens it.
   ///
   /// In en, this message translates to:
@@ -2615,7 +2579,7 @@ abstract class AppLocalizations {
   /// Under the viewer's error title: what the person can do.
   ///
   /// In en, this message translates to:
-  /// **'{problem, select, restricted{Keys, logins and the box\'s own settings stay on the box.} unsupported{Update the box to open files from the app.} unreachable{Pull down to try again.} other{Pull down to try again.}}'**
+  /// **'{problem, select, restricted{Keys, logins and the box\'s own settings stay on the box.} unsupported{Update the box to open files from the app.} notFound{It may have moved or been deleted.} unreachable{Pull down to try again.} other{Pull down to try again.}}'**
   String viewerProblemHint(String problem);
 
   /// Button of the viewer's error state.
@@ -4735,6 +4699,162 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'System follows this device\'s dark or light mode, in the theme you choose below.'**
   String get appearanceModeLine;
+
+  /// The not-found screen's sentence, under its illustration: a path the app does not know.
+  ///
+  /// In en, this message translates to:
+  /// **'This page isn\'t in the app'**
+  String get notFoundLine;
+
+  /// Under 'This page isn't in the app': why it can happen.
+  ///
+  /// In en, this message translates to:
+  /// **'The link may come from an older version of the app, or be mistyped.'**
+  String get notFoundHint;
+
+  /// Not-found screen's primary button: goes to the home screen.
+  ///
+  /// In en, this message translates to:
+  /// **'Back to home'**
+  String get notFoundHome;
+
+  /// Not-found screen's secondary button, when opened from a link outside the app: writes to the sysop about the link.
+  ///
+  /// In en, this message translates to:
+  /// **'Ask the sysop'**
+  String get notFoundAsk;
+
+  /// The message to the sysop, already written, about an unknown link (path: the link's path).
+  ///
+  /// In en, this message translates to:
+  /// **'I opened a link the app doesn\'t know: {path}. What was it for?'**
+  String notFoundAskDraft(String path);
+
+  /// The disclosure under the not-found screen that shows the raw path.
+  ///
+  /// In en, this message translates to:
+  /// **'Details'**
+  String get notFoundDetails;
+
+  /// A closed tab's Lens, one sentence: when it closed (time: 04:14), and that it can be woken.
+  ///
+  /// In en, this message translates to:
+  /// **'Closed at {time} and parked: wake it to pick up where it left off.'**
+  String closedTabParkedAt(String time);
+
+  /// A closed tab's Lens, one sentence: when it closed (time: 04:14), with nothing to wake.
+  ///
+  /// In en, this message translates to:
+  /// **'Closed at {time}: its tab is gone from the box.'**
+  String closedTabGoneAt(String time);
+
+  /// A closed tab's Lens when the app did not see it close: parked, to wake.
+  ///
+  /// In en, this message translates to:
+  /// **'Closed and parked: wake it to pick up where it left off.'**
+  String get closedTabParkedEarlier;
+
+  /// A closed tab's Lens when the app did not see it close, and nothing to wake.
+  ///
+  /// In en, this message translates to:
+  /// **'It closed on the box before this app saw it.'**
+  String get closedTabGoneEarlier;
+
+  /// After a closed tab's name in its app bar: its state (lower case, mono).
+  ///
+  /// In en, this message translates to:
+  /// **'closed'**
+  String get closedTabState;
+
+  /// Label over a closed tab's last summary from the sysop. Upper case, mono.
+  ///
+  /// In en, this message translates to:
+  /// **'LAST SUMMARY'**
+  String get closedTabLastSummary;
+
+  /// Button on a file that is not there anymore: opens the nearest folder of its path that still exists.
+  ///
+  /// In en, this message translates to:
+  /// **'Open its folder'**
+  String get viewerMissingOpenFolder;
+
+  /// Button on a file that is not there anymore: writes to the sysop about it.
+  ///
+  /// In en, this message translates to:
+  /// **'Ask the sysop where it went'**
+  String get viewerMissingAsk;
+
+  /// The message to the sysop, already written, about a missing file (path: the file's path).
+  ///
+  /// In en, this message translates to:
+  /// **'Where did {path} go?'**
+  String viewerMissingAskDraft(String path);
+
+  /// Connection screen row: tries the link to the box again now.
+  ///
+  /// In en, this message translates to:
+  /// **'Reconnect now'**
+  String get connectionReconnect;
+
+  /// Connection screen row: makes a new pairing with the same box.
+  ///
+  /// In en, this message translates to:
+  /// **'Pair again'**
+  String get connectionPairAgain;
+
+  /// Confirm title before pairing again (box: the box's name).
+  ///
+  /// In en, this message translates to:
+  /// **'Pair again with {box}?'**
+  String connectionPairAgainTitle(String box);
+
+  /// Confirm body before pairing again (box: the box's name).
+  ///
+  /// In en, this message translates to:
+  /// **'This phone gets a new pairing with {box}, at the same address. The old one stays listed on the box until it is removed there.'**
+  String connectionPairAgainBody(String box);
+
+  /// Said briefly after a new pairing (box: the box's name).
+  ///
+  /// In en, this message translates to:
+  /// **'Paired again with {box}'**
+  String connectionPairAgainDone(String box);
+
+  /// Said briefly when pairing again failed.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not pair again: the old pairing stays.'**
+  String get connectionPairAgainFailed;
+
+  /// The step-up's reason and exact action before forgetting a box (box: its name).
+  ///
+  /// In en, this message translates to:
+  /// **'Forget {box} on this phone'**
+  String connectionForgetStepUp(String box);
+
+  /// Connection screen: the disclosure over the API, journal and versions.
+  ///
+  /// In en, this message translates to:
+  /// **'Technical details'**
+  String get connectionDetails;
+
+  /// Said briefly after a long press copied the technical details.
+  ///
+  /// In en, this message translates to:
+  /// **'Technical details copied'**
+  String get connectionDetailsCopied;
+
+  /// Under the technical details.
+  ///
+  /// In en, this message translates to:
+  /// **'Press and hold to copy them for a bug report.'**
+  String get connectionDetailsFoot;
+
+  /// Connection screen row in the demo: opens Connect to pair a real box.
+  ///
+  /// In en, this message translates to:
+  /// **'Connect your own box'**
+  String get connectionDemoConnect;
 }
 
 class _AppLocalizationsDelegate extends LocalizationsDelegate<AppLocalizations> {

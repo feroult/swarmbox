@@ -28,9 +28,6 @@ class AppLocalizationsEn extends AppLocalizations {
   String get settingsTitle => 'Settings';
 
   @override
-  String get notFoundTitle => 'Nothing here';
-
-  @override
   String get sysopAllowAsk => 'allow?';
 
   @override
@@ -444,12 +441,6 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get connectionStudioLine => 'Read through the Web Studio, read-only.';
-
-  @override
-  String get connectionTryAgain => 'Try again';
-
-  @override
-  String get connectionTryNow => 'Try now';
 
   @override
   String get connectionBox => 'Box';
@@ -1317,15 +1308,6 @@ class AppLocalizationsEn extends AppLocalizations {
   String get linkOpenFailed => 'Could not open this link';
 
   @override
-  String get closedTabEnded => 'This session has ended';
-
-  @override
-  String get closedTabParked => 'It is parked: wake it to pick up where it left off.';
-
-  @override
-  String get closedTabGone => 'Its tab closed on the box.';
-
-  @override
   String get closedTabWake => 'Wake';
 
   @override
@@ -1776,6 +1758,7 @@ class AppLocalizationsEn extends AppLocalizations {
     String _temp0 = intl.Intl.selectLogic(problem, {
       'restricted': 'Keys, logins and the box\'s own settings stay on the box.',
       'unsupported': 'Update the box to open files from the app.',
+      'notFound': 'It may have moved or been deleted.',
       'unreachable': 'Pull down to try again.',
       'other': 'Pull down to try again.',
     });
@@ -3294,4 +3277,98 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get appearanceModeLine => 'System follows this device\'s dark or light mode, in the theme you choose below.';
+
+  @override
+  String get notFoundLine => 'This page isn\'t in the app';
+
+  @override
+  String get notFoundHint => 'The link may come from an older version of the app, or be mistyped.';
+
+  @override
+  String get notFoundHome => 'Back to home';
+
+  @override
+  String get notFoundAsk => 'Ask the sysop';
+
+  @override
+  String notFoundAskDraft(String path) {
+    return 'I opened a link the app doesn\'t know: $path. What was it for?';
+  }
+
+  @override
+  String get notFoundDetails => 'Details';
+
+  @override
+  String closedTabParkedAt(String time) {
+    return 'Closed at $time and parked: wake it to pick up where it left off.';
+  }
+
+  @override
+  String closedTabGoneAt(String time) {
+    return 'Closed at $time: its tab is gone from the box.';
+  }
+
+  @override
+  String get closedTabParkedEarlier => 'Closed and parked: wake it to pick up where it left off.';
+
+  @override
+  String get closedTabGoneEarlier => 'It closed on the box before this app saw it.';
+
+  @override
+  String get closedTabState => 'closed';
+
+  @override
+  String get closedTabLastSummary => 'LAST SUMMARY';
+
+  @override
+  String get viewerMissingOpenFolder => 'Open its folder';
+
+  @override
+  String get viewerMissingAsk => 'Ask the sysop where it went';
+
+  @override
+  String viewerMissingAskDraft(String path) {
+    return 'Where did $path go?';
+  }
+
+  @override
+  String get connectionReconnect => 'Reconnect now';
+
+  @override
+  String get connectionPairAgain => 'Pair again';
+
+  @override
+  String connectionPairAgainTitle(String box) {
+    return 'Pair again with $box?';
+  }
+
+  @override
+  String connectionPairAgainBody(String box) {
+    return 'This phone gets a new pairing with $box, at the same address. The old one stays listed on the box until it is removed there.';
+  }
+
+  @override
+  String connectionPairAgainDone(String box) {
+    return 'Paired again with $box';
+  }
+
+  @override
+  String get connectionPairAgainFailed => 'Could not pair again: the old pairing stays.';
+
+  @override
+  String connectionForgetStepUp(String box) {
+    return 'Forget $box on this phone';
+  }
+
+  @override
+  String get connectionDetails => 'Technical details';
+
+  @override
+  String get connectionDetailsCopied => 'Technical details copied';
+
+  @override
+  String get connectionDetailsFoot => 'Press and hold to copy them for a bug report.';
+
+  @override
+  String get connectionDemoConnect => 'Connect your own box';
 }
