@@ -213,12 +213,16 @@ Map<String, dynamic> _$CreateAgentResultToJson(_CreateAgentResult instance) => <
 
 _CloseAgentRequest _$CloseAgentRequestFromJson(Map<String, dynamic> json) =>
     $checkedCreate('_CloseAgentRequest', json, ($checkedConvert) {
-      final val = _CloseAgentRequest(dropPin: $checkedConvert('drop_pin', (v) => v as bool?));
+      final val = _CloseAgentRequest(
+        dropPin: $checkedConvert('drop_pin', (v) => v as bool?),
+        park: $checkedConvert('park', (v) => v as bool?),
+      );
       return val;
     }, fieldKeyMap: const {'dropPin': 'drop_pin'});
 
 Map<String, dynamic> _$CloseAgentRequestToJson(_CloseAgentRequest instance) => <String, dynamic>{
   'drop_pin': ?instance.dropPin,
+  'park': ?instance.park,
 };
 
 _RenameAgentRequest _$RenameAgentRequestFromJson(Map<String, dynamic> json) =>

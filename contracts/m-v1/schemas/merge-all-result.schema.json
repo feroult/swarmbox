@@ -1,0 +1,34 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://swarmbox.dev/contracts/m-v1/merge-all-result.schema.json",
+  "title": "POST /m/v1/repos/{repo}/merge-all's answer",
+  "description": "What Merge all did with each worktree of the repository (1.10, capability repos.main), in the order it went: merged now; queued, a merge that waits for its agent's commit (Commit & merge) and is left to run then; refused, not merged, with its reason. A run that merged nothing is still a 200. The journal carries what follows (worktree.updated, worktree.removed, folder.updated).",
+  "type": "object",
+  "allOf": [{ "$ref": "common.schema.json#/$defs/envelope" }],
+  "required": ["ok", "merged", "queued", "refused"],
+  "properties": {
+    "server_time": true,
+    "seq": true,
+    "ok": { "const": true },
+    "merged": { "type": "array", "maxItems": 100, "items": { "$ref": "#/$defs/entry" } },
+    "queued": { "type": "array", "maxItems": 100, "items": { "$ref": "#/$defs/entry" } },
+    "refused": { "type": "array", "maxItems": 100, "items": { "$ref": "#/$defs/entry" } }
+  },
+  "additionalProperties": false,
+  "$defs": {
+    "entry": {
+      "type": "object",
+      "required": ["worktree_id", "branch", "reason", "message"],
+      "properties": {
+        "worktree_id": { "$ref": "common.schema.json#/$defs/id" },
+        "branch": { "type": "string", "minLength": 1 },
+        "reason": {
+          "description": "Why, for queued and refused; null when merged. waits_for_commit: queued after its agent's commit; uncommitted: it has uncommitted changes; nothing_to_merge: no commit not on main; blocked: a dry run does not merge (a conflict, a missing base); conflict: the merge conflicted and was aborted, which stopped the run; not_tried: an earlier one failed and the run stopped.",
+          "anyOf": [{ "enum": ["waits_for_commit", "uncommitted", "nothing_to_merge", "blocked", "conflict", "not_tried"] }, { "type": "null" }]
+        },
+        "message": { "description": "The box's words, when it has more to say (a conflict's files, a failure); else null.", "anyOf": [{ "type": "string", "minLength": 1 }, { "type": "null" }] }
+      },
+      "additionalProperties": false
+    }
+  }
+}

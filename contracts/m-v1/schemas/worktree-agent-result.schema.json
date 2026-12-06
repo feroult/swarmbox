@@ -1,0 +1,18 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://swarmbox.dev/contracts/m-v1/worktree-agent-result.schema.json",
+  "title": "The answer of a worktree's agent writes",
+  "description": "An ack for what the box asked the worktree's own agent to do (1.10, capability worktrees.commit), and whether a merge now waits for its commit. POST /worktrees/{id}/commit: agent_id is the tab the commit prompt went to; queued is true when then_merge queued a merge. POST /worktrees/{id}/resolve (body {}): the box types the Studio's resolve-conflict prompt (merge base in, resolve each conflict, commit) into the worktree's agent; queued is whether a merge was already queued, which it leaves as it was. Refused: 404 no_such_worktree; 409 no_worktree_agent, nothing_to_resolve (no conflict with base), dirty_worktree, operation_in_progress. DELETE /worktrees/{id}/queued-merge (no body): cancels the merge queued after a commit; agent_id is null and queued false, whether or not one was queued (a merge already started is not stopped; the journal says how it ended). Signed (agents.manage), no step-up. What the agent does follows through agent.updated and worktree.updated.",
+  "type": "object",
+  "allOf": [{ "$ref": "common.schema.json#/$defs/envelope" }],
+  "required": ["ok", "agent_id", "queued", "goal_id"],
+  "properties": {
+    "server_time": true,
+    "seq": true,
+    "ok": { "const": true },
+    "agent_id": { "description": "The worktree's agent the box typed into; null for a cancel.", "anyOf": [{ "$ref": "common.schema.json#/$defs/agent_id" }, { "type": "null" }] },
+    "queued": { "description": "A merge of this worktree waits for its agent's commit.", "type": "boolean" },
+    "goal_id": { "description": "Always null: the box types into the agent itself, no sysop goal is made.", "type": "null" }
+  },
+  "additionalProperties": false
+}

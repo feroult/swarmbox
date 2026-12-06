@@ -48,7 +48,7 @@
       "$ref": "common.schema.json#/$defs/seq"
     },
     "capabilities": {
-      "description": "What this box can do. The app hides what is missing; a half-built part ships behind its capability (swarm-plan).",
+      "description": "What this box can do. The app hides what is missing; a half-built part ships behind its capability (swarm-plan). 1.10 adds the writes: previews.manage (share, stop sharing, prune), agents.park (park on close, rename and forget a parked session), worktrees.commit (commit, resolve with its agent, cancel a queued merge), repos.main (the main checkout's actions, merge all).",
       "type": "array",
       "uniqueItems": true,
       "items": {
@@ -69,7 +69,11 @@
           "previews",
           "usage",
           "worktrees.detail",
-          "worktrees.push"
+          "worktrees.push",
+          "previews.manage",
+          "agents.park",
+          "worktrees.commit",
+          "repos.main"
         ]
       }
     },
