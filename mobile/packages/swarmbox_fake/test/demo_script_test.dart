@@ -68,6 +68,62 @@ void main() {
     expect(DemoScript(box).beat(), isEmpty);
   });
 
+  group('the everyday demo in Portuguese', () {
+    /// The box's own words: the sysop's line, the tabs' messages and summaries, the goals and steps, the reasons.
+    List<String> words(Snapshot s) => [
+      s.sysop!.sentence,
+      for (final a in s.agents) ...[?a.message, ?a.summary?.text],
+      for (final g in s.sysop!.goals) ...[g.text, for (final st in g.steps) st.label],
+      for (final ap in s.pending.approvals) ...ap.reasons,
+    ];
+
+    test("speaks the app's language from the start; commands stay as they are", () {
+      final english = words(FakeBox.design().snapshot);
+      final box = FakeBox.design();
+      DemoScript(box, language: () => 'pt');
+      final s = box.snapshot;
+      final commands = {'Bash(rm -rf dist)', 'podman compose up', 'sudo'};
+      for (final (i, w) in words(s).indexed) {
+        if (commands.contains(english[i])) {
+          expect(w, english[i], reason: 'a command is not translated');
+        } else {
+          expect(w, isNot(english[i]), reason: 'not said in Portuguese: ${english[i]}');
+        }
+      }
+      expect(s.pending.approvals.single.text, 'sudo apt-get install -y libpq-dev');
+    });
+
+    test('a change of language is said again in the new one, and back', () {
+      final english = words(FakeBox.design().snapshot);
+      final box = FakeBox.design();
+      var language = 'en';
+      final script = DemoScript(box, language: () => language);
+      expect(words(box.snapshot), english);
+      language = 'pt';
+      final events = script.voice();
+      expect(events, isNotEmpty);
+      for (final e in events) {
+        expect(contractErrors('event', e.toJson()), isEmpty);
+      }
+      expect(script.voice(), isEmpty, reason: 'every line already speaks it');
+      language = 'en';
+      script.voice();
+      expect(words(box.snapshot), english);
+    });
+
+    test('its beats, its answers and the briefing speak it too', () {
+      final box = FakeBox.design();
+      final script = DemoScript(box, language: () => 'pt');
+      final goal = box.sendGoal('o que todos estão fazendo?');
+      script.beat();
+      expect(_t1(box).message, 'pytest -q · 124 de 142');
+      expect(box.snapshot.sysop!.goals.singleWhere((g) => g.goalId == goal.goalId).reply, startsWith('A box agora:'));
+      final briefing = script.voiceBriefing(box.briefing());
+      expect(briefing.headline, '2 precisam de você · 1 pronta · 2 trabalhando · 1 worktree pronta');
+      expect(briefing.needsYou.first.title, 'Permitir rodar');
+    });
+  });
+
   group('the story', () {
     /// Beats until the story reaches [stage] (at most [max]).
     void until(DemoStory story, DemoStoryStage stage, {int max = 60}) {

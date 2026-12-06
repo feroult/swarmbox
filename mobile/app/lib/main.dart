@@ -7,6 +7,7 @@ import 'core/connection/box_link.dart';
 import 'core/connection/demo_link.dart';
 import 'core/connection/demo_mode.dart';
 import 'core/connection/studio_link.dart';
+import 'core/l10n/l10n.dart';
 import 'core/platform/platform_look.dart';
 import 'features/notifications/application/notification_prefs_provider.dart';
 import 'features/onboarding/application/onboarding_provider.dart';
@@ -45,6 +46,16 @@ void main() {
         if (platform != null) platformLookProvider.overrideWithValue(platform),
         if (notif != null) notificationPreviewProvider.overrideWithValue(notif),
         if (language != null) initialLanguageProvider.overrideWithValue(language),
+        // The demo box speaks the app's language from its first line (M93); app.dart keeps it after the first frame.
+        firstShownLanguageProvider.overrideWith(
+          (ref) =>
+              (ref.read(appLocaleProvider) ??
+                      resolveAppLocale(
+                        WidgetsBinding.instance.platformDispatcher.locales,
+                        AppLocalizations.supportedLocales,
+                      ))
+                  .languageCode,
+        ),
         if (picker != null) languagePickerProvider.overrideWith((ref) => picker),
         // `?store`: the store's screenshots, as with a box of one's own (no demo capsule; scripts/shots/store.json).
         if (query.containsKey('store')) storeShotsProvider.overrideWithValue(true),

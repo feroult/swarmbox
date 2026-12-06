@@ -20,9 +20,14 @@ final demoLinkFactoryProvider = Provider<DemoLink Function()>(
 /// it. The demo box speaks it, so its own lines (the sysop's, the agent's, the goal) match the app's (M83).
 final shownLanguageProvider = NotifierProvider<ShownLanguage, String>(ShownLanguage.new);
 
+/// The language the app will show, guessed before its first frame (main.dart: `?lang=`, the in-app choice, else the
+/// phone's), so the demo box speaks it from its very first line: a line said in English first would stay in the
+/// Lens's timeline beside its translation (M93).
+final firstShownLanguageProvider = Provider<String>((_) => 'en');
+
 class ShownLanguage extends Notifier<String> {
   @override
-  String build() => 'en';
+  String build() => ref.read(firstShownLanguageProvider);
 
   void set(String code) {
     if (code != state) state = code;

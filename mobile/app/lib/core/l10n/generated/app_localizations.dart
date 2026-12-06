@@ -6169,6 +6169,12 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Show less'**
   String get shortSideSysopCollapse;
+
+  /// Screen-reader hint of a wide code block or table that is wider than the screen: it scrolls left and right.
+  ///
+  /// In en, this message translates to:
+  /// **'Scrolls sideways'**
+  String get edgeFadeScrollsSideways;
 }
 
 class _AppLocalizationsDelegate extends LocalizationsDelegate<AppLocalizations> {
