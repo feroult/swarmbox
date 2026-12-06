@@ -11,9 +11,11 @@ import '../../agents/domain/agent_card.dart';
 import '../../common/presentation/back_to_sysop.dart';
 import '../../sysop/application/sysop_home_provider.dart';
 import '../../sysop/presentation/sysop_dock.dart';
+import '../application/closed_tab.dart';
 import '../application/lens_presence.dart';
 import '../application/lens_provider.dart';
 import '../domain/lens.dart';
+import 'closed_tab_view.dart';
 import 'lens_sections.dart';
 import 'terminal_screen.dart';
 
@@ -41,6 +43,7 @@ class _LensScreenState extends ConsumerState<LensScreen> {
     super.initState();
     _presence = ref.read(lensPresenceProvider);
     _presence.show(widget.agentId);
+    ref.read(seenTabsProvider); // remembers this tab's name, should it close while open
   }
 
   @override
@@ -64,25 +67,7 @@ class _LensScreenState extends ConsumerState<LensScreen> {
     final c = SbColors.of(context);
     final l10n = context.l10n;
 
-    if (lens == null) {
-      return Scaffold(
-        body: SafeArea(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              _AgentHeader(lens: null, agentId: widget.agentId),
-              Padding(
-                padding: const EdgeInsets.all(16),
-                child: Text(
-                  l10n.tabClosed,
-                  style: SbTheme.sans(fontSize: 15, height: 22 / 15, color: c.textMuted),
-                ),
-              ),
-            ],
-          ),
-        ),
-      );
-    }
+    if (lens == null) return ClosedTabView(agentId: widget.agentId);
 
     // A shell is its terminal: it opens straight into it, full screen.
     if (lens.card.isShell) {
@@ -317,8 +302,12 @@ class _AgentTerminalPreview extends StatelessWidget {
                 ],
               ),
             ),
-            IgnorePointer(
-              child: LensScreenText(agentId: agentId, height: 188, showHeader: false, borderRadius: BorderRadius.zero),
+            LensScreenText(
+              agentId: agentId,
+              height: 188,
+              showHeader: false,
+              borderRadius: BorderRadius.zero,
+              onTap: onOpen,
             ),
           ],
         ),

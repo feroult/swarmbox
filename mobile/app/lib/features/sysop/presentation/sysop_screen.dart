@@ -160,8 +160,12 @@ class _SysopScreenState extends ConsumerState<SysopScreen> {
           cancelKey: const Key('merge-conflict-cancel'),
         );
         if (escalate && context.mounted) {
-          final filesHint = result.files.isEmpty ? '' : ' (conflicts: ${result.files.join(', ')})';
-          await _askSysop(context, 'Resolve merge conflict for ${w.branch} into ${w.base}$filesHint');
+          // A goal for the sysop, in the app's language: the sysop answers in it.
+          final l10n = context.l10n;
+          final goal = result.files.isEmpty
+              ? l10n.mergeConflictGoal(w.branch, w.base)
+              : l10n.mergeConflictGoalFiles(w.branch, w.base, result.files.join(', '));
+          await _askSysop(context, goal);
         }
         return;
       }
@@ -384,13 +388,11 @@ class _SysopPinnedCard extends ConsumerWidget {
                     ),
                   ),
                   const SizedBox(width: 8),
-                  Flexible(
-                    child: Text(
-                      l10n.openConversation,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: SbTheme.mono(fontSize: 10.5, fontWeight: FontWeight.w700, color: c.accent),
-                    ),
+                  // The link as wide as its words; the autonomy line takes the rest (longer in Portuguese).
+                  Text(
+                    l10n.openConversation,
+                    maxLines: 1,
+                    style: SbTheme.mono(fontSize: 10.5, fontWeight: FontWeight.w700, color: c.accent),
                   ),
                 ],
               ),
@@ -822,27 +824,41 @@ class _SecondaryRow extends StatelessWidget {
     return Row(
       children: [
         Expanded(
-          child: InkWell(
-            key: const Key('toggle-shells'),
-            borderRadius: BorderRadius.circular(12),
+          // One button for the whole row, with its state: a tap anywhere on it, or a screen reader's activate, opens it.
+          child: Semantics(
+            key: const Key('toggle-shells-semantics'),
+            container: true,
+            button: true,
+            expanded: expanded,
+            label: l10n.shellsAndParked(shellCount, parkedCount),
             onTap: onToggle,
-            child: Container(
-              constraints: const BoxConstraints(minHeight: 48),
-              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
-              decoration: BoxDecoration(
-                borderRadius: BorderRadius.circular(12),
-                border: Border.all(color: c.separator),
-              ),
-              child: Row(
-                children: [
-                  Expanded(
-                    child: Text(
-                      l10n.shellsAndParked(shellCount, parkedCount),
-                      style: SbTheme.sans(fontSize: 12, fontWeight: FontWeight.w600, color: c.textMuted),
+            excludeSemantics: true,
+            child: InkWell(
+              key: const Key('toggle-shells'),
+              borderRadius: BorderRadius.circular(12),
+              onTap: onToggle,
+              child: Container(
+                constraints: const BoxConstraints(minHeight: 48),
+                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
+                decoration: BoxDecoration(
+                  borderRadius: BorderRadius.circular(12),
+                  border: Border.all(color: c.separator),
+                ),
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: Text(
+                        l10n.shellsAndParked(shellCount, parkedCount),
+                        style: SbTheme.sans(fontSize: 12, fontWeight: FontWeight.w600, color: c.textMuted),
+                      ),
                     ),
-                  ),
-                  Text(expanded ? '⌃' : '⌄', style: SbTheme.mono(fontSize: 12, color: c.textDim)),
-                ],
+                    AnimatedRotation(
+                      turns: expanded ? 0.5 : 0,
+                      duration: const Duration(milliseconds: 200),
+                      child: SbIcon('chev-down', size: 16, color: c.textDim),
+                    ),
+                  ],
+                ),
               ),
             ),
           ),

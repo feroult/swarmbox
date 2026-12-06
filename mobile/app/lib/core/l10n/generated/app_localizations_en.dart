@@ -1217,8 +1217,126 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
+  String get languageSection => 'LANGUAGE';
+
+  @override
+  String get languageTitle => 'Language';
+
+  @override
+  String get languageAppLanguage => 'App language';
+
+  @override
+  String get languageSystem => 'System';
+
+  @override
+  String languageSystemNamed(String language) {
+    return 'System ($language)';
+  }
+
+  @override
+  String get languageEnglish => 'English';
+
+  @override
+  String get languagePortuguese => 'Português (Brasil)';
+
+  @override
+  String languageNote(String picker) {
+    String _temp0 = intl.Intl.selectLogic(picker, {
+      'ios': 'Chosen in the iPhone\'s Settings, as for any app.',
+      'android': 'Chosen in Android\'s App languages, as for any app.',
+      'other': 'On this device only.',
+    });
+    return '$_temp0 The box\'s own language is chosen in the Studio.';
+  }
+
+  @override
+  String linkProblem(String kind, String detail, String boxApi, String minApp, String thisApp) {
+    String _temp0 = intl.Intl.selectLogic(kind, {
+      'boxSaid': 'The box answered $detail',
+      'signInAgain': 'Cloudflare Access: sign in again ($detail)',
+      'accessRequired': 'The box is behind Cloudflare Access: sign in',
+      'accessRefused': 'Cloudflare Access refused the sign-in',
+      'unexpected': 'Unexpected answer: $detail',
+      'unreachable': 'Unreachable: $detail',
+      'socketClosed': 'The connection closed',
+      'noAnswer': 'No answer in time: $detail',
+      'otherApi': 'The box speaks /m/v$boxApi, this app /m/v1',
+      'appTooOld': 'The box asks for the app $minApp or newer; this is $thisApp',
+      'other': '$detail',
+    });
+    return '$_temp0';
+  }
+
+  @override
+  String mergeConflictGoal(String branch, String base) {
+    return 'Resolve the merge conflict of $branch into $base';
+  }
+
+  @override
+  String mergeConflictGoalFiles(String branch, String base, String files) {
+    return 'Resolve the merge conflict of $branch into $base (conflicts: $files)';
+  }
+
+  @override
+  String get newSessionShell => 'Shell';
+
+  @override
   String get appearanceSystem => 'System';
 
   @override
   String get appearanceSystemLine => 'System follows this device\'s dark or light mode.';
+
+  @override
+  String get linkOpen => 'Open';
+
+  @override
+  String get linkOpenInAnotherApp => 'Open in another app';
+
+  @override
+  String get linkCopy => 'Copy';
+
+  @override
+  String get linkShare => 'Share';
+
+  @override
+  String get linkOpenInViewer => 'Open in viewer';
+
+  @override
+  String get linkCopyPath => 'Copy path';
+
+  @override
+  String get linkSharePath => 'Share path';
+
+  @override
+  String get linkTellSysop => 'Tell the sysop about this';
+
+  @override
+  String get linkTellSysopHint => 'What should the sysop do with it?';
+
+  @override
+  String get linkToldSysop => 'Sent to the sysop';
+
+  @override
+  String get linkCopied => 'Copied';
+
+  @override
+  String get linkOpenFailed => 'Could not open this link';
+
+  @override
+  String get closedTabEnded => 'This session has ended';
+
+  @override
+  String get closedTabParked => 'It is parked: wake it to pick up where it left off.';
+
+  @override
+  String get closedTabGone => 'Its tab closed on the box.';
+
+  @override
+  String get closedTabWake => 'Wake';
+
+  @override
+  String get closedTabHome => 'Back to home';
+
+  @override
+  String get closedTabUnknown => 'A closed session';
 }

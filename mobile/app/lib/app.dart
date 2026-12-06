@@ -8,6 +8,7 @@ import 'core/connection/box_link.dart';
 import 'core/l10n/l10n.dart';
 import 'core/platform/platform_look.dart';
 import 'features/agent_detail/application/summary_log.dart';
+import 'features/settings/application/locale_choice.dart';
 import 'features/settings/application/theme_flavor.dart';
 import 'features/sysop/application/summary_notes.dart';
 import 'router/router.dart';
@@ -50,6 +51,7 @@ class _SwarmBoxAppState extends ConsumerState<SwarmBoxApp> {
       ..listen(summaryLogProvider, (_, _) {})
       ..listen(sysopNoticesProvider, (_, _) {});
     final look = ref.watch(platformLookProvider);
+    final boxLanguage = ref.watch(boxLanguageProvider);
     return MaterialApp.router(
       onGenerateTitle: (context) => context.l10n.appTitle,
       debugShowCheckedModeBanner: false,
@@ -58,8 +60,12 @@ class _SwarmBoxAppState extends ConsumerState<SwarmBoxApp> {
       theme: SbTheme.light().copyWith(platform: look),
       darkTheme: SbTheme.dark().copyWith(platform: look),
       themeMode: ref.watch(themeChoiceProvider).mode,
-      localizationsDelegates: AppLocalizations.localizationsDelegates,
+      // The app's strings, and material_ui's own Material and Cupertino words (flutter_localizations' are another
+      // MaterialLocalizations type, which material_ui's widgets do not read).
+      localizationsDelegates: const [AppLocalizations.delegate, ...GlobalMaterialLocalizations.delegates],
+      locale: ref.watch(appLocaleProvider), // null: the phone's language (the system's per-app choice included)
       supportedLocales: AppLocalizations.supportedLocales,
+      localeListResolutionCallback: (device, supported) => resolveAppLocale(device, supported, box: boxLanguage),
       routerConfig: ref.watch(routerProvider),
       scrollBehavior: const SbScrollBehavior(),
       // The status-bar and navigation-bar icons follow the flavour on screen (dark icons on Latte).

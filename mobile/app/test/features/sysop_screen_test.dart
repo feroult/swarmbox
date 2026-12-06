@@ -57,6 +57,29 @@ void main() {
     expect(find.byKey(const Key('home-shell-t5')), findsOneWidget);
   });
 
+  testWidgets('the Shells/Parked row is one button with its state, opened by the semantics tap and by its far edge', (
+    tester,
+  ) async {
+    final handle = tester.ensureSemantics();
+    await pumpDemoApp(tester);
+    await tester.drag(find.byKey(const Key('home-list')), const Offset(0, -400));
+    await tester.pumpAndSettle();
+    final row = find.byKey(const Key('toggle-shells-semantics'));
+    expect(
+      tester.getSemantics(row),
+      isSemantics(isButton: true, hasExpandedState: true, isExpanded: false, hasTapAction: true),
+    );
+    tester.semantics.tap(find.semantics.byFlag(SemanticsFlag.hasExpandedState));
+    await tester.pumpAndSettle();
+    expect(tester.getSemantics(row), isSemantics(isButton: true, hasExpandedState: true, isExpanded: true));
+    // Folded again from the chevron's end of the row, far from the words.
+    final box = tester.getRect(find.byKey(const Key('toggle-shells')));
+    await tester.tapAt(Offset(box.right - 6, box.center.dy));
+    await tester.pumpAndSettle();
+    expect(tester.getSemantics(row), isSemantics(isButton: true, hasExpandedState: true, isExpanded: false));
+    handle.dispose();
+  });
+
   testWidgets('tapping pinned Sysop card opens full-screen Sysop conversation with held action', (tester) async {
     await pumpDemoApp(tester);
     await tester.tap(find.byKey(const Key('sysop-pinned-card')));

@@ -29,12 +29,13 @@ class _NewSessionSheet extends ConsumerStatefulWidget {
 }
 
 class _NewSessionSheetState extends ConsumerState<_NewSessionSheet> {
-  static const _kinds = [
+  /// The kinds, each with its name: the agents' are product names, the shell's is a word of the app's language.
+  static List<(String, String)> _kinds(AppLocalizations l10n) => [
     ('claude', 'Claude'),
     ('codex', 'Codex'),
     ('agy', 'Agy'),
     ('opencode', 'OpenCode'),
-    ('shell', 'Shell'),
+    ('shell', l10n.newSessionShell),
   ];
 
   late String _kind = widget.initialKind;
@@ -123,7 +124,8 @@ class _NewSessionSheetState extends ConsumerState<_NewSessionSheet> {
     final repoNames = <String>[for (final g in sessions?.groups ?? const <SessionGroup>[]) g.name];
     final selectedRepo = _homeSelected || repoNames.isEmpty ? null : (_repoName ?? repoNames.first);
     final isShell = _kind == 'shell';
-    final kindLabel = _kinds.firstWhere((k) => k.$1 == _kind, orElse: () => _kinds.first).$2;
+    final kinds = _kinds(l10n);
+    final kindLabel = kinds.firstWhere((k) => k.$1 == _kind, orElse: () => kinds.first).$2;
     final place = _placeLabel(repoNames);
     final labelStyle = SbTheme.mono(fontSize: 10, color: c.textDim).copyWith(letterSpacing: 0.7);
 
@@ -155,7 +157,7 @@ class _NewSessionSheetState extends ConsumerState<_NewSessionSheet> {
             const SizedBox(height: 6),
             Row(
               children: [
-                for (final (i, (id, label)) in _kinds.indexed) ...[
+                for (final (i, (id, label)) in kinds.indexed) ...[
                   if (i > 0) const SizedBox(width: 6),
                   Expanded(
                     child: InkWell(
