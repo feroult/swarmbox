@@ -73,10 +73,13 @@ class DemoCapsule extends ConsumerWidget {
 /// [DemoCapsule.height] free at its end, so a list too short to scroll never has its last card covered. Outside the
 /// demo: [child] alone.
 class DemoCapsuleOverlay extends ConsumerStatefulWidget {
-  const DemoCapsuleOverlay({super.key, this.enabled = true, this.onDocked, required this.child});
+  const DemoCapsuleOverlay({super.key, this.enabled = true, this.restOffset = 0, this.onDocked, required this.child});
 
   /// False where the capsule stands elsewhere (a tablet's head, a phone on its side): [child] alone.
   final bool enabled;
+
+  /// Where the list's top is at rest: on iOS home opens scrolled past its search field, which counts as the top.
+  final double restOffset;
 
   /// The capsule left the list's foot for the head (true) or came back (false).
   final ValueChanged<bool>? onDocked;
@@ -100,7 +103,7 @@ class _DemoCapsuleOverlayState extends ConsumerState<DemoCapsuleOverlay> {
 
   bool _onScroll(ScrollNotification n) {
     if (n.depth != 0 || n.metrics.axis != Axis.vertical) return false;
-    _show(n.metrics.extentBefore < _dockAfter);
+    _show(n.metrics.extentBefore < widget.restOffset + _dockAfter);
     return false;
   }
 

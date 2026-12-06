@@ -6173,7 +6173,7 @@ abstract class AppLocalizations {
   /// Placeholder text inside the home pull-down search bar and the search screen field.
   ///
   /// In en, this message translates to:
-  /// **'Search agents, repos, actions…'**
+  /// **'Agents, repos, files, actions'**
   String get searchPlaceholder;
 
   /// Accessibility label and title for the search screen.
@@ -6203,7 +6203,7 @@ abstract class AppLocalizations {
   /// Empty state subtitle under searchNoResults.
   ///
   /// In en, this message translates to:
-  /// **'Try an agent name, repository, or action like Previews or Usage.'**
+  /// **'Try the name of an agent, a repository or a file, or an action such as Previews or Usage.'**
   String get searchNoResultsHint;
 
   /// Section header on the search screen for recently opened items before a query is typed.
@@ -6235,6 +6235,12 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'REPOSITORIES'**
   String get searchSectionRepos;
+
+  /// Section header on the search screen for the files and folders at the top of each repository, found by name.
+  ///
+  /// In en, this message translates to:
+  /// **'FILES'**
+  String get searchSectionFiles;
 
   /// Section header on the search screen for built-in app actions.
   ///

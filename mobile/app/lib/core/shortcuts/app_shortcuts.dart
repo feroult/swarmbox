@@ -22,6 +22,11 @@ class SearchShortcut extends Notifier<VoidCallback?> {
   // A notifier's setter is its API here: home's search sets and clears its own hook.
   // ignore: use_setters_to_change_properties
   void set(VoidCallback? focus) => state = focus;
+
+  /// Clears the hook when it is still [focus] (a home that goes, while another may have set its own).
+  void clear(VoidCallback focus) {
+    if (ref.mounted && state == focus) state = null;
+  }
 }
 
 /// Home's agents in the order home lists them (each repository's, then the shells): ⌘1 opens the first.

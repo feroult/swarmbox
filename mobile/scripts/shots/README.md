@@ -39,11 +39,12 @@ The identifiers in use:
 
 - Screens: `home`, `lens`, `terminal`, `sysop-chat`, `settings`, `settings-theme`, `language`, `autonomy`, `connection`,
   `box-hub`, `box-setting`, `previews`, `usage`, `usage-breakdown`, `browse`, `file-viewer`, `diagram`, `worktree`,
-  `worktree-diff`, `welcome`, `connect`, `not-found` and the `admin-*` screens.
+  `worktree-diff`, `search`, `welcome`, `connect`, `not-found` and the `admin-*` screens.
 - Sheets: `inbox-sheet`, `new-session-sheet`, `agent-actions-sheet`, `demo-story-end-sheet` (its button
   `demo-story.connect`). On a tablet the agent actions are a menu: check an item instead (`#agent-action.<action>`),
   which both show.
-- Controls: `home.inbox`, `home.new-session`, `home.sysop-card`, `worktree-row.<worktreeId>`, `lens.actions`,
+- Controls: `home.inbox`, `home.new-session`, `home.sysop-card`, `search.field` (home's search; on iOS above the
+  list, pulled down into view), `worktree-row.<worktreeId>`, `lens.actions`,
   `lens.stuck-strip`, `agent-action.<action>`, `sysop-chat.more`, `worktree.merge` (or `worktree.resolve`),
   `merge-sheet.merge`, `worktree.merge-confirm`, `step-up.confirm`, `welcome.skip`, `connect.try-demo`,
   `connect.with-code`, `connect.pair`.

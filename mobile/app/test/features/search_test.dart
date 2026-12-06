@@ -7,6 +7,7 @@ import 'package:swarmbox/core/l10n/generated/app_localizations_en.dart';
 import 'package:swarmbox/core/l10n/generated/app_localizations_pt.dart';
 import 'package:swarmbox/core/platform/platform_look.dart';
 import 'package:swarmbox/core/storage/local_cache.dart';
+import 'package:swarmbox/features/common/presentation/screen_anchor.dart';
 import 'package:swarmbox/features/hub/application/box_hub_provider.dart';
 import 'package:swarmbox/features/search/application/quick_actions_controller.dart';
 import 'package:swarmbox/features/search/application/search_provider.dart';
@@ -16,6 +17,8 @@ import 'package:swarmbox/features/search/domain/quick_action.dart';
 import 'package:swarmbox/features/search/domain/search_entry.dart';
 import 'package:swarmbox/features/voice/application/speak_controller.dart';
 import 'package:swarmbox/features/voice/domain/speech.dart';
+import 'package:swarmbox/router/router.dart';
+import 'package:swarmbox/router/routes.dart';
 
 import '../support/app_harness.dart';
 
@@ -144,18 +147,19 @@ void main() {
       expect(cache.data[searchRecentsKey], contains('action:usage'));
     });
 
-    testWidgets('iOS hides search at rest, reveals it on pull-down, and shows Cancel on results', (tester) async {
+    testWidgets('iOS opens home scrolled past search; a pull down shows it; Cancel closes the results', (tester) async {
       await pumpDemoApp(tester, overrides: [platformLookProvider.overrideWithValue(TargetPlatform.iOS)]);
 
-      expect(find.byKey(const Key('home-search-field')), findsNothing);
+      final field = find.byKey(const Key('home-search-field'));
+      expect(field.hitTestable(), findsNothing);
 
-      // Gentle pull down reveals the search bar on iOS.
-      await tester.drag(find.byKey(const Key('home-list')), const Offset(0, 80));
+      await tester.drag(find.byKey(const Key('home-list')), const Offset(0, 60));
       await tester.pumpAndSettle();
-      expect(find.byKey(const Key('home-search-field')), findsOneWidget);
+      expect(field.hitTestable(), findsOneWidget);
 
-      await tester.tap(find.byKey(const Key('home-search-field')));
+      await tester.tap(field);
       await tester.pumpAndSettle();
+      expect(find.bySemanticsIdentifier(ScreenAnchor.identifierOf(ScreenIds.search)), findsOneWidget);
       expect(find.byKey(const Key('search-cancel')), findsOneWidget);
 
       await tester.tap(find.byKey(const Key('search-cancel')));
@@ -163,22 +167,34 @@ void main() {
       expect(find.byKey(const Key('search-input')), findsNothing);
     });
 
-    testWidgets('Ctrl+K focuses the search field and typing pushes results with the query', (tester) async {
+    testWidgets('Ctrl+K opens the search screen with its field ready to type in', (tester) async {
       await pumpDemoApp(tester, overrides: [platformLookProvider.overrideWithValue(TargetPlatform.iOS)]);
 
-      expect(find.byKey(const Key('home-search-field')), findsNothing);
       await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
       await tester.sendKeyDownEvent(LogicalKeyboardKey.keyK);
       await tester.sendKeyUpEvent(LogicalKeyboardKey.keyK);
       await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
       await tester.pumpAndSettle();
 
-      expect(find.byKey(const Key('home-search-field')), findsOneWidget);
-      await tester.enterText(find.byKey(const Key('home-search-field')), 'previews');
+      expect(find.byKey(const Key('search-input')), findsOneWidget);
+      await tester.enterText(find.byKey(const Key('search-input')), 'previews');
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('search-item-action:previews')), findsOneWidget);
+    });
+
+    testWidgets('a file at the top of a repository is found by name and opens in the viewer', (tester) async {
+      await pumpDemoApp(tester);
+
+      await tester.tap(find.byKey(const Key('home-search-field')));
+      await tester.pumpAndSettle();
+      await tester.enterText(find.byKey(const Key('search-input')), 'readme');
       await tester.pumpAndSettle();
 
-      expect(find.byKey(const Key('search-input')), findsOneWidget);
-      expect(find.byKey(const Key('search-item-action:previews')), findsOneWidget);
+      final readme = find.byKey(const Key('search-item-file:~/shop-api/README.md'));
+      expect(readme, findsOneWidget);
+      await tester.tap(readme);
+      await tester.pumpAndSettle();
+      expect(find.bySemanticsIdentifier(ScreenAnchor.identifierOf(ScreenIds.fileViewer)), findsOneWidget);
     });
   });
 
@@ -209,15 +225,17 @@ void main() {
       driver.trigger('inbox');
       await tester.pumpAndSettle();
       expect(find.byKey(const Key('inbox-sheet')), findsOneWidget);
-      Navigator.of(tester.element(find.byKey(const Key('inbox-sheet')))).pop();
+      await tester.sendKeyEvent(LogicalKeyboardKey.escape); // closes the sheet, as its swipe down does
       await tester.pumpAndSettle();
+      expect(find.byKey(const Key('inbox-sheet')), findsNothing);
 
       // Trigger New session quick action.
       driver.trigger('new_session');
       await tester.pumpAndSettle();
       expect(find.byKey(const Key('new-session-sheet')), findsOneWidget);
-      Navigator.of(tester.element(find.byKey(const Key('new-session-sheet')))).pop();
+      await tester.sendKeyEvent(LogicalKeyboardKey.escape); // closes the sheet, as its swipe down does
       await tester.pumpAndSettle();
+      expect(find.byKey(const Key('new-session-sheet')), findsNothing);
 
       // Trigger Speak quick action.
       driver.trigger('speak');
@@ -227,6 +245,23 @@ void main() {
       expect(container.read(speakProvider), isA<SpeechRecording>());
       await container.read(speakProvider.notifier).release(discard: true);
       await tester.pumpAndSettle();
+    });
+
+    testWidgets('a /?action= link does the action on home, over no other sheet, and leaves plain home in the address', (
+      tester,
+    ) async {
+      await pumpDemoApp(tester);
+      final container = ProviderScope.containerOf(tester.element(find.byType(MaterialApp)));
+
+      container.read(routerProvider).go('/?action=new_session');
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('new-session-sheet')), findsOneWidget);
+
+      container.read(routerProvider).go('/?action=inbox');
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('inbox-sheet')), findsOneWidget);
+      expect(find.byKey(const Key('new-session-sheet')), findsNothing, reason: 'one sheet at a time');
+      expect(container.read(routerProvider).state.uri.toString(), Routes.sysop);
     });
   });
 }
