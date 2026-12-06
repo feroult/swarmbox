@@ -1217,6 +1217,12 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
+  String get appearanceSystem => 'System';
+
+  @override
+  String get appearanceSystemLine => 'System follows this device\'s dark or light mode.';
+
+  @override
   String get closedTabEnded => 'This session has ended';
 
   @override

@@ -11,7 +11,6 @@ import 'package:swarmbox/core/storage/local_cache.dart';
 import 'package:swarmbox/features/settings/application/theme_flavor.dart';
 import 'package:swarmbox_client/swarmbox_client.dart';
 import 'package:swarmbox_fake/swarmbox_fake.dart';
-import 'package:swarmbox_ui/swarmbox_ui.dart';
 
 /// What the phone keeps on itself: the theme, the boxes it knows and the offline copy of a box, each read back as it
 /// was written, and each written no more than it needs.
@@ -50,18 +49,20 @@ final class _CountingCache implements LocalCacheStore {
 }
 
 void main() {
-  test('the theme chosen is the theme the next launch starts with', () async {
+  test('a new install follows the system; the theme chosen is the theme the next launch starts with', () async {
     final cache = MemoryLocalCacheStore();
     final first = ProviderContainer(overrides: [localCacheStoreProvider.overrideWithValue(cache)]);
-    expect(first.read(themeFlavorProvider), SbFlavor.mocha);
-    first.read(themeFlavorProvider.notifier).set(SbFlavor.latte);
+    first.read(themeChoiceProvider);
+    await pumpEventQueue();
+    expect(first.read(themeChoiceProvider), ThemeChoice.system);
+    first.read(themeChoiceProvider.notifier).set(ThemeChoice.latte);
     await pumpEventQueue();
     first.dispose();
 
     final relaunched = _container([localCacheStoreProvider.overrideWithValue(cache)]);
-    relaunched.read(themeFlavorProvider);
+    relaunched.read(themeChoiceProvider);
     await pumpEventQueue();
-    expect(relaunched.read(themeFlavorProvider), SbFlavor.latte);
+    expect(relaunched.read(themeChoiceProvider), ThemeChoice.latte);
   });
 
   group('the known boxes', () {

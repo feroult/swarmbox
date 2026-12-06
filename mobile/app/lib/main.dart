@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -36,10 +37,29 @@ void main() {
             return link;
           }),
       ],
-      child: const SwarmBoxApp(),
+      child: withTextScale(debugTextScale(query), const SwarmBoxApp()),
     ),
   );
 }
+
+/// A text scale forced by `?textScale=2` (on the web and in debug builds only), so a screenshot can show the app at a
+/// large accessibility size; null when absent or not a positive number.
+double? debugTextScale(Map<String, String> query) {
+  if (!kIsWeb && !kDebugMode) return null;
+  final scale = double.tryParse(query['textScale'] ?? '');
+  return scale != null && scale > 0 ? scale : null;
+}
+
+/// [app] with the platform's text scale replaced by [scale]. It reads the view's MediaQuery (which `runApp`'s View
+/// provides), so it follows the window as it changes size.
+Widget withTextScale(double? scale, Widget app) => scale == null
+    ? app
+    : Builder(
+        builder: (context) => MediaQuery(
+          data: MediaQuery.of(context).copyWith(textScaler: TextScaler.linear(scale)),
+          child: app,
+        ),
+      );
 
 /// The Studio's `/ws/events` the app should read, or null: [define] first, then `?studio=<url>`, then `?studio` alone
 /// for the page's own origin.

@@ -34,6 +34,17 @@ final _models = <String, Map<String, Object?> Function(Map<String, Object?>)>{
   'voice-result': (j) => VoiceResult.fromJson(j).toJson(),
   'send-request': (j) => SendRequest.fromJson(j).toJson(),
   'size-request': (j) => SizeRequest.fromJson(j).toJson(),
+  'file-stat': (j) => FileStat.fromJson(j).toJson(),
+  'file-list': (j) => FileList.fromJson(j).toJson(),
+  'file-text': (j) => FileText.fromJson(j).toJson(),
+  'preview-list': (j) => PreviewList.fromJson(j).toJson(),
+  'usage-report': (j) => UsageReport.fromJson(j).toJson(),
+  'worktree-detail': (j) => WorktreeDetail.fromJson(j).toJson(),
+  'diff': (j) => WorktreeDiff.fromJson(j).toJson(),
+  'push-job': (j) => PushStarted.fromJson(j).toJson(),
+  'worktree-sync-request': (j) => SyncWorktreeRequest.fromJson(j).toJson(),
+  'worktree-sync-result': (j) => SyncWorktreeResult.fromJson(j).toJson(),
+  'worktree-remove-request': (j) => RemoveWorktreeRequest.fromJson(j).toJson(),
 };
 
 /// A JSON value through an encode and decode, so maps and lists compare by value.
@@ -94,6 +105,19 @@ void main() {
 
     test('a frame type it does not know reads as unknown', () {
       expect(ControlFrame.fromJson({'type': 'telepathy', 'level': 9}), const ControlFrame.unknown());
+    });
+
+    test('a file category, a push state or a box language it does not know reads as unknown (1.9)', () {
+      expect(
+        FileStat.fromJson({..._example('file-stat/a-folder.json'), 'category': 'model3d'}).category,
+        FileCategory.unknown,
+      );
+      final job = (_example('push-job/pushed.json')['job']! as Map<String, Object?>);
+      expect(PushJob.fromJson({...job, 'state': 'queued'}).state, PushState.unknown);
+      expect(
+        BoxMeta.fromJson({..._example('meta/box-1.9-in-portuguese.json'), 'ui_language': 'es-ES'}).uiLanguage,
+        UiLanguage.unknown,
+      );
     });
 
     test('a capability it does not know is kept as text', () {

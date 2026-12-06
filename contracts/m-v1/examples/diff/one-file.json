@@ -1,0 +1,10 @@
+{
+  "server_time": "2026-11-30T09:44:10Z",
+  "seq": "e7:10460",
+  "worktree_id": "wt_retry-jitter",
+  "base": "main",
+  "branch": "retry-jitter",
+  "file": "src/payments/retry.py",
+  "text": "diff --git a/src/payments/retry.py b/src/payments/retry.py\nindex 1c2d3e4..5f6a7b8 100644\n--- a/src/payments/retry.py\n+++ b/src/payments/retry.py\n@@ -10,7 +10,9 @@ def backoff(attempt):\n-    return 2 ** attempt\n+    cap = 30.0\n+    delay = min(cap, 0.5 * 2 ** attempt)\n+    return random.uniform(0, delay)\n",
+  "truncated": false
+}

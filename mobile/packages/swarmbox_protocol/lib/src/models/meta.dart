@@ -32,6 +32,9 @@ abstract class BoxMeta with _$BoxMeta {
     /// Absent when the box has no sysop.
     @JsonKey(includeIfNull: false) MetaSysop? sysop,
 
+    /// The Studio's language (1.9), the default of the app's System choice; absent from an older box.
+    @JsonKey(includeIfNull: false, unknownEnumValue: UiLanguage.unknown) UiLanguage? uiLanguage,
+
     /// Absent when nothing is deprecated.
     @JsonKey(includeIfNull: false) List<Deprecation>? deprecations,
   }) = _BoxMeta;
