@@ -1,12 +1,13 @@
-import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:swarmbox/core/connection/demo_link.dart';
+import 'package:swarmbox/core/feedback/haptics.dart';
 import 'package:swarmbox/features/agents/domain/agent_card.dart';
 import 'package:swarmbox_fake/swarmbox_fake.dart';
 import 'package:swarmbox_protocol/swarmbox_protocol.dart' show AgentState, PulseKind;
 
 import '../../support/app_harness.dart';
+import '../../support/fakes.dart';
 
 AgentCard _card(AgentStatus status, {bool stuck = false, bool starting = false, WorkAxis? work}) => AgentCard(
   agentId: 't1',
@@ -99,23 +100,18 @@ void main() {
     expect(find.text('Backoff Cap'), findsWidgets);
   });
 
-  testWidgets('a tab that comes to need you, with the app in front, gives a haptic; going on working does not', (
+  testWidgets('a tab that comes to need you, with the app in front, is felt as a notification; working on is not', (
     tester,
   ) async {
-    final haptics = <Object?>[];
-    tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(SystemChannels.platform, (call) async {
-      if (call.method == 'HapticFeedback.vibrate') haptics.add(call.arguments);
-      return null;
-    });
-    addTearDown(() => tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(SystemChannels.platform, null));
+    final haptics = RecordingHaptics();
     tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
-    final link = await pumpDemoApp(tester);
+    final link = await pumpDemoApp(tester, overrides: [hapticEngineProvider.overrideWithValue(haptics)]);
     link.box.setStatus('t1', AgentState.working, progress: 95);
     await tester.pumpAndSettle();
-    expect(haptics, isEmpty);
+    expect(haptics.played, isEmpty);
     link.box.setStatus('t1', AgentState.error, message: 'tests crashed');
     await tester.pumpAndSettle();
-    expect(haptics, ['HapticFeedbackType.heavyImpact']);
+    expect(haptics.played, [SbHaptic.notify]);
   });
 
   group('a golden per state', () {

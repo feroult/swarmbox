@@ -6,6 +6,7 @@ export 'src/brand/brand.dart';
 export 'src/brand/swarm_cube.dart';
 export 'src/components/decision_block.dart';
 export 'src/components/dock.dart';
+export 'src/components/haptic.dart';
 export 'src/components/hold_button.dart';
 export 'src/components/inline_voice_bar.dart';
 export 'src/components/segmented.dart';

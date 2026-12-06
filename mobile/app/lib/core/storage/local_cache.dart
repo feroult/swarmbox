@@ -69,3 +69,9 @@ String catchUpCacheKey(String boxId) => 'swarmbox.cache.$boxId.catch_up.v1';
 
 /// The app's language chosen in Settings › Language (`system`, `en`, `pt`), kept on this device.
 const localeChoiceKey = 'swarmbox.settings.locale.v1';
+
+/// Settings › Feedback's haptics switch (`on`, `off`), kept on this device.
+const hapticsChoiceKey = 'swarmbox.settings.haptics.v1';
+
+/// Settings › Notifications' per-kind switches (JSON object), kept on this device.
+const notificationsPrefsKey = 'swarmbox.settings.notifications.v1';

@@ -4,6 +4,7 @@ import '../icons/icon.dart';
 import '../sprites/sprite.dart';
 import '../theme/sb_colors.dart';
 import '../theme/sb_theme.dart';
+import 'haptic.dart';
 
 /// The agent a goal will name: the chip in the capsule (design.css `.target`).
 final class SbTarget {
@@ -20,7 +21,8 @@ final class SbTarget {
 /// gives its place to Send. Speak is **held to talk** ([onSpeakStart] on the press, [onSpeakEnd] on the release); a
 /// slide to the left past [discardDistance] arms the discard ([onSpeakSlide]) and the release then discards
 /// ([onSpeakEnd] with `discard: true`). A screen reader activates it with [onSpeak]. A control whose callback is null
-/// is shown disabled.
+/// is shown disabled. With [onHaptic] Speak is felt: [SbHaptic.medium] on the press, [SbHaptic.light] on the release,
+/// and [SbHaptic.selection] each time the slide crosses the discard line.
 class SbDock extends StatefulWidget {
   const SbDock({
     super.key,
@@ -43,7 +45,11 @@ class SbDock extends StatefulWidget {
     this.recording = false,
     this.discardDistance = 72,
     this.speakEnabled = true,
+    this.onHaptic,
   });
+
+  /// Touch feedback for Speak's hold and slide; none without it.
+  final SbHapticCallback? onHaptic;
 
   /// Speak can be used now; disabled it is dimmed, ignores a hold, and a tap still reaches [onSpeak] (to say why).
   final bool speakEnabled;
@@ -103,6 +109,7 @@ class _SbDockState extends State<SbDock> {
     if (!_holdable) return;
     _down = e.position;
     _armed = false;
+    widget.onHaptic?.call(SbHaptic.medium);
     widget.onSpeakStart!();
   }
 
@@ -112,6 +119,7 @@ class _SbDockState extends State<SbDock> {
     final armed = e.position.dx - down.dx < -widget.discardDistance;
     if (armed != _armed) {
       _armed = armed;
+      widget.onHaptic?.call(SbHaptic.selection);
       widget.onSpeakSlide?.call(armed);
     }
   }
@@ -119,6 +127,7 @@ class _SbDockState extends State<SbDock> {
   void _onEnd({required bool cancelled}) {
     if (_down == null) return;
     _down = null;
+    widget.onHaptic?.call(SbHaptic.light);
     widget.onSpeakEnd?.call(discard: cancelled || _armed);
     _armed = false;
   }

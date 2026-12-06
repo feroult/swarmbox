@@ -18,6 +18,7 @@ const _demoDefine = bool.fromEnvironment('SB_DEMO');
 const _studioDefine = String.fromEnvironment('SB_STUDIO');
 
 void main() {
+  WidgetsFlutterBinding.ensureInitialized();
   final query = Uri.base.queryParameters;
   final flavor = flavorFromQuery(query);
   final language = languageFromName(query['lang']); // `?lang=pt` on the web: a preview in that language

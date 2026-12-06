@@ -193,7 +193,9 @@ class FakeBoxServer {
       });
     }
     final command = _commandRoute.firstMatch(path);
-    if (command != null && (request.method == 'POST' || request.method == 'PATCH')) return _command(request, command);
+    if (command != null && (request.method == 'POST' || request.method == 'PATCH' || request.method == 'DELETE')) {
+      return _command(request, command);
+    }
     final screen = _screenRoute.firstMatch(path);
     if (screen != null && request.method == 'GET') return _screen(request, screen.group(1)!);
     final read = _readRoute.firstMatch(path);
@@ -382,8 +384,9 @@ class FakeBoxServer {
     String code, {
     String message = 'refused',
     bool retryable = false,
+    Map<String, Object?>? details,
   }) => _json(request, status, {
-    'error': {'code': code, 'message': message, 'retryable': retryable},
+    'error': {'code': code, 'message': message, 'retryable': retryable, 'details': ?details},
     'server_time': _now,
     'seq': box.snapshot.headSeq.toString(),
   });
@@ -394,7 +397,7 @@ class FakeBoxServer {
   // ---- The commands of 1.3 (contracts/README.md, "Signed commands") ----
 
   static final _commandRoute = RegExp(
-    r'^/m/v1/(sysop/goals|sysop/stop|voice/audio|approvals/([^/]+)|questions/([^/]+)|agents/([^/]+)/(send|summary)|(?<newtab>agents)|agents/(?<tab>[^/]+)/(?<tabact>close|rename|interrupt)|agents/(?<dtab>[^/]+)/dialog/(?<opt>[^/]+)|parked/(?<pin>[^/]+)/wake|worktrees/(?<wt>[^/]+)/(?<wtact>merge|push|sync|remove)|(?<reset>sysop/reset)|(?<config>sysop/config)|(?<transcribe>voice/transcribe))$',
+    r'^/m/v1/(sysop/goals|sysop/stop|voice/audio|approvals/([^/]+)|questions/([^/]+)|agents/([^/]+)/(send|summary)|(?<newtab>agents)|agents/(?<tab>[^/]+)/(?<tabact>close|rename|interrupt)|agents/(?<dtab>[^/]+)/dialog/(?<opt>[^/]+)|parked/(?<pin>[^/]+)/wake|parked/(?<ppin>[^/]+)|(?<prune>previews/prune)|previews/(?<pport>[^/]+)/share|previews/(?<rport>[^/]+)|worktrees/(?<wt>[^/]+)/(?<wtact>merge|push|sync|remove|commit|resolve|queued-merge)|repos/(?<repo>[^/]+)/(?<repoact>main|merge-all)|(?<reset>sysop/reset)|(?<config>sysop/config)|(?<transcribe>voice/transcribe))$',
   );
   static final _screenRoute = RegExp(r'^/m/v1/agents/([^/]+)/screen$');
 
@@ -427,6 +430,7 @@ class FakeBoxServer {
     final pathAndQuery = request.uri.hasQuery ? '${request.uri.path}?${request.uri.query}' : request.uri.path;
     final signature = CommandSignature.parse(request.headers.value(signatureHeader));
     final record = FakeCommand(
+      method: request.method,
       path: request.uri.path,
       query: request.uri.queryParameters,
       body: bytes,
@@ -434,9 +438,15 @@ class FakeBoxServer {
       signature: signature,
     );
     commands.add(record);
-    Future<void> refuse(int status, String code, {String? message, bool retryable = false}) {
+    Future<void> refuse(
+      int status,
+      String code, {
+      String? message,
+      bool retryable = false,
+      Map<String, Object?>? details,
+    }) {
       record.refused = code;
-      return _error(request, status, code, message: message ?? 'refused', retryable: retryable);
+      return _error(request, status, code, message: message ?? 'refused', retryable: retryable, details: details);
     }
 
     final device = _deviceOf(request);
@@ -462,7 +472,9 @@ class FakeBoxServer {
     record.deviceId = device;
 
     final Map<String, Object?> body;
-    if (route.group(1) == 'voice/audio' || route.namedGroup('transcribe') != null) {
+    if (route.group(1) == 'voice/audio' ||
+        route.namedGroup('transcribe') != null ||
+        (bytes.isEmpty && request.method == 'DELETE')) {
       body = const {};
     } else {
       try {
@@ -473,7 +485,7 @@ class FakeBoxServer {
     }
     String? goalId;
     try {
-      final deterministic = _deterministic(route, body, device, signature, record);
+      final deterministic = _deterministic(request.method, route, body, device, signature, record);
       if (deterministic != null) {
         final refusal = deterministic.refusal;
         if (refusal != null) return await refuse(refusal.$1, refusal.$2);
@@ -528,6 +540,7 @@ class FakeBoxServer {
         r.error.code,
         message: r.error.message,
         retryable: r.error.retryable,
+        details: r.error.details,
       );
     }
     return _json(request, 200, {
@@ -538,8 +551,9 @@ class FakeBoxServer {
     });
   }
 
-  /// The commands of 1.7: null when [route] is not one of them.
+  /// The commands of 1.7, 1.9 and 1.10: null when [route] is not one of them.
   _Deterministic? _deterministic(
+    String method,
     RegExpMatch route,
     Map<String, Object?> body,
     String device,
@@ -564,7 +578,12 @@ class FakeBoxServer {
     if (id('tab') case final tab?) {
       switch (route.namedGroup('tabact')) {
         case 'close':
-          box.closeAgent(tab, dropPin: body['drop_pin'] as bool?);
+          final dropPin = body['drop_pin'];
+          final park = body['park'];
+          if ((dropPin != null && dropPin is! bool) || (park != null && park is! bool)) {
+            return _Deterministic.refused(400, 'bad_body');
+          }
+          box.closeAgent(tab, dropPin: dropPin as bool?, park: park as bool?);
         case 'rename':
           final title = body['title'];
           if (title is! String) return _Deterministic.refused(400, 'bad_body');
@@ -591,6 +610,38 @@ class FakeBoxServer {
         'goal_id': null,
       });
     }
+    if (id('ppin') case final pin?) {
+      if (method == 'PATCH') {
+        final title = body['title'];
+        if (title is! String) return _Deterministic.refused(400, 'bad_body');
+        box.renameParked(pin, title);
+        return _Deterministic.answered(ack());
+      }
+      if (method == 'DELETE') {
+        if (body['confirm'] != true) return _Deterministic.refused(400, 'confirm_required');
+        box.forgetParked(pin);
+        return _Deterministic.answered(ack());
+      }
+      return _Deterministic.refused(404, 'not_found');
+    }
+    if (route.namedGroup('prune') != null) {
+      if (method != 'POST') return _Deterministic.refused(404, 'not_found');
+      return _Deterministic.answered(box.prunePreviews().toJson());
+    }
+    if (id('pport') case final rawPort?) {
+      if (method != 'POST') return _Deterministic.refused(404, 'not_found');
+      final port = int.tryParse(rawPort);
+      if (port == null) return _Deterministic.refused(400, 'bad_port');
+      return _Deterministic.answered(box.sharePreview(port).toJson());
+    }
+    if (id('rport') case final rawPort?) {
+      if (method != 'DELETE') return _Deterministic.refused(404, 'not_found');
+      final port = int.tryParse(rawPort);
+      if (port == null) return _Deterministic.refused(400, 'bad_port');
+      final confirm = body['confirm'];
+      if (confirm != null && confirm != true) return _Deterministic.refused(400, 'bad_body');
+      return _Deterministic.answered(box.removePreview(port, confirm: confirm == true).toJson());
+    }
     if (id('wt') case final wt?) {
       switch (route.namedGroup('wtact')) {
         case 'push':
@@ -606,6 +657,25 @@ class FakeBoxServer {
           }
           box.removeWorktree(wt, force: force == true);
           return _Deterministic.answered(ack());
+        case 'commit':
+          if (method != 'POST') return _Deterministic.refused(404, 'not_found');
+          final rawThen = body['then_merge'];
+          if (rawThen != null && rawThen is! Map<String, Object?>) return _Deterministic.refused(400, 'bad_body');
+          final thenMap = rawThen as Map<String, Object?>?;
+          final squash = thenMap?['squash'];
+          final clean = thenMap?['clean'];
+          if ((squash != null && squash is! bool) || (clean != null && clean is! bool)) {
+            return _Deterministic.refused(400, 'bad_body');
+          }
+          return _Deterministic.answered(
+            box.commitWorktree(wt, thenMerge: thenMap != null, squash: squash as bool?, clean: clean as bool?).toJson(),
+          );
+        case 'resolve':
+          if (method != 'POST') return _Deterministic.refused(404, 'not_found');
+          return _Deterministic.answered(box.resolveWorktree(wt).toJson());
+        case 'queued-merge':
+          if (method != 'DELETE') return _Deterministic.refused(404, 'not_found');
+          return _Deterministic.answered(box.cancelQueuedMerge(wt).toJson());
       }
       final r = box.mergeWorktree(wt, squash: body['squash'] as bool?, clean: body['clean'] as bool?);
       return _Deterministic.answered({
@@ -616,6 +686,36 @@ class FakeBoxServer {
         'files': r.files,
         'message': r.message,
       });
+    }
+    if (id('repo') case final repo?) {
+      if (method != 'POST') return _Deterministic.refused(404, 'not_found');
+      if (route.namedGroup('repoact') == 'main') {
+        final rawAction = body['action'];
+        final action = switch (rawAction) {
+          'commit' => RepoMainAction.commit,
+          'verify' => RepoMainAction.verify,
+          'verify_and_push' => RepoMainAction.verifyAndPush,
+          'push' => RepoMainAction.push,
+          'fix_push' => RepoMainAction.fixPush,
+          'undo_merge' => RepoMainAction.undoMerge,
+          _ => null,
+        };
+        if (action == null) return _Deterministic.refused(400, 'bad_body');
+        final confirm = body['confirm'];
+        if (action.destructive && confirm != true) return _Deterministic.refused(400, 'confirm_required');
+        if (confirm != null && confirm != true) return _Deterministic.refused(400, 'bad_body');
+        final started = box.repoMainAction(repo, action, confirm: confirm as bool?);
+        return _Deterministic.answered(started != null ? started.toJson() : ack());
+      }
+      final squash = body['squash'];
+      final clean = body['clean'];
+      if ((squash != null && squash is! bool) || (clean != null && clean is! bool)) {
+        return _Deterministic.refused(400, 'bad_body');
+      }
+      if (body['confirm'] != true) return _Deterministic.refused(400, 'confirm_required');
+      return _Deterministic.answered(
+        box.mergeAllWorktrees(repo, squash: squash as bool?, clean: clean as bool?).toJson(),
+      );
     }
     if (route.namedGroup('reset') != null) {
       box.resetSysop();
@@ -684,8 +784,14 @@ class FakeBoxServer {
     'approval_expired' || 'already_decided' || 'busy_tab' || 'dialog_open' || 'dialog_expired' => 409,
     'push_running' || 'dirty_base' || 'detached_head' || 'no_remote' => 409,
     'dirty_worktree' || 'operation_in_progress' || 'base_missing' || 'unmerged_commits' => 409,
+    'no_main_agent' ||
+    'no_worktree_agent' ||
+    'no_failed_push' ||
+    'nothing_to_commit' ||
+    'nothing_to_resolve' ||
+    'nothing_to_undo' => 409,
     'outside_root' || 'restricted_path' || 'permission_denied' => 403,
-    'not_found' => 404,
+    'not_found' || 'not_shared' => 404,
     'not_text' || 'too_large' => 422,
     'sysop_down' || 'voice_unavailable' || 'unavailable' => 503,
     final c when c.startsWith('no_such_') => 404,
@@ -840,8 +946,16 @@ class FakeBoxServer {
 
 /// A command [FakeBoxServer] was sent: what it was and what the box made of it.
 final class FakeCommand {
-  FakeCommand({required this.path, required this.query, required this.body, required this.contentType, this.signature});
+  FakeCommand({
+    this.method = 'POST',
+    required this.path,
+    required this.query,
+    required this.body,
+    required this.contentType,
+    this.signature,
+  });
 
+  final String method;
   final String path;
   final Map<String, String> query;
   final Uint8List body;
