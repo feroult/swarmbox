@@ -8,7 +8,7 @@
   ["swipe", 195, 650, 195, 250], ["wait", 800], ["shot", "ios-states-mid"],
   ["swipe", 195, 650, 195, 100], ["swipe", 195, 650, 195, 100], ["swipe", 195, 650, 195, 100], ["wait", 1000], ["shot", "ios-states-end"],
   ["size", 390, 1700], ["nav", "?demo=states"], ["wait", 2000], ["shot", "ios-states-tall"],
-  ["tap", 195, 912], ["wait", 1200], ["shot", "ios-stuck-sheet"],
+  ["tap", 195, 912, "the stuck card, on a tall viewport (M63's layout)"], ["wait", 1200], ["shot", "ios-stuck-sheet"],
   ["size", 390, 844], ["platform", "android"],
   ["nav", "?demo"], ["wait", 2000], ["shot", "android-home"],
   ["swipe", 195, 600, 195, 450], ["wait", 800], ["shot", "android-home-scrolling-down"],
