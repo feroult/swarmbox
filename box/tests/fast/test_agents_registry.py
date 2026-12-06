@@ -60,8 +60,12 @@ class World:
         with open(os.path.join(fb, "agent", "agent.conf"), "w") as f:
             f.write('ID=fakebot\nCMD=fbot\nALIASES="fake-bot"\nLABEL="Fake Bot"\n')
 
-    def env(self, home, installed=()):
+    def env(self, home, installed=(), prefs=None):
         os.makedirs(home, exist_ok=True)
+        if prefs is not None:
+            os.makedirs(os.path.join(home, ".config", "swarmbox"), exist_ok=True)
+            with open(os.path.join(home, ".config", "swarmbox", "session-prefs.json"), "w") as f:
+                json.dump(prefs, f)
         for name in installed:
             sub = "current" if name in ("opencode", "fakebot") else "self"
             d = os.path.join(home, ".local", "share", "swarmbox", "addons", name, sub)
@@ -77,7 +81,7 @@ class RegistryVectors(unittest.TestCase):
         self.addCleanup(shutil.rmtree, self.tmp, True)
         self.w = World(self.tmp)
         self.env = self.w.env(os.path.join(self.tmp, "home"))
-        self.homes = [self.w.env(os.path.join(self.tmp, "home-%d" % i), c["installed"]) for i, c in enumerate(VEC["default"])]
+        self.homes = [self.w.env(os.path.join(self.tmp, "home-%d" % i), c["installed"], c.get("prefs")) for i, c in enumerate(VEC["default"])]
 
     def python_results(self):
         out = {"resolve": [A.resolve(n, self.env) for n, _ in VEC["resolve"]],

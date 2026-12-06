@@ -44,7 +44,7 @@ The `swarmbox-tabs` and `swarmbox-sysop` error codes (`docs/design.md` §6, `doc
 
 | Method & path | Maps to (today) | Notes |
 |---|---|---|
-| `GET /meta` | `VERSION`, installed addons, sysop status | `api_version`, `box_version`, `box_id`, `epoch`, `head_seq`, `capabilities: [sysop, voice.box_stt, terminal, push.relay, automations, worktrees, summaries, terminal.size, dialogs, agents.manage, briefing, files, previews, usage, worktrees.detail, worktrees.push, previews.manage, agents.park, worktrees.commit, repos.main, sysop.activity, repos.context, uploads, box.admin]`, `min_app_version`, `sysop` (autonomy; 1.11 adds brain, model, countdown, autoname, autocontext, summaries, brains, models), `ui_language` (1.9) |
+| `GET /meta` | `VERSION`, installed addons, sysop status | `api_version`, `box_version`, `box_id`, `epoch`, `head_seq`, `capabilities: [sysop, voice.box_stt, terminal, push.relay, automations, worktrees, summaries, terminal.size, dialogs, agents.manage, briefing, files, previews, usage, worktrees.detail, worktrees.push, previews.manage, agents.park, worktrees.commit, repos.main, box.settings, terminal.stream, sysop.activity, repos.context, uploads, box.admin]`, `min_app_version`, `sysop` (autonomy; 1.14 adds brain, model, countdown, autoname, autocontext, summaries, brains, models), `ui_language` (1.9) |
 | `POST /pair` | new | device public key, no code (1.8: through Access, or from the box's own host) → device record ([06](06-auth-and-security.md)) |
 | `POST /auth/challenge`, `POST /auth/token` | new | challenge–response with the device key → short-lived access token |
 | `GET /snapshot` | `buildSnapshot` | the stable DTO: `agents`, `folders`, `worktrees`, `sysop` (state, live goal, queue), `pending` (approvals, questions), `automations`, `notes` (names), `head_seq` |
@@ -81,11 +81,12 @@ The `swarmbox-tabs` and `swarmbox-sysop` error codes (`docs/design.md` §6, `doc
 | `PATCH /parked/{pin_id}`, `DELETE /parked/{pin_id}` | `/api/pins/<id>` | 1.10 (`agents.park`), signed, §4.8; rename `{title}`; forget needs `confirm: true` |
 | `POST /worktrees/{id}/commit`, `/resolve`, `DELETE /worktrees/{id}/queued-merge` | `/api/worktrees/commit`, `/resolve-conflict`, `/queued-merge` | 1.10 (`worktrees.commit`), signed, §4.8 |
 | `POST /repos/{repo}/main`, `/merge-all` | `/api/worktrees/main/action`, `/merge-all` | 1.10 (`repos.main`), signed, §4.8; `undo_merge` and merge all need `confirm: true` |
-| `PATCH /sysop/config` | `sysop/config.json` | 1.7 `autonomy`; 1.11 adds `brain`, `model`, `countdown`, `autoname`, `autocontext`, `summaries`, §4.9 |
-| `GET /sysop/events`, `/automations`, `POST /sysop/automations/{id}`, `GET /sysop/notes`, `DELETE /sysop/notes/{name}` | `sysop-store.mjs`, `/api/sysop/automation`, `/note` | 1.11 (`sysop.activity`), §4.9; cancel automation and delete note need `confirm: true` |
-| `GET /repos/{repo}/context`, `POST /repos/{repo}/context/rewrite` | `/api/sysop/context`, `/rewrite` | 1.11 (`repos.context`), §4.9 |
-| `POST /uploads` | `/api/paste-image` | 1.11 (`uploads`), signed, §4.9; returns box path for `POST /agents/{id}/send` `attachments` |
-| `GET /jobs`, `GET /jobs/{id}`, `POST /jobs/{id}/cancel`, `POST /box/restart`, `GET /stacks`, `POST /stacks/project`, `/gc`, `GET /packages`, `/search`, `POST /packages/{name}`, `GET /addons`, `POST /addons/{name}`, `GET /models`, `/search`, `POST /models/{id}`, `/add`, `/engine` | `routes-system.mjs`, `routes-box.mjs`, `jobs.mjs` | 1.11 (`box.admin`), scope `box.admin`, step-up always, §4.9; long writes answer 202 `job` |
+| `GET /box/settings`, `PATCH /box/settings` | `/api/language`, `/api/worktrees/prefs`, `/api/config` | 1.12 (`box.settings`): the languages, the default agent, the worktree mode, read-only facts; `PATCH` signed, §4.9 |
+| `PATCH /sysop/config` | `sysop/config.json` | 1.7 `autonomy`; 1.14 adds `brain`, `model`, `countdown`, `autoname`, `autocontext`, `summaries`, §4.11 |
+| `GET /sysop/events`, `/automations`, `POST /sysop/automations/{id}`, `GET /sysop/notes`, `DELETE /sysop/notes/{name}` | `sysop-store.mjs`, `/api/sysop/automation`, `/note` | 1.14 (`sysop.activity`), §4.11; cancel automation and delete note need `confirm: true` |
+| `GET /repos/{repo}/context`, `POST /repos/{repo}/context/rewrite` | `/api/sysop/context`, `/rewrite` | 1.14 (`repos.context`), §4.11 |
+| `POST /uploads` | `/api/paste-image` | 1.14 (`uploads`), signed, §4.11; returns box path for `POST /agents/{id}/send` `attachments` |
+| `GET /jobs`, `GET /jobs/{id}`, `POST /jobs/{id}/cancel`, `POST /box/restart`, `GET /stacks`, `POST /stacks/project`, `/gc`, `GET /packages`, `/search`, `POST /packages/{name}`, `GET /addons`, `POST /addons/{name}`, `GET /models`, `/search`, `POST /models/{id}`, `/add`, `/engine` | `routes-system.mjs`, `routes-box.mjs`, `jobs.mjs` | 1.14 (`box.admin`), scope `box.admin`, step-up always, §4.11; long writes answer 202 `job` |
 
 ## 4.3 The event stream
 
@@ -144,6 +145,7 @@ Server-Sent Events, with `id: <seq>`, so `Last-Event-ID` resumes). The first fra
 | `worktree.updated`, `worktree.removed` | Worktree DTO / `{worktree_id}` | worktree hub (1.1) |
 | `folder.updated`, `folder.removed` | Folder DTO / `{folder_id}` | the repositories' status and context (1.1) |
 | `parked.updated`, `parked.removed` | Parked DTO / `{pin_id}` | the pins (1.1) |
+| `box.theme` | `{theme}` | the Studio's or the cockpit's theme family changed (`herdr-web-theme`, 1.12) |
 | `box.health` | `{bus, sysop, herdr, voice, disk_low}` | `health` file and supervisors |
 | `device.revoked` | `{device_id}` | the device registry |
 
@@ -316,7 +318,50 @@ same code there; each part has its capability in `/meta`. All are signed command
   it, such as the box's own web port) are 400; `no_such_pin`, `no_such_repo` and `not_shared` are 404. (1.9's worktree
   remove keeps answering `400 bad_body` without its confirm.)
 
-## 4.9 1.11: sysop settings, activity, context, uploads and box administration (2026-12-06)
+## 4.9 1.12: this box's settings (2026-12-06)
+
+The settings of the Studio's Settings that matter on a phone, as one read and one write (capability `box.settings`).
+Administration (jobs, stacks, packages, addons, local models) is 1.14's (§4.11), not this. 1.12 also carries the box's theme
+(`meta.theme`, a `box.theme` event).
+
+| Endpoint | Schema | What it does |
+|---|---|---|
+| `GET /box/settings` | → `box-settings` | the agents' language and the Studio's (`auto`, `en-US`, `pt-BR`), the default agent and the installed ones, the worktree mode (`ask`, `new`, `same`), and the facts: version, commit, image, voice model, counts of packages, local models and addons (each `null` when the box cannot tell) |
+| `PATCH /box/settings` | `box-settings-request` → `box-settings` | changes what it sends (at least one field): signed, scope `agents.manage`, no step-up, audited |
+
+- **The same files as the Studio.** The languages are `language.json` (`agent-language.mjs`), the worktree mode is
+  `worktree-prefs.json` (`ask`, `auto` as `new`, `off` as `same`), so the Studio and the app always agree.
+- **The default agent** is the box's own choice (`default_agent` in `session-prefs.json`): it wins over the host's
+  `AGENT` until changed again, and needs no restart. It must be installed: else `400 unknown_agent`.
+- **Errors:** `400 bad_body` (empty, an unknown field or value), `400 unknown_agent`.
+- **The box's theme** (`meta.theme`, `box.theme`): the family the Studio and the cockpit show (`herdr-web-theme`:
+  `catppuccin`, `purple-glow`, `tokyo-night`, `nord`, `rose-pine`), absent before 1.12. It is read-only on the app: the
+  family is the box's people's choice, and the app's "Same as the box" shows it in the phone's own dark or light mode
+  (each family has both on the app; the Studio's are dark). A change journals one `box.theme` with the new family.
+
+## 4.10 1.13: the terminal, live (2026-12-06)
+
+The tab's terminal as its PTY paints it, for the full-screen terminal (capability `terminal.stream`; 07-terminal §7.2).
+The polled `GET /agents/{id}/screen` stays: the Lens's preview reads it, and the app falls back to it on a box without
+the capability or while the socket is down.
+
+| Endpoint | Schema | What it does |
+|---|---|---|
+| `WS /agents/{id}/terminal/ws` | text frames → `terminal-frame`; binary frames: the output | `hello {agent_id, heartbeat_s}`, then for each hold of this device `replay {cols, rows, alt_screen?}` and the bytes that repaint the history and the screen, then the live bytes; `size {cols, rows}` when the PTY takes another size; `ping`/`pong` both ways |
+
+- **One stream, not two.** The bytes are those of the stream `PUT /agents/{id}/size` opens and holds for this device: the
+  socket attaches nothing of its own, so it never sizes the PTY, and it is quiet while the device holds nothing. Each
+  new hold (the first `PUT`, or one after the hold lapsed) starts with a `replay`: the app starts a fresh terminal of
+  that size. The replay is the box's own picture of the tab (`@xterm/headless`): the scrollback it keeps (200 lines)
+  and the screen in colour, then the cursor.
+- **Raw, kept in memory.** Like the Studio's terminal, the bytes are not through the secrets filter of `/screen`; the
+  token needs `terminal.read`, and the app never writes them to its cache.
+- **Nothing typed goes on it.** Keys and lines stay `POST /agents/{id}/send` (signed, step-up into a blocked agent).
+- **Closes:** `4401` the token ended, `4403` the device was unpaired, `4404` the tab closed, `4408` the phone fell silent
+  or reads too slowly (more than 1 MiB unsent): open it again, which brings a new replay. Refusals before it opens are
+  the REST routes' (`401`, `403 scope_denied`, `404 no_such_agent`).
+
+## 4.11 1.14: sysop settings, activity, context, uploads and box administration (2026-12-06)
 
 The second half of the write audit: sysop settings beyond autonomy, sysop activity (events, automations, notes),
 repository context read and rewrite, file/image uploads for `send`, and box administration (jobs, restart, stacks,
@@ -363,7 +408,7 @@ and a `log_tail` (capped at 8 KiB) so the app can follow it in a dismissible pro
 | `POST /models/add` | `model-add-request` → `job` (202) | adds and downloads a `.gguf` model by `ref` (optional `name`) |
 | `POST /models/engine` | `model-engine-request` → `job` (202) or `ack` | `{action: update|reset, backend?, version?}`; `reset` requires `confirm: true` |
 
-- **Confirms the box enforces.** Every destructive 1.11 write refuses a missing or false `confirm` with `400 confirm_required`:
+- **Confirms the box enforces.** Every destructive 1.14 write refuses a missing or false `confirm` with `400 confirm_required`:
   cancelling an automation, deleting a sysop note, cancelling a job, restarting the box, `stacks/gc`, removing a package,
   removing a local model, and resetting an inference engine.
 - **Errors.** `400 confirm_required`, `bad_body`, `bad_search`, `bad_packages`, `bad_model_ref`, `bad_model_name`,

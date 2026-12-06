@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://swarmbox.dev/contracts/m-v1/sysop-note-list.schema.json",
   "title": "GET /m/v1/sysop/notes",
-  "description": "Notes the sysop keeps across conversations (1.11, capability sysop.activity, scope read; sysop-store.mjs readNotes), sorted by name, capped at 100.",
+  "description": "Notes the sysop keeps across conversations (1.14, capability sysop.activity, scope read; sysop-store.mjs readNotes), sorted by name, capped at 100.",
   "type": "object",
   "allOf": [{ "$ref": "common.schema.json#/$defs/envelope" }],
   "required": ["notes"],

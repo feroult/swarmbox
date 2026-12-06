@@ -9,6 +9,8 @@ import 'package:swarmbox/core/connection/box_link.dart';
 import 'package:swarmbox/core/connection/demo_link.dart';
 import 'package:swarmbox/core/security/step_up.dart';
 import 'package:swarmbox/core/storage/local_cache.dart';
+import 'package:swarmbox/features/onboarding/application/onboarding_provider.dart';
+import 'package:swarmbox/features/onboarding/domain/onboarding.dart';
 import 'package:swarmbox/features/settings/application/theme_flavor.dart';
 import 'package:swarmbox/features/voice/data/microphone.dart';
 import 'package:swarmbox_fake/swarmbox_fake.dart';
@@ -32,6 +34,7 @@ Future<DemoLink> pumpDemoApp(
   Microphone? microphone,
   Locale? locale,
   LocalCacheStore? cache,
+  OnboardingState? onboarding = OnboardingState.done,
   List<Override> overrides = const [],
 }) async {
   final demo = link ?? DemoLink(box: FakeBox.design(clock: () => designMoment));
@@ -42,6 +45,7 @@ Future<DemoLink> pumpDemoApp(
     textScale: textScale,
     locale: locale,
     cache: cache,
+    onboarding: onboarding,
     overrides: [
       boxLinkProvider.overrideWithValue(demo),
       stepUpProvider.overrideWithValue(stepUp ?? FakeStepUp()),
@@ -53,7 +57,8 @@ Future<DemoLink> pumpDemoApp(
 }
 
 /// The whole app with [overrides], on an iPhone 15's screen, still, at the design's moment; in [flavor], or with null
-/// as a new install starts (the theme follows the system).
+/// as a new install starts (the theme follows the system). The welcome and the tips are seen already ([onboarding]),
+/// unless a test passes null: then they are read from [cache], as on a phone.
 Future<void> pumpApp(
   WidgetTester tester, {
   required List<Override> overrides,
@@ -61,6 +66,7 @@ Future<void> pumpApp(
   double textScale = 1,
   Locale? locale,
   LocalCacheStore? cache,
+  OnboardingState? onboarding = OnboardingState.done,
 }) async {
   tester.view
     ..physicalSize = const Size(390 * 3, 844 * 3)
@@ -85,6 +91,7 @@ Future<void> pumpApp(
     ProviderScope(
       overrides: [
         localCacheStoreProvider.overrideWithValue(cache ?? MemoryLocalCacheStore()),
+        if (onboarding != null) initialOnboardingProvider.overrideWithValue(onboarding),
         ...overrides,
         phoneClockProvider.overrideWithValue(() => designMoment),
         initialFlavorProvider.overrideWithValue(flavor),

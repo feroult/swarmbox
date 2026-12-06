@@ -2,14 +2,21 @@ import 'dart:async';
 
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:swarmbox_ui/swarmbox_ui.dart';
 
 import '../../../core/l10n/l10n.dart';
+import '../../../core/layout/adaptive_scaffold.dart';
 import '../../../core/platform/adaptive.dart';
+import '../../../router/routes.dart';
 import '../../common/application/link_actions.dart';
 import '../../common/presentation/back_to_sysop.dart';
+import '../../common/presentation/link_sheet.dart';
+import '../../common/presentation/screen_frame.dart';
 import '../application/file_viewer.dart';
+import '../application/folder_browser.dart';
+import '../domain/csv_table.dart';
 import '../domain/file_doc.dart';
 import 'code_view.dart';
 import 'file_states.dart';
@@ -18,17 +25,21 @@ import 'json_view.dart';
 import 'markdown_view.dart';
 import 'other_file_view.dart';
 import 'table_view.dart';
+import 'web_render_view.dart';
 
 /// A file of the box, pushed over where its path was tapped: the file's name as the title and its folder under it (a
 /// tap on them gives the whole path, to copy), the platform's Share (the file itself, through the system's sheet), and
 /// the renderer's own toggle (source or formatted, wrap). Pull down to read it again. A picture takes the whole screen
 /// instead ([ImageViewer]).
 class FileViewerScreen extends ConsumerStatefulWidget {
-  const FileViewerScreen({super.key, required this.path, this.cwd});
+  const FileViewerScreen({super.key, required this.path, this.cwd, this.siblings});
 
   /// As tapped (`~/…`, `/tmp/…`, a `:12` or `#L12-L30` kept), relative to [cwd] when relative.
   final String path;
   final String? cwd;
+
+  /// A picture's others to swipe between when they are not its folder's: the pictures of the page it was tapped in.
+  final List<String>? siblings;
 
   @override
   ConsumerState<FileViewerScreen> createState() => _FileViewerScreenState();
@@ -46,6 +57,26 @@ class _FileViewerScreenState extends ConsumerState<FileViewerScreen> {
 
   FileRequest get _request => (path: widget.path, cwd: widget.cwd, max: _max);
 
+  /// Opens or closes the whole JSON tree from the app bar.
+  final _folds = JsonFoldController();
+
+  /// The table last read, and the text it was read from: parsed once for the view and the row count.
+  (String?, CsvTable)? _table;
+
+  CsvTable _tableOf(FileDoc doc) {
+    final kept = _table;
+    if (kept != null && identical(kept.$1, doc.text)) return kept.$2;
+    final t = CsvTable.parse(doc.text ?? '', separator: doc.separator);
+    _table = (doc.text, t);
+    return t;
+  }
+
+  @override
+  void dispose() {
+    _folds.dispose();
+    super.dispose();
+  }
+
   Future<void> _refresh() async {
     unawaited(HapticFeedback.lightImpact());
     try {
@@ -54,6 +85,25 @@ class _FileViewerScreenState extends ConsumerState<FileViewerScreen> {
     } on Object {
       // The error is shown in place of the file.
     }
+  }
+
+  /// The path asked for, made whole with [FileViewerScreen.cwd] when it is relative.
+  String get _wanted {
+    final p = widget.path;
+    final cwd = widget.cwd;
+    if (p.startsWith('/') || p.startsWith('~') || cwd == null) return p;
+    return cwd.endsWith('/') ? '$cwd$p' : '$cwd/$p';
+  }
+
+  /// A missing file's folder: the nearest one of its path that the box still lists, pushed in the browser.
+  Future<void> _openFolder() async {
+    final folder = await ref.read(folderFinderProvider).nearest(_wanted);
+    if (!mounted) return;
+    if (folder == null) {
+      sayBriefly(context, context.l10n.viewerProblem(FileProblem.unreachable.name));
+      return;
+    }
+    unawaited(context.push(Routes.filesBrowseAt(folder)));
   }
 
   Future<void> _share(FileDoc doc, BuildContext anchor) async {
@@ -79,7 +129,12 @@ class _FileViewerScreenState extends ConsumerState<FileViewerScreen> {
 
     // A picture: the whole screen, on black, as Photos shows one.
     if (loaded != null && loaded.kind == FileViewKind.image && !doc.isLoading) {
-      return ImageViewer(doc: loaded, onShare: (d, anchor) => unawaited(_share(d, anchor)));
+      return ImageViewer(
+        doc: loaded,
+        siblings: widget.siblings,
+        requested: widget.path,
+        onShare: (d, anchor) => unawaited(_share(d, anchor)),
+      );
     }
 
     // A picture still loading: the black stage already, so the screen does not flash the theme first.
@@ -88,16 +143,31 @@ class _FileViewerScreenState extends ConsumerState<FileViewerScreen> {
     }
 
     final name = loaded?.name ?? _nameOf(widget.path);
-    final dir = loaded?.dir ?? _dirOf(widget.path);
+    var dir = loaded?.dir ?? _dirOf(widget.path);
+    // A table says how many rows it has before its folder.
+    if (loaded != null && loaded.kind == FileViewKind.table && !_source) {
+      final t = _tableOf(loaded);
+      final rows = t.cut
+          ? context.l10n.viewerTableRowsCut(CsvTable.maxRows)
+          : context.l10n.viewerTableRows(t.rows.length);
+      dir = dir.isEmpty ? rows : '$rows · $dir';
+    }
     final Widget body;
     if (doc.hasError) {
       final e = doc.error;
       body = FileProblemView(
         problem: e is FileFailure ? e.problem : FileProblem.other,
         onRetry: () => unawaited(_refresh()),
+        onOpenFolder: () => unawaited(_openFolder()),
+        onAsk: () =>
+            unawaited(tellSysopAbout(context, _wanted, draft: context.l10n.viewerMissingAskDraft(_bare(_wanted)))),
       );
     } else if (loaded == null) {
-      body = const FileSkeleton();
+      body = LoadingSlot(
+        label: context.l10n.viewerLoading,
+        onRetry: () => unawaited(_refresh()),
+        child: const FileSkeleton(),
+      );
     } else {
       body = _renderer(loaded);
     }
@@ -105,7 +175,7 @@ class _FileViewerScreenState extends ConsumerState<FileViewerScreen> {
     return Scaffold(
       key: const Key('file-viewer'),
       backgroundColor: c.background,
-      body: SafeArea(
+      body: AdaptiveSafeArea(
         bottom: false,
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -161,10 +231,22 @@ class _FileViewerScreenState extends ConsumerState<FileViewerScreen> {
       ),
     );
     final hasSource = switch (doc.kind) {
-      FileViewKind.markdown || FileViewKind.json || FileViewKind.table => true,
+      FileViewKind.markdown || FileViewKind.json || FileViewKind.table || FileViewKind.html => true,
       _ => false,
     };
     return [
+      if (doc.kind == FileViewKind.json && !_source)
+        ListenableBuilder(
+          listenable: _folds,
+          builder: (context, _) => _folds.canFold
+              ? button(
+                  const Key('viewer-expand-all'),
+                  _folds.allOpen ? l10n.viewerJsonCollapseAll : l10n.viewerJsonExpandAll,
+                  _folds.allOpen ? Icons.unfold_less_rounded : Icons.unfold_more_rounded,
+                  _folds.toggleAll,
+                )
+              : const SizedBox.shrink(),
+        ),
       if (doc.kind == FileViewKind.code || (hasSource && _source))
         button(
           const Key('viewer-wrap'),
@@ -176,7 +258,9 @@ class _FileViewerScreenState extends ConsumerState<FileViewerScreen> {
       if (hasSource)
         button(
           const Key('viewer-source'),
-          _source ? l10n.viewerShowFormatted : l10n.viewerShowSource,
+          _source
+              ? (doc.kind == FileViewKind.html ? l10n.viewerHtmlShowPage : l10n.viewerShowFormatted)
+              : l10n.viewerShowSource,
           _source ? _formattedIcon(doc.kind) : Icons.code_rounded,
           () => setState(() => _source = !_source),
         ),
@@ -186,6 +270,7 @@ class _FileViewerScreenState extends ConsumerState<FileViewerScreen> {
   static IconData _formattedIcon(FileViewKind kind) => switch (kind) {
     FileViewKind.json => Icons.account_tree_outlined,
     FileViewKind.table => Icons.table_chart_outlined,
+    FileViewKind.html => Icons.language_rounded,
     _ => Icons.article_outlined,
   };
 
@@ -200,8 +285,9 @@ class _FileViewerScreenState extends ConsumerState<FileViewerScreen> {
     );
     return switch (doc.kind) {
       FileViewKind.markdown when !_source => MarkdownView(doc: doc, onLoadMore: more),
-      FileViewKind.json when !_source => JsonView(doc: doc, fallback: source),
-      FileViewKind.table when !_source => TableView(doc: doc),
+      FileViewKind.json when !_source => JsonView(doc: doc, fallback: source, controller: _folds),
+      FileViewKind.table when !_source => TableView(table: _tableOf(doc)),
+      FileViewKind.html when !_source => HtmlFileView(doc: doc),
       FileViewKind.other => OtherFileView(doc: doc, onOpenIn: (anchor) => unawaited(_share(doc, anchor))),
       _ => source,
     };

@@ -19,6 +19,7 @@ final _models = <String, Map<String, Object?> Function(Map<String, Object?>)>{
   'snapshot': (j) => Snapshot.fromJson(j).toJson(),
   'event': (j) => BoxEvent.fromJson(j).toJson(),
   'frame': (j) => ControlFrame.fromJson(j).toJson(),
+  'terminal-frame': (j) => TerminalFrame.fromJson(j).toJson(),
   'pair-offer': (j) => PairOffer.fromJson(j).toJson(),
   'pair-request': (j) => PairRequest.fromJson(j).toJson(),
   'pair-response': (j) => PairResponse.fromJson(j).toJson(),
@@ -56,6 +57,8 @@ final _models = <String, Map<String, Object?> Function(Map<String, Object?>)>{
   'repo-main-request': (j) => RepoMainRequest.fromJson(j).toJson(),
   'merge-all-request': (j) => MergeAllRequest.fromJson(j).toJson(),
   'merge-all-result': (j) => MergeAllResult.fromJson(j).toJson(),
+  'box-settings': (j) => BoxSettings.fromJson(j).toJson(),
+  'box-settings-request': (j) => UpdateBoxSettingsRequest.fromJson(j).toJson(),
   'sysop-config-request': (j) => UpdateSysopConfigRequest.fromJson(j).toJson(),
   'sysop-event-list': (j) => SysopEventList.fromJson(j).toJson(),
   'automation-list': (j) => AutomationList.fromJson(j).toJson(),
@@ -139,8 +142,19 @@ void main() {
       expect(_plain(event.toJson()), _plain(json));
     });
 
+    test('the box\'s theme reads as its family, one it does not know as unknown (1.12)', () {
+      final event = BoxEvent.fromJson(_example('event/28-box.theme.json'));
+      expect(event.data, const EventData.boxTheme(BoxThemeChanged(theme: BoxTheme.rosePine)));
+      expect(BoxMeta.fromJson(_example('meta/box-1.12-with-theme.json')).theme, BoxTheme.nord);
+      expect(
+        BoxMeta.fromJson({..._example('meta/box-1.12-with-theme.json'), 'theme': 'solarized'}).theme,
+        BoxTheme.unknown,
+      );
+    });
+
     test('a frame type it does not know reads as unknown', () {
       expect(ControlFrame.fromJson({'type': 'telepathy', 'level': 9}), const ControlFrame.unknown());
+      expect(TerminalFrame.fromJson({'type': 'telepathy', 'level': 9}), const TerminalFrame.unknown());
     });
 
     test('a file category, a push state or a box language it does not know reads as unknown (1.9)', () {
@@ -272,7 +286,7 @@ void main() {
     expect(result.refused.single.reason, MergeAllReason.unknown);
   });
 
-  test('the writes of 1.11 send confirm only where the box requires it', () {
+  test('the writes of 1.14 send confirm only where the box requires it', () {
     expect(const DeleteSysopNoteRequest().toJson(), {'confirm': true});
     expect(const CancelJobRequest().toJson(), {'confirm': true});
     expect(const RestartBoxRequest().toJson(), {'confirm': true});
@@ -291,13 +305,13 @@ void main() {
     });
   });
 
-  test('1.11 enums it does not know read as unknown', () {
+  test('1.14 enums it does not know read as unknown', () {
     final jobJson = _example('job/running.json');
     final job = jobJson['job']! as Map<String, Object?>;
     expect(AdminJob.fromJson({...job, 'state': 'paused'}).state, JobState.unknown);
     final stackJson = _example('stack-list/ready-with-untrusted.json');
     expect(StackList.fromJson({...stackJson, 'state': 'migrating'}).state, StackState.unknown);
-    final metaJson = _example('meta/box-1.11-with-admin.json');
+    final metaJson = _example('meta/box-1.14-with-admin.json');
     final sysop = metaJson['sysop']! as Map<String, Object?>;
     expect(MetaSysop.fromJson({...sysop, 'summaries': 'digest'}).summaries, SummariesMode.unknown);
   });

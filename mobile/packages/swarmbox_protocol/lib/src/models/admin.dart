@@ -8,10 +8,10 @@ part 'admin.freezed.dart';
 part 'admin.g.dart';
 
 // ---------------------------------------------------------------------------
-// Sysop activity (1.11, capability sysop.activity)
+// Sysop activity (1.14, capability sysop.activity)
 // ---------------------------------------------------------------------------
 
-/// `GET /m/v1/sysop/events` (sysop-event-list.schema.json, 1.11).
+/// `GET /m/v1/sysop/events` (sysop-event-list.schema.json, 1.14).
 @freezed
 abstract class SysopEventList with _$SysopEventList {
   const factory SysopEventList({
@@ -24,7 +24,7 @@ abstract class SysopEventList with _$SysopEventList {
   factory SysopEventList.fromJson(Map<String, Object?> json) => _$SysopEventListFromJson(json);
 }
 
-/// One background event recorded by the sysop (1.11).
+/// One background event recorded by the sysop (1.14).
 @freezed
 abstract class SysopEventItem with _$SysopEventItem {
   const factory SysopEventItem({
@@ -44,7 +44,7 @@ abstract class SysopEventItem with _$SysopEventItem {
   factory SysopEventItem.fromJson(Map<String, Object?> json) => _$SysopEventItemFromJson(json);
 }
 
-/// `GET /m/v1/sysop/automations` (automation-list.schema.json, 1.11).
+/// `GET /m/v1/sysop/automations` (automation-list.schema.json, 1.14).
 @freezed
 abstract class AutomationList with _$AutomationList {
   const factory AutomationList({
@@ -56,7 +56,7 @@ abstract class AutomationList with _$AutomationList {
   factory AutomationList.fromJson(Map<String, Object?> json) => _$AutomationListFromJson(json);
 }
 
-/// One schedule or trigger managed by the sysop (1.11).
+/// One schedule or trigger managed by the sysop (1.14).
 @freezed
 abstract class AutomationItem with _$AutomationItem {
   const factory AutomationItem({
@@ -77,7 +77,7 @@ abstract class AutomationItem with _$AutomationItem {
   factory AutomationItem.fromJson(Map<String, Object?> json) => _$AutomationItemFromJson(json);
 }
 
-/// `POST /m/v1/sysop/automations/{id}` (automation-action-request.schema.json, 1.11).
+/// `POST /m/v1/sysop/automations/{id}` (automation-action-request.schema.json, 1.14).
 @freezed
 abstract class AutomationActionRequest with _$AutomationActionRequest {
   const factory AutomationActionRequest({
@@ -91,7 +91,7 @@ abstract class AutomationActionRequest with _$AutomationActionRequest {
   factory AutomationActionRequest.fromJson(Map<String, Object?> json) => _$AutomationActionRequestFromJson(json);
 }
 
-/// `GET /m/v1/sysop/notes` (sysop-note-list.schema.json, 1.11).
+/// `GET /m/v1/sysop/notes` (sysop-note-list.schema.json, 1.14).
 @freezed
 abstract class SysopNoteList with _$SysopNoteList {
   const factory SysopNoteList({
@@ -103,7 +103,7 @@ abstract class SysopNoteList with _$SysopNoteList {
   factory SysopNoteList.fromJson(Map<String, Object?> json) => _$SysopNoteListFromJson(json);
 }
 
-/// One persistent note kept by the sysop (1.11).
+/// One persistent note kept by the sysop (1.14).
 @freezed
 abstract class SysopNoteItem with _$SysopNoteItem {
   const factory SysopNoteItem({
@@ -115,7 +115,7 @@ abstract class SysopNoteItem with _$SysopNoteItem {
   factory SysopNoteItem.fromJson(Map<String, Object?> json) => _$SysopNoteItemFromJson(json);
 }
 
-/// `DELETE /m/v1/sysop/notes/{name}` (sysop-note-delete-request.schema.json, 1.11): [confirm] is always true.
+/// `DELETE /m/v1/sysop/notes/{name}` (sysop-note-delete-request.schema.json, 1.14): [confirm] is always true.
 @freezed
 abstract class DeleteSysopNoteRequest with _$DeleteSysopNoteRequest {
   const factory DeleteSysopNoteRequest({@Default(true) bool confirm}) = _DeleteSysopNoteRequest;
@@ -124,10 +124,10 @@ abstract class DeleteSysopNoteRequest with _$DeleteSysopNoteRequest {
 }
 
 // ---------------------------------------------------------------------------
-// Repository context (1.11, capability repos.context)
+// Repository context (1.14, capability repos.context)
 // ---------------------------------------------------------------------------
 
-/// `GET /m/v1/repos/{repo}/context` (repo-context.schema.json, 1.11).
+/// `GET /m/v1/repos/{repo}/context` (repo-context.schema.json, 1.14).
 @freezed
 abstract class RepoContextDetail with _$RepoContextDetail {
   const factory RepoContextDetail({
@@ -148,10 +148,10 @@ abstract class RepoContextDetail with _$RepoContextDetail {
 }
 
 // ---------------------------------------------------------------------------
-// Uploads (1.11, capability uploads)
+// Uploads (1.14, capability uploads)
 // ---------------------------------------------------------------------------
 
-/// `POST /m/v1/uploads`'s answer (upload-result.schema.json, 1.11): a box path ready to pass to `send`.
+/// `POST /m/v1/uploads`'s answer (upload-result.schema.json, 1.14): a box path ready to pass to `send`.
 @freezed
 abstract class UploadResult with _$UploadResult {
   const factory UploadResult({
@@ -168,10 +168,10 @@ abstract class UploadResult with _$UploadResult {
 }
 
 // ---------------------------------------------------------------------------
-// Box administration (1.11, capability box.admin, scope box.admin, step-up always)
+// Box administration (1.14, capability box.admin, scope box.admin, step-up always)
 // ---------------------------------------------------------------------------
 
-/// One phase inside an [AdminJob] (job.schema.json, 1.11).
+/// One phase inside an [AdminJob] (job.schema.json, 1.14).
 @freezed
 abstract class JobPhase with _$JobPhase {
   const factory JobPhase({
@@ -182,7 +182,7 @@ abstract class JobPhase with _$JobPhase {
   factory JobPhase.fromJson(Map<String, Object?> json) => _$JobPhaseFromJson(json);
 }
 
-/// A long-running box administration job (job.schema.json, 1.11).
+/// A long-running box administration job (job.schema.json, 1.14).
 @freezed
 abstract class AdminJob with _$AdminJob {
   const factory AdminJob({
@@ -205,7 +205,7 @@ abstract class AdminJob with _$AdminJob {
   factory AdminJob.fromJson(Map<String, Object?> json) => _$AdminJobFromJson(json);
 }
 
-/// `GET /m/v1/jobs/{id}`, `POST /m/v1/jobs/{id}/cancel`, and 202 response of long admin writes (job.schema.json, 1.11).
+/// `GET /m/v1/jobs/{id}`, `POST /m/v1/jobs/{id}/cancel`, and 202 response of long admin writes (job.schema.json, 1.14).
 @freezed
 abstract class JobResponse with _$JobResponse {
   const factory JobResponse({
@@ -218,7 +218,7 @@ abstract class JobResponse with _$JobResponse {
   factory JobResponse.fromJson(Map<String, Object?> json) => _$JobResponseFromJson(json);
 }
 
-/// `GET /m/v1/jobs` (job-list.schema.json, 1.11).
+/// `GET /m/v1/jobs` (job-list.schema.json, 1.14).
 @freezed
 abstract class JobList with _$JobList {
   const factory JobList({
@@ -230,7 +230,7 @@ abstract class JobList with _$JobList {
   factory JobList.fromJson(Map<String, Object?> json) => _$JobListFromJson(json);
 }
 
-/// `POST /m/v1/jobs/{id}/cancel` (job-cancel-request.schema.json, 1.11): [confirm] is always true.
+/// `POST /m/v1/jobs/{id}/cancel` (job-cancel-request.schema.json, 1.14): [confirm] is always true.
 @freezed
 abstract class CancelJobRequest with _$CancelJobRequest {
   const factory CancelJobRequest({@Default(true) bool confirm}) = _CancelJobRequest;
@@ -238,7 +238,7 @@ abstract class CancelJobRequest with _$CancelJobRequest {
   factory CancelJobRequest.fromJson(Map<String, Object?> json) => _$CancelJobRequestFromJson(json);
 }
 
-/// `POST /m/v1/box/restart` (box-restart-request.schema.json, 1.11): [confirm] is always true.
+/// `POST /m/v1/box/restart` (box-restart-request.schema.json, 1.14): [confirm] is always true.
 @freezed
 abstract class RestartBoxRequest with _$RestartBoxRequest {
   const factory RestartBoxRequest({@Default(true) bool confirm}) = _RestartBoxRequest;
@@ -246,7 +246,7 @@ abstract class RestartBoxRequest with _$RestartBoxRequest {
   factory RestartBoxRequest.fromJson(Map<String, Object?> json) => _$RestartBoxRequestFromJson(json);
 }
 
-/// One project known to `swarmbox-stack` (stack-list.schema.json, 1.11).
+/// One project known to `swarmbox-stack` (stack-list.schema.json, 1.14).
 @freezed
 abstract class StackProject with _$StackProject {
   const factory StackProject({
@@ -264,7 +264,7 @@ abstract class StackProject with _$StackProject {
   factory StackProject.fromJson(Map<String, Object?> json) => _$StackProjectFromJson(json);
 }
 
-/// `GET /m/v1/stacks` (stack-list.schema.json, 1.11).
+/// `GET /m/v1/stacks` (stack-list.schema.json, 1.14).
 @freezed
 abstract class StackList with _$StackList {
   const factory StackList({
@@ -283,7 +283,7 @@ abstract class StackList with _$StackList {
   factory StackList.fromJson(Map<String, Object?> json) => _$StackListFromJson(json);
 }
 
-/// `POST /m/v1/stacks/project` (stack-project-request.schema.json, 1.11).
+/// `POST /m/v1/stacks/project` (stack-project-request.schema.json, 1.14).
 @freezed
 abstract class StackProjectRequest with _$StackProjectRequest {
   const factory StackProjectRequest({
@@ -294,7 +294,7 @@ abstract class StackProjectRequest with _$StackProjectRequest {
   factory StackProjectRequest.fromJson(Map<String, Object?> json) => _$StackProjectRequestFromJson(json);
 }
 
-/// `POST /m/v1/stacks/gc` (stack-gc-request.schema.json, 1.11): [confirm] is always true.
+/// `POST /m/v1/stacks/gc` (stack-gc-request.schema.json, 1.14): [confirm] is always true.
 @freezed
 abstract class StackGcRequest with _$StackGcRequest {
   const factory StackGcRequest({@Default(true) bool confirm}) = _StackGcRequest;
@@ -302,7 +302,7 @@ abstract class StackGcRequest with _$StackGcRequest {
   factory StackGcRequest.fromJson(Map<String, Object?> json) => _$StackGcRequestFromJson(json);
 }
 
-/// One installed box-wide nixpkgs package (package-list.schema.json, 1.11).
+/// One installed box-wide nixpkgs package (package-list.schema.json, 1.14).
 @freezed
 abstract class BoxPackage with _$BoxPackage {
   const factory BoxPackage({required String name, String? version, String? description}) = _BoxPackage;
@@ -310,7 +310,7 @@ abstract class BoxPackage with _$BoxPackage {
   factory BoxPackage.fromJson(Map<String, Object?> json) => _$BoxPackageFromJson(json);
 }
 
-/// `GET /m/v1/packages` (package-list.schema.json, 1.11).
+/// `GET /m/v1/packages` (package-list.schema.json, 1.14).
 @freezed
 abstract class PackageList with _$PackageList {
   const factory PackageList({
@@ -325,7 +325,7 @@ abstract class PackageList with _$PackageList {
   factory PackageList.fromJson(Map<String, Object?> json) => _$PackageListFromJson(json);
 }
 
-/// One hit in a nixpkgs package search (package-search-result.schema.json, 1.11).
+/// One hit in a nixpkgs package search (package-search-result.schema.json, 1.14).
 @freezed
 abstract class PackageSearchHit with _$PackageSearchHit {
   const factory PackageSearchHit({
@@ -338,7 +338,7 @@ abstract class PackageSearchHit with _$PackageSearchHit {
   factory PackageSearchHit.fromJson(Map<String, Object?> json) => _$PackageSearchHitFromJson(json);
 }
 
-/// `GET /m/v1/packages/search` (package-search-result.schema.json, 1.11).
+/// `GET /m/v1/packages/search` (package-search-result.schema.json, 1.14).
 @freezed
 abstract class PackageSearchResult with _$PackageSearchResult {
   const factory PackageSearchResult({
@@ -352,7 +352,7 @@ abstract class PackageSearchResult with _$PackageSearchResult {
   factory PackageSearchResult.fromJson(Map<String, Object?> json) => _$PackageSearchResultFromJson(json);
 }
 
-/// `POST /m/v1/packages/{name}` (package-action-request.schema.json, 1.11).
+/// `POST /m/v1/packages/{name}` (package-action-request.schema.json, 1.14).
 @freezed
 abstract class PackageActionRequest with _$PackageActionRequest {
   const factory PackageActionRequest({
@@ -366,7 +366,7 @@ abstract class PackageActionRequest with _$PackageActionRequest {
   factory PackageActionRequest.fromJson(Map<String, Object?> json) => _$PackageActionRequestFromJson(json);
 }
 
-/// One addon available on the box (addon-list.schema.json, 1.11).
+/// One addon available on the box (addon-list.schema.json, 1.14).
 @freezed
 abstract class BoxAddon with _$BoxAddon {
   const factory BoxAddon({
@@ -384,7 +384,7 @@ abstract class BoxAddon with _$BoxAddon {
   factory BoxAddon.fromJson(Map<String, Object?> json) => _$BoxAddonFromJson(json);
 }
 
-/// `GET /m/v1/addons` (addon-list.schema.json, 1.11).
+/// `GET /m/v1/addons` (addon-list.schema.json, 1.14).
 @freezed
 abstract class AddonList with _$AddonList {
   const factory AddonList({
@@ -396,7 +396,7 @@ abstract class AddonList with _$AddonList {
   factory AddonList.fromJson(Map<String, Object?> json) => _$AddonListFromJson(json);
 }
 
-/// `POST /m/v1/addons/{name}` (addon-action-request.schema.json, 1.11).
+/// `POST /m/v1/addons/{name}` (addon-action-request.schema.json, 1.14).
 @freezed
 abstract class AddonActionRequest with _$AddonActionRequest {
   const factory AddonActionRequest({@JsonKey(unknownEnumValue: AddonAction.unknown) required AddonAction action}) =
@@ -405,7 +405,7 @@ abstract class AddonActionRequest with _$AddonActionRequest {
   factory AddonActionRequest.fromJson(Map<String, Object?> json) => _$AddonActionRequestFromJson(json);
 }
 
-/// One local model in the box catalogue (model-list.schema.json, 1.11).
+/// One local model in the box catalogue (model-list.schema.json, 1.14).
 @freezed
 abstract class LocalModel with _$LocalModel {
   const factory LocalModel({
@@ -421,7 +421,7 @@ abstract class LocalModel with _$LocalModel {
   factory LocalModel.fromJson(Map<String, Object?> json) => _$LocalModelFromJson(json);
 }
 
-/// `GET /m/v1/models` (model-list.schema.json, 1.11).
+/// `GET /m/v1/models` (model-list.schema.json, 1.14).
 @freezed
 abstract class ModelList with _$ModelList {
   const factory ModelList({
@@ -441,7 +441,7 @@ abstract class ModelList with _$ModelList {
   factory ModelList.fromJson(Map<String, Object?> json) => _$ModelListFromJson(json);
 }
 
-/// `POST /m/v1/models/{id}` (model-action-request.schema.json, 1.11).
+/// `POST /m/v1/models/{id}` (model-action-request.schema.json, 1.14).
 @freezed
 abstract class ModelActionRequest with _$ModelActionRequest {
   const factory ModelActionRequest({
@@ -455,7 +455,7 @@ abstract class ModelActionRequest with _$ModelActionRequest {
   factory ModelActionRequest.fromJson(Map<String, Object?> json) => _$ModelActionRequestFromJson(json);
 }
 
-/// One Hugging Face repository hit in a local model search (model-search-result.schema.json, 1.11).
+/// One Hugging Face repository hit in a local model search (model-search-result.schema.json, 1.14).
 @freezed
 abstract class ModelSearchHit with _$ModelSearchHit {
   const factory ModelSearchHit({
@@ -470,7 +470,7 @@ abstract class ModelSearchHit with _$ModelSearchHit {
   factory ModelSearchHit.fromJson(Map<String, Object?> json) => _$ModelSearchHitFromJson(json);
 }
 
-/// `GET /m/v1/models/search` (model-search-result.schema.json, 1.11).
+/// `GET /m/v1/models/search` (model-search-result.schema.json, 1.14).
 @freezed
 abstract class ModelSearchResult with _$ModelSearchResult {
   const factory ModelSearchResult({
@@ -483,7 +483,7 @@ abstract class ModelSearchResult with _$ModelSearchResult {
   factory ModelSearchResult.fromJson(Map<String, Object?> json) => _$ModelSearchResultFromJson(json);
 }
 
-/// `POST /m/v1/models/add` (model-add-request.schema.json, 1.11).
+/// `POST /m/v1/models/add` (model-add-request.schema.json, 1.14).
 @freezed
 abstract class ModelAddRequest with _$ModelAddRequest {
   const factory ModelAddRequest({required String ref, @JsonKey(includeIfNull: false) String? name}) = _ModelAddRequest;
@@ -491,7 +491,7 @@ abstract class ModelAddRequest with _$ModelAddRequest {
   factory ModelAddRequest.fromJson(Map<String, Object?> json) => _$ModelAddRequestFromJson(json);
 }
 
-/// `POST /m/v1/models/engine` (model-engine-request.schema.json, 1.11).
+/// `POST /m/v1/models/engine` (model-engine-request.schema.json, 1.14).
 @freezed
 abstract class ModelEngineRequest with _$ModelEngineRequest {
   const factory ModelEngineRequest({

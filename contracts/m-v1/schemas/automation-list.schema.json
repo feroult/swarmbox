@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://swarmbox.dev/contracts/m-v1/automation-list.schema.json",
   "title": "GET /m/v1/sysop/automations",
-  "description": "The schedules and triggers the sysop runs (1.11, capability sysop.activity, scope read), as sysop-store.mjs readAutomations: active, paused and recently ended (last 6 hours), active first, capped at 50.",
+  "description": "The schedules and triggers the sysop runs (1.14, capability sysop.activity, scope read), as sysop-store.mjs readAutomations: active, paused and recently ended (last 6 hours), active first, capped at 50.",
   "type": "object",
   "allOf": [{ "$ref": "common.schema.json#/$defs/envelope" }],
   "required": ["automations"],

@@ -202,6 +202,20 @@ enum UiLanguage {
   unknown,
 }
 
+/// A theme family of the Studio and the cockpit (common.schema.json `theme`, 1.12): what the box's people chose to look
+/// at; the app shows it in the phone's own dark or light mode.
+enum BoxTheme {
+  catppuccin,
+  @JsonValue('purple-glow')
+  purpleGlow,
+  @JsonValue('tokyo-night')
+  tokyoNight,
+  nord,
+  @JsonValue('rose-pine')
+  rosePine,
+  unknown,
+}
+
 /// An action on a repository's main checkout (repo-main-request.schema.json `action`, 1.10).
 enum RepoMainAction {
   commit,
@@ -233,19 +247,29 @@ enum MergeAllReason {
   unknown,
 }
 
-/// Whether the sysop writes per-turn summaries (sysop.schema.json `summaries_mode`, 1.11).
+/// Where a new session in a repository works (box-settings.schema.json `worktree_mode`, 1.12): ask each time, in a
+/// new worktree, or in the same folder.
+enum WorktreeMode {
+  ask,
+  @JsonValue('new')
+  newWorktree,
+  @JsonValue('same')
+  sameFolder,
+  unknown,
+}
+/// Whether the sysop writes per-turn summaries (sysop.schema.json `summaries_mode`, 1.14).
 enum SummariesMode { auto, on, off, unknown }
 
-/// What kind of background event the sysop recorded (sysop-event-list.schema.json `kind`, 1.11).
+/// What kind of background event the sysop recorded (sysop-event-list.schema.json `kind`, 1.14).
 enum SysopEventKind { autoname, autocontext, notify, automation, other, unknown }
 
-/// A sysop automation's trigger mechanism (automation-list.schema.json `kind`, 1.11).
+/// A sysop automation's trigger mechanism (automation-list.schema.json `kind`, 1.14).
 enum AutomationKind { schedule, trigger, unknown }
 
-/// A sysop automation's lifecycle state (automation-list.schema.json `state`, 1.11).
+/// A sysop automation's lifecycle state (automation-list.schema.json `state`, 1.14).
 enum AutomationState { active, paused, ended, unknown }
 
-/// An action on a sysop automation (automation-action-request.schema.json `action`, 1.11).
+/// An action on a sysop automation (automation-action-request.schema.json `action`, 1.14).
 enum AutomationAction {
   pause,
   resume,
@@ -256,13 +280,13 @@ enum AutomationAction {
   bool get destructive => this == cancel;
 }
 
-/// The state of a box administration job (job.schema.json `state`, 1.11).
+/// The state of a box administration job (job.schema.json `state`, 1.14).
 enum JobState { running, ok, failed, cancelled, unknown }
 
-/// The state of one phase inside a box administration job (job.schema.json `phases[].state`, 1.11).
+/// The state of one phase inside a box administration job (job.schema.json `phases[].state`, 1.14).
 enum JobPhaseState { pending, running, ok, failed, skipped, unknown }
 
-/// The overall state of the box's Nix/devenv stack (stack-list.schema.json `state`, 1.11).
+/// The overall state of the box's Nix/devenv stack (stack-list.schema.json `state`, 1.14).
 enum StackState {
   ready,
   @JsonValue('not_set_up')
@@ -272,10 +296,10 @@ enum StackState {
   unknown,
 }
 
-/// An action on a project's stack (stack-project-request.schema.json `action`, 1.11).
+/// An action on a project's stack (stack-project-request.schema.json `action`, 1.14).
 enum StackProjectAction { trust, build, unknown }
 
-/// An action on a box-wide nixpkgs package (package-action-request.schema.json `action`, 1.11).
+/// An action on a box-wide nixpkgs package (package-action-request.schema.json `action`, 1.14).
 enum PackageAction {
   add,
   remove,
@@ -284,10 +308,10 @@ enum PackageAction {
   bool get destructive => this == remove;
 }
 
-/// An action on a box addon (addon-action-request.schema.json `action`, 1.11).
+/// An action on a box addon (addon-action-request.schema.json `action`, 1.14).
 enum AddonAction { enable, disable, unknown }
 
-/// An action on a local model (model-action-request.schema.json `action`, 1.11).
+/// An action on a local model (model-action-request.schema.json `action`, 1.14).
 enum ModelAction {
   load,
   unload,
@@ -300,7 +324,7 @@ enum ModelAction {
   bool get destructive => this == remove;
 }
 
-/// An action on a local inference engine (model-engine-request.schema.json `action`, 1.11).
+/// An action on a local inference engine (model-engine-request.schema.json `action`, 1.14).
 enum ModelEngineAction {
   update,
   reset,
@@ -309,5 +333,5 @@ enum ModelEngineAction {
   bool get destructive => this == reset;
 }
 
-/// A local inference engine backend (model-engine-request.schema.json `backend`, 1.11).
+/// A local inference engine backend (model-engine-request.schema.json `backend`, 1.14).
 enum ModelEngineBackend { llamacpp, basalt, unknown }

@@ -1,0 +1,63 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://swarmbox.dev/contracts/m-v1/box-settings.schema.json",
+  "title": "GET /m/v1/box/settings, and PATCH's answer",
+  "description": "This box's settings that matter on a phone (1.12, capability box.settings): the two languages of the Studio's Settings > Language, the agent a new session starts with, where a new session works, and read-only facts about the box. Scope read; PATCH /box/settings (a box-settings-request) answers the settings as they are after it. Administration (jobs, stacks, packages, addons, models) is not here.",
+  "type": "object",
+  "allOf": [{ "$ref": "common.schema.json#/$defs/envelope" }],
+  "required": ["agent_language", "ui_language", "default_agent", "agents", "worktree_mode", "facts"],
+  "properties": {
+    "server_time": true,
+    "seq": true,
+    "agent_language": {
+      "description": "The language the box writes to agents in (its prompts, the sysop's words to them): auto is the same as the interface's.",
+      "$ref": "#/$defs/language"
+    },
+    "ui_language": {
+      "description": "The Studio's words (meta.ui_language): auto lets each device show its own language.",
+      "$ref": "#/$defs/language"
+    },
+    "default_agent": {
+      "description": "The id of the agent a new session starts with (one of agents); null when the box has none installed.",
+      "anyOf": [{ "$ref": "#/$defs/agent_id" }, { "type": "null" }]
+    },
+    "agents": {
+      "description": "The agents installed in the box, the choices of default_agent, the default first.",
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["id", "name"],
+        "properties": {
+          "id": { "$ref": "#/$defs/agent_id" },
+          "name": { "description": "What the Studio calls it (Claude Code).", "type": "string", "minLength": 1, "maxLength": 64 }
+        },
+        "additionalProperties": false
+      }
+    },
+    "worktree_mode": {
+      "description": "Where a new session in a repository works: ask each time, in a new worktree, or in the same folder (the Studio's worktree preference ask, auto, off).",
+      "$ref": "#/$defs/worktree_mode"
+    },
+    "facts": {
+      "description": "Read-only facts, each null when the box cannot tell.",
+      "type": "object",
+      "required": ["version", "commit", "image", "voice_model", "packages", "local_models", "addons"],
+      "properties": {
+        "version": { "description": "The box's VERSION.", "type": "string", "minLength": 1 },
+        "commit": { "description": "The commit the image was built from (a -dirty suffix: uncommitted changes).", "anyOf": [{ "type": "string", "minLength": 1, "maxLength": 80 }, { "type": "null" }] },
+        "image": { "description": "The image the box runs, as the warden names it.", "anyOf": [{ "type": "string", "minLength": 1, "maxLength": 256 }, { "type": "null" }] },
+        "voice_model": { "description": "The speech-to-text model of the voice addon (auto, small…); null without it.", "anyOf": [{ "type": "string", "minLength": 1, "maxLength": 128 }, { "type": "null" }] },
+        "packages": { "description": "Packages installed for the whole box.", "anyOf": [{ "type": "integer", "minimum": 0 }, { "type": "null" }] },
+        "local_models": { "description": "Local models downloaded; null without the local-models addon.", "anyOf": [{ "type": "integer", "minimum": 0 }, { "type": "null" }] },
+        "addons": { "description": "Addons installed.", "anyOf": [{ "type": "integer", "minimum": 0 }, { "type": "null" }] }
+      },
+      "additionalProperties": false
+    }
+  },
+  "additionalProperties": false,
+  "$defs": {
+    "language": { "enum": ["auto", "en-US", "pt-BR"] },
+    "agent_id": { "type": "string", "pattern": "^[a-z0-9][a-z0-9-]{0,31}$" },
+    "worktree_mode": { "enum": ["ask", "new", "same"] }
+  }
+}

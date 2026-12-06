@@ -24,6 +24,51 @@ final folderProvider = FutureProvider.autoDispose.family<Folder, String>((ref, p
   });
 }, retry: (_, _) => null);
 
+/// Finds where a missing file's folder is now (the viewer's "Open its folder").
+final folderFinderProvider = Provider<FolderFinder>(FolderFinder.new);
+
+class FolderFinder {
+  FolderFinder(this._ref);
+
+  final Ref _ref;
+
+  /// The nearest folder of [path] (a missing file's, `~/…` or `/…`, a `:12` or `#L12-L30` kept) that the box still
+  /// lists: its own folder, else the one above, up to `~` or `/`. Null when none answers (the box out of reach).
+  Future<String?> nearest(String path) async {
+    final link = _ref.read(boxLinkProvider);
+    if (link == null) return null;
+    for (final dir in parentsOf(path)) {
+      try {
+        return (await link.fileList(dir)).path;
+      } on Object {
+        // Not there (or not readable): the one above.
+      }
+    }
+    return null;
+  }
+}
+
+/// The folders above [path], nearest first, ending at its root (`~` or `/`): `~/a/b.md` → `~/a`, `~`.
+@visibleForTesting
+List<String> parentsOf(String path) {
+  var p = path.replaceFirst(RegExp(r'(#L\d+(-L?\d+)?|:\d+(:\d+)?)$', caseSensitive: false), '');
+  while (p.length > 1 && p.endsWith('/')) {
+    p = p.substring(0, p.length - 1);
+  }
+  final out = <String>[];
+  while (true) {
+    final cut = p.lastIndexOf('/');
+    if (cut < 0) {
+      if (p != '~') out.add('~');
+      break;
+    }
+    p = cut == 0 ? '/' : p.substring(0, cut);
+    out.add(p);
+    if (p == '/' || p == '~') break;
+  }
+  return out;
+}
+
 FolderItem _item(FileEntry e) {
   final kind = _kindOf(e);
   return FolderItem(
@@ -70,6 +115,8 @@ class FolderViewNotifier extends Notifier<FolderView> {
 
   void toggleLayout() =>
       state = state.copyWith(layout: state.layout == FolderLayout.list ? FolderLayout.grid : FolderLayout.list);
+
+  void showAs(FolderLayout layout) => state = state.copyWith(layout: layout);
 
   void sortBy(FolderSort sort) => state = state.copyWith(sort: sort);
 

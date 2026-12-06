@@ -46,10 +46,20 @@ class FakeBox {
     final meta = BoxMeta.fromJson(_shifted(example('meta/box-with-sysop.json'), shift)! as Map<String, Object?>);
     return FakeBox(
       snapshot: snapshot.copyWith(agents: [for (final a in snapshot.agents) _designSummary(a)]),
-      // The demo box sums up its tabs (sysop-first-design), serves briefings, the reads of 1.9 and the writes of 1.10.
+      // The demo box sums up its tabs (sysop-first-design), serves briefings, the reads of 1.9, the writes of 1.10 and
+      // the box settings of 1.12 and the live terminal of 1.13; it shows the Studio's default theme family (1.12).
       meta: meta.copyWith(
-        apiVersion: '1.10',
-        capabilities: {...meta.capabilities, 'summaries', 'briefing', ...readsOf19, ...writesOf110},
+        apiVersion: '1.13',
+        theme: BoxTheme.catppuccin,
+        capabilities: {
+          ...meta.capabilities,
+          'summaries',
+          'briefing',
+          ...readsOf19,
+          ...writesOf110,
+          ...settingsOf112,
+          ...streamOf113,
+        },
       ),
       clock: now,
     );
@@ -109,6 +119,12 @@ class FakeBox {
   /// The capabilities of the writes of 1.10 (04 §4.8).
   static const writesOf110 = {'previews.manage', 'agents.park', 'worktrees.commit', 'repos.main'};
 
+  /// The capability of the box settings of 1.12 (04 §4.9).
+  static const settingsOf112 = {'box.settings'};
+
+  /// The live terminal of 1.13 (`WS /agents/{id}/terminal/ws`; DemoTerminal paints it).
+  static const streamOf113 = {'terminal.stream'};
+
   /// One of the contract's valid examples, by its path under contracts/m-v1/examples.
   static Map<String, Object?> example(String path) {
     final text = contractExamples[path];
@@ -123,7 +139,7 @@ class FakeBox {
   final Duration commitMergeDelay;
 
   Snapshot _snapshot;
-  final BoxMeta _meta;
+  BoxMeta _meta;
   final DateTime Function() _clock;
   final List<BoxEvent> _journal = [];
   final StreamController<BoxEvent> _live = StreamController<BoxEvent>.broadcast(sync: true);
@@ -353,6 +369,13 @@ class FakeBox {
   }
 
   // ---- What the box does (the script) ----
+
+  /// The box's people choose another theme family in the Studio or the cockpit (1.12): meta says it from now, and a
+  /// `box.theme` tells the followers.
+  BoxEvent setTheme(BoxTheme theme) {
+    _meta = _meta.copyWith(theme: theme);
+    return emit(EventData.boxTheme(BoxThemeChanged(theme: theme)));
+  }
 
   Agent agent(String agentId) => _snapshot.agents.singleWhere(
     (a) => a.agentId == agentId,
@@ -625,7 +648,8 @@ class FakeBox {
   /// their `sig`.
   AgentScreen screen(String agentId, {int lines = 80}) {
     final a = agent(agentId);
-    final all = _screenLines(a);
+    // An agent's earlier turns stay in its scrollback, above what it shows now (a shell starts clean).
+    final all = [if (a.kind != AgentKind.shell) ..._earlierTurns, ..._screenLines(a)];
     final shown = all.length > lines ? all.sublist(all.length - lines) : all;
     final sig = [
       1,
@@ -640,6 +664,31 @@ class FakeBox {
       altScreen: false,
     );
   }
+
+  /// What an agent of the demo did before its current step: the terminal's scrollback.
+  static const _earlierTurns = [
+    '> look at how the client retries today and plan the change',
+    '',
+    "● I'll read the client and its tests first.",
+    '',
+    '● Search(pattern: "retry", path: "src")',
+    '  ⎿ Found 4 files',
+    '',
+    '● Read(src/client.py)',
+    '  ⎿ Read 212 lines',
+    '',
+    '● The retries sleep a fixed second and never give up. The plan:',
+    '  1. exponential backoff with jitter',
+    '  2. a cap on the delay and on the attempts',
+    '  3. tests for both',
+    '',
+    '● Update(src/client.py)',
+    '  ⎿ Updated src/client.py with 18 additions and 4 removals',
+    '',
+    '● Bash(git diff --stat)',
+    '  ⎿ 2 files changed, 41 insertions(+), 6 deletions(-)',
+    '',
+  ];
 
   static List<String> _screenLines(Agent a) => switch (a.state) {
     AgentState.blocked => [
@@ -686,6 +735,19 @@ class FakeBox {
     final folder = cwd == null
         ? _snapshot.folders.firstOrNull
         : _snapshot.folders.where((f) => f.path == cwd).firstOrNull ?? _snapshot.folders.firstOrNull;
+    // As the box: with no choice made and the box set to ask, an agent where one already works in the main checkout
+    // is refused, for the person to choose.
+    if (agentKind != AgentKind.shell &&
+        worktreeChoice == null &&
+        folder != null &&
+        folder.git &&
+        boxSettings().worktreeMode == WorktreeMode.ask &&
+        _snapshot.agents.any((a) => a.folderId == folder.folderId && a.kind != AgentKind.shell && a.worktree == null)) {
+      throw FakeBoxRefusal(
+        'worktree_collision',
+        '${folder.name} already has an active agent on ${folder.branch ?? 'main'}',
+      );
+    }
     final highest = _snapshot.agents.fold<int>(0, (m, a) {
       final n = int.tryParse(a.agentId.substring(1), radix: 36) ?? 0;
       return n > m ? n : m;
@@ -805,10 +867,8 @@ class FakeBox {
   /// Merges a pending worktree (`POST /worktrees/{id}/merge`): clean, it is removed; with a conflict it stays and the
   /// result says so (the repository is left as it was).
   MergeWorktreeResult mergeWorktree(String worktreeId, {bool? squash, bool? clean}) {
-    final w = _snapshot.worktrees.firstWhere(
-      (w) => w.worktreeId == worktreeId,
-      orElse: () => throw FakeBoxRefusal('no_such_worktree', 'no worktree $worktreeId'),
-    );
+    final w = _snapshot.worktrees.where((w) => w.worktreeId == worktreeId).firstOrNull;
+    if (w == null) return _mergeTabWorktree(worktreeId, clean: clean ?? false);
     if (!w.canMerge || w.conflicts > 0) {
       return MergeWorktreeResult(
         serverTime: _clock(),
@@ -824,6 +884,47 @@ class FakeBox {
       EventData.worktreeRemoved(WorktreeRef(worktreeId: worktreeId)),
       origin: const EventOrigin(source: OriginSource.app, deviceId: 'd_demo'),
     );
+    // A tab still on its branch keeps seeing it, landed; [clean] removes it and closes those tabs too.
+    _landed.add(worktreeId);
+    if (clean ?? false) {
+      _removedWorktrees.add(worktreeId);
+      for (final a in [..._snapshot.agents.where((a) => a.folderId == w.folderId)]) {
+        if (a.worktree?.branch == w.branch) closeTab(a.agentId);
+      }
+    }
+    return MergeWorktreeResult(serverTime: _clock(), seq: _snapshot.headSeq, ok: true, merged: true, conflict: false);
+  }
+
+  /// Merges a worktree a tab works in (not one of the snapshot's): a conflict when its story has one; else its commits
+  /// land in the base (the repository's ahead grows), and [clean] removes it and closes its tabs.
+  MergeWorktreeResult _mergeTabWorktree(String worktreeId, {required bool clean}) {
+    final w = _worktree(worktreeId);
+    if (!w.canMerge) {
+      return MergeWorktreeResult(
+        serverTime: _clock(),
+        seq: _snapshot.headSeq,
+        ok: false,
+        merged: false,
+        conflict: true,
+        files: w.story.conflictFiles,
+        message: '${w.story.conflictFiles.length} file(s) conflict with ${w.base}',
+      );
+    }
+    final commits = w.ahead;
+    _landed.add(w.id);
+    final folder = _snapshot.folders.where((f) => f.folderId == w.folder.folderId).firstOrNull;
+    if (folder != null && commits > 0) {
+      emit(
+        EventData.folderUpdated(folder.copyWith(ahead: (folder.ahead ?? 0) + commits)),
+        origin: const EventOrigin(source: OriginSource.app, deviceId: 'd_demo'),
+      );
+    }
+    if (clean) {
+      _removedWorktrees.add(w.id);
+      for (final a in [..._snapshot.agents.where((a) => a.folderId == w.folder.folderId)]) {
+        if (a.worktree?.branch == w.branch) closeTab(a.agentId);
+      }
+    }
     return MergeWorktreeResult(serverTime: _clock(), seq: _snapshot.headSeq, ok: true, merged: true, conflict: false);
   }
 
@@ -872,6 +973,9 @@ class FakeBox {
   final Map<String, int> _committedUncommitted = {};
   final Map<String, Timer> _queuedMerges = {};
   final Set<String> _removedWorktrees = {};
+
+  /// Tab worktrees merged into their base: nothing ahead any more.
+  final Set<String> _landed = {};
   List<Preview>? _previews;
   var _closed = false;
 
@@ -1001,10 +1105,14 @@ class FakeBox {
     return _previews = [...list.previews];
   }
 
-  /// What the agents spent in [period] (`GET /usage`), from a ledger of 40 days that is the same at each reload.
+  /// Whether [usage] reads its ledger of 40 days, or an empty one (nothing ran yet: `?demo=empty`, the tests of it).
+  bool hasUsage = true;
+
+  /// What the agents spent in [period] (`GET /usage`), from a ledger of 40 days that is the same at each reload; all
+  /// zeros without [hasUsage].
   UsageReport usage({UsagePeriod period = UsagePeriod.week}) {
     if (period == UsagePeriod.unknown) throw FakeBoxRefusal('bad_request', 'period is 24h, 7d, 30d or all');
-    return _usageReport(_clock(), _snapshot.headSeq, period);
+    return _usageReport(_clock(), _snapshot.headSeq, period, ledger: hasUsage);
   }
 
   /// A worktree in full (`GET /worktrees/{id}`): one of the snapshot's, or one a tab works in (`wt_<branch>`).
@@ -1012,7 +1120,7 @@ class FakeBox {
     final w = _worktree(worktreeId);
     _settlePush(w.folder.folderId);
     final folder = _snapshot.folders.firstWhere((f) => f.folderId == w.folder.folderId);
-    final story = w.story;
+    final story = _landed.contains(w.id) ? const _DemoBranch(commits: [], files: []) : w.story;
     final files = [
       for (final f in story.files)
         ChangedFile(
@@ -1063,8 +1171,9 @@ class FakeBox {
   WorktreeDiff worktreeDiff(String worktreeId, {String? file}) {
     final w = _worktree(worktreeId);
     final files = [
-      for (final f in w.story.files)
-        if (file == null || f.$1 == file) f,
+      if (!_landed.contains(w.id))
+        for (final f in w.story.files)
+          if (file == null || f.$1 == file) f,
     ];
     if (file != null && files.isEmpty) throw FakeBoxRefusal('not_found', '$file did not change');
     final text = StringBuffer();
@@ -1250,6 +1359,59 @@ class FakeBox {
       return false;
     });
     return PreviewRemoveResult(serverTime: _clock(), seq: _snapshot.headSeq, ok: true, removed: removed);
+  }
+
+  /// The box's settings (`GET /box/settings`, 1.12): the contract's example box, its interface left to each device.
+  BoxSettings boxSettings() {
+    // The demo's agents are all installed (its cards show each of them), the example's two first.
+    final s = _boxSettings ??= () {
+      final ex = BoxSettings.fromJson(example('box-settings/a-box-in-portuguese.json'));
+      return ex.copyWith(
+        uiLanguage: UiLanguage.auto,
+        agents: [
+          ...ex.agents,
+          for (final (id, name) in const [('agy', 'Antigravity'), ('opencode', 'OpenCode')])
+            if (!ex.agents.any((a) => a.id == id)) BoxAgent(id: id, name: name),
+        ],
+      );
+    }();
+    // the facts say the version the box's meta does
+    return s.copyWith(
+      serverTime: _clock(),
+      seq: _snapshot.headSeq,
+      facts: s.facts.copyWith(version: _meta.boxVersion),
+    );
+  }
+
+  BoxSettings? _boxSettings;
+
+  /// Changes some of the box's settings (`PATCH /box/settings`, 1.12) and answers them as they are after it.
+  BoxSettings updateBoxSettings(UpdateBoxSettingsRequest r) {
+    final cur = boxSettings();
+    final unknownValue =
+        r.agentLanguage == UiLanguage.unknown ||
+        r.uiLanguage == UiLanguage.unknown ||
+        r.worktreeMode == WorktreeMode.unknown;
+    if (r == const UpdateBoxSettingsRequest() || unknownValue) {
+      throw FakeBoxRefusal(
+        'bad_body',
+        'box settings take some of agent_language, ui_language, default_agent, worktree_mode',
+      );
+    }
+    final agent = r.defaultAgent;
+    if (agent != null && !cur.agents.any((a) => a.id == agent)) {
+      throw FakeBoxRefusal('unknown_agent', '$agent is not an agent installed in this box');
+    }
+    _boxSettings = cur.copyWith(
+      agentLanguage: r.agentLanguage ?? cur.agentLanguage,
+      uiLanguage: r.uiLanguage ?? cur.uiLanguage,
+      worktreeMode: r.worktreeMode ?? cur.worktreeMode,
+      defaultAgent: agent ?? cur.defaultAgent,
+      agents: agent == null
+          ? cur.agents
+          : [...cur.agents.where((a) => a.id == agent), ...cur.agents.where((a) => a.id != agent)],
+    );
+    return boxSettings();
   }
 
   /// Renames a parked session (`PATCH /parked/{pin_id}`): 1 to 60 characters.

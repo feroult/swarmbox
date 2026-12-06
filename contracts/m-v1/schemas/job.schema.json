@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://swarmbox.dev/contracts/m-v1/job.schema.json",
   "title": "GET /m/v1/jobs/{id} (and long-write 202 response)",
-  "description": "A long-running box administration job (1.11, capability box.admin, scope box.admin, step-up always; modelled on jobs.mjs). Returned with 202 Accepted by long writes (restart, stack trust/build/gc, package add/remove, addon enable/disable, model load/add/remove/engine update), with 200 by GET /jobs/{id} and POST /jobs/{id}/cancel. Refused: 404 job_lost; 409 job_busy (details.job carries the running job), job_not_cancellable.",
+  "description": "A long-running box administration job (1.14, capability box.admin, scope box.admin, step-up always; modelled on jobs.mjs). Returned with 202 Accepted by long writes (restart, stack trust/build/gc, package add/remove, addon enable/disable, model load/add/remove/engine update), with 200 by GET /jobs/{id} and POST /jobs/{id}/cancel. Refused: 404 job_lost; 409 job_busy (details.job carries the running job), job_not_cancellable.",
   "type": "object",
   "allOf": [{ "$ref": "common.schema.json#/$defs/envelope" }],
   "required": ["ok", "job"],

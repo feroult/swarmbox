@@ -48,7 +48,7 @@
       "$ref": "common.schema.json#/$defs/seq"
     },
     "capabilities": {
-      "description": "What this box can do. The app hides what is missing; a half-built part ships behind its capability (swarm-plan). 1.10 adds previews.manage, agents.park, worktrees.commit, repos.main. 1.11 adds sysop.activity (events, automations, notes), repos.context (read and rewrite), uploads (images and files for send) and box.admin (jobs, restart, stacks, packages, addons, local models; scope box.admin, step-up always).",
+      "description": "What this box can do. The app hides what is missing; a half-built part ships behind its capability (swarm-plan). 1.10 adds the writes: previews.manage (share, stop sharing, prune), agents.park (park on close, rename and forget a parked session), worktrees.commit (commit, resolve with its agent, cancel a queued merge), repos.main (the main checkout's actions, merge all). 1.12 adds box.settings (GET and PATCH /box/settings: the languages, the default agent, the worktree mode, read-only facts). 1.13 adds terminal.stream (WS /agents/{id}/terminal/ws: the tab's terminal live, as its PTY paints it). 1.14 adds sysop.activity (events, automations, notes), repos.context (read and rewrite), uploads (images and files for send) and box.admin (jobs, restart, stacks, packages, addons, local models; scope box.admin, step-up always).",
       "type": "array",
       "uniqueItems": true,
       "items": {
@@ -74,6 +74,8 @@
           "agents.park",
           "worktrees.commit",
           "repos.main",
+          "box.settings",
+          "terminal.stream",
           "sysop.activity",
           "repos.context",
           "uploads",
@@ -87,7 +89,7 @@
       "pattern": "^[0-9]+\\.[0-9]+\\.[0-9]+$"
     },
     "sysop": {
-      "description": "Facts and editable settings of the sysop, when the box has one. 1.11 adds brain, model, countdown, autoname, autocontext, summaries and the brains and models the box offers.",
+      "description": "Facts and editable settings of the sysop, when the box has one. 1.14 adds brain, model, countdown, autoname, autocontext, summaries and the brains and models the box offers.",
       "type": "object",
       "required": [
         "autonomy"
@@ -97,36 +99,36 @@
           "$ref": "sysop.schema.json#/$defs/autonomy"
         },
         "brain": {
-          "description": "Active sysop brain id, or auto (1.11).",
+          "description": "Active sysop brain id, or auto (1.14).",
           "type": "string",
           "minLength": 1,
           "maxLength": 64
         },
         "model": {
-          "description": "Active sysop model id, or auto (1.11).",
+          "description": "Active sysop model id, or auto (1.14).",
           "type": "string",
           "minLength": 1,
           "maxLength": 128
         },
         "countdown": {
-          "description": "Seconds before a countdown action runs (0-30, 1.11).",
+          "description": "Seconds before a countdown action runs (0-30, 1.14).",
           "type": "integer",
           "minimum": 0,
           "maximum": 30
         },
         "autoname": {
-          "description": "Whether the sysop names sessions automatically (1.11).",
+          "description": "Whether the sysop names sessions automatically (1.14).",
           "type": "boolean"
         },
         "autocontext": {
-          "description": "Whether the sysop writes repository context automatically (1.11).",
+          "description": "Whether the sysop writes repository context automatically (1.14).",
           "type": "boolean"
         },
         "summaries": {
           "$ref": "sysop.schema.json#/$defs/summaries_mode"
         },
         "brains": {
-          "description": "The brains this box offers, auto first (1.11).",
+          "description": "The brains this box offers, auto first (1.14).",
           "type": "array",
           "uniqueItems": true,
           "items": {
@@ -136,7 +138,7 @@
           }
         },
         "models": {
-          "description": "The models this box offers for the sysop, auto first (1.11).",
+          "description": "The models this box offers for the sysop, auto first (1.14).",
           "type": "array",
           "uniqueItems": true,
           "items": {
@@ -155,6 +157,10 @@
         "en-US",
         "pt-BR"
       ]
+    },
+    "theme": {
+      "description": "The theme family the box's people chose for the Studio and the cockpit (1.12): the app's \"Same as the box\" choice shows it; a box.theme event tells a change. Absent before 1.12.",
+      "$ref": "common.schema.json#/$defs/theme"
     },
     "deprecations": {
       "description": "Fields on their way out: a field is never repurposed, and a removal is announced here first (04 §4.5).",

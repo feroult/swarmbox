@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://swarmbox.dev/contracts/m-v1/stack-list.schema.json",
   "title": "GET /m/v1/stacks",
-  "description": "Nix/devenv stack state and known projects (1.11, capability box.admin, scope box.admin, step-up always; routes-system.mjs /api/stacks). Paths use ~ for the box user's home.",
+  "description": "Nix/devenv stack state and known projects (1.14, capability box.admin, scope box.admin, step-up always; routes-system.mjs /api/stacks). Paths use ~ for the box user's home.",
   "type": "object",
   "allOf": [{ "$ref": "common.schema.json#/$defs/envelope" }],
   "required": ["available", "state", "nix_version", "store_used_bytes", "store_free_bytes", "reclaimable_bytes", "projects", "running_job"],

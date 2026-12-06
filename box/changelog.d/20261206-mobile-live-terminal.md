@@ -1,0 +1,1 @@
+- Added: the app's full-screen terminal is live: the box streams the tab's terminal as it is painted (`WS /m/v1/agents/{id}/terminal/ws`, m-v1 1.13), with its scrollback, instead of a screen read every second.
