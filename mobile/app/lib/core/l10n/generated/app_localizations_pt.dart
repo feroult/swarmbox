@@ -4391,6 +4391,114 @@ class AppLocalizationsPt extends AppLocalizations {
   String get edgeFadeScrollsSideways => 'Rola para os lados';
 
   @override
+  String get settingsSysopHead => 'SYSOP';
+
+  @override
+  String get sysopBrain => 'Cérebro';
+
+  @override
+  String get sysopModel => 'Modelo';
+
+  @override
+  String get sysopCountdown => 'Contagem antes de agir';
+
+  @override
+  String get sysopSummaries => 'Resumos';
+
+  @override
+  String get sysopAutomatic => 'Automático';
+
+  @override
+  String get sysopBrainCustom => 'Comando próprio';
+
+  @override
+  String get sysopBrainLocal => 'Modelo local';
+
+  @override
+  String get sysopBrainAutoDetail => 'A box escolhe um agente instalado';
+
+  @override
+  String get sysopBrainCustomDetail => 'Definido na box como comando; escolha outro para trocar';
+
+  @override
+  String get sysopBrainFoot =>
+      'O agente com que o sysop pensa. Fica na box, para todos os aparelhos; vale a partir do próximo objetivo do sysop.';
+
+  @override
+  String get sysopModelFoot =>
+      'O modelo que o cérebro usa; Automático deixa o cérebro escolher. Vale a partir do próximo objetivo do sysop.';
+
+  @override
+  String get sysopCountdownFoot =>
+      'Antes de uma ação que faz sozinho, o sysop conta, e você pode impedir. As ações que ele pergunta esperam por você.';
+
+  @override
+  String get sysopSummariesFoot => 'A linha curta sob cada agente na Home, escrita pelo sysop.';
+
+  @override
+  String get sysopCountdownNone => 'Na hora';
+
+  @override
+  String sysopCountdownSeconds(String seconds) {
+    return '$seconds s';
+  }
+
+  @override
+  String get sysopCountdown0 => 'Age assim que decide, sem tempo para impedir';
+
+  @override
+  String get sysopCountdown2 => 'Uma olhada, para pegar um deslize';
+
+  @override
+  String get sysopCountdown4 => 'Tempo para ler o que vai fazer';
+
+  @override
+  String get sysopCountdown8 => 'Tempo para ler e impedir';
+
+  @override
+  String get sysopCountdown15 => 'Tempo para pensar';
+
+  @override
+  String get sysopCountdownOnBox => 'Definido na box';
+
+  @override
+  String get sysopSummariesAlways => 'Sempre';
+
+  @override
+  String get sysopSummariesNever => 'Nunca';
+
+  @override
+  String get sysopSummariesAutoDetail => 'Enquanto um aparelho acompanha a box';
+
+  @override
+  String get sysopSummariesAlwaysDetail => 'Mesmo sem ninguém acompanhando; usa mais o cérebro';
+
+  @override
+  String get sysopSummariesNeverDetail => 'Os cartões mostram o título do próprio agente';
+
+  @override
+  String get sysopAutoname => 'Nomear sessões automaticamente';
+
+  @override
+  String get sysopAutonameFoot => 'O sysop dá a cada sessão nova um nome curto a partir do que ela faz.';
+
+  @override
+  String get sysopAutocontext => 'Escrever o contexto dos repos';
+
+  @override
+  String get sysopAutocontextFoot =>
+      'O sysop mantém o contexto de cada repositório em dia enquanto os agentes trabalham nele.';
+
+  @override
+  String get sysopSettingsFoot => 'Ficam na box, para todos os aparelhos.';
+
+  @override
+  String get sysopSettingsWhere => 'Mudam na box; este aparelho só mostra.';
+
+  @override
+  String get sysopSettingsNone => 'A box não oferece opções.';
+
+  @override
   String get repoContextTitle => 'Contexto';
 
   @override

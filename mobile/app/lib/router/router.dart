@@ -33,6 +33,8 @@ import '../features/settings/presentation/autonomy_screen.dart';
 import '../features/settings/presentation/box_setting_screen.dart';
 import '../features/settings/presentation/language_screen.dart';
 import '../features/settings/presentation/settings_screen.dart';
+import '../features/settings/presentation/sysop_choice_screen.dart';
+import '../features/settings/presentation/sysop_words.dart';
 import '../features/settings/presentation/theme_family_screen.dart';
 import '../features/sysop/presentation/sysop_chat_screen.dart';
 import '../features/usage/presentation/usage_breakdown_screen.dart';
@@ -112,6 +114,15 @@ final routerProvider = Provider<GoRouter>((ref) {
               GoRoute(
                 path: Routes.autonomy.substring(1),
                 builder: (context, state) => const ScreenAnchor(ScreenIds.autonomy, child: AutonomyScreen()),
+              ),
+              GoRoute(
+                path: Routes.sysopSettingPattern.substring(1),
+                builder: (context, state) {
+                  final kind = SysopChoiceKind.values.asNameMap()[state.pathParameters['kind']];
+                  return kind == null
+                      ? NotFoundScreen(location: state.uri.toString())
+                      : ScreenAnchor(ScreenIds.sysopSetting, child: SysopChoiceScreen(kind: kind));
+                },
               ),
               GoRoute(
                 path: Routes.box.substring(1),

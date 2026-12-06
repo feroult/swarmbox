@@ -151,6 +151,9 @@ class StudioLink implements BoxLink {
   Future<void> updateSysopConfig(Autonomy autonomy) async => _readOnly();
 
   @override
+  Future<void> updateSysopSettings(UpdateSysopConfigRequest request) async => _readOnly();
+
+  @override
   Future<VoiceTranscriptResult> transcribeVoice(Uint8List wav, {String? agentHint}) async => _readOnly();
 
   @override
