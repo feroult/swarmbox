@@ -33,6 +33,15 @@ void main() {
     expect(script.beats, 12);
   });
 
+  test('the sysop answers a goal from the app on the next beat, naming the tabs', () {
+    final box = FakeBox.design();
+    final goal = box.sendGoal('what is everyone doing?');
+    DemoScript(box).beat();
+    final ended = box.snapshot.sysop!.goals.singleWhere((g) => g.goalId == goal.goalId);
+    expect(ended.state, GoalState.done);
+    expect(ended.reply, contains('**Auth Retry Fix** (t1)'));
+  });
+
   test('without its tab it does nothing', () {
     final box = FakeBox.design()..closeTab('t1');
     expect(DemoScript(box).beat(), isEmpty);

@@ -2262,6 +2262,214 @@
   "@viewerLoading": {
     "description": "Read by screen readers while the viewer's placeholder shows."
   },
+  "repoHeadContext": "{state, select, ready{ready · {age}} writing{writing} stuck{no answer} other{failed}}",
+  "@repoHeadContext": {
+    "description": "The sysop's context of a repository, in its group's head, after the book icon: ready with how long ago it was written (2h), or its state.",
+    "placeholders": {
+      "state": {
+        "type": "String"
+      },
+      "age": {
+        "type": "String"
+      }
+    }
+  },
+  "repoHeadToPush": "{count} to push",
+  "@repoHeadToPush": {
+    "description": "A repository's commits of its main branch not on its upstream, in its group's head after an up arrow.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "repoHeadChanged": "{count} changed",
+  "@repoHeadChanged": {
+    "description": "A repository's changes not committed in its main checkout, in its group's head after a dot.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "repoHeadAgents": "{count, plural, =1{1 agent} other{{count} agents}}",
+  "@repoHeadAgents": {
+    "description": "How many agents a folded repository group holds, in its head.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "repoHeadHint": "Shows its status and actions",
+  "@repoHeadHint": {
+    "description": "What a tap on a repository's group head does, for screen readers."
+  },
+  "repoFold": "Agents of {name}",
+  "@repoFold": {
+    "description": "The chevron that shows or hides a repository's agents, for screen readers (they also say expanded or collapsed).",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "repoSpokenContext": "{state, select, ready{context ready} writing{context being written} stuck{context writing, no answer} other{context failed}}",
+  "@repoSpokenContext": {
+    "description": "The sysop's context of a repository, as screen readers say it in the group head's sentence.",
+    "placeholders": {
+      "state": {
+        "type": "String"
+      }
+    }
+  },
+  "repoSpokenWrittenNow": "written just now",
+  "@repoSpokenWrittenNow": {
+    "description": "After 'context ready', for screen readers."
+  },
+  "repoSpokenWrittenMinutes": "{n, plural, =1{written 1 minute ago} other{written {n} minutes ago}}",
+  "@repoSpokenWrittenMinutes": {
+    "description": "After 'context ready', for screen readers.",
+    "placeholders": {
+      "n": {
+        "type": "int"
+      }
+    }
+  },
+  "repoSpokenWrittenHours": "{n, plural, =1{written 1 hour ago} other{written {n} hours ago}}",
+  "@repoSpokenWrittenHours": {
+    "description": "After 'context ready', for screen readers.",
+    "placeholders": {
+      "n": {
+        "type": "int"
+      }
+    }
+  },
+  "repoSpokenWrittenDays": "{n, plural, =1{written 1 day ago} other{written {n} days ago}}",
+  "@repoSpokenWrittenDays": {
+    "description": "After 'context ready', for screen readers.",
+    "placeholders": {
+      "n": {
+        "type": "int"
+      }
+    }
+  },
+  "repoSpokenToPush": "{count, plural, =1{1 commit to push} other{{count} commits to push}}",
+  "@repoSpokenToPush": {
+    "description": "Commits of a repository's main branch not on its upstream, for screen readers.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "repoSpokenBehind": "{count, plural, =1{1 commit behind its upstream} other{{count} commits behind its upstream}}",
+  "@repoSpokenBehind": {
+    "description": "Commits of the upstream the main branch does not have, for screen readers.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "repoSpokenChanged": "{count, plural, =1{1 uncommitted change} other{{count} uncommitted changes}}",
+  "@repoSpokenChanged": {
+    "description": "Changes not committed in a repository's main checkout, for screen readers.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "repoSheetStatus": "STATUS",
+  "@repoSheetStatus": {
+    "description": "The repository sheet's first section: its main branch and its context."
+  },
+  "repoSheetBehind": "{count} behind",
+  "@repoSheetBehind": {
+    "description": "Commits of the upstream the main branch does not have, on the main branch's row of the repository sheet.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "repoSheetUpToDate": "up to date",
+  "@repoSheetUpToDate": {
+    "description": "The main branch's row of the repository sheet when nothing is to push, pull or commit."
+  },
+  "repoSheetTracks": "tracks {upstream}",
+  "@repoSheetTracks": {
+    "description": "Under the main branch's name in the repository sheet: its upstream (origin/main).",
+    "placeholders": {
+      "upstream": {
+        "type": "String"
+      }
+    }
+  },
+  "repoSheetNoUpstream": "no upstream",
+  "@repoSheetNoUpstream": {
+    "description": "Under the main branch's name in the repository sheet, when it has no upstream."
+  },
+  "repoSheetContext": "Repository context",
+  "@repoSheetContext": {
+    "description": "The repository sheet's row of the sysop's context of the repository (what new sessions start with)."
+  },
+  "repoSheetNewAgent": "New agent here",
+  "@repoSheetNewAgent": {
+    "description": "The repository sheet's action that opens New agent in this repository."
+  },
+  "repoSheetBrowse": "Browse files",
+  "@repoSheetBrowse": {
+    "description": "The repository sheet's action that opens the repository's folder in the file browser."
+  },
+  "repoSheetMergeAll": "Merge all with the sysop",
+  "@repoSheetMergeAll": {
+    "description": "The repository sheet's action that asks the sysop to merge every worktree that waits."
+  },
+  "repoSheetWaiting": "{count, plural, =1{1 worktree waits} other{{count} worktrees wait}}",
+  "@repoSheetWaiting": {
+    "description": "Under Merge all in the repository sheet.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "repoMergeAllTitle": "Merge every worktree of {repo}?",
+  "@repoMergeAllTitle": {
+    "description": "Title of the confirm before asking the sysop to merge all of a repository's worktrees.",
+    "placeholders": {
+      "repo": {
+        "type": "String"
+      }
+    }
+  },
+  "repoMergeAllBody": "The sysop merges {branches}, one at a time, each into its base, and asks you when one conflicts.",
+  "@repoMergeAllBody": {
+    "description": "Body of the confirm before Merge all: the branches, comma-separated.",
+    "placeholders": {
+      "branches": {
+        "type": "String"
+      }
+    }
+  },
+  "repoMergeAllConfirm": "Ask the sysop",
+  "@repoMergeAllConfirm": {
+    "description": "The confirm's button that sends Merge all to the sysop."
+  },
+  "repoMergeAllGoal": "Merge every worktree of {repo} that waits ({branches}) into its base, one at a time. Stop and ask me if one conflicts.",
+  "@repoMergeAllGoal": {
+    "description": "The goal Merge all sends to the sysop, in the app's language (the sysop answers in it).",
+    "placeholders": {
+      "repo": {
+        "type": "String"
+      },
+      "branches": {
+        "type": "String"
+      }
+    }
+  },
   "agentActionRename": "Rename",
   "@agentActionRename": {
     "description": "An action on an agent's tab: rename it (context sheet, rename sheet's button)."
@@ -2359,6 +2567,130 @@
   "agentRenameHint": "Tab name",
   "@agentRenameHint": {
     "description": "The rename field's hint when empty."
+  },
+  "folderHome": "Home",
+  "@folderHome": {
+    "description": "The home folder's name in the folder browser's title and breadcrumbs."
+  },
+  "folderItems": "{count, plural, =0{empty} =1{1 item} other{{count} items}}",
+  "@folderItems": {
+    "description": "Beside a folder's name: how many entries it shows.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "folderShowGrid": "Show as grid",
+  "@folderShowGrid": {
+    "description": "The folder browser's layout button, while it shows rows."
+  },
+  "folderShowList": "Show as list",
+  "@folderShowList": {
+    "description": "The folder browser's layout button, while it shows tiles."
+  },
+  "folderSortBy": "Sort by",
+  "@folderSortBy": {
+    "description": "Read by screen readers for the folder browser's order control."
+  },
+  "folderSortName": "Name",
+  "@folderSortName": {
+    "description": "A folder's entries ordered by name."
+  },
+  "folderSortDate": "Date",
+  "@folderSortDate": {
+    "description": "A folder's entries ordered by date changed, newest first."
+  },
+  "folderHidden": "Hidden files",
+  "@folderHidden": {
+    "description": "The toggle that shows or hides dot files (.env, .github) in the folder browser."
+  },
+  "folderShowHidden": "Show hidden files",
+  "@folderShowHidden": {
+    "description": "The button of a folder that holds only hidden files."
+  },
+  "folderEmpty": "This folder is empty",
+  "@folderEmpty": {
+    "description": "In place of the entries of an empty folder."
+  },
+  "folderOnlyHidden": "Only hidden files here",
+  "@folderOnlyHidden": {
+    "description": "In place of the entries of a folder whose entries are all hidden."
+  },
+  "folderActions": "Actions",
+  "@folderActions": {
+    "description": "Read by screen readers: what a long press on a folder entry does."
+  },
+  "folderTruncated": "Showing the first {count}",
+  "@folderTruncated": {
+    "description": "Under a folder's entries when the box listed only the first ones.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "folderOmitted": "{count} more not listed",
+  "@folderOmitted": {
+    "description": "After folderTruncated: how many entries were left out.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "folderOmittedAtLeast": "more than {count} not listed",
+  "@folderOmittedAtLeast": {
+    "description": "After folderTruncated, when the box stopped counting.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "folderProblem": "{problem, select, notFound{This folder is not there anymore} outsideRoot{This folder is outside the folders the box shares} restricted{The box never shows this folder} unsupported{This box does not show files yet} unreachable{The box cannot be reached} other{The folder could not be read}}",
+  "@folderProblem": {
+    "description": "In place of a folder's entries when they could not be read.",
+    "placeholders": {
+      "problem": {
+        "type": "String"
+      }
+    }
+  },
+  "folderLoading": "Loading the folder",
+  "@folderLoading": {
+    "description": "Read by screen readers while the folder's placeholder shows."
+  },
+  "lensFiles": "Files",
+  "@lensFiles": {
+    "description": "The agent actions entry (Lens and home long press) that opens the agent's folder in the folder browser."
+  },
+  "tabRefOpen": "{name}, open its tab",
+  "@tabRefOpen": {
+    "description": "Screen reader label of a tab chip in the sysop's words or a summary; a tap opens the tab's Lens.",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "tabRefClosed": "{name}, closed",
+  "@tabRefClosed": {
+    "description": "Screen reader label of a dimmed chip of a tab the box has closed; a tap still opens its Lens.",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "tabRefGone": "{name}, a tab no longer open",
+  "@tabRefGone": {
+    "description": "Screen reader label of a dimmed chip of a tab the app never saw (closed before); not tappable.",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
   },
   "feedbackSection": "FEEDBACK",
   "@feedbackSection": {

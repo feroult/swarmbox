@@ -23,7 +23,9 @@ Future<TestLink> _openLens(WidgetTester tester, String agentId, {TestLink? link,
 }
 
 String _plain(WidgetTester tester, Key key) {
-  final text = tester.widget<Text>(find.byKey(key));
+  final text = tester.widget<Text>(
+    find.descendant(of: find.byKey(key), matching: find.byType(Text), matchRoot: true).first,
+  );
   return text.data ?? text.textSpan?.toPlainText() ?? '';
 }
 

@@ -65,7 +65,17 @@ void main() {
 
   test('a folder lists its folders first, then its files by name', () {
     final names = [for (final e in box.fileList('~/shop-api').entries) e.name];
-    expect(names, ['.worktrees', 'data', 'docs', 'src', 'tests', 'openapi.json', 'pyproject.toml', 'README.md']);
+    expect(names, [
+      '.worktrees',
+      'data',
+      'docs',
+      'src',
+      'tests',
+      '.gitignore',
+      'openapi.json',
+      'pyproject.toml',
+      'README.md',
+    ]);
   });
 
   test('a worktree shows its repository\'s files under its own path', () {

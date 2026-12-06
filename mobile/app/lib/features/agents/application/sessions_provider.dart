@@ -66,6 +66,9 @@ final sessionsProvider = Provider<Sessions?>((ref) {
         contextAge: f.context?.writtenAt == null ? null : now.difference(f.context!.writtenAt!),
         ahead: f.ahead,
         uncommitted: f.uncommitted,
+        branch: f.branch,
+        behind: f.behind,
+        upstream: f.upstream,
       ),
     );
   }

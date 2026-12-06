@@ -52,6 +52,9 @@ final class SessionGroup {
     this.contextAge,
     this.ahead,
     this.uncommitted,
+    this.branch,
+    this.behind,
+    this.upstream,
   });
 
   final String folderId;
@@ -76,6 +79,11 @@ final class SessionGroup {
 
   /// Changes not committed (●).
   final int? uncommitted;
+
+  /// The main checkout's branch, and its upstream with the commits it has that the branch has not ([behind]).
+  final String? branch;
+  final int? behind;
+  final String? upstream;
 }
 
 /// A session the box can wake (design.css `.srow.parked`).
