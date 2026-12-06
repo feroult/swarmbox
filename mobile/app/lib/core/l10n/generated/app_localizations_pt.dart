@@ -2851,4 +2851,457 @@ class AppLocalizationsPt extends AppLocalizations {
   String shortcutsTerminalNote(String command) {
     return 'No terminal, toda tecla vai para o programa, inclusive Esc e Ctrl. Os atalhos com $command continuam valendo lá.';
   }
+
+  @override
+  String wtAhead(int count) {
+    return '$count à frente';
+  }
+
+  @override
+  String wtBehind(int count) {
+    return '$count atrás';
+  }
+
+  @override
+  String wtChanged(int count) {
+    String _temp0 = intl.Intl.pluralLogic(count, locale: localeName, other: '$count alterados', one: '1 alterado');
+    return '$_temp0';
+  }
+
+  @override
+  String get wtConflictChip => 'conflito';
+
+  @override
+  String wtLandedChip(String base) {
+    return 'já em $base';
+  }
+
+  @override
+  String wtDetached(String head) {
+    return 'desanexada em $head';
+  }
+
+  @override
+  String get wtCommits => 'Commits';
+
+  @override
+  String wtCommitsMore(int shown, int total) {
+    return '$shown de $total commits mostrados';
+  }
+
+  @override
+  String get wtNoCommits => 'Ainda sem commits próprios';
+
+  @override
+  String wtCommitSpoken(String subject, String sha, String author, String when) {
+    return '$subject, commit $sha de $author, $when';
+  }
+
+  @override
+  String wtFilesHead(int added, int deleted) {
+    return 'Arquivos alterados · +$added −$deleted';
+  }
+
+  @override
+  String wtFilesMore(int shown, int total) {
+    return '$shown de $total arquivos mostrados';
+  }
+
+  @override
+  String wtNoFiles(String base) {
+    return 'Nenhuma mudança em relação a $base';
+  }
+
+  @override
+  String wtUncommittedNote(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count arquivos ainda sem commit: o merge traz só os commits.',
+      one: '1 arquivo ainda sem commit: o merge traz só os commits.',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String wtFileSpoken(String path, String change, int added, int deleted) {
+    String _temp0 = intl.Intl.selectLogic(change, {
+      'added': 'adicionado',
+      'modified': 'modificado',
+      'deleted': 'apagado',
+      'renamed': 'renomeado',
+      'copied': 'copiado',
+      'typeChanged': 'tipo alterado',
+      'other': 'alterado',
+    });
+    return '$path, $_temp0, $added linhas adicionadas, $deleted removidas';
+  }
+
+  @override
+  String get wtMain => 'Checkout principal';
+
+  @override
+  String wtMainToPush(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count commits para enviar',
+      one: '1 commit para enviar',
+      zero: 'Em dia',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get wtMainNoUpstream => 'Ainda sem upstream para o push';
+
+  @override
+  String wtMainDirty(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count arquivos sem commit',
+      one: '1 arquivo sem commit',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get wtPush => 'Push';
+
+  @override
+  String get wtPushing => 'Fazendo push…';
+
+  @override
+  String get wtPushed => 'Push feito';
+
+  @override
+  String get wtPushFailed => 'O push falhou';
+
+  @override
+  String wtPushTitle(String branch, String upstream) {
+    return 'Push de $branch para $upstream';
+  }
+
+  @override
+  String wtPushStepHook(String hook) {
+    return 'Rodar o hook $hook';
+  }
+
+  @override
+  String wtPushStepSend(String upstream) {
+    return 'Enviar para $upstream';
+  }
+
+  @override
+  String wtPushStepDone(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'Push de $count commits feito',
+      one: 'Push de 1 commit feito',
+      zero: 'Push feito',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String wtPushElapsed(int seconds) {
+    return '$seconds s';
+  }
+
+  @override
+  String get wtPushOutput => 'Saída';
+
+  @override
+  String get wtPushBackground => 'Continua se você fechar isto; você fica sabendo como terminou.';
+
+  @override
+  String get wtPushHide => 'Ocultar';
+
+  @override
+  String get wtPushDone => 'Concluído';
+
+  @override
+  String wtPushNoticePushed(String branch) {
+    return 'Push de $branch feito';
+  }
+
+  @override
+  String wtPushNoticePushedBody(int count, String upstream) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count commits enviados para $upstream',
+      one: '1 commit enviado para $upstream',
+      zero: '$upstream está em dia',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String wtPushNoticeFailed(String branch) {
+    return 'O push de $branch falhou';
+  }
+
+  @override
+  String get wtPushNoticeFailedBody => 'Abra a worktree para ver a saída';
+
+  @override
+  String wtMergeInto(String base) {
+    return 'Fazer merge em $base';
+  }
+
+  @override
+  String get wtResolveSysop => 'Resolver com o Sysop';
+
+  @override
+  String wtNoMergeWhy(String reason, String base) {
+    String _temp0 = intl.Intl.selectLogic(reason, {
+      'nothingToMerge': 'Nada para fazer merge ainda: sem commits próprios.',
+      'landed': 'As mudanças já estão em $base.',
+      'mainDirty': '$base tem mudanças sem commit: faça o commit antes.',
+      'baseMissing': '$base não existe mais.',
+      'detachedHead': 'O HEAD está desanexado: não há branch para o merge.',
+      'baseElsewhere': '$base está em checkout em outra worktree.',
+      'other': 'A box não vai fazer o merge agora.',
+    });
+    return '$_temp0';
+  }
+
+  @override
+  String wtConflictTitle(String base) {
+    return 'Um merge em $base teria conflitos';
+  }
+
+  @override
+  String get wtConflictBody => 'Nada foi alterado. O Sysop pode resolver isso na worktree.';
+
+  @override
+  String wtMergeSheetTitle(String branch, String base) {
+    return 'Merge de $branch em $base';
+  }
+
+  @override
+  String wtMergeSummary(int commits, int files) {
+    String _temp0 = intl.Intl.pluralLogic(commits, locale: localeName, other: '$commits commits', one: '1 commit');
+    String _temp1 = intl.Intl.pluralLogic(files, locale: localeName, other: '$files arquivos', one: '1 arquivo');
+    return '$_temp0 · $_temp1';
+  }
+
+  @override
+  String get wtSquash => 'Squash';
+
+  @override
+  String wtSquashHint(String base) {
+    return 'Como um único commit em $base';
+  }
+
+  @override
+  String get wtCloseRemove => 'Fechar e remover';
+
+  @override
+  String get wtCloseRemoveHint => 'Apagar a worktree e a branch depois do merge';
+
+  @override
+  String get wtCloseRemoveDirty => 'Desligado: os arquivos sem commit se perderiam';
+
+  @override
+  String get wtMergeButton => 'Fazer merge';
+
+  @override
+  String wtMergeConfirmTitle(String branch) {
+    return 'Fazer merge e remover $branch?';
+  }
+
+  @override
+  String wtMergeConfirmBody(String base, String branch) {
+    return 'Os commits vão para $base; depois a worktree e a branch $branch são apagadas.';
+  }
+
+  @override
+  String get wtMergeConfirmOk => 'Fazer merge e remover';
+
+  @override
+  String wtMergedRemoved(String branch, String base) {
+    return 'Merge de $branch em $base feito; worktree removida';
+  }
+
+  @override
+  String get wtMore => 'Mais';
+
+  @override
+  String wtSync(String base) {
+    return 'Sincronizar com $base';
+  }
+
+  @override
+  String wtSyncTitle(int count, String base) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'Trazer $count commits novos de $base',
+      one: 'Trazer 1 commit novo de $base',
+      zero: '$base não tem nada novo',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String wtSyncMerge(String base) {
+    return 'Fazer merge de $base';
+  }
+
+  @override
+  String wtSyncRebase(String base) {
+    return 'Fazer rebase sobre $base';
+  }
+
+  @override
+  String wtSynced(String base) {
+    return 'Sincronizada com $base';
+  }
+
+  @override
+  String get wtSyncConflictTitle => 'Sincronização parada: conflitos';
+
+  @override
+  String wtSyncConflictBody(String base) {
+    return 'Trazer $base geraria conflitos; nada foi alterado.';
+  }
+
+  @override
+  String wtSyncConflictGoal(String base, String branch, String files) {
+    return 'Traga $base para a worktree $branch e resolva os conflitos ($files)';
+  }
+
+  @override
+  String wtPushMain(String branch) {
+    return 'Push de $branch';
+  }
+
+  @override
+  String get wtRemove => 'Remover worktree';
+
+  @override
+  String wtRemoveTitle(String branch) {
+    return 'Remover $branch?';
+  }
+
+  @override
+  String wtRemoveLoses(String what) {
+    return 'Perde-se de vez: $what. A pasta e a branch são apagadas.';
+  }
+
+  @override
+  String wtRemoveLosesCommits(int count, String base) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count commits fora de $base',
+      one: '1 commit fora de $base',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String wtRemoveLosesFiles(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count arquivos sem commit',
+      one: '1 arquivo sem commit',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String wtRemoveAnd(String first, String second) {
+    return '$first e $second';
+  }
+
+  @override
+  String wtRemoveSafe(String base) {
+    return 'Nada se perde: o trabalho está em $base. A pasta e a branch são apagadas.';
+  }
+
+  @override
+  String get wtRemoveOk => 'Remover';
+
+  @override
+  String wtRemoveStepUp(String branch) {
+    return 'Remover $branch e perder o trabalho';
+  }
+
+  @override
+  String wtRemoved(String branch) {
+    return '$branch removida';
+  }
+
+  @override
+  String get wtCommitCopy => 'Copiar SHA';
+
+  @override
+  String get wtCommitCopied => 'SHA copiado';
+
+  @override
+  String get wtCommitNote => 'A box mostra as mudanças da branch como um todo: veja Arquivos alterados.';
+
+  @override
+  String wtDiffOf(int index, int count) {
+    return '$index de $count';
+  }
+
+  @override
+  String get wtDiffBinary => 'Arquivo binário: não há linhas para mostrar.';
+
+  @override
+  String get wtDiffEmpty => 'Nenhuma linha mudou (só o modo ou o nome).';
+
+  @override
+  String get wtDiffTruncated => 'A box mandou só o começo deste diff.';
+
+  @override
+  String get wtDiffFailed => 'Não foi possível ler este diff';
+
+  @override
+  String get wtRetry => 'Tentar de novo';
+
+  @override
+  String get wtGone => 'Esta worktree não existe mais';
+
+  @override
+  String get wtGoneBody => 'Ela foi mesclada ou removida.';
+
+  @override
+  String get wtLoadFailed => 'Não foi possível ler esta worktree';
+
+  @override
+  String get wtUnsupported => 'Esta box ainda não mostra worktrees por completo: atualize-a.';
+
+  @override
+  String wtFailed(String code) {
+    String _temp0 = intl.Intl.selectLogic(code, {
+      'dirty_worktree': 'Ela tem arquivos sem commit',
+      'unmerged_commits': 'Ela tem commits sem merge',
+      'push_running': 'Já há um push em andamento',
+      'dirty_base': 'O checkout principal tem mudanças sem commit',
+      'no_remote': 'O repositório não tem upstream para o push',
+      'detached_head': 'O checkout está com o HEAD desanexado',
+      'no_such_worktree': 'Esta worktree não existe mais',
+      'unreachable': 'Não foi possível alcançar a box: nada foi enviado',
+      'unsupported': 'Esta box ainda não faz isso: atualize-a',
+      'read_only': 'Esta visão da box só lê',
+      'other': 'A box recusou',
+    });
+    return '$_temp0';
+  }
+
+  @override
+  String wtFailedSaid(String words, String message) {
+    return '$words: $message';
+  }
+
+  @override
+  String get wtOpenHint => 'Abre a worktree';
 }

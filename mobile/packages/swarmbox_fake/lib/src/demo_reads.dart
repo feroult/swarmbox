@@ -144,7 +144,7 @@ final class _DemoWorktree {
 
   _DemoBranch get story => _demoBranches[branch] ?? const _DemoBranch(commits: [], files: []);
 
-  int get ahead => live?.ahead ?? story.commits.length + (_box._mergeCommits[id] ?? 0);
+  int get ahead => _box._landed.contains(id) ? 0 : live?.ahead ?? story.commits.length + (_box._mergeCommits[id] ?? 0);
   int get behind => _box._synced[id] ?? story.behind;
   int get uncommitted => _box._committedUncommitted[id] ?? live?.uncommitted ?? story.uncommitted;
   bool get canMerge => live != null ? live!.canMerge && live!.conflicts == 0 : story.conflictFiles.isEmpty;

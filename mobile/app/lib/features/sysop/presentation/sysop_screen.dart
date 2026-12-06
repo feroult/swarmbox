@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/semantics.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:swarmbox_ui/swarmbox_ui.dart';
 
@@ -26,6 +27,7 @@ import '../../onboarding/presentation/context_tips.dart';
 import '../../onboarding/presentation/demo_capsule.dart';
 import '../../onboarding/presentation/welcome_screen.dart';
 import '../../pairing/presentation/connect_screen.dart';
+import '../../worktrees/application/worktree_provider.dart';
 import '../application/link_banner_provider.dart';
 import '../application/refresh.dart';
 import '../application/summary_notes.dart';
@@ -674,54 +676,57 @@ class _RepoGroupSection extends ConsumerWidget {
           ],
           for (final w in group.worktrees) ...[
             RepaintBoundary(
-              child: Container(
-                // No vertical padding: Merge's 48 px tap target fills the line, as tall as before.
-                padding: const EdgeInsets.symmetric(horizontal: 12),
-                decoration: BoxDecoration(
-                  borderRadius: BorderRadius.circular(12),
-                  border: Border.all(color: c.separatorStrong),
-                ),
-                child: Row(
-                  children: [
-                    SbIcon('branch-sm', size: 12, color: c.textDim),
-                    const SizedBox(width: 8),
-                    Expanded(
-                      child: Text(
-                        w.work == null
-                            ? l10n.worktreeWaits(w.branch, w.base, w.ahead)
-                            : l10n.branchToBase(w.branch, w.base),
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: SbTheme.mono(fontSize: 11, color: c.textMuted),
-                      ),
-                    ),
-                    // Where its work stands, with an icon and a word (the work axis).
-                    if (w.work case final work?) ...[
+              child: _WorktreeRowTap(
+                worktree: w,
+                child: Container(
+                  // No vertical padding: Merge's 48 px tap target fills the line, as tall as before.
+                  padding: const EdgeInsets.symmetric(horizontal: 12),
+                  decoration: BoxDecoration(
+                    borderRadius: BorderRadius.circular(12),
+                    border: Border.all(color: c.separatorStrong),
+                  ),
+                  child: Row(
+                    children: [
+                      SbIcon('branch-sm', size: 12, color: c.textDim),
                       const SizedBox(width: 8),
-                      ConstrainedBox(
-                        constraints: BoxConstraints(maxWidth: MediaQuery.sizeOf(context).width / 3),
-                        child: CardStateChip(
-                          key: Key('work-${w.worktreeId}'),
-                          state: work.stateIcon,
-                          text: work.text(context),
+                      Expanded(
+                        child: Text(
+                          w.work == null
+                              ? l10n.worktreeWaits(w.branch, w.base, w.ahead)
+                              : l10n.branchToBase(w.branch, w.base),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: SbTheme.mono(fontSize: 11, color: c.textMuted),
                         ),
                       ),
-                    ],
-                    const SizedBox(width: 8),
-                    TextButton(
-                      key: Key('merge-${w.worktreeId}'),
-                      onPressed: () => onMergeWorktree(w),
-                      style: TextButton.styleFrom(
-                        minimumSize: const Size(0, 32),
-                        tapTargetSize: MaterialTapTargetSize.padded,
-                        padding: const EdgeInsets.symmetric(horizontal: 12),
-                        backgroundColor: c.accentBg,
-                        foregroundColor: c.accent,
-                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+                      // Where its work stands, with an icon and a word (the work axis).
+                      if (w.work case final work?) ...[
+                        const SizedBox(width: 8),
+                        ConstrainedBox(
+                          constraints: BoxConstraints(maxWidth: MediaQuery.sizeOf(context).width / 3),
+                          child: CardStateChip(
+                            key: Key('work-${w.worktreeId}'),
+                            state: work.stateIcon,
+                            text: work.text(context),
+                          ),
+                        ),
+                      ],
+                      const SizedBox(width: 8),
+                      TextButton(
+                        key: Key('merge-${w.worktreeId}'),
+                        onPressed: () => onMergeWorktree(w),
+                        style: TextButton.styleFrom(
+                          minimumSize: const Size(0, 32),
+                          tapTargetSize: MaterialTapTargetSize.padded,
+                          padding: const EdgeInsets.symmetric(horizontal: 12),
+                          backgroundColor: c.accentBg,
+                          foregroundColor: c.accent,
+                          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+                        ),
+                        child: Text(l10n.merge, style: SbTheme.sans(fontSize: 12, fontWeight: FontWeight.w600)),
                       ),
-                      child: Text(l10n.merge, style: SbTheme.sans(fontSize: 12, fontWeight: FontWeight.w600)),
-                    ),
-                  ],
+                    ],
+                  ),
                 ),
               ),
             ),
@@ -1516,4 +1521,31 @@ class _LinkBannerView extends ConsumerWidget {
       ),
     ),
   );
+}
+
+/// A worktree row's tap: its screen (M18), where the box serves a worktree in full; nothing elsewhere (its Merge still
+/// works).
+class _WorktreeRowTap extends ConsumerWidget {
+  const _WorktreeRowTap({required this.worktree, required this.child});
+
+  final WorktreeRow worktree;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    if (!ref.watch(worktreeScreenAvailableProvider)) return child;
+    return Semantics(
+      button: true,
+      hint: context.l10n.wtOpenHint,
+      child: Material(
+        type: MaterialType.transparency,
+        child: InkWell(
+          key: Key('worktree-${worktree.worktreeId}'),
+          borderRadius: BorderRadius.circular(12),
+          onTap: () => unawaited(context.push(Routes.worktree(worktree.worktreeId))),
+          child: child,
+        ),
+      ),
+    );
+  }
 }

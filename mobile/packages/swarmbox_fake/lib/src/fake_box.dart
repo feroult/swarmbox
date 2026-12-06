@@ -809,10 +809,8 @@ class FakeBox {
   /// Merges a pending worktree (`POST /worktrees/{id}/merge`): clean, it is removed; with a conflict it stays and the
   /// result says so (the repository is left as it was).
   MergeWorktreeResult mergeWorktree(String worktreeId, {bool? squash, bool? clean}) {
-    final w = _snapshot.worktrees.firstWhere(
-      (w) => w.worktreeId == worktreeId,
-      orElse: () => throw FakeBoxRefusal('no_such_worktree', 'no worktree $worktreeId'),
-    );
+    final w = _snapshot.worktrees.where((w) => w.worktreeId == worktreeId).firstOrNull;
+    if (w == null) return _mergeTabWorktree(worktreeId, clean: clean ?? false);
     if (!w.canMerge || w.conflicts > 0) {
       return MergeWorktreeResult(
         serverTime: _clock(),
@@ -828,6 +826,39 @@ class FakeBox {
       EventData.worktreeRemoved(WorktreeRef(worktreeId: worktreeId)),
       origin: const EventOrigin(source: OriginSource.app, deviceId: 'd_demo'),
     );
+    return MergeWorktreeResult(serverTime: _clock(), seq: _snapshot.headSeq, ok: true, merged: true, conflict: false);
+  }
+
+  /// Merges a worktree a tab works in (not one of the snapshot's): a conflict when its story has one; else its commits
+  /// land in the base (the repository's ahead grows), and [clean] removes it and closes its tabs.
+  MergeWorktreeResult _mergeTabWorktree(String worktreeId, {required bool clean}) {
+    final w = _worktree(worktreeId);
+    if (!w.canMerge) {
+      return MergeWorktreeResult(
+        serverTime: _clock(),
+        seq: _snapshot.headSeq,
+        ok: false,
+        merged: false,
+        conflict: true,
+        files: w.story.conflictFiles,
+        message: '${w.story.conflictFiles.length} file(s) conflict with ${w.base}',
+      );
+    }
+    final commits = w.ahead;
+    _landed.add(w.id);
+    final folder = _snapshot.folders.where((f) => f.folderId == w.folder.folderId).firstOrNull;
+    if (folder != null && commits > 0) {
+      emit(
+        EventData.folderUpdated(folder.copyWith(ahead: (folder.ahead ?? 0) + commits)),
+        origin: const EventOrigin(source: OriginSource.app, deviceId: 'd_demo'),
+      );
+    }
+    if (clean) {
+      _removedWorktrees.add(w.id);
+      for (final a in [..._snapshot.agents.where((a) => a.folderId == w.folder.folderId)]) {
+        if (a.worktree?.branch == w.branch) closeTab(a.agentId);
+      }
+    }
     return MergeWorktreeResult(serverTime: _clock(), seq: _snapshot.headSeq, ok: true, merged: true, conflict: false);
   }
 
@@ -876,6 +907,9 @@ class FakeBox {
   final Map<String, int> _committedUncommitted = {};
   final Map<String, Timer> _queuedMerges = {};
   final Set<String> _removedWorktrees = {};
+
+  /// Tab worktrees merged into their base: nothing ahead any more.
+  final Set<String> _landed = {};
   List<Preview>? _previews;
   var _closed = false;
 
@@ -1016,7 +1050,7 @@ class FakeBox {
     final w = _worktree(worktreeId);
     _settlePush(w.folder.folderId);
     final folder = _snapshot.folders.firstWhere((f) => f.folderId == w.folder.folderId);
-    final story = w.story;
+    final story = _landed.contains(w.id) ? const _DemoBranch(commits: [], files: []) : w.story;
     final files = [
       for (final f in story.files)
         ChangedFile(
@@ -1067,8 +1101,9 @@ class FakeBox {
   WorktreeDiff worktreeDiff(String worktreeId, {String? file}) {
     final w = _worktree(worktreeId);
     final files = [
-      for (final f in w.story.files)
-        if (file == null || f.$1 == file) f,
+      if (!_landed.contains(w.id))
+        for (final f in w.story.files)
+          if (file == null || f.$1 == file) f,
     ];
     if (file != null && files.isEmpty) throw FakeBoxRefusal('not_found', '$file did not change');
     final text = StringBuffer();
