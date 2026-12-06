@@ -826,19 +826,21 @@ class FakeBox {
     final entries =
         [
           for (final name in _childrenOf(resolved))
-            () {
-              final p = resolved == '/' ? '/$name' : '$resolved/$name';
-              final kind = _kindOf(p);
-              final (category, _) = _typeOf(p, kind);
-              return FileEntry(
-                name: name,
-                path: p,
-                kind: kind,
-                category: category,
-                size: kind == FileKind.dir ? 0 : _fileAt(p)!.bytes.length,
-                mtime: _mtimeOf(p),
-              );
-            }(),
+            // Logins and keys are left out, as the box leaves them out.
+            if (!_restricted.contains(resolved == '/' ? '/$name' : '$resolved/$name'))
+              () {
+                final p = resolved == '/' ? '/$name' : '$resolved/$name';
+                final kind = _kindOf(p);
+                final (category, _) = _typeOf(p, kind);
+                return FileEntry(
+                  name: name,
+                  path: p,
+                  kind: kind,
+                  category: category,
+                  size: kind == FileKind.dir ? 0 : _fileAt(p)!.bytes.length,
+                  mtime: _mtimeOf(p),
+                );
+              }(),
         ]..sort((a, b) {
           final dirs = (a.kind == FileKind.dir ? 0 : 1).compareTo(b.kind == FileKind.dir ? 0 : 1);
           return dirs != 0 ? dirs : a.name.toLowerCase().compareTo(b.name.toLowerCase());
