@@ -87,7 +87,7 @@ class PairedLink implements BoxLink {
   StreamSubscription<void>? _renewals;
   var _attempt = 0; // reads failed in a row, for the backoff
   Duration? _retryAfter; // what the box's last 429 asked for
-  String? _lastProblem; // the last read's failure, noted even while live
+  LinkProblem? _lastProblem; // the last read's failure, noted even while live
   var _metaStale = false; // read the meta again at the next read (a drop, a new epoch)
   var _resetPending = false; // a reset is waiting for its snapshot before the socket resumes
 
@@ -133,7 +133,7 @@ class PairedLink implements BoxLink {
   /// This phone's id for the box.
   String get deviceId => _pairing.deviceId;
 
-  void _set(LinkHealth health, {String? problem, Duration? retryIn}) {
+  void _set(LinkHealth health, {LinkProblem? problem, Duration? retryIn}) {
     if (_closed) return;
     final now = _clock();
     final wasLive = _status.health == LinkHealth.live;
@@ -214,7 +214,7 @@ class PairedLink implements BoxLink {
         if (closeCode == 4401) _session.forgetToken(); // the token ended: the next try logs in first
         _metaStale = true;
         final everLive = _status.lastLive != null;
-        _set(everLive ? LinkHealth.degraded : LinkHealth.connecting, problem: _describe(cause), retryIn: retryIn);
+        _set(everLive ? LinkHealth.degraded : LinkHealth.connecting, problem: _unreachable(cause), retryIn: retryIn);
         unawaited(_read(run)); // a fresh state, a new token, or the news that the device was unpaired
     }
   }
@@ -274,33 +274,34 @@ class PairedLink implements BoxLink {
         _revoked();
       } else {
         _retryAfter = e.retryAfter;
-        _note('${e.status} ${e.error.code}: ${e.error.message}');
+        _note(LinkProblem(LinkProblemKind.boxSaid, detail: '${e.status} ${e.error.code}: ${e.error.message}'));
       }
       return false;
     } on AccessSignInNeeded catch (e) {
-      _halt(LinkHealth.needsLogin, 'Cloudflare Access: sign in again (${e.reason})');
+      _halt(LinkHealth.needsLogin, LinkProblem(LinkProblemKind.signInAgain, detail: e.reason));
       return false;
     } on AccessRequired catch (e) {
       _accessRequired = e;
       if (gate == null) {
-        _halt(LinkHealth.needsLogin, 'the box is behind Cloudflare Access: sign in');
+        _halt(LinkHealth.needsLogin, const LinkProblem(LinkProblemKind.accessRequired));
       } else {
         gate!.dropAccessToken(); // refused before its end: the next read refreshes it
-        _note('Cloudflare Access refused the token');
+        _note(const LinkProblem(LinkProblemKind.accessRefused));
       }
       return false;
     } on BoxProtocolError catch (e) {
+      final problem = LinkProblem(LinkProblemKind.unexpected, detail: e.message);
       if (e.isLoginWall) {
-        _halt(LinkHealth.needsLogin, e.message);
+        _halt(LinkHealth.needsLogin, problem);
       } else {
-        _note(e.message);
+        _note(problem);
       }
       return false;
     } on BoxUnreachable catch (e) {
-      _note(_describe(e.cause));
+      _note(_unreachable(e.cause));
       return false;
     } on BoxNoAnswer catch (e) {
-      _note(_describe(e.cause));
+      _note(LinkProblem(LinkProblemKind.noAnswer, detail: '${e.cause}'));
       return false;
     } finally {
       _reading = null;
@@ -308,24 +309,24 @@ class PairedLink implements BoxLink {
   }();
 
   /// Why this app cannot follow the box, or null.
-  String? _incompatibility(BoxMeta meta) {
+  LinkProblem? _incompatibility(BoxMeta meta) {
     final major = meta.apiVersion.split('.').first;
-    if (major != protocolVersion.split('.').first) return 'the box speaks /m/v$major, this app /m/v1';
+    if (major != protocolVersion.split('.').first) return LinkProblem(LinkProblemKind.otherApi, boxApi: major);
     if (!app.atLeastVersion(appVersion, meta.minAppVersion)) {
-      return 'the box asks for the app ${meta.minAppVersion} or newer; this is $appVersion';
+      return LinkProblem(LinkProblemKind.appTooOld, minApp: meta.minAppVersion, thisApp: appVersion);
     }
     return null;
   }
 
   /// A problem while connecting or degraded, noted without changing the state (kept for a reload that fails while
   /// the status still says live).
-  void _note(String problem) {
+  void _note(LinkProblem problem) {
     _lastProblem = problem;
     if (_status.health == LinkHealth.live) return;
     _set(_status.health, problem: problem, retryIn: _status.retryIn);
   }
 
-  void _halt(LinkHealth health, String problem) {
+  void _halt(LinkHealth health, LinkProblem problem) {
     _again?.cancel();
     final socket = _socket;
     _socket = null;
@@ -334,7 +335,9 @@ class PairedLink implements BoxLink {
     _set(health, problem: problem);
   }
 
-  static String _describe(Object? cause) => cause == null ? 'the socket closed' : '$cause';
+  static LinkProblem _unreachable(Object? cause) => cause == null
+      ? const LinkProblem(LinkProblemKind.socketClosed)
+      : LinkProblem(LinkProblemKind.unreachable, detail: '$cause');
 
   void _publish(Snapshot next) {
     if (_closed) return;
@@ -547,7 +550,7 @@ class PairedLink implements BoxLink {
   /// A call to the box, its failures as every link reports them. A revoked device stops the link, as a read does.
   Future<T> _command<T>(Future<T> Function() call) async {
     if (_closed) throw const LinkRefusal('closed', 'the link to this box is closed');
-    if (_status.halted) throw LinkRefusal('sign_in_needed', _status.problem ?? 'the box needs a sign-in');
+    if (_status.halted) throw LinkRefusal('sign_in_needed', '${_status.problem ?? 'the box needs a sign-in'}');
     try {
       return await call();
     } on BoxApiException catch (e) {
@@ -560,10 +563,10 @@ class PairedLink implements BoxLink {
     } on BoxProtocolError catch (e) {
       throw LinkRefusal(e.isLoginWall ? 'sign_in_needed' : 'protocol_error', e.message);
     } on BoxUnreachable catch (e) {
-      throw LinkRefusal('unreachable', _describe(e.cause));
+      throw LinkRefusal('unreachable', '${_unreachable(e.cause)}');
     } on BoxNoAnswer catch (e) {
       // Sent, and no answer in time: it may have been applied. Never sent again on its own.
-      throw LinkRefusal('no_answer', _describe(e.cause));
+      throw LinkRefusal('no_answer', '${e.cause}');
     }
   }
 
