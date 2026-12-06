@@ -6,8 +6,10 @@ import '../../connection/application/connection_provider.dart';
 import '../../sysop/application/sysop_home_provider.dart';
 import '../../sysop/domain/sysop_home.dart';
 import '../domain/settings_info.dart';
+import 'sysop_config.dart';
 
-/// Screen 10's facts: the box (from the link and its diagnostics), its sysop, this device (from its pairing), the
+/// Screen 10's facts: the box (from the link and its diagnostics), its sysop (and whether this phone can change its
+/// autonomy), this device (from its pairing), the
 /// versions.
 final settingsProvider = Provider<SettingsInfo>((ref) {
   final info = ref.watch(connectionInfoProvider);
@@ -21,6 +23,7 @@ final settingsProvider = Provider<SettingsInfo>((ref) {
     address: info?.address,
     hasSysop: home?.hasSysop ?? false,
     autonomy: home?.autonomy ?? AutonomyLevel.unknown,
+    canEditAutonomy: ref.watch(canEditAutonomyProvider),
     deviceName: known?.deviceName,
     deviceId: info?.deviceId,
     pairedAt: known?.pairedAt,

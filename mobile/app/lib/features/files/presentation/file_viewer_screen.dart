@@ -6,6 +6,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:swarmbox_ui/swarmbox_ui.dart';
 
 import '../../../core/l10n/l10n.dart';
+import '../../../core/platform/adaptive.dart';
 import '../../common/application/link_actions.dart';
 import '../../common/presentation/back_to_sysop.dart';
 import '../application/file_viewer.dart';
@@ -287,76 +288,22 @@ class _ViewerHead extends StatelessWidget {
   }
 }
 
-/// The whole path in a sheet, with Copy.
-Future<void> _showPath(BuildContext context, String path) {
+/// The whole path in the platform's action sheet (a `CupertinoActionSheet` on iOS, a Material sheet on Android), with
+/// Copy path.
+Future<void> _showPath(BuildContext context, String path) async {
   final l10n = context.l10n;
-  return showModalBottomSheet<void>(
-    context: context,
-    showDragHandle: true,
-    builder: (sheet) {
-      final c = SbColors.of(sheet);
-      return SafeArea(
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
-          child: Column(
-            key: const Key('viewer-path-sheet'),
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Text(
-                l10n.viewerFullPath,
-                textAlign: TextAlign.center,
-                style: SbTheme.sans(fontSize: 13, height: 18 / 13, fontWeight: FontWeight.w600, color: c.textMuted),
-              ),
-              const SizedBox(height: 8),
-              SelectableText(
-                path,
-                textAlign: TextAlign.center,
-                style: SbTheme.mono(fontSize: 13, height: 20 / 13, color: c.text),
-              ),
-              const SizedBox(height: 16),
-              Material(
-                color: c.surfaceRaised,
-                borderRadius: BorderRadius.circular(12),
-                clipBehavior: Clip.antiAlias,
-                child: InkWell(
-                  key: const Key('viewer-copy-path'),
-                  onTap: () async {
-                    final messenger = ScaffoldMessenger.maybeOf(context);
-                    Navigator.of(sheet).pop();
-                    unawaited(HapticFeedback.lightImpact());
-                    await ProviderScope.containerOf(context, listen: false).read(linkActionsProvider).copy(path);
-                    messenger
-                      ?..hideCurrentSnackBar()
-                      ..showSnackBar(SnackBar(content: Text(l10n.viewerCopied), duration: const Duration(seconds: 2)));
-                  },
-                  child: ConstrainedBox(
-                    constraints: const BoxConstraints(minHeight: 52),
-                    child: Padding(
-                      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
-                      child: Row(
-                        children: [
-                          Icon(Icons.copy_rounded, size: 20, color: c.accent),
-                          const SizedBox(width: 12),
-                          Text(
-                            l10n.viewerCopyPath,
-                            style: SbTheme.sans(
-                              fontSize: 15,
-                              height: 22 / 15,
-                              fontWeight: FontWeight.w500,
-                              color: c.accent,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ),
-                ),
-              ),
-            ],
-          ),
-        ),
-      );
-    },
+  final messenger = ScaffoldMessenger.maybeOf(context);
+  final container = ProviderScope.containerOf(context, listen: false);
+  final copy = await showActionSheet<bool>(
+    context,
+    title: l10n.viewerFullPath,
+    message: path,
+    actions: [SbAction(label: l10n.viewerCopyPath, value: true, key: const Key('viewer-copy-path'))],
   );
+  if (copy != true) return;
+  unawaited(HapticFeedback.lightImpact());
+  await container.read(linkActionsProvider).copy(path);
+  messenger
+    ?..hideCurrentSnackBar()
+    ..showSnackBar(SnackBar(content: Text(l10n.viewerCopied), duration: const Duration(seconds: 2)));
 }
