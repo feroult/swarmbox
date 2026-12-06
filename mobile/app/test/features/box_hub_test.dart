@@ -96,7 +96,7 @@ void main() {
     ) async {
       await pumpDemoApp(tester);
       expect(_headSub(tester), '4 agents · 2 busy · 2 shells');
-      expect(find.byKey(const Key('head-mark')), findsOneWidget, reason: 'DEMO is a chip beside the name');
+      expect(find.byKey(const Key('head-mark')), findsOneWidget, reason: 'Demo is a chip beside the name');
       final seen = <String>[];
       for (var width = 420.0; width >= 280; width -= 5) {
         tester.view.physicalSize = Size(width * 3, 700 * 3);
@@ -129,7 +129,7 @@ void main() {
       expect(
         tester.getSemantics(find.byKey(const Key('head-link'))),
         matchesSemantics(
-          label: 'devbox, 4 agents, 2 busy, 2 shells, DEMO',
+          label: 'devbox, 4 agents, 2 busy, 2 shells, Demo',
           hint: 'Opens the box',
           isButton: true,
           isFocusable: true,

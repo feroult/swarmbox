@@ -4,9 +4,9 @@
   "@appTitle": {
     "description": "The app's name: the window and task switcher title. A brand: keep it as is."
   },
-  "demoBadge": "DEMO",
+  "demoBadge": "Demo",
   "@demoBadge": {
-    "description": "Next to the box's name in the head of screen 04 when the box is the demo box, not a real one. Upper case, mono."
+    "description": "Next to the box's name in the head of screen 04 when the box is the demo box, not a real one. Sentence case, mono."
   },
   "back": "Back",
   "@back": {
@@ -214,9 +214,9 @@
   "@feedNoSysop": {
     "description": "Screen 04 on a box without the sysop addon."
   },
-  "readOnlyBadge": "READ-ONLY",
+  "readOnlyBadge": "Read-only",
   "@readOnlyBadge": {
-    "description": "Next to the box's name in the head of screen 04 when the app reads a real box through its Web Studio and cannot act on it yet. Upper case, mono."
+    "description": "Next to the box's name in the head of screen 04 when the app reads a real box through its Web Studio and cannot act on it yet. Sentence case, mono."
   },
   "failureReadOnly": "This view only reads the box: decide in the Studio",
   "@failureReadOnly": {
@@ -1524,9 +1524,9 @@
       }
     }
   },
-  "operatorWatching": "OPERATOR · WATCHING {count}",
+  "operatorWatching": "{count, plural, =1{Watching 1 agent} other{Watching {count} agents}}",
   "@operatorWatching": {
-    "description": "Kicker above the Sysop operator deck on Home.",
+    "description": "Header of the Sysop card on Home, beside its state dot: how many agents it watches. Sentence case, read aloud as is.",
     "placeholders": {
       "count": {
         "type": "int"
@@ -3111,10 +3111,6 @@
   "@notifEnableValue": {
     "description": "Settings › Notifications: trailing state on the Allow notifications row before permission is granted."
   },
-  "notifOpenSystemSettings": "Notification settings",
-  "@notifOpenSystemSettings": {
-    "description": "Settings › Notifications: row that opens the OS notification settings when permission was denied."
-  },
   "notifBlockedValue": "Off in system",
   "@notifBlockedValue": {
     "description": "Settings › Notifications: trailing value when notifications are denied at the OS or browser level."
@@ -3143,15 +3139,15 @@
   "@notifFootGranted": {
     "description": "Settings › Notifications: footnote when permission is granted."
   },
-  "notifFootAsk": "Turn on notifications to hear when an agent blocks, a goal finishes or the sysop asks.",
+  "notifFootAsk": "Allow notifications to hear when an agent blocks, a goal finishes or the sysop asks. Until then, none of these is sent.",
   "@notifFootAsk": {
     "description": "Settings › Notifications: footnote before permission is requested."
   },
-  "notifFootDeniedSystem": "Notifications are turned off in system settings. Open them to allow SwarmBox.",
+  "notifFootDeniedSystem": "Notifications are off for SwarmBox in the system's settings, so none of these is sent.",
   "@notifFootDeniedSystem": {
     "description": "Settings › Notifications: footnote on mobile when system notification permission is denied."
   },
-  "notifFootDeniedWeb": "Notifications are blocked in this browser. Allow them from the address bar.",
+  "notifFootDeniedWeb": "Notifications are blocked in this browser, so none of these is sent. Allow them from the address bar.",
   "@notifFootDeniedWeb": {
     "description": "Settings › Notifications: footnote on web when browser notification permission is denied."
   },
@@ -4153,8 +4149,6 @@
   "@usageTickNow": {"description": "Usage chart: the tick under the bar still counting. size is hour, day or week.", "placeholders": {"size": {"type": "String"}}},
   "usageChartScale": "Top line, {value}",
   "@usageChartScale": {"description": "Usage chart, for a screen reader: the value of the line at the top of the plot ($50).", "placeholders": {"value": {"type": "String"}}},
-  "usageMeasureHint": "{measure, select, tokens{Count in tokens} other{Count in dollars}}",
-  "@usageMeasureHint": {"description": "Usage hero number, for a screen reader: what a tap on it switches to. measure is tokens or cost.", "placeholders": {"measure": {"type": "String"}}},
   "hubWorktrees": "Worktrees",
   "@hubWorktrees": {"description": "Box hub: the row that offers the box's worktrees."},
   "hubWorktreesPick": "Open a worktree",
@@ -4349,6 +4343,22 @@
   "@worktreeRowMergeBody": {"description": "Body of that confirm.", "placeholders": {"count": {"type": "int"}, "base": {"type": "String"}}},
   "worktreeRowMergeOk": "Merge",
   "@worktreeRowMergeOk": {"description": "Confirm button of that dialog."},
+  "notifTurnOnIos": "Turn on in Settings",
+  "@notifTurnOnIos": {"description": "Settings › Notifications on iOS, after the person denied the permission: the row that opens the system's Settings app for SwarmBox."},
+  "notifTurnOnAndroid": "Turn on in Settings",
+  "@notifTurnOnAndroid": {"description": "The same row on Android, where the system app is also called Settings."},
+  "notifSendTest": "Send a test notification",
+  "@notifSendTest": {"description": "Settings › Notifications, once allowed: the row that sends one notification at once, to see how they look."},
+  "notifTestTitle": "Test notification",
+  "@notifTestTitle": {"description": "Title of that test notification."},
+  "notifTestBody": "Notifications are on. This is how the box will reach you.",
+  "@notifTestBody": {"description": "Body of that test notification."},
+  "refreshUpdated": "Updated {time}",
+  "@refreshUpdated": {"description": "The quiet line at the end of a list that is not live: when it was last read from the box (pull down to read it again).", "placeholders": {"time": {"type": "DateTime", "format": "Hm"}}},
+  "usageUnitDollars": "$",
+  "@usageUnitDollars": {"description": "Segment of the unit toggle beside Usage's hero number: count in dollars. Its other segment is usageMeasureTokens."},
+  "usageUnitLabel": "Unit",
+  "@usageUnitLabel": {"description": "Usage: the unit toggle's name for a screen reader (dollars or tokens)."},
   "viewerDiagramShow": "Show diagram",
   "@viewerDiagramShow": {"description": "Button under a Mermaid block's source: draws it as a diagram."},
   "viewerDiagramFullScreen": "Full screen",

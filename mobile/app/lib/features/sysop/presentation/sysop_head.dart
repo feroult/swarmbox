@@ -149,6 +149,7 @@ class SysopHead extends StatelessWidget {
                 // Quiet Inbox pill: muted when clear, amber with count when items need you. Its tap target is 48 × 48, the
                 // pill inside it as drawn.
                 Semantics(
+                  identifier: 'home.inbox',
                   button: true,
                   label: count > 0 ? '${l10n.inboxTitle}, $count' : l10n.inboxTitle,
                   child: InkWell(
@@ -194,18 +195,22 @@ class SysopHead extends StatelessWidget {
                   ),
                 ),
                 const SizedBox(width: 2),
-                IconButton(
-                  key: const Key('to-new-session'),
-                  tooltip: l10n.newSessionTitle,
-                  constraints: const BoxConstraints.tightFor(width: 36, height: 36),
-                  padding: EdgeInsets.zero,
-                  style: IconButton.styleFrom(
-                    backgroundColor: c.accentBg,
-                    foregroundColor: c.accent,
-                    tapTargetSize: MaterialTapTargetSize.padded,
+                Semantics(
+                  container: true,
+                  identifier: 'home.new-session',
+                  child: IconButton(
+                    key: const Key('to-new-session'),
+                    tooltip: l10n.newSessionTitle,
+                    constraints: const BoxConstraints.tightFor(width: 36, height: 36),
+                    padding: EdgeInsets.zero,
+                    style: IconButton.styleFrom(
+                      backgroundColor: c.accentBg,
+                      foregroundColor: c.accent,
+                      tapTargetSize: MaterialTapTargetSize.padded,
+                    ),
+                    onPressed: () => showNewSessionSheet(context),
+                    icon: SbIcon('plus', size: 17, color: c.accent),
                   ),
-                  onPressed: () => showNewSessionSheet(context),
-                  icon: SbIcon('plus', size: 17, color: c.accent),
                 ),
               ],
             ),

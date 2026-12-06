@@ -9,6 +9,7 @@ import '../../../core/l10n/l10n.dart';
 import '../../../core/layout/adaptive_scaffold.dart';
 import '../../../router/routes.dart';
 import '../../common/presentation/back_to_sysop.dart';
+import '../../common/presentation/screen_anchor.dart';
 import '../../onboarding/application/onboarding_provider.dart';
 import '../application/connect_controller.dart';
 import '../domain/pairing.dart';
@@ -46,100 +47,103 @@ class _ConnectScreenState extends ConsumerState<ConnectScreen> {
     final boxes = ref.watch(boxEntriesProvider);
     final inDemo = ref.watch(inDemoProvider);
     final fine = SbTheme.mono(fontSize: 11, height: 16 / 11, color: c.textDim);
-    return Scaffold(
-      body: AdaptiveSafeArea(
-        child: LayoutBuilder(
-          builder: (context, viewport) => SingleChildScrollView(
-            child: ConstrainedBox(
-              // At least the screen's height, the hero centred in what the rest leaves (no intrinsic sizing: a text
-              // field's is an estimate).
-              constraints: BoxConstraints(minHeight: viewport.maxHeight),
-              child: Padding(
-                padding: const EdgeInsets.fromLTRB(24, 0, 24, 24),
-                child: Column(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    if (!widget.home)
-                      const Align(alignment: Alignment.centerLeft, child: BackToSysop())
-                    else
-                      const SizedBox(height: 24),
-                    Padding(
-                      padding: const EdgeInsets.symmetric(vertical: 16),
-                      child: Column(
+    return ScreenAnchor(
+      ScreenIds.connect,
+      child: Scaffold(
+        body: AdaptiveSafeArea(
+          child: LayoutBuilder(
+            builder: (context, viewport) => SingleChildScrollView(
+              child: ConstrainedBox(
+                // At least the screen's height, the hero centred in what the rest leaves (no intrinsic sizing: a text
+                // field's is an estimate).
+                constraints: BoxConstraints(minHeight: viewport.maxHeight),
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(24, 0, 24, 24),
+                  child: Column(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      if (!widget.home)
+                        const Align(alignment: Alignment.centerLeft, child: BackToSysop())
+                      else
+                        const SizedBox(height: 24),
+                      Padding(
+                        padding: const EdgeInsets.symmetric(vertical: 16),
+                        child: Column(
+                          children: [
+                            // The cube of swarmbox.dev: a finger pushes its pixels; smaller while the form is open.
+                            SbSwarmCube(
+                              key: const Key('connect-cube'),
+                              size: _form ? 144 : 240,
+                              semanticLabel: l10n.cubeLabel,
+                            ),
+                            const SizedBox(height: 8),
+                            Text(
+                              l10n.appTitle, // the word mark: sans 30/36 · 700 · −0.02em
+                              key: const Key('connect-wordmark'),
+                              textAlign: TextAlign.center,
+                              style: SbTheme.sans(
+                                fontSize: 30,
+                                height: 36 / 30,
+                                fontWeight: FontWeight.w700,
+                                color: c.text,
+                              ).copyWith(letterSpacing: -0.6),
+                            ),
+                            const SizedBox(height: 8),
+                            Text(
+                              l10n.connectTagline, // prose: sans 15/22, muted
+                              textAlign: TextAlign.center,
+                              style: SbTheme.sans(fontSize: 15, height: 22 / 15, color: c.textMuted),
+                            ),
+                          ],
+                        ),
+                      ),
+                      Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
                         children: [
-                          // The cube of swarmbox.dev: a finger pushes its pixels; smaller while the form is open.
-                          SbSwarmCube(
-                            key: const Key('connect-cube'),
-                            size: _form ? 144 : 240,
-                            semanticLabel: l10n.cubeLabel,
-                          ),
-                          const SizedBox(height: 8),
+                          if (_form)
+                            _PairForm(onCancel: () => setState(() => _form = false), onLinked: _linked)
+                          else
+                            FilledButton(
+                              key: const Key('connect-with-code'),
+                              style: FilledButton.styleFrom(
+                                minimumSize: const Size.fromHeight(48),
+                                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+                              ),
+                              onPressed: () => setState(() => _form = true),
+                              child: Semantics(identifier: 'connect.with-code', child: Text(l10n.connectWithCode)),
+                            ),
+                          // The second way in: the demo box, for a first look or a store review (no box needed).
+                          if (!_form && !inDemo) ...[
+                            const SizedBox(height: 8),
+                            TextButton(
+                              key: const Key('connect-try-demo'),
+                              style: TextButton.styleFrom(
+                                minimumSize: const Size.fromHeight(48),
+                                foregroundColor: c.accent,
+                                textStyle: SbTheme.sans(fontSize: 15, fontWeight: FontWeight.w600),
+                                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+                              ),
+                              onPressed: _tryDemo,
+                              child: Text(l10n.onboardingTryDemo),
+                            ),
+                          ],
+                          if (boxes.isNotEmpty) ...[
+                            const SizedBox(height: 24),
+                            _KnownBoxes(boxes: boxes, onLinked: _linked),
+                          ],
+                          const SizedBox(height: 16),
+                          // Fine print: mono 11/16, dim, centred.
                           Text(
-                            l10n.appTitle, // the word mark: sans 30/36 · 700 · −0.02em
-                            key: const Key('connect-wordmark'),
+                            l10n.connectFineAccess,
+                            key: const Key('connect-fine'),
                             textAlign: TextAlign.center,
-                            style: SbTheme.sans(
-                              fontSize: 30,
-                              height: 36 / 30,
-                              fontWeight: FontWeight.w700,
-                              color: c.text,
-                            ).copyWith(letterSpacing: -0.6),
-                          ),
-                          const SizedBox(height: 8),
-                          Text(
-                            l10n.connectTagline, // prose: sans 15/22, muted
-                            textAlign: TextAlign.center,
-                            style: SbTheme.sans(fontSize: 15, height: 22 / 15, color: c.textMuted),
+                            style: fine,
                           ),
                         ],
                       ),
-                    ),
-                    Column(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [
-                        if (_form)
-                          _PairForm(onCancel: () => setState(() => _form = false), onLinked: _linked)
-                        else
-                          FilledButton(
-                            key: const Key('connect-with-code'),
-                            style: FilledButton.styleFrom(
-                              minimumSize: const Size.fromHeight(48),
-                              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
-                            ),
-                            onPressed: () => setState(() => _form = true),
-                            child: Text(l10n.connectWithCode),
-                          ),
-                        // The second way in: the demo box, for a first look or a store review (no box needed).
-                        if (!_form && !inDemo) ...[
-                          const SizedBox(height: 8),
-                          TextButton(
-                            key: const Key('connect-try-demo'),
-                            style: TextButton.styleFrom(
-                              minimumSize: const Size.fromHeight(48),
-                              foregroundColor: c.accent,
-                              textStyle: SbTheme.sans(fontSize: 15, fontWeight: FontWeight.w600),
-                              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
-                            ),
-                            onPressed: _tryDemo,
-                            child: Text(l10n.onboardingTryDemo),
-                          ),
-                        ],
-                        if (boxes.isNotEmpty) ...[
-                          const SizedBox(height: 24),
-                          _KnownBoxes(boxes: boxes, onLinked: _linked),
-                        ],
-                        const SizedBox(height: 16),
-                        // Fine print: mono 11/16, dim, centred.
-                        Text(
-                          l10n.connectFineAccess,
-                          key: const Key('connect-fine'),
-                          textAlign: TextAlign.center,
-                          style: fine,
-                        ),
-                      ],
-                    ),
-                  ],
+                    ],
+                  ),
                 ),
               ),
             ),
@@ -235,7 +239,10 @@ class _PairFormState extends ConsumerState<_PairForm> {
               shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
             ),
             onPressed: state.busy ? null : _pair,
-            child: Text(state.busy ? l10n.connectPairing : l10n.connectPair),
+            child: Semantics(
+              identifier: 'connect.pair',
+              child: Text(state.busy ? l10n.connectPairing : l10n.connectPair),
+            ),
           ),
           const SizedBox(height: 8),
           TextButton(

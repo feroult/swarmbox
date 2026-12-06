@@ -13,7 +13,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get appTitle => 'SwarmBox';
 
   @override
-  String get demoBadge => 'DEMO';
+  String get demoBadge => 'Demo';
 
   @override
   String get back => 'Back';
@@ -161,7 +161,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get feedNoSysop => 'This box has no sysop: install it in the box with swarmbox-addon install sysop.';
 
   @override
-  String get readOnlyBadge => 'READ-ONLY';
+  String get readOnlyBadge => 'Read-only';
 
   @override
   String get failureReadOnly => 'This view only reads the box: decide in the Studio';
@@ -1092,7 +1092,13 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String operatorWatching(int count) {
-    return 'OPERATOR · WATCHING $count';
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'Watching $count agents',
+      one: 'Watching 1 agent',
+    );
+    return '$_temp0';
   }
 
   @override
@@ -2217,9 +2223,6 @@ class AppLocalizationsEn extends AppLocalizations {
   String get notifEnableValue => 'Off';
 
   @override
-  String get notifOpenSystemSettings => 'Notification settings';
-
-  @override
   String get notifBlockedValue => 'Off in system';
 
   @override
@@ -2241,13 +2244,16 @@ class AppLocalizationsEn extends AppLocalizations {
   String get notifFootGranted => 'Sent while connected. The app icon badge matches the Inbox count.';
 
   @override
-  String get notifFootAsk => 'Turn on notifications to hear when an agent blocks, a goal finishes or the sysop asks.';
+  String get notifFootAsk =>
+      'Allow notifications to hear when an agent blocks, a goal finishes or the sysop asks. Until then, none of these is sent.';
 
   @override
-  String get notifFootDeniedSystem => 'Notifications are turned off in system settings. Open them to allow SwarmBox.';
+  String get notifFootDeniedSystem =>
+      'Notifications are off for SwarmBox in the system\'s settings, so none of these is sent.';
 
   @override
-  String get notifFootDeniedWeb => 'Notifications are blocked in this browser. Allow them from the address bar.';
+  String get notifFootDeniedWeb =>
+      'Notifications are blocked in this browser, so none of these is sent. Allow them from the address bar.';
 
   @override
   String get notifFootUnsupported => 'This browser does not support notifications.';
@@ -3742,12 +3748,6 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
-  String usageMeasureHint(String measure) {
-    String _temp0 = intl.Intl.selectLogic(measure, {'tokens': 'Count in tokens', 'other': 'Count in dollars'});
-    return '$_temp0';
-  }
-
-  @override
   String get hubWorktrees => 'Worktrees';
 
   @override
@@ -4130,6 +4130,35 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get worktreeRowMergeOk => 'Merge';
+
+  @override
+  String get notifTurnOnIos => 'Turn on in Settings';
+
+  @override
+  String get notifTurnOnAndroid => 'Turn on in Settings';
+
+  @override
+  String get notifSendTest => 'Send a test notification';
+
+  @override
+  String get notifTestTitle => 'Test notification';
+
+  @override
+  String get notifTestBody => 'Notifications are on. This is how the box will reach you.';
+
+  @override
+  String refreshUpdated(DateTime time) {
+    final intl.DateFormat timeDateFormat = intl.DateFormat.Hm(localeName);
+    final String timeString = timeDateFormat.format(time);
+
+    return 'Updated $timeString';
+  }
+
+  @override
+  String get usageUnitDollars => '\$';
+
+  @override
+  String get usageUnitLabel => 'Unit';
 
   @override
   String get viewerDiagramShow => 'Show diagram';

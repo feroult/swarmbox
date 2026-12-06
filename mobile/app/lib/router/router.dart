@@ -11,6 +11,7 @@ import '../features/admin/presentation/stacks_screen.dart';
 import '../features/agent_detail/presentation/lens_screen.dart';
 import '../features/agent_detail/presentation/terminal_screen.dart';
 import '../features/common/presentation/not_found_screen.dart';
+import '../features/common/presentation/screen_anchor.dart';
 import '../features/common/presentation/two_pane.dart';
 import '../features/connection/presentation/connection_screen.dart';
 import '../features/files/domain/file_doc.dart';
@@ -32,6 +33,7 @@ import '../features/usage/presentation/usage_breakdown_screen.dart';
 import '../features/usage/presentation/usage_screen.dart';
 import '../features/worktrees/presentation/diff_screen.dart';
 import '../features/worktrees/presentation/worktree_screen.dart';
+import 'route_probe.dart';
 import 'routes.dart';
 
 /// The app's routes. Every screen is a child of the sysop's, so a deep link builds the way back to it.
@@ -55,31 +57,56 @@ final routerProvider = Provider<GoRouter>((ref) {
             path: Routes.sysop,
             builder: (context, state) => const PaneHome(),
             routes: [
-              GoRoute(path: Routes.sysopChat.substring(1), builder: (context, state) => const SysopChatScreen()),
-              GoRoute(path: Routes.settings.substring(1), builder: (context, state) => const SettingsScreen()),
+              GoRoute(
+                path: Routes.sysopChat.substring(1),
+                builder: (context, state) => const ScreenAnchor(ScreenIds.sysopChat, child: SysopChatScreen()),
+              ),
+              GoRoute(
+                path: Routes.settings.substring(1),
+                builder: (context, state) => const ScreenAnchor(ScreenIds.settings, child: SettingsScreen()),
+              ),
               GoRoute(
                 path: Routes.connect.substring(1),
                 parentNavigatorKey: rootKey,
                 builder: (context, state) => const ConnectScreen(),
               ),
-              GoRoute(path: Routes.connection.substring(1), builder: (context, state) => const ConnectionScreen()),
+              GoRoute(
+                path: Routes.connection.substring(1),
+                builder: (context, state) => const ScreenAnchor(ScreenIds.connection, child: ConnectionScreen()),
+              ),
               GoRoute(
                 path: Routes.lensPattern.substring(1),
-                builder: (context, state) => LensScreen(agentId: state.pathParameters['agentId']!),
+                builder: (context, state) =>
+                    ScreenAnchor(ScreenIds.lens, child: LensScreen(agentId: state.pathParameters['agentId']!)),
                 routes: [
                   GoRoute(
                     path: Routes.terminalPattern,
-                    builder: (context, state) => TerminalScreen(agentId: state.pathParameters['agentId']!),
+                    builder: (context, state) => ScreenAnchor(
+                      ScreenIds.terminal,
+                      child: TerminalScreen(agentId: state.pathParameters['agentId']!),
+                    ),
                   ),
                 ],
               ),
-              GoRoute(path: Routes.language.substring(1), builder: (context, state) => const LanguageScreen()),
-              GoRoute(path: Routes.autonomy.substring(1), builder: (context, state) => const AutonomyScreen()),
-              GoRoute(path: Routes.box.substring(1), builder: (context, state) => const BoxHubScreen()),
-              GoRoute(path: Routes.previews.substring(1), builder: (context, state) => const PreviewsScreen()),
+              GoRoute(
+                path: Routes.language.substring(1),
+                builder: (context, state) => const ScreenAnchor(ScreenIds.language, child: LanguageScreen()),
+              ),
+              GoRoute(
+                path: Routes.autonomy.substring(1),
+                builder: (context, state) => const ScreenAnchor(ScreenIds.autonomy, child: AutonomyScreen()),
+              ),
+              GoRoute(
+                path: Routes.box.substring(1),
+                builder: (context, state) => const ScreenAnchor(ScreenIds.boxHub, child: BoxHubScreen()),
+              ),
+              GoRoute(
+                path: Routes.previews.substring(1),
+                builder: (context, state) => const ScreenAnchor(ScreenIds.previews, child: PreviewsScreen()),
+              ),
               GoRoute(
                 path: Routes.usage.substring(1),
-                builder: (context, state) => const UsageScreen(),
+                builder: (context, state) => const ScreenAnchor(ScreenIds.usage, child: UsageScreen()),
                 routes: [
                   GoRoute(
                     path: Routes.usageBreakdownPattern,
@@ -87,7 +114,7 @@ final routerProvider = Provider<GoRouter>((ref) {
                       final kind = UsageBreakdownKind.values.asNameMap()[state.pathParameters['kind']];
                       return kind == null
                           ? NotFoundScreen(location: state.uri.toString())
-                          : UsageBreakdownScreen(kind: kind);
+                          : ScreenAnchor(ScreenIds.usageBreakdown, child: UsageBreakdownScreen(kind: kind));
                     },
                   ),
                 ],
@@ -97,10 +124,13 @@ final routerProvider = Provider<GoRouter>((ref) {
                 pageBuilder: (context, state) {
                   final path = state.uri.queryParameters['path'] ?? '';
                   final extra = state.extra;
-                  final screen = FileViewerScreen(
-                    path: path,
-                    cwd: state.uri.queryParameters['cwd'],
-                    siblings: extra is List<String> ? extra : null,
+                  final screen = ScreenAnchor(
+                    ScreenIds.fileViewer,
+                    child: FileViewerScreen(
+                      path: path,
+                      cwd: state.uri.queryParameters['cwd'],
+                      siblings: extra is List<String> ? extra : null,
+                    ),
                   );
                   // A picture opens as Photos opens one: fading in over the page it was in, which shows through as it is
                   // dragged down to close. Any other file is a pushed page, with the platform's transition and back swipe.
@@ -119,9 +149,12 @@ final routerProvider = Provider<GoRouter>((ref) {
               ),
               GoRoute(
                 path: Routes.filesBrowse.substring(1),
-                builder: (context, state) => FolderScreen(
-                  path: state.uri.queryParameters['path'] ?? '~',
-                  agentId: state.uri.queryParameters['agent'],
+                builder: (context, state) => ScreenAnchor(
+                  ScreenIds.browse,
+                  child: FolderScreen(
+                    path: state.uri.queryParameters['path'] ?? '~',
+                    agentId: state.uri.queryParameters['agent'],
+                  ),
                 ),
               ),
               GoRoute(
@@ -138,35 +171,67 @@ final routerProvider = Provider<GoRouter>((ref) {
                 path: Routes.boxSettingPattern.substring(1),
                 builder: (context, state) {
                   final kind = BoxSettingKind.values.asNameMap()[state.pathParameters['kind']];
-                  return kind == null ? NotFoundScreen(location: state.uri.toString()) : BoxSettingScreen(kind: kind);
+                  return kind == null
+                      ? NotFoundScreen(location: state.uri.toString())
+                      : ScreenAnchor(ScreenIds.boxSetting, child: BoxSettingScreen(kind: kind));
                 },
               ),
               GoRoute(
                 path: Routes.worktreePattern.substring(1),
-                builder: (context, state) => WorktreeScreen(
-                  worktreeId: state.pathParameters['worktreeId']!,
-                  openMerge: state.uri.queryParameters['then'] == 'merge',
+                builder: (context, state) => ScreenAnchor(
+                  ScreenIds.worktree,
+                  child: WorktreeScreen(
+                    worktreeId: state.pathParameters['worktreeId']!,
+                    openMerge: state.uri.queryParameters['then'] == 'merge',
+                  ),
                 ),
                 routes: [
                   GoRoute(
                     path: Routes.worktreeDiffPattern,
-                    builder: (context, state) => WorktreeDiffScreen(
-                      worktreeId: state.pathParameters['worktreeId']!,
-                      file: state.uri.queryParameters['file'] ?? '',
+                    builder: (context, state) => ScreenAnchor(
+                      ScreenIds.worktreeDiff,
+                      child: WorktreeDiffScreen(
+                        worktreeId: state.pathParameters['worktreeId']!,
+                        file: state.uri.queryParameters['file'] ?? '',
+                      ),
                     ),
                   ),
                 ],
               ),
-              GoRoute(path: Routes.settingsTheme.substring(1), builder: (context, state) => const ThemeFamilyScreen()),
-              GoRoute(path: Routes.adminStacks.substring(1), builder: (context, state) => const StacksScreen()),
-              GoRoute(path: Routes.adminPackages.substring(1), builder: (context, state) => const PackagesScreen()),
-              GoRoute(path: Routes.adminAddons.substring(1), builder: (context, state) => const AddonsScreen()),
-              GoRoute(path: Routes.adminModels.substring(1), builder: (context, state) => const ModelsScreen()),
-              GoRoute(path: Routes.adminModelAdd.substring(1), builder: (context, state) => const ModelSearchScreen()),
-              GoRoute(path: Routes.adminRestart.substring(1), builder: (context, state) => const RestartScreen()),
+              GoRoute(
+                path: Routes.settingsTheme.substring(1),
+                builder: (context, state) => const ScreenAnchor(ScreenIds.settingsTheme, child: ThemeFamilyScreen()),
+              ),
+              GoRoute(
+                path: Routes.adminStacks.substring(1),
+                builder: (context, state) => const ScreenAnchor(ScreenIds.adminStacks, child: StacksScreen()),
+              ),
+              GoRoute(
+                path: Routes.adminPackages.substring(1),
+                builder: (context, state) => const ScreenAnchor(ScreenIds.adminPackages, child: PackagesScreen()),
+              ),
+              GoRoute(
+                path: Routes.adminAddons.substring(1),
+                builder: (context, state) => const ScreenAnchor(ScreenIds.adminAddons, child: AddonsScreen()),
+              ),
+              GoRoute(
+                path: Routes.adminModels.substring(1),
+                builder: (context, state) => const ScreenAnchor(ScreenIds.adminModels, child: ModelsScreen()),
+              ),
+              GoRoute(
+                path: Routes.adminModelAdd.substring(1),
+                builder: (context, state) => const ScreenAnchor(ScreenIds.adminModelAdd, child: ModelSearchScreen()),
+              ),
+              GoRoute(
+                path: Routes.adminRestart.substring(1),
+                builder: (context, state) => const ScreenAnchor(ScreenIds.adminRestart, child: RestartScreen()),
+              ),
               GoRoute(
                 path: Routes.diagramPath.substring(1),
-                builder: (context, state) => DiagramScreen(source: state.uri.queryParameters['source'] ?? ''),
+                builder: (context, state) => ScreenAnchor(
+                  ScreenIds.diagram,
+                  child: DiagramScreen(source: state.uri.queryParameters['source'] ?? ''),
+                ),
               ),
             ],
           ),
@@ -174,6 +239,7 @@ final routerProvider = Provider<GoRouter>((ref) {
       ),
     ],
   );
+  exposeRouteOnWeb(router);
   ref.onDispose(router.dispose);
   return router;
 });
