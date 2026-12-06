@@ -8,6 +8,7 @@ import 'package:swarmbox_ui/swarmbox_ui.dart';
 
 import '../../../core/feedback/haptics.dart';
 import '../../../core/l10n/l10n.dart';
+import '../../../core/layout/adaptive_scaffold.dart';
 import '../../../router/routes.dart';
 import '../../common/presentation/screen_frame.dart';
 import '../../common/presentation/set_list.dart';
@@ -46,7 +47,7 @@ class _UsageScreenState extends ConsumerState<UsageScreen> {
     final report = ref.watch(usageProvider);
     final summary = report.value;
     return Scaffold(
-      body: SafeArea(
+      body: AdaptiveSafeArea(
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [

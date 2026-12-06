@@ -6,6 +6,7 @@ import 'package:swarmbox_ui/swarmbox_ui.dart';
 
 import '../../../core/feedback/haptics.dart';
 import '../../../core/l10n/l10n.dart';
+import '../../../core/layout/adaptive_scaffold.dart';
 import '../../../router/routes.dart';
 import '../../common/presentation/back_to_sysop.dart';
 import '../../onboarding/application/onboarding_provider.dart';
@@ -46,7 +47,7 @@ class _ConnectScreenState extends ConsumerState<ConnectScreen> {
     final inDemo = ref.watch(inDemoProvider);
     final fine = SbTheme.mono(fontSize: 11, height: 16 / 11, color: c.textDim);
     return Scaffold(
-      body: SafeArea(
+      body: AdaptiveSafeArea(
         child: LayoutBuilder(
           builder: (context, viewport) => SingleChildScrollView(
             child: ConstrainedBox(

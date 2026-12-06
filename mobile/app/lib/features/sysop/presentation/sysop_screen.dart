@@ -8,6 +8,8 @@ import 'package:swarmbox_ui/swarmbox_ui.dart';
 
 import '../../../core/feedback/haptics.dart';
 import '../../../core/l10n/l10n.dart';
+import '../../../core/layout/adaptive_scaffold.dart';
+import '../../../core/layout/breakpoints.dart';
 import '../../../core/platform/adaptive.dart';
 import '../../../router/routes.dart';
 import '../../agent_detail/application/lens_provider.dart';
@@ -90,9 +92,11 @@ class _SysopScreenState extends ConsumerState<SysopScreen> {
     final groups = sessions?.groups ?? const <SessionGroup>[];
     final empty = groups.isEmpty && shells.isEmpty && parked.isEmpty;
     final banner = ref.watch(linkBannerProvider);
+    // A phone on its side: the demo's way back to Connect scrolls with the list instead of standing above the dock.
+    final landscape = context.isPhoneLandscape;
 
     return Scaffold(
-      body: SafeArea(
+      body: AdaptiveSafeArea(
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
@@ -191,12 +195,13 @@ class _SysopScreenState extends ConsumerState<SysopScreen> {
                           ],
                         ],
                       ],
+                      if (landscape) const DemoCapsule(),
                     ],
                   ),
                 ),
               ),
             ),
-            const DemoCapsule(), // in the demo only: back to Connect
+            if (!landscape) const DemoCapsule(), // in the demo only: back to Connect
             SysopDock(
               placeholder: home.goalLive ? l10n.dockSteer : l10n.dockTell,
               targetPlaceholder: home.goalLive ? l10n.dockSteer : l10n.dockTellTarget,
@@ -390,32 +395,43 @@ class _SysopPinnedCard extends ConsumerWidget {
                       const SizedBox(height: 2),
                       Row(
                         children: [
-                          Flexible(
-                            child: Text(
-                              l10n.turnSysop,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: SbTheme.sans(
-                                fontSize: 15.5,
-                                height: 20 / 15.5,
-                                fontWeight: FontWeight.w700,
-                                color: c.text,
-                              ),
+                          // The name and its badge together, as wide as they are; the age at the card's end (a
+                          // Flexible beside a Spacer split the room and left the age floating mid-card, §2 flaw 3).
+                          Expanded(
+                            child: Row(
+                              children: [
+                                Flexible(
+                                  child: Text(
+                                    l10n.turnSysop,
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: SbTheme.sans(
+                                      fontSize: 15.5,
+                                      height: 20 / 15.5,
+                                      fontWeight: FontWeight.w700,
+                                      color: c.text,
+                                    ),
+                                  ),
+                                ),
+                                if (unreadCount > 0) ...[
+                                  const SizedBox(width: 8),
+                                  Container(
+                                    key: const Key('unread-badge'),
+                                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+                                    decoration: BoxDecoration(color: c.accent, borderRadius: BorderRadius.circular(99)),
+                                    child: Text(
+                                      l10n.newUpdatesCount(unreadCount),
+                                      style: SbTheme.sans(
+                                        fontSize: 10.5,
+                                        fontWeight: FontWeight.w700,
+                                        color: c.background,
+                                      ),
+                                    ),
+                                  ),
+                                ],
+                              ],
                             ),
                           ),
-                          if (unreadCount > 0) ...[
-                            const SizedBox(width: 8),
-                            Container(
-                              key: const Key('unread-badge'),
-                              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
-                              decoration: BoxDecoration(color: c.accent, borderRadius: BorderRadius.circular(99)),
-                              child: Text(
-                                l10n.newUpdatesCount(unreadCount),
-                                style: SbTheme.sans(fontSize: 10.5, fontWeight: FontWeight.w700, color: c.background),
-                              ),
-                            ),
-                          ],
-                          const Spacer(),
                           // .ag-meta: how long ago the sysop last said or heard something.
                           if (since != null) ...[
                             const SizedBox(width: 6),
@@ -1221,7 +1237,7 @@ class _Reaching extends StatelessWidget {
   Widget build(BuildContext context) {
     final c = SbColors.of(context);
     return Scaffold(
-      body: SafeArea(
+      body: AdaptiveSafeArea(
         child: Center(
           child: SingleChildScrollView(
             padding: const EdgeInsets.all(16),
@@ -1290,7 +1306,7 @@ class _HomeSkeleton extends StatelessWidget {
     );
     return Scaffold(
       key: const Key('home-skeleton'),
-      body: SafeArea(
+      body: AdaptiveSafeArea(
         child: Semantics(
           label: context.l10n.homeStateLoading,
           liveRegion: true,

@@ -85,12 +85,10 @@ class _List extends ConsumerWidget {
     final manageUnable = ref.watch(previewsManageUnableProvider);
     final canManage = manageUnable == null;
     final down = sections.downShared;
-    // A readable column on a tablet: at most 680 wide, centred.
-    final side = ((MediaQuery.sizeOf(context).width - 680) / 2).clamp(0.0, double.infinity);
     return ListView(
       key: const Key('previews'),
       physics: const AlwaysScrollableScrollPhysics(),
-      padding: EdgeInsets.fromLTRB(side, 0, side, 32),
+      padding: const EdgeInsets.only(bottom: 32), // the frame keeps it a readable column on a tablet
       children: [
         if (state.failed) _Failed(l10n.previewsFailed),
         if (sections.isEmpty)

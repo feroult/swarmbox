@@ -4,6 +4,7 @@ import 'package:swarmbox_ui/swarmbox_ui.dart';
 
 import '../../../core/feedback/haptics.dart';
 import '../../../core/l10n/l10n.dart';
+import '../../../core/layout/breakpoints.dart';
 import '../../agents/domain/agent_card.dart';
 import '../../voice/application/speak_controller.dart';
 import '../../voice/domain/speech.dart';
@@ -163,6 +164,8 @@ class _SysopDockState extends ConsumerState<SysopDock> {
         ? (context.unableWords(unable), c.textDim)
         : (null, null);
 
+    // A phone on its side: one short row, so the content keeps most of the height (mobile plan §2 flaw 4).
+    final compact = context.isPhoneLandscape;
     return DecoratedBox(
       decoration: BoxDecoration(
         color: c.background,
@@ -268,7 +271,7 @@ class _SysopDockState extends ConsumerState<SysopDock> {
             Offstage(
               offstage: isRecording || isTranscribing,
               child: Padding(
-                padding: const EdgeInsets.fromLTRB(12, 8, 12, 8),
+                padding: compact ? SbDock.compactPadding : SbDock.padding,
                 child: Row(
                   children: [
                     if (widget.leading != null) ...[widget.leading!, const SizedBox(width: 8)],
@@ -310,6 +313,7 @@ class _SysopDockState extends ConsumerState<SysopDock> {
                 onStop: unable != null ? null : _stop,
                 speakLabel: l10n.speak,
                 speakWithLabel: widget.speakWithLabel,
+                compact: compact,
                 speakEnabled: speakUnable == null,
                 recording: isRecording,
                 onHaptic: ref.read(hapticsProvider).play,

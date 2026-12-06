@@ -4,10 +4,11 @@
   ["nav", "?demo#/agents/t2"], ["expect", "Hold to allow"], ["shot", "03-lens-blocked"],
   ["nav", "?demo#/agents/t1/terminal"], ["expect", "Ctrl+C"], ["shot", "04-terminal"],
   ["nav", "?demo#/sysop"], ["expect", "New conversation"], ["shot", "05-sysop-chat"],
-  ["nav", "?demo"], ["click", "=2"], ["expect", "Inbox"], ["shot", "06-inbox"],
+  ["nav", "?demo"], ["click", "=Inbox, 2"], ["expect", "Inbox"], ["shot", "06-inbox"],
   ["nav", "?demo"], ["click", "New session"], ["expect", "Kind"], ["shot", "07-new-session"],
-  ["nav", "?demo#/settings"], ["expect", "Appearance"], ["shot", "08-settings"],
+  ["nav", "?demo#/settings"], ["expect", "Mocha"], ["shot", "08-settings"],
   ["nav", "?demo#/connection"], ["expect", "Last live"], ["shot", "09-connection"],
-  ["nav", "/"], ["expect", "Connect to a box"], ["shot", "10-connect"],
+  ["nav", "/"], ["expect", "Continue"], ["shot", "10-welcome"],
+  ["click", "Skip"], ["expect", "Connect to a box"], ["shot", "10-connect"],
   ["click", "Connect to a box"], ["expect", "Pair"], ["wait", 1500], ["shot", "11-connect-form"]
 ]
