@@ -1,0 +1,35 @@
+{
+  "server_time": "2026-12-06T01:00:00Z",
+  "seq": "e7:10500",
+  "available": true,
+  "state": "ready",
+  "nix_version": "2.35.6",
+  "store_used_bytes": 4294967296,
+  "store_free_bytes": 18253611008,
+  "reclaimable_bytes": 1073741824,
+  "projects": [
+    {
+      "path": "~/shop/mobile",
+      "repo": "shop",
+      "part": "mobile",
+      "worktree": null,
+      "recipe": "Flutter",
+      "trusted": false,
+      "built": false,
+      "agent_active": false,
+      "orphan": false
+    },
+    {
+      "path": "~/shop-api",
+      "repo": "shop-api",
+      "part": null,
+      "worktree": null,
+      "recipe": "Go",
+      "trusted": true,
+      "built": true,
+      "agent_active": true,
+      "orphan": false
+    }
+  ],
+  "running_job": null
+}

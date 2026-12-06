@@ -1,0 +1,23 @@
+[
+  ["size", 390, 844],
+  ["theme", "latte"],
+  ["platform", "android"],
+  ["nav", "?demo"],
+  ["screen", "home"],
+  ["expect", "#home.sysop-card"],
+  ["series", "phone-latte-android-working-card", 6, 2400],
+  ["theme", "mocha"],
+  ["platform", "ios"],
+  ["nav", "?demo"],
+  ["screen", "home"],
+  ["series", "phone-mocha-ios-working-card", 6, 2400],
+  ["size", 844, 390],
+  ["nav", "?demo"],
+  ["screen", "home"],
+  ["shot", "landscape-mocha-ios-folded"],
+  ["click", "#home.sysop-card.expand"],
+  ["expect", "#home.sysop-card"],
+  ["route", "/"],
+  ["wait", 700],
+  ["shot", "landscape-mocha-ios-card-open"]
+]

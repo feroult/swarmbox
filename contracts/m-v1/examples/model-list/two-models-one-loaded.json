@@ -1,0 +1,32 @@
+{
+  "server_time": "2026-12-06T01:00:00Z",
+  "seq": "e7:10500",
+  "available": true,
+  "active_model": "qwen3-8b",
+  "loaded_model": "qwen3-8b",
+  "device": "gpu",
+  "gpu_free_mb": 9000,
+  "gpu_total_mb": 16303,
+  "problem": null,
+  "models": [
+    {
+      "id": "qwen3-4b",
+      "size_bytes": 2684354560,
+      "context": 32768,
+      "need_mb": 7689,
+      "downloaded": true,
+      "loaded": false,
+      "is_default": false
+    },
+    {
+      "id": "qwen3-8b",
+      "size_bytes": 5368709120,
+      "context": 32768,
+      "need_mb": 10102,
+      "downloaded": true,
+      "loaded": true,
+      "is_default": true
+    }
+  ],
+  "running_job": null
+}

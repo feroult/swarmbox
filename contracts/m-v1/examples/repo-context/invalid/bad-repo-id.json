@@ -1,0 +1,13 @@
+{
+  "server_time": "2026-12-06T01:00:00Z",
+  "seq": "e7:10500",
+  "repo": "shop-api",
+  "name": "shop-api",
+  "state": "ready",
+  "text": "# x",
+  "truncated": false,
+  "written_at": "2026-12-06T00:40:00Z",
+  "age_sec": 10,
+  "base_commit": "02c1c5ce",
+  "error": null
+}

@@ -247,7 +247,7 @@ try {
   // ---- meta: the sysop is up, its summaries, v1.6 capabilities, the box's speech (the voice service answers its health).
   let r = await raw('GET', '/m/v1/meta');
   out('meta', r.data);
-  assert.equal(r.data.api_version, '1.13');
+  assert.equal(r.data.api_version, '1.14');
   assert.deepEqual(r.data.capabilities, ['sysop', 'summaries', 'terminal.size', 'terminal.stream', 'worktrees', 'worktrees.detail', 'worktrees.push', 'worktrees.commit', 'repos.main', 'agents.manage', 'dialogs', 'briefing', 'push.relay', 'files', 'previews', 'usage', 'previews.manage', 'agents.park', 'box.settings', 'voice.box_stt', 'voice.transcribe']);
   // The files need their own scope (files.read), which a device without it is refused.
   r = await raw('GET', '/m/v1/files/stat?path=~', { headers: { Authorization: `Bearer ${lowly.token}` } });

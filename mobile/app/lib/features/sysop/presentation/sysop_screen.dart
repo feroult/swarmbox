@@ -635,6 +635,7 @@ class _SysopLine extends ConsumerWidget {
           ),
           Semantics(
             button: true,
+            identifier: 'home.sysop-card.expand',
             label: l10n.shortSideSysopExpand,
             child: IconButton(
               key: const Key('sysop-card-expand'),
