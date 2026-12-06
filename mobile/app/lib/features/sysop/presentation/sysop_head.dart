@@ -97,6 +97,7 @@ class SysopHead extends StatelessWidget {
                                     const SizedBox(height: 2),
                                     _StatusLine(
                                       dot: linkWord != null ? linkWord.$2 : c.success,
+                                      trying: home.link == ConnectionHealth.reconnecting,
                                       linkWord: linkWord,
                                       counts: [
                                         [agents, busy, ?shells],
@@ -190,9 +191,18 @@ class SysopHead extends StatelessWidget {
 /// [counts] (longest first) it shows the first that fits on one line; when even the last does not (a very large text),
 /// it wraps rather than cut a word.
 class _StatusLine extends StatefulWidget {
-  const _StatusLine({required this.dot, required this.linkWord, required this.counts, required this.mark});
+  const _StatusLine({
+    required this.dot,
+    required this.linkWord,
+    required this.counts,
+    required this.mark,
+    this.trying = false,
+  });
 
   final Color dot;
+
+  /// The link is trying again: the dot turns into a small spinner (a still ring under reduced motion).
+  final bool trying;
   final (String, Color)? linkWord;
   final List<List<String>> counts;
   final String? mark;
@@ -254,11 +264,21 @@ class _StatusLineState extends State<_StatusLine> {
       children: [
         Padding(
           padding: EdgeInsets.only(top: scaler.scale(4.5)),
-          child: Container(
-            width: 6,
-            height: 6,
-            decoration: BoxDecoration(color: widget.dot, shape: BoxShape.circle),
-          ),
+          child: widget.trying
+              ? SizedBox.square(
+                  key: const Key('head-trying'),
+                  dimension: 7,
+                  child: CircularProgressIndicator(
+                    strokeWidth: 1.6,
+                    value: MediaQuery.disableAnimationsOf(context) ? 0.75 : null,
+                    valueColor: AlwaysStoppedAnimation(widget.dot),
+                  ),
+                )
+              : Container(
+                  width: 6,
+                  height: 6,
+                  decoration: BoxDecoration(color: widget.dot, shape: BoxShape.circle),
+                ),
         ),
         const SizedBox(width: 6),
         Expanded(

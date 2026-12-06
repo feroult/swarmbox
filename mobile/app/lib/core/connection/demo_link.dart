@@ -8,13 +8,49 @@ import 'package:swarmbox_protocol/swarmbox_protocol.dart';
 import 'box_link.dart';
 import 'link_status.dart';
 
+/// What `?demo=<mode>` shows on the web (mobile plan M23), so every state of home can be seen: the design's box alive,
+/// a box with nothing in it, a box that was lost (Retry brings it back), or the app still reading its paired boxes.
+enum DemoMode {
+  live,
+  empty,
+  offline,
+  loading;
+
+  /// The mode `?demo=<value>` names; the live box for `?demo` alone or a value it does not know.
+  static DemoMode of(String? value) => values.where((m) => m.name == value).firstOrNull ?? live;
+}
+
 /// The demo mode's box: the design's fake box, kept alive by a [DemoScript] beat (no beat in tests, which drive [box]).
 class DemoLink implements BoxLink {
   DemoLink({FakeBox? box, Duration? beat}) : box = box ?? FakeBox.design() {
     if (beat != null) {
       final script = DemoScript(this.box);
-      _timer = Timer.periodic(beat, (_) => script.beat());
+      // Lost, the box's last word stays as it was.
+      _timer = Timer.periodic(beat, (_) {
+        if (_status.health == LinkHealth.live) script.beat();
+      });
     }
+  }
+
+  /// The demo box for [mode]: [DemoMode.empty] has no tabs, no worktrees, nothing parked and no previews;
+  /// [DemoMode.offline] starts lost.
+  factory DemoLink.mode(DemoMode mode, {Duration? beat, DateTime Function()? clock}) {
+    final design = FakeBox.design(clock: clock);
+    if (mode != DemoMode.empty) return DemoLink(box: design, beat: beat)..offline = mode == DemoMode.offline;
+    final empty = design.snapshot.copyWith(
+      agents: const [],
+      folders: const [],
+      worktrees: const [],
+      parked: const [],
+      pending: const Pending(),
+      activeAgentId: null,
+      // A sysop with nothing to watch: idle, no goal of its own.
+      sysop: design.snapshot.sysop?.copyWith(state: SysopState.idle, sentence: '', queueLen: 0, goals: const []),
+    );
+    return DemoLink(
+      box: FakeBox(snapshot: empty, meta: design.meta, clock: clock),
+      beat: beat,
+    )..box.hasPreviews = false;
   }
 
   /// The fake box behind the link: tests script it directly.
@@ -27,18 +63,51 @@ class DemoLink implements BoxLink {
   @override
   BoxMeta get meta => box.meta;
 
-  /// The demo box is in memory: always live.
-  @override
-  late final LinkStatus status = LinkStatus(LinkHealth.live, since: box.meta.serverTime, lastLive: box.meta.serverTime);
+  /// The demo box is in memory: live, unless [offline] says it was lost.
+  late LinkStatus _status = LinkStatus(LinkHealth.live, since: box.meta.serverTime, lastLive: box.meta.serverTime);
+  final _statuses = StreamController<LinkStatus>.broadcast();
+  Timer? _back;
 
   @override
-  Stream<LinkStatus> get statusChanges => const Stream.empty();
+  LinkStatus get status => _status;
 
   @override
-  void wake() {}
+  Stream<LinkStatus> get statusChanges => _statuses.stream;
+
+  /// Whether the demo box is lost now (`?demo=offline`): its last state stays, dimmed, until [wake] or [retry].
+  bool get offline => _status.health != LinkHealth.live;
+
+  set offline(bool lost) {
+    _back?.cancel();
+    final now = box.snapshot.serverTime;
+    _set(
+      lost
+          ? LinkStatus(
+              LinkHealth.degraded,
+              since: now,
+              lastLive: now.subtract(const Duration(minutes: 2)),
+              problem: const LinkProblem(LinkProblemKind.unreachable),
+              retryIn: const Duration(seconds: 8),
+            )
+          : LinkStatus(LinkHealth.live, since: now, lastLive: now),
+    );
+  }
+
+  void _set(LinkStatus status) {
+    _status = status;
+    if (!_statuses.isClosed) _statuses.add(status);
+  }
+
+  /// Lost, a try now finds the demo box again after a moment, as a real box would answer.
+  @override
+  void wake() {
+    if (!offline) return;
+    _back?.cancel();
+    _back = Timer(const Duration(milliseconds: 600), () => offline = false);
+  }
 
   @override
-  Future<void> retry() async {}
+  Future<void> retry() async => wake();
 
   @override
   Snapshot get snapshot => box.snapshot;
@@ -306,6 +375,8 @@ class DemoLink implements BoxLink {
   @override
   Future<void> close() async {
     _timer?.cancel();
+    _back?.cancel();
+    await _statuses.close();
     box.close();
   }
 }
