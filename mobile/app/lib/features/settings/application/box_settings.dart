@@ -3,6 +3,8 @@ import 'package:swarmbox_protocol/swarmbox_protocol.dart' as wire;
 
 import '../../../core/connection/box_link.dart';
 import '../../../core/connection/paired_link.dart';
+import '../../admin/application/admin_provider.dart';
+import '../../admin/domain/admin.dart';
 import '../../sysop/application/commands.dart' show CommandFailure, CommandFailureKind, failureOf;
 import '../domain/box_settings_info.dart';
 
@@ -64,7 +66,7 @@ class BoxSettingsNotifier extends AsyncNotifier<BoxSettingsInfo?> {
 /// natively (`box.admin`, m-v1 1.11).
 final studioUrlProvider = Provider<String?>((ref) {
   final link = ref.watch(boxLinkProvider);
-  if (link is! PairedLink || link.capabilities.contains(BoxCapability.boxAdmin)) return null;
+  if (link is! PairedLink || ref.watch(adminAccessProvider) == AdminAccess.allowed) return null;
   final b = link.base;
   return Uri(scheme: b.scheme, host: b.host, port: b.hasPort ? b.port : null, path: '/').toString();
 });
