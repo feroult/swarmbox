@@ -138,6 +138,9 @@ class _OfflineBoxLink implements BoxLink {
   Future<Briefing?> getBriefing({Seq? since}) async => null;
 
   @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+
+  @override
   Future<void> close() async => _changes.close();
 }
 
