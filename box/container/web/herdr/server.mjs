@@ -158,7 +158,7 @@ export function createGateway(options = {}) {
     const pm = previews.match(req);
     if (!pm && isMobilePath(req.url)) {
       // The mobile events socket has its own rules (no browser at all, a device's token): mobile-events.mjs.
-      handleMobileUpgrade(req, socket, head, mobile);
+      handleMobileUpgrade(req, socket, head, mobile, { ptyBridge, hub });
       return;
     }
     if (!checkSameOrigin(req)) {
