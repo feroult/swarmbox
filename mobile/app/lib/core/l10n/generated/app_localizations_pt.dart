@@ -386,7 +386,7 @@ class AppLocalizationsPt extends AppLocalizations {
     final intl.DateFormat timeDateFormat = intl.DateFormat.Hm(localeName);
     final String timeString = timeDateFormat.format(time);
 
-    return 'fora do ar desde $timeString';
+    return 'Fora do ar desde $timeString';
   }
 
   @override
@@ -1519,9 +1519,6 @@ class AppLocalizationsPt extends AppLocalizations {
     });
     return '$_temp0';
   }
-
-  @override
-  String get usageMeasureCost => '\$';
 
   @override
   String get usageMeasureTokens => 'Tokens';
@@ -3836,4 +3833,135 @@ class AppLocalizationsPt extends AppLocalizations {
 
   @override
   String get sysopChatMenu => 'Mais';
+
+  @override
+  String get usageNeverTitle => 'Nenhum uso ainda';
+
+  @override
+  String get usageNeverBody =>
+      'Cada pedido que um agente faz a um modelo conta aqui, em tokens e em dólares a preço de tabela.';
+
+  @override
+  String usageSoFar(String size) {
+    String _temp0 = intl.Intl.selectLogic(size, {
+      'hour': 'Nesta hora, até agora',
+      'week': 'Nesta semana, até agora',
+      'other': 'Hoje, até agora',
+    });
+    return '$_temp0';
+  }
+
+  @override
+  String usageTickNow(String size) {
+    String _temp0 = intl.Intl.selectLogic(size, {'hour': 'Agora', 'week': 'Esta semana', 'other': 'Hoje'});
+    return '$_temp0';
+  }
+
+  @override
+  String usageChartScale(String value) {
+    return 'Linha do topo, $value';
+  }
+
+  @override
+  String usageMeasureHint(String measure) {
+    String _temp0 = intl.Intl.selectLogic(measure, {'tokens': 'Contar em tokens', 'other': 'Contar em dólares'});
+    return '$_temp0';
+  }
+
+  @override
+  String get hubWorktrees => 'Worktrees';
+
+  @override
+  String get hubWorktreesPick => 'Abrir uma worktree';
+
+  @override
+  String hubWorktreeAction(String repo, String branch, String base) {
+    return '$repo · $branch → $base';
+  }
+
+  @override
+  String get hubConnectionHead => 'CONEXÃO';
+
+  @override
+  String hubHeaderVersion(String version) {
+    return 'SwarmBox $version';
+  }
+
+  @override
+  String get settingsHubRowDetail => 'Conexão, previews, uso e configurações da box';
+
+  @override
+  String get settingsAboutAppSection => 'SOBRE O APP';
+
+  @override
+  String get staleLost => 'A box saiu do ar. Mostrando o que ela disse por último.';
+
+  @override
+  String get staleShowing => 'Mostrando o que a box disse por último';
+
+  @override
+  String get staleDetails => 'Detalhes';
+
+  @override
+  String get staleDockOffline => 'Fora do ar: não dá para enviar';
+
+  @override
+  String staleLastSeen(DateTime time) {
+    final intl.DateFormat timeDateFormat = intl.DateFormat.Hm(localeName);
+    final String timeString = timeDateFormat.format(time);
+
+    return 'TERMINAL · visto às $timeString';
+  }
+
+  @override
+  String get staleLastSeenUnknown => 'TERMINAL · visto antes';
+
+  @override
+  String stalePreviewsCount(int count, DateTime time) {
+    final intl.DateFormat timeDateFormat = intl.DateFormat.Hm(localeName);
+    final String timeString = timeDateFormat.format(time);
+
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count no ar às $timeString',
+      one: '1 no ar às $timeString',
+      zero: 'nenhuma no ar às $timeString',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get viewerJsonCopyValue => 'Copiar valor';
+
+  @override
+  String get viewerJsonCopyPath => 'Copiar caminho';
+
+  @override
+  String get viewerJsonExpandAll => 'Expandir tudo';
+
+  @override
+  String get viewerJsonCollapseAll => 'Recolher tudo';
+
+  @override
+  String viewerTableRows(int count) {
+    String _temp0 = intl.Intl.pluralLogic(count, locale: localeName, other: '$count linhas', one: '1 linha');
+    return '$_temp0';
+  }
+
+  @override
+  String viewerTableRowsCut(int count) {
+    return 'Primeiras $count linhas';
+  }
+
+  @override
+  String viewerTableMoreColumns(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'mais $count colunas',
+      one: 'mais 1 coluna',
+    );
+    return '$_temp0';
+  }
 }

@@ -316,9 +316,9 @@ double _sumCost(Iterable<_UsageRecord> rs) => _round(rs.fold(0.0, (s, r) => s + 
 int _unpriced(Iterable<_UsageRecord> rs) =>
     rs.where((r) => _prices[r.model] == null).fold(0, (s, r) => s + _totalTokens(r.tokens));
 
-/// The report of [period] from the ledger, as `/api/usage` sums it.
-UsageReport _usageReport(DateTime now, Seq seq, UsagePeriod period) {
-  final ledger = _ledger(now);
+/// The report of [period] from the ledger, as `/api/usage` sums it; with no [ledger], a box where nothing ran yet.
+UsageReport _usageReport(DateTime now, Seq seq, UsagePeriod period, {bool ledger = true}) {
+  final records = ledger ? _ledger(now) : const <_UsageRecord>[];
   final span = switch (period) {
     UsagePeriod.day => const Duration(hours: 24),
     UsagePeriod.week => const Duration(days: 7),
@@ -327,7 +327,7 @@ UsageReport _usageReport(DateTime now, Seq seq, UsagePeriod period) {
   };
   final since = span == null ? null : now.subtract(span);
   final rs = [
-    for (final r in ledger)
+    for (final r in records)
       if (since == null || !r.at.isBefore(since)) r,
   ];
   final tokens = _sumTokens(rs);
@@ -358,7 +358,7 @@ UsageReport _usageReport(DateTime now, Seq seq, UsagePeriod period) {
   if (since != null) {
     final start = since.subtract(span!);
     final before = [
-      for (final r in ledger)
+      for (final r in records)
         if (!r.at.isBefore(start) && r.at.isBefore(since)) r,
     ];
     final t = _sumTokens(before);
@@ -447,7 +447,7 @@ UsageReport _usageReport(DateTime now, Seq seq, UsagePeriod period) {
     seq: seq,
     period: period,
     since: since,
-    firstRecord: ledger.isEmpty ? null : ledger.first.at,
+    firstRecord: records.isEmpty ? null : records.first.at,
     pricesAsOf: '2026-11-15',
     total: total,
     previous: previous,

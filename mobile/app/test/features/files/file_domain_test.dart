@@ -1,6 +1,7 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:swarmbox/features/agent_detail/domain/terminal_links.dart';
 import 'package:swarmbox/features/files/application/highlight.dart';
+import 'package:swarmbox/features/files/domain/code_lines.dart';
 import 'package:swarmbox/features/files/domain/csv_table.dart';
 import 'package:swarmbox/features/files/domain/doc_links.dart';
 import 'package:swarmbox/features/files/domain/file_doc.dart';
@@ -34,16 +35,35 @@ void main() {
   });
 
   group('JsonTree', () {
-    test('the root and its first level start open, deeper ones closed', () {
+    test('the root and its first level start open, deeper ones closed; open ones close with a brace', () {
       final rows = JsonTree.parse('{"a": {"b": {"c": 1}}, "n": [1, 2]}').rows;
-      expect(rows.map((r) => (r.key, r.open)).toList(), [
+      expect(rows.map((r) => (r.closing ? (r.type == JsonType.object ? '}' : ']') : r.key, r.open)).toList(), [
         (null, true),
         ('a', true),
         ('b', false),
+        ('}', false),
         ('n', true),
         ('[0]', false),
         ('[1]', false),
+        (']', false),
+        ('}', false),
       ]);
+    });
+
+    test('each row knows its path, and a container copies as indented JSON', () {
+      final rows = JsonTree.parse('{"paths": {"/orders": {"get": 1}}, "tags": [{"name": "x"}]}').rows;
+      expect(rows.where((r) => !r.closing).map((r) => r.path), ['', 'paths', 'paths./orders', 'tags', 'tags[0]']);
+      expect(rows.firstWhere((r) => r.path == 'paths./orders').copyText, '{\n  "get": 1\n}');
+    });
+
+    test('expand all opens every container; collapse all goes back to the first level', () {
+      final tree = JsonTree.parse('{"a": {"b": {"c": [1]}}, "e": {}}');
+      expect(tree.allOpen, isFalse);
+      tree.expandAll();
+      expect(tree.allOpen, isTrue);
+      expect(tree.rows.where((r) => !r.closing).map((r) => r.key), [null, 'a', 'b', 'c', '[0]', 'e']);
+      tree.collapseAll();
+      expect(tree.rows.any((r) => r.key == 'c'), isFalse);
     });
 
     test('a toggle opens a closed row and shows its children', () {
@@ -56,8 +76,8 @@ void main() {
 
     test('keys holding dots and slashes stay apart', () {
       final tree = JsonTree.parse('{"a.b": {"x": 1}, "a": {"b": {"y": 2}}}');
-      final ids = tree.rows.map((r) => r.id).toSet();
-      expect(ids, hasLength(tree.rows.length));
+      final opened = tree.rows.where((r) => !r.closing);
+      expect(opened.map((r) => r.id).toSet(), hasLength(opened.length));
     });
 
     test('text that is not JSON is refused', () {
@@ -114,6 +134,12 @@ void main() {
   });
 
   group('highlighting', () {
+    test('a line splits after its leading spaces and tabs, its runs kept', () {
+      final (indent, rest) = splitIndent(const [CodeRun('  \t'), CodeRun('  return', 'keyword'), CodeRun(' x')]);
+      expect(indent, '  \t  ');
+      expect(rest, const [CodeRun('return', 'keyword'), CodeRun(' x')]);
+    });
+
     test('runs split into lines, keywords carry a scope', () {
       final lines = highlightLines('def f():\n    return 1', 'python');
       expect(lines, hasLength(2));

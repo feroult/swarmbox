@@ -41,7 +41,8 @@ what is built and its decisions are in `docs/implementation/09-skeleton.md`.
 - Screenshots of the web app, for every change you can see: `sh scripts/shots.sh [--build] <steps.json|walk> [outDir]`
   builds the app if needed, serves it on a random 127.0.0.1 port, plays the steps in the box's headless Chromium over
   CDP (throw-away profile; stopped by PID) and writes PNGs; `walk` takes every main screen in Mocha and Latte, phone
-  and tablet. The steps (`nav`, `click`, `hold`, `expect`, `theme`, `textScale`, `size`, `shot`…) are listed at the top
+  and tablet, as iOS and as Android, in under 3 minutes; `scripts/shots/states.json` takes home, the Lens, Previews
+  and Usage in `?demo=empty|offline|loading|states`. The steps (`nav`, `click`, `hold`, `expect`, `theme`, `textScale`, `size`, `shot`…) are listed at the top
   of `scripts/shots.mjs`; step files in `scripts/shots/`. Exit 1 when a step fails. Open every PNG and look at it
 - The Android emulator with its screen in the browser: `sh scripts/emulator.sh up [PORT]` (needs `/dev/kvm` in the box)
   makes the AVD `swarmbox` on the first run, boots it as `emulator-5554` (so `flutter run -d emulator-5554` and `adb`

@@ -55,8 +55,7 @@ void main() {
   group('10 · Settings', () {
     testWidgets('the box, the theme, the sysop\'s autonomy and what it means, the versions', (tester) async {
       await _open(tester, Routes.settings);
-      expect(find.text('THIS BOX'), findsOneWidget);
-      expect(find.text('devbox'), findsOneWidget);
+      expect(find.descendant(of: find.byKey(const Key('to-hub')), matching: find.text('devbox')), findsOneWidget);
       expect(find.text('Confirm risky'), findsOneWidget);
       expect(find.text('Low risk runs after a few seconds; medium and high risk ask you.'), findsOneWidget);
       final scrollable = find.byType(Scrollable).first;
@@ -79,11 +78,28 @@ void main() {
       expect(Theme.of(tester.element(find.byKey(const Key('settings')))).brightness, Brightness.dark);
     });
 
-    testWidgets('Connection opens the diagnostics', (tester) async {
+    testWidgets('the box\'s row opens its hub, from which Back goes home', (tester) async {
       await _open(tester, Routes.settings);
-      await tester.tap(find.byKey(const Key('to-connection')));
+      await tester.tap(find.byKey(const Key('to-hub')));
       await tester.pumpAndSettle();
-      expect(find.byKey(const Key('connection-state')), findsOneWidget);
+      expect(find.byKey(const Key('box-hub')), findsOneWidget);
+      await tester.tap(find.byKey(const Key('back')));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('head-title')), findsOneWidget);
+    });
+
+    testWidgets('Settings holds only the app\'s rows: the box\'s are in its hub', (tester) async {
+      await _open(tester, Routes.settings);
+      final position = tester.state<ScrollableState>(find.byType(Scrollable).first).position;
+      const boxRows = ['to-connection', 'hub-connection', 'hub-usage', 'hub-previews', 'box-settings', 'box-facts'];
+      while (true) {
+        for (final key in boxRows) {
+          expect(find.byKey(Key(key)), findsNothing);
+        }
+        if (position.pixels >= position.maxScrollExtent) break;
+        position.jumpTo((position.pixels + 300).clamp(0, position.maxScrollExtent));
+        await tester.pumpAndSettle();
+      }
     });
 
     testWidgets('Forget this box asks first; Cancel keeps it, Forget returns to Connect with the box gone', (

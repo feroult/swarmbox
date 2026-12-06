@@ -384,7 +384,7 @@ class AppLocalizationsEn extends AppLocalizations {
     final intl.DateFormat timeDateFormat = intl.DateFormat.Hm(localeName);
     final String timeString = timeDateFormat.format(time);
 
-    return 'offline since $timeString';
+    return 'Offline since $timeString';
   }
 
   @override
@@ -1493,9 +1493,6 @@ class AppLocalizationsEn extends AppLocalizations {
     });
     return '$_temp0';
   }
-
-  @override
-  String get usageMeasureCost => '\$';
 
   @override
   String get usageMeasureTokens => 'Tokens';
@@ -3789,4 +3786,135 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get sysopChatMenu => 'More';
+
+  @override
+  String get usageNeverTitle => 'No usage yet';
+
+  @override
+  String get usageNeverBody =>
+      'Every request an agent makes to a model counts here, in tokens and in dollars at list prices.';
+
+  @override
+  String usageSoFar(String size) {
+    String _temp0 = intl.Intl.selectLogic(size, {
+      'hour': 'This hour so far',
+      'week': 'This week so far',
+      'other': 'Today so far',
+    });
+    return '$_temp0';
+  }
+
+  @override
+  String usageTickNow(String size) {
+    String _temp0 = intl.Intl.selectLogic(size, {'hour': 'Now', 'week': 'This week', 'other': 'Today'});
+    return '$_temp0';
+  }
+
+  @override
+  String usageChartScale(String value) {
+    return 'Top line, $value';
+  }
+
+  @override
+  String usageMeasureHint(String measure) {
+    String _temp0 = intl.Intl.selectLogic(measure, {'tokens': 'Count in tokens', 'other': 'Count in dollars'});
+    return '$_temp0';
+  }
+
+  @override
+  String get hubWorktrees => 'Worktrees';
+
+  @override
+  String get hubWorktreesPick => 'Open a worktree';
+
+  @override
+  String hubWorktreeAction(String repo, String branch, String base) {
+    return '$repo · $branch → $base';
+  }
+
+  @override
+  String get hubConnectionHead => 'CONNECTION';
+
+  @override
+  String hubHeaderVersion(String version) {
+    return 'SwarmBox $version';
+  }
+
+  @override
+  String get settingsHubRowDetail => 'Its connection, previews, usage and settings';
+
+  @override
+  String get settingsAboutAppSection => 'ABOUT THE APP';
+
+  @override
+  String get staleLost => 'Lost the box. Showing what it last said.';
+
+  @override
+  String get staleShowing => 'Showing what the box last said';
+
+  @override
+  String get staleDetails => 'Details';
+
+  @override
+  String get staleDockOffline => 'Offline: can\'t send';
+
+  @override
+  String staleLastSeen(DateTime time) {
+    final intl.DateFormat timeDateFormat = intl.DateFormat.Hm(localeName);
+    final String timeString = timeDateFormat.format(time);
+
+    return 'TERMINAL · last seen $timeString';
+  }
+
+  @override
+  String get staleLastSeenUnknown => 'TERMINAL · last seen earlier';
+
+  @override
+  String stalePreviewsCount(int count, DateTime time) {
+    final intl.DateFormat timeDateFormat = intl.DateFormat.Hm(localeName);
+    final String timeString = timeDateFormat.format(time);
+
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count up at $timeString',
+      one: '1 up at $timeString',
+      zero: 'none up at $timeString',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get viewerJsonCopyValue => 'Copy value';
+
+  @override
+  String get viewerJsonCopyPath => 'Copy path';
+
+  @override
+  String get viewerJsonExpandAll => 'Expand all';
+
+  @override
+  String get viewerJsonCollapseAll => 'Collapse all';
+
+  @override
+  String viewerTableRows(int count) {
+    String _temp0 = intl.Intl.pluralLogic(count, locale: localeName, other: '$count rows', one: '1 row');
+    return '$_temp0';
+  }
+
+  @override
+  String viewerTableRowsCut(int count) {
+    return 'First $count rows';
+  }
+
+  @override
+  String viewerTableMoreColumns(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count more columns',
+      one: '1 more column',
+    );
+    return '$_temp0';
+  }
 }

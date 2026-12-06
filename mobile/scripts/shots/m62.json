@@ -1,0 +1,23 @@
+[
+  ["size", 390, 844], ["theme", "mocha"], ["platform", "ios"],
+  ["nav", "?demo#/settings"], ["wait", 1500], ["shot", "ios-settings"],
+  ["swipe", 195, 700, 195, 250], ["wait", 800], ["shot", "ios-settings-scrolled"],
+  ["swipe", 195, 700, 195, 150], ["wait", 800], ["shot", "ios-settings-end"],
+  ["nav", "?demo#/box"], ["wait", 1500], ["shot", "ios-hub"],
+  ["swipe", 195, 700, 195, 250], ["wait", 800], ["shot", "ios-hub-scrolled"],
+  ["swipe", 195, 700, 195, 150], ["wait", 800], ["shot", "ios-hub-end"],
+  ["platform", "android"],
+  ["nav", "?demo#/settings"], ["wait", 1500], ["shot", "android-settings"],
+  ["swipe", 195, 700, 195, 250], ["wait", 800], ["shot", "android-settings-scrolled"],
+  ["nav", "?demo#/box"], ["wait", 1500], ["shot", "android-hub"],
+  ["swipe", 195, 700, 195, 250], ["wait", 800], ["shot", "android-hub-scrolled"],
+  ["theme", "latte"], ["platform", "ios"],
+  ["nav", "?demo#/box"], ["wait", 1500], ["shot", "ios-latte-hub"],
+  ["theme", "mocha"], ["size", 1024, 768], ["platform", "ios"],
+  ["nav", "?demo#/settings"], ["wait", 1500], ["shot", "tablet-ios-settings"],
+  ["nav", "?demo#/box"], ["wait", 1500], ["shot", "tablet-ios-hub"],
+  ["swipe", 700, 650, 700, 250], ["wait", 800], ["shot", "tablet-ios-hub-scrolled"],
+  ["size", 1366, 1024], ["platform", "android"],
+  ["nav", "?demo#/settings"], ["wait", 1500], ["shot", "wide-android-settings"],
+  ["nav", "?demo#/box"], ["wait", 1500], ["shot", "wide-android-hub"]
+]

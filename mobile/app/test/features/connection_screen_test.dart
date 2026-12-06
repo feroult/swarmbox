@@ -102,7 +102,7 @@ class _CopyingActions extends LinkActions {
 void main() {
   testWidgets('live, the head says nothing of the link', (tester) async {
     await _pump(tester, LinkStatus(LinkHealth.live, since: designMoment, lastLive: designMoment));
-    expect(_rich('offline'), findsNothing);
+    expect(_rich('Offline'), findsNothing);
     expect(_rich('reconnecting'), findsNothing);
   });
 
@@ -111,10 +111,10 @@ void main() {
       tester,
       LinkStatus(LinkHealth.degraded, since: designMoment, lastLive: _lastLive, retryIn: const Duration(seconds: 8)),
     );
-    expect(_rich('offline since 09:41'), findsOneWidget);
+    expect(_rich('Offline since 09:41'), findsOneWidget);
     link.set(LinkStatus(LinkHealth.live, since: designMoment, lastLive: designMoment));
     await tester.pumpAndSettle();
-    expect(_rich('offline'), findsNothing);
+    expect(_rich('Offline'), findsNothing);
   });
 
   testWidgets('stopped, the head says what is needed', (tester) async {
@@ -129,9 +129,16 @@ void main() {
     expect(_rich('sign-in needed'), findsOneWidget);
   });
 
-  testWidgets('the head opens the Box hub, whose first row is the connection', (tester) async {
+  testWidgets('the head opens the Box hub, whose connection row opens the connection', (tester) async {
     await _pump(tester, LinkStatus(LinkHealth.live, since: designMoment, lastLive: designMoment));
     await tester.tap(find.byKey(const Key('head-link')));
+    await tester.pumpAndSettle();
+    await tester.scrollUntilVisible(
+      find.byKey(const Key('hub-connection')),
+      200,
+      scrollable: find.byType(Scrollable).first,
+    );
+    await tester.ensureVisible(find.byKey(const Key('hub-connection')));
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('hub-connection')));
     await tester.pumpAndSettle();
@@ -269,13 +276,20 @@ void main() {
     expect(find.byKey(const Key('connect-with-code')), findsOneWidget);
   });
 
-  testWidgets('Settings opens the connection', (tester) async {
+  testWidgets('the Box hub opens the connection', (tester) async {
     await _pump(
       tester,
       LinkStatus(LinkHealth.live, since: designMoment, lastLive: designMoment),
-      at: Routes.settings,
+      at: Routes.box,
     );
-    await tester.tap(find.byKey(const Key('to-connection')));
+    await tester.scrollUntilVisible(
+      find.byKey(const Key('hub-connection')),
+      200,
+      scrollable: find.byType(Scrollable).first,
+    );
+    await tester.ensureVisible(find.byKey(const Key('hub-connection')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('hub-connection')));
     await tester.pumpAndSettle();
     expect(find.byKey(const Key('connection-state')), findsOneWidget);
   });

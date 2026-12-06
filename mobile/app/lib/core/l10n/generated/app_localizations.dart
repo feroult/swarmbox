@@ -605,7 +605,7 @@ abstract class AppLocalizations {
   /// Screen 04's head while the link is lost: when the box was last seen live. {time} is a time of day.
   ///
   /// In en, this message translates to:
-  /// **'offline since {time}'**
+  /// **'Offline since {time}'**
   String linkOfflineSince(DateTime time);
 
   /// Screen 04's head when something in front of the box (Cloudflare Access) asks for a login.
@@ -2197,12 +2197,6 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'{range, select, day{Last 24 hours} week{Last 7 days} month{Last 30 days} other{All time}}'**
   String usageRangeLong(String range);
-
-  /// Segment of Usage's switch: count in US dollars.
-  ///
-  /// In en, this message translates to:
-  /// **'\$'**
-  String get usageMeasureCost;
 
   /// Segment of Usage's switch: count in tokens.
   ///
@@ -5485,6 +5479,168 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'More'**
   String get sysopChatMenu;
+
+  /// Usage on a box where no agent has used a model yet: title.
+  ///
+  /// In en, this message translates to:
+  /// **'No usage yet'**
+  String get usageNeverTitle;
+
+  /// Usage on a box where no agent has used a model yet: what counts, under the title.
+  ///
+  /// In en, this message translates to:
+  /// **'Every request an agent makes to a model counts here, in tokens and in dollars at list prices.'**
+  String get usageNeverBody;
+
+  /// Usage, while a finger is on the bar still counting: what it covers, in place of its date. size is hour, day or week.
+  ///
+  /// In en, this message translates to:
+  /// **'{size, select, hour{This hour so far} week{This week so far} other{Today so far}}'**
+  String usageSoFar(String size);
+
+  /// Usage chart: the tick under the bar still counting. size is hour, day or week.
+  ///
+  /// In en, this message translates to:
+  /// **'{size, select, hour{Now} week{This week} other{Today}}'**
+  String usageTickNow(String size);
+
+  /// Usage chart, for a screen reader: the value of the line at the top of the plot ($50).
+  ///
+  /// In en, this message translates to:
+  /// **'Top line, {value}'**
+  String usageChartScale(String value);
+
+  /// Usage hero number, for a screen reader: what a tap on it switches to. measure is tokens or cost.
+  ///
+  /// In en, this message translates to:
+  /// **'{measure, select, tokens{Count in tokens} other{Count in dollars}}'**
+  String usageMeasureHint(String measure);
+
+  /// Box hub: the row that offers the box's worktrees.
+  ///
+  /// In en, this message translates to:
+  /// **'Worktrees'**
+  String get hubWorktrees;
+
+  /// Box hub: the title of the sheet that lists the worktrees to open.
+  ///
+  /// In en, this message translates to:
+  /// **'Open a worktree'**
+  String get hubWorktreesPick;
+
+  /// Box hub's worktree sheet: one worktree (its repository, its branch and the branch it merges into).
+  ///
+  /// In en, this message translates to:
+  /// **'{repo} · {branch} → {base}'**
+  String hubWorktreeAction(String repo, String branch, String base);
+
+  /// Box hub: the section with the link to the box, its address and API.
+  ///
+  /// In en, this message translates to:
+  /// **'CONNECTION'**
+  String get hubConnectionHead;
+
+  /// Box hub's header: the box's release.
+  ///
+  /// In en, this message translates to:
+  /// **'SwarmBox {version}'**
+  String hubHeaderVersion(String version);
+
+  /// Settings: under the box's name in the top row that opens the Box hub.
+  ///
+  /// In en, this message translates to:
+  /// **'Its connection, previews, usage and settings'**
+  String get settingsHubRowDetail;
+
+  /// Settings: the section with this app's version.
+  ///
+  /// In en, this message translates to:
+  /// **'ABOUT THE APP'**
+  String get settingsAboutAppSection;
+
+  /// Said once by a screen reader when the link to the box is lost (mobile plan M59).
+  ///
+  /// In en, this message translates to:
+  /// **'Lost the box. Showing what it last said.'**
+  String get staleLost;
+
+  /// Home's offline banner, whose head already says since when the box is offline.
+  ///
+  /// In en, this message translates to:
+  /// **'Showing what the box last said'**
+  String get staleShowing;
+
+  /// Offline banner: the button that opens Connection, what the link is doing.
+  ///
+  /// In en, this message translates to:
+  /// **'Details'**
+  String get staleDetails;
+
+  /// The dock's field, disabled while the box is offline: its placeholder says why. Short: it sits beside a switch or an agent's chip.
+  ///
+  /// In en, this message translates to:
+  /// **'Offline: can\'t send'**
+  String get staleDockOffline;
+
+  /// The Lens's terminal card, offline: its header instead of 'live'. {time} is when the box was last seen live.
+  ///
+  /// In en, this message translates to:
+  /// **'TERMINAL · last seen {time}'**
+  String staleLastSeen(DateTime time);
+
+  /// The Lens's terminal card, offline, when the app never saw the box live.
+  ///
+  /// In en, this message translates to:
+  /// **'TERMINAL · last seen earlier'**
+  String get staleLastSeenUnknown;
+
+  /// Previews' head, offline: how many shared previews answered when the box was last seen live.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =0{none up at {time}} =1{1 up at {time}} other{{count} up at {time}}}'**
+  String stalePreviewsCount(int count, DateTime time);
+
+  /// In the sheet a long press on a row of the JSON tree opens: copies the row's value (a container as indented JSON).
+  ///
+  /// In en, this message translates to:
+  /// **'Copy value'**
+  String get viewerJsonCopyValue;
+
+  /// In the sheet a long press on a row of the JSON tree opens: copies where the value is, such as paths./orders.
+  ///
+  /// In en, this message translates to:
+  /// **'Copy path'**
+  String get viewerJsonCopyPath;
+
+  /// App bar button of the JSON tree: opens every object and array.
+  ///
+  /// In en, this message translates to:
+  /// **'Expand all'**
+  String get viewerJsonExpandAll;
+
+  /// App bar button of the JSON tree when everything is open: back to the first level.
+  ///
+  /// In en, this message translates to:
+  /// **'Collapse all'**
+  String get viewerJsonCollapseAll;
+
+  /// The table viewer's subtitle, before the file's folder: how many rows the CSV has.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{1 row} other{{count} rows}}'**
+  String viewerTableRows(int count);
+
+  /// The table viewer's subtitle when the CSV has more rows than the viewer reads.
+  ///
+  /// In en, this message translates to:
+  /// **'First {count} rows'**
+  String viewerTableRowsCut(int count);
+
+  /// At the right edge of the table's header while columns are hidden past it; a tap scrolls to them.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{1 more column} other{{count} more columns}}'**
+  String viewerTableMoreColumns(int count);
 }
 
 class _AppLocalizationsDelegate extends LocalizationsDelegate<AppLocalizations> {
