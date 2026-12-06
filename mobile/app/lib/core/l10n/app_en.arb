@@ -1309,15 +1309,6 @@
   "@inboxAllClearSub": {
     "description": "Subtext under All clear in the Inbox sheet."
   },
-  "homeSubCount": "{agents} agents · {busy} busy · {shells} shells",
-  "@homeSubCount": {
-    "description": "Under the box's name in Home's head: active agent, busy and shell counts.",
-    "placeholders": {
-      "agents": { "type": "int" },
-      "busy": { "type": "int" },
-      "shells": { "type": "int" }
-    }
-  },
   "newUpdatesCount": "{count} new",
   "@newUpdatesCount": {
     "description": "Badge on the pinned Sysop card when there are unread agent summaries.",
@@ -1832,6 +1823,50 @@
         "example": "Full auto"
       }
     }
+  },
+  "homeSubAgents": "{count, plural, =1{1 agent} other{{count} agents}}",
+  "@homeSubAgents": {
+    "description": "Home's head, under the box's name: how many agents (the part always shown).",
+    "placeholders": { "count": { "type": "int" } }
+  },
+  "homeSubBusy": "{count} busy",
+  "@homeSubBusy": {
+    "description": "Home's head: how many agents are working (dropped second when the line is narrow).",
+    "placeholders": { "count": { "type": "int" } }
+  },
+  "homeSubShells": "{count, plural, =1{1 shell} other{{count} shells}}",
+  "@homeSubShells": {
+    "description": "Home's head: how many plain shells (dropped first when the line is narrow).",
+    "placeholders": { "count": { "type": "int" } }
+  },
+  "homeHeadHint": "Opens the box",
+  "@homeHeadHint": {
+    "description": "Screen reader hint on Home's head (box name and status): a tap opens the Box hub."
+  },
+  "hubTitle": "Box",
+  "@hubTitle": {
+    "description": "The Box hub's title when the box has no name yet."
+  },
+  "hubOnTheBox": "ON THE BOX",
+  "@hubOnTheBox": {
+    "description": "Box hub section head, over Previews, Usage and Files (uppercase like the other section heads)."
+  },
+  "hubPreviews": "Previews",
+  "@hubPreviews": {
+    "description": "Box hub row: the box's dev servers."
+  },
+  "hubUsage": "Usage",
+  "@hubUsage": {
+    "description": "Box hub row: what the agents spent."
+  },
+  "hubUsageToday": "{amount} today",
+  "@hubUsageToday": {
+    "description": "Value of the Box hub's Usage row: the spend of the last 24 hours, already formatted as money.",
+    "placeholders": { "amount": { "type": "String", "example": "$3.20" } }
+  },
+  "hubFiles": "Files",
+  "@hubFiles": {
+    "description": "Box hub row: browse the box's folders."
   },
   "previewsTitle": "Previews",
   "@previewsTitle": {
