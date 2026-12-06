@@ -937,11 +937,6 @@ class AppLocalizationsEn extends AppLocalizations {
   String get inboxAllClearSub => 'No agents waiting and no pending approvals.';
 
   @override
-  String homeSubCount(int agents, int busy, int shells) {
-    return '$agents agents · $busy busy · $shells shells';
-  }
-
-  @override
   String newUpdatesCount(int count) {
     return '$count new';
   }
@@ -1359,6 +1354,46 @@ class AppLocalizationsEn extends AppLocalizations {
   String sysopConfigChange(String from, String to) {
     return 'Autonomy: $from → $to';
   }
+
+  @override
+  String homeSubAgents(int count) {
+    String _temp0 = intl.Intl.pluralLogic(count, locale: localeName, other: '$count agents', one: '1 agent');
+    return '$_temp0';
+  }
+
+  @override
+  String homeSubBusy(int count) {
+    return '$count busy';
+  }
+
+  @override
+  String homeSubShells(int count) {
+    String _temp0 = intl.Intl.pluralLogic(count, locale: localeName, other: '$count shells', one: '1 shell');
+    return '$_temp0';
+  }
+
+  @override
+  String get homeHeadHint => 'Opens the box';
+
+  @override
+  String get hubTitle => 'Box';
+
+  @override
+  String get hubOnTheBox => 'ON THE BOX';
+
+  @override
+  String get hubPreviews => 'Previews';
+
+  @override
+  String get hubUsage => 'Usage';
+
+  @override
+  String hubUsageToday(String amount) {
+    return '$amount today';
+  }
+
+  @override
+  String get hubFiles => 'Files';
 
   @override
   String get previewsTitle => 'Previews';
