@@ -4,9 +4,9 @@
   "@appTitle": {
     "description": "The app's name: the window and task switcher title. A brand: keep it as is."
   },
-  "demoBadge": "DEMO",
+  "demoBadge": "Demo",
   "@demoBadge": {
-    "description": "Next to the box's name in the head of screen 04 when the box is the demo box, not a real one. Upper case, mono."
+    "description": "Next to the box's name in the head of screen 04 when the box is the demo box, not a real one. Sentence case, mono."
   },
   "back": "Back",
   "@back": {
@@ -214,9 +214,9 @@
   "@feedNoSysop": {
     "description": "Screen 04 on a box without the sysop addon."
   },
-  "readOnlyBadge": "READ-ONLY",
+  "readOnlyBadge": "Read-only",
   "@readOnlyBadge": {
-    "description": "Next to the box's name in the head of screen 04 when the app reads a real box through its Web Studio and cannot act on it yet. Upper case, mono."
+    "description": "Next to the box's name in the head of screen 04 when the app reads a real box through its Web Studio and cannot act on it yet. Sentence case, mono."
   },
   "failureReadOnly": "This view only reads the box: decide in the Studio",
   "@failureReadOnly": {
@@ -988,7 +988,7 @@
   "@voiceHint": {
     "description": "How to end a recording, on the inline voice bar."
   },
-  "voiceOutcome": "{state, select, sent{Sent to the sysop} nothingHeard{Nothing heard: nothing was sent} noListener{Nobody is listening: the sysop is not running} busy{The sysop is busy: try again in a moment} busDown{The box's bus is down: nothing was sent} unavailable{This box has no voice service} tooShort{Recording was too short} discarded{Discarded} denied{SwarmBox cannot use the microphone} micError{The microphone could not start} failed{The recording could not be sent} other{Done}}",
+  "voiceOutcome": "{state, select, sent{Sent to the sysop} sentToAgent{Typed into the agent's terminal} nothingHeard{Nothing heard: nothing was sent} noListener{Nobody is listening: the sysop is not running} busy{The sysop is busy: try again in a moment} busDown{The box's bus is down: nothing was sent} unavailable{This box has no voice service} noDirect{This box can't write speech down for an agent: speak through the sysop} tooShort{Too short: say a few words, then send} discarded{Discarded} denied{Microphone access is off for SwarmBox} noMicrophone{No microphone on this device} micError{The microphone could not start} failed{The recording could not be sent} other{Done}}",
   "@voiceOutcome": {
     "description": "What happened to a recording, in a line above the dock.",
     "placeholders": {
@@ -1524,9 +1524,9 @@
       }
     }
   },
-  "operatorWatching": "OPERATOR · WATCHING {count}",
+  "operatorWatching": "{count, plural, =1{Watching 1 agent} other{Watching {count} agents}}",
   "@operatorWatching": {
-    "description": "Kicker above the Sysop operator deck on Home.",
+    "description": "Header of the Sysop card on Home, beside its state dot: how many agents it watches. Sentence case, read aloud as is.",
     "placeholders": {
       "count": {
         "type": "int"
@@ -3111,10 +3111,6 @@
   "@notifEnableValue": {
     "description": "Settings › Notifications: trailing state on the Allow notifications row before permission is granted."
   },
-  "notifOpenSystemSettings": "Notification settings",
-  "@notifOpenSystemSettings": {
-    "description": "Settings › Notifications: row that opens the OS notification settings when permission was denied."
-  },
   "notifBlockedValue": "Off in system",
   "@notifBlockedValue": {
     "description": "Settings › Notifications: trailing value when notifications are denied at the OS or browser level."
@@ -3143,15 +3139,15 @@
   "@notifFootGranted": {
     "description": "Settings › Notifications: footnote when permission is granted."
   },
-  "notifFootAsk": "Turn on notifications to hear when an agent blocks, a goal finishes or the sysop asks.",
+  "notifFootAsk": "Allow notifications to hear when an agent blocks, a goal finishes or the sysop asks. Until then, none of these is sent.",
   "@notifFootAsk": {
     "description": "Settings › Notifications: footnote before permission is requested."
   },
-  "notifFootDeniedSystem": "Notifications are turned off in system settings. Open them to allow SwarmBox.",
+  "notifFootDeniedSystem": "Notifications are off for SwarmBox in the system's settings, so none of these is sent.",
   "@notifFootDeniedSystem": {
     "description": "Settings › Notifications: footnote on mobile when system notification permission is denied."
   },
-  "notifFootDeniedWeb": "Notifications are blocked in this browser. Allow them from the address bar.",
+  "notifFootDeniedWeb": "Notifications are blocked in this browser, so none of these is sent. Allow them from the address bar.",
   "@notifFootDeniedWeb": {
     "description": "Settings › Notifications: footnote on web when browser notification permission is denied."
   },
@@ -4153,8 +4149,6 @@
   "@usageTickNow": {"description": "Usage chart: the tick under the bar still counting. size is hour, day or week.", "placeholders": {"size": {"type": "String"}}},
   "usageChartScale": "Top line, {value}",
   "@usageChartScale": {"description": "Usage chart, for a screen reader: the value of the line at the top of the plot ($50).", "placeholders": {"value": {"type": "String"}}},
-  "usageMeasureHint": "{measure, select, tokens{Count in tokens} other{Count in dollars}}",
-  "@usageMeasureHint": {"description": "Usage hero number, for a screen reader: what a tap on it switches to. measure is tokens or cost.", "placeholders": {"measure": {"type": "String"}}},
   "hubWorktrees": "Worktrees",
   "@hubWorktrees": {"description": "Box hub: the row that offers the box's worktrees."},
   "hubWorktreesPick": "Open a worktree",
@@ -4349,6 +4343,56 @@
   "@worktreeRowMergeBody": {"description": "Body of that confirm.", "placeholders": {"count": {"type": "int"}, "base": {"type": "String"}}},
   "worktreeRowMergeOk": "Merge",
   "@worktreeRowMergeOk": {"description": "Confirm button of that dialog."},
+  "voiceSpeakTo": "SPEAK TO",
+  "@voiceSpeakTo": {"description": "Recording straight to an agent (the Lens's long press on its mic): followed by the agent's name. Upper case, mono."},
+  "voiceHintTap": "Swipe left to discard",
+  "@voiceHintTap": {"description": "While a tapped recording runs, beside Discard and Send: the bar can be swiped away."},
+  "voiceHintHeld": "Slide left to discard, lift to send",
+  "@voiceHintHeld": {"description": "While Speak is held (long press): what the finger does next."},
+  "voiceHintLetGo": "Let go to discard",
+  "@voiceHintLetGo": {"description": "The finger slid past the discard line."},
+  "voiceSend": "Send",
+  "@voiceSend": {"description": "Ends a tapped recording and sends it."},
+  "voiceLanguage": "Speech in {language}",
+  "@voiceLanguage": {"description": "Screen reader label of the small language tag on the recording bar: the box's agents' language.", "placeholders": {"language": {"type": "String", "example": "English"}}},
+  "voiceMicSettings": "Settings",
+  "@voiceMicSettings": {"description": "Button after the microphone was refused: opens the phone's settings for this app."},
+  "voiceDeniedWeb": "Allow it in the browser's site settings, then tap the mic again.",
+  "@voiceDeniedWeb": {"description": "On the web, after the microphone was refused: how to allow it."},
+  "voiceSpeakDirectHint": "Hold to speak straight to {agent}",
+  "@voiceSpeakDirectHint": {"description": "Screen reader hint of the Lens's mic: a long press records straight to the agent.", "placeholders": {"agent": {"type": "String", "example": "Auth Retry Fix"}}},
+  "notifTurnOnIos": "Turn on in Settings",
+  "@notifTurnOnIos": {"description": "Settings › Notifications on iOS, after the person denied the permission: the row that opens the system's Settings app for SwarmBox."},
+  "notifTurnOnAndroid": "Turn on in Settings",
+  "@notifTurnOnAndroid": {"description": "The same row on Android, where the system app is also called Settings."},
+  "notifSendTest": "Send a test notification",
+  "@notifSendTest": {"description": "Settings › Notifications, once allowed: the row that sends one notification at once, to see how they look."},
+  "notifTestTitle": "Test notification",
+  "@notifTestTitle": {"description": "Title of that test notification."},
+  "notifTestBody": "Notifications are on. This is how the box will reach you.",
+  "@notifTestBody": {"description": "Body of that test notification."},
+  "refreshUpdated": "Updated {time}",
+  "@refreshUpdated": {"description": "The quiet line at the end of a list that is not live: when it was last read from the box (pull down to read it again).", "placeholders": {"time": {"type": "DateTime", "format": "Hm"}}},
+  "usageUnitDollars": "$",
+  "@usageUnitDollars": {"description": "Segment of the unit toggle beside Usage's hero number: count in dollars. Its other segment is usageMeasureTokens."},
+  "usageUnitLabel": "Unit",
+  "@usageUnitLabel": {"description": "Usage: the unit toggle's name for a screen reader (dollars or tokens)."},
+  "viewerDiagramShow": "Show diagram",
+  "@viewerDiagramShow": {"description": "Button under a Mermaid block's source: draws it as a diagram."},
+  "viewerDiagramFullScreen": "Full screen",
+  "@viewerDiagramFullScreen": {"description": "Button (and a tap on the diagram): opens the diagram full screen, to pinch and pan."},
+  "viewerDiagramShare": "Share as image",
+  "@viewerDiagramShare": {"description": "Share button of a diagram: the diagram as a PNG, through the system's share sheet."},
+  "viewerDiagramDrawing": "Drawing the diagram…",
+  "@viewerDiagramDrawing": {"description": "What a screen reader says while the diagram is being drawn."},
+  "viewerDiagramFailed": "Could not draw this diagram: {error}",
+  "@viewerDiagramFailed": {"description": "Under a Mermaid block whose diagram could not be drawn; error is Mermaid's own message, in English.", "placeholders": {"error": {"type": "String"}}},
+  "viewerDiagramFileName": "diagram",
+  "@viewerDiagramFileName": {"description": "File name (without .png) of a diagram shared as an image."},
+  "viewerHtmlPage": "Web page {name}",
+  "@viewerHtmlPage": {"description": "What a screen reader says of an .html file drawn as its page.", "placeholders": {"name": {"type": "String"}}},
+  "viewerHtmlShowPage": "Show page",
+  "@viewerHtmlShowPage": {"description": "Toggle of the viewer's bar on an .html file showing its source: back to the page."},
   "demoStoryEndTitle": "You ran a box from your phone",
   "@demoStoryEndTitle": {"description": "Title of the sheet at the end of the demo's story."},
   "demoStoryEndBody": "You gave a goal, allowed a risky command with a hold, and merged the work. Your own box works the same way.",

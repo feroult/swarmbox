@@ -87,6 +87,9 @@ class _Driver implements NotificationDriver {
       shown.add(item);
 
   @override
+  Future<void> showTest({required String title, required String body}) async {}
+
+  @override
   Future<void> cancel(int id) async {}
 
   @override

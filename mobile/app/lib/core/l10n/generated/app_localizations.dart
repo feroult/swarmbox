@@ -98,10 +98,10 @@ abstract class AppLocalizations {
   /// **'SwarmBox'**
   String get appTitle;
 
-  /// Next to the box's name in the head of screen 04 when the box is the demo box, not a real one. Upper case, mono.
+  /// Next to the box's name in the head of screen 04 when the box is the demo box, not a real one. Sentence case, mono.
   ///
   /// In en, this message translates to:
-  /// **'DEMO'**
+  /// **'Demo'**
   String get demoBadge;
 
   /// The Back button's label for screen readers (an arrow, top left).
@@ -308,10 +308,10 @@ abstract class AppLocalizations {
   /// **'This box has no sysop: install it in the box with swarmbox-addon install sysop.'**
   String get feedNoSysop;
 
-  /// Next to the box's name in the head of screen 04 when the app reads a real box through its Web Studio and cannot act on it yet. Upper case, mono.
+  /// Next to the box's name in the head of screen 04 when the app reads a real box through its Web Studio and cannot act on it yet. Sentence case, mono.
   ///
   /// In en, this message translates to:
-  /// **'READ-ONLY'**
+  /// **'Read-only'**
   String get readOnlyBadge;
 
   /// Said when Allow or Cancel is used on the read-only view of a real box.
@@ -1013,7 +1013,7 @@ abstract class AppLocalizations {
   /// What happened to a recording, in a line above the dock.
   ///
   /// In en, this message translates to:
-  /// **'{state, select, sent{Sent to the sysop} nothingHeard{Nothing heard: nothing was sent} noListener{Nobody is listening: the sysop is not running} busy{The sysop is busy: try again in a moment} busDown{The box\'s bus is down: nothing was sent} unavailable{This box has no voice service} tooShort{Recording was too short} discarded{Discarded} denied{SwarmBox cannot use the microphone} micError{The microphone could not start} failed{The recording could not be sent} other{Done}}'**
+  /// **'{state, select, sent{Sent to the sysop} sentToAgent{Typed into the agent\'s terminal} nothingHeard{Nothing heard: nothing was sent} noListener{Nobody is listening: the sysop is not running} busy{The sysop is busy: try again in a moment} busDown{The box\'s bus is down: nothing was sent} unavailable{This box has no voice service} noDirect{This box can\'t write speech down for an agent: speak through the sysop} tooShort{Too short: say a few words, then send} discarded{Discarded} denied{Microphone access is off for SwarmBox} noMicrophone{No microphone on this device} micError{The microphone could not start} failed{The recording could not be sent} other{Done}}'**
   String voiceOutcome(String state);
 
   /// After the microphone was refused: how to allow it.
@@ -1562,10 +1562,10 @@ abstract class AppLocalizations {
   /// **'Type to {agent}…'**
   String terminalTypeAgent(String agent);
 
-  /// Kicker above the Sysop operator deck on Home.
+  /// Header of the Sysop card on Home, beside its state dot: how many agents it watches. Sentence case, read aloud as is.
   ///
   /// In en, this message translates to:
-  /// **'OPERATOR · WATCHING {count}'**
+  /// **'{count, plural, =1{Watching 1 agent} other{Watching {count} agents}}'**
   String operatorWatching(int count);
 
   /// Section divider between the Sysop operator deck and repositories on Home.
@@ -3176,12 +3176,6 @@ abstract class AppLocalizations {
   /// **'Off'**
   String get notifEnableValue;
 
-  /// Settings › Notifications: row that opens the OS notification settings when permission was denied.
-  ///
-  /// In en, this message translates to:
-  /// **'Notification settings'**
-  String get notifOpenSystemSettings;
-
   /// Settings › Notifications: trailing value when notifications are denied at the OS or browser level.
   ///
   /// In en, this message translates to:
@@ -3227,19 +3221,19 @@ abstract class AppLocalizations {
   /// Settings › Notifications: footnote before permission is requested.
   ///
   /// In en, this message translates to:
-  /// **'Turn on notifications to hear when an agent blocks, a goal finishes or the sysop asks.'**
+  /// **'Allow notifications to hear when an agent blocks, a goal finishes or the sysop asks. Until then, none of these is sent.'**
   String get notifFootAsk;
 
   /// Settings › Notifications: footnote on mobile when system notification permission is denied.
   ///
   /// In en, this message translates to:
-  /// **'Notifications are turned off in system settings. Open them to allow SwarmBox.'**
+  /// **'Notifications are off for SwarmBox in the system\'s settings, so none of these is sent.'**
   String get notifFootDeniedSystem;
 
   /// Settings › Notifications: footnote on web when browser notification permission is denied.
   ///
   /// In en, this message translates to:
-  /// **'Notifications are blocked in this browser. Allow them from the address bar.'**
+  /// **'Notifications are blocked in this browser, so none of these is sent. Allow them from the address bar.'**
   String get notifFootDeniedWeb;
 
   /// Settings › Notifications: footnote when the platform has no notification API.
@@ -5378,12 +5372,6 @@ abstract class AppLocalizations {
   /// **'Top line, {value}'**
   String usageChartScale(String value);
 
-  /// Usage hero number, for a screen reader: what a tap on it switches to. measure is tokens or cost.
-  ///
-  /// In en, this message translates to:
-  /// **'{measure, select, tokens{Count in tokens} other{Count in dollars}}'**
-  String usageMeasureHint(String measure);
-
   /// Box hub: the row that offers the box's worktrees.
   ///
   /// In en, this message translates to:
@@ -5965,6 +5953,156 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Merge'**
   String get worktreeRowMergeOk;
+
+  /// Recording straight to an agent (the Lens's long press on its mic): followed by the agent's name. Upper case, mono.
+  ///
+  /// In en, this message translates to:
+  /// **'SPEAK TO'**
+  String get voiceSpeakTo;
+
+  /// While a tapped recording runs, beside Discard and Send: the bar can be swiped away.
+  ///
+  /// In en, this message translates to:
+  /// **'Swipe left to discard'**
+  String get voiceHintTap;
+
+  /// While Speak is held (long press): what the finger does next.
+  ///
+  /// In en, this message translates to:
+  /// **'Slide left to discard, lift to send'**
+  String get voiceHintHeld;
+
+  /// The finger slid past the discard line.
+  ///
+  /// In en, this message translates to:
+  /// **'Let go to discard'**
+  String get voiceHintLetGo;
+
+  /// Ends a tapped recording and sends it.
+  ///
+  /// In en, this message translates to:
+  /// **'Send'**
+  String get voiceSend;
+
+  /// Screen reader label of the small language tag on the recording bar: the box's agents' language.
+  ///
+  /// In en, this message translates to:
+  /// **'Speech in {language}'**
+  String voiceLanguage(String language);
+
+  /// Button after the microphone was refused: opens the phone's settings for this app.
+  ///
+  /// In en, this message translates to:
+  /// **'Settings'**
+  String get voiceMicSettings;
+
+  /// On the web, after the microphone was refused: how to allow it.
+  ///
+  /// In en, this message translates to:
+  /// **'Allow it in the browser\'s site settings, then tap the mic again.'**
+  String get voiceDeniedWeb;
+
+  /// Screen reader hint of the Lens's mic: a long press records straight to the agent.
+  ///
+  /// In en, this message translates to:
+  /// **'Hold to speak straight to {agent}'**
+  String voiceSpeakDirectHint(String agent);
+
+  /// Settings › Notifications on iOS, after the person denied the permission: the row that opens the system's Settings app for SwarmBox.
+  ///
+  /// In en, this message translates to:
+  /// **'Turn on in Settings'**
+  String get notifTurnOnIos;
+
+  /// The same row on Android, where the system app is also called Settings.
+  ///
+  /// In en, this message translates to:
+  /// **'Turn on in Settings'**
+  String get notifTurnOnAndroid;
+
+  /// Settings › Notifications, once allowed: the row that sends one notification at once, to see how they look.
+  ///
+  /// In en, this message translates to:
+  /// **'Send a test notification'**
+  String get notifSendTest;
+
+  /// Title of that test notification.
+  ///
+  /// In en, this message translates to:
+  /// **'Test notification'**
+  String get notifTestTitle;
+
+  /// Body of that test notification.
+  ///
+  /// In en, this message translates to:
+  /// **'Notifications are on. This is how the box will reach you.'**
+  String get notifTestBody;
+
+  /// The quiet line at the end of a list that is not live: when it was last read from the box (pull down to read it again).
+  ///
+  /// In en, this message translates to:
+  /// **'Updated {time}'**
+  String refreshUpdated(DateTime time);
+
+  /// Segment of the unit toggle beside Usage's hero number: count in dollars. Its other segment is usageMeasureTokens.
+  ///
+  /// In en, this message translates to:
+  /// **'\$'**
+  String get usageUnitDollars;
+
+  /// Usage: the unit toggle's name for a screen reader (dollars or tokens).
+  ///
+  /// In en, this message translates to:
+  /// **'Unit'**
+  String get usageUnitLabel;
+
+  /// Button under a Mermaid block's source: draws it as a diagram.
+  ///
+  /// In en, this message translates to:
+  /// **'Show diagram'**
+  String get viewerDiagramShow;
+
+  /// Button (and a tap on the diagram): opens the diagram full screen, to pinch and pan.
+  ///
+  /// In en, this message translates to:
+  /// **'Full screen'**
+  String get viewerDiagramFullScreen;
+
+  /// Share button of a diagram: the diagram as a PNG, through the system's share sheet.
+  ///
+  /// In en, this message translates to:
+  /// **'Share as image'**
+  String get viewerDiagramShare;
+
+  /// What a screen reader says while the diagram is being drawn.
+  ///
+  /// In en, this message translates to:
+  /// **'Drawing the diagram…'**
+  String get viewerDiagramDrawing;
+
+  /// Under a Mermaid block whose diagram could not be drawn; error is Mermaid's own message, in English.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not draw this diagram: {error}'**
+  String viewerDiagramFailed(String error);
+
+  /// File name (without .png) of a diagram shared as an image.
+  ///
+  /// In en, this message translates to:
+  /// **'diagram'**
+  String get viewerDiagramFileName;
+
+  /// What a screen reader says of an .html file drawn as its page.
+  ///
+  /// In en, this message translates to:
+  /// **'Web page {name}'**
+  String viewerHtmlPage(String name);
+
+  /// Toggle of the viewer's bar on an .html file showing its source: back to the page.
+  ///
+  /// In en, this message translates to:
+  /// **'Show page'**
+  String get viewerHtmlShowPage;
 
   /// Title of the sheet at the end of the demo's story.
   ///

@@ -24,6 +24,8 @@ import '../../sysop/application/refresh.dart';
 import '../../sysop/application/sysop_home_provider.dart';
 import '../../sysop/domain/sysop_home.dart';
 import '../../sysop/presentation/sysop_dock.dart';
+import '../../voice/application/speak_controller.dart';
+import '../../voice/domain/speech.dart';
 import '../application/closed_tab.dart';
 import '../application/lens_presence.dart';
 import '../application/lens_provider.dart';
@@ -123,6 +125,11 @@ class _LensScreenState extends ConsumerState<LensScreen> {
     }
 
     final card = lens.card;
+    // Words spoken straight to the agent that the box was not sure of come back to the field to check: in Direct mode,
+    // so that sending them still goes to the agent.
+    ref.listen<Speech>(speakProvider, (_, next) {
+      if (next is SpeechReview && next.direct) _setMode(true);
+    });
     final blocked = card.status == AgentStatus.blocked;
     final offline = ref.watch(unableProvider) == Unable.offline;
 
@@ -181,6 +188,8 @@ class _LensScreenState extends ConsumerState<LensScreen> {
               agentHint: widget.agentId,
               directStyle: _directMode,
               focusNode: _composer,
+              // A long press on the mic speaks straight to this agent (M78), as Direct mode types to it.
+              speakTo: card,
               topBanner: offline
                   ? null
                   : Padding(

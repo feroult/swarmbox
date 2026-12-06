@@ -356,6 +356,7 @@ final Map<String, _DemoFile> _demoTree = {
   '~/swarmbox/mobile/docs/plan.md': const _DemoFile(Duration(minutes: 12), text: _planMd),
   '/tmp/shots/checkout.png': const _DemoFile(Duration(minutes: 4), base64: _backoffPng),
   '/tmp/coverage/index.html': const _DemoFile(Duration(minutes: 50), text: _coverageHtml),
+  '/tmp/coverage/coverage.pdf': const _DemoFile(Duration(minutes: 50), text: '%PDF-1.4\n% the demo box\'s report\n'),
   '~/.ssh/id_ed25519': const _DemoFile(Duration(days: 90), text: 'never served'),
 };
 
@@ -982,9 +983,42 @@ const _planMd = '''# The app's plan
 Each screen reads what the box serves in m-v1 1.9.
 ''';
 
-const _coverageHtml = '''<!doctype html>
-<html><head><title>Coverage · shop-api</title></head>
-<body><h1>Coverage 87%</h1><p>src/payments/retry.py 100%</p></body></html>
+const _coverageHtml = r'''<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>Coverage · shop-api</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+  body { font: 15px/1.45 system-ui, sans-serif; margin: 0; padding: 20px; color: #1f2328; background: #fff; }
+  h1 { font-size: 22px; margin: 0 0 4px; }
+  .sub { color: #59636e; margin: 0 0 16px; }
+  .total { font-size: 40px; font-weight: 700; color: #1a7f37; }
+  table { width: 100%; border-collapse: collapse; margin-top: 12px; }
+  td, th { text-align: left; padding: 8px 4px; border-bottom: 1px solid #d1d9e0; }
+  td.pct { text-align: right; font-variant-numeric: tabular-nums; }
+  .bar { height: 6px; background: #eaeef2; border-radius: 3px; }
+  .bar i { display: block; height: 6px; border-radius: 3px; background: #1a7f37; }
+  .low i { background: #bc4c00; }
+  button { margin-top: 16px; font: inherit; padding: 8px 14px; border-radius: 8px; border: 1px solid #d1d9e0; background: #f6f8fa; }
+</style></head>
+<body>
+<h1>Coverage · shop-api</h1>
+<p class="sub">pytest --cov, 50 minutes ago · <a href="~/shop-api/README.md">README</a></p>
+<div class="total">87%</div>
+<table id="files">
+  <tr><th>File</th><th class="pct">Lines</th></tr>
+  <tr><td>src/payments/retry.py<div class="bar"><i style="width:100%"></i></div></td><td class="pct">100%</td></tr>
+  <tr><td>src/auth/token.py<div class="bar"><i style="width:91%"></i></div></td><td class="pct">91%</td></tr>
+  <tr><td>src/app.py<div class="bar"><i style="width:84%"></i></div></td><td class="pct">84%</td></tr>
+  <tr class="low"><td>src/orders/export.py<div class="bar"><i style="width:52%"></i></div></td><td class="pct">52%</td></tr>
+</table>
+<button id="sort">Lowest first</button>
+<script>
+  document.getElementById('sort').onclick = function () {
+    var t = document.getElementById('files'), rows = [].slice.call(t.rows, 1);
+    rows.sort(function (a, b) { return parseFloat(a.cells[1].textContent) - parseFloat(b.cells[1].textContent); });
+    rows.forEach(function (r) { t.appendChild(r); });
+  };
+</script>
+</body></html>
 ''';
 
 // ---- The worktrees' hunks ----
