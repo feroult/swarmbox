@@ -4130,4 +4130,32 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get worktreeRowMergeOk => 'Merge';
+
+  @override
+  String get viewerDiagramShow => 'Show diagram';
+
+  @override
+  String get viewerDiagramFullScreen => 'Full screen';
+
+  @override
+  String get viewerDiagramShare => 'Share as image';
+
+  @override
+  String get viewerDiagramDrawing => 'Drawing the diagram…';
+
+  @override
+  String viewerDiagramFailed(String error) {
+    return 'Could not draw this diagram: $error';
+  }
+
+  @override
+  String get viewerDiagramFileName => 'diagram';
+
+  @override
+  String viewerHtmlPage(String name) {
+    return 'Web page $name';
+  }
+
+  @override
+  String get viewerHtmlShowPage => 'Show page';
 }

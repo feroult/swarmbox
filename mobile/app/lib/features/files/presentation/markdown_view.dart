@@ -21,6 +21,7 @@ import '../domain/doc_links.dart';
 import '../domain/file_doc.dart';
 import 'code_view.dart';
 import 'file_states.dart';
+import 'web_render_view.dart';
 
 /// The widest a page of prose gets: a readable measure on a tablet.
 const proseMeasure = 680.0;
@@ -539,7 +540,7 @@ class _MdTable extends StatelessWidget {
 }
 
 /// A fenced code block: highlighted, scrolling sideways, its language and Copy (with a haptic) above it. A Mermaid
-/// block shows its source under a "diagram" chip.
+/// block is a [MermaidBlock]: its source, and Show diagram.
 class MdCodeBlock extends StatelessWidget {
   const MdCodeBlock({super.key, required this.code, this.language});
 
@@ -551,11 +552,11 @@ class MdCodeBlock extends StatelessWidget {
     final c = SbColors.of(context);
     final l10n = context.l10n;
     final text = code.endsWith('\n') ? code.substring(0, code.length - 1) : code;
-    final mermaid = language == 'mermaid';
-    final lines = highlightLines(text, mermaid ? null : language);
+    if (language == 'mermaid') return MermaidBlock(source: text);
+    final lines = highlightLines(text, language);
     final style = codeStyle(c);
     return Container(
-      key: Key(mermaid ? 'md-mermaid' : 'md-code'),
+      key: const Key('md-code'),
       decoration: BoxDecoration(
         color: c.sunken,
         borderRadius: BorderRadius.circular(10),
@@ -568,32 +569,10 @@ class MdCodeBlock extends StatelessWidget {
             padding: const EdgeInsets.only(left: 12),
             child: Row(
               children: [
-                if (mermaid)
-                  Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-                    decoration: BoxDecoration(color: c.accentBg, borderRadius: BorderRadius.circular(999)),
-                    child: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Icon(Icons.schema_outlined, size: 14, color: c.accentBright),
-                        const SizedBox(width: 4),
-                        Text(
-                          l10n.viewerDiagram,
-                          style: SbTheme.sans(
-                            fontSize: 12,
-                            height: 16 / 12,
-                            fontWeight: FontWeight.w500,
-                            color: c.accentBright,
-                          ),
-                        ),
-                      ],
-                    ),
-                  )
-                else
-                  Text(
-                    language ?? '',
-                    style: SbTheme.mono(fontSize: 11, height: 16 / 11, color: c.textDim),
-                  ),
+                Text(
+                  language ?? '',
+                  style: SbTheme.mono(fontSize: 11, height: 16 / 11, color: c.textDim),
+                ),
                 const Spacer(),
                 SelectionContainer.disabled(
                   child: IconButton(
