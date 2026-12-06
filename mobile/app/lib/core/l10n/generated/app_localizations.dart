@@ -5683,6 +5683,42 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Keys for {agent}'**
   String lensDialogKeysTitle(String agent);
+
+  /// Button on a worktree's row on home, and its swipe action: opens the merge sheet for its commits into the base.
+  ///
+  /// In en, this message translates to:
+  /// **'Merge'**
+  String get worktreeRowMerge;
+
+  /// Button on a worktree's row on home when merging it would conflict, and its swipe action: hands the conflict to the Sysop.
+  ///
+  /// In en, this message translates to:
+  /// **'Resolve'**
+  String get worktreeRowResolve;
+
+  /// Under a worktree's branch on home, when the box does not say where its work stands: its commits not in the base.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =0{nothing to merge} =1{1 commit} other{{count} commits}}'**
+  String worktreeRowCommits(int count);
+
+  /// Title of the confirm before home's Merge, where the box does not serve the worktree's own screen and its merge sheet.
+  ///
+  /// In en, this message translates to:
+  /// **'Merge {branch} into {base}?'**
+  String worktreeRowMergeTitle(String branch, String base);
+
+  /// Body of that confirm.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{Its commit goes} other{Its {count} commits go}} into {base}. The worktree stays.'**
+  String worktreeRowMergeBody(int count, String base);
+
+  /// Confirm button of that dialog.
+  ///
+  /// In en, this message translates to:
+  /// **'Merge'**
+  String get worktreeRowMergeOk;
 }
 
 class _AppLocalizationsDelegate extends LocalizationsDelegate<AppLocalizations> {
