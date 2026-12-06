@@ -295,6 +295,7 @@ class _Line extends StatelessWidget {
       selected: selected,
       label: labelled,
       excludeSemantics: true,
+      onTap: onTap,
       child: InkWell(onTap: onTap, child: row),
     );
   }

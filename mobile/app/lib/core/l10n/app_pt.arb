@@ -1142,5 +1142,6 @@
   "repoContextDone": "Contexto reescrito",
   "repoContextFailed": "O Sysop não conseguiu escrevê-lo",
   "repoContextSlow": "Ainda escrevendo: puxe para baixo mais tarde para ver o novo",
-  "repoContextNone": "nenhum"
+  "repoContextNone": "nenhum",
+  "a11yAgentStuck": "{name} pode estar travado"
 }

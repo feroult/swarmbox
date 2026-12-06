@@ -477,14 +477,26 @@ class _CatchUp extends StatelessWidget {
                   Divider(height: 1, color: c.separator),
                   const SizedBox(height: 10),
                 ],
-                Column(
-                  key: Key('catch-up-${a.agentId}'),
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    _AgentPill(agent: a),
-                    const SizedBox(height: 6),
-                    LinkedText(a.summary!.firstSentence, style: body, agentId: a.agentId, self: a.agentId),
-                  ],
+                // The agent's whole entry opens its Lens: a finger-sized target (the pill alone was 22 px tall), one
+                // button named for the agent, its sentence (and any link in it) inside.
+                Semantics(
+                  container: true,
+                  button: true,
+                  label: a.title,
+                  onTap: () => openLens(context, a),
+                  child: InkWell(
+                    key: Key('catch-up-${a.agentId}'),
+                    borderRadius: BorderRadius.circular(8),
+                    onTap: () => openLens(context, a),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        _AgentPill(agent: a),
+                        const SizedBox(height: 6),
+                        LinkedText(a.summary!.firstSentence, style: body, agentId: a.agentId, self: a.agentId),
+                      ],
+                    ),
+                  ),
                 ),
               ],
             ],
@@ -500,7 +512,7 @@ class _CatchUp extends StatelessWidget {
   }
 }
 
-/// `.agent-pill`: an agent's sprite and name in a capsule; a tap opens its Lens.
+/// `.agent-pill`: an agent's sprite and name in a capsule (its entry around it is what a tap opens).
 class _AgentPill extends StatelessWidget {
   const _AgentPill({required this.agent});
 
@@ -509,35 +521,28 @@ class _AgentPill extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final c = SbColors.of(context);
-    return Semantics(
-      button: true,
-      label: agent.title,
-      excludeSemantics: true,
-      child: InkWell(
-        borderRadius: BorderRadius.circular(99),
-        onTap: () => openLens(context, agent),
-        child: Container(
-          padding: const EdgeInsets.fromLTRB(4, 2, 7, 2),
-          decoration: BoxDecoration(
-            color: c.surfaceRaised,
-            borderRadius: BorderRadius.circular(99),
-            border: Border.all(color: c.separator),
-          ),
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              SbSprite(agent.sprite, size: 16),
-              const SizedBox(width: 5),
-              Flexible(
-                child: Text(
-                  agent.title,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: SbTheme.sans(fontSize: 11.5, fontWeight: FontWeight.w600, color: c.text),
-                ),
+    return ExcludeSemantics(
+      child: Container(
+        padding: const EdgeInsets.fromLTRB(4, 2, 7, 2),
+        decoration: BoxDecoration(
+          color: c.surfaceRaised,
+          borderRadius: BorderRadius.circular(99),
+          border: Border.all(color: c.separator),
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            SbSprite(agent.sprite, size: 16),
+            const SizedBox(width: 5),
+            Flexible(
+              child: Text(
+                agent.title,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: SbTheme.sans(fontSize: 11.5, fontWeight: FontWeight.w600, color: c.text),
               ),
-            ],
-          ),
+            ),
+          ],
         ),
       ),
     );

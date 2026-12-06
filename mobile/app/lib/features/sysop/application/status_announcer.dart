@@ -33,6 +33,14 @@ final class AgentFinishedAnnouncement extends StatusAnnouncement {
   String speak(AppLocalizations l10n) => l10n.a11yAgentFinished(name);
 }
 
+final class AgentStuckAnnouncement extends StatusAnnouncement {
+  const AgentStuckAnnouncement(this.name);
+  final String name;
+
+  @override
+  String speak(AppLocalizations l10n) => l10n.a11yAgentStuck(name);
+}
+
 final class ApprovalArrivedAnnouncement extends StatusAnnouncement {
   const ApprovalArrivedAnnouncement(this.summary);
   final String summary;
@@ -56,6 +64,8 @@ List<StatusAnnouncement> diffStatusAnnouncements(wire.Snapshot? before, wire.Sna
       out.add(AgentBlockedAnnouncement(a.title));
     } else if (a.state == wire.AgentState.done && was != null && was != wire.AgentState.done) {
       out.add(AgentFinishedAnnouncement(a.title));
+    } else if (a.state == wire.AgentState.stalled && was != null && was != wire.AgentState.stalled) {
+      out.add(AgentStuckAnnouncement(a.title));
     }
   }
 
@@ -81,7 +91,7 @@ void defaultAnnounceSink(FlutterView view, String message, TextDirection directi
 
 final announceSinkProvider = Provider<AnnounceSink>((ref) => defaultAnnounceSink);
 
-/// Tracks the previous snapshot and emits [StatusAnnouncement] batches whenever an agent blocks or finishes, or an
+/// Tracks the previous snapshot and emits [StatusAnnouncement] batches whenever an agent blocks, finishes or goes quiet (stuck), or an
 /// approval arrives while the app is in the foreground.
 final statusAnnouncementBatchProvider = NotifierProvider<StatusAnnouncementBatchNotifier, List<StatusAnnouncement>>(
   StatusAnnouncementBatchNotifier.new,

@@ -79,6 +79,7 @@ class BoxHubScreen extends ConsumerWidget {
                   trailing: hub.previews.isUnknown
                       ? pending
                       : (live == null || live == 0 ? null : _Badge(l10n.previewsCount(live))),
+                  trailingWords: !hub.previews.isUnknown,
                   onTap: () => context.push(Routes.previews),
                 ),
               if (usage)

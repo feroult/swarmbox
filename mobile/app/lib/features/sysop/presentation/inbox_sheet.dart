@@ -45,9 +45,15 @@ class _InboxHeader extends StatelessWidget {
                   style: SbTheme.sans(fontSize: 15.5, fontWeight: FontWeight.w700, color: c.text),
                 ),
               ),
-              IconButton(
-                onPressed: () => Navigator.of(context).pop(),
-                icon: SbIcon('x', size: 16, color: c.textMuted),
+              MergeSemantics(
+                child: Semantics(
+                  button: true,
+                  label: MaterialLocalizations.of(context).closeButtonLabel,
+                  child: IconButton(
+                    onPressed: () => Navigator.of(context).pop(),
+                    icon: SbIcon('x', size: 16, color: c.textMuted),
+                  ),
+                ),
               ),
             ],
           ),

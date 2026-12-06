@@ -97,6 +97,7 @@ class SetRow extends StatelessWidget {
     this.labelColor,
     this.semanticsLabel,
     this.chevron,
+    this.trailingWords,
   });
 
   final String label;
@@ -120,15 +121,21 @@ class SetRow extends StatelessWidget {
   /// Whether a chevron says the row opens something; by default when it has [onTap].
   final bool? chevron;
 
+  /// Whether [trailing] is words (a state, a badge), which at the largest text sizes go under the label rather than
+  /// squeeze it; by default when [trailing] is a [Text]. A switch or a check stays beside it.
+  final bool? trailingWords;
+
   @override
   Widget build(BuildContext context) {
     final c = SbColors.of(context);
     // At the largest text sizes the value goes under the label, as the phone's own lists do, so neither is broken
-    // mid-word.
-    final stacked =
-        value != null && this.detail == null && trailing == null && MediaQuery.textScalerOf(context).scale(1) >= 1.6;
+    // mid-word; so do trailing words (M24).
+    final large = MediaQuery.textScalerOf(context).scale(1) >= 1.6;
+    final stacked = value != null && this.detail == null && trailing == null && large;
     final detail = stacked ? value : this.detail;
     final sideValue = stacked ? null : value;
+    final under = large && trailing != null && (trailingWords ?? trailing is Text);
+    final side = under ? null : trailing;
     final row = ConstrainedBox(
       constraints: const BoxConstraints(minHeight: 48),
       child: Padding(
@@ -153,12 +160,13 @@ class SetRow extends StatelessWidget {
                         style: SbTheme.mono(fontSize: 11, height: 16 / 11, color: c.textDim),
                       ),
                     ),
+                  if (under) Padding(padding: const EdgeInsets.only(top: 4), child: trailing),
                 ],
               ),
             ),
-            if (trailing != null)
-              trailing!
-            else if (sideValue != null) ...[
+            if (side != null)
+              side
+            else if (trailing == null && sideValue != null) ...[
               const SizedBox(width: 12),
               Flexible(
                 child: Align(

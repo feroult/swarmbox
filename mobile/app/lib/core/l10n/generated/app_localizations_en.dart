@@ -4721,4 +4721,9 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get repoContextNone => 'none';
+
+  @override
+  String a11yAgentStuck(String name) {
+    return '$name may be stuck';
+  }
 }

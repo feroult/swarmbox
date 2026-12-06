@@ -535,13 +535,15 @@ class _FoldableCard extends StatelessWidget {
         Positioned(
           top: 0,
           right: 0,
-          child: Semantics(
-            button: true,
-            label: context.l10n.shortSideSysopCollapse,
-            child: IconButton(
-              key: const Key('sysop-card-collapse'),
-              onPressed: onCollapse,
-              icon: Icon(Icons.expand_less_rounded, color: SbColors.of(context).textDim),
+          child: MergeSemantics(
+            child: Semantics(
+              button: true,
+              label: context.l10n.shortSideSysopCollapse,
+              child: IconButton(
+                key: const Key('sysop-card-collapse'),
+                onPressed: onCollapse,
+                icon: Icon(Icons.expand_less_rounded, color: SbColors.of(context).textDim),
+              ),
             ),
           ),
         ),
@@ -584,63 +586,81 @@ class _SysopLine extends ConsumerWidget {
       child: Row(
         children: [
           Expanded(
-            child: InkWell(
-              key: const Key('sysop-pinned-card'),
-              borderRadius: const BorderRadius.horizontal(left: Radius.circular(14)),
+            // One sentence for a screen reader, as the whole card's: the line's words, then where a tap goes.
+            child: Semantics(
+              container: true,
+              button: true,
+              identifier: 'home.sysop-card',
+              label: [
+                l10n.turnSysop,
+                if (unreadCount > 0) l10n.newUpdatesCount(unreadCount),
+                summary,
+                if (since != null) _age(context, since),
+              ].join(', '),
+              hint: l10n.homeSysopCardHint,
+              excludeSemantics: true,
               onTap: () => openDetail(context, Routes.sysopChat),
               onLongPress: onLongPress,
-              child: Padding(
-                padding: const EdgeInsets.fromLTRB(8, 6, 4, 6),
-                child: Row(
-                  children: [
-                    const SbSpriteWell(sprite: 'sysop', size: 32),
-                    const SizedBox(width: 10),
-                    Text(
-                      l10n.turnSysop,
-                      maxLines: 1,
-                      style: SbTheme.sans(fontSize: 15, height: 20 / 15, fontWeight: FontWeight.w700, color: c.text),
-                    ),
-                    if (unreadCount > 0) ...[
-                      const SizedBox(width: 6),
-                      Container(
-                        key: const Key('unread-badge'),
-                        padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 1),
-                        decoration: BoxDecoration(color: c.accent, borderRadius: BorderRadius.circular(99)),
+              child: InkWell(
+                key: const Key('sysop-pinned-card'),
+                borderRadius: const BorderRadius.horizontal(left: Radius.circular(14)),
+                onTap: () => openDetail(context, Routes.sysopChat),
+                onLongPress: onLongPress,
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(8, 6, 4, 6),
+                  child: Row(
+                    children: [
+                      const SbSpriteWell(sprite: 'sysop', size: 32),
+                      const SizedBox(width: 10),
+                      Text(
+                        l10n.turnSysop,
+                        maxLines: 1,
+                        style: SbTheme.sans(fontSize: 15, height: 20 / 15, fontWeight: FontWeight.w700, color: c.text),
+                      ),
+                      if (unreadCount > 0) ...[
+                        const SizedBox(width: 6),
+                        Container(
+                          key: const Key('unread-badge'),
+                          padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 1),
+                          decoration: BoxDecoration(color: c.accent, borderRadius: BorderRadius.circular(99)),
+                          child: Text(
+                            l10n.newUpdatesCount(unreadCount),
+                            style: SbTheme.sans(fontSize: 10.5, fontWeight: FontWeight.w700, color: c.background),
+                          ),
+                        ),
+                      ],
+                      const SizedBox(width: 10),
+                      Expanded(
                         child: Text(
-                          l10n.newUpdatesCount(unreadCount),
-                          style: SbTheme.sans(fontSize: 10.5, fontWeight: FontWeight.w700, color: c.background),
+                          summary,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: SbTheme.sans(fontSize: 13, height: 18 / 13, color: c.textDim),
                         ),
                       ),
+                      if (since != null) ...[
+                        const SizedBox(width: 8),
+                        Text(
+                          _age(context, since),
+                          style: SbTheme.mono(fontSize: 11, fontWeight: FontWeight.w600, color: c.textDim),
+                        ),
+                      ],
                     ],
-                    const SizedBox(width: 10),
-                    Expanded(
-                      child: Text(
-                        summary,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: SbTheme.sans(fontSize: 13, height: 18 / 13, color: c.textDim),
-                      ),
-                    ),
-                    if (since != null) ...[
-                      const SizedBox(width: 8),
-                      Text(
-                        _age(context, since),
-                        style: SbTheme.mono(fontSize: 11, fontWeight: FontWeight.w600, color: c.textDim),
-                      ),
-                    ],
-                  ],
+                  ),
                 ),
               ),
             ),
           ),
-          Semantics(
-            button: true,
-            identifier: 'home.sysop-card.expand',
-            label: l10n.shortSideSysopExpand,
-            child: IconButton(
-              key: const Key('sysop-card-expand'),
-              onPressed: onExpand,
-              icon: Icon(Icons.expand_more_rounded, color: c.textDim),
+          MergeSemantics(
+            child: Semantics(
+              button: true,
+              identifier: 'home.sysop-card.expand',
+              label: l10n.shortSideSysopExpand,
+              child: IconButton(
+                key: const Key('sysop-card-expand'),
+                onPressed: onExpand,
+                icon: Icon(Icons.expand_more_rounded, color: c.textDim),
+              ),
             ),
           ),
         ],
@@ -1501,6 +1521,7 @@ class _ShellRow extends StatelessWidget {
       button: true,
       label: [shell.title, l10n.shellLabel, ?shell.message].join(', '),
       excludeSemantics: true,
+      onTap: onTap,
       selected: isTwoPane(context) ? selected : null,
       child: InkWell(
         key: Key('home-shell-${shell.agentId}'),
@@ -1594,6 +1615,7 @@ class _ParkedSessionRow extends ConsumerWidget {
             button: true,
             label: l10n.a11yWakeSession(parked.title),
             excludeSemantics: true,
+            onTap: onWake,
             child: TextButton(
               key: Key('wake-${parked.pinId}'),
               onPressed: onWake,

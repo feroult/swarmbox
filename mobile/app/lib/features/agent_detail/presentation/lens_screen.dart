@@ -559,6 +559,7 @@ class _AgentTerminalPreviewState extends ConsumerState<_AgentTerminalPreview> {
       label: label,
       hint: l10n.lensOpenTerminal,
       excludeSemantics: true,
+      onTap: onOpen,
       child: InkWell(
         key: const Key('agent-terminal-preview'),
         borderRadius: BorderRadius.circular(16),

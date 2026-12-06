@@ -502,6 +502,10 @@ class _FilterChip extends StatelessWidget {
       label: label,
       hint: context.l10n.usageShowAll,
       excludeSemantics: true,
+      onTap: () {
+        HapticFeedback.selectionClick();
+        onClear();
+      },
       child: Material(
         color: c.accentBg,
         shape: const StadiumBorder(),
