@@ -1,0 +1,15 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://swarmbox.dev/contracts/m-v1/box-settings-request.schema.json",
+  "title": "PATCH /m/v1/box/settings",
+  "description": "Changes some of this box's settings (1.12, capability box.settings): what is sent changes, the rest stays. Signed (agents.manage), no step-up, audited; the Studio's Settings show the change at once. default_agent must be an installed agent (else 400 unknown_agent); it is the box's own choice and wins over the host's AGENT until changed again. The answer is a box-settings. Refused: 400 bad_body (an empty object, an unknown field or value).",
+  "type": "object",
+  "minProperties": 1,
+  "properties": {
+    "agent_language": { "$ref": "box-settings.schema.json#/$defs/language" },
+    "ui_language": { "$ref": "box-settings.schema.json#/$defs/language" },
+    "default_agent": { "$ref": "box-settings.schema.json#/$defs/agent_id" },
+    "worktree_mode": { "$ref": "box-settings.schema.json#/$defs/worktree_mode" }
+  },
+  "additionalProperties": false
+}

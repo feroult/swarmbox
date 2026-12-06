@@ -81,6 +81,7 @@ The `swarmbox-tabs` and `swarmbox-sysop` error codes (`docs/design.md` §6, `doc
 | `PATCH /parked/{pin_id}`, `DELETE /parked/{pin_id}` | `/api/pins/<id>` | 1.10 (`agents.park`), signed, §4.8; rename `{title}`; forget needs `confirm: true` |
 | `POST /worktrees/{id}/commit`, `/resolve`, `DELETE /worktrees/{id}/queued-merge` | `/api/worktrees/commit`, `/resolve-conflict`, `/queued-merge` | 1.10 (`worktrees.commit`), signed, §4.8 |
 | `POST /repos/{repo}/main`, `/merge-all` | `/api/worktrees/main/action`, `/merge-all` | 1.10 (`repos.main`), signed, §4.8; `undo_merge` and merge all need `confirm: true` |
+| `GET /box/settings`, `PATCH /box/settings` | `/api/language`, `/api/worktrees/prefs`, `/api/config` | 1.12 (`box.settings`): the languages, the default agent, the worktree mode, read-only facts; `PATCH` signed, §4.9 |
 
 ## 4.3 The event stream
 
@@ -310,3 +311,20 @@ same code there; each part has its capability in `/meta`. All are signed command
   `nothing_to_undo`, all 409; `confirm_required`, `bad_port` and `preview_refused` (`swarmbox-preview` would not share
   it, such as the box's own web port) are 400; `no_such_pin`, `no_such_repo` and `not_shared` are 404. (1.9's worktree
   remove keeps answering `400 bad_body` without its confirm.)
+
+## 4.9 1.12: this box's settings (2026-12-06)
+
+The settings of the Studio's Settings that matter on a phone, as one read and one write (capability `box.settings`).
+Administration (jobs, stacks, packages, addons, local models) is 1.11's, not this. 1.12 also carries the box's theme
+(`meta.theme`, a `box.theme` event), added by its own task.
+
+| Endpoint | Schema | What it does |
+|---|---|---|
+| `GET /box/settings` | → `box-settings` | the agents' language and the Studio's (`auto`, `en-US`, `pt-BR`), the default agent and the installed ones, the worktree mode (`ask`, `new`, `same`), and the facts: version, commit, image, voice model, counts of packages, local models and addons (each `null` when the box cannot tell) |
+| `PATCH /box/settings` | `box-settings-request` → `box-settings` | changes what it sends (at least one field): signed, scope `agents.manage`, no step-up, audited |
+
+- **The same files as the Studio.** The languages are `language.json` (`agent-language.mjs`), the worktree mode is
+  `worktree-prefs.json` (`ask`, `auto` as `new`, `off` as `same`), so the Studio and the app always agree.
+- **The default agent** is the box's own choice (`default_agent` in `session-prefs.json`): it wins over the host's
+  `AGENT` until changed again, and needs no restart. It must be installed: else `400 unknown_agent`.
+- **Errors:** `400 bad_body` (empty, an unknown field or value), `400 unknown_agent`.

@@ -55,6 +55,52 @@ const Map<String, String> contractExamples = {
     "files.read"
   ]
 }''',
+  'box-settings-request/agents-in-portuguese.json': r'''{ "agent_language": "pt-BR" }''',
+  'box-settings-request/everything.json': r'''{
+  "agent_language": "auto",
+  "ui_language": "en-US",
+  "default_agent": "codex",
+  "worktree_mode": "same"
+}''',
+  'box-settings/a-bare-box.json': r'''{
+  "server_time": "2026-12-06T14:05:00Z",
+  "seq": "a1:3",
+  "agent_language": "en-US",
+  "ui_language": "auto",
+  "default_agent": null,
+  "agents": [],
+  "worktree_mode": "ask",
+  "facts": {
+    "version": "dev",
+    "commit": null,
+    "image": null,
+    "voice_model": null,
+    "packages": null,
+    "local_models": null,
+    "addons": 0
+  }
+}''',
+  'box-settings/a-box-in-portuguese.json': r'''{
+  "server_time": "2026-12-06T14:02:11Z",
+  "seq": "e7:10453",
+  "agent_language": "auto",
+  "ui_language": "pt-BR",
+  "default_agent": "claude",
+  "agents": [
+    { "id": "claude", "name": "Claude Code" },
+    { "id": "codex", "name": "Codex" }
+  ],
+  "worktree_mode": "new",
+  "facts": {
+    "version": "0.42.0",
+    "commit": "8fbdc20d5374a1c2e3f4b5a6978877665544332",
+    "image": "localhost/swarmbox:0.42.0",
+    "voice_model": "small",
+    "packages": 12,
+    "local_models": 2,
+    "addons": 5
+  }
+}''',
   'briefing/design-box.json': r'''{
   "server_time": "2026-11-30T09:43:54Z",
   "seq": "e7:10460",
@@ -1110,6 +1156,50 @@ const Map<String, String> contractExamples = {
     "agents.park",
     "worktrees.commit",
     "repos.main"
+  ],
+  "min_app_version": "0.1.0",
+  "sysop": {
+    "autonomy": "confirm-risky"
+  },
+  "ui_language": "en-US",
+  "deprecations": [
+    {
+      "field": "pair-request.code",
+      "since": "1.8",
+      "note": "pairing needs no code: the box ignores it"
+    }
+  ]
+}''',
+  'meta/box-1.12-with-settings.json': r'''{
+  "server_time": "2026-12-06T14:00:00Z",
+  "seq": "e7:11290",
+  "api_version": "1.12",
+  "box_version": "0.3.1",
+  "box_id": "bx_7f3a9c",
+  "name": "devbox",
+  "epoch": "e7",
+  "head_seq": "e7:11290",
+  "capabilities": [
+    "sysop",
+    "voice.box_stt",
+    "terminal",
+    "worktrees",
+    "automations",
+    "terminal.size",
+    "dialogs",
+    "agents.manage",
+    "summaries",
+    "briefing",
+    "files",
+    "previews",
+    "usage",
+    "worktrees.detail",
+    "worktrees.push",
+    "previews.manage",
+    "agents.park",
+    "worktrees.commit",
+    "repos.main",
+    "box.settings"
   ],
   "min_app_version": "0.1.0",
   "sysop": {
