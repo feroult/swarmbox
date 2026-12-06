@@ -6,6 +6,7 @@ import '../../../core/l10n/l10n.dart';
 import '../../../core/platform/adaptive.dart';
 import '../../agents/application/sessions_provider.dart';
 import '../../agents/domain/sessions.dart';
+import '../../common/presentation/screen_anchor.dart';
 import '../application/sysop_home_provider.dart';
 import 'command_words.dart';
 
@@ -15,7 +16,10 @@ import 'command_words.dart';
 Future<void> showNewSessionSheet(BuildContext context, {String? initialRepo, String initialKind = 'claude'}) =>
     showSbSheet<void>(
       context,
-      builder: (_, _) => _NewSessionSheet(initialRepo: initialRepo, initialKind: initialKind),
+      builder: (_, _) => ScreenAnchor(
+        ScreenIds.newSessionSheet,
+        child: _NewSessionSheet(initialRepo: initialRepo, initialKind: initialKind),
+      ),
     );
 
 class _NewSessionSheet extends ConsumerStatefulWidget {

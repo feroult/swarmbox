@@ -21,9 +21,19 @@
 //   ["size",w,h]                the viewport in CSS pixels (a 2× phone screen)
 //   ["shot","name"]             <outDir>/<name>.png
 //   ["click","label",nth?]      a tap on the element whose semantics label contains "label" (case ignored; the
-//                               shortest match first, nth picks another; "=label" matches the whole label only)
+//                               shortest match first, nth picks another; "=label" matches the whole label only;
+//                               "#home.inbox" the element whose Semantics identifier is home.inbox, which no change of
+//                               words moves: prefer it)
 //   ["hold","label",nth?]       a long press (900 ms) on it
-//   ["expect","label"]          fails unless such a label is on screen
+//   ["expect","label"]          fails unless such a label (or "#identifier") is on screen within 4 s
+//   ["screen","lens"]           fails unless the screen whose root is ScreenAnchor('lens') (identifier screen.lens) is
+//                               on screen within 4 s: the walk's anchor for "this screen opened"
+//   ["dismiss","inbox-sheet"]   closes that sheet (a ScreenAnchor) with a tap on the scrim at the top of the screen, and
+//                               taps again until its anchor is gone; fails after three tries (a key, as Escape, would
+//                               switch the app to its keyboard focus highlight)
+//   ["route","/usage/agents"]   fails unless the router's location is that within 4 s (window.swarmboxRoute, which
+//                               the web build keeps; a push, which leaves the URL alone, included); the query is
+//                               compared only when the expected route has one
 //   ["tap",x,y]                 a tap at CSS pixels
 //   ["swipe",x1,y1,x2,y2,"hold"?]  a finger drag from one point to the other over 400 ms; with "hold" it stays down
 //                               there (to take a gesture in progress, such as an edge-swipe back) until ["release"]
@@ -231,8 +241,11 @@ async function find(label, nth = 0) {
   return evaluate(`(()=>{
     const q = ${JSON.stringify(String(label).toLowerCase())};
     const exact = q.startsWith('=');
+    const anchor = q.startsWith('#');
     const text = (e) => (e.getAttribute('aria-label') || '') + ' ' + (e.textContent || '');
-    const hits = (e) => exact
+    const hits = (e) => anchor
+      ? (e.getAttribute('flt-semantics-identifier') || '').toLowerCase() === q.slice(1)
+      : exact
       ? [e.getAttribute('aria-label') || '', e.textContent || ''].some((t) => t.trim().toLowerCase() === q.slice(1))
       : text(e).toLowerCase().includes(q);
     const els = [...document.querySelectorAll('flt-semantics')]
@@ -254,7 +267,21 @@ async function findOrFail(label, nth) {
     if (pos) return pos;
     await sleep(200);
   }
-  throw new StepError(`no element labelled "${label}"${nth ? ` (#${nth})` : ''} on screen`);
+  const what = String(label).startsWith('#') ? `with the identifier ${String(label).slice(1)}` : `labelled "${label}"`;
+  throw new StepError(`no element ${what}${nth ? ` (#${nth})` : ''} on screen`);
+}
+
+// The router's location, as the app keeps it in window.swarmboxRoute (lib/router/route_probe.dart), for up to 4 s.
+async function expectRoute(route) {
+  const want = String(route);
+  const same = (at) => (want.includes('?') ? at === want : at.split('?')[0] === want);
+  let at;
+  for (let i = 0; i < 20; i++) {
+    at = await evaluate('window.swarmboxRoute ?? null');
+    if (typeof at === 'string' && same(at)) return;
+    await sleep(200);
+  }
+  throw new StepError(at == null ? 'the app does not say its route (window.swarmboxRoute)' : `the route is ${at}, not ${want}`);
 }
 
 const mouse = (type, x, y) => send('Input.dispatchMouseEvent', { type, x, y, button: 'left', clickCount: 1 });
@@ -408,6 +435,23 @@ async function step(s, prefix) {
     case 'expect':
       await findOrFail(a);
       return;
+    case 'screen':
+      if (typeof a !== 'string' || !a) throw new StepError('screen: the name of a ScreenAnchor, as "lens"');
+      await findOrFail(`#screen.${a}`);
+      return;
+    case 'dismiss': {
+      if (typeof a !== 'string' || !a) throw new StepError('dismiss: the name of a sheet\'s ScreenAnchor, as "inbox-sheet"');
+      for (let i = 0; i < 3; i++) {
+        if (!(await find(`#screen.${a}`))) return;
+        await tap(width / 2, 12);
+        for (let j = 0; j < 10 && (await find(`#screen.${a}`)); j++) await sleep(200);
+      }
+      if (await find(`#screen.${a}`)) throw new StepError(`the sheet ${a} is still open after three taps on its scrim`);
+      return;
+    }
+    case 'route':
+      if (typeof a !== 'string' || !a.startsWith('/')) throw new StepError('route: a path, as "/sysop"');
+      return expectRoute(a);
     case 'tap':
       return tap(a, b);
     case 'down':

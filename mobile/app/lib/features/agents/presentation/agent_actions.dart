@@ -11,6 +11,7 @@ import '../../../core/l10n/l10n.dart';
 import '../../../core/platform/adaptive.dart';
 import '../../../router/routes.dart';
 import '../../common/application/link_actions.dart';
+import '../../common/presentation/screen_anchor.dart';
 import '../../common/presentation/two_pane.dart';
 import '../../sysop/application/sysop_home_provider.dart';
 import '../../sysop/domain/sysop_home.dart';
@@ -104,17 +105,20 @@ Future<void> showAgentActions(
     chosen = await showSbSheet<AgentAction>(
       context,
       builder: (sheet, _) => Consumer(
-        builder: (sheet, ref, _) => _ActionsSheet(
-          agent: agent,
-          entries: _entries(
-            sheet,
-            agent,
-            unable: ref.watch(unableProvider),
-            facts: ref.watch(agentFactsProvider(agent.agentId)),
-            pointedId: pointedId,
-            inLens: inLens,
-            files: ref.watch(canViewFilesProvider),
-            park: ref.watch(canParkProvider),
+        builder: (sheet, ref, _) => ScreenAnchor(
+          ScreenIds.agentActionsSheet,
+          child: _ActionsSheet(
+            agent: agent,
+            entries: _entries(
+              sheet,
+              agent,
+              unable: ref.watch(unableProvider),
+              facts: ref.watch(agentFactsProvider(agent.agentId)),
+              pointedId: pointedId,
+              inLens: inLens,
+              files: ref.watch(canViewFilesProvider),
+              park: ref.watch(canParkProvider),
+            ),
           ),
         ),
       ),
@@ -467,31 +471,35 @@ class _EntryRow extends StatelessWidget {
         : destructive
         ? c.danger
         : c.text;
-    return Row(
-      children: [
-        SizedBox(
-          width: 22,
-          child: Icon(entry.icon, size: 20, color: enabled ? (destructive ? c.danger : c.accent) : c.textDim),
-        ),
-        SizedBox(width: dense ? 12 : 14),
-        Flexible(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                entry.label,
-                style: SbTheme.sans(fontSize: 15, height: 20 / 15, color: tone),
-              ),
-              if (line != null)
-                Text(
-                  line,
-                  style: SbTheme.sans(fontSize: 12, height: 16 / 12, color: c.textDim),
-                ),
-            ],
+    // `agent-action.copyPath`: the same anchor in the sheet and in a tablet's menu, for the walk and UI automation.
+    return Semantics(
+      identifier: 'agent-action.${entry.action.name}',
+      child: Row(
+        children: [
+          SizedBox(
+            width: 22,
+            child: Icon(entry.icon, size: 20, color: enabled ? (destructive ? c.danger : c.accent) : c.textDim),
           ),
-        ),
-      ],
+          SizedBox(width: dense ? 12 : 14),
+          Flexible(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  entry.label,
+                  style: SbTheme.sans(fontSize: 15, height: 20 / 15, color: tone),
+                ),
+                if (line != null)
+                  Text(
+                    line,
+                    style: SbTheme.sans(fontSize: 12, height: 16 / 12, color: c.textDim),
+                  ),
+              ],
+            ),
+          ),
+        ],
+      ),
     );
   }
 }

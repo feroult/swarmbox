@@ -271,20 +271,24 @@ class _AgentHeader extends StatelessWidget {
               ),
             if (onActions != null)
               Builder(
-                builder: (button) => IconButton(
-                  key: const Key('lens-actions'),
-                  tooltip: l10n.agentActionMenu,
-                  constraints: const BoxConstraints.tightFor(width: 40, height: 40),
-                  padding: EdgeInsets.zero,
-                  style: IconButton.styleFrom(tapTargetSize: MaterialTapTargetSize.padded),
-                  onPressed: () {
-                    final box = button.findRenderObject()! as RenderBox;
-                    onActions!(box.localToGlobal(Offset.zero) & box.size);
-                  },
-                  icon: Icon(
-                    isCupertino(context) ? Icons.more_horiz_rounded : Icons.more_vert_rounded,
-                    size: 22,
-                    color: c.textMuted,
+                builder: (button) => Semantics(
+                  container: true,
+                  identifier: 'lens.actions',
+                  child: IconButton(
+                    key: const Key('lens-actions'),
+                    tooltip: l10n.agentActionMenu,
+                    constraints: const BoxConstraints.tightFor(width: 40, height: 40),
+                    padding: EdgeInsets.zero,
+                    style: IconButton.styleFrom(tapTargetSize: MaterialTapTargetSize.padded),
+                    onPressed: () {
+                      final box = button.findRenderObject()! as RenderBox;
+                      onActions!(box.localToGlobal(Offset.zero) & box.size);
+                    },
+                    icon: Icon(
+                      isCupertino(context) ? Icons.more_horiz_rounded : Icons.more_vert_rounded,
+                      size: 22,
+                      color: c.textMuted,
+                    ),
                   ),
                 ),
               ),
