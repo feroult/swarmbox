@@ -6,8 +6,11 @@
 //   swarmbox_protocol, swarmbox_ui ──► (no package of the workspace)
 //   swarmbox_protocol, swarmbox_client, swarmbox_fake: pure Dart (no Flutter, no dart:ui)
 //   app/lib/features/*/presentation ──► its feature's or another's application/ and domain/, presentation/ widgets,
-//       core/l10n, router/routes.dart (the paths) and swarmbox_ui; never data/, the rest of core/, swarmbox_client, swarmbox_fake, swarmbox_protocol or
-//       dart:io
+//       core/l10n, core/platform (the adaptive dialogs and sheets), router/routes.dart (the paths) and swarmbox_ui; never
+//       data/, the rest of core/, swarmbox_client, swarmbox_fake, swarmbox_protocol or dart:io
+//   app/lib: dialogs and bottom sheets only through core/platform/adaptive.dart (no raw AlertDialog, showDialog,
+//       showModalBottomSheet, showCupertinoDialog or showCupertinoModalPopup elsewhere), so each takes the platform's
+//       idiom (mobile plan §0.5)
 //
 //   dart scripts/check_imports.dart [MOBILE_DIR]     (exit 1 and one line per broken rule)
 import 'dart:io';
@@ -37,7 +40,7 @@ final _import = RegExp(r'''^\s*(?:import|export)\s+['"]([^'"]+)['"]''', multiLin
 
 void main(List<String> args) {
   final root = Directory(args.isEmpty ? '.' : args.first).resolveSymbolicLinksSync();
-  final problems = <String>[..._checkPackages(root), ..._checkPresentation(root)];
+  final problems = <String>[..._checkPackages(root), ..._checkPresentation(root), ..._checkAdaptive(root)];
   for (final p in problems) {
     stderr.writeln(p);
   }
@@ -110,8 +113,32 @@ Iterable<String> _checkPresentation(String root) sync* {
       }
       final inFeature = RegExp(r'^features/[^/]+/(application|domain|presentation)/').hasMatch(target);
       // router/routes.dart is the paths only (no state, no router): a screen navigates by them.
-      if (!inFeature && !target.startsWith('core/l10n/') && target != 'router/routes.dart') {
-        yield '$where: a screen may import only application/, domain/, presentation/, core/l10n and router/routes.dart, not $target';
+      if (!inFeature &&
+          !target.startsWith('core/l10n/') &&
+          !target.startsWith('core/platform/') &&
+          target != 'router/routes.dart') {
+        yield '$where: a screen may import only application/, domain/, presentation/, core/l10n, core/platform and router/routes.dart, not $target';
+      }
+    }
+  }
+}
+
+/// The platform-agnostic dialog and sheet calls that core/platform/adaptive.dart wraps.
+final _rawDialog = RegExp(
+  r'\b(AlertDialog|showDialog|showModalBottomSheet|showCupertinoDialog|showCupertinoModalPopup)\b',
+);
+const _adaptive = 'app/lib/core/platform/adaptive.dart';
+
+Iterable<String> _checkAdaptive(String root) sync* {
+  for (final file in _dartFiles('$root/app/lib')) {
+    final where = _rel(root, file.path);
+    if (where == _adaptive) continue;
+    final lines = file.readAsLinesSync();
+    for (var i = 0; i < lines.length; i++) {
+      final code = lines[i].replaceFirst(RegExp(r'//.*'), ''); // a comment may name them
+      final m = _rawDialog.firstMatch(code);
+      if (m != null) {
+        yield '$where:${i + 1}: ${m.group(1)} outside $_adaptive (use showConfirm, showActionSheet or showSbSheet)';
       }
     }
   }
