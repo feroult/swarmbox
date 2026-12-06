@@ -36,14 +36,16 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text(first.text), findsOneWidget, reason: 'the earlier summary, kept by the app');
     expect(find.text('Ran the retry tests: all 142 pass.'), findsOneWidget);
-    expect(find.text('DONE'), findsOneWidget);
-    expect(find.text('TURN ENDED'), findsOneWidget);
+    Finder inTimeline(String word) =>
+        find.descendant(of: find.byKey(const Key('lens-summary')), matching: find.text(word));
+    expect(inTimeline('Done'), findsOneWidget);
+    expect(inTimeline('Turn ended'), findsOneWidget);
     expect(
       tester.getTopLeft(find.text(first.text)).dy,
       lessThan(tester.getTopLeft(find.text('Ran the retry tests: all 142 pass.')).dy),
       reason: 'oldest first',
     );
-    expect(find.text('SYSOP'), findsWidgets, reason: 'what the sysop did in the tab, in the same timeline');
+    expect(inTimeline('Sysop'), findsWidgets, reason: 'what the sysop did in the tab, in the same timeline');
   });
 
   testWidgets('the Sysop card says how long ago the sysop last spoke', (tester) async {

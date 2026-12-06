@@ -1403,41 +1403,6 @@
   "@basicShellPrompt": {
     "description": "Placeholder of the direct input in a basic shell."
   },
-  "modeSysop": "SYSOP",
-  "@modeSysop": {
-    "description": "Segmented toggle in the agent dock: talk through the sysop."
-  },
-  "modeDirect": "DIRECT",
-  "@modeDirect": {
-    "description": "Segmented toggle in the agent dock: send directly to the agent's terminal."
-  },
-  "directModeWarn": "GOES STRAIGHT TO {agent}'S TERMINAL, AS TYPED",
-  "@directModeWarn": {
-    "description": "Amber warning above the agent dock when DIRECT mode is selected.",
-    "placeholders": {
-      "agent": {
-        "type": "String"
-      }
-    }
-  },
-  "typeIntoTerminal": "Type into {agent}'s terminal…",
-  "@typeIntoTerminal": {
-    "description": "Placeholder in the agent dock when DIRECT mode is selected.",
-    "placeholders": {
-      "agent": {
-        "type": "String"
-      }
-    }
-  },
-  "tellSysopAbout": "Tell the sysop about {agent}…",
-  "@tellSysopAbout": {
-    "description": "Placeholder in the agent dock when SYSOP mode is selected.",
-    "placeholders": {
-      "agent": {
-        "type": "String"
-      }
-    }
-  },
   "todayLabel": "TODAY",
   "@todayLabel": {
     "description": "Day divider in an agent's reading timeline."
@@ -1518,18 +1483,18 @@
   "@shellLabel": {
     "description": "Short mono tag for a plain shell row."
   },
-  "timelinePill": "{cause, select, turn{TURN ENDED} done{DONE} blocked{BLOCKED} cwd{NEW FOLDER} asked{YOU ASKED} catchup{CATCH-UP} other{UPDATE}}",
+  "timelinePill": "{cause, select, turn{Turn ended} done{Done} blocked{Blocked} cwd{New folder} asked{You asked} catchup{Catch-up} other{Update}}",
   "@timelinePill": {
-    "description": "The badge of a summary in an agent's timeline: why the sysop wrote it. Upper case, short.",
+    "description": "The badge of a summary in an agent's timeline: why the sysop wrote it. Sentence case, short: a quiet word beside an icon.",
     "placeholders": {
       "cause": {
         "type": "String"
       }
     }
   },
-  "timelineStepPill": "{state, select, running{SYSOP · RUNNING} failed{SYSOP · FAILED} other{SYSOP}}",
+  "timelineStepPill": "{state, select, running{Sysop · running} failed{Sysop · failed} other{Sysop}}",
   "@timelineStepPill": {
-    "description": "The badge of something the sysop did in this tab, in an agent's timeline. Upper case, short.",
+    "description": "The badge of something the sysop did in this tab, in an agent's timeline. Sentence case, short: a quiet word beside an icon.",
     "placeholders": {
       "state": {
         "type": "String"
@@ -1547,10 +1512,6 @@
   "moreKeys": "More keys",
   "@moreKeys": {
     "description": "Shows every key and a field to answer an agent's dialog."
-  },
-  "fewerKeys": "Fewer keys",
-  "@fewerKeys": {
-    "description": "Hides the keys of an agent's dialog."
   },
   "catchUpSince": "{count, plural, =1{1 update since {time}:} other{{count} updates since {time}:}}",
   "@catchUpSince": {
@@ -4275,5 +4236,23 @@
   "viewerTableRowsCut": "First {count} rows",
   "@viewerTableRowsCut": {"description": "The table viewer's subtitle when the CSV has more rows than the viewer reads.", "placeholders": {"count": {"type": "int"}}},
   "viewerTableMoreColumns": "{count, plural, =1{1 more column} other{{count} more columns}}",
-  "@viewerTableMoreColumns": {"description": "At the right edge of the table's header while columns are hidden past it; a tap scrolls to them.", "placeholders": {"count": {"type": "int"}}}
+  "@viewerTableMoreColumns": {"description": "At the right edge of the table's header while columns are hidden past it; a tap scrolls to them.", "placeholders": {"count": {"type": "int"}}},
+  "lensModeLabel": "Where your words go",
+  "@lensModeLabel": {"description": "Semantics label of the Lens composer's mode control (sysop or straight to the agent)."},
+  "lensModeSysop": "Through the sysop",
+  "@lensModeSysop": {"description": "Lens composer mode: what you type goes to the sysop, who acts on it."},
+  "lensModeDirect": "Straight to the agent",
+  "@lensModeDirect": {"description": "Lens composer mode: what you type goes into the agent's terminal as typed."},
+  "lensComposerSysop": "Tell the sysop…",
+  "@lensComposerSysop": {"description": "Placeholder of the Lens composer in sysop mode. Short: it never truncates on a 320 px phone."},
+  "lensComposerDirect": "Type to the agent…",
+  "@lensComposerDirect": {"description": "Placeholder of the Lens composer when it goes straight to the agent. Short: it never truncates."},
+  "lensDialogAllowSession": "Allow for this session",
+  "@lensDialogAllowSession": {"description": "Held button of an agent's permission dialog: yes, and do not ask again in this session."},
+  "lensDialogHoldSession": "Hold to allow for this session",
+  "@lensDialogHoldSession": {"description": "Screen reader hint and tap hint of the held Allow for this session button."},
+  "lensDialogSayAnother": "Say another way…",
+  "@lensDialogSayAnother": {"description": "Button of an agent's permission dialog: answers No and opens the composer, straight to the agent, to tell it what to do instead."},
+  "lensDialogKeysTitle": "Keys for {agent}",
+  "@lensDialogKeysTitle": {"description": "Title of the sheet with the terminal's keys, opened from More keys on an agent's dialog.", "placeholders": {"agent": {"type": "String"}}}
 }

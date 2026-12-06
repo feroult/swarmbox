@@ -1460,36 +1460,6 @@ abstract class AppLocalizations {
   /// **'Run in shell (e.g. git status, ls)…'**
   String get basicShellPrompt;
 
-  /// Segmented toggle in the agent dock: talk through the sysop.
-  ///
-  /// In en, this message translates to:
-  /// **'SYSOP'**
-  String get modeSysop;
-
-  /// Segmented toggle in the agent dock: send directly to the agent's terminal.
-  ///
-  /// In en, this message translates to:
-  /// **'DIRECT'**
-  String get modeDirect;
-
-  /// Amber warning above the agent dock when DIRECT mode is selected.
-  ///
-  /// In en, this message translates to:
-  /// **'GOES STRAIGHT TO {agent}\'S TERMINAL, AS TYPED'**
-  String directModeWarn(String agent);
-
-  /// Placeholder in the agent dock when DIRECT mode is selected.
-  ///
-  /// In en, this message translates to:
-  /// **'Type into {agent}\'s terminal…'**
-  String typeIntoTerminal(String agent);
-
-  /// Placeholder in the agent dock when SYSOP mode is selected.
-  ///
-  /// In en, this message translates to:
-  /// **'Tell the sysop about {agent}…'**
-  String tellSysopAbout(String agent);
-
   /// Day divider in an agent's reading timeline.
   ///
   /// In en, this message translates to:
@@ -1562,16 +1532,16 @@ abstract class AppLocalizations {
   /// **'shell'**
   String get shellLabel;
 
-  /// The badge of a summary in an agent's timeline: why the sysop wrote it. Upper case, short.
+  /// The badge of a summary in an agent's timeline: why the sysop wrote it. Sentence case, short: a quiet word beside an icon.
   ///
   /// In en, this message translates to:
-  /// **'{cause, select, turn{TURN ENDED} done{DONE} blocked{BLOCKED} cwd{NEW FOLDER} asked{YOU ASKED} catchup{CATCH-UP} other{UPDATE}}'**
+  /// **'{cause, select, turn{Turn ended} done{Done} blocked{Blocked} cwd{New folder} asked{You asked} catchup{Catch-up} other{Update}}'**
   String timelinePill(String cause);
 
-  /// The badge of something the sysop did in this tab, in an agent's timeline. Upper case, short.
+  /// The badge of something the sysop did in this tab, in an agent's timeline. Sentence case, short: a quiet word beside an icon.
   ///
   /// In en, this message translates to:
-  /// **'{state, select, running{SYSOP · RUNNING} failed{SYSOP · FAILED} other{SYSOP}}'**
+  /// **'{state, select, running{Sysop · running} failed{Sysop · failed} other{Sysop}}'**
   String timelineStepPill(String state);
 
   /// Title of the card when an agent's own permission dialog (1. Yes / 3. No) is open in its terminal.
@@ -1591,12 +1561,6 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'More keys'**
   String get moreKeys;
-
-  /// Hides the keys of an agent's dialog.
-  ///
-  /// In en, this message translates to:
-  /// **'Fewer keys'**
-  String get fewerKeys;
 
   /// The sysop's catch-up in its chat, above the list of agents with a new summary.
   ///
@@ -5539,6 +5503,60 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'{count, plural, =1{1 more column} other{{count} more columns}}'**
   String viewerTableMoreColumns(int count);
+
+  /// Semantics label of the Lens composer's mode control (sysop or straight to the agent).
+  ///
+  /// In en, this message translates to:
+  /// **'Where your words go'**
+  String get lensModeLabel;
+
+  /// Lens composer mode: what you type goes to the sysop, who acts on it.
+  ///
+  /// In en, this message translates to:
+  /// **'Through the sysop'**
+  String get lensModeSysop;
+
+  /// Lens composer mode: what you type goes into the agent's terminal as typed.
+  ///
+  /// In en, this message translates to:
+  /// **'Straight to the agent'**
+  String get lensModeDirect;
+
+  /// Placeholder of the Lens composer in sysop mode. Short: it never truncates on a 320 px phone.
+  ///
+  /// In en, this message translates to:
+  /// **'Tell the sysop…'**
+  String get lensComposerSysop;
+
+  /// Placeholder of the Lens composer when it goes straight to the agent. Short: it never truncates.
+  ///
+  /// In en, this message translates to:
+  /// **'Type to the agent…'**
+  String get lensComposerDirect;
+
+  /// Held button of an agent's permission dialog: yes, and do not ask again in this session.
+  ///
+  /// In en, this message translates to:
+  /// **'Allow for this session'**
+  String get lensDialogAllowSession;
+
+  /// Screen reader hint and tap hint of the held Allow for this session button.
+  ///
+  /// In en, this message translates to:
+  /// **'Hold to allow for this session'**
+  String get lensDialogHoldSession;
+
+  /// Button of an agent's permission dialog: answers No and opens the composer, straight to the agent, to tell it what to do instead.
+  ///
+  /// In en, this message translates to:
+  /// **'Say another way…'**
+  String get lensDialogSayAnother;
+
+  /// Title of the sheet with the terminal's keys, opened from More keys on an agent's dialog.
+  ///
+  /// In en, this message translates to:
+  /// **'Keys for {agent}'**
+  String lensDialogKeysTitle(String agent);
 }
 
 class _AppLocalizationsDelegate extends LocalizationsDelegate<AppLocalizations> {
