@@ -79,7 +79,7 @@ void main() {
     expect(onCard, findsNothing);
   });
 
-  testWidgets('stuck? is a word like every state; its footer row explains it in a sheet that opens the agent', (
+  testWidgets('stuck? is a word like every state; its footer row explains it in a sheet that opens its terminal', (
     tester,
   ) async {
     await pumpDemoApp(tester, link: _gallery());
@@ -94,8 +94,7 @@ void main() {
     expect(find.byKey(const Key('stuck-sheet')), findsOneWidget);
     await tester.tap(find.byKey(const Key('stuck-open')));
     await tester.pumpAndSettle();
-    expect(find.byKey(const Key('lens-title')), findsOneWidget);
-    expect(find.text('Schema Migration'), findsWidgets);
+    expect(find.byKey(const Key('terminal-screen')), findsOneWidget);
   });
 
   group('the working card\'s line changes by a fade-through', () {
