@@ -14,7 +14,9 @@ import '../features/hub/presentation/box_hub_screen.dart';
 import '../features/onboarding/presentation/welcome_screen.dart';
 import '../features/pairing/presentation/connect_screen.dart';
 import '../features/previews/presentation/previews_screen.dart';
+import '../features/settings/domain/box_settings_info.dart';
 import '../features/settings/presentation/autonomy_screen.dart';
+import '../features/settings/presentation/box_setting_screen.dart';
 import '../features/settings/presentation/language_screen.dart';
 import '../features/settings/presentation/settings_screen.dart';
 import '../features/sysop/presentation/sysop_chat_screen.dart';
@@ -116,6 +118,13 @@ final routerProvider = Provider<GoRouter>((ref) {
                   fullscreenDialog: true,
                   child: const WelcomeScreen(pushed: true),
                 ),
+              ),
+              GoRoute(
+                path: Routes.boxSettingPattern.substring(1),
+                builder: (context, state) {
+                  final kind = BoxSettingKind.values.asNameMap()[state.pathParameters['kind']];
+                  return kind == null ? NotFoundScreen(location: state.uri.toString()) : BoxSettingScreen(kind: kind);
+                },
               ),
             ],
           ),

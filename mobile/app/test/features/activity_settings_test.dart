@@ -59,9 +59,12 @@ void main() {
       expect(find.text('devbox'), findsOneWidget);
       expect(find.text('Confirm risky'), findsOneWidget);
       expect(find.text('Low risk runs after a few seconds; medium and high risk ask you.'), findsOneWidget);
-      expect(find.text('The demo box lives in the app: there is nothing to forget.'), findsOneWidget);
+      final scrollable = find.byType(Scrollable).first;
+      final nothing = find.text('The demo box lives in the app: there is nothing to forget.');
+      await tester.scrollUntilVisible(nothing, 200, scrollable: scrollable);
+      expect(nothing, findsOneWidget);
       expect(find.byKey(const Key('forget')), findsNothing);
-      await tester.scrollUntilVisible(find.text('0.1.0'), 200, scrollable: find.byType(Scrollable).first);
+      await tester.scrollUntilVisible(find.text('0.1.0'), 200, scrollable: scrollable);
       expect(find.text('0.1.0'), findsOneWidget);
     });
 
@@ -101,8 +104,8 @@ void main() {
       );
       ProviderScope.containerOf(tester.element(find.byType(MaterialApp))).read(routerProvider).go(Routes.settings);
       await tester.pumpAndSettle();
-      expect(find.text('iOS phone'), findsOneWidget, reason: 'the name this device gave itself');
       await tester.scrollUntilVisible(find.byKey(const Key('forget')), 200, scrollable: find.byType(Scrollable).first);
+      expect(find.text('iOS phone'), findsOneWidget, reason: 'the name this device gave itself');
       await tester.ensureVisible(find.byKey(const Key('forget')));
       await tester.pumpAndSettle();
       await tester.tap(find.byKey(const Key('forget')));

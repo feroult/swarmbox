@@ -210,6 +210,12 @@ class StudioLink implements BoxLink {
   Future<PreviewRemoveResult> prunePreviews() async => _readOnly();
 
   @override
+  Future<BoxSettings> boxSettings() async => _unsupported();
+
+  @override
+  Future<BoxSettings> updateBoxSettings(UpdateBoxSettingsRequest request) async => _readOnly();
+
+  @override
   Future<void> renameParked(String pinId, String title) async => _readOnly();
 
   @override

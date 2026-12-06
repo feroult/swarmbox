@@ -255,10 +255,18 @@ abstract interface class BoxLink {
   /// [BoxCapability.reposMain].
   Future<MergeAllResult> mergeAllWorktrees(String repoId, {bool? squash, bool? clean});
 
+  // The box settings of m-v1 1.12 (04 §4.9), with [BoxCapability.boxSettings].
+
+  /// The box's languages, default agent, worktree mode and read-only facts.
+  Future<BoxSettings> boxSettings();
+
+  /// Changes what [request] carries; the settings after it.
+  Future<BoxSettings> updateBoxSettings(UpdateBoxSettingsRequest request);
+
   Future<void> close();
 }
 
-/// The capabilities of m-v1 1.9 and 1.10 in `meta.capabilities` (04 §4.7, §4.8).
+/// The capabilities of m-v1 1.9, 1.10 and 1.12 in `meta.capabilities` (04 §4.7, §4.8, §4.9).
 abstract final class BoxCapability {
   static const files = 'files';
   static const previews = 'previews';
@@ -269,6 +277,10 @@ abstract final class BoxCapability {
   static const agentsPark = 'agents.park';
   static const worktreesCommit = 'worktrees.commit';
   static const reposMain = 'repos.main';
+  static const boxSettings = 'box.settings';
+
+  /// Administration of the box (1.11): where it is served, the app's own screens replace the Studio's.
+  static const boxAdmin = 'box.admin';
 }
 
 /// Refused `unsupported` unless [link]'s box serves [capability]: how every link gates the 1.9 and 1.10 calls.

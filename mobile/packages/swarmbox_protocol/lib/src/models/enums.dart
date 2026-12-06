@@ -232,3 +232,14 @@ enum MergeAllReason {
   notTried,
   unknown,
 }
+
+/// Where a new session in a repository works (box-settings.schema.json `worktree_mode`, 1.12): ask each time, in a
+/// new worktree, or in the same folder.
+enum WorktreeMode {
+  ask,
+  @JsonValue('new')
+  newWorktree,
+  @JsonValue('same')
+  sameFolder,
+  unknown,
+}

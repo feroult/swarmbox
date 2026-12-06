@@ -46,10 +46,11 @@ class FakeBox {
     final meta = BoxMeta.fromJson(_shifted(example('meta/box-with-sysop.json'), shift)! as Map<String, Object?>);
     return FakeBox(
       snapshot: snapshot.copyWith(agents: [for (final a in snapshot.agents) _designSummary(a)]),
-      // The demo box sums up its tabs (sysop-first-design), serves briefings, the reads of 1.9 and the writes of 1.10.
+      // The demo box sums up its tabs (sysop-first-design), serves briefings, the reads of 1.9, the writes of 1.10 and
+      // the box settings of 1.12.
       meta: meta.copyWith(
-        apiVersion: '1.10',
-        capabilities: {...meta.capabilities, 'summaries', 'briefing', ...readsOf19, ...writesOf110},
+        apiVersion: '1.12',
+        capabilities: {...meta.capabilities, 'summaries', 'briefing', ...readsOf19, ...writesOf110, ...settingsOf112},
       ),
       clock: now,
     );
@@ -108,6 +109,9 @@ class FakeBox {
 
   /// The capabilities of the writes of 1.10 (04 §4.8).
   static const writesOf110 = {'previews.manage', 'agents.park', 'worktrees.commit', 'repos.main'};
+
+  /// The capability of the box settings of 1.12 (04 §4.9).
+  static const settingsOf112 = {'box.settings'};
 
   /// One of the contract's valid examples, by its path under contracts/m-v1/examples.
   static Map<String, Object?> example(String path) {
@@ -1250,6 +1254,49 @@ class FakeBox {
       return false;
     });
     return PreviewRemoveResult(serverTime: _clock(), seq: _snapshot.headSeq, ok: true, removed: removed);
+  }
+
+  /// The box's settings (`GET /box/settings`, 1.12): the contract's example box, its interface left to each device.
+  BoxSettings boxSettings() {
+    final s = _boxSettings ??= BoxSettings.fromJson(example('box-settings/a-box-in-portuguese.json'))
+        .copyWith(uiLanguage: UiLanguage.auto);
+    // the facts say the version the box's meta does
+    return s.copyWith(
+      serverTime: _clock(),
+      seq: _snapshot.headSeq,
+      facts: s.facts.copyWith(version: _meta.boxVersion),
+    );
+  }
+
+  BoxSettings? _boxSettings;
+
+  /// Changes some of the box's settings (`PATCH /box/settings`, 1.12) and answers them as they are after it.
+  BoxSettings updateBoxSettings(UpdateBoxSettingsRequest r) {
+    final cur = boxSettings();
+    final unknownValue =
+        r.agentLanguage == UiLanguage.unknown ||
+        r.uiLanguage == UiLanguage.unknown ||
+        r.worktreeMode == WorktreeMode.unknown;
+    if (r == const UpdateBoxSettingsRequest() || unknownValue) {
+      throw FakeBoxRefusal(
+        'bad_body',
+        'box settings take some of agent_language, ui_language, default_agent, worktree_mode',
+      );
+    }
+    final agent = r.defaultAgent;
+    if (agent != null && !cur.agents.any((a) => a.id == agent)) {
+      throw FakeBoxRefusal('unknown_agent', '$agent is not an agent installed in this box');
+    }
+    _boxSettings = cur.copyWith(
+      agentLanguage: r.agentLanguage ?? cur.agentLanguage,
+      uiLanguage: r.uiLanguage ?? cur.uiLanguage,
+      worktreeMode: r.worktreeMode ?? cur.worktreeMode,
+      defaultAgent: agent ?? cur.defaultAgent,
+      agents: agent == null
+          ? cur.agents
+          : [...cur.agents.where((a) => a.id == agent), ...cur.agents.where((a) => a.id != agent)],
+    );
+    return boxSettings();
   }
 
   /// Renames a parked session (`PATCH /parked/{pin_id}`): 1 to 60 characters.

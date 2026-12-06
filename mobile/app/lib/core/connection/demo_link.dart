@@ -319,6 +319,13 @@ class DemoLink implements BoxLink {
       _needs(BoxCapability.previewsManage, () => box.removePreview(port, confirm: confirm));
 
   @override
+  Future<BoxSettings> boxSettings() async => _needs(BoxCapability.boxSettings, box.boxSettings);
+
+  @override
+  Future<BoxSettings> updateBoxSettings(UpdateBoxSettingsRequest request) async =>
+      _needs(BoxCapability.boxSettings, () => box.updateBoxSettings(request));
+
+  @override
   Future<PreviewRemoveResult> prunePreviews() async => _needs(BoxCapability.previewsManage, box.prunePreviews);
 
   @override

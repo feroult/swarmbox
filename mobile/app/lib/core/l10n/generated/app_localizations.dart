@@ -1817,7 +1817,7 @@ abstract class AppLocalizations {
   /// Under Settings › Language: where the app's language is chosen on this device; the Studio has its own.
   ///
   /// In en, this message translates to:
-  /// **'{picker, select, ios{Chosen in the iPhone\'s Settings, as for any app.} android{Chosen in Android\'s App languages, as for any app.} other{On this device only.}} The box\'s own language is chosen in the Studio.'**
+  /// **'{picker, select, ios{Chosen in the iPhone\'s Settings, as for any app.} android{Chosen in Android\'s App languages, as for any app.} other{On this device only.}} The box\'s own languages are box settings, not this device\'s.'**
   String languageNote(String picker);
 
   /// Connection › Last problem: what went wrong last with the link. {detail} is the client's or the box's own technical words (not translated); /m/v1 is the protocol path.
@@ -3865,6 +3865,210 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Tap an agent, the sysop or the box on the left, and it opens here.'**
   String get twoPaneEmptyBody;
+
+  /// Settings › This box: the head of the group of the box's own settings (languages, default agent, new sessions).
+  ///
+  /// In en, this message translates to:
+  /// **'BOX SETTINGS'**
+  String get boxSettingsHead;
+
+  /// Settings › This box: the row and screen title of the language the box writes to agents in.
+  ///
+  /// In en, this message translates to:
+  /// **'Agents\' language'**
+  String get boxSettingsAgentLanguage;
+
+  /// Settings › This box: the row and screen title of the language of the Web Studio's words.
+  ///
+  /// In en, this message translates to:
+  /// **'Interface language'**
+  String get boxSettingsUiLanguage;
+
+  /// Settings › This box: the row and screen title of the agent a new session starts with.
+  ///
+  /// In en, this message translates to:
+  /// **'Default agent'**
+  String get boxSettingsDefaultAgent;
+
+  /// Settings › This box: the row and screen title of where a new session in a repository works.
+  ///
+  /// In en, this message translates to:
+  /// **'New sessions in'**
+  String get boxSettingsNewSessions;
+
+  /// Agents' language choice: follow the interface language.
+  ///
+  /// In en, this message translates to:
+  /// **'Same as the interface'**
+  String get boxSettingsAgentAuto;
+
+  /// Interface language choice: each device shows its own language.
+  ///
+  /// In en, this message translates to:
+  /// **'Each device\'s own'**
+  String get boxSettingsUiAuto;
+
+  /// New sessions choice: ask whether to use a worktree each time.
+  ///
+  /// In en, this message translates to:
+  /// **'Ask each time'**
+  String get boxSettingsAsk;
+
+  /// New sessions choice: each new session gets its own worktree.
+  ///
+  /// In en, this message translates to:
+  /// **'A new worktree'**
+  String get boxSettingsWorktree;
+
+  /// New sessions choice: a new session works in the repository's own folder.
+  ///
+  /// In en, this message translates to:
+  /// **'The same folder'**
+  String get boxSettingsSameFolder;
+
+  /// Detail under Ask each time.
+  ///
+  /// In en, this message translates to:
+  /// **'Choose when you open one'**
+  String get boxSettingsAskDetail;
+
+  /// Detail under A new worktree.
+  ///
+  /// In en, this message translates to:
+  /// **'Its own branch and folder; main stays clean'**
+  String get boxSettingsWorktreeDetail;
+
+  /// Detail under The same folder.
+  ///
+  /// In en, this message translates to:
+  /// **'Works in the repository\'s folder'**
+  String get boxSettingsSameFolderDetail;
+
+  /// Footer of the Agents' language list.
+  ///
+  /// In en, this message translates to:
+  /// **'What SwarmBox writes to agents in: its prompts and the sysop\'s words to them. Code, commits and docs keep the project\'s own language.'**
+  String get boxSettingsAgentLanguageFoot;
+
+  /// Footer of the Interface language list.
+  ///
+  /// In en, this message translates to:
+  /// **'The Web Studio\'s words on every computer that opens it. This app keeps its own language.'**
+  String get boxSettingsUiLanguageFoot;
+
+  /// Footer of the Default agent list.
+  ///
+  /// In en, this message translates to:
+  /// **'The agent a new session starts with: here, in the Studio and for the sysop.'**
+  String get boxSettingsDefaultAgentFoot;
+
+  /// Footer of the New sessions list.
+  ///
+  /// In en, this message translates to:
+  /// **'Where an agent opened in a repository works.'**
+  String get boxSettingsNewSessionsFoot;
+
+  /// Default agent row value when the box has no agent installed.
+  ///
+  /// In en, this message translates to:
+  /// **'No agent installed'**
+  String get boxSettingsNoAgents;
+
+  /// Footer under the box settings group.
+  ///
+  /// In en, this message translates to:
+  /// **'Changes apply to the whole box, for every device.'**
+  String get boxSettingsFoot;
+
+  /// Row shown when GET /box/settings failed; tapping it tries again.
+  ///
+  /// In en, this message translates to:
+  /// **'Couldn\'t read the box\'s settings'**
+  String get boxSettingsLoadFailed;
+
+  /// Value of the failed-load row: tapping retries.
+  ///
+  /// In en, this message translates to:
+  /// **'Try again'**
+  String get boxSettingsTryAgain;
+
+  /// Settings › This box: the head of the read-only facts (version, image, commit, counts).
+  ///
+  /// In en, this message translates to:
+  /// **'ABOUT THIS BOX'**
+  String get boxSettingsFactsHead;
+
+  /// Fact row: the box's version.
+  ///
+  /// In en, this message translates to:
+  /// **'Version'**
+  String get boxSettingsVersion;
+
+  /// Fact row: the container image the box runs.
+  ///
+  /// In en, this message translates to:
+  /// **'Image'**
+  String get boxSettingsImage;
+
+  /// Fact row: the commit the image was built from.
+  ///
+  /// In en, this message translates to:
+  /// **'Commit'**
+  String get boxSettingsCommit;
+
+  /// Fact row: the voice addon's speech-to-text model.
+  ///
+  /// In en, this message translates to:
+  /// **'Voice model'**
+  String get boxSettingsVoiceModel;
+
+  /// Fact row: how many packages are installed for the whole box.
+  ///
+  /// In en, this message translates to:
+  /// **'Packages'**
+  String get boxSettingsPackages;
+
+  /// Fact row: how many local models are downloaded.
+  ///
+  /// In en, this message translates to:
+  /// **'Local models'**
+  String get boxSettingsLocalModels;
+
+  /// Fact row: how many addons are installed.
+  ///
+  /// In en, this message translates to:
+  /// **'Addons'**
+  String get boxSettingsAddons;
+
+  /// Footer of the facts group: long press copies.
+  ///
+  /// In en, this message translates to:
+  /// **'Touch and hold the version, image or commit to copy it.'**
+  String get boxSettingsFactsFoot;
+
+  /// Brief message after a fact was copied by a long press.
+  ///
+  /// In en, this message translates to:
+  /// **'Copied'**
+  String get boxSettingsCopied;
+
+  /// Escape-hatch row that opens the box's Web Studio in the in-app browser view.
+  ///
+  /// In en, this message translates to:
+  /// **'More in the Web Studio'**
+  String get boxSettingsMoreInStudio;
+
+  /// Footer of the escape-hatch row.
+  ///
+  /// In en, this message translates to:
+  /// **'Jobs, stacks, packages, addons and local models open in the Studio, inside the app.'**
+  String get boxSettingsMoreFoot;
+
+  /// Brief message when the in-app browser could not open the Studio.
+  ///
+  /// In en, this message translates to:
+  /// **'Couldn\'t open the Web Studio'**
+  String get boxSettingsOpenFailed;
 }
 
 class _AppLocalizationsDelegate extends LocalizationsDelegate<AppLocalizations> {

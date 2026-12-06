@@ -1243,7 +1243,7 @@ class AppLocalizationsEn extends AppLocalizations {
       'android': 'Chosen in Android\'s App languages, as for any app.',
       'other': 'On this device only.',
     });
-    return '$_temp0 The box\'s own language is chosen in the Studio.';
+    return '$_temp0 The box\'s own languages are box settings, not this device\'s.';
   }
 
   @override
@@ -2663,4 +2663,110 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get twoPaneEmptyBody => 'Tap an agent, the sysop or the box on the left, and it opens here.';
+
+  @override
+  String get boxSettingsHead => 'BOX SETTINGS';
+
+  @override
+  String get boxSettingsAgentLanguage => 'Agents\' language';
+
+  @override
+  String get boxSettingsUiLanguage => 'Interface language';
+
+  @override
+  String get boxSettingsDefaultAgent => 'Default agent';
+
+  @override
+  String get boxSettingsNewSessions => 'New sessions in';
+
+  @override
+  String get boxSettingsAgentAuto => 'Same as the interface';
+
+  @override
+  String get boxSettingsUiAuto => 'Each device\'s own';
+
+  @override
+  String get boxSettingsAsk => 'Ask each time';
+
+  @override
+  String get boxSettingsWorktree => 'A new worktree';
+
+  @override
+  String get boxSettingsSameFolder => 'The same folder';
+
+  @override
+  String get boxSettingsAskDetail => 'Choose when you open one';
+
+  @override
+  String get boxSettingsWorktreeDetail => 'Its own branch and folder; main stays clean';
+
+  @override
+  String get boxSettingsSameFolderDetail => 'Works in the repository\'s folder';
+
+  @override
+  String get boxSettingsAgentLanguageFoot =>
+      'What SwarmBox writes to agents in: its prompts and the sysop\'s words to them. Code, commits and docs keep the project\'s own language.';
+
+  @override
+  String get boxSettingsUiLanguageFoot =>
+      'The Web Studio\'s words on every computer that opens it. This app keeps its own language.';
+
+  @override
+  String get boxSettingsDefaultAgentFoot =>
+      'The agent a new session starts with: here, in the Studio and for the sysop.';
+
+  @override
+  String get boxSettingsNewSessionsFoot => 'Where an agent opened in a repository works.';
+
+  @override
+  String get boxSettingsNoAgents => 'No agent installed';
+
+  @override
+  String get boxSettingsFoot => 'Changes apply to the whole box, for every device.';
+
+  @override
+  String get boxSettingsLoadFailed => 'Couldn\'t read the box\'s settings';
+
+  @override
+  String get boxSettingsTryAgain => 'Try again';
+
+  @override
+  String get boxSettingsFactsHead => 'ABOUT THIS BOX';
+
+  @override
+  String get boxSettingsVersion => 'Version';
+
+  @override
+  String get boxSettingsImage => 'Image';
+
+  @override
+  String get boxSettingsCommit => 'Commit';
+
+  @override
+  String get boxSettingsVoiceModel => 'Voice model';
+
+  @override
+  String get boxSettingsPackages => 'Packages';
+
+  @override
+  String get boxSettingsLocalModels => 'Local models';
+
+  @override
+  String get boxSettingsAddons => 'Addons';
+
+  @override
+  String get boxSettingsFactsFoot => 'Touch and hold the version, image or commit to copy it.';
+
+  @override
+  String get boxSettingsCopied => 'Copied';
+
+  @override
+  String get boxSettingsMoreInStudio => 'More in the Web Studio';
+
+  @override
+  String get boxSettingsMoreFoot =>
+      'Jobs, stacks, packages, addons and local models open in the Studio, inside the app.';
+
+  @override
+  String get boxSettingsOpenFailed => 'Couldn\'t open the Web Studio';
 }

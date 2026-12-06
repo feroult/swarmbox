@@ -560,6 +560,13 @@ class PairedLink implements BoxLink {
       _needs(BoxCapability.previewsManage, () => _session.removePreview(port, confirm: confirm));
 
   @override
+  Future<BoxSettings> boxSettings() => _needs(BoxCapability.boxSettings, _session.boxSettings);
+
+  @override
+  Future<BoxSettings> updateBoxSettings(UpdateBoxSettingsRequest request) =>
+      _needs(BoxCapability.boxSettings, () => _session.updateBoxSettings(request));
+
+  @override
   Future<PreviewRemoveResult> prunePreviews() => _needs(BoxCapability.previewsManage, _session.prunePreviews);
 
   @override
