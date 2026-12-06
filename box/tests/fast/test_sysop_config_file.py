@@ -11,6 +11,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import time
 import unittest
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -83,6 +84,74 @@ class PhoneAutonomy(tss.Base):
         said = [m for m in logs if "config.json" in m]
         self.assertEqual(len(said), 1, logs)
         self.assertIn("autonomy stays auto", said[0])
+
+
+def write_settings_like_the_phone(file, patch):
+    """writeSysopConfig with the 1.14 fields, as the PATCH of the mobile API calls it."""
+    tmp = tempfile.mkdtemp(prefix="swarmbox-test-sysopcfg.")
+    try:
+        script = ("import { writeSysopConfig } from %s;\n"
+                  "writeSysopConfig(%s, { by: 'd_test', file: %s });" % (json.dumps(STORE_MJS), json.dumps(patch), json.dumps(file)))
+        r = subprocess.run(["node", "--input-type=module", "-e", script], capture_output=True, text=True, timeout=30,
+                           env=isolated_child_env(tmp))
+        if r.returncode != 0:
+            raise AssertionError(r.stderr)
+    finally:
+        shutil.rmtree(tmp, ignore_errors=True)
+
+
+class FileSettings(unittest.TestCase):
+    def setUp(self):
+        self.dir = tempfile.mkdtemp(prefix="swarmbox-test-sysopcfg.")
+        self.addCleanup(shutil.rmtree, self.dir, True)
+        self.file = os.path.join(self.dir, "config.json")
+
+    def test_valid_keys_are_taken_and_an_invalid_one_is_left_out_with_why(self):
+        from swarmbox_sysop import config
+        with open(self.file, "w") as f:
+            json.dump({"brain": "claude", "model": "sonnet", "countdown": 0, "autoname": False, "autocontext": True,
+                       "summaries": "on", "autonomy": "auto", "updated_by": "d_1"}, f)
+        self.assertEqual(config.file_settings(self.file), ({"brain": "claude", "model": "sonnet", "countdown": 0, "autoname": False,
+                                                            "autocontext": True, "summaries": "on", "autonomy": "auto"}, None))
+        with open(self.file, "w") as f:
+            json.dump({"brain": "claude -p {mcp_config}", "countdown": 2}, f)
+        got, why = config.file_settings(self.file)
+        self.assertEqual(got, {"countdown": 2})
+        self.assertIn("brain", why)
+
+    def test_with_file_lays_the_choices_over_the_variables(self):
+        from swarmbox_sysop import config
+        cfg = config.load({"SWARMBOX_SYSOP_AUTONAME": "1", "SWARMBOX_SYSOP_COUNTDOWN": "4"})
+        got = config.with_file(cfg, {"autoname": False, "countdown": 0})
+        self.assertEqual((got.autoname, got.countdown, got.summaries), (False, 0, "auto"))
+
+
+@unittest.skipUnless(shutil.which("node"), "node not on PATH")
+class PhoneSettings(tss.Base):
+    def config_file(self):
+        return os.path.join(self.e.paths.state, "config.json")
+
+    def test_brain_model_and_countdown_set_on_the_phone_hold_from_the_next_goal(self):
+        self.start(countdown=0)
+        write_settings_like_the_phone(self.config_file(), {"countdown": 3, "model": "opus"})
+        gid = self.goal("one")
+        self.wait_state(gid)
+        ctx = ipc.read_json(os.path.join(self.e.paths.goal_dir(gid), "context.json"))
+        self.assertEqual(ctx["countdown"], 3)
+        self.assertEqual(self.status()["settings"]["model"], "opus")
+
+    def test_a_change_between_goals_reaches_the_features_and_status_json(self):
+        self.start()
+        seen = []
+        self.svc.on_settings = seen.append
+        write_settings_like_the_phone(self.config_file(), {"autoname": False, "summaries": "off"})
+        for _ in range(200):
+            if seen:
+                break
+            time.sleep(0.02)
+        self.assertEqual([(c.autoname, c.summaries) for c in seen], [(False, "off")])
+        settings = self.status()["settings"]
+        self.assertEqual((settings["autoname"], settings["summaries"]), (False, "off"))
 
 
 if __name__ == "__main__":

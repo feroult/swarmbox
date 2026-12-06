@@ -62,6 +62,16 @@ EXIT = {"no_subscriber": 3, "bus_down": 4, "bus_closed": 4, "too_large": 5, "bad
 
 
 def _cfg():
+    """The settings for a command: the variables, with the valid choices of <state>/sysop/config.json over them (the app's)."""
+    try:
+        cfg = config.load(os.environ)
+    except config.ConfigError as e:
+        print("swarmbox-sysop: %s" % e, file=sys.stderr)
+        raise SystemExit(2)
+    return config.with_file(cfg, config.file_settings(os.path.join(paths.Paths().state, "config.json"))[0])
+
+
+def _env_cfg():
     try:
         return config.load(os.environ)
     except config.ConfigError as e:
@@ -132,7 +142,7 @@ def cmd_serve(args):
         _daemonize(pth)       # first: a refused setting is then written to serve.log, where the one who started the service in the background can read it
     if args.watch:
         return cmd_watch(args, pth)
-    cfg = _cfg()
+    cfg = _env_cfg()    # the variables: the service lays config.json over them itself (refresh_autonomy)
     use_sentinel = os.environ.get("SWARMBOX_SYSOP_NO_SENTINEL") != "1" and not service.running(pth)
     svc = service.Service(cfg, pth, event_driven=use_sentinel)
     if args.log:
@@ -142,27 +152,43 @@ def cmd_serve(args):
     if use_sentinel:
         sent = sentinel.Sentinel(svc.bus, pth, log=svc.log)
         sent.start()
-    namer = None
-    if args.dock and getattr(cfg, "autoname", True) and os.environ.get("SWARMBOX_SYSOP_NO_AUTONAME") != "1":
-        namer = autoname.AutoNamer(
-            svc.bus,
-            pth,
-            audit=svc.audit,
-            is_busy=lambda: svc.current is not None,
-            log=svc.log,
-        )
-        namer.start()
-    summarizer = None
-    if args.dock and getattr(cfg, "summaries", "auto") != "off":
-        summarizer = summary.Summarizer(svc.bus, pth, setting=cfg.summaries, audit=svc.audit, log=svc.log)
-        summarizer.start()
-    context = None
-    if not getattr(cfg, "autocontext", True):
-        if digest.purge(pth):
-            svc.log("autocontext is off: removed the repository digests")
-    elif args.dock:
-        context = digest.AutoContext(svc.bus, pth, log=svc.log, prefetch_dirs=digest.known_dirs)
-        context.start()
+    # autoname, autocontext and summaries: from the variables with config.json's choices over them (the app's, m-v1 1.14), started and
+    # stopped again whenever the service sees that file change (Service.on_settings)
+    running = {"namer": None, "summarizer": None, "context": None}
+
+    def apply_features(eff, first=False):
+        want_namer = args.dock and getattr(eff, "autoname", True) and os.environ.get("SWARMBOX_SYSOP_NO_AUTONAME") != "1"
+        if want_namer and running["namer"] is None:
+            running["namer"] = autoname.AutoNamer(svc.bus, pth, audit=svc.audit, is_busy=lambda: svc.current is not None, log=svc.log)
+            running["namer"].start()
+        elif not want_namer and running["namer"] is not None:
+            running["namer"].stop()
+            running["namer"] = None
+        mode = getattr(eff, "summaries", "auto")
+        if args.dock and mode != "off":
+            if running["summarizer"] is None:
+                running["summarizer"] = summary.Summarizer(svc.bus, pth, setting=mode, audit=svc.audit, log=svc.log)
+                running["summarizer"].start()
+            else:
+                running["summarizer"].setting = mode
+        elif running["summarizer"] is not None:
+            running["summarizer"].stop()
+            running["summarizer"] = None
+        if not getattr(eff, "autocontext", True):
+            if running["context"] is not None:
+                running["context"].stop()
+                running["context"] = None
+            if digest.purge(pth):
+                svc.log("autocontext is off: removed the repository digests")
+        elif args.dock and running["context"] is None:
+            running["context"] = digest.AutoContext(svc.bus, pth, log=svc.log, prefetch_dirs=digest.known_dirs)
+            running["context"].start()
+        if not first:
+            svc.log("settings changed: autoname %s, autocontext %s, summaries %s"
+                    % ("on" if running["namer"] else "off", "on" if running["context"] else "off", mode))
+
+    apply_features(config.with_file(cfg, config.file_settings(os.path.join(pth.state, "config.json"))[0]), first=True)
+    svc.on_settings = apply_features
     for sg in (signal.SIGTERM, signal.SIGINT):
         signal.signal(sg, lambda *_: svc.shutdown())
     signal.signal(signal.SIGHUP, signal.SIG_IGN)
@@ -172,12 +198,9 @@ def cmd_serve(args):
     finally:
         if sent is not None:
             sent.stop()
-        if namer is not None:
-            namer.stop()
-        if summarizer is not None:
-            summarizer.stop()
-        if context is not None:
-            context.stop()
+        for feature in running.values():
+            if feature is not None:
+                feature.stop()
         ui.shutdown(unset=rc != 9)      # 9: another service is running and keeps the UI state
     if rc == 9:
         print("swarmbox-sysop: already running", file=sys.stderr)
