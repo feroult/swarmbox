@@ -16,6 +16,7 @@ import '../../agents/domain/agent_card.dart';
 import '../../agents/domain/sessions.dart';
 import '../../agents/presentation/agent_actions.dart';
 import '../../agents/presentation/agent_words.dart';
+import '../../agents/presentation/parked_actions.dart';
 import '../../agents/presentation/repo_sheet.dart';
 import '../../pairing/presentation/connect_screen.dart';
 import '../application/refresh.dart';
@@ -1003,17 +1004,19 @@ class _ShellRow extends StatelessWidget {
   }
 }
 
-class _ParkedSessionRow extends StatelessWidget {
+/// A parked session: a tap on Wake wakes it; a swipe offers Wake (from the start edge) and Forget (from the end), and a
+/// long press its context sheet (Wake, Rename, Forget).
+class _ParkedSessionRow extends ConsumerWidget {
   const _ParkedSessionRow({required this.parked, required this.onWake});
 
   final ParkedRow parked;
   final VoidCallback onWake;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final c = SbColors.of(context);
     final l10n = context.l10n;
-    return Container(
+    final row = Container(
       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
       decoration: BoxDecoration(
         color: c.surfaceRaised,
@@ -1058,6 +1061,19 @@ class _ParkedSessionRow extends StatelessWidget {
             child: Text(l10n.wake, style: SbTheme.sans(fontSize: 12, fontWeight: FontWeight.w600)),
           ),
         ],
+      ),
+    );
+    return ParkedSwipeActions(
+      parked: parked,
+      onWake: onWake,
+      child: Material(
+        type: MaterialType.transparency,
+        child: InkWell(
+          key: Key('home-parked-${parked.pinId}'),
+          borderRadius: BorderRadius.circular(12),
+          onLongPress: () => unawaited(showParkedActions(context, ref, parked, onWake: onWake)),
+          child: row,
+        ),
       ),
     );
   }

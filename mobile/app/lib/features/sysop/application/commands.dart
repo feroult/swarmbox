@@ -38,6 +38,12 @@ final canSummarizeProvider = Provider<bool>((ref) {
   return link != null && link.capabilities.contains('summaries');
 });
 
+/// Whether the box parks tabs on request and renames and forgets parked sessions (m-v1 1.10).
+final canParkProvider = Provider<bool>((ref) {
+  final link = ref.watch(boxLinkProvider);
+  return link != null && link.capabilities.contains('agents.park');
+});
+
 /// What a person does on the sysop's screens and the Lens: every command of m-v1 1.3, through the linked box.
 final sysopCommandsProvider = Provider<SysopCommands>(SysopCommands.new);
 
@@ -136,6 +142,33 @@ class SysopCommands {
       StepUpKind.confirm => confirm(),
     };
   }
+
+  // ---- M50: park a tab, and change its parked session (m-v1 1.10, `agents.park`) ----
+
+  /// Parks a tab: closes it and keeps its conversation, to wake later. Returns the parked session's pin once the box's
+  /// state shows it (within [wait]), for an Undo that wakes it again; null when it does not show in time.
+  Future<String?> parkAgent(String agentId, {Duration wait = const Duration(seconds: 3)}) async {
+    final own = _ref.read(boxSnapshotProvider).value?.agents.where((a) => a.agentId == agentId).firstOrNull?.pinId;
+    final before = _parkedPins();
+    await _run(() => _link.closeAgent(agentId, park: true));
+    final deadline = DateTime.now().add(wait);
+    while (true) {
+      final pins = _parkedPins();
+      if (own != null && pins.contains(own)) return own;
+      final fresh = pins.difference(before);
+      if (own == null && fresh.isNotEmpty) return fresh.first;
+      if (DateTime.now().isAfter(deadline)) return null;
+      await Future<void>.delayed(const Duration(milliseconds: 100));
+    }
+  }
+
+  Set<String> _parkedPins() => {...?_ref.read(boxSnapshotProvider).value?.parked.map((p) => p.pinId)};
+
+  /// Renames a parked session (1 to 60 characters).
+  Future<void> renameParked(String pinId, String title) => _run(() => _link.renameParked(pinId, title.trim()));
+
+  /// Forgets a parked session, after the person confirmed: its conversation can no longer be woken.
+  Future<void> forgetParked(String pinId) => _run(() => _link.forgetParked(pinId));
 
   static Future<T> _run<T>(Future<T> Function() command) async {
     try {
