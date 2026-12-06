@@ -26,6 +26,9 @@ class _OfflineBoxLink implements BoxLink {
   @override
   final BoxMeta meta;
 
+  @override
+  bool get metaKnown => true;
+
   final _changes = StreamController<Snapshot>.broadcast();
 
   @override

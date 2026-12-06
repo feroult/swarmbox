@@ -131,7 +131,8 @@ class _RepoSheet extends ConsumerWidget {
     final router = GoRouter.of(context);
     // Browse files once the box serves files and this app has the browser (M20).
     final browse =
-        ref.watch(boxHubProvider).files && router.configuration.findMatch(Uri.parse(repoBrowsePath(group))).isNotEmpty;
+        ref.watch(boxHubProvider).files.isPresent &&
+        router.configuration.findMatch(Uri.parse(repoBrowsePath(group))).isNotEmpty;
     final ctxWord = repoContextWord(context, group);
     final main = group.git && group.branch != null;
     return SafeArea(

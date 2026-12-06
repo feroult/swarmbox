@@ -20,6 +20,9 @@ class _Silent implements BoxLink {
   BoxMeta get meta => _demo.meta;
 
   @override
+  bool get metaKnown => true;
+
+  @override
   Snapshot? get snapshot => null;
 
   @override

@@ -2022,22 +2022,10 @@ class AppLocalizationsPt extends AppLocalizations {
   }
 
   @override
-  String get folderShowGrid => 'Mostrar em grade';
-
-  @override
-  String get folderShowList => 'Mostrar em lista';
-
-  @override
-  String get folderSortBy => 'Ordenar por';
-
-  @override
   String get folderSortName => 'Nome';
 
   @override
   String get folderSortDate => 'Data';
-
-  @override
-  String get folderHidden => 'Arquivos ocultos';
 
   @override
   String get folderShowHidden => 'Mostrar arquivos ocultos';
@@ -4039,4 +4027,39 @@ class AppLocalizationsPt extends AppLocalizations {
     });
     return '$_temp0';
   }
+
+  @override
+  String get folderSortSize => 'Tamanho';
+
+  @override
+  String get folderViewOptions => 'Opções de exibição';
+
+  @override
+  String get folderViewList => 'Lista';
+
+  @override
+  String get folderViewGrid => 'Ícones';
+
+  @override
+  String get folderSearch => 'Buscar nesta pasta';
+
+  @override
+  String get folderSearchClose => 'Fechar a busca';
+
+  @override
+  String folderNoMatch(String query) {
+    return 'Nenhum resultado para “$query”';
+  }
+
+  @override
+  String get folderNoMatchHint => 'A busca olha só os nomes desta pasta.';
+
+  @override
+  String get folderPathHint => 'Mostrar o caminho';
+
+  @override
+  String get folderSwipeCopy => 'Copiar';
+
+  @override
+  String get folderSwipeSysop => 'Sysop';
 }

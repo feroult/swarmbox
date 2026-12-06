@@ -57,6 +57,10 @@ class StudioLink implements BoxLink {
   @override
   Stream<Snapshot> get changes => _feed.snapshots;
 
+  /// The Studio's view has no meta of its own: what it serves (nothing beyond the state) is known from the start.
+  @override
+  bool get metaKnown => true;
+
   @override
   BoxMeta get meta {
     final head = _feed.latest?.headSeq ?? const Seq('studio', 0);
