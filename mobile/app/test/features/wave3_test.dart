@@ -95,7 +95,7 @@ class _OfflineBoxLink implements BoxLink {
   }) async => _offline();
 
   @override
-  Future<void> closeAgent(String agentId, {bool? dropPin}) async => _offline();
+  Future<void> closeAgent(String agentId, {bool? dropPin, bool? park}) async => _offline();
 
   @override
   Future<void> renameAgent(String agentId, String title) async => _offline();
