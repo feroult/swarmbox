@@ -317,8 +317,12 @@ class _AgentTerminalPreview extends StatelessWidget {
                 ],
               ),
             ),
-            IgnorePointer(
-              child: LensScreenText(agentId: agentId, height: 188, showHeader: false, borderRadius: BorderRadius.zero),
+            LensScreenText(
+              agentId: agentId,
+              height: 188,
+              showHeader: false,
+              borderRadius: BorderRadius.zero,
+              onTap: onOpen,
             ),
           ],
         ),

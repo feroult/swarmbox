@@ -562,7 +562,14 @@ class FakeBox {
       '',
       '✻ Running…',
     ],
-    _ => ['> ${a.title.toLowerCase()}', '', if (a.message != null) '● ${a.message}', '', '> '],
+    _ => [
+      '> ${a.title.toLowerCase()}',
+      '',
+      if (a.message != null) '● ${a.message}',
+      '  ⎿ ~/NOTES.md · https://swarmbox.dev/docs', // a path and a URL, to show the links
+      '',
+      '> ',
+    ],
   };
 
   // ---- Deterministic commands (1.7): what the box does with no sysop, no goal ----
