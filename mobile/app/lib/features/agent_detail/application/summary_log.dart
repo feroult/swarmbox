@@ -109,10 +109,24 @@ final tabSummariesProvider = Provider.family<List<TabSummary>, String>((ref, age
   final log = ref.watch(summaryLogProvider)[agentId] ?? const <TabSummary>[];
   final current = ref.watch(boxSnapshotProvider).value?.agents.where((a) => a.agentId == agentId).firstOrNull;
   final now = current?.summary == null ? null : agentCard(current!).summary;
-  if (now == null) return log;
+  if (now == null) return foldRepeats(log);
   // The current one from the box (fresh `stale`), after the older ones kept.
-  return [...log.where((s) => s.at.isBefore(now.at)), now];
+  return foldRepeats([...log.where((s) => s.at.isBefore(now.at)), now]);
 });
+
+/// [summaries] with each run of consecutive identical words folded into its newest: the sysop said nothing new, so the
+/// timeline says it once, with the latest time and state (a stale one keeps its "moved on since").
+List<TabSummary> foldRepeats(List<TabSummary> summaries) {
+  final out = <TabSummary>[];
+  for (final s in summaries) {
+    if (out.isNotEmpty && out.last.text.trim() == s.text.trim()) {
+      out[out.length - 1] = s;
+    } else {
+      out.add(s);
+    }
+  }
+  return out.length == summaries.length ? summaries : out;
+}
 
 /// The box's time now, for the timeline's days (Today, Yesterday).
 final timelineNowProvider = Provider<DateTime>((ref) => ref.watch(boxNowProvider));

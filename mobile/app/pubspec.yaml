@@ -10,6 +10,7 @@ resolution: workspace
 
 # Direct dependencies are pinned to exact versions; pubspec.lock pins the rest.
 dependencies:
+  app_settings: 9.1.0 # Settings › Language: the system's per-app language (iOS app settings, Android 13+ App languages)
   flutter:
     sdk: flutter
   flutter_localizations:
@@ -18,10 +19,14 @@ dependencies:
   flutter_secure_storage: 11.2.0 # the pairings: Keychain, Android Keystore (09-skeleton, decision 24)
   flutter_web_auth_2: 6.1.0 # the Cloudflare Access sign-in in the system browser (plan D-m)
   go_router: 18.1.4
+  cupertino_ui: 1.1.7 # the iOS idioms of core/platform/adaptive.dart: alert dialogs, action sheets
   intl: 0.20.3 # the version flutter_localizations pins
   local_auth: 3.0.2 # step-up before a risky command: the platform biometric or PIN (sysop-first-design §11)
+  markdown: 7.3.1 # the file viewer: Markdown parsed to an AST the app draws as native widgets (features/files)
   material_ui: 1.11.1
+  re_highlight: 0.0.3 # the file viewer: code highlighting, split into lines the app draws (features/files)
   record: 7.2.0 # Speak: the microphone as a 16 kHz mono PCM stream, native and web (the app makes the WAV)
+  share_plus: 13.3.1 # a link of the terminal shared through the system's share sheet (common/application/link_actions.dart)
   swarmbox_client:
     path: ../packages/swarmbox_client
   swarmbox_fake:
@@ -30,6 +35,7 @@ dependencies:
     path: ../packages/swarmbox_protocol
   swarmbox_ui:
     path: ../packages/swarmbox_ui
+  url_launcher: 6.3.3 # a link of the terminal opened in the in-app browser view or outside (link_actions.dart)
 
 dev_dependencies:
   swarmbox_testing:

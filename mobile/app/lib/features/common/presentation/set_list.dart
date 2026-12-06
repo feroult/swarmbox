@@ -27,6 +27,24 @@ class SetHead extends StatelessWidget {
   );
 }
 
+/// A group's footer, as a grouped list has it: what the rows above mean, mono 11/16, dim, under the group on the rows'
+/// text start (16 + 14), 8 below the group. [first] when there is no group above it (it sits under its head).
+class SetFoot extends StatelessWidget {
+  const SetFoot(this.text, {super.key, this.first = false});
+
+  final String text;
+  final bool first;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: EdgeInsets.fromLTRB(30, first ? 0 : 8, 30, 0),
+    child: Text(
+      text,
+      style: SbTheme.mono(fontSize: 11, height: 16 / 11, color: SbColors.of(context).textDim),
+    ),
+  );
+}
+
 /// `.set`: rows on one raised surface, radius 14, 16 from the sides, a hairline between rows from the text's start.
 class SetGroup extends StatelessWidget {
   const SetGroup({super.key, required this.children});
@@ -98,6 +116,12 @@ class SetRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final c = SbColors.of(context);
+    // At the largest text sizes the value goes under the label, as the phone's own lists do, so neither is broken
+    // mid-word.
+    final stacked =
+        value != null && this.detail == null && trailing == null && MediaQuery.textScalerOf(context).scale(1) >= 1.6;
+    final detail = stacked ? value : this.detail;
+    final sideValue = stacked ? null : value;
     final row = ConstrainedBox(
       constraints: const BoxConstraints(minHeight: 48),
       child: Padding(
@@ -118,7 +142,7 @@ class SetRow extends StatelessWidget {
                     Padding(
                       padding: const EdgeInsets.only(top: 2),
                       child: Text(
-                        detail!,
+                        detail,
                         style: SbTheme.mono(fontSize: 11, height: 16 / 11, color: c.textDim),
                       ),
                     ),
@@ -127,13 +151,13 @@ class SetRow extends StatelessWidget {
             ),
             if (trailing != null)
               trailing!
-            else if (value != null) ...[
+            else if (sideValue != null) ...[
               const SizedBox(width: 12),
               Flexible(
                 child: Align(
                   alignment: Alignment.centerRight,
                   child: Text(
-                    value!,
+                    sideValue,
                     textAlign: TextAlign.end,
                     maxLines: 2,
                     overflow: TextOverflow.ellipsis,
@@ -154,8 +178,11 @@ class SetRow extends StatelessWidget {
       container: true,
       button: true,
       label: semanticsLabel,
-      excludeSemantics: semanticsLabel != null,
-      child: InkWell(onTap: onTap, child: row),
+      // The label stands for the row's words; the InkWell keeps its tap (excludeSemantics here would drop it).
+      child: InkWell(
+        onTap: onTap,
+        child: semanticsLabel != null ? ExcludeSemantics(child: row) : row,
+      ),
     );
   }
 }

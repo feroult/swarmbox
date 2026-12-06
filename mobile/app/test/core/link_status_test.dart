@@ -71,7 +71,7 @@ void main() {
       final link = open();
       final stopped = await reach(link, LinkHealth.needsLogin);
       expect(stopped.halted, isTrue);
-      expect(stopped.problem, contains('403'));
+      expect(stopped.problem?.detail, contains('403'));
       final asked = server.requestHeaders.length;
       await Future<void>.delayed(const Duration(milliseconds: 300));
       expect(server.requestHeaders.length, asked, reason: 'never a retry storm');
@@ -83,12 +83,15 @@ void main() {
     test('a box of another major of the API is incompatible, and so is one that asks for a newer app', () async {
       server.metaPatch['api_version'] = '2.0';
       final other = open();
-      expect((await reach(other, LinkHealth.incompatible)).problem, contains('/m/v2'));
+      expect(
+        (await reach(other, LinkHealth.incompatible)).problem,
+        const LinkProblem(LinkProblemKind.otherApi, boxApi: '2'),
+      );
       server.metaPatch
         ..clear()
         ..['min_app_version'] = '9.0.0';
       final newer = open();
-      expect((await reach(newer, LinkHealth.incompatible)).problem, contains('9.0.0'));
+      expect((await reach(newer, LinkHealth.incompatible)).problem?.minApp, '9.0.0');
       expect(newer.snapshot, isNull, reason: 'nothing is read from a box the app does not speak');
     });
 
@@ -186,9 +189,12 @@ void main() {
     });
 
     test('a box that never answered yet is tried again until it does', () async {
-      server.loginWall = false;
-      final address = server.base;
-      await server.close();
+      // A port this test keeps, where every connection is dropped unanswered. Not a closed port: the link retries until
+      // teardown, and a freed port can go to the test runner's own socket, which then fails another file's load.
+      final silent = await ServerSocket.bind(InternetAddress.loopbackIPv4, 0);
+      addTearDown(silent.close);
+      silent.listen((socket) => socket.destroy());
+      final address = server.base.replace(port: silent.port);
       final link = PairedLink(
         Pairing(base: address, boxId: pairing.boxId, deviceId: pairing.deviceId, key: pairing.key, name: 'devbox'),
         firstRetry: const Duration(milliseconds: 50),

@@ -66,3 +66,6 @@ String snapshotCacheKey(String boxId) => 'swarmbox.cache.$boxId.snapshot.v1';
 String seenSummariesCacheKey(String boxId) => 'swarmbox.cache.$boxId.seen_summaries.v1';
 String summaryLogCacheKey(String boxId) => 'swarmbox.cache.$boxId.summary_log.v1';
 String catchUpCacheKey(String boxId) => 'swarmbox.cache.$boxId.catch_up.v1';
+
+/// The app's language chosen in Settings › Language (`system`, `en`, `pt`), kept on this device.
+const localeChoiceKey = 'swarmbox.settings.locale.v1';

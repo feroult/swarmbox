@@ -173,7 +173,81 @@ abstract interface class BoxLink {
   /// Structured N4 micro-briefing (`GET /m/v1/briefing`), or null when unsupported (1.6).
   Future<Briefing?> getBriefing({Seq? since});
 
+  // The reads and worktree commands of m-v1 1.9 (04 §4.7). Each needs its capability in `meta` ([BoxCapability]):
+  // without it the call is refused `unsupported`, so a screen offers it only when [capabilities] has it. The box's own
+  // refusals come as a [LinkRefusal] with its code (`outside_root`, `not_text`, `push_running`, `unmerged_commits`…).
+
+  /// What [path] points at (`~/…`, `/tmp/…`; a `:12` or `#L12-L30` suffix read as its line); a relative one against
+  /// [cwd], an agent's folder. [BoxCapability.files].
+  Future<FileStat> fileStat(String path, {String? cwd});
+
+  /// A folder's entries, folders first. [BoxCapability.files].
+  Future<FileList> fileList(String path);
+
+  /// A text file's first [max] bytes (the box's 256 KiB when absent). [BoxCapability.files].
+  Future<FileText> fileRead(String path, {int? max});
+
+  /// A file's bytes and type, for images, media and the share sheet; over 20 MiB is `too_large`.
+  /// [BoxCapability.files].
+  Future<FileBytes> fileRaw(String path);
+
+  /// The dev servers, probed now: fetch again rather than keep. [BoxCapability.previews].
+  Future<PreviewList> previews();
+
+  /// What the agents spent in [period]. [BoxCapability.usage].
+  Future<UsageReport> usage({UsagePeriod period = UsagePeriod.week});
+
+  /// A worktree in full, and its main checkout's push: polling it follows a push ([BoxLinkPush.followPush]).
+  /// [BoxCapability.worktreesDetail].
+  Future<WorktreeDetail> worktreeDetail(String worktreeId);
+
+  /// A worktree's unified diff against its base, of [file] or of all. [BoxCapability.worktreesDetail].
+  Future<WorktreeDiff> worktreeDiff(String worktreeId, {String? file});
+
+  /// Pushes the main checkout of the worktree's repository (what it merges into); never the worktree's own branch.
+  /// [BoxCapability.worktreesPush].
+  Future<PushStarted> pushWorktree(String worktreeId);
+
+  /// Brings the base's new commits in, by a merge or a [rebase]; a conflict is a result, the worktree left as it was.
+  /// [BoxCapability.worktreesDetail].
+  Future<SyncWorktreeResult> syncWorktree(String worktreeId, {bool rebase = false});
+
+  /// Deletes the worktree and its branch, after the person confirmed; [force] loses uncommitted and unmerged work.
+  /// [BoxCapability.worktreesDetail].
+  Future<void> removeWorktree(String worktreeId, {bool force = false});
+
   Future<void> close();
+}
+
+/// The capabilities of m-v1 1.9 in `meta.capabilities` (04 §4.7).
+abstract final class BoxCapability {
+  static const files = 'files';
+  static const previews = 'previews';
+  static const usage = 'usage';
+  static const worktreesDetail = 'worktrees.detail';
+  static const worktreesPush = 'worktrees.push';
+}
+
+/// Refused `unsupported` unless [link]'s box serves [capability]: how every link gates the reads of 1.9.
+void requireCapability(BoxLink link, String capability) {
+  if (!link.capabilities.contains(capability)) {
+    throw LinkRefusal('unsupported', 'this box does not serve $capability (m-v1 1.9)');
+  }
+}
+
+/// Following a push (1.9): the box has no push events of its own, the detail's `main.push` is the job.
+extension BoxLinkPush on BoxLink {
+  /// The push of [worktreeId]'s repository as it runs, read [every] so often, until it is pushed or failed (or there is
+  /// none). A refusal of a read ends the stream with it.
+  Stream<PushJob> followPush(String worktreeId, {Duration every = const Duration(seconds: 1)}) async* {
+    while (true) {
+      final job = (await worktreeDetail(worktreeId)).main.push;
+      if (job == null) return;
+      yield job;
+      if (job.state != PushState.pushing) return;
+      await Future<void>.delayed(every);
+    }
+  }
 }
 
 /// The box the app is linked to: the current paired box, or null before one is paired (the demo and the Studio bridge

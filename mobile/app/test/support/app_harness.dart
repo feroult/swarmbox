@@ -25,11 +25,14 @@ final designMoment = DateTime.utc(2026, 11, 30, 9, 43, 54);
 /// The platform's parts are fakes: [stepUp] (a biometric that passes, by default) and [microphone].
 Future<DemoLink> pumpDemoApp(
   WidgetTester tester, {
-  SbFlavor flavor = SbFlavor.mocha,
+  SbFlavor? flavor = SbFlavor.mocha,
   double textScale = 1,
   DemoLink? link,
   StepUp? stepUp,
   Microphone? microphone,
+  Locale? locale,
+  LocalCacheStore? cache,
+  List<Override> overrides = const [],
 }) async {
   final demo = link ?? DemoLink(box: FakeBox.design(clock: () => designMoment));
   addTearDown(demo.close);
@@ -37,21 +40,27 @@ Future<DemoLink> pumpDemoApp(
     tester,
     flavor: flavor,
     textScale: textScale,
+    locale: locale,
+    cache: cache,
     overrides: [
       boxLinkProvider.overrideWithValue(demo),
       stepUpProvider.overrideWithValue(stepUp ?? FakeStepUp()),
       microphoneProvider.overrideWithValue(microphone ?? FakeMicrophone()),
+      ...overrides,
     ],
   );
   return demo;
 }
 
-/// The whole app with [overrides], on an iPhone 15's screen, still, at the design's moment.
+/// The whole app with [overrides], on an iPhone 15's screen, still, at the design's moment; in [flavor], or with null
+/// as a new install starts (the theme follows the system).
 Future<void> pumpApp(
   WidgetTester tester, {
   required List<Override> overrides,
-  SbFlavor flavor = SbFlavor.mocha,
+  SbFlavor? flavor = SbFlavor.mocha,
   double textScale = 1,
+  Locale? locale,
+  LocalCacheStore? cache,
 }) async {
   tester.view
     ..physicalSize = const Size(390 * 3, 844 * 3)
@@ -59,16 +68,23 @@ Future<void> pumpApp(
   tester.platformDispatcher
     ..textScaleFactorTestValue = textScale
     ..accessibilityFeaturesTestValue = const _Still();
+  if (locale != null) {
+    tester.platformDispatcher
+      ..localeTestValue = locale
+      ..localesTestValue = [locale];
+  }
   addTearDown(() {
     tester.view.reset();
     tester.platformDispatcher
+      ..clearLocaleTestValue()
+      ..clearLocalesTestValue()
       ..clearTextScaleFactorTestValue()
       ..clearAccessibilityFeaturesTestValue();
   });
   await tester.pumpWidget(
     ProviderScope(
       overrides: [
-        localCacheStoreProvider.overrideWithValue(MemoryLocalCacheStore()),
+        localCacheStoreProvider.overrideWithValue(cache ?? MemoryLocalCacheStore()),
         ...overrides,
         phoneClockProvider.overrideWithValue(() => designMoment),
         initialFlavorProvider.overrideWithValue(flavor),

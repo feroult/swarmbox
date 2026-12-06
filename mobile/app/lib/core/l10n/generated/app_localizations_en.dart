@@ -937,11 +937,6 @@ class AppLocalizationsEn extends AppLocalizations {
   String get inboxAllClearSub => 'No agents waiting and no pending approvals.';
 
   @override
-  String homeSubCount(int agents, int busy, int shells) {
-    return '$agents agents · $busy busy · $shells shells';
-  }
-
-  @override
   String newUpdatesCount(int count) {
     return '$count new';
   }
@@ -1215,4 +1210,668 @@ class AppLocalizationsEn extends AppLocalizations {
   String connectForgetBox(String box) {
     return 'Forget $box';
   }
+
+  @override
+  String get languageSection => 'LANGUAGE';
+
+  @override
+  String get languageTitle => 'Language';
+
+  @override
+  String get languageAppLanguage => 'App language';
+
+  @override
+  String get languageSystem => 'System';
+
+  @override
+  String languageSystemNamed(String language) {
+    return 'System ($language)';
+  }
+
+  @override
+  String get languageEnglish => 'English';
+
+  @override
+  String get languagePortuguese => 'Português (Brasil)';
+
+  @override
+  String languageNote(String picker) {
+    String _temp0 = intl.Intl.selectLogic(picker, {
+      'ios': 'Chosen in the iPhone\'s Settings, as for any app.',
+      'android': 'Chosen in Android\'s App languages, as for any app.',
+      'other': 'On this device only.',
+    });
+    return '$_temp0 The box\'s own language is chosen in the Studio.';
+  }
+
+  @override
+  String linkProblem(String kind, String detail, String boxApi, String minApp, String thisApp) {
+    String _temp0 = intl.Intl.selectLogic(kind, {
+      'boxSaid': 'The box answered $detail',
+      'signInAgain': 'Cloudflare Access: sign in again ($detail)',
+      'accessRequired': 'The box is behind Cloudflare Access: sign in',
+      'accessRefused': 'Cloudflare Access refused the sign-in',
+      'unexpected': 'Unexpected answer: $detail',
+      'unreachable': 'Unreachable: $detail',
+      'socketClosed': 'The connection closed',
+      'noAnswer': 'No answer in time: $detail',
+      'otherApi': 'The box speaks /m/v$boxApi, this app /m/v1',
+      'appTooOld': 'The box asks for the app $minApp or newer; this is $thisApp',
+      'other': '$detail',
+    });
+    return '$_temp0';
+  }
+
+  @override
+  String mergeConflictGoal(String branch, String base) {
+    return 'Resolve the merge conflict of $branch into $base';
+  }
+
+  @override
+  String mergeConflictGoalFiles(String branch, String base, String files) {
+    return 'Resolve the merge conflict of $branch into $base (conflicts: $files)';
+  }
+
+  @override
+  String get newSessionShell => 'Shell';
+
+  @override
+  String get appearanceSystem => 'System';
+
+  @override
+  String get appearanceSystemLine => 'System follows this device\'s dark or light mode.';
+
+  @override
+  String get linkOpen => 'Open';
+
+  @override
+  String get linkOpenInAnotherApp => 'Open in another app';
+
+  @override
+  String get linkCopy => 'Copy';
+
+  @override
+  String get linkShare => 'Share';
+
+  @override
+  String get linkOpenInViewer => 'Open in viewer';
+
+  @override
+  String get linkCopyPath => 'Copy path';
+
+  @override
+  String get linkSharePath => 'Share path';
+
+  @override
+  String get linkTellSysop => 'Tell the sysop about this';
+
+  @override
+  String get linkTellSysopHint => 'What should the sysop do with it?';
+
+  @override
+  String get linkToldSysop => 'Sent to the sysop';
+
+  @override
+  String get linkCopied => 'Copied';
+
+  @override
+  String get linkOpenFailed => 'Could not open this link';
+
+  @override
+  String get closedTabEnded => 'This session has ended';
+
+  @override
+  String get closedTabParked => 'It is parked: wake it to pick up where it left off.';
+
+  @override
+  String get closedTabGone => 'Its tab closed on the box.';
+
+  @override
+  String get closedTabWake => 'Wake';
+
+  @override
+  String get closedTabHome => 'Back to home';
+
+  @override
+  String get closedTabUnknown => 'A closed session';
+
+  @override
+  String get sysopConfigTitle => 'Sysop autonomy';
+
+  @override
+  String get sysopConfigNote =>
+      'Kept on the box, for every device; the sysop follows it from its next goal. More autonomy asks for Face ID, a fingerprint or your confirmation first.';
+
+  @override
+  String sysopConfigRaiseTitle(String level) {
+    return 'Change the sysop to $level?';
+  }
+
+  @override
+  String get sysopConfigRaise => 'Change';
+
+  @override
+  String sysopConfigChange(String from, String to) {
+    return 'Autonomy: $from → $to';
+  }
+
+  @override
+  String homeSubAgents(int count) {
+    String _temp0 = intl.Intl.pluralLogic(count, locale: localeName, other: '$count agents', one: '1 agent');
+    return '$_temp0';
+  }
+
+  @override
+  String homeSubBusy(int count) {
+    return '$count busy';
+  }
+
+  @override
+  String homeSubShells(int count) {
+    String _temp0 = intl.Intl.pluralLogic(count, locale: localeName, other: '$count shells', one: '1 shell');
+    return '$_temp0';
+  }
+
+  @override
+  String get homeHeadHint => 'Opens the box';
+
+  @override
+  String get hubTitle => 'Box';
+
+  @override
+  String get hubOnTheBox => 'ON THE BOX';
+
+  @override
+  String get hubPreviews => 'Previews';
+
+  @override
+  String get hubUsage => 'Usage';
+
+  @override
+  String hubUsageToday(String amount) {
+    return '$amount today';
+  }
+
+  @override
+  String get hubFiles => 'Files';
+
+  @override
+  String get previewsTitle => 'Previews';
+
+  @override
+  String get previewsShared => 'SHARED';
+
+  @override
+  String get previewsDetected => 'DETECTED, NOT SHARED';
+
+  @override
+  String get previewsDetectedNote =>
+      'Servers listening in a repository of the box. Share one from the box to open it here.';
+
+  @override
+  String previewsState(String state) {
+    String _temp0 = intl.Intl.selectLogic(state, {
+      'up': 'Up',
+      'listening': 'Listening',
+      'down': 'Down',
+      'other': 'Unknown',
+    });
+    return '$_temp0';
+  }
+
+  @override
+  String previewsLatency(int ms) {
+    return '$ms ms';
+  }
+
+  @override
+  String get previewsWorktree => 'worktree';
+
+  @override
+  String previewsRowLabel(String name, int port, String state) {
+    return '$name, port $port, $state';
+  }
+
+  @override
+  String get previewsOpen => 'Open';
+
+  @override
+  String get previewsOpenInAnotherApp => 'Open in another app';
+
+  @override
+  String get previewsCopyLink => 'Copy link';
+
+  @override
+  String get previewsCopy => 'Copy';
+
+  @override
+  String get previewsShare => 'Share';
+
+  @override
+  String get previewsCopyCommand => 'Copy command';
+
+  @override
+  String get previewsCopied => 'Copied';
+
+  @override
+  String get previewsOpenFailed => 'Could not open this preview';
+
+  @override
+  String get previewsDownLine => 'Nothing answers on this port now. Start its server in the box again.';
+
+  @override
+  String get previewsDetectedLine => 'Not shared yet: run this in the box to open it here and through the tunnel.';
+
+  @override
+  String get previewsEmptyTitle => 'No previews yet';
+
+  @override
+  String get previewsEmptyLine =>
+      'Start a dev server in the box on 127.0.0.1, then share it with swarmbox-preview <port>. It shows up here.';
+
+  @override
+  String get previewsEmptyCommand => 'swarmbox-preview <port>';
+
+  @override
+  String get previewsFailed => 'The box did not answer: the list tries again in a few seconds.';
+
+  @override
+  String get previewsUnsupported => 'This box does not serve its previews to the app. Update the box to see them here.';
+
+  @override
+  String get previewsSettingsRow => 'Previews';
+
+  @override
+  String previewsCount(int count) {
+    String _temp0 = intl.Intl.pluralLogic(count, locale: localeName, other: '$count up', one: '1 up', zero: 'none up');
+    return '$_temp0';
+  }
+
+  @override
+  String get usageTitle => 'Usage';
+
+  @override
+  String get usageRange24h => '24 h';
+
+  @override
+  String get usageRange7d => '7 d';
+
+  @override
+  String get usageRange30d => '30 d';
+
+  @override
+  String get usageRangeAll => 'All';
+
+  @override
+  String usageRangeLong(String range) {
+    String _temp0 = intl.Intl.selectLogic(range, {
+      'day': 'Last 24 hours',
+      'week': 'Last 7 days',
+      'month': 'Last 30 days',
+      'other': 'All time',
+    });
+    return '$_temp0';
+  }
+
+  @override
+  String get usageMeasureCost => '\$';
+
+  @override
+  String get usageMeasureTokens => 'Tokens';
+
+  @override
+  String usageChangeUp(String pct, String range) {
+    String _temp0 = intl.Intl.selectLogic(range, {'day': '24 hours', 'week': '7 days', 'other': '30 days'});
+    return '$pct more than the $_temp0 before';
+  }
+
+  @override
+  String usageChangeDown(String pct, String range) {
+    String _temp0 = intl.Intl.selectLogic(range, {'day': '24 hours', 'week': '7 days', 'other': '30 days'});
+    return '$pct less than the $_temp0 before';
+  }
+
+  @override
+  String usageChangeSame(String range) {
+    String _temp0 = intl.Intl.selectLogic(range, {'day': '24 hours', 'week': '7 days', 'other': '30 days'});
+    return 'Same as the $_temp0 before';
+  }
+
+  @override
+  String usagePaceMonth(String amount) {
+    return '≈ $amount / 30 days at this pace';
+  }
+
+  @override
+  String usagePaceDay(String amount) {
+    return '≈ $amount a day';
+  }
+
+  @override
+  String usageShareOfRange(String pct) {
+    return '$pct of the period';
+  }
+
+  @override
+  String usageWeekOf(String date) {
+    return 'Week of $date';
+  }
+
+  @override
+  String usageTokenCount(String count) {
+    return '$count tokens';
+  }
+
+  @override
+  String get usageShowAll => 'Show every agent';
+
+  @override
+  String usageChartSummary(String range, String total, String when, String peak) {
+    return '$range, $total. Highest $when, $peak.';
+  }
+
+  @override
+  String get usageChartHint => 'Touch and drag across the bars to read each one.';
+
+  @override
+  String get usageBreakdown => 'WHERE IT WENT';
+
+  @override
+  String get usageByAgent => 'By agent';
+
+  @override
+  String get usageByModel => 'By model';
+
+  @override
+  String get usageByWorktree => 'By worktree';
+
+  @override
+  String get usageCache => 'Cache';
+
+  @override
+  String usageCacheHit(String pct) {
+    return '$pct cache hit';
+  }
+
+  @override
+  String get usageCacheHitRate => 'Cache hit';
+
+  @override
+  String usageSessions(int count) {
+    String _temp0 = intl.Intl.pluralLogic(count, locale: localeName, other: '$count sessions', one: '1 session');
+    return '$_temp0';
+  }
+
+  @override
+  String usageMessages(int count) {
+    String _temp0 = intl.Intl.pluralLogic(count, locale: localeName, other: '$count requests', one: '1 request');
+    return '$_temp0';
+  }
+
+  @override
+  String get usageNoPrice => 'no list price';
+
+  @override
+  String get usageByAgentHint => 'Tap an agent to show only it on the chart.';
+
+  @override
+  String get usageByWorktreeNote => 'A session counts for the folder it started in.';
+
+  @override
+  String usageCacheSaved(String amount) {
+    return 'Saved ≈ $amount against the input price';
+  }
+
+  @override
+  String get usageCacheReads => 'Cache read';
+
+  @override
+  String get usageCacheWrites => 'Cache write';
+
+  @override
+  String get usageCacheInput => 'Uncached input';
+
+  @override
+  String get usageCacheByModel => 'CACHE HIT BY MODEL';
+
+  @override
+  String get usageCacheDefinition =>
+      'Cache hit = cache read ÷ input. It falls with a new session, a long pause or a change at the start of the prompt.';
+
+  @override
+  String usagePricesAsOf(String date) {
+    return 'An estimate at list prices of $date, not a bill.';
+  }
+
+  @override
+  String get usageTruncated => 'Some rows were left out; the totals count everything.';
+
+  @override
+  String get usageEmptyTitle => 'Nothing spent';
+
+  @override
+  String get usageEmptyBody => 'No agent used a model in this period. Try a longer one.';
+
+  @override
+  String get usageUnsupportedTitle => 'This box does not report usage';
+
+  @override
+  String get usageUnsupportedBody => 'Update SwarmBox on the box to see what the agents spend.';
+
+  @override
+  String get usageUnavailableTitle => 'No usage to read yet';
+
+  @override
+  String get usageUnavailableBody => 'The box has no usage report: update its image.';
+
+  @override
+  String get usageFailedTitle => 'Could not read the usage';
+
+  @override
+  String get usageFailedBody => 'Pull down to try again.';
+
+  @override
+  String get usageRetry => 'Try again';
+
+  @override
+  String get viewerShare => 'Share';
+
+  @override
+  String get viewerShowSource => 'Show source';
+
+  @override
+  String get viewerShowFormatted => 'Show formatted';
+
+  @override
+  String get viewerWrapLines => 'Wrap lines';
+
+  @override
+  String get viewerFullPath => 'Full path';
+
+  @override
+  String get viewerCopyPath => 'Copy path';
+
+  @override
+  String get viewerCopied => 'Copied';
+
+  @override
+  String get viewerCopyCode => 'Copy code';
+
+  @override
+  String get viewerDiagram => 'Mermaid diagram';
+
+  @override
+  String viewerTruncated(String shown, String size) {
+    return 'Showing the first $shown of $size';
+  }
+
+  @override
+  String get viewerLoadMore => 'Load more';
+
+  @override
+  String viewerRowsCut(int count) {
+    return 'The first $count rows';
+  }
+
+  @override
+  String viewerRowTitle(int number) {
+    return 'Row $number';
+  }
+
+  @override
+  String viewerJsonKeys(int count) {
+    String _temp0 = intl.Intl.pluralLogic(count, locale: localeName, other: '$count keys', one: '1 key');
+    return '$_temp0';
+  }
+
+  @override
+  String viewerJsonItems(int count) {
+    String _temp0 = intl.Intl.pluralLogic(count, locale: localeName, other: '$count items', one: '1 item');
+    return '$_temp0';
+  }
+
+  @override
+  String get viewerNotJson => 'This JSON could not be read: its source is shown';
+
+  @override
+  String viewerImageCount(int index, int count) {
+    return '$index of $count';
+  }
+
+  @override
+  String get viewerOpenIn => 'Open in…';
+
+  @override
+  String get viewerOtherHint => 'Another app on this device opens it.';
+
+  @override
+  String viewerKind(String kind) {
+    String _temp0 = intl.Intl.selectLogic(kind, {
+      'pdf': 'PDF document',
+      'video': 'Video',
+      'audio': 'Audio',
+      'html': 'Web page',
+      'other': 'File',
+    });
+    return '$_temp0';
+  }
+
+  @override
+  String viewerProblem(String problem) {
+    String _temp0 = intl.Intl.selectLogic(problem, {
+      'notFound': 'This file is not there anymore',
+      'outsideRoot': 'This file is outside the folders the box shares',
+      'restricted': 'The box never shows this file',
+      'tooLarge': 'This file is too large for the phone',
+      'folder': 'This is a folder',
+      'notText': 'This file is not text',
+      'unsupported': 'This box does not show files yet',
+      'unreachable': 'The box cannot be reached',
+      'other': 'The file could not be read',
+    });
+    return '$_temp0';
+  }
+
+  @override
+  String viewerProblemHint(String problem) {
+    String _temp0 = intl.Intl.selectLogic(problem, {
+      'restricted': 'Keys, logins and the box\'s own settings stay on the box.',
+      'unsupported': 'Update the box to open files from the app.',
+      'unreachable': 'Pull down to try again.',
+      'other': 'Pull down to try again.',
+    });
+    return '$_temp0';
+  }
+
+  @override
+  String get viewerRetry => 'Try again';
+
+  @override
+  String get viewerShareFailed => 'Could not share this file';
+
+  @override
+  String get viewerImageFailed => 'This picture could not be shown';
+
+  @override
+  String get viewerChecked => 'done';
+
+  @override
+  String get viewerUnchecked => 'to do';
+
+  @override
+  String viewerAlert(String kind) {
+    String _temp0 = intl.Intl.selectLogic(kind, {
+      'note': 'Note',
+      'tip': 'Tip',
+      'important': 'Important',
+      'warning': 'Warning',
+      'caution': 'Caution',
+      'other': 'Note',
+    });
+    return '$_temp0';
+  }
+
+  @override
+  String get viewerLoading => 'Loading the file';
+
+  @override
+  String get agentActionRename => 'Rename';
+
+  @override
+  String get agentActionInterrupt => 'Interrupt';
+
+  @override
+  String get agentActionCopyBranch => 'Copy branch';
+
+  @override
+  String get agentActionClose => 'Close';
+
+  @override
+  String get agentActionMenu => 'Agent actions';
+
+  @override
+  String get agentSwipePoint => 'Point';
+
+  @override
+  String get agentSwipeUnpoint => 'Unpoint';
+
+  @override
+  String agentInterrupted(String name) {
+    return 'Interrupted $name';
+  }
+
+  @override
+  String agentCloseTitle(String name) {
+    return 'Close $name?';
+  }
+
+  @override
+  String get agentCloseWorking => 'It is working: closing stops what it is doing.';
+
+  @override
+  String get agentCloseParked => 'Its session is parked, to wake later with its conversation.';
+
+  @override
+  String agentCloseParkedWorktree(String branch) {
+    return 'Its session is parked with its worktree $branch and the commits in it, to wake later.';
+  }
+
+  @override
+  String agentClosePending(String branch) {
+    return 'Its worktree $branch and the commits in it are kept as pending, to merge or remove.';
+  }
+
+  @override
+  String get agentCloseEnds => 'The tab closes, and nothing is kept to wake.';
+
+  @override
+  String agentClosed(String name) {
+    return 'Closed $name';
+  }
+
+  @override
+  String get agentRenameTitle => 'Rename the tab';
+
+  @override
+  String get agentRenameHint => 'Tab name';
 }
