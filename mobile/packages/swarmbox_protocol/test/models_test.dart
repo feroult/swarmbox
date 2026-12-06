@@ -56,6 +56,8 @@ final _models = <String, Map<String, Object?> Function(Map<String, Object?>)>{
   'repo-main-request': (j) => RepoMainRequest.fromJson(j).toJson(),
   'merge-all-request': (j) => MergeAllRequest.fromJson(j).toJson(),
   'merge-all-result': (j) => MergeAllResult.fromJson(j).toJson(),
+  'box-settings': (j) => BoxSettings.fromJson(j).toJson(),
+  'box-settings-request': (j) => UpdateBoxSettingsRequest.fromJson(j).toJson(),
 };
 
 /// A JSON value through an encode and decode, so maps and lists compare by value.

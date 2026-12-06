@@ -397,7 +397,7 @@ class FakeBoxServer {
   // ---- The commands of 1.3 (contracts/README.md, "Signed commands") ----
 
   static final _commandRoute = RegExp(
-    r'^/m/v1/(sysop/goals|sysop/stop|voice/audio|approvals/([^/]+)|questions/([^/]+)|agents/([^/]+)/(send|summary)|(?<newtab>agents)|agents/(?<tab>[^/]+)/(?<tabact>close|rename|interrupt)|agents/(?<dtab>[^/]+)/dialog/(?<opt>[^/]+)|parked/(?<pin>[^/]+)/wake|parked/(?<ppin>[^/]+)|(?<prune>previews/prune)|previews/(?<pport>[^/]+)/share|previews/(?<rport>[^/]+)|worktrees/(?<wt>[^/]+)/(?<wtact>merge|push|sync|remove|commit|resolve|queued-merge)|repos/(?<repo>[^/]+)/(?<repoact>main|merge-all)|(?<reset>sysop/reset)|(?<config>sysop/config)|(?<transcribe>voice/transcribe))$',
+    r'^/m/v1/(sysop/goals|sysop/stop|voice/audio|approvals/([^/]+)|questions/([^/]+)|agents/([^/]+)/(send|summary)|(?<newtab>agents)|agents/(?<tab>[^/]+)/(?<tabact>close|rename|interrupt)|agents/(?<dtab>[^/]+)/dialog/(?<opt>[^/]+)|parked/(?<pin>[^/]+)/wake|parked/(?<ppin>[^/]+)|(?<prune>previews/prune)|previews/(?<pport>[^/]+)/share|previews/(?<rport>[^/]+)|worktrees/(?<wt>[^/]+)/(?<wtact>merge|push|sync|remove|commit|resolve|queued-merge)|repos/(?<repo>[^/]+)/(?<repoact>main|merge-all)|(?<reset>sysop/reset)|(?<config>sysop/config)|(?<boxsettings>box/settings)|(?<transcribe>voice/transcribe))$',
   );
   static final _screenRoute = RegExp(r'^/m/v1/agents/([^/]+)/screen$');
 
@@ -624,6 +624,18 @@ class FakeBoxServer {
       }
       return _Deterministic.refused(404, 'not_found');
     }
+    if (route.namedGroup('boxsettings') != null) {
+      if (method != 'PATCH') return _Deterministic.refused(404, 'not_found');
+      const fields = {'agent_language', 'ui_language', 'default_agent', 'worktree_mode'};
+      if (body.isEmpty || !body.keys.every(fields.contains)) return _Deterministic.refused(400, 'bad_body');
+      final UpdateBoxSettingsRequest request;
+      try {
+        request = UpdateBoxSettingsRequest.fromJson(body);
+      } on Object {
+        return _Deterministic.refused(400, 'bad_body');
+      }
+      return _Deterministic.answered(box.updateBoxSettings(request).toJson());
+    }
     if (route.namedGroup('prune') != null) {
       if (method != 'POST') return _Deterministic.refused(404, 'not_found');
       return _Deterministic.answered(box.prunePreviews().toJson());
@@ -825,7 +837,7 @@ class FakeBoxServer {
   // ---- The reads of 1.9 (04 §4.7) ----
 
   static final _readRoute = RegExp(
-    r'^/m/v1/(?:files/(?<file>stat|list|read|raw)|(?<previews>previews)|(?<usage>usage)|worktrees/(?<wt>[^/]+?)(?<diff>/diff)?)$',
+    r'^/m/v1/(?:files/(?<file>stat|list|read|raw)|(?<previews>previews)|(?<usage>usage)|(?<boxsettings>box/settings)|worktrees/(?<wt>[^/]+?)(?<diff>/diff)?)$',
   );
 
   /// The 1.9 reads asked for, in order.
@@ -862,6 +874,7 @@ class FakeBoxServer {
         return await request.response.close();
       }
       if (route.namedGroup('previews') != null) return await _json(request, 200, box.previews().toJson());
+      if (route.namedGroup('boxsettings') != null) return await _json(request, 200, box.boxSettings().toJson());
       if (route.namedGroup('usage') != null) {
         final period = switch (q['period']) {
           '24h' => UsagePeriod.day,

@@ -59,4 +59,8 @@ abstract final class Routes {
 
   /// The welcome pager again, from Settings › Help (home shows it by itself on the first run).
   static const welcome = '/welcome';
+
+  /// One of Settings › This box's lists (`agentLanguage`, `uiLanguage`, `defaultAgent`, `newSessions`), to change it.
+  static String boxSetting(String kind) => '/box-settings/$kind';
+  static const boxSettingPattern = '/box-settings/:kind';
 }

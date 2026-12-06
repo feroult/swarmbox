@@ -15,6 +15,7 @@ import '../../previews/application/previews_provider.dart';
 import '../../previews/presentation/previews_entry.dart';
 import '../application/settings_provider.dart';
 import 'appearance_section.dart';
+import 'box_section.dart';
 import 'feedback_section.dart';
 import 'help_section.dart';
 import 'language_section.dart';
@@ -65,6 +66,7 @@ class SettingsScreen extends ConsumerWidget {
           const LanguageSection(),
           if (box != null) ...[
             const SysopSection(),
+            const BoxSection(),
             SetHead(l10n.settingsDeviceSection),
             if (info.canForget) ...[
               SetGroup(
