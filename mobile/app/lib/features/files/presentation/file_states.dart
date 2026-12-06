@@ -44,9 +44,12 @@ class FileSkeleton extends StatelessWidget {
 
 /// Why the file could not be shown, worded, and what to do: pull down (it sits in a scroll view) or Try again.
 class FileProblemView extends StatelessWidget {
-  const FileProblemView({super.key, required this.problem, required this.onRetry});
+  const FileProblemView({super.key, required this.problem, required this.onRetry, this.title});
 
   final FileProblem problem;
+
+  /// The words for [problem] when it is not about a file (a folder); the viewer's own otherwise.
+  final String? title;
   final VoidCallback onRetry;
 
   IconData get _icon => switch (problem) {
@@ -84,7 +87,7 @@ class FileProblemView extends StatelessWidget {
                   Icon(_icon, size: 40, color: c.textDim),
                   const SizedBox(height: 16),
                   Text(
-                    l10n.viewerProblem(problem.name),
+                    title ?? l10n.viewerProblem(problem.name),
                     textAlign: TextAlign.center,
                     style: SbTheme.sans(fontSize: 17, height: 24 / 17, fontWeight: FontWeight.w600, color: c.text),
                   ),

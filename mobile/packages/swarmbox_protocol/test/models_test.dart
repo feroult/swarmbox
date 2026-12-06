@@ -45,6 +45,17 @@ final _models = <String, Map<String, Object?> Function(Map<String, Object?>)>{
   'worktree-sync-request': (j) => SyncWorktreeRequest.fromJson(j).toJson(),
   'worktree-sync-result': (j) => SyncWorktreeResult.fromJson(j).toJson(),
   'worktree-remove-request': (j) => RemoveWorktreeRequest.fromJson(j).toJson(),
+  'agent-close-request': (j) => CloseAgentRequest.fromJson(j).toJson(),
+  'preview-share-result': (j) => PreviewShareResult.fromJson(j).toJson(),
+  'preview-remove-request': (j) => RemovePreviewRequest.fromJson(j).toJson(),
+  'preview-remove-result': (j) => PreviewRemoveResult.fromJson(j).toJson(),
+  'parked-rename-request': (j) => RenameParkedRequest.fromJson(j).toJson(),
+  'parked-forget-request': (j) => ForgetParkedRequest.fromJson(j).toJson(),
+  'worktree-commit-request': (j) => CommitWorktreeRequest.fromJson(j).toJson(),
+  'worktree-agent-result': (j) => WorktreeAgentResult.fromJson(j).toJson(),
+  'repo-main-request': (j) => RepoMainRequest.fromJson(j).toJson(),
+  'merge-all-request': (j) => MergeAllRequest.fromJson(j).toJson(),
+  'merge-all-result': (j) => MergeAllResult.fromJson(j).toJson(),
 };
 
 /// A JSON value through an encode and decode, so maps and lists compare by value.
@@ -213,6 +224,27 @@ void main() {
       'message': null,
     });
     expect((heard.confidence, heard.state), (1.0, VoiceTranscribeState.unknown));
+  });
+
+  test('the writes of 1.10 send confirm only where the box requires it', () {
+    expect(const ForgetParkedRequest().toJson(), {'confirm': true});
+    expect(const MergeAllRequest().toJson(), {'confirm': true});
+    expect(RepoMainRequest.of(RepoMainAction.push).toJson(), {'action': 'push'});
+    expect(RepoMainRequest.of(RepoMainAction.undoMerge).toJson(), {'action': 'undo_merge', 'confirm': true});
+    expect(const CloseAgentRequest(park: true).toJson(), {'park': true});
+    expect(() => CloseAgentRequest(park: true, dropPin: true), throwsA(isA<AssertionError>()));
+  });
+
+  test('a merge-all reason it does not know reads as unknown (1.10)', () {
+    final json = _example('merge-all-result/two-merged-one-refused.json');
+    final refused = (json['refused']! as List<Object?>).first! as Map<String, Object?>;
+    final result = MergeAllResult.fromJson({
+      ...json,
+      'refused': [
+        {...refused, 'reason': 'held_by_ci'},
+      ],
+    });
+    expect(result.refused.single.reason, MergeAllReason.unknown);
   });
 
   test('the app speaks the v1 major of the path', () {

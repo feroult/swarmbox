@@ -1841,6 +1841,146 @@ class AppLocalizationsPt extends AppLocalizations {
   String get viewerLoading => 'Carregando o arquivo';
 
   @override
+  String get agentActionRename => 'Renomear';
+
+  @override
+  String get agentActionInterrupt => 'Interromper';
+
+  @override
+  String get agentActionCopyBranch => 'Copiar branch';
+
+  @override
+  String get agentActionClose => 'Fechar';
+
+  @override
+  String get agentActionMenu => 'Ações do agente';
+
+  @override
+  String get agentSwipePoint => 'Apontar';
+
+  @override
+  String get agentSwipeUnpoint => 'Soltar';
+
+  @override
+  String agentInterrupted(String name) {
+    return 'Interrupção enviada a $name';
+  }
+
+  @override
+  String agentCloseTitle(String name) {
+    return 'Fechar $name?';
+  }
+
+  @override
+  String get agentCloseWorking => 'Está trabalhando: fechar interrompe o que estiver fazendo.';
+
+  @override
+  String get agentCloseParked => 'A sessão fica pausada, para retomar depois com a conversa.';
+
+  @override
+  String agentCloseParkedWorktree(String branch) {
+    return 'A sessão fica pausada com a worktree $branch e os commits dela, para retomar depois.';
+  }
+
+  @override
+  String agentClosePending(String branch) {
+    return 'A worktree $branch e os commits dela ficam pendentes, para fazer merge ou remover.';
+  }
+
+  @override
+  String get agentCloseEnds => 'A aba fecha e nada fica para retomar.';
+
+  @override
+  String agentClosed(String name) {
+    return 'Aba $name fechada';
+  }
+
+  @override
+  String get agentRenameTitle => 'Renomear a aba';
+
+  @override
+  String get agentRenameHint => 'Nome da aba';
+
+  @override
+  String get folderHome => 'Início';
+
+  @override
+  String folderItems(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count itens',
+      one: '1 item',
+      zero: 'vazia',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get folderShowGrid => 'Mostrar em grade';
+
+  @override
+  String get folderShowList => 'Mostrar em lista';
+
+  @override
+  String get folderSortBy => 'Ordenar por';
+
+  @override
+  String get folderSortName => 'Nome';
+
+  @override
+  String get folderSortDate => 'Data';
+
+  @override
+  String get folderHidden => 'Arquivos ocultos';
+
+  @override
+  String get folderShowHidden => 'Mostrar arquivos ocultos';
+
+  @override
+  String get folderEmpty => 'Esta pasta está vazia';
+
+  @override
+  String get folderOnlyHidden => 'Só há arquivos ocultos aqui';
+
+  @override
+  String get folderActions => 'Ações';
+
+  @override
+  String folderTruncated(int count) {
+    return 'Mostrando os primeiros $count';
+  }
+
+  @override
+  String folderOmitted(int count) {
+    return 'mais $count não listados';
+  }
+
+  @override
+  String folderOmittedAtLeast(int count) {
+    return 'mais de $count não listados';
+  }
+
+  @override
+  String folderProblem(String problem) {
+    String _temp0 = intl.Intl.selectLogic(problem, {
+      'notFound': 'Esta pasta não existe mais',
+      'outsideRoot': 'Esta pasta está fora das pastas que a box compartilha',
+      'restricted': 'A box nunca mostra esta pasta',
+      'unsupported': 'Esta box ainda não mostra arquivos',
+      'unreachable': 'Não foi possível alcançar a box',
+      'other': 'Não foi possível ler a pasta',
+    });
+    return '$_temp0';
+  }
+
+  @override
+  String get folderLoading => 'Carregando a pasta';
+
+  @override
+  String get lensFiles => 'Arquivos';
+
+  @override
   String tabRefOpen(String name) {
     return '$name, abrir a aba';
   }

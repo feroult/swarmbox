@@ -51,4 +51,9 @@ abstract final class Routes {
 
   /// The box's folders, from the home folder (M20). The hub lists the row once a screen answers this path.
   static const filesBrowse = '/files/browse';
+
+  /// The folder browser at [path] (`~`, `~/…`, `/tmp/…`); [agentId] when it was opened from that agent's Lens, so
+  /// "Tell the sysop" is about that agent.
+  static String filesBrowseAt(String path, {String? agentId}) =>
+      Uri(path: filesBrowse, queryParameters: {'path': path, 'agent': ?agentId}).toString();
 }

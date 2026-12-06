@@ -2666,6 +2666,216 @@ abstract class AppLocalizations {
   /// **'Loading the file'**
   String get viewerLoading;
 
+  /// An action on an agent's tab: rename it (context sheet, rename sheet's button).
+  ///
+  /// In en, this message translates to:
+  /// **'Rename'**
+  String get agentActionRename;
+
+  /// An action on an agent's tab: interrupt what it is doing (swipe button, context sheet).
+  ///
+  /// In en, this message translates to:
+  /// **'Interrupt'**
+  String get agentActionInterrupt;
+
+  /// An action on an agent: copy the name of its git branch.
+  ///
+  /// In en, this message translates to:
+  /// **'Copy branch'**
+  String get agentActionCopyBranch;
+
+  /// An action on an agent's tab: close it (swipe button, context sheet, the confirm's button).
+  ///
+  /// In en, this message translates to:
+  /// **'Close'**
+  String get agentActionClose;
+
+  /// The Lens header's button that opens the agent's actions (screen readers).
+  ///
+  /// In en, this message translates to:
+  /// **'Agent actions'**
+  String get agentActionMenu;
+
+  /// The short word on the swipe button that points the sysop at this agent.
+  ///
+  /// In en, this message translates to:
+  /// **'Point'**
+  String get agentSwipePoint;
+
+  /// The short word on the swipe button that stops pointing the sysop at this agent.
+  ///
+  /// In en, this message translates to:
+  /// **'Unpoint'**
+  String get agentSwipeUnpoint;
+
+  /// Said after an interrupt was sent to an agent.
+  ///
+  /// In en, this message translates to:
+  /// **'Interrupted {name}'**
+  String agentInterrupted(String name);
+
+  /// The destructive confirm's title before closing an agent's tab.
+  ///
+  /// In en, this message translates to:
+  /// **'Close {name}?'**
+  String agentCloseTitle(String name);
+
+  /// In the close confirm, when the agent is working or blocked.
+  ///
+  /// In en, this message translates to:
+  /// **'It is working: closing stops what it is doing.'**
+  String get agentCloseWorking;
+
+  /// In the close confirm: what happens to a pinned session.
+  ///
+  /// In en, this message translates to:
+  /// **'Its session is parked, to wake later with its conversation.'**
+  String get agentCloseParked;
+
+  /// In the close confirm: a pinned session in a worktree.
+  ///
+  /// In en, this message translates to:
+  /// **'Its session is parked with its worktree {branch} and the commits in it, to wake later.'**
+  String agentCloseParkedWorktree(String branch);
+
+  /// In the close confirm: an unpinned session in a worktree; the worktree waits on home.
+  ///
+  /// In en, this message translates to:
+  /// **'Its worktree {branch} and the commits in it are kept as pending, to merge or remove.'**
+  String agentClosePending(String branch);
+
+  /// In the close confirm: neither a pin nor a worktree.
+  ///
+  /// In en, this message translates to:
+  /// **'The tab closes, and nothing is kept to wake.'**
+  String get agentCloseEnds;
+
+  /// Said after an agent's tab was closed.
+  ///
+  /// In en, this message translates to:
+  /// **'Closed {name}'**
+  String agentClosed(String name);
+
+  /// The rename sheet's title.
+  ///
+  /// In en, this message translates to:
+  /// **'Rename the tab'**
+  String get agentRenameTitle;
+
+  /// The rename field's hint when empty.
+  ///
+  /// In en, this message translates to:
+  /// **'Tab name'**
+  String get agentRenameHint;
+
+  /// The home folder's name in the folder browser's title and breadcrumbs.
+  ///
+  /// In en, this message translates to:
+  /// **'Home'**
+  String get folderHome;
+
+  /// Beside a folder's name: how many entries it shows.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =0{empty} =1{1 item} other{{count} items}}'**
+  String folderItems(int count);
+
+  /// The folder browser's layout button, while it shows rows.
+  ///
+  /// In en, this message translates to:
+  /// **'Show as grid'**
+  String get folderShowGrid;
+
+  /// The folder browser's layout button, while it shows tiles.
+  ///
+  /// In en, this message translates to:
+  /// **'Show as list'**
+  String get folderShowList;
+
+  /// Read by screen readers for the folder browser's order control.
+  ///
+  /// In en, this message translates to:
+  /// **'Sort by'**
+  String get folderSortBy;
+
+  /// A folder's entries ordered by name.
+  ///
+  /// In en, this message translates to:
+  /// **'Name'**
+  String get folderSortName;
+
+  /// A folder's entries ordered by date changed, newest first.
+  ///
+  /// In en, this message translates to:
+  /// **'Date'**
+  String get folderSortDate;
+
+  /// The toggle that shows or hides dot files (.env, .github) in the folder browser.
+  ///
+  /// In en, this message translates to:
+  /// **'Hidden files'**
+  String get folderHidden;
+
+  /// The button of a folder that holds only hidden files.
+  ///
+  /// In en, this message translates to:
+  /// **'Show hidden files'**
+  String get folderShowHidden;
+
+  /// In place of the entries of an empty folder.
+  ///
+  /// In en, this message translates to:
+  /// **'This folder is empty'**
+  String get folderEmpty;
+
+  /// In place of the entries of a folder whose entries are all hidden.
+  ///
+  /// In en, this message translates to:
+  /// **'Only hidden files here'**
+  String get folderOnlyHidden;
+
+  /// Read by screen readers: what a long press on a folder entry does.
+  ///
+  /// In en, this message translates to:
+  /// **'Actions'**
+  String get folderActions;
+
+  /// Under a folder's entries when the box listed only the first ones.
+  ///
+  /// In en, this message translates to:
+  /// **'Showing the first {count}'**
+  String folderTruncated(int count);
+
+  /// After folderTruncated: how many entries were left out.
+  ///
+  /// In en, this message translates to:
+  /// **'{count} more not listed'**
+  String folderOmitted(int count);
+
+  /// After folderTruncated, when the box stopped counting.
+  ///
+  /// In en, this message translates to:
+  /// **'more than {count} not listed'**
+  String folderOmittedAtLeast(int count);
+
+  /// In place of a folder's entries when they could not be read.
+  ///
+  /// In en, this message translates to:
+  /// **'{problem, select, notFound{This folder is not there anymore} outsideRoot{This folder is outside the folders the box shares} restricted{The box never shows this folder} unsupported{This box does not show files yet} unreachable{The box cannot be reached} other{The folder could not be read}}'**
+  String folderProblem(String problem);
+
+  /// Read by screen readers while the folder's placeholder shows.
+  ///
+  /// In en, this message translates to:
+  /// **'Loading the folder'**
+  String get folderLoading;
+
+  /// The agent actions entry (Lens and home long press) that opens the agent's folder in the folder browser.
+  ///
+  /// In en, this message translates to:
+  /// **'Files'**
+  String get lensFiles;
+
   /// Screen reader label of a tab chip in the sysop's words or a summary; a tap opens the tab's Lens.
   ///
   /// In en, this message translates to:

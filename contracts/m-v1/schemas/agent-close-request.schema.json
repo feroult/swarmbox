@@ -1,0 +1,14 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://swarmbox.dev/contracts/m-v1/agent-close-request.schema.json",
+  "title": "POST /m/v1/agents/{id}/close",
+  "description": "Close a tab (1.7, capability agents.manage). Signed (agents.manage), no step-up. The body may be {}: the tab's session record is kept if a person kept it, and dropped if the box made it on its own. drop_pin: true (1.7) forgets the record too. park: true (1.10, capability agents.park) parks the session instead, as the Studio's Park: its record is kept, with its worktree, so the agent can be woken later with its conversation (parked.updated follows). park and drop_pin say opposite things, so a body with both is refused (400 bad_body). The answer is an ack (ack.schema.json) with goal_id null; agent.removed follows in the journal.",
+  "type": "object",
+  "required": [],
+  "properties": {
+    "drop_pin": { "description": "Forget the session record too (1.7); false when absent.", "type": "boolean" },
+    "park": { "description": "Keep the session as a parked one, to wake later (1.10); false when absent.", "type": "boolean" }
+  },
+  "not": { "required": ["drop_pin", "park"] },
+  "additionalProperties": false
+}

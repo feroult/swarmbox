@@ -1815,6 +1815,146 @@ class AppLocalizationsEn extends AppLocalizations {
   String get viewerLoading => 'Loading the file';
 
   @override
+  String get agentActionRename => 'Rename';
+
+  @override
+  String get agentActionInterrupt => 'Interrupt';
+
+  @override
+  String get agentActionCopyBranch => 'Copy branch';
+
+  @override
+  String get agentActionClose => 'Close';
+
+  @override
+  String get agentActionMenu => 'Agent actions';
+
+  @override
+  String get agentSwipePoint => 'Point';
+
+  @override
+  String get agentSwipeUnpoint => 'Unpoint';
+
+  @override
+  String agentInterrupted(String name) {
+    return 'Interrupted $name';
+  }
+
+  @override
+  String agentCloseTitle(String name) {
+    return 'Close $name?';
+  }
+
+  @override
+  String get agentCloseWorking => 'It is working: closing stops what it is doing.';
+
+  @override
+  String get agentCloseParked => 'Its session is parked, to wake later with its conversation.';
+
+  @override
+  String agentCloseParkedWorktree(String branch) {
+    return 'Its session is parked with its worktree $branch and the commits in it, to wake later.';
+  }
+
+  @override
+  String agentClosePending(String branch) {
+    return 'Its worktree $branch and the commits in it are kept as pending, to merge or remove.';
+  }
+
+  @override
+  String get agentCloseEnds => 'The tab closes, and nothing is kept to wake.';
+
+  @override
+  String agentClosed(String name) {
+    return 'Closed $name';
+  }
+
+  @override
+  String get agentRenameTitle => 'Rename the tab';
+
+  @override
+  String get agentRenameHint => 'Tab name';
+
+  @override
+  String get folderHome => 'Home';
+
+  @override
+  String folderItems(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count items',
+      one: '1 item',
+      zero: 'empty',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get folderShowGrid => 'Show as grid';
+
+  @override
+  String get folderShowList => 'Show as list';
+
+  @override
+  String get folderSortBy => 'Sort by';
+
+  @override
+  String get folderSortName => 'Name';
+
+  @override
+  String get folderSortDate => 'Date';
+
+  @override
+  String get folderHidden => 'Hidden files';
+
+  @override
+  String get folderShowHidden => 'Show hidden files';
+
+  @override
+  String get folderEmpty => 'This folder is empty';
+
+  @override
+  String get folderOnlyHidden => 'Only hidden files here';
+
+  @override
+  String get folderActions => 'Actions';
+
+  @override
+  String folderTruncated(int count) {
+    return 'Showing the first $count';
+  }
+
+  @override
+  String folderOmitted(int count) {
+    return '$count more not listed';
+  }
+
+  @override
+  String folderOmittedAtLeast(int count) {
+    return 'more than $count not listed';
+  }
+
+  @override
+  String folderProblem(String problem) {
+    String _temp0 = intl.Intl.selectLogic(problem, {
+      'notFound': 'This folder is not there anymore',
+      'outsideRoot': 'This folder is outside the folders the box shares',
+      'restricted': 'The box never shows this folder',
+      'unsupported': 'This box does not show files yet',
+      'unreachable': 'The box cannot be reached',
+      'other': 'The folder could not be read',
+    });
+    return '$_temp0';
+  }
+
+  @override
+  String get folderLoading => 'Loading the folder';
+
+  @override
+  String get lensFiles => 'Files';
+
+  @override
   String tabRefOpen(String name) {
     return '$name, open its tab';
   }
