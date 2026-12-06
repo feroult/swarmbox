@@ -1841,6 +1841,176 @@ class AppLocalizationsPt extends AppLocalizations {
   String get viewerLoading => 'Carregando o arquivo';
 
   @override
+  String repoHeadContext(String state, String age) {
+    String _temp0 = intl.Intl.selectLogic(state, {
+      'ready': 'pronto · $age',
+      'writing': 'escrevendo',
+      'stuck': 'sem resposta',
+      'other': 'falhou',
+    });
+    return '$_temp0';
+  }
+
+  @override
+  String repoHeadToPush(int count) {
+    return '$count para push';
+  }
+
+  @override
+  String repoHeadChanged(int count) {
+    return '$count sem commit';
+  }
+
+  @override
+  String repoHeadAgents(int count) {
+    String _temp0 = intl.Intl.pluralLogic(count, locale: localeName, other: '$count agentes', one: '1 agente');
+    return '$_temp0';
+  }
+
+  @override
+  String get repoHeadHint => 'Mostra o estado e as ações';
+
+  @override
+  String repoFold(String name) {
+    return 'Agentes de $name';
+  }
+
+  @override
+  String repoSpokenContext(String state) {
+    String _temp0 = intl.Intl.selectLogic(state, {
+      'ready': 'contexto pronto',
+      'writing': 'contexto sendo escrito',
+      'stuck': 'contexto sem resposta',
+      'other': 'contexto falhou',
+    });
+    return '$_temp0';
+  }
+
+  @override
+  String get repoSpokenWrittenNow => 'escrito agora mesmo';
+
+  @override
+  String repoSpokenWrittenMinutes(int n) {
+    String _temp0 = intl.Intl.pluralLogic(
+      n,
+      locale: localeName,
+      other: 'escrito há $n minutos',
+      one: 'escrito há 1 minuto',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String repoSpokenWrittenHours(int n) {
+    String _temp0 = intl.Intl.pluralLogic(
+      n,
+      locale: localeName,
+      other: 'escrito há $n horas',
+      one: 'escrito há 1 hora',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String repoSpokenWrittenDays(int n) {
+    String _temp0 = intl.Intl.pluralLogic(n, locale: localeName, other: 'escrito há $n dias', one: 'escrito há 1 dia');
+    return '$_temp0';
+  }
+
+  @override
+  String repoSpokenToPush(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count commits para push',
+      one: '1 commit para push',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String repoSpokenBehind(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count commits atrás do upstream',
+      one: '1 commit atrás do upstream',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String repoSpokenChanged(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count alterações sem commit',
+      one: '1 alteração sem commit',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get repoSheetStatus => 'ESTADO';
+
+  @override
+  String repoSheetBehind(int count) {
+    return '$count atrás';
+  }
+
+  @override
+  String get repoSheetUpToDate => 'em dia';
+
+  @override
+  String repoSheetTracks(String upstream) {
+    return 'segue $upstream';
+  }
+
+  @override
+  String get repoSheetNoUpstream => 'sem upstream';
+
+  @override
+  String get repoSheetContext => 'Contexto do repositório';
+
+  @override
+  String get repoSheetNewAgent => 'Novo agente aqui';
+
+  @override
+  String get repoSheetBrowse => 'Navegar nos arquivos';
+
+  @override
+  String get repoSheetMergeAll => 'Merge de tudo com o sysop';
+
+  @override
+  String repoSheetWaiting(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count worktrees esperando',
+      one: '1 worktree esperando',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String repoMergeAllTitle(String repo) {
+    return 'Fazer merge de todas as worktrees de $repo?';
+  }
+
+  @override
+  String repoMergeAllBody(String branches) {
+    return 'O sysop faz o merge de $branches, uma por vez, cada uma na sua base, e pergunta a você quando houver conflito.';
+  }
+
+  @override
+  String get repoMergeAllConfirm => 'Pedir ao sysop';
+
+  @override
+  String repoMergeAllGoal(String repo, String branches) {
+    return 'Faça o merge de cada worktree de $repo que espera ($branches) na base, uma por vez. Pare e me pergunte se houver conflito.';
+  }
+
+  @override
   String get agentActionRename => 'Renomear';
 
   @override
