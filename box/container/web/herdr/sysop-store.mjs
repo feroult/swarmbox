@@ -423,12 +423,10 @@ function num(v) {
   return Number.isFinite(n) ? n : 0;
 }
 
-// The repositories with a digest (repos/<key>.json) and, from the feed, whether a model call runs or failed for each;
-// the sessions of the live tabs (sessions/<tab>.json).
-export function readContextState(stateSysop, terminals, status = null) {
+// Every repository with a digest (repos/<key>.json) or a model call in the feed, newest first, each with its state
+// (ready, writing, stuck, failed) and its last call (whether one runs or failed).
+export function readContextRepos(stateSysop = path.join(SB_STATE_DIR, 'sysop')) {
   const dir = contextDir(stateSysop);
-  const settings = status && status.settings && typeof status.settings === 'object' ? status.settings : {};
-  const on = settings.autocontext === undefined ? fs.existsSync(dir) : Boolean(settings.autocontext);
   const calls = new Map();
   const tops = new Map();   // key -> the folder its last event names (an index written before it kept `top` has none)
   for (const ev of readJsonlSafe(path.join(stateSysop, 'system_events.jsonl'), 200)) {
@@ -476,6 +474,15 @@ export function readContextState(stateSysop, terminals, status = null) {
       : 'ready';
   }
   repos.sort((a, b) => Math.max(b.at, b.call ? b.call.ts : 0) - Math.max(a.at, a.call ? a.call.ts : 0));
+  return repos;
+}
+
+// The repositories (readContextRepos, the newest 12) and the sessions of the live tabs (sessions/<tab>.json).
+export function readContextState(stateSysop, terminals, status = null) {
+  const dir = contextDir(stateSysop);
+  const settings = status && status.settings && typeof status.settings === 'object' ? status.settings : {};
+  const on = settings.autocontext === undefined ? fs.existsSync(dir) : Boolean(settings.autocontext);
+  const repos = readContextRepos(stateSysop);
 
   const sessions = {};
   const live = new Set((terminals || []).map((t) => t && t.address).filter(Boolean));

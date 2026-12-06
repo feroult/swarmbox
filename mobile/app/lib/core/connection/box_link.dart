@@ -279,6 +279,14 @@ abstract interface class BoxLink {
   /// Changes what [request] carries; the settings after it.
   Future<BoxSettings> updateBoxSettings(UpdateBoxSettingsRequest request);
 
+  // A repository's context of m-v1 1.14 (04 §4.11), with [BoxCapability.reposContext].
+
+  /// The sysop's orientation of the repository [repoId] (a folder id): its text, state and age.
+  Future<RepoContextDetail> repoContext(String repoId);
+
+  /// Asks the sysop to write [repoId]'s context again; it is `writing` on the folder until it ends.
+  Future<void> rewriteRepoContext(String repoId);
+
   Future<void> close();
 }
 
@@ -297,6 +305,9 @@ abstract final class BoxCapability {
 
   /// The sysop's activity (1.14): its events, its automations (pause, resume, cancel) and its notes (delete).
   static const sysopActivity = 'sysop.activity';
+
+  /// A repository's context, read and written again (1.14).
+  static const reposContext = 'repos.context';
 
   /// Administration of the box (1.11): where it is served, the app's own screens replace the Studio's.
   static const boxAdmin = 'box.admin';

@@ -477,6 +477,14 @@ class DemoLink implements BoxLink {
   /// refusals as every link reports them. The sysop activity feature's data layer is its only caller.
   Future<T> activity<T>(T Function(FakeBox box) call) async => _needs(BoxCapability.sysopActivity, () => call(box));
 
+  @override
+  Future<RepoContextDetail> repoContext(String repoId) async =>
+      _needs(BoxCapability.reposContext, () => box.repoContext(repoId));
+
+  @override
+  Future<void> rewriteRepoContext(String repoId) async =>
+      _needs(BoxCapability.reposContext, () => box.rewriteRepoContext(repoId));
+
   /// [read] when the demo box serves [capability] (a test may give it a meta without), else refused `unsupported`.
   T _needs<T>(String capability, T Function() read) {
     requireCapability(this, capability);

@@ -4658,4 +4658,86 @@ class AppLocalizationsPt extends AppLocalizations {
 
   @override
   String get sysopSettingsNone => 'A box não oferece opções.';
+
+  @override
+  String get repoContextTitle => 'Contexto';
+
+  @override
+  String repoContextWritten(String age) {
+    return 'Escrito há $age';
+  }
+
+  @override
+  String get repoContextWrittenNow => 'Escrito agora mesmo';
+
+  @override
+  String repoContextFrom(String commit) {
+    return 'a partir de $commit';
+  }
+
+  @override
+  String get repoContextAbout => 'Os novos agentes daqui começam com esta orientação, escrita pelo Sysop.';
+
+  @override
+  String get repoContextCut => 'Só os primeiros 256 KB aparecem.';
+
+  @override
+  String get repoContextNoneTitle => 'Ainda sem contexto';
+
+  @override
+  String get repoContextNoneBody =>
+      'O Sysop escreve um quando um agente começa aqui. Escreva agora e todo agente que começar depois o lê primeiro.';
+
+  @override
+  String get repoContextFirstWriting => 'O Sysop está escrevendo o primeiro; ele aparece aqui quando ficar pronto.';
+
+  @override
+  String get repoContextFailedTitle => 'A última escrita falhou';
+
+  @override
+  String get repoContextLoadFailed => 'Não foi possível ler o contexto';
+
+  @override
+  String get repoContextUnsupported => 'Esta box ainda não mostra o contexto do repositório: atualize-a.';
+
+  @override
+  String get repoContextRetry => 'Tentar de novo';
+
+  @override
+  String get repoContextRewrite => 'Reescrever';
+
+  @override
+  String get repoContextWrite => 'Escrever o contexto';
+
+  @override
+  String repoContextConfirmTitle(String name) {
+    return 'Reescrever o contexto de $name?';
+  }
+
+  @override
+  String get repoContextConfirmBody =>
+      'O Sysop lê o repositório de novo e escreve uma nova orientação. Leva um ou dois minutos; os agentes que começarem depois leem a nova, os que já rodam ficam com a sua.';
+
+  @override
+  String get repoContextConfirm => 'Reescrever';
+
+  @override
+  String repoContextWriting(String elapsed) {
+    return 'O Sysop está escrevendo… $elapsed';
+  }
+
+  @override
+  String get repoContextWritingSpoken => 'O Sysop está escrevendo o contexto';
+
+  @override
+  String get repoContextDone => 'Contexto reescrito';
+
+  @override
+  String get repoContextFailed => 'O Sysop não conseguiu escrevê-lo';
+
+  @override
+  String get repoContextSlow => 'Ainda escrevendo: puxe para baixo mais tarde para ver o novo';
+
+  @override
+  String get repoContextNone => 'nenhum';
 }

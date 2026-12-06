@@ -107,4 +107,8 @@ abstract final class Routes {
 
   /// The sysop's conversation opened on its Activity view: its events, automations and notes (M88).
   static const sysopActivity = '/sysop?view=activity';
+
+  /// A repository's context (M89, m-v1 1.14 `repos.context`), from its repo sheet: the sysop's orientation, Rewrite.
+  static String repoContext(String repoId) => '/repos/$repoId/context';
+  static const repoContextPattern = '/repos/:repoId/context';
 }

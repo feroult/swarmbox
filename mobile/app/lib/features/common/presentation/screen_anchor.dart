@@ -46,6 +46,7 @@ abstract final class ScreenIds {
   static const newSessionSheet = 'new-session-sheet';
   static const notFound = 'not-found';
   static const previews = 'previews';
+  static const repoContext = 'repo-context';
   static const search = 'search';
   static const settings = 'settings';
   static const settingsTheme = 'settings-theme';
