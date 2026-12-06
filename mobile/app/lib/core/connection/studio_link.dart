@@ -159,6 +159,9 @@ class StudioLink implements BoxLink {
   Stream<SysopNotification> get notifications => const Stream.empty();
 
   @override
+  Stream<AgentPulseFrame> get pulses => const Stream.empty();
+
+  @override
   Future<Briefing?> getBriefing({Seq? since}) async => null;
 
   // The Studio bridge reads only the state socket: none of 1.9's reads, and no commands.

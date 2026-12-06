@@ -52,6 +52,13 @@ final class SocketReadSynced extends SocketSignal {
   final ReadSyncedFrame synced;
 }
 
+/// A live agent activity pulse (1.6): never journalled, no seq, so it is delivered as it comes and never resent.
+final class SocketPulse extends SocketSignal {
+  const SocketPulse(this.pulse);
+
+  final AgentPulseFrame pulse;
+}
+
 /// `WS /m/v1/events/ws` (04 §4.3), kept open: it reconnects with [Backoff], resumes from the last seq it delivered
 /// (the box resends what was missed), drops a repeated event, reconnects at once on a gap (a lost frame), answers the
 /// box's pings, and treats a socket that stays silent past its heartbeat as dead.
@@ -237,7 +244,9 @@ class EventSocket {
         _send(const ControlFrame.pong());
       case ReadSyncedFrame():
         _signals.add(SocketReadSynced(frame));
-      case PongFrame() || PresenceFrame() || AckFrame() || AgentPulseFrame() || UnknownFrame():
+      case AgentPulseFrame():
+        _signals.add(SocketPulse(frame));
+      case PongFrame() || PresenceFrame() || AckFrame() || UnknownFrame():
         break;
     }
   }

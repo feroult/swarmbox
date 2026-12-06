@@ -202,6 +202,20 @@ void main() {
     expect(frame.seenAgents, {'t4': DateTime.utc(2026, 11, 30, 13, 55)});
   });
 
+  test('delivers agent.pulse frames as SocketPulse', () async {
+    await open();
+    final pulse = signals.next((s) => s is SocketPulse);
+    server.sendFrame({
+      'type': 'agent.pulse',
+      'agent_id': 't1',
+      'kind': 'test',
+      'label': 'pytest -q (12/14)',
+      'progress': 86,
+    });
+    final frame = (await pulse as SocketPulse).pulse;
+    expect((frame.agentId, frame.label, frame.progress), ('t1', 'pytest -q (12/14)', 86));
+  });
+
   test('a socket silent past its limit is dead: it reconnects', () async {
     await open(silence: const Duration(milliseconds: 150));
     server.silent = true;

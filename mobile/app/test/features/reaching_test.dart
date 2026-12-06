@@ -4,7 +4,7 @@ import 'package:swarmbox/core/connection/box_link.dart';
 import 'package:swarmbox/core/connection/demo_link.dart';
 import 'package:swarmbox/core/connection/link_status.dart';
 import 'package:swarmbox_fake/swarmbox_fake.dart';
-import 'package:swarmbox_protocol/swarmbox_protocol.dart' show BoxMeta, Snapshot;
+import 'package:swarmbox_protocol/swarmbox_protocol.dart' show AgentPulseFrame, BoxMeta, Snapshot;
 import 'package:swarmbox_ui/swarmbox_ui.dart';
 
 import '../support/app_harness.dart';
@@ -33,6 +33,9 @@ class _Silent implements BoxLink {
 
   @override
   Set<String> get capabilities => const {};
+
+  @override
+  Stream<AgentPulseFrame> get pulses => const Stream.empty();
 
   @override
   Future<void> close() => _demo.close();
