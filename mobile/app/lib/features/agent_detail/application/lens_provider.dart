@@ -3,6 +3,7 @@ import 'package:swarmbox_protocol/swarmbox_protocol.dart' as wire;
 
 import '../../../core/connection/box_clock.dart';
 import '../../../core/connection/box_link.dart';
+import '../../../core/connection/known.dart';
 import '../../agents/application/agent_cards.dart';
 import '../../agents/application/agent_pulses.dart';
 import '../domain/lens.dart';
@@ -45,6 +46,12 @@ final lensProvider = Provider.family<Lens?, String>((ref, agentId) {
     ],
     stepsToday: steps.where((s) => !s.at.isBefore(today)).length,
   );
+});
+
+/// The Lens as the app knows it (M70): unknown until the first snapshot (the Lens shows its skeleton), absent when the
+/// box's state has no such tab (it closed: the closed view), else the Lens.
+final knownLensProvider = Provider.family<Known<Lens>, String>((ref, agentId) {
+  return ref.watch(knownSnapshotProvider).then((_) => Known.of(ref.watch(lensProvider(agentId))));
 });
 
 /// How long ago [since] was, in the box's time; null without it.
