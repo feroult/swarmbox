@@ -372,7 +372,7 @@ shares its code path; each group ships behind its own capability in `/meta`.
 
 | Endpoint | Schema | Capability, scope | What it does |
 |---|---|---|---|
-| `PATCH /sysop/config` | `sysop-config-request` → `ack` | `sysop`, `goal`, signed | updates any subset of `autonomy`, `brain`, `model`, `countdown` (0–30 s), `autoname`, `autocontext`, `summaries` (`auto`, `on`, `off`). `meta.sysop` reports them plus the `brains` and `models` the box offers |
+| `PATCH /sysop/config` | `sysop-config-request` → `ack` | `sysop`, `goal`, signed | updates any subset of `autonomy`, `brain`, `model`, `countdown` (whole seconds, 0–30), `autoname`, `autocontext`, `summaries` (`auto`, `on`, `off`). `meta.sysop` reports them plus the `brains` and `models` the box offers |
 | `GET /sysop/events?repo=&since=` | `sysop-event-list` | `sysop.activity`, `read` | background sysop events (`autoname`, `autocontext`, `notify`, `automation`, `other`), capped at 200 |
 | `GET /sysop/automations` | `automation-list` | `sysop.activity`, `read` | active, paused and recently ended (6 h) schedules and triggers, capped at 50 |
 | `POST /sysop/automations/{id}` | `automation-action-request` → `ack` | `sysop.activity`, `goal`, signed | `pause`, `resume`, or `cancel` (destructive: requires `confirm: true`) |
@@ -381,6 +381,11 @@ shares its code path; each group ships behind its own capability in `/meta`.
 | `GET /repos/{repo}/context` | `repo-context` | `repos.context`, `read` | the repository's orientation digest: `text` (capped at 256 KiB), `state`, `written_at`, `age_sec`, `base_commit`, `error` |
 | `POST /repos/{repo}/context/rewrite` | (`{}`) → `ack` (202) | `repos.context`, `goal`, signed | regenerates the repository's digest in the background |
 | `POST /uploads` | (bytes) → `upload-result` | `uploads`, `terminal.write`, signed | uploads an image or file (raw bytes, `Content-Type`, optional `X-SB-Filename`, 10 MiB cap); returns a box `path` ready to pass in `POST /agents/{id}/send` `attachments` (run mode only, 1–5 paths; `text` may be empty when `attachments` is set) |
+
+- **The sysop's settings are the Studio's** (`SWARMBOX_SYSOP_*`, `swarmbox_sysop/config.py`). The app picks `brain` and
+  `model` from `meta.sysop.brains` and `models`; a command template the Studio set reads as `brain: custom`, which the
+  app shows and never sends (`400 bad_body`). `meta.sysop.countdown` is what the box holds (0–60 s, maybe a fraction);
+  the app sets whole seconds 0–30.
 
 ### Box administration (`capability: box.admin`, `scope: box.admin`, step-up always)
 

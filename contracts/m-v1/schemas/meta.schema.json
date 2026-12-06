@@ -99,22 +99,20 @@
           "$ref": "sysop.schema.json#/$defs/autonomy"
         },
         "brain": {
-          "description": "Active sysop brain id, or auto (1.14).",
+          "description": "The sysop's brain (1.14): auto, the name of an installed agent whose preset it uses, or custom when the Studio set a command template (SWARMBOX_SYSOP_BRAIN), which the app shows but never edits.",
           "type": "string",
-          "minLength": 1,
-          "maxLength": 64
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$"
         },
         "model": {
-          "description": "Active sysop model id, or auto (1.14).",
+          "description": "The brain's model (1.14): auto or a model name, as SWARMBOX_SYSOP_MODEL takes it.",
           "type": "string",
-          "minLength": 1,
-          "maxLength": 128
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/-]{0,99}$"
         },
         "countdown": {
-          "description": "Seconds before a countdown action runs (0-30, 1.14).",
-          "type": "integer",
+          "description": "Seconds the sysop counts down before it acts (1.14): what the box holds, 0-60 and maybe a fraction; the app sets 0-30 in whole seconds.",
+          "type": "number",
           "minimum": 0,
-          "maximum": 30
+          "maximum": 60
         },
         "autoname": {
           "description": "Whether the sysop names sessions automatically (1.14).",
@@ -128,13 +126,12 @@
           "$ref": "sysop.schema.json#/$defs/summaries_mode"
         },
         "brains": {
-          "description": "The brains this box offers, auto first (1.14).",
+          "description": "The brains this box offers, auto first (1.14), then its installed agents; custom last while a command template is set, shown but not chosen.",
           "type": "array",
           "uniqueItems": true,
           "items": {
             "type": "string",
-            "minLength": 1,
-            "maxLength": 64
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$"
           }
         },
         "models": {
@@ -143,8 +140,7 @@
           "uniqueItems": true,
           "items": {
             "type": "string",
-            "minLength": 1,
-            "maxLength": 128
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/-]{0,99}$"
           }
         }
       },

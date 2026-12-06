@@ -2,35 +2,64 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://swarmbox.dev/contracts/m-v1/sysop-config-request.schema.json",
   "title": "PATCH /m/v1/sysop/config",
-  "description": "Change one or more sysop settings (1.7 autonomy; 1.14 adds brain, model, countdown, autoname, autocontext, summaries). Every field is optional, at least one is required. Signed (goal), no step-up; answers an ack (ack.schema.json). Refused: 400 bad_body (empty object, unknown field, countdown outside 0-30, unknown brain/model/summaries); 503 sysop_not_installed.",
+  "description": "Change one or more sysop settings (1.7 autonomy; 1.14 adds brain, model, countdown, autoname, autocontext, summaries). Every field is optional, at least one is required. Signed (goal), no step-up; answers an ack (ack.schema.json). Refused: 400 bad_body (empty object, unknown field, countdown outside 0-30, a brain or model the box does not offer, an unknown summaries); 503 sysop_not_installed.",
   "type": "object",
   "anyOf": [
-    { "required": ["autonomy"] },
-    { "required": ["brain"] },
-    { "required": ["model"] },
-    { "required": ["countdown"] },
-    { "required": ["autoname"] },
-    { "required": ["autocontext"] },
-    { "required": ["summaries"] }
+    {
+      "required": [
+        "autonomy"
+      ]
+    },
+    {
+      "required": [
+        "brain"
+      ]
+    },
+    {
+      "required": [
+        "model"
+      ]
+    },
+    {
+      "required": [
+        "countdown"
+      ]
+    },
+    {
+      "required": [
+        "autoname"
+      ]
+    },
+    {
+      "required": [
+        "autocontext"
+      ]
+    },
+    {
+      "required": [
+        "summaries"
+      ]
+    }
   ],
   "properties": {
     "autonomy": {
       "$ref": "sysop.schema.json#/$defs/autonomy"
     },
     "brain": {
-      "description": "Sysop brain id, or auto.",
+      "description": "auto or one of meta.sysop.brains (an installed agent's name). A command template stays the Studio's: custom is refused.",
       "type": "string",
-      "minLength": 1,
-      "maxLength": 64
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$",
+      "not": {
+        "const": "custom"
+      }
     },
     "model": {
-      "description": "Sysop model id, or auto.",
+      "description": "auto or one of meta.sysop.models.",
       "type": "string",
-      "minLength": 1,
-      "maxLength": 128
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/-]{0,99}$"
     },
     "countdown": {
-      "description": "Seconds before a countdown action runs (0-30).",
+      "description": "Seconds the sysop counts down before it acts, whole seconds 0-30.",
       "type": "integer",
       "minimum": 0,
       "maximum": 30

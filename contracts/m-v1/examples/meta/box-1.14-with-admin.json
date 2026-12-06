@@ -28,6 +28,8 @@
     "agents.park",
     "worktrees.commit",
     "repos.main",
+    "box.settings",
+    "terminal.stream",
     "sysop.activity",
     "repos.context",
     "uploads",

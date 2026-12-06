@@ -86,7 +86,7 @@ _MetaSysop _$MetaSysopFromJson(Map<String, dynamic> json) => $checkedCreate('_Me
     autonomy: $checkedConvert('autonomy', (v) => $enumDecode(_$AutonomyEnumMap, v, unknownValue: Autonomy.unknown)),
     brain: $checkedConvert('brain', (v) => v as String?),
     model: $checkedConvert('model', (v) => v as String?),
-    countdown: $checkedConvert('countdown', (v) => (v as num?)?.toInt()),
+    countdown: $checkedConvert('countdown', (v) => v as num?),
     autoname: $checkedConvert('autoname', (v) => v as bool?),
     autocontext: $checkedConvert('autocontext', (v) => v as bool?),
     summaries: $checkedConvert(
