@@ -53,6 +53,13 @@ void main() {
       expect(find.byKey(const Key('sysop-activity')), findsNothing);
     });
 
+    testWidgets('a link to the Activity view while the conversation shows switches to it', (tester) async {
+      await pumpDemoApp(tester);
+      await _go(tester, Routes.sysopChat);
+      await _go(tester, Routes.sysopActivity);
+      expect(find.byKey(const Key('sysop-activity')), findsOneWidget);
+    });
+
     testWidgets('a box that does not serve the activity shows no segmented control', (tester) async {
       await pumpDemoApp(tester, overrides: [sysopActivityServedProvider.overrideWithValue(false)]);
       await _go(tester, Routes.sysopActivity);

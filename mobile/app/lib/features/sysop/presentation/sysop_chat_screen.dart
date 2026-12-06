@@ -42,6 +42,13 @@ class _SysopChatScreenState extends ConsumerState<SysopChatScreen> {
   late bool _activity = widget.activity;
 
   @override
+  void didUpdateWidget(SysopChatScreen old) {
+    super.didUpdateWidget(old);
+    // A link to the other view while this screen shows (`/sysop` ⇄ `/sysop?view=activity`) switches to it.
+    if (widget.activity != old.activity) _activity = widget.activity;
+  }
+
+  @override
   void initState() {
     super.initState();
     final unread = ref.read(unreadAgentIdsProvider);
@@ -183,7 +190,12 @@ class _SysopChatScreenState extends ConsumerState<SysopChatScreen> {
               ),
             if (activity)
               Expanded(
-                child: Semantics(container: true, identifier: 'sysop-activity', child: const SysopActivityView()),
+                child: Semantics(
+                  container: true,
+                  identifier: 'sysop-activity',
+                  explicitChildNodes: true,
+                  child: const SysopActivityView(),
+                ),
               )
             else ...[
               Expanded(
