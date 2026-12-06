@@ -2261,5 +2261,213 @@
   "viewerLoading": "Loading the file",
   "@viewerLoading": {
     "description": "Read by screen readers while the viewer's placeholder shows."
+  },
+  "repoHeadContext": "{state, select, ready{ready · {age}} writing{writing} stuck{no answer} other{failed}}",
+  "@repoHeadContext": {
+    "description": "The sysop's context of a repository, in its group's head, after the book icon: ready with how long ago it was written (2h), or its state.",
+    "placeholders": {
+      "state": {
+        "type": "String"
+      },
+      "age": {
+        "type": "String"
+      }
+    }
+  },
+  "repoHeadToPush": "{count} to push",
+  "@repoHeadToPush": {
+    "description": "A repository's commits of its main branch not on its upstream, in its group's head after an up arrow.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "repoHeadChanged": "{count} changed",
+  "@repoHeadChanged": {
+    "description": "A repository's changes not committed in its main checkout, in its group's head after a dot.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "repoHeadAgents": "{count, plural, =1{1 agent} other{{count} agents}}",
+  "@repoHeadAgents": {
+    "description": "How many agents a folded repository group holds, in its head.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "repoHeadHint": "Shows its status and actions",
+  "@repoHeadHint": {
+    "description": "What a tap on a repository's group head does, for screen readers."
+  },
+  "repoFold": "Agents of {name}",
+  "@repoFold": {
+    "description": "The chevron that shows or hides a repository's agents, for screen readers (they also say expanded or collapsed).",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "repoSpokenContext": "{state, select, ready{context ready} writing{context being written} stuck{context writing, no answer} other{context failed}}",
+  "@repoSpokenContext": {
+    "description": "The sysop's context of a repository, as screen readers say it in the group head's sentence.",
+    "placeholders": {
+      "state": {
+        "type": "String"
+      }
+    }
+  },
+  "repoSpokenWrittenNow": "written just now",
+  "@repoSpokenWrittenNow": {
+    "description": "After 'context ready', for screen readers."
+  },
+  "repoSpokenWrittenMinutes": "{n, plural, =1{written 1 minute ago} other{written {n} minutes ago}}",
+  "@repoSpokenWrittenMinutes": {
+    "description": "After 'context ready', for screen readers.",
+    "placeholders": {
+      "n": {
+        "type": "int"
+      }
+    }
+  },
+  "repoSpokenWrittenHours": "{n, plural, =1{written 1 hour ago} other{written {n} hours ago}}",
+  "@repoSpokenWrittenHours": {
+    "description": "After 'context ready', for screen readers.",
+    "placeholders": {
+      "n": {
+        "type": "int"
+      }
+    }
+  },
+  "repoSpokenWrittenDays": "{n, plural, =1{written 1 day ago} other{written {n} days ago}}",
+  "@repoSpokenWrittenDays": {
+    "description": "After 'context ready', for screen readers.",
+    "placeholders": {
+      "n": {
+        "type": "int"
+      }
+    }
+  },
+  "repoSpokenToPush": "{count, plural, =1{1 commit to push} other{{count} commits to push}}",
+  "@repoSpokenToPush": {
+    "description": "Commits of a repository's main branch not on its upstream, for screen readers.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "repoSpokenBehind": "{count, plural, =1{1 commit behind its upstream} other{{count} commits behind its upstream}}",
+  "@repoSpokenBehind": {
+    "description": "Commits of the upstream the main branch does not have, for screen readers.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "repoSpokenChanged": "{count, plural, =1{1 uncommitted change} other{{count} uncommitted changes}}",
+  "@repoSpokenChanged": {
+    "description": "Changes not committed in a repository's main checkout, for screen readers.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "repoSheetStatus": "STATUS",
+  "@repoSheetStatus": {
+    "description": "The repository sheet's first section: its main branch and its context."
+  },
+  "repoSheetBehind": "{count} behind",
+  "@repoSheetBehind": {
+    "description": "Commits of the upstream the main branch does not have, on the main branch's row of the repository sheet.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "repoSheetUpToDate": "up to date",
+  "@repoSheetUpToDate": {
+    "description": "The main branch's row of the repository sheet when nothing is to push, pull or commit."
+  },
+  "repoSheetTracks": "tracks {upstream}",
+  "@repoSheetTracks": {
+    "description": "Under the main branch's name in the repository sheet: its upstream (origin/main).",
+    "placeholders": {
+      "upstream": {
+        "type": "String"
+      }
+    }
+  },
+  "repoSheetNoUpstream": "no upstream",
+  "@repoSheetNoUpstream": {
+    "description": "Under the main branch's name in the repository sheet, when it has no upstream."
+  },
+  "repoSheetContext": "Repository context",
+  "@repoSheetContext": {
+    "description": "The repository sheet's row of the sysop's context of the repository (what new sessions start with)."
+  },
+  "repoSheetNewAgent": "New agent here",
+  "@repoSheetNewAgent": {
+    "description": "The repository sheet's action that opens New agent in this repository."
+  },
+  "repoSheetBrowse": "Browse files",
+  "@repoSheetBrowse": {
+    "description": "The repository sheet's action that opens the repository's folder in the file browser."
+  },
+  "repoSheetMergeAll": "Merge all with the sysop",
+  "@repoSheetMergeAll": {
+    "description": "The repository sheet's action that asks the sysop to merge every worktree that waits."
+  },
+  "repoSheetWaiting": "{count, plural, =1{1 worktree waits} other{{count} worktrees wait}}",
+  "@repoSheetWaiting": {
+    "description": "Under Merge all in the repository sheet.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "repoMergeAllTitle": "Merge every worktree of {repo}?",
+  "@repoMergeAllTitle": {
+    "description": "Title of the confirm before asking the sysop to merge all of a repository's worktrees.",
+    "placeholders": {
+      "repo": {
+        "type": "String"
+      }
+    }
+  },
+  "repoMergeAllBody": "The sysop merges {branches}, one at a time, each into its base, and asks you when one conflicts.",
+  "@repoMergeAllBody": {
+    "description": "Body of the confirm before Merge all: the branches, comma-separated.",
+    "placeholders": {
+      "branches": {
+        "type": "String"
+      }
+    }
+  },
+  "repoMergeAllConfirm": "Ask the sysop",
+  "@repoMergeAllConfirm": {
+    "description": "The confirm's button that sends Merge all to the sysop."
+  },
+  "repoMergeAllGoal": "Merge every worktree of {repo} that waits ({branches}) into its base, one at a time. Stop and ask me if one conflicts.",
+  "@repoMergeAllGoal": {
+    "description": "The goal Merge all sends to the sysop, in the app's language (the sysop answers in it).",
+    "placeholders": {
+      "repo": {
+        "type": "String"
+      },
+      "branches": {
+        "type": "String"
+      }
+    }
   }
 }

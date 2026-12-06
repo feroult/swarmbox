@@ -15,6 +15,7 @@ import '../../agents/domain/agent_card.dart';
 import '../../agents/domain/sessions.dart';
 import '../../agents/presentation/agent_actions.dart';
 import '../../agents/presentation/agent_words.dart';
+import '../../agents/presentation/repo_sheet.dart';
 import '../../pairing/presentation/connect_screen.dart';
 import '../application/summary_notes.dart';
 import '../application/sysop_home_provider.dart';
@@ -97,6 +98,12 @@ class _SysopScreenState extends ConsumerState<SysopScreen> {
                       onToggle: () => setState(() {
                         if (!_collapsedRepos.add(group.name)) _collapsedRepos.remove(group.name);
                       }),
+                      onOpen: () => showRepoSheet(
+                        context,
+                        ref,
+                        group,
+                        onNewAgent: () => showNewSessionSheet(context, initialRepo: group.name),
+                      ),
                       onAdd: () => showNewSessionSheet(context, initialRepo: group.name),
                       onOpenAgent: (agent) {
                         ref.read(seenSummariesProvider.notifier).markSeen(agent.agentId, agent.summary?.at);
@@ -437,6 +444,7 @@ class _RepoGroupSection extends ConsumerWidget {
     required this.unreadIds,
     required this.pointedId,
     required this.onToggle,
+    required this.onOpen,
     required this.onAdd,
     required this.onOpenAgent,
     required this.onMergeWorktree,
@@ -447,6 +455,7 @@ class _RepoGroupSection extends ConsumerWidget {
   final Set<String> unreadIds;
   final String? pointedId;
   final VoidCallback onToggle;
+  final VoidCallback onOpen;
   final VoidCallback onAdd;
   final ValueChanged<AgentCard> onOpenAgent;
   final ValueChanged<WorktreeRow> onMergeWorktree;
@@ -463,64 +472,60 @@ class _RepoGroupSection extends ConsumerWidget {
           child: Row(
             children: [
               Expanded(
-                child: InkWell(
-                  key: Key('group-${group.name}'),
-                  borderRadius: BorderRadius.circular(8),
-                  onTap: onToggle,
-                  // The whole 48 px line folds the group (the padding it once had is now the tap target's).
-                  child: Container(
-                    constraints: const BoxConstraints(minHeight: 48),
-                    alignment: Alignment.centerLeft,
-                    padding: const EdgeInsets.symmetric(vertical: 4),
-                    child: Wrap(
-                      spacing: 8,
-                      runSpacing: 4,
-                      crossAxisAlignment: WrapCrossAlignment.center,
-                      children: [
-                        Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            Text(collapsed ? '▸' : '▾', style: SbTheme.mono(fontSize: 11, color: c.textDim)),
-                            const SizedBox(width: 6),
-                            Text(
-                              group.name,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: SbTheme.mono(fontSize: 11.5, fontWeight: FontWeight.w700, color: c.textMuted),
-                            ),
-                          ],
-                        ),
-                        if (group.context != null)
-                          Builder(
-                            builder: (context) {
-                              final ctxColor = switch (group.context!) {
-                                RepoContextMark.ready => c.success,
-                                RepoContextMark.writing => c.accentBright,
-                                RepoContextMark.stuck || RepoContextMark.failed => c.warning,
-                              };
-                              final ctxText = switch (group.context!) {
-                                RepoContextMark.ready =>
-                                  group.contextAge == null ? '' : _age(context, group.contextAge!),
-                                final m => l10n.repoContext(m.name),
-                              };
-                              return Row(
-                                mainAxisSize: MainAxisSize.min,
-                                children: [
-                                  SbIcon('book-sm', size: 11, color: ctxColor),
-                                  if (ctxText.isNotEmpty) ...[
-                                    const SizedBox(width: 4),
-                                    Text(ctxText, style: SbTheme.mono(fontSize: 10.5, color: ctxColor)),
-                                  ],
-                                ],
-                              );
-                            },
+                // A tap on the head opens the repository's sheet; the chevron on the right folds the group.
+                child: Semantics(
+                  container: true,
+                  button: true,
+                  label: repoHeadSentence(context, group),
+                  hint: l10n.repoHeadHint,
+                  onTap: onOpen,
+                  excludeSemantics: true,
+                  child: InkWell(
+                    key: Key('group-${group.name}'),
+                    borderRadius: BorderRadius.circular(8),
+                    onTap: onOpen,
+                    child: Container(
+                      constraints: const BoxConstraints(minHeight: 48),
+                      alignment: Alignment.centerLeft,
+                      padding: const EdgeInsets.symmetric(vertical: 4),
+                      child: Wrap(
+                        spacing: 10,
+                        runSpacing: 4,
+                        crossAxisAlignment: WrapCrossAlignment.center,
+                        children: [
+                          Text(
+                            group.name,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: SbTheme.mono(fontSize: 11.5, fontWeight: FontWeight.w700, color: c.textMuted),
                           ),
-                        if ((group.ahead ?? 0) > 0)
-                          Text('↑${group.ahead}', style: SbTheme.mono(fontSize: 10.5, color: c.textDim)),
-                        if ((group.uncommitted ?? 0) > 0)
-                          Text('● ${group.uncommitted}', style: SbTheme.mono(fontSize: 10.5, color: c.warning)),
-                        Text('${group.rows.length}', style: SbTheme.mono(fontSize: 10.5, color: c.textDim)),
-                      ],
+                          if (repoContextWord(context, group) case final word?)
+                            _HeadCount(
+                              key: Key('group-context-${group.name}'),
+                              icon: SbIcon('book-sm', size: 11, color: _contextTone(c, group.context!)),
+                              text: word,
+                              color: _contextTone(c, group.context!),
+                            ),
+                          if ((group.ahead ?? 0) > 0)
+                            _HeadCount(
+                              icon: Icon(Icons.arrow_upward_rounded, size: 12, color: c.textMuted),
+                              text: l10n.repoHeadToPush(group.ahead!),
+                              color: c.textMuted,
+                            ),
+                          if ((group.uncommitted ?? 0) > 0)
+                            _HeadCount(
+                              icon: Container(
+                                width: 7,
+                                height: 7,
+                                decoration: BoxDecoration(color: c.warning, shape: BoxShape.circle),
+                              ),
+                              text: l10n.repoHeadChanged(group.uncommitted!),
+                              color: c.warning,
+                            ),
+                          // Folded, the head says what it hides.
+                          if (collapsed) _HeadCount(text: l10n.repoHeadAgents(group.rows.length), color: c.textDim),
+                        ],
+                      ),
                     ),
                   ),
                 ),
@@ -533,6 +538,25 @@ class _RepoGroupSection extends ConsumerWidget {
                 style: IconButton.styleFrom(tapTargetSize: MaterialTapTargetSize.padded),
                 onPressed: onAdd,
                 icon: SbIcon('plus', size: 14, color: c.textDim),
+              ),
+              Semantics(
+                button: true,
+                expanded: !collapsed,
+                label: l10n.repoFold(group.name),
+                onTap: onToggle,
+                excludeSemantics: true,
+                child: IconButton(
+                  key: Key('fold-${group.name}'),
+                  constraints: const BoxConstraints.tightFor(width: 32, height: 32),
+                  padding: EdgeInsets.zero,
+                  style: IconButton.styleFrom(tapTargetSize: MaterialTapTargetSize.padded),
+                  onPressed: onToggle,
+                  icon: AnimatedRotation(
+                    turns: collapsed ? -0.25 : 0,
+                    duration: const Duration(milliseconds: 200),
+                    child: SbIcon('chev-down', size: 16, color: c.textDim),
+                  ),
+                ),
               ),
             ],
           ),
@@ -600,6 +624,30 @@ String _age(BuildContext context, Duration d) {
   if (d.inHours < 1) return l10n.age('m', d.inMinutes);
   if (d.inDays < 1) return l10n.age('h', d.inHours);
   return l10n.age('d', d.inDays);
+}
+
+Color _contextTone(SbColors c, RepoContextMark mark) => switch (mark) {
+  RepoContextMark.ready => c.success,
+  RepoContextMark.writing => c.accentBright,
+  RepoContextMark.stuck || RepoContextMark.failed => c.warning,
+};
+
+/// One of a repository head's counts: an icon and its words, in the count's colour.
+class _HeadCount extends StatelessWidget {
+  const _HeadCount({super.key, this.icon, required this.text, required this.color});
+
+  final Widget? icon;
+  final String text;
+  final Color color;
+
+  @override
+  Widget build(BuildContext context) => Row(
+    mainAxisSize: MainAxisSize.min,
+    children: [
+      if (icon != null) ...[icon!, const SizedBox(width: 4)],
+      Text(text, style: SbTheme.mono(fontSize: 10.5, color: color)),
+    ],
+  );
 }
 
 class _AgentHomeRow extends StatelessWidget {
