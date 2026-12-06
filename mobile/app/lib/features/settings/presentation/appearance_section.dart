@@ -2,6 +2,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:swarmbox_ui/swarmbox_ui.dart';
 
+import '../../../core/feedback/haptics.dart';
 import '../../../core/l10n/l10n.dart';
 import '../../common/presentation/set_list.dart';
 import '../application/theme_flavor.dart';
@@ -27,6 +28,7 @@ class AppearanceSection extends ConsumerWidget {
             key: const Key('theme'),
             options: [for (final t in ThemeChoice.values) (t, t.flavor?.label ?? l10n.appearanceSystem)],
             selected: choice,
+            onHaptic: ref.read(hapticsProvider).play,
             onChanged: (t) => ref.read(themeChoiceProvider.notifier).set(t),
           ),
         ),

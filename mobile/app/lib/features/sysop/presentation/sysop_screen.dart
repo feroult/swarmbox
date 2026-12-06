@@ -6,6 +6,7 @@ import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:swarmbox_ui/swarmbox_ui.dart';
 
+import '../../../core/feedback/haptics.dart';
 import '../../../core/l10n/l10n.dart';
 import '../../../core/platform/adaptive.dart';
 import '../../../router/routes.dart';
@@ -17,6 +18,7 @@ import '../../agents/presentation/agent_actions.dart';
 import '../../agents/presentation/agent_words.dart';
 import '../../agents/presentation/repo_sheet.dart';
 import '../../pairing/presentation/connect_screen.dart';
+import '../application/refresh.dart';
 import '../application/summary_notes.dart';
 import '../application/sysop_home_provider.dart';
 import '../application/tab_refs_provider.dart';
@@ -81,61 +83,71 @@ class _SysopScreenState extends ConsumerState<SysopScreen> {
           children: [
             SysopHead(home: home, shellCount: shells.length),
             Expanded(
-              child: ListView(
-                key: const Key('home-list'),
-                padding: const EdgeInsets.fromLTRB(16, 4, 16, 16),
-                children: [
-                  _SysopPinnedCard(
-                    home: home,
-                    unreadCount: unread.length,
-                    onLongPress: () => _confirmResetSysop(context),
-                  ),
-                  if (groups.isNotEmpty) ...[const SizedBox(height: 14), _ZoneLabel(label: l10n.workspacesLabel)],
-                  for (final group in groups) ...[
-                    _RepoGroupSection(
-                      group: group,
-                      collapsed: _collapsedRepos.contains(group.name),
-                      unreadIds: unread,
-                      pointedId: home.pointed?.agentId,
-                      onToggle: () => setState(() {
-                        if (!_collapsedRepos.add(group.name)) _collapsedRepos.remove(group.name);
-                      }),
-                      onOpen: () => showRepoSheet(
-                        context,
-                        ref,
-                        group,
-                        onNewAgent: () => showNewSessionSheet(context, initialRepo: group.name),
+              // Pull down: the link tries again now and reads the box afresh (§0.5: pull to refresh, with a haptic).
+              child: RefreshIndicator.adaptive(
+                key: const Key('home-refresh'),
+                onRefresh: () {
+                  ref.read(hapticsProvider).medium();
+                  return ref.read(homeRefreshProvider)();
+                },
+                color: SbColors.of(context).accent,
+                child: ListView(
+                  key: const Key('home-list'),
+                  physics: const AlwaysScrollableScrollPhysics(),
+                  padding: const EdgeInsets.fromLTRB(16, 4, 16, 16),
+                  children: [
+                    _SysopPinnedCard(
+                      home: home,
+                      unreadCount: unread.length,
+                      onLongPress: () => _confirmResetSysop(context),
+                    ),
+                    if (groups.isNotEmpty) ...[const SizedBox(height: 14), _ZoneLabel(label: l10n.workspacesLabel)],
+                    for (final group in groups) ...[
+                      _RepoGroupSection(
+                        group: group,
+                        collapsed: _collapsedRepos.contains(group.name),
+                        unreadIds: unread,
+                        pointedId: home.pointed?.agentId,
+                        onToggle: () => setState(() {
+                          if (!_collapsedRepos.add(group.name)) _collapsedRepos.remove(group.name);
+                        }),
+                        onOpen: () => showRepoSheet(
+                          context,
+                          ref,
+                          group,
+                          onNewAgent: () => showNewSessionSheet(context, initialRepo: group.name),
+                        ),
+                        onAdd: () => showNewSessionSheet(context, initialRepo: group.name),
+                        onOpenAgent: (agent) {
+                          ref.read(seenSummariesProvider.notifier).markSeen(agent.agentId, agent.summary?.at);
+                          openLens(context, agent);
+                        },
+                        onMergeWorktree: (w) => _mergeWorktree(context, w),
                       ),
-                      onAdd: () => showNewSessionSheet(context, initialRepo: group.name),
-                      onOpenAgent: (agent) {
-                        ref.read(seenSummariesProvider.notifier).markSeen(agent.agentId, agent.summary?.at);
-                        openLens(context, agent);
-                      },
-                      onMergeWorktree: (w) => _mergeWorktree(context, w),
-                    ),
-                  ],
-                  if (shells.isNotEmpty || parked.isNotEmpty) ...[
-                    const SizedBox(height: 8),
-                    _SecondaryRow(
-                      shellCount: shells.length,
-                      parkedCount: parked.length,
-                      expanded: _shellsExpanded,
-                      onToggle: () => setState(() => _shellsExpanded = !_shellsExpanded),
-                      onNewShell: () => showNewSessionSheet(context, initialKind: 'shell'),
-                    ),
-                    if (_shellsExpanded) ...[
+                    ],
+                    if (shells.isNotEmpty || parked.isNotEmpty) ...[
                       const SizedBox(height: 8),
-                      for (final s in shells) ...[
-                        _ShellRow(shell: s, onTap: () => openLens(context, s)),
+                      _SecondaryRow(
+                        shellCount: shells.length,
+                        parkedCount: parked.length,
+                        expanded: _shellsExpanded,
+                        onToggle: () => setState(() => _shellsExpanded = !_shellsExpanded),
+                        onNewShell: () => showNewSessionSheet(context, initialKind: 'shell'),
+                      ),
+                      if (_shellsExpanded) ...[
                         const SizedBox(height: 8),
-                      ],
-                      for (final p in parked) ...[
-                        _ParkedSessionRow(parked: p, onWake: () => _wakeParked(context, p)),
-                        const SizedBox(height: 8),
+                        for (final s in shells) ...[
+                          _ShellRow(shell: s, onTap: () => openLens(context, s)),
+                          const SizedBox(height: 8),
+                        ],
+                        for (final p in parked) ...[
+                          _ParkedSessionRow(parked: p, onWake: () => _wakeParked(context, p)),
+                          const SizedBox(height: 8),
+                        ],
                       ],
                     ],
                   ],
-                ],
+                ),
               ),
             ),
             SysopDock(

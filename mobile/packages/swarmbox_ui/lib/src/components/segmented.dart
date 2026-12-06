@@ -2,16 +2,21 @@ import 'package:material_ui/material_ui.dart';
 
 import '../theme/sb_colors.dart';
 import '../theme/sb_theme.dart';
+import 'haptic.dart';
 
 /// A choice of a few, side by side (Settings' theme): a quiet track, the chosen one raised on it. Each option is a
-/// button of at least 44 pt for a finger, and a selected one for a screen reader.
+/// button of at least 44 pt for a finger, and a selected one for a screen reader. A change is felt as a
+/// [SbHaptic.selection] through [onHaptic].
 class SbSegmented<T> extends StatelessWidget {
-  const SbSegmented({super.key, required this.options, required this.selected, required this.onChanged});
+  const SbSegmented({super.key, required this.options, required this.selected, required this.onChanged, this.onHaptic});
 
   /// The values and their words, in order.
   final List<(T, String)> options;
   final T selected;
   final ValueChanged<T> onChanged;
+
+  /// Touch feedback on a change; none without it.
+  final SbHapticCallback? onHaptic;
 
   @override
   Widget build(BuildContext context) {
@@ -32,7 +37,12 @@ class SbSegmented<T> extends StatelessWidget {
                 child: GestureDetector(
                   key: Key('segment-$label'),
                   behavior: HitTestBehavior.opaque,
-                  onTap: value == selected ? null : () => onChanged(value),
+                  onTap: value == selected
+                      ? null
+                      : () {
+                          onHaptic?.call(SbHaptic.selection);
+                          onChanged(value);
+                        },
                   child: AnimatedContainer(
                     duration: const Duration(milliseconds: 150),
                     constraints: const BoxConstraints(minHeight: 40),

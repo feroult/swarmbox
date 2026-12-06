@@ -588,7 +588,7 @@ class AppLocalizationsPt extends AppLocalizations {
   String get summaryNone => 'Nenhum resumo ainda.';
 
   @override
-  String get summaryRefresh => 'Atualizar';
+  String get summaryRefresh => 'Atualizar o resumo';
 
   @override
   String get summaryAsked => 'Pedido: o resumo chega num instante';
@@ -2164,4 +2164,17 @@ class AppLocalizationsPt extends AppLocalizations {
   String tabRefGone(String name) {
     return '$name, uma aba que não está mais aberta';
   }
+
+  @override
+  String get feedbackSection => 'TOQUE';
+
+  @override
+  String get feedbackHaptics => 'Vibração ao tocar';
+
+  @override
+  String get feedbackHapticsLine =>
+      'Sentida ao segurar para permitir, negar, falar, puxar para atualizar e quando chega uma aprovação.';
+
+  @override
+  String get feedbackHapticsNone => 'Este dispositivo não vibra.';
 }
