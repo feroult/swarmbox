@@ -5984,6 +5984,12 @@ abstract class AppLocalizations {
   /// **'Notifications are on. This is how the box will reach you.'**
   String get notifTestBody;
 
+  /// The quiet line at the end of a list that is not live: when it was last read from the box (pull down to read it again).
+  ///
+  /// In en, this message translates to:
+  /// **'Updated {time}'**
+  String refreshUpdated(DateTime time);
+
   /// Segment of the unit toggle beside Usage's hero number: count in dollars. Its other segment is usageMeasureTokens.
   ///
   /// In en, this message translates to:

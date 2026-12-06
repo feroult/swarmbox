@@ -4147,6 +4147,14 @@ class AppLocalizationsEn extends AppLocalizations {
   String get notifTestBody => 'Notifications are on. This is how the box will reach you.';
 
   @override
+  String refreshUpdated(DateTime time) {
+    final intl.DateFormat timeDateFormat = intl.DateFormat.Hm(localeName);
+    final String timeString = timeDateFormat.format(time);
+
+    return 'Updated $timeString';
+  }
+
+  @override
   String get usageUnitDollars => '\$';
 
   @override
