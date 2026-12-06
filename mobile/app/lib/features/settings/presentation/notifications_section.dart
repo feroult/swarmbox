@@ -11,8 +11,10 @@ import '../../common/presentation/set_list.dart';
 import '../../notifications/application/notification_prefs_provider.dart';
 import '../../notifications/domain/notification_item.dart';
 
-/// Settings › Notifications (mobile plan M26): asks for OS/browser permission in context (never on launch), opens
-/// system notification settings when denied on mobile, and exposes per-kind switches persisted on this device.
+/// Settings › Notifications (mobile plan M26, M76): asks for the OS/browser permission in context (never on launch),
+/// and after a denial opens the system's settings for the app. The per-kind switches, persisted on this device, are off
+/// and disabled until the permission is granted (the foot says why); once it is, a row sends a test notification. The
+/// permission is read again whenever the app returns to the foreground.
 class NotificationsSection extends ConsumerWidget {
   const NotificationsSection({super.key});
 
@@ -23,15 +25,12 @@ class NotificationsSection extends ConsumerWidget {
     final prefs = ref.watch(notificationPrefsProvider);
     final permission = ref.watch(notificationPermissionProvider);
     final canOpenSystem = ref.watch(canOpenNotificationSettingsProvider);
-    final supported = permission != NotificationPermission.unsupported;
+    final granted = permission == NotificationPermission.granted;
+    final permissionNotifier = ref.read(notificationPermissionProvider.notifier);
 
     void toggle(NotificationKind kind, bool enabled) {
       ref.read(notificationPrefsProvider.notifier).setKind(kind, enabled: enabled);
       ref.read(hapticsProvider).selection();
-      // Turning a kind on before permission has been asked triggers the prompt in context.
-      if (enabled && permission == NotificationPermission.notDetermined) {
-        unawaited(ref.read(notificationPermissionProvider.notifier).request());
-      }
     }
 
     final foot = switch (permission) {
@@ -40,6 +39,15 @@ class NotificationsSection extends ConsumerWidget {
       NotificationPermission.unsupported => l10n.notifFootUnsupported,
       NotificationPermission.unknown || NotificationPermission.notDetermined => l10n.notifFootAsk,
     };
+
+    Widget kind(NotificationKind kind, String label) => _KindSwitchRow(
+      rowKey: Key('notif-kind-${kind.name}'),
+      switchKey: Key('notif-switch-${kind.name}'),
+      label: label,
+      // Off while nothing can be sent, so a switch never says "on" for a notification that will not come.
+      value: granted && prefs.isEnabled(kind),
+      onChanged: granted ? (v) => toggle(kind, v) : null,
+    );
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -55,57 +63,37 @@ class NotificationsSection extends ConsumerWidget {
                 value: l10n.notifEnableValue,
                 onTap: () {
                   ref.read(hapticsProvider).selection();
-                  unawaited(ref.read(notificationPermissionProvider.notifier).request());
+                  unawaited(permissionNotifier.request());
                 },
               ),
             if (permission == NotificationPermission.denied)
-              SetRow(
-                key: const Key('notif-denied'),
-                label: canOpenSystem ? l10n.notifOpenSystemSettings : l10n.notifEnable,
-                value: l10n.notifBlockedValue,
-                chevron: canOpenSystem,
-                onTap: canOpenSystem
-                    ? () {
+              canOpenSystem
+                  ? SetRow(
+                      key: const Key('notif-denied'),
+                      label: isCupertino(context) ? l10n.notifTurnOnIos : l10n.notifTurnOnAndroid,
+                      labelColor: c.accent,
+                      onTap: () {
                         ref.read(hapticsProvider).selection();
-                        unawaited(ref.read(notificationPermissionProvider.notifier).openSystemSettings());
-                      }
-                    : null,
+                        unawaited(permissionNotifier.openSystemSettings());
+                      },
+                    )
+                  : SetRow(key: const Key('notif-denied'), label: l10n.notifEnable, value: l10n.notifBlockedValue),
+            kind(NotificationKind.approval, l10n.notifApprovals),
+            kind(NotificationKind.question, l10n.notifQuestions),
+            kind(NotificationKind.blockedAgent, l10n.notifBlockedAgents),
+            kind(NotificationKind.finishedGoal, l10n.notifFinishedGoals),
+            kind(NotificationKind.sysopNotice, l10n.notifSysopNotices),
+            if (granted)
+              SetRow(
+                key: const Key('notif-test'),
+                label: l10n.notifSendTest,
+                labelColor: c.accent,
+                chevron: false,
+                onTap: () {
+                  ref.read(hapticsProvider).selection();
+                  unawaited(permissionNotifier.sendTest(title: l10n.notifTestTitle, body: l10n.notifTestBody));
+                },
               ),
-            _KindSwitchRow(
-              rowKey: const Key('notif-kind-approval'),
-              switchKey: const Key('notif-switch-approval'),
-              label: l10n.notifApprovals,
-              value: supported && prefs.approvals,
-              onChanged: supported ? (v) => toggle(NotificationKind.approval, v) : null,
-            ),
-            _KindSwitchRow(
-              rowKey: const Key('notif-kind-question'),
-              switchKey: const Key('notif-switch-question'),
-              label: l10n.notifQuestions,
-              value: supported && prefs.questions,
-              onChanged: supported ? (v) => toggle(NotificationKind.question, v) : null,
-            ),
-            _KindSwitchRow(
-              rowKey: const Key('notif-kind-blocked'),
-              switchKey: const Key('notif-switch-blocked'),
-              label: l10n.notifBlockedAgents,
-              value: supported && prefs.blockedAgents,
-              onChanged: supported ? (v) => toggle(NotificationKind.blockedAgent, v) : null,
-            ),
-            _KindSwitchRow(
-              rowKey: const Key('notif-kind-goal'),
-              switchKey: const Key('notif-switch-goal'),
-              label: l10n.notifFinishedGoals,
-              value: supported && prefs.finishedGoals,
-              onChanged: supported ? (v) => toggle(NotificationKind.finishedGoal, v) : null,
-            ),
-            _KindSwitchRow(
-              rowKey: const Key('notif-kind-sysop'),
-              switchKey: const Key('notif-switch-sysop'),
-              label: l10n.notifSysopNotices,
-              value: supported && prefs.sysopNotices,
-              onChanged: supported ? (v) => toggle(NotificationKind.sysopNotice, v) : null,
-            ),
           ],
         ),
         SetFoot(foot, key: const Key('notif-foot')),
@@ -133,6 +121,8 @@ class _KindSwitchRow extends StatelessWidget {
   Widget build(BuildContext context) => SetRow(
     key: rowKey,
     label: label,
+    // Dimmed with its switch while the permission is missing, as the system's own settings show what does not apply.
+    labelColor: onChanged == null ? SbColors.of(context).textDim : null,
     chevron: false,
     trailing: adaptiveSwitch(key: switchKey, value: value, onChanged: onChanged),
   );
