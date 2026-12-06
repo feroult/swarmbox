@@ -5,6 +5,7 @@ import 'package:swarmbox_ui/swarmbox_ui.dart';
 
 import '../../../core/feedback/haptics.dart';
 import '../../../core/l10n/l10n.dart';
+import '../../common/presentation/screen_anchor.dart';
 import '../application/onboarding_provider.dart';
 import 'welcome_art.dart';
 
@@ -62,60 +63,63 @@ class _WelcomeScreenState extends ConsumerState<WelcomeScreen> {
       (l10n.onboardingSpeakTitle, l10n.onboardingSpeakBody, const WelcomeSpeakArt()),
     ];
     final last = _page == _count - 1;
-    return Scaffold(
-      key: const Key('welcome'),
-      body: SafeArea(
-        child: Center(
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 560),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Expanded(
-                  child: PageView(
-                    key: const Key('welcome-pages'),
-                    controller: _pages,
-                    onPageChanged: (i) => setState(() => _page = i),
-                    children: [
-                      for (final (i, (title, body, art)) in pages.indexed)
-                        _WelcomePage(key: Key('welcome-page-$i'), title: title, body: body, art: art),
-                    ],
+    return ScreenAnchor(
+      ScreenIds.welcome,
+      child: Scaffold(
+        key: const Key('welcome'),
+        body: SafeArea(
+          child: Center(
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 560),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Expanded(
+                    child: PageView(
+                      key: const Key('welcome-pages'),
+                      controller: _pages,
+                      onPageChanged: (i) => setState(() => _page = i),
+                      children: [
+                        for (final (i, (title, body, art)) in pages.indexed)
+                          _WelcomePage(key: Key('welcome-page-$i'), title: title, body: body, art: art),
+                      ],
+                    ),
                   ),
-                ),
-                _Dots(page: _page, count: _count),
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(16, 12, 16, 16),
-                  child: Row(
-                    children: [
-                      // Skip is gone on the last page: Get started says the same.
-                      Visibility.maintain(
-                        visible: !last,
-                        child: TextButton(
-                          key: const Key('welcome-skip'),
-                          style: TextButton.styleFrom(
-                            minimumSize: const Size(88, 48),
-                            foregroundColor: c.textMuted,
+                  _Dots(page: _page, count: _count),
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(16, 12, 16, 16),
+                    child: Row(
+                      children: [
+                        // Skip is gone on the last page: Get started says the same.
+                        Visibility.maintain(
+                          visible: !last,
+                          child: TextButton(
+                            key: const Key('welcome-skip'),
+                            style: TextButton.styleFrom(
+                              minimumSize: const Size(88, 48),
+                              foregroundColor: c.textMuted,
+                              textStyle: SbTheme.sans(fontSize: 15, fontWeight: FontWeight.w600),
+                            ),
+                            onPressed: last ? null : _done,
+                            child: Semantics(identifier: 'welcome.skip', child: Text(l10n.onboardingSkip)),
+                          ),
+                        ),
+                        const Spacer(),
+                        FilledButton(
+                          key: const Key('welcome-continue'),
+                          style: FilledButton.styleFrom(
+                            minimumSize: const Size(148, 48),
+                            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
                             textStyle: SbTheme.sans(fontSize: 15, fontWeight: FontWeight.w600),
                           ),
-                          onPressed: last ? null : _done,
-                          child: Text(l10n.onboardingSkip),
+                          onPressed: _next,
+                          child: Text(last ? l10n.onboardingStart : l10n.onboardingContinue),
                         ),
-                      ),
-                      const Spacer(),
-                      FilledButton(
-                        key: const Key('welcome-continue'),
-                        style: FilledButton.styleFrom(
-                          minimumSize: const Size(148, 48),
-                          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
-                          textStyle: SbTheme.sans(fontSize: 15, fontWeight: FontWeight.w600),
-                        ),
-                        onPressed: _next,
-                        child: Text(last ? l10n.onboardingStart : l10n.onboardingContinue),
-                      ),
-                    ],
+                      ],
+                    ),
                   ),
-                ),
-              ],
+                ],
+              ),
             ),
           ),
         ),

@@ -27,6 +27,10 @@ abstract interface class NotificationDriver {
   /// Delivers [item] if the platform permits it (on web, only when the tab is hidden and permission is granted).
   Future<void> show(NotificationItem item, {required String denyLabel, required String allowLabel});
 
+  /// Delivers a test notification at once, even in the foreground (Settings › Notifications › Send a test
+  /// notification), so the person sees how one looks.
+  Future<void> showTest({required String title, required String body});
+
   /// Cancels a previously shown notification by [id].
   Future<void> cancel(int id);
 
