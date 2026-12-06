@@ -24,6 +24,7 @@ import '../../agents/presentation/parked_actions.dart';
 import '../../agents/presentation/repo_sheet.dart';
 import '../../agents/presentation/stuck_sheet.dart';
 import '../../agents/presentation/worktree_row.dart';
+import '../../common/presentation/screen_anchor.dart';
 import '../../common/presentation/stale_banner.dart';
 import '../../common/presentation/two_pane.dart';
 import '../../onboarding/application/onboarding_provider.dart';
@@ -85,8 +86,11 @@ class _SysopScreenState extends ConsumerState<SysopScreen> {
           true => const WelcomeScreen(),
           false => const ConnectScreen(home: true),
         },
-        SysopStart.loading => const HomeSkeleton(),
-        SysopStart.reaching => _Reaching(name: ref.watch(linkedBoxNameProvider) ?? ''),
+        SysopStart.loading => const ScreenAnchor(ScreenIds.home, child: HomeSkeleton()),
+        SysopStart.reaching => ScreenAnchor(
+          ScreenIds.home,
+          child: _Reaching(name: ref.watch(linkedBoxNameProvider) ?? ''),
+        ),
       };
     }
 
@@ -106,133 +110,136 @@ class _SysopScreenState extends ConsumerState<SysopScreen> {
     final capsuleFloats = !landscape && !twoPane;
     final capsuleRoom = capsuleFloats && ref.watch(inDemoProvider) ? DemoCapsule.height : 0.0;
 
-    return Scaffold(
-      body: AdaptiveSafeArea(
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            SysopHead(home: home, shellCount: shells.length, alsoWaiting: ref.watch(trustRequestsProvider).length),
-            // Lost: one banner (the head says since when), Retry and Details; the list under it dimmed (M59).
-            if (twoPane) const DemoCapsule(),
-            const StaleBanner(showSince: false, top: 2),
-            Expanded(
-              child: DemoCapsuleOverlay(
-                enabled: capsuleFloats,
-                // Pull down: the link tries again now and reads the box afresh (§0.5: pull to refresh, with a haptic).
-                child: RefreshIndicator.adaptive(
-                  key: const Key('home-refresh'),
-                  onRefresh: () {
-                    ref.read(hapticsProvider).medium();
-                    return ref.read(homeRefreshProvider)();
-                  },
-                  color: SbColors.of(context).accent,
-                  // Lost, the list is the box's last word: dimmed a little, still there to read.
-                  child: AnimatedOpacity(
-                    key: const Key('home-stale'),
-                    opacity: banner.offline ? 0.62 : 1,
-                    duration: const Duration(milliseconds: 250),
-                    child: ListView(
-                      key: const Key('home-list'),
-                      physics: const AlwaysScrollableScrollPhysics(),
-                      padding: EdgeInsets.fromLTRB(16, 4, 16, 16 + capsuleRoom),
-                      children: [
-                        _SysopPinnedCard(
-                          home: home,
-                          unreadCount: unread.length,
-                          onLongPress: () => _confirmResetSysop(context),
-                        ),
-                        if (empty)
-                          SbEmptyState(
-                            key: const Key('home-empty'),
-                            title: l10n.homeStateEmptyTitle,
-                            body: l10n.homeStateEmptyBody,
-                            actions: [
-                              FilledButton(
-                                key: const Key('home-empty-new'),
-                                style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(48)),
-                                onPressed: () => showNewSessionSheet(context),
-                                child: Text(l10n.newSessionTitle),
-                              ),
-                              OutlinedButton(
-                                key: const Key('home-empty-ask'),
-                                style: OutlinedButton.styleFrom(minimumSize: const Size.fromHeight(48)),
-                                onPressed: () => openDetail(context, Routes.sysopChat),
-                                child: Text(l10n.homeStateAskSysop),
-                              ),
-                            ],
+    return ScreenAnchor(
+      ScreenIds.home,
+      child: Scaffold(
+        body: AdaptiveSafeArea(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              SysopHead(home: home, shellCount: shells.length, alsoWaiting: ref.watch(trustRequestsProvider).length),
+              // Lost: one banner (the head says since when), Retry and Details; the list under it dimmed (M59).
+              if (twoPane) const DemoCapsule(),
+              const StaleBanner(showSince: false, top: 2),
+              Expanded(
+                child: DemoCapsuleOverlay(
+                  enabled: capsuleFloats,
+                  // Pull down: the link tries again now and reads the box afresh (§0.5: pull to refresh, with a haptic).
+                  child: RefreshIndicator.adaptive(
+                    key: const Key('home-refresh'),
+                    onRefresh: () {
+                      ref.read(hapticsProvider).medium();
+                      return ref.read(homeRefreshProvider)();
+                    },
+                    color: SbColors.of(context).accent,
+                    // Lost, the list is the box's last word: dimmed a little, still there to read.
+                    child: AnimatedOpacity(
+                      key: const Key('home-stale'),
+                      opacity: banner.offline ? 0.62 : 1,
+                      duration: const Duration(milliseconds: 250),
+                      child: ListView(
+                        key: const Key('home-list'),
+                        physics: const AlwaysScrollableScrollPhysics(),
+                        padding: EdgeInsets.fromLTRB(16, 4, 16, 16 + capsuleRoom),
+                        children: [
+                          _SysopPinnedCard(
+                            home: home,
+                            unreadCount: unread.length,
+                            onLongPress: () => _confirmResetSysop(context),
                           ),
-                        if (groups.isNotEmpty) ...[
-                          const SizedBox(height: 14),
-                          _ZoneLabel(label: l10n.workspacesLabel),
-                          if (groups.any((g) => g.rows.isNotEmpty)) const HoldToPointTip(),
-                        ],
-                        for (final group in groups) ...[
-                          _RepoGroupSection(
-                            group: group,
-                            collapsed: _collapsedRepos.contains(group.name),
-                            unreadIds: unread,
-                            pointedId: home.pointed?.agentId,
-                            onToggle: () => setState(() {
-                              if (!_collapsedRepos.add(group.name)) _collapsedRepos.remove(group.name);
-                            }),
-                            onOpen: () => showRepoSheet(
-                              context,
-                              ref,
-                              group,
-                              onNewAgent: () => showNewSessionSheet(context, initialRepo: group.name),
+                          if (empty)
+                            SbEmptyState(
+                              key: const Key('home-empty'),
+                              title: l10n.homeStateEmptyTitle,
+                              body: l10n.homeStateEmptyBody,
+                              actions: [
+                                FilledButton(
+                                  key: const Key('home-empty-new'),
+                                  style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(48)),
+                                  onPressed: () => showNewSessionSheet(context),
+                                  child: Text(l10n.newSessionTitle),
+                                ),
+                                OutlinedButton(
+                                  key: const Key('home-empty-ask'),
+                                  style: OutlinedButton.styleFrom(minimumSize: const Size.fromHeight(48)),
+                                  onPressed: () => openDetail(context, Routes.sysopChat),
+                                  child: Text(l10n.homeStateAskSysop),
+                                ),
+                              ],
                             ),
-                            onAdd: () => showNewSessionSheet(context, initialRepo: group.name),
-                            onOpenAgent: (agent) {
-                              ref.read(seenSummariesProvider.notifier).markSeen(agent.agentId, agent.summary?.at);
-                              openLens(context, agent);
-                            },
-                            onMergeWorktree: (w) => _mergeWorktree(context, w),
-                            onResolveWorktree: (w) => _resolveWorktree(context, w),
-                          ),
-                        ],
-                        if (shells.isNotEmpty || parked.isNotEmpty) ...[
-                          const SizedBox(height: 8),
-                          _SecondaryRow(
-                            shellCount: shells.length,
-                            parkedCount: parked.length,
-                            expanded: _shellsExpanded,
-                            onToggle: () => setState(() => _shellsExpanded = !_shellsExpanded),
-                            onNewShell: () => showNewSessionSheet(context, initialKind: 'shell'),
-                          ),
-                          if (_shellsExpanded) ...[
-                            const SizedBox(height: 8),
-                            for (final s in shells) ...[
-                              _ShellRow(
-                                shell: s,
-                                selected: paneShows(context, Routes.lens(s.agentId)),
-                                onTap: () => openLens(context, s),
+                          if (groups.isNotEmpty) ...[
+                            const SizedBox(height: 14),
+                            _ZoneLabel(label: l10n.workspacesLabel),
+                            if (groups.any((g) => g.rows.isNotEmpty)) const HoldToPointTip(),
+                          ],
+                          for (final group in groups) ...[
+                            _RepoGroupSection(
+                              group: group,
+                              collapsed: _collapsedRepos.contains(group.name),
+                              unreadIds: unread,
+                              pointedId: home.pointed?.agentId,
+                              onToggle: () => setState(() {
+                                if (!_collapsedRepos.add(group.name)) _collapsedRepos.remove(group.name);
+                              }),
+                              onOpen: () => showRepoSheet(
+                                context,
+                                ref,
+                                group,
+                                onNewAgent: () => showNewSessionSheet(context, initialRepo: group.name),
                               ),
+                              onAdd: () => showNewSessionSheet(context, initialRepo: group.name),
+                              onOpenAgent: (agent) {
+                                ref.read(seenSummariesProvider.notifier).markSeen(agent.agentId, agent.summary?.at);
+                                openLens(context, agent);
+                              },
+                              onMergeWorktree: (w) => _mergeWorktree(context, w),
+                              onResolveWorktree: (w) => _resolveWorktree(context, w),
+                            ),
+                          ],
+                          if (shells.isNotEmpty || parked.isNotEmpty) ...[
+                            const SizedBox(height: 8),
+                            _SecondaryRow(
+                              shellCount: shells.length,
+                              parkedCount: parked.length,
+                              expanded: _shellsExpanded,
+                              onToggle: () => setState(() => _shellsExpanded = !_shellsExpanded),
+                              onNewShell: () => showNewSessionSheet(context, initialKind: 'shell'),
+                            ),
+                            if (_shellsExpanded) ...[
                               const SizedBox(height: 8),
-                            ],
-                            for (final p in parked) ...[
-                              _ParkedSessionRow(parked: p, onWake: () => _wakeParked(context, p)),
-                              const SizedBox(height: 8),
+                              for (final s in shells) ...[
+                                _ShellRow(
+                                  shell: s,
+                                  selected: paneShows(context, Routes.lens(s.agentId)),
+                                  onTap: () => openLens(context, s),
+                                ),
+                                const SizedBox(height: 8),
+                              ],
+                              for (final p in parked) ...[
+                                _ParkedSessionRow(parked: p, onWake: () => _wakeParked(context, p)),
+                                const SizedBox(height: 8),
+                              ],
                             ],
                           ],
+                          if (landscape) const DemoCapsule(),
                         ],
-                        if (landscape) const DemoCapsule(),
-                      ],
+                      ),
                     ),
                   ),
                 ),
               ),
-            ),
-            // In two panes the conversation on the right has this same dock: one is enough.
-            if (!paneShows(context, Routes.sysopChat))
-              SysopDock(
-                placeholder: home.goalLive ? l10n.dockSteer : l10n.dockTell,
-                targetPlaceholder: home.goalLive ? l10n.dockSteer : l10n.dockTellTarget,
-                target: home.pointed,
-                onClearTarget: () => ref.read(pointedAgentProvider.notifier).clear(),
-                showStop: home.goalLive,
-                speakWithLabel: !home.goalLive,
-              ),
-          ],
+              // In two panes the conversation on the right has this same dock: one is enough.
+              if (!paneShows(context, Routes.sysopChat))
+                SysopDock(
+                  placeholder: home.goalLive ? l10n.dockSteer : l10n.dockTell,
+                  targetPlaceholder: home.goalLive ? l10n.dockSteer : l10n.dockTellTarget,
+                  target: home.pointed,
+                  onClearTarget: () => ref.read(pointedAgentProvider.notifier).clear(),
+                  showStop: home.goalLive,
+                  speakWithLabel: !home.goalLive,
+                ),
+            ],
+          ),
         ),
       ),
     );
@@ -421,25 +428,30 @@ class _SysopPinnedCard extends ConsumerWidget {
                       crossAxisAlignment: CrossAxisAlignment.start,
                       mainAxisSize: MainAxisSize.min,
                       children: [
+                        // The header: the state dot and a sentence ("Watching 4 agents"), in words a screen reader
+                        // says as they are, not an all-caps kicker (mobile plan §2 flaw 52).
                         Row(
                           children: [
-                            Container(
-                              width: 6,
-                              height: 6,
-                              decoration: BoxDecoration(color: operatorTone, shape: BoxShape.circle),
+                            ExcludeSemantics(
+                              child: Container(
+                                width: 8,
+                                height: 8,
+                                decoration: BoxDecoration(color: operatorTone, shape: BoxShape.circle),
+                              ),
                             ),
                             const SizedBox(width: 6),
                             Expanded(
                               child: Text(
                                 l10n.operatorWatching(home.agents.length),
+                                key: const Key('sysop-card-watching'),
                                 maxLines: 1,
                                 overflow: TextOverflow.ellipsis,
-                                style: SbTheme.mono(
-                                  fontSize: 9.5,
-                                  height: 14 / 9.5,
-                                  fontWeight: FontWeight.w700,
+                                style: SbTheme.sans(
+                                  fontSize: 13,
+                                  height: 18 / 13,
+                                  fontWeight: FontWeight.w600,
                                   color: operatorTone,
-                                ).copyWith(letterSpacing: 0.9),
+                                ),
                               ),
                             ),
                           ],

@@ -3,7 +3,7 @@
 #
 #   the lockfile is respected, the generated code (strings, models) is up to date, the code is formatted, the dependency rules of
 #   02-project-structure.md hold (scripts/check_imports.dart), and every member of the workspace analyzes clean (infos
-#   too) and passes its tests.
+#   too) and passes its tests. With SB_SHOTS=1 it also plays the screenshot walks (run it before a merge).
 set -eu
 
 mobile=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)
@@ -59,5 +59,8 @@ member_tests() {
 
 step "tests (in UTC: goldens show times, and CI runs in UTC)"
 for m in $members; do [ -d "$m/test" ] || continue; (cd "$m" && member_tests) || fail "the tests of $m failed"; done
+
+# SB_SHOTS=1: also both screenshot walks, `walk` and states.json, on a fresh web build (scripts/shots/README.md).
+if [ "${SB_SHOTS:-}" = 1 ]; then step "screenshot walks (SB_SHOTS=1)"; { sh scripts/shots.sh --build walk && sh scripts/shots.sh scripts/shots/states.json; } || fail "a screenshot walk failed"; fi
 
 printf '\ncheck: all good\n'

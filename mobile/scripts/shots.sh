@@ -5,8 +5,8 @@
 #
 # Builds the web app when asked with --build or when app/build/web is missing, serves it on a random 127.0.0.1 port,
 # plays the steps in headless Chromium (on a throw-away profile) and writes PNGs to outDir (default: a new temporary
-# folder, printed at the end). The steps, and the built-in `walk` of every main screen, are described at the top of
-# scripts/shots.mjs; step files live in scripts/shots/. The server and Chromium are stopped by PID. Exit 1 when a step
+# folder, printed at the end). The steps, and the built-in `walk` of every main screen, are described in
+# scripts/shots/README.md and at the top of scripts/shots.mjs; step files live in scripts/shots/. The server and Chromium are stopped by PID. Exit 1 when a step
 # fails.
 set -eu
 

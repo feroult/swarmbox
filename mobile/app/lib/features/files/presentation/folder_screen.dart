@@ -62,7 +62,6 @@ class _FolderScreenState extends ConsumerState<FolderScreen> {
   }
 
   Future<void> _refresh() async {
-    unawaited(HapticFeedback.lightImpact());
     ref.invalidate(folderProvider(widget.path));
     try {
       await ref.read(folderProvider(widget.path).future);
@@ -261,9 +260,7 @@ class _FolderScreenState extends ConsumerState<FolderScreen> {
       backgroundColor: c.background,
       body: AdaptiveSafeArea(
         bottom: false,
-        child: RefreshIndicator.adaptive(
-          key: const Key('folder-refresh'),
-          color: c.accent,
+        child: RefreshSlot(
           // The entries' list, and the inner list of a problem or a skeleton.
           notificationPredicate: (n) => n.depth <= 1,
           onRefresh: _refresh,
@@ -276,7 +273,12 @@ class _FolderScreenState extends ConsumerState<FolderScreen> {
   /// The entries as rows or tiles, then a foot: how many, and, when the box listed only the first ones, that it did.
   List<Widget> _entries(Folder folder, List<FolderItem> items, FolderLayout layout) {
     final foot = SliverToBoxAdapter(
-      child: _Foot(folder: folder, shown: items.length),
+      child: Column(
+        children: [
+          _Foot(folder: folder, shown: items.length),
+          const RefreshStamp(),
+        ],
+      ),
     );
     if (layout == FolderLayout.list) {
       return [

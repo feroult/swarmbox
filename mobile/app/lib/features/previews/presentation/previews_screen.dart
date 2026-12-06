@@ -81,12 +81,8 @@ class _PreviewsScreenState extends ConsumerState<PreviewsScreen> {
         onRetry: () => unawaited(ref.read(previewsProvider.notifier).refresh()),
         child: const _Skeleton(),
       ),
-      _ => RefreshIndicator.adaptive(
-        key: const Key('previews-refresh'),
-        onRefresh: () async {
-          unawaited(HapticFeedback.mediumImpact());
-          await ref.read(previewsProvider.notifier).refresh();
-        },
+      _ => RefreshSlot(
+        onRefresh: ref.read(previewsProvider.notifier).refresh,
         child: _List(state: state),
       ),
     };
@@ -148,6 +144,7 @@ class _List extends ConsumerWidget {
             _Note(hasManageCap ? l10n.previewsDetectedNoteManage : l10n.previewsDetectedNote),
           ],
         ],
+        const RefreshStamp(),
       ],
     );
   }
