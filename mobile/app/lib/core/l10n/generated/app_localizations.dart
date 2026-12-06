@@ -2864,24 +2864,6 @@ abstract class AppLocalizations {
   /// **'{count, plural, =0{empty} =1{1 item} other{{count} items}}'**
   String folderItems(int count);
 
-  /// The folder browser's layout button, while it shows rows.
-  ///
-  /// In en, this message translates to:
-  /// **'Show as grid'**
-  String get folderShowGrid;
-
-  /// The folder browser's layout button, while it shows tiles.
-  ///
-  /// In en, this message translates to:
-  /// **'Show as list'**
-  String get folderShowList;
-
-  /// Read by screen readers for the folder browser's order control.
-  ///
-  /// In en, this message translates to:
-  /// **'Sort by'**
-  String get folderSortBy;
-
   /// A folder's entries ordered by name.
   ///
   /// In en, this message translates to:
@@ -2893,12 +2875,6 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Date'**
   String get folderSortDate;
-
-  /// The toggle that shows or hides dot files (.env, .github) in the folder browser.
-  ///
-  /// In en, this message translates to:
-  /// **'Hidden files'**
-  String get folderHidden;
 
   /// The button of a folder that holds only hidden files.
   ///
@@ -5683,6 +5659,72 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Keys for {agent}'**
   String lensDialogKeysTitle(String agent);
+
+  /// A folder's entries ordered by size, largest first (in the folder browser's menu).
+  ///
+  /// In en, this message translates to:
+  /// **'Size'**
+  String get folderSortSize;
+
+  /// Read by screen readers for the folder browser's menu (sort, hidden files, list or grid).
+  ///
+  /// In en, this message translates to:
+  /// **'View options'**
+  String get folderViewOptions;
+
+  /// The folder browser's menu choice that shows entries as rows.
+  ///
+  /// In en, this message translates to:
+  /// **'List'**
+  String get folderViewList;
+
+  /// The folder browser's menu choice that shows entries as tiles with thumbnails.
+  ///
+  /// In en, this message translates to:
+  /// **'Icons'**
+  String get folderViewGrid;
+
+  /// The folder browser's search field (placeholder), and its search button on Android.
+  ///
+  /// In en, this message translates to:
+  /// **'Search this folder'**
+  String get folderSearch;
+
+  /// Read by screen readers for the button that closes the folder browser's search on Android.
+  ///
+  /// In en, this message translates to:
+  /// **'Close search'**
+  String get folderSearchClose;
+
+  /// In place of a folder's entries when none matches what the person searched.
+  ///
+  /// In en, this message translates to:
+  /// **'No results for “{query}”'**
+  String folderNoMatch(String query);
+
+  /// Under folderNoMatch.
+  ///
+  /// In en, this message translates to:
+  /// **'Only the names in this folder are searched.'**
+  String get folderNoMatchHint;
+
+  /// Read by screen readers: what a tap on the folder's title (or a long press on Back) does.
+  ///
+  /// In en, this message translates to:
+  /// **'Show the path'**
+  String get folderPathHint;
+
+  /// The short word on a folder row's swipe action that copies its path.
+  ///
+  /// In en, this message translates to:
+  /// **'Copy'**
+  String get folderSwipeCopy;
+
+  /// The short word on a folder row's swipe action that tells the sysop about the entry.
+  ///
+  /// In en, this message translates to:
+  /// **'Sysop'**
+  String get folderSwipeSysop;
 
   /// Button on a worktree's row on home, and its swipe action: opens the merge sheet for its commits into the base.
   ///

@@ -65,6 +65,9 @@ class DemoLink implements BoxLink {
   @override
   BoxMeta get meta => box.meta;
 
+  @override
+  bool get metaKnown => true;
+
   /// The demo box is in memory: live, unless [offline] says it was lost.
   late LinkStatus _status = LinkStatus(LinkHealth.live, since: box.meta.serverTime, lastLive: box.meta.serverTime);
   final _statuses = StreamController<LinkStatus>.broadcast();

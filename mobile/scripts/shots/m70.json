@@ -1,0 +1,17 @@
+[
+  ["size", 390, 844], ["platform", "ios"], ["theme", "mocha"],
+  ["nav", "?demo=loading#/agents/t1"], ["expect", "=Back"], ["shot", "ios-mocha-loading-lens"],
+  ["nav", "?demo=loading#/usage"], ["expect", "=Back"], ["shot", "ios-mocha-loading-usage"],
+  ["nav", "?demo=loading#/previews"], ["expect", "=Back"], ["shot", "ios-mocha-loading-previews"],
+  ["nav", "?demo=loading#/box"], ["expect", "=Back"], ["shot", "ios-mocha-loading-hub"],
+  ["nav", "?demo=loading#/agents/t1"], ["expect", "=Back"], ["wait", 9000], ["shot", "ios-mocha-loading-lens-slow"],
+  ["nav", "?demo#/agents/t1"], ["expect", "=Back"], ["shot", "ios-mocha-loaded-lens"],
+  ["nav", "?demo#/agents/gone"], ["expect", "=Back"], ["shot", "ios-mocha-absent-lens"],
+  ["nav", "?demo#/box"], ["expect", "=Back"], ["shot", "ios-mocha-loaded-hub"],
+  ["size", 390, 844], ["platform", "android"], ["theme", "latte"],
+  ["nav", "?demo=loading#/agents/t1"], ["expect", "=Back"], ["shot", "android-latte-loading-lens"],
+  ["nav", "?demo=loading#/usage"], ["expect", "=Back"], ["shot", "android-latte-loading-usage"],
+  ["nav", "?demo=loading#/previews"], ["expect", "=Back"], ["shot", "android-latte-loading-previews"],
+  ["nav", "?demo=loading#/box"], ["expect", "=Back"], ["shot", "android-latte-loading-hub"],
+  ["nav", "?demo=empty#/usage"], ["expect", "=Back"], ["shot", "android-latte-empty-usage"]
+]
