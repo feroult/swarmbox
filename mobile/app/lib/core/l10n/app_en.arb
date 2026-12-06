@@ -1646,5 +1646,29 @@
     "placeholders": {
       "box": { "type": "String", "example": "devbox" }
     }
+  },
+  "closedTabEnded": "This session has ended",
+  "@closedTabEnded": {
+    "description": "The Lens of a tab the box no longer has: under its last known name."
+  },
+  "closedTabParked": "It is parked: wake it to pick up where it left off.",
+  "@closedTabParked": {
+    "description": "Under 'This session has ended' when the box keeps the session parked, to wake."
+  },
+  "closedTabGone": "Its tab closed on the box.",
+  "@closedTabGone": {
+    "description": "Under 'This session has ended' when there is nothing to wake."
+  },
+  "closedTabWake": "Wake",
+  "@closedTabWake": {
+    "description": "Button: wakes the parked session of a closed tab and opens it."
+  },
+  "closedTabHome": "Back to home",
+  "@closedTabHome": {
+    "description": "Button: leaves a closed tab's Lens for the home screen."
+  },
+  "closedTabUnknown": "A closed session",
+  "@closedTabUnknown": {
+    "description": "Title of a closed tab this app never saw, so has no name for."
   }
 }

@@ -45,7 +45,7 @@ void main() {
   group('the summary on top', () {
     testWidgets('its text, its age and why, in the colour of what it asks', (tester) async {
       await _openLens(tester, 't2');
-      expect(_plain(tester, const Key('lens-summary-text')), startsWith('Wants to run sudo apt-get install libpq-dev'));
+      expect(_plain(tester, const Key('lens-summary-text')), startsWith('Wants to run rm -rf dist'));
       expect(find.text('BLOCKED'), findsOneWidget, reason: 'why the sysop wrote it, as a badge');
       expect(find.text('09:40'), findsOneWidget, reason: 'and when');
     });

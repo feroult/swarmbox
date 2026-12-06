@@ -1776,6 +1776,42 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Forget {box}'**
   String connectForgetBox(String box);
+
+  /// The Lens of a tab the box no longer has: under its last known name.
+  ///
+  /// In en, this message translates to:
+  /// **'This session has ended'**
+  String get closedTabEnded;
+
+  /// Under 'This session has ended' when the box keeps the session parked, to wake.
+  ///
+  /// In en, this message translates to:
+  /// **'It is parked: wake it to pick up where it left off.'**
+  String get closedTabParked;
+
+  /// Under 'This session has ended' when there is nothing to wake.
+  ///
+  /// In en, this message translates to:
+  /// **'Its tab closed on the box.'**
+  String get closedTabGone;
+
+  /// Button: wakes the parked session of a closed tab and opens it.
+  ///
+  /// In en, this message translates to:
+  /// **'Wake'**
+  String get closedTabWake;
+
+  /// Button: leaves a closed tab's Lens for the home screen.
+  ///
+  /// In en, this message translates to:
+  /// **'Back to home'**
+  String get closedTabHome;
+
+  /// Title of a closed tab this app never saw, so has no name for.
+  ///
+  /// In en, this message translates to:
+  /// **'A closed session'**
+  String get closedTabUnknown;
 }
 
 class _AppLocalizationsDelegate extends LocalizationsDelegate<AppLocalizations> {

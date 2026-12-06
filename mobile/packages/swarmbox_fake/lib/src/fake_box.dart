@@ -50,7 +50,17 @@ class FakeBox {
     final since = a.stateSince;
     if (since == null) return a;
     final summary = a.summary;
-    if (summary != null) return a.copyWith(summary: summary.copyWith(at: since.add(const Duration(seconds: 20))));
+    if (summary != null) {
+      final at = since.add(const Duration(seconds: 20));
+      // The example's blocked tab asks to run `rm -rf dist` while its summary speaks of another tab's apt-get (the
+      // shell's held approval): the demo says what its dialog says.
+      if (a.state == AgentState.blocked && a.message != null) {
+        return a.copyWith(
+          summary: summary.copyWith(at: at, text: _blockedText(a.message!)),
+        );
+      }
+      return a.copyWith(summary: summary.copyWith(at: at));
+    }
     if (a.agentId != 't1') return a;
     return a.copyWith(
       summary: AgentSummary(
@@ -62,6 +72,13 @@ class FakeBox {
         prompt: 1,
       ),
     );
+  }
+
+  /// What the sysop says of a tab held by its own dialog asking for [action].
+  static String _blockedText(String action) {
+    final command = RegExp(r'^\w+\((.+)\)$').firstMatch(action)?.group(1) ?? action;
+    return 'Wants to run $command to clear the old build before rebuilding. Waiting for you to allow it or say another '
+        'way.';
   }
 
   static final _time = RegExp(r'^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(\.\d+)?Z$');
@@ -593,8 +610,28 @@ class FakeBox {
     return agent;
   }
 
-  /// Closes a tab (`POST /agents/{id}/close`).
-  BoxEvent closeAgent(String agentId, {bool? dropPin}) => closeTab(agentId);
+  /// Closes a tab (`POST /agents/{id}/close`): a pinned agent is parked, to wake later, unless [dropPin].
+  BoxEvent closeAgent(String agentId, {bool? dropPin}) {
+    final a = agent(agentId);
+    final closed = closeTab(agentId);
+    final pinId = a.pinId;
+    if (pinId == null || dropPin == true || a.kind == AgentKind.shell) return closed;
+    return emit(
+      EventData.parkedUpdated(
+        Parked(
+          pinId: pinId,
+          title: a.title,
+          kind: a.kind,
+          cwd: a.cwd,
+          folderId: a.folderId,
+          resume: ResumeMode.withConversation,
+          missingCwd: false,
+          worktree: a.worktree,
+        ),
+      ),
+      origin: const EventOrigin(source: OriginSource.app),
+    );
+  }
 
   /// Renames a tab (`POST /agents/{id}/rename`): 1 to 60 characters.
   BoxEvent renameAgent(String agentId, String title) {
