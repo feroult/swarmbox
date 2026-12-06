@@ -387,7 +387,7 @@ class AppLocalizationsEn extends AppLocalizations {
     final intl.DateFormat timeDateFormat = intl.DateFormat.Hm(localeName);
     final String timeString = timeDateFormat.format(time);
 
-    return 'offline since $timeString';
+    return 'Offline since $timeString';
   }
 
   @override
@@ -3697,4 +3697,42 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get adminRestartNote => 'This comes back by itself: you can leave this screen.';
+
+  @override
+  String get staleLost => 'Lost the box. Showing what it last said.';
+
+  @override
+  String get staleShowing => 'Showing what the box last said';
+
+  @override
+  String get staleDetails => 'Details';
+
+  @override
+  String get staleDockOffline => 'Offline: can\'t send';
+
+  @override
+  String staleLastSeen(DateTime time) {
+    final intl.DateFormat timeDateFormat = intl.DateFormat.Hm(localeName);
+    final String timeString = timeDateFormat.format(time);
+
+    return 'TERMINAL · last seen $timeString';
+  }
+
+  @override
+  String get staleLastSeenUnknown => 'TERMINAL · last seen earlier';
+
+  @override
+  String stalePreviewsCount(int count, DateTime time) {
+    final intl.DateFormat timeDateFormat = intl.DateFormat.Hm(localeName);
+    final String timeString = timeDateFormat.format(time);
+
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count up at $timeString',
+      one: '1 up at $timeString',
+      zero: 'none up at $timeString',
+    );
+    return '$_temp0';
+  }
 }

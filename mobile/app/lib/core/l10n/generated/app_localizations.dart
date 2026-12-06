@@ -611,7 +611,7 @@ abstract class AppLocalizations {
   /// Screen 04's head while the link is lost: when the box was last seen live. {time} is a time of day.
   ///
   /// In en, this message translates to:
-  /// **'offline since {time}'**
+  /// **'Offline since {time}'**
   String linkOfflineSince(DateTime time);
 
   /// Screen 04's head when something in front of the box (Cloudflare Access) asks for a login.
@@ -5335,6 +5335,48 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'This comes back by itself: you can leave this screen.'**
   String get adminRestartNote;
+
+  /// Said once by a screen reader when the link to the box is lost (mobile plan M59).
+  ///
+  /// In en, this message translates to:
+  /// **'Lost the box. Showing what it last said.'**
+  String get staleLost;
+
+  /// Home's offline banner, whose head already says since when the box is offline.
+  ///
+  /// In en, this message translates to:
+  /// **'Showing what the box last said'**
+  String get staleShowing;
+
+  /// Offline banner: the button that opens Connection, what the link is doing.
+  ///
+  /// In en, this message translates to:
+  /// **'Details'**
+  String get staleDetails;
+
+  /// The dock's field, disabled while the box is offline: its placeholder says why. Short: it sits beside a switch or an agent's chip.
+  ///
+  /// In en, this message translates to:
+  /// **'Offline: can\'t send'**
+  String get staleDockOffline;
+
+  /// The Lens's terminal card, offline: its header instead of 'live'. {time} is when the box was last seen live.
+  ///
+  /// In en, this message translates to:
+  /// **'TERMINAL · last seen {time}'**
+  String staleLastSeen(DateTime time);
+
+  /// The Lens's terminal card, offline, when the app never saw the box live.
+  ///
+  /// In en, this message translates to:
+  /// **'TERMINAL · last seen earlier'**
+  String get staleLastSeenUnknown;
+
+  /// Previews' head, offline: how many shared previews answered when the box was last seen live.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =0{none up at {time}} =1{1 up at {time}} other{{count} up at {time}}}'**
+  String stalePreviewsCount(int count, DateTime time);
 }
 
 class _AppLocalizationsDelegate extends LocalizationsDelegate<AppLocalizations> {

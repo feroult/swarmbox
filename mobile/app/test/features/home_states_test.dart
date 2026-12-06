@@ -64,11 +64,10 @@ void main() {
   });
 
   group('offline', () {
-    testWidgets('lost: the banner and the dimmed last state, without Retry yet', (tester) async {
+    testWidgets('lost: the banner, with Retry at once, and the dimmed last state', (tester) async {
       await pumpDemoApp(tester, link: TestLink(health: LinkHealth.degraded));
       expect(find.byKey(const Key('link-banner-lost')), findsOneWidget);
-      expect(find.byKey(const Key('link-retry')), findsNothing);
-      expect(find.byKey(const Key('head-trying')), findsOneWidget);
+      expect(find.byKey(const Key('link-retry')), findsOneWidget);
       expect(staleOpacity(tester), lessThan(1));
     });
 

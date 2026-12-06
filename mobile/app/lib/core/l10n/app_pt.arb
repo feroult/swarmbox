@@ -86,7 +86,7 @@
   "deviceComputer": "Computador",
   "reachingBox": "Conectando a {name}…",
   "linkReconnecting": "reconectando",
-  "linkOfflineSince": "fora do ar desde {time}",
+  "linkOfflineSince": "Fora do ar desde {time}",
   "linkNeedsLogin": "login necessário",
   "linkIncompatible": "atualização necessária",
   "connectionTitle": "Conexão",
@@ -873,5 +873,12 @@
   "adminRestartGoing": "Reiniciando a box…",
   "adminRestartWaiting": "Esperando a box responder de novo…",
   "adminRestartBack": "A box voltou",
-  "adminRestartNote": "Isto volta sozinho: você pode sair desta tela."
+  "adminRestartNote": "Isto volta sozinho: você pode sair desta tela.",
+  "staleLost": "A box saiu do ar. Mostrando o que ela disse por último.",
+  "staleShowing": "Mostrando o que a box disse por último",
+  "staleDetails": "Detalhes",
+  "staleDockOffline": "Fora do ar: não dá para enviar",
+  "staleLastSeen": "TERMINAL · visto às {time}",
+  "staleLastSeenUnknown": "TERMINAL · visto antes",
+  "stalePreviewsCount": "{count, plural, =0{nenhuma no ar às {time}} =1{1 no ar às {time}} other{{count} no ar às {time}}}"
 }
