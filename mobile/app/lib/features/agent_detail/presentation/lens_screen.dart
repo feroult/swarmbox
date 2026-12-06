@@ -5,17 +5,20 @@ import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:swarmbox_ui/swarmbox_ui.dart';
 
+import '../../../core/feedback/haptics.dart';
 import '../../../core/l10n/l10n.dart';
 import '../../../core/platform/adaptive.dart';
 import '../../../router/routes.dart';
 import '../../agents/domain/agent_card.dart';
 import '../../agents/presentation/agent_actions.dart';
 import '../../common/presentation/back_to_sysop.dart';
+import '../../sysop/application/refresh.dart';
 import '../../sysop/application/sysop_home_provider.dart';
 import '../../sysop/presentation/sysop_dock.dart';
 import '../application/closed_tab.dart';
 import '../application/lens_presence.dart';
 import '../application/lens_provider.dart';
+import '../application/summary_ask.dart';
 import '../domain/lens.dart';
 import 'closed_tab_view.dart';
 import 'lens_sections.dart';
@@ -62,6 +65,14 @@ class _LensScreenState extends ConsumerState<LensScreen> {
     super.dispose();
   }
 
+  Future<void> _refresh() async {
+    ref.read(hapticsProvider).medium();
+    final ask = ref.read(canSummarizeProvider) && ref.read(unableProvider) == null
+        ? ref.read(summaryAskProvider(widget.agentId).notifier).ask()
+        : null;
+    await Future.wait([ref.read(homeRefreshProvider)(), ?ask]);
+  }
+
   @override
   Widget build(BuildContext context) {
     _presence = ref.watch(lensPresenceProvider);
@@ -101,18 +112,25 @@ class _LensScreenState extends ConsumerState<LensScreen> {
             ),
             _AgentStatusStrip(lens: lens),
             Expanded(
-              child: ListView(
-                key: const Key('lens-body'),
-                padding: const EdgeInsets.fromLTRB(16, 14, 16, 12),
-                children: [
-                  LensTimeline(lens: lens),
-                  if (blocked) ...[const SizedBox(height: 14), LensDialog(card: card)],
-                  const SizedBox(height: 14),
-                  _AgentTerminalPreview(
-                    agentId: widget.agentId,
-                    onOpen: () => unawaited(context.push(Routes.terminal(widget.agentId))),
-                  ),
-                ],
+              // Pull down: a fresh summary of the tab (where the box sums up), and the link tried again now.
+              child: RefreshIndicator.adaptive(
+                key: const Key('lens-refresh'),
+                onRefresh: _refresh,
+                color: c.accent,
+                child: ListView(
+                  key: const Key('lens-body'),
+                  physics: const AlwaysScrollableScrollPhysics(),
+                  padding: const EdgeInsets.fromLTRB(16, 14, 16, 12),
+                  children: [
+                    LensTimeline(lens: lens),
+                    if (blocked) ...[const SizedBox(height: 14), LensDialog(card: card)],
+                    const SizedBox(height: 14),
+                    _AgentTerminalPreview(
+                      agentId: widget.agentId,
+                      onOpen: () => unawaited(context.push(Routes.terminal(widget.agentId))),
+                    ),
+                  ],
+                ),
               ),
             ),
             SysopDock(

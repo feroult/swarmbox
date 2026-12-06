@@ -2,6 +2,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:swarmbox_ui/swarmbox_ui.dart';
 
+import '../../../core/feedback/haptics.dart';
 import '../../../core/l10n/l10n.dart';
 import '../../agents/domain/agent_card.dart';
 import '../../voice/application/speak_controller.dart';
@@ -311,6 +312,7 @@ class _SysopDockState extends ConsumerState<SysopDock> {
                 speakWithLabel: widget.speakWithLabel,
                 speakEnabled: speakUnable == null,
                 recording: isRecording,
+                onHaptic: ref.read(hapticsProvider).play,
                 onSpeak: speakUnable != null
                     ? () => setState(() => _why = context.unableWords(speakUnable))
                     : () {
