@@ -1,0 +1,185 @@
+import 'dart:async';
+
+import 'package:flutter/services.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:go_router/go_router.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:swarmbox/features/common/application/link_actions.dart';
+import 'package:swarmbox/router/router.dart';
+import 'package:swarmbox/router/routes.dart';
+import 'package:swarmbox_ui/swarmbox_ui.dart';
+
+import '../../support/app_harness.dart';
+
+/// The platform's link actions, recorded.
+class _Actions extends LinkActions {
+  final done = <(String, String)>[];
+
+  @override
+  Future<bool> openInApp(String url) async {
+    done.add(('in-app', url));
+    return true;
+  }
+
+  @override
+  Future<void> copy(String text) async => done.add(('copy', text));
+
+  @override
+  Future<void> shareFile(Uint8List bytes, {required String name, required String mime, Rect? origin}) async =>
+      done.add(('share-file', '$name $mime ${bytes.length}'));
+}
+
+const _readme = '~/shop-api/README.md';
+const _retry = '~/shop-api/src/payments/retry.py';
+
+Future<(_Actions, GoRouter)> _open(WidgetTester tester, String path, {SbFlavor flavor = SbFlavor.mocha}) async {
+  final actions = _Actions();
+  await pumpDemoApp(tester, flavor: flavor, overrides: [linkActionsProvider.overrideWithValue(actions)]);
+  final router = ProviderScope.containerOf(tester.element(find.byType(MaterialApp))).read(routerProvider);
+  router.go(Routes.fileView(path));
+  await tester.pumpAndSettle();
+  return (actions, router);
+}
+
+String _title(WidgetTester tester) => tester
+    .widget<Text>(find.descendant(of: find.byKey(const Key('viewer-title')), matching: find.byType(Text)).first)
+    .data!;
+
+void main() {
+  group('markdown', () {
+    testWidgets('a README draws as native blocks: headings, code with Copy, an alert, a table', (tester) async {
+      await _open(tester, _readme);
+      expect(find.byKey(const Key('markdown')), findsOneWidget);
+      expect(find.byKey(const Key('md-code')), findsWidgets);
+      expect(find.byKey(const Key('md-alert-note')), findsOneWidget);
+      await tester.scrollUntilVisible(
+        find.byKey(const Key('md-table')),
+        300,
+        scrollable: find.descendant(of: find.byKey(const Key('markdown')), matching: find.byType(Scrollable)).first,
+      );
+      expect(find.byKey(const Key('md-table')), findsOneWidget);
+    });
+
+    testWidgets('a tap on a relative link pushes that file, and Back returns', (tester) async {
+      await _open(tester, _readme);
+      await tester.tapOnText(find.textRange.ofSubstring('architecture.md'));
+      await tester.pumpAndSettle();
+      expect(_title(tester), 'architecture.md');
+      expect(find.byKey(const Key('md-mermaid')), findsOneWidget);
+      await tester.tap(find.byKey(const Key('back')).last);
+      await tester.pumpAndSettle();
+      expect(_title(tester), 'README.md');
+    });
+
+    testWidgets('Copy on a code block copies its text', (tester) async {
+      final (actions, _) = await _open(tester, _readme);
+      await tester.tap(find.byKey(const Key('md-code-copy')).first);
+      await tester.pump();
+      expect(actions.done.single.$2, contains('uv sync'));
+    });
+
+    testWidgets('the source toggle shows the Markdown as code', (tester) async {
+      await _open(tester, _readme);
+      await tester.tap(find.byKey(const Key('viewer-source')));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('markdown')), findsNothing);
+      expect(find.byKey(const Key('code-lines')), findsOneWidget);
+    });
+  });
+
+  group('code', () {
+    testWidgets('a line range opens there, tinted', (tester) async {
+      await _open(tester, '$_retry#L10-L12');
+      expect(find.byKey(const Key('code-target')), findsOneWidget);
+      expect(find.textContaining('def backoff', findRichText: true), findsOneWidget);
+    });
+
+    testWidgets('lines wrap on a phone; the toggle lets them scroll sideways', (tester) async {
+      await _open(tester, _retry);
+      expect(find.byKey(const Key('code-sideways')), findsNothing);
+      await tester.tap(find.byKey(const Key('viewer-wrap')));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('code-sideways')), findsWidgets);
+    });
+  });
+
+  testWidgets('JSON folds: a tap on a closed object opens it', (tester) async {
+    await _open(tester, '~/shop-api/openapi.json');
+    final rows = find.byWidgetPredicate(
+      (w) => w.key is ValueKey<String> && (w.key! as ValueKey<String>).value.startsWith('json-row-'),
+    );
+    final before = rows.evaluate().length;
+    await tester.tap(find.byKey(const Key('json-row-\$\u0000paths\u0000/orders')));
+    await tester.pumpAndSettle();
+    expect(rows.evaluate().length, greaterThan(before));
+  });
+
+  testWidgets('a CSV row opens as a sheet of its fields', (tester) async {
+    await _open(tester, '~/shop-api/data/orders.csv');
+    await tester.tap(find.byKey(const Key('table-row-2')));
+    await tester.pumpAndSettle();
+    final sheet = find.byKey(const Key('table-row-sheet'));
+    expect(sheet, findsOneWidget);
+    expect(find.descendant(of: sheet, matching: find.widgetWithText(SelectableText, 'o_1044')), findsOneWidget);
+  });
+
+  group('image', () {
+    testWidgets('a swipe goes to the next picture in the folder', (tester) async {
+      await _open(tester, '~/shop-api/docs/img/backoff.png');
+      expect(find.byKey(const Key('image-viewer')), findsOneWidget);
+      await tester.fling(find.byKey(const Key('image-pages')), const Offset(-300, 0), 1500);
+      await tester.pumpAndSettle();
+      expect(find.text('jitter.png'), findsOneWidget);
+    });
+
+    testWidgets('a drag down dismisses it back to the document', (tester) async {
+      final (_, router) = await _open(tester, _readme);
+      unawaited(router.push(Routes.fileView('~/shop-api/docs/img/backoff.png')));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('image-viewer')), findsOneWidget);
+      await tester.drag(find.byKey(const Key('image-dismiss')), const Offset(0, 300));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('image-viewer')), findsNothing);
+      expect(_title(tester), 'README.md');
+    });
+  });
+
+  testWidgets('a file the phone does not draw offers Open in…, which shares the file itself', (tester) async {
+    final (actions, _) = await _open(tester, '/tmp/coverage/index.html');
+    await tester.tap(find.byKey(const Key('viewer-open-in')));
+    await tester.pumpAndSettle();
+    expect(actions.done.single.$1, 'share-file');
+    expect(actions.done.single.$2, startsWith('index.html text/html'));
+  });
+
+  testWidgets('a restricted file and a missing one are told apart', (tester) async {
+    await _open(tester, '~/.ssh/id_ed25519');
+    expect(find.byKey(const Key('viewer-problem-restricted')), findsOneWidget);
+    expect(find.byKey(const Key('viewer-share')), findsNothing);
+    await _open(tester, '~/shop-api/nope.md');
+    expect(find.byKey(const Key('viewer-problem-notFound')), findsOneWidget);
+  });
+
+  testWidgets('a tap on the title shows the full path, and Copy copies it', (tester) async {
+    final (actions, _) = await _open(tester, _readme);
+    await tester.tap(find.byKey(const Key('viewer-title')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('viewer-path-sheet')), findsOneWidget);
+    await tester.tap(find.byKey(const Key('viewer-copy-path')));
+    await tester.pumpAndSettle();
+    expect(actions.done, [('copy', _readme)]);
+  });
+
+  for (final flavor in SbFlavor.values) {
+    testWidgets('golden: markdown (${flavor.label})', (tester) async {
+      await _open(tester, '~/shop-api/docs/architecture.md', flavor: flavor);
+      await expectLater(find.byType(MaterialApp), matchesGoldenFile('../goldens/viewer_markdown.${flavor.name}.png'));
+    });
+
+    testWidgets('golden: code at a range (${flavor.label})', (tester) async {
+      await _open(tester, '$_retry#L10-L12', flavor: flavor);
+      await expectLater(find.byType(MaterialApp), matchesGoldenFile('../goldens/viewer_code.${flavor.name}.png'));
+    });
+  }
+}

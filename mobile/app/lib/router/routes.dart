@@ -26,4 +26,10 @@ abstract final class Routes {
 
   /// Settings › Language's list, where the system has no per-app language (the web, Android before 13).
   static const language = '/language';
+
+  /// A file of the box in the viewer: [path] as tapped (`~/…`, `/tmp/…`, a `:12` or `#L12-L30` kept), relative to
+  /// [cwd] when it is relative.
+  static String fileView(String path, {String? cwd}) =>
+      Uri(path: fileViewPath, queryParameters: {'path': path, 'cwd': ?cwd}).toString();
+  static const fileViewPath = '/files/view';
 }

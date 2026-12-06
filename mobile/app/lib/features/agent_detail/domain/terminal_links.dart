@@ -45,6 +45,13 @@ final class TerminalLink {
     return '$base/$rest';
   }
 
+  /// [target] with the `:line[:col]` or `#Lx-Ly` it was printed with, which the viewer scrolls to.
+  String viewTarget({String? cwd}) {
+    if (isUrl) return text;
+    final line = _lineRange.firstMatch(text) ?? _lineCol.firstMatch(text);
+    return target(cwd: cwd) + (line?.group(0) ?? '');
+  }
+
   @override
   bool operator ==(Object other) => other is TerminalLink && other.kind == kind && other.text == text;
 

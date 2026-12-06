@@ -1796,5 +1796,177 @@
   "closedTabUnknown": "A closed session",
   "@closedTabUnknown": {
     "description": "Title of a closed tab this app never saw, so has no name for."
+  },
+  "viewerShare": "Share",
+  "@viewerShare": {
+    "description": "App bar button of the file viewer: shares the file itself through the system's share sheet."
+  },
+  "viewerShowSource": "Show source",
+  "@viewerShowSource": {
+    "description": "App bar button of the file viewer: shows a Markdown, JSON or table file as its plain text."
+  },
+  "viewerShowFormatted": "Show formatted",
+  "@viewerShowFormatted": {
+    "description": "App bar button of the file viewer: back from the plain text to the formatted page, tree or table."
+  },
+  "viewerWrapLines": "Wrap lines",
+  "@viewerWrapLines": {
+    "description": "App bar toggle of the code viewer: long lines wrap onto the next line instead of scrolling sideways."
+  },
+  "viewerFullPath": "Full path",
+  "@viewerFullPath": {
+    "description": "Title of the sheet a tap on the file viewer's title opens: the file's whole path, to copy."
+  },
+  "viewerCopyPath": "Copy path",
+  "@viewerCopyPath": {
+    "description": "Button of the full-path sheet: copies the file's path."
+  },
+  "viewerCopied": "Copied",
+  "@viewerCopied": {
+    "description": "Said briefly after something of a file (its path, a code block, a value) was copied."
+  },
+  "viewerCopyCode": "Copy code",
+  "@viewerCopyCode": {
+    "description": "Button on a code block of a Markdown file: copies the code."
+  },
+  "viewerDiagram": "Mermaid diagram",
+  "@viewerDiagram": {
+    "description": "Chip over a Mermaid block of a Markdown file, whose source is shown (the diagram is not drawn yet)."
+  },
+  "viewerTruncated": "Showing the first {shown} of {size}",
+  "@viewerTruncated": {
+    "description": "Under a long file the viewer shows only the start of. shown and size are sizes such as '256 KB' and '1.2 MB'.",
+    "placeholders": {
+      "shown": {
+        "type": "String"
+      },
+      "size": {
+        "type": "String"
+      }
+    }
+  },
+  "viewerLoadMore": "Load more",
+  "@viewerLoadMore": {
+    "description": "Button under a truncated file: reads more of it."
+  },
+  "viewerRowsCut": "The first {count} rows",
+  "@viewerRowsCut": {
+    "description": "Under a table of separated values when the file has more rows than shown.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "viewerRowTitle": "Row {number}",
+  "@viewerRowTitle": {
+    "description": "Title of the sheet that shows one row of a table, field by field.",
+    "placeholders": {
+      "number": {
+        "type": "int"
+      }
+    }
+  },
+  "viewerJsonKeys": "{count, plural, =1{1 key} other{{count} keys}}",
+  "@viewerJsonKeys": {
+    "description": "What a folded JSON object holds.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "viewerJsonItems": "{count, plural, =1{1 item} other{{count} items}}",
+  "@viewerJsonItems": {
+    "description": "What a folded JSON array holds.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "viewerNotJson": "This JSON could not be read: its source is shown",
+  "@viewerNotJson": {
+    "description": "Above the plain text of a .json file that does not parse."
+  },
+  "viewerImageCount": "{index} of {count}",
+  "@viewerImageCount": {
+    "description": "Under a picture's name in the full-screen viewer: which picture of the folder it is.",
+    "placeholders": {
+      "index": {
+        "type": "int"
+      },
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "viewerOpenIn": "Open in…",
+  "@viewerOpenIn": {
+    "description": "The main button for a file the phone does not show itself: the share sheet, to open it in another app."
+  },
+  "viewerOtherHint": "Another app on this device opens it.",
+  "@viewerOtherHint": {
+    "description": "Under the name and size of a PDF, video, web page or binary file in the viewer."
+  },
+  "viewerKind": "{kind, select, pdf{PDF document} video{Video} audio{Audio} html{Web page} other{File}}",
+  "@viewerKind": {
+    "description": "What a file the viewer does not draw is, before its size.",
+    "placeholders": {
+      "kind": {
+        "type": "String"
+      }
+    }
+  },
+  "viewerProblem": "{problem, select, notFound{This file is not there anymore} outsideRoot{This file is outside the folders the box shares} restricted{The box never shows this file} tooLarge{This file is too large for the phone} folder{This is a folder} notText{This file is not text} unsupported{This box does not show files yet} unreachable{The box cannot be reached} other{The file could not be read}}",
+  "@viewerProblem": {
+    "description": "Title of the viewer's error state, by why the file could not be read.",
+    "placeholders": {
+      "problem": {
+        "type": "String"
+      }
+    }
+  },
+  "viewerProblemHint": "{problem, select, restricted{Keys, logins and the box's own settings stay on the box.} unsupported{Update the box to open files from the app.} unreachable{Pull down to try again.} other{Pull down to try again.}}",
+  "@viewerProblemHint": {
+    "description": "Under the viewer's error title: what the person can do.",
+    "placeholders": {
+      "problem": {
+        "type": "String"
+      }
+    }
+  },
+  "viewerRetry": "Try again",
+  "@viewerRetry": {
+    "description": "Button of the viewer's error state."
+  },
+  "viewerShareFailed": "Could not share this file",
+  "@viewerShareFailed": {
+    "description": "Said briefly when the file could not be downloaded for the share sheet."
+  },
+  "viewerImageFailed": "This picture could not be shown",
+  "@viewerImageFailed": {
+    "description": "In place of a picture that did not load."
+  },
+  "viewerChecked": "done",
+  "@viewerChecked": {
+    "description": "Read by screen readers for a ticked item of a Markdown task list."
+  },
+  "viewerUnchecked": "to do",
+  "@viewerUnchecked": {
+    "description": "Read by screen readers for an unticked item of a Markdown task list."
+  },
+  "viewerAlert": "{kind, select, note{Note} tip{Tip} important{Important} warning{Warning} caution{Caution} other{Note}}",
+  "@viewerAlert": {
+    "description": "Title of a GitHub alert block in a Markdown file.",
+    "placeholders": {
+      "kind": {
+        "type": "String"
+      }
+    }
+  },
+  "viewerLoading": "Loading the file",
+  "@viewerLoading": {
+    "description": "Read by screen readers while the viewer's placeholder shows."
   }
 }

@@ -22,6 +22,15 @@ const _backoffPng =
     'YMCAAQMGDBgw4N8DYwNsCdgSMGDAgAEDdsSAYQC2BGz5fWBHDNgSsCVgS8CWgAF/BFYDpeb/kDJ4gAELsAALsABrbw9U0nTWc3PNKQAAAABJRU5ErkJg'
     'gg==';
 
+/// The waits full jitter draws, under the 30 s cap, 160 × 96: a second picture of the folder, to swipe to.
+const _jitterPng =
+    'iVBORw0KGgoAAAANSUhEUgAAAKAAAABgCAIAAAAVRe7OAAABsUlEQVR42u3c3U3DMBSAUU/SEZDKDCzKS5fpGAzBK0hIPBTi/EBs3+sjfQ8IkVB6Yiet'
+    'G8r1+UWJK5fLkxIHGLAAC7AAC7AACzBgARZgARZgAVYF2Ipp3G5vr59ZD07bF7Ap2jlYEwLfb+8KmhEc/sxqigYM2EWWEoxywIBlihZgARZgAZb1YPcH'
+    'yxQtwBpg4QHw0IqADdOVnQBOfpQAdpElwAKsPldhgMMAH2MGnHwcA3YOVpNB+b8fhwY8DbAVU+vBcg7WaTcXAZ4duP7rAIcnB5wKeO+uACc/VgC7ihZg'
+    'ARZgAfamFeDRgRsfE4CTD3rAySdq68GN/m9zr30awclnBcBeJgmwADuVAs4oBDjzfUGm6MCfUI9CDjj5mAbsKlqABdgrIsC9OQHPMl7jvuq1Htxtffe8'
+    '3SZfD/51tG2/c37XOI44h6cC/v56L/DqURJ36i6B2M4bImfIDXI0lOhz7LBP8XTASzPe4bd2VzdZ+oERnvpmj6E0+2Pqp7RV5i2bBxpb/YF/Dq/tVUZn'
+    'HfLh+0sbHrj8ib6sOzTw4Sf6j5sD9l40YAEWYAEWYAHWYx9tSszbfsLFLwAAAABJRU5ErkJggg==';
+
 /// The demo tree, by path (the home as `~`). Folders are what the paths imply.
 final Map<String, _DemoFile> _demoTree = {
   '~/shop-api/README.md': const _DemoFile(Duration(minutes: 38), text: _readme),
@@ -32,6 +41,7 @@ final Map<String, _DemoFile> _demoTree = {
   '~/shop-api/src/auth/token.py': const _DemoFile(Duration(minutes: 6), text: _tokenPy),
   '~/shop-api/tests/test_retry.py': const _DemoFile(Duration(minutes: 22), text: _testRetryPy),
   '~/shop-api/docs/img/backoff.png': const _DemoFile(Duration(minutes: 30), base64: _backoffPng),
+  '~/shop-api/docs/img/jitter.png': const _DemoFile(Duration(minutes: 28), base64: _jitterPng),
   '~/shop-api/docs/architecture.md': const _DemoFile(Duration(days: 6), text: _architecture),
   '~/shop-api/data/orders.csv': const _DemoFile(Duration(hours: 5), text: _ordersCsv),
   '~/swarmbox/README.md': const _DemoFile(Duration(days: 1), text: _swarmboxReadme),
@@ -466,7 +476,14 @@ The API listens on port 8000; its docs are at `/docs`.
 ## Retries
 
 Calls to the payment provider retry with **full jitter**, capped at 30 s
-(`src/payments/retry.py`). The chart: [backoff.png](docs/img/backoff.png).
+([`src/payments/retry.py`](src/payments/retry.py#L10-L12)). The design is in
+[architecture.md](docs/architecture.md).
+
+![The capped backoff](docs/img/backoff.png)
+
+> [!NOTE]
+> A payment that times out is never charged twice: the order id is the provider's
+> idempotency key.
 
 | Attempt | Longest wait |
 |--------:|-------------:|
@@ -483,6 +500,12 @@ Calls to the payment provider retry with **full jitter**, capped at 30 s
 - `src/auth/`: tokens
 - `tests/`: `uv run pytest -q`
 - `data/orders.csv`: a sample of last week's orders
+
+## Next
+
+- [x] Full jitter on the payment client
+- [x] Cap the backoff at 30 s
+- [ ] Read the cap from settings
 ''';
 
 const _pyproject = '''[project]
@@ -594,6 +617,18 @@ phone ──► Cloudflare ──► shop-api ──► Postgres
 
 Each order moves `new → paid → shipped`; a payment that times out is retried with
 full jitter and never charged twice (the provider's idempotency key is the order id).
+
+```mermaid
+stateDiagram-v2
+  [*] --> new
+  new --> paid: charge ok
+  paid --> shipped
+```
+
+> [!WARNING]
+> Never retry a `4xx` from the provider: only timeouts and `5xx`.
+
+Back to the [README](../README.md).
 ''';
 
 const _ordersCsv = '''order_id,created_at,customer,items,total_usd,status

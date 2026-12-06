@@ -1969,6 +1969,180 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'A closed session'**
   String get closedTabUnknown;
+
+  /// App bar button of the file viewer: shares the file itself through the system's share sheet.
+  ///
+  /// In en, this message translates to:
+  /// **'Share'**
+  String get viewerShare;
+
+  /// App bar button of the file viewer: shows a Markdown, JSON or table file as its plain text.
+  ///
+  /// In en, this message translates to:
+  /// **'Show source'**
+  String get viewerShowSource;
+
+  /// App bar button of the file viewer: back from the plain text to the formatted page, tree or table.
+  ///
+  /// In en, this message translates to:
+  /// **'Show formatted'**
+  String get viewerShowFormatted;
+
+  /// App bar toggle of the code viewer: long lines wrap onto the next line instead of scrolling sideways.
+  ///
+  /// In en, this message translates to:
+  /// **'Wrap lines'**
+  String get viewerWrapLines;
+
+  /// Title of the sheet a tap on the file viewer's title opens: the file's whole path, to copy.
+  ///
+  /// In en, this message translates to:
+  /// **'Full path'**
+  String get viewerFullPath;
+
+  /// Button of the full-path sheet: copies the file's path.
+  ///
+  /// In en, this message translates to:
+  /// **'Copy path'**
+  String get viewerCopyPath;
+
+  /// Said briefly after something of a file (its path, a code block, a value) was copied.
+  ///
+  /// In en, this message translates to:
+  /// **'Copied'**
+  String get viewerCopied;
+
+  /// Button on a code block of a Markdown file: copies the code.
+  ///
+  /// In en, this message translates to:
+  /// **'Copy code'**
+  String get viewerCopyCode;
+
+  /// Chip over a Mermaid block of a Markdown file, whose source is shown (the diagram is not drawn yet).
+  ///
+  /// In en, this message translates to:
+  /// **'Mermaid diagram'**
+  String get viewerDiagram;
+
+  /// Under a long file the viewer shows only the start of. shown and size are sizes such as '256 KB' and '1.2 MB'.
+  ///
+  /// In en, this message translates to:
+  /// **'Showing the first {shown} of {size}'**
+  String viewerTruncated(String shown, String size);
+
+  /// Button under a truncated file: reads more of it.
+  ///
+  /// In en, this message translates to:
+  /// **'Load more'**
+  String get viewerLoadMore;
+
+  /// Under a table of separated values when the file has more rows than shown.
+  ///
+  /// In en, this message translates to:
+  /// **'The first {count} rows'**
+  String viewerRowsCut(int count);
+
+  /// Title of the sheet that shows one row of a table, field by field.
+  ///
+  /// In en, this message translates to:
+  /// **'Row {number}'**
+  String viewerRowTitle(int number);
+
+  /// What a folded JSON object holds.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{1 key} other{{count} keys}}'**
+  String viewerJsonKeys(int count);
+
+  /// What a folded JSON array holds.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{1 item} other{{count} items}}'**
+  String viewerJsonItems(int count);
+
+  /// Above the plain text of a .json file that does not parse.
+  ///
+  /// In en, this message translates to:
+  /// **'This JSON could not be read: its source is shown'**
+  String get viewerNotJson;
+
+  /// Under a picture's name in the full-screen viewer: which picture of the folder it is.
+  ///
+  /// In en, this message translates to:
+  /// **'{index} of {count}'**
+  String viewerImageCount(int index, int count);
+
+  /// The main button for a file the phone does not show itself: the share sheet, to open it in another app.
+  ///
+  /// In en, this message translates to:
+  /// **'Open in…'**
+  String get viewerOpenIn;
+
+  /// Under the name and size of a PDF, video, web page or binary file in the viewer.
+  ///
+  /// In en, this message translates to:
+  /// **'Another app on this device opens it.'**
+  String get viewerOtherHint;
+
+  /// What a file the viewer does not draw is, before its size.
+  ///
+  /// In en, this message translates to:
+  /// **'{kind, select, pdf{PDF document} video{Video} audio{Audio} html{Web page} other{File}}'**
+  String viewerKind(String kind);
+
+  /// Title of the viewer's error state, by why the file could not be read.
+  ///
+  /// In en, this message translates to:
+  /// **'{problem, select, notFound{This file is not there anymore} outsideRoot{This file is outside the folders the box shares} restricted{The box never shows this file} tooLarge{This file is too large for the phone} folder{This is a folder} notText{This file is not text} unsupported{This box does not show files yet} unreachable{The box cannot be reached} other{The file could not be read}}'**
+  String viewerProblem(String problem);
+
+  /// Under the viewer's error title: what the person can do.
+  ///
+  /// In en, this message translates to:
+  /// **'{problem, select, restricted{Keys, logins and the box\'s own settings stay on the box.} unsupported{Update the box to open files from the app.} unreachable{Pull down to try again.} other{Pull down to try again.}}'**
+  String viewerProblemHint(String problem);
+
+  /// Button of the viewer's error state.
+  ///
+  /// In en, this message translates to:
+  /// **'Try again'**
+  String get viewerRetry;
+
+  /// Said briefly when the file could not be downloaded for the share sheet.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not share this file'**
+  String get viewerShareFailed;
+
+  /// In place of a picture that did not load.
+  ///
+  /// In en, this message translates to:
+  /// **'This picture could not be shown'**
+  String get viewerImageFailed;
+
+  /// Read by screen readers for a ticked item of a Markdown task list.
+  ///
+  /// In en, this message translates to:
+  /// **'done'**
+  String get viewerChecked;
+
+  /// Read by screen readers for an unticked item of a Markdown task list.
+  ///
+  /// In en, this message translates to:
+  /// **'to do'**
+  String get viewerUnchecked;
+
+  /// Title of a GitHub alert block in a Markdown file.
+  ///
+  /// In en, this message translates to:
+  /// **'{kind, select, note{Note} tip{Tip} important{Important} warning{Warning} caution{Caution} other{Note}}'**
+  String viewerAlert(String kind);
+
+  /// Read by screen readers while the viewer's placeholder shows.
+  ///
+  /// In en, this message translates to:
+  /// **'Loading the file'**
+  String get viewerLoading;
 }
 
 class _AppLocalizationsDelegate extends LocalizationsDelegate<AppLocalizations> {

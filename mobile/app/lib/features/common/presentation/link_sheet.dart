@@ -27,7 +27,7 @@ Future<void> tapLink(BuildContext context, TerminalLink link, {String? cwd, Stri
     return;
   }
   final viewer = container.read(canViewFilesProvider) ? container.read(fileViewerProvider) : null;
-  if (viewer != null) return viewer(target);
+  if (viewer != null) return viewer(link.viewTarget(cwd: cwd));
   return showLinkSheet(context, link, cwd: cwd, agentId: agentId, anchor: anchor);
 }
 
@@ -83,7 +83,7 @@ Future<void> showLinkSheet(BuildContext context, TerminalLink link, {String? cwd
             if (viewer != null)
               _Action('link-open-viewer', l10n.linkOpenInViewer, (_) {
                 close();
-                viewer(target);
+                viewer(link.viewTarget(cwd: cwd));
               }),
             _Action('link-copy', l10n.linkCopyPath, (_) => unawaited(copy())),
             _Action('link-share', l10n.linkSharePath, share),

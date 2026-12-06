@@ -21,7 +21,9 @@ dependencies:
   go_router: 18.1.4
   intl: 0.20.3 # the version flutter_localizations pins
   local_auth: 3.0.2 # step-up before a risky command: the platform biometric or PIN (sysop-first-design §11)
+  markdown: 7.3.1 # the file viewer: Markdown parsed to an AST the app draws as native widgets (features/files)
   material_ui: 1.11.1
+  re_highlight: 0.0.3 # the file viewer: code highlighting, split into lines the app draws (features/files)
   record: 7.2.0 # Speak: the microphone as a 16 kHz mono PCM stream, native and web (the app makes the WAV)
   share_plus: 13.3.1 # a link of the terminal shared through the system's share sheet (common/application/link_actions.dart)
   swarmbox_client:

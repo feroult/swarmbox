@@ -1339,4 +1339,145 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get closedTabUnknown => 'A closed session';
+
+  @override
+  String get viewerShare => 'Share';
+
+  @override
+  String get viewerShowSource => 'Show source';
+
+  @override
+  String get viewerShowFormatted => 'Show formatted';
+
+  @override
+  String get viewerWrapLines => 'Wrap lines';
+
+  @override
+  String get viewerFullPath => 'Full path';
+
+  @override
+  String get viewerCopyPath => 'Copy path';
+
+  @override
+  String get viewerCopied => 'Copied';
+
+  @override
+  String get viewerCopyCode => 'Copy code';
+
+  @override
+  String get viewerDiagram => 'Mermaid diagram';
+
+  @override
+  String viewerTruncated(String shown, String size) {
+    return 'Showing the first $shown of $size';
+  }
+
+  @override
+  String get viewerLoadMore => 'Load more';
+
+  @override
+  String viewerRowsCut(int count) {
+    return 'The first $count rows';
+  }
+
+  @override
+  String viewerRowTitle(int number) {
+    return 'Row $number';
+  }
+
+  @override
+  String viewerJsonKeys(int count) {
+    String _temp0 = intl.Intl.pluralLogic(count, locale: localeName, other: '$count keys', one: '1 key');
+    return '$_temp0';
+  }
+
+  @override
+  String viewerJsonItems(int count) {
+    String _temp0 = intl.Intl.pluralLogic(count, locale: localeName, other: '$count items', one: '1 item');
+    return '$_temp0';
+  }
+
+  @override
+  String get viewerNotJson => 'This JSON could not be read: its source is shown';
+
+  @override
+  String viewerImageCount(int index, int count) {
+    return '$index of $count';
+  }
+
+  @override
+  String get viewerOpenIn => 'Open in…';
+
+  @override
+  String get viewerOtherHint => 'Another app on this device opens it.';
+
+  @override
+  String viewerKind(String kind) {
+    String _temp0 = intl.Intl.selectLogic(kind, {
+      'pdf': 'PDF document',
+      'video': 'Video',
+      'audio': 'Audio',
+      'html': 'Web page',
+      'other': 'File',
+    });
+    return '$_temp0';
+  }
+
+  @override
+  String viewerProblem(String problem) {
+    String _temp0 = intl.Intl.selectLogic(problem, {
+      'notFound': 'This file is not there anymore',
+      'outsideRoot': 'This file is outside the folders the box shares',
+      'restricted': 'The box never shows this file',
+      'tooLarge': 'This file is too large for the phone',
+      'folder': 'This is a folder',
+      'notText': 'This file is not text',
+      'unsupported': 'This box does not show files yet',
+      'unreachable': 'The box cannot be reached',
+      'other': 'The file could not be read',
+    });
+    return '$_temp0';
+  }
+
+  @override
+  String viewerProblemHint(String problem) {
+    String _temp0 = intl.Intl.selectLogic(problem, {
+      'restricted': 'Keys, logins and the box\'s own settings stay on the box.',
+      'unsupported': 'Update the box to open files from the app.',
+      'unreachable': 'Pull down to try again.',
+      'other': 'Pull down to try again.',
+    });
+    return '$_temp0';
+  }
+
+  @override
+  String get viewerRetry => 'Try again';
+
+  @override
+  String get viewerShareFailed => 'Could not share this file';
+
+  @override
+  String get viewerImageFailed => 'This picture could not be shown';
+
+  @override
+  String get viewerChecked => 'done';
+
+  @override
+  String get viewerUnchecked => 'to do';
+
+  @override
+  String viewerAlert(String kind) {
+    String _temp0 = intl.Intl.selectLogic(kind, {
+      'note': 'Note',
+      'tip': 'Tip',
+      'important': 'Important',
+      'warning': 'Warning',
+      'caution': 'Caution',
+      'other': 'Note',
+    });
+    return '$_temp0';
+  }
+
+  @override
+  String get viewerLoading => 'Loading the file';
 }
