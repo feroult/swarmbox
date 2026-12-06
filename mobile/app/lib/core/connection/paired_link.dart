@@ -427,6 +427,27 @@ class PairedLink implements BoxLink {
   }
 
   @override
+  Stream<TerminalSignal>? terminal(String agentId) {
+    if (!capabilities.contains('terminal.stream')) return null;
+    TerminalSocket? socket;
+    StreamSubscription<TerminalSignal>? signals;
+    late final StreamController<TerminalSignal> out;
+    out = StreamController<TerminalSignal>(
+      onListen: () {
+        final s = socket = TerminalSocket(_pairing.base, agentId, headers: _headers);
+        signals = s.signals.listen(out.add);
+        s.start();
+      },
+      onCancel: () async {
+        await signals?.cancel();
+        await socket?.close();
+        await out.close();
+      },
+    );
+    return out.stream;
+  }
+
+  @override
   Future<AgentScreen?> screen(String agentId, {int? lines, String? since}) =>
       _command(() => _session.screen(agentId, lines: lines, since: since));
 

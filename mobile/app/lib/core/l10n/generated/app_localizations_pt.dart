@@ -4279,4 +4279,7 @@ class AppLocalizationsPt extends AppLocalizations {
 
   @override
   String get demoStoryEndStay => 'Continuar explorando';
+
+  @override
+  String get terminalLiveJump => 'Voltar ao vivo';
 }

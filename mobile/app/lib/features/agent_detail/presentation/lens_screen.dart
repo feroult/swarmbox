@@ -121,7 +121,7 @@ class _LensScreenState extends ConsumerState<LensScreen> {
 
     // A shell is its terminal: it opens straight into it, full screen.
     if (lens.card.isShell) {
-      return TerminalScreen(agentId: widget.agentId);
+      return TerminalScreen(key: ValueKey(widget.agentId), agentId: widget.agentId);
     }
 
     final card = lens.card;

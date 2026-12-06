@@ -35,6 +35,8 @@ dependencies:
     path: ../packages/swarmbox_fake
   swarmbox_protocol:
     path: ../packages/swarmbox_protocol
+  swarmbox_terminal:
+    path: ../packages/swarmbox_terminal
   swarmbox_ui:
     path: ../packages/swarmbox_ui
   url_launcher: 6.3.3 # a link of the terminal opened in the in-app browser view or outside (link_actions.dart)
