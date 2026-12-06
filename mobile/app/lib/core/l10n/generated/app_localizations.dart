@@ -2198,12 +2198,6 @@ abstract class AppLocalizations {
   /// **'{range, select, day{Last 24 hours} week{Last 7 days} month{Last 30 days} other{All time}}'**
   String usageRangeLong(String range);
 
-  /// Segment of Usage's switch: count in US dollars.
-  ///
-  /// In en, this message translates to:
-  /// **'\$'**
-  String get usageMeasureCost;
-
   /// Segment of Usage's switch: count in tokens.
   ///
   /// In en, this message translates to:
@@ -5455,6 +5449,42 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'This comes back by itself: you can leave this screen.'**
   String get adminRestartNote;
+
+  /// Usage on a box where no agent has used a model yet: title.
+  ///
+  /// In en, this message translates to:
+  /// **'No usage yet'**
+  String get usageNeverTitle;
+
+  /// Usage on a box where no agent has used a model yet: what counts, under the title.
+  ///
+  /// In en, this message translates to:
+  /// **'Every request an agent makes to a model counts here, in tokens and in dollars at list prices.'**
+  String get usageNeverBody;
+
+  /// Usage, while a finger is on the bar still counting: what it covers, in place of its date. size is hour, day or week.
+  ///
+  /// In en, this message translates to:
+  /// **'{size, select, hour{This hour so far} week{This week so far} other{Today so far}}'**
+  String usageSoFar(String size);
+
+  /// Usage chart: the tick under the bar still counting. size is hour, day or week.
+  ///
+  /// In en, this message translates to:
+  /// **'{size, select, hour{Now} week{This week} other{Today}}'**
+  String usageTickNow(String size);
+
+  /// Usage chart, for a screen reader: the value of the line at the top of the plot ($50).
+  ///
+  /// In en, this message translates to:
+  /// **'Top line, {value}'**
+  String usageChartScale(String value);
+
+  /// Usage hero number, for a screen reader: what a tap on it switches to. measure is tokens or cost.
+  ///
+  /// In en, this message translates to:
+  /// **'{measure, select, tokens{Count in tokens} other{Count in dollars}}'**
+  String usageMeasureHint(String measure);
 }
 
 class _AppLocalizationsDelegate extends LocalizationsDelegate<AppLocalizations> {

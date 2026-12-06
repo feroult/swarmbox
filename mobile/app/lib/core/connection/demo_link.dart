@@ -32,7 +32,7 @@ class DemoLink implements BoxLink {
     }
   }
 
-  /// The demo box for [mode]: [DemoMode.empty] has no tabs, no worktrees, nothing parked and no previews;
+  /// The demo box for [mode]: [DemoMode.empty] has no tabs, no worktrees, nothing parked, no previews and no usage;
   /// [DemoMode.offline] starts lost.
   factory DemoLink.mode(DemoMode mode, {Duration? beat, DateTime Function()? clock}) {
     final design = FakeBox.design(clock: clock);
@@ -48,9 +48,11 @@ class DemoLink implements BoxLink {
       sysop: design.snapshot.sysop?.copyWith(state: SysopState.idle, sentence: '', queueLen: 0, goals: const []),
     );
     return DemoLink(
-      box: FakeBox(snapshot: empty, meta: design.meta, clock: clock),
-      beat: beat,
-    )..box.hasPreviews = false;
+        box: FakeBox(snapshot: empty, meta: design.meta, clock: clock),
+        beat: beat,
+      )
+      ..box.hasPreviews = false
+      ..box.hasUsage = false;
   }
 
   /// The fake box behind the link: tests script it directly.

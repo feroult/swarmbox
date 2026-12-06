@@ -1495,9 +1495,6 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
-  String get usageMeasureCost => '\$';
-
-  @override
   String get usageMeasureTokens => 'Tokens';
 
   @override
@@ -3774,4 +3771,38 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get adminRestartNote => 'This comes back by itself: you can leave this screen.';
+
+  @override
+  String get usageNeverTitle => 'No usage yet';
+
+  @override
+  String get usageNeverBody =>
+      'Every request an agent makes to a model counts here, in tokens and in dollars at list prices.';
+
+  @override
+  String usageSoFar(String size) {
+    String _temp0 = intl.Intl.selectLogic(size, {
+      'hour': 'This hour so far',
+      'week': 'This week so far',
+      'other': 'Today so far',
+    });
+    return '$_temp0';
+  }
+
+  @override
+  String usageTickNow(String size) {
+    String _temp0 = intl.Intl.selectLogic(size, {'hour': 'Now', 'week': 'This week', 'other': 'Today'});
+    return '$_temp0';
+  }
+
+  @override
+  String usageChartScale(String value) {
+    return 'Top line, $value';
+  }
+
+  @override
+  String usageMeasureHint(String measure) {
+    String _temp0 = intl.Intl.selectLogic(measure, {'tokens': 'Count in tokens', 'other': 'Count in dollars'});
+    return '$_temp0';
+  }
 }

@@ -28,6 +28,7 @@ class UsageSummary {
     required this.cache,
     required this.pricesAsOf,
     required this.truncated,
+    this.ever = true,
   });
 
   final UsageRange range;
@@ -55,6 +56,10 @@ class UsageSummary {
   /// The box cut a list or the series; the totals still count everything.
   final bool truncated;
 
+  /// Whether the box ever recorded usage (its ledger has a first record): an empty range then means a quiet one, and
+  /// none means nothing has run yet.
+  final bool ever;
+
   bool get isEmpty => cost == 0 && tokens == 0;
 
   /// The agent with [id], or null.
@@ -68,9 +73,18 @@ class UsageSummary {
 
 /// One bucket: its start (local time) and what each agent spent in it.
 class UsageBar {
-  const UsageBar({required this.start, required this.cost, required this.tokens, this.byAgent = const {}});
+  const UsageBar({
+    required this.start,
+    required this.cost,
+    required this.tokens,
+    this.byAgent = const {},
+    this.partial = false,
+  });
 
   final DateTime start;
+
+  /// The bucket the box's clock is in (today, this hour): what it counts so far, not a whole bar.
+  final bool partial;
   final double cost;
   final int tokens;
 

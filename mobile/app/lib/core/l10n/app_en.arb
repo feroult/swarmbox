@@ -2132,10 +2132,6 @@
       }
     }
   },
-  "usageMeasureCost": "$",
-  "@usageMeasureCost": {
-    "description": "Segment of Usage's switch: count in US dollars."
-  },
   "usageMeasureTokens": "Tokens",
   "@usageMeasureTokens": {
     "description": "Segment of Usage's switch: count in tokens."
@@ -4247,5 +4243,17 @@
   "adminRestartBack": "The box is back",
   "@adminRestartBack": {"description": "Restart screen: it answers again."},
   "adminRestartNote": "This comes back by itself: you can leave this screen.",
-  "@adminRestartNote": {"description": "Restart screen: under the state."}
+  "@adminRestartNote": {"description": "Restart screen: under the state."},
+  "usageNeverTitle": "No usage yet",
+  "@usageNeverTitle": {"description": "Usage on a box where no agent has used a model yet: title."},
+  "usageNeverBody": "Every request an agent makes to a model counts here, in tokens and in dollars at list prices.",
+  "@usageNeverBody": {"description": "Usage on a box where no agent has used a model yet: what counts, under the title."},
+  "usageSoFar": "{size, select, hour{This hour so far} week{This week so far} other{Today so far}}",
+  "@usageSoFar": {"description": "Usage, while a finger is on the bar still counting: what it covers, in place of its date. size is hour, day or week.", "placeholders": {"size": {"type": "String"}}},
+  "usageTickNow": "{size, select, hour{Now} week{This week} other{Today}}",
+  "@usageTickNow": {"description": "Usage chart: the tick under the bar still counting. size is hour, day or week.", "placeholders": {"size": {"type": "String"}}},
+  "usageChartScale": "Top line, {value}",
+  "@usageChartScale": {"description": "Usage chart, for a screen reader: the value of the line at the top of the plot ($50).", "placeholders": {"value": {"type": "String"}}},
+  "usageMeasureHint": "{measure, select, tokens{Count in tokens} other{Count in dollars}}",
+  "@usageMeasureHint": {"description": "Usage hero number, for a screen reader: what a tap on it switches to. measure is tokens or cost.", "placeholders": {"measure": {"type": "String"}}}
 }
