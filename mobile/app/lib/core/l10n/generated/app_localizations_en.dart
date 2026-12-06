@@ -4257,5 +4257,91 @@ class AppLocalizationsEn extends AppLocalizations {
   String get shortSideSysopCollapse => 'Show less';
 
   @override
+  String get searchPlaceholder => 'Agents, repos, files, actions';
+
+  @override
+  String get searchTitle => 'Search';
+
+  @override
+  String get searchCancel => 'Cancel';
+
+  @override
+  String get searchClear => 'Clear search';
+
+  @override
+  String searchNoResults(String query) {
+    return 'Nothing matches \"$query\".';
+  }
+
+  @override
+  String get searchNoResultsHint =>
+      'Try the name of an agent, a repository or a file, or an action such as Previews or Usage.';
+
+  @override
+  String get searchSectionRecent => 'RECENT';
+
+  @override
+  String get searchSectionAgents => 'AGENTS';
+
+  @override
+  String get searchSectionShells => 'SHELLS';
+
+  @override
+  String get searchSectionParked => 'PARKED';
+
+  @override
+  String get searchSectionRepos => 'REPOSITORIES';
+
+  @override
+  String get searchSectionFiles => 'FILES';
+
+  @override
+  String get searchSectionActions => 'ACTIONS';
+
+  @override
+  String searchNewAgentIn(String repo) {
+    return 'New agent in $repo';
+  }
+
+  @override
+  String get searchActionNewSession => 'New session';
+
+  @override
+  String get searchActionNewSessionSub => 'Open a new agent or shell';
+
+  @override
+  String get searchActionPreviews => 'Previews';
+
+  @override
+  String get searchActionPreviewsSub => 'Dev servers running on the box';
+
+  @override
+  String get searchActionUsage => 'Usage';
+
+  @override
+  String get searchActionUsageSub => 'Tokens and spend by agent or model';
+
+  @override
+  String get searchActionNewConversation => 'New conversation';
+
+  @override
+  String get searchActionNewConversationSub => 'Reset the Sysop conversation';
+
+  @override
+  String get searchActionStopSysop => 'Stop the sysop';
+
+  @override
+  String get searchActionStopSysopSub => 'End the Sysop\'s current turn';
+
+  @override
+  String get quickActionNewSession => 'New session';
+
+  @override
+  String get quickActionSpeak => 'Speak to the sysop';
+
+  @override
+  String get quickActionInbox => 'Inbox';
+
+  @override
   String get edgeFadeScrollsSideways => 'Scrolls sideways';
 }

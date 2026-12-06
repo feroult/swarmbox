@@ -6170,6 +6170,168 @@ abstract class AppLocalizations {
   /// **'Show less'**
   String get shortSideSysopCollapse;
 
+  /// Placeholder text inside the home pull-down search bar and the search screen field.
+  ///
+  /// In en, this message translates to:
+  /// **'Agents, repos, files, actions'**
+  String get searchPlaceholder;
+
+  /// Accessibility label and title for the search screen.
+  ///
+  /// In en, this message translates to:
+  /// **'Search'**
+  String get searchTitle;
+
+  /// iOS-style Cancel button beside the search bar on the search screen.
+  ///
+  /// In en, this message translates to:
+  /// **'Cancel'**
+  String get searchCancel;
+
+  /// Tooltip and accessibility label for the button that clears the search query.
+  ///
+  /// In en, this message translates to:
+  /// **'Clear search'**
+  String get searchClear;
+
+  /// Empty state title when no agents, repos, or actions match the search query.
+  ///
+  /// In en, this message translates to:
+  /// **'Nothing matches \"{query}\".'**
+  String searchNoResults(String query);
+
+  /// Empty state subtitle under searchNoResults.
+  ///
+  /// In en, this message translates to:
+  /// **'Try the name of an agent, a repository or a file, or an action such as Previews or Usage.'**
+  String get searchNoResultsHint;
+
+  /// Section header on the search screen for recently opened items before a query is typed.
+  ///
+  /// In en, this message translates to:
+  /// **'RECENT'**
+  String get searchSectionRecent;
+
+  /// Section header on the search screen for active agents.
+  ///
+  /// In en, this message translates to:
+  /// **'AGENTS'**
+  String get searchSectionAgents;
+
+  /// Section header on the search screen for shell sessions.
+  ///
+  /// In en, this message translates to:
+  /// **'SHELLS'**
+  String get searchSectionShells;
+
+  /// Section header on the search screen for parked sessions.
+  ///
+  /// In en, this message translates to:
+  /// **'PARKED'**
+  String get searchSectionParked;
+
+  /// Section header on the search screen for repositories (New agent here).
+  ///
+  /// In en, this message translates to:
+  /// **'REPOSITORIES'**
+  String get searchSectionRepos;
+
+  /// Section header on the search screen for the files and folders at the top of each repository, found by name.
+  ///
+  /// In en, this message translates to:
+  /// **'FILES'**
+  String get searchSectionFiles;
+
+  /// Section header on the search screen for built-in app actions.
+  ///
+  /// In en, this message translates to:
+  /// **'ACTIONS'**
+  String get searchSectionActions;
+
+  /// Search result row title to open a new agent in a repository.
+  ///
+  /// In en, this message translates to:
+  /// **'New agent in {repo}'**
+  String searchNewAgentIn(String repo);
+
+  /// Search action row title to open the New session sheet.
+  ///
+  /// In en, this message translates to:
+  /// **'New session'**
+  String get searchActionNewSession;
+
+  /// Search action row subtitle for New session.
+  ///
+  /// In en, this message translates to:
+  /// **'Open a new agent or shell'**
+  String get searchActionNewSessionSub;
+
+  /// Search action row title to open Previews.
+  ///
+  /// In en, this message translates to:
+  /// **'Previews'**
+  String get searchActionPreviews;
+
+  /// Search action row subtitle for Previews.
+  ///
+  /// In en, this message translates to:
+  /// **'Dev servers running on the box'**
+  String get searchActionPreviewsSub;
+
+  /// Search action row title to open Usage.
+  ///
+  /// In en, this message translates to:
+  /// **'Usage'**
+  String get searchActionUsage;
+
+  /// Search action row subtitle for Usage.
+  ///
+  /// In en, this message translates to:
+  /// **'Tokens and spend by agent or model'**
+  String get searchActionUsageSub;
+
+  /// Search action row title to reset the Sysop conversation.
+  ///
+  /// In en, this message translates to:
+  /// **'New conversation'**
+  String get searchActionNewConversation;
+
+  /// Search action row subtitle for New conversation.
+  ///
+  /// In en, this message translates to:
+  /// **'Reset the Sysop conversation'**
+  String get searchActionNewConversationSub;
+
+  /// Search action row title to stop the Sysop's current turn.
+  ///
+  /// In en, this message translates to:
+  /// **'Stop the sysop'**
+  String get searchActionStopSysop;
+
+  /// Search action row subtitle for Stop the sysop.
+  ///
+  /// In en, this message translates to:
+  /// **'End the Sysop\'s current turn'**
+  String get searchActionStopSysopSub;
+
+  /// Home screen app icon quick action label to open the New session sheet.
+  ///
+  /// In en, this message translates to:
+  /// **'New session'**
+  String get quickActionNewSession;
+
+  /// Home screen app icon quick action label to speak to the Sysop.
+  ///
+  /// In en, this message translates to:
+  /// **'Speak to the sysop'**
+  String get quickActionSpeak;
+
+  /// Home screen app icon quick action label to open the Inbox.
+  ///
+  /// In en, this message translates to:
+  /// **'Inbox'**
+  String get quickActionInbox;
+
   /// Screen-reader hint of a wide code block or table that is wider than the screen: it scrolls left and right.
   ///
   /// In en, this message translates to:

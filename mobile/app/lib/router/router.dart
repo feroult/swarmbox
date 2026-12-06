@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
@@ -22,6 +24,9 @@ import '../features/hub/presentation/box_hub_screen.dart';
 import '../features/onboarding/presentation/welcome_screen.dart';
 import '../features/pairing/presentation/connect_screen.dart';
 import '../features/previews/presentation/previews_screen.dart';
+import '../features/search/application/quick_actions_controller.dart';
+import '../features/search/domain/quick_action.dart';
+import '../features/search/presentation/search_screen.dart';
 import '../features/settings/domain/box_settings_info.dart';
 import '../features/settings/presentation/autonomy_screen.dart';
 import '../features/settings/presentation/box_setting_screen.dart';
@@ -55,6 +60,14 @@ final routerProvider = Provider<GoRouter>((ref) {
         routes: [
           GoRoute(
             path: Routes.sysop,
+            // `/?action=new_session|speak|inbox`: an app icon quick action (or the walk's link to one), done by home
+            // once it shows the box; the address goes back to plain home.
+            redirect: (context, state) {
+              final action = parseQuickActionType(state.uri.queryParameters['action']);
+              if (action == null) return null;
+              scheduleMicrotask(() => ref.read(pendingQuickActionProvider.notifier).set(action));
+              return Routes.sysop;
+            },
             builder: (context, state) => const PaneHome(),
             routes: [
               GoRoute(
@@ -228,6 +241,13 @@ final routerProvider = Provider<GoRouter>((ref) {
               GoRoute(
                 path: Routes.adminRestart.substring(1),
                 builder: (context, state) => const ScreenAnchor(ScreenIds.adminRestart, child: RestartScreen()),
+              ),
+              GoRoute(
+                path: Routes.search.substring(1),
+                builder: (context, state) => ScreenAnchor(
+                  ScreenIds.search,
+                  child: SearchScreen(initialQuery: state.uri.queryParameters['q'] ?? ''),
+                ),
               ),
               GoRoute(
                 path: Routes.diagramPath.substring(1),

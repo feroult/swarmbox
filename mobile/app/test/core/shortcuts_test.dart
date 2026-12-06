@@ -104,6 +104,11 @@ void main() {
     await pumpDemoApp(tester);
     await _chord(tester, LogicalKeyboardKey.comma);
     await _chord(tester, LogicalKeyboardKey.keyK);
+    expect(_at(tester), Routes.search, reason: "home's own search, from anywhere");
+    await _key(tester, LogicalKeyboardKey.escape);
+    _container(tester).read(searchShortcutProvider.notifier).set(null);
+    await _chord(tester, LogicalKeyboardKey.comma);
+    await _chord(tester, LogicalKeyboardKey.keyK);
     expect(_at(tester), Routes.settings);
     var searched = 0;
     _container(tester).read(searchShortcutProvider.notifier).set(() => searched++);
@@ -142,7 +147,7 @@ void main() {
     await pumpDemoApp(tester);
     await _chord(tester, LogicalKeyboardKey.slash);
     expect(find.byKey(const Key('shortcuts-sheet')), findsOneWidget);
-    expect(find.byKey(const Key('shortcut-search')), findsNothing); // no search to go to yet
+    expect(find.byKey(const Key('shortcut-search')), findsOneWidget); // home's search registered itself
     await _key(tester, LogicalKeyboardKey.escape);
     _router(tester).go(Routes.settings);
     await tester.pumpAndSettle();
