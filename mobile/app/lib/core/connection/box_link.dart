@@ -170,6 +170,9 @@ abstract interface class BoxLink {
   /// Live `sysop.notify` events routed by the attention engine (1.6).
   Stream<SysopNotification> get notifications;
 
+  /// Live activity pulses of working tabs (`agent.pulse`, 1.6): what a tab does this second, never journalled.
+  Stream<AgentPulseFrame> get pulses;
+
   /// Structured N4 micro-briefing (`GET /m/v1/briefing`), or null when unsupported (1.6).
   Future<Briefing?> getBriefing({Seq? since});
 

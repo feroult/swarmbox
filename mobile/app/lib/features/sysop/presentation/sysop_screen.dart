@@ -15,6 +15,7 @@ import '../../agents/domain/agent_card.dart';
 import '../../agents/domain/sessions.dart';
 import '../../agents/presentation/agent_actions.dart';
 import '../../agents/presentation/agent_words.dart';
+import '../../agents/presentation/card_status.dart';
 import '../../agents/presentation/repo_sheet.dart';
 import '../../pairing/presentation/connect_screen.dart';
 import '../application/summary_notes.dart';
@@ -57,6 +58,13 @@ class _SysopScreenState extends ConsumerState<SysopScreen> {
             ),
           );
       }
+    });
+    // A tab that comes to need you (blocked, failed) while the app is in front: a notification-style haptic.
+    ref.listen<Sessions?>(sessionsProvider, (prev, next) {
+      if (prev == null || next == null) return;
+      if (next.needingYou.difference(prev.needingYou).isEmpty) return;
+      if (WidgetsBinding.instance.lifecycleState != AppLifecycleState.resumed) return;
+      unawaited(needsYouHaptic());
     });
     final home = ref.watch(sysopHomeProvider);
     if (home == null) {
@@ -580,40 +588,56 @@ class _RepoGroupSection extends ConsumerWidget {
             const SizedBox(height: 8),
           ],
           for (final w in group.worktrees) ...[
-            Container(
-              // No vertical padding: Merge's 48 px tap target fills the line, as tall as before.
-              padding: const EdgeInsets.symmetric(horizontal: 12),
-              decoration: BoxDecoration(
-                borderRadius: BorderRadius.circular(12),
-                border: Border.all(color: c.separatorStrong),
-              ),
-              child: Row(
-                children: [
-                  SbIcon('branch-sm', size: 12, color: c.textDim),
-                  const SizedBox(width: 8),
-                  Expanded(
-                    child: Text(
-                      l10n.worktreeWaits(w.branch, w.base, w.ahead),
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: SbTheme.mono(fontSize: 11, color: c.textMuted),
+            RepaintBoundary(
+              child: Container(
+                // No vertical padding: Merge's 48 px tap target fills the line, as tall as before.
+                padding: const EdgeInsets.symmetric(horizontal: 12),
+                decoration: BoxDecoration(
+                  borderRadius: BorderRadius.circular(12),
+                  border: Border.all(color: c.separatorStrong),
+                ),
+                child: Row(
+                  children: [
+                    SbIcon('branch-sm', size: 12, color: c.textDim),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Text(
+                        w.work == null
+                            ? l10n.worktreeWaits(w.branch, w.base, w.ahead)
+                            : l10n.branchToBase(w.branch, w.base),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: SbTheme.mono(fontSize: 11, color: c.textMuted),
+                      ),
                     ),
-                  ),
-                  const SizedBox(width: 8),
-                  TextButton(
-                    key: Key('merge-${w.worktreeId}'),
-                    onPressed: () => onMergeWorktree(w),
-                    style: TextButton.styleFrom(
-                      minimumSize: const Size(0, 32),
-                      tapTargetSize: MaterialTapTargetSize.padded,
-                      padding: const EdgeInsets.symmetric(horizontal: 12),
-                      backgroundColor: c.accentBg,
-                      foregroundColor: c.accent,
-                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+                    // Where its work stands, with an icon and a word (the work axis).
+                    if (w.work case final work?) ...[
+                      const SizedBox(width: 8),
+                      ConstrainedBox(
+                        constraints: BoxConstraints(maxWidth: MediaQuery.sizeOf(context).width / 3),
+                        child: CardStateChip(
+                          key: Key('work-${w.worktreeId}'),
+                          state: work.stateIcon,
+                          text: work.text(context),
+                        ),
+                      ),
+                    ],
+                    const SizedBox(width: 8),
+                    TextButton(
+                      key: Key('merge-${w.worktreeId}'),
+                      onPressed: () => onMergeWorktree(w),
+                      style: TextButton.styleFrom(
+                        minimumSize: const Size(0, 32),
+                        tapTargetSize: MaterialTapTargetSize.padded,
+                        padding: const EdgeInsets.symmetric(horizontal: 12),
+                        backgroundColor: c.accentBg,
+                        foregroundColor: c.accent,
+                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+                      ),
+                      child: Text(l10n.merge, style: SbTheme.sans(fontSize: 12, fontWeight: FontWeight.w600)),
                     ),
-                    child: Text(l10n.merge, style: SbTheme.sans(fontSize: 12, fontWeight: FontWeight.w600)),
-                  ),
-                ],
+                  ],
+                ),
               ),
             ),
             const SizedBox(height: 8),
@@ -678,13 +702,11 @@ class _AgentHomeRow extends StatelessWidget {
     final c = SbColors.of(context);
     final a = row.card;
     final blocked = a.status == AgentStatus.blocked;
-    final statusColor = switch (a.status) {
-      AgentStatus.working => c.accentBright,
-      AgentStatus.blocked => c.warning,
-      AgentStatus.done => c.success,
-      AgentStatus.error => c.danger,
-      AgentStatus.idle || AgentStatus.unknown => c.textDim,
-    };
+    final stuck = a.axis == AgentAxis.stuck;
+    final pulse = a.axis == AgentAxis.working ? a.pulse : null;
+    final next = a.nextStepText(context);
+    final background = a.backgroundText(context);
+    final work = a.work;
 
     final l10n = context.l10n;
     final cardBg = blocked ? Color.alphaBlend(c.warning.withValues(alpha: 0.08), c.background) : c.surfaceRaised;
@@ -693,135 +715,207 @@ class _AgentHomeRow extends StatelessWidget {
         : pointed
         ? c.accent.withValues(alpha: 0.45)
         : c.separator;
-    final showProgress = a.status == AgentStatus.working && a.progress != null;
+    final shownProgress = a.shownProgress;
+    final showProgress = a.status == AgentStatus.working && shownProgress != null;
 
-    return Semantics(
-      button: true,
-      label: a.semanticsLabel(context),
-      customSemanticsActions: {CustomSemanticsAction(label: l10n.pointAt): onPoint},
-      child: InkWell(
-        key: Key('home-agent-${a.agentId}'),
-        borderRadius: BorderRadius.circular(16),
-        onTap: onTap,
-        onLongPress: onLongPress,
-        child: Container(
-          constraints: const BoxConstraints(minHeight: 102),
-          decoration: BoxDecoration(
-            color: cardBg,
-            borderRadius: BorderRadius.circular(16),
-            border: Border.all(color: borderColor),
-          ),
-          clipBehavior: Clip.antiAlias,
-          child: Stack(
-            children: [
-              Padding(
-                padding: const EdgeInsets.all(12),
-                child: Row(
-                  crossAxisAlignment: CrossAxisAlignment.center,
-                  children: [
-                    SbSpriteWell(sprite: a.sprite, size: 44, dot: a.dot, ringColor: cardBg),
-                    const SizedBox(width: 12),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        mainAxisAlignment: MainAxisAlignment.center,
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Row(
-                            children: [
-                              // The title and its unread dot take what is left; the state stays at the right edge.
-                              Expanded(
-                                child: Row(
-                                  children: [
-                                    Flexible(
-                                      child: Text(
-                                        a.title,
-                                        maxLines: 1,
-                                        overflow: TextOverflow.ellipsis,
-                                        style: SbTheme.sans(
-                                          fontSize: 14.5,
-                                          height: 20 / 14.5,
-                                          fontWeight: FontWeight.w600,
-                                          color: c.text,
+    // Its own layer: a live pulse or progress repaints the card alone.
+    return RepaintBoundary(
+      child: Semantics(
+        button: true,
+        label: a.semanticsLabel(context),
+        // The card is one node to a screen reader: its next step and the stuck explanation are its actions.
+        customSemanticsActions: {
+          CustomSemanticsAction(label: l10n.pointAt): onPoint,
+          if (next != null) CustomSemanticsAction(label: next): onTap,
+          if (stuck) CustomSemanticsAction(label: l10n.cardStuckTitle): () => showStuckSheet(context, a, onOpen: onTap),
+        },
+        child: InkWell(
+          key: Key('home-agent-${a.agentId}'),
+          borderRadius: BorderRadius.circular(16),
+          onTap: onTap,
+          onLongPress: onLongPress,
+          child: Container(
+            decoration: BoxDecoration(
+              color: cardBg,
+              borderRadius: BorderRadius.circular(16),
+              border: Border.all(color: borderColor),
+            ),
+            clipBehavior: Clip.antiAlias,
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                ConstrainedBox(
+                  constraints: const BoxConstraints(minHeight: 102),
+                  child: Stack(
+                    children: [
+                      Padding(
+                        padding: const EdgeInsets.all(12),
+                        child: Row(
+                          crossAxisAlignment: CrossAxisAlignment.center,
+                          children: [
+                            SbSpriteWell(sprite: a.sprite, size: 44, dot: a.dot, ringColor: cardBg),
+                            const SizedBox(width: 12),
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                mainAxisAlignment: MainAxisAlignment.center,
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  Row(
+                                    children: [
+                                      // The title and its unread dot take what is left; the state stays at the right edge.
+                                      Expanded(
+                                        child: Row(
+                                          children: [
+                                            Flexible(
+                                              child: Text(
+                                                a.title,
+                                                maxLines: 1,
+                                                overflow: TextOverflow.ellipsis,
+                                                style: SbTheme.sans(
+                                                  fontSize: 14.5,
+                                                  height: 20 / 14.5,
+                                                  fontWeight: FontWeight.w600,
+                                                  color: c.text,
+                                                ),
+                                              ),
+                                            ),
+                                            if (unread) ...[
+                                              const SizedBox(width: 6),
+                                              Container(
+                                                width: 7,
+                                                height: 7,
+                                                decoration: BoxDecoration(color: c.accent, shape: BoxShape.circle),
+                                              ),
+                                            ],
+                                          ],
                                         ),
                                       ),
-                                    ),
-                                    if (unread) ...[
-                                      const SizedBox(width: 6),
-                                      Container(
-                                        width: 7,
-                                        height: 7,
-                                        decoration: BoxDecoration(color: c.accent, shape: BoxShape.circle),
+                                      const SizedBox(width: 8),
+                                      // The agent axis: its icon and its word; stuck? explains itself in a sheet.
+                                      // At most a third of the screen: at large text its word ends in … before the title.
+                                      ConstrainedBox(
+                                        constraints: BoxConstraints(maxWidth: MediaQuery.sizeOf(context).width / 3),
+                                        child: CardStateChip(
+                                          key: Key('home-state-${a.agentId}'),
+                                          state: a.stateIcon,
+                                          text: a.statusText(context),
+                                          bold: true,
+                                          hint: stuck ? l10n.cardStuckHint : null,
+                                          onTap: stuck ? () => showStuckSheet(context, a, onOpen: onTap) : null,
+                                        ),
                                       ),
                                     ],
+                                  ),
+                                  const SizedBox(height: 4),
+                                  // While it works, what it does this second (its live pulse) slides in over its line.
+                                  AnimatedSwitcher(
+                                    duration: const Duration(milliseconds: 250),
+                                    switchInCurve: Curves.easeOut,
+                                    transitionBuilder: (child, animation) => FadeTransition(
+                                      opacity: animation,
+                                      child: SlideTransition(
+                                        position: Tween(
+                                          begin: const Offset(0, 0.3),
+                                          end: Offset.zero,
+                                        ).animate(animation),
+                                        child: child,
+                                      ),
+                                    ),
+                                    layoutBuilder: (current, previous) =>
+                                        Stack(alignment: Alignment.topLeft, children: [...previous, ?current]),
+                                    child: pulse != null
+                                        ? Text(
+                                            pulse.label,
+                                            key: ValueKey('pulse-${pulse.label}'),
+                                            maxLines: 1,
+                                            overflow: TextOverflow.ellipsis,
+                                            style: SbTheme.mono(fontSize: 12, height: 18 / 12, color: c.accentBright),
+                                          )
+                                        : Text(
+                                            row.detail,
+                                            key: const ValueKey('detail'),
+                                            maxLines: 2,
+                                            overflow: TextOverflow.ellipsis,
+                                            style: SbTheme.sans(fontSize: 12.5, height: 18 / 12.5, color: c.textMuted),
+                                          ),
+                                  ),
+                                  if (background != null || work != null) ...[
+                                    const SizedBox(height: 4),
+                                    Wrap(
+                                      spacing: 12,
+                                      runSpacing: 2,
+                                      children: [
+                                        if (background != null)
+                                          CardStateChip(state: SbState.background, text: background),
+                                        if (work != null)
+                                          CardStateChip(state: work.stateIcon, text: work.text(context)),
+                                      ],
+                                    ),
                                   ],
-                                ),
+                                  if (a.branch != null || row.context != null) ...[
+                                    const SizedBox(height: 4),
+                                    Row(
+                                      children: [
+                                        if (a.branch != null) ...[
+                                          SbIcon('branch-sm', size: 11, color: c.textDim),
+                                          const SizedBox(width: 4),
+                                          Expanded(
+                                            child: Text(
+                                              row.inWorktree && a.base != null
+                                                  ? l10n.branchToBase(a.branch!, a.base!)
+                                                  : a.branch!,
+                                              maxLines: 1,
+                                              overflow: TextOverflow.ellipsis,
+                                              style: SbTheme.mono(fontSize: 10.5, height: 14 / 10.5, color: c.textDim),
+                                            ),
+                                          ),
+                                        ] else
+                                          const Spacer(),
+                                        if (row.context != null) ...[
+                                          const SizedBox(width: 8),
+                                          _ContextBadge(contextMark: row.context!),
+                                        ],
+                                      ],
+                                    ),
+                                  ],
+                                ],
                               ),
-                              const SizedBox(width: 8),
-                              Text(
-                                a.statusText(context),
-                                style: SbTheme.mono(fontSize: 11, fontWeight: FontWeight.w600, color: statusColor),
+                            ),
+                          ],
+                        ),
+                      ),
+                      if (showProgress)
+                        Positioned(
+                          left: 0,
+                          right: 0,
+                          bottom: 0,
+                          height: 3,
+                          child: Stack(
+                            fit: StackFit.expand,
+                            children: [
+                              ColoredBox(color: c.surfaceHover),
+                              FractionallySizedBox(
+                                alignment: Alignment.centerLeft,
+                                widthFactor: (shownProgress.clamp(0, 100)) / 100,
+                                child: ColoredBox(color: SbSpriteWell.accentOf(a.sprite)),
                               ),
                             ],
                           ),
-                          const SizedBox(height: 4),
-                          Text(
-                            row.detail,
-                            maxLines: 2,
-                            overflow: TextOverflow.ellipsis,
-                            style: SbTheme.sans(fontSize: 12.5, height: 18 / 12.5, color: c.textMuted),
-                          ),
-                          if (a.branch != null || row.context != null) ...[
-                            const SizedBox(height: 4),
-                            Row(
-                              children: [
-                                if (a.branch != null) ...[
-                                  SbIcon('branch-sm', size: 11, color: c.textDim),
-                                  const SizedBox(width: 4),
-                                  Expanded(
-                                    child: Text(
-                                      row.inWorktree && a.base != null
-                                          ? l10n.branchToBase(a.branch!, a.base!)
-                                          : a.branch!,
-                                      maxLines: 1,
-                                      overflow: TextOverflow.ellipsis,
-                                      style: SbTheme.mono(fontSize: 10.5, height: 14 / 10.5, color: c.textDim),
-                                    ),
-                                  ),
-                                ] else
-                                  const Spacer(),
-                                if (row.context != null) ...[
-                                  const SizedBox(width: 8),
-                                  _ContextBadge(contextMark: row.context!),
-                                ],
-                              ],
-                            ),
-                          ],
-                        ],
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-              if (showProgress)
-                Positioned(
-                  left: 0,
-                  right: 0,
-                  bottom: 0,
-                  height: 3,
-                  child: Stack(
-                    fit: StackFit.expand,
-                    children: [
-                      ColoredBox(color: c.surfaceHover),
-                      FractionallySizedBox(
-                        alignment: Alignment.centerLeft,
-                        widthFactor: (a.progress!.clamp(0, 100)) / 100,
-                        child: ColoredBox(color: SbSpriteWell.accentOf(a.sprite)),
-                      ),
+                        ),
                     ],
                   ),
                 ),
-            ],
+                if (next != null)
+                  CardNextStep(
+                    key: Key('home-next-${a.agentId}'),
+                    text: next,
+                    tone: SbStateIcon.toneOf(c, a.nextStep == NextStep.resolve ? SbState.conflict : a.stateIcon),
+                    onTap: onTap,
+                  ),
+              ],
+            ),
           ),
         ),
       ),

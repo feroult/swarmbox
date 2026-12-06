@@ -240,7 +240,7 @@
       }
     }
   },
-  "lensState": "{status, select, working{Working} blocked{Blocked} done{Done} idle{Idle} error{Error} other{Unknown}}",
+  "lensState": "{status, select, starting{Starting} stuck{Stuck?} working{Working} blocked{Blocked} done{Done} idle{Idle} error{Error} other{Unknown}}",
   "@lensState": {
     "description": "The agent's state, large, at the top of its Lens.",
     "placeholders": {
@@ -2691,5 +2691,86 @@
         "type": "String"
       }
     }
+  },
+  "cardAxis": "{axis, select, starting{starting} working{working} blocked{blocked} error{error} stuck{stuck?} done{done} idle{idle} other{unknown}}",
+  "@cardAxis": {
+    "description": "What an agent is doing, in a word beside its icon on its card (the Studio's agent axis): starting (loading its environment), working, blocked on you, error, stuck (working but silent too long), done (its answer waits), idle.",
+    "placeholders": {
+      "axis": {
+        "type": "String",
+        "example": "working"
+      }
+    }
+  },
+  "cardWorkingProgress": "working {progress}%",
+  "@cardWorkingProgress": {
+    "description": "An agent's card while it works and says how far it is.",
+    "placeholders": {
+      "progress": {
+        "type": "int"
+      }
+    }
+  },
+  "cardBackground": "{n, plural, =1{1 in background} other{{n} in background}}",
+  "@cardBackground": {
+    "description": "Beside an idle agent whose last turn left jobs running (a dev server): how many.",
+    "placeholders": {
+      "n": {
+        "type": "int"
+      }
+    }
+  },
+  "cardWork": "{kind, select, changed{{n} uncommitted} unmerged{{n} to merge} conflict{conflict} merged{in {base}} other{}}",
+  "@cardWork": {
+    "description": "Where the work of a worktree stands, beside its icon (the Studio's work axis): files not committed, commits not merged into its base, a conflict with its base, everything already in its base.",
+    "placeholders": {
+      "kind": {
+        "type": "String",
+        "example": "changed"
+      },
+      "n": {
+        "type": "int",
+        "example": "3"
+      },
+      "base": {
+        "type": "String",
+        "example": "main"
+      }
+    }
+  },
+  "cardNext": "{step, select, answer{Answer it} readError{Read the error} readAnswer{Read the answer} resolve{Resolve the conflicts} other{Open it}}",
+  "@cardNext": {
+    "description": "The one next step under a card that needs you; a tap does it (opens the dialog, the answer, the conflict).",
+    "placeholders": {
+      "step": {
+        "type": "String",
+        "example": "answer"
+      }
+    }
+  },
+  "cardNextHint": "Next step",
+  "@cardNextHint": {
+    "description": "Screen reader hint of a card's next-step line."
+  },
+  "cardStuckTitle": "Possibly stuck",
+  "@cardStuckTitle": {
+    "description": "Title of the sheet a tap on a card's 'stuck?' chip opens."
+  },
+  "cardStuckBody": "It is working, but has said nothing and shown no activity for {minutes} min. Nothing is done automatically: open it to see what it is doing.",
+  "@cardStuckBody": {
+    "description": "Body of the stuck sheet: why the card says 'stuck?'.",
+    "placeholders": {
+      "minutes": {
+        "type": "int"
+      }
+    }
+  },
+  "cardStuckOpen": "Check on it",
+  "@cardStuckOpen": {
+    "description": "The stuck sheet's button: opens the agent."
+  },
+  "cardStuckHint": "Explains why",
+  "@cardStuckHint": {
+    "description": "Screen reader hint of the 'stuck?' chip: a tap explains it."
   }
 }
