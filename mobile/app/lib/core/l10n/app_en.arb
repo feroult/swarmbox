@@ -2707,5 +2707,112 @@
   "feedbackHapticsNone": "This device has no haptics.",
   "@feedbackHapticsNone": {
     "description": "Settings: under the haptics switch, on a device that cannot vibrate (the web)."
+  },
+  "notifSection": "NOTIFICATIONS",
+  "@notifSection": {
+    "description": "Settings: the section for local notifications and the app icon badge."
+  },
+  "notifEnable": "Allow notifications",
+  "@notifEnable": {
+    "description": "Settings › Notifications: row that asks the system or browser for notification permission in context."
+  },
+  "notifEnableValue": "Off",
+  "@notifEnableValue": {
+    "description": "Settings › Notifications: trailing state on the Allow notifications row before permission is granted."
+  },
+  "notifOpenSystemSettings": "Notification settings",
+  "@notifOpenSystemSettings": {
+    "description": "Settings › Notifications: row that opens the OS notification settings when permission was denied."
+  },
+  "notifBlockedValue": "Off in system",
+  "@notifBlockedValue": {
+    "description": "Settings › Notifications: trailing value when notifications are denied at the OS or browser level."
+  },
+  "notifApprovals": "Approvals",
+  "@notifApprovals": {
+    "description": "Settings › Notifications: per-kind switch for held actions waiting for approval."
+  },
+  "notifQuestions": "Questions",
+  "@notifQuestions": {
+    "description": "Settings › Notifications: per-kind switch for questions from the sysop."
+  },
+  "notifBlockedAgents": "Blocked agents",
+  "@notifBlockedAgents": {
+    "description": "Settings › Notifications: per-kind switch for agents waiting on their own permission dialog."
+  },
+  "notifFinishedGoals": "Finished goals",
+  "@notifFinishedGoals": {
+    "description": "Settings › Notifications: per-kind switch for sysop goals that finish or fail."
+  },
+  "notifSysopNotices": "Sysop notices",
+  "@notifSysopNotices": {
+    "description": "Settings › Notifications: per-kind switch for sysop.notify messages."
+  },
+  "notifFootGranted": "Sent while connected. The app icon badge matches the Inbox count.",
+  "@notifFootGranted": {
+    "description": "Settings › Notifications: footnote when permission is granted."
+  },
+  "notifFootAsk": "Turn on notifications to hear when an agent blocks, a goal finishes or the sysop asks.",
+  "@notifFootAsk": {
+    "description": "Settings › Notifications: footnote before permission is requested."
+  },
+  "notifFootDeniedSystem": "Notifications are turned off in system settings. Open them to allow SwarmBox.",
+  "@notifFootDeniedSystem": {
+    "description": "Settings › Notifications: footnote on mobile when system notification permission is denied."
+  },
+  "notifFootDeniedWeb": "Notifications are blocked in this browser. Allow them from the address bar.",
+  "@notifFootDeniedWeb": {
+    "description": "Settings › Notifications: footnote on web when browser notification permission is denied."
+  },
+  "notifFootUnsupported": "This browser does not support notifications.",
+  "@notifFootUnsupported": {
+    "description": "Settings › Notifications: footnote when the platform has no notification API."
+  },
+  "notifApprovalTitle": "Approval needed",
+  "@notifApprovalTitle": {
+    "description": "Local notification title when an approval arrives without a specific agent."
+  },
+  "notifApprovalForAgent": "Approval needed · {agent}",
+  "@notifApprovalForAgent": {
+    "description": "Local notification title when an approval arrives for a named agent.",
+    "placeholders": {
+      "agent": {
+        "type": "String"
+      }
+    }
+  },
+  "notifQuestionTitle": "Sysop asks",
+  "@notifQuestionTitle": {
+    "description": "Local notification title when the sysop asks a question."
+  },
+  "notifBlockedTitle": "{agent} needs you",
+  "@notifBlockedTitle": {
+    "description": "Local notification title when an agent enters the blocked state.",
+    "placeholders": {
+      "agent": {
+        "type": "String"
+      }
+    }
+  },
+  "notifBlockedFallback": "Waiting for permission",
+  "@notifBlockedFallback": {
+    "description": "Local notification body fallback when a blocked agent has no dialog text or message."
+  },
+  "notifGoalFinishedTitle": "Goal finished",
+  "@notifGoalFinishedTitle": {
+    "description": "Local notification title when a sysop goal finishes."
+  },
+  "notifGoalFailedTitle": "Goal failed",
+  "@notifGoalFailedTitle": {
+    "description": "Local notification title when a sysop goal fails."
+  },
+  "notifSysopNoticeTitle": "{box} · Sysop",
+  "@notifSysopNoticeTitle": {
+    "description": "Local notification title for a sysop.notify message from a box.",
+    "placeholders": {
+      "box": {
+        "type": "String"
+      }
+    }
   }
 }
