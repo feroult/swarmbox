@@ -10,6 +10,7 @@ import '../../../core/l10n/l10n.dart';
 import '../../../core/layout/adaptive_scaffold.dart';
 import '../../../router/routes.dart';
 import '../../connection/application/connection_provider.dart';
+import '../application/phone_clock.dart';
 import 'back_to_sysop.dart';
 import 'two_pane.dart';
 
@@ -306,6 +307,91 @@ class _SlowNotice extends StatelessWidget {
               ),
             ),
         ],
+      ),
+    );
+  }
+}
+
+/// The refresh slot of every list screen that is not live (mobile plan M79): the platform's pull to refresh around
+/// [child] (`RefreshIndicator.adaptive`), a light haptic when the pull has finished, and the time of the last read for
+/// the [RefreshStamp] at the end of the list. Live screens (home, the Lens) keep their own pull and no stamp.
+class RefreshSlot extends ConsumerStatefulWidget {
+  const RefreshSlot({super.key, required this.onRefresh, required Widget this.child, this.notificationPredicate})
+    : builder = null;
+
+  /// For a list that brings its own indicator (a sliver one under a large title): [builder] gets the pull to wire in.
+  const RefreshSlot.custom({super.key, required this.onRefresh, required this.builder})
+    : child = null,
+      notificationPredicate = null;
+
+  /// What the screen does to read again.
+  final Future<void> Function() onRefresh;
+  final Widget? child;
+  final ScrollNotificationPredicate? notificationPredicate;
+  final Widget Function(BuildContext context, Future<void> Function() refresh)? builder;
+
+  @override
+  ConsumerState<RefreshSlot> createState() => _RefreshSlotState();
+}
+
+class _RefreshSlotState extends ConsumerState<RefreshSlot> {
+  /// When what the list shows was read: the slot's first showing, then each finished pull.
+  late var _at = _now();
+
+  DateTime _now() => ref.read(localNowProvider)();
+
+  Future<void> _refresh() async {
+    try {
+      await widget.onRefresh();
+    } finally {
+      if (mounted) {
+        ref.read(hapticsProvider).light();
+        setState(() => _at = _now());
+      }
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final builder = widget.builder;
+    final Widget body = builder != null
+        ? builder(context, _refresh)
+        : RefreshIndicator.adaptive(
+            key: const Key('refresh-slot'),
+            color: SbColors.of(context).accent,
+            notificationPredicate: widget.notificationPredicate ?? defaultScrollNotificationPredicate,
+            onRefresh: _refresh,
+            child: widget.child!,
+          );
+    return _RefreshedAt(at: _at, child: body);
+  }
+}
+
+class _RefreshedAt extends InheritedWidget {
+  const _RefreshedAt({required this.at, required super.child});
+
+  final DateTime at;
+
+  @override
+  bool updateShouldNotify(_RefreshedAt old) => old.at != at;
+}
+
+/// The quiet line at the end of a list in a [RefreshSlot]: "Updated 05:49". Nothing outside a slot (a live screen).
+class RefreshStamp extends StatelessWidget {
+  const RefreshStamp({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    final at = context.dependOnInheritedWidgetOfExactType<_RefreshedAt>()?.at;
+    if (at == null) return const SizedBox.shrink();
+    final c = SbColors.of(context);
+    return Padding(
+      key: const Key('refresh-stamp'),
+      padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
+      child: Text(
+        context.l10n.refreshUpdated(at),
+        textAlign: TextAlign.center,
+        style: SbTheme.sans(fontSize: 12, height: 16 / 12, color: c.textDim),
       ),
     );
   }

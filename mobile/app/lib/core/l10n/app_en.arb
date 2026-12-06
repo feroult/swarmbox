@@ -4348,5 +4348,7 @@
   "worktreeRowMergeBody": "{count, plural, =1{Its commit goes} other{Its {count} commits go}} into {base}. The worktree stays.",
   "@worktreeRowMergeBody": {"description": "Body of that confirm.", "placeholders": {"count": {"type": "int"}, "base": {"type": "String"}}},
   "worktreeRowMergeOk": "Merge",
-  "@worktreeRowMergeOk": {"description": "Confirm button of that dialog."}
+  "@worktreeRowMergeOk": {"description": "Confirm button of that dialog."},
+  "refreshUpdated": "Updated {time}",
+  "@refreshUpdated": {"description": "The quiet line at the end of a list that is not live: when it was last read from the box (pull down to read it again).", "placeholders": {"time": {"type": "DateTime", "format": "Hm"}}}
 }

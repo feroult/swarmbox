@@ -45,7 +45,6 @@ class _WorktreeScreenState extends ConsumerState<WorktreeScreen> {
   String get _id => widget.worktreeId;
 
   Future<void> _refresh() async {
-    ref.read(hapticsProvider).medium();
     ref.invalidate(worktreeDetailProvider(_id));
     try {
       await ref.read(worktreeDetailProvider(_id).future);
@@ -319,9 +318,7 @@ class _WorktreeScreenState extends ConsumerState<WorktreeScreen> {
     } else if (view == null) {
       body = LoadingSlot(onRetry: () => unawaited(_refresh()), child: const _Skeleton());
     } else {
-      body = RefreshIndicator.adaptive(
-        key: const Key('wt-refresh'),
-        color: c.accent,
+      body = RefreshSlot(
         onRefresh: _refresh,
         child: _Body(
           view: view,
@@ -473,6 +470,7 @@ class _Body extends StatelessWidget {
             ),
           ],
         ),
+        const RefreshStamp(),
       ],
     );
   }
