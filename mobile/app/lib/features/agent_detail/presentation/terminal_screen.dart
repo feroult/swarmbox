@@ -854,6 +854,38 @@ class _ScreenState extends ConsumerState<_Screen> {
   /// The link a finger is down on: drawn pressed.
   TerminalLink? _pressed;
 
+  /// The scrollback: at 0 the newest lines (the view is reversed, as a terminal's).
+  final _scroll = ScrollController();
+
+  /// Scrolled back into the history, away from the newest lines: the pill that brings them back shows.
+  bool _back = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _scroll.addListener(_scrolled);
+  }
+
+  @override
+  void dispose() {
+    _scroll.dispose();
+    super.dispose();
+  }
+
+  void _scrolled() {
+    final back = _scroll.hasClients && _scroll.offset > 48;
+    if (back != _back) setState(() => _back = back);
+  }
+
+  void _toLive() {
+    if (!_scroll.hasClients) return;
+    if (MediaQuery.disableAnimationsOf(context)) {
+      _scroll.jumpTo(0);
+    } else {
+      unawaited(_scroll.animateTo(0, duration: const Duration(milliseconds: 280), curve: Curves.easeOutCubic));
+    }
+  }
+
   /// The width of one character of the terminal's type.
   static double _cell(TextStyle style) {
     final p = TextPainter(
@@ -946,72 +978,168 @@ class _ScreenState extends ConsumerState<_Screen> {
                       widget.onTap();
                     }
                   },
-                  child: SingleChildScrollView(
-                    reverse: true, // the newest lines in view, at the bottom, as in a terminal
-                    child: SelectionArea(
-                      contextMenuBuilder: (menuContext, selectableRegionState) {
-                        final base = selectableRegionState.contextMenuButtonItems;
-                        final copyItem = base.where((i) => i.type == ContextMenuButtonType.copy).toList();
-                        final rest = base.where((i) => i.type != ContextMenuButtonType.copy).toList();
-                        final items = <ContextMenuButtonItem>[
-                          ...copyItem,
-                          if (widget.onPaste != null)
-                            ContextMenuButtonItem(
-                              label: l10n.terminalPaste,
-                              onPressed: () {
-                                selectableRegionState.hideToolbar();
-                                widget.onPaste!();
-                              },
-                            ),
-                          ContextMenuButtonItem(
-                            label: l10n.terminalCopyScreen,
-                            onPressed: () {
-                              selectableRegionState.hideToolbar();
-                              widget.onCopyScreen(lines, cols);
-                            },
-                          ),
-                          ...rest,
-                        ];
-                        return AdaptiveTextSelectionToolbar.buttonItems(
-                          anchors: selectableRegionState.contextMenuAnchors,
-                          buttonItems: items,
-                        );
-                      },
-                      child: LinkGestures(
-                        hit: (at) => linkAt(_text.currentContext, at, ranges),
-                        onLongPress: widget.onHoldLink,
-                        onPress: (link) {
-                          if (link != _pressed && mounted) setState(() => _pressed = link);
-                        },
-                        child: SizedBox(
-                          width: double.infinity,
-                          // A terminal's lines, not wrapped once the PTY is this wide (one a hair too long is cut);
-                          // wrapped while it is not (a box that cannot size it, the moment before it does), so nothing
-                          // is lost.
-                          child: KeyedSubtree(
-                            key: _text,
-                            child: Text.rich(
-                              terminalSpan(
-                                shown,
-                                palette,
-                                well,
-                                links: links,
-                                linkColor: palette.index(4),
-                                pressed: _pressed,
+                  child: Stack(
+                    children: [
+                      Positioned.fill(
+                        child: SingleChildScrollView(
+                          key: const Key('terminal-scroll'),
+                          controller: _scroll,
+                          // The newest lines in view; above them the scrollback, a flick away (momentum, the
+                          // platform's own physics).
+                          reverse: true,
+                          physics: const AlwaysScrollableScrollPhysics(),
+                          // Fewer lines than the screen holds: they start at its top, as a terminal's do, instead of
+                          // sitting at its foot under an empty well (mobile plan §2 flaw 11).
+                          child: ConstrainedBox(
+                            constraints: BoxConstraints(minHeight: box.maxHeight - _pad.vertical),
+                            child: Align(
+                              alignment: Alignment.topLeft,
+                              child: SelectionArea(
+                                contextMenuBuilder: (menuContext, selectableRegionState) {
+                                  final base = selectableRegionState.contextMenuButtonItems;
+                                  final copyItem = base.where((i) => i.type == ContextMenuButtonType.copy).toList();
+                                  final rest = base.where((i) => i.type != ContextMenuButtonType.copy).toList();
+                                  final items = <ContextMenuButtonItem>[
+                                    ...copyItem,
+                                    if (widget.onPaste != null)
+                                      ContextMenuButtonItem(
+                                        label: l10n.terminalPaste,
+                                        onPressed: () {
+                                          selectableRegionState.hideToolbar();
+                                          widget.onPaste!();
+                                        },
+                                      ),
+                                    ContextMenuButtonItem(
+                                      label: l10n.terminalCopyScreen,
+                                      onPressed: () {
+                                        selectableRegionState.hideToolbar();
+                                        widget.onCopyScreen(lines, cols);
+                                      },
+                                    ),
+                                    ...rest,
+                                  ];
+                                  return AdaptiveTextSelectionToolbar.buttonItems(
+                                    anchors: selectableRegionState.contextMenuAnchors,
+                                    buttonItems: items,
+                                  );
+                                },
+                                child: LinkGestures(
+                                  hit: (at) => linkAt(_text.currentContext, at, ranges),
+                                  onLongPress: widget.onHoldLink,
+                                  onPress: (link) {
+                                    if (link != _pressed && mounted) setState(() => _pressed = link);
+                                  },
+                                  child: SizedBox(
+                                    width: double.infinity,
+                                    // A terminal's lines, not wrapped once the PTY is this wide (one a hair too long is cut);
+                                    // wrapped while it is not (a box that cannot size it, the moment before it does), so nothing
+                                    // is lost.
+                                    child: KeyedSubtree(
+                                      key: _text,
+                                      child: Text.rich(
+                                        terminalSpan(
+                                          shown,
+                                          palette,
+                                          well,
+                                          links: links,
+                                          linkColor: palette.index(4),
+                                          pressed: _pressed,
+                                        ),
+                                        key: const Key('lens-screen-text'),
+                                        softWrap: shown.any((r) => r.$1.length > cols + 2),
+                                        overflow: TextOverflow.clip,
+                                        style: style,
+                                      ),
+                                    ),
+                                  ),
+                                ),
                               ),
-                              key: const Key('lens-screen-text'),
-                              softWrap: shown.any((r) => r.$1.length > cols + 2),
-                              overflow: TextOverflow.clip,
-                              style: style,
                             ),
                           ),
+                        ),
+                      ),
+                      Positioned(
+                        left: 0,
+                        right: 0,
+                        bottom: 4,
+                        child: Center(
+                          child: _JumpToLive(shown: _back, onTap: _toLive),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+        );
+      },
+    );
+  }
+}
+
+/// Scrolled back into a terminal's history: a pill at its foot that brings the newest lines back (a terminal's "jump
+/// to bottom"), 48 high for a thumb. Hidden, it takes no tap and says nothing.
+class _JumpToLive extends StatelessWidget {
+  const _JumpToLive({required this.shown, required this.onTap});
+
+  final bool shown;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = SbColors.of(context);
+    final duration = MediaQuery.disableAnimationsOf(context) ? Duration.zero : const Duration(milliseconds: 180);
+    return IgnorePointer(
+      ignoring: !shown,
+      child: ExcludeSemantics(
+        excluding: !shown,
+        child: AnimatedOpacity(
+          opacity: shown ? 1 : 0,
+          duration: duration,
+          child: AnimatedSlide(
+            offset: shown ? Offset.zero : const Offset(0, 0.5),
+            duration: duration,
+            curve: Curves.easeOutCubic,
+            child: Semantics(
+              button: true,
+              child: GestureDetector(
+                key: const Key('terminal-jump-live'),
+                behavior: HitTestBehavior.opaque,
+                onTap: onTap,
+                child: SizedBox(
+                  height: 48,
+                  child: Center(
+                    child: DecoratedBox(
+                      decoration: ShapeDecoration(
+                        color: c.surfaceRaised,
+                        shape: StadiumBorder(side: BorderSide(color: c.accent.withValues(alpha: 0.45))),
+                        shadows: [BoxShadow(color: c.background.withValues(alpha: 0.6), blurRadius: 12)],
+                      ),
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Icon(Icons.arrow_downward_rounded, size: 16, color: c.accent),
+                            const SizedBox(width: 6),
+                            Text(
+                              context.l10n.shortSideJumpToLive,
+                              style: SbTheme.sans(
+                                fontSize: 13,
+                                height: 18 / 13,
+                                fontWeight: FontWeight.w600,
+                                color: c.text,
+                              ),
+                            ),
+                          ],
                         ),
                       ),
                     ),
                   ),
                 ),
-        );
-      },
+              ),
+            ),
+          ),
+        ),
+      ),
     );
   }
 }

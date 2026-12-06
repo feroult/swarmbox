@@ -971,9 +971,6 @@ class AppLocalizationsPt extends AppLocalizations {
   String get agentTerminalLabel => 'TERMINAL DO AGENTE · ao vivo';
 
   @override
-  String get openTerminal => 'Abrir terminal →';
-
-  @override
   String get basicShellPrompt => 'Rodar no shell (ex.: git status, ls)…';
 
   @override
@@ -1113,9 +1110,6 @@ class AppLocalizationsPt extends AppLocalizations {
 
   @override
   String get workspacesLabel => 'WORKSPACES';
-
-  @override
-  String get openConversation => 'Abrir conversa →';
 
   @override
   String get newConversationTooltip => 'Nova conversa';
@@ -4282,4 +4276,28 @@ class AppLocalizationsPt extends AppLocalizations {
 
   @override
   String get terminalLiveJump => 'Voltar ao vivo';
+
+  @override
+  String get lensStuckAction => 'O que fazer';
+
+  @override
+  String get lensStuckHint => 'Mostra por que pode estar travado e as saídas';
+
+  @override
+  String get lensOpenTerminal => 'Abrir terminal';
+
+  @override
+  String get summaryNoneStuck => 'Nenhum resumo ainda. Abra o terminal para ver onde ele parou.';
+
+  @override
+  String get homeSysopCardHint => 'Abre a conversa';
+
+  @override
+  String get shortSideJumpToLive => 'Voltar ao vivo';
+
+  @override
+  String get shortSideSysopExpand => 'Mostrar o cartão inteiro';
+
+  @override
+  String get shortSideSysopCollapse => 'Mostrar menos';
 }

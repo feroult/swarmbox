@@ -43,7 +43,9 @@ The identifiers in use:
 - Sheets: `inbox-sheet`, `new-session-sheet`, `agent-actions-sheet`, `demo-story-end-sheet` (its button
   `demo-story.connect`). On a tablet the agent actions are a menu: check an item instead (`#agent-action.<action>`),
   which both show.
-- Controls: `home.inbox`, `home.new-session`, `lens.actions`, `agent-action.<action>`, `welcome.skip`, `connect.try-demo`,
+- Controls: `home.inbox`, `home.new-session`, `home.sysop-card`, `worktree-row.<worktreeId>`, `lens.actions`,
+  `lens.stuck-strip`, `agent-action.<action>`, `sysop-chat.more`, `worktree.merge` (or `worktree.resolve`),
+  `merge-sheet.merge`, `worktree.merge-confirm`, `step-up.confirm`, `welcome.skip`, `connect.try-demo`,
   `connect.with-code`, `connect.pair`.
 
 An identifier is also what UI automation finds on a device (an accessibility identifier on iOS, a resource id on

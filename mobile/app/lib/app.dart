@@ -7,6 +7,7 @@ import 'package:swarmbox_protocol/swarmbox_protocol.dart' show PresenceState;
 import 'package:swarmbox_ui/swarmbox_ui.dart';
 
 import 'core/connection/box_link.dart';
+import 'core/connection/demo_mode.dart';
 import 'core/feedback/haptics.dart';
 import 'core/l10n/l10n.dart';
 import 'core/platform/platform_look.dart';
@@ -89,10 +90,31 @@ class _SwarmBoxAppState extends ConsumerState<SwarmBoxApp> {
       scrollBehavior: const SbScrollBehavior(),
       // The status-bar and navigation-bar icons follow the variant on screen (dark icons on a light one); a hardware
       // keyboard's shortcuts (⌘K, ⌘N, ⌘1–9, Esc, ⌘, and the arrows) work over every screen.
-      builder: (context, child) => AnnotatedRegion<SystemUiOverlayStyle>(
-        value: SbTheme.overlayStyle(Theme.of(context).brightness),
-        child: AppShortcuts(child: child ?? const SizedBox.shrink()),
+      builder: (context, child) => _KeepShownLanguage(
+        child: AnnotatedRegion<SystemUiOverlayStyle>(
+          value: SbTheme.overlayStyle(Theme.of(context).brightness),
+          child: AppShortcuts(child: child ?? const SizedBox.shrink()),
+        ),
       ),
     );
+  }
+}
+
+/// Keeps [shownLanguageProvider] on the language the app resolved (the demo box speaks it, M83).
+class _KeepShownLanguage extends ConsumerWidget {
+  const _KeepShownLanguage({required this.child});
+
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final code = Localizations.localeOf(context).languageCode;
+    if (ref.read(shownLanguageProvider) != code) {
+      // After the frame: a provider is not changed while widgets build.
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (context.mounted) ref.read(shownLanguageProvider.notifier).set(code);
+      });
+    }
+    return child;
   }
 }

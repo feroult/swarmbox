@@ -99,19 +99,23 @@ class _MergeSheetState extends State<_MergeSheet> {
             if (dirty) SetFoot(l10n.wtUncommittedNote(view.uncommitted)),
             Padding(
               padding: const EdgeInsets.fromLTRB(16, 20, 16, 0),
-              child: FilledButton.icon(
-                key: const Key('wt-merge-go'),
-                onPressed: () => Navigator.of(context).pop(MergeChoice(squash: _squash, clean: _clean)),
-                style: FilledButton.styleFrom(
-                  minimumSize: const Size.fromHeight(50),
-                  backgroundColor: c.accentStrong,
-                  foregroundColor: c.onAccentStrong,
-                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
-                  textStyle: SbTheme.sans(fontSize: 16, fontWeight: FontWeight.w600),
-                  elevation: 0,
+              child: Semantics(
+                container: true,
+                identifier: 'merge-sheet.merge',
+                child: FilledButton.icon(
+                  key: const Key('wt-merge-go'),
+                  onPressed: () => Navigator.of(context).pop(MergeChoice(squash: _squash, clean: _clean)),
+                  style: FilledButton.styleFrom(
+                    minimumSize: const Size.fromHeight(50),
+                    backgroundColor: c.accentStrong,
+                    foregroundColor: c.onAccentStrong,
+                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+                    textStyle: SbTheme.sans(fontSize: 16, fontWeight: FontWeight.w600),
+                    elevation: 0,
+                  ),
+                  icon: const Icon(Icons.merge_rounded, size: 20),
+                  label: Text(l10n.wtMergeButton),
                 ),
-                icon: const Icon(Icons.merge_rounded, size: 20),
-                label: Text(l10n.wtMergeButton),
               ),
             ),
           ],

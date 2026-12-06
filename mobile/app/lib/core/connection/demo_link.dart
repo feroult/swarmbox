@@ -39,9 +39,10 @@ class DemoLink implements BoxLink {
 
   /// The demo as a story (`?demo=story`, Connect's "Try the demo box"): [story] plays on each beat (none in tests,
   /// which call its `beat` themselves).
-  factory DemoLink.story({Duration? beat, DateTime Function()? clock}) {
+  /// Its box speaks [language] (`pt` or `en`, read as each line is said; English when null).
+  factory DemoLink.story({Duration? beat, DateTime Function()? clock, String Function()? language}) {
     final box = DemoStory.newBox(clock: clock);
-    return DemoLink._story(box, DemoStory(box), beat);
+    return DemoLink._story(box, DemoStory(box, language: language), beat);
   }
 
   DemoLink._story(this.box, DemoStory script, Duration? beat) : story = script {
@@ -50,8 +51,8 @@ class DemoLink implements BoxLink {
 
   /// The demo box for [mode]: [DemoMode.empty] has no tabs, no worktrees, nothing parked, no previews and no usage;
   /// [DemoMode.offline] starts lost.
-  factory DemoLink.mode(DemoMode mode, {Duration? beat, DateTime Function()? clock}) {
-    if (mode == DemoMode.story) return DemoLink.story(beat: beat, clock: clock);
+  factory DemoLink.mode(DemoMode mode, {Duration? beat, DateTime Function()? clock, String Function()? language}) {
+    if (mode == DemoMode.story) return DemoLink.story(beat: beat, clock: clock, language: language);
     final design = FakeBox.design(clock: clock);
     if (mode != DemoMode.empty) return DemoLink(box: design, beat: beat)..offline = mode == DemoMode.offline;
     final empty = design.snapshot.copyWith(

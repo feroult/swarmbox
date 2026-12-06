@@ -47,7 +47,10 @@ class DemoScript {
     if (agent == null) return const [];
     final progress = agent.progress ?? 0;
     if (agent.state == AgentState.done) {
-      return [box.setStatus(_agentId, AgentState.working, progress: 0, message: _running(0))];
+      final restarted = box.setStatus(_agentId, AgentState.working, progress: 0, message: _running(0));
+      // Its pulse from the first beat of the new run, so the card's line never falls back to the summary (M83).
+      _pulse(0);
+      return [restarted];
     }
     if (progress + step >= 100) {
       // The turn ended: the sysop sums it up (sysop-first-design §3.2).
@@ -68,9 +71,16 @@ class DemoScript {
     final next = progress + step;
     final status = box.setStatus(_agentId, AgentState.working, progress: next, message: _running(next));
     // What it does this very second, live (`agent.pulse`): the card's line follows it.
-    box.pulse(_agentId, PulseKind.test, 'pytest -q (${(_tests * next / 100).round()}/$_tests)', progress: next);
+    _pulse(next);
     return [status];
   }
+
+  void _pulse(int progress) => box.pulse(
+    _agentId,
+    PulseKind.test,
+    'pytest -q (${(_tests * progress / 100).round()}/$_tests)',
+    progress: progress,
+  );
 
   /// How many beats ran.
   int get beats => _beats;
@@ -106,9 +116,18 @@ enum DemoStoryStage {
 /// waits for you: on the approval (cancelled, the agent asks again) and on the merge. Goals you send meanwhile are
 /// answered. The caller owns the clock, as with [DemoScript].
 class DemoStory {
-  DemoStory(this.box) {
+  /// The box's own words (the sysop's, the agent's, the goal) follow [language]: `pt` for Brazilian Portuguese, else
+  /// English; it is read as each line is said, so a change of the app's language is heard from the next one (M83).
+  DemoStory(this.box, {String Function()? language}) : _language = language ?? _english {
     _sub = box.events.listen(_heard);
   }
+
+  static String _english() => 'en';
+
+  final String Function() _language;
+
+  /// [en], or [pt] when the story speaks Portuguese.
+  String _t(String en, String pt) => _language() == 'pt' ? pt : en;
 
   /// A box for the story: the design's repositories with nothing in them yet, the sysop idle.
   static FakeBox newBox({DateTime Function()? clock}) {
@@ -134,6 +153,12 @@ class DemoStory {
 
   /// The story's goal, as if spoken to the app.
   static const goalText = 'Add jitter to the payment retries and get it ready to merge';
+
+  /// The goal in Portuguese.
+  static const goalTextPt = 'Adicionar jitter às novas tentativas de pagamento e deixar pronto para o merge';
+
+  /// The agent's name, the same in the card, the dialog and the sysop's words.
+  static const agentTitle = 'Retry Jitter';
 
   static const agentId = 'ts1';
   static const branch = 'retry-jitter';
@@ -193,11 +218,20 @@ class DemoStory {
   ];
 
   String _whereItStands() => switch (_stage) {
-    DemoStoryStage.goal || DemoStoryStage.working || DemoStoryStage.finishing =>
-      'Retry Jitter is adding jitter to the payment retries in a worktree. I will tell you when it is ready to merge.',
-    DemoStoryStage.approval => 'Retry Jitter waits for you: it asks to run `$command`. Hold Allow to let it.',
-    DemoStoryStage.merge => 'The branch $branch is ready: 2 commits, all $_tests tests pass. Merge it from home.',
-    DemoStoryStage.ended => 'Done: $branch is merged into main.',
+    DemoStoryStage.goal || DemoStoryStage.working || DemoStoryStage.finishing => _t(
+      '$agentTitle is adding jitter to the payment retries in a worktree. I will tell you when it is ready to merge.',
+      '$agentTitle está adicionando jitter às novas tentativas de pagamento numa worktree. Aviso quando estiver '
+          'pronta para o merge.',
+    ),
+    DemoStoryStage.approval => _t(
+      '$agentTitle waits for you: it asks to run `$command`. Hold Allow to let it.',
+      '$agentTitle espera por você: pede para rodar `$command`. Segure Permitir para deixar.',
+    ),
+    DemoStoryStage.merge => _t(
+      'The branch $branch is ready: 2 commits, all $_tests tests pass. Merge it from home.',
+      'A branch $branch está pronta: 2 commits, os $_tests testes passam. Faça o merge pela tela inicial.',
+    ),
+    DemoStoryStage.ended => _t('Done: $branch is merged into main.', 'Pronto: merge de $branch em main feito.'),
   };
 
   List<BoxEvent> _advance() => switch (_stage) {
@@ -222,15 +256,15 @@ class DemoStory {
   /// Beat 1: the goal is given; beat 2: the sysop opens an agent in a new worktree for it.
   List<BoxEvent> _give() {
     if (_goalId == null) {
-      final goal = box.sendGoal(goalText, source: GoalSource.appVoice);
+      final goal = box.sendGoal(_t(goalText, goalTextPt), source: GoalSource.appVoice);
       _goalId = goal.goalId;
       return [
         box.emit(
           EventData.goalStarted(GoalRef(goalId: goal.goalId)),
           subject: EventSubject(goalId: goal.goalId),
         ),
-        box.setSysop(state: SysopState.working, sentence: 'reading shop-api'),
-        box.step(_step('1', 'read_tab', 'read shop-api · src/payments/retry.py', StepState.running)),
+        box.setSysop(state: SysopState.working, sentence: _t('reading shop-api', 'lendo shop-api')),
+        box.step(_step('1', 'read_tab', _readStep, StepState.running)),
       ];
     }
     final folder = box.snapshot.folders.first;
@@ -238,11 +272,11 @@ class DemoStory {
       Agent(
         agentId: agentId,
         index: 1,
-        title: 'Retry Jitter',
+        title: agentTitle,
         kind: AgentKind.claude,
         state: AgentState.working,
         progress: 0,
-        message: 'reading src/payments/retry.py',
+        message: _t('reading src/payments/retry.py', 'lendo src/payments/retry.py'),
         program: 'claude',
         cwd: '${folder.path}/.worktrees/$branch',
         folderId: folder.folderId,
@@ -255,12 +289,10 @@ class DemoStory {
     );
     _to(DemoStoryStage.working);
     return [
-      box.step(_step('1', 'read_tab', 'read shop-api · src/payments/retry.py', StepState.ok)),
+      box.step(_step('1', 'read_tab', _readStep, StepState.ok)),
       opened,
-      box.step(
-        _step('2', 'run', 'run Retry Jitter · add full jitter to the retries', StepState.running, agent: agentId),
-      ),
-      box.setSysop(state: SysopState.working, sentence: 'Retry Jitter is on it'),
+      box.step(_step('2', 'run', _runStep, StepState.running, agent: agentId)),
+      box.setSysop(state: SysopState.working, sentence: _t('$agentTitle is on it', '$agentTitle está cuidando disso')),
     ];
   }
 
@@ -270,9 +302,10 @@ class DemoStory {
     if (progress + step >= until) return then();
     final next = progress + step;
     final testing = next > 70;
+    final ran = (_tests * (next - 70) / 30).round();
     final message = testing
-        ? 'pytest -q · ${(_tests * (next - 70) / 30).round()} of $_tests'
-        : 'editing src/payments/retry.py';
+        ? _t('pytest -q · $ran of $_tests', 'pytest -q · $ran de $_tests')
+        : _t('editing src/payments/retry.py', 'editando src/payments/retry.py');
     final status = box.setStatus(agentId, AgentState.working, progress: next, message: message);
     box.pulse(agentId, testing ? PulseKind.test : PulseKind.edit, message, progress: next);
     return [status];
@@ -285,11 +318,22 @@ class DemoStory {
     _decided = null;
     final events = [
       // The agent stopped for the sysop, which holds the command for you (not a dialog of the agent's own).
-      box.setStatus(agentId, AgentState.idle, message: 'needs libpq-dev to build the Postgres driver'),
+      box.setStatus(
+        agentId,
+        AgentState.idle,
+        message: _t(
+          'needs libpq-dev to build the Postgres driver',
+          'precisa de libpq-dev para compilar o driver do Postgres',
+        ),
+      ),
       box.setSummary(
         agentId,
         AgentSummary(
-          text: 'Needs $command to build the Postgres driver its tests use. The sysop holds it for you to allow.',
+          text: _t(
+            'Needs $command to build the Postgres driver its tests use. The sysop holds it for you to allow.',
+            'Precisa de $command para compilar o driver do Postgres que os testes usam. O sysop segura o comando '
+                'para você permitir.',
+          ),
           attention: SummaryAttention.waiting,
           at: box.snapshot.serverTime,
           trigger: SummaryTrigger.turn,
@@ -297,8 +341,16 @@ class DemoStory {
           prompt: 1,
         ),
       ),
-      box.step(_step('2', 'run', 'run Retry Jitter · add full jitter to the retries', StepState.ok, agent: agentId)),
-      box.step(_step('3', 'run', 'run Retry Jitter · waiting for you', StepState.running, agent: agentId)),
+      box.step(_step('2', 'run', _runStep, StepState.ok, agent: agentId)),
+      box.step(
+        _step(
+          '3',
+          'run',
+          _t('run $agentTitle · waiting for you', 'rodar $agentTitle · esperando você'),
+          StepState.running,
+          agent: agentId,
+        ),
+      ),
       box.hold(
         Approval(
           approvalId: _approvalId,
@@ -306,13 +358,17 @@ class DemoStory {
           agentId: agentId,
           mode: ApprovalMode.approval,
           risk: Risk.high,
-          reasons: const ['sudo', 'system package'],
+          reasons: ['sudo', _t('system package', 'pacote do sistema')],
           action: 'run',
           text: command,
           state: ApprovalState.pending,
         ),
       ),
-      box.setSysop(state: SysopState.approval, sentence: 'waiting for you: allow in shop-api?'),
+      // The place the dialog names too ("Allow in Retry Jitter?"): the agent, not its repository (M83).
+      box.setSysop(
+        state: SysopState.approval,
+        sentence: _t('waiting for you: allow in $agentTitle?', 'esperando você: permitir em $agentTitle?'),
+      ),
     ];
     _to(DemoStoryStage.approval);
     return events;
@@ -327,35 +383,71 @@ class DemoStory {
       // A beat to say so, then the same question once more: the story cannot go on without it.
       _to(DemoStoryStage.working);
       return [
-        box.say(_goalId!, 'Cancelled. The tests need the Postgres headers, so Retry Jitter asks once more.'),
-        box.setStatus(agentId, AgentState.working, progress: _askAt - _before, message: 'looking for another way'),
+        box.say(
+          _goalId!,
+          _t(
+            'Cancelled. The tests need the Postgres headers, so $agentTitle asks once more.',
+            'Cancelado. Os testes precisam dos headers do Postgres, então $agentTitle pede mais uma vez.',
+          ),
+        ),
+        box.setStatus(
+          agentId,
+          AgentState.working,
+          progress: _askAt - _before,
+          message: _t('looking for another way', 'procurando outro jeito'),
+        ),
       ];
     }
     _to(DemoStoryStage.finishing);
-    return [
-      box.emit(
-        EventData.goalStarted(GoalRef(goalId: _goalId!)),
-        subject: EventSubject(goalId: _goalId),
-      ),
-      box.step(_step('3', 'run', 'run Retry Jitter · $command', StepState.ok, agent: agentId)),
-      box.step(_step('4', 'run', 'run Retry Jitter · pytest -q', StepState.running, agent: agentId)),
-      box.setSummary(agentId, null),
-      box.setStatus(agentId, AgentState.working, progress: _askAt, message: 'installing libpq-dev'),
-      box.setSysop(state: SysopState.working, sentence: 'Retry Jitter runs the tests'),
-    ];
+    return _backToWork(
+      [
+        box.emit(
+          EventData.goalStarted(GoalRef(goalId: _goalId!)),
+          subject: EventSubject(goalId: _goalId),
+        ),
+        box.step(_step('3', 'run', '${_t('run', 'rodar')} $agentTitle · $command', StepState.ok, agent: agentId)),
+        box.step(_step('4', 'run', '${_t('run', 'rodar')} $agentTitle · pytest -q', StepState.running, agent: agentId)),
+        box.setSummary(agentId, null),
+        box.setStatus(
+          agentId,
+          AgentState.working,
+          progress: _askAt,
+          message: _t('installing libpq-dev', 'instalando libpq-dev'),
+        ),
+        box.setSysop(
+          state: SysopState.working,
+          sentence: _t('$agentTitle runs the tests', '$agentTitle roda os testes'),
+        ),
+      ],
+      _t('installing libpq-dev', 'instalando libpq-dev'),
+      _askAt,
+    );
+  }
+
+  /// Back at work after the approval: its pulse at once, so the card's line says what it does from the first beat.
+  List<BoxEvent> _backToWork(List<BoxEvent> events, String message, int progress) {
+    box.pulse(agentId, PulseKind.edit, message, progress: progress);
+    return events;
   }
 
   /// The tests pass: the agent is done, its worktree waits to be merged, and the sysop says so.
   List<BoxEvent> _finish() {
-    final done = box.setStatus(agentId, AgentState.done, message: '$_tests of $_tests passed');
+    final done = box.setStatus(
+      agentId,
+      AgentState.done,
+      message: _t('$_tests of $_tests passed', '$_tests de $_tests passaram'),
+    );
     final events = [
       done,
       box.setSummary(
         agentId,
         AgentSummary(
-          text:
-              'Added full jitter to the payment retries and capped the backoff at 30 s: all $_tests tests pass. '
-              'The branch is ready to merge.',
+          text: _t(
+            'Added full jitter to the payment retries and capped the backoff at 30 s: all $_tests tests pass. '
+                'The branch is ready to merge.',
+            'Adicionou full jitter às novas tentativas de pagamento e limitou o backoff a 30 s: os $_tests testes '
+                'passam. A branch está pronta para o merge.',
+          ),
           attention: SummaryAttention.review,
           at: done.ts,
           trigger: SummaryTrigger.done,
@@ -363,7 +455,15 @@ class DemoStory {
           prompt: 1,
         ),
       ),
-      box.step(_step('4', 'run', 'run Retry Jitter · $_tests passed', StepState.ok, agent: agentId)),
+      box.step(
+        _step(
+          '4',
+          'run',
+          _t('run $agentTitle · $_tests passed', 'rodar $agentTitle · $_tests passaram'),
+          StepState.ok,
+          agent: agentId,
+        ),
+      ),
       box.emit(
         EventData.worktreeUpdated(
           Worktree(
@@ -382,11 +482,17 @@ class DemoStory {
       box.endGoal(
         _goalId!,
         GoalState.done,
-        reply:
-            'Done: the payment retries now use full jitter, capped at 30 s. All $_tests tests pass in `$branch`, '
-            '2 commits ahead of main. Merge it when you are ready.',
+        reply: _t(
+          'Done: the payment retries now use full jitter, capped at 30 s. All $_tests tests pass in `$branch`, '
+              '2 commits ahead of main. Merge it when you are ready.',
+          'Pronto: as novas tentativas de pagamento agora usam full jitter, limitado a 30 s. Os $_tests testes '
+              'passam em `$branch`, 2 commits à frente de main. Faça o merge quando quiser.',
+        ),
       ),
-      box.setSysop(state: SysopState.idle, sentence: '$branch is ready to merge'),
+      box.setSysop(
+        state: SysopState.idle,
+        sentence: _t('$branch is ready to merge', '$branch está pronta para o merge'),
+      ),
     ];
     _to(DemoStoryStage.merge);
     return events;
@@ -396,8 +502,17 @@ class DemoStory {
   List<BoxEvent> _afterMerge() {
     if (box.snapshot.worktrees.any((w) => w.worktreeId == worktreeId)) return const [];
     _to(DemoStoryStage.ended);
-    return [box.setSysop(state: SysopState.idle, sentence: 'merged $branch into main')];
+    return [
+      box.setSysop(state: SysopState.idle, sentence: _t('merged $branch into main', 'merge de $branch em main feito')),
+    ];
   }
+
+  String get _readStep => _t('read shop-api · src/payments/retry.py', 'ler shop-api · src/payments/retry.py');
+
+  String get _runStep => _t(
+    'run $agentTitle · add full jitter to the retries',
+    'rodar $agentTitle · adicionar full jitter às novas tentativas',
+  );
 
   void close() {
     unawaited(_sub.cancel());

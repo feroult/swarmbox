@@ -79,15 +79,41 @@ class SbTerminalSurfaceState extends State<SbTerminalSurface> {
   /// The finger down now, when it may be a tap: where and when.
   (int, Offset, Duration)? _down;
 
+  /// The buffer's reset seen last: a new terminal (a replay) starts at its live bottom, not at the old one's offset.
+  int _generation = 0;
+
   @override
   void initState() {
     super.initState();
     _scroll.addListener(_onScroll);
     _controller.addListener(_onSelection);
+    _generation = widget.buffer.generation;
+    widget.buffer.addListener(_onBuffer);
+  }
+
+  @override
+  void didUpdateWidget(SbTerminalSurface oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.buffer != widget.buffer) {
+      oldWidget.buffer.removeListener(_onBuffer);
+      widget.buffer.addListener(_onBuffer);
+      _onBuffer();
+    }
+  }
+
+  void _onBuffer() {
+    if (widget.buffer.generation == _generation) return;
+    _generation = widget.buffer.generation;
+    _controller.clearSelection();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || !_scroll.hasClients) return;
+      _scroll.jumpTo(_scroll.position.maxScrollExtent);
+    });
   }
 
   @override
   void dispose() {
+    widget.buffer.removeListener(_onBuffer);
     _menu.remove();
     _scroll
       ..removeListener(_onScroll)

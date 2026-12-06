@@ -11,7 +11,7 @@
   ["release"],
   ["wait", 1200],
   ["shot", "02-phone-mocha-ios-scrolled-back"],
-  ["click", "Jump to live"],
+  ["click", "Back to live"],
   ["wait", 800],
   ["shot", "03-phone-mocha-ios-jumped-to-live"],
   ["press", 60, 420, 900],
