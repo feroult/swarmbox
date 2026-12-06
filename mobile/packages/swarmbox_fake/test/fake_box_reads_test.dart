@@ -122,6 +122,14 @@ void main() {
     expect(box.previews().previews, isEmpty);
   });
 
+  test('without its usage (the empty demo), the report counts nothing', () {
+    box.hasUsage = false;
+    final week = box.usage();
+    expect((week.total.cost, week.total.totalTokens), (0.0, 0));
+    expect([...week.series, ...week.agents], isEmpty);
+    expect(week.firstRecord, isNull);
+  });
+
   test('a usage report sums its series, compares with the span before, and is the same at each reload', () {
     final week = box.usage();
     expect(week.bucket, UsageBucket.day);

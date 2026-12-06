@@ -351,7 +351,6 @@
   "usageRange30d": "30 d",
   "usageRangeAll": "Tudo",
   "usageRangeLong": "{range, select, day{Últimas 24 horas} week{Últimos 7 dias} month{Últimos 30 dias} other{Todo o histórico}}",
-  "usageMeasureCost": "$",
   "usageMeasureTokens": "Tokens",
   "usageChangeUp": "{pct} a mais que {range, select, day{nas 24 horas anteriores} week{nos 7 dias anteriores} other{nos 30 dias anteriores}}",
   "usageChangeDown": "{pct} a menos que {range, select, day{nas 24 horas anteriores} week{nos 7 dias anteriores} other{nos 30 dias anteriores}}",
@@ -893,5 +892,11 @@
   "adminRestartGoing": "Reiniciando a box…",
   "adminRestartWaiting": "Esperando a box responder de novo…",
   "adminRestartBack": "A box voltou",
-  "adminRestartNote": "Isto volta sozinho: você pode sair desta tela."
+  "adminRestartNote": "Isto volta sozinho: você pode sair desta tela.",
+  "usageNeverTitle": "Nenhum uso ainda",
+  "usageNeverBody": "Cada pedido que um agente faz a um modelo conta aqui, em tokens e em dólares a preço de tabela.",
+  "usageSoFar": "{size, select, hour{Nesta hora, até agora} week{Nesta semana, até agora} other{Hoje, até agora}}",
+  "usageTickNow": "{size, select, hour{Agora} week{Esta semana} other{Hoje}}",
+  "usageChartScale": "Linha do topo, {value}",
+  "usageMeasureHint": "{measure, select, tokens{Contar em tokens} other{Contar em dólares}}"
 }
