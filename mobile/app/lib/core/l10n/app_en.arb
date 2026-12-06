@@ -4402,5 +4402,11 @@
   "summaryNoneStuck": "No summary yet. Open its terminal to see where it stopped.",
   "@summaryNoneStuck": {"description": "The Lens's timeline of a stuck agent the sysop has not summed up."},
   "homeSysopCardHint": "Opens the conversation",
-  "@homeSysopCardHint": {"description": "Screen-reader hint of the sysop's card on home: a tap opens the conversation with the sysop."}
+  "@homeSysopCardHint": {"description": "Screen-reader hint of the sysop's card on home: a tap opens the conversation with the sysop."},
+  "shortSideJumpToLive": "Back to live",
+  "@shortSideJumpToLive": {"description": "The pill at the foot of a terminal scrolled back into its history: a tap scrolls to the newest lines."},
+  "shortSideSysopExpand": "Show the whole card",
+  "@shortSideSysopExpand": {"description": "Button on the sysop's one-line card (a phone on its side): opens the full card in place."},
+  "shortSideSysopCollapse": "Show less",
+  "@shortSideSysopCollapse": {"description": "Button on the sysop's full card (a phone on its side): folds it back to one line."}
 }

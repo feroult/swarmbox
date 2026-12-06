@@ -6145,6 +6145,24 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Opens the conversation'**
   String get homeSysopCardHint;
+
+  /// The pill at the foot of a terminal scrolled back into its history: a tap scrolls to the newest lines.
+  ///
+  /// In en, this message translates to:
+  /// **'Back to live'**
+  String get shortSideJumpToLive;
+
+  /// Button on the sysop's one-line card (a phone on its side): opens the full card in place.
+  ///
+  /// In en, this message translates to:
+  /// **'Show the whole card'**
+  String get shortSideSysopExpand;
+
+  /// Button on the sysop's full card (a phone on its side): folds it back to one line.
+  ///
+  /// In en, this message translates to:
+  /// **'Show less'**
+  String get shortSideSysopCollapse;
 }
 
 class _AppLocalizationsDelegate extends LocalizationsDelegate<AppLocalizations> {
