@@ -4348,5 +4348,21 @@
   "worktreeRowMergeBody": "{count, plural, =1{Its commit goes} other{Its {count} commits go}} into {base}. The worktree stays.",
   "@worktreeRowMergeBody": {"description": "Body of that confirm.", "placeholders": {"count": {"type": "int"}, "base": {"type": "String"}}},
   "worktreeRowMergeOk": "Merge",
-  "@worktreeRowMergeOk": {"description": "Confirm button of that dialog."}
+  "@worktreeRowMergeOk": {"description": "Confirm button of that dialog."},
+  "viewerDiagramShow": "Show diagram",
+  "@viewerDiagramShow": {"description": "Button under a Mermaid block's source: draws it as a diagram."},
+  "viewerDiagramFullScreen": "Full screen",
+  "@viewerDiagramFullScreen": {"description": "Button (and a tap on the diagram): opens the diagram full screen, to pinch and pan."},
+  "viewerDiagramShare": "Share as image",
+  "@viewerDiagramShare": {"description": "Share button of a diagram: the diagram as a PNG, through the system's share sheet."},
+  "viewerDiagramDrawing": "Drawing the diagram…",
+  "@viewerDiagramDrawing": {"description": "What a screen reader says while the diagram is being drawn."},
+  "viewerDiagramFailed": "Could not draw this diagram: {error}",
+  "@viewerDiagramFailed": {"description": "Under a Mermaid block whose diagram could not be drawn; error is Mermaid's own message, in English.", "placeholders": {"error": {"type": "String"}}},
+  "viewerDiagramFileName": "diagram",
+  "@viewerDiagramFileName": {"description": "File name (without .png) of a diagram shared as an image."},
+  "viewerHtmlPage": "Web page {name}",
+  "@viewerHtmlPage": {"description": "What a screen reader says of an .html file drawn as its page.", "placeholders": {"name": {"type": "String"}}},
+  "viewerHtmlShowPage": "Show page",
+  "@viewerHtmlShowPage": {"description": "Toggle of the viewer's bar on an .html file showing its source: back to the page."}
 }

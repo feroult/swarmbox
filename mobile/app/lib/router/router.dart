@@ -16,6 +16,7 @@ import '../features/connection/presentation/connection_screen.dart';
 import '../features/files/domain/file_doc.dart';
 import '../features/files/presentation/file_viewer_screen.dart';
 import '../features/files/presentation/folder_screen.dart';
+import '../features/files/presentation/web_render_view.dart';
 import '../features/hub/presentation/box_hub_screen.dart';
 import '../features/onboarding/presentation/welcome_screen.dart';
 import '../features/pairing/presentation/connect_screen.dart';
@@ -163,6 +164,10 @@ final routerProvider = Provider<GoRouter>((ref) {
               GoRoute(path: Routes.adminModels.substring(1), builder: (context, state) => const ModelsScreen()),
               GoRoute(path: Routes.adminModelAdd.substring(1), builder: (context, state) => const ModelSearchScreen()),
               GoRoute(path: Routes.adminRestart.substring(1), builder: (context, state) => const RestartScreen()),
+              GoRoute(
+                path: Routes.diagramPath.substring(1),
+                builder: (context, state) => DiagramScreen(source: state.uri.queryParameters['source'] ?? ''),
+              ),
             ],
           ),
         ],

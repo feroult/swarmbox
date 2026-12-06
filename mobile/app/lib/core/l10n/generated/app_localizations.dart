@@ -5965,6 +5965,54 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Merge'**
   String get worktreeRowMergeOk;
+
+  /// Button under a Mermaid block's source: draws it as a diagram.
+  ///
+  /// In en, this message translates to:
+  /// **'Show diagram'**
+  String get viewerDiagramShow;
+
+  /// Button (and a tap on the diagram): opens the diagram full screen, to pinch and pan.
+  ///
+  /// In en, this message translates to:
+  /// **'Full screen'**
+  String get viewerDiagramFullScreen;
+
+  /// Share button of a diagram: the diagram as a PNG, through the system's share sheet.
+  ///
+  /// In en, this message translates to:
+  /// **'Share as image'**
+  String get viewerDiagramShare;
+
+  /// What a screen reader says while the diagram is being drawn.
+  ///
+  /// In en, this message translates to:
+  /// **'Drawing the diagram…'**
+  String get viewerDiagramDrawing;
+
+  /// Under a Mermaid block whose diagram could not be drawn; error is Mermaid's own message, in English.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not draw this diagram: {error}'**
+  String viewerDiagramFailed(String error);
+
+  /// File name (without .png) of a diagram shared as an image.
+  ///
+  /// In en, this message translates to:
+  /// **'diagram'**
+  String get viewerDiagramFileName;
+
+  /// What a screen reader says of an .html file drawn as its page.
+  ///
+  /// In en, this message translates to:
+  /// **'Web page {name}'**
+  String viewerHtmlPage(String name);
+
+  /// Toggle of the viewer's bar on an .html file showing its source: back to the page.
+  ///
+  /// In en, this message translates to:
+  /// **'Show page'**
+  String get viewerHtmlShowPage;
 }
 
 class _AppLocalizationsDelegate extends LocalizationsDelegate<AppLocalizations> {

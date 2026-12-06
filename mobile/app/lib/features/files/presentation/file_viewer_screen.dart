@@ -25,6 +25,7 @@ import 'json_view.dart';
 import 'markdown_view.dart';
 import 'other_file_view.dart';
 import 'table_view.dart';
+import 'web_render_view.dart';
 
 /// A file of the box, pushed over where its path was tapped: the file's name as the title and its folder under it (a
 /// tap on them gives the whole path, to copy), the platform's Share (the file itself, through the system's sheet), and
@@ -230,7 +231,7 @@ class _FileViewerScreenState extends ConsumerState<FileViewerScreen> {
       ),
     );
     final hasSource = switch (doc.kind) {
-      FileViewKind.markdown || FileViewKind.json || FileViewKind.table => true,
+      FileViewKind.markdown || FileViewKind.json || FileViewKind.table || FileViewKind.html => true,
       _ => false,
     };
     return [
@@ -257,7 +258,9 @@ class _FileViewerScreenState extends ConsumerState<FileViewerScreen> {
       if (hasSource)
         button(
           const Key('viewer-source'),
-          _source ? l10n.viewerShowFormatted : l10n.viewerShowSource,
+          _source
+              ? (doc.kind == FileViewKind.html ? l10n.viewerHtmlShowPage : l10n.viewerShowFormatted)
+              : l10n.viewerShowSource,
           _source ? _formattedIcon(doc.kind) : Icons.code_rounded,
           () => setState(() => _source = !_source),
         ),
@@ -267,6 +270,7 @@ class _FileViewerScreenState extends ConsumerState<FileViewerScreen> {
   static IconData _formattedIcon(FileViewKind kind) => switch (kind) {
     FileViewKind.json => Icons.account_tree_outlined,
     FileViewKind.table => Icons.table_chart_outlined,
+    FileViewKind.html => Icons.language_rounded,
     _ => Icons.article_outlined,
   };
 
@@ -283,6 +287,7 @@ class _FileViewerScreenState extends ConsumerState<FileViewerScreen> {
       FileViewKind.markdown when !_source => MarkdownView(doc: doc, onLoadMore: more),
       FileViewKind.json when !_source => JsonView(doc: doc, fallback: source, controller: _folds),
       FileViewKind.table when !_source => TableView(table: _tableOf(doc)),
+      FileViewKind.html when !_source => HtmlFileView(doc: doc),
       FileViewKind.other => OtherFileView(doc: doc, onOpenIn: (anchor) => unawaited(_share(doc, anchor))),
       _ => source,
     };

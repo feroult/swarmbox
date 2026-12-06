@@ -86,4 +86,8 @@ abstract final class Routes {
   static const adminModels = '/box/admin/models';
   static const adminModelAdd = '/box/admin/models/add';
   static const adminRestart = '/box/admin/restart';
+
+  /// A Mermaid diagram full screen (M77): its source in the address, so a reload or a deep link draws it again.
+  static String diagram(String source) => Uri(path: diagramPath, queryParameters: {'source': source}).toString();
+  static const diagramPath = '/files/diagram';
 }

@@ -978,5 +978,13 @@
   "worktreeRowCommits": "{count, plural, =0{nada para merge} =1{1 commit} other{{count} commits}}",
   "worktreeRowMergeTitle": "Fazer merge de {branch} em {base}?",
   "worktreeRowMergeBody": "{count, plural, =1{O commit vai} other{Os {count} commits vão}} para {base}. A worktree continua.",
-  "worktreeRowMergeOk": "Fazer merge"
+  "worktreeRowMergeOk": "Fazer merge",
+  "viewerDiagramShow": "Mostrar diagrama",
+  "viewerDiagramFullScreen": "Tela cheia",
+  "viewerDiagramShare": "Compartilhar como imagem",
+  "viewerDiagramDrawing": "Desenhando o diagrama…",
+  "viewerDiagramFailed": "Não foi possível desenhar este diagrama: {error}",
+  "viewerDiagramFileName": "diagrama",
+  "viewerHtmlPage": "Página web {name}",
+  "viewerHtmlShowPage": "Mostrar página"
 }
