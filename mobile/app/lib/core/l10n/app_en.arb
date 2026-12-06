@@ -2847,18 +2847,6 @@
       }
     }
   },
-  "folderShowGrid": "Show as grid",
-  "@folderShowGrid": {
-    "description": "The folder browser's layout button, while it shows rows."
-  },
-  "folderShowList": "Show as list",
-  "@folderShowList": {
-    "description": "The folder browser's layout button, while it shows tiles."
-  },
-  "folderSortBy": "Sort by",
-  "@folderSortBy": {
-    "description": "Read by screen readers for the folder browser's order control."
-  },
   "folderSortName": "Name",
   "@folderSortName": {
     "description": "A folder's entries ordered by name."
@@ -2866,10 +2854,6 @@
   "folderSortDate": "Date",
   "@folderSortDate": {
     "description": "A folder's entries ordered by date changed, newest first."
-  },
-  "folderHidden": "Hidden files",
-  "@folderHidden": {
-    "description": "The toggle that shows or hides dot files (.env, .github) in the folder browser."
   },
   "folderShowHidden": "Show hidden files",
   "@folderShowHidden": {
@@ -4293,6 +4277,28 @@
   "@lensDialogSayAnother": {"description": "Button of an agent's permission dialog: answers No and opens the composer, straight to the agent, to tell it what to do instead."},
   "lensDialogKeysTitle": "Keys for {agent}",
   "@lensDialogKeysTitle": {"description": "Title of the sheet with the terminal's keys, opened from More keys on an agent's dialog.", "placeholders": {"agent": {"type": "String"}}},
+  "folderSortSize": "Size",
+  "@folderSortSize": {"description": "A folder's entries ordered by size, largest first (in the folder browser's menu)."},
+  "folderViewOptions": "View options",
+  "@folderViewOptions": {"description": "Read by screen readers for the folder browser's menu (sort, hidden files, list or grid)."},
+  "folderViewList": "List",
+  "@folderViewList": {"description": "The folder browser's menu choice that shows entries as rows."},
+  "folderViewGrid": "Icons",
+  "@folderViewGrid": {"description": "The folder browser's menu choice that shows entries as tiles with thumbnails."},
+  "folderSearch": "Search this folder",
+  "@folderSearch": {"description": "The folder browser's search field (placeholder), and its search button on Android."},
+  "folderSearchClose": "Close search",
+  "@folderSearchClose": {"description": "Read by screen readers for the button that closes the folder browser's search on Android."},
+  "folderNoMatch": "No results for “{query}”",
+  "@folderNoMatch": {"description": "In place of a folder's entries when none matches what the person searched.", "placeholders": {"query": {"type": "String"}}},
+  "folderNoMatchHint": "Only the names in this folder are searched.",
+  "@folderNoMatchHint": {"description": "Under folderNoMatch."},
+  "folderPathHint": "Show the path",
+  "@folderPathHint": {"description": "Read by screen readers: what a tap on the folder's title (or a long press on Back) does."},
+  "folderSwipeCopy": "Copy",
+  "@folderSwipeCopy": {"description": "The short word on a folder row's swipe action that copies its path."},
+  "folderSwipeSysop": "Sysop",
+  "@folderSwipeSysop": {"description": "The short word on a folder row's swipe action that tells the sysop about the entry."},
   "worktreeRowMerge": "Merge",
   "@worktreeRowMerge": {"description": "Button on a worktree's row on home, and its swipe action: opens the merge sheet for its commits into the base."},
   "worktreeRowResolve": "Resolve",
