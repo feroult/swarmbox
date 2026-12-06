@@ -6949,6 +6949,12 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'none'**
   String get repoContextNone;
+
+  /// Screen reader announcement when an agent has gone quiet while working (possibly stuck).
+  ///
+  /// In en, this message translates to:
+  /// **'{name} may be stuck'**
+  String a11yAgentStuck(String name);
 }
 
 class _AppLocalizationsDelegate extends LocalizationsDelegate<AppLocalizations> {

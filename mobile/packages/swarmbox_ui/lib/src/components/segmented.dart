@@ -21,52 +21,65 @@ class SbSegmented<T> extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final c = SbColors.of(context);
+    // The track's top and bottom 4 px belong to each option's target, so a segment is a 48 px target with its raised
+    // chip 40 px tall, as drawn.
     return Container(
-      padding: const EdgeInsets.all(4),
+      padding: const EdgeInsets.symmetric(horizontal: 4),
       decoration: BoxDecoration(color: c.quiet, borderRadius: BorderRadius.circular(12)),
       child: Row(
         children: [
           for (final (value, label) in options)
             Expanded(
-              child: Semantics(
-                button: true,
-                inMutuallyExclusiveGroup: true,
-                selected: value == selected,
-                label: label,
-                excludeSemantics: true,
-                child: GestureDetector(
-                  key: Key('segment-$label'),
-                  behavior: HitTestBehavior.opaque,
-                  onTap: value == selected
+              child: Builder(
+                builder: (context) {
+                  final chosen = value == selected;
+                  final VoidCallback? choose = chosen
                       ? null
                       : () {
                           onHaptic?.call(SbHaptic.selection);
                           onChanged(value);
-                        },
-                  child: AnimatedContainer(
-                    duration: MediaQuery.disableAnimationsOf(context)
-                        ? Duration.zero
-                        : const Duration(milliseconds: 150),
-                    constraints: const BoxConstraints(minHeight: 40),
-                    alignment: Alignment.center,
-                    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-                    decoration: BoxDecoration(
-                      color: value == selected ? c.background : const Color(0x00000000),
-                      borderRadius: BorderRadius.circular(8),
-                    ),
-                    child: Text(
-                      label, // sans 14 · 600 chosen, 500 not
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: SbTheme.sans(
-                        fontSize: 14,
-                        height: 20 / 14,
-                        fontWeight: value == selected ? FontWeight.w600 : FontWeight.w500,
-                        color: value == selected ? c.text : c.textMuted,
+                        };
+                  // The tap on the node itself: a node that excludes its child's semantics loses the child's tap.
+                  return Semantics(
+                    button: true,
+                    inMutuallyExclusiveGroup: true,
+                    selected: chosen,
+                    label: label,
+                    excludeSemantics: true,
+                    onTap: choose,
+                    child: GestureDetector(
+                      key: Key('segment-$label'),
+                      behavior: HitTestBehavior.opaque,
+                      onTap: choose,
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(vertical: 4),
+                        child: AnimatedContainer(
+                          duration: MediaQuery.disableAnimationsOf(context)
+                              ? Duration.zero
+                              : const Duration(milliseconds: 150),
+                          constraints: const BoxConstraints(minHeight: 40),
+                          alignment: Alignment.center,
+                          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                          decoration: BoxDecoration(
+                            color: chosen ? c.background : const Color(0x00000000),
+                            borderRadius: BorderRadius.circular(8),
+                          ),
+                          child: Text(
+                            label, // sans 14 · 600 chosen, 500 not
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: SbTheme.sans(
+                              fontSize: 14,
+                              height: 20 / 14,
+                              fontWeight: chosen ? FontWeight.w600 : FontWeight.w500,
+                              color: chosen ? c.text : c.textMuted,
+                            ),
+                          ),
+                        ),
                       ),
                     ),
-                  ),
-                ),
+                  );
+                },
               ),
             ),
         ],

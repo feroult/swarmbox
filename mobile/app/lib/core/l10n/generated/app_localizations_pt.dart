@@ -4768,4 +4768,9 @@ class AppLocalizationsPt extends AppLocalizations {
 
   @override
   String get repoContextNone => 'nenhum';
+
+  @override
+  String a11yAgentStuck(String name) {
+    return '$name pode estar travado';
+  }
 }

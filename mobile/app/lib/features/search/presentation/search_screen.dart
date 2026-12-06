@@ -272,7 +272,7 @@ class _SearchHeader extends StatelessWidget {
                 backgroundColor: c.surfaceRaised,
                 itemColor: c.textMuted,
                 prefixIcon: const Icon(Icons.search_rounded),
-                suffixIcon: const Icon(Icons.cancel_rounded),
+                suffixIcon: Icon(Icons.cancel_rounded, semanticLabel: l10n.searchClear),
                 autocorrect: false,
                 onChanged: onChanged,
                 onSuffixTap: onClear,
@@ -322,7 +322,7 @@ class _SearchHeader extends StatelessWidget {
                 decoration: InputDecoration(
                   isDense: true,
                   border: InputBorder.none,
-                  contentPadding: const EdgeInsets.symmetric(horizontal: 6, vertical: 12),
+                  contentPadding: const EdgeInsets.symmetric(horizontal: 6, vertical: 13), // a 48 px target (M24)
                   hintText: l10n.searchPlaceholder,
                   hintStyle: SbTheme.sans(fontSize: 15.5, height: 22 / 15.5, color: c.textDim),
                 ),

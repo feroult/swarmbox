@@ -94,6 +94,7 @@ class AdminHubGroup extends ConsumerWidget {
                     ? l10n.adminStacksWaiting(waiting)
                     : l10n.adminProjectsCount(stacks.projects.length),
                 trailing: waiting > 0 ? _Badge(l10n.adminStacksWaiting(waiting)) : null,
+                trailingWords: true,
                 onTap: () => context.push(Routes.adminStacks),
               ),
             if (served(Routes.adminPackages))

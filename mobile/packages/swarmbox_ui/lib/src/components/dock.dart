@@ -256,6 +256,7 @@ class _SbDockState extends State<SbDock> {
       enabled: widget.onSubmit != null,
       label: widget.sendLabel,
       excludeSemantics: true,
+      onTap: widget.onSubmit == null ? null : () => widget.onSubmit!(text),
       child: GestureDetector(
         key: const Key('dock-send'),
         onTap: widget.onSubmit == null ? null : () => widget.onSubmit!(text),
@@ -318,6 +319,7 @@ class _TargetChip extends StatelessWidget {
       button: true,
       label: target.name,
       excludeSemantics: true,
+      onTap: onClear,
       child: GestureDetector(
         key: const Key('dock-target'),
         behavior: HitTestBehavior.opaque,
@@ -368,6 +370,7 @@ class _SquareButton extends StatelessWidget {
     enabled: onPressed != null,
     label: label,
     excludeSemantics: true,
+    onTap: onPressed,
     child: GestureDetector(
       onTap: onPressed,
       child: Container(

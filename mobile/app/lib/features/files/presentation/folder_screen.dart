@@ -648,6 +648,8 @@ class _EntryRow extends StatelessWidget {
         container: true,
         label: '${item.name}, $meta',
         excludeSemantics: true,
+        onTap: () => _open(context, item, agentId),
+        onLongPress: () => unawaited(_entrySheet(context, item, agentId)),
         onLongPressHint: l10n.folderActions,
         child: Builder(
           builder: (row) => InkWell(
@@ -715,6 +717,8 @@ class _EntryTile extends StatelessWidget {
       container: true,
       label: '${item.name}, $meta',
       excludeSemantics: true,
+      onTap: () => _open(context, item, agentId),
+      onLongPress: () => unawaited(_entrySheet(context, item, agentId)),
       onLongPressHint: context.l10n.folderActions,
       child: Builder(
         builder: (tile) => InkWell(

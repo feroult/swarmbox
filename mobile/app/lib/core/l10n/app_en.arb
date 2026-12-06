@@ -4851,5 +4851,10 @@
   "repoContextSlow": "Still writing: pull down later to see the new one",
   "@repoContextSlow": {"description": "Repository context viewer: said when the rewrite takes longer than the app waits."},
   "repoContextNone": "none",
-  "@repoContextNone": {"description": "Repo sheet: the Repository context row's value when the sysop has written none."}
+  "@repoContextNone": {"description": "Repo sheet: the Repository context row's value when the sysop has written none."},
+  "a11yAgentStuck": "{name} may be stuck",
+  "@a11yAgentStuck": {
+    "description": "Screen reader announcement when an agent has gone quiet while working (possibly stuck).",
+    "placeholders": {"name": {"type": "String", "example": "Schema Migration"}}
+  }
 }

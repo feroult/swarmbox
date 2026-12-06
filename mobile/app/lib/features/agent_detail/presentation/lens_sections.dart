@@ -1314,12 +1314,10 @@ class _KeyButtonState extends State<_KeyButton> {
         textStyle: SbTheme.mono(fontSize: 12, fontWeight: FontWeight.w600),
         elevation: 0,
       ),
-      child: Text(
-        widget.label,
-        semanticsLabel: widget.semantics,
-        maxLines: 1,
-        overflow: TextOverflow.fade,
-        softWrap: false,
+      // Large text shrinks a key's word to fit its key rather than cut it ("Esc", not "E").
+      child: FittedBox(
+        fit: BoxFit.scaleDown,
+        child: Text(widget.label, semanticsLabel: widget.semantics, maxLines: 1, softWrap: false),
       ),
     );
     if (!widget.repeatable) return button;

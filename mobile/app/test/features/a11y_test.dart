@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:math' as math;
 
+import 'package:flutter/semantics.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
@@ -108,6 +109,16 @@ void main() {
       'previews': Routes.previews,
       'usage': Routes.usage,
       'connection': Routes.connection,
+      // Added since the first sweep.
+      'sysop-activity': Routes.sysopActivity,
+      'shell-terminal': Routes.terminal('t5'),
+      'admin-stacks': Routes.adminStacks,
+      'admin-addons': Routes.adminAddons,
+      'admin-models': Routes.adminModels,
+      'browse': Routes.filesBrowse,
+      'search': Routes.searchWith('shop'),
+      'worktree': Routes.worktree('wt_auth-retry'),
+      'theme-list': Routes.settingsTheme,
     };
 
     for (final entry in demoRoutes.entries) {
@@ -116,7 +127,23 @@ void main() {
         if (entry.value != Routes.sysop) await _go(tester, entry.value);
         expect(tester.takeException(), isNull);
       });
+
+      testWidgets('${entry.key} renders without overflow at 2.0x textScale on a 320 pt phone', (tester) async {
+        await pumpDemoApp(tester, textScale: 2.0);
+        tester.view.physicalSize = const Size(320 * 3, 568 * 3);
+        await tester.pumpAndSettle();
+        if (entry.value != Routes.sysop) await _go(tester, entry.value);
+        expect(tester.takeException(), isNull);
+      });
     }
+
+    testWidgets('at 2.0x a row\'s trailing words (a model\'s state) go under its name, not beside it', (tester) async {
+      await pumpDemoApp(tester, textScale: 2.0);
+      await _go(tester, Routes.adminModels);
+      final name = find.text('qwen3-4b').first;
+      final state = find.descendant(of: find.byKey(const Key('model-qwen3-4b')), matching: find.text('Downloaded'));
+      expect(tester.getTopLeft(state).dy, greaterThanOrEqualTo(tester.getBottomLeft(name).dy));
+    });
 
     testWidgets('connect renders without overflow at 2.0x textScale', (tester) async {
       await pumpApp(tester, textScale: 2.0, overrides: [boxLinkProvider.overrideWithValue(null)]);
@@ -149,77 +176,91 @@ void main() {
   });
 
   group('status change announcements', () {
-    testWidgets('announces when an agent blocks, finishes, or a new approval arrives (never on initial load)', (
-      tester,
-    ) async {
-      final spoken = <String>[];
-      final base = FakeBox.design(clock: () => designMoment).snapshot;
-      final snapshots = StreamController<Snapshot?>.broadcast();
-      addTearDown(snapshots.close);
-      await pumpDemoApp(
-        tester,
-        overrides: [
-          boxSnapshotProvider.overrideWith((_) => snapshots.stream),
-          announceSinkProvider.overrideWithValue((_, message, _) => spoken.add(message)),
-        ],
-      );
-      // Initial snapshot must not announce pre-existing state.
-      snapshots.add(base);
-      await tester.pumpAndSettle();
-      expect(spoken, isEmpty);
-
-      // 1. Agent t1 transitions from working -> blocked.
-      final blocked = base.copyWith(
-        agents: [
-          for (final a in base.agents)
-            if (a.agentId == 't1') a.copyWith(state: AgentState.blocked) else a,
-        ],
-      );
-      snapshots.add(blocked);
-      await tester.pumpAndSettle();
-      expect(spoken, contains(AppLocalizationsEn().a11yAgentBlocked('Auth Retry Fix')));
-
-      // 2. Agent t1 transitions to done (finished).
-      spoken.clear();
-      final finished = blocked.copyWith(
-        agents: [
-          for (final a in blocked.agents)
-            if (a.agentId == 't1') a.copyWith(state: AgentState.done) else a,
-        ],
-      );
-      snapshots.add(finished);
-      await tester.pumpAndSettle();
-      expect(spoken, contains(AppLocalizationsEn().a11yAgentFinished('Auth Retry Fix')));
-
-      // 3. A new approval arrives.
-      spoken.clear();
-      final withApproval = finished.copyWith(
-        pending: finished.pending.copyWith(
-          approvals: [
-            ...finished.pending.approvals,
-            Approval(
-              approvalId: 'ap-a11y',
-              goalId: 'g42',
-              mode: ApprovalMode.approval,
-              action: 'bash',
-              text: 'Run database migration',
-              risk: Risk.high,
-              state: ApprovalState.pending,
-              deadline: designMoment.add(const Duration(minutes: 2)),
-            ),
+    testWidgets(
+      'announces when an agent blocks, finishes or goes quiet, or a new approval arrives (never on initial load)',
+      (tester) async {
+        final spoken = <String>[];
+        final base = FakeBox.design(clock: () => designMoment).snapshot;
+        final snapshots = StreamController<Snapshot?>.broadcast();
+        addTearDown(snapshots.close);
+        await pumpDemoApp(
+          tester,
+          overrides: [
+            boxSnapshotProvider.overrideWith((_) => snapshots.stream),
+            announceSinkProvider.overrideWithValue((_, message, _) => spoken.add(message)),
           ],
-        ),
-      );
-      snapshots.add(withApproval);
-      await tester.pumpAndSettle();
-      await tester.pump(const Duration(milliseconds: 200)); // drain approval haptic timer
-      expect(spoken, contains(AppLocalizationsEn().a11yApprovalArrived('Run database migration')));
-    });
+        );
+        // Initial snapshot must not announce pre-existing state.
+        snapshots.add(base);
+        await tester.pumpAndSettle();
+        expect(spoken, isEmpty);
+
+        // 1. Agent t1 transitions from working -> blocked.
+        final blocked = base.copyWith(
+          agents: [
+            for (final a in base.agents)
+              if (a.agentId == 't1') a.copyWith(state: AgentState.blocked) else a,
+          ],
+        );
+        snapshots.add(blocked);
+        await tester.pumpAndSettle();
+        expect(spoken, contains(AppLocalizationsEn().a11yAgentBlocked('Auth Retry Fix')));
+
+        // 2. Agent t1 transitions to done (finished).
+        spoken.clear();
+        final finished = blocked.copyWith(
+          agents: [
+            for (final a in blocked.agents)
+              if (a.agentId == 't1') a.copyWith(state: AgentState.done) else a,
+          ],
+        );
+        snapshots.add(finished);
+        await tester.pumpAndSettle();
+        expect(spoken, contains(AppLocalizationsEn().a11yAgentFinished('Auth Retry Fix')));
+
+        // 3. Agent t1 goes quiet while working (stalled: the Lens's "Stuck?").
+        spoken.clear();
+        final stalled = finished.copyWith(
+          agents: [
+            for (final a in finished.agents)
+              if (a.agentId == 't1') a.copyWith(state: AgentState.stalled) else a,
+          ],
+        );
+        snapshots.add(stalled);
+        await tester.pumpAndSettle();
+        expect(spoken, contains(AppLocalizationsEn().a11yAgentStuck('Auth Retry Fix')));
+
+        // 4. A new approval arrives.
+        spoken.clear();
+        final withApproval = stalled.copyWith(
+          pending: stalled.pending.copyWith(
+            approvals: [
+              ...stalled.pending.approvals,
+              Approval(
+                approvalId: 'ap-a11y',
+                goalId: 'g42',
+                mode: ApprovalMode.approval,
+                action: 'bash',
+                text: 'Run database migration',
+                risk: Risk.high,
+                state: ApprovalState.pending,
+                deadline: designMoment.add(const Duration(minutes: 2)),
+              ),
+            ],
+          ),
+        );
+        snapshots.add(withApproval);
+        await tester.pumpAndSettle();
+        await tester.pump(const Duration(milliseconds: 200)); // drain approval haptic timer
+        expect(spoken, contains(AppLocalizationsEn().a11yApprovalArrived('Run database migration')));
+      },
+    );
 
     test('announcements localize cleanly in pt-BR', () {
       final pt = AppLocalizationsPt();
       expect(const AgentBlockedAnnouncement('Backoff Cap').speak(pt), 'Backoff Cap precisa de você');
       expect(const AgentFinishedAnnouncement('Auth Retry Fix').speak(pt), 'Auth Retry Fix terminou');
+      expect(const AgentStuckAnnouncement('Schema Migration').speak(pt), 'Schema Migration pode estar travado');
       expect(const ApprovalArrivedAnnouncement('rm -rf dist').speak(pt), 'Aprovação necessária: rm -rf dist');
     });
   });
@@ -282,6 +323,88 @@ void main() {
     });
   });
 
+  group('every button a screen reader meets has words and can be pressed', () {
+    // A Semantics that excludes its child's semantics drops the child's tap with them: the node reads "button" and
+    // TalkBack cannot activate it. Each enabled button must carry a tap or a long press of its own.
+    bool dead(SemanticsNode node) {
+      if (node.isMergedIntoParent) return false;
+      final data = node.getSemanticsData();
+      // ignore: deprecated_member_use
+      return data.hasFlag(SemanticsFlag.isButton) &&
+          // ignore: deprecated_member_use
+          !data.hasFlag(SemanticsFlag.isSelected) && // the chosen option of a segmented control: nothing to do
+          // ignore: deprecated_member_use
+          !(data.hasFlag(SemanticsFlag.hasEnabledState) && !data.hasFlag(SemanticsFlag.isEnabled)) &&
+          !data.hasAction(SemanticsAction.tap) &&
+          !data.hasAction(SemanticsAction.longPress);
+    }
+
+    // A button with no words: a screen reader says only "button".
+    bool unlabelled(SemanticsNode node) {
+      final data = node.getSemanticsData();
+      // ignore: deprecated_member_use
+      return !node.isMergedIntoParent &&
+          // ignore: deprecated_member_use
+          data.hasFlag(SemanticsFlag.isButton) &&
+          data.label.trim().isEmpty &&
+          data.tooltip.trim().isEmpty;
+    }
+
+    Future<void> expectNone(WidgetTester tester) async {
+      for (final (name, test) in [('unpressable', dead), ('unlabelled', unlabelled)]) {
+        final found = find.semantics.byPredicate(test);
+        expect(found, findsNothing, reason: '$name: ${found.evaluate().map((n) => n.label).join(' | ')}');
+      }
+    }
+
+    testWidgets('the Inbox sheet', (tester) async {
+      final handle = tester.ensureSemantics();
+      try {
+        await pumpDemoApp(tester);
+        await tester.tap(find.byKey(const Key('to-inbox')));
+        await tester.pumpAndSettle();
+        await expectNone(tester);
+      } finally {
+        handle.dispose();
+      }
+    });
+
+    testWidgets('home on a phone on its side (the sysop card folded to a line)', (tester) async {
+      final handle = tester.ensureSemantics();
+      try {
+        await pumpDemoApp(tester);
+        tester.view.physicalSize = const Size(844 * 3, 390 * 3);
+        await tester.pumpAndSettle();
+        expect(find.byKey(const Key('sysop-line')), findsOneWidget);
+        await expectNone(tester);
+      } finally {
+        handle.dispose();
+      }
+    });
+
+    for (final entry in <String, String>{
+      'home': Routes.sysop,
+      'lens-working': Routes.lens('t1'),
+      'sysop-chat': Routes.sysopChat,
+      'browse': Routes.filesBrowse,
+      'usage': Routes.usage,
+      'usage-by-agent': Routes.usageBreakdown('agents'),
+      'previews': Routes.previews,
+      'search': Routes.searchWith('shop'),
+    }.entries) {
+      testWidgets(entry.key, (tester) async {
+        final handle = tester.ensureSemantics();
+        try {
+          await pumpDemoApp(tester);
+          if (entry.value != Routes.sysop) await _go(tester, entry.value);
+          await expectNone(tester);
+        } finally {
+          handle.dispose();
+        }
+      });
+    }
+  });
+
   group('Flutter meetsGuideline on main screens', () {
     final fullGuidelineRoutes = <String, String>{
       'settings': Routes.settings,
@@ -310,6 +433,18 @@ void main() {
       'lens-working': Routes.lens('t1'),
       'lens-blocked': Routes.lens('t2'),
       'sysop-chat': Routes.sysopChat,
+      // Added since the first sweep: the sysop's activity, the admin screens (M56), browse (M74), previews, search,
+      // a worktree, the theme list and the viewer.
+      'sysop-activity': Routes.sysopActivity,
+      'admin-stacks': Routes.adminStacks,
+      'admin-addons': Routes.adminAddons,
+      'admin-models': Routes.adminModels,
+      'browse': Routes.filesBrowse,
+      'previews': Routes.previews,
+      'search': Routes.searchWith('shop'),
+      'worktree': Routes.worktree('wt_auth-retry'),
+      'theme-list': Routes.settingsTheme,
+      'viewer-markdown': Routes.fileView('~/shop-api/README.md'),
     }.entries) {
       testWidgets('${entry.key} passes androidTapTarget and labeledTapTarget', (tester) async {
         final handle = tester.ensureSemantics();
