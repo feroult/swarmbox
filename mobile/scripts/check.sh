@@ -36,7 +36,28 @@ step "analyze"
 dart analyze --fatal-infos scripts
 for m in $members; do (cd "$m" && flutter analyze --fatal-infos); done
 
+# One member's tests, in UTC. A file that failed to load only because its flutter_tester could not reach the runner is run
+# once more, when that is the run's only failure: a program that probes every listening port of the machine (the box's
+# Previews looks for dev servers, which a `flutter test` in a repository looks like) can hit the runner's socket while a
+# test process connects to it ("Invalid WebSocket upgrade request"). Any other failure fails the check at once.
+member_tests() {
+  log=$(mktemp "${TMPDIR:-/tmp}/swarmbox-check.XXXXXX")
+  TZ=UTC flutter test 2>&1 | tee "$log"   # the pipe's status is tee's: the log says how the run went
+  if grep -q 'All tests passed!' "$log"; then
+    rm -f "$log"
+    return 0
+  fi
+  failed=$(grep -o -- '-[0-9][0-9]*: Some tests failed' "$log" | tail -1 | sed 's/^-\([0-9]*\):.*/\1/')
+  unloaded=$(sed -n 's/^ *Failed to load "\([^"]*\)": Unable to connect to flutter_tester process.*/\1/p' "$log" | sort -u)
+  rm -f "$log"
+  count=$(printf '%s\n' "$unloaded" | grep -c .) || true
+  if [ -z "$failed" ] || [ "$count" -eq 0 ] || [ "$count" -ne "$failed" ]; then return 1; fi
+  printf '\ncheck: %s file(s) could not reach the test runner (a port probe); running them again\n' "$count"
+  # shellcheck disable=SC2086 # one path per word: the test files have no spaces
+  TZ=UTC flutter test $unloaded
+}
+
 step "tests (in UTC: goldens show times, and CI runs in UTC)"
-for m in $members; do [ -d "$m/test" ] || continue; (cd "$m" && TZ=UTC flutter test); done
+for m in $members; do [ -d "$m/test" ] || continue; (cd "$m" && member_tests) || fail "the tests of $m failed"; done
 
 printf '\ncheck: all good\n'

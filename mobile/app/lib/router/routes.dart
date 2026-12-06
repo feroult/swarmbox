@@ -30,6 +30,9 @@ abstract final class Routes {
   /// Settings › Autonomy: the sysop's levels, to change it.
   static const autonomy = '/autonomy';
 
+  /// The Box hub: the box's connection, previews, usage, files and Settings, as a grouped list (a tap on 04's head).
+  static const box = '/box';
+
   /// The box's dev servers (shared and detected), opened in the browser view inside the app.
   static const previews = '/previews';
 
@@ -45,4 +48,7 @@ abstract final class Routes {
   static String fileView(String path, {String? cwd}) =>
       Uri(path: fileViewPath, queryParameters: {'path': path, 'cwd': ?cwd}).toString();
   static const fileViewPath = '/files/view';
+
+  /// The box's folders, from the home folder (M20). The hub lists the row once a screen answers this path.
+  static const filesBrowse = '/files/browse';
 }

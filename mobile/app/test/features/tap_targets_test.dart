@@ -75,7 +75,6 @@ void main() {
       Key('head-link'),
       Key('to-inbox'),
       Key('to-new-session'),
-      Key('to-settings'),
       Key('group-shop-api'),
       Key('add-shop-api'),
       Key('merge-wt_retry-jitter'),
