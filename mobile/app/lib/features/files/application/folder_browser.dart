@@ -116,6 +116,8 @@ class FolderViewNotifier extends Notifier<FolderView> {
   void toggleLayout() =>
       state = state.copyWith(layout: state.layout == FolderLayout.list ? FolderLayout.grid : FolderLayout.list);
 
+  void showAs(FolderLayout layout) => state = state.copyWith(layout: layout);
+
   void sortBy(FolderSort sort) => state = state.copyWith(sort: sort);
 
   void toggleHidden() => state = state.copyWith(showHidden: !state.showHidden);

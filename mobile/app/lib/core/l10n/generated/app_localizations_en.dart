@@ -2021,22 +2021,10 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
-  String get folderShowGrid => 'Show as grid';
-
-  @override
-  String get folderShowList => 'Show as list';
-
-  @override
-  String get folderSortBy => 'Sort by';
-
-  @override
   String get folderSortName => 'Name';
 
   @override
   String get folderSortDate => 'Date';
-
-  @override
-  String get folderHidden => 'Hidden files';
 
   @override
   String get folderShowHidden => 'Show hidden files';
@@ -3992,4 +3980,76 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get stuckInterruptBody =>
       'It stops what it is doing now, as Escape would. The session stays open and you can tell it what to do next.';
+
+  @override
+  String get folderSortSize => 'Size';
+
+  @override
+  String get folderViewOptions => 'View options';
+
+  @override
+  String get folderViewList => 'List';
+
+  @override
+  String get folderViewGrid => 'Icons';
+
+  @override
+  String get folderSearch => 'Search this folder';
+
+  @override
+  String get folderSearchClose => 'Close search';
+
+  @override
+  String folderNoMatch(String query) {
+    return 'No results for “$query”';
+  }
+
+  @override
+  String get folderNoMatchHint => 'Only the names in this folder are searched.';
+
+  @override
+  String get folderPathHint => 'Show the path';
+
+  @override
+  String get folderSwipeCopy => 'Copy';
+
+  @override
+  String get folderSwipeSysop => 'Sysop';
+
+  @override
+  String get worktreeRowMerge => 'Merge';
+
+  @override
+  String get worktreeRowResolve => 'Resolve';
+
+  @override
+  String worktreeRowCommits(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count commits',
+      one: '1 commit',
+      zero: 'nothing to merge',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String worktreeRowMergeTitle(String branch, String base) {
+    return 'Merge $branch into $base?';
+  }
+
+  @override
+  String worktreeRowMergeBody(int count, String base) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'Its $count commits go',
+      one: 'Its commit goes',
+    );
+    return '$_temp0 into $base. The worktree stays.';
+  }
+
+  @override
+  String get worktreeRowMergeOk => 'Merge';
 }
