@@ -28,9 +28,6 @@ class AppLocalizationsPt extends AppLocalizations {
   String get settingsTitle => 'Configurações';
 
   @override
-  String get notFoundTitle => 'Nada aqui';
-
-  @override
   String get sysopAllowAsk => 'permitir?';
 
   @override
@@ -446,12 +443,6 @@ class AppLocalizationsPt extends AppLocalizations {
 
   @override
   String get connectionStudioLine => 'Lida pelo Web Studio, só leitura.';
-
-  @override
-  String get connectionTryAgain => 'Tentar de novo';
-
-  @override
-  String get connectionTryNow => 'Tentar agora';
 
   @override
   String get connectionBox => 'Box';
@@ -1324,15 +1315,6 @@ class AppLocalizationsPt extends AppLocalizations {
   String get linkOpenFailed => 'Não foi possível abrir este link';
 
   @override
-  String get closedTabEnded => 'Esta sessão terminou';
-
-  @override
-  String get closedTabParked => 'Está pausada: retome para continuar de onde parou.';
-
-  @override
-  String get closedTabGone => 'A aba foi fechada na box.';
-
-  @override
   String get closedTabWake => 'Retomar';
 
   @override
@@ -1814,6 +1796,7 @@ class AppLocalizationsPt extends AppLocalizations {
     String _temp0 = intl.Intl.selectLogic(problem, {
       'restricted': 'Chaves, logins e as configurações da própria box ficam na box.',
       'unsupported': 'Atualize a box para abrir arquivos pelo app.',
+      'notFound': 'Pode ter sido movido ou apagado.',
       'unreachable': 'Puxe para baixo para tentar de novo.',
       'other': 'Puxe para baixo para tentar de novo.',
     });
@@ -3339,6 +3322,100 @@ class AppLocalizationsPt extends AppLocalizations {
       'Sistema segue o modo claro ou escuro deste aparelho, no tema que você escolher abaixo.';
 
   @override
+  String get notFoundLine => 'Esta página não existe no app';
+
+  @override
+  String get notFoundHint => 'O link pode ser de uma versão antiga do app, ou ter sido digitado errado.';
+
+  @override
+  String get notFoundHome => 'Voltar ao início';
+
+  @override
+  String get notFoundAsk => 'Perguntar ao sysop';
+
+  @override
+  String notFoundAskDraft(String path) {
+    return 'Abri um link que o app não conhece: $path. Para que era?';
+  }
+
+  @override
+  String get notFoundDetails => 'Detalhes';
+
+  @override
+  String closedTabParkedAt(String time) {
+    return 'Fechada às $time e pausada: retome para continuar de onde parou.';
+  }
+
+  @override
+  String closedTabGoneAt(String time) {
+    return 'Fechada às $time: a aba não existe mais na box.';
+  }
+
+  @override
+  String get closedTabParkedEarlier => 'Fechada e pausada: retome para continuar de onde parou.';
+
+  @override
+  String get closedTabGoneEarlier => 'Foi fechada na box antes que este app a visse.';
+
+  @override
+  String get closedTabState => 'fechada';
+
+  @override
+  String get closedTabLastSummary => 'ÚLTIMO RESUMO';
+
+  @override
+  String get viewerMissingOpenFolder => 'Abrir a pasta';
+
+  @override
+  String get viewerMissingAsk => 'Perguntar ao sysop onde foi parar';
+
+  @override
+  String viewerMissingAskDraft(String path) {
+    return 'Onde foi parar $path?';
+  }
+
+  @override
+  String get connectionReconnect => 'Reconectar agora';
+
+  @override
+  String get connectionPairAgain => 'Parear de novo';
+
+  @override
+  String connectionPairAgainTitle(String box) {
+    return 'Parear de novo com $box?';
+  }
+
+  @override
+  String connectionPairAgainBody(String box) {
+    return 'Este telefone ganha um novo pareamento com $box, no mesmo endereço. O antigo continua na lista da box até ser removido lá.';
+  }
+
+  @override
+  String connectionPairAgainDone(String box) {
+    return 'Pareado de novo com $box';
+  }
+
+  @override
+  String get connectionPairAgainFailed => 'Não deu para parear de novo: o pareamento antigo continua.';
+
+  @override
+  String connectionForgetStepUp(String box) {
+    return 'Esquecer $box neste telefone';
+  }
+
+  @override
+  String get connectionDetails => 'Detalhes técnicos';
+
+  @override
+  String get connectionDetailsCopied => 'Detalhes técnicos copiados';
+
+  @override
+  String get connectionDetailsFoot => 'Toque e segure para copiá-los num relato de problema.';
+
+  @override
+  String get connectionDemoConnect => 'Conectar sua própria box';
+
+  @override
   String get adminHead => 'ADMINISTRAÇÃO';
 
   @override
@@ -3779,6 +3856,40 @@ class AppLocalizationsPt extends AppLocalizations {
       other: '$count no ar às $timeString',
       one: '1 no ar às $timeString',
       zero: 'nenhuma no ar às $timeString',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get viewerJsonCopyValue => 'Copiar valor';
+
+  @override
+  String get viewerJsonCopyPath => 'Copiar caminho';
+
+  @override
+  String get viewerJsonExpandAll => 'Expandir tudo';
+
+  @override
+  String get viewerJsonCollapseAll => 'Recolher tudo';
+
+  @override
+  String viewerTableRows(int count) {
+    String _temp0 = intl.Intl.pluralLogic(count, locale: localeName, other: '$count linhas', one: '1 linha');
+    return '$_temp0';
+  }
+
+  @override
+  String viewerTableRowsCut(int count) {
+    return 'Primeiras $count linhas';
+  }
+
+  @override
+  String viewerTableMoreColumns(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'mais $count colunas',
+      one: 'mais 1 coluna',
     );
     return '$_temp0';
   }

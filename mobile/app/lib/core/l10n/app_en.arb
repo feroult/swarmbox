@@ -24,10 +24,6 @@
   "@settingsTitle": {
     "description": "Screen 10's title."
   },
-  "notFoundTitle": "Nothing here",
-  "@notFoundTitle": {
-    "description": "The title of the screen for a link the app does not know."
-  },
   "sysopAllowAsk": "allow?",
   "@sysopAllowAsk": {
     "description": "Next to the box's name in the head of screen 04 when an action waits for Allow."
@@ -678,14 +674,6 @@
   "connectionStudioLine": "Read through the Web Studio, read-only.",
   "@connectionStudioLine": {
     "description": "Under the state, for the Studio bridge (a preview before pairing)."
-  },
-  "connectionTryAgain": "Try again",
-  "@connectionTryAgain": {
-    "description": "The button that tries to reach the box again."
-  },
-  "connectionTryNow": "Try now",
-  "@connectionTryNow": {
-    "description": "The button that tries to reach the box now, without waiting."
   },
   "connectionBox": "Box",
   "@connectionBox": {
@@ -1880,18 +1868,6 @@
   "@linkOpenFailed": {
     "description": "Said briefly when the phone could not open a web address from the terminal."
   },
-  "closedTabEnded": "This session has ended",
-  "@closedTabEnded": {
-    "description": "The Lens of a tab the box no longer has: under its last known name."
-  },
-  "closedTabParked": "It is parked: wake it to pick up where it left off.",
-  "@closedTabParked": {
-    "description": "Under 'This session has ended' when the box keeps the session parked, to wake."
-  },
-  "closedTabGone": "Its tab closed on the box.",
-  "@closedTabGone": {
-    "description": "Under 'This session has ended' when there is nothing to wake."
-  },
   "closedTabWake": "Wake",
   "@closedTabWake": {
     "description": "Button: wakes the parked session of a closed tab and opens it."
@@ -2553,7 +2529,7 @@
       }
     }
   },
-  "viewerProblemHint": "{problem, select, restricted{Keys, logins and the box's own settings stay on the box.} unsupported{Update the box to open files from the app.} unreachable{Pull down to try again.} other{Pull down to try again.}}",
+  "viewerProblemHint": "{problem, select, restricted{Keys, logins and the box's own settings stay on the box.} unsupported{Update the box to open files from the app.} notFound{It may have moved or been deleted.} unreachable{Pull down to try again.} other{Pull down to try again.}}",
   "@viewerProblemHint": {
     "description": "Under the viewer's error title: what the person can do.",
     "placeholders": {
@@ -4020,6 +3996,58 @@
   "@appearanceThemeFoot": {"description": "The footer of the theme family list."},
   "appearanceModeLine": "System follows this device's dark or light mode, in the theme you choose below.",
   "@appearanceModeLine": {"description": "The note under Settings › Appearance's mode choice."},
+  "notFoundLine": "This page isn't in the app",
+  "@notFoundLine": {"description": "The not-found screen's sentence, under its illustration: a path the app does not know."},
+  "notFoundHint": "The link may come from an older version of the app, or be mistyped.",
+  "@notFoundHint": {"description": "Under 'This page isn't in the app': why it can happen."},
+  "notFoundHome": "Back to home",
+  "@notFoundHome": {"description": "Not-found screen's primary button: goes to the home screen."},
+  "notFoundAsk": "Ask the sysop",
+  "@notFoundAsk": {"description": "Not-found screen's secondary button, when opened from a link outside the app: writes to the sysop about the link."},
+  "notFoundAskDraft": "I opened a link the app doesn't know: {path}. What was it for?",
+  "@notFoundAskDraft": {"description": "The message to the sysop, already written, about an unknown link (path: the link's path).", "placeholders": {"path": {"type": "String"}}},
+  "notFoundDetails": "Details",
+  "@notFoundDetails": {"description": "The disclosure under the not-found screen that shows the raw path."},
+  "closedTabParkedAt": "Closed at {time} and parked: wake it to pick up where it left off.",
+  "@closedTabParkedAt": {"description": "A closed tab's Lens, one sentence: when it closed (time: 04:14), and that it can be woken.", "placeholders": {"time": {"type": "String"}}},
+  "closedTabGoneAt": "Closed at {time}: its tab is gone from the box.",
+  "@closedTabGoneAt": {"description": "A closed tab's Lens, one sentence: when it closed (time: 04:14), with nothing to wake.", "placeholders": {"time": {"type": "String"}}},
+  "closedTabParkedEarlier": "Closed and parked: wake it to pick up where it left off.",
+  "@closedTabParkedEarlier": {"description": "A closed tab's Lens when the app did not see it close: parked, to wake."},
+  "closedTabGoneEarlier": "It closed on the box before this app saw it.",
+  "@closedTabGoneEarlier": {"description": "A closed tab's Lens when the app did not see it close, and nothing to wake."},
+  "closedTabState": "closed",
+  "@closedTabState": {"description": "After a closed tab's name in its app bar: its state (lower case, mono)."},
+  "closedTabLastSummary": "LAST SUMMARY",
+  "@closedTabLastSummary": {"description": "Label over a closed tab's last summary from the sysop. Upper case, mono."},
+  "viewerMissingOpenFolder": "Open its folder",
+  "@viewerMissingOpenFolder": {"description": "Button on a file that is not there anymore: opens the nearest folder of its path that still exists."},
+  "viewerMissingAsk": "Ask the sysop where it went",
+  "@viewerMissingAsk": {"description": "Button on a file that is not there anymore: writes to the sysop about it."},
+  "viewerMissingAskDraft": "Where did {path} go?",
+  "@viewerMissingAskDraft": {"description": "The message to the sysop, already written, about a missing file (path: the file's path).", "placeholders": {"path": {"type": "String"}}},
+  "connectionReconnect": "Reconnect now",
+  "@connectionReconnect": {"description": "Connection screen row: tries the link to the box again now."},
+  "connectionPairAgain": "Pair again",
+  "@connectionPairAgain": {"description": "Connection screen row: makes a new pairing with the same box."},
+  "connectionPairAgainTitle": "Pair again with {box}?",
+  "@connectionPairAgainTitle": {"description": "Confirm title before pairing again (box: the box's name).", "placeholders": {"box": {"type": "String"}}},
+  "connectionPairAgainBody": "This phone gets a new pairing with {box}, at the same address. The old one stays listed on the box until it is removed there.",
+  "@connectionPairAgainBody": {"description": "Confirm body before pairing again (box: the box's name).", "placeholders": {"box": {"type": "String"}}},
+  "connectionPairAgainDone": "Paired again with {box}",
+  "@connectionPairAgainDone": {"description": "Said briefly after a new pairing (box: the box's name).", "placeholders": {"box": {"type": "String"}}},
+  "connectionPairAgainFailed": "Could not pair again: the old pairing stays.",
+  "@connectionPairAgainFailed": {"description": "Said briefly when pairing again failed."},
+  "connectionForgetStepUp": "Forget {box} on this phone",
+  "@connectionForgetStepUp": {"description": "The step-up's reason and exact action before forgetting a box (box: its name).", "placeholders": {"box": {"type": "String"}}},
+  "connectionDetails": "Technical details",
+  "@connectionDetails": {"description": "Connection screen: the disclosure over the API, journal and versions."},
+  "connectionDetailsCopied": "Technical details copied",
+  "@connectionDetailsCopied": {"description": "Said briefly after a long press copied the technical details."},
+  "connectionDetailsFoot": "Press and hold to copy them for a bug report.",
+  "@connectionDetailsFoot": {"description": "Under the technical details."},
+  "connectionDemoConnect": "Connect your own box",
+  "@connectionDemoConnect": {"description": "Connection screen row in the demo: opens Connect to pair a real box."},
   "adminHead": "ADMINISTRATION",
   "@adminHead": {"description": "Box hub: the head over the administration rows. Upper case, mono."},
   "adminStacks": "Stacks",
@@ -4233,5 +4261,19 @@
   "staleLastSeenUnknown": "TERMINAL · last seen earlier",
   "@staleLastSeenUnknown": {"description": "The Lens's terminal card, offline, when the app never saw the box live."},
   "stalePreviewsCount": "{count, plural, =0{none up at {time}} =1{1 up at {time}} other{{count} up at {time}}}",
-  "@stalePreviewsCount": {"description": "Previews' head, offline: how many shared previews answered when the box was last seen live.", "placeholders": {"count": {"type": "int"}, "time": {"type": "DateTime", "format": "Hm"}}}
+  "@stalePreviewsCount": {"description": "Previews' head, offline: how many shared previews answered when the box was last seen live.", "placeholders": {"count": {"type": "int"}, "time": {"type": "DateTime", "format": "Hm"}}},
+  "viewerJsonCopyValue": "Copy value",
+  "@viewerJsonCopyValue": {"description": "In the sheet a long press on a row of the JSON tree opens: copies the row's value (a container as indented JSON)."},
+  "viewerJsonCopyPath": "Copy path",
+  "@viewerJsonCopyPath": {"description": "In the sheet a long press on a row of the JSON tree opens: copies where the value is, such as paths./orders."},
+  "viewerJsonExpandAll": "Expand all",
+  "@viewerJsonExpandAll": {"description": "App bar button of the JSON tree: opens every object and array."},
+  "viewerJsonCollapseAll": "Collapse all",
+  "@viewerJsonCollapseAll": {"description": "App bar button of the JSON tree when everything is open: back to the first level."},
+  "viewerTableRows": "{count, plural, =1{1 row} other{{count} rows}}",
+  "@viewerTableRows": {"description": "The table viewer's subtitle, before the file's folder: how many rows the CSV has.", "placeholders": {"count": {"type": "int"}}},
+  "viewerTableRowsCut": "First {count} rows",
+  "@viewerTableRowsCut": {"description": "The table viewer's subtitle when the CSV has more rows than the viewer reads.", "placeholders": {"count": {"type": "int"}}},
+  "viewerTableMoreColumns": "{count, plural, =1{1 more column} other{{count} more columns}}",
+  "@viewerTableMoreColumns": {"description": "At the right edge of the table's header while columns are hidden past it; a tap scrolls to them.", "placeholders": {"count": {"type": "int"}}}
 }

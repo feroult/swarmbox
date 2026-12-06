@@ -26,3 +26,23 @@ List<CodeLine> plainLines(String text) {
     for (final l in lines) [CodeRun(l.endsWith('\r') ? l.substring(0, l.length - 1) : l)],
   ];
 }
+
+/// [line] split after its leading spaces and tabs: the indent, and the runs after it.
+(String, CodeLine) splitIndent(CodeLine line) {
+  final indent = StringBuffer();
+  final rest = <CodeRun>[];
+  var inIndent = true;
+  for (final r in line) {
+    if (!inIndent) {
+      rest.add(r);
+      continue;
+    }
+    final m = RegExp(r'^[ \t]*').firstMatch(r.text)!;
+    indent.write(m[0]);
+    if (m.end < r.text.length) {
+      inIndent = false;
+      rest.add(CodeRun(r.text.substring(m.end), r.scope));
+    }
+  }
+  return (indent.toString(), rest);
+}
