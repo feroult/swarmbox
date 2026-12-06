@@ -57,6 +57,10 @@ class StudioLink implements BoxLink {
   @override
   Stream<Snapshot> get changes => _feed.snapshots;
 
+  /// The Studio's view has no meta of its own: what it serves (nothing beyond the state) is known from the start.
+  @override
+  bool get metaKnown => true;
+
   @override
   BoxMeta get meta {
     final head = _feed.latest?.headSeq ?? const Seq('studio', 0);
@@ -104,6 +108,9 @@ class StudioLink implements BoxLink {
   Future<void> releaseSize(String agentId) async {}
 
   @override
+  Stream<TerminalSignal>? terminal(String agentId) => null;
+
+  @override
   Future<AgentScreen?> screen(String agentId, {int? lines, String? since}) async => _readOnly();
 
   @override
@@ -144,6 +151,9 @@ class StudioLink implements BoxLink {
   Future<void> updateSysopConfig(Autonomy autonomy) async => _readOnly();
 
   @override
+  Future<void> updateSysopSettings(UpdateSysopConfigRequest request) async => _readOnly();
+
+  @override
   Future<VoiceTranscriptResult> transcribeVoice(Uint8List wav, {String? agentHint}) async => _readOnly();
 
   @override
@@ -157,6 +167,9 @@ class StudioLink implements BoxLink {
 
   @override
   Stream<SysopNotification> get notifications => const Stream.empty();
+
+  @override
+  Stream<BoxTheme> get boxThemes => const Stream.empty();
 
   @override
   Stream<AgentPulseFrame> get pulses => const Stream.empty();
@@ -210,6 +223,12 @@ class StudioLink implements BoxLink {
   Future<PreviewRemoveResult> prunePreviews() async => _readOnly();
 
   @override
+  Future<BoxSettings> boxSettings() async => _unsupported();
+
+  @override
+  Future<BoxSettings> updateBoxSettings(UpdateBoxSettingsRequest request) async => _readOnly();
+
+  @override
   Future<void> renameParked(String pinId, String title) async => _readOnly();
 
   @override
@@ -234,6 +253,12 @@ class StudioLink implements BoxLink {
 
   @override
   Future<MergeAllResult> mergeAllWorktrees(String repoId, {bool? squash, bool? clean}) async => _readOnly();
+
+  @override
+  Future<RepoContextDetail> repoContext(String repoId) async => _unsupported();
+
+  @override
+  Future<void> rewriteRepoContext(String repoId) async => _readOnly();
 
   @override
   Future<void> close() async {

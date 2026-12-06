@@ -1,0 +1,12 @@
+[
+  ["size", 390, 844], ["theme", "mocha"], ["platform", "ios"],
+  ["nav", "?demo#/settings"], ["wait", 1500], ["click", "devbox"], ["wait", 1000], ["shot", "flow-ios-settings-to-hub"],
+  ["click", "Worktrees"], ["wait", 900], ["shot", "flow-ios-worktrees-sheet"],
+  ["click", "retry-jitter"], ["wait", 1500], ["shot", "flow-ios-worktree"],
+  ["platform", "android"],
+  ["nav", "?demo#/box"], ["wait", 1500], ["click", "Worktrees"], ["wait", 900], ["shot", "flow-android-worktrees-sheet"],
+  ["platform", "ios"],
+  ["nav", "?demo&lang=pt#/settings"], ["wait", 1500], ["shot", "pt-ios-settings"],
+  ["nav", "?demo&lang=pt#/box"], ["wait", 1500], ["shot", "pt-ios-hub"],
+  ["swipe", 195, 700, 195, 100], ["wait", 500], ["swipe", 195, 700, 195, 100], ["wait", 500], ["swipe", 195, 700, 195, 100], ["wait", 800], ["shot", "pt-ios-hub-end"]
+]

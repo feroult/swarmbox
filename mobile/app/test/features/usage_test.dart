@@ -5,6 +5,7 @@ import 'package:intl/intl.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:swarmbox/core/connection/box_link.dart';
 import 'package:swarmbox/core/connection/demo_link.dart';
+import 'package:swarmbox/core/l10n/generated/app_localizations_en.dart';
 import 'package:swarmbox/features/usage/application/usage_provider.dart';
 import 'package:swarmbox/features/usage/domain/usage.dart';
 import 'package:swarmbox/features/usage/presentation/usage_chart.dart';
@@ -16,10 +17,11 @@ import 'package:swarmbox_ui/swarmbox_ui.dart';
 
 import '../support/app_harness.dart';
 
-/// The demo box, with usage refused, failing, empty, or missing from its capabilities.
+/// The demo box, with usage refused, failing, empty (a quiet period, or no ledger at all), or missing from its
+/// capabilities.
 class _UsageLink extends DemoLink {
-  _UsageLink({this.refusal, this.empty = false, this.served = true})
-    : super(box: FakeBox.design(clock: () => designMoment));
+  _UsageLink({this.refusal, this.empty = false, this.served = true, bool ledger = true})
+    : super(box: FakeBox.design(clock: () => designMoment)..hasUsage = ledger);
 
   LinkRefusal? refusal;
   final bool empty;
@@ -101,6 +103,7 @@ void main() {
       );
       expect([for (final b in s.bars) b.start.toUtc().day], [23, 24, 25, 26, 27, 28, 29, 30]);
       expect([for (final b in s.bars) b.cost], [0, 1, 0, 0, 1, 0, 0, 0]);
+      expect([for (final b in s.bars) b.partial], [...List.filled(7, false), true], reason: 'the box is on Nov 30');
     });
 
     test('24 hours is a bar per hour', () {
@@ -146,11 +149,37 @@ void main() {
     expect(_hero(tester), _money(_demo(UsagePeriod.month, UsageRange.month).cost));
   });
 
-  testWidgets('the switch counts tokens', (tester) async {
+  testWidgets('the unit toggle beside the hero counts in tokens, with a selection tick, and back in dollars', (
+    tester,
+  ) async {
+    final haptics = <String>[];
+    tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(SystemChannels.platform, (call) async {
+      if (call.method == 'HapticFeedback.vibrate') haptics.add(call.arguments as String);
+      return null;
+    });
+    addTearDown(() => tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(SystemChannels.platform, null));
     await _open(tester);
+    final week = _demo(UsagePeriod.week, UsageRange.week);
     await tester.tap(find.byKey(const Key('segment-Tokens')));
     await tester.pumpAndSettle();
-    expect(_hero(tester), NumberFormat.compact(locale: 'en').format(_demo(UsagePeriod.week, UsageRange.week).tokens));
+    expect(_hero(tester), NumberFormat.compact(locale: 'en').format(week.tokens));
+    expect(haptics, ['HapticFeedbackType.selectionClick']);
+    await tester.tap(find.byKey(const Key('segment-\$')));
+    await tester.pumpAndSettle();
+    expect(_hero(tester), _money(week.cost));
+  });
+
+  testWidgets('today\'s bar is the partial one, and a finger on it reads today so far', (tester) async {
+    await _open(tester);
+    final week = _demo(UsagePeriod.week, UsageRange.week);
+    final n = week.bars.length;
+    expect(tester.widget<UsageChart>(find.byType(UsageChart)).partial, n - 1);
+    final finger = await tester.startGesture(_bar(tester, n - 1, n));
+    await tester.pump();
+    expect(find.text(AppLocalizationsEn().usageSoFar('day')), findsOneWidget);
+    await finger.up();
+    await tester.pump();
+    expect(find.text(AppLocalizationsEn().usageSoFar('day')), findsNothing);
   });
 
   testWidgets('the chart tells a screen reader its period, total and highest bar', (tester) async {
@@ -159,6 +188,7 @@ void main() {
     final week = _demo(UsagePeriod.week, UsageRange.week);
     final data = tester.getSemantics(find.byKey(const Key('usage-chart'))).getSemanticsData();
     expect(data.label, startsWith('Last 7 days, ${_money(week.cost)}. Highest '));
+    expect(data.value, AppLocalizationsEn().usageChartScale(r'$50'), reason: 'the top line is read with the chart');
     expect(data.hint, isNotEmpty);
     handle.dispose();
   });
@@ -201,10 +231,23 @@ void main() {
     );
   });
 
-  testWidgets('a period with nothing spent says so', (tester) async {
+  testWidgets('a period with nothing spent says so, and keeps the periods to pick another', (tester) async {
     await _open(tester, link: _UsageLink(empty: true));
     expect(find.byKey(const Key('usage-empty')), findsOneWidget);
     expect(find.byKey(const Key('usage-chart')), findsNothing);
+    expect(find.byKey(const Key('usage-range')), findsOneWidget);
+  });
+
+  testWidgets('a box where nothing ran yet says no usage yet, with no period to pick', (tester) async {
+    await _open(tester, link: _UsageLink(ledger: false));
+    expect(find.byKey(const Key('usage-never')), findsOneWidget);
+    expect(find.byKey(const Key('usage-chart')), findsNothing);
+    expect(find.byKey(const Key('usage-range')), findsNothing);
+  });
+
+  testWidgets('the empty demo has no usage', (tester) async {
+    await _open(tester, link: DemoLink.mode(DemoMode.empty, clock: () => designMoment));
+    expect(find.byKey(const Key('usage-never')), findsOneWidget);
   });
 
   testWidgets('a box without usage says to update it; one without a ledger says so', (tester) async {
@@ -224,22 +267,24 @@ void main() {
     expect(find.byKey(const Key('usage-hero')), findsOneWidget);
   });
 
-  testWidgets('Settings opens Usage on a box that reports it, and offers nothing on one that does not', (tester) async {
+  testWidgets('the Box hub opens Usage on a box that reports it, and offers nothing on one that does not', (
+    tester,
+  ) async {
     await pumpDemoApp(tester);
-    _go(tester, Routes.settings);
+    _go(tester, Routes.box);
     await tester.pumpAndSettle();
-    await tester.tap(find.byKey(const Key('to-usage')));
+    await tester.tap(find.byKey(const Key('hub-usage')));
     await tester.pumpAndSettle();
     expect(find.byKey(const Key('usage-hero')), findsOneWidget);
 
     await pumpDemoApp(tester, link: _UsageLink(served: false));
-    _go(tester, Routes.settings);
+    _go(tester, Routes.box);
     await tester.pumpAndSettle();
-    expect(find.byKey(const Key('to-usage')), findsNothing);
+    expect(find.byKey(const Key('hub-usage')), findsNothing);
   });
 
   for (final flavor in SbFlavor.values) {
-    testWidgets('golden: the chart, a bar touched (${flavor.name})', (tester) async {
+    testWidgets('golden: the chart, a bar touched, today hatched (${flavor.name})', (tester) async {
       tester.view
         ..physicalSize = const Size(390 * 3, 260 * 3)
         ..devicePixelRatio = 3;
@@ -256,6 +301,7 @@ void main() {
                 topLabel: r'$50',
                 summary: 'chart',
                 hint: 'scrub',
+                partial: 7,
                 selected: 2,
               ),
             ),

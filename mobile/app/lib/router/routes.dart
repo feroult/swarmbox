@@ -30,6 +30,10 @@ abstract final class Routes {
   /// Settings › Autonomy: the sysop's levels, to change it.
   static const autonomy = '/autonomy';
 
+  /// One of Settings › Sysop's lists (brain, model, countdown, summaries), to change it.
+  static String sysopSetting(String kind) => '/sysop-settings/$kind';
+  static const sysopSettingPattern = '/sysop-settings/:kind';
+
   /// The Box hub: the box's connection, previews, usage, files and Settings, as a grouped list (a tap on 04's head).
   static const box = '/box';
 
@@ -56,4 +60,55 @@ abstract final class Routes {
   /// "Tell the sysop" is about that agent.
   static String filesBrowseAt(String path, {String? agentId}) =>
       Uri(path: filesBrowse, queryParameters: {'path': path, 'agent': ?agentId}).toString();
+
+  /// Native search screen pushed from home's pull-down (iOS) or collapsing-head (Android) search field.
+  static const search = '/search';
+
+  /// Search screen opened with an initial query (e.g. when typing directly into home's search field).
+  static String searchWith(String query) =>
+      query.isEmpty ? search : Uri(path: search, queryParameters: {'q': query}).toString();
+
+  /// Home opened with a quick-action deep link (`new_session`, `speak`, `inbox`).
+  static String homeAction(String action) => Uri(path: sysop, queryParameters: {'action': action}).toString();
+
+  /// The welcome pager again, from Settings › Help (home shows it by itself on the first run).
+  static const welcome = '/welcome';
+
+  /// One of Settings › This box's lists (`agentLanguage`, `uiLanguage`, `defaultAgent`, `newSessions`), to change it.
+  static String boxSetting(String kind) => '/box-settings/$kind';
+  static const boxSettingPattern = '/box-settings/:kind';
+
+  /// A worktree's screen: its commits and changed files, Merge (or Resolve with the sysop) at the bottom, Sync, Push
+  /// and Remove (M18). With [merge], the screen opens its merge sheet as it arrives (home's Merge, M71).
+  static String worktree(String worktreeId, {bool merge = false}) =>
+      merge ? '/worktrees/$worktreeId?then=merge' : '/worktrees/$worktreeId';
+  static const worktreePattern = '/worktrees/:worktreeId';
+
+  /// One changed file's diff in a worktree, swiped to the next or previous file.
+  static String worktreeDiff(String worktreeId, String file) =>
+      Uri(path: '/worktrees/$worktreeId/diff', queryParameters: {'file': file}).toString();
+  static const worktreeDiffPattern = 'diff';
+
+  /// Settings › Appearance › Theme: the box's family or one of this device's own.
+  static const settingsTheme = '/settings-theme';
+
+  /// The box's administration (M56, m-v1 1.11 `box.admin`), from the Box hub: stacks, packages, addons, local models,
+  /// adding a model, and the restart's reconnecting screen.
+  static const adminStacks = '/box/admin/stacks';
+  static const adminPackages = '/box/admin/packages';
+  static const adminAddons = '/box/admin/addons';
+  static const adminModels = '/box/admin/models';
+  static const adminModelAdd = '/box/admin/models/add';
+  static const adminRestart = '/box/admin/restart';
+
+  /// A Mermaid diagram full screen (M77): its source in the address, so a reload or a deep link draws it again.
+  static String diagram(String source) => Uri(path: diagramPath, queryParameters: {'source': source}).toString();
+  static const diagramPath = '/files/diagram';
+
+  /// The sysop's conversation opened on its Activity view: its events, automations and notes (M88).
+  static const sysopActivity = '/sysop?view=activity';
+
+  /// A repository's context (M89, m-v1 1.14 `repos.context`), from its repo sheet: the sysop's orientation, Rewrite.
+  static String repoContext(String repoId) => '/repos/$repoId/context';
+  static const repoContextPattern = '/repos/:repoId/context';
 }

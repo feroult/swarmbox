@@ -1,0 +1,14 @@
+[
+  ["size", 390, 844], ["platform", "ios"], ["theme", "mocha"],
+  ["nav", "?demo"], ["screen", "home"], ["route", "/"], ["wait", 2500], ["shot", "ios-mocha-01-home"],
+  ["nav", "?demo#/agents/t1"], ["screen", "lens"], ["wait", 1500], ["shot", "ios-mocha-02-lens-working"],
+  ["nav", "?demo=states#/agents/tg2"], ["screen", "lens"], ["wait", 1200], ["shot", "ios-mocha-03-lens-stuck"],
+  ["click", "#lens.stuck-strip"], ["wait", 1200], ["shot", "ios-mocha-04-stuck-sheet"],
+  ["nav", "?demo=offline#/agents/t1"], ["screen", "lens"], ["wait", 1200], ["shot", "ios-mocha-05-lens-offline"],
+  ["nav", "?demo#/sysop"], ["screen", "sysop-chat"], ["wait", 1200], ["labels"], ["click", "#sysop-chat.more"], ["wait", 800], ["shot", "ios-mocha-06-sysop-more"],
+  ["nav", "?demo#/files/view?path=%7E%2Fshop-api%2Fdocs%2Farchitecture.md"], ["screen", "file-viewer"], ["wait", 2000], ["shot", "ios-mocha-07-md-wide-code"],
+  ["platform", "android"], ["theme", "latte"],
+  ["nav", "?demo&lang=pt"], ["screen", "home"], ["wait", 2500], ["shot", "android-latte-pt-01-home"],
+  ["nav", "?demo=states&lang=pt#/agents/tg2"], ["screen", "lens"], ["wait", 1200], ["shot", "android-latte-pt-03-lens-stuck"],
+  ["nav", "?demo&lang=pt#/sysop"], ["screen", "sysop-chat"], ["wait", 1200], ["labels"]
+]

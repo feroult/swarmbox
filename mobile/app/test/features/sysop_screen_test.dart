@@ -2,6 +2,7 @@ import 'package:flutter/semantics.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:intl/intl.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:swarmbox/core/l10n/generated/app_localizations_en.dart';
 import 'package:swarmbox_protocol/swarmbox_protocol.dart'
     show AgentState, AgentSummary, SummaryAttention, SummaryTrigger;
 import 'package:swarmbox_ui/swarmbox_ui.dart';
@@ -23,17 +24,17 @@ void main() {
     Text badge() => tester.widget<Text>(
       find.descendant(of: find.byKey(const Key('to-inbox')), matching: find.byKey(const Key('needs-you'))),
     );
-    expect(badge().data, '2');
+    expect(badge().data, '3');
     link.box.setStatus('t2', AgentState.working);
     await tester.pumpAndSettle();
-    expect(badge().data, '1');
+    expect(badge().data, '2');
   });
 
   testWidgets('Home shows pinned Sysop card, grouped agents, and expandable Shells/Parked row', (tester) async {
     await pumpDemoApp(tester);
     expect(find.byKey(const Key('sysop-pinned-card')), findsOneWidget);
     for (final id in ['t1', 't2', 't3', 't4']) {
-      expect(find.byKey(Key('home-agent-$id')), findsOneWidget);
+      expect(find.byKey(Key('home-agent-$id'), skipOffstage: false), findsOneWidget);
     }
     // Plain shell t5 starts folded under Shells · Parked
     expect(find.byKey(const Key('home-shell-t5')), findsNothing);
@@ -44,6 +45,17 @@ void main() {
     await tester.drag(find.byKey(const Key('home-list')), const Offset(0, -400));
     await tester.pumpAndSettle();
     expect(find.byKey(const Key('home-shell-t5')), findsOneWidget);
+  });
+
+  testWidgets('the Sysop card\'s header is a sentence that counts the agents it watches, as a screen reader hears it', (
+    tester,
+  ) async {
+    final handle = tester.ensureSemantics();
+    await pumpDemoApp(tester);
+    final words = AppLocalizationsEn().operatorWatching(4);
+    expect(tester.widget<Text>(find.byKey(const Key('sysop-card-watching'))).data, words);
+    expect(find.semantics.byLabel(RegExp(RegExp.escape(words))), findsOne);
+    handle.dispose();
   });
 
   testWidgets('the Shells/Parked row is one button with its state, opened by the semantics tap and by its far edge', (
@@ -143,9 +155,10 @@ void main() {
     await tester.tap(find.byKey(const Key('to-new-session')));
     await tester.pumpAndSettle();
     expect(find.byKey(const Key('new-session-sheet')), findsOneWidget);
-    expect(find.byKey(const Key('kind-claude')), findsOneWidget);
-    expect(find.byKey(const Key('kind-shell')), findsOneWidget);
-    await tester.tap(find.byKey(const Key('kind-shell')));
+    await tester.tap(find.byKey(const Key('new-session-agent')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('new-session-agent-claude')), findsOneWidget);
+    await tester.tap(find.byKey(const Key('new-session-agent-shell')));
     await tester.pumpAndSettle();
     expect(find.byKey(const Key('new-session-submit')), findsOneWidget);
   });

@@ -644,6 +644,7 @@ export {
   GoalEventsTail,
   sysopLiveTail,
   startNewConversation,
+  readContextRepos,
   readContextState,
   readContextText,
   contextRepoTop,

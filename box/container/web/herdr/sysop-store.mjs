@@ -16,6 +16,8 @@ function resolveXdg(xdgVar, fallback, sub) {
 
 const SB_RUN_DIR = process.env.SB_RUN_DIR || process.env.SWARMBOX_TEST_RUN_DIR || '/tmp/swarmbox';
 const SB_STATE_DIR = resolveXdg(process.env.XDG_STATE_HOME, path.join(HOME, '.local', 'state'), 'swarmbox');
+/** The sysop's state folder (notes, automations, system events). */
+export const SYSOP_STATE_DIR = path.join(SB_STATE_DIR, 'sysop');
 
 const HIDDEN_ROLES = new Set(['sysop']);
 
@@ -421,12 +423,10 @@ function num(v) {
   return Number.isFinite(n) ? n : 0;
 }
 
-// The repositories with a digest (repos/<key>.json) and, from the feed, whether a model call runs or failed for each;
-// the sessions of the live tabs (sessions/<tab>.json).
-export function readContextState(stateSysop, terminals, status = null) {
+// Every repository with a digest (repos/<key>.json) or a model call in the feed, newest first, each with its state
+// (ready, writing, stuck, failed) and its last call (whether one runs or failed).
+export function readContextRepos(stateSysop = path.join(SB_STATE_DIR, 'sysop')) {
   const dir = contextDir(stateSysop);
-  const settings = status && status.settings && typeof status.settings === 'object' ? status.settings : {};
-  const on = settings.autocontext === undefined ? fs.existsSync(dir) : Boolean(settings.autocontext);
   const calls = new Map();
   const tops = new Map();   // key -> the folder its last event names (an index written before it kept `top` has none)
   for (const ev of readJsonlSafe(path.join(stateSysop, 'system_events.jsonl'), 200)) {
@@ -474,6 +474,15 @@ export function readContextState(stateSysop, terminals, status = null) {
       : 'ready';
   }
   repos.sort((a, b) => Math.max(b.at, b.call ? b.call.ts : 0) - Math.max(a.at, a.call ? a.call.ts : 0));
+  return repos;
+}
+
+// The repositories (readContextRepos, the newest 12) and the sessions of the live tabs (sessions/<tab>.json).
+export function readContextState(stateSysop, terminals, status = null) {
+  const dir = contextDir(stateSysop);
+  const settings = status && status.settings && typeof status.settings === 'object' ? status.settings : {};
+  const on = settings.autocontext === undefined ? fs.existsSync(dir) : Boolean(settings.autocontext);
+  const repos = readContextRepos(stateSysop);
 
   const sessions = {};
   const live = new Set((terminals || []).map((t) => t && t.address).filter(Boolean));
@@ -585,6 +594,50 @@ export function readAutomations(stateSysop, nowSec = Date.now() / 1000) {
   }
   const rank = { active: 0, paused: 1, ended: 2 };
   return out.sort((a, b) => rank[a.state] - rank[b.state] || b.ended - a.ended || a.id.localeCompare(b.id)).slice(0, 30);
+}
+
+// One line of system_events.jsonl (what the sysop did by itself: renames, repository digests, notifications, automation runs), as
+// the Studio's feed and Events tab read it, and the mobile API's GET /sysop/events (mobile-activity.mjs); null for a line without a kind
+export function systemEventRow(ev) {
+  if (!ev || typeof ev !== 'object' || !ev.kind) return null;
+  const ts = Number(ev.ts ? ev.ts : 0);
+  return {
+    id: String(ev.id || `ev-${Math.round(ts * 1000)}`),
+    kind: String(ev.kind),
+    ts: ts * 1000,
+    tab: String(ev.tab || ''),
+    agent: String(ev.agent || ''),
+    old_title: String(ev.old_title || ''),
+    new_title: String(ev.new_title || ''),
+    text: String(ev.text || ''),
+    // autocontext (the repository digest): started, then made or failed
+    phase: String(ev.phase || ''),
+    repo: String(ev.repo || ''),
+    key: String(ev.key || ''),
+    commit: String(ev.commit || ''),
+    took: Number.isFinite(Number(ev.took)) ? Number(ev.took) : null,
+    error: String(ev.error || ''),
+    retry_min: Number.isFinite(Number(ev.retry_min)) ? Number(ev.retry_min) : null,
+    reason: String(ev.reason || ''),
+    // session: an agent session started in a repository, with the orientation or without it
+    context: Boolean(ev.context),
+    base: String(ev.base || ''),
+    base_at: Number.isFinite(Number(ev.base_at)) ? Number(ev.base_at) * 1000 : 0,
+    changes: Number.isFinite(Number(ev.changes)) ? Number(ev.changes) : 0,
+    writing: Boolean(ev.writing),
+    skipped: Boolean(ev.skipped),
+    off: Boolean(ev.off),
+    failed: Boolean(ev.failed),
+    // notify (a message of the brain for the user) and automation (a schedule or a trigger fired, was skipped or ended)
+    level: String(ev.level || ''),
+    auto: String(ev.auto || ''),
+    why: String(ev.why || ''),
+  };
+}
+
+// The last `limit` system events (oldest first), as rows of systemEventRow
+export function readSystemEvents(stateSysop, limit = 200) {
+  return readJsonlSafe(path.join(stateSysop, 'system_events.jsonl'), limit).map(systemEventRow).filter(Boolean);
 }
 
 export function readSysopSnapshot(terminals) {
@@ -711,46 +764,11 @@ export function readSysopSnapshot(terminals) {
   const systemEvents = [];
   const allEvents = [];
   if (up) {
-    const rawEv = readJsonlSafe(path.join(stateSysop, 'system_events.jsonl'), 200);
-    for (const ev of rawEv) {
-      const ts = Number(ev && ev.ts ? ev.ts : 0);
+    for (const row of readSystemEvents(stateSysop, 200)) {
+      const ts = row.ts / 1000;
       if (ts > 0 && (nowSec - ts) > maxAgeSec) continue;
-      if (ev && ev.kind) {
-        const row = {
-          id: String(ev.id || `ev-${Math.round(ts * 1000)}`),
-          kind: String(ev.kind),
-          ts: ts * 1000,
-          tab: String(ev.tab || ''),
-          agent: String(ev.agent || ''),
-          old_title: String(ev.old_title || ''),
-          new_title: String(ev.new_title || ''),
-          text: String(ev.text || ''),
-          // autocontext (the repository digest): started, then made or failed
-          phase: String(ev.phase || ''),
-          repo: String(ev.repo || ''),
-          key: String(ev.key || ''),
-          commit: String(ev.commit || ''),
-          took: Number.isFinite(Number(ev.took)) ? Number(ev.took) : null,
-          error: String(ev.error || ''),
-          retry_min: Number.isFinite(Number(ev.retry_min)) ? Number(ev.retry_min) : null,
-          reason: String(ev.reason || ''),
-          // session: an agent session started in a repository, with the orientation or without it
-          context: Boolean(ev.context),
-          base: String(ev.base || ''),
-          base_at: Number.isFinite(Number(ev.base_at)) ? Number(ev.base_at) * 1000 : 0,
-          changes: Number.isFinite(Number(ev.changes)) ? Number(ev.changes) : 0,
-          writing: Boolean(ev.writing),
-          skipped: Boolean(ev.skipped),
-          off: Boolean(ev.off),
-          failed: Boolean(ev.failed),
-          // notify (a message of the brain for the user) and automation (a schedule or a trigger fired, was skipped or ended)
-          level: String(ev.level || ''),
-          auto: String(ev.auto || ''),
-          why: String(ev.why || ''),
-        };
-        allEvents.push(row);
-        if (!(sinceSec && ts > 0 && ts < sinceSec)) systemEvents.push(row);
-      }
+      allEvents.push(row);
+      if (!(sinceSec && ts > 0 && ts < sinceSec)) systemEvents.push(row);
     }
   }
 
@@ -803,11 +821,8 @@ export function readSysopSnapshot(terminals) {
     blocked,
     settings: (() => {
       const base = up && status.settings && typeof status.settings === 'object' ? { ...status.settings } : {};
-      const cfg = readJsonSafe(path.join(stateSysop, 'config.json'));
-      if (cfg && typeof cfg.autonomy === 'string' && AUTONOMY_LEVELS.has(cfg.autonomy)) {
-        base.autonomy = cfg.autonomy;
-      }
-      return base;
+      // config.json's choices win (as in the service), also while the sysop is down
+      return { ...base, ...readSysopFileSettings(path.join(stateSysop, 'config.json')) };
     })(),
   };
 }
@@ -882,22 +897,51 @@ export function requireAudit(event, fields = {}, {
   });
 }
 
+// The keys of <state>/sysop/config.json that win over SWARMBOX_SYSOP_* (swarmbox_sysop/config.py FILE_KEYS, file_settings): the
+// app's sysop settings (m-v1 1.7 autonomy; 1.14 the others), each with the check the sysop makes of it.
+const SYSOP_BRAIN_RE = /^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/;
+const SYSOP_MODEL_RE = /^[A-Za-z0-9][A-Za-z0-9._:/-]{0,99}$/;
+export const SYSOP_SUMMARIES = new Set(['auto', 'on', 'off']);
+export const SYSOP_FILE_CHECKS = {
+  autonomy: (v) => AUTONOMY_LEVELS.has(v),
+  brain: (v) => typeof v === 'string' && SYSOP_BRAIN_RE.test(v) && v !== 'custom',
+  model: (v) => typeof v === 'string' && SYSOP_MODEL_RE.test(v),
+  countdown: (v) => typeof v === 'number' && Number.isFinite(v) && v >= 0 && v <= 60,
+  autoname: (v) => typeof v === 'boolean',
+  autocontext: (v) => typeof v === 'boolean',
+  summaries: (v) => SYSOP_SUMMARIES.has(v),
+};
+
+/** The valid settings of <state>/sysop/config.json, as the sysop takes them (an invalid or missing key is left out). */
+export function readSysopFileSettings(file = path.join(SB_STATE_DIR, 'sysop', 'config.json')) {
+  const cfg = readJsonSafe(file);
+  const out = {};
+  if (!cfg || typeof cfg !== 'object' || Array.isArray(cfg)) return out;
+  for (const [key, ok] of Object.entries(SYSOP_FILE_CHECKS)) if (cfg[key] !== undefined && cfg[key] !== null && ok(cfg[key])) out[key] = cfg[key];
+  return out;
+}
+
 /**
- * Persist the sysop's settings from the phone (autonomy) in <state>/sysop/config.json, atomically, keeping the keys it does not know.
- * The sysop service reads the file at the start of each goal (swarmbox_sysop/config.py file_autonomy) and reports the level it then
- * uses in its status.json, which only the service writes. A config.json that is not JSON is never replaced: this throws.
+ * Persist the sysop's settings from the phone in <state>/sysop/config.json, atomically, keeping the keys it does not know: any of
+ * autonomy (1.7), brain, model, countdown, autoname, autocontext, summaries (1.14). The sysop service lays them over its variables
+ * (swarmbox_sysop/config.py file_settings): brain, model, countdown and autonomy from its next goal, the others as soon as it sees
+ * the file change; it reports what it uses in its status.json, which only the service writes. A config.json that is not JSON is
+ * never replaced: this throws, as does a value the sysop would not take.
  */
-export function writeSysopConfig({ autonomy }, {
+export function writeSysopConfig(patch, {
   by = 'mobile',
   file = path.join(SB_STATE_DIR, 'sysop', 'config.json'),
   now = () => Date.now(),
 } = {}) {
-  if (!AUTONOMY_LEVELS.has(autonomy)) {
-    throw new Error(`invalid autonomy: ${autonomy}`);
+  const keys = Object.keys(patch || {});
+  if (keys.length === 0) throw new Error('nothing to write');
+  for (const key of keys) {
+    const ok = SYSOP_FILE_CHECKS[key];
+    if (!ok || !ok(patch[key])) throw new Error(`invalid ${key}: ${patch[key]}`);
   }
   const payload = {
     ...readForWrite(file),
-    autonomy,
+    ...patch,
     updated_at: Math.floor(now() / 1000),
     updated_by: String(by || 'mobile'),
   };

@@ -1,0 +1,19 @@
+{
+  "server_time": "2026-12-06T01:00:00Z",
+  "seq": "e7:10500",
+  "available": true,
+  "set_up": true,
+  "packages": [
+    {
+      "name": "jq",
+      "version": "1.8.2",
+      "description": "Lightweight command-line JSON processor"
+    },
+    {
+      "name": "ripgrep",
+      "version": "14.1.1",
+      "description": "Fast line-oriented search program"
+    }
+  ],
+  "running_job": null
+}

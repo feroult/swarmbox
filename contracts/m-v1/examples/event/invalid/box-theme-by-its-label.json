@@ -1,0 +1,15 @@
+{
+  "v": 1,
+  "seq": "e7:11343",
+  "ts": "2026-12-06T15:11:04Z",
+  "type": "box.theme",
+  "subject": {},
+  "data": {
+    "theme": "Rosé Pine"
+  },
+  "origin": {
+    "source": "box",
+    "device_id": null,
+    "client_id": null
+  }
+}

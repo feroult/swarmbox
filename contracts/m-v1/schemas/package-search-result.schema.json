@@ -1,0 +1,34 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://swarmbox.dev/contracts/m-v1/package-search-result.schema.json",
+  "title": "GET /m/v1/packages/search",
+  "description": "Search the nixpkgs package index (1.14, capability box.admin, scope box.admin, step-up always; routes-system.mjs /api/packages/search?q=). Refused: 400 bad_search; 502 packages_search_failed.",
+  "type": "object",
+  "allOf": [{ "$ref": "common.schema.json#/$defs/envelope" }],
+  "required": ["query", "total", "results"],
+  "properties": {
+    "server_time": true,
+    "seq": true,
+    "query": { "type": "string", "minLength": 1, "maxLength": 200 },
+    "total": { "type": "integer", "minimum": 0 },
+    "results": {
+      "type": "array",
+      "maxItems": 50,
+      "items": { "$ref": "#/$defs/package_search_hit" }
+    }
+  },
+  "additionalProperties": false,
+  "$defs": {
+    "package_search_hit": {
+      "type": "object",
+      "required": ["name", "version", "description", "installed"],
+      "properties": {
+        "name": { "$ref": "package-list.schema.json#/$defs/package_name" },
+        "version": { "anyOf": [{ "type": "string", "minLength": 1 }, { "type": "null" }] },
+        "description": { "anyOf": [{ "type": "string", "maxLength": 500 }, { "type": "null" }] },
+        "installed": { "type": "boolean" }
+      },
+      "additionalProperties": false
+    }
+  }
+}

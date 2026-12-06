@@ -13,14 +13,16 @@ import { SECURITY_HEADERS } from './http-utils.mjs';
 import { buildBriefing, createAttentionEngine } from './attention-engine.mjs';
 import { accessConfigFile, createAccessVerifier } from './mobile-access.mjs';
 import { AuthError, createMobileAuth } from './mobile-auth.mjs';
-import { isoTime, mobileSnapshot } from './mobile-dto.mjs';
+import { isoTime, mobileSnapshot, mobileTheme } from './mobile-dto.mjs';
 import { createVoiceProbe, handleMobileCommand, voiceAddress } from './mobile-commands.mjs';
 import { createJournal } from './mobile-journal.mjs';
 import { handleMobileReads } from './mobile-reads.mjs';
+import { mobileSysopSettings } from './mobile-sysop.mjs';
 import { createMobileStore } from './mobile-store.mjs';
 import { readLanguagePrefs } from './agent-language.mjs';
+import { DEFAULT_THEME, readSavedTheme } from './themes.mjs';
 
-export const API_VERSION = '1.10';
+export const API_VERSION = '1.14';
 export const HEARTBEAT_S = 25;
 const JOURNAL_DEBOUNCE_MS = 150;
 
@@ -257,16 +259,19 @@ function readObject(req, limit) {
 
 /** What this box can do now (meta): the sysop, its summaries while it is up and they are not off, worktrees/agents/dialogs/briefing/push.relay, speech. */
 async function capabilities(snapshot, m) {
-  const out = snapshot.sysop ? ['sysop'] : [];
+  // the sysop's activity: events, automations, notes; repos.context: the sysop's digests (1.14, mobile-activity.mjs, mobile-context.mjs)
+  const out = snapshot.sysop ? ['sysop', 'sysop.activity', 'repos.context'] : [];
   const sysop = snapshot.sysop;
   if (sysop && sysop.up === true && !(sysop.settings && sysop.settings.summaries === 'off')) out.push('summaries');
-  out.push('terminal.size');
+  out.push('terminal.size', 'terminal.stream');
   if (Array.isArray(snapshot.worktrees)) out.push('worktrees', 'worktrees.detail', 'worktrees.push', 'worktrees.commit', 'repos.main');
   out.push('agents.manage');
   out.push('dialogs');
   out.push('briefing');
   out.push('push.relay');
   out.push('files', 'previews', 'usage', 'previews.manage', 'agents.park');
+  out.push('box.settings');
+  out.push('box.admin'); // jobs, restart, stacks, packages, addons, local models (1.14): scope box.admin, step-up always
   try {
     if (await m.voiceUp()) {
       out.push('voice.box_stt');
@@ -308,7 +313,9 @@ export async function handleMobileRoutes(req, res, url, pathname, ctx) {
           head_seq: m.head(),
           capabilities: await capabilities(snapshot, m),
           min_app_version: MIN_APP_VERSION,
+          ...(snapshot.sysop ? { sysop: mobileSysopSettings() } : {}), // its settings and what the box offers (1.14)
           ui_language: readLanguagePrefs().ui,
+          theme: mobileTheme(readSavedTheme()) || DEFAULT_THEME, // the Studio's and the cockpit's family (1.12)
           deprecations: DEPRECATIONS,
         });
       }

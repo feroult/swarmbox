@@ -1,0 +1,30 @@
+{
+  "server_time": "2026-12-06T01:00:00Z",
+  "seq": "e7:10500",
+  "ok": true,
+  "job": {
+    "id": "2a1b3c4d-5e6f-4789-8abc-def012345678",
+    "key": "models",
+    "action": "add",
+    "target": "qwen3-4b",
+    "state": "ok",
+    "cancellable": false,
+    "phase": "done",
+    "phases": [
+      {
+        "name": "verify",
+        "state": "ok"
+      },
+      {
+        "name": "download",
+        "state": "ok"
+      }
+    ],
+    "progress": "qwen3-4b is downloaded",
+    "log_tail": "swarmbox-models: qwen3-4b is downloaded\n",
+    "message": "qwen3-4b is downloaded",
+    "error": null,
+    "started_at": "2026-12-06T00:50:00Z",
+    "ended_at": "2026-12-06T00:54:12Z"
+  }
+}

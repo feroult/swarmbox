@@ -39,7 +39,29 @@ import {
   validateOpenUrl,
 } from './http-utils.mjs';
 
-import { cancelJob, getJob, listJobs, sendJob, startJob } from './jobs.mjs';
+import { cancelJob, getJob, listJobs, sendJob } from './jobs.mjs';
+import {
+  OpError,
+  engineReset,
+  knownStackProject,
+  modelsBin,
+  modelsLastLine,
+  modelsSearch,
+  modelsStatusView,
+  modelsUnload,
+  modelsUse,
+  packagesList,
+  packagesSearch,
+  scanWorktrees,
+  startAddonJob,
+  startEngineUpdateJob,
+  startModelAddJob,
+  startModelJob,
+  startPackagesJob,
+  startStackJob,
+  startStackProjectJob,
+  stackStatus,
+} from './admin-ops.mjs';
 import { languageSnapshot, resolveAgentLocale, writeLanguagePrefs } from './agent-language.mjs';
 import { writeFileAtomic } from './state-file.mjs';
 import { detectTerminalAgent, terminalCwd } from './hc-client.mjs';
@@ -69,7 +91,6 @@ export function formatSysopGoalPayload(body, boxLocale = null) {
   return { goal, source, text: goal };
 }
 
-const STACK_BIN = process.env.SWARMBOX_TEST_STACK_BIN || 'swarmbox-stack';
 // The usage page (/usage): `swarmbox-usage --json --timeline` (the agents' tokens and estimated cost per worktree, from its ledger of
 // their transcripts); USAGE_SWEEP_MS: how often the Web Studio copies what is new into that ledger (server.mjs)
 const USAGE_BIN = process.env.SWARMBOX_TEST_USAGE_BIN || 'swarmbox-usage';
@@ -90,94 +111,15 @@ export function usageReport({ since = '', by = 'worktree', days = '', worktree =
   return runCommandEnv(USAGE_BIN, ['--json', '--timeline', '--timeline-by', 'agent', '--by', by, ...(since ? ['--since', since] : []),
     ...(days ? ['--compare-days', days] : []), ...(worktree ? ['--worktree', worktree] : [])], process.env, 60000, null, null, null, USAGE_OUTPUT_MAX);
 }
-// An install may download gigabytes (local-models: an engine and a model of several GB): it runs as a job, with this much time
-const ADDON_INSTALL_MS = 90 * 60000;
-const STACK_ACTION_MS = 60 * 60000;
-// One stack action at a time, of the box or of any project: they share the Nix store, and a first build is a heavy job
-const STACK_JOB = 'stacks';
-
-// Settings > Local models: the program of the local-models addon, by where swarmbox-addon says it is installed (never the shim on
-// PATH, which would install the addon on first use); null when it is not installed. SWARMBOX_TEST_MODELS_BIN replaces it in tests.
-async function modelsBin() {
-  if (process.env.SWARMBOX_TEST_MODELS_BIN !== undefined) return process.env.SWARMBOX_TEST_MODELS_BIN || null;
-  const r = await runCommand(ADDON_BIN, ['where', 'local-models', 'swarmbox-models'], null, 10000);
-  const p = r.ok ? r.stdout.trim() : '';
-  return p && path.isAbsolute(p) ? p : null;
-}
-
 const MODEL_PARAMS = new Set(['context', 'n_cpu_moe', 'ubatch', 'kv', 'mtp']);
-
-function lastLine(r) {
-  return (r.stderr || r.stdout || '').split('\n').filter(Boolean).slice(-1).join('').replace(/^swarmbox-models: /, '');
-}
-
-async function modelsStatus(bin) {
-  const r = await runCommand(bin, ['status', '--json'], null, 20000);
-  if (!r.ok) throw new Error((r.stderr || '').trim() || 'swarmbox-models status failed');
-  return JSON.parse(r.stdout);
-}
-
-// stackJob(res, action, args, target): `swarmbox-stack ARGS` as the job of the stacks, on the project `target` ('' for the box); its
-// message is the last lines it wrote
-function stackJob(res, action, args, target = '') {
-  sendJob(res, sendJson, startJob(STACK_JOB, action, async (progress) => {
-    const r = await runCommand(STACK_BIN, args, null, STACK_ACTION_MS, progress);
-    const tail = (r.stderr || r.stdout || '').split('\n').filter(Boolean).slice(-3).join('\n');
-    if (!r.ok) return { ok: false, error: `stack_${action}_failed`, message: tail || `swarmbox-stack ${action} failed` };
-    return { ok: true, message: tail || `swarmbox-stack ${action}: done` };
-  }, target));
-}
-// the target of a job of Settings > Packages (not a project's path, which always starts with /)
-const PACKAGES_TARGET = '@packages';
-// a nixpkgs attribute, as swarmbox-stack's PKG_RE: google-cloud-sdk, python3Packages.requests
-const PKG_NAME_RE = /^[A-Za-z_][A-Za-z0-9_+-]*(\.[A-Za-z_][A-Za-z0-9_+-]*)*$/;
-const SEARCH_WORD_RE = /^[A-Za-z0-9._+-]{1,60}$/;
-const lastLines = (r) => (r.stderr || r.stdout || '').split('\n').filter(Boolean).slice(-3).join('\n').replace(/^swarmbox-stack: /gm, '');
 const STACK_REVIEW_FILES = ['.envrc', 'devenv.nix', 'devenv.yaml', 'devenv.local.nix'];
 const STACK_REVIEW_MAX = 64 * 1024;
 
-// Every folder that may be a project with a stack, for `swarmbox-stack status --json DIR...`: the parts of the repositories the
-// Studio knows and of the folders under the worktree root (`swarmbox-worktree scan`: the worktrees git knows, each with its record,
-// and the orphans, folders git does not know as a worktree). Projects direnv already allows are found by the stack itself; these
-// add the ones nobody trusted yet (a clone, a worktree whose environment files changed), so the page can offer to review them.
-function stackCandidateDirs(terminals, scan) {
-  const out = new Set();
-  try {
-    for (const p of discoverProjects(terminals, readPins())) for (const part of p.parts || []) out.add(part.path);
-  } catch (_) {}
-  for (const d of [...(scan.worktrees || []), ...(scan.orphans || [])]) for (const part of stackParts(d)) out.add(part.path);
-  return [...out];
-}
-
-// scanWorktrees(runWt): `swarmbox-worktree scan`, or nothing known when it fails (the page then shows what the stack lists)
-async function scanWorktrees(runWt) {
-  try {
-    const r = await runWt(['scan']);
-    if (r && Array.isArray(r.worktrees) && Array.isArray(r.orphans)) return r;
-  } catch (_) {}
-  return { worktrees: [], orphans: [] };
-}
-
-const underDir = (p, dir) => p === dir || p.startsWith(`${dir}/`);
-
-async function stackStatus(terminals, runWt) {
-  const scan = await scanWorktrees(runWt);
-  const r = await runCommand(STACK_BIN, ['status', '--json', ...stackCandidateDirs(terminals, scan)], null, 30000);
-  if (r.code === 127) return { available: false };
-  const data = JSON.parse(r.stdout);
-  // a project whose checkout (the worktree, or the main folder) has a live agent: an action there shows up in that agent's git
-  const live = terminals.filter((t) => detectTerminalAgent(t)).map((t) => terminalCwd(t)).filter(Boolean);
-  for (const p of data.projects || []) {
-    const top = p.part && p.path.endsWith(`/${p.part}`) ? p.path.slice(0, -(p.part.length + 1)) : p.path;
-    p.agent_active = live.some((c) => c === top || c.startsWith(`${top}/`));
-    // in a folder of the worktree root that is no worktree any more: the page offers to remove that folder, not to trust it
-    p.orphan = (scan.orphans || []).find((d) => underDir(p.path, d)) || null;
-    if (p.orphan && !p.repo) {   // git knows nothing of it: named by where it sits, <root>/<repo>/<folder>/<part>
-      Object.assign(p, { repo: path.basename(path.dirname(p.orphan)), worktree: path.basename(p.orphan),
-        part: p.path === p.orphan ? null : path.relative(p.orphan, p.path) });
-    }
-  }
-  return { available: true, ...data };
+/** An operation's refusal (admin-ops.mjs) as the Studio's error body; anything else is thrown on. */
+function sendOpError(res, e) {
+  if (!(e instanceof OpError)) throw e;
+  sendJson(res, e.status, { error: e.code, message: e.message, ...e.extra });
+  return true;
 }
 
 /** A goal for the sysop, as the Studio sends it (also the mobile API's): `terminal` first becomes the active tab. */
@@ -207,6 +149,20 @@ export function runSysopAnswer(answer, qid) {
   if (/^q\d{1,6}$/.test(qid)) args.push('--id', qid);
   args.push('--', answer);
   return runCommand(SYSOP_BIN, args);
+}
+
+export const AUTOMATION_ID_RE = /^a\d{1,6}$/;
+export const AUTOMATION_ACTIONS = ['pause', 'resume', 'cancel'];
+export const NOTE_NAME_RE = /^[a-z0-9][a-z0-9_-]{0,39}$/;
+
+/** Pause, resume or cancel the sysop's automation `id` (a<N>), as the Studio does it (also the mobile API's). */
+export function runSysopAutomation(id, action) {
+  return runCommand(SYSOP_BIN, ['automation', action, id]);
+}
+
+/** Remove the sysop's note `name`, as the Studio does it (also the mobile API's). */
+export function runSysopNoteRemove(name) {
+  return runCommand(SYSOP_BIN, ['notes', 'rm', name]);
 }
 
 export async function handleSystemRoutes(req, res, url, pathname, { hc, hub, mobile, runWt = runWorktreeCmd }) {
@@ -368,36 +324,27 @@ export async function handleSystemRoutes(req, res, url, pathname, { hc, hub, mob
   if ((pathname === '/api/stacks/review' && req.method === 'GET') || (pathname === '/api/stacks/project' && req.method === 'POST')) {
     const body = req.method === 'POST' ? await readBody(req) : {};
     const want = String((req.method === 'POST' ? body.path : url.searchParams.get('path')) || '');
-    let status;
-    try { status = await stackStatus(hc.listSnapshot(), runWt); } catch (_) { status = { projects: [] }; }
-    const proj = (status.projects || []).find((p) => p.path === want);
-    if (!proj) { sendJson(res, 404, { error: 'unknown_project', message: `not a known project: ${want}` }); return true; }
-    if (proj.orphan && req.method === 'POST') {
-      sendJson(res, 409, { error: 'orphan_project', message: `${proj.orphan} is no worktree any more: remove the folder instead` });
-      return true;
+    let proj;
+    try {
+      proj = await knownStackProject(hc.listSnapshot(), runWt, want);
+      if (req.method === 'POST') sendJob(res, sendJson, startStackProjectJob(proj, String(body.action || '')));
+    } catch (e) {
+      return sendOpError(res, e);
     }
-    if (req.method === 'GET') {
-      const files = [];
-      for (const name of STACK_REVIEW_FILES) {
-        try {
-          const st = fs.statSync(path.join(proj.path, name));
-          if (!st.isFile()) continue;
-          const fd = fs.openSync(path.join(proj.path, name), 'r');
-          const buf = Buffer.alloc(Math.min(st.size, STACK_REVIEW_MAX));
-          fs.readSync(fd, buf, 0, buf.length, 0);
-          fs.closeSync(fd);
-          files.push({ name, text: buf.toString('utf8'), truncated: st.size > STACK_REVIEW_MAX });
-        } catch (_) {}
-      }
-      sendJson(res, 200, { project: proj, files });
-      return true;
+    if (req.method === 'POST') return true;
+    const files = [];
+    for (const name of STACK_REVIEW_FILES) {
+      try {
+        const st = fs.statSync(path.join(proj.path, name));
+        if (!st.isFile()) continue;
+        const fd = fs.openSync(path.join(proj.path, name), 'r');
+        const buf = Buffer.alloc(Math.min(st.size, STACK_REVIEW_MAX));
+        fs.readSync(fd, buf, 0, buf.length, 0);
+        fs.closeSync(fd);
+        files.push({ name, text: buf.toString('utf8'), truncated: st.size > STACK_REVIEW_MAX });
+      } catch (_) {}
     }
-    const action = String(body.action || '');
-    if (!['trust', 'untrust', 'build', 'upgrade'].includes(action)) {
-      sendJson(res, 400, { error: 'bad_action', message: `unknown action: ${action}` });
-      return true;
-    }
-    stackJob(res, action, [action, proj.path], proj.path);
+    sendJson(res, 200, { project: proj, files });
     return true;
   }
   // An orphan folder of the worktree root (what a removed worktree left; `swarmbox-worktree scan` says which): deleted with its
@@ -418,7 +365,7 @@ export async function handleSystemRoutes(req, res, url, pathname, { hc, hub, mob
   }
   const stackMatch = pathname.match(/^\/api\/stacks\/(setup|gc)$/);
   if (stackMatch && req.method === 'POST') {
-    stackJob(res, stackMatch[1], [stackMatch[1]]);
+    sendJob(res, sendJson, startStackJob(stackMatch[1], [stackMatch[1]]));
     return true;
   }
 
@@ -426,12 +373,10 @@ export async function handleSystemRoutes(req, res, url, pathname, { hc, hub, mob
   // package index are reads (the first search downloads the index: about 10 MB, a few seconds); installing, removing, updating and
   // downloading a newer index are THE job of the stacks, since they share the Nix store, with the target PACKAGES_TARGET.
   if (pathname === '/api/packages' && req.method === 'GET') {
-    const r = await runCommand(STACK_BIN, ['global', 'list', '--json'], null, 30000);
-    if (r.code === 127) { sendJson(res, 200, { available: false }); return true; }
     try {
-      sendJson(res, 200, { available: true, ...JSON.parse(r.stdout) });
-    } catch (_) {
-      sendJson(res, 502, { error: 'packages_list_failed', message: lastLines(r) || 'swarmbox-stack global list gave no JSON' });
+      sendJson(res, 200, await packagesList());
+    } catch (e) {
+      return sendOpError(res, e);
     }
     return true;
   }
@@ -459,30 +404,22 @@ export async function handleSystemRoutes(req, res, url, pathname, { hc, hub, mob
     return true;
   }
   if (pathname === '/api/packages/search' && req.method === 'GET') {
-    const words = String(url.searchParams.get('q') || '').split(/\s+/).map((w) => w.replace(/^-+/, '')).filter(Boolean);
-    if (!words.length || words.length > 8 || words.some((w) => !SEARCH_WORD_RE.test(w))) {
-      sendJson(res, 400, { error: 'bad_search', message: 'search with letters, digits and . _ + -' });
-      return true;
-    }
-    const r = await runCommand(STACK_BIN, ['global', 'search', '--json', '--limit', '12', ...words], null, 180000);
     try {
-      sendJson(res, 200, JSON.parse(r.stdout));
-    } catch (_) {
-      sendJson(res, 502, { error: 'packages_search_failed', message: lastLines(r) || 'swarmbox-stack global search failed' });
+      sendJson(res, 200, await packagesSearch(url.searchParams.get('q')));
+    } catch (e) {
+      return sendOpError(res, e);
     }
     return true;
   }
   const pkgMatch = pathname.match(/^\/api\/packages\/(add|remove|update|refresh)$/);
   if (pkgMatch && req.method === 'POST') {
-    const action = pkgMatch[1];
     const body = await readBody(req);
     const names = Array.isArray(body.packages) ? body.packages.map(String) : [];
-    if (names.length > 20 || names.some((n) => !PKG_NAME_RE.test(n)) || ((action === 'add' || action === 'remove') && !names.length)
-      || (action === 'refresh' && names.length)) {
-      sendJson(res, 400, { error: 'bad_packages', message: 'give nixpkgs package names, such as google-cloud-sdk' });
-      return true;
+    try {
+      sendJob(res, sendJson, startPackagesJob(pkgMatch[1], names));
+    } catch (e) {
+      return sendOpError(res, e);
     }
-    stackJob(res, action, ['global', action, ...names], PACKAGES_TARGET);
     return true;
   }
 
@@ -495,31 +432,11 @@ export async function handleSystemRoutes(req, res, url, pathname, { hc, hub, mob
   const addonMatch = pathname.match(/^\/api\/addons\/([a-z0-9][a-z0-9_-]{0,40})\/(install|update|remove)$/);
   if (addonMatch && req.method === 'POST') {
     const [, addonName, action] = addonMatch;
-    const curCfg = readBoxConfigSnapshot(hc.listSnapshot());
-    const addon = curCfg.addons.find((a) => a.name === addonName);
-    if (!addon) {
-      sendJson(res, 404, { error: 'unknown_addon', message: `addon "${addonName}" not found` });
-      return true;
+    try {
+      sendJob(res, sendJson, startAddonJob(addonName, action, { hc, hub }));
+    } catch (e) {
+      return sendOpError(res, e);
     }
-    if ((action === 'update' && !addon.canUpdate) || (action === 'remove' && !addon.canRemove)) {
-      sendJson(res, 409, { error: `addon_${action}_refused`, message: `${addonName} cannot be ${action === 'update' ? 'updated' : 'removed'} here` });
-      return true;
-    }
-    const update = addon.updatePolicy === 'image' ? ['install', addonName] : ['install', addonName, '--force'];
-    const args = { install: ['install', addonName], update, remove: ['remove', addonName] }[action];
-    sendJob(res, sendJson, startJob(`addon:${addonName}`, action, async (progress) => {
-      const r = await runCommand(ADDON_BIN, args, null, action === 'remove' ? 180000 : ADDON_INSTALL_MS, progress);
-      if (!r.ok) {
-        const text = (r.stderr || r.stdout || '').trim();
-        return { ok: false, error: `addon_${action}_failed`, message: text.split('\n').slice(-6).join('\n') || `swarmbox-addon ${args.join(' ')} failed` };
-      }
-      if (action !== 'remove') {
-        progress('swarmbox-addon prepare\n');
-        await runCommand(ADDON_BIN, ['prepare'], null, 60000);
-      }
-      hub.broadcast(hub.buildSnapshot({ type: 'sysop' }));
-      return { ok: true, message: r.stdout || `${addonName}: ${action} done`, result: { addon: addonName, config: readBoxConfigSnapshot(hc.listSnapshot()) } };
-    }));
     return true;
   }
 
@@ -527,113 +444,68 @@ export async function handleSystemRoutes(req, res, url, pathname, { hc, hub, mob
   // is downloaded, the service), and downloading or deleting one model of the catalogue as THE job of the models (one at a time). The
   // model the settings use now cannot be deleted here. Its settings are host keys (models.*): the page stages them like the others.
   if (pathname === '/api/models' && req.method === 'GET') {
-    const bin = await modelsBin();
-    if (!bin) { sendJson(res, 200, { available: false }); return true; }
     try {
-      sendJson(res, 200, { available: true, ...(await modelsStatus(bin)) });
+      sendJson(res, 200, await modelsStatusView());
     } catch (e) {
-      sendJson(res, 502, { error: 'models_status_failed', message: e.message });
+      return sendOpError(res, e);
     }
     return true;
   }
   // A .gguf of Hugging Face added to the catalogue of the box (swarmbox-models add: pinned to the commit, checked, then downloaded)
   if (pathname === '/api/models/add' && req.method === 'POST') {
     const body = await readBody(req);
-    const ref = typeof body.ref === 'string' ? body.ref.trim() : '';
-    const name = typeof body.name === 'string' ? body.name.trim() : '';
-    if (!ref || ref.length > 600 || /\s/.test(ref)) { sendJson(res, 400, { error: 'bad_model_ref', message: 'give the address of one .gguf file of Hugging Face' }); return true; }
-    if (name && !/^[a-z0-9][a-z0-9._-]{0,40}$/.test(name)) { sendJson(res, 400, { error: 'bad_model_name', message: `not a name: ${name}` }); return true; }
-    const bin = await modelsBin();
-    if (!bin) { sendJson(res, 409, { error: 'models_not_installed', message: 'the local-models addon is not installed' }); return true; }
-    const args = ['add', ...(name ? ['--name', name] : []), '--', ref];   // `--`: a reference is never taken for an option
-    sendJob(res, sendJson, startJob('models', 'add', async (progress) => {
-      const r = await runCommand(bin, args, null, ADDON_INSTALL_MS, progress);
-      const lines = (r.stderr || r.stdout || '').split('\n').filter(Boolean);
-      if (r.ok) return { ok: true, message: lines.slice(-1).join('') };
-      return { ok: false, error: 'model_add_failed', message: `the model could not be added: ${lines.slice(-1).join('') || 'swarmbox-models add failed'}` };
-    }, name || ''));
+    try {
+      sendJob(res, sendJson, await startModelAddJob(body.ref, body.name));
+    } catch (e) {
+      return sendOpError(res, e);
+    }
     return true;
   }
   // Update an inference engine (llamacpp or basalt) independently of the box image (SHA-256 verified GitHub release) or reset/remove it
   if (pathname === '/api/models/engine/update' && req.method === 'POST') {
     const body = await readBody(req);
-    const backend = typeof body.backend === 'string' && body.backend.trim() ? body.backend.trim() : 'llamacpp';
-    const version = typeof body.version === 'string' ? body.version.trim() : '';
-    if (!['llamacpp', 'basalt'].includes(backend)) {
-      sendJson(res, 400, { error: 'bad_engine_backend', message: `not a backend: ${backend}` });
-      return true;
+    try {
+      sendJob(res, sendJson, await startEngineUpdateJob(body.backend, body.version));
+    } catch (e) {
+      return sendOpError(res, e);
     }
-    if (version && !/^[A-Za-z0-9][A-Za-z0-9._-]{0,39}$/.test(version)) {
-      sendJson(res, 400, { error: 'bad_engine_version', message: `not a release tag: ${version}` });
-      return true;
-    }
-    const bin = await modelsBin();
-    if (!bin) { sendJson(res, 409, { error: 'models_not_installed', message: 'the local-models addon is not installed' }); return true; }
-    const args = ['engine', 'update', '--backend', backend, '--progress-json', ...(version ? ['--version', version] : [])];
-    sendJob(res, sendJson, startJob('models', 'engine_update', async (progress, signal) => {
-      const r = await runCommand(bin, args, null, ADDON_INSTALL_MS, progress, signal);
-      const lines = (r.stderr || r.stdout || '').split('\n').filter((l) => l && !/^[\w.-]+: @[a-z]+ \{/.test(l));
-      if (r.ok) return { ok: true, message: lines.slice(-1).join('') };
-      return { ok: false, error: 'engine_update_failed', message: `the engine could not be updated: ${lines.slice(-1).join('') || 'swarmbox-models engine update failed'}` };
-    }, backend, { cancellable: true }));
     return true;
   }
   if (pathname === '/api/models/engine/reset' && req.method === 'POST') {
     const body = await readBody(req);
-    const backend = typeof body.backend === 'string' && body.backend.trim() ? body.backend.trim() : 'llamacpp';
-    if (!['llamacpp', 'basalt'].includes(backend)) {
-      sendJson(res, 400, { error: 'bad_engine_backend', message: `not a backend: ${backend}` });
-      return true;
+    try {
+      sendJson(res, 200, await engineReset(body.backend));
+    } catch (e) {
+      return sendOpError(res, e);
     }
-    const bin = await modelsBin();
-    if (!bin) { sendJson(res, 409, { error: 'models_not_installed', message: 'the local-models addon is not installed' }); return true; }
-    const r = await runCommand(bin, ['engine', 'reset', '--backend', backend], null, 30000);
-    if (!r.ok) { sendJson(res, 500, { error: 'engine_reset_failed', message: `the engine could not be reset: ${lastLine(r) || 'swarmbox-models engine reset failed'}` }); return true; }
-    sendJson(res, 200, { available: true, ...(await modelsStatus(bin)) });
     return true;
   }
   if (pathname === '/api/models/unload' && req.method === 'POST') {
-    const bin = await modelsBin();
-    if (!bin) { sendJson(res, 409, { error: 'models_not_installed', message: 'the local-models addon is not installed' }); return true; }
-    const r = await runCommand(bin, ['stop'], null, 15000);
-    if (!r.ok) { sendJson(res, 500, { error: 'model_unload_failed', message: `the model could not be unloaded: ${lastLine(r) || 'swarmbox-models stop failed'}` }); return true; }
-    sendJson(res, 200, { available: true, ...(await modelsStatus(bin)) });
+    try {
+      sendJson(res, 200, await modelsUnload());
+    } catch (e) {
+      return sendOpError(res, e);
+    }
     return true;
   }
-  // A search of Hugging Face's GGUF repositories, ranked (swarmbox-models search --json), and the models of one of them with how each
-  // fits this box (swarmbox-models files --json): read only, no job; a query or a repository is never taken for an option (`--`)
+  // A search of Hugging Face's GGUF repositories, ranked, and the models of one of them with how each fits this box (admin-ops.mjs)
   if ((pathname === '/api/models/search' || pathname === '/api/models/files') && req.method === 'GET') {
     const search = pathname.endsWith('/search');
-    const arg = String(url.searchParams.get(search ? 'q' : 'repo') || '').trim();
-    if (search ? !arg || arg.length > 100 : !/^[A-Za-z0-9][A-Za-z0-9._-]{0,95}\/[A-Za-z0-9][A-Za-z0-9._-]{0,95}$/.test(arg)) {
-      sendJson(res, 400, { error: 'bad_model_search', message: search ? 'Give what to search for' : 'Give a repository as OWNER/NAME' });
-      return true;
+    try {
+      sendJson(res, 200, await modelsSearch(search ? 'search' : 'files', url.searchParams.get(search ? 'q' : 'repo')));
+    } catch (e) {
+      return sendOpError(res, e);
     }
-    const bin = await modelsBin();
-    if (!bin) { sendJson(res, 409, { error: 'models_not_installed', message: 'the local-models addon is not installed' }); return true; }
-    const r = await runCommand(bin, [search ? 'search' : 'files', '--json', '--', arg], null, 45000);
-    if (!r.ok) { sendJson(res, 502, { error: 'model_search_failed', message: lastLine(r) || 'Hugging Face cannot be reached' }); return true; }
-    try { sendJson(res, 200, JSON.parse(r.stdout)); } catch { sendJson(res, 502, { error: 'model_search_failed', message: 'swarmbox-models gave no answer' }); }
     return true;
   }
-  // The models.* settings chosen in the box (swarmbox-models use): over the host keys, applied now (the model in memory is unloaded,
-  // the endpoint file written again), then the addons are prepared again so that OpenCode's config names the new model. No reset.
+  // The models.* settings chosen in the box (swarmbox-models use): over the host keys, applied now, no reset (admin-ops.mjs)
   if (pathname === '/api/models/settings' && req.method === 'POST') {
     const body = await readBody(req);
-    const args = ['use'];
-    for (const key of ['model', 'device', 'context', 'idle']) {
-      if (body[key] === undefined) continue;
-      const v = body[key] === null ? 'host' : String(body[key]);
-      if (!/^[a-z0-9][a-z0-9._-]{0,40}$/.test(v)) { sendJson(res, 400, { error: 'bad_model_params', message: `not a value of models.${key}: ${v}` }); return true; }
-      args.push(`--${key}`, v);
+    try {
+      sendJson(res, 200, await modelsUse(body));
+    } catch (e) {
+      return sendOpError(res, e);
     }
-    if (args.length === 1) { sendJson(res, 400, { error: 'bad_model_params', message: 'nothing to change' }); return true; }
-    const bin = await modelsBin();
-    if (!bin) { sendJson(res, 409, { error: 'models_not_installed', message: 'the local-models addon is not installed' }); return true; }
-    const r = await runCommand(bin, args, null, 30000);
-    if (!r.ok) { sendJson(res, 400, { error: 'bad_model_params', message: `not accepted: ${lastLine(r)}` }); return true; }
-    await runCommand(ADDON_BIN, ['prepare'], null, 60000);
-    sendJson(res, 200, { available: true, ...(await modelsStatus(bin)) });
     return true;
   }
   // The GPU memory every plan leaves free (swarmbox-models params --headroom): kept in the box, so no reset
@@ -644,7 +516,7 @@ export async function handleSystemRoutes(req, res, url, pathname, { hc, hub, mob
     const bin = await modelsBin();
     if (!bin) { sendJson(res, 409, { error: 'models_not_installed', message: 'the local-models addon is not installed' }); return true; }
     const r = await runCommand(bin, ['params', '--headroom', v], null, 20000);
-    if (!r.ok) { sendJson(res, 400, { error: 'bad_model_params', message: `not accepted: ${lastLine(r)}` }); return true; }
+    if (!r.ok) { sendJson(res, 400, { error: 'bad_model_params', message: `not accepted: ${modelsLastLine(r)}` }); return true; }
     sendJson(res, 200, JSON.parse(r.stdout));
     return true;
   }
@@ -669,7 +541,7 @@ export async function handleSystemRoutes(req, res, url, pathname, { hc, hub, mob
     if (!bin) { sendJson(res, 409, { error: 'models_not_installed', message: 'the local-models addon is not installed' }); return true; }
     const r = await runCommand(bin, args, null, 20000);
     if (!r.ok) {
-      const msg = lastLine(r);
+      const msg = modelsLastLine(r);
       sendJson(res, /unknown model/.test(msg) ? 404 : 400, { error: /unknown model/.test(msg) ? 'unknown_model' : 'bad_model_params', message: msg });
       return true;
     }
@@ -680,25 +552,11 @@ export async function handleSystemRoutes(req, res, url, pathname, { hc, hub, mob
   // Tune says each step as `@tune {json}` (the job's detail, the page's table) and stops cleanly on Cancel (SIGTERM)
   if (modelMatch && req.method === 'POST') {
     const [, name, action] = modelMatch;
-    const bin = await modelsBin();
-    if (!bin) { sendJson(res, 409, { error: 'models_not_installed', message: 'the local-models addon is not installed' }); return true; }
-    let st;
-    try { st = await modelsStatus(bin); } catch (e) { sendJson(res, 502, { error: 'models_status_failed', message: e.message }); return true; }
-    if (!(st.models || []).some((m) => m.name === name)) {
-      sendJson(res, 404, { error: 'unknown_model', message: `not a model of the catalogue: ${name}` });
-      return true;
+    try {
+      sendJob(res, sendJson, await startModelJob(name, action));
+    } catch (e) {
+      return sendOpError(res, e);
     }
-    if (action === 'remove' && st.model === name) {
-      sendJson(res, 409, { error: 'model_in_use', message: `${name} is the model of the settings` });
-      return true;
-    }
-    const args = action === 'tune' ? ['tune', name, '--progress-json'] : [action, name];
-    sendJob(res, sendJson, startJob('models', action, async (progress, signal) => {
-      const r = await runCommand(bin, args, null, action === 'remove' ? 60000 : ADDON_INSTALL_MS, progress, signal);
-      const lines = (r.stderr || r.stdout || '').split('\n').filter((l) => l && !/^[\w.-]+: @[a-z]+ \{/.test(l));
-      if (r.ok) return { ok: true, message: lines.slice(-1).join('') };
-      return { ok: false, error: `model_${action}_failed`, message: lines.slice(-(action === 'tune' ? 1 : 3)).join('\n') || `swarmbox-models ${action} failed` };
-    }, name, { cancellable: action === 'tune' }));
     return true;
   }
 
@@ -869,11 +727,11 @@ export async function handleSystemRoutes(req, res, url, pathname, { hc, hub, mob
     const body = await readBody(req).catch(() => ({}));
     const id = String((body && body.id) || '');
     const action = String((body && body.action) || '');
-    if (!/^a\d{1,6}$/.test(id) || !['pause', 'resume', 'cancel'].includes(action)) {
+    if (!AUTOMATION_ID_RE.test(id) || !AUTOMATION_ACTIONS.includes(action)) {
       sendJson(res, 400, { error: 'bad_arg', message: 'id a<N> and action pause, resume or cancel are required' });
       return true;
     }
-    const r = await runCommand(SYSOP_BIN, ['automation', action, id]);
+    const r = await runSysopAutomation(id, action);
     hub.broadcast(hub.buildSnapshot({ type: 'sysop' }));
     if (!r.ok) { sendJson(res, 409, { error: 'automation_failed', message: r.stderr || r.stdout || 'it could not be changed' }); return true; }
     sendJson(res, 200, { ok: true, message: r.stdout });
@@ -884,11 +742,11 @@ export async function handleSystemRoutes(req, res, url, pathname, { hc, hub, mob
   if (pathname === '/api/sysop/note' && req.method === 'POST') {
     const body = await readBody(req).catch(() => ({}));
     const name = String((body && body.name) || '');
-    if (!/^[a-z0-9][a-z0-9_-]{0,39}$/.test(name) || (body && body.action) !== 'delete') {
+    if (!NOTE_NAME_RE.test(name) || (body && body.action) !== 'delete') {
       sendJson(res, 400, { error: 'bad_arg', message: 'a note name and action delete are required' });
       return true;
     }
-    const r = await runCommand(SYSOP_BIN, ['notes', 'rm', name]);
+    const r = await runSysopNoteRemove(name);
     hub.broadcast(hub.buildSnapshot({ type: 'sysop' }));
     if (!r.ok) { sendJson(res, 409, { error: 'note_failed', message: r.stderr || r.stdout || 'no such note' }); return true; }
     sendJson(res, 200, { ok: true });

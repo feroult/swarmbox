@@ -1,0 +1,20 @@
+{
+  "server_time": "2026-12-06T01:00:00Z",
+  "seq": "e7:10500",
+  "query": "gcloud",
+  "total": 2,
+  "results": [
+    {
+      "name": "google-cloud-sdk",
+      "version": "512.0.0",
+      "description": "CLI for the Google Cloud Platform",
+      "installed": false
+    },
+    {
+      "name": "google-cloud-sdk.components.gke-gcloud-auth-plugin",
+      "version": "512.0.0",
+      "description": "GKE auth helper",
+      "installed": false
+    }
+  ]
+}

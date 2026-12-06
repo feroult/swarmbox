@@ -48,7 +48,7 @@
       "$ref": "common.schema.json#/$defs/seq"
     },
     "capabilities": {
-      "description": "What this box can do. The app hides what is missing; a half-built part ships behind its capability (swarm-plan). 1.10 adds the writes: previews.manage (share, stop sharing, prune), agents.park (park on close, rename and forget a parked session), worktrees.commit (commit, resolve with its agent, cancel a queued merge), repos.main (the main checkout's actions, merge all).",
+      "description": "What this box can do. The app hides what is missing; a half-built part ships behind its capability (swarm-plan). 1.10 adds the writes: previews.manage (share, stop sharing, prune), agents.park (park on close, rename and forget a parked session), worktrees.commit (commit, resolve with its agent, cancel a queued merge), repos.main (the main checkout's actions, merge all). 1.12 adds box.settings (GET and PATCH /box/settings: the languages, the default agent, the worktree mode, read-only facts). 1.13 adds terminal.stream (WS /agents/{id}/terminal/ws: the tab's terminal live, as its PTY paints it). 1.14 adds sysop.activity (events, automations, notes), repos.context (read and rewrite), uploads (images and files for send) and box.admin (jobs, restart, stacks, packages, addons, local models; scope box.admin, step-up always).",
       "type": "array",
       "uniqueItems": true,
       "items": {
@@ -73,7 +73,13 @@
           "previews.manage",
           "agents.park",
           "worktrees.commit",
-          "repos.main"
+          "repos.main",
+          "box.settings",
+          "terminal.stream",
+          "sysop.activity",
+          "repos.context",
+          "uploads",
+          "box.admin"
         ]
       }
     },
@@ -83,7 +89,7 @@
       "pattern": "^[0-9]+\\.[0-9]+\\.[0-9]+$"
     },
     "sysop": {
-      "description": "Read-only facts about the sysop, when the box has one.",
+      "description": "Facts and editable settings of the sysop, when the box has one. 1.14 adds brain, model, countdown, autoname, autocontext, summaries and the brains and models the box offers.",
       "type": "object",
       "required": [
         "autonomy"
@@ -91,6 +97,51 @@
       "properties": {
         "autonomy": {
           "$ref": "sysop.schema.json#/$defs/autonomy"
+        },
+        "brain": {
+          "description": "The sysop's brain (1.14): auto, the name of an installed agent whose preset it uses, or custom when the Studio set a command template (SWARMBOX_SYSOP_BRAIN), which the app shows but never edits.",
+          "type": "string",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$"
+        },
+        "model": {
+          "description": "The brain's model (1.14): auto or a model name, as SWARMBOX_SYSOP_MODEL takes it.",
+          "type": "string",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/-]{0,99}$"
+        },
+        "countdown": {
+          "description": "Seconds the sysop counts down before it acts (1.14): what the box holds, 0-60 and maybe a fraction; the app sets 0-30 in whole seconds.",
+          "type": "number",
+          "minimum": 0,
+          "maximum": 60
+        },
+        "autoname": {
+          "description": "Whether the sysop names sessions automatically (1.14).",
+          "type": "boolean"
+        },
+        "autocontext": {
+          "description": "Whether the sysop writes repository context automatically (1.14).",
+          "type": "boolean"
+        },
+        "summaries": {
+          "$ref": "sysop.schema.json#/$defs/summaries_mode"
+        },
+        "brains": {
+          "description": "The brains this box offers, auto first (1.14), then its installed agents; custom last while a command template is set, shown but not chosen.",
+          "type": "array",
+          "uniqueItems": true,
+          "items": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$"
+          }
+        },
+        "models": {
+          "description": "The models this box offers for the sysop, auto first (1.14).",
+          "type": "array",
+          "uniqueItems": true,
+          "items": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9._:/-]{0,99}$"
+          }
         }
       },
       "additionalProperties": false
@@ -102,6 +153,10 @@
         "en-US",
         "pt-BR"
       ]
+    },
+    "theme": {
+      "description": "The theme family the box's people chose for the Studio and the cockpit (1.12): the app's \"Same as the box\" choice shows it; a box.theme event tells a change. Absent before 1.12.",
+      "$ref": "common.schema.json#/$defs/theme"
     },
     "deprecations": {
       "description": "Fields on their way out: a field is never repurposed, and a removal is announced here first (04 §4.5).",

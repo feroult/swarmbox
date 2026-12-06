@@ -4,7 +4,7 @@
   ["nav", "?demo=empty"], ["wait", 1500], ["shot", "empty-mocha"],
   ["nav", "?demo=offline"], ["wait", 1500], ["shot", "offline-lost-mocha"],
   ["wait", 10000], ["shot", "offline-stuck-mocha"],
-  ["tap", 340, 108], ["wait", 900], ["shot", "back-online-mocha"],
+  ["tap", 340, 108, "the offline banner's Retry (M23's layout)"], ["wait", 900], ["shot", "back-online-mocha"],
   ["wait", 2500], ["shot", "after-back-mocha"],
   ["theme", "latte"],
   ["nav", "?demo=loading"], ["wait", 1500], ["shot", "loading-latte"],

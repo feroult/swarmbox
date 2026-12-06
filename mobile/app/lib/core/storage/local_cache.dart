@@ -75,3 +75,12 @@ const hapticsChoiceKey = 'swarmbox.settings.haptics.v1';
 
 /// Settings › Notifications' per-kind switches (JSON object), kept on this device.
 const notificationsPrefsKey = 'swarmbox.settings.notifications.v1';
+
+/// Recent search entry ids (JSON list of strings), kept on this device.
+const searchRecentsKey = 'swarmbox.search.recents.v1';
+
+/// Onboarding: whether the welcome was seen (`seen`), kept on this device.
+const onboardingWelcomeKey = 'swarmbox.onboarding.welcome.v1';
+
+/// Onboarding: the tips in context already dismissed or acted on (their names, comma-separated), kept on this device.
+const onboardingTipsKey = 'swarmbox.onboarding.tips.v1';

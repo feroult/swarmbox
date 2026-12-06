@@ -1,0 +1,14 @@
+[
+  ["size", 390, 844],
+  ["platform", "ios"],
+  ["theme", "mocha"],
+  ["nav", "?demo&lang=pt#/sysop?view=activity"],
+  ["expect", "#sysop-activity"],
+  ["wait", 1500],
+  ["shot", "pt-ios-mocha-12-activity"],
+  ["click", "Run test suite every 2 hours"],
+  ["wait", 900],
+  ["click", "=Encerrar"],
+  ["wait", 900],
+  ["shot", "pt-ios-mocha-13-end-confirm"]
+]

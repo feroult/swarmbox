@@ -1,0 +1,47 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://swarmbox.dev/contracts/m-v1/model-list.schema.json",
+  "title": "GET /m/v1/models",
+  "description": "Local models catalogue, hardware headroom and service state (1.14, capability box.admin, scope box.admin, step-up always; routes-system.mjs /api/models).",
+  "type": "object",
+  "allOf": [{ "$ref": "common.schema.json#/$defs/envelope" }],
+  "required": ["available", "active_model", "loaded_model", "device", "gpu_free_mb", "gpu_total_mb", "problem", "models", "running_job"],
+  "properties": {
+    "server_time": true,
+    "seq": true,
+    "available": { "type": "boolean" },
+    "active_model": { "anyOf": [{ "$ref": "#/$defs/model_id" }, { "type": "null" }] },
+    "loaded_model": { "anyOf": [{ "$ref": "#/$defs/model_id" }, { "type": "null" }] },
+    "device": { "anyOf": [{ "type": "string", "minLength": 1, "maxLength": 32 }, { "type": "null" }] },
+    "gpu_free_mb": { "anyOf": [{ "type": "integer", "minimum": 0 }, { "type": "null" }] },
+    "gpu_total_mb": { "anyOf": [{ "type": "integer", "minimum": 0 }, { "type": "null" }] },
+    "problem": { "anyOf": [{ "type": "string", "minLength": 1, "maxLength": 500 }, { "type": "null" }] },
+    "models": {
+      "type": "array",
+      "maxItems": 100,
+      "items": { "$ref": "#/$defs/local_model" }
+    },
+    "running_job": { "anyOf": [{ "$ref": "job.schema.json#/$defs/job" }, { "type": "null" }] }
+  },
+  "additionalProperties": false,
+  "$defs": {
+    "model_id": {
+      "type": "string",
+      "pattern": "^[a-z0-9][a-z0-9._-]{0,40}$"
+    },
+    "local_model": {
+      "type": "object",
+      "required": ["id", "size_bytes", "context", "need_mb", "downloaded", "loaded", "is_default"],
+      "properties": {
+        "id": { "$ref": "#/$defs/model_id" },
+        "size_bytes": { "anyOf": [{ "type": "integer", "minimum": 0 }, { "type": "null" }] },
+        "context": { "anyOf": [{ "type": "integer", "minimum": 0 }, { "type": "null" }] },
+        "need_mb": { "anyOf": [{ "type": "integer", "minimum": 0 }, { "type": "null" }] },
+        "downloaded": { "type": "boolean" },
+        "loaded": { "type": "boolean" },
+        "is_default": { "type": "boolean" }
+      },
+      "additionalProperties": false
+    }
+  }
+}

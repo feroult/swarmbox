@@ -13,6 +13,7 @@ import 'notification_driver.dart';
 const _denyActionId = 'deny';
 const _allowActionId = 'allow';
 const _approvalCategoryId = 'swarmbox_approval';
+const _testNotificationId = 0x7e57;
 
 /// Mobile / desktop local notifications via `flutter_local_notifications` (no Firebase, no analytics).
 final class IoNotificationDriver implements NotificationDriver {
@@ -182,6 +183,24 @@ final class IoNotificationDriver implements NotificationDriver {
         notificationDetails: details,
         payload: payload,
       );
+    } on Object {
+      // Best-effort local notification.
+    }
+  }
+
+  @override
+  Future<void> showTest({required String title, required String body}) async {
+    try {
+      const details = NotificationDetails(
+        android: AndroidNotificationDetails(
+          'swarmbox_warn',
+          'Attention',
+          importance: Importance.defaultImportance,
+          priority: Priority.defaultPriority,
+        ),
+        iOS: DarwinNotificationDetails(presentAlert: true, presentBanner: true, presentList: true, presentSound: true),
+      );
+      await _plugin.show(id: _testNotificationId, title: title, body: body, notificationDetails: details);
     } on Object {
       // Best-effort local notification.
     }

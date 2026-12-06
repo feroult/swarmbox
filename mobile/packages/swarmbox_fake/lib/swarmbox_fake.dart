@@ -3,5 +3,6 @@
 library;
 
 export 'src/demo_script.dart';
+export 'src/demo_terminal.dart';
 export 'src/examples.g.dart' show contractExamples;
 export 'src/fake_box.dart';

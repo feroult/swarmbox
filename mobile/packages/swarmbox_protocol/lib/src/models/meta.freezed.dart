@@ -42,6 +42,10 @@ mixin _$BoxMeta {
   @JsonKey(includeIfNull: false, unknownEnumValue: UiLanguage.unknown)
   UiLanguage? get uiLanguage;
 
+  /// The Studio's and the cockpit's theme family (1.12), what "Same as the box" shows; absent from an older box.
+  @JsonKey(includeIfNull: false, unknownEnumValue: BoxTheme.unknown)
+  BoxTheme? get theme;
+
   /// Absent when nothing is deprecated.
   @JsonKey(includeIfNull: false)
   List<Deprecation>? get deprecations;
@@ -73,6 +77,7 @@ mixin _$BoxMeta {
             (identical(other.minAppVersion, _this.minAppVersion) || other.minAppVersion == _this.minAppVersion) &&
             (identical(other.sysop, _this.sysop) || other.sysop == _this.sysop) &&
             (identical(other.uiLanguage, _this.uiLanguage) || other.uiLanguage == _this.uiLanguage) &&
+            (identical(other.theme, _this.theme) || other.theme == _this.theme) &&
             const DeepCollectionEquality().equals(other.deprecations, _this.deprecations));
   }
 
@@ -94,6 +99,7 @@ mixin _$BoxMeta {
       _this.minAppVersion,
       _this.sysop,
       _this.uiLanguage,
+      _this.theme,
       const DeepCollectionEquality().hash(_this.deprecations),
     );
   }
@@ -101,7 +107,7 @@ mixin _$BoxMeta {
   @override
   String toString() {
     final _this = this as BoxMeta;
-    return 'BoxMeta(serverTime: ${_this.serverTime}, seq: ${_this.seq}, apiVersion: ${_this.apiVersion}, boxVersion: ${_this.boxVersion}, boxId: ${_this.boxId}, name: ${_this.name}, epoch: ${_this.epoch}, headSeq: ${_this.headSeq}, capabilities: ${_this.capabilities}, minAppVersion: ${_this.minAppVersion}, sysop: ${_this.sysop}, uiLanguage: ${_this.uiLanguage}, deprecations: ${_this.deprecations})';
+    return 'BoxMeta(serverTime: ${_this.serverTime}, seq: ${_this.seq}, apiVersion: ${_this.apiVersion}, boxVersion: ${_this.boxVersion}, boxId: ${_this.boxId}, name: ${_this.name}, epoch: ${_this.epoch}, headSeq: ${_this.headSeq}, capabilities: ${_this.capabilities}, minAppVersion: ${_this.minAppVersion}, sysop: ${_this.sysop}, uiLanguage: ${_this.uiLanguage}, theme: ${_this.theme}, deprecations: ${_this.deprecations})';
   }
 }
 
@@ -122,6 +128,7 @@ abstract mixin class $BoxMetaCopyWith<$Res> {
     String minAppVersion,
     @JsonKey(includeIfNull: false) MetaSysop? sysop,
     @JsonKey(includeIfNull: false, unknownEnumValue: UiLanguage.unknown) UiLanguage? uiLanguage,
+    @JsonKey(includeIfNull: false, unknownEnumValue: BoxTheme.unknown) BoxTheme? theme,
     @JsonKey(includeIfNull: false) List<Deprecation>? deprecations,
   });
 
@@ -152,6 +159,7 @@ class _$BoxMetaCopyWithImpl<$Res> implements $BoxMetaCopyWith<$Res> {
     Object? minAppVersion = null,
     Object? sysop = freezed,
     Object? uiLanguage = freezed,
+    Object? theme = freezed,
     Object? deprecations = freezed,
   }) {
     return _then(
@@ -204,6 +212,10 @@ class _$BoxMetaCopyWithImpl<$Res> implements $BoxMetaCopyWith<$Res> {
             ? _self.uiLanguage
             : uiLanguage // ignore: cast_nullable_to_non_nullable
                   as UiLanguage?,
+        theme: freezed == theme
+            ? _self.theme
+            : theme // ignore: cast_nullable_to_non_nullable
+                  as BoxTheme?,
         deprecations: freezed == deprecations
             ? _self.deprecations
             : deprecations // ignore: cast_nullable_to_non_nullable
@@ -326,6 +338,7 @@ extension BoxMetaPatterns on BoxMeta {
       String minAppVersion,
       @JsonKey(includeIfNull: false) MetaSysop? sysop,
       @JsonKey(includeIfNull: false, unknownEnumValue: UiLanguage.unknown) UiLanguage? uiLanguage,
+      @JsonKey(includeIfNull: false, unknownEnumValue: BoxTheme.unknown) BoxTheme? theme,
       @JsonKey(includeIfNull: false) List<Deprecation>? deprecations,
     )?
     $default, {
@@ -347,6 +360,7 @@ extension BoxMetaPatterns on BoxMeta {
           _that.minAppVersion,
           _that.sysop,
           _that.uiLanguage,
+          _that.theme,
           _that.deprecations,
         );
       case _:
@@ -382,6 +396,7 @@ extension BoxMetaPatterns on BoxMeta {
       String minAppVersion,
       @JsonKey(includeIfNull: false) MetaSysop? sysop,
       @JsonKey(includeIfNull: false, unknownEnumValue: UiLanguage.unknown) UiLanguage? uiLanguage,
+      @JsonKey(includeIfNull: false, unknownEnumValue: BoxTheme.unknown) BoxTheme? theme,
       @JsonKey(includeIfNull: false) List<Deprecation>? deprecations,
     )
     $default,
@@ -402,6 +417,7 @@ extension BoxMetaPatterns on BoxMeta {
           _that.minAppVersion,
           _that.sysop,
           _that.uiLanguage,
+          _that.theme,
           _that.deprecations,
         );
       case _:
@@ -436,6 +452,7 @@ extension BoxMetaPatterns on BoxMeta {
       String minAppVersion,
       @JsonKey(includeIfNull: false) MetaSysop? sysop,
       @JsonKey(includeIfNull: false, unknownEnumValue: UiLanguage.unknown) UiLanguage? uiLanguage,
+      @JsonKey(includeIfNull: false, unknownEnumValue: BoxTheme.unknown) BoxTheme? theme,
       @JsonKey(includeIfNull: false) List<Deprecation>? deprecations,
     )?
     $default,
@@ -456,6 +473,7 @@ extension BoxMetaPatterns on BoxMeta {
           _that.minAppVersion,
           _that.sysop,
           _that.uiLanguage,
+          _that.theme,
           _that.deprecations,
         );
       case _:
@@ -480,6 +498,7 @@ class _BoxMeta extends BoxMeta {
     required this.minAppVersion,
     @JsonKey(includeIfNull: false) this.sysop,
     @JsonKey(includeIfNull: false, unknownEnumValue: UiLanguage.unknown) this.uiLanguage,
+    @JsonKey(includeIfNull: false, unknownEnumValue: BoxTheme.unknown) this.theme,
     @JsonKey(includeIfNull: false) List<Deprecation>? deprecations,
   }) : _capabilities = capabilities,
        _deprecations = deprecations,
@@ -535,6 +554,11 @@ class _BoxMeta extends BoxMeta {
   @JsonKey(includeIfNull: false, unknownEnumValue: UiLanguage.unknown)
   final UiLanguage? uiLanguage;
 
+  /// The Studio's and the cockpit's theme family (1.12), what "Same as the box" shows; absent from an older box.
+  @override
+  @JsonKey(includeIfNull: false, unknownEnumValue: BoxTheme.unknown)
+  final BoxTheme? theme;
+
   /// Absent when nothing is deprecated.
   final List<Deprecation>? _deprecations;
 
@@ -578,6 +602,7 @@ class _BoxMeta extends BoxMeta {
             (identical(other.minAppVersion, minAppVersion) || other.minAppVersion == minAppVersion) &&
             (identical(other.sysop, sysop) || other.sysop == sysop) &&
             (identical(other.uiLanguage, uiLanguage) || other.uiLanguage == uiLanguage) &&
+            (identical(other.theme, theme) || other.theme == theme) &&
             const DeepCollectionEquality().equals(other.deprecations, _deprecations));
   }
 
@@ -598,13 +623,14 @@ class _BoxMeta extends BoxMeta {
       minAppVersion,
       sysop,
       uiLanguage,
+      theme,
       const DeepCollectionEquality().hash(_deprecations),
     );
   }
 
   @override
   String toString() {
-    return 'BoxMeta(serverTime: $serverTime, seq: $seq, apiVersion: $apiVersion, boxVersion: $boxVersion, boxId: $boxId, name: $name, epoch: $epoch, headSeq: $headSeq, capabilities: $capabilities, minAppVersion: $minAppVersion, sysop: $sysop, uiLanguage: $uiLanguage, deprecations: $deprecations)';
+    return 'BoxMeta(serverTime: $serverTime, seq: $seq, apiVersion: $apiVersion, boxVersion: $boxVersion, boxId: $boxId, name: $name, epoch: $epoch, headSeq: $headSeq, capabilities: $capabilities, minAppVersion: $minAppVersion, sysop: $sysop, uiLanguage: $uiLanguage, theme: $theme, deprecations: $deprecations)';
   }
 }
 
@@ -626,6 +652,7 @@ abstract mixin class _$BoxMetaCopyWith<$Res> implements $BoxMetaCopyWith<$Res> {
     String minAppVersion,
     @JsonKey(includeIfNull: false) MetaSysop? sysop,
     @JsonKey(includeIfNull: false, unknownEnumValue: UiLanguage.unknown) UiLanguage? uiLanguage,
+    @JsonKey(includeIfNull: false, unknownEnumValue: BoxTheme.unknown) BoxTheme? theme,
     @JsonKey(includeIfNull: false) List<Deprecation>? deprecations,
   });
 
@@ -657,6 +684,7 @@ class __$BoxMetaCopyWithImpl<$Res> implements _$BoxMetaCopyWith<$Res> {
     Object? minAppVersion = null,
     Object? sysop = freezed,
     Object? uiLanguage = freezed,
+    Object? theme = freezed,
     Object? deprecations = freezed,
   }) {
     return _then(
@@ -709,6 +737,10 @@ class __$BoxMetaCopyWithImpl<$Res> implements _$BoxMetaCopyWith<$Res> {
             ? _self.uiLanguage
             : uiLanguage // ignore: cast_nullable_to_non_nullable
                   as UiLanguage?,
+        theme: freezed == theme
+            ? _self.theme
+            : theme // ignore: cast_nullable_to_non_nullable
+                  as BoxTheme?,
         deprecations: freezed == deprecations
             ? _self._deprecations
             : deprecations // ignore: cast_nullable_to_non_nullable
@@ -736,6 +768,22 @@ class __$BoxMetaCopyWithImpl<$Res> implements _$BoxMetaCopyWith<$Res> {
 mixin _$MetaSysop {
   @JsonKey(unknownEnumValue: Autonomy.unknown)
   Autonomy get autonomy;
+  @JsonKey(includeIfNull: false)
+  String? get brain;
+  @JsonKey(includeIfNull: false)
+  String? get model;
+  @JsonKey(includeIfNull: false)
+  num? get countdown;
+  @JsonKey(includeIfNull: false)
+  bool? get autoname;
+  @JsonKey(includeIfNull: false)
+  bool? get autocontext;
+  @JsonKey(includeIfNull: false, unknownEnumValue: SummariesMode.unknown)
+  SummariesMode? get summaries;
+  @JsonKey(includeIfNull: false)
+  List<String>? get brains;
+  @JsonKey(includeIfNull: false)
+  List<String>? get models;
 
   /// Create a copy of MetaSysop
   /// with the given fields replaced by the non-null parameter values.
@@ -752,20 +800,39 @@ mixin _$MetaSysop {
     return identical(this, other) ||
         (other.runtimeType == runtimeType &&
             other is MetaSysop &&
-            (identical(other.autonomy, _this.autonomy) || other.autonomy == _this.autonomy));
+            (identical(other.autonomy, _this.autonomy) || other.autonomy == _this.autonomy) &&
+            (identical(other.brain, _this.brain) || other.brain == _this.brain) &&
+            (identical(other.model, _this.model) || other.model == _this.model) &&
+            (identical(other.countdown, _this.countdown) || other.countdown == _this.countdown) &&
+            (identical(other.autoname, _this.autoname) || other.autoname == _this.autoname) &&
+            (identical(other.autocontext, _this.autocontext) || other.autocontext == _this.autocontext) &&
+            (identical(other.summaries, _this.summaries) || other.summaries == _this.summaries) &&
+            const DeepCollectionEquality().equals(other.brains, _this.brains) &&
+            const DeepCollectionEquality().equals(other.models, _this.models));
   }
 
   @JsonKey(includeFromJson: false, includeToJson: false)
   @override
   int get hashCode {
     final _this = this as MetaSysop;
-    return Object.hash(runtimeType, _this.autonomy);
+    return Object.hash(
+      runtimeType,
+      _this.autonomy,
+      _this.brain,
+      _this.model,
+      _this.countdown,
+      _this.autoname,
+      _this.autocontext,
+      _this.summaries,
+      const DeepCollectionEquality().hash(_this.brains),
+      const DeepCollectionEquality().hash(_this.models),
+    );
   }
 
   @override
   String toString() {
     final _this = this as MetaSysop;
-    return 'MetaSysop(autonomy: ${_this.autonomy})';
+    return 'MetaSysop(autonomy: ${_this.autonomy}, brain: ${_this.brain}, model: ${_this.model}, countdown: ${_this.countdown}, autoname: ${_this.autoname}, autocontext: ${_this.autocontext}, summaries: ${_this.summaries}, brains: ${_this.brains}, models: ${_this.models})';
   }
 }
 
@@ -773,7 +840,17 @@ mixin _$MetaSysop {
 abstract mixin class $MetaSysopCopyWith<$Res> {
   factory $MetaSysopCopyWith(MetaSysop value, $Res Function(MetaSysop) _then) = _$MetaSysopCopyWithImpl;
   @useResult
-  $Res call({@JsonKey(unknownEnumValue: Autonomy.unknown) Autonomy autonomy});
+  $Res call({
+    @JsonKey(unknownEnumValue: Autonomy.unknown) Autonomy autonomy,
+    @JsonKey(includeIfNull: false) String? brain,
+    @JsonKey(includeIfNull: false) String? model,
+    @JsonKey(includeIfNull: false) num? countdown,
+    @JsonKey(includeIfNull: false) bool? autoname,
+    @JsonKey(includeIfNull: false) bool? autocontext,
+    @JsonKey(includeIfNull: false, unknownEnumValue: SummariesMode.unknown) SummariesMode? summaries,
+    @JsonKey(includeIfNull: false) List<String>? brains,
+    @JsonKey(includeIfNull: false) List<String>? models,
+  });
 }
 
 /// @nodoc
@@ -787,13 +864,55 @@ class _$MetaSysopCopyWithImpl<$Res> implements $MetaSysopCopyWith<$Res> {
   /// with the given fields replaced by the non-null parameter values.
   @pragma('vm:prefer-inline')
   @override
-  $Res call({Object? autonomy = null}) {
+  $Res call({
+    Object? autonomy = null,
+    Object? brain = freezed,
+    Object? model = freezed,
+    Object? countdown = freezed,
+    Object? autoname = freezed,
+    Object? autocontext = freezed,
+    Object? summaries = freezed,
+    Object? brains = freezed,
+    Object? models = freezed,
+  }) {
     return _then(
       MetaSysop(
         autonomy: null == autonomy
             ? _self.autonomy
             : autonomy // ignore: cast_nullable_to_non_nullable
                   as Autonomy,
+        brain: freezed == brain
+            ? _self.brain
+            : brain // ignore: cast_nullable_to_non_nullable
+                  as String?,
+        model: freezed == model
+            ? _self.model
+            : model // ignore: cast_nullable_to_non_nullable
+                  as String?,
+        countdown: freezed == countdown
+            ? _self.countdown
+            : countdown // ignore: cast_nullable_to_non_nullable
+                  as num?,
+        autoname: freezed == autoname
+            ? _self.autoname
+            : autoname // ignore: cast_nullable_to_non_nullable
+                  as bool?,
+        autocontext: freezed == autocontext
+            ? _self.autocontext
+            : autocontext // ignore: cast_nullable_to_non_nullable
+                  as bool?,
+        summaries: freezed == summaries
+            ? _self.summaries
+            : summaries // ignore: cast_nullable_to_non_nullable
+                  as SummariesMode?,
+        brains: freezed == brains
+            ? _self.brains
+            : brains // ignore: cast_nullable_to_non_nullable
+                  as List<String>?,
+        models: freezed == models
+            ? _self.models
+            : models // ignore: cast_nullable_to_non_nullable
+                  as List<String>?,
       ),
     );
   }
@@ -885,13 +1004,34 @@ extension MetaSysopPatterns on MetaSysop {
 
   @optionalTypeArgs
   TResult maybeWhen<TResult extends Object?>(
-    TResult Function(@JsonKey(unknownEnumValue: Autonomy.unknown) Autonomy autonomy)? $default, {
+    TResult Function(
+      @JsonKey(unknownEnumValue: Autonomy.unknown) Autonomy autonomy,
+      @JsonKey(includeIfNull: false) String? brain,
+      @JsonKey(includeIfNull: false) String? model,
+      @JsonKey(includeIfNull: false) num? countdown,
+      @JsonKey(includeIfNull: false) bool? autoname,
+      @JsonKey(includeIfNull: false) bool? autocontext,
+      @JsonKey(includeIfNull: false, unknownEnumValue: SummariesMode.unknown) SummariesMode? summaries,
+      @JsonKey(includeIfNull: false) List<String>? brains,
+      @JsonKey(includeIfNull: false) List<String>? models,
+    )?
+    $default, {
     required TResult orElse(),
   }) {
     final _that = this;
     switch (_that) {
       case _MetaSysop() when $default != null:
-        return $default(_that.autonomy);
+        return $default(
+          _that.autonomy,
+          _that.brain,
+          _that.model,
+          _that.countdown,
+          _that.autoname,
+          _that.autocontext,
+          _that.summaries,
+          _that.brains,
+          _that.models,
+        );
       case _:
         return orElse();
     }
@@ -912,12 +1052,33 @@ extension MetaSysopPatterns on MetaSysop {
 
   @optionalTypeArgs
   TResult when<TResult extends Object?>(
-    TResult Function(@JsonKey(unknownEnumValue: Autonomy.unknown) Autonomy autonomy) $default,
+    TResult Function(
+      @JsonKey(unknownEnumValue: Autonomy.unknown) Autonomy autonomy,
+      @JsonKey(includeIfNull: false) String? brain,
+      @JsonKey(includeIfNull: false) String? model,
+      @JsonKey(includeIfNull: false) num? countdown,
+      @JsonKey(includeIfNull: false) bool? autoname,
+      @JsonKey(includeIfNull: false) bool? autocontext,
+      @JsonKey(includeIfNull: false, unknownEnumValue: SummariesMode.unknown) SummariesMode? summaries,
+      @JsonKey(includeIfNull: false) List<String>? brains,
+      @JsonKey(includeIfNull: false) List<String>? models,
+    )
+    $default,
   ) {
     final _that = this;
     switch (_that) {
       case _MetaSysop():
-        return $default(_that.autonomy);
+        return $default(
+          _that.autonomy,
+          _that.brain,
+          _that.model,
+          _that.countdown,
+          _that.autoname,
+          _that.autocontext,
+          _that.summaries,
+          _that.brains,
+          _that.models,
+        );
       case _:
         throw StateError('Unexpected subclass');
     }
@@ -937,12 +1098,33 @@ extension MetaSysopPatterns on MetaSysop {
 
   @optionalTypeArgs
   TResult? whenOrNull<TResult extends Object?>(
-    TResult? Function(@JsonKey(unknownEnumValue: Autonomy.unknown) Autonomy autonomy)? $default,
+    TResult? Function(
+      @JsonKey(unknownEnumValue: Autonomy.unknown) Autonomy autonomy,
+      @JsonKey(includeIfNull: false) String? brain,
+      @JsonKey(includeIfNull: false) String? model,
+      @JsonKey(includeIfNull: false) num? countdown,
+      @JsonKey(includeIfNull: false) bool? autoname,
+      @JsonKey(includeIfNull: false) bool? autocontext,
+      @JsonKey(includeIfNull: false, unknownEnumValue: SummariesMode.unknown) SummariesMode? summaries,
+      @JsonKey(includeIfNull: false) List<String>? brains,
+      @JsonKey(includeIfNull: false) List<String>? models,
+    )?
+    $default,
   ) {
     final _that = this;
     switch (_that) {
       case _MetaSysop() when $default != null:
-        return $default(_that.autonomy);
+        return $default(
+          _that.autonomy,
+          _that.brain,
+          _that.model,
+          _that.countdown,
+          _that.autoname,
+          _that.autocontext,
+          _that.summaries,
+          _that.brains,
+          _that.models,
+        );
       case _:
         return null;
     }
@@ -952,12 +1134,62 @@ extension MetaSysopPatterns on MetaSysop {
 /// @nodoc
 @JsonSerializable()
 class _MetaSysop implements MetaSysop {
-  const _MetaSysop({@JsonKey(unknownEnumValue: Autonomy.unknown) required this.autonomy});
+  const _MetaSysop({
+    @JsonKey(unknownEnumValue: Autonomy.unknown) required this.autonomy,
+    @JsonKey(includeIfNull: false) this.brain,
+    @JsonKey(includeIfNull: false) this.model,
+    @JsonKey(includeIfNull: false) this.countdown,
+    @JsonKey(includeIfNull: false) this.autoname,
+    @JsonKey(includeIfNull: false) this.autocontext,
+    @JsonKey(includeIfNull: false, unknownEnumValue: SummariesMode.unknown) this.summaries,
+    @JsonKey(includeIfNull: false) List<String>? brains,
+    @JsonKey(includeIfNull: false) List<String>? models,
+  }) : _brains = brains,
+       _models = models;
   factory _MetaSysop.fromJson(Map<String, dynamic> json) => _$MetaSysopFromJson(json);
 
   @override
   @JsonKey(unknownEnumValue: Autonomy.unknown)
   final Autonomy autonomy;
+  @override
+  @JsonKey(includeIfNull: false)
+  final String? brain;
+  @override
+  @JsonKey(includeIfNull: false)
+  final String? model;
+  @override
+  @JsonKey(includeIfNull: false)
+  final num? countdown;
+  @override
+  @JsonKey(includeIfNull: false)
+  final bool? autoname;
+  @override
+  @JsonKey(includeIfNull: false)
+  final bool? autocontext;
+  @override
+  @JsonKey(includeIfNull: false, unknownEnumValue: SummariesMode.unknown)
+  final SummariesMode? summaries;
+  final List<String>? _brains;
+  @override
+  @JsonKey(includeIfNull: false)
+  List<String>? get brains {
+    final value = _brains;
+    if (value == null) return null;
+    if (_brains is EqualUnmodifiableListView) return _brains;
+    // ignore: implicit_dynamic_type
+    return EqualUnmodifiableListView(value);
+  }
+
+  final List<String>? _models;
+  @override
+  @JsonKey(includeIfNull: false)
+  List<String>? get models {
+    final value = _models;
+    if (value == null) return null;
+    if (_models is EqualUnmodifiableListView) return _models;
+    // ignore: implicit_dynamic_type
+    return EqualUnmodifiableListView(value);
+  }
 
   /// Create a copy of MetaSysop
   /// with the given fields replaced by the non-null parameter values.
@@ -976,18 +1208,37 @@ class _MetaSysop implements MetaSysop {
     return identical(this, other) ||
         (other.runtimeType == runtimeType &&
             other is _MetaSysop &&
-            (identical(other.autonomy, autonomy) || other.autonomy == autonomy));
+            (identical(other.autonomy, autonomy) || other.autonomy == autonomy) &&
+            (identical(other.brain, brain) || other.brain == brain) &&
+            (identical(other.model, model) || other.model == model) &&
+            (identical(other.countdown, countdown) || other.countdown == countdown) &&
+            (identical(other.autoname, autoname) || other.autoname == autoname) &&
+            (identical(other.autocontext, autocontext) || other.autocontext == autocontext) &&
+            (identical(other.summaries, summaries) || other.summaries == summaries) &&
+            const DeepCollectionEquality().equals(other.brains, _brains) &&
+            const DeepCollectionEquality().equals(other.models, _models));
   }
 
   @JsonKey(includeFromJson: false, includeToJson: false)
   @override
   int get hashCode {
-    return Object.hash(runtimeType, autonomy);
+    return Object.hash(
+      runtimeType,
+      autonomy,
+      brain,
+      model,
+      countdown,
+      autoname,
+      autocontext,
+      summaries,
+      const DeepCollectionEquality().hash(_brains),
+      const DeepCollectionEquality().hash(_models),
+    );
   }
 
   @override
   String toString() {
-    return 'MetaSysop(autonomy: $autonomy)';
+    return 'MetaSysop(autonomy: $autonomy, brain: $brain, model: $model, countdown: $countdown, autoname: $autoname, autocontext: $autocontext, summaries: $summaries, brains: $brains, models: $models)';
   }
 }
 
@@ -996,7 +1247,17 @@ abstract mixin class _$MetaSysopCopyWith<$Res> implements $MetaSysopCopyWith<$Re
   factory _$MetaSysopCopyWith(_MetaSysop value, $Res Function(_MetaSysop) _then) = __$MetaSysopCopyWithImpl;
   @override
   @useResult
-  $Res call({@JsonKey(unknownEnumValue: Autonomy.unknown) Autonomy autonomy});
+  $Res call({
+    @JsonKey(unknownEnumValue: Autonomy.unknown) Autonomy autonomy,
+    @JsonKey(includeIfNull: false) String? brain,
+    @JsonKey(includeIfNull: false) String? model,
+    @JsonKey(includeIfNull: false) num? countdown,
+    @JsonKey(includeIfNull: false) bool? autoname,
+    @JsonKey(includeIfNull: false) bool? autocontext,
+    @JsonKey(includeIfNull: false, unknownEnumValue: SummariesMode.unknown) SummariesMode? summaries,
+    @JsonKey(includeIfNull: false) List<String>? brains,
+    @JsonKey(includeIfNull: false) List<String>? models,
+  });
 }
 
 /// @nodoc
@@ -1010,13 +1271,55 @@ class __$MetaSysopCopyWithImpl<$Res> implements _$MetaSysopCopyWith<$Res> {
   /// with the given fields replaced by the non-null parameter values.
   @override
   @pragma('vm:prefer-inline')
-  $Res call({Object? autonomy = null}) {
+  $Res call({
+    Object? autonomy = null,
+    Object? brain = freezed,
+    Object? model = freezed,
+    Object? countdown = freezed,
+    Object? autoname = freezed,
+    Object? autocontext = freezed,
+    Object? summaries = freezed,
+    Object? brains = freezed,
+    Object? models = freezed,
+  }) {
     return _then(
       _MetaSysop(
         autonomy: null == autonomy
             ? _self.autonomy
             : autonomy // ignore: cast_nullable_to_non_nullable
                   as Autonomy,
+        brain: freezed == brain
+            ? _self.brain
+            : brain // ignore: cast_nullable_to_non_nullable
+                  as String?,
+        model: freezed == model
+            ? _self.model
+            : model // ignore: cast_nullable_to_non_nullable
+                  as String?,
+        countdown: freezed == countdown
+            ? _self.countdown
+            : countdown // ignore: cast_nullable_to_non_nullable
+                  as num?,
+        autoname: freezed == autoname
+            ? _self.autoname
+            : autoname // ignore: cast_nullable_to_non_nullable
+                  as bool?,
+        autocontext: freezed == autocontext
+            ? _self.autocontext
+            : autocontext // ignore: cast_nullable_to_non_nullable
+                  as bool?,
+        summaries: freezed == summaries
+            ? _self.summaries
+            : summaries // ignore: cast_nullable_to_non_nullable
+                  as SummariesMode?,
+        brains: freezed == brains
+            ? _self._brains
+            : brains // ignore: cast_nullable_to_non_nullable
+                  as List<String>?,
+        models: freezed == models
+            ? _self._models
+            : models // ignore: cast_nullable_to_non_nullable
+                  as List<String>?,
       ),
     );
   }

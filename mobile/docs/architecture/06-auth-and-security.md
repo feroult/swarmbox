@@ -141,12 +141,17 @@ sequenceDiagram
 | `POST /agents/{id}/send` with `input` into a `blocked` agent (a dialog) | ✓ | ✓ | ✓ |
 | Take over a terminal (write to the PTY) | ✓ | ✓ | ✓ once per session (configurable) |
 | Close an agent, remove a worktree, revoke another device | ✓ | ✓ | ✓ |
+| Administer the box (`box.admin`: jobs, restart, stacks, packages, addons, local models), reads too | ✓ | ✓ | ✓ every call |
 
 ## 6.4 Scopes
 
 Devices carry scopes so a "watch-only" phone (or a tablet on the desk) is possible:
-`read`, `goal`, `approve`, `approve.high`, `terminal.read`, `terminal.write`, `agents.manage`, `files.read`, `devices.manage`.
-Default at pairing: everything but `devices.manage`, which is granted from the Studio or the CLI.
+`read`, `goal`, `approve`, `approve.high`, `terminal.read`, `terminal.write`, `agents.manage`, `files.read`, `devices.manage`,
+`box.admin` (1.14).
+Default at pairing: everything but `devices.manage`, which is granted from the Studio or the CLI, and `box.admin`, which the
+owner grants in the box: `swarmbox mobile admin allow [MINUTES]` gives it to the next phone paired before then (one phone per
+opening), `swarmbox mobile admin <id> on|off` to a paired phone or takes it back. The box reads `box.admin` from the device
+record at every call, not from the token, so taking it back holds at once.
 
 ## 6.5 Approvals become attributed
 

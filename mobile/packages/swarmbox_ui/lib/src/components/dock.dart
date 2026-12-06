@@ -46,7 +46,12 @@ class SbDock extends StatefulWidget {
     this.discardDistance = 72,
     this.speakEnabled = true,
     this.onHaptic,
+    this.compact = false,
   });
+
+  /// The compact dock of a phone on its side: one 48 px row with little space around it, so the content keeps most of
+  /// the short screen. Every control keeps its 48 px target.
+  final bool compact;
 
   /// Touch feedback for Speak's hold and slide; none without it.
   final SbHapticCallback? onHaptic;
@@ -95,6 +100,10 @@ class SbDock extends StatefulWidget {
   final bool recording;
   final double discardDistance;
 
+  /// The room around the dock's row: upright, and on a phone on its side ([compact]).
+  static const padding = EdgeInsets.fromLTRB(12, 8, 12, 8);
+  static const compactPadding = EdgeInsets.fromLTRB(12, 4, 12, 4);
+
   @override
   State<SbDock> createState() => _SbDockState();
 }
@@ -137,6 +146,8 @@ class _SbDockState extends State<SbDock> {
     final c = SbColors.of(context);
     final target = widget.target;
     final controller = widget.controller;
+    final compact = widget.compact;
+    final withLabel = widget.speakWithLabel;
     Widget capsuleText(BoxConstraints box) => Row(
       children: [
         if (target != null) ...[
@@ -217,7 +228,7 @@ class _SbDockState extends State<SbDock> {
             opacity: widget.speakEnabled ? 1 : 0.4,
             child: Container(
               height: 48,
-              padding: EdgeInsets.fromLTRB(widget.speakWithLabel ? 16 : 15, 0, widget.speakWithLabel ? 18 : 15, 0),
+              padding: EdgeInsets.fromLTRB(withLabel ? 16 : 15, 0, withLabel ? 18 : 15, 0),
               decoration: BoxDecoration(
                 color: widget.recording ? c.accent : c.accentStrong,
                 borderRadius: BorderRadius.circular(14),
@@ -226,7 +237,7 @@ class _SbDockState extends State<SbDock> {
                 mainAxisSize: MainAxisSize.min,
                 children: [
                   SbIcon('mic', color: c.onAccentStrong),
-                  if (widget.speakWithLabel) ...[
+                  if (withLabel) ...[
                     const SizedBox(width: 8),
                     Text(
                       widget.speakLabel, // sans 15 · 600
@@ -264,7 +275,7 @@ class _SbDockState extends State<SbDock> {
       ),
     );
     return Padding(
-      padding: const EdgeInsets.fromLTRB(12, 8, 12, 8),
+      padding: compact ? SbDock.compactPadding : SbDock.padding,
       child: Row(
         children: [
           Expanded(child: capsule),

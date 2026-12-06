@@ -1,0 +1,39 @@
+{
+  "server_time": "2026-12-06T01:00:00Z",
+  "seq": "e7:10500",
+  "addons": [
+    {
+      "name": "claude",
+      "description": "Claude Code CLI agent",
+      "installed": true,
+      "version": "2.1.332",
+      "is_agent": true,
+      "can_remove": true,
+      "can_update": true,
+      "update_available": false,
+      "restarts_service": false
+    },
+    {
+      "name": "voice",
+      "description": "Speech-to-text transcription",
+      "installed": true,
+      "version": "0.4.0",
+      "is_agent": false,
+      "can_remove": true,
+      "can_update": false,
+      "update_available": false,
+      "restarts_service": true
+    },
+    {
+      "name": "local-models",
+      "description": "Local GGUF inference server",
+      "installed": false,
+      "version": null,
+      "is_agent": false,
+      "can_remove": false,
+      "can_update": false,
+      "update_available": false,
+      "restarts_service": true
+    }
+  ]
+}

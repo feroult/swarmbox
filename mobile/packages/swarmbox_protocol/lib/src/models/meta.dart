@@ -35,6 +35,9 @@ abstract class BoxMeta with _$BoxMeta {
     /// The Studio's language (1.9), the default of the app's System choice; absent from an older box.
     @JsonKey(includeIfNull: false, unknownEnumValue: UiLanguage.unknown) UiLanguage? uiLanguage,
 
+    /// The Studio's and the cockpit's theme family (1.12), what "Same as the box" shows; absent from an older box.
+    @JsonKey(includeIfNull: false, unknownEnumValue: BoxTheme.unknown) BoxTheme? theme,
+
     /// Absent when nothing is deprecated.
     @JsonKey(includeIfNull: false) List<Deprecation>? deprecations,
   }) = _BoxMeta;
@@ -46,9 +49,21 @@ abstract class BoxMeta with _$BoxMeta {
   bool has(String capability) => capabilities.contains(capability);
 }
 
+/// The sysop in `meta`. Its `countdown` is what the box holds (0-60 s, maybe a fraction); the app sets whole seconds
+/// 0-30.
 @freezed
 abstract class MetaSysop with _$MetaSysop {
-  const factory MetaSysop({@JsonKey(unknownEnumValue: Autonomy.unknown) required Autonomy autonomy}) = _MetaSysop;
+  const factory MetaSysop({
+    @JsonKey(unknownEnumValue: Autonomy.unknown) required Autonomy autonomy,
+    @JsonKey(includeIfNull: false) String? brain,
+    @JsonKey(includeIfNull: false) String? model,
+    @JsonKey(includeIfNull: false) num? countdown,
+    @JsonKey(includeIfNull: false) bool? autoname,
+    @JsonKey(includeIfNull: false) bool? autocontext,
+    @JsonKey(includeIfNull: false, unknownEnumValue: SummariesMode.unknown) SummariesMode? summaries,
+    @JsonKey(includeIfNull: false) List<String>? brains,
+    @JsonKey(includeIfNull: false) List<String>? models,
+  }) = _MetaSysop;
 
   factory MetaSysop.fromJson(Map<String, Object?> json) => _$MetaSysopFromJson(json);
 }

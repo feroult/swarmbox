@@ -8,17 +8,21 @@ import 'package:swarmbox_ui/swarmbox_ui.dart';
 
 import '../../../core/feedback/haptics.dart';
 import '../../../core/l10n/l10n.dart';
+import '../../../core/layout/adaptive_scaffold.dart';
 import '../../../router/routes.dart';
+import '../../common/presentation/back_to_sysop.dart';
 import '../../common/presentation/screen_frame.dart';
 import '../../common/presentation/set_list.dart';
+import '../../common/presentation/stale_banner.dart';
 import '../application/usage_provider.dart';
 import '../domain/usage.dart';
 import 'usage_chart.dart';
 import 'usage_format.dart';
 
-/// Usage, phone-first: the period and the $/tokens switch in the head's bottom, one hero number (the spend of the
-/// period, its change against the period before and its pace), a bar per day that a finger scrubs (the hero shows the
-/// touched day while it is down), and a grouped list of drill-downs that push: By agent, By model, By worktree, Cache.
+/// Usage, phone-first: a large title with the period under it, one hero number (the spend of the period, its change
+/// against the period before and its pace) whose unit is the "$ · Tokens" toggle beside it, a bar per
+/// day that a finger scrubs (the hero shows the touched day while it is down; today's bar, still counting, is hatched
+/// and reads "today so far"), and a grouped list of drill-downs that push: By agent, By model, By worktree, Cache.
 /// Pull to refresh reads it again.
 class UsageScreen extends ConsumerStatefulWidget {
   const UsageScreen({super.key});
@@ -31,7 +35,6 @@ class _UsageScreenState extends ConsumerState<UsageScreen> {
   int? _scrub;
 
   Future<void> _refresh() async {
-    unawaited(HapticFeedback.mediumImpact());
     try {
       ref.invalidate(usageProvider);
       await ref.read(usageProvider.future);
@@ -43,15 +46,20 @@ class _UsageScreenState extends ConsumerState<UsageScreen> {
   @override
   Widget build(BuildContext context) {
     final c = SbColors.of(context);
+    // The gate first (M70): while the box's meta is on its way, the shape of Usage; "not reported" only when it says so.
+    final served = ref.watch(usageServedProvider);
     final report = ref.watch(usageProvider);
-    final summary = report.value;
+    final summary = served.isPresent ? report.value : null;
     return Scaffold(
-      body: SafeArea(
+      body: AdaptiveSafeArea(
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            ScreenHead(title: context.l10n.usageTitle, trailing: const _MeasureSwitch()),
-            const _Capped(child: _Controls()),
+            const Align(alignment: Alignment.centerLeft, child: BackToSysop()),
+            _Capped(child: _LargeTitle(context.l10n.usageTitle)),
+            const StaleBanner(), // lost: these figures are the box's last word (M59)
+            // A box where nothing ran yet has no period to choose.
+            if (served.isPresent && (summary?.ever ?? true)) const _Capped(child: _Controls()),
             SizedBox(
               height: 2,
               child: report.isLoading && summary != null
@@ -59,27 +67,34 @@ class _UsageScreenState extends ConsumerState<UsageScreen> {
                   : null,
             ),
             Expanded(
-              child: RefreshIndicator.adaptive(
-                onRefresh: _refresh,
-                color: c.accent,
-                child: _Capped(
-                  child: ListView(
-                    key: const Key('usage-list'),
-                    physics: const AlwaysScrollableScrollPhysics(),
-                    padding: const EdgeInsets.only(top: 8, bottom: 32),
-                    children: switch ((summary, report.error)) {
-                      (final UsageSummary s, _) when !report.hasError || report.isLoading => _body(context, s),
-                      (_, final Object e) => [_problemOf(context, e)],
-                      _ => [
-                        const Padding(
-                          padding: EdgeInsets.only(top: 96),
-                          child: Center(child: CircularProgressIndicator.adaptive()),
+              // The first read, still on its way: the loading slot says when it is slow (M67).
+              child: served.isUnknown || (summary == null && !report.hasError && !served.isAbsent)
+                  ? LoadingSlot(
+                      key: const Key('usage-loading'),
+                      onRetry: served.isUnknown ? null : () => unawaited(_refresh()),
+                      child: const _Capped(child: _UsageSkeleton()),
+                    )
+                  : RefreshSlot(
+                      onRefresh: _refresh,
+                      child: _Capped(
+                        child: ListView(
+                          key: const Key('usage-list'),
+                          physics: const AlwaysScrollableScrollPhysics(),
+                          padding: const EdgeInsets.only(top: 8, bottom: 32),
+                          children: [
+                            ...switch ((summary, report.error)) {
+                              _ when served.isAbsent => [
+                                _problemOf(context, const UsageProblem(UsageProblemKind.unsupported)),
+                              ],
+                              (final UsageSummary s, _) when !report.hasError || report.isLoading => _body(context, s),
+                              (_, final Object e) => [_problemOf(context, e)],
+                              _ => const <Widget>[],
+                            },
+                            const RefreshStamp(),
+                          ],
                         ),
-                      ],
-                    },
-                  ),
-                ),
-              ),
+                      ),
+                    ),
             ),
           ],
         ),
@@ -96,10 +111,10 @@ class _UsageScreenState extends ConsumerState<UsageScreen> {
     if (s.isEmpty) {
       return [
         _Notice(
-          key: const Key('usage-empty'),
-          icon: Icons.insights_rounded,
-          title: l10n.usageEmptyTitle,
-          body: l10n.usageEmptyBody,
+          key: Key(s.ever ? 'usage-empty' : 'usage-never'),
+          illustration: const _EmptyChart(),
+          title: s.ever ? l10n.usageEmptyTitle : l10n.usageNeverTitle,
+          body: s.ever ? l10n.usageEmptyBody : l10n.usageNeverBody,
         ),
       ];
     }
@@ -110,6 +125,8 @@ class _UsageScreenState extends ConsumerState<UsageScreen> {
         : (measure == UsageMeasure.cost ? agent.cost : agent.tokens.toDouble());
     final topModel = s.models.isEmpty ? null : s.models.first;
     final topAgent = s.agents.isEmpty ? null : s.agents.first;
+    final partial = s.bars.isNotEmpty && s.bars.last.partial ? s.bars.length - 1 : null;
+    final topLabel = fmt.axis(UsageChart.niceTop(values.fold(0.0, (a, b) => a > b ? a : b)), measure);
     return [
       _Hero(summary: s, measure: measure, total: total, filtered: agentId != null, scrub: scrub, values: values),
       if (agentId != null)
@@ -128,7 +145,9 @@ class _UsageScreenState extends ConsumerState<UsageScreen> {
         child: UsageChart(
           values: values,
           ticks: _ticks(fmt, s),
-          topLabel: fmt.axis(UsageChart.niceTop(values.fold(0.0, (a, b) => a > b ? a : b)), measure),
+          topLabel: topLabel,
+          scale: l10n.usageChartScale(topLabel),
+          partial: partial,
           selected: scrub,
           summary: _spoken(fmt, s, values, total, measure),
           hint: l10n.usageChartHint,
@@ -169,12 +188,13 @@ class _UsageScreenState extends ConsumerState<UsageScreen> {
     ];
   }
 
-  /// Ticks under the first, the middle and the last bar.
+  /// Ticks under the first, the middle and the last bar; the bar still counting is `Today` (`Now`, `This week`).
   static Map<int, String> _ticks(UsageFormat fmt, UsageSummary s) {
     final n = s.bars.length;
     if (n == 0) return const {};
     return {
-      for (final i in {0, if (n > 4) n ~/ 2, n - 1}) i: fmt.tick(s.bars[i].start, s.barSize),
+      for (final i in {0, if (n > 4) n ~/ 2, n - 1})
+        i: s.bars[i].partial ? fmt.l10n.usageTickNow(s.barSize.name) : fmt.tick(s.bars[i].start, s.barSize),
     };
   }
 
@@ -198,24 +218,76 @@ class _UsageScreenState extends ConsumerState<UsageScreen> {
     return switch (kind) {
       UsageProblemKind.unsupported => _Notice(
         key: const Key('usage-unsupported'),
-        icon: Icons.update_rounded,
+        illustration: const _NoticeIcon(Icons.update_rounded),
         title: l10n.usageUnsupportedTitle,
         body: l10n.usageUnsupportedBody,
       ),
       UsageProblemKind.unavailable => _Notice(
         key: const Key('usage-unavailable'),
-        icon: Icons.receipt_long_rounded,
+        illustration: const _NoticeIcon(Icons.receipt_long_rounded),
         title: l10n.usageUnavailableTitle,
         body: l10n.usageUnavailableBody,
       ),
       UsageProblemKind.failed => _Notice(
         key: const Key('usage-failed'),
-        icon: Icons.cloud_off_rounded,
+        illustration: const _NoticeIcon(Icons.cloud_off_rounded),
         title: l10n.usageFailedTitle,
         body: l10n.usageFailedBody,
         action: (l10n.usageRetry, _refresh),
       ),
     };
+  }
+}
+
+/// Usage before its first figures (M70): the hero's number and line, the bars, and the drill-down rows, in quiet
+/// blocks where they will be.
+class _UsageSkeleton extends StatelessWidget {
+  const _UsageSkeleton();
+
+  static const _bars = [0.35, 0.6, 0.45, 0.8, 0.5, 0.7, 0.3];
+
+  @override
+  Widget build(BuildContext context) {
+    final c = SbColors.of(context);
+    return ListView(
+      physics: const NeverScrollableScrollPhysics(),
+      padding: const EdgeInsets.fromLTRB(16, 16, 16, 16),
+      children: [
+        const Align(alignment: Alignment.centerLeft, child: SbSkeleton(width: 150, height: 34, radius: 8)),
+        const SizedBox(height: 10),
+        const Align(alignment: Alignment.centerLeft, child: SbSkeleton(width: 200, height: 11)),
+        const SizedBox(height: 24),
+        SizedBox(
+          height: 150,
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.end,
+            children: [
+              for (final (i, h) in _bars.indexed) ...[
+                if (i > 0) const SizedBox(width: 10),
+                Expanded(child: SbSkeleton(height: 150 * h, radius: 4)),
+              ],
+            ],
+          ),
+        ),
+        const SizedBox(height: 28),
+        Container(
+          decoration: BoxDecoration(color: c.surfaceRaised, borderRadius: BorderRadius.circular(12)),
+          padding: const EdgeInsets.symmetric(horizontal: 16),
+          child: Column(
+            children: [
+              for (final w in const [90.0, 110.0, 120.0, 70.0])
+                SizedBox(
+                  height: 48,
+                  child: Align(
+                    alignment: Alignment.centerLeft,
+                    child: SbSkeleton(width: w, height: 11),
+                  ),
+                ),
+            ],
+          ),
+        ),
+      ],
+    );
   }
 }
 
@@ -242,31 +314,37 @@ class _Controls extends ConsumerWidget {
   }
 }
 
-/// The head's right: $ or tokens.
-class _MeasureSwitch extends ConsumerWidget {
-  const _MeasureSwitch();
+/// The screen's name, large, under Back (as the system's large titles): sans 28/34 · 700.
+class _LargeTitle extends StatelessWidget {
+  const _LargeTitle(this.text);
+
+  final String text;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final l10n = context.l10n;
-    return Padding(
-      padding: const EdgeInsets.only(right: 14),
-      child: SizedBox(
-        width: 164,
-        child: SbSegmented<UsageMeasure>(
-          key: const Key('usage-measure'),
-          options: [(UsageMeasure.cost, l10n.usageMeasureCost), (UsageMeasure.tokens, l10n.usageMeasureTokens)],
-          selected: ref.watch(usageMeasureProvider),
-          onHaptic: ref.read(hapticsProvider).play,
-          onChanged: (m) => ref.read(usageMeasureProvider.notifier).set(m),
+  Widget build(BuildContext context) => Container(
+    alignment: Alignment.centerLeft,
+    padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
+    child: Semantics(
+      header: true,
+      child: Text(
+        text,
+        key: const Key('usage-title'),
+        maxLines: 1,
+        overflow: TextOverflow.ellipsis,
+        style: SbTheme.sans(
+          fontSize: 28,
+          height: 34 / 28,
+          fontWeight: FontWeight.w700,
+          color: SbColors.of(context).text,
         ),
       ),
-    );
-  }
+    ),
+  );
 }
 
 /// The one number: the period's total (or an agent's), its change and its pace; the touched bar while a finger is down.
-class _Hero extends StatelessWidget {
+/// Its unit is the "$ · Tokens" toggle beside it: a tap on the other segment counts in it, with a selection haptic.
+class _Hero extends ConsumerWidget {
   const _Hero({
     required this.summary,
     required this.measure,
@@ -284,7 +362,7 @@ class _Hero extends StatelessWidget {
   final List<double> values;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final c = SbColors.of(context);
     final l10n = context.l10n;
     final fmt = UsageFormat(context);
@@ -296,7 +374,8 @@ class _Hero extends StatelessWidget {
     if (scrub != null) {
       final v = values[scrub!];
       number = fmt.figure(v, measure);
-      first = fmt.bar(s.bars[scrub!].start, s.barSize);
+      final bar = s.bars[scrub!];
+      first = bar.partial ? l10n.usageSoFar(s.barSize.name) : fmt.bar(bar.start, s.barSize);
       second = l10n.usageShareOfRange(fmt.percent(total == 0 ? 0 : v / total));
     } else {
       number = fmt.figure(total, measure);
@@ -331,26 +410,25 @@ class _Hero extends StatelessWidget {
           key: const Key('usage-hero'),
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
+            // The number and, beside it, the unit toggle ("$ · Tokens", a small labelled segmented control, not a bare
+            // swap glyph; mobile plan §2 flaw 52). Its chosen segment names a token count's unit on screen; a screen
+            // reader hears it with the number.
             Row(
-              crossAxisAlignment: CrossAxisAlignment.baseline,
-              textBaseline: TextBaseline.alphabetic,
               children: [
-                Flexible(
+                Expanded(
                   child: Text(
                     number, // the hero figure: sans 48 · 700, proportional figures
                     key: const Key('usage-hero-number'),
+                    semanticsLabel: measure == UsageMeasure.tokens
+                        ? '$number ${l10n.usageMeasureTokens.toLowerCase()}'
+                        : null,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: SbTheme.sans(fontSize: 48, height: 56 / 48, fontWeight: FontWeight.w700, color: c.text),
                   ),
                 ),
-                if (measure == UsageMeasure.tokens) ...[
-                  const SizedBox(width: 8),
-                  Text(
-                    l10n.usageMeasureTokens.toLowerCase(),
-                    style: SbTheme.sans(fontSize: 20, height: 28 / 20, fontWeight: FontWeight.w600, color: c.textMuted),
-                  ),
-                ],
+                const SizedBox(width: 12),
+                _UnitToggle(measure: measure),
               ],
             ),
             const SizedBox(height: 2),
@@ -375,6 +453,34 @@ class _Hero extends StatelessWidget {
               style: SbTheme.mono(fontSize: 12, height: 16 / 12, color: c.textDim),
             ),
           ],
+        ),
+      ),
+    );
+  }
+}
+
+/// The hero's unit: "$ · Tokens", two segments on a quiet track, the chosen one raised. Each segment is a 48 px target
+/// and a selected button for a screen reader, inside a group named "Unit"; a change ticks as a selection haptic.
+class _UnitToggle extends ConsumerWidget {
+  const _UnitToggle({required this.measure});
+
+  final UsageMeasure measure;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final l10n = context.l10n;
+    return Semantics(
+      key: const Key('usage-measure'),
+      container: true,
+      explicitChildNodes: true,
+      label: l10n.usageUnitLabel,
+      child: SizedBox(
+        width: 160,
+        child: SbSegmented<UsageMeasure>(
+          options: [(UsageMeasure.cost, l10n.usageUnitDollars), (UsageMeasure.tokens, l10n.usageMeasureTokens)],
+          selected: measure,
+          onHaptic: ref.read(hapticsProvider).play,
+          onChanged: (m) => ref.read(usageMeasureProvider.notifier).set(m),
         ),
       ),
     );
@@ -431,9 +537,9 @@ class _FilterChip extends StatelessWidget {
 
 /// An empty or failed Usage: an icon, a title, a line, and maybe a button.
 class _Notice extends StatelessWidget {
-  const _Notice({super.key, required this.icon, required this.title, required this.body, this.action});
+  const _Notice({super.key, required this.illustration, required this.title, required this.body, this.action});
 
-  final IconData icon;
+  final Widget illustration;
   final String title;
   final String body;
   final (String, VoidCallback)? action;
@@ -445,7 +551,7 @@ class _Notice extends StatelessWidget {
       padding: const EdgeInsets.fromLTRB(32, 72, 32, 0),
       child: Column(
         children: [
-          Icon(icon, size: 40, color: c.textDim),
+          illustration,
           const SizedBox(height: 16),
           Text(
             title,
@@ -475,6 +581,71 @@ class _Notice extends StatelessWidget {
       ),
     );
   }
+}
+
+/// A notice's icon: 40, dim.
+class _NoticeIcon extends StatelessWidget {
+  const _NoticeIcon(this.icon);
+
+  final IconData icon;
+
+  @override
+  Widget build(BuildContext context) => Icon(icon, size: 40, color: SbColors.of(context).textDim);
+}
+
+/// The empty usage's picture: a chart with nothing in it yet, a few ghost bars over a baseline.
+class _EmptyChart extends StatelessWidget {
+  const _EmptyChart();
+
+  @override
+  Widget build(BuildContext context) {
+    final c = SbColors.of(context);
+    return ExcludeSemantics(
+      child: SizedBox(
+        width: 160,
+        height: 72,
+        child: CustomPaint(
+          painter: _EmptyChartPainter(bar: c.separatorStrong, baseline: c.textDim),
+        ),
+      ),
+    );
+  }
+}
+
+class _EmptyChartPainter extends CustomPainter {
+  _EmptyChartPainter({required this.bar, required this.baseline});
+
+  final Color bar, baseline;
+
+  static const _heights = [0.35, 0.6, 0.45, 0.85, 0.55, 0.7];
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final n = _heights.length;
+    final slot = size.width / n;
+    final bottom = size.height - 1;
+    for (var i = 0; i < n; i++) {
+      final h = _heights[i] * bottom;
+      canvas.drawRRect(
+        RRect.fromRectAndCorners(
+          Rect.fromLTWH(i * slot + 3, bottom - h, slot - 6, h),
+          topLeft: const Radius.circular(5),
+          topRight: const Radius.circular(5),
+        ),
+        Paint()..color = bar,
+      );
+    }
+    canvas.drawLine(
+      Offset(0, bottom + 0.5),
+      Offset(size.width, bottom + 0.5),
+      Paint()
+        ..color = baseline
+        ..strokeWidth = 1.5,
+    );
+  }
+
+  @override
+  bool shouldRepaint(_EmptyChartPainter old) => old.bar != bar || old.baseline != baseline;
 }
 
 /// A foot note under a group: mono 11, dim.

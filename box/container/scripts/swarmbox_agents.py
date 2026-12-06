@@ -391,10 +391,36 @@ def ids(env=None, installed_only=False):
     return [a["id"] for a in agents(env, installed_only)]
 
 
-def default_agent(env=None):
-    """The default agent of the box: AGENT if it names an agent, else the first WITH entry that is an agent, else the first installed
-    agent, else ''. One answer for every place that starts or offers the default agent (yolo, New agent, worktree open, the sysop)."""
+def session_prefs_file(env=None):
+    """$XDG_CONFIG_HOME/swarmbox/session-prefs.json, where the box keeps its own choice of default agent."""
     env = os.environ if env is None else env
+    xdg = env.get("XDG_CONFIG_HOME") or ""
+    base = xdg.rstrip("/") if xdg.startswith("/") else os.path.join(env.get("HOME") or os.path.expanduser("~"), ".config")
+    return os.path.join(base, "swarmbox", "session-prefs.json")
+
+
+def box_default_agent(env=None):
+    """The box's own choice of default agent (Settings > This box in the app, m-v1 1.12): `default_agent` in session-prefs.json,
+    honoured while it names an installed agent; '' otherwise (then the host's AGENT decides). The twin of agents.mjs boxDefaultAgent."""
+    env = os.environ if env is None else env
+    try:
+        with open(session_prefs_file(env), encoding="utf-8") as f:
+            doc = json.load(f)
+    except (OSError, ValueError):
+        return ""
+    name = doc.get("default_agent") if isinstance(doc, dict) else None
+    a = resolve(name, env) if isinstance(name, str) else ""
+    return a if a and a in ids(env, installed_only=True) else ""
+
+
+def default_agent(env=None):
+    """The default agent of the box: the box's own choice (box_default_agent), else AGENT if it names an agent, else the first WITH
+    entry that is an agent, else the first installed agent, else ''. One answer for every place that starts or offers the default
+    agent (yolo, New agent, worktree open, the sysop)."""
+    env = os.environ if env is None else env
+    own = box_default_agent(env)
+    if own:
+        return own
     a = resolve(env.get("SWARMBOX_AGENT", ""), env)
     if a:
         return a

@@ -29,6 +29,7 @@ _BoxMeta _$BoxMetaFromJson(Map<String, dynamic> json) => $checkedCreate(
         'ui_language',
         (v) => $enumDecodeNullable(_$UiLanguageEnumMap, v, unknownValue: UiLanguage.unknown),
       ),
+      theme: $checkedConvert('theme', (v) => $enumDecodeNullable(_$BoxThemeEnumMap, v, unknownValue: BoxTheme.unknown)),
       deprecations: $checkedConvert(
         'deprecations',
         (v) => (v as List<dynamic>?)?.map((e) => Deprecation.fromJson(e as Map<String, dynamic>)).toList(),
@@ -60,6 +61,7 @@ Map<String, dynamic> _$BoxMetaToJson(_BoxMeta instance) => <String, dynamic>{
   'min_app_version': instance.minAppVersion,
   'sysop': ?instance.sysop?.toJson(),
   'ui_language': ?_$UiLanguageEnumMap[instance.uiLanguage],
+  'theme': ?_$BoxThemeEnumMap[instance.theme],
   'deprecations': ?instance.deprecations?.map((e) => e.toJson()).toList(),
 };
 
@@ -70,15 +72,43 @@ const _$UiLanguageEnumMap = {
   UiLanguage.unknown: 'unknown',
 };
 
+const _$BoxThemeEnumMap = {
+  BoxTheme.catppuccin: 'catppuccin',
+  BoxTheme.purpleGlow: 'purple-glow',
+  BoxTheme.tokyoNight: 'tokyo-night',
+  BoxTheme.nord: 'nord',
+  BoxTheme.rosePine: 'rose-pine',
+  BoxTheme.unknown: 'unknown',
+};
+
 _MetaSysop _$MetaSysopFromJson(Map<String, dynamic> json) => $checkedCreate('_MetaSysop', json, ($checkedConvert) {
   final val = _MetaSysop(
     autonomy: $checkedConvert('autonomy', (v) => $enumDecode(_$AutonomyEnumMap, v, unknownValue: Autonomy.unknown)),
+    brain: $checkedConvert('brain', (v) => v as String?),
+    model: $checkedConvert('model', (v) => v as String?),
+    countdown: $checkedConvert('countdown', (v) => v as num?),
+    autoname: $checkedConvert('autoname', (v) => v as bool?),
+    autocontext: $checkedConvert('autocontext', (v) => v as bool?),
+    summaries: $checkedConvert(
+      'summaries',
+      (v) => $enumDecodeNullable(_$SummariesModeEnumMap, v, unknownValue: SummariesMode.unknown),
+    ),
+    brains: $checkedConvert('brains', (v) => (v as List<dynamic>?)?.map((e) => e as String).toList()),
+    models: $checkedConvert('models', (v) => (v as List<dynamic>?)?.map((e) => e as String).toList()),
   );
   return val;
 });
 
 Map<String, dynamic> _$MetaSysopToJson(_MetaSysop instance) => <String, dynamic>{
   'autonomy': _$AutonomyEnumMap[instance.autonomy]!,
+  'brain': ?instance.brain,
+  'model': ?instance.model,
+  'countdown': ?instance.countdown,
+  'autoname': ?instance.autoname,
+  'autocontext': ?instance.autocontext,
+  'summaries': ?_$SummariesModeEnumMap[instance.summaries],
+  'brains': ?instance.brains,
+  'models': ?instance.models,
 };
 
 const _$AutonomyEnumMap = {
@@ -87,6 +117,13 @@ const _$AutonomyEnumMap = {
   Autonomy.auto: 'auto',
   Autonomy.fullAuto: 'full-auto',
   Autonomy.unknown: 'unknown',
+};
+
+const _$SummariesModeEnumMap = {
+  SummariesMode.auto: 'auto',
+  SummariesMode.on: 'on',
+  SummariesMode.off: 'off',
+  SummariesMode.unknown: 'unknown',
 };
 
 _Deprecation _$DeprecationFromJson(Map<String, dynamic> json) =>

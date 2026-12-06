@@ -1,15 +1,29 @@
 import 'dart:async';
 import 'dart:convert';
 
+import 'package:flutter/widgets.dart' show AppLifecycleListener;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/storage/local_cache.dart';
 import '../data/notification_driver.dart';
+import '../data/notification_driver_preview.dart';
 import '../domain/notification_item.dart';
+
+/// A permission state to preview instead of the system's (`?notif=ask|denied|granted` on the web, see `main`), or null.
+final notificationPreviewProvider = Provider<NotificationPermission?>((ref) => null);
+
+/// The permission state `?notif=` names, or null for another value.
+NotificationPermission? notificationPreviewFromName(String? name) => switch (name) {
+  'ask' => NotificationPermission.notDetermined,
+  'denied' => NotificationPermission.denied,
+  'granted' => NotificationPermission.granted,
+  _ => null,
+};
 
 /// Platform notification driver; tests override with a fake.
 final notificationDriverProvider = Provider<NotificationDriver>((ref) {
-  final driver = createNotificationDriver();
+  final preview = ref.watch(notificationPreviewProvider);
+  final driver = preview != null ? PreviewNotificationDriver(preview) : createNotificationDriver();
   ref.onDispose(driver.dispose);
   return driver;
 });
@@ -54,7 +68,8 @@ class NotificationPrefsNotifier extends Notifier<NotificationPrefs> {
 }
 
 /// Current OS/browser permission state for local notifications.
-/// Checks passively when watched (never prompts on launch); [request] asks in context.
+/// Checks passively when watched (never prompts on launch) and again each time the app returns to the foreground (the
+/// person may have changed it in the system's settings meanwhile); [request] asks in context.
 final notificationPermissionProvider = NotifierProvider<NotificationPermissionNotifier, NotificationPermission>(
   NotificationPermissionNotifier.new,
 );
@@ -62,6 +77,8 @@ final notificationPermissionProvider = NotifierProvider<NotificationPermissionNo
 class NotificationPermissionNotifier extends Notifier<NotificationPermission> {
   @override
   NotificationPermission build() {
+    final lifecycle = AppLifecycleListener(onResume: () => unawaited(refresh()));
+    ref.onDispose(lifecycle.dispose);
     unawaited(refresh());
     return NotificationPermission.unknown;
   }
@@ -81,8 +98,17 @@ class NotificationPermissionNotifier extends Notifier<NotificationPermission> {
     return perm;
   }
 
-  /// Opens the OS notification settings screen for this app (iOS / Android).
-  Future<void> openSystemSettings() => ref.read(notificationDriverProvider).openSystemSettings();
+  /// Opens the OS notification settings screen for this app (iOS / Android); the state is read again on return.
+  Future<void> openSystemSettings() async {
+    await ref.read(notificationDriverProvider).openSystemSettings();
+    if (ref.mounted) await refresh();
+  }
+
+  /// Sends a test notification at once (only when allowed).
+  Future<void> sendTest({required String title, required String body}) async {
+    if (state != NotificationPermission.granted) return;
+    await ref.read(notificationDriverProvider).showTest(title: title, body: body);
+  }
 }
 
 /// Whether the current platform can open system notification settings (iOS / Android).
