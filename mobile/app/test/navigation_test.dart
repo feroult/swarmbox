@@ -31,7 +31,7 @@ Finder get _home => find.byWidgetPredicate(
 void main() {
   const screens = {Routes.settings: 'Settings', Routes.connect: 'Your sysop and its agents'};
 
-  for (final MapEntry(key: path, value: title) in {...screens, Routes.lens('t1'): 'This session has ended'}.entries) {
+  for (final MapEntry(key: path, value: title) in {...screens, Routes.lens('t1'): 'closed on the box'}.entries) {
     testWidgets('$path opens from the sysop, and Back returns to it', (tester) async {
       final container = await _pumpApp(tester);
       unawaited(container.read(routerProvider).push(path));
@@ -68,14 +68,30 @@ void main() {
     expect(_home, findsOneWidget);
   });
 
-  testWidgets('a path the app does not know says so, and Back returns to the sysop', (tester) async {
+  testWidgets('a path the app does not know says so, its path behind Details, and Back to home', (tester) async {
     final router = (await _pumpApp(tester)).read(routerProvider);
     router.go('/hologram/7');
     await tester.pumpAndSettle();
-    expect(find.text('Nothing here'), findsOneWidget);
+    expect(find.text("This page isn't in the app"), findsOneWidget);
+    expect(find.text('/hologram/7'), findsNothing);
+    await tester.tap(find.byKey(const Key('not-found-details')));
+    await tester.pumpAndSettle();
     expect(find.text('/hologram/7'), findsOneWidget);
-    await tester.tap(find.byKey(const Key('back')));
+    await tester.tap(find.byKey(const Key('not-found-home')));
     await tester.pumpAndSettle();
     expect(_home, findsOneWidget);
+  });
+
+  testWidgets('Ask the sysop only when the unknown link came from outside the app', (tester) async {
+    final router = (await _pumpApp(tester)).read(routerProvider);
+    router.go('/hologram/7');
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('not-found-ask')), findsOneWidget);
+    router.go(Routes.sysop);
+    await tester.pumpAndSettle();
+    unawaited(router.push('/settings/hologram'));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('not-found')), findsOneWidget);
+    expect(find.byKey(const Key('not-found-ask')), findsNothing);
   });
 }

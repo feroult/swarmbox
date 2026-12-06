@@ -12,6 +12,7 @@ import '../../../core/layout/adaptive_scaffold.dart';
 import '../../../router/routes.dart';
 import '../../common/presentation/screen_frame.dart';
 import '../../common/presentation/set_list.dart';
+import '../../common/presentation/stale_banner.dart';
 import '../application/usage_provider.dart';
 import '../domain/usage.dart';
 import 'usage_chart.dart';
@@ -52,6 +53,7 @@ class _UsageScreenState extends ConsumerState<UsageScreen> {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             ScreenHead(title: context.l10n.usageTitle, trailing: const _MeasureSwitch()),
+            const StaleBanner(), // lost: these figures are the box's last word (M59)
             const _Capped(child: _Controls()),
             SizedBox(
               height: 2,

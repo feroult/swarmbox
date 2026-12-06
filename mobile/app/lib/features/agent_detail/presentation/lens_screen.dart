@@ -14,7 +14,9 @@ import '../../agents/domain/agent_card.dart';
 import '../../agents/presentation/agent_actions.dart';
 import '../../agents/presentation/agent_words.dart';
 import '../../agents/presentation/card_status.dart';
+import '../../common/application/stale_provider.dart';
 import '../../common/presentation/back_to_sysop.dart';
+import '../../common/presentation/stale_banner.dart';
 import '../../sysop/application/refresh.dart';
 import '../../sysop/application/sysop_home_provider.dart';
 import '../../sysop/presentation/sysop_dock.dart';
@@ -114,6 +116,7 @@ class _LensScreenState extends ConsumerState<LensScreen> {
               ),
             ),
             _AgentStatusStrip(lens: lens),
+            const StaleBanner(),
             Expanded(
               // Pull down: a fresh summary of the tab (where the box sums up), and the link tried again now.
               child: RefreshIndicator.adaptive(
@@ -340,17 +343,24 @@ class _AgentStatusStrip extends ConsumerWidget {
   }
 }
 
-/// Clickable compact live preview of the agent's terminal inside the Agent screen.
-class _AgentTerminalPreview extends StatelessWidget {
+/// Clickable compact live preview of the agent's terminal inside the Agent screen; offline, its header says when it was
+/// last seen instead of "live" (M59).
+class _AgentTerminalPreview extends ConsumerWidget {
   const _AgentTerminalPreview({required this.agentId, required this.onOpen});
 
   final String agentId;
   final VoidCallback onOpen;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final c = SbColors.of(context);
     final l10n = context.l10n;
+    final stale = ref.watch(staleProvider);
+    final label = switch (stale) {
+      null => l10n.agentTerminalLabel,
+      Stale(lastLive: final at?) => l10n.staleLastSeen(at),
+      Stale() => l10n.staleLastSeenUnknown,
+    };
     return InkWell(
       key: const Key('agent-terminal-preview'),
       borderRadius: BorderRadius.circular(16),
@@ -370,7 +380,11 @@ class _AgentTerminalPreview extends StatelessWidget {
               child: Row(
                 children: [
                   Expanded(
-                    child: Text(l10n.agentTerminalLabel, style: SbTheme.mono(fontSize: 10.5, color: c.textDim)),
+                    child: Text(
+                      label,
+                      key: const Key('agent-terminal-label'),
+                      style: SbTheme.mono(fontSize: 10.5, color: stale == null ? c.textDim : c.warning),
+                    ),
                   ),
                   Text(
                     l10n.openTerminal,
