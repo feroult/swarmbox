@@ -151,6 +151,20 @@ export function runSysopAnswer(answer, qid) {
   return runCommand(SYSOP_BIN, args);
 }
 
+export const AUTOMATION_ID_RE = /^a\d{1,6}$/;
+export const AUTOMATION_ACTIONS = ['pause', 'resume', 'cancel'];
+export const NOTE_NAME_RE = /^[a-z0-9][a-z0-9_-]{0,39}$/;
+
+/** Pause, resume or cancel the sysop's automation `id` (a<N>), as the Studio does it (also the mobile API's). */
+export function runSysopAutomation(id, action) {
+  return runCommand(SYSOP_BIN, ['automation', action, id]);
+}
+
+/** Remove the sysop's note `name`, as the Studio does it (also the mobile API's). */
+export function runSysopNoteRemove(name) {
+  return runCommand(SYSOP_BIN, ['notes', 'rm', name]);
+}
+
 export async function handleSystemRoutes(req, res, url, pathname, { hc, hub, mobile, runWt = runWorktreeCmd }) {
   // Health & state
   if (pathname === '/api/health' && req.method === 'GET') {
@@ -713,11 +727,11 @@ export async function handleSystemRoutes(req, res, url, pathname, { hc, hub, mob
     const body = await readBody(req).catch(() => ({}));
     const id = String((body && body.id) || '');
     const action = String((body && body.action) || '');
-    if (!/^a\d{1,6}$/.test(id) || !['pause', 'resume', 'cancel'].includes(action)) {
+    if (!AUTOMATION_ID_RE.test(id) || !AUTOMATION_ACTIONS.includes(action)) {
       sendJson(res, 400, { error: 'bad_arg', message: 'id a<N> and action pause, resume or cancel are required' });
       return true;
     }
-    const r = await runCommand(SYSOP_BIN, ['automation', action, id]);
+    const r = await runSysopAutomation(id, action);
     hub.broadcast(hub.buildSnapshot({ type: 'sysop' }));
     if (!r.ok) { sendJson(res, 409, { error: 'automation_failed', message: r.stderr || r.stdout || 'it could not be changed' }); return true; }
     sendJson(res, 200, { ok: true, message: r.stdout });
@@ -728,11 +742,11 @@ export async function handleSystemRoutes(req, res, url, pathname, { hc, hub, mob
   if (pathname === '/api/sysop/note' && req.method === 'POST') {
     const body = await readBody(req).catch(() => ({}));
     const name = String((body && body.name) || '');
-    if (!/^[a-z0-9][a-z0-9_-]{0,39}$/.test(name) || (body && body.action) !== 'delete') {
+    if (!NOTE_NAME_RE.test(name) || (body && body.action) !== 'delete') {
       sendJson(res, 400, { error: 'bad_arg', message: 'a note name and action delete are required' });
       return true;
     }
-    const r = await runCommand(SYSOP_BIN, ['notes', 'rm', name]);
+    const r = await runSysopNoteRemove(name);
     hub.broadcast(hub.buildSnapshot({ type: 'sysop' }));
     if (!r.ok) { sendJson(res, 409, { error: 'note_failed', message: r.stderr || r.stdout || 'no such note' }); return true; }
     sendJson(res, 200, { ok: true });

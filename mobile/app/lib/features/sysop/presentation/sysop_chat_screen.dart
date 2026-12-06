@@ -9,6 +9,8 @@ import '../../../core/platform/adaptive.dart';
 import '../../agents/application/sessions_provider.dart';
 import '../../agents/domain/agent_card.dart';
 import '../../common/presentation/back_to_sysop.dart';
+import '../../sysop_activity/application/sysop_activity_provider.dart';
+import '../../sysop_activity/presentation/sysop_activity_view.dart';
 import '../application/refresh.dart';
 import '../application/sysop_home_provider.dart';
 import '../application/unread_provider.dart';
@@ -19,8 +21,14 @@ import 'sysop_screen.dart';
 
 /// Full-screen multi-agent Sysop conversation: no banner wasting vertical space; the animated cube appears only when
 /// the conversation is empty.
+///
+/// Where the box serves the sysop's activity (m-v1 1.14), a segmented control under the header switches between the
+/// conversation and the Activity view ([SysopActivityView]); [activity] opens on it (`/sysop?view=activity`).
 class SysopChatScreen extends ConsumerStatefulWidget {
-  const SysopChatScreen({super.key});
+  const SysopChatScreen({super.key, this.activity = false});
+
+  /// Opens on the Activity view.
+  final bool activity;
 
   @override
   ConsumerState<SysopChatScreen> createState() => _SysopChatScreenState();
@@ -29,6 +37,9 @@ class SysopChatScreen extends ConsumerStatefulWidget {
 class _SysopChatScreenState extends ConsumerState<SysopChatScreen> {
   /// The agents with an unseen summary when the chat opened: its catch-up. Seen from then on (Home's "new" goes).
   late final List<AgentCard> _freshCatchUp;
+
+  /// The Activity view is showing (else the conversation).
+  late bool _activity = widget.activity;
 
   @override
   void initState() {
@@ -90,6 +101,8 @@ class _SysopChatScreenState extends ConsumerState<SysopChatScreen> {
     final c = SbColors.of(context);
     final l10n = context.l10n;
     final repoCount = sessions?.groups.length ?? 0;
+    final served = ref.watch(sysopActivityServedProvider);
+    final activity = served && _activity;
 
     return Scaffold(
       body: AdaptiveSafeArea(
@@ -157,26 +170,43 @@ class _SysopChatScreenState extends ConsumerState<SysopChatScreen> {
                 ),
               ),
             ),
-            Expanded(
-              // Pull down: the link tries again now and reads the box afresh (§0.5: pull to refresh, with a haptic).
-              child: RefreshIndicator.adaptive(
-                key: const Key('sysop-chat-refresh'),
-                onRefresh: () {
-                  ref.read(hapticsProvider).medium();
-                  return ref.read(homeRefreshProvider)();
-                },
-                color: c.accent,
-                child: Conversation(home: home, catchUp: catchUp, briefing: briefing),
+            if (served)
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 8, 16, 4),
+                child: SbSegmented<bool>(
+                  key: const Key('sysop-chat-view'),
+                  options: [(false, l10n.sysopActSegConversation), (true, l10n.sysopActSegActivity)],
+                  selected: activity,
+                  onHaptic: (k) => ref.read(hapticsProvider).play(k),
+                  onChanged: (v) => setState(() => _activity = v),
+                ),
               ),
-            ),
-            SysopDock(
-              placeholder: home.goalLive ? l10n.dockSteer : l10n.sysopCoordinateHint,
-              targetPlaceholder: home.goalLive ? l10n.dockSteer : l10n.dockTellTarget,
-              target: home.pointed,
-              onClearTarget: () => ref.read(pointedAgentProvider.notifier).clear(),
-              showStop: home.goalLive,
-              speakWithLabel: !home.goalLive,
-            ),
+            if (activity)
+              Expanded(
+                child: Semantics(container: true, identifier: 'sysop-activity', child: const SysopActivityView()),
+              )
+            else ...[
+              Expanded(
+                // Pull down: the link tries again now and reads the box afresh (§0.5: pull to refresh, with a haptic).
+                child: RefreshIndicator.adaptive(
+                  key: const Key('sysop-chat-refresh'),
+                  onRefresh: () {
+                    ref.read(hapticsProvider).medium();
+                    return ref.read(homeRefreshProvider)();
+                  },
+                  color: c.accent,
+                  child: Conversation(home: home, catchUp: catchUp, briefing: briefing),
+                ),
+              ),
+              SysopDock(
+                placeholder: home.goalLive ? l10n.dockSteer : l10n.sysopCoordinateHint,
+                targetPlaceholder: home.goalLive ? l10n.dockSteer : l10n.dockTellTarget,
+                target: home.pointed,
+                onClearTarget: () => ref.read(pointedAgentProvider.notifier).clear(),
+                showStop: home.goalLive,
+                speakWithLabel: !home.goalLive,
+              ),
+            ],
           ],
         ),
       ),

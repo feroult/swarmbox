@@ -4344,4 +4344,164 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get edgeFadeScrollsSideways => 'Scrolls sideways';
+
+  @override
+  String get sysopActSegConversation => 'Conversation';
+
+  @override
+  String get sysopActSegActivity => 'Activity';
+
+  @override
+  String get sysopActAutomationsHead => 'AUTOMATIONS';
+
+  @override
+  String get sysopActAutomationsNone => 'None. Ask the sysop to do something every day, or when an agent finishes.';
+
+  @override
+  String get sysopActAutomationsFoot => 'Swipe a row to pause, resume or end it.';
+
+  @override
+  String sysopActKind(String kind) {
+    String _temp0 = intl.Intl.selectLogic(kind, {'trigger': 'Trigger', 'other': 'Schedule'});
+    return '$_temp0';
+  }
+
+  @override
+  String sysopActNext(String age) {
+    return 'next in $age';
+  }
+
+  @override
+  String sysopActRuns(int n) {
+    String _temp0 = intl.Intl.pluralLogic(
+      n,
+      locale: localeName,
+      other: 'ran $n times',
+      one: 'ran once',
+      zero: 'not run yet',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get sysopActPaused => 'paused';
+
+  @override
+  String get sysopActEnded => 'ended';
+
+  @override
+  String get sysopActPause => 'Pause';
+
+  @override
+  String get sysopActResume => 'Resume';
+
+  @override
+  String get sysopActEnd => 'End';
+
+  @override
+  String get sysopActEndTitle => 'End this automation?';
+
+  @override
+  String sysopActEndBody(String what) {
+    return '“$what” stops for good. To stop it for a while, pause it instead.';
+  }
+
+  @override
+  String get sysopActPausedDone => 'Paused';
+
+  @override
+  String get sysopActResumedDone => 'Resumed';
+
+  @override
+  String get sysopActEndedDone => 'Ended';
+
+  @override
+  String get sysopActNotesHead => 'NOTES';
+
+  @override
+  String get sysopActNotesNone => 'No notes. The sysop keeps here what it should remember across conversations.';
+
+  @override
+  String get sysopActNotesFoot => 'What the sysop keeps across conversations; New conversation keeps them.';
+
+  @override
+  String get sysopActDelete => 'Delete';
+
+  @override
+  String sysopActDeleteTitle(String name) {
+    return 'Delete the note $name?';
+  }
+
+  @override
+  String get sysopActDeleteBody => 'The sysop forgets it, in this conversation and the next ones.';
+
+  @override
+  String sysopActDeleted(String name) {
+    return 'Forgot $name';
+  }
+
+  @override
+  String get sysopActEventsHead => 'EVENTS';
+
+  @override
+  String get sysopActEventsNone =>
+      'Nothing yet. When the sysop writes the context of a repository, names a tab, runs an automation or notifies you, it shows here.';
+
+  @override
+  String sysopActEventsNoneIn(String repo) {
+    return 'Nothing in $repo.';
+  }
+
+  @override
+  String get sysopActAllRepos => 'All';
+
+  @override
+  String get sysopActFilterLabel => 'Show events of';
+
+  @override
+  String get sysopActRenamed => 'Renamed a tab';
+
+  @override
+  String sysopActContext(String phase, String repo) {
+    String _temp0 = intl.Intl.selectLogic(phase, {
+      'started': 'Writing the context of $repo…',
+      'failed': 'Could not write the context of $repo',
+      'other': 'Wrote the context of $repo',
+    });
+    return '$_temp0';
+  }
+
+  @override
+  String get sysopActARepo => 'a repository';
+
+  @override
+  String sysopActAutomation(String phase) {
+    String _temp0 = intl.Intl.selectLogic(phase, {
+      'skipped': 'Skipped a run',
+      'ended': 'An automation ended',
+      'other': 'Ran an automation',
+    });
+    return '$_temp0';
+  }
+
+  @override
+  String sysopActNotify(String level) {
+    String _temp0 = intl.Intl.selectLogic(level, {
+      'urgent': 'Urgent notification',
+      'warn': 'Warning',
+      'other': 'Notification',
+    });
+    return '$_temp0';
+  }
+
+  @override
+  String get sysopActOther => 'Something the sysop did';
+
+  @override
+  String sysopActTook(int s) {
+    return 'in $s s';
+  }
+
+  @override
+  String get sysopActOpenAgent => 'Opens the agent';
 }

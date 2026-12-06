@@ -4389,4 +4389,165 @@ class AppLocalizationsPt extends AppLocalizations {
 
   @override
   String get edgeFadeScrollsSideways => 'Rola para os lados';
+
+  @override
+  String get sysopActSegConversation => 'Conversa';
+
+  @override
+  String get sysopActSegActivity => 'Atividade';
+
+  @override
+  String get sysopActAutomationsHead => 'AUTOMAÇÕES';
+
+  @override
+  String get sysopActAutomationsNone =>
+      'Nenhuma. Peça ao Sysop para fazer algo todo dia, ou quando um agente terminar.';
+
+  @override
+  String get sysopActAutomationsFoot => 'Deslize uma linha para pausar, retomar ou encerrar.';
+
+  @override
+  String sysopActKind(String kind) {
+    String _temp0 = intl.Intl.selectLogic(kind, {'trigger': 'Gatilho', 'other': 'Agendamento'});
+    return '$_temp0';
+  }
+
+  @override
+  String sysopActNext(String age) {
+    return 'próxima em $age';
+  }
+
+  @override
+  String sysopActRuns(int n) {
+    String _temp0 = intl.Intl.pluralLogic(
+      n,
+      locale: localeName,
+      other: 'executou $n vezes',
+      one: 'executou uma vez',
+      zero: 'ainda não executou',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get sysopActPaused => 'pausada';
+
+  @override
+  String get sysopActEnded => 'encerrada';
+
+  @override
+  String get sysopActPause => 'Pausar';
+
+  @override
+  String get sysopActResume => 'Retomar';
+
+  @override
+  String get sysopActEnd => 'Encerrar';
+
+  @override
+  String get sysopActEndTitle => 'Encerrar esta automação?';
+
+  @override
+  String sysopActEndBody(String what) {
+    return '“$what” para de vez. Para parar só por um tempo, use Pausar.';
+  }
+
+  @override
+  String get sysopActPausedDone => 'Pausada';
+
+  @override
+  String get sysopActResumedDone => 'Retomada';
+
+  @override
+  String get sysopActEndedDone => 'Encerrada';
+
+  @override
+  String get sysopActNotesHead => 'NOTAS';
+
+  @override
+  String get sysopActNotesNone => 'Nenhuma nota. O Sysop guarda aqui o que deve lembrar entre conversas.';
+
+  @override
+  String get sysopActNotesFoot => 'O que o Sysop guarda entre conversas; Nova conversa as mantém.';
+
+  @override
+  String get sysopActDelete => 'Apagar';
+
+  @override
+  String sysopActDeleteTitle(String name) {
+    return 'Apagar a nota $name?';
+  }
+
+  @override
+  String get sysopActDeleteBody => 'O Sysop esquece esta nota, nesta conversa e nas próximas.';
+
+  @override
+  String sysopActDeleted(String name) {
+    return '$name esquecida';
+  }
+
+  @override
+  String get sysopActEventsHead => 'EVENTOS';
+
+  @override
+  String get sysopActEventsNone =>
+      'Nada ainda. Quando o Sysop escrever o contexto de um repositório, der nome a uma aba, executar uma automação ou notificar você, aparece aqui.';
+
+  @override
+  String sysopActEventsNoneIn(String repo) {
+    return 'Nada em $repo.';
+  }
+
+  @override
+  String get sysopActAllRepos => 'Tudo';
+
+  @override
+  String get sysopActFilterLabel => 'Mostrar eventos de';
+
+  @override
+  String get sysopActRenamed => 'Renomeou uma aba';
+
+  @override
+  String sysopActContext(String phase, String repo) {
+    String _temp0 = intl.Intl.selectLogic(phase, {
+      'started': 'Escrevendo o contexto de $repo…',
+      'failed': 'Não foi possível escrever o contexto de $repo',
+      'other': 'Escreveu o contexto de $repo',
+    });
+    return '$_temp0';
+  }
+
+  @override
+  String get sysopActARepo => 'um repositório';
+
+  @override
+  String sysopActAutomation(String phase) {
+    String _temp0 = intl.Intl.selectLogic(phase, {
+      'skipped': 'Pulou uma execução',
+      'ended': 'Uma automação terminou',
+      'other': 'Executou uma automação',
+    });
+    return '$_temp0';
+  }
+
+  @override
+  String sysopActNotify(String level) {
+    String _temp0 = intl.Intl.selectLogic(level, {
+      'urgent': 'Notificação urgente',
+      'warn': 'Aviso',
+      'other': 'Notificação',
+    });
+    return '$_temp0';
+  }
+
+  @override
+  String get sysopActOther => 'Algo que o Sysop fez';
+
+  @override
+  String sysopActTook(int s) {
+    return 'em $s s';
+  }
+
+  @override
+  String get sysopActOpenAgent => 'Abre o agente';
 }

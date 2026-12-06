@@ -197,7 +197,9 @@ CommandFailureKind failureOf(String code) => switch (code) {
   'already_decided' ||
   'no_such_question' ||
   'no_such_worktree' ||
-  'no_such_pin' => CommandFailureKind.gone,
+  'no_such_pin' ||
+  'no_such_automation' ||
+  'no_such_note' => CommandFailureKind.gone,
   'step_up_required' => CommandFailureKind.stepUpNeeded,
   'sysop_down' => CommandFailureKind.sysopDown,
   'busy_tab' => CommandFailureKind.busy,

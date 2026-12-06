@@ -24,6 +24,7 @@ import { AuthError } from './mobile-auth.mjs';
 import { isClientId, mobileSnapshot } from './mobile-dto.mjs';
 import { handleMobileBoxSettings } from './mobile-box-settings.mjs';
 import { handleMobileManage } from './mobile-manage.mjs';
+import { handleMobileActivity } from './mobile-activity.mjs';
 import { handleMobileAdmin } from './mobile-admin.mjs';
 import { sysopConfigPatch } from './mobile-sysop.mjs';
 import { handleMobileRepo } from './mobile-repos.mjs';
@@ -689,6 +690,11 @@ export async function handleMobileCommand(req, res, url, route, { m, ctx, send, 
 
   // Previews and parked sessions (1.10): share, stop sharing, prune, rename and forget (mobile-manage.mjs).
   if (await handleMobileManage(req, url, method, pathname, { m, ctx, send, envelope, helpers: { signed, auditOrFail, ack, jsonObject, only, text } })) return true;
+
+  // The sysop's activity (1.14, sysop.activity): events, automations (pause, resume, cancel), notes (delete) (mobile-activity.mjs).
+  if (pathname.startsWith('/sysop/')) {
+    if (await handleMobileActivity(req, url, method, pathname, { m, ctx, send, envelope, helpers: { signed, auditOrFail, ack, jsonObject, only } })) return true;
+  }
 
   // The box's administration (1.14, box.admin, step-up always): jobs, restart, stacks, packages, addons, local models (mobile-admin.mjs).
   if (await handleMobileAdmin(req, url, method, pathname, { m, ctx, send, envelope, helpers: { signed, auditOrFail, jsonObject, only } })) return true;
