@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:swarmbox_ui/swarmbox_ui.dart';
 
 import '../../../core/l10n/l10n.dart';
+import '../../../core/platform/adaptive.dart';
 import '../../../router/routes.dart';
 import '../../sysop/application/sysop_home_provider.dart';
 import '../domain/agent_card.dart';
@@ -18,15 +19,15 @@ void togglePoint(WidgetRef ref, AgentCard agent, {String? pointedId}) =>
 /// The quick actions of a long press on an agent (ux §4): point the sysop at it (or stop), open its Lens. The others
 /// (rename, merge, close) come with their waves.
 Future<void> showAgentActions(BuildContext context, WidgetRef ref, AgentCard agent, {String? pointedId}) =>
-    showModalBottomSheet<void>(
-      context: context,
-      builder: (sheet) {
+    showSbSheet<void>(
+      context,
+      builder: (sheet, _) {
         final c = SbColors.of(sheet);
         final l10n = sheet.l10n;
         final pointed = pointedId == agent.agentId;
         return SafeArea(
           child: Padding(
-            padding: const EdgeInsets.fromLTRB(16, 16, 16, 16),
+            padding: const EdgeInsets.fromLTRB(16, 4, 16, 16),
             child: Column(
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.stretch,
