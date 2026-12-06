@@ -1295,7 +1295,9 @@ function pinFeed() {
 
 // ---- Your voice in the conversation before it is a turn: a bubble of yours while it is transcribed, gone when the turn
 // it became shows up; a note in its place when nothing came of it (nothing heard, an error).
-let voiceItem = null;      // { phase: 'transcribing' | 'sent' | 'note', text, tone, known: ids of the turns before it }
+// phase: listening (the words so far, from the browser's own recognition), transcribing, sent, note, or ask (a question with choices:
+// [{ label, primary, onPick }], e.g. may the audio go to the browser's recognition service)
+let voiceItem = null;      // { phase, text, tone, choices?, known: ids of the turns before it }
 let voiceItemTimer = null;
 let voiceItemEl = null;
 
@@ -1323,6 +1325,22 @@ function drawVoiceItem(item) {
   bubble.appendChild(txt);
   ask.appendChild(bubble);
   el.appendChild(ask);
+  if (item.choices && item.choices.length) {
+    const row = document.createElement('div');
+    row.className = 'question-options voice-choices';
+    for (const c of item.choices) {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.className = c.primary ? 'question-opt voice-choice-primary' : 'question-opt';
+      b.textContent = c.label;
+      b.addEventListener('click', () => {
+        if (voiceItem === item) setVoiceItem(null);
+        c.onPick();
+      });
+      row.appendChild(b);
+    }
+    el.appendChild(row);
+  }
   return el;
 }
 
@@ -1334,7 +1352,9 @@ function syncVoiceItem() {
     clearTimeout(voiceItemTimer);
     voiceItem = null;
   }
-  const key = voiceItem ? JSON.stringify([voiceItem.phase === 'note', voiceItem.text, voiceItem.tone]) : '';
+  const key = voiceItem
+    ? JSON.stringify([voiceItem.phase, voiceItem.text, voiceItem.tone, (voiceItem.choices || []).map((c) => c.label)])
+    : '';
   const shown = voiceItemEl && voiceItemEl.parentNode === f;
   if (shown && voiceItemEl.dataset.key === key) return;
   const atEnd = feedAtEnd();
@@ -1347,6 +1367,29 @@ function syncVoiceItem() {
     f.insertBefore(voiceItemEl, card);
   }
   if (atEnd) pinFeed();
+}
+
+// you are speaking to the browser's own recognition: the words it heard so far, live (a gentle "Listening" before the first one)
+export function showVoiceListening(words = '') {
+  const text = String(words || '').trim();
+  const known = voiceItem && voiceItem.phase === 'listening' ? voiceItem.known : new Set(lastTurns.keys());
+  setVoiceItem({ phase: 'listening', text: text || t('voice.mic_listening'), tone: '', known }, 0);
+}
+
+// the words went to the Sysop as they were heard: they stay in your bubble until the turn they became is in the feed
+export function voiceWordsSent(words) {
+  const known = voiceItem && voiceItem.known ? voiceItem.known : new Set(lastTurns.keys());
+  setVoiceItem({ phase: 'sent', text: String(words || '').trim() || t('sysop.voice_sent'), tone: '', known }, 5000);
+}
+
+// a question about the voice, answered by a tap in the conversation (never a dialog); it stays until answered or replaced
+export function showVoiceChoice(msg, choices) {
+  setVoiceItem({ phase: 'ask', text: msg, tone: '', choices, known: new Set() }, 0);
+}
+
+// the bubble of the voice, gone (a discarded recording)
+export function clearVoiceItem() {
+  if (voiceItem && voiceItem.phase !== 'note') setVoiceItem(null);
 }
 
 // the recording went to be transcribed

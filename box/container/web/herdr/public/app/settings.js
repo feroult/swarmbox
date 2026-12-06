@@ -26,6 +26,10 @@ import { PACKAGES_TARGET, followPackagesJob, loadPackages, renderPackagesSection
 import { followBoxJob, loadBox, renderBoxGroup } from './settings-box.js';
 import { startTour } from './tour.js';
 import { openDialog, closeDialog } from './dialog-focus.js';
+import {
+  ENGINES, storedEngine, setStoredEngine, cloudConsented, setCloudConsent, recognizerClass, speechLang, currentEngine, boxWhere,
+  installDevice, syncVoiceHint,
+} from './speech.js';
 
 export const SECTION_META = {
   appearance: { title: t('settings.section_appearance_title'), sub: t('settings.section_appearance_sub') },
@@ -1012,9 +1016,72 @@ export function renderSysopSection() {
   return frag;
 }
 
+// Speak in THIS browser (speech.js): which way the words are made, and what each way can do here now. Kept in the browser, not the box:
+// another browser on the same box has its own language pack, recognizer and consent.
+function renderBrowserVoice() {
+  const pref = storedEngine();
+  const lang = speechLang();
+  const R = recognizerClass();
+  const device = state.voiceDevice.lang === lang ? state.voiceDevice.status : 'unavailable';
+  const box = boxWhere();
+  const choose = (engine) => {
+    setStoredEngine(engine);
+    syncVoiceHint();
+    renderSettingsBody();
+  };
+  const sel = el('select', {
+    id: 'voice-engine', class: 's-select', 'aria-label': t('settings.voice_engine_title'),
+    onChange: (e) => choose(e.target.value),
+  }, ENGINES.map((engine) => {
+    const usable = engine === 'auto' || engine === pref || (engine === 'box' && box) || (engine === 'device' && device !== 'unavailable')
+      || (engine === 'cloud' && R);
+    const opt = el('option', { value: engine, text: t(`settings.voice_engine_${engine}`), disabled: !usable });
+    if (engine === pref) opt.selected = true;
+    return opt;
+  }));
+  const now = currentEngine();
+  const status = (text, tone) => el('span', { class: `s-badge ${tone}`, text });
+  const download = () => el('button', {
+    type: 'button', class: 'sbtn-ghost', text: t(device === 'failed' ? 'settings.voice_device_retry' : 'settings.voice_device_download'),
+    onClick: () => {   // inside the tap: the browser downloads only for one
+      installDevice(lang).then(() => { syncVoiceHint(); renderSettingsBody(); });
+      renderSettingsBody();
+    },
+  });
+  const deviceControl = device === 'downloadable' ? download()
+    : device === 'failed' ? el('div', { style: { display: 'flex', gap: '8px', alignItems: 'center' } }, [status(t('settings.voice_device_failed'), 'warn'), download()])
+      : status(t(`settings.voice_device_${device}`), device === 'available' ? 'ok' : device === 'downloading' ? 'warn' : 'muted');
+  const consented = cloudConsented();
+  const cloudControl = !R ? status(t('settings.voice_cloud_unavailable'), 'muted')
+    : consented ? el('button', {
+      type: 'button', class: 'sbtn-ghost', text: t('settings.voice_cloud_revoke'),
+      onClick: () => { setCloudConsent(false); syncVoiceHint(); renderSettingsBody(); },
+    })
+      : status(t('settings.voice_cloud_ask'), 'muted');
+  const card = el('div', { class: 's-card' }, [
+    makeSettingRow({ title: t('settings.voice_engine_title'), desc: t('settings.voice_engine_desc'), control: sel }),
+    makeSettingRow({
+      title: t('settings.voice_now_title'),
+      control: status(now ? t(`settings.voice_engine_${now}`) : t('settings.voice_now_none'), now ? 'ok' : 'warn'),
+    }),
+    makeSettingRow({
+      title: t('settings.voice_box_title'),
+      control: status(t(box ? `settings.voice_box_${box}` : 'settings.voice_box_off'), box === 'gpu' ? 'ok' : box ? 'warn' : 'muted'),
+    }),
+    makeSettingRow({ title: t('settings.voice_device_title', { lang }), desc: t('settings.voice_device_desc'), control: deviceControl }),
+    makeSettingRow({
+      title: t('settings.voice_cloud_title'),
+      desc: t(consented ? 'settings.voice_cloud_allowed' : 'settings.voice_cloud_desc'),
+      control: cloudControl,
+    }),
+  ]);
+  return makeGroup(t('settings.voice_browser_group'), null, card);
+}
+
 export function renderVoiceSection() {
   if (!state.boxConfig) return renderLoadingOrError();
   const frag = document.createDocumentFragment();
+  frag.appendChild(renderBrowserVoice());
 
   // the install at the top; whether the page can record (the voice front runs) once it is installed
   const addonCard = renderAddonCard('voice');

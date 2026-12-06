@@ -203,6 +203,15 @@ def attempts(model, device, models=None, binary=None):
     return [cpu]
 
 
+def runs_on(model, device, models=None):
+    """Where a recording would run right now: `gpu` or `cpu` (the first of attempts()), or '' when it cannot run (device gpu without
+    its part). The page asks it through /voice/health to choose between Whisper and the browser's own recognition."""
+    try:
+        return attempts(model, device, models)[0][0]
+    except SttError:
+        return ""
+
+
 def _run(where, exe, model, wav_path, language, vocabulary, models, timeout, json_base):
     mpath = model_path(model, models)
     if not os.access(exe, os.X_OK):

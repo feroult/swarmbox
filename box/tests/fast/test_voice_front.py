@@ -117,9 +117,11 @@ class Stub:
                                       "text": "LEAK-transcript", "goal": {"text": "LEAK-goal"}, "id": 7}).encode()
                     self.send_response(503)
                 else:
-                    # more than the front may pass on: it must keep only ok/state/error/message (audio) or ok (health)
+                    # more than the front may pass on: it must keep only ok/state/error/message (audio) or ok/runs_on/language/vocabulary (health)
                     out = json.dumps({"ok": True, "state": "sent", "len": len(body), "planner": "claude", "pending": 1,
-                                      "text": "LEAK-transcript", "id": "LEAK-id", "actions": [{"text": "LEAK-command"}]}).encode()
+                                      "text": "LEAK-transcript", "id": "LEAK-id", "actions": [{"text": "LEAK-command"}],
+                                      "model": "LEAK-model", "device": "LEAK-device", "runs_on": "gpu", "language": "pt",
+                                      "vocabulary": "herdr, " * 70}).encode()
                     self.send_response(200)
                 self.send_header("Content-Type", "application/json")
                 self.send_header("Content-Length", str(len(out)))
@@ -335,9 +337,10 @@ UNLISTED = ["/voice/run", "/voice/edit", "/voice/cancel", "/voice/pending", "/vo
 
 
 class VoicePath(FrontCase):
-    def test_get_health_is_forwarded_rebuilt_and_only_ok_comes_back(self):
+    def test_get_health_is_forwarded_rebuilt_and_only_ok_where_and_what_to_listen_for_come_back(self):
         status, hdrs, body = get(self.port, "/voice/health?x=1", host="voice-test.example:7681")
-        self.assertEqual((status, json.loads(body)), (200, {"ok": True}))
+        self.assertEqual((status, json.loads(body)), (200, {"ok": True, "runs_on": "gpu", "language": "pt", "vocabulary": "herdr, " * 70}),
+                         "the vocabulary passes whole (longer than the other fields' cap); no model, device or anything else")
         self.assertEqual(hdrs["cache-control"], "no-store")
         seen = self.stub.seen[-1]
         self.assertEqual(seen["path"], "/voice/health", "the query is dropped: the front rebuilds what it forwards")
@@ -424,7 +427,7 @@ class VoicePath(FrontCase):
         self.assertNotIn(b"LEAK", out)
 
     def test_the_answer_filter_is_exactly_the_keys_of_the_new_answer(self):
-        self.assertEqual(front.PASS_KEYS, {"/voice/health": ("ok",), "/voice/audio": ("ok", "state", "error", "message")})
+        self.assertEqual(front.PASS_KEYS, {"/voice/health": ("ok", "runs_on", "language", "vocabulary"), "/voice/audio": ("ok", "state", "error", "message")})
         self.assertEqual(sorted(front.ROUTES), ["/voice/audio", "/voice/health"], "the table of the front did not grow")
 
     def test_the_answer_must_be_a_json_object(self):

@@ -2,7 +2,7 @@
 it never plans, shows or executes anything, and it does not know who handles the goal (whoever subscribes to the topic).
 
 Endpoints (under /voice/, answers are JSON, no caching):
-  GET  /voice/health   {"ok": true, "language", "model", "device"}
+  GET  /voice/health   {"ok": true, "language", "model", "device", "vocabulary", "runs_on": gpu | cpu | ""}
   POST /voice/audio    body: 16 kHz mono 16-bit WAV (Content-Type audio/wav). Transcribes, publishes {"text": ...} on the bus topic of the setting voice.topic (default goal) with
                        source `voice`, and answers ONLY a state, with a fixed text, never the transcript and never text from a pane:
                          200 {"ok": true,  "state": "sent"}
@@ -72,7 +72,8 @@ class Service:
         self.places = threading.BoundedSemaphore(MAX_PARALLEL)
 
     def health(self):
-        return {"ok": True, "language": self.cfg.language, "model": self.cfg.stt_model, "device": self.cfg.stt_device}
+        return {"ok": True, "language": self.cfg.language, "model": self.cfg.stt_model, "device": self.cfg.stt_device,
+                "vocabulary": self.cfg.stt_vocabulary, "runs_on": stt.runs_on(self.cfg.stt_model, self.cfg.stt_device)}
 
     def transcribe(self, wav):
         """WAV bytes -> text. The audio lives in a private temporary folder only while the recognizer runs."""

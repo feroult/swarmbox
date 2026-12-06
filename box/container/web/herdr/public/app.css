@@ -2883,6 +2883,11 @@ button.brand:focus-visible { outline: 1px solid var(--accent); outline-offset: 1
 .voice-pending-bubble[data-tone="error"] { color: var(--red); }
 .turn-voice-pending[data-phase="transcribing"] .voice-pending-text::after { content: '…'; display: inline-block; width: 1.2em; animation: sb-voice-dots 1.2s steps(4, end) infinite; overflow: hidden; vertical-align: bottom; white-space: nowrap; }
 .turn-voice-pending[data-phase="transcribing"] .voice-pending-bubble svg { color: var(--peach); animation: sb-pulse 1.1s ease-in-out infinite; }
+.turn-voice-pending[data-phase="listening"] .voice-pending-bubble svg { color: var(--red); animation: sb-pulse 1.1s ease-in-out infinite; }
+.turn-voice-pending[data-phase="listening"] .voice-pending-bubble,
+.turn-voice-pending[data-phase="sent"] .voice-pending-bubble { color: var(--text); font-family: inherit; font-size: inherit; white-space: pre-wrap; }
+.turn-voice-pending .voice-choices { justify-content: flex-end; margin: 6px 0 0; }
+.voice-choice-primary { border-color: var(--accent); }
 @keyframes sb-voice-dots { from { width: 0; } to { width: 1.2em; } }
 .turn-reply { font-size: 13.5px; line-height: 1.65; color: var(--text); word-break: break-word; }
 .turn-reply[data-state="failed"] { color: var(--red); }
@@ -3083,6 +3088,23 @@ button, .topbar, .sidebar, .sessions-sheet, .mobile-dock, .sysop-head, .goal-act
 .app[data-voice-state="sending"] .voice-timer,
 .app[data-voice-state="sending"] .voice-bars { display: none; }
 .app[data-voice-state="sending"] .voice-sending-label { display: inline; }
+/* the browser's own recognition: the words heard so far take the place of the level bars, held to the right so the newest word always
+   shows and the oldest fade out on the left */
+.voice-live-words {
+  display: none;
+  flex: 1 1 0;
+  min-width: 0;
+  justify-content: flex-end;
+  overflow: hidden;
+  font-size: 13px;
+  color: var(--text);
+  -webkit-mask-image: linear-gradient(to right, transparent, #000 18px);
+  mask-image: linear-gradient(to right, transparent, #000 18px);
+}
+.voice-live-words > span { flex-shrink: 0; white-space: nowrap; }
+.voice-meter[data-live="1"] .voice-bars { display: none; }
+.voice-meter[data-live="1"] .voice-live-words { display: flex; }
+.app[data-voice-state="sending"] .voice-live-words { display: none; }
 .app[data-voice-state="sending"] .voice-cancel-btn,
 .app[data-voice-state="sending"] .voice-send-btn { opacity: 0.45; pointer-events: none; }
 

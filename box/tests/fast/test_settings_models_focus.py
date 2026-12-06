@@ -220,14 +220,17 @@ const si = globalThis.setInterval, ci = globalThis.clearInterval;
 globalThis.setInterval = (fn, ms) => { const h = si(fn, ms); live.add(h); return h; };
 globalThis.clearInterval = (h) => { live.delete(h); ci(h); };
 globalThis.SpeechRecognition = class { start() { throw Object.assign(new Error('raw'), { name: 'InvalidStateError' }); } stop() {} abort() {} };
+globalThis.localStorage = { getItem: (k) => (k === 'swarmbox-voice-cloud-ok' ? '1' : null), setItem() {}, removeItem() {} };   // the service was allowed
 voice.startVoiceCapture();
+await grant();
 const msg = await said();
-console.log(JSON.stringify({ cleared, state: dom.appEl.dataset.voiceState, timers: live.size, msg }));
+console.log(JSON.stringify({ cleared, state: dom.appEl.dataset.voiceState, timers: live.size, msg, mic: mic.tracks.map((t) => t.stopped) }));
 """)
         self.assertEqual(got["cleared"], {"probes": 1, "available": False})
         self.assertEqual(got["state"], "idle")
         self.assertEqual(got["timers"], 0)
         self.assertEqual(got["msg"], "Speech recognition could not start: tap Speak to try again.")
+        self.assertEqual(got["mic"], [True], "the microphone opened for it is closed")
 
 
 if __name__ == "__main__":
