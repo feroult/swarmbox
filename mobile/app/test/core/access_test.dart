@@ -91,7 +91,7 @@ void main() {
       ..expireAccessTokens();
     await server.dropSockets();
     final stopped = await reach(LinkHealth.needsLogin);
-    expect(stopped.problem, contains('Cloudflare Access'));
+    expect(stopped.problem?.kind, LinkProblemKind.signInAgain);
     expect(c.read(connectionInfoProvider)!.canSignIn, isTrue);
     await c.read(connectionActionsProvider).signIn();
     await reach(LinkHealth.live);

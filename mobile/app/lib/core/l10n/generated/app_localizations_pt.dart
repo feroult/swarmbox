@@ -1,0 +1,1292 @@
+// ignore: unused_import
+import 'package:intl/intl.dart' as intl;
+
+import 'app_localizations.dart';
+
+// ignore_for_file: type=lint
+
+/// The translations for Portuguese (`pt`).
+class AppLocalizationsPt extends AppLocalizations {
+  AppLocalizationsPt([String locale = 'pt']) : super(locale);
+
+  @override
+  String get appTitle => 'SwarmBox';
+
+  @override
+  String get demoBadge => 'DEMO';
+
+  @override
+  String get back => 'Voltar';
+
+  @override
+  String get sessionsTitle => 'Sessões';
+
+  @override
+  String get activityTitle => 'Atividade';
+
+  @override
+  String get settingsTitle => 'Configurações';
+
+  @override
+  String get notFoundTitle => 'Nada aqui';
+
+  @override
+  String get sysopAllowAsk => 'permitir?';
+
+  @override
+  String get activityButton => 'Atividade';
+
+  @override
+  String railLabel(int count, int busy) {
+    String _temp0 = intl.Intl.pluralLogic(busy, locale: localeName, other: '$busy ativos', one: '1 ativo');
+    return 'AGENTES · $count · $_temp0';
+  }
+
+  @override
+  String get railAll => 'todas';
+
+  @override
+  String agentStatus(String status) {
+    String _temp0 = intl.Intl.selectLogic(status, {
+      'working': 'trabalhando',
+      'blocked': 'bloqueado',
+      'done': 'concluído',
+      'idle': 'ocioso',
+      'error': 'erro',
+      'other': 'desconhecido',
+    });
+    return '$_temp0';
+  }
+
+  @override
+  String agentWorkingProgress(int progress) {
+    return 'trabalhando $progress%';
+  }
+
+  @override
+  String goalOrigin(String origin) {
+    String _temp0 = intl.Intl.selectLogic(origin, {
+      'voice': 'voz',
+      'typed': 'digitado',
+      'studio': 'Studio',
+      'cockpit': 'cockpit',
+      'cli': 'linha de comando',
+      'agent': 'um agente',
+      'schedule': 'agendamento',
+      'trigger': 'gatilho',
+      'other': 'outro lugar',
+    });
+    return '$_temp0';
+  }
+
+  @override
+  String goalMeta(String origin, String target, String time) {
+    return '$origin · $target · $time';
+  }
+
+  @override
+  String goalMetaNoTarget(String origin, String time) {
+    return '$origin · $time';
+  }
+
+  @override
+  String get turnSysop => 'Sysop';
+
+  @override
+  String heldAllowIn(String agent) {
+    return 'Permitir em $agent?';
+  }
+
+  @override
+  String get heldAllowOnBox => 'Permitir na box?';
+
+  @override
+  String heldCountdownIn(String agent) {
+    return '$agent: roda quando o tempo acabar';
+  }
+
+  @override
+  String get heldCountdownOnBox => 'Roda na box quando o tempo acabar';
+
+  @override
+  String risk(String level) {
+    String _temp0 = intl.Intl.selectLogic(level, {
+      'low': 'risco baixo',
+      'medium': 'risco médio',
+      'high': 'risco alto',
+      'other': 'risco',
+    });
+    return '$_temp0';
+  }
+
+  @override
+  String get allow => 'Permitir';
+
+  @override
+  String get runNow => 'Rodar agora';
+
+  @override
+  String get cancel => 'Cancelar';
+
+  @override
+  String get holdToAllow => 'Permitir (segure)';
+
+  @override
+  String get failureExpired => 'Terminou antes da sua resposta';
+
+  @override
+  String get failureGone => 'Já tinha sido decidido';
+
+  @override
+  String get failureRefused => 'A box recusou';
+
+  @override
+  String get dockSteer => 'Guiar…';
+
+  @override
+  String get dockTell => 'Diga ao sysop…';
+
+  @override
+  String get stop => 'Parar';
+
+  @override
+  String get speak => 'Falar';
+
+  @override
+  String get pointAt => 'Apontar para';
+
+  @override
+  String get open => 'Abrir';
+
+  @override
+  String get feedEmpty => 'Nada ainda. Diga ao sysop o que você quer que seja feito.';
+
+  @override
+  String get feedNoSysop => 'Esta box não tem sysop: instale-o na box com swarmbox-addon install sysop.';
+
+  @override
+  String get readOnlyBadge => 'SÓ LEITURA';
+
+  @override
+  String get failureReadOnly => 'Esta tela só lê a box: decida no Studio';
+
+  @override
+  String lensKind(String kind, int index) {
+    return '$kind · aba $index';
+  }
+
+  @override
+  String lensState(String status) {
+    String _temp0 = intl.Intl.selectLogic(status, {
+      'working': 'Trabalhando',
+      'blocked': 'Bloqueado',
+      'done': 'Concluído',
+      'idle': 'Ocioso',
+      'error': 'Erro',
+      'other': 'Desconhecido',
+    });
+    return '$_temp0';
+  }
+
+  @override
+  String lensProgressElapsed(int progress, String elapsed) {
+    return '$progress% · $elapsed';
+  }
+
+  @override
+  String durationSeconds(int s) {
+    return '${s}s';
+  }
+
+  @override
+  String durationMinutes(int m, int s) {
+    return '${m}min ${s}s';
+  }
+
+  @override
+  String durationHours(int h, int m) {
+    return '${h}h ${m}min';
+  }
+
+  @override
+  String branchToBase(String branch, String base) {
+    return '$branch → $base';
+  }
+
+  @override
+  String contextState(String state) {
+    String _temp0 = intl.Intl.selectLogic(state, {
+      'ready': 'contexto',
+      'preparing': 'preparando o contexto…',
+      'off': 'contexto desligado',
+      'other': 'sem contexto',
+    });
+    return '$_temp0';
+  }
+
+  @override
+  String askAbout(String agent) {
+    return 'Pergunte sobre $agent…';
+  }
+
+  @override
+  String get tabClosed => 'Esta aba está fechada.';
+
+  @override
+  String sessionsBusy(int busy) {
+    String _temp0 = intl.Intl.pluralLogic(busy, locale: localeName, other: '$busy ativos', one: '1 ativo');
+    return '$_temp0';
+  }
+
+  @override
+  String filter(String which) {
+    String _temp0 = intl.Intl.selectLogic(which, {'agents': 'Agentes', 'shells': 'Shells', 'other': 'Todas'});
+    return '$_temp0';
+  }
+
+  @override
+  String get newAgent => 'Novo agente';
+
+  @override
+  String get groupShells => 'SHELLS';
+
+  @override
+  String get groupParked => 'PAUSADAS';
+
+  @override
+  String age(String unit, int n) {
+    String _temp0 = intl.Intl.selectLogic(unit, {'now': 'agora', 'm': '${n}min', 'h': '${n}h', 'other': '${n}d'});
+    return '$_temp0';
+  }
+
+  @override
+  String repoContext(String state) {
+    String _temp0 = intl.Intl.selectLogic(state, {'writing': 'escrevendo', 'stuck': 'sem resposta', 'other': 'falhou'});
+    return '$_temp0';
+  }
+
+  @override
+  String rowContext(String state) {
+    String _temp0 = intl.Intl.selectLogic(state, {
+      'none': 'sem contexto',
+      'off': 'contexto desligado',
+      'preparing': 'preparando…',
+      'other': '',
+    });
+    return '$_temp0';
+  }
+
+  @override
+  String tabIndex(int index) {
+    return 'aba $index';
+  }
+
+  @override
+  String worktreeWaits(String branch, String base, int count) {
+    String _temp0 = intl.Intl.pluralLogic(count, locale: localeName, other: '$count commits', one: '1 commit');
+    return '$branch → $base · $_temp0';
+  }
+
+  @override
+  String get merge => 'merge';
+
+  @override
+  String get wake => 'retomar';
+
+  @override
+  String parkedPlace(String place, String continues) {
+    String _temp0 = intl.Intl.selectLogic(continues, {'yes': 'continua', 'other': 'do zero'});
+    return '$place · $_temp0';
+  }
+
+  @override
+  String get notYet => 'Ainda não nesta versão';
+
+  @override
+  String get sessionsEmpty => 'Nenhuma aba ainda.';
+
+  @override
+  String get connectWithCode => 'Conectar a uma box';
+
+  @override
+  String get connectAddress => 'Endereço da box';
+
+  @override
+  String get connectAddressHint => 'devbox.example.com';
+
+  @override
+  String get connectDeviceName => 'Nome deste telefone';
+
+  @override
+  String get connectPair => 'Parear';
+
+  @override
+  String get connectPairing => 'Pareando…';
+
+  @override
+  String get connectCancel => 'Cancelar';
+
+  @override
+  String connectPairedOn(DateTime date) {
+    final intl.DateFormat dateDateFormat = intl.DateFormat.MMMd(localeName);
+    final String dateString = dateDateFormat.format(date);
+
+    return 'pareado em $dateString';
+  }
+
+  @override
+  String get connectRevoked => 'despareado pela box';
+
+  @override
+  String get connectCurrent => 'em uso';
+
+  @override
+  String get pairBadAddress => 'Isso não é um endereço. Digite o nome do host da box, ou o IP e a porta dela.';
+
+  @override
+  String get pairBoxTooOld => 'Esta box ainda pede um código de pareamento. Atualize-a e pareie de novo.';
+
+  @override
+  String get pairUnreachable => 'Nada respondeu nesse endereço. A box está ligada, e este telefone está na rede dela?';
+
+  @override
+  String get pairNotABox => 'Isso não é uma box pronta para parear. Confira o endereço e atualize a box.';
+
+  @override
+  String get pairBusy => 'Tentativas demais. Espere um minuto e tente de novo.';
+
+  @override
+  String get pairRefused => 'A box recusou parear este telefone.';
+
+  @override
+  String pairFull(String detail) {
+    return 'A box não guarda mais telefones. Despareie um que você não usa mais com swarmbox mobile revoke na box e pareie de novo. A box disse: “$detail”';
+  }
+
+  @override
+  String devicePhone(String platform) {
+    return 'Telefone $platform';
+  }
+
+  @override
+  String get deviceBrowser => 'Navegador';
+
+  @override
+  String get deviceComputer => 'Computador';
+
+  @override
+  String reachingBox(String name) {
+    return 'Conectando a $name…';
+  }
+
+  @override
+  String get linkReconnecting => 'reconectando';
+
+  @override
+  String linkOfflineSince(DateTime time) {
+    final intl.DateFormat timeDateFormat = intl.DateFormat.Hm(localeName);
+    final String timeString = timeDateFormat.format(time);
+
+    return 'fora do ar desde $timeString';
+  }
+
+  @override
+  String get linkNeedsLogin => 'login necessário';
+
+  @override
+  String get linkIncompatible => 'atualização necessária';
+
+  @override
+  String get connectionTitle => 'Conexão';
+
+  @override
+  String get connectionLive => 'Ao vivo';
+
+  @override
+  String get connectionConnecting => 'Conectando';
+
+  @override
+  String get connectionReconnecting => 'Reconectando';
+
+  @override
+  String get connectionNeedsLogin => 'Login necessário';
+
+  @override
+  String get connectionIncompatible => 'Incompatível';
+
+  @override
+  String connectionLiveLine(String box) {
+    return 'Acompanhando $box ao vivo.';
+  }
+
+  @override
+  String connectionReconnectingLine(String box, int seconds) {
+    return 'As telas mostram o que $box disse por último. Nova tentativa em $seconds s.';
+  }
+
+  @override
+  String connectionConnectingLine(String box) {
+    return 'Conectando a $box…';
+  }
+
+  @override
+  String connectionNeedsLoginLine(String box) {
+    return 'Algo na frente de $box pede um login (Cloudflare Access?). Abra o endereço da box num navegador, faça login e tente de novo.';
+  }
+
+  @override
+  String connectionIncompatibleLine(String box) {
+    return '$box e este app não falam a mesma versão. Atualize o app, ou a box.';
+  }
+
+  @override
+  String get connectionDemoLine => 'A box de demonstração vive no app: nada passa pela rede.';
+
+  @override
+  String get connectionStudioLine => 'Lida pelo Web Studio, só leitura.';
+
+  @override
+  String get connectionTryAgain => 'Tentar de novo';
+
+  @override
+  String get connectionTryNow => 'Tentar agora';
+
+  @override
+  String get connectionBox => 'Box';
+
+  @override
+  String get connectionAddress => 'Endereço';
+
+  @override
+  String get connectionDevice => 'Este telefone';
+
+  @override
+  String get connectionApi => 'API';
+
+  @override
+  String get connectionBoxVersion => 'Versão da box';
+
+  @override
+  String get connectionJournal => 'Diário';
+
+  @override
+  String get connectionLastLive => 'Última vez ao vivo';
+
+  @override
+  String connectionLastLiveAt(DateTime date, DateTime time) {
+    final intl.DateFormat dateDateFormat = intl.DateFormat.MMMd(localeName);
+    final String dateString = dateDateFormat.format(date);
+    final intl.DateFormat timeDateFormat = intl.DateFormat.Hm(localeName);
+    final String timeString = timeDateFormat.format(time);
+
+    return '$dateString, $timeString';
+  }
+
+  @override
+  String get connectionProblem => 'Último problema';
+
+  @override
+  String get connectionOpen => 'Conexão';
+
+  @override
+  String get settingsConnection => 'Conexão';
+
+  @override
+  String get connectionSignIn => 'Fazer login';
+
+  @override
+  String connectionSignInLine(String box) {
+    return '$box está atrás do seu login do Cloudflare. Faça login com o código do e-mail, como no Studio.';
+  }
+
+  @override
+  String get pairSignInUnfinished => 'O login do Cloudflare não terminou. Tente de novo e digite o código do e-mail.';
+
+  @override
+  String get dockSend => 'Enviar';
+
+  @override
+  String get sending => 'Enviando…';
+
+  @override
+  String unable(String why) {
+    String _temp0 = intl.Intl.selectLogic(why, {
+      'readOnly': 'Esta tela só lê a box',
+      'connecting': 'Conectando à box…',
+      'offline': 'Fora do ar: nada pode ser enviado até a box voltar',
+      'signIn': 'Faça login para enviar qualquer coisa',
+      'update': 'Atualize o app para enviar qualquer coisa',
+      'noVoice': 'Esta box não tem serviço de voz',
+      'other': 'Nada pode ser enviado agora',
+    });
+    return '$_temp0';
+  }
+
+  @override
+  String commandFailure(String kind) {
+    String _temp0 = intl.Intl.selectLogic(kind, {
+      'expired': 'Terminou antes da sua resposta',
+      'gone': 'Já tinha sido decidido',
+      'readOnly': 'Esta tela só lê a box: decida no Studio',
+      'stepUpNeeded': 'A box quer sua confirmação para isto',
+      'sysopDown': 'O sysop não está rodando',
+      'busy': 'A aba está ocupada: tente de novo daqui a pouco',
+      'dialogOpen': 'Há um diálogo aberto nessa aba: responda a ele primeiro',
+      'voiceUnavailable': 'Esta box não tem serviço de voz',
+      'duplicate': 'A box já tinha recebido isto',
+      'clock': 'O relógio deste telefone não bate com o da box: confira a hora',
+      'badSignature': 'A box não reconhece este telefone: pareie-o de novo',
+      'unreachable': 'Não deu para alcançar a box: nada foi enviado',
+      'unanswered': 'A box não respondeu a tempo: talvez tenha feito. Confira antes de enviar de novo',
+      'signIn': 'Faça login de novo para enviar qualquer coisa',
+      'noTab': 'Essa aba está fechada',
+      'other': 'A box recusou',
+    });
+    return '$_temp0';
+  }
+
+  @override
+  String get stepUpCancelled => 'Não enviado: você não confirmou';
+
+  @override
+  String get stepUpTitle => 'Confirme exatamente isto';
+
+  @override
+  String get stepUpWhy => 'Este aparelho não tem Face ID nem digital: sua confirmação é a verificação.';
+
+  @override
+  String get stepUpConfirm => 'Confirmar';
+
+  @override
+  String stepUpAllow(String action, String agent) {
+    return 'Permitir $action em $agent?';
+  }
+
+  @override
+  String stepUpAllowOnBox(String action) {
+    return 'Permitir $action na box?';
+  }
+
+  @override
+  String stepUpSend(String keys, String agent) {
+    return 'Enviar $keys para o diálogo de $agent?';
+  }
+
+  @override
+  String get answerInWords => 'Ou responda com suas palavras…';
+
+  @override
+  String get questionAnswered => 'Respondida';
+
+  @override
+  String get summaryStale => 'a aba mudou desde então';
+
+  @override
+  String get summaryHeader => 'O QUE ESTÁ ACONTECENDO';
+
+  @override
+  String get summaryNone => 'Nenhum resumo ainda.';
+
+  @override
+  String get summaryRefresh => 'Atualizar';
+
+  @override
+  String get summaryAsked => 'Pedido: o resumo chega num instante';
+
+  @override
+  String summaryMeta(String age, String cause) {
+    return 'sysop · $age · $cause';
+  }
+
+  @override
+  String summaryCause(String cause) {
+    String _temp0 = intl.Intl.selectLogic(cause, {
+      'turn': 'turno encerrado',
+      'done': 'concluído',
+      'blocked': 'bloqueado',
+      'cwd': 'pasta nova',
+      'asked': 'você pediu',
+      'catchup': 'enquanto você estava fora',
+      'other': 'atualização',
+    });
+    return '$_temp0';
+  }
+
+  @override
+  String ageSeconds(int s) {
+    return '${s}s';
+  }
+
+  @override
+  String ageMinutes(int m) {
+    return '${m}min';
+  }
+
+  @override
+  String ageHours(int h) {
+    return '${h}h';
+  }
+
+  @override
+  String summaryNote(String attention, String agent, String text) {
+    String _temp0 = intl.Intl.selectLogic(attention, {
+      'waiting': '$agent espera: $text',
+      'failed': '$agent falhou: $text',
+      'review': '$agent terminou: $text',
+      'other': '$agent: $text',
+    });
+    return '$_temp0';
+  }
+
+  @override
+  String get screenHeader => 'TELA';
+
+  @override
+  String get screenRedacted => 'segredos ocultos';
+
+  @override
+  String get screenLoading => 'Lendo a tela…';
+
+  @override
+  String get screenEmpty => 'Nada na tela.';
+
+  @override
+  String get screenFailed => 'Não deu para ler a tela.';
+
+  @override
+  String blockedAsks(String agent) {
+    return '$agent pergunta';
+  }
+
+  @override
+  String get blockedHow =>
+      'É o próprio diálogo dele: sua resposta vai para a aba como as suas teclas. O sysop nunca responde a ele.';
+
+  @override
+  String get blockedAnswerHint => 'Digite uma resposta…';
+
+  @override
+  String get keyEnter => 'Enter';
+
+  @override
+  String get keyEsc => 'Esc';
+
+  @override
+  String get sentToTab => 'Enviado para a aba';
+
+  @override
+  String get voiceListening => 'OUVINDO';
+
+  @override
+  String get voiceDiscarding => 'SOLTE PARA DESCARTAR';
+
+  @override
+  String get voiceHint => 'Toque em Enviar ao terminar';
+
+  @override
+  String voiceOutcome(String state) {
+    String _temp0 = intl.Intl.selectLogic(state, {
+      'sent': 'Enviado ao sysop',
+      'nothingHeard': 'Nada foi ouvido: nada foi enviado',
+      'noListener': 'Ninguém está ouvindo: o sysop não está rodando',
+      'busy': 'O sysop está ocupado: tente de novo daqui a pouco',
+      'busDown': 'O barramento da box caiu: nada foi enviado',
+      'unavailable': 'Esta box não tem serviço de voz',
+      'tooShort': 'A gravação foi curta demais',
+      'discarded': 'Descartado',
+      'denied': 'O SwarmBox não pode usar o microfone',
+      'micError': 'O microfone não conseguiu iniciar',
+      'failed': 'Não deu para enviar a gravação',
+      'other': 'Pronto',
+    });
+    return '$_temp0';
+  }
+
+  @override
+  String get voiceDeniedHow =>
+      'Permita em Ajustes do telefone → SwarmBox → Microfone, ou nas configurações do site no navegador, e segure Falar de novo.';
+
+  @override
+  String voiceTime(int m, String s) {
+    return '$m:$s';
+  }
+
+  @override
+  String get connectTagline => 'Seu sysop e os agentes dele, no seu bolso.';
+
+  @override
+  String get connectFineAccess => 'Você entra com o login do Cloudflare da sua box. Sem código.';
+
+  @override
+  String get connectDeviceNameOther => 'Nome deste aparelho';
+
+  @override
+  String get cubeLabel => 'SwarmBox: um enxame de pixels que forma o cubo do SwarmBox';
+
+  @override
+  String headSysop(String state) {
+    String _temp0 = intl.Intl.selectLogic(state, {
+      'off': 'sysop desligado',
+      'idle': 'sysop ocioso',
+      'queued': 'sysop na fila',
+      'working': 'sysop trabalhando',
+      'approval': 'sysop esperando',
+      'countdown': 'sysop enviando',
+      'done': 'sysop concluiu',
+      'stopped': 'sysop parado',
+      'failed': 'sysop falhou',
+      'other': 'sysop',
+    });
+    return '$_temp0';
+  }
+
+  @override
+  String get headNoSysop => 'sem sysop';
+
+  @override
+  String activityNeedsYouCount(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count coisas precisam de você',
+      one: '1 coisa precisa de você',
+      zero: 'nada precisa de você',
+    );
+    return 'Atividade, $_temp0';
+  }
+
+  @override
+  String get quickPoint => 'Apontar o sysop para ele';
+
+  @override
+  String get quickUnpoint => 'Parar de apontar para ele';
+
+  @override
+  String get quickOpen => 'Abrir a Lens dele';
+
+  @override
+  String lensSysopHereToday(int count) {
+    return 'O SYSOP AQUI · $count HOJE';
+  }
+
+  @override
+  String get activityKind => 'o que precisa de você, o que aconteceu hoje';
+
+  @override
+  String get activityNeedsYou => 'PRECISA DE VOCÊ';
+
+  @override
+  String get activityToday => 'HOJE';
+
+  @override
+  String get activitySysop => 'O SYSOP';
+
+  @override
+  String get activityEmpty => 'Nada precisa de você, e nada foi pedido ao sysop hoje.';
+
+  @override
+  String get activityEmptyHint => 'O que você diz ao sysop, e o que ele faz, aparece aqui.';
+
+  @override
+  String get activityNothingNeedsYou => 'Nada precisa de você.';
+
+  @override
+  String activityAgentNeeds(String why, String agent) {
+    String _temp0 = intl.Intl.selectLogic(why, {
+      'blocked': '$agent está bloqueado',
+      'waiting': '$agent espera por você',
+      'failed': '$agent falhou',
+      'other': '$agent',
+    });
+    return '$_temp0';
+  }
+
+  @override
+  String get activityDialogOpen => 'o próprio diálogo dele está aberto';
+
+  @override
+  String goalState(String state) {
+    String _temp0 = intl.Intl.selectLogic(state, {
+      'queued': 'na fila',
+      'running': 'rodando',
+      'waiting': 'espera por você',
+      'done': 'concluído',
+      'failed': 'falhou',
+      'stopped': 'parado',
+      'other': 'desconhecido',
+    });
+    return '$_temp0';
+  }
+
+  @override
+  String goalLine(String origin, String state) {
+    return '$origin · $state';
+  }
+
+  @override
+  String autonomyName(String level) {
+    String _temp0 = intl.Intl.selectLogic(level, {
+      'fullAuto': 'Automático total',
+      'auto': 'Automático',
+      'confirmRisky': 'Confirmar risco',
+      'confirmAll': 'Confirmar tudo',
+      'other': 'Desconhecida',
+    });
+    return '$_temp0';
+  }
+
+  @override
+  String autonomyMeaning(String level) {
+    String _temp0 = intl.Intl.selectLogic(level, {
+      'fullAuto': 'Tudo roda na hora, e fica registrado.',
+      'auto': 'Risco baixo roda na hora, médio depois de alguns segundos; risco alto pergunta a você.',
+      'confirmRisky': 'Risco baixo roda depois de alguns segundos; risco médio e alto perguntam a você.',
+      'confirmAll': 'Tudo pergunta a você antes.',
+      'other': 'A box não disse.',
+    });
+    return '$_temp0';
+  }
+
+  @override
+  String autonomyLine(String level) {
+    return 'Autonomia: $level';
+  }
+
+  @override
+  String get settingsBoxSection => 'ESTA BOX';
+
+  @override
+  String get settingsAppearance => 'APARÊNCIA';
+
+  @override
+  String get settingsSysopSection => 'AUTONOMIA DO SYSOP';
+
+  @override
+  String get settingsDeviceSection => 'ESTE APARELHO';
+
+  @override
+  String get settingsAboutSection => 'SOBRE';
+
+  @override
+  String get settingsName => 'Nome';
+
+  @override
+  String get settingsAddress => 'Endereço';
+
+  @override
+  String get settingsInTheApp => 'no app';
+
+  @override
+  String get settingsAutonomy => 'Autonomia';
+
+  @override
+  String get settingsAutonomyWhere => 'Muda na box, nas configurações do sysop no Studio.';
+
+  @override
+  String get settingsNoSysop => 'Esta box não tem sysop.';
+
+  @override
+  String get settingsDeviceId => 'Aparelho';
+
+  @override
+  String get settingsPaired => 'Pareado';
+
+  @override
+  String get settingsForget => 'Esquecer esta box';
+
+  @override
+  String get settingsForgetLine =>
+      'Este aparelho deixa de acompanhar a box. A box o mantém na lista até você removê-lo lá.';
+
+  @override
+  String get settingsForgetNotHere => 'A box de demonstração vive no app: não há nada para esquecer.';
+
+  @override
+  String forgetTitle(String box) {
+    return 'Esquecer $box?';
+  }
+
+  @override
+  String forgetBody(String box) {
+    return 'Este aparelho esquece o pareamento com $box e volta para Conectar. Para voltar, pareie de novo.';
+  }
+
+  @override
+  String get forgetConfirm => 'Esquecer';
+
+  @override
+  String get settingsAppVersion => 'App';
+
+  @override
+  String get settingsApiVersion => 'API da box';
+
+  @override
+  String get settingsBoxVersion => 'Box';
+
+  @override
+  String get dockTellTarget => 'Diga…';
+
+  @override
+  String get inboxTitle => 'Caixa de entrada';
+
+  @override
+  String get inboxNeedsYouTitle => 'Precisa de você';
+
+  @override
+  String get inboxAllClear => 'Tudo em dia';
+
+  @override
+  String get inboxAllClearSub => 'Nenhum agente esperando e nenhuma aprovação pendente.';
+
+  @override
+  String homeSubCount(int agents, int busy, int shells) {
+    String _temp0 = intl.Intl.pluralLogic(agents, locale: localeName, other: '$agents agentes', one: '1 agente');
+    String _temp1 = intl.Intl.pluralLogic(busy, locale: localeName, other: '$busy ativos', one: '1 ativo');
+    String _temp2 = intl.Intl.pluralLogic(shells, locale: localeName, other: '$shells shells', one: '1 shell');
+    return '$_temp0 · $_temp1 · $_temp2';
+  }
+
+  @override
+  String newUpdatesCount(int count) {
+    String _temp0 = intl.Intl.pluralLogic(count, locale: localeName, other: '$count novas', one: '1 nova');
+    return '$_temp0';
+  }
+
+  @override
+  String shellsAndParked(int shells, int parked) {
+    return 'Shells ($shells) · Pausadas ($parked)';
+  }
+
+  @override
+  String get newSessionTitle => 'Nova sessão';
+
+  @override
+  String get newShellTitle => 'Novo shell';
+
+  @override
+  String get newSessionKind => 'Tipo';
+
+  @override
+  String get newSessionPlace => 'Repositório / Pasta';
+
+  @override
+  String get newSessionStartIn => 'Começar em (subpasta e stack)';
+
+  @override
+  String get newSessionOther => 'Outra…';
+
+  @override
+  String get newSessionOtherHint => '~/repo/subpasta';
+
+  @override
+  String get newSessionWorkspace => 'Workspace';
+
+  @override
+  String get newSessionNewWorktree => 'Nova worktree';
+
+  @override
+  String get newSessionSameFolder => 'Mesma pasta';
+
+  @override
+  String get newSessionFirstTask => 'Primeira tarefa (opcional)';
+
+  @override
+  String get newSessionFirstTaskHint => 'ex.: escrever testes de retry do webhook…';
+
+  @override
+  String newSessionStartInPlace(String kind, String place) {
+    return 'Iniciar $kind em $place';
+  }
+
+  @override
+  String newSessionOpenShellInPlace(String place) {
+    return 'Abrir shell em $place';
+  }
+
+  @override
+  String get newSessionHomeFolder => '~ (pasta pessoal)';
+
+  @override
+  String get agentTerminalLabel => 'TERMINAL DO AGENTE · ao vivo';
+
+  @override
+  String get openTerminal => 'Abrir terminal →';
+
+  @override
+  String get basicShellPrompt => 'Rodar no shell (ex.: git status, ls)…';
+
+  @override
+  String get modeSysop => 'SYSOP';
+
+  @override
+  String get modeDirect => 'DIRETO';
+
+  @override
+  String directModeWarn(String agent) {
+    return 'VAI DIRETO PARA O TERMINAL DE $agent, COMO DIGITADO';
+  }
+
+  @override
+  String typeIntoTerminal(String agent) {
+    return 'Digite no terminal de $agent…';
+  }
+
+  @override
+  String tellSysopAbout(String agent) {
+    return 'Sobre $agent…';
+  }
+
+  @override
+  String get todayLabel => 'HOJE';
+
+  @override
+  String get whileYouWereAway => 'ENQUANTO VOCÊ ESTAVA FORA';
+
+  @override
+  String get voiceDiscard => 'Descartar';
+
+  @override
+  String get voiceSendArrow => 'Enviar ↑';
+
+  @override
+  String get voiceRecordingVisible => 'Gravando · a tela continua visível';
+
+  @override
+  String get voiceTranscribing => 'Transcrevendo o áudio com o Whisper…';
+
+  @override
+  String sysopChatSub(String box, int repos, int agents) {
+    String _temp0 = intl.Intl.pluralLogic(repos, locale: localeName, other: '$repos repos', one: '1 repo');
+    String _temp1 = intl.Intl.pluralLogic(agents, locale: localeName, other: '$agents agentes', one: '1 agente');
+    return '$box · $_temp0 · $_temp1';
+  }
+
+  @override
+  String get sysopCoordinateHint => 'Coordene agentes ou worktrees…';
+
+  @override
+  String sysopMultiAgentSummary(int busy, int done) {
+    String _temp0 = intl.Intl.pluralLogic(busy, locale: localeName, other: '$busy ativos', one: '1 ativo');
+    String _temp1 = intl.Intl.pluralLogic(done, locale: localeName, other: '$done concluídos', one: '1 concluído');
+    return '$_temp0 · $_temp1';
+  }
+
+  @override
+  String sysopNeedsAttention(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count itens precisam de você na Caixa de entrada.',
+      one: '1 item precisa de você na Caixa de entrada.',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String newSessionRequested(String kind, String place) {
+    return 'Pedido ao sysop: abrir $kind em $place';
+  }
+
+  @override
+  String get shellLabel => 'shell';
+
+  @override
+  String timelinePill(String cause) {
+    String _temp0 = intl.Intl.selectLogic(cause, {
+      'turn': 'TURNO ENCERRADO',
+      'done': 'CONCLUÍDO',
+      'blocked': 'BLOQUEADO',
+      'cwd': 'PASTA NOVA',
+      'asked': 'VOCÊ PEDIU',
+      'catchup': 'ENQUANTO FORA',
+      'other': 'ATUALIZAÇÃO',
+    });
+    return '$_temp0';
+  }
+
+  @override
+  String timelineStepPill(String state) {
+    String _temp0 = intl.Intl.selectLogic(state, {
+      'running': 'SYSOP · RODANDO',
+      'failed': 'SYSOP · FALHOU',
+      'other': 'SYSOP',
+    });
+    return '$_temp0';
+  }
+
+  @override
+  String get permissionInTerminal => 'Pedido de permissão no terminal';
+
+  @override
+  String get deny => 'Negar';
+
+  @override
+  String get moreKeys => 'Mais teclas';
+
+  @override
+  String get fewerKeys => 'Menos teclas';
+
+  @override
+  String catchUpSince(int count, String time) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count atualizações desde $time:',
+      one: '1 atualização desde $time:',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String catchUpMeta(String time) {
+    return '$time · enquanto você estava fora';
+  }
+
+  @override
+  String get yesterdayLabel => 'ONTEM';
+
+  @override
+  String get keyTab => 'Tab';
+
+  @override
+  String get keyCtrlC => 'Ctrl+C';
+
+  @override
+  String get keyLeft => 'Esquerda';
+
+  @override
+  String get keyUp => 'Cima';
+
+  @override
+  String get keyDown => 'Baixo';
+
+  @override
+  String get keyRight => 'Direita';
+
+  @override
+  String terminalTypeAgent(String agent) {
+    return 'Digite para $agent…';
+  }
+
+  @override
+  String operatorWatching(int count) {
+    return 'OPERADOR · OBSERVANDO $count';
+  }
+
+  @override
+  String get workspacesLabel => 'WORKSPACES';
+
+  @override
+  String get openConversation => 'Abrir conversa →';
+
+  @override
+  String get newConversationTooltip => 'Nova conversa';
+
+  @override
+  String get sysopResetTitle => 'Nova conversa com o Sysop?';
+
+  @override
+  String get sysopResetBody => 'Começa uma sessão nova do Sysop. Os agentes em execução continuam abertos.';
+
+  @override
+  String get sysopResetConfirm => 'Nova conversa';
+
+  @override
+  String get sysopResetDone => 'Nova conversa com o Sysop iniciada';
+
+  @override
+  String get mergeConflictTitle => 'Conflito de merge';
+
+  @override
+  String mergeConflictBody(String branch, String base) {
+    return '$branch → $base tem conflitos; nada foi alterado.';
+  }
+
+  @override
+  String get mergeConflictEscalate => 'Resolver com o Sysop';
+
+  @override
+  String mergedInto(String branch, String base) {
+    return 'Merge de $branch em $base feito';
+  }
+
+  @override
+  String wokeParked(String title) {
+    return '$title retomada';
+  }
+
+  @override
+  String get voiceUndo => 'Desfazer';
+
+  @override
+  String get voiceRetry => 'Tentar de novo';
+
+  @override
+  String connectForgetBox(String box) {
+    return 'Esquecer $box';
+  }
+
+  @override
+  String get languageSection => 'IDIOMA';
+
+  @override
+  String get languageTitle => 'Idioma';
+
+  @override
+  String get languageAppLanguage => 'Idioma do app';
+
+  @override
+  String get languageSystem => 'Sistema';
+
+  @override
+  String languageSystemNamed(String language) {
+    return 'Sistema ($language)';
+  }
+
+  @override
+  String get languageEnglish => 'English';
+
+  @override
+  String get languagePortuguese => 'Português (Brasil)';
+
+  @override
+  String languageNote(String picker) {
+    String _temp0 = intl.Intl.selectLogic(picker, {
+      'ios': 'Escolhido nos Ajustes do iPhone, como em qualquer app.',
+      'android': 'Escolhido em Idiomas do app, no Android, como em qualquer app.',
+      'other': 'Só neste aparelho.',
+    });
+    return '$_temp0 O idioma da box é escolhido no Studio.';
+  }
+
+  @override
+  String linkProblem(String kind, String detail, String boxApi, String minApp, String thisApp) {
+    String _temp0 = intl.Intl.selectLogic(kind, {
+      'boxSaid': 'A box respondeu $detail',
+      'signInAgain': 'Cloudflare Access: faça login de novo ($detail)',
+      'accessRequired': 'A box está atrás do Cloudflare Access: faça login',
+      'accessRefused': 'O Cloudflare Access recusou o login',
+      'unexpected': 'Resposta inesperada: $detail',
+      'unreachable': 'Sem conexão: $detail',
+      'socketClosed': 'A conexão fechou',
+      'noAnswer': 'Sem resposta a tempo: $detail',
+      'otherApi': 'A box fala /m/v$boxApi, este app /m/v1',
+      'appTooOld': 'A box pede o app $minApp ou mais novo; este é o $thisApp',
+      'other': '$detail',
+    });
+    return '$_temp0';
+  }
+
+  @override
+  String mergeConflictGoal(String branch, String base) {
+    return 'Resolva o conflito de merge de $branch em $base';
+  }
+
+  @override
+  String mergeConflictGoalFiles(String branch, String base, String files) {
+    return 'Resolva o conflito de merge de $branch em $base (conflitos: $files)';
+  }
+
+  @override
+  String get newSessionShell => 'Shell';
+}
