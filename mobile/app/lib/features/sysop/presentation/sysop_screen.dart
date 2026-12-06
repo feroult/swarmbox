@@ -17,17 +17,20 @@ import '../../agents/domain/sessions.dart';
 import '../../agents/presentation/agent_actions.dart';
 import '../../agents/presentation/agent_words.dart';
 import '../../agents/presentation/card_status.dart';
+import '../../agents/presentation/parked_actions.dart';
 import '../../agents/presentation/repo_sheet.dart';
 import '../../onboarding/application/onboarding_provider.dart';
 import '../../onboarding/presentation/context_tips.dart';
 import '../../onboarding/presentation/demo_capsule.dart';
 import '../../onboarding/presentation/welcome_screen.dart';
 import '../../pairing/presentation/connect_screen.dart';
+import '../application/link_banner_provider.dart';
 import '../application/refresh.dart';
 import '../application/summary_notes.dart';
 import '../application/sysop_home_provider.dart';
 import '../application/tab_refs_provider.dart';
 import '../application/unread_provider.dart';
+import '../domain/link_banner.dart';
 import '../domain/sysop_home.dart';
 import 'command_words.dart';
 import 'new_session_sheet.dart';
@@ -74,7 +77,7 @@ class _SysopScreenState extends ConsumerState<SysopScreen> {
           true => const WelcomeScreen(),
           false => const ConnectScreen(home: true),
         },
-        SysopStart.loading => const Scaffold(),
+        SysopStart.loading => const _HomeSkeleton(),
         SysopStart.reaching => _Reaching(name: ref.watch(linkedBoxNameProvider) ?? ''),
       };
     }
@@ -85,6 +88,8 @@ class _SysopScreenState extends ConsumerState<SysopScreen> {
     final shells = sessions?.shells ?? const <AgentCard>[];
     final parked = sessions?.parked ?? const <ParkedRow>[];
     final groups = sessions?.groups ?? const <SessionGroup>[];
+    final empty = groups.isEmpty && shells.isEmpty && parked.isEmpty;
+    final banner = ref.watch(linkBannerProvider);
 
     return Scaffold(
       body: SafeArea(
@@ -92,6 +97,7 @@ class _SysopScreenState extends ConsumerState<SysopScreen> {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             SysopHead(home: home, shellCount: shells.length),
+            _LinkBannerView(banner: banner, lastLive: home.lastLive),
             Expanded(
               // Pull down: the link tries again now and reads the box afresh (§0.5: pull to refresh, with a haptic).
               child: RefreshIndicator.adaptive(
@@ -101,66 +107,92 @@ class _SysopScreenState extends ConsumerState<SysopScreen> {
                   return ref.read(homeRefreshProvider)();
                 },
                 color: SbColors.of(context).accent,
-                child: ListView(
-                  key: const Key('home-list'),
-                  physics: const AlwaysScrollableScrollPhysics(),
-                  padding: const EdgeInsets.fromLTRB(16, 4, 16, 16),
-                  children: [
-                    _SysopPinnedCard(
-                      home: home,
-                      unreadCount: unread.length,
-                      onLongPress: () => _confirmResetSysop(context),
-                    ),
-                    if (groups.isNotEmpty) ...[
-                      const SizedBox(height: 14),
-                      _ZoneLabel(label: l10n.workspacesLabel),
-                      if (groups.any((g) => g.rows.isNotEmpty)) const HoldToPointTip(),
-                    ],
-                    for (final group in groups) ...[
-                      _RepoGroupSection(
-                        group: group,
-                        collapsed: _collapsedRepos.contains(group.name),
-                        unreadIds: unread,
-                        pointedId: home.pointed?.agentId,
-                        onToggle: () => setState(() {
-                          if (!_collapsedRepos.add(group.name)) _collapsedRepos.remove(group.name);
-                        }),
-                        onOpen: () => showRepoSheet(
-                          context,
-                          ref,
-                          group,
-                          onNewAgent: () => showNewSessionSheet(context, initialRepo: group.name),
+                // Lost, the list is the box's last word: dimmed a little, still there to read.
+                child: AnimatedOpacity(
+                  key: const Key('home-stale'),
+                  opacity: banner.offline ? 0.62 : 1,
+                  duration: const Duration(milliseconds: 250),
+                  child: ListView(
+                    key: const Key('home-list'),
+                    physics: const AlwaysScrollableScrollPhysics(),
+                    padding: const EdgeInsets.fromLTRB(16, 4, 16, 16),
+                    children: [
+                      _SysopPinnedCard(
+                        home: home,
+                        unreadCount: unread.length,
+                        onLongPress: () => _confirmResetSysop(context),
+                      ),
+                      if (empty)
+                        SbEmptyState(
+                          key: const Key('home-empty'),
+                          title: l10n.homeStateEmptyTitle,
+                          body: l10n.homeStateEmptyBody,
+                          actions: [
+                            FilledButton(
+                              key: const Key('home-empty-new'),
+                              style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(48)),
+                              onPressed: () => showNewSessionSheet(context),
+                              child: Text(l10n.newSessionTitle),
+                            ),
+                            OutlinedButton(
+                              key: const Key('home-empty-ask'),
+                              style: OutlinedButton.styleFrom(minimumSize: const Size.fromHeight(48)),
+                              onPressed: () => context.push(Routes.sysopChat),
+                              child: Text(l10n.homeStateAskSysop),
+                            ),
+                          ],
                         ),
-                        onAdd: () => showNewSessionSheet(context, initialRepo: group.name),
-                        onOpenAgent: (agent) {
-                          ref.read(seenSummariesProvider.notifier).markSeen(agent.agentId, agent.summary?.at);
-                          openLens(context, agent);
-                        },
-                        onMergeWorktree: (w) => _mergeWorktree(context, w),
-                      ),
-                    ],
-                    if (shells.isNotEmpty || parked.isNotEmpty) ...[
-                      const SizedBox(height: 8),
-                      _SecondaryRow(
-                        shellCount: shells.length,
-                        parkedCount: parked.length,
-                        expanded: _shellsExpanded,
-                        onToggle: () => setState(() => _shellsExpanded = !_shellsExpanded),
-                        onNewShell: () => showNewSessionSheet(context, initialKind: 'shell'),
-                      ),
-                      if (_shellsExpanded) ...[
+                      if (groups.isNotEmpty) ...[
+                        const SizedBox(height: 14),
+                        _ZoneLabel(label: l10n.workspacesLabel),
+                        if (groups.any((g) => g.rows.isNotEmpty)) const HoldToPointTip(),
+                      ],
+                      for (final group in groups) ...[
+                        _RepoGroupSection(
+                          group: group,
+                          collapsed: _collapsedRepos.contains(group.name),
+                          unreadIds: unread,
+                          pointedId: home.pointed?.agentId,
+                          onToggle: () => setState(() {
+                            if (!_collapsedRepos.add(group.name)) _collapsedRepos.remove(group.name);
+                          }),
+                          onOpen: () => showRepoSheet(
+                            context,
+                            ref,
+                            group,
+                            onNewAgent: () => showNewSessionSheet(context, initialRepo: group.name),
+                          ),
+                          onAdd: () => showNewSessionSheet(context, initialRepo: group.name),
+                          onOpenAgent: (agent) {
+                            ref.read(seenSummariesProvider.notifier).markSeen(agent.agentId, agent.summary?.at);
+                            openLens(context, agent);
+                          },
+                          onMergeWorktree: (w) => _mergeWorktree(context, w),
+                        ),
+                      ],
+                      if (shells.isNotEmpty || parked.isNotEmpty) ...[
                         const SizedBox(height: 8),
-                        for (final s in shells) ...[
-                          _ShellRow(shell: s, onTap: () => openLens(context, s)),
+                        _SecondaryRow(
+                          shellCount: shells.length,
+                          parkedCount: parked.length,
+                          expanded: _shellsExpanded,
+                          onToggle: () => setState(() => _shellsExpanded = !_shellsExpanded),
+                          onNewShell: () => showNewSessionSheet(context, initialKind: 'shell'),
+                        ),
+                        if (_shellsExpanded) ...[
                           const SizedBox(height: 8),
-                        ],
-                        for (final p in parked) ...[
-                          _ParkedSessionRow(parked: p, onWake: () => _wakeParked(context, p)),
-                          const SizedBox(height: 8),
+                          for (final s in shells) ...[
+                            _ShellRow(shell: s, onTap: () => openLens(context, s)),
+                            const SizedBox(height: 8),
+                          ],
+                          for (final p in parked) ...[
+                            _ParkedSessionRow(parked: p, onWake: () => _wakeParked(context, p)),
+                            const SizedBox(height: 8),
+                          ],
                         ],
                       ],
                     ],
-                  ],
+                  ),
                 ),
               ),
             ),
@@ -1104,17 +1136,19 @@ class _ShellRow extends StatelessWidget {
   }
 }
 
-class _ParkedSessionRow extends StatelessWidget {
+/// A parked session: a tap on Wake wakes it; a swipe offers Wake (from the start edge) and Forget (from the end), and a
+/// long press its context sheet (Wake, Rename, Forget).
+class _ParkedSessionRow extends ConsumerWidget {
   const _ParkedSessionRow({required this.parked, required this.onWake});
 
   final ParkedRow parked;
   final VoidCallback onWake;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final c = SbColors.of(context);
     final l10n = context.l10n;
-    return Container(
+    final row = Container(
       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
       decoration: BoxDecoration(
         color: c.surfaceRaised,
@@ -1161,6 +1195,19 @@ class _ParkedSessionRow extends StatelessWidget {
         ],
       ),
     );
+    return ParkedSwipeActions(
+      parked: parked,
+      onWake: onWake,
+      child: Material(
+        type: MaterialType.transparency,
+        child: InkWell(
+          key: Key('home-parked-${parked.pinId}'),
+          borderRadius: BorderRadius.circular(12),
+          onLongPress: () => unawaited(showParkedActions(context, ref, parked, onWake: onWake)),
+          child: row,
+        ),
+      ),
+    );
   }
 }
 
@@ -1196,4 +1243,226 @@ class _Reaching extends StatelessWidget {
       ),
     );
   }
+}
+
+/// Home before the app knows its box (the paired boxes still being read): the shape of home in quiet, breathing
+/// blocks (the head, the sysop's card, a few agents), not a blank screen.
+class _HomeSkeleton extends StatelessWidget {
+  const _HomeSkeleton();
+
+  @override
+  Widget build(BuildContext context) {
+    final c = SbColors.of(context);
+    Widget card({required double height, required Widget child}) => Container(
+      height: height,
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        color: c.surfaceRaised,
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: c.separator),
+      ),
+      child: child,
+    );
+    Widget agent(double titleWidth) => Padding(
+      padding: const EdgeInsets.only(bottom: 8),
+      child: card(
+        height: 102,
+        child: Row(
+          children: [
+            const SbSkeleton(width: 44, height: 44, radius: 12),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(
+                mainAxisAlignment: MainAxisAlignment.center,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  SbSkeleton(width: titleWidth, height: 13),
+                  const SizedBox(height: 10),
+                  const SbSkeleton(height: 10),
+                  const SizedBox(height: 6),
+                  const SbSkeleton(width: 120, height: 10),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+    return Scaffold(
+      key: const Key('home-skeleton'),
+      body: SafeArea(
+        child: Semantics(
+          label: context.l10n.homeStateLoading,
+          liveRegion: true,
+          child: ListView(
+            physics: const NeverScrollableScrollPhysics(),
+            padding: const EdgeInsets.fromLTRB(16, 12, 16, 16),
+            children: [
+              const Row(
+                children: [
+                  SbSkeleton.circle(size: 28),
+                  SizedBox(width: 12),
+                  Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      SbSkeleton(width: 110, height: 15),
+                      SizedBox(height: 6),
+                      SbSkeleton(width: 170, height: 9),
+                    ],
+                  ),
+                ],
+              ),
+              const SizedBox(height: 20),
+              card(
+                height: 150,
+                child: const Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      children: [
+                        SbSkeleton(width: 44, height: 44, radius: 12),
+                        SizedBox(width: 12),
+                        Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            SbSkeleton(width: 90, height: 9),
+                            SizedBox(height: 8),
+                            SbSkeleton(width: 70, height: 14),
+                          ],
+                        ),
+                      ],
+                    ),
+                    SizedBox(height: 14),
+                    SbSkeleton(height: 11),
+                    SizedBox(height: 7),
+                    SbSkeleton(width: 200, height: 11),
+                  ],
+                ),
+              ),
+              const SizedBox(height: 22),
+              const Align(alignment: Alignment.centerLeft, child: SbSkeleton(width: 96, height: 9)),
+              const SizedBox(height: 14),
+              agent(150),
+              agent(110),
+              agent(170),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Home's connection banner, under the head (the Studio's `lost → stuck → back`): lost, since when and that the list
+/// is the box's last word, with the link trying again (a spinner); after 10 s, what to check and Retry; back, a green
+/// "Back online" for 2 s. A screen reader hears each change.
+class _LinkBannerView extends ConsumerWidget {
+  const _LinkBannerView({required this.banner, required this.lastLive});
+
+  final LinkBanner banner;
+  final DateTime? lastLive;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final c = SbColors.of(context);
+    final l10n = context.l10n;
+    final still = MediaQuery.disableAnimationsOf(context);
+    final Widget content = switch (banner) {
+      LinkBanner.none => const SizedBox(width: double.infinity),
+      LinkBanner.back => _bar(
+        c,
+        key: const Key('link-banner-back'),
+        tone: c.success,
+        icon: Icon(Icons.check_circle_rounded, size: 18, color: c.success),
+        text: l10n.homeStateBack,
+      ),
+      LinkBanner.lost || LinkBanner.stuck => _bar(
+        c,
+        key: Key('link-banner-${banner.name}'),
+        tone: c.warning,
+        icon: banner == LinkBanner.lost && !still
+            ? SizedBox.square(
+                dimension: 16,
+                child: CircularProgressIndicator.adaptive(
+                  strokeWidth: 2,
+                  valueColor: AlwaysStoppedAnimation(c.warning),
+                ),
+              )
+            : Icon(Icons.cloud_off_rounded, size: 18, color: c.warning),
+        text: lastLive == null ? l10n.homeStateOffline : l10n.homeStateOfflineSince(lastLive!.toLocal()),
+        hint: banner == LinkBanner.stuck ? l10n.homeStateStuck : null,
+        action: banner == LinkBanner.stuck
+            ? TextButton(
+                key: const Key('link-retry'),
+                onPressed: () {
+                  ref.read(hapticsProvider).light();
+                  unawaited(ref.read(linkBannerProvider.notifier).retry());
+                },
+                style: TextButton.styleFrom(
+                  minimumSize: const Size(64, 48),
+                  foregroundColor: c.warning,
+                  textStyle: SbTheme.sans(fontSize: 13, fontWeight: FontWeight.w700),
+                ),
+                child: Text(l10n.homeStateRetry),
+              )
+            : null,
+      ),
+    };
+    final announced = Semantics(container: true, liveRegion: banner != LinkBanner.none, child: content);
+    if (still) return announced;
+    return AnimatedSize(
+      duration: const Duration(milliseconds: 220),
+      curve: Curves.easeOutCubic,
+      alignment: Alignment.topCenter,
+      child: announced,
+    );
+  }
+
+  Widget _bar(
+    SbColors c, {
+    required Key key,
+    required Color tone,
+    required Widget icon,
+    required String text,
+    String? hint,
+    Widget? action,
+  }) => Padding(
+    key: key,
+    padding: const EdgeInsets.fromLTRB(16, 2, 16, 8),
+    child: Container(
+      constraints: const BoxConstraints(minHeight: 48),
+      padding: EdgeInsets.fromLTRB(12, 8, action == null ? 12 : 4, 8),
+      decoration: BoxDecoration(
+        color: Color.alphaBlend(tone.withValues(alpha: 0.12), c.background),
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: tone.withValues(alpha: 0.35)),
+      ),
+      child: Row(
+        children: [
+          icon,
+          const SizedBox(width: 10),
+          Expanded(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  text,
+                  style: SbTheme.sans(fontSize: 12.5, height: 17 / 12.5, fontWeight: FontWeight.w600, color: c.text),
+                ),
+                if (hint != null) ...[
+                  const SizedBox(height: 2),
+                  Text(
+                    hint,
+                    style: SbTheme.sans(fontSize: 11.5, height: 16 / 11.5, color: c.textMuted),
+                  ),
+                ],
+              ],
+            ),
+          ),
+          ?action,
+        ],
+      ),
+    ),
+  );
 }

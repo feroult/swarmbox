@@ -3192,6 +3192,48 @@
   "@feedbackHapticsNone": {
     "description": "Settings: under the haptics switch, on a device that cannot vibrate (the web)."
   },
+  "homeStateLoading": "Loading your box",
+  "@homeStateLoading": {
+    "description": "Screen reader label of home's skeleton while the app reads its paired boxes."
+  },
+  "homeStateEmptyTitle": "No sessions yet",
+  "@homeStateEmptyTitle": {
+    "description": "Home, on a box with no agents, shells or parked sessions: the empty state's title."
+  },
+  "homeStateEmptyBody": "Start an agent in one of your repositories, or tell the sysop what you want done.",
+  "@homeStateEmptyBody": {
+    "description": "Home's empty state: under the title, what to do next."
+  },
+  "homeStateAskSysop": "Ask the sysop",
+  "@homeStateAskSysop": {
+    "description": "Home's empty state: the second button, which opens the conversation with the sysop."
+  },
+  "homeStateOfflineSince": "Offline since {time} · showing what the box last said",
+  "@homeStateOfflineSince": {
+    "description": "Home's banner while the link to the box is lost; the list under it is the last state, dimmed. {time} is when the box was last seen live.",
+    "placeholders": {
+      "time": {
+        "type": "DateTime",
+        "format": "Hm"
+      }
+    }
+  },
+  "homeStateOffline": "Offline · showing what the box last said",
+  "@homeStateOffline": {
+    "description": "Home's banner while the link is lost, when the app never saw the box live."
+  },
+  "homeStateStuck": "Still trying. Check the box is running (swarmbox on the host) or your tunnel.",
+  "@homeStateStuck": {
+    "description": "Home's banner, under the offline line, once the link has been lost for 10 seconds."
+  },
+  "homeStateRetry": "Retry",
+  "@homeStateRetry": {
+    "description": "Home's offline banner: the button that makes the link try again now."
+  },
+  "homeStateBack": "Back online",
+  "@homeStateBack": {
+    "description": "Home's banner for 2 seconds after the link to the box came back."
+  },
   "notifSection": "NOTIFICATIONS",
   "@notifSection": {
     "description": "Settings: the section for local notifications and the app icon badge."
@@ -3501,6 +3543,82 @@
   "previewsPruneFailed": "Could not remove down previews",
   "@previewsPruneFailed": {
     "description": "Fallback error message when pruning down previews fails without a box message."
+  },
+  "parkAction": "Park",
+  "@parkAction": {
+    "description": "An agent's action: close its terminal and keep its conversation to wake later (a swipe button and a sheet item)."
+  },
+  "parkActionLine": "Closes the terminal and keeps the conversation to wake later.",
+  "@parkActionLine": {
+    "description": "Under Park in an agent's actions sheet: what parking does."
+  },
+  "parkConfirmTitle": "Park {title}?",
+  "@parkConfirmTitle": {
+    "description": "Title of the confirm before parking an agent that is working.",
+    "placeholders": {
+      "title": {
+        "type": "String"
+      }
+    }
+  },
+  "parkConfirmBody": "It is working: parking stops it mid-task. Its conversation is kept, to wake later.",
+  "@parkConfirmBody": {
+    "description": "Body of the confirm before parking a working agent."
+  },
+  "parkDone": "Parked {title}",
+  "@parkDone": {
+    "description": "Snackbar after an agent was parked.",
+    "placeholders": {
+      "title": {
+        "type": "String"
+      }
+    }
+  },
+  "parkUndo": "Undo",
+  "@parkUndo": {
+    "description": "Snackbar action after parking: wakes the session again."
+  },
+  "parkWake": "Wake",
+  "@parkWake": {
+    "description": "A parked session's action: open its tab again with its conversation (swipe button and sheet item)."
+  },
+  "parkRename": "Rename",
+  "@parkRename": {
+    "description": "A parked session's action: give it another name."
+  },
+  "parkRenameTitle": "Rename the parked session",
+  "@parkRenameTitle": {
+    "description": "Title of the sheet that renames a parked session."
+  },
+  "parkForget": "Forget",
+  "@parkForget": {
+    "description": "A parked session's destructive action: remove it for good (swipe button, sheet item, confirm button)."
+  },
+  "parkForgetTitle": "Forget {title}?",
+  "@parkForgetTitle": {
+    "description": "Title of the destructive confirm before forgetting a parked session.",
+    "placeholders": {
+      "title": {
+        "type": "String"
+      }
+    }
+  },
+  "parkForgetBody": "The conversation can't be woken again.",
+  "@parkForgetBody": {
+    "description": "Body of the confirm before forgetting a parked session: what is lost."
+  },
+  "parkForgot": "Forgot {title}",
+  "@parkForgot": {
+    "description": "Snackbar after a parked session was forgotten.",
+    "placeholders": {
+      "title": {
+        "type": "String"
+      }
+    }
+  },
+  "parkUnsupported": "This box can't change parked sessions.",
+  "@parkUnsupported": {
+    "description": "Under Rename and Forget of a parked session, dimmed, when the box is too old to do them."
   },
   "onboardingTryDemo": "Try the demo box",
   "@onboardingTryDemo": {
