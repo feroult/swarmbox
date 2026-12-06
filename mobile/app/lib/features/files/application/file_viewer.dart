@@ -20,7 +20,7 @@ const fileReadMore = 2 * 1024 * 1024;
 final fileDocProvider = FutureProvider.autoDispose.family<FileDoc, FileRequest>((ref, req) async {
   final link = ref.watch(boxLinkProvider);
   if (link == null) throw const FileFailure(FileProblem.unreachable);
-  return _guard(() async {
+  return guardFileRead(() async {
     final stat = await link.fileStat(req.path, cwd: req.cwd);
     if (stat.kind == FileKind.dir) throw const FileFailure(FileProblem.folder);
     final kind = _viewKind(stat);
@@ -57,7 +57,7 @@ Duration? _noRetry(int count, Object error) => null;
 final fileBytesProvider = FutureProvider.autoDispose.family<Uint8List, String>((ref, path) async {
   final link = ref.watch(boxLinkProvider);
   if (link == null) throw const FileFailure(FileProblem.unreachable);
-  return _guard(() async => (await link.fileRaw(path)).bytes);
+  return guardFileRead(() async => (await link.fileRaw(path)).bytes);
 }, retry: _noRetry);
 
 /// The pictures of [dir] in the box's order (folders first, then by name), to swipe between: their paths. Empty when
@@ -90,12 +90,13 @@ class FileSharer {
   Future<void> share(String path, String name, {Rect? origin}) async {
     final link = _ref.read(boxLinkProvider);
     if (link == null) throw const FileFailure(FileProblem.unreachable);
-    final raw = await _guard(() => link.fileRaw(path));
+    final raw = await guardFileRead(() => link.fileRaw(path));
     await _ref.read(linkActionsProvider).shareFile(raw.bytes, name: name, mime: raw.mime, origin: origin);
   }
 }
 
-Future<T> _guard<T>(Future<T> Function() read) async {
+/// Runs a read of the box's files, its failures turned into a [FileFailure].
+Future<T> guardFileRead<T>(Future<T> Function() read) async {
   try {
     return await read();
   } on FileFailure {

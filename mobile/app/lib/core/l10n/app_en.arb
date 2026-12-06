@@ -2359,5 +2359,102 @@
   "agentRenameHint": "Tab name",
   "@agentRenameHint": {
     "description": "The rename field's hint when empty."
+  },
+  "folderHome": "Home",
+  "@folderHome": {
+    "description": "The home folder's name in the folder browser's title and breadcrumbs."
+  },
+  "folderItems": "{count, plural, =0{empty} =1{1 item} other{{count} items}}",
+  "@folderItems": {
+    "description": "Beside a folder's name: how many entries it shows.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "folderShowGrid": "Show as grid",
+  "@folderShowGrid": {
+    "description": "The folder browser's layout button, while it shows rows."
+  },
+  "folderShowList": "Show as list",
+  "@folderShowList": {
+    "description": "The folder browser's layout button, while it shows tiles."
+  },
+  "folderSortBy": "Sort by",
+  "@folderSortBy": {
+    "description": "Read by screen readers for the folder browser's order control."
+  },
+  "folderSortName": "Name",
+  "@folderSortName": {
+    "description": "A folder's entries ordered by name."
+  },
+  "folderSortDate": "Date",
+  "@folderSortDate": {
+    "description": "A folder's entries ordered by date changed, newest first."
+  },
+  "folderHidden": "Hidden files",
+  "@folderHidden": {
+    "description": "The toggle that shows or hides dot files (.env, .github) in the folder browser."
+  },
+  "folderShowHidden": "Show hidden files",
+  "@folderShowHidden": {
+    "description": "The button of a folder that holds only hidden files."
+  },
+  "folderEmpty": "This folder is empty",
+  "@folderEmpty": {
+    "description": "In place of the entries of an empty folder."
+  },
+  "folderOnlyHidden": "Only hidden files here",
+  "@folderOnlyHidden": {
+    "description": "In place of the entries of a folder whose entries are all hidden."
+  },
+  "folderActions": "Actions",
+  "@folderActions": {
+    "description": "Read by screen readers: what a long press on a folder entry does."
+  },
+  "folderTruncated": "Showing the first {count}",
+  "@folderTruncated": {
+    "description": "Under a folder's entries when the box listed only the first ones.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "folderOmitted": "{count} more not listed",
+  "@folderOmitted": {
+    "description": "After folderTruncated: how many entries were left out.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "folderOmittedAtLeast": "more than {count} not listed",
+  "@folderOmittedAtLeast": {
+    "description": "After folderTruncated, when the box stopped counting.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "folderProblem": "{problem, select, notFound{This folder is not there anymore} outsideRoot{This folder is outside the folders the box shares} restricted{The box never shows this folder} unsupported{This box does not show files yet} unreachable{The box cannot be reached} other{The folder could not be read}}",
+  "@folderProblem": {
+    "description": "In place of a folder's entries when they could not be read.",
+    "placeholders": {
+      "problem": {
+        "type": "String"
+      }
+    }
+  },
+  "folderLoading": "Loading the folder",
+  "@folderLoading": {
+    "description": "Read by screen readers while the folder's placeholder shows."
+  },
+  "lensFiles": "Files",
+  "@lensFiles": {
+    "description": "The agent actions entry (Lens and home long press) that opens the agent's folder in the folder browser."
   }
 }

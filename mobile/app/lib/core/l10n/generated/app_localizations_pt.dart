@@ -1900,4 +1900,83 @@ class AppLocalizationsPt extends AppLocalizations {
 
   @override
   String get agentRenameHint => 'Nome da aba';
+
+  @override
+  String get folderHome => 'Início';
+
+  @override
+  String folderItems(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count itens',
+      one: '1 item',
+      zero: 'vazia',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get folderShowGrid => 'Mostrar em grade';
+
+  @override
+  String get folderShowList => 'Mostrar em lista';
+
+  @override
+  String get folderSortBy => 'Ordenar por';
+
+  @override
+  String get folderSortName => 'Nome';
+
+  @override
+  String get folderSortDate => 'Data';
+
+  @override
+  String get folderHidden => 'Arquivos ocultos';
+
+  @override
+  String get folderShowHidden => 'Mostrar arquivos ocultos';
+
+  @override
+  String get folderEmpty => 'Esta pasta está vazia';
+
+  @override
+  String get folderOnlyHidden => 'Só há arquivos ocultos aqui';
+
+  @override
+  String get folderActions => 'Ações';
+
+  @override
+  String folderTruncated(int count) {
+    return 'Mostrando os primeiros $count';
+  }
+
+  @override
+  String folderOmitted(int count) {
+    return 'mais $count não listados';
+  }
+
+  @override
+  String folderOmittedAtLeast(int count) {
+    return 'mais de $count não listados';
+  }
+
+  @override
+  String folderProblem(String problem) {
+    String _temp0 = intl.Intl.selectLogic(problem, {
+      'notFound': 'Esta pasta não existe mais',
+      'outsideRoot': 'Esta pasta está fora das pastas que a box compartilha',
+      'restricted': 'A box nunca mostra esta pasta',
+      'unsupported': 'Esta box ainda não mostra arquivos',
+      'unreachable': 'Não foi possível alcançar a box',
+      'other': 'Não foi possível ler a pasta',
+    });
+    return '$_temp0';
+  }
+
+  @override
+  String get folderLoading => 'Carregando a pasta';
+
+  @override
+  String get lensFiles => 'Arquivos';
 }

@@ -266,7 +266,7 @@ async function capabilities(snapshot, m) {
   out.push('dialogs');
   out.push('briefing');
   out.push('push.relay');
-  out.push('files', 'previews', 'usage');
+  out.push('files', 'previews', 'usage', 'previews.manage', 'agents.park');
   try {
     if (await m.voiceUp()) {
       out.push('voice.box_stt');

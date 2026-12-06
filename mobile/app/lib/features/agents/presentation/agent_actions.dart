@@ -26,7 +26,7 @@ void togglePoint(WidgetRef ref, AgentCard agent, {String? pointedId}) =>
     ref.read(pointedAgentProvider.notifier).toggle(agent.agentId, current: pointedId);
 
 /// What can be done to an agent, in the order its context sheet offers them (Close, destructive, last).
-enum AgentAction { point, open, rename, interrupt, copyPath, copyBranch, sharePath, close }
+enum AgentAction { point, open, rename, interrupt, files, copyPath, copyBranch, sharePath, close }
 
 void _say(ScaffoldMessengerState? messenger, String text) => messenger
   ?..hideCurrentSnackBar()
@@ -43,6 +43,7 @@ List<_Entry> _entries(
   required AgentFacts? facts,
   String? pointedId,
   required bool inLens,
+  bool files = false,
 }) {
   final l10n = context.l10n;
   final why = unable == null ? null : context.unableWords(unable);
@@ -58,6 +59,8 @@ List<_Entry> _entries(
     (action: AgentAction.rename, label: l10n.agentActionRename, icon: Icons.edit_rounded, unable: why),
     (action: AgentAction.interrupt, label: l10n.agentActionInterrupt, icon: Icons.pan_tool_rounded, unable: why),
     if (facts != null) ...[
+      // Its folder in the folder browser (M20), when the box serves its files.
+      if (files) (action: AgentAction.files, label: l10n.lensFiles, icon: Icons.folder_open_rounded, unable: null),
       (action: AgentAction.copyPath, label: l10n.linkCopyPath, icon: Icons.content_copy_rounded, unable: null),
       if (facts.branch != null)
         (
@@ -78,7 +81,7 @@ List<_Entry> _entries(
 }
 
 /// The actions on [agent] (§0.5: a long press opens a context sheet): a haptic, then a sheet titled with its sprite
-/// and name: Point the sysop, Open (not from its own Lens, [inLens]), Rename, Interrupt, Copy path, Copy branch, Share
+/// and name: Point the sysop, Open (not from its own Lens, [inLens]), Rename, Interrupt, Files, Copy path, Copy branch, Share
 /// path, and Close, destructive, last. What needs the box says why it cannot be used now. With an [anchor] on a wide
 /// screen (a tablet), an anchored menu at it instead.
 Future<void> showAgentActions(
@@ -106,6 +109,7 @@ Future<void> showAgentActions(
             facts: ref.watch(agentFactsProvider(agent.agentId)),
             pointedId: pointedId,
             inLens: inLens,
+            files: ref.watch(canViewFilesProvider),
           ),
         ),
       ),
@@ -132,6 +136,7 @@ Future<AgentAction?> _showMenu(
     facts: ref.read(agentFactsProvider(agent.agentId)),
     pointedId: pointedId,
     inLens: inLens,
+    files: ref.read(canViewFilesProvider),
   );
   return showMenu<AgentAction>(
     context: context,
@@ -174,6 +179,9 @@ Future<void> runAgentAction(
       if (failed != null && context.mounted) _say(messenger, context.failureWords(failed.kind));
     case AgentAction.interrupt:
       await interruptAgent(context, ref, agent);
+    case AgentAction.files:
+      if (facts == null) return;
+      unawaited(context.push(Routes.filesBrowseAt(facts.cwd, agentId: agent.agentId)));
     case AgentAction.copyPath || AgentAction.copyBranch:
       final text = action == AgentAction.copyPath ? facts?.cwd : facts?.branch;
       if (text == null) return;
