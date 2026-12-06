@@ -2177,4 +2177,97 @@ class AppLocalizationsPt extends AppLocalizations {
 
   @override
   String get feedbackHapticsNone => 'Este dispositivo não vibra.';
+
+  @override
+  String get previewsDetectedNoteManage =>
+      'Servidores escutando num repositório da box. Deslize para a direita ou toque em um para compartilhar.';
+
+  @override
+  String get previewsShareServer => 'Compartilhar como preview';
+
+  @override
+  String get previewsStopSharing => 'Parar de compartilhar';
+
+  @override
+  String previewsStopConfirmTitle(String name) {
+    return 'Parar de compartilhar $name?';
+  }
+
+  @override
+  String previewsStopConfirmBody(int port) {
+    return ':$port deixa de ser acessível no endereço público. O servidor continua rodando.';
+  }
+
+  @override
+  String previewsSharedDone(int port) {
+    return 'A porta $port agora está compartilhada.';
+  }
+
+  @override
+  String previewsStoppedDone(int port) {
+    return 'Compartilhamento parado em :$port';
+  }
+
+  @override
+  String get previewsUndo => 'Desfazer';
+
+  @override
+  String previewsRemoveDownButton(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'Remover $count previews fora do ar',
+      one: 'Remover 1 preview fora do ar',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String previewsPruneConfirmTitle(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'Remover $count previews fora do ar?',
+      one: 'Remover 1 preview fora do ar?',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String previewsPruneConfirmBody(String list) {
+    return 'Parar de compartilhar portas em que nada escuta mais:\n\n$list';
+  }
+
+  @override
+  String get previewsPruneConfirmAction => 'Remover';
+
+  @override
+  String previewsPrunedDone(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count previews fora do ar removidas',
+      one: '1 preview fora do ar removida',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get previewsUnableNoCapability => 'Atualize a box para gerenciar previews aqui';
+
+  @override
+  String get previewsUnableNotLive => 'Aguardando a conexão com a box';
+
+  @override
+  String previewsShareFailed(int port) {
+    return 'Não foi possível compartilhar :$port';
+  }
+
+  @override
+  String previewsStopFailed(int port) {
+    return 'Não foi possível parar de compartilhar :$port';
+  }
+
+  @override
+  String get previewsPruneFailed => 'Não foi possível remover as previews fora do ar';
 }

@@ -72,15 +72,19 @@ class _PreviewsScreenState extends ConsumerState<PreviewsScreen> {
   }
 }
 
-class _List extends StatelessWidget {
+class _List extends ConsumerWidget {
   const _List({required this.state});
 
   final PreviewsState state;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final l10n = context.l10n;
     final sections = state.sections ?? const PreviewSections();
+    final hasManageCap = ref.watch(previewsHasManageCapabilityProvider);
+    final manageUnable = ref.watch(previewsManageUnableProvider);
+    final canManage = manageUnable == null;
+    final down = sections.downShared;
     // A readable column on a tablet: at most 680 wide, centred.
     final side = ((MediaQuery.sizeOf(context).width - 680) / 2).clamp(0.0, double.infinity);
     return ListView(
@@ -94,12 +98,23 @@ class _List extends StatelessWidget {
         else ...[
           if (sections.shared.isNotEmpty) ...[
             SetHead(l10n.previewsShared, first: !state.failed),
-            SetGroup(children: [for (final r in sections.shared) _Row(r, arriving: state.fresh.contains(r.port))]),
+            SetGroup(
+              children: [
+                for (final r in sections.shared) _Row(r, arriving: state.fresh.contains(r.port), canManage: canManage),
+              ],
+            ),
+            if (hasManageCap && down.isNotEmpty)
+              _PruneFooter(down: down, enabled: canManage, unable: manageUnableWords(context, manageUnable)),
           ],
           if (sections.detected.isNotEmpty) ...[
             SetHead(l10n.previewsDetected, first: !state.failed && sections.shared.isEmpty),
-            SetGroup(children: [for (final r in sections.detected) _Row(r, arriving: state.fresh.contains(r.port))]),
-            _Note(l10n.previewsDetectedNote),
+            SetGroup(
+              children: [
+                for (final r in sections.detected)
+                  _Row(r, arriving: state.fresh.contains(r.port), canManage: canManage),
+              ],
+            ),
+            _Note(hasManageCap ? l10n.previewsDetectedNoteManage : l10n.previewsDetectedNote),
           ],
         ],
       ],
@@ -107,12 +122,59 @@ class _List extends StatelessWidget {
   }
 }
 
+/// Section footer under Shared when one or more shared previews are down: opens the prune confirm.
+class _PruneFooter extends StatelessWidget {
+  const _PruneFooter({required this.down, required this.enabled, this.unable});
+
+  final List<PreviewRow> down;
+  final bool enabled;
+  final String? unable;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = SbColors.of(context);
+    final l10n = context.l10n;
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          TextButton.icon(
+            key: const Key('previews-prune'),
+            onPressed: enabled ? () => unawaited(pruneDownPreviews(context, down)) : null,
+            style: TextButton.styleFrom(
+              foregroundColor: c.danger,
+              disabledForegroundColor: c.textDim,
+              minimumSize: const Size(48, 48),
+              padding: const EdgeInsets.symmetric(horizontal: 14),
+            ),
+            icon: const Icon(Icons.delete_sweep_rounded, size: 18),
+            label: Text(
+              l10n.previewsRemoveDownButton(down.length),
+              style: SbTheme.sans(fontSize: 14, height: 20 / 14, fontWeight: FontWeight.w500),
+            ),
+          ),
+          if (unable != null)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(14, 0, 14, 0),
+              child: Text(
+                unable!,
+                style: SbTheme.mono(fontSize: 11, height: 16 / 11, color: c.textDim),
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+}
+
 /// One dev server: its state's icon, its name and port, then its state's word and latency, then where it runs.
 class _Row extends StatelessWidget {
-  _Row(this.row, {required this.arriving}) : super(key: ValueKey('preview-${row.port}'));
+  _Row(this.row, {required this.arriving, required this.canManage}) : super(key: ValueKey('preview-${row.port}'));
 
   final PreviewRow row;
   final bool arriving;
+  final bool canManage;
 
   @override
   Widget build(BuildContext context) {
@@ -122,25 +184,48 @@ class _Row extends StatelessWidget {
     final word = previewStateWord(context, row.health);
     final where = [?row.repoName, ?row.branch, if (row.isWorktree) l10n.previewsWorktree].join(' · ');
     final link = row.link;
-    final actions = <SwipeAction>[
-      if (row.shared && link != null) ...[
+    final leading = <SwipeAction>[
+      if (!row.shared && canManage)
         SwipeAction(
-          key: Key('preview-${row.port}-share'),
+          key: Key('preview-${row.port}-share-server'),
           label: l10n.previewsShare,
-          icon: shareIcon(context),
-          onTap: (ctx) => sharePreviewText(ctx, link, anchor: anchorOf(ctx)),
+          semanticLabel: l10n.previewsShareServer,
+          icon: Icons.public_rounded,
+          color: c.accent,
+          onTap: (ctx) => unawaited(shareDetectedPreview(ctx, row, haptic: false)),
         ),
-        SwipeAction(
-          key: Key('preview-${row.port}-copy'),
-          label: l10n.previewsCopy,
-          icon: Icons.content_copy_rounded,
-          color: c.textMuted,
-          onTap: (ctx) => unawaited(copyPreviewText(ctx, link)),
-        ),
-      ] else if (!row.shared)
+    ];
+    final trailing = <SwipeAction>[
+      if (row.shared) ...[
+        if (link != null) ...[
+          SwipeAction(
+            key: Key('preview-${row.port}-share'),
+            label: l10n.previewsShare,
+            icon: shareIcon(context),
+            onTap: (ctx) => sharePreviewText(ctx, link, anchor: anchorOf(ctx)),
+          ),
+          SwipeAction(
+            key: Key('preview-${row.port}-copy'),
+            label: l10n.previewsCopy,
+            semanticLabel: l10n.previewsCopyLink,
+            icon: Icons.content_copy_rounded,
+            color: c.textMuted,
+            onTap: (ctx) => unawaited(copyPreviewText(ctx, link)),
+          ),
+        ],
+        if (canManage)
+          SwipeAction(
+            key: Key('preview-${row.port}-stop'),
+            label: l10n.previewsStopSharing,
+            icon: Icons.link_off_rounded,
+            color: c.danger,
+            onTap: (ctx) => unawaited(stopSharingPreview(ctx, row)),
+          ),
+      ] else
         SwipeAction(
           key: Key('preview-${row.port}-copy-command'),
           label: l10n.previewsCopy,
+          semanticLabel: l10n.previewsCopyCommand,
           icon: Icons.content_copy_rounded,
           color: c.textMuted,
           onTap: (ctx) => unawaited(copyPreviewText(ctx, row.shareCommand)),
@@ -250,7 +335,13 @@ class _Row extends StatelessWidget {
     );
     return _Arrive(
       arriving: arriving,
-      child: SwipeRow(actions: actions, child: tile),
+      child: SwipeRow(
+        leading: leading,
+        trailing: trailing,
+        fullSwipeLeading: leading.isNotEmpty,
+        fullSwipeTrailing: row.shared && canManage,
+        child: tile,
+      ),
     );
   }
 }

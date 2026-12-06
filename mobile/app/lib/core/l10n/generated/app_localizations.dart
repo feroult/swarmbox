@@ -3085,6 +3085,114 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'This device has no haptics.'**
   String get feedbackHapticsNone;
+
+  /// Under the Detected section when the box supports managing previews: how to share a server.
+  ///
+  /// In en, this message translates to:
+  /// **'Servers listening in a repository of the box. Swipe right or tap one to share it.'**
+  String get previewsDetectedNoteManage;
+
+  /// Action on a detected server: shares its port as a preview with a public address.
+  ///
+  /// In en, this message translates to:
+  /// **'Share as a preview'**
+  String get previewsShareServer;
+
+  /// Destructive action on a shared preview: stops sharing its port.
+  ///
+  /// In en, this message translates to:
+  /// **'Stop sharing'**
+  String get previewsStopSharing;
+
+  /// Title of the confirm dialog before stopping a live shared preview.
+  ///
+  /// In en, this message translates to:
+  /// **'Stop sharing {name}?'**
+  String previewsStopConfirmTitle(String name);
+
+  /// Body of the confirm dialog before stopping a live shared preview.
+  ///
+  /// In en, this message translates to:
+  /// **':{port} stops being reachable at its public address. Its server keeps running.'**
+  String previewsStopConfirmBody(int port);
+
+  /// Snackbar after sharing a detected port as a preview.
+  ///
+  /// In en, this message translates to:
+  /// **'Port {port} is now shared.'**
+  String previewsSharedDone(int port);
+
+  /// Snackbar after removing a down preview (paired with Undo).
+  ///
+  /// In en, this message translates to:
+  /// **'Stopped sharing :{port}'**
+  String previewsStoppedDone(int port);
+
+  /// Snackbar action to re-share a down preview that was just removed.
+  ///
+  /// In en, this message translates to:
+  /// **'Undo'**
+  String get previewsUndo;
+
+  /// Footer button under Shared previews when one or more shared previews are down.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{Remove 1 down preview} other{Remove {count} down previews}}'**
+  String previewsRemoveDownButton(int count);
+
+  /// Title of the confirm dialog before pruning down previews.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{Remove 1 down preview?} other{Remove {count} down previews?}}'**
+  String previewsPruneConfirmTitle(int count);
+
+  /// Body of the prune confirm dialog listing the down previews' names and ports.
+  ///
+  /// In en, this message translates to:
+  /// **'Stop sharing ports nothing listens on anymore:\n\n{list}'**
+  String previewsPruneConfirmBody(String list);
+
+  /// Destructive confirm button for pruning down previews.
+  ///
+  /// In en, this message translates to:
+  /// **'Remove'**
+  String get previewsPruneConfirmAction;
+
+  /// Snackbar after pruning down previews.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{Removed 1 down preview} other{Removed {count} down previews}}'**
+  String previewsPrunedDone(int count);
+
+  /// Reason under a disabled preview write when the box lacks previews.manage.
+  ///
+  /// In en, this message translates to:
+  /// **'Update the box to manage previews here'**
+  String get previewsUnableNoCapability;
+
+  /// Reason under a disabled preview write when the link to the box is not live.
+  ///
+  /// In en, this message translates to:
+  /// **'Waiting for the box connection'**
+  String get previewsUnableNotLive;
+
+  /// Fallback error message when sharing a port fails without a box message.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not share :{port}'**
+  String previewsShareFailed(int port);
+
+  /// Fallback error message when stopping a preview fails without a box message.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not stop sharing :{port}'**
+  String previewsStopFailed(int port);
+
+  /// Fallback error message when pruning down previews fails without a box message.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not remove down previews'**
+  String get previewsPruneFailed;
 }
 
 class _AppLocalizationsDelegate extends LocalizationsDelegate<AppLocalizations> {

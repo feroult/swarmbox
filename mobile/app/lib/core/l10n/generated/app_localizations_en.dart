@@ -2156,4 +2156,97 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get feedbackHapticsNone => 'This device has no haptics.';
+
+  @override
+  String get previewsDetectedNoteManage =>
+      'Servers listening in a repository of the box. Swipe right or tap one to share it.';
+
+  @override
+  String get previewsShareServer => 'Share as a preview';
+
+  @override
+  String get previewsStopSharing => 'Stop sharing';
+
+  @override
+  String previewsStopConfirmTitle(String name) {
+    return 'Stop sharing $name?';
+  }
+
+  @override
+  String previewsStopConfirmBody(int port) {
+    return ':$port stops being reachable at its public address. Its server keeps running.';
+  }
+
+  @override
+  String previewsSharedDone(int port) {
+    return 'Port $port is now shared.';
+  }
+
+  @override
+  String previewsStoppedDone(int port) {
+    return 'Stopped sharing :$port';
+  }
+
+  @override
+  String get previewsUndo => 'Undo';
+
+  @override
+  String previewsRemoveDownButton(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'Remove $count down previews',
+      one: 'Remove 1 down preview',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String previewsPruneConfirmTitle(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'Remove $count down previews?',
+      one: 'Remove 1 down preview?',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String previewsPruneConfirmBody(String list) {
+    return 'Stop sharing ports nothing listens on anymore:\n\n$list';
+  }
+
+  @override
+  String get previewsPruneConfirmAction => 'Remove';
+
+  @override
+  String previewsPrunedDone(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'Removed $count down previews',
+      one: 'Removed 1 down preview',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get previewsUnableNoCapability => 'Update the box to manage previews here';
+
+  @override
+  String get previewsUnableNotLive => 'Waiting for the box connection';
+
+  @override
+  String previewsShareFailed(int port) {
+    return 'Could not share :$port';
+  }
+
+  @override
+  String previewsStopFailed(int port) {
+    return 'Could not stop sharing :$port';
+  }
+
+  @override
+  String get previewsPruneFailed => 'Could not remove down previews';
 }
