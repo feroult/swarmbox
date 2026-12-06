@@ -2691,5 +2691,152 @@
         "type": "String"
       }
     }
+  },
+  "terminalKeyCtrlD": "Ctrl+D",
+  "@terminalKeyCtrlD": {
+    "description": "Screen reader label for the ^D key on the terminal accessory bar."
+  },
+  "terminalKeyCtrlZ": "Ctrl+Z",
+  "@terminalKeyCtrlZ": {
+    "description": "Screen reader label for the ^Z key on the terminal accessory bar."
+  },
+  "terminalKeyCtrlL": "Ctrl+L",
+  "@terminalKeyCtrlL": {
+    "description": "Screen reader label for the ^L key on the terminal accessory bar."
+  },
+  "terminalKeyCtrlR": "Ctrl+R",
+  "@terminalKeyCtrlR": {
+    "description": "Screen reader label for the ^R key on the terminal accessory bar."
+  },
+  "terminalKeyCtrlA": "Ctrl+A",
+  "@terminalKeyCtrlA": {
+    "description": "Screen reader label for the ^A key on the terminal accessory bar."
+  },
+  "terminalKeyCtrlE": "Ctrl+E",
+  "@terminalKeyCtrlE": {
+    "description": "Screen reader label for the ^E key on the terminal accessory bar."
+  },
+  "terminalKeyShiftTab": "Shift+Tab",
+  "@terminalKeyShiftTab": {
+    "description": "Screen reader label for the Shift+Tab key on the terminal accessory bar."
+  },
+  "terminalKeyHome": "Home",
+  "@terminalKeyHome": {
+    "description": "Label and screen reader name for the Home key on the terminal accessory bar."
+  },
+  "terminalKeyEnd": "End",
+  "@terminalKeyEnd": {
+    "description": "Label and screen reader name for the End key on the terminal accessory bar."
+  },
+  "terminalKeyPgUp": "Page Up",
+  "@terminalKeyPgUp": {
+    "description": "Screen reader label for the PgUp key on the terminal accessory bar."
+  },
+  "terminalKeyPgDn": "Page Down",
+  "@terminalKeyPgDn": {
+    "description": "Screen reader label for the PgDn key on the terminal accessory bar."
+  },
+  "terminalKeyPipe": "Pipe",
+  "@terminalKeyPipe": {
+    "description": "Screen reader label for the | symbol key on the terminal accessory bar."
+  },
+  "terminalKeyTilde": "Tilde",
+  "@terminalKeyTilde": {
+    "description": "Screen reader label for the ~ symbol key on the terminal accessory bar."
+  },
+  "terminalKeySlash": "Slash",
+  "@terminalKeySlash": {
+    "description": "Screen reader label for the / symbol key on the terminal accessory bar."
+  },
+  "terminalKeyHyphen": "Hyphen",
+  "@terminalKeyHyphen": {
+    "description": "Screen reader label for the - symbol key on the terminal accessory bar."
+  },
+  "terminalKeyUnderscore": "Underscore",
+  "@terminalKeyUnderscore": {
+    "description": "Screen reader label for the _ symbol key on the terminal accessory bar."
+  },
+  "terminalKeyBacktick": "Backtick",
+  "@terminalKeyBacktick": {
+    "description": "Screen reader label for the ` symbol key on the terminal accessory bar."
+  },
+  "terminalKeyPage": "Keys page {page} of {total}",
+  "@terminalKeyPage": {
+    "description": "Screen reader label for a page indicator dot of the terminal accessory bar.",
+    "placeholders": {
+      "page": {
+        "type": "int"
+      },
+      "total": {
+        "type": "int"
+      }
+    }
+  },
+  "terminalPaste": "Paste",
+  "@terminalPaste": {
+    "description": "Action in the terminal context menu and key bar that pastes the clipboard."
+  },
+  "terminalCopyScreen": "Copy screen",
+  "@terminalCopyScreen": {
+    "description": "Action in the terminal long-press context menu that copies the visible screen with wrapped lines rejoined."
+  },
+  "terminalScreenCopied": "Screen copied",
+  "@terminalScreenCopied": {
+    "description": "Confirmation shown after Copy screen writes to the clipboard."
+  },
+  "terminalClipboardEmpty": "Clipboard is empty",
+  "@terminalClipboardEmpty": {
+    "description": "Notice shown when Paste is tapped and the clipboard has no text."
+  },
+  "terminalPasteTitle": "{count, plural, =1{Paste 1 line?} other{Paste {count} lines?}}",
+  "@terminalPasteTitle": {
+    "description": "Heading of the confirmation sheet shown before pasting multiple lines into the terminal.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "terminalPasteNote": "Each line runs as if you pressed Enter in this terminal.",
+  "@terminalPasteNote": {
+    "description": "Short explanation inside the multi-line paste confirmation sheet."
+  },
+  "terminalPasteConfirm": "Paste",
+  "@terminalPasteConfirm": {
+    "description": "Confirm button of the multi-line paste confirmation sheet."
+  },
+  "terminalFontSize": "{size} pt",
+  "@terminalFontSize": {
+    "description": "Transient badge shown over the terminal while pinching to change its font size.",
+    "placeholders": {
+      "size": {
+        "type": "int"
+      }
+    }
+  },
+  "terminalFontSizeReset": "Default · {size} pt",
+  "@terminalFontSizeReset": {
+    "description": "Transient badge shown when a two-finger double-tap resets the terminal font size.",
+    "placeholders": {
+      "size": {
+        "type": "int"
+      }
+    }
+  },
+  "terminalCwdTitle": "Working folder",
+  "@terminalCwdTitle": {
+    "description": "Heading of the sheet opened by tapping the truncated folder path in the terminal head."
+  },
+  "terminalCwdCopy": "Copy path",
+  "@terminalCwdCopy": {
+    "description": "Action in the terminal working-folder sheet that copies the full path."
+  },
+  "terminalCwdCopied": "Path copied",
+  "@terminalCwdCopied": {
+    "description": "Confirmation shown after copying the terminal working folder path."
+  },
+  "terminalCwdBrowse": "Browse files",
+  "@terminalCwdBrowse": {
+    "description": "Action in the terminal working-folder sheet that opens the folder in the file browser."
   }
 }
