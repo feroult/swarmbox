@@ -17,6 +17,7 @@ import { isoTime, mobileSnapshot, mobileTheme } from './mobile-dto.mjs';
 import { createVoiceProbe, handleMobileCommand, voiceAddress } from './mobile-commands.mjs';
 import { createJournal } from './mobile-journal.mjs';
 import { handleMobileReads } from './mobile-reads.mjs';
+import { mobileSysopSettings } from './mobile-sysop.mjs';
 import { createMobileStore } from './mobile-store.mjs';
 import { readLanguagePrefs } from './agent-language.mjs';
 import { DEFAULT_THEME, readSavedTheme } from './themes.mjs';
@@ -269,6 +270,7 @@ async function capabilities(snapshot, m) {
   out.push('push.relay');
   out.push('files', 'previews', 'usage', 'previews.manage', 'agents.park');
   out.push('box.settings');
+  out.push('box.admin'); // jobs, restart, stacks, packages, addons, local models (1.14): scope box.admin, step-up always
   try {
     if (await m.voiceUp()) {
       out.push('voice.box_stt');
@@ -310,6 +312,7 @@ export async function handleMobileRoutes(req, res, url, pathname, ctx) {
           head_seq: m.head(),
           capabilities: await capabilities(snapshot, m),
           min_app_version: MIN_APP_VERSION,
+          ...(snapshot.sysop ? { sysop: mobileSysopSettings() } : {}), // its settings and what the box offers (1.14)
           ui_language: readLanguagePrefs().ui,
           theme: mobileTheme(readSavedTheme()) || DEFAULT_THEME, // the Studio's and the cockpit's family (1.12)
           deprecations: DEPRECATIONS,

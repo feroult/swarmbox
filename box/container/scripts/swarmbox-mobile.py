@@ -3,10 +3,13 @@
 
   swarmbox-mobile devices [--json] the paired phones
   swarmbox-mobile revoke DEVICE    unpair one: its tokens stop at its next call
+  swarmbox-mobile admin allow [MINUTES]   the next phone paired in MINUTES (default 10) may administer the box
+  swarmbox-mobile admin DEVICE on|off     give a paired phone the box's administration, or take it back
 
 A phone pairs without a code (m-v1 1.8): in the app, Connect to a box and type the box's address (its web.<domain> name
 behind the tunnel). The state is in <state>/mobile/ (0700): box.json (the box's id) and devices.json (the paired phones and
-their public keys); the gateway reads the same files. /m/v1 is off with mobile.enabled=0 (SWARMBOX_MOBILE_ENABLED=0).
+their public keys); the gateway reads the same files. The box's administration (box.admin: jobs, restart, stacks, packages,
+addons, local models) is never a phone's by default: the owner allows it here, and the app asks for step-up at each use. /m/v1 is off with mobile.enabled=0 (SWARMBOX_MOBILE_ENABLED=0).
 
 Exit codes: 0 ok; 1 refused (mobile is off, no such device); 2 usage.
 """
@@ -156,6 +159,35 @@ def revoke(device_id):
     return 0
 
 
+ADMIN_SCOPE = "box.admin"
+ADMIN_PAIRING = "admin-pairing.json"
+
+
+def admin_allow(minutes):
+    """Opens the admin pairing: the next phone paired before it ends gets box.admin (the gateway closes it then)."""
+    until = _now() + datetime.timedelta(minutes=minutes)
+    with _locked():
+        _write(ADMIN_PAIRING, {"until": _iso(until)})
+    print(f"The next phone paired before {_iso(until)} may administer the box (with step-up at each use).")
+    return 0
+
+
+def admin_set(device_id, on):
+    with _locked():
+        found = _devices()
+        if not any(d.get("device_id") == device_id for d in _paired(found)):
+            print(f"swarmbox-mobile: no paired device {_shown(device_id)}", file=sys.stderr)
+            return 1
+        for d in found:
+            if isinstance(d, dict) and d.get("device_id") == device_id and not d.get("revoked"):
+                scopes = [x for x in (d.get("scopes") or []) if isinstance(x, str) and x != ADMIN_SCOPE]
+                d["scopes"] = scopes + [ADMIN_SCOPE] if on else scopes
+        data = _read("devices.json", {})
+        _write("devices.json", dict(data if isinstance(data, dict) else {}, schema=1, devices=found))
+    print(f"{device_id} {'may administer the box now' if on else 'no longer administers the box'}.")
+    return 0
+
+
 COMMANDS = __doc__.split("\n\n")[1]
 
 
@@ -172,7 +204,7 @@ def main(argv):
     if argv[0] in ("-h", "--help", "help"):
         print(__doc__)
         return 0
-    if argv[1:2] in (["-h"], ["--help"]) and argv[0] in ("devices", "revoke"):
+    if argv[1:2] in (["-h"], ["--help"]) and argv[0] in ("devices", "revoke", "admin"):
         print("\n".join(line for line in COMMANDS.splitlines() if line.split()[1] == argv[0]))
         return 0
     if os.environ.get("SWARMBOX_MOBILE_ENABLED", "1") == "0":
@@ -189,6 +221,15 @@ def main(argv):
         return devices(as_json)
     if cmd == "revoke" and len(rest) == 1:
         return revoke(rest[0])
+    if cmd == "admin" and rest[:1] == ["allow"] and len(rest) <= 2:
+        minutes = rest[1] if len(rest) == 2 else "10"
+        if not minutes.isdigit() or not 1 <= int(minutes) <= 60:
+            return _usage("admin allow: MINUTES is a whole number from 1 to 60")
+        return admin_allow(int(minutes))
+    if cmd == "admin" and len(rest) == 2 and rest[1] in ("on", "off"):
+        return admin_set(rest[0], rest[1] == "on")
+    if cmd == "admin":
+        return _usage("admin: allow [MINUTES], or DEVICE on|off")
     if cmd == "devices":
         return _usage("devices: unexpected argument '%s'" % rest[0])
     if cmd == "revoke":
