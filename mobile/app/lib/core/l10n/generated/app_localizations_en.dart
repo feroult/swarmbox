@@ -177,6 +177,8 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String lensState(String status) {
     String _temp0 = intl.Intl.selectLogic(status, {
+      'starting': 'Starting',
+      'stuck': 'Stuck?',
       'working': 'Working',
       'blocked': 'Blocked',
       'done': 'Done',
@@ -2145,6 +2147,113 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
+  String get terminalKeyCtrlD => 'Ctrl+D';
+
+  @override
+  String get terminalKeyCtrlZ => 'Ctrl+Z';
+
+  @override
+  String get terminalKeyCtrlL => 'Ctrl+L';
+
+  @override
+  String get terminalKeyCtrlR => 'Ctrl+R';
+
+  @override
+  String get terminalKeyCtrlA => 'Ctrl+A';
+
+  @override
+  String get terminalKeyCtrlE => 'Ctrl+E';
+
+  @override
+  String get terminalKeyShiftTab => 'Shift+Tab';
+
+  @override
+  String get terminalKeyHome => 'Home';
+
+  @override
+  String get terminalKeyEnd => 'End';
+
+  @override
+  String get terminalKeyPgUp => 'Page Up';
+
+  @override
+  String get terminalKeyPgDn => 'Page Down';
+
+  @override
+  String get terminalKeyPipe => 'Pipe';
+
+  @override
+  String get terminalKeyTilde => 'Tilde';
+
+  @override
+  String get terminalKeySlash => 'Slash';
+
+  @override
+  String get terminalKeyHyphen => 'Hyphen';
+
+  @override
+  String get terminalKeyUnderscore => 'Underscore';
+
+  @override
+  String get terminalKeyBacktick => 'Backtick';
+
+  @override
+  String terminalKeyPage(int page, int total) {
+    return 'Keys page $page of $total';
+  }
+
+  @override
+  String get terminalPaste => 'Paste';
+
+  @override
+  String get terminalCopyScreen => 'Copy screen';
+
+  @override
+  String get terminalScreenCopied => 'Screen copied';
+
+  @override
+  String get terminalClipboardEmpty => 'Clipboard is empty';
+
+  @override
+  String terminalPasteTitle(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'Paste $count lines?',
+      one: 'Paste 1 line?',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get terminalPasteNote => 'Each line runs as if you pressed Enter in this terminal.';
+
+  @override
+  String get terminalPasteConfirm => 'Paste';
+
+  @override
+  String terminalFontSize(int size) {
+    return '$size pt';
+  }
+
+  @override
+  String terminalFontSizeReset(int size) {
+    return 'Default · $size pt';
+  }
+
+  @override
+  String get terminalCwdTitle => 'Working folder';
+
+  @override
+  String get terminalCwdCopy => 'Copy path';
+
+  @override
+  String get terminalCwdCopied => 'Path copied';
+
+  @override
+  String get terminalCwdBrowse => 'Browse files';
+
+  @override
   String get feedbackSection => 'FEEDBACK';
 
   @override
@@ -2188,4 +2297,146 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get homeStateBack => 'Back online';
+
+  @override
+  String get notifSection => 'NOTIFICATIONS';
+
+  @override
+  String get notifEnable => 'Allow notifications';
+
+  @override
+  String get notifEnableValue => 'Off';
+
+  @override
+  String get notifOpenSystemSettings => 'Notification settings';
+
+  @override
+  String get notifBlockedValue => 'Off in system';
+
+  @override
+  String get notifApprovals => 'Approvals';
+
+  @override
+  String get notifQuestions => 'Questions';
+
+  @override
+  String get notifBlockedAgents => 'Blocked agents';
+
+  @override
+  String get notifFinishedGoals => 'Finished goals';
+
+  @override
+  String get notifSysopNotices => 'Sysop notices';
+
+  @override
+  String get notifFootGranted => 'Sent while connected. The app icon badge matches the Inbox count.';
+
+  @override
+  String get notifFootAsk => 'Turn on notifications to hear when an agent blocks, a goal finishes or the sysop asks.';
+
+  @override
+  String get notifFootDeniedSystem => 'Notifications are turned off in system settings. Open them to allow SwarmBox.';
+
+  @override
+  String get notifFootDeniedWeb => 'Notifications are blocked in this browser. Allow them from the address bar.';
+
+  @override
+  String get notifFootUnsupported => 'This browser does not support notifications.';
+
+  @override
+  String get notifApprovalTitle => 'Approval needed';
+
+  @override
+  String notifApprovalForAgent(String agent) {
+    return 'Approval needed · $agent';
+  }
+
+  @override
+  String get notifQuestionTitle => 'Sysop asks';
+
+  @override
+  String notifBlockedTitle(String agent) {
+    return '$agent needs you';
+  }
+
+  @override
+  String get notifBlockedFallback => 'Waiting for permission';
+
+  @override
+  String get notifGoalFinishedTitle => 'Goal finished';
+
+  @override
+  String get notifGoalFailedTitle => 'Goal failed';
+
+  @override
+  String notifSysopNoticeTitle(String box) {
+    return '$box · Sysop';
+  }
+
+  @override
+  String cardAxis(String axis) {
+    String _temp0 = intl.Intl.selectLogic(axis, {
+      'starting': 'starting',
+      'working': 'working',
+      'blocked': 'blocked',
+      'error': 'error',
+      'stuck': 'stuck?',
+      'done': 'done',
+      'idle': 'idle',
+      'other': 'unknown',
+    });
+    return '$_temp0';
+  }
+
+  @override
+  String cardWorkingProgress(int progress) {
+    return 'working $progress%';
+  }
+
+  @override
+  String cardBackground(int n) {
+    String _temp0 = intl.Intl.pluralLogic(n, locale: localeName, other: '$n in background', one: '1 in background');
+    return '$_temp0';
+  }
+
+  @override
+  String cardWork(String kind, int n, String base) {
+    String _temp0 = intl.Intl.selectLogic(kind, {
+      'changed': '$n uncommitted',
+      'unmerged': '$n to merge',
+      'conflict': 'conflict',
+      'merged': 'in $base',
+      'other': '',
+    });
+    return '$_temp0';
+  }
+
+  @override
+  String cardNext(String step) {
+    String _temp0 = intl.Intl.selectLogic(step, {
+      'answer': 'Answer it',
+      'readError': 'Read the error',
+      'readAnswer': 'Read the answer',
+      'resolve': 'Resolve the conflicts',
+      'other': 'Open it',
+    });
+    return '$_temp0';
+  }
+
+  @override
+  String get cardNextHint => 'Next step';
+
+  @override
+  String get cardStuckTitle => 'Possibly stuck';
+
+  @override
+  String cardStuckBody(int minutes) {
+    return 'It is working, but has said nothing and shown no activity for $minutes min. Nothing is done automatically: open it to see what it is doing.';
+  }
+
+  @override
+  String get cardStuckOpen => 'Check on it';
+
+  @override
+  String get cardStuckHint => 'Explains why';
 }

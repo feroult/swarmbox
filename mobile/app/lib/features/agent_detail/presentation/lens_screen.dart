@@ -11,6 +11,8 @@ import '../../../core/platform/adaptive.dart';
 import '../../../router/routes.dart';
 import '../../agents/domain/agent_card.dart';
 import '../../agents/presentation/agent_actions.dart';
+import '../../agents/presentation/agent_words.dart';
+import '../../agents/presentation/card_status.dart';
 import '../../common/presentation/back_to_sysop.dart';
 import '../../sysop/application/refresh.dart';
 import '../../sysop/application/sysop_home_provider.dart';
@@ -274,42 +276,64 @@ class _AgentStatusStrip extends ConsumerWidget {
     final card = lens.card;
     final elapsed = ref.watch(elapsedProvider(lens.stateSince));
     final dur = elapsed == null ? null : _duration(context, elapsed);
+    final axis = card.axis;
+    final icon = SbStateIcon(card.stateIcon, size: 15);
+    final tone = SbStateIcon.toneOf(c, card.stateIcon);
+    final label = l10n.lensState(axis.name);
+    final pulse = card.pulse;
 
-    return switch (card.status) {
-      AgentStatus.working => SbStatusStrip(
+    return switch (axis) {
+      AgentAxis.working || AgentAxis.starting => SbStatusStrip(
         key: const Key('lens-state'),
-        label: l10n.lensState(card.status.name),
-        tone: c.accentBright,
-        progress: card.progress,
+        label: label,
+        leading: icon,
+        tone: tone,
+        progress: card.shownProgress,
         progressColor: SbSpriteWell.accentOf(card.sprite),
-        trailing: card.progress != null ? '${card.progress}%' : dur,
+        trailing: card.shownProgress != null ? '${card.shownProgress}%' : dur,
+        // What it does this second slides in under the strip, and goes when it stops.
+        detail: pulse == null
+            ? null
+            : Text(
+                pulse.label,
+                key: ValueKey('lens-pulse-${pulse.label}'),
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: SbTheme.mono(fontSize: 11.5, height: 16 / 11.5, color: c.accentBright),
+              ),
       ),
-      AgentStatus.blocked => SbStatusStrip(
+      AgentAxis.stuck => SbStatusStrip(
         key: const Key('lens-state'),
-        label: l10n.lensState(card.status.name),
-        tone: c.warning,
-        dot: SbDot.blocked,
+        label: label,
+        leading: icon,
+        tone: tone,
+        highlighted: true,
+        trailing: dur,
+        // A tap explains why it may be stuck; its button opens the terminal, to see what it does.
+        onTap: () =>
+            showStuckSheet(context, card, onOpen: () => unawaited(context.push(Routes.terminal(card.agentId)))),
+      ),
+      AgentAxis.blocked => SbStatusStrip(
+        key: const Key('lens-state'),
+        label: label,
+        leading: icon,
+        tone: tone,
         highlighted: true,
         trailing: card.message ?? card.blockedKind ?? dur,
       ),
-      AgentStatus.done => SbStatusStrip(
+      AgentAxis.done || AgentAxis.error => SbStatusStrip(
         key: const Key('lens-state'),
-        label: '✓ ${l10n.lensState(card.status.name)}',
-        tone: c.success,
+        label: label,
+        leading: icon,
+        tone: tone,
         trailing: dur,
       ),
-      AgentStatus.error => SbStatusStrip(
+      AgentAxis.idle => SbStatusStrip(
         key: const Key('lens-state'),
-        label: l10n.lensState(card.status.name),
-        tone: c.danger,
-        dot: SbDot.error,
-        trailing: dur,
-      ),
-      AgentStatus.idle || AgentStatus.unknown => SbStatusStrip(
-        key: const Key('lens-state'),
-        label: l10n.lensState(card.status.name),
-        tone: c.textDim,
-        trailing: lens.cwd,
+        label: label,
+        leading: icon,
+        tone: tone,
+        trailing: card.background != null && card.background! > 0 ? card.backgroundText(context) : lens.cwd,
       ),
     };
   }

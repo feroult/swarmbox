@@ -119,7 +119,7 @@ class StudioLink implements BoxLink {
   }) async => _readOnly();
 
   @override
-  Future<void> closeAgent(String agentId, {bool? dropPin}) async => _readOnly();
+  Future<void> closeAgent(String agentId, {bool? dropPin, bool? park}) async => _readOnly();
 
   @override
   Future<void> renameAgent(String agentId, String title) async => _readOnly();
@@ -159,6 +159,9 @@ class StudioLink implements BoxLink {
   Stream<SysopNotification> get notifications => const Stream.empty();
 
   @override
+  Stream<AgentPulseFrame> get pulses => const Stream.empty();
+
+  @override
   Future<Briefing?> getBriefing({Seq? since}) async => null;
 
   // The Studio bridge reads only the state socket: none of 1.9's reads, and no commands.
@@ -196,6 +199,41 @@ class StudioLink implements BoxLink {
 
   @override
   Future<void> removeWorktree(String worktreeId, {bool force = false}) async => _readOnly();
+
+  @override
+  Future<PreviewShareResult> sharePreview(int port) async => _readOnly();
+
+  @override
+  Future<PreviewRemoveResult> removePreview(int port, {bool confirm = false}) async => _readOnly();
+
+  @override
+  Future<PreviewRemoveResult> prunePreviews() async => _readOnly();
+
+  @override
+  Future<void> renameParked(String pinId, String title) async => _readOnly();
+
+  @override
+  Future<void> forgetParked(String pinId) async => _readOnly();
+
+  @override
+  Future<WorktreeAgentResult> commitWorktree(
+    String worktreeId, {
+    bool thenMerge = false,
+    bool? squash,
+    bool? clean,
+  }) async => _readOnly();
+
+  @override
+  Future<WorktreeAgentResult> resolveWorktree(String worktreeId) async => _readOnly();
+
+  @override
+  Future<WorktreeAgentResult> cancelQueuedMerge(String worktreeId) async => _readOnly();
+
+  @override
+  Future<PushJob?> repoMainAction(String repoId, RepoMainAction action) async => _readOnly();
+
+  @override
+  Future<MergeAllResult> mergeAllWorktrees(String repoId, {bool? squash, bool? clean}) async => _readOnly();
 
   @override
   Future<void> close() async {
