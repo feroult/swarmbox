@@ -71,29 +71,83 @@ class BoxApi {
 
   /// `GET /agents/{id}/screen` (1.3): the tab's redacted screen, its last [lines]; null when it did not change since
   /// [since] (the `sig` of the last one: the box answers 304).
-  Future<AgentScreen?> screen(String agentId, {int? lines, String? since}) async {
-    final query = {'lines': ?lines?.toString(), 'since': ?since};
-    for (var attempt = 0; ; attempt++) {
-      try {
-        final response = await _dio.getUri<Object?>(
-          _uri('agents/${Uri.encodeComponent(agentId)}/screen', query),
-          options: Options(headers: await _headers(), validateStatus: (_) => true, followRedirects: false),
-        );
-        if (response.statusCode == 304) return null;
-        final AgentScreen value = _read(response, AgentScreen.fromJson);
-        return value;
-      } on BoxApiException catch (e) {
-        if (!e.retryable || attempt >= retries || !_waitable(e.retryAfter)) rethrow;
-        await Future<void>.delayed(e.retryAfter ?? _backoff.delay(attempt));
-        continue;
-      } on BoxUnreachable {
-        if (attempt >= retries) rethrow;
-      } on DioException catch (e) {
-        if (attempt >= retries) throw BoxUnreachable(e.error ?? e.type);
-      }
-      await Future<void>.delayed(_backoff.delay(attempt));
+  Future<AgentScreen?> screen(String agentId, {int? lines, String? since}) => _retrying(() async {
+    final response = await _dio.getUri<Object?>(
+      _uri('agents/${Uri.encodeComponent(agentId)}/screen', {'lines': ?lines?.toString(), 'since': ?since}),
+      options: Options(headers: await _headers(), validateStatus: (_) => true, followRedirects: false),
+    );
+    if (response.statusCode == 304) return null;
+    return _read(response, AgentScreen.fromJson);
+  });
+
+  // ---- The reads of 1.9 (04 §4.7); each needs its capability in `meta` ----
+
+  /// `GET /files/stat` (1.9, `files`): what [path] points at (`~/…` or `/tmp/…`, a `:12` or `#L12-L30` suffix read as
+  /// its line); a relative [path] resolves against [cwd], an agent's folder.
+  Future<FileStat> fileStat(String path, {String? cwd}) =>
+      _get('files/stat', FileStat.fromJson, query: {'path': path, 'cwd': ?cwd});
+
+  /// `GET /files/list` (1.9, `files`): a folder's entries, folders first, at most 500.
+  Future<FileList> fileList(String path) => _get('files/list', FileList.fromJson, query: {'path': path});
+
+  /// `GET /files/read` (1.9, `files`): a text file's first [max] bytes (the box's 256 KiB when absent, 2 MiB at most).
+  Future<FileText> fileRead(String path, {int? max}) =>
+      _get('files/read', FileText.fromJson, query: {'path': path, 'max': ?max?.toString()});
+
+  /// `GET /files/raw` (1.9, `files`): the file's bytes and type, for images, media and sharing; a file over 20 MiB is
+  /// refused (`too_large`). An answer without the box's sandbox header did not come from the box, and is not trusted.
+  Future<FileBytes> fileRaw(String path) => _retrying(() async {
+    final response = await _dio.getUri<List<int>>(
+      _uri('files/raw', {'path': path}),
+      options: Options(
+        headers: await _headers(),
+        validateStatus: (_) => true,
+        followRedirects: false,
+        responseType: ResponseType.bytes,
+      ),
+    );
+    final status = response.statusCode ?? 0;
+    final bytes = response.data ?? const <int>[];
+    final sandboxed = (response.headers.value('content-security-policy') ?? '').contains('sandbox');
+    if (status >= 200 && status < 300 && sandboxed) {
+      return FileBytes(
+        Uint8List.fromList(bytes),
+        mime: response.headers.value('content-type') ?? 'application/octet-stream',
+      );
     }
-  }
+    Object? body;
+    try {
+      body = jsonDecode(utf8.decode(bytes));
+    } on Object {
+      body = null;
+    }
+    final error = Response<Object?>(
+      requestOptions: response.requestOptions,
+      data: body,
+      statusCode: status,
+      headers: response.headers,
+    );
+    if (status >= 200 && status < 300) {
+      throw BoxProtocolError('HTTP $status: raw bytes without the box\'s sandbox header', null, status);
+    }
+    return _read<FileBytes>(error, (_) => throw StateError('an error status read as a file'));
+  });
+
+  /// `GET /previews` (1.9, `previews`): the dev servers, probed now (refetch rather than cache).
+  Future<PreviewList> previews() => _get('previews', PreviewList.fromJson);
+
+  /// `GET /usage?period=` (1.9, `usage`): spend and tokens of [period]; `503 unavailable` on a box without the ledger.
+  Future<UsageReport> usage({UsagePeriod period = UsagePeriod.week}) =>
+      _get('usage', UsageReport.fromJson, query: {'period': usagePeriodWire(period)});
+
+  /// `GET /worktrees/{id}` (1.9, `worktrees.detail`): one worktree in full, with its main checkout's push job: polling
+  /// it follows a push.
+  Future<WorktreeDetail> worktree(String worktreeId) =>
+      _get('worktrees/${Uri.encodeComponent(worktreeId)}', WorktreeDetail.fromJson);
+
+  /// `GET /worktrees/{id}/diff` (1.9, `worktrees.detail`): the unified diff against the base, of [file] or of all.
+  Future<WorktreeDiff> worktreeDiff(String worktreeId, {String? file}) =>
+      _get('worktrees/${Uri.encodeComponent(worktreeId)}/diff', WorktreeDiff.fromJson, query: {'file': ?file});
 
   /// A signed command (1.3): `POST` [path] with the JSON [body], signed by [sign]; the box's `ack`. Never retried: a
   /// command that may have been applied is not sent twice (the caller decides, by the error's code).
@@ -215,15 +269,20 @@ class BoxApi {
 
   void close() => _dio.close(force: true);
 
-  Future<T> _get<T>(String path, T Function(Map<String, Object?>) read, {Map<String, String> query = const {}}) async {
-    for (var attempt = 0; ; attempt++) {
-      try {
+  Future<T> _get<T>(String path, T Function(Map<String, Object?>) read, {Map<String, String> query = const {}}) =>
+      _retrying(() async {
         final response = await _dio.getUri<Object?>(
           _uri(path, query),
           options: Options(headers: await _headers(), validateStatus: (_) => true, followRedirects: false),
         );
-        final T value = _read(response, read);
-        return value;
+        return _read(response, read);
+      });
+
+  /// A read, tried again with [Backoff] (or the box's `Retry-After`) while the box is unreachable or says to.
+  Future<T> _retrying<T>(Future<T> Function() once) async {
+    for (var attempt = 0; ; attempt++) {
+      try {
+        return await once();
       } on BoxApiException catch (e) {
         if (!e.retryable || attempt >= retries || !_waitable(e.retryAfter)) rethrow;
         await Future<void>.delayed(e.retryAfter ?? _backoff.delay(attempt));
@@ -296,3 +355,22 @@ final class BoxTime {
   /// Now, in the box's time.
   DateTime now() => _clock().toUtc().add(_skew);
 }
+
+/// A file's bytes as `GET /files/raw` gave them (1.9), and the type the box said.
+final class FileBytes {
+  const FileBytes(this.bytes, {required this.mime});
+
+  final Uint8List bytes;
+
+  /// The box's `Content-Type` (`image/png`, `application/octet-stream` when it does not know).
+  final String mime;
+}
+
+/// [period] as `GET /usage` takes it (`24h`, `7d`, `30d`, `all`).
+String usagePeriodWire(UsagePeriod period) => switch (period) {
+  UsagePeriod.day => '24h',
+  UsagePeriod.week => '7d',
+  UsagePeriod.month => '30d',
+  UsagePeriod.all => 'all',
+  UsagePeriod.unknown => throw ArgumentError.value(period, 'period', 'not a period the box serves'),
+};
