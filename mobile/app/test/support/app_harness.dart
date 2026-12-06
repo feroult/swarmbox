@@ -30,6 +30,7 @@ Future<DemoLink> pumpDemoApp(
   DemoLink? link,
   StepUp? stepUp,
   Microphone? microphone,
+  List<Override> overrides = const [],
 }) async {
   final demo = link ?? DemoLink(box: FakeBox.design(clock: () => designMoment));
   addTearDown(demo.close);
@@ -41,6 +42,7 @@ Future<DemoLink> pumpDemoApp(
       boxLinkProvider.overrideWithValue(demo),
       stepUpProvider.overrideWithValue(stepUp ?? FakeStepUp()),
       microphoneProvider.overrideWithValue(microphone ?? FakeMicrophone()),
+      ...overrides,
     ],
   );
   return demo;

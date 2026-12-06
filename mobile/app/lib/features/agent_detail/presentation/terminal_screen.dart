@@ -8,6 +8,7 @@ import 'package:swarmbox_ui/swarmbox_ui.dart';
 import '../../../core/l10n/l10n.dart';
 import '../../agents/domain/agent_card.dart';
 import '../../common/presentation/back_to_sysop.dart';
+import '../../common/presentation/link_sheet.dart';
 import '../../common/presentation/step_up_sheet.dart';
 import '../../sysop/application/sysop_home_provider.dart';
 import '../../sysop/presentation/command_words.dart';
@@ -16,7 +17,9 @@ import '../../voice/domain/speech.dart';
 import '../application/lens_provider.dart';
 import '../application/screen_poller.dart';
 import '../domain/lens.dart';
+import '../domain/terminal_links.dart';
 import 'lens_sections.dart';
+import 'terminal_link_hits.dart';
 
 /// The terminal's text: mono 12 on 17, as the Lens's screen.
 const _fontSize = 12.0;
@@ -129,6 +132,29 @@ class _TerminalScreenState extends ConsumerState<TerminalScreen> {
     }
   }
 
+  /// A link of the screen tapped: it opens (a URL in the app's browser view; a path in the viewer, or its sheet); a
+  /// relative path is read from the tab's folder.
+  void _tapLink(LinkHit hit) => unawaited(
+    tapLink(
+      context,
+      hit.link,
+      cwd: ref.read(lensProvider(widget.agentId))?.cwd,
+      agentId: widget.agentId,
+      anchor: hit.rect,
+    ),
+  );
+
+  /// A link of the screen held: a haptic and its action sheet.
+  void _holdLink(LinkHit hit) => unawaited(
+    longPressLink(
+      context,
+      hit.link,
+      cwd: ref.read(lensProvider(widget.agentId))?.cwd,
+      agentId: widget.agentId,
+      anchor: hit.rect,
+    ),
+  );
+
   /// Into a blocked agent, what is typed answers its own dialog: the box wants the step-up for it. Null: not given.
   Future<bool?> _stepUp(AgentCard card, String shown) async {
     if (card.isShell || card.status != AgentStatus.blocked) return false;
@@ -236,7 +262,14 @@ class _TerminalScreenState extends ConsumerState<TerminalScreen> {
                                     style: SbTheme.sans(fontSize: 15, height: 22 / 15, color: c.textMuted),
                                   ),
                                 )
-                              : _Screen(agentId: widget.agentId, onFit: _fit, ready: _ready, onTap: _typeHere),
+                              : _Screen(
+                                  agentId: widget.agentId,
+                                  onFit: _fit,
+                                  ready: _ready,
+                                  onTap: _typeHere,
+                                  onLink: _tapLink,
+                                  onHoldLink: _holdLink,
+                                ),
                         ),
                         if (line != null)
                           Positioned(
@@ -400,17 +433,41 @@ class _Head extends StatelessWidget {
 }
 
 /// The screen, the whole room it has: how many columns and rows of the terminal's type fit it go to [onFit].
-class _Screen extends ConsumerWidget {
-  const _Screen({required this.agentId, required this.onFit, required this.ready, required this.onTap});
+class _Screen extends ConsumerStatefulWidget {
+  const _Screen({
+    required this.agentId,
+    required this.onFit,
+    required this.ready,
+    required this.onTap,
+    required this.onLink,
+    required this.onHoldLink,
+  });
 
   final String agentId;
 
-  /// A tap on the screen (not a drag, not a long press to select): type here.
+  /// A tap on the screen (not a drag, not a long press to select) that misses its links: type here.
   final VoidCallback onTap;
+
+  /// A tap on a link (a URL, a path) of the screen.
+  final ValueChanged<LinkHit> onLink;
+
+  /// A long press on a link (one elsewhere selects text, as the system does).
+  final ValueChanged<LinkHit> onHoldLink;
 
   /// The PTY was sized for this screen: until then the loader.
   final bool ready;
   final void Function(int cols, int rows) onFit;
+
+  @override
+  ConsumerState<_Screen> createState() => _ScreenState();
+}
+
+class _ScreenState extends ConsumerState<_Screen> {
+  /// Wraps the screen's text: where a tap lands in it.
+  final _text = GlobalKey();
+
+  /// The link a finger is down on: drawn pressed.
+  TerminalLink? _pressed;
 
   /// The width of one character of the terminal's type.
   static double _cell(TextStyle style) {
@@ -425,10 +482,10 @@ class _Screen extends ConsumerWidget {
   }
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  Widget build(BuildContext context) {
     final c = SbColors.of(context);
     final l10n = context.l10n;
-    final screen = ref.watch(screenProvider(agentId));
+    final screen = ref.watch(screenProvider(widget.agentId));
     final scale = MediaQuery.textScalerOf(context);
     const palette = mochaTermPalette;
     final style = SbTheme.mono(fontSize: _fontSize, height: _lineHeight / _fontSize, color: palette.fg);
@@ -440,10 +497,13 @@ class _Screen extends ConsumerWidget {
         // would wrap into two.
         final cols = ((box.maxWidth - _pad.horizontal) / cell).floor().clamp(21, 401) - 1;
         final rows = ((box.maxHeight - _pad.vertical) / line).floor().clamp(6, 200);
-        WidgetsBinding.instance.addPostFrameCallback((_) => onFit(cols, rows));
+        WidgetsBinding.instance.addPostFrameCallback((_) => widget.onFit(cols, rows));
         final shown = terminalRows(screen, cols);
+        final lines = [for (final r in shown) r.$1];
+        final links = findRowLinks(lines, width: cols);
+        final ranges = linkRanges(lines, links);
         final well = Color.alphaBlend(c.sunken, c.background);
-        final loading = !screen.failed && (!screen.loaded || !ready);
+        final loading = !screen.failed && (!screen.loaded || !widget.ready);
         final note = loading
             ? null
             : !screen.loaded
@@ -464,21 +524,45 @@ class _Screen extends ConsumerWidget {
                   child: Text(note, style: style.copyWith(color: c.textDim)),
                 )
               : _Taps(
-                  onTap: onTap,
+                  onTap: (at) {
+                    final hit = linkAt(_text.currentContext, at, ranges);
+                    if (hit != null) {
+                      widget.onLink(hit);
+                    } else {
+                      widget.onTap();
+                    }
+                  },
                   child: SingleChildScrollView(
                     reverse: true, // the newest lines in view, at the bottom, as in a terminal
                     child: SelectionArea(
-                      child: SizedBox(
-                        width: double.infinity,
-                        // A terminal's lines, not wrapped once the PTY is this wide (one a hair too long is cut);
-                        // wrapped while it is not (a box that cannot size it, the moment before it does), so nothing
-                        // is lost.
-                        child: Text.rich(
-                          terminalSpan(shown, palette, well),
-                          key: const Key('lens-screen-text'),
-                          softWrap: shown.any((r) => r.$1.length > cols + 2),
-                          overflow: TextOverflow.clip,
-                          style: style,
+                      child: LinkGestures(
+                        hit: (at) => linkAt(_text.currentContext, at, ranges),
+                        onLongPress: widget.onHoldLink,
+                        onPress: (link) {
+                          if (link != _pressed && mounted) setState(() => _pressed = link);
+                        },
+                        child: SizedBox(
+                          width: double.infinity,
+                          // A terminal's lines, not wrapped once the PTY is this wide (one a hair too long is cut);
+                          // wrapped while it is not (a box that cannot size it, the moment before it does), so nothing
+                          // is lost.
+                          child: KeyedSubtree(
+                            key: _text,
+                            child: Text.rich(
+                              terminalSpan(
+                                shown,
+                                palette,
+                                well,
+                                links: links,
+                                linkColor: palette.index(4),
+                                pressed: _pressed,
+                              ),
+                              key: const Key('lens-screen-text'),
+                              softWrap: shown.any((r) => r.$1.length > cols + 2),
+                              overflow: TextOverflow.clip,
+                              style: style,
+                            ),
+                          ),
                         ),
                       ),
                     ),
@@ -490,12 +574,12 @@ class _Screen extends ConsumerWidget {
   }
 }
 
-/// A tap that is not a scroll nor a long press (to select): [onTap]. A Listener, out of the gesture arena, so the
-/// selection and the scroll keep theirs.
+/// A tap that is not a scroll nor a long press (to select): [onTap], with where it landed. A Listener, out of the
+/// gesture arena, so the selection and the scroll keep theirs.
 class _Taps extends StatefulWidget {
   const _Taps({required this.onTap, required this.child});
 
-  final VoidCallback onTap;
+  final ValueChanged<Offset> onTap;
   final Widget child;
 
   @override
@@ -522,7 +606,7 @@ class _TapsState extends State<_Taps> {
       if ((e.position - down).distance < 12 && DateTime.now().difference(at) < const Duration(milliseconds: 400)) {
         // After the gesture arena of this same event (the selection's tap takes its focus there), still within it:
         // a phone's browser opens its keyboard only for a focus a person's touch asked for.
-        scheduleMicrotask(widget.onTap);
+        scheduleMicrotask(() => widget.onTap(e.position));
       }
     },
     child: widget.child,
@@ -560,8 +644,16 @@ List<(String, List<TermRun>)> terminalRows(ScreenText screen, int cols) {
   return out;
 }
 
-/// The rows as one text: each run in its colours ([palette]; reverse video on [well] when it has no background).
-TextSpan terminalSpan(List<(String, List<TermRun>)> rows, SbTermPalette palette, Color well) {
+/// The rows as one text: each run in its colours ([palette]; reverse video on [well] when it has no background), and
+/// the pieces of [links] underlined in [linkColor].
+TextSpan terminalSpan(
+  List<(String, List<TermRun>)> rows,
+  SbTermPalette palette,
+  Color well, {
+  List<RowLink> links = const [],
+  Color? linkColor,
+  TerminalLink? pressed,
+}) {
   Color color(TermColor c) => c.isRgb ? Color(0xFF000000 | c.value) : palette.index(c.value);
   TextStyle styleOf(TermRun r) {
     // Bold brightens the eight base colours, as the Studio's xterm draws it.
@@ -578,24 +670,43 @@ TextSpan terminalSpan(List<(String, List<TermRun>)> rows, SbTermPalette palette,
     );
   }
 
+  final link = linkStyle(linkColor ?? palette.index(4));
+  final down = linkStyle(linkColor ?? palette.index(4), pressed: true);
   final spans = <InlineSpan>[];
   for (var i = 0; i < rows.length; i++) {
     if (i > 0) spans.add(const TextSpan(text: '\n'));
     final (line, runs) = rows[i];
-    if (runs.isEmpty) {
+    final linked = runeRanges(line, links.where((l) => l.row == i));
+    if (runs.isEmpty && linked.isEmpty) {
       spans.add(TextSpan(text: line));
       continue;
     }
     final cps = line.runes.toList();
+    // A piece of the line, cut again where a link starts or ends.
+    void add(int from, int to, TextStyle? style) {
+      final cuts = {from, to};
+      for (final (s, e, _) in linked) {
+        if (s > from && s < to) cuts.add(s);
+        if (e > from && e < to) cuts.add(e);
+      }
+      final points = cuts.toList()..sort();
+      for (var k = 0; k + 1 < points.length; k++) {
+        final (a, b) = (points[k], points[k + 1]);
+        final on = linked.where((r) => r.$1 <= a && b <= r.$2).firstOrNull;
+        final s = on == null ? style : (style ?? const TextStyle()).merge(on.$3 == pressed ? down : link);
+        spans.add(TextSpan(text: String.fromCharCodes(cps, a, b), style: s));
+      }
+    }
+
     var at = 0;
     for (final r in runs) {
       final from = r.at.clamp(at, cps.length);
       final to = (r.at + r.len).clamp(from, cps.length);
-      if (from > at) spans.add(TextSpan(text: String.fromCharCodes(cps, at, from)));
-      if (to > from) spans.add(TextSpan(text: String.fromCharCodes(cps, from, to), style: styleOf(r)));
+      if (from > at) add(at, from, null);
+      if (to > from) add(from, to, styleOf(r));
       at = to;
     }
-    if (at < cps.length) spans.add(TextSpan(text: String.fromCharCodes(cps, at)));
+    if (at < cps.length) add(at, cps.length, null);
   }
   return TextSpan(children: spans);
 }

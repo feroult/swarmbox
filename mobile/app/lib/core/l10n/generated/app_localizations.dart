@@ -1776,6 +1776,78 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Forget {box}'**
   String connectForgetBox(String box);
+
+  /// In a web address's action sheet (a long press on it in the terminal): opens it in the browser view inside the app.
+  ///
+  /// In en, this message translates to:
+  /// **'Open'**
+  String get linkOpen;
+
+  /// In a web address's action sheet: opens it in the phone's own browser, outside this app.
+  ///
+  /// In en, this message translates to:
+  /// **'Open in another app'**
+  String get linkOpenInAnotherApp;
+
+  /// In a web address's action sheet: copies the address.
+  ///
+  /// In en, this message translates to:
+  /// **'Copy'**
+  String get linkCopy;
+
+  /// In a web address's action sheet: opens the phone's share sheet with the address.
+  ///
+  /// In en, this message translates to:
+  /// **'Share'**
+  String get linkShare;
+
+  /// In a path's action sheet (a long press on it in the terminal): opens the file of the box in the app's file viewer.
+  ///
+  /// In en, this message translates to:
+  /// **'Open in viewer'**
+  String get linkOpenInViewer;
+
+  /// In a path's action sheet: copies the path.
+  ///
+  /// In en, this message translates to:
+  /// **'Copy path'**
+  String get linkCopyPath;
+
+  /// In a path's action sheet: opens the phone's share sheet with the path.
+  ///
+  /// In en, this message translates to:
+  /// **'Share path'**
+  String get linkSharePath;
+
+  /// In a path's action sheet: writes a message to the sysop that starts with the path; also the title of that message's sheet.
+  ///
+  /// In en, this message translates to:
+  /// **'Tell the sysop about this'**
+  String get linkTellSysop;
+
+  /// The hint in the message to the sysop about a path from the terminal.
+  ///
+  /// In en, this message translates to:
+  /// **'What should the sysop do with it?'**
+  String get linkTellSysopHint;
+
+  /// Said briefly after a message about a path was sent to the sysop.
+  ///
+  /// In en, this message translates to:
+  /// **'Sent to the sysop'**
+  String get linkToldSysop;
+
+  /// Said briefly after a link or path from the terminal was copied.
+  ///
+  /// In en, this message translates to:
+  /// **'Copied'**
+  String get linkCopied;
+
+  /// Said briefly when the phone could not open a web address from the terminal.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not open this link'**
+  String get linkOpenFailed;
 }
 
 class _AppLocalizationsDelegate extends LocalizationsDelegate<AppLocalizations> {

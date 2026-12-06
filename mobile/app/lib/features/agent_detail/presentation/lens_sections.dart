@@ -7,12 +7,16 @@ import 'package:swarmbox_ui/swarmbox_ui.dart';
 
 import '../../../core/l10n/l10n.dart';
 import '../../agents/domain/agent_card.dart';
+import '../../common/presentation/link_sheet.dart';
 import '../../common/presentation/step_up_sheet.dart';
 import '../../sysop/application/sysop_home_provider.dart';
 import '../../sysop/presentation/command_words.dart';
+import '../application/lens_provider.dart';
 import '../application/screen_poller.dart';
 import '../application/summary_log.dart';
 import '../domain/lens.dart';
+import '../domain/terminal_links.dart';
+import 'terminal_link_hits.dart';
 
 /// `.section-h`: a label in mono 10.5 · +0.1em, with something on its right.
 class LensSectionHead extends StatelessWidget {
@@ -399,6 +403,7 @@ class LensScreenText extends ConsumerStatefulWidget {
     this.height = 280,
     this.showHeader = true,
     this.borderRadius = const BorderRadius.all(Radius.circular(12)),
+    this.onTap,
   });
 
   final String agentId;
@@ -412,6 +417,10 @@ class LensScreenText extends ConsumerStatefulWidget {
   /// Corner radius of the terminal well; pass [BorderRadius.zero] when clipped by a parent card.
   final BorderRadius borderRadius;
 
+  /// Given, the well is a preview: a tap that misses its links calls it, a drag scrolls what holds it, and its text is
+  /// not selected. Null: the text can be selected and scrolled. A tap on a link opens its sheet either way.
+  final VoidCallback? onTap;
+
   @override
   ConsumerState<LensScreenText> createState() => _LensScreenTextState();
 }
@@ -420,6 +429,12 @@ class _LensScreenTextState extends ConsumerState<LensScreenText> {
   late final AppLifecycleListener _lifecycle;
   late final ScreenPoller _poller;
   bool _front = true;
+
+  /// Wraps the screen's text: where a tap lands in it.
+  final _text = GlobalKey();
+
+  /// The link a finger is down on: drawn pressed.
+  TerminalLink? _pressed;
 
   bool get _foreground {
     final state = WidgetsBinding.instance.lifecycleState;
@@ -496,22 +511,71 @@ class _LensScreenTextState extends ConsumerState<LensScreenText> {
                           style: SbTheme.mono(fontSize: 12, height: 17 / 12, color: c.textDim),
                         ),
                       )
-                    : SingleChildScrollView(
-                        reverse: true, // the newest lines in view, at the bottom, as in a terminal
-                        child: SizedBox(
-                          width: double.infinity,
-                          child: SelectableText(
-                            tidyScreen(screen.lines).join('\n'), // mono 12/17: the screen, its padding trimmed
-                            key: const Key('lens-screen-text'),
-                            style: SbTheme.mono(fontSize: 12, height: 17 / 12, color: c.textMuted),
-                          ),
-                        ),
-                      ),
+                    : _screenText(tidyScreen(screen.lines), c),
               );
             },
           ),
         ),
       ],
+    );
+  }
+
+  /// The screen's rows (mono 12/17, their padding trimmed), the newest at the bottom as in a terminal, with their
+  /// links underlined: a tap on one opens its sheet.
+  Widget _screenText(List<String> rows, SbColors c) {
+    final preview = widget.onTap != null;
+    final links = findRowLinks(rows);
+    final ranges = linkRanges(rows, links);
+    final link = linkStyle(mochaTermPalette.index(4));
+    final down = linkStyle(mochaTermPalette.index(4), pressed: true);
+    final spans = <InlineSpan>[];
+    for (final (i, row) in rows.indexed) {
+      if (i > 0) spans.add(const TextSpan(text: '\n'));
+      var at = 0;
+      for (final l in links.where((l) => l.row == i)) {
+        if (l.start > at) spans.add(TextSpan(text: row.substring(at, l.start)));
+        spans.add(TextSpan(text: row.substring(l.start, l.end), style: l.link == _pressed ? down : link));
+        at = l.end;
+      }
+      if (at < row.length) spans.add(TextSpan(text: row.substring(at)));
+    }
+    // From the Lens's own context, not the well's: a sheet in the app's theme, not the terminal's Mocha.
+    final lens = context;
+    final cwd = ref.read(lensProvider(widget.agentId))?.cwd;
+    LinkHit? hitAt(Offset at) => linkAt(_text.currentContext, at, ranges);
+    Widget text = GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      onTapUp: (d) {
+        final hit = hitAt(d.globalPosition);
+        if (hit != null) {
+          unawaited(tapLink(lens, hit.link, cwd: cwd, agentId: widget.agentId, anchor: hit.rect));
+        } else {
+          widget.onTap?.call();
+        }
+      },
+      child: KeyedSubtree(
+        key: _text,
+        child: Text.rich(
+          TextSpan(children: spans),
+          key: const Key('lens-screen-text'),
+          style: SbTheme.mono(fontSize: 12, height: 17 / 12, color: c.textMuted),
+        ),
+      ),
+    );
+    text = LinkGestures(
+      hit: hitAt,
+      onLongPress: (hit) =>
+          unawaited(longPressLink(lens, hit.link, cwd: cwd, agentId: widget.agentId, anchor: hit.rect)),
+      onPress: (l) {
+        if (l != _pressed && mounted) setState(() => _pressed = l);
+      },
+      child: text,
+    );
+    if (!preview) text = SelectionArea(child: text);
+    return SingleChildScrollView(
+      reverse: true,
+      physics: preview ? const NeverScrollableScrollPhysics() : null,
+      child: SizedBox(width: double.infinity, child: text),
     );
   }
 }

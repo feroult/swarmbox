@@ -1646,5 +1646,53 @@
     "placeholders": {
       "box": { "type": "String", "example": "devbox" }
     }
+  },
+  "linkOpen": "Open",
+  "@linkOpen": {
+    "description": "In a web address's action sheet (a long press on it in the terminal): opens it in the browser view inside the app."
+  },
+  "linkOpenInAnotherApp": "Open in another app",
+  "@linkOpenInAnotherApp": {
+    "description": "In a web address's action sheet: opens it in the phone's own browser, outside this app."
+  },
+  "linkCopy": "Copy",
+  "@linkCopy": {
+    "description": "In a web address's action sheet: copies the address."
+  },
+  "linkShare": "Share",
+  "@linkShare": {
+    "description": "In a web address's action sheet: opens the phone's share sheet with the address."
+  },
+  "linkOpenInViewer": "Open in viewer",
+  "@linkOpenInViewer": {
+    "description": "In a path's action sheet (a long press on it in the terminal): opens the file of the box in the app's file viewer."
+  },
+  "linkCopyPath": "Copy path",
+  "@linkCopyPath": {
+    "description": "In a path's action sheet: copies the path."
+  },
+  "linkSharePath": "Share path",
+  "@linkSharePath": {
+    "description": "In a path's action sheet: opens the phone's share sheet with the path."
+  },
+  "linkTellSysop": "Tell the sysop about this",
+  "@linkTellSysop": {
+    "description": "In a path's action sheet: writes a message to the sysop that starts with the path; also the title of that message's sheet."
+  },
+  "linkTellSysopHint": "What should the sysop do with it?",
+  "@linkTellSysopHint": {
+    "description": "The hint in the message to the sysop about a path from the terminal."
+  },
+  "linkToldSysop": "Sent to the sysop",
+  "@linkToldSysop": {
+    "description": "Said briefly after a message about a path was sent to the sysop."
+  },
+  "linkCopied": "Copied",
+  "@linkCopied": {
+    "description": "Said briefly after a link or path from the terminal was copied."
+  },
+  "linkOpenFailed": "Could not open this link",
+  "@linkOpenFailed": {
+    "description": "Said briefly when the phone could not open a web address from the terminal."
   }
 }
