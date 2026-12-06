@@ -662,5 +662,18 @@
   "boxSettingsCopied": "Copiado",
   "boxSettingsMoreInStudio": "Mais no Web Studio",
   "boxSettingsMoreFoot": "Jobs, stacks, pacotes, addons e modelos locais abrem no Studio, dentro do app.",
-  "boxSettingsOpenFailed": "Não deu para abrir o Web Studio"
+  "boxSettingsOpenFailed": "Não deu para abrir o Web Studio",
+  "shortcutsRow": "Atalhos de teclado",
+  "shortcutsTitle": "Atalhos de teclado",
+  "shortcutsSearch": "Buscar",
+  "shortcutsNewSession": "Nova sessão",
+  "shortcutsAgent": "Abrir o agente 1 a 9",
+  "shortcutsSettings": "Configurações",
+  "shortcutsBack": "Voltar, ou fechar a folha",
+  "shortcutsMove": "Andar pela lista",
+  "shortcutsOpen": "Abrir o selecionado",
+  "shortcutsHelp": "Mostrar estes atalhos",
+  "shortcutsCtrl": "Ctrl",
+  "shortcutsMeta": "Meta",
+  "shortcutsTerminalNote": "No terminal, toda tecla vai para o programa, inclusive Esc e Ctrl. Os atalhos com {command} continuam valendo lá."
 }

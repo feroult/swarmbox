@@ -2810,4 +2810,45 @@ class AppLocalizationsPt extends AppLocalizations {
 
   @override
   String get boxSettingsOpenFailed => 'Não deu para abrir o Web Studio';
+
+  @override
+  String get shortcutsRow => 'Atalhos de teclado';
+
+  @override
+  String get shortcutsTitle => 'Atalhos de teclado';
+
+  @override
+  String get shortcutsSearch => 'Buscar';
+
+  @override
+  String get shortcutsNewSession => 'Nova sessão';
+
+  @override
+  String get shortcutsAgent => 'Abrir o agente 1 a 9';
+
+  @override
+  String get shortcutsSettings => 'Configurações';
+
+  @override
+  String get shortcutsBack => 'Voltar, ou fechar a folha';
+
+  @override
+  String get shortcutsMove => 'Andar pela lista';
+
+  @override
+  String get shortcutsOpen => 'Abrir o selecionado';
+
+  @override
+  String get shortcutsHelp => 'Mostrar estes atalhos';
+
+  @override
+  String get shortcutsCtrl => 'Ctrl';
+
+  @override
+  String get shortcutsMeta => 'Meta';
+
+  @override
+  String shortcutsTerminalNote(String command) {
+    return 'No terminal, toda tecla vai para o programa, inclusive Esc e Ctrl. Os atalhos com $command continuam valendo lá.';
+  }
 }
