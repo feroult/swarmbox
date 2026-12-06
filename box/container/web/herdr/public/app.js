@@ -435,9 +435,10 @@ async function spawnTab(preset, opts = {}) {
   }
 }
 
+// true when the Sysop took the goal (a failure shows its note in the conversation)
 async function sendGoal(text, opts = {}) {
   const goal = (text !== undefined ? text : goalInputEl.value).trim();
-  if (!goal) return;
+  if (!goal) return false;
   if (text === undefined) goalInputEl.value = '';
   setSysopView('chat');
   showSysopReplyOnMobile();
@@ -450,15 +451,23 @@ async function sendGoal(text, opts = {}) {
       : (payload.source === 'ui' ? (agentLocale() || (typeof navigator !== 'undefined' ? navigator.language || '' : '')) : '');
     if (lang) payload.lang = String(lang);
   }
-  const r = await fetch('/api/sysop/goal', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(payload),
-  });
+  let r;
+  try {
+    r = await fetch('/api/sysop/goal', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+    });
+  } catch (_) {
+    showVoiceNote(t('chrome.goal_send_failed'), 'error', 6000);
+    return false;
+  }
   if (!r.ok) {
     const data = await r.json().catch(() => ({}));
     showVoiceNote(errorText(data, t('chrome.goal_send_failed')), 'error', 6000);
+    return false;
   }
+  return true;
 }
 
 async function handleApproval(decision) {

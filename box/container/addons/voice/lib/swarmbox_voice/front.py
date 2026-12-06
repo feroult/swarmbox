@@ -9,7 +9,8 @@ Studio, container/web/herdr/server.mjs). Stdlib only.
 browser only captures the microphone, so this is an audio entry, not a router; what happens to the goal that the audio becomes is decided on
 the box (by whoever subscribes to the topic) and never crosses the tunnel. The table of /voice/:
 
-   GET  /voice/health      forwarded to the service; only {"ok": ...} is passed back (no language or model)
+   GET  /voice/health      forwarded to the service; only {"ok", "runs_on", "language", "vocabulary"} is passed back: whether Whisper answers, where
+                           it would run (gpu or cpu) and what the page's own recognition should listen for (no model, no device)
    POST /voice/audio       16 kHz mono 16-bit WAV (audio/wav), forwarded to the service; only {"ok", "state", "message"} or {"error", "message"} comes back
                            (short strings and booleans: no object, no list, nothing else of what the service says)
 
@@ -42,6 +43,7 @@ import threading
 import time
 from urllib.parse import urlsplit
 
+from . import config as vconfig
 from . import stt
 
 MAX_HEAD = 16 * 1024
@@ -58,8 +60,9 @@ MAX_VOICE = 8
 AUDIO_TYPES = ("audio/wav", "audio/x-wav", "audio/wave")
 # THE table of what the web can reach under /voice/: path -> method. Nothing else is served or forwarded, whatever the service has.
 ROUTES = {"/voice/health": "GET", "/voice/audio": "POST"}
-PASS_KEYS = {"/voice/health": ("ok",), "/voice/audio": ("ok", "state", "error", "message")}   # what is passed back of the service's answer
+PASS_KEYS = {"/voice/health": ("ok", "runs_on", "language", "vocabulary"), "/voice/audio": ("ok", "state", "error", "message")}   # what is passed back of the service's answer
 MAX_FIELD = 200
+FIELD_CAPS = {"vocabulary": vconfig.MAX_VOCABULARY}   # a field that may be longer than MAX_FIELD passes whole
 REASONS = {200: "OK", 400: "Bad Request", 403: "Forbidden", 404: "Not Found", 405: "Method Not Allowed", 411: "Length Required",
            413: "Payload Too Large", 415: "Unsupported Media Type", 431: "Request Header Fields Too Large", 500: "Internal Server Error",
            502: "Bad Gateway", 503: "Service Unavailable", 504: "Gateway Timeout", 408: "Request Timeout"}
@@ -431,7 +434,7 @@ class Front:
             if isinstance(v, bool):
                 keep[k] = v
             elif isinstance(v, str):
-                keep[k] = v[:MAX_FIELD]
+                keep[k] = v[:FIELD_CAPS.get(k, MAX_FIELD)]
         send(conn, status, json.dumps(keep).encode())
 
 

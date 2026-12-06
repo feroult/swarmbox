@@ -467,19 +467,6 @@ console.log(JSON.stringify({ out, tracks: mic.tracks.length, state: dom.appEl.da
         self.assertIn("https", out["insecure"])
         self.assertEqual((got["tracks"], got["state"]), (0, "idle"))
 
-    def test_the_browser_recognition_listens_in_the_studio_language(self):
-        got = run_client(self, r"""
-let made = null;
-globalThis.SpeechRecognition = class { constructor() { made = this; } start() {} stop() {} abort() {} };
-i18n.setLocale('pt-BR');
-state.voiceAddonAvailable = false;
-dom.btnMic.click();
-made.onerror({ error: 'network' });
-console.log(JSON.stringify({ lang: made.lang, said: await said() }));
-""")
-        self.assertEqual(got["lang"], "pt-BR")
-        self.assertIn("internet", got["said"])
-
     def test_an_upload_that_fails_times_out_or_is_refused_gets_studio_words_and_a_tap_meanwhile_says_still_sending(self):
         got = run_client(self, r"""
 i18n.setLocale('pt-BR');

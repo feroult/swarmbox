@@ -141,6 +141,14 @@ class WhereARecordingRuns(Base):
         self.assertEqual((status, body["text"]), (200, "hello there friend"))
         self.assertEqual(len(self.calls("gpu")), 1)
 
+    def test_the_health_says_where_a_recording_would_run_now(self):
+        self.assertEqual(self.service().health()["runs_on"], "gpu")
+        os.environ["SWARMBOX_TEST_GPU_FREE_MB"] = "none"
+        self.assertEqual(self.service().health()["runs_on"], "cpu", "a GPU without the memory free is the CPU")
+        self.assertEqual(self.service(stt_device="cpu").health()["runs_on"], "cpu")
+        os.environ["SWARMBOX_TEST_GPU_WHISPER"] = ""
+        self.assertEqual(self.service(stt_device="gpu").health()["runs_on"], "", "gpu without its part cannot run")
+
     def test_the_cpu_threads_are_half_the_cpus_at_least_one_at_most_eight(self):
         for cpus, want in ((1, 1), (2, 1), (6, 3), (16, 8), (32, 8), (128, 8)):
             with mock.patch.object(os, "sched_getaffinity", lambda _pid, n=cpus: set(range(n)), create=True):

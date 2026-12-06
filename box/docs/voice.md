@@ -22,9 +22,30 @@ The design of the split is in [addons-design.md](addons-design.md); [voice-desig
 
 2. What happens next is the business of whoever listens. With the sysop: its panel shows the goal, it works it and asks you when an action is risky ([sysop.md](sysop.md)). The voice path shows nothing else: no transcript, no plan.
 
-Without the addon (no `tap · whisper` hint beside Speak), **Speak** uses the speech recognition of the browser when it has one: what it hears
-is sent from the page as a typed goal would be, not through `voice.topic`, and the browser's own service may send the audio out of the box. A
-browser without it says to install the addon.
+### Which way the words are made, per browser
+
+Speak does not need the addon. The words can be made in three places, and the choice is **this browser's** (Settings › Voice › This browser),
+kept in the browser and not in the box: two browsers on the same box are two different places (one has the language pack, another has no
+recognition at all), and saying yes to a service in one says nothing for the others. The hint beside Speak says which way it goes now
+(`tap · whisper`, `tap · device`, `tap · browser`).
+
+| Way | Where the audio goes | What it needs |
+|---|---|---|
+| **Whisper on the box** | to the box, through `/voice/audio` (this addon) | the addon |
+| **On this device** | nowhere: the browser recognizes the speech itself (Web Speech API with `processLocally`) | Chrome or Edge 139 or later, and its language pack (downloaded once, by the browser) |
+| **The browser's service** | to the browser maker (Google for Chrome, Apple for Safari…) | a browser with speech recognition, and your yes, asked once in the conversation |
+
+**Automatic** (the default) takes the best there is: Whisper when the box runs it on a GPU (`/voice/health` says where it would run), then
+this device, then Whisper on the CPU (good words, but slow on a small box: on a 2-vCPU cloud machine a recording takes tens of seconds and
+eats the CPU the agents need), then the browser's service, which is never used before you say yes. When nothing is left, Speak says so and
+the goal input takes the focus.
+
+With the browser's own recognition, your words show live in your bubble while you speak, and Send sends them to the Sysop as a **spoken**
+goal (source `voice`, as Whisper's are: the Sysop knows they may be misheard), from the page, not through `voice.topic`. It listens in the
+language of `voice.language` (the Studio's language when it is `auto` or the addon is absent) and is told the names of `voice.stt.vocabulary`
+when the browser can take them (contextual biasing). The language pack: the first tap asks the browser for it (at once when it is there
+already); a download that takes longer goes on while Speak goes another way this time, and the conversation says when it is ready. Settings ›
+Voice shows each way's state here (ready, needs its pack with a Download button, not in this browser) and can revoke the yes to the service.
 
 Without a subscriber on the topic (for instance the `sysop` addon is not installed) the note says "Nobody is listening". The voice path never shows the topic, the transcript or any detail.
 
@@ -33,7 +54,7 @@ Without a subscriber on the topic (for instance the `sysop` addon is not install
 - The addon: `swarmbox addon install voice` builds `whisper.cpp` inside the box (a few minutes, needs the network and the compiler of the image) and downloads one multilingual model (`small`, about 490 MB). Nothing is in the image. It needs no login and no other addon.
 - On a box with an NVIDIA GPU ([gpu.md](gpu.md)), the GPU part too: see "The GPU" below.
 - `swarmbox-voice`, in the box: `serve` (the service), `front` (the web port, below), `model list|fetch NAME`, `gpu status|install|remove`, `say "text"` and `--self-test`.
-- The microphone is part of the Web Studio (`container/web/herdr/public/app/voice.js`), not of the addon: it shows its hint when `/voice/health` answers, records 16 kHz WAV and posts it to `/voice/audio`.
+- The microphone is part of the Web Studio (`container/web/herdr/public/app/voice.js`, the choice of the way in `speech.js`), not of the addon: when the way is Whisper it records 16 kHz WAV and posts it to `/voice/audio`; `/voice/health` tells it whether Whisper answers and where it would run.
 - The service, on the loopback address of the box, `127.0.0.1:17682`. It is not published: the front starts it.
 - `swarmbox-voice front`: the web terminal port of the box, with the two voice routes in front of the Web Studio.
 
@@ -64,7 +85,7 @@ Every connection is routed by its first request. Under `/voice/` the front has a
 
 | Route | What the front does |
 |---|---|
-| `GET /voice/health` | forwards it; only `{"ok": ...}` is passed back |
+| `GET /voice/health` | forwards it; only `ok`, `runs_on`, `language` and `vocabulary` are passed back (what the page needs to choose the way and to listen; no model, no device) |
 | `POST /voice/audio` | forwards the WAV (up to 8 MiB); only `ok`, `state`, `error` and `message` are passed back, and only booleans and short strings of them |
 
 Every other path under `/voice/` is answered 404 (405 for a listed path with the wrong method, or OPTIONS) by the front itself, before the `Host` or `Origin` are looked at, and never reaches the service. Anything that is not `/voice/` is piped to the Web Studio byte for byte, websockets included (the request head is not changed, except that a request that is not a websocket gets `Connection: close`; the answer comes back untouched too: the Web Studio sets the frame headers of every answer it gives, see [previews.md](previews.md); the front's own answers, of `/voice/` or its errors, get `Content-Security-Policy: frame-ancestors 'self'` and `X-Frame-Options: SAMEORIGIN`, so no other origin can frame them). For the two routes the front checks what the Web Studio checks for its own routes and a bit more, before the service sees the request: an `Origin` must name the `Host` (else 403), a POST needs the WAV content type (a cross-site form cannot send it) and a `Content-Length`, the body is limited, and at most 16 voice requests run at once. What it forwards is rebuilt: the path alone, `Host` and `Origin` rewritten to the loopback address of the service, which keeps its own loopback-only guard.
@@ -124,7 +145,7 @@ All paths are under `/voice/`, answers are JSON. The service listens on `127.0.0
 
 | Call | Does |
 |---|---|
-| `GET /voice/health` | `{"ok": true, "language": ..., "model": ..., "device": ...}` (through the front only `ok` comes back) |
+| `GET /voice/health` | `{"ok": true, "language": ..., "model": ..., "device": ..., "vocabulary": ..., "runs_on": ...}`: `runs_on` is where a recording would run right now, `gpu` or `cpu`, or `""` when it cannot (`voice.stt.device` is `gpu` without the GPU part). Through the front, `model` and `device` stay behind |
 | `POST /voice/audio` | body: a 16 kHz mono 16-bit WAV (`Content-Type: audio/wav`). Transcribes and publishes the text on the topic. Answers one of the states below, and never the transcript, the goal or text from a pane |
 
 The answers of `POST /voice/audio`, with fixed texts:
@@ -155,12 +176,16 @@ What you see in the Web Studio (or from `swarmbox-voice say`, which prints the s
 
 | What you see | Why | What to do |
 |---|---|---|
-| no `tap · whisper` hint next to Speak | the addon is not installed, `voice.web` is `0`, the page is cached from an older box, or the voice service is down | `swarmbox addon install voice`; `swarmbox config get voice.web`; reload the page after `swarmbox reset`; `swarmbox-voice --self-test` in a tab; `curl -s http://127.0.0.1:7681/voice/health` should answer `{"ok": true}` |
+| `tap · device` or `tap · browser` beside Speak where you expected `tap · whisper` | the browser's choice is not Whisper (Settings › Voice › This browser), or Automatic prefers this device because Whisper runs on the CPU, or Whisper does not answer: the addon is not installed, `voice.web` is `0`, the page is cached from an older box, or the voice service is down | choose **Whisper on the box** in Settings › Voice › This browser; otherwise `swarmbox addon install voice`; `swarmbox config get voice.web`; reload the page after `swarmbox reset`; `swarmbox-voice --self-test` in a tab; `curl -s http://127.0.0.1:7681/voice/health` should answer `{"ok": true, ...}` |
 | "The microphone needs a secure page: open the Studio with https:// or on localhost." | the page was opened over plain `http` on an address that is not `localhost` (for example the IP of the box on your network, or a tunnel without https): such a page has no microphone at all | open `http://localhost:7681` (`swarmbox url`), or reach the box through the https address of `swarmbox remote setup` |
 | "Microphone access is blocked: allow it for this site…" | the browser was told no, or the permission is blocked for this site (also what the browser's own speech recognition says when it is refused) | allow the microphone for this address in the site settings of the browser (the lock icon), reload, tap Speak again |
 | "No microphone found…" / "The microphone is in use by another app…" | no input device, or another program holds it | plug one in, or close the program that uses it, then tap Speak again |
 | "This browser cannot record audio…" | no `getUserMedia` or Web Audio in this browser | use a current Chrome, Edge, Safari or Firefox |
-| "Speech recognition needs the internet…" | without the addon, the Studio uses the browser's own speech recognition, which sends the audio to the browser maker and failed to reach it | check the connection, or `swarmbox addon install voice` for local Whisper |
+| "Speech recognition needs the internet…" | the way is the browser's service, which sends the audio to the browser maker and failed to reach it | check the connection; or choose **On this device** (Chrome, Edge 139+) or install the addon for Whisper |
+| "This browser recognizes speech only through its own service… Use it?" with two buttons | Automatic found no Whisper and nothing on this device: the only way left sends the audio out | **Use the browser's service** (asked once in this browser; revoke it in Settings › Voice) or **Not now** and type |
+| "Downloading speech recognition for pt-BR to this device…" | the browser is fetching its language pack (once) | wait for "…is ready on this device"; meanwhile Speak goes another way |
+| "Speech recognition on this device is not working right now…" | the browser has no working on-device model for the language after all | tap Speak again (Automatic goes another way), or choose another way in Settings › Voice |
+| "This browser cannot turn speech into text and the box has no Whisper…" | no Whisper, no recognition in this browser (Firefox) | type the goal, use Chrome, Edge or Safari, or install the addon |
 | "Still sending the last recording: wait a moment." | Speak was tapped while the previous recording was on its way | wait for *Sent* (or its error), then tap Speak |
 | "Stopped at 60 s, sending." | a recording stops by itself at one minute and is sent as it is | say the rest in a second recording |
 | "The recording could not reach the box…" / "The box took too long to answer…" | the connection dropped while the audio was being sent, or no answer came within about three minutes | check the connection (the tunnel) and say it again |

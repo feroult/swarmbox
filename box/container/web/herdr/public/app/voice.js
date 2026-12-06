@@ -1,9 +1,16 @@
-// Real Voice Addon — WhatsApp-style Tap-to-Record -> Live Waveform -> Send / Discard, plus browser SpeechRecognition fallback.
+// Speak: tap, talk with a live level, then Send or Discard. The words are made where this browser's choice says (speech.js): Whisper on the
+// box (a 16 kHz WAV posted to /voice/audio), or the browser's own recognition, on this device or through the browser's service.
 
 import { state, dom, actions } from './state.js';
 import { showTermToast } from './ui-chrome.js';
-import { showVoiceNote, showVoiceTranscribing, voiceGoalSent } from './sysop-chat.js';
-import { t, errorText, has, locale } from './i18n.js';
+import {
+  showVoiceNote, showVoiceTranscribing, voiceGoalSent, showVoiceListening, voiceWordsSent, showVoiceChoice, clearVoiceItem,
+} from './sysop-chat.js';
+import { t, errorText, has } from './i18n.js';
+import {
+  currentPlan, storedEngine, cloudConsented, setCloudConsent, recognizerClass, speechLang, speechPhrases, PHRASE_BOOST, probeDevice,
+  installDevice, markDeviceFailed, syncVoiceHint,
+} from './speech.js';
 
 const VOICE_RATE = 16000;
 const MAX_SECONDS = 60;
@@ -16,7 +23,6 @@ let wavStarting = null;
 let originMic = null;
 let liveRegion = null;
 const pendingWords = [];
-let speechRec = null;
 let recTimerHandle = null;
 let recStartMs = 0;
 let voiceInitialized = false;
@@ -328,94 +334,424 @@ export async function finishWavRecording(shouldSend = true) {
   }
 }
 
-export function startBrowserSpeech() {
-  const SpeechRec = window.SpeechRecognition || window.webkitSpeechRecognition;
-  if (!SpeechRec) {
-    showVoiceFeedback(t('voice.install_addon'), 'warn', 5500);
-    if (window.innerWidth > 860 && dom.goalInputEl) dom.goalInputEl.focus();
-    return;
-  }
-  if (speechRec) return;
-  speechRec = new SpeechRec();
-  speechRec.lang = locale();   // the Studio's language, not the browser's
-  speechRec.interimResults = false;
-  speechRec._discard = false;
-  speechRec.onresult = (ev) => {
-    if (speechRec && speechRec._discard) return;
-    const txt = ev.results && ev.results[0] && ev.results[0][0] ? ev.results[0][0].transcript : '';
-    if (txt) {
-      if (typeof actions.sendGoal === 'function') actions.sendGoal(txt);
+// ---- The browser's own recognition (speech.js chooses it): on this device (processLocally, no audio leaves it) or the browser's service.
+// It listens continuously with the words shown live in your bubble, until Send, Discard or 60 s, like a recording; the browser ending a
+// run on its own (a pause) starts the next run, and what each run heard is kept. Send waits for the last words, then sends them as a
+// spoken goal (source voice: the Sysop knows they may be misheard).
+const INSTALL_WAIT_MS = 1500;        // a language pack that is already there answers at once; a download goes on beside another way
+const SPEECH_STOP_WAIT_MS = 4000;    // how long Send waits for the browser's last words after stop()
+const MAX_QUICK_RESTARTS = 3;        // runs in a row that end at once: the browser will not listen, Send what was heard
+let talk = null;
+let talkStarting = null;
+
+const talkWords = (s) => [...s.finals, s.interim].filter(Boolean).join(' ').replace(/\s+/g, ' ').trim();
+const LIVE_TAIL = 60;   // the words shown in a recording bar: the end of what was heard (a phone's bar has room for a few words)
+
+// the words heard so far, in place of the level bars of each recording bar (on a phone the conversation is not on screen while you
+// speak); '' gives the bars back
+function showLiveWords(words) {
+  const tail = words.length > LIVE_TAIL ? `…${words.slice(-LIVE_TAIL).replace(/^\S*\s/, '')}` : words;
+  for (const id of ['mobile-voice-bars', 'sheet-voice-bars', 'desktop-voice-bars']) {
+    const bars = byId(id);
+    const meter = bars && bars.parentNode;
+    if (!meter || typeof meter.insertBefore !== 'function') continue;
+    let live = meter.querySelector('.voice-live-words');
+    if (!live) {
+      live = document.createElement('span');
+      live.className = 'voice-live-words';
+      live.setAttribute('aria-hidden', 'true');   // the status region reads the outcome; the words are in your bubble too
+      live.appendChild(document.createElement('span'));   // one line, held to the right: what overflows is the oldest words
+      meter.insertBefore(live, bars.nextSibling);
     }
-  };
-  speechRec.onend = () => { setVoiceState('idle'); speechRec = null; };
-  speechRec.onerror = (ev) => {
-    setVoiceState('idle');
-    speechRec = null;
-    const msg = speechErrorText(ev && ev.error);
-    if (msg) showVoiceFeedback(msg, ev && ev.error === 'no-speech' ? 'warn' : 'error', 5000);
-  };
-  // a start the browser refuses (one already running elsewhere, a policy) goes back to idle and says so: it never shows as recording,
-  // and no timer runs
+    live.children[0].textContent = tail;
+    if (tail) meter.dataset.live = '1';
+    else delete meter.dataset.live;
+  }
+}
+
+function makeMeter(stream) {
+  const AC = window.AudioContext || window.webkitAudioContext;
+  if (!AC || !stream) return null;
+  let ctx = null;
   try {
-    speechRec.start();
+    ctx = new AC();
+    if (ctx.state === 'suspended' && typeof ctx.resume === 'function') ctx.resume().catch(() => {});
+    const analyser = ctx.createAnalyser();
+    analyser.fftSize = 512;
+    const src = ctx.createMediaStreamSource(stream);
+    src.connect(analyser);
+    const buf = new Float32Array(analyser.fftSize);
+    return {
+      level() {
+        analyser.getFloatTimeDomainData(buf);
+        let sumSq = 0;
+        for (let i = 0; i < buf.length; i += 2) sumSq += buf[i] * buf[i];
+        return Math.min(1, Math.sqrt(sumSq / (buf.length / 2)) * 5.2);
+      },
+      close() { try { src.disconnect(); } catch (_) {} try { ctx.close(); } catch (_) {} },
+    };
   } catch (_) {
-    speechRec = null;
+    try { if (ctx) ctx.close(); } catch (_) {}
+    return null;
+  }
+}
+
+function releaseTalkStream(s) {
+  if (s.meter) { s.meter.close(); s.meter = null; }
+  try { if (s.stream) s.stream.getTracks().forEach((tr) => tr.stop()); } catch (_) {}
+  s.stream = null;
+}
+
+function endTalk(s) {
+  if (talk === s) talk = null;
+  showLiveWords('');
+  clearInterval(recTimerHandle);
+  recTimerHandle = null;
+  if (s.rec && !s.ended) { s.ended = true; try { s.rec.abort(); } catch (_) {} }
+  releaseTalkStream(s);
+}
+
+// one run of the recognizer; false when the browser refused to start it (the talk is over then)
+function listen(s) {
+  const R = recognizerClass();
+  let rec;
+  try {
+    rec = new R();
+  } catch (_) {
+    rec = null;
+  }
+  if (!rec) {
+    endTalk(s);
     setVoiceState('idle');
+    clearVoiceItem();
     showVoiceFeedback(t('voice.speech_start_failed'), 'error', 5000);
+    return false;
+  }
+  rec.lang = s.lang;
+  rec.continuous = true;
+  rec.interimResults = true;
+  rec.maxAlternatives = 1;
+  if (s.kind === 'device') rec.processLocally = true;
+  else if ('processLocally' in rec) rec.processLocally = false;
+  if (s.phrases.length && !s.noPhrases && typeof window.SpeechRecognitionPhrase === 'function' && 'phrases' in rec) {
+    try { rec.phrases = s.phrases.map((p) => new window.SpeechRecognitionPhrase(p, PHRASE_BOOST)); } catch (_) {}
+  }
+  s.rec = rec;
+  s.ended = false;
+  s.base = s.finals.length;
+  s.runAt = Date.now();
+  rec.onresult = (ev) => onTalkResult(s, rec, ev);
+  rec.onerror = (ev) => onTalkError(s, rec, ev);
+  rec.onend = () => onTalkEnd(s, rec);
+  const track = s.useTrack && s.stream && typeof s.stream.getAudioTracks === 'function' ? s.stream.getAudioTracks()[0] : null;
+  try {
+    if (track) rec.start(track);
+    else rec.start();
+    return true;
+  } catch (_) {
+    if (track) {   // a browser that takes no track: it opens the microphone itself
+      s.useTrack = false;
+      try { rec.start(); return true; } catch (_) {}
+    }
+    s.ended = true;
+    endTalk(s);
+    setVoiceState('idle');
+    clearVoiceItem();
+    showVoiceFeedback(t('voice.speech_start_failed'), 'error', 5000);
+    return false;
+  }
+}
+
+function onTalkResult(s, rec, ev) {
+  if (talk !== s || s.rec !== rec || s.discarded) return;
+  const finals = [];
+  let interim = '';
+  const results = (ev && ev.results) || [];
+  for (let i = 0; i < results.length; i++) {
+    const r = results[i];
+    const text = r && r[0] && typeof r[0].transcript === 'string' ? r[0].transcript.trim() : '';
+    if (!text) continue;
+    if (r.isFinal) finals.push(text);
+    else interim = interim ? `${interim} ${text}` : text;
+  }
+  s.finals.length = s.base;
+  s.finals.push(...finals);
+  s.interim = interim;
+  s.quick = 0;
+  const words = talkWords(s);
+  showVoiceListening(words);
+  showLiveWords(words);
+}
+
+function onTalkError(s, rec, ev) {
+  if (talk !== s || s.rec !== rec) return;
+  const code = (ev && ev.error) || '';
+  if (code === 'aborted' || code === 'no-speech') return;   // ours, or a pause: onend starts the next run while Speak is open
+  if (code === 'phrases-not-supported' && !s.noPhrases) { s.noPhrases = true; s.quick = 0; return; }   // again, without the vocabulary
+  if (code === 'audio-capture' && s.useTrack) {   // the microphone could not be shared with the level meter: let the browser have it
+    releaseTalkStream(s);
+    s.useTrack = false;
+    s.quick = 0;
     return;
   }
+  s.error = code;
+  s.fatal = true;
+}
+
+function onTalkEnd(s, rec) {
+  if (talk !== s || s.rec !== rec) return;
+  s.ended = true;
+  if (s.discarded) return;
+  if (s.stopping) { s.done(); return; }
+  if (s.fatal) {
+    const words = talkWords(s);
+    if (words) { finishTalk(true); return; }   // what was heard before the failure still goes
+    endTalk(s);
+    setVoiceState('idle');
+    clearVoiceItem();
+    if (s.kind === 'device' && (s.error === 'language-not-supported' || s.error === 'service-not-allowed')) {
+      // the device cannot do it after all: the next tap goes another way (auto), or the choice must change (device)
+      markDeviceFailed(s.lang);
+      syncVoiceHint();
+      showVoiceFeedback(t(storedEngine() === 'device' ? 'voice.device_failed' : 'voice.device_failed_retry'), 'error', 7000);
+      return;
+    }
+    const msg = speechErrorText(s.error);
+    if (msg) showVoiceFeedback(msg, 'error', 6000);
+    return;
+  }
+  // the browser ended the run on its own: listen again while Speak is open, unless it keeps ending at once
+  s.quick = Date.now() - s.runAt < 1000 ? (s.quick || 0) + 1 : 0;
+  if (s.quick >= MAX_QUICK_RESTARTS) { finishTalk(true); return; }
+  listen(s);
+}
+
+async function startTalk(kind) {
+  const md = navigator.mediaDevices;
+  if (!md || !md.getUserMedia) {
+    setVoiceState('idle');
+    showVoiceFeedback(t(md ? 'voice.cannot_record' : 'voice.needs_https'), 'error', 6000);
+    return;
+  }
+  const starting = { cancelled: false };
+  talkStarting = starting;
+  let stream = null;
+  try {
+    stream = await md.getUserMedia({ audio: { channelCount: 1, echoCancellation: true, noiseSuppression: true } });
+  } catch (err) {
+    if (talkStarting === starting) talkStarting = null;
+    setVoiceState('idle');
+    if (!starting.cancelled) showVoiceFeedback(micErrorText(err), 'error', 6000);
+    return;
+  }
+  if (talkStarting === starting) talkStarting = null;
+  if (starting.cancelled) {
+    try { stream.getTracks().forEach((tr) => tr.stop()); } catch (_) {}
+    return;
+  }
+  const s = {
+    kind, stream, meter: makeMeter(stream), useTrack: true, lang: speechLang(), phrases: speechPhrases(), noPhrases: false,
+    finals: [], interim: '', base: 0, rec: null, ended: false, stopping: false, discarded: false, fatal: false, error: '', quick: 0,
+    startedAt: Date.now(), runAt: 0, done: () => {},
+  };
+  talk = s;
+  if (!listen(s)) return;
   recStartMs = Date.now();
   updateVoiceTimers('0:00');
   setVoiceState('recording');
+  showVoiceListening('');
   recTimerHandle = setInterval(() => {
-    updateVoiceTimers(formatRecTime(Date.now() - recStartMs));
-    updateVoiceBars(0.35 + Math.random() * 0.35);
-  }, 180);
+    if (talk !== s || s.stopping) return;
+    const ms = Date.now() - recStartMs;
+    updateVoiceTimers(formatRecTime(ms));
+    updateVoiceBars(s.meter ? s.meter.level() : 0.35 + Math.random() * 0.35);
+    if (ms >= MAX_SECONDS * 1000) {
+      announce(t('voice.auto_stopped'));
+      finishTalk(true);
+    }
+  }, 120);
 }
 
-export function finishBrowserSpeech(shouldSend = true) {
-  if (!speechRec) return;
-  speechRec._discard = !shouldSend;
-  try {
-    if (shouldSend) speechRec.stop();
-    else speechRec.abort();
-  } catch (_) {}
-  if (!shouldSend) {
-    speechRec = null;
+async function finishTalk(send) {
+  const s = talk;
+  if (!s || s.stopping) return;
+  if (!send) {
+    s.discarded = true;
+    endTalk(s);
     setVoiceState('idle');
+    clearVoiceItem();
+    return;
+  }
+  s.stopping = true;
+  const short = Date.now() - s.startedAt < 250;
+  setVoiceState('sending');
+  if (!s.ended) {
+    const ended = new Promise((resolve) => { s.done = resolve; });
+    try { s.rec.stop(); } catch (_) { s.done(); }
+    let timer = null;
+    await Promise.race([ended, new Promise((resolve) => { timer = setTimeout(resolve, SPEECH_STOP_WAIT_MS); })]);
+    clearTimeout(timer);
+  }
+  const words = talkWords(s);
+  endTalk(s);
+  if (!words) {
+    setVoiceState('idle');
+    clearVoiceItem();
+    const failed = s.fatal ? speechErrorText(s.error) : '';
+    if (failed) showVoiceFeedback(failed, 'error', 6000);
+    else showVoiceFeedback(t(short ? 'voice.too_short' : 'voice.nothing_heard'), 'warn', 3500);
+    return;
+  }
+  const ok = typeof actions.sendGoal === 'function' ? await actions.sendGoal(words, { source: 'voice' }) : false;
+  setVoiceState('idle');
+  if (ok) {
+    voiceWordsSent(words);
+    announce(t('sysop.voice_sent'));
   }
 }
 
+// ---- Which way Speak goes (speech.js plans it from this browser's choice and what is known), and the questions on the way
+function revealSysop() {
+  if (window.innerWidth <= 860) {
+    if (typeof actions.showSysopReplyOnMobile === 'function') actions.showSysopReplyOnMobile();
+  } else if (dom.appEl.dataset.sysopOpen !== '1' && typeof actions.setDesktopSysop === 'function') {
+    actions.setDesktopSysop(true);
+  }
+}
+
+function focusGoalInput() {
+  if (window.innerWidth > 860 && dom.goalInputEl && typeof dom.goalInputEl.focus === 'function') dom.goalInputEl.focus();
+}
+
+// nothing can turn speech into words here: say why, in the words of this browser's choice
+function noEngine(pref) {
+  const key = { box: 'voice.engine_box_missing', device: 'voice.engine_device_missing', cloud: 'voice.engine_cloud_missing' }[pref]
+    || 'voice.engine_none';
+  setVoiceState('idle');
+  showVoiceFeedback(t(key), 'warn', 7000);
+  focusGoalInput();
+}
+
+// the only way left sends the audio out of the box and the browser: ask, once per browser, in the conversation
+export function acceptCloudSpeech() {
+  setCloudConsent(true);
+  syncVoiceHint();
+  startTalk('cloud');
+}
+
+export function declineCloudSpeech() {
+  showVoiceFeedback(t('voice.cloud_declined'), '', 6000);
+  focusGoalInput();
+}
+
+function askCloud() {
+  setVoiceState('idle');
+  revealSysop();
+  showVoiceChoice(t('voice.cloud_ask'), [
+    { label: t('voice.cloud_yes'), primary: true, onPick: acceptCloudSpeech },
+    { label: t('voice.cloud_no'), onPick: declineCloudSpeech },
+  ]);
+  announce(t('voice.cloud_ask'));
+}
+
+function runPlan(plan, pref) {
+  const step = plan[0];
+  if (!step) { noEngine(pref); return; }
+  if (step.engine === 'box') { startWavRecording(); return; }
+  if (step.engine === 'cloud') {
+    if (pref === 'cloud' || cloudConsented()) startTalk('cloud');
+    else askCloud();
+    return;
+  }
+  if (step.install) { installThenTalk(plan.slice(1), pref); return; }
+  startTalk('device');
+}
+
+// the language pack, asked for inside the tap: there at once (it was already), or a download that goes on while another way is used
+// (auto) or that is announced when done (device)
+function installThenTalk(rest, pref) {
+  const lang = speechLang();
+  let settled = false;
+  setVoiceState('starting');
+  const timer = setTimeout(() => {
+    if (settled) return;
+    settled = true;
+    syncVoiceHint();
+    if (rest.length) {
+      showVoiceFeedback(t('voice.device_downloading_meanwhile', { lang }), '', 6000);
+      runPlan(rest, pref);
+    } else {
+      setVoiceState('idle');
+      showVoiceFeedback(t('voice.device_downloading', { lang }), '', 8000);
+    }
+  }, INSTALL_WAIT_MS);
+  installDevice(lang).then((ok) => {
+    syncVoiceHint();
+    if (voicePageShown() && typeof actions.renderSettingsBody === 'function') actions.renderSettingsBody();
+    if (!settled) {
+      settled = true;
+      clearTimeout(timer);
+      if (ok) startTalk('device');
+      else if (rest.length) runPlan(rest, pref);
+      else {
+        setVoiceState('idle');
+        showVoiceFeedback(t('voice.device_install_failed', { lang }), 'error', 7000);
+      }
+      return;
+    }
+    // a download that finished after this tap went another way
+    if (talk || wavRec) return;
+    showVoiceFeedback(t(ok ? 'voice.device_ready' : 'voice.device_install_failed', { lang }), ok ? '' : 'error', 6000);
+  });
+}
+
 export function startVoiceCapture(mic = null) {
-  if (mic && !wavRec && !wavStarting && !speechRec && dom.appEl.dataset.voiceState !== 'sending') originMic = mic;
-  if (state.voiceAddonAvailable) startWavRecording();
-  else startBrowserSpeech();
+  const state0 = dom.appEl.dataset.voiceState;
+  if (state0 === 'sending') {
+    showVoiceFeedback(t('voice.still_sending'), 'warn', 3000);
+    return;
+  }
+  if (wavRec || wavStarting || talk || talkStarting || state0 === 'starting') return;
+  if (mic) originMic = mic;
+  runPlan(currentPlan(), storedEngine());
 }
 
 export function stopVoiceCapture(shouldSend) {
   if (wavRec) finishWavRecording(shouldSend);
   else if (wavStarting) { wavStarting.cancelled = true; wavStarting = null; setVoiceState('idle'); }
-  else if (speechRec) finishBrowserSpeech(shouldSend);
+  else if (talkStarting) { talkStarting.cancelled = true; talkStarting = null; setVoiceState('idle'); }
+  else if (talk) finishTalk(shouldSend);
   else setVoiceState('idle');
 }
 
 const voicePageShown = () => state.settingsOpen && state.settingsSection === 'voice';
 
-// whether the local swarmbox-voice front answers, asked quietly (no "off" label when it is absent); a failed probe clears it, so the
-// mic falls back to the browser's recognition. Asked at start, when Settings › Voice opens and after an addon job ends; the Voice page,
-// when it shows, is drawn again with the answer
+// What Whisper on the box can do (/voice/health, asked quietly: no "off" label when it is absent) and what this browser can do on the
+// device for the language: asked at start, when Settings › Voice opens and after an addon job ends. A failed health probe clears the
+// box, so Speak goes another way. The Voice page, when it shows, is drawn again with the answer.
 export function probeVoiceHealth() {
-  const was = state.voiceAddonAvailable;
-  const settle = (ok) => {
-    state.voiceAddonAvailable = ok;
-    if (dom.voiceHintEl) dom.voiceHintEl.textContent = ok ? t('voice.hint_whisper') : '';
+  const before = JSON.stringify([state.voiceAddonAvailable, state.voiceBox, state.voiceDevice]);
+  const health = fetch('/voice/health', { credentials: 'same-origin', cache: 'no-store' })
+    .then(async (r) => {
+      const d = r.ok ? await r.json().catch(() => ({})) : {};
+      const str = (v) => (typeof v === 'string' ? v : '');
+      state.voiceAddonAvailable = Boolean(r.ok);
+      // runs_on '' is a Whisper that cannot run (device gpu without its part); an older box passes only ok through its front (the CPU is
+      // the careful guess there)
+      const where = 'runs_on' in d ? str(d.runs_on) || 'none' : 'cpu';
+      state.voiceBox = { runsOn: where, language: str(d.language), vocabulary: str(d.vocabulary) };
+    })
+    .catch(() => {
+      state.voiceAddonAvailable = false;
+      state.voiceBox = { runsOn: '', language: '', vocabulary: '' };
+    });
+  return health.then(() => probeDevice()).then(() => {
+    syncVoiceHint();
     // through actions, never import('./settings.js'): esbuild makes a dynamically imported module and all it reaches lazy async
     // inits, and the settings.js <-> settings-*.js cycle then waits on itself, so the bundled /app.js never runs (tests/fast/test_web_module_graph.py)
-    if (ok !== was && voicePageShown() && typeof actions.renderSettingsBody === 'function') actions.renderSettingsBody();
-  };
-  return fetch('/voice/health', { credentials: 'same-origin', cache: 'no-store' })
-    .then((r) => settle(Boolean(r.ok)))
-    .catch(() => settle(false));
+    const after = JSON.stringify([state.voiceAddonAvailable, state.voiceBox, state.voiceDevice]);
+    if (after !== before && voicePageShown() && typeof actions.renderSettingsBody === 'function') actions.renderSettingsBody();
+  });
 }
 
 // Settings › Voice opened (from the nav, or Settings opened on it): ask again
