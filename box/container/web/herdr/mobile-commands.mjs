@@ -26,6 +26,7 @@ import { handleMobileBoxSettings } from './mobile-box-settings.mjs';
 import { handleMobileManage } from './mobile-manage.mjs';
 import { handleMobileAdmin } from './mobile-admin.mjs';
 import { sysopConfigPatch } from './mobile-sysop.mjs';
+import { handleMobileContext } from './mobile-context.mjs';
 import { handleMobileRepo } from './mobile-repos.mjs';
 import { handleMobileWorktree } from './mobile-worktrees.mjs';
 import { runSysopAnswer, runSysopGoal } from './routes-system.mjs';
@@ -699,9 +700,11 @@ export async function handleMobileCommand(req, res, url, route, { m, ctx, send, 
     if (await handleMobileWorktree(req, url, method, pathname, { m, ctx, send, envelope, helpers })) return true;
   }
 
-  // Repository main actions and merge-all (1.10, mobile-repos.mjs), signed and audited like worktrees.
+  // Repository main actions and merge-all (1.10, mobile-repos.mjs), signed and audited like worktrees; its context, read
+  // and written again (1.14, mobile-context.mjs).
   if (pathname.startsWith('/repos/')) {
     const helpers = { signed, auditOrFail, ack, jsonObject, only };
+    if (await handleMobileContext(req, method, pathname, { m, ctx, send, envelope, helpers })) return true;
     if (await handleMobileRepo(req, url, method, pathname, { m, ctx, send, envelope, helpers })) return true;
   }
 

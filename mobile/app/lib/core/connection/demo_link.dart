@@ -469,6 +469,14 @@ class DemoLink implements BoxLink {
   Future<MergeAllResult> mergeAllWorktrees(String repoId, {bool? squash, bool? clean}) async =>
       _needs(BoxCapability.reposMain, () => box.mergeAllWorktrees(repoId, squash: squash, clean: clean));
 
+  @override
+  Future<RepoContextDetail> repoContext(String repoId) async =>
+      _needs(BoxCapability.reposContext, () => box.repoContext(repoId));
+
+  @override
+  Future<void> rewriteRepoContext(String repoId) async =>
+      _needs(BoxCapability.reposContext, () => box.rewriteRepoContext(repoId));
+
   /// [read] when the demo box serves [capability] (a test may give it a meta without), else refused `unsupported`.
   T _needs<T>(String capability, T Function() read) {
     requireCapability(this, capability);

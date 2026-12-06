@@ -12,6 +12,7 @@ import '../../common/presentation/set_list.dart';
 import '../../hub/application/box_hub_provider.dart';
 import '../../sysop/application/commands.dart';
 import '../../sysop/presentation/command_words.dart';
+import '../application/repo_context_provider.dart';
 import '../domain/sessions.dart';
 
 /// The sysop's context of [group] as its head and its sheet write it: `ready · 2h`, `writing`, `no answer`,
@@ -81,6 +82,10 @@ Future<void> showRepoSheet(
       Navigator.of(sheet).pop();
       unawaited(_mergeAll(context, ref, group));
     },
+    onContext: () {
+      Navigator.of(sheet).pop();
+      unawaited(context.push(Routes.repoContext(group.folderId)));
+    },
   ),
 );
 
@@ -117,12 +122,21 @@ Future<void> _mergeAll(BuildContext context, WidgetRef ref, SessionGroup group) 
 }
 
 class _RepoSheet extends ConsumerWidget {
-  const _RepoSheet({required this.group, required this.onNewAgent, required this.onBrowse, required this.onMergeAll});
+  const _RepoSheet({
+    required this.group,
+    required this.onNewAgent,
+    required this.onBrowse,
+    required this.onMergeAll,
+    required this.onContext,
+  });
 
   final SessionGroup group;
   final VoidCallback onNewAgent;
   final VoidCallback onBrowse;
   final VoidCallback onMergeAll;
+
+  /// Pushes the repository's context viewer (M89).
+  final VoidCallback onContext;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -133,7 +147,10 @@ class _RepoSheet extends ConsumerWidget {
     final browse =
         ref.watch(boxHubProvider).files.isPresent &&
         router.configuration.findMatch(Uri.parse(repoBrowsePath(group))).isNotEmpty;
-    final ctxWord = repoContextWord(context, group);
+    // The context opens in its viewer once the box serves it (1.14 repos.context); a repository with none yet shows
+    // the row too, so its first can be written from there.
+    final ctxViewer = group.git && ref.watch(repoContextAvailableProvider);
+    final ctxWord = repoContextWord(context, group) ?? (ctxViewer ? l10n.repoContextNone : null);
     final main = group.git && group.branch != null;
     return SafeArea(
       key: Key('repo-sheet-${group.name}'),
@@ -173,9 +190,15 @@ class _RepoSheet extends ConsumerWidget {
                     SetRow(
                       key: const Key('repo-sheet-context'),
                       label: l10n.repoSheetContext,
-                      leading: _Tile(Icons.menu_book_rounded, _contextColor(c, group.context!)),
+                      leading: _Tile(
+                        Icons.menu_book_rounded,
+                        group.context == null ? c.textDim : _contextColor(c, group.context!),
+                      ),
                       value: ctxWord,
-                      semanticsLabel: '${l10n.repoSheetContext}, ${_contextSpoken(context, group)}',
+                      semanticsLabel: group.context == null
+                          ? '${l10n.repoSheetContext}, ${l10n.repoContextNone}'
+                          : '${l10n.repoSheetContext}, ${_contextSpoken(context, group)}',
+                      onTap: ctxViewer ? onContext : null,
                     ),
                 ],
               ),

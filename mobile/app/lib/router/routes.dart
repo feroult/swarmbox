@@ -100,4 +100,8 @@ abstract final class Routes {
   /// A Mermaid diagram full screen (M77): its source in the address, so a reload or a deep link draws it again.
   static String diagram(String source) => Uri(path: diagramPath, queryParameters: {'source': source}).toString();
   static const diagramPath = '/files/diagram';
+
+  /// A repository's context (M89, m-v1 1.14 `repos.context`), from its repo sheet: the sysop's orientation, Rewrite.
+  static String repoContext(String repoId) => '/repos/$repoId/context';
+  static const repoContextPattern = '/repos/:repoId/context';
 }
