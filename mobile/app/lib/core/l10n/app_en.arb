@@ -2707,5 +2707,47 @@
   "feedbackHapticsNone": "This device has no haptics.",
   "@feedbackHapticsNone": {
     "description": "Settings: under the haptics switch, on a device that cannot vibrate (the web)."
+  },
+  "homeStateLoading": "Loading your box",
+  "@homeStateLoading": {
+    "description": "Screen reader label of home's skeleton while the app reads its paired boxes."
+  },
+  "homeStateEmptyTitle": "No sessions yet",
+  "@homeStateEmptyTitle": {
+    "description": "Home, on a box with no agents, shells or parked sessions: the empty state's title."
+  },
+  "homeStateEmptyBody": "Start an agent in one of your repositories, or tell the sysop what you want done.",
+  "@homeStateEmptyBody": {
+    "description": "Home's empty state: under the title, what to do next."
+  },
+  "homeStateAskSysop": "Ask the sysop",
+  "@homeStateAskSysop": {
+    "description": "Home's empty state: the second button, which opens the conversation with the sysop."
+  },
+  "homeStateOfflineSince": "Offline since {time} · showing what the box last said",
+  "@homeStateOfflineSince": {
+    "description": "Home's banner while the link to the box is lost; the list under it is the last state, dimmed. {time} is when the box was last seen live.",
+    "placeholders": {
+      "time": {
+        "type": "DateTime",
+        "format": "Hm"
+      }
+    }
+  },
+  "homeStateOffline": "Offline · showing what the box last said",
+  "@homeStateOffline": {
+    "description": "Home's banner while the link is lost, when the app never saw the box live."
+  },
+  "homeStateStuck": "Still trying. Check the box is running (swarmbox on the host) or your tunnel.",
+  "@homeStateStuck": {
+    "description": "Home's banner, under the offline line, once the link has been lost for 10 seconds."
+  },
+  "homeStateRetry": "Retry",
+  "@homeStateRetry": {
+    "description": "Home's offline banner: the button that makes the link try again now."
+  },
+  "homeStateBack": "Back online",
+  "@homeStateBack": {
+    "description": "Home's banner for 2 seconds after the link to the box came back."
   }
 }

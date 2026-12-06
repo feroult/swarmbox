@@ -43,10 +43,13 @@ void main() {
             ref.onDispose(link.close);
             return link;
           })
+        // `?demo=loading`: the paired boxes never finish loading, so home shows its skeleton.
+        else if (demo && DemoMode.of(query['demo']) == DemoMode.loading)
+          boxLinkSettledProvider.overrideWithValue(false)
+        // `?demo=empty`, `?demo=offline`: the empty box, the lost box (DemoMode).
         else if (demo)
           boxLinkProvider.overrideWith((ref) {
-            final link = DemoLink(beat: const Duration(seconds: 2));
-            if (query['demo'] == 'empty') link.box.hasPreviews = false; // `?demo=empty`: the empty states
+            final link = DemoLink.mode(DemoMode.of(query['demo']), beat: const Duration(seconds: 2));
             ref.onDispose(link.close);
             return link;
           }),

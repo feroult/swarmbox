@@ -1364,13 +1364,25 @@ class AppLocalizationsPt extends AppLocalizations {
 
   @override
   String homeSubAgents(int count) {
-    String _temp0 = intl.Intl.pluralLogic(count, locale: localeName, other: '$count agentes', one: '1 agente');
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count agentes',
+      one: '1 agente',
+      zero: '0 agentes',
+    );
     return '$_temp0';
   }
 
   @override
   String homeSubBusy(int count) {
-    String _temp0 = intl.Intl.pluralLogic(count, locale: localeName, other: '$count ativos', one: '1 ativo');
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count ativos',
+      one: '1 ativo',
+      zero: '0 ativos',
+    );
     return '$_temp0';
   }
 
@@ -2177,4 +2189,37 @@ class AppLocalizationsPt extends AppLocalizations {
 
   @override
   String get feedbackHapticsNone => 'Este dispositivo não vibra.';
+
+  @override
+  String get homeStateLoading => 'Carregando a sua box';
+
+  @override
+  String get homeStateEmptyTitle => 'Nenhuma sessão ainda';
+
+  @override
+  String get homeStateEmptyBody =>
+      'Inicie um agente em um dos seus repositórios, ou diga ao sysop o que você quer feito.';
+
+  @override
+  String get homeStateAskSysop => 'Pedir ao sysop';
+
+  @override
+  String homeStateOfflineSince(DateTime time) {
+    final intl.DateFormat timeDateFormat = intl.DateFormat.Hm(localeName);
+    final String timeString = timeDateFormat.format(time);
+
+    return 'Fora do ar desde $timeString · mostrando o que a box disse por último';
+  }
+
+  @override
+  String get homeStateOffline => 'Fora do ar · mostrando o que a box disse por último';
+
+  @override
+  String get homeStateStuck => 'Ainda tentando. Veja se a box está rodando (swarmbox no host) ou o seu túnel.';
+
+  @override
+  String get homeStateRetry => 'Tentar agora';
+
+  @override
+  String get homeStateBack => 'Conexão restabelecida';
 }
