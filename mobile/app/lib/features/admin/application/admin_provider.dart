@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/connection/box_link.dart';
 import '../../../core/connection/demo_link.dart';
+import '../../../core/connection/paired_link.dart';
 import '../../../core/feedback/haptics.dart';
 import '../../../core/l10n/generated/app_localizations.dart';
 import '../../../core/security/step_up.dart';
@@ -14,16 +15,18 @@ import '../../notifications/domain/notification_item.dart';
 import '../../settings/application/locale_choice.dart';
 import '../../sysop/application/commands.dart' show CommandFailure, CommandFailureKind, failureOf;
 import '../data/admin_source.dart';
+import '../data/box_admin_source.dart';
 import '../data/demo_admin_source.dart';
 import '../domain/admin.dart';
 
 /// How long the demo box takes to come back after a restart.
 const demoRestartDowntime = Duration(seconds: 3);
 
-/// The linked box's administration, or null where this app has none: the demo box acts it out; a paired box serves it
-/// once `swarmbox_client` speaks m-v1 1.11 (mobile plan M54), behind its `box.admin` capability.
+/// The linked box's administration, or null where this app has none: the demo box acts it out; a paired box of m-v1
+/// 1.14 serves it behind its `box.admin` capability ([BoxAdminSource]).
 final adminSourceProvider = Provider<AdminSource?>((ref) {
   final link = ref.watch(boxLinkProvider);
+  if (link is PairedLink) return ref.watch(_adminServedProvider) ? BoxAdminSource(link) : null;
   if (link is! DemoLink) return null;
   Timer? back;
   final source = DemoAdminSource(
@@ -41,15 +44,21 @@ final adminSourceProvider = Provider<AdminSource?>((ref) {
   return source;
 });
 
+/// Whether the linked box serves administration to this phone: its capabilities arrive with its meta, after the link.
+final _adminServedProvider = Provider<bool>((ref) {
+  ref.watch(boxLinkStatusProvider);
+  return ref.watch(boxLinkProvider)?.capabilities.contains(BoxCapability.boxAdmin) ?? false;
+});
+
 /// Whether this phone administers its box ([AdminAccess]).
 final adminAccessProvider = Provider<AdminAccess>((ref) {
   final link = ref.watch(boxLinkProvider);
   if (link == null) return AdminAccess.absent;
   ref.watch(boxLinkStatusProvider); // the capabilities arrive with the box's meta, after the link
   if (ref.watch(adminSourceProvider) != null) return AdminAccess.allowed;
-  // A box of 1.11 or later serves administration; without the capability, this phone was not given it at pairing.
+  // A box of 1.14 or later serves administration; without the capability, this phone was not given it at pairing.
   if (link.kind == LinkKind.box &&
-      speaksAtLeast(link.meta.apiVersion, 1, 11) &&
+      speaksAtLeast(link.meta.apiVersion, 1, 14) &&
       !link.capabilities.contains(BoxCapability.boxAdmin)) {
     return AdminAccess.notAllowed;
   }

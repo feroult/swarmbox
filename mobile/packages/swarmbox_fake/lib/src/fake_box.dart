@@ -49,7 +49,7 @@ class FakeBox {
       // The demo box sums up its tabs (sysop-first-design), serves briefings, the reads of 1.9, the writes of 1.10 and
       // the box settings of 1.12 and the live terminal of 1.13; it shows the Studio's default theme family (1.12).
       meta: meta.copyWith(
-        apiVersion: '1.13',
+        apiVersion: '1.14',
         theme: BoxTheme.catppuccin,
         capabilities: {
           ...meta.capabilities,
@@ -59,7 +59,11 @@ class FakeBox {
           ...writesOf110,
           ...settingsOf112,
           ...streamOf113,
+          ...sysopOf114,
+          ...adminOf114,
         },
+        // The sysop's settings of 1.14, as the contract's admin box has them.
+        sysop: BoxMeta.fromJson(example('meta/box-1.14-with-admin.json')).sysop,
       ),
       clock: now,
     );
@@ -124,6 +128,12 @@ class FakeBox {
 
   /// The live terminal of 1.13 (`WS /agents/{id}/terminal/ws`; DemoTerminal paints it).
   static const streamOf113 = {'terminal.stream'};
+
+  /// The sysop's activity, the repositories' context and uploads of 1.14 (04 §4.11).
+  static const sysopOf114 = {'sysop.activity', 'repos.context', 'uploads'};
+
+  /// The box administration of 1.14 (04 §4.11): scope `box.admin`, step-up always.
+  static const adminOf114 = {'box.admin'};
 
   /// One of the contract's valid examples, by its path under contracts/m-v1/examples.
   static Map<String, Object?> example(String path) {
@@ -1790,4 +1800,816 @@ class FakeBox {
     (a) => a.approvalId == approvalId,
     orElse: () => throw FakeBoxRefusal('no_such_approval', 'no pending approval $approvalId'),
   );
+
+  // ---- 1.14 (04 §4.11): the sysop's settings and activity, the repositories' context, uploads ----
+
+  /// Changes the sysop's settings (`PATCH /sysop/config`, 1.14): any of the request's fields, checked as the box
+  /// checks them; `meta.sysop` says them from now. A new autonomy is the sysop's state too.
+  void updateSysopSettings(UpdateSysopConfigRequest r) {
+    final s = _meta.sysop ?? (throw FakeBoxRefusal('sysop_down', 'this box has no sysop', retryable: true));
+    if (r == const UpdateSysopConfigRequest() ||
+        r.autonomy == Autonomy.unknown ||
+        r.summaries == SummariesMode.unknown ||
+        (r.countdown != null && (r.countdown! < 0 || r.countdown! > 30)) ||
+        (r.brain != null && (r.brain == 'custom' || !(s.brains ?? const []).contains(r.brain))) ||
+        (r.model != null && !(s.models ?? const []).contains(r.model))) {
+      throw FakeBoxRefusal('bad_body', 'the sysop takes the brains and models meta lists, a countdown of 0 to 30 s');
+    }
+    if (r.autonomy case final autonomy?) updateSysopConfig(autonomy);
+    _meta = _meta.copyWith(
+      sysop: s.copyWith(
+        autonomy: r.autonomy ?? s.autonomy,
+        brain: r.brain ?? s.brain,
+        model: r.model ?? s.model,
+        countdown: r.countdown ?? s.countdown,
+        autoname: r.autoname ?? s.autoname,
+        autocontext: r.autocontext ?? s.autocontext,
+        summaries: r.summaries ?? s.summaries,
+      ),
+    );
+  }
+
+  /// The contract's example [path], its times moved so that its moment is now.
+  Map<String, Object?> _nowExample(String path) {
+    final json = example(path);
+    final shift = _clock().difference(DateTime.parse(json['server_time']! as String));
+    return _shifted(json, shift)! as Map<String, Object?>;
+  }
+
+  /// What the sysop did on its own (`GET /sysop/events`): the contract's three events, of [repo] and after [since].
+  SysopEventList sysopEvents({String? repo, DateTime? since}) {
+    final all = SysopEventList.fromJson(_nowExample('sysop-event-list/mixed-events.json'));
+    return all.copyWith(
+      serverTime: _clock(),
+      seq: _snapshot.headSeq,
+      events: [
+        for (final e in all.events)
+          if ((repo == null || e.repo == repo) && (since == null || e.ts.isAfter(since))) e,
+      ],
+    );
+  }
+
+  late final List<AutomationItem> _automations = AutomationList.fromJson(
+    _nowExample('automation-list/active-and-paused.json'),
+  ).automations.toList();
+
+  /// The schedules and triggers (`GET /sysop/automations`): one active, one paused, and those just ended.
+  AutomationList automations() =>
+      AutomationList(serverTime: _clock(), seq: _snapshot.headSeq, automations: List.unmodifiable(_automations));
+
+  /// Pauses, resumes or cancels an automation (`POST /sysop/automations/{id}`); cancel requires [confirm].
+  void automationAction(String automationId, AutomationAction action, {bool confirm = false}) {
+    final i = _automations.indexWhere((a) => a.id == automationId);
+    if (i < 0) throw FakeBoxRefusal('no_such_automation', 'no automation $automationId');
+    if (action == AutomationAction.unknown) throw FakeBoxRefusal('bad_body', 'pause, resume or cancel');
+    if (action.destructive && !confirm) {
+      throw FakeBoxRefusal('confirm_required', 'confirm: true is required to cancel an automation');
+    }
+    final a = _automations[i];
+    if (a.state == AutomationState.ended) throw FakeBoxRefusal('automation_failed', '$automationId has ended');
+    _automations[i] = switch (action) {
+      AutomationAction.pause => a.copyWith(state: AutomationState.paused, nextAt: null),
+      AutomationAction.resume => a.copyWith(
+        state: AutomationState.active,
+        nextAt: _clock().add(const Duration(hours: 2)),
+      ),
+      _ => a.copyWith(state: AutomationState.ended, nextAt: null, endedAt: _clock(), why: 'cancelled from the app'),
+    };
+  }
+
+  late final List<SysopNoteItem> _notes = SysopNoteList.fromJson(_nowExample('sysop-note-list/three-notes.json')).notes
+      .toList();
+
+  /// The sysop's notes (`GET /sysop/notes`), by name.
+  SysopNoteList sysopNotes() =>
+      SysopNoteList(serverTime: _clock(), seq: _snapshot.headSeq, notes: List.unmodifiable(_notes));
+
+  /// Deletes a note (`DELETE /sysop/notes/{name}`): requires [confirm].
+  void deleteSysopNote(String name, {bool confirm = false}) {
+    if (!confirm) throw FakeBoxRefusal('confirm_required', 'confirm: true is required to delete a note');
+    if (!_notes.any((n) => n.name == name)) throw FakeBoxRefusal('no_such_note', 'no note $name');
+    _notes.removeWhere((n) => n.name == name);
+  }
+
+  /// How long the sysop takes to write a repository's context.
+  Duration contextWriteTime = const Duration(seconds: 4);
+
+  /// When each repository's context began to be written, by folder id.
+  final Map<String, DateTime> _contextWrites = {};
+
+  /// A repository's orientation (`GET /repos/{repo}/context`): ready, or being written (it finishes after
+  /// [contextWriteTime]; a folder whose context the box was writing when it started finishes as well).
+  RepoContextDetail repoContext(String repoId) {
+    final folder = _snapshot.folders.firstWhere(
+      (f) => f.folderId == repoId,
+      orElse: () => throw FakeBoxRefusal('no_such_repo', 'no repository $repoId'),
+    );
+    if (!folder.git) throw FakeBoxRefusal('no_context', '${folder.name} is not a repository');
+    if (folder.context?.state == RepoContextState.writing) _contextWrites.putIfAbsent(repoId, _clock);
+    _settleContext(repoId);
+    final now = _folder(repoId);
+    final state = now.context?.state ?? RepoContextState.writing;
+    final written = now.context?.writtenAt;
+    return RepoContextDetail(
+      serverTime: _clock(),
+      seq: _snapshot.headSeq,
+      repo: repoId,
+      name: now.name,
+      state: state,
+      text: written == null ? null : _contextText(now),
+      truncated: false,
+      writtenAt: written,
+      ageSec: written == null ? null : _clock().difference(written).inSeconds,
+      baseCommit: written == null ? null : '02c1c5ce9ffb',
+    );
+  }
+
+  static String _contextText(Folder f) =>
+      '# ${f.name}\n\n'
+      'Where things are in `${f.path}`, for the agents that work here.\n\n'
+      '## Layout\n- `cmd/`: the entry points\n- `internal/`: the service, by feature\n- `docs/`: design notes\n\n'
+      '## Build and test\n- `make test`: the fast suite (about 4 s)\n- `make check`: lint and the suite\n\n'
+      '## Conventions\n- One commit per change, no trailers\n- Tests beside the code they cover\n';
+
+  /// Writes a repository's context again (`POST /repos/{repo}/context/rewrite`): it is `writing` until
+  /// [contextWriteTime] has passed, then `ready`, written now.
+  void rewriteRepoContext(String repoId) {
+    final folder = _folder(repoId);
+    if (_contextWrites.containsKey(repoId)) return;
+    _contextWrites[repoId] = _clock();
+    emit(
+      EventData.folderUpdated(
+        folder.copyWith(
+          context: RepoContext(state: RepoContextState.writing, writtenAt: folder.context?.writtenAt),
+        ),
+      ),
+      origin: const EventOrigin(source: OriginSource.app, deviceId: 'd_demo'),
+    );
+    Timer(contextWriteTime, () {
+      if (!_closed) _settleContext(repoId);
+    });
+  }
+
+  /// A context written long enough ago becomes ready: the folder's update, once.
+  void _settleContext(String repoId) {
+    final at = _contextWrites[repoId];
+    if (at == null || _clock().difference(at) < contextWriteTime) return;
+    _contextWrites.remove(repoId);
+    final folder = _folder(repoId);
+    emit(
+      EventData.folderUpdated(
+        folder.copyWith(
+          context: RepoContext(state: RepoContextState.ready, writtenAt: at.add(contextWriteTime)),
+        ),
+      ),
+      origin: const EventOrigin(source: OriginSource.box),
+    );
+  }
+
+  /// The box paths of the uploads, for `send`'s `attachments`.
+  final Set<String> uploads = {};
+
+  /// An image or a file from the phone (`POST /uploads`): kept as the box keeps a pasted image (under
+  /// `~/.local/run/swarmbox/paste/`) or a file (under `/tmp/swarmbox-uploads/`), at most 10 MiB.
+  UploadResult upload(Uint8List bytes, {required String mime, String? filename}) {
+    if (bytes.isEmpty) throw FakeBoxRefusal('empty_upload', 'nothing to upload');
+    if (bytes.length > 10 * 1024 * 1024) throw FakeBoxRefusal('too_large', 'an upload is 10 MiB at most');
+    if (!RegExp(r'^[a-z]+/[a-z0-9.+-]+$').hasMatch(mime)) {
+      throw FakeBoxRefusal('unsupported_media_type', 'an image or a file with its type');
+    }
+    if (filename != null &&
+        (filename.isEmpty || filename.length > 255 || filename.contains('/') || filename.startsWith('.'))) {
+      throw FakeBoxRefusal('bad_filename', 'a file name, without a folder');
+    }
+    final image = mime.startsWith('image/');
+    final n = (uploads.length + 1).toString().padLeft(2, '0');
+    final ext = mime.split('/').last.replaceAll('jpeg', 'jpg');
+    final name = filename ?? (image ? 'img-$n.$ext' : 'upload-$n.bin');
+    final path = image ? '~/.local/run/swarmbox/paste/$name' : '/tmp/swarmbox-uploads/$name';
+    uploads.add(path);
+    return UploadResult(
+      serverTime: _clock(),
+      seq: _snapshot.headSeq,
+      ok: true,
+      path: path,
+      name: name,
+      bytes: bytes.length,
+      mime: mime,
+    );
+  }
+
+  // ---- 1.14 (04 §4.11): box administration (`box.admin`) ----
+
+  /// How long each phase of an administration job takes, by the box's clock.
+  Duration adminStep = const Duration(seconds: 2);
+
+  /// How long after its answer a restart takes the box down ([restarting]), and for how long.
+  Duration restartDelay = const Duration(milliseconds: 300);
+  Duration restartDowntime = const Duration(seconds: 3);
+
+  DateTime? _restartAt;
+
+  /// The box is restarting now: nothing answers until [restartDowntime] has passed.
+  bool get restarting {
+    final at = _restartAt;
+    if (at == null) return false;
+    final now = _clock();
+    return !now.isBefore(at) && now.isBefore(at.add(restartDowntime));
+  }
+
+  final List<_FakeJob> _jobs = [];
+  var _nextJob = 1;
+
+  final List<StackProject> _stackProjects = [
+    const StackProject(
+      path: '~/swarmbox/mobile',
+      repo: 'swarmbox',
+      part: 'mobile',
+      recipe: 'Flutter',
+      trusted: false,
+      built: false,
+      agentActive: false,
+      orphan: false,
+    ),
+    const StackProject(
+      path: '~/shop-api',
+      repo: 'shop-api',
+      recipe: 'Go',
+      trusted: true,
+      built: true,
+      agentActive: true,
+      orphan: false,
+    ),
+    const StackProject(
+      path: '~/swarmbox/site',
+      repo: 'swarmbox',
+      part: 'site',
+      recipe: 'Node.js',
+      trusted: true,
+      built: false,
+      agentActive: false,
+      orphan: false,
+    ),
+  ];
+  var _reclaimable = 1073741824;
+
+  final List<BoxPackage> _packages = [
+    const BoxPackage(name: 'gh', version: '2.83.1', description: 'GitHub CLI tool'),
+    const BoxPackage(name: 'jq', version: '1.8.2', description: 'Lightweight command-line JSON processor'),
+    const BoxPackage(name: 'ripgrep', version: '14.1.1', description: 'Fast line-oriented search program'),
+  ];
+
+  static const _packageIndex = <BoxPackage>[
+    BoxPackage(name: 'awscli2', version: '2.31.4', description: 'Unified tool to manage your AWS services'),
+    BoxPackage(name: 'bat', version: '0.26.0', description: 'A cat clone with syntax highlighting and Git integration'),
+    BoxPackage(name: 'fd', version: '10.3.0', description: 'A simple, fast alternative to find'),
+    BoxPackage(name: 'ffmpeg', version: '8.0', description: 'A complete solution to record, convert and stream media'),
+    BoxPackage(name: 'gh', version: '2.83.1', description: 'GitHub CLI tool'),
+    BoxPackage(name: 'google-cloud-sdk', version: '512.0.0', description: 'CLI for the Google Cloud Platform'),
+    BoxPackage(name: 'htop', version: '3.4.1', description: 'An interactive process viewer'),
+    BoxPackage(name: 'jq', version: '1.8.2', description: 'Lightweight command-line JSON processor'),
+    BoxPackage(name: 'kubectl', version: '1.34.2', description: 'Kubernetes CLI'),
+    BoxPackage(name: 'postgresql_17', version: '17.6', description: 'A powerful, open source relational database'),
+    BoxPackage(name: 'redis', version: '8.2.1', description: 'An open source, advanced key-value store'),
+    BoxPackage(name: 'ripgrep', version: '14.1.1', description: 'Fast line-oriented search program'),
+    BoxPackage(name: 'sqlite', version: '3.50.4', description: 'A self-contained, serverless SQL database engine'),
+    BoxPackage(name: 'terraform', version: '1.14.0', description: 'Infrastructure as code tool'),
+    BoxPackage(name: 'yq-go', version: '4.48.1', description: 'Portable command-line YAML processor'),
+  ];
+
+  final List<BoxAddon> _addons = [
+    for (final (name, description, installed, version, agent, restarts) in const [
+      ('claude', 'Claude Code', true, '2.1.332', true, false),
+      ('codex', 'Codex CLI', true, '0.71.0', true, false),
+      ('opencode', 'OpenCode', false, null, true, false),
+      ('antigravity', 'Antigravity', false, null, true, false),
+      ('voice', 'Speech to text on the box', true, '0.4.0', false, true),
+      ('local-models', 'Local GGUF models', true, '0.3.2', false, true),
+    ])
+      BoxAddon(
+        name: name,
+        description: description,
+        installed: installed,
+        version: version,
+        isAgent: agent,
+        canRemove: name != 'claude',
+        canUpdate: installed,
+        updateAvailable: name == 'codex',
+        restartsService: restarts,
+      ),
+  ];
+
+  final List<LocalModel> _models = [
+    const LocalModel(
+      id: 'qwen3-4b',
+      sizeBytes: 2684354560,
+      context: 32768,
+      needMb: 7689,
+      downloaded: true,
+      loaded: false,
+      isDefault: false,
+    ),
+    const LocalModel(
+      id: 'qwen3-8b',
+      sizeBytes: 5368709120,
+      context: 32768,
+      needMb: 10102,
+      downloaded: true,
+      loaded: true,
+      isDefault: true,
+    ),
+  ];
+  static const _gpuTotalMb = 16303;
+
+  static const _modelIndex = <ModelSearchHit>[
+    ModelSearchHit(
+      repo: 'Qwen/Qwen3-8B-GGUF',
+      ref: 'https://huggingface.co/Qwen/Qwen3-8B-GGUF/blob/main/Qwen3-8B-Q4_K_M.gguf',
+      sizeBytes: 5368709120,
+      needMb: 10102,
+      score: 98,
+    ),
+    ModelSearchHit(
+      repo: 'Qwen/Qwen3-14B-GGUF',
+      ref: 'https://huggingface.co/Qwen/Qwen3-14B-GGUF/blob/main/Qwen3-14B-Q4_K_M.gguf',
+      sizeBytes: 9663676416,
+      needMb: 13900,
+      score: 91,
+    ),
+    ModelSearchHit(
+      repo: 'Qwen/Qwen3-32B-GGUF',
+      ref: 'https://huggingface.co/Qwen/Qwen3-32B-GGUF/blob/main/Qwen3-32B-Q4_K_M.gguf',
+      sizeBytes: 21474836480,
+      needMb: 24500,
+      score: 84,
+    ),
+    ModelSearchHit(
+      repo: 'google/gemma-3-12b-it-GGUF',
+      ref: 'https://huggingface.co/google/gemma-3-12b-it-GGUF/blob/main/gemma-3-12b-it-Q4_K_M.gguf',
+      sizeBytes: 7730941132,
+      needMb: 12100,
+      score: 77,
+    ),
+  ];
+
+  int get _gpuFreeMb =>
+      _gpuTotalMb - _models.where((m) => m.loaded).fold<int>(0, (sum, m) => sum + (m.needMb ?? 0)) + 2800;
+
+  /// Every job's state now, by the clock; a job that just ended has its effect, once.
+  List<AdminJob> _settleJobs() => [for (final j in _jobs) j.settle(_clock(), adminStep)];
+
+  AdminJob? _runningOf(String key) =>
+      _settleJobs().where((j) => j.key == key && j.state == JobState.running).firstOrNull;
+
+  /// The administration's jobs (`GET /jobs`): running first, then the newest ended, 50 at most.
+  JobList jobs() {
+    final all = _settleJobs();
+    return JobList(
+      serverTime: _clock(),
+      seq: _snapshot.headSeq,
+      jobs: [
+        ...all.where((j) => j.state == JobState.running),
+        ...all.reversed.where((j) => j.state != JobState.running),
+      ].take(50).toList(),
+    );
+  }
+
+  /// One job (`GET /jobs/{id}`), as it is now.
+  JobResponse job(String jobId) {
+    _settleJobs();
+    final j = _jobs.where((j) => j.id == jobId).firstOrNull ?? (throw FakeBoxRefusal('job_lost', 'no job $jobId'));
+    return _jobAnswer(j.settle(_clock(), adminStep));
+  }
+
+  JobResponse _jobAnswer(AdminJob job) => JobResponse(serverTime: _clock(), seq: _snapshot.headSeq, ok: true, job: job);
+
+  /// Cancels a running job (`POST /jobs/{id}/cancel`): requires [confirm]; one that cannot be cancelled is refused.
+  JobResponse cancelJob(String jobId, {bool confirm = false}) {
+    if (!confirm) throw FakeBoxRefusal('confirm_required', 'confirm: true is required to cancel a job');
+    final now = job(jobId).job;
+    if (now.state != JobState.running || !now.cancellable) {
+      throw FakeBoxRefusal('job_not_cancellable', '$jobId cannot be cancelled');
+    }
+    _jobs.firstWhere((j) => j.id == jobId).cancelledAt = _clock();
+    return job(jobId);
+  }
+
+  /// Starts a job of [key] (one at a time per key, as `jobs.mjs` runs them: `job_busy` with the running one).
+  JobResponse _startJob(
+    String key,
+    String action,
+    String? target,
+    List<(String, String)> phases, {
+    required String done,
+    void Function()? effect,
+    bool cancellable = false,
+  }) {
+    final running = _runningOf(key);
+    if (running != null) {
+      throw FakeBoxRefusal('job_busy', 'a ${running.key} job runs already', details: {'job': running.toJson()});
+    }
+    final j = _FakeJob(
+      id: 'job-${_nextJob++}',
+      key: key,
+      action: action,
+      target: target,
+      phases: phases,
+      startedAt: _clock(),
+      done: done,
+      effect: effect,
+      cancellable: cancellable,
+    );
+    _jobs.add(j);
+    return _jobAnswer(j.settle(_clock(), adminStep));
+  }
+
+  /// Restarts the box (`POST /box/restart`): requires [confirm]. It answers first; after [restartDelay] it is
+  /// [restarting] for [restartDowntime], then back.
+  JobResponse restartBox({bool confirm = false}) {
+    if (!confirm) throw FakeBoxRefusal('confirm_required', 'confirm: true is required to restart the box');
+    final answer = _startJob('box', 'restart', null, [
+      ('restart', 'asking the host warden to restart the box'),
+    ], done: 'the box restarted');
+    _restartAt = _clock().add(restartDelay);
+    return answer;
+  }
+
+  /// The store and the projects with a devenv (`GET /stacks`): one waits for trust.
+  StackList stacks() {
+    _settleJobs();
+    return StackList(
+      serverTime: _clock(),
+      seq: _snapshot.headSeq,
+      available: true,
+      state: StackState.ready,
+      nixVersion: '2.35.6',
+      storeUsedBytes: 4294967296,
+      storeFreeBytes: 18253611008,
+      reclaimableBytes: _reclaimable,
+      projects: List.unmodifiable(_stackProjects),
+      runningJob: _runningOf('stacks'),
+    );
+  }
+
+  /// Trusts or builds a project (`POST /stacks/project`): the stacks' job, through its phases.
+  JobResponse stackProject(String path, StackProjectAction action) {
+    _settleJobs();
+    final i = _stackProjects.indexWhere((p) => p.path == path);
+    if (i < 0) throw FakeBoxRefusal('unknown_project', 'no project with a devenv at $path');
+    if (_stackProjects[i].orphan) throw FakeBoxRefusal('orphan_project', '$path is gone');
+    if (action == StackProjectAction.unknown) throw FakeBoxRefusal('bad_body', 'trust or build');
+    final trust = action == StackProjectAction.trust;
+    return _startJob(
+      'stacks',
+      trust ? 'trust' : 'build',
+      path,
+      [
+        if (trust) ('trust', 'direnv: allowing $path/.envrc'),
+        ('evaluate', 'evaluating devenv.nix…'),
+        ('building', "copying path '/nix/store/…-${_stackProjects[i].recipe?.toLowerCase()}' from cache.nixos.org"),
+        ('ready', 'devenv: environment ready'),
+      ],
+      done: '$path is ready',
+      effect: () => _stackProjects[i] = _stackProjects[i].copyWith(trusted: true, built: true),
+      cancellable: true,
+    );
+  }
+
+  /// Frees the store's unused space (`POST /stacks/gc`): requires [confirm].
+  JobResponse stackGc({bool confirm = false}) {
+    if (!confirm) throw FakeBoxRefusal('confirm_required', 'confirm: true is required to free the store');
+    return _startJob(
+      'stacks',
+      'gc',
+      null,
+      [('collect', 'finding store paths no stack uses…'), ('delete', 'deleting 1,284 store paths')],
+      done: 'freed 1.0 GiB',
+      effect: () => _reclaimable = 0,
+    );
+  }
+
+  /// The box-wide packages (`GET /packages`).
+  PackageList packages() {
+    _settleJobs();
+    return PackageList(
+      serverTime: _clock(),
+      seq: _snapshot.headSeq,
+      available: true,
+      setUp: true,
+      packages: List.unmodifiable(_packages),
+      runningJob: _runningOf('stacks'),
+    );
+  }
+
+  /// nixpkgs' packages that match [query] (`GET /packages/search?q=`), by name or description.
+  PackageSearchResult searchPackages(String query) {
+    final q = query.trim().toLowerCase();
+    if (q.isEmpty || q.length > 200) throw FakeBoxRefusal('bad_search', 'a query of 1 to 200 characters');
+    _settleJobs();
+    final installed = {for (final p in _packages) p.name};
+    final hits = [
+      for (final p in _packageIndex)
+        if (p.name.contains(q) || (p.description ?? '').toLowerCase().contains(q))
+          PackageSearchHit(
+            name: p.name,
+            version: p.version,
+            description: p.description,
+            installed: installed.contains(p.name),
+          ),
+    ];
+    return PackageSearchResult(
+      serverTime: _clock(),
+      seq: _snapshot.headSeq,
+      query: query.trim(),
+      total: hits.length,
+      results: hits,
+    );
+  }
+
+  /// Adds or removes a package (`POST /packages/{name}`): the stacks' job (they share the store); remove requires
+  /// [confirm].
+  JobResponse packageAction(String name, PackageAction action, {bool confirm = false}) {
+    _settleJobs();
+    if (action == PackageAction.unknown) throw FakeBoxRefusal('bad_body', 'add or remove');
+    if (action.destructive && !confirm) {
+      throw FakeBoxRefusal('confirm_required', 'confirm: true is required to remove a package');
+    }
+    final known =
+        _packageIndex.where((p) => p.name == name).firstOrNull ?? _packages.where((p) => p.name == name).firstOrNull;
+    final add = action == PackageAction.add;
+    if (known == null || (!add && !_packages.any((p) => p.name == name))) {
+      throw FakeBoxRefusal('bad_packages', 'no package $name to ${action.name}');
+    }
+    return _startJob(
+      'stacks',
+      add ? 'add' : 'remove',
+      name,
+      add
+          ? [
+              ('resolve', 'resolving nixpkgs#$name…'),
+              ('download', "copying path '/nix/store/…-$name-${known.version}' from cache.nixos.org"),
+              ('link', 'linking $name into the box profile'),
+            ]
+          : [('unlink', 'removing $name from the box profile')],
+      done: add ? '$name is installed' : '$name is removed',
+      effect: () {
+        _packages.removeWhere((p) => p.name == name);
+        if (add) {
+          _packages
+            ..add(known)
+            ..sort((a, b) => a.name.compareTo(b.name));
+        }
+      },
+      cancellable: add,
+    );
+  }
+
+  /// The addons (`GET /addons`).
+  AddonList addons() {
+    _settleJobs();
+    return AddonList(serverTime: _clock(), seq: _snapshot.headSeq, addons: List.unmodifiable(_addons));
+  }
+
+  /// Turns an addon on or off (`POST /addons/{name}`): its own job; one that restarts the web service says so in a
+  /// phase.
+  JobResponse addonAction(String name, AddonAction action) {
+    _settleJobs();
+    final i = _addons.indexWhere((a) => a.name == name);
+    if (i < 0) throw FakeBoxRefusal('unknown_addon', 'no addon $name');
+    if (action == AddonAction.unknown) throw FakeBoxRefusal('bad_body', 'enable or disable');
+    final enable = action == AddonAction.enable;
+    if (!enable && !_addons[i].canRemove) throw FakeBoxRefusal('addon_remove_refused', '$name cannot be removed');
+    return _startJob(
+      'addon:$name',
+      enable ? 'enable' : 'disable',
+      name,
+      [
+        (enable ? 'install' : 'remove', enable ? 'installing the $name addon…' : 'removing the $name addon…'),
+        if (_addons[i].restartsService) ('restart', 'restarting the box service'),
+      ],
+      done: enable ? '$name is on' : '$name is off',
+      effect: () => _addons[i] = _addons[i].copyWith(
+        installed: enable,
+        version: enable ? (_addons[i].version ?? '1.0.0') : null,
+        canUpdate: enable,
+      ),
+    );
+  }
+
+  /// The local models (`GET /models`): two, one loaded on the GPU.
+  ModelList models() {
+    _settleJobs();
+    final loaded = _models.where((m) => m.loaded).firstOrNull;
+    return ModelList(
+      serverTime: _clock(),
+      seq: _snapshot.headSeq,
+      available: true,
+      activeModel: _models.where((m) => m.isDefault).firstOrNull?.id,
+      loadedModel: loaded?.id,
+      device: 'gpu',
+      gpuFreeMb: _gpuFreeMb,
+      gpuTotalMb: _gpuTotalMb,
+      models: List.unmodifiable(_models),
+      runningJob: _runningOf('models'),
+    );
+  }
+
+  /// Acts on a local model (`POST /models/{id}`): load and remove are jobs; unload and default are done at once (null:
+  /// the box's ack). Remove requires [confirm], and the default model is in use.
+  JobResponse? modelAction(String modelId, ModelAction action, {bool confirm = false}) {
+    _settleJobs();
+    final i = _models.indexWhere((m) => m.id == modelId);
+    if (i < 0) throw FakeBoxRefusal('unknown_model', 'no model $modelId');
+    switch (action) {
+      case ModelAction.load:
+        return _startJob(
+          'models',
+          'load',
+          modelId,
+          [('unload', 'stopping the model server'), ('load', 'loading $modelId into the GPU…')],
+          done: '$modelId is loaded',
+          effect: () {
+            for (final (j, m) in _models.indexed) {
+              _models[j] = m.copyWith(loaded: m.id == modelId);
+            }
+          },
+        );
+      case ModelAction.unload:
+        _models[i] = _models[i].copyWith(loaded: false);
+        return null;
+      case ModelAction.makeDefault:
+        for (final (j, m) in _models.indexed) {
+          _models[j] = m.copyWith(isDefault: j == i);
+        }
+        return null;
+      case ModelAction.remove:
+        if (!confirm) throw FakeBoxRefusal('confirm_required', 'confirm: true is required to remove a model');
+        if (_models[i].isDefault) throw FakeBoxRefusal('model_in_use', '$modelId is the model of the settings');
+        return _startJob(
+          'models',
+          'remove',
+          modelId,
+          [('remove', 'deleting $modelId.gguf')],
+          done: '$modelId is removed',
+          effect: () => _models.removeWhere((m) => m.id == modelId),
+        );
+      case ModelAction.unknown:
+        throw FakeBoxRefusal('bad_body', 'load, unload, default or remove');
+    }
+  }
+
+  /// Hugging Face's GGUF files that match [query] (`GET /models/search?q=`), each with whether it fits the GPU in place
+  /// of the model loaded now.
+  ModelSearchResult searchModels(String query) {
+    final q = query.trim().toLowerCase();
+    if (q.isEmpty || q.length > 200) throw FakeBoxRefusal('bad_model_search', 'a query of 1 to 200 characters');
+    const room = _gpuTotalMb - 1500;
+    return ModelSearchResult(
+      serverTime: _clock(),
+      seq: _snapshot.headSeq,
+      query: query.trim(),
+      results: [
+        for (final h in _modelIndex)
+          if (h.repo.toLowerCase().contains(q)) h.copyWith(fits: (h.needMb ?? 0) <= room),
+      ],
+    );
+  }
+
+  /// Downloads a `.gguf` into the catalogue (`POST /models/add`), as [name] or the file's own name.
+  JobResponse addModel(String ref, {String? name}) {
+    final hit = _modelIndex.where((h) => h.ref == ref).firstOrNull;
+    if (hit == null || !ref.endsWith('.gguf')) throw FakeBoxRefusal('bad_model_ref', 'a .gguf file of Hugging Face');
+    final file = ref.split('/').last;
+    final id = name ?? file.replaceAll(RegExp(r'\.gguf$'), '').toLowerCase();
+    if (!RegExp(r'^[a-z0-9][a-z0-9._-]{0,40}$').hasMatch(id)) {
+      throw FakeBoxRefusal('bad_model_name', 'a model name of lower-case letters, digits, dots and dashes');
+    }
+    return _startJob(
+      'models',
+      'add',
+      id,
+      [('verify', 'checking $file on Hugging Face'), ('download', 'downloading $file…'), ('catalogue', 'adding $id')],
+      done: '$id is downloaded',
+      effect: () => _models.add(
+        LocalModel(
+          id: id,
+          sizeBytes: hit.sizeBytes,
+          needMb: hit.needMb,
+          downloaded: true,
+          loaded: false,
+          isDefault: false,
+        ),
+      ),
+      cancellable: true,
+    );
+  }
+
+  /// Updates an inference engine (a job), or resets it (requires [confirm]; null, the box's ack)
+  /// (`POST /models/engine`).
+  JobResponse? modelEngine(ModelEngineAction action, {ModelEngineBackend? backend, bool confirm = false}) {
+    if (backend == ModelEngineBackend.unknown) throw FakeBoxRefusal('bad_engine_backend', 'llamacpp or basalt');
+    switch (action) {
+      case ModelEngineAction.update:
+        final engine = backend?.name ?? 'llamacpp';
+        return _startJob('models', 'engine_update', engine, [
+          ('download', 'downloading the latest $engine'),
+          ('install', 'installing $engine'),
+        ], done: '$engine is up to date');
+      case ModelEngineAction.reset:
+        if (!confirm) throw FakeBoxRefusal('confirm_required', 'confirm: true is required to reset an engine');
+        return null;
+      case ModelEngineAction.unknown:
+        throw FakeBoxRefusal('bad_body', 'update or reset');
+    }
+  }
+}
+
+/// A job of the fake box's administration: its phases, one [FakeBox.adminStep] each by the clock, then its effect,
+/// once.
+final class _FakeJob {
+  _FakeJob({
+    required this.id,
+    required this.key,
+    required this.action,
+    required this.target,
+    required this.phases,
+    required this.startedAt,
+    required this.done,
+    required this.cancellable,
+    this.effect,
+  });
+
+  final String id;
+  final String key;
+  final String action;
+  final String? target;
+  final List<(String, String)> phases;
+  final DateTime startedAt;
+  final String done;
+  final bool cancellable;
+  final void Function()? effect;
+  DateTime? cancelledAt;
+  var _settled = false;
+
+  AdminJob settle(DateTime now, Duration step) {
+    final cancelled = cancelledAt;
+    final at = (cancelled ?? now).difference(startedAt);
+    final reached = step.inMicroseconds == 0 ? phases.length : at.inMicroseconds ~/ step.inMicroseconds;
+    final ended = cancelled == null && reached >= phases.length;
+    if (ended && !_settled) {
+      _settled = true;
+      effect?.call();
+    }
+    final current = reached.clamp(0, phases.length - 1);
+    final lines = [
+      for (final (i, p) in phases.indexed)
+        if (i <= current) p.$2,
+    ];
+    final state = cancelled != null
+        ? JobState.cancelled
+        : ended
+        ? JobState.ok
+        : JobState.running;
+    return AdminJob(
+      id: id,
+      key: key,
+      action: action,
+      target: target,
+      state: state,
+      cancellable: cancellable && state == JobState.running,
+      phase: state == JobState.running ? phases[current].$1 : null,
+      phases: [
+        for (final (i, p) in phases.indexed)
+          JobPhase(
+            name: p.$1,
+            state: switch (state) {
+              JobState.ok => JobPhaseState.ok,
+              _ when i < current => JobPhaseState.ok,
+              JobState.cancelled when i == current => JobPhaseState.failed,
+              JobState.cancelled => JobPhaseState.skipped,
+              _ when i == current => JobPhaseState.running,
+              _ => JobPhaseState.pending,
+            },
+          ),
+      ],
+      progress: switch (state) {
+        JobState.ok => done,
+        JobState.cancelled => 'cancelled',
+        _ => phases[current].$2,
+      },
+      logTail: [...lines, if (state == JobState.ok) done, if (state == JobState.cancelled) 'cancelled', ''].join('\n'),
+      message: switch (state) {
+        JobState.ok => done,
+        JobState.cancelled => 'cancelled: nothing was changed',
+        _ => null,
+      },
+      error: state == JobState.cancelled ? 'job_cancelled' : null,
+      startedAt: startedAt,
+      endedAt: switch (state) {
+        JobState.ok => startedAt.add(step * phases.length),
+        JobState.cancelled => cancelled,
+        _ => null,
+      },
+    );
+  }
 }

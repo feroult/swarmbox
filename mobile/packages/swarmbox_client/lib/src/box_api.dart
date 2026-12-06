@@ -152,6 +152,27 @@ class BoxApi {
   Future<WorktreeDiff> worktreeDiff(String worktreeId, {String? file}) =>
       _get('worktrees/${Uri.encodeComponent(worktreeId)}/diff', WorktreeDiff.fromJson, query: {'file': ?file});
 
+  /// A read of a later minor (1.14 on): `GET` [path] with [query], its body read as [T], retried as every read is.
+  /// The typed reads are [BoxSession]'s (`jobs`, `stacks`, `automations`…).
+  Future<T> getAs<T>(String path, T Function(Map<String, Object?>) read, {Map<String, String> query = const {}}) =>
+      _get(path, read, query: query);
+
+  /// `POST /uploads` (1.14, `uploads`): [bytes] of an image or a file as [mime], named [filename] when given, signed
+  /// over its bytes; the box path to name in `send`'s `attachments`. Never retried (a retry is a new upload).
+  Future<UploadResult> upload(
+    Uint8List bytes, {
+    required String mime,
+    String? filename,
+    required CommandSigning sign,
+  }) => _signed(
+    _uri('uploads'),
+    bytes,
+    mime,
+    sign,
+    (r) => _read(r, UploadResult.fromJson),
+    headers: {uploadFilenameHeader: ?filename},
+  );
+
   /// A signed command (1.3): `POST` [path] with the JSON [body], signed by [sign]; the box's `ack`. Never retried: a
   /// command that may have been applied is not sent twice (the caller decides, by the error's code).
   /// [method] is `POST` but for a resource's `PUT` and `DELETE` (1.4: a terminal's size); a `DELETE` has no body.
@@ -214,6 +235,7 @@ class BoxApi {
     CommandSigning sign,
     T Function(Response<Object?>) read, {
     String method = 'POST',
+    Map<String, String> headers = const {},
   }) async {
     final Response<Object?> response;
     try {
@@ -223,7 +245,7 @@ class BoxApi {
         data: body.isEmpty && method == 'DELETE' ? null : body,
         options: Options(
           method: method,
-          headers: {...await _headers(), signatureHeader: sign(method, pathAndQuery, body)},
+          headers: {...await _headers(), ...headers, signatureHeader: sign(method, pathAndQuery, body)},
           validateStatus: (_) => true,
           followRedirects: false,
           contentType: contentType,
@@ -341,6 +363,9 @@ class BoxApi {
     }
   }
 }
+
+/// The header that names an upload's file (1.14, `POST /uploads`).
+const uploadFilenameHeader = 'X-SB-Filename';
 
 /// The box's clock as this device knows it: the skew its last answer's `server_time` showed. A signed command's `ts` is
 /// the box's time (it refuses one more than 60 s away), so a phone whose clock is off still signs in time.
