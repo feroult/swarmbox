@@ -3,11 +3,11 @@
 #
 #   sh scripts/shots.sh [--build] <steps.json|walk> [outDir]
 #
-# Builds the web app when asked with --build or when app/build/web is missing, serves it on a random 127.0.0.1 port,
-# plays the steps in headless Chromium (on a throw-away profile) and writes PNGs to outDir (default: a new temporary
-# folder, printed at the end). The steps, and the built-in `walk` of every main screen, are described in
-# scripts/shots/README.md and at the top of scripts/shots.mjs; step files live in scripts/shots/. The server and Chromium are stopped by PID. Exit 1 when a step
-# fails.
+# Lints the steps first (scripts/shots/README.md, "The lint"). Then builds the web app when asked with --build or when
+# app/build/web is missing, serves it on a random 127.0.0.1 port, plays the steps in headless Chromium (on a throw-away
+# profile) and writes PNGs to outDir (default: a new temporary folder, printed at the end). The steps, and the built-in
+# `walk` of every main screen, are described in scripts/shots/README.md and at the top of scripts/shots.mjs; step files
+# live in scripts/shots/. The server and Chromium are stopped by PID. Exit 1 when the lint or a step fails.
 set -eu
 
 mobile=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)
@@ -28,6 +28,11 @@ out=$(CDPATH= cd -- "$out" && pwd)
 
 command -v node >/dev/null 2>&1 || { echo "shots: needs node (24 or later)" >&2; exit 1; }
 command -v "${SB_CHROMIUM:-chromium}" >/dev/null 2>&1 || { echo "shots: no chromium here (\$SB_CHROMIUM names another)" >&2; exit 1; }
+
+# The lint first, before a build: a tap at coordinates with no reason, or an unknown step, refuses the file.
+lintfile=$steps
+[ "$steps" = walk ] && lintfile=$mobile/scripts/shots/walk.json
+node "$mobile/scripts/shots.mjs" --lint "$lintfile" >/dev/null || exit 1
 
 web=$mobile/app/build/web
 if [ "$build" = 1 ] || [ ! -f "$web/index.html" ]; then
