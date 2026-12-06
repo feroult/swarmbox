@@ -46,9 +46,9 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const out = (schema, data) => console.log(`RESP ${schema} ${JSON.stringify(data)}`);
 const git = (cwd, ...args) => execFileSync('git', args, { cwd, encoding: 'utf8' }).trim();
 
-// one live tab in the conflicting worktree: remove closes it
+// one live agent tab in the conflicting worktree: commit/resolve use it, remove closes it
 const terminals = [
-  { address: 't2c', name: 'claude', cwd: paths.conflict, state: 'live', argv: ['claude'], labels: { 'swarmbox.worktree': paths.conflict }, created_ms: 1 },
+  { address: 't2c', name: 'claude', cwd: paths.conflict, state: 'live', argv: ['claude'], labels: { 'swarmbox.agent': 'claude', 'swarmbox.worktree': paths.conflict }, created_ms: 1 },
 ];
 class FakeHc extends EventEmitter {
   constructor() { super(); this.proc = {}; this.terminals = new Map(terminals.map((t) => [t.address, t])); this.calls = []; }
@@ -97,12 +97,12 @@ const tok = await req('POST', '/m/v1/auth/token', { body: { device_id: deviceId,
 const auth = { Authorization: `Bearer ${tok.json.access_token}` };
 const get = (p) => req('GET', p, { headers: auth });
 let keySeq = 0;
-async function cmd(p, body, { unsigned = false } = {}) {
+async function cmd(p, body, { unsigned = false, method = 'POST' } = {}) {
   const raw = body === undefined ? Buffer.alloc(0) : Buffer.from(JSON.stringify(body));
   const key = `wtkey${String(++keySeq).padStart(17, '0')}`;
   const ts = nowS();
-  const sig = await sign(kp.privateKey, commandSignedText({ method: 'POST', path: p, body: raw, key, ts, deviceId, boxId }));
-  return req('POST', p, { body: raw, headers: { ...auth, ...(unsigned ? {} : { 'X-SB-Signature': `v1 ts=${ts} key=${key} sig=${sig}` }) } });
+  const sig = await sign(kp.privateKey, commandSignedText({ method, path: p, body: raw, key, ts, deviceId, boxId }));
+  return req(method, p, { body: raw, headers: { ...auth, ...(unsigned ? {} : { 'X-SB-Signature': `v1 ts=${ts} key=${key} sig=${sig}` }) } });
 }
 const code = (r) => r.json && r.json.error && r.json.error.code;
 const ok = (r, schema, status = 200) => { assert.equal(r.status, status, r.text); out(schema, r.json); return r.json; };
@@ -158,6 +158,39 @@ assert.deepEqual([d.ok, d.conflict, d.mode, d.files], [false, true, 'rebase', ['
 assert.equal(git(paths.conflict, 'rev-parse', 'HEAD'), before);
 assert.equal(code(await cmd(`/m/v1/worktrees/${ids.conflict}/sync`, { rebase: 'yes' })), 'bad_body');
 
+// ---- 1.10 worktree writes: commit (with optional then_merge), resolve with its agent, cancel queued-merge
+// feature has no live agent tab -> no_worktree_agent
+assert.equal(code(await cmd(`/m/v1/worktrees/${ids.feature}/commit`, {})), 'no_worktree_agent');
+assert.equal(code(await cmd(`/m/v1/worktrees/${ids.feature}/resolve`, {})), 'no_worktree_agent');
+// conflict has live agent tab t2c, clean, conflicting with main
+assert.equal(code(await cmd(`/m/v1/worktrees/${ids.conflict}/commit`, {})), 'nothing_to_commit');
+assert.equal(code(await cmd(`/m/v1/worktrees/${ids.conflict}/commit`, { then_merge: true })), 'bad_body');
+assert.equal(code(await cmd(`/m/v1/worktrees/${ids.conflict}/commit`, { message: 'nope' })), 'bad_body');
+// resolve on conflicting worktree types resolve-conflict prompt into t2c
+hc.calls.length = 0;
+d = ok(await cmd(`/m/v1/worktrees/${ids.conflict}/resolve`, {}), 'worktree-agent-result');
+assert.deepEqual([d.ok, d.agent_id, d.queued, d.goal_id], [true, 't2c', false, null]);
+assert.ok(hc.calls.some((c) => c.method === 'terminal.send' && c.params.terminal === 't2c'), JSON.stringify(hc.calls));
+// make conflict dirty: resolve is refused with dirty_worktree (details.uncommitted_count), commit works
+fs.writeFileSync(path.join(paths.conflict, 'wip.txt'), 'wip\n');
+const dirtyResolve = await cmd(`/m/v1/worktrees/${ids.conflict}/resolve`, {});
+assert.equal(dirtyResolve.status, 409);
+assert.equal(code(dirtyResolve), 'dirty_worktree');
+assert.equal(dirtyResolve.json.error.details.uncommitted_count, 1);
+d = ok(await cmd(`/m/v1/worktrees/${ids.conflict}/commit`, {}), 'worktree-agent-result');
+assert.deepEqual([d.ok, d.agent_id, d.queued, d.goal_id], [true, 't2c', false, null]);
+// commit with then_merge queues a merge; resolve preserves queued state; DELETE queued-merge cancels it (idempotent)
+d = ok(await cmd(`/m/v1/worktrees/${ids.conflict}/commit`, { then_merge: { squash: true, clean: false } }), 'worktree-agent-result');
+assert.deepEqual([d.ok, d.agent_id, d.queued, d.goal_id], [true, 't2c', true, null]);
+fs.unlinkSync(path.join(paths.conflict, 'wip.txt'));
+d = ok(await cmd(`/m/v1/worktrees/${ids.conflict}/resolve`, {}), 'worktree-agent-result');
+assert.deepEqual([d.ok, d.agent_id, d.queued, d.goal_id], [true, 't2c', true, null]);
+d = ok(await cmd(`/m/v1/worktrees/${ids.conflict}/queued-merge`, undefined, { method: 'DELETE' }), 'worktree-agent-result');
+assert.deepEqual([d.ok, d.agent_id, d.queued, d.goal_id], [true, null, false, null]);
+// idempotent second cancel
+d = ok(await cmd(`/m/v1/worktrees/${ids.conflict}/queued-merge`, undefined, { method: 'DELETE' }), 'worktree-agent-result');
+assert.deepEqual([d.ok, d.agent_id, d.queued, d.goal_id], [true, null, false, null]);
+
 // ---- remove: confirm is required; unmerged commits refuse it; forced, it goes with its tab, and the journal says so
 await req('GET', '/api/worktrees'); // the Studio's list: the worktrees no tab uses enter the snapshot
 const head = (await get('/m/v1/snapshot')).json.head_seq;
@@ -173,7 +206,14 @@ ok(await cmd(`/m/v1/worktrees/${ids.conflict}/remove`, { confirm: true, force: t
 assert.equal(hc.terminals.has('t2c'), false);
 
 const audited = new Set(fs.readFileSync(path.join(state, 'sysop', 'events.jsonl'), 'utf8').trim().split('\n').map((l) => JSON.parse(l).event));
-for (const ev of ['mobile.worktree.push', 'mobile.worktree.sync', 'mobile.worktree.remove']) assert.ok(audited.has(ev), ev);
+for (const ev of [
+  'mobile.worktree.push',
+  'mobile.worktree.sync',
+  'mobile.worktree.commit',
+  'mobile.worktree.resolve',
+  'mobile.worktree.cancel_queued_merge',
+  'mobile.worktree.remove',
+]) assert.ok(audited.has(ev), ev);
 
 gw.shutdown();
 console.log('MOBILE_WORKTREES_OK');
@@ -263,7 +303,7 @@ class MobileWorktreesTests(unittest.TestCase):
         self.assertIn("MOBILE_WORKTREES_OK", p.stdout)
         answers = [line.split(" ", 2) for line in p.stdout.splitlines() if line.startswith("RESP ")]
         self.assertEqual({name for _, name, _ in answers},
-                         {"worktree-detail", "diff", "push-job", "worktree-sync-result", "ack", "error"})
+                         {"worktree-detail", "diff", "push-job", "worktree-sync-result", "worktree-agent-result", "ack", "error"})
         for _, name, body in answers:
             self.assertEqual(contract.errors(name, json.loads(body)), [], f"{name}: {body}")
 
