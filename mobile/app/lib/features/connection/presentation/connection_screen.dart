@@ -33,13 +33,19 @@ class ConnectionScreen extends ConsumerWidget {
           ? ref.watch(connectionSettledProvider)
                 ? const SizedBox.shrink()
                 : LoadingSlot(showDetails: false, onRetry: ref.read(pairedBoxesRetryProvider), child: const _Skeleton())
-          : ListView(
-              padding: const EdgeInsets.fromLTRB(16, 8, 16, 32),
-              children: [
-                _State(info: info),
-                _Actions(info: info),
-                _Details(info: info),
-              ],
+          : RefreshSlot(
+              onRefresh: ref.read(connectionActionsProvider).tryAgain,
+              child: ListView(
+                key: const Key('connection-list'),
+                physics: const AlwaysScrollableScrollPhysics(),
+                padding: const EdgeInsets.fromLTRB(16, 8, 16, 32),
+                children: [
+                  _State(info: info),
+                  _Actions(info: info),
+                  _Details(info: info),
+                  const RefreshStamp(),
+                ],
+              ),
             ),
     );
   }

@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/foundation.dart' show listEquals;
 import 'package:flutter/gestures.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -20,6 +21,7 @@ import '../domain/doc_links.dart';
 import '../domain/file_doc.dart';
 import 'code_view.dart';
 import 'file_states.dart';
+import 'web_render_view.dart';
 
 /// The widest a page of prose gets: a readable measure on a tablet.
 const proseMeasure = 680.0;
@@ -51,42 +53,82 @@ class MarkdownView extends ConsumerStatefulWidget {
 class _MarkdownViewState extends ConsumerState<MarkdownView> {
   late List<md.Node> _nodes;
 
+  /// The page's pictures of the box, in order: what the viewer swipes between once one is tapped.
+  late List<String> _pictures;
+
   @override
   void initState() {
     super.initState();
-    _nodes = parseMarkdown(widget.doc.text ?? '');
+    _parse();
   }
 
   @override
   void didUpdateWidget(MarkdownView old) {
     super.didUpdateWidget(old);
-    if (old.doc.text != widget.doc.text) _nodes = parseMarkdown(widget.doc.text ?? '');
+    if (old.doc.text != widget.doc.text || old.doc.dir != widget.doc.dir) _parse();
+  }
+
+  void _parse() {
+    _nodes = parseMarkdown(widget.doc.text ?? '');
+    _pictures = markdownPictures(_nodes, dir: widget.doc.dir);
   }
 
   @override
   Widget build(BuildContext context) {
     final blocks = _nodes.where((n) => n is! md.Text || n.text.trim().isNotEmpty).toList();
     final foot = widget.doc.truncated ? 1 : 0;
-    return SelectionArea(
-      child: ListView.builder(
-        key: const Key('markdown'),
-        physics: const AlwaysScrollableScrollPhysics(),
-        padding: const EdgeInsets.fromLTRB(20, 8, 20, 40),
-        itemCount: blocks.length + foot,
-        itemBuilder: (context, i) => Center(
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: proseMeasure),
-            child: SizedBox(
-              width: double.infinity,
-              child: i < blocks.length
-                  ? MdBlock(node: blocks[i], dir: widget.doc.dir, first: i == 0)
-                  : _MdTruncated(doc: widget.doc, onLoadMore: widget.onLoadMore),
+    return MdPictures(
+      paths: _pictures,
+      child: SelectionArea(
+        child: ListView.builder(
+          key: const Key('markdown'),
+          physics: const AlwaysScrollableScrollPhysics(),
+          padding: const EdgeInsets.fromLTRB(20, 8, 20, 40),
+          itemCount: blocks.length + foot,
+          itemBuilder: (context, i) => Center(
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: proseMeasure),
+              child: SizedBox(
+                width: double.infinity,
+                child: i < blocks.length
+                    ? MdBlock(node: blocks[i], dir: widget.doc.dir, first: i == 0)
+                    : _MdTruncated(doc: widget.doc, onLoadMore: widget.onLoadMore),
+              ),
             ),
           ),
         ),
       ),
     );
   }
+}
+
+/// The pictures of the box in [nodes] (Markdown's tree), resolved from [dir], in the page's order, each once.
+List<String> markdownPictures(List<md.Node> nodes, {required String dir}) {
+  final found = <String>{};
+  void walk(md.Node n) {
+    if (n is! md.Element) return;
+    if (n.tag == 'img') {
+      final link = resolveDocLink(n.attributes['src'] ?? '', dir: dir);
+      if (link.kind == DocLinkKind.file && looksLikeImage(link.target)) found.add(link.target);
+    }
+    n.children?.forEach(walk);
+  }
+
+  nodes.forEach(walk);
+  return found.toList();
+}
+
+/// The page's pictures of the box ([markdownPictures]), for an [MdImage] to open the viewer with them as siblings.
+class MdPictures extends InheritedWidget {
+  const MdPictures({super.key, required this.paths, required super.child});
+
+  final List<String> paths;
+
+  static List<String> of(BuildContext context) =>
+      context.dependOnInheritedWidgetOfExactType<MdPictures>()?.paths ?? const [];
+
+  @override
+  bool updateShouldNotify(MdPictures old) => !listEquals(old.paths, paths);
 }
 
 class _MdTruncated extends StatelessWidget {
@@ -498,7 +540,7 @@ class _MdTable extends StatelessWidget {
 }
 
 /// A fenced code block: highlighted, scrolling sideways, its language and Copy (with a haptic) above it. A Mermaid
-/// block shows its source under a "diagram" chip.
+/// block is a [MermaidBlock]: its source, and Show diagram.
 class MdCodeBlock extends StatelessWidget {
   const MdCodeBlock({super.key, required this.code, this.language});
 
@@ -510,11 +552,11 @@ class MdCodeBlock extends StatelessWidget {
     final c = SbColors.of(context);
     final l10n = context.l10n;
     final text = code.endsWith('\n') ? code.substring(0, code.length - 1) : code;
-    final mermaid = language == 'mermaid';
-    final lines = highlightLines(text, mermaid ? null : language);
+    if (language == 'mermaid') return MermaidBlock(source: text);
+    final lines = highlightLines(text, language);
     final style = codeStyle(c);
     return Container(
-      key: Key(mermaid ? 'md-mermaid' : 'md-code'),
+      key: const Key('md-code'),
       decoration: BoxDecoration(
         color: c.sunken,
         borderRadius: BorderRadius.circular(10),
@@ -527,32 +569,10 @@ class MdCodeBlock extends StatelessWidget {
             padding: const EdgeInsets.only(left: 12),
             child: Row(
               children: [
-                if (mermaid)
-                  Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-                    decoration: BoxDecoration(color: c.accentBg, borderRadius: BorderRadius.circular(999)),
-                    child: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Icon(Icons.schema_outlined, size: 14, color: c.accentBright),
-                        const SizedBox(width: 4),
-                        Text(
-                          l10n.viewerDiagram,
-                          style: SbTheme.sans(
-                            fontSize: 12,
-                            height: 16 / 12,
-                            fontWeight: FontWeight.w500,
-                            color: c.accentBright,
-                          ),
-                        ),
-                      ],
-                    ),
-                  )
-                else
-                  Text(
-                    language ?? '',
-                    style: SbTheme.mono(fontSize: 11, height: 16 / 11, color: c.textDim),
-                  ),
+                Text(
+                  language ?? '',
+                  style: SbTheme.mono(fontSize: 11, height: 16 / 11, color: c.textDim),
+                ),
                 const Spacer(),
                 SelectionContainer.disabled(
                   child: IconButton(
@@ -591,7 +611,7 @@ class MdCodeBlock extends StatelessWidget {
 }
 
 /// A picture of the page: one of the box (read through `/files/raw`) or of the web; a tap opens it full screen (one
-/// of the box) or in the browser view. While it loads, a quiet box; when it cannot, its alt text.
+/// of the box, with the page's other pictures to swipe to) or in the browser view. While it loads, a quiet box; when it cannot, its alt text.
 class MdImage extends ConsumerWidget {
   const MdImage({super.key, required this.src, required this.alt, required this.dir, this.inline = false});
 
@@ -641,7 +661,11 @@ class MdImage extends ConsumerWidget {
             decoration: BoxDecoration(color: c.surfaceRaised, borderRadius: BorderRadius.circular(8)),
           ),
         );
-        onTap = () => unawaited(context.push(Routes.fileView(link.target)));
+        // Full screen, swiping to the page's other pictures.
+        final pictures = MdPictures.of(context);
+        onTap = () => unawaited(
+          context.push(Routes.fileView(link.target), extra: pictures.contains(link.target) ? pictures : null),
+        );
       case DocLinkKind.web:
         picture = framed(Image.network(link.target, fit: BoxFit.contain, errorBuilder: (_, _, _) => failed()));
         onTap = () => unawaited(ref.read(linkActionsProvider).openInApp(link.target));

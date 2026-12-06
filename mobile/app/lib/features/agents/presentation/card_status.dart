@@ -1,14 +1,7 @@
-import 'dart:async';
-
-import 'package:flutter/services.dart';
-import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:swarmbox_ui/swarmbox_ui.dart';
 
 import '../../../core/l10n/l10n.dart';
-import '../../../core/platform/adaptive.dart';
-import '../../agent_detail/application/lens_provider.dart';
-import '../domain/agent_card.dart';
 
 /// One of a card's states: its platform icon and its word, in its tone (never colour alone). Every state takes this
 /// same form, a word and no pill; what a state lets you do is the card's footer row ([CardNextStep]).
@@ -89,84 +82,4 @@ class CardNextStep extends StatelessWidget {
       ),
     ),
   );
-}
-
-/// Why a card says `stuck?`: a sheet that explains it, with the way to check on the agent.
-Future<void> showStuckSheet(BuildContext context, AgentCard card, {required VoidCallback onOpen}) {
-  unawaited(HapticFeedback.selectionClick());
-  return showSbSheet<void>(
-    context,
-    builder: (sheet, _) => _StuckSheet(
-      card: card,
-      onOpen: () {
-        Navigator.of(sheet).pop();
-        onOpen();
-      },
-    ),
-  );
-}
-
-class _StuckSheet extends ConsumerWidget {
-  const _StuckSheet({required this.card, required this.onOpen});
-
-  final AgentCard card;
-  final VoidCallback onOpen;
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final c = SbColors.of(context);
-    final l10n = context.l10n;
-    final silent = ref.watch(elapsedProvider(card.since)) ?? Duration.zero;
-    return SafeArea(
-      key: const Key('stuck-sheet'),
-      child: Padding(
-        padding: const EdgeInsets.fromLTRB(20, 4, 20, 16),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Row(
-              children: [
-                const SbStateIcon(SbState.stuck, size: 22),
-                const SizedBox(width: 10),
-                Expanded(
-                  child: Semantics(
-                    header: true,
-                    child: Text(
-                      l10n.cardStuckTitle,
-                      style: SbTheme.sans(fontSize: 17, height: 22 / 17, fontWeight: FontWeight.w600, color: c.text),
-                    ),
-                  ),
-                ),
-              ],
-            ),
-            const SizedBox(height: 4),
-            Text(
-              card.title,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: SbTheme.mono(fontSize: 11.5, height: 16 / 11.5, color: c.textDim),
-            ),
-            const SizedBox(height: 12),
-            Text(
-              l10n.cardStuckBody(silent.inMinutes),
-              style: SbTheme.sans(fontSize: 14, height: 20 / 14, color: c.textMuted),
-            ),
-            const SizedBox(height: 20),
-            FilledButton(
-              key: const Key('stuck-open'),
-              onPressed: onOpen,
-              style: FilledButton.styleFrom(
-                minimumSize: const Size.fromHeight(48),
-                backgroundColor: c.accentStrong,
-                foregroundColor: c.onAccentStrong,
-                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-              ),
-              child: Text(l10n.cardStuckOpen, style: SbTheme.sans(fontSize: 15, fontWeight: FontWeight.w600)),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
 }

@@ -42,8 +42,11 @@ what is built and its decisions are in `docs/implementation/09-skeleton.md`.
   builds the app if needed, serves it on a random 127.0.0.1 port, plays the steps in the box's headless Chromium over
   CDP (throw-away profile; stopped by PID) and writes PNGs; `walk` takes every main screen in Mocha and Latte, phone
   and tablet, as iOS and as Android, in under 3 minutes; `scripts/shots/states.json` takes home, the Lens, Previews
-  and Usage in `?demo=empty|offline|loading|states`. The steps (`nav`, `click`, `hold`, `expect`, `theme`, `textScale`, `size`, `shot`…) are listed at the top
-  of `scripts/shots.mjs`; step files in `scripts/shots/`. Exit 1 when a step fails. Open every PNG and look at it
+  and Usage in `?demo=empty|offline|loading|states`. The steps (`nav`, `click`, `screen`, `route`, `expect`, `theme`,
+  `size`, `shot`…) are in `scripts/shots/README.md`; step files in `scripts/shots/`. Exit 1 when a step fails. Open
+  every PNG and look at it. A walk checks a screen by its anchor (`ScreenAnchor`, `["screen","lens"]`) and the router's
+  location (`["route","/agents/t1"]`), never by words or counts; a new screen gets a `ScreenAnchor` and a line in the
+  walk. `SB_SHOTS=1 sh scripts/check.sh` plays both walks too: run it before a merge
 - The Android emulator with its screen in the browser: `sh scripts/emulator.sh up [PORT]` (needs `/dev/kvm` in the box)
   makes the AVD `swarmbox` on the first run, boots it as `emulator-5554` (so `flutter run -d emulator-5554` and `adb`
   reach it) and prints a preview address (noVNC, behind the box's login) to watch and use it; `sh scripts/emulator.sh
