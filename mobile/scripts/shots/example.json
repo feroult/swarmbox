@@ -1,0 +1,6 @@
+[
+  ["nav", "?demo"], ["shot", "home"],
+  ["click", "Backoff Cap, agy"], ["expect", "Hold to allow"], ["shot", "lens-blocked"],
+  ["theme", "latte"], ["nav", "?demo#/agents/t2"], ["expect", "Hold to allow"], ["shot", "lens-blocked-latte"],
+  ["textScale", 2], ["nav", "?demo#/agents/t2"], ["shot", "lens-blocked-latte-text2"]
+]
