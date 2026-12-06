@@ -4504,4 +4504,111 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get sysopActOpenAgent => 'Opens the agent';
+
+  @override
+  String get settingsSysopHead => 'SYSOP';
+
+  @override
+  String get sysopBrain => 'Brain';
+
+  @override
+  String get sysopModel => 'Model';
+
+  @override
+  String get sysopCountdown => 'Countdown before acting';
+
+  @override
+  String get sysopSummaries => 'Summaries';
+
+  @override
+  String get sysopAutomatic => 'Automatic';
+
+  @override
+  String get sysopBrainCustom => 'Custom command';
+
+  @override
+  String get sysopBrainLocal => 'Local model';
+
+  @override
+  String get sysopBrainAutoDetail => 'The box picks an installed agent';
+
+  @override
+  String get sysopBrainCustomDetail => 'Set on the box as a command; choose another to replace it';
+
+  @override
+  String get sysopBrainFoot =>
+      'The agent the sysop thinks with. Kept on the box, for every device; it applies from the sysop\'s next goal.';
+
+  @override
+  String get sysopModelFoot =>
+      'The model its brain uses; Automatic lets the brain choose. It applies from the sysop\'s next goal.';
+
+  @override
+  String get sysopCountdownFoot =>
+      'Before an action it takes alone, the sysop counts down, and you can stop it. Actions it asks you about wait for you.';
+
+  @override
+  String get sysopSummariesFoot => 'The short line under each agent on Home, written by the sysop.';
+
+  @override
+  String get sysopCountdownNone => 'At once';
+
+  @override
+  String sysopCountdownSeconds(String seconds) {
+    return '$seconds s';
+  }
+
+  @override
+  String get sysopCountdown0 => 'It acts as soon as it decides, with no time to stop it';
+
+  @override
+  String get sysopCountdown2 => 'A glance, to catch a slip';
+
+  @override
+  String get sysopCountdown4 => 'Time to read what it will do';
+
+  @override
+  String get sysopCountdown8 => 'Time to read it and stop it';
+
+  @override
+  String get sysopCountdown15 => 'Time to think it over';
+
+  @override
+  String get sysopCountdownOnBox => 'Set on the box';
+
+  @override
+  String get sysopSummariesAlways => 'Always';
+
+  @override
+  String get sysopSummariesNever => 'Never';
+
+  @override
+  String get sysopSummariesAutoDetail => 'While a phone watches the box';
+
+  @override
+  String get sysopSummariesAlwaysDetail => 'Even when no one watches; uses more of the brain';
+
+  @override
+  String get sysopSummariesNeverDetail => 'Cards show the agent\'s own title';
+
+  @override
+  String get sysopAutoname => 'Name sessions automatically';
+
+  @override
+  String get sysopAutonameFoot => 'The sysop gives each new session a short name from what it does.';
+
+  @override
+  String get sysopAutocontext => 'Write repo context automatically';
+
+  @override
+  String get sysopAutocontextFoot => 'The sysop keeps each repository\'s context up to date as agents work in it.';
+
+  @override
+  String get sysopSettingsFoot => 'Kept on the box, for every device.';
+
+  @override
+  String get sysopSettingsWhere => 'Changed on the box; this phone shows them.';
+
+  @override
+  String get sysopSettingsNone => 'The box offers no choices.';
 }

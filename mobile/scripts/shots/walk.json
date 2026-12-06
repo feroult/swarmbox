@@ -11,6 +11,7 @@
   ["dismiss", "new-session-sheet"],
   ["nav", "?demo#/settings"], ["screen", "settings"], ["route", "/settings"], ["shot", "08-settings"],
   ["nav", "?demo#/settings-theme"], ["screen", "settings-theme"], ["route", "/settings-theme"], ["shot", "08-theme-list"],
+  ["nav", "?demo#/sysop-settings/countdown"], ["screen", "sysop-setting"], ["route", "/sysop-settings/countdown"], ["shot", "08-sysop-countdown"],
   ["nav", "?demo#/connection"], ["screen", "connection"], ["route", "/connection"], ["shot", "09-connection"],
   ["nav", "?demo#/box"], ["screen", "box-hub"], ["route", "/box"], ["shot", "12-box-hub"],
   ["nav", "?demo#/previews"], ["screen", "previews"], ["route", "/previews"], ["shot", "13-previews"],

@@ -164,6 +164,10 @@ abstract interface class BoxLink {
   /// Updates the sysop's autonomy configuration.
   Future<void> updateSysopConfig(Autonomy autonomy);
 
+  /// Changes any of the sysop's settings of 1.14 (brain, model, countdown, autoname, autocontext, summaries), as
+  /// [request] carries them; `meta.sysop` says them once the box has taken them.
+  Future<void> updateSysopSettings(UpdateSysopConfigRequest request);
+
   /// Preview-only voice transcription (returns text + confidence + riskyHint without publishing a goal).
   /// Generates a fresh signed request on every call/retry.
   Future<VoiceTranscriptResult> transcribeVoice(Uint8List wav, {String? agentHint});
