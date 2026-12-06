@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import '../theme/sb_colors.dart';
 import '../theme/sb_theme.dart';
 import '../tokens/term_palette.dart';
+import 'haptic.dart';
 import 'hold_button.dart';
 
 /// One block for every decision that is yours (design.css `.decision`; ux §1): an action of the sysop held for you
@@ -21,6 +22,7 @@ class SbDecisionBlock extends StatelessWidget {
     this.detail,
     this.onPrimary,
     this.onSecondary,
+    this.onHaptic,
     this.body,
     this.primaryHoldHint,
     this.onPrimaryTapHint,
@@ -72,6 +74,9 @@ class SbDecisionBlock extends StatelessWidget {
   final bool footerAlarm;
   final VoidCallback? onPrimary;
   final VoidCallback? onSecondary;
+
+  /// Touch feedback for the held primary (its ticks and its confirm); none without it.
+  final SbHapticCallback? onHaptic;
 
   @override
   Widget build(BuildContext context) {
@@ -205,6 +210,7 @@ class SbDecisionBlock extends StatelessWidget {
                             borderColor: warn ? c.accent.withValues(alpha: 0.45) : null,
                             onConfirmed: onPrimary,
                             onTapHint: onPrimaryTapHint,
+                            onHaptic: onHaptic,
                           ),
                   ),
                 if (primaryLabel != null && secondaryLabel != null) const SizedBox(width: 8),

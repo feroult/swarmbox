@@ -134,7 +134,7 @@
   "summaryStale": "a aba mudou desde então",
   "summaryHeader": "O QUE ESTÁ ACONTECENDO",
   "summaryNone": "Nenhum resumo ainda.",
-  "summaryRefresh": "Atualizar",
+  "summaryRefresh": "Atualizar o resumo",
   "summaryAsked": "Pedido: o resumo chega num instante",
   "summaryMeta": "sysop · {age} · {cause}",
   "summaryCause": "{cause, select, turn{turno encerrado} done{concluído} blocked{bloqueado} cwd{pasta nova} asked{você pediu} catchup{enquanto você estava fora} other{atualização}}",
@@ -525,5 +525,9 @@
   "terminalCwdTitle": "Pasta atual",
   "terminalCwdCopy": "Copiar caminho",
   "terminalCwdCopied": "Caminho copiado",
-  "terminalCwdBrowse": "Navegar nos arquivos"
+  "terminalCwdBrowse": "Navegar nos arquivos",
+  "feedbackSection": "TOQUE",
+  "feedbackHaptics": "Vibração ao tocar",
+  "feedbackHapticsLine": "Sentida ao segurar para permitir, negar, falar, puxar para atualizar e quando chega uma aprovação.",
+  "feedbackHapticsNone": "Este dispositivo não vibra."
 }

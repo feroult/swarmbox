@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:typed_data';
 
+import 'package:swarmbox/core/feedback/haptics.dart';
 import 'package:swarmbox/core/security/step_up.dart';
 import 'package:swarmbox/features/voice/data/microphone.dart';
 
@@ -68,4 +69,17 @@ class FakeMicrophone implements Microphone {
 
   @override
   Future<void> dispose() async {}
+}
+
+/// The haptics a test felt, in order; [available] false is a device without them (the web).
+final class RecordingHaptics implements HapticEngine {
+  RecordingHaptics({this.available = true});
+
+  @override
+  final bool available;
+
+  final List<SbHaptic> played = [];
+
+  @override
+  void play(SbHaptic kind) => played.add(kind);
 }

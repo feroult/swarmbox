@@ -587,7 +587,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get summaryNone => 'No summary yet.';
 
   @override
-  String get summaryRefresh => 'Refresh';
+  String get summaryRefresh => 'Refresh the summary';
 
   @override
   String get summaryAsked => 'Asked: the summary comes in a moment';
@@ -2250,4 +2250,17 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get terminalCwdBrowse => 'Browse files';
+
+  @override
+  String get feedbackSection => 'FEEDBACK';
+
+  @override
+  String get feedbackHaptics => 'Haptics';
+
+  @override
+  String get feedbackHapticsLine =>
+      'Felt when you hold to allow, deny, speak, pull to refresh, and when an approval arrives.';
+
+  @override
+  String get feedbackHapticsNone => 'This device has no haptics.';
 }

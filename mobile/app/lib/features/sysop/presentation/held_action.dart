@@ -1,7 +1,10 @@
+import 'dart:async';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:swarmbox_ui/swarmbox_ui.dart';
 
+import '../../../core/feedback/haptics.dart';
 import '../../../core/l10n/l10n.dart';
 import '../../common/presentation/step_up_sheet.dart';
 import '../application/sysop_home_provider.dart';
@@ -51,7 +54,13 @@ class _HeldActionBlockState extends ConsumerState<HeldActionBlock> {
       onPrimaryTapHint: () => _say(context, l10n.holdToAllow),
       onPrimary: can ? () => _decide(allow: true) : null,
       secondaryLabel: held.countdown ? l10n.cancel : l10n.deny,
-      onSecondary: can ? () => _decide(allow: false) : null,
+      onSecondary: can
+          ? () {
+              ref.read(hapticsProvider).light();
+              unawaited(_decide(allow: false));
+            }
+          : null,
+      onHaptic: ref.read(hapticsProvider).play,
       footer: _busy ? l10n.sending : (_failure ?? (unable == null ? null : context.unableWords(unable))),
       footerAlarm: _failure != null && !_busy,
     );

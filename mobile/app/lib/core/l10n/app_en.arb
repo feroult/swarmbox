@@ -861,7 +861,7 @@
   "@summaryNone": {
     "description": "The Lens of a tab the sysop has not summed up."
   },
-  "summaryRefresh": "Refresh",
+  "summaryRefresh": "Refresh the summary",
   "@summaryRefresh": {
     "description": "Asks the sysop for a summary of this tab now."
   },
@@ -2838,5 +2838,21 @@
   "terminalCwdBrowse": "Browse files",
   "@terminalCwdBrowse": {
     "description": "Action in the terminal working-folder sheet that opens the folder in the file browser."
+  },
+  "feedbackSection": "FEEDBACK",
+  "@feedbackSection": {
+    "description": "Settings: the section of touch feedback (haptics)."
+  },
+  "feedbackHaptics": "Haptics",
+  "@feedbackHaptics": {
+    "description": "Settings: the switch that turns the phone's touch feedback (vibrations) on or off."
+  },
+  "feedbackHapticsLine": "Felt when you hold to allow, deny, speak, pull to refresh, and when an approval arrives.",
+  "@feedbackHapticsLine": {
+    "description": "Settings: under the haptics switch, where they are felt."
+  },
+  "feedbackHapticsNone": "This device has no haptics.",
+  "@feedbackHapticsNone": {
+    "description": "Settings: under the haptics switch, on a device that cannot vibrate (the web)."
   }
 }

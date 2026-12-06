@@ -130,8 +130,8 @@ abstract interface class BoxLink {
     String? resume,
   });
 
-  /// Deterministic tab close.
-  Future<void> closeAgent(String agentId, {bool? dropPin});
+  /// Deterministic tab close (`park` is 1.10, [BoxCapability.agentsPark]).
+  Future<void> closeAgent(String agentId, {bool? dropPin, bool? park});
 
   /// Deterministic tab rename.
   Future<void> renameAgent(String agentId, String title);
@@ -216,22 +216,61 @@ abstract interface class BoxLink {
   /// [BoxCapability.worktreesDetail].
   Future<void> removeWorktree(String worktreeId, {bool force = false});
 
+  // The writes of m-v1 1.10 (04 §4.8). Each needs its capability in `meta` ([BoxCapability]).
+
+  /// Shares a detected dev server as a preview. [BoxCapability.previewsManage].
+  Future<PreviewShareResult> sharePreview(int port);
+
+  /// Stops sharing [port]; [confirm] must be true while it still answers. [BoxCapability.previewsManage].
+  Future<PreviewRemoveResult> removePreview(int port, {bool confirm = false});
+
+  /// Stops sharing every down port. [BoxCapability.previewsManage].
+  Future<PreviewRemoveResult> prunePreviews();
+
+  /// Renames a parked session (1 to 60 characters). [BoxCapability.agentsPark].
+  Future<void> renameParked(String pinId, String title);
+
+  /// Forgets a parked session, after the person confirmed (`confirm: true`). [BoxCapability.agentsPark].
+  Future<void> forgetParked(String pinId);
+
+  /// Asks a worktree's own agent to commit; [thenMerge] queues a merge for when it finishes.
+  /// [BoxCapability.worktreesCommit].
+  Future<WorktreeAgentResult> commitWorktree(String worktreeId, {bool thenMerge = false, bool? squash, bool? clean});
+
+  /// Asks a worktree's own agent to resolve its conflict with its base. [BoxCapability.worktreesCommit].
+  Future<WorktreeAgentResult> resolveWorktree(String worktreeId);
+
+  /// Cancels a merge queued after a commit. [BoxCapability.worktreesCommit].
+  Future<WorktreeAgentResult> cancelQueuedMerge(String worktreeId);
+
+  /// Runs [action] on the repository's main checkout (`undo_merge` sends `confirm: true`). Returns the started
+  /// [PushJob] for `push`, null for the other actions. [BoxCapability.reposMain].
+  Future<PushJob?> repoMainAction(String repoId, RepoMainAction action);
+
+  /// Merges every worktree of [repoId] that can be, after the person confirmed (`confirm: true`).
+  /// [BoxCapability.reposMain].
+  Future<MergeAllResult> mergeAllWorktrees(String repoId, {bool? squash, bool? clean});
+
   Future<void> close();
 }
 
-/// The capabilities of m-v1 1.9 in `meta.capabilities` (04 §4.7).
+/// The capabilities of m-v1 1.9 and 1.10 in `meta.capabilities` (04 §4.7, §4.8).
 abstract final class BoxCapability {
   static const files = 'files';
   static const previews = 'previews';
   static const usage = 'usage';
   static const worktreesDetail = 'worktrees.detail';
   static const worktreesPush = 'worktrees.push';
+  static const previewsManage = 'previews.manage';
+  static const agentsPark = 'agents.park';
+  static const worktreesCommit = 'worktrees.commit';
+  static const reposMain = 'repos.main';
 }
 
-/// Refused `unsupported` unless [link]'s box serves [capability]: how every link gates the reads of 1.9.
+/// Refused `unsupported` unless [link]'s box serves [capability]: how every link gates the 1.9 and 1.10 calls.
 void requireCapability(BoxLink link, String capability) {
   if (!link.capabilities.contains(capability)) {
-    throw LinkRefusal('unsupported', 'this box does not serve $capability (m-v1 1.9)');
+    throw LinkRefusal('unsupported', 'this box does not serve $capability');
   }
 }
 

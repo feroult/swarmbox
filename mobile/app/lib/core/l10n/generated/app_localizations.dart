@@ -899,7 +899,7 @@ abstract class AppLocalizations {
   /// Asks the sysop for a summary of this tab now.
   ///
   /// In en, this message translates to:
-  /// **'Refresh'**
+  /// **'Refresh the summary'**
   String get summaryRefresh;
 
   /// After Refresh: the box took the request.
@@ -3247,6 +3247,30 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Browse files'**
   String get terminalCwdBrowse;
+
+  /// Settings: the section of touch feedback (haptics).
+  ///
+  /// In en, this message translates to:
+  /// **'FEEDBACK'**
+  String get feedbackSection;
+
+  /// Settings: the switch that turns the phone's touch feedback (vibrations) on or off.
+  ///
+  /// In en, this message translates to:
+  /// **'Haptics'**
+  String get feedbackHaptics;
+
+  /// Settings: under the haptics switch, where they are felt.
+  ///
+  /// In en, this message translates to:
+  /// **'Felt when you hold to allow, deny, speak, pull to refresh, and when an approval arrives.'**
+  String get feedbackHapticsLine;
+
+  /// Settings: under the haptics switch, on a device that cannot vibrate (the web).
+  ///
+  /// In en, this message translates to:
+  /// **'This device has no haptics.'**
+  String get feedbackHapticsNone;
 }
 
 class _AppLocalizationsDelegate extends LocalizationsDelegate<AppLocalizations> {
