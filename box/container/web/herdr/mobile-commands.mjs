@@ -23,6 +23,8 @@ import {
 import { SECURITY_HEADERS } from './http-utils.mjs';
 import { AuthError } from './mobile-auth.mjs';
 import { isClientId, mobileSnapshot } from './mobile-dto.mjs';
+import { handleMobileManage } from './mobile-manage.mjs';
+import { handleMobileRepo } from './mobile-repos.mjs';
 import { handleMobileWorktree } from './mobile-worktrees.mjs';
 import { runSysopAnswer, runSysopGoal } from './routes-system.mjs';
 import {
@@ -517,11 +519,22 @@ export async function handleMobileCommand(req, res, url, route, { m, ctx, send, 
     const body = jsonObject(raw);
     if (!agentOf(snapshot(), agentId)) throw new AuthError(404, 'no_such_agent', `no agent ${agentId}`);
     if (act === 'close') {
-      if (!only(body, ['drop_pin']) || (body.drop_pin !== undefined && typeof body.drop_pin !== 'boolean')) {
-        throw new AuthError(400, 'bad_body', 'close takes {} or {drop_pin: boolean}');
+      const hasDrop = Object.prototype.hasOwnProperty.call(body, 'drop_pin');
+      const hasPark = Object.prototype.hasOwnProperty.call(body, 'park');
+      if (!only(body, ['drop_pin', 'park']) ||
+        (hasDrop && typeof body.drop_pin !== 'boolean') ||
+        (hasPark && typeof body.park !== 'boolean') ||
+        (hasDrop && hasPark)) {
+        throw new AuthError(400, 'bad_body', 'close takes {}, {drop_pin: boolean} or {park: boolean}');
       }
-      auditOrFail('mobile.agent.close', { device_id: who.deviceId, agent_id: agentId, drop_pin: Boolean(body.drop_pin) });
-      await closeTabSession(agentId, { dropPin: Boolean(body.drop_pin) }, ctx);
+      const park = Boolean(body.park);
+      const dropPin = Boolean(body.drop_pin);
+      auditOrFail(park ? 'mobile.agent.park' : 'mobile.agent.close', {
+        device_id: who.deviceId,
+        agent_id: agentId,
+        ...(park ? { park: true } : { drop_pin: dropPin }),
+      });
+      await closeTabSession(agentId, { dropPin, park }, ctx);
       m.auth.revokeStepUpLease(agentId);
       return ack();
     }
@@ -663,10 +676,19 @@ export async function handleMobileCommand(req, res, url, route, { m, ctx, send, 
     }
   }
 
-  // The worktree screen (1.9): detail, diff, push, sync, remove (mobile-worktrees.mjs), signed and audited like merge.
+  // Previews and parked sessions (1.10): share, stop sharing, prune, rename and forget (mobile-manage.mjs).
+  if (await handleMobileManage(req, url, method, pathname, { m, ctx, send, envelope, helpers: { signed, auditOrFail, ack, jsonObject, only, text } })) return true;
+
+  // The worktree screen (1.9 & 1.10): detail, diff, push, sync, remove, commit, resolve, queued-merge (mobile-worktrees.mjs).
   if (pathname.startsWith('/worktrees/')) {
     const helpers = { signed, auditOrFail, ack, jsonObject, only };
     if (await handleMobileWorktree(req, url, method, pathname, { m, ctx, send, envelope, helpers })) return true;
+  }
+
+  // Repository main actions and merge-all (1.10, mobile-repos.mjs), signed and audited like worktrees.
+  if (pathname.startsWith('/repos/')) {
+    const helpers = { signed, auditOrFail, ack, jsonObject, only };
+    if (await handleMobileRepo(req, url, method, pathname, { m, ctx, send, envelope, helpers })) return true;
   }
 
   const sized = /^\/agents\/([^/]+)\/size$/.exec(pathname);

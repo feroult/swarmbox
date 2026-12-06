@@ -35,6 +35,7 @@ const _jitterPng =
 final Map<String, _DemoFile> _demoTree = {
   '~/shop-api/README.md': const _DemoFile(Duration(minutes: 38), text: _readme),
   '~/shop-api/pyproject.toml': const _DemoFile(Duration(days: 10), text: _pyproject),
+  '~/shop-api/.gitignore': const _DemoFile(Duration(days: 40), text: '.venv/\n__pycache__/\n.env\n.worktrees/\n'),
   '~/shop-api/openapi.json': const _DemoFile(Duration(days: 2), text: _openapi),
   '~/shop-api/src/app.py': const _DemoFile(Duration(days: 3), text: _appPy),
   '~/shop-api/src/payments/retry.py': const _DemoFile(Duration(minutes: 24), text: _retryPy),
@@ -70,6 +71,7 @@ const _types = <String, (FileCategory, String)>{
   'py': (FileCategory.code, 'text/x-python; charset=utf-8'),
   'dart': (FileCategory.code, 'text/x-dart; charset=utf-8'),
   'toml': (FileCategory.code, 'text/plain; charset=utf-8'),
+  'gitignore': (FileCategory.code, 'text/plain; charset=utf-8'),
 };
 
 /// One worktree's story: its commits (newest first) and the files it changed, each with its diff's hunks.

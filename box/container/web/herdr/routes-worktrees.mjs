@@ -10,7 +10,6 @@ import {
   readRecentDirs,
   readWorktreePrefs,
   resolveDefaultAgent,
-  terminalCwd,
   uniqueTabName,
   writeActiveTab,
   writeWorktreePrefs,
@@ -20,10 +19,8 @@ import {
   discoverProjects,
   listChildDirs,
   listRecentDirs,
-  normRealPath,
 } from './repo-discovery.mjs';
 import { readBody, resolveWorktreeTarget, sendJson, worktreeErrorBody } from './http-utils.mjs';
-import { buildCommitPrompt, buildFixPushPrompt, buildResolveConflictPrompt } from './agent-language.mjs';
 
 /** Shared deterministic worktree merge handler used by both POST /api/worktrees/merge and POST /m/v1/worktrees/:id/merge. */
 export async function mergeWorktreeByPath(wtPath, opts = {}, { hc, hub, worktreeHub, runWt }) {
@@ -209,89 +206,19 @@ export async function handleWorktreeRoutes(req, res, url, pathname, { hc, hub, w
     const body = await readBody(req);
     const repo = String(body.repo || '');
     if (!repo) { sendJson(res, 400, { error: 'bad_arg', message: 'repo required' }); return true; }
-    const repoReal = normRealPath(repo);
-    let list = [];
     try {
-      const rawList = await runWt(['list', repo]);
-      list = Array.isArray(rawList) ? rawList : [];
+      const out = await worktreeHub.mergeAllWorktrees(repo, {
+        squash: Boolean(body.squash),
+        clean: Boolean(body.clean),
+        verify: Boolean(body.verify || body.verify_and_push),
+        push: Boolean(body.push || body.verify_and_push),
+      });
+      const merged = out.merged.map((m) => ({ ...(m.raw || {}), path: m.path, branch: m.branch }));
+      const failed = out.failed.map((f) => ({ path: f.path, branch: f.branch, ...worktreeErrorBody(f.err, 'merge_failed') }));
+      sendJson(res, 200, { ok: true, merged, failed, handoff: out.handoff });
     } catch (err) {
       sendJson(res, 500, { error: err.code || 'list_failed', message: err.message });
-      return true;
     }
-
-    const liveTerms = hc.listSnapshot();
-    const termByWtPath = new Map();
-    for (const t of liveTerms) {
-      const p = (t.labels && t.labels['swarmbox.worktree']) || terminalCwd(t);
-      if (p) {
-        const rp = normRealPath(p);
-        if (!termByWtPath.has(rp)) termByWtPath.set(rp, []);
-        termByWtPath.get(rp).push(t);
-      }
-    }
-
-    const candidates = list.filter((w) => {
-      if (!w || !w.path) return false;
-      if (w.repo_root && normRealPath(w.repo_root) !== repoReal) return false;
-      return !w.dirty && Number(w.ahead) > 0 && Boolean(w.can_merge);
-    });
-
-    const merged = [];
-    const failed = [];
-    const mergedBranches = [];
-    const commitsSummary = [];
-    const filesSet = new Set();
-
-    for (const w of candidates) {
-      const args = ['merge', w.path];
-      if (body.squash) args.push('--squash');
-      if (body.clean) args.push('--clean');
-      try {
-        const resMerge = await runWt(args);
-        merged.push({ ...resMerge, path: w.path, branch: (resMerge && resMerge.branch) || w.branch });
-        if ((resMerge && resMerge.branch) || w.branch) {
-          mergedBranches.push((resMerge && resMerge.branch) || w.branch);
-        }
-        if (resMerge && Array.isArray(resMerge.commits_list)) {
-          commitsSummary.push(...resMerge.commits_list);
-        }
-        if (resMerge && Array.isArray(resMerge.files)) {
-          for (const f of resMerge.files) filesSet.add(f);
-        }
-        if (body.clean && (!resMerge || resMerge.cleaned !== false)) {
-          worktreeHub.forgetCachedWorktree(w.path);
-          const matchingTerms = termByWtPath.get(normRealPath(w.path)) || [];
-          if (matchingTerms.length > 0) {
-            for (const mt of matchingTerms) {
-              const pinId = (mt.labels && mt.labels['swarmbox.pin_id']) || '';
-              worktreeHub.purgePinsForWorktree(w.path, pinId);
-              await worktreeHub.closeTerminalCleanly(mt.address);
-            }
-          } else {
-            worktreeHub.purgePinsForWorktree(w.path, '');
-          }
-        }
-      } catch (err) {
-        failed.push({ path: w.path, branch: w.branch, ...worktreeErrorBody(err, 'merge_failed') });
-        break;
-      }
-    }
-
-    await worktreeHub.refreshRepoStatus(repo).catch(() => {});
-    const doVerifyAll = Boolean(body.verify || body.verify_and_push);
-    const doPushAll = Boolean(body.push || body.verify_and_push);
-    let handoff = null;
-    if (merged.length > 0 && doVerifyAll) {
-      handoff = await worktreeHub.runHybridVerifyAndPush(repo, {
-        mergedBranches,
-        commitsSummary,
-        files: Array.from(filesSet),
-        push: doPushAll,
-      });
-    }
-    worktreeHub.refreshPendingWorktrees();
-    hub.broadcast(hub.buildSnapshot({ type: 'snapshot' }));
-    sendJson(res, 200, { ok: true, merged, failed, handoff });
     return true;
   }
 
@@ -306,14 +233,12 @@ export async function handleWorktreeRoutes(req, res, url, pathname, { hc, hub, w
     const key = repo.replace(/\/+$/, '') || repo;
 
     if (action === 'commit') {
-      const mainTerm = worktreeHub.findMainAgentTerminal(key, hc.listSnapshot());
-      if (!mainTerm) {
-        sendJson(res, 409, { error: 'no_main_agent', message: 'no active agent terminal on main for this repository' });
-        return true;
+      try {
+        const { terminal, result } = await worktreeHub.askMainCommit(key);
+        sendJson(res, 200, { ok: true, action: 'commit', terminal, result });
+      } catch (err) {
+        sendJson(res, 409, { error: err.code || 'no_main_agent', message: err.message });
       }
-      const prompt = buildCommitPrompt('main');
-      const r = await ptyBridge.typePrompt(mainTerm.address, prompt);
-      sendJson(res, 200, { ok: true, action: 'commit', terminal: mainTerm.address, result: r });
       return true;
     }
 
@@ -342,33 +267,18 @@ export async function handleWorktreeRoutes(req, res, url, pathname, { hc, hub, w
 
     // A refused push: the agent on main finds why, fixes it, and pushes again
     if (action === 'fix_push') {
-      const job = worktreeHub.verifyJobs.get(key);
-      const mainTerm = worktreeHub.findMainAgentTerminal(key, hc.listSnapshot());
-      if (!job || job.kind !== 'push' || job.state !== 'push_failed') {
-        sendJson(res, 409, { error: 'no_failed_push', message: 'no refused push to fix for this repository' });
-        return true;
+      try {
+        const { terminal, result } = await worktreeHub.askMainFixPush(key);
+        sendJson(res, 200, { ok: true, action: 'fix_push', terminal, result });
+      } catch (err) {
+        sendJson(res, 409, { error: err.code || 'fix_push_failed', message: err.message });
       }
-      if (!mainTerm) {
-        sendJson(res, 409, { error: 'no_main_agent', message: 'no active agent terminal on main for this repository' });
-        return true;
-      }
-      const prompt = buildFixPushPrompt({ branch: job.branch, reason: job.error, hook: job.phase === 'hook' ? job.hook : '' });
-      const r = await ptyBridge.typePrompt(mainTerm.address, prompt);
-      sendJson(res, 200, { ok: true, action: 'fix_push', terminal: mainTerm.address, result: r });
       return true;
     }
 
     if (action === 'undo_merge') {
       try {
-        const r = await runWt(['undo-merge', key]);
-        const curJob = worktreeHub.verifyJobs.get(key);
-        if (curJob && curJob.state === 'failed') worktreeHub.verifyJobs.delete(key);
-        const rKey = (r && r.repo_root && String(r.repo_root).replace(/\/+$/, '')) || '';
-        if (rKey && worktreeHub.verifyJobs.get(rKey) && worktreeHub.verifyJobs.get(rKey).state === 'failed') {
-          worktreeHub.verifyJobs.delete(rKey);
-        }
-        await worktreeHub.refreshRepoStatus(key).catch(() => {});
-        hub.broadcast(hub.buildSnapshot({ type: 'snapshot' }));
+        const r = await worktreeHub.undoMainMerge(key);
         sendJson(res, 200, { ok: true, ...(r || {}) });
       } catch (err) {
         sendJson(res, 409, worktreeErrorBody(err, 'undo_merge_failed'));
@@ -451,29 +361,31 @@ export async function handleWorktreeRoutes(req, res, url, pathname, { hc, hub, w
     const body = await readBody(req);
     const tid = String(body.terminal || '');
     if (!tid) { sendJson(res, 400, { error: 'bad_arg', message: 'terminal required' }); return true; }
-    const base = String(body.base || 'main');
-    const prompt = pathname.endsWith('/commit')
-      ? buildCommitPrompt('worktree')
-      : buildResolveConflictPrompt(base);
-    // Commit & merge: once the agent ends its turn with the worktree committed, the box merges it like the Merge button.
-    const thenMerge = pathname.endsWith('/commit') && body.then_merge && typeof body.then_merge === 'object' ? body.then_merge : null;
-    let queued = false;
-    if (thenMerge) {
-      const { target: wtPath, terminal: t } = resolveWorktreeTarget('', tid, hc);
-      if (!wtPath) { sendJson(res, 400, { error: 'not_a_worktree', message: 'this tab is not in a worktree' }); return true; }
-      const mergeOpts = {
-        squash: Boolean(thenMerge.squash),
-        clean: Boolean(thenMerge.clean),
-        verify: Boolean(thenMerge.verify),
-        push: Boolean(thenMerge.push),
-        tid,
-        terminal: t,
-      };
-      worktreeHub.queueMergeAfterCommit(tid, wtPath, () => mergeWorktreeByPath(wtPath, mergeOpts, { hc, hub, worktreeHub, runWt }));
-      queued = true;
+    if (pathname.endsWith('/commit')) {
+      const thenMerge = body.then_merge && typeof body.then_merge === 'object' ? body.then_merge : null;
+      let wtPath = '';
+      let runMerge = null;
+      if (thenMerge) {
+        const { target, terminal: t } = resolveWorktreeTarget('', tid, hc);
+        if (!target) { sendJson(res, 400, { error: 'not_a_worktree', message: 'this tab is not in a worktree' }); return true; }
+        wtPath = target;
+        const mergeOpts = {
+          squash: Boolean(thenMerge.squash),
+          clean: Boolean(thenMerge.clean),
+          verify: Boolean(thenMerge.verify),
+          push: Boolean(thenMerge.push),
+          tid,
+          terminal: t,
+        };
+        runMerge = () => mergeWorktreeByPath(wtPath, mergeOpts, { hc, hub, worktreeHub, runWt });
+      }
+      const { result, queued } = await worktreeHub.askWorktreeCommit(tid, { wtPath, thenMerge: Boolean(thenMerge), runMerge });
+      sendJson(res, 200, { ok: true, result, merge_queued: queued });
+      return true;
     }
-    const r = await ptyBridge.typePrompt(tid, prompt);
-    sendJson(res, 200, { ok: true, result: r, merge_queued: queued });
+    const base = String(body.base || 'main');
+    const { result } = await worktreeHub.askWorktreeResolve(tid, base);
+    sendJson(res, 200, { ok: true, result, merge_queued: false });
     return true;
   }
 

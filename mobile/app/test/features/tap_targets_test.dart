@@ -77,6 +77,7 @@ void main() {
       Key('to-new-session'),
       Key('group-shop-api'),
       Key('add-shop-api'),
+      Key('fold-shop-api'),
       Key('merge-wt_retry-jitter'),
     ]);
     handle.dispose();

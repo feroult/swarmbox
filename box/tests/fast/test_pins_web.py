@@ -347,10 +347,17 @@ try {
   const snap2 = readSysopSnapshot([]);
   assert.equal(snap2.system_events.length, 0);
 
-  // 8. Unpin removes pin
+  // 8. Unpin removes the pin and unbinds its live tab (the woken one); that tab still runs an agent, so the next snapshot pins it
+  //    again as an auto pin (docs/pins-design.md). Any hc event's burst can do that at any time, so the check is by id, not a count.
+  const wokenTerm = hc.terminals.get(woken.data.terminal.address);
   const unpin = await api('DELETE', `/api/pins/${pinId}`);
   assert.equal(unpin.status, 200);
-  assert.equal(readPins().length, 0);
+  assert.ok(!readPins().some((p) => p.id === pinId), 'the unpinned record is gone');
+  hc.emit('snapshot');
+  const repinned = readPins().filter((p) => p.id === wokenTerm.labels['swarmbox.pin_id']);
+  assert.equal(repinned.length, 1, 'the live agent tab is pinned again');
+  assert.notEqual(repinned[0].id, pinId);
+  assert.equal(repinned[0].auto, true);
 
   // 9. An agent typed into a plain shell tab in a folder without a repo is auto-pinned on the next snapshot,
   //    once, with the live agent and folder, so a restart brings the agent back instead of a bare shell.

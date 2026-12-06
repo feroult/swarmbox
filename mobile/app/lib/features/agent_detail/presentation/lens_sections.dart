@@ -10,6 +10,7 @@ import '../../../core/feedback/haptics.dart';
 import '../../../core/l10n/l10n.dart';
 import '../../agents/domain/agent_card.dart';
 import '../../common/presentation/link_sheet.dart';
+import '../../common/presentation/linked_text.dart';
 import '../../common/presentation/step_up_sheet.dart';
 import '../../sysop/application/sysop_home_provider.dart';
 import '../../sysop/presentation/command_words.dart';
@@ -106,6 +107,7 @@ class _LensTimelineState extends ConsumerState<LensTimeline> {
                   note: s.stale ? l10n.summaryStale : null,
                   noteKey: const Key('lens-summary-stale'),
                   isSummary: true,
+                  linked: true,
                 )
               : _TimelineData(
                   text: s.text,
@@ -113,6 +115,7 @@ class _LensTimelineState extends ConsumerState<LensTimeline> {
                   pill: l10n.timelinePill(s.cause.name),
                   time: hm(s.at),
                   isSummary: true,
+                  linked: true,
                 ),
         ),
       for (final step in widget.lens.steps)
@@ -182,6 +185,7 @@ class _LensTimelineState extends ConsumerState<LensTimeline> {
           noteKey: e.$2.noteKey,
           dimmed: e.$2.dimmed,
           showSprite: e.$2.isSummary || isFirstInDay,
+          linkedFor: e.$2.linked ? widget.lens : null,
           connectBelow: !isLastInDay,
         ),
       );
@@ -228,6 +232,7 @@ final class _TimelineData {
     this.noteKey,
     this.dimmed = false,
     required this.isSummary,
+    this.linked = false,
   });
 
   final Key? key;
@@ -241,6 +246,9 @@ final class _TimelineData {
   final Key? noteKey;
   final bool dimmed;
   final bool isSummary;
+
+  /// The sysop's words of the tab (a summary): what they name is usable. Not its steps, which name the tab itself.
+  final bool linked;
 }
 
 /// One entry of the timeline (`.sum-entry`): a connected vertical rail on the left (sysop sprite on summary entries,
@@ -260,6 +268,7 @@ class _TimelineEntry extends StatelessWidget {
     this.dimmed = false,
     this.showSprite = true,
     this.connectBelow = false,
+    this.linkedFor,
   });
 
   final String text;
@@ -273,6 +282,10 @@ class _TimelineEntry extends StatelessWidget {
   final bool dimmed;
   final bool showSprite;
   final bool connectBelow;
+
+  /// The tab whose words these are, when they are linked ([LinkedText]): its folder resolves relative paths, and it
+  /// is not a chip of itself.
+  final Lens? linkedFor;
 
   @override
   Widget build(BuildContext context) {
@@ -316,11 +329,20 @@ class _TimelineEntry extends StatelessWidget {
                 children: [
                   Opacity(
                     opacity: dimmed ? 0.55 : 1,
-                    child: Text(
-                      text,
-                      key: textKey,
-                      style: SbTheme.sans(fontSize: 14, height: 20 / 14, color: color),
-                    ),
+                    child: linkedFor == null
+                        ? Text(
+                            text,
+                            key: textKey,
+                            style: SbTheme.sans(fontSize: 14, height: 20 / 14, color: color),
+                          )
+                        : LinkedText(
+                            text,
+                            key: textKey,
+                            style: SbTheme.sans(fontSize: 14, height: 20 / 14, color: color),
+                            cwd: linkedFor!.cwd,
+                            agentId: linkedFor!.card.agentId,
+                            self: linkedFor!.card.agentId,
+                          ),
                   ),
                   if (pill != null || time != null || note != null) ...[
                     const SizedBox(height: 6),

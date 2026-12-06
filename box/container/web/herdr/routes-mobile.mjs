@@ -261,12 +261,12 @@ async function capabilities(snapshot, m) {
   const sysop = snapshot.sysop;
   if (sysop && sysop.up === true && !(sysop.settings && sysop.settings.summaries === 'off')) out.push('summaries');
   out.push('terminal.size');
-  if (Array.isArray(snapshot.worktrees)) out.push('worktrees');
+  if (Array.isArray(snapshot.worktrees)) out.push('worktrees', 'worktrees.detail', 'worktrees.push', 'worktrees.commit', 'repos.main');
   out.push('agents.manage');
   out.push('dialogs');
   out.push('briefing');
   out.push('push.relay');
-  out.push('files', 'previews', 'usage');
+  out.push('files', 'previews', 'usage', 'previews.manage', 'agents.park');
   try {
     if (await m.voiceUp()) {
       out.push('voice.box_stt');

@@ -8,6 +8,7 @@ import '../features/common/presentation/not_found_screen.dart';
 import '../features/connection/presentation/connection_screen.dart';
 import '../features/files/domain/file_doc.dart';
 import '../features/files/presentation/file_viewer_screen.dart';
+import '../features/files/presentation/folder_screen.dart';
 import '../features/hub/presentation/box_hub_screen.dart';
 import '../features/pairing/presentation/connect_screen.dart';
 import '../features/previews/presentation/previews_screen.dart';
@@ -84,6 +85,13 @@ final routerProvider = Provider<GoRouter>((ref) {
                     )
                   : MaterialPage<void>(key: state.pageKey, child: screen);
             },
+          ),
+          GoRoute(
+            path: Routes.filesBrowse.substring(1),
+            builder: (context, state) => FolderScreen(
+              path: state.uri.queryParameters['path'] ?? '~',
+              agentId: state.uri.queryParameters['agent'],
+            ),
           ),
         ],
       ),

@@ -3,7 +3,8 @@ import 'package:swarmbox_protocol/swarmbox_protocol.dart';
 import 'fake_box.dart';
 
 /// Keeps the design's box alive for the demo mode: on each [beat], Auth Retry Fix runs its tests a little further, and
-/// when they pass it starts again, so the screens show live work. The caller owns the clock (a timer in the app, a
+/// when they pass it starts again, so the screens show live work; and the sysop answers what was asked of it with a
+/// look at the box (its tabs, what they say, a file and a web page), so its words can be seen. The caller owns the clock (a timer in the app, a
 /// plain loop in tests).
 class DemoScript {
   DemoScript(this.box);
@@ -21,6 +22,25 @@ class DemoScript {
   /// One beat of the demo; returns the events it caused.
   List<BoxEvent> beat() {
     _beats++;
+    return [..._answer(), ..._work()];
+  }
+
+  /// The goals the app sent and the sysop has not taken yet, answered.
+  List<BoxEvent> _answer() => [
+    for (final g in box.snapshot.sysop?.goals ?? const <Goal>[])
+      if (g.state == GoalState.queued) box.endGoal(g.goalId, GoalState.done, reply: _look()),
+  ];
+
+  /// The sysop's look at the box: each tab by name and id, with its summary or what it is doing.
+  String _look() {
+    final lines = [
+      for (final a in box.snapshot.agents) '- **${a.title}** (${a.agentId}): ${a.summary?.text ?? a.state.name}',
+    ];
+    return 'Here is the box now:\n${lines.join('\n')}\n\n'
+        'The service is described in ~/shop-api/README.md, and the guide is at https://swarmbox.dev/docs.';
+  }
+
+  List<BoxEvent> _work() {
     final agent = box.snapshot.agents.where((a) => a.agentId == _agentId).firstOrNull;
     if (agent == null) return const [];
     final progress = agent.progress ?? 0;

@@ -1815,6 +1815,181 @@ class AppLocalizationsEn extends AppLocalizations {
   String get viewerLoading => 'Loading the file';
 
   @override
+  String repoHeadContext(String state, String age) {
+    String _temp0 = intl.Intl.selectLogic(state, {
+      'ready': 'ready · $age',
+      'writing': 'writing',
+      'stuck': 'no answer',
+      'other': 'failed',
+    });
+    return '$_temp0';
+  }
+
+  @override
+  String repoHeadToPush(int count) {
+    return '$count to push';
+  }
+
+  @override
+  String repoHeadChanged(int count) {
+    return '$count changed';
+  }
+
+  @override
+  String repoHeadAgents(int count) {
+    String _temp0 = intl.Intl.pluralLogic(count, locale: localeName, other: '$count agents', one: '1 agent');
+    return '$_temp0';
+  }
+
+  @override
+  String get repoHeadHint => 'Shows its status and actions';
+
+  @override
+  String repoFold(String name) {
+    return 'Agents of $name';
+  }
+
+  @override
+  String repoSpokenContext(String state) {
+    String _temp0 = intl.Intl.selectLogic(state, {
+      'ready': 'context ready',
+      'writing': 'context being written',
+      'stuck': 'context writing, no answer',
+      'other': 'context failed',
+    });
+    return '$_temp0';
+  }
+
+  @override
+  String get repoSpokenWrittenNow => 'written just now';
+
+  @override
+  String repoSpokenWrittenMinutes(int n) {
+    String _temp0 = intl.Intl.pluralLogic(
+      n,
+      locale: localeName,
+      other: 'written $n minutes ago',
+      one: 'written 1 minute ago',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String repoSpokenWrittenHours(int n) {
+    String _temp0 = intl.Intl.pluralLogic(
+      n,
+      locale: localeName,
+      other: 'written $n hours ago',
+      one: 'written 1 hour ago',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String repoSpokenWrittenDays(int n) {
+    String _temp0 = intl.Intl.pluralLogic(
+      n,
+      locale: localeName,
+      other: 'written $n days ago',
+      one: 'written 1 day ago',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String repoSpokenToPush(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count commits to push',
+      one: '1 commit to push',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String repoSpokenBehind(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count commits behind its upstream',
+      one: '1 commit behind its upstream',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String repoSpokenChanged(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count uncommitted changes',
+      one: '1 uncommitted change',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get repoSheetStatus => 'STATUS';
+
+  @override
+  String repoSheetBehind(int count) {
+    return '$count behind';
+  }
+
+  @override
+  String get repoSheetUpToDate => 'up to date';
+
+  @override
+  String repoSheetTracks(String upstream) {
+    return 'tracks $upstream';
+  }
+
+  @override
+  String get repoSheetNoUpstream => 'no upstream';
+
+  @override
+  String get repoSheetContext => 'Repository context';
+
+  @override
+  String get repoSheetNewAgent => 'New agent here';
+
+  @override
+  String get repoSheetBrowse => 'Browse files';
+
+  @override
+  String get repoSheetMergeAll => 'Merge all with the sysop';
+
+  @override
+  String repoSheetWaiting(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count worktrees wait',
+      one: '1 worktree waits',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String repoMergeAllTitle(String repo) {
+    return 'Merge every worktree of $repo?';
+  }
+
+  @override
+  String repoMergeAllBody(String branches) {
+    return 'The sysop merges $branches, one at a time, each into its base, and asks you when one conflicts.';
+  }
+
+  @override
+  String get repoMergeAllConfirm => 'Ask the sysop';
+
+  @override
+  String repoMergeAllGoal(String repo, String branches) {
+    return 'Merge every worktree of $repo that waits ($branches) into its base, one at a time. Stop and ask me if one conflicts.';
+  }
+
+  @override
   String get agentActionRename => 'Rename';
 
   @override
@@ -1874,6 +2049,100 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get agentRenameHint => 'Tab name';
+
+  @override
+  String get folderHome => 'Home';
+
+  @override
+  String folderItems(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count items',
+      one: '1 item',
+      zero: 'empty',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get folderShowGrid => 'Show as grid';
+
+  @override
+  String get folderShowList => 'Show as list';
+
+  @override
+  String get folderSortBy => 'Sort by';
+
+  @override
+  String get folderSortName => 'Name';
+
+  @override
+  String get folderSortDate => 'Date';
+
+  @override
+  String get folderHidden => 'Hidden files';
+
+  @override
+  String get folderShowHidden => 'Show hidden files';
+
+  @override
+  String get folderEmpty => 'This folder is empty';
+
+  @override
+  String get folderOnlyHidden => 'Only hidden files here';
+
+  @override
+  String get folderActions => 'Actions';
+
+  @override
+  String folderTruncated(int count) {
+    return 'Showing the first $count';
+  }
+
+  @override
+  String folderOmitted(int count) {
+    return '$count more not listed';
+  }
+
+  @override
+  String folderOmittedAtLeast(int count) {
+    return 'more than $count not listed';
+  }
+
+  @override
+  String folderProblem(String problem) {
+    String _temp0 = intl.Intl.selectLogic(problem, {
+      'notFound': 'This folder is not there anymore',
+      'outsideRoot': 'This folder is outside the folders the box shares',
+      'restricted': 'The box never shows this folder',
+      'unsupported': 'This box does not show files yet',
+      'unreachable': 'The box cannot be reached',
+      'other': 'The folder could not be read',
+    });
+    return '$_temp0';
+  }
+
+  @override
+  String get folderLoading => 'Loading the folder';
+
+  @override
+  String get lensFiles => 'Files';
+
+  @override
+  String tabRefOpen(String name) {
+    return '$name, open its tab';
+  }
+
+  @override
+  String tabRefClosed(String name) {
+    return '$name, closed';
+  }
+
+  @override
+  String tabRefGone(String name) {
+    return '$name, a tab no longer open';
+  }
 
   @override
   String get feedbackSection => 'FEEDBACK';

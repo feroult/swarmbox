@@ -2666,6 +2666,174 @@ abstract class AppLocalizations {
   /// **'Loading the file'**
   String get viewerLoading;
 
+  /// The sysop's context of a repository, in its group's head, after the book icon: ready with how long ago it was written (2h), or its state.
+  ///
+  /// In en, this message translates to:
+  /// **'{state, select, ready{ready · {age}} writing{writing} stuck{no answer} other{failed}}'**
+  String repoHeadContext(String state, String age);
+
+  /// A repository's commits of its main branch not on its upstream, in its group's head after an up arrow.
+  ///
+  /// In en, this message translates to:
+  /// **'{count} to push'**
+  String repoHeadToPush(int count);
+
+  /// A repository's changes not committed in its main checkout, in its group's head after a dot.
+  ///
+  /// In en, this message translates to:
+  /// **'{count} changed'**
+  String repoHeadChanged(int count);
+
+  /// How many agents a folded repository group holds, in its head.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{1 agent} other{{count} agents}}'**
+  String repoHeadAgents(int count);
+
+  /// What a tap on a repository's group head does, for screen readers.
+  ///
+  /// In en, this message translates to:
+  /// **'Shows its status and actions'**
+  String get repoHeadHint;
+
+  /// The chevron that shows or hides a repository's agents, for screen readers (they also say expanded or collapsed).
+  ///
+  /// In en, this message translates to:
+  /// **'Agents of {name}'**
+  String repoFold(String name);
+
+  /// The sysop's context of a repository, as screen readers say it in the group head's sentence.
+  ///
+  /// In en, this message translates to:
+  /// **'{state, select, ready{context ready} writing{context being written} stuck{context writing, no answer} other{context failed}}'**
+  String repoSpokenContext(String state);
+
+  /// After 'context ready', for screen readers.
+  ///
+  /// In en, this message translates to:
+  /// **'written just now'**
+  String get repoSpokenWrittenNow;
+
+  /// After 'context ready', for screen readers.
+  ///
+  /// In en, this message translates to:
+  /// **'{n, plural, =1{written 1 minute ago} other{written {n} minutes ago}}'**
+  String repoSpokenWrittenMinutes(int n);
+
+  /// After 'context ready', for screen readers.
+  ///
+  /// In en, this message translates to:
+  /// **'{n, plural, =1{written 1 hour ago} other{written {n} hours ago}}'**
+  String repoSpokenWrittenHours(int n);
+
+  /// After 'context ready', for screen readers.
+  ///
+  /// In en, this message translates to:
+  /// **'{n, plural, =1{written 1 day ago} other{written {n} days ago}}'**
+  String repoSpokenWrittenDays(int n);
+
+  /// Commits of a repository's main branch not on its upstream, for screen readers.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{1 commit to push} other{{count} commits to push}}'**
+  String repoSpokenToPush(int count);
+
+  /// Commits of the upstream the main branch does not have, for screen readers.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{1 commit behind its upstream} other{{count} commits behind its upstream}}'**
+  String repoSpokenBehind(int count);
+
+  /// Changes not committed in a repository's main checkout, for screen readers.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{1 uncommitted change} other{{count} uncommitted changes}}'**
+  String repoSpokenChanged(int count);
+
+  /// The repository sheet's first section: its main branch and its context.
+  ///
+  /// In en, this message translates to:
+  /// **'STATUS'**
+  String get repoSheetStatus;
+
+  /// Commits of the upstream the main branch does not have, on the main branch's row of the repository sheet.
+  ///
+  /// In en, this message translates to:
+  /// **'{count} behind'**
+  String repoSheetBehind(int count);
+
+  /// The main branch's row of the repository sheet when nothing is to push, pull or commit.
+  ///
+  /// In en, this message translates to:
+  /// **'up to date'**
+  String get repoSheetUpToDate;
+
+  /// Under the main branch's name in the repository sheet: its upstream (origin/main).
+  ///
+  /// In en, this message translates to:
+  /// **'tracks {upstream}'**
+  String repoSheetTracks(String upstream);
+
+  /// Under the main branch's name in the repository sheet, when it has no upstream.
+  ///
+  /// In en, this message translates to:
+  /// **'no upstream'**
+  String get repoSheetNoUpstream;
+
+  /// The repository sheet's row of the sysop's context of the repository (what new sessions start with).
+  ///
+  /// In en, this message translates to:
+  /// **'Repository context'**
+  String get repoSheetContext;
+
+  /// The repository sheet's action that opens New agent in this repository.
+  ///
+  /// In en, this message translates to:
+  /// **'New agent here'**
+  String get repoSheetNewAgent;
+
+  /// The repository sheet's action that opens the repository's folder in the file browser.
+  ///
+  /// In en, this message translates to:
+  /// **'Browse files'**
+  String get repoSheetBrowse;
+
+  /// The repository sheet's action that asks the sysop to merge every worktree that waits.
+  ///
+  /// In en, this message translates to:
+  /// **'Merge all with the sysop'**
+  String get repoSheetMergeAll;
+
+  /// Under Merge all in the repository sheet.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{1 worktree waits} other{{count} worktrees wait}}'**
+  String repoSheetWaiting(int count);
+
+  /// Title of the confirm before asking the sysop to merge all of a repository's worktrees.
+  ///
+  /// In en, this message translates to:
+  /// **'Merge every worktree of {repo}?'**
+  String repoMergeAllTitle(String repo);
+
+  /// Body of the confirm before Merge all: the branches, comma-separated.
+  ///
+  /// In en, this message translates to:
+  /// **'The sysop merges {branches}, one at a time, each into its base, and asks you when one conflicts.'**
+  String repoMergeAllBody(String branches);
+
+  /// The confirm's button that sends Merge all to the sysop.
+  ///
+  /// In en, this message translates to:
+  /// **'Ask the sysop'**
+  String get repoMergeAllConfirm;
+
+  /// The goal Merge all sends to the sysop, in the app's language (the sysop answers in it).
+  ///
+  /// In en, this message translates to:
+  /// **'Merge every worktree of {repo} that waits ({branches}) into its base, one at a time. Stop and ask me if one conflicts.'**
+  String repoMergeAllGoal(String repo, String branches);
+
   /// An action on an agent's tab: rename it (context sheet, rename sheet's button).
   ///
   /// In en, this message translates to:
@@ -2767,6 +2935,132 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Tab name'**
   String get agentRenameHint;
+
+  /// The home folder's name in the folder browser's title and breadcrumbs.
+  ///
+  /// In en, this message translates to:
+  /// **'Home'**
+  String get folderHome;
+
+  /// Beside a folder's name: how many entries it shows.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =0{empty} =1{1 item} other{{count} items}}'**
+  String folderItems(int count);
+
+  /// The folder browser's layout button, while it shows rows.
+  ///
+  /// In en, this message translates to:
+  /// **'Show as grid'**
+  String get folderShowGrid;
+
+  /// The folder browser's layout button, while it shows tiles.
+  ///
+  /// In en, this message translates to:
+  /// **'Show as list'**
+  String get folderShowList;
+
+  /// Read by screen readers for the folder browser's order control.
+  ///
+  /// In en, this message translates to:
+  /// **'Sort by'**
+  String get folderSortBy;
+
+  /// A folder's entries ordered by name.
+  ///
+  /// In en, this message translates to:
+  /// **'Name'**
+  String get folderSortName;
+
+  /// A folder's entries ordered by date changed, newest first.
+  ///
+  /// In en, this message translates to:
+  /// **'Date'**
+  String get folderSortDate;
+
+  /// The toggle that shows or hides dot files (.env, .github) in the folder browser.
+  ///
+  /// In en, this message translates to:
+  /// **'Hidden files'**
+  String get folderHidden;
+
+  /// The button of a folder that holds only hidden files.
+  ///
+  /// In en, this message translates to:
+  /// **'Show hidden files'**
+  String get folderShowHidden;
+
+  /// In place of the entries of an empty folder.
+  ///
+  /// In en, this message translates to:
+  /// **'This folder is empty'**
+  String get folderEmpty;
+
+  /// In place of the entries of a folder whose entries are all hidden.
+  ///
+  /// In en, this message translates to:
+  /// **'Only hidden files here'**
+  String get folderOnlyHidden;
+
+  /// Read by screen readers: what a long press on a folder entry does.
+  ///
+  /// In en, this message translates to:
+  /// **'Actions'**
+  String get folderActions;
+
+  /// Under a folder's entries when the box listed only the first ones.
+  ///
+  /// In en, this message translates to:
+  /// **'Showing the first {count}'**
+  String folderTruncated(int count);
+
+  /// After folderTruncated: how many entries were left out.
+  ///
+  /// In en, this message translates to:
+  /// **'{count} more not listed'**
+  String folderOmitted(int count);
+
+  /// After folderTruncated, when the box stopped counting.
+  ///
+  /// In en, this message translates to:
+  /// **'more than {count} not listed'**
+  String folderOmittedAtLeast(int count);
+
+  /// In place of a folder's entries when they could not be read.
+  ///
+  /// In en, this message translates to:
+  /// **'{problem, select, notFound{This folder is not there anymore} outsideRoot{This folder is outside the folders the box shares} restricted{The box never shows this folder} unsupported{This box does not show files yet} unreachable{The box cannot be reached} other{The folder could not be read}}'**
+  String folderProblem(String problem);
+
+  /// Read by screen readers while the folder's placeholder shows.
+  ///
+  /// In en, this message translates to:
+  /// **'Loading the folder'**
+  String get folderLoading;
+
+  /// The agent actions entry (Lens and home long press) that opens the agent's folder in the folder browser.
+  ///
+  /// In en, this message translates to:
+  /// **'Files'**
+  String get lensFiles;
+
+  /// Screen reader label of a tab chip in the sysop's words or a summary; a tap opens the tab's Lens.
+  ///
+  /// In en, this message translates to:
+  /// **'{name}, open its tab'**
+  String tabRefOpen(String name);
+
+  /// Screen reader label of a dimmed chip of a tab the box has closed; a tap still opens its Lens.
+  ///
+  /// In en, this message translates to:
+  /// **'{name}, closed'**
+  String tabRefClosed(String name);
+
+  /// Screen reader label of a dimmed chip of a tab the app never saw (closed before); not tappable.
+  ///
+  /// In en, this message translates to:
+  /// **'{name}, a tab no longer open'**
+  String tabRefGone(String name);
 
   /// Settings: the section of touch feedback (haptics).
   ///
