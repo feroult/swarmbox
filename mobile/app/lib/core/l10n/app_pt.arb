@@ -938,5 +938,11 @@
   "folderNoMatchHint": "A busca olha só os nomes desta pasta.",
   "folderPathHint": "Mostrar o caminho",
   "folderSwipeCopy": "Copiar",
-  "folderSwipeSysop": "Sysop"
+  "folderSwipeSysop": "Sysop",
+  "viewerImageMenu": "Mais",
+  "viewerImageInfo": "Informações",
+  "viewerImageDimensions": "Dimensões",
+  "viewerImagePixels": "{width} × {height} px",
+  "viewerImageSize": "Tamanho",
+  "viewerImageModified": "Modificado"
 }

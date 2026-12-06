@@ -95,7 +95,12 @@ final routerProvider = Provider<GoRouter>((ref) {
                 path: Routes.fileViewPath.substring(1),
                 pageBuilder: (context, state) {
                   final path = state.uri.queryParameters['path'] ?? '';
-                  final screen = FileViewerScreen(path: path, cwd: state.uri.queryParameters['cwd']);
+                  final extra = state.extra;
+                  final screen = FileViewerScreen(
+                    path: path,
+                    cwd: state.uri.queryParameters['cwd'],
+                    siblings: extra is List<String> ? extra : null,
+                  );
                   // A picture opens as Photos opens one: fading in over the page it was in, which shows through as it is
                   // dragged down to close. Any other file is a pushed page, with the platform's transition and back swipe.
                   return looksLikeImage(path)
