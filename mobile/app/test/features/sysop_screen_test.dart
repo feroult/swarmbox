@@ -58,7 +58,7 @@ void main() {
       tester.getSemantics(row),
       isSemantics(isButton: true, hasExpandedState: true, isExpanded: false, hasTapAction: true),
     );
-    tester.semantics.tap(find.semantics.byFlag(SemanticsFlag.hasExpandedState));
+    tester.semantics.tap(find.semantics.byLabel(RegExp(r'^Shells')));
     await tester.pumpAndSettle();
     expect(tester.getSemantics(row), isSemantics(isButton: true, hasExpandedState: true, isExpanded: true));
     // Folded again from the chevron's end of the row, far from the words.

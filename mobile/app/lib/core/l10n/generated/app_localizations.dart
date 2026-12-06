@@ -2665,6 +2665,174 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Loading the file'**
   String get viewerLoading;
+
+  /// The sysop's context of a repository, in its group's head, after the book icon: ready with how long ago it was written (2h), or its state.
+  ///
+  /// In en, this message translates to:
+  /// **'{state, select, ready{ready · {age}} writing{writing} stuck{no answer} other{failed}}'**
+  String repoHeadContext(String state, String age);
+
+  /// A repository's commits of its main branch not on its upstream, in its group's head after an up arrow.
+  ///
+  /// In en, this message translates to:
+  /// **'{count} to push'**
+  String repoHeadToPush(int count);
+
+  /// A repository's changes not committed in its main checkout, in its group's head after a dot.
+  ///
+  /// In en, this message translates to:
+  /// **'{count} changed'**
+  String repoHeadChanged(int count);
+
+  /// How many agents a folded repository group holds, in its head.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{1 agent} other{{count} agents}}'**
+  String repoHeadAgents(int count);
+
+  /// What a tap on a repository's group head does, for screen readers.
+  ///
+  /// In en, this message translates to:
+  /// **'Shows its status and actions'**
+  String get repoHeadHint;
+
+  /// The chevron that shows or hides a repository's agents, for screen readers (they also say expanded or collapsed).
+  ///
+  /// In en, this message translates to:
+  /// **'Agents of {name}'**
+  String repoFold(String name);
+
+  /// The sysop's context of a repository, as screen readers say it in the group head's sentence.
+  ///
+  /// In en, this message translates to:
+  /// **'{state, select, ready{context ready} writing{context being written} stuck{context writing, no answer} other{context failed}}'**
+  String repoSpokenContext(String state);
+
+  /// After 'context ready', for screen readers.
+  ///
+  /// In en, this message translates to:
+  /// **'written just now'**
+  String get repoSpokenWrittenNow;
+
+  /// After 'context ready', for screen readers.
+  ///
+  /// In en, this message translates to:
+  /// **'{n, plural, =1{written 1 minute ago} other{written {n} minutes ago}}'**
+  String repoSpokenWrittenMinutes(int n);
+
+  /// After 'context ready', for screen readers.
+  ///
+  /// In en, this message translates to:
+  /// **'{n, plural, =1{written 1 hour ago} other{written {n} hours ago}}'**
+  String repoSpokenWrittenHours(int n);
+
+  /// After 'context ready', for screen readers.
+  ///
+  /// In en, this message translates to:
+  /// **'{n, plural, =1{written 1 day ago} other{written {n} days ago}}'**
+  String repoSpokenWrittenDays(int n);
+
+  /// Commits of a repository's main branch not on its upstream, for screen readers.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{1 commit to push} other{{count} commits to push}}'**
+  String repoSpokenToPush(int count);
+
+  /// Commits of the upstream the main branch does not have, for screen readers.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{1 commit behind its upstream} other{{count} commits behind its upstream}}'**
+  String repoSpokenBehind(int count);
+
+  /// Changes not committed in a repository's main checkout, for screen readers.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{1 uncommitted change} other{{count} uncommitted changes}}'**
+  String repoSpokenChanged(int count);
+
+  /// The repository sheet's first section: its main branch and its context.
+  ///
+  /// In en, this message translates to:
+  /// **'STATUS'**
+  String get repoSheetStatus;
+
+  /// Commits of the upstream the main branch does not have, on the main branch's row of the repository sheet.
+  ///
+  /// In en, this message translates to:
+  /// **'{count} behind'**
+  String repoSheetBehind(int count);
+
+  /// The main branch's row of the repository sheet when nothing is to push, pull or commit.
+  ///
+  /// In en, this message translates to:
+  /// **'up to date'**
+  String get repoSheetUpToDate;
+
+  /// Under the main branch's name in the repository sheet: its upstream (origin/main).
+  ///
+  /// In en, this message translates to:
+  /// **'tracks {upstream}'**
+  String repoSheetTracks(String upstream);
+
+  /// Under the main branch's name in the repository sheet, when it has no upstream.
+  ///
+  /// In en, this message translates to:
+  /// **'no upstream'**
+  String get repoSheetNoUpstream;
+
+  /// The repository sheet's row of the sysop's context of the repository (what new sessions start with).
+  ///
+  /// In en, this message translates to:
+  /// **'Repository context'**
+  String get repoSheetContext;
+
+  /// The repository sheet's action that opens New agent in this repository.
+  ///
+  /// In en, this message translates to:
+  /// **'New agent here'**
+  String get repoSheetNewAgent;
+
+  /// The repository sheet's action that opens the repository's folder in the file browser.
+  ///
+  /// In en, this message translates to:
+  /// **'Browse files'**
+  String get repoSheetBrowse;
+
+  /// The repository sheet's action that asks the sysop to merge every worktree that waits.
+  ///
+  /// In en, this message translates to:
+  /// **'Merge all with the sysop'**
+  String get repoSheetMergeAll;
+
+  /// Under Merge all in the repository sheet.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{1 worktree waits} other{{count} worktrees wait}}'**
+  String repoSheetWaiting(int count);
+
+  /// Title of the confirm before asking the sysop to merge all of a repository's worktrees.
+  ///
+  /// In en, this message translates to:
+  /// **'Merge every worktree of {repo}?'**
+  String repoMergeAllTitle(String repo);
+
+  /// Body of the confirm before Merge all: the branches, comma-separated.
+  ///
+  /// In en, this message translates to:
+  /// **'The sysop merges {branches}, one at a time, each into its base, and asks you when one conflicts.'**
+  String repoMergeAllBody(String branches);
+
+  /// The confirm's button that sends Merge all to the sysop.
+  ///
+  /// In en, this message translates to:
+  /// **'Ask the sysop'**
+  String get repoMergeAllConfirm;
+
+  /// The goal Merge all sends to the sysop, in the app's language (the sysop answers in it).
+  ///
+  /// In en, this message translates to:
+  /// **'Merge every worktree of {repo} that waits ({branches}) into its base, one at a time. Stop and ask me if one conflicts.'**
+  String repoMergeAllGoal(String repo, String branches);
 }
 
 class _AppLocalizationsDelegate extends LocalizationsDelegate<AppLocalizations> {
