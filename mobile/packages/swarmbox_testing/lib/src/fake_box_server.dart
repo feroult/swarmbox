@@ -124,6 +124,10 @@ class FakeBoxServer {
 
   /// Closes every open socket, as a network change would; with [code], as the box closes one (4401: token ended).
   Future<void> dropSockets({int? code, String? reason}) async {
+    for (final s in [..._terminals]) {
+      unawaited(s.close());
+    }
+    _terminals.clear();
     for (final s in [..._sockets]) {
       await s.close(code, reason);
     }
@@ -170,6 +174,13 @@ class FakeBoxServer {
         ..headers.contentType = ContentType.html
         ..write('<html><body>Sign in with Cloudflare Access</body></html>');
       await request.response.close();
+      return;
+    }
+    final terminal = _terminalRoute.firstMatch(path);
+    if (terminal != null && WebSocketTransformer.isUpgradeRequest(request)) {
+      if (auth && _deviceOf(request) == null) return _error(request, 401, 'token_expired');
+      if (!box.snapshot.agents.any((a) => a.agentId == terminal.group(1))) return _error(request, 404, 'no_such_agent');
+      await _terminalSocket(request, terminal.group(1)!);
       return;
     }
     if (path == '/m/v1/events/ws' && WebSocketTransformer.isUpgradeRequest(request)) {
@@ -935,6 +946,47 @@ class FakeBoxServer {
     for (final e in missed) {
       socket.add(jsonEncode(e.toJson()));
     }
+  }
+
+  static final _terminalRoute = RegExp(r'^/m/v1/agents/([^/]+)/terminal/ws$');
+
+  /// The size the next terminal socket's replay says (the fake box holds no PTY).
+  (int, int) terminalSize = (80, 24);
+
+  /// The terminal sockets open now.
+  int get terminalSockets => _terminals.length;
+  final _terminals = <WebSocket>{};
+
+  /// `WS /agents/{id}/terminal/ws` (1.13): hello, a replay of the tab's [DemoTerminal] at [terminalSize], its updates as
+  /// the box changes, pong to a ping; closed 4404 when the tab is gone.
+  Future<void> _terminalSocket(HttpRequest request, String agentId) async {
+    final socket = await WebSocketTransformer.upgrade(request);
+    _terminals.add(socket);
+    final term = DemoTerminal(box, agentId);
+    final changes = box.events.listen((_) {
+      if (!box.snapshot.agents.any((a) => a.agentId == agentId)) {
+        unawaited(socket.close(4404, 'tab_closed'));
+        return;
+      }
+      final bytes = term.update(cols: terminalSize.$1);
+      if (bytes != null) socket.add(utf8.encode(bytes));
+    });
+    socket.listen(
+      (message) {
+        if (message is! String) return;
+        final frame = jsonDecode(message) as Map<String, Object?>;
+        received.add(frame);
+        if (frame['type'] == 'ping') socket.add(jsonEncode({'type': 'pong'}));
+      },
+      onDone: () {
+        unawaited(changes.cancel());
+        _terminals.remove(socket);
+      },
+    );
+    socket
+      ..add(jsonEncode({'type': 'hello', 'agent_id': agentId, 'heartbeat_s': heartbeatS}))
+      ..add(jsonEncode({'type': 'replay', 'cols': terminalSize.$1, 'rows': terminalSize.$2}))
+      ..add(utf8.encode(term.replay(cols: terminalSize.$1)));
   }
 
   void _broadcast(BoxEvent event) {
