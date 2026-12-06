@@ -75,9 +75,7 @@ class BoxHubScreen extends ConsumerWidget {
                       key: const Key('hub-usage'),
                       label: l10n.hubUsage,
                       leading: _Tile(Icons.insights_rounded, c.success),
-                      value: spend == null
-                          ? null
-                          : l10n.hubUsageToday(NumberFormat.simpleCurrency(locale: tag, name: 'USD').format(spend)),
+                      value: spend == null ? null : l10n.hubUsageToday(_dollars(tag).format(spend)),
                       onTap: () => context.push(Routes.usage),
                     ),
                   if (files)
@@ -106,6 +104,12 @@ class BoxHubScreen extends ConsumerWidget {
       ),
     );
   }
+
+  /// US dollars as the language writes them: `$19.76` in English, `US$ 19,76` in Portuguese (where `$` alone reads
+  /// as any dollar, and R$ is the money at home).
+  static NumberFormat _dollars(String tag) => tag.startsWith('en')
+      ? NumberFormat.simpleCurrency(locale: tag, name: 'USD')
+      : NumberFormat.currency(locale: tag, name: 'USD', symbol: r'US$');
 
   static Color _healthColor(SbColors c, ConnectionHealth? health) => switch (health) {
     ConnectionHealth.live => c.success,
