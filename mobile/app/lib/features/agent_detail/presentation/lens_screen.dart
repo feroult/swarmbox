@@ -1,5 +1,7 @@
 import 'dart:async';
 
+import 'package:cupertino_ui/cupertino_ui.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
@@ -19,6 +21,7 @@ import '../../common/presentation/back_to_sysop.dart';
 import '../../common/presentation/stale_banner.dart';
 import '../../sysop/application/refresh.dart';
 import '../../sysop/application/sysop_home_provider.dart';
+import '../../sysop/domain/sysop_home.dart';
 import '../../sysop/presentation/sysop_dock.dart';
 import '../application/closed_tab.dart';
 import '../application/lens_presence.dart';
@@ -33,7 +36,8 @@ import 'terminal_screen.dart';
 ///
 /// - For an **Agent**: compact header with sprite well, worktree branch and `>_` button (opens the Agent Terminal
 ///   full-screen terminal), top [SbStatusStrip], chronological Sysop reading + steps, blocked permission dialog when waiting,
-///   clickable live Agent Terminal preview card, and a single dock with `SYSOP | DIRECT` switch.
+///   clickable live Agent Terminal preview card, and a single dock whose segmented control sends through the sysop or
+///   straight to the agent.
 /// - For a **Shell**: its terminal, full screen ([TerminalScreen]); an agent's opens from `>_` and its preview.
 class LensScreen extends ConsumerStatefulWidget {
   const LensScreen({super.key, required this.agentId});
@@ -48,6 +52,24 @@ class _LensScreenState extends ConsumerState<LensScreen> {
   bool _directMode = false;
   late LensPresence _presence;
 
+  /// The composer's field: "Say another way…" on a dialog puts the cursor there.
+  final _composer = FocusNode();
+
+  void _setMode(bool direct) {
+    if (direct == _directMode) return;
+    unawaited(HapticFeedback.selectionClick());
+    setState(() => _directMode = direct);
+  }
+
+  /// After a dialog was answered No: what to do instead goes straight to the agent, typed now.
+  void _sayAnotherWay() {
+    if (!mounted) return;
+    setState(() => _directMode = true);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) _composer.requestFocus();
+    });
+  }
+
   @override
   void initState() {
     super.initState();
@@ -61,12 +83,14 @@ class _LensScreenState extends ConsumerState<LensScreen> {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.agentId != widget.agentId) {
       _presence.show(widget.agentId);
+      _directMode = false; // another agent: words go through the sysop until you choose otherwise
     }
   }
 
   @override
   void dispose() {
     _presence.hide(widget.agentId);
+    _composer.dispose();
     super.dispose();
   }
 
@@ -94,6 +118,7 @@ class _LensScreenState extends ConsumerState<LensScreen> {
 
     final card = lens.card;
     final blocked = card.status == AgentStatus.blocked;
+    final offline = ref.watch(unableProvider) == Unable.offline;
 
     return Scaffold(
       body: AdaptiveSafeArea(
@@ -129,7 +154,10 @@ class _LensScreenState extends ConsumerState<LensScreen> {
                   padding: const EdgeInsets.fromLTRB(16, 14, 16, 12),
                   children: [
                     LensTimeline(lens: lens),
-                    if (blocked) ...[const SizedBox(height: 14), LensDialog(card: card)],
+                    if (blocked) ...[
+                      const SizedBox(height: 14),
+                      LensDialog(card: card, onSayAnotherWay: _sayAnotherWay),
+                    ],
                     const SizedBox(height: 14),
                     _AgentTerminalPreview(
                       agentId: widget.agentId,
@@ -139,20 +167,19 @@ class _LensScreenState extends ConsumerState<LensScreen> {
                 ),
               ),
             ),
+            // The composer: where the words go, as the platform's segmented control over the whole row, then the field
+            // (its placeholder short, so it is never cut). Offline nothing can be sent, so there is no mode to choose.
             SysopDock(
-              placeholder: _directMode ? l10n.typeIntoTerminal(card.title) : l10n.tellSysopAbout(card.title),
+              placeholder: _directMode ? l10n.lensComposerDirect : l10n.lensComposerSysop,
               agentHint: widget.agentId,
               directStyle: _directMode,
-              topBanner: _directMode
-                  ? Padding(
-                      padding: const EdgeInsets.fromLTRB(16, 6, 16, 0),
-                      child: Text(
-                        l10n.directModeWarn(card.title.toUpperCase()),
-                        style: SbTheme.mono(fontSize: 10, fontWeight: FontWeight.w600, color: c.warning),
-                      ),
-                    )
-                  : null,
-              leading: _ModeToggle(direct: _directMode, onChanged: (v) => setState(() => _directMode = v)),
+              focusNode: _composer,
+              topBanner: offline
+                  ? null
+                  : Padding(
+                      padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
+                      child: _ModeControl(direct: _directMode, onChanged: _setMode),
+                    ),
               onSendOverride: _directMode
                   ? (text) => ref.read(sysopCommandsProvider).send(widget.agentId, input: false, text: text)
                   : null,
@@ -323,7 +350,8 @@ class _AgentStatusStrip extends ConsumerWidget {
         leading: icon,
         tone: tone,
         highlighted: true,
-        trailing: card.message ?? card.blockedKind ?? dur,
+        // Only the state and how long: the dialog's command is the card's, below, and is not said twice.
+        trailing: dur,
       ),
       AgentAxis.done || AgentAxis.error => SbStatusStrip(
         key: const Key('lens-state'),
@@ -407,8 +435,10 @@ class _AgentTerminalPreview extends ConsumerWidget {
   }
 }
 
-class _ModeToggle extends StatelessWidget {
-  const _ModeToggle({required this.direct, required this.onChanged});
+/// Where the composer's words go: through the sysop, or straight into the agent's terminal as typed. iOS's sliding
+/// segmented control, Material 3's segmented button on Android; a light selection haptic on a change.
+class _ModeControl extends StatelessWidget {
+  const _ModeControl({required this.direct, required this.onChanged});
 
   final bool direct;
   final ValueChanged<bool> onChanged;
@@ -417,73 +447,70 @@ class _ModeToggle extends StatelessWidget {
   Widget build(BuildContext context) {
     final c = SbColors.of(context);
     final l10n = context.l10n;
-    return Container(
-      height: 48,
-      padding: const EdgeInsets.all(4),
-      decoration: BoxDecoration(
-        color: c.surfaceRaised,
-        borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: c.separator),
-      ),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          _ModeChip(
-            key: const Key('mode-sysop'),
-            label: l10n.modeSysop,
-            active: !direct,
-            bg: c.accentStrong,
-            fg: c.onAccentStrong,
-            onTap: () => onChanged(false),
-          ),
-          _ModeChip(
-            key: const Key('mode-direct'),
-            label: l10n.modeDirect,
-            active: direct,
-            bg: c.warning,
-            fg: c.background,
-            onTap: () => onChanged(true),
-          ),
-        ],
+    // A narrow phone shrinks the words a little rather than cut them.
+    Widget word(String text, Key key) => FittedBox(
+      fit: BoxFit.scaleDown,
+      child: Text(
+        text,
+        key: key,
+        maxLines: 1,
+        textAlign: TextAlign.center,
+        style: SbTheme.sans(fontSize: 13, fontWeight: FontWeight.w600),
       ),
     );
-  }
-}
-
-class _ModeChip extends StatelessWidget {
-  const _ModeChip({
-    super.key,
-    required this.label,
-    required this.active,
-    required this.bg,
-    required this.fg,
-    required this.onTap,
-  });
-
-  final String label;
-  final bool active;
-  final Color bg;
-  final Color fg;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    final c = SbColors.of(context);
-    return GestureDetector(
-      onTap: onTap,
-      child: Container(
-        height: double.infinity,
-        alignment: Alignment.center,
-        padding: const EdgeInsets.symmetric(horizontal: 10),
-        decoration: BoxDecoration(
-          color: active ? bg : const Color(0x00000000),
-          borderRadius: BorderRadius.circular(10),
-        ),
-        child: Text(
-          label,
-          style: SbTheme.mono(fontSize: 10, fontWeight: FontWeight.w700, color: active ? fg : c.textDim),
-        ),
-      ),
+    final sysop = word(l10n.lensModeSysop, const Key('mode-sysop'));
+    final straight = word(l10n.lensModeDirect, const Key('mode-direct'));
+    final Widget control = isCupertino(context)
+        ? CupertinoSlidingSegmentedControl<bool>(
+            key: const Key('lens-mode'),
+            groupValue: direct,
+            thumbColor: direct ? c.warning.withValues(alpha: 0.9) : c.surface,
+            backgroundColor: c.quiet,
+            padding: const EdgeInsets.all(3),
+            onValueChanged: (v) {
+              if (v != null) onChanged(v);
+            },
+            children: {
+              false: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 8),
+                child: DefaultTextStyle.merge(
+                  style: TextStyle(color: c.text),
+                  child: sysop,
+                ),
+              ),
+              true: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 8),
+                child: DefaultTextStyle.merge(
+                  style: TextStyle(color: direct ? c.background : c.text),
+                  child: straight,
+                ),
+              ),
+            },
+          )
+        : SegmentedButton<bool>(
+            key: const Key('lens-mode'),
+            showSelectedIcon: false,
+            expandedInsets: EdgeInsets.zero,
+            style: SegmentedButton.styleFrom(
+              minimumSize: const Size(0, 40),
+              tapTargetSize: MaterialTapTargetSize.padded,
+              padding: const EdgeInsets.symmetric(horizontal: 4),
+              selectedBackgroundColor: direct ? c.warning.withValues(alpha: 0.18) : c.accentBg,
+              selectedForegroundColor: direct ? c.warning : c.accent,
+              foregroundColor: c.textMuted,
+              side: BorderSide(color: c.separatorStrong),
+            ),
+            segments: [
+              ButtonSegment(value: false, label: sysop),
+              ButtonSegment(value: true, label: straight),
+            ],
+            selected: {direct},
+            onSelectionChanged: (s) => onChanged(s.first),
+          );
+    return Semantics(
+      label: l10n.lensModeLabel,
+      container: true,
+      child: SizedBox(width: double.infinity, child: control),
     );
   }
 }
