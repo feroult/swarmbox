@@ -1008,5 +1008,8 @@
   "lensStuckHint": "Mostra por que pode estar travado e as saídas",
   "lensOpenTerminal": "Abrir terminal",
   "summaryNoneStuck": "Nenhum resumo ainda. Abra o terminal para ver onde ele parou.",
-  "homeSysopCardHint": "Abre a conversa"
+  "homeSysopCardHint": "Abre a conversa",
+  "shortSideJumpToLive": "Voltar ao vivo",
+  "shortSideSysopExpand": "Mostrar o cartão inteiro",
+  "shortSideSysopCollapse": "Mostrar menos"
 }

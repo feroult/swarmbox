@@ -4288,4 +4288,13 @@ class AppLocalizationsPt extends AppLocalizations {
 
   @override
   String get homeSysopCardHint => 'Abre a conversa';
+
+  @override
+  String get shortSideJumpToLive => 'Voltar ao vivo';
+
+  @override
+  String get shortSideSysopExpand => 'Mostrar o cartão inteiro';
+
+  @override
+  String get shortSideSysopCollapse => 'Mostrar menos';
 }

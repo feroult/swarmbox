@@ -4243,4 +4243,13 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get homeSysopCardHint => 'Opens the conversation';
+
+  @override
+  String get shortSideJumpToLive => 'Back to live';
+
+  @override
+  String get shortSideSysopExpand => 'Show the whole card';
+
+  @override
+  String get shortSideSysopCollapse => 'Show less';
 }
