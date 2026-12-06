@@ -16,8 +16,11 @@ what is built and its decisions are in `docs/implementation/09-skeleton.md`.
 
 ## Rules (`scripts/check.sh` enforces them)
 - Dependencies as in `docs/implementation/02-project-structure.md`: a screen (`presentation/`) imports only `application/`,
-  `domain/`, other `presentation/` widgets, `core/l10n`, `router/routes.dart` (the paths) and `swarmbox_ui`, never `data/`, the protocol or a client: state
+  `domain/`, other `presentation/` widgets, `core/l10n`, `core/platform`, `router/routes.dart` (the paths) and `swarmbox_ui`, never `data/`, the protocol or a client: state
   reaches it through Riverpod providers in `application/`. `swarmbox_protocol` stays pure Dart.
+- Dialogs and sheets go through `app/lib/core/platform/adaptive.dart` (`showConfirm`, `showActionSheet`, `showSbSheet`,
+  `adaptiveSwitch`), so each takes the platform's idiom (Cupertino on iOS, Material 3 on Android); a raw `AlertDialog`,
+  `showDialog` or `showModalBottomSheet` elsewhere fails the check. `?platform=ios|android` on the web shows either look.
 - Colours, type and spacing come from `swarmbox_ui` (`SbColors.of(context)`, `SbTheme.sans` / `SbTheme.mono`), never raw
   values in a widget; sizes follow the design's TYPE table (`docs/design/index.html`).
 - The wire models live in `packages/swarmbox_protocol` (freezed + json_serializable) and follow `../contracts/m-v1`: a
