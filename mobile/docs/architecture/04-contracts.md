@@ -389,7 +389,7 @@ shares its code path; each group ships behind its own capability in `/meta`.
 
 ### Box administration (`capability: box.admin`, `scope: box.admin`, step-up always)
 
-The `box.admin` scope is opt-in at pairing (never granted by default) and **every** `box.admin` call requires a signed
+The `box.admin` scope is granted at pairing (the owner takes it from one device on the box) and **every** `box.admin` call requires a signed
 request with `step_up=1`. Long writes return `202 Accepted` with a `job` (`job.schema.json`), which carries `phases`
 and a `log_tail` (capped at 8 KiB) so the app can follow it in a dismissible progress sheet.
 
