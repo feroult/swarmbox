@@ -1,0 +1,31 @@
+{
+  "server_time": "2026-11-30T09:44:10Z",
+  "seq": "e7:10460",
+  "previews": [
+    {
+      "port": 5173,
+      "name": "shop-web",
+      "shared": true,
+      "state": "starting",
+      "latency_ms": 4,
+      "http_status": 200,
+      "title": "Shop · checkout",
+      "urls": {
+        "public": [
+          "https://5173-devbox.example.dev/"
+        ],
+        "local": [
+          "http://127.0.0.1:5173/"
+        ]
+      },
+      "repo": {
+        "name": "shop-api",
+        "path": "~/shop-api",
+        "branch": "main",
+        "is_worktree": false
+      },
+      "command": "vite",
+      "added_at": "2026-11-30T08:15:00Z"
+    }
+  ]
+}

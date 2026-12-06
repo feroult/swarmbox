@@ -44,7 +44,7 @@ The `swarmbox-tabs` and `swarmbox-sysop` error codes (`docs/design.md` §6, `doc
 
 | Method & path | Maps to (today) | Notes |
 |---|---|---|
-| `GET /meta` | `VERSION`, installed addons, sysop status | `api_version`, `box_version`, `box_id`, `epoch`, `head_seq`, `capabilities: [sysop, voice.box_stt, terminal, push.relay, automations, worktrees, summaries, terminal.size]`, `min_app_version`, sysop `autonomy` (read-only) |
+| `GET /meta` | `VERSION`, installed addons, sysop status | `api_version`, `box_version`, `box_id`, `epoch`, `head_seq`, `capabilities: [sysop, voice.box_stt, terminal, push.relay, automations, worktrees, summaries, terminal.size, dialogs, agents.manage, briefing, files, previews, usage, worktrees.detail, worktrees.push]`, `min_app_version`, sysop `autonomy` (read-only), `ui_language` (1.9) |
 | `POST /pair` | new | device public key, no code (1.8: through Access, or from the box's own host) → device record ([06](06-auth-and-security.md)) |
 | `POST /auth/challenge`, `POST /auth/token` | new | challenge–response with the device key → short-lived access token |
 | `GET /snapshot` | `buildSnapshot` | the stable DTO: `agents`, `folders`, `worktrees`, `sysop` (state, live goal, queue), `pending` (approvals, questions), `automations`, `notes` (names), `head_seq` |
@@ -67,11 +67,15 @@ The `swarmbox-tabs` and `swarmbox-sysop` error codes (`docs/design.md` §6, `doc
 | `POST /questions/{id}` | `POST /api/sysop/answer` | `{answer}` or `{option}` |
 | `GET /automations`, `PATCH /automations/{id}` | `automations.json`, `POST /api/sysop/automation` | `{state: paused|active}`; `DELETE` cancels |
 | `GET /notes`, `DELETE /notes/{name}` | `POST /api/sysop/note` | |
-| `GET /worktrees/{id}` / `.../diff` | `/api/worktrees/status`, `/diff` | read-only in v1; merge/remove go through the Sysop or are signed |
+| `GET /worktrees/{id}` / `.../diff` | `/api/worktrees/status`, `/diff` | 1.9 (`worktrees.detail`): the detail and the unified diff, §4.7 |
+| `POST /worktrees/{id}/merge` | `/api/worktrees/merge` | 1.7: signed; `{squash?, clean?}`; a conflict is a 200 with `ok: false` and its files |
+| `POST /worktrees/{id}/push`, `/sync`, `/remove` | `/api/worktrees/main/action` `push`, `/sync`, `/remove` | 1.9, signed, §4.7; `remove` needs `confirm: true` |
 | `POST /voice/audio` | `/voice/audio` of the voice front | WAV 16 kHz mono; `{ok, state, text?}` |
 | `GET /devices`, `DELETE /devices/{id}` | new | list and revoke paired devices (revoking another device needs step-up) |
 | `PUT /devices/self/push` | new | `{transport, token, public_key_for_payloads, categories, quiet_hours}` |
-| `GET /files/read?path=` | `/api/files/read` | read-only preview with the box's refusals (logins, keys); scope `files.read` |
+| `GET /files/stat`, `/files/list`, `/files/read`, `/files/raw` | `/api/files/*` | 1.9 (`files`): read-only, under the home and `/tmp`, with the box's refusals (logins, keys); scope `files.read`, §4.7 |
+| `GET /previews` | `/api/previews` | 1.9 (`previews`): the dev servers, shared and detected, §4.7 |
+| `GET /usage?period=` | `/api/usage` | 1.9 (`usage`): spend and tokens of a period, §4.7 |
 
 ## 4.3 The event stream
 
@@ -106,6 +110,7 @@ Server-Sent Events, with `id: <seq>`, so `Last-Event-ID` resumes). The first fra
 | `{"type":"ping"}` / `{"type":"pong"}` | both | every 25 s (Cloudflare closes idle WebSockets after about 100 s) |
 | `{"type":"presence","state":"foreground|background"}` | app → box | the push dispatcher skips devices that are looking ([09](09-push-and-wake.md)) |
 | `{"type":"ack","seq":".."}` | app → box | optional: lets the box know what a device has seen (for "unread" across devices and push collapse) |
+| `{"type":"agent.pulse","agent_id":..,"kind":..,"label":..}` | box → app | live activity of a tab (1.6; `kind` edit, shell, test, search, think, other; `progress` 0–100, present only when known), throttled, never journalled: the card's live label |
 
 ### Event types (v1)
 
@@ -210,3 +215,54 @@ points of the prose above and of [03](03-data-model.md):
 | Question | `options` | none (answer in words) or two to four, as the sysop allows |
 | Meta | no box name | `name` (SWARMBOX_NAME), which every screen shows; `capabilities` is a closed list |
 | Event types | the whole v1 list of 4.3 | the first wave's: `agent.*`, `sysop.state`, `goal.created, started, step, say, ended`, `approval.*`, `question.*`. The others of 4.3 (`notification`, `automation.*`, `note.*`, `worktree.updated`, `box.health`, `device.revoked`, `goal.steer`, `goal.delta`) and the snapshot's `automations` and `notes` arrive as minor additions with the waves that use them |
+
+## 4.7 1.9: files, previews, usage, worktree detail, the box's language (2026-12-05)
+
+Reads for the app's file viewer, previews, usage and worktree screens, modelled on what the Studio already serves
+(`file-preview.mjs`, `previews-gallery.mjs`, `/api/usage`, `routes-worktrees.mjs`), but phone-shaped: every list is capped,
+every long text says when it was cut, and nothing carries a secret or the home's absolute path. Each part has its own
+capability in `/meta`, so the app hides what a box does not serve. The schemas are the contract; this is what they mean.
+
+| Endpoint | Schema | Capability, scope | What it gives |
+|---|---|---|---|
+| `GET /files/stat?path=&cwd=` | `file-stat` | `files`, `files.read` | what a path points at: kind, category, MIME, size, mtime, the resolved path, and the `line`, `end_line`, `col` of a `:12`, `:12:3` or `#L12-L30` suffix |
+| `GET /files/list?path=` | `file-list` | `files`, `files.read` | a folder: folders first, then by name; at most 500 entries, `truncated`, `omitted`, `omitted_at_least` |
+| `GET /files/read?path=&max=` | `file-text` | `files`, `files.read` | a text file's first `max` bytes (256 KiB by default, 2 MiB at most): `text`, `truncated`, `encoding` (`utf-8`) |
+| `GET /files/raw?path=` | (bytes) | `files`, `files.read` | the file itself, for images, media and downloads (below) |
+| `GET /previews` | `preview-list` | `previews`, `read` | the dev servers: shared with `swarmbox-preview` or only detected; state (`up`, `listening`, `down`), latency, public and local URLs; at most 100 |
+| `GET /usage?period=24h\|7d\|30d\|all` | `usage-report` | `usage`, `read` | the period's totals and the previous span's, the cost breakdown, cache hit and saving, a series per hour, day or week split by agent, and rows per agent, model and worktree (50 each) |
+| `GET /worktrees/{id}` | `worktree-detail` | `worktrees.detail`, `read` | branch and base, ahead and behind, uncommitted, mergeability (`can_merge`, `merge_block`, `conflict_files`, `landed`), commits (50), diffstat and files (100), and the main checkout with its push job |
+| `GET /worktrees/{id}/diff?file=` | `diff` | `worktrees.detail`, `read` | the unified diff against the base, of one file or all, at most 256 KiB, `truncated` |
+| `POST /worktrees/{id}/push` | answers `push-job` | `worktrees.push`, `agents.manage`, signed | starts the push of the repository's main checkout (the branch the worktree merges into), as the Studio's Push now; the worktree's own branch is never pushed |
+| `POST /worktrees/{id}/sync` | `worktree-sync-request` → `worktree-sync-result` | `worktrees.detail`, `agents.manage`, signed | merge the base in, or `rebase: true`; a conflict is aborted and answered as a 200 with `ok: false` and its files, like merge |
+| `POST /worktrees/{id}/remove` | `worktree-remove-request` → `ack` | `worktrees.detail`, `agents.manage`, signed | delete the worktree and its branch; `confirm: true` is required, `force: true` loses uncommitted and unmerged work |
+
+- **Files.** The four reads use the Studio's own checks (`resolveAndStat`, `allowedRoots`, `isRestrictedPath`): only under
+  the box user's home and `/tmp`, symlinks resolved before the check, and never the agents' logins, SSH and GPG keys or the
+  box's env file. Paths travel with the home as `~` (`~/shop-api/README.md`; `/tmp/...` stays absolute) and go back to the
+  box as they came. `cwd` (stat only) resolves a relative path against an agent's folder. The refusals are errors of
+  §4.1: `400 missing_path`, `not_a_directory`, `not_a_file`; `403 outside_root`, `restricted_path`, `permission_denied`;
+  `404 not_found`; `422 not_text` (read of a file whose first 4 KiB hold a NUL byte); `422 too_large` (raw).
+- **Raw.** The body is the file's bytes, with `Content-Type` from the box's MIME map (`application/octet-stream` when
+  unknown), `Content-Length`, `X-Content-Type-Options: nosniff`, `Cache-Control: no-store` and
+  `Content-Security-Policy: sandbox; default-src 'none'`, so an HTML or SVG file never runs as a page of the box's origin.
+  `Range` is honoured (`206`, for video and audio). A file over **20 MiB** is `422 too_large`. Folders and FIFOs are
+  `400 not_a_file`.
+- **Previews.** Each server is probed when asked (at most 1.5 s each), so the app refetches instead of caching. A detected
+  port has no public URL until someone shares it; the local URLs are the box's own (`127.0.0.1`), shown and copied, never
+  opened by the app. The agents' and the box's own servers are never listed.
+- **Usage.** Money is US dollars at the list prices of `prices_as_of`; tokens of a model with no price count in
+  `unpriced_tokens`. `previous` is the span of the same length just before (null for `all`). The series is hourly for
+  `24h`, daily for `7d` and `30d`, and for `all` daily up to 92 days of records, then weekly from Monday (UTC); empty
+  buckets are left out. A box without `swarmbox-usage` answers `503 unavailable`.
+- **Worktree detail.** `{id}` is a `worktree_id` of the snapshot, or of a worktree a live tab or a parked session uses.
+  The push job rides in `main.push` while it runs and after (until a newer commit makes it stale): polling the detail is
+  how the app follows a push, with its phase (`hook`, `send`), the last 4 KiB of output and, when refused, the reason.
+  Push is refused with `409 push_running`, `dirty_base`, `detached_head` or `no_remote`; sync with `409 dirty_worktree`,
+  `operation_in_progress` or `base_missing`; remove without `force` with `409 dirty_worktree`, `unmerged_commits` or
+  `base_missing`. Merge, push, sync and remove are signed (§ Signed commands of `contracts/README.md`), never step-up; the
+  journal carries what follows (`worktree.updated`, `worktree.removed`, `folder.updated`).
+- **The box's language.** `meta.ui_language` (`auto`, `en-US`, `pt-BR`) is the Studio's Settings > Language choice. The
+  app uses it as the default of its own "System" choice: `auto` means the phone's language. It is absent from a box
+  before 1.9.
+- **Unchanged.** `agent.pulse` (1.6) was already in `frame.schema.json`; the control frames table above now names it.

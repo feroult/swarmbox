@@ -116,6 +116,36 @@ const Map<String, String> contractExamples = {
   'decision-request/allow.json': r'''{
   "decision": "allow"
 }''',
+  'diff/nothing-changed.json': r'''{
+  "server_time": "2026-11-30T09:44:10Z",
+  "seq": "e7:10460",
+  "worktree_id": "wt_retry-jitter",
+  "base": "main",
+  "branch": null,
+  "file": null,
+  "text": "",
+  "truncated": false
+}''',
+  'diff/one-file.json': r'''{
+  "server_time": "2026-11-30T09:44:10Z",
+  "seq": "e7:10460",
+  "worktree_id": "wt_retry-jitter",
+  "base": "main",
+  "branch": "retry-jitter",
+  "file": "src/payments/retry.py",
+  "text": "diff --git a/src/payments/retry.py b/src/payments/retry.py\nindex 1c2d3e4..5f6a7b8 100644\n--- a/src/payments/retry.py\n+++ b/src/payments/retry.py\n@@ -10,7 +10,9 @@ def backoff(attempt):\n-    return 2 ** attempt\n+    cap = 30.0\n+    delay = min(cap, 0.5 * 2 ** attempt)\n+    return random.uniform(0, delay)\n",
+  "truncated": false
+}''',
+  'diff/whole-and-cut.json': r'''{
+  "server_time": "2026-11-30T09:44:10Z",
+  "seq": "e7:10460",
+  "worktree_id": "wt_retry-jitter",
+  "base": "main",
+  "branch": "retry-jitter",
+  "file": null,
+  "text": "diff --git a/src/payments/retry.py b/src/payments/retry.py\nindex 1c2d3e4..5f6a7b8 100644\n--- a/src/payments/retry.py\n+++ b/src/payments/retry.py\n@@ -10,7 +10,9 @@ def backoff(attempt):\n-    return 2 ** attempt\n+    cap = 30.0\n+    delay = min(cap, 0.5 * 2 ** attempt)\n+    return random.uniform(0, delay)\n",
+  "truncated": true
+}''',
   'error/approval-expired.json': r'''{
   "error": {
     "code": "approval_expired",
@@ -756,6 +786,178 @@ const Map<String, String> contractExamples = {
     "client_id": null
   }
 }''',
+  'file-list/a-huge-folder.json': r'''{
+  "server_time": "2026-11-30T09:44:10Z",
+  "seq": "e7:10460",
+  "path": "/tmp/frames",
+  "entries": [
+    {
+      "name": "frame-00001.png",
+      "path": "/tmp/frames/frame-00001.png",
+      "kind": "file",
+      "category": "image",
+      "size": 40960,
+      "mtime": "2026-11-30T09:00:01Z"
+    },
+    {
+      "name": "frame-00002.png",
+      "path": "/tmp/frames/frame-00002.png",
+      "kind": "file",
+      "category": "image",
+      "size": 40960,
+      "mtime": "2026-11-30T09:00:02Z"
+    }
+  ],
+  "truncated": true,
+  "omitted": 19998,
+  "omitted_at_least": true
+}''',
+  'file-list/a-repository.json': r'''{
+  "server_time": "2026-11-30T09:44:10Z",
+  "seq": "e7:10460",
+  "path": "~/shop-api",
+  "entries": [
+    {
+      "name": "docs",
+      "path": "~/shop-api/docs",
+      "kind": "dir",
+      "category": "dir",
+      "size": 0,
+      "mtime": "2026-11-30T09:12:40Z"
+    },
+    {
+      "name": "src",
+      "path": "~/shop-api/src",
+      "kind": "dir",
+      "category": "dir",
+      "size": 0,
+      "mtime": "2026-11-30T09:30:05Z"
+    },
+    {
+      "name": "tests",
+      "path": "~/shop-api/tests",
+      "kind": "dir",
+      "category": "dir",
+      "size": 0,
+      "mtime": "2026-11-30T09:31:47Z"
+    },
+    {
+      "name": "logo.png",
+      "path": "~/shop-api/logo.png",
+      "kind": "file",
+      "category": "image",
+      "size": 20480,
+      "mtime": "2026-11-12T16:00:00Z"
+    },
+    {
+      "name": "openapi.json",
+      "path": "~/shop-api/openapi.json",
+      "kind": "file",
+      "category": "json",
+      "size": 31877,
+      "mtime": "2026-11-28T11:20:00Z"
+    },
+    {
+      "name": "pyproject.toml",
+      "path": "~/shop-api/pyproject.toml",
+      "kind": "file",
+      "category": "code",
+      "size": 1203,
+      "mtime": "2026-11-20T10:00:00Z"
+    },
+    {
+      "name": "README.md",
+      "path": "~/shop-api/README.md",
+      "kind": "file",
+      "category": "markdown",
+      "size": 2210,
+      "mtime": "2026-11-29T18:05:00Z"
+    }
+  ],
+  "truncated": false,
+  "omitted": 0,
+  "omitted_at_least": false
+}''',
+  'file-list/an-empty-folder.json': r'''{
+  "server_time": "2026-11-30T09:44:10Z",
+  "seq": "e7:10460",
+  "path": "~/shop-api/build",
+  "entries": [],
+  "truncated": false,
+  "omitted": 0,
+  "omitted_at_least": false
+}''',
+  'file-stat/a-folder.json': r'''{
+  "server_time": "2026-11-30T09:44:10Z",
+  "seq": "e7:10460",
+  "path": "~/shop-api",
+  "name": "shop-api",
+  "dir": "~/shop-api",
+  "kind": "dir",
+  "category": "dir",
+  "mime": "inode/directory",
+  "size": 0,
+  "mtime": "2026-11-30T08:02:11.250Z",
+  "line": null,
+  "end_line": null,
+  "col": null
+}''',
+  'file-stat/a-markdown-file-at-a-line.json': r'''{
+  "server_time": "2026-11-30T09:44:10Z",
+  "seq": "e7:10460",
+  "path": "~/shop-api/docs/retry.md",
+  "name": "retry.md",
+  "dir": "~/shop-api/docs",
+  "kind": "file",
+  "category": "markdown",
+  "mime": "text/markdown; charset=utf-8",
+  "size": 4182,
+  "mtime": "2026-11-30T09:12:40Z",
+  "line": 12,
+  "end_line": 30,
+  "col": null
+}''',
+  'file-stat/a-screenshot-in-tmp.json': r'''{
+  "server_time": "2026-11-30T09:44:10Z",
+  "seq": "e7:10460",
+  "path": "/tmp/shots/checkout.png",
+  "name": "checkout.png",
+  "dir": "/tmp/shots",
+  "kind": "file",
+  "category": "image",
+  "mime": "image/png",
+  "size": 182344,
+  "mtime": "2026-11-30T09:40:02Z",
+  "line": null,
+  "end_line": null,
+  "col": null
+}''',
+  'file-text/a-long-log-cut.json': r'''{
+  "server_time": "2026-11-30T09:44:10Z",
+  "seq": "e7:10460",
+  "path": "/tmp/shop-api/server.log",
+  "name": "server.log",
+  "category": "code",
+  "mime": "text/plain; charset=utf-8",
+  "size": 9437184,
+  "mtime": "2026-11-30T09:44:01Z",
+  "text": "2026-11-30T09:01:02Z INFO checkout: payment ok order=8812\n2026-11-30T09:01:05Z WARN checkout: retry 1/5 after 412 ms\n",
+  "truncated": true,
+  "encoding": "utf-8"
+}''',
+  'file-text/a-readme.json': r'''{
+  "server_time": "2026-11-30T09:44:10Z",
+  "seq": "e7:10460",
+  "path": "~/shop-api/README.md",
+  "name": "README.md",
+  "category": "markdown",
+  "mime": "text/markdown; charset=utf-8",
+  "size": 137,
+  "mtime": "2026-11-29T18:05:00Z",
+  "text": "# shop-api\n\nThe checkout service.\n\n## Retries\n\nPayments retry with jittered backoff, capped at 30 s.\nSee [docs/retry.md](docs/retry.md).\n",
+  "truncated": false,
+  "encoding": "utf-8"
+}''',
   'frame/ack.json': r'''{ "type": "ack", "seq": "e7:10460" }''',
   'frame/agent-pulse-progress.json': r'''{
   "type": "agent.pulse",
@@ -799,6 +1001,45 @@ const Map<String, String> contractExamples = {
   "text": "run the tests here and tell me what fails",
   "agent_hint": "t1",
   "client_id": "019ad4f2-6c1e-7a3b-9f20-5b8e1c0d7a44"
+}''',
+  'meta/box-1.9-in-portuguese.json': r'''{
+  "server_time": "2026-12-05T14:02:11Z",
+  "seq": "e7:11208",
+  "api_version": "1.9",
+  "box_version": "0.3.1",
+  "box_id": "bx_7f3a9c",
+  "name": "devbox",
+  "epoch": "e7",
+  "head_seq": "e7:11208",
+  "capabilities": [
+    "sysop",
+    "voice.box_stt",
+    "terminal",
+    "worktrees",
+    "automations",
+    "terminal.size",
+    "dialogs",
+    "agents.manage",
+    "summaries",
+    "briefing",
+    "files",
+    "previews",
+    "usage",
+    "worktrees.detail",
+    "worktrees.push"
+  ],
+  "min_app_version": "0.1.0",
+  "sysop": {
+    "autonomy": "confirm-risky"
+  },
+  "ui_language": "pt-BR",
+  "deprecations": [
+    {
+      "field": "pair-request.code",
+      "since": "1.8",
+      "note": "pairing needs no code: the box ignores it"
+    }
+  ]
 }''',
   'meta/box-with-sysop.json': r'''{
   "server_time": "2026-11-30T14:02:11Z",
@@ -866,6 +1107,142 @@ const Map<String, String> contractExamples = {
     "agents.manage",
     "files.read"
   ]
+}''',
+  'preview-list/none.json': r'''{
+  "server_time": "2026-11-30T09:44:10Z",
+  "seq": "e7:10460",
+  "previews": []
+}''',
+  'preview-list/shared-and-detected.json': r'''{
+  "server_time": "2026-11-30T09:44:10Z",
+  "seq": "e7:10460",
+  "previews": [
+    {
+      "port": 5173,
+      "name": "shop-web",
+      "shared": true,
+      "state": "up",
+      "latency_ms": 4,
+      "http_status": 200,
+      "title": "Shop · checkout",
+      "urls": {
+        "public": [
+          "https://5173-devbox.example.dev/"
+        ],
+        "local": [
+          "http://127.0.0.1:5173/"
+        ]
+      },
+      "repo": {
+        "name": "shop-api",
+        "path": "~/shop-api",
+        "branch": "main",
+        "is_worktree": false
+      },
+      "command": "vite",
+      "added_at": "2026-11-30T08:15:00Z"
+    },
+    {
+      "port": 8080,
+      "name": "api-docs",
+      "shared": true,
+      "state": "down",
+      "latency_ms": null,
+      "http_status": null,
+      "title": null,
+      "urls": {
+        "public": [
+          "https://api-docs-devbox.example.dev/"
+        ],
+        "local": [
+          "http://127.0.0.1:8080/"
+        ]
+      },
+      "repo": null,
+      "command": null,
+      "added_at": "2026-11-28T17:02:00Z"
+    },
+    {
+      "port": 8000,
+      "name": null,
+      "shared": false,
+      "state": "listening",
+      "latency_ms": 1500,
+      "http_status": null,
+      "title": null,
+      "urls": {
+        "public": [],
+        "local": [
+          "http://127.0.0.1:8000/"
+        ]
+      },
+      "repo": {
+        "name": "shop-api",
+        "path": "~/shop-api/.worktrees/retry-jitter",
+        "branch": "retry-jitter",
+        "is_worktree": true
+      },
+      "command": "python3",
+      "added_at": null
+    }
+  ]
+}''',
+  'push-job/pushed.json': r'''{
+  "server_time": "2026-11-30T09:44:10Z",
+  "seq": "e7:10460",
+  "ok": true,
+  "job": {
+    "job_id": "push_shop-api_1764495790",
+    "state": "pushed",
+    "phase": "send",
+    "hook": "pre-push",
+    "branch": "main",
+    "upstream": "origin/main",
+    "started_at": "2026-11-30T09:43:10Z",
+    "finished_at": "2026-11-30T09:43:31Z",
+    "elapsed_ms": 21400,
+    "output": "To github.com:example/shop-api.git\n   1a2b3c4..9f2c4e1  main -> main\n",
+    "error": null,
+    "commits": 2
+  }
+}''',
+  'push-job/refused-by-the-hook.json': r'''{
+  "server_time": "2026-11-30T09:44:10Z",
+  "seq": "e7:10460",
+  "ok": true,
+  "job": {
+    "job_id": "push_shop-api_1764495790",
+    "state": "push_failed",
+    "phase": "hook",
+    "hook": "pre-push",
+    "branch": "main",
+    "upstream": "origin/main",
+    "started_at": "2026-11-30T09:43:10Z",
+    "finished_at": "2026-11-30T09:43:52Z",
+    "elapsed_ms": 42050,
+    "output": "FAILED tests/test_retry.py::test_jitter\n1 failed, 141 passed in 12.31s\nerror: failed to push some refs\n",
+    "error": "the pre-push hook failed",
+    "commits": null
+  }
+}''',
+  'push-job/started.json': r'''{
+  "server_time": "2026-11-30T09:44:10Z",
+  "seq": "e7:10460",
+  "ok": true,
+  "job": {
+    "job_id": "push_shop-api_1764495790",
+    "state": "pushing",
+    "phase": "send",
+    "hook": null,
+    "branch": "main",
+    "upstream": "origin/main",
+    "started_at": "2026-11-30T09:44:10Z",
+    "finished_at": null,
+    "elapsed_ms": 0,
+    "output": "",
+    "error": null,
+    "commits": null
+  }
 }''',
   'screen/a-shell-in-colour.json': r'''{
   "server_time": "2026-12-01T13:40:02Z",
@@ -1287,6 +1664,488 @@ const Map<String, String> contractExamples = {
     "t1": "2026-11-30T09:04:30Z"
   }
 }''',
+  'usage-report/a-week.json': r'''{
+  "server_time": "2026-11-30T09:44:10Z",
+  "seq": "e7:10460",
+  "period": "7d",
+  "since": "2026-11-23T09:44:10Z",
+  "first_record": "2026-09-02T14:10:00Z",
+  "prices_as_of": "2026-11-15",
+  "total": {
+    "cost": 41.287314,
+    "total_tokens": 61234500,
+    "tokens": {
+      "input": 1203400,
+      "output": 812300,
+      "cache_read": 55101200,
+      "cache_write": 4117600
+    },
+    "unpriced_tokens": 182000,
+    "cost_kinds": {
+      "input": 3.6102,
+      "output": 12.1845,
+      "cache_read": 16.53036,
+      "cache_write": 8.902254,
+      "web_search": 0.06
+    },
+    "cache_hit": 0.9134,
+    "cache_saved": 148.77324,
+    "sessions": 23,
+    "messages": 1874
+  },
+  "previous": {
+    "start": "2026-11-16T09:44:10Z",
+    "end": "2026-11-23T09:44:10Z",
+    "cost": 35.104221,
+    "total_tokens": 52018800,
+    "tokens": {
+      "input": 1100200,
+      "output": 702100,
+      "cache_read": 46211000,
+      "cache_write": 4005500
+    },
+    "unpriced_tokens": 0,
+    "cache_hit": 0.8988,
+    "sessions": 19
+  },
+  "bucket": "day",
+  "series": [
+    {
+      "start": "2026-11-24T00:00:00Z",
+      "cost": 4.9833,
+      "total_tokens": 7142300,
+      "agents": [
+        {
+          "agent": "claude",
+          "cost": 4.1021,
+          "total_tokens": 6120300
+        },
+        {
+          "agent": "codex",
+          "cost": 0.8812,
+          "total_tokens": 1022000
+        }
+      ]
+    },
+    {
+      "start": "2026-11-25T00:00:00Z",
+      "cost": 7.1248,
+      "total_tokens": 10343100,
+      "agents": [
+        {
+          "agent": "claude",
+          "cost": 6.0203,
+          "total_tokens": 8840100
+        },
+        {
+          "agent": "codex",
+          "cost": 1.1045,
+          "total_tokens": 1503000
+        }
+      ]
+    },
+    {
+      "start": "2026-11-26T00:00:00Z",
+      "cost": 5.7115,
+      "total_tokens": 8321400,
+      "agents": [
+        {
+          "agent": "claude",
+          "cost": 5.5011,
+          "total_tokens": 7920400
+        },
+        {
+          "agent": "codex",
+          "cost": 0.2104,
+          "total_tokens": 401000
+        }
+      ]
+    },
+    {
+      "start": "2026-11-27T00:00:00Z",
+      "cost": 8.3604,
+      "total_tokens": 11012500,
+      "agents": [
+        {
+          "agent": "claude",
+          "cost": 7.8102,
+          "total_tokens": 10110200
+        },
+        {
+          "agent": "codex",
+          "cost": 0.5502,
+          "total_tokens": 902300
+        }
+      ]
+    },
+    {
+      "start": "2026-11-29T00:00:00Z",
+      "cost": 3.3117,
+      "total_tokens": 4520100,
+      "agents": [
+        {
+          "agent": "claude",
+          "cost": 3.2205,
+          "total_tokens": 4400100
+        },
+        {
+          "agent": "codex",
+          "cost": 0.0912,
+          "total_tokens": 120000
+        }
+      ]
+    },
+    {
+      "start": "2026-11-30T00:00:00Z",
+      "cost": 11.7957,
+      "total_tokens": 17895100,
+      "agents": [
+        {
+          "agent": "claude",
+          "cost": 9.3302,
+          "total_tokens": 13000500
+        },
+        {
+          "agent": "codex",
+          "cost": 2.4655,
+          "total_tokens": 4894600
+        }
+      ]
+    }
+  ],
+  "agents": [
+    {
+      "agent": "claude",
+      "label": "Claude Code",
+      "cost": 35.9844,
+      "total_tokens": 50391600,
+      "tokens": {
+        "input": 902100,
+        "output": 701200,
+        "cache_read": 45800300,
+        "cache_write": 2988000
+      },
+      "cache_hit": 0.9283,
+      "sessions": 17,
+      "messages": 1502,
+      "last": "2026-11-30T09:41:12Z"
+    },
+    {
+      "agent": "codex",
+      "label": "Codex",
+      "cost": 5.302914,
+      "total_tokens": 10842900,
+      "tokens": {
+        "input": 301300,
+        "output": 111100,
+        "cache_read": 9300900,
+        "cache_write": 1129600
+      },
+      "cache_hit": 0.8836,
+      "sessions": 6,
+      "messages": 372,
+      "last": "2026-11-30T08:58:40Z"
+    }
+  ],
+  "models": [
+    {
+      "model": "claude-opus-5-5",
+      "cost": 33.1021,
+      "total_tokens": 45100200,
+      "tokens": {
+        "input": 800100,
+        "output": 650100,
+        "cache_read": 41000000,
+        "cache_write": 2650000
+      },
+      "cache_hit": 0.9285,
+      "messages": 1300,
+      "price": {
+        "input": 5.0,
+        "output": 25.0,
+        "cache_read": 0.5
+      }
+    },
+    {
+      "model": "gpt-5.3-codex",
+      "cost": 5.302914,
+      "total_tokens": 10842900,
+      "tokens": {
+        "input": 301300,
+        "output": 111100,
+        "cache_read": 9300900,
+        "cache_write": 1129600
+      },
+      "cache_hit": 0.8836,
+      "messages": 372,
+      "price": {
+        "input": 1.25,
+        "output": 10.0,
+        "cache_read": 0.125
+      }
+    },
+    {
+      "model": "local-qwen3-coder",
+      "cost": 0.0,
+      "total_tokens": 182000,
+      "tokens": {
+        "input": 120000,
+        "output": 62000,
+        "cache_read": 0,
+        "cache_write": 0
+      },
+      "cache_hit": 0.0,
+      "messages": 40,
+      "price": null
+    }
+  ],
+  "worktrees": [
+    {
+      "worktree": "shop-api · retry-jitter",
+      "path": "~/shop-api/.worktrees/retry-jitter",
+      "branch": "retry-jitter",
+      "agent": "claude",
+      "cost": 18.2201,
+      "total_tokens": 25100300,
+      "sessions": 6,
+      "last": "2026-11-30T09:41:12Z"
+    },
+    {
+      "worktree": "shop-api",
+      "path": "~/shop-api",
+      "branch": "main",
+      "agent": "codex",
+      "cost": 5.302914,
+      "total_tokens": 10842900,
+      "sessions": 6,
+      "last": "2026-11-30T08:58:40Z"
+    }
+  ],
+  "truncated": false
+}''',
+  'usage-report/all-time-by-week.json': r'''{
+  "server_time": "2026-11-30T09:44:10Z",
+  "seq": "e7:10460",
+  "period": "all",
+  "since": null,
+  "first_record": "2026-09-02T14:10:00Z",
+  "prices_as_of": "2026-11-15",
+  "total": {
+    "cost": 41.287314,
+    "total_tokens": 61234500,
+    "tokens": {
+      "input": 1203400,
+      "output": 812300,
+      "cache_read": 55101200,
+      "cache_write": 4117600
+    },
+    "unpriced_tokens": 182000,
+    "cost_kinds": {
+      "input": 3.6102,
+      "output": 12.1845,
+      "cache_read": 16.53036,
+      "cache_write": 8.902254,
+      "web_search": 0.06
+    },
+    "cache_hit": 0.9134,
+    "cache_saved": 148.77324,
+    "sessions": 23,
+    "messages": 1874
+  },
+  "previous": null,
+  "bucket": "week",
+  "series": [
+    {
+      "start": "2026-11-17T00:00:00Z",
+      "cost": 35.104221,
+      "total_tokens": 52018800,
+      "agents": [
+        {
+          "agent": "claude",
+          "cost": 35.104221,
+          "total_tokens": 52018800
+        }
+      ]
+    },
+    {
+      "start": "2026-11-24T00:00:00Z",
+      "cost": 41.287314,
+      "total_tokens": 61234500,
+      "agents": [
+        {
+          "agent": "claude",
+          "cost": 35.9844,
+          "total_tokens": 50391600
+        },
+        {
+          "agent": "codex",
+          "cost": 5.302914,
+          "total_tokens": 10842900
+        }
+      ]
+    }
+  ],
+  "agents": [
+    {
+      "agent": "claude",
+      "label": "Claude Code",
+      "cost": 35.9844,
+      "total_tokens": 50391600,
+      "tokens": {
+        "input": 902100,
+        "output": 701200,
+        "cache_read": 45800300,
+        "cache_write": 2988000
+      },
+      "cache_hit": 0.9283,
+      "sessions": 17,
+      "messages": 1502,
+      "last": "2026-11-30T09:41:12Z"
+    },
+    {
+      "agent": "codex",
+      "label": "Codex",
+      "cost": 5.302914,
+      "total_tokens": 10842900,
+      "tokens": {
+        "input": 301300,
+        "output": 111100,
+        "cache_read": 9300900,
+        "cache_write": 1129600
+      },
+      "cache_hit": 0.8836,
+      "sessions": 6,
+      "messages": 372,
+      "last": "2026-11-30T08:58:40Z"
+    }
+  ],
+  "models": [
+    {
+      "model": "claude-opus-5-5",
+      "cost": 33.1021,
+      "total_tokens": 45100200,
+      "tokens": {
+        "input": 800100,
+        "output": 650100,
+        "cache_read": 41000000,
+        "cache_write": 2650000
+      },
+      "cache_hit": 0.9285,
+      "messages": 1300,
+      "price": {
+        "input": 5.0,
+        "output": 25.0,
+        "cache_read": 0.5
+      }
+    },
+    {
+      "model": "gpt-5.3-codex",
+      "cost": 5.302914,
+      "total_tokens": 10842900,
+      "tokens": {
+        "input": 301300,
+        "output": 111100,
+        "cache_read": 9300900,
+        "cache_write": 1129600
+      },
+      "cache_hit": 0.8836,
+      "messages": 372,
+      "price": {
+        "input": 1.25,
+        "output": 10.0,
+        "cache_read": 0.125
+      }
+    },
+    {
+      "model": "local-qwen3-coder",
+      "cost": 0.0,
+      "total_tokens": 182000,
+      "tokens": {
+        "input": 120000,
+        "output": 62000,
+        "cache_read": 0,
+        "cache_write": 0
+      },
+      "cache_hit": 0.0,
+      "messages": 40,
+      "price": null
+    }
+  ],
+  "worktrees": [
+    {
+      "worktree": "shop-api · retry-jitter",
+      "path": "~/shop-api/.worktrees/retry-jitter",
+      "branch": "retry-jitter",
+      "agent": "claude",
+      "cost": 18.2201,
+      "total_tokens": 25100300,
+      "sessions": 6,
+      "last": "2026-11-30T09:41:12Z"
+    },
+    {
+      "worktree": "shop-api",
+      "path": "~/shop-api",
+      "branch": "main",
+      "agent": "codex",
+      "cost": 5.302914,
+      "total_tokens": 10842900,
+      "sessions": 6,
+      "last": "2026-11-30T08:58:40Z"
+    }
+  ],
+  "truncated": true
+}''',
+  'usage-report/an-empty-day.json': r'''{
+  "server_time": "2026-11-30T09:44:10Z",
+  "seq": "e7:10460",
+  "period": "24h",
+  "since": "2026-11-29T09:44:10Z",
+  "first_record": null,
+  "prices_as_of": "2026-11-15",
+  "total": {
+    "cost": 0,
+    "total_tokens": 0,
+    "tokens": {
+      "input": 0,
+      "output": 0,
+      "cache_read": 0,
+      "cache_write": 0
+    },
+    "unpriced_tokens": 0,
+    "cost_kinds": {
+      "input": 0,
+      "output": 0,
+      "cache_read": 0,
+      "cache_write": 0,
+      "web_search": 0
+    },
+    "cache_hit": null,
+    "cache_saved": 0,
+    "sessions": 0,
+    "messages": 0
+  },
+  "previous": {
+    "start": "2026-11-28T09:44:10Z",
+    "end": "2026-11-29T09:44:10Z",
+    "cost": 0,
+    "total_tokens": 0,
+    "tokens": {
+      "input": 0,
+      "output": 0,
+      "cache_read": 0,
+      "cache_write": 0
+    },
+    "unpriced_tokens": 0,
+    "cache_hit": null,
+    "sessions": 0
+  },
+  "bucket": "hour",
+  "series": [],
+  "agents": [],
+  "models": [],
+  "worktrees": [],
+  "truncated": false
+}''',
   'voice-result/nothing-heard.json': r'''{
   "server_time": "2026-11-30T14:02:11Z",
   "seq": "e7:10452",
@@ -1299,6 +2158,232 @@ const Map<String, String> contractExamples = {
   "seq": "e7:10452",
   "ok": true,
   "state": "sent",
+  "message": null
+}''',
+  'worktree-detail/a-conflict.json': r'''{
+  "server_time": "2026-11-30T09:44:10Z",
+  "seq": "e7:10460",
+  "worktree_id": "wt_backoff-cap",
+  "folder_id": "f_3a9c1e07b2d4f611",
+  "path": "~/shop-api/.worktrees/backoff-cap",
+  "branch": "backoff-cap",
+  "base": "main",
+  "head": "c41a9e2",
+  "ahead": 1,
+  "behind": 3,
+  "uncommitted": 2,
+  "can_merge": false,
+  "merge_block": null,
+  "landed": false,
+  "conflict_files": [
+    "src/payments/retry.py"
+  ],
+  "commits": [
+    {
+      "sha": "c41a9e2",
+      "subject": "backoff: read the cap from settings",
+      "author": "Lin Example",
+      "time": "2026-11-30T08:10:44Z"
+    }
+  ],
+  "diffstat": {
+    "files": 1,
+    "insertions": 6,
+    "deletions": 2
+  },
+  "files": [
+    {
+      "path": "src/payments/retry.py",
+      "status": "modified",
+      "added": 6,
+      "deleted": 2
+    }
+  ],
+  "main": {
+    "branch": "main",
+    "uncommitted": 0,
+    "upstream": "origin/main",
+    "ahead": 2,
+    "behind": 0,
+    "push": null
+  }
+}''',
+  'worktree-detail/blocked-detached.json': r'''{
+  "server_time": "2026-11-30T09:44:10Z",
+  "seq": "e7:10460",
+  "worktree_id": "wt_retry-jitter",
+  "folder_id": "f_3a9c1e07b2d4f611",
+  "path": "~/shop-api/.worktrees/retry-jitter",
+  "branch": null,
+  "base": "main",
+  "head": "9f2c4e1",
+  "ahead": 0,
+  "behind": 0,
+  "uncommitted": 0,
+  "can_merge": false,
+  "merge_block": "detached_head",
+  "landed": false,
+  "conflict_files": [],
+  "commits": [],
+  "diffstat": {
+    "files": 0,
+    "insertions": 0,
+    "deletions": 0
+  },
+  "files": [],
+  "main": {
+    "branch": "main",
+    "uncommitted": 0,
+    "upstream": "origin/main",
+    "ahead": 2,
+    "behind": 0,
+    "push": null
+  }
+}''',
+  'worktree-detail/pushing-after-merge.json': r'''{
+  "server_time": "2026-11-30T09:44:10Z",
+  "seq": "e7:10460",
+  "worktree_id": "wt_retry-jitter",
+  "folder_id": "f_3a9c1e07b2d4f611",
+  "path": "~/shop-api/.worktrees/retry-jitter",
+  "branch": "retry-jitter",
+  "base": "main",
+  "head": "9f2c4e1",
+  "ahead": 0,
+  "behind": 0,
+  "uncommitted": 0,
+  "can_merge": true,
+  "merge_block": null,
+  "landed": true,
+  "conflict_files": [],
+  "commits": [],
+  "diffstat": {
+    "files": 0,
+    "insertions": 0,
+    "deletions": 0
+  },
+  "files": [],
+  "main": {
+    "branch": "main",
+    "uncommitted": 0,
+    "upstream": "origin/main",
+    "ahead": 2,
+    "behind": 0,
+    "push": {
+      "job_id": "push_shop-api_1764495790",
+      "state": "pushing",
+      "phase": "hook",
+      "hook": "pre-push",
+      "branch": "main",
+      "upstream": "origin/main",
+      "started_at": "2026-11-30T09:43:10Z",
+      "finished_at": null,
+      "elapsed_ms": 60200,
+      "output": "swarmbox: running the pre-push hook pre-push\n============ 141 passed in 12.31s ============\n",
+      "error": null,
+      "commits": null
+    }
+  }
+}''',
+  'worktree-detail/ready-to-merge.json': r'''{
+  "server_time": "2026-11-30T09:44:10Z",
+  "seq": "e7:10460",
+  "worktree_id": "wt_retry-jitter",
+  "folder_id": "f_3a9c1e07b2d4f611",
+  "path": "~/shop-api/.worktrees/retry-jitter",
+  "branch": "retry-jitter",
+  "base": "main",
+  "head": "9f2c4e1",
+  "ahead": 2,
+  "behind": 1,
+  "uncommitted": 0,
+  "can_merge": true,
+  "merge_block": null,
+  "landed": false,
+  "conflict_files": [],
+  "commits": [
+    {
+      "sha": "9f2c4e1",
+      "subject": "retry: cap the backoff at 30 s",
+      "author": "Ada Example",
+      "time": "2026-11-30T09:20:11Z"
+    },
+    {
+      "sha": "3b71d0a",
+      "subject": "retry: add full jitter to the payment client",
+      "author": "Ada Example",
+      "time": "2026-11-29T18:42:03Z"
+    }
+  ],
+  "diffstat": {
+    "files": 3,
+    "insertions": 48,
+    "deletions": 9
+  },
+  "files": [
+    {
+      "path": "src/payments/retry.py",
+      "status": "modified",
+      "added": 31,
+      "deleted": 9
+    },
+    {
+      "path": "tests/test_retry.py",
+      "status": "added",
+      "added": 17,
+      "deleted": 0
+    },
+    {
+      "path": "docs/img/backoff.png",
+      "status": "added",
+      "added": 0,
+      "deleted": 0
+    }
+  ],
+  "main": {
+    "branch": "main",
+    "uncommitted": 0,
+    "upstream": "origin/main",
+    "ahead": 2,
+    "behind": 0,
+    "push": null
+  }
+}''',
+  'worktree-remove-request/confirmed.json': r'''{
+  "confirm": true
+}''',
+  'worktree-remove-request/forced.json': r'''{
+  "confirm": true,
+  "force": true
+}''',
+  'worktree-sync-request/merge.json': r'''{}''',
+  'worktree-sync-request/rebase.json': r'''{
+  "rebase": true
+}''',
+  'worktree-sync-result/a-conflict-aborted.json': r'''{
+  "server_time": "2026-11-30T09:44:10Z",
+  "seq": "e7:10460",
+  "ok": false,
+  "synced": false,
+  "conflict": true,
+  "mode": "rebase",
+  "files": [
+    "src/payments/retry.py"
+  ],
+  "ahead": 1,
+  "behind": 3,
+  "message": "sync (rebase) conflict with main in: src/payments/retry.py"
+}''',
+  'worktree-sync-result/synced.json': r'''{
+  "server_time": "2026-11-30T09:44:10Z",
+  "seq": "e7:10460",
+  "ok": true,
+  "synced": true,
+  "conflict": false,
+  "mode": "merge",
+  "files": [],
+  "ahead": 3,
+  "behind": 0,
   "message": null
 }''',
 };

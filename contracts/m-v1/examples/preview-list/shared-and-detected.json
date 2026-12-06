@@ -1,0 +1,74 @@
+{
+  "server_time": "2026-11-30T09:44:10Z",
+  "seq": "e7:10460",
+  "previews": [
+    {
+      "port": 5173,
+      "name": "shop-web",
+      "shared": true,
+      "state": "up",
+      "latency_ms": 4,
+      "http_status": 200,
+      "title": "Shop · checkout",
+      "urls": {
+        "public": [
+          "https://5173-devbox.example.dev/"
+        ],
+        "local": [
+          "http://127.0.0.1:5173/"
+        ]
+      },
+      "repo": {
+        "name": "shop-api",
+        "path": "~/shop-api",
+        "branch": "main",
+        "is_worktree": false
+      },
+      "command": "vite",
+      "added_at": "2026-11-30T08:15:00Z"
+    },
+    {
+      "port": 8080,
+      "name": "api-docs",
+      "shared": true,
+      "state": "down",
+      "latency_ms": null,
+      "http_status": null,
+      "title": null,
+      "urls": {
+        "public": [
+          "https://api-docs-devbox.example.dev/"
+        ],
+        "local": [
+          "http://127.0.0.1:8080/"
+        ]
+      },
+      "repo": null,
+      "command": null,
+      "added_at": "2026-11-28T17:02:00Z"
+    },
+    {
+      "port": 8000,
+      "name": null,
+      "shared": false,
+      "state": "listening",
+      "latency_ms": 1500,
+      "http_status": null,
+      "title": null,
+      "urls": {
+        "public": [],
+        "local": [
+          "http://127.0.0.1:8000/"
+        ]
+      },
+      "repo": {
+        "name": "shop-api",
+        "path": "~/shop-api/.worktrees/retry-jitter",
+        "branch": "retry-jitter",
+        "is_worktree": true
+      },
+      "command": "python3",
+      "added_at": null
+    }
+  ]
+}

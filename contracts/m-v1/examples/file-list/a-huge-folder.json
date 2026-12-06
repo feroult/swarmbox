@@ -1,0 +1,26 @@
+{
+  "server_time": "2026-11-30T09:44:10Z",
+  "seq": "e7:10460",
+  "path": "/tmp/frames",
+  "entries": [
+    {
+      "name": "frame-00001.png",
+      "path": "/tmp/frames/frame-00001.png",
+      "kind": "file",
+      "category": "image",
+      "size": 40960,
+      "mtime": "2026-11-30T09:00:01Z"
+    },
+    {
+      "name": "frame-00002.png",
+      "path": "/tmp/frames/frame-00002.png",
+      "kind": "file",
+      "category": "image",
+      "size": 40960,
+      "mtime": "2026-11-30T09:00:02Z"
+    }
+  ],
+  "truncated": true,
+  "omitted": 19998,
+  "omitted_at_least": true
+}
