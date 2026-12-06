@@ -6127,6 +6127,12 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Keep exploring'**
   String get demoStoryEndStay;
+
+  /// Pill over the live terminal while it is scrolled back through its history: brings the live bottom back (the Studio's page.jump_live).
+  ///
+  /// In en, this message translates to:
+  /// **'Jump to live'**
+  String get terminalLiveJump;
 }
 
 class _AppLocalizationsDelegate extends LocalizationsDelegate<AppLocalizations> {

@@ -4400,5 +4400,7 @@
   "demoStoryEndConnect": "Connect your own box",
   "@demoStoryEndConnect": {"description": "Primary button of that sheet: opens Connect."},
   "demoStoryEndStay": "Keep exploring",
-  "@demoStoryEndStay": {"description": "Secondary button of that sheet: closes it, the demo stays."}
+  "@demoStoryEndStay": {"description": "Secondary button of that sheet: closes it, the demo stays."},
+  "terminalLiveJump": "Jump to live",
+  "@terminalLiveJump": {"description": "Pill over the live terminal while it is scrolled back through its history: brings the live bottom back (the Studio's page.jump_live)."}
 }

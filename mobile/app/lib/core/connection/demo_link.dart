@@ -1,7 +1,9 @@
 import 'dart:async';
+import 'dart:convert';
 import 'dart:typed_data';
 
-import 'package:swarmbox_client/swarmbox_client.dart' show FileBytes;
+import 'package:swarmbox_client/swarmbox_client.dart'
+    show FileBytes, TerminalDown, TerminalOpened, TerminalOutput, TerminalReplay, TerminalSignal, terminalTabClosed;
 import 'package:swarmbox_fake/swarmbox_fake.dart';
 import 'package:swarmbox_protocol/swarmbox_protocol.dart';
 
@@ -169,11 +171,67 @@ class DemoLink implements BoxLink {
   @override
   Future<void> requestSummary(String agentId) async => _refusals(() => box.requestSummary(agentId));
 
-  @override
-  Future<void> holdSize(String agentId, int cols, int rows) async {}
+  /// The sizes the terminal screens hold now (the demo box has no PTY: its live terminal replays at them).
+  final _holds = <String, (int, int)>{};
+  final _holdChanges = StreamController<String>.broadcast(sync: true);
 
   @override
-  Future<void> releaseSize(String agentId) async {}
+  Future<void> holdSize(String agentId, int cols, int rows) async {
+    _holds[agentId] = (cols, rows);
+    _holdChanges.add(agentId);
+  }
+
+  @override
+  Future<void> releaseSize(String agentId) async {
+    _holds.remove(agentId);
+  }
+
+  /// The demo box's live terminal, as the box serves it: quiet until the tab is held, then a replay of its
+  /// [DemoTerminal] at the held size, its repaints as the box changes, a resize when the hold changes size.
+  @override
+  Stream<TerminalSignal>? terminal(String agentId) {
+    if (!capabilities.contains('terminal.stream')) return null;
+    DemoTerminal? term;
+    (int, int)? size;
+    StreamSubscription<String>? holds;
+    StreamSubscription<BoxEvent>? events;
+    late final StreamController<TerminalSignal> out;
+    void replay() {
+      final held = size = _holds[agentId];
+      if (held == null || !box.snapshot.agents.any((a) => a.agentId == agentId)) return;
+      final t = term = DemoTerminal(box, agentId);
+      out
+        ..add(TerminalReplay(held.$1, held.$2))
+        ..add(TerminalOutput(utf8.encode(t.replay(cols: held.$1))));
+    }
+
+    out = StreamController<TerminalSignal>(
+      onListen: () {
+        out.add(const TerminalOpened());
+        replay();
+        holds = _holdChanges.stream.where((id) => id == agentId).listen((_) {
+          final now = _holds[agentId];
+          // The demo has no emulator of its own to reflow: another size is a new replay at it.
+          if (term == null || (now != null && now != size)) replay();
+        });
+        events = box.events.listen((_) {
+          if (!box.snapshot.agents.any((a) => a.agentId == agentId)) {
+            out.add(const TerminalDown(null, null, closeCode: terminalTabClosed));
+            unawaited(events?.cancel());
+            return;
+          }
+          final bytes = term?.update(cols: size?.$1 ?? 80);
+          if (bytes != null) out.add(TerminalOutput(utf8.encode(bytes)));
+        });
+      },
+      onCancel: () async {
+        await holds?.cancel();
+        await events?.cancel();
+        await out.close();
+      },
+    );
+    return out.stream;
+  }
 
   @override
   Future<AgentScreen?> screen(String agentId, {int? lines, String? since}) async {
@@ -416,6 +474,7 @@ class DemoLink implements BoxLink {
     _timer?.cancel();
     _back?.cancel();
     story?.close();
+    await _holdChanges.close();
     await _statuses.close();
     box.close();
   }

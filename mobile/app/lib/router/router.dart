@@ -83,7 +83,10 @@ final routerProvider = Provider<GoRouter>((ref) {
                     path: Routes.terminalPattern,
                     builder: (context, state) => ScreenAnchor(
                       ScreenIds.terminal,
-                      child: TerminalScreen(agentId: state.pathParameters['agentId']!),
+                      child: TerminalScreen(
+                        key: ValueKey(state.pathParameters['agentId']),
+                        agentId: state.pathParameters['agentId']!,
+                      ),
                     ),
                   ),
                 ],

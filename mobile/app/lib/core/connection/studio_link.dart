@@ -108,6 +108,9 @@ class StudioLink implements BoxLink {
   Future<void> releaseSize(String agentId) async {}
 
   @override
+  Stream<TerminalSignal>? terminal(String agentId) => null;
+
+  @override
   Future<AgentScreen?> screen(String agentId, {int? lines, String? since}) async => _readOnly();
 
   @override

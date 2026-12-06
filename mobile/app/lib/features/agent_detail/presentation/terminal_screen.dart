@@ -19,12 +19,14 @@ import '../../sysop/presentation/command_words.dart';
 import '../../voice/application/speak_controller.dart';
 import '../../voice/domain/speech.dart';
 import '../application/lens_provider.dart';
+import '../application/live_terminal.dart';
 import '../application/screen_poller.dart';
 import '../application/terminal_prefs.dart';
 import '../domain/lens.dart';
 import '../domain/terminal_links.dart';
 import '../domain/terminal_smart_copy.dart';
 import 'lens_sections.dart';
+import 'live_terminal_view.dart';
 import 'terminal_link_hits.dart';
 
 const _pad = EdgeInsets.fromLTRB(8, 6, 8, 6);
@@ -47,6 +49,7 @@ class _TerminalScreenState extends ConsumerState<TerminalScreen> {
   final _cmdFocus = FocusNode();
   late final AppLifecycleListener _lifecycle;
   late final ScreenPoller _poller;
+  late final LiveTerminal _live;
   late final SysopCommands _commands;
   int _pending = 0;
   String? _error;
@@ -75,6 +78,9 @@ class _TerminalScreenState extends ConsumerState<TerminalScreen> {
   void initState() {
     super.initState();
     _poller = ref.read(screenProvider(widget.agentId).notifier);
+    _live = ref.read(liveTerminalProvider(widget.agentId).notifier);
+    // Live (1.13), the stream is the screen: the poll stops until the stream does.
+    ref.listenManual(liveTerminalProvider(widget.agentId), (_, _) => _watch());
     _commands = ref.read(sysopCommandsProvider);
     _lifecycle = AppLifecycleListener(onStateChange: (_) => _watch());
     _renew = Timer.periodic(const Duration(seconds: 25), (_) => _hold());
@@ -90,13 +96,16 @@ class _TerminalScreenState extends ConsumerState<TerminalScreen> {
     final state = WidgetsBinding.instance.lifecycleState;
     final foreground = state == null || state == AppLifecycleState.resumed;
     final front = ModalRoute.of(context)?.isCurrent ?? true;
-    _poller.watch(this, on: front && foreground, fast: true);
+    _live.watch(this, on: front && foreground);
+    final live = ref.read(liveTerminalProvider(widget.agentId)) == LiveTerminalPhase.live;
+    _poller.watch(this, on: front && foreground && !live, fast: true);
   }
 
   @override
   void dispose() {
     _lifecycle.dispose();
     _poller.watch(this, on: false);
+    _live.watch(this, on: false);
     _sizeTimer?.cancel();
     _renew?.cancel();
     _settle?.cancel();
@@ -862,6 +871,7 @@ class _ScreenState extends ConsumerState<_Screen> {
     final c = SbColors.of(context);
     final l10n = context.l10n;
     final screen = ref.watch(screenProvider(widget.agentId));
+    final live = ref.watch(liveTerminalProvider(widget.agentId)) == LiveTerminalPhase.live;
     final scale = MediaQuery.textScalerOf(context);
     final palette = SbTermPalette.of(context);
     final fontSize = widget.fontSize;
@@ -876,11 +886,34 @@ class _ScreenState extends ConsumerState<_Screen> {
         final cols = ((box.maxWidth - _pad.horizontal) / cell).floor().clamp(21, 401) - 1;
         final rows = ((box.maxHeight - _pad.vertical) / line).floor().clamp(6, 200);
         WidgetsBinding.instance.addPostFrameCallback((_) => widget.onFit(cols, rows));
+        final well = Color.alphaBlend(c.sunken, c.background);
+        if (live) {
+          // The box's stream (1.13): the terminal itself, its history above, pinched like the polled one.
+          return ColoredBox(
+            key: const Key('lens-screen-well'),
+            color: well,
+            child: _PinchAndTaps(
+              fontSize: fontSize,
+              onFontSize: widget.onFontSize,
+              onResetFontSize: widget.onResetFontSize,
+              onTap: (_) {}, // the live view takes its own taps (a link, or type here)
+              child: LiveTerminalView(
+                agentId: widget.agentId,
+                fontSize: fontSize,
+                background: well,
+                padding: _pad,
+                onTap: widget.onTap,
+                onLink: widget.onLink,
+                onPaste: widget.onPaste,
+                onCopyScreen: widget.onCopyScreen,
+              ),
+            ),
+          );
+        }
         final shown = terminalRows(screen, cols);
         final lines = [for (final r in shown) r.$1];
         final links = findRowLinks(lines, width: cols);
         final ranges = linkRanges(lines, links);
-        final well = Color.alphaBlend(c.sunken, c.background);
         final loading = !screen.failed && (!screen.loaded || !widget.ready);
         final note = loading
             ? null

@@ -4234,4 +4234,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get demoStoryEndStay => 'Keep exploring';
+
+  @override
+  String get terminalLiveJump => 'Jump to live';
 }

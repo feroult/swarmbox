@@ -120,6 +120,10 @@ abstract interface class BoxLink {
   /// The size given back to the Studio, at once.
   Future<void> releaseSize(String agentId);
 
+  /// The tab's terminal, live (1.13, `terminal.stream`): the bytes of the stream [holdSize] holds, a replay first at
+  /// each hold; listening opens the socket, cancelling closes it. Null when the box cannot (the polled [screen] then).
+  Stream<TerminalSignal>? terminal(String agentId);
+
   /// The tab's redacted screen, its last [lines]; null when it did not change since [since] (the last one's `sig`).
   Future<AgentScreen?> screen(String agentId, {int? lines, String? since});
 
