@@ -4344,4 +4344,86 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get edgeFadeScrollsSideways => 'Scrolls sideways';
+
+  @override
+  String get repoContextTitle => 'Context';
+
+  @override
+  String repoContextWritten(String age) {
+    return 'Written $age ago';
+  }
+
+  @override
+  String get repoContextWrittenNow => 'Written just now';
+
+  @override
+  String repoContextFrom(String commit) {
+    return 'from $commit';
+  }
+
+  @override
+  String get repoContextAbout => 'New agents here start with this orientation, written by the sysop.';
+
+  @override
+  String get repoContextCut => 'Only its first 256 KB is shown.';
+
+  @override
+  String get repoContextNoneTitle => 'No context yet';
+
+  @override
+  String get repoContextNoneBody =>
+      'The sysop writes one when an agent starts here. Write it now and every agent that starts later reads it first.';
+
+  @override
+  String get repoContextFirstWriting => 'The sysop is writing the first one; it shows here when it is ready.';
+
+  @override
+  String get repoContextFailedTitle => 'The last write failed';
+
+  @override
+  String get repoContextLoadFailed => 'Could not read the context';
+
+  @override
+  String get repoContextUnsupported => 'This box does not show repository context yet: update it.';
+
+  @override
+  String get repoContextRetry => 'Try again';
+
+  @override
+  String get repoContextRewrite => 'Rewrite';
+
+  @override
+  String get repoContextWrite => 'Write the context';
+
+  @override
+  String repoContextConfirmTitle(String name) {
+    return 'Rewrite the context of $name?';
+  }
+
+  @override
+  String get repoContextConfirmBody =>
+      'The sysop reads the repository again and writes a new orientation. It takes a minute or two; agents that start after it read the new one, running ones keep theirs.';
+
+  @override
+  String get repoContextConfirm => 'Rewrite';
+
+  @override
+  String repoContextWriting(String elapsed) {
+    return 'The sysop is writing it… $elapsed';
+  }
+
+  @override
+  String get repoContextWritingSpoken => 'The sysop is writing the context';
+
+  @override
+  String get repoContextDone => 'Context rewritten';
+
+  @override
+  String get repoContextFailed => 'The sysop could not write it';
+
+  @override
+  String get repoContextSlow => 'Still writing: pull down later to see the new one';
+
+  @override
+  String get repoContextNone => 'none';
 }

@@ -252,6 +252,12 @@ class StudioLink implements BoxLink {
   Future<MergeAllResult> mergeAllWorktrees(String repoId, {bool? squash, bool? clean}) async => _readOnly();
 
   @override
+  Future<RepoContextDetail> repoContext(String repoId) async => _unsupported();
+
+  @override
+  Future<void> rewriteRepoContext(String repoId) async => _readOnly();
+
+  @override
   Future<void> close() async {
     await _connected.cancel();
     await _statuses.close();
