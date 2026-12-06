@@ -16,9 +16,11 @@ import { AuthError, createMobileAuth } from './mobile-auth.mjs';
 import { isoTime, mobileSnapshot } from './mobile-dto.mjs';
 import { createVoiceProbe, handleMobileCommand, voiceAddress } from './mobile-commands.mjs';
 import { createJournal } from './mobile-journal.mjs';
+import { handleMobileReads } from './mobile-reads.mjs';
 import { createMobileStore } from './mobile-store.mjs';
+import { readLanguagePrefs } from './agent-language.mjs';
 
-export const API_VERSION = '1.8';
+export const API_VERSION = '1.9';
 export const HEARTBEAT_S = 25;
 const JOURNAL_DEBOUNCE_MS = 150;
 
@@ -264,6 +266,7 @@ async function capabilities(snapshot, m) {
   out.push('dialogs');
   out.push('briefing');
   out.push('push.relay');
+  out.push('files', 'previews', 'usage');
   try {
     if (await m.voiceUp()) {
       out.push('voice.box_stt');
@@ -277,7 +280,7 @@ export async function handleMobileRoutes(req, res, url, pathname, ctx) {
   const m = ctx.mobile;
   if (!m || !m.enabled || !pathname.startsWith(PREFIX)) return false;
   // Only plain paths: an escaped dot, slash or backslash never reaches a route (no /m/v1/%2e%2e/api/...).
-  if (/%2e|%2f|%5c|\\/i.test(req.url)) return false;
+  if (/%2e|%2f|%5c|\\/i.test(req.url.split('?')[0])) return false;
   const seq = m.head();
   const envelope = () => ({ server_time: isoTime(m.now()), seq });
   const send = (status, body, headers = {}) => {
@@ -305,6 +308,7 @@ export async function handleMobileRoutes(req, res, url, pathname, ctx) {
           head_seq: m.head(),
           capabilities: await capabilities(snapshot, m),
           min_app_version: MIN_APP_VERSION,
+          ui_language: readLanguagePrefs().ui,
           deprecations: DEPRECATIONS,
         });
       }
@@ -384,6 +388,7 @@ export async function handleMobileRoutes(req, res, url, pathname, ctx) {
         return send(200, { ...envelope(), ok: true, registered: true });
       }
       default:
+        if (await handleMobileReads(req, res, url, route, { m, ctx, send, envelope })) return true;
         if (await handleMobileCommand(req, res, url, route, { m, ctx, send, envelope })) return true;
         return fail(404, 'not_found', `no route ${route}`);
     }
