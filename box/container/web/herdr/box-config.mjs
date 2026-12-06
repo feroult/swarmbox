@@ -115,7 +115,7 @@ function reportedVersion(cmd) {
   return version;
 }
 
-function listAddonsSnapshot(env = process.env) {
+export function listAddonsSnapshot(env = process.env) {
   const imageDir = env.SWARMBOX_IMAGE_ADDONS_DIR || '/usr/local/lib/swarmbox/addons';
   const userDir = path.join(SB_CONFIG_DIR, 'addons');
   const dataDir = path.join(SB_DATA_DIR, 'addons');
