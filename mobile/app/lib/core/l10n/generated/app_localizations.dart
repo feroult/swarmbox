@@ -6,6 +6,7 @@ import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:intl/intl.dart' as intl;
 
 import 'app_localizations_en.dart';
+import 'app_localizations_pt.dart';
 
 // ignore_for_file: type=lint
 
@@ -89,7 +90,7 @@ abstract class AppLocalizations {
   ];
 
   /// A list of this localizations delegate's supported locales.
-  static const List<Locale> supportedLocales = <Locale>[Locale('en')];
+  static const List<Locale> supportedLocales = <Locale>[Locale('en'), Locale('pt')];
 
   /// The app's name: the window and task switcher title. A brand: keep it as is.
   ///
@@ -1777,6 +1778,78 @@ abstract class AppLocalizations {
   /// **'Forget {box}'**
   String connectForgetBox(String box);
 
+  /// Settings' section head of the app's language, after Appearance. Upper case, mono.
+  ///
+  /// In en, this message translates to:
+  /// **'LANGUAGE'**
+  String get languageSection;
+
+  /// The title of the in-app language list (the web and Android before 13, where the system has no per-app language).
+  ///
+  /// In en, this message translates to:
+  /// **'Language'**
+  String get languageTitle;
+
+  /// Settings › Language's row: the app's language now; a tap opens the system's per-app language (iOS, Android 13+) or the in-app list.
+  ///
+  /// In en, this message translates to:
+  /// **'App language'**
+  String get languageAppLanguage;
+
+  /// The in-app list: follow the phone's language (its second line names the language that gives).
+  ///
+  /// In en, this message translates to:
+  /// **'System'**
+  String get languageSystem;
+
+  /// Settings › Language's value when the in-app choice is System: the language that gives.
+  ///
+  /// In en, this message translates to:
+  /// **'System ({language})'**
+  String languageSystemNamed(String language);
+
+  /// English. Always written in English, whatever the app's language.
+  ///
+  /// In en, this message translates to:
+  /// **'English'**
+  String get languageEnglish;
+
+  /// Brazilian Portuguese. Always written in Portuguese, whatever the app's language.
+  ///
+  /// In en, this message translates to:
+  /// **'Português (Brasil)'**
+  String get languagePortuguese;
+
+  /// Under Settings › Language: where the app's language is chosen on this device; the Studio has its own.
+  ///
+  /// In en, this message translates to:
+  /// **'{picker, select, ios{Chosen in the iPhone\'s Settings, as for any app.} android{Chosen in Android\'s App languages, as for any app.} other{On this device only.}} The box\'s own language is chosen in the Studio.'**
+  String languageNote(String picker);
+
+  /// Connection › Last problem: what went wrong last with the link. {detail} is the client's or the box's own technical words (not translated); /m/v1 is the protocol path.
+  ///
+  /// In en, this message translates to:
+  /// **'{kind, select, boxSaid{The box answered {detail}} signInAgain{Cloudflare Access: sign in again ({detail})} accessRequired{The box is behind Cloudflare Access: sign in} accessRefused{Cloudflare Access refused the sign-in} unexpected{Unexpected answer: {detail}} unreachable{Unreachable: {detail}} socketClosed{The connection closed} noAnswer{No answer in time: {detail}} otherApi{The box speaks /m/v{boxApi}, this app /m/v1} appTooOld{The box asks for the app {minApp} or newer; this is {thisApp}} other{{detail}}}'**
+  String linkProblem(String kind, String detail, String boxApi, String minApp, String thisApp);
+
+  /// The goal sent to the sysop by Resolve with Sysop, after a merge with conflicts (in the app's language: the sysop answers in it).
+  ///
+  /// In en, this message translates to:
+  /// **'Resolve the merge conflict of {branch} into {base}'**
+  String mergeConflictGoal(String branch, String base);
+
+  /// As mergeConflictGoal, with the files in conflict, comma-separated.
+  ///
+  /// In en, this message translates to:
+  /// **'Resolve the merge conflict of {branch} into {base} (conflicts: {files})'**
+  String mergeConflictGoalFiles(String branch, String base, String files);
+
+  /// The New session sheet's kind for a plain shell, beside the agents' names (Claude, Codex…).
+  ///
+  /// In en, this message translates to:
+  /// **'Shell'**
+  String get newSessionShell;
+
   /// Settings › Appearance: the theme choice that follows the phone's own dark or light setting, beside Mocha and Latte (names, not translated). pt-BR: Sistema.
   ///
   /// In en, this message translates to:
@@ -1788,6 +1861,78 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'System follows this device\'s dark or light mode.'**
   String get appearanceSystemLine;
+
+  /// In a web address's action sheet (a long press on it in the terminal): opens it in the browser view inside the app.
+  ///
+  /// In en, this message translates to:
+  /// **'Open'**
+  String get linkOpen;
+
+  /// In a web address's action sheet: opens it in the phone's own browser, outside this app.
+  ///
+  /// In en, this message translates to:
+  /// **'Open in another app'**
+  String get linkOpenInAnotherApp;
+
+  /// In a web address's action sheet: copies the address.
+  ///
+  /// In en, this message translates to:
+  /// **'Copy'**
+  String get linkCopy;
+
+  /// In a web address's action sheet: opens the phone's share sheet with the address.
+  ///
+  /// In en, this message translates to:
+  /// **'Share'**
+  String get linkShare;
+
+  /// In a path's action sheet (a long press on it in the terminal): opens the file of the box in the app's file viewer.
+  ///
+  /// In en, this message translates to:
+  /// **'Open in viewer'**
+  String get linkOpenInViewer;
+
+  /// In a path's action sheet: copies the path.
+  ///
+  /// In en, this message translates to:
+  /// **'Copy path'**
+  String get linkCopyPath;
+
+  /// In a path's action sheet: opens the phone's share sheet with the path.
+  ///
+  /// In en, this message translates to:
+  /// **'Share path'**
+  String get linkSharePath;
+
+  /// In a path's action sheet: writes a message to the sysop that starts with the path; also the title of that message's sheet.
+  ///
+  /// In en, this message translates to:
+  /// **'Tell the sysop about this'**
+  String get linkTellSysop;
+
+  /// The hint in the message to the sysop about a path from the terminal.
+  ///
+  /// In en, this message translates to:
+  /// **'What should the sysop do with it?'**
+  String get linkTellSysopHint;
+
+  /// Said briefly after a message about a path was sent to the sysop.
+  ///
+  /// In en, this message translates to:
+  /// **'Sent to the sysop'**
+  String get linkToldSysop;
+
+  /// Said briefly after a link or path from the terminal was copied.
+  ///
+  /// In en, this message translates to:
+  /// **'Copied'**
+  String get linkCopied;
+
+  /// Said briefly when the phone could not open a web address from the terminal.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not open this link'**
+  String get linkOpenFailed;
 
   /// The Lens of a tab the box no longer has: under its last known name.
   ///
@@ -1835,7 +1980,7 @@ class _AppLocalizationsDelegate extends LocalizationsDelegate<AppLocalizations> 
   }
 
   @override
-  bool isSupported(Locale locale) => <String>['en'].contains(locale.languageCode);
+  bool isSupported(Locale locale) => <String>['en', 'pt'].contains(locale.languageCode);
 
   @override
   bool shouldReload(_AppLocalizationsDelegate old) => false;
@@ -1846,6 +1991,8 @@ AppLocalizations lookupAppLocalizations(Locale locale) {
   switch (locale.languageCode) {
     case 'en':
       return AppLocalizationsEn();
+    case 'pt':
+      return AppLocalizationsPt();
   }
 
   throw FlutterError(

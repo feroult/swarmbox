@@ -6,7 +6,10 @@ the generated files are committed, and `scripts/check.sh` fails when they are st
 
 - **A new string:** add it to `app_en.arb` with its `@` entry (a `description` is required: it is what a translator reads),
   then use the generated getter. Never a literal in a widget.
-- **Brazilian Portuguese (planned, 01-stack.md):** add `app_pt.arb` with `"@@locale": "pt"` and every key of `app_en.arb`
-  translated (and `app_pt_BR.arb` only for what differs from `pt`). `supportedLocales` comes from the files, so nothing else
-  changes; `flutter gen-l10n` lists the keys a file still lacks.
+- **Brazilian Portuguese:** `app_pt.arb` (`"@@locale": "pt"`) has every key of `app_en.arb`, with the same placeholders
+  (`test/features/language_test.dart` fails otherwise); a new key goes in both. Word it with the Studio's pt-BR glossary
+  (the header of `box/container/web/herdr/public/app/i18n/index.js`). Settings › Language chooses System, English or
+  Português; `?lang=pt` opens the web app in it.
+- **Material's own words** (a text field's menu, dialogs) come from `material_ui`'s `GlobalMaterialLocalizations`,
+  which `app.dart` adds: `flutter_localizations`' are another type that `material_ui`'s widgets do not read.
 - Names the app does not translate: SwarmBox, Mocha, Latte, the protocol path.

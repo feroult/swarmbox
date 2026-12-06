@@ -33,7 +33,16 @@ final connectionInfoProvider = Provider<ConnectionInfo?>((ref) {
     boxVersion: meta.boxVersion.isEmpty ? null : meta.boxVersion,
     headSeq: snapshot?.headSeq.toString(),
     lastLive: status.lastLive,
-    problem: status.problem,
+    problem: switch (status.problem) {
+      null => null,
+      final p => ConnectionProblem(
+        ConnectionProblemKind.values.byName(p.kind.name),
+        detail: p.detail,
+        boxApi: p.boxApi,
+        minApp: p.minApp,
+        thisApp: p.thisApp,
+      ),
+    },
     retryIn: status.retryIn,
     canSignIn: paired != null && paired.canSignIn,
   );
