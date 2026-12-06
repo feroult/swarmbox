@@ -3846,4 +3846,16 @@ class AppLocalizationsEn extends AppLocalizations {
     );
     return '$_temp0';
   }
+
+  @override
+  String get loadingLabel => 'Loading';
+
+  @override
+  String get loadingSlow => 'Taking longer than usual';
+
+  @override
+  String get loadingDetails => 'Connection details';
+
+  @override
+  String get loadingRetry => 'Retry';
 }

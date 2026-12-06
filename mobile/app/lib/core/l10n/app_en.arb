@@ -4275,5 +4275,13 @@
   "viewerTableRowsCut": "First {count} rows",
   "@viewerTableRowsCut": {"description": "The table viewer's subtitle when the CSV has more rows than the viewer reads.", "placeholders": {"count": {"type": "int"}}},
   "viewerTableMoreColumns": "{count, plural, =1{1 more column} other{{count} more columns}}",
-  "@viewerTableMoreColumns": {"description": "At the right edge of the table's header while columns are hidden past it; a tap scrolls to them.", "placeholders": {"count": {"type": "int"}}}
+  "@viewerTableMoreColumns": {"description": "At the right edge of the table's header while columns are hidden past it; a tap scrolls to them.", "placeholders": {"count": {"type": "int"}}},
+  "loadingLabel": "Loading",
+  "@loadingLabel": {"description": "What a screen reader hears, once, for a screen's skeleton while it waits for the box."},
+  "loadingSlow": "Taking longer than usual",
+  "@loadingSlow": {"description": "Under a loading screen's skeleton after 8 s: the wait is longer than it should be."},
+  "loadingDetails": "Connection details",
+  "@loadingDetails": {"description": "Beside 'Taking longer than usual': opens the Connection screen, what the link to the box is doing."},
+  "loadingRetry": "Retry",
+  "@loadingRetry": {"description": "At the bottom of a loading screen after 30 s: reads again (the link tries again now)."}
 }

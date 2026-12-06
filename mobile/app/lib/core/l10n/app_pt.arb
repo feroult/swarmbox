@@ -907,5 +907,9 @@
   "viewerJsonCollapseAll": "Recolher tudo",
   "viewerTableRows": "{count, plural, =1{1 linha} other{{count} linhas}}",
   "viewerTableRowsCut": "Primeiras {count} linhas",
-  "viewerTableMoreColumns": "{count, plural, =1{mais 1 coluna} other{mais {count} colunas}}"
+  "viewerTableMoreColumns": "{count, plural, =1{mais 1 coluna} other{mais {count} colunas}}",
+  "loadingLabel": "Carregando",
+  "loadingSlow": "Está demorando mais que o normal",
+  "loadingDetails": "Detalhes da conexão",
+  "loadingRetry": "Tentar de novo"
 }

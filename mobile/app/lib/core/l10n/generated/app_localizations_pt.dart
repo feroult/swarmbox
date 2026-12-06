@@ -3893,4 +3893,16 @@ class AppLocalizationsPt extends AppLocalizations {
     );
     return '$_temp0';
   }
+
+  @override
+  String get loadingLabel => 'Carregando';
+
+  @override
+  String get loadingSlow => 'Está demorando mais que o normal';
+
+  @override
+  String get loadingDetails => 'Detalhes da conexão';
+
+  @override
+  String get loadingRetry => 'Tentar de novo';
 }
