@@ -6338,6 +6338,210 @@ abstract class AppLocalizations {
   /// **'Scrolls sideways'**
   String get edgeFadeScrollsSideways;
 
+  /// Settings' section about the sysop when the box serves its 1.14 settings. Upper case, mono.
+  ///
+  /// In en, this message translates to:
+  /// **'SYSOP'**
+  String get settingsSysopHead;
+
+  /// A Settings row and its pushed list: the agent the sysop thinks with.
+  ///
+  /// In en, this message translates to:
+  /// **'Brain'**
+  String get sysopBrain;
+
+  /// A Settings row and its pushed list: the model the sysop's brain uses.
+  ///
+  /// In en, this message translates to:
+  /// **'Model'**
+  String get sysopModel;
+
+  /// A Settings row and its pushed list: seconds the sysop waits, stoppable, before it acts alone.
+  ///
+  /// In en, this message translates to:
+  /// **'Countdown before acting'**
+  String get sysopCountdown;
+
+  /// A Settings row and its pushed list: whether the sysop sums up each tab.
+  ///
+  /// In en, this message translates to:
+  /// **'Summaries'**
+  String get sysopSummaries;
+
+  /// The first choice of the sysop's lists: the box decides.
+  ///
+  /// In en, this message translates to:
+  /// **'Automatic'**
+  String get sysopAutomatic;
+
+  /// The sysop's brain when it is a command template set on the box.
+  ///
+  /// In en, this message translates to:
+  /// **'Custom command'**
+  String get sysopBrainCustom;
+
+  /// The sysop's brain when it is the box's local model.
+  ///
+  /// In en, this message translates to:
+  /// **'Local model'**
+  String get sysopBrainLocal;
+
+  /// Under Automatic in the brain list.
+  ///
+  /// In en, this message translates to:
+  /// **'The box picks an installed agent'**
+  String get sysopBrainAutoDetail;
+
+  /// Under Custom command in the brain list: shown, not chosen here.
+  ///
+  /// In en, this message translates to:
+  /// **'Set on the box as a command; choose another to replace it'**
+  String get sysopBrainCustomDetail;
+
+  /// Under the brain list.
+  ///
+  /// In en, this message translates to:
+  /// **'The agent the sysop thinks with. Kept on the box, for every device; it applies from the sysop\'s next goal.'**
+  String get sysopBrainFoot;
+
+  /// Under the model list.
+  ///
+  /// In en, this message translates to:
+  /// **'The model its brain uses; Automatic lets the brain choose. It applies from the sysop\'s next goal.'**
+  String get sysopModelFoot;
+
+  /// Under the countdown list.
+  ///
+  /// In en, this message translates to:
+  /// **'Before an action it takes alone, the sysop counts down, and you can stop it. Actions it asks you about wait for you.'**
+  String get sysopCountdownFoot;
+
+  /// Under the summaries list.
+  ///
+  /// In en, this message translates to:
+  /// **'The short line under each agent on Home, written by the sysop.'**
+  String get sysopSummariesFoot;
+
+  /// A countdown of 0 seconds.
+  ///
+  /// In en, this message translates to:
+  /// **'At once'**
+  String get sysopCountdownNone;
+
+  /// A countdown in seconds.
+  ///
+  /// In en, this message translates to:
+  /// **'{seconds} s'**
+  String sysopCountdownSeconds(String seconds);
+
+  /// Under At once in the countdown list.
+  ///
+  /// In en, this message translates to:
+  /// **'It acts as soon as it decides, with no time to stop it'**
+  String get sysopCountdown0;
+
+  /// Under 2 s in the countdown list.
+  ///
+  /// In en, this message translates to:
+  /// **'A glance, to catch a slip'**
+  String get sysopCountdown2;
+
+  /// Under 4 s in the countdown list.
+  ///
+  /// In en, this message translates to:
+  /// **'Time to read what it will do'**
+  String get sysopCountdown4;
+
+  /// Under 8 s in the countdown list.
+  ///
+  /// In en, this message translates to:
+  /// **'Time to read it and stop it'**
+  String get sysopCountdown8;
+
+  /// Under 15 s in the countdown list.
+  ///
+  /// In en, this message translates to:
+  /// **'Time to think it over'**
+  String get sysopCountdown15;
+
+  /// Under a countdown the list does not offer, which the box holds.
+  ///
+  /// In en, this message translates to:
+  /// **'Set on the box'**
+  String get sysopCountdownOnBox;
+
+  /// A summaries choice: on.
+  ///
+  /// In en, this message translates to:
+  /// **'Always'**
+  String get sysopSummariesAlways;
+
+  /// A summaries choice: off.
+  ///
+  /// In en, this message translates to:
+  /// **'Never'**
+  String get sysopSummariesNever;
+
+  /// Under Automatic in the summaries list.
+  ///
+  /// In en, this message translates to:
+  /// **'While a phone watches the box'**
+  String get sysopSummariesAutoDetail;
+
+  /// Under Always in the summaries list.
+  ///
+  /// In en, this message translates to:
+  /// **'Even when no one watches; uses more of the brain'**
+  String get sysopSummariesAlwaysDetail;
+
+  /// Under Never in the summaries list.
+  ///
+  /// In en, this message translates to:
+  /// **'Cards show the agent\'s own title'**
+  String get sysopSummariesNeverDetail;
+
+  /// A Settings switch.
+  ///
+  /// In en, this message translates to:
+  /// **'Name sessions automatically'**
+  String get sysopAutoname;
+
+  /// Under the auto-name switch.
+  ///
+  /// In en, this message translates to:
+  /// **'The sysop gives each new session a short name from what it does.'**
+  String get sysopAutonameFoot;
+
+  /// A Settings switch.
+  ///
+  /// In en, this message translates to:
+  /// **'Write repo context automatically'**
+  String get sysopAutocontext;
+
+  /// Under the auto-context switch.
+  ///
+  /// In en, this message translates to:
+  /// **'The sysop keeps each repository\'s context up to date as agents work in it.'**
+  String get sysopAutocontextFoot;
+
+  /// Under the sysop's lists in Settings.
+  ///
+  /// In en, this message translates to:
+  /// **'Kept on the box, for every device.'**
+  String get sysopSettingsFoot;
+
+  /// Under the sysop's settings when this phone cannot change them.
+  ///
+  /// In en, this message translates to:
+  /// **'Changed on the box; this phone shows them.'**
+  String get sysopSettingsWhere;
+
+  /// A sysop list with nothing in it.
+  ///
+  /// In en, this message translates to:
+  /// **'The box offers no choices.'**
+  String get sysopSettingsNone;
+
   /// Repository context viewer: the screen's title; the repository's name follows it.
   ///
   /// In en, this message translates to:
