@@ -1366,13 +1366,25 @@ class AppLocalizationsPt extends AppLocalizations {
 
   @override
   String homeSubAgents(int count) {
-    String _temp0 = intl.Intl.pluralLogic(count, locale: localeName, other: '$count agentes', one: '1 agente');
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count agentes',
+      one: '1 agente',
+      zero: '0 agentes',
+    );
     return '$_temp0';
   }
 
   @override
   String homeSubBusy(int count) {
-    String _temp0 = intl.Intl.pluralLogic(count, locale: localeName, other: '$count ativos', one: '1 ativo');
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count ativos',
+      one: '1 ativo',
+      zero: '0 ativos',
+    );
     return '$_temp0';
   }
 
@@ -2288,6 +2300,39 @@ class AppLocalizationsPt extends AppLocalizations {
   String get feedbackHapticsNone => 'Este dispositivo não vibra.';
 
   @override
+  String get homeStateLoading => 'Carregando a sua box';
+
+  @override
+  String get homeStateEmptyTitle => 'Nenhuma sessão ainda';
+
+  @override
+  String get homeStateEmptyBody =>
+      'Inicie um agente em um dos seus repositórios, ou diga ao sysop o que você quer feito.';
+
+  @override
+  String get homeStateAskSysop => 'Pedir ao sysop';
+
+  @override
+  String homeStateOfflineSince(DateTime time) {
+    final intl.DateFormat timeDateFormat = intl.DateFormat.Hm(localeName);
+    final String timeString = timeDateFormat.format(time);
+
+    return 'Fora do ar desde $timeString · mostrando o que a box disse por último';
+  }
+
+  @override
+  String get homeStateOffline => 'Fora do ar · mostrando o que a box disse por último';
+
+  @override
+  String get homeStateStuck => 'Ainda tentando. Veja se a box está rodando (swarmbox no host) ou o seu túnel.';
+
+  @override
+  String get homeStateRetry => 'Tentar agora';
+
+  @override
+  String get homeStateBack => 'Conexão restabelecida';
+
+  @override
   String get notifSection => 'NOTIFICAÇÕES';
 
   @override
@@ -2529,6 +2574,57 @@ class AppLocalizationsPt extends AppLocalizations {
 
   @override
   String get previewsPruneFailed => 'Não foi possível remover as previews fora do ar';
+
+  @override
+  String get parkAction => 'Pausar';
+
+  @override
+  String get parkActionLine => 'Fecha o terminal e guarda a conversa para retomar depois.';
+
+  @override
+  String parkConfirmTitle(String title) {
+    return 'Pausar $title?';
+  }
+
+  @override
+  String get parkConfirmBody =>
+      'Está trabalhando: pausar interrompe o que estiver fazendo. A conversa fica guardada, para retomar depois.';
+
+  @override
+  String parkDone(String title) {
+    return '$title pausada';
+  }
+
+  @override
+  String get parkUndo => 'Desfazer';
+
+  @override
+  String get parkWake => 'Retomar';
+
+  @override
+  String get parkRename => 'Renomear';
+
+  @override
+  String get parkRenameTitle => 'Renomear a sessão pausada';
+
+  @override
+  String get parkForget => 'Esquecer';
+
+  @override
+  String parkForgetTitle(String title) {
+    return 'Esquecer $title?';
+  }
+
+  @override
+  String get parkForgetBody => 'A conversa não poderá ser retomada.';
+
+  @override
+  String parkForgot(String title) {
+    return '$title esquecida';
+  }
+
+  @override
+  String get parkUnsupported => 'Esta box não altera sessões pausadas.';
 
   @override
   String get onboardingTryDemo => 'Experimentar a box de demonstração';

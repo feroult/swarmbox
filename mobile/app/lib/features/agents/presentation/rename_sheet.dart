@@ -15,21 +15,46 @@ const maxAgentTitle = 60;
 
 /// Renames [agent]: a sheet over the keyboard with its name in a field, focused and selected, so typing replaces it;
 /// the keyboard's Done (or Rename) sends it. Returns the failure to say when the box refused, else null.
-Future<CommandFailure?> showRenameSheet(BuildContext context, AgentCard agent) =>
-    showSbSheet<CommandFailure?>(context, builder: (sheet, _) => _RenameSheet(agent: agent));
+Future<CommandFailure?> showRenameSheet(BuildContext context, AgentCard agent) => showSbSheet<CommandFailure?>(
+  context,
+  builder: (sheet, _) => Consumer(
+    builder: (sheet, ref, _) => _RenameSheet(
+      title: agent.title,
+      sprite: agent.sprite,
+      heading: sheet.l10n.agentRenameTitle,
+      rename: (t) => ref.read(sysopCommandsProvider).renameAgent(agent.agentId, t),
+    ),
+  ),
+);
 
-class _RenameSheet extends ConsumerStatefulWidget {
-  const _RenameSheet({required this.agent});
+/// The same sheet for anything else with a name the box keeps ([title], shown with its [sprite] under [heading]):
+/// [rename] sends the new one. Returns the failure to say when the box refused, else null.
+Future<CommandFailure?> showRenameSheetFor(
+  BuildContext context, {
+  required String title,
+  required String sprite,
+  required String heading,
+  required Future<void> Function(String title) rename,
+}) => showSbSheet<CommandFailure?>(
+  context,
+  builder: (sheet, _) => _RenameSheet(title: title, sprite: sprite, heading: heading, rename: rename),
+);
 
-  final AgentCard agent;
+class _RenameSheet extends StatefulWidget {
+  const _RenameSheet({required this.title, required this.sprite, required this.heading, required this.rename});
+
+  final String title;
+  final String sprite;
+  final String heading;
+  final Future<void> Function(String title) rename;
 
   @override
-  ConsumerState<_RenameSheet> createState() => _RenameSheetState();
+  State<_RenameSheet> createState() => _RenameSheetState();
 }
 
-class _RenameSheetState extends ConsumerState<_RenameSheet> {
-  late final _name = TextEditingController(text: widget.agent.title)
-    ..selection = TextSelection(baseOffset: 0, extentOffset: widget.agent.title.length);
+class _RenameSheetState extends State<_RenameSheet> {
+  late final _name = TextEditingController(text: widget.title)
+    ..selection = TextSelection(baseOffset: 0, extentOffset: widget.title.length);
   bool _sending = false;
 
   @override
@@ -45,17 +70,17 @@ class _RenameSheetState extends ConsumerState<_RenameSheet> {
   }
 
   String get _title => _name.text.trim();
-  bool get _canSend => !_sending && _title.isNotEmpty && _title != widget.agent.title;
+  bool get _canSend => !_sending && _title.isNotEmpty && _title != widget.title;
 
   Future<void> _send() async {
     if (!_canSend) {
-      if (_title == widget.agent.title) Navigator.of(context).pop();
+      if (_title == widget.title) Navigator.of(context).pop();
       return;
     }
     final navigator = Navigator.of(context);
     setState(() => _sending = true);
     try {
-      await ref.read(sysopCommandsProvider).renameAgent(widget.agent.agentId, _title);
+      await widget.rename(_title);
       navigator.pop();
       unawaited(HapticFeedback.lightImpact());
     } on CommandFailure catch (f) {
@@ -77,11 +102,11 @@ class _RenameSheetState extends ConsumerState<_RenameSheet> {
           children: [
             Row(
               children: [
-                SbSprite(widget.agent.sprite, size: 16),
+                SbSprite(widget.sprite, size: 16),
                 const SizedBox(width: 8),
                 Expanded(
                   child: Text(
-                    l10n.agentRenameTitle,
+                    widget.heading,
                     style: SbTheme.sans(fontSize: 15, height: 20 / 15, fontWeight: FontWeight.w600, color: c.text),
                   ),
                 ),

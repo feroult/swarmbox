@@ -3272,6 +3272,60 @@ abstract class AppLocalizations {
   /// **'This device has no haptics.'**
   String get feedbackHapticsNone;
 
+  /// Screen reader label of home's skeleton while the app reads its paired boxes.
+  ///
+  /// In en, this message translates to:
+  /// **'Loading your box'**
+  String get homeStateLoading;
+
+  /// Home, on a box with no agents, shells or parked sessions: the empty state's title.
+  ///
+  /// In en, this message translates to:
+  /// **'No sessions yet'**
+  String get homeStateEmptyTitle;
+
+  /// Home's empty state: under the title, what to do next.
+  ///
+  /// In en, this message translates to:
+  /// **'Start an agent in one of your repositories, or tell the sysop what you want done.'**
+  String get homeStateEmptyBody;
+
+  /// Home's empty state: the second button, which opens the conversation with the sysop.
+  ///
+  /// In en, this message translates to:
+  /// **'Ask the sysop'**
+  String get homeStateAskSysop;
+
+  /// Home's banner while the link to the box is lost; the list under it is the last state, dimmed. {time} is when the box was last seen live.
+  ///
+  /// In en, this message translates to:
+  /// **'Offline since {time} · showing what the box last said'**
+  String homeStateOfflineSince(DateTime time);
+
+  /// Home's banner while the link is lost, when the app never saw the box live.
+  ///
+  /// In en, this message translates to:
+  /// **'Offline · showing what the box last said'**
+  String get homeStateOffline;
+
+  /// Home's banner, under the offline line, once the link has been lost for 10 seconds.
+  ///
+  /// In en, this message translates to:
+  /// **'Still trying. Check the box is running (swarmbox on the host) or your tunnel.'**
+  String get homeStateStuck;
+
+  /// Home's offline banner: the button that makes the link try again now.
+  ///
+  /// In en, this message translates to:
+  /// **'Retry'**
+  String get homeStateRetry;
+
+  /// Home's banner for 2 seconds after the link to the box came back.
+  ///
+  /// In en, this message translates to:
+  /// **'Back online'**
+  String get homeStateBack;
+
   /// Settings: the section for local notifications and the app icon badge.
   ///
   /// In en, this message translates to:
@@ -3577,6 +3631,90 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Could not remove down previews'**
   String get previewsPruneFailed;
+
+  /// An agent's action: close its terminal and keep its conversation to wake later (a swipe button and a sheet item).
+  ///
+  /// In en, this message translates to:
+  /// **'Park'**
+  String get parkAction;
+
+  /// Under Park in an agent's actions sheet: what parking does.
+  ///
+  /// In en, this message translates to:
+  /// **'Closes the terminal and keeps the conversation to wake later.'**
+  String get parkActionLine;
+
+  /// Title of the confirm before parking an agent that is working.
+  ///
+  /// In en, this message translates to:
+  /// **'Park {title}?'**
+  String parkConfirmTitle(String title);
+
+  /// Body of the confirm before parking a working agent.
+  ///
+  /// In en, this message translates to:
+  /// **'It is working: parking stops it mid-task. Its conversation is kept, to wake later.'**
+  String get parkConfirmBody;
+
+  /// Snackbar after an agent was parked.
+  ///
+  /// In en, this message translates to:
+  /// **'Parked {title}'**
+  String parkDone(String title);
+
+  /// Snackbar action after parking: wakes the session again.
+  ///
+  /// In en, this message translates to:
+  /// **'Undo'**
+  String get parkUndo;
+
+  /// A parked session's action: open its tab again with its conversation (swipe button and sheet item).
+  ///
+  /// In en, this message translates to:
+  /// **'Wake'**
+  String get parkWake;
+
+  /// A parked session's action: give it another name.
+  ///
+  /// In en, this message translates to:
+  /// **'Rename'**
+  String get parkRename;
+
+  /// Title of the sheet that renames a parked session.
+  ///
+  /// In en, this message translates to:
+  /// **'Rename the parked session'**
+  String get parkRenameTitle;
+
+  /// A parked session's destructive action: remove it for good (swipe button, sheet item, confirm button).
+  ///
+  /// In en, this message translates to:
+  /// **'Forget'**
+  String get parkForget;
+
+  /// Title of the destructive confirm before forgetting a parked session.
+  ///
+  /// In en, this message translates to:
+  /// **'Forget {title}?'**
+  String parkForgetTitle(String title);
+
+  /// Body of the confirm before forgetting a parked session: what is lost.
+  ///
+  /// In en, this message translates to:
+  /// **'The conversation can\'t be woken again.'**
+  String get parkForgetBody;
+
+  /// Snackbar after a parked session was forgotten.
+  ///
+  /// In en, this message translates to:
+  /// **'Forgot {title}'**
+  String parkForgot(String title);
+
+  /// Under Rename and Forget of a parked session, dimmed, when the box is too old to do them.
+  ///
+  /// In en, this message translates to:
+  /// **'This box can\'t change parked sessions.'**
+  String get parkUnsupported;
 
   /// Connect's secondary button: opens the demo box that lives in the app.
   ///

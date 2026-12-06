@@ -2267,6 +2267,38 @@ class AppLocalizationsEn extends AppLocalizations {
   String get feedbackHapticsNone => 'This device has no haptics.';
 
   @override
+  String get homeStateLoading => 'Loading your box';
+
+  @override
+  String get homeStateEmptyTitle => 'No sessions yet';
+
+  @override
+  String get homeStateEmptyBody => 'Start an agent in one of your repositories, or tell the sysop what you want done.';
+
+  @override
+  String get homeStateAskSysop => 'Ask the sysop';
+
+  @override
+  String homeStateOfflineSince(DateTime time) {
+    final intl.DateFormat timeDateFormat = intl.DateFormat.Hm(localeName);
+    final String timeString = timeDateFormat.format(time);
+
+    return 'Offline since $timeString · showing what the box last said';
+  }
+
+  @override
+  String get homeStateOffline => 'Offline · showing what the box last said';
+
+  @override
+  String get homeStateStuck => 'Still trying. Check the box is running (swarmbox on the host) or your tunnel.';
+
+  @override
+  String get homeStateRetry => 'Retry';
+
+  @override
+  String get homeStateBack => 'Back online';
+
+  @override
   String get notifSection => 'NOTIFICATIONS';
 
   @override
@@ -2500,6 +2532,56 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get previewsPruneFailed => 'Could not remove down previews';
+
+  @override
+  String get parkAction => 'Park';
+
+  @override
+  String get parkActionLine => 'Closes the terminal and keeps the conversation to wake later.';
+
+  @override
+  String parkConfirmTitle(String title) {
+    return 'Park $title?';
+  }
+
+  @override
+  String get parkConfirmBody => 'It is working: parking stops it mid-task. Its conversation is kept, to wake later.';
+
+  @override
+  String parkDone(String title) {
+    return 'Parked $title';
+  }
+
+  @override
+  String get parkUndo => 'Undo';
+
+  @override
+  String get parkWake => 'Wake';
+
+  @override
+  String get parkRename => 'Rename';
+
+  @override
+  String get parkRenameTitle => 'Rename the parked session';
+
+  @override
+  String get parkForget => 'Forget';
+
+  @override
+  String parkForgetTitle(String title) {
+    return 'Forget $title?';
+  }
+
+  @override
+  String get parkForgetBody => 'The conversation can\'t be woken again.';
+
+  @override
+  String parkForgot(String title) {
+    return 'Forgot $title';
+  }
+
+  @override
+  String get parkUnsupported => 'This box can\'t change parked sessions.';
 
   @override
   String get onboardingTryDemo => 'Try the demo box';
