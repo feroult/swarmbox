@@ -6,6 +6,10 @@ import 'package:swarmbox_ui/swarmbox_ui.dart';
 /// once a hardware key moved it (Flutter's traditional highlight mode); a touch hides it again. The rows' own focus
 /// tint is too faint on the tinted cards to say where the arrows are.
 ///
+/// On a touch platform (the theme's: iOS or Android, `?platform=` on the web included) the app starts in touch mode, as
+/// a phone does, even where the browser under it says desktop: nothing is drawn focused or selected until a hardware key
+/// is pressed. Hover colours are off there too (`SbTheme.family`), so a mouse resting over a row does not select it.
+///
 /// Text fields (their caret says it) and whole screens (a focus scope, or a node as big as half the window) get no
 /// ring.
 class FocusRing extends StatefulWidget {
@@ -20,6 +24,7 @@ class FocusRing extends StatefulWidget {
 class _FocusRingState extends State<FocusRing> {
   final _overlayKey = GlobalKey();
   bool _following = false;
+  bool _startedTouch = false;
   Rect? _rect;
 
   @override
@@ -37,6 +42,16 @@ class _FocusRingState extends State<FocusRing> {
       ..removeHighlightModeListener(_onMode);
     _following = false;
     super.dispose();
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (!_startedTouch && SbTheme.isTouch(Theme.of(context).platform)) {
+      _startedTouch = true;
+      // After this frame: the mode's listeners (every ink response) may rebuild, which they cannot during a build.
+      SchedulerBinding.instance.addPostFrameCallback((_) => _startInTouchMode());
+    }
   }
 
   void _onMode(FocusHighlightMode _) => _update();
@@ -79,7 +94,13 @@ class _FocusRingState extends State<FocusRing> {
       final global = node.rect;
       rect = Rect.fromPoints(box.globalToLocal(global.topLeft), box.globalToLocal(global.bottomRight));
       // A whole screen holding the focus (the terminal, to take its keys) is not a selection.
-      if (rect.isEmpty || rect.width * rect.height > box.size.width * box.size.height / 2) rect = null;
+      if (rect.isEmpty || rect.width * rect.height > box.size.width * box.size.height / 2) {
+        rect = null;
+      } else {
+        // Just outside its row, but inside the window: a full-width row keeps its ring's sides.
+        rect = rect.inflate(3).intersect((Offset.zero & box.size).deflate(1.5));
+        if (rect.isEmpty) rect = null; // scrolled out of the window
+      }
     }
     if (rect != _rect && mounted) setState(() => _rect = rect);
   }
@@ -95,7 +116,7 @@ class _FocusRingState extends State<FocusRing> {
         if (rect != null)
           Positioned.fromRect(
             key: const Key('focus-ring'),
-            rect: rect.inflate(3),
+            rect: rect,
             child: IgnorePointer(
               child: DecoratedBox(
                 decoration: BoxDecoration(
@@ -108,4 +129,15 @@ class _FocusRingState extends State<FocusRing> {
       ],
     );
   }
+}
+
+/// Puts the focus highlights in touch mode until the next hardware key, when nothing has said otherwise yet: Flutter
+/// starts a desktop browser in traditional mode, and a mouse never changes it. Switching the strategy there and back
+/// is the only public way: with no interaction seen, the automatic strategy keeps the mode it finds.
+void _startInTouchMode() {
+  final focus = FocusManager.instance;
+  if (focus.highlightStrategy != FocusHighlightStrategy.automatic) return;
+  focus
+    ..highlightStrategy = FocusHighlightStrategy.alwaysTouch
+    ..highlightStrategy = FocusHighlightStrategy.automatic;
 }

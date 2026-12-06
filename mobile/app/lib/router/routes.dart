@@ -76,4 +76,13 @@ abstract final class Routes {
 
   /// Settings › Appearance › Theme: the box's family or one of this device's own.
   static const settingsTheme = '/settings-theme';
+
+  /// The box's administration (M56, m-v1 1.11 `box.admin`), from the Box hub: stacks, packages, addons, local models,
+  /// adding a model, and the restart's reconnecting screen.
+  static const adminStacks = '/box/admin/stacks';
+  static const adminPackages = '/box/admin/packages';
+  static const adminAddons = '/box/admin/addons';
+  static const adminModels = '/box/admin/models';
+  static const adminModelAdd = '/box/admin/models/add';
+  static const adminRestart = '/box/admin/restart';
 }

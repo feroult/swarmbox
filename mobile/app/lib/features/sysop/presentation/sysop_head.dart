@@ -13,10 +13,13 @@ import 'new_session_sheet.dart';
 /// Home's header: the SwarmBox cube, the box's name and a status line that gives way instead of being cut (a tap opens
 /// the Box hub, where Connection, Previews, Usage, Files and Settings are), the quiet Inbox pill and `+` New session.
 class SysopHead extends StatelessWidget {
-  const SysopHead({super.key, required this.home, this.shellCount = 0});
+  const SysopHead({super.key, required this.home, this.shellCount = 0, this.alsoWaiting = 0});
 
   final SysopHome home;
   final int shellCount;
+
+  /// What else waits in the Inbox beside the sysop's own: the stacks waiting for trust (M56).
+  final int alsoWaiting;
 
   (String, Color)? _linkWord(BuildContext context) {
     final c = SbColors.of(context);
@@ -36,7 +39,7 @@ class SysopHead extends StatelessWidget {
   Widget build(BuildContext context) {
     final c = SbColors.of(context);
     final l10n = context.l10n;
-    final count = home.needsYouCount;
+    final count = home.needsYouCount + alsoWaiting;
     final linkWord = _linkWord(context);
     // In two panes, the box's hub (or a screen it opened) is on the right.
     final hubOpen = [

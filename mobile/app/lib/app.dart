@@ -66,8 +66,8 @@ class _SwarmBoxAppState extends ConsumerState<SwarmBoxApp> {
       debugShowCheckedModeBanner: false,
       // The family's light and dark variants (this device's choice, else the box's); the mode in Settings says which,
       // or the system does. MaterialApp animates the change.
-      theme: SbTheme.family(family, Brightness.light).copyWith(platform: look),
-      darkTheme: SbTheme.family(family, Brightness.dark).copyWith(platform: look),
+      theme: SbTheme.family(family, Brightness.light, platform: look),
+      darkTheme: SbTheme.family(family, Brightness.dark, platform: look),
       themeMode: ref.watch(themeModeProvider).mode,
       // The app's strings, and material_ui's own Material and Cupertino words (flutter_localizations' are another
       // MaterialLocalizations type, which material_ui's widgets do not read).
