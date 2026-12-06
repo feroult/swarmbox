@@ -47,11 +47,19 @@ class FakeBox {
     return FakeBox(
       snapshot: snapshot.copyWith(agents: [for (final a in snapshot.agents) _designSummary(a)]),
       // The demo box sums up its tabs (sysop-first-design), serves briefings, the reads of 1.9, the writes of 1.10 and
-      // the box settings of 1.12; it shows the Studio's default theme family (1.12).
+      // the box settings of 1.12 and the live terminal of 1.13; it shows the Studio's default theme family (1.12).
       meta: meta.copyWith(
-        apiVersion: '1.12',
+        apiVersion: '1.13',
         theme: BoxTheme.catppuccin,
-        capabilities: {...meta.capabilities, 'summaries', 'briefing', ...readsOf19, ...writesOf110, ...settingsOf112},
+        capabilities: {
+          ...meta.capabilities,
+          'summaries',
+          'briefing',
+          ...readsOf19,
+          ...writesOf110,
+          ...settingsOf112,
+          ...streamOf113,
+        },
       ),
       clock: now,
     );
@@ -113,6 +121,9 @@ class FakeBox {
 
   /// The capability of the box settings of 1.12 (04 §4.9).
   static const settingsOf112 = {'box.settings'};
+
+  /// The live terminal of 1.13 (`WS /agents/{id}/terminal/ws`; DemoTerminal paints it).
+  static const streamOf113 = {'terminal.stream'};
 
   /// One of the contract's valid examples, by its path under contracts/m-v1/examples.
   static Map<String, Object?> example(String path) {

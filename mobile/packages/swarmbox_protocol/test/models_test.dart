@@ -19,6 +19,7 @@ final _models = <String, Map<String, Object?> Function(Map<String, Object?>)>{
   'snapshot': (j) => Snapshot.fromJson(j).toJson(),
   'event': (j) => BoxEvent.fromJson(j).toJson(),
   'frame': (j) => ControlFrame.fromJson(j).toJson(),
+  'terminal-frame': (j) => TerminalFrame.fromJson(j).toJson(),
   'pair-offer': (j) => PairOffer.fromJson(j).toJson(),
   'pair-request': (j) => PairRequest.fromJson(j).toJson(),
   'pair-response': (j) => PairResponse.fromJson(j).toJson(),
@@ -128,6 +129,7 @@ void main() {
 
     test('a frame type it does not know reads as unknown', () {
       expect(ControlFrame.fromJson({'type': 'telepathy', 'level': 9}), const ControlFrame.unknown());
+      expect(TerminalFrame.fromJson({'type': 'telepathy', 'level': 9}), const TerminalFrame.unknown());
     });
 
     test('a file category, a push state or a box language it does not know reads as unknown (1.9)', () {
