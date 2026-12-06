@@ -428,5 +428,8 @@
   "viewerChecked": "feito",
   "viewerUnchecked": "a fazer",
   "viewerAlert": "{kind, select, note{Nota} tip{Dica} important{Importante} warning{Atenção} caution{Cuidado} other{Nota}}",
-  "viewerLoading": "Carregando o arquivo"
+  "viewerLoading": "Carregando o arquivo",
+  "tabRefOpen": "{name}, abrir a aba",
+  "tabRefClosed": "{name}, fechada",
+  "tabRefGone": "{name}, uma aba que não está mais aberta"
 }
