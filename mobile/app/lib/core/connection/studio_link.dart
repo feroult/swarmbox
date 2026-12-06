@@ -161,6 +161,42 @@ class StudioLink implements BoxLink {
   @override
   Future<Briefing?> getBriefing({Seq? since}) async => null;
 
+  // The Studio bridge reads only the state socket: none of 1.9's reads, and no commands.
+  static Never _unsupported() => throw const LinkRefusal('unsupported', 'the Studio bridge reads only the state');
+
+  @override
+  Future<FileStat> fileStat(String path, {String? cwd}) async => _unsupported();
+
+  @override
+  Future<FileList> fileList(String path) async => _unsupported();
+
+  @override
+  Future<FileText> fileRead(String path, {int? max}) async => _unsupported();
+
+  @override
+  Future<FileBytes> fileRaw(String path) async => _unsupported();
+
+  @override
+  Future<PreviewList> previews() async => _unsupported();
+
+  @override
+  Future<UsageReport> usage({UsagePeriod period = UsagePeriod.week}) async => _unsupported();
+
+  @override
+  Future<WorktreeDetail> worktreeDetail(String worktreeId) async => _unsupported();
+
+  @override
+  Future<WorktreeDiff> worktreeDiff(String worktreeId, {String? file}) async => _unsupported();
+
+  @override
+  Future<PushStarted> pushWorktree(String worktreeId) async => _readOnly();
+
+  @override
+  Future<SyncWorktreeResult> syncWorktree(String worktreeId, {bool rebase = false}) async => _readOnly();
+
+  @override
+  Future<void> removeWorktree(String worktreeId, {bool force = false}) async => _readOnly();
+
   @override
   Future<void> close() async {
     await _connected.cancel();

@@ -498,6 +498,55 @@ class PairedLink implements BoxLink {
     return _command(() => _session.getBriefing(since: since));
   }
 
+  // ---- 1.9 (04 §4.7) ----
+
+  @override
+  Future<FileStat> fileStat(String path, {String? cwd}) =>
+      _needs(BoxCapability.files, () => _session.fileStat(path, cwd: cwd));
+
+  @override
+  Future<FileList> fileList(String path) => _needs(BoxCapability.files, () => _session.fileList(path));
+
+  @override
+  Future<FileText> fileRead(String path, {int? max}) =>
+      _needs(BoxCapability.files, () => _session.fileRead(path, max: max));
+
+  @override
+  Future<FileBytes> fileRaw(String path) => _needs(BoxCapability.files, () => _session.fileRaw(path));
+
+  @override
+  Future<PreviewList> previews() => _needs(BoxCapability.previews, _session.previews);
+
+  @override
+  Future<UsageReport> usage({UsagePeriod period = UsagePeriod.week}) =>
+      _needs(BoxCapability.usage, () => _session.usage(period: period));
+
+  @override
+  Future<WorktreeDetail> worktreeDetail(String worktreeId) =>
+      _needs(BoxCapability.worktreesDetail, () => _session.worktree(worktreeId));
+
+  @override
+  Future<WorktreeDiff> worktreeDiff(String worktreeId, {String? file}) =>
+      _needs(BoxCapability.worktreesDetail, () => _session.worktreeDiff(worktreeId, file: file));
+
+  @override
+  Future<PushStarted> pushWorktree(String worktreeId) =>
+      _needs(BoxCapability.worktreesPush, () => _session.pushWorktree(worktreeId));
+
+  @override
+  Future<SyncWorktreeResult> syncWorktree(String worktreeId, {bool rebase = false}) =>
+      _needs(BoxCapability.worktreesDetail, () => _session.syncWorktree(worktreeId, rebase: rebase ? true : null));
+
+  @override
+  Future<void> removeWorktree(String worktreeId, {bool force = false}) =>
+      _needs(BoxCapability.worktreesDetail, () => _session.removeWorktree(worktreeId, force: force ? true : null));
+
+  /// [call] when the box serves [capability], else refused `unsupported`.
+  Future<T> _needs<T>(String capability, Future<T> Function() call) async {
+    requireCapability(this, capability);
+    return _command(call);
+  }
+
   /// A call to the box, its failures as every link reports them. A revoked device stops the link, as a read does.
   Future<T> _command<T>(Future<T> Function() call) async {
     if (_closed) throw const LinkRefusal('closed', 'the link to this box is closed');
