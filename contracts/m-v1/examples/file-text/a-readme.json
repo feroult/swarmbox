@@ -1,0 +1,13 @@
+{
+  "server_time": "2026-11-30T09:44:10Z",
+  "seq": "e7:10460",
+  "path": "~/shop-api/README.md",
+  "name": "README.md",
+  "category": "markdown",
+  "mime": "text/markdown; charset=utf-8",
+  "size": 137,
+  "mtime": "2026-11-29T18:05:00Z",
+  "text": "# shop-api\n\nThe checkout service.\n\n## Retries\n\nPayments retry with jittered backoff, capped at 30 s.\nSee [docs/retry.md](docs/retry.md).\n",
+  "truncated": false,
+  "encoding": "utf-8"
+}
