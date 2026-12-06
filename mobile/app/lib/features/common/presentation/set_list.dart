@@ -27,6 +27,24 @@ class SetHead extends StatelessWidget {
   );
 }
 
+/// A group's footer, as a grouped list has it: what the rows above mean, mono 11/16, dim, under the group on the rows'
+/// text start (16 + 14), 8 below the group. [first] when there is no group above it (it sits under its head).
+class SetFoot extends StatelessWidget {
+  const SetFoot(this.text, {super.key, this.first = false});
+
+  final String text;
+  final bool first;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: EdgeInsets.fromLTRB(30, first ? 0 : 8, 30, 0),
+    child: Text(
+      text,
+      style: SbTheme.mono(fontSize: 11, height: 16 / 11, color: SbColors.of(context).textDim),
+    ),
+  );
+}
+
 /// `.set`: rows on one raised surface, radius 14, 16 from the sides, a hairline between rows from the text's start.
 class SetGroup extends StatelessWidget {
   const SetGroup({super.key, required this.children});

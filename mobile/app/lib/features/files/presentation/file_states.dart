@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:swarmbox_ui/swarmbox_ui.dart';
 
 import '../../../core/l10n/l10n.dart';
+import '../../../core/platform/adaptive.dart';
 import '../domain/file_doc.dart';
 
 /// While the file loads: the shape of lines of text, still (no shimmer: the reduced-motion setting and the tests'
@@ -117,11 +118,5 @@ void sayBriefly(BuildContext context, String text) => ScaffoldMessenger.maybeOf(
   ?..hideCurrentSnackBar()
   ..showSnackBar(SnackBar(content: Text(text), duration: const Duration(seconds: 2)));
 
-/// Whether [context] should take the iOS idioms (the theme's platform is iOS or macOS).
-bool looksCupertino(BuildContext context) => switch (Theme.of(context).platform) {
-  TargetPlatform.iOS || TargetPlatform.macOS => true,
-  _ => false,
-};
-
 /// The platform's share icon: the square with an arrow on iOS, the three dots joined on Android.
-IconData shareIcon(BuildContext context) => looksCupertino(context) ? Icons.ios_share_rounded : Icons.share_rounded;
+IconData shareIcon(BuildContext context) => isCupertino(context) ? Icons.ios_share_rounded : Icons.share_rounded;

@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:swarmbox_ui/swarmbox_ui.dart';
 
 import '../../../core/l10n/l10n.dart';
+import '../../../core/platform/adaptive.dart';
 import '../domain/csv_table.dart';
 import '../domain/file_doc.dart';
 
@@ -146,70 +147,61 @@ class _TableViewState extends State<TableView> {
 }
 
 /// Row [index] of [t] as a sheet: each field's name over its value, the values selectable.
-Future<void> _showRow(BuildContext context, CsvTable t, int index) => showModalBottomSheet<void>(
-  context: context,
-  showDragHandle: true,
-  isScrollControlled: true,
-  builder: (sheet) {
+Future<void> _showRow(BuildContext context, CsvTable t, int index) => showSbSheet<void>(
+  context,
+  builder: (sheet, scroll) {
     final c = SbColors.of(sheet);
     final row = t.rows[index];
-    return ConstrainedBox(
-      constraints: BoxConstraints(maxHeight: MediaQuery.sizeOf(sheet).height * 0.8),
-      child: SafeArea(
-        child: Column(
-          key: const Key('table-row-sheet'),
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Padding(
-              padding: const EdgeInsets.fromLTRB(20, 0, 20, 12),
-              child: Text(
-                sheet.l10n.viewerRowTitle(index + 1),
-                style: SbTheme.sans(fontSize: 17, height: 24 / 17, fontWeight: FontWeight.w600, color: c.text),
-              ),
+    return SingleChildScrollView(
+      key: const Key('table-row-sheet'),
+      controller: scroll,
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(20, 0, 20, 12),
+            child: Text(
+              sheet.l10n.viewerRowTitle(index + 1),
+              style: SbTheme.sans(fontSize: 17, height: 24 / 17, fontWeight: FontWeight.w600, color: c.text),
             ),
-            Flexible(
-              child: ListView(
-                shrinkWrap: true,
-                padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+          ),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+            child: Container(
+              decoration: BoxDecoration(color: c.surfaceRaised, borderRadius: BorderRadius.circular(14)),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  Container(
-                    decoration: BoxDecoration(color: c.surfaceRaised, borderRadius: BorderRadius.circular(14)),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [
-                        for (var i = 0; i < t.columns; i++) ...[
-                          if (i > 0)
-                            Padding(
-                              padding: const EdgeInsets.only(left: 14),
-                              child: Container(height: 1, color: c.separator),
-                            ),
-                          Padding(
-                            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Text(
-                                  t.header[i],
-                                  style: SbTheme.mono(fontSize: 11, height: 16 / 11, color: c.textDim),
-                                ),
-                                const SizedBox(height: 2),
-                                SelectableText(
-                                  row[i].isEmpty ? '—' : row[i],
-                                  style: SbTheme.sans(fontSize: 15, height: 22 / 15, color: c.text),
-                                ),
-                              ],
-                            ),
+                  for (var i = 0; i < t.columns; i++) ...[
+                    if (i > 0)
+                      Padding(
+                        padding: const EdgeInsets.only(left: 14),
+                        child: Container(height: 1, color: c.separator),
+                      ),
+                    Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            t.header[i],
+                            style: SbTheme.mono(fontSize: 11, height: 16 / 11, color: c.textDim),
+                          ),
+                          const SizedBox(height: 2),
+                          SelectableText(
+                            row[i].isEmpty ? '—' : row[i],
+                            style: SbTheme.sans(fontSize: 15, height: 22 / 15, color: c.text),
                           ),
                         ],
-                      ],
+                      ),
                     ),
-                  ),
+                  ],
                 ],
               ),
             ),
-          ],
-        ),
+          ),
+        ],
       ),
     );
   },

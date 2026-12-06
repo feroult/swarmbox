@@ -1,0 +1,19 @@
+[
+  ["size", 390, 844],
+  ["theme", "mocha"],
+  ["nav", "?demo#/settings"], ["wait", 1500], ["shot", "settings-mocha-en"],
+  ["click", "Autonomy, "], ["wait", 800], ["shot", "autonomy-mocha-en"],
+  ["click", "Full auto"], ["wait", 800], ["shot", "stepup-mocha-en"],
+  ["click", "Confirm", 0], ["wait", 800], ["shot", "autonomy-after-mocha-en"],
+  ["nav", "?demo&lang=pt#/settings"], ["wait", 1500], ["shot", "settings-mocha-pt"],
+  ["nav", "?demo&lang=pt#/autonomy"], ["wait", 1500], ["shot", "autonomy-mocha-pt"],
+  ["click", "Automático total"], ["wait", 800], ["shot", "stepup-mocha-pt"],
+  ["theme", "latte"],
+  ["nav", "?demo#/settings"], ["wait", 1500], ["shot", "settings-latte-en"],
+  ["nav", "?demo#/autonomy"], ["wait", 1500], ["shot", "autonomy-latte-en"],
+  ["click", "Low risk runs at once"], ["wait", 800], ["shot", "stepup-latte-en"],
+  ["nav", "?demo&lang=pt#/settings"], ["wait", 1500], ["shot", "settings-latte-pt"],
+  ["nav", "?demo&lang=pt#/autonomy"], ["wait", 1500], ["shot", "autonomy-latte-pt"],
+  ["size", 390, 1400], ["nav", "?demo#/settings"], ["wait", 1500], ["shot", "settings-latte-en-full"],
+  ["theme", "mocha"], ["nav", "?demo&lang=pt#/settings"], ["wait", 1500], ["shot", "settings-mocha-pt-full"]
+]

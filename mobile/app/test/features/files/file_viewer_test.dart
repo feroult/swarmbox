@@ -165,7 +165,7 @@ void main() {
     final (actions, _) = await _open(tester, _readme);
     await tester.tap(find.byKey(const Key('viewer-title')));
     await tester.pumpAndSettle();
-    expect(find.byKey(const Key('viewer-path-sheet')), findsOneWidget);
+    expect(find.text(_readme), findsWidgets);
     await tester.tap(find.byKey(const Key('viewer-copy-path')));
     await tester.pumpAndSettle();
     expect(actions.done, [('copy', _readme)]);

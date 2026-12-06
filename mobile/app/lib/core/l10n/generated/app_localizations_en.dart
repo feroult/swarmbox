@@ -1341,6 +1341,118 @@ class AppLocalizationsEn extends AppLocalizations {
   String get closedTabUnknown => 'A closed session';
 
   @override
+  String get sysopConfigTitle => 'Sysop autonomy';
+
+  @override
+  String get sysopConfigNote =>
+      'Kept on the box, for every device; the sysop follows it from its next goal. More autonomy asks for Face ID, a fingerprint or your confirmation first.';
+
+  @override
+  String sysopConfigRaiseTitle(String level) {
+    return 'Change the sysop to $level?';
+  }
+
+  @override
+  String get sysopConfigRaise => 'Change';
+
+  @override
+  String sysopConfigChange(String from, String to) {
+    return 'Autonomy: $from → $to';
+  }
+
+  @override
+  String get previewsTitle => 'Previews';
+
+  @override
+  String get previewsShared => 'SHARED';
+
+  @override
+  String get previewsDetected => 'DETECTED, NOT SHARED';
+
+  @override
+  String get previewsDetectedNote =>
+      'Servers listening in a repository of the box. Share one from the box to open it here.';
+
+  @override
+  String previewsState(String state) {
+    String _temp0 = intl.Intl.selectLogic(state, {
+      'up': 'Up',
+      'listening': 'Listening',
+      'down': 'Down',
+      'other': 'Unknown',
+    });
+    return '$_temp0';
+  }
+
+  @override
+  String previewsLatency(int ms) {
+    return '$ms ms';
+  }
+
+  @override
+  String get previewsWorktree => 'worktree';
+
+  @override
+  String previewsRowLabel(String name, int port, String state) {
+    return '$name, port $port, $state';
+  }
+
+  @override
+  String get previewsOpen => 'Open';
+
+  @override
+  String get previewsOpenInAnotherApp => 'Open in another app';
+
+  @override
+  String get previewsCopyLink => 'Copy link';
+
+  @override
+  String get previewsCopy => 'Copy';
+
+  @override
+  String get previewsShare => 'Share';
+
+  @override
+  String get previewsCopyCommand => 'Copy command';
+
+  @override
+  String get previewsCopied => 'Copied';
+
+  @override
+  String get previewsOpenFailed => 'Could not open this preview';
+
+  @override
+  String get previewsDownLine => 'Nothing answers on this port now. Start its server in the box again.';
+
+  @override
+  String get previewsDetectedLine => 'Not shared yet: run this in the box to open it here and through the tunnel.';
+
+  @override
+  String get previewsEmptyTitle => 'No previews yet';
+
+  @override
+  String get previewsEmptyLine =>
+      'Start a dev server in the box on 127.0.0.1, then share it with swarmbox-preview <port>. It shows up here.';
+
+  @override
+  String get previewsEmptyCommand => 'swarmbox-preview <port>';
+
+  @override
+  String get previewsFailed => 'The box did not answer: the list tries again in a few seconds.';
+
+  @override
+  String get previewsUnsupported => 'This box does not serve its previews to the app. Update the box to see them here.';
+
+  @override
+  String get previewsSettingsRow => 'Previews';
+
+  @override
+  String previewsCount(int count) {
+    String _temp0 = intl.Intl.pluralLogic(count, locale: localeName, other: '$count up', one: '1 up', zero: 'none up');
+    return '$_temp0';
+  }
+
+  @override
   String get viewerShare => 'Share';
 
   @override
