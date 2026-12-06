@@ -24,7 +24,8 @@ final class BoxHub {
 
 final boxHubProvider = Provider<BoxHub>((ref) {
   final info = ref.watch(connectionInfoProvider);
-  final caps = ref.watch(boxLinkProvider.select((l) => l?.capabilities ?? const <String>{}));
+  ref.watch(boxLinkStatusProvider); // the capabilities arrive with the box's meta, after the link
+  final caps = ref.watch(boxLinkProvider)?.capabilities ?? const <String>{};
   return BoxHub(
     boxName: info?.boxName,
     health: info?.health,
@@ -41,7 +42,7 @@ const livePreviewsEvery = Duration(seconds: 10);
 /// screen. Nothing on a box without previews; a failed read keeps the last count.
 final livePreviewCountProvider = StreamProvider.autoDispose<int>((ref) {
   final link = ref.watch(boxLinkProvider);
-  if (link == null || !link.capabilities.contains(BoxCapability.previews)) return const Stream.empty();
+  if (link == null || !ref.watch(boxHubProvider.select((h) => h.previews))) return const Stream.empty();
   final out = StreamController<int>();
   Future<void> read() async {
     try {
@@ -64,7 +65,7 @@ final livePreviewCountProvider = StreamProvider.autoDispose<int>((ref) {
 /// What the agents spent in the last 24 hours, in US dollars; null on a box without usage.
 final todaySpendProvider = FutureProvider.autoDispose<double?>((ref) async {
   final link = ref.watch(boxLinkProvider);
-  if (link == null || !link.capabilities.contains(BoxCapability.usage)) return null;
+  if (link == null || !ref.watch(boxHubProvider.select((h) => h.usage))) return null;
   final report = await link.usage(period: UsagePeriod.day);
   return report.total.cost;
 });

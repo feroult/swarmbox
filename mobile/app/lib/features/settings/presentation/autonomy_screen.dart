@@ -113,8 +113,8 @@ class _AutonomyScreenState extends ConsumerState<AutonomyScreen> {
     }
   }
 
-  /// The confirm before more autonomy: an adaptive dialog (the platform's alert), with what the new level means.
-  Future<bool> _confirmRaise(AutonomyLevel to) async {
+  /// The confirm before more autonomy: the platform's alert (adaptive showConfirm), with what the new level means.
+  Future<bool> _confirmRaise(AutonomyLevel to) {
     final l10n = context.l10n;
     return showConfirm(
       context,
@@ -122,6 +122,7 @@ class _AutonomyScreenState extends ConsumerState<AutonomyScreen> {
       title: l10n.sysopConfigRaiseTitle(l10n.autonomyName(to.name)),
       body: l10n.autonomyMeaning(to.name),
       confirmLabel: l10n.sysopConfigRaise,
+      cancelLabel: l10n.cancel,
       confirmKey: const Key('autonomy-raise-confirm'),
       cancelKey: const Key('autonomy-raise-cancel'),
     );

@@ -46,6 +46,7 @@ void main() {
         else if (demo)
           boxLinkProvider.overrideWith((ref) {
             final link = DemoLink(beat: const Duration(seconds: 2));
+            if (query['demo'] == 'empty') link.box.hasPreviews = false; // `?demo=empty`: the empty states
             ref.onDispose(link.close);
             return link;
           }),
