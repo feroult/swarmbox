@@ -18,7 +18,8 @@
 //                               the app's adaptive pieces (dialogs, sheets, page transitions, scroll) take that look
 //                               Each of these reloads the page's URL, and a screen opened by a tap is often not in it (the
 //                               router's push): set them first, or `nav` to a deep link after them.
-//   ["size",w,h]                the viewport in CSS pixels (a 2× phone screen)
+//   ["size",w,h,dpr?]           the viewport in CSS pixels (a 2× phone screen; dpr 3 for a 3× one, as the store's
+//                               iPhone sizes)
 //   ["shot","name"]             <outDir>/<name>.png
 //   ["click","label",nth?]      a tap on the element whose semantics label contains "label" (case ignored; the
 //                               shortest match first, nth picks another; "=label" matches the whole label only;
@@ -186,9 +187,10 @@ async function evaluate(expression) {
 // ---- The page.
 let width = 390;
 let height = 844;
+let scale = 2;
 const params = {}; // theme, family, textScale, platform: added to every URL opened
 const metrics = () =>
-  send('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 2, mobile: width < 900 });
+  send('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: scale, mobile: width < 900 });
 
 function withParams(url) {
   const u = new URL(url, base);
@@ -412,9 +414,10 @@ async function step(s, prefix) {
       return sleep(1200);
     }
     case 'size':
-      if (!(a > 0 && b > 0)) throw new StepError('size: [w, h] in CSS pixels');
+      if (!(a > 0 && b > 0)) throw new StepError('size: [w, h, dpr?] in CSS pixels');
       width = a;
       height = b;
+      scale = s[3] > 0 ? s[3] : 2;
       await metrics();
       return sleep(800);
     case 'shot': {

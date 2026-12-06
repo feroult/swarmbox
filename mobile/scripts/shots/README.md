@@ -10,6 +10,9 @@ was heading to. Run it from `mobile/`, where the stack loads Flutter.
   `SB_SHOTS_SIZES=844x390,1366x1024` walks those sizes instead.
 - `states.json`: home, the Lens, Previews and Usage in `?demo=empty|offline|loading|states`, as iOS Mocha and Android
   Latte.
+- `store.json`: the store's screenshot sets (iPhone 6.9" and 6.5", iPad 13", an Android phone and 10" tablet; five
+  screens each, in en and pt-BR, Mocha and Latte), at the stores' exact pixel sizes, with `?store` so no demo capsule
+  shows. 100 PNGs named `<device>-<lang>-<theme>-<n>-<screen>.png`.
 - The other files here are what one task used for its screenshots. Copy one to start a new file.
 
 `SB_SHOTS=1 sh scripts/check.sh` plays `walk` and `states.json` after the usual checks, on a fresh build. **Run it
@@ -37,9 +40,10 @@ The identifiers in use:
 - Screens: `home`, `lens`, `terminal`, `sysop-chat`, `settings`, `settings-theme`, `language`, `autonomy`, `connection`,
   `box-hub`, `box-setting`, `previews`, `usage`, `usage-breakdown`, `browse`, `file-viewer`, `worktree`,
   `worktree-diff`, `welcome`, `connect`, `not-found` and the `admin-*` screens.
-- Sheets: `inbox-sheet`, `new-session-sheet`, `agent-actions-sheet`. On a tablet the agent actions are a menu: check
-  an item instead (`#agent-action.<action>`), which both show.
-- Controls: `home.inbox`, `home.new-session`, `lens.actions`, `agent-action.<action>`, `welcome.skip`,
+- Sheets: `inbox-sheet`, `new-session-sheet`, `agent-actions-sheet`, `demo-story-end-sheet` (its button
+  `demo-story.connect`). On a tablet the agent actions are a menu: check an item instead (`#agent-action.<action>`),
+  which both show.
+- Controls: `home.inbox`, `home.new-session`, `lens.actions`, `agent-action.<action>`, `welcome.skip`, `connect.try-demo`,
   `connect.with-code`, `connect.pair`.
 
 An identifier is also what UI automation finds on a device (an accessibility identifier on iOS, a resource id on
@@ -58,7 +62,7 @@ When the first step is not a `nav`, the page opens at `?demo` first.
 | `["family","nord"]` | A theme family (`catppuccin`, `purple-glow`, `tokyo-night`, `nord`, `rose-pine`; `null` for the box's). Reloads. |
 | `["textScale",2]` | Text at 2× from now on (`1` for the platform's). Reloads. |
 | `["platform","ios"]` | `ios`, `android` or `null` from now on, so dialogs, sheets and transitions take that look. Reloads. |
-| `["size",390,844]` | The viewport in CSS pixels (at 2×). |
+| `["size",390,844]` | The viewport in CSS pixels (at 2×; `["size",440,956,3]` at 3×). |
 | `["shot","name"]` | Writes `<outDir>/<name>.png`. |
 | `["screen","lens"]` | Fails unless `ScreenAnchor('lens')` is on screen within 4 s. |
 | `["dismiss","inbox-sheet"]` | Closes the sheet with a tap on its scrim, again until its anchor is gone. Fails after three tries. |

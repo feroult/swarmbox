@@ -847,6 +847,14 @@ class FakeBox {
       EventData.worktreeRemoved(WorktreeRef(worktreeId: worktreeId)),
       origin: const EventOrigin(source: OriginSource.app, deviceId: 'd_demo'),
     );
+    // A tab still on its branch keeps seeing it, landed; [clean] removes it and closes those tabs too.
+    _landed.add(worktreeId);
+    if (clean ?? false) {
+      _removedWorktrees.add(worktreeId);
+      for (final a in [..._snapshot.agents.where((a) => a.folderId == w.folderId)]) {
+        if (a.worktree?.branch == w.branch) closeTab(a.agentId);
+      }
+    }
     return MergeWorktreeResult(serverTime: _clock(), seq: _snapshot.headSeq, ok: true, merged: true, conflict: false);
   }
 

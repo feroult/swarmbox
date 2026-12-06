@@ -35,6 +35,7 @@ abstract final class ScreenIds {
   static const browse = 'browse';
   static const connect = 'connect';
   static const connection = 'connection';
+  static const demoStoryEndSheet = 'demo-story-end-sheet';
   static const fileViewer = 'file-viewer';
   static const home = 'home';
   static const inboxSheet = 'inbox-sheet';

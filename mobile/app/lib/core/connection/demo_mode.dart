@@ -9,10 +9,11 @@ final demoModeProvider = NotifierProvider<DemoSwitch, bool>(DemoSwitch.new);
 /// The demo mode at start: true with `?demo` or `SB_DEMO` (main.dart).
 final initialDemoProvider = Provider<bool>((_) => false);
 
-/// Makes the demo box when the demo starts: alive, on a beat (main.dart passes the `?demo=empty|states` variants).
+/// Makes the demo box when the demo starts: by default the story a store reviewer can follow (Connect's "Try the
+/// demo box", M80), on a beat; main.dart passes what `?demo=<mode>` names instead.
 final demoLinkFactoryProvider = Provider<DemoLink Function()>(
   (_) =>
-      () => DemoLink(beat: const Duration(seconds: 2)),
+      () => DemoLink.story(beat: const Duration(seconds: 2)),
 );
 
 /// The demo on or off (which demo box it is, `DemoMode`, is the factory's: demo_link.dart).
