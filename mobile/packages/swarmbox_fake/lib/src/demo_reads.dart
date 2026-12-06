@@ -146,7 +146,7 @@ final class _DemoWorktree {
 
   int get ahead => live?.ahead ?? story.commits.length + (_box._mergeCommits[id] ?? 0);
   int get behind => _box._synced[id] ?? story.behind;
-  int get uncommitted => live?.uncommitted ?? story.uncommitted;
+  int get uncommitted => _box._committedUncommitted[id] ?? live?.uncommitted ?? story.uncommitted;
   bool get canMerge => live != null ? live!.canMerge && live!.conflicts == 0 : story.conflictFiles.isEmpty;
 }
 
