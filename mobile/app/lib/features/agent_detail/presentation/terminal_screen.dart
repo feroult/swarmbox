@@ -191,9 +191,9 @@ class _TerminalScreenState extends ConsumerState<TerminalScreen> {
     final lens = ref.watch(lensProvider(widget.agentId));
     final unable = ref.watch(unableProvider);
     final l10n = context.l10n;
-    // The terminal is Mocha in both themes, as in the Studio: the whole screen with it.
+    // The terminal follows the flavour (its palette is the theme's SbTermPalette): the whole screen with it.
     return Theme(
-      data: SbTheme.dark(),
+      data: Theme.of(context),
       child: Builder(
         builder: (context) {
           final c = SbColors.of(context);
@@ -430,7 +430,7 @@ class _Screen extends ConsumerWidget {
     final l10n = context.l10n;
     final screen = ref.watch(screenProvider(agentId));
     final scale = MediaQuery.textScalerOf(context);
-    const palette = mochaTermPalette;
+    final palette = SbTermPalette.of(context);
     final style = SbTheme.mono(fontSize: _fontSize, height: _lineHeight / _fontSize, color: palette.fg);
     return LayoutBuilder(
       builder: (context, box) {
