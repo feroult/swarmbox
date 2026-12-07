@@ -1103,8 +1103,7 @@ const runSaid = (turn) => String(turn.reply || '').split('\n').map(unmark)
 const runWords = (turn) => String(turn.reply || '').split('\n').map(unmark)
   .filter(Boolean).join(' ');
 
-// what a run with news said under its row: what it told the user with notify, else its reply (first line; all of it when opened)
-const newsSaid = (turn) => runSaid(turn) || runSaid({ reply: notifyText(turn) });
+// what a run with news said under its row, all of it as one paragraph: its reply, else what it told the user with notify
 const newsWords = (turn) => runWords(turn) || runWords({ reply: notifyText(turn) });
 
 // what a run says in a row's list: its words; a run the brain ended quiet "no change"; one that ended with no words "done"
@@ -1127,53 +1126,74 @@ function rowSummary(done) {
   return { nums, said: { text: t('sysop.runs_no_change'), cls: 'run-said is-count' }, news: [] };
 }
 
-// A run with news under its row's line: its time and its words on one line; a tap (or Enter) shows all its words
+// A run with news under its row's line (G71): its whole sentence at the chat's reading size, wrapping, its time last and dim as every run
+// line has it. Past 3 lines it is clamped with "more", which shows the rest ("less" clamps it again). Whether it is clamped is measured
+// (a ResizeObserver, so a narrower panel measures again) and kept by run, so a redraw draws the same class and morph keeps the node.
+const clampedNews = new Set();
+let newsSizer = null;
+function measureNews(sub) {
+  const words = sub.querySelector('.run-sub-text');
+  if (!words || sub.classList.contains('is-full')) return;
+  const over = words.scrollHeight > words.clientHeight + 1;
+  const key = `news-${sub.dataset.gid}`;
+  if (over) clampedNews.add(key);
+  else clampedNews.delete(key);
+  sub.classList.toggle('is-clamped', over);
+}
+function watchNews(sub) {
+  if (typeof ResizeObserver !== 'function') return;
+  if (!newsSizer) newsSizer = new ResizeObserver((seen) => { for (const e of seen) { const sub = e.target.closest('.run-sub'); if (sub) measureNews(sub); } });
+  const words = sub.querySelector('.run-sub-text');
+  if (words) newsSizer.observe(words);
+}
 function renderNewsLine(turn) {
   const key = `news-${turn.id}`;
   const open = openRuns.has(key);
   const li = document.createElement('li');
   li.dataset.gid = turn.id || '';
-  const btn = document.createElement('button');
-  btn.type = 'button';
-  btn.className = `run-sub${open ? ' is-full' : ''}`;
-  btn.dataset.focus = key;
-  btn.dataset.short = newsSaid(turn);
-  btn.dataset.full = newsWords(turn);
-  btn.setAttribute('aria-expanded', String(open));
-  // it reads all it needs from the DOM: a row kept across redraws (morph) keeps the listener of its first drawing
-  btn.addEventListener('click', () => toggleNewsLine(btn));
-  const at = document.createElement('span');
-  at.className = 'run-sub-at';
-  at.textContent = fmtClock(turn.started);
-  const words = document.createElement('span');
-  words.className = 'run-sub-text';
-  words.appendChild(linkTabs(open ? btn.dataset.full : btn.dataset.short));
+  const sub = document.createElement('div');
+  sub.className = `run-sub${open ? ' is-full' : ''}${open || clampedNews.has(key) ? ' is-clamped' : ''}`;
+  sub.dataset.gid = turn.id || '';
   if (notified(turn)) {
-    // a run that notified the user: the bell of a notification, in the colour of news that came to them
+    // a run that notified the user: the bell of a notification in the row's glyph column, in the colour of news that came to them
     const bell = document.createElement('span');
     bell.className = 'run-sub-bell';
     bell.setAttribute('aria-hidden', 'true');
     bell.innerHTML = ICO_BELL_SVG;
-    btn.classList.add('is-notified');
-    btn.append(bell);
+    sub.classList.add('is-notified');
+    sub.append(bell);
   }
-  btn.append(at, words);
-  li.appendChild(btn);
+  const words = document.createElement('span');
+  words.className = 'run-sub-text';
+  words.appendChild(linkTabs(newsWords(turn)));
+  const at = document.createElement('span');
+  at.className = 'run-sub-at';
+  at.textContent = fmtClock(turn.started);
+  // "more" is drawn always and shown only on a clamped sentence: a redraw never adds or takes a node away
+  const more = document.createElement('button');
+  more.type = 'button';
+  more.className = 'run-sub-more';
+  more.dataset.focus = key;
+  more.textContent = t(open ? 'sysop.news_less' : 'sysop.news_more');
+  more.setAttribute('aria-expanded', String(open));
+  // it reads all it needs from the DOM: a row kept across redraws (morph) keeps the listener of its first drawing
+  more.addEventListener('click', () => toggleNewsLine(more));
+  sub.append(words, at, more);
+  li.appendChild(sub);
+  watchNews(sub);
   return li;
 }
 
-function toggleNewsLine(btn) {
-  const words = btn.querySelector('.run-sub-text');
-  const li = btn.parentNode;
-  if (!words || !li) return;
-  const now = !btn.classList.contains('is-full');
-  btn.classList.toggle('is-full', now);
-  btn.setAttribute('aria-expanded', String(now));
-  words.textContent = '';
-  words.appendChild(linkTabs(now ? btn.dataset.full : btn.dataset.short));
-  const key = `news-${li.dataset.gid}`;
+function toggleNewsLine(more) {
+  const sub = more.closest('.run-sub');
+  if (!sub) return;
+  const now = !sub.classList.contains('is-full');
+  sub.classList.toggle('is-full', now);
+  more.setAttribute('aria-expanded', String(now));
+  more.textContent = t(now ? 'sysop.news_less' : 'sysop.news_more');
+  const key = `news-${sub.dataset.gid}`;
   if (now) openRuns.add(key);
-  else openRuns.delete(key);
+  else { openRuns.delete(key); measureNews(sub); }
 }
 
 function runStopButton(run) {
@@ -1304,8 +1324,9 @@ export function renderRunRow(row, member = false) {
         if (!fresh || !el.parentNode) return;
         const now = renderRunRow(fresh, member);
         el.replaceWith(now);
-        const sub = now.querySelector('.run-sub');
-        if (sub) sub.focus({ preventScroll: true });
+        // the focus goes to the news list, now from its first one (a sentence is not a control; its "more" is shown only when clamped)
+        const list = now.querySelector('.run-subs');
+        if (list) { list.tabIndex = -1; list.focus({ preventScroll: true }); }
       });
       li.appendChild(more);
       subs.appendChild(li);
