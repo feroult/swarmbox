@@ -41,6 +41,7 @@ from . import sentinel as sentinelmod
 MAX_GOAL_TEXT = 4000
 KEEP_GOALS = 50
 RECENT_CALLS = 12
+INTERIM_KEEP, INTERIM_MAX = 12, 1200   # the free text a goal wrote before its reply, kept in its state for the panel's fold
 HOUSEKEEPING = 60.0
 SESSION_IDLE_TTL = 900.0   # seconds an idle non-default resident brain stays alive before hibernating (resumes via --resume)
 RETRY_WRITES = 2.0       # seconds between two tries to write the end of a goal that the disk refused
@@ -108,12 +109,30 @@ def sanitize(s, default):
     return s or default
 
 
+def interim_texts(events):
+    """The free text blocks of a goal's events before its `done`, as [{t, text}]: what the brain wrote between tool calls. The panel
+    folds them with the steps under the reply, the same after a reload; text after `done` (a restatement) is not kept."""
+    out = []
+    for ev in events:
+        if not isinstance(ev, dict):
+            continue
+        typ = ev.get("type")
+        if typ == "done" or (typ == "call" and ev.get("fn") == "done"):
+            break
+        if typ == "text":
+            text = str(ev.get("text") or "").strip()
+            if text:
+                out.append({"t": ev.get("t"), "text": text[:INTERIM_MAX]})
+    return out[-INTERIM_KEEP:]
+
+
 class Goal:
     def __init__(self, gid, source, text, clock=time.time, client_id=None, session="default"):
         self.id, self.source, self.text, self.client_id = gid, source, text, client_id
         self.session = session or "default"
         self.state, self.created, self.started, self.ended = "queued", clock(), None, None
         self.say, self.calls, self.pending = [], [], None
+        self.texts = []              # free text written between tool calls, before done (interim_texts): folded under the reply
         self.summary, self.error, self.note, self.steps = "", "", "", 0
         self.quiet = False           # a timer run that ended with done(quiet: true): nothing new, no reply in the chat
         self.error_code = ""         # one of ERROR_CODES when the failure has one
@@ -125,7 +144,7 @@ class Goal:
 
     def as_dict(self):
         return {"id": self.id, "source": self.source, "client_id": self.client_id, "session": self.session, "text": self.text, "state": self.state, "created": self.created,
-                "started": self.started, "ended": self.ended, "say": self.say, "calls": self.calls, "pending": self.pending, "summary": self.summary,
+                "started": self.started, "ended": self.ended, "say": self.say, "texts": self.texts, "calls": self.calls, "pending": self.pending, "summary": self.summary,
                 "error": self.error, "error_code": self.error_code, "note": self.note, "steps": self.steps, "brain": self.brain, "automation": self.automation, "quiet": self.quiet, **self.auto}
 
 
@@ -1510,6 +1529,7 @@ class Service:
     def refresh_final(self, goal):
         gdir = self.paths.goal_dir(goal.id)
         goal.say = [{"t": x.get("t"), "text": x.get("text")} for x in ipc.read_jsonl(os.path.join(gdir, "say.jsonl"))][-20:]
+        goal.texts = interim_texts(ipc.read_jsonl(os.path.join(gdir, "events.jsonl")))
         calls = ipc.read_jsonl(os.path.join(gdir, "calls.jsonl"))
         goal.steps = sum(1 for c in calls if c.get("tool") not in FREE_TOOLS)
         goal.calls = calls[-RECENT_CALLS:]

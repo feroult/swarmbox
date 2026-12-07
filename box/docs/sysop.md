@@ -27,7 +27,7 @@ brain -> tool calls (MCP) -> host policy -> swarmbox-tabs -> herdr-core tab   th
 | `wait` | waits some seconds, or until a text shows on a tab |
 | `tab` | unified tab & parked-session lifecycle (`action`: `open` with `agent`/`repo`/`cwd`/`name`/`worktree`, `focus`, `rename`, `close`, or `wake` a parked session); `open`/`wake` are low risk, `close` is high risk. Only the user moves their view: `open` and `wake` open the tab in the background (the active tab stays), and `focus` is refused (`focus_refused`) unless the user typed the goal (a `schedule`, `trigger` or `cli` goal never moves the view) |
 | `worktree` | `action`: `status` (read-only), `merge` (medium), or `remove` (high) — `target` accepts either a live tab or a `pending_worktrees` id/branch/path |
-| `say` | shows a message to you in the panel; it does not count as a step |
+| `say` | one line before a step that keeps you waiting more than about 20 s; while the goal runs it is the turn's live line, then a row of its steps fold; it does not count as a step |
 | `answer` | only in a schedule or trigger run: the reply to a message you wrote during the run (its goal id comes with the message), shown in your own turn; free, like `say` |
 | `done` | ends the goal with the reply: one or two sentences for an action, a few `- ` lines for a question about the box (at most 1200 characters; a longer one is sent back once to be written again) |
 | `schedule` | a goal of the sysop later, kept by the host: `cron` (five fields), `every` (`10m`, `2h`) or once `at` (`14:10`, `in 20m`); `list`, `cancel`, `pause`, `resume` (below) |
@@ -182,7 +182,7 @@ takes that agent's; any other program is read as text, with no session. Every go
   the sandbox, and it never sees the brain's login.
 - **one live log per goal**, `events.jsonl` (`events.py`): the brain's output through its adapter, the MCP server's events (each call carries
   the CLI's tool-use id), the states, with a growing `seq`. The Web Studio tails it (inotify) and shows the running goal as it happens: what the
-  model chose and typed, what waits for you, the text of a `say` or of the reply while it is written.
+  model chose and typed, what waits for you, the newest `say` or free text as the live line, and the reply while it is written.
 - After a **Stop** the next goal of the session starts with the host's list of the calls that did run (a stopped CLI can record one that ran as
   refused).
 - The brain's command, when it is an addon's shim (install on first use), is resolved by the service to the real program first
@@ -346,7 +346,9 @@ nothing: it never feeds the brain, an approval or an automation.
 
 The panel is the Sysop panel of the Herdr Web Studio (the web terminal) and of the terminal cockpit (`swarmbox attach`), both drawn from the
 same files of the service (`state.py`, `actions.py`). It shows the conversation of the last 12 hours, what the brain did and said under each
-goal (`Sysop · ▸ N actions`, the steps fold), and, when an action waits for you, a confirmation card in the conversation with the whole text
+goal (`Sysop · ▸ N steps`, the steps fold: its actions, its `say` notes and the free text it wrote between them, in order; the reply is the
+only paragraph, and a note the reply repeats is left out; the service keeps that free text in the goal's `state.json` as `texts`, so a
+reload shows the same turn), and, when an action waits for you, a confirmation card in the conversation with the whole text
 of the action and **Allow** and **Cancel**. **New** starts a new conversation (`POST /api/sysop/new`): the panel and the brain forget the goals
 before it.
 

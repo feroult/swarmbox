@@ -539,18 +539,6 @@ const liveGoals = new Map();     // gid -> the reducer's state of that goal
 const lastTurns = new Map();     // gid -> the snapshot's turn (prompt, started) for a redraw between snapshots
 const liveActs = new Map();      // gid -> the last step of its live events ({fn, args}): the phone capsule names its target
 const liveUnlisted = new Set();   // live gids the last snapshot's turns did not list (dropped if the next one does not either)
-// gid -> what the page showed of a goal when it ended ({notes, reply}): its finished turn keeps the interim notes the snapshot does not
-// have, so nothing shown goes away when the goal ends (the last few goals only; a reload draws the snapshot's turn)
-const liveEnded = new Map();
-const LIVE_ENDED_MAX = 20;
-const normText = (s) => String(s || '').replace(/\s+/g, ' ').trim().toLowerCase();
-function keepEnded(gid, g) {
-  Live.showAll(g);
-  const p = Live.parts(g);
-  liveEnded.delete(gid);
-  liveEnded.set(gid, { notes: p.notes.map((n) => ({ text: n.text, streaming: false, interim: Boolean(n.interim) })), reply: p.reply ? p.reply.text : '' });
-  while (liveEnded.size > LIVE_ENDED_MAX) liveEnded.delete(liveEnded.keys().next().value);
-}
 // how many goals the live maps hold (test_long_session.py: they follow the running goals)
 export const liveMemory = () => ({ goals: liveGoals.size, acts: liveActs.size });
 const liveTurnParts = (g, turn) => Live.parts(g, liveActionOf(turn));
@@ -635,13 +623,6 @@ export function redrawLiveTurn(gid) {
     const elapsed = turn.started ? Math.max(0, Math.floor((Date.now() - turn.started) / 1000)) : 0;
     setStripText(stripWord(liveLine(g, turn)), elapsed);
   }
-}
-
-function streamCursor() {
-  const cur = document.createElement('span');
-  cur.className = 'turn-stream-cursor';
-  cur.setAttribute('aria-hidden', 'true');
-  return cur;
 }
 
 // the phone's strip by the Stop button: only the state and the time (what it does is the last line of the turn, right above it).
@@ -1018,8 +999,9 @@ export function renderTurn(turn) {
   const lg = turn.running ? liveGoals.get(turn.id) : null;
   const live = lg ? liveTurnParts(lg, turn) : null;
   const acts = live ? live.acts : (Array.isArray(turn.actions) ? turn.actions : []);
+  const notes = live ? live.notes : turnAsides(turn);
   let list = null;
-  if (acts.length) {
+  if (acts.length || notes.length) {
     const failed = acts.filter((a) => !a.ok).length;
     // a step that failed is shown, with why: the list opens by itself, unless the user closed it
     const open = openTurnActions.has(turn.id) || (failed > 0 && !closedTurnActions.has(turn.id));
@@ -1028,11 +1010,14 @@ export function renderTurn(turn) {
     tog.className = 'turn-acts-toggle';
     tog.dataset.focus = 'acts';
     tog.setAttribute('aria-expanded', String(open));
-    tog.textContent = `${open ? '▾' : '▸'} ${t('sysop.acts_count', { n: acts.length })}${failed ? ` · ${t('sysop.n_failed', { n: failed })}` : ''}`;
+    tog.textContent = `${open ? '▾' : '▸'} ${t('sysop.steps_count', { n: acts.length + notes.length })}${failed ? ` · ${t('sysop.n_failed', { n: failed })}` : ''}`;
     list = document.createElement('ol');
     list.className = 'turn-acts';
     list.hidden = !open;
-    acts.forEach((a, i) => list.appendChild(renderActRow(turn.id, i, a)));
+    // the steps and the notes in the order they began; a step keeps its index (its open result is keyed by it)
+    const rows = acts.map((a, i) => ({ at: Number(live ? a.at : a.ts) || 0, row: () => renderActRow(turn.id, i, a) }))
+      .concat(notes.map((n) => ({ at: Number(live ? n.at : n.ts) || 0, row: () => renderNoteRow(n) })));
+    rows.sort((x, y) => x.at - y.at).forEach((r) => list.appendChild(r.row()));
     tog.addEventListener('click', () => {
       const now = list.hidden;
       list.hidden = !now;
@@ -1048,21 +1033,6 @@ export function renderTurn(turn) {
   said.appendChild(head);
   if (list) said.appendChild(list);
 
-  const ended = !turn.running && liveEnded.get(turn.id);
-  const keptNotes = ended && turn.state === 'done' && normText(ended.reply) === normText(turn.reply) ? ended.notes : null;
-  const noteList = live ? live.notes : (keptNotes || (Array.isArray(turn.notes) ? turn.notes : []).map((n) => ({ text: String(n), streaming: false })));
-  for (let ni = 0; ni < noteList.length; ni++) {
-    const n = noteList[ni];
-    // a free text the sysop wrote before its reply: drawn as the reply was (same size, same Markdown), only dimmed, so it does not move
-    const note = n.interim ? renderReplyText(n.text) : document.createElement('div');
-    note.className = n.interim ? 'turn-reply turn-interim' : 'turn-note';
-    if (!n.interim) note.appendChild(linkTabs(n.text));
-    if (n.streaming) {
-      note.dataset.state = 'streaming';
-      note.appendChild(streamCursor());
-    }
-    said.appendChild(note);
-  }
   const reply = turn.running ? (live && live.reply && live.reply.text ? live.reply : null) : (turn.reply ? { text: goalErrorText(turn.error_code, turn.reply, turn.source), streaming: false } : null);
   if (reply) {
     const rep = renderReplyText(reply.text, reply.streaming);
@@ -1072,6 +1042,29 @@ export function renderTurn(turn) {
   said.appendChild(renderTurnFoot(turn, live));
   el.appendChild(said);
   return el;
+}
+
+// What a finished turn wrote before its reply (its says and the free text between its tool calls), from the snapshot: the same after
+// a reload. A turn written before `asides` existed has only its say notes, without a time (they go after its steps).
+function turnAsides(turn) {
+  if (Array.isArray(turn.asides)) return turn.asides.filter((n) => n && n.text);
+  return (Array.isArray(turn.notes) ? turn.notes : []).filter(Boolean).map((n) => ({ kind: 'say', text: String(n), ts: Number.MAX_SAFE_INTEGER }));
+}
+
+// A note in the fold: what the sysop wrote while it worked, dim, beside its steps; never a paragraph of the reply
+function renderNoteRow(n) {
+  const li = document.createElement('li');
+  li.className = 'note';
+  li.dataset.kind = n.kind || 'say';
+  const mark = document.createElement('span');
+  mark.className = 'turn-act-mark';
+  mark.setAttribute('aria-hidden', 'true');
+  mark.textContent = '›';
+  const words = document.createElement('span');
+  words.className = 'turn-note-words';
+  words.appendChild(linkTabs(n.text));
+  li.append(mark, words);
+  return li;
 }
 
 // A failed goal's words: the translation of its error_code (sysop.goal_err_<code>) when the code is known, else the sysop's own sentence.
@@ -1169,7 +1162,6 @@ export function renderSysopFeed(sysop, panel = sysopPanelState(sysop, null)) {
     const listed = (turns || []).some((t) => t.id === gid);
     const gone = listed ? !runningIds.has(gid) : Boolean(turns) && liveUnlisted.has(gid);
     if (gone) {
-      if (listed) keepEnded(gid, liveGoals.get(gid));
       liveGoals.delete(gid);
       liveActs.delete(gid);
       liveUnlisted.delete(gid);
