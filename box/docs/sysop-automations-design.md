@@ -35,8 +35,13 @@ creates one), the CLI and the Web Studio (you pause, resume or cancel one), the 
  "created": t, "goal": "the goal that created it", "source": "its source",
  "cron": "*/10 * * * *" | "every": 600 | "at": t,                       (schedule)
  "tab": "t8y", "label": "2:api", "when": "blocked" | "idle" | "working" | "done" | "text" | "gone", "text": "regex", "cooldown": 300,   (trigger)
- "expires": t, "max_runs": n | 0, "runs": n, "last": t, "next": t}
+ "expires": t, "max_runs": n | 0, "runs": n, "last": t, "next": t,
+ "history": [{"run": 4, "goal": "a3-s-...", "t": t, "state": "done" | "failed" | "stopped", "quiet": true | false, "summary": "one line"}]}
 ```
+
+`history` holds the outcome of the last 50 runs (each summary cut to 200 characters), written by the service when a run's goal ends. What a
+run found is read there, not only in the chat: the `list` action of the tools and `swarmbox-sysop automations` add `last: run 4 quiet: ...`
+under each automation, and the Web Studio's automations carry the last one as `last_run`.
 
 ### 2.2 The tools
 
@@ -76,6 +81,12 @@ of the audit), so nothing has to read the frame: `automation` (the id), `automat
 Studio's snapshot passes them on per turn (times in ms), with `auto_head` (the frame's text) kept for goals written before these fields.
 In the conversation the next goals are given (history.py), a run is the sysop's own automation, never the user's words:
 `your schedule "Test loop" ran (run 4). Its prompt (yours): "..."`.
+
+**A quiet end.** A run that finds nothing new ends with `done(summary, quiet: true)` and one short line (the source notes of `schedule` and
+`trigger` tell the brain so). `quiet` is taken only in a goal an automation started: in a goal the user typed it is refused with the reason
+(a user's question always gets an answer), and the brain calls `done` again without it. The goal keeps `quiet` (`done.json`, `state.json`,
+the final `state` event, the audit) and its history line says so; the Web Studio's snapshot marks the turn `quiet` so the chat can show it
+as a line instead of a reply.
 
 An automation whose time passed, whose runs are done or whose tab is gone (a trigger) ends with the reason.
 

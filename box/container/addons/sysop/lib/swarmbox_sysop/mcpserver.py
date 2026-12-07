@@ -9,7 +9,7 @@ Tools (tab is the `tab` of list_tabs, a herdr terminal address such as t3; the l
   input(tab?, text)              type text without Enter; {Esc} {C-c} {Enter} {Up}... are keys; answers with the settled screen
   wait(tab?, seconds?, until?)   wait up to 30 s (or until the text `until` is on the screen) and answer with the screen
   say(text)                      show the user a short message in the panel
-  done(summary)                  end the goal; the first done ends it (later calls are refused)
+  done(summary, quiet?)          end the goal (quiet: a timer run with nothing new); the first done ends it (later calls are refused)
 
 Rules of the server (docs: policy.py, ipc.py):
   * run and input are rated by the host BEFORE they are typed (policy.py): blocked, refused outright; or shown in the panel with a countdown
@@ -290,7 +290,9 @@ class Server:
                           "target": ("string", "live tab id/name OR pending worktree id/branch/path; default: active tab"),
                           "clean": ("boolean", "for merge: true to also close the tab and remove the worktree and branch after merging")}),
             "say": (self.t_say, "Send a brief progress update to the user in their language during multi-step tasks (free, does not count as a step). Call before waiting or after key milestones (e.g. checking agents, merging a worktree, running tests, or hitting an error) so the user can follow along.", {"text": ("string!", "the progress note")}),
-            "done": (self.t_done, "Finish the goal and send the final reply to the user (under 1200 characters, in the user's language; concise bullets allowed for multi-tab status). The last call of the turn: write nothing after it.", {"summary": ("string!", "final reply to the user")}),
+            "done": (self.t_done, "Finish the goal and send the final reply to the user (under 1200 characters, in the user's language; concise bullets allowed for multi-tab status). The last call of the turn: write nothing after it.", {"summary": ("string!", "final reply to the user"),
+                      "quiet": ("boolean", "only in a goal one of your schedules or triggers started: true when this run found nothing new, "
+                                "with a one-line summary (the run is recorded, no reply is shown in the chat)")}),
             "schedule": (self.t_schedule, "Run a goal of yours later, kept by the host across goals and restarts (like a cron job of the sysop). action create: "
                                           "prompt plus exactly one of cron (five fields, local time: '*/10 * * * *'), every ('10m', '2h', at least 1m) or at "
                                           "('14:10', '2026-11-27 14:10', 'in 20m', once); expires (default 7d, at most 30d), max_runs (0: no limit). "
@@ -779,13 +781,17 @@ class Server:
 
     def t_done(self, args):
         summary = self.arg(args, "summary", "string", True)[:MAX_RESULT]
+        quiet = bool(self.arg(args, "quiet", "boolean"))
+        if quiet and not self.automated():
+            raise ToolError("error: quiet is only for a run of your schedules or triggers; this goal came from the user (%s), who always gets "
+                            "an answer: call done again without quiet" % self.ctx.source)
         if len(summary) > DONE_MAX and not self.done_refused:
             self.done_refused = True       # once: the brain summarizes again (a cut sentence is worse), and the next one is taken as it is
             raise ToolError("the summary has %d characters, at most %d: call done again with a shorter, concise reply (no raw command output)" % (len(summary), DONE_MAX))
         summary = summary[:DONE_MAX] if len(summary) > DONE_MAX else summary
         self.finished = True
-        ipc.write_json(os.path.join(self.ctx.goal_dir, "done.json"), {"t": self.clock(), "summary": summary})
-        self.emit("done", summary=summary)
+        ipc.write_json(os.path.join(self.ctx.goal_dir, "done.json"), {"t": self.clock(), "summary": summary, **({"quiet": True} if quiet else {})})
+        self.emit("done", summary=summary, **({"quiet": True} if quiet else {}))
         return "finished: write nothing more, call no more tools"
 
     # ---- automations, notify, ask, note (docs/sysop-automations-design.md)
@@ -798,7 +804,7 @@ class Server:
         now = self.clock()
         if action == "list":
             d = automod.load(self.paths)
-            rows = [automod.describe(x) for x in d["items"] if x.get("state") != "ended" and (kind is None or x.get("kind") == kind)]
+            rows = [automod.listing(x) for x in d["items"] if x.get("state") != "ended" and (kind is None or x.get("kind") == kind)]
             return "\n".join(rows) if rows else "no %s is active" % (kind or "automation")
         if action in ("cancel", "pause", "resume"):
             aid = self.arg(args, "id", "string", True)

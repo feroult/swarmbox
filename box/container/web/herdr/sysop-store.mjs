@@ -382,6 +382,8 @@ function buildGoalTurn(gdir, gid, goal, isCurrent) {
     at: Number(goal.at) > 0 ? Number(goal.at) * 1000 : 0,
     until: Number(goal.until) > 0 ? Number(goal.until) * 1000 : 0,
     reason: typeof goal.reason === 'string' ? goal.reason.slice(0, 300) : '',
+    // a timer run that ended with done(quiet: true): nothing new (only a schedule or trigger goal can be quiet)
+    quiet: goal.quiet === true && Boolean(goal.automation),
     auto_head: autoHead,
     ui_label: uiLabel,
     prompt,
@@ -617,6 +619,14 @@ export function readNotes(stateSysop) {
 }
 
 // The schedules and triggers of the sysop (automations.py): the live ones, and the ones that ended in the last 6 hours (newest first)
+// the outcome of an automation's last run (automations.py record_run), or null: the full history stays in automations.json
+function lastRun(history) {
+  const h = Array.isArray(history) ? history[history.length - 1] : null;
+  if (!h || typeof h !== 'object') return null;
+  return { run: Number(h.run) > 0 ? Math.floor(Number(h.run)) : 0, t: Number(h.t || 0) * 1000, state: String(h.state || ''),
+    quiet: h.quiet === true, summary: String(h.summary || '').slice(0, 200) };
+}
+
 export function readAutomations(stateSysop, nowSec = Date.now() / 1000) {
   const d = readJsonSafe(path.join(stateSysop, 'automations.json'));
   const items = d && Array.isArray(d.items) ? d.items : [];
@@ -638,6 +648,7 @@ export function readAutomations(stateSysop, nowSec = Date.now() / 1000) {
       tab: String(x.tab || ''),
       why: String(x.why || ''),
       ended: Number(x.ended || 0) * 1000,
+      last_run: lastRun(x.history),
     });
   }
   const rank = { active: 0, paused: 1, ended: 2 };

@@ -29,6 +29,8 @@ MAX_EXPIRES = 30 * DAY
 WHEN = ("blocked", "idle", "working", "done", "stalled", "text", "gone")
 STATE_WHEN = ("blocked", "idle", "working", "done", "stalled", "gone")
 STATES = ("active", "paused", "ended")
+HISTORY = 50              # runs kept in an automation's history (automations.json)
+HISTORY_SUMMARY = 200     # characters of a run's summary in the history
 
 
 class AutomationError(ValueError):
@@ -252,6 +254,33 @@ def describe(x):
     nxt = (", next %s" % stamp(x["next"])) if x.get("kind") == "schedule" and x.get("next") and x.get("state") == "active" else ""
     end = x.get("why") if x.get("state") == "ended" else "until %s" % stamp(x.get("expires"))
     return '%s [%s] "%s", %s, %s%s, %s: %s' % (x["id"], x.get("state"), name_of(x), how(x), runs, nxt, end, x.get("prompt", "")[:200])
+
+
+def outcome(h):
+    """One run of the history in a few words: run 3 quiet: nothing changed."""
+    word = "quiet" if h.get("quiet") else h.get("state") or "?"
+    return "run %s %s%s" % (h.get("run") or "?", word, (": " + h["summary"]) if h.get("summary") else "")
+
+
+def listing(x):
+    """describe(), and the outcome of the last run (the tool's and the CLI's list): what a run found is read here, not in the chat."""
+    hist = x.get("history") or []
+    return describe(x) + ("\n  last: %s" % outcome(hist[-1]) if hist else "")
+
+
+def one_line(text, n=HISTORY_SUMMARY):
+    s = " ".join(str(text or "").split())
+    return s if len(s) <= n else s[:n - 1].rstrip() + "…"
+
+
+def record_run(d, aid, entry):
+    """Add a run's outcome ({run, goal, t, state, quiet, summary}) to the automation's history, the last HISTORY runs. An automation that is
+    gone (pruned) is left alone."""
+    for x in d["items"]:
+        if x.get("id") == aid:
+            x["history"] = (list(x.get("history") or []) + [entry])[-HISTORY:]
+            return x
+    return None
 
 
 def human(seconds):

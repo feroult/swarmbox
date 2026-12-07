@@ -818,6 +818,24 @@ class Automations(Base):
         self.assertGreater(rec["next"], time.time() + 500)
         self.assertEqual([e["phase"] for e in self.sysevents()], ["fired"])
 
+    def test_a_quiet_run_is_stored_evented_and_kept_in_the_automations_history(self):
+        self.script([{"tool": "done", "args": {"summary": "Nothing changed.", "quiet": True}}])
+        self.start()
+
+        def make(d):
+            x = self.A.new_schedule(d, time.time(), "look at the tabs", every="10m")
+            x["next"] = time.time() - 1
+            return x
+        x = self.add(make)
+        self.assertTrue(_wait_for(lambda: self.auto_goals("schedule") and self.auto_goals("schedule")[0]["state"] in TERMINAL, 10))
+        g = self.auto_goals("schedule")[0]
+        self.assertEqual((g["state"], g["quiet"]), ("done", True))
+        last = [e for e in ipc.read_jsonl(os.path.join(self.e.paths.goals, g["id"], "events.jsonl")) if e.get("type") == "state"][-1]
+        self.assertIs(last.get("quiet"), True)
+        self.assertTrue(_wait_for(lambda: self.A.find(self.A.load(self.e.paths), x["id"]).get("history"), 10))
+        h = self.A.find(self.A.load(self.e.paths), x["id"])["history"]
+        self.assertEqual([(e["run"], e["state"], e["quiet"], e["summary"]) for e in h], [(1, "done", True, "Nothing changed.")])
+
     def test_a_schedule_whose_last_goal_still_runs_is_skipped(self):
         step, release = self.gate()
         self.script([step, {"tool": "done", "args": {"summary": "ok"}}])
