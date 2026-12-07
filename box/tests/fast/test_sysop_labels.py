@@ -513,6 +513,45 @@ console.log(JSON.stringify({ steps, after, same: shown === reload }));
         self.assertEqual(got["after"]["tog"], "▸ 2 steps")
         self.assertTrue(got["same"], "after a reload the turn looks the same")
 
+    def test_every_disclosure_glyph_says_what_its_aria_expanded_says_and_open_or_closed_after_a_click(self):
+        got = run_node(self, RUNS + r"""
+const asked = { id: 'u1', source: 'web', prompt: 'how is beta?', state: 'done', running: false, started: now, ended: now, notes: [],
+  actions: [{ ts: now, ok: true, fn: 'box_state', act: { fn: 'box_state', args: {} }, summary: 'ok' }], reply: 'Beta is fine.' };
+const ui = { id: 'c1', source: 'ui', ui_label: 'Merge g07', prompt: 'merge g07 into main', state: 'done', running: false, started: now,
+  ended: now, actions: [], notes: [], reply: 'Merged.' };
+const news = run(2, { quiet: false, reply: 'Tab beta stopped.' });
+chat.renderSysopFeed({ up: true, bus: 'connected', settings: {}, turns: [run(1), news, asked, ui] });
+const glyphs = () => feed.querySelectorAll('.disc-glyph').map((g) => {
+  const btn = g.closest('[aria-expanded]');
+  return [g.textContent, btn ? btn.getAttribute('aria-expanded') : 'none'];
+});
+// a glyph is only ever drawn by a disclosure: no ▸ or ▾ in any other text of the feed
+const stray = () => feed.querySelectorAll('*').filter((el) => !el.classList.contains('disc-glyph') && !el.closest('.disc-glyph'))
+  .flatMap((el) => el.childNodes.filter((n) => n.nodeType === 3 && /[▸▾]/.test(n.data)).map((n) => n.data));
+const before = glyphs();
+const strayBefore = stray();
+for (const b of feed.querySelectorAll('[aria-expanded]')) if (b.querySelector('.disc-glyph')) b.click();
+console.log(JSON.stringify({ before, after: glyphs(), stray: strayBefore.concat(stray()) }));
+""")
+        self.assertGreaterEqual(len(got["before"]), 4, got["before"])        # run rows, the steps toggle, the ui command's prompt
+        want = {"▸": "false", "▾": "true"}
+        self.assertEqual([want[g] for g, _ in got["before"]], [e for _, e in got["before"]])
+        self.assertEqual([want[g] for g, _ in got["after"]], [e for _, e in got["after"]])
+        self.assertEqual({e for _, e in got["after"]}, {"true"}, "each click opened its disclosure and turned its glyph")
+        self.assertEqual(got["stray"], [])
+
+    def test_a_reply_s_list_is_a_list_bulleted_or_numbered_from_its_first_number(self):
+        got = run_node(self, r"""
+const shape = (text) => chat.renderTurn({ id: 'g1', source: 'web', prompt: 'q', state: 'done', running: false, started: now, ended: now,
+  actions: [], notes: [], reply: text }).querySelector('.turn-reply').children
+  .map((c) => [c.tagName, c.getAttribute('start'), c.tagName === 'P' ? 0 : c.children.length]);
+console.log(JSON.stringify({
+  mixed: shape('Two things:\n- alpha is idle\n- beta works\nThen:\n1. merge g07\n2. run the tests\n- one more'),
+  later: shape('3. third\n4. fourth') }));
+""")
+        self.assertEqual(got["mixed"], [["P", None, 0], ["UL", None, 2], ["P", None, 0], ["OL", None, 2], ["UL", None, 1]])
+        self.assertEqual(got["later"], [["OL", "3", 2]])
+
     def test_a_failed_step_is_open_with_its_reason_and_a_timeout_is_neutral_and_opens_on_demand(self):
         got = run_node(self, r'''
 const turn = { id: 'g3', source: 'web', prompt: 'schedule every 10s', state: 'done', running: false, started: now - 9000, ended: now,
