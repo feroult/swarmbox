@@ -47,10 +47,10 @@ class FakeBox {
     return FakeBox(
       snapshot: snapshot.copyWith(agents: [for (final a in snapshot.agents) _designSummary(a)]),
       // The demo box sums up its tabs (sysop-first-design), serves briefings, the reads of 1.9, the writes of 1.10 and
-      // the box settings of 1.12 and the live terminal of 1.13 (and the timer-run and goal-end fields of 1.15 and 1.16,
+      // the box settings of 1.12 and the live terminal of 1.13 (and the timer-run and goal-end fields of 1.15, 1.16 and 1.17,
       // which need no capability); it shows the Studio's default theme family (1.12).
       meta: meta.copyWith(
-        apiVersion: '1.16',
+        apiVersion: '1.17',
         theme: BoxTheme.catppuccin,
         capabilities: {
           ...meta.capabilities,
@@ -300,6 +300,10 @@ class FakeBox {
     bool quiet = false,
     bool late = false,
     GoalSource source = GoalSource.schedule,
+    GoalState state = GoalState.done,
+    GoalErrorCode? errorCode,
+    DateTime? errorUntil,
+    String? notified,
   }) {
     final goal = Goal(
       goalId: 'g_run${++_ids}',
@@ -320,12 +324,128 @@ class FakeBox {
       subject: subject,
       origin: const EventOrigin(source: OriginSource.sysop),
     );
+    if (notified != null) {
+      // A run that told you something: its notify step carries the sentence, as the box labels it.
+      emit(
+        EventData.goalStep(
+          Step(
+            stepId: '${goal.goalId}.1',
+            goalId: goal.goalId,
+            fn: 'notify',
+            label: 'notified you: $notified',
+            state: StepState.ok,
+            at: at,
+          ),
+        ),
+        subject: subject,
+        origin: const EventOrigin(source: OriginSource.sysop),
+      );
+    }
+    if (state == GoalState.running) {
+      emit(
+        EventData.goalStarted(GoalRef(goalId: goal.goalId)),
+        subject: subject,
+        origin: const EventOrigin(source: OriginSource.sysop),
+      );
+      return goal;
+    }
     emit(
-      EventData.goalEnded(GoalEnded(goalId: goal.goalId, state: GoalState.done, reply: reply, quiet: quiet)),
+      EventData.goalEnded(
+        GoalEnded(
+          goalId: goal.goalId,
+          state: state,
+          reply: reply,
+          quiet: quiet,
+          errorCode: errorCode,
+          errorUntil: errorUntil,
+        ),
+      ),
       subject: subject,
       origin: const EventOrigin(source: OriginSource.sysop),
+      at: at, // a run's one time: the minute it ended, here the minute it ran
     );
     return goal;
+  }
+
+  /// A schedule's rows beside the design's goal (`?demo=rows`, the sysop gold work): a pulse that says the same each
+  /// run (one row), a watch whose quiet runs end in news (a bell line under its row), two quiet schedules that share
+  /// one line, a run of the pulse going now (Stop on its row), and a watch run that failed for quota.
+  void addScheduleRowsGallery() {
+    final now = _clock();
+    DateTime ago(int minutes) => now.subtract(Duration(minutes: minutes));
+    for (var run = 1; run <= 3; run++) {
+      addTimerRun(
+        automationId: 'a4',
+        name: 'Pulse',
+        run: run,
+        prompt: 'Say pulse ok.',
+        at: ago(30 - run),
+        reply: 'pulse ok',
+      );
+    }
+    for (var run = 1; run <= 3; run++) {
+      addTimerRun(
+        automationId: 'a5',
+        name: 'Watch',
+        run: run,
+        prompt: 'Watch the shop-api build and tell me only if it broke.',
+        at: ago(29 - 2 * run),
+        quiet: run < 3,
+        reply: run < 3 ? 'Nothing new.' : 'The build broke.',
+        notified: run < 3 ? null : 'The shop-api build broke: 3 tests fail in auth/retry_test.py.',
+      );
+    }
+    addTimerRun(
+      automationId: 'a5',
+      name: 'Watch',
+      run: 4,
+      prompt: 'Watch the shop-api build and tell me only if it broke.',
+      at: ago(19),
+      state: GoalState.failed,
+      reply: 'the brain exited with status 1: usage limit reached|1796700000',
+      errorCode: GoalErrorCode.brainQuota,
+      errorUntil: DateTime.utc(now.year, now.month, now.day, now.hour + 2),
+    );
+    for (final (id, name) in [('a6', 'Disk space'), ('a7', 'Deps audit')]) {
+      for (var run = 1; run <= 2; run++) {
+        addTimerRun(automationId: id, name: name, run: run, prompt: 'Check $name.', at: ago(28 - 3 * run), quiet: true);
+      }
+    }
+    addTimerRun(
+      automationId: 'a4',
+      name: 'Pulse',
+      run: 4,
+      prompt: 'Say pulse ok.',
+      at: ago(1),
+      state: GoalState.running,
+    );
+  }
+
+  /// How the sysop's failures read (`?demo=failures`, 1.17): a goal that did not finish, one that failed for quota
+  /// until a time, and a later one that worked, so the quota failure reads in the past.
+  void addFailureGallery() {
+    final now = _clock();
+    addGoalIn(
+      'Create a schedule that watches the deploy',
+      GoalState.failed,
+      at: now.subtract(const Duration(minutes: 14)),
+      reply: "I'll create the schedule now.",
+      errorCode: GoalErrorCode.incomplete,
+    );
+    addGoalIn(
+      'How is it going?',
+      GoalState.failed,
+      at: now.subtract(const Duration(minutes: 9)),
+      reply: 'the brain exited with status 1: usage limit reached|1796700000',
+      errorCode: GoalErrorCode.brainQuota,
+      errorUntil: now.subtract(const Duration(minutes: 4)),
+    );
+    addGoalIn(
+      'And now?',
+      GoalState.done,
+      at: now.subtract(const Duration(minutes: 3)),
+      reply: 'Two agents work; nothing waits for you.',
+    );
   }
 
   /// A schedule's morning beside the design's goal (`?demo=timers`): five quiet runs of a build watch, ten minutes
@@ -353,7 +473,14 @@ class FakeBox {
 
   /// A goal someone typed at [at], left [state]: queued (behind the goal the sysop works on; the demo's script leaves
   /// it there), or ended failed (with the box's sentence as its reply and [errorCode], 1.16) or stopped.
-  Goal addGoalIn(String text, GoalState state, {required DateTime at, String? reply, GoalErrorCode? errorCode}) {
+  Goal addGoalIn(
+    String text,
+    GoalState state, {
+    required DateTime at,
+    String? reply,
+    GoalErrorCode? errorCode,
+    DateTime? errorUntil,
+  }) {
     final goal = Goal(
       goalId: 'g_fake${++_ids}',
       text: text,
@@ -371,9 +498,12 @@ class FakeBox {
       keptQueued.add(goal.goalId);
     } else {
       emit(
-        EventData.goalEnded(GoalEnded(goalId: goal.goalId, state: state, reply: reply, errorCode: errorCode)),
+        EventData.goalEnded(
+          GoalEnded(goalId: goal.goalId, state: state, reply: reply, errorCode: errorCode, errorUntil: errorUntil),
+        ),
         subject: subject,
         origin: const EventOrigin(source: OriginSource.sysop),
+        at: at.add(const Duration(seconds: 20)),
       );
     }
     return goal;
@@ -471,8 +601,15 @@ class FakeBox {
     EventData data, {
     EventSubject subject = const EventSubject(),
     EventOrigin origin = const EventOrigin(source: OriginSource.box),
+    DateTime? at,
   }) {
-    final event = BoxEvent(seq: _snapshot.headSeq.next, ts: _clock(), subject: subject, origin: origin, data: data);
+    final event = BoxEvent(
+      seq: _snapshot.headSeq.next,
+      ts: at ?? _clock(),
+      subject: subject,
+      origin: origin,
+      data: data,
+    );
     _snapshot = _snapshot.apply(event);
     _journal.add(event);
     if (_journal.length > retention) _journal.removeRange(0, _journal.length - retention);
@@ -1957,15 +2094,18 @@ class FakeBox {
     );
   }
 
-  late final List<AutomationItem> _automations = AutomationList.fromJson(
-    _nowExample('automation-list/active-and-paused.json'),
-  ).automations.toList();
+  late final List<AutomationItem> _automations = AutomationList.fromJson(_nowExample('automation-list/named.json'))
+      .automations
+      .toList();
 
   /// The schedules and triggers (`GET /sysop/automations`): one active, one paused, and those just ended.
   AutomationList automations() =>
       AutomationList(serverTime: _clock(), seq: _snapshot.headSeq, automations: List.unmodifiable(_automations));
 
-  /// Pauses, resumes or cancels an automation (`POST /sysop/automations/{id}`); cancel requires [confirm].
+  /// What each cancel left, to restore it as it was (the box keeps it 10 minutes).
+  final Map<String, AutomationItem> _cancelled = {};
+
+  /// Pauses, resumes, cancels or restores an automation (`POST /sysop/automations/{id}`); cancel requires [confirm].
   void automationAction(String automationId, AutomationAction action, {bool confirm = false}) {
     final i = _automations.indexWhere((a) => a.id == automationId);
     if (i < 0) throw FakeBoxRefusal('no_such_automation', 'no automation $automationId');
@@ -1974,11 +2114,22 @@ class FakeBox {
       throw FakeBoxRefusal('confirm_required', 'confirm: true is required to cancel an automation');
     }
     final a = _automations[i];
+    if (action == AutomationAction.restore) {
+      final was = _cancelled.remove(automationId) ?? (throw FakeBoxRefusal('automation_failed', 'not cancelled'));
+      _automations[i] = was;
+      return;
+    }
     if (a.state == AutomationState.ended) throw FakeBoxRefusal('automation_failed', '$automationId has ended');
+    if (action == AutomationAction.cancel) _cancelled[automationId] = a;
     _automations[i] = switch (action) {
-      AutomationAction.pause => a.copyWith(state: AutomationState.paused, nextAt: null),
+      AutomationAction.pause => a.copyWith(
+        state: AutomationState.paused,
+        nextAt: null,
+        pausedBy: AutomationPausedBy.phone,
+      ),
       AutomationAction.resume => a.copyWith(
         state: AutomationState.active,
+        pausedBy: null,
         nextAt: _clock().add(const Duration(hours: 2)),
       ),
       _ => a.copyWith(state: AutomationState.ended, nextAt: null, endedAt: _clock(), why: 'cancelled from the app'),

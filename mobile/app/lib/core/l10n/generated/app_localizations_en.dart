@@ -128,7 +128,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get goalFootQueued => 'Queued · after the current run';
 
   @override
-  String get goalFootStopped => 'Stopped';
+  String get goalFootStopped => 'Stopped by you';
 
   @override
   String goalFootFailed(String reason) {
@@ -143,8 +143,13 @@ class AppLocalizationsEn extends AppLocalizations {
       'serviceStopped': 'the sysop was stopped',
       'diskFull': 'the box\'s disk is full',
       'internal': 'an error inside the sysop',
-      'brainLogin': 'the sysop\'s model is logged out',
-      'brainQuota': 'the sysop\'s model is out of quota',
+      'brainLogin': 'not logged in',
+      'brainQuota': 'out of quota',
+      'brainOverloaded': 'overloaded',
+      'brainTimeout': 'out of time',
+      'brainExit': 'stopped unexpectedly',
+      'brainError': 'stopped with an error',
+      'incomplete': 'didn\'t finish',
       'other': 'see why',
     });
     return '$_temp0';
@@ -158,8 +163,13 @@ class AppLocalizationsEn extends AppLocalizations {
       'serviceStopped': 'The sysop service was stopped.',
       'diskFull': 'The box\'s disk is full. Free some space first.',
       'internal': 'The sysop hit an internal error. The details are in its log.',
-      'brainLogin': 'The sysop\'s model is not logged in. Log it in on the box first.',
-      'brainQuota': 'The sysop\'s model is out of quota. Try again when it has quota.',
+      'brainLogin': 'The sysop is not logged in. Log in to its agent on the box.',
+      'brainQuota': 'The sysop is out of quota.',
+      'brainOverloaded': 'The sysop is overloaded. Try again in a few minutes.',
+      'brainTimeout': 'The sysop ran out of time and stopped.',
+      'brainExit': 'The sysop stopped unexpectedly.',
+      'brainError': 'The sysop stopped with an error.',
+      'incomplete': 'The sysop didn\'t finish: it ended without its answer.',
       'other': 'The sysop could not finish it.',
     });
     return '$_temp0';
@@ -4827,4 +4837,121 @@ class AppLocalizationsEn extends AppLocalizations {
   String a11yAgentStuck(String name) {
     return '$name may be stuck';
   }
+
+  @override
+  String get goalFootIncomplete => 'Didn\'t finish';
+
+  @override
+  String goalFailedQuotaUntil(String time) {
+    return 'out of quota until $time';
+  }
+
+  @override
+  String goalFailedWhyQuotaUntil(String time) {
+    return 'The sysop is out of quota until $time.';
+  }
+
+  @override
+  String goalFailedBack(String code, String time) {
+    String _temp0 = intl.Intl.selectLogic(code, {
+      'brainQuota': 'quota back $time',
+      'brainLogin': 'signed in again $time',
+      'other': 'working again $time',
+    });
+    return '$_temp0';
+  }
+
+  @override
+  String get goalIncompleteTitle => 'This goal didn\'t finish';
+
+  @override
+  String get goalTryAgain => 'Try again';
+
+  @override
+  String runsCount(int count) {
+    String _temp0 = intl.Intl.pluralLogic(count, locale: localeName, other: '$count runs', one: '1 run');
+    return '$_temp0';
+  }
+
+  @override
+  String runsNumbers(String range) {
+    return 'runs $range';
+  }
+
+  @override
+  String rowChanges(int count) {
+    String _temp0 = intl.Intl.pluralLogic(count, locale: localeName, other: '$count changes', one: '1 change');
+    return '$_temp0';
+  }
+
+  @override
+  String get runWorking => 'working…';
+
+  @override
+  String get runQueued => 'queued';
+
+  @override
+  String rowFailedLine(String why) {
+    return 'failed: $why';
+  }
+
+  @override
+  String rowEarlierNews(int count) {
+    return '+$count earlier';
+  }
+
+  @override
+  String get rowStopRun => 'Stop this run';
+
+  @override
+  String get rowStopRunLine => 'The schedule keeps its next runs';
+
+  @override
+  String get rowStopped => 'Run stopped';
+
+  @override
+  String sharedSchedules(int count) {
+    return '$count schedules';
+  }
+
+  @override
+  String get sharedSheetTitle => 'Quiet schedules';
+
+  @override
+  String get sysopDownTitle => 'Sysop stopped · restarting…';
+
+  @override
+  String get sysopDownBody => 'It starts again by itself. Your conversation stays here.';
+
+  @override
+  String sysopActPausedBy(String who) {
+    String _temp0 = intl.Intl.selectLogic(who, {
+      'user': 'paused by you',
+      'sysop': 'paused by the sysop',
+      'phone': 'paused from the phone',
+      'brain': 'paused: the sysop is out of quota',
+      'other': 'paused',
+    });
+    return '$_temp0';
+  }
+
+  @override
+  String sysopActRunOf(int run, int max) {
+    return 'run $run of $max';
+  }
+
+  @override
+  String sysopActFailedRuns(int count) {
+    String _temp0 = intl.Intl.pluralLogic(count, locale: localeName, other: '$count failed', one: '1 failed');
+    return '$_temp0';
+  }
+
+  @override
+  String get sysopActInstructions => 'Instructions';
+
+  @override
+  String get sysopActUndo => 'Undo';
+
+  @override
+  String get sysopActRestored => 'Restored';
 }

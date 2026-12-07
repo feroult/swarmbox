@@ -65,6 +65,7 @@ wire.AutomationAction wireAction(AutomationAction a) => switch (a) {
   AutomationAction.pause => wire.AutomationAction.pause,
   AutomationAction.resume => wire.AutomationAction.resume,
   AutomationAction.cancel => wire.AutomationAction.cancel,
+  AutomationAction.restore => wire.AutomationAction.restore,
 };
 
 /// The box's three lists as the Activity view's values: events newest first, automations and notes in the box's order;
@@ -87,6 +88,17 @@ SysopActivity activityOf(wire.SysopEventList events, wire.AutomationList automat
               endedAt: a.endedAt,
               agentId: a.agentId,
               why: a.why,
+              name: a.name,
+              about: a.about,
+              pausedBy: switch (a.pausedBy) {
+                wire.AutomationPausedBy.user => AutomationPausedBy.user,
+                wire.AutomationPausedBy.sysop => AutomationPausedBy.sysop,
+                wire.AutomationPausedBy.phone => AutomationPausedBy.phone,
+                wire.AutomationPausedBy.brain => AutomationPausedBy.brain,
+                wire.AutomationPausedBy.unknown || null => null,
+              },
+              maxRuns: a.maxRuns,
+              failedRuns: a.failedRuns ?? 0,
             ),
       ],
       notes: [for (final n in notes.notes) SysopNote(name: n.name, preview: n.preview, updatedAt: n.updatedAt)],
