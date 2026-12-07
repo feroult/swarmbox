@@ -67,6 +67,18 @@ const PANEL_STATES = {
     title: 'sysop.panel_absent_title', body: 'sysop.empty_install',
     reason: 'sysop.composer_absent', word: 'sysop.word_absent', eventsEmpty: 'sysop.ev_empty_absent',
   },
+  // installed and down, its watcher starting it again (G30): the conversation stays, the composer keeps what is typed for when it is back
+  restarting: {
+    canSend: false, chips: false, action: '',
+    title: 'sysop.panel_restarting_title', body: 'sysop.panel_restarting_body',
+    reason: 'sysop.composer_restarting', word: 'sysop.word_restarting', eventsEmpty: 'sysop.ev_empty_offline',
+  },
+  // installed and down, its watcher gave up after five crashes in a minute: what to run, and its log
+  crashloop: {
+    canSend: false, chips: false, action: 'log',
+    title: 'sysop.panel_crashloop_title', body: 'sysop.panel_crashloop_body',
+    reason: 'sysop.composer_crashloop', word: 'sysop.word_crashloop', eventsEmpty: 'sysop.ev_empty_offline',
+  },
   // down, and the config that says whether it is installed is still on its way
   offline: {
     canSend: false, chips: false, action: 'settings',
@@ -75,12 +87,19 @@ const PANEL_STATES = {
   },
 };
 
+// the situations of a Sysop that is installed but not running: the header dot and the session dots are --warn (G30)
+export const DOWN_PANELS = new Set(['stopped', 'restarting', 'crashloop']);
+
 export function sysopPanelState(sysop, installed) {
   const up = Boolean(sysop && sysop.up);
   const bus = up ? String((sysop && sysop.bus) || '') : '';
   let name;
+  // (a watcher or its crashloop file is there only when the addon is: neither is ever "not installed")
+  const down = up ? '' : String((sysop && sysop.down) || '');
   if (up && bus === 'down') name = 'reconnecting';
   else if (up && bus !== 'stopped') name = 'running';
+  else if (down === 'crashloop') name = 'crashloop';
+  else if (down === 'restarting') name = 'restarting';
   else if (installed === false) name = 'absent';
   else if (installed === true || up) name = 'stopped';
   else name = 'offline';
