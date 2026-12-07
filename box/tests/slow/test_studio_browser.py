@@ -344,8 +344,8 @@ class StudioInTheBrowser(unittest.TestCase):
           const ask = { id: 'u1', source: 'web', prompt: 'como está o beta?', state: 'done', running: false, started: now - 90 * 120000,
             ended: now - 90 * 120000, actions: [], notes: [], reply: 'Tudo certo.' };
           const turns = [run(250, { quiet: false, reply: 'pulso ok, todas as abas ociosas e sem erros na tela' }), run(251, { quiet: false,
-            reply: 'pulso ok, todas as abas ociosas e sem erros na tela', same_as_prev: true }), ask, run(261), run(280, { quiet: false,
-            changed: true, reply: 'alpha fez merge do g07' }), run(300, { folded: 18 })];
+            reply: 'pulso ok, todas as abas ociosas e sem erros na tela', same_as_prev: true }), ask, run(261), run(279, { folded: 17 }),
+            run(280, { quiet: false, changed: true, reply: 'alpha fez merge do g07' }), run(281), run(300, { folded: 18 })];
           chat.renderSysopFeed({ up: true, bus: 'connected', settings: {}, turns });
           await new Promise((r) => setTimeout(r, 200));
           const whole = (el) => !!el && el.getBoundingClientRect().width > 0 && el.scrollWidth <= Math.ceil(el.getBoundingClientRect().width);
