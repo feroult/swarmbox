@@ -779,6 +779,103 @@ console.log(JSON.stringify({ items: rows.map((e) => e.dataset.gids || e.dataset.
         self.assertEqual(got["items"], ["r1 r2 r3 r4", "r5", "r6"])        # a failed run ends the row above it; a failed step does not (G72)
         self.assertIn("TEST LOOP·runs 1–4·", got["lines"][0])
 
+    def test_under_quota_two_schedules_and_the_users_failed_turn_say_the_sentence_once_and_the_runs_are_one_dim_line(self):
+        """G79 (G21c fixture: a first run, a baseline with words and no notify, quiet runs, a notify): two schedules fail on quota after
+        the user's turn failed the same way; the turn says the sentence, the runs share one dim line with the short reason"""
+        got = run_node(self, RUNS + r"""
+const until = now + 2 * 3600000;
+const raw = 'the brain exited with status 1: Claude AI usage limit reached|' + Math.floor(until / 1000);
+const w = (n, x = {}) => run(n, { id: 'w' + n, automation_name: 'Watch', ...x });
+const p = (n, x = {}) => run(n, { id: 'p' + n, automation: 'a2', automation_name: 'Pulse', quiet: false, reply: 'pulse ok', ...x });
+const q = (n, code) => ({ state: 'failed', quiet: false, reply: raw, error_raw: raw, error_code: code, error_until: until });
+const user = (id, x) => ({ id, source: 'web', prompt: 'is beta ok?', state: 'done', running: false, started: now - 30000, ended: now - 29000,
+  actions: [], notes: [], reply: 'Beta is fine.', ...x });
+const seen = (n) => n.nodeType === 3 ? n.data : (n.hidden ? '' : n.childNodes.map(seen).join(' '));
+const out = {};
+for (const loc of ['en-US', 'pt-BR']) {
+  I.setLocale(loc);
+  const turns = [w(1, { quiet: false, reply: 'Baseline saved: alpha and beta are idle\nat an empty bash prompt.' }), p(1), w(2), p(2, { same_as_prev: true }),
+    w(3, { quiet: false, actions: [NOTIFIED], reply: 'beta has new output' }), user('u1', { prompt: loc }),
+    user('u2', { state: 'failed', reply: raw, error_raw: raw, error_code: 'brain_quota', error_until: until, started: now - 20000 }),
+    w(4, q(4, 'brain_quota')), p(4, q(4, 'brain_quota')), w(5, q(5, 'brain_paused_quota')), p(5, q(5, 'brain_paused_quota'))];
+  turns.forEach((x, i) => { x.started = now - (20 - i) * 60000; x.ended = x.started + 4000; });
+  chat.renderSysopFeed({ up: true, bus: 'connected', settings: {}, turns });
+  const top = feed.children.filter((e) => e.dataset.gid);
+  const visible = seen(feed);
+  const shared = top[top.length - 1];
+  const line = shared.querySelector('.run-line').textContent;
+  const dots = shared.querySelectorAll('.run-fail-dot').filter((d) => !d.closest('.run-detail')).length;
+  shared.querySelector('.run-line').click();
+  out[loc] = { gids: top.map((e) => e.dataset.gids || e.dataset.gid), visible, line,
+    prose: shared.querySelectorAll('.turn-reply').length, dots,
+    opened: seen(shared.querySelector('.run-detail')) };
+  shared.querySelector('.run-line').click();
+}
+console.log(JSON.stringify(out));
+""")
+        en, pt = got["en-US"], got["pt-BR"]
+        self.assertEqual(en["gids"][-1], "w4 w5 p4 p5")                       # the four failed runs: one item, after the user's turns
+        self.assertEqual(en["gids"][-3:-1], ["u1", "u2"])
+        self.assertRegex(en["line"], r"^Watch, Pulse·runs 4–5·failed: out of quota until [^·]+·timers paused·last [^·]+▸$")
+        self.assertRegex(pt["line"], r"^Watch, Pulse·execuções 4–5·falhou: sem cota até [^·]+·timers pausados·última [^·]+▸$")
+        self.assertEqual((en["prose"], en["dots"]), (0, 1))                   # no paragraph: one dim line, one error mark
+        self.assertEqual(en["visible"].count("The Sysop is out of quota"), 1)  # the sentence once: the user's turn
+        self.assertEqual(pt["visible"].count("O Sysop está sem cota"), 1)
+        self.assertEqual((en["visible"].count("out of quota"), pt["visible"].count("sem cota")), (2, 2))   # and the reason once
+        self.assertEqual(en["opened"].count("The Sysop is out of quota until"), 4)   # opened: each run with its sentence
+        self.assertIn("usage limit reached|", en["opened"])
+
+    def test_a_lost_run_is_a_dim_line_of_its_row_and_a_run_that_failed_in_its_own_work_keeps_its_turn(self):
+        got = run_node(self, RUNS + r"""
+const lost = run(3, { state: 'failed', quiet: false, reply: 'lost when the sysop restarted', error_code: 'lost' });
+const own = run(5, { state: 'failed', quiet: false, reply: 'The tab beta is gone.',
+  actions: [{ fn: 'run', act: { fn: 'run', args: {} }, ok: false, outcome: 'failed', summary: 'error: no such tab', ts: now }] });
+const out = {};
+for (const loc of ['en-US', 'pt-BR']) {
+  I.setLocale(loc);
+  chat.renderSysopFeed({ up: true, bus: 'connected', settings: {}, turns: [run(1), run(2), { ...lost, prompt: loc }, run(4), own, run(6)] });
+  const top = feed.children.filter((e) => e.dataset.gid);
+  out[loc] = { gids: top.map((e) => e.dataset.gids || e.dataset.gid), line: lines()[0],
+    fails: top[0].querySelectorAll('.run-fail').map((e) => e.textContent), prose: top[0].querySelectorAll('.turn-reply').length,
+    own: top[1].classList.contains('run-group') };
+}
+console.log(JSON.stringify(out));
+""")
+        en, pt = got["en-US"], got["pt-BR"]
+        self.assertEqual(en["gids"], ["r1 r2 r3 r4", "r5", "r6"])            # the lost run stays in its row; the run's own failure ends it
+        self.assertRegex(en["line"], r"^TEST LOOP·runs 1–4·no change·last ")
+        self.assertRegex(en["fails"][0], r"^run 3 · [^·]+ · failed: cut short by a restart$")
+        self.assertRegex(pt["fails"][0], r"^execução 3 · [^·]+ · falhou: interrompida por um reinício$")
+        self.assertEqual((en["prose"], en["own"]), (0, False))
+
+    def test_the_store_keeps_a_run_that_failed_for_a_host_reason_in_its_rows_window(self):
+        js = r"""
+const { chatWindow } = await import(%s);
+const items = [{ id: 'u', g: { source: 'web', state: 'done' } }];
+for (let n = 1; n <= 20; n++) items.push({ id: 'r' + n, g: { source: 'schedule', automation: 'a1', state: n %% 2 ? 'done' : 'failed',
+  error_code: n %% 2 ? '' : 'brain_quota' } });
+const own = [{ id: 'u', g: { source: 'web', state: 'done' } }];
+for (let n = 1; n <= 20; n++) own.push({ id: 'r' + n, g: { source: 'schedule', automation: 'a1', state: n %% 2 ? 'done' : 'failed' } });
+console.log(JSON.stringify({ host: chatWindow(items).length, own: chatWindow(own).length }));
+""" % json.dumps("file://" + STORE)
+        r = subprocess.run(["node", "--input-type=module", "-e", js], capture_output=True, text=True, timeout=30)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertEqual(json.loads(r.stdout), {"host": 21, "own": 15})      # one row for all 20; with failures of their own work, 15 rows of 1
+
+    def test_no_failure_word_names_the_brain_in_en_or_pt(self):
+        got = run_node(self, r"""
+const out = [];
+for (const loc of ['en-US', 'pt-BR']) {
+  I.setLocale(loc);
+  for (const k of ['goal_err_brain_quota_until', 'goal_err_brain_paused_quota_until', 'goal_err_brain_login', 'goal_err_brain_overloaded',
+    'goal_err_brain_exit', 'goal_err_brain_error', 'fail_raw', 'now_paused_brain_quota', 'now_run_breaker_quota', 'now_brain_quota_until',
+    'now_brain_login', 'auto_why_brain_quota_until', 'auto_why_brain_back', 'run_why_brain_quota_until']) out.push(I.t('sysop.' + k, { time: '00:20', n: 1 }));
+}
+console.log(JSON.stringify(out));
+""")
+        self.assertEqual([w for w in got if "brain" in w.lower() or "cérebro" in w.lower()], [])
+        self.assertTrue(all(w and not w.startswith("sysop.") for w in got), got)
+
     def test_any_sequence_of_runs_draws_each_run_once_in_time_order_and_a_row_names_only_its_own_runs(self):
         got = run_node(self, RUNS + r"""
 let seed = 7;
@@ -787,7 +884,8 @@ const failed = { fn: 'run', act: { fn: 'run', args: {} }, ok: false, outcome: 'f
 const notify = { fn: 'notify', ok: true, outcome: 'ok', ts: now, act: { fn: 'notify', args: { text: 'news' } } };
 const ask = { fn: 'ask', ok: true, outcome: 'ok', ts: now, act: { fn: 'ask', args: { text: 'which?' } } };
 const kinds = [{}, {}, {}, { quiet: false, reply: 'pulse ok', same_as_prev: true }, { quiet: false, reply: 'news' }, { actions: [notify] },
-  { actions: [failed] }, { actions: [ask] }, { state: 'failed', quiet: false }, { state: 'stopped' }, 'user'];
+  { actions: [failed] }, { actions: [ask] }, { state: 'failed', quiet: false }, { state: 'failed', quiet: false, error_code: 'brain_quota' },
+  { state: 'failed', quiet: false, error_code: 'lost' }, { state: 'stopped' }, 'user'];
 const bad = [];
 for (let s = 0; s < 200; s++) {
   const nums = { a1: 0, a2: 0 };
