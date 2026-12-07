@@ -102,7 +102,9 @@ function goalChanges(prev, next, prevNotesMap = {}, nextNotesMap = {}) {
       out.push({ type: 'goal.say', subject, data: { goal_id: g.goal_id, text: g.reply }, origin });
     }
     if (ended) {
-      out.push({ type: 'goal.ended', subject, data: { goal_id: g.goal_id, state: g.state, reply: g.reply }, origin });
+      // quiet (1.15): only on a timer run's end, as on its goal
+      const data = { goal_id: g.goal_id, state: g.state, reply: g.reply, ...(typeof g.quiet === 'boolean' ? { quiet: g.quiet } : {}) };
+      out.push({ type: 'goal.ended', subject, data, origin });
     }
   }
   return out;
