@@ -885,6 +885,41 @@ class Automations(Base):
         self.assertTrue(_wait_for(lambda: self.auto_goals("schedule")[0]["state"] == "done", 10))
         self.assertEqual(len(self.auto_goals("schedule")), 1, "no goal piled up")
 
+    def test_a_brain_that_is_not_logged_in_pauses_the_automations_once_and_a_goal_that_works_resumes_them(self):
+        """G37: 3 runs in a row fail on login, then every active automation pauses with the reason, told once (a notify, a system event,
+        the reply of the 3rd run); no run follows; a typed goal that succeeds resumes them"""
+        os.environ["SWARMBOX_TEST_FAKE_CLAUDE_MODE"] = "notloggedin"
+        self.start()
+        x = self.add(lambda d: self.A.new_schedule(d, time.time(), "look at the tabs", every="1m"))
+        mine = self.add(lambda d: self.A.new_schedule(d, time.time(), "a paused one", every="1m"))
+        self.add(lambda d: self.A.set_state(d, mine["id"], "pause", time.time()))
+
+        def due(d):
+            self.A.find(d, x["id"])["next"] = time.time() - 1
+        for n in (1, 2, 3):
+            self.add(due)
+            ok = _wait_for(lambda: len(self.auto_goals("schedule")) == n and self.auto_goals("schedule")[-1]["state"] in TERMINAL, 10)
+            self.assertTrue(ok, self.auto_goals("schedule"))
+        runs = self.auto_goals("schedule")
+        self.assertEqual([g["state"] for g in runs], ["failed"] * 3)
+        self.assertEqual([g.get("error_code") for g in runs], ["", "", "brain_paused_login"])
+        rec = self.A.find(self.A.load(self.e.paths), x["id"])
+        self.assertEqual((rec["state"], rec.get("why")), ("paused", "brain: not logged in"))
+        self.assertEqual([e["phase"] for e in self.sysevents()], ["fired"] * 3 + ["paused"])
+        self.assertEqual(self.sysevents()[-1]["ids"], [x["id"]], "the one a person paused is not the breaker's")
+        self.assertEqual(len(self.sysevents("notify")), 1)
+        self.add(due)
+        time.sleep(0.3)
+        self.assertEqual(len(self.auto_goals("schedule")), 3, "no run while paused")
+
+        os.environ.pop("SWARMBOX_TEST_FAKE_CLAUDE_MODE")
+        self.assertEqual(self.wait_state(self.goal("hello", "web"))["state"], "done")
+        d = self.A.load(self.e.paths)
+        self.assertEqual((self.A.find(d, x["id"])["state"], self.A.find(d, mine["id"])["state"]), ("active", "paused"))
+        self.assertNotIn("why", self.A.find(d, x["id"]))
+        self.assertEqual([e["phase"] for e in self.sysevents()][-1], "resumed")
+        self.assertEqual(len(self.sysevents("notify")), 1)
+
     def test_a_trigger_fires_when_its_tab_becomes_blocked(self):
         self.tabs.tabs["@2"]["status"] = {"state": "working"}
         self.start()
