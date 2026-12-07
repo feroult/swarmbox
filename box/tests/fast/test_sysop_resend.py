@@ -1,6 +1,6 @@
 """A user's goal the box dropped can be sent again in one tap (public/app/sysop-chat.js renderResendRow, G59): a turn that failed as
 lost, queue_full or service_stopped has "Send again" (its words, once, to its session) and "Edit" (into the composer, not sent); once
-sent again it stays as a dim record that says so. A timer run cut short has neither, and its row reads "failed: cut short by a restart".
+sent again it stays as a dim record that says so. A timer run cut short has neither, and its row reads "cut short by a restart" (G80).
 
 Real programs: the panel's modules under Node, over the small fake document of test_sysop_labels.py, with a stub for the page's send.
 Run with: python3 -W error tests/fast/test_sysop_resend.py
@@ -48,7 +48,7 @@ console.log(JSON.stringify({ ...before, out, posts, row, redrawn: feed.querySele
         self.assertEqual(got["words"], ["Send again", "Edit"])                     # only the user's turn: the run has none
         self.assertEqual(got["reply"], "Lost when the Sysop restarted.")
         self.assertEqual(got["runNews"], [])                                       # the run: a dim line of its row, no paragraph (G79)
-        self.assertEqual(got["runFail"], ["failed: cut short by a restart"])
+        self.assertEqual(got["runFail"], ["cut short by a restart"])
         self.assertEqual((got["out"], got["posts"]), (1, [["merge g07 when green", "default"]]))
         self.assertEqual((got["row"], got["redrawn"], got["dim"], got["buttons"]), ("Sent again", "Sent again", "1", 0))
 
