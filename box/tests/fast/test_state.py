@@ -8,6 +8,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import time
 import unittest
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
@@ -158,6 +159,49 @@ class StateTests(unittest.TestCase):
         self.assertEqual(p.returncode, 2)
         self.assertEqual(json.loads(p.stdout), {"err": "usage", "msg": "--section takes workspace, system or all"})
         self.assertEqual(p.stderr, "try: swarmbox-state --help\n")
+
+
+class ProgressTests(unittest.TestCase):
+    """box_state tells a working agent that moves from a stalled one (last_activity_s, stalled)."""
+
+    def setUp(self):
+        self.tmp = os.path.realpath(tempfile.mkdtemp(prefix="sbstate-"))
+        self.addCleanup(lambda: shutil.rmtree(self.tmp, ignore_errors=True))
+        self.home = os.path.join(self.tmp, "home")
+        self.run_dir = os.path.join(self.tmp, "run")
+        os.makedirs(self.home)
+        os.makedirs(os.path.join(self.run_dir, "sysop"))
+        self.env = {"HOME": self.home, "SB_RUN_DIR": self.run_dir, "PATH": "/usr/bin:/bin", "SWARMBOX_STUCK_MINUTES": "2"}
+        self.now_ms = int(time.time() * 1000)
+
+    def agent(self, tabs):
+        ws = sb_state.build_workspace(env=self.env, tabs_list=tabs, pins_list=[], worktrees_list=[])
+        return {a["tab"]: a for f in ws["folders"] for a in f["agents"]}, {s["tab"]: s for s in ws.get("shells", [])}
+
+    def stuck_tab(self, tab, msg="Editing app.py"):
+        # what `swarmbox-tabs list` gives for a working agent whose status and transcript are 5 min old
+        since = self.now_ms - 300000
+        return {"tab": tab, "name": "claude", "dir": self.home, "cmd": "claude", "status": {"state": "working", "msg": msg, "app": "claude"},
+                "stuck": {"since_ms": since, "idle_s": 300}}
+
+    def test_a_working_agent_silent_past_the_threshold_is_stalled(self):
+        agents, _ = self.agent([self.stuck_tab("t1")])
+        self.assertTrue(agents["t1"]["stalled"])
+        self.assertGreaterEqual(agents["t1"]["last_activity_s"], 299)
+
+    def test_a_busy_command_is_working_not_stalled(self):
+        tabs = [{"tab": "s1", "name": "shell", "dir": self.home, "cmd": "sleep"}, self.stuck_tab("t1", msg="Waiting for the test run")]
+        agents, shells = self.agent(tabs)
+        self.assertEqual(shells["s1"]["state"], "working", "a shell running `sleep 900` runs a command")
+        self.assertFalse(agents["t1"]["stalled"], "an agent that says it waits on its command is not stalled")
+
+    def test_fresh_activity_seen_by_the_sentinel_is_not_stalled(self):
+        # status and transcript silent for 5 min, but the sysop's sentinel saw its screen move 30 s ago
+        with open(os.path.join(self.run_dir, "sysop", "activity.json"), "w", encoding="utf-8") as f:
+            json.dump({"schema": 1, "activity": {"t1": self.now_ms // 1000 - 30}}, f)
+        agents, _ = self.agent([self.stuck_tab("t1")])
+        self.assertFalse(agents["t1"]["stalled"])
+        self.assertLess(agents["t1"]["last_activity_s"], 60)
 
 
 class DetectAgent(unittest.TestCase):
