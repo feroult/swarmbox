@@ -153,7 +153,7 @@ class WhyCodes(unittest.TestCase):
                                  "still_running", "queue_full"])
         self.assertEqual(A.why_code("something new"), "")
         f = A.event_fields(x)
-        self.assertEqual((f["name"], f["of"], f["every"], f["runs"], f["max_runs"], f["why_code"]), ("p", "schedule", 60.0, 2, 2, "max_runs"))
+        self.assertEqual((f["name"], f["of"], f["every"], f["runs"], f["max_runs"], f["why_code"]), ("Schedule every 1 min", "schedule", 60.0, 2, 2, "max_runs"))
 
 
 if __name__ == "__main__":
