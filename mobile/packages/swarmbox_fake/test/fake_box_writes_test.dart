@@ -10,7 +10,7 @@ void main() {
   test('design meta advertises api 1.15, the 1.10 writes, the terminal stream and the 1.14 capabilities', () {
     final box = FakeBox.design();
     addTearDown(box.close);
-    expect(box.meta.apiVersion, '1.15');
+    expect(box.meta.apiVersion, '1.16');
     expect(
       box.meta.capabilities,
       containsAll({...FakeBox.writesOf110, ...FakeBox.streamOf113, ...FakeBox.sysopOf114, ...FakeBox.adminOf114}),

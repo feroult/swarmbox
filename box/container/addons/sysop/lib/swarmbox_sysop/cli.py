@@ -328,7 +328,7 @@ def cmd_stop(args):
         except sessions.SessionError as e:
             print("swarmbox-sysop: stop: %s" % e, file=sys.stderr)
             return 2
-    res = actions.stop(paths.Paths(), goal_id=args.goal, session=sess)
+    res = actions.stop(paths.Paths(), goal_id=args.goal, session=sess, all=bool(getattr(args, "all", False)) and not args.goal)
     if res.ok:
         print("swarmbox-sysop: " + res.message)
     else:
@@ -594,8 +594,9 @@ def parser():
     t.add_argument("--json", action="store_true", help="print it as JSON")
     t.add_argument("-q", "--quiet", action="store_true", help="print only the recent goals; the exit code says whether it runs")
     t.set_defaults(fn=cmd_status)
-    p = sub.add_parser("stop", help="end the running goal and drop the queue, or end GOAL_ID only")
+    p = sub.add_parser("stop", help="end the running goal (the queue keeps its place), or GOAL_ID only")
     p.add_argument("--session", default=None, help="stop only this sysop session")
+    p.add_argument("--all", action="store_true", help="also drop the queued goals")
     p.add_argument("goal", nargs="?", default=None, metavar="GOAL_ID")
     p.set_defaults(fn=cmd_stop)
     for name, fn, what in (("veto", cmd_veto, "refuse what waits (with nothing waiting: stop the running goal)"), ("approve", cmd_approve, "allow what waits")):

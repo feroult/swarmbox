@@ -95,15 +95,18 @@ def approve(pth, by="key", wall=None, approval_id=None, session=None):
     return ActionResult(True, 0, "allowed")
 
 
-def stop(pth, goal_id=None, wait=5.0, session=None):
-    """Request stopping the running goal (and queue) or a single goal id, optionally scoped to one session. Returns ActionResult."""
+def stop(pth, goal_id=None, wait=5.0, session=None, all=False):
+    """Request stopping the running goal (the queue keeps its place), a single goal id, or with all=True the running goal and the queue;
+    optionally scoped to one session. Returns ActionResult."""
     if not service.running(pth):
         return ActionResult(False, 1, "the sysop is not running: nothing to stop")
-    ipc.request_stop(pth, goal_id, session=session)
+    ipc.request_stop(pth, goal_id, session=session, all=all)
     end = time.time() + wait
     while time.time() < end:
         if not os.path.exists(pth.stop_request):
-            what = goal_id or (("session " + session) if session else "the running goal and the queue")
+            what = goal_id or ("the running goal and the queue" if all else "the running goal; the queue keeps its place")
+            if session and not goal_id:
+                what += ", session " + session
             return ActionResult(True, 0, "stop taken (%s)" % what)
         time.sleep(STOP_POLL)
     return ActionResult(False, 1, "stop requested, the service has not taken it yet")

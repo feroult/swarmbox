@@ -131,8 +131,8 @@ Server-Sent Events, with `id: <seq>`, so `Last-Event-ID` resumes). The first fra
 | `agent.updated` | changed fields of Agent | label, cwd, branch, active tab changes |
 | `agent.status` | `{state, progress, message, since}` | OSC 7501 status change (the same moments as `tab.events`) |
 | `sysop.state` | `{state, health, queue_len, autonomy}` | sysop snapshot change |
-| `goal.created` | Goal DTO (with `client_id`; a timer run's `automation_name`, `automation_run`, `quiet`, 1.15) | goal accepted on the bus |
-| `goal.started`, `goal.ended` | `{goal_id}` / `{goal_id, state, reply, quiet?}` (`quiet` only on a timer run, 1.15) | sysop goal state |
+| `goal.created` | Goal DTO (with `client_id`; a timer run's `automation_name`, `automation_run`, `quiet`, 1.15, and `late`, 1.16) | goal accepted on the bus |
+| `goal.started`, `goal.ended` | `{goal_id}` / `{goal_id, state, reply, quiet?, error_code?}` (`quiet` only on a timer run, 1.15; `error_code` only on a failure with a code, 1.16) | sysop goal state |
 | `goal.step` | Step DTO | `call` / `call.end` |
 | `goal.say` | `{goal_id, text}` | `say` |
 | `goal.steer` | `{goal_id, text}` | `steer` |
@@ -442,3 +442,21 @@ endpoint or capability:
 - **An older app** ignores them (a field it does not know is ignored, §4.5) and keeps drawing the goal as before.
 - Examples: `event/29-goal.created-schedule-run.json`, `event/30-goal.ended-quiet-run.json`; refused:
   `event/invalid/a-typed-goal-with-a-run-number.json`, `a-quiet-goal-ended-that-is-null.json`.
+
+## 4.13 1.16: a failed goal says why in the app's words, and a late run says it is late (2026-12-07)
+
+A failed goal's `reply` is the box's own sentence, in English (`lost: the sysop restarted while this goal was in flight …`):
+the app cannot word it in the person's language. 1.16 adds a code beside it, and the mark of a timer run that ran late,
+with no new endpoint or capability:
+
+| Field | On | What it is |
+|---|---|---|
+| `error_code` | Goal, `goal.ended` | why a failed goal failed: `lost` (the sysop restarted while it was in flight), `queue_full`, `service_stopped`, `disk_full`, `internal`, `brain_login` (the sysop's model is not logged in), `brain_quota` (its model is out of quota) |
+| `late` | Goal | a timer run whose time passed while the sysop was down, run once when it came back |
+
+- **Optional and never `null`.** `error_code` is only on a `failed` goal whose failure has a code (the schema refuses it on
+  any other state); a failure without one (the brain's own words) has none, and its `reply` is what to show. `late` is
+  only on a timer run, like the 1.15 fields.
+- **An older app** ignores both and keeps showing `reply`.
+- Examples: `event/31-goal.ended-lost.json`, `event/32-goal.created-late-run.json`; refused:
+  `event/invalid/a-done-goal-with-an-error-code.json`, `a-typed-goal-that-is-late.json`.

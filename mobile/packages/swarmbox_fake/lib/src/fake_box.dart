@@ -47,9 +47,10 @@ class FakeBox {
     return FakeBox(
       snapshot: snapshot.copyWith(agents: [for (final a in snapshot.agents) _designSummary(a)]),
       // The demo box sums up its tabs (sysop-first-design), serves briefings, the reads of 1.9, the writes of 1.10 and
-      // the box settings of 1.12 and the live terminal of 1.13 (and 1.15's timer-run fields, which need no capability); it shows the Studio's default theme family (1.12).
+      // the box settings of 1.12 and the live terminal of 1.13 (and the timer-run and goal-end fields of 1.15 and 1.16,
+      // which need no capability); it shows the Studio's default theme family (1.12).
       meta: meta.copyWith(
-        apiVersion: '1.15',
+        apiVersion: '1.16',
         theme: BoxTheme.catppuccin,
         capabilities: {
           ...meta.capabilities,
@@ -297,6 +298,7 @@ class FakeBox {
     required DateTime at,
     String? reply,
     bool quiet = false,
+    bool late = false,
     GoalSource source = GoalSource.schedule,
   }) {
     final goal = Goal(
@@ -308,6 +310,7 @@ class FakeBox {
       automationName: name,
       automationRun: run,
       quiet: false,
+      late: late ? true : null,
       state: GoalState.queued,
       createdAt: at,
     );
@@ -343,6 +346,53 @@ class FakeBox {
             : 'The build broke: 3 tests fail in auth/retry_test.py since 7f3c2e1.',
       );
     }
+  }
+
+  /// Goals a gallery leaves queued, which the demo's script does not answer.
+  final Set<String> keptQueued = {};
+
+  /// A goal someone typed at [at], left [state]: queued (behind the goal the sysop works on; the demo's script leaves
+  /// it there), or ended failed (with the box's sentence as its reply and [errorCode], 1.16) or stopped.
+  Goal addGoalIn(String text, GoalState state, {required DateTime at, String? reply, GoalErrorCode? errorCode}) {
+    final goal = Goal(
+      goalId: 'g_fake${++_ids}',
+      text: text,
+      source: GoalSource.app,
+      state: GoalState.queued,
+      createdAt: at,
+    );
+    final subject = EventSubject(goalId: goal.goalId);
+    emit(
+      EventData.goalCreated(goal),
+      subject: subject,
+      origin: const EventOrigin(source: OriginSource.app),
+    );
+    if (state == GoalState.queued) {
+      keptQueued.add(goal.goalId);
+    } else {
+      emit(
+        EventData.goalEnded(GoalEnded(goalId: goal.goalId, state: state, reply: reply, errorCode: errorCode)),
+        subject: subject,
+        origin: const EventOrigin(source: OriginSource.sysop),
+      );
+    }
+    return goal;
+  }
+
+  /// How turns end, beside the design's goal (`?demo=ends`, G38): a goal lost when the sysop restarted, one stopped, a
+  /// schedule's quiet runs and one late run with news, and a goal queued behind the design's.
+  void addGoalEndsGallery() {
+    final now = _clock();
+    addGoalIn(
+      'Rebase shop-api on main and run its tests',
+      GoalState.failed,
+      at: now.subtract(const Duration(minutes: 8)),
+      reply: 'lost: the sysop restarted while this goal was in flight (goals in flight are not kept)',
+      errorCode: GoalErrorCode.lost,
+    );
+    addGoalIn('Summarise what changed in auth today', GoalState.stopped, at: now.subtract(const Duration(minutes: 5)));
+    addTimerRunGallery();
+    addGoalIn('Then open a PR for the auth fix', GoalState.queued, at: now);
   }
 
   /// One tab in each state a card can show, and a waiting worktree in each state of its work, beside the design's

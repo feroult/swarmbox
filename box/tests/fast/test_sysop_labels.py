@@ -159,8 +159,9 @@ const settle = () => new Promise((r) => setTimeout(r, 120));
 """
 
 
-def run_node(test, body, cwd=APP):
-    r = subprocess.run(["node", "--input-type=module", "-e", DOM + body], cwd=cwd, capture_output=True, text=True, timeout=60)
+def run_node(test, body, cwd=APP, dom_extra=""):
+    dom = DOM.replace("const { state } = await import('./state.js');", dom_extra + "const { state } = await import('./state.js');")
+    r = subprocess.run(["node", "--input-type=module", "-e", dom + body], cwd=cwd, capture_output=True, text=True, timeout=60)
     test.assertEqual(r.returncode, 0, r.stderr)
     return json.loads(r.stdout.strip().splitlines()[-1])
 
@@ -403,6 +404,31 @@ console.log(JSON.stringify({ a, pt: document.getElementById('sysop-events').quer
         self.assertIn("is-refused", got["a"]["cls"])
         self.assertEqual(got["a"]["text"], "Schedule refusedevery must be at least 60 seconds")
         self.assertTrue(got["pt"].startswith("Gatilho “Oi” recusado"), got["pt"])
+
+    def test_stop_and_esc_end_the_running_goal_by_its_id_and_a_stopped_turn_says_by_you(self):
+        """G28: Stop and Esc (stopSysop() with no id) name the goal that runs now, so the queued goals keep their place"""
+        # renderSysop draws the whole panel: every element it looks up is in this document (a hidden div when the test has no use for it)
+        extra = ("document.getElementById = (id) => body.querySelector('#' + id) || "
+                 "(() => { const el = new El0('div'); el.id = id; el.classList.add('hidden'); panel.appendChild(el); return el; })();\n")
+        got = run_node(self, r"""
+const sent = [];
+globalThis.fetch = (url, opts) => { sent.push([url, JSON.parse(opts.body)]); return Promise.resolve({ ok: true, json: async () => ({}) }); };
+const q = { id: 'g2', source: 'schedule', automation: 'a1', prompt: 'loop', state: 'queued', running: false, started: now, ended: 0,
+  actions: [], notes: [], reply: '' };
+chat.renderSysop({ up: true, bus: 'connected', state: 'working', settings: {}, turns: [%s, q], queue: [{ id: 'g2', text: 'loop' }] });
+await chat.stopSysop();
+const stopped = { ...%s, state: 'stopped', running: false, ended: now, reply: 'I looked at t1', stopped_by: 'user' };
+chat.renderSysopFeed({ up: true, bus: 'connected', settings: {}, turns: [stopped] });
+const feed = document.getElementById('sysop-feed');
+const en = feed.querySelector('.turn-foot-text').textContent;
+I.setLocale('pt-BR');
+chat.renderSysopFeed({ up: true, bus: 'connected', settings: {}, turns: [{ ...stopped, id: 'g3' }] });
+const pt = feed.querySelectorAll('.turn-foot-text');
+console.log(JSON.stringify({ sent, en, pt: pt[pt.length - 1].textContent, said: feed.textContent.includes('I looked at t1') }));
+""" % (TURN, TURN), dom_extra=extra)
+        self.assertEqual(got["sent"], [["/api/sysop/stop", {"goal_id": "g1", "session": "default"}]])
+        self.assertEqual((got["en"], got["pt"]), ("Stopped by you", "Parado por você"))
+        self.assertTrue(got["said"], "what it said before the stop stays")
 
     def test_scrolled_up_an_open_approval_keeps_the_view_and_shows_new_below(self):
         got = run_node(self, r"""
