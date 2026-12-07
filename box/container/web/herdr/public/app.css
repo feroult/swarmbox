@@ -6349,7 +6349,8 @@ a.spop-link-btn { text-decoration: none; }
   border-top: 1px solid var(--border);
 }
 .sysop-now-auto { flex-direction: column; align-items: stretch; gap: 0; }
-.sysop-now-head { display: flex; align-items: flex-start; gap: 8px; }
+.sysop-now-head { display: flex; align-items: center; gap: 8px; }
+.sysop-now-meta { padding-left: 24px; display: flex; flex-direction: column; gap: 4px; cursor: pointer; }
 .sysop-now-toggle {
   appearance: none;
   flex: 1;
@@ -6391,6 +6392,10 @@ a.spop-link-btn { text-decoration: none; }
   overflow-wrap: anywhere;
 }
 .sysop-now-found { color: var(--text-muted); }
+/* the last run is one line (two on a phone); the row opens to it whole */
+.sysop-now-last { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 1; line-clamp: 1; overflow: hidden; }
+.sysop-now-auto:has(.sysop-now-more) .sysop-now-last { display: none; }
+@media (max-width: 860px) { .sysop-now-last { -webkit-line-clamp: 2; line-clamp: 2; } }
 .sysop-now-found.is-failed, .sysop-now-run.is-failed .sysop-now-run-w { color: var(--error); }
 .sysop-now-msg { color: var(--text-muted); }
 .sysop-now-state { font-family: var(--mono); font-size: var(--fs-sm); color: var(--text-muted); white-space: nowrap; }
