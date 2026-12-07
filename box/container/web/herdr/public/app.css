@@ -6420,7 +6420,7 @@ a.spop-link-btn { text-decoration: none; }
   top: 4px;
   bottom: 4px;
   width: 1px;
-  background: var(--rule);
+  background: var(--rule, var(--border));
 }
 .sysop-events .sysop-sysev-ico { flex: 0 0 12px; }   /* the icon column: 12 px + the body's 8 px gap = the meta's 20 px indent */
 .sysop-events .sysop-sysev-text { align-self: baseline; }
