@@ -47,6 +47,23 @@ const rows = () => box.querySelectorAll('.sysop-now-row').map((r) => flat(r.text
 """
 
 
+
+class QuietWord(unittest.TestCase):
+    def test_a_quiet_run_is_worded_from_one_key_in_the_chat_and_now(self):
+        """G83: the row, the line quiet schedules share and Now say a quiet run with runs_nothing_new, and no other key says it"""
+        with open(os.path.join(APP, "i18n", "sysop.js"), encoding="utf-8") as f:
+            words = f.read()
+        for word in ("nothing new", "nada de novo"):
+            self.assertEqual(len(re.findall(rf"^\s+\w+: '{word}',$", words, re.M)), 1, word)
+            self.assertIn(f"runs_nothing_new: '{word}',", words)
+        for old in ("no change", "nada mudou", "nada novo"):
+            self.assertNotRegex(words, rf": '{old}',", old)
+        for js in ("sysop-chat.js", "sysop-mission.js"):
+            with open(os.path.join(APP, js), encoding="utf-8") as f:
+                src = f.read()
+            self.assertIn("'sysop.runs_nothing_new'", src, js)
+            self.assertNotRegex(src, r"sysop\.(runs_no_change|now_quiet)", js)
+
 @unittest.skipUnless(shutil.which("node"), "node not on PATH")
 class NowView(unittest.TestCase):
     def run_now(self, body):
@@ -104,7 +121,7 @@ process.exit(0);   // the undo toast's timer
         self.assertRegex(got["head"], r"^run 38 · [A-Z][a-z]{2} \d+ \d\d:\d\d [AP]M · nothing new$")
         self.assertEqual(got["calls"], [["/api/sysop/automation", {"id": "a2", "action": "pause"}]])
         self.assertTrue(got["pt"][0].startswith("a cada 2 min · próxima "), got["pt"])
-        self.assertRegex(got["pt"][1], r"^execução 38 · \d+ de [a-z]{3}\.? \d\d:\d\d · nada novo$")
+        self.assertRegex(got["pt"][1], r"^execução 38 · \d+ de [a-z]{3}\.? \d\d:\d\d · nada de novo$")
 
     def test_an_open_row_shows_what_it_does_and_no_word_of_the_brain_until_instructions_is_opened(self):
         """G50: the prompt is the brain's own text (tool names, quiet=true, note "…"); the open row shows `about`, else the user's words"""

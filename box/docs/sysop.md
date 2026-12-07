@@ -76,12 +76,12 @@ brain failed, lost in a restart or out of quota, is made again and does not coun
   ✓ nor ✕). The brain is told too: a refused create says nothing was created, and `done` repeats it when no later create worked. A goal of an automation shows in the chat as a line of
   the sysop's own (a clock for a schedule, a bolt for a trigger), never as words of yours. Since your last message, each schedule (and
   trigger) has one row at the place of its first run, and the row takes its later runs: the run that goes is the row's state
-  ("Quiet loop · run 33 · Thinking… 4s"), the quiet ones its range ("runs 19–32 · 01:08 – 01:21 · no change"). The row opens to its last
+  ("Quiet loop · run 33 · Thinking… 4s"), the quiet ones its range ("runs 19–32 · 01:08 – 01:21 · nothing new"). The row opens to its last
   10 runs, each once (a run with news already drawn under the line is not listed again), and "Show all N" after them. The rule: only a
   failure of the run's own work, a stop, an ask or an approval takes a run out of its row, and only a `notify` makes it news.
-  A run with news is a line under its row with a bell, its time and its words, and the row counts it ("runs 1–5 · 1 change, 06:52"). Any
+  A run with news is a line under its row with a bell, its time and its words, and the row counts it ("runs 1–5 · 1 change, 06:52 · last 06:55"; when the change was its last run, "1 change · last 06:55": a line says each time once). "last" is only on a line of several runs: a single run ends with its own time ("run 1 · pulse ok · 06:52"). Any
   other run that ended is a plain run of the row, also one that ended with words, such as a first run's "Baseline saved…" or a step that
-  failed in a run that went on: the row reads what its last run with words said, its first line ("runs 1–5 · pulse ok"), "no change" only
+  failed in a run that went on: the row reads what its last run with words said, its first line ("runs 1–5 · pulse ok"), "nothing new" only
   when its runs ended quiet, and the opened list shows all its words. On a narrow panel the reply gives way first, then the time, then the
   name; the range and the count stay whole. A run that failed for a host or brain reason (its `error_code`: cut short by a restart,
   the Sysop out of quota or not logged in, overloaded, out of time, did not finish, a full queue or disk) stays in its row as a dim line

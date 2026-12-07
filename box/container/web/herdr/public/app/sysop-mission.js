@@ -106,7 +106,7 @@ function runWord(r) {
   if (r.state === 'failed' || r.state === 'lost') return failReason(r) || t('sysop.end_failed');
   if (r.news) return unmd(r.news);
   if (r.summary) return unmd(r.summary);
-  if (r.quiet) return t('sysop.now_quiet');
+  if (r.quiet) return t('sysop.runs_nothing_new');
   if (r.state === 'failed') return t('sysop.end_failed');
   if (r.state === 'stopped') return t('sysop.end_stopped');
   return t('sysop.end_done');
