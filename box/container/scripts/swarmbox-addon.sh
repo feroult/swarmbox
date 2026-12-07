@@ -28,7 +28,7 @@
 # SWARMBOX_TEST_IMAGE_SHIMS replaces /usr/local/lib/swarmbox/shims (its index is the sibling `index`) and
 # SWARMBOX_TEST_USER_SHIMS replaces $SB_SHIMS_DIR (index: sibling `index`); SWARMBOX_TEST_LOCK replaces the lock
 # file /tmp/swarmbox/addons.lock and SWARMBOX_TEST_ARCH forces ADDON_ARCH (amd64 or arm64) instead of reading `uname -m`; SWARMBOX_TEST_NODE_MAJOR (may be empty) and SWARMBOX_TEST_LIBC (glibc or musl) replace the Node major and the libc that
-# the fingerprint reads from the running image; SWARMBOX_TEST_IMAGE_STATE replaces /opt/swarmbox/addons. The addons
+# the fingerprint reads from the running image; SWARMBOX_TEST_NODE_BIN replaces the image's /usr/local/bin/node; SWARMBOX_TEST_IMAGE_STATE replaces /opt/swarmbox/addons. The addons
 # folder itself follows dirs.sh (HOME and the XDG variables), so tests move it by moving HOME.
 
 HOST_DIR=${SWARMBOX_TEST_HOST_DIR:-/usr/local/share/swarmbox/host}
@@ -641,13 +641,15 @@ real_command() { real_command_v "$1" "$2" || return; printf '%s' "$RC_PATH"; }
 real_command_v() { root_of "$1"; real_command_at_v "$ROOT_V" "$1" "$2"; }
 is_installed() { root_of "$1"; is_installed_at "$ROOT_V" "$1" "${2:-}"; }
 
-# current_node_major, current_libc: the running image's side of the fingerprint; test overrides in the header.
+# current_node_major, current_libc: the running image's side of the fingerprint; test overrides in the header. The image's own Node
+# by its path, never the first `node` on PATH: a project's stack (devenv) puts its own Node first, and an addon started from that
+# folder would be reported as installed in a different environment although the image did not change.
 current_node_major() {
     if [ "${SWARMBOX_TEST_NODE_MAJOR+set}" = set ]; then
         printf '%s' "$SWARMBOX_TEST_NODE_MAJOR"
         return 0
     fi
-    node -v 2>/dev/null | sed -n 's/^v\([0-9]*\).*/\1/p' | head -n 1 || true
+    "${SWARMBOX_TEST_NODE_BIN:-/usr/local/bin/node}" -v 2>/dev/null | sed -n 's/^v\([0-9]*\).*/\1/p' | head -n 1 || true
 }
 current_libc() {
     if [ -n "${SWARMBOX_TEST_LIBC:-}" ]; then
