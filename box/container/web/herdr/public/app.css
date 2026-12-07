@@ -7018,11 +7018,11 @@ a.spop-link-btn { text-decoration: none; }
 .sysop-down-note { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; font-size: var(--fs-sm); line-height: 1.4;
   color: var(--text-muted); }
 .sysop-down-title { display: flex; align-items: center; gap: 8px; color: var(--text); font-weight: 600; }
-.sysop-down-mark { width: 7px; height: 7px; border-radius: 50%; flex: 0 0 auto; background: var(--warn); }
+.sysop-down-mark { width: 8px; height: 8px; border-radius: 50%; flex: 0 0 auto; background: var(--warn); }
 .sysop-down-note[data-panel="crashloop"] .sysop-down-mark { background: var(--error); }
-.sysop-down-body { margin: 0 0 0 15px; }
+.sysop-down-body { margin: 0 0 0 16px; }
 .sysop-down-body code { font-family: var(--mono); color: var(--text); }
-.sysop-down-note .sysop-offline-cta { margin: 4px 0 0 15px; padding: 4px 12px; font-size: var(--fs-sm); }
+.sysop-down-note .sysop-offline-cta { margin: 4px 0 0 16px; padding: 4px 12px; font-size: var(--fs-sm); }
 @media (pointer: coarse), (max-width: 860px) {
   .sysop-down-note .sysop-offline-cta { min-height: 40px; }
 }
