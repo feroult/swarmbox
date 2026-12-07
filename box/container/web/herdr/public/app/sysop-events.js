@@ -1,10 +1,12 @@
-// Sysop Events / Automations / Notes tab: view toggle, filters, prefetch groups, autocontext rows, automation rows, and system events.
+// Sysop Events / Notes tab and the panel's view switch (Chat, Now, Events): filters, prefetch groups, autocontext rows, and system events.
+// The live schedules and triggers are in the Now view (sysop-mission.js).
 
 import { state, dom, actions, isAgentId } from './state.js';
 import { ICO_BOOK_SVG, ICO_CLOCK_SVG, ICO_BOLT_SVG, ICO_BELL_SVG, ICO_PENCIL_SVG, tabDisplayName, tabAgentKind } from './icons.js';
 import { showTermToast, startInlineRename } from './ui-chrome.js';
 import { AUTOCONTEXT_STALE_MS, CTX_REASONS, fmtAgo, ctxRepoByKey, openContextViewer, openRepoContextPopover, rewriteContext } from './sysop-context.js';
 import { t, errorText } from './i18n.js';
+import { renderMission, resetMission, tickTimes } from './sysop-mission.js';
 
 // A sentence of the catalog with elements in it: "Wrote the context of {repo}" -> ['Wrote the context of ', <repo>]
 function withNodes(text, nodes) {
@@ -23,15 +25,44 @@ let eventsFilter = { kind: 'all', key: '' };
 let lastEventsKey = '';
 let sysopEventsInitialized = false;
 
+export const SYSOP_VIEWS = ['chat', 'now', 'events'];
+const viewTabs = () => [dom.sysopTabChatEl, dom.sysopTabNowEl, dom.sysopTabEventsEl];
+
 export function setSysopView(view) {
-  state.sysopView = view === 'events' ? 'events' : 'chat';
+  state.sysopView = SYSOP_VIEWS.includes(view) ? view : 'chat';
   try { localStorage.setItem('sb.sysopView', state.sysopView); } catch (_) {}
-  const ev = state.sysopView === 'events';
-  if (dom.sysopTabChatEl) { dom.sysopTabChatEl.classList.toggle('is-on', !ev); dom.sysopTabChatEl.setAttribute('aria-selected', String(!ev)); }
-  if (dom.sysopTabEventsEl) { dom.sysopTabEventsEl.classList.toggle('is-on', ev); dom.sysopTabEventsEl.setAttribute('aria-selected', String(ev)); }
-  if (dom.sysopFeedEl) dom.sysopFeedEl.classList.toggle('hidden', ev);
-  if (dom.sysopEventsEl) dom.sysopEventsEl.classList.toggle('hidden', !ev);
-  if (ev && state.lastSysopSnap) { lastEventsKey = ''; renderEvents(state.lastSysopSnap); }
+  const v = state.sysopView;
+  viewTabs().forEach((tab, i) => {
+    if (!tab) return;
+    const on = SYSOP_VIEWS[i] === v;
+    tab.classList.toggle('is-on', on);
+    tab.setAttribute('aria-selected', String(on));
+    tab.tabIndex = on ? 0 : -1;      // one stop for the tab list; the arrows move inside it
+  });
+  if (dom.sysopFeedEl) dom.sysopFeedEl.classList.toggle('hidden', v !== 'chat');
+  if (dom.sysopNowEl) dom.sysopNowEl.classList.toggle('hidden', v !== 'now');
+  if (dom.sysopEventsEl) dom.sysopEventsEl.classList.toggle('hidden', v !== 'events');
+  if (state.lastSysopSnap) {
+    if (v === 'events') { lastEventsKey = ''; renderEvents(state.lastSysopSnap); }
+    if (v === 'now') { resetMission(); renderMission(state.lastSysopSnap); }
+  }
+}
+
+// Open the Now view (Alt+M), opening the panel if it is closed; pressed again on it, back to the chat
+export function toggleSysopNow() {
+  const open = typeof actions.isSysopShown === 'function' && actions.isSysopShown();
+  const back = open && state.sysopView === 'now';
+  if (!open) {
+    if (typeof actions.isMobileLayout === 'function' && actions.isMobileLayout()) {
+      if (typeof actions.setMobileSysop === 'function') actions.setMobileSysop(true);
+    } else if (typeof actions.setDesktopSysop === 'function') {
+      actions.setDesktopSysop(true);
+    }
+  }
+  setSysopView(back ? 'chat' : 'now');
+  // after the panel's own focus hand-off (a frame later), so the view's tab keeps it
+  const tab = back ? dom.sysopTabChatEl : dom.sysopTabNowEl;
+  requestAnimationFrame(() => requestAnimationFrame(() => { if (tab) tab.focus({ preventScroll: true }); }));
 }
 
 // Open the Events tab (filtered to one repository when `key` is given), opening the panel if it is closed
@@ -117,15 +148,22 @@ function makeChip(label, on, onClick, id) {
 export function renderEvents(sysop) {
   state.lastSysopSnap = sysop;
   renderEventsBadge();
+  renderMission(sysop);
   if (!dom.sysopEventsEl || state.sysopView !== 'events') return;
   const evs = Array.isArray(sysop.events) ? sysop.events : [];
   const autos = Array.isArray(sysop.automations) ? sysop.automations : [];
   const sysNotes = Array.isArray(sysop.notes) ? sysop.notes : [];
   const panel = state.sysopPanel || null;
-  const key = JSON.stringify([panel && panel.name, evs, autos, sysNotes, eventsFilter, state.sysopContext && state.sysopContext.repos, state.terminals.map((t) => [t.address, tabDisplayName(t)]),
-    Math.floor(Date.now() / 30000)]);
+  // drawn again only when what it shows changes (the times move in place, tickTimes); a call that goes stale moves to Earlier
+  const key = JSON.stringify([panel && panel.name, evs, autos.filter((a) => a.state !== 'ended').length, sysNotes, eventsFilter,
+    state.sysopContext && state.sysopContext.repos, state.terminals.map((t) => [t.address, tabDisplayName(t)]),
+    eventItems(evs).filter(eventIsNow).length]);
   if (key === lastEventsKey) return;
   lastEventsKey = key;
+  // the list stays where you scrolled it
+  const oldList = dom.sysopEventsEl.querySelector('.sysop-ev-list');
+  const keepTop = oldList ? oldList.scrollTop : 0;
+  const keepOuter = dom.sysopEventsEl.scrollTop;
   // the control you are on (a chip you pressed, a row's button) is found again in what is drawn in its place
   const was = dom.sysopEventsEl.contains(document.activeElement) ? document.activeElement : null;
   const wasChip = was && was.dataset.chip;
@@ -176,7 +214,7 @@ export function renderEvents(sysop) {
 
   const list = document.createElement('div');
   list.className = 'sysop-ev-list';
-  if (eventsFilter.kind === 'all' || eventsFilter.kind === 'auto') renderAutomations(list, autos);
+  if (eventsFilter.kind === 'all' || eventsFilter.kind === 'auto') renderAutomationsLink(list, autos);
   if (eventsFilter.kind === 'all') renderSysopNotes(list, sysNotes);
   const items = eventItems(evs).filter(eventMatches);
   const now = items.filter(eventIsNow);
@@ -198,7 +236,7 @@ export function renderEvents(sysop) {
   };
   section(t('sysop.ev_now'), now);
   section(now.length ? t('sysop.ev_earlier') : t('sysop.ev_last_12h'), earlier);
-  if (!items.length && !list.querySelector('.sysop-auto, .sysop-note')) {
+  if (!items.length && !list.querySelector('.sysop-ev-to-now, .sysop-note')) {
     const empty = document.createElement('div');
     empty.className = 'sysop-ev-empty';
     empty.textContent = eventsFilter.kind === 'all' && !eventsFilter.key
@@ -211,50 +249,21 @@ export function renderEvents(sysop) {
   foot.textContent = t('sysop.ev_foot');
   list.appendChild(foot);
   dom.sysopEventsEl.appendChild(list);
+  list.scrollTop = keepTop;
+  dom.sysopEventsEl.scrollTop = keepOuter;
 }
 
-// The schedules and triggers of the Sysop (docs/sysop-automations-design.md 2): what is live, with Pause, Resume and Cancel
-export function renderAutomations(list, autos) {
-  const live = autos.filter((a) => a.state !== 'ended');
-  if (!live.length) return;
-  const h = document.createElement('div');
-  h.className = 'sysop-ev-section';
-  h.textContent = t('sysop.ev_automations');
-  list.appendChild(h);
-  for (const a of live) {
-    const row = document.createElement('div');
-    row.className = `sysop-sysev sysop-auto is-${a.state}`;
-    const body = document.createElement('div');
-    body.className = 'sysop-sysev-body';
-    const ico = document.createElement('span');
-    ico.className = 'sysop-sysev-ico sysop-auto-ico';
-    ico.innerHTML = a.kind === 'trigger' ? ICO_BOLT_SVG : ICO_CLOCK_SVG;
-    const text = document.createElement('span');
-    text.className = 'sysop-sysev-text';
-    const desc = String(a.desc || '').replace(/^a\d+ \[[a-z]+\] /, '');
-    const head = desc.split(': ')[0];
-    text.append(head || (a.kind === 'trigger' ? t('sysop.auto_trigger') : t('sysop.auto_schedule')));
-    const sub = document.createElement('span');
-    sub.className = 'sysop-sysev-sub';
-    sub.textContent = a.prompt;
-    sub.title = a.prompt;
-    text.appendChild(sub);
-    body.append(ico, text);
-    const meta = document.createElement('div');
-    meta.className = 'sysop-sysev-meta';
-    if (a.state === 'paused') {
-      const tag = document.createElement('span');
-      tag.className = 'sysop-sysev-state';
-      tag.textContent = t('sysop.ev_auto_paused');
-      meta.appendChild(tag);
-      meta.appendChild(evButton(t('sysop.ev_auto_resume'), t('sysop.ev_auto_resume_title'), () => automationAction(a.id, 'resume')));
-    } else {
-      meta.appendChild(evButton(t('sysop.ev_auto_pause'), t('sysop.ev_auto_pause_title'), () => automationAction(a.id, 'pause')));
-    }
-    meta.appendChild(evButton(t('sysop.ev_auto_cancel'), t('sysop.ev_auto_cancel_title'), () => automationAction(a.id, 'cancel')));
-    row.append(body, meta);
-    list.appendChild(row);
-  }
+// The live schedules and triggers are in the Now view: one line here says how many and leads there
+function renderAutomationsLink(list, autos) {
+  const n = autos.filter((a) => a.state !== 'ended').length;
+  if (!n) return;
+  const b = document.createElement('button');
+  b.type = 'button';
+  b.className = 'sysop-ev-to-now';
+  b.dataset.chip = 'to-now';
+  b.textContent = t('sysop.ev_see_now', { n });
+  b.addEventListener('click', () => setSysopView('now'));
+  list.appendChild(b);
 }
 
 // What the Sysop keeps across conversations (its notes): shown, and removable, so nothing it remembers is hidden
@@ -293,21 +302,12 @@ export function renderSysopNotes(list, items) {
     if (ago) {
       const tm = document.createElement('span');
       tm.className = 'sysop-sysev-time';
+      tm.dataset.ts = String(n.at);
       tm.textContent = ago;
       meta.appendChild(tm);
     }
     row.append(body, meta);
     list.appendChild(row);
-  }
-}
-
-export async function automationAction(id, action) {
-  const r = await fetch('/api/sysop/automation', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id, action }) });
-  const data = await r.json().catch(() => ({}));
-  if (!r.ok) showTermToast(errorText(data, t('sysop.ev_auto_not_changed')), 'error', 4000);
-  else {
-    const words = { pause: t('sysop.ev_auto_paused_toast'), resume: t('sysop.ev_auto_resumed_toast'), cancel: t('sysop.ev_auto_cancelled_toast') };
-    showTermToast(words[action] || t('sysop.end_done'), 'ok', 1800);
   }
 }
 
@@ -351,6 +351,7 @@ export function renderPrefetchGroup(it) {
   }
   const tm = document.createElement('span');
   tm.className = 'sysop-sysev-time';
+  tm.dataset.ts = String(it.lastTs);
   tm.textContent = fmtAgo(it.lastTs);
   meta.append(repos, tm);
   row.append(body, meta);
@@ -425,6 +426,7 @@ export function renderAutocontextRow(ev) {
   if (ago) {
     const tm = document.createElement('span');
     tm.className = 'sysop-sysev-time';
+    tm.dataset.ts = String(ev.ts);
     tm.textContent = ago;
     meta.appendChild(tm);
   }
@@ -480,6 +482,7 @@ export function renderAutomationEventRow(ev) {
   if (ago) {
     const tm = document.createElement('span');
     tm.className = 'sysop-sysev-time';
+    tm.dataset.ts = String(ev.ts);
     tm.textContent = ago;
     meta.appendChild(tm);
   }
@@ -550,6 +553,7 @@ export function renderSystemEventRow(ev, opts = {}) {
   if (ago) {
     const tm = document.createElement('span');
     tm.className = 'sysop-sysev-time';
+    tm.dataset.ts = String(ev.ts);
     tm.textContent = ago;
     meta.appendChild(tm);
   }
@@ -571,8 +575,28 @@ export function renderSystemEventRow(ev, opts = {}) {
 export function initSysopEvents() {
   if (sysopEventsInitialized || typeof document === 'undefined') return;
   sysopEventsInitialized = true;
-  try { if (localStorage.getItem('sb.sysopView') === 'events') state.sysopView = 'events'; } catch (_) {}
-  if (dom.sysopTabChatEl) dom.sysopTabChatEl.addEventListener('click', () => setSysopView('chat'));
-  if (dom.sysopTabEventsEl) dom.sysopTabEventsEl.addEventListener('click', () => setSysopView('events'));
+  try {
+    const v = localStorage.getItem('sb.sysopView');
+    if (SYSOP_VIEWS.includes(v)) state.sysopView = v;
+  } catch (_) {}
+  viewTabs().forEach((tab, i) => {
+    if (!tab) return;
+    tab.addEventListener('click', () => setSysopView(SYSOP_VIEWS[i]));
+    // the tab list's keys (WAI-ARIA tabs): the arrows, Home and End pick a view and move the focus with it
+    tab.addEventListener('keydown', (e) => {
+      const n = SYSOP_VIEWS.length;
+      const to = { ArrowRight: (i + 1) % n, ArrowLeft: (i + n - 1) % n, Home: 0, End: n - 1 }[e.key];
+      if (to === undefined) return;
+      e.preventDefault();
+      setSysopView(SYSOP_VIEWS[to]);
+      const next = viewTabs()[to];
+      if (next) next.focus();
+    });
+  });
   setSysopView(state.sysopView);
+  // "2m ago" moves on in place: no redraw, so the scroll, the open rows and the focus stay
+  setInterval(() => {
+    if (state.sysopView === 'now') tickTimes(dom.sysopNowEl);
+    else if (state.sysopView === 'events') tickTimes(dom.sysopEventsEl);
+  }, 30000);
 }

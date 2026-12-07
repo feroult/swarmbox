@@ -1243,6 +1243,11 @@ class Service:
                             text=automod.describe(x), **fields)
         self.audit.append("automation", action=phase, id=x["id"], **fields)
 
+    def auto_ran(self, x, **fields):
+        """A run that fired: the audit records it, the Events list does not (one row a minute would fill it); the run's outcome is in
+        the automation's history (automations.json), which the Studio's Now view reads."""
+        self.audit.append("automation", action="fired", id=x["id"], **fields)
+
     def enqueue_auto(self, x, reason):
         """A goal of the automation x, in the queue. False when the queue is full (the run is skipped)."""
         source = "schedule" if x.get("kind") == "schedule" else "trigger"
@@ -1313,7 +1318,7 @@ class Service:
             self.log("automations: %s" % e)
             return
         for x in fired:
-            self.auto_event(x, "fired")
+            self.auto_ran(x)
         for x in skipped:
             self.auto_event(x, "skipped", why=x.get("why_skipped") or "its last goal still runs")
         for x in ended:
@@ -1513,7 +1518,7 @@ class Service:
                     ended.append(dict(x))
         automod.update(self.paths, fn)
         for x in fired:
-            self.auto_event(x, "fired", reason=x["reason"])
+            self.auto_ran(x, reason=x["reason"])
         for x in skipped:
             self.auto_event(x, "skipped", why="its last goal still runs")
         for x in ended:
