@@ -348,7 +348,8 @@
       </div>
       <div class="sysop-tabs" role="tablist" aria-label="Sysop views" data-i18n-aria-label="page.sysop_views">
         <button type="button" class="sysop-tab is-on" id="sysop-tab-chat" role="tab" aria-selected="true" aria-controls="sysop-feed" data-i18n="page.chat">Chat</button>
-        <button type="button" class="sysop-tab" id="sysop-tab-events" role="tab" aria-selected="false" aria-controls="sysop-events" title="What the Sysop did by itself: repository context, tab names" data-i18n-title="page.events_title"><span data-i18n="page.events">Events</span><span class="sysop-tab-badge hidden" id="sysop-events-badge"></span></button>
+        <button type="button" class="sysop-tab" id="sysop-tab-now" role="tab" aria-selected="false" aria-controls="sysop-now" tabindex="-1" title="What runs now: schedules, triggers and agents (Alt+M)" data-i18n-title="page.now_title" data-i18n="page.now">Now</button>
+        <button type="button" class="sysop-tab" id="sysop-tab-events" role="tab" aria-selected="false" aria-controls="sysop-events" tabindex="-1" title="What the Sysop did by itself: repository context, tab names" data-i18n-title="page.events_title"><span data-i18n="page.events">Events</span><span class="sysop-tab-badge hidden" id="sysop-events-badge"></span></button>
       </div>
       <div class="sysop-head-actions">
         <span class="sysop-model-pill hidden" id="sysop-model-pill" title="Active Sysop model" data-i18n-title="page.sysop_model"></span>
@@ -361,9 +362,9 @@
     </div>
 
     <div class="sysop-body-shell" id="sysop-body-shell">
-      <aside class="sysop-focus-rail" id="sysop-focus-rail" aria-label="Sysop sessions"></aside>
+      <aside class="sysop-focus-rail" id="sysop-focus-rail" aria-label="Sysop sessions" data-i18n-aria-label="page.sysop_sessions"></aside>
       <div class="sysop-main-col" id="sysop-main-col">
-        <div class="sysop-session-bar" id="sysop-session-bar" role="tablist" aria-label="Sysop sessions"></div>
+        <div class="sysop-session-bar" id="sysop-session-bar" role="tablist" aria-label="Sysop sessions" data-i18n-aria-label="page.sysop_sessions"></div>
 
     <!-- Live Approval / Countdown Card -->
     <div class="approval-card hidden" id="approval-card">
@@ -397,6 +398,7 @@
     <div class="sysop-feed" id="sysop-feed" role="log" aria-live="off" aria-labelledby="sysop-tab-chat"></div>
     <!-- What a screen reader hears of the panel (sysop-chat.js announce): the end of a turn, a new question or confirmation, the countdown -->
     <div class="sr-only" id="sysop-live" role="status" aria-live="polite" aria-atomic="true"></div>
+    <div class="sysop-now hidden" id="sysop-now" role="tabpanel" aria-labelledby="sysop-tab-now"></div>
     <div class="sysop-events hidden" id="sysop-events" role="tabpanel" aria-labelledby="sysop-tab-events"></div>
 
     <!-- Queued Goals Strip (Desktop & Mobile) -->
@@ -410,6 +412,12 @@
         <svg viewBox="0 0 24 24" width="11" height="11" fill="currentColor" aria-hidden="true"><rect x="5" y="5" width="14" height="14" rx="2.5"/></svg>
         <span data-i18n="page.stop">Stop</span>
       </button>
+    </div>
+
+    <!-- A send that failed (app/composer-send.js): the reason and Retry, until a send works or the text changes -->
+    <div class="goal-unsent" id="goal-unsent" role="alert" hidden>
+      <span class="goal-unsent-text" id="goal-unsent-text"></span>
+      <button type="button" class="goal-unsent-retry" id="goal-unsent-retry" data-i18n="chrome.goal_unsent_retry">Retry</button>
     </div>
 
     <!-- Goal Composer (Desktop: classic box; Mobile: full-bottom WhatsApp pill + 48x48 mic/send + sinusoidal voice bar) -->

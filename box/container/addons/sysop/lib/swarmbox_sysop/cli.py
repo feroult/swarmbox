@@ -14,7 +14,8 @@
   swarmbox-sysop status [--json] [-q]          the service and its goals
   swarmbox-sysop stop [GOAL_ID]                the stop key: ends the running goal (and drops the queue), or just GOAL_ID
   swarmbox-sysop automations [--all] [--json]  the schedules and triggers (--all: the ended ones too)
-  swarmbox-sysop automation pause|resume|cancel ID   pause, resume or cancel one of them
+  swarmbox-sysop automation pause|resume|cancel|restore ID [--by phone]   pause, resume or cancel one of them; restore undoes a
+                 cancel within 10 minutes
   swarmbox-sysop notes [list | show NAME | rm NAME]  the sysop's notes (notes.py)
   swarmbox-sysop mcp                           the MCP server of a goal (the brain's MCP config runs this; SWARMBOX_SYSOP_CONTEXT names the goal)
   swarmbox-sysop context [DIR] [--force] [--check]   write the repository digest of the commit of DIR (default: here) now, and print its file
@@ -55,7 +56,7 @@ import signal
 import sys
 import time
 
-from . import actions, autoname, brain, busclient, config, digest, ipc, mcpserver, paths, policy, sentinel, service, sessions, state, summary, ui_host, watch
+from . import actions, agentwatch, autoname, brain, busclient, config, digest, ipc, mcpserver, paths, policy, sentinel, service, sessions, state, summary, ui_host, watch
 
 GOAL_WAIT_POLL = 0.2     # seconds between two looks of `goal --wait` at the state of its goal (the tests make it shorter)
 EXIT = {"no_subscriber": 3, "bus_down": 4, "bus_closed": 4, "too_large": 5, "bad_topic": 6, "bad_request": 6, "bad_body": 6, "busy": 7}
@@ -152,6 +153,11 @@ def cmd_serve(args):
     if use_sentinel:
         sent = sentinel.Sentinel(svc.bus, pth, log=svc.log)
         sent.start()
+    # the agents a restart stopped: said once after the tabs settle (agentwatch.py); not beside another service, whose watch it is
+    agents = None
+    if not service.running(pth) and os.environ.get("SWARMBOX_SYSOP_NO_AGENTWATCH") != "1":
+        agents = agentwatch.AgentWatch(pth, svc.agents_interrupted, log=svc.log)
+        agents.start()
     # autoname, autocontext and summaries: from the variables with config.json's choices over them (the app's, m-v1 1.14), started and
     # stopped again whenever the service sees that file change (Service.on_settings)
     running = {"namer": None, "summarizer": None, "context": None}
@@ -198,6 +204,8 @@ def cmd_serve(args):
     finally:
         if sent is not None:
             sent.stop()
+        if agents is not None:
+            agents.stop()
         for feature in running.values():
             if feature is not None:
                 feature.stop()
@@ -328,7 +336,7 @@ def cmd_stop(args):
         except sessions.SessionError as e:
             print("swarmbox-sysop: stop: %s" % e, file=sys.stderr)
             return 2
-    res = actions.stop(paths.Paths(), goal_id=args.goal, session=sess)
+    res = actions.stop(paths.Paths(), goal_id=args.goal, session=sess, all=bool(getattr(args, "all", False)) and not args.goal)
     if res.ok:
         print("swarmbox-sysop: " + res.message)
     else:
@@ -437,14 +445,14 @@ def cmd_automations(args):
         print(json.dumps(items, indent=1))
         return 0
     for x in items:
-        print(automations.describe(x))
+        print(automations.listing(x))
     if not items:
         print("no automations" if args.all else "no active automations (--all shows the ended ones)")
     return 0
 
 
 def cmd_automation(args):
-    res = actions.automation(paths.Paths(), args.id, args.action, by="the user")
+    res = actions.automation(paths.Paths(), args.id, args.action, by="the phone" if args.by == "phone" else "the user")
     print("swarmbox-sysop: " + res.message, file=sys.stdout if res.ok else sys.stderr)
     return res.rc
 
@@ -594,8 +602,9 @@ def parser():
     t.add_argument("--json", action="store_true", help="print it as JSON")
     t.add_argument("-q", "--quiet", action="store_true", help="print only the recent goals; the exit code says whether it runs")
     t.set_defaults(fn=cmd_status)
-    p = sub.add_parser("stop", help="end the running goal and drop the queue, or end GOAL_ID only")
+    p = sub.add_parser("stop", help="end the running goal (the queue keeps its place), or GOAL_ID only")
     p.add_argument("--session", default=None, help="stop only this sysop session")
+    p.add_argument("--all", action="store_true", help="also drop the queued goals")
     p.add_argument("goal", nargs="?", default=None, metavar="GOAL_ID")
     p.set_defaults(fn=cmd_stop)
     for name, fn, what in (("veto", cmd_veto, "refuse what waits (with nothing waiting: stop the running goal)"), ("approve", cmd_approve, "allow what waits")):
@@ -623,7 +632,8 @@ def parser():
     au.add_argument("--json", action="store_true", help="print them as JSON")
     au.set_defaults(fn=cmd_automations)
     a1 = sub.add_parser("automation", help="pause, resume or cancel one")
-    a1.add_argument("action", choices=("pause", "resume", "cancel"))
+    a1.add_argument("action", choices=("pause", "resume", "cancel", "restore"))
+    a1.add_argument("--by", choices=("user", "phone"), default="user", help="who asks: the Studio's user (default) or the phone app")
     a1.add_argument("id")
     a1.set_defaults(fn=cmd_automation)
     no = sub.add_parser("notes", help="the sysop's notes: list, show NAME, rm NAME")

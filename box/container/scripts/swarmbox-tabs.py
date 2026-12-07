@@ -13,8 +13,9 @@ command line and, at the same time, the library the addons can import by path. N
                                                          ({Esc} {C-c} {Enter} {Up} ... are keys, see KEYS). TEXT "-" reads stdin (long or
                                                          multi-line text: one trailing newline is dropped). --queue types although the agent in
                                                          the tab is busy; --slash allows a first character "/" or "!" for an agent.
-  swarmbox-tabs open [--name NAME] [--cwd DIR] [--agent AGENT]
-                                                         open a tab: a login shell, or an agent (or yolo: the default one); it becomes the active tab
+  swarmbox-tabs open [--name NAME] [--cwd DIR] [--agent AGENT] [--focus]
+                                                         open a tab: a login shell, or an agent (or yolo: the default one). It opens in the
+                                                         background (the active tab stays); --focus makes it the active tab, for a user action
   swarmbox-tabs focus TAB                                make TAB the active tab
   swarmbox-tabs close TAB                                end the program of TAB and remove the tab
   swarmbox-tabs redact                                   the text on stdin with the secrets removed, as a screen is: {"text": ...}
@@ -34,7 +35,7 @@ Tabs.  A tab is a live terminal of herdr-core. The address is its terminal addre
 "index:name" is accepted too, as is a bare index (1, 2 ... in the order the terminals were created) or a bare name; a name used by two
 tabs is the error ambiguous_tab that lists the candidates. Terminals labelled swarmbox.role=sysop (HIDDEN_HERDR_ROLES) are never listed and
 never a target. The active tab is the one named in <run folder>/herdr-active-tab (written by whoever opens or focuses a tab: the web
-studio, the cockpit, `open` and `focus` here), or the first tab when that file names none of them.
+studio, the cockpit, `open --focus` and `focus` here), or the first tab when that file names none of them.
   list:    one object per tab: tab "t3" (the address), label "1:name", index, name, dir, cmd, pane (the address again), panes, active (true
            for exactly one), and status when the program reported one (OSC 7501: state, progress, msg, app)
   screen:  {"tab", "pane", "text", "cursor", "alternate", "in_mode", "mode", "size", "lines"}; text is made from the text of the terminal:
@@ -690,8 +691,8 @@ class TabsBackend:
         """Set arbitrary key=value labels on `tab`."""
         raise TabsError("unsupported", "backend %s cannot label tabs" % self.name)
 
-    def open_tab(self, name=None, cwd=None, agent=None, labels=None):
-        """Open a new terminal tab (allowlisted agent or shell) and return its id."""
+    def open_tab(self, name=None, cwd=None, agent=None, labels=None, focus=False):
+        """Open a new terminal tab (allowlisted agent or shell) and return its id; it becomes the active tab only with focus."""
         raise TabsError("unsupported", "backend %s cannot open tabs" % self.name)
 
     def focus_tab(self, tab):
@@ -1050,7 +1051,7 @@ class HerdrBackend(TabsBackend):
         except OSError:
             pass
 
-    def open_tab(self, name=None, cwd=None, agent=None, labels=None):
+    def open_tab(self, name=None, cwd=None, agent=None, labels=None, focus=False):
         # --keep like every other terminal the box opens (mux/herdr.sh): an agent that exits leaves a shell in its place
         args = ["run", "--bg", "--keep", "--no-parent", "--json"]
         if name:
@@ -1072,7 +1073,7 @@ class HerdrBackend(TabsBackend):
         addr = ""
         if isinstance(res, dict):
             addr = str(res.get("address") or (res.get("terminal") or {}).get("address") or "")
-        if addr:
+        if addr and focus:
             self._write_active(addr)
         return addr
 
@@ -1189,8 +1190,10 @@ class Tabs:
                 }
             # a working agent silent for too long (docs/stuck-detector.md): a field to read, nothing is done to the tab
             if st and st.get("state") == "working":
-                stuck = swarmbox_agents.stuck_of(st, self.backend.tab_status_ms(t), swarmbox_agents.transcript_mtime_ms(t.id, {"SB_RUN_DIR": self.run_dir}),
-                                                now_ms, threshold)
+                renv = {"SB_RUN_DIR": self.run_dir}
+                sms = self.backend.tab_status_ms(t)
+                stuck = swarmbox_agents.stuck_of(st, sms, swarmbox_agents.transcript_mtime_ms(t.id, renv), now_ms, threshold,
+                                                 swarmbox_agents.status_seen(t.id, st, sms, now_ms, renv))
                 if stuck:
                     row["stuck"] = stuck
             out.append(row)
@@ -1245,7 +1248,8 @@ class Tabs:
         self.backend.set_labels(t, clean)
         return {"ok": True, "tab": t.id, "labels": clean}
 
-    def open_tab(self, name=None, cwd=None, agent=None, worktree=False, title=None, pin_id=None):
+    def open_tab(self, name=None, cwd=None, agent=None, worktree=False, title=None, pin_id=None, focus=False):
+        """Only a user action changes the active tab: the tab opens in the background unless focus is asked."""
         ag = (agent or "shell").strip().lower()
         if ag == "yolo":
             ag = swarmbox_agents.default_agent() or ag
@@ -1301,9 +1305,9 @@ class Tabs:
                 labels["swarmbox.pin_id"] = clean_pid
         if ag != "shell" or labels:
             labels["swarmbox.agent"] = ag
-            tid = self.backend.open_tab(name=clean_name, cwd=clean_cwd, agent=ag, labels=labels)
+            tid = self.backend.open_tab(name=clean_name, cwd=clean_cwd, agent=ag, labels=labels, focus=focus)
         else:
-            tid = self.backend.open_tab(name=clean_name, cwd=clean_cwd, agent=ag)
+            tid = self.backend.open_tab(name=clean_name, cwd=clean_cwd, agent=ag, focus=focus)
         res = {"ok": True, "tab": tid, "name": clean_name or ag, "agent": ag}
         if wt_info:
             res["worktree"] = wt_info
@@ -1703,11 +1707,11 @@ def run(argv, tabs=None):
         return tabs.send(rest[0], run=text if key == "--run" else None, input=text if key == "--input" else None,
                          queue="--queue" in opts, slash="--slash" in opts)
     if cmd == "open":
-        opts, rest = parse_args(a, ("--name", "--cwd", "--agent", "--title", "--pin-id"), ("--worktree",))
+        opts, rest = parse_args(a, ("--name", "--cwd", "--agent", "--title", "--pin-id"), ("--worktree", "--focus"))
         if rest:
-            raise usage_error("usage: open [--name NAME] [--cwd DIR] [--agent AGENT] [--title TITLE] [--pin-id ID] [--worktree]")
+            raise usage_error("usage: open [--name NAME] [--cwd DIR] [--agent AGENT] [--title TITLE] [--pin-id ID] [--worktree] [--focus]")
         return tabs.open_tab(name=opts.get("--name"), cwd=opts.get("--cwd"), agent=opts.get("--agent"),
-                             worktree="--worktree" in opts, title=opts.get("--title"), pin_id=opts.get("--pin-id"))
+                             worktree="--worktree" in opts, title=opts.get("--title"), pin_id=opts.get("--pin-id"), focus="--focus" in opts)
     if cmd == "rename":
         opts, rest = parse_args(a, ("--source",), ())
         if len(rest) != 2:

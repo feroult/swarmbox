@@ -1,0 +1,1 @@
+- Added: the Mobile API is 1.15: a sysop goal that a schedule or a trigger started carries its automation's name, its run number and whether it ended quiet (`automation_name`, `automation_run`, `quiet`; `quiet` also on `goal.ended`), so the app can draw a timer run as a run rather than as the user's words.

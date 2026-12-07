@@ -489,9 +489,9 @@ def effective_status(status, env=None):
 
 # ---- the stuck detector (docs/stuck-detector.md) ---------------------------------------------------------------------------------------
 # An agent is "possibly stuck" when it says `working` and nothing it does has moved for SWARMBOX_STUCK_MINUTES (default 10, 0 turns it
-# off): neither its OSC 7501 status (herdr-core's status_ms) nor its transcript (the file of <run>/tabs/<tab>.session.json, written by
-# the statusline). Only a badge and a field: nothing is ever done to the tab. The JS twin is in agents.mjs; both meet
-# tests/support/fixtures/stuck/cases.json.
+# off): neither its OSC 7501 status (its state, progress or message: the status fingerprint, see status_seen) nor its transcript (the file
+# of <run>/tabs/<tab>.session.json, written by the statusline). Only a badge and a field: nothing is ever done to the tab. The JS twin is
+# in agents.mjs; both meet tests/support/fixtures/stuck/cases.json.
 
 DEFAULT_STUCK_MINUTES = 10
 TAB_ID_RE = re.compile(r"^[A-Za-z0-9_.:@-]{1,64}$")
@@ -528,12 +528,63 @@ def transcript_mtime_ms(tab, env=None):
         return None
 
 
-def stuck_of(status, status_ms, activity_ms, now_ms, threshold_ms):
+def status_fingerprint(status):
+    """What moves an agent's status: its state, progress and message, as one string (the JS twin builds the same one)."""
+    if not isinstance(status, dict):
+        return ""
+    p = status.get("progress")
+    prog = str(int(p)) if isinstance(p, (int, float)) and not isinstance(p, bool) and p == p and p not in (float("inf"), float("-inf")) else ""
+    return "\x1f".join((str(status.get("state") or ""), prog, str(status.get("msg") or "")))
+
+
+def next_seen(prev, status, status_ms, now_ms):
+    """{"fp", "ms"}: when the status fingerprint last changed. herdr-core's status_ms moves only with the state (a new progress or message
+    leaves it), and it reports every OSC 7501 even when nothing changed: so the time is the moment a new fingerprint was first seen. The
+    first one seen takes herdr-core's status_ms (when it reported it), else `now_ms`."""
+    fp = status_fingerprint(status)
+    if isinstance(prev, dict) and prev.get("fp") == fp and isinstance(prev.get("ms"), int) and not isinstance(prev.get("ms"), bool):
+        return prev
+    first = not (isinstance(prev, dict) and isinstance(prev.get("fp"), str))
+    sms = int(status_ms) if isinstance(status_ms, (int, float)) and not isinstance(status_ms, bool) and status_ms > 0 else None
+    return {"fp": fp, "ms": sms if first and sms else int(now_ms)}
+
+
+def _seen_path(tab, env):
+    return os.path.join(env.get("SB_RUN_DIR") or "/tmp/swarmbox", "tabs", "%s.status-seen.json" % tab)
+
+
+def status_seen(tab, status, status_ms, now_ms, env=None):
+    """When the status of the agent in `tab` last moved (ms), kept in <run>/tabs/<tab>.status-seen.json (written atomically, only when the
+    fingerprint changes): `swarmbox-tabs` is a new process on each call, and the Studio keeps the same file. None for a bad tab id."""
+    if not tab or not TAB_ID_RE.match(str(tab)):
+        return None
+    e = os.environ if env is None else env
+    p = _seen_path(tab, e)
+    try:
+        with open(p, encoding="utf-8") as f:
+            prev = json.load(f)
+    except (OSError, ValueError):
+        prev = None
+    seen = next_seen(prev, status, status_ms, now_ms)
+    if seen is not prev:
+        try:
+            os.makedirs(os.path.dirname(p), mode=0o700, exist_ok=True)
+            tmp = "%s.%d.tmp" % (p, os.getpid())
+            with open(tmp, "w", encoding="utf-8") as f:
+                json.dump(seen, f)
+            os.replace(tmp, p)
+        except OSError:
+            pass
+    return seen["ms"]
+
+
+def stuck_of(status, status_ms, activity_ms, now_ms, threshold_ms, seen_ms=None):
     """{"since_ms", "idle_s"} when the agent is possibly stuck, else None: `status` (as effective_status gives it) says working, and the
-    newest of `status_ms` and `activity_ms` (ms, None when unknown) is at least `threshold_ms` old. Never stuck without a time to go by."""
+    newest of `status_ms`, `activity_ms` (the transcript's time) and `seen_ms` (when its status fingerprint last changed: status_seen) (ms,
+    None when unknown) is at least `threshold_ms` old. Never stuck without a time to go by."""
     if not threshold_ms or threshold_ms <= 0 or not isinstance(status, dict) or status.get("state") != "working":
         return None
-    times = [int(x) for x in (status_ms, activity_ms) if isinstance(x, (int, float)) and not isinstance(x, bool) and x > 0]
+    times = [int(x) for x in (status_ms, activity_ms, seen_ms) if isinstance(x, (int, float)) and not isinstance(x, bool) and x > 0]
     if not times:
         return None
     last = max(times)

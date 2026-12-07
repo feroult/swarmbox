@@ -131,8 +131,8 @@ Server-Sent Events, with `id: <seq>`, so `Last-Event-ID` resumes). The first fra
 | `agent.updated` | changed fields of Agent | label, cwd, branch, active tab changes |
 | `agent.status` | `{state, progress, message, since}` | OSC 7501 status change (the same moments as `tab.events`) |
 | `sysop.state` | `{state, health, queue_len, autonomy}` | sysop snapshot change |
-| `goal.created` | Goal DTO (with `client_id`) | goal accepted on the bus |
-| `goal.started`, `goal.ended` | `{goal_id, state, summary?}` | sysop goal state |
+| `goal.created` | Goal DTO (with `client_id`; a timer run's `automation_name`, `automation_run`, `quiet`, 1.15, and `late`, 1.16) | goal accepted on the bus |
+| `goal.started`, `goal.ended` | `{goal_id}` / `{goal_id, state, reply, quiet?, error_code?}` (`quiet` only on a timer run, 1.15; `error_code` only on a failure with a code, 1.16) | sysop goal state |
 | `goal.step` | Step DTO | `call` / `call.end` |
 | `goal.say` | `{goal_id, text}` | `say` |
 | `goal.steer` | `{goal_id, text}` | `steer` |
@@ -422,3 +422,41 @@ and a `log_tail` (capped at 8 KiB) so the app can follow it in a dismissible pro
   `unknown_addon`, `unknown_model`; `409 job_busy` (`details.job` carries the running job), `job_not_cancellable`,
   `orphan_project`, `addon_remove_refused`, `models_not_installed`, `model_in_use`, `box_no_warden`, `box_busy`,
   `automation_failed`; `413 too_large`; `415 unsupported_media_type`; `502 packages_search_failed`, `model_search_failed`.
+
+## 4.12 1.15: a timer run says which run it is (2026-12-07)
+
+A goal a schedule or a trigger started (`source` `schedule` or `trigger`, `automation_id` set) is the sysop's own run, not
+someone's words. Its `text` is the frame and prompt the sysop wrote (`[automation a2 (every 10 min, run 4 …)]` then the
+prompt), which the app should not draw as the user's message. 1.15 adds what an app needs to draw it as a run, with no new
+endpoint or capability:
+
+| Field | On | What it is |
+|---|---|---|
+| `automation_name` | Goal | the schedule's or trigger's short name (the sysop's `name`, else the first words of its prompt), at most 80 characters |
+| `automation_run` | Goal | which run of the automation this goal is, from 1 |
+| `quiet` | Goal, `goal.ended` | the run ended with nothing new (`done(quiet: true)`): its `reply` is one short line for the record, not a message for the user; `false` until it ends |
+
+- **Only on a timer run.** The three fields are optional and never `null`: a goal without an `automation_id` has none of
+  them (the schema refuses it), and a goal a box wrote before it knew them simply lacks what it lacks (an old run has
+  `automation_id` but maybe no name or number). `goal.ended` carries `quiet` only for a timer run.
+- **An older app** ignores them (a field it does not know is ignored, §4.5) and keeps drawing the goal as before.
+- Examples: `event/29-goal.created-schedule-run.json`, `event/30-goal.ended-quiet-run.json`; refused:
+  `event/invalid/a-typed-goal-with-a-run-number.json`, `a-quiet-goal-ended-that-is-null.json`.
+
+## 4.13 1.16: a failed goal says why in the app's words, and a late run says it is late (2026-12-07)
+
+A failed goal's `reply` is the box's own sentence, in English (`lost: the sysop restarted while this goal was in flight …`):
+the app cannot word it in the person's language. 1.16 adds a code beside it, and the mark of a timer run that ran late,
+with no new endpoint or capability:
+
+| Field | On | What it is |
+|---|---|---|
+| `error_code` | Goal, `goal.ended` | why a failed goal failed: `lost` (the sysop restarted while it was in flight), `queue_full`, `service_stopped`, `disk_full`, `internal`, `brain_login` (the sysop's model is not logged in), `brain_quota` (its model is out of quota) |
+| `late` | Goal | a timer run whose time passed while the sysop was down, run once when it came back |
+
+- **Optional and never `null`.** `error_code` is only on a `failed` goal whose failure has a code (the schema refuses it on
+  any other state); a failure without one (the brain's own words) has none, and its `reply` is what to show. `late` is
+  only on a timer run, like the 1.15 fields.
+- **An older app** ignores both and keeps showing `reply`.
+- Examples: `event/31-goal.ended-lost.json`, `event/32-goal.created-late-run.json`; refused:
+  `event/invalid/a-done-goal-with-an-error-code.json`, `a-typed-goal-that-is-late.json`.

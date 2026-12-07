@@ -293,6 +293,220 @@ class StudioInTheBrowser(unittest.TestCase):
                     page.wait_for("(%s)(document)" % ready, 10, "%s rendered" % path)
                     self.assert_no_errors(page)
 
+    def test_the_sysop_view_switch_is_a_40_px_target_on_a_phone_and_the_events_chips_hold_one_row(self):
+        # the Events view of a running sysop, drawn from a snapshot in each language (the stack's fake sysop is down); measured as laid out
+        measure = """(async () => {
+          const I = await import('/app/i18n.js');
+          const ev = await import('/app/sysop-events.js');
+          const { state } = await import('/app/state.js');
+          const out = {};
+          for (const loc of ['en-US', 'pt-BR']) {
+            I.setLocale(loc);
+            I.applyI18n(document);
+            state.sysopPanel = null;
+            state.lastSysopSnap = { up: true, bus: 'connected', settings: {}, events: [], notes: [], automations: [] };
+            ev.showSysopEvents();
+            const bar = document.querySelector('#sysop-events .sysop-ev-filters');
+            const chips = [...bar.querySelectorAll('.sysop-ev-chip')].map((c) => c.getBoundingClientRect());
+            const tabs = [...document.querySelectorAll('.sysop-tab')].map((t) => t.getBoundingClientRect());
+            out[loc] = { chipTops: [...new Set(chips.map((r) => Math.round(r.top)))].length, fits: bar.scrollWidth <= bar.clientWidth,
+              tabH: Math.min(...tabs.map((r) => Math.round(r.height))), tabW: [...new Set(tabs.map((r) => Math.round(r.width)))].length };
+          }
+          return out;
+        })()"""
+        for name, size in (("desk", DESK), ("phone", (360, 780, True))):
+            page = self.open(size)
+            with self.step(page, name):
+                got = page.eval(measure)
+                for loc, m in got.items():
+                    self.assertEqual(m["chipTops"], 1, "%s %s: the chips on one row" % (name, loc))
+                    if name == "desk":
+                        self.assertTrue(m["fits"], "%s %s: every chip in view at 1280" % (name, loc))
+                    else:
+                        self.assertGreaterEqual(m["tabH"], 40, "%s %s: Chat / Now / Events are 40 px tall" % (name, loc))
+                        self.assertEqual(m["tabW"], 1, "%s %s: one width per segment" % (name, loc))
+                self.assert_no_errors(page)
+
+    def test_the_busy_pill_holds_one_line_in_the_header_and_the_sessions_sheet_in_every_language(self):
+        # 1 needs you and 3 stuck (and 12 and 10), as laid out: one line as tall as a one-word pill, within its head, the words whole
+        measure = """(async () => {
+          const I = await import('/app/i18n.js');
+          const { busyPill } = await import('/app/tabs.js');
+          await document.fonts.ready;
+          const out = [];
+          for (const id of ['agents-busy-count', 'mobile-sessions-busy']) {
+            const el = document.getElementById(id);
+            if (!el.getClientRects().length && !el.classList.contains('hidden')) continue;
+            const head = el.closest('.sidebar-head, .sessions-sheet-head');
+            const end = head.querySelector('.icon-btn');
+            for (const loc of ['en-US', 'pt-BR']) {
+              I.setLocale(loc);
+              for (const [needs, stuck] of [[1, 3], [12, 10]]) {
+                busyPill(el, { working: 1 });
+                const line = el.getBoundingClientRect().height;
+                busyPill(el, { needs, stuck });
+                if (!el.getClientRects().length) continue;
+                const r = el.getBoundingClientRect();
+                out.push({ id, loc, needs, line, h: r.height, right: r.right, end: end.getBoundingClientRect().left,
+                  pushed: end.getBoundingClientRect().right - head.getBoundingClientRect().right,
+                  title: el.title, label: el.getAttribute('aria-label') });
+              }
+            }
+          }
+          return out;
+        })()"""
+        for name, size in (("desk", DESK), ("phone", (360, 780, True))):
+            page = self.open(size)
+            with self.step(page, name):
+                got = page.eval(measure)
+                self.assertEqual(len(got), 4, "%s: one pill laid out, two languages, two counts" % name)
+                for m in got:
+                    where = "%(id)s %(loc)s %(needs)d" % m
+                    self.assertEqual(m["h"], m["line"], "%s: one line" % where)
+                    self.assertLessEqual(m["right"], m["end"], "%s: before the head's button" % where)
+                    self.assertLessEqual(m["pushed"], 0, "%s: the head's button still in the head" % where)
+                    self.assertIn(" · ", m["title"], where)
+                    self.assertEqual(m["label"], m["title"], where)
+                self.assert_no_errors(page)
+
+    # real input (G67): CDP mouse, key and touch events, never click() or a scripted focus, so the browser decides where the focus goes
+    def mouse(self, page, at):
+        x, y = page.eval("(() => { const r = (%s).getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; })()" % at)
+        for kind in ("mousePressed", "mouseReleased"):
+            page.send("Input.dispatchMouseEvent", {"type": kind, "x": x, "y": y, "button": "left", "clickCount": 1})
+
+    def test_desk_a_press_on_a_tab_from_a_text_field_gives_its_terminal_the_keys(self):
+        page = self.open(DESK)
+        beta = "[...document.querySelectorAll('#sidebar-tabs .tab-item')].find((r) => r.textContent.startsWith('beta'))"
+        with self.step(page, "focus"):
+            # this stack's sysop is not installed, so its composer stays disabled: a text field in the panel stands for it (the same guard
+            # keeps the keys in any text field), focused by a real press
+            page.eval("(() => { const f = document.createElement('textarea'); f.id = 'typing'; f.style.cssText = 'position:fixed;right:20px;"
+                      "bottom:20px;width:200px;height:40px;z-index:9999'; document.body.appendChild(f); return true; })()")
+            self.mouse(page, "document.getElementById('typing')")
+            page.wait_for("document.activeElement === document.getElementById('typing')", 5, "the text field taking the focus")
+            self.mouse(page, beta)
+            page.wait_for("!!document.activeElement.closest('.term-pane.active')", 0.3, "the beta terminal taking the keys within 300 ms")
+            page.send("Input.dispatchKeyEvent", {"type": "keyDown", "key": "1", "text": "1"})
+            page.send("Input.dispatchKeyEvent", {"type": "keyUp", "key": "1"})
+            self.assertEqual(page.eval("document.getElementById('typing').value"), "", "the key went to the text field")
+            # back to the first tab (the other cases expect it)
+            self.mouse(page, beta.replace("'beta'", "'alpha'"))
+            page.wait_for("document.getElementById('term-ctx-title').textContent === %s" % js(TABS[0]), 5, "back on alpha")
+            self.assert_no_errors(page)
+
+    def test_phone_the_page_never_scrolls_under_the_sheets(self):
+        # the closed Sessions sheet waits below the screen inside #app: a focus or scrollIntoView there used to scroll #app (a black band)
+        page = self.open((360, 780, True))
+        with self.step(page, "scroll"):
+            x, y = page.eval("(() => { const r = document.getElementById('btn-mobile-sysop').getBoundingClientRect();"
+                             " return [r.x + r.width / 2, r.y + r.height / 2]; })()")
+            page.send("Input.dispatchTouchEvent", {"type": "touchStart", "touchPoints": [{"x": x, "y": y}]})
+            page.send("Input.dispatchTouchEvent", {"type": "touchEnd", "touchPoints": []})
+            page.wait_for("document.getElementById('app').dataset.mobileSysop === '1'", 5, "the sysop sheet opening on a tap")
+            for y0, y1 in ((650, 150), (150, 650)):
+                page.send("Input.dispatchTouchEvent", {"type": "touchStart", "touchPoints": [{"x": 180, "y": y0}]})
+                for i in range(1, 9):
+                    page.send("Input.dispatchTouchEvent", {"type": "touchMove", "touchPoints": [{"x": 180, "y": y0 + (y1 - y0) * i / 8}]})
+                page.send("Input.dispatchTouchEvent", {"type": "touchEnd", "touchPoints": []})
+            page.eval("document.querySelector('#sessions-sheet button').scrollIntoView(), true")
+            self.assertEqual(page.eval("[document.getElementById('app').scrollTop, document.scrollingElement.scrollTop]"), [0, 0])
+            self.assert_no_errors(page)
+
+    # a list made short enough to scroll (two tabs or a few commands would fit): its selected row inside it, the page where it was
+    IN_VIEW = """((r, list) => { const l = document.querySelector(list); if (!l || !r) return null;
+      const a = l.getBoundingClientRect(), b = r.getBoundingClientRect();
+      return { inside: b.top >= a.top - 1 && b.bottom <= a.bottom + 1, scrolled: l.scrollTop > 0,
+        page: [document.getElementById('app').scrollTop, document.scrollingElement.scrollTop] }; })(%s, %s)"""
+    ROWS = "[...document.querySelectorAll('#sessions-sheet-body [data-row-for]')]"
+
+    def short(self, page, sel, px):
+        page.eval("(() => { const l = document.querySelector(%s); l.style.maxHeight = l.style.height = '%dpx'; l.style.flex = 'none';"
+                  " return true; })()" % (js(sel), px))
+
+    def test_phone_the_keys_bring_the_last_tab_into_the_sheet_and_never_scroll_the_page(self):
+        # G70: the tab list's ↑↓/Home/End used scrollIntoView, which also scrolls #app and the page (the black band of G67)
+        page = self.open((360, 780, True))
+        with self.step(page, "sheet"):
+            page.wait_for("document.getElementById('app').dataset.mobileSessions === '1'"
+                          " || (document.getElementById('btn-mobile-switcher').click(), false)", 5, "the Sessions sheet opening")
+            self.wait_tabs(page, "sessions-sheet-body")
+            self.short(page, "#sessions-sheet-body", 72)
+            # without G67's overflow: clip on #app (its second guard), as a browser that ignored it: the keys alone must not scroll it
+            page.eval("document.getElementById('app').style.overflow = 'auto', true")
+            page.eval("document.querySelector('#sessions-sheet-body [data-row-for]').focus(), true")
+            page.key("End")
+            page.wait_for("document.activeElement === %s.pop()" % self.ROWS, 5, "End moving to the last tab")
+            got = page.eval(self.IN_VIEW % ("document.activeElement", js("#sessions-sheet-body")))
+            self.assertEqual(got, {"inside": True, "scrolled": True, "page": [0, 0]})
+            page.key("Home")
+            page.wait_for("document.activeElement === %s[0]" % self.ROWS, 5, "Home moving to the first tab")
+            got = page.eval(self.IN_VIEW % ("document.activeElement", js("#sessions-sheet-body")))
+            self.assertEqual((got["inside"], got["page"]), (True, [0, 0]))
+            self.assert_no_errors(page)
+
+    def test_desk_the_palette_and_the_new_agent_list_keep_the_selection_in_view(self):
+        page = self.open(DESK)
+        with self.step(page, "palette"):
+            self.blur(page)
+            page.key("k", "ctrl")
+            page.wait_for("document.activeElement?.classList.contains('cmdk-input')", 5, "Ctrl+K opening the command palette")
+            self.short(page, ".cmdk-list", 80)
+            page.key("ArrowUp")  # from the first row to the last
+            got = page.eval(self.IN_VIEW % ("document.querySelector('.cmdk-list .cmdk-row.is-sel')", js(".cmdk-list")))
+            self.assertEqual(got, {"inside": True, "scrolled": True, "page": [0, 0]})
+            page.key("Escape")
+        with self.step(page, "new-agent"):
+            page.eval("document.getElementById('btn-new-agent').click(), true")
+            page.wait_for("document.activeElement?.classList.contains('nag-input')"
+                          " && document.querySelectorAll('.nag-list .nag-row').length > 1", 5, "the New agent search, with its rows")
+            self.short(page, ".nag-list", 40)
+            page.key("ArrowUp")
+            got = page.eval(self.IN_VIEW % ("document.querySelector('.nag-list .nag-row.is-sel')", js(".nag-list")))
+            self.assertEqual(got, {"inside": True, "scrolled": True, "page": [0, 0]})
+            page.key("Escape")
+            self.assert_no_errors(page)
+
+    def test_on_a_phone_a_schedules_row_keeps_its_range_and_count_whole_and_the_reply_gives_way(self):
+        # G58: the sysop sheet open at 360 px in pt-BR, a long-named schedule's rows drawn from a snapshot (the stack's fake sysop is down)
+        measure = """(async () => {
+          const I = await import('/app/i18n.js');
+          const chat = await import('/app/sysop-chat.js');
+          I.setLocale('pt-BR');
+          I.applyI18n(document);
+          if (document.getElementById('app').dataset.mobileSysop !== '1') document.getElementById('btn-mobile-sysop').click();
+          await new Promise((r) => setTimeout(r, 400));
+          const now = Date.now();
+          const run = (n, extra = {}) => ({ id: 'r' + n, source: 'schedule', automation: 'a1', automation_name: 'Verificação de saúde do box',
+            run: n, every: 120, prompt: 'x', state: 'done', running: false, quiet: true, started: now - (310 - n) * 120000,
+            ended: now - (310 - n) * 120000 + 4000, actions: [], notes: [], reply: '', ...extra });
+          const ask = { id: 'u1', source: 'web', prompt: 'como está o beta?', state: 'done', running: false, started: now - 90 * 120000,
+            ended: now - 90 * 120000, actions: [], notes: [], reply: 'Tudo certo.' };
+          const turns = [run(250, { quiet: false, reply: 'pulso ok, todas as abas ociosas e sem erros na tela' }), run(251, { quiet: false,
+            reply: 'pulso ok, todas as abas ociosas e sem erros na tela', same_as_prev: true }), ask, run(261), run(279, { folded: 17 }),
+            run(280, { quiet: false, changed: true, reply: 'alpha fez merge do g07' }), run(281), run(300, { folded: 18 })];
+          chat.renderSysopFeed({ up: true, bus: 'connected', settings: {}, turns });
+          await new Promise((r) => setTimeout(r, 200));
+          const whole = (el) => !!el && el.getBoundingClientRect().width > 0 && el.scrollWidth <= Math.ceil(el.getBoundingClientRect().width);
+          return [...document.querySelectorAll('#sysop-feed .run-group .run-line')].map((line) => {
+            const words = [...line.querySelectorAll('.run-word')];
+            const nums = words.find((w) => !w.classList.contains('run-said') && !w.classList.contains('run-last'));
+            const said = line.querySelector('.run-said');
+            const r = line.getBoundingClientRect();
+            return { text: line.textContent, nums: whole(nums), count: said.classList.contains('is-count') ? whole(said) : null,
+              saidCut: said.scrollWidth > said.clientWidth, oneLine: r.height < 48, inside: r.right <= window.innerWidth };
+          });
+        })()"""
+        page = self.open((360, 780, True))
+        with self.step(page, "row-360-pt"):
+            rows = page.eval(measure)
+            self.assertEqual(len(rows), 2, rows)
+            for row in rows:
+                self.assertTrue(row["nums"] and row["oneLine"] and row["inside"], row)
+            self.assertTrue(rows[0]["saidCut"], rows[0])          # the long reply gave way, the range stayed whole
+            self.assertTrue(rows[1]["count"], rows[1])            # "1 mudança" whole
+            self.assertIn("execuções 261–300", rows[1]["text"])
+            self.assert_no_errors(page)
 
 class RealWorktreeStack(studio_support.StudioStack):
     """The stack with the worktree's real swarmbox-worktree.py (its own SB_DATA_DIR) in place of the fake."""

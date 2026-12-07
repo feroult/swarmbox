@@ -1,0 +1,1 @@
+- Fixed: the busy pill next to SWARMBOX and in the phone's Sessions sheet no longer wraps onto two lines. It now says what needs you first and counts the rest as a dim "+3" ("1 needs you +3"). The full words ("1 needs you · 3 stuck") are in its tooltip, in its screen-reader name and in the status bar. In Portuguese, "precisa de você" becomes "te espera", which fits.

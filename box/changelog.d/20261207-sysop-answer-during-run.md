@@ -1,0 +1,1 @@
+- Changed: a message you send the sysop while one of its schedule or trigger runs goes on is now answered in seconds, in its own turn, while the run goes on (before, it waited for the whole run); a message the run did not answer runs right after it.

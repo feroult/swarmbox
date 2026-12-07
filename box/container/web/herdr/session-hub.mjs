@@ -10,6 +10,7 @@ import {
   compactEvents,
   defaultTitleForPath,
   detectLiveAgent,
+  givenTabName,
   detectTerminalAgent,
   isHiddenTerminal,
   listInstalledAgents,
@@ -29,19 +30,20 @@ import {
   writePins,
 } from './hc-client.mjs';
 import { enrichTerminalsWithRepo } from './repo-discovery.mjs';
-import { stuckOf, stuckThresholdMs, transcriptMtimeMs } from './agents.mjs';
+import { statusSeen, stuckOf, stuckThresholdMs, transcriptMtimeMs } from './agents.mjs';
 import { readStackLoading } from './stack-loading.mjs';
 
-// stuckTerminals(terms, now, env) -> { address: { since_ms } } for the agents that say `working` and whose status and transcript
-// have not moved for SWARMBOX_STUCK_MINUTES (docs/stuck-detector.md). Only `since_ms` goes to the pages (each one counts the minutes
-// itself), so a quiet tab does not change the snapshot every tick. mtimeOf(address, env) reads a transcript's time (the hub caches it).
-export function stuckTerminals(terms, now = Date.now(), env = process.env, mtimeOf = transcriptMtimeMs) {
+// stuckTerminals(terms, now, env) -> { address: { since_ms } } for the agents that say `working` and whose status (state, progress or
+// message: statusSeen) and transcript have not moved for SWARMBOX_STUCK_MINUTES (docs/stuck-detector.md). Only `since_ms` goes to the
+// pages (each one counts the minutes itself), so a quiet tab does not change the snapshot every tick. mtimeOf(address, env) reads a
+// transcript's time (the hub caches it); seen (a Map) keeps each tab's status fingerprint between calls.
+export function stuckTerminals(terms, now = Date.now(), env = process.env, mtimeOf = transcriptMtimeMs, seen = null) {
   const threshold = stuckThresholdMs(env);
   const out = {};
   if (!threshold) return out;
   for (const t of terms || []) {
     if (!t || !t.address || !t.status || t.status.state !== 'working') continue;
-    const s = stuckOf(t.status, t.status_ms, mtimeOf(t.address, env), now, threshold);
+    const s = stuckOf(t.status, t.status_ms, mtimeOf(t.address, env), now, threshold, statusSeen(t.address, t.status, t.status_ms, now, env, seen));
     if (s) out[t.address] = { since_ms: s.since_ms };
   }
   return out;
@@ -58,6 +60,7 @@ export function createSessionHub({ hc, eventClients = new Set(), worktreeHub, pt
   // The stuck check reads each working tab's transcript time (a session file and a stat): kept per tab for about a poll interval, so a
   // burst of events or a poll right after one reads it once
   const mtimeCache = new Map();
+  const seenCache = new Map();
   function cachedTranscriptMtime(address, env) {
     const now = Date.now();
     const hit = mtimeCache.get(address);
@@ -66,11 +69,11 @@ export function createSessionHub({ hc, eventClients = new Set(), worktreeHub, pt
     mtimeCache.set(address, { at: now, value });
     return value;
   }
-  // With the cache go the last cwd and state seen per tab: a tab that is gone keeps no entry in any of the three.
+  // With the caches go the last cwd and state seen per tab: a tab that is gone keeps no entry in any of the four.
   function pruneMtimeCache(terms) {
-    if (mtimeCache.size === 0 && lastTabCwd.size === 0 && lastTabState.size === 0) return;
+    if (mtimeCache.size === 0 && seenCache.size === 0 && lastTabCwd.size === 0 && lastTabState.size === 0) return;
     const live = new Set((terms || []).map((t) => t && t.address));
-    for (const map of [mtimeCache, lastTabCwd, lastTabState]) {
+    for (const map of [mtimeCache, seenCache, lastTabCwd, lastTabState]) {
       for (const k of map.keys()) if (!live.has(k)) map.delete(k);
     }
   }
@@ -90,8 +93,8 @@ export function createSessionHub({ hc, eventClients = new Set(), worktreeHub, pt
     const sentinel = readSentinel();
     // the tabs whose shell is loading a project's environment (bashrc.sh's marks): the Studio's loader covers them
     const stack_loading = readStackLoading(rawTerminals);
-    // the working agents that have been silent too long: a "possibly stuck" badge, never an action (docs/stuck-detector.md)
-    const stuck = stuckTerminals(rawTerminals, Date.now(), process.env, cachedTranscriptMtime);
+    // the working agents that have been silent too long: a "possibly stuck" state, never an automatic action (docs/stuck-detector.md)
+    const stuck = stuckTerminals(rawTerminals, Date.now(), process.env, cachedTranscriptMtime, seenCache);
     pruneMtimeCache(rawTerminals);
     const stuck_minutes = stuckThresholdMs() / 60000;
     return {
@@ -217,10 +220,12 @@ export function createSessionHub({ hc, eventClients = new Set(), worktreeHub, pt
       const nowSec = Math.floor(Date.now() / 1000);
       const labelTitle = cleanSessionTitle(lbls['swarmbox.title']);
       const labelSource = lbls['swarmbox.title_source'] === 'user' || lbls['swarmbox.title_source'] === 'auto' ? lbls['swarmbox.title_source'] : '';
+      // a tab opened with a name keeps it as its title (one name everywhere), else its folder's
+      const given = labelTitle ? '' : givenTabName(t, agent);
       const rec = {
         id: makePinId(pins),
-        title: labelTitle || defaultTitleForPath(cwd, agent),
-        title_source: labelTitle ? labelSource : '',
+        title: labelTitle || given || defaultTitleForPath(cwd, agent),
+        title_source: labelTitle ? labelSource : (given ? 'user' : ''),
         agent,
         cwd,
         resume: 'continue',

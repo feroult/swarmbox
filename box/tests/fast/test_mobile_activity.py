@@ -72,7 +72,10 @@ try {
   assert.equal(fakeLog(), before, 'a refused write runs nothing');
   answer(await cmd(phone, 'POST', '/m/v1/sysop/automations/a1', { action: 'pause' }, { stepUp: false }), 200, 'ack');
   answer(await cmd(phone, 'POST', '/m/v1/sysop/automations/a1', { action: 'cancel', confirm: true }, { stepUp: false }), 200, 'ack');
-  assert.ok(fakeLog().includes('sysop automation pause a1') && fakeLog().includes('sysop automation cancel a1'));
+  assert.ok(fakeLog().includes('sysop automation pause --by phone a1') && fakeLog().includes('sysop automation cancel --by phone a1'),
+    'the phone\'s cancel is said as from the phone in Events');
+  assert.equal(code(await cmd(phone, 'POST', '/m/v1/sysop/automations/a1', { action: 'restore' }, { stepUp: false })), 'bad_body',
+    'the Studio\'s Undo is not in the contract');
   assert.equal(code(await cmd(phone, 'POST', '/m/v1/sysop/automations/a2', { action: 'resume' }, { stepUp: false })), 'automation_failed');
   assert.deepEqual(audited('mobile.sysop.automation').map((e) => e.action), ['pause', 'cancel', 'resume']);
 
@@ -92,6 +95,8 @@ try {
   const studio = await req('POST', '/api/sysop/automation', { body: { id: 'a2', action: 'pause' } });
   assert.equal(studio.status, 200, studio.text);
   assert.ok(fakeLog().includes('sysop automation pause a2'));
+  assert.equal((await req('POST', '/api/sysop/automation', { body: { id: 'a3', action: 'restore' } })).status, 200, 'the Studio\'s Undo');
+  assert.ok(fakeLog().includes('sysop automation restore a3'));
   assert.equal((await req('POST', '/api/sysop/note', { body: { name: 'style', action: 'delete' } })).status, 200);
   assert.ok(fakeLog().includes('sysop notes rm style'));
   console.log('MOBILE_ACTIVITY_OK');

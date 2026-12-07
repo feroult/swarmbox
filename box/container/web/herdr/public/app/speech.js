@@ -7,6 +7,7 @@
 
 import { state, dom } from './state.js';
 import { locale, t } from './i18n.js';
+import { fitWhole } from './sysop-layout.js';
 
 export const ENGINES = ['auto', 'box', 'device', 'cloud'];
 const ENGINE_KEY = 'swarmbox-voice-engine';
@@ -146,12 +147,22 @@ export function currentEngine() {
   return step ? step.engine : '';
 }
 
-// the hint beside Speak: which way the words are made (nothing when there is none: Speak says why when tapped)
+// the hint beside Speak (G55): the composer's keys on a desktop, "Enter to send · Shift+Enter new line"; nothing on a touch screen,
+// where the keyboard has no Shift+Enter to learn
+export function touchScreen(win = typeof window !== 'undefined' ? window : null) {
+  try { return Boolean(win && win.matchMedia && win.matchMedia('(pointer: coarse)').matches); } catch (_) { return false; }
+}
 export function syncVoiceHint() {
   if (!dom.voiceHintEl) return;
-  const engine = currentEngine();
-  dom.voiceHintEl.textContent = engine ? t(`voice.hint_${engine === 'box' ? 'whisper' : engine}`) : '';
+  // the panel is narrow beside a terminal: the shorter words, then the keys' signs, before nothing
+  const choices = touchScreen() ? [] : [t('voice.hint_keys'), t('voice.hint_keys_short'), t('voice.hint_keys_signs')];
+  dom.voiceHintEl.fitChoices = choices;
+  dom.voiceHintEl.textContent = choices[0] || '';
+  fitWhole(dom.voiceHintEl);
 }
+
+// a screen that gains or loses its touch pointer (a tablet's keyboard, a devtools emulation) gets the hint of what it is now
+try { if (typeof window !== 'undefined' && window.matchMedia) window.matchMedia('(pointer: coarse)').addEventListener('change', () => syncVoiceHint()); } catch (_) {}
 
 // What this browser can do on the device for a language: the status of SpeechRecognition.available() (Chrome and Edge 139+), or
 // unavailable (no recognizer, an older one, Safari, Firefox). Kept in state.voiceDevice.

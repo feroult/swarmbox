@@ -1,0 +1,3 @@
+- Fixed: in the sysop chat, Now and Events, text already on screen no longer rewraps when the list grows long enough to scroll: the scrollbar's room is kept from the start.
+- Fixed: every ▸/▾ in the sysop panel says whether its section is open, and turns when you open or close it.
+- Changed: lists in a sysop reply show their bullets, and "1." lines are a numbered list; turns are 16 px apart and runs of a schedule 4 px.

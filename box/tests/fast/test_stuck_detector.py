@@ -36,9 +36,39 @@ const out = {
   threshold: job.vec.threshold.map(([env, minutes]) => A.stuckThresholdMs(env === null ? {} : { SWARMBOX_STUCK_MINUTES: env }, minutes === null ? undefined : minutes)),
   stuck: job.vec.stuck.map(([st, sms, ams, now, th]) => A.stuckOf(st, sms, ams, now, th)),
   mtime: job.tabs.map((tab) => A.transcriptMtimeMs(tab, { SB_RUN_DIR: job.run })),
+  activity: job.vec.activity.map((c) => {
+    let cur = null, sms = null, seen = null;
+    return c.steps.map(([now, st, want]) => {
+      if (st) {
+        if ((cur && cur.state) !== st.state) sms = now;
+        cur = st;
+      }
+      if (want === 'unseen') return 'unseen';
+      seen = A.nextSeen(seen, cur, sms, now);
+      return A.stuckOf(cur, sms, null, now, 60000, seen.ms);
+    });
+  }),
 };
 process.stdout.write(JSON.stringify(out));
 """
+
+
+def replay(case):
+    """A case of VEC["activity"] through next_seen and stuck_of, as the Studio and swarmbox-tabs look at a tab: herdr-core's status_ms
+    moves only with the state. The JS twin of this loop is in NODE_VECTORS."""
+    cur = sms = seen = None
+    out = []
+    for now, st, want in case["steps"]:
+        if st:
+            if (cur or {}).get("state") != st.get("state"):
+                sms = now
+            cur = st
+        if want == "unseen":
+            out.append("unseen")
+            continue
+        seen = A.next_seen(seen, cur, sms, now)
+        out.append(A.stuck_of(cur, sms, None, now, 60000, seen["ms"]))
+    return out
 
 
 def node(js, stdin="", env=None):
@@ -83,12 +113,15 @@ class TestTwins(unittest.TestCase):
             "threshold": [A.stuck_threshold_ms({} if env is None else {"SWARMBOX_STUCK_MINUTES": env}, minutes) for env, minutes, _ in VEC["threshold"]],
             "stuck": [A.stuck_of(st, sms, ams, now, th) for st, sms, ams, now, th, _ in VEC["stuck"]],
             "mtime": [A.transcript_mtime_ms(tab, {"SB_RUN_DIR": self.b.run}) for tab in self.tabs],
+            "activity": [replay(c) for c in VEC["activity"]],
         }
 
     def check(self, got, who):
         self.assertEqual(got["threshold"], [w for _, _, w in VEC["threshold"]], who)
         self.assertEqual(got["stuck"], [w for *_, w in VEC["stuck"]], who)
         self.assertEqual(got["mtime"], self.want_mtime, who)
+        for case, steps in zip(VEC["activity"], got["activity"]):
+            self.assertEqual(steps, [w for *_, w in case["steps"]], "%s: %s" % (who, case["name"]))
 
     def test_python_meets_the_vectors(self):
         self.check(self.python_results(), "python")
@@ -138,6 +171,14 @@ class TestTabsCli(unittest.TestCase):
         rc, out, _ = self.ft.cli("stuck", "--minutes", "0")
         self.assertEqual((rc, out["err"]), (2, "usage"))
 
+    def test_a_new_progress_between_two_lists_is_activity(self):
+        # herdr-core keeps the first report's status_ms; the new progress is seen through <run>/tabs/t1.status-seen.json
+        self.assertIn("stuck", self.ft.driver().list_tabs()[0])
+        self.ft.load()["terminals"][0]["status"]["progress"] = 40
+        self.ft.save()
+        rows = {r["tab"]: r for r in self.ft.driver().list_tabs()}
+        self.assertNotIn("stuck", rows["t1"])
+
     def test_the_detector_never_acts_on_a_tab(self):
         self.ft.driver().list_tabs()
         self.ft.cli("stuck")
@@ -154,6 +195,10 @@ class TestWebStudioSnapshot(unittest.TestCase):
         self.addCleanup(shutil.rmtree, home, True)
         now = 10_000_000_000
         b.bind("t2", mtime_s=(now - 60_000) / 1000)                 # its transcript moved a minute ago
+        # t5's progress moved a minute ago, as swarmbox-tabs saw it: the Studio reads the same status-seen file
+        renv = {"SB_RUN_DIR": b.run}
+        A.status_seen("t5", {"state": "working", "progress": 2}, now - 20 * 60000, now - 120_000, renv)
+        A.status_seen("t5", {"state": "working", "progress": 3}, now - 20 * 60000, now - 60_000, renv)
         js = r"""
 import { stuckTerminals } from %s;
 const now = %d, old = now - 20 * 60000;
@@ -162,6 +207,7 @@ const terms = [
   { address: 't2', status: { state: 'working' }, status_ms: old },
   { address: 't3', status: { state: 'idle' }, status_ms: old },
   { address: 't4', status: null },
+  { address: 't5', status: { state: 'working', progress: 3 }, status_ms: old },
 ];
 const env = { SB_RUN_DIR: process.env.RUN };
 process.stdout.write(JSON.stringify({

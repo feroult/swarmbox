@@ -2628,6 +2628,14 @@ mixin _$GoalEnded {
   GoalState get state;
   String? get reply;
 
+  /// 1.15: a timer run that ended with nothing new (Goal.quiet); absent on any other goal.
+  @JsonKey(includeIfNull: false)
+  bool? get quiet;
+
+  /// 1.16: why it failed (Goal.errorCode); absent unless it failed with a code.
+  @JsonKey(includeIfNull: false, unknownEnumValue: GoalErrorCode.unknown)
+  GoalErrorCode? get errorCode;
+
   /// Create a copy of GoalEnded
   /// with the given fields replaced by the non-null parameter values.
   @JsonKey(includeFromJson: false, includeToJson: false)
@@ -2645,20 +2653,22 @@ mixin _$GoalEnded {
             other is GoalEnded &&
             (identical(other.goalId, _this.goalId) || other.goalId == _this.goalId) &&
             (identical(other.state, _this.state) || other.state == _this.state) &&
-            (identical(other.reply, _this.reply) || other.reply == _this.reply));
+            (identical(other.reply, _this.reply) || other.reply == _this.reply) &&
+            (identical(other.quiet, _this.quiet) || other.quiet == _this.quiet) &&
+            (identical(other.errorCode, _this.errorCode) || other.errorCode == _this.errorCode));
   }
 
   @JsonKey(includeFromJson: false, includeToJson: false)
   @override
   int get hashCode {
     final _this = this as GoalEnded;
-    return Object.hash(runtimeType, _this.goalId, _this.state, _this.reply);
+    return Object.hash(runtimeType, _this.goalId, _this.state, _this.reply, _this.quiet, _this.errorCode);
   }
 
   @override
   String toString() {
     final _this = this as GoalEnded;
-    return 'GoalEnded(goalId: ${_this.goalId}, state: ${_this.state}, reply: ${_this.reply})';
+    return 'GoalEnded(goalId: ${_this.goalId}, state: ${_this.state}, reply: ${_this.reply}, quiet: ${_this.quiet}, errorCode: ${_this.errorCode})';
   }
 }
 
@@ -2666,7 +2676,13 @@ mixin _$GoalEnded {
 abstract mixin class $GoalEndedCopyWith<$Res> {
   factory $GoalEndedCopyWith(GoalEnded value, $Res Function(GoalEnded) _then) = _$GoalEndedCopyWithImpl;
   @useResult
-  $Res call({String goalId, @JsonKey(unknownEnumValue: GoalState.unknown) GoalState state, String? reply});
+  $Res call({
+    String goalId,
+    @JsonKey(unknownEnumValue: GoalState.unknown) GoalState state,
+    String? reply,
+    @JsonKey(includeIfNull: false) bool? quiet,
+    @JsonKey(includeIfNull: false, unknownEnumValue: GoalErrorCode.unknown) GoalErrorCode? errorCode,
+  });
 }
 
 /// @nodoc
@@ -2680,7 +2696,13 @@ class _$GoalEndedCopyWithImpl<$Res> implements $GoalEndedCopyWith<$Res> {
   /// with the given fields replaced by the non-null parameter values.
   @pragma('vm:prefer-inline')
   @override
-  $Res call({Object? goalId = null, Object? state = null, Object? reply = freezed}) {
+  $Res call({
+    Object? goalId = null,
+    Object? state = null,
+    Object? reply = freezed,
+    Object? quiet = freezed,
+    Object? errorCode = freezed,
+  }) {
     return _then(
       GoalEnded(
         goalId: null == goalId
@@ -2695,6 +2717,14 @@ class _$GoalEndedCopyWithImpl<$Res> implements $GoalEndedCopyWith<$Res> {
             ? _self.reply
             : reply // ignore: cast_nullable_to_non_nullable
                   as String?,
+        quiet: freezed == quiet
+            ? _self.quiet
+            : quiet // ignore: cast_nullable_to_non_nullable
+                  as bool?,
+        errorCode: freezed == errorCode
+            ? _self.errorCode
+            : errorCode // ignore: cast_nullable_to_non_nullable
+                  as GoalErrorCode?,
       ),
     );
   }
@@ -2786,14 +2816,20 @@ extension GoalEndedPatterns on GoalEnded {
 
   @optionalTypeArgs
   TResult maybeWhen<TResult extends Object?>(
-    TResult Function(String goalId, @JsonKey(unknownEnumValue: GoalState.unknown) GoalState state, String? reply)?
+    TResult Function(
+      String goalId,
+      @JsonKey(unknownEnumValue: GoalState.unknown) GoalState state,
+      String? reply,
+      @JsonKey(includeIfNull: false) bool? quiet,
+      @JsonKey(includeIfNull: false, unknownEnumValue: GoalErrorCode.unknown) GoalErrorCode? errorCode,
+    )?
     $default, {
     required TResult orElse(),
   }) {
     final _that = this;
     switch (_that) {
       case _GoalEnded() when $default != null:
-        return $default(_that.goalId, _that.state, _that.reply);
+        return $default(_that.goalId, _that.state, _that.reply, _that.quiet, _that.errorCode);
       case _:
         return orElse();
     }
@@ -2814,13 +2850,19 @@ extension GoalEndedPatterns on GoalEnded {
 
   @optionalTypeArgs
   TResult when<TResult extends Object?>(
-    TResult Function(String goalId, @JsonKey(unknownEnumValue: GoalState.unknown) GoalState state, String? reply)
+    TResult Function(
+      String goalId,
+      @JsonKey(unknownEnumValue: GoalState.unknown) GoalState state,
+      String? reply,
+      @JsonKey(includeIfNull: false) bool? quiet,
+      @JsonKey(includeIfNull: false, unknownEnumValue: GoalErrorCode.unknown) GoalErrorCode? errorCode,
+    )
     $default,
   ) {
     final _that = this;
     switch (_that) {
       case _GoalEnded():
-        return $default(_that.goalId, _that.state, _that.reply);
+        return $default(_that.goalId, _that.state, _that.reply, _that.quiet, _that.errorCode);
       case _:
         throw StateError('Unexpected subclass');
     }
@@ -2840,13 +2882,19 @@ extension GoalEndedPatterns on GoalEnded {
 
   @optionalTypeArgs
   TResult? whenOrNull<TResult extends Object?>(
-    TResult? Function(String goalId, @JsonKey(unknownEnumValue: GoalState.unknown) GoalState state, String? reply)?
+    TResult? Function(
+      String goalId,
+      @JsonKey(unknownEnumValue: GoalState.unknown) GoalState state,
+      String? reply,
+      @JsonKey(includeIfNull: false) bool? quiet,
+      @JsonKey(includeIfNull: false, unknownEnumValue: GoalErrorCode.unknown) GoalErrorCode? errorCode,
+    )?
     $default,
   ) {
     final _that = this;
     switch (_that) {
       case _GoalEnded() when $default != null:
-        return $default(_that.goalId, _that.state, _that.reply);
+        return $default(_that.goalId, _that.state, _that.reply, _that.quiet, _that.errorCode);
       case _:
         return null;
     }
@@ -2860,6 +2908,8 @@ class _GoalEnded implements GoalEnded {
     required this.goalId,
     @JsonKey(unknownEnumValue: GoalState.unknown) required this.state,
     this.reply,
+    @JsonKey(includeIfNull: false) this.quiet,
+    @JsonKey(includeIfNull: false, unknownEnumValue: GoalErrorCode.unknown) this.errorCode,
   });
   factory _GoalEnded.fromJson(Map<String, dynamic> json) => _$GoalEndedFromJson(json);
 
@@ -2870,6 +2920,16 @@ class _GoalEnded implements GoalEnded {
   final GoalState state;
   @override
   final String? reply;
+
+  /// 1.15: a timer run that ended with nothing new (Goal.quiet); absent on any other goal.
+  @override
+  @JsonKey(includeIfNull: false)
+  final bool? quiet;
+
+  /// 1.16: why it failed (Goal.errorCode); absent unless it failed with a code.
+  @override
+  @JsonKey(includeIfNull: false, unknownEnumValue: GoalErrorCode.unknown)
+  final GoalErrorCode? errorCode;
 
   /// Create a copy of GoalEnded
   /// with the given fields replaced by the non-null parameter values.
@@ -2890,18 +2950,20 @@ class _GoalEnded implements GoalEnded {
             other is _GoalEnded &&
             (identical(other.goalId, goalId) || other.goalId == goalId) &&
             (identical(other.state, state) || other.state == state) &&
-            (identical(other.reply, reply) || other.reply == reply));
+            (identical(other.reply, reply) || other.reply == reply) &&
+            (identical(other.quiet, quiet) || other.quiet == quiet) &&
+            (identical(other.errorCode, errorCode) || other.errorCode == errorCode));
   }
 
   @JsonKey(includeFromJson: false, includeToJson: false)
   @override
   int get hashCode {
-    return Object.hash(runtimeType, goalId, state, reply);
+    return Object.hash(runtimeType, goalId, state, reply, quiet, errorCode);
   }
 
   @override
   String toString() {
-    return 'GoalEnded(goalId: $goalId, state: $state, reply: $reply)';
+    return 'GoalEnded(goalId: $goalId, state: $state, reply: $reply, quiet: $quiet, errorCode: $errorCode)';
   }
 }
 
@@ -2910,7 +2972,13 @@ abstract mixin class _$GoalEndedCopyWith<$Res> implements $GoalEndedCopyWith<$Re
   factory _$GoalEndedCopyWith(_GoalEnded value, $Res Function(_GoalEnded) _then) = __$GoalEndedCopyWithImpl;
   @override
   @useResult
-  $Res call({String goalId, @JsonKey(unknownEnumValue: GoalState.unknown) GoalState state, String? reply});
+  $Res call({
+    String goalId,
+    @JsonKey(unknownEnumValue: GoalState.unknown) GoalState state,
+    String? reply,
+    @JsonKey(includeIfNull: false) bool? quiet,
+    @JsonKey(includeIfNull: false, unknownEnumValue: GoalErrorCode.unknown) GoalErrorCode? errorCode,
+  });
 }
 
 /// @nodoc
@@ -2924,7 +2992,13 @@ class __$GoalEndedCopyWithImpl<$Res> implements _$GoalEndedCopyWith<$Res> {
   /// with the given fields replaced by the non-null parameter values.
   @override
   @pragma('vm:prefer-inline')
-  $Res call({Object? goalId = null, Object? state = null, Object? reply = freezed}) {
+  $Res call({
+    Object? goalId = null,
+    Object? state = null,
+    Object? reply = freezed,
+    Object? quiet = freezed,
+    Object? errorCode = freezed,
+  }) {
     return _then(
       _GoalEnded(
         goalId: null == goalId
@@ -2939,6 +3013,14 @@ class __$GoalEndedCopyWithImpl<$Res> implements _$GoalEndedCopyWith<$Res> {
             ? _self.reply
             : reply // ignore: cast_nullable_to_non_nullable
                   as String?,
+        quiet: freezed == quiet
+            ? _self.quiet
+            : quiet // ignore: cast_nullable_to_non_nullable
+                  as bool?,
+        errorCode: freezed == errorCode
+            ? _self.errorCode
+            : errorCode // ignore: cast_nullable_to_non_nullable
+                  as GoalErrorCode?,
       ),
     );
   }

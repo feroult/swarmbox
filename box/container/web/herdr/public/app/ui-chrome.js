@@ -6,6 +6,28 @@ import { t, errorText } from './i18n.js';
 import { formatShortcut } from './shortcuts.js';
 import { openDialog, closeDialog } from './dialog-focus.js';
 
+// Bring el into view by scrolling only container, the nearest edge on each axis (scrollIntoView's 'nearest'). scrollIntoView
+// scrolls every scrollable ancestor too: from a list inside the phone's sheet that moved #app and left a black band (G67, G70).
+// The one place the app brings a row into view; a guard test refuses scrollIntoView anywhere else.
+export function scrollWithin(container, el) {
+  if (!container || !el || !container.contains || !container.contains(el) || !el.getBoundingClientRect) return;
+  const c = container.getBoundingClientRect();
+  const r = el.getBoundingClientRect();
+  const top = c.top + (container.clientTop || 0);
+  const left = c.left + (container.clientLeft || 0);
+  const h = container.clientHeight || 0;
+  const w = container.clientWidth || 0;
+  // a row taller or wider than the box shows its start
+  if (h > 0) {
+    if (r.top < top) container.scrollTop += r.top - top;
+    else if (r.bottom > top + h) container.scrollTop += Math.min(r.bottom - top - h, r.top - top);
+  }
+  if (w > 0) {
+    if (r.left < left) container.scrollLeft += r.left - left;
+    else if (r.right > left + w) container.scrollLeft += Math.min(r.right - left - w, r.left - left);
+  }
+}
+
 // a label inside markup built here: the text of the last span of the item
 const setLabel = (root, sel, text) => { const n = root.querySelector(sel); if (n) n.textContent = text; };
 
@@ -378,6 +400,33 @@ export function openCardMenu(term, anchor, cardEl = null) {
       if (typeof actions.openWorktreePopover === 'function') actions.openWorktreePopover(term.address);
     });
     menu.appendChild(mItem);
+  }
+
+  // a stuck row of the sessions sheet does not show its agent's kind (one pill, one action): its menu names it
+  if (!wtBranch && cardEl && cardEl.dataset.kindLabel) {
+    const head = document.createElement('div');
+    head.className = 'card-ctx-head';
+    head.textContent = cardEl.dataset.kindLabel;
+    menu.appendChild(head);
+  }
+
+  // a stuck card's other action (its primary is "Ask sysop"): open the tab, only on this tap
+  if (cardEl && cardEl.dataset.axis === 'stuck') {
+    const oItem = document.createElement('button');
+    oItem.type = 'button';
+    oItem.className = 'card-ctx-item';
+    oItem.setAttribute('role', 'menuitem');
+    oItem.dataset.openFor = term.address;
+    oItem.innerHTML = '<span class="card-ctx-item-l"><span class="card-ctx-ico" aria-hidden="true">↗</span><span></span></span><span class="card-ctx-kbd">↵</span>';
+    setLabel(oItem, '.card-ctx-item-l > span:last-child', t('tabs.stuck_open'));
+    oItem.addEventListener('click', (e) => {
+      e.stopPropagation();
+      closeCardMenu();
+      if (typeof actions.exitSysopFocus === 'function') actions.exitSysopFocus();
+      if (state.activeId !== term.address && typeof actions.connectPty === 'function') actions.connectPty(term.address);
+      if (typeof actions.setMobileSessions === 'function' && dom.appEl && dom.appEl.dataset.mobileSessions === '1') actions.setMobileSessions(false);
+    });
+    menu.appendChild(oItem);
   }
 
   const rItem = document.createElement('button');

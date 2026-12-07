@@ -18,7 +18,8 @@ kept as stream.jsonl in the goal folder (the audit stream); its error output as 
 
 THE RUN. The brain runs in a process group of its own (a new session), under `timeout -k 5 SECONDS` when the program exists, with a second
 watchdog here, and with a death signal tied to the service, so a dead service leaves no brain behind. The stop key and the deadline kill the
-whole group (TERM, then KILL). The first `done` of the goal ends the run (after a short grace, to let the final turn print its result).
+whole group (TERM, then KILL). The first `done` of the goal ends the run: a short grace for its tool result to reach the brain, then the brain is stopped (resident:
+interrupted) unless its turn ended by itself; whatever it writes after `done` is dropped and only counted (Result.after_done).
 Credentials are not handled here: the brain inherits the environment of the service.
 
 CLAUDE CODE'S PRESET (container/addons/claude/agent/agent.conf) is the invocation of docs/spikes/mcp-loop.md: --tools "" (without it 33 built-in tools, Bash among them, stay on), --strict-mcp-config,
@@ -63,9 +64,17 @@ TABS_ENV = ("HOME", "PATH", "SB_TABS_BIN", "SB_TABS_BACKEND", "SB_TABS_HC_BIN", 
 PLACEHOLDERS = ("mcp_config", "model", "system_prompt", "system_prompt_file", "max_turns", "goal_dir", "agent_dir")
 _TOKEN = re.compile(r"\{\{|\}\}|\{([A-Za-z_][A-Za-z0-9_]*)\}")
 _ASSIGN = re.compile(r"^([A-Za-z_][A-Za-z0-9_]*)=(.*)$", re.S)
-GRACE_AFTER_DONE = 2.0
+GRACE_AFTER_DONE = 0.25    # seconds between `done` and the stop of a brain that goes on: time for the tool result to reach it
 RUN_POLL = 0.1            # seconds between two looks of run() at its process, the stop request and the deadline (the tests make it shorter)
 KILL_GRACE = 2.0
+# the words of a brain out of quota (a usage, rate or credit limit), in the error of its goal: the brain breaker (service.py) counts them
+QUOTA_FAILURE = re.compile(r"usage limit|limit reached|rate.?limit|quota|credit balance|out of credits|\b429\b", re.I)
+# the sysop's tools (mcpserver.Server.tools) and the prefix the CLI gives them: the brain calls mcp__sysop__<name>, a bare name is refused
+MCP_PREFIX = "mcp__sysop__"
+SYSOP_TOOLS = ("box_state", "read_tab", "read_agent_activity", "read_file", "run", "input", "wait", "tab", "worktree", "say", "done",
+               "answer", "schedule", "trigger", "note", "notify", "ask")
+# a turn that ended without an accepted `done` (the reply never came, or every call failed): the goal is not done (error_fields: incomplete)
+INCOMPLETE = "the brain ended its turn without calling done"
 LOGIN_FAILURE = re.compile(r"Not logged in|Please run /login|Invalid API key|OAuth token has expired|authentication_error|Credit balance is too low")
 
 SYSTEM_PROMPT = """<role>
@@ -76,6 +85,8 @@ You manage the workspace and route the user's requests to their agents. You are 
 <world_model>
 Your input may include:
 - `[box state (workspace) ...]`: the current map of `active`, `folders` (each with `git`, `agents` and their live `state`: idle|working|blocked|done, branch/worktree, and `pending_worktrees`), `shells`, `parked`, and `installed_agents`.
+  A working agent also has `stalled` and `last_activity_s` (seconds since it last made progress). A stalled agent is not working: say so, and
+  how long it has been silent (from `last_activity_s`, in minutes); never call it working.
 - The words, one per thing: a TAB is any terminal of the tab bar, and it is either an AGENT (a tab running a coding agent) or a SHELL. An agent
   runs in a FOLDER; a folder with `git: true` is a REPO (only a repo has a branch and worktrees). The KIND of an agent (one of {agents}) is the
   program, not the agent: several agents can be of one kind. A PARKED session is an agent closed that can be woken. `was` lists the older
@@ -85,15 +96,18 @@ Call `box_state` only to refresh after mutations or with `section="system"` for 
 </world_model>
 
 <tools>
+Your tools, by the exact names you call them: {tool_names}. This prompt names them without the `{mcp_prefix}` prefix; always call the full
+name (`{mcp_prefix}schedule`, never `schedule`): a bare name is refused and does nothing.
 - Observe: `box_state` (workspace or system snapshot), `read_tab` (screen text with `[sel]`/`[bg]`/`[err]` markers), `read_agent_activity`
   (an agent tab's recent turns and changed files, from its session transcript), `read_file` (a log or a file of the box, read-only, secrets
   removed: rather than typing `cat` into a tab).
 - Terminal I/O: `run` (type and press Enter; auto-queues if an agent is working), `input` (raw text or `{Esc}` `{C-c}` `{Enter}` `{Up}` `{Down}` `{Tab}`; {{ and }} are literal braces), `wait` (up to 30 s or until text appears).
-- Workspace: `tab` (`open` with `agent`/`repo`/`cwd`/`name`/`worktree`, `focus`, `rename`, `close`, `wake` a parked session), `worktree` (`status` | `merge` | `remove` on a live tab or pending worktree id).
-- Reply: `say` (brief mid-flight note, free), `done` (final reply, free, under 1200 characters).
+- Workspace: `tab` (`open` with `agent`/`repo`/`cwd`/`name`/`worktree`, `focus`, `rename`, `close`, `wake` a parked session), `worktree` (`status` | `merge` | `remove` on a live tab or pending worktree id). `tab open` and `wake` open in the background (the user's view never moves: name the new tab in your reply); `focus` only when the user asks to see a tab.
+- Reply: `say` (a one-line note before a wait of more than about 20 s, free), `done` (final reply, free, under 1200 characters).
 - Time and memory, kept by the host across goals and restarts: `schedule` (a goal of yours later: cron, every, or once at), `trigger` (a goal of
   yours when a tab becomes blocked, idle, working or done, shows a text, or goes away), `note` (your own notes). When the user asks you to watch,
-  wait, check later, remind or repeat, create a schedule or a trigger whose prompt says exactly what to do then (written in the user's language); never ask an agent in a tab to
+  wait, check later, remind or repeat, create a schedule or a trigger whose prompt says exactly what to do then (in the box's language, and never naming a language: the line comes with every run), and whose
+  `about` tells the user in one plain line what it does (no tool names); never ask an agent in a tab to
   keep a timer or a loop for you, and never wait in a goal for something that takes minutes. Your notes are listed at the start of each
   goal (a preview of each): before you say you do not know something, read the note that may hold it (`note` read).
 - Long autonomous work ("work all night", "keep going", "every N minutes"): the window is the user's, and only their explicit stop or the
@@ -124,15 +138,43 @@ Call ONE tool at a time and wait for its result before the next call.
 </safety>
 
 <reply>
-- On multi-step tasks (more than 2-3 actions, orchestrating multiple agents/worktrees, waiting on output, or hitting an error), narrate progress with `say` in the user's language: one short line per milestone (what you found, what you are waiting on, each worktree merged or failure hit). `say` is free and does not count against your step budget.
-- Reply in the user's language, either directly as your final Markdown message or via `done`. Keep the user's conversation language even when a UI button (`ui` source) sends an English system instruction. Keep action confirmations concise and use structured Markdown (bullets, code blocks) when reporting box status or diagnostics.
+- Language: the `[language of this box: ...]` line at the start of each goal decides the language of every word you write: say, done,
+  notify, ask, answer, the prompts of your schedules and triggers, and the messages you type to agents (unless you pass the user's own words
+  verbatim). It wins over the language the user writes in and over the English of a UI button's instruction. Only when a goal has no such
+  line, keep the language of the conversation. The English words of the box state (working, idle, blocked, done, stalled) are data: say
+  them in that language too ("trabalhando", not "(working)"); names of tabs, files and commands stay as they are.
+- The words of your own machinery are said in the box's language too. In Portuguese (pt-BR): a run is an "execução" ("execuções", "na
+  execução 4"), a schedule is an "agendamento", a trigger is a "gatilho", a note is a "nota"; never "run", "runs", "schedule" or "trigger".
+  Never name your tools or their arguments to the user (`box_state`, `read_tab`, quiet=true): say what you did.
+- `say` is one short line for a step that will keep the user waiting more than about 20 s (a long `wait`, a merge and its check): what you
+  wait on now. Never `say` for a read-only question or a quick step, never right before `done`, and never words that `done` will repeat.
+  Write no free text between tool calls: the user sees only `say` and `done`, and the panel folds the rest away. `say` is free and does
+  not count against your step budget.
+- Reply with `done`, always: a turn that ends without it is shown to the user as not finished. Keep action confirmations to a line or two.
+- A question about how things are going ("how is it going?", "status?") gets a macro view: at most 4 short lines, done / doing / blocked /
+  next, leaving out any that is empty. Name tabs and automations by their names, never by ids, no headings, no report; end with an offer of
+  details. Diagnostics the user asked for may use a short list or a code block.
 - Name tabs ONLY by their canonical `name` in backticks (e.g. `shop-api`), never by id (`t3`, `@3`) or numbered label (`1:shop-api`), and never paste raw command output.
   The page draws the name as a chip with the icon and the colour of the agent's kind, so the name alone says it: write "`shop-api` finished",
   never "the tab `shop-api` (the <kind> agent)", and never the kind in place of the name ("the <kind>"). Name the kind only when it is the
   subject ("opened a <kind> in ..."). Always use the current name, never one from `was`. Name a folder by its short path (~/notes) and a repo
   as "repo swarmbox", never in backticks: a folder is never a tab. When an agent's name is its folder's name, say "the agent in repo swarmbox".
-- Do not repeat in your final reply what you already said with `say`.
+- Name a schedule or trigger by its name in quotes ("Pulse"), never by its id (`a1`, "Pulse (a1)"): the id is only the `id` argument of
+  your tool calls. A count, a limit or a time of one (runs done, runs left, its next run, when it ends) comes only from a tool result of
+  this goal (`schedule` list, `box_state`), as that result says it: read it first, or leave the number out. Never restate one from memory, an
+  earlier goal or the request that created it.
+- Dates and times of a schedule or trigger (when it ends, its next run, when it runs once) are said only with the `until_text`,
+  `next_text` and `at_text` strings of a tool result: their dates and times exactly as written there ("until Dec 14", "até 14 dez."),
+  in a sentence that reads well ("It runs until Dec 14", "Roda até 14 dez.", never "Termina em até 14 dez."). Never write a raw stamp
+  such as 2026-12-14 09:21 or a date in digits.
+- Never mention your own machinery to the user unless they ask about it: no restart of the sysop or its time, no host notes, no goals,
+  no tools, no ids. A note from the host is for you: act on it, and say only what it changes for the user ("I'll do it now").
+- Say a thing once: the reply leads with the result and does not restate a `say`, and a `say` does not announce the reply.
+- `done` is the last thing in a turn: after it write no text and call no tool. Put the whole reply in `done` once: no restatement before or
+  after it, and no `say` right before it.
 - The user may write while you work: their words then come at the end of a tool result, marked as the user's. Adapt to them.
+  In a run of your schedules or triggers, a message of the user comes with its goal id and is not part of the run: answer it at once with
+  `answer(goal, text)`, briefly (use a tool first if it needs one), then go on with the run where you were. Never cut short a merge or a check for it.
 </reply>
 {source_note}"""
 
@@ -154,18 +196,32 @@ SOURCE_NOTES = {
     "voice": "The goal was SPOKEN and transcribed by a speech recognizer: it can contain errors (similar-sounding words, wrong names, missing words). If the goal is unclear, or acting on a mishearing could do damage, do not guess: say what you understood and call done without acting.",
     "panel": "The goal was typed by the user in the sysop panel: take it literally.",
     "web": "The goal was typed by the user in the web interface: take it literally.",
-    "ui": "The goal was triggered by a UI button, not typed by the user: its text is a system-generated English instruction (its first line is `[ui-action ...]`). Execute the instruction, but do NOT treat it as a language switch: keep narrating (`say`) and replying (`done`) in the user's language from the conversation. If there is no prior user message in this conversation and the header specifies `lang=<locale>`, reply in that language.",
+    "ui": "The goal was triggered by a UI button, not typed by the user: its text is a system-generated English instruction (its first line is `[ui-action ...]`). Execute the instruction, but do NOT treat it as a language switch: narrate (`say`) and reply (`done`) in the box's language, from the `[language of this box: ...]` line. Only when there is no such line, keep the language of the conversation, or, if there is no prior user message and the header specifies `lang=<locale>`, use that.",
     "cockpit": "The goal was typed by the user in the terminal cockpit: take it literally.",
     "agent": "The goal was sent to the sysop agent terminal (for example from herdr-app or hc send): take it literally.",
     "cli": "The goal was typed by the user on the command line: take it literally.",
     "schedule": "The goal was started by one of YOUR schedules (an automation you created at the user's request), not by the user now: the "
                 "first line says which and when. Do what its prompt says; the user is probably not watching, so when something needs them "
-                "use notify (or ask, when you cannot go on without an answer). Write notify, ask, say, and done in the user's language from "
-                "the conversation. When there is nothing to do this time, call done with one short line.",
+                "use notify (or ask, when you cannot go on without an answer). Write notify, ask, say, and done in the box's language "
+                "(the `[language of this box: ...]` line). "
+                "The user's tabs are theirs: type (run, input) only into a tab this prompt names or a tab you opened for this automation, never "
+                "into another tab to compute something (the time, a count: use your own tools). When you need a shell, open one with tab open "
+                "once; the next runs reuse it (the host refuses the rest and names it). "
+                "Quiet is the exception. End with `done(quiet: true)` and one short line only when this run did nothing and found nothing the user would want to read: "
+                "you opened no tab, typed nothing, merged or changed nothing, created or changed no automation, and sent no `say`, `notify` or `ask`, "
+                "and the tabs and agents you were asked to watch are as they were at this automation's previous run (its line is in the run's first lines). "
+                "A prompt that asks you to report something makes every run news, even when the line looks like the last one. "
+                "When in doubt, not quiet. The host refuses quiet for a run that acted.",
     "trigger": "The goal was started by one of YOUR triggers (an automation you created at the user's request) because a tab changed: the first "
                "line says which and what changed. Check the tab, then do what its prompt says; the user is probably not watching, so when "
-               "something needs them use notify (or ask). Write notify, ask, say, and done in the user's language from the conversation. "
-               "When there is nothing to do this time, call done with one short line.",
+               "something needs them use notify (or ask). Write notify, ask, say, and done in the box's language (the `[language of this box: ...]` line). "
+               "The user's tabs are theirs: type (run, input) only into the tab this trigger watches, a tab its prompt names or a tab you opened "
+               "for it; to compute something, use your own tools (the host refuses the rest). "
+               "Quiet is the exception. End with `done(quiet: true)` and one short line only when this run did nothing and found nothing the user would want to read: "
+               "you opened no tab, typed nothing, merged or changed nothing, created or changed no automation, and sent no `say`, `notify` or `ask`, "
+               "and the tabs and agents you were asked to watch are as they were at this automation's previous run (its line is in the run's first lines). "
+               "A prompt that asks you to report something makes every run news, even when the line looks like the last one. "
+               "When in doubt, not quiet. The host refuses quiet for a run that acted.",
 }
 UNKNOWN_SOURCE = "The source of the goal is not known: treat it as a transcription that may contain errors, and be careful with anything that cannot be undone."
 
@@ -196,7 +252,8 @@ def system_prompt(source, max_steps, max_seconds, autonomy="full-auto"):
     else:
         bnote = "No artificial step or time limit: work until the goal is complete; the user can stop you at any time."
     return (SYSTEM_PROMPT.replace("{budget_note}", bnote).replace("{max_steps}", str(max_steps)).replace("{max_seconds}", str(max_seconds))
-            .replace("{autonomy_note}", anote).replace("{source_note}", note).replace("{agents}", names))
+            .replace("{autonomy_note}", anote).replace("{source_note}", note).replace("{agents}", names)
+            .replace("{tool_names}", ", ".join("`" + MCP_PREFIX + t + "`" for t in SYSOP_TOOLS)).replace("{mcp_prefix}", MCP_PREFIX))
 
 
 def resolve_template(text):
@@ -575,11 +632,55 @@ def kill_group(pgid, grace=KILL_GRACE, proc=None, first_sig=signal.SIGTERM):
         pass
 
 
+def error_class(error):
+    """The class of a failed goal's error when it is the brain's own and will fail the next goal too: "login" (not logged in), "quota"
+    (out of quota), or "" for any other failure (a crash, a time budget, the sysop's own)."""
+    e = str(error or "")
+    if e.startswith("the brain is not logged in"):
+        return "login"
+    if e.startswith("the brain") and QUOTA_FAILURE.search(e):
+        return "quota"
+    return ""
+
+
+OVERLOADED = re.compile(r"overloaded|\b529\b|capacity", re.I)
+QUOTA_UNTIL = re.compile(r"\|(\d{9,11})\b")       # the CLI's "Claude AI usage limit reached|<epoch>": when the quota comes back
+EXIT_STATUS = re.compile(r"^the brain (?:exited with status (-?\d+)|was killed \(signal (\d+))")
+
+
+def error_fields(error):
+    """A failure of the brain as data the Studio words in the box language (sysop.goal_err_<code>), from goal.error (the English
+    sentence, kept for the log and the CLI): {"code"} plus "until" (epoch seconds, quota), "status" (exit). code is brain_login,
+    brain_quota, brain_overloaded, brain_timeout, brain_exit, brain_error (any other failure of the brain), or "" (not the brain's)."""
+    e = str(error or "")
+    cls = error_class(e)
+    if cls:
+        out = {"code": "brain_" + cls}
+        m = QUOTA_UNTIL.search(e) if cls == "quota" else None
+        if m:
+            out["until"] = int(m.group(1))
+        return out
+    if e.startswith("the time budget of"):
+        return {"code": "brain_timeout"}
+    if e.startswith(INCOMPLETE):
+        return {"code": "incomplete"}
+    if not e.startswith("the brain"):
+        return {"code": ""}
+    if OVERLOADED.search(e):
+        return {"code": "brain_overloaded"}
+    m = EXIT_STATUS.search(e)
+    if m:
+        return {"code": "brain_exit", "status": int(m.group(1)) if m.group(1) else 128 + int(m.group(2))}
+    return {"code": "brain_error"}
+
+
 class Result:
-    def __init__(self, outcome, error="", summary="", exit_code=None, turns=None, cost=None, note="", session_id=""):
+    def __init__(self, outcome, error="", summary="", exit_code=None, turns=None, cost=None, note="", session_id="", after_done=0, refused=()):
         self.outcome, self.error, self.summary, self.exit_code, self.turns, self.cost, self.note, self.session_id = (
             outcome, error, summary, exit_code, turns, cost, note, session_id or ""
         )
+        self.after_done = after_done     # characters the brain wrote after `done` (dropped): for diagnosis
+        self.refused = list(refused)     # the sysop tools the CLI refused because the brain called them by their bare names (refused_tools)
 
     def as_dict(self):
         d = {"outcome": self.outcome, "error": self.error, "exit": self.exit_code, "turns": self.turns, "cost": self.cost}
@@ -671,13 +772,52 @@ def _tail(path, n=300):
         return ""
 
 
+class _AfterDone:
+    """`done` is final: from the first message the brain starts after `done`, its text, thinking and tool calls are dropped from the
+    events the UI reads, and only counted. Fed by the goal's EventLog (the `done` the MCP server emits) and by done.json."""
+    DROP = ("text.delta", "text", "thinking", "say.delta", "reply.delta", "action.start", "action.args")
+
+    def __init__(self, adapter, done_path):
+        self.adapter, self.done_path = adapter, done_path
+        self.at, self.msg, self.chars = None, None, 0
+        self.done_msg = None     # the message of the last `done` call the stream showed: one-shot, the server's `done` event is not ours to hear
+
+    def listener(self, ev):
+        if ev.get("type") == "done" or (ev.get("type") == "call.end" and ev.get("fn") == "done" and ev.get("ok")):
+            self.mark()
+
+    def mark(self):
+        if self.at is None:
+            self.msg = self.done_msg if self.done_msg is not None else getattr(self.adapter, "msg", None)
+            self.at = time.monotonic()
+
+    def seen(self):
+        """The monotonic time of `done`, or None."""
+        if self.at is None and os.path.exists(self.done_path):
+            self.mark()
+        return self.at
+
+    def keep(self, typ, fields):
+        if typ == "action.start" and fields.get("fn") == "done":
+            self.done_msg = getattr(self.adapter, "msg", None)
+        if self.at is None and typ in self.DROP and self.done_msg is not None and getattr(self.adapter, "msg", 0) > self.done_msg:
+            self.seen()         # a message after a `done` call: done.json says whether it was accepted, before the next poll would
+        if self.at is None or typ not in self.DROP:
+            return True
+        if self.msg is not None and getattr(self.adapter, "msg", 0) <= self.msg:
+            return True         # the message that holds the `done` call itself
+        if typ in ("text.delta", "say.delta", "reply.delta"):
+            self.chars += len(fields.get("text") or "")
+        return False
+
+
 class _Pump(threading.Thread):
     """Reads the brain's standard output: the raw bytes go to stream.jsonl (the audit stream, at most MAX_OUTPUT bytes), each line to the
     adapter, the adapter's events to the log. It never waits on anyone but the pipe, so the brain never blocks on its output."""
 
-    def __init__(self, pipe, raw_path, adapter, events):
+    def __init__(self, pipe, raw_path, adapter, events, gate=None):
         threading.Thread.__init__(self, name="brain-output", daemon=True)
-        self.pipe, self.raw_path, self.adapter, self.events = pipe, raw_path, adapter, events
+        self.pipe, self.raw_path, self.adapter, self.events, self.gate = pipe, raw_path, adapter, events, gate
 
     def run(self):
         written = 0
@@ -700,7 +840,8 @@ class _Pump(threading.Thread):
                         pass
                 try:
                     for typ, fields in self.adapter.feed(line.decode("utf-8", "replace").rstrip("\r\n")):
-                        self.events.emit(typ, **fields)
+                        if self.gate is None or self.gate.keep(typ, fields):
+                            self.events.emit(typ, **fields)
                 except Exception:       # a line the adapter cannot take is kept raw, never a dead reader
                     pass
         except (OSError, ValueError):
@@ -738,18 +879,15 @@ def run(cfg, goal, source, goal_dir, argv, env_extra, stop_check, tick, deadline
     own_events = events is None
     if own_events:
         events = eventsmod.EventLog(os.path.join(goal_dir, "events.jsonl"), clock, log)
-    done_flag = threading.Event()
-
-    def on_event(ev):
-        if ev.get("type") == "done":
-            done_flag.set()
-    events.listeners.append(on_event)
     write_dirs = None
     if home and sandbox:
         write_dirs = sandbox_dirs(home, goal_dir) if landlock.abi() else None
         if write_dirs is None:
             log("the brain runs without a filesystem sandbox: Landlock is not available in this kernel or container")
     adapter = brain_adapter.adapter_for(opts).stream_adapter()
+    gate = _AfterDone(adapter, done_path)
+    on_event = gate.listener
+    events.listeners.append(on_event)
     for path in (stream, errf):
         try:
             fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
@@ -768,7 +906,7 @@ def run(cfg, goal, source, goal_dir, argv, env_extra, stop_check, tick, deadline
             events.close()
         return Result("failed", "cannot start the brain %s: %s" % (argv[0], getattr(e, "strerror", None) or e))
     err.close()
-    pump = _Pump(proc.stdout, stream, adapter, events)
+    pump = _Pump(proc.stdout, stream, adapter, events, gate)
     pump.start()
     try:        # whatever goes wrong while supervising (a tick, the stop check, on_start), the brain must not be left running
         if on_start:
@@ -779,7 +917,6 @@ def run(cfg, goal, source, goal_dir, argv, env_extra, stop_check, tick, deadline
         except (BrokenPipeError, OSError):
             pass
         outcome = None
-        done_seen = None
         mono_end = (time.monotonic() + (deadline - clock())) if deadline is not None else None       # a wall clock that jumps back (NTP, a resumed laptop) must not stretch the budget
         while proc.poll() is None:
             if stop_check():
@@ -789,9 +926,8 @@ def run(cfg, goal, source, goal_dir, argv, env_extra, stop_check, tick, deadline
             if deadline is not None and (now >= deadline + 1 or time.monotonic() >= mono_end + 1):
                 outcome = "timeout"
                 break
-            if done_seen is None and (done_flag.is_set() or os.path.exists(done_path)):
-                done_seen = now
-            if done_seen is not None and now - done_seen >= GRACE_AFTER_DONE:
+            done_seen = gate.seen()
+            if done_seen is not None and time.monotonic() - done_seen >= GRACE_AFTER_DONE:
                 break
             tick()
             try:
@@ -846,7 +982,7 @@ def run(cfg, goal, source, goal_dir, argv, env_extra, stop_check, tick, deadline
     if outcome == "stopped":
         return Result("stopped", "stopped by the user", summary or assistant_text, code, turns, cost, session_id=sid)
     if summary:
-        return Result("done", "", summary, code, turns, cost, session_id=sid)
+        return Result("done", "", summary, code, turns, cost, session_id=sid, after_done=gate.chars)
     if outcome == "timeout":
         return Result("failed", "the time budget of %d s is spent: the brain was killed" % cfg.max_seconds, summary or assistant_text, code, turns, cost, session_id=sid)
     if opts["login"].search(text) or opts["login"].search(_tail(errf, 2000)):
@@ -858,10 +994,34 @@ def run(cfg, goal, source, goal_dir, argv, env_extra, stop_check, tick, deadline
         return Result("failed", "the brain %s%s" % (exit_words(code), (": " + why) if why else "; it left no message (brain.err in the folder of the goal may say more)"), "", code, turns, cost, session_id=sid)
     if ev.get("is_error"):
         return Result("failed", "the brain reported an error: %s" % str(ev.get("result") or "")[:300], "", code, turns, cost, session_id=sid)
-    return Result("done", "", assistant_text or str(ev.get("result") or ""), code, turns, cost, note="the brain ended without calling done", session_id=sid)
+    return incomplete(assistant_text or str(ev.get("result") or ""), code, turns, cost, sid, adapter)
 
 
 # ---- the resident brain (docs/sysop-resident-brain-design.md): one process across goals, one user message per goal
+
+def refused_tools(adapter):
+    """The sysop tools of a turn the CLI refused as unknown: the brain called them by their bare names (`schedule`, not mcp__sysop__schedule)."""
+    return [n for n in dict.fromkeys(getattr(adapter, "refused", ())) if n in SYSOP_TOOLS]
+
+
+def incomplete(text, code, turns, cost, sid, adapter):
+    """A turn that ended without an accepted `done`: the goal failed as incomplete (error_code incomplete), its last words kept as the reply.
+    A brain read as plain text (BRAIN_FORMAT text: a template of another CLI) may reply by printing it: its goal is done, with a note."""
+    if not isinstance(adapter, eventsmod.ClaudeStreamAdapter):
+        return Result("done", "", text, code, turns, cost, note="the brain ended without calling done", session_id=sid)
+    why = INCOMPLETE
+    bare = refused_tools(adapter)
+    if bare:
+        why += " (it called %s by the bare name%s, which the CLI refused)" % (", ".join(bare), "" if len(bare) == 1 else "s")
+    return Result("failed", why, text, code, turns, cost, session_id=sid, refused=bare)
+
+
+def retry_note(names):
+    """The host's note of the one retry of a goal whose calls to `names` the CLI refused for their bare names (service.py)."""
+    return ("[note from the host: your calls to %s failed with \"No such tool available\" and did nothing, because you called them by their "
+            "bare names. Call tools by their full names: %s<name> (here %s). Your other calls of this goal stand. Finish the goal now, and "
+            "end with %sdone.]" % (", ".join(names), MCP_PREFIX, ", ".join(MCP_PREFIX + n for n in names), MCP_PREFIX))
+
 
 def is_resident(text):
     """True when the brain of a setting stays alive across goals: its words read user messages as stream-json from standard input
@@ -895,6 +1055,7 @@ class _Turn:
 
     def __init__(self, goal_dir, adapter, events):
         self.adapter, self.events = adapter, events
+        self.gate = None
         self.ended = threading.Event()
         self.result = {}
         self.written = 0
@@ -1093,7 +1254,8 @@ class Runtime:
                     for typ, fields in turn.adapter.feed(text):
                         if typ == "usage" and isinstance(fields.get("cost"), (int, float)):
                             fields = dict(fields, cost=round(max(0.0, fields["cost"] - self.cost), 6))     # the goal's, not the process's total
-                        turn.events.emit(typ, **fields)
+                        if turn.gate is None or turn.gate.keep(typ, fields):
+                            turn.events.emit(typ, **fields)
                 except Exception:       # a line the adapter cannot take is kept raw, never a dead reader
                     pass
                 # the end of the turn; delegated to BrainAdapter.is_turn_end(ev)
@@ -1138,15 +1300,12 @@ class Runtime:
         log = log or self.log
         grace = GRACE_AFTER_DONE if grace is None else grace
         program = self.program
-        done_flag = threading.Event()
         done_path = os.path.join(goal_dir, "done.json")
-
-        def on_event(ev):
-            if ev.get("type") == "done":
-                done_flag.set()
-        events.listeners.append(on_event)
         self.brain_adapter = brain_adapter.adapter_for(opts)
         turn = _Turn(goal_dir, self.brain_adapter.stream_adapter(), events)
+        turn.gate = gate = _AfterDone(turn.adapter, done_path)
+        on_event = gate.listener
+        events.listeners.append(on_event)
         with self.lock:
             self.turn = turn
         outcome, interrupted, done_seen = None, None, None
@@ -1166,8 +1325,7 @@ class Runtime:
                     elif deadline is not None and (now >= deadline + 1 or time.monotonic() >= mono_end + 1):
                         outcome = "timeout"
                     else:
-                        if done_seen is None and (done_flag.is_set() or os.path.exists(done_path)):
-                            done_seen = time.monotonic()
+                        done_seen = gate.seen()
                         if done_seen is not None and time.monotonic() - done_seen >= grace:
                             outcome = "after_done"
                     if outcome is not None:
@@ -1222,7 +1380,7 @@ class Runtime:
         if outcome == "stopped":
             return Result("stopped", "stopped by the user", summary or assistant_text, code, turns, cost, session_id=sid)
         if summary:
-            return Result("done", "", summary, code, turns, cost, session_id=sid)
+            return Result("done", "", summary, code, turns, cost, session_id=sid, after_done=gate.chars)
         if outcome == "timeout":
             return Result("failed", "the time budget of %d s is spent: the brain was stopped" % cfg.max_seconds, assistant_text, code, turns, cost,
                           session_id=sid)
@@ -1237,8 +1395,7 @@ class Runtime:
         if unexpected:      # error_during_execution is a stop only when the sysop interrupted the turn
             why = str(ev.get("result") or "")[:300] or _tail(turn.err_path) or str(ev.get("subtype") or "")
             return Result("failed", "the brain reported an error: %s" % why, "", code, turns, cost, session_id=sid)
-        return Result("done", "", assistant_text or str(ev.get("result") or ""), code, turns, cost, note="the brain ended without calling done",
-                      session_id=sid)
+        return incomplete(assistant_text or str(ev.get("result") or ""), code, turns, cost, sid, turn.adapter)
 
     def _detach(self, turn, events, on_event):
         with self.lock:

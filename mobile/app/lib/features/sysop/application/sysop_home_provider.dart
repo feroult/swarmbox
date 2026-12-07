@@ -147,12 +147,33 @@ final briefingCatchUpProvider = Provider<BriefingCatchUp?>((ref) {
   return details.isEmpty ? null : BriefingCatchUp(headline: b.headline, details: details);
 });
 
+/// The first line the box puts on a timer run's goal (sysop automations.frame).
+final _frame = RegExp(r'^\[automation [^\n]*\]\n');
+
 Turn _turn(wire.Goal g, wire.Snapshot s, Map<String, AgentCard> cards) {
   final approval = s.pending.approvals.where((a) => a.goalId == g.goalId).firstOrNull;
   final question = s.pending.questions.where((q) => q.goalId == g.goalId).firstOrNull;
   return Turn(
     goalId: g.goalId,
-    text: g.text,
+    // A timer run's text starts with the box's frame (`[automation a2 (every 10 min, run 4, …)]`): the prompt is under it.
+    text: g.automationId == null ? g.text : g.text.replaceFirst(_frame, ''),
+    automationId: g.automationId,
+    automationName: g.automationName,
+    automationRun: g.automationRun,
+    quiet: g.quiet ?? false,
+    late: g.late ?? false,
+    failure: g.state != wire.GoalState.failed
+        ? null
+        : switch (g.errorCode) {
+            wire.GoalErrorCode.lost => GoalFailure.lost,
+            wire.GoalErrorCode.queueFull => GoalFailure.queueFull,
+            wire.GoalErrorCode.serviceStopped => GoalFailure.serviceStopped,
+            wire.GoalErrorCode.diskFull => GoalFailure.diskFull,
+            wire.GoalErrorCode.internal => GoalFailure.internal,
+            wire.GoalErrorCode.brainLogin => GoalFailure.brainLogin,
+            wire.GoalErrorCode.brainQuota => GoalFailure.brainQuota,
+            wire.GoalErrorCode.unknown || null => GoalFailure.other,
+          },
     origin: switch (g.source) {
       wire.GoalSource.voice || wire.GoalSource.appVoice => GoalOrigin.voice,
       wire.GoalSource.app || wire.GoalSource.appExplain => GoalOrigin.typed,

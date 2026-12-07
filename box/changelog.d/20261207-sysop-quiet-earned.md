@@ -1,0 +1,1 @@
+- Fixed: a schedule or trigger run that did something (typed into a tab, opened one, merged, changed an automation, wrote to you) or whose reply runs over one short line is never folded away as "nothing new"; the sysop also compares each run with the previous one before calling it quiet.

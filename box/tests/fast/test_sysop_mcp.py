@@ -4,9 +4,11 @@ Run with: python3 -W error tests/fast/test_sysop_mcp.py
 """
 import json
 import os
+import shlex
 import stat
 import subprocess
 import sys
+import types
 import unittest
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -127,7 +129,7 @@ class Protocol(Rig):
 
     def test_tools_list_has_exactly_the_tools_with_schemas(self):
         tools = self.rpc("tools/list")["result"]["tools"]
-        self.assertEqual([t["name"] for t in tools], ["box_state", "read_tab", "read_agent_activity", "run", "input", "wait", "tab", "worktree", "say", "done",
+        self.assertEqual([t["name"] for t in tools], ["box_state", "read_tab", "read_agent_activity", "run", "input", "wait", "tab", "worktree", "say", "answer", "done",
                                                       "schedule", "trigger", "notify", "ask", "read_file", "note"])
         by = {t["name"]: t for t in tools}
         for t in tools:
@@ -365,6 +367,23 @@ class Typing(Rig):
         self.assertTrue(t.startswith("sent. screen now:"))
         self.assertIn("$ make test\nok", t)
 
+    def test_cwd_runs_the_command_in_that_folder_as_one_quoted_line(self):
+        self.srv.policy.autonomy = "full-auto"
+        d = os.path.join(self.e.dir, "my repo's")
+        os.mkdir(d)
+        self.ok("run", tab="@1", cwd=d, command="git status")
+        self.assertEqual(self.tabs.sent, [("@1", {"run": "cd -- %s && git status" % shlex.quote(d)})])
+
+    def test_cwd_of_a_missing_folder_is_refused_and_nothing_is_typed(self):
+        t = self.fail("run", tab="@1", cwd=os.path.join(self.e.dir, "nope"), command="git status")
+        self.assertIn("does not exist", t)
+        self.assertEqual(self.tabs.sent, [])
+
+    def test_cwd_is_refused_for_an_agent_tab(self):
+        t = self.fail("run", tab="@2", cwd=self.e.dir, command="run the tests")
+        self.assertIn("only for a shell tab", t)
+        self.assertEqual(self.tabs.sent, [])
+
     def test_a_send_the_agent_did_not_show_it_took_says_so_before_the_screen(self):
         self.tabs.send_extra = {"verified": False}
         t = self.ok("run", tab="@2", command="fix the build")
@@ -439,7 +458,7 @@ class Typing(Rig):
         self.fail("input", tab="@1", text="m")
         self.assertEqual((self.srv.policy.buf("@1").text, self.srv.policy.buf("@1").dirty), ("r", False))
         self.tabs.errors["@2"] = ("timeout", "x")
-        self.fail("input", tab="@2", text="ls")
+        self.fail("input", tab="@2", text="hello")
         self.assertTrue(self.srv.policy.buf("@2").dirty)
 
     def test_the_text_of_run_is_literal_braces_are_not_keys(self):
@@ -528,7 +547,12 @@ class Wait(Rig):
 
     def test_wait_until_that_never_comes(self):
         t = self.ok("wait", seconds=0.3, until="never")
-        self.assertIn("did not appear", t)
+        self.assertTrue(t.startswith("timeout: the text did not appear in 0.3 s"), t)
+        calls = ipc.read_jsonl(os.path.join(self.gdir, "calls.jsonl"))
+        self.assertEqual([c["outcome"] for c in calls], ["timeout"], "the call worked, but it is not a success either")
+        self.ok("wait", seconds=0.1)
+        self.fail("wait", seconds=-1)
+        self.assertEqual([c["outcome"] for c in ipc.read_jsonl(os.path.join(self.gdir, "calls.jsonl"))], ["timeout", "ok", "failed"])
 
     def test_wait_limits(self):
         for bad in (-1, 31, 1e9):
@@ -544,6 +568,49 @@ class Wait(Rig):
         t0 = self.clock()
         self.assertIn("stopped", self.fail("wait", seconds=20))
         self.assertLess(self.clock() - t0, 3)
+
+    def test_wait_ends_early_when_the_user_writes(self):
+        self.clock.at(0.3, lambda: ipc.append_jsonl(os.path.join(self.gdir, "steer.jsonl"), {"id": "u1", "source": "web", "text": "how many tabs?"}))
+        t0 = self.clock()
+        t = self.ok("wait", seconds=20)
+        self.assertLess(self.clock() - t0, 3)
+        self.assertIn("a message of the user arrived", t)
+        self.assertIn('"how many tabs?"', t, "and the same result carries it")
+
+
+class AnswerDuringARun(Rig):
+    """A message the user wrote during a run of a schedule or a trigger (service.py steers it there) is answered on its own with `answer`."""
+
+    def setUp(self):
+        super().setUp()
+        self.build(source="schedule")
+
+    def steer(self, gid="u1", text="how many tabs?"):
+        ipc.append_jsonl(os.path.join(self.gdir, "steer.jsonl"), {"id": gid, "source": "web", "text": text})
+
+    def test_the_message_comes_with_its_goal_id_and_asks_for_an_answer(self):
+        self.steer()
+        t = self.ok("box_state")
+        self.assertIn('goal u1: "how many tabs?"', t)
+        self.assertIn("answer(goal, text)", t)
+
+    def test_answer_writes_the_reply_of_a_message_the_run_was_given(self):
+        self.steer()
+        self.ok("box_state")
+        steps = self.srv.policy.budget.steps
+        self.assertIn("answered", self.ok("answer", goal="u1", text="3 tabs are open."))
+        self.assertEqual([(x["id"], x["text"]) for x in ipc.read_jsonl(os.path.join(self.gdir, "answers.jsonl"))], [("u1", "3 tabs are open.")])
+        self.assertEqual(self.srv.policy.budget.steps, steps, "answer is free")
+        self.assertIn("already answered", self.fail("answer", goal="u1", text="again"))
+
+    def test_answer_is_refused_for_a_message_the_run_was_not_given(self):
+        self.steer()          # written, not yet given to the brain (no tool result carried it)
+        self.assertIn("no message of the user", self.fail("answer", goal="u1", text="3"))
+        self.assertFalse(os.path.exists(os.path.join(self.gdir, "answers.jsonl")))
+
+    def test_answer_is_only_for_a_timer_run(self):
+        self.build(source="web")
+        self.assertIn("only for a message", self.fail("answer", goal="u1", text="3"))
 
 
 class Countdown(Rig):
@@ -831,10 +898,22 @@ class TabTools(Rig):
         self.assertEqual(self.tabs.ops, [("focus", "@2")])
         self.assertEqual([e["tab"] for e in self.events("tab")], ["@2"])
 
-    def test_open_tab_passes_name_dir_and_agent(self):
-        self.ok("tab", action="open", name="api", cwd="/work", agent="claude")
-        self.assertEqual(self.tabs.ops, [("open", {"--name": "api", "--cwd": "/work", "--agent": "claude"})])
+    def test_a_goal_the_user_did_not_type_may_not_move_their_view(self):
+        for source in ("schedule", "trigger", "cli", "agent"):
+            self.build(source=source)
+            self.assertIn("focus_refused", self.fail("tab", action="focus", tab="@2"), source)
+        self.assertEqual(self.tabs.ops, [])
+
+    def test_open_tab_passes_name_dir_and_agent_and_never_focuses(self):
+        self.assertIn("in the background", self.ok("tab", action="open", name="api", cwd="/work", agent="claude"))
+        self.assertEqual(self.tabs.ops, [("open", {"--name": "api", "--cwd": "/work", "--agent": "claude"})], "no --focus, no focus call")
         self.assertEqual(self.events("decision")[-1]["kind"], "open_tab")
+
+    def test_wake_opens_the_parked_session_in_the_background_and_never_focuses(self):
+        self.srv.tabs.list_pins = lambda: [{"id": "p7", "title": "api", "agent": "claude", "cwd": "/work"}]
+        self.assertIn("in the background", self.ok("tab", action="wake", pin_id="p7"))
+        self.assertEqual([op for op, _ in self.tabs.ops], ["open"], "no focus call")
+        self.assertNotIn("--focus", self.tabs.ops[0][1])
 
     def test_open_tab_waits_for_the_user_under_confirm_all(self):
         self.autonomy = "confirm-all"
@@ -872,9 +951,17 @@ class Finishing(Rig):
         t = self.fail("run", tab="@1", command="ls")
         self.assertIn("finished", t)
         self.assertEqual(self.tabs.sent, [])
-        self.ok("done", summary="again")
-        self.assertEqual(ipc.read_json(os.path.join(self.gdir, "done.json"))["summary"], "all good", "the first done counts")
-        self.ok("say", text="a stray say is harmless")
+
+    def test_say_after_done_is_refused(self):
+        self.ok("done", summary="all good")
+        self.assertIn("write nothing more", self.fail("say", text="To sum up: all good"))
+        self.assertFalse(os.path.exists(os.path.join(self.gdir, "say.jsonl")), "the refused say is not shown")
+
+    def test_a_second_done_is_an_error_and_leaves_done_json_unchanged(self):
+        self.ok("done", summary="all good")
+        before = ipc.read_json(os.path.join(self.gdir, "done.json"))
+        self.fail("done", summary="again")
+        self.assertEqual(ipc.read_json(os.path.join(self.gdir, "done.json")), before)
 
     def test_a_long_summary_is_sent_back_once_to_be_written_again_and_then_taken(self):
         long_text = "the command printed this and that " * (mcpserver.DONE_MAX // 30 + 2)
@@ -895,6 +982,56 @@ class Finishing(Rig):
         self.ok("done", summary=reply)
         self.assertEqual(ipc.read_json(os.path.join(self.gdir, "done.json"))["summary"], reply)
 
+    def test_a_timer_run_ends_quiet_and_done_json_and_the_event_say_so(self):
+        seen = []
+        self.build(source="schedule")
+        self.srv.emit = lambda type_, **f: seen.append(dict(f, type=type_))
+        self.ok("done", summary="Nothing changed.", quiet=True)
+        self.assertIs(ipc.read_json(os.path.join(self.gdir, "done.json"))["quiet"], True)
+        self.assertEqual([e for e in seen if e["type"] == "done"], [{"type": "done", "summary": "Nothing changed.", "quiet": True}], seen)
+
+    def test_every_kind_of_effect_counts_and_reads_notes_and_answers_do_not(self):
+        acts = [("run", {}), ("input", {}), ("say", {}), ("notify", {}), ("ask", {}), ("tab", {"action": "open"}), ("tab", {"action": "close"}),
+                ("worktree", {"action": "merge"}), ("worktree", {"action": "remove"}), ("schedule", {"action": "create"}),
+                ("trigger", {"action": "cancel"}), ("schedule", {"action": "pause"}), ("trigger", {"action": "resume"})]
+        for name, args in acts:
+            self.assertTrue(mcpserver.effect(name, args), (name, args))
+        reads = [("box_state", {}), ("read_tab", {}), ("read_agent_activity", {}), ("read_file", {}), ("wait", {}), ("note", {"action": "write"}),
+                 ("answer", {}), ("worktree", {"action": "status"}), ("schedule", {"action": "list"}), ("trigger", {"action": "list"})]
+        for name, args in reads:
+            self.assertEqual(mcpserver.effect(name, args), "", (name, args))
+
+    def test_quiet_after_an_effect_is_refused_once_and_a_second_try_is_stored_loud(self):
+        seen = []
+        self.build(source="schedule")
+        self.srv.emit = lambda type_, **f: seen.append(dict(f, type=type_))
+        self.ok("say", text="alpha finished")
+        self.assertIn("not quiet: this run did say", self.fail("done", summary="alpha finished.", quiet=True))
+        self.assertIsNone(ipc.read_json(os.path.join(self.gdir, "done.json")), "the goal is not finished by the refused call")
+        self.ok("done", summary="alpha finished.", quiet=True)
+        d = ipc.read_json(os.path.join(self.gdir, "done.json"))
+        self.assertNotIn("quiet", d)
+        self.assertEqual(d["quiet_refused"], ["say"])
+        self.assertNotIn("quiet", [e for e in seen if e["type"] == "done"][0])
+
+    def test_quiet_after_a_read_and_a_note_is_taken(self):
+        self.build(source="schedule")
+        self.ok("read_tab", tab="@1")
+        self.ok("note", action="write", name="loop-state", text="alpha idle")
+        self.ok("done", summary="Nothing changed.", quiet=True)
+        self.assertIs(ipc.read_json(os.path.join(self.gdir, "done.json"))["quiet"], True)
+
+    def test_quiet_with_a_summary_of_several_lines_or_too_long_is_refused(self):
+        for summary in ("alpha: idle\nbeta: tests failed", "x" * (mcpserver.QUIET_SUMMARY + 1)):
+            self.build(source="trigger")
+            self.assertIn("not quiet", self.fail("done", summary=summary, quiet=True))
+
+    def test_quiet_is_refused_in_a_goal_the_user_typed(self):
+        self.build(source="web")
+        t = self.fail("done", summary="ok", quiet=True)
+        self.assertIn("always gets an answer", t)
+        self.assertIsNone(ipc.read_json(os.path.join(self.gdir, "done.json")), "the goal is not finished by the refused call")
+
     def test_say_is_stored_as_plain_text_and_cut(self):
         self.ok("say", text="<b>hi</b> " + "x" * 1000)
         s = ipc.read_jsonl(os.path.join(self.gdir, "say.jsonl"))
@@ -907,6 +1044,59 @@ class Finishing(Rig):
         for tool, args in (("box_state", {}), ("run", {"command": "ls"}), ("say", {"text": "x"}), ("done", {"summary": "x"})):
             self.assertIn("stopped", self.fail(tool, **args))
         self.assertEqual(self.tabs.sent, [])
+
+
+class TimerRunsTypeOnlyWhereTold(Rig):
+    """G26: a schedule or trigger run types (run, input) only into a tab its prompt names, the tab a trigger watches, or a tab the sysop
+    opened for that automation, which the next runs reuse. The user's other tabs are refused with a reason, before anything is typed."""
+
+    def automation(self, kind="schedule", prompt="report the current time, open nothing", **kw):
+        from swarmbox_sysop import automations as automod
+        st = types.SimpleNamespace(state=os.path.dirname(self.e.paths.audit))
+        if kind == "schedule":
+            x = automod.update(st, lambda d: automod.new_schedule(d, 1000.0, prompt, every="1m"))
+        else:
+            x = automod.update(st, lambda d: automod.new_trigger(d, 1000.0, prompt, kw.get("tab", "@2"), "agent", "idle"))
+        self.build(source=kind, automation=x["id"])
+        return x
+
+    def test_a_run_into_a_tab_its_prompt_does_not_name_is_refused_and_nothing_is_typed(self):
+        self.automation(prompt="use a shell to report the current time")      # "shell" is a kind, not the name of @1
+        t = self.fail("run", tab="@1", command="date +%H:%M:%S")
+        self.assertIn("not_your_tab", t)
+        self.assertIn("tab open", t, "it says what to do instead")
+        self.assertIn("not_your_tab", self.fail("input", tab="@2", text="what time is it?"))
+        self.assertEqual(self.tabs.sent, [])
+        self.assertEqual(self.events("decision")[-1]["why"], "not_your_tab")
+
+    def test_a_tab_the_prompt_names_by_name_or_id_takes_the_text(self):
+        self.automation(prompt="ask agent for its progress, then run the tests in @1")
+        self.ok("input", tab="@2", text="how far are you?")
+        self.ok("run", tab="@1", command="make test")
+        self.assertEqual([tab for tab, _ in self.tabs.sent], ["@2", "@1"])
+
+    def test_the_tab_a_trigger_watches_takes_the_text(self):
+        self.automation("trigger", prompt="when it waits, say yes", tab="@2")
+        self.ok("input", tab="@2", text="yes")
+        self.assertIn("not_your_tab", self.fail("run", tab="@1", command="ls"))
+
+    def test_a_tab_opened_for_the_automation_is_used_by_the_next_runs_and_never_opened_twice(self):
+        x = self.automation()
+        self.assertIn("in the background", self.ok("tab", action="open", name="clock-work"))
+        self.assertEqual(self.tabs.ops, [("open", {"--name": "clock-work", "--agent": "shell"})], "opened without focus")
+        tid = [t for t in self.tabs.tabs if t not in ("@1", "@2")][0]
+        self.build(source="schedule", automation=x["id"])          # the next run
+        self.ok("run", tab=tid, command="date +%H:%M:%S")
+        t = self.fail("tab", action="open", name="clock-work-2")
+        self.assertIn("tab_exists", t)
+        self.assertIn(tid, t)
+        self.assertEqual(len(self.tabs.ops), 1, "one shell serves every run")
+        self.assertIn(tid, self.fail("run", tab="@1", command="date"), "the refusal names the tab to use")
+
+    def test_a_goal_the_user_typed_types_anywhere(self):
+        self.build(source="web")
+        self.ok("run", tab="@1", command="date")
+        self.assertEqual([tab for tab, _ in self.tabs.sent], ["@1"])
 
 
 class Audit(Rig):

@@ -8,7 +8,10 @@ THE RISK of an action (assess_run / assess_input), low, medium or high, plus `bl
   * the target tab runs an AGENT (an addon with agent/, see agents.py), a SHELL (bash, zsh, ...) or something ELSE (python, vim, ssh,
     a program that is running a command, node...). A tab that is not a shell or an agent is rated at least medium: what is typed there is
     code of a program the policy cannot read.
-  * agent: the text is a prompt, low. A text that starts with one of the agent's reserved prefixes (its RESERVED_PREFIXES; `/` and `!`, a slash
+  * agent: the text is a prompt, low. A text in shell syntax (shell_verdict: `cd repo && pytest`, `git merge sb/x`, `./run.sh`, `export FOO=1`)
+    is BLOCKED: it was meant for a shell tab. A command word with no shell syntax after it (`git status`, `npm audit fix`) is medium: an
+    approval under confirm-risky. A request in words stays a prompt, also when it starts with a verb that is a command too ("make sure tests
+    pass", "export CSV support") or mentions git or tests. A text that starts with one of the agent's reserved prefixes (its RESERVED_PREFIXES; `/` and `!`, a slash
     command and a shell escape, by default) is BLOCKED (no approval path:
     the sysop never passes --slash to swarmbox-tabs, which refuses it anyway). A later line that starts so is medium. Any key
     while a dialog of the agent is open (its screen shows one, or it reports `blocked` with OSC 7501; Esc included: it rejects the request) is high, so it always needs the user's approval, never a
@@ -84,6 +87,97 @@ def history_reference(line):
                 return "an exclamation mark followed by text is a history reference (it re-runs an earlier command): write the command out"
         i += 1
     return ""
+
+
+# the first words of a shell command line: a text for an agent that starts with one of them (case as typed: a shell has no `Make`) and goes on
+# in shell syntax (see shell_verdict) is a command typed into the wrong tab
+SHELL_WORDS = frozenset((
+    "cd", "pushd", "git", "ls", "pwd", "npm", "npx", "pnpm", "yarn", "node", "deno", "bun", "pytest", "python", "python3", "pip", "pip3", "uv",
+    "make", "cargo", "go", "sudo", "rm", "mv", "cp", "mkdir", "rmdir", "touch", "cat", "grep", "rg", "sed", "awk", "curl", "wget", "chmod",
+    "chown", "ln", "export", "source", "tar", "docker", "podman", "sh", "bash", "zsh", "hc", "kill", "echo", "find", "head", "tail", "env",
+    "ssh", "scp", "rsync", "jq", "xargs", "ps", "apt", "brew", "nix", "devenv", "systemctl", "gh"))
+# command words that are also English verbs: followed by plain words only they start a sentence ("make sure tests pass", "export CSV support")
+_VERBS = frozenset(("make", "export", "source", "touch", "kill", "find", "go", "head", "tail", "echo"))
+# command words that never start a sentence: with any argument they are a command line ("cd repo", "sudo apt update")
+_ALWAYS = frozenset(("cd", "pushd", "sudo"))
+# words of a sentence (en and pt): one of them after the command word makes the text a request in words ("rm -rf the build folder please")
+_PROSE_WORDS = frozenset((
+    "the", "a", "an", "and", "or", "but", "please", "then", "to", "of", "for", "it", "its", "this", "that", "these", "those", "is", "are",
+    "was", "be", "me", "my", "you", "your", "we", "our", "i", "explain", "why", "how", "what", "when", "where", "which", "who", "can",
+    "could", "would", "should", "will", "if", "so", "not", "with", "without", "from", "all", "some", "after", "before", "again", "also",
+    "sure", "up", "into", "on", "in", "at", "by", "o", "os", "as", "um", "uma", "de", "do", "da", "dos", "das", "e", "ou", "por", "favor",
+    "para", "que", "com", "sem", "no", "na", "nos", "nas", "depois", "antes", "isso", "este", "esta", "esse", "essa", "meu", "minha"))
+_OPERATOR = re.compile(r"&&|\|\||[;|]")
+_REDIRECT = re.compile(r"(?:^|\s)(?:\d?>>?|<|&>|\d>&\d)")
+_PLAIN = re.compile(r"[^\W\d_]+(?:['’-][^\W\d_]+)*[.,:!]*")       # a word of a sentence: letters, an apostrophe or hyphen inside, a stop after
+SHELL_TEXT_REASON = ("this looks like a shell command (%s); use a shell tab, or pass it as the user's words "
+                     "(a request in a sentence, such as \"run `git status` and tell me what changed\")")
+MAYBE_SHELL_REASON = ("this may be a shell command (%s): the agent gets it as a prompt; a command for a shell goes to a shell tab")
+
+
+def _unquoted(line):
+    """line with the text inside quotes and backticks blanked out (a quote that is not closed, as in "don't", is left as it is)"""
+    return re.sub(r"`[^`]*`|'[^'\n]*'|\"[^\"\n]*\"", " Q ", line)
+
+
+def _signal(word):
+    """the shell syntax of one word after the command word: a flag, a path, an assignment, a glob, an expansion, a file name; else ''"""
+    if word == "Q":
+        return "has a quoted argument"
+    if word.startswith("-") and len(word) > 1:
+        return "has the flag %s" % word
+    if re.search(r"[/~=*$`]", word):
+        return "has the argument %s" % word
+    if re.fullmatch(r"\w[\w-]*\.\w+", word):
+        return "has the file name %s" % word
+    return ""
+
+
+def shell_verdict(text):
+    """How much `text`, sent to an agent, reads as a shell command line: ("shell", why) for one (blocked), ("maybe", why) for a borderline
+    text (medium: an approval under confirm-risky), ("", "") for a request in words. The first line decides; a question is words.
+    Shell: it starts with ./ ../ ~/ or NAME=value; or with a word of SHELL_WORDS, as typed, and no word of a sentence follows it in its
+    command, while a flag, a path, a file name, a quote, an operator (&& || ; |), a redirection or $( does (cd, pushd and sudo need nothing).
+    Borderline: such a word followed only by plain words ("git status", "npm audit fix"; a verb such as make or export starts a sentence
+    instead: "make sure tests pass"), or a sentence that chains a command line ("fix it && git push -f")."""
+    line = next((x.strip() for x in risk._normalize(text).split("\n") if x.strip()), "")
+    if not line or line.endswith("?"):
+        return "", ""
+    bare = _unquoted(line)
+    parts = _OPERATOR.split(bare)
+    words = parts[0].split()
+    if not words:
+        return "", ""
+    first = words[0]
+    if first.startswith(("./", "../", "~/")):
+        return "shell", "it runs the program %s" % first
+    if re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*=\S*", first):
+        return "shell", "it starts with the assignment %s" % first
+    if first in SHELL_WORDS:
+        rest = words[1:]
+        if any(w.lower().strip(".,:!") in _PROSE_WORDS for w in rest):
+            return "", ""
+        op = _OPERATOR.search(bare)
+        signs = [s for s in map(_signal, rest) if s]
+        redirect = _REDIRECT.search(parts[0])
+        if op:
+            signs.insert(0, "chains with %s" % op.group(0))
+        if redirect:
+            signs.insert(0, "redirects with %s" % redirect.group(0).strip())
+        if "$(" in parts[0]:
+            signs.insert(0, "has $(")
+        if signs:
+            return "shell", 'it starts with "%s" and %s' % (first, signs[0])
+        if first in _ALWAYS:
+            return "shell", 'it starts with "%s"' % first
+        if first in _VERBS and rest and all(_PLAIN.fullmatch(w) for w in rest):
+            return "", ""
+        return "maybe", '"%s" is a command word with no shell syntax after it' % " ".join(words[:4])
+    for seg in parts[1:]:
+        kind, why = shell_verdict(seg)
+        if kind == "shell":
+            return "maybe", "a sentence that chains a command line: %s" % why
+    return "", ""
 
 
 class PolicyError(Exception):
@@ -255,6 +349,12 @@ class Policy:
         if hit:
             v.block = True
             v.add("high", 'text that starts with "%s" is a command for the agent (a menu or a shell escape), not a prompt' % hit)
+        kind, why = shell_verdict(body)
+        if kind == "shell":
+            v.block = True
+            v.add("high", SHELL_TEXT_REASON % why)
+        elif kind == "maybe":
+            v.add("medium", MAYBE_SHELL_REASON % why)
         for ln in body.split("\n")[1:]:
             if reserved and ln.lstrip().startswith(reserved):
                 v.add("medium", "a later line starts with %s" % " or ".join('"%s"' % p for p in reserved))

@@ -18,6 +18,7 @@ MAX_CHARS = 3600
 TERMINAL = ("done", "stopped", "failed")
 _TAB = re.compile(r"screen of ((?:t|@)\d[a-z0-9]{0,3}) \(([^)]*)\)", re.I)
 _CTRL = re.compile(r"[\x00-\x1f\x7f]+")
+_AUTO_FRAME = re.compile(r"^\[automation (a\d+) \(.*?\brun (\d+)")
 _UI_ACTION = re.compile(r"^\[ui-action(?:\s+lang=[^\s:\]]+)?:\s*([^\]]+)\]")
 
 
@@ -54,6 +55,8 @@ def _entry(goal, now):
         m = _UI_ACTION.match(first)
         header = "[ui-action: %s]" % _one(m.group(1), 120) if m else _one(first, 120)
         lines = ["- %s, by ui. UI action: %s" % (_ago(now - ended), header)]
+    elif src in ("schedule", "trigger"):
+        lines = ["- %s, %s" % (_ago(now - ended), _automation_run(goal, src, stripped))]
     else:
         lines = ['- %s, by %s. The user said: "%s"' % (_ago(now - ended), src, _one(raw, 300))]
     for tab, text in _typed(goal)[-3:]:
@@ -65,8 +68,20 @@ def _entry(goal, now):
     elif state == "failed":
         lines.append("    the goal failed.")
     if summary:
-        lines.append("    you said: %s" % summary)
+        lines.append("    %syou said: %s" % ("(quiet) " if goal.get("quiet") is True else "", summary))
     return "\n".join(lines)
+
+
+def _automation_run(goal, src, text):
+    """A goal that one of the sysop's own automations started: its run, never words of the user (the prompt is the sysop's own)."""
+    first, _, body = text.partition("\n")
+    m = _AUTO_FRAME.match(first)
+    if not m:
+        body = text
+    name = _one(goal.get("automation_name") or goal.get("automation") or (m.group(1) if m else ""), 40) or "?"
+    run = goal.get("run") or (int(m.group(2)) if m else 0)
+    return 'your %s "%s" %s%s. Its prompt (yours): "%s"' % (src, name, "fired" if src == "trigger" else "ran", " (run %d)" % run if run else "",
+                                                           _one(body, 200))
 
 
 def conversation(goals, current_id, now, limit=HISTORY_GOALS, max_age=HISTORY_AGE, max_chars=MAX_CHARS, since=0.0, session=None):
@@ -92,9 +107,16 @@ def _conv_path(paths, session="default"):
     return os.path.join(paths.state, "sessions", sid, "conversation.json")
 
 
+def _conv(paths, session="default"):
+    """conversation.json, or None. A damaged one is set aside with a system event (ipc.read_record): the brain's session is lost, and the
+    user is told so in the Events, instead of losing it with no word."""
+    import os
+    return ipc.read_record(_conv_path(paths, session), events=os.path.join(paths.state, "system_events.jsonl"))
+
+
 def since(paths, session="default"):
     """When the user started a new conversation (conversation.json, written by the web studio), or 0.0: the goals before it are forgotten."""
-    d = ipc.read_json(_conv_path(paths, session))
+    d = _conv(paths, session)
     try:
         return float(d.get("since") or 0) if isinstance(d, dict) else 0.0
     except (TypeError, ValueError):
@@ -111,7 +133,7 @@ SESSION_HOME = "hermetic-1"
 
 def session_id(paths, session="default"):
     """Active persistent brain session_id for the current conversation (conversation.json), or ''."""
-    d = ipc.read_json(_conv_path(paths, session))
+    d = _conv(paths, session)
     if not isinstance(d, dict) or d.get("session_home") != SESSION_HOME:
         return ""
     sid = str(d.get("session_id") or "").strip()
@@ -124,7 +146,7 @@ def _update(paths, fn, session="default"):
     parent = os.path.dirname(p)
     if parent and not os.path.isdir(parent):
         os.makedirs(parent, mode=0o700, exist_ok=True)
-    d = ipc.read_json(p)
+    d = _conv(paths, session)
     data = dict(d) if isinstance(d, dict) else {}
     fn(data)
     try:
@@ -158,8 +180,25 @@ def save_stop_note(paths, note, session="default"):
 
 
 def stop_note(paths, session="default"):
-    d = ipc.read_json(_conv_path(paths, session))
+    d = _conv(paths, session)
     return str(d.get("stop_note") or "") if isinstance(d, dict) else ""
+
+
+def add_restart_note(paths, note, session="default"):
+    """A goal of the session cut short by a restart (service.recover): what it did run, for the next goal of the session to start with, as the
+    stop note. Each lost goal adds its own; "" clears them (the next goal has read them)."""
+    def f(data):
+        if note:
+            data["restart_note"] = ((str(data.get("restart_note") or "") + "\n\n") if data.get("restart_note") else "") + str(note)
+            data["restart_note"] = data["restart_note"][-8000:]
+        else:
+            data.pop("restart_note", None)
+    _update(paths, f, session=session)
+
+
+def restart_note(paths, session="default"):
+    d = _conv(paths, session)
+    return str(d.get("restart_note") or "") if isinstance(d, dict) else ""
 
 
 def describe_calls(calls):

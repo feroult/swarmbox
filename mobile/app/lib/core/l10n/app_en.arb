@@ -116,6 +116,118 @@
   "@turnSysop": {
     "description": "The head of the sysop's turn in the conversation."
   },
+  "timerRunNumber": "run {run}",
+  "@timerRunNumber": {
+    "description": "Which run of a schedule or trigger a timer run is, on its line in the conversation (shop-api build watch · run 4 · 10:00).",
+    "placeholders": {
+      "run": {
+        "type": "int",
+        "example": "4"
+      }
+    }
+  },
+  "timerRunNothingNew": "nothing new",
+  "@timerRunNothingNew": {
+    "description": "The end of a timer run's line when it ended with nothing new."
+  },
+  "quietRuns": "{count, plural, =1{1 run, nothing new} other{{count} runs, nothing new}}",
+  "@quietRuns": {
+    "description": "Consecutive timer runs that found nothing, folded into one line of the conversation.",
+    "placeholders": {
+      "count": {
+        "type": "int",
+        "example": "5"
+      }
+    }
+  },
+  "quietRunsLast": "last {time}",
+  "@quietRunsLast": {
+    "description": "When the newest of the folded quiet runs started (last 10:40).",
+    "placeholders": {
+      "time": {
+        "type": "String",
+        "example": "10:40"
+      }
+    }
+  },
+  "quietRunsShow": "show the runs",
+  "@quietRunsShow": {
+    "description": "What a tap on the folded quiet runs does, for a screen reader."
+  },
+  "timerRunOpen": "see what it was asked",
+  "@timerRunOpen": {
+    "description": "What a tap on a timer run's line does, for a screen reader: it opens the run's prompt."
+  },
+  "timerRunPrompt": "What it was asked",
+  "@timerRunPrompt": {
+    "description": "The head of a timer run's prompt, in the sheet a tap on its line opens."
+  },
+  "timerRunLate": "late",
+  "@timerRunLate": {
+    "description": "The end of a timer run's line when it ran late, once, after the sysop was down past its time (shop-api build watch · run 5 · 10:27 · late)."
+  },
+  "goalFootQueued": "Queued · after the current run",
+  "@goalFootQueued": {
+    "description": "The foot of a goal waiting in the sysop's queue behind the goal it is working on."
+  },
+  "goalFootStopped": "Stopped",
+  "@goalFootStopped": {
+    "description": "The foot of a goal the sysop stopped before it finished."
+  },
+  "goalFootFailed": "Failed · {reason}",
+  "@goalFootFailed": {
+    "description": "The foot of a goal that failed, with why in a few words (Failed · the sysop restarted).",
+    "placeholders": {
+      "reason": {
+        "type": "String",
+        "example": "the sysop restarted"
+      }
+    }
+  },
+  "goalFailedShort": "{code, select, lost{the sysop restarted} queueFull{the queue was full} serviceStopped{the sysop was stopped} diskFull{the box's disk is full} internal{an error inside the sysop} brainLogin{the sysop's model is logged out} brainQuota{the sysop's model is out of quota} other{see why}}",
+  "@goalFailedShort": {
+    "description": "Why a goal failed, in a few words, after 'Failed ·' on its foot.",
+    "placeholders": {
+      "code": {
+        "type": "String",
+        "example": "lost"
+      }
+    }
+  },
+  "goalFailedWhy": "{code, select, lost{The sysop restarted while this goal was running, so it was lost.} queueFull{Too many goals were waiting, so this one was dropped.} serviceStopped{The sysop service was stopped.} diskFull{The box's disk is full. Free some space first.} internal{The sysop hit an internal error. The details are in its log.} brainLogin{The sysop's model is not logged in. Log it in on the box first.} brainQuota{The sysop's model is out of quota. Try again when it has quota.} other{The sysop could not finish it.}}",
+  "@goalFailedWhy": {
+    "description": "Why a goal failed, in a sentence, in the sheet a tap on its foot opens.",
+    "placeholders": {
+      "code": {
+        "type": "String",
+        "example": "lost"
+      }
+    }
+  },
+  "goalFailedTitle": "This goal failed",
+  "@goalFailedTitle": {
+    "description": "The head of the sheet a tap on a failed goal's foot opens."
+  },
+  "goalFailedOpen": "see why",
+  "@goalFailedOpen": {
+    "description": "What a tap on a failed goal's foot does, for a screen reader."
+  },
+  "goalSendAgain": "Send again",
+  "@goalSendAgain": {
+    "description": "The sheet of a failed goal: sends the same words to the sysop again."
+  },
+  "goalSendAgainLine": "The sysop gets the same words, as a new goal",
+  "@goalSendAgainLine": {
+    "description": "The sheet of a failed goal: the line under Send again."
+  },
+  "goalSentAgain": "Sent again",
+  "@goalSentAgain": {
+    "description": "Said after Send again sent the failed goal's words again."
+  },
+  "goalYourWords": "What you asked",
+  "@goalYourWords": {
+    "description": "The sheet of a failed goal: the head of your words."
+  },
   "heldAllowIn": "Allow in {agent}?",
   "@heldAllowIn": {
     "description": "An action of the sysop held for Allow, in a tab.",
