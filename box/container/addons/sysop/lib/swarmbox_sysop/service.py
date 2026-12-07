@@ -1030,7 +1030,7 @@ class Service:
             ipc.write_json(ctx, {"goal": goal.id, "source": goal.source, "session": sid, "scope": eff_scope, "goal_dir": gdir, "audit": self.paths.audit,
                                  "autonomy": eff_cfg.autonomy, "countdown": eff_cfg.countdown, "approval_timeout": eff_cfg.approval_timeout,
                                  "max_steps": eff_cfg.max_steps, "deadline": deadline, "automation": goal.automation or "",
-                                 "asked": goal.text[:1000] if goal.source in ASKED_FROM else ""})
+                                 "asked": goal.text[:1000] if goal.source in ASKED_FROM else "", "lang": self.box_lang()})
             resident = brain.is_resident(eff_cfg.brain)
             # the MCP server runs here, outside the brain's sandbox; the brain starts only the proxy that reaches its socket. One server
             # per goal, also for a resident brain: its proxy reconnects to the stable socket of the brain at each goal
@@ -1327,6 +1327,13 @@ class Service:
                                          for a in agents) + "\n]")
         self.log("agents stopped by the restart: %s" % ", ".join(names))
 
+    def box_lang(self):
+        """The box language now (language.resolve: "pt-BR", "en-US"), "" when it has none or it cannot be read."""
+        try:
+            return language.resolve(self.paths.env) or ""
+        except Exception:
+            return ""
+
     def memory_block(self):
         """What the brain keeps outside its session, at the start of each goal: the box's language, its notes (names and first lines) and the
         automations. It never raises: a part that cannot be read is left out (a bad note is named once in serve.log), the goal runs."""
@@ -1414,7 +1421,7 @@ class Service:
                 pass
         slot = self._get_or_create_slot(sid)
         gid = self.new_id("%s-%s-%d" % (x["id"], source[0], int(self.clock())))
-        goal = Goal(gid, source, automod.frame(x, reason, self.clock()), self.clock, session=sid)
+        goal = Goal(gid, source, automod.frame(x, reason, self.clock(), self.box_lang()), self.clock, session=sid)
         goal.automation = x["id"]
         goal.auto = automod.run_fields(x, reason, self.clock())
         pathsmod.private_dir(self.paths.goal_dir(gid))

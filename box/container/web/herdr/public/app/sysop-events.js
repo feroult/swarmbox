@@ -159,7 +159,7 @@ export function renderEvents(sysop) {
   const panel = state.sysopPanel || null;
   // drawn again only when what it shows changes (the times move in place, tickTimes); a call that goes stale moves to Earlier
   const key = JSON.stringify([panel && panel.name, evs, autos.filter((a) => a.state !== 'ended').length, sysNotes, eventsFilter,
-    state.sysopContext && state.sysopContext.repos, state.terminals.map((t) => [t.address, tabDisplayName(t)]),
+    state.sysopContext && state.sysopContext.repos, state.terminals.map((t) => [t.address, tabDisplayName(t), Boolean(tabAgentKind(t))]),
     eventItems(evs).filter(eventIsNow).length, evs.filter((e) => cancelUndoable(e)).map((e) => e.id)]);
   if (key === lastEventsKey) return;
   lastEventsKey = key;
@@ -255,10 +255,13 @@ export function renderEvents(sysop) {
       : eventsFilter.kind === 'memory' ? t('sysop.ev_empty_memory') : t('sysop.ev_empty_kind');
     list.appendChild(empty);
   }
-  const foot = document.createElement('div');
-  foot.className = 'sysop-ev-foot';
-  foot.textContent = t('sysop.ev_foot');
-  list.appendChild(foot);
+  // the note about the agents' cards only when there is an agent with a card to look at (G62)
+  if (state.terminals.some((x) => tabAgentKind(x))) {
+    const foot = document.createElement('div');
+    foot.className = 'sysop-ev-foot';
+    foot.textContent = t('sysop.ev_foot');
+    list.appendChild(foot);
+  }
   dom.sysopEventsEl.appendChild(list);
   keepPanelToast(dom.sysopEventsEl);
   list.scrollTop = keepTop;
@@ -621,7 +624,7 @@ export function renderAutomationEventRow(ev) {
     b.textContent = t('sysop.now_undo');
     b.title = t('sysop.now_undo_title');
     b.setAttribute('aria-label', `${t('sysop.now_undo')} · ${eventAutoName(ev)}`);
-    b.addEventListener('click', (e) => { e.stopPropagation(); automationAction(ev.auto, 'restore'); });
+    b.addEventListener('click', (e) => { e.stopPropagation(); automationAction(ev.auto, 'restore', eventAutoName(ev)); });
     meta.appendChild(b);
   }
   const ago = fmtAgo(ev.ts);

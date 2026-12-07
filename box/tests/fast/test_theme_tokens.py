@@ -22,8 +22,9 @@ APP_CSS = os.path.join(PUBLIC, "app.css")
 THEMES_JS = os.path.join(PUBLIC, "app", "themes.js")
 # the rules of the Sysop's panel: its chat, its Events, its composer, its cards and the phone's sheet and dock
 SYSOP = re.compile(r"\.(?:sysop-|turn\b|turn-|goal-|live-strip|question-|approval-|mobile-approval|stop-btn|stop-kbd)|#goal-input")
-# the same, with the timer runs' rows, the stuck state (card, pill, note, action) and the repository's context pill
-SYSOP_AND_STATES = re.compile(SYSOP.pattern + r"|\.(?:run-|stuck-|repo-ctx-pill)|\[data-axis=\"stuck\"\]")
+# the same, with the timer runs' rows, the stuck state (card, pill, note, action), the repository's context pill, and the chips and marks of a
+# reply (a tab, a check's ok/failed: G62, no em-scaled mono size)
+SYSOP_AND_STATES = re.compile(SYSOP.pattern + r"|\.(?:run-|stuck-|repo-ctx-pill|tab-ref|tr-ok|tr-bad)|\[data-axis=\"stuck\"\]")
 
 
 

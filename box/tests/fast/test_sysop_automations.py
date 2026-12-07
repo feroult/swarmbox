@@ -128,6 +128,27 @@ class Rules(unittest.TestCase):
         head = A.frame(x, "", self.now).splitlines()[0]
         self.assertIn("previous: run 1 quiet: alpha and beta unchanged", head)
 
+    def test_a_run_asks_for_the_about_line_in_the_box_language_until_it_was_reworded_in_it(self):
+        """G62: after a switch of the box language the next run re-words what the user reads; a line already in it asks for nothing"""
+        x = A.new_schedule(self.d, self.now, "look at the tabs", every="1m", name="Test loop", about="Checks tabs alpha and beta")
+        x["about_lang"] = "en-US"
+        self.assertEqual(A.frame(x, "", self.now, "en-US"), A.frame(x, "", self.now))
+        asks = A.frame(x, "", self.now, "pt-BR")
+        self.assertIn('was written in English: "Checks tabs alpha and beta"', asks)
+        self.assertIn("schedule action=reword id=%s" % x["id"], asks)
+        self.assertIn("in Brazilian Portuguese", asks)
+        A.reword(self.d, x["id"], "Olha as abas alpha e beta", "pt-BR", name="Ciclo de teste")
+        self.assertEqual((x["about"], x["name"], x["about_lang"]), ("Olha as abas alpha e beta", "Ciclo de teste", "pt-BR"))
+        self.assertNotIn("reword", A.frame(x, "", self.now, "pt-BR"))
+        del x["about_lang"]
+        self.assertIn("before the box language was kept", A.frame(x, "", self.now, "pt-BR"), "a line from before G62 is worded once too")
+        with self.assertRaises(A.AutomationError) as e:
+            A.reword(self.d, x["id"], "chama read_tab", "pt-BR")
+        self.assertEqual(e.exception.code, "about_internal")
+        with self.assertRaises(A.AutomationError) as e:
+            A.reword(self.d, x["id"], "", "pt-BR")
+        self.assertEqual(e.exception.code, "about_needed")
+
     def test_pause_resume_cancel_and_a_paused_schedule_resumes_in_the_future(self):
         x = A.new_schedule(self.d, self.now, "p", every="10m")
         A.set_state(self.d, x["id"], "pause", self.now)
@@ -321,6 +342,19 @@ class Tools(unittest.TestCase):
         self.ok(srv, "schedule", action="create", prompt="look", every="5m", name="Testes", about="Olha os testes a cada 5 min")
         x = A.load(self.pth)["items"][0]
         self.assertEqual((x["about"], x["asked"]), ("Olha os testes a cada 5 min", "fica de olho nos testes a cada 5 minutos"))
+
+    def test_create_keeps_the_box_language_of_its_words_and_a_run_rewords_them_without_making_the_run_loud(self):
+        """G62: `about_lang` is the goal's box language at create; reword writes the line again in the language of the run's goal"""
+        srv = self.server()
+        srv.ctx.lang = "en-US"
+        self.ok(srv, "schedule", action="create", prompt="look", every="5m", name="Test loop", about="Checks the tests")
+        self.assertEqual(A.load(self.pth)["items"][0]["about_lang"], "en-US")
+        run = self.server(source="schedule")
+        run.ctx.lang = "pt-BR"
+        self.assertIn("ok, re-worded", self.ok(run, "schedule", action="reword", id="a1", about="Olha os testes", name="Ciclo de teste"))
+        x = A.load(self.pth)["items"][0]
+        self.assertEqual((x["about"], x["name"], x["about_lang"]), ("Olha os testes", "Ciclo de teste", "pt-BR"))
+        self.assertEqual(run.effects, [], "a reword is not news: the run may still end quiet")
 
     def test_every_cancel_writes_one_event_with_who_and_the_runs_and_a_restore_one_too(self):
         from swarmbox_sysop import actions

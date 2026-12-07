@@ -6,7 +6,8 @@
 //   whose last run failed has a small error mark and the reason on its last-run line. The ended ones stay a day in a dim Ended group.
 // - Cancel is undone, not confirmed (G44): an undo toast for 8 s at the foot of the view (focus on its Undo, Esc closes it), and the
 //   row stays 10 s, dim, with Undo in place of its actions. The server restores a cancel for 10 minutes (Events keeps an Undo as long).
-//   Pause, Resume and Restore answer with the same panel toast, without Undo (G55).
+//   Pause, Resume and Restore answer with the same panel toast, without Undo (G55). Every toast names its schedule, and in Now it sits
+//   just under the schedule's row, over the rows below without moving them (G62); without that row it sits at the foot.
 // - One row per agent that works, is stuck, needs you, failed or is done, with how long ago it last reported; the ones that need you
 //   come first. An idle agent and a shell have no row. An agent that needs you has Answer (its tab, on this tap only), a stuck one
 //   Ask sysop (the question in the composer). Where the sidebar shows the agents, only those that need you, failed or are stuck have
@@ -137,9 +138,18 @@ export async function automationAction(id, action, name = '') {
     data = await r.json().catch(() => ({}));
   } catch (_) { r = null; }
   if (!r || !r.ok) { showPanelToast(errorText(data, t('sysop.ev_auto_not_changed')), { id, error: true, ms: ERROR_TOAST_MS }); return false; }
-  if (action === 'cancel') showUndo(id, name);
-  else showPanelToast({ pause: t('sysop.ev_auto_paused_toast'), resume: t('sysop.ev_auto_resumed_toast'), restore: t('sysop.ev_auto_restored_toast') }[action] || t('sysop.end_done'), { id });
+  const named = { name: name || autoName(id) };
+  if (action === 'cancel') showUndo(id, named.name);
+  else showPanelToast({ pause: t('sysop.ev_auto_paused_toast', named), resume: t('sysop.ev_auto_resumed_toast', named), restore: t('sysop.ev_auto_restored_toast', named) }[action] || t('sysop.end_done'), { id });
   return true;
+}
+
+// autoName(id): the schedule's name from the last snapshot, for a toast whose caller did not give it
+function autoName(id) {
+  const all = state.lastSysopSnap && Array.isArray(state.lastSysopSnap.automations) ? state.lastSysopSnap.automations : [];
+  const a = all.find((x) => x && x.id === id);
+  if (!a) return t('sysop.ev_auto_fallback');
+  return a.name || (a.kind === 'trigger' ? t('sysop.auto_trigger') : t('sysop.auto_schedule'));
 }
 
 // ---- the panel toast (G55): every action of Now (and Events' Undo) answers here, never in the terminal pane. One at a time, at the
@@ -165,6 +175,23 @@ export function keepPanelToast(box) {
   if (toast && toast.host === box && toast.el.parentNode !== box) box.appendChild(toast.el);
 }
 
+// placeToast(): in Now, the toast of a schedule's action sits 4 px under that schedule's row, over what follows (G62: it answers
+// where the click was, ~220 px away at the foot before); without the row (Events, a row gone) it is the sticky foot again
+const TOAST_GAP = 4;
+function placeToast() {
+  if (!toast) return;
+  const { el, host, id } = toast;
+  const found = host === dom.sysopNowEl && id ? host.querySelector(`.sysop-now-row[data-auto="${id}"]`) : null;
+  const row = found && typeof found.getBoundingClientRect === 'function' ? found : null;
+  el.classList.toggle('is-anchored', Boolean(row));
+  if (!row) { el.style.top = el.style.left = el.style.width = ''; return; }
+  const hb = host.getBoundingClientRect();
+  const rb = row.getBoundingClientRect();
+  el.style.top = `${Math.round(rb.bottom - hb.top + host.scrollTop + TOAST_GAP)}px`;
+  el.style.left = `${Math.round(rb.left - hb.left + (host.scrollLeft || 0))}px`;
+  el.style.width = `${Math.round(rb.width)}px`;
+}
+
 // showPanelToast(text, {id, error, ms, action}) -> the toast's element (null without a view to hold it)
 export function showPanelToast(text, { id = '', error = false, ms = TOAST_MS, action = null } = {}) {
   const box = state.sysopView === 'events' && dom.sysopEventsEl ? dom.sysopEventsEl : dom.sysopNowEl;
@@ -186,11 +213,12 @@ export function showPanelToast(text, { id = '', error = false, ms = TOAST_MS, ac
   });
   box.appendChild(el);
   toast = { id, el, host: box, undo: Boolean(action), timer: setTimeout(() => hideToast(), ms) };
+  placeToast();
   return el;
 }
 
 export function showUndo(id, name) {
-  const b = button(t('sysop.now_undo'), t('sysop.now_undo_title'), () => { hideToast(true); automationAction(id, 'restore'); }, 'sysop-undo-btn');
+  const b = button(t('sysop.now_undo'), t('sysop.now_undo_title'), () => { hideToast(true); automationAction(id, 'restore', name); }, 'sysop-undo-btn');
   if (showPanelToast(t('sysop.now_cancelled_toast', { name: name || t('sysop.ev_auto_fallback') }), { id, ms: UNDO_TOAST_MS, action: b })) {
     b.focus({ preventScroll: true });
   }
@@ -431,10 +459,10 @@ export function renderAutomationRow(a, events = []) {
   let menu = null;
   if (a.state === 'ended' && !ended) {
     row.classList.add('is-cancelled');
-    acts.appendChild(button(t('sysop.now_undo'), t('sysop.now_undo_title'), () => { hideToast(); automationAction(a.id, 'restore'); }));
+    acts.appendChild(button(t('sysop.now_undo'), t('sysop.now_undo_title'), () => { hideToast(); automationAction(a.id, 'restore', name); }));
   } else if (!ended) {
-    if (a.state === 'paused') acts.appendChild(button(t('sysop.ev_auto_resume'), t('sysop.ev_auto_resume_title'), () => automationAction(a.id, 'resume')));
-    else acts.appendChild(button(t('sysop.ev_auto_pause'), t('sysop.ev_auto_pause_title'), () => automationAction(a.id, 'pause')));
+    if (a.state === 'paused') acts.appendChild(button(t('sysop.ev_auto_resume'), t('sysop.ev_auto_resume_title'), () => automationAction(a.id, 'resume', name)));
+    else acts.appendChild(button(t('sysop.ev_auto_pause'), t('sysop.ev_auto_pause_title'), () => automationAction(a.id, 'pause', name)));
     const more = document.createElement('button');
     more.type = 'button';
     more.className = 'sysop-now-menu-btn';
@@ -778,6 +806,7 @@ export function renderMission(sysop) {
     put(sec);
   }
   box.scrollTop = top;
+  placeToast();
   if (wasAt) {
     const rows = Array.from(box.querySelectorAll('.sysop-now-row'));
     const row = rows.find((r) => (r.dataset.auto || r.dataset.tab) === wasAt[0]);

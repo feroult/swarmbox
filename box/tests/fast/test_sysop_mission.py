@@ -157,6 +157,23 @@ console.log(JSON.stringify({ all, memory: { events: evBox.querySelectorAll('.sys
         self.assertEqual(got["memory"]["slug"], "watch-state")
         self.assertEqual(got["memory"]["body"], "alpha idle, beta working")
 
+    def test_the_events_note_about_agent_cards_shows_only_when_an_agent_has_a_card(self):
+        got = self.run_now(r"""
+const ev = { id: 'ev1', kind: 'automation', phase: 'skipped', auto: 'a2', why: 'its last goal still runs', ts: now - 2 * MIN };
+const s = { ...snap([]), events: [ev] };
+state.sysopView = 'events';
+events.setSysopView('events');
+const evBox = document.getElementById('sysop-events');
+const foot = () => evBox.querySelectorAll('.sysop-ev-foot').length;
+state.terminals = [{ address: 't9', name: 'bash', labels: { 'swarmbox.title': 'shell' }, argv: ['bash'] }];
+events.renderEvents(s);
+const shell = foot();
+state.terminals = [agent('t1', 'api', { app: 'claude-code', state: 'working' })];
+events.renderEvents(s);
+console.log(JSON.stringify({ shell, agent: foot() }));
+""")
+        self.assertEqual(got, {"shell": 0, "agent": 1})
+
     def test_an_event_that_says_one_thing_is_one_line_with_no_box_and_one_with_more_keeps_its_rule(self):
         got = self.run_now(r"""
 state.terminals = [];
@@ -232,7 +249,7 @@ process.exit(0);
         self.assertEqual(got["acts"], ["Undo"])
         self.assertIsNone(got["count"], "a cancelled row is not counted as running")
         self.assertEqual(got["calls"], ["cancel", "restore"])
-        self.assertEqual(got["after_undo"], ["Restored"], "Undo answers with the same toast, without its button")
+        self.assertEqual(got["after_undo"], ["Restored Test watch"], "Undo answers with the same toast, without its button")
         self.assertEqual(got["after"], 0)
 
     def test_pause_resume_restore_and_a_refusal_answer_in_the_panel_never_in_the_terminal_pane(self):
@@ -266,15 +283,43 @@ out.term2 = document.getElementById("term-toast").childNodes.length;
 console.log(JSON.stringify(out));
 process.exit(0);
 """)
-        self.assertEqual(got["pause"], ["Paused", "status", True])
+        self.assertEqual(got["pause"], ["Paused Test watch", "status", True])
         self.assertTrue(got["focus"], "a toast without Undo leaves the focus on Pause")
-        self.assertEqual(got["redrawn"], ["Paused", "status", True])
-        self.assertEqual(got["resume"][0], "Resumed")
-        self.assertEqual(got["restore"][0], "Restored")
+        self.assertEqual(got["redrawn"], ["Paused Test watch", "status", True])
+        self.assertEqual(got["resume"][0], "Resumed Test watch", "a caller without the name gets it from the snapshot")
+        self.assertEqual(got["restore"][0], "Restored Test watch")
         self.assertEqual(got["refused"][1:], ["alert", True])
         self.assertEqual(got["count"], 1, "one toast at a time")
         self.assertEqual(got["events"], "sysop-undo")
         self.assertEqual((got["term"], got["term2"]), (0, 0), "nothing from Now in the terminal pane")
+
+    def test_a_now_toast_sits_just_under_its_schedule_s_row_and_stays_there_through_a_redraw(self):
+        got = self.run_now(r"""
+globalThis.fetch = async () => ({ ok: true, json: async () => ({}) });
+state.terminals = [];
+const other = { ...auto, id: 'a3', name: 'Pulse' };
+// rows of 80 px from the top of the list, scrolled 40 px
+box.scrollTop = 40;
+El0.prototype.getBoundingClientRect = function () {
+  if (this === box) return { top: 100, bottom: 600, left: 0, width: 300 };
+  const all = box.querySelectorAll('.sysop-now-row');
+  const i = all.indexOf(this);
+  return { top: 120 + i * 80 - box.scrollTop, bottom: 200 + i * 80 - box.scrollTop, left: 12, width: 276 };
+};
+show(snap([auto, other]));
+box.querySelectorAll('.sysop-now-btn')[1].click();
+await settle();
+const el = box.querySelector('.sysop-undo');
+const at = () => [el.className, el.style.top, el.style.left, el.style.width];
+const first = at();
+show(snap([auto, { ...other, state: 'paused' }]));
+console.log(JSON.stringify({ text: el.textContent, first, redrawn: at() }));
+process.exit(0);
+""")
+        # the second row's foot is at 200 + 80 - 40 - 100 = 140 in the box, + its scroll 40, + the 4 px gap
+        self.assertEqual(got["text"], "Paused Pulse")
+        self.assertEqual(got["first"], ["sysop-undo is-anchored", "184px", "12px", "276px"])
+        self.assertEqual(got["redrawn"], got["first"])
 
     def test_events_says_a_brain_pause_once_in_the_box_language_and_its_head_counts_schedules_by_state(self):
         """G65: the breaker's pause and its notify are one line, worded by the page (the toast too), and the head never says "running"
