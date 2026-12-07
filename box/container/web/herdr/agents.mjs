@@ -31,7 +31,7 @@ export const TERM_DEFAULTS = Object.freeze({
 const TERM_INT_KEYS = ['resize_quiet_ms', 'resize_cap_ms', 'resize_client_fallback_ms', 'hydrate_gap_ms', 'hydrate_min_bytes',
   'hydrate_flush_ms', 'hydrate_cap_ms', 'late_redraw_ms', 'settle_ms'];
 const HOOKS = { screen: 'screen.py', history: 'history.py', shell: 'shell.sh', mcp: 'mcp.sh', statusline: 'statusline.sh',
-  terminal: 'terminal.mjs', icon: 'icon.svg', settings: 'settings.json' };
+  terminal: 'terminal.mjs', icon: 'icon.svg', settings: 'settings.json', trust: 'trust.sh' };
 
 // parseConf(text) -> { values, problems }: the KEY=value pairs of an agent.conf text (same rules as parse_conf in Python).
 export function parseConf(text) {

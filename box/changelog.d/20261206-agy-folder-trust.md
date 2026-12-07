@@ -1,0 +1,1 @@
+- Fixed: Antigravity (agy) no longer asks "Do you trust the contents of this project?" each time it opens in a new folder, such as each new worktree. In auto-approve mode, SwarmBox now adds the folder to agy's trusted list before agy starts, and drops worktrees that no longer exist from that list. With `SWARMBOX_YOLO=0`, agy asks as before.

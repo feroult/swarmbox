@@ -20,6 +20,7 @@ from helpers import ROOT  # noqa: E402
 ADDON = os.path.join(ROOT, "container", "addons", "antigravity")
 INSTALL = os.path.join(ADDON, "install.sh")
 MCP_SH = os.path.join(ADDON, "agent", "mcp.sh")
+TRUST_SH = os.path.join(ADDON, "agent", "trust.sh")
 ADDON_SH = os.path.join(ROOT, "container", "scripts", "swarmbox-addon.sh")
 STATUSLINE = os.path.join(ADDON, "statusline.sh")   # kept for settings seeded with its path
 LIB = os.path.join(ROOT, "container", "scripts")
@@ -313,12 +314,56 @@ class PrepareMcpTest(unittest.TestCase):
         self.assertEqual(self.servers(), {"a": {"command": "a"}})
 
 
+@unittest.skipUnless(shutil.which("jq"), "needs jq")
+class TrustTest(unittest.TestCase):
+    """agy asks whether it trusts every folder not in its trustedWorkspaces; trust.sh adds the folder a session starts in."""
+
+    def setUp(self):
+        self.home = tempfile.mkdtemp(prefix="agy-trust-")
+        self.addCleanup(shutil.rmtree, self.home, ignore_errors=True)
+        self.settings = os.path.join(self.home, ".gemini", "antigravity-cli", "settings.json")
+        self.wt = os.path.join(self.home, ".local", "share", "swarmbox", "worktrees", "repo")
+        os.makedirs(os.path.join(self.wt, "alive"))
+
+    def trust(self, folder):
+        r = subprocess.run(["bash", TRUST_SH, folder], env={"PATH": "/usr/bin:/bin", "HOME": self.home}, capture_output=True, text=True, timeout=30)
+        self.assertEqual((r.returncode, r.stdout, r.stderr), (0, "", ""))
+
+    def write(self, text):
+        os.makedirs(os.path.dirname(self.settings), exist_ok=True)
+        with open(self.settings, "w", encoding="utf-8") as f:
+            f.write(text)
+
+    def read(self):
+        with open(self.settings, encoding="utf-8") as f:
+            return json.load(f)
+
+    def test_adds_the_folder_and_its_real_path_keeps_the_users_keys_and_drops_worktrees_that_are_gone(self):
+        os.symlink(os.path.join(self.wt, "alive"), os.path.join(self.home, "link"))
+        link, alive, dead = os.path.join(self.home, "link"), os.path.join(self.wt, "alive"), os.path.join(self.wt, "dead")
+        self.trust(link)
+        self.assertEqual(self.read(), {"trustedWorkspaces": [link, alive]})
+        self.assertEqual(stat.S_IMODE(os.stat(self.settings).st_mode), 0o600)
+        self.write(json.dumps({"model": "m", "trustedWorkspaces": ["/elsewhere/gone", dead, alive]}))
+        self.trust(self.home)
+        self.assertEqual(self.read(), {"model": "m", "trustedWorkspaces": ["/elsewhere/gone", alive, self.home]})
+        self.assertEqual(sorted(os.listdir(os.path.dirname(self.settings))), ["settings.json"])
+
+    def test_a_settings_file_that_is_not_an_object_is_left_untouched(self):
+        for text in ("[1]", "{broken", json.dumps({"trustedWorkspaces": "x"})):
+            with self.subTest(text=text):
+                self.write(text)
+                self.trust(self.home)
+                with open(self.settings, encoding="utf-8") as f:
+                    self.assertEqual(f.read(), text)
+
+
 class StaticTest(unittest.TestCase):
     def test_the_scripts_pass_bash_n_and_shellcheck(self):
-        for f in (INSTALL, MCP_SH, STATUSLINE):
+        for f in (INSTALL, MCP_SH, STATUSLINE, TRUST_SH):
             self.assertTrue(os.access(f, os.X_OK), f)
             self.assertEqual(subprocess.run(["bash", "-n", f]).returncode, 0, f)
-        for f in (INSTALL, MCP_SH, STATUSLINE):
+        for f in (INSTALL, MCP_SH, STATUSLINE, TRUST_SH):
             if shutil.which("shellcheck"):
                 r = subprocess.run(["shellcheck", "-s", "bash", f], capture_output=True, text=True)
                 self.assertEqual(r.returncode, 0, r.stdout)
