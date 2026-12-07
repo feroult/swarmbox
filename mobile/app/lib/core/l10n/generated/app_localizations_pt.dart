@@ -123,6 +123,68 @@ class AppLocalizationsPt extends AppLocalizations {
   String get timerRunPrompt => 'O que foi pedido';
 
   @override
+  String get timerRunLate => 'atrasada';
+
+  @override
+  String get goalFootQueued => 'Na fila · depois da execução atual';
+
+  @override
+  String get goalFootStopped => 'Parado';
+
+  @override
+  String goalFootFailed(String reason) {
+    return 'Falhou · $reason';
+  }
+
+  @override
+  String goalFailedShort(String code) {
+    String _temp0 = intl.Intl.selectLogic(code, {
+      'lost': 'o sysop reiniciou',
+      'queueFull': 'a fila estava cheia',
+      'serviceStopped': 'o sysop foi parado',
+      'diskFull': 'o disco da box está cheio',
+      'internal': 'um erro dentro do sysop',
+      'brainLogin': 'o modelo do sysop saiu da conta',
+      'brainQuota': 'o modelo do sysop ficou sem cota',
+      'other': 'veja por quê',
+    });
+    return '$_temp0';
+  }
+
+  @override
+  String goalFailedWhy(String code) {
+    String _temp0 = intl.Intl.selectLogic(code, {
+      'lost': 'O sysop reiniciou enquanto este objetivo rodava, e ele se perdeu.',
+      'queueFull': 'Havia objetivos demais na fila, e este foi descartado.',
+      'serviceStopped': 'O serviço do sysop foi parado.',
+      'diskFull': 'O disco da box está cheio. Libere espaço antes.',
+      'internal': 'O sysop teve um erro interno. Os detalhes estão no log dele.',
+      'brainLogin': 'O modelo do sysop não está logado. Faça o login na box antes.',
+      'brainQuota': 'O modelo do sysop ficou sem cota. Tente de novo quando houver cota.',
+      'other': 'O sysop não conseguiu terminar.',
+    });
+    return '$_temp0';
+  }
+
+  @override
+  String get goalFailedTitle => 'Este objetivo falhou';
+
+  @override
+  String get goalFailedOpen => 'ver por quê';
+
+  @override
+  String get goalSendAgain => 'Enviar de novo';
+
+  @override
+  String get goalSendAgainLine => 'O sysop recebe as mesmas palavras, como um novo objetivo';
+
+  @override
+  String get goalSentAgain => 'Enviado de novo';
+
+  @override
+  String get goalYourWords => 'O que você pediu';
+
+  @override
   String heldAllowIn(String agent) {
     return 'Permitir em $agent?';
   }

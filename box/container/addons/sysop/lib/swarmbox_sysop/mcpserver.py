@@ -46,6 +46,7 @@ WAIT_MAX = 30.0
 MAX_RESULT = 20000
 MAX_LINE = 1 << 20      # characters in one JSON-RPC line, as busclient.MAX_LINE
 MAX_SAY = 800
+SUMMARY_MAX = 200      # the start of a call's result the panel shows under its step (the same live and after the goal: it never rewrites)
 DONE_MAX = 8000        # rich Markdown reply or structured multi-tab summary; longer is refused once to summarize cleanly
 MAX_LINES = 500
 # the sources a person types or speaks in (service.py steers by them). Only a goal of one of them may change the user's view (tab focus):
@@ -281,6 +282,8 @@ class Server:
         self.done_refused = False
         self.effects = []              # what this goal's successful calls did (effect()): a run that acted is never quiet
         self.quiet_refused = []        # why done(quiet) was refused once; a second try is stored loud with this list
+        self.call_outcome = None        # a tool that answered but did not get what it waited for sets "timeout" (wait)
+        self.auto_refused = None        # (kind, reason) of the last schedule/trigger create refused in this goal, until one is created
         self.seq = 0
         self.log = log or (lambda m: None)
         self.tools = {
@@ -821,8 +824,10 @@ class Server:
                 return "a message of the user arrived after %g s: the wait ended early (wait again after it if you need to). " % (
                     round(secs - max(0.0, end - self.clock()), 1)) + self.screen_text(tab)
             self.sleep(min(0.2, max(0.0, end - self.clock())))
-        note = "waited %g s" % secs if not until else ("the text appeared" if found else "the text did not appear in %g s" % secs)
-        return note + ". " + self.screen_text(tab)
+        if until and not found:
+            self.call_outcome = "timeout"       # the call worked, but what it waited for never came: not a success to show as one
+            return "timeout: the text did not appear in %g s. " % secs + self.screen_text(tab)
+        return ("waited %g s" % secs if not until else "the text appeared") + ". " + self.screen_text(tab)
 
     def t_say(self, args):
         text = self.arg(args, "text", "string", True)[:MAX_SAY]
@@ -876,6 +881,8 @@ class Server:
         self.finished = True
         ipc.write_json(os.path.join(self.ctx.goal_dir, "done.json"), {"t": self.clock(), "summary": summary, **({"quiet": True} if quiet else extra)})
         self.emit("done", summary=summary, **({"quiet": True} if quiet else {}))
+        if self.auto_refused:
+            return "finished: write nothing more, call no more tools. (The %s you tried to create was not created: %s.)" % self.auto_refused
         return "finished: write nothing more, call no more tools"
 
     # ---- automations, notify, ask, note (docs/sysop-automations-design.md)
@@ -900,6 +907,31 @@ class Server:
             return "ok: " + automod.describe(x)
         if action != "create":
             raise ToolError("error: bad arguments: action must be create, list, cancel, pause or resume")
+        try:
+            out = self.create_automation(kind, args, now)
+        except ToolError as e:
+            if not self.stopped():
+                self.refused_automation(kind, args, e)
+            raise
+        self.auto_refused = None
+        return out
+
+    def refused_automation(self, kind, args, e):
+        """A schedule or trigger the sysop asked for and did not get: one `refused` system event with the reason (the Events tab shows it),
+        and the goal remembers it until a later create works (the done result says it was not created)."""
+        from .autoname import append_system_event
+        reason = re.sub(r"^error:\s*", "", str(e)).split("\n", 1)[0]
+        reason = re.split(r"\. (?:Nothing was|Do not|say what)", reason, 1)[0].rstrip(". ")[:300]
+        name = automod.clean_name(args.get("name")) if isinstance(args, dict) else ""
+        self.auto_refused = (kind, reason)
+        try:
+            append_system_event(os.path.join(self.paths.state, "system_events.jsonl"), "automation", clock=self.clock, phase="refused",
+                                of=kind, why=reason, goal=self.ctx.goal, source=self.ctx.source, **({"auto": name} if name else {}))
+        except Exception as x:       # a record: never the reason a tool call fails
+            self.log("cannot record the refused %s: %r" % (kind, x))
+        self.audit.append("automation", action="refused", kind=kind, why=reason)
+
+    def create_automation(self, kind, args, now):
         g = lambda n, t="string": self.arg(args, n, t)       # noqa: E731
         if kind == "schedule":
             make = lambda d: automod.new_schedule(d, now, g("prompt"), g("cron"), g("every"), g("at"), g("expires"), g("max_runs", "int") or 0,  # noqa: E731
@@ -915,7 +947,7 @@ class Server:
         try:
             preview = make({"seq": 0, "items": []})          # the request is checked before anything waits for the user
         except automod.AutomationError as e:
-            raise ToolError("error: %s" % e)
+            raise ToolError("error: %s\nNothing was created: say so in your reply." % e)
         text = "create %s: %s" % (kind, automod.describe(preview).split("] ", 1)[1])
         v = policy.Verdict("medium", ["a %s runs goals of the sysop later, without you" % kind])
         if self.automated():
@@ -1132,6 +1164,7 @@ class Server:
         self.emit("call", id=self.call_id, fn=name, args=self._small(args))
         verdict = None
         self.last_verdict = None
+        self.call_outcome = None
         free = name in FREE
         try:
             if name in ("run", "input"):
@@ -1172,10 +1205,12 @@ class Server:
             keep = MAX_RESULT - len(note)
             text = text[:keep // 4] + note + text[len(text) - (keep - keep // 4):]
         self.audit.append("result", tool=name, is_error=err, text=text)
-        self.emit("call.end", id=self.call_id, fn=name, ok=not err, summary=text[:300])
+        outcome = "failed" if err else (self.call_outcome or "ok")      # ok | failed | timeout: what the panel marks the step with
+        self.emit("call.end", id=self.call_id, fn=name, ok=not err, outcome=outcome, summary=text[:SUMMARY_MAX])
         try:
             ipc.append_jsonl(os.path.join(self.ctx.goal_dir, "calls.jsonl"),
-                             {"t": self.clock(), "tool": name, "args": self._small(args), "verdict": verdict, "is_error": err, "summary": text[:200]})
+                             {"t": self.clock(), "tool": name, "args": self._small(args), "verdict": verdict, "is_error": err,
+                              "outcome": outcome, "summary": text[:SUMMARY_MAX]})
         except OSError as e:
             self.log("cannot write calls.jsonl: %s" % e)
         return text, err

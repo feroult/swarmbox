@@ -1,4 +1,4 @@
-// Sysop chat panel: approval & question cards, notifications, tab-ref chips, markdown reply renderer, live goal streaming & BBS glow, feed, queue, and status strip.
+// Sysop chat panel: approval & question cards, notifications, tab-ref chips, markdown reply renderer, live goal streaming, feed, queue, and status strip.
 
 import { state, dom, actions, applyAgentColor } from './state.js';
 import { ICO_CLOCK_SVG, ICO_BOLT_SVG, tabDisplayName, tabAgentKind, pixelIconHtml, makeMiniPixelIcon } from './icons.js';
@@ -263,6 +263,8 @@ export function showSysopNotice(ev) {
 // ---- Sysop conversation (V2): one turn per goal, no nested boxes. The user's words in a bubble, the sysop's reply as plain text under a
 // "Sysop · N actions" line, and an action that waits for the user as a calm confirmation card inside the conversation.
 const openTurnActions = new Set();   // turn ids whose action list the user expanded (survives the 600 ms re-renders)
+const closedTurnActions = new Set(); // turn ids whose action list the user closed (one with a failed step opens by itself)
+const actRowOpen = new Map();        // `${turn id}:${step}` -> the user opened (true) or closed (false) that step's result
 const openTurnPrompts = new Set();   // turn ids whose UI-action prompt details the user expanded
 let lastFeedKey = '';
 // the suggestions are the words you would type yourself: in the interface's language, like what you type
@@ -528,10 +530,7 @@ export function renderReplyText(text, streaming = false) {
 // order), drawn into the running turn only. What the model chose, typed, waits for and wrote shows as it happens; a burst of text is
 // revealed at a steady pace that catches up within a few hundred milliseconds. The snapshot keeps the finished turns.
 const Live = typeof window !== 'undefined' ? window.SbSysopLive : null;          // public/sysoplive.js: the reducer (pure, tested in Node)
-const BBS_GLOW_MS = 560;
 const liveGoals = new Map();     // gid -> the reducer's state of that goal
-const liveGlow = new Map();      // `${gid}:note:${i}` | `${gid}:reply` -> { len, spans: [{ from, to, at }] }
-const liveGlowReplay = new Set(); // gids whose next render skips glow (replay on connect)
 const lastTurns = new Map();     // gid -> the snapshot's turn (prompt, started) for a redraw between snapshots
 const liveActs = new Map();      // gid -> the last step of its live events ({fn, args}): the phone capsule names its target
 const liveUnlisted = new Set();   // live gids the last snapshot's turns did not list (dropped if the next one does not either)
@@ -551,69 +550,6 @@ function keepEnded(gid, g) {
 export const liveMemory = () => ({ goals: liveGoals.size, acts: liveActs.size });
 const liveTurnParts = (g, turn) => Live.parts(g, liveActionOf(turn));
 const liveLine = (g, turn) => Live.line(g, liveActionOf(turn));
-
-function clearLiveGlow(gid) {
-  const prefix = `${gid}:`;
-  for (const k of Array.from(liveGlow.keys())) {
-    if (k.startsWith(prefix)) liveGlow.delete(k);
-  }
-  liveGlowReplay.delete(gid);
-}
-
-// BBS Afterglow: wrap freshly revealed text ranges in .bbs-glow with negative animation-delay so the 3-stage
-// phosphor decay (#fff -> --accent-bright -> normal) runs smoothly across Markdown redraws and leaves cooled text as plain text nodes.
-export function applyBbsGlow(root, key, skip) {
-  if (!root) return;
-  const now = performance.now();
-  const totalLen = root.textContent.length;
-  const entry = Live.glowStep(liveGlow.get(key), totalLen, now, BBS_GLOW_MS, skip || document.visibilityState === 'hidden');
-  liveGlow.set(key, entry);
-  if (!entry.spans.length) return;
-
-  const nodes = [];
-  const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
-  let cur;
-  while ((cur = walker.nextNode())) {
-    if (cur.parentElement && cur.parentElement.classList.contains('turn-stream-cursor')) continue;
-    if (cur.nodeValue) nodes.push(cur);
-  }
-  // a chip (a path, a tab) is one flex box: glow pieces in it would be laid out apart by its gap, then join as they cool
-  const inChip = (tn) => Boolean(tn.parentElement && tn.parentElement.closest('button, .tab-ref'));
-
-  let pos = 0;
-  for (const tn of nodes) {
-    const txt = tn.nodeValue;
-    const start = pos;
-    const end = start + txt.length;
-    pos = end;
-    if (inChip(tn)) continue;
-
-    let overlaps = null;
-    for (const s of entry.spans) {
-      const a = Math.max(start, s.from);
-      const b = Math.min(end, s.to);
-      if (a < b) {
-        if (!overlaps) overlaps = [];
-        overlaps.push({ a: a - start, b: b - start, at: s.at });
-      }
-    }
-    if (!overlaps) continue;
-
-    const frag = document.createDocumentFragment();
-    let idx = 0;
-    for (const ov of overlaps) {
-      if (ov.a > idx) frag.appendChild(document.createTextNode(txt.slice(idx, ov.a)));
-      const span = document.createElement('span');
-      span.className = 'bbs-glow';
-      span.style.animationDelay = `${-Math.max(0, now - ov.at).toFixed(1)}ms`;
-      span.textContent = txt.slice(ov.a, ov.b);
-      frag.appendChild(span);
-      idx = ov.b;
-    }
-    if (idx < txt.length) frag.appendChild(document.createTextNode(txt.slice(idx)));
-    tn.replaceWith(frag);
-  }
-}
 
 let livePaceRaf = 0;
 export function paceLive() {
@@ -636,10 +572,7 @@ export function scheduleLive(gid) {
 export function onSysopEvents(msg) {
   const gid = String(msg.gid || '');
   if (!gid || !Array.isArray(msg.events)) return;
-  if (msg.replay || !liveGoals.has(gid)) {
-    liveGoals.set(gid, Live.goal());
-    clearLiveGlow(gid);
-  }
+  if (msg.replay || !liveGoals.has(gid)) liveGoals.set(gid, Live.goal());
   const g = liveGoals.get(gid);
   const before = g.seq;
   for (const raw of msg.events) {
@@ -652,10 +585,7 @@ export function onSysopEvents(msg) {
     }
     Live.apply(g, ev);
   }
-  if (msg.replay) {
-    Live.showAll(g);     // what already happened is shown at once
-    liveGlowReplay.add(gid);
-  }
+  if (msg.replay) Live.showAll(g);     // what already happened is shown at once
   if (g.seq !== before || msg.replay) scheduleLive(gid);
 }
 
@@ -694,6 +624,7 @@ export function redrawLiveTurn(gid) {
   morph(old, renderTurn(turn), dom.approvalCardEl);
   restoreFocus(dom.sysopFeedEl, spot);
   if (atEnd) pinFeed();
+  noteFeedBelow();
   const g = liveGoals.get(gid);
   if (g && dom.sysopLiveStripTextEl && state.sysopRunning) {
     const elapsed = turn.started ? Math.max(0, Math.floor((Date.now() - turn.started) / 1000)) : 0;
@@ -726,6 +657,9 @@ function setStripText(word, secs, sayIt = true) {
 const fmtDur = (secs) => (secs < 60 ? t('sysop.dur_secs', { n: secs }) : t('sysop.dur_min_secs', { m: Math.floor(secs / 60), s: String(secs % 60).padStart(2, '0') }));
 const elapsedOf = (turn) => (turn && turn.started ? Math.max(0, Math.floor((Date.now() - turn.started) / 1000)) : 0);
 
+// how a stopped goal ended: "Stopped by you", or only "Stopped" when the service went down with it
+const stoppedWord = (turn) => (turn && turn.stopped_by === 'service' ? t('sysop.end_stopped') : t('sysop.foot_stopped'));
+
 // the last line of a turn, always one line high: what the Sysop is doing while it runs, then how the goal ended and how long it took.
 // It is the same slot before and after, so nothing above or below it moves when the goal ends.
 export function renderTurnFoot(turn, live) {
@@ -744,11 +678,15 @@ export function renderTurnFoot(turn, live) {
     txt.textContent = live ? live.line : (liveActionOf(turn) || t('sysop.live_thinking'));
     phase(mark, 1100);
     phase(txt, 2200);
+  } else if (turn.state === 'queued') {
+    // waiting its turn: dim, never Done (it has no answer yet)
+    foot.dataset.state = 'queued';
+    txt.textContent = t('sysop.foot_queued');
   } else {
     const st = turn.state === 'failed' || turn.state === 'stopped' ? turn.state : 'done';
     foot.dataset.state = st;
     secs = turn.started && turn.ended > turn.started ? Math.round((turn.ended - turn.started) / 1000) : 0;
-    txt.textContent = st === 'stopped' ? t('sysop.foot_stopped') : (st === 'failed' ? t('sysop.end_failed') : t('sysop.end_done'));
+    txt.textContent = st === 'stopped' ? stoppedWord(turn) : (st === 'failed' ? t('sysop.end_failed') : t('sysop.end_done'));
   }
   txt.title = txt.textContent;
   time.textContent = secs >= 1 ? fmtDur(secs) : '';
@@ -894,6 +832,80 @@ function renderQuietRuns(group) {
   return el;
 }
 
+// The start of a step's result as the user reads it: without the frame markers of a screen, and for a failed step only its reason (not the
+// words that tell the brain what to do next)
+export function actResult(a) {
+  let s = String((a && a.summary) || '').replace(/\[screen of [^\]\n]*\]\n?/g, '\n').replace(/\n?\[end of screen [^\]\n]*\]/g, '');
+  s = s.replace(/^\s*(error|timeout):\s*/, '');
+  if (a && !a.ok) s = s.trim().split('\n')[0].split(/\.\s+(?:Nothing was|Do not|Say what|say what|Say so|say so)/)[0];
+  return s.replace(/[ \t]+\n/g, '\n').replace(/\n{3,}/g, '\n\n').trim();
+}
+
+// The words of a step that did not do what its name says: a create that was refused, a wait whose text never came
+function actWordsFor(a) {
+  const args = (a.act && a.act.args) || {};
+  if (!a.ok && (a.fn === 'schedule' || a.fn === 'trigger') && (args.action || 'create') === 'create') return t(`sysop.act_${a.fn}_not_created`);
+  if (a.outcome === 'timeout' && a.fn === 'wait') return t('sysop.act_wait_timeout', { n: Number(args.seconds) >= 0 ? Number(args.seconds) : 2 });
+  return actWords(a.act, false) || a.label || t('sysop.act_step');
+}
+
+// One step of a turn: its mark and words, and its result behind a disclosure (a failed step shows it from the start, a timeout is neutral)
+function renderActRow(gid, i, a) {
+  const li = document.createElement('li');
+  const pending = a.state === 'chosen' || a.state === 'running' || a.state === 'waiting';
+  const timeout = !pending && a.outcome === 'timeout';
+  li.className = pending ? 'live' : (timeout ? 'timeout' : (a.ok ? 'ok' : 'err'));
+  if (a.state) li.dataset.state = a.state;
+  const glyph = pending ? (a.state === 'waiting' ? '⏸' : '…') : (timeout ? '–' : (a.ok ? '✓' : '✕'));
+  const result = pending ? '' : actResult(a);
+  const words = actWordsFor(a);
+  if (!result) {
+    const mark = document.createElement('span');
+    mark.className = 'turn-act-mark';
+    mark.setAttribute('aria-hidden', 'true');
+    mark.textContent = glyph;
+    li.append(mark, linkTabs(words));
+    return li;
+  }
+  const key = `${gid}:${i}`;
+  const open = actRowOpen.has(key) ? actRowOpen.get(key) : !a.ok;
+  const rid = `turn-act-${String(gid).replace(/[^\w-]/g, '_')}-${i}`;
+  const btn = document.createElement('button');
+  btn.type = 'button';
+  btn.className = 'turn-act-mark turn-act-open';
+  btn.dataset.focus = `act-${i}`;
+  btn.setAttribute('aria-expanded', String(open));
+  btn.setAttribute('aria-controls', rid);
+  btn.setAttribute('aria-label', `${words}: ${t(open ? 'sysop.act_result_hide' : 'sysop.act_result_show')}`);
+  btn.textContent = glyph;
+  const head = document.createElement('span');
+  head.className = 'turn-act-words';
+  head.appendChild(linkTabs(words));
+  const res = document.createElement('div');
+  res.className = 'turn-act-result';
+  res.id = rid;
+  res.hidden = !open;
+  res.textContent = result;
+  btn.dataset.key = key;
+  btn.dataset.words = words;
+  btn.addEventListener('click', () => toggleActResult(btn));
+  li.classList.add('has-result');
+  li.append(btn, head, res);
+  return li;
+}
+
+// Open or close a step's result. It reads all it needs from the DOM: a row kept across redraws (morph) keeps the listener of its first
+// drawing, so nothing of that drawing is closed over
+function toggleActResult(btn) {
+  const res = btn.parentNode && btn.parentNode.querySelector('.turn-act-result');
+  if (!res) return;
+  const now = res.hidden;
+  res.hidden = !now;
+  actRowOpen.set(btn.dataset.key, now);
+  btn.setAttribute('aria-expanded', String(now));
+  btn.setAttribute('aria-label', `${btn.dataset.words}: ${t(now ? 'sysop.act_result_hide' : 'sysop.act_result_show')}`);
+}
+
 export function renderTurn(turn) {
   const el = document.createElement('div');
   el.className = `turn${turn.running ? ' running' : ''}`;
@@ -1004,7 +1016,8 @@ export function renderTurn(turn) {
   let list = null;
   if (acts.length) {
     const failed = acts.filter((a) => !a.ok).length;
-    const open = openTurnActions.has(turn.id);
+    // a step that failed is shown, with why: the list opens by itself, unless the user closed it
+    const open = openTurnActions.has(turn.id) || (failed > 0 && !closedTurnActions.has(turn.id));
     const tog = document.createElement('button');
     tog.type = 'button';
     tog.className = 'turn-acts-toggle';
@@ -1014,22 +1027,11 @@ export function renderTurn(turn) {
     list = document.createElement('ol');
     list.className = 'turn-acts';
     list.hidden = !open;
-    for (const a of acts) {
-      const li = document.createElement('li');
-      const pending = a.state === 'chosen' || a.state === 'running' || a.state === 'waiting';
-      li.className = pending ? 'live' : (a.ok ? 'ok' : 'err');
-      if (a.state) li.dataset.state = a.state;
-      const mark = document.createElement('span');
-      mark.className = 'turn-act-mark';
-      mark.textContent = pending ? (a.state === 'waiting' ? '⏸' : '…') : (a.ok ? '✓' : '✕');
-      li.append(mark, linkTabs(actWords(a.act, false) || a.label || t('sysop.act_step')));
-      list.appendChild(li);
-    }
+    acts.forEach((a, i) => list.appendChild(renderActRow(turn.id, i, a)));
     tog.addEventListener('click', () => {
       const now = list.hidden;
       list.hidden = !now;
-      if (now) openTurnActions.add(turn.id);
-      else openTurnActions.delete(turn.id);
+      if (now) { openTurnActions.add(turn.id); closedTurnActions.delete(turn.id); } else { openTurnActions.delete(turn.id); closedTurnActions.add(turn.id); }
       tog.setAttribute('aria-expanded', String(now));
       tog.textContent = tog.textContent.replace(/^[▸▾]/, now ? '▾' : '▸');
     });
@@ -1041,7 +1043,6 @@ export function renderTurn(turn) {
   said.appendChild(head);
   if (list) said.appendChild(list);
 
-  const skipGlow = Boolean(lg && liveGlowReplay.has(turn.id));
   const ended = !turn.running && liveEnded.get(turn.id);
   const keptNotes = ended && turn.state === 'done' && normText(ended.reply) === normText(turn.reply) ? ended.notes : null;
   const noteList = live ? live.notes : (keptNotes || (Array.isArray(turn.notes) ? turn.notes : []).map((n) => ({ text: String(n), streaming: false })));
@@ -1051,28 +1052,28 @@ export function renderTurn(turn) {
     const note = n.interim ? renderReplyText(n.text) : document.createElement('div');
     note.className = n.interim ? 'turn-reply turn-interim' : 'turn-note';
     if (!n.interim) note.appendChild(linkTabs(n.text));
-    if (lg) applyBbsGlow(note, `${turn.id}:note:${ni}`, skipGlow);
     if (n.streaming) {
       note.dataset.state = 'streaming';
       note.appendChild(streamCursor());
     }
     said.appendChild(note);
   }
-  const reply = turn.running ? (live && live.reply && live.reply.text ? live.reply : null) : (turn.reply ? { text: goalErrorText(turn.error_code, turn.reply), streaming: false } : null);
+  const reply = turn.running ? (live && live.reply && live.reply.text ? live.reply : null) : (turn.reply ? { text: goalErrorText(turn.error_code, turn.reply, turn.source), streaming: false } : null);
   if (reply) {
     const rep = renderReplyText(reply.text, reply.streaming);
-    if (lg) applyBbsGlow(rep, `${turn.id}:reply`, skipGlow);
     rep.dataset.state = turn.running ? (reply.streaming ? 'streaming' : 'running') : (turn.state || 'done');
     said.appendChild(rep);
   }
-  if (skipGlow) liveGlowReplay.delete(turn.id);
   said.appendChild(renderTurnFoot(turn, live));
   el.appendChild(said);
   return el;
 }
 
-// A failed goal's words: the translation of its error_code (sysop.goal_err_<code>) when the code is known, else the sysop's own sentence
-function goalErrorText(code, sentence) {
+// A failed goal's words: the translation of its error_code (sysop.goal_err_<code>) when the code is known, else the sysop's own sentence.
+// A timer run has its own words where the user's goal is asked to be sent again (sysop.goal_err_<code>_run): nobody sends a run
+function goalErrorText(code, sentence, source) {
+  const timer = source === 'schedule' || source === 'trigger';
+  if (code && timer && has(`sysop.goal_err_${code}_run`)) return t(`sysop.goal_err_${code}_run`);
   return code && has(`sysop.goal_err_${code}`) ? t(`sysop.goal_err_${code}`) : sentence;
 }
 
@@ -1167,7 +1168,6 @@ export function renderSysopFeed(sysop, panel = sysopPanelState(sysop, null)) {
       liveGoals.delete(gid);
       liveActs.delete(gid);
       liveUnlisted.delete(gid);
-      clearLiveGlow(gid);
     } else if (!listed && turns) liveUnlisted.add(gid);
     else liveUnlisted.delete(gid);
   }
@@ -1215,7 +1215,9 @@ export function renderSysopFeed(sysop, panel = sysopPanelState(sysop, null)) {
   }
   const host = dom.sysopFeedEl.querySelector('.turn.running .turn-sysop') || dom.sysopFeedEl;
   if (dom.approvalCardEl.parentNode !== host) host.appendChild(dom.approvalCardEl);
-  if (!dom.approvalCardEl.classList.contains('hidden')) dom.sysopFeedEl.scrollTop = dom.sysopFeedEl.scrollHeight;
+  // an open confirmation is followed only from the end of the feed; scrolled up, the view stays where you read and the pill says it is there
+  if (feedAtEnd()) pinFeed();
+  noteFeedBelow();
 }
 
 // the end of a turn this page saw running is read once: the reply's first line, or that it failed or was stopped
@@ -1227,7 +1229,7 @@ function announceTurnEnds(turns) {
     if (turn.running) { turnsSeenRunning.add(turn.id); continue; }
     if (!turnsSeenRunning.delete(turn.id) || !turnEndsPrimed) continue;
     if (turn.state === 'failed') announce(t('sysop.end_failed'));
-    else if (turn.state === 'stopped') announce(t('sysop.end_stopped'));
+    else if (turn.state === 'stopped') announce(stoppedWord(turn));
     else {
       const first = String(turn.reply || '').split('\n').map((l) => l.replace(/^[#>*\-•\s`]+/, '').trim()).find(Boolean);
       announce(first ? t('sysop.say_reply', { text: first.slice(0, 240) }) : t('sysop.end_done'));
@@ -1236,8 +1238,12 @@ function announceTurnEnds(turns) {
   turnEndsPrimed = true;
 }
 
+// Stop and Esc end the goal that runs now, by its id: the goals queued behind it keep their place, and a stop that arrives once it has
+// ended does not end the next one (stopping a schedule is Pause or Cancel on its row in Events). The × of a queued goal names that goal.
 export function stopSysop(goalId = null) {
-  const payload = goalId ? { goal_id: String(goalId), session: getActiveSessionId() } : { session: getActiveSessionId() };
+  const id = goalId || state.sysopRunningId;
+  if (!id) return Promise.resolve();
+  const payload = { goal_id: String(id), session: getActiveSessionId() };
   return fetch('/api/sysop/stop', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
@@ -1307,7 +1313,7 @@ export function syncLiveStrip(running, turns, liveAction, elapsed) {
     const secs = last && last.started && last.ended > last.started ? Math.round((last.ended - last.started) / 1000) : 0;
     el.dataset.state = st;
     // how it ended is read once by the end of the turn (announceTurnEnds), not again here
-    const word = st === 'stopped' ? t('sysop.end_stopped') : (st === 'failed' ? t('sysop.end_failed') : t('sysop.end_done'));
+    const word = st === 'stopped' ? stoppedWord(last) : (st === 'failed' ? t('sysop.end_failed') : t('sysop.end_done'));
     setStripText(word, secs, false);
     clearTimeout(stripTimer);
     stripTimer = setTimeout(() => {
@@ -1382,6 +1388,7 @@ export function renderSysop(rawSysop) {
   }
   const turns = Array.isArray(sysop.turns) ? sysop.turns : [];
   const activeTurn = turns.find((t) => t && t.running) || null;
+  state.sysopRunningId = activeTurn && activeTurn.id ? String(activeTurn.id) : '';
   const activeLive = activeTurn ? liveGoals.get(activeTurn.id) : null;
   const liveAction = activeLive ? liveLine(activeLive, activeTurn) : (liveActionOf(activeTurn) || sysop.sentence || t('sysop.live_working'));
   const elapsed = elapsedOf(activeTurn);
@@ -1456,6 +1463,41 @@ function feedAtEnd() {
 function pinFeed() {
   dom.sysopFeedEl.scrollTop = dom.sysopFeedEl.scrollHeight;
   feedStuck = true;
+  showFeedBelow(false);
+}
+const feedBelowOf = (f) => Math.max(0, f.scrollHeight - f.scrollTop - f.clientHeight);
+// "New below": scrolled up, something came under what you read (a reply, a confirmation); the feed does not move, the pill takes you there
+let feedBelowSeen = 0;
+let feedBelowEl = null;
+function noteFeedBelow() {
+  const f = dom.sysopFeedEl;
+  const below = feedBelowOf(f);
+  if (!feedAtEnd() && below > feedBelowSeen + 4) showFeedBelow(true);
+  feedBelowSeen = below;
+}
+function showFeedBelow(on) {
+  const f = dom.sysopFeedEl;
+  if (!f || !f.parentNode) return;
+  if (!feedBelowEl) {
+    if (!on) return;
+    feedBelowEl = document.createElement('button');
+    feedBelowEl.type = 'button';
+    feedBelowEl.className = 'sysop-feed-below';
+    feedBelowEl.hidden = true;
+    feedBelowEl.addEventListener('click', () => {
+      // the pill goes away under the focus: a keyboard user lands in the composer (desktop), not on the page
+      const had = document.activeElement === feedBelowEl;
+      pinFeed();
+      if (had && dom.goalInputEl && window.innerWidth > 860) dom.goalInputEl.focus();
+    });
+    f.parentNode.insertBefore(feedBelowEl, f.nextSibling);
+  }
+  if (on) {
+    feedBelowEl.textContent = `↓ ${t('sysop.feed_new_below')}`;
+    // over the end of the feed, whatever sits under it (the queue strip, the composer)
+    feedBelowEl.style.top = `${(f.offsetTop || 0) + f.clientHeight - 44}px`;
+  }
+  feedBelowEl.hidden = !on;
 }
 
 // ---- Your voice in the conversation before it is a turn: a bubble of yours while it is transcribed, gone when the turn
@@ -1579,6 +1621,8 @@ export function showVoiceNote(msg, tone = '', ms = 4000) {
 
 export function clearOpenTurnActions() {
   openTurnActions.clear();
+  closedTurnActions.clear();
+  actRowOpen.clear();
 }
 
 let sysopChatInitialized = false;
@@ -1590,10 +1634,19 @@ export function initSysopChat() {
     dom.sysopFeedEl.addEventListener('scroll', () => {
       const f = dom.sysopFeedEl;
       if (f.clientHeight) feedStuck = f.scrollHeight - f.scrollTop - f.clientHeight < 48;
+      feedBelowSeen = feedBelowOf(f);
+      if (feedStuck) showFeedBelow(false);
     }, { passive: true });
     if (typeof ResizeObserver === 'function') {
       new ResizeObserver(() => { if (feedStuck && dom.sysopFeedEl.clientHeight) pinFeed(); }).observe(dom.sysopFeedEl);
     }
+    // a step's whole row opens its result by pointer (its button does by keyboard); a tab chip or link in its words keeps its own click
+    dom.sysopFeedEl.addEventListener('click', (e) => {
+      const li = e.target && e.target.closest ? e.target.closest('.turn-acts li.has-result') : null;
+      if (!li || e.target.closest('button, a, .turn-act-result')) return;
+      const btn = li.querySelector('.turn-act-open');
+      if (btn) toggleActResult(btn);
+    });
   }
   if (dom.questionFreeEl) {
     dom.questionFreeEl.addEventListener('submit', (e) => {

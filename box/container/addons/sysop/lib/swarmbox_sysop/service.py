@@ -65,10 +65,15 @@ def quiet_of(goal, done, calls):
     return isinstance(done, dict) and done.get("quiet") is True and goal.source in AUTO_SOURCES and not loud_because(done, calls)
 TRIGGER_EVERY = 3.0       # seconds between two turns of the automations' thread: the schedules that are due, a look at the tabs for the triggers
 LOST = "lost: the sysop restarted while this goal was in flight (goals in flight are not kept)"
+AUTO_FIELDS = tuple(automod.run_fields({}, "", 0))   # a timer run's data (automations.run_fields), kept when a run that never started is queued again
 INTERNAL = "internal error of the sysop (the details are in serve.log)"
 # the stable codes of a failed goal (state.json and the `state` event: error_code), which the Studio translates; goal.error keeps the
 # English sentence for the CLI. A failure with no code here (the brain's own, a goal with no text) has error_code "".
-ERROR_CODES = ("lost", "queue_full", "service_stopped", "disk_full", "internal")
+ERROR_CODES = ("lost", "queue_full", "service_stopped", "disk_full", "internal", "brain_paused_login", "brain_paused_quota")
+# the brain breaker: after this many goals in a row fail with one brain error class (brain.error_class: not logged in, out of quota), the
+# automations pause, as every run would fail the same way; the next goal that succeeds resumes them
+BRAIN_TRIP = 3
+BRAIN_WHY = {"login": "brain: not logged in", "quota": "brain: out of quota"}
 
 
 LOW_DISK = 2 << 20      # bytes free below which a failed goal says that the disk is almost full
@@ -208,6 +213,8 @@ class Service:
                 clock=clock,
             )
         }
+        self._brain_lock = threading.Lock()
+        self.brain_fails = ("", 0)     # (the error class of the last failed goals, how many in a row): the brain breaker
         self.auto_goal = {}            # automation id -> the id of its last goal (one goal of an automation at a time)
         self.watch = automod.TriggerWatch()
         self._watch_lock = threading.Lock()
@@ -446,24 +453,98 @@ class Service:
             esub.close()
 
     def recover(self):
-        """Goals of an earlier service that never ended are lost: say so in their state."""
+        """Goals of an earlier service that never ended. One that never started (queued, and not given to a goal that was running) runs again,
+        in its order, with a `requeued` record. One in flight is lost: its state says so, the next goal of its session hears from the host what it
+        did run, and a timer run's automation gets a `lost` line in its history (docs/sysop.md, a restart)."""
         try:
             names = os.listdir(self.paths.goals)
         except OSError:
             return
+        found = []
         for name in names:
             p = os.path.join(self.paths.goals, name, "state.json")
             st = ipc.read_json(p)
             if isinstance(st, dict) and st.get("state") in ("queued", "running", "waiting_approval"):
-                st.update(state="failed", error=LOST, error_code="lost", ended=self.clock(), pending=None)
-                try:
-                    ipc.write_json(p, st)
-                except OSError as e:           # a full disk: the service still starts; the goal is marked at the next start
-                    self.log("goal %s was %s when the sysop stopped, but its state cannot be written: %s" % (name, st.get("state"), e.strerror or e))
-                    continue
-                self.audit.bind(st.get("id"), st.get("source")).append("lost", was=st.get("state"), error=LOST)
-                self.log("goal %s was %s when the sysop stopped: marked failed (lost)" % (name, st.get("state")))
+                found.append((name, p, st))
+        flight = [x for x in found if x[2].get("state") != "queued" or x[2].get("started")]
+        taken = set()            # goals a lost goal was given (steering) and its brain took: they were in flight too
+        for name, _p, _st in flight:
+            gdir = os.path.join(self.paths.goals, name)
+            got = ipc.read_json(os.path.join(gdir, "steer.delivered.json"))
+            taken.update(got.get("ids") or [] if isinstance(got, dict) else [])
+            taken.update(x.get("id") for x in ipc.read_jsonl(os.path.join(gdir, "answers.jsonl")) if isinstance(x, dict))
+        waiting = [x for x in found if x not in flight and (x[2].get("id") or x[0]) not in taken]
+        flight += [x for x in found if x not in flight and x not in waiting]
+        for name, p, st in flight:
+            self.lose(name, p, st)
+        for name, p, st in sorted(waiting, key=lambda x: (x[2].get("created") or 0, x[0])):
+            if not self.requeue(st):
+                self.lose(name, p, st)
         ipc.remove(self.paths.status)
+
+    def lose(self, name, p, st):
+        was = st.get("state")
+        st.update(state="failed", error=LOST, error_code="lost", ended=self.clock(), pending=None)
+        try:
+            ipc.write_json(p, st)
+        except OSError as e:           # a full disk: the service still starts; the goal is marked at the next start
+            self.log("goal %s was %s when the sysop stopped, but its state cannot be written: %s" % (name, was, e.strerror or e))
+            return
+        self.audit.bind(st.get("id"), st.get("source")).append("lost", was=was, error=LOST)
+        self.log("goal %s was %s when the sysop stopped: marked failed (lost)" % (name, was))
+        if not st.get("started"):
+            return                     # it never ran: no action to tell, no run that began
+        try:
+            history.add_restart_note(self.paths, self.restart_note(name, st), session=st.get("session") or sessions.DEFAULT_SESSION)
+        except Exception as e:         # the note is a courtesy to the brain: never the reason the service does not start
+            self.log("goal %s: cannot keep the restart note: %r" % (name, e))
+        if st.get("automation"):
+            entry = {"run": st.get("run"), "goal": st.get("id") or name, "t": st["ended"], "state": "lost", "quiet": False,
+                     "summary": "cut short by a restart"}
+            try:
+                automod.update(self.paths, lambda d: automod.record_run(d, st["automation"], entry))
+            except Exception as e:
+                self.log("goal %s: cannot record the lost run of %s: %r" % (name, st["automation"], e))
+
+    def restart_note(self, name, st):
+        """What the next goal of the session hears about a goal the restart cut short: the calls that did run (calls.jsonl)."""
+        if st.get("source") in AUTO_SOURCES:
+            what = "run %s of %s" % (st.get("run") or "?", st.get("automation_name") or st.get("automation") or "an automation")
+        else:
+            what = 'the goal "%s"' % " ".join(str(st.get("text") or "").split())[:160]
+        did = history.describe_calls(ipc.read_jsonl(os.path.join(self.paths.goals, name, "calls.jsonl")))
+        head = "the sysop restarted at %s while %s ran, and it was cut short. " % (time.strftime("%H:%M", time.localtime(self.clock())), what)
+        if not did:
+            return head + "None of its actions had run."
+        return head + "These actions DID run (or failed) whatever your own record says; do not run them again unless the user asks:\n" + did
+
+    def requeue(self, st):
+        """A goal that never started, back in its session's queue as it was. False when its session is gone or archived."""
+        sid = st.get("session") or sessions.DEFAULT_SESSION
+        try:
+            sid = sessions.normalize_id(sid)
+        except sessions.SessionError:
+            return False
+        if sid != sessions.DEFAULT_SESSION:
+            meta = sessions.get(self.paths, sid)
+            if meta is None or meta.get("archived"):
+                return False
+        gid = st.get("id")
+        if not gid or not isinstance(st.get("text"), str) or not st["text"].strip():
+            return False
+        goal = Goal(gid, str(st.get("source") or "unknown"), st["text"], self.clock, client_id=st.get("client_id"), session=sid)
+        goal.created = st.get("created") or goal.created
+        goal.automation = st.get("automation")
+        goal.auto = {k: st[k] for k in AUTO_FIELDS if k in st} if goal.automation else {}
+        slot = self._get_or_create_slot(sid)
+        with slot.cond:
+            slot.queue.append(goal)
+            if goal.automation:
+                self.auto_goal[goal.automation] = gid
+            slot.cond.notify_all()
+        self.audit.bind(gid, goal.source).append("requeued", session=sid, why="it never started before the sysop restarted")
+        self.log("goal %s never started before the sysop stopped: queued again" % gid)
+        return True
 
     def prune(self):
         """Keep the newest KEEP_GOALS goal folders; never one that is queued or running (the service calls this at start, after every goal and
@@ -731,6 +812,8 @@ class Service:
             if req is None:
                 return check_slot.stop_current
             target = req.get("goal")
+            # no goal named: the goal that runs now, and only it (the queue keeps its place); "all" also drops the queue and what steers
+            drop_all = target is None and bool(req.get("all"))
             target_sess = req.get("session")
             with self._slots_lock:
                 if target_sess:
@@ -740,15 +823,16 @@ class Service:
                     targets = list(self._slots.values())
             for sl in targets:
                 with sl.cond:
-                    if target is None:
+                    if drop_all:
                         dropped.extend(sl.queue)
                         sl.queue = collections.deque()
-                        dropped.extend(sl.steering)
-                        sl.steering = []
-                    else:
+                    elif target is not None:
                         dropped.extend(g for g in sl.queue if g.id == target)
                         sl.queue = collections.deque(g for g in sl.queue if g.id != target)
                     if sl.current is not None and (target is None or target == sl.current.id):
+                        # what was typed to the goal that runs (steering) ends with it
+                        dropped.extend(sl.steering)
+                        sl.steering = []
                         sl.stop_current = True
                         self.audit.bind(sl.current.id, sl.current.source).append("decision", decision="stop", why="stop request", session=sl.sid)
                     sl.cond.notify_all()
@@ -887,6 +971,11 @@ class Service:
                 parts.append("[note from the host: the previous goal was stopped by the user. These actions DID run (or failed) whatever your "
                              "own record of that goal says; do not run them again unless the user asks:\n" + note + "\n]")
             history.save_stop_note(self.paths, "", session=sid)
+            lost = history.restart_note(self.paths, session=sid)
+            if lost:
+                # a goal cut short by a restart ran tools the brain may not know of (a new process, or a session with half a turn)
+                parts.append("[note from the host: " + lost + "\n]")
+                history.add_restart_note(self.paths, "", session=sid)
             if resident:
                 # the system prompt of a resident brain is fixed for the life of its process: the source of each goal comes with it,
                 # first, so a message never starts with a slash command either
@@ -952,6 +1041,10 @@ class Service:
                 pass
         for name in ("pending_action.json", "decision.json"):
             ipc.remove(os.path.join(gdir, name))
+        try:
+            self.brain_breaker(goal)
+        except Exception as e:       # a record that cannot be written: the goal ends all the same
+            self.log("goal %s: brain breaker: %r" % (goal.id, e))
         if res.outcome == "failed" and disk_low(gdir):
             goal.error = (goal.error + " " if goal.error else "") + "(the disk of the box is almost full: free some space)"
             goal.error_code = goal.error_code or "disk_full"
@@ -977,6 +1070,60 @@ class Service:
         self.log("goal %s: %s%s" % (goal.id, goal.state, (" (%s)" % goal.error) if goal.error else ""))
         sl.last_active = self.clock()
         sl.current, sl.stop_current = None, False
+
+    # ---- the brain breaker (docs/sysop-automations-design.md 7.1)
+    def brain_breaker(self, goal):
+        """Count the goals that fail with one brain error class in a row. At BRAIN_TRIP, pause every active automation with the reason and
+        tell the user once: one notify, one system event, and this goal's reply (error_code brain_paused_<class>). A goal that succeeds ends
+        the count and resumes what the breaker paused, with one system event. Automations made later and failing the same way are paused
+        too; with nothing left to pause, nothing is said again."""
+        cls = brain.error_class(goal.error) if goal.state == "failed" else ""
+        with self._brain_lock:
+            if goal.state == "done":
+                self.brain_fails = ("", 0)
+            elif cls:
+                last, n = self.brain_fails
+                self.brain_fails = (cls, n + 1 if last == cls else 1)
+            else:
+                return                   # stopped, or failed for another reason: the count stays
+            trip = bool(cls) and self.brain_fails[1] >= BRAIN_TRIP
+        now = self.clock()
+        if trip:
+            why = BRAIN_WHY[cls]
+            look = automod.load(self.paths)
+            if not any(x.get("state") == "active" for x in look["items"]):
+                return
+            paused = []
+            automod.update(self.paths, lambda d: paused.extend(dict(x) for x in automod.pause_for_brain(d, why, now)))
+            if not paused:
+                return
+            goal.error_code = "brain_paused_" + cls
+            from .autoname import append_system_event
+            names = ", ".join(automod.name_of(x) for x in paused[:5]) + (" and %d more" % (len(paused) - 5) if len(paused) > 5 else "")
+            text = ("The sysop's brain is not logged in" if cls == "login" else "The sysop's brain is out of quota") + \
+                ": %d automation%s paused (%s). They resume after the next goal that succeeds." % (len(paused), "" if len(paused) == 1 else "s", names)
+            append_system_event(os.path.join(self.paths.state, "system_events.jsonl"), "notify", clock=self.clock, text=text, level="warn",
+                                goal=goal.id, source="sysop")
+            self.auto_event_all("paused", paused, why=why)
+            self.log("brain breaker: %d goals in a row failed (%s): %d automations paused" % (self.brain_fails[1], why, len(paused)))
+        elif goal.state == "done":
+            look = automod.load(self.paths)
+            if not any(x.get("paused_by") == "brain" and x.get("state") == "paused" for x in look["items"]):
+                return
+            resumed = []
+            automod.update(self.paths, lambda d: resumed.extend(dict(x) for x in automod.resume_after_brain(d, now)))
+            if resumed:
+                self.auto_event_all("resumed", resumed, why="the brain works again")
+                self.log("brain breaker: goal %s succeeded: %d automations resumed" % (goal.id, len(resumed)))
+
+    def auto_event_all(self, phase, items, why):
+        """One system event for many automations (the brain breaker's pause and resume): auto names them, text lists them."""
+        from .autoname import append_system_event
+        ids = [x["id"] for x in items]
+        append_system_event(os.path.join(self.paths.state, "system_events.jsonl"), "automation", clock=self.clock, phase=phase,
+                            auto=", ".join(automod.name_of(x) for x in items[:5]) + (" +%d" % (len(items) - 5) if len(items) > 5 else ""),
+                            text="; ".join(automod.describe(x) for x in items[:5]), why=why, ids=ids)
+        self.audit.append("automation", action=phase, ids=ids, why=why)
 
     # ---- steering (docs/sysop-automations-design.md 6)
     def settle_steering(self, goal, final, slot=None):

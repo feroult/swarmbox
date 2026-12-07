@@ -143,10 +143,19 @@ ev('action.args', { block: 'tB', fn: 'run', args: { tab: 't1', command: 'make' }
 ev('call', { id: 'tB', fn: 'run', args: {}, label: 'run: make', live: 'run → t1' });
 ev('approval', { id: 'tB', state: 'waiting' });
 assert.equal(L.parts(g).line, 'Waiting for you · run → t1');
-assert.deepEqual(L.parts(g).acts, [{ ok: true, state: 'waiting', label: 'run: make', fn: 'run' }]);
+assert.deepEqual(L.parts(g).acts, [{ ok: true, state: 'waiting', label: 'run: make', fn: 'run', outcome: '', summary: '', act: null }]);
 ev('approval', { id: 'tB', state: 'denied' });
-ev('call.end', { id: 'tB', fn: 'run', ok: false });
-assert.deepEqual(L.parts(g).acts.map((a) => [a.ok, a.state]), [[false, 'refused']], 'a refused action stays refused');
+ev('call.end', { id: 'tB', fn: 'run', ok: false, outcome: 'failed', summary: 'error: refused by the user. Nothing was typed.' });
+assert.deepEqual(L.parts(g).acts.map((a) => [a.ok, a.state, a.outcome, a.summary]), [[false, 'refused', 'failed', 'error: refused by the user. Nothing was typed.']],
+  'a refused action stays refused, and keeps why');
+ev('call', { id: 'tW', fn: 'wait', act: { fn: 'wait', args: { until: 'NEVER', seconds: 5 } } });
+ev('call.end', { id: 'tW', fn: 'wait', ok: true, outcome: 'timeout', summary: 'timeout: the text did not appear in 5 s. ' + 's'.repeat(400) });
+const w = L.parts(g).acts[1];
+assert.deepEqual([w.ok, w.state, w.outcome, w.summary.length, w.act.args.seconds], [true, 'timeout', 'timeout', 200, 5],
+  'a wait that timed out is neither ok nor failed, its result cut as calls.jsonl keeps it (it never rewrites when the goal ends)');
+ev('call', { id: 'tO', fn: 'box_state' });
+ev('call.end', { id: 'tO', fn: 'box_state', ok: false });
+assert.equal(L.parts(g).acts[2].outcome, 'failed', 'an older server sends only ok');
 assert.equal(L.line(g, 'run → t1'), 'Thinking…', 'after a call ended, the model is at work: not the old label of the snapshot');
 ev('action.start', { block: 'tC', fn: 'done' });
 ev('reply.delta', { block: 'tC', text: 'x'.repeat(1000) });
@@ -212,48 +221,6 @@ assert.deepEqual([p.notes, p.reply], [[], { text: 'Merged g07, checks green', st
 """ % json.dumps(os.path.join(WEB, "public", "sysoplive.js"))
         p = subprocess.run(["node", "-e", js], capture_output=True, text=True, timeout=30)
         self.assertEqual(p.returncode, 0, p.stderr)
-
-    def test_bbs_afterglow_spans_and_styles(self):
-        if not shutil.which("node"):
-            self.skipTest("node is not installed")
-        js = r"""
-const assert = require('node:assert/strict');
-const fs = require('fs'), vm = require('vm');
-const ctx = { module: { exports: {} } };
-vm.runInNewContext(fs.readFileSync(%s, 'utf8'), ctx);
-const L = ctx.module.exports;
-const plain = (x) => JSON.parse(JSON.stringify(x));
-// Replay skips glow so existing text does not flash on reconnect
-let e = L.glowStep(null, 20, 1000, 560, true);
-assert.equal(e.len, 20);
-assert.deepEqual(plain(e.spans), []);
-// Incremental reveals record spans and prune expired ones
-e = L.glowStep(e, 26, 1100, 560, false);
-e = L.glowStep(e, 31, 1300, 560, false);
-assert.deepEqual(plain(e.spans), [
-  { from: 20, to: 26, at: 1100 },
-  { from: 26, to: 31, at: 1300 },
-]);
-// Markdown closing syntax can shrink rendered text: clamp spans safely
-e = L.glowStep(e, 28, 1350, 560, false);
-assert.equal(e.len, 28);
-assert.deepEqual(plain(e.spans), [
-  { from: 20, to: 26, at: 1100 },
-  { from: 26, to: 28, at: 1300 },
-]);
-// Once past decay duration, older spans expire
-e = L.glowStep(e, 28, 1700, 560, false);
-assert.deepEqual(plain(e.spans), [{ from: 26, to: 28, at: 1300 }]);
-e = L.glowStep(e, 28, 1900, 560, false);
-assert.deepEqual(plain(e.spans), []);
-""" % json.dumps(os.path.join(WEB, "public", "sysoplive.js"))
-        p = subprocess.run(["node", "-e", js], capture_output=True, text=True, timeout=30)
-        self.assertEqual(p.returncode, 0, p.stderr)
-        with open(os.path.join(WEB, "public", "app.css")) as f:
-            css = f.read()
-        self.assertIn("@keyframes bbs-afterglow", css)
-        self.assertIn(".bbs-glow", css)
-        self.assertIn("prefers-reduced-motion: reduce", css)
 
 
 class Gateway(unittest.TestCase):
