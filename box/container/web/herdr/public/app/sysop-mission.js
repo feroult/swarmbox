@@ -239,7 +239,19 @@ function endedEvent(a, events) {
 }
 function endedWhy(a, events) {
   const ev = endedEvent(a, events);
-  return ev ? autoWhy(ev.why_code, a.runs) : '';
+  return ev ? autoWhy(ev.why_code, runsMade(a)) : '';
+}
+// runsMade(x) -> the runs an automation (or its event) made, as the user counts them (G82): with a run limit, the ones that count toward it
+// (a run the host or the brain failed is made again and does not); without one, the runs that did not fail. A record kept before the
+// counts were kept has its fired runs.
+export function runsMade(x) {
+  const v = x.max_runs ? x.counted : x.ok_runs;
+  return Number(v === undefined || v === null ? x.runs : v) || 0;
+}
+// failedWord(x) -> "2 failed" when runs of it failed (whatever the reason), else ''
+export function failedWord(x) {
+  const n = Number(x.failed_runs) || 0;
+  return n ? t('sysop.runs_failed_n', { n }) : '';
 }
 // shortDay(ms) -> a day in a few letters of the page's language: "Dec 14", "14 dez." (no "de"); its spaces never break the line
 export function shortDay(ms) {
@@ -251,20 +263,24 @@ export function shortDay(ms) {
 function ends(ms) {
   return new Date(ms).toDateString() === new Date().toDateString() ? fmtClock(ms) : shortDay(ms);
 }
-// limitWord(a) -> a schedule's run limit, in place of its end date: "run 4 of 6" ("stops after 6 runs" before its first run); '' without
-// a limit (a one-time `at` has a limit of one, said by its cadence)
+// limitWord(a) -> a schedule's run limit, in place of its end date: "4 of 6 runs", the runs that ended and count toward it, whatever runs
+// now ("stops after 6 runs" before its first run ended), and "1 failed" held to it when runs failed (G82); '' without a limit (a one-time
+// `at` has a limit of one, said by its cadence)
 export function limitWord(a) {
   const max = Number(a.max_runs) || 0;
   if (!max || a.at) return '';
-  const n = Number(a.runs) || 0;
-  return n ? t('sysop.now_run_of', { n, max }) : t('sysop.now_limit', { n: max });
+  const n = runsMade(a);
+  const failed = failedWord(a);
+  return (n ? t('sysop.now_runs_of', { n, max }) : t('sysop.now_limit', { n: max })) + (failed ? GLUE + failed : '');
 }
 // cadenceParts(a, events) -> the words of the line under a name, each kept whole on a line (only the cadence itself may wrap)
 function cadenceParts(a, events) {
   if (a.state === 'ended' && !cancelledRecently(a)) {
     // its runs, unless why it ended already counts them ("after 12 runs")
-    return [(endedEvent(a, events) || {}).why_code === 'max_runs' ? '' : t('sysop.runs_count', { n: a.runs || 0 }),
-      a.ended ? t('sysop.now_ended_at', { time: fmtClock(a.ended) }) : '', endedWhy(a, events)];
+    // and how many failed, beside the count: "ended 11:32 · after 6 runs · 2 failed", "4 runs · 1 failed · ended 11:32 · expired" (G82)
+    const byLimit = (endedEvent(a, events) || {}).why_code === 'max_runs';
+    return [byLimit ? '' : t('sysop.runs_count', { n: runsMade(a) }), byLimit ? '' : failedWord(a),
+      a.ended ? t('sysop.now_ended_at', { time: fmtClock(a.ended) }) : '', endedWhy(a, events), byLimit ? failedWord(a) : ''];
   }
   const limit = a.state !== 'ended' ? limitWord(a) : '';
   return [cadence(a), a.state === 'paused' ? pausedWord(a) : '',

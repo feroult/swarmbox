@@ -35,9 +35,14 @@ creates one), the CLI and the Web Studio (you pause, resume or cancel one), the 
  "created": t, "goal": "the goal that created it", "source": "its source",
  "cron": "*/10 * * * *" | "every": 600 | "at": t,                       (schedule)
  "tab": "t8y", "label": "2:api", "when": "blocked" | "idle" | "working" | "done" | "text" | "gone", "text": "regex", "cooldown": 300,   (trigger)
- "expires": t, "max_runs": n | 0, "runs": n, "last": t, "next": t,
- "history": [{"run": 4, "goal": "a3-s-...", "t": t, "state": "done" | "failed" | "stopped", "quiet": true | false, "summary": "one line"}]}
+ "expires": t, "max_runs": n | 0, "runs": n, "counted": n, "ok_runs": n, "failed_runs": n, "last": t, "next": t,
+ "history": [{"run": 4, "goal": "a3-s-...", "t": t, "state": "done" | "failed" | "stopped" | "lost", "quiet": true | false, "summary": "one line",
+              "error_code": "brain_quota"}]}
 ```
+
+`runs` counts the runs that fired (the next run's number). The others are counted when a run's goal ends (`automations.record_run`):
+`ok_runs`, the runs that did not fail; `failed_runs`, the ones that failed or were lost, whatever the reason; and `counted`, the ones
+that count toward `max_runs`. A record kept before these counts has `counted` and `ok_runs` equal to its `runs`.
 
 `history` holds the outcome of the last 50 runs (each summary cut to 200 characters), written by the service when a run's goal ends. What a
 run found is read there, not only in the chat: the `list` action of the tools and `swarmbox-sysop automations` add `last: run 4 quiet: ...`
@@ -118,6 +123,19 @@ line; a run with news (or one that failed) has its reply under it, as any Sysop 
 one line, `12 runs, nothing new · last 14:32`, which opens to each run's number, time and one line.
 
 An automation whose time passed, whose runs are done or whose tab is gone (a trigger) ends with the reason.
+
+**2.5 A run limit counts the runs the user got.** `max_runs` counts `counted`, not the runs that fired. A run that failed for a reason of the
+host or the brain does not count: lost in a restart (`lost`, `lost_run`), the service stopping, an internal error, a full disk or queue,
+any `brain_*` code (quota, login, overload, timeout, the breaker's `brain_paused_*`) and `incomplete` (a turn with no accepted `done`). So
+"stop after 6 runs" with one run lost and one out of quota fires 8 times and gives the user 6. A run that failed in its own work (no code, or
+another one) counts. The limit is reached when the 6th run that counts ends, not when it fires: `expire()` ends the automation at the next
+turn of the timers (`done: 6 runs`), and the history keeps all 8. Every automation still ends at `expires`, so a schedule whose runs always
+fail does not run for ever. When runs were made again, the frame says which of the limit a run is: `run 8, the 6th of 6 that count`.
+The automation's system events carry the counts (`event_fields`: `ok_runs`, `failed_runs`, `counted`).
+
+The Web Studio words them (sysop-mission.js `runsMade`, `limitWord`): a live schedule with a limit reads `3 of 6 runs`, the runs that
+ended and count, whatever runs now (`stops after 6 runs` before the first ended), and `1 failed` beside it; an ended one reads
+`ended 11:32 · after 6 runs · 2 failed` in Now and `6 runs · 2 failed` in Events. Without a limit the count is the runs that did not fail.
 
 **A brain that cannot work pauses them (the brain breaker, service.py `brain_breaker`).** A brain that is logged out or out of quota fails
 every run the same way, so a 1-minute loop would leave a failed turn every minute. The service counts the goals, of any source, that fail in a

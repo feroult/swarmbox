@@ -905,6 +905,11 @@ export function readAutomations(stateSysop, nowSec = Date.now() / 1000, endedFor
       about: String(x.about || '').slice(0, 160),
       asked: String(x.asked || '').slice(0, 300),
       runs: Number(x.runs || 0),
+      // the runs the user got, the ones that failed, and the ones that count toward max_runs (automations.record_run, G82); a record
+      // kept before them counts every run it fired
+      ok_runs: runTally(x.ok_runs, x.runs),
+      failed_runs: runTally(x.failed_runs, 0),
+      counted: runTally(x.counted, x.runs),
       next: Number(x.next || 0) * 1000,
       last: Number(x.last || 0) * 1000,
       expires: Number(x.expires || 0) * 1000,
@@ -931,6 +936,12 @@ export function readAutomations(stateSysop, nowSec = Date.now() / 1000, endedFor
   }
   const rank = { active: 0, paused: 1, ended: 2 };
   return out.sort((a, b) => rank[a.state] - rank[b.state] || b.ended - a.ended || a.id.localeCompare(b.id)).slice(0, 30);
+}
+
+// runTally(v, dflt) -> a count of runs, a whole number from 0; `dflt` when the record has none (kept before it was counted)
+function runTally(v, dflt) {
+  const n = Number(v === undefined || v === null ? dflt : v);
+  return Number.isFinite(n) && n > 0 ? Math.floor(n) : 0;
 }
 
 // One line of system_events.jsonl (what the sysop did by itself: renames, repository digests, notifications, automation runs), as
@@ -997,6 +1008,9 @@ export function systemEventRow(ev) {
     cron: typeof ev.cron === 'string' ? ev.cron.slice(0, 80) : '',
     at: Number(ev.at) > 0 ? Number(ev.at) * 1000 : 0,
     runs: Number(ev.runs) > 0 ? Math.floor(Number(ev.runs)) : 0,
+    ok_runs: runTally(ev.ok_runs, ev.runs),
+    failed_runs: runTally(ev.failed_runs, 0),
+    counted: runTally(ev.counted, ev.runs),
     max_runs: Number(ev.max_runs) > 0 ? Math.floor(Number(ev.max_runs)) : 0,
     expires: Number(ev.expires) > 0 ? Number(ev.expires) * 1000 : 0,
     when: typeof ev.when === 'string' ? ev.when.slice(0, 20) : '',
