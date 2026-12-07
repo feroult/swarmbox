@@ -80,7 +80,10 @@ Events tab says so).
 come back. Every 30 s, and at its end, the service writes its last sign of life to `<state>/sysop/alive.json`; the next start reads it to
 tell how long it was down. A schedule that was due while the sysop was down fires **once** after the grace, never once per missed time
 (its next time is then in the future), and its reason says it is late: `late: due 00:24, the sysop was down 2 min` (in the frame and in
-`run_fields`, with `late: true`). An `at` overdue by more than an hour does not run: it ends with `missed: due 09:00, the sysop was down
+`run_fields`, with `late: true`). A run that fires late (held by the grace or by a restart) starts an `every` schedule's times again from
+itself, and a cron line skips a time less than half its period away, so the next run is never seconds after it. A schedule's run that
+was still queued when the sysop died is not queued again: it is a `lost` line in the history, and the schedule fires once after the grace,
+said late, instead (the two would be one schedule running twice). An `at` overdue by more than an hour does not run: it ends with `missed: due 09:00, the sysop was down
 5 h` (why code `missed`) and one `ended` row in Events.
 
 The frame is for the brain. The run is also data on the goal (`state.json`, the `state` event of `running` in its events and the `goal` line
