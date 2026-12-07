@@ -431,13 +431,16 @@ export class HerdrClient extends EventEmitter {
       const t = this.terminals.get(addr);
       if (t) {
         if (type === 'status') {
+          const prevState = t.status && t.status.state;
           if (data && typeof data === 'object' && Object.prototype.hasOwnProperty.call(data, 'status')) {
             t.status = effectiveStatus(data.status);
           } else {
             t.status = effectiveStatus(data ?? null);
           }
+          // status_ms is when the state changed, as herdr-core keeps it (it reports every OSC 7501, a repeat or a new progress too): the
+          // stuck detector goes by the status fingerprint (agents.mjs statusSeen), not by this
+          if ((prevState || null) !== ((t.status && t.status.state) || null)) t.status_ms = Date.now();
           t.reported = Boolean(t.status);
-          t.status_ms = Date.now();
         } else if (type === 'title') {
           t.title = typeof data === 'string' ? data : (data?.title ?? t.title);
         } else if (type === 'turn') {
