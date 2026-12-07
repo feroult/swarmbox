@@ -72,8 +72,10 @@ console.log(JSON.stringify(out));
 """)
         en, pt = got["en-US"], got["pt-BR"]
         self.assertEqual((en["gids"], pt["gids"]), (["e1", "u0"], ["p1", "u0"]))
-        self.assertRegex(en["lines"][0], r"^TEST LOOP·runs 1–3 failed·brain out of quota until [^·]*\d\d:\d\d[^·]*·timers paused▸$")
-        self.assertRegex(pt["lines"][0], r"^TEST LOOP·execuções 1–3 falharam·cérebro sem cota até [^·]*\d\d:\d\d·timers pausados▸$")
+        self.assertEqual((en["lines"][0], pt["lines"][0]), ("TEST LOOP·runs 1–3 failed·timers paused▸", "TEST LOOP·execuções 1–3 falharam·timers pausados▸"))
+        self.assertRegex(en["visible"], r"The Sysop's brain is out of quota until [^,]*\d\d:\d\d[^,]*, so the timers are paused\.")
+        self.assertRegex(pt["visible"], r"O cérebro do Sysop está sem cota até [^,]*\d\d:\d\d, então os timers estão pausados\.")
+        self.assertEqual((en["visible"].count("out of quota"), pt["visible"].count("sem cota")), (1, 1))     # said once, not per run
         self.assertIn("The Sysop's brain is overloaded right now.", en["visible"])
         self.assertIn("O cérebro do Sysop está sobrecarregado agora.", pt["visible"])
         for g in (en, pt):
