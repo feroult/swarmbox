@@ -413,6 +413,59 @@ class StudioInTheBrowser(unittest.TestCase):
             self.assertEqual(page.eval("[document.getElementById('app').scrollTop, document.scrollingElement.scrollTop]"), [0, 0])
             self.assert_no_errors(page)
 
+    # a list made short enough to scroll (two tabs or a few commands would fit): its selected row inside it, the page where it was
+    IN_VIEW = """((r, list) => { const l = document.querySelector(list); if (!l || !r) return null;
+      const a = l.getBoundingClientRect(), b = r.getBoundingClientRect();
+      return { inside: b.top >= a.top - 1 && b.bottom <= a.bottom + 1, scrolled: l.scrollTop > 0,
+        page: [document.getElementById('app').scrollTop, document.scrollingElement.scrollTop] }; })(%s, %s)"""
+    ROWS = "[...document.querySelectorAll('#sessions-sheet-body [data-row-for]')]"
+
+    def short(self, page, sel, px):
+        page.eval("(() => { const l = document.querySelector(%s); l.style.maxHeight = l.style.height = '%dpx'; l.style.flex = 'none';"
+                  " return true; })()" % (js(sel), px))
+
+    def test_phone_the_keys_bring_the_last_tab_into_the_sheet_and_never_scroll_the_page(self):
+        # G70: the tab list's ↑↓/Home/End used scrollIntoView, which also scrolls #app and the page (the black band of G67)
+        page = self.open((360, 780, True))
+        with self.step(page, "sheet"):
+            page.wait_for("document.getElementById('app').dataset.mobileSessions === '1'"
+                          " || (document.getElementById('btn-mobile-switcher').click(), false)", 5, "the Sessions sheet opening")
+            self.wait_tabs(page, "sessions-sheet-body")
+            self.short(page, "#sessions-sheet-body", 72)
+            # without G67's overflow: clip on #app (its second guard), as a browser that ignored it: the keys alone must not scroll it
+            page.eval("document.getElementById('app').style.overflow = 'auto', true")
+            page.eval("document.querySelector('#sessions-sheet-body [data-row-for]').focus(), true")
+            page.key("End")
+            page.wait_for("document.activeElement === %s.pop()" % self.ROWS, 5, "End moving to the last tab")
+            got = page.eval(self.IN_VIEW % ("document.activeElement", js("#sessions-sheet-body")))
+            self.assertEqual(got, {"inside": True, "scrolled": True, "page": [0, 0]})
+            page.key("Home")
+            page.wait_for("document.activeElement === %s[0]" % self.ROWS, 5, "Home moving to the first tab")
+            got = page.eval(self.IN_VIEW % ("document.activeElement", js("#sessions-sheet-body")))
+            self.assertEqual((got["inside"], got["page"]), (True, [0, 0]))
+            self.assert_no_errors(page)
+
+    def test_desk_the_palette_and_the_new_agent_list_keep_the_selection_in_view(self):
+        page = self.open(DESK)
+        with self.step(page, "palette"):
+            self.blur(page)
+            page.key("k", "ctrl")
+            page.wait_for("document.activeElement?.classList.contains('cmdk-input')", 5, "Ctrl+K opening the command palette")
+            self.short(page, ".cmdk-list", 80)
+            page.key("ArrowUp")  # from the first row to the last
+            got = page.eval(self.IN_VIEW % ("document.querySelector('.cmdk-list .cmdk-row.is-sel')", js(".cmdk-list")))
+            self.assertEqual(got, {"inside": True, "scrolled": True, "page": [0, 0]})
+            page.key("Escape")
+        with self.step(page, "new-agent"):
+            page.eval("document.getElementById('btn-new-agent').click(), true")
+            page.wait_for("document.activeElement?.classList.contains('nag-input')"
+                          " && document.querySelectorAll('.nag-list .nag-row').length > 1", 5, "the New agent search, with its rows")
+            self.short(page, ".nag-list", 40)
+            page.key("ArrowUp")
+            got = page.eval(self.IN_VIEW % ("document.querySelector('.nag-list .nag-row.is-sel')", js(".nag-list")))
+            self.assertEqual(got, {"inside": True, "scrolled": True, "page": [0, 0]})
+            page.key("Escape")
+            self.assert_no_errors(page)
 
     def test_on_a_phone_a_schedules_row_keeps_its_range_and_count_whole_and_the_reply_gives_way(self):
         # G58: the sysop sheet open at 360 px in pt-BR, a long-named schedule's rows drawn from a snapshot (the stack's fake sysop is down)
