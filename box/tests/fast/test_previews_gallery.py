@@ -42,7 +42,8 @@ fs.writeFileSync(registry, JSON.stringify({ domains: ['example.com'],
 if (mode === 'list') {
   const { createPreviewsGallery } = await import(`${web}/previews-gallery.mjs`);
   const out = await createPreviewsGallery({ registryFile: registry }).list({ webPort: 7681 });
-  console.log(JSON.stringify({ ports, out }));
+  // process.exit right after a write to a pipe drops what the pipe has not taken yet (a list longer than 8 KB, on a busy box).
+  await new Promise((r) => process.stdout.write(JSON.stringify({ ports, out }) + '\n', r));
   process.exit(0);
 }
 const { EventEmitter } = await import('node:events');

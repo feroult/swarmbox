@@ -97,6 +97,16 @@ one line, `12 runs, nothing new · last 14:32`, which opens to each run's number
 
 An automation whose time passed, whose runs are done or whose tab is gone (a trigger) ends with the reason.
 
+**A brain that cannot work pauses them (the brain breaker, service.py `brain_breaker`).** A brain that is logged out or out of quota fails
+every run the same way, so a 1-minute loop would leave a failed turn every minute. The service counts the goals, of any source, that fail in a
+row with one brain error class (`brain.error_class`: `login`, the "not logged in" failure; `quota`, a usage, rate or credit limit). At the 3rd,
+every active automation pauses with `paused_by: "brain"` and `why: "brain: not logged in"` (or `"brain: out of quota"`), and the user is told
+once: one `notify` (warn), one `automation` system event of phase `paused` (`ids` lists them), and the reply of that 3rd goal, whose
+`error_code` is `brain_paused_login` or `brain_paused_quota` (the Studio translates it). A failure of another kind, or a stop, leaves the
+count as it is. The next goal that succeeds (typed, most likely) ends the count and resumes what the breaker paused, with one `resumed`
+system event; an automation a person or the sysop paused stays paused, and a pause or resume by hand drops the breaker's mark. The mark is
+in automations.json, so a restart of the sysop still resumes them on the next success.
+
 ## 3. `notify`
 
 `notify(text, level=info | warn | urgent)`: written to the Events of the panel (`system_events.jsonl`, kind `notify`), shown as a toast in

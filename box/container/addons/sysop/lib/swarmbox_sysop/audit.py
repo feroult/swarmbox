@@ -7,7 +7,7 @@ answered), say, brain (the end of the brain: exit code, turns, cost), lost (a go
 The file is opened with O_APPEND and each line is ONE write, so the service and the MCP server of a goal (two processes) never mix lines.
 Long strings are cut (MAX_STRING) so a screen cannot make the file grow without bound; the cut says how long the text was.
 
-THE LIMIT. Nothing here ever rewrites or truncates a file. Past MAX_FILE (8 MiB) the file is renamed to events.jsonl.1, the older ones move up
+THE LIMIT. Nothing here ever rewrites a line (the one cut is of the NULs a crash left at the end, ipc.repair_tail). Past MAX_FILE (8 MiB) the file is renamed to events.jsonl.1, the older ones move up
 (.1 to .2 and so on) and a new one starts; only KEEP (3) old files are kept, the oldest is deleted. So the audit never takes more than
 (KEEP + 1) * MAX_FILE = 32 MiB of the workspace, the last 24 to 32 MiB of events (some 20 000 goals). Two processes write (the service and the MCP
 server of a goal), so the rotation holds a lock (events.jsonl.lock, an flock: the kernel drops it however the process dies) and looks at the size again
@@ -22,6 +22,8 @@ import json
 import os
 import sys
 import time
+
+from . import ipc
 
 MAX_STRING = 2000
 MAX_FILE = 8 << 20        # events.jsonl is renamed to events.jsonl.1 past this
@@ -128,6 +130,7 @@ class Audit:
                 rotate(self.path)
             except OSError:
                 pass                                  # a rotation that fails is tried at the next line; the line itself still goes in
+        ipc.repair_once(self.path)                  # a crash may have left NULs and no newline at the end: the line must start on its own
         fd = os.open(self.path, os.O_WRONLY | os.O_APPEND | os.O_CREAT | os.O_NOFOLLOW | os.O_CLOEXEC, 0o600)
         try:
             if os.fstat(fd).st_mode & 0o077:
@@ -163,7 +166,7 @@ def read(path):
         with open(path, encoding="utf-8", errors="replace") as f:
             for line in f:
                 try:
-                    out.append(json.loads(line))
+                    out.append(json.loads(ipc.clean_line(line)))
                 except ValueError:
                     pass
     except FileNotFoundError:
