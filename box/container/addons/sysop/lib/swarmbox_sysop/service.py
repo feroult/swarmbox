@@ -681,8 +681,10 @@ class Service:
                 slot = self._get_or_create_slot(sid)
                 with slot.cond:
                     cur = slot.current
+                    # queued timer runs do not hold a typed message back (it goes ahead of them below); a queued message of the user does
                     if (cur is not None and cur.state in ("running", "waiting_approval") and source in INTERACTIVE
-                            and (cur.source in INTERACTIVE or cur.source in AUTO_SOURCES) and not slot.queue):
+                            and (cur.source in INTERACTIVE or cur.source in AUTO_SOURCES)
+                            and all(g.source in AUTO_SOURCES for g in slot.queue)):
                         steer_into = cur.id
                     elif len(slot.queue) >= self.cfg.max_goals:
                         reason = "the queue is full (%d goals wait): this goal was dropped" % self.cfg.max_goals
@@ -717,8 +719,9 @@ class Service:
                 except OSError as e:
                     self.log("goal %s: cannot pass it to the running goal (%s): it waits for its turn" % (gid, e))
                     steer_into = None
-            if not steer_into:
-                slot.queue.append(goal)       # the queue was not full (the check above; only this thread and enqueue_auto, under _admit, add)
+            if not steer_into:                # the queue was not full (the check above; only this thread and enqueue_auto, under _admit, add)
+                # someone waits for this goal and nobody for a timer run: it goes ahead of queued runs, behind the other goals, in order
+                slot.queue.insert(1 + max((i for i, g in enumerate(slot.queue) if g.source not in AUTO_SOURCES), default=-1), goal)
             slot.cond.notify_all()
         self.status()
 

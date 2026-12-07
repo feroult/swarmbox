@@ -66,14 +66,15 @@ class Rules(unittest.TestCase):
         with self.assertRaises(A.AutomationError):
             A.new_schedule(self.d, self.now, "one too many", every="1h")
 
-    def test_an_automation_has_a_short_name_given_or_from_the_first_words_of_its_prompt(self):
+    def test_an_automation_has_the_short_name_given_or_its_cadence_never_the_prompt_s_words(self):
         x = A.new_schedule(self.d, self.now, "Look at box_state, check the tabs alpha and beta, be quiet", every="1m")
-        self.assertEqual(x["name"], "Look at box_state")
+        self.assertEqual(x["name"], "Schedule every 1 min")
+        self.assertEqual(A.new_trigger(self.d, self.now, "check t2", "t2", "2:claude", "idle")["name"], "Trigger when 2:claude becomes idle")
         y = A.new_trigger(self.d, self.now, "check t2", "t2", "2:claude", "idle", name=' TEST ["LOOP"] ')
         self.assertEqual(y["name"], "TEST LOOP")
         self.assertIn('"TEST LOOP"', A.describe(y))
         run = A.run_fields(x, "", self.now)
-        self.assertEqual((run["automation_name"], run["run"], run["every"], run["until"]), ("Look at box_state", 1, 60.0, x["expires"]))
+        self.assertEqual((run["automation_name"], run["run"], run["every"], run["until"]), ("Schedule every 1 min", 1, 60.0, x["expires"]))
 
     def test_runs_move_the_next_time_and_what_is_over_ends(self):
         every = A.new_schedule(self.d, self.now, "p", every="10m", max_runs=2)

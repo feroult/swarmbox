@@ -49,9 +49,10 @@ MAX_SAY = 800
 SUMMARY_MAX = 200      # the start of a call's result the panel shows under its step (the same live and after the goal: it never rewrites)
 DONE_MAX = 8000        # rich Markdown reply or structured multi-tab summary; longer is refused once to summarize cleanly
 MAX_LINES = 500
-# the sources a person types or speaks in (service.py steers by them). Only a goal of one of them may change the user's view (tab focus):
-# a schedule, a trigger or a script never moves it.
+# the sources a person types or speaks in (service.py steers by them). Only a goal a person typed may change the user's view (tab focus):
+# a schedule, a trigger, a script or another agent never moves it.
 INTERACTIVE = ("web", "panel", "cockpit", "voice", "ui", "agent")
+MAY_FOCUS = tuple(s for s in INTERACTIVE if s != "agent")
 FREE = ("say", "done", "answer")    # free calls: no step of the budget
 QUIET_SUMMARY = 160    # a quiet run ends with one short line: a longer or multi-line summary is news
 
@@ -336,7 +337,7 @@ class Server:
                           "cron": ("string", "five-field cron line"), "every": ("string", "an interval: 90s, 10m, 2h, 1d"),
                           "at": ("string", "once: 14:10, 2026-11-27 14:10 or in 20m"), "expires": ("string", "when it ends by itself: 1h, 7d (default 7d)"),
                           "max_runs": ("integer", "how many runs at most (0: until it expires)"), "id": ("string", "for cancel, pause, resume: the automation id"),
-                          "name": ("string", "for create: a short name for the user, 2 to 4 words in the box language (default: the prompt's first words)")}),
+                          "name": ("string", "for create: always give one: a short title for the user, 2 to 4 words in the box language, saying what it watches (\"Test loop\", \"CI watch\"), never the prompt's first words (without it: \"Schedule every 1 min\")")}),
             "trigger": (self.t_trigger, "Run a goal of yours when a tab changes, watched by the host: when the tab becomes blocked, idle, working or done "
                                         "(the state it reports), when a text (regex) appears on its screen, or when the tab goes away. It fires on the change, at "
                                         "most once per cooldown (default 5m). action create: tab, when, prompt (text for when=text), cooldown, expires (default 1d), "
@@ -346,7 +347,7 @@ class Server:
                          "prompt": ("string", "for create: the goal to run when it fires"), "cooldown": ("string", "least time between two runs (default 5m)"),
                          "expires": ("string", "when it ends by itself (default 1d, at most 30d)"), "max_runs": ("integer", "how many runs at most (0: no limit)"),
                          "id": ("string", "for cancel, pause, resume: the automation id"),
-                         "name": ("string", "for create: a short name for the user, 2 to 4 words in the box language (default: the prompt's first words)")}),
+                         "name": ("string", "for create: always give one: a short title for the user, 2 to 4 words in the box language, saying what it watches (\"Test loop\", \"CI watch\"), never the prompt's first words (without it: \"Schedule every 1 min\")")}),
             "notify": (self.t_notify, "Send the user a notification that reaches them even when they are not looking at the panel (the Web Studio's toast and the "
                                       "browser's notification). For news worth an interruption: something finished, failed, or needs them.",
                        {"text": ("string!", "the message, one or two short sentences in the language of the box"), "level": ("string", "info (default) | warn | urgent")}),
@@ -665,7 +666,7 @@ class Server:
             raise ToolError("error: bad arguments: action must be open, focus, rename, close, or wake")
 
         if action == "focus":
-            if self.ctx.source not in INTERACTIVE:
+            if self.ctx.source not in MAY_FOCUS:
                 raise ToolError("error: focus_refused: only the user changes the tab they look at, and this goal was not typed by the user "
                                 "(source %s). Open or use the tab without focusing it, and name it in your reply." % self.ctx.source)
             tab = self.resolve(self.arg(args, "tab", "string", True))
