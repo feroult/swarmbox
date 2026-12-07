@@ -84,6 +84,19 @@ enum GoalErrorCode {
   brainLogin,
   @JsonValue('brain_quota')
   brainQuota,
+
+  /// 1.17: the sysop's model was overloaded, ran out of time, stopped, or failed another way.
+  @JsonValue('brain_overloaded')
+  brainOverloaded,
+  @JsonValue('brain_timeout')
+  brainTimeout,
+  @JsonValue('brain_exit')
+  brainExit,
+  @JsonValue('brain_error')
+  brainError,
+
+  /// 1.17: the turn ended without its final reply: it did not finish.
+  incomplete,
   unknown,
 }
 
@@ -287,11 +300,18 @@ enum AutomationKind { schedule, trigger, unknown }
 /// A sysop automation's lifecycle state (automation-list.schema.json `state`, 1.14).
 enum AutomationState { active, paused, ended, unknown }
 
+/// Who paused a sysop automation (automation-list.schema.json `paused_by`, 1.17): `brain` when its model was out of quota
+/// or logged out (it resumes by itself).
+enum AutomationPausedBy { user, sysop, phone, brain, unknown }
+
 /// An action on a sysop automation (automation-action-request.schema.json `action`, 1.14).
 enum AutomationAction {
   pause,
   resume,
   cancel,
+
+  /// 1.17: undoes a cancel within 10 minutes.
+  restore,
   unknown;
 
   /// Permanently removes the schedule or trigger, so the person confirms it.

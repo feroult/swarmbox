@@ -157,6 +157,12 @@ void main() {
       );
     });
 
+    test('goal.ended of a quota failure keeps when the quota comes back (1.17)', () {
+      final ended = _box.apply(_event('goal.ended', {..._data('33-goal.ended-quota-until.json'), 'goal_id': 'g42'}));
+      final g = ended.sysop!.goals.single;
+      expect((g.errorCode, g.errorUntil), (GoalErrorCode.brainQuota, DateTime.utc(2026, 12, 7, 14)));
+    });
+
     test('goal.step replaces a step where it is, or adds it at the end', () {
       final done = {..._data('08-goal.step.json'), 'state': 'ok', 'label': 'run shop-api · installed'};
       final after = _box.apply(_event('goal.step', done));

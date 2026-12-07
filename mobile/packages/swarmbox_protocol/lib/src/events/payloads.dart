@@ -103,6 +103,9 @@ abstract class GoalEnded with _$GoalEnded {
 
     /// 1.16: why it failed (Goal.errorCode); absent unless it failed with a code.
     @JsonKey(includeIfNull: false, unknownEnumValue: GoalErrorCode.unknown) GoalErrorCode? errorCode,
+
+    /// 1.17: when the model has quota again (Goal.errorUntil); beside brainQuota only.
+    @JsonKey(includeIfNull: false) @NullableTimestampConverter() DateTime? errorUntil,
   }) = _GoalEnded;
 
   factory GoalEnded.fromJson(Map<String, Object?> json) => _$GoalEndedFromJson(json);
