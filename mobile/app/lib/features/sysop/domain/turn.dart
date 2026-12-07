@@ -6,6 +6,10 @@ enum GoalOrigin { voice, typed, studio, cockpit, cli, agent, schedule, trigger, 
 /// Where a goal is: waiting in the queue, running, held for you (an approval or a question), or ended.
 enum GoalPhase { queued, running, waiting, done, failed, stopped, unknown }
 
+/// Why a goal failed (m-v1 1.16), for the screens to say in the person's language; [other] for a failure with no code
+/// (its reply says why) or a code this app does not know.
+enum GoalFailure { lost, queueFull, serviceStopped, diskFull, internal, brainLogin, brainQuota, other }
+
 /// The state of one action of the sysop: ✓, ●, ✕.
 enum StepMark { done, live, failed }
 
@@ -68,9 +72,12 @@ final class Turn {
     this.reply,
     this.held,
     this.question,
+    this.automationId,
     this.automationName,
     this.automationRun,
     this.quiet = false,
+    this.late = false,
+    this.failure,
   });
 
   final String goalId;
@@ -93,6 +100,9 @@ final class Turn {
   final HeldAction? held;
   final SysopQuestion? question;
 
+  /// A timer run: the schedule or trigger that started it.
+  final String? automationId;
+
   /// A timer run (1.15): its schedule's or trigger's name; null from an older box.
   final String? automationName;
 
@@ -101,6 +111,13 @@ final class Turn {
 
   /// A timer run that ended with nothing new: one folded line, never a message for you.
   final bool quiet;
+
+  /// A timer run (1.16) that ran late, once, after the sysop was down past its time.
+  final bool late;
+
+  /// Why a failed goal failed (1.16); null unless [phase] is failed. With a code the screens word it, and [reply] (the
+  /// box's own sentence, in English) is not shown; [GoalFailure.other] keeps [reply] as the reason.
+  final GoalFailure? failure;
 
   /// Started by a schedule or a trigger, not by someone's words: drawn as the sysop's run, never as your bubble.
   bool get isTimerRun => origin == GoalOrigin.schedule || origin == GoalOrigin.trigger;
