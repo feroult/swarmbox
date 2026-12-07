@@ -403,6 +403,8 @@ function buildGoalTurn(gdir, gid, goal, isCurrent) {
     reply,
     // the code of the failure the reply says (goal.error), which the panel translates: lost, queue_full, service_stopped, disk_full, internal
     error_code: replyIsError ? String(goal.error_code || '') : '',
+    // who ended a stopped goal: the user (Stop, Esc, the × of a queued goal), or the service going down with it
+    stopped_by: goal.state === 'stopped' ? (goal.error_code === 'service_stopped' ? 'service' : 'user') : '',
   };
 }
 
