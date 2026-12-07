@@ -102,8 +102,14 @@ function goalChanges(prev, next, prevNotesMap = {}, nextNotesMap = {}) {
       out.push({ type: 'goal.say', subject, data: { goal_id: g.goal_id, text: g.reply }, origin });
     }
     if (ended) {
-      // quiet (1.15): only on a timer run's end, as on its goal
-      const data = { goal_id: g.goal_id, state: g.state, reply: g.reply, ...(typeof g.quiet === 'boolean' ? { quiet: g.quiet } : {}) };
+      // quiet (1.15): only on a timer run's end, as on its goal; error_code (1.16): only on a failure with a code
+      const data = {
+        goal_id: g.goal_id,
+        state: g.state,
+        reply: g.reply,
+        ...(typeof g.quiet === 'boolean' ? { quiet: g.quiet } : {}),
+        ...(g.error_code ? { error_code: g.error_code } : {}),
+      };
       out.push({ type: 'goal.ended', subject, data, origin });
     }
   }

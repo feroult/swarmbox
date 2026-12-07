@@ -23,7 +23,12 @@ _Goal _$GoalFromJson(Map<String, dynamic> json) => $checkedCreate(
       createdAt: $checkedConvert('created_at', (v) => const TimestampConverter().fromJson(v as String)),
       endedAt: $checkedConvert('ended_at', (v) => const NullableTimestampConverter().fromJson(v as String?)),
       reply: $checkedConvert('reply', (v) => v as String?),
+      errorCode: $checkedConvert(
+        'error_code',
+        (v) => $enumDecodeNullable(_$GoalErrorCodeEnumMap, v, unknownValue: GoalErrorCode.unknown),
+      ),
       quiet: $checkedConvert('quiet', (v) => v as bool?),
+      late: $checkedConvert('late', (v) => v as bool?),
       steps: $checkedConvert(
         'steps',
         (v) => (v as List<dynamic>?)?.map((e) => Step.fromJson(e as Map<String, dynamic>)).toList() ?? const <Step>[],
@@ -40,6 +45,7 @@ _Goal _$GoalFromJson(Map<String, dynamic> json) => $checkedCreate(
     'automationRun': 'automation_run',
     'createdAt': 'created_at',
     'endedAt': 'ended_at',
+    'errorCode': 'error_code',
   },
 );
 
@@ -56,7 +62,9 @@ Map<String, dynamic> _$GoalToJson(_Goal instance) => <String, dynamic>{
   'created_at': const TimestampConverter().toJson(instance.createdAt),
   'ended_at': const NullableTimestampConverter().toJson(instance.endedAt),
   'reply': instance.reply,
+  'error_code': ?_$GoalErrorCodeEnumMap[instance.errorCode],
   'quiet': ?instance.quiet,
+  'late': ?instance.late,
   'steps': instance.steps.map((e) => e.toJson()).toList(),
 };
 
@@ -84,6 +92,17 @@ const _$GoalStateEnumMap = {
   GoalState.failed: 'failed',
   GoalState.stopped: 'stopped',
   GoalState.unknown: 'unknown',
+};
+
+const _$GoalErrorCodeEnumMap = {
+  GoalErrorCode.lost: 'lost',
+  GoalErrorCode.queueFull: 'queue_full',
+  GoalErrorCode.serviceStopped: 'service_stopped',
+  GoalErrorCode.diskFull: 'disk_full',
+  GoalErrorCode.internal: 'internal',
+  GoalErrorCode.brainLogin: 'brain_login',
+  GoalErrorCode.brainQuota: 'brain_quota',
+  GoalErrorCode.unknown: 'unknown',
 };
 
 _Step _$StepFromJson(Map<String, dynamic> json) => $checkedCreate('_Step', json, ($checkedConvert) {

@@ -121,8 +121,24 @@
         }
       ]
     },
+    "error_code": {
+      "description": "1.16: why a failed goal failed, as a stable code the app words in its own language (reply keeps the box's sentence): lost (the sysop restarted while it was in flight), queue_full, service_stopped, disk_full, internal, brain_login (the sysop's model is not logged in), brain_quota (its model is out of quota). Present only on a failed goal whose failure has a code, never null.",
+      "enum": [
+        "lost",
+        "queue_full",
+        "service_stopped",
+        "disk_full",
+        "internal",
+        "brain_login",
+        "brain_quota"
+      ]
+    },
     "quiet": {
       "description": "A timer run (1.15) that ended with nothing new: the sysop wrote one short line, not a message for the user. Present only on a goal with an automation_id, never null; false until it ends.",
+      "type": "boolean"
+    },
+    "late": {
+      "description": "A timer run (1.16) that ran late: its time passed while the sysop was down, and it ran once when the sysop came back. Present only on a goal with an automation_id, never null.",
       "type": "boolean"
     },
     "steps": {
@@ -133,34 +149,62 @@
       }
     }
   },
-  "$comment": "automation_name, automation_run and quiet belong to a timer run: a goal without an automation_id has none of them",
-  "if": {
-    "properties": {
-      "automation_id": {
-        "type": "null"
-      }
-    }
-  },
-  "then": {
-    "not": {
-      "anyOf": [
-        {
-          "required": [
-            "automation_name"
-          ]
-        },
-        {
-          "required": [
-            "automation_run"
-          ]
-        },
-        {
-          "required": [
-            "quiet"
+  "allOf": [
+    {
+      "$comment": "automation_name, automation_run, quiet and late belong to a timer run: a goal without an automation_id has none of them",
+      "if": {
+        "properties": {
+          "automation_id": {
+            "type": "null"
+          }
+        }
+      },
+      "then": {
+        "not": {
+          "anyOf": [
+            {
+              "required": [
+                "automation_name"
+              ]
+            },
+            {
+              "required": [
+                "automation_run"
+              ]
+            },
+            {
+              "required": [
+                "quiet"
+              ]
+            },
+            {
+              "required": [
+                "late"
+              ]
+            }
           ]
         }
-      ]
+      }
+    },
+    {
+      "$comment": "error_code belongs to a failed goal",
+      "if": {
+        "not": {
+          "properties": {
+            "state": {
+              "const": "failed"
+            }
+          }
+        }
+      },
+      "then": {
+        "not": {
+          "required": [
+            "error_code"
+          ]
+        }
+      }
     }
-  },
+  ],
   "additionalProperties": false
 }

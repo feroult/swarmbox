@@ -85,6 +85,7 @@ void main() {
               );
               if (query['demo'] == 'states') link.box.addStateGallery(); // `?demo=states`: a card in every state
               if (query['demo'] == 'timers') link.box.addTimerRunGallery(); // `?demo=timers`: a schedule's runs
+              if (query['demo'] == 'ends') link.box.addGoalEndsGallery(); // `?demo=ends`: how turns end
               return link;
             },
           ),
