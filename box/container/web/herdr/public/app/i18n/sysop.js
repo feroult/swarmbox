@@ -38,8 +38,8 @@ export default {
     runs_range: 'runs {a}–{b}',
     runs_list: 'runs {list}',
     runs_count: { one: '{n} run', other: '{n} runs' },
-    runs_no_change: 'no change',
-    // the line quiet schedules share (sysop-chat.js renderSharedRow): "Watch, Pulse · 9 runs · nothing new", from 4 "4 schedules · …"
+    // the one word of a quiet run (G83): a row's runs that all ended quiet, the line quiet schedules share (renderSharedRow: "Watch, Pulse
+    // · 9 runs · nothing new", from 4 "4 schedules · …"), and Now's run line (sysop-mission.js)
     runs_nothing_new: 'nothing new',
     runs_said_by: '{names}: ',
     runs_schedules: { one: '{n} schedule', other: '{n} schedules' },
@@ -308,7 +308,6 @@ export default {
     now_when_gone: 'when {tab} closes',
     now_when_other: 'on {tab}',
     now_no_runs: 'no runs yet',
-    now_quiet: 'nothing new',
     now_next: 'next {time}',
     now_paused: 'paused',
     // who paused it (G65): a person, the Sysop, the phone, or the brain breaker with its reason
@@ -629,7 +628,6 @@ export default {
     runs_range: 'execuções {a}–{b}',
     runs_list: 'execuções {list}',
     runs_count: { one: '{n} execução', other: '{n} execuções' },
-    runs_no_change: 'nada mudou',
     runs_nothing_new: 'nada de novo',
     runs_said_by: '{names}: ',
     runs_schedules: { one: '{n} agendamento', other: '{n} agendamentos' },
@@ -885,7 +883,6 @@ export default {
     now_when_gone: 'quando {tab} fechar',
     now_when_other: 'em {tab}',
     now_no_runs: 'nenhuma execução ainda',
-    now_quiet: 'nada novo',
     now_next: 'próxima {time}',
     now_paused: 'pausado',
     now_paused_user: 'pausado por você',

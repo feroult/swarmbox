@@ -1063,10 +1063,12 @@ function failWords(group) {
   return [t('sysop.run_fail_why', { why: failWhy(group) }), back ? t('sysop.fail_paused_past', { time: hhmm(back) }) : t('sysop.fail_paused')];
 }
 const namesOf = (runs) => [...new Set(runs.map(runName))].join(', ');
-// a run's own time on a line, or "last 11:32" for a range; a narrow panel leaves it out (run-at)
-function whenWord(runs, cls = 'run-last run-at') {
+// a run's own time on a line, or "last 11:32" for a range (G83: "last" only where the line ranges over several runs, a folded run counting
+// as the runs it holds, never beside a single run's own time); a narrow panel leaves it out (run-at). `at`: the time, when it is not the
+// last run's (a shared line's latest)
+function whenWord(runs, cls = 'run-last run-at', at = runAt(runs[runs.length - 1])) {
   const [lead] = t('sysop.runs_last', { time: '\u0000' }).split('\u0000');
-  return { text: '', head: runs.length > 1 ? lead : '', headCls: 'run-last-w', tail: fmtClock(runAt(runs[runs.length - 1])), cls };
+  return { text: '', head: runCount(runs) > 1 ? lead : '', headCls: 'run-last-w', tail: fmtClock(at), cls };
 }
 // a failed group as a dim line under a row's (or a shared line's) line: its names when several schedules are in it, its runs, its time,
 // the reason. Not a control: the row's line opens to each run and its sentence
@@ -1150,7 +1152,7 @@ const stoppedEvents = (sysop) => (Array.isArray(sysop.system_events) ? sysop.sys
 
 // A schedule's row in a stretch: one line that never moves, and under it its runs with news, one line each.
 // The line is the range of its ended runs, what they said, and when the last one ran: "Watch · runs 1–9 · 1 change, 05:13 · last 05:17",
-// "Pulse · runs 1–5 · pulse ok · last 03:06", "Watch · runs 19–32 · no change · last 01:21". While a run goes the range stays, and the run's
+// "Pulse · runs 1–5 · pulse ok · last 03:06", "Watch · runs 19–32 · nothing new · last 01:21". While a run goes the range stays, and the run's
 // live state takes the place of "last": "Pulse · runs 1–3 · pulse ok · run 4 · Thinking… 3s", so the row keeps its height.
 // The line opens to the last RUNS_CAP runs and "Show all N". `rowRuns` keeps each drawn row by the ids of its runs, so the run that goes
 // is drawn again in its row (redrawLiveTurn).
@@ -1177,12 +1179,12 @@ const runWords = (turn) => String(turn.reply || '').split('\n').map(unmark)
 // not the reply's account of it, "I sent you a notification"), else its reply
 const newsWords = (turn) => runWords({ reply: notifyText(turn) }) || runWords(turn);
 
-// what a run says in a row's list: its words; a run the brain ended quiet "no change"; one that ended with no words "done"
-const runSum = (turn) => (turn.quiet ? '' : runSaid(turn)) || t(turn.quiet ? 'sysop.runs_no_change' : 'sysop.runs_done');
+// what a run says in a row's list: its words; a run the brain ended quiet "nothing new"; one that ended with no words "done"
+const runSum = (turn) => (turn.quiet ? '' : runSaid(turn)) || t(turn.quiet ? 'sysop.runs_nothing_new' : 'sysop.runs_done');
 
 // The words of a row's line for its ended runs: the range, then what they said, from the runs alone (the same runs read the same words in
 // every snapshot). Runs with news are counted with the time of the last one ("2 changes, 05:13"); else the row reads what its last run with
-// words said ("pulse ok": a first run, a single one, or one that says it again); "no change" only when every run ended quiet.
+// words said ("pulse ok": a first run, a single one, or one that says it again); "nothing new" only when every run ended quiet.
 // `is-count`: a count, which a narrow row keeps whole (a reply gives way first)
 function rowSummary(done) {
   const nums = runNums(done);
@@ -1194,7 +1196,7 @@ function rowSummary(done) {
   }
   const spoke = done.filter((r) => !r.quiet).pop();
   if (spoke) return { nums, said: { text: runSum(spoke), cls: 'run-said' }, news: [] };
-  return { nums, said: { text: t('sysop.runs_no_change'), cls: 'run-said is-count' }, news: [] };
+  return { nums, said: { text: t('sysop.runs_nothing_new'), cls: 'run-said is-count' }, news: [] };
 }
 
 // A run with news under its row's line (G71): its whole sentence at the chat's reading size, wrapping, its time last and dim as every run
@@ -1327,10 +1329,12 @@ export function renderRunRow(row, member = false) {
     words.push(runNums(done), whenWord(done));
   } else {
     // "last 05:17": a very narrow panel keeps the time and leaves out the word before it (both languages put the time last); the range is
-    // every run of the row, the failed ones too
-    const [lead] = t('sysop.runs_last', { time: '\u0000' }).split('\u0000');
-    words.push(runNums(done), sum ? sum.said : { text: t('sysop.runs_failed', { runs: '' }).trim(), cls: 'run-said is-count' },
-      { text: '', head: lead, headCls: 'run-last-w', tail: fmtClock(runAt(done[done.length - 1])), cls: 'run-last' });
+    // every run of the row, the failed ones too. A single run reads its own time without "last", and a change's time is said once: when
+    // the last change is the row's last time, the count goes without it ("1 change · last 11:27", never "1 change, 11:27 · last 11:27")
+    const when = whenWord(done, 'run-last');
+    let said = sum ? sum.said : { text: t('sysop.runs_failed', { runs: '' }).trim(), cls: 'run-said is-count' };
+    if (said.tail && said.tail === `, ${when.tail}`) said = { ...said, tail: '' };
+    words.push(runNums(done), said, when);
   }
   words = words.filter(Boolean);
   const detail = document.createElement('div');
@@ -1483,11 +1487,9 @@ function renderSharedRow(group) {
   // the runs that failed for a host or brain reason, by cause across the schedules: "Watch, Pulse · run 5 · failed: out of quota until
   // 00:20" said once (G79). When no schedule here did more, the shared line is that line itself
   const fails = failGroups(runs);
-  const [lead] = t('sysop.runs_last', { time: '\u0000' }).split('\u0000');
-  const last = Math.max(...runs.map(runAt));
   const count = { text: t('sysop.runs_count', { n: runCount(runs) }), cls: 'run-n' };
   // a narrow panel leaves the time out (run-at), so each schedule's words stay whole; opened, its rows' lists have the times
-  const when = { text: '', head: lead, headCls: 'run-last-w', tail: fmtClock(last), cls: 'run-last run-at' };
+  const when = whenWord(runs, 'run-last run-at', Math.max(...runs.map(runAt)));
   // "Watch, Disk: nothing new": the names, then the words they share. "Nothing new" stays whole; the replies give way together (a
   // long one is said by its first clause, gist)
   const said = (g) => ({ text: g.said, head: t('sysop.runs_said_by', { names: g.names.join(', ') }), headCls: 'run-name', said: true,

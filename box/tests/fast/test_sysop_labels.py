@@ -362,7 +362,7 @@ console.log(JSON.stringify({ lines: lines(), rows: feed.children.filter((e) => e
 """)
         self.assertEqual(got["rows"], ["r1", "b1", "u1", "r4", "b3"])             # two schedules interleaved: one row each, then a new stretch
         self.assertIn("TEST LOOP·runs 1–3·", got["lines"][0])
-        self.assertRegex(got["lines"][0], r"·no change·last [^·]+▸$")         # every row ends with when its last run ran
+        self.assertRegex(got["lines"][0], r"·nothing new·last [^·]+▸$")         # every row ends with when its last run ran
         self.assertIn("PULSE·runs 1–2·", got["lines"][1])
         self.assertIn("TEST LOOP·run 4·", got["lines"][2])
 
@@ -415,11 +415,11 @@ out.all = { ...all, items: feed.querySelectorAll('.run-list li').map((li) => li.
 console.log(JSON.stringify(out));
 """)
         self.assertEqual((got["alone"]["gids"], got["alone"]["prose"]), (["r1"], 0))       # never prose in the chat's flow
-        self.assertRegex(got["alone"]["line"], r"^TEST LOOP·run 1·Baseline saved: alpha and beta are idle·last [^·]+▸$")
+        self.assertRegex(got["alone"]["line"], r"^TEST LOOP·run 1·Baseline saved: alpha and beta are idle·(?!last )[^·]+▸$")
         self.assertEqual(got["quiet"]["gids"], ["r1 r2 r3"])
         self.assertRegex(got["quiet"]["line"], r"^TEST LOOP·runs 1–3·Baseline saved: ")      # its words until a later run speaks
         self.assertEqual((got["all"]["gids"], got["all"]["prose"]), (["r1 r2 r3 r4"], 0))   # one row, every run counted once
-        self.assertRegex(got["all"]["line"], r"^TEST LOOP·runs 1–4·1 change, ")
+        self.assertRegex(got["all"]["line"], r"^TEST LOOP·runs 1–4·1 change·last ")   # the change ran last: its time is said once (G83)
         self.assertEqual(got["all"]["subs"], [[1, "Change in beta: build failed."]])
         self.assertTrue(got["all"]["items"][0].startswith("run 1 ·"), got["all"]["items"])   # opened, the baseline says all its words
         self.assertTrue(got["all"]["items"][0].endswith("Baseline saved: alpha and beta are idle at an empty bash prompt."), got["all"]["items"])
@@ -467,7 +467,7 @@ console.log(JSON.stringify({ line, subs, opened: members[1].querySelectorAll('.r
 """)
         self.assertRegex(got["line"], r"^4 schedules·8 runs·nothing new·")
         self.assertEqual([s.split("·")[0] for s in got["subs"]], ["WATCH", "PULSE", "DISK", "MAIL"])
-        self.assertIn("PULSE·runs 1–2·no change·", got["subs"][1])                         # each sub-line is that schedule's row
+        self.assertIn("PULSE·runs 1–2·nothing new·", got["subs"][1])                         # each sub-line is that schedule's row
         self.assertEqual(got["opened"], 2)                                                  # and opens as it does
 
     def test_the_run_that_goes_is_its_rows_state_never_a_second_row(self):
@@ -478,7 +478,7 @@ chat.renderSysopFeed({ up: true, bus: 'connected', settings: {}, turns: [run(1),
 console.log(JSON.stringify({ going, rows: feed.querySelectorAll('.turn').length, line: lines()[0], gid: feed.children[0].dataset.gid }));
 """)
         self.assertEqual((got["going"]["rows"], got["going"]["state"], got["going"]["gid"]), (1, "running", "r1"))
-        self.assertIn("TEST LOOP·runs 1–3·no change·Thinking…4s", got["going"]["line"])   # the range stays, and takes the run that goes
+        self.assertIn("TEST LOOP·runs 1–3·nothing new·Thinking…4s", got["going"]["line"])   # the range stays, and takes the run that goes
         self.assertEqual((got["rows"], got["gid"]), (1, "r1"))                   # it ends quiet in the same row
         self.assertIn("runs 1–3", got["line"])
 
@@ -588,7 +588,7 @@ console.log(JSON.stringify({ before, slid, folded: at(), top: feed.scrollTop }))
         self.assertEqual(got["top"], 40)
 
     def test_a_row_reads_what_its_runs_said_and_counts_a_change_only_against_the_reply_before(self):
-        """G58: "pulse ok" reads "pulse ok" (a first run, a single one, a repeat in a new stretch), "no change" only for quiet runs, and a
+        """G58: "pulse ok" reads "pulse ok" (a first run, a single one, a repeat in a new stretch), "nothing new" only for quiet runs, and a
         change is a reply that differs from the one before (sysop-store.mjs changedRuns), in en and pt"""
         got = run_node(self, RUNS + r"""
 const pulse = (n, reply = 'pulse ok', extra = {}) => run(n, { quiet: false, reply, same_as_prev: n > 1 && reply === 'pulse ok', ...extra });
@@ -612,19 +612,19 @@ for (const loc of ['en-US', 'pt-BR']) {
 console.log(JSON.stringify(out));
 """)
         en, pt = got["en-US"], got["pt-BR"]
-        self.assertRegex(en["first"], r"^TEST LOOP·run 1·pulse ok·last [^·]+▸$")
+        self.assertRegex(en["first"], r"^TEST LOOP·run 1·pulse ok·(?!last )[^·]+▸$")
         self.assertRegex(en["after"][0], r"^TEST LOOP·runs 1–4·pulse ok·last ")
-        self.assertRegex(en["after"][1], r"^TEST LOOP·run 5·pulse ok·last ")     # a repeat after the user's turn
-        self.assertRegex(en["quiet"], r"^TEST LOOP·runs 1–2·no change·last ")
+        self.assertRegex(en["after"][1], r"^TEST LOOP·run 5·pulse ok·(?!last )")     # a repeat after the user's turn
+        self.assertRegex(en["quiet"], r"^TEST LOOP·runs 1–2·nothing new·last ")
         self.assertRegex(en["spoke"], r"^TEST LOOP·runs 1–3·beta stopped·last ")   # a reply unlike the last, with no notify: its words
-        self.assertRegex(en["differ"], r"^TEST LOOP·runs 1–3·1 change, [^·]+·last ")   # a change is a notify (G72)
+        self.assertRegex(en["differ"], r"^TEST LOOP·runs 1–3·1 change·last ")   # a change is a notify (G72)
         self.assertEqual(len(en["items"]), 1)                                     # the change is its sub-line, not listed again
         self.assertTrue(en["items"][0].startswith("runs 1–2 ·") and en["items"][0].endswith("pulse ok"), en["items"])
         self.assertEqual(en["subs"], ["beta stopped"])
-        self.assertRegex(pt["first"], r"^TEST LOOP·execução 1·pulse ok·última ")
-        self.assertRegex(pt["after"][1], r"^TEST LOOP·execução 5·pulse ok·última ")
-        self.assertRegex(pt["quiet"], r"^TEST LOOP·execuções 1–2·nada mudou·última ")
-        self.assertRegex(pt["differ"], r"^TEST LOOP·execuções 1–3·1 mudança, [^·]+·última ")
+        self.assertRegex(pt["first"], r"^TEST LOOP·execução 1·pulse ok·(?!última )")
+        self.assertRegex(pt["after"][1], r"^TEST LOOP·execução 5·pulse ok·(?!última )")
+        self.assertRegex(pt["quiet"], r"^TEST LOOP·execuções 1–2·nada de novo·última ")
+        self.assertRegex(pt["differ"], r"^TEST LOOP·execuções 1–3·1 mudança·última ")
 
     def test_a_change_is_a_reply_unlike_its_automations_last_one_and_never_its_first_run(self):
         got = run_node(self, r"""
@@ -644,7 +644,7 @@ chat.renderSysopFeed({ up: true, bus: 'connected', settings: {}, turns: [run(1),
 feed.querySelector('.run-line').click();
 console.log(JSON.stringify({ line: lines()[0], items: feed.querySelectorAll('.run-list li').map((li) => li.textContent) }));
 """)
-        self.assertIn("TEST LOOP·runs 1–212·no change·last ", got["line"])
+        self.assertIn("TEST LOOP·runs 1–212·nothing new·last ", got["line"])
         self.assertEqual(len(got["items"]), 1)
         self.assertTrue(got["items"][0].startswith("runs 1–212 ·"), got["items"])
 
@@ -737,6 +737,31 @@ console.log(JSON.stringify({ gids: feed.children.filter((e) => e.dataset.gid).ma
         self.assertEqual(got["gids"], ["r1"])
         self.assertRegex(got["line"], r"^TEST LOOP·runs 1–5·1 change, [^·]+·last [^·]+▸$")
         self.assertEqual(got["subs"], [[1, "Tab beta changed: test_router red."]])
+
+    def test_last_is_only_on_a_line_of_several_runs_and_the_line_says_each_time_once(self):
+        """G83: "last 11:27" ends a range; a single run ends with its own time; a change at the row's last time is not timed twice"""
+        got = run_node(self, RUNS + r"""
+const draw = (turns) => { chat.renderSysopFeed({ up: true, bus: 'connected', settings: {}, turns }); return lines()[0]; };
+const out = { one: draw([run(1)]), range: draw([1, 2, 3].map((n) => run(n))),
+  newsLast: draw([1, 2, 3].map((n) => run(n, n === 3 ? { quiet: false, actions: [NOTIFIED], reply: 'beta changed' } : {}))),
+  newsBefore: draw([1, 2, 3].map((n) => run(n, n === 2 ? { quiet: false, actions: [NOTIFIED], reply: 'beta changed' } : {}))),
+  oneNews: draw([run(1, { quiet: false, actions: [NOTIFIED], reply: 'beta changed' })]) };
+I.setLocale('pt-BR');
+out.ptOne = draw([run(1)]);
+out.ptRange = draw([1, 2].map((n) => run(n)));
+console.log(JSON.stringify(out));
+""")
+        clock = r"[A-Z][a-z]{2} \d+ \d\d:\d\d [AP]M"
+        self.assertRegex(got["one"], rf"^TEST LOOP·run 1·nothing new·{clock}▸$")
+        self.assertRegex(got["range"], rf"^TEST LOOP·runs 1–3·nothing new·last {clock}▸$")
+        self.assertRegex(got["newsLast"], rf"^TEST LOOP·runs 1–3·1 change·last {clock}▸$")
+        self.assertRegex(got["newsBefore"], rf"^TEST LOOP·runs 1–3·1 change, {clock}·last {clock}▸$")
+        self.assertRegex(got["oneNews"], rf"^TEST LOOP·run 1·1 change·{clock}▸$")
+        for name, line in got.items():
+            times = re.findall(r"\d\d:\d\d", line)
+            self.assertEqual(len(times), len(set(times)), f"{name}: a time said twice in {line!r}")
+        self.assertNotIn("última", got["ptOne"])
+        self.assertRegex(got["ptRange"], r"^TEST LOOP·execuções 1–2·nada de novo·última \d+ de [a-z]{3}\.? \d\d:\d\d▸$")
 
     def test_an_opened_row_lists_each_run_once_beside_its_news_lines_and_show_all_comes_last(self):
         got = run_node(self, RUNS + r"""
@@ -847,7 +872,7 @@ console.log(JSON.stringify(out));
 """)
         en, pt = got["en-US"], got["pt-BR"]
         self.assertEqual(en["gids"], ["r1 r2 r3 r4", "r5", "r6"])            # the lost run stays in its row; the run's own failure ends it
-        self.assertRegex(en["line"], r"^TEST LOOP·runs 1–4·no change·last ")
+        self.assertRegex(en["line"], r"^TEST LOOP·runs 1–4·nothing new·last ")
         self.assertRegex(en["fails"][0], r"^run 3 · [^·]+ · cut short by a restart$")    # G80: status in the line, not "failed"
         self.assertRegex(pt["fails"][0], r"^execução 3 · [^·]+ · interrompida por um reinício$")
         self.assertEqual((en["prose"], en["own"]), (0, False))
@@ -1013,7 +1038,7 @@ chat.renderSysopFeed({ up: true, bus: 'connected', settings: {}, turns: [run(1),
 console.log(JSON.stringify({ lines: lines() }));
 """)
         self.assertIn("execuções 1–2", got["lines"][0])
-        self.assertIn("nada mudou", got["lines"][0])
+        self.assertIn("nada de novo", got["lines"][0])
         self.assertNotIn("run", got["lines"][0].replace("TEST LOOP", ""))
         self.assertIn("Beta watch", got["lines"][1])
         self.assertIn("execução 2", got["lines"][1])
