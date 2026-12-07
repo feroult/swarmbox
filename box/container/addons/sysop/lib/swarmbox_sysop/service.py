@@ -39,7 +39,10 @@ from . import config
 from . import sentinel as sentinelmod
 
 MAX_GOAL_TEXT = 4000
-KEEP_GOALS = 50
+KEEP_GOALS = 50            # the newest timer runs (schedule, trigger) kept whole, and the newest goals of the user kept at any age
+KEEP_USER_FOR = 12 * 3600  # a goal of the user is kept this long beyond them (the chat's 12 h: sysop-store.mjs), at most KEEP_USER_MAX
+KEEP_USER_MAX = 300
+KEEP_RANGE_MAX = 300       # older timer runs the chat still draws (a range's ends, a run with news) in those 12 h
 RECENT_CALLS = 12
 INTERIM_KEEP, INTERIM_MAX = 12, 1200   # the free text a goal wrote before its reply, kept in its state for the panel's fold
 HOUSEKEEPING = 60.0
@@ -83,6 +86,75 @@ BRAIN_WHY = {"login": "brain: not logged in", "quota": "brain: out of quota"}
 
 
 LOW_DISK = 2 << 20      # bytes free below which a failed goal says that the disk is almost full
+
+
+def _reply_key(text):
+    """A run's reply without times, counts, case and end punctuation (sysop-store.mjs runReplyKey): two runs with the same key said the same."""
+    s = re.sub(r"[`*_]", "", str(text or "").lower())
+    s = re.sub(r"\b\d{1,2}:\d{2}(?::\d{2})?(?:\s*[ap]\.?m\.?)?", "#t", s)
+    s = re.sub(r"\d+(?:[.,]\d+)?", "#", s)
+    s = re.sub(r"\s+", " ", s)
+    return re.sub(r"[\s.!?…:;,]+$", "", s).strip()
+
+
+def _plain_class(g):
+    """'quiet' for a timer run that ended done(quiet) with only its words, 'said' for one that ended done with words, else '': a run that
+    failed, notified, asked or has an approval stands alone in the chat (sysop-chat.js plainRun)."""
+    if g.get("state") != "done" or (g.get("error") and not g.get("summary")):
+        return ""
+    for c in g.get("calls") or []:
+        if isinstance(c, dict) and (c.get("tool") in ("notify", "ask") or (c.get("outcome") != "timeout"
+                                    and (c.get("ok") is False or c.get("is_error") is True or c.get("outcome") == "failed"))):
+            return ""
+    return "quiet" if g.get("quiet") is True else "said"
+
+
+def prune_plan(entries, now):
+    """The goal folders to delete, from (name, mtime, state or None), oldest first by mtime (G35). A long loop must not take the user's words
+    with it, so the two kinds are kept apart:
+    - the user's goals (any goal not of a schedule or trigger): the newest KEEP_GOALS, and every one that started in the last
+      KEEP_USER_FOR (at most KEEP_USER_MAX);
+    - timer runs: the newest KEEP_GOALS, and in the last KEEP_USER_FOR the ones the chat still draws: between two goals of the user, a
+      schedule's runs that said nothing new (quiet) or the same reply again keep only the first and the last of each range (the chat counts
+      the range by run numbers: sysop-store.mjs foldRunChains), and every other run (news, a failure, a question) is kept (at most
+      KEEP_RANGE_MAX)."""
+    timer = lambda g: bool(g and g.get("source") in ("schedule", "trigger") and g.get("automation"))  # noqa: E731
+    users = [e for e in entries if not timer(e[2])]
+    runs = [e for e in entries if timer(e[2])]
+    keep = {e[0] for e in users[-KEEP_GOALS:]}
+    # a goal that never started (rejected: a flood of them must not fill the disk) is not kept for its age
+    keep.update([e[0] for e in users if now - e[1] <= KEEP_USER_FOR and (e[2] or {}).get("started")][-KEEP_USER_MAX:])
+    keep.update(e[0] for e in runs[-KEEP_GOALS:])
+    # the chains, in the order the goals were sent (as the store draws them)
+    recent = sorted((e for e in entries if now - e[1] <= KEEP_USER_FOR),
+                    key=lambda e: (float((e[2] or {}).get("created") or (e[2] or {}).get("started") or e[1]), e[0]))
+    wanted, chains, middles = [], {}, set()
+    last_key = {}
+    for name, _, g in recent:
+        if not timer(g):
+            chains = {}
+            continue
+        auto = str(g["automation"])
+        cls = _plain_class(g)
+        repeat = False
+        if g.get("state") != "done":
+            last_key.pop(auto, None)
+        elif g.get("quiet") is not True:
+            key = _reply_key(g.get("summary"))
+            repeat = bool(key and last_key.get(auto) == key)
+            last_key[auto] = key
+        if cls == "said":
+            cls = "repeat" if repeat else ""
+        c = chains.get(auto)
+        if cls and c and c[0] == cls:
+            if c[2] is not None:
+                middles.add(c[2])
+            chains[auto] = (cls, c[1], name)
+        else:
+            chains[auto] = (cls, name, None) if cls else None
+        wanted.append(name)
+    keep.update([n for n in wanted if n not in middles][-KEEP_RANGE_MAX:])
+    return [e[0] for e in entries if e[0] not in keep]
 
 
 def disk_low(path):
@@ -579,7 +651,7 @@ class Service:
         return True
 
     def prune(self):
-        """Keep the newest KEEP_GOALS goal folders; never one that is queued or running (the service calls this at start, after every goal and
+        """Keep the goal folders prune_plan keeps; never one that is queued or running (the service calls this at start, after every goal and
         after every rejected goal, so a flood of goals cannot fill the disk while it runs)."""
         live = set()
         with self._slots_lock:
@@ -590,11 +662,22 @@ class Service:
                 live.update(g.id for g in slot.steering)
                 if slot.current is not None:
                     live.add(slot.current.id)
+        entries = []
         try:
-            names = sorted(os.listdir(self.paths.goals), key=lambda x: os.path.getmtime(os.path.join(self.paths.goals, x)))
+            for name in os.listdir(self.paths.goals):
+                if name in live:
+                    continue
+                d = os.path.join(self.paths.goals, name)
+                try:
+                    with open(os.path.join(d, "state.json"), encoding="utf-8") as f:
+                        g = json.load(f)
+                except (OSError, ValueError):
+                    g = None
+                entries.append((name, os.path.getmtime(d), g if isinstance(g, dict) else None))
         except OSError:
             return
-        for name in [n for n in names if n not in live][:-KEEP_GOALS]:
+        entries.sort(key=lambda e: (e[1], e[0]))
+        for name in prune_plan(entries, time.time()):
             shutil.rmtree(os.path.join(self.paths.goals, name), ignore_errors=True)
 
     # ---- the reader
