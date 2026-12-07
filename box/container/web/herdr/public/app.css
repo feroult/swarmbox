@@ -6708,6 +6708,26 @@ a.spop-link-btn { text-decoration: none; }
 .run-list li { display: flex; gap: 8px; min-width: 0; }
 .run-list li .run-sum { min-width: 0; }
 .run-host:empty { display: none; }
+/* A schedule's row is one line at any width: the name gives way first (an ellipsis), a narrow panel leaves out the times (the open row
+   lists them), and the numbers are tabular so a range does not shift as it grows. On a phone the row is a 40 px target. */
+.run-line { font-variant-numeric: tabular-nums; }
+.run-group .run-line { max-width: 100%; }
+.run-group .run-text { flex-wrap: nowrap; overflow: hidden; }
+.run-group .run-name { flex: 0 1 auto; }
+.run-group .run-word { flex: 0 0 auto; }
+.run-state { color: var(--text-muted); }
+.run-since:not(:empty) { margin-left: 4px; }
+@container (max-width: 420px) { .run-group .run-span { display: none; } }
+@media (max-width: 860px), (pointer: coarse) { .run-line { min-height: 40px; align-items: center; } .run-ico { padding-top: 0; } }
+.run-more { align-self: flex-start; margin-left: -8px; padding: 4px 8px; border: 0; border-radius: var(--r-sm); background: transparent;
+  color: var(--text-muted); font: inherit; cursor: pointer; }
+.run-more:hover { background: var(--surface-hover); }
+.run-more:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+@media (max-width: 860px), (pointer: coarse) { .run-more { min-height: 40px; } }
+/* a run with news: its words right under its line, at the line's text edge; its steps and foot are behind the line */
+.turn-run .run-news { padding-left: 20px; margin-top: -4px; }
+.run-detail .turn-acts { margin: 0; }
+.run-detail .turn-foot { color: var(--text-dim); }
 .run-detail.is-opening { animation: run-open var(--dur) var(--ease); }
 @keyframes run-open { from { opacity: 0; transform: translateY(-4px); } to { opacity: 1; transform: none; } }
 

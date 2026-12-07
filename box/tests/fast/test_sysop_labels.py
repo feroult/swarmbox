@@ -326,26 +326,64 @@ const lines = () => feed.querySelectorAll('.run-line').map((b) => b.textContent)
 
 @unittest.skipUnless(shutil.which("node"), "node not on PATH")
 class SysopTimerRuns(unittest.TestCase):
-    def test_quiet_runs_fold_into_one_line_and_a_run_with_news_keeps_its_reply_under_its_line(self):
+    def test_each_schedule_is_one_row_since_the_users_turn_and_its_quiet_runs_read_as_a_range(self):
         got = run_node(self, RUNS + r"""
-const turns = [1, 2, 3, 4, 5].map((n) => run(n)).concat([run(6, { quiet: false, reply: 'Tab beta stopped.' })]);
+const b = (n) => run(n, { id: 'b' + n, automation: 'a2', automation_name: 'PULSE' });
+const ask = { id: 'u1', source: 'web', prompt: 'how is beta?', state: 'done', running: false, started: now, ended: now, actions: [], notes: [],
+  reply: 'Beta is fine.' };
+const turns = [run(1), b(1), run(2), b(2), run(3), ask, run(4), b(3)];
 chat.renderSysopFeed({ up: true, bus: 'connected', settings: {}, turns });
-const detail = (i) => feed.querySelectorAll('.run-detail')[i];
-const before = [detail(0).hidden, detail(1).hidden];
-const btn = feed.querySelectorAll('.run-line')[1];
-btn.click();
-console.log(JSON.stringify({ lines: lines(), replies: feed.querySelectorAll('.turn-reply').map((r) => r.textContent), before,
-  after: detail(1).hidden, expanded: btn.getAttribute('aria-expanded'), controls: btn.getAttribute('aria-controls') === detail(1).id,
-  prompt: detail(1).textContent, groupList: detail(0).querySelectorAll('li').length }));
+console.log(JSON.stringify({ lines: lines(), rows: feed.children.filter((e) => e.dataset.gid).map((e) => e.dataset.gid) }));
 """)
-        self.assertEqual(len(got["lines"]), 2, got["lines"])                       # one group of 5, one run
-        self.assertIn("5 runs, nothing new", got["lines"][0])
-        self.assertIn("run 6", got["lines"][1])
-        self.assertEqual(got["replies"], ["Tab beta stopped."])
-        self.assertEqual(got["before"], [True, True])                             # the prompt waits for the disclosure
-        self.assertEqual((got["after"], got["expanded"], got["controls"]), (False, "true", True))
-        self.assertIn("look at box_state", got["prompt"])
-        self.assertEqual(got["groupList"], 5)
+        self.assertEqual(got["rows"], ["r1", "b1", "u1", "r4", "b3"])             # two schedules interleaved: one row each, then a new stretch
+        self.assertIn("TEST LOOP·runs 1–3·", got["lines"][0])
+        self.assertTrue(got["lines"][0].endswith("·no change▸"), got["lines"][0])
+        self.assertIn("PULSE·runs 1–2·", got["lines"][1])
+        self.assertIn("TEST LOOP·run 4·", got["lines"][2])
+
+    def test_the_run_that_goes_is_its_rows_state_never_a_second_row(self):
+        got = run_node(self, RUNS + r"""
+chat.renderSysopFeed({ up: true, bus: 'connected', settings: {}, turns: [run(1), run(2), run(3, { state: 'running', running: true, started: now - 4000 })] });
+const going = { rows: feed.querySelectorAll('.turn').length, line: lines()[0], state: feed.children[0].dataset.state, gid: feed.children[0].dataset.gid };
+chat.renderSysopFeed({ up: true, bus: 'connected', settings: {}, turns: [run(1), run(2), run(3)] });
+console.log(JSON.stringify({ going, rows: feed.querySelectorAll('.turn').length, line: lines()[0], gid: feed.children[0].dataset.gid }));
+""")
+        self.assertEqual((got["going"]["rows"], got["going"]["state"], got["going"]["gid"]), (1, "running", "r1"))
+        self.assertIn("TEST LOOP·run 3·Thinking…4s", got["going"]["line"])
+        self.assertEqual((got["rows"], got["gid"]), (1, "r1"))                   # it ends quiet in the same row
+        self.assertIn("runs 1–3", got["line"])
+
+    def test_an_open_row_shows_its_last_ten_runs_and_show_all_gives_the_rest(self):
+        got = run_node(self, RUNS + r"""
+const turns = Array.from({ length: 14 }, (_, i) => run(i + 1, { started: now - (20 - i) * 60000 }));
+chat.renderSysopFeed({ up: true, bus: 'connected', settings: {}, turns });
+const items = () => feed.querySelectorAll('.run-list li').map((li) => li.textContent);
+feed.querySelector('.run-line').click();
+const before = { items: items(), more: feed.querySelector('.run-more').textContent };
+feed.querySelector('.run-more').click();
+console.log(JSON.stringify({ before, items: items(), more: feed.querySelectorAll('.run-more').length }));
+""")
+        self.assertEqual(len(got["before"]["items"]), 10)
+        self.assertTrue(got["before"]["items"][0].startswith("run 5 ·"), got["before"]["items"][0])
+        self.assertEqual(got["before"]["more"], "Show all 14")
+        self.assertEqual((len(got["items"]), got["more"]), (14, 0))
+
+    def test_a_run_with_news_is_its_line_and_its_words_with_its_steps_and_foot_behind_the_line(self):
+        got = run_node(self, RUNS + r"""
+const news = run(2, { quiet: false, reply: 'Tab beta stopped.', actions: [{ fn: 'box_state', act: { fn: 'box_state', args: {} }, ok: true,
+  summary: 'beta: idle', ts: now }] });
+chat.renderSysopFeed({ up: true, bus: 'connected', settings: {}, turns: [run(1), news, run(3)] });
+const el = feed.children[1];
+const shown = el.children.filter((c) => !c.hidden).map((c) => c.className);
+el.querySelector('.run-line').click();
+console.log(JSON.stringify({ rows: feed.children.filter((e) => e.dataset.gid).map((e) => e.dataset.gid), shown, reply: el.querySelector('.turn-reply').textContent,
+  detail: el.querySelector('.run-detail').hidden, steps: el.querySelectorAll('.run-detail .turn-acts li').length,
+  foot: el.querySelector('.run-detail .turn-foot').dataset.state }));
+""")
+        self.assertEqual(got["rows"], ["r1", "r2", "r3"])                         # news ends the schedule's row; its next run starts a new one
+        self.assertEqual(got["shown"], ["run-line", "turn-reply run-news"])       # two rows: the line and the news
+        self.assertEqual(got["reply"], "Tab beta stopped.")
+        self.assertEqual((got["detail"], got["steps"], got["foot"]), (False, 1, "done"))
 
     def test_a_run_line_is_worded_in_the_box_language_and_an_old_goal_reads_from_its_frame(self):
         got = run_node(self, RUNS + r"""
@@ -355,7 +393,8 @@ const old = { id: 'o1', source: 'trigger', automation: '', prompt: 'beta stopped
 chat.renderSysopFeed({ up: true, bus: 'connected', settings: {}, turns: [run(1), run(2), old] });
 console.log(JSON.stringify({ lines: lines() }));
 """)
-        self.assertIn("2 execuções, nada novo", got["lines"][0])
+        self.assertIn("execuções 1–2", got["lines"][0])
+        self.assertIn("nada mudou", got["lines"][0])
         self.assertNotIn("run", got["lines"][0].replace("TEST LOOP", ""))
         self.assertIn("a3", got["lines"][1])
         self.assertIn("execução 2", got["lines"][1])
