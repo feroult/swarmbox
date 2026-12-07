@@ -878,9 +878,17 @@ class Finishing(Rig):
         t = self.fail("run", tab="@1", command="ls")
         self.assertIn("finished", t)
         self.assertEqual(self.tabs.sent, [])
-        self.ok("done", summary="again")
-        self.assertEqual(ipc.read_json(os.path.join(self.gdir, "done.json"))["summary"], "all good", "the first done counts")
-        self.ok("say", text="a stray say is harmless")
+
+    def test_say_after_done_is_refused(self):
+        self.ok("done", summary="all good")
+        self.assertIn("write nothing more", self.fail("say", text="To sum up: all good"))
+        self.assertFalse(os.path.exists(os.path.join(self.gdir, "say.jsonl")), "the refused say is not shown")
+
+    def test_a_second_done_is_an_error_and_leaves_done_json_unchanged(self):
+        self.ok("done", summary="all good")
+        before = ipc.read_json(os.path.join(self.gdir, "done.json"))
+        self.fail("done", summary="again")
+        self.assertEqual(ipc.read_json(os.path.join(self.gdir, "done.json")), before)
 
     def test_a_long_summary_is_sent_back_once_to_be_written_again_and_then_taken(self):
         long_text = "the command printed this and that " * (mcpserver.DONE_MAX // 30 + 2)

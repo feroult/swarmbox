@@ -18,7 +18,8 @@ kept as stream.jsonl in the goal folder (the audit stream); its error output as 
 
 THE RUN. The brain runs in a process group of its own (a new session), under `timeout -k 5 SECONDS` when the program exists, with a second
 watchdog here, and with a death signal tied to the service, so a dead service leaves no brain behind. The stop key and the deadline kill the
-whole group (TERM, then KILL). The first `done` of the goal ends the run (after a short grace, to let the final turn print its result).
+whole group (TERM, then KILL). The first `done` of the goal ends the run: a short grace for its tool result to reach the brain, then the brain is stopped (resident:
+interrupted) unless its turn ended by itself; whatever it writes after `done` is dropped and only counted (Result.after_done).
 Credentials are not handled here: the brain inherits the environment of the service.
 
 CLAUDE CODE'S PRESET (container/addons/claude/agent/agent.conf) is the invocation of docs/spikes/mcp-loop.md: --tools "" (without it 33 built-in tools, Bash among them, stay on), --strict-mcp-config,
@@ -63,7 +64,7 @@ TABS_ENV = ("HOME", "PATH", "SB_TABS_BIN", "SB_TABS_BACKEND", "SB_TABS_HC_BIN", 
 PLACEHOLDERS = ("mcp_config", "model", "system_prompt", "system_prompt_file", "max_turns", "goal_dir", "agent_dir")
 _TOKEN = re.compile(r"\{\{|\}\}|\{([A-Za-z_][A-Za-z0-9_]*)\}")
 _ASSIGN = re.compile(r"^([A-Za-z_][A-Za-z0-9_]*)=(.*)$", re.S)
-GRACE_AFTER_DONE = 2.0
+GRACE_AFTER_DONE = 0.25    # seconds between `done` and the stop of a brain that goes on: time for the tool result to reach it
 RUN_POLL = 0.1            # seconds between two looks of run() at its process, the stop request and the deadline (the tests make it shorter)
 KILL_GRACE = 2.0
 LOGIN_FAILURE = re.compile(r"Not logged in|Please run /login|Invalid API key|OAuth token has expired|authentication_error|Credit balance is too low")
@@ -132,6 +133,8 @@ Call ONE tool at a time and wait for its result before the next call.
   subject ("opened a <kind> in ..."). Always use the current name, never one from `was`. Name a folder by its short path (~/notes) and a repo
   as "repo swarmbox", never in backticks: a folder is never a tab. When an agent's name is its folder's name, say "the agent in repo swarmbox".
 - Do not repeat in your final reply what you already said with `say`.
+- `done` is the last thing in a turn: after it write no text and call no tool. Put the whole reply in `done` once: no restatement before or
+  after it, and no `say` right before it.
 - The user may write while you work: their words then come at the end of a tool result, marked as the user's. Adapt to them.
 </reply>
 {source_note}"""
@@ -576,10 +579,11 @@ def kill_group(pgid, grace=KILL_GRACE, proc=None, first_sig=signal.SIGTERM):
 
 
 class Result:
-    def __init__(self, outcome, error="", summary="", exit_code=None, turns=None, cost=None, note="", session_id=""):
+    def __init__(self, outcome, error="", summary="", exit_code=None, turns=None, cost=None, note="", session_id="", after_done=0):
         self.outcome, self.error, self.summary, self.exit_code, self.turns, self.cost, self.note, self.session_id = (
             outcome, error, summary, exit_code, turns, cost, note, session_id or ""
         )
+        self.after_done = after_done     # characters the brain wrote after `done` (dropped): for diagnosis
 
     def as_dict(self):
         d = {"outcome": self.outcome, "error": self.error, "exit": self.exit_code, "turns": self.turns, "cost": self.cost}
@@ -671,13 +675,47 @@ def _tail(path, n=300):
         return ""
 
 
+class _AfterDone:
+    """`done` is final: from the first message the brain starts after `done`, its text, thinking and tool calls are dropped from the
+    events the UI reads, and only counted. Fed by the goal's EventLog (the `done` the MCP server emits) and by done.json."""
+    DROP = ("text.delta", "text", "thinking", "say.delta", "reply.delta", "action.start", "action.args")
+
+    def __init__(self, adapter, done_path):
+        self.adapter, self.done_path = adapter, done_path
+        self.at, self.msg, self.chars = None, None, 0
+
+    def listener(self, ev):
+        if ev.get("type") == "done" or (ev.get("type") == "call.end" and ev.get("fn") == "done" and ev.get("ok")):
+            self.mark()
+
+    def mark(self):
+        if self.at is None:
+            self.msg = getattr(self.adapter, "msg", None)
+            self.at = time.monotonic()
+
+    def seen(self):
+        """The monotonic time of `done`, or None."""
+        if self.at is None and os.path.exists(self.done_path):
+            self.mark()
+        return self.at
+
+    def keep(self, typ, fields):
+        if self.at is None or typ not in self.DROP:
+            return True
+        if self.msg is not None and getattr(self.adapter, "msg", 0) <= self.msg:
+            return True         # the message that holds the `done` call itself
+        if typ in ("text.delta", "say.delta", "reply.delta"):
+            self.chars += len(fields.get("text") or "")
+        return False
+
+
 class _Pump(threading.Thread):
     """Reads the brain's standard output: the raw bytes go to stream.jsonl (the audit stream, at most MAX_OUTPUT bytes), each line to the
     adapter, the adapter's events to the log. It never waits on anyone but the pipe, so the brain never blocks on its output."""
 
-    def __init__(self, pipe, raw_path, adapter, events):
+    def __init__(self, pipe, raw_path, adapter, events, gate=None):
         threading.Thread.__init__(self, name="brain-output", daemon=True)
-        self.pipe, self.raw_path, self.adapter, self.events = pipe, raw_path, adapter, events
+        self.pipe, self.raw_path, self.adapter, self.events, self.gate = pipe, raw_path, adapter, events, gate
 
     def run(self):
         written = 0
@@ -700,7 +738,8 @@ class _Pump(threading.Thread):
                         pass
                 try:
                     for typ, fields in self.adapter.feed(line.decode("utf-8", "replace").rstrip("\r\n")):
-                        self.events.emit(typ, **fields)
+                        if self.gate is None or self.gate.keep(typ, fields):
+                            self.events.emit(typ, **fields)
                 except Exception:       # a line the adapter cannot take is kept raw, never a dead reader
                     pass
         except (OSError, ValueError):
@@ -738,18 +777,15 @@ def run(cfg, goal, source, goal_dir, argv, env_extra, stop_check, tick, deadline
     own_events = events is None
     if own_events:
         events = eventsmod.EventLog(os.path.join(goal_dir, "events.jsonl"), clock, log)
-    done_flag = threading.Event()
-
-    def on_event(ev):
-        if ev.get("type") == "done":
-            done_flag.set()
-    events.listeners.append(on_event)
     write_dirs = None
     if home and sandbox:
         write_dirs = sandbox_dirs(home, goal_dir) if landlock.abi() else None
         if write_dirs is None:
             log("the brain runs without a filesystem sandbox: Landlock is not available in this kernel or container")
     adapter = brain_adapter.adapter_for(opts).stream_adapter()
+    gate = _AfterDone(adapter, done_path)
+    on_event = gate.listener
+    events.listeners.append(on_event)
     for path in (stream, errf):
         try:
             fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
@@ -768,7 +804,7 @@ def run(cfg, goal, source, goal_dir, argv, env_extra, stop_check, tick, deadline
             events.close()
         return Result("failed", "cannot start the brain %s: %s" % (argv[0], getattr(e, "strerror", None) or e))
     err.close()
-    pump = _Pump(proc.stdout, stream, adapter, events)
+    pump = _Pump(proc.stdout, stream, adapter, events, gate)
     pump.start()
     try:        # whatever goes wrong while supervising (a tick, the stop check, on_start), the brain must not be left running
         if on_start:
@@ -779,7 +815,6 @@ def run(cfg, goal, source, goal_dir, argv, env_extra, stop_check, tick, deadline
         except (BrokenPipeError, OSError):
             pass
         outcome = None
-        done_seen = None
         mono_end = (time.monotonic() + (deadline - clock())) if deadline is not None else None       # a wall clock that jumps back (NTP, a resumed laptop) must not stretch the budget
         while proc.poll() is None:
             if stop_check():
@@ -789,9 +824,8 @@ def run(cfg, goal, source, goal_dir, argv, env_extra, stop_check, tick, deadline
             if deadline is not None and (now >= deadline + 1 or time.monotonic() >= mono_end + 1):
                 outcome = "timeout"
                 break
-            if done_seen is None and (done_flag.is_set() or os.path.exists(done_path)):
-                done_seen = now
-            if done_seen is not None and now - done_seen >= GRACE_AFTER_DONE:
+            done_seen = gate.seen()
+            if done_seen is not None and time.monotonic() - done_seen >= GRACE_AFTER_DONE:
                 break
             tick()
             try:
@@ -846,7 +880,7 @@ def run(cfg, goal, source, goal_dir, argv, env_extra, stop_check, tick, deadline
     if outcome == "stopped":
         return Result("stopped", "stopped by the user", summary or assistant_text, code, turns, cost, session_id=sid)
     if summary:
-        return Result("done", "", summary, code, turns, cost, session_id=sid)
+        return Result("done", "", summary, code, turns, cost, session_id=sid, after_done=gate.chars)
     if outcome == "timeout":
         return Result("failed", "the time budget of %d s is spent: the brain was killed" % cfg.max_seconds, summary or assistant_text, code, turns, cost, session_id=sid)
     if opts["login"].search(text) or opts["login"].search(_tail(errf, 2000)):
@@ -895,6 +929,7 @@ class _Turn:
 
     def __init__(self, goal_dir, adapter, events):
         self.adapter, self.events = adapter, events
+        self.gate = None
         self.ended = threading.Event()
         self.result = {}
         self.written = 0
@@ -1093,7 +1128,8 @@ class Runtime:
                     for typ, fields in turn.adapter.feed(text):
                         if typ == "usage" and isinstance(fields.get("cost"), (int, float)):
                             fields = dict(fields, cost=round(max(0.0, fields["cost"] - self.cost), 6))     # the goal's, not the process's total
-                        turn.events.emit(typ, **fields)
+                        if turn.gate is None or turn.gate.keep(typ, fields):
+                            turn.events.emit(typ, **fields)
                 except Exception:       # a line the adapter cannot take is kept raw, never a dead reader
                     pass
                 # the end of the turn; delegated to BrainAdapter.is_turn_end(ev)
@@ -1138,15 +1174,12 @@ class Runtime:
         log = log or self.log
         grace = GRACE_AFTER_DONE if grace is None else grace
         program = self.program
-        done_flag = threading.Event()
         done_path = os.path.join(goal_dir, "done.json")
-
-        def on_event(ev):
-            if ev.get("type") == "done":
-                done_flag.set()
-        events.listeners.append(on_event)
         self.brain_adapter = brain_adapter.adapter_for(opts)
         turn = _Turn(goal_dir, self.brain_adapter.stream_adapter(), events)
+        turn.gate = gate = _AfterDone(turn.adapter, done_path)
+        on_event = gate.listener
+        events.listeners.append(on_event)
         with self.lock:
             self.turn = turn
         outcome, interrupted, done_seen = None, None, None
@@ -1166,8 +1199,7 @@ class Runtime:
                     elif deadline is not None and (now >= deadline + 1 or time.monotonic() >= mono_end + 1):
                         outcome = "timeout"
                     else:
-                        if done_seen is None and (done_flag.is_set() or os.path.exists(done_path)):
-                            done_seen = time.monotonic()
+                        done_seen = gate.seen()
                         if done_seen is not None and time.monotonic() - done_seen >= grace:
                             outcome = "after_done"
                     if outcome is not None:
@@ -1222,7 +1254,7 @@ class Runtime:
         if outcome == "stopped":
             return Result("stopped", "stopped by the user", summary or assistant_text, code, turns, cost, session_id=sid)
         if summary:
-            return Result("done", "", summary, code, turns, cost, session_id=sid)
+            return Result("done", "", summary, code, turns, cost, session_id=sid, after_done=gate.chars)
         if outcome == "timeout":
             return Result("failed", "the time budget of %d s is spent: the brain was stopped" % cfg.max_seconds, assistant_text, code, turns, cost,
                           session_id=sid)
