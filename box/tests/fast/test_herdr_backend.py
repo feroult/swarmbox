@@ -2144,8 +2144,8 @@ class FakeEl {
     this._text = '';
     this._html = '';
   }
-  get textContent() { return this._text; }
-  set textContent(v) { this._text = String(v); }
+  get textContent() { return this._text + this.children.map((c) => (c.nodeType === 3 ? c.data : c.textContent || '')).join(''); }
+  set textContent(v) { this._text = String(v); this.children = []; }
   get innerHTML() { return this._html; }
   set innerHTML(v) { this._html = String(v); }
   setAttribute(k, v) { this.attrs[k] = String(v); }
@@ -2156,6 +2156,7 @@ class FakeEl {
   }
   addEventListener(ev, fn) { (this.listeners[ev] ||= []).push(fn); }
   click() { for (const fn of (this.listeners.click || [])) fn({}); }
+  querySelector(sel) { return this.find((e) => e !== this && e.className && sel.startsWith('.') && e.className.split(' ').includes(sel.slice(1))); }
   find(pred) {
     if (pred(this)) return this;
     for (const c of this.children) {
