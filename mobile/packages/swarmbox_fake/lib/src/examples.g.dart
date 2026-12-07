@@ -1001,6 +1001,57 @@ const Map<String, String> contractExamples = {
     "client_id": null
   }
 }''',
+  'event/31-goal.ended-lost.json': r'''{
+  "v": 1,
+  "seq": "e7:10502",
+  "ts": "2026-11-30T10:04:12Z",
+  "type": "goal.ended",
+  "subject": {
+    "goal_id": "g58"
+  },
+  "data": {
+    "goal_id": "g58",
+    "state": "failed",
+    "reply": "lost: the sysop restarted while this goal was in flight (goals in flight are not kept)",
+    "error_code": "lost"
+  },
+  "origin": {
+    "source": "sysop",
+    "device_id": null,
+    "client_id": null
+  }
+}''',
+  'event/32-goal.created-late-run.json': r'''{
+  "v": 1,
+  "seq": "e7:10511",
+  "ts": "2026-11-30T10:27:01Z",
+  "type": "goal.created",
+  "subject": {
+    "goal_id": "g59"
+  },
+  "data": {
+    "goal_id": "g59",
+    "client_id": null,
+    "text": "[automation a2 (every 10 min, run 5, late: due 10:10, the sysop was down 16 min)]\nCheck the shop-api build and tell me only if it broke",
+    "source": "schedule",
+    "target_agent_id": null,
+    "automation_id": "a2",
+    "automation_name": "shop-api build watch",
+    "automation_run": 5,
+    "state": "queued",
+    "created_at": "2026-11-30T10:27:00Z",
+    "ended_at": null,
+    "reply": null,
+    "quiet": false,
+    "late": true,
+    "steps": []
+  },
+  "origin": {
+    "source": "sysop",
+    "device_id": null,
+    "client_id": null
+  }
+}''',
   'file-list/a-huge-folder.json': r'''{
   "server_time": "2026-11-30T09:44:10Z",
   "seq": "e7:10460",

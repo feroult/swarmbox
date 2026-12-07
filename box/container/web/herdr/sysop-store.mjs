@@ -391,6 +391,8 @@ function buildGoalTurn(gdir, gid, goal, isCurrent) {
     reason: typeof goal.reason === 'string' ? goal.reason.slice(0, 300) : '',
     // a timer run that ended with done(quiet: true): nothing new (only a schedule or trigger goal can be quiet)
     quiet: goal.quiet === true && Boolean(goal.automation),
+    // a timer run that ran late, after the sysop was down past its time (its reason starts "late:")
+    late: Boolean(goal.automation) && (goal.late === true || /^late\b/.test(String(goal.reason || ''))),
     auto_head: autoHead,
     ui_label: uiLabel,
     prompt,
@@ -407,6 +409,8 @@ function buildGoalTurn(gdir, gid, goal, isCurrent) {
     reply,
     // the code of the failure the reply says (goal.error), which the panel translates: lost, queue_full, service_stopped, disk_full, internal
     error_code: replyIsError ? String(goal.error_code || '') : '',
+    // who ended a stopped goal: the user (Stop, Esc, the × of a queued goal), or the service going down with it
+    stopped_by: goal.state === 'stopped' ? (goal.error_code === 'service_stopped' ? 'service' : 'user') : '',
   };
 }
 

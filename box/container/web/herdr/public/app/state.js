@@ -147,6 +147,7 @@ export const state = {
   bootDismissed: false,
   mobileSessionsFilter: 'all',
   sysopRunning: false,
+  sysopRunningId: '',     // the goal that runs now in the shown session: what Stop and Esc end
   terminals: [],
   pins: [],
   pendingWorktrees: [],

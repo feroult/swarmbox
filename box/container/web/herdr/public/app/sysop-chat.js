@@ -657,6 +657,9 @@ function setStripText(word, secs, sayIt = true) {
 const fmtDur = (secs) => (secs < 60 ? t('sysop.dur_secs', { n: secs }) : t('sysop.dur_min_secs', { m: Math.floor(secs / 60), s: String(secs % 60).padStart(2, '0') }));
 const elapsedOf = (turn) => (turn && turn.started ? Math.max(0, Math.floor((Date.now() - turn.started) / 1000)) : 0);
 
+// how a stopped goal ended: "Stopped by you", or only "Stopped" when the service went down with it
+const stoppedWord = (turn) => (turn && turn.stopped_by === 'service' ? t('sysop.end_stopped') : t('sysop.foot_stopped'));
+
 // the last line of a turn, always one line high: what the Sysop is doing while it runs, then how the goal ended and how long it took.
 // It is the same slot before and after, so nothing above or below it moves when the goal ends.
 export function renderTurnFoot(turn, live) {
@@ -683,7 +686,7 @@ export function renderTurnFoot(turn, live) {
     const st = turn.state === 'failed' || turn.state === 'stopped' ? turn.state : 'done';
     foot.dataset.state = st;
     secs = turn.started && turn.ended > turn.started ? Math.round((turn.ended - turn.started) / 1000) : 0;
-    txt.textContent = st === 'stopped' ? t('sysop.foot_stopped') : (st === 'failed' ? t('sysop.end_failed') : t('sysop.end_done'));
+    txt.textContent = st === 'stopped' ? stoppedWord(turn) : (st === 'failed' ? t('sysop.end_failed') : t('sysop.end_done'));
   }
   txt.title = txt.textContent;
   time.textContent = secs >= 1 ? fmtDur(secs) : '';
@@ -1226,7 +1229,7 @@ function announceTurnEnds(turns) {
     if (turn.running) { turnsSeenRunning.add(turn.id); continue; }
     if (!turnsSeenRunning.delete(turn.id) || !turnEndsPrimed) continue;
     if (turn.state === 'failed') announce(t('sysop.end_failed'));
-    else if (turn.state === 'stopped') announce(t('sysop.end_stopped'));
+    else if (turn.state === 'stopped') announce(stoppedWord(turn));
     else {
       const first = String(turn.reply || '').split('\n').map((l) => l.replace(/^[#>*\-•\s`]+/, '').trim()).find(Boolean);
       announce(first ? t('sysop.say_reply', { text: first.slice(0, 240) }) : t('sysop.end_done'));
@@ -1235,8 +1238,12 @@ function announceTurnEnds(turns) {
   turnEndsPrimed = true;
 }
 
+// Stop and Esc end the goal that runs now, by its id: the goals queued behind it keep their place, and a stop that arrives once it has
+// ended does not end the next one (stopping a schedule is Pause or Cancel on its row in Events). The × of a queued goal names that goal.
 export function stopSysop(goalId = null) {
-  const payload = goalId ? { goal_id: String(goalId), session: getActiveSessionId() } : { session: getActiveSessionId() };
+  const id = goalId || state.sysopRunningId;
+  if (!id) return Promise.resolve();
+  const payload = { goal_id: String(id), session: getActiveSessionId() };
   return fetch('/api/sysop/stop', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
@@ -1306,7 +1313,7 @@ export function syncLiveStrip(running, turns, liveAction, elapsed) {
     const secs = last && last.started && last.ended > last.started ? Math.round((last.ended - last.started) / 1000) : 0;
     el.dataset.state = st;
     // how it ended is read once by the end of the turn (announceTurnEnds), not again here
-    const word = st === 'stopped' ? t('sysop.end_stopped') : (st === 'failed' ? t('sysop.end_failed') : t('sysop.end_done'));
+    const word = st === 'stopped' ? stoppedWord(last) : (st === 'failed' ? t('sysop.end_failed') : t('sysop.end_done'));
     setStripText(word, secs, false);
     clearTimeout(stripTimer);
     stripTimer = setTimeout(() => {
@@ -1381,6 +1388,7 @@ export function renderSysop(rawSysop) {
   }
   const turns = Array.isArray(sysop.turns) ? sysop.turns : [];
   const activeTurn = turns.find((t) => t && t.running) || null;
+  state.sysopRunningId = activeTurn && activeTurn.id ? String(activeTurn.id) : '';
   const activeLive = activeTurn ? liveGoals.get(activeTurn.id) : null;
   const liveAction = activeLive ? liveLine(activeLive, activeTurn) : (liveActionOf(activeTurn) || sysop.sentence || t('sysop.live_working'));
   const elapsed = elapsedOf(activeTurn);
