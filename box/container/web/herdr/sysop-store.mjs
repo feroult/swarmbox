@@ -334,6 +334,30 @@ export function repeatedRuns(items) {
   return out;
 }
 
+// The goals the chat is given: the last CHAT_ROWS rows of it, as the chat folds them (sysop-chat.js foldRuns), at most CHAT_GOALS goals.
+// Between two turns of the user each schedule's runs that ended done (or go) are one row, so a loop that runs every minute does not push
+// the user's own turns out of the window, and its row keeps the range of its runs; a run that failed or was stopped is a row of its own.
+const CHAT_ROWS = 15;
+const CHAT_GOALS = 60;
+export function chatWindow(items) {
+  let rows = 0;
+  let seen = new Set();
+  let start = items.length;
+  for (let i = items.length - 1; i >= 0 && items.length - i <= CHAT_GOALS; i--) {
+    const g = (items[i] && items[i].g) || {};
+    const timer = (g.source === 'schedule' || g.source === 'trigger') && g.automation;
+    let row = 1;
+    if (!timer) seen = new Set();
+    else if (g.state === 'failed' || g.state === 'stopped') row = 1;
+    else if (seen.has(String(g.automation))) row = 0;
+    else seen.add(String(g.automation));
+    if (rows + row > CHAT_ROWS) break;
+    rows += row;
+    start = i;
+  }
+  return items.slice(start);
+}
+
 function buildGoalTurn(gdir, gid, goal, isCurrent) {
   const running = Boolean(isCurrent && !TERMINAL_STATES.has(goal.state));
   const calls = running ? readJsonlSafe(path.join(gdir, 'calls.jsonl'), 40) : (Array.isArray(goal.calls) ? goal.calls : []);
@@ -903,7 +927,7 @@ export function readSysopSnapshot(terminals) {
         return true;
       });
       const same = repeatedRuns(mine);
-      for (const item of mine.slice(-15)) {
+      for (const item of chatWindow(mine)) {
         const isCurrent = item.id === sCur;
         const turn = buildGoalTurn(item.gdir, item.id, item.g, isCurrent);
         turn.same_as_prev = same.has(item.id);
