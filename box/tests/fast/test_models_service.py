@@ -276,7 +276,7 @@ class ServeProcess(Base):
         env = dict(os.environ, PYTHONPATH=models_support.LIB, SWARMBOX_MODELS_CONTEXT="16384", SWARMBOX_TEST_LIB=models_support.SCRIPTS)
         p = subprocess.run([sys.executable, "-B", "-m", "swarmbox_models", "endpoint"], env=env, capture_output=True, text=True, timeout=30)
         self.assertEqual(json.loads(p.stdout), {"url": "http://127.0.0.1:%d/v1" % config.PORT, "model": catalogue.CPU_MODEL,
-                                                "context": 16384, "output": catalogue.OUTPUT})
+                                                "context": 16384, "output": catalogue.OUTPUT, "engine": "llama.cpp"})
         p = subprocess.run([sys.executable, "-B", "-m", "swarmbox_models", "status"], env=dict(env, SWARMBOX_MODELS_DEVICE="tpu"),
                            capture_output=True, text=True, timeout=30)
         self.assertEqual(p.returncode, 2)
