@@ -687,7 +687,8 @@ export function readNotes(stateSysop) {
   return out;
 }
 
-// The schedules and triggers of the sysop (automations.py): the live ones, and the ones that ended in the last day (newest first)
+// The schedules and triggers of the sysop (automations.py): the live ones, and the ones that ended in the last `endedFor` seconds
+// (newest first): 6 hours for the phone app, a day for the Studio's Now view (its Ended group)
 // the outcome of an automation's last run (automations.py record_run), or null: the full history stays in automations.json
 function runEntry(h) {
   if (!h || typeof h !== 'object') return null;
@@ -713,14 +714,14 @@ function recentRuns(history) {
   return runs.slice(-RUNS_SHOWN);
 }
 
-export function readAutomations(stateSysop, nowSec = Date.now() / 1000) {
+export function readAutomations(stateSysop, nowSec = Date.now() / 1000, endedFor = 6 * 3600) {
   const d = readJsonSafe(path.join(stateSysop, 'automations.json'));
   const items = d && Array.isArray(d.items) ? d.items : [];
   const out = [];
   for (const x of items) {
     if (!x || typeof x !== 'object' || !/^a\d{1,6}$/.test(String(x.id || ''))) continue;
     const st = ['active', 'paused', 'ended'].includes(x.state) ? x.state : 'ended';
-    if (st === 'ended' && nowSec - Number(x.ended || 0) > 24 * 3600) continue;
+    if (st === 'ended' && nowSec - Number(x.ended || 0) > endedFor) continue;
     out.push({
       id: String(x.id),
       kind: x.kind === 'trigger' ? 'trigger' : 'schedule',
@@ -1098,7 +1099,7 @@ export function readSysopSnapshot(terminals) {
           deadline: Number(question.deadline || 0),
         }
       : null,
-    automations: up ? readAutomations(stateSysop, nowSec) : [],
+    automations: up ? readAutomations(stateSysop, nowSec, 24 * 3600) : [],
     notes: up ? readNotes(stateSysop) : [],
     turns,
     sessions: sessionViews.map(({ _rawGoal, ...rest }) => rest),
