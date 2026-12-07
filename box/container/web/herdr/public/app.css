@@ -2861,6 +2861,25 @@ button.brand:focus-visible { outline: 1px solid var(--accent); outline-offset: 1
 
 /* Sysop conversation V2: airy, borderless */
 .sysop-feed.is-empty { justify-content: center; }
+/* "New below": over the end of the feed while you read above it (sysop-chat.js showFeedBelow sets its top) */
+.sysop-feed-below {
+  position: absolute;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 3;
+  height: var(--ctl);
+  padding: 0 12px;
+  border-radius: var(--r-pill);
+  border: 1px solid var(--border-strong);
+  background: var(--surface-2);
+  color: var(--text);
+  font-family: var(--mono);
+  font-size: var(--fs-sm);
+  cursor: pointer;
+}
+.sysop-feed-below[hidden] { display: none; }
+.sysop-feed-below:hover { border-color: var(--accent); }
+.sysop-feed-below:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .turn { display: flex; flex-direction: column; gap: 12px; }
 .turn-ask { align-self: flex-end; max-width: 86%; display: flex; flex-direction: column; align-items: flex-end; gap: 4px; }
 .turn-ask-bubble {
@@ -2909,6 +2928,7 @@ button.brand:focus-visible { outline: 1px solid var(--accent); outline-offset: 1
 }
 .turn-foot[data-state="failed"] { color: var(--error); }
 .turn-foot[data-state="failed"] .turn-foot-mark { background: var(--error); }
+.turn-foot[data-state="queued"] .turn-foot-mark { background: none; border: 1px solid var(--text-dim); opacity: 0.75; }
 .turn-foot[data-state="stopped"] .turn-foot-mark { border-radius: 2px; background: var(--text-dim); opacity: 0.75; }
 .turn-sysop:has(.approval-card:not(.hidden)) .turn-foot { display: none; }
 @keyframes sb-shimmer { from { background-position: 100% 0; } to { background-position: -150% 0; } }
@@ -3361,24 +3381,17 @@ button, .topbar, .sidebar, .sessions-sheet, .mobile-dock, .sysop-head, .goal-act
 }
 .sysop-queue-cancel:hover { background: color-mix(in srgb, var(--error) 16%, transparent); color: var(--error); }
 
-@keyframes bbs-afterglow {
-  from { color: var(--accent-bright); }
-  to { color: inherit; }
-}
-
-.bbs-glow {
-  animation: bbs-afterglow var(--dur) var(--ease) forwards;
-}
-
+/* the text being written is drawn crisp, as it will stay; a plain caret after it, none under reduced motion */
 .turn-stream-cursor {
   display: inline-block;
-  width: 8px;
-  height: 14px;
+  width: 2px;
+  height: 1em;
   margin-left: 2px;
   vertical-align: -2px;
-  border-radius: 2px;
-  background: var(--accent-bright);
-  animation: sb-pulse 1s steps(2, start) infinite;
+  background: var(--text-dim);
+}
+@media (prefers-reduced-motion: reduce) {
+  .turn-stream-cursor { display: none; }
 }
 .turn-reply pre {
   margin: 8px 0;
