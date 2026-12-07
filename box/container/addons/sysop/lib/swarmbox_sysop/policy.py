@@ -8,7 +8,8 @@ THE RISK of an action (assess_run / assess_input), low, medium or high, plus `bl
   * the target tab runs an AGENT (an addon with agent/, see agents.py), a SHELL (bash, zsh, ...) or something ELSE (python, vim, ssh,
     a program that is running a command, node...). A tab that is not a shell or an agent is rated at least medium: what is typed there is
     code of a program the policy cannot read.
-  * agent: the text is a prompt, low. A text that starts with one of the agent's reserved prefixes (its RESERVED_PREFIXES; `/` and `!`, a slash
+  * agent: the text is a prompt, low. A text that reads as a shell command line (shell_text: `cd repo && pytest`, `git merge sb/x`, `./run.sh`)
+    is BLOCKED: it was meant for a shell tab; a request in words that mentions git or tests stays a prompt. A text that starts with one of the agent's reserved prefixes (its RESERVED_PREFIXES; `/` and `!`, a slash
     command and a shell escape, by default) is BLOCKED (no approval path:
     the sysop never passes --slash to swarmbox-tabs, which refuses it anyway). A later line that starts so is medium. Any key
     while a dialog of the agent is open (its screen shows one, or it reports `blocked` with OSC 7501; Esc included: it rejects the request) is high, so it always needs the user's approval, never a
@@ -83,6 +84,45 @@ def history_reference(line):
             if nxt and nxt not in " \t\n=(":
                 return "an exclamation mark followed by text is a history reference (it re-runs an earlier command): write the command out"
         i += 1
+    return ""
+
+
+# the first words of a shell command line, not of a request in words: a text for an agent that starts with one of them (and goes on in shell
+# words, see shell_text) is a command typed into the wrong tab
+SHELL_WORDS = frozenset((
+    "cd", "git", "ls", "pwd", "npm", "npx", "pnpm", "yarn", "node", "pytest", "python", "python3", "pip", "pip3", "uv", "make", "cargo",
+    "sudo", "rm", "mv", "cp", "mkdir", "rmdir", "touch", "cat", "grep", "rg", "sed", "awk", "curl", "wget", "chmod", "chown", "ln", "export",
+    "source", "tar", "docker", "podman", "sh", "bash", "zsh", "hc", "kill"))
+# words of a sentence: one of them after the command word makes the text a request in words ("rm -rf the build folder please")
+_PROSE_WORDS = frozenset((
+    "the", "a", "an", "and", "or", "but", "please", "then", "to", "of", "for", "it", "its", "this", "that", "these", "those", "is", "are",
+    "was", "be", "me", "my", "you", "your", "we", "our", "i", "explain", "why", "how", "what", "when", "where", "which", "who", "can",
+    "could", "would", "should", "will", "if", "so", "not", "with", "without", "from", "all", "some", "after", "before", "again", "also"))
+SHELL_TEXT_REASON = ("this looks like a shell command (it starts with %s); use a shell tab, or pass it as the user's words "
+                     "(a request in a sentence, such as \"run `git status` and tell me what changed\")")
+
+
+def shell_text(text):
+    """The first word when `text` reads as a shell command line rather than a request in words, else "". The first line decides: it starts
+    with ./ ../ ~/ or NAME=value, or with a word of SHELL_WORDS followed, up to the first && || ; |, only by shell words (flags, paths,
+    names) and no word of a sentence, and it is no question."""
+    line = next((x.strip() for x in risk._normalize(text).split("\n") if x.strip()), "")
+    if not line or line.endswith("?"):
+        return ""
+    first = re.split(r"&&|\|\||[;|]", line, 1)[0]
+    words = re.sub(r"'[^']*'|\"[^\"]*\"", " ", first).split()
+    while words and re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*=\S*", words[0]):
+        words = words[1:]
+        if not words:
+            return ""
+        if words[0] not in SHELL_WORDS and not words[0].startswith(("./", "../", "~/")):
+            return words[0]     # FOO=1 some-tool: an assignment in front is shell whatever follows
+    if not words:
+        return ""
+    if words[0].startswith(("./", "../", "~/")):
+        return words[0]
+    if words[0] in SHELL_WORDS and not any(w.lower().strip(".,:!") in _PROSE_WORDS for w in words[1:]):
+        return words[0]
     return ""
 
 
@@ -255,6 +295,10 @@ class Policy:
         if hit:
             v.block = True
             v.add("high", 'text that starts with "%s" is a command for the agent (a menu or a shell escape), not a prompt' % hit)
+        word = shell_text(body)
+        if word:
+            v.block = True
+            v.add("high", SHELL_TEXT_REASON % ('"%s"' % word))
         for ln in body.split("\n")[1:]:
             if reserved and ln.lstrip().startswith(reserved):
                 v.add("medium", "a later line starts with %s" % " or ".join('"%s"' % p for p in reserved))

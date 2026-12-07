@@ -355,7 +355,8 @@ class TabKinds(unittest.TestCase):
 class AgentTabs(unittest.TestCase):
     def test_a_prompt_is_low(self):
         p = policy.Policy(autonomy="confirm-risky")
-        for text in ("run the tests", "delete the old tests and commit", "rm -rf the build folder please", "what is 1/2?", "hello !", "cat /etc/passwd and explain"):
+        for text in ("run the tests", "delete the old tests and commit", "rm -rf the build folder please", "what is 1/2?", "hello !", "cat /etc/passwd and explain",
+                     "please run the tests and commit", "make the tests pass", "git rebase or merge?"):
             with self.subTest(text=text):
                 v = p.assess_run(AG, text)
                 self.assertEqual((v.level, v.block), ("low", False), v.reasons)
@@ -369,6 +370,15 @@ class AgentTabs(unittest.TestCase):
                 self.assertTrue(v.block, v.reasons)
                 self.assertEqual(p.route(v).action, "block")
                 self.assertTrue(p.assess_input(AG, text).block)
+
+    def test_a_shell_command_line_for_an_agent_is_blocked_with_the_reason(self):
+        p = policy.Policy(autonomy="full-auto")
+        for text in ("cd repo && pytest", "git merge sb/g07", "./run.sh", "FOO=1 npm test", "git commit -m 'fix the bug'"):
+            with self.subTest(text=text):
+                v = p.assess_run(AG, text)
+                self.assertEqual((v.block, p.route(v).action), (True, "block"))
+                self.assertIn("looks like a shell command", " ".join(v.reasons))
+                self.assertFalse(p.assess_run(SH, text).block, "in a shell it is a command like any other")
 
     def test_a_later_line_that_starts_with_a_slash_is_medium(self):
         v = policy.Policy(autonomy="confirm-risky").assess_run(AG, "first line\n/exit")
