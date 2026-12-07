@@ -4,7 +4,7 @@
 import { state, dom, actions, isAgentId } from './state.js';
 import { ICO_BOOK_SVG, ICO_CLOCK_SVG, ICO_BOLT_SVG, ICO_BELL_SVG, ICO_PENCIL_SVG, tabDisplayName, tabAgentKind } from './icons.js';
 import { showTermToast, startInlineRename } from './ui-chrome.js';
-import { AUTOCONTEXT_STALE_MS, CTX_REASONS, fmtAgo, ctxRepoByKey, openContextViewer, openRepoContextPopover, rewriteContext } from './sysop-context.js';
+import { AUTOCONTEXT_STALE_MS, CTX_REASONS, fmtAgo, fmtClock, ctxRepoByKey, openContextViewer, openRepoContextPopover, rewriteContext } from './sysop-context.js';
 import { t, has, errorText, locale } from './i18n.js';
 import { linkTabs } from './sysop-chat.js';
 import { renderMission, resetMission, tickTimes, cadence, autoWhy, automationAction, keepPanelToast, RESTORE_MS } from './sysop-mission.js';
@@ -81,11 +81,13 @@ export function showSysopEvents(key = '') {
 // repositories you use when the box started (reason prefetch, within 3 minutes) is one row
 function eventItems(evs) {
   const ended = new Set();
+  const told = new Set();       // the brain breaker's notifies its pause event links to: the pause line says it once (G65)
   for (const ev of evs) {
     if (ev && ev.kind === 'autocontext' && (ev.phase === 'made' || ev.phase === 'failed')) ended.add(`${ev.key}|${ev.commit}`);
+    if (ev && ev.kind === 'automation' && ev.phase === 'paused' && ev.notify) told.add(ev.notify);
   }
   const shown = evs.filter((ev) => ev && !(ev.kind === 'autocontext' && (ev.phase === 'session'
-    || (ev.phase === 'started' && ended.has(`${ev.key}|${ev.commit}`)))));
+    || (ev.phase === 'started' && ended.has(`${ev.key}|${ev.commit}`)))) && !(ev.kind === 'notify' && told.has(ev.id)));
   const items = [];
   for (const ev of shown) {
     const last = items[items.length - 1];
@@ -279,14 +281,23 @@ export function markLine(row) {
 }
 
 // The live schedules and triggers are in the Now view: one line here says how many and leads there
+// (counted by state: "2 schedules paused", "1 running, 1 paused", never "running" for a paused one)
+export function automationsLinkText(autos) {
+  const run = autos.filter((a) => a.state === 'active').length;
+  const paused = autos.filter((a) => a.state === 'paused').length;
+  if (run && paused) return t('sysop.ev_see_now_mixed', { run: t('sysop.ev_n_running', { n: run }), paused: t('sysop.ev_n_paused', { n: paused }) });
+  if (paused) return t('sysop.ev_see_now_paused', { n: paused });
+  return run ? t('sysop.ev_see_now', { n: run }) : '';
+}
+
 function renderAutomationsLink(list, autos) {
-  const n = autos.filter((a) => a.state !== 'ended').length;
-  if (!n) return;
+  const text = automationsLinkText(autos);
+  if (!text) return;
   const b = document.createElement('button');
   b.type = 'button';
   b.className = 'sysop-ev-to-now';
   b.dataset.chip = 'to-now';
-  b.textContent = t('sysop.ev_see_now', { n });
+  b.textContent = text;
   b.addEventListener('click', () => setSysopView('now'));
   list.appendChild(b);
 }
@@ -496,10 +507,23 @@ export function eventAutoSub(ev, trigger = ev.of === 'trigger') {
     return [runs, by ? t(`sysop.ev_auto_by_${by}`) : ''].filter(Boolean).join(' · ');
   }
   if (ev.phase === 'ended') return [runs, ev.why_code === 'max_runs' ? '' : autoWhy(ev.why_code, ev.runs)].filter(Boolean).join(' · ');
+  // the brain breaker's pause, its notify folded in (G65): why, until when, and when they resume
+  if (ev.phase === 'paused' && /^brain_(quota|login)$/.test(ev.why_code || '')) {
+    const why = ev.why_code === 'brain_quota' && ev.until ? t('sysop.auto_why_brain_quota_until', { time: fmtClock(ev.until) }) : autoWhy(ev.why_code);
+    return [why, t('sysop.auto_why_brain_resume')].join(' · ');
+  }
   const why = autoWhy(ev.why_code, ev.runs);
   const when = ev.phase === 'ended' ? '' : cadence({ kind: trigger ? 'trigger' : 'schedule', label: ev.label, when: ev.when,
     text: ev.match, cron: ev.cron, every: ev.every, at: ev.at });
   return [why, when].filter(Boolean).join(' · ');
+}
+
+// notifyWords(ev) -> a notify's words: the brain breaker's from its code, in the page's language (its English text is for the audit and
+// the brain), else the brain's own text
+export function notifyWords(ev) {
+  const m = /^brain_paused_(quota|login)$/.exec(String((ev && ev.code) || ''));
+  if (!m) return String((ev && ev.text) || '');
+  return m[1] === 'quota' && ev.until ? t('sysop.goal_err_brain_paused_quota_until', { time: fmtClock(ev.until) }) : t(`sysop.goal_err_brain_paused_${m[1]}`);
 }
 
 // ---- Agents a restart stopped (kind `interrupted`, swarmbox_sysop/agentwatch.py): one sentence, in the chat and in Events, with one
@@ -559,7 +583,8 @@ export function renderAutomationEventRow(ev) {
   if (ev.kind === 'notify') {
     ico.innerHTML = ICO_BELL_SVG;
     // the brain's Markdown inline (code, bold, tab chips) with the chat's renderer; the level is the mark's color, and a word only when urgent
-    text.append(ev.text ? linkTabs(ev.text) : t('sysop.ev_notify_fallback'));
+    if (ev.code) text.append(notifyWords(ev));
+    else text.append(ev.text ? linkTabs(ev.text) : t('sysop.ev_notify_fallback'));
     sub.textContent = ev.level === 'urgent' ? t('sysop.ev_notify_urgent') : '';
   } else if (ev.kind === 'damaged_file') {
     ico.innerHTML = ICO_BELL_SVG;

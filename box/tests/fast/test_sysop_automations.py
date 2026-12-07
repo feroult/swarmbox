@@ -141,6 +141,20 @@ class Rules(unittest.TestCase):
         with self.assertRaises(A.AutomationError):
             A.set_state(self.d, "a99", "cancel", self.now)
 
+    def test_a_pause_keeps_who_paused_it_and_the_breaker_s_resume_leaves_when_the_brain_came_back(self):
+        """G65: Now says why each row is paused: by you, the Sysop, the phone or the brain breaker (with when the quota comes back)"""
+        xs = [A.new_schedule(self.d, self.now, "p%d" % i, every="10m") for i in range(4)]
+        for x, who in zip(xs, ("the user", "the sysop (goal g1)", "the phone")):
+            A.set_state(self.d, x["id"], "pause", self.now, who=who)
+        A.pause_for_brain(self.d, "brain: out of quota", self.now, until=self.now + 3600)
+        self.assertEqual([(x["paused_by"], x.get("paused_until")) for x in xs],
+                         [("user", None), ("sysop", None), ("phone", None), ("brain", self.now + 3600)])
+        self.assertEqual([x["id"] for x in A.resume_after_brain(self.d, self.now + 60)], [xs[3]["id"]], "only the breaker's own")
+        self.assertEqual((xs[3]["state"], xs[3]["brain_back"]), ("active", self.now + 60))
+        self.assertFalse({"paused_by", "paused_until", "why"} & set(xs[3]))
+        A.set_state(self.d, xs[0]["id"], "resume", self.now)
+        self.assertNotIn("paused_by", xs[0])
+
     def test_a_cancel_restored_within_ten_minutes_gives_back_the_same_record(self):
         x = A.new_schedule(self.d, self.now, "p", every="10m")
         A.ran(x, self.now + 600)

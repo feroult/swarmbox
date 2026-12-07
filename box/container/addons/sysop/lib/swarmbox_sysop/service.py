@@ -1225,18 +1225,22 @@ class Service:
             look = automod.load(self.paths)
             if not any(x.get("state") == "active" for x in look["items"]):
                 return
+            until = goal.error_until if cls == "quota" else None
             paused = []
-            automod.update(self.paths, lambda d: paused.extend(dict(x) for x in automod.pause_for_brain(d, why, now)))
+            automod.update(self.paths, lambda d: paused.extend(dict(x) for x in automod.pause_for_brain(d, why, now, until)))
             if not paused:
                 return
             goal.error_code = "brain_paused_" + cls
             from .autoname import append_system_event
             names = ", ".join(automod.name_of(x) for x in paused[:5]) + (" and %d more" % (len(paused) - 5) if len(paused) > 5 else "")
+            # the English text is for the audit, the CLI and the brain; the pages word the notify from its code, until and names (auto)
             text = ("The sysop's brain is not logged in" if cls == "login" else "The sysop's brain is out of quota") + \
                 ": %d automation%s paused (%s). They resume after the next goal that succeeds." % (len(paused), "" if len(paused) == 1 else "s", names)
-            append_system_event(os.path.join(self.paths.state, "system_events.jsonl"), "notify", clock=self.clock, text=text, level="warn",
-                                goal=goal.id, source="sysop")
-            self.auto_event_all("paused", paused, why=why)
+            nid = append_system_event(os.path.join(self.paths.state, "system_events.jsonl"), "notify", clock=self.clock, text=text, level="warn",
+                                      goal=goal.id, source="sysop", code="brain_paused_" + cls, auto=self.names_of(paused),
+                                      **({"until": until} if until else {}))
+            # the pause event links to its notify: Events shows the two as one line
+            self.auto_event_all("paused", paused, why=why, notify=nid, until=until)
             self.log("brain breaker: %d goals in a row failed (%s): %d automations paused" % (self.brain_fails[1], why, len(paused)))
         elif goal.state == "done":
             look = automod.load(self.paths)
@@ -1248,13 +1252,20 @@ class Service:
                 self.auto_event_all("resumed", resumed, why="the brain works again")
                 self.log("brain breaker: goal %s succeeded: %d automations resumed" % (goal.id, len(resumed)))
 
-    def auto_event_all(self, phase, items, why):
-        """One system event for many automations (the brain breaker's pause and resume): auto names them, text lists them."""
+    @staticmethod
+    def names_of(items):
+        """The names of many automations, as one short field: "Pulse, Watch +3"."""
+        return ", ".join(automod.name_of(x) for x in items[:5]) + (" +%d" % (len(items) - 5) if len(items) > 5 else "")
+
+    def auto_event_all(self, phase, items, why, notify="", until=None):
+        """One system event for many automations (the brain breaker's pause and resume): auto names them, text lists them; a pause links
+        to the breaker's notify (its id) and says when the quota comes back (until, epoch seconds)."""
         from .autoname import append_system_event
         ids = [x["id"] for x in items]
         append_system_event(os.path.join(self.paths.state, "system_events.jsonl"), "automation", clock=self.clock, phase=phase,
-                            auto=", ".join(automod.name_of(x) for x in items[:5]) + (" +%d" % (len(items) - 5) if len(items) > 5 else ""),
-                            text="; ".join(automod.describe(x) for x in items[:5]), why=why, why_code=automod.why_code(why), ids=ids)
+                            auto=self.names_of(items), text="; ".join(automod.describe(x) for x in items[:5]), why=why,
+                            why_code=automod.why_code(why), ids=ids, **({"notify": notify} if notify else {}),
+                            **({"until": until} if until else {}))
         self.audit.append("automation", action=phase, ids=ids, why=why)
 
     # ---- steering (docs/sysop-automations-design.md 6)

@@ -432,17 +432,18 @@ def set_state(d, aid, action, now, who="the user"):
         raise AutomationError("%s has ended (%s)" % (aid, x.get("why", "")), "ended", name=x.get("name") or "")
     if action == "cancel":
         # the record stays, with what restore() needs to bring it back as it was for RESTORE_FOR seconds (its runs and history stay too)
-        x["undo"] = {k: x[k] for k in ("state", "next", "paused_by", "why") if k in x}
+        x["undo"] = {k: x[k] for k in ("state", "next", "paused_by", "paused_until", "why") if k in x}
         x["cancelled_at"], x["cancelled_by"] = now, by_code(who)
         end(x, now, "cancelled by %s" % who)
     elif action == "pause":
-        x["state"] = "paused"
-        x.pop("paused_by", None)          # a pause of a person or the brain: no longer the brain breaker's to lift
+        # who paused it, as a code the Studio words ("paused by you"): a person's or the sysop's pause is no longer the brain breaker's to lift
+        x["state"], x["paused_by"] = "paused", by_code(who)
+        x.pop("paused_until", None)
         x.pop("why", None)
     elif action == "resume":
         x["state"] = "active"
-        x.pop("paused_by", None)
-        x.pop("why", None)
+        for k in ("paused_by", "paused_until", "why"):
+            x.pop(k, None)
         if x.get("kind") == "schedule" and x.get("next") and x["next"] < now:
             x["next"] = following(x, now)
             if x["next"] is None:
@@ -472,12 +473,12 @@ def restore(d, x, now):
         nxt = following(x, now)
         if nxt is None or nxt > x.get("expires", 0):
             raise AutomationError("%s cannot be restored: its time has passed" % x["id"], "restore_time_up", name=x.get("name") or "")
-    for k in ("ended", "why", "paused_by", "cancelled_at", "cancelled_by", "undo"):
+    for k in ("ended", "why", "paused_by", "paused_until", "cancelled_at", "cancelled_by", "undo"):
         x.pop(k, None)
     x["state"], x["restored_at"] = back, now
     if nxt:
         x["next"] = nxt
-    for k in ("paused_by", "why"):
+    for k in ("paused_by", "paused_until", "why"):
         if back == "paused" and k in undo:
             x[k] = undo[k]
     return x
@@ -495,12 +496,15 @@ def change(paths, aid, action, now, who="the user"):
     return x
 
 
-def pause_for_brain(d, why, now):
-    """The brain breaker (service.BrainBreaker): pause every active automation, marked as paused by it with the reason. Returns them."""
+def pause_for_brain(d, why, now, until=None):
+    """The brain breaker (service.BrainBreaker): pause every active automation, marked as paused by it with the reason, and when the
+    brain's quota comes back if it said (epoch seconds). Returns them."""
     out = []
     for x in d["items"]:
         if x.get("state") == "active":
             x["state"], x["paused_by"], x["why"] = "paused", "brain", why
+            if until:
+                x["paused_until"] = float(until)
             out.append(x)
     return out
 
@@ -512,6 +516,7 @@ def resume_after_brain(d, now):
         if x.get("state") == "paused" and x.get("paused_by") == "brain":
             set_state(d, x["id"], "resume", now)
             if x.get("state") == "active":
+                x["brain_back"] = now        # the Studio reads a run that failed before this as the breaker's, not as news
                 out.append(x)
     return out
 

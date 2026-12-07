@@ -72,6 +72,28 @@ function failReason(r) {
   return s && s !== key ? s : String(r.summary || '');
 }
 
+// brainClass(a) -> 'quota' or 'login' when the brain breaker paused this automation (its why: "brain: out of quota"), else ''
+export function brainClass(a) {
+  if (!a || a.state !== 'paused' || a.paused_by !== 'brain') return '';
+  return /not logged in/.test(a.why || '') ? 'login' : 'quota';
+}
+
+// pausedWord(a) -> why a paused automation is paused, and by whom: "paused by you", "paused · brain out of quota until 14:00" (G65)
+export function pausedWord(a) {
+  const cls = brainClass(a);
+  if (cls) {
+    return cls === 'quota' && a.paused_until ? t('sysop.now_paused_brain_quota_until', { time: fmtClock(a.paused_until) }) : t(`sysop.now_paused_brain_${cls}`);
+  }
+  return ['user', 'sysop', 'phone'].includes(a.paused_by) ? t(`sysop.now_paused_${a.paused_by}`) : t('sysop.now_paused');
+}
+
+// breakerRun(a, r) -> 'quota' or 'login' when run r failed because the brain was out of it, and the breaker has resumed the automation
+// since: the run's error is old news, said as such ("paused while the brain was out of quota · resumed 14:05"), without the error mark
+function breakerRun(a, r) {
+  const m = /^brain_(?:paused_)?(quota|login)$/.exec(String((r && r.error_code) || ''));
+  return m && a.state === 'active' && a.brain_back && (r.t || 0) <= a.brain_back ? m[1] : '';
+}
+
 // runWord(r) -> what a run found, in a few words: its summary, else how it ended
 function runWord(r) {
   if (r.state === 'failed' || r.state === 'lost') return failReason(r) || t('sysop.end_failed');
@@ -210,7 +232,7 @@ function cadenceParts(a, events) {
       a.ended ? t('sysop.now_ended_at', { time: fmtClock(a.ended) }) : '', endedWhy(a, events)];
   }
   const limit = a.state !== 'ended' ? limitWord(a) : '';
-  return [cadence(a), a.state === 'paused' ? t('sysop.now_paused') : '',
+  return [cadence(a), a.state === 'paused' ? pausedWord(a) : '',
     a.kind === 'schedule' && a.state === 'active' && a.next ? t('sysop.now_next', { time: fmtClock(a.next) }) : '',
     limit || (a.state !== 'ended' && a.expires ? t('sysop.now_ends', { date: ends(a.expires) }) : '')];
 }
@@ -257,7 +279,8 @@ function autoMeta(a, events) {
     lastEl.append(t('sysop.run_n', { n: last.run }));
     if (last.t) lastEl.append(GLUE, agoEl(last.t, 'sysop-now-ago'));
     lastEl.append(GLUE);
-    if (last.state === 'failed' || last.state === 'lost') {
+    const old = breakerRun(a, last);
+    if ((last.state === 'failed' || last.state === 'lost') && !old) {
       const mark = document.createElement('span');
       mark.className = 'sysop-now-fail';
       mark.setAttribute('role', 'img');
@@ -267,9 +290,9 @@ function autoMeta(a, events) {
     }
     const word = document.createElement('span');
     word.className = 'sysop-now-found';
-    word.textContent = runWord(last);
+    word.textContent = old ? t(`sysop.now_run_breaker_${old}`, { time: fmtClock(a.brain_back) }) : runWord(last);
     lastEl.append(word);
-    lastEl.title = runWord(last);
+    lastEl.title = word.textContent;
   } else {
     lastEl.textContent = t('sysop.now_no_runs');
   }
@@ -624,6 +647,36 @@ function renderAgentRow({ t: tm, axis, since }) {
   return row;
 }
 
+// the brain breaker holds the timers: one line at the top of Now says why, until when, and how they come back (G65)
+function brainBanner(autos) {
+  const held = autos.filter((a) => brainClass(a));
+  if (!held.length) return null;
+  const cls = held.some((a) => brainClass(a) === 'login') ? 'login' : 'quota';
+  const until = cls === 'quota' ? Math.max(0, ...held.map((a) => a.paused_until || 0)) : 0;
+  const row = document.createElement('div');
+  // an agent row's shape and its "needs you" color (no new style): the glyph, the reason, and how the timers come back under it
+  row.className = 'sysop-now-row sysop-now-agent is-blocked sysop-now-brain';
+  row.setAttribute('role', 'status');
+  const g = document.createElement('span');
+  g.className = 'sysop-now-glyph';
+  g.setAttribute('aria-hidden', 'true');
+  g.textContent = AGENT_GLYPH.blocked;
+  const text = document.createElement('span');
+  text.className = 'sysop-now-text';
+  const top = document.createElement('span');
+  top.className = 'sysop-now-line';
+  const word = document.createElement('span');
+  word.className = 'sysop-now-state';
+  word.textContent = until ? t('sysop.now_brain_quota_until', { time: fmtClock(until) }) : t(`sysop.now_brain_${cls}`);
+  top.appendChild(word);
+  const sub = document.createElement('span');
+  sub.className = 'sysop-now-sub';
+  sub.textContent = t('sysop.now_brain_sub');
+  text.append(top, sub);
+  row.append(g, text);
+  return row;
+}
+
 function section(title, count) {
   const h = document.createElement('h3');
   h.className = 'sysop-now-section';
@@ -690,6 +743,8 @@ export function renderMission(sysop) {
     empty.append(h, p);
     put(empty);
   }
+  const brain = brainBanner(autos);
+  if (brain) put(brain);
   if (agents.length || working) {
     const sec = document.createElement('section');
     sec.className = 'sysop-now-group';

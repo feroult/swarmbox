@@ -1048,7 +1048,9 @@ class Automations(Base):
         js = ("import { readSysopSnapshot } from %s; const s = readSysopSnapshot([]); console.log(JSON.stringify({"
               "autos: s.automations.map((a) => [a.state, a.why]), codes: s.turns.map((t) => t.error_code),"
               "until: s.turns.map((t) => t.error_until),"
-              "notify: s.events.filter((e) => e.kind === 'notify').length }))" % json.dumps(os.path.abspath(store)))
+              "notify: s.events.filter((e) => e.kind === 'notify').map((e) => [e.code, e.auto, e.until, e.id]),"
+              "pause: s.events.filter((e) => e.phase === 'paused').map((e) => [e.notify, e.until]),"
+              "by: s.automations.map((a) => [a.paused_by, a.paused_until]) }))" % json.dumps(os.path.abspath(store)))
         r = subprocess.run(["node", "--input-type=module", "-e", js], capture_output=True, text=True, timeout=30,
                            env=dict(os.environ, HOME=self.e.env["HOME"]))
         self.assertEqual(r.returncode, 0, r.stderr)
@@ -1057,7 +1059,11 @@ class Automations(Base):
         self.assertEqual(got["codes"], ["brain_quota", "brain_quota", "brain_paused_quota"])     # G64: the code and when it comes back
         self.assertEqual(got["until"], [1796700000000] * 3)
         self.assertEqual(self.auto_goals("schedule")[0]["error_until"], 1796700000)
-        self.assertEqual(got["notify"], 1)
+        # G65: one notify, with a code, the names and until for the page to word; the pause event links to it; the row knows its pauser
+        [(code, names, until, nid)] = got["notify"]
+        self.assertEqual((code, names, until), ("brain_paused_quota", self.A.name_of(x), 1796700000000))
+        self.assertEqual(got["pause"], [[nid, 1796700000000]])
+        self.assertEqual(got["by"], [["brain", 1796700000000]])
 
     def test_a_trigger_fires_when_its_tab_becomes_blocked(self):
         self.tabs.tabs["@2"]["status"] = {"state": "working"}

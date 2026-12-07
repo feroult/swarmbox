@@ -276,14 +276,94 @@ process.exit(0);
         self.assertEqual(got["events"], "sysop-undo")
         self.assertEqual((got["term"], got["term2"]), (0, 0), "nothing from Now in the terminal pane")
 
-    def test_the_link_to_now_counts_schedules_in_both_languages(self):
+    def test_events_says_a_brain_pause_once_in_the_box_language_and_its_head_counts_schedules_by_state(self):
+        """G65: the breaker's pause and its notify are one line, worded by the page (the toast too), and the head never says "running"
+        for a paused schedule"""
         got = self.run_now(r"""
+state.terminals = [];
+const { fmtClock } = await import('./sysop-context.js');
+const { dom } = await import('./state.js');
+const until = now + 60 * MIN;
+const held = (id, name) => ({ ...auto, id, name, state: 'paused', paused_by: 'brain', why: 'brain: out of quota', paused_until: until });
+const autos = [held('a1', 'Pulse'), held('a3', 'Watch')];
+const evs = [
+  { id: 'ev_1_aa', kind: 'notify', level: 'warn', code: 'brain_paused_quota', auto: 'Pulse, Watch', until, ts: now - MIN,
+    text: "The sysop's brain is out of quota: 2 automations paused (Pulse, Watch). They resume after the next goal that succeeds." },
+  { id: 'ev_2_bb', kind: 'automation', phase: 'paused', auto: 'Pulse, Watch', why: 'brain: out of quota', why_code: 'brain_quota',
+    notify: 'ev_1_aa', until, ts: now - MIN },
+];
+const evBox = document.getElementById('sysop-events');
+state.sysopView = 'events';
+events.setSysopView('events');
 const out = {};
-for (const l of ['en-US', 'pt-BR']) { I.setLocale(l); out[l] = [1, 2].map((n) => I.t('sysop.ev_see_now', { n })); }
+for (const l of ['en-US', 'pt-BR']) {
+  I.setLocale(l);
+  events.setSysopView('events');
+  events.renderEvents({ ...snap(autos), events: evs });
+  dom.termToastEl = document.createElement('div');
+  chat.showSysopNotice(evs[0]);
+  out[l] = { time: fmtClock(until), lines: evBox.querySelectorAll('.sysop-auto-ev').map((r) => r.querySelector('.sysop-sysev-text').textContent),
+    head: evBox.querySelector('.sysop-ev-to-now').textContent, toast: dom.termToastEl.firstChild.textContent,
+    heads: [[{ ...auto }], [{ ...auto }, autos[0]], [{ ...auto }, { ...auto, id: 'a4' }]].map((a) => events.automationsLinkText(a)) };
+}
 console.log(JSON.stringify(out));
 """)
-        self.assertEqual(got, {"en-US": ["1 schedule running · see Now", "2 schedules running · see Now"],
-                               "pt-BR": ["1 agendamento rodando · veja em Agora", "2 agendamentos rodando · veja em Agora"]})
+        en, pt = got["en-US"], got["pt-BR"]
+        self.assertEqual(en["lines"], ["Paused Pulse, WatchThe Sysop's brain is out of quota until %s · they resume after the next goal that works"
+                                       .replace("The", "the") % en["time"]], "one line for the pause and its notify")
+        self.assertEqual(pt["lines"], ["Pausou Pulse, Watcho cérebro do Sysop está sem cota até %s · voltam depois do próximo objetivo que funcionar"
+                                       % pt["time"]])
+        self.assertEqual((en["head"], pt["head"]), ("2 schedules paused · see Now", "2 agendamentos pausados · veja em Agora"))
+        self.assertEqual(en["heads"], ["1 schedule running · see Now", "1 running, 1 paused · see Now", "2 schedules running · see Now"])
+        self.assertEqual(pt["heads"], ["1 agendamento rodando · veja em Agora", "1 rodando, 1 pausado · veja em Agora",
+                                       "2 agendamentos rodando · veja em Agora"])
+        self.assertEqual(pt["toast"], "Sysop: O cérebro do Sysop está sem cota até %s, então os timers estão pausados. Eles voltam depois do "
+                                      "próximo objetivo que funcionar." % pt["time"])
+        self.assertNotIn("automations paused", en["toast"])
+
+    def test_now_says_who_paused_each_row_shows_the_brain_banner_and_after_resume_no_stale_breaker_error(self):
+        """G65: a paused row says why and by whom; while the brain breaker holds the timers one line at the top says so; once it
+        resumed them, a run that failed because of it is said as the breaker's, without the error mark"""
+        got = self.run_now(r"""
+state.terminals = [];
+const { fmtClock } = await import('./sysop-context.js');
+const until = now + 60 * MIN;
+const fail = { run: 3, t: now - 5 * MIN, state: 'failed', quiet: false, summary: '', error_code: 'brain_paused_quota' };
+const mk = (id, name, extra) => ({ ...auto, id, name, history: [fail], last_run: fail, ...extra });
+const held = [mk('a1', 'Pulse', { state: 'paused', paused_by: 'brain', why: 'brain: out of quota', paused_until: until }),
+  mk('a2', 'Mine', { state: 'paused', paused_by: 'user' }), mk('a3', 'Theirs', { state: 'paused', paused_by: 'sysop' }),
+  mk('a4', 'Phone', { state: 'paused', paused_by: 'phone' })];
+const why = () => box.querySelectorAll('.sysop-now-auto').map((r) => flat(r.querySelector('.sysop-now-when').textContent));
+const banner = () => { const b = box.querySelector('.sysop-now-brain'); return b ? flat(b.textContent) : null; };
+show(snap(held));
+const out = { time: fmtClock(until), en: { why: why(), banner: banner(), first: box.querySelector('.sysop-now-row').classList.contains('sysop-now-brain') } };
+I.setLocale('pt-BR');
+show(snap(held));
+out.pt = { time: fmtClock(until), why: why(), banner: banner() };
+const back = now - MIN;
+const resumed = [mk('a1', 'Pulse', { state: 'active', brain_back: back })];
+show(snap(resumed));
+out.resumed = { banner: banner(), last: flat(box.querySelector('.sysop-now-last').textContent), marks: box.querySelectorAll('.sysop-now-fail').length,
+  back: fmtClock(back) };
+I.setLocale('en-US');
+show(snap(resumed));
+out.resumedEn = flat(box.querySelector('.sysop-now-last').textContent);
+console.log(JSON.stringify(out));
+""")
+        en, pt = got["en"], got["pt"]
+        self.assertEqual([w.split(" · ", 1)[1] for w in en["why"]],
+                         ["paused · brain out of quota until %s" % got["time"], "paused by you", "paused by the Sysop", "paused from the phone"])
+        self.assertEqual([w.split(" · ", 1)[1] for w in pt["why"]],
+                         ["pausado · cérebro sem cota até %s" % pt["time"], "pausado por você", "pausado pelo Sysop", "pausado pelo celular"])
+        self.assertEqual(en["banner"], "!brain out of quota until %stimers paused · they resume after the next goal that works" % got["time"])
+        self.assertTrue(en["first"], "the banner is the first line of Now")
+        self.assertEqual(pt["banner"], "!cérebro sem cota até %stimers pausados · voltam depois do próximo objetivo que funcionar" % pt["time"])
+        r = got["resumed"]
+        self.assertIsNone(r["banner"], "the banner goes on resume")
+        self.assertEqual(r["marks"], 0, "no error mark for the breaker's run")
+        self.assertTrue(r["last"].startswith("execução 3 · "), r["last"])
+        self.assertTrue(r["last"].endswith(" · pausado enquanto o cérebro estava sem cota · retomado às %s" % r["back"]), r["last"])
+        self.assertRegex(got["resumedEn"], r"^run 3 · .+ · paused while the brain was out of quota · resumed .*\d")
 
     def test_events_has_one_line_per_cancel_with_runs_and_who_and_undo_for_ten_minutes(self):
         got = self.run_now(r"""
