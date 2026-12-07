@@ -50,6 +50,9 @@ FREE_TOOLS = mcpserver.FREE
 # the sources a person types or speaks in: a goal of one of them that arrives while another such goal, or a schedule or trigger run, runs is
 # given to that goal (steering). Not cli: a script that sends goals expects a queue
 INTERACTIVE = mcpserver.INTERACTIVE
+# the goals whose text is the user's own words (not a UI button's instruction, an agent's message or a run's frame): an automation such a
+# goal creates keeps them as `asked`, which the Studio shows instead of the brain's prompt
+ASKED_FROM = ("web", "panel", "cockpit", "voice", "cli")
 AUTO_SOURCES = ("schedule", "trigger")   # the goals an automation started: the only ones that may end quiet
 
 
@@ -928,7 +931,8 @@ class Service:
             ctx = os.path.join(gdir, "context.json")
             ipc.write_json(ctx, {"goal": goal.id, "source": goal.source, "session": sid, "scope": eff_scope, "goal_dir": gdir, "audit": self.paths.audit,
                                  "autonomy": eff_cfg.autonomy, "countdown": eff_cfg.countdown, "approval_timeout": eff_cfg.approval_timeout,
-                                 "max_steps": eff_cfg.max_steps, "deadline": deadline, "automation": goal.automation or ""})
+                                 "max_steps": eff_cfg.max_steps, "deadline": deadline, "automation": goal.automation or "",
+                                 "asked": goal.text[:1000] if goal.source in ASKED_FROM else ""})
             resident = brain.is_resident(eff_cfg.brain)
             # the MCP server runs here, outside the brain's sandbox; the brain starts only the proxy that reaches its socket. One server
             # per goal, also for a resident brain: its proxy reconnects to the stable socket of the brain at each goal

@@ -1,5 +1,6 @@
 """The Sysop panel's Now view (public/app/sysop-mission.js, G13, G47): what runs, without asking the chat. From a snapshot fixture: a row
-per schedule with its cadence in words, its last run and its next one, opening to its last runs folded into ranges and its prompt, with
+per schedule with its cadence in words, its last run and its next one, opening to what it does and its last runs folded into ranges (its
+prompt behind a closed Instructions disclosure), with
 one quiet action (Pause or Resume) and Cancel in its ⋯ menu; a failed last run with its mark and reason; the ended schedules in a dim
 Ended group; a row per agent that needs you (Answer), is stuck (Ask sysop), works or is done (the ones that need you first), only the
 ones that ask for something where the sidebar lists them; "Nothing running" when there is nothing. The store gives the page an automation's name, cadence and last runs (sysop-store.mjs readAutomations). The Events list is not
@@ -51,7 +52,7 @@ class NowView(unittest.TestCase):
         self.assertEqual(r.returncode, 0, r.stderr)
         return json.loads(r.stdout.strip().splitlines()[-1])
 
-    def test_a_schedule_row_says_when_it_runs_its_last_run_and_the_next_and_opens_to_its_runs_as_ranges_and_its_prompt(self):
+    def test_a_schedule_row_says_when_it_runs_its_last_run_and_the_next_and_opens_to_its_runs_as_ranges(self):
         got = self.run_now(r"""
 const calls = [];
 globalThis.fetch = async (url, o) => { calls.push([url, JSON.parse(o.body)]); return { ok: true, json: async () => ({}) }; };
@@ -69,7 +70,7 @@ show(snap([{ ...auto, runs: 38, history: [...hist.slice(1), run38], last_run: ru
 const open = box.querySelector('.sysop-now-auto');
 const runs = open.querySelectorAll('.sysop-now-run').map((r) => r.textContent);
 const out = { closed, expanded: open.querySelector('.sysop-now-toggle').getAttribute('aria-expanded'), runs,
-  failed: open.querySelectorAll('.sysop-now-run.is-failed').length, prompt: open.querySelector('.sysop-now-prompt').textContent,
+  failed: open.querySelectorAll('.sysop-now-run.is-failed').length, prompt: Boolean(open.querySelector('.sysop-now-prompt')),
   focus: document.activeElement.className, head: open.querySelector('.sysop-now-last').textContent };
 open.querySelector('.sysop-now-btn').click();
 await settle();
@@ -94,12 +95,64 @@ process.exit(0);   // the undo toast's timer
         self.assertTrue(got["runs"][3].startswith("run 29"), got["runs"][3])
         self.assertTrue(got["runs"][4].startswith("runs 27–28"), got["runs"][4])
         self.assertEqual(got["failed"], 1)
-        self.assertEqual(got["prompt"], "Check the tests tab and say one line about it.")
+        self.assertFalse(got["prompt"], "the prompt waits behind Instructions")
         self.assertEqual(got["focus"], "sysop-now-toggle")
         self.assertEqual(got["head"], "run 38 · now · nothing new")
         self.assertEqual(got["calls"], [["/api/sysop/automation", {"id": "a2", "action": "pause"}]])
         self.assertTrue(got["pt"][0].startswith("a cada 2 min · próxima "), got["pt"])
         self.assertEqual(got["pt"][1], "execução 38 · agora · nada novo")
+
+    def test_an_open_row_shows_what_it_does_and_no_word_of_the_brain_until_instructions_is_opened(self):
+        """G50: the prompt is the brain's own text (tool names, quiet=true, note "…"); the open row shows `about`, else the user's words"""
+        got = self.run_now(r"""
+state.terminals = [];
+const prompt = 'Use read_tab and box_state on alpha, update note "watch-state", then call done with quiet=true when nothing changed.';
+const a = { ...auto, prompt, about: 'Olha os testes a cada 2 min e avisa quando falham', asked: 'fica de olho nos testes' };
+const b = { ...auto, id: 'a3', name: 'Old', prompt, about: '', asked: 'watch the docs build' };
+I.setLocale('pt-BR');
+show(snap([a, b]));
+for (const t of box.querySelectorAll('.sysop-now-toggle')) t.click();
+const rowOf = (id) => box.querySelector(`.sysop-now-row[data-auto="${id}"]`);
+const out = { closed: [rowOf('a2').textContent, rowOf('a3').textContent], about: rowOf('a2').querySelector('.sysop-now-about').textContent,
+  fallback: rowOf('a3').querySelector('.sysop-now-about').textContent };
+const disc = rowOf('a2').querySelector('.sysop-now-disc');
+out.disc = [disc.textContent, disc.getAttribute('aria-expanded')];
+disc.click();
+out.opened = [rowOf('a2').querySelector('.sysop-now-disc').getAttribute('aria-expanded'), rowOf('a2').querySelector('.sysop-now-prompt').textContent,
+  rowOf('a2').querySelector('.sysop-now-asked').textContent, document.activeElement.className];
+console.log(JSON.stringify(out));
+""")
+        for text in got["closed"]:
+            for word in ("read_tab", "box_state", "quiet=", "done", 'note "', "watch-state", "call "):
+                self.assertNotIn(word, text)
+        self.assertEqual(got["about"], "Olha os testes a cada 2 min e avisa quando falham")
+        self.assertEqual(got["fallback"], "Você pediu: “watch the docs build”", "an automation without `about`: the user's words")
+        self.assertEqual(got["disc"], ["Instruções", "false"])
+        self.assertEqual(got["opened"][0], "true")
+        self.assertTrue(got["opened"][1].startswith("Use read_tab"))
+        self.assertEqual(got["opened"][2], "Você pediu: “fica de olho nos testes”")
+        self.assertIn("sysop-now-disc", got["opened"][3], "the focus stays on the disclosure after its redraw")
+
+    def test_events_starts_with_the_timeline_and_the_notes_wait_under_memory_with_readable_titles(self):
+        got = self.run_now(r"""
+state.terminals = [];
+const ev = { id: 'ev1', kind: 'automation', phase: 'skipped', auto: 'a2', why: 'its last goal still runs', ts: now - 2 * MIN };
+const s = { ...snap([]), events: [ev], notes: [{ name: 'watch-state', preview: 'alpha idle, beta working', at: now - MIN }] };
+state.sysopView = 'events';
+events.setSysopView('events');
+events.renderEvents(s);
+const evBox = document.getElementById('sysop-events');
+const all = { notes: evBox.querySelectorAll('.sysop-note').length, first: evBox.querySelector('.sysop-ev-list').children[0].className };
+evBox.querySelector('[data-chip="memory"]').click();
+const note = evBox.querySelector('.sysop-note');
+console.log(JSON.stringify({ all, memory: { events: evBox.querySelectorAll('.sysop-auto-ev').length, title: note.querySelector('.sysop-sysev-text').textContent,
+  slug: note.querySelector('.sysop-note-slug').textContent, body: note.querySelector('.sysop-note-body').textContent } }));
+""")
+        self.assertEqual(got["all"], {"notes": 0, "first": "sysop-ev-section"}, "All: the timeline, no notes")
+        self.assertEqual(got["memory"]["events"], 0)
+        self.assertTrue(got["memory"]["title"].startswith("Watch state watch-state"), got["memory"]["title"])
+        self.assertEqual(got["memory"]["slug"], "watch-state")
+        self.assertEqual(got["memory"]["body"], "alpha idle, beta working")
 
     def test_cancel_shows_an_undo_toast_and_leaves_the_row_dim_and_undo_calls_restore(self):
         got = self.run_now(r"""

@@ -717,7 +717,8 @@ assert.equal((fs.statSync(process.env.XDG_STATE_HOME + '/swarmbox/sysop/conversa
         now = time.time()
         with open(os.path.join(sysop, "automations.json"), "w", encoding="utf-8") as f:
             json.dump({"seq": 4, "items": [
-                {"id": "a1", "kind": "schedule", "state": "active", "desc": "a1 [active] every 10 min, 2 runs", "prompt": "look at agy", "runs": 2, "next": now + 60},
+                {"id": "a1", "kind": "schedule", "state": "active", "desc": "a1 [active] every 10 min, 2 runs", "prompt": "look at agy", "runs": 2, "next": now + 60,
+                 "about": "Olha o agy a cada 10 min", "asked": "fica de olho no agy"},
                 {"id": "a2", "kind": "trigger", "state": "ended", "desc": "a2 [ended] when 1:api becomes blocked", "prompt": "p", "ended": now - 8 * 3600},
                 {"id": "a3", "kind": "trigger", "state": "paused", "desc": "a3 [paused] when 1:api shows /FAILED/", "prompt": "p"},
                 {"id": "../x", "kind": "schedule", "state": "active"}]}, f)
@@ -731,6 +732,7 @@ import { readAutomations, readNotes } from %s;
 const a = readAutomations(%s);
 assert.deepEqual(a.map((x) => [x.id, x.state]), [['a1', 'active'], ['a3', 'paused']], 'an automation ended 8 h ago and a bad id are left out');
 assert.equal(a[0].desc, 'a1 [active] every 10 min, 2 runs');
+assert.deepEqual([a[0].about, a[0].asked, a[1].about], ['Olha o agy a cada 10 min', 'fica de olho no agy', ''], 'what the user reads; none for an old one');
 assert.ok(a[0].next > Date.now(), 'times in milliseconds for the page');
 const n = readNotes(%s);
 assert.deepEqual(n.map((x) => x.name), ['agy-quota'], 'only the names the sysop writes');

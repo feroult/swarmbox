@@ -5960,6 +5960,9 @@ a.spop-link-btn { text-decoration: none; }
   font-size: var(--fs-sm);
   color: var(--text-dim);
 }
+/* a note of the sysop's memory: its slug dim beside its readable title, its text in the page's face (G50) */
+.sysop-note-slug { font-family: var(--mono); font-size: var(--fs-sm); color: var(--text-dim); }
+.sysop-sysev-sub.sysop-note-body { font-family: var(--sans); }
 
 /* The context mark of an agent card: what its session started with */
 .agent-ctx-chip {
@@ -6529,12 +6532,13 @@ a.spop-link-btn { text-decoration: none; }
   line-height: 1.5;
 }
 .sysop-now-run-w { color: var(--text-muted); overflow-wrap: anywhere; }
-.sysop-now-label {
-  padding-top: 8px;
-  font-family: var(--mono);
-  font-size: var(--fs-sm);
-  color: var(--text-dim);
-}
+/* an open row leads with what it does, in the user's words; the brain's prompt waits behind a dim Instructions disclosure (G50) */
+.sysop-now-about { margin: 0 0 4px; font-size: var(--fs); color: var(--text); line-height: 1.5; overflow-wrap: anywhere; }
+.sysop-now-disc { align-self: flex-start; margin-top: 8px; color: var(--text-dim); }
+.sysop-now-disc::after { content: " ▸"; }
+.sysop-now-disc[aria-expanded="true"]::after { content: " ▾"; }
+.sysop-now-instr { display: flex; flex-direction: column; gap: 4px; }
+.sysop-now-asked { margin: 0; font-size: var(--fs-sm); color: var(--text-muted); line-height: 1.5; overflow-wrap: anywhere; }
 .sysop-now-prompt {
   margin: 0;
   padding-left: 8px;

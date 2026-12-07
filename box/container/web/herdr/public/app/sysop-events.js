@@ -194,11 +194,12 @@ export function renderEvents(sysop) {
 
   const bar = document.createElement('div');
   bar.className = 'sysop-ev-filters';
-  const setKind = (kind) => () => { eventsFilter = { kind, key: kind === 'names' ? '' : eventsFilter.key }; lastEventsKey = ''; renderEvents(sysop); };
+  const setKind = (kind) => () => { eventsFilter = { kind, key: kind === 'names' || kind === 'memory' ? '' : eventsFilter.key }; lastEventsKey = ''; renderEvents(sysop); };
   bar.append(makeChip(t('sysop.ev_filter_all'), eventsFilter.kind === 'all' && !eventsFilter.key, () => { eventsFilter = { kind: 'all', key: '' }; lastEventsKey = ''; renderEvents(sysop); }, 'all'),
     makeChip(t('sysop.ev_filter_context'), eventsFilter.kind === 'context', setKind('context'), 'context'),
     makeChip(t('sysop.ev_filter_names'), eventsFilter.kind === 'names', setKind('names'), 'names'),
-    makeChip(t('sysop.ev_automations'), eventsFilter.kind === 'auto', setKind('auto'), 'auto'));
+    makeChip(t('sysop.ev_automations'), eventsFilter.kind === 'auto', setKind('auto'), 'auto'),
+    makeChip(t('sysop.ev_filter_memory'), eventsFilter.kind === 'memory', setKind('memory'), 'memory'));
   if (eventsFilter.key) {
     const r = ctxRepoByKey(eventsFilter.key);
     const repo = (r && r.repo) || t('sysop.ev_repository');
@@ -216,8 +217,9 @@ export function renderEvents(sysop) {
   const list = document.createElement('div');
   list.className = 'sysop-ev-list';
   if (eventsFilter.kind === 'all' || eventsFilter.kind === 'auto') renderAutomationsLink(list, autos);
-  if (eventsFilter.kind === 'all') renderSysopNotes(list, sysNotes);
-  const items = eventItems(evs).filter(eventMatches);
+  // the sysop's notes are its scratch memory, not events: they wait under Memory, and the timeline comes first (G50)
+  if (eventsFilter.kind === 'memory') renderSysopNotes(list, sysNotes);
+  const items = eventsFilter.kind === 'memory' ? [] : eventItems(evs).filter(eventMatches);
   const now = items.filter(eventIsNow);
   const earlier = items.filter((it) => !eventIsNow(it));
   const latestRenameByTab = new Map();
@@ -242,7 +244,7 @@ export function renderEvents(sysop) {
     empty.className = 'sysop-ev-empty';
     empty.textContent = eventsFilter.kind === 'all' && !eventsFilter.key
       ? t('sysop.ev_empty_all')
-      : t('sysop.ev_empty_kind');
+      : eventsFilter.kind === 'memory' ? t('sysop.ev_empty_memory') : t('sysop.ev_empty_kind');
     list.appendChild(empty);
   }
   const foot = document.createElement('div');
@@ -267,13 +269,19 @@ function renderAutomationsLink(list, autos) {
   list.appendChild(b);
 }
 
-// What the Sysop keeps across conversations (its notes): shown, and removable, so nothing it remembers is hidden
+// noteTitle(slug) -> a note's name as a title: "watch-state" -> "Watch state"
+export function noteTitle(slug) {
+  const s = String(slug || '').replace(/[-_.]+/g, ' ').replace(/\s+/g, ' ').trim();
+  return s ? s[0].toUpperCase() + s.slice(1) : String(slug || '');
+}
+
+// What the Sysop keeps across conversations (its notes), under Memory: shown, and removable, so nothing it remembers is hidden. A note
+// reads as a title made from its slug (the slug dim beside it, as the sysop names it) and its first line in the page's text face
 export function renderSysopNotes(list, items) {
   if (!items.length) return;
   const h = document.createElement('div');
   h.className = 'sysop-ev-section';
-  h.textContent = t('sysop.ev_notes');
-  h.title = t('sysop.ev_notes_title');
+  h.textContent = t('sysop.ev_notes_title');
   list.appendChild(h);
   for (const n of items) {
     const row = document.createElement('div');
@@ -285,9 +293,12 @@ export function renderSysopNotes(list, items) {
     ico.innerHTML = ICO_PENCIL_SVG;
     const text = document.createElement('span');
     text.className = 'sysop-sysev-text';
-    text.append(n.name);
+    const slug = document.createElement('span');
+    slug.className = 'sysop-note-slug';
+    slug.textContent = n.name;
+    text.append(noteTitle(n.name), ' ', slug);
     const sub = document.createElement('span');
-    sub.className = 'sysop-sysev-sub';
+    sub.className = 'sysop-sysev-sub sysop-note-body';
     sub.textContent = n.preview;
     sub.title = n.preview;
     text.appendChild(sub);
@@ -297,7 +308,7 @@ export function renderSysopNotes(list, items) {
     meta.appendChild(evButton(t('sysop.ev_note_delete'), t('sysop.ev_note_delete_title'), async () => {
       const r = await fetch('/api/sysop/note', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name: n.name, action: 'delete' }) });
       const data = await r.json().catch(() => ({}));
-      showTermToast(r.ok ? t('sysop.ev_note_forgot', { name: n.name }) : errorText(data, t('sysop.ev_note_not_deleted')), r.ok ? 'ok' : 'error', 2200);
+      showTermToast(r.ok ? t('sysop.ev_note_forgot', { name: noteTitle(n.name) }) : errorText(data, t('sysop.ev_note_not_deleted')), r.ok ? 'ok' : 'error', 2200);
     }));
     const ago = fmtAgo(n.at);
     if (ago) {

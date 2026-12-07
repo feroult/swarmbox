@@ -170,6 +170,7 @@ class Context:
         self.goal = str(d.get("goal") or "manual")
         self.source = str(d.get("source") or "unknown")
         self.automation = str(d.get("automation") or "")      # the schedule or trigger whose run this goal is (service.py), else ""
+        self.asked = str(d.get("asked") or "")      # the user's own words, for a goal they typed: an automation it creates keeps them
         self.session = str(d.get("session") or "default")
         self.scope = str(d.get("scope") or "all")
         self.goal_dir = d["goal_dir"]
@@ -359,21 +360,26 @@ class Server:
             "schedule": (self.t_schedule, "Run a goal of yours later, kept by the host across goals and restarts (like a cron job of the sysop). action create: "
                                           "prompt plus exactly one of cron (five fields, local time: '*/10 * * * *'), every ('10m', '2h', at least 1m) or at "
                                           "('14:10', '2026-11-27 14:10', 'in 20m', once); expires (default 7d, at most 30d), max_runs (0: no limit). "
-                                          "list, cancel, pause, resume (id). When it runs, `prompt` is your goal: write it so you know what to do then. Give it a short `name` the user will see.",
+                                          "list, cancel, pause, resume (id). When it runs, `prompt` is your goal: write it so you know what to do then. Give it a short `name` and an "
+                                          "`about` line: the user sees those, never the prompt.",
                          {"action": ("string!", "create | list | cancel | pause | resume"), "prompt": ("string", "for create: the goal to run each time"),
                           "cron": ("string", "five-field cron line"), "every": ("string", "an interval: 90s, 10m, 2h, 1d"),
                           "at": ("string", "once: 14:10, 2026-11-27 14:10 or in 20m"), "expires": ("string", "when it ends by itself: 1h, 7d (default 7d)"),
                           "max_runs": ("integer", "how many runs at most (0: until it expires)"), "id": ("string", "for cancel, pause, resume: the automation id"),
+                          "about": ("string", "for create, required: one line for the user, in the box language, saying what it does and why "
+                                    "(\"Watches the tests and tells you when they fail\"); plain words, no tool names, no key=value"),
                           "name": ("string", "for create: always give one: a short title for the user, 2 to 4 words in the box language, saying what it watches (\"Test loop\", \"CI watch\"), never the prompt's first words (without it: \"Schedule every 1 min\")")}),
             "trigger": (self.t_trigger, "Run a goal of yours when a tab changes, watched by the host: when the tab becomes blocked, idle, working or done "
                                         "(the state it reports), when a text (regex) appears on its screen, or when the tab goes away. It fires on the change, at "
                                         "most once per cooldown (default 5m). action create: tab, when, prompt (text for when=text), cooldown, expires (default 1d), "
-                                        "max_runs, name (short, for the user); list, cancel, pause, resume (id).",
+                                        "max_runs, name (short, for the user), about (one line for the user); list, cancel, pause, resume (id).",
                         {"action": ("string!", "create | list | cancel | pause | resume"), "tab": ("string", "for create: the tab to watch (id or name)"),
                          "when": ("string", "blocked | idle | working | done | text | gone"), "text": ("string", "for when=text: a regular expression"),
                          "prompt": ("string", "for create: the goal to run when it fires"), "cooldown": ("string", "least time between two runs (default 5m)"),
                          "expires": ("string", "when it ends by itself (default 1d, at most 30d)"), "max_runs": ("integer", "how many runs at most (0: no limit)"),
                          "id": ("string", "for cancel, pause, resume: the automation id"),
+                         "about": ("string", "for create, required: one line for the user, in the box language, saying what it does and why "
+                                   "(\"Watches the tests and tells you when they fail\"); plain words, no tool names, no key=value"),
                          "name": ("string", "for create: always give one: a short title for the user, 2 to 4 words in the box language, saying what it watches (\"Test loop\", \"CI watch\"), never the prompt's first words (without it: \"Schedule every 1 min\")")}),
             "notify": (self.t_notify, "Send the user a notification that reaches them even when they are not looking at the panel (the Web Studio's toast and the "
                                       "browser's notification). For news worth an interruption: something finished, failed, or needs them.",
@@ -1006,7 +1012,7 @@ class Server:
         and the goal remembers it until a later create works (the done result says it was not created)."""
         from .autoname import append_system_event
         reason = re.sub(r"^error:\s*", "", str(e)).split("\n", 1)[0]
-        reason = re.split(r"\. (?:Nothing was|Do not|say what)", reason, 1)[0].rstrip(". ")[:300]
+        reason = re.split(r"\. (?:Nothing was|Do not|say what)", reason, maxsplit=1)[0].rstrip(". ")[:300]
         name = automod.clean_name(args.get("name")) if isinstance(args, dict) else ""
         self.auto_refused = (kind, reason)
         try:
@@ -1021,7 +1027,7 @@ class Server:
         g = lambda n, t="string": self.arg(args, n, t)       # noqa: E731
         if kind == "schedule":
             make = lambda d: automod.new_schedule(d, now, g("prompt"), g("cron"), g("every"), g("at"), g("expires"), g("max_runs", "int") or 0,  # noqa: E731
-                                                  self.ctx.goal, self.ctx.source, g("name"))
+                                                  self.ctx.goal, self.ctx.source, g("name"), g("about"), self.ctx.asked)
             label = None
         else:
             tab = self.resolve(g("tab")) if g("tab") else None
@@ -1029,9 +1035,12 @@ class Server:
                 raise ToolError("error: bad arguments: tab is required: the tab to watch")
             label = tab.get("label", tab["tab"])
             make = lambda d: automod.new_trigger(d, now, g("prompt"), tab["tab"], label, (g("when") or "").strip().lower(), g("text"),  # noqa: E731
-                                                 g("cooldown"), g("expires"), g("max_runs", "int") or 0, self.ctx.goal, self.ctx.source, g("name"))
+                                                 g("cooldown"), g("expires"), g("max_runs", "int") or 0, self.ctx.goal, self.ctx.source, g("name"),
+                                                 g("about"), self.ctx.asked)
         try:
             preview = make({"seq": 0, "items": []})          # the request is checked before anything waits for the user
+            if not preview.get("about"):
+                raise automod.AutomationError("about is required: one line for the user, in the box language, saying what it does", "about_needed")
         except automod.AutomationError as e:
             raise ToolError.automation(e, "error: %s\nNothing was created: say so in your reply." % e)
         text = "create %s: %s" % (kind, automod.describe(preview).split("] ", 1)[1])

@@ -811,6 +811,7 @@ class Automations(Base):
         self.assertIn("look at the agent and tell me", g["text"])
         ctx = ipc.read_json(os.path.join(self.e.paths.goal_dir(g["id"]), "context.json"))
         self.assertEqual(ctx["automation"], x["id"], "the MCP server finds the run's prompt and tabs by it (G26)")
+        self.assertEqual(ctx["asked"], "", "a run's frame is not the user's words (G50)")
         with open(self.logf) as f:
             heard = json.load(f)["stdin"]
         self.assertIn("one of YOUR schedules", heard, "the source note of an automation")
@@ -1238,6 +1239,8 @@ class Flow(Base):
             got_in = json.load(f)["stdin"]
         self.assertIn("[box state (workspace)", got_in)
         self.assertTrue(got_in.endswith("The goal now (voice):\nlist the tabs"), got_in)
+        ctx = ipc.read_json(os.path.join(self.e.paths.goal_dir(gid), "context.json"))
+        self.assertEqual(ctx["asked"], "list the tabs", "an automation this goal creates keeps the user's words (G50)")
         # the state file and the audit file are written one after the other: wait for the last line of the audit
         self.assertTrue(_wait_for(lambda: any(e.get("state") == "done" for e in self.events("state", gid)), 10))
         ev = self.events(goal=gid)             # the audit file has the goal, its states and the end
