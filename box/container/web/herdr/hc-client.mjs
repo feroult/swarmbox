@@ -665,6 +665,7 @@ export {
   resolveDefaultAgent,
   cleanSessionTitle,
   defaultTitleForPath,
+  givenTabName,
   terminalCwd,
   detectTerminalAgent,
   detectLiveAgent,

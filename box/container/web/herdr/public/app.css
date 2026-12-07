@@ -3353,6 +3353,21 @@ button, .topbar, .sidebar, .sessions-sheet, .mobile-dock, .sysop-head, .goal-act
   color: inherit;
   line-height: 1.4;
 }
+/* Stop on a schedule or trigger run stops that run only, and the user did not start it: quiet, not the error color (sysop-chat.js
+   syncStopButtons); the phone's capsule and strip take the same look */
+.stop-btn.is-run,
+.live-strip-stop.is-run,
+.capsule-stop.is-run {
+  border-color: var(--border);
+  background: transparent;
+  box-shadow: none;
+  color: var(--text-dim);
+  font-weight: 500;
+}
+.stop-btn.is-run .stop-kbd { background: var(--surface-hover); }
+@media (hover: hover) {
+  .stop-btn.is-run:hover { background: var(--surface-hover); border-color: var(--border); color: var(--text); }
+}
 /* Desktop running state matrix: empty -> full Stop (hide Send); typing -> compact 30x30 Stop + Queue button */
 .sysop-composer[data-running="1"][data-ready="0"] .send-btn { display: none; }
 .sysop-composer[data-running="1"][data-ready="1"] .stop-btn {

@@ -1,7 +1,7 @@
 // Parallel Sysop sessions UI (Option A: Cursor/Claude-style session dropdown + explicit Options menu; Focus Mode 2-pane rail).
 
 import { state, dom, actions } from './state.js';
-import { t, errorText } from './i18n.js';
+import { t, has, errorText } from './i18n.js';
 import { showTermToast, openPopover, closePopover } from './ui-chrome.js';
 
 const STORAGE_KEY = 'sb_sysop_session';
@@ -29,6 +29,12 @@ export function initActiveSessionId() {
     }
   } catch (_) {}
   state.activeSysopSession = 'default';
+}
+
+// an autonomy policy (full-auto, auto, confirm-risky, confirm-all) as the panel names it in the page's language; an unknown one as is
+export function autonomyWord(policy) {
+  const key = `sysop.autonomy_${String(policy || '').replace(/-/g, '_')}`;
+  return has(key) ? t(key) : String(policy || '');
 }
 
 export function sessionDisplayName(s) {
@@ -252,7 +258,7 @@ function buildOptionsDropdown(cur) {
   lines[0].children[0].textContent = t('sysop.sess_scope');
   lines[0].children[1].textContent = cur.scope === 'all' ? t('sysop.sess_scope_all') : cur.scope;
   lines[1].children[0].textContent = t('sysop.sess_autonomy');
-  lines[1].children[1].textContent = cur.autonomy || t('sysop.sess_autonomy_inherit');
+  lines[1].children[1].textContent = cur.autonomy ? autonomyWord(cur.autonomy) : t('sysop.sess_autonomy_inherit');
   menu.appendChild(info);
 
   const clearRow = document.createElement('button');
@@ -532,6 +538,7 @@ export function openNewSessionPopover() {
   wrap.querySelector('label[for="sb-new-sess-aut"]').textContent = t('sysop.sess_autonomy_label');
   const autSel = wrap.querySelector('#sb-new-sess-aut');
   autSel.options[0].textContent = t('sysop.sess_autonomy_inherit');
+  for (const o of Array.from(autSel.options).slice(1)) o.textContent = autonomyWord(o.value);
   const btnCancel = wrap.querySelector('#sb-new-sess-cancel');
   const btnOk = wrap.querySelector('#sb-new-sess-ok');
   btnCancel.textContent = t('sysop.sess_cancel');

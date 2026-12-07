@@ -6,7 +6,7 @@ import { ICO_BOOK_SVG, ICO_CLOCK_SVG, ICO_BOLT_SVG, ICO_BELL_SVG, ICO_PENCIL_SVG
 import { showTermToast, startInlineRename } from './ui-chrome.js';
 import { AUTOCONTEXT_STALE_MS, CTX_REASONS, fmtAgo, ctxRepoByKey, openContextViewer, openRepoContextPopover, rewriteContext } from './sysop-context.js';
 import { t, errorText } from './i18n.js';
-import { renderMission, resetMission, tickTimes } from './sysop-mission.js';
+import { renderMission, resetMission, tickTimes, cadence, autoWhy } from './sysop-mission.js';
 
 // A sentence of the catalog with elements in it: "Wrote the context of {repo}" -> ['Wrote the context of ', <repo>]
 function withNodes(text, nodes) {
@@ -440,6 +440,27 @@ export function renderAutocontextRow(ev) {
   return row;
 }
 
+// the automation an event is about, by name: the event's own, else the live automation's (an event written before events had names),
+// else the names of a pause or resume of many, else "an automation" (never a bare id such as "a3")
+export function eventAutoName(ev) {
+  if (ev.name) return ev.name;
+  const id = String(ev.auto || '');
+  if (/^a\d+$/.test(id)) {
+    const autos = (state.lastSysopSnap && Array.isArray(state.lastSysopSnap.automations)) ? state.lastSysopSnap.automations : [];
+    const a = autos.find((x) => x.id === id);
+    return a && a.name ? a.name : t('sysop.ev_auto_fallback');
+  }
+  return id || t('sysop.ev_auto_fallback');
+}
+
+// the line under it: why (ended after 3 runs, skipped: its last run was still going), then when it runs; all in the page's language
+export function eventAutoSub(ev, trigger = ev.of === 'trigger') {
+  const why = autoWhy(ev.why_code, ev.runs);
+  const when = ev.phase === 'ended' ? '' : cadence({ kind: trigger ? 'trigger' : 'schedule', label: ev.label, when: ev.when,
+    text: ev.match, cron: ev.cron, every: ev.every, at: ev.at });
+  return [why, when].filter(Boolean).join(' · ');
+}
+
 // a notification the Sysop sent you, a schedule / trigger that ran, was skipped or ended, or a damaged sysop file set aside
 export function renderAutomationEventRow(ev) {
   const row = document.createElement('div');
@@ -453,7 +474,6 @@ export function renderAutomationEventRow(ev) {
   text.className = 'sysop-sysev-text';
   const sub = document.createElement('span');
   sub.className = 'sysop-sysev-sub';
-  const desc = String(ev.text || '').replace(/^a\d+ \[[a-z]+\] /, '');
   if (ev.kind === 'notify') {
     ico.innerHTML = ICO_BELL_SVG;
     text.append(ev.text || t('sysop.ev_notify_fallback'));
@@ -469,10 +489,12 @@ export function renderAutomationEventRow(ev) {
     text.append(ev.auto ? t(`sysop.ev_auto_refused_${of}_named`, { auto: `“${ev.auto}”` }) : t(`sysop.ev_auto_refused_${of}`));
     sub.textContent = ev.why || '';
   } else {
-    ico.innerHTML = /^a\d+ \[[a-z]+\] when /.test(String(ev.text || '')) ? ICO_BOLT_SVG : ICO_CLOCK_SVG;
+    // by name, and worded from its fields (automations.event_fields), never the English text the brain reads
+    const trigger = ev.of === 'trigger' || /^a\d+ \[[a-z]+\] when /.test(String(ev.text || ''));
+    ico.innerHTML = trigger ? ICO_BOLT_SVG : ICO_CLOCK_SVG;
     const key = { fired: 'sysop.ev_auto_fired', skipped: 'sysop.ev_auto_skipped', ended: 'sysop.ev_auto_ended', paused: 'sysop.ev_auto_paused_by', resumed: 'sysop.ev_auto_resumed_by' }[ev.phase] || 'sysop.ev_auto_other';
-    text.append(t(key, { auto: ev.auto || t('sysop.ev_auto_fallback') }));
-    sub.textContent = ev.phase === 'fired' ? (ev.reason || desc.split(': ')[0]) : (ev.why || desc.split(': ')[0]);
+    text.append(t(key, { auto: eventAutoName(ev) }));
+    sub.textContent = eventAutoSub(ev, trigger);
   }
   if (sub.textContent) text.appendChild(sub);
   body.append(ico, text);

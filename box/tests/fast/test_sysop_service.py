@@ -916,6 +916,8 @@ class Automations(Base):
         self.add(due_again)
         ok = _wait_for(lambda: [e["phase"] for e in self.sysevents()] == ["skipped"], 10)
         self.assertTrue(ok, [(e["phase"], e.get("why")) for e in self.sysevents()])
+        ev = self.sysevents()[0]          # by name, with its cadence and why as data for the page to word (G15)
+        self.assertEqual((ev["name"], ev["of"], ev["every"], ev["why_code"]), ("p", "schedule", 60.0, "still_running"))
         release()
         self.assertTrue(_wait_for(lambda: self.auto_goals("schedule")[0]["state"] == "done", 10))
         self.assertEqual(len(self.auto_goals("schedule")), 1, "no goal piled up")

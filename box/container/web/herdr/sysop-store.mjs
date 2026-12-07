@@ -748,7 +748,19 @@ export function systemEventRow(ev) {
     level: String(ev.level || ''),
     auto: String(ev.auto || ''),
     why: String(ev.why || ''),
-    of: ev.of === 'trigger' || ev.of === 'schedule' ? ev.of : '',      // a refused create: of a schedule or a trigger
+    why_code: /^[a-z_]{1,30}$/.test(String(ev.why_code || '')) ? String(ev.why_code) : '',      // automations.why_code: the page words it
+    of: ev.of === 'trigger' || ev.of === 'schedule' ? ev.of : '',      // a refused create, or the automation an event is about
+    // the automation an event is about, as data (automations.event_fields): its name and when it runs, worded by the page
+    name: String(ev.name || '').slice(0, 80),
+    every: Number(ev.every) > 0 ? Number(ev.every) : 0,
+    cron: typeof ev.cron === 'string' ? ev.cron.slice(0, 80) : '',
+    at: Number(ev.at) > 0 ? Number(ev.at) * 1000 : 0,
+    runs: Number(ev.runs) > 0 ? Math.floor(Number(ev.runs)) : 0,
+    max_runs: Number(ev.max_runs) > 0 ? Math.floor(Number(ev.max_runs)) : 0,
+    expires: Number(ev.expires) > 0 ? Number(ev.expires) * 1000 : 0,
+    when: typeof ev.when === 'string' ? ev.when.slice(0, 20) : '',
+    label: typeof ev.label === 'string' ? ev.label.slice(0, 80) : '',
+    match: typeof ev.match === 'string' ? ev.match.slice(0, 80) : '',      // a trigger's text to wait for
     // damaged_file: a sysop record found damaged at start, set aside (swarmbox_sysop/ipc.py read_record)
     file: String(ev.file || ''),
     kept: String(ev.kept || ''),
@@ -893,6 +905,8 @@ export function readSysopSnapshot(terminals) {
         source: String(q.source || ''),
         text: String(q.text || ''),
         queued: Number(q.queued || 0) * 1000,
+        automation_name: String(q.automation_name || '').slice(0, 80),
+        run: Number(q.run) > 0 ? Math.floor(Number(q.run)) : 0,
       }))
       .filter((q) => q.id || q.text);
 
@@ -1007,6 +1021,8 @@ export function readSysopSnapshot(terminals) {
         source: String(q.source || ''),
         text: String(q.text || ''),
         queued: Number(q.queued || 0) * 1000,
+        automation_name: String(q.automation_name || '').slice(0, 80),
+        run: Number(q.run) > 0 ? Math.floor(Number(q.run)) : 0,
       }))
       .filter((q) => q.id || q.text),
     queue_len: queue.length,
