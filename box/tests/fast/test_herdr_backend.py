@@ -664,7 +664,8 @@ class HerdrSysopAndAssetsTest(unittest.TestCase):
         goal("g1", text="o que esta rodando?", state="done", started=now - 60, ended=now - 50,
              calls=[{FN: "list_tabs", "args": {}, "t": now - 58}, {FN: "say", "args": {"text": "x"}, "t": now - 57},
                     {FN: "read_tab", "args": {"tab": "t2"}, "t": now - 55, "is_error": True}, {FN: "done", "args": {}, "t": now - 50}],
-             say=[{"text": "olhando as abas", "t": now - 57}, {"text": "- t2: claude idle", "t": now - 51}], summary="- t2: claude idle")
+             say=[{"text": "olhando as abas", "t": now - 57}, {"text": "- t2: claude idle", "t": now - 51}], summary="- t2: claude idle",
+             texts=[{"text": "Agora leio t2.", "t": now - 56}, {"text": "t2: claude idle", "t": now - 52}])
         cur = goal("g2", text="roda os testes", state="running", started=now - 5)
         with open(os.path.join(cur, "calls.jsonl"), "w", encoding="utf-8") as f:
             f.write(json.dumps({FN: "run", "args": {"tab": "t1", "command": "pytest -q"}, "t": now - 2}) + "\n")
@@ -681,6 +682,8 @@ const [a, b] = s.turns;
 assert.equal(a.prompt, 'o que esta rodando?');
 assert.equal(a.reply, '- t2: claude idle');
 assert.deepEqual(a.notes, ['olhando as abas'], 'a say that repeats the reply is not shown twice');
+assert.deepEqual(a.asides.map((x) => [x.kind, x.text]), [['say', 'olhando as abas'], ['text', 'Agora leio t2.']],
+  'the says and the free text before the reply, in the order written, for the fold; none the reply repeats');
 assert.deepEqual(a.actions.map((x) => x.fn), ['list_tabs', 'read_tab'], 'say and done are not actions');
 assert.equal(a.actions[1].ok, false);
 assert.equal(a.running, false);

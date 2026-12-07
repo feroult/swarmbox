@@ -6,9 +6,11 @@
  * pace(g, hidden)           one animation frame of the steady reveal: a fifth of what is left of the first block not all shown, at least
  *                           3 characters (about 0.3 s for a 1 KB burst); everything at once when the page is hidden. -> {changed, more}
  * showAll(g)                reveal everything (a replay: what already happened is shown at once)
- * line(g, fallback)         the live line: thinking, the action under way or waiting for you, a note or reply being written
- * parts(g, fallback)        {acts: [{ok, state, label, fn, outcome, summary, act}], notes: [{text, streaming, interim?}], reply: {text, streaming} | null, line}:
- *                           shown text only grows, in the order it was written; nothing after done
+ * line(g, fallback)         the live line: thinking, the action under way or waiting for you, the newest note (a say or the free text
+ *                           between tool calls, until the step after it ends), a note or reply being written
+ * parts(g, fallback)        {acts: [{ok, state, label, fn, outcome, summary, act, at}], notes: [{kind, text, streaming, at}],
+ *                           reply: {text, streaming} | null, line}: the notes go in the fold with the acts (by `at`, the seq they began
+ *                           at), never in the body: the reply (the summary of done) is the only paragraph; nothing after done
  */
 (function (root) {
   'use strict';
@@ -16,19 +18,25 @@
   function goal() {
     return { seq: 0, blocks: new Map(), order: [], actions: new Map(), actOrder: [], thinking: false, callId: '', state: 'running' };
   }
-  function block(g, id, kind) {
+  function block(g, id, kind, at) {
     let b = g.blocks.get(id);
     if (!b) {
-      b = { kind, text: '', shown: 0, final: false };
+      endTexts(g, at);
+      b = { kind, text: '', shown: 0, final: false, at: at || 0, endAt: 0 };
       g.blocks.set(id, b);
       g.order.push(id);
     }
     return b;
   }
-  function action(g, id, fn) {
+  // a free text has no end event of its own in every brain: what comes after it ends it
+  function endTexts(g, at) {
+    for (const b of g.blocks.values()) if (b.kind === 'text' && !b.final && b.text) { b.final = true; b.endAt = at || 0; }
+  }
+  function action(g, id, fn, at) {
     let a = g.actions.get(id);
     if (!a) {
-      a = { fn, state: 'chosen', label: '', live: '', args: null, act: null, summary: '', outcome: '' };
+      endTexts(g, at);
+      a = { fn, state: 'chosen', label: '', live: '', args: null, act: null, summary: '', outcome: '', at: at || 0, endAt: 0 };
       g.actions.set(id, a);
       g.actOrder.push(id);
     }
@@ -43,7 +51,20 @@
     if (t.startsWith(b.text.slice(0, b.shown))) b.text = t;
     b.final = true;
   }
-  const norm = (s) => String(s || '').replace(/\s+/g, ' ').trim().toLowerCase();
+  // the first line of a note, without its Markdown marks: what the live line shows of it
+  // a note the reply already says: its words inside the reply, or most of them in it (sysop-store.mjs `repeats`, the same rule: the fold
+  // of a finished turn is the same live and after a reload)
+  const wordsOf = (s) => String(s || '').toLowerCase().replace(/[`*_#>\[\]()]/g, ' ').split(/[^\p{L}\p{N}]+/u).filter((w) => w.length > 2);
+  function repeats(reply, note) {
+    const r = String(reply || '').replace(/\s+/g, ' ').trim().toLowerCase();
+    const n = String(note || '').replace(/\s+/g, ' ').trim().toLowerCase();
+    if (!r || !n) return false;
+    if (r.includes(n)) return true;
+    const rw = new Set(wordsOf(r));
+    const nw = wordsOf(n);
+    return nw.length >= 4 && nw.filter((w) => rw.has(w)).length / nw.length >= 0.7;
+  }
+  const firstLine = (s) => String(s || '').trim().split('\n')[0].replace(/[`*_#>]+/g, '').replace(/\s+/g, ' ').trim();
   // the words of the live line in the interface's language (public/app/i18n.js sets SwarmBoxI18n), read when drawn; English without it
   const tr = (key, en) => {
     const I = root.SwarmBoxI18n;
@@ -53,24 +74,25 @@
   function apply(g, ev) {
     if (!ev || !Number.isInteger(ev.seq) || ev.seq <= g.seq) return false;
     g.seq = ev.seq;
+    const at = ev.seq;
     switch (ev.type) {
-      case 'text.delta': block(g, ev.block, 'text').text += String(ev.text || ''); g.thinking = false; break;
-      case 'text': block(g, ev.block, 'text').text = String(ev.text || ''); break;
-      case 'say.delta': block(g, ev.block, 'say').text += String(ev.text || ''); g.thinking = false; break;
-      case 'reply.delta': block(g, ev.block, 'reply').text += String(ev.text || ''); g.thinking = false; break;
+      case 'text.delta': block(g, ev.block, 'text', at).text += String(ev.text || ''); g.thinking = false; break;
+      case 'text': { const b = block(g, ev.block, 'text', at); b.text = String(ev.text || ''); b.final = true; b.endAt = b.endAt || at; break; }
+      case 'say.delta': block(g, ev.block, 'say', at).text += String(ev.text || ''); g.thinking = false; break;
+      case 'reply.delta': block(g, ev.block, 'reply', at).text += String(ev.text || ''); g.thinking = false; break;
       case 'thinking': g.thinking = ev.state === 'started'; break;
       case 'action.start':
         g.thinking = false;
-        if (isReply(ev.fn)) block(g, ev.block, ev.fn === 'say' ? 'say' : 'reply');
-        else { const a = action(g, ev.block, ev.fn); a.live = ev.live || a.live; }
+        if (isReply(ev.fn)) block(g, ev.block, ev.fn === 'say' ? 'say' : 'reply', at);
+        else { const a = action(g, ev.block, ev.fn, at); a.live = ev.live || a.live; }
         break;
       case 'action.args':
-        if (!isReply(ev.fn)) { const a = action(g, ev.block, ev.fn); a.args = ev.args; a.act = ev.act || a.act; a.label = ev.label || a.label; a.live = ev.live || a.live; }
+        if (!isReply(ev.fn)) { const a = action(g, ev.block, ev.fn, at); a.args = ev.args; a.act = ev.act || a.act; a.label = ev.label || a.label; a.live = ev.live || a.live; }
         break;
       case 'call':
         g.callId = String(ev.id || '');
         if (!isReply(ev.fn)) {
-          const a = action(g, g.callId, ev.fn);
+          const a = action(g, g.callId, ev.fn, at);
           a.state = 'running';
           a.act = ev.act || a.act;
           a.label = a.label || ev.label || ev.fn;
@@ -83,13 +105,14 @@
         break;
       }
       case 'say': {
-        const b = g.blocks.get(g.callId) || block(g, `say:${ev.seq}`, 'say');
+        const b = g.blocks.get(g.callId) || block(g, `say:${ev.seq}`, 'say', at);
         b.kind = 'say';
         settle(b, ev.text);
+        b.endAt = b.endAt || at;
         break;
       }
       case 'done': {
-        const b = g.blocks.get(g.callId) || block(g, `reply:${ev.seq}`, 'reply');
+        const b = g.blocks.get(g.callId) || block(g, `reply:${ev.seq}`, 'reply', at);
         b.kind = 'reply';
         settle(b, ev.summary);
         break;
@@ -101,9 +124,10 @@
           a.outcome = ev.outcome === 'timeout' || ev.outcome === 'failed' || ev.outcome === 'ok' ? ev.outcome : (ev.ok ? 'ok' : 'failed');
           if (a.state !== 'refused') a.state = a.outcome === 'timeout' ? 'timeout' : (a.outcome === 'ok' ? 'ok' : 'err');
           a.summary = String(ev.summary || '').slice(0, SUMMARY_MAX);
+          a.endAt = at;
         }
         const b = g.blocks.get(String(ev.id || ''));
-        if (b) b.final = true;
+        if (b) { b.final = true; b.endAt = b.endAt || at; }
         break;
       }
       case 'state': g.state = String(ev.state || ''); break;
@@ -138,12 +162,17 @@
   function line(g, fallback) {
     // the summary of done is in: what follows (the CLI's extra turn, the end of the process) is the goal finishing
     if (g.order.some((id) => { const b = g.blocks.get(id); return b.kind === 'reply' && b.final; })) return tr('sysop.live_finishing', 'Finishing…');
-    if (g.thinking) return tr('sysop.live_thinking', 'Thinking…');
-    if (g.actOrder.length) {
-      const a = g.actions.get(g.actOrder[g.actOrder.length - 1]);
-      if (a.state === 'waiting') return `${tr('sysop.live_waiting_for_you', 'Waiting for you')} · ${a.live || a.label || a.fn}`;
-      if (a.state === 'chosen' || a.state === 'running') return a.live || a.label || a.fn;
+    const last = g.actOrder.length ? g.actions.get(g.actOrder[g.actOrder.length - 1]) : null;
+    if (last && last.state === 'waiting') return `${tr('sysop.live_waiting_for_you', 'Waiting for you')} · ${last.live || last.label || last.fn}`;
+    // the newest note the sysop wrote (a say, or its free text between tool calls) says what it does now: it holds the line until the
+    // step after it ends, then the line goes on with what comes next
+    const note = g.order.map((id) => g.blocks.get(id)).filter((b) => b.kind !== 'reply' && b.final && b.text.trim()).pop();
+    if (note) {
+      const next = g.actOrder.map((id) => g.actions.get(id)).find((a) => a.at > note.at);
+      if (!next || !next.endAt) return firstLine(note.text);
     }
+    if (g.thinking) return tr('sysop.live_thinking', 'Thinking…');
+    if (last && (last.state === 'chosen' || last.state === 'running')) return last.live || last.label || last.fn;
     const writing = g.order.map((id) => g.blocks.get(id)).reverse().find((b) => !b.final && b.text);
     if (writing) return writing.kind === 'say' ? tr('sysop.live_writing_note', 'Writing a note…') : tr('sysop.live_writing', 'Writing…');
     // between an answered call and the model's next block the model is at work: not the label of the call that ended
@@ -167,45 +196,36 @@
     return t.slice(0, nl) + last;
   }
 
-  // Shown text only grows (a reply streams once and never rewrites itself): every block keeps its place, in the order it was written. The
-  // last block is the reply so far; a free text followed by anything else stays where it is, as a dim interim note (interim: true). The
-  // summary of done is the reply, below what came before it; nothing written after done is shown (a CLI's extra turn restating it). A done
-  // that repeats the note right above it is shown once: that note holds the place while the summary streams, then becomes the reply.
+  // Shown text only grows (a reply streams once and never rewrites itself). The reply is the summary of done, the only paragraph of the
+  // turn; the notes (says, and free text written between tool calls) are steps, folded with the acts in the order they began, and the
+  // newest is the live line. Nothing written after done is shown (a CLI's extra turn restating it).
   function parts(g, fallback) {
     const acts = g.actOrder.map((id) => {
       const a = g.actions.get(id);
       const ok = a.state !== 'err' && a.state !== 'refused';
-      return { ok, state: a.state, label: a.label || a.live || a.fn, fn: a.fn, outcome: a.outcome || '', summary: a.summary, act: a.act };
+      return { ok, state: a.state, label: a.label || a.live || a.fn, fn: a.fn, outcome: a.outcome || '', summary: a.summary, act: a.act, at: a.at };
     });
-    const items = [];
-    for (const id of g.order) {
-      const b = g.blocks.get(id);
-      if (b.text) items.push(b);
-      if (b.kind === 'reply') break;
-    }
     const view = (b) => {
       const cut = Math.max(0, Math.min(b.text.length, b.shown));
       const whole = b.final && cut === b.text.length;
       const shown = whole ? b.text : markClean(b.text.slice(0, cut));
       return { text: shown, streaming: !whole };
     };
-    const last = items.length ? items[items.length - 1] : null;
-    const replyBlock = last && last.kind !== 'say' ? last : null;
-    let lead = replyBlock ? items.slice(0, -1) : items;
-    const prev = lead.length ? lead[lead.length - 1] : null;
-    let reply = replyBlock ? view(replyBlock) : null;
-    if (replyBlock && replyBlock.kind === 'reply' && prev && norm(prev.text).startsWith(norm(replyBlock.text))) {
-      lead = lead.slice(0, -1);
-      if (replyBlock.final && norm(prev.text) === norm(replyBlock.text)) reply = { text: replyBlock.text, streaming: false };
-      else if (prev.kind === 'say') { lead = lead.concat([prev]); reply = null; }
-      else reply = view(prev);
+    const notes = [];
+    let reply = null;
+    for (const id of g.order) {
+      const b = g.blocks.get(id);
+      if (b.kind === 'reply') {
+        if (b.text) reply = view(b);
+        if (b.final) for (let i = notes.length - 1; i >= 0; i--) if (repeats(b.text, notes[i].text)) notes.splice(i, 1);
+        break;
+      }
+      if (b.text.trim()) notes.push({ kind: b.kind, ...view(b), at: b.at });
     }
-    // a free text with something after it is no longer being written (its block has no end of its own)
-    const notes = lead.map((b) => (b.kind === 'say' ? view(b) : { text: view(b).text, streaming: b.shown < b.text.length, interim: true }));
     return { acts, notes, reply, line: line(g, fallback) };
   }
 
-  const api = { goal, apply, pace, showAll, line, parts };
+  const api = { goal, apply, pace, showAll, line, parts, repeats };
   if (typeof module === 'object' && module.exports) module.exports = api;
   else root.SbSysopLive = api;
 })(typeof window !== 'undefined' ? window : globalThis);
