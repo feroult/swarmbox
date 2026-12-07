@@ -831,9 +831,15 @@ class TabTools(Rig):
         self.assertEqual(self.tabs.ops, [("focus", "@2")])
         self.assertEqual([e["tab"] for e in self.events("tab")], ["@2"])
 
-    def test_open_tab_passes_name_dir_and_agent(self):
-        self.ok("tab", action="open", name="api", cwd="/work", agent="claude")
-        self.assertEqual(self.tabs.ops, [("open", {"--name": "api", "--cwd": "/work", "--agent": "claude"})])
+    def test_a_goal_the_user_did_not_type_may_not_move_their_view(self):
+        for source in ("schedule", "trigger", "cli"):
+            self.build(source=source)
+            self.assertIn("focus_refused", self.fail("tab", action="focus", tab="@2"), source)
+        self.assertEqual(self.tabs.ops, [])
+
+    def test_open_tab_passes_name_dir_and_agent_and_never_focuses(self):
+        self.assertIn("in the background", self.ok("tab", action="open", name="api", cwd="/work", agent="claude"))
+        self.assertEqual(self.tabs.ops, [("open", {"--name": "api", "--cwd": "/work", "--agent": "claude"})], "no --focus, no focus call")
         self.assertEqual(self.events("decision")[-1]["kind"], "open_tab")
 
     def test_open_tab_waits_for_the_user_under_confirm_all(self):

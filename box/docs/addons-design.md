@@ -166,7 +166,7 @@ swarmbox-tabs active                   the active tab
 swarmbox-tabs screen <tab> [--lines N] the text on the tab now
 swarmbox-tabs send <tab> --run TEXT    type TEXT and press Enter
 swarmbox-tabs send <tab> --input TEXT  type TEXT as it is, without Enter ({Esc} {C-c} {Enter} {Up}... are keys)
-swarmbox-tabs open|focus|close ...     open a shell or an allowlisted agent, make a tab active, close one
+swarmbox-tabs open|focus|close ...     open a shell or an allowlisted agent (in the background; --focus for a user action), make a tab active, close one
 ```
 
 - **A tab is a herdr-core terminal.** Its canonical address is the terminal address (`t3`, stable, never reused), shown as `index:name`; a name used by two tabs
