@@ -325,8 +325,17 @@ export function mobileSummary(v) {
 const SYSOP_STATE = { 'allow?': 'approval', sending: 'countdown' };
 const SOURCES = new Set(['app', 'app.voice', 'app.explain', 'web', 'ui', 'panel', 'cockpit', 'voice', 'cli', 'agent', 'schedule', 'trigger']);
 const GOAL_STATE = { queued: 'queued', running: 'running', waiting_approval: 'waiting', done: 'done', stopped: 'stopped', failed: 'failed' };
-// why a failed goal failed (1.16), as the sysop's stable codes (service.ERROR_CODES, and the brain's login and quota)
-const ERROR_CODES = new Set(['lost', 'queue_full', 'service_stopped', 'disk_full', 'internal', 'brain_login', 'brain_quota']);
+// why a failed goal failed (1.16), from the sysop's stable codes (service.ERROR_CODES): the brain breaker's goal (brain_paused_*)
+// says the brain's login or quota
+const ERROR_CODES = {
+  lost: 'lost',
+  queue_full: 'queue_full',
+  service_stopped: 'service_stopped',
+  disk_full: 'disk_full',
+  internal: 'internal',
+  brain_paused_login: 'brain_login',
+  brain_paused_quota: 'brain_quota',
+};
 
 function mobileSysop(s, tab) {
   const autonomy = obj(s.settings)?.autonomy;
@@ -365,7 +374,8 @@ function mobileGoal(t, tab) {
     : {};
   const state = GOAL_STATE[t.state] || (running ? 'running' : 'done');
   // 1.16: a failed goal's code, which the app words in its own language (reply keeps the box's English sentence)
-  const errorCode = state === 'failed' && ERROR_CODES.has(t.error_code) ? { error_code: t.error_code } : {};
+  const code = state === 'failed' && Object.hasOwn(ERROR_CODES, t.error_code) ? ERROR_CODES[t.error_code] : '';
+  const errorCode = code ? { error_code: code } : {};
   return {
     goal_id: t.id,
     client_id: clientId(t.client_id),
