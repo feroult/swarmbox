@@ -399,7 +399,7 @@ export default {
     ev_auto_fallback: 'an automation',
     // a refused schedule or trigger, from its code (automations.AutomationError.code; sysop-events.js refusalWords): the step row and Events
     refused_no_such_automation: 'That schedule or trigger does not exist',
-    refused_tool_unknown: 'Called by a wrong name: nothing was done',
+    refused_unknown_name: 'Called by a wrong name: nothing was done',
     refused_bad_duration: 'A duration looks like 90s, 10m, 2h or 1d',
     refused_bad_time: 'A time looks like 14:10 or 2026-11-27 14:10',
     refused_bad_cron: 'That cron line is not valid',
@@ -950,7 +950,7 @@ export default {
     ev_auto_refused_trigger_named: 'Gatilho {auto} recusado',
     ev_auto_fallback: 'uma automação',
     refused_no_such_automation: 'Esse agendamento ou gatilho não existe',
-    refused_tool_unknown: 'Chamada por um nome errado: nada foi feito',
+    refused_unknown_name: 'Chamada por um nome errado: nada foi feito',
     refused_bad_duration: 'Uma duração é como 90s, 10m, 2h ou 1d',
     refused_bad_time: 'Um horário é como 14:10 ou 2026-11-27 14:10',
     refused_bad_cron: 'Essa linha cron não é válida',
