@@ -1,0 +1,1 @@
+- Changed: a schedule or trigger run no longer changes the Sysop composer under you: its placeholder, Send button and size stay as they are, and Esc no longer stops a run you did not start. A run is stopped by the quiet "Stop" beside its row in the chat, which ends that run only; the schedule goes on.

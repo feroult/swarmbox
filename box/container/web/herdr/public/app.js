@@ -88,6 +88,7 @@ import {
   tabChip,
   onSysopEvents,
   stopSysop,
+  composerEscape,
   renderSysop,
   showVoiceNote,
   clearOpenTurnActions,
@@ -1293,10 +1294,7 @@ if (btnSheetSend) {
 goalInputEl.addEventListener('keydown', (e) => {
   if (e.key === 'Escape') {
     e.preventDefault();
-    if (state.sysopRunning && !goalInputEl.value.trim()) {
-      stopSysop();
-      return;
-    }
+    if (composerEscape(goalInputEl.value)) return;
     if (isMobileLayout()) { goalInputEl.value = ''; syncSendReady(); autosizeGoalInput(); }
     goalInputEl.blur();
     focusTerminalIfDesktop();
