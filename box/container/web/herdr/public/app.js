@@ -79,6 +79,7 @@ import {
 import {
   setSysopView,
   showSysopEvents,
+  toggleSysopNow,
   initSysopEvents,
 } from './app/sysop-events.js';
 import {
@@ -87,6 +88,7 @@ import {
   tabChip,
   onSysopEvents,
   stopSysop,
+  composerEscape,
   renderSysop,
   showVoiceNote,
   clearOpenTurnActions,
@@ -102,6 +104,7 @@ import { initVoice } from './app/voice.js';
 import { initCommandPalette, isPaletteKey, openCommandPalette, toggleCommandPalette } from './app/palette.js';
 import { matchShortcut } from './app/shortcuts.js';
 import { maybeStartTour } from './app/tour.js';
+import { composerSender } from './app/composer-send.js';
 import { initPagePanel, openPanel, closePanel, togglePanel, panelEscape } from './app/page-panel.js';
 import { initStudioDock } from './app/studio-dock.js';
 import { openDialog, closeDialog, initClosedDialog } from './app/dialog-focus.js';
@@ -189,6 +192,7 @@ function runAltShortcut(sc) {
   if (sc.action === 'rename') { if (state.activeId) startInlineRename(state.activeId); return; }
   if (sc.action === 'sysop') { toggleDesktopSysop(); return; }
   if (sc.action === 'sysop-focus') { toggleDesktopSysopFocus(); return; }
+  if (sc.action === 'sysop-now') { toggleSysopNow(); return; }
   if (sc.action === 'sysop-reset-width') { resetDesktopSysopWidth(); return; }
   if (sc.action === 'sidebar') { toggleSidebar(); return; }
   if (sc.action === 'goal') {
@@ -313,6 +317,10 @@ function connectEvents() {
     if (state.eventsWs !== ws) return;
     state.eventsConnected = true;
     syncConnPill();
+    // a goal kept for want of a connection is sent once by itself now that there is one (G62)
+    if (!state.sysopPanel || state.sysopPanel.canSend) {
+      composerSend.online().then((sent) => { if (sent) { syncSendReady(); autosizeGoalInput(); } });
+    }
     if (document.visibilityState === 'visible') {
       const payload = { type: 'presence', state: 'foreground' };
       if (state.activeId) payload.agent_id = state.activeId;
@@ -436,13 +444,8 @@ async function spawnTab(preset, opts = {}) {
   }
 }
 
-// true when the Sysop took the goal (a failure shows its note in the conversation)
-async function sendGoal(text, opts = {}) {
-  const goal = (text !== undefined ? text : goalInputEl.value).trim();
-  if (!goal) return false;
-  if (text === undefined) goalInputEl.value = '';
-  setSysopView('chat');
-  showSysopReplyOnMobile();
+// POST the goal: { ok } when the Sysop took it, else { ok: false, reason } in the page's words
+async function postGoal(goal, opts = {}) {
   const payload = { goal, terminal: state.activeId };
   if (opts && typeof opts === 'object') {
     if (opts.source) payload.source = String(opts.source);
@@ -452,7 +455,8 @@ async function sendGoal(text, opts = {}) {
       : (payload.source === 'ui' ? (agentLocale() || (typeof navigator !== 'undefined' ? navigator.language || '' : '')) : '');
     if (lang) payload.lang = String(lang);
   }
-  const sid = getActiveSessionId();
+  // a goal sent again from its lost turn (sysop-chat.js) goes to that turn's session, even if another one is open now
+  const sid = opts && opts.session ? String(opts.session) : getActiveSessionId();
   if (sid && sid !== 'default') payload.session = sid;
   let r;
   try {
@@ -462,15 +466,57 @@ async function sendGoal(text, opts = {}) {
       body: JSON.stringify(payload),
     });
   } catch (_) {
-    showVoiceNote(t('chrome.goal_send_failed'), 'error', 6000);
-    return false;
+    return { ok: false, offline: true, reason: t('chrome.goal_unsent_offline') };
   }
   if (!r.ok) {
     const data = await r.json().catch(() => ({}));
-    showVoiceNote(errorText(data, t('chrome.goal_send_failed')), 'error', 6000);
-    return false;
+    return { ok: false, reason: errorText(data, t('chrome.goal_unsent_status', { status: r.status })) };
   }
-  return true;
+  return { ok: true };
+}
+
+// The composer's own send (app/composer-send.js): the text stays until the Sysop took it; a failure says why inline, with Retry
+const goalUnsentEl = document.getElementById('goal-unsent');
+const composerSend = composerSender({
+  input: goalInputEl,
+  line: goalUnsentEl,
+  lineText: document.getElementById('goal-unsent-text'),
+  buttons: () => [btnSendGoal, btnSheetSend, document.getElementById('goal-unsent-retry')],
+  head: () => t('chrome.goal_unsent'),
+  post: (goal) => postGoal(goal),
+});
+
+// true when the Sysop took the goal. Without text it sends the composer's (kept on a failure, with the inline line); a caller's
+// text (voice, chips, worktrees, a lost turn's Send again) shows its failure as a note in the conversation. opts.session sends it
+// to that session.
+async function sendGoal(text, opts = {}) {
+  if (text === undefined) {
+    // the Sysop can't take a goal (down, not installed): the text stays in the composer, which says why (G30)
+    if (state.sysopPanel && !state.sysopPanel.canSend) return false;
+    if (composerSend.pending || !goalInputEl.value.trim()) return false;
+    setSysopView('chat');
+    showSysopReplyOnMobile();
+    const ok = await composerSend.send();
+    syncSendReady();
+    autosizeGoalInput();
+    return ok;
+  }
+  const goal = String(text).trim();
+  if (!goal) return false;
+  setSysopView('chat');
+  showSysopReplyOnMobile();
+  const r = await postGoal(goal, opts);
+  if (!r.ok) showVoiceNote(r.offline ? t('chrome.goal_send_failed') : r.reason, 'error', 6000);
+  return r.ok;
+}
+
+// a lost turn's Edit (sysop-chat.js) put its words in the composer: the page catches up as if they were typed
+function composerFilled() {
+  setSysopView('chat');
+  showSysopReplyOnMobile();
+  composerSend.edited();
+  syncSendReady();
+  autosizeGoalInput();
 }
 
 async function handleApproval(decision) {
@@ -705,8 +751,26 @@ function showSysopReplyOnMobile() {
   setMobileSysop(true);
 }
 
+// askSysop(text): the user tapped an "Ask sysop" action (a stuck card): open the sysop's chat with `text` in the composer, for the
+// user to read, change and send. Nothing is sent, and no tab is switched. A draft already there is kept, the text goes under it.
+function askSysop(text) {
+  if (isMobileLayout()) setMobileSysop(true);
+  else if (appEl.dataset.sysopOpen !== '1') setDesktopSysop(true);
+  setSysopView('chat');
+  const draft = goalInputEl.value.trim();
+  goalInputEl.value = draft && draft !== text ? `${draft}\n${text}` : text;
+  goalInputEl.dispatchEvent(new Event('input', { bubbles: true }));
+  // after the panel's own focus hand-off (a frame later), so the composer keeps it
+  requestAnimationFrame(() => {
+    if (goalInputEl.disabled) return;
+    goalInputEl.focus({ preventScroll: true });
+    goalInputEl.setSelectionRange(goalInputEl.value.length, goalInputEl.value.length);
+  });
+}
+
 // ---- Register Cross-Module Actions (strict DAG wiring) -------------------------------------
 registerActions({
+  askSysop,
   closeFileDrawer,
   closePanel,
   openPanel,
@@ -722,6 +786,7 @@ registerActions({
   getKnownTab,
   getLastCtxTabsKey,
   isMobileLayout,
+  isSysopShown: () => (isMobileLayout() ? appEl.dataset.mobileSysop === '1' : appEl.dataset.sysopOpen === '1'),
   makeCtxChip,
   makeNewAgentCtxRow,
   makeRepoCtxPill,
@@ -737,6 +802,7 @@ registerActions({
   renderTopbarCtx,
   requestCloseTab,
   sendGoal,
+  composerFilled,
   sendPtyInput,
   setDesktopSidebar,
   setDesktopSysop,
@@ -1226,8 +1292,19 @@ function syncSendReady() {
   if (composerEl) composerEl.dataset.ready = ready;
 }
 syncSendReady();
-goalInputEl.addEventListener('input', () => { syncSendReady(); autosizeGoalInput(); });
-btnSendGoal.addEventListener('click', () => { sendGoal(); syncSendReady(); autosizeGoalInput(); });
+goalInputEl.addEventListener('input', () => { composerSend.edited(); syncSendReady(); autosizeGoalInput(); });
+const btnGoalRetry = document.getElementById('goal-unsent-retry');
+if (btnGoalRetry) {
+  btnGoalRetry.addEventListener('click', async () => {
+    await sendGoal();
+    // the line went with the failure: the focus goes back to the text, not to the page
+    if (document.activeElement === btnGoalRetry || document.activeElement === document.body) {
+      if (!isMobileLayout()) goalInputEl.focus();
+    }
+  });
+}
+// after a send the composer keeps the focus on desktop, for the follow-up (Esc goes back to the terminal)
+btnSendGoal.addEventListener('click', () => { sendGoal(); syncSendReady(); autosizeGoalInput(); if (!isMobileLayout()) goalInputEl.focus(); });
 if (btnSheetSend) {
   btnSheetSend.addEventListener('pointerdown', (e) => e.preventDefault());
   btnSheetSend.addEventListener('click', () => { sendGoal(); syncSendReady(); autosizeGoalInput(); });
@@ -1235,10 +1312,7 @@ if (btnSheetSend) {
 goalInputEl.addEventListener('keydown', (e) => {
   if (e.key === 'Escape') {
     e.preventDefault();
-    if (state.sysopRunning && !goalInputEl.value.trim()) {
-      stopSysop();
-      return;
-    }
+    if (composerEscape(goalInputEl.value)) return;
     if (isMobileLayout()) { goalInputEl.value = ''; syncSendReady(); autosizeGoalInput(); }
     goalInputEl.blur();
     focusTerminalIfDesktop();
@@ -1249,7 +1323,6 @@ goalInputEl.addEventListener('keydown', (e) => {
     sendGoal();
     syncSendReady();
     autosizeGoalInput();
-    focusTerminalIfDesktop();
   }
 });
 

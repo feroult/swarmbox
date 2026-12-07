@@ -5,6 +5,7 @@ Run with: python3 -W error tests/fast/test_sysop_brain.py
 """
 import json
 import os
+import re
 import shutil
 import sys
 import time
@@ -15,7 +16,9 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "support"))
 import sysop_support as ss  # noqa: E402
 
-from swarmbox_sysop import brain, config, ipc, paths  # noqa: E402
+from swarmbox_sysop import brain, config, ipc, mcpserver, paths  # noqa: E402
+
+PRODUCT_GRACE = brain.GRACE_AFTER_DONE
 
 # the preset run once per goal (brain.run): what a template without --input-format stream-json gets
 ONE_SHOT = brain.resolve_template("claude").replace(" --input-format stream-json", "")
@@ -138,6 +141,42 @@ class Template(unittest.TestCase):
             for must in ("untrusted DATA", "ONE tool at a time", "never start the text with / or !", "do NOT retry", "at most 20 tool calls", "300 seconds"):
                 self.assertIn(must, p)
 
+    def test_the_prompt_words_the_sysop_s_machinery_in_portuguese_and_asks_for_an_about_line(self):
+        """G50: pt answers said "no run 4", "Os outros runs"; Now showed the raw prompt, so a schedule carries a line for the user"""
+        p = brain.system_prompt("web", 20, 300)
+        for must in ('"execução"', '"agendamento"', '"gatilho"', 'never "run", "runs", "schedule" or "trigger"', "`about` tells the user"):
+            self.assertIn(must, p)
+
+    def test_the_prompt_says_dates_only_in_the_tool_results_words_and_never_the_sysop_s_machinery(self):
+        """G76: a reply said "until 2026-12-14 09:21", and a resent goal was explained with "já que o reinício foi às 09:27"."""
+        p = " ".join(brain.system_prompt("web", 20, 300).split())
+        for must in ("only with the `until_text`, `next_text` and `at_text` strings of a tool result: their dates and times exactly as written", "Never write a raw stamp",
+                     "Never mention your own machinery to the user unless they ask", "no restart of the sysop", "no goals, no tools, no ids"):
+            self.assertIn(must, p)
+
+    def test_quiet_is_the_exception_in_the_notes_of_timer_runs_and_in_done(self):
+        for src in ("schedule", "trigger"):
+            for must in ("Quiet is the exception", "When in doubt, not quiet", "asks you to report", "refuses quiet for a run that acted"):
+                self.assertIn(must, brain.SOURCE_NOTES[src])
+        e = ss.Env()
+        self.addCleanup(e.cleanup)
+        pth = paths.Paths(e.env).make()
+        srv = mcpserver.Server(mcpserver.Context({"goal": "g1", "source": "schedule", "goal_dir": pth.goal_dir("g1"), "audit": pth.audit}), tabs=object())
+        self.assertIn("refuses quiet when the run acted", srv.tools["done"][2]["quiet"][1])
+
+    def test_the_prompt_lists_every_tool_by_the_full_name_the_cli_gives_it(self):
+        """G73: the brain called `schedule` and `done` bare, and the CLI refused both ("No such tool available")"""
+        e = ss.Env()
+        self.addCleanup(e.cleanup)
+        pth = paths.Paths(e.env).make()
+        srv = mcpserver.Server(mcpserver.Context({"goal": "g1", "source": "web", "goal_dir": pth.goal_dir("g1"), "audit": pth.audit}), tabs=object())
+        self.assertEqual(sorted(brain.SYSOP_TOOLS), sorted(srv.tools), "the list is the server's tools")
+        p = " ".join(brain.system_prompt(None, 20, 300).split())
+        listed = re.search(r"Your tools, by the exact names you call them: ([^.]+)\.", p).group(1)
+        self.assertEqual(listed.split(", "), ["`mcp__sysop__%s`" % t for t in brain.SYSOP_TOOLS])
+        self.assertIn("never `schedule`", p)
+        self.assertIn("Reply with `done`, always", p)
+
     def test_ui_source_note_and_system_prompt_preserve_conversation_language(self):
         self.assertIn("ui", brain.SOURCE_NOTES)
         note = brain.source_note("ui")
@@ -146,7 +185,7 @@ class Template(unittest.TestCase):
         p = brain.system_prompt("ui", 20, 300)
         self.assertIn(note, p)
         self.assertNotIn("not known", p)
-        self.assertIn("Keep the user's conversation language even when a UI button", p)
+        self.assertIn("over the English of a UI button's instruction", " ".join(p.split()))
 
     def test_the_prompt_follows_the_autonomy(self):
         """full-auto (the default) tells the brain to act and to ask only when it cannot tell what the user wants; the gated levels say the host asks"""
@@ -179,8 +218,13 @@ class Template(unittest.TestCase):
             "a question about the box is answered, not forwarded": ("Question about box state", "never type it into an agent"),
             "a tab is named by its name": ("Name tabs ONLY by their canonical `name` in backticks", "never by id (`t3`, `@3`) or numbered label",
                                            "never the kind in place of the name", "never one from `was`", "a folder is never a tab"),
-            "the reply is concise and in the user's language": ("in the user's language", "Do not repeat in your final reply what you already said with `say`"),
-            "multi-step tasks narrate progress with say": ("On multi-step tasks", "narrate progress with `say`"),
+            "an automation is named, and its counts come from this goal's tool results (G45)": (
+                "never by its id (`a1`, \"Pulse (a1)\")", "comes only from a tool result of this goal", "Never restate one from memory"),
+            "the reply is concise and in the box's language": ("decides the language of every word you write",
+                                                                "the reply leads with the result and does not restate a `say`"),
+            "say is only for a long wait, and done does not repeat it": ("more than about 20 s", "never right before `done`",
+                                                                          "never words that `done` will repeat",
+                                                                          "Write no free text between tool calls"),
             "a dialog is the user's decision": ("USER's decision", "never answer, press Esc/Enter, or type over them", "unless the goal explicitly asks to answer that dialog"),
             "only the user ends long work": ("only their explicit stop or the schedule's expiry ends it", "on your own judgment",
                                              "when the ideas run out, find more", "group the work into branches",
@@ -385,20 +429,37 @@ class RunBrain(unittest.TestCase):
         self.assertIn("status 3", r.error)
         self.assertIn("boom", r.error)
 
+    def test_the_one_shot_loop_ends_within_half_a_second_of_done_and_drops_what_follows(self):
+        self.script([{"tool": "done", "args": {"summary": "ok"}}, {"text": "To sum up: all is ok"}, {"sleep": 30}])
+        with mock.patch.object(brain, "GRACE_AFTER_DONE", PRODUCT_GRACE):
+            r = self.go()
+            ended = time.time()
+        done_t = ipc.read_json(os.path.join(self.gdir, "done.json"))["t"]
+        self.assertEqual((r.outcome, r.summary), ("done", "ok"))
+        self.assertLess(ended - done_t, 0.5, "interrupted right after done, not when the brain ends by itself")
+        self.assertEqual(r.after_done, len("To sum up: all is ok "), "what follows done is dropped and counted")
+        with open(os.path.join(self.gdir, "events.jsonl")) as f:
+            self.assertNotIn("To sum up", f.read(), "the text after done never reaches the page")
+
     def test_max_turns_without_done(self):
         r = self.go(mode="maxturns")
         self.assertEqual(r.outcome, "failed")
         self.assertIn("without calling done", r.error)
 
-    def test_a_brain_that_ends_without_done_is_done_with_a_note(self):
+    def test_a_brain_that_ends_without_done_is_incomplete_and_keeps_its_words(self):
         r = self.go(mode="quiet")
-        self.assertEqual(r.outcome, "done")
-        self.assertIn("without calling done", r.note)
+        self.assertEqual((r.outcome, brain.error_fields(r.error)["code"]), ("failed", "incomplete"))
         self.assertEqual(r.summary, "nothing to do")
+
+    def test_a_bare_sysop_tool_name_is_kept_as_refused_and_the_turn_is_incomplete(self):
+        self.script([{"bare": "schedule", "args": {"action": "list"}}, {"bare": "Bash", "args": {}}, {"text": "The scheduling tool isn't available."}])
+        r = self.go()
+        self.assertEqual((r.outcome, brain.error_fields(r.error)["code"], r.refused), ("failed", "incomplete", ["schedule"]), r.error)
+        self.assertEqual(r.summary, "The scheduling tool isn't available.")
 
     def test_garbage_on_stdout_does_not_break_the_runner(self):
         r = self.go(mode="badjson")
-        self.assertEqual(r.outcome, "done")
+        self.assertEqual(brain.error_fields(r.error)["code"], "incomplete", "the run ends as a turn without done, not as a crash")
 
     def test_a_program_that_cannot_start(self):
         d = os.path.join(self.e.dir, "bin2")
@@ -605,13 +666,42 @@ class SysopV2SessionAndStreaming(unittest.TestCase):
         ipc.write_json(os.path.join(pth.state, "conversation.json"), {"since": 2000.0})
         self.assertEqual(history.session_id(pth), "")
 
-    def test_schedule_and_trigger_source_notes_preserve_user_language(self):
-        for src in ("schedule", "trigger"):
-            note = brain.source_note(src)
-            self.assertIn("user's language", note)
-        sp = brain.system_prompt("web", 10, 60)
-        self.assertIn("written in the user's language", sp)
+    def test_no_text_the_brain_receives_puts_the_user_s_language_over_the_box_s(self):
+        """the box's language line decides (G09): the prompt, every source note, the tool descriptions and the line itself agree with it"""
+        from swarmbox_sysop import language
+        e = ss.Env()
+        self.addCleanup(e.cleanup)
+        env = dict(e.env, XDG_CONFIG_HOME=os.path.join(e.dir, "config"))
+        os.makedirs(os.path.join(env["XDG_CONFIG_HOME"], "swarmbox"))
+        with open(language.path(env), "w") as f:
+            json.dump({"ui": "pt-BR", "agent": "pt-BR"}, f)
+        texts = [brain.system_prompt(src, 10, 60) for src in list(brain.SOURCE_NOTES) + ["?"]]
+        pth = paths.Paths(env).make()
+        gdir = pth.goal_dir("g1")
+        os.makedirs(gdir)
+        srv = mcpserver.Server(mcpserver.Context({"goal": "g1", "source": "web", "goal_dir": gdir, "audit": pth.audit}), tabs=object())
+        texts.append(json.dumps(srv.handle({"jsonrpc": "2.0", "id": 1, "method": "tools/list"})))
+        texts.append(language.block(env))
+        contrary = re.compile(r"user's (conversation )?language|in their language|language from the conversation|"
+                              r"language of the user|Keep the user's", re.I)
+        for t in texts:
+            self.assertIsNone(contrary.search(" ".join(t.split())), t[:200])
+        line = " ".join(language.block(env).split())
+        self.assertIn("overrides the language the user writes in", line)
+        self.assertIn("Never name a language inside a schedule or trigger prompt", line)
 
+    def test_a_status_question_gets_a_macro_view_of_four_lines(self):
+        p = " ".join(brain.system_prompt("web", 10, 60).split())
+        for phrase in ("macro view", "at most 4 short lines", "done / doing / blocked / next", "automations by their names",
+                       "offer of details", "Never `say` for a read-only question", "never right before `done`"):
+            self.assertIn(phrase, p)
+        self.assertNotIn("structured Markdown (bullets, code blocks) when reporting box status", p)
+
+
+    def test_the_brain_knows_a_stalled_agent_is_not_working(self):
+        p = " ".join(brain.system_prompt("web", 10, 60).split())
+        for phrase in ("`stalled`", "`last_activity_s`", "A stalled agent is not working: say so, and how long it has been silent"):
+            self.assertIn(phrase, p)
 
 if __name__ == "__main__":
     unittest.main()

@@ -95,15 +95,18 @@ def approve(pth, by="key", wall=None, approval_id=None, session=None):
     return ActionResult(True, 0, "allowed")
 
 
-def stop(pth, goal_id=None, wait=5.0, session=None):
-    """Request stopping the running goal (and queue) or a single goal id, optionally scoped to one session. Returns ActionResult."""
+def stop(pth, goal_id=None, wait=5.0, session=None, all=False):
+    """Request stopping the running goal (the queue keeps its place), a single goal id, or with all=True the running goal and the queue;
+    optionally scoped to one session. Returns ActionResult."""
     if not service.running(pth):
         return ActionResult(False, 1, "the sysop is not running: nothing to stop")
-    ipc.request_stop(pth, goal_id, session=session)
+    ipc.request_stop(pth, goal_id, session=session, all=all)
     end = time.time() + wait
     while time.time() < end:
         if not os.path.exists(pth.stop_request):
-            what = goal_id or (("session " + session) if session else "the running goal and the queue")
+            what = goal_id or ("the running goal and the queue" if all else "the running goal; the queue keeps its place")
+            if session and not goal_id:
+                what += ", session " + session
             return ActionResult(True, 0, "stop taken (%s)" % what)
         time.sleep(STOP_POLL)
     return ActionResult(False, 1, "stop requested, the service has not taken it yet")
@@ -153,12 +156,13 @@ def answer(pth, text, qid=None, by="cli", wall=None, session=None):
 
 
 def automation(pth, aid, action, by="the user"):
-    """Pause, resume or cancel an automation (automations.py). Returns ActionResult."""
+    """Pause, resume, cancel or restore (a cancel undone within 10 minutes) an automation (automations.change: a cancel and a restore
+    leave one line in Events). Returns ActionResult."""
     from . import automations
-    if action not in ("pause", "resume", "cancel"):
-        return ActionResult(False, 2, "the action is pause, resume or cancel")
+    if action not in ("pause", "resume", "cancel", "restore"):
+        return ActionResult(False, 2, "the action is pause, resume, cancel or restore")
     try:
-        x = automations.update(pth, lambda d: automations.set_state(d, aid, action, time.time(), who=by))
+        x = automations.change(pth, aid, action, time.time(), who=by)
     except automations.AutomationError as e:
         return ActionResult(False, 1, str(e))
     return ActionResult(True, 0, automations.describe(x))

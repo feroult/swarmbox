@@ -81,16 +81,17 @@ class TestTabs(Base):
         ft.state["terminals"][1]["state"] = "finished"
         self.assertEqual([t["tab"] for t in ft.save().driver().list_tabs()], ["t1", "t3"])
 
-    def test_open_tab_runs_a_kept_terminal_with_the_allowlisted_agent_and_makes_it_active(self):
-        ft = self.three().save()
+    def test_open_tab_runs_a_kept_terminal_in_the_background_and_only_focus_makes_it_active(self):
+        ft = self.three().save().active("t2")
         d = ft.driver()
         res = d.open_tab(name="My API!", cwd=ft.dir, agent="claude")
         self.assertEqual(res, {"ok": True, "tab": "t4", "name": "my-api", "agent": "claude"})
         _, a = ft.calls("run")[-1]
         self.assertEqual(a, ["run", "--bg", "--keep", "--no-parent", "--json", "--name", "my-api", "--cwd", ft.dir, "--label", "swarmbox.agent=claude", "--", "/bin/bash", "-lic",
                              "SWARMBOX_WORKTREE_GUARD=0 claude; exec /bin/bash -l"], "an interactive shell, so the function of the agent runs")
-        self.assertEqual(d.active()["tab"], "t4")
-        self.assertEqual(d.open_tab()["tab"], "t5")
+        self.assertEqual(d.active()["tab"], "t2", "a tab opened by a program leaves the user's view where it was")
+        self.assertEqual(d.open_tab(focus=True)["tab"], "t5")
+        self.assertEqual(d.active()["tab"], "t5", "a user action (--focus) moves the view")
         self.assertEqual(ft.calls("run")[-1][1][-3:], ["--", "bash", "-l"], "a shell: a login bash")
         self.assertEqual(self.code(d.open_tab, None, None, "vim")[0], "usage")
         self.assertEqual(self.code(d.open_tab, None, "/nonexistent/dir", None)[0], "bad_body")
@@ -981,7 +982,7 @@ class TestCommand(Base):
             self.assertEqual((rc, out["err"]), (2, "bad_body"), data)
 
     def test_open_focus_close(self):
-        rc, out, _ = self.cli_inproc("open", "--name", "api", "--agent", "antigravity", "--cwd", self.ft.dir)
+        rc, out, _ = self.cli_inproc("open", "--name", "api", "--agent", "antigravity", "--cwd", self.ft.dir, "--focus")
         self.assertEqual((rc, out), (0, {"ok": True, "tab": "t3", "name": "api", "agent": "agy"}))
         rc, out, _ = self.cli_inproc("open", "--agent", "no-such-cli")      # no addon declares it: a program, not an agent
         self.assertEqual((rc, out["err"]), (2, "usage"))
@@ -1065,7 +1066,8 @@ class El {
   setAttribute(k, v) { this.attrs[k] = String(v); }
   getAttribute(k) { return k in this.attrs ? this.attrs[k] : null; }
   removeAttribute(k) { delete this.attrs[k]; }
-  addEventListener() {}
+  addEventListener(type, fn) { (this._on = this._on || {})[type] = [...((this._on || {})[type] || []), fn]; }
+  click() { for (const fn of (this._on && this._on.click) || []) fn({ type: 'click', target: this, stopPropagation() {}, preventDefault() {} }); }
   appendChild(c) { if (typeof c === 'string') c = Object.assign(new El('#text'), { _text: c }); if (c.parentElement) c.remove(); c.parentElement = this; this.children.push(c); return c; }
   append(...cs) { for (const c of cs) this.appendChild(c); }
   prepend(...cs) { for (const c of cs.reverse()) { this.appendChild(c); this.children.unshift(this.children.pop()); } }
@@ -1194,6 +1196,153 @@ console.log(JSON.stringify({ kept: document.activeElement === row, connected: ro
 """)
         self.assertEqual(got, {"kept": True, "connected": True, "sub": got["sub"]})
         self.assertIn("make install", got["sub"])
+
+    def test_a_stuck_card_shows_a_stuck_pill_without_a_question_mark_and_an_ask_sysop_action(self):
+        got = run_studio(self, r"""
+state.stuck = { t1: { since_ms: Date.now() - 5 * 60000 } };
+state.stuckMinutes = 1;
+tabs.renderTabs(true);
+const r = rows();
+const card = r['card:t1'], sheet = r['sheet:t1'];
+console.log(JSON.stringify({
+  axis: card.dataset.axis,
+  pill: card.querySelector('.stuck-badge').textContent,
+  corner: card.querySelectorAll('.pixel-corner').length,
+  top: r['top:t1'].querySelector('.stuck-badge').textContent,
+  sheetPill: sheet.querySelector('.stuck-badge').textContent,
+  cardAsk: card.querySelectorAll('.stuck-ask').map((b) => [b.tagName, b.textContent]),
+  sheetAsk: sheet.querySelectorAll('.stuck-ask').map((b) => [b.tagName, b.textContent]),
+  otherAsk: r['card:t3'].querySelectorAll('.stuck-ask').length,
+}));
+""")
+        self.assertEqual(got["axis"], "stuck")
+        for k in ("pill", "top", "sheetPill"):
+            self.assertNotIn("?", got[k], k)
+        self.assertEqual(got["corner"], 0, "the pill is the card's one warn signal: no corner glyph on the avatar")
+        self.assertEqual(got["pill"].lower(), "stuck")
+        self.assertEqual(got["cardAsk"], [["BUTTON", "Ask sysop"]])
+        self.assertEqual(got["sheetAsk"], [["BUTTON", "Ask sysop"]])
+        self.assertEqual(got["otherAsk"], 0, "only a stuck card has the action")
+
+    def test_the_busy_pills_say_who_needs_you_first_and_the_rest_as_a_count_with_the_full_words_as_their_name(self):
+        script = r"""
+const { setLocale } = await import('./i18n.js');
+setLocale(LOC);
+for (const k of ['agentsBusyCountEl', 'mobileSessionsBusyEl', 'statusbarSummaryEl']) dom[k] = root.appendChild(new El('span'));
+const sp = (s) => (s || '').replace(/\u00a0/g, ' ');
+const pill = (el) => [sp(el.textContent), el.querySelectorAll('.busy-more').map((m) => m.textContent).join(),
+  sp(el.title), sp(el.getAttribute('aria-label')), el.classList.contains('hidden')];
+const badge = () => ({ head: pill(dom.agentsBusyCountEl), sheet: pill(dom.mobileSessionsBusyEl),
+  bar: sp(dom.statusbarSummaryEl.textContent.split(' · ').slice(2).join(' · ')) });
+state.terminals = [...state.terminals, agent('t4', 'web', 'x'), agent('t5', 'ops', 'y')]
+  .map((t) => (t.address === 't3' ? { ...t, status: { ...t.status, state: 'blocked' } } : t));
+state.sentinel = { dialogs: {}, stalled: { t1: true, t5: true }, pulses: {} };
+state.stuck = { t4: { since_ms: Date.now() - 9 * 60000 } };
+tabs.renderTabs(true);
+const mixed = badge();
+state.sentinel = { dialogs: {}, stalled: {}, pulses: {} };
+state.stuck = {};
+state.terminals = state.terminals.filter((t) => t.address !== 't3' && t.address !== 't5');
+tabs.renderTabs(true);
+const working = badge();
+state.terminals = state.terminals.map((t) => ({ ...t, status: { ...t.status, state: 'idle' } }));
+tabs.renderTabs(true);
+console.log(JSON.stringify({ mixed, working, none: badge() }));
+"""
+        en = run_studio(self, script.replace("LOC", "'en-US'"))
+        pt = run_studio(self, script.replace("LOC", "'pt-BR'"))
+        for got, short, full in ((en, "1 needs you+3", "1 needs you · 3 stuck"), (pt, "1 te espera+3", "1 te espera · 3 travados")):
+            pill = [short, "+3", full, full, False]
+            self.assertEqual(got["mixed"], {"head": pill, "sheet": pill, "bar": full}, "never '4 busy'; the pill one line, its name whole")
+        self.assertEqual(en["working"]["head"], ["2 working", "", "2 working", "2 working", False])
+        self.assertEqual(pt["working"]["bar"], "2 trabalhando")
+        self.assertEqual(en["none"], {"head": ["", "", "", "", True], "sheet": ["", "", "", "", True], "bar": ""})
+
+    def test_in_pt_the_sidebar_card_wears_the_short_ask_word_so_the_agent_name_is_not_cut(self):
+        got = run_studio(self, r"""
+const { setLocale } = await import('./i18n.js');
+setLocale('pt-BR');
+state.stuck = { t1: { since_ms: Date.now() - 5 * 60000 } };
+tabs.renderTabs(true);
+const r = rows();
+const ask = (row) => row.querySelector('.stuck-ask');
+console.log(JSON.stringify({
+  card: [ask(r['card:t1']).textContent, ask(r['card:t1']).getAttribute('aria-label')],
+  sheet: ask(r['sheet:t1']).textContent,
+}));
+""")
+        self.assertEqual(got["card"], ["Perguntar", "Perguntar ao sysop"], "short on the card, the full words its name")
+        self.assertEqual(got["sheet"], "Perguntar ao sysop", "the phone's full-width row keeps the full words")
+
+    def test_a_stuck_row_on_the_phone_holds_the_pill_the_name_its_folder_cut_in_the_middle_and_one_action_and_no_kind_pill(self):
+        got = run_studio(self, r"""
+state.terminals = state.terminals.map((t) => (t.address === 't1' ? { ...t, cwd: '~/swarmbox/box/container/web/herdr/public/app' } : t));
+state.stuck = { t1: { since_ms: Date.now() - 5 * 60000 } };
+tabs.renderTabs(true);
+const sheet = rows()['sheet:t1'];
+console.log(JSON.stringify({
+  place: sheet.querySelector('.ms-meta-text').textContent,
+  buttons: sheet.querySelectorAll('button').map((b) => b.className).sort(),
+  tags: sheet.querySelectorAll('.ms-tag').length,
+  kind: sheet.dataset.kindLabel,
+}));
+""")
+        self.assertEqual(got["place"], "~/swarmbox/…/app", "the folder, not the agent's last words")
+        self.assertEqual(got["buttons"], ["ms-act-btn", "stuck-ask", "stuck-badge ms-state"], "close is in ⋯")
+        self.assertEqual(got["tags"], 0, "one pill: the agent's kind heads its ⋯ menu")
+        self.assertEqual(got["kind"], "Claude")
+
+    def test_a_long_path_cut_in_the_middle_keeps_its_repository_and_its_last_folder(self):
+        got = run_studio(self, r"""
+const { midElidePath } = await import('./icons.js');
+console.log(JSON.stringify([
+  midElidePath('~/swarmbox/box/container/web/herdr/public', 28),
+  midElidePath('/tmp/sb-st-8va6j8ch/work/a-very-long-directory-name', 34),
+  midElidePath('~/short/path', 28),
+  midElidePath('A plain sentence that is not a path at all', 10),
+]));
+""")
+        self.assertEqual(got[0], "~/swarmbox/…/public")
+        self.assertEqual(got[1], "/tmp/…/a-very-long-directory-name")
+        self.assertEqual(got[2], "~/short/path")
+        self.assertEqual(got[3], "A plain sentence that is not a path at all")
+
+    def test_ask_sysop_fills_a_question_naming_the_tab_only_on_a_tap_and_never_switches_the_tab(self):
+        got = run_studio(self, r"""
+const asked = [], switched = [];
+const { actions } = await import('./state.js');
+actions.askSysop = (text) => asked.push(text);
+actions.connectPty = (addr) => switched.push(addr);
+state.activeId = 't3';
+state.stuck = { t1: { since_ms: Date.now() - 5 * 60000 } };
+tabs.renderTabs(true);
+const before = asked.length;
+rows()['card:t1'].querySelector('.stuck-ask').click();
+console.log(JSON.stringify({ before, asked, switched, active: state.activeId }));
+""")
+        self.assertEqual(got["before"], 0, "a render asks nothing")
+        self.assertEqual(len(got["asked"]), 1)
+        self.assertIn('"api"', got["asked"][0])
+        self.assertIn("5 min", got["asked"][0])
+        self.assertEqual(got["switched"], [])
+        self.assertEqual(got["active"], "t3")
+
+    def test_a_press_on_a_card_or_a_row_hands_the_keys_to_its_terminal_even_from_the_composer(self):
+        # G67: the press keeps the page's focus (preventDefault), so without { user } the composer kept the keys and a "1" went to the sysop
+        got = run_studio(self, r"""
+const focused = [], switched = [];
+const { actions } = await import('./state.js');
+actions.connectPty = (addr) => { switched.push(addr); state.activeId = addr; };
+actions.focusTerminalIfDesktop = (o) => focused.push(o || null);
+state.activeId = 't3';
+tabs.renderTabs(true);
+const r = rows();
+r['card:t1'].click();
+r['card:t1'].click();
+console.log(JSON.stringify({ switched, focused }));
+""")
+        self.assertEqual(got["switched"], ["t1"])
+        self.assertEqual(got["focused"], [{"user": True}, {"user": True}], "a new tab and the open one: its terminal takes the keys")
 
 
 class TestImage(unittest.TestCase):

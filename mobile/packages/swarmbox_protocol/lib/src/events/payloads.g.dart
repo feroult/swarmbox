@@ -146,14 +146,21 @@ _GoalEnded _$GoalEndedFromJson(Map<String, dynamic> json) => $checkedCreate('_Go
     goalId: $checkedConvert('goal_id', (v) => v as String),
     state: $checkedConvert('state', (v) => $enumDecode(_$GoalStateEnumMap, v, unknownValue: GoalState.unknown)),
     reply: $checkedConvert('reply', (v) => v as String?),
+    quiet: $checkedConvert('quiet', (v) => v as bool?),
+    errorCode: $checkedConvert(
+      'error_code',
+      (v) => $enumDecodeNullable(_$GoalErrorCodeEnumMap, v, unknownValue: GoalErrorCode.unknown),
+    ),
   );
   return val;
-}, fieldKeyMap: const {'goalId': 'goal_id'});
+}, fieldKeyMap: const {'goalId': 'goal_id', 'errorCode': 'error_code'});
 
 Map<String, dynamic> _$GoalEndedToJson(_GoalEnded instance) => <String, dynamic>{
   'goal_id': instance.goalId,
   'state': _$GoalStateEnumMap[instance.state]!,
   'reply': instance.reply,
+  'quiet': ?instance.quiet,
+  'error_code': ?_$GoalErrorCodeEnumMap[instance.errorCode],
 };
 
 const _$GoalStateEnumMap = {
@@ -164,6 +171,17 @@ const _$GoalStateEnumMap = {
   GoalState.failed: 'failed',
   GoalState.stopped: 'stopped',
   GoalState.unknown: 'unknown',
+};
+
+const _$GoalErrorCodeEnumMap = {
+  GoalErrorCode.lost: 'lost',
+  GoalErrorCode.queueFull: 'queue_full',
+  GoalErrorCode.serviceStopped: 'service_stopped',
+  GoalErrorCode.diskFull: 'disk_full',
+  GoalErrorCode.internal: 'internal',
+  GoalErrorCode.brainLogin: 'brain_login',
+  GoalErrorCode.brainQuota: 'brain_quota',
+  GoalErrorCode.unknown: 'unknown',
 };
 
 _ApprovalResolved _$ApprovalResolvedFromJson(Map<String, dynamic> json) => $checkedCreate('_ApprovalResolved', json, (

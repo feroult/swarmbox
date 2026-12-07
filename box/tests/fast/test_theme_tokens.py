@@ -20,6 +20,12 @@ from test_theme_contrast import NORMAL, SURFACES, luminance, over, ratio, rgba  
 PUBLIC = os.path.join(ROOT, "container", "web", "herdr", "public")
 APP_CSS = os.path.join(PUBLIC, "app.css")
 THEMES_JS = os.path.join(PUBLIC, "app", "themes.js")
+# the rules of the Sysop's panel: its chat, its Events, its composer, its cards and the phone's sheet and dock
+SYSOP = re.compile(r"\.(?:sysop-|turn\b|turn-|goal-|live-strip|question-|approval-|mobile-approval|stop-btn|stop-kbd)|#goal-input")
+# the same, with the timer runs' rows, the stuck state (card, pill, note, action), the repository's context pill, and the chips and marks of a
+# reply (a tab, a check's ok/failed: G62, no em-scaled mono size)
+SYSOP_AND_STATES = re.compile(SYSOP.pattern + r"|\.(?:run-|stuck-|repo-ctx-pill|tab-ref|tr-ok|tr-bad)|\[data-axis=\"stuck\"\]")
+
 
 
 def read(path):
@@ -115,6 +121,80 @@ class ThemeTokens(unittest.TestCase):
             for k in ("--text", "--text-muted"):
                 r = ratio(rgba(t[k]), rgba(t["--surface-3"]))
                 self.assertGreaterEqual(r, NORMAL, "%s: %s on --surface-3 is %.2f:1" % (name, k, r))
+
+    def test_the_sysop_rules_take_colour_type_spacing_and_motion_from_the_tokens(self):
+        """The Sysop's chat, Events and composer, the timer runs, the stuck state and the repository pill: no colour literal (status via
+        --ok/--warn/--error, tints by color-mix of tokens, not the fixed --green/--red/--amber/--peach), four type sizes, all --fs-*
+        (the phone's composer keeps 16px, so iOS does not zoom), spacing on the 4px grid (2px for a hairline), and every transition and
+        animation on the motion tokens, which prefers-reduced-motion turns off"""
+        sizes = {"var(--fs-xs)", "var(--fs-sm)", "var(--fs)", "var(--fs-md)", "inherit"}
+        bad = []
+        for sel, body in self.rules:
+            if not SYSOP_AND_STATES.search(sel) or "CanvasText" in body:
+                continue
+            where = " ".join(sel.split())
+            bad += ["%s: %s" % (where, c) for c in re.findall(r"#[0-9a-fA-F]{3,8}\b|\b(?:rgba?|hsla?)\(", body)]
+            bad += ["%s: %s" % (where, t) for t in re.findall(r"var\((--(?:green|red|amber|peach))\)", body)]
+            for size in re.findall(r"font-size\s*:\s*([^;]+)", body):
+                size = size.split("/*")[0].strip()
+                if size not in sizes and not (size == "var(--fs-xl)" and "#goal-input" in sel):
+                    bad.append("%s: font-size %s" % (where, size))
+            for prop, val in re.findall(r"(?<![-\w])((?:padding|margin|gap|row-gap|column-gap)(?:-[a-z]+)?)\s*:\s*([^;]+)", body):
+                bad += ["%s: %s %s" % (where, prop, val.strip()) for n in re.findall(r"(\d*\.?\d+)px", val) if float(n) % 4 and float(n) != 2]
+            for prop, val in re.findall(r"((?:transition|animation)[\w-]*)\s*:\s*([^;]+)", body):
+                if re.search(r"(?<![\w.-])\d*\.?\d+m?s\b", val):
+                    bad.append("%s: %s %s" % (where, prop, val.strip()))
+        self.assertEqual(bad, [])
+
+    def test_motion_is_short_and_nothing_in_the_sysop_moves_under_reduced_motion(self):
+        """--dur-slow stays within the 120-200 ms of the brief, and under prefers-reduced-motion no Sysop rule (the live strip's spinner
+        included) is given an animation back: it shows a still glyph"""
+        css = read(APP_CSS)
+        slow = re.search(r"--dur-slow\s*:\s*(\d+)ms", css)
+        self.assertLessEqual(int(slow.group(1)), 200)
+        reduced = "".join(re.findall(r"@media \(prefers-reduced-motion: reduce\) \{((?:[^{}]*\{[^{}]*\})*[^{}]*)\}", css))
+        moving = [" ".join(sel.split()) for sel, body in rules(reduced)
+                  if SYSOP_AND_STATES.search(sel)
+                  and any(v.split("!")[0].strip() != "none" for v in re.findall(r"animation(?:-name)?\s*:\s*([^;]+)", body))]
+        self.assertEqual(moving, [])
+
+    def test_in_a_reply_a_path_stays_in_the_sentence_a_code_block_starts_at_its_edge_and_a_failure_is_a_mark(self):
+        """A path (the file chip) inside a reply is inline mono text, not a centred box; <code> inside <pre> drops the inline code's
+        padding, which pushed the first line in; a failed turn's sentence reads in --text and only its mark is --error"""
+        by = {}
+        for sel, body in self.rules:
+            for one in sel.split(","):
+                by.setdefault(" ".join(one.split()), []).append(body)
+        decl = lambda sel, prop: [v.strip() for b in by.get(sel, []) for v in re.findall(r"(?<![-\w])%s\s*:\s*([^;]+)" % prop, b)]
+        self.assertEqual(decl(".turn-reply .sysop-file-chip", "display")[-1:], ["inline"])
+        self.assertEqual(decl(".turn-reply .sysop-file-chip", "border")[-1:], ["none"])
+        self.assertEqual(decl(".turn-reply .sysop-file-chip", "text-align")[-1:], ["left"])
+        self.assertEqual(decl(".turn-reply pre code", "padding")[-1:], ["0"])
+        self.assertNotIn("var(--error)", decl('.turn-reply[data-state="failed"]', "color"))
+        self.assertNotIn("var(--error)", decl('.turn-foot[data-state="failed"]', "color"))
+        self.assertIn("var(--error)", decl('.turn-foot[data-state="failed"] .turn-foot-mark', "background-color"))
+
+    def test_the_stuck_state_is_a_solid_pill_from_the_tokens(self):
+        """The stuck card, pill and action (docs/stuck-detector.md): colour from --warn and the other tokens, no literal, no fixed
+        --amber, and no dashed border (the pattern §4b of the sysop brief bans)"""
+        bad = []
+        for sel, body in self.rules:
+            if not re.search(r"\.stuck-|\[data-axis=\"stuck\"\]", sel) or "CanvasText" in body:
+                continue
+            where = " ".join(sel.split())
+            bad += ["%s: %s" % (where, c) for c in re.findall(r"#[0-9a-fA-F]{3,8}\b|\b(?:rgba?|hsla?)\(|var\(--amber\)|dashed", body)]
+        self.assertEqual(bad, [])
+
+    def test_the_sysop_lists_keep_a_gutter_so_text_never_reflows_when_they_start_to_scroll(self):
+        """The chat feed, Now and Events keep the scrollbar's room from the start (scrollbar-gutter: stable): without it the width drops
+        by the scrollbar's when the list overflows, and lines already read wrap again"""
+        gutter = {}
+        for sel, body in self.rules:
+            for one in sel.split(","):
+                for v in re.findall(r"scrollbar-gutter\s*:\s*([^;]+)", body):
+                    gutter[" ".join(one.split())] = v.strip()
+        self.assertEqual({s: gutter.get(s) for s in (".sysop-feed", ".sysop-now", ".sysop-ev-list")},
+                         {".sysop-feed": "stable", ".sysop-now": "stable", ".sysop-ev-list": "stable"})
 
     def test_each_theme_sets_the_color_scheme_its_background_needs(self):
         for name, t in self.themes.items():

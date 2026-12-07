@@ -110,7 +110,8 @@ class DemoScript {
   /// The goals the app sent and the sysop has not taken yet, answered.
   List<BoxEvent> _answer() => [
     for (final g in box.snapshot.sysop?.goals ?? const <Goal>[])
-      if (g.state == GoalState.queued) box.endGoal(g.goalId, GoalState.done, reply: _look()),
+      if (g.state == GoalState.queued && !box.keptQueued.contains(g.goalId))
+        box.endGoal(g.goalId, GoalState.done, reply: _look()),
   ];
 
   /// The sysop's look at the box: each tab by name and id, with its summary or what it is doing.

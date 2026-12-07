@@ -1,0 +1,1 @@
+- Changed: the agents badge, the phone's sessions pill and the status bar say what needs you first ("1 needs you · 3 stuck"), else "2 working", instead of "4 busy". An opened schedule in the Sysop's Now view says "Last 30 of 300 runs" when older runs exist. In Portuguese, "Previews" reads "Prévias".

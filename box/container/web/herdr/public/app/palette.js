@@ -12,7 +12,7 @@ import { state, actions, agentLabel } from './state.js';
 import { t, errorText } from './i18n.js';
 import WORDS from './i18n/palette.js';
 import { tabDisplayName, tabAgentKind, pixelIconHtml, shortDisplayPath, ICO_BRANCH_SVG, ICO_FOLDER_SVG } from './icons.js';
-import { openPopover, closePopover, showTermToast } from './ui-chrome.js';
+import { openPopover, closePopover, showTermToast, scrollWithin } from './ui-chrome.js';
 import { openNewAgentPopover } from './new-agent.js';
 import { openWorktreePopover, wakePin, terminalRepoGroupInfo } from './worktrees.js';
 import { rankItems } from './palette-match.js';
@@ -26,7 +26,7 @@ const ANNOUNCE_MS = 400;
 // A command's search words (palette.kw_*): the interface language's and the English ones, so muscle memory in either finds it.
 export function keywords(key) {
   const en = WORDS['en-US'][key] || '';
-  // i18n-keys: kw_active kw_merge kw_new_agent kw_new_shell kw_park kw_parked kw_previews kw_rename kw_repo kw_repo_wt kw_settings kw_sidebar kw_sysop kw_sysop_focus kw_sysop_reset_width kw_theme kw_tour kw_usage kw_worktree_here
+  // i18n-keys: kw_active kw_merge kw_new_agent kw_new_shell kw_park kw_parked kw_previews kw_rename kw_repo kw_repo_wt kw_settings kw_sidebar kw_sysop kw_sysop_focus kw_sysop_now kw_sysop_reset_width kw_theme kw_tour kw_usage kw_worktree_here
   const here = t(`palette.${key}`);
   return here && here !== en ? `${en} ${here}` : en;
 }
@@ -166,6 +166,7 @@ export function buildCommands(projects = []) {
   action('new-shell', t('palette.new_shell'), { hint: formatShortcut('new_shell'), keywords: keywords('kw_new_shell'), run: () => runShortcut({ action: 'new-shell' }) });
   action('sysop', t('palette.toggle_sysop'), { hint: formatShortcut('sysop'), keywords: keywords('kw_sysop'), run: () => runShortcut({ action: 'sysop' }) });
   action('sysop-focus', t('palette.focus_sysop'), { hint: formatShortcut('sysop_focus'), keywords: keywords('kw_sysop_focus'), run: () => runShortcut({ action: 'sysop-focus' }) });
+  action('sysop-now', t('palette.sysop_now'), { hint: formatShortcut('sysop_now'), keywords: keywords('kw_sysop_now'), run: () => runShortcut({ action: 'sysop-now' }) });
   action('sysop-reset-width', t('palette.reset_sysop_width'), { keywords: keywords('kw_sysop_reset_width'), run: () => runShortcut({ action: 'sysop-reset-width' }) });
   action('sidebar', t('palette.toggle_sidebar'), { hint: formatShortcut('sidebar'), keywords: keywords('kw_sidebar'), run: () => runShortcut({ action: 'sidebar' }) });
   action('theme', t('palette.next_theme'), { hint: formatShortcut('theme'), keywords: keywords('kw_theme'), run: () => runShortcut({ action: 'theme' }) });
@@ -333,7 +334,7 @@ export function openCommandPalette() {
       row.setAttribute('aria-selected', n === sel ? 'true' : 'false');
       if (n === sel) {
         input.setAttribute('aria-activedescendant', row.id);
-        if (typeof row.scrollIntoView === 'function') row.scrollIntoView({ block: 'nearest' });
+        scrollWithin(list, row);
       }
     });
   }

@@ -20,14 +20,15 @@ brain -> tool calls (MCP) -> host policy -> swarmbox-tabs -> herdr-core tab   th
 
 | Tool | What it does |
 |---|---|
-| `box_state` | read-only world model (`swarmbox-state`): `section="workspace"` (default: active tab, `folders` with running agents, live OSC 7501 states, branch/worktree and pending worktrees for a repo, `was` (the older names of a renamed tab), shells, parked sessions, installed agents; schema 2, where `repos` became `folders`), `"system"` (disk, memory, health, addons, MCP, nested containers), or `"all"` |
+| `box_state` | read-only world model (`swarmbox-state`): `section="workspace"` (default: active tab, `folders` with running agents, live OSC 7501 states, branch/worktree and pending worktrees for a repo, `was` (the older names of a renamed tab), shells, parked sessions, installed agents; schema 2, where `repos` became `folders`). A working agent also has `last_activity_s` (seconds since the newest of its status change, its transcript write, and what the sentinel saw move: status, transcript, screen or CPU, from `<SB_RUN_DIR>/sysop/activity.json`; left out when unknown) and `stalled` (true when the stuck detector of `docs/stuck-detector.md` or the sentinel flags it and nothing newer moved, unless its status says it waits on a command it started: "still running", "waiting for"). A shell has `state`: `working` while a program other than the shell runs in its foreground (`sleep 900`), else `idle`, `"system"` (disk, memory, health, addons, MCP, nested containers), or `"all"` |
 | `read_tab` | the text on a tab's screen now, with secrets removed and the highlighted parts marked `[sel]`, `[bg]`, `[err]` |
-| `run` | types text in a tab and presses Enter (a shell command, or a prompt for an agent such as Claude Code; auto-queues if working); returns the settled screen |
+| `run` | types text in a tab and presses Enter (a shell command, or a prompt for an agent such as Claude Code; auto-queues if working); returns the settled screen. In a shell tab, `cwd` (an absolute path of an existing folder) runs the command there whatever folder the shell was left in: the host types the one line `cd -- '<cwd>' && <command>`, safely quoted; it is refused for an agent tab and for a missing folder |
 | `input` | types text or keys written in braces (`{Esc}`, `{C-c}`, `{Enter}`, `{Up}`) without Enter, to answer a program or interrupt it |
 | `wait` | waits some seconds, or until a text shows on a tab |
-| `tab` | unified tab & parked-session lifecycle (`action`: `open` with `agent`/`repo`/`cwd`/`name`/`worktree`, `focus`, `rename`, `close`, or `wake` a parked session); `open`/`wake` are low risk, `close` is high risk |
+| `tab` | unified tab & parked-session lifecycle (`action`: `open` with `agent`/`repo`/`cwd`/`name`/`worktree`, `focus`, `rename`, `close`, or `wake` a parked session); `open`/`wake` are low risk, `close` is high risk. Only the user moves their view: `open` and `wake` open the tab in the background (the active tab stays), and `focus` is refused (`focus_refused`) unless the user typed the goal (a `schedule`, `trigger`, `cli` or `agent` goal never moves the view) |
 | `worktree` | `action`: `status` (read-only), `merge` (medium), or `remove` (high) — `target` accepts either a live tab or a `pending_worktrees` id/branch/path |
-| `say` | shows a message to you in the panel; it does not count as a step |
+| `say` | one line before a step that keeps you waiting more than about 20 s; while the goal runs it is the turn's live line, then a row of its steps fold; it does not count as a step |
+| `answer` | only in a schedule or trigger run: the reply to a message you wrote during the run (its goal id comes with the message), shown in your own turn; free, like `say` |
 | `done` | ends the goal with the reply: one or two sentences for an action, a few `- ` lines for a question about the box (at most 1200 characters; a longer one is sent back once to be written again) |
 | `schedule` | a goal of the sysop later, kept by the host: `cron` (five fields), `every` (`10m`, `2h`) or once `at` (`14:10`, `in 20m`); `list`, `cancel`, `pause`, `resume` (below) |
 | `trigger` | a goal of the sysop when a tab becomes blocked, idle, working or done, shows a text (a regex), or goes away; at most once per `cooldown` |
@@ -44,32 +45,95 @@ The design: [sysop-automations-design.md](sysop-automations-design.md). Ask in y
 go on when its quota is back", "tell me when the build in `api` prints FAILED", "remind me at 18:00 to push". The sysop creates a
 **schedule** or a **trigger** whose prompt says what to do then; the host keeps it (`<state>/sysop/automations.json`) and runs it as a goal of
 the queue with the source `schedule` or `trigger`, one goal of each automation at a time (a run whose last goal still runs is skipped).
-Every automation ends by itself: at `expires` (default 7 days for a schedule, 1 day for a trigger, at most 30 days), after `max_runs`, after
-its one run (`at`), or when the tab of a trigger goes away. A trigger fires on a change, not on a state that goes on.
+The prompt is the brain's own text, so an automation also keeps what you read instead: `about`, one plain line in the box's language saying
+what it does (required on create: without it, or with a tool name or a `key=value` in it, nothing is created and the brain is told why),
+and `asked`, your own words from the goal that created it.
+Every automation ends by itself: at `expires` (default 7 days for a schedule, 1 day for a trigger, at most 30 days), after `max_runs` (a run the host or the
+brain failed, lost in a restart or out of quota, is made again and does not count), after its one run (`at`), or when the tab of a trigger goes away. A trigger fires on a change, not on a state that goes on.
 
 - **Policy.** Creating one is a medium-risk action of the goal (at `full-auto` it goes at once). A goal started by an automation cannot
   create another one without your approval, at every autonomy level.
-- **In the Web Studio.** The Events tab of the Sysop panel lists the live automations with **Pause**, **Resume** and **Cancel**, and each
-  run, skip and end; the Automations filter shows only those and the notifications. A goal of an automation shows in the chat as a line of
-  the sysop's own (a clock for a schedule, a bolt for a trigger), never as words of yours.
+- **Your tabs stay yours.** A run types (`run`, `input`) only into a tab its prompt names (by its name, title or id), the tab a trigger
+  watches, or a tab the sysop opened for that automation. Any other tab is refused before anything is typed (`not_your_tab`), with what to do
+  instead: compute with its own tools, or open a shell for the automation. That shell opens in the background, its id is kept in the
+  automation's record (`tabs` in `automations.json`), and the next runs reuse it: a second `tab open` of the same kind is refused
+  (`tab_exists`) and names the one to use. A goal you typed is not limited.
+- **In the Web Studio.** The **Now** view of the Sysop panel (`Alt+M`) has a row per live automation: its name, when it runs in words,
+  its last run ("run 37 · 09:24 · nothing new") and its next one. A run has one time everywhere, the minute it ended: the chat's row, Now and
+  Events show the same clock time for it, and a run that notified you reads the sentence it sent in all three. A last run that failed has a small error mark and its reason, in the
+  page's language when the run has an `error_code`. The row's one action, **Pause** (or **Resume**), is quiet text at the end of its
+  name's line; **Cancel** is in its **⋯** menu. The row opens to its last runs (the last 30 of the history the Studio reads from
+  `automations.json`), the quiet ones in a row and the ones that repeat a reply folded into ranges ("runs 1–5 · pulse ok"), five
+  ranges then **Show all**. It leads with its `about` line (an older automation without one: what you asked), and its prompt waits behind
+  a closed **Instructions** disclosure. An automation that ended stays a day in a dim **Ended** group, with its run count, when it
+  ended and why. Above, the agents that need you (**Answer** opens their tab), are stuck (**Ask sysop** puts a question about them in the
+  composer), failed, work or are done, with how long ago they last moved; where the sidebar already lists the agents, only the ones
+  that need you, failed or are stuck have a row, and the others are a count ("2 agents working · in the sidebar"). With nothing of
+  either it says "Nothing running". A run writes no line to
+  the Events (the audit keeps it). The Events tab lists each skip and end, and each one the sysop asked for and did not get ("Schedule refused" with the reason, such as "every must be at least
+  60 seconds"); the Automations filter shows only those and the notifications. In the chat, a step that failed opens by itself with its
+  reason, any other step opens to the start of its result, and a `wait` whose text never came reads "waited 30 s, text not seen" (neither
+  ✓ nor ✕). The brain is told too: a refused create says nothing was created, and `done` repeats it when no later create worked. A goal of an automation shows in the chat as a line of
+  the sysop's own (a clock for a schedule, a bolt for a trigger), never as words of yours. Since your last message, each schedule (and
+  trigger) has one row at the place of its first run, and the row takes its later runs: the run that goes is the row's state
+  ("Quiet loop · run 33 · Thinking… 4s"), the quiet ones its range ("runs 19–32 · 01:08 – 01:21 · nothing new"). The row opens to its last
+  10 runs, each once (a run with news already drawn under the line is not listed again), and "Show all N" after them. The rule: only a
+  failure of the run's own work, a stop, an ask or an approval takes a run out of its row, and only a `notify` makes it news.
+  A run with news is a line under its row with a bell, its time and its words, and the row counts it ("runs 1–5 · 1 change, 06:52 · last 06:55"; when the change was its last run, "1 change · last 06:55": a line says each time once). "last" is only on a line of several runs: a single run ends with its own time ("run 1 · pulse ok · 06:52"). Any
+  other run that ended is a plain run of the row, also one that ended with words, such as a first run's "Baseline saved…" or a step that
+  failed in a run that went on: the row reads what its last run with words said, its first line ("runs 1–5 · pulse ok"), "nothing new" only
+  when its runs ended quiet, and the opened list shows all its words. On a narrow panel the reply gives way first, then the time, then the
+  name; the range and the count stay whole. A run that failed for a host or brain reason (its `error_code`: cut short by a restart,
+  the Sysop out of quota or not logged in, overloaded, out of time, did not finish, a full queue or disk) stays in its row as a dim line
+  with an error dot, "run 5 · 11:30 · failed: out of quota until 00:20", and the runs of one cause share that line; when the row holds
+  only those runs, its line names them ("Pulse · run 5") and the dim line under it says the reason alone. The reason is short and said
+  once; the opened list gives each run its sentence ("The Sysop is out of quota until Dec 8 00:20.") and what the Sysop wrote. A run a
+  restart cut short did not fail in its work: its dim line has a dim ring instead of the error dot and says only "run 4 · 11:29 · cut
+  short by a restart", never a reply under the run; so does a run alone in its stretch, or one whose schedule is gone. A run that
+  failed in its own work (no code), was stopped, asked you or waited for an approval has a turn of its own under the row, and it ends the row: the schedule's next runs start a new row under it, so every run is
+  counted once, in time order, and a range names only the runs in its row ("runs 2–3, 5" when run 4 is missing). Scrolled up, the row you read stays where it is when the feed is drawn again.
+  Schedules with nothing to say share one line: since your last message, those whose runs all ended quiet or said again what they said
+  before (every schedule with no news) are one line at the place of the first row, each with its own words, "Watch: nothing new · Pulse:
+  pulse ok · 9 runs · last 07:16" ("nothing new" only for a schedule whose runs there all ended quiet; "4 schedules · 23 runs · …" from
+  four). It opens to one line per schedule, each its row as above. A schedule leaves the shared line for a row of its own, at the place of
+  its first run, as soon as one of its runs notified you, goes or waits, failed, asked or waited for an approval; the shared line keeps
+  its place, so the row appears under it. Runs that failed for a host or brain reason do not take a schedule out of the shared line:
+  the line has one dim line per cause, with the names ("Watch, Pulse · run 5 · 11:30 · failed: out of quota until 00:20"), and when every
+  schedule there only failed, the shared line names them and the dim line says the reason. So under quota the user's own goal says the
+  sentence once, and the runs that failed beside it add one short line.
+  The chat (and the phone) keeps your last turns and the runs with news for 12 hours however long a loop runs: a long range of quiet
+  runs, or of the same reply, is sent as its first and last run, counted from their run numbers ("runs 61–240"), so a 1-minute loop
+  never pushes your question out.
 - **Questions.** A question of the sysop (`ask`) is a card above the conversation: one button per option and a field for an answer of your
   own; on a phone it opens the sheet. No answer in time: the brain is told and decides what is safe without you.
-- **Notifications.** A `notify` is a toast in every open Web Studio (`urgent` stays until closed) and a line in Events. Settings › Sysop ›
+- **Notifications.** A `notify` is a toast in every open Web Studio (`urgent` stays until closed) and a line in Events (a schedule's names its run: "Watch · run 4 · 09:24"). Settings › Sysop ›
   Notifications › **Allow** lets the browser show it when the page is in the background (a page served over plain HTTP from another machine
   cannot have browser notifications).
 - **Notes.** The sysop keeps what it will need later (`note`: what it watches, what you prefer) in `<state>/sysop/notes/`; every goal starts
-  with their list, and **+ New** does not remove them. The Events tab shows them under **Notes**, each with **Delete**: nothing the sysop
-  remembers is hidden.
+  with their list, and **+ New** does not remove them. The Events tab shows them under its **Memory** filter (the **All** filter is the
+  timeline only), each titled from its name ("watch-state" reads "Watch state", the name dim beside it) and with **Delete**: nothing the
+  sysop remembers is hidden.
 - **While a goal runs**, what you type or say in the Web Studio, the panel, the cockpit or the microphone reaches that goal with the brain's
   next tool result, so "no, the other tab" changes what it does now. A message the goal never took runs after it. Goals of `swarmbox-sysop
   goal` and of scripts wait in the queue as before.
+- **While a schedule or trigger run goes on**, a message you type is given to the run the same way, and a running `wait` ends at once for
+  it. The brain answers it with `answer`, briefly, and that answer is the reply of your own turn, not part of the run; then the run goes
+  on where it was (a merge or a check is never cut short). A message the run did not answer by its end runs as its own goal, first in the
+  queue. A message never waits behind a timer run: it goes ahead of the runs waiting in the queue, behind your own goals.
+- **When the brain cannot work** (logged out, out of quota: the Studio says "the Sysop is out of quota", never "brain"), 3 failed goals in a row pause every active schedule and trigger with the reason,
+  told once (a notification, one line in Events and the reply of the 3rd goal). The next goal that works resumes them, with one line in Events;
+  what you paused yourself stays paused (`docs/sysop-automations-design.md` 2.4).
+  In the chat, your goal that failed this way says how long it took ("Failed <1s"), when quota comes back ("The Sysop is out of quota
+  until 00:20.") and has one **Try again** (its words, once); with no step run, it has no steps to open. Once a goal works again, the old
+  failures read in the past: "The Sysop was out of quota", and a failed run's dim line ends "timers paused until 11:32" (when they came
+  back). A goal sent again says so in its foot, "Failed 28s · sent again", and its buttons go.
 - **From a shell:** `swarmbox-sysop automations [--all] [--json]`, `swarmbox-sysop automation pause|resume|cancel ID`,
   `swarmbox-sysop answer TEXT`, `swarmbox-sysop notes [show NAME | rm NAME]`.
 
 ## Autonomy
 
 The host computes a risk for each `run` and `input` from the text and from what the target tab runs; the brain cannot change it. In a shell tab the whole line is analysed (`rm`, `sudo`, `dd`, redirects to system paths, `ssh`, `curl | sh` and the like raise it); a line typed in several parts is judged as one.
-In a tab that runs an agent, a prompt is low; **any key while a dialog of the agent is on the screen is high**, Esc included: a permission dialog is the user's decision (Enter or a letter may grant it, Esc rejects the request), so it needs approval at every autonomy level but `full-auto`, never a countdown. The system prompt also tells the brain not to touch a dialog: it reports it with `say` and finishes, unless the goal itself asks it to answer. A text that starts with `/` or `!` is **blocked** (a slash command or a shell escape). A tab that runs something else (an editor, `python`, `ssh`) is at least medium. Control characters are blocked, and long texts too.
+In a tab that runs an agent, a prompt is low; **any key while a dialog of the agent is on the screen is high**, Esc included: a permission dialog is the user's decision (Enter or a letter may grant it, Esc rejects the request), so it needs approval at every autonomy level but `full-auto`, never a countdown. The system prompt also tells the brain not to touch a dialog: it reports it with `say` and finishes, unless the goal itself asks it to answer. A text that starts with `/` or `!` is **blocked** (a slash command or a shell escape). A text in shell syntax is **blocked** too: it starts with `./`, `../`, `~/` or an assignment (`FOO=1 npm test`), or with a command word (as typed: a shell has no `Make`) followed, before any word of a sentence, by a flag, a path, a file name, a quote, `&&` `||` `;` `|`, a redirection or `$(` (`cd repo && pytest`, `git merge sb/x`, `git push -f`, `export FOO=1`, `cat README.md`); `cd`, `pushd` and `sudo` need nothing after them. The reason says what gave it away: "this looks like a shell command (it starts with "git" and has the flag -f); use a shell tab, or pass it as the user's words". A **borderline** text is **medium** instead (an approval under `confirm-risky`, a countdown under `auto`): a command word with no shell syntax after it (`git status`, `npm audit fix`, `pytest`), or a sentence that chains a command line ("fix it && git push -f"). A request in words stays a prompt (low), in English or Portuguese, also when it starts with a verb that is a command too ("make sure tests pass", "export CSV support", "rode os testes"), mentions git or tests, or holds a command in backticks ("run `cd x && pytest` and tell me what fails"); a question is always words. A tab that runs something else (an editor, `python`, `ssh`) is at least medium. Control characters are blocked, and long texts too.
 
 `sysop.autonomy` chooses what each risk costs:
 
@@ -94,7 +158,7 @@ and the error tells the brain how to write it. Below `full-auto`, no level lets 
 
 ## Stop and budgets
 
-- **Stop.** Press **Stop** in the Sysop composer (or `Esc` in its empty field), the **Live Strip** above the mobile composer, the mobile terminal dock stop button, or run `swarmbox-sysop stop` (`Ctrl+A X`). Stop interrupts the brain's turn (Claude Code's own interrupt, on its input): the turn ends at once, the process and its session stay for the next goal, and the model's record of what ran is true. A brain that does not end its turn within 3 seconds is killed; the next goal starts a new one on the same session. Clicking `×` on a queued item cancels just that queued goal (`POST /api/sysop/stop` with `{ "goal_id": "..." }`).
+- **Stop.** Press **Stop** in the Sysop composer (or `Esc` in its empty field) while your own goal runs, the **Live Strip** above the mobile composer, the mobile terminal dock stop button, or run `swarmbox-sysop stop` (`Ctrl+A X`). Stop interrupts the brain's turn (Claude Code's own interrupt, on its input): the turn ends at once, the process and its session stay for the next goal, and the model's record of what ran is true. A brain that does not end its turn within 3 seconds is killed; the next goal starts a new one on the same session. Stop ends that goal and only it, with what was typed to it while it ran: the goals queued behind it, a schedule's next run included, keep their place and run after it. The Studio names the running goal (`POST /api/sysop/stop` with `{ "goal_id": "..." }`), so a stop that arrives once it has ended does not end the next one; `swarmbox-sysop stop --all` also drops the queue. The stopped turn ends with "Stopped by you" under what the Sysop said before it. A schedule or trigger run never changes the composer (its placeholder, Send, Stop and `Esc` stay as they are, and what you type is answered during the run): it is stopped by the quiet **Stop** beside its row in the chat, which ends that run only, and the schedule goes on. Stopping a loop is its own action: **Pause** or **Cancel** on the schedule's row in Events. Clicking `×` on a queued item cancels just that queued goal (the same request, with its id).
 - **Steps.** Unlimited by default (`sysop.max_steps` = `0`); set `1` to `500` if you want a per-goal tool call cap (`say` and `done` do not count).
 - **Time.** Unlimited by default (`sysop.max_seconds` = `0`); set `10` to `3600` if you want an automatic per-goal timeout.
 
@@ -113,12 +177,18 @@ A failure of the command is `{"err", "msg"}`, and becomes an error result the mo
 Everything is written to `<state>/sysop/events.jsonl` (in the workspace state folder of the box, so it survives a restart): append-only, one JSON object per line, mode 0600, in a private folder. It has every goal, each call of the brain with its arguments,
 the result, each decision (sent, vetoed, refused, approved, blocked) with the risk and the reasons, the `say` texts and the way the goal ended. Next to it, `goals/<id>/` keeps what the brain printed (`stream.jsonl`) and its error output. `swarmbox-sysop status` shows the service and its goals.
 
-**The limit.** The audit file does not grow for ever: past **8 MiB** it is renamed to `events.jsonl.1` (the older ones move up to `.2` and `.3`) and a new file starts; the oldest of the three old files is deleted. So the audit takes **at most 32 MiB** of the workspace and keeps the last 24 to 32 MiB of events (some 20 000 goals); copy the old files elsewhere if you need more. Folders of goals are pruned to the newest 50, and `serve.log` of the sysop is moved to `serve.log.1` past 1 MiB.
+**The limit.** The audit file does not grow for ever: past **8 MiB** it is renamed to `events.jsonl.1` (the older ones move up to `.2` and `.3`) and a new file starts; the oldest of the three old files is deleted. So the audit takes **at most 32 MiB** of the workspace and keeps the last 24 to 32 MiB of events (some 20 000 goals); copy the old files elsewhere if you need more. Folders of goals are pruned apart: your goals are kept 12 hours (at most 300; the newest 50 at any age), timer runs the newest 50, plus,
+in those 12 hours, the first and last run of each range between two of your messages and every run with news (at most 300), and `serve.log` of the sysop is moved to `serve.log.1` past 1 MiB.
 A line that cannot be written (the disk is full) does not stop the service: it goes on and says so once a minute in `serve.log`. An action that types (`run`, `input`) is the exception: it is refused with "nothing was typed: the audit file cannot be written", because nothing should be typed that the audit cannot show; reading, `say` and `done` go on.
 
 ## Staying up
 
-`prepare.sh` starts the service under a small **watcher** (`swarmbox-sysop serve --log --dock --watch`). If the service dies (a kill, the kernel's out-of-memory killer, a crash) the watcher starts it again after 1, 2, 4 ... 30 seconds, and the new service marks the goals that were in flight as `failed` ("lost": goals in flight are not kept, and nobody is told). A stop on purpose (SIGTERM to the service) ends the watcher too, and so does a refused setting (the reason is in `serve.log`).
+`prepare.sh` starts the service under a small **watcher** (`swarmbox-sysop serve --log --dock --watch`). If the service dies (a kill, the kernel's out-of-memory killer, a crash) the watcher starts it again after 1, 2, 4 ... 30 seconds, and the new service keeps what it can. A goal that was still queued (it never started) runs again, in its order, with a `requeued` line in the audit; a schedule's run is the exception: it is a `lost` line in the schedule's history, and the schedule runs once after the start grace, said late, with its next run a full period later. A goal in flight is marked `failed` ("lost") and is not run again by itself: the chat gives its turn "Send again" (the same words, once, to its session) and "Edit" (the words back in the composer), as it does for a goal dropped by a full queue or a stopped service, and a turn sent again stays as a dim record whose foot ends "sent again" ("Failed 28s · sent again"). The next goal of its session starts with a note from the host, "the sysop restarted at 00:25 while … ran; these actions DID run: …" (from its `calls.jsonl`), so the brain does not repeat them or think they never ran. A timer run that was cut short gets a `lost` line in its automation's history, and the chat shows it as a dim line of its schedule's row, "run 4 · 11:29 · cut short by a restart" (its sentence in the opened list), with no "Send again". A stop on purpose (SIGTERM to the service) ends the watcher too, and so does a refused setting (the reason is in `serve.log`).
+
+**Agents a restart stopped.** Every 30 seconds the service saves the agents of the box and their state (tab, name, pin, working or not, last activity) to `<state>/sysop/agents-last.json`, atomically. After a start it waits about 60 seconds for the tabs to settle (pinned tabs come back), compares the saved list with `swarmbox-tabs list` once, and saves the new one. An agent that was working (or waiting on a dialog) and is now gone, or idle in a new session, was stopped by the restart. If there are any, it says so once: one `interrupted` system event ("The box restarted at 00:25. g02, g03 and g14 were working and stopped."), shown as one line in the chat and as a row in Events, each with **Ask Sysop to resume**. That button puts a request in the composer and never sends it. The next goal also gets the list in its memory block. If no agent was working, nothing is shown. The run folder (tmpfs) holds `box.id`, which tells a restart of the whole box from a restart of the sysop alone. After a sysop-only restart, an agent whose tab is still there finished on its own and is not named. `SWARMBOX_SYSOP_AGENTS_SETTLE` changes the wait, and `SWARMBOX_SYSOP_NO_AGENTWATCH=1` turns the check off.
+
+**Schedules after downtime.** No schedule fires in the first minute after a start, while the tabs come back. A schedule that was due while the sysop was down then runs once, and its run says it is late ("late: due 00:24, the sysop was down 2 min"). A one-time schedule (`at`) more than an hour past its time does not run: it ends as missed, with one row in Events. `SWARMBOX_SYSOP_START_GRACE` changes the wait (sysop-automations-design.md 2.4).
+A crash (of the service, the box or the host) costs no record: every record file is synced before it replaces the old one, an append file (the audit, the system events, a goal's logs) left with NUL bytes at its end is repaired at its next write, and readers skip NULs before a line, so the record written after them is read. A record that is there but damaged (`automations.json`, `sessions.json`, `conversation.json`) is set aside as `<name>.damaged-<time>`, one `damaged_file` line goes to the Events, and the sysop starts a new one beside it; automation ids go on past the highest one the old record or the goals name, never reused. A damaged `conversation.json` means the brain's session is lost: the next goal starts a new one.
 Five abnormal exits within a minute make the watcher give up: it writes `crashloop` in the run folder, `swarmbox-sysop status` and the panel say that the service keeps crashing, and `swarmbox-addon prepare` (what the box runs at its start; run it by hand to try again) wakes the watcher and starts the service now. The bus and the web terminal have their own supervisors in the entrypoint; the sysop is an addon, so its supervisor is its own and the entrypoint knows nothing of it.
 While the bus is away (it is restarted within seconds; after five crashes in a minute it waits for `swarmbox-bus restart`) the service retries every 1 to 5 seconds, so it listens again within five seconds of the bus coming back. A goal published in that gap is not delivered: the publisher is told (`swarmbox-sysop goal` exits 4 or 3, the microphone shows "The bus of the box is not answering" or "Nobody is listening").
 
@@ -170,11 +240,25 @@ takes that agent's; any other program is read as text, with no session. Every go
   the sandbox, and it never sees the brain's login.
 - **one live log per goal**, `events.jsonl` (`events.py`): the brain's output through its adapter, the MCP server's events (each call carries
   the CLI's tool-use id), the states, with a growing `seq`. The Web Studio tails it (inotify) and shows the running goal as it happens: what the
-  model chose and typed, what waits for you, the text of a `say` or of the reply while it is written.
+  model chose and typed, what waits for you, the newest `say` or free text as the live line, and the reply while it is written.
 - After a **Stop** the next goal of the session starts with the host's list of the calls that did run (a stopped CLI can record one that ran as
   refused).
+- **A turn ends with `done`.** The system prompt lists every tool by the exact name the CLI gives it (`mcp__sysop__schedule`). When the
+  brain calls one by its bare name (`schedule`), the CLI refuses it ("No such tool available") before any server sees it, so the call did
+  nothing: a resident brain then gets the goal once more, in its session, with the host's note of the full names (`brain.retried` in the
+  goal's state, the first attempt kept as `stream.1.jsonl`). A turn that still ends without an accepted `done` is **not finished**: the goal
+  ends `failed` with `error_code: incomplete`, its last words kept as the reply, and the Studio and the phone show it as a failure, never as
+  Done.
 - The brain's command, when it is an addon's shim (install on first use), is resolved by the service to the real program first
   (`swarmbox-addon where`, installing the addon when needed): a shim cannot install from inside the sandbox.
+
+**How the brain talks.** Every goal, typed or started by a schedule or a trigger, begins with the line `[language of this box: …]`
+(`language.py`, from the Studio's language setting). That line decides the language of everything the sysop writes (`say`, `done`, `notify`,
+`ask`, `answer`, the prompts of its schedules and triggers, its messages to agents), whatever language you write in; only a box with no
+setting keeps the conversation's language. A schedule's prompt never names a language, so switching the box from pt-BR to en-US changes the
+next run too. The words of its own machinery are said in that language as well: in pt-BR a run is an "execução", a schedule an
+"agendamento", a trigger a "gatilho", and it never names its tools to you. A question like "how is it going?" gets a macro view of at most four short lines (done, doing, blocked, next) that names tabs
+and automations by name and offers details; `say` is kept for a step that takes a while, never for a read-only question.
 
 **Why a template and not an addon.** A brain is a command line, not code that needs to live inside SwarmBox: an addon would add an interface to maintain and a second place to decide what is allowed. With a template there is one rule: the brain gets tools, and the host policy sits in front of them whatever the brain is.
 The `claude` preset is a piece of text, so the sysop does not depend on the `claude` addon being installed through SwarmBox; it only needs a `claude` command and a login.
@@ -275,7 +359,7 @@ sysop           -> records the session (sessions/<tab>: the exact text) and a `s
     same mark with words (**context** / **no context** / *preparing context…*). A click opens the session's card: why, at which commit,
     when the context was written and the files changed since, **See what it got** (the exact text, Rendered / Raw), and the same ↻ as
     the repository's card in its corner (it opens the repository's card, where the rewrite shows);
-  - **the Sysop panel** has two tabs: **Chat** (you and the sysop) and **Events** (what it did by itself: the context it writes, with
+  - **the Sysop panel** has three tabs: **Chat** (you and the sysop), **Now** (what runs: agents, schedules and triggers) and **Events** (what it did by itself: the context it writes, with
     why, how long it took, or why it failed and **Retry now**; the repositories it prepared when the box started, in one row; the tab
     names it gave). *Now* holds a call that runs and a failure the repository still has; the Events tab counts those failures. Filters:
     All, Context, Tab names, and one repository (from a card's **Events**). No row per session: the card shows it. New conversation
@@ -327,13 +411,15 @@ nothing: it never feeds the brain, an approval or an automation.
 
 The panel is the Sysop panel of the Herdr Web Studio (the web terminal) and of the terminal cockpit (`swarmbox attach`), both drawn from the
 same files of the service (`state.py`, `actions.py`). It shows the conversation of the last 12 hours, what the brain did and said under each
-goal (`Sysop · ▸ N actions`, the steps fold), and, when an action waits for you, a confirmation card in the conversation with the whole text
+goal (`Sysop · ▸ N steps`, the steps fold: its actions, its `say` notes and the free text it wrote between them, in order; the reply is the
+only paragraph, and a note the reply repeats is left out; the service keeps that free text in the goal's `state.json` as `texts`, so a
+reload shows the same turn), and, when an action waits for you, a confirmation card in the conversation with the whole text
 of the action and **Allow** and **Cancel**. **New** starts a new conversation (`POST /api/sysop/new`): the panel and the brain forget the goals
 before it.
 
 In the Web Studio the panel sits at the right of the desk: `Alt+S` (or the Sysop button of the top bar) shows or hides it, `Alt+Shift+S`
 puts it in the middle of the screen, `Alt+G` puts the cursor in its composer, and the edge between it and the terminal drags (a
-double-click resets the width). It has the two tabs **Chat** and **Events** and the composer at the bottom: the field (`Enter` sends,
+double-click resets the width). It has the three tabs **Chat**, **Now** (`Alt+M`; the arrows move between the tabs) and **Events** and the composer at the bottom: the field (`Enter` sends,
 `Shift+Enter` a new line), **Speak** (the microphone, [voice.md](voice.md)), **Send**, and **Stop** while a goal runs. On a
 phone it is a sheet that the Sysop capsule at the bottom of the screen opens; the capsule shows the running goal and its own stop button.
 
@@ -378,7 +464,7 @@ What you see, why, and what to do. Everything here was met in the soak and end-t
 | `failed: the time budget of 300 s is spent: the brain was stopped` | the goal took longer than `sysop.max_seconds` (a slow model, a long `wait`, an approval nobody gave) | send a smaller goal, or `swarmbox config set sysop.max_seconds 600` and `swarmbox reset`; `swarmbox config set sysop.model haiku` is faster than the default (`sonnet` for Claude Code) |
 | a tool answers `the budget of 20 tool calls is spent` and the goal ends | the goal needs more steps than `sysop.max_steps` allows | raise `sysop.max_steps`, or split the goal |
 | the goal sits at "waiting for approval" and then ends refused | a high-risk action waits for you, and no answer came in 60 seconds | tap Allow (or `Ctrl+A a` in the cockpit); or Cancel (`Ctrl+A v`) to refuse it at once |
-| the goal ends `failed` with "lost" after the service was killed or crashed | goals in flight are not kept | send the goal again |
+| the goal ends `failed` with "lost" after the service was killed or crashed | a goal in flight is not run again (queued ones are); the next goal hears what it did run | send the goal again if it is still wanted; a lost timer run waits for its next turn |
 
 `swarmbox-sysop status` also lists the last goals with their state, and the audit file (`events.jsonl`, above) says what the brain did, step by step.
 

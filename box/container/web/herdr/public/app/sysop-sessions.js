@@ -1,8 +1,10 @@
 // Parallel Sysop sessions UI (Option A: Cursor/Claude-style session dropdown + explicit Options menu; Focus Mode 2-pane rail).
 
 import { state, dom, actions } from './state.js';
-import { t, errorText } from './i18n.js';
+import { t, has, errorText } from './i18n.js';
 import { showTermToast, openPopover, closePopover } from './ui-chrome.js';
+import { glyph, setExpanded } from './disclosure.js';
+import { DOWN_PANELS } from './sysop-layout.js';
 
 const STORAGE_KEY = 'sb_sysop_session';
 
@@ -29,6 +31,12 @@ export function initActiveSessionId() {
     }
   } catch (_) {}
   state.activeSysopSession = 'default';
+}
+
+// an autonomy policy (full-auto, auto, confirm-risky, confirm-all) as the panel names it in the page's language; an unknown one as is
+export function autonomyWord(policy) {
+  const key = `sysop.autonomy_${String(policy || '').replace(/-/g, '_')}`;
+  return has(key) ? t(key) : String(policy || '');
 }
 
 export function sessionDisplayName(s) {
@@ -60,6 +68,12 @@ export function archivedSessionsOf(rawSysop) {
   return all.filter((s) => s && s.archived && s.id !== 'default');
 }
 
+// a session's turns: the snapshot sends each turn once (sysop-store.mjs, G36), the default session's as the top-level `turns`
+export function turnsOf(rawSysop, s) {
+  if (s && Array.isArray(s.turns)) return s.turns;
+  return s && s.id === 'default' && rawSysop && Array.isArray(rawSysop.turns) ? rawSysop.turns : [];
+}
+
 export function projectSysopSession(rawSysop) {
   if (!rawSysop || !Array.isArray(rawSysop.sessions) || !rawSysop.sessions.length) {
     return rawSysop;
@@ -82,7 +96,7 @@ export function projectSysopSession(rawSysop) {
     question: cur.question || null,
     queue: Array.isArray(cur.queue) ? cur.queue : [],
     queue_len: Number(cur.queue_len || 0),
-    turns: Array.isArray(cur.turns) ? cur.turns : [],
+    turns: turnsOf(rawSysop, cur),
     active_session: cur,
   };
 }
@@ -97,6 +111,8 @@ export function cycleSysopSession(delta) {
 
 function dotStateOf(s) {
   if (!s) return 'idle';
+  // the Sysop installed but not running: no session is ready (G30)
+  if (state.sysopPanel && DOWN_PANELS.has(state.sysopPanel.name)) return 'down';
   if (s.state === 'working' || s.state === 'queued') return 'working';
   if (s.state === 'allow?' || s.state === 'sending') return 'waiting';
   if (s.sleeping || s.state === 'sleeping') return 'sleeping';
@@ -119,6 +135,7 @@ function stripMarkdown(text) {
 }
 
 function lastPreviewOf(s) {
+  if (s && typeof s.preview === 'string') return s.preview;
   const turns = Array.isArray(s && s.turns) ? s.turns : [];
   if (!turns.length) return '';
   const last = turns[turns.length - 1];
@@ -252,7 +269,7 @@ function buildOptionsDropdown(cur) {
   lines[0].children[0].textContent = t('sysop.sess_scope');
   lines[0].children[1].textContent = cur.scope === 'all' ? t('sysop.sess_scope_all') : cur.scope;
   lines[1].children[0].textContent = t('sysop.sess_autonomy');
-  lines[1].children[1].textContent = cur.autonomy || t('sysop.sess_autonomy_inherit');
+  lines[1].children[1].textContent = cur.autonomy ? autonomyWord(cur.autonomy) : t('sysop.sess_autonomy_inherit');
   menu.appendChild(info);
 
   const clearRow = document.createElement('button');
@@ -450,7 +467,8 @@ export function renderSysopSessions(rawSysop, projected) {
         const archBtn = document.createElement('button');
         archBtn.type = 'button';
         archBtn.className = 'sysop-rail-arch-toggle';
-        archBtn.textContent = `${showArchivedInRail ? '▾' : '▸'} ${t('sysop.sess_archived')} (${archived.length})`;
+        archBtn.setAttribute('aria-expanded', String(showArchivedInRail));
+        archBtn.append(glyph(showArchivedInRail), document.createTextNode(` ${t('sysop.sess_archived')} (${archived.length})`));
         archBtn.addEventListener('click', () => {
           showArchivedInRail = !showArchivedInRail;
           lastRailKey = '';
@@ -524,14 +542,14 @@ export function openNewSessionPopover() {
   scopeIn.placeholder = t('sysop.sess_scope_all');
   const advBtn = wrap.querySelector('#sb-new-sess-adv-btn');
   const advBox = wrap.querySelector('#sb-new-sess-adv');
-  advBtn.textContent = `▸ ${t('sysop.sess_adv_options')}`;
-  advBtn.addEventListener('click', () => {
-    const open = advBox.classList.toggle('hidden');
-    advBtn.textContent = `${open ? '▸' : '▾'} ${t('sysop.sess_adv_options')}`;
-  });
+  advBtn.textContent = '';
+  advBtn.setAttribute('aria-expanded', 'false');
+  advBtn.append(glyph(false), document.createTextNode(` ${t('sysop.sess_adv_options')}`));
+  advBtn.addEventListener('click', () => setExpanded(advBtn, !advBox.classList.toggle('hidden')));
   wrap.querySelector('label[for="sb-new-sess-aut"]').textContent = t('sysop.sess_autonomy_label');
   const autSel = wrap.querySelector('#sb-new-sess-aut');
   autSel.options[0].textContent = t('sysop.sess_autonomy_inherit');
+  for (const o of Array.from(autSel.options).slice(1)) o.textContent = autonomyWord(o.value);
   const btnCancel = wrap.querySelector('#sb-new-sess-cancel');
   const btnOk = wrap.querySelector('#sb-new-sess-ok');
   btnCancel.textContent = t('sysop.sess_cancel');

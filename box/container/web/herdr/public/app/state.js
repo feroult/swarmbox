@@ -71,6 +71,8 @@ export const dom = {
   sysopEventsEl: byId('sysop-events'),
   sysopTabChatEl: byId('sysop-tab-chat'),
   sysopTabEventsEl: byId('sysop-tab-events'),
+  sysopTabNowEl: byId('sysop-tab-now'),
+  sysopNowEl: byId('sysop-now'),
   sysopEventsBadgeEl: byId('sysop-events-badge'),
   btnSysopStop: byId('btn-sysop-stop'),
   btnSysopNew: byId('btn-sysop-new'),
@@ -147,6 +149,8 @@ export const state = {
   bootDismissed: false,
   mobileSessionsFilter: 'all',
   sysopRunning: false,
+  sysopRunningId: '',     // the goal that runs now in the shown session (a timer run's Stop is on its row)
+  sysopOwnRunning: false, // the goal that runs is the user's own, not a timer run: the composer's Stop and Esc follow only this
   terminals: [],
   pins: [],
   pendingWorktrees: [],
@@ -347,6 +351,7 @@ export function syncConnPill() {
     dom.connTextEl.textContent = t(view.pill === 'warn' ? 'chrome.conn_reconnecting_terminal' : 'chrome.conn_live');
   }
   renderConnBanner(view.banner);
+  renderSysopDotConn(state.eventsConnected);
   if (view.terminal !== conn.shown.terminal) {
     conn.shown.terminal = view.terminal;
     if (dom.termWrapEl) dom.termWrapEl.classList.toggle('term-offline', view.terminal === 'offline');
@@ -355,6 +360,26 @@ export function syncConnPill() {
   if (conn.timer) { clearTimeout(conn.timer); conn.timer = null; }
   const wait = connNextChangeIn(snap, now);
   if (wait !== null && typeof setTimeout === 'function') conn.timer = setTimeout(() => { conn.timer = null; syncConnPill(); }, wait);
+}
+
+// The Sysop's header dot while the events socket is down: --warn, titled Offline (no snapshot reaches the page, so the dot's last
+// state would claim a ready Sysop); back up, the dot gets its own title again until the next snapshot redraws it
+function renderSysopDotConn(up) {
+  const el = dom.sysopDotEl;
+  if (!el || !el.dataset) return;
+  const down = !up;
+  if (down === (el.dataset.conn === 'down')) return;
+  if (down) {
+    el.dataset.conn = 'down';
+    el.dataset.titleUp = el.title || '';
+    el.title = t('chrome.sysop_offline');
+  } else {
+    delete el.dataset.conn;
+    // a snapshot that came first already said the Sysop's state: keep its words
+    if (el.title === t('chrome.sysop_offline')) el.title = el.dataset.titleUp || '';
+    delete el.dataset.titleUp;
+  }
+  el.setAttribute('aria-label', el.title);
 }
 
 // The banner under the top bar (desk and phone): one polite live region whose words change only when its state does, so a screen

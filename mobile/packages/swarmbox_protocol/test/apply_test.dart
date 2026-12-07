@@ -142,6 +142,21 @@ void main() {
       expect(goal.endedAt, DateTime.utc(2026, 11, 30, 9, 44));
     });
 
+    test('a timer run keeps its name and run number, and goal.ended marks it quiet (1.15)', () {
+      final created = _box.apply(_event('goal.created', _data('29-goal.created-schedule-run.json'), seq: 'e7:10462'));
+      final ended = created.apply(_event('goal.ended', _data('30-goal.ended-quiet-run.json'), seq: 'e7:10463'));
+      final run = ended.sysop!.goals.singleWhere((g) => g.goalId == 'g57');
+      expect((run.automationName, run.automationRun, run.quiet), ('shop-api build watch', 4, true));
+    });
+
+    test('goal.ended of a failed goal keeps its error code (1.16)', () {
+      final ended = _box.apply(_event('goal.ended', {..._data('31-goal.ended-lost.json'), 'goal_id': 'g42'}));
+      expect(
+        (ended.sysop!.goals.single.state, ended.sysop!.goals.single.errorCode),
+        (GoalState.failed, GoalErrorCode.lost),
+      );
+    });
+
     test('goal.step replaces a step where it is, or adds it at the end', () {
       final done = {..._data('08-goal.step.json'), 'state': 'ok', 'label': 'run shop-api · installed'};
       final after = _box.apply(_event('goal.step', done));

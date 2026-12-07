@@ -188,6 +188,120 @@ abstract class AppLocalizations {
   /// **'Sysop'**
   String get turnSysop;
 
+  /// Which run of a schedule or trigger a timer run is, on its line in the conversation (shop-api build watch · run 4 · 10:00).
+  ///
+  /// In en, this message translates to:
+  /// **'run {run}'**
+  String timerRunNumber(int run);
+
+  /// The end of a timer run's line when it ended with nothing new.
+  ///
+  /// In en, this message translates to:
+  /// **'nothing new'**
+  String get timerRunNothingNew;
+
+  /// Consecutive timer runs that found nothing, folded into one line of the conversation.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{1 run, nothing new} other{{count} runs, nothing new}}'**
+  String quietRuns(int count);
+
+  /// When the newest of the folded quiet runs started (last 10:40).
+  ///
+  /// In en, this message translates to:
+  /// **'last {time}'**
+  String quietRunsLast(String time);
+
+  /// What a tap on the folded quiet runs does, for a screen reader.
+  ///
+  /// In en, this message translates to:
+  /// **'show the runs'**
+  String get quietRunsShow;
+
+  /// What a tap on a timer run's line does, for a screen reader: it opens the run's prompt.
+  ///
+  /// In en, this message translates to:
+  /// **'see what it was asked'**
+  String get timerRunOpen;
+
+  /// The head of a timer run's prompt, in the sheet a tap on its line opens.
+  ///
+  /// In en, this message translates to:
+  /// **'What it was asked'**
+  String get timerRunPrompt;
+
+  /// The end of a timer run's line when it ran late, once, after the sysop was down past its time (shop-api build watch · run 5 · 10:27 · late).
+  ///
+  /// In en, this message translates to:
+  /// **'late'**
+  String get timerRunLate;
+
+  /// The foot of a goal waiting in the sysop's queue behind the goal it is working on.
+  ///
+  /// In en, this message translates to:
+  /// **'Queued · after the current run'**
+  String get goalFootQueued;
+
+  /// The foot of a goal the sysop stopped before it finished.
+  ///
+  /// In en, this message translates to:
+  /// **'Stopped'**
+  String get goalFootStopped;
+
+  /// The foot of a goal that failed, with why in a few words (Failed · the sysop restarted).
+  ///
+  /// In en, this message translates to:
+  /// **'Failed · {reason}'**
+  String goalFootFailed(String reason);
+
+  /// Why a goal failed, in a few words, after 'Failed ·' on its foot.
+  ///
+  /// In en, this message translates to:
+  /// **'{code, select, lost{the sysop restarted} queueFull{the queue was full} serviceStopped{the sysop was stopped} diskFull{the box\'s disk is full} internal{an error inside the sysop} brainLogin{the sysop\'s model is logged out} brainQuota{the sysop\'s model is out of quota} other{see why}}'**
+  String goalFailedShort(String code);
+
+  /// Why a goal failed, in a sentence, in the sheet a tap on its foot opens.
+  ///
+  /// In en, this message translates to:
+  /// **'{code, select, lost{The sysop restarted while this goal was running, so it was lost.} queueFull{Too many goals were waiting, so this one was dropped.} serviceStopped{The sysop service was stopped.} diskFull{The box\'s disk is full. Free some space first.} internal{The sysop hit an internal error. The details are in its log.} brainLogin{The sysop\'s model is not logged in. Log it in on the box first.} brainQuota{The sysop\'s model is out of quota. Try again when it has quota.} other{The sysop could not finish it.}}'**
+  String goalFailedWhy(String code);
+
+  /// The head of the sheet a tap on a failed goal's foot opens.
+  ///
+  /// In en, this message translates to:
+  /// **'This goal failed'**
+  String get goalFailedTitle;
+
+  /// What a tap on a failed goal's foot does, for a screen reader.
+  ///
+  /// In en, this message translates to:
+  /// **'see why'**
+  String get goalFailedOpen;
+
+  /// The sheet of a failed goal: sends the same words to the sysop again.
+  ///
+  /// In en, this message translates to:
+  /// **'Send again'**
+  String get goalSendAgain;
+
+  /// The sheet of a failed goal: the line under Send again.
+  ///
+  /// In en, this message translates to:
+  /// **'The sysop gets the same words, as a new goal'**
+  String get goalSendAgainLine;
+
+  /// Said after Send again sent the failed goal's words again.
+  ///
+  /// In en, this message translates to:
+  /// **'Sent again'**
+  String get goalSentAgain;
+
+  /// The sheet of a failed goal: the head of your words.
+  ///
+  /// In en, this message translates to:
+  /// **'What you asked'**
+  String get goalYourWords;
+
   /// An action of the sysop held for Allow, in a tab.
   ///
   /// In en, this message translates to:

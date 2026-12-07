@@ -1,0 +1,4 @@
+- Changed: a schedule or trigger created without a name is called by its cadence ("Schedule every 1 min"), never by the first words of its prompt, and the sysop is asked to give each one a short title.
+- Changed: a message you type to the sysop goes ahead of the timer runs waiting in the queue, so it is answered during the current run instead of after the next one.
+- Fixed: the sysop now tells a stalled agent from a working one, says how long it has been silent, and a goal another agent sent can no longer move your view to another tab.
+- Fixed: with a one-shot brain, text the brain wrote after its final reply could reach the chat; it is now dropped as with the resident brain.

@@ -17,6 +17,7 @@ import {
   makeMiniPixelIcon,
   stateBadgeText,
   stuckBadge,
+  midElidePath,
   stateWord,
   tabStuck,
   tabBackground,
@@ -41,6 +42,7 @@ import {
   commitInlineRename,
   unpinById,
   showTermToast,
+  scrollWithin,
 } from './ui-chrome.js';
 import { openNewAgentPopover } from './new-agent.js';
 import {
@@ -135,7 +137,7 @@ function wireCloseBtn(btn, t, label, place, rowEl) {
   });
 }
 
-// The "stuck?" badge of tab t: its explanation describes the badge and the row for assistive tech; a press shows it (a note under the
+// The "Stuck" pill of tab t: its explanation describes the badge and the row for assistive tech; a press shows it (a note under the
 // row, or a toast for a top tab) without activating the tab
 let stuckNoteFor = '';
 let stuckDescSeq = 0;
@@ -167,11 +169,77 @@ function wireStuckBadge(badge, t, rowEl, noteHost, place) {
   });
 }
 
+// Busy: an agent with work in hand, working, waiting on you, or stalled. A stalled agent stays busy, so the header, the sheet and the
+// status bar give one number for the box however long it has been silent.
+export const tabBusy = (tState) => tState === 'working' || tState === 'blocked' || tState === 'stalled';
+
+// busyWords({ needs, stuck, working }) -> the busy words in full: what needs the user first ("1 needs you · 3 stuck"), else "2 working",
+// else '' (the badge hides). Each agent is counted once, in one of the three, so the sum is the same in every language. A part never
+// breaks inside (no-break spaces). The status bar says them whole; the pills say them short (busyPill).
+export const busyWords = (busy) => busyParts(busy).join(' · ');
+
+function busyParts({ needs = 0, stuck = 0, working = 0 }) {
+  const whole = (s) => s.replace(/ /g, '\u00a0');
+  const parts = [];
+  if (needs > 0) parts.push(whole(tr('tabs.busy_needs', { n: needs })));
+  if (stuck > 0) parts.push(whole(tr('tabs.busy_stuck', { n: stuck })));
+  if (!parts.length && working > 0) parts.push(whole(tr('tabs.busy_working', { n: working })));
+  return parts;
+}
+
+// busyPill(el, busy): the header's and the sessions sheet's pill, always one line. The header has about 120 px at 1280, which "1 needs
+// you · 3 stuck" overflows in every language, so the pill says the most urgent part and the others as a dim "+3" ("1 needs you +3");
+// its title and its name say the full words. Nothing busy: the pill hides.
+export function busyPill(el, busy) {
+  if (!el) return;
+  const { needs = 0, stuck = 0 } = busy;
+  const full = busyWords(busy);
+  el.textContent = busyParts(busy)[0] || '';
+  if (needs > 0 && stuck > 0) {
+    const more = document.createElement('span');
+    more.className = 'busy-more';
+    more.textContent = '+' + stuck;
+    el.appendChild(more);
+  }
+  el.classList.toggle('has-busy', Boolean(full));
+  el.classList.toggle('hidden', !full);
+  if (full) {
+    el.title = full.replace(/\u00a0/g, ' ');
+    el.setAttribute('role', 'img');
+    el.setAttribute('aria-label', el.title);
+  } else {
+    el.title = '';
+    el.removeAttribute('role');
+    el.removeAttribute('aria-label');
+  }
+}
+
+// The stuck card's one action, "Ask sysop": a tap (click, Enter, Space) opens the sysop's chat with a question about this tab in
+// the composer, which the user sends. It never sends and never switches the tab; "Open tab" is in the card's menu. In the sidebar's
+// fixed-width card it wears the short word ({ short: true }), so the agent's name beside it is never cut; its full words stay its name.
+export function stuckAskButton(t, label, sinceMs, { short = false } = {}) {
+  const b = document.createElement('button');
+  b.type = 'button';
+  b.className = 'stuck-ask';
+  b.textContent = tr(short ? 'tabs.stuck_ask_short' : 'tabs.stuck_ask');
+  if (short) b.setAttribute('aria-label', tr('tabs.stuck_ask'));
+  b.title = tr('tabs.stuck_ask_title', { name: label });
+  b.dataset.askFor = t.address;
+  b.addEventListener('click', (e) => {
+    e.stopPropagation();
+    closeCardMenu();
+    const n = Math.max(1, Math.floor((Date.now() - (sinceMs || Date.now())) / 60000));
+    if (typeof actions.askSysop === 'function') actions.askSysop(tr('tabs.stuck_ask_goal', { name: label, n }));
+  });
+  return b;
+}
+
 function focusKey(el) {
   const ds = el && el.dataset;
   if (!ds || !ds.place) return '';
   if (ds.closeFor) return `close|${ds.closeFor}|${ds.place}`;
   if (ds.stuckFor) return `stuck|${ds.stuckFor}|${ds.place}`;
+  if (ds.askFor) return `ask|${ds.askFor}|${ds.place}`;
   if (ds.rowFor) return `row|${ds.rowFor}|${ds.place}`;
   return '';
 }
@@ -244,7 +312,7 @@ function onRowsKeydown(e) {
   if (!to || to === row) return;
   setRowStop(scope, to);
   to.focus();
-  to.scrollIntoView({ block: 'nearest' });
+  scrollWithin(scope, to);
 }
 
 // a row is marked once for the list code above: which tab (or parked pin) it stands for and in which list
@@ -353,9 +421,34 @@ export function cardStatus(t, tState = tabState(t), starting = false) {
     workTitle = tr(`tabs.work_title_${work.key}`, vars);
     if (work.behind > 0) workTitle += ` · ${tr('tabs.work_behind', { n: work.behind, base: work.base })}`;
   }
-  const stepText = step ? tr(`tabs.next_${step.key}`, step.vars) : '';
+  // a stuck agent's step says how long nothing has moved, as a fact in dim text (the pill already says "Stuck")
+  const silentSince = agent === 'stuck' ? silentSinceMs(t) : 0;
+  const stepText = silentSince ? silentText(silentSince) : (step ? tr(`tabs.next_${step.key}`, step.vars) : '');
   const title = agentTitleOf(agent, tabBackground(t));
-  return { agent, work, step, workLabel, workTitle, stepText, agentTitle: tr(`tabs.agent_title_${title.key}`, title.vars) };
+  return { agent, work, step, workLabel, workTitle, stepText, silentSince, agentTitle: tr(`tabs.agent_title_${title.key}`, title.vars) };
+}
+
+// silentSinceMs(t) -> since when (ms) a stuck agent has shown no progress: the stuck detector's time, else the sentinel's; 0 if unknown
+function silentSinceMs(t) {
+  const s = tabStuck(t);
+  if (s) return s.since_ms;
+  const st = t && state.sentinel && state.sentinel.stalled && state.sentinel.stalled[t.address];
+  return st && typeof st.since === 'number' ? st.since * 1000 : 0;
+}
+const silentText = (sinceMs) => tr('tabs.next_stuck_for', { n: Math.max(1, Math.floor((Date.now() - sinceMs) / 60000)) });
+
+// The "no progress for N min" steps count on in place, once a minute, without a render
+let silentTicker = 0;
+function tickSilent(el, sinceMs) {
+  if (!sinceMs) return;
+  el.dataset.silentSince = String(sinceMs);
+  el.title = el.textContent;
+  if (silentTicker) return;
+  silentTicker = setInterval(() => {
+    const els = document.querySelectorAll('.next-step[data-silent-since]');
+    for (const e of els) e.textContent = e.title = silentText(Number(e.dataset.silentSince));
+    if (!els.length) { clearInterval(silentTicker); silentTicker = 0; }
+  }, 30000);
 }
 
 // The work chip of a card: glyph + short words (compact: glyph + count, when a next step follows it), its explanation as title
@@ -393,6 +486,7 @@ function workLine(cs, cls) {
     step.dataset.step = cs.step.key;
     step.textContent = cs.stepText;
     step.title = tr('tabs.next_label', { step: cs.stepText });
+    tickSilent(step, cs.silentSince);
     el.appendChild(step);
   }
   return el;
@@ -405,6 +499,7 @@ function cardStep(cs) {
   step.dataset.step = cs.step.key;
   step.textContent = cs.stepText;
   step.title = tr('tabs.next_label', { step: cs.stepText });
+  tickSilent(step, cs.silentSince);
   return step;
 }
 
@@ -413,7 +508,7 @@ function cardStep(cs) {
 function cardSentence(label, kindLabel, stateText, cs) {
   const parts = [label, String(stateText).toLocaleLowerCase()];
   if (cs.workTitle) parts.push(cs.workTitle);
-  if (cs.stepText) parts.push(tr('tabs.next_label', { step: cs.stepText }));
+  if (cs.stepText) parts.push(cs.silentSince ? cs.stepText : tr('tabs.next_label', { step: cs.stepText }));
   parts.push(kindLabel);
   return parts.join(', ');
 }
@@ -460,7 +555,10 @@ export function buildMobileSessionRow(t, isAgent) {
   titleEl.className = 'ms-title';
   titleEl.textContent = label;
   top.appendChild(titleEl);
-  if (isAgent) {
+  const cs = isAgent ? cardStatus(t, tState) : null;
+  // a stuck row keeps its name, the STUCK pill, its folder and one action: the agent's kind is named at the head of its ⋯ menu (G47)
+  if (isAgent && cs.agent === 'stuck') row.dataset.kindLabel = agentLabel(agentKind);
+  else if (isAgent) {
     const tag = document.createElement('span');
     tag.className = 'ms-tag';
     tag.textContent = agentLabel(agentKind);
@@ -469,9 +567,7 @@ export function buildMobileSessionRow(t, isAgent) {
 
   const sub = document.createElement('div');
   sub.className = 'ms-sub';
-  let cs = null;
   if (isAgent) {
-    cs = cardStatus(t, tState);
     row.dataset.axis = cs.agent;
     const dot = document.createElement('span');
     dot.className = 'status-dot';
@@ -484,19 +580,25 @@ export function buildMobileSessionRow(t, isAgent) {
     st.title = cs.agentTitle;
     const meta = document.createElement('span');
     meta.className = 'ms-meta-text';
+    const stuckRow = cs.agent === 'stuck';
     onStatusTick(t, (nt) => {
       st.textContent = stateBadgeText(tState, nt.status);
-      const detail = shortBranch || repoBranch || tabSubtitle(nt) || '';
-      meta.textContent = detail ? `· ${detail}` : '';
+      // a stuck row gives its folder a line of its own (the pill never cuts it), shortened in the middle when long: where it sits,
+      // not the agent's last words, which say nothing new while it is stuck
+      const cwd = (nt.foreground && nt.foreground.cwd) || nt.cwd || '';
+      const detail = (stuckRow && shortDisplayPath(cwd)) || shortBranch || repoBranch || tabSubtitle(nt) || '';
+      const shown = midElidePath(detail, 34);
+      meta.textContent = detail ? (stuckRow ? shown : `· ${detail}`) : '';
+      meta.title = shown !== detail ? detail : '';
       row.setAttribute('aria-label', cardSentence(label, agentLabel(agentKind), stateBadgeText(tState, nt.status), cs));
     });
-    // the stuck detector's badge is the state word itself (one name for "it may be stuck"), still a button that explains
+    // the stuck detector's pill is the state word itself (one name for "stuck"), still a button that explains
     const msStuck = stuckBadge(t);
     if (msStuck) {
       msStuck.classList.add('ms-state');
       msStuck.dataset.axis = 'stuck';
       msStuck.textContent = tr('chrome.state_stalled');
-      sub.append(dot, msStuck);
+      sub.append(msStuck);
       wireStuckBadge(msStuck, t, row, info, 'sheet');
     } else sub.append(dot, st);
     sub.appendChild(meta);
@@ -512,6 +614,11 @@ export function buildMobileSessionRow(t, isAgent) {
 
   info.prepend(top, sub);
   const msWork = cs ? workLine(cs, 'ms-next') : null;
+  if (msWork && cs.agent === 'stuck') {
+    const ask = stuckAskButton(t, label, cs.silentSince);
+    ask.dataset.place = 'sheet';
+    msWork.appendChild(ask);
+  }
   if (msWork) info.appendChild(msWork);
 
   const acts = document.createElement('div');
@@ -537,7 +644,9 @@ export function buildMobileSessionRow(t, isAgent) {
   closeBtn.textContent = '✕';
   wireCloseBtn(closeBtn, t, label, 'sheet', row);
 
-  acts.append(moreBtn, closeBtn);
+  // a stuck row keeps one action beside the pill (Ask sysop): close moves into ⋯ with the rest
+  if (cs && cs.agent === 'stuck') acts.append(moreBtn);
+  else acts.append(moreBtn, closeBtn);
   row.append(ico, info, acts);
 
   row.addEventListener('click', (e) => {
@@ -815,7 +924,7 @@ export function renderTabs(force = false) {
   forgetWtStatuses(new Set(state.terminals.map((t) => t.address)));
   let agentCount = 0;
   let shellCount = 0;
-  let busyCount = 0;
+  const busy = { needs: 0, stuck: 0, working: 0 };
   const repoGroups = [];
   const repoGroupMap = new Map();
   const shellTerms = [];
@@ -832,7 +941,11 @@ export function renderTabs(force = false) {
     // 1. Sidebar: zero duplication — agents live in repo-grouped Pixel-Art Agent Cards; plain shells live in Shells list
     if (agentKind && dom.sidebarAgentsEl) {
       agentCount += 1;
-      if (tState === 'working' || tState === 'blocked') busyCount += 1;
+      if (tabBusy(tState)) {
+        if (tState === 'blocked') busy.needs += 1;
+        else if (tState === 'stalled' || tabStuck(t)) busy.stuck += 1;
+        else busy.working += 1;
+      }
 
       const gInfo = terminalRepoGroupInfo(t);
       let grp = repoGroupMap.get(gInfo.key);
@@ -871,11 +984,14 @@ export function renderTabs(force = false) {
       stage.innerHTML = pixelIconHtml(agentKind);
       if (tState === 'working') phase(stage.querySelector('svg'), 900);
       else if (tState === 'blocked') phase(stage.querySelector('svg'), 550);
-      const corner = document.createElement('span');
-      corner.className = 'pixel-corner';
-      corner.setAttribute('aria-hidden', 'true');
-      corner.textContent = AGENT_GLYPH[cs.agent];
-      stage.appendChild(corner);
+      // a stuck card's one warn signal is its pill: no corner glyph beside it
+      if (cs.agent !== 'stuck') {
+        const corner = document.createElement('span');
+        corner.className = 'pixel-corner';
+        corner.setAttribute('aria-hidden', 'true');
+        corner.textContent = AGENT_GLYPH[cs.agent];
+        stage.appendChild(corner);
+      }
 
       const cInfo = document.createElement('div');
       cInfo.className = 'agent-card-info';
@@ -916,7 +1032,7 @@ export function renderTabs(force = false) {
       wireCloseBtn(cClose, t, label, 'card', card);
       cTopActs.append(cMore, cClose);
       cRight.append(cIdx, cTopActs);
-      // the stuck detector's badge is the state box itself (one name for "it may be stuck"), still a button that explains
+      // the stuck detector's pill is the state box itself (one name for "stuck"), still a button that explains
       const cStuck = stuckBadge(t);
       if (cStuck) {
         cStuck.classList.add('agent-state-box');
@@ -1063,6 +1179,11 @@ export function renderTabs(force = false) {
       if (ctxSess && !ctxWaiting && typeof actions.makeCtxChip === 'function') {
         footR.appendChild(actions.makeCtxChip(t, ctxSess, true));
       }
+      if (cs.agent === 'stuck') {
+        const ask = stuckAskButton(t, label, cs.silentSince, { short: true });
+        ask.dataset.place = 'card';
+        footR.appendChild(ask);
+      }
       if (idx < 9) footR.append(`Alt+${idx + 1}`);
       foot.append(footL, footR);
       card.appendChild(foot);
@@ -1095,11 +1216,9 @@ export function renderTabs(force = false) {
 
       const activateCard = () => {
         if (typeof actions.exitSysopFocus === 'function') actions.exitSysopFocus();
-        if (state.activeId !== t.address) {
-          if (typeof actions.connectPty === 'function') actions.connectPty(t.address);
-        } else if (typeof actions.focusTerminalIfDesktop === 'function') {
-          actions.focusTerminalIfDesktop();
-        }
+        if (state.activeId !== t.address && typeof actions.connectPty === 'function') actions.connectPty(t.address);
+        // the user's pick: its terminal takes the keys now, even from the composer, on a new tab too (G67)
+        if (typeof actions.focusTerminalIfDesktop === 'function') actions.focusTerminalIfDesktop({ user: true });
       };
       card.addEventListener('mousedown', (e) => {
         if (e.button !== 0 || e.detail > 1) return;
@@ -1177,11 +1296,9 @@ export function renderTabs(force = false) {
       btn.append(makeMiniPixelIcon(iconKind), info, right);
       const activateShellTab = () => {
         if (typeof actions.exitSysopFocus === 'function') actions.exitSysopFocus();
-        if (state.activeId !== t.address) {
-          if (typeof actions.connectPty === 'function') actions.connectPty(t.address);
-        } else if (typeof actions.focusTerminalIfDesktop === 'function') {
-          actions.focusTerminalIfDesktop();
-        }
+        if (state.activeId !== t.address && typeof actions.connectPty === 'function') actions.connectPty(t.address);
+        // the user's pick: its terminal takes the keys now, even from the composer, on a new tab too (G67)
+        if (typeof actions.focusTerminalIfDesktop === 'function') actions.focusTerminalIfDesktop({ user: true });
       };
       btn.addEventListener('mousedown', (e) => {
         if (e.button !== 0 || e.detail > 1) return;
@@ -1256,11 +1373,8 @@ export function renderTabs(force = false) {
       tt.addEventListener('mousedown', (e) => { if (e.button === 0 && !(e.target && e.target.closest('button'))) e.preventDefault(); });
       tt.addEventListener('click', (e) => {
         if (e.target && e.target.closest('button')) return;
-        if (state.activeId !== t.address) {
-          if (typeof actions.connectPty === 'function') actions.connectPty(t.address);
-        } else if (typeof actions.focusTerminalIfDesktop === 'function') {
-          actions.focusTerminalIfDesktop();
-        }
+        if (state.activeId !== t.address && typeof actions.connectPty === 'function') actions.connectPty(t.address);
+        if (typeof actions.focusTerminalIfDesktop === 'function') actions.focusTerminalIfDesktop({ user: true });
       });
       dom.topbarTabsEl.appendChild(tt);
     }
@@ -1473,11 +1587,8 @@ export function renderTabs(force = false) {
     }
   }
 
-  if (dom.agentsBusyCountEl) {
-    dom.agentsBusyCountEl.textContent = tr('tabs.busy', { n: busyCount });
-    dom.agentsBusyCountEl.classList.toggle('has-busy', busyCount > 0);
-    dom.agentsBusyCountEl.classList.toggle('hidden', busyCount === 0);
-  }
+  const busyText = busyWords(busy);
+  busyPill(dom.agentsBusyCountEl, busy);
   if (dom.btnNewAgent) {
     dom.btnNewAgent.classList.remove('hidden');
     dom.btnNewAgent.title = tr('page.new_agent_any_title');
@@ -1492,11 +1603,7 @@ export function renderTabs(force = false) {
 
   // Mobile Switcher Pill counter + Thumb-Zone Sessions Bottom Sheet
   renderSwitcherCount();
-  if (dom.mobileSessionsBusyEl) {
-    dom.mobileSessionsBusyEl.textContent = tr('tabs.busy', { n: busyCount });
-    dom.mobileSessionsBusyEl.classList.toggle('has-busy', busyCount > 0);
-    dom.mobileSessionsBusyEl.classList.toggle('hidden', busyCount === 0);
-  }
+  busyPill(dom.mobileSessionsBusyEl, busy);
   if (dom.sfilterCountAllEl) dom.sfilterCountAllEl.textContent = String(state.terminals.length + parkedPins.length);
   if (dom.sfilterCountAgentsEl) dom.sfilterCountAgentsEl.textContent = String(agentCount);
   if (dom.sfilterCountShellsEl) dom.sfilterCountShellsEl.textContent = String(shellCount);
@@ -1590,7 +1697,7 @@ export function renderTabs(force = false) {
   if (dom.statusbarSummaryEl) {
     const parts = [tr('tabs.n_tabs', { n: state.terminals.length }), tr('tabs.n_agents', { n: agentCount })];
     if (parkedPins.length > 0) parts.push(tr('tabs.parked', { n: parkedPins.length }));
-    if (busyCount > 0) parts.push(tr('tabs.busy', { n: busyCount }));
+    if (busyText) parts.push(busyText);
     dom.statusbarSummaryEl.textContent = parts.join(' · ');
   }
   fitRepoCtxPills();

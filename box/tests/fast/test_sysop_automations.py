@@ -4,8 +4,10 @@ a fake clock and the fake swarmbox-tabs. No model, no multiplexer.
 Run with: python3 -W error tests/fast/test_sysop_automations.py
 """
 import datetime
+import json
 import os
 import sys
+import time
 import unittest
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -65,6 +67,36 @@ class Rules(unittest.TestCase):
         with self.assertRaises(A.AutomationError):
             A.new_schedule(self.d, self.now, "one too many", every="1h")
 
+    def test_every_refusal_has_a_code_and_its_fields_for_the_studio_to_word(self):
+        """G45: the Studio words a refusal in the box language from its code; the English text stays the brain's"""
+        import ast
+        tree = ast.parse(open(A.__file__).read())
+        raises = [n.exc for n in ast.walk(tree) if isinstance(n, ast.Raise) and isinstance(n.exc, ast.Call)
+                  and getattr(n.exc.func, "id", "") == "AutomationError"]
+        self.assertGreater(len(raises), 20)
+        bare = [n.lineno for n in raises if len(n.args) < 2 or not isinstance(n.args[1], ast.Constant) or not str(n.args[1].value).isidentifier()]
+        self.assertEqual(bare, [], "each AutomationError names its code")
+        with self.assertRaises(A.AutomationError) as cm:
+            A.new_schedule(self.d, self.now, "say hi", every="10s")
+        self.assertEqual((cm.exception.code, cm.exception.fields, str(cm.exception)), ("every_too_short", {"min": 60}, "every must be at least 60 seconds"))
+
+    def test_the_line_the_brain_reads_says_the_runs_left_of_a_limit(self):
+        """G45: the brain restated a limit from memory ("for up to 4 runs" at run 5): the count it repeats is in the tool's line"""
+        x = A.new_schedule(self.d, self.now, "check", every="1m", max_runs=8, name="Pulse")
+        x["runs"] = x["counted"] = 5
+        self.assertIn('"Pulse", every 1 min, 5 runs of 8 (3 left)', A.describe(x))
+        self.assertNotIn("left", A.describe(A.new_schedule(self.d, self.now, "check", every="1m")), "no limit, no count")
+
+    def test_an_automation_has_the_short_name_given_or_its_cadence_never_the_prompt_s_words(self):
+        x = A.new_schedule(self.d, self.now, "Look at box_state, check the tabs alpha and beta, be quiet", every="1m")
+        self.assertEqual(x["name"], "Schedule every 1 min")
+        self.assertEqual(A.new_trigger(self.d, self.now, "check t2", "t2", "2:claude", "idle")["name"], "Trigger when 2:claude becomes idle")
+        y = A.new_trigger(self.d, self.now, "check t2", "t2", "2:claude", "idle", name=' TEST ["LOOP"] ')
+        self.assertEqual(y["name"], "TEST LOOP")
+        self.assertIn('"TEST LOOP"', A.describe(y))
+        run = A.run_fields(x, "", self.now)
+        self.assertEqual((run["automation_name"], run["run"], run["every"], run["until"]), ("Schedule every 1 min", 1, 60.0, x["expires"]))
+
     def test_runs_move_the_next_time_and_what_is_over_ends(self):
         every = A.new_schedule(self.d, self.now, "p", every="10m", max_runs=2)
         once = A.new_schedule(self.d, self.now, "p", at="in 5m")
@@ -74,13 +106,95 @@ class Rules(unittest.TestCase):
         self.assertEqual((once["state"], once["why"]), ("ended", "done: it ran once"))
         late = self.now + 3 * 600 + 5                  # the service was away for three runs: they are not caught up
         A.ran(every, late)
-        self.assertEqual(every["next"], self.now + 4 * 600)
+        self.assertEqual(every["next"], late + 600, "a late run starts the grid again from itself (G77)")
         A.ran(every, every["next"])
-        self.assertEqual((every["state"], every["runs"]), ("ended", 2))
+        self.assertEqual(every["state"], "active", "the limit counts a run when it ends, not when it fires (G82)")
+        for n in (1, 2):
+            A.record_run(self.d, every["id"], {"run": n, "t": late, "state": "done"})
+        self.assertEqual([(x["id"], x["why"]) for x in A.expire(self.d, late + 1)], [(every["id"], "done: 2 runs")])
         A.ran(cron, local(2026, 11, 27, 13, 0))
         self.assertEqual((cron["state"], cron["why"]), ("ended", "expired"), "its next hour is past its end")
         live = A.new_schedule(self.d, self.now, "p", every="1h", expires="2h")
         self.assertEqual([x["id"] for x in A.expire(self.d, self.now + 7200)], [live["id"]])
+
+    def test_a_run_limit_counts_the_runs_the_user_got_not_the_host_s_or_the_brain_s_failures(self):
+        """G82: "stop after 6 runs" with run 4 lost and run 5 out of quota fires 8 times, ends after 6 good runs, keeps all 8"""
+        x = A.new_schedule(self.d, self.now, "reply pulse ok", every="1m", max_runs=6, name="Pulse")
+        t, fired = self.now, 0
+        while x["state"] == "active" and fired < 20:
+            t = x["next"]
+            self.assertEqual(A.expire(self.d, t), [])
+            A.ran(x, t)
+            fired += 1
+            out = {4: {"state": "lost", "error_code": "lost_run"}, 5: {"state": "failed", "error_code": "brain_quota"}}.get(fired, {"state": "done"})
+            A.record_run(self.d, x["id"], dict(out, run=x["runs"], t=t + 5))
+            A.expire(self.d, t + 6)
+        self.assertEqual((fired, len(x["history"]), x["state"], x["why"]), (8, 8, "ended", "done: 6 runs"))
+        self.assertEqual((x["runs"], x["counted"], x["ok_runs"], x["failed_runs"]), (8, 6, 6, 2))
+        ev = A.event_fields(x)
+        self.assertEqual((ev["runs"], ev["ok_runs"], ev["failed_runs"]), (8, 6, 2))
+        self.assertIn("8 runs, 6 of 6 counted (0 left), 2 failed", A.describe(x))
+
+    def test_a_run_that_failed_in_its_own_work_counts_toward_the_limit(self):
+        x = A.new_schedule(self.d, self.now, "p", every="1m", max_runs=2)
+        A.ran(x, self.now + 60)
+        A.record_run(self.d, x["id"], {"run": 1, "t": self.now + 61, "state": "failed", "error_code": ""})
+        self.assertNotIn("the 2nd", A.frame(x, "", self.now + 62), "no run was made again: the frame keeps 'run 2 of 2'")
+        self.assertIn("run 2 of 2", A.frame(x, "", self.now + 62))
+        A.ran(x, self.now + 120)
+        A.record_run(self.d, x["id"], {"run": 2, "t": self.now + 121, "state": "done"})
+        self.assertEqual([y["id"] for y in A.expire(self.d, self.now + 122)], [x["id"]])
+        self.assertEqual((x["ok_runs"], x["failed_runs"], x["counted"]), (1, 1, 2))
+
+    def test_the_frame_of_a_run_made_again_says_which_of_the_limit_it_is(self):
+        x = A.new_schedule(self.d, self.now, "p", every="1m", max_runs=3)
+        A.ran(x, self.now + 60)
+        A.record_run(self.d, x["id"], {"run": 1, "t": self.now + 61, "state": "failed", "error_code": "incomplete"})
+        self.assertIn("run 2, the 1st of 3 that count", A.frame(x, "", self.now + 62))
+
+    def test_a_record_kept_before_the_count_counts_its_fired_runs(self):
+        x = A.new_schedule(self.d, self.now, "p", every="1m", max_runs=4)
+        for k in ("counted", "ok_runs", "failed_runs"):
+            del x[k]
+        x["runs"] = 3                                  # run 3 is in flight when the new sysop starts
+        self.assertEqual(A.counted(x), 3)
+        A.record_run(self.d, x["id"], {"run": 3, "t": self.now, "state": "done"})
+        self.assertEqual((x["counted"], x["ok_runs"]), (3, 3))
+
+    def test_the_history_keeps_the_last_50_runs_and_the_listing_shows_the_last(self):
+        x = A.new_schedule(self.d, self.now, "look at the tabs", every="1m")
+        for n in range(1, 56):
+            A.record_run(self.d, x["id"], {"run": n, "t": self.now + n, "state": "done", "quiet": n % 2 == 1, "summary": "run %d line" % n})
+        self.assertEqual([h["run"] for h in x["history"]], list(range(6, 56)))
+        self.assertTrue(A.listing(x).endswith("\n  last: run 55 quiet: run 55 line"), A.listing(x))
+
+    def test_the_frame_of_a_run_carries_the_previous_run_of_its_automation(self):
+        x = A.new_schedule(self.d, self.now, "look at the tabs", every="1m")
+        self.assertNotIn("previous:", A.frame(x, "", self.now))
+        A.record_run(self.d, x["id"], {"run": 1, "t": self.now, "state": "done", "quiet": True, "summary": "alpha and beta unchanged"})
+        head = A.frame(x, "", self.now).splitlines()[0]
+        self.assertIn("previous: run 1 quiet: alpha and beta unchanged", head)
+
+    def test_a_run_asks_for_the_about_line_in_the_box_language_until_it_was_reworded_in_it(self):
+        """G62: after a switch of the box language the next run re-words what the user reads; a line already in it asks for nothing"""
+        x = A.new_schedule(self.d, self.now, "look at the tabs", every="1m", name="Test loop", about="Checks tabs alpha and beta")
+        x["about_lang"] = "en-US"
+        self.assertEqual(A.frame(x, "", self.now, "en-US"), A.frame(x, "", self.now))
+        asks = A.frame(x, "", self.now, "pt-BR")
+        self.assertIn('was written in English: "Checks tabs alpha and beta"', asks)
+        self.assertIn("schedule action=reword id=%s" % x["id"], asks)
+        self.assertIn("in Brazilian Portuguese", asks)
+        A.reword(self.d, x["id"], "Olha as abas alpha e beta", "pt-BR", name="Ciclo de teste")
+        self.assertEqual((x["about"], x["name"], x["about_lang"]), ("Olha as abas alpha e beta", "Ciclo de teste", "pt-BR"))
+        self.assertNotIn("reword", A.frame(x, "", self.now, "pt-BR"))
+        del x["about_lang"]
+        self.assertIn("before the box language was kept", A.frame(x, "", self.now, "pt-BR"), "a line from before G62 is worded once too")
+        with self.assertRaises(A.AutomationError) as e:
+            A.reword(self.d, x["id"], "chama read_tab", "pt-BR")
+        self.assertEqual(e.exception.code, "about_internal")
+        with self.assertRaises(A.AutomationError) as e:
+            A.reword(self.d, x["id"], "", "pt-BR")
+        self.assertEqual(e.exception.code, "about_needed")
 
     def test_pause_resume_cancel_and_a_paused_schedule_resumes_in_the_future(self):
         x = A.new_schedule(self.d, self.now, "p", every="10m")
@@ -94,6 +208,58 @@ class Rules(unittest.TestCase):
             A.set_state(self.d, x["id"], "resume", self.now)
         with self.assertRaises(A.AutomationError):
             A.set_state(self.d, "a99", "cancel", self.now)
+
+    def test_a_pause_keeps_who_paused_it_and_the_breaker_s_resume_leaves_when_the_brain_came_back(self):
+        """G65: Now says why each row is paused: by you, the Sysop, the phone or the brain breaker (with when the quota comes back)"""
+        xs = [A.new_schedule(self.d, self.now, "p%d" % i, every="10m") for i in range(4)]
+        for x, who in zip(xs, ("the user", "the sysop (goal g1)", "the phone")):
+            A.set_state(self.d, x["id"], "pause", self.now, who=who)
+        A.pause_for_brain(self.d, "brain: out of quota", self.now, until=self.now + 3600)
+        self.assertEqual([(x["paused_by"], x.get("paused_until")) for x in xs],
+                         [("user", None), ("sysop", None), ("phone", None), ("brain", self.now + 3600)])
+        self.assertEqual([x["id"] for x in A.resume_after_brain(self.d, self.now + 60)], [xs[3]["id"]], "only the breaker's own")
+        self.assertEqual((xs[3]["state"], xs[3]["brain_back"]), ("active", self.now + 60))
+        self.assertFalse({"paused_by", "paused_until", "why"} & set(xs[3]))
+        A.set_state(self.d, xs[0]["id"], "resume", self.now)
+        self.assertNotIn("paused_by", xs[0])
+
+    def test_a_cancel_restored_within_ten_minutes_gives_back_the_same_record(self):
+        x = A.new_schedule(self.d, self.now, "p", every="10m")
+        A.ran(x, self.now + 600)
+        A.record_run(self.d, x["id"], {"run": 1, "t": self.now + 600, "state": "done", "quiet": True, "summary": "ok"})
+        before = dict(x)
+        A.set_state(self.d, x["id"], "cancel", self.now + 700, who="the user")
+        self.assertEqual((x["state"], x["cancelled_by"]), ("ended", "user"))
+        A.set_state(self.d, x["id"], "restore", self.now + 760)
+        self.assertEqual({k: v for k, v in x.items() if k != "restored_at"}, before, "its next time is still ahead: the same")
+        p = A.new_schedule(self.d, self.now, "q", every="10m")
+        A.set_state(self.d, p["id"], "pause", self.now)
+        A.set_state(self.d, p["id"], "cancel", self.now + 1200)
+        A.set_state(self.d, p["id"], "restore", self.now + 1260)
+        self.assertEqual(p["state"], "paused", "a paused one comes back paused")
+        self.assertGreater(p["next"], self.now + 1260, "a next time that passed meanwhile moves to the following one")
+
+    def test_a_run_that_fired_late_puts_the_next_one_a_period_away_not_on_the_old_grid(self):
+        """G77: held 41 s by the start grace, a 1-minute schedule ran at :41; its grid's :00 would be a second run 19 s later"""
+        x = A.new_schedule(self.d, self.now, "p", every="1m")
+        x["next"] = self.now
+        A.ran(x, self.now + 41)
+        self.assertEqual(x["next"], self.now + 41 + 60)
+        A.ran(x, x["next"] + 1)
+        self.assertEqual(x["next"], self.now + 41 + 120, "on time: the grid holds")
+        c = A.new_schedule(self.d, self.now, "q", cron="* * * * *")
+        c["next"] = self.now
+        A.ran(c, self.now + 41)
+        self.assertEqual(c["next"], self.now + 120, "a cron line skips the time 19 s away")
+
+    def test_a_restore_after_ten_minutes_or_of_what_was_not_cancelled_is_refused_with_why(self):
+        x = A.new_schedule(self.d, self.now, "p", every="10m")
+        with self.assertRaisesRegex(A.AutomationError, "was not cancelled"):
+            A.set_state(self.d, x["id"], "restore", self.now)
+        A.set_state(self.d, x["id"], "cancel", self.now)
+        with self.assertRaisesRegex(A.AutomationError, "more than 10 minutes ago: it can no longer be restored"):
+            A.set_state(self.d, x["id"], "restore", self.now + A.RESTORE_FOR + 1)
+        self.assertEqual(x["state"], "ended")
 
     def test_a_trigger_fires_on_a_change_once_per_cooldown_and_never_at_its_first_look(self):
         t = A.new_trigger(self.d, self.now, "go on", "@2", "1:agent", "blocked", cooldown="60s")
@@ -196,10 +362,10 @@ class Tools(unittest.TestCase):
         os.environ["HOME"] = self.e.env["HOME"]          # the logins read_file refuses are in this home, never the real one
         self.addCleanup(lambda: os.environ.__setitem__("HOME", saved) if saved is not None else os.environ.pop("HOME", None))
 
-    def server(self, source="web", autonomy="full-auto", approval=5.0):
+    def server(self, source="web", autonomy="full-auto", approval=5.0, lang=""):
         self.gdir = paths.private_dir(self.pth.goal_dir("g-%s" % source))
         ctx = mcpserver.Context({"goal": "g-" + source, "source": source, "goal_dir": self.gdir, "audit": self.pth.audit, "autonomy": autonomy,
-                                 "countdown": 0, "approval_timeout": approval, "max_steps": 0, "deadline": None})
+                                 "countdown": 0, "approval_timeout": approval, "max_steps": 0, "deadline": None, "lang": lang})
         self.clock.hooks = []
         return mcpserver.Server(ctx, tabs=self.tabs.client(), clock=self.clock, sleep=self.clock.sleep)
 
@@ -215,14 +381,102 @@ class Tools(unittest.TestCase):
 
     def test_a_schedule_is_created_listed_and_cancelled_in_the_state_of_the_goals_service(self):
         srv = self.server()
-        self.assertIn("ok, created: a1", self.ok(srv, "schedule", action="create", prompt="look at agy", every="10m"))
+        self.assertIn("ok, created: a1", self.ok(srv, "schedule", action="create", prompt="look at agy", every="10m", name="Agy watch", about="Looks at agy"))
         self.assertEqual(A.load(self.pth)["items"][0]["prompt"], "look at agy", "the service's state folder (the one of the goal's audit)")
-        self.assertIn("a1 [active] every 10 min", self.ok(srv, "schedule", action="list"))
+        self.assertIn('a1 [active] "Agy watch", every 10 min', self.ok(srv, "schedule", action="list"))
         self.assertIn("ended", self.ok(srv, "schedule", action="cancel", id="a1"))
         self.assertIn("no schedule is active", self.ok(srv, "schedule", action="list"))
         self.assertIn("exactly one", self.fail(srv, "schedule", action="create", prompt="x"))
         kinds = [x.get("action") for x in audit.read(self.pth.audit) if x["event"] == "automation"]
-        self.assertEqual(kinds, ["create", "cancel"])
+        self.assertEqual(kinds, ["create", "cancel", "refused"])
+
+    def test_create_needs_an_about_line_for_the_user_in_plain_words_and_keeps_the_user_s_own_words(self):
+        """G50: the Studio shows `about` and `asked`, never the prompt: without `about`, or with the brain's words in it, nothing is created"""
+        srv = self.server()
+        srv.ctx.asked = "fica de olho nos testes a cada 5 minutos"
+        self.assertIn("about is required", self.fail(srv, "schedule", action="create", prompt="look", every="5m", name="Testes"))
+        self.assertIn("no tool names", self.fail(srv, "schedule", action="create", prompt="look", every="5m", name="Testes",
+                                                 about="Calls read_tab, then done with quiet=true"))
+        self.assertEqual(A.load(self.pth)["items"], [])
+        self.assertEqual([e.get("code") for e in ipc.read_jsonl(os.path.join(self.pth.state, "system_events.jsonl"))], ["about_needed", "about_internal"])
+        self.ok(srv, "schedule", action="create", prompt="look", every="5m", name="Testes", about="Olha os testes a cada 5 min")
+        x = A.load(self.pth)["items"][0]
+        self.assertEqual((x["about"], x["asked"]), ("Olha os testes a cada 5 min", "fica de olho nos testes a cada 5 minutos"))
+
+    def test_create_keeps_the_box_language_of_its_words_and_a_run_rewords_them_without_making_the_run_loud(self):
+        """G62: `about_lang` is the goal's box language at create; reword writes the line again in the language of the run's goal"""
+        srv = self.server()
+        srv.ctx.lang = "en-US"
+        self.ok(srv, "schedule", action="create", prompt="look", every="5m", name="Test loop", about="Checks the tests")
+        self.assertEqual(A.load(self.pth)["items"][0]["about_lang"], "en-US")
+        run = self.server(source="schedule")
+        run.ctx.lang = "pt-BR"
+        self.assertIn("ok, re-worded", self.ok(run, "schedule", action="reword", id="a1", about="Olha os testes", name="Ciclo de teste"))
+        x = A.load(self.pth)["items"][0]
+        self.assertEqual((x["about"], x["name"], x["about_lang"]), ("Olha os testes", "Ciclo de teste", "pt-BR"))
+        self.assertEqual(run.effects, [], "a reword is not news: the run may still end quiet")
+
+    def test_every_cancel_writes_one_event_with_who_and_the_runs_and_a_restore_one_too(self):
+        from swarmbox_sysop import actions
+        self.clock.t = time.time()          # actions.automation reads the real clock
+        srv = self.server()
+        for name in ("A", "B", "C"):
+            self.ok(srv, "schedule", action="create", prompt="look", every="10m", name=name, about="Looks")
+        self.ok(srv, "schedule", action="cancel", id="a1")
+        self.assertTrue(actions.automation(self.pth, "a2", "cancel", by="the user").ok)
+        self.assertTrue(actions.automation(self.pth, "a3", "cancel", by="the phone").ok)
+        self.assertTrue(actions.automation(self.pth, "a3", "restore").ok)
+        evs = [x for x in ipc.read_jsonl(os.path.join(self.pth.state, "system_events.jsonl")) if x.get("phase") in ("cancelled", "restored")]
+        self.assertEqual([(x["phase"], x["auto"], x["name"], x["by"], x["runs"]) for x in evs],
+                         [("cancelled", "a1", "A", "sysop", 0), ("cancelled", "a2", "B", "user", 0), ("cancelled", "a3", "C", "phone", 0),
+                          ("restored", "a3", "C", "user", 0)])
+        self.assertEqual([x["why_code"] for x in evs[:3]], ["cancelled_sysop", "cancelled_user", "cancelled_phone"])
+
+    def test_a_refused_create_is_an_event_with_its_reason_and_done_recalls_it_until_one_is_created(self):
+        srv = self.server()
+        self.assertIn("Nothing was created", self.fail(srv, "schedule", action="create", prompt="say hi", every="10s", name="Hi"))
+        ev = ipc.read_jsonl(os.path.join(self.pth.state, "system_events.jsonl"))
+        self.assertEqual([(e["kind"], e["phase"], e["of"], e["auto"], e["why"]) for e in ev],
+                         [("automation", "refused", "schedule", "Hi", "every must be at least 60 seconds")])
+        self.assertIn("The schedule you tried to create was not created: every must be at least 60 seconds", self.ok(srv, "done", summary="ok"))
+        srv = self.server()
+        self.fail(srv, "schedule", action="create", prompt="say hi", every="10s")
+        self.ok(srv, "schedule", action="create", prompt="say hi", every="1m", about="Says hi")
+        self.assertNotIn("not created", self.ok(srv, "done", summary="ok"))
+
+    def test_schedule_results_carry_its_times_as_a_person_says_them_in_the_box_language(self):
+        """G76: the brain wrote "It runs until 2026-12-14 09:21." from the raw stamp; the results give the words, as Now says them"""
+        cases = {"en-US": ('until_text "until Dec 4"; next_text "next at 12:10 PM"', 'at_text "tomorrow at 09:05 AM"',
+                           'at_text "on Nov 30 at 06:30 PM"', 'until_text "until 01:00 PM"'),
+                 "pt-BR": ('until_text "até 4 dez."; next_text "próxima às 12:10"', 'at_text "amanhã às 09:05"',
+                           'at_text "em 30 nov. às 18:30"', 'until_text "até 13:00"')}
+        for lang, (every, tomorrow, later, today) in cases.items():
+            srv = self.server(lang=lang)
+            made = self.ok(srv, "schedule", action="create", prompt="look", every="10m", name="Look " + lang, about="Looks")
+            self.assertIn(every, made)
+            self.assertIn(tomorrow, self.ok(srv, "schedule", action="create", prompt="once", at="2026-11-28 09:05", name="Once", about="Once"))
+            self.assertIn(later, self.ok(srv, "schedule", action="create", prompt="later", at="2026-11-30 18:30", name="Later", about="Later"))
+            self.assertIn(today, self.ok(srv, "schedule", action="create", prompt="soon", every="5m", expires="1h", name="Soon", about="Soon"))
+            self.assertIn(every, self.ok(srv, "schedule", action="list"), "the list says them too")
+            self.assertNotIn("next_text", self.ok(srv, "schedule", action="pause", id=made.split()[2]), "a paused schedule has no next run to say")
+            for x in A.load(self.pth)["items"]:
+                if x.get("state") != "ended":
+                    A.change(self.pth, x["id"], "cancel", self.clock())
+
+    def test_a_refused_create_carries_its_code_to_the_step_and_the_event(self):
+        """G45: the step (calls.jsonl, call.end) and the refused event keep the code and its fields; the brain still reads the English"""
+        from swarmbox_sysop import events
+        sent = []
+        srv = self.server()
+        srv.emit = lambda type_, **f: sent.append(dict(f, type=type_))
+        self.assertIn("every must be at least 60 seconds", self.fail(srv, "schedule", action="create", prompt="say hi", every="10s"))
+        call = ipc.read_jsonl(os.path.join(self.gdir, "calls.jsonl"))[-1]
+        ev = ipc.read_jsonl(os.path.join(self.pth.state, "system_events.jsonl"))[-1]
+        end = [x for x in sent if x["type"] == "call.end"][-1]
+        self.assertEqual([(x["code"], x["fields"]) for x in (call, ev, end)], [("every_too_short", {"min": 60})] * 3)
+        self.assertEqual(events.mcp_event(json.dumps(end))[1]["code"], "every_too_short", "the live event reaches the page with it")
+        self.ok(srv, "schedule", action="list")
+        self.assertNotIn("code", ipc.read_jsonl(os.path.join(self.gdir, "calls.jsonl"))[-1], "a step that worked has none")
 
     def test_a_goal_of_an_automation_needs_the_users_approval_to_create_one(self):
         srv = self.server(source="schedule")
@@ -234,15 +488,15 @@ class Tools(unittest.TestCase):
                 seen.append(p)
                 ipc.write_json(os.path.join(self.gdir, "decision.json"), {"id": p["id"], "decision": "approve", "by": "panel", "word": "run"})
         self.clock.hooks.append(panel)
-        self.assertIn("ok, created", self.ok(srv, "schedule", action="create", prompt="again", every="1h"))
+        self.assertIn("ok, created", self.ok(srv, "schedule", action="create", prompt="again", every="1h", about="Again"))
         self.assertEqual((seen[0]["kind"], seen[0]["mode"], seen[0]["risk"]), ("automation", "approve", "high"), "full-auto does not skip it")
         srv2 = self.server(source="trigger", approval=2.0)
-        self.assertIn("not approved in time", self.fail(srv2, "schedule", action="create", prompt="again", every="1h"))
+        self.assertIn("not approved in time", self.fail(srv2, "schedule", action="create", prompt="again", every="1h", about="Again"))
         self.assertEqual(len(A.active(A.load(self.pth))), 1)
 
     def test_a_trigger_names_a_tab_of_the_box(self):
         srv = self.server()
-        self.assertIn("when 1:agent becomes blocked", self.ok(srv, "trigger", action="create", tab="agent", when="blocked", prompt="tell me"))
+        self.assertIn("when 1:agent becomes blocked", self.ok(srv, "trigger", action="create", tab="agent", when="blocked", prompt="tell me", about="Tells you"))
         self.assertEqual(A.load(self.pth)["items"][0]["tab"], "@2")
         self.assertIn("no_such_tab", self.fail(srv, "trigger", action="create", tab="nope", when="idle", prompt="x"))
         self.assertIn("tab is required", self.fail(srv, "trigger", action="create", when="idle", prompt="x"))

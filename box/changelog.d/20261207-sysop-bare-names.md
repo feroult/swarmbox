@@ -1,0 +1,1 @@
+- Fixed: when the sysop's brain called `schedule` or `done` by a bare name instead of `mcp__sysop__schedule`, the CLI refused the call and you got a false refusal marked Done. The sysop now gives the goal back to the brain once with the full names, and a turn that ends without its final reply is recorded as not finished (`error_code: incomplete`) instead of Done.

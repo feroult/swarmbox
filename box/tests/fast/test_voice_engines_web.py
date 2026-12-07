@@ -144,28 +144,48 @@ console.log(JSON.stringify(out));
         self.assertEqual(got, {"start": ["auto", False], "device": ["device", False, "device"], "bad": "device",
                                "cloud": ["cloud", True], "revoked": ["auto", False], "auto": ["auto", False]})
 
-    def test_the_health_of_the_box_says_where_whisper_runs_and_the_hint_beside_speak_follows_the_plan(self):
+    def test_the_health_of_the_box_says_where_whisper_runs_and_the_plan_follows_it(self):
         got = _run(self, r"""
 const out = {};
-const hint = () => dom.voiceHintEl.textContent;
+const plan = () => [speech.boxWhere(), speech.currentEngine()];
 globalThis.health = { ok: true, runs_on: 'gpu', language: 'pt', vocabulary: 'herdr' };
-await settle(); out.gpu = [speech.boxWhere(), hint(), state.voiceBox.vocabulary];
+await settle(); out.gpu = [...plan(), state.voiceBox.vocabulary];
 globalThis.health = { ok: true };   // an older box: its front passes only ok
-await settle(); out.old = [speech.boxWhere(), hint()];
+await settle(); out.old = plan();
 globalThis.health = { ok: true, runs_on: '' };   // device gpu without its part: Whisper cannot run
-await settle(); out.cannot = [speech.boxWhere(), hint()];
+await settle(); out.cannot = plan();
 globalThis.health = null; globalThis.device = 'unavailable';
-await settle(); out.cloud = hint();
+await settle(); out.cloud = speech.currentEngine();
 delete globalThis.SpeechRecognition;
-await settle(); out.none = hint();
-console.log(JSON.stringify({ out, want: ['hint_whisper', 'hint_device', 'hint_cloud'].map((k) => i18n.t('voice.' + k)) }));
+await settle(); out.none = speech.currentEngine();
+console.log(JSON.stringify(out));
 """)
-        out, (whisper, device, cloud) = got["out"], got["want"]
-        self.assertEqual(out["gpu"], ["gpu", whisper, "herdr"])
-        self.assertEqual(out["old"], ["cpu", device], "the device goes before Whisper on the CPU")
-        self.assertEqual(out["cannot"], ["", device])
-        self.assertEqual(out["cloud"], cloud)
-        self.assertEqual(out["none"], "")
+        self.assertEqual(got["gpu"], ["gpu", "box", "herdr"])
+        self.assertEqual(got["old"], ["cpu", "device"], "the device goes before Whisper on the CPU")
+        self.assertEqual(got["cannot"], ["", "device"])
+        self.assertEqual(got["cloud"], "cloud")
+        self.assertEqual(got["none"], "")
+
+    def test_the_hint_beside_speak_names_the_keys_in_the_words_that_fit_and_is_gone_on_a_touch_screen(self):
+        got = _run(self, r"""
+const coarse = { on: false };
+globalThis.window = globalThis;
+globalThis.matchMedia = (q) => ({ matches: q === '(pointer: coarse)' && coarse.on });
+const h = dom.voiceHintEl;
+Object.defineProperty(h, 'scrollWidth', { get: () => Math.ceil(h.textContent.length * 6.3), configurable: true });
+const at = (w) => { h.clientWidth = w; speech.syncVoiceHint(); return h.textContent; };
+const out = { pt: [at(300), at(131)] };
+i18n.setLocale('en-US');
+out.en = [at(300), at(131), at(40)];
+coarse.on = true; out.touch = at(300);
+const words = await import('./i18n/voice.js');
+out.tap = Object.values(words.default).flatMap((l) => Object.values(l)).filter((w) => /\b(tap|toque) ·/.test(String(w)));
+console.log(JSON.stringify(out));
+""")
+        self.assertEqual(got["pt"], ["Enter envia · Shift+Enter nova linha", "⇧↵ nova linha"])
+        self.assertEqual(got["en"], ["Enter to send · Shift+Enter new line", "Shift+Enter new line", "⇧↵ new line"])
+        self.assertEqual(got["touch"], "")
+        self.assertEqual(got["tap"], [])
 
 
 @unittest.skipUnless(shutil.which("node"), "node not on PATH")
@@ -304,14 +324,14 @@ await settle();
 dom.btnMic.click(); await tick(); await tick();
 const out = { ask: bubble().phase, recs: recs.length };
 await settle();
-out.after = [state.voiceDevice.status, speech.currentEngine(), dom.voiceHintEl.textContent];
+out.after = [state.voiceDevice.status, speech.currentEngine()];
 dom.btnMic.click(); await tick();
 out.installs = calls.install.length;
-console.log(JSON.stringify({ out, cloud: i18n.t('voice.hint_cloud') }));
+console.log(JSON.stringify({ out }));
 """)
         out = got["out"]
         self.assertEqual((out["ask"], out["recs"]), ("ask", 0), "refused in the tap: the next way (the service) is asked for")
-        self.assertEqual(out["after"], ["failed", "cloud", got["cloud"]])
+        self.assertEqual(out["after"], ["failed", "cloud"])
         self.assertEqual(out["installs"], 1, "Automatic does not ask the browser again in this page")
 
     def test_a_download_that_takes_long_goes_on_while_whisper_hears_this_time_and_says_when_it_is_ready(self):

@@ -227,8 +227,13 @@ would have added).
 - **A Stop can leave the session wrong about what ran** (S3): a call the MCP server had executed when SIGINT arrived was recorded in the
   CLI's transcript as rejected, and the resumed model said so. The next goal after a Stop starts with a short, authoritative note of the calls
   that did run (from the goal's `call.end` events), so the persistent session is corrected before the model acts on it.
-- The extra turn after `done` (the CLI writes one more message, S3/S7) costs time and tokens; the service ends the brain on the first `done`
-  as today (it no longer needs `done.json`: it sees the `call.end` of `done` in the stream).
+- The extra turn after `done` (the CLI writes one more message, S3/S7) costs time and tokens. `done` is final:
+  - The prompt says `done` is the last thing of a turn, and its result says "finished: write nothing more". After it every call, `say` and a
+    second `done` included, is refused, and done.json keeps the first reply.
+  - The runtime stops the brain GRACE_AFTER_DONE (0.25 s, time for the tool result to reach the CLI) after the first `done`, unless its turn
+    ended by itself. The resident brain is interrupted, the one-shot brain killed.
+  - From the first message the brain starts after `done`, its text, thinking and calls are dropped from the goal's events (the page never
+    shows them), and the result is the `done` summary only. The goal's `brain.after_done` counts the dropped characters, for diagnosis.
 - A CLI update can change its output; the adapter tolerates unknown events and the audit stream keeps the raw bytes.
 - The filesystem sandbox may be unavailable in nested rootless Podman; it is defence in depth, not the boundary.
 

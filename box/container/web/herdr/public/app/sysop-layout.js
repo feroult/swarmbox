@@ -67,6 +67,18 @@ const PANEL_STATES = {
     title: 'sysop.panel_absent_title', body: 'sysop.empty_install',
     reason: 'sysop.composer_absent', word: 'sysop.word_absent', eventsEmpty: 'sysop.ev_empty_absent',
   },
+  // installed and down, its watcher starting it again (G30): the conversation stays, the composer keeps what is typed for when it is back
+  restarting: {
+    canSend: false, chips: false, action: '',
+    title: 'sysop.panel_restarting_title', body: 'sysop.panel_restarting_body',
+    reason: 'sysop.composer_restarting', word: 'sysop.word_restarting', eventsEmpty: 'sysop.ev_empty_offline',
+  },
+  // installed and down, its watcher gave up after five crashes in a minute: what to run, and its log
+  crashloop: {
+    canSend: false, chips: false, action: 'log',
+    title: 'sysop.panel_crashloop_title', body: 'sysop.panel_crashloop_body',
+    reason: 'sysop.composer_crashloop', word: 'sysop.word_crashloop', eventsEmpty: 'sysop.ev_empty_offline',
+  },
   // down, and the config that says whether it is installed is still on its way
   offline: {
     canSend: false, chips: false, action: 'settings',
@@ -75,14 +87,56 @@ const PANEL_STATES = {
   },
 };
 
+// the situations of a Sysop that is installed but not running: the header dot and the session dots are --warn (G30)
+export const DOWN_PANELS = new Set(['stopped', 'restarting', 'crashloop']);
+
 export function sysopPanelState(sysop, installed) {
   const up = Boolean(sysop && sysop.up);
   const bus = up ? String((sysop && sysop.bus) || '') : '';
   let name;
+  // (a watcher or its crashloop file is there only when the addon is: neither is ever "not installed")
+  const down = up ? '' : String((sysop && sysop.down) || '');
   if (up && bus === 'down') name = 'reconnecting';
   else if (up && bus !== 'stopped') name = 'running';
+  else if (down === 'crashloop') name = 'crashloop';
+  else if (down === 'restarting') name = 'restarting';
   else if (installed === false) name = 'absent';
   else if (installed === true || up) name = 'stopped';
   else name = 'offline';
   return { name, ...PANEL_STATES[name] };
+}
+
+// The composer's words fit its box, whatever the language and however wide the panel is (316 px on a 1280 screen, narrower than a
+// phone): pickPlaceholder gives the longest of "long (Alt+G)", "long" and "short" that fits one line, by fits(text).
+export function pickPlaceholder(fits, long, short, keyHint = '') {
+  const tries = [keyHint ? `${long} ${keyHint}` : '', long, short].filter(Boolean);
+  return tries.find((s) => fits(s)) || short || long;
+}
+
+// fitsOneLine(el) -> (text) => whether text fits one line of the text box el, measured in its own font, its padding left out. A box
+// that cannot be measured (not laid out yet: the panel is closed) takes the long words; fitComposer's ResizeObserver measures it
+// again once it has a width.
+let measureCanvas = null;
+export function fitsOneLine(el) {
+  const cs = el && typeof getComputedStyle === 'function' ? getComputedStyle(el) : null;
+  const width = cs ? el.clientWidth - (parseFloat(cs.paddingLeft) || 0) - (parseFloat(cs.paddingRight) || 0) : 0;
+  if (!(width > 0) || typeof document === 'undefined') return () => true;
+  measureCanvas = measureCanvas || document.createElement('canvas');
+  const ctx = measureCanvas.getContext && measureCanvas.getContext('2d');
+  if (!ctx) return () => true;
+  ctx.font = cs.font || `${cs.fontSize} ${cs.fontFamily}`;
+  return (text) => ctx.measureText(text).width <= width;
+}
+
+// A hint that does not fit is not cut ("Enter to se…"): it shows whole or not at all (.is-cut hides it and keeps its place). An element
+// with fitChoices (its words, longest first) shows the first of them that fits
+export function fitWhole(el) {
+  if (!el) return;
+  el.classList.remove('is-cut');
+  const fits = () => el.scrollWidth <= el.clientWidth + 1;
+  for (const words of el.fitChoices || []) {
+    if (el.textContent !== words) el.textContent = words;
+    if (fits()) return;
+  }
+  if (el.textContent && !fits()) el.classList.add('is-cut');
 }

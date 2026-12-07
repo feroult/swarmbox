@@ -8,6 +8,7 @@ import io
 import json
 import os
 import re
+import shutil
 import signal
 import socket
 import stat
@@ -21,7 +22,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "support"))
 import sysop_support as ss  # noqa: E402
 
-from swarmbox_sysop import audit, brain, cli, events, ipc, mcpserver, paths, service, tabsclient  # noqa: E402
+from swarmbox_sysop import audit, automations, brain, cli, events, ipc, mcpserver, paths, service, tabsclient  # noqa: E402
 
 DONE = [{"tool": "say", "args": {"text": "working"}}, {"tool": "done", "args": {"summary": "finished it"}}]
 # for a goal of the real fake claude (resident_claude.py waits 0.05 s before each tool call) when the test only needs a goal that ends well
@@ -188,6 +189,16 @@ def _make_inprocess_mcphost(fake_tabs):
     return InProcessMcpHost
 
 
+def _peer_open(sock):
+    """True while the other end of a connection has not closed it (the goal's MCP server is still there)."""
+    try:
+        return sock.recv(1, socket.MSG_PEEK | socket.MSG_DONTWAIT) != b""
+    except BlockingIOError:
+        return True
+    except OSError:
+        return False
+
+
 class _FakeBrainProc:
     """In-process equivalent of tests/support/fixtures/sysop/bin/claude: speaks real JSON-RPC to McpHost and writes real stream-json to stdout pipe."""
 
@@ -287,6 +298,10 @@ class _FakeBrainProc:
                 self._out_w.flush()
                 rc = 1
                 return
+            if mode == "quota":                 # the CLI at its usage limit: its error result, exit 1
+                self._emit({"type": "result", "subtype": "success", "is_error": True, "result": "Claude AI usage limit reached|1796700000", "num_turns": 1})
+                rc = 1
+                return
             if mode == "notloggedin-json":
                 self._emit({"type": "result", "subtype": "success", "is_error": True, "result": "Not logged in \u00b7 Please run /login", "num_turns": 1})
                 rc = 1
@@ -369,6 +384,15 @@ class _FakeBrainProc:
                             rc = -signal.SIGTERM
                             return
                     continue
+                if ("if_goal" in st and st["if_goal"] not in stdin_text) or ("unless_goal" in st and st["unless_goal"] in stdin_text):
+                    continue
+                if "bare" in st:        # a call by a bare name: refused by the CLI itself (the fake claude's step)
+                    n += 1
+                    tid = "toolu_bare%d" % n
+                    self._emit({"type": "assistant", "message": {"content": [{"type": "tool_use", "id": tid, "name": st["bare"], "input": st.get("args", {})}]}})
+                    self._emit({"type": "user", "message": {"content": [{"type": "tool_result", "tool_use_id": tid, "is_error": True,
+                                                                         "content": "<tool_use_error>Error: No such tool available: %s</tool_use_error>" % st["bare"]}]}})
+                    continue
                 if "text" in st:
                     self._emit({"type": "assistant", "message": {"content": [{"type": "text", "text": st["text"]}]}})
                     continue
@@ -427,6 +451,7 @@ class _FakeBrainProc:
         if "--resume" in self._argv:
             session = {"session_id": self._argv[self._argv.index("--resume") + 1]}
         sock_path = None
+        kept = None
         with open(self._argv[self._argv.index("--mcp-config") + 1]) as f:
             sock_path = json.load(f)["mcpServers"]["sysop"]["args"][-1]
         interrupted = threading.Event()
@@ -503,6 +528,10 @@ class _FakeBrainProc:
                     self._out_w.flush()
                     rc = 1
                     return
+                if mode == "quota":
+                    self._emit({"type": "result", "subtype": "success", "is_error": True, "result": "Claude AI usage limit reached|1796700000", "num_turns": 1})
+                    rc = 1
+                    return
                 if mode == "crash" or (mode == "crash-after" and goals[0] >= 2):
                     if self._err_fd is not None:
                         os.write(self._err_fd, b"boom: the brain crashed\n")
@@ -512,12 +541,19 @@ class _FakeBrainProc:
                     self._stop.wait(600)
                     rc = -signal.SIGTERM
                     return
-                # the MCP server of this goal (the real CLI keeps one connection through the sysop's reconnecting proxy)
-                sock = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
-                sock.connect(sock_path)
+                # the MCP server of this goal (the real CLI keeps one connection through the sysop's reconnecting proxy): a second turn
+                # of one goal (the retry of G73) goes on on the same connection, the next goal's server gets a new one
+                if kept is not None and _peer_open(kept[0]):
+                    sock, rf, wf = kept
+                else:
+                    if kept is not None:
+                        kept[0].close()
+                    sock = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+                    sock.connect(sock_path)
+                    rf = sock.makefile("r", encoding="utf-8", errors="replace")
+                    wf = sock.makefile("w", encoding="utf-8")
+                kept = (sock, rf, wf)
                 self._sock = sock
-                rf = sock.makefile("r", encoding="utf-8", errors="replace")
-                wf = sock.makefile("w", encoding="utf-8")
                 mid = [0]
 
                 def rpc(method, params=None, notify=False):
@@ -540,7 +576,6 @@ class _FakeBrainProc:
                             "mcp_servers": [{"name": "sysop", "status": "connected"}]})
                 if mode == "quiet":
                     result(text="nothing to do")
-                    sock.close()
                     continue
                 steps = []
                 if env.get("SWARMBOX_TEST_FAKE_CLAUDE_SCRIPT"):
@@ -569,6 +604,15 @@ class _FakeBrainProc:
                         if cut:
                             break
                         continue
+                    if ("if_goal" in st and st["if_goal"] not in text) or ("unless_goal" in st and st["unless_goal"] in text):
+                        continue
+                    if "bare" in st:        # a call by a bare name: refused by the CLI itself (the fake claude's step)
+                        n += 1
+                        tid = "toolu_bare%d_%d" % (goals[0], n)
+                        self._emit({"type": "assistant", "message": {"content": [{"type": "tool_use", "id": tid, "name": st["bare"], "input": st.get("args", {})}]}})
+                        self._emit({"type": "user", "message": {"content": [{"type": "tool_result", "tool_use_id": tid, "is_error": True,
+                                                                             "content": "<tool_use_error>Error: No such tool available: %s</tool_use_error>" % st["bare"]}]}})
+                        continue
                     if "text" in st:
                         self._emit({"type": "assistant", "message": {"content": [{"type": "text", "text": st["text"]}]}})
                         continue
@@ -595,13 +639,6 @@ class _FakeBrainProc:
                     result(sub="error_during_execution", err=True, turns=n + 1)
                 else:
                     result(text="finished", turns=n + 1)
-                for f in (rf, wf):
-                    try:
-                        f.close()
-                    except OSError:
-                        pass
-                sock.close()
-                self._sock = None
             if self._stop.is_set():
                 rc = -signal.SIGTERM
         except (OSError, EOFError, ValueError):
@@ -781,6 +818,10 @@ class Automations(Base):
         orig = service.TRIGGER_EVERY
         service.TRIGGER_EVERY = 0.02
         self.addCleanup(setattr, service, "TRIGGER_EVERY", orig)
+        from unittest import mock
+        grace = mock.patch.dict(os.environ, {"SWARMBOX_SYSOP_START_GRACE": "0"})     # the start grace has its own test
+        grace.start()
+        self.addCleanup(grace.stop)
 
     def add(self, fn):
         return self.A.update(self.e.paths, fn)
@@ -796,6 +837,61 @@ class Automations(Base):
                 out.append(st)
         return out
 
+    def down_for(self, seconds):
+        """The sysop's last sign of life `seconds` ago (alive.json): the start that follows was down that long."""
+        ipc.write_json(os.path.join(self.e.paths.state, "alive.json"), {"at": time.time() - seconds})
+
+    def test_after_3_h_of_downtime_an_overdue_schedule_runs_once_and_says_it_is_late(self):
+        self.down_for(3 * 3600)
+
+        def make(d):
+            x = self.A.new_schedule(d, time.time(), "look at the tabs", every="10m")
+            x["next"] = time.time() - 3 * 3600 + 60      # 18 times due while the sysop was down
+            return x
+        x = self.add(make)
+        self.start()
+        self.assertTrue(_wait_for(lambda: self.auto_goals("schedule") and self.auto_goals("schedule")[0]["state"] in TERMINAL, 10))
+        time.sleep(0.3)                                  # many turns of the automations' thread
+        runs = self.auto_goals("schedule")
+        self.assertEqual(len(runs), 1, "one late run, not one per missed time")
+        self.assertRegex(runs[0]["reason"], r"^late: due (\d\d:\d\d|\d{4}-\d\d-\d\d \d\d:\d\d), the sysop was down 3 h$")
+        self.assertTrue(runs[0]["late"])
+        self.assertIn(": " + runs[0]["reason"] + "]", runs[0]["text"].split("\n", 1)[0], "the frame says it to the brain")
+        rec = [y for y in self.A.load(self.e.paths)["items"] if y["id"] == x["id"]][0]
+        self.assertGreater(rec["next"], time.time(), "the next time is in the future")
+
+    def test_an_at_5_h_past_its_time_is_missed_with_one_event_and_never_runs(self):
+        self.down_for(6 * 3600)
+
+        def make(d):
+            x = self.A.new_schedule(d, time.time(), "tell me the build is done", at="in 10m")
+            x["at"] = x["next"] = time.time() - 5 * 3600
+            return x
+        x = self.add(make)
+        self.start()
+        self.assertTrue(_wait_for(lambda: [e for e in self.sysevents() if e.get("phase") == "ended"], 10))
+        time.sleep(0.3)
+        ended = [e for e in self.sysevents() if e.get("phase") == "ended"]
+        self.assertEqual([(e["auto"], e["why_code"]) for e in ended], [(x["id"], "missed")])
+        self.assertEqual(self.auto_goals("schedule"), [])
+        rec = [y for y in self.A.load(self.e.paths)["items"] if y["id"] == x["id"]][0]
+        self.assertEqual(rec["state"], "ended")
+        self.assertRegex(rec["why"], r"^missed: due .+, the sysop was down 6 h$")
+
+    def test_nothing_fires_in_the_start_grace(self):
+        os.environ["SWARMBOX_SYSOP_START_GRACE"] = "30"       # undone by the patch of setUp
+
+        def make(d):
+            x = self.A.new_schedule(d, time.time(), "look at the tabs", every="10m")
+            x["next"] = time.time() - 120
+            return x
+        x = self.add(make)
+        self.start()
+        time.sleep(0.5)                                   # many turns of the automations' thread
+        self.assertEqual(self.auto_goals("schedule"), [])
+        rec = [y for y in self.A.load(self.e.paths)["items"] if y["id"] == x["id"]][0]
+        self.assertEqual((rec.get("runs", 0), rec["state"]), (0, "active"))
+
     def test_a_due_schedule_becomes_a_framed_goal_of_its_own_source(self):
         self.start()
 
@@ -809,14 +905,136 @@ class Automations(Base):
         self.assertEqual((g["state"], g["automation"]), ("done", x["id"]))
         self.assertTrue(g["text"].startswith("[automation %s (every 10 min, run 1" % x["id"]), g["text"])
         self.assertIn("look at the agent and tell me", g["text"])
+        ctx = ipc.read_json(os.path.join(self.e.paths.goal_dir(g["id"]), "context.json"))
+        self.assertEqual(ctx["automation"], x["id"], "the MCP server finds the run's prompt and tabs by it (G26)")
+        self.assertEqual(ctx["asked"], "", "a run's frame is not the user's words (G50)")
         with open(self.logf) as f:
             heard = json.load(f)["stdin"]
         self.assertIn("one of YOUR schedules", heard, "the source note of an automation")
         self.assertIn("[your automations", heard)
+        self.assertIn('for the user: until_text "until ', heard, "the times as a reply says them (G76)")
         rec = self.A.find(self.A.load(self.e.paths), x["id"])
         self.assertEqual(rec["runs"], 1)
         self.assertGreater(rec["next"], time.time() + 500)
-        self.assertEqual([e["phase"] for e in self.sysevents()], ["fired"])
+        self.assertEqual(self.sysevents(), [], "a run is in the automation's history, not one Events row each (G13)")
+
+    def test_the_box_s_language_comes_with_a_schedule_run_and_with_the_first_goal_of_a_restarted_brain(self):
+        """the language line is on every goal (G09): a run nobody typed, and a resident brain started again (the closest stand-in for a
+        compaction) both hear it"""
+        from swarmbox_sysop import language
+        lp = language.path(self.e.paths.env)
+        os.makedirs(os.path.dirname(lp), exist_ok=True)
+        with open(lp, "w") as f:
+            json.dump({"ui": "pt-BR", "agent": "pt-BR"}, f)
+        line = "[language of this box: Brazilian Portuguese (pt-BR)."
+        self.start()
+
+        def make(d):
+            x = self.A.new_schedule(d, time.time(), "look at the tabs", every="10m", about="Checks the tabs")
+            x["next"], x["about_lang"] = time.time() - 1, "en-US"
+            return x
+        x = self.add(make)
+        self.assertTrue(_wait_for(lambda: self.auto_goals("schedule") and self.auto_goals("schedule")[0]["state"] in TERMINAL, 10))
+        with open(self.logf) as f:
+            first = json.load(f)
+        self.assertIn(line, first["stdin"])
+        # G62: the run asks for its English `about` again in the box language, and its MCP server knows that language
+        g = self.auto_goals("schedule")[0]
+        self.assertIn("schedule action=reword id=%s" % x["id"], g["text"])
+        self.assertEqual(ipc.read_json(os.path.join(self.e.paths.goal_dir(g["id"]), "context.json"))["lang"], "pt-BR")
+        self.svc.runtime.proc.terminate()
+        os.unlink(self.logf)
+        self.assertEqual(self.wait_state(self.goal("how is it going?", "web"))["state"], "done")
+        with open(self.logf) as f:
+            second = json.load(f)
+        self.assertNotEqual(second["pid"], first["pid"], "a new brain process")
+        self.assertIn(line, second["stdin"])
+
+    def test_a_quiet_run_is_stored_evented_and_kept_in_the_automations_history(self):
+        self.script([{"tool": "done", "args": {"summary": "Nothing changed.", "quiet": True}}])
+        self.start()
+
+        def make(d):
+            x = self.A.new_schedule(d, time.time(), "look at the tabs", every="10m")
+            x["next"] = time.time() - 1
+            return x
+        x = self.add(make)
+        self.assertTrue(_wait_for(lambda: self.auto_goals("schedule") and self.auto_goals("schedule")[0]["state"] in TERMINAL, 10))
+        g = self.auto_goals("schedule")[0]
+        self.assertEqual((g["state"], g["quiet"]), ("done", True))
+        last = [e for e in ipc.read_jsonl(os.path.join(self.e.paths.goals, g["id"], "events.jsonl")) if e.get("type") == "state"][-1]
+        self.assertIs(last.get("quiet"), True)
+        self.assertTrue(_wait_for(lambda: self.A.find(self.A.load(self.e.paths), x["id"]).get("history"), 10))
+        h = self.A.find(self.A.load(self.e.paths), x["id"])["history"]
+        self.assertEqual([(e["run"], e["state"], e["quiet"], e["summary"]) for e in h], [(1, "done", True, "Nothing changed.")])
+
+    def test_a_run_that_said_something_is_not_quiet_in_the_goal_its_event_and_the_history(self):
+        q = {"tool": "done", "args": {"summary": "alpha finished.", "quiet": True}}
+        self.script([{"tool": "say", "args": {"text": "alpha finished"}}, q, q])      # quiet refused once, then insisted on
+        self.start()
+
+        def make(d):
+            x = self.A.new_schedule(d, time.time(), "report alpha", every="10m")
+            x["next"] = time.time() - 1
+            return x
+        x = self.add(make)
+        self.assertTrue(_wait_for(lambda: self.auto_goals("schedule") and self.auto_goals("schedule")[0]["state"] in TERMINAL, 10))
+        g = self.auto_goals("schedule")[0]
+        self.assertEqual((g["state"], g["quiet"]), ("done", False))
+        last = [e for e in ipc.read_jsonl(os.path.join(self.e.paths.goals, g["id"], "events.jsonl")) if e.get("type") == "state"][-1]
+        self.assertNotIn("quiet", last)
+        self.assertTrue(_wait_for(lambda: self.A.find(self.A.load(self.e.paths), x["id"]).get("history"), 10))
+        self.assertIs(self.A.find(self.A.load(self.e.paths), x["id"])["history"][0]["quiet"], False)
+
+    def test_a_timer_run_lost_in_a_restart_is_in_its_automation_s_history(self):
+        """G32: the run number was counted when it fired; the history says what became of it instead of skipping it"""
+        def make(d):
+            x = self.A.new_schedule(d, time.time(), "look at the tabs", every="10m")
+            x["runs"] = 3
+            return x
+        x = self.add(make)
+        gid = "%s-s-1" % x["id"]
+        os.makedirs(self.e.paths.goal_dir(gid), mode=0o700)
+        ipc.write_json(os.path.join(self.e.paths.goal_dir(gid), "state.json"),
+                       dict(id=gid, source="schedule", session="default", text="[automation]\nlook at the tabs", state="running", created=time.time() - 9,
+                            started=time.time() - 8, automation=x["id"], **self.A.run_fields(dict(x, runs=2), "", time.time())))
+        self.start()
+        self.assertEqual(self.state(gid)["error_code"], "lost")
+        h = self.A.find(self.A.load(self.e.paths), x["id"])["history"]
+        self.assertEqual([(e["run"], e["goal"], e["state"], e["summary"], e["error_code"]) for e in h],
+                         [(3, gid, "lost", "cut short by a restart", "lost_run")], "the Studio words the reason from its code")
+
+    def test_a_schedule_run_queued_when_the_sysop_died_is_replaced_by_one_late_run_and_the_next_is_a_minute_on(self):
+        """G77: killed while a goal ran and a 1-minute schedule's run waited behind it, the sysop came back and ran that schedule twice, 19 s
+        apart. The waiting run is now lost to the history and the schedule fires once after the grace, said late, its next time a period on."""
+        os.environ["SWARMBOX_SYSOP_START_GRACE"] = "0.5"      # undone by the patch of setUp
+
+        def make(d):
+            x = self.A.new_schedule(d, time.time(), "look at the tabs", every="10m")
+            x["every"], x["runs"], x["next"] = 60.0, 3, time.time() + 40     # its run 3 fired 20 s ago and waited
+            return x
+        x = self.add(make)
+        user, gid = "u-1", "%s-s-1" % x["id"]
+        for g, st in ((user, dict(source="web", text="wait 30 s and tell me the time", state="running", created=time.time() - 25,
+                                  started=time.time() - 24)),
+                      (gid, dict(source="schedule", text="[automation]\nlook at the tabs", state="queued", created=time.time() - 20,
+                                 automation=x["id"], **self.A.run_fields(dict(x, runs=2), "", time.time())))):
+            os.makedirs(self.e.paths.goal_dir(g), mode=0o700)
+            ipc.write_json(os.path.join(self.e.paths.goal_dir(g), "state.json"), dict(st, id=g, session="default"))
+        self.start()
+        self.assertEqual((self.state(gid)["state"], self.state(gid)["error_code"]), ("failed", "lost"), "not queued again")
+        self.assertTrue(_wait_for(lambda: [g for g in self.auto_goals("schedule") if g["id"] != gid and g["state"] in TERMINAL], 10))
+        time.sleep(1.5)                                  # many turns of the automations' thread, well past the grace
+        runs = [g for g in self.auto_goals("schedule") if g["id"] != gid]
+        self.assertEqual(len(runs), 1, "one run of the schedule, not the waiting one and the late one")
+        self.assertEqual(runs[0]["run"], 4)
+        self.assertRegex(runs[0]["reason"], r"^late: due ")
+        rec = self.A.find(self.A.load(self.e.paths), x["id"])
+        self.assertGreaterEqual(rec["next"], runs[0]["started"] + 59, "the next run is a minute on, not on the old grid")
+        self.assertTrue(_wait_for(lambda: len(self.A.find(self.A.load(self.e.paths), x["id"]).get("history") or []) == 2, 10))
+        h = self.A.find(self.A.load(self.e.paths), x["id"])["history"]
+        self.assertEqual([(e["run"], e["state"]) for e in h], [(3, "lost"), (4, "done")])
+        self.assertEqual([e["goal"] for e in self.events("requeued")], [], "nothing was queued again")
 
     def test_a_schedule_whose_last_goal_still_runs_is_skipped(self):
         step, release = self.gate()
@@ -833,11 +1051,99 @@ class Automations(Base):
         def due_again(d):
             self.A.find(d, x["id"])["next"] = time.time() - 1
         self.add(due_again)
-        ok = _wait_for(lambda: [e["phase"] for e in self.sysevents()] == ["fired", "skipped"], 10)
+        ok = _wait_for(lambda: [e["phase"] for e in self.sysevents()] == ["skipped"], 10)
         self.assertTrue(ok, [(e["phase"], e.get("why")) for e in self.sysevents()])
+        ev = self.sysevents()[0]          # by name, with its cadence and why as data for the page to word (G15)
+        self.assertEqual((ev["name"], ev["of"], ev["every"], ev["why_code"]), ("Schedule every 1 min", "schedule", 60.0, "still_running"))
         release()
         self.assertTrue(_wait_for(lambda: self.auto_goals("schedule")[0]["state"] == "done", 10))
         self.assertEqual(len(self.auto_goals("schedule")), 1, "no goal piled up")
+
+    def test_a_brain_that_is_not_logged_in_pauses_the_automations_once_and_a_goal_that_works_resumes_them(self):
+        """G37: 3 runs in a row fail on login, then every active automation pauses with the reason, told once (a notify, a system event,
+        the reply of the 3rd run); no run follows; a typed goal that succeeds resumes them"""
+        os.environ["SWARMBOX_TEST_FAKE_CLAUDE_MODE"] = "notloggedin"
+        self.start()
+        x = self.add(lambda d: self.A.new_schedule(d, time.time(), "look at the tabs", every="1m"))
+        mine = self.add(lambda d: self.A.new_schedule(d, time.time(), "a paused one", every="1m"))
+        self.add(lambda d: self.A.set_state(d, mine["id"], "pause", time.time()))
+
+        def due(d):
+            self.A.find(d, x["id"])["next"] = time.time() - 1
+        for n in (1, 2, 3):
+            self.add(due)
+            ok = _wait_for(lambda: len(self.auto_goals("schedule")) == n and self.auto_goals("schedule")[-1]["state"] in TERMINAL, 10)
+            self.assertTrue(ok, self.auto_goals("schedule"))
+        runs = self.auto_goals("schedule")
+        self.assertEqual([g["state"] for g in runs], ["failed"] * 3)
+        self.assertEqual([g.get("error_code") for g in runs], ["brain_login", "brain_login", "brain_paused_login"])
+        rec = self.A.find(self.A.load(self.e.paths), x["id"])
+        self.assertEqual((rec["state"], rec.get("why")), ("paused", "brain: not logged in"))
+        self.assertEqual([e["phase"] for e in self.sysevents()], ["paused"])
+        self.assertEqual(self.sysevents()[-1]["ids"], [x["id"]], "the one a person paused is not the breaker's")
+        self.assertEqual(len(self.sysevents("notify")), 1)
+        self.add(due)
+        time.sleep(0.3)
+        self.assertEqual(len(self.auto_goals("schedule")), 3, "no run while paused")
+
+        os.environ.pop("SWARMBOX_TEST_FAKE_CLAUDE_MODE")
+        self.assertEqual(self.wait_state(self.goal("hello", "web"))["state"], "done")
+        d = self.A.load(self.e.paths)
+        self.assertEqual((self.A.find(d, x["id"])["state"], self.A.find(d, mine["id"])["state"]), ("active", "paused"))
+        self.assertNotIn("why", self.A.find(d, x["id"]))
+        self.assertEqual([e["phase"] for e in self.sysevents()][-1], "resumed")
+        self.assertEqual(len(self.sysevents("notify")), 1)
+
+    @unittest.skipUnless(shutil.which("node"), "needs node")
+    def test_a_brain_out_of_quota_pauses_the_automations_and_the_studio_s_snapshot_says_why(self):
+        """G37, G61: 3 runs that fail on the CLI's usage limit trip the breaker as quota (brain.error_class), and the snapshot the Studio
+        reads (sysop-store.mjs) has the schedule paused with the reason, the 3rd run's code and one notify"""
+        os.environ["SWARMBOX_TEST_FAKE_CLAUDE_MODE"] = "quota"
+        self.start()
+        x = self.add(lambda d: self.A.new_schedule(d, time.time(), "look at the tabs", every="1m"))
+
+        def due(d):
+            self.A.find(d, x["id"])["next"] = time.time() - 1
+        for n in (1, 2, 3):
+            self.add(due)
+            ok = _wait_for(lambda: len(self.auto_goals("schedule")) == n and self.auto_goals("schedule")[-1]["state"] in TERMINAL, 10)
+            self.assertTrue(ok, self.auto_goals("schedule"))
+        self.assertIn("usage limit", self.auto_goals("schedule")[0]["error"])
+        store = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "container", "web", "herdr", "sysop-store.mjs")
+        js = ("import { readSysopSnapshot } from %s; const s = readSysopSnapshot([]); console.log(JSON.stringify({"
+              "autos: s.automations.map((a) => [a.state, a.why]), codes: s.turns.map((t) => t.error_code),"
+              "until: s.turns.map((t) => t.error_until),"
+              "notify: s.events.filter((e) => e.kind === 'notify').map((e) => [e.code, e.auto, e.until, e.id]),"
+              "pause: s.events.filter((e) => e.phase === 'paused').map((e) => [e.notify, e.until]),"
+              "by: s.automations.map((a) => [a.paused_by, a.paused_until]) }))" % json.dumps(os.path.abspath(store)))
+        r = subprocess.run(["node", "--input-type=module", "-e", js], capture_output=True, text=True, timeout=30,
+                           env=dict(os.environ, HOME=self.e.env["HOME"]))
+        self.assertEqual(r.returncode, 0, r.stderr)
+        got = json.loads(r.stdout)
+        self.assertEqual(got["autos"], [["paused", "brain: out of quota"]])
+        self.assertEqual(got["codes"], ["brain_quota", "brain_quota", "brain_paused_quota"])     # G64: the code and when it comes back
+        self.assertEqual(got["until"], [1796700000000] * 3)
+        self.assertEqual(self.auto_goals("schedule")[0]["error_until"], 1796700000)
+        # G65: one notify, with a code, the names and until for the page to word; the pause event links to it; the row knows its pauser
+        [(code, names, until, nid)] = got["notify"]
+        self.assertEqual((code, names, until), ("brain_paused_quota", self.A.name_of(x), 1796700000000))
+        self.assertEqual(got["pause"], [[nid, 1796700000000]])
+        self.assertEqual(got["by"], [["brain", 1796700000000]])
+
+    def test_a_run_out_of_quota_does_not_use_up_a_run_limit(self):
+        """G82: "stop after 1 run" whose run fails on the brain's quota is still active, the failure in its count, so it runs again"""
+        os.environ["SWARMBOX_TEST_FAKE_CLAUDE_MODE"] = "quota"
+        self.start()
+
+        def make(d):
+            x = self.A.new_schedule(d, time.time(), "reply pulse ok", every="1m", max_runs=1)
+            x["next"] = time.time() - 1
+            return x
+        x = self.add(make)
+        self.assertTrue(_wait_for(lambda: self.A.find(self.A.load(self.e.paths), x["id"]).get("history"), 10))
+        time.sleep(0.3)                                   # a turn of the automations' thread, which ends what made its runs
+        rec = self.A.find(self.A.load(self.e.paths), x["id"])
+        self.assertEqual((rec["state"], rec["runs"], rec["counted"], rec["ok_runs"], rec["failed_runs"]), ("active", 1, 0, 0, 1))
 
     def test_a_trigger_fires_when_its_tab_becomes_blocked(self):
         self.tabs.tabs["@2"]["status"] = {"state": "working"}
@@ -892,6 +1198,88 @@ class Automations(Base):
         with open(self.logf) as f:
             self.assertIn("The goal now (panel):\nsecond", json.load(f)["stdin"])
 
+    def due_schedule(self, prompt="the slow run"):
+        def make(d):
+            x = self.A.new_schedule(d, time.time(), prompt, every="10m")
+            x["next"] = time.time() - 1
+            return x
+        return self.add(make)
+
+    def test_a_message_typed_during_a_timer_run_is_answered_in_its_own_turn_while_the_run_goes_on(self):
+        mine = "fb-%d" % (self.bus.counter + 1)       # the id the user's goal will get (the fake bus numbers them)
+        step, release = self.gate()
+        open(step["waitfile"] + ".x", "w").close()       # the next gate gets another name (gate() names one by the files of the folder)
+        step2, release2 = self.gate()
+        self.script([{"tool": "box_state"}, step, {"tool": "box_state"}, {"tool": "answer", "args": {"goal": mine, "text": "3 tabs are open."}},
+                     step2, {"tool": "done", "args": {"summary": "run over"}}])
+        self.start()
+        self.due_schedule()
+        self.assertTrue(_wait_for(lambda: os.path.exists(self.out) and "box_state" in read(self.out), 10))
+        run = self.auto_goals("schedule")[0]["id"]
+        b = self.goal("how many tabs are open?", "web")
+        self.assertEqual(b, mine)
+        steer = os.path.join(self.e.paths.goals, run, "steer.jsonl")
+        self.assertTrue(_wait_for(lambda: os.path.exists(steer) and b in read(steer), 10), "it was given to the run, not queued")
+        release()
+        st = self.wait_state(b)
+        self.assertEqual((st["state"], st["summary"]), ("done", "3 tabs are open."))
+        self.assertEqual(self.state(run)["state"], "running", "the run goes on")
+        release2()
+        self.assertEqual(self.wait_state(run)["summary"], "run over")
+        results = [json.loads(x) for x in read(self.out).splitlines()]
+        self.assertEqual(sum(1 for r in results if r["tool"] == "done"), 1, "it was not run again as a goal of its own")
+
+    def test_a_message_a_timer_run_did_not_answer_runs_first_after_it(self):
+        step, release = self.gate()
+        self.script([{"tool": "box_state"}, step, {"tool": "box_state"}, {"tool": "done", "args": {"summary": "ok"}}])
+        self.start()
+        self.due_schedule()
+        self.assertTrue(_wait_for(lambda: os.path.exists(self.out) and "box_state" in read(self.out), 10))
+        run = self.auto_goals("schedule")[0]["id"]
+        b = self.goal("how many tabs are open?", "web")
+        self.assertTrue(_wait_for(lambda: b in read(os.path.join(self.e.paths.goals, run, "steer.jsonl")), 10))
+        c = self.goal("from a script", "cli")
+        self.assertTrue(_wait_for(lambda: [q["id"] for q in self.status()["queue"]] == [c], 10))
+        release()       # the run takes the message (its next tool result) and ends without an answer
+        self.assertEqual(self.wait_state(run)["state"], "done")
+        self.assertEqual(self.wait_state(b)["state"], "done")
+        self.assertEqual(self.wait_state(c)["state"], "done")
+        self.assertNotEqual(self.state(b)["summary"], "Passed to the goal that was running.", "it ran as a goal of its own")
+        self.assertLess(self.state(b)["started"], self.state(c)["started"], "first in the queue")
+
+    def test_a_typed_message_goes_ahead_of_queued_timer_runs_and_behind_the_users_own_goals(self):
+        step, release = self.gate()
+        self.script([{"tool": "box_state"}, step, {"tool": "done", "args": {"summary": "ok"}}])
+        self.start()
+        a = self.goal("from a script", "cli")       # not a goal a message is given to: what comes next waits in the queue
+        self.assertTrue(_wait_for(lambda: os.path.exists(self.out) and "box_state" in read(self.out), 10))
+        self.due_schedule()
+        self.assertTrue(_wait_for(lambda: len(self.status()["queue"]) == 1, 10))
+        run = self.status()["queue"][0]["id"]
+        b = self.goal("first question", "web")
+        c = self.goal("second question", "panel")
+        self.assertTrue(_wait_for(lambda: [q["id"] for q in self.status()["queue"]] == [b, c, run], 10), self.status()["queue"])
+        release()
+        for g in (a, b, c, run):
+            self.assertEqual(self.wait_state(g)["state"], "done")
+        self.assertLess(self.state(b)["started"], self.state(c)["started"])
+        self.assertLess(self.state(c)["started"], self.state(run)["started"])
+
+    def test_a_timer_run_queued_behind_the_running_one_does_not_hold_a_message_back(self):
+        step, release = self.gate()
+        self.script([{"tool": "box_state"}, step, {"tool": "box_state"}, {"tool": "done", "args": {"summary": "ok"}}])
+        self.start()
+        self.due_schedule("the slow run")
+        self.assertTrue(_wait_for(lambda: os.path.exists(self.out) and "box_state" in read(self.out), 10))
+        run = self.auto_goals("schedule")[0]["id"]
+        self.due_schedule("the next run")
+        self.assertTrue(_wait_for(lambda: len(self.status()["queue"]) == 1, 10))
+        b = self.goal("how many tabs are open?", "web")
+        steer = os.path.join(self.e.paths.goals, run, "steer.jsonl")
+        self.assertTrue(_wait_for(lambda: os.path.exists(steer) and b in read(steer), 10), "given to the running run, not queued behind the next")
+        release()
+        self.assertEqual(self.wait_state(b)["state"], "done")
+
     def test_a_goal_from_a_script_still_waits_in_the_queue(self):
         step, release = self.gate()
         self.script([{"tool": "box_state"}, step, {"tool": "done", "args": {"summary": "ok"}}])
@@ -929,6 +1317,16 @@ class Automations(Base):
         with open(self.logf) as f:
             self.assertIn("agy-quota", json.load(f)["stdin"])
         self.assertEqual(len([m for m in logs if "x.md" in m]), 1, logs)
+
+
+class QuietBackstop(unittest.TestCase):
+    def test_finish_finds_an_effect_in_the_calls_even_when_done_json_says_quiet(self):
+        g = service.Goal("g1", "schedule", "look", time.time)
+        done = {"summary": "Nothing changed.", "quiet": True}
+        reads = [{"tool": "read_tab", "args": {}, "is_error": False}, {"tool": "run", "args": {}, "is_error": True}]
+        self.assertTrue(service.quiet_of(g, done, reads), "a read and a refused run are no effect")
+        self.assertFalse(service.quiet_of(g, done, reads + [{"tool": "tab", "args": {"action": "open"}, "is_error": False}]))
+        self.assertEqual(service.loud_because(done, reads + [{"tool": "tab", "args": {"action": "open"}, "is_error": False}]), ["tab open"])
 
 
 class SingleInstance(Base):
@@ -1025,6 +1423,8 @@ class Flow(Base):
             got_in = json.load(f)["stdin"]
         self.assertIn("[box state (workspace)", got_in)
         self.assertTrue(got_in.endswith("The goal now (voice):\nlist the tabs"), got_in)
+        ctx = ipc.read_json(os.path.join(self.e.paths.goal_dir(gid), "context.json"))
+        self.assertEqual(ctx["asked"], "list the tabs", "an automation this goal creates keeps the user's words (G50)")
         # the state file and the audit file are written one after the other: wait for the last line of the audit
         self.assertTrue(_wait_for(lambda: any(e.get("state") == "done" for e in self.events("state", gid)), 10))
         ev = self.events(goal=gid)             # the audit file has the goal, its states and the end
@@ -1159,6 +1559,55 @@ class Flow(Base):
         bad = subprocess.run([sys.executable, "-m", "swarmbox_sysop", "goal", "--client-id", "bad id!", "hi"],
                              env=env, capture_output=True, text=True, timeout=10)
         self.assertEqual(bad.returncode, 2)
+
+
+class BareToolNames(Base):
+    """G73: a call the brain made by a bare name is refused by the CLI and did nothing: the goal is given once more with the full
+    names; a turn that never calls done ends incomplete, not done."""
+    NOTE = "No such tool available"
+
+    def bare_then_full(self):
+        make = {"action": "create", "every": "10m", "prompt": "look at the tabs", "about": "Looks at the tabs", "name": "Watch"}
+        self.script([{"bare": "schedule", "args": make, "unless_goal": self.NOTE}, {"bare": "done", "args": {"summary": "x"}, "unless_goal": self.NOTE},
+                     {"text": "The scheduling tool isn't available in this session.", "unless_goal": self.NOTE},
+                     {"tool": "schedule", "args": make, "if_goal": self.NOTE}, {"tool": "done", "args": {"summary": "Watch runs every 10 min"}, "if_goal": self.NOTE}])
+
+    def test_a_bare_tool_name_is_retried_once_with_the_full_names_and_ends_done(self):
+        self.bare_then_full()
+        self.start()
+        gid = self.goal("watch my tabs every 10 minutes", "web")
+        st = self.wait_state(gid)
+        self.assertEqual((st["state"], st["summary"], st["error_code"]), ("done", "Watch runs every 10 min", ""), st)
+        self.assertEqual(st["brain"]["retried"], ["schedule", "done"])
+        with open(self.logf) as f:
+            log = json.load(f)
+        self.assertEqual(log["goals"], 2, "one goal, one retry: the resident brain got a second message")
+        self.assertIn("mcp__sysop__schedule", log["stdin"])
+        self.assertEqual(len(automations.load(self.e.paths)["items"]), 1, "the refused call did nothing: one schedule, made by the retry")
+        gdir = os.path.join(self.e.paths.goals, gid)
+        self.assertTrue(os.path.exists(os.path.join(gdir, "stream.1.jsonl")), "the refused attempt's stream stays on disk")
+        audit = self.read(self.e.paths.audit)
+        self.assertEqual(audit.count('"retry"'), 1, audit)
+
+    def test_a_bare_tool_name_refused_again_is_not_retried_twice_and_ends_incomplete(self):
+        self.script([{"bare": "done", "args": {"summary": "x"}}])
+        self.start()
+        st = self.wait_state(self.goal("hello", "web"))
+        self.assertEqual((st["state"], st["error_code"]), ("failed", "incomplete"), st)
+        self.assertEqual(st["brain"]["retried"], ["done"])
+        self.assertEqual(st["brain"]["refused_tools"], ["done"])
+        with open(self.logf) as f:
+            self.assertEqual(json.load(f)["goals"], 2)
+
+    def test_a_turn_without_done_ends_incomplete_with_its_words_as_the_reply(self):
+        os.environ["SWARMBOX_TEST_FAKE_CLAUDE_MODE"] = "quiet"
+        self.start()
+        gid = self.goal("hello", "web")
+        st = self.wait_state(gid)
+        self.assertEqual((st["state"], st["error_code"], st["summary"]), ("failed", "incomplete", "nothing to do"), st)
+        self.assertNotIn("retried", st["brain"], "nothing was refused: no retry")
+        ev = [e for e in events.read(os.path.join(self.e.paths.goals, gid, "events.jsonl")) if e["type"] == "state"]
+        self.assertEqual((ev[-1]["state"], ev[-1]["error_code"]), ("failed", "incomplete"), "the live stream says it too")
 
 
 class Accept(Base):
@@ -1357,8 +1806,10 @@ class Survival(Base):
 
 
 class Stopping(Base):
-    def test_stop_interrupts_the_running_goal_keeps_the_brain_and_drops_the_queue(self):
-        self.script([{"tool": "box_state"}, {"sleep": 60}])
+    def test_stop_interrupts_the_running_goal_keeps_the_brain_and_the_queue(self):
+        """G28: Stop (Esc) ends the goal that runs now; the two queued behind it keep their place and run after it"""
+        hold, release = self.gate()
+        self.script([{"tool": "box_state"}, hold] + DONE)
         # the in-process brain: alive while its process object has not ended (a real process killed for good is
         # test_a_brain_that_ignores_the_interrupt_is_killed_and_the_next_goal_resumes_its_session's subject)
         alive = lambda pid: any(p.pid == pid and p.poll() is None for p in self._fake_procs)  # noqa: E731
@@ -1372,20 +1823,30 @@ class Stopping(Base):
         ipc.request_stop(self.e.paths)
         self.assertEqual(self.wait_state(a)["state"], "stopped")
         self.assertLess(time.time() - t0, 8)
-        for g in (b, c):
-            st = self.state(g)
-            self.assertEqual(st["state"], "stopped")
-            self.assertIn("before it started", st["error"])
         self.assertTrue(alive(brain_pid), "an interrupt ends the turn, not the brain")
         self.assertFalse(os.path.exists(self.e.paths.stop_request), "the request was taken")
         self.assertTrue(os.path.exists(os.path.join(self.e.paths.goals, a, "stopped")))
-        self.assertTrue(_wait_for(lambda: self.status()["current"] is None, 5))
-        self.assertEqual(self.status()["queue"], [])
-        self.script(DONE)
-        self.assertEqual(self.wait_state(self.goal("after"))["state"], "done", "the service goes on")
+        self.assertEqual(self.state(c)["state"], "queued", "the queue keeps its place")
+        release()
+        for g in (b, c):
+            self.assertEqual(self.wait_state(g)["state"], "done")
         with open(self.logf) as f:
             self.assertEqual(json.load(f)["pid"], brain_pid, "the same brain takes the next goal")
         self.assertIn("stop", [e.get("decision") for e in self.events("decision", a)])
+
+    def test_stop_all_also_drops_the_queue(self):
+        hold, release = self.gate()
+        self.script([hold] + DONE)
+        self.start()
+        a, b = self.goal("a"), self.goal("b")
+        self.wait_state(a, ("running",))
+        _wait_for(lambda: len(self.status()["queue"]) == 1, 5)
+        ipc.request_stop(self.e.paths, all=True)
+        self.assertEqual(self.wait_state(a)["state"], "stopped")
+        st = self.wait_state(b)
+        self.assertEqual(st["state"], "stopped")
+        self.assertIn("before it started", st["error"])
+        self.addCleanup(release)
 
     def test_a_session_the_brain_cannot_resume_is_cleared_and_the_next_goal_starts_a_new_one(self):
         from swarmbox_sysop import history
@@ -1684,7 +2145,9 @@ class _ServiceProcess(Base):
 class OwnProcess(_ServiceProcess):
     """the service as a real process: kill it, start it again, two at once"""
 
-    def test_kill_and_restart_loses_the_goal_in_flight_and_says_so(self):
+    def test_kill_and_restart_loses_the_goal_in_flight_runs_the_queued_ones_and_tells_the_next_goal(self):
+        """G32: a goal that never started runs after the restart, in its order; the one in flight is lost, and the next goal of its session
+        hears from the host what it did run"""
         os.environ["SWARMBOX_TEST_FAKE_CLAUDE_MODE"] = "hang"
         p = self.spawn()
         self.up(p)
@@ -1693,8 +2156,8 @@ class OwnProcess(_ServiceProcess):
         _wait_for(lambda: os.path.exists(self.logf), 10)
         with open(self.logf) as f:
             brain_pid = json.load(f)["pid"]
-        queued = self.goal("this one waits")
-        _wait_for(lambda: self.state(queued), 5)
+        queued = [self.goal("this one waits"), self.goal("and this one after it")]
+        _wait_for(lambda: all(self.state(g) for g in queued), 5)
         family = self.tree(p.pid)
         os.kill(p.pid, signal.SIGKILL)
         p.wait()
@@ -1702,19 +2165,29 @@ class OwnProcess(_ServiceProcess):
         self.assertTrue(_wait_for(lambda: not any(alive(x) for x in family), 10), "what the dead service started goes too")
         self.assertEqual(self.state(gid)["state"], "running", "nobody ended it yet")
         self.assertFalse(service.running(self.e.paths), "the lock of a dead service is gone")
+        ipc.append_jsonl(os.path.join(self.e.paths.goals, gid, "calls.jsonl"), {"tool": "run", "args": {"tab": "t1", "command": "pytest -q"}})
         os.environ.pop("SWARMBOX_TEST_FAKE_CLAUDE_MODE")
+        os.unlink(self.logf)
+        step, release = self.gate()
+        self.script([step] + DONE_ONLY)
         self.bus.stop()
         self.bus.start()
         p2 = self.spawn()
         self.up(p2)
-        for g in (gid, queued):
-            st = self.state(g)
-            self.assertEqual(st["state"], "failed", st)
-            self.assertIn("lost", st["error"])
-            self.assertIn("not kept", st["error"])
-        self.assertEqual(len(self.events("lost")), 2)
-        self.script(DONE_ONLY)
-        self.assertEqual(self.wait_state(self.goal("and now a new one"))["state"], "done")
+        st = self.state(gid)
+        self.assertEqual((st["state"], st["error_code"]), ("failed", "lost"), st)
+        self.assertTrue(_wait_for(lambda: os.path.exists(self.logf) and "this one waits" in self.read(self.logf), 10))
+        heard = json.loads(self.read(self.logf))["stdin"]
+        self.assertIn('the sysop restarted at', heard)
+        self.assertIn('while the goal "this one will be lost" ran', heard)
+        self.assertIn("`run` in t1: pytest -q (ran)", heard)
+        release()
+        done = [self.wait_state(g) for g in queued]
+        self.assertEqual([x["state"] for x in done], ["done", "done"], done)
+        self.assertLess(done[0]["started"], done[1]["started"], "in their order")
+        self.assertEqual([(e["event"], e["goal"]) for e in self.events() if e["event"] in ("lost", "requeued")],
+                         [("lost", gid)] + [("requeued", g) for g in queued])
+        self.assertNotIn("the sysop restarted at", self.read(self.logf), "the note is said once")
 
     def test_a_second_service_does_not_start_and_does_not_disturb_the_first(self):
         p = self.spawn()
@@ -1865,7 +2338,7 @@ class Cli(Base):
         self.e.paths.make()
         automations.update(self.e.paths, lambda d: automations.new_schedule(d, time.time(), "look at agy", every="10m"))
         p = self.run_cli("automations")
-        self.assertIn("a1 [active] every 10 min", p.stdout)
+        self.assertIn('a1 [active] "Schedule every 10 min", every 10 min', p.stdout)
         self.assertEqual(self.run_cli("automation", "pause", "a1").returncode, 0)
         self.assertIn("a1 [paused]", self.run_cli("automations").stdout)
         p = self.run_cli("automation", "cancel", "a1")
@@ -1993,6 +2466,18 @@ class Cli(Base):
         self.assertEqual(self.run_cli().returncode, 2)
 
 
+class InterimTexts(unittest.TestCase):
+    def test_the_free_text_before_done_is_kept_in_order_and_the_text_after_it_is_not(self):
+        ev = [{"seq": 1, "t": 1.0, "type": "text.delta", "block": "m1", "text": "Now"},
+              {"seq": 2, "t": 1.1, "type": "text", "block": "m1", "text": " Now the tests of g09. "},
+              {"seq": 3, "t": 2.0, "type": "call", "id": "r", "fn": "read_tab"},
+              {"seq": 4, "t": 2.5, "type": "text", "block": "m2", "text": "  "},
+              {"seq": 5, "t": 3.0, "type": "call", "id": "d", "fn": "done"},
+              {"seq": 6, "t": 3.1, "type": "done", "summary": "Merged g07."},
+              {"seq": 7, "t": 4.0, "type": "text", "block": "m9", "text": "Merged g07, as I said."}]
+        self.assertEqual(service.interim_texts(ev), [{"t": 1.1, "text": "Now the tests of g09."}])
+
+
 class CliText(unittest.TestCase):
     def test_status_prints_no_escape_sequence_from_a_goal_text(self):
         e = ss.Env()
@@ -2090,7 +2575,7 @@ class StopDuringAdmission(Base):
         def write_goal(goal):
             if armed == ["on"] and threading.current_thread() is not main and goal.state == "queued":
                 armed.append(goal.id)            # once
-                ipc.request_stop(self.e.paths)
+                ipc.request_stop(self.e.paths, all=True)
                 self.assertTrue(polled.wait(10), "the main loop did not look at the stop")
                 # the old code: the stop is taken now, with this goal not yet in the queue (nor given to the running goal)
                 _wait_for(lambda: not os.path.exists(self.e.paths.stop_request), 0.05)

@@ -17,10 +17,18 @@ _Goal _$GoalFromJson(Map<String, dynamic> json) => $checkedCreate(
       source: $checkedConvert('source', (v) => $enumDecode(_$GoalSourceEnumMap, v, unknownValue: GoalSource.unknown)),
       targetAgentId: $checkedConvert('target_agent_id', (v) => v as String?),
       automationId: $checkedConvert('automation_id', (v) => v as String?),
+      automationName: $checkedConvert('automation_name', (v) => v as String?),
+      automationRun: $checkedConvert('automation_run', (v) => (v as num?)?.toInt()),
       state: $checkedConvert('state', (v) => $enumDecode(_$GoalStateEnumMap, v, unknownValue: GoalState.unknown)),
       createdAt: $checkedConvert('created_at', (v) => const TimestampConverter().fromJson(v as String)),
       endedAt: $checkedConvert('ended_at', (v) => const NullableTimestampConverter().fromJson(v as String?)),
       reply: $checkedConvert('reply', (v) => v as String?),
+      errorCode: $checkedConvert(
+        'error_code',
+        (v) => $enumDecodeNullable(_$GoalErrorCodeEnumMap, v, unknownValue: GoalErrorCode.unknown),
+      ),
+      quiet: $checkedConvert('quiet', (v) => v as bool?),
+      late: $checkedConvert('late', (v) => v as bool?),
       steps: $checkedConvert(
         'steps',
         (v) => (v as List<dynamic>?)?.map((e) => Step.fromJson(e as Map<String, dynamic>)).toList() ?? const <Step>[],
@@ -33,8 +41,11 @@ _Goal _$GoalFromJson(Map<String, dynamic> json) => $checkedCreate(
     'clientId': 'client_id',
     'targetAgentId': 'target_agent_id',
     'automationId': 'automation_id',
+    'automationName': 'automation_name',
+    'automationRun': 'automation_run',
     'createdAt': 'created_at',
     'endedAt': 'ended_at',
+    'errorCode': 'error_code',
   },
 );
 
@@ -45,10 +56,15 @@ Map<String, dynamic> _$GoalToJson(_Goal instance) => <String, dynamic>{
   'source': _$GoalSourceEnumMap[instance.source]!,
   'target_agent_id': instance.targetAgentId,
   'automation_id': instance.automationId,
+  'automation_name': ?instance.automationName,
+  'automation_run': ?instance.automationRun,
   'state': _$GoalStateEnumMap[instance.state]!,
   'created_at': const TimestampConverter().toJson(instance.createdAt),
   'ended_at': const NullableTimestampConverter().toJson(instance.endedAt),
   'reply': instance.reply,
+  'error_code': ?_$GoalErrorCodeEnumMap[instance.errorCode],
+  'quiet': ?instance.quiet,
+  'late': ?instance.late,
   'steps': instance.steps.map((e) => e.toJson()).toList(),
 };
 
@@ -76,6 +92,17 @@ const _$GoalStateEnumMap = {
   GoalState.failed: 'failed',
   GoalState.stopped: 'stopped',
   GoalState.unknown: 'unknown',
+};
+
+const _$GoalErrorCodeEnumMap = {
+  GoalErrorCode.lost: 'lost',
+  GoalErrorCode.queueFull: 'queue_full',
+  GoalErrorCode.serviceStopped: 'service_stopped',
+  GoalErrorCode.diskFull: 'disk_full',
+  GoalErrorCode.internal: 'internal',
+  GoalErrorCode.brainLogin: 'brain_login',
+  GoalErrorCode.brainQuota: 'brain_quota',
+  GoalErrorCode.unknown: 'unknown',
 };
 
 _Step _$StepFromJson(Map<String, dynamic> json) => $checkedCreate('_Step', json, ($checkedConvert) {

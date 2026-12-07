@@ -147,7 +147,7 @@ export function tabState(t) {
 }
 
 // tabStuck(t) -> { since_ms } when the server's stuck detector says this working agent has been silent too long, else null
-// (docs/stuck-detector.md). Only shown while the tab is still `working`: a badge, never an action.
+// (docs/stuck-detector.md). Only shown while the tab is still `working`: a state; it acts only when the user taps its card's action.
 export function tabStuck(t) {
   const addr = t && t.address;
   if (!addr || !state.stuck || tabState(t) !== 'working') return null;
@@ -164,7 +164,7 @@ export function stuckText(t) {
   return tr('tabs.stuck_title', { since: hhmm, n: state.stuckMinutes || 0 });
 }
 
-// stuckBadge(t) -> a "possibly stuck" badge button for tab t, or null. Its explanation is its title on a pointer; tabs.js makes
+// stuckBadge(t) -> the "Stuck" state pill (a button) for tab t, or null. Its explanation is its title on a pointer; tabs.js makes
 // it reachable on touch (a tap shows it) and to assistive tech (aria-describedby).
 export function stuckBadge(t) {
   const text = stuckText(t);
@@ -176,6 +176,18 @@ export function stuckBadge(t) {
   b.title = text;
   b.dataset.stuckFor = t.address;
   return b;
+}
+
+// midElidePath(p, max) -> a path that fits in about `max` characters, cut in the middle: its first folder (the repository under ~)
+// and its last folder stay ("~/swarmbox/…/web"), so the place reads even when short. Anything that is not a path is returned as is.
+export function midElidePath(p, max = 28) {
+  const s = String(p || '');
+  if (s.length <= max || !/^[~/]/.test(s)) return s;
+  const parts = s.split('/');
+  const last = parts[parts.length - 1] || parts[parts.length - 2] || '';
+  const head = s.startsWith('~/') ? `~/${parts[1]}` : `/${parts[1]}`;
+  const cut = `${head}/…/${last}`;
+  return cut.length <= max && parts.length > 3 ? cut : `…/${last}`;
 }
 
 export function tabSummaryText(t) {

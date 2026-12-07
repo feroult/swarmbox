@@ -472,9 +472,45 @@
                     "type": "null"
                   }
                 ]
+              },
+              "quiet": {
+                "description": "1.15: a timer run that ended with nothing new (goal.schema.json quiet). Present only when the goal is a timer run, never null.",
+                "type": "boolean"
+              },
+              "error_code": {
+                "description": "1.16: why the goal failed (goal.schema.json error_code). Present only when the state is failed and the failure has a code, never null.",
+                "enum": [
+                  "lost",
+                  "queue_full",
+                  "service_stopped",
+                  "disk_full",
+                  "internal",
+                  "brain_login",
+                  "brain_quota"
+                ]
               }
             },
-            "additionalProperties": false
+            "additionalProperties": false,
+            "allOf": [
+              {
+                "if": {
+                  "not": {
+                    "properties": {
+                      "state": {
+                        "const": "failed"
+                      }
+                    }
+                  }
+                },
+                "then": {
+                  "not": {
+                    "required": [
+                      "error_code"
+                    ]
+                  }
+                }
+              }
+            ]
           }
         }
       },
