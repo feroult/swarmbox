@@ -121,7 +121,10 @@ are the sysop's, not the user's: + New does not remove them; `swarmbox-sysop not
 A goal typed or spoken while another runs (sources web, panel, cockpit and voice; not cli or agent, whose scripts expect a queue) is first offered to the running goal: the MCP server adds
 it to the result of the brain's next tool call (`[the user wrote while you were working: "..."]`). Delivered: that message's own goal ends
 `done` ("passed to the goal that was running"). Not delivered when the running goal ends (no tool call came): it runs as a goal of its own,
-first in the queue. Goals of automations are never steered into, and never steer.
+first in the queue. Goals of automations never steer. A goal typed during a schedule or trigger run is steered into the run too: the
+message comes with its goal id (`- goal fb-3: "..."`), a pending one ends a running `wait` early, and the brain answers it with
+`answer(goal, text)` (`answers.jsonl` of the run). Only an answer ends that message's goal `done`, with the answer as its summary (its own
+turn in the chat); one the run took but did not answer runs as a goal of its own, first in the queue, when the run ends.
 
 ## 7. `read_file`
 
