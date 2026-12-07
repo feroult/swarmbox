@@ -352,7 +352,7 @@ console.log(JSON.stringify({ head: g.querySelector('.sysop-now-section').textCon
 """)
         self.assertEqual(got["head"], "Ended1")
         self.assertEqual(got["names"], ["Pulse"], "older than a day: gone")
-        self.assertRegex(got["sub"], r"^5 runs · ended .+ · after 5 runs$")
+        self.assertRegex(got["sub"], r"^ended .+ · after 5 runs$", "the count once")
         self.assertEqual(got["acts"], ["sysop-now-toggle"], "an ended schedule has no action")
         self.assertEqual(got["live"], "1")
 

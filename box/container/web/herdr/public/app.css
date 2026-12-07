@@ -6566,6 +6566,7 @@ a.spop-link-btn { text-decoration: none; }
   /* 40 px targets from padding: the name's line, its actions and the cadence under it keep their place */
   .sysop-now-acts { --act-y: 12px; --act-x: 8px; gap: 16px; }
   .sysop-now-toggle { padding: 12px 0; margin: -12px 0; }
+  .sysop-now-menu-btn { min-width: 40px; }
   .sysop-now-menu-item { min-height: 40px; }
   .sysop-now-menu { top: 40px; }
 }
