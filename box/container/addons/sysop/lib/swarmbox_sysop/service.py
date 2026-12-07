@@ -910,6 +910,8 @@ class Service:
         if res.summary:
             goal.summary = res.summary
         goal.brain.update({"exit": res.exit_code, "turns": res.turns, "cost": res.cost})
+        if getattr(res, "after_done", 0):
+            goal.brain["after_done"] = res.after_done      # characters written after `done` and dropped (diagnosis)
         if res.session_id:
             goal.brain["session_id"] = res.session_id
         goal.pending = None
