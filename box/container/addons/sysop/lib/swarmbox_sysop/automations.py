@@ -564,6 +564,41 @@ def frame(x, reason, now):
     return head + "\n" + x["prompt"]
 
 
+# why_code(why) -> the reason an automation ended, paused or was skipped, as a code the Studio and the app word in their own language
+# (the `why` text stays English, for the brain and the CLI): the reasons are the ones end(), set_state() and the service write
+WHY_CODES = (
+    (r"expired$", "expired"),
+    (r"done: it ran once$", "ran_once"),
+    (r"done: \d+ runs?$", "max_runs"),
+    (r"no next time$", "no_next"),
+    (r"its time has passed$", "time_passed"),
+    (r"cancelled by the user$", "cancelled_user"),
+    (r"cancelled by the sysop\b", "cancelled_sysop"),
+    (r"cancelled by ", "cancelled"),
+    (r"brain: not logged in$", "brain_login"),
+    (r"brain: out of quota$", "brain_quota"),
+    (r"the brain works again$", "brain_back"),
+    (r"its last goal still runs$", "still_running"),
+    (r"the queue is full$", "queue_full"),
+)
+
+
+def why_code(why):
+    s = str(why or "").strip()
+    for pat, code in WHY_CODES:
+        if re.match(pat, s):
+            return code
+    return ""
+
+
+def event_fields(x):
+    """What an automation's system event carries beside its English text: its name and cadence as data, for the page to word."""
+    return {"name": name_of(x), "of": x.get("kind") or "schedule", "every": float(x.get("every") or 0), "cron": x.get("cron") or "",
+            "at": float(x.get("at") or 0), "runs": int(x.get("runs") or 0), "max_runs": int(x.get("max_runs") or 0),
+            "expires": float(x.get("expires") or 0), "when": x.get("when") or "", "label": x.get("label") or x.get("tab") or "", "match": x.get("text") or "",
+            "why_code": why_code(x.get("why"))}
+
+
 def run_fields(x, reason, now):
     """What the goal of a run carries as data beside its text (the frame): the Studio, the app and the history read these, never the frame."""
     return {"automation_name": name_of(x), "automation_kind": x.get("kind") or "schedule", "run": x.get("runs", 0) + 1,
