@@ -799,6 +799,8 @@ class Service:
             if req is None:
                 return check_slot.stop_current
             target = req.get("goal")
+            # no goal named: the goal that runs now, and only it (the queue keeps its place); "all" also drops the queue and what steers
+            drop_all = target is None and bool(req.get("all"))
             target_sess = req.get("session")
             with self._slots_lock:
                 if target_sess:
@@ -808,15 +810,16 @@ class Service:
                     targets = list(self._slots.values())
             for sl in targets:
                 with sl.cond:
-                    if target is None:
+                    if drop_all:
                         dropped.extend(sl.queue)
                         sl.queue = collections.deque()
-                        dropped.extend(sl.steering)
-                        sl.steering = []
-                    else:
+                    elif target is not None:
                         dropped.extend(g for g in sl.queue if g.id == target)
                         sl.queue = collections.deque(g for g in sl.queue if g.id != target)
                     if sl.current is not None and (target is None or target == sl.current.id):
+                        # what was typed to the goal that runs (steering) ends with it
+                        dropped.extend(sl.steering)
+                        sl.steering = []
                         sl.stop_current = True
                         self.audit.bind(sl.current.id, sl.current.source).append("decision", decision="stop", why="stop request", session=sl.sid)
                     sl.cond.notify_all()

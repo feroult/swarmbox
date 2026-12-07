@@ -1504,8 +1504,10 @@ class Survival(Base):
 
 
 class Stopping(Base):
-    def test_stop_interrupts_the_running_goal_keeps_the_brain_and_drops_the_queue(self):
-        self.script([{"tool": "box_state"}, {"sleep": 60}])
+    def test_stop_interrupts_the_running_goal_keeps_the_brain_and_the_queue(self):
+        """G28: Stop (Esc) ends the goal that runs now; the two queued behind it keep their place and run after it"""
+        hold, release = self.gate()
+        self.script([{"tool": "box_state"}, hold] + DONE)
         # the in-process brain: alive while its process object has not ended (a real process killed for good is
         # test_a_brain_that_ignores_the_interrupt_is_killed_and_the_next_goal_resumes_its_session's subject)
         alive = lambda pid: any(p.pid == pid and p.poll() is None for p in self._fake_procs)  # noqa: E731
@@ -1519,20 +1521,30 @@ class Stopping(Base):
         ipc.request_stop(self.e.paths)
         self.assertEqual(self.wait_state(a)["state"], "stopped")
         self.assertLess(time.time() - t0, 8)
-        for g in (b, c):
-            st = self.state(g)
-            self.assertEqual(st["state"], "stopped")
-            self.assertIn("before it started", st["error"])
         self.assertTrue(alive(brain_pid), "an interrupt ends the turn, not the brain")
         self.assertFalse(os.path.exists(self.e.paths.stop_request), "the request was taken")
         self.assertTrue(os.path.exists(os.path.join(self.e.paths.goals, a, "stopped")))
-        self.assertTrue(_wait_for(lambda: self.status()["current"] is None, 5))
-        self.assertEqual(self.status()["queue"], [])
-        self.script(DONE)
-        self.assertEqual(self.wait_state(self.goal("after"))["state"], "done", "the service goes on")
+        self.assertEqual(self.state(c)["state"], "queued", "the queue keeps its place")
+        release()
+        for g in (b, c):
+            self.assertEqual(self.wait_state(g)["state"], "done")
         with open(self.logf) as f:
             self.assertEqual(json.load(f)["pid"], brain_pid, "the same brain takes the next goal")
         self.assertIn("stop", [e.get("decision") for e in self.events("decision", a)])
+
+    def test_stop_all_also_drops_the_queue(self):
+        hold, release = self.gate()
+        self.script([hold] + DONE)
+        self.start()
+        a, b = self.goal("a"), self.goal("b")
+        self.wait_state(a, ("running",))
+        _wait_for(lambda: len(self.status()["queue"]) == 1, 5)
+        ipc.request_stop(self.e.paths, all=True)
+        self.assertEqual(self.wait_state(a)["state"], "stopped")
+        st = self.wait_state(b)
+        self.assertEqual(st["state"], "stopped")
+        self.assertIn("before it started", st["error"])
+        self.addCleanup(release)
 
     def test_a_session_the_brain_cannot_resume_is_cleared_and_the_next_goal_starts_a_new_one(self):
         from swarmbox_sysop import history
@@ -2249,7 +2261,7 @@ class StopDuringAdmission(Base):
         def write_goal(goal):
             if armed == ["on"] and threading.current_thread() is not main and goal.state == "queued":
                 armed.append(goal.id)            # once
-                ipc.request_stop(self.e.paths)
+                ipc.request_stop(self.e.paths, all=True)
                 self.assertTrue(polled.wait(10), "the main loop did not look at the stop")
                 # the old code: the stop is taken now, with this goal not yet in the queue (nor given to the running goal)
                 _wait_for(lambda: not os.path.exists(self.e.paths.stop_request), 0.05)

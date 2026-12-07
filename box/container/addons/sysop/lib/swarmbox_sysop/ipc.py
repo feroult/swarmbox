@@ -224,9 +224,12 @@ def damaged_seq(path, pattern):
     return best
 
 
-def request_stop(paths, goal=None, session=None):
-    """The stop key: ask the service to end the running goal (goal=None, session=None: everything; session!=None: only that session)."""
+def request_stop(paths, goal=None, session=None, all=False):
+    """The stop key: ask the service to end the running goal, and only it (goal=None), or GOAL (running or queued); all=True also drops
+    the queue. session!=None: only that session."""
     payload = {"goal": goal, "time": time.time()}
+    if all and goal is None:
+        payload["all"] = True
     if session:
         payload["session"] = str(session)
     write_json(paths.stop_request, payload)
@@ -240,4 +243,4 @@ def take_stop(paths):
         remove(paths.stop_request)
     if isinstance(req, dict):
         return req
-    return {"goal": None} if exists else None
+    return {"goal": None, "all": True} if exists else None
