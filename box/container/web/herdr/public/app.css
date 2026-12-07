@@ -3002,7 +3002,7 @@ button.brand:focus-visible { outline: 1px solid var(--accent); outline-offset: 1
 @media (max-width: 860px), (pointer: coarse) {
   .turn-resend-btn { min-height: var(--ctl-xl); padding: 0 12px; }
   .turn-resend { padding-left: 4px; }
-  .turn-resend-done { line-height: var(--ctl-xl); }
+  .turn-resend-done { padding: 0 12px; line-height: var(--ctl-xl); }
 }
 @keyframes sb-shimmer { from { background-position: 100% 0; } to { background-position: -150% 0; } }
 /* your voice while it is transcribed (or a note in its place): a bubble of yours at the end of the conversation */
