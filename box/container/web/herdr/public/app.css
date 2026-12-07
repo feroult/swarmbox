@@ -7029,6 +7029,9 @@ a.spop-link-btn { text-decoration: none; }
 .run-fail-text { min-width: 0; overflow-wrap: anywhere; }
 .run-fail-dot { display: inline-block; flex: 0 0 auto; width: 6px; height: 6px; border-radius: 50%; background: var(--error); }
 .run-fail > .run-fail-dot { position: absolute; left: -17px; top: calc(2px + 0.7em - 3px); }
+/* a run a restart cut short (G80) did not fail in its work: its mark is a dim ring, not the --error dot; its words are the line's dim text,
+   at the news text's edge, with no reply block */
+.run-fail.is-cut .run-fail-dot { box-sizing: border-box; border: 1px solid var(--text-dim); background: transparent; }
 .run-list li.is-failed .run-sum { display: flex; flex-direction: column; gap: 2px; }
 .run-raw { color: var(--text-dim); font-family: var(--mono); overflow-wrap: anywhere; }
 .run-earlier { margin-left: -8px; padding: 2px 8px; border: 0; border-radius: var(--r-sm); background: transparent; color: var(--text-dim);

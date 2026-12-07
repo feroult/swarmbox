@@ -841,10 +841,11 @@ const isRepeat = (turn) => Boolean(turn.same_as_prev && !turn.quiet && !notified
 // out of quota, not logged in, overloaded or out of time (brain_*, the breaker's brain_paused_*), a turn that did not finish (incomplete),
 // a full queue, a stopped service, a full disk. Every failure with a code is one of these (service.py ERROR_CODES); a run that failed in
 // its own work has none. Such a run is a dim line of its schedule's row, not a turn of its own
-const isHostFail = (turn) => Boolean(isTimer(turn) && turn.automation && turn.state === 'failed' && turn.error_code);
+// (G80: a run with no schedule to name it, its automation gone, too: a row of its own, keyed by the run)
+const isHostFail = (turn) => Boolean(isTimer(turn) && turn.state === 'failed' && turn.error_code);
 // a run its schedule's row takes: one that goes or waits, one that ended with only its words (quiet, a repeat, news, or a notify), or one
 // that failed for a host or brain reason. A run that failed in its own work, was stopped, asked or waited for an approval has a turn of its own
-const isRowRun = (turn) => Boolean(isTimer(turn) && turn.automation && (isLiveRun(turn) || plainRun(turn) || isHostFail(turn)));
+const isRowRun = (turn) => Boolean(isTimer(turn) && (isHostFail(turn) || (turn.automation && (isLiveRun(turn) || plainRun(turn)))));
 // how many runs a turn stands for: the store sends a long range of quiet (or repeated) runs as its first and last, the last with `folded`
 // (sysop-store.mjs foldRunChains), so counts stay true
 const runCount = (turns) => turns.reduce((n, r) => n + 1 + (Number(r.folded) || 0), 0);
@@ -893,11 +894,12 @@ export function foldRuns(turns) {
   let rows = new Map();
   for (const turn of turns) {
     if (isRowRun(turn)) {
-      const row = rows.get(turn.automation);
+      const key = turn.automation || `\u0000${turn.id}`;
+      const row = rows.get(key);
       if (row) row.runs.push(turn);
       else {
-        const fresh = { row: true, automation: turn.automation, runs: [turn] };
-        rows.set(turn.automation, fresh);
+        const fresh = { row: true, automation: turn.automation || '', runs: [turn] };
+        rows.set(key, fresh);
         out.push(fresh);
       }
       continue;
@@ -1049,6 +1051,8 @@ function failWhy(group) {
 // the words of a failed group's line: "failed: out of quota until 00:20", and the breaker's pause as its last word
 function failWords(group) {
   const paused = group.runs.some((r) => /^brain_paused_/.test(r.error_code || ''));
+  // a run a restart cut short did not fail in anything it did: its line says what happened, "cut short by a restart" (G80)
+  if (group.cause === 'lost') return [failWhy(group)];
   return [t('sysop.run_fail_why', { why: failWhy(group) }), paused ? t('sysop.fail_paused') : ''];
 }
 const namesOf = (runs) => [...new Set(runs.map(runName))].join(', ');
@@ -1064,7 +1068,7 @@ function renderFailLine(group, withNames, brief = false) {
   const li = document.createElement('li');
   li.dataset.gid = group.runs[0].id || '';
   const line = document.createElement('div');
-  line.className = 'run-fail';
+  line.className = group.cause === 'lost' ? 'run-fail is-cut' : 'run-fail';
   const mark = document.createElement('span');
   mark.className = 'run-fail-dot';
   mark.setAttribute('aria-hidden', 'true');
