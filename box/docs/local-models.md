@@ -67,7 +67,8 @@ its address to OpenCode with `LOCAL_LLM_URL` and `LOCAL_LLM_MODEL` ([design.md](
 - **Idle:** after `models.idle` seconds with no request (default 600), `llama-server` stops and the GPU memory is free again. The next
   request loads the model again. **Unload** in Settings › Local models (shown while a model is loaded) or `swarmbox-models stop`
 unloads it now.
-- **The endpoint file:** `/tmp/swarmbox/local-llm.json` holds the URL, the model, its context and the output limit. OpenCode's
+- **The endpoint file:** `/tmp/swarmbox/local-llm.json` holds the URL, the model, its context, the output limit and the engine that
+  serves the model (`engine`: `Basalt` or `llama.cpp`; OpenCode names its provider after it, `Basalt local`). OpenCode's
   `prepare.sh` reads it when `LOCAL_LLM_URL` is not set. Any other program may write the file instead, for example to point at a
   server on the host.
 

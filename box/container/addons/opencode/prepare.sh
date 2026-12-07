@@ -8,8 +8,9 @@
 #   LOCAL_LLM_KEY      API key (default sk-local, a dummy: the provider type wants one)
 #   LOCAL_LLM_CONTEXT  context window in tokens (default 65536)    LOCAL_LLM_OUTPUT  output limit (default 8192)
 #
-# With LOCAL_LLM_URL unset, the endpoint file $run_dir/local-llm.json ({"url", "model", "context", "output"}) gives the same four values
-# when it exists: the local-models addon writes it (docs/local-models.md), and so may any program that serves an OpenAI-compatible API.
+# With LOCAL_LLM_URL unset, the endpoint file $run_dir/local-llm.json ({"url", "model", "context", "output"}, optional "engine") gives the
+# same four values when it exists: the local-models addon writes it (docs/local-models.md), and so may any program that serves an
+# OpenAI-compatible API. Its "engine" ("Basalt", "llama.cpp") names the provider "<engine> local"; without it the name is "Local models".
 #
 # Exit 0, or 1 when something was wrong (a missing model, a bad number, an unreadable MCP file): the file is still written, without the
 # part that failed, and one line on stderr says what. Test-only variables: SWARMBOX_TEST_LIB (folder with dirs.sh), SWARMBOX_TEST_RUN_DIR.
@@ -35,10 +36,10 @@ chmod 600 "$tmp"
 # build_opencode_config: the template with the local provider filled in, or removed when it is off or wrong.
 build_opencode_config() {
     local url=${LOCAL_LLM_URL:-} model=${LOCAL_LLM_MODEL:-} ctx=${LOCAL_LLM_CONTEXT:-65536} outp=${LOCAL_LLM_OUTPUT:-8192}
-    local ep="$run_dir/local-llm.json" vals
+    local ep="$run_dir/local-llm.json" vals engine=
     if [ -z "$url" ] && [ -f "$ep" ]; then
-        if vals=$(jq -er '[.url, .model, (.context // 65536), (.output // 8192)] | map(tostring) | join("\n")' "$ep" 2>/dev/null); then
-            { read -r url; read -r model; read -r ctx; read -r outp; } <<< "$vals"
+        if vals=$(jq -er '[.url, .model, (.context // 65536), (.output // 8192), (.engine // "" | gsub("\n"; " "))] | map(tostring) | join("\n")' "$ep" 2>/dev/null); then
+            { read -r url; read -r model; read -r ctx; read -r outp; read -r engine; } <<< "$vals"
         else
             echo "opencode prepare: $ep is not a usable endpoint file: the local provider is left out" >&2
             rc=1
@@ -61,7 +62,9 @@ build_opencode_config() {
         return
     fi
     jq --arg m "$model" --arg url "$url" --arg key "${LOCAL_LLM_KEY:-sk-local}" --argjson ctx "$ctx" --argjson out "$outp" \
-       '.provider.local.options = {baseURL: $url, apiKey: $key}
+       --arg engine "$engine" \
+       '(if $engine != "" then .provider.local.name = ($engine + " local") else . end)
+        | .provider.local.options = {baseURL: $url, apiKey: $key}
         | .provider.local.models = {($m): {name: $m, limit: {context: $ctx, output: $out}}}
         | .model = ("local/" + $m)' "$template" > "$tmp"
 }

@@ -65,7 +65,7 @@ OpenCode already has a local provider: its `prepare.sh` renders it from `LOCAL_L
 Today those come from the host's environment (`ENV_KEYS`), and the user runs the server.
 
 Proposal: a **well-known file** as the link, the way a topic name links voice and the sysop. `local-models` writes
-`$SB_RUN_DIR/local-llm.json` (`{"url": "http://127.0.0.1:17690/v1", "model": "...", "context": N, "output": N}`) when it is installed, and
+`$SB_RUN_DIR/local-llm.json` (`{"url": "http://127.0.0.1:17690/v1", "model": "...", "context": N, "output": N, "engine": "Basalt"}`) when it is installed, and
 removes it when it is removed. OpenCode's `prepare.sh` uses `LOCAL_LLM_*` when they are set, else that file when it exists, else no local
 provider. Neither names the other: any program can write the file (a script pointing at Ollama on the host), and any agent can read it.
 The proxy writes the file without loading anything, since the port is fixed and the server starts on the first request.

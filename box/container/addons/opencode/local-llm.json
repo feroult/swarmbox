@@ -3,7 +3,7 @@
   "provider": {
     "local": {
       "npm": "@ai-sdk/openai-compatible",
-      "name": "llama.cpp local",
+      "name": "Local models",
       "options": {},
       "models": {}
     }

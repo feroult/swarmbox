@@ -224,6 +224,16 @@ class PrepareRenderTest(unittest.TestCase):
         self.assertIn("not a usable endpoint file", r.stderr)
         self.assertNotIn("provider", self.data())
 
+    def test_the_provider_is_named_after_the_engine_of_the_endpoint_file(self):
+        os.makedirs(self.run_dir)
+        ep = {"url": "http://127.0.0.1:17690/v1", "model": "qwen4-nvfp4", "context": 32768, "output": 8192}
+        write(os.path.join(self.run_dir, "local-llm.json"), json.dumps(dict(ep, engine="Basalt")))
+        self.assertEqual(self.prepare().returncode, 0)
+        self.assertEqual(self.data()["provider"]["local"]["name"], "Basalt local")
+        write(os.path.join(self.run_dir, "local-llm.json"), json.dumps(ep))
+        self.assertEqual(self.prepare().returncode, 0)
+        self.assertEqual(self.data()["provider"]["local"]["name"], "Local models")
+
     def test_the_file_is_private_with_the_mcp_mirror_too_whatever_the_umask(self):
         # the configuration can hold LOCAL_LLM_KEY: the file that is moved into place (the mirror step writes a second one) is mode 600
         write(self.src, json.dumps({"mcpServers": {"srv": {"command": "x"}}}))

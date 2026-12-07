@@ -282,7 +282,12 @@ class Backend:
 def endpoint(cfg, port, backend):
     """What the endpoint file says (docs/local-models.md): any agent that speaks the OpenAI API can read it."""
     name = backend.model()
-    return {"url": "http://127.0.0.1:%d/v1" % port, "model": name, "context": backend.context(name), "output": catalogue.OUTPUT}
+    out = {"url": "http://127.0.0.1:%d/v1" % port, "model": name, "context": backend.context(name), "output": catalogue.OUTPUT}
+    try:   # the engine that serves the model, by name ("Basalt", "llama.cpp"): OpenCode shows it next to the model
+        out["engine"] = backends.for_model(catalogue.MODELS.get(name)).label
+    except backends.UnknownBackend:
+        pass
+    return out
 
 
 def write_endpoint(path, data):
