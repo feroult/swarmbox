@@ -188,6 +188,48 @@ abstract class AppLocalizations {
   /// **'Sysop'**
   String get turnSysop;
 
+  /// Which run of a schedule or trigger a timer run is, on its line in the conversation (shop-api build watch · run 4 · 10:00).
+  ///
+  /// In en, this message translates to:
+  /// **'run {run}'**
+  String timerRunNumber(int run);
+
+  /// The end of a timer run's line when it ended with nothing new.
+  ///
+  /// In en, this message translates to:
+  /// **'nothing new'**
+  String get timerRunNothingNew;
+
+  /// Consecutive timer runs that found nothing, folded into one line of the conversation.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{1 run, nothing new} other{{count} runs, nothing new}}'**
+  String quietRuns(int count);
+
+  /// When the newest of the folded quiet runs started (last 10:40).
+  ///
+  /// In en, this message translates to:
+  /// **'last {time}'**
+  String quietRunsLast(String time);
+
+  /// What a tap on the folded quiet runs does, for a screen reader.
+  ///
+  /// In en, this message translates to:
+  /// **'show the runs'**
+  String get quietRunsShow;
+
+  /// What a tap on a timer run's line does, for a screen reader: it opens the run's prompt.
+  ///
+  /// In en, this message translates to:
+  /// **'see what it was asked'**
+  String get timerRunOpen;
+
+  /// The head of a timer run's prompt, in the sheet a tap on its line opens.
+  ///
+  /// In en, this message translates to:
+  /// **'What it was asked'**
+  String get timerRunPrompt;
+
   /// An action of the sysop held for Allow, in a tab.
   ///
   /// In en, this message translates to:

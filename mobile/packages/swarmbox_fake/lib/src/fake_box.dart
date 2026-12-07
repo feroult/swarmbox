@@ -47,9 +47,9 @@ class FakeBox {
     return FakeBox(
       snapshot: snapshot.copyWith(agents: [for (final a in snapshot.agents) _designSummary(a)]),
       // The demo box sums up its tabs (sysop-first-design), serves briefings, the reads of 1.9, the writes of 1.10 and
-      // the box settings of 1.12 and the live terminal of 1.13; it shows the Studio's default theme family (1.12).
+      // the box settings of 1.12 and the live terminal of 1.13 (and 1.15's timer-run fields, which need no capability); it shows the Studio's default theme family (1.12).
       meta: meta.copyWith(
-        apiVersion: '1.14',
+        apiVersion: '1.15',
         theme: BoxTheme.catppuccin,
         capabilities: {
           ...meta.capabilities,
@@ -285,6 +285,64 @@ class FakeBox {
     final frame = AgentPulseFrame(agentId: agentId, kind: kind, label: label, progress: progress);
     _pulses.add(frame);
     return frame;
+  }
+
+  /// A finished run of the sysop's timer (1.15): the goal a schedule (or a trigger) started, its text framed as the box
+  /// frames it, ended [quiet] (nothing new) or not, with [reply]. For the tests and `?demo=timers`.
+  Goal addTimerRun({
+    required String automationId,
+    required String name,
+    required int run,
+    required String prompt,
+    required DateTime at,
+    String? reply,
+    bool quiet = false,
+    GoalSource source = GoalSource.schedule,
+  }) {
+    final goal = Goal(
+      goalId: 'g_run${++_ids}',
+      text:
+          '[automation $automationId (every 10 min, run $run, until ${at.add(const Duration(hours: 8)).toIso8601String()})]\n$prompt',
+      source: source,
+      automationId: automationId,
+      automationName: name,
+      automationRun: run,
+      quiet: false,
+      state: GoalState.queued,
+      createdAt: at,
+    );
+    final subject = EventSubject(goalId: goal.goalId);
+    emit(
+      EventData.goalCreated(goal),
+      subject: subject,
+      origin: const EventOrigin(source: OriginSource.sysop),
+    );
+    emit(
+      EventData.goalEnded(GoalEnded(goalId: goal.goalId, state: GoalState.done, reply: reply, quiet: quiet)),
+      subject: subject,
+      origin: const EventOrigin(source: OriginSource.sysop),
+    );
+    return goal;
+  }
+
+  /// A schedule's morning beside the design's goal (`?demo=timers`): five quiet runs of a build watch, ten minutes
+  /// apart, then one that found something.
+  void addTimerRunGallery() {
+    const prompt = 'Check the shop-api build and tell me only if it broke';
+    final first = _clock().subtract(const Duration(minutes: 63));
+    for (var run = 1; run <= 6; run++) {
+      addTimerRun(
+        automationId: 'a2',
+        name: 'shop-api build watch',
+        run: run,
+        prompt: prompt,
+        at: first.add(Duration(minutes: 10 * (run - 1))),
+        quiet: run < 6,
+        reply: run < 6
+            ? 'Still green: 142 of 142.'
+            : 'The build broke: 3 tests fail in auth/retry_test.py since 7f3c2e1.',
+      );
+    }
   }
 
   /// One tab in each state a card can show, and a waiting worktree in each state of its work, beside the design's

@@ -1,0 +1,23 @@
+[
+  ["size", 390, 844], ["platform", "ios"], ["theme", "mocha"],
+  ["nav", "?demo=timers#/sysop"], ["screen", "sysop-chat"], ["route", "/sysop"],
+  ["swipe", 195, 300, 195, 700],
+  ["expect", "#sysop-chat.quiet-runs"],
+  ["shot", "phone-mocha-ios-runs"],
+  ["click", "#sysop-chat.quiet-runs"], ["expect", "#sysop-chat.run-line"],
+  ["shot", "phone-mocha-ios-runs-unfolded"],
+  ["click", "#sysop-chat.quiet-runs"],
+  ["click", "#sysop-chat.run-line"], ["expect", "What it was asked"],
+  ["shot", "phone-mocha-ios-run-sheet"],
+  ["size", 360, 780], ["platform", "android"], ["theme", "latte"],
+  ["nav", "?demo=timers#/sysop"], ["screen", "sysop-chat"], ["route", "/sysop"],
+  ["swipe", 180, 280, 180, 650],
+  ["expect", "#sysop-chat.quiet-runs"],
+  ["shot", "phone360-latte-android-runs"],
+  ["click", "#sysop-chat.run-line"], ["expect", "What it was asked"],
+  ["shot", "phone360-latte-android-run-sheet"],
+  ["nav", "?demo=timers&lang=pt#/sysop"], ["screen", "sysop-chat"], ["route", "/sysop"],
+  ["swipe", 180, 280, 180, 650],
+  ["expect", "#sysop-chat.quiet-runs"],
+  ["shot", "phone360-latte-android-runs-pt"]
+]

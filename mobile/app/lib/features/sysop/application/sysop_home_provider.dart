@@ -147,12 +147,19 @@ final briefingCatchUpProvider = Provider<BriefingCatchUp?>((ref) {
   return details.isEmpty ? null : BriefingCatchUp(headline: b.headline, details: details);
 });
 
+/// The first line the box puts on a timer run's goal (sysop automations.frame).
+final _frame = RegExp(r'^\[automation [^\n]*\]\n');
+
 Turn _turn(wire.Goal g, wire.Snapshot s, Map<String, AgentCard> cards) {
   final approval = s.pending.approvals.where((a) => a.goalId == g.goalId).firstOrNull;
   final question = s.pending.questions.where((q) => q.goalId == g.goalId).firstOrNull;
   return Turn(
     goalId: g.goalId,
-    text: g.text,
+    // A timer run's text starts with the box's frame (`[automation a2 (every 10 min, run 4, …)]`): the prompt is under it.
+    text: g.automationId == null ? g.text : g.text.replaceFirst(_frame, ''),
+    automationName: g.automationName,
+    automationRun: g.automationRun,
+    quiet: g.quiet ?? false,
     origin: switch (g.source) {
       wire.GoalSource.voice || wire.GoalSource.appVoice => GoalOrigin.voice,
       wire.GoalSource.app || wire.GoalSource.appExplain => GoalOrigin.typed,

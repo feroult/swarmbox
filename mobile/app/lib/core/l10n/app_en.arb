@@ -116,6 +116,52 @@
   "@turnSysop": {
     "description": "The head of the sysop's turn in the conversation."
   },
+  "timerRunNumber": "run {run}",
+  "@timerRunNumber": {
+    "description": "Which run of a schedule or trigger a timer run is, on its line in the conversation (shop-api build watch · run 4 · 10:00).",
+    "placeholders": {
+      "run": {
+        "type": "int",
+        "example": "4"
+      }
+    }
+  },
+  "timerRunNothingNew": "nothing new",
+  "@timerRunNothingNew": {
+    "description": "The end of a timer run's line when it ended with nothing new."
+  },
+  "quietRuns": "{count, plural, =1{1 run, nothing new} other{{count} runs, nothing new}}",
+  "@quietRuns": {
+    "description": "Consecutive timer runs that found nothing, folded into one line of the conversation.",
+    "placeholders": {
+      "count": {
+        "type": "int",
+        "example": "5"
+      }
+    }
+  },
+  "quietRunsLast": "last {time}",
+  "@quietRunsLast": {
+    "description": "When the newest of the folded quiet runs started (last 10:40).",
+    "placeholders": {
+      "time": {
+        "type": "String",
+        "example": "10:40"
+      }
+    }
+  },
+  "quietRunsShow": "show the runs",
+  "@quietRunsShow": {
+    "description": "What a tap on the folded quiet runs does, for a screen reader."
+  },
+  "timerRunOpen": "see what it was asked",
+  "@timerRunOpen": {
+    "description": "What a tap on a timer run's line does, for a screen reader: it opens the run's prompt."
+  },
+  "timerRunPrompt": "What it was asked",
+  "@timerRunPrompt": {
+    "description": "The head of a timer run's prompt, in the sheet a tap on its line opens."
+  },
   "heldAllowIn": "Allow in {agent}?",
   "@heldAllowIn": {
     "description": "An action of the sysop held for Allow, in a tab.",

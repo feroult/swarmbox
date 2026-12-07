@@ -84,6 +84,7 @@ void main() {
                 language: () => ref.read(shownLanguageProvider),
               );
               if (query['demo'] == 'states') link.box.addStateGallery(); // `?demo=states`: a card in every state
+              if (query['demo'] == 'timers') link.box.addTimerRunGallery(); // `?demo=timers`: a schedule's runs
               return link;
             },
           ),

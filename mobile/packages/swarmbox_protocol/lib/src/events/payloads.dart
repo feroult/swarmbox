@@ -97,6 +97,9 @@ abstract class GoalEnded with _$GoalEnded {
     required String goalId,
     @JsonKey(unknownEnumValue: GoalState.unknown) required GoalState state,
     String? reply,
+
+    /// 1.15: a timer run that ended with nothing new (Goal.quiet); absent on any other goal.
+    @JsonKey(includeIfNull: false) bool? quiet,
   }) = _GoalEnded;
 
   factory GoalEnded.fromJson(Map<String, Object?> json) => _$GoalEndedFromJson(json);

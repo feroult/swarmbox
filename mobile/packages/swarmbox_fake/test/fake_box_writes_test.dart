@@ -7,10 +7,10 @@ import 'package:test/test.dart';
 void main() {
   Matcher refused(String code) => throwsA(isA<FakeBoxRefusal>().having((r) => r.error.code, 'code', code));
 
-  test('design meta advertises api 1.14, the 1.10 writes, the terminal stream and the 1.14 capabilities', () {
+  test('design meta advertises api 1.15, the 1.10 writes, the terminal stream and the 1.14 capabilities', () {
     final box = FakeBox.design();
     addTearDown(box.close);
-    expect(box.meta.apiVersion, '1.14');
+    expect(box.meta.apiVersion, '1.15');
     expect(
       box.meta.capabilities,
       containsAll({...FakeBox.writesOf110, ...FakeBox.streamOf113, ...FakeBox.sysopOf114, ...FakeBox.adminOf114}),
