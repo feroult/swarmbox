@@ -4,8 +4,10 @@ a fake clock and the fake swarmbox-tabs. No model, no multiplexer.
 Run with: python3 -W error tests/fast/test_sysop_automations.py
 """
 import datetime
+import json
 import os
 import sys
+import time
 import unittest
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -65,14 +67,35 @@ class Rules(unittest.TestCase):
         with self.assertRaises(A.AutomationError):
             A.new_schedule(self.d, self.now, "one too many", every="1h")
 
-    def test_an_automation_has_a_short_name_given_or_from_the_first_words_of_its_prompt(self):
+    def test_every_refusal_has_a_code_and_its_fields_for_the_studio_to_word(self):
+        """G45: the Studio words a refusal in the box language from its code; the English text stays the brain's"""
+        import ast
+        tree = ast.parse(open(A.__file__).read())
+        raises = [n.exc for n in ast.walk(tree) if isinstance(n, ast.Raise) and isinstance(n.exc, ast.Call)
+                  and getattr(n.exc.func, "id", "") == "AutomationError"]
+        self.assertGreater(len(raises), 20)
+        bare = [n.lineno for n in raises if len(n.args) < 2 or not isinstance(n.args[1], ast.Constant) or not str(n.args[1].value).isidentifier()]
+        self.assertEqual(bare, [], "each AutomationError names its code")
+        with self.assertRaises(A.AutomationError) as cm:
+            A.new_schedule(self.d, self.now, "say hi", every="10s")
+        self.assertEqual((cm.exception.code, cm.exception.fields, str(cm.exception)), ("every_too_short", {"min": 60}, "every must be at least 60 seconds"))
+
+    def test_the_line_the_brain_reads_says_the_runs_left_of_a_limit(self):
+        """G45: the brain restated a limit from memory ("for up to 4 runs" at run 5): the count it repeats is in the tool's line"""
+        x = A.new_schedule(self.d, self.now, "check", every="1m", max_runs=8, name="Pulse")
+        x["runs"] = 5
+        self.assertIn('"Pulse", every 1 min, 5 runs of 8 (3 left)', A.describe(x))
+        self.assertNotIn("left", A.describe(A.new_schedule(self.d, self.now, "check", every="1m")), "no limit, no count")
+
+    def test_an_automation_has_the_short_name_given_or_its_cadence_never_the_prompt_s_words(self):
         x = A.new_schedule(self.d, self.now, "Look at box_state, check the tabs alpha and beta, be quiet", every="1m")
-        self.assertEqual(x["name"], "Look at box_state")
+        self.assertEqual(x["name"], "Schedule every 1 min")
+        self.assertEqual(A.new_trigger(self.d, self.now, "check t2", "t2", "2:claude", "idle")["name"], "Trigger when 2:claude becomes idle")
         y = A.new_trigger(self.d, self.now, "check t2", "t2", "2:claude", "idle", name=' TEST ["LOOP"] ')
         self.assertEqual(y["name"], "TEST LOOP")
         self.assertIn('"TEST LOOP"', A.describe(y))
         run = A.run_fields(x, "", self.now)
-        self.assertEqual((run["automation_name"], run["run"], run["every"], run["until"]), ("Look at box_state", 1, 60.0, x["expires"]))
+        self.assertEqual((run["automation_name"], run["run"], run["every"], run["until"]), ("Schedule every 1 min", 1, 60.0, x["expires"]))
 
     def test_runs_move_the_next_time_and_what_is_over_ends(self):
         every = A.new_schedule(self.d, self.now, "p", every="10m", max_runs=2)
@@ -117,6 +140,31 @@ class Rules(unittest.TestCase):
             A.set_state(self.d, x["id"], "resume", self.now)
         with self.assertRaises(A.AutomationError):
             A.set_state(self.d, "a99", "cancel", self.now)
+
+    def test_a_cancel_restored_within_ten_minutes_gives_back_the_same_record(self):
+        x = A.new_schedule(self.d, self.now, "p", every="10m")
+        A.ran(x, self.now + 600)
+        A.record_run(self.d, x["id"], {"run": 1, "t": self.now + 600, "state": "done", "quiet": True, "summary": "ok"})
+        before = dict(x)
+        A.set_state(self.d, x["id"], "cancel", self.now + 700, who="the user")
+        self.assertEqual((x["state"], x["cancelled_by"]), ("ended", "user"))
+        A.set_state(self.d, x["id"], "restore", self.now + 760)
+        self.assertEqual({k: v for k, v in x.items() if k != "restored_at"}, before, "its next time is still ahead: the same")
+        p = A.new_schedule(self.d, self.now, "q", every="10m")
+        A.set_state(self.d, p["id"], "pause", self.now)
+        A.set_state(self.d, p["id"], "cancel", self.now + 1200)
+        A.set_state(self.d, p["id"], "restore", self.now + 1260)
+        self.assertEqual(p["state"], "paused", "a paused one comes back paused")
+        self.assertGreater(p["next"], self.now + 1260, "a next time that passed meanwhile moves to the following one")
+
+    def test_a_restore_after_ten_minutes_or_of_what_was_not_cancelled_is_refused_with_why(self):
+        x = A.new_schedule(self.d, self.now, "p", every="10m")
+        with self.assertRaisesRegex(A.AutomationError, "was not cancelled"):
+            A.set_state(self.d, x["id"], "restore", self.now)
+        A.set_state(self.d, x["id"], "cancel", self.now)
+        with self.assertRaisesRegex(A.AutomationError, "more than 10 minutes ago: it can no longer be restored"):
+            A.set_state(self.d, x["id"], "restore", self.now + A.RESTORE_FOR + 1)
+        self.assertEqual(x["state"], "ended")
 
     def test_a_trigger_fires_on_a_change_once_per_cooldown_and_never_at_its_first_look(self):
         t = A.new_trigger(self.d, self.now, "go on", "@2", "1:agent", "blocked", cooldown="60s")
@@ -247,6 +295,22 @@ class Tools(unittest.TestCase):
         kinds = [x.get("action") for x in audit.read(self.pth.audit) if x["event"] == "automation"]
         self.assertEqual(kinds, ["create", "cancel", "refused"])
 
+    def test_every_cancel_writes_one_event_with_who_and_the_runs_and_a_restore_one_too(self):
+        from swarmbox_sysop import actions
+        self.clock.t = time.time()          # actions.automation reads the real clock
+        srv = self.server()
+        for name in ("A", "B", "C"):
+            self.ok(srv, "schedule", action="create", prompt="look", every="10m", name=name)
+        self.ok(srv, "schedule", action="cancel", id="a1")
+        self.assertTrue(actions.automation(self.pth, "a2", "cancel", by="the user").ok)
+        self.assertTrue(actions.automation(self.pth, "a3", "cancel", by="the phone").ok)
+        self.assertTrue(actions.automation(self.pth, "a3", "restore").ok)
+        evs = [x for x in ipc.read_jsonl(os.path.join(self.pth.state, "system_events.jsonl")) if x.get("phase") in ("cancelled", "restored")]
+        self.assertEqual([(x["phase"], x["auto"], x["name"], x["by"], x["runs"]) for x in evs],
+                         [("cancelled", "a1", "A", "sysop", 0), ("cancelled", "a2", "B", "user", 0), ("cancelled", "a3", "C", "phone", 0),
+                          ("restored", "a3", "C", "user", 0)])
+        self.assertEqual([x["why_code"] for x in evs[:3]], ["cancelled_sysop", "cancelled_user", "cancelled_phone"])
+
     def test_a_refused_create_is_an_event_with_its_reason_and_done_recalls_it_until_one_is_created(self):
         srv = self.server()
         self.assertIn("Nothing was created", self.fail(srv, "schedule", action="create", prompt="say hi", every="10s", name="Hi"))
@@ -258,6 +322,21 @@ class Tools(unittest.TestCase):
         self.fail(srv, "schedule", action="create", prompt="say hi", every="10s")
         self.ok(srv, "schedule", action="create", prompt="say hi", every="1m")
         self.assertNotIn("not created", self.ok(srv, "done", summary="ok"))
+
+    def test_a_refused_create_carries_its_code_to_the_step_and_the_event(self):
+        """G45: the step (calls.jsonl, call.end) and the refused event keep the code and its fields; the brain still reads the English"""
+        from swarmbox_sysop import events
+        sent = []
+        srv = self.server()
+        srv.emit = lambda type_, **f: sent.append(dict(f, type=type_))
+        self.assertIn("every must be at least 60 seconds", self.fail(srv, "schedule", action="create", prompt="say hi", every="10s"))
+        call = ipc.read_jsonl(os.path.join(self.gdir, "calls.jsonl"))[-1]
+        ev = ipc.read_jsonl(os.path.join(self.pth.state, "system_events.jsonl"))[-1]
+        end = [x for x in sent if x["type"] == "call.end"][-1]
+        self.assertEqual([(x["code"], x["fields"]) for x in (call, ev, end)], [("every_too_short", {"min": 60})] * 3)
+        self.assertEqual(events.mcp_event(json.dumps(end))[1]["code"], "every_too_short", "the live event reaches the page with it")
+        self.ok(srv, "schedule", action="list")
+        self.assertNotIn("code", ipc.read_jsonl(os.path.join(self.gdir, "calls.jsonl"))[-1], "a step that worked has none")
 
     def test_a_goal_of_an_automation_needs_the_users_approval_to_create_one(self):
         srv = self.server(source="schedule")

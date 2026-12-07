@@ -14,7 +14,8 @@
   swarmbox-sysop status [--json] [-q]          the service and its goals
   swarmbox-sysop stop [GOAL_ID]                the stop key: ends the running goal (and drops the queue), or just GOAL_ID
   swarmbox-sysop automations [--all] [--json]  the schedules and triggers (--all: the ended ones too)
-  swarmbox-sysop automation pause|resume|cancel ID   pause, resume or cancel one of them
+  swarmbox-sysop automation pause|resume|cancel|restore ID [--by phone]   pause, resume or cancel one of them; restore undoes a
+                 cancel within 10 minutes
   swarmbox-sysop notes [list | show NAME | rm NAME]  the sysop's notes (notes.py)
   swarmbox-sysop mcp                           the MCP server of a goal (the brain's MCP config runs this; SWARMBOX_SYSOP_CONTEXT names the goal)
   swarmbox-sysop context [DIR] [--force] [--check]   write the repository digest of the commit of DIR (default: here) now, and print its file
@@ -451,7 +452,7 @@ def cmd_automations(args):
 
 
 def cmd_automation(args):
-    res = actions.automation(paths.Paths(), args.id, args.action, by="the user")
+    res = actions.automation(paths.Paths(), args.id, args.action, by="the phone" if args.by == "phone" else "the user")
     print("swarmbox-sysop: " + res.message, file=sys.stdout if res.ok else sys.stderr)
     return res.rc
 
@@ -631,7 +632,8 @@ def parser():
     au.add_argument("--json", action="store_true", help="print them as JSON")
     au.set_defaults(fn=cmd_automations)
     a1 = sub.add_parser("automation", help="pause, resume or cancel one")
-    a1.add_argument("action", choices=("pause", "resume", "cancel"))
+    a1.add_argument("action", choices=("pause", "resume", "cancel", "restore"))
+    a1.add_argument("--by", choices=("user", "phone"), default="user", help="who asks: the Studio's user (default) or the phone app")
     a1.add_argument("id")
     a1.set_defaults(fn=cmd_automation)
     no = sub.add_parser("notes", help="the sysop's notes: list, show NAME, rm NAME")

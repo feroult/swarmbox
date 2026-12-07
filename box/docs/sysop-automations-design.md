@@ -54,8 +54,9 @@ a prompt), so a model knows how to use them.
 - `expires`: when it ends by itself; default 7 days for a schedule and 1 day for a trigger, at most 30 days. `max_runs`: 0 = until it expires.
 - A trigger fires on a change, never on a state that only goes on: `when=blocked` fires when the tab becomes blocked; `when=text` when the
   text appears on a screen that did not show it at the last look. `cooldown` (default 5 min, at least 30 s) is the least time between two runs.
-- `name`: a short name the user sees instead of the id (at most 40 characters, one line, no brackets or quotes). Without one, the first
-  words of the prompt (its first clause, at most 4 words, no punctuation). An automation made before names had none is named the same way
+- `name`: a short name the user sees instead of the id (at most 40 characters, one line, no brackets or quotes). The tool asks the brain
+  for one; without it, its kind and cadence ("Schedule every 1 min", "Trigger when 2:api becomes idle"), never the prompt's first words,
+  which read as an instruction and not as a title. An automation made before names had none is named the same way
   when it is read. The listing and every line about it (`describe`) quote it: `a3 [active] "Test loop", every 10 min, ...`.
 - At most 20 active automations.
 
@@ -146,6 +147,8 @@ first in the queue. Goals of automations never steer. A goal typed during a sche
 message comes with its goal id (`- goal fb-3: "..."`), a pending one ends a running `wait` early, and the brain answers it with
 `answer(goal, text)` (`answers.jsonl` of the run). Only an answer ends that message's goal `done`, with the answer as its summary (its own
 turn in the chat); one the run took but did not answer runs as a goal of its own, first in the queue, when the run ends.
+A timer run waiting in the queue holds no message back: a message is steered into the running goal unless a goal of the user's waits, and
+a goal that is not an automation's is queued ahead of the queued timer runs, behind the other goals, in order.
 
 ## 7. `read_file`
 

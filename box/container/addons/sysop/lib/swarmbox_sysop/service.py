@@ -681,8 +681,10 @@ class Service:
                 slot = self._get_or_create_slot(sid)
                 with slot.cond:
                     cur = slot.current
+                    # queued timer runs do not hold a typed message back (it goes ahead of them below); a queued message of the user does
                     if (cur is not None and cur.state in ("running", "waiting_approval") and source in INTERACTIVE
-                            and (cur.source in INTERACTIVE or cur.source in AUTO_SOURCES) and not slot.queue):
+                            and (cur.source in INTERACTIVE or cur.source in AUTO_SOURCES)
+                            and all(g.source in AUTO_SOURCES for g in slot.queue)):
                         steer_into = cur.id
                     elif len(slot.queue) >= self.cfg.max_goals:
                         reason = "the queue is full (%d goals wait): this goal was dropped" % self.cfg.max_goals
@@ -717,8 +719,9 @@ class Service:
                 except OSError as e:
                     self.log("goal %s: cannot pass it to the running goal (%s): it waits for its turn" % (gid, e))
                     steer_into = None
-            if not steer_into:
-                slot.queue.append(goal)       # the queue was not full (the check above; only this thread and enqueue_auto, under _admit, add)
+            if not steer_into:                # the queue was not full (the check above; only this thread and enqueue_auto, under _admit, add)
+                # someone waits for this goal and nobody for a timer run: it goes ahead of queued runs, behind the other goals, in order
+                slot.queue.insert(1 + max((i for i, g in enumerate(slot.queue) if g.source not in AUTO_SOURCES), default=-1), goal)
             slot.cond.notify_all()
         self.status()
 
@@ -792,7 +795,8 @@ class Service:
             sess_map = {}
             for sid, slot in slots.items():
                 with slot.cond:
-                    sq = [{"id": g.id, "source": g.source, "text": g.text[:200], "queued": g.created} for g in slot.queue]
+                    sq = [dict({"id": g.id, "source": g.source, "text": g.text[:200], "queued": g.created},
+                               **{k: g.auto[k] for k in ("automation_name", "run") if k in g.auto}) for g in slot.queue]
                     scur = slot.current.id if slot.current else None
                 sess_map[sid] = {
                     "current": scur,
@@ -924,7 +928,7 @@ class Service:
             ctx = os.path.join(gdir, "context.json")
             ipc.write_json(ctx, {"goal": goal.id, "source": goal.source, "session": sid, "scope": eff_scope, "goal_dir": gdir, "audit": self.paths.audit,
                                  "autonomy": eff_cfg.autonomy, "countdown": eff_cfg.countdown, "approval_timeout": eff_cfg.approval_timeout,
-                                 "max_steps": eff_cfg.max_steps, "deadline": deadline})
+                                 "max_steps": eff_cfg.max_steps, "deadline": deadline, "automation": goal.automation or ""})
             resident = brain.is_resident(eff_cfg.brain)
             # the MCP server runs here, outside the brain's sandbox; the brain starts only the proxy that reaches its socket. One server
             # per goal, also for a resident brain: its proxy reconnects to the stable socket of the brain at each goal
@@ -1142,7 +1146,7 @@ class Service:
         ids = [x["id"] for x in items]
         append_system_event(os.path.join(self.paths.state, "system_events.jsonl"), "automation", clock=self.clock, phase=phase,
                             auto=", ".join(automod.name_of(x) for x in items[:5]) + (" +%d" % (len(items) - 5) if len(items) > 5 else ""),
-                            text="; ".join(automod.describe(x) for x in items[:5]), why=why, ids=ids)
+                            text="; ".join(automod.describe(x) for x in items[:5]), why=why, why_code=automod.why_code(why), ids=ids)
         self.audit.append("automation", action=phase, ids=ids, why=why)
 
     # ---- steering (docs/sysop-automations-design.md 6)
@@ -1264,7 +1268,7 @@ class Service:
     def auto_event(self, x, phase, **fields):
         from .autoname import append_system_event
         append_system_event(os.path.join(self.paths.state, "system_events.jsonl"), "automation", clock=self.clock, phase=phase, auto=x["id"],
-                            text=automod.describe(x), **fields)
+                            text=automod.describe(x), **dict(automod.event_fields(x), why_code=automod.why_code(fields.get("why", x.get("why"))), **fields))
         self.audit.append("automation", action=phase, id=x["id"], **fields)
 
     def auto_ran(self, x, **fields):

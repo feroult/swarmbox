@@ -5,8 +5,9 @@ import { state, dom, actions, isAgentId } from './state.js';
 import { ICO_BOOK_SVG, ICO_CLOCK_SVG, ICO_BOLT_SVG, ICO_BELL_SVG, ICO_PENCIL_SVG, tabDisplayName, tabAgentKind } from './icons.js';
 import { showTermToast, startInlineRename } from './ui-chrome.js';
 import { AUTOCONTEXT_STALE_MS, CTX_REASONS, fmtAgo, ctxRepoByKey, openContextViewer, openRepoContextPopover, rewriteContext } from './sysop-context.js';
-import { t, errorText, locale } from './i18n.js';
-import { renderMission, resetMission, tickTimes } from './sysop-mission.js';
+import { t, has, errorText, locale } from './i18n.js';
+import { linkTabs } from './sysop-chat.js';
+import { renderMission, resetMission, tickTimes, cadence, autoWhy, automationAction, RESTORE_MS } from './sysop-mission.js';
 
 // A sentence of the catalog with elements in it: "Wrote the context of {repo}" -> ['Wrote the context of ', <repo>]
 function withNodes(text, nodes) {
@@ -157,7 +158,7 @@ export function renderEvents(sysop) {
   // drawn again only when what it shows changes (the times move in place, tickTimes); a call that goes stale moves to Earlier
   const key = JSON.stringify([panel && panel.name, evs, autos.filter((a) => a.state !== 'ended').length, sysNotes, eventsFilter,
     state.sysopContext && state.sysopContext.repos, state.terminals.map((t) => [t.address, tabDisplayName(t)]),
-    eventItems(evs).filter(eventIsNow).length]);
+    eventItems(evs).filter(eventIsNow).length, evs.filter((e) => cancelUndoable(e)).map((e) => e.id)]);
   if (key === lastEventsKey) return;
   lastEventsKey = key;
   // the list stays where you scrolled it
@@ -440,6 +441,34 @@ export function renderAutocontextRow(ev) {
   return row;
 }
 
+// the automation an event is about, by name: the event's own, else the live automation's (an event written before events had names),
+// else the names of a pause or resume of many, else "an automation" (never a bare id such as "a3")
+export function eventAutoName(ev) {
+  if (ev.name) return ev.name;
+  const id = String(ev.auto || '');
+  if (/^a\d+$/.test(id)) {
+    const autos = (state.lastSysopSnap && Array.isArray(state.lastSysopSnap.automations)) ? state.lastSysopSnap.automations : [];
+    const a = autos.find((x) => x.id === id);
+    return a && a.name ? a.name : t('sysop.ev_auto_fallback');
+  }
+  return id || t('sysop.ev_auto_fallback');
+}
+
+// the line under it: why (ended after 3 runs, skipped: its last run was still going), then when it runs; all in the page's language
+export function eventAutoSub(ev, trigger = ev.of === 'trigger') {
+  // a cancel and an end say how many runs it made, and who cancelled it: "5 runs · by you" (G44)
+  const runs = ev.runs > 0 ? t('sysop.ev_auto_runs', { n: ev.runs }) : '';
+  if (ev.phase === 'cancelled') {
+    const by = (/^cancelled_(user|sysop|phone)$/.exec(ev.why_code || '') || [])[1];
+    return [runs, by ? t(`sysop.ev_auto_by_${by}`) : ''].filter(Boolean).join(' · ');
+  }
+  if (ev.phase === 'ended') return [runs, ev.why_code === 'max_runs' ? '' : autoWhy(ev.why_code, ev.runs)].filter(Boolean).join(' · ');
+  const why = autoWhy(ev.why_code, ev.runs);
+  const when = ev.phase === 'ended' ? '' : cadence({ kind: trigger ? 'trigger' : 'schedule', label: ev.label, when: ev.when,
+    text: ev.match, cron: ev.cron, every: ev.every, at: ev.at });
+  return [why, when].filter(Boolean).join(' · ');
+}
+
 // ---- Agents a restart stopped (kind `interrupted`, swarmbox_sysop/agentwatch.py): one sentence, in the chat and in Events, with one
 // action that opens the chat with a request to resume them in the composer; the user reads it and sends it (it never sends)
 const listWords = (words) => (typeof Intl.ListFormat === 'function' ? new Intl.ListFormat(locale(), { type: 'conjunction' }).format(words) : words.join(', '));
@@ -467,6 +496,21 @@ export function resumeButton(ev, className) {
 
 // a notification the Sysop sent you, a schedule / trigger that ran, was skipped or ended, a damaged sysop file set aside, or agents a
 // restart stopped
+// cancelUndoable(ev) -> a cancel the server still restores: under 10 minutes old, and the automation is still the one it cancelled
+export function cancelUndoable(ev, now = Date.now()) {
+  if (!ev || ev.kind !== 'automation' || ev.phase !== 'cancelled' || !/^a\d+$/.test(String(ev.auto || '')) || now - (ev.ts || 0) >= RESTORE_MS) return false;
+  const autos = (state.lastSysopSnap && Array.isArray(state.lastSysopSnap.automations)) ? state.lastSysopSnap.automations : [];
+  const a = autos.find((x) => x.id === ev.auto);
+  return Boolean(a && a.state === 'ended' && Math.abs((a.ended || 0) - (ev.ts || 0)) < 5000);
+}
+
+// refusalWords(code, fields, fallback) -> a refused schedule or trigger in the page's language, from its code (AutomationError.code: every_too_short
+// {min: 60} -> "Schedules run at most once a minute"); an unknown code, or none, leaves the fallback (the English the brain read)
+export function refusalWords(code, fields, fallback = '') {
+  const key = `sysop.refused_${code || ''}`;
+  return code && has(key) ? t(key, fields && typeof fields === 'object' ? fields : {}) : fallback;
+}
+
 export function renderAutomationEventRow(ev) {
   const row = document.createElement('div');
   const evPhase = ev.kind === 'notify' ? `notify-${ev.level || 'info'}` : (ev.kind === 'damaged_file' || ev.kind === 'interrupted') ? 'notify-warn' : ev.phase || 'fired';
@@ -479,11 +523,11 @@ export function renderAutomationEventRow(ev) {
   text.className = 'sysop-sysev-text';
   const sub = document.createElement('span');
   sub.className = 'sysop-sysev-sub';
-  const desc = String(ev.text || '').replace(/^a\d+ \[[a-z]+\] /, '');
   if (ev.kind === 'notify') {
     ico.innerHTML = ICO_BELL_SVG;
-    text.append(ev.text || t('sysop.ev_notify_fallback'));
-    sub.textContent = ev.level === 'urgent' ? t('sysop.ev_notify_urgent') : ev.level === 'warn' ? t('sysop.ev_notify_warn') : t('sysop.ev_notify');
+    // the brain's Markdown inline (code, bold, tab chips) with the chat's renderer; the level is the mark's color, and a word only when urgent
+    text.append(ev.text ? linkTabs(ev.text) : t('sysop.ev_notify_fallback'));
+    sub.textContent = ev.level === 'urgent' ? t('sysop.ev_notify_urgent') : '';
   } else if (ev.kind === 'damaged_file') {
     ico.innerHTML = ICO_BELL_SVG;
     text.append(t('sysop.ev_damaged', { file: ev.file || '?' }));
@@ -496,18 +540,31 @@ export function renderAutomationEventRow(ev) {
     const of = ev.of === 'trigger' ? 'trigger' : 'schedule';
     ico.innerHTML = of === 'trigger' ? ICO_BOLT_SVG : ICO_CLOCK_SVG;
     text.append(ev.auto ? t(`sysop.ev_auto_refused_${of}_named`, { auto: `“${ev.auto}”` }) : t(`sysop.ev_auto_refused_${of}`));
-    sub.textContent = ev.why || '';
+    sub.textContent = refusalWords(ev.code, ev.fields, ev.why || '');
   } else {
-    ico.innerHTML = /^a\d+ \[[a-z]+\] when /.test(String(ev.text || '')) ? ICO_BOLT_SVG : ICO_CLOCK_SVG;
-    const key = { fired: 'sysop.ev_auto_fired', skipped: 'sysop.ev_auto_skipped', ended: 'sysop.ev_auto_ended', paused: 'sysop.ev_auto_paused_by', resumed: 'sysop.ev_auto_resumed_by' }[ev.phase] || 'sysop.ev_auto_other';
-    text.append(t(key, { auto: ev.auto || t('sysop.ev_auto_fallback') }));
-    sub.textContent = ev.phase === 'fired' ? (ev.reason || desc.split(': ')[0]) : (ev.why || desc.split(': ')[0]);
+    // by name, and worded from its fields (automations.event_fields), never the English text the brain reads
+    const trigger = ev.of === 'trigger' || /^a\d+ \[[a-z]+\] when /.test(String(ev.text || ''));
+    ico.innerHTML = trigger ? ICO_BOLT_SVG : ICO_CLOCK_SVG;
+    const key = { fired: 'sysop.ev_auto_fired', skipped: 'sysop.ev_auto_skipped', ended: 'sysop.ev_auto_ended', paused: 'sysop.ev_auto_paused_by', resumed: 'sysop.ev_auto_resumed_by',
+      cancelled: 'sysop.ev_auto_cancelled', restored: 'sysop.ev_auto_restored' }[ev.phase] || 'sysop.ev_auto_other';
+    text.append(t(key, { auto: eventAutoName(ev) }));
+    sub.textContent = eventAutoSub(ev, trigger);
   }
   if (sub.textContent) text.appendChild(sub);
   body.append(ico, text);
   const meta = document.createElement('div');
   meta.className = 'sysop-sysev-meta';
   if (ev.kind === 'interrupted' && Array.isArray(ev.agents) && ev.agents.length) meta.appendChild(resumeButton(ev, 'sysop-sysev-edit'));
+  if (cancelUndoable(ev)) {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.className = 'sysop-sysev-edit';
+    b.textContent = t('sysop.now_undo');
+    b.title = t('sysop.now_undo_title');
+    b.setAttribute('aria-label', `${t('sysop.now_undo')} · ${eventAutoName(ev)}`);
+    b.addEventListener('click', (e) => { e.stopPropagation(); automationAction(ev.auto, 'restore'); });
+    meta.appendChild(b);
+  }
   const ago = fmtAgo(ev.ts);
   if (ago) {
     const tm = document.createElement('span');

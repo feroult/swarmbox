@@ -1,0 +1,1 @@
+- Fixed: a sysop schedule or trigger run no longer types into your own tabs (a clock schedule used to type `date` into your shell every minute). It types only into a tab its prompt names, the tab a trigger watches, or one shell it opened in the background for that automation, which later runs reuse.

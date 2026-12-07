@@ -78,6 +78,7 @@ I.setLocale('pt-BR');
 events.setSysopView('now');
 out.pt = box.querySelectorAll('.sysop-now-sub').map((x) => x.textContent);
 console.log(JSON.stringify(out));
+process.exit(0);   // the undo toast's timer
 """)
         c = got["closed"]
         self.assertEqual(c["expanded"], "false")
@@ -96,6 +97,68 @@ console.log(JSON.stringify(out));
                                         ["/api/sysop/automation", {"id": "a2", "action": "cancel"}]])
         self.assertTrue(got["pt"][0].startswith("a cada 2 min · próxima "), got["pt"])
         self.assertEqual(got["pt"][1], "execução 38 · agora · nada novo")
+
+    def test_cancel_shows_an_undo_toast_and_leaves_the_row_dim_and_undo_calls_restore(self):
+        got = self.run_now(r"""
+const calls = [];
+globalThis.fetch = async (url, o) => { calls.push(JSON.parse(o.body).action); return { ok: true, json: async () => ({}) }; };
+state.terminals = [];
+show(snap([auto]));
+box.querySelectorAll('.sysop-now-btn')[1].click();
+await settle();
+// the snapshot after the cancel: the row stays, dim, with Undo in place of its actions; the toast stays through the redraw
+show(snap([{ ...auto, state: 'ended', why: 'cancelled by the user', ended: now }]));
+const row = box.querySelector('.sysop-now-auto');
+const out = { toast: box.querySelector('.sysop-undo').textContent, focus: document.activeElement.textContent, last: box.lastChild.className,
+  cls: row.className, acts: row.querySelectorAll('.sysop-now-btn').map((b) => b.textContent), count: box.querySelector('.sysop-now-count') };
+box.querySelector('.sysop-undo-btn').click();
+await settle();
+out.calls = calls;
+out.gone = !box.querySelector('.sysop-undo');
+// after 10 s the cancelled row leaves
+now += 11000;
+show(snap([{ ...auto, state: 'ended', why: 'cancelled by the user', ended: now - 11000 }]));
+out.after = box.querySelectorAll('.sysop-now-auto').length;
+console.log(JSON.stringify(out));
+process.exit(0);
+""")
+        self.assertEqual(got["toast"], "Cancelled Test watchUndo")
+        self.assertEqual(got["focus"], "Undo", "the focus moves to the toast's Undo")
+        self.assertEqual(got["last"], "sysop-undo")
+        self.assertIn("is-cancelled", got["cls"])
+        self.assertEqual(got["acts"], ["Undo"])
+        self.assertIsNone(got["count"], "a cancelled row is not counted as running")
+        self.assertEqual(got["calls"], ["cancel", "restore"])
+        self.assertTrue(got["gone"])
+        self.assertEqual(got["after"], 0)
+
+    def test_events_has_one_line_per_cancel_with_runs_and_who_and_undo_for_ten_minutes(self):
+        got = self.run_now(r"""
+state.terminals = [];
+const ev = (phase, extra = {}) => ({ id: 'e' + phase, kind: 'automation', phase, auto: 'a2', name: 'Pulse', runs: 5, ts: now - MIN, ...extra });
+const ended = { ...auto, name: 'Pulse', state: 'ended', why: 'cancelled by the user', ended: now - MIN };
+const evs = [ev('cancelled', { why_code: 'cancelled_user' }), ev('ended', { id: 'e2', why_code: 'max_runs', ts: now - 2 * MIN }),
+  ev('cancelled', { id: 'e3', why_code: 'cancelled_phone', ts: now - 3 * MIN })];
+state.sysopView = 'events';
+events.setSysopView('events');
+events.renderEvents({ ...snap([ended]), events: evs });
+const evBox = document.getElementById('sysop-events');
+const lines = () => evBox.querySelectorAll('.sysop-auto-ev').map((r) => r.querySelector('.sysop-sysev-text').textContent
+  + '|' + r.querySelectorAll('.sysop-sysev-edit').map((b) => b.textContent).join(','));
+const out = { en: lines() };
+I.setLocale('pt-BR');
+events.renderEvents({ ...snap([ended]), events: evs.slice(0, 1) });
+out.pt = lines();
+I.setLocale('en-US');
+now += 10 * MIN;
+events.renderEvents({ ...snap([ended]), events: evs.slice(0, 1) });
+out.later = lines();
+console.log(JSON.stringify(out));
+""")
+        self.assertEqual(sorted(got["en"]), sorted(["Cancelled Pulse5 runs · by you|Undo", "Ended Pulse5 runs|",
+                                                    "Cancelled Pulse5 runs · from the phone|"]), "Undo only on the cancel it restores")
+        self.assertEqual(got["pt"], ["Pulse cancelado5 execuções · por você|Desfazer"])
+        self.assertEqual(got["later"], ["Cancelled Pulse5 runs · by you|"], "after 10 minutes no Undo")
 
     def test_agents_that_need_you_come_first_a_stuck_one_says_for_how_long_and_idle_ones_and_shells_have_no_row(self):
         got = self.run_now(r"""
