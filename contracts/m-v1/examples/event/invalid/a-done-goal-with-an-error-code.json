@@ -1,0 +1,20 @@
+{
+  "v": 1,
+  "seq": "e7:10503",
+  "ts": "2026-11-30T10:04:20Z",
+  "type": "goal.ended",
+  "subject": {
+    "goal_id": "g60"
+  },
+  "data": {
+    "goal_id": "g60",
+    "state": "done",
+    "reply": "The tests pass.",
+    "error_code": "internal"
+  },
+  "origin": {
+    "source": "sysop",
+    "device_id": null,
+    "client_id": null
+  }
+}

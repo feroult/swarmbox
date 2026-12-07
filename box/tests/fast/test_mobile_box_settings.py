@@ -121,7 +121,7 @@ const ok = (r, schema) => { assert.equal(r.status, 200, r.text); out(schema, r.j
 
 try {
   const meta = ok(await req('GET', '/m/v1/meta'), 'meta');
-  assert.equal(meta.api_version, '1.15');
+  assert.equal(meta.api_version, '1.16');
   assert.ok(meta.capabilities.includes('box.settings'));
 
   // ---- the read: what the Studio's files and the box say
