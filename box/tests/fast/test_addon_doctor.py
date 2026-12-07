@@ -172,6 +172,22 @@ class ShimFingerprint(DoctorBase):
         other = self.call(os.path.join(self.ishims, "selfy"), "x", SWARMBOX_TEST_NODE_MAJOR="22")
         self.assertEqual(other.stderr.count("NODE_MAJOR"), 1, other.stderr)
 
+    def test_a_project_node_first_on_path_is_not_a_different_environment(self):
+        self.installed()
+        bins = os.path.join(self.base, "node-bins")
+        for sub, major in (("image", "24"), ("project", "22")):
+            os.makedirs(os.path.join(bins, sub), exist_ok=True)
+            node = os.path.join(bins, sub, "node")
+            with open(node, "w") as f:
+                f.write("#!/bin/sh\necho v%s.1.0\n" % major)
+            os.chmod(node, 0o755)
+        e = self.env(SWARMBOX_TEST_NODE_BIN=os.path.join(bins, "image", "node"))
+        del e["SWARMBOX_TEST_NODE_MAJOR"]
+        e["PATH"] = os.path.join(bins, "project") + ":" + e["PATH"]
+        r = self.call(os.path.join(self.ishims, "demo"), "x", env=e)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertNotIn("NODE_MAJOR", r.stderr)
+
     def test_link_user_warns_per_addon_marks_it_and_the_shim_stays_quiet_until_the_next_entry(self):
         self.installed()
         r = self.addon("link", "--user", SWARMBOX_TEST_NODE_MAJOR="22")
