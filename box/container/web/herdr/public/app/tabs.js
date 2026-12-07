@@ -534,8 +534,10 @@ export function buildMobileSessionRow(t, isAgent) {
     const stuckRow = cs.agent === 'stuck';
     onStatusTick(t, (nt) => {
       st.textContent = stateBadgeText(tState, nt.status);
-      const detail = shortBranch || repoBranch || tabSubtitle(nt) || '';
-      // a stuck row gives the place its own line (the pill never cuts it), shortened in the middle when long
+      // a stuck row gives its folder a line of its own (the pill never cuts it), shortened in the middle when long: where it sits,
+      // not the agent's last words, which say nothing new while it is stuck
+      const cwd = (nt.foreground && nt.foreground.cwd) || nt.cwd || '';
+      const detail = (stuckRow && shortDisplayPath(cwd)) || shortBranch || repoBranch || tabSubtitle(nt) || '';
       const shown = midElidePath(detail, 34);
       meta.textContent = detail ? (stuckRow ? shown : `· ${detail}`) : '';
       meta.title = shown !== detail ? detail : '';
@@ -593,7 +595,9 @@ export function buildMobileSessionRow(t, isAgent) {
   closeBtn.textContent = '✕';
   wireCloseBtn(closeBtn, t, label, 'sheet', row);
 
-  acts.append(moreBtn, closeBtn);
+  // a stuck row keeps one action beside the pill (Ask sysop): close moves into ⋯ with the rest
+  if (cs && cs.agent === 'stuck') acts.append(moreBtn);
+  else acts.append(moreBtn, closeBtn);
   row.append(ico, info, acts);
 
   row.addEventListener('click', (e) => {
@@ -927,11 +931,14 @@ export function renderTabs(force = false) {
       stage.innerHTML = pixelIconHtml(agentKind);
       if (tState === 'working') phase(stage.querySelector('svg'), 900);
       else if (tState === 'blocked') phase(stage.querySelector('svg'), 550);
-      const corner = document.createElement('span');
-      corner.className = 'pixel-corner';
-      corner.setAttribute('aria-hidden', 'true');
-      corner.textContent = AGENT_GLYPH[cs.agent];
-      stage.appendChild(corner);
+      // a stuck card's one warn signal is its pill: no corner glyph beside it
+      if (cs.agent !== 'stuck') {
+        const corner = document.createElement('span');
+        corner.className = 'pixel-corner';
+        corner.setAttribute('aria-hidden', 'true');
+        corner.textContent = AGENT_GLYPH[cs.agent];
+        stage.appendChild(corner);
+      }
 
       const cInfo = document.createElement('div');
       cInfo.className = 'agent-card-info';

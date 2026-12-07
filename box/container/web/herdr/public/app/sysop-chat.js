@@ -391,9 +391,7 @@ export function linkTabs(text) {
           let pos = 0;
           for (const pm of pMatches) {
             if (pm.start > pos) frag.append(seg.v.slice(pos, pm.start));
-            const chip = document.createElement('button');
-            chip.type = 'button';
-            chip.className = 'sysop-file-chip';
+            const chip = fileChip();
             chip.textContent = pm.text;
             chip.title = t('sysop.file_chip_title', { path: pm.text });
             chip.addEventListener('click', (ev) => {
@@ -411,9 +409,7 @@ export function linkTabs(text) {
       }
       frag.append(seg.v);
     } else if (seg.t === 'code' && window.PathLinks && window.PathLinks.extractPathMatches(seg.v).length === 1 && window.PathLinks.extractPathMatches(seg.v)[0].text === seg.v.trim()) {
-      const chip = document.createElement('button');
-      chip.type = 'button';
-      chip.className = 'sysop-file-chip';
+      const chip = fileChip();
       chip.textContent = seg.v;
       chip.title = t('sysop.file_chip_title', { path: seg.v });
       chip.addEventListener('click', (ev) => {
@@ -432,6 +428,15 @@ export function linkTabs(text) {
     }
   }
   return frag;
+}
+
+// A path in a reply: a link (Enter opens it), so it flows inside the sentence; a <button> is always drawn as an inline block, which put
+// a long path on a box of its own
+function fileChip() {
+  const chip = document.createElement('a');
+  chip.href = '#';
+  chip.className = 'sysop-file-chip';
+  return chip;
 }
 
 // Rich Markdown rendering: fenced code blocks, headings, "- item" lists (with agent pixel icons), inline bold/code & clickable tab chips
