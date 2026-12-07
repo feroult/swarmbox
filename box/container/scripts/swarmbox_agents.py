@@ -115,7 +115,7 @@ PLACEHOLDERS = {"NAMER": ("prompt", "system_prompt", "model"),
 # sysop's autocontext, digest.py); {context_dir}: a folder holding it as AGENTS.md (digests/dirs/<commit>); {context_toml}: its text as a TOML
 # basic string. The words are passed only when that file exists
 HOOKS = {"screen": "screen.py", "history": "history.py", "usage": "usage.py", "shell": "shell.sh", "mcp": "mcp.sh", "statusline": "statusline.sh",
-         "terminal": "terminal.mjs", "icon": "icon.svg", "settings": "settings.json"}
+         "terminal": "terminal.mjs", "icon": "icon.svg", "settings": "settings.json", "trust": "trust.sh"}
 HOOK_FUNCS = {"screen.py": ("state",), "history.py": ("messages",), "usage.py": ("sources", "records")}
 
 
@@ -783,7 +783,7 @@ def seed_settings(addon_dir, env=None):
 
 FUNC_NAME_RE = re.compile(r"^[A-Za-z_][A-Za-z0-9_-]*$")
 
-# _sb_agent_run ID CMD PASSTHROUGH PRINT_FLAGS NYOLO YOLO... NENV ENV... NMCP MCP... NCTX CTX... ARGS...: how every generated agent function starts
+# _sb_agent_run ID CMD PASSTHROUGH PRINT_FLAGS NYOLO YOLO... NENV ENV... NMCP MCP... NCTX CTX... NTRUST TRUST... ARGS...: how every generated agent function starts
 # its agent. A first word of PASSTHROUGH (a subcommand that refuses the flags) runs the program untouched; a word of PRINT_FLAGS (a
 # one-shot call, not a session) skips the worktree guard and the context; then the program runs with its auto-approve words and the
 # NAME=value variables of its YOLO_ENV (unless SWARMBOX_YOLO=0; a variable the environment already has, even empty, keeps its value:
@@ -794,7 +794,9 @@ FUNC_NAME_RE = re.compile(r"^[A-Za-z_][A-Za-z0-9_-]*$")
 # --append-system-prompt-file, its system prompt), {context_dir} a folder holding it as AGENTS.md (Antigravity: --add-dir, its rules;
 # digests/dirs/<commit>/), {context_toml} its text as a TOML string (Codex: -c developer_instructions=, a developer message). No file,
 # no words: the agent starts as it would without the sysop. The commit is read after the guard, which may have moved the shell into a
-# new worktree. An addon with a shell.sh of its own calls _sb_context itself (OpenCode).
+# new worktree. TRUST is the agent's agent/trust.sh (none: NTRUST 0): in auto-approve mode it runs with the folder the session starts
+# in, after the guard, so the agent does not ask whether it trusts that folder. An addon with a shell.sh of its own calls _sb_context
+# itself (OpenCode).
 # _sb_context ID: when the digests folder exists (autocontext is on) the session is told to the box on tab.events (swarmbox-bus, source
 # launcher): a commit without a file, or whose file is marked <commit>.wait, first publishes `prepare` and, when somebody received it,
 # waits for the file (_sb_wait: the sysop carries the repository's digest forward at once; the first time in a repository, or when the
@@ -933,8 +935,9 @@ _sb_context_toml() {
 _sb_agent_run() {
     local _sb_id=$1 _sb_cmd=$2 _sb_pass=" $3 " _sb_print=" $4 " _sb_n=$5 _sb_a _sb_guard=1 _sb_v _sb_ok=1 _sb_cdir= _sb_ctoml=
     shift 5
-    local -a _sb_yolo _sb_env _sb_mcp _sb_ctx _sb_ctx_on
+    local -a _sb_yolo _sb_env _sb_mcp _sb_ctx _sb_ctx_on _sb_trust
     _sb_yolo=()
+    _sb_trust=()
     _sb_env=()
     _sb_mcp=()
     _sb_ctx=()
@@ -953,6 +956,9 @@ _sb_agent_run() {
     _sb_n=$1
     shift
     while [ "$_sb_n" -gt 0 ]; do _sb_ctx+=("$1"); shift; _sb_n=$((_sb_n - 1)); done
+    _sb_n=$1
+    shift
+    while [ "$_sb_n" -gt 0 ]; do _sb_trust+=("$1"); shift; _sb_n=$((_sb_n - 1)); done
     if [ -n "${1:-}" ]; then
         case "$_sb_pass" in *" $1 "*) command "$_sb_cmd" "$@"; return ;; esac
     fi
@@ -982,6 +988,9 @@ _sb_agent_run() {
             done
             [ "$_sb_ok" = 1 ] || _sb_ctx_on=()
         fi
+    fi
+    if [ "${SWARMBOX_YOLO:-1}" != 0 ]; then
+        for _sb_a in "${_sb_trust[@]}"; do command bash "$_sb_a" "$PWD" </dev/null >/dev/null 2>&1; done
     fi
     if [ "${SWARMBOX_YOLO:-1}" = 0 ]; then
         command "$_sb_cmd" "${_sb_mcp[@]}" "${_sb_ctx_on[@]}" "$@"
@@ -1018,6 +1027,7 @@ def shell_functions(env=None):
         words += [str(len(env_words))] + [shlex.quote(w) for w in env_words]
         words += [str(len(a["mcp_args"]))] + [_sh_word(w) for w in a["mcp_args"]]
         words += [str(len(a["context_args"]))] + [shlex.quote(w) for w in a["context_args"]]
+        words += ["1", shlex.quote(os.path.join(a["dir"], HOOKS["trust"]))] if a["hooks"]["trust"] else ["0"]
         out.append("%s() {\n    _sb_agent_run %s \"$@\"\n}\n" % (a["cmd"], " ".join(words)))
     if not every:
         return ""

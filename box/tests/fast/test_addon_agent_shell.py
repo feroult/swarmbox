@@ -7,6 +7,7 @@ fake agent program that prints every argument as [arg], in every shell that exis
 through the real bashrc.sh fragment (what `yolo` runs). SWARMBOX_YOLO=0 turns auto-approve off everywhere.
 Run with: python3 -W error tests/fast/test_addon_agent_shell.py   (needs bash; zsh is optional)
 """
+import json
 import os
 import shutil
 import subprocess
@@ -144,6 +145,19 @@ class AntigravityShell(Base):
         for sh in SHELLS:
             with self.subTest(shell=sh):
                 self.assertEqual(self.run_in(sh, "agy", "-p x", yolo="0"), "agy:[-p][x]")
+
+    @unittest.skipUnless(shutil.which("jq"), "needs jq")
+    def test_a_session_trusts_its_folder_in_auto_approve_mode_only(self):
+        """agy asks whether it trusts every new folder (each worktree), even with --dangerously-skip-permissions: agent/trust.sh"""
+        settings = os.path.join(self.d, ".gemini", "antigravity-cli", "settings.json")
+        for sh in SHELLS:
+            with self.subTest(shell=sh):
+                self.run_in(sh, "agy", "-p x", yolo="0")
+                self.assertFalse(os.path.exists(settings))
+                self.run_in(sh, "agy", "")
+                with open(settings, encoding="utf-8") as f:
+                    self.assertIn(self.d, json.load(f)["trustedWorkspaces"])
+                os.remove(settings)
 
 
 class OpencodeShell(Base):

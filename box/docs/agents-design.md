@@ -140,6 +140,7 @@ container/addons/antigravity/
     ├── icon.svg        16x16 pixel icon
     ├── settings.json   defaults seeded into the agent's own settings (shared seeding helper)
     ├── mcp.sh          writes the box MCP list in the agent's format
+    ├── trust.sh        trusts the folder a session starts in, in auto-approve mode, so the agent does not ask (agy)
     ├── statusline.sh   extracts fields from the agent's statusline input; the shared renderer draws them
     ├── screen.py       screen adapter: state / input box / submit check when OSC 7501 is missing
     ├── history.py      the user's last prompts in a folder (for the sysop's tab naming)
@@ -157,6 +158,7 @@ Every capability has a **default in the core**, so an agent declares only what d
 | Launch: YOLO args, MCP args, passthrough subcommands, print-mode flags | `agent.conf`, or `shell.sh` | data / sh | generated shell wrapper, every launch | plain command |
 | Resume: args, fast-failure window, scope (cwd) | `agent.conf` | data | pins, gateway, worktree open | no resume |
 | MCP servers in the agent's format | `mcp.sh` | sh | `serve`, after addon install | agent gets no box MCP |
+| Folder trust: the folder a session starts in is trusted in the agent's own list (auto-approve mode only) | `trust.sh` | sh | generated shell wrapper, every launch (after the worktree guard) | the agent asks, if it does |
 | Default settings | `settings.json` | data | shared seeding helper in `prepare` | none |
 | Statusline | `statusline.sh` | sh | the agent itself | none |
 | Live status source | `agent.conf` (`STATUS=osc7501`) | data | gateway, tabs, sysop | `osc7501` |
