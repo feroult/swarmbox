@@ -813,24 +813,56 @@ function runNumber(turn) {
 }
 const isTimer = (turn) => Boolean(turn && (turn.source === 'schedule' || turn.source === 'trigger'));
 const isLiveRun = (turn) => Boolean(turn && (turn.running || turn.state === 'queued'));
-// a run that ended with only its words: no step that failed, no notify, no ask, no approval (those stand alone, always)
+// a run that ended with only its words, and at most a notify: no step that failed, no ask, no approval (those stand alone, always)
 const plainRun = (turn) => Boolean(turn && turn.state === 'done' && !turn.error_code && !(turn.approvals || []).length
-  && !(turn.actions || []).some((a) => (!a.ok && a.outcome !== 'timeout') || a.fn === 'notify' || a.fn === 'ask'));
+  && !(turn.actions || []).some((a) => (!a.ok && a.outcome !== 'timeout') || a.fn === 'ask'));
+// a run that notified the user, and the words it sent (an ended goal's snapshot may leave a step's `act` out: then its reply says them)
+const notified = (turn) => Boolean(turn && (turn.actions || []).some((a) => a && a.fn === 'notify'));
+const notifyText = (turn) => {
+  const a = (turn.actions || []).filter((x) => x && x.fn === 'notify').pop();
+  return String((a && a.act && a.act.args && a.act.args.text) || '').trim();
+};
 // a run that says again what the run before it said ("pulse ok" every minute: sysop-store.mjs same_as_prev)
-const isRepeat = (turn) => Boolean(turn.same_as_prev && !turn.quiet && plainRun(turn));
-// a run its schedule's row takes: one that goes or waits, or one that ended with only its words (quiet, a repeat, or news). A run that
-// failed, was stopped, notified, asked or waited for an approval has a turn of its own
+const isRepeat = (turn) => Boolean(turn.same_as_prev && !turn.quiet && !notified(turn) && plainRun(turn));
+// a run its schedule's row takes: one that goes or waits, or one that ended with only its words (quiet, a repeat, news, or a notify).
+// A run that failed, was stopped, asked or waited for an approval has a turn of its own
 const isRowRun = (turn) => Boolean(isTimer(turn) && turn.automation && (isLiveRun(turn) || plainRun(turn)));
 // how many runs a turn stands for: the store sends a long range of quiet (or repeated) runs as its first and last, the last with `folded`
 // (sysop-store.mjs foldRunChains), so counts stay true
 const runCount = (turns) => turns.reduce((n, r) => n + 1 + (Number(r.folded) || 0), 0);
-// a run with news: it ended with words that are not the run before's again
-const isNews = (turn) => Boolean(turn && !turn.quiet && !isRepeat(turn) && plainRun(turn));
+// a run with news: it notified the user, or ended with words that are not the run before's again
+const isNews = (turn) => Boolean(turn && plainRun(turn) && !isRepeat(turn) && (notified(turn) || !turn.quiet));
 
-// The turns as the feed draws them. A stretch is what lies between two turns of the user; in a stretch each schedule (and trigger) has
-// one row, at the place of its first run there, and the row takes every later run of it in the stretch: the one that goes is the row's
-// live state, the quiet ones its range, the ones with news its sub-lines. A run with a turn of its own stands at its place, under the row,
-// and the row goes on. The user's turn starts a new stretch, so the schedule's next runs make a new row under it.
+// The run numbers of these runs, as the row says them: "run 4", "runs 1–5", "runs 2–3, 5" (never a range across a run that is not
+// among them), else "6 runs" when a run has no number. A folded run stands for the `folded` runs before it too.
+function runNums(runs) {
+  if (!runs.length) return '';
+  const spans = [];
+  for (const r of runs) {
+    const n = runNumber(r);
+    if (!n) return t('sysop.runs_count', { n: runCount(runs) });
+    spans.push([Math.max(1, n - (Number(r.folded) || 0)), n]);
+  }
+  spans.sort((x, y) => x[0] - y[0]);
+  const merged = [];
+  for (const [a, b] of spans) {
+    const last = merged[merged.length - 1];
+    if (last && a <= last[1] + 1) last[1] = Math.max(last[1], b);
+    else merged.push([a, b]);
+  }
+  if (merged.length === 1) {
+    const [a, b] = merged[0];
+    return a === b ? t('sysop.run_n', { n: a }) : t('sysop.runs_range', { a, b });
+  }
+  const list = merged.map(([a, b]) => (a === b ? String(a) : `${a}\u2013${b}`)).join(', ');
+  return t('sysop.runs_list', { list });
+}
+
+// The turns as the feed draws them, in time order. A stretch is what lies between two turns of the user; in a stretch each schedule (and
+// trigger) has one row segment, at the place of its first run there, and the segment takes the later runs of it: the one that goes is the
+// row's live state, the quiet ones its range, the ones with news (a notify among them) its sub-lines. A run with a turn of its own (it
+// failed, was stopped, asked, or waited for an approval) ends its schedule's segment: it stands under it, and the schedule's next runs
+// open a new segment under that run, so no row counts a run drawn elsewhere or reaches past it. The user's turn ends every segment.
 // A row is { row: true, automation, runs: [...] }; anything else is a turn.
 export function foldRuns(turns) {
   const out = [];
@@ -847,6 +879,7 @@ export function foldRuns(turns) {
       continue;
     }
     if (!isTimer(turn)) rows = new Map();
+    else if (turn.automation) rows.delete(turn.automation);
     out.push(turn);
   }
   return out;
@@ -970,20 +1003,23 @@ function clockSpan(a, b) {
   return day + new Intl.DateTimeFormat(locale(), { hour: '2-digit', minute: '2-digit' }).formatRange(new Date(a), new Date(b));
 }
 // what a run said, as the row reads it: the reply's first line, without its Markdown marks
-const runSaid = (turn) => String(turn.reply || '').split('\n').map((l) => l.replace(/^[#>*\-•\s`]+/, '').replace(/[*_`]/g, '').trim())
+const unmark = (l) => l.replace(/^[#>*\-•\s`]+/, '').replace(/[*`]/g, '').replace(/(^|\W)_+|_+(?=\W|$)/g, '$1').trim();
+const runSaid = (turn) => String(turn.reply || '').split('\n').map(unmark)
   .find(Boolean) || '';
 // the whole reply of a run, one paragraph, without its Markdown marks (a sub-line opened)
-const runWords = (turn) => String(turn.reply || '').split('\n').map((l) => l.replace(/^[#>*\-•\s`]+/, '').replace(/[*_`]/g, '').trim())
+const runWords = (turn) => String(turn.reply || '').split('\n').map(unmark)
   .filter(Boolean).join(' ');
+
+// what a run with news said under its row: what it told the user with notify, else its reply (first line; all of it when opened)
+const newsSaid = (turn) => runSaid(turn) || runSaid({ reply: notifyText(turn) });
+const newsWords = (turn) => runWords(turn) || runWords({ reply: notifyText(turn) });
 
 // The words of a row's line for its ended runs: the range, then what they said. Only one reply, said again and again, reads inline
 // ("pulse ok"); runs with news are counted with the time of the last one ("2 changes, 05:13"); else "no change".
 function rowSummary(done) {
-  const a = runNumber(done[0]);
-  const b = runNumber(done[done.length - 1]);
-  const nums = a && b ? (a === b ? t('sysop.run_n', { n: a }) : t('sysop.runs_range', { a, b })) : t('sysop.runs_count', { n: runCount(done) });
+  const nums = runNums(done);
   const news = done.filter(isNews);
-  if (news.length === 1 && done.some(isRepeat)) return { nums, said: { text: runSaid(news[0]), cls: 'run-said' }, news: [] };
+  if (news.length === 1 && !notified(news[0]) && done.some(isRepeat)) return { nums, said: { text: runSaid(news[0]), cls: 'run-said' }, news: [] };
   if (news.length) {
     const lastNews = news[news.length - 1];
     return { nums, said: { text: t('sysop.runs_changes', { n: news.length }), cls: 'run-said', tail: `, ${fmtClock(lastNews.started)}`,
@@ -1002,8 +1038,8 @@ function renderNewsLine(turn) {
   btn.type = 'button';
   btn.className = `run-sub${open ? ' is-full' : ''}`;
   btn.dataset.focus = key;
-  btn.dataset.short = runSaid(turn);
-  btn.dataset.full = runWords(turn);
+  btn.dataset.short = newsSaid(turn);
+  btn.dataset.full = newsWords(turn);
   btn.setAttribute('aria-expanded', String(open));
   // it reads all it needs from the DOM: a row kept across redraws (morph) keeps the listener of its first drawing
   btn.addEventListener('click', () => toggleNewsLine(btn));
@@ -1013,6 +1049,15 @@ function renderNewsLine(turn) {
   const words = document.createElement('span');
   words.className = 'run-sub-text';
   words.appendChild(linkTabs(open ? btn.dataset.full : btn.dataset.short));
+  if (notified(turn)) {
+    // a run that notified the user: the bell of a notification, in the colour of news that came to them
+    const bell = document.createElement('span');
+    bell.className = 'run-sub-bell';
+    bell.setAttribute('aria-hidden', 'true');
+    bell.innerHTML = ICO_BELL_SVG;
+    btn.classList.add('is-notified');
+    btn.append(bell);
+  }
   btn.append(at, words);
   li.appendChild(btn);
   return li;
@@ -1063,9 +1108,7 @@ export function renderRunRow(row) {
   let words = [runName(first)];
   if (live) {
     // the range takes the run that goes ("runs 1–4"), what the ended runs said stays, and the run's state takes the place of "last"
-    const a = runNumber(row.runs[0]);
-    const b = runNumber(live);
-    words.push(a && b ? (a === b ? t('sysop.run_n', { n: b }) : t('sysop.runs_range', { a, b })) : '');
+    words.push(runNums(row.runs));
     if (sum) words.push(sum.said);
     const lg = live.running ? liveGoals.get(live.id) : null;
     const step = live.running ? (lg ? liveLine(lg, live) : liveActionOf(live)) || t('sysop.live_thinking') : t('sysop.run_queued');
@@ -1080,13 +1123,46 @@ export function renderRunRow(row) {
   const list = document.createElement('ol');
   list.className = 'run-list';
   const key = `group-${first.id}`;
-  const shown = allRuns.has(key) ? done : done.slice(-RUNS_CAP);
-  if (shown.length < done.length) {
+  // each run once: the runs with news drawn as sub-lines under the line are not listed again (the ones behind "+N earlier" are), and a
+  // range never reaches across one of them
+  const news = sum ? sum.news : [];
+  const shownNews = allRuns.has(`news-${first.id}`) ? news : news.slice(-NEWS_CAP);
+  const subIds = new Set(shownNews.map((r) => r.id));
+  const listed = done.filter((r) => !subIds.has(r.id));
+  const shown = allRuns.has(key) ? listed : listed.slice(-RUNS_CAP);
+  // the runs, and the runs that repeat a reply as one range with it ("runs 1–5 · 03:02 – 03:06 · pulse ok")
+  const spans = [];
+  let prev = -2;
+  for (const turn of shown) {
+    const words = runSaid(turn);
+    const at = done.indexOf(turn);
+    const span = at === prev + 1 ? spans[spans.length - 1] : null;
+    prev = at;
+    if (span && !span.runs[0].quiet && !notified(span.runs[0]) && isRepeat(turn)) { span.runs.push(turn); span.words = words; }
+    else if (span && turn.folded && turn.quiet && span.runs.every((r) => r.quiet && !notified(r))) span.runs.push(turn);   // a folded quiet range
+    else spans.push({ words, runs: [turn] });
+  }
+  for (const { words, runs } of spans) {
+    const li = document.createElement('li');
+    const head = document.createElement('span');
+    head.className = 'run-word';
+    const nums = runs.length === 1 && !runNumber(runs[0]) ? '' : runNums(runs);
+    const when = runs.length === 1 ? fmtClock(runs[0].started) : clockSpan(runs[0].started, runs[runs.length - 1].started);
+    head.textContent = [nums, when].filter(Boolean).join(' · ');
+    const said = document.createElement('span');
+    said.className = 'run-sum';
+    said.textContent = (runs.length === 1 && isNews(runs[0]) ? newsWords(runs[0]) : words) || t('sysop.runs_no_change');
+    li.append(head, said);
+    list.appendChild(li);
+  }
+  if (shown.length) detail.appendChild(list);
+  // "Show all N" after the list: the earlier runs come above the ones shown, in time order
+  if (shown.length < listed.length) {
     const more = document.createElement('button');
     more.type = 'button';
     more.className = 'run-more';
     more.dataset.focus = 'run-more';
-    more.textContent = t('sysop.runs_show_all', { n: runCount(done) });
+    more.textContent = t('sysop.runs_show_all', { n: runCount(listed) });
     more.addEventListener('click', () => {
       allRuns.add(key);
       const fresh = rowRuns.get(first.id);
@@ -1099,31 +1175,6 @@ export function renderRunRow(row) {
     });
     detail.appendChild(more);
   }
-  // the runs, and the runs that repeat a reply as one range with it ("runs 1–5 · 03:02 – 03:06 · pulse ok")
-  const spans = [];
-  for (const turn of shown) {
-    const words = runSaid(turn);
-    const span = spans[spans.length - 1];
-    if (span && !span.runs[0].quiet && isRepeat(turn)) { span.runs.push(turn); span.words = words; }
-    else if (span && turn.folded && turn.quiet && span.runs.every((r) => r.quiet)) span.runs.push(turn);   // a folded quiet range
-    else spans.push({ words, runs: [turn] });
-  }
-  for (const { words, runs } of spans) {
-    const li = document.createElement('li');
-    const head = document.createElement('span');
-    head.className = 'run-word';
-    const a = runNumber(runs[0]);
-    const b = runNumber(runs[runs.length - 1]);
-    const nums = runs.length === 1 ? (a ? t('sysop.run_n', { n: a }) : '') : (a && b ? t('sysop.runs_range', { a, b }) : t('sysop.runs_count', { n: runCount(runs) }));
-    const when = runs.length === 1 ? fmtClock(runs[0].started) : clockSpan(runs[0].started, runs[runs.length - 1].started);
-    head.textContent = [nums, when].filter(Boolean).join(' · ');
-    const sum = document.createElement('span');
-    sum.className = 'run-sum';
-    sum.textContent = (runs.length === 1 && isNews(runs[0]) ? runWords(runs[0]) : words) || t('sysop.runs_no_change');
-    li.append(head, sum);
-    list.appendChild(li);
-  }
-  if (shown.length) detail.appendChild(list);
   // what the schedule does over its runs, and its Instructions under them: the same while a run goes and after (the last run's)
   const ofRow = live || row.runs[row.runs.length - 1];
   const about = runAboutEl(ofRow);
@@ -1136,12 +1187,9 @@ export function renderRunRow(row) {
   head.appendChild(line);
   if (live && live.running) head.appendChild(runStopButton(live));
   el.appendChild(head);
-  const news = sum ? sum.news : [];
   if (news.length) {
     const subs = document.createElement('ol');
     subs.className = 'run-subs';
-    const all = allRuns.has(`news-${first.id}`);
-    const shownNews = all ? news : news.slice(-NEWS_CAP);
     if (shownNews.length < news.length) {
       const li = document.createElement('li');
       const more = document.createElement('button');
