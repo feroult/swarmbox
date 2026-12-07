@@ -100,12 +100,13 @@ class Goal:
         self.brain = {}
         self.steer_into = None       # the running goal this one was given to (steering), while it waits for the brain to take it
         self.automation = None       # the automation that started it
+        self.auto = {}               # its run as data (automations.run_fields): name, run number, cadence, expiry
         self._written = None
 
     def as_dict(self):
         return {"id": self.id, "source": self.source, "client_id": self.client_id, "session": self.session, "text": self.text, "state": self.state, "created": self.created,
                 "started": self.started, "ended": self.ended, "say": self.say, "calls": self.calls, "pending": self.pending, "summary": self.summary,
-                "error": self.error, "error_code": self.error_code, "note": self.note, "steps": self.steps, "brain": self.brain, "automation": self.automation}
+                "error": self.error, "error_code": self.error_code, "note": self.note, "steps": self.steps, "brain": self.brain, "automation": self.automation, **self.auto}
 
 
 class SessionSlot:
@@ -786,7 +787,8 @@ class Service:
         goal.state, goal.started = "running", self.clock()
         gdir = self.paths.goal_dir(goal.id)
         events = eventsmod.EventLog(os.path.join(gdir, "events.jsonl"), self.clock, self.log)
-        events.emit("state", state="running", source=goal.source, session=sid, text=goal.text[:4000])
+        events.emit("state", state="running", source=goal.source, session=sid, text=goal.text[:4000],
+                    **({"automation": goal.automation, **goal.auto} if goal.automation else {}))
         host = None
         code = ""                 # the error_code of a failure of the service itself (explain_code)
         try:
@@ -910,6 +912,8 @@ class Service:
         if res.summary:
             goal.summary = res.summary
         goal.brain.update({"exit": res.exit_code, "turns": res.turns, "cost": res.cost})
+        if getattr(res, "after_done", 0):
+            goal.brain["after_done"] = res.after_done      # characters written after `done` and dropped (diagnosis)
         if res.session_id:
             goal.brain["session_id"] = res.session_id
         goal.pending = None
@@ -1045,6 +1049,7 @@ class Service:
         gid = self.new_id("%s-%s-%d" % (x["id"], source[0], int(self.clock())))
         goal = Goal(gid, source, automod.frame(x, reason, self.clock()), self.clock, session=sid)
         goal.automation = x["id"]
+        goal.auto = automod.run_fields(x, reason, self.clock())
         pathsmod.private_dir(self.paths.goal_dir(gid))
         with self._admit:
             with slot.cond:
@@ -1052,7 +1057,7 @@ class Service:
                     return False
             # its files first, then the queue (as accept): the main loop may take it at once, and its `running` must not be overwritten
             aud = self.audit.bind(gid, source)
-            aud.append("goal", text=goal.text, session=sid, automation=x["id"])
+            aud.append("goal", text=goal.text, session=sid, automation=x["id"], automation_name=goal.auto["automation_name"], run=goal.auto["run"])
             self.write_goal(goal)
             aud.append("state", state="queued", session=sid, queue=len(slot.queue) + 1)
             with slot.cond:

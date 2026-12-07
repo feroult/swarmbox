@@ -65,6 +65,15 @@ class Rules(unittest.TestCase):
         with self.assertRaises(A.AutomationError):
             A.new_schedule(self.d, self.now, "one too many", every="1h")
 
+    def test_an_automation_has_a_short_name_given_or_from_the_first_words_of_its_prompt(self):
+        x = A.new_schedule(self.d, self.now, "Look at box_state, check the tabs alpha and beta, be quiet", every="1m")
+        self.assertEqual(x["name"], "Look at box_state")
+        y = A.new_trigger(self.d, self.now, "check t2", "t2", "2:claude", "idle", name=' TEST ["LOOP"] ')
+        self.assertEqual(y["name"], "TEST LOOP")
+        self.assertIn('"TEST LOOP"', A.describe(y))
+        run = A.run_fields(x, "", self.now)
+        self.assertEqual((run["automation_name"], run["run"], run["every"], run["until"]), ("Look at box_state", 1, 60.0, x["expires"]))
+
     def test_runs_move_the_next_time_and_what_is_over_ends(self):
         every = A.new_schedule(self.d, self.now, "p", every="10m", max_runs=2)
         once = A.new_schedule(self.d, self.now, "p", at="in 5m")
@@ -215,9 +224,9 @@ class Tools(unittest.TestCase):
 
     def test_a_schedule_is_created_listed_and_cancelled_in_the_state_of_the_goals_service(self):
         srv = self.server()
-        self.assertIn("ok, created: a1", self.ok(srv, "schedule", action="create", prompt="look at agy", every="10m"))
+        self.assertIn("ok, created: a1", self.ok(srv, "schedule", action="create", prompt="look at agy", every="10m", name="Agy watch"))
         self.assertEqual(A.load(self.pth)["items"][0]["prompt"], "look at agy", "the service's state folder (the one of the goal's audit)")
-        self.assertIn("a1 [active] every 10 min", self.ok(srv, "schedule", action="list"))
+        self.assertIn('a1 [active] "Agy watch", every 10 min', self.ok(srv, "schedule", action="list"))
         self.assertIn("ended", self.ok(srv, "schedule", action="cancel", id="a1"))
         self.assertIn("no schedule is active", self.ok(srv, "schedule", action="list"))
         self.assertIn("exactly one", self.fail(srv, "schedule", action="create", prompt="x"))

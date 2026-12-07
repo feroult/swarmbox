@@ -21,6 +21,8 @@ import sysop_support as ss  # noqa: E402
 
 from swarmbox_sysop import brain, events, history, ipc, landlock, mcpserver  # noqa: E402
 
+PRODUCT_GRACE = brain.GRACE_AFTER_DONE
+
 
 def _read(path):
     try:
@@ -440,6 +442,19 @@ class Resident(_ResidentBench, unittest.TestCase):
         self.assertEqual(res.outcome, "failed")
         self.assertIn("No conversation found", res.error, "the words that make the service clear the session")
         self.assertEqual(res.session_id, "", "never saved again: every next goal would fail on it")
+
+    def test_done_ends_the_turn_at_once_and_what_follows_it_is_dropped(self):
+        with open(os.environ["SWARMBOX_TEST_FAKE_CLAUDE_SCRIPT"], "w") as f:
+            json.dump([{"tool": "done", "args": {"summary": "ok"}}, {"text": "To sum up: all is ok"}, {"sleep": 30}], f)
+        with mock.patch.object(brain, "GRACE_AFTER_DONE", PRODUCT_GRACE):
+            res, gdir = self.goal()
+            ended = time.time()
+        evs = events.read(os.path.join(gdir, "events.jsonl"))
+        done_t = next(e["t"] for e in evs if e["type"] == "done")
+        self.assertEqual((res.outcome, res.summary), ("done", "ok"))
+        self.assertLess(ended - done_t, 1.0, "no wait for the brain to end by itself: interrupted right after done")
+        self.assertFalse([e for e in evs if e["type"] in ("text", "text.delta")], "the text after done never reaches the page")
+        self.assertEqual(res.after_done, len("To sum up: all is ok "), "it is counted for diagnosis")
 
     def test_stop_interrupts_the_turn_and_a_brain_that_ignores_it_is_killed(self):
         with open(os.environ["SWARMBOX_TEST_FAKE_CLAUDE_SCRIPT"], "w") as f:
