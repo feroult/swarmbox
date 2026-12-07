@@ -17,6 +17,7 @@ import shlex
 import shutil
 import subprocess
 import sys
+import time
 
 for _d in (os.path.dirname(os.path.realpath(__file__)), "/usr/local/lib/swarmbox"):
     if os.path.isfile(os.path.join(_d, "swarmbox_agents.py")):
@@ -236,6 +237,48 @@ def _discover_workspace_repos(home):
     return repos
 
 
+# ---- progress of a working agent (docs/sysop.md, box_state) ---------------------------------------------------------------------------
+# An agent that says `working` may be making progress or be stalled. Its last activity is the newest of: its status change (from the stuck
+# detector of `swarmbox-tabs list`, swarmbox_agents.stuck_of), its transcript write, and what the sysop's sentinel saw move (status,
+# transcript, screen, CPU: <SB_RUN_DIR>/sysop/activity.json). It is stalled when the stuck detector flags it (or the sentinel did) and
+# nothing newer moved, unless its own status says it waits on a command it started.
+_WAITS_ON_COMMAND = re.compile(r"\b(?:still running|waiting (?:for|on))\b", re.I)
+
+
+def _sysop_json(env, name):
+    try:
+        with open(os.path.join(env.get("SB_RUN_DIR") or "/tmp/swarmbox", "sysop", name), encoding="utf-8") as f:
+            d = json.load(f)
+        return d if isinstance(d, dict) else {}
+    except (OSError, ValueError):
+        return {}
+
+
+def _ms(v):
+    return int(v) if isinstance(v, (int, float)) and not isinstance(v, bool) and v > 0 else None
+
+
+def agent_progress(t, env, now_ms, threshold_ms, seen_ms=None, sentinel_stalled=False):
+    """{"last_activity_s", "stalled"} for the working agent of tab row `t` (from `swarmbox-tabs list`), or {} when it is not working.
+    `seen_ms`: when the sentinel last saw the tab move (ms) or None; `sentinel_stalled`: the sentinel's own verdict.
+    last_activity_s is left out when no time is known, or when the known times say less than `swarmbox-tabs` does (it computed the
+    status time, which this row does not carry, and found the agent not stuck)."""
+    st = swarmbox_agents.effective_status(t.get("status") if isinstance(t.get("status"), dict) else None, env)
+    if not isinstance(st, dict) or st.get("state") != "working":
+        return {}
+    stuck = t.get("stuck") if isinstance(t.get("stuck"), dict) else None
+    times = [x for x in (_ms(stuck.get("since_ms")) if stuck else None, swarmbox_agents.transcript_mtime_ms(t.get("tab"), env), _ms(seen_ms)) if x]
+    out = {"stalled": False}
+    if times:
+        idle_s = max(0, (int(now_ms) - max(times)) // 1000)
+        if stuck or sentinel_stalled or not threshold_ms or idle_s * 1000 < threshold_ms:
+            out["last_activity_s"] = idle_s
+    waits = bool(_WAITS_ON_COMMAND.search(str(st.get("msg") or "")))
+    silent = "last_activity_s" in out and threshold_ms and out["last_activity_s"] * 1000 >= threshold_ms
+    out["stalled"] = bool(not waits and (sentinel_stalled or (stuck and silent)))
+    return out
+
+
 def build_workspace(env=None, tabs_list=None, pins_list=None, worktrees_list=None):
     """Build the compact workspace state: active, folders (with agents & pending_worktrees), shells, parked, installed_agents."""
     e = os.environ if env is None else env
@@ -276,6 +319,10 @@ def build_workspace(env=None, tabs_list=None, pins_list=None, worktrees_list=Non
             "pending_worktrees": [],
         }
 
+    now_ms = int(time.time() * 1000)
+    threshold_ms = swarmbox_agents.stuck_threshold_ms(e)
+    seen = (_sysop_json(e, "activity.json").get("activity") or {}) if tabs_list else {}
+    sentinel_stalled = (_sysop_json(e, "sentinel.json").get("stalled") or {}) if tabs_list else {}
     active_tab = None
     live_pin_ids = set()
     live_wt_paths = set()
@@ -307,6 +354,8 @@ def build_workspace(env=None, tabs_list=None, pins_list=None, worktrees_list=Non
                 "dir": _short_dir(tab_dir, home),
                 "cmd": str(t.get("cmd") or "bash"),
             }
+            # a shell runs a command when its foreground program is not the shell itself: working, whatever its screen does
+            row["state"] = "idle" if os.path.basename(row["cmd"]).lower() in SHELL_COMMANDS else "working"
             was = _past_names(t, name)
             if was:
                 row["was"] = was
@@ -359,6 +408,9 @@ def build_workspace(env=None, tabs_list=None, pins_list=None, worktrees_list=Non
             agent_row["progress"] = int(st["progress"])
         if st.get("msg"):
             agent_row["msg"] = str(st["msg"])[:120]
+        seen_s = seen.get(tid) if isinstance(seen, dict) else None
+        agent_row.update(agent_progress(t, e, now_ms, threshold_ms, seen_ms=seen_s * 1000 if _ms(seen_s) else None,
+                                        sentinel_stalled=isinstance(sentinel_stalled, dict) and tid in sentinel_stalled))
         if wt and wt.get("branch"):
             agent_row["branch"] = str(wt["branch"])
             wt_id = os.path.basename(str(wt.get("path") or "").rstrip("/")) or str(wt["branch"])
