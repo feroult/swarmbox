@@ -56,9 +56,15 @@ its one run (`at`), or when the tab of a trigger goes away. A trigger fires on a
   automation's record (`tabs` in `automations.json`), and the next runs reuse it: a second `tab open` of the same kind is refused
   (`tab_exists`) and names the one to use. A goal you typed is not limited.
 - **In the Web Studio.** The **Now** view of the Sysop panel (`Alt+M`) has a row per live automation: its name, when it runs in words,
-  its last run ("run 37 · 2m ago · nothing new") and its next one; the row opens to its last 10 runs (the history the Studio reads from
-  `automations.json`) and its prompt, and **Pause** (or **Resume**) and **Cancel** are always on it. Below the agents that need you, are
-  stuck, work or are done, with how long ago they last moved; with nothing of either it says "Nothing running". A run writes no line to
+  its last run ("run 37 · 2m ago · nothing new") and its next one. A last run that failed has a small error mark and its reason, in the
+  page's language when the run has an `error_code`. The row's one action, **Pause** (or **Resume**), is quiet text at the end of its
+  name's line; **Cancel** is in its **⋯** menu. The row opens to its last runs (the last 30 of the history the Studio reads from
+  `automations.json`), the quiet ones in a row and the ones that repeat a reply folded into ranges ("runs 1–5 · pulse ok"), five
+  ranges then **Show all**, and its prompt. An automation that ended stays a day in a dim **Ended** group, with its run count, when it
+  ended and why. Above, the agents that need you (**Answer** opens their tab), are stuck (**Ask sysop** puts a question about them in the
+  composer), failed, work or are done, with how long ago they last moved; where the sidebar already lists the agents, only the ones
+  that need you, failed or are stuck have a row, and the others are a count ("2 agents working · in the sidebar"). With nothing of
+  either it says "Nothing running". A run writes no line to
   the Events (the audit keeps it). The Events tab lists each skip and end, and each one the sysop asked for and did not get ("Schedule refused" with the reason, such as "every must be at least
   60 seconds"); the Automations filter shows only those and the notifications. In the chat, a step that failed opens by itself with its
   reason, any other step opens to the start of its result, and a `wait` whose text never came reads "waited 30 s, text not seen" (neither

@@ -687,30 +687,41 @@ export function readNotes(stateSysop) {
   return out;
 }
 
-// The schedules and triggers of the sysop (automations.py): the live ones, and the ones that ended in the last 6 hours (newest first)
+// The schedules and triggers of the sysop (automations.py): the live ones, and the ones that ended in the last `endedFor` seconds
+// (newest first): 6 hours for the phone app, a day for the Studio's Now view (its Ended group)
 // the outcome of an automation's last run (automations.py record_run), or null: the full history stays in automations.json
 function runEntry(h) {
   if (!h || typeof h !== 'object') return null;
+  const code = String(h.error_code || '');
   return { run: Number(h.run) > 0 ? Math.floor(Number(h.run)) : 0, t: Number(h.t || 0) * 1000, state: String(h.state || ''),
-    quiet: h.quiet === true, summary: String(h.summary || '').slice(0, 200) };
+    quiet: h.quiet === true, summary: String(h.summary || '').slice(0, 200), ...(/^[a-z_]{1,40}$/.test(code) ? { error_code: code } : {}) };
 }
 function lastRun(history) {
   return runEntry(Array.isArray(history) ? history[history.length - 1] : null);
 }
-// the last RUNS_SHOWN runs (oldest first), for the Studio's Now view: a row of it opens to them
-const RUNS_SHOWN = 10;
+// the last RUNS_SHOWN runs (oldest first), for the Studio's Now view: a row of it opens to them, the runs that say what the run before
+// them said (same_as_prev: runReplyKey, as the chat's fold) folded into one range
+const RUNS_SHOWN = 30;
 function recentRuns(history) {
-  return (Array.isArray(history) ? history.slice(-RUNS_SHOWN) : []).map(runEntry).filter(Boolean);
+  const runs = (Array.isArray(history) ? history.slice(-RUNS_SHOWN - 1) : []).map(runEntry).filter(Boolean);
+  for (let i = 1; i < runs.length; i++) {
+    const a = runs[i - 1];
+    const b = runs[i];
+    if (a.state === 'done' && b.state === 'done' && !a.quiet && !b.quiet && runReplyKey(b.summary) && runReplyKey(a.summary) === runReplyKey(b.summary)) {
+      b.same_as_prev = true;
+    }
+  }
+  return runs.slice(-RUNS_SHOWN);
 }
 
-export function readAutomations(stateSysop, nowSec = Date.now() / 1000) {
+export function readAutomations(stateSysop, nowSec = Date.now() / 1000, endedFor = 6 * 3600) {
   const d = readJsonSafe(path.join(stateSysop, 'automations.json'));
   const items = d && Array.isArray(d.items) ? d.items : [];
   const out = [];
   for (const x of items) {
     if (!x || typeof x !== 'object' || !/^a\d{1,6}$/.test(String(x.id || ''))) continue;
     const st = ['active', 'paused', 'ended'].includes(x.state) ? x.state : 'ended';
-    if (st === 'ended' && nowSec - Number(x.ended || 0) > 6 * 3600) continue;
+    if (st === 'ended' && nowSec - Number(x.ended || 0) > endedFor) continue;
     out.push({
       id: String(x.id),
       kind: x.kind === 'trigger' ? 'trigger' : 'schedule',
@@ -1088,7 +1099,7 @@ export function readSysopSnapshot(terminals) {
           deadline: Number(question.deadline || 0),
         }
       : null,
-    automations: up ? readAutomations(stateSysop, nowSec) : [],
+    automations: up ? readAutomations(stateSysop, nowSec, 24 * 3600) : [],
     notes: up ? readNotes(stateSysop) : [],
     turns,
     sessions: sessionViews.map(({ _rawGoal, ...rest }) => rest),

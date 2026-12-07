@@ -303,8 +303,8 @@ def one_line(text, n=HISTORY_SUMMARY):
 
 
 def record_run(d, aid, entry):
-    """Add a run's outcome ({run, goal, t, state, quiet, summary}) to the automation's history, the last HISTORY runs. An automation that is
-    gone (pruned) is left alone."""
+    """Add a run's outcome ({run, goal, t, state, quiet, summary}, and error_code when it failed with one) to the automation's history,
+    the last HISTORY runs. An automation that is gone (pruned) is left alone."""
     for x in d["items"]:
         if x.get("id") == aid:
             x["history"] = (list(x.get("history") or []) + [entry])[-HISTORY:]

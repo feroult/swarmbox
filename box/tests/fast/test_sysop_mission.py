@@ -1,7 +1,8 @@
-"""The Sysop panel's Now view (public/app/sysop-mission.js, G13): what runs, without asking the chat. From a snapshot fixture: a row per
-schedule with its cadence in words, its last run and its next one, opening to its last 10 runs and its prompt, with Pause and Cancel
-always there; a row per agent that needs you, is stuck, works or is done (the ones that need you first); "Nothing running" when there is
-nothing. The store gives the page an automation's name, cadence and last runs (sysop-store.mjs readAutomations). The Events list is not
+"""The Sysop panel's Now view (public/app/sysop-mission.js, G13, G47): what runs, without asking the chat. From a snapshot fixture: a row
+per schedule with its cadence in words, its last run and its next one, opening to its last runs folded into ranges and its prompt, with
+one quiet action (Pause or Resume) and Cancel in its ⋯ menu; a failed last run with its mark and reason; the ended schedules in a dim
+Ended group; a row per agent that needs you (Answer), is stuck (Ask sysop), works or is done (the ones that need you first), only the
+ones that ask for something where the sidebar lists them; "Nothing running" when there is nothing. The store gives the page an automation's name, cadence and last runs (sysop-store.mjs readAutomations). The Events list is not
 drawn again on the clock: its times move in place and it keeps its scroll.
 
 Real programs: the panel's modules and the gateway's store under Node, over the small fake document of test_sysop_labels.py.
@@ -50,7 +51,7 @@ class NowView(unittest.TestCase):
         self.assertEqual(r.returncode, 0, r.stderr)
         return json.loads(r.stdout.strip().splitlines()[-1])
 
-    def test_a_schedule_row_says_when_it_runs_its_last_run_and_the_next_and_opens_to_its_last_ten_runs_and_its_prompt(self):
+    def test_a_schedule_row_says_when_it_runs_its_last_run_and_the_next_and_opens_to_its_runs_as_ranges_and_its_prompt(self):
         got = self.run_now(r"""
 const calls = [];
 globalThis.fetch = async (url, o) => { calls.push([url, JSON.parse(o.body)]); return { ok: true, json: async () => ({}) }; };
@@ -58,7 +59,7 @@ state.terminals = [];
 show(snap([auto]));
 const row = box.querySelector('.sysop-now-auto');
 const closed = { text: row.querySelector('.sysop-now-toggle').textContent + row.querySelector('.sysop-now-meta').textContent, expanded: row.querySelector('.sysop-now-toggle').getAttribute('aria-expanded'),
-  more: Boolean(row.querySelector('.sysop-now-more')), buttons: row.querySelectorAll('.sysop-now-btn').map((b) => b.textContent) };
+  more: Boolean(row.querySelector('.sysop-now-more')), buttons: row.querySelectorAll('button').map((b) => b.textContent).slice(1) };
 row.querySelector('.sysop-now-toggle').click();
 const tog = box.querySelector('.sysop-now-toggle');
 tog.focus();
@@ -70,8 +71,7 @@ const runs = open.querySelectorAll('.sysop-now-run').map((r) => r.textContent);
 const out = { closed, expanded: open.querySelector('.sysop-now-toggle').getAttribute('aria-expanded'), runs,
   failed: open.querySelectorAll('.sysop-now-run.is-failed').length, prompt: open.querySelector('.sysop-now-prompt').textContent,
   focus: document.activeElement.className, head: open.querySelector('.sysop-now-last').textContent };
-open.querySelectorAll('.sysop-now-btn')[0].click();
-open.querySelectorAll('.sysop-now-btn')[1].click();
+open.querySelector('.sysop-now-btn').click();
 await settle();
 out.calls = calls;
 I.setLocale('pt-BR');
@@ -83,18 +83,21 @@ process.exit(0);   // the undo toast's timer
         c = got["closed"]
         self.assertEqual(c["expanded"], "false")
         self.assertFalse(c["more"])
-        self.assertEqual(c["buttons"], ["Pause", "Cancel"])
+        self.assertEqual(c["buttons"], ["Pause", "⋯"], "one quiet action, and Cancel in the ⋯ menu")
         self.assertRegex(c["text"], r"^Test watchevery 2 min · next .+run 37 · 2m ago · tests green, 214 passed$")
         self.assertEqual(got["expanded"], "true")
-        self.assertEqual(len(got["runs"]), 10)
+        # runs 27–38: the quiet ones in a row fold into a range, the run with news and the failed one stand alone
+        self.assertEqual(len(got["runs"]), 5, got["runs"])
         self.assertTrue(got["runs"][0].startswith("run 38") and got["runs"][0].endswith("nothing new"), got["runs"][0])
-        self.assertTrue(got["runs"][-1].startswith("run 29"), got["runs"][-1])
+        self.assertTrue(got["runs"][1].startswith("run 37") and got["runs"][1].endswith("tests green, 214 passed"), got["runs"][1])
+        self.assertTrue(got["runs"][2].startswith("runs 30–36") and got["runs"][2].endswith("nothing new"), got["runs"][2])
+        self.assertTrue(got["runs"][3].startswith("run 29"), got["runs"][3])
+        self.assertTrue(got["runs"][4].startswith("runs 27–28"), got["runs"][4])
         self.assertEqual(got["failed"], 1)
         self.assertEqual(got["prompt"], "Check the tests tab and say one line about it.")
         self.assertEqual(got["focus"], "sysop-now-toggle")
         self.assertEqual(got["head"], "run 38 · now · nothing new")
-        self.assertEqual(got["calls"], [["/api/sysop/automation", {"id": "a2", "action": "pause"}],
-                                        ["/api/sysop/automation", {"id": "a2", "action": "cancel"}]])
+        self.assertEqual(got["calls"], [["/api/sysop/automation", {"id": "a2", "action": "pause"}]])
         self.assertTrue(got["pt"][0].startswith("a cada 2 min · próxima "), got["pt"])
         self.assertEqual(got["pt"][1], "execução 38 · agora · nada novo")
 
@@ -104,24 +107,29 @@ const calls = [];
 globalThis.fetch = async (url, o) => { calls.push(JSON.parse(o.body).action); return { ok: true, json: async () => ({}) }; };
 state.terminals = [];
 show(snap([auto]));
-box.querySelectorAll('.sysop-now-btn')[1].click();
+box.querySelector('.sysop-now-menu-btn').click();
+const item = document.activeElement;
+const menu = { item: item.textContent, role: item.getAttribute('role'), expanded: box.querySelector('.sysop-now-menu-btn').getAttribute('aria-expanded') };
+item.click();
 await settle();
 // the snapshot after the cancel: the row stays, dim, with Undo in place of its actions; the toast stays through the redraw
 show(snap([{ ...auto, state: 'ended', why: 'cancelled by the user', ended: now }]));
 const row = box.querySelector('.sysop-now-auto');
-const out = { toast: box.querySelector('.sysop-undo').textContent, focus: document.activeElement.textContent, last: box.lastChild.className,
+const out = { menu, toast: box.querySelector('.sysop-undo').textContent, focus: document.activeElement.textContent, last: box.lastChild.className,
   cls: row.className, acts: row.querySelectorAll('.sysop-now-btn').map((b) => b.textContent), count: box.querySelector('.sysop-now-count') };
 box.querySelector('.sysop-undo-btn').click();
 await settle();
 out.calls = calls;
 out.gone = !box.querySelector('.sysop-undo');
-// after 10 s the cancelled row leaves
+// after 10 s the cancelled row leaves the live ones for the Ended group
 now += 11000;
 show(snap([{ ...auto, state: 'ended', why: 'cancelled by the user', ended: now - 11000 }]));
-out.after = box.querySelectorAll('.sysop-now-auto').length;
+out.after = box.querySelectorAll('.sysop-now-auto').length - box.querySelectorAll('.sysop-now-ended .sysop-now-auto').length;
 console.log(JSON.stringify(out));
 process.exit(0);
 """)
+        self.assertEqual(got["menu"], {"item": "Cancel schedule", "role": "menuitem", "expanded": "true"},
+                         "Cancel is in the ⋯ menu, which takes the focus")
         self.assertEqual(got["toast"], "Cancelled Test watchUndo")
         self.assertEqual(got["focus"], "Undo", "the focus moves to the toast's Undo")
         self.assertEqual(got["last"], "sysop-undo")
@@ -180,8 +188,8 @@ out.later = box.querySelector('.sysop-now-agent.is-stuck .sysop-now-ago').textCo
 console.log(JSON.stringify(out));
 """)
         self.assertEqual([c.split()[-1] for c in got["classes"]], ["is-blocked", "is-stuck", "is-working", "is-done"])
-        self.assertEqual(got["rows"][0], "!docsneeds you2m ago")
-        self.assertEqual(got["rows"][1], "◷testsstuckNo progress for 12 min")
+        self.assertEqual(got["rows"][0], "!docsneeds you2m agoAnswer")
+        self.assertEqual(got["rows"][1], "◷testsstuckNo progress for 12 minAsk sysop")
         self.assertEqual(got["rows"][2], "⚡apiworking2m ago · refactoring the router")
         self.assertEqual(got["count"], "4")
         self.assertEqual(got["later"], "No progress for 14 min")
@@ -246,12 +254,12 @@ console.log(JSON.stringify({ same, time, top: evBox.querySelector('.sysop-ev-lis
         self.assertEqual(got["link"], "1 schedule or trigger runs: see Now")
         self.assertEqual(got["autoCards"], 0)
 
-    def test_the_store_gives_the_page_an_automation_s_name_cadence_and_its_last_ten_runs(self):
+    def test_the_store_gives_the_page_an_automation_s_name_cadence_and_its_last_thirty_runs(self):
         d = tempfile.mkdtemp()
         self.addCleanup(shutil.rmtree, d, True)
         items = [{"id": "a2", "kind": "schedule", "state": "active", "name": "Test watch", "prompt": "p", "every": 120, "runs": 12,
                   "next": 2e9, "expires": 2e9, "history": [{"run": i, "t": 1.8e9 + i, "state": "done", "quiet": True, "summary": ""}
-                                                            for i in range(1, 13)]},
+                                                            for i in range(1, 41)]},
                  {"id": "a3", "kind": "trigger", "state": "active", "name": "Docs", "prompt": "q", "tab": "t2", "label": "docs",
                   "when": "blocked", "runs": 0}]
         with open(os.path.join(d, "automations.json"), "w") as f:
@@ -262,8 +270,135 @@ console.log(JSON.stringify({ same, time, top: evBox.querySelector('.sysop-ev-lis
         self.assertEqual(r.returncode, 0, r.stderr)
         a2, a3 = json.loads(r.stdout)
         self.assertEqual((a2["name"], a2["every"], len(a2["history"]), a2["history"][0]["run"], a2["history"][-1]["t"]),
-                         ("Test watch", 120, 10, 3, 1.8e12 + 12000))
+                         ("Test watch", 120, 30, 11, 1.8e12 + 40000))
         self.assertEqual((a3["when"], a3["label"], a3["history"]), ("blocked", "docs", []))
+
+    def test_an_open_row_folds_runs_that_repeat_a_reply_into_ranges_and_shows_all_on_request(self):
+        got = self.run_now(r"""
+state.terminals = [];
+// runs 1–5 say "pulse ok" (the store marks 2–5 same_as_prev), 6 says another thing, 7–8 repeat it, 9–20 more ranges
+const say = (run, summary, same) => ({ run, t: now - (30 - run) * MIN, state: 'done', quiet: false, summary, same_as_prev: same });
+const h = [1, 2, 3, 4, 5].map((n) => say(n, 'pulse ok', n > 1)).concat([say(6, 'No change: api still stalled', false), say(7, 'No change: api still stalled', true),
+  say(8, 'No change: api still stalled', true)]);
+for (let n = 9; n <= 20; n++) h.push(n % 2 ? say(n, 'beta idle', false) : { run: n, t: now - (30 - n) * MIN, state: 'done', quiet: true, summary: '' });
+const a = { ...auto, id: 'a5', name: 'Pulse', history: h, last_run: h[h.length - 1] };
+show(snap([a]));
+box.querySelector('.sysop-now-toggle').click();
+const items = () => box.querySelectorAll('.sysop-now-run').map((r) => [r.querySelector('.sysop-now-run-n').textContent, r.querySelector('.sysop-now-run-w').textContent]);
+const first = items();
+const all = box.querySelector('.sysop-now-all');
+const label = all && all.textContent;
+all.click();
+console.log(JSON.stringify({ first, label, every: items() }));
+""")
+        self.assertEqual(len(got["first"]), 5, "a cap of ranges, then Show all")
+        self.assertEqual(got["label"], "Show all 20")
+        self.assertEqual(got["every"][-2:], [["runs 6–8", "No change: api still stalled"], ["runs 1–5", "pulse ok"]])
+        self.assertEqual(len(got["every"]), 14)
+
+    def test_answer_opens_the_agent_that_needs_you_and_ask_sysop_fills_the_composer_only_on_a_tap(self):
+        got = self.run_now(r"""
+const { actions } = await import('./state.js');
+const went = [];
+const asked = [];
+actions.connectPty = (a) => went.push(a);
+actions.askSysop = (text) => asked.push(text);
+state.activeId = 't9';
+state.terminals = [agent('t2', 'docs', { app: 'claude-code', state: 'blocked' }), agent('t3', 'tests', { app: 'claude-code', state: 'working' })];
+state.stuck = { t3: { since_ms: now - 12 * MIN } };
+show(snap([]));
+const before = [went.length, asked.length];
+const btn = (tab) => box.querySelector(`.sysop-now-agent[data-tab="${tab}"] .sysop-now-btn`);
+const labels = [btn('t2').getAttribute('aria-label'), btn('t3').getAttribute('aria-label')];
+btn('t2').click();
+btn('t3').click();
+console.log(JSON.stringify({ before, went, asked, labels }));
+""")
+        self.assertEqual(got["before"], [0, 0], "nothing moves before the tap")
+        self.assertEqual(got["went"], ["t2"])
+        self.assertEqual(len(got["asked"]), 1)
+        self.assertIn("tests", got["asked"][0])
+        self.assertEqual(got["labels"], ["Answer · docs", "Ask sysop · tests"])
+
+    def test_where_the_sidebar_lists_the_agents_now_keeps_the_ones_that_ask_for_something_and_counts_the_rest(self):
+        got = self.run_now(r"""
+const { dom } = await import('./state.js');
+dom.appEl = document.createElement('div');
+state.terminals = [agent('t1', 'api', { app: 'claude-code', state: 'working' }), agent('t2', 'docs', { app: 'claude-code', state: 'blocked' }),
+  agent('t3', 'web', { app: 'claude-code', state: 'working' })];
+dom.appEl.dataset.sidebarOpen = '1';
+show(snap([]));
+const side = { rows: box.querySelectorAll('.sysop-now-agent').map((r) => r.dataset.tab), count: box.querySelector('.sysop-now-working').textContent };
+dom.appEl.dataset.sidebarOpen = '0';
+mission.resetMission();
+show(snap([]));
+console.log(JSON.stringify({ side, closed: box.querySelectorAll('.sysop-now-agent').map((r) => r.dataset.tab), line: Boolean(box.querySelector('.sysop-now-working')) }));
+""")
+        self.assertEqual(got["side"], {"rows": ["t2"], "count": "2 agents working · in the sidebar"})
+        self.assertEqual(got["closed"], ["t2", "t1", "t3"])
+        self.assertFalse(got["line"])
+
+    def test_an_ended_schedule_stays_a_day_in_a_dim_ended_group_with_its_runs_and_why(self):
+        got = self.run_now(r"""
+state.terminals = [];
+const gone = { ...auto, id: 'a7', name: 'Pulse', state: 'ended', runs: 5, ended: now - 3600000, why: 'it ran 5 times' };
+const old = { ...auto, id: 'a8', name: 'Old', state: 'ended', runs: 2, ended: now - 25 * 3600000 };
+const evs = [{ id: 'e1', kind: 'automation', phase: 'ended', auto: 'a7', name: 'Pulse', runs: 5, why_code: 'max_runs', ts: now - 3600000 }];
+show({ ...snap([auto, gone, old]), events: evs });
+const g = box.querySelector('.sysop-now-ended');
+console.log(JSON.stringify({ head: g.querySelector('.sysop-now-section').textContent, names: g.querySelectorAll('.sysop-now-name').map((n) => n.textContent),
+  sub: g.querySelector('.sysop-now-sub').textContent, acts: g.querySelectorAll('button').map((b) => b.className),
+  live: box.querySelector('.sysop-now-group .sysop-now-count').textContent }));
+""")
+        self.assertEqual(got["head"], "Ended1")
+        self.assertEqual(got["names"], ["Pulse"], "older than a day: gone")
+        self.assertRegex(got["sub"], r"^ended .+ · after 5 runs$", "the count once")
+        self.assertEqual(got["acts"], ["sysop-now-toggle"], "an ended schedule has no action")
+        self.assertEqual(got["live"], "1")
+
+    def test_a_schedule_whose_last_run_failed_has_an_error_mark_and_the_reason_in_the_page_language(self):
+        got = self.run_now(r"""
+state.terminals = [];
+const bad = { run: 4, t: now - MIN, state: 'failed', quiet: false, summary: 'the sysop service was stopped', error_code: 'service_stopped' };
+const lost = { run: 5, t: now, state: 'lost', quiet: false, summary: 'cut short by a restart', error_code: 'lost_run' };
+show(snap([{ ...auto, history: [bad], last_run: bad }, { ...auto, id: 'a3', name: 'Two', history: [bad, lost], last_run: lost }]));
+const lines = () => box.querySelectorAll('.sysop-now-last').map((l) => [l.querySelectorAll('.sysop-now-fail').length, l.querySelector('.sysop-now-found').textContent]);
+const en = lines();
+I.setLocale('pt-BR');
+events.setSysopView('now');
+console.log(JSON.stringify({ en, pt: lines() }));
+""")
+        self.assertEqual(got["en"], [[1, "The Sysop service was stopped."], [1, "Cut short by a restart of the Sysop."]])
+        self.assertEqual(got["pt"][0], [1, "O serviço do Sysop foi parado."])
+
+    def test_the_menu_closes_with_escape_and_gives_the_focus_back_to_its_button(self):
+        got = self.run_now(r"""
+state.terminals = [];
+show(snap([auto]));
+box.querySelector('.sysop-now-menu-btn').click();
+const opened = Boolean(box.querySelector('.sysop-now-menu'));
+for (const fn of box.querySelector('.sysop-now-menu').listeners.keydown) fn({ key: 'Escape', preventDefault() {}, stopPropagation() {} });
+console.log(JSON.stringify({ opened, menu: Boolean(box.querySelector('.sysop-now-menu')), focus: document.activeElement.className,
+  expanded: box.querySelector('.sysop-now-menu-btn').getAttribute('aria-expanded') }));
+""")
+        self.assertEqual(got, {"opened": True, "menu": False, "focus": "sysop-now-menu-btn", "expanded": "false"})
+
+    def test_the_store_marks_a_run_that_repeats_the_last_reply_and_keeps_a_failed_run_s_code(self):
+        d = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, d, True)
+        h = [{"run": 1, "t": 1.8e9, "state": "done", "summary": "Pulse ok at 03:06."},
+             {"run": 2, "t": 1.8e9 + 60, "state": "done", "summary": "pulse ok at 03:07"},
+             {"run": 3, "t": 1.8e9 + 120, "state": "done", "summary": "pulse late"},
+             {"run": 4, "t": 1.8e9 + 180, "state": "failed", "summary": "the sysop service was stopped", "error_code": "service_stopped"}]
+        with open(os.path.join(d, "automations.json"), "w") as f:
+            json.dump({"items": [{"id": "a2", "kind": "schedule", "state": "active", "name": "Pulse", "every": 60, "runs": 4, "history": h}]}, f)
+        js = "const { readAutomations } = await import(%s); console.log(JSON.stringify(readAutomations(%s)[0].history));" % (
+            json.dumps("file://" + STORE), json.dumps(d))
+        r = subprocess.run(["node", "--input-type=module", "-e", js], capture_output=True, text=True, timeout=30)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        runs = json.loads(r.stdout)
+        self.assertEqual([bool(x.get("same_as_prev")) for x in runs], [False, True, False, False])
+        self.assertEqual(runs[3].get("error_code"), "service_stopped")
 
 
 if __name__ == "__main__":
