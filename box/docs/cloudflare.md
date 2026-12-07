@@ -43,8 +43,8 @@ app ── https://web.example.com/m/v1/... ──> Access (application for /m/*
 
 - an *Access application* for `<name>.<domain>/m/*` with the Studio's policy and login (the same people, the same
   e-mail code) and **Managed OAuth** on (`oauth_configuration`: dynamic client registration, the app's redirect
-  `dev.swarmbox.app:/oauth/callback`, localhost and loopback; the app stays signed in 14 days, an access token lasts
-  15 minutes). Without a token `/m/*` answers `401` with the sign-in's metadata, not the login page; the app opens the
+  `dev.swarmbox.app:/oauth/callback`, localhost and loopback; the app stays signed in as long as the Studio's
+  `--session`, an access token lasts 15 minutes). Without a token `/m/*` answers `401` with the sign-in's metadata, not the login page; the app opens the
   sign-in in the system browser and sends its token in `cf-access-token`. The Studio itself is unchanged, and the
   app's token opens only `/m/*`;
 - the route accepts that application's token at the origin too (its AUD beside the Studio's in `audTag`);
