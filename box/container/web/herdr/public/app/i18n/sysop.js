@@ -78,7 +78,7 @@ export default {
     goal_redirect_short: 'Redirect or queue…',
     goal_redirect: 'Redirect or queue instruction…',
     // during a schedule or trigger run, what you write is passed to it and answered in your own turn
-    goal_during_run_short: 'Answered during this run…',
+    goal_during_run_short: 'Answered in this run…',
     goal_during_run: 'Ask or direct: answered during this run…',
     stop_run: 'Stop this run',
     stop_run_title: 'Stop this run of {name} (Esc): the schedule goes on',
@@ -521,7 +521,7 @@ export default {
     suggest_git: 'Confira o git status e os testes',
     goal_redirect_short: 'Redirecionar ou enfileirar…',
     goal_redirect: 'Redirecionar ou enfileirar instrução…',
-    goal_during_run_short: 'Resposta durante esta execução…',
+    goal_during_run_short: 'Resposta nesta execução…',
     goal_during_run: 'Pergunte ou peça: a resposta vem durante esta execução…',
     stop_run: 'Parar esta execução',
     stop_run_title: 'Parar esta execução de {name} (Esc): o agendamento continua',
