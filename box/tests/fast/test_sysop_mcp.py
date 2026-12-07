@@ -898,7 +898,7 @@ class TabTools(Rig):
         self.assertEqual([e["tab"] for e in self.events("tab")], ["@2"])
 
     def test_a_goal_the_user_did_not_type_may_not_move_their_view(self):
-        for source in ("schedule", "trigger", "cli"):
+        for source in ("schedule", "trigger", "cli", "agent"):
             self.build(source=source)
             self.assertIn("focus_refused", self.fail("tab", action="focus", tab="@2"), source)
         self.assertEqual(self.tabs.ops, [])
@@ -907,6 +907,12 @@ class TabTools(Rig):
         self.assertIn("in the background", self.ok("tab", action="open", name="api", cwd="/work", agent="claude"))
         self.assertEqual(self.tabs.ops, [("open", {"--name": "api", "--cwd": "/work", "--agent": "claude"})], "no --focus, no focus call")
         self.assertEqual(self.events("decision")[-1]["kind"], "open_tab")
+
+    def test_wake_opens_the_parked_session_in_the_background_and_never_focuses(self):
+        self.srv.tabs.list_pins = lambda: [{"id": "p7", "title": "api", "agent": "claude", "cwd": "/work"}]
+        self.assertIn("in the background", self.ok("tab", action="wake", pin_id="p7"))
+        self.assertEqual([op for op, _ in self.tabs.ops], ["open"], "no focus call")
+        self.assertNotIn("--focus", self.tabs.ops[0][1])
 
     def test_open_tab_waits_for_the_user_under_confirm_all(self):
         self.autonomy = "confirm-all"
