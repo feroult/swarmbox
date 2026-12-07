@@ -15,6 +15,7 @@ import os
 import platform
 import re
 import shutil
+import struct
 import subprocess
 import sys
 import tempfile
@@ -30,6 +31,28 @@ CUDA13_WHEELS = ("nvidia-cuda-runtime", "nvidia-cublas")
 # sent only when it was chosen by hand: else the engine keeps the model's own default
 KV_MAP = {"f16": "fp16", "q8_0": "int8", "q4_0": "nvfp4"}
 MIN_RESERVE_MB = 256   # Basalt refuses a smaller VRAM reserve on WSL2 and Windows
+# The .basalt header (as Basalt's own model_file.py reads it): magic, version, section count, file size, then 128-byte entries named in 64 bytes.
+# A pack reads images when it holds the vision projector; `vision` on a pack without one stops the start ("drop --vision").
+PACK_MAGIC = b"BASALTMF"
+PACK_HEADER = struct.Struct("<8sIIQ40s")
+PACK_ENTRY = struct.Struct("<64sQQ32s16s")
+PACK_HEADER_BYTES = 64 << 10
+VISION_SECTION = "vision/mmproj"
+VISION_MODE = "dynamic"   # the encoder runs inside the engine on the main GPU: no VRAM at rest, and the only mode some models take
+
+
+def pack_sections(path):
+    """The section names of the .basalt file at `path`, or an empty set when it cannot be read or is not one."""
+    try:
+        with open(path, "rb") as f:
+            head = f.read(PACK_HEADER_BYTES)
+        magic, _version, n, _size, _ = PACK_HEADER.unpack_from(head, 0)
+        if magic != PACK_MAGIC or n > (len(head) - PACK_HEADER.size) // PACK_ENTRY.size:
+            return set()
+        return {PACK_ENTRY.unpack_from(head, PACK_HEADER.size + i * PACK_ENTRY.size)[0].rstrip(b"\0").decode("utf-8", "replace")
+                for i in range(n)}
+    except (OSError, struct.error):
+        return set()
 
 
 def _arch():
@@ -240,6 +263,9 @@ class BasaltBackend(EngineBackend):
                 "mtp_layers": [], "layer_mb": [0.0], "expert_mb": [0.0], "embd_mb": 0.0, "rest_mb": 0.0,
                 "state_mb": 0.0, "size": file_size}
 
+    def reads_images(self, path):
+        return VISION_SECTION in pack_sections(path)
+
     def diagnose_stderr(self, text):
         """Basalt checks a model and its settings before it loads and stops with one `[server] error: ...` line (or a
         `basalt crash: error: ...`); that line is the reason. A refused file, layout or value is fatal (no other run of the same
@@ -258,6 +284,8 @@ class BasaltBackend(EngineBackend):
             model_entry["kv"] = KV_MAP[pl["kv"]]
         if pl.get("context"):
             model_entry["max-context"] = int(pl["context"])
+        if pl.get("vision"):
+            model_entry["vision"] = VISION_MODE
         # Basalt fills the GPU with experts up to its VRAM reserve: the reserve is the headroom the box keeps free
         reserve = max(MIN_RESERVE_MB, int(pl.get("headroom_mb") or 0))
         # the expert tiers are the engine's own choice: `resident-experts` asked for by hand needs a shipped expert profile, which

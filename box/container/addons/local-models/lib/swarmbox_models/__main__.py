@@ -12,13 +12,13 @@
   swarmbox-models params [NAME] [--set KEY=VALUE ...] [--reset] [--headroom MB]
                                                        a model's parameters (context, n_cpu_moe, ubatch, kv, mtp; auto when unset)
                                                        and the GPU headroom, with the plan they give (JSON)
-  swarmbox-models use [--model M] [--device D] [--context C] [--idle S]
+  swarmbox-models use [--model M] [--device D] [--context C] [--idle S] [--vision on|off]
                                                        choose them in the box: applied now, over the host keys (`host` undoes one)
   swarmbox-models tune NAME [--quick]                  measure configurations of NAME on the GPU and keep the fastest that fits
   swarmbox-models engine [status | update | reset] [--backend llamacpp|basalt] [--version TAG] [--device gpu|cpu]
                                                        the inference engine: what is installed, update it from its GitHub releases,
                                                        or go back to the pinned one (basalt: remove it)
-  swarmbox-models endpoint                             what the endpoint file says (url, model, context, output)
+  swarmbox-models endpoint                             what the endpoint file says (url, model, context, output, engine, images)
   swarmbox-models stop                                 unload the model now (the service keeps running)
   swarmbox-models --self-test                          check the install
   swarmbox-models --help | -h | help                   this help
@@ -132,8 +132,8 @@ def status_json(cfg, health, host=None):
     running = bool(health and health[0] == 200)
     h = health[1] if running else {}
     return {
-        "settings": {"model": cfg.model, "device": cfg.device, "context": cfg.context, "idle": cfg.idle},
-        "host_settings": {k: getattr(host or cfg, k) for k in ("model", "device", "context", "idle")},
+        "settings": {k: getattr(cfg, k) for k in params.SETTINGS},
+        "host_settings": {k: getattr(host or cfg, k) for k in params.SETTINGS},
         "box_settings": params.load(folder)["settings"],
         "gpu": None if total is None else {"free_mb": free, "total_mb": total},
         "engines": {d: bool(engine.server_bin(d)) for d in ("gpu", "cpu")},
@@ -160,7 +160,8 @@ def model_json(name, cfg, folder, downloaded, stored):
     return {"name": name, "size": m["size"], "context": pl["context"], "need_mb": pl["gpu_mb"], "downloaded": downloaded,
             "custom": bool(m.get("custom")), "source": m.get("source", ""), "moe": plan.is_moe(lay), "mtp_capable": bool(lay["mtp_layers"]),
             "layers": lay["layers"], "trained_context": lay["trained_context"], "exact": lay["source"] == "gguf", "plan": pl,
-            "params": {k: stored[k] for k in params.KEYS if k in stored}, "tuned": stored.get("tuned")}
+            "params": {k: stored[k] for k in params.KEYS if k in stored}, "tuned": stored.get("tuned"),
+            "reads_images": placement.reads_images(name, folder)}
 
 
 def reload(cfg, names=None):
@@ -209,7 +210,7 @@ def cmd_use(args, cfg):
     folder = engine.models_dir()
     changes = {k: (None if getattr(args, k) in ("host", "") else getattr(args, k)) for k in params.SETTINGS if getattr(args, k) is not None}
     if not changes:
-        err("give --model, --device, --context or --idle (a value, or host)")
+        err("give --model, --device, --context, --idle or --vision (a value, or host)")
         return 2
     try:
         config.check(changes, args.host_cfg)
@@ -222,7 +223,7 @@ def cmd_use(args, cfg):
     now = config.effective(args.host_cfg, folder)
     reload(now)
     print(json.dumps({"settings": now._asdict(), "box_settings": params.load(folder)["settings"]}))
-    err("now: model %s, device %s, context %s, idle %s s (a running OpenCode gets it at its next start)" % now)
+    err("now: model %s, device %s, context %s, idle %s s, vision %s (a running OpenCode gets it at its next start)" % now)
     return 0
 
 
@@ -261,7 +262,7 @@ def cmd_status(args, cfg):
     if args.json:
         print(json.dumps(status_json(cfg, health, args.host_cfg)))
         return 0
-    print("settings: model %s, device %s, context %s, idle %s s" % (cfg.model, cfg.device, cfg.context, cfg.idle))
+    print("settings: model %s, device %s, context %s, idle %s s, vision %s" % cfg)
     print("gpu: %s" % describe_gpu())
     for device in ("gpu", "cpu"):
         ei = engine.info(device)

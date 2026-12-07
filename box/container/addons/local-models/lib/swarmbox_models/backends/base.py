@@ -53,6 +53,10 @@ class EngineBackend:
     def diagnose_stderr(self, text):
         raise NotImplementedError
 
+    def reads_images(self, path):
+        """True when the model file at `path` can read images with this engine (its vision projector is there)."""
+        return False
+
     def fitter(self, server_exe):
         return None
 

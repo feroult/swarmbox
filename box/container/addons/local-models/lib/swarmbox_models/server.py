@@ -287,6 +287,8 @@ def endpoint(cfg, port, backend):
         out["engine"] = backends.for_model(catalogue.MODELS.get(name)).label
     except backends.UnknownBackend:
         pass
+    if placement.vision(name, backend.now()):   # OpenCode then sends the images it is given
+        out["images"] = True
     return out
 
 

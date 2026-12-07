@@ -77,7 +77,7 @@ unloads it now.
 Settings › Local models applies them at once, in the box: the model in memory is unloaded, and the next request loads what was
 chosen. The addons are prepared again, so OpenCode's config names the new model. An OpenCode session that is already open keeps the
 old model until it is started again. The same from a terminal in the box: `swarmbox-models use --model NAME` (also `--device`,
-`--context` and `--idle`; `host` undoes one). These choices are kept in `models/params.json` and win over the host keys. The host
+`--context`, `--idle` and `--vision`; `host` undoes one). These choices are kept in `models/params.json` and win over the host keys. The host
 keys (`swarmbox config set KEY VALUE`, then `swarmbox reset`) stay the defaults of a new box:
 
 | Key | Default | What it is |
@@ -86,8 +86,17 @@ keys (`swarmbox config set KEY VALUE`, then `swarmbox reset`) stay the defaults 
 | `models.device` | `auto` | `auto` (the GPU when the box has one and its engine is installed, else the CPU), `gpu` or `cpu` |
 | `models.context` | `auto` | context window in tokens, 2048 to 131072, for every model; `auto` is the largest that fits (below). A model's own `context` parameter wins |
 | `models.idle` | `600` | seconds with no request before the model is unloaded; `0` never unloads it |
+| `models.vision` | `on` | `on`: a model that can read images gets them (see Images below); `off` loads it for text only |
 
-## A model of Hugging Face
+## Images
+
+With `models.vision` on (the default), a model that can read images loads with its vision projector, and the endpoint file says
+`"images": true`: OpenCode then accepts images (pasted or attached) and sends them to it. Settings › Local models shows it as Images.
+
+- **Basalt:** a `.basalt` pack holds its projector (the `vision/mmproj` section). The service reads the pack's header and starts the
+  engine with `vision: dynamic` (the encoder runs inside the engine on the GPU: no memory at rest). A pack without a projector loads
+  for text, as with `off`.
+- **llama.cpp:** not yet. Its projector is a separate `mmproj-*.gguf` that the addon does not download, so a GGUF model loads for text.
 
 Besides the catalogue, you can add any **GGUF model of a public repository**. In Settings › Local models, search for it (below) or
 paste its address. In the box:

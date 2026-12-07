@@ -430,6 +430,7 @@ Precedence: environment `SWARMBOX_<KEY>`, then the file, then the default. The f
 | `models.device` | `auto` | where it runs: `auto` (the NVIDIA GPU when the box has one, else the CPU), `gpu` or `cpu`; `SWARMBOX_MODELS_DEVICE` |
 | `models.context` | `auto` | its context window: `auto` (the model's default) or 2048 to 131072 tokens; `SWARMBOX_MODELS_CONTEXT` |
 | `models.idle` | `600` | seconds with no request before the model is unloaded from memory, 0 (never) to 86400; `SWARMBOX_MODELS_IDLE` |
+| `models.vision` | `on` | `on`: a model that can read images loads with its vision projector and OpenCode sends it images; `off`; `SWARMBOX_MODELS_VISION` |
 
 The `voice.*`, `sysop.*` and `models.*` keys are lower case with dots (`sysop.max_steps` keeps its underscore); the environment variable of a key is `SWARMBOX_` plus the key in upper case with `.` turned into `_`. They are creation settings like the others (applied by `swarmbox reset`), but
 they are passed to the box, and enter the fingerprint, only when they differ from the default.

@@ -74,14 +74,14 @@ class Base(unittest.TestCase):
 
 class Settings(Base):
     def test_defaults_and_values(self):
-        self.assertEqual(config.load({}), config.Config("auto", "auto", "auto", 600))
+        self.assertEqual(config.load({}), config.Config("auto", "auto", "auto", 600, "on"))
         cfg = config.load({"SWARMBOX_MODELS_MODEL": "qwen3-4b", "SWARMBOX_MODELS_DEVICE": "cpu", "SWARMBOX_MODELS_CONTEXT": "8192",
-                           "SWARMBOX_MODELS_IDLE": "0"})
-        self.assertEqual(cfg, config.Config("qwen3-4b", "cpu", 8192, 0))
+                           "SWARMBOX_MODELS_IDLE": "0", "SWARMBOX_MODELS_VISION": "off"})
+        self.assertEqual(cfg, config.Config("qwen3-4b", "cpu", 8192, 0, "off"))
 
     def test_a_wrong_value_is_refused_with_its_key(self):
         for key, value in (("MODEL", "gpt-5"), ("DEVICE", "tpu"), ("CONTEXT", "1024"), ("CONTEXT", "lots"), ("IDLE", "-1"),
-                           ("IDLE", "100000")):
+                           ("IDLE", "100000"), ("VISION", "yes")):
             with self.assertRaisesRegex(config.ConfigError, "models.%s" % key.lower()):
                 config.load({"SWARMBOX_MODELS_" + key: value})
 

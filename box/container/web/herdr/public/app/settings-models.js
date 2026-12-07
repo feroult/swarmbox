@@ -1067,6 +1067,7 @@ export function renderModelsSection() {
     }),
     boxSettingRow(st, 'context', { placeholder: 'auto' }),
     boxSettingRow(st, 'idle', { placeholder: '600' }),
+    boxSettingRow(st, 'vision', { options: [{ value: 'on', label: t('settings.vision_on') }, { value: 'off', label: t('settings.vision_off') }] }),
     el('div', { class: 's-row' }, [
       el('div', { class: 's-row-info' }, [
         el('div', { class: 's-row-title', text: t('settings.models_headroom_title') }),

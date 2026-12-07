@@ -10,7 +10,7 @@ A key that is absent is `auto` (the plan decides, plan.py). The context of a mod
 does not hold is dropped when the file is read, never guessed.
 
 "settings" holds the models.* settings chosen in the box (Settings > Local models, `swarmbox-models use`): {"model", "device",
-"context", "idle"}, each a string as the host key would be. They win over the host keys (config.effective), which stay the defaults
+"context", "idle", "vision"}, each a string as the host key would be. They win over the host keys (config.effective), which stay the defaults
 of a new box; the service reads them at each load, so a change applies at once, with no `swarmbox reset`.
 """
 import json
@@ -160,7 +160,7 @@ def set_headroom(folder, value):
     _save(folder, data)
 
 
-SETTINGS = ("model", "device", "context", "idle")
+SETTINGS = ("model", "device", "context", "idle", "vision")
 
 
 def set_settings(folder, changes):

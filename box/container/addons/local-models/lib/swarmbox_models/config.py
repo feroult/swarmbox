@@ -5,6 +5,7 @@ from the default (docs/design.md, section 9). A wrong value is refused with a se
   SWARMBOX_MODELS_DEVICE    auto (the GPU when the box has one and its engine is installed, else the CPU), gpu or cpu
   SWARMBOX_MODELS_CONTEXT   auto (the model's default) or a context window in tokens, 2048 to 131072
   SWARMBOX_MODELS_IDLE      seconds with no request before the model is unloaded, 0 (never) to 86400; default 600
+  SWARMBOX_MODELS_VISION    on (images go to a model that can read them: its engine loads the vision projector) or off; default on
 """
 import os
 from collections import namedtuple
@@ -12,7 +13,7 @@ from collections import namedtuple
 from . import catalogue, params
 
 PORT = int(os.environ.get("SWARMBOX_TEST_MODELS_PORT") or 17690)   # the variable is for tests only
-Config = namedtuple("Config", "model device context idle")
+Config = namedtuple("Config", "model device context idle vision")
 
 
 class ConfigError(ValueError):
@@ -20,13 +21,18 @@ class ConfigError(ValueError):
 
 
 ENV = {"model": "SWARMBOX_MODELS_MODEL", "device": "SWARMBOX_MODELS_DEVICE", "context": "SWARMBOX_MODELS_CONTEXT",
-       "idle": "SWARMBOX_MODELS_IDLE"}
+       "idle": "SWARMBOX_MODELS_IDLE", "vision": "SWARMBOX_MODELS_VISION"}
+
+
+def _env(cfg):
+    """`cfg` as the environment load() reads."""
+    return {ENV[k]: str(getattr(cfg, k)) for k in ENV}
 
 
 def effective(cfg, folder):
     """The settings in force: the host's `cfg` with the ones chosen in the box (params.py "settings") on top. A box value that does not
     hold (a model deleted since) is skipped, so the host's stays."""
-    host = {ENV["model"]: cfg.model, ENV["device"]: cfg.device, ENV["context"]: str(cfg.context), ENV["idle"]: str(cfg.idle)}
+    host = _env(cfg)
     out = cfg
     for key, value in params.load(folder)["settings"].items():
         try:
@@ -39,7 +45,7 @@ def effective(cfg, folder):
 
 def check(changes, cfg):
     """Raises ConfigError when a box setting of `changes` ({key: text or None}) would not hold."""
-    env = {ENV["model"]: cfg.model, ENV["device"]: cfg.device, ENV["context"]: str(cfg.context), ENV["idle"]: str(cfg.idle)}
+    env = _env(cfg)
     for k, v in changes.items():
         if k not in ENV:
             raise ConfigError("unknown setting models.%s" % k)
@@ -64,4 +70,7 @@ def load(env=None):
     idle = e.get("SWARMBOX_MODELS_IDLE") or "600"
     if not idle.isdigit() or int(idle) > 86400:
         raise ConfigError("models.idle must be a whole number of seconds from 0 (never) to 86400 (not %r)" % idle)
-    return Config(model, device, context, int(idle))
+    vision = e.get("SWARMBOX_MODELS_VISION") or "on"
+    if vision not in ("on", "off"):
+        raise ConfigError("models.vision must be on or off (not %r)" % vision)
+    return Config(model, device, context, int(idle), vision)
