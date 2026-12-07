@@ -86,7 +86,7 @@ const fitsIn = (n) => (s) => s.length <= n;
 const args = ['Ask Sysop or direct an agent…', 'Ask Sysop…', '(Alt+G)'];
 console.log(JSON.stringify([40, 30, 12, 0].map((n) => pickPlaceholder(fitsIn(n), ...args))));""")
         self.assertEqual(got, ["Ask Sysop or direct an agent… (Alt+G)", "Ask Sysop or direct an agent…", "Ask Sysop…", "Ask Sysop…"],
-                         "a box not laid out yet (fits nothing) takes the short words")
+                         "nothing fits: the short words")
 
     def test_the_short_placeholders_fit_one_line_of_a_360_px_phone_in_every_language(self):
         got = node("""import sysop from './i18n/sysop.js';
