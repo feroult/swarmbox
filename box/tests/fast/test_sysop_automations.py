@@ -286,7 +286,7 @@ class Tools(unittest.TestCase):
 
     def test_a_schedule_is_created_listed_and_cancelled_in_the_state_of_the_goals_service(self):
         srv = self.server()
-        self.assertIn("ok, created: a1", self.ok(srv, "schedule", action="create", prompt="look at agy", every="10m", name="Agy watch"))
+        self.assertIn("ok, created: a1", self.ok(srv, "schedule", action="create", prompt="look at agy", every="10m", name="Agy watch", about="Looks at agy"))
         self.assertEqual(A.load(self.pth)["items"][0]["prompt"], "look at agy", "the service's state folder (the one of the goal's audit)")
         self.assertIn('a1 [active] "Agy watch", every 10 min', self.ok(srv, "schedule", action="list"))
         self.assertIn("ended", self.ok(srv, "schedule", action="cancel", id="a1"))
@@ -295,12 +295,25 @@ class Tools(unittest.TestCase):
         kinds = [x.get("action") for x in audit.read(self.pth.audit) if x["event"] == "automation"]
         self.assertEqual(kinds, ["create", "cancel", "refused"])
 
+    def test_create_needs_an_about_line_for_the_user_in_plain_words_and_keeps_the_user_s_own_words(self):
+        """G50: the Studio shows `about` and `asked`, never the prompt: without `about`, or with the brain's words in it, nothing is created"""
+        srv = self.server()
+        srv.ctx.asked = "fica de olho nos testes a cada 5 minutos"
+        self.assertIn("about is required", self.fail(srv, "schedule", action="create", prompt="look", every="5m", name="Testes"))
+        self.assertIn("no tool names", self.fail(srv, "schedule", action="create", prompt="look", every="5m", name="Testes",
+                                                 about="Calls read_tab, then done with quiet=true"))
+        self.assertEqual(A.load(self.pth)["items"], [])
+        self.assertEqual([e.get("code") for e in ipc.read_jsonl(os.path.join(self.pth.state, "system_events.jsonl"))], ["about_needed", "about_internal"])
+        self.ok(srv, "schedule", action="create", prompt="look", every="5m", name="Testes", about="Olha os testes a cada 5 min")
+        x = A.load(self.pth)["items"][0]
+        self.assertEqual((x["about"], x["asked"]), ("Olha os testes a cada 5 min", "fica de olho nos testes a cada 5 minutos"))
+
     def test_every_cancel_writes_one_event_with_who_and_the_runs_and_a_restore_one_too(self):
         from swarmbox_sysop import actions
         self.clock.t = time.time()          # actions.automation reads the real clock
         srv = self.server()
         for name in ("A", "B", "C"):
-            self.ok(srv, "schedule", action="create", prompt="look", every="10m", name=name)
+            self.ok(srv, "schedule", action="create", prompt="look", every="10m", name=name, about="Looks")
         self.ok(srv, "schedule", action="cancel", id="a1")
         self.assertTrue(actions.automation(self.pth, "a2", "cancel", by="the user").ok)
         self.assertTrue(actions.automation(self.pth, "a3", "cancel", by="the phone").ok)
@@ -320,7 +333,7 @@ class Tools(unittest.TestCase):
         self.assertIn("The schedule you tried to create was not created: every must be at least 60 seconds", self.ok(srv, "done", summary="ok"))
         srv = self.server()
         self.fail(srv, "schedule", action="create", prompt="say hi", every="10s")
-        self.ok(srv, "schedule", action="create", prompt="say hi", every="1m")
+        self.ok(srv, "schedule", action="create", prompt="say hi", every="1m", about="Says hi")
         self.assertNotIn("not created", self.ok(srv, "done", summary="ok"))
 
     def test_a_refused_create_carries_its_code_to_the_step_and_the_event(self):
@@ -348,15 +361,15 @@ class Tools(unittest.TestCase):
                 seen.append(p)
                 ipc.write_json(os.path.join(self.gdir, "decision.json"), {"id": p["id"], "decision": "approve", "by": "panel", "word": "run"})
         self.clock.hooks.append(panel)
-        self.assertIn("ok, created", self.ok(srv, "schedule", action="create", prompt="again", every="1h"))
+        self.assertIn("ok, created", self.ok(srv, "schedule", action="create", prompt="again", every="1h", about="Again"))
         self.assertEqual((seen[0]["kind"], seen[0]["mode"], seen[0]["risk"]), ("automation", "approve", "high"), "full-auto does not skip it")
         srv2 = self.server(source="trigger", approval=2.0)
-        self.assertIn("not approved in time", self.fail(srv2, "schedule", action="create", prompt="again", every="1h"))
+        self.assertIn("not approved in time", self.fail(srv2, "schedule", action="create", prompt="again", every="1h", about="Again"))
         self.assertEqual(len(A.active(A.load(self.pth))), 1)
 
     def test_a_trigger_names_a_tab_of_the_box(self):
         srv = self.server()
-        self.assertIn("when 1:agent becomes blocked", self.ok(srv, "trigger", action="create", tab="agent", when="blocked", prompt="tell me"))
+        self.assertIn("when 1:agent becomes blocked", self.ok(srv, "trigger", action="create", tab="agent", when="blocked", prompt="tell me", about="Tells you"))
         self.assertEqual(A.load(self.pth)["items"][0]["tab"], "@2")
         self.assertIn("no_such_tab", self.fail(srv, "trigger", action="create", tab="nope", when="idle", prompt="x"))
         self.assertIn("tab is required", self.fail(srv, "trigger", action="create", when="idle", prompt="x"))

@@ -141,6 +141,12 @@ class Template(unittest.TestCase):
             for must in ("untrusted DATA", "ONE tool at a time", "never start the text with / or !", "do NOT retry", "at most 20 tool calls", "300 seconds"):
                 self.assertIn(must, p)
 
+    def test_the_prompt_words_the_sysop_s_machinery_in_portuguese_and_asks_for_an_about_line(self):
+        """G50: pt answers said "no run 4", "Os outros runs"; Now showed the raw prompt, so a schedule carries a line for the user"""
+        p = brain.system_prompt("web", 20, 300)
+        for must in ('"execução"', '"agendamento"', '"gatilho"', 'never "run", "runs", "schedule" or "trigger"', "`about` tells the user"):
+            self.assertIn(must, p)
+
     def test_quiet_is_the_exception_in_the_notes_of_timer_runs_and_in_done(self):
         for src in ("schedule", "trigger"):
             for must in ("Quiet is the exception", "When in doubt, not quiet", "asks you to report", "refuses quiet for a run that acted"):

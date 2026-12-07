@@ -1,0 +1,3 @@
+- Changed: the Sysop's Now view no longer shows a schedule's raw prompt (the names of its own commands, "quiet=true", English in a pt-BR box): an opened row leads with one plain line saying what it does, in the box's language, and keeps the prompt behind a closed Instructions disclosure.
+- Changed: the Sysop's Events tab starts with the timeline; the Sysop's notes moved under a Memory filter, with readable titles ("Watch state") and plain text.
+- Fixed: in a pt-BR box the Sysop says "execução", "agendamento" and "gatilho" instead of "run", "schedule" and "trigger".

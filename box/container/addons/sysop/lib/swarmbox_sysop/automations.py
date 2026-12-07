@@ -254,6 +254,23 @@ def clean_name(name):
     return s if len(s) <= MAX_NAME else s[:MAX_NAME - 1].rstrip() + "…"
 
 
+MAX_ABOUT = 160
+MAX_ASKED = 300
+# words of the brain's own tools and controls: an `about` is read by the user, so a snake_case name ("box_state"), a key=value
+# ("quiet=true") or code in backticks is refused with a reason the brain can fix
+INTERNAL = re.compile(r"`|\b[a-z]+_[a-z_]+\b|\b\w+=")
+
+
+def clean_about(about):
+    """The line an automation shows the user: one line, at most MAX_ABOUT characters; refused with a reason when it reads as the brain's own
+    words (a tool name, a key=value). Empty when not given (the caller decides whether it is required)."""
+    s = " ".join(re.sub(r"[\x00-\x1f\x7f]+", " ", str(about or "")).split())
+    if s and INTERNAL.search(s):
+        raise AutomationError("about is read by the user: write what it does in plain words of the box language, with no tool names, "
+                              "key=value or code", "about_internal")
+    return s if len(s) <= MAX_ABOUT else s[:MAX_ABOUT - 1].rstrip() + "…"
+
+
 def name_of(x):
     """The name of an automation; one made before names had none: its kind and cadence."""
     return clean_name(x.get("name")) or default_name(x)
@@ -320,12 +337,12 @@ def human(seconds):
     return "%d s" % s
 
 
-def new_schedule(d, now, prompt, cron=None, every=None, at=None, expires=None, max_runs=0, goal="", source="", name=None):
+def new_schedule(d, now, prompt, cron=None, every=None, at=None, expires=None, max_runs=0, goal="", source="", name=None, about=None, asked=""):
     prompt = _prompt(prompt)
     given = [k for k, v in (("cron", cron), ("every", every), ("at", at)) if v not in (None, "")]
     if len(given) != 1:
         raise AutomationError("a schedule takes exactly one of cron, every or at", "one_timing")
-    x = {"kind": "schedule", "prompt": prompt}
+    x = {"kind": "schedule", "prompt": prompt, **_words(about, asked)}
     if cron:
         if cron_next(cron, now) is None:
             raise AutomationError("cron %r never matches" % cron, "cron_never")
@@ -346,11 +363,12 @@ def new_schedule(d, now, prompt, cron=None, every=None, at=None, expires=None, m
     return _add(d, now, x, expires, max_runs, goal, source)
 
 
-def new_trigger(d, now, prompt, tab, label, when, text=None, cooldown=None, expires=None, max_runs=0, goal="", source="", name=None):
+def new_trigger(d, now, prompt, tab, label, when, text=None, cooldown=None, expires=None, max_runs=0, goal="", source="", name=None,
+                about=None, asked=""):
     prompt = _prompt(prompt)
     if when not in WHEN:
         raise AutomationError("when must be one of %s" % ", ".join(WHEN), "bad_when")
-    x = {"kind": "trigger", "prompt": prompt, "tab": tab, "label": label or tab, "when": when}
+    x = {"kind": "trigger", "prompt": prompt, "tab": tab, "label": label or tab, "when": when, **_words(about, asked)}
     if when == "text":
         if not text:
             raise AutomationError("when=text needs text: a regular expression to look for on the screen", "text_needed")
@@ -365,6 +383,13 @@ def new_trigger(d, now, prompt, tab, label, when, text=None, cooldown=None, expi
         raise AutomationError("cooldown must be at least %d seconds" % MIN_COOLDOWN, "cooldown_too_short", min=MIN_COOLDOWN)
     x["cooldown"] = cd
     return _add(d, now, x, expires, max_runs, goal, source)
+
+
+def _words(about, asked):
+    """What the user reads of an automation instead of its prompt: `about`, one line in the box language saying what it does, and `asked`,
+    the user's own words from the goal that created it. Either is left out when empty."""
+    out = {"about": clean_about(about), "asked": one_line(asked, MAX_ASKED)}
+    return {k: v for k, v in out.items() if v}
 
 
 def _prompt(p):
@@ -529,6 +554,9 @@ def over(d, now):
                                                                      or (x.get("max_runs") and x.get("runs", 0) >= x["max_runs"]))]
 
 
+MISS_AFTER = 3600.0      # an `at` overdue by more than this (the sysop was down past its time) is missed: it ends and does not run
+
+
 def due(d, now):
     return [x for x in d["items"] if x.get("kind") == "schedule" and x.get("state") == "active" and x.get("next") and x["next"] <= now]
 
@@ -546,6 +574,42 @@ def ran(x, now):
             end(x, now, "expired")
     if x.get("state") != "ended" and x.get("max_runs") and x["runs"] >= x["max_runs"]:
         end(x, now, "done: %d run%s" % (x["runs"], "" if x["runs"] == 1 else "s"))
+
+
+def clock_of(t, now):
+    """A time as the user reads it beside now: 00:24 today, else 2026-12-06 22:10."""
+    if time.strftime("%Y-%m-%d", time.localtime(t)) == time.strftime("%Y-%m-%d", time.localtime(now)):
+        return time.strftime("%H:%M", time.localtime(t))
+    return stamp(t)
+
+
+def span(seconds):
+    """A downtime in a few words: 2 min, 3 h, 2 d."""
+    s = max(0.0, float(seconds))
+    if s < 2 * 3600:
+        return "%d min" % max(1, round(s / 60))
+    if s < 2 * DAY:
+        return "%d h" % round(s / 3600)
+    return "%d d" % round(s / DAY)
+
+
+def late_reason(x, started, down_from):
+    """Why a schedule runs late (docs/sysop-automations-design.md 2.4): it was due before this start of the sysop. None when it was not.
+    `down_from` is the sysop's last sign of life before the start (service.ALIVE), None when unknown."""
+    due_at = x.get("next")
+    if not started or not due_at or due_at >= started:
+        return None
+    down = (", the sysop was down %s" % span(started - down_from)) if down_from and down_from < started else ", the sysop was not running"
+    return "late: due %s%s" % (clock_of(due_at, started), down)
+
+
+def missed(x, now, started, down_from):
+    """An `at` overdue by more than MISS_AFTER ends missed and does not run: its time has gone by. True when it did."""
+    if not x.get("at") or not x.get("next") or now - x["next"] <= MISS_AFTER:
+        return False
+    why = late_reason(x, started or now, down_from) or "late: due %s" % clock_of(x["next"], now)
+    end(x, now, "missed: " + why[len("late: "):])
+    return True
 
 
 def skip_schedule(x, now):
@@ -634,6 +698,7 @@ WHY_CODES = (
     (r"done: \d+ runs?$", "max_runs"),
     (r"no next time$", "no_next"),
     (r"its time has passed$", "time_passed"),
+    (r"missed: ", "missed"),
     (r"cancelled by the user$", "cancelled_user"),
     (r"cancelled by the sysop\b", "cancelled_sysop"),
     (r"cancelled by the phone$", "cancelled_phone"),
@@ -666,5 +731,6 @@ def run_fields(x, reason, now):
     """What the goal of a run carries as data beside its text (the frame): the Studio, the app and the history read these, never the frame."""
     return {"automation_name": name_of(x), "automation_kind": x.get("kind") or "schedule", "run": x.get("runs", 0) + 1,
             "run_of": int(x.get("max_runs") or 0), "every": float(x.get("every") or 0), "cron": x.get("cron") or "",
-            "at": float(x.get("at") or 0), "until": float(x.get("expires") or 0), "reason": str(reason or "")[:300]}
+            "at": float(x.get("at") or 0), "until": float(x.get("expires") or 0), "reason": str(reason or "")[:300],
+            "late": str(reason or "").startswith("late:")}
 

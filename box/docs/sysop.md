@@ -45,6 +45,9 @@ The design: [sysop-automations-design.md](sysop-automations-design.md). Ask in y
 go on when its quota is back", "tell me when the build in `api` prints FAILED", "remind me at 18:00 to push". The sysop creates a
 **schedule** or a **trigger** whose prompt says what to do then; the host keeps it (`<state>/sysop/automations.json`) and runs it as a goal of
 the queue with the source `schedule` or `trigger`, one goal of each automation at a time (a run whose last goal still runs is skipped).
+The prompt is the brain's own text, so an automation also keeps what you read instead: `about`, one plain line in the box's language saying
+what it does (required on create: without it, or with a tool name or a `key=value` in it, nothing is created and the brain is told why),
+and `asked`, your own words from the goal that created it.
 Every automation ends by itself: at `expires` (default 7 days for a schedule, 1 day for a trigger, at most 30 days), after `max_runs`, after
 its one run (`at`), or when the tab of a trigger goes away. A trigger fires on a change, not on a state that goes on.
 
@@ -60,7 +63,8 @@ its one run (`at`), or when the tab of a trigger goes away. A trigger fires on a
   page's language when the run has an `error_code`. The row's one action, **Pause** (or **Resume**), is quiet text at the end of its
   name's line; **Cancel** is in its **⋯** menu. The row opens to its last runs (the last 30 of the history the Studio reads from
   `automations.json`), the quiet ones in a row and the ones that repeat a reply folded into ranges ("runs 1–5 · pulse ok"), five
-  ranges then **Show all**, and its prompt. An automation that ended stays a day in a dim **Ended** group, with its run count, when it
+  ranges then **Show all**. It leads with its `about` line (an older automation without one: what you asked), and its prompt waits behind
+  a closed **Instructions** disclosure. An automation that ended stays a day in a dim **Ended** group, with its run count, when it
   ended and why. Above, the agents that need you (**Answer** opens their tab), are stuck (**Ask sysop** puts a question about them in the
   composer), failed, work or are done, with how long ago they last moved; where the sidebar already lists the agents, only the ones
   that need you, failed or are stuck have a row, and the others are a count ("2 agents working · in the sidebar"). With nothing of
@@ -80,8 +84,9 @@ its one run (`at`), or when the tab of a trigger goes away. A trigger fires on a
   Notifications › **Allow** lets the browser show it when the page is in the background (a page served over plain HTTP from another machine
   cannot have browser notifications).
 - **Notes.** The sysop keeps what it will need later (`note`: what it watches, what you prefer) in `<state>/sysop/notes/`; every goal starts
-  with their list, and **+ New** does not remove them. The Events tab shows them under **Notes**, each with **Delete**: nothing the sysop
-  remembers is hidden.
+  with their list, and **+ New** does not remove them. The Events tab shows them under its **Memory** filter (the **All** filter is the
+  timeline only), each titled from its name ("watch-state" reads "Watch state", the name dim beside it) and with **Delete**: nothing the
+  sysop remembers is hidden.
 - **While a goal runs**, what you type or say in the Web Studio, the panel, the cockpit or the microphone reaches that goal with the brain's
   next tool result, so "no, the other tab" changes what it does now. A message the goal never took runs after it. Goals of `swarmbox-sysop
   goal` and of scripts wait in the queue as before.
@@ -150,6 +155,8 @@ A line that cannot be written (the disk is full) does not stop the service: it g
 `prepare.sh` starts the service under a small **watcher** (`swarmbox-sysop serve --log --dock --watch`). If the service dies (a kill, the kernel's out-of-memory killer, a crash) the watcher starts it again after 1, 2, 4 ... 30 seconds, and the new service keeps what it can. A goal that was still queued (it never started) runs again, in its order, with a `requeued` line in the audit. A goal in flight is marked `failed` ("lost") and is not run again: the next goal of its session starts with a note from the host, "the sysop restarted at 00:25 while … ran; these actions DID run: …" (from its `calls.jsonl`), so the brain does not repeat them or think they never ran. A timer run that was cut short gets a `lost` line in its automation's history, and the chat says "Cut short by a restart of the Sysop." under it, with no "Send it again". A stop on purpose (SIGTERM to the service) ends the watcher too, and so does a refused setting (the reason is in `serve.log`).
 
 **Agents a restart stopped.** Every 30 seconds the service saves the agents of the box and their state (tab, name, pin, working or not, last activity) to `<state>/sysop/agents-last.json`, atomically. After a start it waits about 60 seconds for the tabs to settle (pinned tabs come back), compares the saved list with `swarmbox-tabs list` once, and saves the new one. An agent that was working (or waiting on a dialog) and is now gone, or idle in a new session, was stopped by the restart. If there are any, it says so once: one `interrupted` system event ("The box restarted at 00:25. g02, g03 and g14 were working and stopped."), shown as one line in the chat and as a row in Events, each with **Ask Sysop to resume**. That button puts a request in the composer and never sends it. The next goal also gets the list in its memory block. If no agent was working, nothing is shown. The run folder (tmpfs) holds `box.id`, which tells a restart of the whole box from a restart of the sysop alone. After a sysop-only restart, an agent whose tab is still there finished on its own and is not named. `SWARMBOX_SYSOP_AGENTS_SETTLE` changes the wait, and `SWARMBOX_SYSOP_NO_AGENTWATCH=1` turns the check off.
+
+**Schedules after downtime.** No schedule fires in the first minute after a start, while the tabs come back. A schedule that was due while the sysop was down then runs once, and its run says it is late ("late: due 00:24, the sysop was down 2 min"). A one-time schedule (`at`) more than an hour past its time does not run: it ends as missed, with one row in Events. `SWARMBOX_SYSOP_START_GRACE` changes the wait (sysop-automations-design.md 2.4).
 A crash (of the service, the box or the host) costs no record: every record file is synced before it replaces the old one, an append file (the audit, the system events, a goal's logs) left with NUL bytes at its end is repaired at its next write, and readers skip NULs before a line, so the record written after them is read. A record that is there but damaged (`automations.json`, `sessions.json`, `conversation.json`) is set aside as `<name>.damaged-<time>`, one `damaged_file` line goes to the Events, and the sysop starts a new one beside it; automation ids go on past the highest one the old record or the goals name, never reused. A damaged `conversation.json` means the brain's session is lost: the next goal starts a new one.
 Five abnormal exits within a minute make the watcher give up: it writes `crashloop` in the run folder, `swarmbox-sysop status` and the panel say that the service keeps crashing, and `swarmbox-addon prepare` (what the box runs at its start; run it by hand to try again) wakes the watcher and starts the service now. The bus and the web terminal have their own supervisors in the entrypoint; the sysop is an addon, so its supervisor is its own and the entrypoint knows nothing of it.
 While the bus is away (it is restarted within seconds; after five crashes in a minute it waits for `swarmbox-bus restart`) the service retries every 1 to 5 seconds, so it listens again within five seconds of the bus coming back. A goal published in that gap is not delivered: the publisher is told (`swarmbox-sysop goal` exits 4 or 3, the microphone shows "The bus of the box is not answering" or "Nobody is listening").
@@ -212,7 +219,8 @@ takes that agent's; any other program is read as text, with no session. Every go
 (`language.py`, from the Studio's language setting). That line decides the language of everything the sysop writes (`say`, `done`, `notify`,
 `ask`, `answer`, the prompts of its schedules and triggers, its messages to agents), whatever language you write in; only a box with no
 setting keeps the conversation's language. A schedule's prompt never names a language, so switching the box from pt-BR to en-US changes the
-next run too. A question like "how is it going?" gets a macro view of at most four short lines (done, doing, blocked, next) that names tabs
+next run too. The words of its own machinery are said in that language as well: in pt-BR a run is an "execução", a schedule an
+"agendamento", a trigger a "gatilho", and it never names its tools to you. A question like "how is it going?" gets a macro view of at most four short lines (done, doing, blocked, next) that names tabs
 and automations by name and offers details; `say` is kept for a step that takes a while, never for a read-only question.
 
 **Why a template and not an addon.** A brain is a command line, not code that needs to live inside SwarmBox: an addon would add an interface to maintain and a second place to decide what is allowed. With a template there is one rule: the brain gets tools, and the host policy sits in front of them whatever the brain is.
