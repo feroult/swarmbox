@@ -455,14 +455,15 @@ function buildGoalTurn(gdir, gid, goal, isCurrent) {
       });
     }
   }
-  // a turn that did not finish (error_code incomplete): the calls the CLI refused before any server saw them (a sysop tool called by its
-  // bare name, goal.brain.refused_tools) are failed steps too, so its steps show why (G74); they did nothing, at the turn's start
+  // a turn that did not finish (error_code incomplete): the calls the CLI refused before any server saw them (a sysop call made by its
+  // bare name, the brain's refused list) are failed steps too, so its steps show why (G74); they did nothing, at the turn's start
   const incomplete = goal.state === 'failed' && goal.error_code === 'incomplete';
-  const refused = incomplete && goal.brain && Array.isArray(goal.brain.refused_tools) ? goal.brain.refused_tools : [];
+  const refusedList = goal.brain && goal.brain[`refused_${FN_KEY}s`];
+  const refused = incomplete && Array.isArray(refusedList) ? refusedList : [];
   for (const name of refused.slice(0, 10).reverse()) {
     const fn = oneLine(name, 30);
-    if (fn) actions.unshift({ ts: (Number(goal.started) || 0) * 1000, ok: false, outcome: 'failed', summary: 'No such tool available',
-      code: 'tool_unknown', fields: {}, fn, tab: '', label: fn, act: { fn, args: {} } });
+    if (fn) actions.unshift({ ts: (Number(goal.started) || 0) * 1000, ok: false, outcome: 'failed', summary: 'refused: unknown name',
+      code: 'unknown_name', fields: {}, fn, tab: '', label: fn, act: { fn, args: {} } });
   }
   const sayTexts = [];
   for (const s of says) {

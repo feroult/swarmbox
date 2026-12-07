@@ -16,9 +16,9 @@ from test_sysop_labels import run_node, store_turns  # noqa: E402
 
 INCOMPLETE = """{ id: 'g1', source: 'web', prompt: 'make a schedule called Watch', state: 'failed', running: false, error_code: 'incomplete',
   reply: "The scheduling tool isn't available in this session.", started: now - 9000, ended: now - 2000, notes: [], actions: [
-    { ts: now - 9000, ok: false, outcome: 'failed', fn: 'schedule', code: 'tool_unknown', fields: {}, summary: 'No such tool available',
+    { ts: now - 9000, ok: false, outcome: 'failed', fn: 'schedule', code: 'unknown_name', fields: {}, summary: 'refused: unknown name',
       act: { fn: 'schedule', args: {} } },
-    { ts: now - 9000, ok: false, outcome: 'failed', fn: 'done', code: 'tool_unknown', fields: {}, summary: 'No such tool available',
+    { ts: now - 9000, ok: false, outcome: 'failed', fn: 'done', code: 'unknown_name', fields: {}, summary: 'refused: unknown name',
       act: { fn: 'done', args: {} } }] }"""
 
 # the phone's strip, which state.js looks up by id when it is imported
@@ -46,7 +46,7 @@ class TurnThatDidNotFinish(unittest.TestCase):
         by = {t["id"]: t for t in turns}
         g1, g2, g3 = by["g1"], by["g2"], by["g3"]
         self.assertEqual((g1["error_code"], g1["reply"]), ("incomplete", "The scheduling tool isn't available."))
-        self.assertEqual([(a["fn"], a["ok"], a.get("code")) for a in g1["actions"]], [("schedule", False, "tool_unknown"), ("done", False, "tool_unknown")])
+        self.assertEqual([(a["fn"], a["ok"], a.get("code")) for a in g1["actions"]], [("schedule", False, "unknown_name"), ("done", False, "unknown_name")])
         self.assertEqual((g2["error_code"], bool(g2.get("error_raw"))), ("incomplete", True))
         # a retry that recovered is a plain Done: the refused attempt did nothing and is not a step
         self.assertEqual((g3["error_code"], g3["actions"]), ("", []))
