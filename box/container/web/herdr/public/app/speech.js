@@ -147,11 +147,14 @@ export function currentEngine() {
   return step ? step.engine : '';
 }
 
-// the hint beside Speak: which way the words are made (nothing when there is none: Speak says why when tapped)
+// the hint beside Speak (G55): the composer's keys on a desktop, "Enter to send · Shift+Enter new line"; nothing on a touch screen,
+// where the keyboard has no Shift+Enter to learn
+export function touchScreen(win = typeof window !== 'undefined' ? window : null) {
+  try { return Boolean(win && win.matchMedia && win.matchMedia('(pointer: coarse)').matches); } catch (_) { return false; }
+}
 export function syncVoiceHint() {
   if (!dom.voiceHintEl) return;
-  const engine = currentEngine();
-  dom.voiceHintEl.textContent = engine ? t(`voice.hint_${engine === 'box' ? 'whisper' : engine}`) : '';
+  dom.voiceHintEl.textContent = touchScreen() ? '' : t('voice.hint_keys');
   fitWhole(dom.voiceHintEl);
 }
 

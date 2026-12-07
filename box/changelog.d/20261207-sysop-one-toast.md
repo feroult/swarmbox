@@ -1,0 +1,3 @@
+- Changed: every action of the Sysop's Now view (Pause, Resume, Cancel, Undo, and a refused one) answers with the same small toast at the foot of the panel, next to the row, instead of a pill in the middle of the terminal; an Undo pressed in Events answers at the foot of Events.
+- Fixed: Events' link to Now reads "1 schedule running · see Now" / "2 schedules running · see Now" (and in Portuguese "1 agendamento rodando · veja em Agora").
+- Changed: the hint beside Speak no longer says "tap · device": on a desktop it reads "Enter to send · Shift+Enter new line", and on a touch screen it is gone.

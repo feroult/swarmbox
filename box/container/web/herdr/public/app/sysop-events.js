@@ -7,7 +7,7 @@ import { showTermToast, startInlineRename } from './ui-chrome.js';
 import { AUTOCONTEXT_STALE_MS, CTX_REASONS, fmtAgo, ctxRepoByKey, openContextViewer, openRepoContextPopover, rewriteContext } from './sysop-context.js';
 import { t, has, errorText, locale } from './i18n.js';
 import { linkTabs } from './sysop-chat.js';
-import { renderMission, resetMission, tickTimes, cadence, autoWhy, automationAction, RESTORE_MS } from './sysop-mission.js';
+import { renderMission, resetMission, tickTimes, cadence, autoWhy, automationAction, keepPanelToast, RESTORE_MS } from './sysop-mission.js';
 
 // A sentence of the catalog with elements in it: "Wrote the context of {repo}" -> ['Wrote the context of ', <repo>]
 function withNodes(text, nodes) {
@@ -189,6 +189,7 @@ export function renderEvents(sysop) {
     empty.textContent = t(panel.eventsEmpty);
     off.appendChild(empty);
     dom.sysopEventsEl.appendChild(off);
+    keepPanelToast(dom.sysopEventsEl);
     return;
   }
 
@@ -256,6 +257,7 @@ export function renderEvents(sysop) {
   foot.textContent = t('sysop.ev_foot');
   list.appendChild(foot);
   dom.sysopEventsEl.appendChild(list);
+  keepPanelToast(dom.sysopEventsEl);
   list.scrollTop = keepTop;
   dom.sysopEventsEl.scrollTop = keepOuter;
 }
