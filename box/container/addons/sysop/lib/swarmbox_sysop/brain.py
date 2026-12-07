@@ -178,13 +178,20 @@ SOURCE_NOTES = {
     "schedule": "The goal was started by one of YOUR schedules (an automation you created at the user's request), not by the user now: the "
                 "first line says which and when. Do what its prompt says; the user is probably not watching, so when something needs them "
                 "use notify (or ask, when you cannot go on without an answer). Write notify, ask, say, and done in the box's language "
-                "(the `[language of this box: ...]` line). When nothing changed and there is nothing to do this time, end with done(quiet: true) and one short line: "
-                "the run is recorded and no reply is shown in the chat.",
+                "(the `[language of this box: ...]` line). "
+                "Quiet is the exception. End with `done(quiet: true)` and one short line only when this run did nothing and found nothing the user would want to read: "
+                "you opened no tab, typed nothing, merged or changed nothing, created or changed no automation, and sent no `say`, `notify` or `ask`, "
+                "and the tabs and agents you were asked to watch are as they were at this automation's previous run (its line is in the run's first lines). "
+                "A prompt that asks you to report something makes every run news, even when the line looks like the last one. "
+                "When in doubt, not quiet. The host refuses quiet for a run that acted.",
     "trigger": "The goal was started by one of YOUR triggers (an automation you created at the user's request) because a tab changed: the first "
                "line says which and what changed. Check the tab, then do what its prompt says; the user is probably not watching, so when "
                "something needs them use notify (or ask). Write notify, ask, say, and done in the box's language (the `[language of this box: ...]` line). "
-               "When nothing changed and there is nothing to do this time, end with done(quiet: true) and one short line: the run is recorded "
-               "and no reply is shown in the chat.",
+               "Quiet is the exception. End with `done(quiet: true)` and one short line only when this run did nothing and found nothing the user would want to read: "
+               "you opened no tab, typed nothing, merged or changed nothing, created or changed no automation, and sent no `say`, `notify` or `ask`, "
+               "and the tabs and agents you were asked to watch are as they were at this automation's previous run (its line is in the run's first lines). "
+               "A prompt that asks you to report something makes every run news, even when the line looks like the last one. "
+               "When in doubt, not quiet. The host refuses quiet for a run that acted.",
 }
 UNKNOWN_SOURCE = "The source of the goal is not known: treat it as a transcription that may contain errors, and be careful with anything that cannot be undone."
 

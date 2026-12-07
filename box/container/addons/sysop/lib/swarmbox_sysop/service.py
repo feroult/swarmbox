@@ -51,6 +51,19 @@ FREE_TOOLS = mcpserver.FREE
 # given to that goal (steering). Not cli: a script that sends goals expects a queue
 INTERACTIVE = mcpserver.INTERACTIVE
 AUTO_SOURCES = ("schedule", "trigger")   # the goals an automation started: the only ones that may end quiet
+
+
+def loud_because(done, calls):
+    """Why a run that ended done(quiet: true) is not quiet after all: the effects in its calls.jsonl and a summary that is not one short line
+    (the same check as mcpserver's t_done, again here for a brain or a server that got past it). [] when the quiet is earned."""
+    why = [mcpserver.effect(c.get("tool"), c.get("args")) for c in calls if isinstance(c, dict) and c.get("is_error") is False]
+    why = list(dict.fromkeys(w for w in why if w))
+    long_ = mcpserver.loud_summary(str(done.get("summary") or ""))
+    return why + ([long_] if long_ else [])
+
+
+def quiet_of(goal, done, calls):
+    return isinstance(done, dict) and done.get("quiet") is True and goal.source in AUTO_SOURCES and not loud_because(done, calls)
 TRIGGER_EVERY = 3.0       # seconds between two turns of the automations' thread: the schedules that are due, a look at the tabs for the triggers
 LOST = "lost: the sysop restarted while this goal was in flight (goals in flight are not kept)"
 AUTO_FIELDS = tuple(automod.run_fields({}, "", 0))   # a timer run's data (automations.run_fields), kept when a run that never started is queued again
@@ -870,7 +883,7 @@ class Service:
         done = ipc.read_json(os.path.join(gdir, "done.json"))
         if isinstance(done, dict):
             goal.summary = str(done.get("summary", ""))
-            goal.quiet = done.get("quiet") is True and goal.source in AUTO_SOURCES
+            goal.quiet = quiet_of(goal, done, calls)
         before = goal._written
         now = json.dumps(goal.as_dict(), sort_keys=True)
         if now != before:
@@ -1023,7 +1036,10 @@ class Service:
         if res.summary:
             goal.summary = res.summary
         done = ipc.read_json(os.path.join(gdir, "done.json"))
-        goal.quiet = res.outcome == "done" and goal.source in AUTO_SOURCES and isinstance(done, dict) and done.get("quiet") is True
+        calls = ipc.read_jsonl(os.path.join(gdir, "calls.jsonl"))
+        goal.quiet = res.outcome == "done" and quiet_of(goal, done, calls)
+        if isinstance(done, dict) and done.get("quiet") is True and not goal.quiet and res.outcome == "done":
+            goal.brain["quiet_cleared"] = loud_because(done, calls) or [goal.source]     # diagnosis: the brain asked quiet, the host said no
         goal.brain.update({"exit": res.exit_code, "turns": res.turns, "cost": res.cost})
         if getattr(res, "after_done", 0):
             goal.brain["after_done"] = res.after_done      # characters written after `done` and dropped (diagnosis)

@@ -557,9 +557,11 @@ class TriggerWatch:
 
 def frame(x, reason, now):
     """The text of the goal an automation starts."""
-    head = "[automation %s (%s, run %d%s, until %s)%s]" % (
+    hist = x.get("history") or []
+    prev = (", previous: " + outcome(hist[-1]).replace("[", "(").replace("]", ")")) if hist else ""     # the reference point of "nothing new"
+    head = "[automation %s (%s, run %d%s, until %s%s)%s]" % (
         x["id"], how(x), x.get("runs", 0) + 1, " of %d" % x["max_runs"] if x.get("max_runs") else "",
-        stamp(x.get("expires")), (": " + reason) if reason else "")
+        stamp(x.get("expires")), prev, (": " + reason) if reason else "")
     return head + "\n" + x["prompt"]
 
 
