@@ -6017,6 +6017,8 @@ a.spop-link-btn { text-decoration: none; }
 /* a note of the sysop's memory: its slug dim beside its readable title, its text in the page's face (G50) */
 .sysop-note-slug { font-family: var(--mono); font-size: var(--fs-sm); color: var(--text-dim); }
 .sysop-sysev-sub.sysop-note-body { font-family: var(--sans); }
+/* a timer run's news names its run in the chat's run-line face (G75): one family, tabular numerals */
+.sysop-sysev-sub.is-run { font-family: var(--sans); font-variant-numeric: tabular-nums; }
 
 /* The context mark of an agent card: what its session started with */
 .agent-ctx-chip {
@@ -6541,15 +6543,17 @@ a.spop-link-btn { text-decoration: none; }
 .sysop-now-line { display: flex; align-items: center; gap: 8px; min-width: 0; }
 .sysop-now-name { font-size: var(--fs-md); font-weight: 600; color: var(--text); overflow-wrap: anywhere; }
 .sysop-now-sub {
-  font-family: var(--mono);
+  /* G75: one family on a row's lines, the chat's run-line face: "run 4 · 09:24 · what it found" never sets mono beside sans */
+  font-family: var(--sans);
+  font-variant-numeric: tabular-nums;
   font-size: var(--fs-sm);
   color: var(--text-dim);
   line-height: 1.5;
   overflow-wrap: anywhere;
 }
-.sysop-now-found { color: var(--text-muted); font-family: var(--sans); }
+.sysop-now-found { color: var(--text-muted); }
 /* G60: the parts of a line wrap whole, each with its separator before it; the line sits one separator to the left inside a clip, so the
-   separator of the part that starts a line is cut off: no line starts or ends with "·" (the font is mono: a separator is 3ch) */
+   separator of the part that starts a line is cut off: no line starts or ends with "·" (a separator's box is 3ch wide) */
 .sysop-now-when { display: block; overflow: hidden; }
 .sysop-now-parts { display: flex; flex-wrap: wrap; margin-left: -3ch; }
 .sysop-now-part { display: flex; white-space: nowrap; min-width: 0; }
@@ -6636,7 +6640,7 @@ a.spop-link-btn { text-decoration: none; }
 }
 .sysop-now-more { padding: 8px 0 0 24px; display: flex; flex-direction: column; gap: 4px; }
 /* G54: the runs are one grid: a label column one width for the whole list (which runs, when under it; tabular numerals), so every
-   reply starts at the same x. The reply is in the chat's face; mono is only for the numbers. On a phone the label sits above. */
+   reply starts at the same x. One family, the chat's face (G75), the label dim and smaller. On a phone the label sits above. */
 .sysop-now-runs {
   list-style: none;
   margin: 0;
@@ -6651,14 +6655,14 @@ a.spop-link-btn { text-decoration: none; }
   display: grid;
   grid-template-columns: subgrid;
   align-items: baseline;
-  font-family: var(--mono);
+  font-family: var(--sans);
   font-size: var(--fs-sm);
   color: var(--text-dim);
   line-height: 1.5;
   font-variant-numeric: tabular-nums;
 }
 .sysop-now-run-l { display: flex; flex-direction: column; white-space: nowrap; }
-.sysop-now-run-w { font-family: var(--sans); font-size: var(--fs); color: var(--text-muted); overflow-wrap: anywhere; }
+.sysop-now-run-w { font-size: var(--fs); color: var(--text-muted); overflow-wrap: anywhere; }
 @media (max-width: 860px) {
   .sysop-now-runs { grid-template-columns: minmax(0, 1fr); }
   .sysop-now-run { grid-template-columns: minmax(0, 1fr); }

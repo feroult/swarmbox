@@ -846,6 +846,8 @@ const runCount = (turns) => turns.reduce((n, r) => n + 1 + (Number(r.folded) || 
 // a run with news: it notified the user (G72). Nothing else makes a news sub-line: a run that ended with words and no notify (a first
 // run's "Baseline saved…", "pulse ok", a reply unlike the last one) is a plain run of its row, which reads its words
 const isNews = (turn) => Boolean(turn && plainRun(turn) && notified(turn));
+// a run's one time (G75): when it ended (sysop-store.mjs `t`, the time Now and Events show for it), while it goes when it started
+const runAt = (turn) => Number(turn && (turn.t || turn.ended || turn.started)) || 0;
 
 // The run numbers of these runs, as the row says them: "run 4", "runs 1–5", "runs 2–3, 5" (never a range across a run that is not
 // among them), else "6 runs" when a run has no number. A folded run stands for the `folded` runs before it too.
@@ -1054,7 +1056,7 @@ export function renderFailRuns(group) {
   for (const r of runs) {
     const n = runNumber(r);
     const raw = String(r.error_raw || r.reply || '').trim();
-    steps.appendChild(renderNoteRow({ kind: 'error', text: [n ? t('sysop.run_n', { n }) : '', fmtClock(r.started), raw].filter(Boolean).join(' · ') }));
+    steps.appendChild(renderNoteRow({ kind: 'error', text: [n ? t('sysop.run_n', { n }) : '', fmtClock(runAt(r)), raw].filter(Boolean).join(' · ') }));
   }
   detail.appendChild(steps);
   el.append(...runDisclosure(`fails-${runs[0].id}`, last.source, words, '', detail, t('sysop.runs_details')));
@@ -1126,7 +1128,7 @@ function rowSummary(done) {
   const news = done.filter(isNews);
   if (news.length) {
     const lastNews = news[news.length - 1];
-    return { nums, said: { text: t('sysop.runs_changes', { n: news.length }), cls: 'run-said is-count', tail: `, ${fmtClock(lastNews.started)}`,
+    return { nums, said: { text: t('sysop.runs_changes', { n: news.length }), cls: 'run-said is-count', tail: `, ${fmtClock(runAt(lastNews))}`,
       tailCls: 'run-at' }, news };
   }
   const spoke = done.filter((r) => !r.quiet).pop();
@@ -1186,7 +1188,7 @@ function renderNewsLine(turn) {
   words.appendChild(linkTabs(newsWords(turn)));
   const at = document.createElement('span');
   at.className = 'run-sub-at';
-  at.textContent = fmtClock(turn.started);
+  at.textContent = fmtClock(runAt(turn));
   body.append(words, ' ', at);
   // "more" is drawn always and shown only on a clamped sentence: a redraw never adds or takes a node away
   const more = document.createElement('button');
@@ -1256,7 +1258,7 @@ export function renderRunRow(row, member = false) {
   } else {
     // "last 05:17": a very narrow panel keeps the time and leaves out the word before it (both languages put the time last)
     const [lead] = t('sysop.runs_last', { time: '\u0000' }).split('\u0000');
-    words.push(sum.nums, sum.said, { text: '', head: lead, headCls: 'run-last-w', tail: fmtClock(done[done.length - 1].started), cls: 'run-last' });
+    words.push(sum.nums, sum.said, { text: '', head: lead, headCls: 'run-last-w', tail: fmtClock(runAt(done[done.length - 1])), cls: 'run-last' });
   }
   words = words.filter(Boolean);
   const detail = document.createElement('div');
@@ -1287,7 +1289,7 @@ export function renderRunRow(row, member = false) {
     const head = document.createElement('span');
     head.className = 'run-word';
     const nums = runs.length === 1 && !runNumber(runs[0]) ? '' : runNums(runs);
-    const when = runs.length === 1 ? fmtClock(runs[0].started) : clockSpan(runs[0].started, runs[runs.length - 1].started);
+    const when = runs.length === 1 ? fmtClock(runAt(runs[0])) : clockSpan(runAt(runs[0]), runAt(runs[runs.length - 1]));
     head.textContent = [nums, when].filter(Boolean).join(' · ');
     const said = document.createElement('span');
     said.className = 'run-sum';
@@ -1398,7 +1400,7 @@ function renderSharedRow(group) {
   el.dataset.gids = group.rows.flatMap((r) => r.runs.map((x) => x.id)).join(' ');
   const groups = sharedWords(group.rows);
   const [lead] = t('sysop.runs_last', { time: '\u0000' }).split('\u0000');
-  const last = Math.max(...runs.map((r) => Number(r.started) || 0));
+  const last = Math.max(...runs.map(runAt));
   const count = { text: t('sysop.runs_count', { n: runCount(runs) }), cls: 'run-n' };
   // a narrow panel leaves the time out (run-at), so each schedule's words stay whole; opened, its rows' lists have the times
   const when = { text: '', head: lead, headCls: 'run-last-w', tail: fmtClock(last), cls: 'run-last run-at' };
@@ -1510,7 +1512,7 @@ export function renderTurn(turn) {
     el.classList.add('turn-run');
     const lg = turn.running ? liveGoals.get(turn.id) : null;
     const step = turn.running ? (lg ? liveLine(lg, turn) : liveActionOf(turn)) || t('sysop.live_working') : '';
-    const words = [runName(turn), runNumber(turn) ? t('sysop.run_n', { n: runNumber(turn) }) : '', fmtClock(turn.started)];
+    const words = [runName(turn), runNumber(turn) ? t('sysop.run_n', { n: runNumber(turn) }) : '', fmtClock(runAt(turn))];
     const detail = document.createElement('div');
     const about = runAboutEl(turn);
     if (about) detail.appendChild(about);

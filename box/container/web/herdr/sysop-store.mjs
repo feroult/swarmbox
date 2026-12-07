@@ -84,7 +84,10 @@ const OLD_CALLS = { list_tabs: ['box_state', ''], focus_tab: ['tab', 'focus'], o
 const oneLine = (v, n) => String(v == null ? '' : v).replace(/[\u0000-\u001f\u007f-\u009f\s]+/g, ' ').trim().slice(0, n);
 const ACT_ARGS = { action: 16, tab: 24, section: 16, name: 24, agent: 24, repo: 24, title: 48, pin_id: 24, target: 24, command: 180, text: 120,
   until: 40, path: 120, when: 16, id: 24, level: 12, seconds: 8 };
-const NOTIFY_TEXT = 600;
+// a notify's sentence as every surface shows it (G75): the chat's news, Now's run and Events read this one text. The sysop keeps 500
+// characters of it (mcpserver.t_notify, after strip) in its event; the call's own arguments are bounded the same way
+const NOTIFY_TEXT = 500;
+export const notifyText = (v) => oneLine(String(v == null ? '' : v).trim().slice(0, NOTIFY_TEXT), NOTIFY_TEXT);
 
 // What a call does, for a page to word in its own language (the panel's sysop.act_* keys): the call's name, and its arguments bounded to one
 // line each (the English labels below show no more of them). Sent beside `label`, which the mobile DTO and older pages read.
@@ -101,7 +104,7 @@ export function callAct(call) {
   // notify and ask carry their words in `text` and `question`; the note's own text is not shown
   if (fn === 'ask') args.text = oneLine(a.question, ACT_ARGS.text);
   // a notify's sentence is the news itself, shown whole under its schedule's row (G71): a longer bound than other words
-  if (fn === 'notify') args.text = oneLine(a.text, NOTIFY_TEXT);
+  if (fn === 'notify') args.text = notifyText(a.text);
   // the note's own text is not shown, nor an answer's: an answer to a message the user wrote during a run is that message's own reply
   if (fn === 'note' || fn === 'answer') delete args.text;
   if (a.worktree === true) args.worktree = true;
@@ -561,6 +564,9 @@ function buildGoalTurn(gdir, gid, goal, isCurrent) {
     state: String(goal.state || (running ? 'running' : 'done')),
     started: Number(goal.started || goal.created || 0) * 1000,
     ended: Number(goal.ended || 0) * 1000,
+    // a timer run's one time (G75): when it ended (the run's history entry, automations.json, has the same `t`), while it goes when it
+    // started. The chat's lines, Now and Events show this one clock time for the run
+    ...(goal.automation ? { t: Number(goal.ended || goal.started || goal.created || 0) * 1000 } : {}),
     running,
     actions,
     approvals: resolvedApprovals,
@@ -836,18 +842,20 @@ export function readNotes(stateSysop) {
 // The schedules and triggers of the sysop (automations.py): the live ones, and the ones that ended in the last `endedFor` seconds
 // (newest first): 6 hours for the phone app, a day for the Studio's Now view (its Ended group)
 // the outcome of an automation's last run (automations.py record_run), or null: the full history stays in automations.json
-function runEntry(h) {
+function runEntry(h, news = null) {
   if (!h || typeof h !== 'object') return null;
+  // the sentence the run sent the user (notify), as the chat and Events show it (G75): Now says the news in the same words
+  const said = news && typeof h.goal === 'string' ? news.get(h.goal) : '';
   const f = h.state === 'failed' ? goalError({ error: h.summary, error_code: h.error_code, error_until: h.error_until }) : { code: '' };
   return { run: Number(h.run) > 0 ? Math.floor(Number(h.run)) : 0, t: Number(h.t || 0) * 1000, state: String(h.state || ''),
-    quiet: h.quiet === true, summary: String(h.summary || '').slice(0, 200),
+    quiet: h.quiet === true, summary: String(h.summary || '').slice(0, 200), ...(said ? { news: said } : {}),
     ...(f.code ? { error_code: f.code } : {}), ...(f.until ? { error_until: f.until } : {}) };
 }
 // the last RUNS_SHOWN runs (oldest first), for the Studio's Now view: a row of it opens to them, the runs that say what the run before
 // them said (same_as_prev: runReplyKey, as the chat's fold) folded into one range
 const RUNS_SHOWN = 30;
-function recentRuns(history) {
-  const runs = (Array.isArray(history) ? history.slice(-RUNS_SHOWN - 1) : []).map(runEntry).filter(Boolean);
+function recentRuns(history, news = null) {
+  const runs = (Array.isArray(history) ? history.slice(-RUNS_SHOWN - 1) : []).map((h) => runEntry(h, news)).filter(Boolean);
   for (let i = 1; i < runs.length; i++) {
     const a = runs[i - 1];
     const b = runs[i];
@@ -860,16 +868,28 @@ function recentRuns(history) {
   for (let i = 0; i + 1 < shown.length; i++) {
     const a = shown[i];
     const b = shown[i + 1];
-    if (a.state === 'done' && b.state === 'done' && (b.quiet ? a.quiet : (!a.quiet && b.same_as_prev))) a.summary = '';
+    if (a.state === 'done' && b.state === 'done' && !a.news && (b.quiet ? a.quiet : (!a.quiet && b.same_as_prev))) a.summary = '';
   }
   for (const r of shown) if (!r.summary) delete r.summary;
   return shown;
+}
+// notifyByGoal(stateSysop) -> Map goal id -> the last sentence it sent the user with notify (system_events.jsonl)
+export function notifyByGoal(stateSysop, events = null) {
+  const out = new Map();
+  for (const ev of events || readJsonlSafe(path.join(stateSysop, 'system_events.jsonl'), 200)) {
+    if (ev && ev.kind === 'notify' && typeof ev.goal === 'string' && ev.goal && !ev.code) {
+      const text = notifyText(ev.text);
+      if (text) out.set(ev.goal, text);
+    }
+  }
+  return out;
 }
 
 export function readAutomations(stateSysop, nowSec = Date.now() / 1000, endedFor = 6 * 3600) {
   const d = readJsonSafe(path.join(stateSysop, 'automations.json'));
   const items = d && Array.isArray(d.items) ? d.items : [];
   const out = [];
+  const news = notifyByGoal(stateSysop);
   for (const x of items) {
     if (!x || typeof x !== 'object' || !/^a\d{1,6}$/.test(String(x.id || ''))) continue;
     const st = ['active', 'paused', 'ended'].includes(x.state) ? x.state : 'ended';
@@ -906,7 +926,7 @@ export function readAutomations(stateSysop, nowSec = Date.now() / 1000, endedFor
       label: String(x.label || x.tab || ''),
       text: String(x.text || '').slice(0, 80),
       // its last runs, oldest first: the last one is how it last went (the Now row's word)
-      history: recentRuns(x.history),
+      history: recentRuns(x.history, news),
     });
   }
   const rank = { active: 0, paused: 1, ended: 2 };
@@ -964,6 +984,8 @@ export function systemEventRow(ev) {
     why_code: /^[a-z_]{1,30}$/.test(String(ev.why_code || '')) ? String(ev.why_code) : '',      // automations.why_code: the page words it
     // the brain breaker: its pause links to its notify (one Events line for both), and both say when the quota comes back
     notify: /^ev_\d+_[0-9a-f]{1,12}$/.test(String(ev.notify || '')) ? String(ev.notify) : '',
+    // the goal that sent a notify: the snapshot reads its run's time from it (run_t), and sends no goal id itself
+    goal: ev.kind === 'notify' ? sanitizeGoalId(ev.goal) || '' : '',
     until: Number(ev.until) > 0 ? Number(ev.until) * 1000 : 0,
     of: ev.of === 'trigger' || ev.of === 'schedule' ? ev.of : '',      // a refused create, or the automation an event is about
     // a refused create's reason as data (AutomationError.code and its fields, e.g. every_too_short {min: 60}): the page words it, `why` stays the fallback
@@ -1278,9 +1300,22 @@ export function readSysopSnapshot(terminals) {
   const systemEvents = [];
   const allEvents = [];
   {
+    const goalById = new Map(allGoals.map((item) => [item.id, item.g]));
     for (const row of readSystemEvents(stateSysop, 200)) {
       const ts = row.ts / 1000;
       if (ts > 0 && (nowSec - ts) > maxAgeSec) continue;
+      // a timer run's notify (G75): its run (name, number) and the run's one time (when it ended, as the chat and Now show it), and its
+      // sentence in the one shape every surface shows (notifyText). The event keeps its own `ts` for its place in the list
+      if (row.kind === 'notify') {
+        const g = goalById.get(row.goal);
+        if (g && g.automation) {
+          if (Number(g.ended) > 0) row.run_t = Number(g.ended) * 1000;
+          row.run_name = String(g.automation_name || '').slice(0, 80);
+          if (Number(g.run) > 0) row.run = Math.floor(Number(g.run));
+        }
+        if (!row.code) row.text = notifyText(row.text);
+      }
+      delete row.goal;
       allEvents.push(row);
       if (!(sinceSec && ts > 0 && ts < sinceSec)) systemEvents.push(row);
     }

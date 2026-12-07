@@ -589,7 +589,10 @@ export function renderAutomationEventRow(ev) {
     // the brain's Markdown inline (code, bold, tab chips) with the chat's renderer; the level is the mark's color, and a word only when urgent
     if (ev.code) text.append(notifyWords(ev));
     else text.append(ev.text ? linkTabs(ev.text) : t('sysop.ev_notify_fallback'));
-    sub.textContent = ev.level === 'urgent' ? t('sysop.ev_notify_urgent') : '';
+    // a timer run's news names its run as the chat's row does: "Watch · run 4 · 09:24" (G75: the one time of the run)
+    const run = ev.run_name ? [ev.run_name, ev.run ? t('sysop.run_n', { n: ev.run }) : '', ev.run_t ? fmtClock(ev.run_t) : ''] : [];
+    sub.textContent = [...run, ev.level === 'urgent' ? t('sysop.ev_notify_urgent') : ''].filter(Boolean).join(' · ');
+    if (run.length) sub.classList.add('is-run');
   } else if (ev.kind === 'damaged_file') {
     ico.innerHTML = ICO_BELL_SVG;
     text.append(t('sysop.ev_damaged', { file: ev.file || '?' }));
@@ -627,12 +630,15 @@ export function renderAutomationEventRow(ev) {
     b.addEventListener('click', (e) => { e.stopPropagation(); automationAction(ev.auto, 'restore', eventAutoName(ev)); });
     meta.appendChild(b);
   }
-  const ago = fmtAgo(ev.ts);
+  // a timer run's notify says the run's one time (run_t: when it ended, as the chat's row and Now say it, G75); its clock in the title
+  const at = (ev.kind === 'notify' && ev.run_t) || ev.ts;
+  const ago = fmtAgo(at);
   if (ago) {
     const tm = document.createElement('span');
     tm.className = 'sysop-sysev-time';
-    tm.dataset.ts = String(ev.ts);
+    tm.dataset.ts = String(at);
     tm.textContent = ago;
+    tm.title = fmtClock(at);
     meta.appendChild(tm);
   }
   row.append(body, meta);
