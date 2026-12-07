@@ -986,8 +986,10 @@ function runDisclosure(key, source, words, step, detail, label, oneLine = false)
   return [btn, detail];
 }
 
-// Failed runs of one schedule with one cause, folded (foldRuns): one line, "Watch · runs 1–3 failed · brain out of quota until 14:00 ·
-// timers paused", the breaker's pause as its last word. It opens to the full sentence and, for each run, its time and what the brain said.
+// Failed runs of one schedule with one cause, folded (foldRuns): the shape of one failed run, its line and one sentence under it, so the
+// next failure changes words, not the layout: "Watch · runs 1–3 failed · timers paused" (the breaker's pause as its last word), then
+// "The Sysop's brain is out of quota until 14:00, so the timers are paused…". The line opens to each run, its time and what the brain said.
+// (The cause does not ride on the line: a 300 px panel would cut it to "br…", and the sentence under it says it once, whole.)
 export function renderFailRuns(group) {
   const runs = group.runs;
   const last = runs[runs.length - 1];
@@ -995,17 +997,11 @@ export function renderFailRuns(group) {
   el.className = 'turn turn-run';
   el.dataset.state = 'failed';
   el.dataset.gid = runs[0].id || '';
-  const cause = failCause(last);
+  el.dataset.gids = runs.map((r) => r.id).join(' ');
   const until = Math.max(...runs.map((r) => Number(r.error_until) || 0));
-  const why = until > Date.now() && has(`sysop.fail_${cause}_until`) ? t(`sysop.fail_${cause}_until`, { time: fmtClock(until) })
-    : (has(`sysop.fail_${cause}`) ? t(`sysop.fail_${cause}`) : '');
-  const words = [runName(last), t('sysop.runs_failed', { runs: runNums(runs) }), why,
+  const words = [runName(last), t('sysop.runs_failed', { runs: runNums(runs) }),
     /^brain_paused_/.test(last.error_code || '') ? t('sysop.fail_paused') : ''];
   const detail = document.createElement('div');
-  const sum = document.createElement('div');
-  sum.className = 'run-sum';
-  sum.textContent = goalErrorText(last.error_code, last.reply, last.source, { ...last, error_until: until });
-  detail.appendChild(sum);
   const steps = document.createElement('ol');
   steps.className = 'turn-acts';
   for (const r of runs) {
@@ -1014,7 +1010,11 @@ export function renderFailRuns(group) {
     steps.appendChild(renderNoteRow({ kind: 'error', text: [n ? t('sysop.run_n', { n }) : '', fmtClock(r.started), raw].filter(Boolean).join(' · ') }));
   }
   detail.appendChild(steps);
-  el.append(...runDisclosure(`fails-${runs[0].id}`, last.source, words, '', detail, t('sysop.run_details')));
+  el.append(...runDisclosure(`fails-${runs[0].id}`, last.source, words, '', detail, t('sysop.runs_details')));
+  const rep = renderReplyText(goalErrorText(last.error_code, last.reply, last.source, { ...last, error_until: until }), false);
+  rep.dataset.state = 'failed';
+  rep.classList.add('run-news');
+  el.appendChild(rep);
   return el;
 }
 
