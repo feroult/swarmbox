@@ -544,12 +544,42 @@ for (const loc of ['en-US', 'pt-BR']) {
 console.log(JSON.stringify(out));
 """)
         en, pt = got["en-US"], got["pt-BR"]
-        self.assertRegex(en["limit"], r"^every 2 min · next .+ · run 4 of 6$")
-        self.assertRegex(pt["limit"], r"^a cada 2 min · próxima .+ · execução 4 de 6$")
+        self.assertRegex(en["limit"], r"^every 2 min · next .+ · 4 of 6 runs$")
+        self.assertRegex(pt["limit"], r"^a cada 2 min · próxima .+ · 4 de 6 execuções$")
         self.assertTrue(en["first"].endswith(" · stops after 6 runs") and pt["first"].endswith(" · para após 6 execuções"), got)
         # the day's own words never break: "until Dec 14", "até 14 dez." (no "de"), in a part kept whole on its line
         self.assertRegex(en["until"], r"^until [A-Z][a-z]{2}\xa0\d{1,2}$")
         self.assertRegex(pt["until"], r"^até \d{1,2}\xa0[a-zç]{3}\.$")
+
+    def test_a_run_limit_counts_the_runs_that_ended_and_count_and_says_how_many_failed(self):
+        """G82: "N of 6" is the runs that ended and count, whatever runs now (run 4 queued after run 3: 3 of 6); the end says 6 runs and the
+        2 that failed (the host's and the brain's, made again), in Now and Events, in both languages"""
+        got = self.run_now(r"""
+state.terminals = [];
+const q = { ...auto, max_runs: 6, runs: 4, counted: 3, ok_runs: 3, failed_runs: 0 };
+const fin = { ...auto, id: 'a7', name: 'Pulse', state: 'ended', max_runs: 6, runs: 8, counted: 6, ok_runs: 6, failed_runs: 2, ended: now - MIN };
+const evs = [{ id: 'e1', kind: 'automation', phase: 'ended', auto: 'a7', name: 'Pulse', runs: 8, counted: 6, ok_runs: 6, failed_runs: 2,
+  max_runs: 6, why_code: 'max_runs', ts: now - MIN }];
+const out = {};
+for (const loc of ['en-US', 'pt-BR']) {
+  I.setLocale(loc);
+  show(snap([q]));
+  const queued = flat(box.querySelector('.sysop-now-sub').textContent);
+  show({ ...snap([fin]), events: evs });
+  const end = flat(box.querySelector('.sysop-now-ended .sysop-now-sub').textContent);
+  state.sysopView = 'events';
+  events.setSysopView('events');
+  events.renderEvents({ ...snap([fin]), events: evs });
+  const ev = document.getElementById('sysop-events').querySelector('.sysop-auto-ev .sysop-sysev-text').textContent;
+  out[loc] = { queued, end, ev };
+}
+console.log(JSON.stringify(out));
+""")
+        en, pt = got["en-US"], got["pt-BR"]
+        self.assertTrue(en["queued"].endswith(" · 3 of 6 runs") and pt["queued"].endswith(" · 3 de 6 execuções"), got)
+        self.assertRegex(en["end"], r"^ended .+ · after 6 runs · 2 failed$")
+        self.assertRegex(pt["end"], r"^encerrado .+ · depois de 6 execuções · 2 falharam$")
+        self.assertEqual((en["ev"], pt["ev"]), ("Ended Pulse6 runs · 2 failed", "Encerrou Pulse6 execuções · 2 falharam"))
 
     def test_a_separator_never_ends_or_starts_a_line_and_the_end_of_a_schedule_is_its_second_line(self):
         got = self.run_now(r"""
@@ -584,14 +614,18 @@ console.log(JSON.stringify({ parts, last: texts(box.querySelector('.sysop-now-la
                   "next": 2e9, "expires": 2e9, "history": [{"run": i, "t": 1.8e9 + i, "state": "done", "quiet": True, "summary": ""}
                                                             for i in range(1, 41)]},
                  {"id": "a3", "kind": "trigger", "state": "active", "name": "Docs", "prompt": "q", "tab": "t2", "label": "docs",
-                  "when": "blocked", "runs": 0}]
+                  "when": "blocked", "runs": 0},
+                 {"id": "a4", "kind": "schedule", "state": "active", "name": "Pulse", "prompt": "r", "every": 60, "runs": 8, "max_runs": 6,
+                  "counted": 5, "ok_runs": 5, "failed_runs": 2}]
         with open(os.path.join(d, "automations.json"), "w") as f:
             json.dump({"items": items}, f)
         js = "const { readAutomations } = await import(%s); console.log(JSON.stringify(readAutomations(%s)));" % (
             json.dumps("file://" + STORE), json.dumps(d))
         r = subprocess.run(["node", "--input-type=module", "-e", js], capture_output=True, text=True, timeout=30)
         self.assertEqual(r.returncode, 0, r.stderr)
-        a2, a3 = json.loads(r.stdout)
+        a2, a3, a4 = json.loads(r.stdout)
+        self.assertEqual([(a["counted"], a["ok_runs"], a["failed_runs"]) for a in (a2, a4)], [(12, 12, 0), (5, 5, 2)],
+                         "G82: the counts, and a record kept before them counts its fired runs")
         self.assertEqual((a2["name"], a2["every"], len(a2["history"]), a2["history"][0]["run"], a2["history"][-1]["t"]),
                          ("Test watch", 120, 30, 11, 1.8e12 + 40000))
         self.assertEqual((a3["when"], a3["label"], a3["history"]), ("blocked", "docs", []))

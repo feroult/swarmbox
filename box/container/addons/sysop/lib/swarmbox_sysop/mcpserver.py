@@ -366,7 +366,7 @@ class Server:
                          {"action": ("string!", "create | list | cancel | pause | resume | reword"), "prompt": ("string", "for create: the goal to run each time"),
                           "cron": ("string", "five-field cron line"), "every": ("string", "an interval: 90s, 10m, 2h, 1d"),
                           "at": ("string", "once: 14:10, 2026-11-27 14:10 or in 20m"), "expires": ("string", "when it ends by itself: 1h, 7d (default 7d)"),
-                          "max_runs": ("integer", "how many runs at most (0: until it expires)"), "id": ("string", "for cancel, pause, resume: the automation id"),
+                          "max_runs": ("integer", "how many runs at most (0: until it expires); a run the host or the brain failed is made again and does not count"), "id": ("string", "for cancel, pause, resume: the automation id"),
                           "about": ("string", "for create, required: one line for the user, in the box language, saying what it does and why "
                                     "(\"Watches the tests and tells you when they fail\"); plain words, no tool names, no key=value"),
                           "name": ("string", "for create: always give one: a short title for the user, 2 to 4 words in the box language, saying what it watches (\"Test loop\", \"CI watch\"), never the prompt's first words (without it: \"Schedule every 1 min\")")}),

@@ -294,8 +294,10 @@ def how(x):
 
 def describe(x):
     """One line for a person and for the brain."""
-    runs = "%d run%s" % (x.get("runs", 0), "" if x.get("runs", 0) == 1 else "s") + (
-        " of %d (%d left)" % (x["max_runs"], max(0, x["max_runs"] - x.get("runs", 0))) if x.get("max_runs") else "")     # the count the brain repeats
+    n, c = x.get("runs", 0), counted(x)
+    runs = "%d run%s" % (n, "" if n == 1 else "s") + (
+        (" of %d" % x["max_runs"] if n == c else ", %d of %d counted" % (c, x["max_runs"])) + " (%d left)" % max(0, x["max_runs"] - c)
+        if x.get("max_runs") else "") + (", %d failed" % x["failed_runs"] if x.get("failed_runs") else "")     # the count the brain repeats
     nxt = (", next %s" % stamp(x["next"])) if x.get("kind") == "schedule" and x.get("next") and x.get("state") == "active" else ""
     end = x.get("why") if x.get("state") == "ended" else "until %s" % stamp(x.get("expires"))
     if x.get("state") == "paused" and x.get("why"):
@@ -320,14 +322,45 @@ def one_line(text, n=HISTORY_SUMMARY):
     return s if len(s) <= n else s[:n - 1].rstrip() + "…"
 
 
+# the codes of a run that failed for a reason of the host or the brain, not of its own work (docs/sysop-automations-design.md 2.5): such a
+# run does not count toward max_runs, so "stop after 6 runs" still gives the user 6 (it is run again at the next time)
+HOST_FAILS = ("lost", "lost_run", "service_stopped", "internal", "disk_full", "queue_full", "incomplete")
+
+
+def excused(entry):
+    """A run's outcome that failed for a host or brain reason (lost, brain_*, incomplete): it does not count toward the limit."""
+    code = str(entry.get("error_code") or "")
+    return entry.get("state") in ("failed", "lost") and (code in HOST_FAILS or code.startswith("brain_"))
+
+
+def counted(x):
+    """The runs that count toward max_runs: the ended runs, less those the host or the brain failed. A record kept before the count
+    (no `counted`) counts every run it fired, as it did then."""
+    return int(x["counted"]) if "counted" in x else int(x.get("runs") or 0)
+
+
 def record_run(d, aid, entry):
     """Add a run's outcome ({run, goal, t, state, quiet, summary}, and error_code when it failed with one) to the automation's history,
-    the last HISTORY runs. An automation that is gone (pruned) is left alone."""
+    the last HISTORY runs, and count it: ok_runs (it did not fail), failed_runs (it failed or was lost, whatever the reason), counted
+    (toward max_runs: all but excused()). The limit is reached here, when the run's outcome is known; expire() ends the automation at the
+    next turn of the timers. An automation that is gone (pruned) is left alone."""
     for x in d["items"]:
         if x.get("id") == aid:
             x["history"] = (list(x.get("history") or []) + [entry])[-HISTORY:]
+            failed = entry.get("state") in ("failed", "lost")
+            if "counted" not in x:                 # a record kept before the count: its runs so far, this one not yet among them
+                x["counted"] = max(0, int(x.get("runs") or 0) - 1)
+                x.setdefault("ok_runs", x["counted"])
+            x["ok_runs" if not failed else "failed_runs"] = int(x.get("ok_runs" if not failed else "failed_runs") or 0) + 1
+            if not excused(entry):
+                x["counted"] += 1
             return x
     return None
+
+
+def reached(x):
+    """It has a run limit and made its runs (counted())."""
+    return bool(x.get("max_runs")) and counted(x) >= x["max_runs"]
 
 
 def human(seconds):
@@ -414,7 +447,7 @@ def _add(d, now, x, expires, max_runs, goal, source):
         raise AutomationError("it would first run at %s, after it expires (%s): give a longer expires" % (stamp(x["next"]), stamp(now + life)), "expires_first")
     d["seq"] = int(d.get("seq") or 0) + 1
     x.update({"id": "a%d" % d["seq"], "state": "active", "created": now, "goal": goal, "source": source, "expires": now + life,
-              "max_runs": int(max_runs), "runs": 0, "last": None})
+              "max_runs": int(max_runs), "runs": 0, "counted": 0, "ok_runs": 0, "failed_runs": 0, "last": None})
     d["items"].append(x)
     return x
 
@@ -565,16 +598,15 @@ def expire(d, now):
         if now >= (x.get("expires") or 0):
             end(x, now, "expired")
             out.append(x)
-        elif x.get("max_runs") and x.get("runs", 0) >= x["max_runs"]:
-            end(x, now, "done: %d run%s" % (x["runs"], "" if x["runs"] == 1 else "s"))
+        elif reached(x):
+            end(x, now, "done: %d run%s" % (counted(x), "" if counted(x) == 1 else "s"))
             out.append(x)
     return out
 
 
 def over(d, now):
     """The automations that expire() would end now."""
-    return [x for x in d["items"] if x.get("state") != "ended" and (now >= (x.get("expires") or 0)
-                                                                     or (x.get("max_runs") and x.get("runs", 0) >= x["max_runs"]))]
+    return [x for x in d["items"] if x.get("state") != "ended" and (now >= (x.get("expires") or 0) or reached(x))]
 
 
 MISS_AFTER = 3600.0      # an `at` overdue by more than this (the sysop was down past its time) is missed: it ends and does not run
@@ -585,7 +617,8 @@ def due(d, now):
 
 
 def ran(x, now):
-    """Count a run: the schedule's next time, and the end of what is over."""
+    """Count a fired run: its number, the schedule's next time, and the end of what is over. A run limit is not checked here: the run
+    counts toward it when its outcome is known (record_run), so a run the host or the brain failed is made again."""
     x["runs"] = x.get("runs", 0) + 1
     x["last"] = now
     if x.get("kind") == "schedule":
@@ -595,8 +628,6 @@ def ran(x, now):
             end(x, now, "done: it ran once" if x.get("at") else "no next time")
         elif nxt > x.get("expires", 0):
             end(x, now, "expired")
-    if x.get("state") != "ended" and x.get("max_runs") and x["runs"] >= x["max_runs"]:
-        end(x, now, "done: %d run%s" % (x["runs"], "" if x["runs"] == 1 else "s"))
 
 
 def clock_of(t, now):
@@ -717,13 +748,19 @@ class TriggerWatch:
         self.seen.pop(aid, None)
 
 
+def ordinal(n):
+    return "th" if 10 <= n % 100 <= 20 else {1: "st", 2: "nd", 3: "rd"}.get(n % 10, "th")
+
+
 def frame(x, reason, now, lang=None):
     """The text of the goal an automation starts. With the box language `lang` (language.resolve), an automation whose `about` was written
     in another one (or before the language was kept with it) asks the brain to word it again first (reword())."""
     hist = x.get("history") or []
     prev = (", previous: " + outcome(hist[-1]).replace("[", "(").replace("]", ")")) if hist else ""     # the reference point of "nothing new"
+    n, c = x.get("runs", 0) + 1, counted(x) + 1
     head = "[automation %s (%s, run %d%s, until %s%s)%s]" % (
-        x["id"], how(x), x.get("runs", 0) + 1, " of %d" % x["max_runs"] if x.get("max_runs") else "",
+        x["id"], how(x), n, ("" if not x.get("max_runs") else " of %d" % x["max_runs"] if n == c else
+                             ", the %d%s of %d that count (a run the host or the brain failed is made again)" % (c, ordinal(c), x["max_runs"])),
         stamp(x.get("expires")), prev, (": " + reason) if reason else "")
     out = head + "\n" + x["prompt"]
     if lang and x.get("about") and x.get("about_lang") != lang:
@@ -769,6 +806,8 @@ def event_fields(x):
     """What an automation's system event carries beside its English text: its name and cadence as data, for the page to word."""
     return {"name": name_of(x), "of": x.get("kind") or "schedule", "every": float(x.get("every") or 0), "cron": x.get("cron") or "",
             "at": float(x.get("at") or 0), "runs": int(x.get("runs") or 0), "max_runs": int(x.get("max_runs") or 0),
+            # the runs the user got and the ones that failed (record_run): an end says "6 runs · 2 failed" with them
+            "ok_runs": int(x["ok_runs"]) if "ok_runs" in x else int(x.get("runs") or 0), "failed_runs": int(x.get("failed_runs") or 0), "counted": counted(x),
             "expires": float(x.get("expires") or 0), "when": x.get("when") or "", "label": x.get("label") or x.get("tab") or "", "match": x.get("text") or "",
             "why_code": why_code(x.get("why"))}
 

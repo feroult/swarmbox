@@ -156,6 +156,9 @@ class WhyCodes(unittest.TestCase):
         x = A.new_schedule(d, now, "p", every="1m", max_runs=2)
         A.ran(x, now)
         A.ran(x, now + 60)
+        for n in (1, 2):
+            A.record_run(d, x["id"], {"run": n, "t": now + 61, "state": "done"})
+        A.expire(d, now + 62)                          # a limit ends when its last run ended (G82)
         ended.append(x["why"])
         y = A.new_schedule(d, now, "p", at="in 1m")
         A.ran(y, now + 60)
