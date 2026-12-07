@@ -2993,7 +2993,7 @@ button.brand:focus-visible { outline: 1px solid var(--accent); outline-offset: 1
 .turn-foot[data-state="stopped"] .turn-foot-mark { border-radius: 2px; background-color: var(--text-dim); opacity: 0.75; }
 .turn-sysop:has(.approval-card:not(.hidden)) .turn-foot { display: none; }
 /* A user's goal the box dropped (a restart, a full queue), or one that did not finish: quiet buttons under its foot, at the foot's text
-   edge (G59), with a hairline edge at rest so they read as buttons (G74); once sent again, the turn stays as a dim record that says so */
+   edge (G59), with a hairline edge at rest so they read as buttons (G74); once sent again they go, the turn stays dim and its foot says so (G81) */
 .turn-resend { display: flex; align-items: center; gap: 8px; margin-top: 4px; padding-left: 16px; font-size: var(--fs-sm); }
 .turn-resend-btn {
   appearance: none; min-height: var(--ctl); padding: 0 8px; border: 1px solid var(--border-strong); border-radius: var(--r);
@@ -3002,11 +3002,9 @@ button.brand:focus-visible { outline: 1px solid var(--accent); outline-offset: 1
 .turn-resend-btn:hover { background: var(--ctl-hover); color: var(--text); }
 .turn-resend-btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 .turn-resend-btn:disabled { opacity: var(--ctl-disabled); cursor: default; }
-.turn-resend-done { padding: 0; line-height: var(--ctl); color: var(--text-dim); }
 .turn[data-resent="1"] .turn-ask-bubble, .turn[data-resent="1"] .turn-reply { color: var(--text-muted); }
 @media (max-width: 860px), (pointer: coarse) {
   .turn-resend-btn { min-height: var(--ctl-xl); padding: 0 12px; }
-  .turn-resend-done { line-height: var(--ctl-xl); }
 }
 @keyframes sb-shimmer { from { background-position: 100% 0; } to { background-position: -150% 0; } }
 /* your voice while it is transcribed (or a note in its place): a bubble of yours at the end of the conversation */

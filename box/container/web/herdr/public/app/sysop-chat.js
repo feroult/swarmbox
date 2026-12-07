@@ -700,10 +700,13 @@ export function renderTurnFoot(turn, live) {
   } else {
     foot.dataset.state = didNotFinish(turn) ? 'incomplete' : (turn.state === 'failed' || turn.state === 'stopped' ? turn.state : 'done');
     secs = turn.started && turn.ended > turn.started ? Math.round((turn.ended - turn.started) / 1000) : 0;
-    txt.textContent = endWord(turn);
+    // a goal sent again says so in its foot, after how it ended: "Failed · sent again" (G81)
+    txt.textContent = resendable(turn) && resentTurns().has(turn.id) ? `${endWord(turn)} · ${t('sysop.resent_foot')}` : endWord(turn);
+    // a failure that came at once still says how long it took: "Failed <1s", never a bare word (G81)
+    if (secs < 1 && turn.started && turn.ended >= turn.started && foot.dataset.state !== 'done') time.textContent = t('sysop.dur_under_1');
   }
   txt.title = txt.textContent;
-  time.textContent = secs >= 1 ? fmtDur(secs) : '';
+  if (secs >= 1) time.textContent = fmtDur(secs);
   if (turn.running) time.dataset.since = String(turn.started || '');
   foot.append(mark, txt, time);
   return foot;
@@ -1040,11 +1043,12 @@ function failGroups(runs) {
 }
 // a failure's short reason: "out of quota until 00:20", "cut short by a restart" (a stable record: the time quota came back stays). The
 // time only, never its day: the line must keep it whole in a 300 px panel, and the sentence, opened, has the day
+const hhmm = (ms) => new Intl.DateTimeFormat(locale(), { hour: '2-digit', minute: '2-digit' }).format(new Date(ms));
 function failWhy(group) {
   const until = Math.max(0, ...group.runs.map((r) => Number(r.error_until) || 0));
   const key = `sysop.run_why_${group.cause}`;
   if (until && has(`${key}_until`)) {
-    return t(`${key}_until`, { time: new Intl.DateTimeFormat(locale(), { hour: '2-digit', minute: '2-digit' }).format(new Date(until)) });
+    return t(`${key}_until`, { time: hhmm(until) });
   }
   return has(key) ? t(key) : t('sysop.run_why_other');
 }
@@ -1053,7 +1057,10 @@ function failWords(group) {
   const paused = group.runs.some((r) => /^brain_paused_/.test(r.error_code || ''));
   // a run a restart cut short did not fail in anything it did: its line says what happened, "cut short by a restart" (G80)
   if (group.cause === 'lost') return [failWhy(group)];
-  return [t('sysop.run_fail_why', { why: failWhy(group) }), paused ? t('sysop.fail_paused') : ''];
+  if (!paused) return [t('sysop.run_fail_why', { why: failWhy(group) })];
+  // once the timers came back, the pause is a record: "timers paused until 11:32" (G81)
+  const back = resumedAfter(group.runs[group.runs.length - 1]);
+  return [t('sysop.run_fail_why', { why: failWhy(group) }), back ? t('sysop.fail_paused_past', { time: hhmm(back) }) : t('sysop.fail_paused')];
 }
 const namesOf = (runs) => [...new Set(runs.map(runName))].join(', ');
 // a run's own time on a line, or "last 11:32" for a range; a narrow panel leaves it out (run-at)
@@ -1729,7 +1736,9 @@ export function renderTurn(turn) {
   const acts = live ? live.acts : (Array.isArray(turn.actions) ? turn.actions : []);
   const notes = live ? live.notes : turnAsides(turn).concat(rawNote(turn));
   let list = null;
-  if (acts.length || notes.length) {
+  // a turn that failed before any step ran has no steps to open: what the brain wrote is the title of its reply, no "▸ 1 step" (G81)
+  const onlyRaw = !turn.running && !acts.length && notes.length > 0 && notes.every((n) => n.kind === 'error');
+  if ((acts.length || notes.length) && !onlyRaw) {
     const failed = acts.filter((a) => !a.ok).length;
     // a step that failed is shown, with why: the list opens by itself, unless the user closed it
     const open = openTurnActions.has(turn.id) || (failed > 0 && !closedTurnActions.has(turn.id));
@@ -1765,23 +1774,27 @@ export function renderTurn(turn) {
   if (reply) {
     const rep = renderReplyText(reply.text, reply.streaming);
     rep.dataset.state = turn.running ? (reply.streaming ? 'streaming' : 'running') : (turn.state || 'done');
+    if (onlyRaw) rep.title = notes.map((n) => n.text).join('\n');
     said.appendChild(rep);
   }
   said.appendChild(renderTurnFoot(turn, live));
   if (resendable(turn)) {
     // a user's goal the box dropped (a restart, a full queue, the service stopped), or one that did not finish: its words come back in
     // one tap (G59, G74)
-    const resent = resentTurns().has(turn.id);
-    if (resent) el.dataset.resent = '1';
-    said.appendChild(renderResendRow(turn, resent));
+    // once sent again, its foot says so and the buttons go (G81)
+    if (resentTurns().has(turn.id)) el.dataset.resent = '1';
+    else said.appendChild(renderResendRow(turn));
   }
   el.appendChild(said);
   return el;
 }
 
+// the brain's own failures (out of quota, not logged in, overloaded): its words were fine, so only "Try again" (G81)
+const BRAIN_RETRY = ['brain_quota', 'brain_paused_quota', 'brain_login', 'brain_paused_login', 'brain_overloaded'];
+const tryOnly = (turn) => didNotFinish(turn) || BRAIN_RETRY.includes(turn && turn.error_code);
 // The failures where the goal itself never ran to its end through no fault of its words: the user can send it again as it was.
 // Timer runs never come here (their branch of renderTurn returns first): nobody sends a run again.
-const RESEND_CODES = new Set(['lost', 'queue_full', 'service_stopped', 'incomplete']);
+const RESEND_CODES = new Set(['lost', 'queue_full', 'service_stopped', 'incomplete', ...BRAIN_RETRY]);
 const resendable = (turn) => Boolean(turn && !turn.running && turn.state === 'failed' && RESEND_CODES.has(turn.error_code)
   && turn.prompt && turn.source !== 'schedule' && turn.source !== 'trigger' && turn.source !== 'ui');
 
@@ -1805,23 +1818,16 @@ function markResent(id) {
 // one request per turn: a second tap while the first is out does nothing (as the composer's own send, G52)
 const resending = new Set();
 
-// "Send again · Edit" under a lost turn's foot, "Try again" under one that did not finish (its words were sent: only once more), or
-// "Sent again" once it was
-function renderResendRow(turn, resent) {
+// "Send again · Edit" under a lost turn's foot, "Try again" under one that did not finish or that the brain failed (its words were sent:
+// only once more)
+function renderResendRow(turn) {
   const row = document.createElement('div');
   row.className = 'turn-resend';
-  if (resent) {
-    const done = document.createElement('span');
-    done.className = 'turn-resend-done';
-    done.textContent = t('sysop.resent');
-    row.appendChild(done);
-    return row;
-  }
   const again = document.createElement('button');
   again.type = 'button';
   again.className = 'turn-resend-btn';
   again.dataset.focus = 'resend';
-  again.textContent = t(didNotFinish(turn) ? 'sysop.retry' : 'sysop.resend');
+  again.textContent = t(tryOnly(turn) ? 'sysop.retry' : 'sysop.resend');
   const edit = document.createElement('button');
   edit.type = 'button';
   edit.className = 'turn-resend-btn';
@@ -1845,7 +1851,10 @@ function renderResendRow(turn, resent) {
     const had = document.activeElement === again;
     const host = row.closest('.turn');
     if (host) host.dataset.resent = '1';
-    if (row.parentNode) row.replaceWith(renderResendRow(turn, true));
+    // "Sent again" goes into the foot ("Failed 28s · sent again"), the row with its buttons goes (G81)
+    const foot = row.parentNode && row.parentNode.querySelector('.turn-foot');
+    if (foot) foot.replaceWith(renderTurnFoot(turn, null));
+    if (row.parentNode) row.remove();
     if (had && dom.goalInputEl && !dom.goalInputEl.disabled) dom.goalInputEl.focus({ preventScroll: true });
   });
   edit.addEventListener('click', () => {
@@ -1859,7 +1868,7 @@ function renderResendRow(turn, resent) {
       try { input.setSelectionRange(end, end); } catch (_) { /* a detached input */ }
     }
   });
-  row.append(...(didNotFinish(turn) ? [again] : [again, edit]));
+  row.append(...(tryOnly(turn) ? [again] : [again, edit]));
   return row;
 }
 
@@ -1891,6 +1900,19 @@ function renderNoteRow(n) {
   return li;
 }
 
+// When the Sysop worked again after a failure (G81): the next goal that ended done, or the timers' resume (an automation event `resumed`),
+// as times (ms), set by renderSysopFeed. resumedAfter(turn) -> the first of them after the turn ended, else 0
+let feedResumes = [];
+function resumedAfter(turn) {
+  const end = Number(turn && (turn.ended || turn.started)) || 0;
+  if (!end) return 0;
+  return feedResumes.find((ms) => ms > end) || 0;
+}
+const resumeTimes = (sysop, turns) => (Array.isArray(sysop.events) ? sysop.events : [])
+  .filter((e) => e && e.kind === 'automation' && e.phase === 'resumed').map((e) => Number(e.ts) || 0)
+  .concat((turns || []).filter((x) => x && x.state === 'done' && !x.running).map((x) => Number(x.ended) || 0))
+  .filter((ms) => ms > 0).sort((a, b) => a - b);
+
 // A failed goal's words: the translation of its error_code (sysop.goal_err_<code>) when the code is known, else the sysop's own sentence.
 // A timer run has its own words where the user's goal is asked to be sent again (sysop.goal_err_<code>_run): nobody sends a run
 // A failure with a field says it: the time the brain's quota comes back (error_until, in the user's clock), the brain's exit status.
@@ -1899,6 +1921,10 @@ function goalErrorText(code, sentence, source, turn = null) {
   // which the foot already says in the box language: no reply
   if (code === 'incomplete') return turn && turn.error_raw ? '' : sentence;
   const timer = source === 'schedule' || source === 'trigger';
+  // a brain failure the Sysop has since come back from reads in the past: "The Sysop was out of quota, so the timers were paused until
+  // 11:32" (G81), never "is out of quota" under an answer that came after it
+  const back = code && has(`sysop.goal_err_${code}_past`) ? resumedAfter(turn) : 0;
+  if (back) return t(`sysop.goal_err_${code}_past`, { time: fmtClock(back) });
   const until = Number(turn && turn.error_until) || 0;
   const status = turn && Number.isInteger(turn.error_status) ? turn.error_status : null;
   if (code && until > Date.now() && has(`sysop.goal_err_${code}_until`)) return t(`sysop.goal_err_${code}_until`, { time: fmtClock(until) });
@@ -2080,7 +2106,8 @@ export function renderSysopFeed(sysop, panel = sysopPanelState(sysop, null)) {
   // the snapshot comes every 600 ms: rebuild only when something shown changed; the clock (the running time, "2 min ago") is updated in
   // place, so a control you are on stays the same element while a goal runs
   const stopped = stoppedEvents(sysop);
-  const key = JSON.stringify([sysop.up, panel.name, sysop.settings && sysop.settings.autonomy, turns ? keyTurns : null, turns ? null : steps,
+  feedResumes = resumeTimes(sysop, turns);
+  const key = JSON.stringify([feedResumes, sysop.up, panel.name, sysop.settings && sysop.settings.autonomy, turns ? keyTurns : null, turns ? null : steps,
     state.terminals.map((t) => [t.address, tabDisplayName(t), tabAgentKind(t)]), stopped.map((e) => e.id)]);
   if (key !== lastFeedKey) {
     lastFeedKey = key;
