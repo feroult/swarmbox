@@ -471,7 +471,9 @@ button.brand:focus-visible { outline: 1px solid var(--accent); outline-offset: 1
   font-size: 9px;
   letter-spacing: 0.05em;
   text-transform: lowercase;
+  white-space: nowrap;
 }
+.busy-more { margin-left: 4px; color: var(--text-dim); }
 
 /* New Agent row at top of sidebar: tinted with the accent so it reads as the main action */
 .new-agent-cta {
