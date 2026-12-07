@@ -386,6 +386,8 @@ function buildGoalTurn(gdir, gid, goal, isCurrent) {
     reason: typeof goal.reason === 'string' ? goal.reason.slice(0, 300) : '',
     // a timer run that ended with done(quiet: true): nothing new (only a schedule or trigger goal can be quiet)
     quiet: goal.quiet === true && Boolean(goal.automation),
+    // a timer run that ran late, after the sysop was down past its time (its reason starts "late:")
+    late: Boolean(goal.automation) && (goal.late === true || /^late\b/.test(String(goal.reason || ''))),
     auto_head: autoHead,
     ui_label: uiLabel,
     prompt,
