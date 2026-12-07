@@ -972,17 +972,10 @@ function runDisclosure(key, source, words, step, detail, label, oneLine = false,
       dot.textContent = '·';
       last.appendChild(dot);
     }
-    // a word is its text, or { text, cls, since, mark }: a class of its own (the times a narrow row leaves out), a clock kept in place;
+    // a word is its text, or { text, cls, since }: a class of its own (the times a narrow row leaves out), a clock kept in place;
     // `said`: a first word that is what schedules said, not a name (a shared line's "Watch: nothing new")
     if (typeof w === 'object') {
       if (w.cls) last.classList.add(...w.cls.split(' '));
-      if (w.mark) {
-        // a status mark before the word (a failure's --error dot), not read: the word says it
-        const mark = document.createElement('span');
-        mark.className = w.mark;
-        mark.setAttribute('aria-hidden', 'true');
-        last.appendChild(mark);
-      }
       if (w.head) {
         const head = document.createElement('span');
         head.className = w.headCls || '';
@@ -1043,19 +1036,20 @@ function failGroups(runs) {
   }
   return out;
 }
-// a failure's short reason: "out of quota until 00:20", "cut short by a restart" (a stable record: the time quota came back stays)
+// a failure's short reason: "out of quota until 00:20", "cut short by a restart" (a stable record: the time quota came back stays). The
+// time only, never its day: the line must keep it whole in a 300 px panel, and the sentence, opened, has the day
 function failWhy(group) {
   const until = Math.max(0, ...group.runs.map((r) => Number(r.error_until) || 0));
   const key = `sysop.run_why_${group.cause}`;
-  if (until && has(`${key}_until`)) return t(`${key}_until`, { time: fmtClock(until) });
+  if (until && has(`${key}_until`)) {
+    return t(`${key}_until`, { time: new Intl.DateTimeFormat(locale(), { hour: '2-digit', minute: '2-digit' }).format(new Date(until)) });
+  }
   return has(key) ? t(key) : t('sysop.run_why_other');
 }
-// the words of a failed group on a line: "failed: out of quota until 00:20", with the breaker's pause as its last word; the reason stays
-// whole (it is the line's news), the names give way first
+// the words of a failed group's line: "failed: out of quota until 00:20", and the breaker's pause as its last word
 function failWords(group) {
   const paused = group.runs.some((r) => /^brain_paused_/.test(r.error_code || ''));
-  return [{ text: t('sysop.run_fail_why', { why: failWhy(group) }), cls: 'run-fail-w', mark: 'run-fail-dot' },
-    paused ? { text: t('sysop.fail_paused'), cls: 'run-fail-w' } : ''];
+  return [t('sysop.run_fail_why', { why: failWhy(group) }), paused ? t('sysop.fail_paused') : ''];
 }
 const namesOf = (runs) => [...new Set(runs.map(runName))].join(', ');
 // a run's own time on a line, or "last 11:32" for a range; a narrow panel leaves it out (run-at)
@@ -1065,7 +1059,8 @@ function whenWord(runs, cls = 'run-last run-at') {
 }
 // a failed group as a dim line under a row's (or a shared line's) line: its names when several schedules are in it, its runs, its time,
 // the reason. Not a control: the row's line opens to each run and its sentence
-function renderFailLine(group, withNames) {
+// `brief`: under a line that already names these runs (a row or a shared line that holds only them): the reason alone
+function renderFailLine(group, withNames, brief = false) {
   const li = document.createElement('li');
   li.dataset.gid = group.runs[0].id || '';
   const line = document.createElement('div');
@@ -1073,8 +1068,8 @@ function renderFailLine(group, withNames) {
   const mark = document.createElement('span');
   mark.className = 'run-fail-dot';
   mark.setAttribute('aria-hidden', 'true');
-  const words = [withNames ? namesOf(group.runs) : '', sharedNums(group.runs), fmtClock(runAt(group.runs[group.runs.length - 1])),
-    ...failWords(group).map((w) => (w ? w.text : ''))].filter(Boolean);
+  const words = [withNames && !brief ? namesOf(group.runs) : '', brief ? '' : sharedNums(group.runs),
+    brief ? '' : fmtClock(runAt(group.runs[group.runs.length - 1])), ...failWords(group)].filter(Boolean);
   const text = document.createElement('span');
   text.className = 'run-fail-text';
   text.textContent = words.join(' · ');
@@ -1301,13 +1296,14 @@ export function renderRunRow(row, member = false) {
   for (const r of row.runs) rowRuns.set(r.id, row);
   const el = document.createElement('div');
   el.className = `${member ? 'run-member' : 'turn turn-run'} run-group${live && live.running ? ' running' : ''}`;
+  const onlyFail = !live && !ok.length && fails.length === 1;
   el.dataset.state = live ? (live.running ? 'running' : 'queued') : 'done';
   el.dataset.gid = first.id || '';
   el.dataset.gids = row.runs.map((r) => r.id).join(' ');
   if (live) el.dataset.live = live.id || '';
   const sum = ok.length ? rowSummary(ok) : null;
-  // only failures, one cause, nothing going: the line itself says it, "Pulse · run 5 · failed: out of quota · 11:30"
-  const onlyFail = !live && !ok.length && fails.length === 1;
+  // only failures, one cause, nothing going (onlyFail): the line names the runs, "Pulse · run 5 · 11:30", and the dim line under it says
+  // the reason alone, "failed: out of quota until 00:20" (two short lines: a 300 px panel cuts one long one)
   let words = [runName(first)];
   if (live) {
     // the range takes the run that goes ("runs 1–4"), what the ended runs said stays, and the run's state takes the place of "last"
@@ -1317,7 +1313,7 @@ export function renderRunRow(row, member = false) {
     const step = live.running ? (lg ? liveLine(lg, live) : liveActionOf(live)) || t('sysop.live_thinking') : t('sysop.run_queued');
     words.push({ text: step, cls: 'run-state', since: live.running ? Number(live.started) || 0 : 0 });
   } else if (onlyFail) {
-    words.push(runNums(done), ...failWords(fails[0]), whenWord(done));
+    words.push(runNums(done), whenWord(done));
   } else {
     // "last 05:17": a very narrow panel keeps the time and leaves out the word before it (both languages put the time last); the range is
     // every run of the row, the failed ones too
@@ -1397,8 +1393,8 @@ export function renderRunRow(row, member = false) {
   head.appendChild(line);
   if (live && live.running) head.appendChild(runStopButton(live));
   el.appendChild(head);
-  // the failed groups' dim lines, unless the line itself says the only one
-  const failSubs = onlyFail ? [] : fails;
+  // the failed groups' dim lines
+  const failSubs = fails;
   if (news.length || failSubs.length) {
     const subs = document.createElement('ol');
     subs.className = 'run-subs';
@@ -1423,7 +1419,7 @@ export function renderRunRow(row, member = false) {
       subs.appendChild(li);
     }
     shownNews.map((turn) => ({ at: runAt(turn), li: () => renderNewsLine(turn) }))
-      .concat(failSubs.map((g) => ({ at: runAt(g.runs[0]), li: () => renderFailLine(g, false) })))
+      .concat(failSubs.map((g) => ({ at: runAt(g.runs[0]), li: () => renderFailLine(g, false, onlyFail) })))
       .sort((a, b) => a.at - b.at).forEach((x) => subs.appendChild(x.li()));
     el.appendChild(subs);
   }
@@ -1487,7 +1483,7 @@ function renderSharedRow(group) {
     cls: g.quiet ? 'run-said is-count' : 'run-said' });
   const onlyFail = !groups.length && fails.length === 1;
   const words = onlyFail
-    ? [{ text: namesOf(fails[0].runs), cls: 'run-name' }, sharedNums(fails[0].runs), ...failWords(fails[0]), whenWord(runs)]
+    ? [{ text: namesOf(fails[0].runs), cls: 'run-name' }, sharedNums(fails[0].runs), whenWord(runs)]
     : group.rows.length > SHARED_NAMES
     ? [t('sysop.runs_schedules', { n: group.rows.length }), count,
       groups.length === 1 && groups[0].quiet ? { text: groups[0].said, cls: 'run-said is-count' } : '', when]
@@ -1505,10 +1501,10 @@ function renderSharedRow(group) {
   head.className = 'run-head';
   head.appendChild(line);
   el.appendChild(head);
-  if (!onlyFail && fails.length) {
+  if (fails.length) {
     const subs = document.createElement('ol');
     subs.className = 'run-subs';
-    for (const g of fails) subs.appendChild(renderFailLine(g, true));
+    for (const g of fails) subs.appendChild(renderFailLine(g, true, onlyFail));
     el.appendChild(subs);
   }
   el.appendChild(opened);

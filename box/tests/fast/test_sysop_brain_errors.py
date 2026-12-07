@@ -64,17 +64,20 @@ for (loc of ['en-US', 'pt-BR']) {
     fail(3, 'brain_paused_quota'), { ...over, prompt: loc }] });
   const visible = seen(feed);
   const shut = lines();
+  const failed = feed.querySelector('.run-fail').textContent;
   feed.querySelector('.run-line').click();
-  out[loc] = { lines: shut, gids: feed.children.filter((e) => e.dataset.gid).map((e) => e.dataset.gid), visible,
+  out[loc] = { lines: shut, fail: failed, gids: feed.children.filter((e) => e.dataset.gid).map((e) => e.dataset.gid), visible,
     opened: seen(feed.querySelector('.run-detail')) };
 }
 console.log(JSON.stringify(out));
 """)
         en, pt = got["en-US"], got["pt-BR"]
         self.assertEqual((en["gids"], pt["gids"]), (["e1", "u0"], ["p1", "u0"]))
-        # the row's own line says it, the reason once and short, with the breaker's pause (G79)
-        self.assertRegex(en["lines"][0], r"^TEST LOOP·runs 1–3·failed: out of quota until [^·]*\d\d:\d\d[^·]*·timers paused·last [^·]+▸$")
-        self.assertRegex(pt["lines"][0], r"^TEST LOOP·execuções 1–3·falhou: sem cota até [^·]*\d\d:\d\d·timers pausados·última [^·]+▸$")
+        # the row's line names the runs, the dim line under it says the reason once and short, with the breaker's pause (G79)
+        self.assertRegex(en["lines"][0], r"^TEST LOOP·runs 1–3·last [^·]+▸$")
+        self.assertRegex(pt["lines"][0], r"^TEST LOOP·execuções 1–3·última [^·]+▸$")
+        self.assertRegex(en["fail"], r"^failed: out of quota until \d\d:\d\d [AP]M · timers paused$")
+        self.assertRegex(pt["fail"], r"^falhou: sem cota até \d\d:\d\d · timers pausados$")
         self.assertEqual((en["visible"].count("out of quota"), pt["visible"].count("sem cota")), (1, 1))     # said once, not per run
         self.assertIn("The Sysop is overloaded right now.", en["visible"])
         self.assertIn("O Sysop está sobrecarregado agora.", pt["visible"])
