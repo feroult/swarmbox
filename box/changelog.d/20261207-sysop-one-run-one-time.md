@@ -1,0 +1,2 @@
+- Fixed: a schedule's run shows one time everywhere, the minute it ended: the Sysop chat's row, its news and its list, the Now view and Events agree. Before, the chat said when the run started and Now when it ended, so one run could read 09:23 in one place and 09:24 in the other. Now's last run says that clock time too, instead of "now".
+- Changed: what a schedule told you reads in the same words in the Sysop chat, the Now view and Events (the sentence it sent you), and in Events it names its run ("Watch · run 4 · 09:24"). Now's rows set their run lines in one typeface.

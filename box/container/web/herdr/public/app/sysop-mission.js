@@ -99,10 +99,13 @@ function heldRun(a, r) {
   return m && brainClass(a) ? m[1] : '';
 }
 
-// runWord(r) -> what a run found, in a few words: its summary, else how it ended
+const unmd = (s) => String(s).replace(/`([^`\n]+)`/g, '$1').replace(/\*\*([^*\n]+)\*\*/g, '$1');
+// runWord(r) -> what a run found, in a few words: the sentence it sent the user (its news, in the chat's and Events' words, G75), else its
+// summary, else how it ended
 function runWord(r) {
   if (r.state === 'failed' || r.state === 'lost') return failReason(r) || t('sysop.end_failed');
-  if (r.summary) return String(r.summary).replace(/`([^`\n]+)`/g, '$1').replace(/\*\*([^*\n]+)\*\*/g, '$1');
+  if (r.news) return unmd(r.news);
+  if (r.summary) return unmd(r.summary);
   if (r.quiet) return t('sysop.now_quiet');
   if (r.state === 'failed') return t('sysop.end_failed');
   if (r.state === 'stopped') return t('sysop.end_stopped');
@@ -307,9 +310,15 @@ function autoMeta(a, events) {
   const lastEl = document.createElement('span');
   lastEl.className = 'sysop-now-sub sysop-now-last';
   if (last && last.run) {
-    // "run 5 · now · " holds to the first word of what it found: the line wraps inside those words, never beside a "·"
+    // "run 5 · 09:24 · " holds to the first word of what it found: the line wraps inside those words, never beside a "·". The time is
+    // the run's clock time, as the chat's row and Events say it (G75), not "now"
     lastEl.append(t('sysop.run_n', { n: last.run }));
-    if (last.t) lastEl.append(GLUE, agoEl(last.t, 'sysop-now-ago'));
+    if (last.t) {
+      const at = document.createElement('span');
+      at.className = 'sysop-now-at';
+      at.textContent = fmtClock(last.t);
+      lastEl.append(GLUE, at);
+    }
     lastEl.append(GLUE);
     const old = breakerRun(a, last);
     if ((last.state === 'failed' || last.state === 'lost') && !old) {
@@ -341,7 +350,7 @@ export function runRanges(history) {
     const cur = out[out.length - 1];
     const prev = cur && cur.last;
     const plain = r.state === 'done';
-    const joins = cur && plain && prev.state === 'done' && (r.quiet ? prev.quiet : (!prev.quiet && r.same_as_prev));
+    const joins = cur && plain && !r.news && !prev.news && prev.state === 'done' && (r.quiet ? prev.quiet : (!prev.quiet && r.same_as_prev));
     if (joins) { cur.runs.push(r); cur.last = r; } else out.push({ runs: [r], last: r });
   }
   return out.reverse();

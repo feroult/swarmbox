@@ -88,7 +88,7 @@ process.exit(0);   // the undo toast's timer
         self.assertEqual(c["expanded"], "false")
         self.assertFalse(c["more"])
         self.assertEqual(c["buttons"], ["Pause", "⋯"], "one quiet action, and Cancel in the ⋯ menu")
-        self.assertRegex(c["text"], r"^Test watchevery 2 min · next .+run 37 · 2m ago · tests green, 214 passed$")
+        self.assertRegex(c["text"], r"^Test watchevery 2 min · next .+run 37 · [A-Z][a-z]{2} \d+ \d\d:\d\d [AP]M · tests green, 214 passed$")
         self.assertEqual(got["expanded"], "true")
         # runs 27–38: the quiet ones in a row fold into a range, the run with news and the failed one stand alone
         self.assertEqual(len(got["runs"]), 5, got["runs"])
@@ -100,10 +100,11 @@ process.exit(0);   // the undo toast's timer
         self.assertEqual(got["failed"], 1)
         self.assertFalse(got["prompt"], "the prompt waits behind Instructions")
         self.assertEqual(got["focus"], "sysop-now-toggle")
-        self.assertEqual(got["head"], "run 38 · now · nothing new")
+        # the run's clock time, as the chat's row and Events say it (G75), never "now"
+        self.assertRegex(got["head"], r"^run 38 · [A-Z][a-z]{2} \d+ \d\d:\d\d [AP]M · nothing new$")
         self.assertEqual(got["calls"], [["/api/sysop/automation", {"id": "a2", "action": "pause"}]])
         self.assertTrue(got["pt"][0].startswith("a cada 2 min · próxima "), got["pt"])
-        self.assertEqual(got["pt"][1], "execução 38 · agora · nada novo")
+        self.assertRegex(got["pt"][1], r"^execução 38 · \d+ de [a-z]{3}\.? \d\d:\d\d · nada novo$")
 
     def test_an_open_row_shows_what_it_does_and_no_word_of_the_brain_until_instructions_is_opened(self):
         """G50: the prompt is the brain's own text (tool names, quiet=true, note "…"); the open row shows `about`, else the user's words"""
