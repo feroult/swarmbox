@@ -100,6 +100,9 @@ abstract class GoalEnded with _$GoalEnded {
 
     /// 1.15: a timer run that ended with nothing new (Goal.quiet); absent on any other goal.
     @JsonKey(includeIfNull: false) bool? quiet,
+
+    /// 1.16: why it failed (Goal.errorCode); absent unless it failed with a code.
+    @JsonKey(includeIfNull: false, unknownEnumValue: GoalErrorCode.unknown) GoalErrorCode? errorCode,
   }) = _GoalEnded;
 
   factory GoalEnded.fromJson(Map<String, Object?> json) => _$GoalEndedFromJson(json);

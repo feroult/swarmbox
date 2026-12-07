@@ -2632,6 +2632,10 @@ mixin _$GoalEnded {
   @JsonKey(includeIfNull: false)
   bool? get quiet;
 
+  /// 1.16: why it failed (Goal.errorCode); absent unless it failed with a code.
+  @JsonKey(includeIfNull: false, unknownEnumValue: GoalErrorCode.unknown)
+  GoalErrorCode? get errorCode;
+
   /// Create a copy of GoalEnded
   /// with the given fields replaced by the non-null parameter values.
   @JsonKey(includeFromJson: false, includeToJson: false)
@@ -2650,20 +2654,21 @@ mixin _$GoalEnded {
             (identical(other.goalId, _this.goalId) || other.goalId == _this.goalId) &&
             (identical(other.state, _this.state) || other.state == _this.state) &&
             (identical(other.reply, _this.reply) || other.reply == _this.reply) &&
-            (identical(other.quiet, _this.quiet) || other.quiet == _this.quiet));
+            (identical(other.quiet, _this.quiet) || other.quiet == _this.quiet) &&
+            (identical(other.errorCode, _this.errorCode) || other.errorCode == _this.errorCode));
   }
 
   @JsonKey(includeFromJson: false, includeToJson: false)
   @override
   int get hashCode {
     final _this = this as GoalEnded;
-    return Object.hash(runtimeType, _this.goalId, _this.state, _this.reply, _this.quiet);
+    return Object.hash(runtimeType, _this.goalId, _this.state, _this.reply, _this.quiet, _this.errorCode);
   }
 
   @override
   String toString() {
     final _this = this as GoalEnded;
-    return 'GoalEnded(goalId: ${_this.goalId}, state: ${_this.state}, reply: ${_this.reply}, quiet: ${_this.quiet})';
+    return 'GoalEnded(goalId: ${_this.goalId}, state: ${_this.state}, reply: ${_this.reply}, quiet: ${_this.quiet}, errorCode: ${_this.errorCode})';
   }
 }
 
@@ -2676,6 +2681,7 @@ abstract mixin class $GoalEndedCopyWith<$Res> {
     @JsonKey(unknownEnumValue: GoalState.unknown) GoalState state,
     String? reply,
     @JsonKey(includeIfNull: false) bool? quiet,
+    @JsonKey(includeIfNull: false, unknownEnumValue: GoalErrorCode.unknown) GoalErrorCode? errorCode,
   });
 }
 
@@ -2690,7 +2696,13 @@ class _$GoalEndedCopyWithImpl<$Res> implements $GoalEndedCopyWith<$Res> {
   /// with the given fields replaced by the non-null parameter values.
   @pragma('vm:prefer-inline')
   @override
-  $Res call({Object? goalId = null, Object? state = null, Object? reply = freezed, Object? quiet = freezed}) {
+  $Res call({
+    Object? goalId = null,
+    Object? state = null,
+    Object? reply = freezed,
+    Object? quiet = freezed,
+    Object? errorCode = freezed,
+  }) {
     return _then(
       GoalEnded(
         goalId: null == goalId
@@ -2709,6 +2721,10 @@ class _$GoalEndedCopyWithImpl<$Res> implements $GoalEndedCopyWith<$Res> {
             ? _self.quiet
             : quiet // ignore: cast_nullable_to_non_nullable
                   as bool?,
+        errorCode: freezed == errorCode
+            ? _self.errorCode
+            : errorCode // ignore: cast_nullable_to_non_nullable
+                  as GoalErrorCode?,
       ),
     );
   }
@@ -2805,6 +2821,7 @@ extension GoalEndedPatterns on GoalEnded {
       @JsonKey(unknownEnumValue: GoalState.unknown) GoalState state,
       String? reply,
       @JsonKey(includeIfNull: false) bool? quiet,
+      @JsonKey(includeIfNull: false, unknownEnumValue: GoalErrorCode.unknown) GoalErrorCode? errorCode,
     )?
     $default, {
     required TResult orElse(),
@@ -2812,7 +2829,7 @@ extension GoalEndedPatterns on GoalEnded {
     final _that = this;
     switch (_that) {
       case _GoalEnded() when $default != null:
-        return $default(_that.goalId, _that.state, _that.reply, _that.quiet);
+        return $default(_that.goalId, _that.state, _that.reply, _that.quiet, _that.errorCode);
       case _:
         return orElse();
     }
@@ -2838,13 +2855,14 @@ extension GoalEndedPatterns on GoalEnded {
       @JsonKey(unknownEnumValue: GoalState.unknown) GoalState state,
       String? reply,
       @JsonKey(includeIfNull: false) bool? quiet,
+      @JsonKey(includeIfNull: false, unknownEnumValue: GoalErrorCode.unknown) GoalErrorCode? errorCode,
     )
     $default,
   ) {
     final _that = this;
     switch (_that) {
       case _GoalEnded():
-        return $default(_that.goalId, _that.state, _that.reply, _that.quiet);
+        return $default(_that.goalId, _that.state, _that.reply, _that.quiet, _that.errorCode);
       case _:
         throw StateError('Unexpected subclass');
     }
@@ -2869,13 +2887,14 @@ extension GoalEndedPatterns on GoalEnded {
       @JsonKey(unknownEnumValue: GoalState.unknown) GoalState state,
       String? reply,
       @JsonKey(includeIfNull: false) bool? quiet,
+      @JsonKey(includeIfNull: false, unknownEnumValue: GoalErrorCode.unknown) GoalErrorCode? errorCode,
     )?
     $default,
   ) {
     final _that = this;
     switch (_that) {
       case _GoalEnded() when $default != null:
-        return $default(_that.goalId, _that.state, _that.reply, _that.quiet);
+        return $default(_that.goalId, _that.state, _that.reply, _that.quiet, _that.errorCode);
       case _:
         return null;
     }
@@ -2890,6 +2909,7 @@ class _GoalEnded implements GoalEnded {
     @JsonKey(unknownEnumValue: GoalState.unknown) required this.state,
     this.reply,
     @JsonKey(includeIfNull: false) this.quiet,
+    @JsonKey(includeIfNull: false, unknownEnumValue: GoalErrorCode.unknown) this.errorCode,
   });
   factory _GoalEnded.fromJson(Map<String, dynamic> json) => _$GoalEndedFromJson(json);
 
@@ -2905,6 +2925,11 @@ class _GoalEnded implements GoalEnded {
   @override
   @JsonKey(includeIfNull: false)
   final bool? quiet;
+
+  /// 1.16: why it failed (Goal.errorCode); absent unless it failed with a code.
+  @override
+  @JsonKey(includeIfNull: false, unknownEnumValue: GoalErrorCode.unknown)
+  final GoalErrorCode? errorCode;
 
   /// Create a copy of GoalEnded
   /// with the given fields replaced by the non-null parameter values.
@@ -2926,18 +2951,19 @@ class _GoalEnded implements GoalEnded {
             (identical(other.goalId, goalId) || other.goalId == goalId) &&
             (identical(other.state, state) || other.state == state) &&
             (identical(other.reply, reply) || other.reply == reply) &&
-            (identical(other.quiet, quiet) || other.quiet == quiet));
+            (identical(other.quiet, quiet) || other.quiet == quiet) &&
+            (identical(other.errorCode, errorCode) || other.errorCode == errorCode));
   }
 
   @JsonKey(includeFromJson: false, includeToJson: false)
   @override
   int get hashCode {
-    return Object.hash(runtimeType, goalId, state, reply, quiet);
+    return Object.hash(runtimeType, goalId, state, reply, quiet, errorCode);
   }
 
   @override
   String toString() {
-    return 'GoalEnded(goalId: $goalId, state: $state, reply: $reply, quiet: $quiet)';
+    return 'GoalEnded(goalId: $goalId, state: $state, reply: $reply, quiet: $quiet, errorCode: $errorCode)';
   }
 }
 
@@ -2951,6 +2977,7 @@ abstract mixin class _$GoalEndedCopyWith<$Res> implements $GoalEndedCopyWith<$Re
     @JsonKey(unknownEnumValue: GoalState.unknown) GoalState state,
     String? reply,
     @JsonKey(includeIfNull: false) bool? quiet,
+    @JsonKey(includeIfNull: false, unknownEnumValue: GoalErrorCode.unknown) GoalErrorCode? errorCode,
   });
 }
 
@@ -2965,7 +2992,13 @@ class __$GoalEndedCopyWithImpl<$Res> implements _$GoalEndedCopyWith<$Res> {
   /// with the given fields replaced by the non-null parameter values.
   @override
   @pragma('vm:prefer-inline')
-  $Res call({Object? goalId = null, Object? state = null, Object? reply = freezed, Object? quiet = freezed}) {
+  $Res call({
+    Object? goalId = null,
+    Object? state = null,
+    Object? reply = freezed,
+    Object? quiet = freezed,
+    Object? errorCode = freezed,
+  }) {
     return _then(
       _GoalEnded(
         goalId: null == goalId
@@ -2984,6 +3017,10 @@ class __$GoalEndedCopyWithImpl<$Res> implements _$GoalEndedCopyWith<$Res> {
             ? _self.quiet
             : quiet // ignore: cast_nullable_to_non_nullable
                   as bool?,
+        errorCode: freezed == errorCode
+            ? _self.errorCode
+            : errorCode // ignore: cast_nullable_to_non_nullable
+                  as GoalErrorCode?,
       ),
     );
   }
