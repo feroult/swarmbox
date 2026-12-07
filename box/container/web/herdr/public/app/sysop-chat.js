@@ -534,6 +534,18 @@ const liveGlowReplay = new Set(); // gids whose next render skips glow (replay o
 const lastTurns = new Map();     // gid -> the snapshot's turn (prompt, started) for a redraw between snapshots
 const liveActs = new Map();      // gid -> the last step of its live events ({fn, args}): the phone capsule names its target
 const liveUnlisted = new Set();   // live gids the last snapshot's turns did not list (dropped if the next one does not either)
+// gid -> what the page showed of a goal when it ended ({notes, reply}): its finished turn keeps the interim notes the snapshot does not
+// have, so nothing shown goes away when the goal ends (the last few goals only; a reload draws the snapshot's turn)
+const liveEnded = new Map();
+const LIVE_ENDED_MAX = 20;
+const normText = (s) => String(s || '').replace(/\s+/g, ' ').trim().toLowerCase();
+function keepEnded(gid, g) {
+  Live.showAll(g);
+  const p = Live.parts(g);
+  liveEnded.delete(gid);
+  liveEnded.set(gid, { notes: p.notes.map((n) => ({ text: n.text, streaming: false, interim: Boolean(n.interim) })), reply: p.reply ? p.reply.text : '' });
+  while (liveEnded.size > LIVE_ENDED_MAX) liveEnded.delete(liveEnded.keys().next().value);
+}
 // how many goals the live maps hold (test_long_session.py: they follow the running goals)
 export const liveMemory = () => ({ goals: liveGoals.size, acts: liveActs.size });
 const liveTurnParts = (g, turn) => Live.parts(g, liveActionOf(turn));
@@ -564,6 +576,8 @@ export function applyBbsGlow(root, key, skip) {
     if (cur.parentElement && cur.parentElement.classList.contains('turn-stream-cursor')) continue;
     if (cur.nodeValue) nodes.push(cur);
   }
+  // a chip (a path, a tab) is one flex box: glow pieces in it would be laid out apart by its gap, then join as they cool
+  const inChip = (tn) => Boolean(tn.parentElement && tn.parentElement.closest('button, .tab-ref'));
 
   let pos = 0;
   for (const tn of nodes) {
@@ -571,6 +585,7 @@ export function applyBbsGlow(root, key, skip) {
     const start = pos;
     const end = start + txt.length;
     pos = end;
+    if (inChip(tn)) continue;
 
     let overlaps = null;
     for (const s of entry.spans) {
@@ -643,7 +658,31 @@ export function onSysopEvents(msg) {
   if (g.seq !== before || msg.replay) scheduleLive(gid);
 }
 
-// draw the running turn of `gid` again, in place (the approval card, which lives inside it, is moved into the new one)
+// Bring `old` to what `fresh` shows, in place: an element of the same tag and class is kept (its text nodes and attributes updated, its
+// children the same way), anything else is replaced. What is already shown stays the same nodes, so it neither moves nor flickers, and a
+// control keeps its focus. `keep` (the approval card) stays where it is, after the rest.
+function morph(old, fresh, keep) {
+  if (old.nodeType === Node.TEXT_NODE) {
+    if (old.nodeValue !== fresh.nodeValue) old.nodeValue = fresh.nodeValue;
+    return;
+  }
+  if (old.nodeType !== Node.ELEMENT_NODE) return;
+  for (const a of Array.from(old.attributes)) if (!fresh.hasAttribute(a.name)) old.removeAttribute(a.name);
+  for (const a of Array.from(fresh.attributes)) if (old.getAttribute(a.name) !== a.value) old.setAttribute(a.name, a.value);
+  const was = Array.from(old.childNodes).filter((n) => n !== keep);
+  const now = Array.from(fresh.childNodes);
+  const tail = keep && keep.parentNode === old ? keep : null;
+  const same = (x, y) => x.nodeType === y.nodeType && x.nodeName === y.nodeName && (x.nodeType !== Node.ELEMENT_NODE || x.className === y.className);
+  now.forEach((n, i) => {
+    const o = was[i];
+    if (!o) old.insertBefore(n, tail);
+    else if (same(o, n)) morph(o, n, keep);
+    else o.replaceWith(n);
+  });
+  for (const o of was.slice(now.length)) o.remove();
+}
+
+// draw the running turn of `gid` again, in place: only what changed (the tail being written, the live line) is touched
 export function redrawLiveTurn(gid) {
   if (!dom.sysopFeedEl) return;
   const old = Array.from(dom.sysopFeedEl.querySelectorAll('.turn.running')).find((el) => el.dataset.gid === gid);
@@ -651,13 +690,7 @@ export function redrawLiveTurn(gid) {
   if (!old || !turn) return;
   const atEnd = feedAtEnd();
   const spot = focusSpot(old);
-  const fresh = renderTurn(turn);
-  const hadCard = dom.approvalCardEl && old.contains(dom.approvalCardEl);
-  old.replaceWith(fresh);
-  if (hadCard) {
-    const host = fresh.querySelector('.turn-sysop');
-    if (host) host.appendChild(dom.approvalCardEl);
-  }
+  morph(old, renderTurn(turn), dom.approvalCardEl);
   restoreFocus(dom.sysopFeedEl, spot);
   if (atEnd) pinFeed();
   const g = liveGoals.get(gid);
@@ -887,12 +920,15 @@ export function renderTurn(turn) {
   if (list) said.appendChild(list);
 
   const skipGlow = Boolean(lg && liveGlowReplay.has(turn.id));
-  const noteList = live ? live.notes : (Array.isArray(turn.notes) ? turn.notes : []).map((n) => ({ text: String(n), streaming: false }));
+  const ended = !turn.running && liveEnded.get(turn.id);
+  const keptNotes = ended && turn.state === 'done' && normText(ended.reply) === normText(turn.reply) ? ended.notes : null;
+  const noteList = live ? live.notes : (keptNotes || (Array.isArray(turn.notes) ? turn.notes : []).map((n) => ({ text: String(n), streaming: false })));
   for (let ni = 0; ni < noteList.length; ni++) {
     const n = noteList[ni];
-    const note = document.createElement('div');
-    note.className = 'turn-note';
-    note.appendChild(linkTabs(n.text));
+    // a free text the sysop wrote before its reply: drawn as the reply was (same size, same Markdown), only dimmed, so it does not move
+    const note = n.interim ? renderReplyText(n.text) : document.createElement('div');
+    note.className = n.interim ? 'turn-reply turn-interim' : 'turn-note';
+    if (!n.interim) note.appendChild(linkTabs(n.text));
     if (lg) applyBbsGlow(note, `${turn.id}:note:${ni}`, skipGlow);
     if (n.streaming) {
       note.dataset.state = 'streaming';
@@ -1005,6 +1041,7 @@ export function renderSysopFeed(sysop, panel = sysopPanelState(sysop, null)) {
     const listed = (turns || []).some((t) => t.id === gid);
     const gone = listed ? !runningIds.has(gid) : Boolean(turns) && liveUnlisted.has(gid);
     if (gone) {
+      if (listed) keepEnded(gid, liveGoals.get(gid));
       liveGoals.delete(gid);
       liveActs.delete(gid);
       liveUnlisted.delete(gid);

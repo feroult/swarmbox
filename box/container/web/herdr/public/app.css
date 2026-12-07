@@ -2892,6 +2892,8 @@ button.brand:focus-visible { outline: 1px solid var(--accent); outline-offset: 1
 .turn-reply { font-size: 13.5px; line-height: 1.65; color: var(--text); word-break: break-word; }
 .turn-reply[data-state="failed"] { color: var(--red); }
 .turn-reply[data-state="stopped"] { color: var(--text-muted); }
+/* free text the sysop wrote before its reply: the reply's size and layout (nothing moves when it stops being the last), only dimmed */
+.turn-reply.turn-interim, .turn-interim strong, .turn-interim li { color: var(--text-dim); }
 .turn-reply p { margin: 0; }
 .turn-reply p + p, .turn-reply p + ul, .turn-reply ul + p { margin-top: 10px; }
 .turn-reply ul { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 11px; }
