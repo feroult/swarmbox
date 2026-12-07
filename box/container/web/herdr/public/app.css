@@ -6632,13 +6632,14 @@ a.spop-link-btn { text-decoration: none; }
   color: var(--text-muted);
   font-family: var(--mono);
   font-size: var(--fs-sm);
+  text-align: left;
   text-decoration: underline;
   text-underline-offset: 2px;
   cursor: pointer;
 }
 .sysop-ev-to-now:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 @media (pointer: coarse), (max-width: 860px) {
-  .sysop-ev-to-now { min-height: 40px; padding: 8px 12px; }
+  .sysop-ev-to-now { min-height: 40px; padding: 8px 12px; margin-left: -12px; }   /* its text at the list's edge */
   /* 40 px targets from padding: the name's line, its actions and the cadence under it keep their place */
   .sysop-now-acts { --act-y: 12px; --act-x: 8px; gap: 16px; }
   .sysop-now-toggle { padding: 12px 0; margin: -12px 0; }
