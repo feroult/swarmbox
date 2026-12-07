@@ -22,7 +22,7 @@ from test_sysop_labels import DOM, APP, STORE  # noqa: E402
 
 # the Now view's elements, and an agent registry that knows Claude Code's OSC 7501 name
 EXTRA = r"""
-for (const id of ['sysop-now', 'sysop-tab-chat', 'sysop-tab-now', 'sysop-tab-events']) {
+for (const id of ['sysop-now', 'sysop-tab-chat', 'sysop-tab-now', 'sysop-tab-events', 'term-toast']) {
   const el = new El0(id.startsWith('sysop-tab') ? 'button' : 'div');
   el.id = id;
   panel.appendChild(el);
@@ -186,7 +186,7 @@ const out = { menu, toast: box.querySelector('.sysop-undo').textContent, focus: 
 box.querySelector('.sysop-undo-btn').click();
 await settle();
 out.calls = calls;
-out.gone = !box.querySelector('.sysop-undo');
+out.after_undo = box.querySelectorAll('.sysop-undo').map((el) => el.textContent);
 // after 10 s the cancelled row leaves the live ones for the Ended group
 now += 11000;
 show(snap([{ ...auto, state: 'ended', why: 'cancelled by the user', ended: now - 11000 }]));
@@ -203,8 +203,58 @@ process.exit(0);
         self.assertEqual(got["acts"], ["Undo"])
         self.assertIsNone(got["count"], "a cancelled row is not counted as running")
         self.assertEqual(got["calls"], ["cancel", "restore"])
-        self.assertTrue(got["gone"])
+        self.assertEqual(got["after_undo"], ["Restored"], "Undo answers with the same toast, without its button")
         self.assertEqual(got["after"], 0)
+
+    def test_pause_resume_restore_and_a_refusal_answer_in_the_panel_never_in_the_terminal_pane(self):
+        got = self.run_now(r"""
+let ok = true;
+globalThis.fetch = async () => ({ ok, json: async () => (ok ? {} : { error: 'no such automation' }) });
+state.terminals = [];
+show(snap([auto]));
+const pause = box.querySelector('.sysop-now-btn');
+pause.focus();
+pause.click();
+await settle();
+const toast = () => { const el = box.querySelector('.sysop-undo'); return el && [el.textContent, el.getAttribute('role'), box.lastChild === el]; };
+const out = { pause: toast(), focus: document.activeElement === pause, term: document.getElementById("term-toast").childNodes.length };
+// the next snapshot draws the row again: the toast stays at the foot
+show(snap([{ ...auto, state: 'paused' }]));
+out.redrawn = toast();
+await mission.automationAction('a2', 'resume'); out.resume = toast();
+await mission.automationAction('a2', 'restore'); out.restore = toast();
+ok = false;
+await mission.automationAction('a2', 'pause'); out.refused = toast();
+out.count = box.querySelectorAll('.sysop-undo').length;
+// Events' Undo answers at the foot of Events, and stays there through its redraw
+ok = true;
+events.setSysopView('events');
+await mission.automationAction('a2', 'restore');
+events.renderEvents({ ...snap([auto]), events: [{ id: 'x', kind: 'automation', phase: 'skipped', auto: 'a2', ts: now }] });
+const evBox = document.getElementById('sysop-events');
+out.events = evBox.lastChild.className;
+out.term2 = document.getElementById("term-toast").childNodes.length;
+console.log(JSON.stringify(out));
+process.exit(0);
+""")
+        self.assertEqual(got["pause"], ["Paused", "status", True])
+        self.assertTrue(got["focus"], "a toast without Undo leaves the focus on Pause")
+        self.assertEqual(got["redrawn"], ["Paused", "status", True])
+        self.assertEqual(got["resume"][0], "Resumed")
+        self.assertEqual(got["restore"][0], "Restored")
+        self.assertEqual(got["refused"][1:], ["alert", True])
+        self.assertEqual(got["count"], 1, "one toast at a time")
+        self.assertEqual(got["events"], "sysop-undo")
+        self.assertEqual((got["term"], got["term2"]), (0, 0), "nothing from Now in the terminal pane")
+
+    def test_the_link_to_now_counts_schedules_in_both_languages(self):
+        got = self.run_now(r"""
+const out = {};
+for (const l of ['en-US', 'pt-BR']) { I.setLocale(l); out[l] = [1, 2].map((n) => I.t('sysop.ev_see_now', { n })); }
+console.log(JSON.stringify(out));
+""")
+        self.assertEqual(got, {"en-US": ["1 schedule running · see Now", "2 schedules running · see Now"],
+                               "pt-BR": ["1 agendamento rodando · veja em Agora", "2 agendamentos rodando · veja em Agora"]})
 
     def test_events_has_one_line_per_cancel_with_runs_and_who_and_undo_for_ten_minutes(self):
         got = self.run_now(r"""
@@ -317,7 +367,7 @@ console.log(JSON.stringify({ same, time, top: evBox.querySelector('.sysop-ev-lis
         self.assertTrue(got["same"])
         self.assertEqual(got["time"], "7m ago")
         self.assertEqual(got["top"], 120)
-        self.assertEqual(got["link"], "1 schedule or trigger runs: see Now")
+        self.assertEqual(got["link"], "1 schedule running · see Now")
         self.assertEqual(got["autoCards"], 0)
 
     def test_a_run_limit_takes_the_end_date_s_place_and_an_end_date_reads_until_and_never_breaks(self):

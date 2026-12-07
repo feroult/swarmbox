@@ -6,6 +6,7 @@
 //   whose last run failed has a small error mark and the reason on its last-run line. The ended ones stay a day in a dim Ended group.
 // - Cancel is undone, not confirmed (G44): an undo toast for 8 s at the foot of the view (focus on its Undo, Esc closes it), and the
 //   row stays 10 s, dim, with Undo in place of its actions. The server restores a cancel for 10 minutes (Events keeps an Undo as long).
+//   Pause, Resume and Restore answer with the same panel toast, without Undo (G55).
 // - One row per agent that works, is stuck, needs you, failed or is done, with how long ago it last reported; the ones that need you
 //   come first. An idle agent and a shell have no row. An agent that needs you has Answer (its tab, on this tap only), a stuck one
 //   Ask sysop (the question in the composer). Where the sidebar shows the agents, only those that need you, failed or are stuck have
@@ -17,12 +18,13 @@ import { state, dom, actions } from './state.js';
 import { ICO_CLOCK_SVG, ICO_BOLT_SVG, tabState, tabStuck, tabDisplayName, tabAgentKind } from './icons.js';
 import { agentAxis, AGENT_GLYPH } from './card-status.js';
 import { fmtAgo, fmtClock } from './sysop-context.js';
-import { showTermToast } from './ui-chrome.js';
 import { t, locale, errorText } from './i18n.js';
 
 const RANGES_SHOWN = 5;          // an open row lists its last runs as this many ranges, then "Show all"
 const ENDED_FOR = 24 * 3600000;  // an ended schedule stays in the Ended group this long
 const UNDO_TOAST_MS = 8000;     // the undo toast after a Cancel
+const TOAST_MS = 2400;          // the panel toast after a Pause, a Resume or a Restore
+const ERROR_TOAST_MS = 5000;    // the panel toast of an action the sysop refused
 const CANCELLED_ROW_MS = 10000; // the cancelled row stays this long, dim, with Undo
 export const RESTORE_MS = 600000; // the server restores a cancel this long (automations.RESTORE_FOR)
 // the agents' order: the ones that need you first
@@ -100,7 +102,7 @@ function button(label, title, onClick, extra = '') {
   return b;
 }
 
-// automationAction(id, action, name): pause, resume, cancel or restore; a cancel answers with the undo toast, the rest with a short toast
+// automationAction(id, action, name): pause, resume, cancel or restore; each answers with the panel toast (G55), a cancel's with its Undo
 export async function automationAction(id, action, name = '') {
   let r = null;
   let data = {};
@@ -108,52 +110,64 @@ export async function automationAction(id, action, name = '') {
     r = await fetch('/api/sysop/automation', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id, action }) });
     data = await r.json().catch(() => ({}));
   } catch (_) { r = null; }
-  if (!r || !r.ok) { showTermToast(errorText(data, t('sysop.ev_auto_not_changed')), 'error', 4000); return false; }
+  if (!r || !r.ok) { showPanelToast(errorText(data, t('sysop.ev_auto_not_changed')), { id, error: true, ms: ERROR_TOAST_MS }); return false; }
   if (action === 'cancel') showUndo(id, name);
-  else {
-    if (undo && undo.id === id) hideUndo();
-    showTermToast({ pause: t('sysop.ev_auto_paused_toast'), resume: t('sysop.ev_auto_resumed_toast'), restore: t('sysop.ev_auto_restored_toast') }[action] || t('sysop.end_done'), 'ok', 1800);
-  }
+  else showPanelToast({ pause: t('sysop.ev_auto_paused_toast'), resume: t('sysop.ev_auto_resumed_toast'), restore: t('sysop.ev_auto_restored_toast') }[action] || t('sysop.end_done'), { id });
   return true;
 }
 
-// ---- the undo toast: one at a time, kept across the view's redraws (renderMission draws before it), so its focus is never lost
-let undo = null;    // { id, name, el, timer }
+// ---- the panel toast (G55): every action of Now (and Events' Undo) answers here, never in the terminal pane. One at a time, at the
+// foot of the view the action came from, kept across that view's redraws (renderMission and renderEvents draw before it), so its focus
+// is never lost; a cancel's carries Undo and takes the focus, the others only say what happened
+let toast = null;    // { id, el, host, timer, undo }
 
-function hideUndo(refocus = false) {
-  if (!undo) return;
-  const { id, el, timer } = undo;
+function hideToast(refocus = false) {
+  if (!toast) return;
+  const { id, el, timer, undo } = toast;
   clearTimeout(timer);
   const had = el.contains(document.activeElement);
   el.remove();
-  undo = null;
-  if (had || refocus) {
+  toast = null;
+  if (undo && (had || refocus)) {
     const row = dom.sysopNowEl && dom.sysopNowEl.querySelector(`.sysop-now-row[data-auto="${id}"] button`);
     if (row) row.focus({ preventScroll: true });
   }
 }
 
-export function showUndo(id, name) {
-  const box = dom.sysopNowEl;
-  hideUndo();
-  if (!box) return;
+// keepPanelToast(box): a view that cleared itself puts the toast back at its foot
+export function keepPanelToast(box) {
+  if (toast && toast.host === box && toast.el.parentNode !== box) box.appendChild(toast.el);
+}
+
+// showPanelToast(text, {id, error, ms, action}) -> the toast's element (null without a view to hold it)
+export function showPanelToast(text, { id = '', error = false, ms = TOAST_MS, action = null } = {}) {
+  const box = state.sysopView === 'events' && dom.sysopEventsEl ? dom.sysopEventsEl : dom.sysopNowEl;
+  hideToast();
+  if (!box) return null;
   const el = document.createElement('div');
-  el.className = 'sysop-undo';
-  el.setAttribute('role', 'status');
+  el.className = `sysop-undo${error ? ' is-error' : ''}`;
+  el.setAttribute('role', error ? 'alert' : 'status');
   const msg = document.createElement('span');
   msg.className = 'sysop-undo-text';
-  msg.textContent = t('sysop.now_cancelled_toast', { name: name || t('sysop.ev_auto_fallback') });
-  const b = button(t('sysop.now_undo'), t('sysop.now_undo_title'), () => { hideUndo(true); automationAction(id, 'restore'); }, 'sysop-undo-btn');
-  el.append(msg, b);
+  msg.textContent = text;
+  el.appendChild(msg);
+  if (action) el.appendChild(action);
   el.addEventListener('keydown', (e) => {
     if (e.key !== 'Escape') return;
     e.preventDefault();
     e.stopPropagation();
-    hideUndo(true);
+    hideToast(true);
   });
   box.appendChild(el);
-  undo = { id, name, el, timer: setTimeout(() => hideUndo(), UNDO_TOAST_MS) };
-  b.focus({ preventScroll: true });
+  toast = { id, el, host: box, undo: Boolean(action), timer: setTimeout(() => hideToast(), ms) };
+  return el;
+}
+
+export function showUndo(id, name) {
+  const b = button(t('sysop.now_undo'), t('sysop.now_undo_title'), () => { hideToast(true); automationAction(id, 'restore'); }, 'sysop-undo-btn');
+  if (showPanelToast(t('sysop.now_cancelled_toast', { name: name || t('sysop.ev_auto_fallback') }), { id, ms: UNDO_TOAST_MS, action: b })) {
+    b.focus({ preventScroll: true });
+  }
 }
 
 // cancelledRecently(a) -> an automation cancelled less than CANCELLED_ROW_MS ago: its row stays, dim, with Undo
@@ -367,7 +381,7 @@ export function renderAutomationRow(a, events = []) {
   let menu = null;
   if (a.state === 'ended' && !ended) {
     row.classList.add('is-cancelled');
-    acts.appendChild(button(t('sysop.now_undo'), t('sysop.now_undo_title'), () => { hideUndo(); automationAction(a.id, 'restore'); }));
+    acts.appendChild(button(t('sysop.now_undo'), t('sysop.now_undo_title'), () => { hideToast(); automationAction(a.id, 'restore'); }));
   } else if (!ended) {
     if (a.state === 'paused') acts.appendChild(button(t('sysop.ev_auto_resume'), t('sysop.ev_auto_resume_title'), () => automationAction(a.id, 'resume')));
     else acts.appendChild(button(t('sysop.ev_auto_pause'), t('sysop.ev_auto_pause_title'), () => automationAction(a.id, 'pause')));
@@ -623,9 +637,9 @@ export function renderMission(sysop) {
   const wasRow = was && was.closest('.sysop-now-row');
   const wasAt = was ? [wasRow && (wasRow.dataset.auto || wasRow.dataset.tab), was.className] : null;
   const top = box.scrollTop;
-  // everything but the undo toast goes; what is drawn goes before it
-  for (const n of Array.from(box.childNodes)) if (!undo || n !== undo.el) n.remove();
-  const put = (el) => box.insertBefore(el, undo && undo.el.parentNode === box ? undo.el : null);
+  // everything but the panel toast goes; what is drawn goes before it
+  for (const n of Array.from(box.childNodes)) if (!toast || n !== toast.el) n.remove();
+  const put = (el) => box.insertBefore(el, toast && toast.el.parentNode === box ? toast.el : null);
   if (panel && panel.eventsEmpty) {
     const off = document.createElement('div');
     off.className = 'sysop-now-empty';
