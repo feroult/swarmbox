@@ -47,9 +47,9 @@ class FakeBox {
     return FakeBox(
       snapshot: snapshot.copyWith(agents: [for (final a in snapshot.agents) _designSummary(a)]),
       // The demo box sums up its tabs (sysop-first-design), serves briefings, the reads of 1.9, the writes of 1.10 and
-      // the box settings of 1.12 and the live terminal of 1.13; it shows the Studio's default theme family (1.12).
+      // the box settings of 1.12 and the live terminal of 1.13 (and 1.15's timer-run fields, which need no capability); it shows the Studio's default theme family (1.12).
       meta: meta.copyWith(
-        apiVersion: '1.14',
+        apiVersion: '1.15',
         theme: BoxTheme.catppuccin,
         capabilities: {
           ...meta.capabilities,

@@ -347,13 +347,22 @@ function mobileSysop(s, tab) {
 function mobileGoal(t, tab) {
   const actions = arr(t.actions).map(obj).filter(Boolean);
   const running = t.running === true;
+  const automation = nonEmpty(t.automation);
+  // a timer run (1.15): its automation's name, its run number and whether it ended with nothing new, only on a goal of an
+  // automation (never null: a goal written before them simply has none of what it lacks)
+  const name = automation && nonEmpty(t.automation_name);
+  const run = automation && int(t.run);
+  const timer = automation
+    ? { ...(name ? { automation_name: name.slice(0, 80) } : {}), ...(run >= 1 ? { automation_run: run } : {}), quiet: t.quiet === true }
+    : {};
   return {
     goal_id: t.id,
     client_id: clientId(t.client_id),
     text: nonEmpty(t.prompt) || nonEmpty(t.ui_label) || '…',
     source: SOURCES.has(t.source) ? t.source : 'other',
     target_agent_id: tab(t.live_target),
-    automation_id: nonEmpty(t.automation),
+    automation_id: automation,
+    ...timer,
     state: GOAL_STATE[t.state] || (running ? 'running' : 'done'),
     created_at: fromMs(t.started) || isoTime(0),
     ended_at: fromMs(t.ended),

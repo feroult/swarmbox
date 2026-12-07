@@ -146,6 +146,7 @@ _GoalEnded _$GoalEndedFromJson(Map<String, dynamic> json) => $checkedCreate('_Go
     goalId: $checkedConvert('goal_id', (v) => v as String),
     state: $checkedConvert('state', (v) => $enumDecode(_$GoalStateEnumMap, v, unknownValue: GoalState.unknown)),
     reply: $checkedConvert('reply', (v) => v as String?),
+    quiet: $checkedConvert('quiet', (v) => v as bool?),
   );
   return val;
 }, fieldKeyMap: const {'goalId': 'goal_id'});
@@ -154,6 +155,7 @@ Map<String, dynamic> _$GoalEndedToJson(_GoalEnded instance) => <String, dynamic>
   'goal_id': instance.goalId,
   'state': _$GoalStateEnumMap[instance.state]!,
   'reply': instance.reply,
+  'quiet': ?instance.quiet,
 };
 
 const _$GoalStateEnumMap = {

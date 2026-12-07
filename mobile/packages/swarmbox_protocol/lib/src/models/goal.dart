@@ -20,12 +20,21 @@ abstract class Goal with _$Goal {
     /// The tab the goal names (point, then speak).
     String? targetAgentId,
     String? automationId,
+
+    /// A timer run (1.15): the name of its schedule or trigger; absent on any other goal and from an older box.
+    @JsonKey(includeIfNull: false) String? automationName,
+
+    /// A timer run (1.15): which run of its automation this is, from 1.
+    @JsonKey(includeIfNull: false) int? automationRun,
     @JsonKey(unknownEnumValue: GoalState.unknown) required GoalState state,
     @TimestampConverter() required DateTime createdAt,
     @NullableTimestampConverter() DateTime? endedAt,
 
     /// The sysop's last words on it.
     String? reply,
+
+    /// A timer run (1.15) that ended with nothing new: one short line, not a message for the user. Absent on any other goal.
+    @JsonKey(includeIfNull: false) bool? quiet,
 
     /// Oldest first.
     @Default(<Step>[]) List<Step> steps,
