@@ -818,6 +818,34 @@ class Automations(Base):
         self.assertGreater(rec["next"], time.time() + 500)
         self.assertEqual([e["phase"] for e in self.sysevents()], ["fired"])
 
+    def test_the_box_s_language_comes_with_a_schedule_run_and_with_the_first_goal_of_a_restarted_brain(self):
+        """the language line is on every goal (G09): a run nobody typed, and a resident brain started again (the closest stand-in for a
+        compaction) both hear it"""
+        from swarmbox_sysop import language
+        lp = language.path(self.e.paths.env)
+        os.makedirs(os.path.dirname(lp), exist_ok=True)
+        with open(lp, "w") as f:
+            json.dump({"ui": "pt-BR", "agent": "pt-BR"}, f)
+        line = "[language of this box: Brazilian Portuguese (pt-BR)."
+        self.start()
+
+        def make(d):
+            x = self.A.new_schedule(d, time.time(), "look at the tabs", every="10m")
+            x["next"] = time.time() - 1
+            return x
+        self.add(make)
+        self.assertTrue(_wait_for(lambda: self.auto_goals("schedule") and self.auto_goals("schedule")[0]["state"] in TERMINAL, 10))
+        with open(self.logf) as f:
+            first = json.load(f)
+        self.assertIn(line, first["stdin"])
+        self.svc.runtime.proc.terminate()
+        os.unlink(self.logf)
+        self.assertEqual(self.wait_state(self.goal("how is it going?", "web"))["state"], "done")
+        with open(self.logf) as f:
+            second = json.load(f)
+        self.assertNotEqual(second["pid"], first["pid"], "a new brain process")
+        self.assertIn(line, second["stdin"])
+
     def test_a_quiet_run_is_stored_evented_and_kept_in_the_automations_history(self):
         self.script([{"tool": "done", "args": {"summary": "Nothing changed.", "quiet": True}}])
         self.start()

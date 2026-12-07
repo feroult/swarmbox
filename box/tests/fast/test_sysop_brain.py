@@ -5,6 +5,7 @@ Run with: python3 -W error tests/fast/test_sysop_brain.py
 """
 import json
 import os
+import re
 import shutil
 import sys
 import time
@@ -15,7 +16,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "support"))
 import sysop_support as ss  # noqa: E402
 
-from swarmbox_sysop import brain, config, ipc, paths  # noqa: E402
+from swarmbox_sysop import brain, config, ipc, mcpserver, paths  # noqa: E402
 
 # the preset run once per goal (brain.run): what a template without --input-format stream-json gets
 ONE_SHOT = brain.resolve_template("claude").replace(" --input-format stream-json", "")
@@ -146,7 +147,7 @@ class Template(unittest.TestCase):
         p = brain.system_prompt("ui", 20, 300)
         self.assertIn(note, p)
         self.assertNotIn("not known", p)
-        self.assertIn("Keep the user's conversation language even when a UI button", p)
+        self.assertIn("over the English of a UI button's instruction", " ".join(p.split()))
 
     def test_the_prompt_follows_the_autonomy(self):
         """full-auto (the default) tells the brain to act and to ask only when it cannot tell what the user wants; the gated levels say the host asks"""
@@ -179,7 +180,8 @@ class Template(unittest.TestCase):
             "a question about the box is answered, not forwarded": ("Question about box state", "never type it into an agent"),
             "a tab is named by its name": ("Name tabs ONLY by their canonical `name` in backticks", "never by id (`t3`, `@3`) or numbered label",
                                            "never the kind in place of the name", "never one from `was`", "a folder is never a tab"),
-            "the reply is concise and in the user's language": ("in the user's language", "Do not repeat in your final reply what you already said with `say`"),
+            "the reply is concise and in the box's language": ("decides the language of every word you write",
+                                                                "Do not repeat in your final reply what you already said with `say`"),
             "multi-step tasks narrate progress with say": ("On multi-step tasks", "narrate progress with `say`"),
             "a dialog is the user's decision": ("USER's decision", "never answer, press Esc/Enter, or type over them", "unless the goal explicitly asks to answer that dialog"),
             "only the user ends long work": ("only their explicit stop or the schedule's expiry ends it", "on your own judgment",
@@ -605,12 +607,36 @@ class SysopV2SessionAndStreaming(unittest.TestCase):
         ipc.write_json(os.path.join(pth.state, "conversation.json"), {"since": 2000.0})
         self.assertEqual(history.session_id(pth), "")
 
-    def test_schedule_and_trigger_source_notes_preserve_user_language(self):
-        for src in ("schedule", "trigger"):
-            note = brain.source_note(src)
-            self.assertIn("user's language", note)
-        sp = brain.system_prompt("web", 10, 60)
-        self.assertIn("written in the user's language", sp)
+    def test_no_text_the_brain_receives_puts_the_user_s_language_over_the_box_s(self):
+        """the box's language line decides (G09): the prompt, every source note, the tool descriptions and the line itself agree with it"""
+        from swarmbox_sysop import language
+        e = ss.Env()
+        self.addCleanup(e.cleanup)
+        env = dict(e.env, XDG_CONFIG_HOME=os.path.join(e.dir, "config"))
+        os.makedirs(os.path.join(env["XDG_CONFIG_HOME"], "swarmbox"))
+        with open(language.path(env), "w") as f:
+            json.dump({"ui": "pt-BR", "agent": "pt-BR"}, f)
+        texts = [brain.system_prompt(src, 10, 60) for src in list(brain.SOURCE_NOTES) + ["?"]]
+        pth = paths.Paths(env).make()
+        gdir = pth.goal_dir("g1")
+        os.makedirs(gdir)
+        srv = mcpserver.Server(mcpserver.Context({"goal": "g1", "source": "web", "goal_dir": gdir, "audit": pth.audit}), tabs=object())
+        texts.append(json.dumps(srv.handle({"jsonrpc": "2.0", "id": 1, "method": "tools/list"})))
+        texts.append(language.block(env))
+        contrary = re.compile(r"user's (conversation )?language|in their language|language from the conversation|"
+                              r"language of the user|Keep the user's", re.I)
+        for t in texts:
+            self.assertIsNone(contrary.search(" ".join(t.split())), t[:200])
+        line = " ".join(language.block(env).split())
+        self.assertIn("overrides the language the user writes in", line)
+        self.assertIn("Never name a language inside a schedule or trigger prompt", line)
+
+    def test_a_status_question_gets_a_macro_view_of_four_lines(self):
+        p = " ".join(brain.system_prompt("web", 10, 60).split())
+        for phrase in ("macro view", "at most 4 short lines", "done / doing / blocked / next", "automations by their names",
+                       "offer of details", "Never `say` for a read-only question", "never right before `done`"):
+            self.assertIn(phrase, p)
+        self.assertNotIn("structured Markdown (bullets, code blocks) when reporting box status", p)
 
 
 if __name__ == "__main__":
