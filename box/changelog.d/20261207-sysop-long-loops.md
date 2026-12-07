@@ -1,0 +1,1 @@
+- Changed: in a long schedule loop your own messages stay in the Sysop chat and on the phone for 12 hours: the runs between them are sent as ranges with their true counts ("Watch · runs 61–240 · no change"), and the sysop keeps your goals' folders apart from its timer runs, so 480 runs of a 1-minute loop no longer delete your question.

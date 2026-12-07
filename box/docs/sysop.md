@@ -78,6 +78,9 @@ its one run (`at`), or when the tab of a trigger goes away. A trigger fires on a
   ("Quiet loop · run 33 · Thinking… 4s"), the quiet ones its range ("runs 19–32 · 01:08 – 01:21 · no change"). The row opens to its last
   10 runs and "Show all N". A run with news is its line and its words under it; its steps and how long it took are behind the line, and
   its schedule's next runs start a new row under it. Scrolled up, the row you read stays where it is when the feed is drawn again.
+  The chat (and the phone) keeps your last turns and the runs with news for 12 hours however long a loop runs: a long range of quiet
+  runs, or of the same reply, is sent as its first and last run, counted from their run numbers ("runs 61–240"), so a 1-minute loop
+  never pushes your question out.
 - **Questions.** A question of the sysop (`ask`) is a card above the conversation: one button per option and a field for an answer of your
   own; on a phone it opens the sheet. No answer in time: the brain is told and decides what is safe without you.
 - **Notifications.** A `notify` is a toast in every open Web Studio (`urgent` stays until closed) and a line in Events. Settings › Sysop ›
@@ -147,7 +150,8 @@ A failure of the command is `{"err", "msg"}`, and becomes an error result the mo
 Everything is written to `<state>/sysop/events.jsonl` (in the workspace state folder of the box, so it survives a restart): append-only, one JSON object per line, mode 0600, in a private folder. It has every goal, each call of the brain with its arguments,
 the result, each decision (sent, vetoed, refused, approved, blocked) with the risk and the reasons, the `say` texts and the way the goal ended. Next to it, `goals/<id>/` keeps what the brain printed (`stream.jsonl`) and its error output. `swarmbox-sysop status` shows the service and its goals.
 
-**The limit.** The audit file does not grow for ever: past **8 MiB** it is renamed to `events.jsonl.1` (the older ones move up to `.2` and `.3`) and a new file starts; the oldest of the three old files is deleted. So the audit takes **at most 32 MiB** of the workspace and keeps the last 24 to 32 MiB of events (some 20 000 goals); copy the old files elsewhere if you need more. Folders of goals are pruned to the newest 50, and `serve.log` of the sysop is moved to `serve.log.1` past 1 MiB.
+**The limit.** The audit file does not grow for ever: past **8 MiB** it is renamed to `events.jsonl.1` (the older ones move up to `.2` and `.3`) and a new file starts; the oldest of the three old files is deleted. So the audit takes **at most 32 MiB** of the workspace and keeps the last 24 to 32 MiB of events (some 20 000 goals); copy the old files elsewhere if you need more. Folders of goals are pruned apart: your goals are kept 12 hours (at most 300; the newest 50 at any age), timer runs the newest 50, plus,
+in those 12 hours, the first and last run of each range between two of your messages and every run with news (at most 300), and `serve.log` of the sysop is moved to `serve.log.1` past 1 MiB.
 A line that cannot be written (the disk is full) does not stop the service: it goes on and says so once a minute in `serve.log`. An action that types (`run`, `input`) is the exception: it is refused with "nothing was typed: the audit file cannot be written", because nothing should be typed that the audit cannot show; reading, `say` and `done` go on.
 
 ## Staying up
