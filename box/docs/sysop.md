@@ -50,6 +50,11 @@ its one run (`at`), or when the tab of a trigger goes away. A trigger fires on a
 
 - **Policy.** Creating one is a medium-risk action of the goal (at `full-auto` it goes at once). A goal started by an automation cannot
   create another one without your approval, at every autonomy level.
+- **Your tabs stay yours.** A run types (`run`, `input`) only into a tab its prompt names (by its name, title or id), the tab a trigger
+  watches, or a tab the sysop opened for that automation. Any other tab is refused before anything is typed (`not_your_tab`), with what to do
+  instead: compute with its own tools, or open a shell for the automation. That shell opens in the background, its id is kept in the
+  automation's record (`tabs` in `automations.json`), and the next runs reuse it: a second `tab open` of the same kind is refused
+  (`tab_exists`) and names the one to use. A goal you typed is not limited.
 - **In the Web Studio.** The **Now** view of the Sysop panel (`Alt+M`) has a row per live automation: its name, when it runs in words,
   its last run ("run 37 · 2m ago · nothing new") and its next one; the row opens to its last 10 runs (the history the Studio reads from
   `automations.json`) and its prompt, and **Pause** (or **Resume**) and **Cancel** are always on it. Below the agents that need you, are

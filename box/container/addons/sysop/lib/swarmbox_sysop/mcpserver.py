@@ -160,6 +160,7 @@ class Context:
     def __init__(self, d):
         self.goal = str(d.get("goal") or "manual")
         self.source = str(d.get("source") or "unknown")
+        self.automation = str(d.get("automation") or "")      # the schedule or trigger whose run this goal is (service.py), else ""
         self.session = str(d.get("session") or "default")
         self.scope = str(d.get("scope") or "all")
         self.goal_dir = d["goal_dir"]
@@ -215,6 +216,23 @@ def _screen_text(tab, label, scr, nonce):
 
 _GENERIC_SHELL = re.compile(r"shell(?:-\d+)?", re.I)
 _SHELL_CMDS = ("bash", "sh", "zsh", "dash", "fish", "-bash", "-sh", "-zsh")
+
+
+def tab_names(t):
+    """The names a prompt may call a tab by: its id, its label (without the "N:" of its index), its name unless a generic shell-N, its title
+    and the titles it had before. Not its folder or its program: "check the tests in swarmbox" names a folder, not the user's shell there."""
+    out = [t.get("tab"), re.sub(r"^\d+:", "", str(t.get("label") or "")), t.get("title")]
+    raw = str(t.get("name") or "").strip()
+    if raw and not _GENERIC_SHELL.fullmatch(raw):
+        out.append(raw)
+    out += [p for p in (t.get("past_titles") or []) if isinstance(p, str)]
+    return [n for n in dict.fromkeys(str(x or "").strip() for x in out) if len(n) >= 2 and not _GENERIC_SHELL.fullmatch(n)]
+
+
+def named_in(prompt, t):
+    """True when the automation's prompt names the tab t as a whole word ("check alpha", "the tab @3"), case ignored."""
+    text = str(prompt or "")
+    return any(re.search(r"(?<![\w-])%s(?![\w-])" % re.escape(n), text, re.I) for n in tab_names(t))
 
 
 def display_name(t):
@@ -551,10 +569,59 @@ class Server:
         text = self.arg(args, textname, "string", True)
         cwd = self.arg(args, "cwd", "string") if kind == "run" else None
         tab = self.resolve(self.arg(args, "tab", "string"))
+        self.timer_may_type(tab, kind)
         if cwd:
             text = self.in_folder(tab, cwd, text)
         with self._tab_write_lock(tab["tab"]):
             return self._act_locked(kind, args, textname, text, tab)
+
+    # ---- a timer run types only where it was told to (G26): the user's tabs are theirs
+    def automation_record(self):
+        """The schedule or trigger this goal is a run of, from automations.json, or None."""
+        if not self.ctx.automation:
+            return None
+        try:
+            return automod.find(automod.load(self.paths), self.ctx.automation)
+        except (automod.AutomationError, OSError, ValueError):
+            return None
+
+    def timer_may_type(self, tab, kind):
+        """A schedule or trigger run sends run/input only into a tab its prompt names, the tab a trigger watches, or a tab the sysop opened
+        for this automation (by an earlier run too). Anything else is the user's: refused before anything is typed, with what to do instead."""
+        if not self.automated():
+            return
+        x = self.automation_record()
+        if x is not None:
+            if tab["tab"] in (x.get("tabs") or []) or (x.get("kind") == "trigger" and tab["tab"] == x.get("tab")) or named_in(x.get("prompt"), tab):
+                return
+        mine = self.automation_tabs(x)
+        self.audit.append("decision", decision="refused", why="not_your_tab", kind=kind, tab=tab["tab"])
+        raise ToolError("error: not_your_tab: this is a %s run, and %s (%s) is the user's tab: its prompt does not name it and you did not open "
+                        "it for this automation. Nothing was typed. %s" % (
+                            self.ctx.source, display_name(tab), tab["tab"],
+                            ("Use your tab for it: %s." % ", ".join("%s (%s)" % (display_name(t), t["tab"]) for t in mine)) if mine else
+                            "To compute something, use your own tools (read_tab, box_state, read_file), or open a shell for this automation "
+                            "with tab open (it opens in the background and the next runs reuse it)."))
+
+    def automation_tabs(self, x):
+        """The tabs the sysop opened for the automation x that are still open."""
+        ids = (x or {}).get("tabs") or []
+        if not ids:
+            return []
+        try:
+            return [t for t in self.tabs.list_tabs() if t.get("tab") in ids]
+        except tabsclient.TabsError:
+            return []
+
+    def remember_tab(self, tid):
+        """A tab opened by a timer run belongs to its automation: the next runs may type into it, and reuse it."""
+        def add(d):
+            x = automod.find(d, self.ctx.automation)
+            x["tabs"] = ([t for t in (x.get("tabs") or []) if t != tid] + [tid])[-4:]
+        try:
+            automod.update(self.paths, add)
+        except (automod.AutomationError, OSError, ValueError) as e:
+            self.audit.append("automation", action="tab_not_recorded", id=self.ctx.automation, tab=tid, why=str(e))
 
     @staticmethod
     def in_folder(tab, cwd, command):
@@ -720,6 +787,12 @@ class Server:
             cwd = self._resolve_repo_cwd(repo)
         agent = self.arg(args, "agent", "string") or "shell"
         worktree = bool(self.arg(args, "worktree", "boolean"))
+        if self.automated() and self.ctx.automation:
+            same = [t for t in self.automation_tabs(self.automation_record()) if policy.kind_of(t) == ("shell" if agent == "shell" else "agent")]
+            if same:
+                t = same[-1]
+                raise ToolError("error: tab_exists: an earlier run of this automation opened %s (%s): use it, one tab serves every run. "
+                                "Nothing was opened." % (display_name(t), t["tab"]))
         what = "open tab %s (%s%s%s)" % (name or agent, agent, ", in " + cwd if cwd else "", ", new worktree" if worktree else "")
         verdict = policy.Verdict(level="low", block=False, reasons=["opens a new tab running " + agent])
         route = self.policy.route(verdict)
@@ -729,6 +802,8 @@ class Server:
             res = self.tabs_call(self.tabs.open_tab, name=name, cwd=cwd, agent=agent, worktree=True)
         else:
             res = self.tabs_call(self.tabs.open_tab, name=name, cwd=cwd, agent=agent)
+        if self.automated() and self.ctx.automation and res.get("tab"):
+            self.remember_tab(str(res["tab"]))
         extra = ""
         if isinstance(res.get("worktree"), dict) and res["worktree"].get("branch"):
             extra = ", worktree=" + str(res["worktree"]["branch"])
