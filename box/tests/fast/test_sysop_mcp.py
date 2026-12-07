@@ -978,6 +978,42 @@ class Finishing(Rig):
         self.assertIs(ipc.read_json(os.path.join(self.gdir, "done.json"))["quiet"], True)
         self.assertEqual([e for e in seen if e["type"] == "done"], [{"type": "done", "summary": "Nothing changed.", "quiet": True}], seen)
 
+    def test_every_kind_of_effect_counts_and_reads_notes_and_answers_do_not(self):
+        acts = [("run", {}), ("input", {}), ("say", {}), ("notify", {}), ("ask", {}), ("tab", {"action": "open"}), ("tab", {"action": "close"}),
+                ("worktree", {"action": "merge"}), ("worktree", {"action": "remove"}), ("schedule", {"action": "create"}),
+                ("trigger", {"action": "cancel"}), ("schedule", {"action": "pause"}), ("trigger", {"action": "resume"})]
+        for name, args in acts:
+            self.assertTrue(mcpserver.effect(name, args), (name, args))
+        reads = [("box_state", {}), ("read_tab", {}), ("read_agent_activity", {}), ("read_file", {}), ("wait", {}), ("note", {"action": "write"}),
+                 ("answer", {}), ("worktree", {"action": "status"}), ("schedule", {"action": "list"}), ("trigger", {"action": "list"})]
+        for name, args in reads:
+            self.assertEqual(mcpserver.effect(name, args), "", (name, args))
+
+    def test_quiet_after_an_effect_is_refused_once_and_a_second_try_is_stored_loud(self):
+        seen = []
+        self.build(source="schedule")
+        self.srv.emit = lambda type_, **f: seen.append(dict(f, type=type_))
+        self.ok("say", text="alpha finished")
+        self.assertIn("not quiet: this run did say", self.fail("done", summary="alpha finished.", quiet=True))
+        self.assertIsNone(ipc.read_json(os.path.join(self.gdir, "done.json")), "the goal is not finished by the refused call")
+        self.ok("done", summary="alpha finished.", quiet=True)
+        d = ipc.read_json(os.path.join(self.gdir, "done.json"))
+        self.assertNotIn("quiet", d)
+        self.assertEqual(d["quiet_refused"], ["say"])
+        self.assertNotIn("quiet", [e for e in seen if e["type"] == "done"][0])
+
+    def test_quiet_after_a_read_and_a_note_is_taken(self):
+        self.build(source="schedule")
+        self.ok("read_tab", tab="@1")
+        self.ok("note", action="write", name="loop-state", text="alpha idle")
+        self.ok("done", summary="Nothing changed.", quiet=True)
+        self.assertIs(ipc.read_json(os.path.join(self.gdir, "done.json"))["quiet"], True)
+
+    def test_quiet_with_a_summary_of_several_lines_or_too_long_is_refused(self):
+        for summary in ("alpha: idle\nbeta: tests failed", "x" * (mcpserver.QUIET_SUMMARY + 1)):
+            self.build(source="trigger")
+            self.assertIn("not quiet", self.fail("done", summary=summary, quiet=True))
+
     def test_quiet_is_refused_in_a_goal_the_user_typed(self):
         self.build(source="web")
         t = self.fail("done", summary="ok", quiet=True)
