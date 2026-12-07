@@ -7023,6 +7023,9 @@ a.spop-link-btn { text-decoration: none; }
 .sysop-down-body { margin: 0 0 0 15px; }
 .sysop-down-body code { font-family: var(--mono); color: var(--text); }
 .sysop-down-note .sysop-offline-cta { margin: 4px 0 0 15px; padding: 4px 12px; font-size: var(--fs-sm); }
+@media (pointer: coarse), (max-width: 860px) {
+  .sysop-down-note .sysop-offline-cta { min-height: 40px; }
+}
 /* a turn that had not ended when the Sysop went down: a hollow --warn mark, never Done */
 .turn-foot[data-state="cut"] .turn-foot-mark { background-color: transparent; box-shadow: inset 0 0 0 1px var(--warn); opacity: 1; }
 .sysop-mark[data-state="down"],

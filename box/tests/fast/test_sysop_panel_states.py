@@ -130,7 +130,11 @@ class SysopDown(unittest.TestCase):
         # the goal it was running when it went down is not running, and keeps the step it had taken
         self.assertEqual(got["turns"], [["g1", "done", False, 0], ["g2", "running", False, 1]])
         self.assertEqual((got["automations"], got["notes"]), (["a1"], 1))
-        self.assertTrue(got["log"].endswith(os.path.join("swarmbox", "sysop", "serve.log")))
+        self.assertEqual(got["log"], "", "no log yet: nothing to open")
+        log = os.path.join(tmp, "state", "swarmbox", "sysop", "serve.log")
+        with open(log, "w", encoding="utf-8") as f:
+            f.write("serving\n")
+        self.assertEqual(snapshot(self, tmp)["log"], log)
 
     def test_the_store_says_restarting_while_the_watcher_lives_and_crashloop_once_it_gave_up(self):
         tmp, run = sysop_dirs(self)
