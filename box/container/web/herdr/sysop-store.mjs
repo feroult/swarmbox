@@ -426,8 +426,10 @@ export function chatWindow(items) {
 
 function buildGoalTurn(gdir, gid, goal, isCurrent) {
   const running = Boolean(isCurrent && !TERMINAL_STATES.has(goal.state));
-  const calls = running ? readJsonlSafe(path.join(gdir, 'calls.jsonl'), 40) : (Array.isArray(goal.calls) ? goal.calls : []);
-  const says = running ? readJsonlSafe(path.join(gdir, 'say.jsonl'), 20) : (Array.isArray(goal.say) ? goal.say : []);
+  // a goal that has not ended keeps its steps in its own files, also when it is not running: the sysop went down during it (G30)
+  const open = running || !TERMINAL_STATES.has(goal.state);
+  const calls = open ? readJsonlSafe(path.join(gdir, 'calls.jsonl'), 40) : (Array.isArray(goal.calls) ? goal.calls : []);
+  const says = open ? readJsonlSafe(path.join(gdir, 'say.jsonl'), 20) : (Array.isArray(goal.say) ? goal.say : []);
   const actions = [];
   let lastCall = null;
   for (const c of calls) {
@@ -1006,6 +1008,22 @@ function turnsHash(turns) {
   return turns.length ? createHash('sha1').update(JSON.stringify(turns.map((t) => [t.id, t.state, t.reply]))).digest('hex').slice(0, 12) : '';
 }
 
+// the path when it is a file, else '' (the panel offers no button that opens nothing)
+function existingFile(p) {
+  try { return fs.statSync(p).isFile() ? p : ''; } catch (_) { return ''; }
+}
+
+// Why the sysop service is down, from what its watcher (watch.py) leaves in the run folder: 'crashloop' while the watcher has given up
+// (the file crashloop), 'restarting' while the watcher lives (it starts the service again within 30 s), 'stopped' when none runs (a
+// box without the addon, or a service stopped by hand)
+
+export function sysopDown(runSysop) {
+  if (fs.existsSync(path.join(runSysop, 'crashloop'))) return 'crashloop';
+  let wpid = 0;
+  try { wpid = Number.parseInt(fs.readFileSync(path.join(runSysop, 'watch.pid'), 'utf8').trim(), 10); } catch (_) {}
+  return isPidAlive(wpid) ? 'restarting' : 'stopped';
+}
+
 export function readSysopSnapshot(terminals) {
   const runSysop = path.join(SB_RUN_DIR, 'sysop');
   const stateSysop = path.join(SB_STATE_DIR, 'sysop');
@@ -1028,9 +1046,10 @@ export function readSysopSnapshot(terminals) {
   const regSessions = readSessionsRegistry(stateSysop);
   const statusSessions = up && status && status.sessions && typeof status.sessions === 'object' ? status.sessions : {};
 
-  // Load all recent goal folders once, then partition by session
+  // Load all recent goal folders once, then partition by session. Read whether or not the service runs: the conversation, the
+  // automations, the notes and the events are files, and a sysop that is down (restarting, crashing) keeps them readable (G30)
   const allGoals = [];
-  if (up) {
+  {
     const goalsRoot = path.join(stateSysop, 'goals');
     let dirs = [];
     try {
@@ -1054,7 +1073,7 @@ export function readSysopSnapshot(terminals) {
   }
   // what each automation does, for the chat's timer turns: its `about` line and the user's words, never its prompt (G56)
   const autoWords = new Map();
-  if (up) {
+  {
     const d = readJsonSafe(path.join(stateSysop, 'automations.json'));
     for (const x of (d && Array.isArray(d.items) ? d.items : [])) {
       if (x && typeof x === 'object' && x.id) autoWords.set(String(x.id), { about: String(x.about || '').slice(0, 160), asked: String(x.asked || '').slice(0, 300) });
@@ -1073,7 +1092,7 @@ export function readSysopSnapshot(terminals) {
     let sPending = null;
     let sQuestion = null;
 
-    if (up) {
+    {
       const mine = allGoals.filter((item) => {
         if (item.session !== sid) return false;
         const isCurrent = item.id === sCur;
@@ -1244,7 +1263,7 @@ export function readSysopSnapshot(terminals) {
   // without consuming the 8-goal user conversation memory window in history.py.
   const systemEvents = [];
   const allEvents = [];
-  if (up) {
+  {
     for (const row of readSystemEvents(stateSysop, 200)) {
       const ts = row.ts / 1000;
       if (ts > 0 && (nowSec - ts) > maxAgeSec) continue;
@@ -1256,6 +1275,9 @@ export function readSysopSnapshot(terminals) {
   return {
     up,
     bus: up ? String(status.bus || '') : '',
+    // why it is down, and the log that says more (G30); '' while it runs
+    down: up ? '' : sysopDown(runSysop),
+    log: up ? '' : existingFile(path.join(stateSysop, 'serve.log')),
     state,
     sentence,
     error_code: errorCode,
@@ -1293,8 +1315,8 @@ export function readSysopSnapshot(terminals) {
           deadline: Number(question.deadline || 0),
         }
       : null,
-    automations: up ? readAutomations(stateSysop, nowSec, 24 * 3600) : [],
-    notes: up ? readNotes(stateSysop) : [],
+    automations: readAutomations(stateSysop, nowSec, 24 * 3600),
+    notes: readNotes(stateSysop),
     turns,
     // each turn is sent once (G36): the default session's are `turns` above, an open session carries its own, an archived one (never
     // drawn) only a hash of them; every session has the preview line the rail shows
