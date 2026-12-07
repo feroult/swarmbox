@@ -7013,6 +7013,14 @@ a.spop-link-btn { text-decoration: none; }
   .run-sub, .run-earlier { min-height: 40px; margin-block: -4px; align-items: center; }
   .run-sub-bell { top: calc(50% - 6px); }
 }
+/* the line quiet schedules share (G68): its names give way like a row's name; opened, one row per schedule, a list --run-gap apart */
+/* (a narrow line gives way in the names first: the count, "nothing new" and the time stay whole) */
+.run-shared > .run-head .run-name { flex: 0 1 auto; max-width: none; }
+.run-shared > .run-head .run-last { flex-shrink: 0; }
+/* a narrow panel leaves out the count before the names give way (each schedule's line, opened, has its range), and in the opened
+   lines the time of the last run (their list has it) */
+@container (max-width: 420px) { .run-shared > .run-head .run-n, .run-member .run-last { display: none; } }
+.run-member { display: flex; flex-direction: column; gap: var(--run-gap); min-width: 0; }
 .run-more { align-self: flex-start; margin-left: -8px; padding: 4px 8px; border: 0; border-radius: var(--r-sm); background: transparent;
   color: var(--text-muted); font: inherit; cursor: pointer; }
 .run-more:hover { background: var(--surface-hover); }

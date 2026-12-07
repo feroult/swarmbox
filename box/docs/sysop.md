@@ -83,6 +83,11 @@ its one run (`at`), or when the tab of a trigger goes away. A trigger fires on a
   a run arrives. On a narrow panel the reply gives way first, then the time, then the name; the range and the count stay whole. A run that failed, was stopped, asked you or waited for an
   approval has a turn of its own under the row, and it ends the row: the schedule's next runs start a new row under it, so every run is
   counted once, in time order, and a range names only the runs in its row ("runs 2–3, 5" when run 4 is missing). Scrolled up, the row you read stays where it is when the feed is drawn again.
+  Schedules with nothing to say share one line: since your last message, those whose runs all ended quiet or said again what they said
+  before are one line at the place of the first row, "Watch, Pulse · 9 runs · nothing new · last 07:16" ("4 schedules · 23 runs · …" from
+  four). It opens to one line per schedule, each its row as above. A schedule leaves the shared line for a row of its own, at the place of
+  its first run, as soon as one of its runs has news, goes or waits, failed, notified, asked or waited for an approval; the shared line keeps
+  its place, so the row appears under it.
   The chat (and the phone) keeps your last turns and the runs with news for 12 hours however long a loop runs: a long range of quiet
   runs, or of the same reply, is sent as its first and last run, counted from their run numbers ("runs 61–240"), so a 1-minute loop
   never pushes your question out.

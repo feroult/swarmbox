@@ -351,7 +351,7 @@ const lines = () => feed.querySelectorAll('.run-line').map((b) => b.textContent)
 class SysopTimerRuns(unittest.TestCase):
     def test_each_schedule_is_one_row_since_the_users_turn_and_its_quiet_runs_read_as_a_range(self):
         got = run_node(self, RUNS + r"""
-const b = (n) => run(n, { id: 'b' + n, automation: 'a2', automation_name: 'PULSE' });
+const b = (n) => run(n, { id: 'b' + n, automation: 'a2', automation_name: 'PULSE', quiet: false, changed: true, reply: 'beta ' + n });   // news
 const ask = { id: 'u1', source: 'web', prompt: 'how is beta?', state: 'done', running: false, started: now, ended: now, actions: [], notes: [],
   reply: 'Beta is fine.' };
 const turns = [run(1), b(1), run(2), b(2), run(3), ask, run(4), b(3)];
@@ -363,6 +363,54 @@ console.log(JSON.stringify({ lines: lines(), rows: feed.children.filter((e) => e
         self.assertRegex(got["lines"][0], r"·no change·last [^·]+▸$")         # every row ends with when its last run ran
         self.assertIn("PULSE·runs 1–2·", got["lines"][1])
         self.assertIn("TEST LOOP·run 4·", got["lines"][2])
+
+    def test_two_quiet_schedules_of_a_stretch_share_one_line_that_counts_each_run_once(self):
+        got = run_node(self, RUNS + r"""
+const b = (n) => run(n, { id: 'b' + n, automation: 'a2', automation_name: 'PULSE', quiet: false, reply: 'pulse ok', same_as_prev: n > 1 });
+const turns = [run(1), b(1), run(2), b(2), run(3), b(3)];
+chat.renderSysopFeed({ up: true, bus: 'connected', settings: {}, turns });
+const top = feed.children.filter((e) => e.dataset.gid);
+console.log(JSON.stringify({ n: top.length, gid: top[0].dataset.gid, gids: top[0].dataset.gids.split(' ').sort(), line: lines()[0] }));
+""")
+        self.assertEqual((got["n"], got["gid"]), (1, "r1"))
+        self.assertEqual(got["gids"], ["b1", "b2", "b3", "r1", "r2", "r3"])
+        self.assertRegex(got["line"], r"^TEST LOOP, PULSE·6 runs·nothing new·last [^·]+▸$")
+
+    def test_a_schedule_with_news_or_a_run_that_goes_leaves_the_shared_line_which_keeps_its_place(self):
+        got = run_node(self, RUNS + r"""
+const of = (a, name) => (n, x = {}) => run(n, { id: a + n, automation: a, automation_name: name, ...x });
+const b = of('b', 'PULSE'), c = of('c', 'DISK');
+const draw = (turns) => {
+  chat.renderSysopFeed({ up: true, bus: 'connected', settings: {}, turns });
+  return feed.children.filter((e) => e.dataset.gid).map((e) => [e.dataset.gid, e.querySelector('.run-line').textContent.split('·')[0]]);
+};
+const quiet = draw([run(1), b(1), c(1), run(2), b(2), c(2)]);
+const news = draw([run(1), b(1), c(1), run(2), b(2, { quiet: false, changed: true, reply: 'beta failed' }), c(2)]);
+const going = draw([run(1), b(1), c(1), run(2), b(2), c(2), run(3, { state: 'running', running: true, started: now - 2000 })]);
+console.log(JSON.stringify({ quiet, news, going }));
+""")
+        self.assertEqual(got["quiet"], [["r1", "TEST LOOP, PULSE, DISK"]])
+        self.assertEqual(got["news"], [["r1", "TEST LOOP, DISK"], ["b1", "PULSE"]])      # the line stays first; PULSE's row under it
+        self.assertEqual(got["going"], [["b1", "PULSE, DISK"], ["r1", "TEST LOOP"]])
+
+    def test_four_quiet_schedules_read_as_a_count_and_the_opened_line_is_one_row_per_schedule(self):
+        got = run_node(self, RUNS + r"""
+const turns = [];
+for (const [a, name] of [['a1', 'WATCH'], ['a2', 'PULSE'], ['a3', 'DISK'], ['a4', 'MAIL']]) for (const n of [1, 2]) {
+  turns.push(run(n, { id: a + '-' + n, automation: a, automation_name: name, started: now - 600000 + turns.length * 1000 }));
+}
+chat.renderSysopFeed({ up: true, bus: 'connected', settings: {}, turns });
+const line = lines()[0];
+feed.querySelector('.run-line').click();
+const members = feed.querySelectorAll('.run-member');
+const subs = members.map((m) => m.querySelector('.run-line').textContent);
+members[1].querySelector('.run-line').click();
+console.log(JSON.stringify({ line, subs, opened: members[1].querySelectorAll('.run-list li').length }));
+""")
+        self.assertRegex(got["line"], r"^4 schedules·8 runs·nothing new·")
+        self.assertEqual([s.split("·")[0] for s in got["subs"]], ["WATCH", "PULSE", "DISK", "MAIL"])
+        self.assertIn("PULSE·runs 1–2·no change·", got["subs"][1])                         # each sub-line is that schedule's row
+        self.assertEqual(got["opened"], 2)                                                  # and opens as it does
 
     def test_the_run_that_goes_is_its_rows_state_never_a_second_row(self):
         got = run_node(self, RUNS + r"""
@@ -657,9 +705,11 @@ for (let s = 0; s < 200; s++) {
   if (rnd(3) === 0) { const last = turns[turns.length - 1]; if (last.automation) Object.assign(last, { state: 'running', running: true, ended: 0 }); }
   chat.renderSysopFeed({ up: true, bus: 'connected', settings: {}, turns });
   const drawn = [];
-  for (const el of feed.children.filter((e) => e.dataset.gid)) {
+  for (const top of feed.children.filter((e) => e.dataset.gid)) {
+    drawn.push(...(top.dataset.gids || top.dataset.gid).split(' '));
+    // a shared line's range is each of its schedules' rows (G68)
+    for (const el of top.classList.contains('run-shared') ? top.querySelectorAll('.run-member') : [top]) {
     const ids = (el.dataset.gids || el.dataset.gid).split(' ');
-    drawn.push(...ids);
     const line = el.querySelector('.run-line');
     if (!el.dataset.gids || !line) continue;
     // the numbers the row's line names, against the runs it holds
@@ -671,6 +721,7 @@ for (let s = 0; s < 200; s++) {
     }
     const held = ids.map((id) => Number(id.split('-')[1]));
     if (named.size !== held.length || held.some((v) => !named.has(v))) bad.push([s, 'range', line.textContent, ids.join(' ')]);
+    }
   }
   const want = turns.map((x) => x.id);
   if (new Set(drawn).size !== drawn.length || drawn.length !== want.length) bad.push([s, 'count', drawn.join(' '), want.join(' ')]);

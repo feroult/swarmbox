@@ -907,6 +907,36 @@ export function foldRuns(turns) {
     else if (turn.automation) rows.delete(turn.automation);
     out.push(turn);
   }
+  return shareQuiet(out);
+}
+
+// Schedules with nothing to say share one line (G68): in a stretch, the rows of the schedules whose every run there ended quiet or said
+// again what it said before (no news, no notify, none going or queued, none with a turn of its own: failed, stopped, asked, approval) are
+// one item, { shared: true, rows, runs }, at the place of the stretch's first row. A schedule that has something to say keeps its row at
+// the place of its first run (G51), so when one leaves the shared line it appears under it and the line itself stays where it was.
+// A single quiet schedule is its own row, drawn at that same place.
+const quietRow = (x) => Boolean(x.row && x.runs.every((r) => !isLiveRun(r) && !isNews(r)));
+function shareQuiet(items) {
+  const out = [];
+  let part = [];
+  const flush = () => {
+    const loud = new Set(part.filter((x) => !quietRow(x) && x.automation).map((x) => x.automation));
+    const quiet = part.filter((x) => quietRow(x) && !loud.has(x.automation));
+    if (!quiet.length) { out.push(...part); part = []; return; }
+    const at = part.findIndex((x) => x.row);
+    const rest = part.filter((x) => !quiet.includes(x));
+    const shared = quiet.length === 1 ? quiet[0]
+      : { shared: true, rows: quiet, runs: quiet.flatMap((x) => x.runs).sort((a, b) => (Number(a.started) || 0) - (Number(b.started) || 0)) };
+    rest.splice(part.slice(0, at).filter((x) => !quiet.includes(x)).length, 0, shared);
+    out.push(...rest);
+    part = [];
+  };
+  for (const x of items) {
+    if (x.row || x.fails || isTimer(x)) { part.push(x); continue; }
+    flush();
+    out.push(x);
+  }
+  flush();
   return out;
 }
 
@@ -1159,13 +1189,14 @@ function runStopButton(run) {
   return btn;
 }
 
-export function renderRunRow(row) {
+// `member`: the row inside a shared line's detail (renderSharedRow): the same row, without the turn's frame
+export function renderRunRow(row, member = false) {
   const first = row.runs[0];
   const live = row.runs.find((r) => r.running) || row.runs.find((r) => r.state === 'queued') || null;
   const done = row.runs.filter((r) => !isLiveRun(r));
   for (const r of row.runs) rowRuns.set(r.id, row);
   const el = document.createElement('div');
-  el.className = `turn turn-run run-group${live && live.running ? ' running' : ''}`;
+  el.className = `${member ? 'run-member' : 'turn turn-run'} run-group${live && live.running ? ' running' : ''}`;
   el.dataset.state = live ? (live.running ? 'running' : 'queued') : 'done';
   el.dataset.gid = first.id || '';
   el.dataset.gids = row.runs.map((r) => r.id).join(' ');
@@ -1234,7 +1265,7 @@ export function renderRunRow(row) {
       const fresh = rowRuns.get(first.id);
       if (!fresh || !el.parentNode) return;
       // drawn again in its place: what is above it stays, the list grows under the line; the focus goes to the first run shown now
-      const now = renderRunRow(fresh);
+      const now = renderRunRow(fresh, member);
       el.replaceWith(now);
       const runs = now.querySelector('.run-list');
       if (runs) { runs.tabIndex = -1; runs.focus({ preventScroll: true }); }
@@ -1267,7 +1298,7 @@ export function renderRunRow(row) {
         allRuns.add(`news-${first.id}`);
         const fresh = rowRuns.get(first.id);
         if (!fresh || !el.parentNode) return;
-        const now = renderRunRow(fresh);
+        const now = renderRunRow(fresh, member);
         el.replaceWith(now);
         const sub = now.querySelector('.run-sub');
         if (sub) sub.focus({ preventScroll: true });
@@ -1285,6 +1316,35 @@ export function renderRunRow(row) {
     host.className = 'turn-sysop run-host';
     el.appendChild(host);
   }
+  return el;
+}
+
+// The line the quiet schedules of a stretch share (shareQuiet): "Watch, Pulse · 9 runs · nothing new · last 07:16", and from 4 schedules
+// "4 schedules · 23 runs · nothing new · last 07:16". It opens to one line per schedule, each its own row (its range and what it said),
+// which opens as that row does. Every run is counted once: a schedule is here or in a row of its own, never both.
+const SHARED_NAMES = 3;
+function renderSharedRow(group) {
+  const runs = group.runs;
+  const el = document.createElement('div');
+  el.className = 'turn turn-run run-group run-shared';
+  el.dataset.state = 'done';
+  el.dataset.gid = group.rows[0].runs[0].id || '';
+  el.dataset.gids = group.rows.flatMap((r) => r.runs.map((x) => x.id)).join(' ');
+  const names = group.rows.length > SHARED_NAMES ? t('sysop.runs_schedules', { n: group.rows.length })
+    : group.rows.map((r) => runName(r.runs[0])).join(', ');
+  const [lead] = t('sysop.runs_last', { time: '\u0000' }).split('\u0000');
+  const last = Math.max(...runs.map((r) => Number(r.started) || 0));
+  const words = [names, { text: t('sysop.runs_count', { n: runCount(runs) }), cls: 'run-n' }, { text: t('sysop.runs_nothing_new'), cls: 'run-said is-count' },
+    { text: '', head: lead, headCls: 'run-last-w', tail: fmtClock(last), cls: 'run-last' }];
+  const detail = document.createElement('div');
+  detail.classList.add('run-members');
+  for (const row of group.rows) detail.appendChild(renderRunRow(row, true));
+  const source = group.rows.every((r) => r.runs[0].source === 'trigger') ? 'trigger' : 'schedule';
+  const [line, opened] = runDisclosure(`shared-${el.dataset.gid}`, source, words, '', detail, t('sysop.runs_details'), true);
+  const head = document.createElement('div');
+  head.className = 'run-head';
+  head.appendChild(line);
+  el.append(head, opened);
   return el;
 }
 
@@ -1866,8 +1926,8 @@ export function renderSysopFeed(sysop, panel = sysopPanelState(sysop, null)) {
       rowRuns.clear();
       runPrompts.clear();
       for (const t of foldRuns(turns)) {
-        linesBefore(Number((t.row || t.fails ? t.runs[0] : t).started) || Number.MAX_SAFE_INTEGER);
-        dom.sysopFeedEl.appendChild(t.row ? renderRunRow(t) : (t.fails ? renderFailRuns(t) : renderTurn(t)));
+        linesBefore(Number((t.row || t.fails || t.shared ? t.runs[0] : t).started) || Number.MAX_SAFE_INTEGER);
+        dom.sysopFeedEl.appendChild(t.shared ? renderSharedRow(t) : t.row ? renderRunRow(t) : (t.fails ? renderFailRuns(t) : renderTurn(t)));
       }
       linesBefore(0);
       if (!sysop.up) dom.sysopFeedEl.appendChild(renderDownNote(sysop, panel));
