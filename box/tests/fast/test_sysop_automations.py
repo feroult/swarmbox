@@ -83,7 +83,7 @@ class Rules(unittest.TestCase):
     def test_the_line_the_brain_reads_says_the_runs_left_of_a_limit(self):
         """G45: the brain restated a limit from memory ("for up to 4 runs" at run 5): the count it repeats is in the tool's line"""
         x = A.new_schedule(self.d, self.now, "check", every="1m", max_runs=8, name="Pulse")
-        x["runs"] = 5
+        x["runs"] = x["counted"] = 5
         self.assertIn('"Pulse", every 1 min, 5 runs of 8 (3 left)', A.describe(x))
         self.assertNotIn("left", A.describe(A.new_schedule(self.d, self.now, "check", every="1m")), "no limit, no count")
 
@@ -108,11 +108,58 @@ class Rules(unittest.TestCase):
         A.ran(every, late)
         self.assertEqual(every["next"], late + 600, "a late run starts the grid again from itself (G77)")
         A.ran(every, every["next"])
-        self.assertEqual((every["state"], every["runs"]), ("ended", 2))
+        self.assertEqual(every["state"], "active", "the limit counts a run when it ends, not when it fires (G82)")
+        for n in (1, 2):
+            A.record_run(self.d, every["id"], {"run": n, "t": late, "state": "done"})
+        self.assertEqual([(x["id"], x["why"]) for x in A.expire(self.d, late + 1)], [(every["id"], "done: 2 runs")])
         A.ran(cron, local(2026, 11, 27, 13, 0))
         self.assertEqual((cron["state"], cron["why"]), ("ended", "expired"), "its next hour is past its end")
         live = A.new_schedule(self.d, self.now, "p", every="1h", expires="2h")
         self.assertEqual([x["id"] for x in A.expire(self.d, self.now + 7200)], [live["id"]])
+
+    def test_a_run_limit_counts_the_runs_the_user_got_not_the_host_s_or_the_brain_s_failures(self):
+        """G82: "stop after 6 runs" with run 4 lost and run 5 out of quota fires 8 times, ends after 6 good runs, keeps all 8"""
+        x = A.new_schedule(self.d, self.now, "reply pulse ok", every="1m", max_runs=6, name="Pulse")
+        t, fired = self.now, 0
+        while x["state"] == "active" and fired < 20:
+            t = x["next"]
+            self.assertEqual(A.expire(self.d, t), [])
+            A.ran(x, t)
+            fired += 1
+            out = {4: {"state": "lost", "error_code": "lost_run"}, 5: {"state": "failed", "error_code": "brain_quota"}}.get(fired, {"state": "done"})
+            A.record_run(self.d, x["id"], dict(out, run=x["runs"], t=t + 5))
+            A.expire(self.d, t + 6)
+        self.assertEqual((fired, len(x["history"]), x["state"], x["why"]), (8, 8, "ended", "done: 6 runs"))
+        self.assertEqual((x["runs"], x["counted"], x["ok_runs"], x["failed_runs"]), (8, 6, 6, 2))
+        ev = A.event_fields(x)
+        self.assertEqual((ev["runs"], ev["ok_runs"], ev["failed_runs"]), (8, 6, 2))
+        self.assertIn("8 runs, 6 of 6 counted (0 left), 2 failed", A.describe(x))
+
+    def test_a_run_that_failed_in_its_own_work_counts_toward_the_limit(self):
+        x = A.new_schedule(self.d, self.now, "p", every="1m", max_runs=2)
+        A.ran(x, self.now + 60)
+        A.record_run(self.d, x["id"], {"run": 1, "t": self.now + 61, "state": "failed", "error_code": ""})
+        self.assertNotIn("the 2nd", A.frame(x, "", self.now + 62), "no run was made again: the frame keeps 'run 2 of 2'")
+        self.assertIn("run 2 of 2", A.frame(x, "", self.now + 62))
+        A.ran(x, self.now + 120)
+        A.record_run(self.d, x["id"], {"run": 2, "t": self.now + 121, "state": "done"})
+        self.assertEqual([y["id"] for y in A.expire(self.d, self.now + 122)], [x["id"]])
+        self.assertEqual((x["ok_runs"], x["failed_runs"], x["counted"]), (1, 1, 2))
+
+    def test_the_frame_of_a_run_made_again_says_which_of_the_limit_it_is(self):
+        x = A.new_schedule(self.d, self.now, "p", every="1m", max_runs=3)
+        A.ran(x, self.now + 60)
+        A.record_run(self.d, x["id"], {"run": 1, "t": self.now + 61, "state": "failed", "error_code": "incomplete"})
+        self.assertIn("run 2, the 1st of 3 that count", A.frame(x, "", self.now + 62))
+
+    def test_a_record_kept_before_the_count_counts_its_fired_runs(self):
+        x = A.new_schedule(self.d, self.now, "p", every="1m", max_runs=4)
+        for k in ("counted", "ok_runs", "failed_runs"):
+            del x[k]
+        x["runs"] = 3                                  # run 3 is in flight when the new sysop starts
+        self.assertEqual(A.counted(x), 3)
+        A.record_run(self.d, x["id"], {"run": 3, "t": self.now, "state": "done"})
+        self.assertEqual((x["counted"], x["ok_runs"]), (3, 3))
 
     def test_the_history_keeps_the_last_50_runs_and_the_listing_shows_the_last(self):
         x = A.new_schedule(self.d, self.now, "look at the tabs", every="1m")

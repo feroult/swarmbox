@@ -7,7 +7,7 @@ import { showTermToast, startInlineRename } from './ui-chrome.js';
 import { AUTOCONTEXT_STALE_MS, CTX_REASONS, fmtAgo, fmtClock, ctxRepoByKey, openContextViewer, openRepoContextPopover, rewriteContext } from './sysop-context.js';
 import { t, has, errorText, locale } from './i18n.js';
 import { linkTabs } from './sysop-chat.js';
-import { renderMission, resetMission, tickTimes, cadence, autoWhy, automationAction, keepPanelToast, RESTORE_MS } from './sysop-mission.js';
+import { renderMission, resetMission, tickTimes, cadence, autoWhy, runsMade, failedWord, automationAction, keepPanelToast, RESTORE_MS } from './sysop-mission.js';
 
 // A sentence of the catalog with elements in it: "Wrote the context of {repo}" -> ['Wrote the context of ', <repo>]
 function withNodes(text, nodes) {
@@ -504,13 +504,15 @@ export function eventAutoName(ev) {
 
 // the line under it: why (ended after 3 runs, skipped: its last run was still going), then when it runs; all in the page's language
 export function eventAutoSub(ev, trigger = ev.of === 'trigger') {
-  // a cancel and an end say how many runs it made, and who cancelled it: "5 runs · by you" (G44)
-  const runs = ev.runs > 0 ? t('sysop.ev_auto_runs', { n: ev.runs }) : '';
+  // a cancel and an end say how many runs it made, how many failed, and who cancelled it: "5 runs · by you" (G44), "6 runs · 2 failed"
+  // (G82: the runs the user got, as Now counts them)
+  const made = runsMade(ev);
+  const runs = [made > 0 ? t('sysop.ev_auto_runs', { n: made }) : '', failedWord(ev)].filter(Boolean).join(' · ');
   if (ev.phase === 'cancelled') {
     const by = (/^cancelled_(user|sysop|phone)$/.exec(ev.why_code || '') || [])[1];
     return [runs, by ? t(`sysop.ev_auto_by_${by}`) : ''].filter(Boolean).join(' · ');
   }
-  if (ev.phase === 'ended') return [runs, ev.why_code === 'max_runs' ? '' : autoWhy(ev.why_code, ev.runs)].filter(Boolean).join(' · ');
+  if (ev.phase === 'ended') return [runs, ev.why_code === 'max_runs' ? '' : autoWhy(ev.why_code, made)].filter(Boolean).join(' · ');
   // the brain breaker's pause, its notify folded in (G65): why, until when, and when they resume
   if (ev.phase === 'paused' && /^brain_(quota|login)$/.test(ev.why_code || '')) {
     const why = ev.why_code === 'brain_quota' && ev.until ? t('sysop.auto_why_brain_quota_until', { time: fmtClock(ev.until) }) : autoWhy(ev.why_code);

@@ -48,8 +48,8 @@ the queue with the source `schedule` or `trigger`, one goal of each automation a
 The prompt is the brain's own text, so an automation also keeps what you read instead: `about`, one plain line in the box's language saying
 what it does (required on create: without it, or with a tool name or a `key=value` in it, nothing is created and the brain is told why),
 and `asked`, your own words from the goal that created it.
-Every automation ends by itself: at `expires` (default 7 days for a schedule, 1 day for a trigger, at most 30 days), after `max_runs`, after
-its one run (`at`), or when the tab of a trigger goes away. A trigger fires on a change, not on a state that goes on.
+Every automation ends by itself: at `expires` (default 7 days for a schedule, 1 day for a trigger, at most 30 days), after `max_runs` (a run the host or the
+brain failed, lost in a restart or out of quota, is made again and does not count), after its one run (`at`), or when the tab of a trigger goes away. A trigger fires on a change, not on a state that goes on.
 
 - **Policy.** Creating one is a medium-risk action of the goal (at `full-auto` it goes at once). A goal started by an automation cannot
   create another one without your approval, at every autonomy level.

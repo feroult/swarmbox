@@ -1130,6 +1130,21 @@ class Automations(Base):
         self.assertEqual(got["pause"], [[nid, 1796700000000]])
         self.assertEqual(got["by"], [["brain", 1796700000000]])
 
+    def test_a_run_out_of_quota_does_not_use_up_a_run_limit(self):
+        """G82: "stop after 1 run" whose run fails on the brain's quota is still active, the failure in its count, so it runs again"""
+        os.environ["SWARMBOX_TEST_FAKE_CLAUDE_MODE"] = "quota"
+        self.start()
+
+        def make(d):
+            x = self.A.new_schedule(d, time.time(), "reply pulse ok", every="1m", max_runs=1)
+            x["next"] = time.time() - 1
+            return x
+        x = self.add(make)
+        self.assertTrue(_wait_for(lambda: self.A.find(self.A.load(self.e.paths), x["id"]).get("history"), 10))
+        time.sleep(0.3)                                   # a turn of the automations' thread, which ends what made its runs
+        rec = self.A.find(self.A.load(self.e.paths), x["id"])
+        self.assertEqual((rec["state"], rec["runs"], rec["counted"], rec["ok_runs"], rec["failed_runs"]), ("active", 1, 0, 0, 1))
+
     def test_a_trigger_fires_when_its_tab_becomes_blocked(self):
         self.tabs.tabs["@2"]["status"] = {"state": "working"}
         self.start()
