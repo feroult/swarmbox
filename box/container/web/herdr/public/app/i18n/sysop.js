@@ -86,6 +86,7 @@ export default {
     state_off: 'off',
     // a failed goal, by its error_code (state.json); a goal with another failure shows the sysop's own sentence
     goal_err_lost: 'The Sysop restarted while this goal was running, so it was lost. Send it again.',
+    goal_err_lost_run: 'Cut short by a restart of the Sysop.',
     goal_err_queue_full: 'Too many goals were waiting, so this one was dropped. Send it again once the queue is shorter.',
     goal_err_service_stopped: 'The Sysop service was stopped.',
     goal_err_disk_full: "The box's disk is full. Free some space and send the goal again.",
@@ -462,6 +463,7 @@ export default {
     state_failed: 'falhou',
     state_off: 'desligado',
     goal_err_lost: 'O Sysop reiniciou enquanto este objetivo rodava, e ele se perdeu. Envie de novo.',
+    goal_err_lost_run: 'Interrompida por um reinício do Sysop.',
     goal_err_queue_full: 'Havia objetivos demais na fila, e este foi descartado. Envie de novo quando a fila diminuir.',
     goal_err_service_stopped: 'O serviço do Sysop foi parado.',
     goal_err_disk_full: 'O disco da box está cheio. Libere espaço e envie o objetivo de novo.',
