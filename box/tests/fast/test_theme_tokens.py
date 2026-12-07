@@ -20,6 +20,8 @@ from test_theme_contrast import NORMAL, SURFACES, luminance, over, ratio, rgba  
 PUBLIC = os.path.join(ROOT, "container", "web", "herdr", "public")
 APP_CSS = os.path.join(PUBLIC, "app.css")
 THEMES_JS = os.path.join(PUBLIC, "app", "themes.js")
+# the rules of the Sysop's panel: its chat, its Events, its composer, its cards and the phone's sheet and dock
+SYSOP = re.compile(r"\.(?:sysop-|turn\b|turn-|goal-|live-strip|question-|approval-|mobile-approval|stop-btn|stop-kbd)|#goal-input")
 
 
 def read(path):
@@ -115,6 +117,26 @@ class ThemeTokens(unittest.TestCase):
             for k in ("--text", "--text-muted"):
                 r = ratio(rgba(t[k]), rgba(t["--surface-3"]))
                 self.assertGreaterEqual(r, NORMAL, "%s: %s on --surface-3 is %.2f:1" % (name, k, r))
+
+    def test_the_sysop_rules_take_colour_type_and_motion_from_the_tokens(self):
+        """The Sysop's chat, Events and composer: no colour literal (status via --ok/--warn/--error, tints by color-mix of tokens, not
+        the fixed --green/--red/--amber/--peach), four type sizes (the phone's composer keeps 16px, so iOS does not zoom), and every
+        transition on the motion tokens, which prefers-reduced-motion turns off"""
+        sizes = {"var(--fs-sm)", "var(--fs)", "var(--fs-md)", "var(--fs-lg)", "inherit"}
+        bad = []
+        for sel, body in self.rules:
+            if not SYSOP.search(sel):
+                continue
+            where = " ".join(sel.split())
+            bad += ["%s: %s" % (where, c) for c in re.findall(r"#[0-9a-fA-F]{3,8}\b|\b(?:rgba?|hsla?)\(", body)]
+            bad += ["%s: %s" % (where, t) for t in re.findall(r"var\((--(?:green|red|amber|peach))\)", body)]
+            for size in re.findall(r"font-size\s*:\s*([^;]+)", body):
+                size = size.split("/*")[0].strip()
+                if size not in sizes and not (size == "var(--fs-xl)" and "#goal-input" in sel):
+                    bad.append("%s: font-size %s" % (where, size))
+            bad += ["%s: transition %s" % (where, t) for t in re.findall(r"transition[\w-]*\s*:\s*([^;]+)", body)
+                    if re.search(r"\b\d*\.?\d+m?s\b", t)]
+        self.assertEqual(bad, [])
 
     def test_each_theme_sets_the_color_scheme_its_background_needs(self):
         for name, t in self.themes.items():
