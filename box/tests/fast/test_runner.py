@@ -394,6 +394,19 @@ class Runner(unittest.TestCase):
         self.assertRegex(p.stdout, r"(?m)^test_fail\.py FAIL")
         self.assertLess(time.monotonic() - t0, 10.0, p.stdout)
 
+    def test_every_sysop_test_file_belongs_to_an_area(self):
+        in_area = set(f for files in areas.AREAS.values() for f in files)
+        sysop = [os.path.basename(f) for f in on_disk("fast") if os.path.basename(f).startswith("test_sysop_")]
+        self.assertEqual(sorted(f for f in sysop if f not in in_area), [])
+
+    def test_a_studio_sysop_change_selects_the_studio_sysop_tests(self):
+        fast = on_disk("fast")
+        for path in ("container/web/herdr/public/app/sysop-chat.js", "container/web/herdr/public/app.css",
+                     "container/web/herdr/public/app/i18n/sysop.js", "container/web/herdr/public/sysoplive.js"):
+            selected, _, fallback = areas.resolve_changed([path], fast)
+            self.assertFalse(fallback, path)
+            self.assertIn("fast/test_sysop_labels.py", selected, path)
+
     def test_loop_clean_tree_domain_edit_test_edit_and_since(self):
         base_tests = {
             "test_layout.py": GOOD,

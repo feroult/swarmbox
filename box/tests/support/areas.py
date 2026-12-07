@@ -60,23 +60,38 @@ AREAS = {
         "test_web_css.py",
     ),
     "sysop": (
+        "test_sysop_adapters.py",
         "test_sysop_addon.py",
         "test_sysop_automations.py",
         "test_sysop_autoname_worktree.py",
         "test_sysop_brain.py",
         "test_sysop_bus.py",
+        "test_sysop_cli.py",
+        "test_sysop_config_file.py",
         "test_sysop_digest.py",
         "test_sysop_events.py",
         "test_sysop_hermetic.py",
         "test_sysop_history.py",
-        "test_sysop_live_web.py",
         "test_sysop_mcp.py",
+        "test_sysop_notes.py",
         "test_sysop_policy.py",
+        "test_sysop_sentinel.py",
         "test_sysop_service.py",
+        "test_sysop_sessions.py",
         "test_sysop_soak.py",
         "test_sysop_summary.py",
         "test_sysop_usermsgs.py",
         "test_sysop_watch.py",
+    ),
+    # The Studio's side of the sysop: the chat, events, layout and live-log modules, their CSS and words.
+    "studio-sysop": (
+        "test_sysop_labels.py",
+        "test_sysop_layout.py",
+        "test_sysop_panel_states.py",
+        "test_sysop_live_web.py",
+        "test_studio_quiet_failures.py",
+        "test_long_session.py",
+        "test_web_css.py",
     ),
     "voice": (
         "test_addon_voice.py",
@@ -192,8 +207,8 @@ SLOW_ONLY_SUPPORT = (
 )
 
 # Ordered path rules: more specific prefixes and exact files come before broader prefixes.
-# Each entry is (pattern, kind, targets) where pattern ending with "/" matches by prefix,
-# otherwise by exact match. kind is "areas" or "tests".
+# Each entry is (pattern, kind, targets) where pattern ending with "/" matches by prefix, one ending with "*" matches the
+# paths that start with what comes before it, otherwise by exact match. kind is "areas" or "tests".
 PATH_RULES = (
     ("container/addons/antigravity/statusline.sh", "tests", ("test_statusline.py",)),
     ("container/addons/claude/agent/usage.py", "tests", ("test_usage.py",)),
@@ -207,7 +222,10 @@ PATH_RULES = (
     ("container/web/herdr/worktree-ops.mjs", "areas", ("herdr", "worktree")),
     ("container/web/herdr/routes-worktrees.mjs", "areas", ("herdr", "worktree")),
     ("container/web/herdr/sysop-store.mjs", "areas", ("herdr", "sysop")),
-    ("container/web/herdr/public/sysoplive.js", "areas", ("herdr", "sysop")),
+    ("container/web/herdr/public/sysoplive.js", "areas", ("herdr", "studio-sysop")),
+    ("container/web/herdr/public/app/sysop-*", "areas", ("herdr", "studio-sysop")),
+    ("container/web/herdr/public/app/i18n/sysop.js", "areas", ("herdr", "studio-sysop")),
+    ("container/web/herdr/public/app.css", "areas", ("herdr", "studio-sysop")),
     ("container/web/herdr/routes-mobile.mjs", "areas", ("herdr", "mobile")),
     ("container/web/herdr/mobile-auth.mjs", "areas", ("herdr", "mobile")),
     ("container/web/herdr/mobile-dto.mjs", "areas", ("herdr", "mobile")),
@@ -289,6 +307,14 @@ def normalize_path(path):
     return p
 
 
+def _matches(pattern, path):
+    if pattern.endswith("/"):
+        return path.startswith(pattern)
+    if pattern.endswith("*"):
+        return path.startswith(pattern[:-1])
+    return path == pattern
+
+
 def is_shared_infra(path):
     p = normalize_path(path)
     if p in SLOW_ONLY_SUPPORT:
@@ -333,7 +359,7 @@ def resolve_changed(changed_paths, available_fast):
             continue
         matched = False
         for pattern, kind, targets in PATH_RULES:
-            if (pattern.endswith("/") and p.startswith(pattern)) or p == pattern:
+            if _matches(pattern, p):
                 matched = True
                 if kind == "areas":
                     for area in targets:
