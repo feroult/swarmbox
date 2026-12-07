@@ -124,6 +124,7 @@
           a.outcome = ev.outcome === 'timeout' || ev.outcome === 'failed' || ev.outcome === 'ok' ? ev.outcome : (ev.ok ? 'ok' : 'failed');
           if (a.state !== 'refused') a.state = a.outcome === 'timeout' ? 'timeout' : (a.outcome === 'ok' ? 'ok' : 'err');
           a.summary = String(ev.summary || '').slice(0, SUMMARY_MAX);
+          if (typeof ev.code === 'string' && ev.code) { a.code = ev.code; a.fields = ev.fields && typeof ev.fields === 'object' ? ev.fields : {}; }
           a.endAt = at;
         }
         const b = g.blocks.get(String(ev.id || ''));
@@ -203,7 +204,8 @@
     const acts = g.actOrder.map((id) => {
       const a = g.actions.get(id);
       const ok = a.state !== 'err' && a.state !== 'refused';
-      return { ok, state: a.state, label: a.label || a.live || a.fn, fn: a.fn, outcome: a.outcome || '', summary: a.summary, act: a.act, at: a.at };
+      return { ok, state: a.state, label: a.label || a.live || a.fn, fn: a.fn, outcome: a.outcome || '', summary: a.summary, act: a.act, at: a.at,
+        ...(a.code ? { code: a.code, fields: a.fields } : {}) };
     });
     const view = (b) => {
       const cut = Math.max(0, Math.min(b.text.length, b.shown));

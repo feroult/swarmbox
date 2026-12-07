@@ -324,6 +324,8 @@ function buildGoalTurn(gdir, gid, goal, isCurrent) {
         // ok | failed | timeout, and the start of the result: the panel opens a step to it (a failed one by itself)
         outcome: c.outcome === 'timeout' || c.outcome === 'failed' || c.outcome === 'ok' ? c.outcome : (ok ? 'ok' : 'failed'),
         summary: typeof c.summary === 'string' ? c.summary.slice(0, 200) : '',
+        // a coded refusal (every_too_short {min: 60}): the panel words it in the page's language, the summary stays the fallback
+        ...(typeof c.code === 'string' && /^[a-z_]{1,40}$/.test(c.code) ? { code: c.code, fields: refusalFields(c.fields) } : {}),
         fn: String(c[FN_KEY] || ''),
         tab: typeof args.tab === 'string' ? args.tab.slice(0, 40) : '',
         label: formatCallStep(c),
@@ -714,6 +716,18 @@ export function readAutomations(stateSysop, nowSec = Date.now() / 1000) {
 
 // One line of system_events.jsonl (what the sysop did by itself: renames, repository digests, notifications, automation runs), as
 // the Studio's feed and Events tab read it, and the mobile API's GET /sysop/events (mobile-activity.mjs); null for a line without a kind
+// The fields of a coded refusal, kept small and plain: numbers and short strings only
+export function refusalFields(f) {
+  const out = {};
+  if (!f || typeof f !== 'object') return out;
+  for (const [k, v] of Object.entries(f).slice(0, 6)) {
+    if (!/^[a-z_]{1,20}$/.test(k)) continue;
+    if (typeof v === 'number' && Number.isFinite(v)) out[k] = v;
+    else if (typeof v === 'string') out[k] = v.slice(0, 80);
+  }
+  return out;
+}
+
 export function systemEventRow(ev) {
   if (!ev || typeof ev !== 'object' || !ev.kind) return null;
   const ts = Number(ev.ts ? ev.ts : 0);
@@ -750,6 +764,9 @@ export function systemEventRow(ev) {
     why: String(ev.why || ''),
     why_code: /^[a-z_]{1,30}$/.test(String(ev.why_code || '')) ? String(ev.why_code) : '',      // automations.why_code: the page words it
     of: ev.of === 'trigger' || ev.of === 'schedule' ? ev.of : '',      // a refused create, or the automation an event is about
+    // a refused create's reason as data (AutomationError.code and its fields, e.g. every_too_short {min: 60}): the page words it, `why` stays the fallback
+    code: /^[a-z_]{1,40}$/.test(String(ev.code || '')) ? String(ev.code) : '',
+    fields: refusalFields(ev.fields),
     // the automation an event is about, as data (automations.event_fields): its name and when it runs, worded by the page
     name: String(ev.name || '').slice(0, 80),
     every: Number(ev.every) > 0 ? Number(ev.every) : 0,

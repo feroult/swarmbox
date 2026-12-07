@@ -4,6 +4,7 @@ a fake clock and the fake swarmbox-tabs. No model, no multiplexer.
 Run with: python3 -W error tests/fast/test_sysop_automations.py
 """
 import datetime
+import json
 import os
 import sys
 import time
@@ -65,6 +66,26 @@ class Rules(unittest.TestCase):
             A.new_schedule(self.d, self.now, "p", every="1h")
         with self.assertRaises(A.AutomationError):
             A.new_schedule(self.d, self.now, "one too many", every="1h")
+
+    def test_every_refusal_has_a_code_and_its_fields_for_the_studio_to_word(self):
+        """G45: the Studio words a refusal in the box language from its code; the English text stays the brain's"""
+        import ast
+        tree = ast.parse(open(A.__file__).read())
+        raises = [n.exc for n in ast.walk(tree) if isinstance(n, ast.Raise) and isinstance(n.exc, ast.Call)
+                  and getattr(n.exc.func, "id", "") == "AutomationError"]
+        self.assertGreater(len(raises), 20)
+        bare = [n.lineno for n in raises if len(n.args) < 2 or not isinstance(n.args[1], ast.Constant) or not str(n.args[1].value).isidentifier()]
+        self.assertEqual(bare, [], "each AutomationError names its code")
+        with self.assertRaises(A.AutomationError) as cm:
+            A.new_schedule(self.d, self.now, "say hi", every="10s")
+        self.assertEqual((cm.exception.code, cm.exception.fields, str(cm.exception)), ("every_too_short", {"min": 60}, "every must be at least 60 seconds"))
+
+    def test_the_line_the_brain_reads_says_the_runs_left_of_a_limit(self):
+        """G45: the brain restated a limit from memory ("for up to 4 runs" at run 5): the count it repeats is in the tool's line"""
+        x = A.new_schedule(self.d, self.now, "check", every="1m", max_runs=8, name="Pulse")
+        x["runs"] = 5
+        self.assertIn('"Pulse", every 1 min, 5 runs of 8 (3 left)', A.describe(x))
+        self.assertNotIn("left", A.describe(A.new_schedule(self.d, self.now, "check", every="1m")), "no limit, no count")
 
     def test_an_automation_has_the_short_name_given_or_its_cadence_never_the_prompt_s_words(self):
         x = A.new_schedule(self.d, self.now, "Look at box_state, check the tabs alpha and beta, be quiet", every="1m")
@@ -301,6 +322,21 @@ class Tools(unittest.TestCase):
         self.fail(srv, "schedule", action="create", prompt="say hi", every="10s")
         self.ok(srv, "schedule", action="create", prompt="say hi", every="1m")
         self.assertNotIn("not created", self.ok(srv, "done", summary="ok"))
+
+    def test_a_refused_create_carries_its_code_to_the_step_and_the_event(self):
+        """G45: the step (calls.jsonl, call.end) and the refused event keep the code and its fields; the brain still reads the English"""
+        from swarmbox_sysop import events
+        sent = []
+        srv = self.server()
+        srv.emit = lambda type_, **f: sent.append(dict(f, type=type_))
+        self.assertIn("every must be at least 60 seconds", self.fail(srv, "schedule", action="create", prompt="say hi", every="10s"))
+        call = ipc.read_jsonl(os.path.join(self.gdir, "calls.jsonl"))[-1]
+        ev = ipc.read_jsonl(os.path.join(self.pth.state, "system_events.jsonl"))[-1]
+        end = [x for x in sent if x["type"] == "call.end"][-1]
+        self.assertEqual([(x["code"], x["fields"]) for x in (call, ev, end)], [("every_too_short", {"min": 60})] * 3)
+        self.assertEqual(events.mcp_event(json.dumps(end))[1]["code"], "every_too_short", "the live event reaches the page with it")
+        self.ok(srv, "schedule", action="list")
+        self.assertNotIn("code", ipc.read_jsonl(os.path.join(self.gdir, "calls.jsonl"))[-1], "a step that worked has none")
 
     def test_a_goal_of_an_automation_needs_the_users_approval_to_create_one(self):
         srv = self.server(source="schedule")
