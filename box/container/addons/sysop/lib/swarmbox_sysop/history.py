@@ -107,9 +107,16 @@ def _conv_path(paths, session="default"):
     return os.path.join(paths.state, "sessions", sid, "conversation.json")
 
 
+def _conv(paths, session="default"):
+    """conversation.json, or None. A damaged one is set aside with a system event (ipc.read_record): the brain's session is lost, and the
+    user is told so in the Events, instead of losing it with no word."""
+    import os
+    return ipc.read_record(_conv_path(paths, session), events=os.path.join(paths.state, "system_events.jsonl"))
+
+
 def since(paths, session="default"):
     """When the user started a new conversation (conversation.json, written by the web studio), or 0.0: the goals before it are forgotten."""
-    d = ipc.read_json(_conv_path(paths, session))
+    d = _conv(paths, session)
     try:
         return float(d.get("since") or 0) if isinstance(d, dict) else 0.0
     except (TypeError, ValueError):
@@ -126,7 +133,7 @@ SESSION_HOME = "hermetic-1"
 
 def session_id(paths, session="default"):
     """Active persistent brain session_id for the current conversation (conversation.json), or ''."""
-    d = ipc.read_json(_conv_path(paths, session))
+    d = _conv(paths, session)
     if not isinstance(d, dict) or d.get("session_home") != SESSION_HOME:
         return ""
     sid = str(d.get("session_id") or "").strip()
@@ -139,7 +146,7 @@ def _update(paths, fn, session="default"):
     parent = os.path.dirname(p)
     if parent and not os.path.isdir(parent):
         os.makedirs(parent, mode=0o700, exist_ok=True)
-    d = ipc.read_json(p)
+    d = _conv(paths, session)
     data = dict(d) if isinstance(d, dict) else {}
     fn(data)
     try:
@@ -173,8 +180,25 @@ def save_stop_note(paths, note, session="default"):
 
 
 def stop_note(paths, session="default"):
-    d = ipc.read_json(_conv_path(paths, session))
+    d = _conv(paths, session)
     return str(d.get("stop_note") or "") if isinstance(d, dict) else ""
+
+
+def add_restart_note(paths, note, session="default"):
+    """A goal of the session cut short by a restart (service.recover): what it did run, for the next goal of the session to start with, as the
+    stop note. Each lost goal adds its own; "" clears them (the next goal has read them)."""
+    def f(data):
+        if note:
+            data["restart_note"] = ((str(data.get("restart_note") or "") + "\n\n") if data.get("restart_note") else "") + str(note)
+            data["restart_note"] = data["restart_note"][-8000:]
+        else:
+            data.pop("restart_note", None)
+    _update(paths, f, session=session)
+
+
+def restart_note(paths, session="default"):
+    d = _conv(paths, session)
+    return str(d.get("restart_note") or "") if isinstance(d, dict) else ""
 
 
 def describe_calls(calls):

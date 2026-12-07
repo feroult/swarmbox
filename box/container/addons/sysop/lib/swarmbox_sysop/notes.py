@@ -10,6 +10,8 @@ import stat
 import tempfile
 import time
 
+from . import ipc
+
 MAX_NOTES = 50
 MAX_TEXT = 4000
 PREVIEW = 200
@@ -90,7 +92,10 @@ def write(paths, name, text):
     try:
         with os.fdopen(fd, "w", encoding="utf-8", errors="replace") as f:
             f.write(text.rstrip("\n") + "\n")
+            f.flush()
+            os.fsync(f.fileno())                 # synced before the rename, the folder after it: a crash never leaves an empty note
         os.replace(tmp, path)
+        ipc.sync_dir(folder(paths))
     except BaseException as e:
         try:
             os.unlink(tmp)

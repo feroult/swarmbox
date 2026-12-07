@@ -348,5 +348,48 @@ console.log(JSON.stringify({ lines: lines() }));
         self.assertIn("execução 2", got["lines"][1])
 
 
+@unittest.skipUnless(shutil.which("node"), "node not on PATH")
+class SysopFeedHolds(unittest.TestCase):
+    def test_a_queued_turn_says_it_is_queued_never_done(self):
+        got = run_node(self, r"""
+const q = { id: 'g2', source: 'web', prompt: 'then list the files', state: 'queued', running: false, started: now, ended: 0,
+  actions: [], notes: [], reply: '' };
+chat.renderSysopFeed({ up: true, bus: 'connected', settings: {}, turns: [q] });
+const foot = document.getElementById('sysop-feed').querySelector('.turn-foot');
+console.log(JSON.stringify({ state: foot.dataset.state, text: foot.textContent }));
+""")
+        self.assertEqual(got["state"], "queued")
+        self.assertEqual(got["text"], "Queued · after the current run")
+
+    def test_scrolled_up_an_open_approval_keeps_the_view_and_shows_new_below(self):
+        got = run_node(self, r"""
+chat.initSysopChat();
+const feed = document.getElementById('sysop-feed');
+document.getElementById('approval-card').classList.remove('hidden');
+const snap = (turn) => ({ up: true, bus: 'connected', settings: {}, turns: [turn] });
+let turn = %s;
+Object.assign(feed, { scrollHeight: 2000, clientHeight: 400, scrollTop: 1600 });
+chat.renderSysopFeed(snap(turn));
+feed.scrollTop = 300;                                // the user scrolls up to read
+for (const fn of feed.listeners.scroll) fn();
+const tops = [];
+for (let i = 0; i < 3; i++) {                        // snapshots 600 ms apart while the confirmation waits; the feed grows
+  now += 600;
+  feed.scrollHeight += 100;
+  turn = { ...turn, live_action: 'step ' + i };
+  chat.renderSysopFeed(snap(turn));
+  tops.push(feed.scrollTop);
+}
+const pill = document.querySelector('.sysop-feed-below');
+const shown = Boolean(pill && !pill.hidden);
+pill.click();                                         // it takes you to the end, and goes away
+console.log(JSON.stringify({ tops, shown, text: pill.textContent, after: feed.scrollTop, gone: pill.hidden }));
+""" % TURN)
+        self.assertEqual(got["tops"], [300, 300, 300])
+        self.assertTrue(got["shown"])
+        self.assertIn("New below", got["text"])
+        self.assertEqual((got["after"], got["gone"]), (2300, True))
+
+
 if __name__ == "__main__":
     unittest.main()
