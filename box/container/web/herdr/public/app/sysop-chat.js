@@ -830,8 +830,9 @@ const isRowRun = (turn) => Boolean(isTimer(turn) && turn.automation && (isLiveRu
 // how many runs a turn stands for: the store sends a long range of quiet (or repeated) runs as its first and last, the last with `folded`
 // (sysop-store.mjs foldRunChains), so counts stay true
 const runCount = (turns) => turns.reduce((n, r) => n + 1 + (Number(r.folded) || 0), 0);
-// a run with news: it notified the user, or ended with words that are not the run before's again
-const isNews = (turn) => Boolean(turn && plainRun(turn) && !isRepeat(turn) && (notified(turn) || !turn.quiet));
+// a run with news: it notified the user, or its words differ from what its automation said before (sysop-store.mjs changedRuns: never its
+// first run, never a quiet one). A first run, or one that says again what the last said, is not news: the row reads its words
+const isNews = (turn) => Boolean(turn && plainRun(turn) && !isRepeat(turn) && (notified(turn) || (turn.changed && !turn.quiet)));
 
 // The run numbers of these runs, as the row says them: "run 4", "runs 1–5", "runs 2–3, 5" (never a range across a run that is not
 // among them), else "6 runs" when a run has no number. A folded run stands for the `folded` runs before it too.
@@ -919,7 +920,7 @@ function runDisclosure(key, source, words, step, detail, label, oneLine = false)
     }
     // a word is its text, or { text, cls, since }: a class of its own (the times a narrow row leaves out), a clock kept in place
     if (typeof w === 'object') {
-      if (w.cls) last.classList.add(w.cls);
+      if (w.cls) last.classList.add(...w.cls.split(' '));
       if (w.head) {
         const head = document.createElement('span');
         head.className = w.headCls || '';
@@ -1014,18 +1015,24 @@ const runWords = (turn) => String(turn.reply || '').split('\n').map(unmark)
 const newsSaid = (turn) => runSaid(turn) || runSaid({ reply: notifyText(turn) });
 const newsWords = (turn) => runWords(turn) || runWords({ reply: notifyText(turn) });
 
-// The words of a row's line for its ended runs: the range, then what they said. Only one reply, said again and again, reads inline
-// ("pulse ok"); runs with news are counted with the time of the last one ("2 changes, 05:13"); else "no change".
+// what a run says in a row's list: its words; a run the brain ended quiet "no change"; one that ended with no words "done"
+const runSum = (turn) => (turn.quiet ? '' : runSaid(turn)) || t(turn.quiet ? 'sysop.runs_no_change' : 'sysop.runs_done');
+
+// The words of a row's line for its ended runs: the range, then what they said, from the runs alone (the same runs read the same words in
+// every snapshot). Runs with news are counted with the time of the last one ("2 changes, 05:13"); else the row reads what its last run with
+// words said ("pulse ok": a first run, a single one, or one that says it again); "no change" only when every run ended quiet.
+// `is-count`: a count, which a narrow row keeps whole (a reply gives way first)
 function rowSummary(done) {
   const nums = runNums(done);
   const news = done.filter(isNews);
-  if (news.length === 1 && !notified(news[0]) && done.some(isRepeat)) return { nums, said: { text: runSaid(news[0]), cls: 'run-said' }, news: [] };
   if (news.length) {
     const lastNews = news[news.length - 1];
-    return { nums, said: { text: t('sysop.runs_changes', { n: news.length }), cls: 'run-said', tail: `, ${fmtClock(lastNews.started)}`,
+    return { nums, said: { text: t('sysop.runs_changes', { n: news.length }), cls: 'run-said is-count', tail: `, ${fmtClock(lastNews.started)}`,
       tailCls: 'run-at' }, news };
   }
-  return { nums, said: { text: t('sysop.runs_no_change'), cls: 'run-said' }, news: [] };
+  const spoke = done.filter((r) => !r.quiet).pop();
+  if (spoke) return { nums, said: { text: runSum(spoke), cls: 'run-said' }, news: [] };
+  return { nums, said: { text: t('sysop.runs_no_change'), cls: 'run-said is-count' }, news: [] };
 }
 
 // A run with news under its row's line: its time and its words on one line; a tap (or Enter) shows all its words
@@ -1134,7 +1141,7 @@ export function renderRunRow(row) {
   const spans = [];
   let prev = -2;
   for (const turn of shown) {
-    const words = runSaid(turn);
+    const words = runSum(turn);
     const at = done.indexOf(turn);
     const span = at === prev + 1 ? spans[spans.length - 1] : null;
     prev = at;
@@ -1151,7 +1158,7 @@ export function renderRunRow(row) {
     head.textContent = [nums, when].filter(Boolean).join(' · ');
     const said = document.createElement('span');
     said.className = 'run-sum';
-    said.textContent = (runs.length === 1 && isNews(runs[0]) ? newsWords(runs[0]) : words) || t('sysop.runs_no_change');
+    said.textContent = (runs.length === 1 && isNews(runs[0]) && newsWords(runs[0])) || words;
     li.append(head, said);
     list.appendChild(li);
   }

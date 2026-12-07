@@ -393,7 +393,7 @@ console.log(JSON.stringify({ before, items: items(), more: feed.querySelectorAll
 
     def test_runs_with_news_are_sub_lines_of_their_schedules_row_the_last_three_and_earlier_ones_behind_a_count(self):
         got = run_node(self, RUNS + r"""
-const say = (n, reply) => run(n, { quiet: false, reply });
+const say = (n, reply) => run(n, { quiet: false, reply, changed: true });   // sysop-store.mjs changedRuns
 const nine = [1, 2, 3, say(4, 'Tab **alpha** changed:\nbuild failed, 3 tests red.'), 5, 6, 7, 8, 9].map((x) => (typeof x === 'number' ? run(x) : x));
 chat.renderSysopFeed({ up: true, bus: 'connected', settings: {}, turns: nine });
 const single = { gids: feed.children.filter((e) => e.dataset.gid).map((e) => e.dataset.gid), line: lines()[0],
@@ -441,24 +441,53 @@ console.log(JSON.stringify({ before, slid, folded: at(), top: feed.scrollTop }))
         self.assertEqual((got["before"], got["slid"], got["folded"]), (0, 0, 0))
         self.assertEqual(got["top"], 40)
 
-    def test_runs_that_repeat_a_reply_read_it_inline_and_a_different_reply_makes_them_changes(self):
+    def test_a_row_reads_what_its_runs_said_and_counts_a_change_only_against_the_reply_before(self):
+        """G58: "pulse ok" reads "pulse ok" (a first run, a single one, a repeat in a new stretch), "no change" only for quiet runs, and a
+        change is a reply that differs from the one before (sysop-store.mjs changedRuns), in en and pt"""
         got = run_node(self, RUNS + r"""
 const pulse = (n, reply = 'pulse ok', extra = {}) => run(n, { quiet: false, reply, same_as_prev: n > 1 && reply === 'pulse ok', ...extra });
-const five = [1, 2, 3, 4, 5].map((n) => pulse(n));
-chat.renderSysopFeed({ up: true, bus: 'connected', settings: {}, turns: five });
-feed.querySelector('.run-line').click();
-const same = { line: lines()[0], subs: feed.querySelectorAll('.run-sub').length, items: feed.querySelectorAll('.run-list li').map((li) => li.textContent) };
-chat.renderSysopFeed({ up: true, bus: 'connected', settings: {}, turns: five.concat([pulse(6, 'beta stopped')]) });
-console.log(JSON.stringify({ same, gids: feed.children.filter((e) => e.dataset.gid).map((e) => e.dataset.gid), line: lines()[0],
-  subs: feed.querySelectorAll('.run-sub-text').map((e) => e.textContent) }));
+const ask = { id: 'u1', source: 'web', prompt: 'how is beta?', state: 'done', running: false, started: now - 5 * 60000, ended: now,
+  actions: [], notes: [], reply: 'Beta is fine.' };
+const draw = (turns) => { chat.renderSysopFeed({ up: true, bus: 'connected', settings: {}, turns }); return lines(); };
+const out = {};
+for (const loc of ['en-US', 'pt-BR']) {
+  I.setLocale(loc);
+  out[loc] = {
+    first: draw([pulse(1)])[0],
+    after: draw([pulse(1), pulse(2), pulse(3), pulse(4), ask, pulse(5)]),
+    quiet: draw([run(1), run(2)])[0],
+    differ: draw([pulse(1), pulse(2), pulse(3, 'beta stopped', { changed: true })])[0],
+  };
+  feed.querySelector('.run-line').click();
+  out[loc].items = feed.querySelectorAll('.run-list li').map((li) => li.textContent);
+  out[loc].subs = feed.querySelectorAll('.run-sub-text').map((e) => e.textContent);
+}
+console.log(JSON.stringify(out));
 """)
-        self.assertIn("TEST LOOP·runs 1–5·pulse ok·last ", got["same"]["line"])
-        self.assertEqual(got["same"]["subs"], 0)
-        self.assertEqual(len(got["same"]["items"]), 1)
-        self.assertTrue(got["same"]["items"][0].startswith("runs 1–5 ·") and got["same"]["items"][0].endswith("pulse ok"), got["same"]["items"])
-        self.assertEqual(got["gids"], ["r1"])
-        self.assertIn("TEST LOOP·runs 1–6·2 changes, ", got["line"])
-        self.assertEqual(got["subs"], ["pulse ok", "beta stopped"])
+        en, pt = got["en-US"], got["pt-BR"]
+        self.assertRegex(en["first"], r"^TEST LOOP·run 1·pulse ok·last [^·]+▸$")
+        self.assertRegex(en["after"][0], r"^TEST LOOP·runs 1–4·pulse ok·last ")
+        self.assertRegex(en["after"][1], r"^TEST LOOP·run 5·pulse ok·last ")     # a repeat after the user's turn
+        self.assertRegex(en["quiet"], r"^TEST LOOP·runs 1–2·no change·last ")
+        self.assertRegex(en["differ"], r"^TEST LOOP·runs 1–3·1 change, [^·]+·last ")
+        self.assertEqual(len(en["items"]), 1)                                     # the change is its sub-line, not listed again
+        self.assertTrue(en["items"][0].startswith("runs 1–2 ·") and en["items"][0].endswith("pulse ok"), en["items"])
+        self.assertEqual(en["subs"], ["beta stopped"])
+        self.assertRegex(pt["first"], r"^TEST LOOP·execução 1·pulse ok·última ")
+        self.assertRegex(pt["after"][1], r"^TEST LOOP·execução 5·pulse ok·última ")
+        self.assertRegex(pt["quiet"], r"^TEST LOOP·execuções 1–2·nada mudou·última ")
+        self.assertRegex(pt["differ"], r"^TEST LOOP·execuções 1–3·1 mudança, [^·]+·última ")
+
+    def test_a_change_is_a_reply_unlike_its_automations_last_one_and_never_its_first_run(self):
+        got = run_node(self, r"""
+const { changedRuns } = await import('../../sysop-store.mjs');
+const g = (id, automation, summary, extra = {}) => ({ id, g: { automation, state: 'done', summary, ...extra } });
+const items = [g('p1', 'pulse', 'pulse ok'), g('w1', 'watch', '', { quiet: true }), g('p2', 'pulse', 'Pulse OK.'), g('w2', 'watch', 'beta red'),
+  g('p3', 'pulse', 'pulse ok', { quiet: true }), g('p4', 'pulse', 'beta stopped'), g('p5', 'pulse', 'x', { state: 'failed' }),
+  g('p6', 'pulse', 'beta stopped'), g('w3', 'watch', 'beta red')];
+console.log(JSON.stringify([...changedRuns(items)]));
+""")
+        self.assertEqual(got, ["w2", "p4"])     # a reply after quiet runs only is a change; a quiet or failed run is none
 
     def test_a_folded_range_of_quiet_runs_reads_with_its_true_count(self):
         # the store sends runs 1..212 as run 1 and run 212 (folded: 210, sysop-store.mjs foldRunChains)

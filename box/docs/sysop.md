@@ -77,7 +77,10 @@ its one run (`at`), or when the tab of a trigger goes away. A trigger fires on a
   trigger) has one row at the place of its first run, and the row takes its later runs: the run that goes is the row's state
   ("Quiet loop · run 33 · Thinking… 4s"), the quiet ones its range ("runs 19–32 · 01:08 – 01:21 · no change"). The row opens to its last
   10 runs, each once (a run with news already drawn under the line is not listed again), and "Show all N" after them. A run with news, one that notified you included, is a line under its row with its time and its words (a
-  `notify` with a bell), and the row counts it ("runs 1–5 · 1 change, 06:52"). A run that failed, was stopped, asked you or waited for an
+  `notify` with a bell), and the row counts it ("runs 1–5 · 1 change, 06:52"). A row with no news reads what its last run with words
+  said ("runs 1–5 · pulse ok"), "no change" only when its runs ended quiet. A change is a reply unlike the last one of the same schedule,
+  across your messages (`sysop-store.mjs` `changedRuns`): the first run of a schedule is never a change, so a row's words change only when
+  a run arrives. On a narrow panel the reply gives way first, then the time, then the name; the range and the count stay whole. A run that failed, was stopped, asked you or waited for an
   approval has a turn of its own under the row, and it ends the row: the schedule's next runs start a new row under it, so every run is
   counted once, in time order, and a range names only the runs in its row ("runs 2–3, 5" when run 4 is missing). Scrolled up, the row you read stays where it is when the feed is drawn again.
   The chat (and the phone) keeps your last turns and the runs with news for 12 hours however long a loop runs: a long range of quiet

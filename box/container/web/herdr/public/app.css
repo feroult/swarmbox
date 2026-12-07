@@ -6937,11 +6937,14 @@ a.spop-link-btn { text-decoration: none; }
 .run-line { font-variant-numeric: tabular-nums; }
 .run-group .run-line { max-width: 100%; }
 .run-group .run-text { flex-wrap: nowrap; overflow: hidden; }
-.run-group .run-name { flex: 0 0 auto; max-width: max(45%, 12ch); }
+.run-group .run-name { flex: 0 1 auto; min-width: 4ch; max-width: max(45%, 12ch); }
 .run-group .run-word { flex: 0 0 auto; }
-/* the reply a row of repeats reads inline gives way first: the row stays one line, the time of its last run stays in view. No floor
-   of its own (G60): a floor wider than a short reply ("pulse ok") left a gap before the next "·" */
-.run-group .run-said { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+/* A narrow row gives way in this order: the reply it reads inline ("pulse ok"), then the time of its last run, then the name. The range
+   and a count ("1 change", "no change": .is-count) stay whole. No floor for the reply (G60): a floor wider than a short reply left a gap
+   before the next "·" */
+.run-group .run-said { flex: 0 1000 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.run-group .run-said.is-count { flex-shrink: 0; }
+.run-group .run-last { flex: 0 20 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .run-head > .run-line > .run-chev { flex: 0 0 auto; }
 .run-state { color: var(--text-muted); }
 /* the live state of a run gives way after the reply (a long step ends in an ellipsis), so the name stays readable */
