@@ -5,6 +5,7 @@ import { ICO_CLOCK_SVG, ICO_BOLT_SVG, ICO_BELL_SVG, tabDisplayName, tabAgentKind
 import { showTermToast } from './ui-chrome.js';
 import { phase, fmtAgo, fmtClock, syncContext } from './sysop-context.js';
 import { showSysopEvents, renderEvents, stoppedWords, resumeButton, refusalWords } from './sysop-events.js';
+import { cadence } from './sysop-mission.js';
 import { t, has, errorText, locale } from './i18n.js';
 import { sysopPanelState, pickPlaceholder, fitsOneLine, fitWhole } from './sysop-layout.js';
 import { loadBoxConfig } from './settings.js';
@@ -732,6 +733,79 @@ export function runName(turn) {
   if (a && a.name) return a.name;
   return turn.source === 'trigger' ? t('sysop.auto_trigger') : t('sysop.auto_schedule');
 }
+// What a run's automation does, as the user reads it (G56, as Now does since G50): its `about` line in the box language, else the user's
+// own words, else when it runs (an automation made before `about`). Never its prompt: that is the brain's text, behind Instructions.
+function runAbout(turn) {
+  if (turn.about) return turn.about;
+  if (turn.asked) return t('sysop.now_you_asked', { text: turn.asked });
+  const autos = state.lastSysopSnap && Array.isArray(state.lastSysopSnap.automations) ? state.lastSysopSnap.automations : [];
+  const a = autos.find((x) => x.id === turn.automation)
+    || { kind: turn.automation_kind || turn.source, every: turn.every, cron: turn.cron, at: turn.at };
+  const when = cadence(a);
+  return when ? when.charAt(0).toLocaleUpperCase(locale()) + when.slice(1) : '';
+}
+
+function runAboutEl(turn) {
+  const words = runAbout(turn);
+  if (!words) return null;
+  const p = document.createElement('p');
+  p.className = 'sysop-now-about';
+  p.textContent = words;
+  return p;
+}
+
+// A run's Instructions: Now's dim disclosure, closed by default. The prompt is drawn only while it is open, and read from `runPrompts`
+// (never from a DOM attribute), so a closed row holds none of it; a row kept across redraws (morph) keeps the listener of its first
+// drawing, so the listener reads its key from the DOM.
+const openInstr = new Set();     // the rows and runs (by their disclosure key) whose Instructions the user opened
+const runPrompts = new Map();    // disclosure key -> the run whose prompt it shows
+function instructionsBox(key) {
+  const turn = runPrompts.get(key);
+  const box = document.createElement('div');
+  box.className = 'sysop-now-instr';
+  box.id = `run-instr-${String(key).replace(/[^\w-]/g, '')}`;
+  if (turn && turn.about && turn.asked) {
+    const asked = document.createElement('p');
+    asked.className = 'sysop-now-asked';
+    asked.textContent = t('sysop.now_you_asked', { text: turn.asked });
+    box.append(asked);
+  }
+  const prompt = document.createElement('p');
+  prompt.className = 'sysop-now-prompt';
+  prompt.textContent = (turn && turn.prompt) || '';
+  box.append(prompt);
+  return box;
+}
+function instructionsDisclosure(key, turn) {
+  if (!turn || !turn.prompt) return [];
+  runPrompts.set(key, turn);
+  const open = openInstr.has(key);
+  const btn = document.createElement('button');
+  btn.type = 'button';
+  btn.className = 'sysop-now-btn sysop-now-disc';
+  btn.dataset.focus = 'run-instr';
+  btn.dataset.instr = key;
+  btn.textContent = t('sysop.now_instructions');
+  btn.title = t('sysop.now_instructions_title');
+  btn.setAttribute('aria-expanded', String(open));
+  btn.setAttribute('aria-controls', `run-instr-${String(key).replace(/[^\w-]/g, '')}`);
+  btn.addEventListener('click', () => {
+    const k = btn.dataset.instr;
+    const now = !openInstr.has(k);
+    // the disclosure is the last of its detail, and its box comes under it
+    const box = btn.parentNode && btn.parentNode.querySelector('.sysop-now-instr');
+    if (now) {
+      openInstr.add(k);
+      if (!box && btn.parentNode) btn.parentNode.appendChild(instructionsBox(k));
+    } else {
+      openInstr.delete(k);
+      if (box) box.remove();
+    }
+    btn.setAttribute('aria-expanded', String(now));
+  });
+  return open ? [btn, instructionsBox(key)] : [btn];
+}
+
 function runNumber(turn) {
   if (turn.run) return turn.run;
   const m = /\brun (\d+)/.exec(turn.auto_head || '');
@@ -1050,14 +1124,11 @@ export function renderRunRow(row) {
     list.appendChild(li);
   }
   if (shown.length) detail.appendChild(list);
-  // what the schedule asks, under its runs: the same text while a run goes and after (the last run's words)
-  const asked = (live || row.runs[row.runs.length - 1]).prompt;
-  if (asked) {
-    const prompt = document.createElement('div');
-    prompt.className = 'run-prompt';
-    prompt.textContent = asked;
-    detail.appendChild(prompt);
-  }
+  // what the schedule does over its runs, and its Instructions under them: the same while a run goes and after (the last run's)
+  const ofRow = live || row.runs[row.runs.length - 1];
+  const about = runAboutEl(ofRow);
+  if (about) detail.insertBefore(about, detail.firstChild);
+  detail.append(...instructionsDisclosure(key, ofRow));
   const [line, opened] = runDisclosure(key, first.source, words, '', detail, t(live ? 'sysop.run_details' : 'sysop.runs_details'), true);
   // the line, and while a run goes its quiet Stop beside it: that run only, the schedule goes on (the composer's Stop is the user's)
   const head = document.createElement('div');
@@ -1192,10 +1263,8 @@ export function renderTurn(turn) {
     const step = turn.running ? (lg ? liveLine(lg, turn) : liveActionOf(turn)) || t('sysop.live_working') : '';
     const words = [runName(turn), runNumber(turn) ? t('sysop.run_n', { n: runNumber(turn) }) : '', fmtClock(turn.started)];
     const detail = document.createElement('div');
-    const prompt = document.createElement('div');
-    prompt.className = 'run-prompt';
-    prompt.textContent = turn.prompt || '';
-    detail.appendChild(prompt);
+    const about = runAboutEl(turn);
+    if (about) detail.appendChild(about);
     if (turn.quiet && turn.reply) {
       const sum = document.createElement('div');
       sum.className = 'run-sum';
@@ -1220,6 +1289,7 @@ export function renderTurn(turn) {
       }
       detail.appendChild(renderTurnFoot(turn, null));
     }
+    detail.append(...instructionsDisclosure(`turn-${turn.id}`, turn));
     el.append(...runDisclosure(turn.id, turn.source, words, step, detail, t('sysop.run_details')));
     if (ended) {
       if (turn.reply) {
@@ -1527,6 +1597,7 @@ export function renderSysopFeed(sysop, panel = sysopPanelState(sysop, null)) {
       linesBefore(0);
     } else if (turns) {
       rowRuns.clear();
+      runPrompts.clear();
       for (const t of foldRuns(turns)) {
         linesBefore(Number((t.row ? t.runs[0] : t).started) || Number.MAX_SAFE_INTEGER);
         dom.sysopFeedEl.appendChild(t.row ? renderRunRow(t) : renderTurn(t));

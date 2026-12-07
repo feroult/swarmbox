@@ -10,6 +10,8 @@ import os
 import shutil
 import subprocess
 import sys
+import tempfile
+import time
 import unittest
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "support"))
@@ -164,6 +166,27 @@ def run_node(test, body, cwd=APP, dom_extra=""):
     r = subprocess.run(["node", "--input-type=module", "-e", dom + body], cwd=cwd, capture_output=True, text=True, timeout=60)
     test.assertEqual(r.returncode, 0, r.stderr)
     return json.loads(r.stdout.strip().splitlines()[-1])
+
+
+def store_turns(test, automations, goals):
+    """the snapshot's turns from a sysop state folder of these goals (id -> state.json) and this automations.json"""
+    tmp = tempfile.mkdtemp(prefix="swarmbox-test-labels-")
+    test.addCleanup(shutil.rmtree, tmp, True)
+    sysop = os.path.join(tmp, "state", "swarmbox", "sysop")
+    for i, (gid, g) in enumerate(goals.items()):
+        os.makedirs(os.path.join(sysop, "goals", gid))
+        with open(os.path.join(sysop, "goals", gid, "state.json"), "w", encoding="utf-8") as f:
+            json.dump({"state": "done", "created": time.time() - 60 + i, "started": time.time() - 60 + i, "summary": "ok", **g}, f)
+    with open(os.path.join(sysop, "automations.json"), "w", encoding="utf-8") as f:
+        json.dump(automations, f)
+    os.makedirs(os.path.join(tmp, "run", "sysop"))
+    with open(os.path.join(tmp, "run", "sysop", "status.json"), "w", encoding="utf-8") as f:
+        json.dump({"pid": os.getpid(), "bus": "connected", "current": "", "queue": []}, f)
+    js = "import { readSysopSnapshot } from %s;\nconsole.log(JSON.stringify(readSysopSnapshot([]).turns));" % json.dumps(STORE)
+    env = dict(os.environ, SB_RUN_DIR=os.path.join(tmp, "run"), XDG_STATE_HOME=os.path.join(tmp, "state"), HOME=tmp)
+    r = subprocess.run(["node", "--input-type=module", "-e", js], capture_output=True, text=True, env=env, timeout=30)
+    test.assertEqual(r.returncode, 0, r.stderr)
+    return json.loads(r.stdout)
 
 
 TURN = """{ id: 'g1', source: 'web', prompt: 'check the agents', state: 'running', running: true, started: now - 5000, ended: 0,
@@ -447,6 +470,69 @@ console.log(JSON.stringify({ line: lines()[0], items: feed.querySelectorAll('.ru
         self.assertIn("TEST LOOP·runs 1–212·no change·last ", got["line"])
         self.assertEqual(len(got["items"]), 1)
         self.assertTrue(got["items"][0].startswith("runs 1–212 ·"), got["items"])
+
+    def test_an_opened_row_or_run_says_what_it_does_and_the_prompt_is_only_in_the_dom_once_instructions_is_opened(self):
+        """G56: the chat's ▸ opens to the automation's `about` (else the user's words, else when it runs), never the brain's prompt"""
+        got = run_node(self, RUNS + r"""
+const brain = "Notify the user briefly, write the summary to note 'watch-last', use read_tab and box_state, finish with done quiet=true.";
+const ab = { prompt: brain, about: 'Olha as abas alpha e beta e avisa se mudarem', asked: 'fica de olho em alpha e beta' };
+const html = (n) => n.nodeType === 3 ? n.data
+  : `<${n.tagName} ${[...n.attrs].map(([k, v]) => `${k}="${v}"`).join(' ')}>${n.childNodes.map(html).join('')}</${n.tagName}>`;
+const ask = { id: 'u1', source: 'web', prompt: 'use read_tab on alpha', state: 'done', running: false, started: now, ended: now,
+  actions: [], notes: [], reply: 'Alpha is fine.' };
+const failed = run(3, { ...ab, id: 'f3', state: 'failed', quiet: false, reply: 'Beta parou.' });
+const old = run(5, { id: 'o5', automation: 'a7', automation_name: 'Old', prompt: brain, every: 120 });
+// a new language is a new feed (the page draws it again on a language change)
+const draw = (lang) => chat.renderSysopFeed({ up: true, bus: 'connected', settings: {}, turns: [run(1, { ...ab, lang }), run(2, ab), failed, ask, old] });
+const out = {};
+for (const lang of ['en-US', 'pt-BR']) {
+  I.setLocale(lang);
+  draw(lang);
+  const collapsed = feed.querySelectorAll(".turn-run").map(html).join("");
+  for (const b of feed.querySelectorAll('.run-line')) b.click();
+  const discs = feed.querySelectorAll('.sysop-now-disc');
+  out[lang] = { collapsed, opened: feed.querySelectorAll('.turn-run').map((e) => e.textContent),
+    abouts: feed.querySelectorAll('.sysop-now-about').map((e) => e.textContent), discs: discs.map((d) => [d.textContent, d.getAttribute('aria-expanded')]),
+    user: feed.querySelector('.turn[data-gid="u1"]').textContent, titles: feed.querySelectorAll('.run-line').map((b) => b.title) };
+  discs[1].click();
+  out[lang].instr = [discs[1].getAttribute('aria-expanded'), feed.querySelectorAll('.sysop-now-prompt').map((e) => e.textContent),
+    feed.querySelectorAll('.sysop-now-asked').map((e) => e.textContent)];
+  draw(lang + ' again');
+  out[lang].kept = feed.querySelectorAll('.sysop-now-prompt').length;
+  feed.querySelectorAll('.sysop-now-disc')[1].click();
+  out[lang].closed = feed.querySelectorAll('.sysop-now-prompt').length;
+}
+console.log(JSON.stringify(out));
+""")
+        words = ("read_tab", "box_state", "quiet=", "done", "note '", "watch-last", "Notify the user", "finish with")
+        for lang, want, every in (("en-US", "You asked", "Every 2 min"), ("pt-BR", "Você pediu", "A cada 2 min")):
+            g = got[lang]
+            for word in words:
+                if word != "done":   # data-state="done" is the DOM's own
+                    self.assertNotIn(word, g["collapsed"], f"{lang}: the collapsed DOM holds no prompt text")
+                for text in g["opened"]:
+                    self.assertNotIn(word, text, f"{lang}: an opened row or run shows no brain word")
+            self.assertEqual(g["abouts"][:2], ["Olha as abas alpha e beta e avisa se mudarem"] * 2, "the row, and the failed run's turn")
+            self.assertEqual(g["abouts"][2], every, "an automation made before `about`: when it runs")
+            self.assertEqual([d[1] for d in g["discs"]], ["false"] * 3)
+            self.assertEqual(g["discs"][0][0], {"en-US": "Instructions", "pt-BR": "Instruções"}[lang])
+            self.assertIn("use read_tab on alpha", g["user"], "the user's own words stay theirs")
+            self.assertEqual(g["instr"][0], "true")
+            self.assertEqual(g["instr"][1], [got["en-US"]["instr"][1][0]])
+            self.assertTrue(g["instr"][1][0].startswith("Notify the user"))
+            self.assertTrue(g["instr"][2][0].startswith(want))
+            self.assertEqual((g["kept"], g["closed"]), (1, 0), "Instructions stays open across a redraw, and closes")
+        self.assertIn("Show this run", got["en-US"]["titles"])
+        self.assertIn("Mostrar esta execução", got["pt-BR"]["titles"])
+
+    def test_the_store_gives_each_timer_turn_its_automation_s_about_and_the_user_s_words(self):
+        got = store_turns(self, {"items": [{"id": "a1", "kind": "schedule", "state": "active", "about": "Checks beta every 2 min",
+                                             "asked": "keep an eye on beta"}]},
+                          {"g1": {"source": "schedule", "automation": "a1", "run": 1, "text": "[automation a1]\nbrain words"},
+                           "g2": {"source": "schedule", "automation": "a9", "run": 1, "text": "[automation a9]\nbrain words"},
+                           "g3": {"source": "web", "text": "how is beta?"}})
+        self.assertEqual({t["id"]: (t.get("about"), t.get("asked")) for t in got},
+                         {"g1": ("Checks beta every 2 min", "keep an eye on beta"), "g2": ("", ""), "g3": (None, None)})
 
     def test_a_failed_run_has_its_own_turn_under_its_schedules_row_and_the_row_goes_on(self):
         got = run_node(self, RUNS + r"""
