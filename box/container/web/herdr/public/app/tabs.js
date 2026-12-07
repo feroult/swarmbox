@@ -168,13 +168,19 @@ function wireStuckBadge(badge, t, rowEl, noteHost, place) {
   });
 }
 
+// Busy: an agent with work in hand, working, waiting on you, or stalled. A stalled agent stays busy, so the header, the sheet and the
+// status bar give one number for the box however long it has been silent.
+export const tabBusy = (tState) => tState === 'working' || tState === 'blocked' || tState === 'stalled';
+
 // The stuck card's one action, "Ask sysop": a tap (click, Enter, Space) opens the sysop's chat with a question about this tab in
-// the composer, which the user sends. It never sends and never switches the tab; "Open tab" is in the card's menu.
-export function stuckAskButton(t, label, sinceMs) {
+// the composer, which the user sends. It never sends and never switches the tab; "Open tab" is in the card's menu. In the sidebar's
+// fixed-width card it wears the short word ({ short: true }), so the agent's name beside it is never cut; its full words stay its name.
+export function stuckAskButton(t, label, sinceMs, { short = false } = {}) {
   const b = document.createElement('button');
   b.type = 'button';
   b.className = 'stuck-ask';
-  b.textContent = tr('tabs.stuck_ask');
+  b.textContent = tr(short ? 'tabs.stuck_ask_short' : 'tabs.stuck_ask');
+  if (short) b.setAttribute('aria-label', tr('tabs.stuck_ask'));
   b.title = tr('tabs.stuck_ask_title', { name: label });
   b.dataset.askFor = t.address;
   b.addEventListener('click', (e) => {
@@ -892,7 +898,7 @@ export function renderTabs(force = false) {
     // 1. Sidebar: zero duplication — agents live in repo-grouped Pixel-Art Agent Cards; plain shells live in Shells list
     if (agentKind && dom.sidebarAgentsEl) {
       agentCount += 1;
-      if (tState === 'working' || tState === 'blocked') busyCount += 1;
+      if (tabBusy(tState)) busyCount += 1;
 
       const gInfo = terminalRepoGroupInfo(t);
       let grp = repoGroupMap.get(gInfo.key);
@@ -1127,7 +1133,7 @@ export function renderTabs(force = false) {
         footR.appendChild(actions.makeCtxChip(t, ctxSess, true));
       }
       if (cs.agent === 'stuck') {
-        const ask = stuckAskButton(t, label, cs.silentSince);
+        const ask = stuckAskButton(t, label, cs.silentSince, { short: true });
         ask.dataset.place = 'card';
         footR.appendChild(ask);
       }

@@ -66,5 +66,37 @@ class SysopPanelStates(unittest.TestCase):
         self.assertEqual(shown(p), ("offline", "sysop.empty_offline", "", False, False, "sysop.word_offline", "sysop.ev_empty_offline"))
 
 
+def node(body):
+    r = subprocess.run(["node", "--input-type=module", "-e", body], cwd=APP, capture_output=True, text=True, timeout=30)
+    if r.returncode != 0:
+        raise AssertionError(r.stderr)
+    return json.loads(r.stdout)
+
+
+# The composer's box on a 360 px phone, measured in headless Chromium (2026-12-07, G48): 246 px of text at 16 px Inter, about 7.8 px a
+# character, so 31 characters; the budget keeps a margin for wide letters.
+SHORT_PLACEHOLDER_BUDGET = 28
+
+
+@unittest.skipUnless(shutil.which("node"), "node not on PATH")
+class ComposerFits(unittest.TestCase):
+    def test_the_placeholder_is_the_longest_of_its_words_that_fits_one_line(self):
+        got = node("""import { pickPlaceholder } from './sysop-layout.js';
+const fitsIn = (n) => (s) => s.length <= n;
+const args = ['Ask Sysop or direct an agent…', 'Ask Sysop…', '(Alt+G)'];
+console.log(JSON.stringify([40, 30, 12, 0].map((n) => pickPlaceholder(fitsIn(n), ...args))));""")
+        self.assertEqual(got, ["Ask Sysop or direct an agent… (Alt+G)", "Ask Sysop or direct an agent…", "Ask Sysop…", "Ask Sysop…"],
+                         "a box not laid out yet (fits nothing) takes the short words")
+
+    def test_the_short_placeholders_fit_one_line_of_a_360_px_phone_in_every_language(self):
+        got = node("""import sysop from './i18n/sysop.js';
+const keys = ['goal_ask_short', 'goal_redirect_short', 'goal_during_run_short', 'goal_follow_up'];
+console.log(JSON.stringify(Object.fromEntries(Object.entries(sysop).map(([loc, tb]) => [loc, keys.map((k) => tb[k])]))));""")
+        self.assertIn("pt-BR", got)
+        for loc, words in got.items():
+            for w in words:
+                self.assertLessEqual(len(w), SHORT_PLACEHOLDER_BUDGET, "%s: %r" % (loc, w))
+
+
 if __name__ == "__main__":
     unittest.main()
