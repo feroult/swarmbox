@@ -347,7 +347,7 @@ export function effectiveStatus(status, env = process.env) {
 
 // ---- the stuck detector (docs/stuck-detector.md): the twin of stuck_threshold_ms, transcript_mtime_ms and stuck_of in Python, checked
 // against the same vectors (tests/support/fixtures/stuck/cases.json). A working agent whose status and transcript have not moved for
-// SWARMBOX_STUCK_MINUTES (default 10, 0 = off) is "possibly stuck": a badge, never an action.
+// SWARMBOX_STUCK_MINUTES (default 10, 0 = off) is "possibly stuck": a state shown to the user, never an automatic action.
 export const DEFAULT_STUCK_MINUTES = 10;
 const TAB_ID_RE = /^[A-Za-z0-9_.:@-]{1,64}$/;
 

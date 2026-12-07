@@ -90,7 +90,7 @@ export function createSessionHub({ hc, eventClients = new Set(), worktreeHub, pt
     const sentinel = readSentinel();
     // the tabs whose shell is loading a project's environment (bashrc.sh's marks): the Studio's loader covers them
     const stack_loading = readStackLoading(rawTerminals);
-    // the working agents that have been silent too long: a "possibly stuck" badge, never an action (docs/stuck-detector.md)
+    // the working agents that have been silent too long: a "possibly stuck" state, never an automatic action (docs/stuck-detector.md)
     const stuck = stuckTerminals(rawTerminals, Date.now(), process.env, cachedTranscriptMtime);
     pruneMtimeCache(rawTerminals);
     const stuck_minutes = stuckThresholdMs() / 60000;
