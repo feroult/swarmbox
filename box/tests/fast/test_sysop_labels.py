@@ -385,6 +385,33 @@ console.log(JSON.stringify({ rows: feed.children.filter((e) => e.dataset.gid).ma
         self.assertEqual(got["reply"], "Tab beta stopped.")
         self.assertEqual((got["detail"], got["steps"], got["foot"]), (False, 1, "done"))
 
+    def test_scrolled_up_the_row_you_read_stays_at_its_height_when_the_window_slides_and_runs_fold(self):
+        got = run_node(self, RUNS + r"""
+chat.initSysopChat();
+// a layout of 40 px rows in the order they are drawn, the feed's top at 0
+El0.prototype.getBoundingClientRect = function () {
+  if (this === feed) return { top: 0, bottom: 400 };
+  const i = feed.children.indexOf(this);
+  return { top: i * 40 - feed.scrollTop, bottom: i * 40 + 40 - feed.scrollTop };
+};
+const ask = (n) => ({ id: 'u' + n, source: 'web', prompt: 'question ' + n, state: 'done', running: false, started: now - (30 - n) * 60000,
+  ended: now, actions: [], notes: [], reply: 'answer ' + n });
+const b = (n) => run(n, { id: 'b' + n, automation: 'a2', automation_name: 'PULSE' });
+Object.assign(feed, { scrollHeight: 2000, clientHeight: 400, scrollTop: 1600 });
+chat.renderSysopFeed({ up: true, bus: 'connected', settings: {}, turns: [ask(1), run(1), ask(2), b(1), ask(3), run(2)] });
+feed.scrollTop = 80;                                   // the user reads from question 2 (the third row)
+for (const fn of feed.listeners.scroll) fn();
+const at = () => { const el = feed.children.find((e) => e.dataset.gid === 'u2'); return el.getBoundingClientRect().top; };
+const before = at();
+// question 1 leaves the window: run 1 and question 2 go up one row; then b2 folds into PULSE's row under what you read
+chat.renderSysopFeed({ up: true, bus: 'connected', settings: {}, turns: [run(1), ask(2), b(1), ask(3), run(2), run(3)] });
+const slid = at();
+chat.renderSysopFeed({ up: true, bus: 'connected', settings: {}, turns: [run(1), ask(2), b(1), b(2), ask(3), run(2), run(3)] });
+console.log(JSON.stringify({ before, slid, folded: at(), top: feed.scrollTop }));
+""")
+        self.assertEqual((got["before"], got["slid"], got["folded"]), (0, 0, 0))
+        self.assertEqual(got["top"], 40)
+
     def test_a_run_line_is_worded_in_the_box_language_and_an_old_goal_reads_from_its_frame(self):
         got = run_node(self, RUNS + r"""
 I.setLocale('pt-BR');
