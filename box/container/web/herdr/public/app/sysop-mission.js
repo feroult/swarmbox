@@ -261,18 +261,13 @@ function runsLabel(runs) {
   if (runs.length === 1) return t('sysop.run_n', { n: a || '?' });
   return a && b ? t('sysop.runs_range', { a, b }) : t('sysop.runs_count', { n: runs.length });
 }
-// runsTime(runs) -> when a range ran: "05:13 AM", or one span of the clock ("05:11 – 05:12 AM": the day period once)
+// runsTime(runs) -> when a range ran: "05:13 AM", or "05:11–05:12 AM" (a day period both share is said once, at the end)
 function runsTime(runs) {
   const a = fmtClock(runs[0].t);
   const b = fmtClock(runs[runs.length - 1].t);
   if (runs.length === 1 || a === b) return a;
-  const sameDay = (ms) => new Date(ms).toDateString() === new Date().toDateString();
-  if (sameDay(runs[0].t) && sameDay(runs[runs.length - 1].t) && runs[0].t <= runs[runs.length - 1].t) {
-    try {
-      return new Intl.DateTimeFormat(locale(), { hour: '2-digit', minute: '2-digit' }).formatRange(new Date(runs[0].t), new Date(runs[runs.length - 1].t));
-    } catch (_) { /* an old engine without formatRange */ }
-  }
-  return `${a}–${b}`;
+  const tail = (s) => (s.match(/\D+$/) || [''])[0];
+  return tail(a) && tail(a) === tail(b) ? `${a.slice(0, -tail(a).length)}–${b}` : `${a}–${b}`;
 }
 
 // the ⋯ menu of a row: Cancel, the one action that ends something, away from the row's quiet one (G44's undo follows it)
