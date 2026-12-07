@@ -85,7 +85,8 @@ row.querySelector('.sysop-now-toggle').click();
 const tog = box.querySelector('.sysop-now-toggle');
 tog.focus();
 // a new snapshot with a new run: the row stays open and the focus stays on its toggle
-const run38 = { run: 38, t: now, state: 'done', quiet: true, summary: '' };
+// a quiet run reads the chat's quiet word, whatever its summary says (G83)
+const run38 = { run: 38, t: now, state: 'done', quiet: true, summary: 'No changes since the last notice.' };
 show(snap([{ ...auto, runs: 38, history: [...hist.slice(1), run38], last_run: run38 }]));
 const open = box.querySelector('.sysop-now-auto');
 const runs = open.querySelectorAll('.sysop-now-run').map((r) => r.textContent);

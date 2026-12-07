@@ -100,13 +100,13 @@ function heldRun(a, r) {
 }
 
 const unmd = (s) => String(s).replace(/`([^`\n]+)`/g, '$1').replace(/\*\*([^*\n]+)\*\*/g, '$1');
-// runWord(r) -> what a run found, in a few words: the sentence it sent the user (its news, in the chat's and Events' words, G75), else its
-// summary, else how it ended
+// runWord(r) -> what a run found, in a few words: the sentence it sent the user (its news, in the chat's and Events' words, G75), else
+// "nothing new" for a run that ended quiet, whatever its summary says (G83: the chat's row says it so), else its summary, else how it ended
 function runWord(r) {
   if (r.state === 'failed' || r.state === 'lost') return failReason(r) || t('sysop.end_failed');
   if (r.news) return unmd(r.news);
-  if (r.summary) return unmd(r.summary);
   if (r.quiet) return t('sysop.runs_nothing_new');
+  if (r.summary) return unmd(r.summary);
   if (r.state === 'failed') return t('sysop.end_failed');
   if (r.state === 'stopped') return t('sysop.end_stopped');
   return t('sysop.end_done');
