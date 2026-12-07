@@ -173,15 +173,17 @@ function wireStuckBadge(badge, t, rowEl, noteHost, place) {
 export const tabBusy = (tState) => tState === 'working' || tState === 'blocked' || tState === 'stalled';
 
 // busyWords({ needs, stuck, working }) -> the busy badge's words: what needs the user first ("1 needs you · 3 stuck"), else "2 working",
-// else '' (the badge hides). Each agent is counted once, in one of the three, so the sum is the same in every language.
+// else '' (the badge hides). Each agent is counted once, in one of the three, so the sum is the same in every language. A part never
+// breaks inside (no-break spaces): the narrow header pill wraps at the " · " only, never between "3" and "stuck".
 export function busyWords({ needs = 0, stuck = 0, working = 0 }) {
+  const whole = (s) => s.replace(/ /g, '\u00a0');
   if (needs > 0 || stuck > 0) {
     const parts = [];
-    if (needs > 0) parts.push(tr('tabs.busy_needs', { n: needs }));
-    if (stuck > 0) parts.push(tr('tabs.busy_stuck', { n: stuck }));
+    if (needs > 0) parts.push(whole(tr('tabs.busy_needs', { n: needs })));
+    if (stuck > 0) parts.push(whole(tr('tabs.busy_stuck', { n: stuck })));
     return parts.join(' · ');
   }
-  return working > 0 ? tr('tabs.busy_working', { n: working }) : '';
+  return working > 0 ? whole(tr('tabs.busy_working', { n: working })) : '';
 }
 
 // The stuck card's one action, "Ask sysop": a tap (click, Enter, Space) opens the sysop's chat with a question about this tab in
