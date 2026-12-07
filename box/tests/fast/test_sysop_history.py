@@ -77,6 +77,16 @@ class Conversation(unittest.TestCase):
         self.assertIn('by ui. The user said: "plain ui text"', text)
         self.assertIn("you said: Mergeado wt-1 en main.", text)
 
+    def test_timer_runs_are_the_sysops_own_automations_never_the_users_words(self):
+        sched = dict(goal("s1", "[automation a2 (every 2 min, run 3, until 2026-12-07 00:55)]\nlook at the tabs", NOW - 120, source="schedule"),
+                     automation="a2", automation_name="TEST LOOP", run=3)
+        old = goal("t1", "[automation a5 (when 2:claude becomes idle, run 1, until 2026-12-07 00:55): the tab became idle]\ncheck t2", NOW - 60,
+                   source="trigger")
+        text = history.conversation([sched, old], "now", NOW)
+        self.assertNotIn("The user said", text)
+        self.assertIn('your schedule "TEST LOOP" ran (run 3). Its prompt (yours): "look at the tabs"', text)
+        self.assertIn('your trigger "a5" fired (run 1). Its prompt (yours): "check t2"', text)
+
     def test_a_new_conversation_forgets_the_goals_before_it(self):
         gs = [goal("a", "the old subject", NOW - 600), goal("b", "the new subject", NOW - 60)]
         text = history.conversation(gs, "now", NOW, since=NOW - 300)

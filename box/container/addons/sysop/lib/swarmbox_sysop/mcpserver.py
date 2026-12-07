@@ -294,20 +294,22 @@ class Server:
             "schedule": (self.t_schedule, "Run a goal of yours later, kept by the host across goals and restarts (like a cron job of the sysop). action create: "
                                           "prompt plus exactly one of cron (five fields, local time: '*/10 * * * *'), every ('10m', '2h', at least 1m) or at "
                                           "('14:10', '2026-11-27 14:10', 'in 20m', once); expires (default 7d, at most 30d), max_runs (0: no limit). "
-                                          "list, cancel, pause, resume (id). When it runs, `prompt` is your goal: write it so you know what to do then.",
+                                          "list, cancel, pause, resume (id). When it runs, `prompt` is your goal: write it so you know what to do then. Give it a short `name` the user will see.",
                          {"action": ("string!", "create | list | cancel | pause | resume"), "prompt": ("string", "for create: the goal to run each time"),
                           "cron": ("string", "five-field cron line"), "every": ("string", "an interval: 90s, 10m, 2h, 1d"),
                           "at": ("string", "once: 14:10, 2026-11-27 14:10 or in 20m"), "expires": ("string", "when it ends by itself: 1h, 7d (default 7d)"),
-                          "max_runs": ("integer", "how many runs at most (0: until it expires)"), "id": ("string", "for cancel, pause, resume: the automation id")}),
+                          "max_runs": ("integer", "how many runs at most (0: until it expires)"), "id": ("string", "for cancel, pause, resume: the automation id"),
+                          "name": ("string", "for create: a short name for the user, 2 to 4 words in the box language (default: the prompt's first words)")}),
             "trigger": (self.t_trigger, "Run a goal of yours when a tab changes, watched by the host: when the tab becomes blocked, idle, working or done "
                                         "(the state it reports), when a text (regex) appears on its screen, or when the tab goes away. It fires on the change, at "
                                         "most once per cooldown (default 5m). action create: tab, when, prompt (text for when=text), cooldown, expires (default 1d), "
-                                        "max_runs; list, cancel, pause, resume (id).",
+                                        "max_runs, name (short, for the user); list, cancel, pause, resume (id).",
                         {"action": ("string!", "create | list | cancel | pause | resume"), "tab": ("string", "for create: the tab to watch (id or name)"),
                          "when": ("string", "blocked | idle | working | done | text | gone"), "text": ("string", "for when=text: a regular expression"),
                          "prompt": ("string", "for create: the goal to run when it fires"), "cooldown": ("string", "least time between two runs (default 5m)"),
                          "expires": ("string", "when it ends by itself (default 1d, at most 30d)"), "max_runs": ("integer", "how many runs at most (0: no limit)"),
-                         "id": ("string", "for cancel, pause, resume: the automation id")}),
+                         "id": ("string", "for cancel, pause, resume: the automation id"),
+                         "name": ("string", "for create: a short name for the user, 2 to 4 words in the box language (default: the prompt's first words)")}),
             "notify": (self.t_notify, "Send the user a notification that reaches them even when they are not looking at the panel (the Web Studio's toast and the "
                                       "browser's notification). For news worth an interruption: something finished, failed, or needs them.",
                        {"text": ("string!", "the message, one or two short sentences in the user's language"), "level": ("string", "info (default) | warn | urgent")}),
@@ -811,7 +813,7 @@ class Server:
         g = lambda n, t="string": self.arg(args, n, t)       # noqa: E731
         if kind == "schedule":
             make = lambda d: automod.new_schedule(d, now, g("prompt"), g("cron"), g("every"), g("at"), g("expires"), g("max_runs", "int") or 0,  # noqa: E731
-                                                  self.ctx.goal, self.ctx.source)
+                                                  self.ctx.goal, self.ctx.source, g("name"))
             label = None
         else:
             tab = self.resolve(g("tab")) if g("tab") else None
@@ -819,7 +821,7 @@ class Server:
                 raise ToolError("error: bad arguments: tab is required: the tab to watch")
             label = tab.get("label", tab["tab"])
             make = lambda d: automod.new_trigger(d, now, g("prompt"), tab["tab"], label, (g("when") or "").strip().lower(), g("text"),  # noqa: E731
-                                                 g("cooldown"), g("expires"), g("max_runs", "int") or 0, self.ctx.goal, self.ctx.source)
+                                                 g("cooldown"), g("expires"), g("max_runs", "int") or 0, self.ctx.goal, self.ctx.source, g("name"))
         try:
             preview = make({"seq": 0, "items": []})          # the request is checked before anything waits for the user
         except automod.AutomationError as e:

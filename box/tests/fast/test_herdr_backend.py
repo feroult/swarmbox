@@ -2042,6 +2042,35 @@ assert.equal(s.turns[2].prompt, 'Oi sysop');
         p = subprocess.run(["node", "--input-type=module", "-e", js], capture_output=True, text=True, env=env, timeout=15)
         self.assertEqual(p.returncode, 0, p.stderr)
 
+    def test_sysop_store_gives_a_timer_run_as_fields_and_keeps_auto_head_for_old_goals(self):
+        run_dir = os.path.join(self.tmp, "run")
+        goals = os.path.join(self.tmp, "state", "swarmbox", "sysop", "goals")
+        now = time.time()
+        frame = "[automation a2 (every 2 min, run 3, until 2026-12-07 00:55)]\nlook at the tabs"
+        for gid, extra in (("g1", {}), ("g2", {"automation": "a2", "automation_name": "TEST LOOP", "automation_kind": "schedule", "run": 3, "run_of": 0,
+                                                "every": 120.0, "cron": "", "at": 0, "until": 1765065300.0, "reason": ""})):
+            os.makedirs(os.path.join(goals, gid))
+            with open(os.path.join(goals, gid, "state.json"), "w", encoding="utf-8") as f:
+                json.dump(dict({"id": gid, "source": "schedule", "text": frame, "state": "done", "started": now - 9, "ended": now - 5,
+                                "summary": "ok", "calls": [], "say": []}, **extra), f)
+        os.makedirs(os.path.join(run_dir, "sysop"))
+        with open(os.path.join(run_dir, "sysop", "status.json"), "w", encoding="utf-8") as f:
+            json.dump({"pid": os.getpid(), "current": "", "queue": []}, f)
+        js = r"""
+import assert from 'node:assert/strict';
+import { readSysopSnapshot } from %s;
+const [old, run] = readSysopSnapshot([]).turns;
+assert.equal(old.auto_head, 'a2 (every 2 min, run 3, until 2026-12-07 00:55)');
+assert.equal(old.prompt, 'look at the tabs');
+assert.deepEqual([old.automation_name, old.run, old.every], ['', 0, 0]);
+assert.deepEqual([run.automation, run.automation_name, run.automation_kind, run.run, run.every, run.until],
+                 ['a2', 'TEST LOOP', 'schedule', 3, 120, 1765065300000]);
+assert.equal(run.auto_head, old.auto_head);
+""" % json.dumps(HERDR_CLIENT)
+        env = dict(os.environ, SB_RUN_DIR=run_dir, XDG_STATE_HOME=os.path.join(self.tmp, "state"))
+        p = subprocess.run(["node", "--input-type=module", "-e", js], capture_output=True, text=True, env=env, timeout=15)
+        self.assertEqual(p.returncode, 0, p.stderr)
+
     def test_sysop_chat_and_worktrees_ui_action_rendering(self):
         worktrees_js = os.path.join(ROOT, "container", "web", "herdr", "public", "app", "worktrees.js")
         sysop_chat_js = os.path.join(ROOT, "container", "web", "herdr", "public", "app", "sysop-chat.js")
