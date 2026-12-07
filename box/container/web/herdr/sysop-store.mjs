@@ -556,11 +556,41 @@ function buildGoalTurn(gdir, gid, goal, isCurrent) {
     asides,
     reply,
     // the code of the failure the reply says (goal.error), which the panel translates: lost, queue_full, service_stopped, disk_full, internal
-    error_code: replyIsError ? String(goal.error_code || '') : '',
+    ...(replyIsError ? errorFields(goal) : { error_code: '' }),
+    // the sysop's own sentence of a failure (goal.error), for the steps' disclosure where the reply says it in the box language
+    ...(replyIsError ? { error_raw: String(goal.error).slice(0, 2000) } : {}),
     // who ended a stopped goal: the user (Stop, Esc, the × of a queued goal), or the service going down with it
     stopped_by: goal.state === 'stopped' ? (goal.error_code === 'service_stopped' ? 'service' : 'user') : '',
   };
 }
+
+// A failed goal's code and fields, as the panel words it (sysop.goal_err_<code>): the sysop's error_code, error_until and error_status
+// (service.py, brain.error_fields), or, for a goal written before they existed, the same read from its English sentence (brain.py
+// error_fields): brain_login, brain_quota (with `until`, ms, from the CLI's "limit reached|<epoch>"), brain_overloaded, brain_timeout,
+// brain_exit (with `status`), brain_error. A failure that is not the brain's and has no code gives { code: '' }.
+const QUOTA_FAILURE = /usage limit|limit reached|rate.?limit|quota|credit balance|out of credits|\b429\b/i;
+export function goalError(g) {
+  const e = String((g && g.error) || '');
+  const out = (code, until, status) => ({ code, ...(until > 0 ? { until: until * 1000 } : {}), ...(Number.isInteger(status) ? { status } : {}) });
+  const given = String((g && g.error_code) || '');
+  if (given) return /^[a-z_]{1,40}$/.test(given) ? out(given, Number(g.error_until) || 0, g.error_status) : out('');
+  if (e.startsWith('the brain is not logged in')) return out('brain_login');
+  if (e.startsWith('the brain') && QUOTA_FAILURE.test(e)) {
+    const m = /\|(\d{9,11})\b/.exec(e);
+    return out('brain_quota', m ? Number(m[1]) : 0);
+  }
+  if (e.startsWith('the time budget of')) return out('brain_timeout');
+  if (!e.startsWith('the brain')) return out('');
+  if (/overloaded|\b529\b|capacity/i.test(e)) return out('brain_overloaded');
+  const m = /^the brain (?:exited with (?:status|code) (-?\d+)|was killed \(signal (\d+))/.exec(e);
+  if (m) return out('brain_exit', 0, m[1] ? Number(m[1]) : 128 + Number(m[2]));
+  return out('brain_error');
+}
+// the fields of goalError for a view: error_code, and error_until / error_status when there are
+const errorFields = (g) => {
+  const f = goalError(g);
+  return { error_code: f.code, ...(f.until ? { error_until: f.until } : {}), ...(f.status !== undefined ? { error_status: f.status } : {}) };
+};
 
 let lastSysopGid = '';
 const lastSessionGids = new Map();
@@ -792,9 +822,10 @@ export function readNotes(stateSysop) {
 // the outcome of an automation's last run (automations.py record_run), or null: the full history stays in automations.json
 function runEntry(h) {
   if (!h || typeof h !== 'object') return null;
-  const code = String(h.error_code || '');
+  const f = h.state === 'failed' ? goalError({ error: h.summary, error_code: h.error_code, error_until: h.error_until }) : { code: '' };
   return { run: Number(h.run) > 0 ? Math.floor(Number(h.run)) : 0, t: Number(h.t || 0) * 1000, state: String(h.state || ''),
-    quiet: h.quiet === true, summary: String(h.summary || '').slice(0, 200), ...(/^[a-z_]{1,40}$/.test(code) ? { error_code: code } : {}) };
+    quiet: h.quiet === true, summary: String(h.summary || '').slice(0, 200),
+    ...(f.code ? { error_code: f.code } : {}), ...(f.until ? { error_until: f.until } : {}) };
 }
 // the last RUNS_SHOWN runs (oldest first), for the Studio's Now view: a row of it opens to them, the runs that say what the run before
 // them said (same_as_prev: runReplyKey, as the chat's fold) folded into one range
@@ -1096,7 +1127,7 @@ export function readSysopSnapshot(terminals) {
           } else {
             sState = gs;
             sSentence = String(sGoal.summary || sGoal.error || gs).slice(0, 160);
-            if (!sGoal.summary && sGoal.error) sErrorCode = String(sGoal.error_code || '');
+            if (!sGoal.summary && sGoal.error) sErrorCode = goalError(sGoal).code;
           }
         } else if (gs === 'queued') {
           sState = 'queued';
