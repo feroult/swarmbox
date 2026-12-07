@@ -345,9 +345,9 @@ class HerdrTabsTest(unittest.TestCase):
         self.assertEqual(items[1]["status"]["progress"], 74)
         self.assertEqual(len(items[1]["status"]["msg"]), 160)
 
-    def test_open_tab_runs_a_kept_terminal_with_the_agent_and_makes_it_active(self):
+    def test_open_tab_runs_a_kept_terminal_with_the_agent_and_focus_makes_it_active(self):
         self._two()
-        res = self.tabs().open_tab(name="Shop.API v2", cwd=self.tmp, agent="Claude")
+        res = self.tabs().open_tab(name="Shop.API v2", cwd=self.tmp, agent="Claude", focus=True)
         self.assertEqual(res, {"ok": True, "tab": "t3", "name": "shop-api-v2", "agent": "claude"})
         run = [e["argv"] for e in self.read_log() if "argv" in e and e["argv"][:1] == ["run"]][-1]
         for flag in ("--bg", "--keep", "--no-parent"):
