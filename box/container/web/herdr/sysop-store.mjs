@@ -307,6 +307,33 @@ export function repeats(reply, note) {
   return nw.length >= 4 && nw.filter((w) => rw.has(w)).length / nw.length >= 0.7;
 }
 
+// A timer run whose reply says what the run before it said ("pulse ok" every minute): its summary, without case, spaces, the punctuation at
+// its end, times ("03:06") and plain counts ("3 tabs idle"), equals the last reply of the same automation. A quiet run is no reply, so
+// it is skipped; a run that failed or was stopped ends the comparison. The chat folds such runs into the schedule's row.
+export function runReplyKey(text) {
+  return String(text || '').toLowerCase()
+    .replace(/[`*_]/g, '')
+    .replace(/\b\d{1,2}:\d{2}(?::\d{2})?(?:\s*[ap]\.?m\.?)?/g, '#t')
+    .replace(/\d+(?:[.,]\d+)?/g, '#')
+    .replace(/\s+/g, ' ')
+    .replace(/[\s.!?…:;,]+$/u, '')
+    .trim();
+}
+export function repeatedRuns(items) {
+  const last = new Map();
+  const out = new Set();
+  for (const { id, g } of items) {
+    const auto = g && g.automation ? String(g.automation) : '';
+    if (!auto || !TERMINAL_STATES.has(g.state)) continue;
+    if (g.state !== 'done') { last.delete(auto); continue; }
+    if (g.quiet === true) continue;
+    const key = runReplyKey(g.summary);
+    if (key && last.get(auto) === key) out.add(id);
+    last.set(auto, key);
+  }
+  return out;
+}
+
 function buildGoalTurn(gdir, gid, goal, isCurrent) {
   const running = Boolean(isCurrent && !TERMINAL_STATES.has(goal.state));
   const calls = running ? readJsonlSafe(path.join(gdir, 'calls.jsonl'), 40) : (Array.isArray(goal.calls) ? goal.calls : []);
@@ -874,9 +901,11 @@ export function readSysopSnapshot(terminals) {
         if (!isCurrent && sSince && Number(item.g.created || item.g.started || 0) < sSince) return false;
         return true;
       });
+      const same = repeatedRuns(mine);
       for (const item of mine.slice(-15)) {
         const isCurrent = item.id === sCur;
         const turn = buildGoalTurn(item.gdir, item.id, item.g, isCurrent);
+        turn.same_as_prev = same.has(item.id);
         if (turn.prompt || turn.ui_label || turn.reply || turn.notes.length || turn.running) {
           sTurns.push(turn);
         }
