@@ -3,11 +3,12 @@
  *
  * goal()                    a fresh state
  * apply(g, ev)              one event (an event at or below the last seq is ignored: a replay and a push may overlap)
- * pace(g, hidden)           one animation frame of the steady reveal: a fifth of what is left of each block, at least 3 characters
- *                           (about 0.3 s for a 1 KB burst); everything at once when the page is hidden. -> {changed, more}
+ * pace(g, hidden)           one animation frame of the steady reveal: a fifth of what is left of the first block not all shown, at least
+ *                           3 characters (about 0.3 s for a 1 KB burst); everything at once when the page is hidden. -> {changed, more}
  * showAll(g)                reveal everything (a replay: what already happened is shown at once)
  * line(g, fallback)         the live line: thinking, the action under way or waiting for you, a note or reply being written
- * parts(g, fallback)        {acts: [{ok, state, label, fn}], notes: [{text, streaming}], reply: {text, streaming} | null, line}
+ * parts(g, fallback)        {acts: [{ok, state, label, fn}], notes: [{text, streaming, interim?}], reply: {text, streaming} | null, line}:
+ *                           shown text only grows, in the order it was written; nothing after done
  */
 (function (root) {
   'use strict';
@@ -34,6 +35,14 @@
     return a;
   }
   const isReply = (fn) => fn === 'say' || fn === 'done';
+  // the authoritative text of a say or done: it replaces what was streamed only when it keeps what is already on screen (shown text only
+  // grows); a text that would rewrite it leaves the streamed words, which said the same while they were written
+  function settle(b, text) {
+    const t = String(text || '');
+    if (t.startsWith(b.text.slice(0, b.shown))) b.text = t;
+    b.final = true;
+  }
+  const norm = (s) => String(s || '').replace(/\s+/g, ' ').trim().toLowerCase();
   // the words of the live line in the interface's language (public/app/i18n.js sets SwarmBoxI18n), read when drawn; English without it
   const tr = (key, en) => {
     const I = root.SwarmBoxI18n;
@@ -74,15 +83,13 @@
       case 'say': {
         const b = g.blocks.get(g.callId) || block(g, `say:${ev.seq}`, 'say');
         b.kind = 'say';
-        b.text = String(ev.text || '');
-        b.final = true;
+        settle(b, ev.text);
         break;
       }
       case 'done': {
         const b = g.blocks.get(g.callId) || block(g, `reply:${ev.seq}`, 'reply');
         b.kind = 'reply';
-        b.text = String(ev.summary || '');
-        b.final = true;
+        settle(b, ev.summary);
         break;
       }
       case 'call.end': {
@@ -101,7 +108,10 @@
   function pace(g, hidden) {
     let changed = false;
     let more = false;
-    for (const b of g.blocks.values()) {
+    // in the order they were written: a block starts once the one above it is all shown (a note does not grow above a reply being written)
+    for (const id of g.order) {
+      const b = g.blocks.get(id);
+      if (more) continue;
       if (b.shown < b.text.length) {
         b.shown = hidden ? b.text.length : Math.min(b.text.length, b.shown + Math.max(3, Math.ceil((b.text.length - b.shown) / 5)));
         changed = true;
@@ -134,23 +144,56 @@
     return fallback || tr('sysop.live_working', 'Working…');
   }
 
+  // A text cut while it streams ends before a Markdown mark that is not closed yet: an open fence, `code or **bold, or a line that is only
+  // a list or heading mark. Drawn, such a mark would show as itself, then vanish when its end comes (the text would rewrite itself).
+  function markClean(text) {
+    let t = text;
+    const fences = t.match(/^\s*```/gm);
+    if (fences && fences.length % 2) t = t.slice(0, t.lastIndexOf('```'));
+    const nl = t.lastIndexOf('\n') + 1;
+    let last = t.slice(nl);
+    if (!/^\s*```/.test(last)) {
+      if (/^\s*([-*+>#]+|\d+[.)]?)\s*$/.test(last)) last = '';
+      if ((last.match(/\*\*/g) || []).length % 2) last = last.slice(0, last.lastIndexOf('**'));
+      if ((last.match(/`/g) || []).length % 2) last = last.slice(0, last.lastIndexOf('`'));
+    }
+    return t.slice(0, nl) + last;
+  }
+
+  // Shown text only grows (a reply streams once and never rewrites itself): every block keeps its place, in the order it was written. The
+  // last block is the reply so far; a free text followed by anything else stays where it is, as a dim interim note (interim: true). The
+  // summary of done is the reply, below what came before it; nothing written after done is shown (a CLI's extra turn restating it). A done
+  // that repeats the note right above it is shown once: that note holds the place while the summary streams, then becomes the reply.
   function parts(g, fallback) {
     const acts = g.actOrder.map((id) => {
       const a = g.actions.get(id);
       return { ok: a.state !== 'err' && a.state !== 'refused', state: a.state, label: a.label || a.live || a.fn, fn: a.fn };
     });
-    const notes = [];
-    let reply = null;
-    let replyIsDone = false;
+    const items = [];
     for (const id of g.order) {
       const b = g.blocks.get(id);
-      if (!b.text) continue;
-      const shown = b.text.slice(0, Math.max(0, Math.min(b.text.length, b.shown)));
-      const part = { text: shown, streaming: !b.final || shown.length < b.text.length };
-      if (b.kind === 'say') notes.push(part);
-      else if (b.kind === 'reply') { reply = part; replyIsDone = true; }
-      else if (!replyIsDone) reply = part;      // the text a CLI writes after done (its extra turn) never covers the summary of done
+      if (b.text) items.push(b);
+      if (b.kind === 'reply') break;
     }
+    const view = (b) => {
+      const cut = Math.max(0, Math.min(b.text.length, b.shown));
+      const whole = b.final && cut === b.text.length;
+      const shown = whole ? b.text : markClean(b.text.slice(0, cut));
+      return { text: shown, streaming: !whole };
+    };
+    const last = items.length ? items[items.length - 1] : null;
+    const replyBlock = last && last.kind !== 'say' ? last : null;
+    let lead = replyBlock ? items.slice(0, -1) : items;
+    const prev = lead.length ? lead[lead.length - 1] : null;
+    let reply = replyBlock ? view(replyBlock) : null;
+    if (replyBlock && replyBlock.kind === 'reply' && prev && norm(prev.text).startsWith(norm(replyBlock.text))) {
+      lead = lead.slice(0, -1);
+      if (replyBlock.final && norm(prev.text) === norm(replyBlock.text)) reply = { text: replyBlock.text, streaming: false };
+      else if (prev.kind === 'say') { lead = lead.concat([prev]); reply = null; }
+      else reply = view(prev);
+    }
+    // a free text with something after it is no longer being written (its block has no end of its own)
+    const notes = lead.map((b) => (b.kind === 'say' ? view(b) : { text: view(b).text, streaming: b.shown < b.text.length, interim: true }));
     return { acts, notes, reply, line: line(g, fallback) };
   }
 

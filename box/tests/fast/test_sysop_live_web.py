@@ -154,10 +154,10 @@ frames = 0;
 while (L.pace(g, false).more) frames++;
 assert.ok(frames >= 8 && frames <= 40, 'a 1 KB burst takes a few hundred ms at 60 fps, not one frame: ' + frames);
 ev('call', { id: 'tC', fn: 'done' });
-ev('done', { summary: 'Pronto.' });
+ev('done', { summary: 'x'.repeat(1000) });
 ev('text.delta', { block: 'm9.0', text: 'extra turn after done' });
 L.pace(g, true);
-assert.equal(L.parts(g).reply.text, 'Pronto.', 'the summary of done wins over the extra turn');
+assert.equal(L.parts(g).reply.text, 'x'.repeat(1000), 'the summary of done wins over the extra turn');
 assert.equal(L.line(g, 'box_state · system'), 'Finishing…', 'after done the line says the goal is finishing, not an old action');
 assert.equal(L.apply(g, { seq: 3, type: 'say', text: 'old' }), false, 'an event at or below the last seq is ignored');
 """ % json.dumps(os.path.join(WEB, "public", "sysoplive.js"))
@@ -166,6 +166,52 @@ assert.equal(L.apply(g, { seq: 3, type: 'say', text: 'old' }), false, 'an event 
         with open(os.path.join(WEB, "public", "index.html")) as f:
             html = f.read()
         self.assertLess(html.index('src="/sysoplive.js"'), html.index('src="/app.js"'), "the reducer loads before the page that uses it")
+
+    def test_shown_text_only_grows_and_nothing_after_done_is_shown(self):
+        if not shutil.which("node"):
+            self.skipTest("node is not installed")
+        js = r"""
+const assert = require('node:assert/strict');
+const fs = require('fs'), vm = require('vm');
+const ctx = { module: { exports: {} } };
+vm.runInNewContext(fs.readFileSync(%s, 'utf8'), ctx);
+const L = ctx.module.exports;
+const plain = (x) => JSON.parse(JSON.stringify(x));
+// what the turn shows, top to bottom; after every event and every frame, each place only gains text at its end
+function play(events) {
+  const g = L.goal();
+  let seen = [];
+  events.forEach((e, i) => {
+    L.apply(g, { seq: i + 1, ...e });
+    do {
+      const p = plain(L.parts(g));
+      const now = [...p.notes, ...(p.reply ? [p.reply] : [])].map((x) => x.text);
+      seen.forEach((t, k) => assert.ok(now[k] !== undefined && now[k].startsWith(t), `after ${e.type} #${i}: ${JSON.stringify(seen)} -> ${JSON.stringify(now)}`));
+      // nor does a Markdown mark show by itself, to vanish when it closes
+      now.forEach((t) => assert.ok(!/`/.test(t.replace(/`[^`]*`/g, '')) && !/\*\*/.test(t.replace(/\*\*[^*]*\*\*/g, '')), `an open mark: ${t}`));
+      seen = now;
+    } while (L.pace(g, false).more);
+  });
+  return plain(L.parts(g));
+}
+const delta = (type, block, text) => text.match(/.{1,4}/gs).map((t) => ({ type, block, text: t }));
+// free text, then a done with another summary (whose authoritative text differs too), then the CLI's extra turn restating it
+let p = play([...delta('text.delta', 'm1', 'Vou olhar `alpha` e **beta**.'), { type: 'action.start', block: 'd', fn: 'done' },
+  ...delta('reply.delta', 'd', 'Tudo verde.'), { type: 'call', id: 'd', fn: 'done' }, { type: 'done', summary: 'Outra coisa.' },
+  ...delta('text.delta', 'm2', 'Resumo: tudo verde.')]);
+assert.deepEqual(p.notes, [{ text: 'Vou olhar `alpha` e **beta**.', streaming: false, interim: true }], 'the free text stays, as an interim note');
+assert.deepEqual(p.reply, { text: 'Tudo verde.', streaming: false }, 'the summary below it; the text after done is not shown');
+// a say, then a done that repeats it: shown once, while it streams too
+const said = [{ type: 'action.start', block: 's', fn: 'say' }, ...delta('say.delta', 's', 'Merged g07, checks green'),
+  { type: 'call', id: 's', fn: 'say' }, { type: 'say', text: 'Merged g07, checks green' }, { type: 'call.end', id: 's', ok: true },
+  { type: 'action.start', block: 'd', fn: 'done' }, ...delta('reply.delta', 'd', 'Merged g07, checks green')];
+p = play(said);
+assert.deepEqual([p.notes.length, p.reply], [1, null], 'while done streams the same words, the note holds the place');
+p = play([...said, { type: 'call', id: 'd', fn: 'done' }, { type: 'done', summary: 'Merged g07, checks green' }]);
+assert.deepEqual([p.notes, p.reply], [[], { text: 'Merged g07, checks green', streaming: false }], 'then it is the reply, once');
+""" % json.dumps(os.path.join(WEB, "public", "sysoplive.js"))
+        p = subprocess.run(["node", "-e", js], capture_output=True, text=True, timeout=30)
+        self.assertEqual(p.returncode, 0, p.stderr)
 
     def test_bbs_afterglow_spans_and_styles(self):
         if not shutil.which("node"):
