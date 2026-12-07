@@ -976,7 +976,7 @@ class Server:
         if action in ("cancel", "pause", "resume"):
             aid = self.arg(args, "id", "string", True)
             try:
-                x = automod.update(self.paths, lambda d: automod.set_state(d, aid, action, now, who="the sysop (goal %s)" % self.ctx.goal))
+                x = automod.change(self.paths, aid, action, now, who="the sysop (goal %s)" % self.ctx.goal)
             except automod.AutomationError as e:
                 raise ToolError("error: %s" % e)
             self.audit.append("automation", action=action, id=aid)

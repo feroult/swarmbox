@@ -6,6 +6,7 @@ Run with: python3 -W error tests/fast/test_sysop_automations.py
 import datetime
 import os
 import sys
+import time
 import unittest
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -118,6 +119,31 @@ class Rules(unittest.TestCase):
             A.set_state(self.d, x["id"], "resume", self.now)
         with self.assertRaises(A.AutomationError):
             A.set_state(self.d, "a99", "cancel", self.now)
+
+    def test_a_cancel_restored_within_ten_minutes_gives_back_the_same_record(self):
+        x = A.new_schedule(self.d, self.now, "p", every="10m")
+        A.ran(x, self.now + 600)
+        A.record_run(self.d, x["id"], {"run": 1, "t": self.now + 600, "state": "done", "quiet": True, "summary": "ok"})
+        before = dict(x)
+        A.set_state(self.d, x["id"], "cancel", self.now + 700, who="the user")
+        self.assertEqual((x["state"], x["cancelled_by"]), ("ended", "user"))
+        A.set_state(self.d, x["id"], "restore", self.now + 760)
+        self.assertEqual({k: v for k, v in x.items() if k != "restored_at"}, before, "its next time is still ahead: the same")
+        p = A.new_schedule(self.d, self.now, "q", every="10m")
+        A.set_state(self.d, p["id"], "pause", self.now)
+        A.set_state(self.d, p["id"], "cancel", self.now + 1200)
+        A.set_state(self.d, p["id"], "restore", self.now + 1260)
+        self.assertEqual(p["state"], "paused", "a paused one comes back paused")
+        self.assertGreater(p["next"], self.now + 1260, "a next time that passed meanwhile moves to the following one")
+
+    def test_a_restore_after_ten_minutes_or_of_what_was_not_cancelled_is_refused_with_why(self):
+        x = A.new_schedule(self.d, self.now, "p", every="10m")
+        with self.assertRaisesRegex(A.AutomationError, "was not cancelled"):
+            A.set_state(self.d, x["id"], "restore", self.now)
+        A.set_state(self.d, x["id"], "cancel", self.now)
+        with self.assertRaisesRegex(A.AutomationError, "more than 10 minutes ago: it can no longer be restored"):
+            A.set_state(self.d, x["id"], "restore", self.now + A.RESTORE_FOR + 1)
+        self.assertEqual(x["state"], "ended")
 
     def test_a_trigger_fires_on_a_change_once_per_cooldown_and_never_at_its_first_look(self):
         t = A.new_trigger(self.d, self.now, "go on", "@2", "1:agent", "blocked", cooldown="60s")
@@ -247,6 +273,22 @@ class Tools(unittest.TestCase):
         self.assertIn("exactly one", self.fail(srv, "schedule", action="create", prompt="x"))
         kinds = [x.get("action") for x in audit.read(self.pth.audit) if x["event"] == "automation"]
         self.assertEqual(kinds, ["create", "cancel", "refused"])
+
+    def test_every_cancel_writes_one_event_with_who_and_the_runs_and_a_restore_one_too(self):
+        from swarmbox_sysop import actions
+        self.clock.t = time.time()          # actions.automation reads the real clock
+        srv = self.server()
+        for name in ("A", "B", "C"):
+            self.ok(srv, "schedule", action="create", prompt="look", every="10m", name=name)
+        self.ok(srv, "schedule", action="cancel", id="a1")
+        self.assertTrue(actions.automation(self.pth, "a2", "cancel", by="the user").ok)
+        self.assertTrue(actions.automation(self.pth, "a3", "cancel", by="the phone").ok)
+        self.assertTrue(actions.automation(self.pth, "a3", "restore").ok)
+        evs = [x for x in ipc.read_jsonl(os.path.join(self.pth.state, "system_events.jsonl")) if x.get("phase") in ("cancelled", "restored")]
+        self.assertEqual([(x["phase"], x["auto"], x["name"], x["by"], x["runs"]) for x in evs],
+                         [("cancelled", "a1", "A", "sysop", 0), ("cancelled", "a2", "B", "user", 0), ("cancelled", "a3", "C", "phone", 0),
+                          ("restored", "a3", "C", "user", 0)])
+        self.assertEqual([x["why_code"] for x in evs[:3]], ["cancelled_sysop", "cancelled_user", "cancelled_phone"])
 
     def test_a_refused_create_is_an_event_with_its_reason_and_done_recalls_it_until_one_is_created(self):
         srv = self.server()

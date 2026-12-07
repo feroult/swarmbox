@@ -156,12 +156,13 @@ def answer(pth, text, qid=None, by="cli", wall=None, session=None):
 
 
 def automation(pth, aid, action, by="the user"):
-    """Pause, resume or cancel an automation (automations.py). Returns ActionResult."""
+    """Pause, resume, cancel or restore (a cancel undone within 10 minutes) an automation (automations.change: a cancel and a restore
+    leave one line in Events). Returns ActionResult."""
     from . import automations
-    if action not in ("pause", "resume", "cancel"):
-        return ActionResult(False, 2, "the action is pause, resume or cancel")
+    if action not in ("pause", "resume", "cancel", "restore"):
+        return ActionResult(False, 2, "the action is pause, resume, cancel or restore")
     try:
-        x = automations.update(pth, lambda d: automations.set_state(d, aid, action, time.time(), who=by))
+        x = automations.change(pth, aid, action, time.time(), who=by)
     except automations.AutomationError as e:
         return ActionResult(False, 1, str(e))
     return ActionResult(True, 0, automations.describe(x))
