@@ -184,6 +184,23 @@ def stop_note(paths, session="default"):
     return str(d.get("stop_note") or "") if isinstance(d, dict) else ""
 
 
+def add_restart_note(paths, note, session="default"):
+    """A goal of the session cut short by a restart (service.recover): what it did run, for the next goal of the session to start with, as the
+    stop note. Each lost goal adds its own; "" clears them (the next goal has read them)."""
+    def f(data):
+        if note:
+            data["restart_note"] = ((str(data.get("restart_note") or "") + "\n\n") if data.get("restart_note") else "") + str(note)
+            data["restart_note"] = data["restart_note"][-8000:]
+        else:
+            data.pop("restart_note", None)
+    _update(paths, f, session=session)
+
+
+def restart_note(paths, session="default"):
+    d = _conv(paths, session)
+    return str(d.get("restart_note") or "") if isinstance(d, dict) else ""
+
+
 def describe_calls(calls):
     """The calls of a stopped goal as the note says them: `run` in t1: pytest -q (ok)."""
     out = []

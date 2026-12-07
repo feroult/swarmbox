@@ -1058,7 +1058,7 @@ export function renderTurn(turn) {
     }
     said.appendChild(note);
   }
-  const reply = turn.running ? (live && live.reply && live.reply.text ? live.reply : null) : (turn.reply ? { text: goalErrorText(turn.error_code, turn.reply), streaming: false } : null);
+  const reply = turn.running ? (live && live.reply && live.reply.text ? live.reply : null) : (turn.reply ? { text: goalErrorText(turn.error_code, turn.reply, turn.source), streaming: false } : null);
   if (reply) {
     const rep = renderReplyText(reply.text, reply.streaming);
     if (lg) applyBbsGlow(rep, `${turn.id}:reply`, skipGlow);
@@ -1071,8 +1071,11 @@ export function renderTurn(turn) {
   return el;
 }
 
-// A failed goal's words: the translation of its error_code (sysop.goal_err_<code>) when the code is known, else the sysop's own sentence
-function goalErrorText(code, sentence) {
+// A failed goal's words: the translation of its error_code (sysop.goal_err_<code>) when the code is known, else the sysop's own sentence.
+// A timer run has its own words where the user's goal is asked to be sent again (sysop.goal_err_<code>_run): nobody sends a run
+function goalErrorText(code, sentence, source) {
+  const timer = source === 'schedule' || source === 'trigger';
+  if (code && timer && has(`sysop.goal_err_${code}_run`)) return t(`sysop.goal_err_${code}_run`);
   return code && has(`sysop.goal_err_${code}`) ? t(`sysop.goal_err_${code}`) : sentence;
 }
 
