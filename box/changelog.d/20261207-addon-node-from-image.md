@@ -1,0 +1,1 @@
+- Fixed: an addon started from a project whose stack brings its own Node (agy in a folder with nodejs_22 in devenv.nix, for example) no longer warns that it "was installed in a different environment"; the check now reads the image's Node, not the first one on PATH.
