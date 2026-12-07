@@ -747,6 +747,9 @@ const isRepeat = (turn) => Boolean(turn.same_as_prev && !turn.quiet && plainRun(
 // a run its schedule's row takes: one that goes or waits, or one that ended with only its words (quiet, a repeat, or news). A run that
 // failed, was stopped, notified, asked or waited for an approval has a turn of its own
 const isRowRun = (turn) => Boolean(isTimer(turn) && turn.automation && (isLiveRun(turn) || plainRun(turn)));
+// how many runs a turn stands for: the store sends a long range of quiet (or repeated) runs as its first and last, the last with `folded`
+// (sysop-store.mjs foldRunChains), so counts stay true
+const runCount = (turns) => turns.reduce((n, r) => n + 1 + (Number(r.folded) || 0), 0);
 // a run with news: it ended with words that are not the run before's again
 const isNews = (turn) => Boolean(turn && !turn.quiet && !isRepeat(turn) && plainRun(turn));
 
@@ -904,7 +907,7 @@ const runWords = (turn) => String(turn.reply || '').split('\n').map((l) => l.rep
 function rowSummary(done) {
   const a = runNumber(done[0]);
   const b = runNumber(done[done.length - 1]);
-  const nums = a && b ? (a === b ? t('sysop.run_n', { n: a }) : t('sysop.runs_range', { a, b })) : t('sysop.runs_count', { n: done.length });
+  const nums = a && b ? (a === b ? t('sysop.run_n', { n: a }) : t('sysop.runs_range', { a, b })) : t('sysop.runs_count', { n: runCount(done) });
   const news = done.filter(isNews);
   if (news.length === 1 && done.some(isRepeat)) return { nums, said: { text: runSaid(news[0]), cls: 'run-said' }, news: [] };
   if (news.length) {
@@ -993,7 +996,7 @@ export function renderRunRow(row) {
     more.type = 'button';
     more.className = 'run-more';
     more.dataset.focus = 'run-more';
-    more.textContent = t('sysop.runs_show_all', { n: done.length });
+    more.textContent = t('sysop.runs_show_all', { n: runCount(done) });
     more.addEventListener('click', () => {
       allRuns.add(key);
       const fresh = rowRuns.get(first.id);
@@ -1012,6 +1015,7 @@ export function renderRunRow(row) {
     const words = runSaid(turn);
     const span = spans[spans.length - 1];
     if (span && !span.runs[0].quiet && isRepeat(turn)) { span.runs.push(turn); span.words = words; }
+    else if (span && turn.folded && turn.quiet && span.runs.every((r) => r.quiet)) span.runs.push(turn);   // a folded quiet range
     else spans.push({ words, runs: [turn] });
   }
   for (const { words, runs } of spans) {
@@ -1020,7 +1024,7 @@ export function renderRunRow(row) {
     head.className = 'run-word';
     const a = runNumber(runs[0]);
     const b = runNumber(runs[runs.length - 1]);
-    const nums = runs.length === 1 ? (a ? t('sysop.run_n', { n: a }) : '') : (a && b ? t('sysop.runs_range', { a, b }) : t('sysop.runs_count', { n: runs.length }));
+    const nums = runs.length === 1 ? (a ? t('sysop.run_n', { n: a }) : '') : (a && b ? t('sysop.runs_range', { a, b }) : t('sysop.runs_count', { n: runCount(runs) }));
     const when = runs.length === 1 ? fmtClock(runs[0].started) : clockSpan(runs[0].started, runs[runs.length - 1].started);
     head.textContent = [nums, when].filter(Boolean).join(' · ');
     const sum = document.createElement('span');

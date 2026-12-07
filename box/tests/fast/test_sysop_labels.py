@@ -437,6 +437,17 @@ console.log(JSON.stringify({ same, gids: feed.children.filter((e) => e.dataset.g
         self.assertIn("TEST LOOP·runs 1–6·2 changes, ", got["line"])
         self.assertEqual(got["subs"], ["pulse ok", "beta stopped"])
 
+    def test_a_folded_range_of_quiet_runs_reads_with_its_true_count(self):
+        # the store sends runs 1..212 as run 1 and run 212 (folded: 210, sysop-store.mjs foldRunChains)
+        got = run_node(self, RUNS + r"""
+chat.renderSysopFeed({ up: true, bus: 'connected', settings: {}, turns: [run(1), run(212, { folded: 210 })] });
+feed.querySelector('.run-line').click();
+console.log(JSON.stringify({ line: lines()[0], items: feed.querySelectorAll('.run-list li').map((li) => li.textContent) }));
+""")
+        self.assertIn("TEST LOOP·runs 1–212·no change·last ", got["line"])
+        self.assertEqual(len(got["items"]), 1)
+        self.assertTrue(got["items"][0].startswith("runs 1–212 ·"), got["items"])
+
     def test_a_failed_run_has_its_own_turn_under_its_schedules_row_and_the_row_goes_on(self):
         got = run_node(self, RUNS + r"""
 const failed = { fn: 'run', act: { fn: 'run', args: {} }, ok: false, outcome: 'failed', summary: 'error: no such tab', ts: now };

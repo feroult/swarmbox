@@ -335,6 +335,51 @@ export function repeatedRuns(items) {
   return out;
 }
 
+// A timer run the chat folds into its schedule's row with nothing of its own to show: a quiet run, or one that says again what the run
+// before it said (same_as_prev), that ended done with only its words (sysop-chat.js plainRun: no failed step, no notify or ask, no
+// approval). Its class ('quiet' or 'repeat'), or '' for any other goal.
+function foldClass(item, same) {
+  const g = (item && item.g) || {};
+  if (!((g.source === 'schedule' || g.source === 'trigger') && g.automation) || g.state !== 'done' || (g.error && !g.summary)) return '';
+  const cls = g.quiet === true ? 'quiet' : same.has(item.id) ? 'repeat' : '';
+  if (!cls) return '';
+  const calls = Array.isArray(g.calls) ? g.calls : [];
+  if (calls.some((c) => c && (c[FN_KEY] === 'notify' || c[FN_KEY] === 'ask'
+    || ((c.ok === false || c.is_error === true || c.outcome === 'failed') && c.outcome !== 'timeout')))) return '';
+  if (item.gdir && fs.existsSync(path.join(item.gdir, 'approvals.jsonl'))) return '';
+  return cls;
+}
+
+// The runs a long loop leaves are sent as ranges, not one by one (G35): in a stretch between two turns of the user, a schedule's runs in a
+// row of one class (quiet, or the same reply again) keep their first and their last; the last carries `folded`, how many runs between
+// them it stands for, from their run numbers (the service prunes the middle ones' folders: sysop service.py prune), so the chat counts
+// "runs 61–272" true. A run of another kind, of the same schedule, ends the range; the runs of other schedules do not.
+export function foldRunChains(items, same = new Set()) {
+  const out = [];
+  let chains = new Map();
+  for (const item of items) {
+    const g = (item && item.g) || {};
+    const timer = (g.source === 'schedule' || g.source === 'trigger') && g.automation;
+    if (!timer) { chains = new Map(); out.push(item); continue; }
+    const auto = String(g.automation);
+    const cls = foldClass(item, same);
+    const c = chains.get(auto);
+    if (!cls || !c || c.cls !== cls) {
+      if (cls) chains.set(auto, { cls, first: item, last: -1, dropped: 0 });
+      else chains.delete(auto);
+      out.push(item);
+      continue;
+    }
+    if (c.last >= 0) { out[c.last] = null; c.dropped += 1; }
+    const a = Number(c.first.g.run) || 0;
+    const b = Number(g.run) || 0;
+    const folded = a > 0 && b > a ? b - a - 1 : c.dropped;
+    c.last = out.length;
+    out.push(folded > 0 ? { ...item, folded } : item);
+  }
+  return out.filter(Boolean);
+}
+
 // The goals the chat is given: the last CHAT_ROWS rows of it, as the chat folds them (sysop-chat.js foldRuns), at most CHAT_GOALS goals.
 // Between two turns of the user each schedule's runs that ended done (or go) are one row, so a loop that runs every minute does not push
 // the user's own turns out of the window, and its row keeps the range of its runs; a run that failed or was stopped is a row of its own.
@@ -971,10 +1016,11 @@ export function readSysopSnapshot(terminals) {
         return true;
       });
       const same = repeatedRuns(mine);
-      for (const item of chatWindow(mine)) {
+      for (const item of chatWindow(foldRunChains(mine, same))) {
         const isCurrent = item.id === sCur;
         const turn = buildGoalTurn(item.gdir, item.id, item.g, isCurrent);
         turn.same_as_prev = same.has(item.id);
+        if (item.folded > 0) turn.folded = item.folded;
         // a quiet run that ended is one line: no page draws its steps' results (sysop-chat.js renderTurn), the phone lists them by label
         if (turn.quiet && turn.state === 'done' && !turn.running) {
           turn.actions = turn.actions.map(({ ts, ok, outcome, fn, tab, label }) => ({ ts, ok, outcome, fn, tab, label }));

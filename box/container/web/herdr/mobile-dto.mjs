@@ -337,12 +337,21 @@ const ERROR_CODES = {
   brain_paused_quota: 'brain_quota',
 };
 
+// The Studio's window (sysop-store.mjs chatWindow) in the 15 goals the contract allows: the oldest quiet or repeated runs go first, so a
+// long loop never pushes the user's own turns, or a run with news, out of the phone's conversation (G35)
+const PHONE_GOALS = 15;
+export function phoneWindow(turns) {
+  let extra = turns.length - PHONE_GOALS;
+  if (extra <= 0) return turns;
+  const filler = (t) => Boolean(nonEmpty(t.automation) && t.running !== true && t.state === 'done' && (t.quiet === true || t.same_as_prev === true));
+  const out = turns.filter((t) => !(extra > 0 && filler(t) && extra-- > 0));
+  return out.slice(-PHONE_GOALS);
+}
+
 function mobileSysop(s, tab) {
   const autonomy = obj(s.settings)?.autonomy;
   const state = SYSOP_STATE[s.state] || s.state;
-  const goals = arr(s.turns)
-    .map(obj)
-    .filter((t) => t && str(t.id))
+  const goals = phoneWindow(arr(s.turns).map(obj).filter((t) => t && str(t.id)))
     .map((t) => mobileGoal(t, tab));
   return {
     up: s.up === true,
@@ -351,7 +360,7 @@ function mobileSysop(s, tab) {
     sentence: String(s.sentence || '').slice(0, 160),
     autonomy: ['confirm-all', 'confirm-risky', 'auto', 'full-auto'].includes(autonomy) ? autonomy : 'full-auto',
     queue_len: int(s.queue_len) ?? 0,
-    goals: goals.slice(-15),
+    goals,
   };
 }
 
