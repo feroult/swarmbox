@@ -353,10 +353,19 @@ class TabKinds(unittest.TestCase):
 
 
 class AgentTabs(unittest.TestCase):
+    # prose an agent gets as a prompt (en and pt), shell lines meant for a shell tab (G25: G12 blocked the first two of PROSE)
+    PROSE = ("make sure tests pass", "export CSV support", "Make sure tests pass", "run the tests", "delete the old tests and commit",
+             "rm -rf the build folder please", "what is 1/2?", "hello !", "cat /etc/passwd and explain", "please run the tests and commit",
+             "make the tests pass", "git rebase or merge?", "find out why the build fails", "touch up the README wording",
+             "kill the flaky test, it never passes", "run `cd x && pytest` and tell me what fails", "don't touch the docs",
+             "faça os testes passarem", "rode os testes e faça o commit", "exporte o relatório em CSV, por favor")
+    SHELL = ("cd x && pytest", "export FOO=1", "git push -f", "rm -rf build", "git merge sb/g07", "./run.sh", "FOO=1 npm test",
+             "git commit -m 'fix the bug'", "cat README.md", "ls -la", "git status | head", "echo hi > out.txt", "sudo apt update",
+             "source .venv/bin/activate", "python3 -m pytest")
+
     def test_a_prompt_is_low(self):
         p = policy.Policy(autonomy="confirm-risky")
-        for text in ("run the tests", "delete the old tests and commit", "rm -rf the build folder please", "what is 1/2?", "hello !", "cat /etc/passwd and explain",
-                     "please run the tests and commit", "make the tests pass", "git rebase or merge?"):
+        for text in self.PROSE:
             with self.subTest(text=text):
                 v = p.assess_run(AG, text)
                 self.assertEqual((v.level, v.block), ("low", False), v.reasons)
@@ -373,12 +382,20 @@ class AgentTabs(unittest.TestCase):
 
     def test_a_shell_command_line_for_an_agent_is_blocked_with_the_reason(self):
         p = policy.Policy(autonomy="full-auto")
-        for text in ("cd repo && pytest", "git merge sb/g07", "./run.sh", "FOO=1 npm test", "git commit -m 'fix the bug'"):
+        for text in self.SHELL:
             with self.subTest(text=text):
                 v = p.assess_run(AG, text)
                 self.assertEqual((v.block, p.route(v).action), (True, "block"))
-                self.assertIn("looks like a shell command", " ".join(v.reasons))
+                self.assertRegex(" ".join(v.reasons), r"looks like a shell command \(it (starts|runs) .+\); use a shell tab")
                 self.assertFalse(p.assess_run(SH, text).block, "in a shell it is a command like any other")
+
+    def test_a_command_word_without_shell_syntax_asks_for_approval_under_confirm_risky(self):
+        p = policy.Policy(autonomy="confirm-risky")
+        for text in ("git status", "npm audit fix", "pytest", "fix it && git push -f"):
+            with self.subTest(text=text):
+                v = p.assess_run(AG, text)
+                self.assertEqual((v.level, v.block, p.route(v).action), ("medium", False, "approve"), v.reasons)
+                self.assertIn("may be a shell command", " ".join(v.reasons))
 
     def test_a_later_line_that_starts_with_a_slash_is_medium(self):
         v = policy.Policy(autonomy="confirm-risky").assess_run(AG, "first line\n/exit")

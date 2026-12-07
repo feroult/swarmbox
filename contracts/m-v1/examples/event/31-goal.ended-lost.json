@@ -1,0 +1,20 @@
+{
+  "v": 1,
+  "seq": "e7:10502",
+  "ts": "2026-11-30T10:04:12Z",
+  "type": "goal.ended",
+  "subject": {
+    "goal_id": "g58"
+  },
+  "data": {
+    "goal_id": "g58",
+    "state": "failed",
+    "reply": "lost: the sysop restarted while this goal was in flight (goals in flight are not kept)",
+    "error_code": "lost"
+  },
+  "origin": {
+    "source": "sysop",
+    "device_id": null,
+    "client_id": null
+  }
+}

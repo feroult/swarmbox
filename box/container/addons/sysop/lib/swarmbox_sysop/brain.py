@@ -67,6 +67,8 @@ _ASSIGN = re.compile(r"^([A-Za-z_][A-Za-z0-9_]*)=(.*)$", re.S)
 GRACE_AFTER_DONE = 0.25    # seconds between `done` and the stop of a brain that goes on: time for the tool result to reach it
 RUN_POLL = 0.1            # seconds between two looks of run() at its process, the stop request and the deadline (the tests make it shorter)
 KILL_GRACE = 2.0
+# the words of a brain out of quota (a usage, rate or credit limit), in the error of its goal: the brain breaker (service.py) counts them
+QUOTA_FAILURE = re.compile(r"usage limit|limit reached|rate.?limit|quota|credit balance|out of credits|\b429\b", re.I)
 LOGIN_FAILURE = re.compile(r"Not logged in|Please run /login|Invalid API key|OAuth token has expired|authentication_error|Credit balance is too low")
 
 SYSTEM_PROMPT = """<role>
@@ -594,6 +596,17 @@ def kill_group(pgid, grace=KILL_GRACE, proc=None, first_sig=signal.SIGTERM):
         os.killpg(pgid, signal.SIGKILL)     # whatever the leader left behind (the MCP server, a child of the brain)
     except (ProcessLookupError, PermissionError):
         pass
+
+
+def error_class(error):
+    """The class of a failed goal's error when it is the brain's own and will fail the next goal too: "login" (not logged in), "quota"
+    (out of quota), or "" for any other failure (a crash, a time budget, the sysop's own)."""
+    e = str(error or "")
+    if e.startswith("the brain is not logged in"):
+        return "login"
+    if e.startswith("the brain") and QUOTA_FAILURE.search(e):
+        return "quota"
+    return ""
 
 
 class Result:

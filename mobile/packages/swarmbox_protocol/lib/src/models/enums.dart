@@ -70,6 +70,23 @@ enum GoalSource {
 /// The state of a goal; `waiting` is held for an approval or a question.
 enum GoalState { queued, running, waiting, done, failed, stopped, unknown }
 
+/// Why a failed goal failed (1.16), which the app words in its own language: the goal's `reply` keeps the box's sentence.
+enum GoalErrorCode {
+  lost,
+  @JsonValue('queue_full')
+  queueFull,
+  @JsonValue('service_stopped')
+  serviceStopped,
+  @JsonValue('disk_full')
+  diskFull,
+  internal,
+  @JsonValue('brain_login')
+  brainLogin,
+  @JsonValue('brain_quota')
+  brainQuota,
+  unknown,
+}
+
 /// How an action is held: `approval` waits for Allow; `countdown` runs when its time is up unless cancelled.
 enum ApprovalMode { approval, countdown, unknown }
 

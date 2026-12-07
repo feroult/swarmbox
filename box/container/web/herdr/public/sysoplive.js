@@ -7,7 +7,7 @@
  *                           3 characters (about 0.3 s for a 1 KB burst); everything at once when the page is hidden. -> {changed, more}
  * showAll(g)                reveal everything (a replay: what already happened is shown at once)
  * line(g, fallback)         the live line: thinking, the action under way or waiting for you, a note or reply being written
- * parts(g, fallback)        {acts: [{ok, state, label, fn}], notes: [{text, streaming, interim?}], reply: {text, streaming} | null, line}:
+ * parts(g, fallback)        {acts: [{ok, state, label, fn, outcome, summary, act}], notes: [{text, streaming, interim?}], reply: {text, streaming} | null, line}:
  *                           shown text only grows, in the order it was written; nothing after done
  */
 (function (root) {
@@ -28,12 +28,13 @@
   function action(g, id, fn) {
     let a = g.actions.get(id);
     if (!a) {
-      a = { fn, state: 'chosen', label: '', live: '', args: null, summary: '' };
+      a = { fn, state: 'chosen', label: '', live: '', args: null, act: null, summary: '', outcome: '' };
       g.actions.set(id, a);
       g.actOrder.push(id);
     }
     return a;
   }
+  const SUMMARY_MAX = 200;      // the start of a call's result, as calls.jsonl keeps it: the same text live and after the goal ends
   const isReply = (fn) => fn === 'say' || fn === 'done';
   // the authoritative text of a say or done: it replaces what was streamed only when it keeps what is already on screen (shown text only
   // grows); a text that would rewrite it leaves the streamed words, which said the same while they were written
@@ -64,13 +65,14 @@
         else { const a = action(g, ev.block, ev.fn); a.live = ev.live || a.live; }
         break;
       case 'action.args':
-        if (!isReply(ev.fn)) { const a = action(g, ev.block, ev.fn); a.args = ev.args; a.label = ev.label || a.label; a.live = ev.live || a.live; }
+        if (!isReply(ev.fn)) { const a = action(g, ev.block, ev.fn); a.args = ev.args; a.act = ev.act || a.act; a.label = ev.label || a.label; a.live = ev.live || a.live; }
         break;
       case 'call':
         g.callId = String(ev.id || '');
         if (!isReply(ev.fn)) {
           const a = action(g, g.callId, ev.fn);
           a.state = 'running';
+          a.act = ev.act || a.act;
           a.label = a.label || ev.label || ev.fn;
           a.live = ev.live || a.live;
         }
@@ -94,7 +96,12 @@
       }
       case 'call.end': {
         const a = g.actions.get(String(ev.id || ''));
-        if (a) { if (a.state !== 'refused') a.state = ev.ok ? 'ok' : 'err'; a.summary = String(ev.summary || ''); }
+        if (a) {
+          // ok | failed | timeout (a wait whose text never came: neither a success nor a failure); an older server sends only ok
+          a.outcome = ev.outcome === 'timeout' || ev.outcome === 'failed' || ev.outcome === 'ok' ? ev.outcome : (ev.ok ? 'ok' : 'failed');
+          if (a.state !== 'refused') a.state = a.outcome === 'timeout' ? 'timeout' : (a.outcome === 'ok' ? 'ok' : 'err');
+          a.summary = String(ev.summary || '').slice(0, SUMMARY_MAX);
+        }
         const b = g.blocks.get(String(ev.id || ''));
         if (b) b.final = true;
         break;
@@ -167,7 +174,8 @@
   function parts(g, fallback) {
     const acts = g.actOrder.map((id) => {
       const a = g.actions.get(id);
-      return { ok: a.state !== 'err' && a.state !== 'refused', state: a.state, label: a.label || a.live || a.fn, fn: a.fn };
+      const ok = a.state !== 'err' && a.state !== 'refused';
+      return { ok, state: a.state, label: a.label || a.live || a.fn, fn: a.fn, outcome: a.outcome || '', summary: a.summary, act: a.act };
     });
     const items = [];
     for (const id of g.order) {
@@ -197,30 +205,7 @@
     return { acts, notes, reply, line: line(g, fallback) };
   }
 
-  function glowStep(entry, len, now, dur, skip) {
-    const e = entry || { len: 0, spans: [] };
-    const n = Math.max(0, len | 0);
-    if (skip) {
-      e.len = n;
-      e.spans = [];
-      return e;
-    }
-    if (n > e.len) {
-      e.spans.push({ from: e.len, to: n, at: now });
-      e.len = n;
-    } else if (n < e.len) {
-      e.len = n;
-      const clamped = [];
-      for (const s of e.spans) {
-        if (s.from < n) clamped.push({ from: s.from, to: Math.min(s.to, n), at: s.at });
-      }
-      e.spans = clamped;
-    }
-    e.spans = e.spans.filter((s) => now - s.at < dur);
-    return e;
-  }
-
-  const api = { goal, apply, pace, showAll, line, parts, glowStep };
+  const api = { goal, apply, pace, showAll, line, parts };
   if (typeof module === 'object' && module.exports) module.exports = api;
   else root.SbSysopLive = api;
 })(typeof window !== 'undefined' ? window : globalThis);

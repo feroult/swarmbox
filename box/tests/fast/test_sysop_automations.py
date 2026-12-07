@@ -245,7 +245,19 @@ class Tools(unittest.TestCase):
         self.assertIn("no schedule is active", self.ok(srv, "schedule", action="list"))
         self.assertIn("exactly one", self.fail(srv, "schedule", action="create", prompt="x"))
         kinds = [x.get("action") for x in audit.read(self.pth.audit) if x["event"] == "automation"]
-        self.assertEqual(kinds, ["create", "cancel"])
+        self.assertEqual(kinds, ["create", "cancel", "refused"])
+
+    def test_a_refused_create_is_an_event_with_its_reason_and_done_recalls_it_until_one_is_created(self):
+        srv = self.server()
+        self.assertIn("Nothing was created", self.fail(srv, "schedule", action="create", prompt="say hi", every="10s", name="Hi"))
+        ev = ipc.read_jsonl(os.path.join(self.pth.state, "system_events.jsonl"))
+        self.assertEqual([(e["kind"], e["phase"], e["of"], e["auto"], e["why"]) for e in ev],
+                         [("automation", "refused", "schedule", "Hi", "every must be at least 60 seconds")])
+        self.assertIn("The schedule you tried to create was not created: every must be at least 60 seconds", self.ok(srv, "done", summary="ok"))
+        srv = self.server()
+        self.fail(srv, "schedule", action="create", prompt="say hi", every="10s")
+        self.ok(srv, "schedule", action="create", prompt="say hi", every="1m")
+        self.assertNotIn("not created", self.ok(srv, "done", summary="ok"))
 
     def test_a_goal_of_an_automation_needs_the_users_approval_to_create_one(self):
         srv = self.server(source="schedule")

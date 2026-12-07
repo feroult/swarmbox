@@ -122,6 +122,68 @@ class AppLocalizationsEn extends AppLocalizations {
   String get timerRunPrompt => 'What it was asked';
 
   @override
+  String get timerRunLate => 'late';
+
+  @override
+  String get goalFootQueued => 'Queued · after the current run';
+
+  @override
+  String get goalFootStopped => 'Stopped';
+
+  @override
+  String goalFootFailed(String reason) {
+    return 'Failed · $reason';
+  }
+
+  @override
+  String goalFailedShort(String code) {
+    String _temp0 = intl.Intl.selectLogic(code, {
+      'lost': 'the sysop restarted',
+      'queueFull': 'the queue was full',
+      'serviceStopped': 'the sysop was stopped',
+      'diskFull': 'the box\'s disk is full',
+      'internal': 'an error inside the sysop',
+      'brainLogin': 'the sysop\'s model is logged out',
+      'brainQuota': 'the sysop\'s model is out of quota',
+      'other': 'see why',
+    });
+    return '$_temp0';
+  }
+
+  @override
+  String goalFailedWhy(String code) {
+    String _temp0 = intl.Intl.selectLogic(code, {
+      'lost': 'The sysop restarted while this goal was running, so it was lost.',
+      'queueFull': 'Too many goals were waiting, so this one was dropped.',
+      'serviceStopped': 'The sysop service was stopped.',
+      'diskFull': 'The box\'s disk is full. Free some space first.',
+      'internal': 'The sysop hit an internal error. The details are in its log.',
+      'brainLogin': 'The sysop\'s model is not logged in. Log it in on the box first.',
+      'brainQuota': 'The sysop\'s model is out of quota. Try again when it has quota.',
+      'other': 'The sysop could not finish it.',
+    });
+    return '$_temp0';
+  }
+
+  @override
+  String get goalFailedTitle => 'This goal failed';
+
+  @override
+  String get goalFailedOpen => 'see why';
+
+  @override
+  String get goalSendAgain => 'Send again';
+
+  @override
+  String get goalSendAgainLine => 'The sysop gets the same words, as a new goal';
+
+  @override
+  String get goalSentAgain => 'Sent again';
+
+  @override
+  String get goalYourWords => 'What you asked';
+
+  @override
   String heldAllowIn(String agent) {
     return 'Allow in $agent?';
   }

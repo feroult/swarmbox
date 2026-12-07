@@ -13,8 +13,8 @@ In the goal folder (state/goals/<id>/):
                      "summary", "error", "error_code", "note", "steps", "brain": {"pid", "exit", "turns", "cost"}}.
                      state is queued | running | waiting_approval | done | stopped | failed. error is a short English sentence (for the CLI;
                      no exception name, no traceback: those are in serve.log); error_code is the stable code the Studio translates:
-                     lost | queue_full | service_stopped | disk_full | internal, or "" for a failure without one. The last `state` event
-                     of events.jsonl carries the same error and error_code.
+                     lost | queue_full | service_stopped | disk_full | internal | brain_paused_login | brain_paused_quota (the brain breaker
+                     paused the automations), or "" for a failure without one. The last `state` event of events.jsonl carries the same error and error_code.
   context.json       what the MCP server needs (settings of the policy, the budgets, the deadline); written before the brain starts
   calls.jsonl, say.jsonl, done.json   appended by the MCP server (calls and says as they happen; done once)
   pending_action.json  written by the MCP server when a run or input must wait for the user:
@@ -224,9 +224,12 @@ def damaged_seq(path, pattern):
     return best
 
 
-def request_stop(paths, goal=None, session=None):
-    """The stop key: ask the service to end the running goal (goal=None, session=None: everything; session!=None: only that session)."""
+def request_stop(paths, goal=None, session=None, all=False):
+    """The stop key: ask the service to end the running goal, and only it (goal=None), or GOAL (running or queued); all=True also drops
+    the queue. session!=None: only that session."""
     payload = {"goal": goal, "time": time.time()}
+    if all and goal is None:
+        payload["all"] = True
     if session:
         payload["session"] = str(session)
     write_json(paths.stop_request, payload)
@@ -240,4 +243,4 @@ def take_stop(paths):
         remove(paths.stop_request)
     if isinstance(req, dict):
         return req
-    return {"goal": None} if exists else None
+    return {"goal": None, "all": True} if exists else None

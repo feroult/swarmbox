@@ -882,6 +882,23 @@ class Automations(Base):
         self.assertTrue(_wait_for(lambda: self.A.find(self.A.load(self.e.paths), x["id"]).get("history"), 10))
         self.assertIs(self.A.find(self.A.load(self.e.paths), x["id"])["history"][0]["quiet"], False)
 
+    def test_a_timer_run_lost_in_a_restart_is_in_its_automation_s_history(self):
+        """G32: the run number was counted when it fired; the history says what became of it instead of skipping it"""
+        def make(d):
+            x = self.A.new_schedule(d, time.time(), "look at the tabs", every="10m")
+            x["runs"] = 3
+            return x
+        x = self.add(make)
+        gid = "%s-s-1" % x["id"]
+        os.makedirs(self.e.paths.goal_dir(gid), mode=0o700)
+        ipc.write_json(os.path.join(self.e.paths.goal_dir(gid), "state.json"),
+                       dict(id=gid, source="schedule", session="default", text="[automation]\nlook at the tabs", state="running", created=time.time() - 9,
+                            started=time.time() - 8, automation=x["id"], **self.A.run_fields(dict(x, runs=2), "", time.time())))
+        self.start()
+        self.assertEqual(self.state(gid)["error_code"], "lost")
+        h = self.A.find(self.A.load(self.e.paths), x["id"])["history"]
+        self.assertEqual([(e["run"], e["goal"], e["state"], e["summary"]) for e in h], [(3, gid, "lost", "cut short by a restart")])
+
     def test_a_schedule_whose_last_goal_still_runs_is_skipped(self):
         step, release = self.gate()
         self.script([step, {"tool": "done", "args": {"summary": "ok"}}])
@@ -902,6 +919,41 @@ class Automations(Base):
         release()
         self.assertTrue(_wait_for(lambda: self.auto_goals("schedule")[0]["state"] == "done", 10))
         self.assertEqual(len(self.auto_goals("schedule")), 1, "no goal piled up")
+
+    def test_a_brain_that_is_not_logged_in_pauses_the_automations_once_and_a_goal_that_works_resumes_them(self):
+        """G37: 3 runs in a row fail on login, then every active automation pauses with the reason, told once (a notify, a system event,
+        the reply of the 3rd run); no run follows; a typed goal that succeeds resumes them"""
+        os.environ["SWARMBOX_TEST_FAKE_CLAUDE_MODE"] = "notloggedin"
+        self.start()
+        x = self.add(lambda d: self.A.new_schedule(d, time.time(), "look at the tabs", every="1m"))
+        mine = self.add(lambda d: self.A.new_schedule(d, time.time(), "a paused one", every="1m"))
+        self.add(lambda d: self.A.set_state(d, mine["id"], "pause", time.time()))
+
+        def due(d):
+            self.A.find(d, x["id"])["next"] = time.time() - 1
+        for n in (1, 2, 3):
+            self.add(due)
+            ok = _wait_for(lambda: len(self.auto_goals("schedule")) == n and self.auto_goals("schedule")[-1]["state"] in TERMINAL, 10)
+            self.assertTrue(ok, self.auto_goals("schedule"))
+        runs = self.auto_goals("schedule")
+        self.assertEqual([g["state"] for g in runs], ["failed"] * 3)
+        self.assertEqual([g.get("error_code") for g in runs], ["", "", "brain_paused_login"])
+        rec = self.A.find(self.A.load(self.e.paths), x["id"])
+        self.assertEqual((rec["state"], rec.get("why")), ("paused", "brain: not logged in"))
+        self.assertEqual([e["phase"] for e in self.sysevents()], ["fired"] * 3 + ["paused"])
+        self.assertEqual(self.sysevents()[-1]["ids"], [x["id"]], "the one a person paused is not the breaker's")
+        self.assertEqual(len(self.sysevents("notify")), 1)
+        self.add(due)
+        time.sleep(0.3)
+        self.assertEqual(len(self.auto_goals("schedule")), 3, "no run while paused")
+
+        os.environ.pop("SWARMBOX_TEST_FAKE_CLAUDE_MODE")
+        self.assertEqual(self.wait_state(self.goal("hello", "web"))["state"], "done")
+        d = self.A.load(self.e.paths)
+        self.assertEqual((self.A.find(d, x["id"])["state"], self.A.find(d, mine["id"])["state"]), ("active", "paused"))
+        self.assertNotIn("why", self.A.find(d, x["id"]))
+        self.assertEqual([e["phase"] for e in self.sysevents()][-1], "resumed")
+        self.assertEqual(len(self.sysevents("notify")), 1)
 
     def test_a_trigger_fires_when_its_tab_becomes_blocked(self):
         self.tabs.tabs["@2"]["status"] = {"state": "working"}
@@ -1480,8 +1532,10 @@ class Survival(Base):
 
 
 class Stopping(Base):
-    def test_stop_interrupts_the_running_goal_keeps_the_brain_and_drops_the_queue(self):
-        self.script([{"tool": "box_state"}, {"sleep": 60}])
+    def test_stop_interrupts_the_running_goal_keeps_the_brain_and_the_queue(self):
+        """G28: Stop (Esc) ends the goal that runs now; the two queued behind it keep their place and run after it"""
+        hold, release = self.gate()
+        self.script([{"tool": "box_state"}, hold] + DONE)
         # the in-process brain: alive while its process object has not ended (a real process killed for good is
         # test_a_brain_that_ignores_the_interrupt_is_killed_and_the_next_goal_resumes_its_session's subject)
         alive = lambda pid: any(p.pid == pid and p.poll() is None for p in self._fake_procs)  # noqa: E731
@@ -1495,20 +1549,30 @@ class Stopping(Base):
         ipc.request_stop(self.e.paths)
         self.assertEqual(self.wait_state(a)["state"], "stopped")
         self.assertLess(time.time() - t0, 8)
-        for g in (b, c):
-            st = self.state(g)
-            self.assertEqual(st["state"], "stopped")
-            self.assertIn("before it started", st["error"])
         self.assertTrue(alive(brain_pid), "an interrupt ends the turn, not the brain")
         self.assertFalse(os.path.exists(self.e.paths.stop_request), "the request was taken")
         self.assertTrue(os.path.exists(os.path.join(self.e.paths.goals, a, "stopped")))
-        self.assertTrue(_wait_for(lambda: self.status()["current"] is None, 5))
-        self.assertEqual(self.status()["queue"], [])
-        self.script(DONE)
-        self.assertEqual(self.wait_state(self.goal("after"))["state"], "done", "the service goes on")
+        self.assertEqual(self.state(c)["state"], "queued", "the queue keeps its place")
+        release()
+        for g in (b, c):
+            self.assertEqual(self.wait_state(g)["state"], "done")
         with open(self.logf) as f:
             self.assertEqual(json.load(f)["pid"], brain_pid, "the same brain takes the next goal")
         self.assertIn("stop", [e.get("decision") for e in self.events("decision", a)])
+
+    def test_stop_all_also_drops_the_queue(self):
+        hold, release = self.gate()
+        self.script([hold] + DONE)
+        self.start()
+        a, b = self.goal("a"), self.goal("b")
+        self.wait_state(a, ("running",))
+        _wait_for(lambda: len(self.status()["queue"]) == 1, 5)
+        ipc.request_stop(self.e.paths, all=True)
+        self.assertEqual(self.wait_state(a)["state"], "stopped")
+        st = self.wait_state(b)
+        self.assertEqual(st["state"], "stopped")
+        self.assertIn("before it started", st["error"])
+        self.addCleanup(release)
 
     def test_a_session_the_brain_cannot_resume_is_cleared_and_the_next_goal_starts_a_new_one(self):
         from swarmbox_sysop import history
@@ -1807,7 +1871,9 @@ class _ServiceProcess(Base):
 class OwnProcess(_ServiceProcess):
     """the service as a real process: kill it, start it again, two at once"""
 
-    def test_kill_and_restart_loses_the_goal_in_flight_and_says_so(self):
+    def test_kill_and_restart_loses_the_goal_in_flight_runs_the_queued_ones_and_tells_the_next_goal(self):
+        """G32: a goal that never started runs after the restart, in its order; the one in flight is lost, and the next goal of its session
+        hears from the host what it did run"""
         os.environ["SWARMBOX_TEST_FAKE_CLAUDE_MODE"] = "hang"
         p = self.spawn()
         self.up(p)
@@ -1816,8 +1882,8 @@ class OwnProcess(_ServiceProcess):
         _wait_for(lambda: os.path.exists(self.logf), 10)
         with open(self.logf) as f:
             brain_pid = json.load(f)["pid"]
-        queued = self.goal("this one waits")
-        _wait_for(lambda: self.state(queued), 5)
+        queued = [self.goal("this one waits"), self.goal("and this one after it")]
+        _wait_for(lambda: all(self.state(g) for g in queued), 5)
         family = self.tree(p.pid)
         os.kill(p.pid, signal.SIGKILL)
         p.wait()
@@ -1825,19 +1891,29 @@ class OwnProcess(_ServiceProcess):
         self.assertTrue(_wait_for(lambda: not any(alive(x) for x in family), 10), "what the dead service started goes too")
         self.assertEqual(self.state(gid)["state"], "running", "nobody ended it yet")
         self.assertFalse(service.running(self.e.paths), "the lock of a dead service is gone")
+        ipc.append_jsonl(os.path.join(self.e.paths.goals, gid, "calls.jsonl"), {"tool": "run", "args": {"tab": "t1", "command": "pytest -q"}})
         os.environ.pop("SWARMBOX_TEST_FAKE_CLAUDE_MODE")
+        os.unlink(self.logf)
+        step, release = self.gate()
+        self.script([step] + DONE_ONLY)
         self.bus.stop()
         self.bus.start()
         p2 = self.spawn()
         self.up(p2)
-        for g in (gid, queued):
-            st = self.state(g)
-            self.assertEqual(st["state"], "failed", st)
-            self.assertIn("lost", st["error"])
-            self.assertIn("not kept", st["error"])
-        self.assertEqual(len(self.events("lost")), 2)
-        self.script(DONE_ONLY)
-        self.assertEqual(self.wait_state(self.goal("and now a new one"))["state"], "done")
+        st = self.state(gid)
+        self.assertEqual((st["state"], st["error_code"]), ("failed", "lost"), st)
+        self.assertTrue(_wait_for(lambda: os.path.exists(self.logf) and "this one waits" in self.read(self.logf), 10))
+        heard = json.loads(self.read(self.logf))["stdin"]
+        self.assertIn('the sysop restarted at', heard)
+        self.assertIn('while the goal "this one will be lost" ran', heard)
+        self.assertIn("`run` in t1: pytest -q (ran)", heard)
+        release()
+        done = [self.wait_state(g) for g in queued]
+        self.assertEqual([x["state"] for x in done], ["done", "done"], done)
+        self.assertLess(done[0]["started"], done[1]["started"], "in their order")
+        self.assertEqual([(e["event"], e["goal"]) for e in self.events() if e["event"] in ("lost", "requeued")],
+                         [("lost", gid)] + [("requeued", g) for g in queued])
+        self.assertNotIn("the sysop restarted at", self.read(self.logf), "the note is said once")
 
     def test_a_second_service_does_not_start_and_does_not_disturb_the_first(self):
         p = self.spawn()
@@ -2213,7 +2289,7 @@ class StopDuringAdmission(Base):
         def write_goal(goal):
             if armed == ["on"] and threading.current_thread() is not main and goal.state == "queued":
                 armed.append(goal.id)            # once
-                ipc.request_stop(self.e.paths)
+                ipc.request_stop(self.e.paths, all=True)
                 self.assertTrue(polled.wait(10), "the main loop did not look at the stop")
                 # the old code: the stop is taken now, with this goal not yet in the queue (nor given to the running goal)
                 _wait_for(lambda: not os.path.exists(self.e.paths.stop_request), 0.05)
