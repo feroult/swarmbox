@@ -520,7 +520,7 @@ class Service:
             self.log("goal %s: cannot keep the restart note: %r" % (name, e))
         if st.get("automation"):
             entry = {"run": st.get("run"), "goal": st.get("id") or name, "t": st["ended"], "state": "lost", "quiet": False,
-                     "summary": "cut short by a restart"}
+                     "summary": "cut short by a restart", "error_code": "lost_run"}
             try:
                 automod.update(self.paths, lambda d: automod.record_run(d, st["automation"], entry))
             except Exception as e:
@@ -1260,6 +1260,8 @@ class Service:
         """The run's outcome in its automation's history (automations.json): the panel, the CLI and the brain read it there, not in the chat."""
         entry = {"run": goal.auto.get("run"), "goal": goal.id, "t": goal.ended or self.clock(), "state": goal.state, "quiet": goal.quiet,
                  "summary": automod.one_line(goal.summary or goal.error)}
+        if goal.state == "failed" and goal.error_code:
+            entry["error_code"] = goal.error_code     # the Studio words a failed run's reason from it (sysop.goal_err_<code>)
         try:
             automod.update(self.paths, lambda d: automod.record_run(d, goal.automation, entry))
         except Exception as e:       # the history is a record: losing one line must not end the goal or the service
