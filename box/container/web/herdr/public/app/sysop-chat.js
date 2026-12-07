@@ -1421,8 +1421,97 @@ export function renderTurn(turn) {
     said.appendChild(rep);
   }
   said.appendChild(renderTurnFoot(turn, live));
+  if (resendable(turn)) {
+    // a user's goal the box dropped (a restart, a full queue, the service stopped): its words come back in one tap (G59)
+    const resent = resentTurns().has(turn.id);
+    if (resent) el.dataset.resent = '1';
+    said.appendChild(renderResendRow(turn, resent));
+  }
   el.appendChild(said);
   return el;
+}
+
+// The failures where the goal itself never ran to its end through no fault of its words: the user can send it again as it was.
+// Timer runs never come here (their branch of renderTurn returns first): nobody sends a run again.
+const RESEND_CODES = new Set(['lost', 'queue_full', 'service_stopped']);
+const resendable = (turn) => Boolean(turn && !turn.running && turn.state === 'failed' && RESEND_CODES.has(turn.error_code)
+  && turn.prompt && turn.source !== 'schedule' && turn.source !== 'trigger' && turn.source !== 'ui');
+
+// the turns already sent again, kept across a reload (the newest 50), so the lost one stays a dim record that says so
+const RESENT_KEY = 'swarmbox-sysop-resent';
+let resentCache = null;
+function resentTurns() {
+  if (!resentCache) {
+    let ids = [];
+    try { ids = JSON.parse(localStorage.getItem(RESENT_KEY) || '[]'); } catch (_) { /* a broken value is no list */ }
+    resentCache = new Set(Array.isArray(ids) ? ids.map(String) : []);
+  }
+  return resentCache;
+}
+function markResent(id) {
+  const set = resentTurns();
+  set.add(id);
+  try { localStorage.setItem(RESENT_KEY, JSON.stringify([...set].slice(-50))); } catch (_) { /* storage off: this page remembers */ }
+}
+
+// one request per turn: a second tap while the first is out does nothing (as the composer's own send, G52)
+const resending = new Set();
+
+// "Send again · Edit" under a lost turn's foot, or "Sent again" once it was
+function renderResendRow(turn, resent) {
+  const row = document.createElement('div');
+  row.className = 'turn-resend';
+  if (resent) {
+    const done = document.createElement('span');
+    done.className = 'turn-resend-done';
+    done.textContent = t('sysop.resent');
+    row.appendChild(done);
+    return row;
+  }
+  const again = document.createElement('button');
+  again.type = 'button';
+  again.className = 'turn-resend-btn';
+  again.dataset.focus = 'resend';
+  again.textContent = t('sysop.resend');
+  const edit = document.createElement('button');
+  edit.type = 'button';
+  edit.className = 'turn-resend-btn';
+  edit.dataset.focus = 'edit';
+  edit.textContent = t('sysop.resend_edit');
+  const session = getActiveSessionId();
+  if (resending.has(turn.id)) again.disabled = true;
+  again.addEventListener('click', async () => {
+    if (resending.has(turn.id) || typeof actions.sendGoal !== 'function') return;
+    resending.add(turn.id);
+    again.disabled = true;
+    let ok = false;
+    try {
+      ok = await actions.sendGoal(turn.prompt, { session });
+    } catch (_) { ok = false; }
+    resending.delete(turn.id);
+    again.disabled = false;
+    if (!ok) return;
+    markResent(turn.id);
+    // the record dims in place; the focus that was on the button goes where the next words are typed
+    const had = document.activeElement === again;
+    const host = row.closest('.turn');
+    if (host) host.dataset.resent = '1';
+    if (row.parentNode) row.replaceWith(renderResendRow(turn, true));
+    if (had && dom.goalInputEl && !dom.goalInputEl.disabled) dom.goalInputEl.focus({ preventScroll: true });
+  });
+  edit.addEventListener('click', () => {
+    const input = dom.goalInputEl;
+    if (!input) return;
+    input.value = turn.prompt;
+    if (typeof actions.composerFilled === 'function') actions.composerFilled();
+    input.focus({ preventScroll: true });
+    const end = input.value.length;
+    if (typeof input.setSelectionRange === 'function') {
+      try { input.setSelectionRange(end, end); } catch (_) { /* a detached input */ }
+    }
+  });
+  row.append(again, edit);
+  return row;
 }
 
 // What a finished turn wrote before its reply (its says and the free text between its tool calls), from the snapshot: the same after
