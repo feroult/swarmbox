@@ -678,6 +678,7 @@ for (const lang of ['en-US', 'pt-BR']) {
   out[lang].kept = feed.querySelectorAll('.sysop-now-prompt').length;
   feed.querySelectorAll('.sysop-now-disc')[1].click();
   out[lang].closed = feed.querySelectorAll('.sysop-now-prompt').length;
+  for (const b of feed.querySelectorAll('.run-line')) b.click();    // closed, as a reload for the language leaves them (G85: open, kept)
 }
 console.log(JSON.stringify(out));
 """)
@@ -822,7 +823,7 @@ for (const loc of ['en-US', 'pt-BR']) {
   I.setLocale(loc);
   const turns = [w(1, { quiet: false, reply: 'Baseline saved: alpha and beta are idle\nat an empty bash prompt.' }), p(1), w(2), p(2, { same_as_prev: true }),
     w(3, { quiet: false, actions: [NOTIFIED], reply: 'beta has new output' }), user('u1', { prompt: loc }),
-    user('u2', { state: 'failed', reply: raw, error_raw: raw, error_code: 'brain_quota', error_until: until, started: now - 20000 }),
+    user(loc === 'en-US' ? 'u2' : 'u2pt', { state: 'failed', reply: raw, error_raw: raw, error_code: 'brain_quota', error_until: until, started: now - 20000 }),
     w(4, q(4, 'brain_quota')), p(4, q(4, 'brain_quota')), w(5, q(5, 'brain_paused_quota')), p(5, q(5, 'brain_paused_quota'))];
   turns.forEach((x, i) => { x.started = now - (20 - i) * 60000; x.ended = x.started + 4000; });
   chat.renderSysopFeed({ up: true, bus: 'connected', settings: {}, turns });
@@ -1130,7 +1131,8 @@ console.log(JSON.stringify({ before, after: glyphs(), stray: strayBefore.concat(
 
     def test_a_reply_s_list_is_a_list_bulleted_or_numbered_from_its_first_number(self):
         got = run_node(self, r"""
-const shape = (text) => chat.renderTurn({ id: 'g1', source: 'web', prompt: 'q', state: 'done', running: false, started: now, ended: now,
+let gn = 0;      // each reply its own goal: a goal's reply, once shown, is kept (G85)
+const shape = (text) => chat.renderTurn({ id: 'g' + (gn += 1), source: 'web', prompt: 'q', state: 'done', running: false, started: now, ended: now,
   actions: [], notes: [], reply: text }).querySelector('.turn-reply').children
   .map((c) => [c.tagName, c.getAttribute('start'), c.tagName === 'P' ? 0 : c.children.length]);
 console.log(JSON.stringify({
@@ -1294,6 +1296,133 @@ console.log(JSON.stringify({ tops, shown, text: pill.textContent, after: feed.sc
         self.assertEqual((got["after"], got["gone"]), (2300, True))
 
 
+# G85: a store the page keeps across a reload (the fake document's localStorage keeps nothing)
+KEPT = r"""
+const kept = new Map([['sb.sysop.shownProse', JSON.stringify({ g9: { text: 'The Sysop is out of quota until Dec 8 12:20 AM.', after: [], back: '' } })]]);
+globalThis.localStorage = { getItem: (k) => (kept.has(k) ? kept.get(k) : null), setItem: (k, v) => { kept.set(k, String(v)); } };
+"""
+
+
+@unittest.skipUnless(shutil.which("node"), "node not on PATH")
+class ShownProseHolds(unittest.TestCase):
+    def test_a_final_reply_is_the_same_node_and_words_when_its_cause_passed_its_reply_is_missing_or_the_about_changed(self):
+        got = run_node(self, RUNS + r"""
+const until = now + 2 * 3600000;
+const quota = { id: 'u1', source: 'web', prompt: 'is beta ok?', state: 'failed', running: false, reply: 'raw', error_raw: 'raw',
+  error_code: 'brain_quota', error_until: until, started: now - 20 * 60000, ended: now - 20 * 60000 + 400, actions: [], notes: [] };
+const ok = { id: 'u2', source: 'web', prompt: 'say hi', state: 'done', running: false, reply: 'Hi.', actions: [], notes: [],
+  started: now - 5 * 60000, ended: now - 5 * 60000 + 2000 };
+const auto = { id: 'a1', kind: 'schedule', state: 'active', name: 'TEST LOOP', about: 'Checks the tabs', about_lang: 'en-US', every: 60, history: [] };
+const draw = (turns, autos = [auto]) => chat.renderSysopFeed({ up: true, bus: 'connected', settings: {}, turns, automations: autos });
+const rep = () => feed.children.find((e) => e.dataset.gid === 'u1').querySelector('.turn-reply');
+draw([quota, run(1, { about: auto.about })]);
+const el = rep(), node = el.firstChild.firstChild, words = node.data;
+const seen = [];
+const look = () => seen.push({ same: rep() === el && rep().firstChild.firstChild === node && node.data === words,
+  after: rep().querySelectorAll('.turn-reply-after').map((p) => p.textContent) });
+draw([quota, run(1, { about: auto.about }), ok]); look();                                  // its cause passed: a goal worked since
+draw([{ ...quota, reply: '', error_raw: '' }, run(1, { about: auto.about }), ok]); look();    // a snapshot without its reply
+draw([quota, run(1, { about: 'Olha as abas' }), ok, run(2, { about: 'Olha as abas' })], [{ ...auto, about: 'Olha as abas', about_lang: 'pt-BR' }]); look();
+I.setLocale('pt-BR');                                                                        // the page's words change (in place)
+draw([quota, run(1, { about: 'Olha as abas' }), ok, run(2, { about: 'Olha as abas' }), run(3)]); look();
+console.log(JSON.stringify({ words, seen }));
+""")
+        self.assertRegex(got["words"], r"^The Sysop is out of quota until .*\d\d:\d\d [AP]M\.$")
+        self.assertEqual([x["same"] for x in got["seen"]], [True] * 4)
+        back = got["seen"][0]["after"]
+        self.assertEqual(len(back), 1)
+        self.assertRegex(back[0], r"^quota back \d\d:\d\d [AP]M$")                 # the time quota came back: the goal that worked
+        self.assertEqual([x["after"] for x in got["seen"]], [back] * 4)            # appended once, never re-worded
+
+    def test_a_reload_draws_the_words_it_kept_and_not_the_page_s_new_wording(self):
+        got = run_node(self, r"""
+I.setLocale('pt-BR');
+const quota = { id: 'g9', source: 'web', prompt: 'quantas abas?', state: 'failed', running: false, reply: 'raw', error_raw: 'raw',
+  error_code: 'brain_quota', error_until: now + 3600000, started: now - 60000, ended: now - 59000, actions: [], notes: [] };
+const other = { ...quota, id: 'g10' };
+chat.renderSysopFeed({ up: true, bus: 'connected', settings: {}, turns: [quota, other] });
+const feed = document.getElementById('sysop-feed');
+const reply = (id) => feed.children.find((e) => e.dataset.gid === id).querySelector('.turn-reply').textContent;
+console.log(JSON.stringify({ kept: reply('g9'), fresh: reply('g10'), stored: Object.keys(JSON.parse(localStorage.getItem('sb.sysop.shownProse'))) }));
+""", dom_extra=KEPT)
+        self.assertEqual(got["kept"], "The Sysop is out of quota until Dec 8 12:20 AM.")   # what the user read, before the switch
+        self.assertRegex(got["fresh"], r"^O Sysop está sem cota até ")                    # a goal first drawn now: the page's words
+        self.assertEqual(got["stored"], ["g9", "g10"])
+
+    def test_a_reply_shown_live_is_kept_when_the_sysop_dies_and_its_end_is_appended_under_it(self):
+        got = run_node(self, r"""
+const feed = document.getElementById('sysop-feed');
+const t0 = now - 20000;
+const goal = { id: 'g5', source: 'web', prompt: 'what changed?', state: 'running', running: true, started: t0, ended: 0, actions: [], notes: [],
+  reply: '', live_action: '', live_act: null };
+const draw = (t, up = true) => chat.renderSysopFeed({ up, bus: up ? 'connected' : '', settings: {}, turns: [t] });
+state.sysopRunning = true;
+draw(goal);
+let n = 0;
+const E = (type, f = {}) => ({ seq: ++n, type, ...f });
+chat.onSysopEvents({ gid: 'g5', events: [E('action.start', { block: 'd', fn: 'done' }), E('reply.delta', { block: 'd', text: 'status.txt went from green to red.' }),
+  E('call', { id: 'd', fn: 'done' }), E('done', { summary: 'status.txt went from green to red.' })] });
+await settle();
+draw(goal);
+const text = () => { const r = feed.querySelector('.turn-reply'); return r ? r.textContent : ''; };
+const seen = [text()];
+state.sysopRunning = false;
+draw({ ...goal, running: false }, false); seen.push(text());                 // SIGKILL: the Sysop is down, the goal not ended
+draw({ ...goal, running: false }); seen.push(text());                        // back up, before it recovered the goal
+draw({ ...goal, running: false, state: 'failed', error_code: 'lost', reply: 'the sysop restarted', ended: now }); seen.push(text());
+const after = feed.querySelectorAll('.turn-reply-after').map((p) => p.textContent);
+console.log(JSON.stringify({ seen, after }));
+""", dom_extra=LIVE_DOM)
+        words = "status.txt went from green to red."
+        self.assertTrue(got["seen"][0].startswith(words[:-2]), got["seen"])
+        self.assertEqual(got["seen"][1:3], [words, words])                     # never blanked
+        self.assertEqual(got["seen"][3], words + "Cut short by a restart of the Sysop.")
+        self.assertEqual(got["after"], ["Cut short by a restart of the Sysop."])     # how it ended, under the words, dim
+
+    def test_a_row_s_head_never_gains_words_when_quota_comes_back_only_with_a_new_run(self):
+        got = run_node(self, RUNS + r"""
+const until = now + 2 * 3600000;
+const q = (n, code) => run(n, { state: 'failed', quiet: false, reply: 'raw', error_raw: 'raw', error_code: code, error_until: until });
+const held = { id: 'a1', kind: 'schedule', state: 'paused', paused_by: 'brain', why: 'brain: out of quota', paused_until: until, every: 60, history: [] };
+const draw = (turns, autos) => chat.renderSysopFeed({ up: true, bus: 'connected', settings: {}, turns, automations: autos });
+const head = () => { const row = feed.children.find((e) => e.dataset.gid === 'r1'); return [row.querySelector('.run-head').textContent,
+  row.querySelectorAll('.run-subs > li').map((li) => li.textContent)]; };
+const turns = [run(1), run(2), q(3, 'brain_quota'), q(4, 'brain_paused_quota')];
+draw(turns, [held]);
+const seen = [head()];
+draw(turns, [{ ...held, state: 'active', paused_by: '', why: '', brain_back: now }]); seen.push(head());     // quota back, resumed
+draw(turns.concat(run(5)), [{ ...held, state: 'active', brain_back: now }]); seen.push(head());                 // a new run
+console.log(JSON.stringify(seen));
+""")
+        self.assertEqual(got[1], got[0])
+        self.assertNotEqual(got[2][0], got[0][0])                              # a new run: the range grows
+        self.assertIn("runs 1–5", got[2][0])
+
+    def test_an_open_group_keeps_the_about_it_opened_with_and_a_closed_one_never_shows_another_language(self):
+        got = run_node(self, RUNS + r"""
+const auto = { id: 'a1', kind: 'schedule', state: 'active', name: 'TEST LOOP', about: 'Checks status.txt every minute', about_lang: 'en-US', every: 60, history: [] };
+const draw = (about, lang, n = 2) => chat.renderSysopFeed({ up: true, bus: 'connected', settings: {}, automations: [{ ...auto, about, about_lang: lang }],
+  turns: Array.from({ length: n }, (_, i) => run(i + 1, { about, about_lang: lang })) });
+const about = () => feed.querySelector('.sysop-now-about').textContent;
+const line = () => feed.querySelector('.run-line');
+draw(auto.about, 'en-US');
+line().click();                                                  // opened in English
+I.setLocale('pt-BR');
+const seen = {};
+draw(auto.about, 'en-US', 3); seen.open = about();               // the page now in pt, the brain has not re-worded it yet
+draw('Vê se o status.txt mudou a cada minuto', 'pt-BR', 4); seen.reworded = about();   // re-worded while open
+line().click(); line().click();
+seen.reopened = about();
+line().click();
+draw(auto.about, 'en-US', 5); seen.closedStale = about();        // not re-worded: when it runs, in the page's words
+console.log(JSON.stringify(seen));
+""")
+        self.assertEqual(got["open"], "Checks status.txt every minute")
+        self.assertEqual(got["reworded"], "Checks status.txt every minute")    # not under the eyes of the user reading it
+        self.assertEqual(got["reopened"], "Vê se o status.txt mudou a cada minuto")
+        self.assertEqual(got["closedStale"], "A cada minuto")
+
+
 @unittest.skipUnless(shutil.which("node"), "node not on PATH")
 class FailureWords(unittest.TestCase):
     def test_every_failure_code_reads_its_one_sentence_or_short_form_in_chat_now_and_events_and_never_the_raw_text(self):
@@ -1337,7 +1466,8 @@ const { fmtClock } = await import('./sysop-context.js');
 const out = {};
 for (const loc of ['en-US', 'pt-BR']) {
   I.setLocale(loc);
-  turns[0].prompt = 'goal 0 ' + loc;     // the feed draws again on new data (a language switch reloads the page)
+  // a language switch reloads the page, which keeps the words it showed (G85): each language draws goals of its own
+  turns.forEach((x) => { x.id = x.id.replace(/-.*/, '') + '-' + loc; });
   chat.renderSysopFeed(sysop);
   for (let i = 0; i < feed.querySelectorAll('.run-line').length; i += 1) {
     const b = feed.querySelectorAll('.run-line')[i];

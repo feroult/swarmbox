@@ -3023,6 +3023,8 @@ button.brand:focus-visible { outline: 1px solid var(--accent); outline-offset: 1
 .turn-reply { font-size: var(--fs-md); line-height: 1.65; color: var(--text); word-break: break-word; }
 .turn-reply[data-state="failed"] { color: var(--text); }
 .turn-reply[data-state="stopped"] { color: var(--text-muted); }
+/* what happened after words already shown, appended under them and never in their place (G85) */
+.turn-reply .turn-reply-after { margin-top: 4px; font-size: var(--fs-sm); line-height: 1.5; color: var(--text-muted); }
 .turn-reply p { margin: 0; }
 /* a list reads as a list: bullets or numbers in the muted text colour, its rows 4 px apart, the list 8 px from what is around it */
 .turn-reply ul, .turn-reply ol { margin: 0; padding: 0 0 0 20px; }

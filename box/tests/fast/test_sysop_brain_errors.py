@@ -61,7 +61,7 @@ const out = {};
 for (loc of ['en-US', 'pt-BR']) {
   I.setLocale(loc);
   chat.renderSysopFeed({ up: true, bus: 'connected', settings: {}, turns: [fail(1, 'brain_quota'), fail(2, 'brain_quota'),
-    fail(3, 'brain_paused_quota'), { ...over, prompt: loc }] });
+    fail(3, 'brain_paused_quota'), { ...over, id: loc === 'en-US' ? 'u0' : 'u0pt' }] });   // a goal's words, once shown, are kept (G85)
   const visible = seen(feed);
   const shut = lines();
   const failed = feed.querySelector('.run-fail').textContent;
@@ -72,7 +72,7 @@ for (loc of ['en-US', 'pt-BR']) {
 console.log(JSON.stringify(out));
 """)
         en, pt = got["en-US"], got["pt-BR"]
-        self.assertEqual((en["gids"], pt["gids"]), (["e1", "u0"], ["p1", "u0"]))
+        self.assertEqual((en["gids"], pt["gids"]), (["e1", "u0"], ["p1", "u0pt"]))
         # the row's line names the runs, the dim line under it says the reason once and short, with the breaker's pause (G79)
         self.assertRegex(en["lines"][0], r"^TEST LOOP·runs 1–3·last [^·]+▸$")
         self.assertRegex(pt["lines"][0], r"^TEST LOOP·execuções 1–3·última [^·]+▸$")

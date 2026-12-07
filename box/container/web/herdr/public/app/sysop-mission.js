@@ -36,6 +36,18 @@ const instructions = new Set(); // the open rows whose Instructions (the brain's
 let menuFor = '';           // the automation whose ⋯ menu is open
 let lastKey = '';
 
+// aboutLine(a) -> what an automation (or a run of it: the same fields) does, as the user reads it: its `about` line, when it is in the
+// page's language or its language was not kept; else when it runs, in the page's words ("Every 1 min"). After a switch of the box
+// language the brain re-words `about` at the automation's next run (automations.frame); a schedule the breaker holds has no next run, so
+// until then the page never shows a line in the other language (G85). An automation made before `about`: the user's words, else when.
+const sameLang = (x, y) => String(x).split('-')[0].toLowerCase() === String(y).split('-')[0].toLowerCase();
+export function aboutLine(a) {
+  if (a.about && (!a.about_lang || sameLang(a.about_lang, locale()))) return a.about;
+  if (!a.about && a.asked) return t('sysop.now_you_asked', { text: a.asked });
+  const when = cadence(a);
+  return when ? when.charAt(0).toLocaleUpperCase(locale()) + when.slice(1) : '';
+}
+
 // cadence(a) -> when an automation runs, in words of the page's language: "every 2 min", "once at 14:10", "when api needs you"
 export function cadence(a) {
   if (a.kind === 'trigger') {
@@ -538,7 +550,7 @@ export function renderAutomationRow(a, events = []) {
     more.id = `sysop-now-more-${a.id}`;
     // what it does, in the user's words: `about` (the box language), else what they asked; the prompt is the brain's own text, with command
     // names and control words, so it waits behind a closed Instructions disclosure (G50)
-    const aboutText = a.about || (a.asked ? t('sysop.now_you_asked', { text: a.asked }) : '');
+    const aboutText = a.about || a.asked ? aboutLine(a) : '';
     if (aboutText) {
       const about = document.createElement('p');
       about.className = 'sysop-now-about';
