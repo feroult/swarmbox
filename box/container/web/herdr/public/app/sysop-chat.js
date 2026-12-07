@@ -804,7 +804,7 @@ function renderStoppedLine(ev) {
   ico.innerHTML = ICO_BELL_SVG;
   const words = document.createElement('span');
   words.className = 'feed-stopped-text';
-  words.textContent = stoppedWords(ev);
+  words.appendChild(linkTabs(stoppedWords(ev)));     // the agents' names are the tab chips a reply draws (a closed tab's is dim)
   el.append(ico, words, resumeButton(ev, 'stuck-ask feed-stopped-ask'));
   return el;
 }
