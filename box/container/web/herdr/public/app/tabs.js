@@ -507,7 +507,10 @@ export function buildMobileSessionRow(t, isAgent) {
   titleEl.className = 'ms-title';
   titleEl.textContent = label;
   top.appendChild(titleEl);
-  if (isAgent) {
+  const cs = isAgent ? cardStatus(t, tState) : null;
+  // a stuck row keeps its name, the STUCK pill, its folder and one action: the agent's kind is named at the head of its ⋯ menu (G47)
+  if (isAgent && cs.agent === 'stuck') row.dataset.kindLabel = agentLabel(agentKind);
+  else if (isAgent) {
     const tag = document.createElement('span');
     tag.className = 'ms-tag';
     tag.textContent = agentLabel(agentKind);
@@ -516,9 +519,7 @@ export function buildMobileSessionRow(t, isAgent) {
 
   const sub = document.createElement('div');
   sub.className = 'ms-sub';
-  let cs = null;
   if (isAgent) {
-    cs = cardStatus(t, tState);
     row.dataset.axis = cs.agent;
     const dot = document.createElement('span');
     dot.className = 'status-dot';
