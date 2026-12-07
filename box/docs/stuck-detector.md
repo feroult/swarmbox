@@ -8,13 +8,20 @@ prompt it drew but never reported. The stuck detector points at such tabs. It ne
 A tab is **possibly stuck** when all of these hold:
 
 - its status, as the box reads it (`effective_status`: a `working` whose message is the agent's `IDLE_MSG` is idle), is `working`;
-- the newest of these two times is at least the threshold old:
-  - `status_ms`: when herdr-core last saw the tab's status change (state, progress or message);
+- the newest of these times is at least the threshold old:
+  - when the tab's status last moved: its state, progress or message (the status fingerprint). herdr-core passes on every OSC 7501
+    report, a repeat too, but its own `status_ms` moves only with the state, so the box keeps the fingerprint and the time it was first
+    seen in `<SB_RUN_DIR>/tabs/<tab>.status-seen.json` (the Studio and `swarmbox-tabs` write it, atomically, only when it changes; the
+    first fingerprint seen takes herdr-core's `status_ms`). The same report sent again is not activity; a new progress or message is;
   - the modification time of the agent's transcript: the file named by `transcript_path` in `<SB_RUN_DIR>/tabs/<tab>.session.json`,
-    the session binding the statusline writes (Claude Code and Antigravity; agents without it go by `status_ms` alone). agy 1.5.25
+    the session binding the statusline writes (Claude Code and Antigravity; agents without it go by their status alone). agy 1.5.25
     reports its transcript under `~/.gemini/antigravity/brain/` while it writes it under `~/.gemini/antigravity-cli/brain/`: the
     statusline binds the second when the first is not there;
-- neither time is unknown for both: a tab with no time to go by is never stuck.
+  - `status_ms`: when herdr-core last saw the tab's state change;
+
+  So an agent with a transcript (Claude Code, Antigravity) moves its activity time with every write to it and every new status, and one
+  without (Codex, OpenCode, any program that only speaks OSC 7501) with every new state, progress or message;
+- at least one of these times is known: a tab with no time to go by is never stuck.
 
 The threshold is `SWARMBOX_STUCK_MINUTES` (default 10; a decimal such as `2.5` works; `0` or less turns the detector off). Pass it into
 the box with `swarmbox env add SWARMBOX_STUCK_MINUTES` on the host, then `swarmbox reset`.
@@ -62,6 +69,7 @@ and `stalled` for each working agent (`docs/sysop.md`).
 `stuckBadge` in `container/web/herdr/public/app/icons.js` and `wireStuckBadge` in `public/app/tabs.js` draw the pill;
 `stuckAskButton` in `public/app/tabs.js` and `askSysop` in `public/app.js` the action (tests: `tests/fast/test_tabs.py` `TestStudioRows`;
 the colours are guarded by `tests/fast/test_theme_tokens.py`).
-`stuck_threshold_ms`, `transcript_mtime_ms` and `stuck_of` in `container/scripts/swarmbox_agents.py`, with their twins `stuckThresholdMs`,
-`transcriptMtimeMs` and `stuckOf` in `container/web/herdr/agents.mjs`; both meet `tests/support/fixtures/stuck/cases.json`
-(`tests/fast/test_stuck_detector.py`).
+`stuck_threshold_ms`, `transcript_mtime_ms`, `next_seen`, `status_seen` and `stuck_of` in `container/scripts/swarmbox_agents.py`, with
+their twins `stuckThresholdMs`, `transcriptMtimeMs`, `nextSeen`, `statusSeen` and `stuckOf` in `container/web/herdr/agents.mjs`; both meet
+`tests/support/fixtures/stuck/cases.json` (`tests/fast/test_stuck_detector.py`), whose `activity` table replays reports over time
+(progress that moves, one report then silence, a message-only change, a repeat, a state change).

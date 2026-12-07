@@ -1,5 +1,5 @@
 {
-  "_comment": "Shared vectors of the stuck detector (docs/stuck-detector.md): run by swarmbox_agents.py and by agents.mjs (tests/fast/test_stuck_detector.py). threshold: [SWARMBOX_STUCK_MINUTES or null, the minutes argument or null, the ms wanted]. stuck: [status, status_ms, activity_ms, now_ms, threshold_ms, the result wanted].",
+  "_comment": "Shared vectors of the stuck detector (docs/stuck-detector.md): run by swarmbox_agents.py and by agents.mjs (tests/fast/test_stuck_detector.py). threshold: [SWARMBOX_STUCK_MINUTES or null, the minutes argument or null, the ms wanted]. stuck: [status, status_ms, activity_ms, now_ms, threshold_ms, the result wanted]. activity: reports and looks over time, threshold 60000 ms: each step is [now_ms, the status reported then or null, the stuck wanted when the detector looks then, or \"unseen\" when it does not look]; herdr-core's status_ms moves only with the state (tests/fast/test_stuck_detector.py replays them through next_seen/nextSeen and stuck_of/stuckOf).",
   "threshold": [
     [null, null, 600000],
     ["", null, 600000],
@@ -29,5 +29,56 @@
     [{"state": "done"}, 1000, null, 99999999, 600000, null],
     [null, 1000, null, 99999999, 600000, null],
     ["working", 1000, null, 99999999, 600000, null]
+  ],
+  "activity": [
+    {"name": "a working agent whose progress moves every 20 s for 5 min", "steps": [
+      [1000000, {"state": "working", "app": "codex", "progress": 0, "msg": "running the tests"}, null],
+      [1020000, {"state": "working", "app": "codex", "progress": 7, "msg": "running the tests"}, null],
+      [1040000, {"state": "working", "app": "codex", "progress": 14, "msg": "running the tests"}, null],
+      [1060000, {"state": "working", "app": "codex", "progress": 21, "msg": "running the tests"}, null],
+      [1080000, {"state": "working", "app": "codex", "progress": 28, "msg": "running the tests"}, null],
+      [1100000, {"state": "working", "app": "codex", "progress": 35, "msg": "running the tests"}, null],
+      [1120000, {"state": "working", "app": "codex", "progress": 42, "msg": "running the tests"}, null],
+      [1140000, {"state": "working", "app": "codex", "progress": 49, "msg": "running the tests"}, null],
+      [1160000, {"state": "working", "app": "codex", "progress": 56, "msg": "running the tests"}, null],
+      [1180000, {"state": "working", "app": "codex", "progress": 63, "msg": "running the tests"}, null],
+      [1200000, {"state": "working", "app": "codex", "progress": 70, "msg": "running the tests"}, null],
+      [1220000, {"state": "working", "app": "codex", "progress": 77, "msg": "running the tests"}, null],
+      [1240000, {"state": "working", "app": "codex", "progress": 84, "msg": "running the tests"}, null],
+      [1260000, {"state": "working", "app": "codex", "progress": 91, "msg": "running the tests"}, null],
+      [1280000, {"state": "working", "app": "codex", "progress": 98, "msg": "running the tests"}, null],
+      [1300000, {"state": "working", "app": "codex", "progress": 5, "msg": "running the tests"}, null]
+    ]},
+    {"name": "one report, then silence", "steps": [
+      [1000000, {"state": "working", "app": "codex", "msg": "migrating"}, null],
+      [1030000, null, null],
+      [1060000, null, {"since_ms": 1000000, "idle_s": 60}],
+      [1300000, null, {"since_ms": 1000000, "idle_s": 300}]
+    ]},
+    {"name": "a message-only change is activity", "steps": [
+      [1000000, {"state": "working", "msg": "a"}, null],
+      [1050000, {"state": "working", "msg": "b"}, null],
+      [1100000, null, null],
+      [1110000, null, {"since_ms": 1050000, "idle_s": 60}]
+    ]},
+    {"name": "the same report again is not", "steps": [
+      [1000000, {"state": "working", "progress": 5, "msg": "a"}, null],
+      [1020000, {"state": "working", "progress": 5, "msg": "a"}, null],
+      [1040000, {"state": "working", "progress": 5, "msg": "a"}, null],
+      [1060000, {"state": "working", "progress": 5, "msg": "a"}, {"since_ms": 1000000, "idle_s": 60}]
+    ]},
+    {"name": "a state change is activity, even back to the same status", "steps": [
+      [1000000, {"state": "working", "msg": "a"}, null],
+      [1030000, {"state": "idle", "msg": "a"}, null],
+      [1050000, {"state": "working", "msg": "a"}, null],
+      [1100000, null, null],
+      [1110000, null, {"since_ms": 1050000, "idle_s": 60}]
+    ]},
+    {"name": "the first status seen takes herdr-core's status_ms", "steps": [
+      [1000000, {"state": "working", "progress": 1}, "unseen"],
+      [1020000, {"state": "working", "progress": 2}, "unseen"],
+      [1120000, null, {"since_ms": 1000000, "idle_s": 120}],
+      [1130000, {"state": "working", "progress": 3}, null]
+    ]}
   ]
 }
