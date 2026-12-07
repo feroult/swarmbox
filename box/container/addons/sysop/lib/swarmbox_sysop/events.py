@@ -158,6 +158,9 @@ def _fn(name):
     return m.group(1) if m else None
 
 
+NO_SUCH_TOOL = re.compile(r"No such tool available", re.I)     # Claude Code's tool_result for a tool it does not have
+
+
 class Adapter:
     """Base of the adapters: feed(line) -> [(type, fields)]; what the run needs at the end (session, result, the reply, the text to look for a
     login failure in)."""
@@ -166,6 +169,7 @@ class Adapter:
         self.result = {}
         self.assistant_text = ""
         self.tail = []          # the last lines that were not events (where a CLI writes "Not logged in")
+        self.refused = []       # tools the CLI refused as unknown (ClaudeStreamAdapter)
 
     def feed(self, line):
         raise NotImplementedError
@@ -201,6 +205,8 @@ class ClaudeStreamAdapter(Adapter):
         self.blocks = {}         # index -> {kind, id, fn, buf, sent}
         self.seen = set()        # tool-use ids and text blocks already shown through partial messages
         self.last_text = ""
+        self.others = {}         # tool-use id -> name, of the calls to a tool that is not the sysop's (a bare `schedule`)
+        self.refused = []        # the names of those the CLI refused as unknown ("No such tool available"), in order
 
     def _block_id(self, idx):
         return "m%d.%d" % (self.msg, idx)
@@ -226,6 +232,8 @@ class ClaudeStreamAdapter(Adapter):
             out += self._stream(ev["event"])
         elif t == "assistant":
             out += self._assistant(ev.get("message"))
+        elif t == "user":
+            self._results(ev.get("message"))
         elif t == "result":
             self.result = ev
             out.append(("usage", {"turns": ev.get("num_turns"), "cost": ev.get("total_cost_usd")}))
@@ -261,6 +269,7 @@ class ClaudeStreamAdapter(Adapter):
                 self.seen.add(tid)
                 if fn is None:
                     self.blocks[idx] = {"kind": "other", "id": tid}
+                    self.others[tid] = str(cb.get("name") or "")[:80]
                     return []
                 kind = fn if fn in self.LIVE else "action"
                 self.blocks[idx] = {"kind": kind, "id": tid, "fn": fn, "buf": "", "sent": ""}
@@ -298,6 +307,19 @@ class ClaudeStreamAdapter(Adapter):
                 return [("action.args", {"block": b["id"], "fn": b["fn"], "args": _small(args)})]
         return []
 
+    def _results(self, msg):
+        """The tool results the CLI gives back: a call to a tool it does not have (a sysop tool called by its bare name) is refused there,
+        before any server sees it; its name is kept in `refused` (brain.py retries the goal once with the full names)."""
+        content = msg.get("content") if isinstance(msg, dict) else None
+        for c in content if isinstance(content, list) else []:
+            if not (isinstance(c, dict) and c.get("type") == "tool_result" and c.get("is_error")):
+                continue
+            body = c.get("content")
+            text = body if isinstance(body, str) else " ".join(str(b.get("text") or "") for b in body if isinstance(b, dict)) if isinstance(body, list) else ""
+            name = self.others.pop(str(c.get("tool_use_id") or ""), None)
+            if name is not None and NO_SUCH_TOOL.search(text):
+                self.refused.append(name)
+
     def _assistant(self, msg):
         """A complete message: what the partial messages did not already show (a stream without them, the fake of the tests)."""
         content = msg.get("content") if isinstance(msg, dict) else None
@@ -313,6 +335,8 @@ class ClaudeStreamAdapter(Adapter):
             if c.get("type") == "tool_use":
                 tid = str(c.get("id") or "")
                 fn = _fn(c.get("name"))
+                if fn is None and tid:
+                    self.others[tid] = str(c.get("name") or "")[:80]
                 if fn is None or (tid and tid in self.seen):
                     continue
                 self.seen.add(tid)

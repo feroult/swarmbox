@@ -69,6 +69,12 @@ RUN_POLL = 0.1            # seconds between two looks of run() at its process, t
 KILL_GRACE = 2.0
 # the words of a brain out of quota (a usage, rate or credit limit), in the error of its goal: the brain breaker (service.py) counts them
 QUOTA_FAILURE = re.compile(r"usage limit|limit reached|rate.?limit|quota|credit balance|out of credits|\b429\b", re.I)
+# the sysop's tools (mcpserver.Server.tools) and the prefix the CLI gives them: the brain calls mcp__sysop__<name>, a bare name is refused
+MCP_PREFIX = "mcp__sysop__"
+SYSOP_TOOLS = ("box_state", "read_tab", "read_agent_activity", "read_file", "run", "input", "wait", "tab", "worktree", "say", "done",
+               "answer", "schedule", "trigger", "note", "notify", "ask")
+# a turn that ended without an accepted `done` (the reply never came, or every call failed): the goal is not done (error_fields: incomplete)
+INCOMPLETE = "the brain ended its turn without calling done"
 LOGIN_FAILURE = re.compile(r"Not logged in|Please run /login|Invalid API key|OAuth token has expired|authentication_error|Credit balance is too low")
 
 SYSTEM_PROMPT = """<role>
@@ -90,6 +96,8 @@ Call `box_state` only to refresh after mutations or with `section="system"` for 
 </world_model>
 
 <tools>
+Your tools, by the exact names you call them: {tool_names}. This prompt names them without the `{mcp_prefix}` prefix; always call the full
+name (`{mcp_prefix}schedule`, never `schedule`): a bare name is refused and does nothing.
 - Observe: `box_state` (workspace or system snapshot), `read_tab` (screen text with `[sel]`/`[bg]`/`[err]` markers), `read_agent_activity`
   (an agent tab's recent turns and changed files, from its session transcript), `read_file` (a log or a file of the box, read-only, secrets
   removed: rather than typing `cat` into a tab).
@@ -142,7 +150,7 @@ Call ONE tool at a time and wait for its result before the next call.
   wait on now. Never `say` for a read-only question or a quick step, never right before `done`, and never words that `done` will repeat.
   Write no free text between tool calls: the user sees only `say` and `done`, and the panel folds the rest away. `say` is free and does
   not count against your step budget.
-- Reply either directly as your final Markdown message or via `done`. Keep action confirmations to a line or two.
+- Reply with `done`, always: a turn that ends without it is shown to the user as not finished. Keep action confirmations to a line or two.
 - A question about how things are going ("how is it going?", "status?") gets a macro view: at most 4 short lines, done / doing / blocked /
   next, leaving out any that is empty. Name tabs and automations by their names, never by ids, no headings, no report; end with an offer of
   details. Diagnostics the user asked for may use a short list or a code block.
@@ -238,7 +246,8 @@ def system_prompt(source, max_steps, max_seconds, autonomy="full-auto"):
     else:
         bnote = "No artificial step or time limit: work until the goal is complete; the user can stop you at any time."
     return (SYSTEM_PROMPT.replace("{budget_note}", bnote).replace("{max_steps}", str(max_steps)).replace("{max_seconds}", str(max_seconds))
-            .replace("{autonomy_note}", anote).replace("{source_note}", note).replace("{agents}", names))
+            .replace("{autonomy_note}", anote).replace("{source_note}", note).replace("{agents}", names)
+            .replace("{tool_names}", ", ".join("`" + MCP_PREFIX + t + "`" for t in SYSOP_TOOLS)).replace("{mcp_prefix}", MCP_PREFIX))
 
 
 def resolve_template(text):
@@ -647,6 +656,8 @@ def error_fields(error):
         return out
     if e.startswith("the time budget of"):
         return {"code": "brain_timeout"}
+    if e.startswith(INCOMPLETE):
+        return {"code": "incomplete"}
     if not e.startswith("the brain"):
         return {"code": ""}
     if OVERLOADED.search(e):
@@ -658,11 +669,12 @@ def error_fields(error):
 
 
 class Result:
-    def __init__(self, outcome, error="", summary="", exit_code=None, turns=None, cost=None, note="", session_id="", after_done=0):
+    def __init__(self, outcome, error="", summary="", exit_code=None, turns=None, cost=None, note="", session_id="", after_done=0, refused=()):
         self.outcome, self.error, self.summary, self.exit_code, self.turns, self.cost, self.note, self.session_id = (
             outcome, error, summary, exit_code, turns, cost, note, session_id or ""
         )
         self.after_done = after_done     # characters the brain wrote after `done` (dropped): for diagnosis
+        self.refused = list(refused)     # the sysop tools the CLI refused because the brain called them by their bare names (refused_tools)
 
     def as_dict(self):
         d = {"outcome": self.outcome, "error": self.error, "exit": self.exit_code, "turns": self.turns, "cost": self.cost}
@@ -976,10 +988,34 @@ def run(cfg, goal, source, goal_dir, argv, env_extra, stop_check, tick, deadline
         return Result("failed", "the brain %s%s" % (exit_words(code), (": " + why) if why else "; it left no message (brain.err in the folder of the goal may say more)"), "", code, turns, cost, session_id=sid)
     if ev.get("is_error"):
         return Result("failed", "the brain reported an error: %s" % str(ev.get("result") or "")[:300], "", code, turns, cost, session_id=sid)
-    return Result("done", "", assistant_text or str(ev.get("result") or ""), code, turns, cost, note="the brain ended without calling done", session_id=sid)
+    return incomplete(assistant_text or str(ev.get("result") or ""), code, turns, cost, sid, adapter)
 
 
 # ---- the resident brain (docs/sysop-resident-brain-design.md): one process across goals, one user message per goal
+
+def refused_tools(adapter):
+    """The sysop tools of a turn the CLI refused as unknown: the brain called them by their bare names (`schedule`, not mcp__sysop__schedule)."""
+    return [n for n in dict.fromkeys(getattr(adapter, "refused", ())) if n in SYSOP_TOOLS]
+
+
+def incomplete(text, code, turns, cost, sid, adapter):
+    """A turn that ended without an accepted `done`: the goal failed as incomplete (error_code incomplete), its last words kept as the reply.
+    A brain read as plain text (BRAIN_FORMAT text: a template of another CLI) may reply by printing it: its goal is done, with a note."""
+    if not isinstance(adapter, eventsmod.ClaudeStreamAdapter):
+        return Result("done", "", text, code, turns, cost, note="the brain ended without calling done", session_id=sid)
+    why = INCOMPLETE
+    bare = refused_tools(adapter)
+    if bare:
+        why += " (it called %s by the bare name%s, which the CLI refused)" % (", ".join(bare), "" if len(bare) == 1 else "s")
+    return Result("failed", why, text, code, turns, cost, session_id=sid, refused=bare)
+
+
+def retry_note(names):
+    """The host's note of the one retry of a goal whose calls to `names` the CLI refused for their bare names (service.py)."""
+    return ("[note from the host: your calls to %s failed with \"No such tool available\" and did nothing, because you called them by their "
+            "bare names. Call tools by their full names: %s<name> (here %s). Your other calls of this goal stand. Finish the goal now, and "
+            "end with %sdone.]" % (", ".join(names), MCP_PREFIX, ", ".join(MCP_PREFIX + n for n in names), MCP_PREFIX))
+
 
 def is_resident(text):
     """True when the brain of a setting stays alive across goals: its words read user messages as stream-json from standard input
@@ -1353,8 +1389,7 @@ class Runtime:
         if unexpected:      # error_during_execution is a stop only when the sysop interrupted the turn
             why = str(ev.get("result") or "")[:300] or _tail(turn.err_path) or str(ev.get("subtype") or "")
             return Result("failed", "the brain reported an error: %s" % why, "", code, turns, cost, session_id=sid)
-        return Result("done", "", assistant_text or str(ev.get("result") or ""), code, turns, cost, note="the brain ended without calling done",
-                      session_id=sid)
+        return incomplete(assistant_text or str(ev.get("result") or ""), code, turns, cost, sid, turn.adapter)
 
     def _detach(self, turn, events, on_event):
         with self.lock:

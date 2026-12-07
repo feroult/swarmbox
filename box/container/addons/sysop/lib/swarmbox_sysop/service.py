@@ -80,7 +80,9 @@ INTERNAL = "internal error of the sysop (the details are in serve.log)"
 # English sentence for the CLI. A failure with no code here (the brain's own, a goal with no text) has error_code "".
 ERROR_CODES = ("lost", "queue_full", "service_stopped", "disk_full", "internal", "brain_paused_login", "brain_paused_quota",
                # the brain's own failures (brain.error_fields), with error_until when its quota comes back
-               "brain_login", "brain_quota", "brain_overloaded", "brain_timeout", "brain_exit", "brain_error")
+               "brain_login", "brain_quota", "brain_overloaded", "brain_timeout", "brain_exit", "brain_error",
+               # a turn that ended without an accepted `done` (brain.INCOMPLETE): it did not finish, whatever it wrote
+               "incomplete")
 # the brain breaker: after this many goals in a row fail with one brain error class (brain.error_class: not logged in, out of quota), the
 # automations pause, as every run would fail the same way; the next goal that succeeds resumes them
 BRAIN_TRIP = 3
@@ -1110,16 +1112,35 @@ class Service:
                 heard = "\n\n".join(parts) + "\n\nThe goal now (" + goal.source + "):\n" + goal.text
             else:
                 heard = goal.text
+
+            def think(text):
+                if resident:
+                    on_start(sl.runtime.proc.pid)
+                    return sl.runtime.run_goal(eff_cfg, text, gdir, stop_check, lambda: self.refresh(goal, slot=sl), deadline, events, opts,
+                                               clock=self.clock, log=self.log)
+                return brain.run(eff_cfg, text, goal.source, gdir, argv, env, stop_check, lambda: self.refresh(goal, slot=sl), deadline,
+                                 clock=self.clock, on_start=on_start, opts=opts, home=home, events=events, sandbox=self.sandbox() != "off",
+                                 log=self.log, **kw)
             if resident and start_error:
                 res = brain.Result("failed", start_error)
-            elif resident:
-                on_start(sl.runtime.proc.pid)
-                res = sl.runtime.run_goal(eff_cfg, heard, gdir, stop_check, lambda: self.refresh(goal, slot=sl), deadline, events, opts,
-                                          clock=self.clock, log=self.log)
             else:
-                res = brain.run(eff_cfg, heard, goal.source, gdir, argv, env, stop_check, lambda: self.refresh(goal, slot=sl), deadline,
-                                clock=self.clock, on_start=on_start, opts=opts, home=home, events=events, sandbox=self.sandbox() != "off",
-                                log=self.log, **kw)
+                res = think(heard)
+                if (resident and res.refused and res.outcome == "failed" and brain.error_fields(res.error)["code"] == "incomplete"
+                        and not sl.stop_current and sl.runtime.alive()):
+                    # the CLI refused a call the brain made by a bare name, before any server saw it: that call did nothing, so
+                    # the brain gets the goal once more, in its session and on the same server, with the full names (a one-shot brain does
+                    # not: the server of the goal takes one connection)
+                    first = os.path.join(gdir, "stream.jsonl")
+                    if os.path.exists(first):
+                        os.replace(first, os.path.join(gdir, "stream.1.jsonl"))      # the refused attempt stays on disk, beside the retry's
+                    goal.brain["retried"] = res.refused
+                    aud.append("retry", session=sid, refused=res.refused)
+                    self.log("goal %s: the brain called %s by bare names: retried once with the full names" % (goal.id, ", ".join(res.refused)))
+                    before = res
+                    res = think(brain.retry_note(before.refused))
+                    res.refused = list(dict.fromkeys(before.refused + res.refused))
+                    if isinstance(before.cost, (int, float)):
+                        res.cost = round(before.cost + (res.cost or 0), 6)      # the goal's cost: both turns
             if res.session_id:
                 history.save_session_id(self.paths, res.session_id, session=sid)
             elif resuming and res.outcome == "failed" and re.search(r"session|resume|conversation", res.error or "", re.I):
@@ -1152,6 +1173,8 @@ class Service:
         if isinstance(done, dict) and done.get("quiet") is True and not goal.quiet and res.outcome == "done":
             goal.brain["quiet_cleared"] = loud_because(done, calls) or [goal.source]     # diagnosis: the brain asked quiet, the host said no
         goal.brain.update({"exit": res.exit_code, "turns": res.turns, "cost": res.cost})
+        if getattr(res, "refused", None):
+            goal.brain["refused_tools"] = res.refused       # the sysop tools the CLI refused for their bare names (the steps say them)
         if getattr(res, "after_done", 0):
             goal.brain["after_done"] = res.after_done      # characters written after `done` and dropped (diagnosis)
         if res.session_id:
