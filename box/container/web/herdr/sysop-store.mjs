@@ -455,6 +455,15 @@ function buildGoalTurn(gdir, gid, goal, isCurrent) {
       });
     }
   }
+  // a turn that did not finish (error_code incomplete): the calls the CLI refused before any server saw them (a sysop tool called by its
+  // bare name, goal.brain.refused_tools) are failed steps too, so its steps show why (G74); they did nothing, at the turn's start
+  const incomplete = goal.state === 'failed' && goal.error_code === 'incomplete';
+  const refused = incomplete && goal.brain && Array.isArray(goal.brain.refused_tools) ? goal.brain.refused_tools : [];
+  for (const name of refused.slice(0, 10).reverse()) {
+    const fn = oneLine(name, 30);
+    if (fn) actions.unshift({ ts: (Number(goal.started) || 0) * 1000, ok: false, outcome: 'failed', summary: 'No such tool available',
+      code: 'tool_unknown', fields: {}, fn, tab: '', label: fn, act: { fn, args: {} } });
+  }
   const sayTexts = [];
   for (const s of says) {
     const txt = s && s.text ? String(s.text).trim() : '';
@@ -561,7 +570,8 @@ function buildGoalTurn(gdir, gid, goal, isCurrent) {
     asides,
     reply,
     // the code of the failure the reply says (goal.error), which the panel translates: lost, queue_full, service_stopped, disk_full, internal
-    ...(replyIsError ? errorFields(goal) : { error_code: '' }),
+    // a turn that did not finish keeps its code beside its last words, so the panel never draws it as Done (G74)
+    ...(replyIsError ? errorFields(goal) : { error_code: incomplete ? 'incomplete' : '' }),
     // the sysop's own sentence of a failure (goal.error), for the steps' disclosure where the reply says it in the box language
     ...(replyIsError ? { error_raw: String(goal.error).slice(0, 2000) } : {}),
     // who ended a stopped goal: the user (Stop, Esc, the × of a queued goal), or the service going down with it
