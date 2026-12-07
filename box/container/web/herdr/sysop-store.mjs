@@ -97,7 +97,8 @@ export function callAct(call) {
   }
   // notify and ask carry their words in `text` and `question`; the note's own text is not shown
   if (fn === 'ask') args.text = oneLine(a.question, ACT_ARGS.text);
-  if (fn === 'note') delete args.text;
+  // the note's own text is not shown, nor an answer's: an answer to a message the user wrote during a run is that message's own reply
+  if (fn === 'note' || fn === 'answer') delete args.text;
   if (a.worktree === true) args.worktree = true;
   if (!args.text) delete args.text;
   return { fn, args };
@@ -133,6 +134,7 @@ function formatCallStep(call) {
   if (fn === 'schedule' || fn === 'trigger' || fn === 'note') return `${fn} ${a.action || ''}${a.name || a.id ? ` ${a.name || a.id}` : ''}`.trim();
   if (fn === 'notify') return a.text ? `notified you: ${a.text}` : 'notified you';
   if (fn === 'ask') return a.text ? `asked you: ${a.text}` : 'asked you';
+  if (fn === 'answer') return 'answered your message';
   return fn || 'step';
 }
 

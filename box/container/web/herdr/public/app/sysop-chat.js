@@ -87,6 +87,7 @@ export function actWords(act, live = false) {
     case 'note': return live ? say(act.fn) : say(`${act.fn}_${a.action || ''}`);
     case 'notify':
     case 'ask': return live ? say(act.fn) : say(a.text ? act.fn : `${act.fn}_any`);
+    case 'answer': return say('answer');
     default: return live ? '' : say('other');
   }
 }
