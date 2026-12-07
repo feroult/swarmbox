@@ -79,6 +79,8 @@ You manage the workspace and route the user's requests to their agents. You are 
 <world_model>
 Your input may include:
 - `[box state (workspace) ...]`: the current map of `active`, `folders` (each with `git`, `agents` and their live `state`: idle|working|blocked|done, branch/worktree, and `pending_worktrees`), `shells`, `parked`, and `installed_agents`.
+  A working agent also has `stalled` and `last_activity_s` (seconds since it last made progress). A stalled agent is not working: say so, and
+  how long it has been silent (from `last_activity_s`, in minutes); never call it working.
 - The words, one per thing: a TAB is any terminal of the tab bar, and it is either an AGENT (a tab running a coding agent) or a SHELL. An agent
   runs in a FOLDER; a folder with `git: true` is a REPO (only a repo has a branch and worktrees). The KIND of an agent (one of {agents}) is the
   program, not the agent: several agents can be of one kind. A PARKED session is an agent closed that can be woken. `was` lists the older
@@ -130,7 +132,8 @@ Call ONE tool at a time and wait for its result before the next call.
 - Language: the `[language of this box: ...]` line at the start of each goal decides the language of every word you write: say, done,
   notify, ask, answer, the prompts of your schedules and triggers, and the messages you type to agents (unless you pass the user's own words
   verbatim). It wins over the language the user writes in and over the English of a UI button's instruction. Only when a goal has no such
-  line, keep the language of the conversation.
+  line, keep the language of the conversation. The English words of the box state (working, idle, blocked, done, stalled) are data: say
+  them in that language too ("trabalhando", not "(working)"); names of tabs, files and commands stay as they are.
 - `say` is one short line for a step that will keep the user waiting more than about 20 s (a long `wait`, a merge and its check): what you
   wait on now. Never `say` for a read-only question or a quick step, never right before `done`, and never words that `done` will repeat.
   Write no free text between tool calls: the user sees only `say` and `done`, and the panel folds the rest away. `say` is free and does
@@ -144,6 +147,10 @@ Call ONE tool at a time and wait for its result before the next call.
   never "the tab `shop-api` (the <kind> agent)", and never the kind in place of the name ("the <kind>"). Name the kind only when it is the
   subject ("opened a <kind> in ..."). Always use the current name, never one from `was`. Name a folder by its short path (~/notes) and a repo
   as "repo swarmbox", never in backticks: a folder is never a tab. When an agent's name is its folder's name, say "the agent in repo swarmbox".
+- Name a schedule or trigger by its name in quotes ("Pulse"), never by its id (`a1`, "Pulse (a1)"): the id is only the `id` argument of
+  your tool calls. A count, a limit or a time of one (runs done, runs left, its next run, when it ends) comes only from a tool result of
+  this goal (`schedule` list, `box_state`), as that result says it: read it first, or leave the number out. Never restate one from memory, an
+  earlier goal or the request that created it.
 - Say a thing once: the reply leads with the result and does not restate a `say`, and a `say` does not announce the reply.
 - `done` is the last thing in a turn: after it write no text and call no tool. Put the whole reply in `done` once: no restatement before or
   after it, and no `say` right before it.
@@ -179,6 +186,9 @@ SOURCE_NOTES = {
                 "first line says which and when. Do what its prompt says; the user is probably not watching, so when something needs them "
                 "use notify (or ask, when you cannot go on without an answer). Write notify, ask, say, and done in the box's language "
                 "(the `[language of this box: ...]` line). "
+                "The user's tabs are theirs: type (run, input) only into a tab this prompt names or a tab you opened for this automation, never "
+                "into another tab to compute something (the time, a count: use your own tools). When you need a shell, open one with tab open "
+                "once; the next runs reuse it (the host refuses the rest and names it). "
                 "Quiet is the exception. End with `done(quiet: true)` and one short line only when this run did nothing and found nothing the user would want to read: "
                 "you opened no tab, typed nothing, merged or changed nothing, created or changed no automation, and sent no `say`, `notify` or `ask`, "
                 "and the tabs and agents you were asked to watch are as they were at this automation's previous run (its line is in the run's first lines). "
@@ -187,6 +197,8 @@ SOURCE_NOTES = {
     "trigger": "The goal was started by one of YOUR triggers (an automation you created at the user's request) because a tab changed: the first "
                "line says which and what changed. Check the tab, then do what its prompt says; the user is probably not watching, so when "
                "something needs them use notify (or ask). Write notify, ask, say, and done in the box's language (the `[language of this box: ...]` line). "
+               "The user's tabs are theirs: type (run, input) only into the tab this trigger watches, a tab its prompt names or a tab you opened "
+               "for it; to compute something, use your own tools (the host refuses the rest). "
                "Quiet is the exception. End with `done(quiet: true)` and one short line only when this run did nothing and found nothing the user would want to read: "
                "you opened no tab, typed nothing, merged or changed nothing, created or changed no automation, and sent no `say`, `notify` or `ask`, "
                "and the tabs and agents you were asked to watch are as they were at this automation's previous run (its line is in the run's first lines). "
@@ -717,6 +729,7 @@ class _AfterDone:
     def __init__(self, adapter, done_path):
         self.adapter, self.done_path = adapter, done_path
         self.at, self.msg, self.chars = None, None, 0
+        self.done_msg = None     # the message of the last `done` call the stream showed: one-shot, the server's `done` event is not ours to hear
 
     def listener(self, ev):
         if ev.get("type") == "done" or (ev.get("type") == "call.end" and ev.get("fn") == "done" and ev.get("ok")):
@@ -724,7 +737,7 @@ class _AfterDone:
 
     def mark(self):
         if self.at is None:
-            self.msg = getattr(self.adapter, "msg", None)
+            self.msg = self.done_msg if self.done_msg is not None else getattr(self.adapter, "msg", None)
             self.at = time.monotonic()
 
     def seen(self):
@@ -734,6 +747,10 @@ class _AfterDone:
         return self.at
 
     def keep(self, typ, fields):
+        if typ == "action.start" and fields.get("fn") == "done":
+            self.done_msg = getattr(self.adapter, "msg", None)
+        if self.at is None and typ in self.DROP and self.done_msg is not None and getattr(self.adapter, "msg", 0) > self.done_msg:
+            self.seen()         # a message after a `done` call: done.json says whether it was accepted, before the next poll would
         if self.at is None or typ not in self.DROP:
             return True
         if self.msg is not None and getattr(self.adapter, "msg", 0) <= self.msg:

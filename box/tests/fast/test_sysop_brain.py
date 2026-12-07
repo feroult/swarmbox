@@ -18,6 +18,8 @@ import sysop_support as ss  # noqa: E402
 
 from swarmbox_sysop import brain, config, ipc, mcpserver, paths  # noqa: E402
 
+PRODUCT_GRACE = brain.GRACE_AFTER_DONE
+
 # the preset run once per goal (brain.run): what a template without --input-format stream-json gets
 ONE_SHOT = brain.resolve_template("claude").replace(" --input-format stream-json", "")
 
@@ -190,6 +192,8 @@ class Template(unittest.TestCase):
             "a question about the box is answered, not forwarded": ("Question about box state", "never type it into an agent"),
             "a tab is named by its name": ("Name tabs ONLY by their canonical `name` in backticks", "never by id (`t3`, `@3`) or numbered label",
                                            "never the kind in place of the name", "never one from `was`", "a folder is never a tab"),
+            "an automation is named, and its counts come from this goal's tool results (G45)": (
+                "never by its id (`a1`, \"Pulse (a1)\")", "comes only from a tool result of this goal", "Never restate one from memory"),
             "the reply is concise and in the box's language": ("decides the language of every word you write",
                                                                 "the reply leads with the result and does not restate a `say`"),
             "say is only for a long wait, and done does not repeat it": ("more than about 20 s", "never right before `done`",
@@ -398,6 +402,18 @@ class RunBrain(unittest.TestCase):
         self.assertEqual(r.outcome, "failed")
         self.assertIn("status 3", r.error)
         self.assertIn("boom", r.error)
+
+    def test_the_one_shot_loop_ends_within_half_a_second_of_done_and_drops_what_follows(self):
+        self.script([{"tool": "done", "args": {"summary": "ok"}}, {"text": "To sum up: all is ok"}, {"sleep": 30}])
+        with mock.patch.object(brain, "GRACE_AFTER_DONE", PRODUCT_GRACE):
+            r = self.go()
+            ended = time.time()
+        done_t = ipc.read_json(os.path.join(self.gdir, "done.json"))["t"]
+        self.assertEqual((r.outcome, r.summary), ("done", "ok"))
+        self.assertLess(ended - done_t, 0.5, "interrupted right after done, not when the brain ends by itself")
+        self.assertEqual(r.after_done, len("To sum up: all is ok "), "what follows done is dropped and counted")
+        with open(os.path.join(self.gdir, "events.jsonl")) as f:
+            self.assertNotIn("To sum up", f.read(), "the text after done never reaches the page")
 
     def test_max_turns_without_done(self):
         r = self.go(mode="maxturns")
@@ -650,6 +666,11 @@ class SysopV2SessionAndStreaming(unittest.TestCase):
             self.assertIn(phrase, p)
         self.assertNotIn("structured Markdown (bullets, code blocks) when reporting box status", p)
 
+
+    def test_the_brain_knows_a_stalled_agent_is_not_working(self):
+        p = " ".join(brain.system_prompt("web", 10, 60).split())
+        for phrase in ("`stalled`", "`last_activity_s`", "A stalled agent is not working: say so, and how long it has been silent"):
+            self.assertIn(phrase, p)
 
 if __name__ == "__main__":
     unittest.main()

@@ -382,6 +382,19 @@ try {
   assert.equal(delSh.status, 200);
   assert.equal(readPins().filter((p) => p.cwd === proj2).length, 0);
 
+  // 9a. A tab opened with a name (the sysop's `tab open worker1`) keeps that name as its pin's title, not its folder's: one name for
+  //     the tab on its card, in box_state and in the sysop's replies
+  const named = await api('POST', '/api/tabs', { preset: 'shell', cwd: proj2 });
+  const tNamed = named.data.terminal.address;
+  hc.terminals.get(tNamed).name = 'worker1';
+  hc.terminals.get(tNamed).foreground = { name: 'agy', cwd: proj2 };
+  hc.emit('snapshot');
+  await new Promise((r) => setImmediate(r));
+  const namedPin = readPins().find((p) => p.cwd === proj2);
+  assert.equal(namedPin.title, 'worker1');
+  assert.equal(hc.terminals.get(tNamed).labels['swarmbox.title'], 'worker1');
+  await api('DELETE', `/api/tabs/${tNamed}`);
+
   // 9b. persist: false opts an agent tab out of auto-pinning
   const np = await api('POST', '/api/tabs', { preset: 'agent', agent: 'claude', cwd: proj2, persist: false });
   assert.equal(np.status, 201);

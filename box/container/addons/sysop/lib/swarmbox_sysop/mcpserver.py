@@ -49,9 +49,10 @@ MAX_SAY = 800
 SUMMARY_MAX = 200      # the start of a call's result the panel shows under its step (the same live and after the goal: it never rewrites)
 DONE_MAX = 8000        # rich Markdown reply or structured multi-tab summary; longer is refused once to summarize cleanly
 MAX_LINES = 500
-# the sources a person types or speaks in (service.py steers by them). Only a goal of one of them may change the user's view (tab focus):
-# a schedule, a trigger or a script never moves it.
+# the sources a person types or speaks in (service.py steers by them). Only a goal a person typed may change the user's view (tab focus):
+# a schedule, a trigger, a script or another agent never moves it.
 INTERACTIVE = ("web", "panel", "cockpit", "voice", "ui", "agent")
+MAY_FOCUS = tuple(s for s in INTERACTIVE if s != "agent")
 FREE = ("say", "done", "answer")    # free calls: no step of the budget
 QUIET_SUMMARY = 160    # a quiet run ends with one short line: a longer or multi-line summary is news
 
@@ -150,7 +151,16 @@ def human_size(n):
 
 
 class ToolError(Exception):
-    """The tool failed: the text goes back to the model as an isError result."""
+    """The tool failed: the text goes back to the model as an isError result. `code` and `fields` (an AutomationError's) go with the step
+    to the Studio and the app, which word the failure in the box language from them; the English text stays the brain's."""
+
+    def __init__(self, message, code=None, fields=None):
+        super().__init__(message)
+        self.code, self.fields = code, dict(fields or {})
+
+    @classmethod
+    def automation(cls, e, message):
+        return cls(message, code=getattr(e, "code", None), fields=getattr(e, "fields", None))
 
 
 class Context:
@@ -159,6 +169,7 @@ class Context:
     def __init__(self, d):
         self.goal = str(d.get("goal") or "manual")
         self.source = str(d.get("source") or "unknown")
+        self.automation = str(d.get("automation") or "")      # the schedule or trigger whose run this goal is (service.py), else ""
         self.session = str(d.get("session") or "default")
         self.scope = str(d.get("scope") or "all")
         self.goal_dir = d["goal_dir"]
@@ -214,6 +225,23 @@ def _screen_text(tab, label, scr, nonce):
 
 _GENERIC_SHELL = re.compile(r"shell(?:-\d+)?", re.I)
 _SHELL_CMDS = ("bash", "sh", "zsh", "dash", "fish", "-bash", "-sh", "-zsh")
+
+
+def tab_names(t):
+    """The names a prompt may call a tab by: its id, its label (without the "N:" of its index), its name unless a generic shell-N, its title
+    and the titles it had before. Not its folder or its program: "check the tests in swarmbox" names a folder, not the user's shell there."""
+    out = [t.get("tab"), re.sub(r"^\d+:", "", str(t.get("label") or "")), t.get("title")]
+    raw = str(t.get("name") or "").strip()
+    if raw and not _GENERIC_SHELL.fullmatch(raw):
+        out.append(raw)
+    out += [p for p in (t.get("past_titles") or []) if isinstance(p, str)]
+    return [n for n in dict.fromkeys(str(x or "").strip() for x in out) if len(n) >= 2 and not _GENERIC_SHELL.fullmatch(n)]
+
+
+def named_in(prompt, t):
+    """True when the automation's prompt names the tab t as a whole word ("check alpha", "the tab @3"), case ignored."""
+    text = str(prompt or "")
+    return any(re.search(r"(?<![\w-])%s(?![\w-])" % re.escape(n), text, re.I) for n in tab_names(t))
 
 
 def display_name(t):
@@ -336,7 +364,7 @@ class Server:
                           "cron": ("string", "five-field cron line"), "every": ("string", "an interval: 90s, 10m, 2h, 1d"),
                           "at": ("string", "once: 14:10, 2026-11-27 14:10 or in 20m"), "expires": ("string", "when it ends by itself: 1h, 7d (default 7d)"),
                           "max_runs": ("integer", "how many runs at most (0: until it expires)"), "id": ("string", "for cancel, pause, resume: the automation id"),
-                          "name": ("string", "for create: a short name for the user, 2 to 4 words in the box language (default: the prompt's first words)")}),
+                          "name": ("string", "for create: always give one: a short title for the user, 2 to 4 words in the box language, saying what it watches (\"Test loop\", \"CI watch\"), never the prompt's first words (without it: \"Schedule every 1 min\")")}),
             "trigger": (self.t_trigger, "Run a goal of yours when a tab changes, watched by the host: when the tab becomes blocked, idle, working or done "
                                         "(the state it reports), when a text (regex) appears on its screen, or when the tab goes away. It fires on the change, at "
                                         "most once per cooldown (default 5m). action create: tab, when, prompt (text for when=text), cooldown, expires (default 1d), "
@@ -346,7 +374,7 @@ class Server:
                          "prompt": ("string", "for create: the goal to run when it fires"), "cooldown": ("string", "least time between two runs (default 5m)"),
                          "expires": ("string", "when it ends by itself (default 1d, at most 30d)"), "max_runs": ("integer", "how many runs at most (0: no limit)"),
                          "id": ("string", "for cancel, pause, resume: the automation id"),
-                         "name": ("string", "for create: a short name for the user, 2 to 4 words in the box language (default: the prompt's first words)")}),
+                         "name": ("string", "for create: always give one: a short title for the user, 2 to 4 words in the box language, saying what it watches (\"Test loop\", \"CI watch\"), never the prompt's first words (without it: \"Schedule every 1 min\")")}),
             "notify": (self.t_notify, "Send the user a notification that reaches them even when they are not looking at the panel (the Web Studio's toast and the "
                                       "browser's notification). For news worth an interruption: something finished, failed, or needs them.",
                        {"text": ("string!", "the message, one or two short sentences in the language of the box"), "level": ("string", "info (default) | warn | urgent")}),
@@ -550,10 +578,59 @@ class Server:
         text = self.arg(args, textname, "string", True)
         cwd = self.arg(args, "cwd", "string") if kind == "run" else None
         tab = self.resolve(self.arg(args, "tab", "string"))
+        self.timer_may_type(tab, kind)
         if cwd:
             text = self.in_folder(tab, cwd, text)
         with self._tab_write_lock(tab["tab"]):
             return self._act_locked(kind, args, textname, text, tab)
+
+    # ---- a timer run types only where it was told to (G26): the user's tabs are theirs
+    def automation_record(self):
+        """The schedule or trigger this goal is a run of, from automations.json, or None."""
+        if not self.ctx.automation:
+            return None
+        try:
+            return automod.find(automod.load(self.paths), self.ctx.automation)
+        except (automod.AutomationError, OSError, ValueError):
+            return None
+
+    def timer_may_type(self, tab, kind):
+        """A schedule or trigger run sends run/input only into a tab its prompt names, the tab a trigger watches, or a tab the sysop opened
+        for this automation (by an earlier run too). Anything else is the user's: refused before anything is typed, with what to do instead."""
+        if not self.automated():
+            return
+        x = self.automation_record()
+        if x is not None:
+            if tab["tab"] in (x.get("tabs") or []) or (x.get("kind") == "trigger" and tab["tab"] == x.get("tab")) or named_in(x.get("prompt"), tab):
+                return
+        mine = self.automation_tabs(x)
+        self.audit.append("decision", decision="refused", why="not_your_tab", kind=kind, tab=tab["tab"])
+        raise ToolError("error: not_your_tab: this is a %s run, and %s (%s) is the user's tab: its prompt does not name it and you did not open "
+                        "it for this automation. Nothing was typed. %s" % (
+                            self.ctx.source, display_name(tab), tab["tab"],
+                            ("Use your tab for it: %s." % ", ".join("%s (%s)" % (display_name(t), t["tab"]) for t in mine)) if mine else
+                            "To compute something, use your own tools (read_tab, box_state, read_file), or open a shell for this automation "
+                            "with tab open (it opens in the background and the next runs reuse it)."))
+
+    def automation_tabs(self, x):
+        """The tabs the sysop opened for the automation x that are still open."""
+        ids = (x or {}).get("tabs") or []
+        if not ids:
+            return []
+        try:
+            return [t for t in self.tabs.list_tabs() if t.get("tab") in ids]
+        except tabsclient.TabsError:
+            return []
+
+    def remember_tab(self, tid):
+        """A tab opened by a timer run belongs to its automation: the next runs may type into it, and reuse it."""
+        def add(d):
+            x = automod.find(d, self.ctx.automation)
+            x["tabs"] = ([t for t in (x.get("tabs") or []) if t != tid] + [tid])[-4:]
+        try:
+            automod.update(self.paths, add)
+        except (automod.AutomationError, OSError, ValueError) as e:
+            self.audit.append("automation", action="tab_not_recorded", id=self.ctx.automation, tab=tid, why=str(e))
 
     @staticmethod
     def in_folder(tab, cwd, command):
@@ -665,7 +742,7 @@ class Server:
             raise ToolError("error: bad arguments: action must be open, focus, rename, close, or wake")
 
         if action == "focus":
-            if self.ctx.source not in INTERACTIVE:
+            if self.ctx.source not in MAY_FOCUS:
                 raise ToolError("error: focus_refused: only the user changes the tab they look at, and this goal was not typed by the user "
                                 "(source %s). Open or use the tab without focusing it, and name it in your reply." % self.ctx.source)
             tab = self.resolve(self.arg(args, "tab", "string", True))
@@ -719,6 +796,12 @@ class Server:
             cwd = self._resolve_repo_cwd(repo)
         agent = self.arg(args, "agent", "string") or "shell"
         worktree = bool(self.arg(args, "worktree", "boolean"))
+        if self.automated() and self.ctx.automation:
+            same = [t for t in self.automation_tabs(self.automation_record()) if policy.kind_of(t) == ("shell" if agent == "shell" else "agent")]
+            if same:
+                t = same[-1]
+                raise ToolError("error: tab_exists: an earlier run of this automation opened %s (%s): use it, one tab serves every run. "
+                                "Nothing was opened." % (display_name(t), t["tab"]))
         what = "open tab %s (%s%s%s)" % (name or agent, agent, ", in " + cwd if cwd else "", ", new worktree" if worktree else "")
         verdict = policy.Verdict(level="low", block=False, reasons=["opens a new tab running " + agent])
         route = self.policy.route(verdict)
@@ -728,6 +811,8 @@ class Server:
             res = self.tabs_call(self.tabs.open_tab, name=name, cwd=cwd, agent=agent, worktree=True)
         else:
             res = self.tabs_call(self.tabs.open_tab, name=name, cwd=cwd, agent=agent)
+        if self.automated() and self.ctx.automation and res.get("tab"):
+            self.remember_tab(str(res["tab"]))
         extra = ""
         if isinstance(res.get("worktree"), dict) and res["worktree"].get("branch"):
             extra = ", worktree=" + str(res["worktree"]["branch"])
@@ -900,9 +985,9 @@ class Server:
         if action in ("cancel", "pause", "resume"):
             aid = self.arg(args, "id", "string", True)
             try:
-                x = automod.update(self.paths, lambda d: automod.set_state(d, aid, action, now, who="the sysop (goal %s)" % self.ctx.goal))
+                x = automod.change(self.paths, aid, action, now, who="the sysop (goal %s)" % self.ctx.goal)
             except automod.AutomationError as e:
-                raise ToolError("error: %s" % e)
+                raise ToolError.automation(e, "error: %s" % e)
             self.audit.append("automation", action=action, id=aid)
             return "ok: " + automod.describe(x)
         if action != "create":
@@ -925,8 +1010,9 @@ class Server:
         name = automod.clean_name(args.get("name")) if isinstance(args, dict) else ""
         self.auto_refused = (kind, reason)
         try:
+            coded = {"code": e.code, "fields": e.fields} if getattr(e, "code", None) else {}      # the Events row words it from these
             append_system_event(os.path.join(self.paths.state, "system_events.jsonl"), "automation", clock=self.clock, phase="refused",
-                                of=kind, why=reason, goal=self.ctx.goal, source=self.ctx.source, **({"auto": name} if name else {}))
+                                of=kind, why=reason, goal=self.ctx.goal, source=self.ctx.source, **({"auto": name} if name else {}), **coded)
         except Exception as x:       # a record: never the reason a tool call fails
             self.log("cannot record the refused %s: %r" % (kind, x))
         self.audit.append("automation", action="refused", kind=kind, why=reason)
@@ -947,7 +1033,7 @@ class Server:
         try:
             preview = make({"seq": 0, "items": []})          # the request is checked before anything waits for the user
         except automod.AutomationError as e:
-            raise ToolError("error: %s\nNothing was created: say so in your reply." % e)
+            raise ToolError.automation(e, "error: %s\nNothing was created: say so in your reply." % e)
         text = "create %s: %s" % (kind, automod.describe(preview).split("] ", 1)[1])
         v = policy.Verdict("medium", ["a %s runs goals of the sysop later, without you" % kind])
         if self.automated():
@@ -960,7 +1046,7 @@ class Server:
         try:
             x = automod.update(self.paths, make)
         except automod.AutomationError as e:
-            raise ToolError("error: %s" % e)
+            raise ToolError.automation(e, "error: %s" % e)
         self.audit.append("automation", action="create", id=x["id"], kind=kind, item=x)
         return "ok, created: " + automod.describe(x)
 
@@ -1166,6 +1252,7 @@ class Server:
         self.last_verdict = None
         self.call_outcome = None
         free = name in FREE
+        coded = {}          # the code and fields of a refusal the Studio words in the box language (ToolError.code)
         try:
             if name in ("run", "input"):
                 self.audit.require("call", tool=name, args=args)      # what types is never typed without its record
@@ -1187,6 +1274,7 @@ class Server:
                 self.effects.append(effect(name, args))
         except ToolError as e:
             text, err = str(e), True
+            coded = {"code": e.code, "fields": e.fields} if e.code else {}
         except auditmod.AuditError as e:
             self.log("audit: %s" % e)
             text, err = "error: nothing was typed: %s. The disk of the box may be full: tell the user with say and call done." % e, True
@@ -1206,11 +1294,11 @@ class Server:
             text = text[:keep // 4] + note + text[len(text) - (keep - keep // 4):]
         self.audit.append("result", tool=name, is_error=err, text=text)
         outcome = "failed" if err else (self.call_outcome or "ok")      # ok | failed | timeout: what the panel marks the step with
-        self.emit("call.end", id=self.call_id, fn=name, ok=not err, outcome=outcome, summary=text[:SUMMARY_MAX])
+        self.emit("call.end", id=self.call_id, fn=name, ok=not err, outcome=outcome, summary=text[:SUMMARY_MAX], **coded)
         try:
             ipc.append_jsonl(os.path.join(self.ctx.goal_dir, "calls.jsonl"),
                              {"t": self.clock(), "tool": name, "args": self._small(args), "verdict": verdict, "is_error": err,
-                              "outcome": outcome, "summary": text[:SUMMARY_MAX]})
+                              "outcome": outcome, "summary": text[:SUMMARY_MAX], **coded})
         except OSError as e:
             self.log("cannot write calls.jsonl: %s" % e)
         return text, err

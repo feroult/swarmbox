@@ -1,6 +1,8 @@
 // The Sysop panel's Now view (G13): what runs, without asking the chat, in the manner of a CI status page.
 // - One row per schedule or trigger: its name, when it runs in words, its last run (run N · when · what it found) and its next run.
 //   The row opens to its last 10 runs and its prompt; Pause (or Resume) and Cancel are always shown, never on hover only.
+// - Cancel is undone, not confirmed (G44): an undo toast for 8 s at the foot of the view (focus on its Undo, Esc closes it), and the
+//   row stays 10 s, dim, with Undo in place of its actions. The server restores a cancel for 10 minutes (Events keeps an Undo as long).
 // - One row per agent that works, is stuck, needs you, failed or is done, with how long ago it last reported; the ones that need you
 //   come first. An idle agent and a shell have no row.
 // Built from the sysop snapshot (automations with their history, sysop-store.mjs readAutomations) and the tabs (state.terminals, the
@@ -14,6 +16,9 @@ import { showTermToast } from './ui-chrome.js';
 import { t, locale, errorText } from './i18n.js';
 
 const RUNS_SHOWN = 10;
+const UNDO_TOAST_MS = 8000;     // the undo toast after a Cancel
+const CANCELLED_ROW_MS = 10000; // the cancelled row stays this long, dim, with Undo
+export const RESTORE_MS = 600000; // the server restores a cancel this long (automations.RESTORE_FOR)
 // the agents' order: the ones that need you first
 const AGENT_RANK = { blocked: 0, error: 1, stuck: 2, working: 3, done: 4 };
 const open = new Set();     // the automations whose rows are open, by id: kept across redraws
@@ -22,7 +27,10 @@ let lastKey = '';
 // cadence(a) -> when an automation runs, in words of the page's language: "every 2 min", "once at 14:10", "when api needs you"
 export function cadence(a) {
   if (a.kind === 'trigger') {
-    const tab = a.label || t('sysop.ev_tab');
+    // the tab by its name: a label of `hc` ("2:beta") or a tab id ("t3") reads as the tab's name today
+    const raw = String(a.label || a.tab || '');
+    const tm = (state.terminals || []).find((x) => x.address === raw || x.address === a.tab);
+    const tab = (tm ? tabDisplayName(tm) : raw.replace(/^\d+:/, '')) || t('sysop.ev_tab');
     const when = ['blocked', 'idle', 'working', 'done', 'stalled', 'text', 'gone'].includes(a.when) ? a.when : 'other';
     return t(`sysop.now_when_${when}`, { tab, text: a.text || '' });
   }
@@ -35,6 +43,20 @@ export function cadence(a) {
     return t('sysop.now_every_sec', { n: s });
   }
   return a.at ? t('sysop.now_once', { time: fmtClock(a.at) }) : '';
+}
+
+// autoWhy(code, runs) -> why an automation ended, paused or skipped a run, in the page's language (automations.why_code), or ''
+export function autoWhy(code, runs = 0) {
+  if (!code || !/^[a-z_]+$/.test(code)) return '';
+  if (code === 'max_runs') return t('sysop.auto_why_max_runs', { n: runs || 1 });
+  const key = `sysop.auto_why_${code}`;
+  const s = t(key);
+  return s === key ? '' : s;
+}
+
+// fmtDay(ms) -> a day in the page's language: "Dec 14", "14 de dez."
+export function fmtDay(ms) {
+  return ms ? new Date(ms).toLocaleDateString(locale(), { month: 'short', day: 'numeric' }) : '';
 }
 
 // runWord(r) -> what a run found, in a few words: its summary, else how it ended
@@ -65,12 +87,67 @@ function button(label, title, onClick, extra = '') {
   return b;
 }
 
-async function automationAction(id, action) {
-  const r = await fetch('/api/sysop/automation', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id, action }) });
-  const data = await r.json().catch(() => ({}));
-  if (!r.ok) showTermToast(errorText(data, t('sysop.ev_auto_not_changed')), 'error', 4000);
-  else showTermToast({ pause: t('sysop.ev_auto_paused_toast'), resume: t('sysop.ev_auto_resumed_toast'), cancel: t('sysop.ev_auto_cancelled_toast') }[action] || t('sysop.end_done'), 'ok', 1800);
+// automationAction(id, action, name): pause, resume, cancel or restore; a cancel answers with the undo toast, the rest with a short toast
+export async function automationAction(id, action, name = '') {
+  let r = null;
+  let data = {};
+  try {
+    r = await fetch('/api/sysop/automation', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id, action }) });
+    data = await r.json().catch(() => ({}));
+  } catch (_) { r = null; }
+  if (!r || !r.ok) { showTermToast(errorText(data, t('sysop.ev_auto_not_changed')), 'error', 4000); return false; }
+  if (action === 'cancel') showUndo(id, name);
+  else {
+    if (undo && undo.id === id) hideUndo();
+    showTermToast({ pause: t('sysop.ev_auto_paused_toast'), resume: t('sysop.ev_auto_resumed_toast'), restore: t('sysop.ev_auto_restored_toast') }[action] || t('sysop.end_done'), 'ok', 1800);
+  }
+  return true;
 }
+
+// ---- the undo toast: one at a time, kept across the view's redraws (renderMission draws before it), so its focus is never lost
+let undo = null;    // { id, name, el, timer }
+
+function hideUndo(refocus = false) {
+  if (!undo) return;
+  const { id, el, timer } = undo;
+  clearTimeout(timer);
+  const had = el.contains(document.activeElement);
+  el.remove();
+  undo = null;
+  if (had || refocus) {
+    const row = dom.sysopNowEl && dom.sysopNowEl.querySelector(`.sysop-now-row[data-auto="${id}"] button`);
+    if (row) row.focus({ preventScroll: true });
+  }
+}
+
+export function showUndo(id, name) {
+  const box = dom.sysopNowEl;
+  hideUndo();
+  if (!box) return;
+  const el = document.createElement('div');
+  el.className = 'sysop-undo';
+  el.setAttribute('role', 'status');
+  const msg = document.createElement('span');
+  msg.className = 'sysop-undo-text';
+  msg.textContent = t('sysop.now_cancelled_toast', { name: name || t('sysop.ev_auto_fallback') });
+  const b = button(t('sysop.now_undo'), t('sysop.now_undo_title'), () => { hideUndo(true); automationAction(id, 'restore'); }, 'sysop-undo-btn');
+  el.append(msg, b);
+  el.addEventListener('keydown', (e) => {
+    if (e.key !== 'Escape') return;
+    e.preventDefault();
+    e.stopPropagation();
+    hideUndo(true);
+  });
+  box.appendChild(el);
+  undo = { id, name, el, timer: setTimeout(() => hideUndo(), UNDO_TOAST_MS) };
+  b.focus({ preventScroll: true });
+}
+
+// cancelledRecently(a) -> an automation cancelled less than CANCELLED_ROW_MS ago: its row stays, dim, with Undo
+export function cancelledRecently(a, now = Date.now()) {
+  return Boolean(a && a.state === 'ended' && /^cancelled by /.test(a.why || '') && a.ended && now - a.ended < CANCELLED_ROW_MS);
+}
+let dimTimer = null;
 
 // the lines under an automation's name: when it runs · next; then its last run: run N · when · what it found (one line, whole when open)
 function autoMeta(a) {
@@ -78,7 +155,8 @@ function autoMeta(a) {
   const when = document.createElement('span');
   when.className = 'sysop-now-sub';
   when.textContent = [cadence(a), a.state === 'paused' ? t('sysop.now_paused') : '',
-    a.kind === 'schedule' && a.state === 'active' && a.next ? t('sysop.now_next', { time: fmtClock(a.next) }) : ''].filter(Boolean).join(' · ');
+    a.kind === 'schedule' && a.state === 'active' && a.next ? t('sysop.now_next', { time: fmtClock(a.next) }) : '',
+    a.state !== 'ended' && a.expires ? t('sysop.now_ends', { date: fmtDay(a.expires) }) : ''].filter(Boolean).join(' · ');
   const lastEl = document.createElement('span');
   lastEl.className = 'sysop-now-sub sysop-now-last';
   if (last && last.run) {
@@ -132,9 +210,12 @@ export function renderAutomationRow(a) {
   meta.addEventListener('click', flip);
   const acts = document.createElement('div');
   acts.className = 'sysop-now-acts';
-  if (a.state === 'paused') acts.appendChild(button(t('sysop.ev_auto_resume'), t('sysop.ev_auto_resume_title'), () => automationAction(a.id, 'resume')));
+  if (a.state === 'ended') {
+    row.classList.add('is-cancelled');
+    acts.appendChild(button(t('sysop.now_undo'), t('sysop.now_undo_title'), () => { hideUndo(); automationAction(a.id, 'restore'); }));
+  } else if (a.state === 'paused') acts.appendChild(button(t('sysop.ev_auto_resume'), t('sysop.ev_auto_resume_title'), () => automationAction(a.id, 'resume')));
   else acts.appendChild(button(t('sysop.ev_auto_pause'), t('sysop.ev_auto_pause_title'), () => automationAction(a.id, 'pause')));
-  acts.appendChild(button(t('sysop.ev_auto_cancel'), t('sysop.ev_auto_cancel_title'), () => automationAction(a.id, 'cancel')));
+  if (a.state !== 'ended') acts.appendChild(button(t('sysop.ev_auto_cancel'), t('sysop.ev_auto_cancel_title'), () => automationAction(a.id, 'cancel', name)));
   for (const b of acts.children) b.setAttribute('aria-label', `${b.textContent} · ${name}`);
   head.append(tog, acts);
   row.append(head, meta);
@@ -262,7 +343,12 @@ export function renderMission(sysop) {
   const box = dom.sysopNowEl;
   if (!box || state.sysopView !== 'now') return;
   const panel = state.sysopPanel || null;
-  const autos = (Array.isArray(sysop && sysop.automations) ? sysop.automations : []).filter((a) => a.state !== 'ended');
+  const now = Date.now();
+  const autos = (Array.isArray(sysop && sysop.automations) ? sysop.automations : []).filter((a) => a.state !== 'ended' || cancelledRecently(a, now));
+  // a cancelled row leaves when its 10 s are over: the view is drawn again then
+  clearTimeout(dimTimer);
+  const dimLeft = autos.filter((a) => a.state === 'ended').map((a) => CANCELLED_ROW_MS - (now - a.ended));
+  if (dimLeft.length) dimTimer = setTimeout(() => { lastKey = ''; renderMission(state.lastSysopSnap || {}); }, Math.max(50, Math.min(...dimLeft) + 20));
   const agents = missionAgents(state.terminals);
   const key = JSON.stringify([panel && panel.name, autos, [...open], agents.map((x) => [x.t.address, tabDisplayName(x.t), x.axis, x.since,
     x.axis === 'working' ? (x.t.status && x.t.status.msg) || '' : '']), locale()]);
@@ -273,12 +359,14 @@ export function renderMission(sysop) {
   const wasRow = was && was.closest('.sysop-now-row');
   const wasAt = was ? [wasRow && (wasRow.dataset.auto || wasRow.dataset.tab), was.className] : null;
   const top = box.scrollTop;
-  box.textContent = '';
+  // everything but the undo toast goes; what is drawn goes before it
+  for (const n of Array.from(box.childNodes)) if (!undo || n !== undo.el) n.remove();
+  const put = (el) => box.insertBefore(el, undo && undo.el.parentNode === box ? undo.el : null);
   if (panel && panel.eventsEmpty) {
     const off = document.createElement('div');
     off.className = 'sysop-now-empty';
     off.textContent = t(panel.eventsEmpty);
-    box.appendChild(off);
+    put(off);
     return;
   }
   if (!autos.length && !agents.length) {
@@ -291,21 +379,21 @@ export function renderMission(sysop) {
     p.className = 'sysop-now-empty-sub';
     p.textContent = t('sysop.now_empty_sub');
     empty.append(h, p);
-    box.appendChild(empty);
+    put(empty);
   }
   if (agents.length) {
     const sec = document.createElement('section');
     sec.className = 'sysop-now-group';
     sec.appendChild(section(t('sysop.now_agents'), agents.length));
     for (const x of agents) sec.appendChild(renderAgentRow(x));
-    box.appendChild(sec);
+    put(sec);
   }
   if (autos.length) {
     const sec = document.createElement('section');
     sec.className = 'sysop-now-group';
-    sec.appendChild(section(t('sysop.now_automations'), autos.length));
+    sec.appendChild(section(t('sysop.now_automations'), autos.filter((a) => a.state !== 'ended').length));
     for (const a of autos) sec.appendChild(renderAutomationRow(a));
-    box.appendChild(sec);
+    put(sec);
   }
   box.scrollTop = top;
   if (wasAt) {

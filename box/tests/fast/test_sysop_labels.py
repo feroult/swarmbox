@@ -412,19 +412,24 @@ console.log(JSON.stringify({ before, slid, folded: at(), top: feed.scrollTop }))
         self.assertEqual((got["before"], got["slid"], got["folded"]), (0, 0, 0))
         self.assertEqual(got["top"], 40)
 
-    def test_a_run_line_is_worded_in_the_box_language_and_an_old_goal_reads_from_its_frame(self):
+    def test_a_run_line_is_worded_in_the_box_language_and_an_old_goal_is_named_never_by_its_id(self):
         got = run_node(self, RUNS + r"""
 I.setLocale('pt-BR');
-const old = { id: 'o1', source: 'trigger', automation: '', prompt: 'beta stopped', auto_head: 'a3 (on tab beta, run 2): it stopped', state: 'done',
-  running: false, started: now, ended: now, actions: [], notes: [], reply: 'Beta parou.' };
-chat.renderSysopFeed({ up: true, bus: 'connected', settings: {}, turns: [run(1), run(2), old] });
+const old = (id, head) => ({ id, source: 'trigger', automation: '', prompt: 'beta stopped', auto_head: head, state: 'done',
+  running: false, started: now, ended: now, actions: [], notes: [], reply: 'Beta parou.' });
+// a goal written before runs had fields: the live automation's name, else the word for a trigger
+state.lastSysopSnap = { automations: [{ id: 'a3', kind: 'trigger', name: 'Beta watch' }] };
+chat.renderSysopFeed({ up: true, bus: 'connected', settings: {}, turns: [run(1), run(2), old('o1', 'a3 (on tab beta, run 2): it stopped'),
+  old('o2', 'a9 (on tab beta, run 4): it stopped')] });
 console.log(JSON.stringify({ lines: lines() }));
 """)
         self.assertIn("execuções 1–2", got["lines"][0])
         self.assertIn("nada mudou", got["lines"][0])
         self.assertNotIn("run", got["lines"][0].replace("TEST LOOP", ""))
-        self.assertIn("a3", got["lines"][1])
+        self.assertIn("Beta watch", got["lines"][1])
         self.assertIn("execução 2", got["lines"][1])
+        self.assertIn("Gatilho", got["lines"][2])
+        self.assertNotRegex(" ".join(got["lines"]), r"\ba\d+\b")
 
 
 @unittest.skipUnless(shutil.which("node"), "node not on PATH")
@@ -525,6 +530,62 @@ console.log(JSON.stringify({ a, pt: document.getElementById('sysop-events').quer
         self.assertIn("is-refused", got["a"]["cls"])
         self.assertEqual(got["a"]["text"], "Schedule refusedevery must be at least 60 seconds")
         self.assertTrue(got["pt"].startswith("Gatilho “Oi” recusado"), got["pt"])
+
+    def test_a_refused_step_and_its_event_are_worded_from_their_code_in_the_page_s_language(self):
+        """G45: never the validator's English (every must be at least 60 seconds) when the step or the event has a code"""
+        got = run_node(self, r'''
+const { systemEventRow } = await import(%s);
+const step = { ts: now, ok: false, outcome: 'failed', fn: 'schedule', act: { fn: 'schedule', args: { action: 'create' } },
+  summary: 'error: every must be at least 60 seconds\nNothing was created: say so in your reply.', code: 'every_too_short', fields: { min: 60 } };
+const turn = { id: 'g4', source: 'web', prompt: 'a cada 10 s', state: 'done', running: false, started: now - 9000, ended: now, reply: 'x', notes: [],
+  actions: [step, { ...step, code: 'from_a_newer_box' }] };
+const ev = systemEventRow({ kind: 'automation', phase: 'refused', of: 'schedule', why: 'every must be at least 60 seconds', code: 'every_too_short',
+  fields: { min: 60, bad: { x: 1 } }, ts: now / 1000 });
+const out = {};
+for (const loc of ['en-US', 'pt-BR']) {
+  I.setLocale(loc);
+  chat.renderSysopFeed({ up: true, bus: 'connected', settings: {}, turns: [{ ...turn, id: `g-${loc}` }] });
+  state.sysopView = 'events';
+  events.renderEvents({ up: true, bus: 'connected', events: [{ ...ev, id: `ev-${loc}` }], automations: [], notes: [] });
+  out[loc] = { steps: document.getElementById('sysop-feed').querySelectorAll('.turn-act-result').map((r) => r.textContent),
+    event: document.getElementById('sysop-events').querySelector('.sysop-sysev-sub').textContent };
+  state.sysopView = 'chat';
+}
+console.log(JSON.stringify({ out, fields: ev.fields }));
+''' % json.dumps(STORE))
+        self.assertEqual(got["out"]["en-US"], {"steps": ["Schedules run at most once a minute", "every must be at least 60 seconds"],
+                                               "event": "Schedules run at most once a minute"})
+        self.assertEqual(got["out"]["pt-BR"], {"steps": ["Agendamentos rodam no máximo uma vez por minuto", "every must be at least 60 seconds"],
+                                               "event": "Agendamentos rodam no máximo uma vez por minuto"}, "an unknown code keeps the English")
+        self.assertEqual(got["fields"], {"min": 60}, "only plain fields reach the page")
+
+    def test_a_notify_card_renders_inline_code_and_bold_says_no_level_word_but_urgent_and_its_toast_is_plain(self):
+        got = run_node(self, r'''
+const { systemEventRow } = await import(%s);
+const { createRequire } = await import('node:module');
+{ const m = createRequire(process.cwd() + '/')('../tabrefs.js'); if (m && m.parse) window.SbTabRefs = m; }      // as the page loads it (it sets window.SbTabRefs)
+state.sysopView = 'events';
+I.setLocale('pt-BR');
+let n = 0;
+const card = (level) => {
+  events.renderEvents({ up: true, bus: 'connected', automations: [], notes: [],
+    events: [systemEventRow({ id: `n${n++}`, kind: 'notify', level, text: '`api` parou e **docs** espera você', ts: now / 1000 })] });
+  const el = document.getElementById('sysop-events').querySelector('.sysop-auto-ev');
+  const sub = el.querySelector('.sysop-sysev-sub');
+  return { text: el.querySelector('.sysop-sysev-text').textContent, code: el.querySelectorAll('code').map((c) => c.textContent),
+    bold: el.querySelectorAll('strong').map((c) => c.textContent), sub: sub ? sub.textContent : '' };
+};
+const { dom } = await import('./state.js');
+dom.termToastEl = document.createElement('div');
+chat.showSysopNotice({ id: 'n9', level: 'warn', text: '`api` parou e **docs** espera você' });
+console.log(JSON.stringify({ warn: card('warn'), info: card('info'), urgent: card('urgent'), toast: dom.termToastEl.firstChild.textContent }));
+''' % json.dumps(STORE))
+        self.assertEqual(got["toast"], "Sysop: api parou e docs espera você", "the toast is plain text, without the marks")
+        self.assertEqual((got["warn"]["code"], got["warn"]["bold"]), (["api"], ["docs"]))
+        self.assertNotIn("`", got["warn"]["text"])
+        self.assertNotIn("*", got["warn"]["text"])
+        self.assertEqual((got["warn"]["sub"], got["info"]["sub"], got["urgent"]["sub"]), ("", "", "notificação urgente"),
+                         "the warn mark is the icon's color; only urgent has a word")
 
     def test_stop_and_esc_end_the_running_goal_by_its_id_and_a_stopped_turn_says_by_you(self):
         """G28: Stop and Esc (stopSysop() with no id) name the goal that runs now, so the queued goals keep their place"""

@@ -90,6 +90,7 @@ AREAS = {
         "test_sysop_labels.py",
         "test_sysop_layout.py",
         "test_sysop_mission.py",
+        "test_sysop_words.py",
         "test_sysop_panel_states.py",
         "test_sysop_live_web.py",
         "test_studio_quiet_failures.py",

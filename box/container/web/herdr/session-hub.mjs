@@ -10,6 +10,7 @@ import {
   compactEvents,
   defaultTitleForPath,
   detectLiveAgent,
+  givenTabName,
   detectTerminalAgent,
   isHiddenTerminal,
   listInstalledAgents,
@@ -217,10 +218,12 @@ export function createSessionHub({ hc, eventClients = new Set(), worktreeHub, pt
       const nowSec = Math.floor(Date.now() / 1000);
       const labelTitle = cleanSessionTitle(lbls['swarmbox.title']);
       const labelSource = lbls['swarmbox.title_source'] === 'user' || lbls['swarmbox.title_source'] === 'auto' ? lbls['swarmbox.title_source'] : '';
+      // a tab opened with a name keeps it as its title (one name everywhere), else its folder's
+      const given = labelTitle ? '' : givenTabName(t, agent);
       const rec = {
         id: makePinId(pins),
-        title: labelTitle || defaultTitleForPath(cwd, agent),
-        title_source: labelTitle ? labelSource : '',
+        title: labelTitle || given || defaultTitleForPath(cwd, agent),
+        title_source: labelTitle ? labelSource : (given ? 'user' : ''),
         agent,
         cwd,
         resume: 'continue',

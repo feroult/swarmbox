@@ -31,10 +31,16 @@ STATE_WHEN = ("blocked", "idle", "working", "done", "stalled", "gone")
 STATES = ("active", "paused", "ended")
 HISTORY = 50              # runs kept in an automation's history (automations.json)
 HISTORY_SUMMARY = 200     # characters of a run's summary in the history
+RESTORE_FOR = 600         # seconds after a cancel in which `restore` brings an automation back as it was (the Studio's Undo)
 
 
 class AutomationError(ValueError):
-    """A request that cannot become an automation: the text goes back to the brain or the user."""
+    """A request that cannot become an automation: the English text goes back to the brain; `code` (every_too_short, ...) and `fields`
+    ({"min": 60}, ...) are what the Studio and the app word in the box language (a failed step, a refused event)."""
+
+    def __init__(self, message, code, **fields):
+        super().__init__(message)
+        self.code, self.fields = code, fields
 
 
 # ---- the record
@@ -97,7 +103,8 @@ def find(d, aid):
     for x in d["items"]:
         if x.get("id") == aid:
             return x
-    raise AutomationError("no automation %r (the automations are: %s)" % (aid, ", ".join(x["id"] for x in d["items"] if x.get("state") != "ended") or "none"))
+    raise AutomationError("no automation %r (the automations are: %s)" % (aid, ", ".join(x["id"] for x in d["items"] if x.get("state") != "ended") or "none"),
+                          "no_such_automation")
 
 
 def prune(d, now, keep=40):
@@ -115,12 +122,12 @@ _DUR = re.compile(r"^\s*(\d+(?:\.\d+)?)\s*(s|sec|secs|seconds?|m|min|mins|minute
 def duration(v, name="duration"):
     """Seconds of 90, "90s", "10m", "2h", "1d"."""
     if isinstance(v, bool):
-        raise AutomationError("%s must be a duration like 90s, 10m, 2h or 1d" % name)
+        raise AutomationError("%s must be a duration like 90s, 10m, 2h or 1d" % name, "bad_duration", field=name)
     if isinstance(v, (int, float)):
         return float(v)
     m = _DUR.match(str(v or ""))
     if not m:
-        raise AutomationError("%s must be a duration like 90s, 10m, 2h or 1d, not %r" % (name, v))
+        raise AutomationError("%s must be a duration like 90s, 10m, 2h or 1d, not %r" % (name, v), "bad_duration", field=name)
     n, unit = float(m.group(1)), (m.group(2) or "s").lower()
     return n * {"s": 1, "m": 60, "h": 3600, "d": DAY}[unit[0]]
 
@@ -129,7 +136,7 @@ def when_at(v, now):
     """The epoch of "in 20m", "14:10" (today, else tomorrow), "2026-11-27 14:10" or an ISO time, in the local time zone."""
     s = str(v or "").strip()
     if not s:
-        raise AutomationError("at must be a time like 14:10, 2026-11-27 14:10 or in 20m")
+        raise AutomationError("at must be a time like 14:10, 2026-11-27 14:10 or in 20m", "bad_time")
     if s.lower().startswith("in "):
         return now + duration(s[3:], "at")
     m = re.match(r"^(\d{1,2}):(\d{2})$", s)
@@ -144,7 +151,7 @@ def when_at(v, now):
             return datetime.datetime.strptime(s[:19], fmt).timestamp()
         except ValueError:
             pass
-    raise AutomationError("at must be a time like 14:10, 2026-11-27 14:10 or in 20m, not %r" % s)
+    raise AutomationError("at must be a time like 14:10, 2026-11-27 14:10 or in 20m, not %r" % s, "bad_time")
 
 
 def stamp(t):
@@ -162,7 +169,7 @@ def _field(text, name, lo, hi):
         if "/" in part:
             part, s = part.split("/", 1)
             if not s.isdigit() or int(s) < 1:
-                raise AutomationError("cron: the step of the %s field must be a whole number above 0" % name)
+                raise AutomationError("cron: the step of the %s field must be a whole number above 0" % name, "bad_cron")
             step = int(s)
         if part == "*":
             a, b = lo, hi
@@ -173,9 +180,9 @@ def _field(text, name, lo, hi):
             if step > 1:
                 b = hi
         else:
-            raise AutomationError("cron: %r is not a value of the %s field" % (part, name))
+            raise AutomationError("cron: %r is not a value of the %s field" % (part, name), "bad_cron")
         if not (lo <= a <= hi and lo <= b <= hi and a <= b):
-            raise AutomationError("cron: the %s field takes %d to %d" % (name, lo, hi))
+            raise AutomationError("cron: the %s field takes %d to %d" % (name, lo, hi), "bad_cron")
         out.update(range(a, b + 1, step))
     return out
 
@@ -183,7 +190,7 @@ def _field(text, name, lo, hi):
 def parse_cron(text):
     words = str(text or "").split()
     if len(words) != 5:
-        raise AutomationError("cron takes five fields: minute hour day month weekday (for example */10 * * * *)")
+        raise AutomationError("cron takes five fields: minute hour day month weekday (for example */10 * * * *)", "bad_cron")
     sets = [_field(w, n, lo, hi) for w, (n, lo, hi) in zip(words, _FIELDS)]
     if 7 in sets[4]:
         sets[4] = (sets[4] - {7}) | {0}
@@ -233,15 +240,12 @@ def cron_period(text):
 
 # ---- create, change
 MAX_NAME = 40
-NAME_WORDS = 4
-_NAME_DROP = re.compile(r"[^\w\s'’.-]+")
 
 
-def default_name(prompt):
-    """The first words of the prompt (its first clause, at most NAME_WORDS words), without punctuation: what the user sees instead of "a3"."""
-    first = re.split(r"[,;:.!?\n(\[]", str(prompt or "").strip(), maxsplit=1)[0]
-    words = _NAME_DROP.sub(" ", first).split()[:NAME_WORDS]
-    return clean_name(" ".join(w.strip(".-'’") for w in words)) or "automation"
+def default_name(x):
+    """The name of an automation created without one: its kind and cadence ("Schedule every 1 min", "Trigger when 2:api becomes idle"),
+    never the prompt's words, which read as an instruction and not as a title. The brain is asked to give a name: this is the fallback."""
+    return clean_name("%s %s" % ("Trigger" if x.get("kind") == "trigger" else "Schedule", how(x)))
 
 
 def clean_name(name):
@@ -251,8 +255,8 @@ def clean_name(name):
 
 
 def name_of(x):
-    """The name of an automation; one made before names had none: the first words of its prompt."""
-    return clean_name(x.get("name")) or default_name(x.get("prompt"))
+    """The name of an automation; one made before names had none: its kind and cadence."""
+    return clean_name(x.get("name")) or default_name(x)
 
 
 def how(x):
@@ -272,7 +276,8 @@ def how(x):
 
 def describe(x):
     """One line for a person and for the brain."""
-    runs = "%d run%s" % (x.get("runs", 0), "" if x.get("runs", 0) == 1 else "s") + (" of %d" % x["max_runs"] if x.get("max_runs") else "")
+    runs = "%d run%s" % (x.get("runs", 0), "" if x.get("runs", 0) == 1 else "s") + (
+        " of %d (%d left)" % (x["max_runs"], max(0, x["max_runs"] - x.get("runs", 0))) if x.get("max_runs") else "")     # the count the brain repeats
     nxt = (", next %s" % stamp(x["next"])) if x.get("kind") == "schedule" and x.get("next") and x.get("state") == "active" else ""
     end = x.get("why") if x.get("state") == "ended" else "until %s" % stamp(x.get("expires"))
     if x.get("state") == "paused" and x.get("why"):
@@ -319,43 +324,45 @@ def new_schedule(d, now, prompt, cron=None, every=None, at=None, expires=None, m
     prompt = _prompt(prompt)
     given = [k for k, v in (("cron", cron), ("every", every), ("at", at)) if v not in (None, "")]
     if len(given) != 1:
-        raise AutomationError("a schedule takes exactly one of cron, every or at")
-    x = {"kind": "schedule", "prompt": prompt, "name": clean_name(name) or default_name(prompt)}
+        raise AutomationError("a schedule takes exactly one of cron, every or at", "one_timing")
+    x = {"kind": "schedule", "prompt": prompt}
     if cron:
         if cron_next(cron, now) is None:
-            raise AutomationError("cron %r never matches" % cron)
+            raise AutomationError("cron %r never matches" % cron, "cron_never")
         if cron_period(cron) < MIN_EVERY:
-            raise AutomationError("cron %r runs more often than once a minute" % cron)
+            raise AutomationError("cron %r runs more often than once a minute" % cron, "every_too_short", min=MIN_EVERY)
         x["cron"], x["next"] = " ".join(str(cron).split()), cron_next(cron, now)
     elif every not in (None, ""):
         sec = duration(every, "every")
         if sec < MIN_EVERY:
-            raise AutomationError("every must be at least %d seconds" % MIN_EVERY)
+            raise AutomationError("every must be at least %d seconds" % MIN_EVERY, "every_too_short", min=MIN_EVERY)
         x["every"], x["next"] = sec, now + sec
     else:
         t = when_at(at, now)
         if t <= now:
-            raise AutomationError("at %s is in the past" % stamp(t))
+            raise AutomationError("at %s is in the past" % stamp(t), "at_past")
         x["at"], x["next"], max_runs = t, t, 1
+    x["name"] = clean_name(name) or default_name(x)
     return _add(d, now, x, expires, max_runs, goal, source)
 
 
 def new_trigger(d, now, prompt, tab, label, when, text=None, cooldown=None, expires=None, max_runs=0, goal="", source="", name=None):
     prompt = _prompt(prompt)
     if when not in WHEN:
-        raise AutomationError("when must be one of %s" % ", ".join(WHEN))
-    x = {"kind": "trigger", "prompt": prompt, "name": clean_name(name) or default_name(prompt), "tab": tab, "label": label or tab, "when": when}
+        raise AutomationError("when must be one of %s" % ", ".join(WHEN), "bad_when")
+    x = {"kind": "trigger", "prompt": prompt, "tab": tab, "label": label or tab, "when": when}
     if when == "text":
         if not text:
-            raise AutomationError("when=text needs text: a regular expression to look for on the screen")
+            raise AutomationError("when=text needs text: a regular expression to look for on the screen", "text_needed")
         try:
             re.compile(text)
         except re.error as e:
-            raise AutomationError("text is not a regular expression: %s" % e)
+            raise AutomationError("text is not a regular expression: %s" % e, "bad_regex")
         x["text"] = str(text)[:200]
+    x["name"] = clean_name(name) or default_name(x)
     cd = DEFAULT_COOLDOWN if cooldown in (None, "") else duration(cooldown, "cooldown")
     if cd < MIN_COOLDOWN:
-        raise AutomationError("cooldown must be at least %d seconds" % MIN_COOLDOWN)
+        raise AutomationError("cooldown must be at least %d seconds" % MIN_COOLDOWN, "cooldown_too_short", min=MIN_COOLDOWN)
     x["cooldown"] = cd
     return _add(d, now, x, expires, max_runs, goal, source)
 
@@ -363,22 +370,22 @@ def new_trigger(d, now, prompt, tab, label, when, text=None, cooldown=None, expi
 def _prompt(p):
     p = str(p or "").strip()
     if not p:
-        raise AutomationError("prompt is required: what the sysop does when it runs")
+        raise AutomationError("prompt is required: what the sysop does when it runs", "prompt_needed")
     if len(p) > MAX_PROMPT:
-        raise AutomationError("prompt has %d characters, at most %d" % (len(p), MAX_PROMPT))
+        raise AutomationError("prompt has %d characters, at most %d" % (len(p), MAX_PROMPT), "prompt_too_long", max=MAX_PROMPT)
     return p
 
 
 def _add(d, now, x, expires, max_runs, goal, source):
     if len(active(d)) >= MAX_ACTIVE:
-        raise AutomationError("there are already %d active automations: cancel one first" % MAX_ACTIVE)
+        raise AutomationError("there are already %d active automations: cancel one first" % MAX_ACTIVE, "too_many", max=MAX_ACTIVE)
     life = DEFAULT_EXPIRES[x["kind"]] if expires in (None, "") else duration(expires, "expires")
     if life <= 0 or life > MAX_EXPIRES:
-        raise AutomationError("expires must be above 0 and at most 30d")
+        raise AutomationError("expires must be above 0 and at most 30d", "bad_expires", max_days=MAX_EXPIRES // DAY)
     if max_runs is None or isinstance(max_runs, bool) or not isinstance(max_runs, (int, float)) or max_runs < 0 or int(max_runs) != max_runs:
-        raise AutomationError("max_runs must be a whole number, 0 for no limit")
+        raise AutomationError("max_runs must be a whole number, 0 for no limit", "bad_max_runs")
     if x.get("next") and x["next"] > now + life:
-        raise AutomationError("it would first run at %s, after it expires (%s): give a longer expires" % (stamp(x["next"]), stamp(now + life)))
+        raise AutomationError("it would first run at %s, after it expires (%s): give a longer expires" % (stamp(x["next"]), stamp(now + life)), "expires_first")
     d["seq"] = int(d.get("seq") or 0) + 1
     x.update({"id": "a%d" % d["seq"], "state": "active", "created": now, "goal": goal, "source": source, "expires": now + life,
               "max_runs": int(max_runs), "runs": 0, "last": None})
@@ -386,11 +393,22 @@ def _add(d, now, x, expires, max_runs, goal, source):
     return x
 
 
+def by_code(who):
+    """Who changed an automation, as a code the Studio and the app word: user, sysop or phone."""
+    w = str(who or "").lower()
+    return "phone" if "phone" in w else "sysop" if w.startswith("the sysop") else "user"
+
+
 def set_state(d, aid, action, now, who="the user"):
     x = find(d, aid)
+    if action == "restore":
+        return restore(d, x, now)
     if x.get("state") == "ended":
-        raise AutomationError("%s has ended (%s)" % (aid, x.get("why", "")))
+        raise AutomationError("%s has ended (%s)" % (aid, x.get("why", "")), "ended", name=x.get("name") or "")
     if action == "cancel":
+        # the record stays, with what restore() needs to bring it back as it was for RESTORE_FOR seconds (its runs and history stay too)
+        x["undo"] = {k: x[k] for k in ("state", "next", "paused_by", "why") if k in x}
+        x["cancelled_at"], x["cancelled_by"] = now, by_code(who)
         end(x, now, "cancelled by %s" % who)
     elif action == "pause":
         x["state"] = "paused"
@@ -405,7 +423,50 @@ def set_state(d, aid, action, now, who="the user"):
             if x["next"] is None:
                 end(x, now, "its time has passed")
     else:
-        raise AutomationError("action must be create, list, cancel, pause or resume")
+        raise AutomationError("action must be create, list, cancel, pause, resume or restore", "bad_action")
+    return x
+
+
+def restore(d, x, now):
+    """Undo a cancel within RESTORE_FOR seconds: the state it had (active or paused), its next time when still ahead (else the following
+    one), its runs and history. Refused, with the reason, when it was not cancelled, too long ago, or its time is up."""
+    if x.get("state") != "ended" or not x.get("cancelled_at"):
+        raise AutomationError("%s was not cancelled: there is nothing to restore" % x["id"], "restore_not_cancelled", name=x.get("name") or "")
+    if now - float(x["cancelled_at"]) > RESTORE_FOR:
+        raise AutomationError("%s was cancelled more than %d minutes ago: it can no longer be restored (create it again)" % (x["id"], RESTORE_FOR // 60),
+                              "restore_too_late", name=x.get("name") or "", minutes=RESTORE_FOR // 60)
+    if now >= (x.get("expires") or 0):
+        raise AutomationError("%s cannot be restored: its time is up" % x["id"], "restore_time_up", name=x.get("name") or "")
+    undo = x.get("undo") if isinstance(x.get("undo"), dict) else {}
+    back = undo.get("state") if undo.get("state") in ("active", "paused") else "active"
+    if back == "active" and len(active(d)) >= MAX_ACTIVE:
+        raise AutomationError("there are already %d active automations: cancel one first" % MAX_ACTIVE, "too_many", max=MAX_ACTIVE)
+    nxt = undo.get("next")
+    if x.get("kind") == "schedule" and nxt and nxt <= now:
+        x["next"] = nxt
+        nxt = following(x, now)
+        if nxt is None or nxt > x.get("expires", 0):
+            raise AutomationError("%s cannot be restored: its time has passed" % x["id"], "restore_time_up", name=x.get("name") or "")
+    for k in ("ended", "why", "paused_by", "cancelled_at", "cancelled_by", "undo"):
+        x.pop(k, None)
+    x["state"], x["restored_at"] = back, now
+    if nxt:
+        x["next"] = nxt
+    for k in ("paused_by", "why"):
+        if back == "paused" and k in undo:
+            x[k] = undo[k]
+    return x
+
+
+def change(paths, aid, action, now, who="the user"):
+    """Pause, resume, cancel or restore an automation, from the Studio, the phone, the CLI or the brain (one path for all): a cancel and a
+    restore write one system event (Events: "Cancelled Pulse · 5 runs · by you"). Returns the automation; AutomationError when refused."""
+    x = update(paths, lambda d: dict(set_state(d, aid, action, now, who=who)))
+    phase = {"cancel": "cancelled", "restore": "restored"}.get(action)
+    if phase:
+        from .autoname import append_system_event
+        append_system_event(os.path.join(paths.state, "system_events.jsonl"), "automation", clock=lambda: now, phase=phase, auto=x["id"],
+                            text=describe(x), **dict(event_fields(x), by=by_code(who)))
     return x
 
 
@@ -563,6 +624,42 @@ def frame(x, reason, now):
         x["id"], how(x), x.get("runs", 0) + 1, " of %d" % x["max_runs"] if x.get("max_runs") else "",
         stamp(x.get("expires")), prev, (": " + reason) if reason else "")
     return head + "\n" + x["prompt"]
+
+
+# why_code(why) -> the reason an automation ended, paused or was skipped, as a code the Studio and the app word in their own language
+# (the `why` text stays English, for the brain and the CLI): the reasons are the ones end(), set_state() and the service write
+WHY_CODES = (
+    (r"expired$", "expired"),
+    (r"done: it ran once$", "ran_once"),
+    (r"done: \d+ runs?$", "max_runs"),
+    (r"no next time$", "no_next"),
+    (r"its time has passed$", "time_passed"),
+    (r"cancelled by the user$", "cancelled_user"),
+    (r"cancelled by the sysop\b", "cancelled_sysop"),
+    (r"cancelled by the phone$", "cancelled_phone"),
+    (r"cancelled by ", "cancelled"),
+    (r"brain: not logged in$", "brain_login"),
+    (r"brain: out of quota$", "brain_quota"),
+    (r"the brain works again$", "brain_back"),
+    (r"its last goal still runs$", "still_running"),
+    (r"the queue is full$", "queue_full"),
+)
+
+
+def why_code(why):
+    s = str(why or "").strip()
+    for pat, code in WHY_CODES:
+        if re.match(pat, s):
+            return code
+    return ""
+
+
+def event_fields(x):
+    """What an automation's system event carries beside its English text: its name and cadence as data, for the page to word."""
+    return {"name": name_of(x), "of": x.get("kind") or "schedule", "every": float(x.get("every") or 0), "cron": x.get("cron") or "",
+            "at": float(x.get("at") or 0), "runs": int(x.get("runs") or 0), "max_runs": int(x.get("max_runs") or 0),
+            "expires": float(x.get("expires") or 0), "when": x.get("when") or "", "label": x.get("label") or x.get("tab") or "", "match": x.get("text") or "",
+            "why_code": why_code(x.get("why"))}
 
 
 def run_fields(x, reason, now):
