@@ -125,6 +125,14 @@ _AutomationItem _$AutomationItemFromJson(Map<String, dynamic> json) => $checkedC
       endedAt: $checkedConvert('ended_at', (v) => const NullableTimestampConverter().fromJson(v as String?)),
       agentId: $checkedConvert('agent_id', (v) => v as String?),
       why: $checkedConvert('why', (v) => v as String?),
+      name: $checkedConvert('name', (v) => v as String?),
+      about: $checkedConvert('about', (v) => v as String?),
+      pausedBy: $checkedConvert(
+        'paused_by',
+        (v) => $enumDecodeNullable(_$AutomationPausedByEnumMap, v, unknownValue: AutomationPausedBy.unknown),
+      ),
+      maxRuns: $checkedConvert('max_runs', (v) => (v as num?)?.toInt()),
+      failedRuns: $checkedConvert('failed_runs', (v) => (v as num?)?.toInt()),
     );
     return val;
   },
@@ -134,6 +142,9 @@ _AutomationItem _$AutomationItemFromJson(Map<String, dynamic> json) => $checkedC
     'expiresAt': 'expires_at',
     'endedAt': 'ended_at',
     'agentId': 'agent_id',
+    'pausedBy': 'paused_by',
+    'maxRuns': 'max_runs',
+    'failedRuns': 'failed_runs',
   },
 );
 
@@ -150,6 +161,11 @@ Map<String, dynamic> _$AutomationItemToJson(_AutomationItem instance) => <String
   'ended_at': const NullableTimestampConverter().toJson(instance.endedAt),
   'agent_id': instance.agentId,
   'why': instance.why,
+  'name': ?instance.name,
+  'about': ?instance.about,
+  'paused_by': ?_$AutomationPausedByEnumMap[instance.pausedBy],
+  'max_runs': ?instance.maxRuns,
+  'failed_runs': ?instance.failedRuns,
 };
 
 const _$AutomationKindEnumMap = {
@@ -163,6 +179,14 @@ const _$AutomationStateEnumMap = {
   AutomationState.paused: 'paused',
   AutomationState.ended: 'ended',
   AutomationState.unknown: 'unknown',
+};
+
+const _$AutomationPausedByEnumMap = {
+  AutomationPausedBy.user: 'user',
+  AutomationPausedBy.sysop: 'sysop',
+  AutomationPausedBy.phone: 'phone',
+  AutomationPausedBy.brain: 'brain',
+  AutomationPausedBy.unknown: 'unknown',
 };
 
 _AutomationActionRequest _$AutomationActionRequestFromJson(Map<String, dynamic> json) =>
@@ -186,6 +210,7 @@ const _$AutomationActionEnumMap = {
   AutomationAction.pause: 'pause',
   AutomationAction.resume: 'resume',
   AutomationAction.cancel: 'cancel',
+  AutomationAction.restore: 'restore',
   AutomationAction.unknown: 'unknown',
 };
 

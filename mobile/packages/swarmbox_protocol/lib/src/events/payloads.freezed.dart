@@ -2636,6 +2636,11 @@ mixin _$GoalEnded {
   @JsonKey(includeIfNull: false, unknownEnumValue: GoalErrorCode.unknown)
   GoalErrorCode? get errorCode;
 
+  /// 1.17: when the model has quota again (Goal.errorUntil); beside brainQuota only.
+  @JsonKey(includeIfNull: false)
+  @NullableTimestampConverter()
+  DateTime? get errorUntil;
+
   /// Create a copy of GoalEnded
   /// with the given fields replaced by the non-null parameter values.
   @JsonKey(includeFromJson: false, includeToJson: false)
@@ -2655,20 +2660,29 @@ mixin _$GoalEnded {
             (identical(other.state, _this.state) || other.state == _this.state) &&
             (identical(other.reply, _this.reply) || other.reply == _this.reply) &&
             (identical(other.quiet, _this.quiet) || other.quiet == _this.quiet) &&
-            (identical(other.errorCode, _this.errorCode) || other.errorCode == _this.errorCode));
+            (identical(other.errorCode, _this.errorCode) || other.errorCode == _this.errorCode) &&
+            (identical(other.errorUntil, _this.errorUntil) || other.errorUntil == _this.errorUntil));
   }
 
   @JsonKey(includeFromJson: false, includeToJson: false)
   @override
   int get hashCode {
     final _this = this as GoalEnded;
-    return Object.hash(runtimeType, _this.goalId, _this.state, _this.reply, _this.quiet, _this.errorCode);
+    return Object.hash(
+      runtimeType,
+      _this.goalId,
+      _this.state,
+      _this.reply,
+      _this.quiet,
+      _this.errorCode,
+      _this.errorUntil,
+    );
   }
 
   @override
   String toString() {
     final _this = this as GoalEnded;
-    return 'GoalEnded(goalId: ${_this.goalId}, state: ${_this.state}, reply: ${_this.reply}, quiet: ${_this.quiet}, errorCode: ${_this.errorCode})';
+    return 'GoalEnded(goalId: ${_this.goalId}, state: ${_this.state}, reply: ${_this.reply}, quiet: ${_this.quiet}, errorCode: ${_this.errorCode}, errorUntil: ${_this.errorUntil})';
   }
 }
 
@@ -2682,6 +2696,7 @@ abstract mixin class $GoalEndedCopyWith<$Res> {
     String? reply,
     @JsonKey(includeIfNull: false) bool? quiet,
     @JsonKey(includeIfNull: false, unknownEnumValue: GoalErrorCode.unknown) GoalErrorCode? errorCode,
+    @JsonKey(includeIfNull: false) @NullableTimestampConverter() DateTime? errorUntil,
   });
 }
 
@@ -2702,6 +2717,7 @@ class _$GoalEndedCopyWithImpl<$Res> implements $GoalEndedCopyWith<$Res> {
     Object? reply = freezed,
     Object? quiet = freezed,
     Object? errorCode = freezed,
+    Object? errorUntil = freezed,
   }) {
     return _then(
       GoalEnded(
@@ -2725,6 +2741,10 @@ class _$GoalEndedCopyWithImpl<$Res> implements $GoalEndedCopyWith<$Res> {
             ? _self.errorCode
             : errorCode // ignore: cast_nullable_to_non_nullable
                   as GoalErrorCode?,
+        errorUntil: freezed == errorUntil
+            ? _self.errorUntil
+            : errorUntil // ignore: cast_nullable_to_non_nullable
+                  as DateTime?,
       ),
     );
   }
@@ -2822,6 +2842,7 @@ extension GoalEndedPatterns on GoalEnded {
       String? reply,
       @JsonKey(includeIfNull: false) bool? quiet,
       @JsonKey(includeIfNull: false, unknownEnumValue: GoalErrorCode.unknown) GoalErrorCode? errorCode,
+      @JsonKey(includeIfNull: false) @NullableTimestampConverter() DateTime? errorUntil,
     )?
     $default, {
     required TResult orElse(),
@@ -2829,7 +2850,7 @@ extension GoalEndedPatterns on GoalEnded {
     final _that = this;
     switch (_that) {
       case _GoalEnded() when $default != null:
-        return $default(_that.goalId, _that.state, _that.reply, _that.quiet, _that.errorCode);
+        return $default(_that.goalId, _that.state, _that.reply, _that.quiet, _that.errorCode, _that.errorUntil);
       case _:
         return orElse();
     }
@@ -2856,13 +2877,14 @@ extension GoalEndedPatterns on GoalEnded {
       String? reply,
       @JsonKey(includeIfNull: false) bool? quiet,
       @JsonKey(includeIfNull: false, unknownEnumValue: GoalErrorCode.unknown) GoalErrorCode? errorCode,
+      @JsonKey(includeIfNull: false) @NullableTimestampConverter() DateTime? errorUntil,
     )
     $default,
   ) {
     final _that = this;
     switch (_that) {
       case _GoalEnded():
-        return $default(_that.goalId, _that.state, _that.reply, _that.quiet, _that.errorCode);
+        return $default(_that.goalId, _that.state, _that.reply, _that.quiet, _that.errorCode, _that.errorUntil);
       case _:
         throw StateError('Unexpected subclass');
     }
@@ -2888,13 +2910,14 @@ extension GoalEndedPatterns on GoalEnded {
       String? reply,
       @JsonKey(includeIfNull: false) bool? quiet,
       @JsonKey(includeIfNull: false, unknownEnumValue: GoalErrorCode.unknown) GoalErrorCode? errorCode,
+      @JsonKey(includeIfNull: false) @NullableTimestampConverter() DateTime? errorUntil,
     )?
     $default,
   ) {
     final _that = this;
     switch (_that) {
       case _GoalEnded() when $default != null:
-        return $default(_that.goalId, _that.state, _that.reply, _that.quiet, _that.errorCode);
+        return $default(_that.goalId, _that.state, _that.reply, _that.quiet, _that.errorCode, _that.errorUntil);
       case _:
         return null;
     }
@@ -2910,6 +2933,7 @@ class _GoalEnded implements GoalEnded {
     this.reply,
     @JsonKey(includeIfNull: false) this.quiet,
     @JsonKey(includeIfNull: false, unknownEnumValue: GoalErrorCode.unknown) this.errorCode,
+    @JsonKey(includeIfNull: false) @NullableTimestampConverter() this.errorUntil,
   });
   factory _GoalEnded.fromJson(Map<String, dynamic> json) => _$GoalEndedFromJson(json);
 
@@ -2930,6 +2954,12 @@ class _GoalEnded implements GoalEnded {
   @override
   @JsonKey(includeIfNull: false, unknownEnumValue: GoalErrorCode.unknown)
   final GoalErrorCode? errorCode;
+
+  /// 1.17: when the model has quota again (Goal.errorUntil); beside brainQuota only.
+  @override
+  @JsonKey(includeIfNull: false)
+  @NullableTimestampConverter()
+  final DateTime? errorUntil;
 
   /// Create a copy of GoalEnded
   /// with the given fields replaced by the non-null parameter values.
@@ -2952,18 +2982,19 @@ class _GoalEnded implements GoalEnded {
             (identical(other.state, state) || other.state == state) &&
             (identical(other.reply, reply) || other.reply == reply) &&
             (identical(other.quiet, quiet) || other.quiet == quiet) &&
-            (identical(other.errorCode, errorCode) || other.errorCode == errorCode));
+            (identical(other.errorCode, errorCode) || other.errorCode == errorCode) &&
+            (identical(other.errorUntil, errorUntil) || other.errorUntil == errorUntil));
   }
 
   @JsonKey(includeFromJson: false, includeToJson: false)
   @override
   int get hashCode {
-    return Object.hash(runtimeType, goalId, state, reply, quiet, errorCode);
+    return Object.hash(runtimeType, goalId, state, reply, quiet, errorCode, errorUntil);
   }
 
   @override
   String toString() {
-    return 'GoalEnded(goalId: $goalId, state: $state, reply: $reply, quiet: $quiet, errorCode: $errorCode)';
+    return 'GoalEnded(goalId: $goalId, state: $state, reply: $reply, quiet: $quiet, errorCode: $errorCode, errorUntil: $errorUntil)';
   }
 }
 
@@ -2978,6 +3009,7 @@ abstract mixin class _$GoalEndedCopyWith<$Res> implements $GoalEndedCopyWith<$Re
     String? reply,
     @JsonKey(includeIfNull: false) bool? quiet,
     @JsonKey(includeIfNull: false, unknownEnumValue: GoalErrorCode.unknown) GoalErrorCode? errorCode,
+    @JsonKey(includeIfNull: false) @NullableTimestampConverter() DateTime? errorUntil,
   });
 }
 
@@ -2998,6 +3030,7 @@ class __$GoalEndedCopyWithImpl<$Res> implements _$GoalEndedCopyWith<$Res> {
     Object? reply = freezed,
     Object? quiet = freezed,
     Object? errorCode = freezed,
+    Object? errorUntil = freezed,
   }) {
     return _then(
       _GoalEnded(
@@ -3021,6 +3054,10 @@ class __$GoalEndedCopyWithImpl<$Res> implements _$GoalEndedCopyWith<$Res> {
             ? _self.errorCode
             : errorCode // ignore: cast_nullable_to_non_nullable
                   as GoalErrorCode?,
+        errorUntil: freezed == errorUntil
+            ? _self.errorUntil
+            : errorUntil // ignore: cast_nullable_to_non_nullable
+                  as DateTime?,
       ),
     );
   }

@@ -36,6 +36,9 @@ abstract class Goal with _$Goal {
     /// 1.16: why a failed goal failed; absent on any other goal, on a failure without a code and from an older box.
     @JsonKey(includeIfNull: false, unknownEnumValue: GoalErrorCode.unknown) GoalErrorCode? errorCode,
 
+    /// 1.17: when the sysop's model has quota again, beside [GoalErrorCode.brainQuota] only.
+    @JsonKey(includeIfNull: false) @NullableTimestampConverter() DateTime? errorUntil,
+
     /// A timer run (1.15) that ended with nothing new: one short line, not a message for the user. Absent on any other goal.
     @JsonKey(includeIfNull: false) bool? quiet,
 

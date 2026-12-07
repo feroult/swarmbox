@@ -1351,6 +1351,26 @@ mixin _$AutomationItem {
   String? get agentId;
   String? get why;
 
+  /// 1.17: its short name; absent for one without a name.
+  @JsonKey(includeIfNull: false)
+  String? get name;
+
+  /// 1.17: what it does, in one plain line of the box language.
+  @JsonKey(includeIfNull: false)
+  String? get about;
+
+  /// 1.17: who paused it; only on a paused one.
+  @JsonKey(includeIfNull: false, unknownEnumValue: AutomationPausedBy.unknown)
+  AutomationPausedBy? get pausedBy;
+
+  /// 1.17: how many runs it makes before it ends.
+  @JsonKey(includeIfNull: false)
+  int? get maxRuns;
+
+  /// 1.17: how many of its runs failed for a reason of the box (they do not count toward [maxRuns]).
+  @JsonKey(includeIfNull: false)
+  int? get failedRuns;
+
   /// Create a copy of AutomationItem
   /// with the given fields replaced by the non-null parameter values.
   @JsonKey(includeFromJson: false, includeToJson: false)
@@ -1378,7 +1398,12 @@ mixin _$AutomationItem {
             (identical(other.expiresAt, _this.expiresAt) || other.expiresAt == _this.expiresAt) &&
             (identical(other.endedAt, _this.endedAt) || other.endedAt == _this.endedAt) &&
             (identical(other.agentId, _this.agentId) || other.agentId == _this.agentId) &&
-            (identical(other.why, _this.why) || other.why == _this.why));
+            (identical(other.why, _this.why) || other.why == _this.why) &&
+            (identical(other.name, _this.name) || other.name == _this.name) &&
+            (identical(other.about, _this.about) || other.about == _this.about) &&
+            (identical(other.pausedBy, _this.pausedBy) || other.pausedBy == _this.pausedBy) &&
+            (identical(other.maxRuns, _this.maxRuns) || other.maxRuns == _this.maxRuns) &&
+            (identical(other.failedRuns, _this.failedRuns) || other.failedRuns == _this.failedRuns));
   }
 
   @JsonKey(includeFromJson: false, includeToJson: false)
@@ -1399,13 +1424,18 @@ mixin _$AutomationItem {
       _this.endedAt,
       _this.agentId,
       _this.why,
+      _this.name,
+      _this.about,
+      _this.pausedBy,
+      _this.maxRuns,
+      _this.failedRuns,
     );
   }
 
   @override
   String toString() {
     final _this = this as AutomationItem;
-    return 'AutomationItem(id: ${_this.id}, kind: ${_this.kind}, state: ${_this.state}, description: ${_this.description}, prompt: ${_this.prompt}, runs: ${_this.runs}, nextAt: ${_this.nextAt}, lastAt: ${_this.lastAt}, expiresAt: ${_this.expiresAt}, endedAt: ${_this.endedAt}, agentId: ${_this.agentId}, why: ${_this.why})';
+    return 'AutomationItem(id: ${_this.id}, kind: ${_this.kind}, state: ${_this.state}, description: ${_this.description}, prompt: ${_this.prompt}, runs: ${_this.runs}, nextAt: ${_this.nextAt}, lastAt: ${_this.lastAt}, expiresAt: ${_this.expiresAt}, endedAt: ${_this.endedAt}, agentId: ${_this.agentId}, why: ${_this.why}, name: ${_this.name}, about: ${_this.about}, pausedBy: ${_this.pausedBy}, maxRuns: ${_this.maxRuns}, failedRuns: ${_this.failedRuns})';
   }
 }
 
@@ -1427,6 +1457,11 @@ abstract mixin class $AutomationItemCopyWith<$Res> {
     @NullableTimestampConverter() DateTime? endedAt,
     String? agentId,
     String? why,
+    @JsonKey(includeIfNull: false) String? name,
+    @JsonKey(includeIfNull: false) String? about,
+    @JsonKey(includeIfNull: false, unknownEnumValue: AutomationPausedBy.unknown) AutomationPausedBy? pausedBy,
+    @JsonKey(includeIfNull: false) int? maxRuns,
+    @JsonKey(includeIfNull: false) int? failedRuns,
   });
 }
 
@@ -1454,6 +1489,11 @@ class _$AutomationItemCopyWithImpl<$Res> implements $AutomationItemCopyWith<$Res
     Object? endedAt = freezed,
     Object? agentId = freezed,
     Object? why = freezed,
+    Object? name = freezed,
+    Object? about = freezed,
+    Object? pausedBy = freezed,
+    Object? maxRuns = freezed,
+    Object? failedRuns = freezed,
   }) {
     return _then(
       AutomationItem(
@@ -1505,6 +1545,26 @@ class _$AutomationItemCopyWithImpl<$Res> implements $AutomationItemCopyWith<$Res
             ? _self.why
             : why // ignore: cast_nullable_to_non_nullable
                   as String?,
+        name: freezed == name
+            ? _self.name
+            : name // ignore: cast_nullable_to_non_nullable
+                  as String?,
+        about: freezed == about
+            ? _self.about
+            : about // ignore: cast_nullable_to_non_nullable
+                  as String?,
+        pausedBy: freezed == pausedBy
+            ? _self.pausedBy
+            : pausedBy // ignore: cast_nullable_to_non_nullable
+                  as AutomationPausedBy?,
+        maxRuns: freezed == maxRuns
+            ? _self.maxRuns
+            : maxRuns // ignore: cast_nullable_to_non_nullable
+                  as int?,
+        failedRuns: freezed == failedRuns
+            ? _self.failedRuns
+            : failedRuns // ignore: cast_nullable_to_non_nullable
+                  as int?,
       ),
     );
   }
@@ -1612,6 +1672,11 @@ extension AutomationItemPatterns on AutomationItem {
       @NullableTimestampConverter() DateTime? endedAt,
       String? agentId,
       String? why,
+      @JsonKey(includeIfNull: false) String? name,
+      @JsonKey(includeIfNull: false) String? about,
+      @JsonKey(includeIfNull: false, unknownEnumValue: AutomationPausedBy.unknown) AutomationPausedBy? pausedBy,
+      @JsonKey(includeIfNull: false) int? maxRuns,
+      @JsonKey(includeIfNull: false) int? failedRuns,
     )?
     $default, {
     required TResult orElse(),
@@ -1632,6 +1697,11 @@ extension AutomationItemPatterns on AutomationItem {
           _that.endedAt,
           _that.agentId,
           _that.why,
+          _that.name,
+          _that.about,
+          _that.pausedBy,
+          _that.maxRuns,
+          _that.failedRuns,
         );
       case _:
         return orElse();
@@ -1666,6 +1736,11 @@ extension AutomationItemPatterns on AutomationItem {
       @NullableTimestampConverter() DateTime? endedAt,
       String? agentId,
       String? why,
+      @JsonKey(includeIfNull: false) String? name,
+      @JsonKey(includeIfNull: false) String? about,
+      @JsonKey(includeIfNull: false, unknownEnumValue: AutomationPausedBy.unknown) AutomationPausedBy? pausedBy,
+      @JsonKey(includeIfNull: false) int? maxRuns,
+      @JsonKey(includeIfNull: false) int? failedRuns,
     )
     $default,
   ) {
@@ -1685,6 +1760,11 @@ extension AutomationItemPatterns on AutomationItem {
           _that.endedAt,
           _that.agentId,
           _that.why,
+          _that.name,
+          _that.about,
+          _that.pausedBy,
+          _that.maxRuns,
+          _that.failedRuns,
         );
       case _:
         throw StateError('Unexpected subclass');
@@ -1718,6 +1798,11 @@ extension AutomationItemPatterns on AutomationItem {
       @NullableTimestampConverter() DateTime? endedAt,
       String? agentId,
       String? why,
+      @JsonKey(includeIfNull: false) String? name,
+      @JsonKey(includeIfNull: false) String? about,
+      @JsonKey(includeIfNull: false, unknownEnumValue: AutomationPausedBy.unknown) AutomationPausedBy? pausedBy,
+      @JsonKey(includeIfNull: false) int? maxRuns,
+      @JsonKey(includeIfNull: false) int? failedRuns,
     )?
     $default,
   ) {
@@ -1737,6 +1822,11 @@ extension AutomationItemPatterns on AutomationItem {
           _that.endedAt,
           _that.agentId,
           _that.why,
+          _that.name,
+          _that.about,
+          _that.pausedBy,
+          _that.maxRuns,
+          _that.failedRuns,
         );
       case _:
         return null;
@@ -1760,6 +1850,11 @@ class _AutomationItem implements AutomationItem {
     @NullableTimestampConverter() this.endedAt,
     this.agentId,
     this.why,
+    @JsonKey(includeIfNull: false) this.name,
+    @JsonKey(includeIfNull: false) this.about,
+    @JsonKey(includeIfNull: false, unknownEnumValue: AutomationPausedBy.unknown) this.pausedBy,
+    @JsonKey(includeIfNull: false) this.maxRuns,
+    @JsonKey(includeIfNull: false) this.failedRuns,
   });
   factory _AutomationItem.fromJson(Map<String, dynamic> json) => _$AutomationItemFromJson(json);
 
@@ -1794,6 +1889,31 @@ class _AutomationItem implements AutomationItem {
   @override
   final String? why;
 
+  /// 1.17: its short name; absent for one without a name.
+  @override
+  @JsonKey(includeIfNull: false)
+  final String? name;
+
+  /// 1.17: what it does, in one plain line of the box language.
+  @override
+  @JsonKey(includeIfNull: false)
+  final String? about;
+
+  /// 1.17: who paused it; only on a paused one.
+  @override
+  @JsonKey(includeIfNull: false, unknownEnumValue: AutomationPausedBy.unknown)
+  final AutomationPausedBy? pausedBy;
+
+  /// 1.17: how many runs it makes before it ends.
+  @override
+  @JsonKey(includeIfNull: false)
+  final int? maxRuns;
+
+  /// 1.17: how many of its runs failed for a reason of the box (they do not count toward [maxRuns]).
+  @override
+  @JsonKey(includeIfNull: false)
+  final int? failedRuns;
+
   /// Create a copy of AutomationItem
   /// with the given fields replaced by the non-null parameter values.
   @override
@@ -1823,7 +1943,12 @@ class _AutomationItem implements AutomationItem {
             (identical(other.expiresAt, expiresAt) || other.expiresAt == expiresAt) &&
             (identical(other.endedAt, endedAt) || other.endedAt == endedAt) &&
             (identical(other.agentId, agentId) || other.agentId == agentId) &&
-            (identical(other.why, why) || other.why == why));
+            (identical(other.why, why) || other.why == why) &&
+            (identical(other.name, name) || other.name == name) &&
+            (identical(other.about, about) || other.about == about) &&
+            (identical(other.pausedBy, pausedBy) || other.pausedBy == pausedBy) &&
+            (identical(other.maxRuns, maxRuns) || other.maxRuns == maxRuns) &&
+            (identical(other.failedRuns, failedRuns) || other.failedRuns == failedRuns));
   }
 
   @JsonKey(includeFromJson: false, includeToJson: false)
@@ -1843,12 +1968,17 @@ class _AutomationItem implements AutomationItem {
       endedAt,
       agentId,
       why,
+      name,
+      about,
+      pausedBy,
+      maxRuns,
+      failedRuns,
     );
   }
 
   @override
   String toString() {
-    return 'AutomationItem(id: $id, kind: $kind, state: $state, description: $description, prompt: $prompt, runs: $runs, nextAt: $nextAt, lastAt: $lastAt, expiresAt: $expiresAt, endedAt: $endedAt, agentId: $agentId, why: $why)';
+    return 'AutomationItem(id: $id, kind: $kind, state: $state, description: $description, prompt: $prompt, runs: $runs, nextAt: $nextAt, lastAt: $lastAt, expiresAt: $expiresAt, endedAt: $endedAt, agentId: $agentId, why: $why, name: $name, about: $about, pausedBy: $pausedBy, maxRuns: $maxRuns, failedRuns: $failedRuns)';
   }
 }
 
@@ -1871,6 +2001,11 @@ abstract mixin class _$AutomationItemCopyWith<$Res> implements $AutomationItemCo
     @NullableTimestampConverter() DateTime? endedAt,
     String? agentId,
     String? why,
+    @JsonKey(includeIfNull: false) String? name,
+    @JsonKey(includeIfNull: false) String? about,
+    @JsonKey(includeIfNull: false, unknownEnumValue: AutomationPausedBy.unknown) AutomationPausedBy? pausedBy,
+    @JsonKey(includeIfNull: false) int? maxRuns,
+    @JsonKey(includeIfNull: false) int? failedRuns,
   });
 }
 
@@ -1898,6 +2033,11 @@ class __$AutomationItemCopyWithImpl<$Res> implements _$AutomationItemCopyWith<$R
     Object? endedAt = freezed,
     Object? agentId = freezed,
     Object? why = freezed,
+    Object? name = freezed,
+    Object? about = freezed,
+    Object? pausedBy = freezed,
+    Object? maxRuns = freezed,
+    Object? failedRuns = freezed,
   }) {
     return _then(
       _AutomationItem(
@@ -1949,6 +2089,26 @@ class __$AutomationItemCopyWithImpl<$Res> implements _$AutomationItemCopyWith<$R
             ? _self.why
             : why // ignore: cast_nullable_to_non_nullable
                   as String?,
+        name: freezed == name
+            ? _self.name
+            : name // ignore: cast_nullable_to_non_nullable
+                  as String?,
+        about: freezed == about
+            ? _self.about
+            : about // ignore: cast_nullable_to_non_nullable
+                  as String?,
+        pausedBy: freezed == pausedBy
+            ? _self.pausedBy
+            : pausedBy // ignore: cast_nullable_to_non_nullable
+                  as AutomationPausedBy?,
+        maxRuns: freezed == maxRuns
+            ? _self.maxRuns
+            : maxRuns // ignore: cast_nullable_to_non_nullable
+                  as int?,
+        failedRuns: freezed == failedRuns
+            ? _self.failedRuns
+            : failedRuns // ignore: cast_nullable_to_non_nullable
+                  as int?,
       ),
     );
   }
