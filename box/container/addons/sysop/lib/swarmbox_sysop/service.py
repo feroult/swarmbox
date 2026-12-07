@@ -246,6 +246,7 @@ class Service:
         self.housekeeping = None       # a callable the main loop runs every HOUSEKEEPING seconds (the daemon's log rotation: cli.py)
         self._retried = 0.0
         self.bad_notes = set()         # the notes memory_block skipped, named once in serve.log
+        self.stopped_note = ""          # the agents a restart stopped (agentwatch.py): told to the next goal that starts, once
         self.unwritten = {}            # goals whose end could not be written to their state.json (a full disk): tried again by retry_writes
         self._last_status = None
         self._ready = threading.Event()
@@ -1184,6 +1185,25 @@ class Service:
         if done or back:
             self.status()
 
+    def agents_interrupted(self, found, box_restarted, at):
+        """The agents that were working and that a restart stopped (agentwatch.py): one system event (the chat's line and the Events
+        list), one audit record, and a note for the next goal."""
+        from .autoname import append_system_event
+        names = [str(a.get("name") or a.get("tab")) for a in found]
+        listed = names[0] if len(names) == 1 else ", ".join(names[:-1]) + " and " + names[-1]
+        hhmm = time.strftime("%H:%M", time.localtime(at))
+        what = "box" if box_restarted else "sysop"
+        text = "The %s restarted at %s. %s %s working and stopped." % (what, hhmm, listed, "was" if len(names) == 1 else "were")
+        agents = [{"tab": a.get("tab") or "", "name": n, "agent": a.get("agent") or "", "gone": bool(a.get("gone"))} for a, n in zip(found, names)]
+        append_system_event(os.path.join(self.paths.state, "system_events.jsonl"), "interrupted", clock=self.clock, text=text,
+                            agents=agents, box=bool(box_restarted), at=at)
+        self.audit.append("interrupted", agents=names, box=bool(box_restarted))
+        self.stopped_note = ("[the %s restarted at %s, and these agents were working and stopped (the user has been told, with an action to "
+                             "ask you to resume them; do not resume them unless the user asks):\n" % (what, hhmm)
+                             + "\n".join("- %s (%s)" % (a["name"], "its tab is gone" if a["gone"] else "tab %s, now idle" % a["tab"])
+                                         for a in agents) + "\n]")
+        self.log("agents stopped by the restart: %s" % ", ".join(names))
+
     def memory_block(self):
         """What the brain keeps outside its session, at the start of each goal: the box's language, its notes (names and first lines) and the
         automations. It never raises: a part that cannot be read is left out (a bad note is named once in serve.log), the goal runs."""
@@ -1212,6 +1232,10 @@ class Service:
             live = []
         if live:
             out.append("[your automations (schedule / trigger list, cancel, pause, resume):\n" + "\n".join("- " + x for x in live[:20]) + "\n]")
+        note = getattr(self, "stopped_note", "")
+        if note:
+            self.stopped_note = ""
+            out.append(note)
         return "\n\n".join(out)
 
     # ---- automations (docs/sysop-automations-design.md 2)
