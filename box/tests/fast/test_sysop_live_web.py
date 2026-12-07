@@ -127,23 +127,24 @@ ev('action.start', { block: 'tA', fn: 'say' });
 ev('say.delta', { block: 'tA', text: 'Olhando ' });
 ev('say.delta', { block: 'tA', text: 'as abas' });
 let p = L.parts(g);
-assert.deepEqual(p.notes, [{ text: '', streaming: true }], 'nothing is revealed before a frame');
+assert.deepEqual(p.notes, [{ kind: 'say', text: '', streaming: true, at: 2 }], 'nothing is revealed before a frame');
 assert.equal(p.line, 'Writing a note…');
 let frames = 0;
 while (L.pace(g, false).more) frames++;
 assert.ok(frames >= 1 && frames < 10, 'a short burst is revealed in a few frames: ' + frames);
-assert.deepEqual(L.parts(g).notes, [{ text: 'Olhando as abas', streaming: true }], 'still streaming: the say has not run');
+assert.deepEqual(L.parts(g).notes, [{ kind: 'say', text: 'Olhando as abas', streaming: true, at: 2 }], 'still streaming: the say has not run');
 ev('call', { id: 'tA', fn: 'say', args: {} });
 ev('say', { text: 'Olhando as abas' });
 ev('call.end', { id: 'tA', fn: 'say', ok: true });
-assert.deepEqual(L.parts(g).notes, [{ text: 'Olhando as abas', streaming: false }]);
+assert.deepEqual(L.parts(g).notes, [{ kind: 'say', text: 'Olhando as abas', streaming: false, at: 2 }]);
+assert.equal(L.parts(g).line, 'Olhando as abas', 'a say is the live line, not a paragraph');
 ev('action.start', { block: 'tB', fn: 'run', live: 'run · ' });
-assert.equal(L.parts(g).line, 'run · ', 'the action shows the moment the model chose it');
+assert.equal(L.parts(g).line, 'Olhando as abas', 'it holds the line while the step after it runs');
 ev('action.args', { block: 'tB', fn: 'run', args: { tab: 't1', command: 'make' }, label: 'run: make', live: 'run → t1' });
 ev('call', { id: 'tB', fn: 'run', args: {}, label: 'run: make', live: 'run → t1' });
 ev('approval', { id: 'tB', state: 'waiting' });
 assert.equal(L.parts(g).line, 'Waiting for you · run → t1');
-assert.deepEqual(L.parts(g).acts, [{ ok: true, state: 'waiting', label: 'run: make', fn: 'run', outcome: '', summary: '', act: null }]);
+assert.deepEqual(L.parts(g).acts, [{ ok: true, state: 'waiting', label: 'run: make', fn: 'run', outcome: '', summary: '', act: null, at: 8 }]);
 ev('approval', { id: 'tB', state: 'denied' });
 ev('call.end', { id: 'tB', fn: 'run', ok: false, outcome: 'failed', summary: 'error: refused by the user. Nothing was typed.' });
 assert.deepEqual(L.parts(g).acts.map((a) => [a.ok, a.state, a.outcome, a.summary]), [[false, 'refused', 'failed', 'error: refused by the user. Nothing was typed.']],
@@ -156,7 +157,12 @@ assert.deepEqual([w.ok, w.state, w.outcome, w.summary.length, w.act.args.seconds
 ev('call', { id: 'tO', fn: 'box_state' });
 ev('call.end', { id: 'tO', fn: 'box_state', ok: false });
 assert.equal(L.parts(g).acts[2].outcome, 'failed', 'an older server sends only ok');
+assert.equal(L.line(g, 'x'), 'Thinking…', 'the say gave the line back once the step after it ended');
 assert.equal(L.line(g, 'run → t1'), 'Thinking…', 'after a call ended, the model is at work: not the old label of the snapshot');
+ev('text.delta', { block: 'm2.0', text: 'Vou **ler** `t1`.\nDepois o resto.' });
+assert.equal(L.line(g, 'x'), 'Writing…');
+ev('text', { block: 'm2.0', text: 'Vou **ler** `t1`.\nDepois o resto.' });
+assert.equal(L.line(g, 'x'), 'Vou ler t1.', 'the free text between steps is the live line too: its first line, without marks');
 ev('action.start', { block: 'tC', fn: 'done' });
 ev('reply.delta', { block: 'tC', text: 'x'.repeat(1000) });
 frames = 0;
@@ -186,18 +192,20 @@ const ctx = { module: { exports: {} } };
 vm.runInNewContext(fs.readFileSync(%s, 'utf8'), ctx);
 const L = ctx.module.exports;
 const plain = (x) => JSON.parse(JSON.stringify(x));
-// what the turn shows, top to bottom; after every event and every frame, each place only gains text at its end
+// what the turn shows: the reply, and each note of the fold (by where it began); after every event and every frame, each only gains
+// text at its end (a note leaves the fold only when the finished reply repeats it)
 function play(events) {
   const g = L.goal();
-  let seen = [];
+  let seen = {};
   events.forEach((e, i) => {
     L.apply(g, { seq: i + 1, ...e });
     do {
       const p = plain(L.parts(g));
-      const now = [...p.notes, ...(p.reply ? [p.reply] : [])].map((x) => x.text);
-      seen.forEach((t, k) => assert.ok(now[k] !== undefined && now[k].startsWith(t), `after ${e.type} #${i}: ${JSON.stringify(seen)} -> ${JSON.stringify(now)}`));
+      const now = Object.fromEntries([...p.notes.map((x) => [x.at, x.text]), ...(p.reply ? [['reply', p.reply.text]] : [])]);
+      Object.entries(seen).forEach(([k, t]) => assert.ok(now[k] === undefined ? k !== 'reply' && L.repeats(p.reply && !p.reply.streaming ? p.reply.text : '', t)
+        : now[k].startsWith(t), `after ${e.type} #${i}: ${JSON.stringify(seen)} -> ${JSON.stringify(now)}`));
       // nor does a Markdown mark show by itself, to vanish when it closes
-      now.forEach((t) => assert.ok(!/`/.test(t.replace(/`[^`]*`/g, '')) && !/\*\*/.test(t.replace(/\*\*[^*]*\*\*/g, '')), `an open mark: ${t}`));
+      Object.values(now).forEach((t) => assert.ok(!/`/.test(t.replace(/`[^`]*`/g, '')) && !/\*\*/.test(t.replace(/\*\*[^*]*\*\*/g, '')), `an open mark: ${t}`));
       seen = now;
     } while (L.pace(g, false).more);
   });
@@ -208,16 +216,18 @@ const delta = (type, block, text) => text.match(/.{1,4}/gs).map((t) => ({ type, 
 let p = play([...delta('text.delta', 'm1', 'Vou olhar `alpha` e **beta**.'), { type: 'action.start', block: 'd', fn: 'done' },
   ...delta('reply.delta', 'd', 'Tudo verde.'), { type: 'call', id: 'd', fn: 'done' }, { type: 'done', summary: 'Outra coisa.' },
   ...delta('text.delta', 'm2', 'Resumo: tudo verde.')]);
-assert.deepEqual(p.notes, [{ text: 'Vou olhar `alpha` e **beta**.', streaming: false, interim: true }], 'the free text stays, as an interim note');
-assert.deepEqual(p.reply, { text: 'Tudo verde.', streaming: false }, 'the summary below it; the text after done is not shown');
-// a say, then a done that repeats it: shown once, while it streams too
+assert.deepEqual(p.notes, [{ kind: 'text', text: 'Vou olhar `alpha` e **beta**.', streaming: false, at: 1 }], 'the free text is a note of the fold');
+assert.deepEqual(p.reply, { text: 'Tudo verde.', streaming: false }, 'the summary is the reply; the text after done is not shown');
+// a say, free text, then a done whose summary says the say again: the reply is the only paragraph, and the fold keeps what it adds
 const said = [{ type: 'action.start', block: 's', fn: 'say' }, ...delta('say.delta', 's', 'Merged g07, checks green'),
   { type: 'call', id: 's', fn: 'say' }, { type: 'say', text: 'Merged g07, checks green' }, { type: 'call.end', id: 's', ok: true },
-  { type: 'action.start', block: 'd', fn: 'done' }, ...delta('reply.delta', 'd', 'Merged g07, checks green')];
+  ...delta('text.delta', 'm3', 'Now the tests of g09.'), { type: 'action.start', block: 'd', fn: 'done' },
+  ...delta('reply.delta', 'd', 'Merged g07: checks green.')];
 p = play(said);
-assert.deepEqual([p.notes.length, p.reply], [1, null], 'while done streams the same words, the note holds the place');
-p = play([...said, { type: 'call', id: 'd', fn: 'done' }, { type: 'done', summary: 'Merged g07, checks green' }]);
-assert.deepEqual([p.notes, p.reply], [[], { text: 'Merged g07, checks green', streaming: false }], 'then it is the reply, once');
+assert.deepEqual([p.notes.map((n) => n.kind), p.reply.streaming], [['say', 'text'], true], 'while done streams, the notes are in the fold');
+p = play([...said, { type: 'call', id: 'd', fn: 'done' }, { type: 'done', summary: 'Merged g07: checks green.' }]);
+assert.deepEqual([p.notes.map((n) => n.text), p.reply], [['Now the tests of g09.'], { text: 'Merged g07: checks green.', streaming: false }],
+  'the say the reply repeats leaves the fold; the reply says it once');
 """ % json.dumps(os.path.join(WEB, "public", "sysoplive.js"))
         p = subprocess.run(["node", "-e", js], capture_output=True, text=True, timeout=30)
         self.assertEqual(p.returncode, 0, p.stderr)
