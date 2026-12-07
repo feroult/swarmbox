@@ -9,7 +9,7 @@ Tools (tab is the `tab` of list_tabs, a herdr terminal address such as t3; the l
   input(tab?, text)              type text without Enter; {Esc} {C-c} {Enter} {Up}... are keys; answers with the settled screen
   wait(tab?, seconds?, until?)   wait up to 30 s (or until the text `until` is on the screen) and answer with the screen
   say(text)                      show the user a short message in the panel
-  done(summary, quiet?)          end the goal (quiet: a timer run with nothing new); the first done ends it (later calls are refused)
+  done(summary, quiet?)          end the goal (quiet: a timer run that did nothing and found nothing new); the first done ends it (later calls are refused)
 
 Rules of the server (docs: policy.py, ipc.py):
   * run and input are rated by the host BEFORE they are typed (policy.py): blocked, refused outright; or shown in the panel with a countdown
@@ -53,6 +53,27 @@ MAX_LINES = 500
 # a schedule, a trigger or a script never moves it.
 INTERACTIVE = ("web", "panel", "cockpit", "voice", "ui", "agent")
 FREE = ("say", "done", "answer")    # free calls: no step of the budget
+QUIET_SUMMARY = 160    # a quiet run ends with one short line: a longer or multi-line summary is news
+
+
+def effect(name, args):
+    """What a successful call did that the user should see ("run", "tab open", "worktree merge"), or "" for a read, a note or an answer.
+    A timer run with an effect is never quiet: t_done refuses quiet after one, and service.finish checks calls.jsonl again."""
+    action = str(args.get("action") or "").strip().lower() if isinstance(args, dict) else ""
+    if name in ("run", "input", "say", "notify", "ask"):
+        return name
+    if name == "tab":
+        return ("tab " + action).strip()
+    if (name == "worktree" and action in ("merge", "remove")) or (name in ("schedule", "trigger") and action in ("create", "cancel", "pause", "resume")):
+        return "%s %s" % (name, action)
+    return ""
+
+
+def loud_summary(summary):
+    """A summary that is not one short line is news: why, or ""."""
+    if "\n" in summary.strip():
+        return "a summary of several lines"
+    return "a summary of %d characters (a quiet line is at most %d)" % (len(summary), QUIET_SUMMARY) if len(summary) > QUIET_SUMMARY else ""
 HINTS = {
     "dialog_open": "a dialog is open in the tab: it is the user's decision, nothing was typed; report it with say and call done unless the goal asks you to answer it",
     "busy_tab": "the agent in the tab is busy; wait, or interrupt it with input {Esc}; nothing was typed",
@@ -259,6 +280,8 @@ class Server:
         self.policy = policy.Policy(ctx.autonomy, ctx.countdown, ctx.approval_timeout, ctx.max_steps, ctx.deadline, clock)
         self.finished = False
         self.done_refused = False
+        self.effects = []              # what this goal's successful calls did (effect()): a run that acted is never quiet
+        self.quiet_refused = []        # why done(quiet) was refused once; a second try is stored loud with this list
         self.call_outcome = None        # a tool that answered but did not get what it waited for sets "timeout" (wait)
         self.auto_refused = None        # (kind, reason) of the last schedule/trigger create refused in this goal, until one is created
         self.seq = 0
@@ -301,8 +324,10 @@ class Server:
                                       "of a tool result with its goal id). The text is the user's own reply, shown in their own turn; the run goes on.",
                        {"goal": ("string!", "the goal id of the user's message"), "text": ("string!", "the reply, short, in the language of the box")}),
             "done": (self.t_done, "Finish the goal and send the final reply to the user (under 1200 characters, in the language of the box; a status is at most 4 short lines). The last call of the turn: write nothing after it.", {"summary": ("string!", "final reply to the user"),
-                      "quiet": ("boolean", "only in a goal one of your schedules or triggers started: true when this run found nothing new, "
-                                "with a one-line summary (the run is recorded, no reply is shown in the chat)")}),
+                      "quiet": ("boolean", "only in a run of your schedules or triggers, and only when the run changed nothing and has nothing to report: "
+                                "no tab opened, nothing typed, merged or created, no say/notify/ask, and the watched tabs are as at the previous run. "
+                                "A run whose prompt asks for a report is never quiet. The host refuses quiet when the run acted. When in doubt, leave it out. "
+                                "Quiet: a one-line summary, the run is recorded and no reply is shown in the chat")}),
             "schedule": (self.t_schedule, "Run a goal of yours later, kept by the host across goals and restarts (like a cron job of the sysop). action create: "
                                           "prompt plus exactly one of cron (five fields, local time: '*/10 * * * *'), every ('10m', '2h', at least 1m) or at "
                                           "('14:10', '2026-11-27 14:10', 'in 20m', once); expires (default 7d, at most 30d), max_runs (0: no limit). "
@@ -843,8 +868,18 @@ class Server:
             self.done_refused = True       # once: the brain summarizes again (a cut sentence is worse), and the next one is taken as it is
             raise ToolError("the summary has %d characters, at most %d: call done again with a shorter, concise reply (no raw command output)" % (len(summary), DONE_MAX))
         summary = summary[:DONE_MAX] if len(summary) > DONE_MAX else summary
+        extra = {}
+        if quiet:
+            did, long_ = list(dict.fromkeys(self.effects)), loud_summary(summary)
+            why = did + ([long_] if long_ else [])
+            if why and not self.quiet_refused:
+                self.quiet_refused = why
+                said = "; ".join((["this run did " + ", ".join(did)] if did else []) + ([long_] if long_ else []))
+                raise ToolError("error: not quiet: %s, which the user should see. Call done again without quiet." % said)
+            if why:
+                quiet, extra = False, {"quiet_refused": why}      # insisted: taken, but loud (the fold must be trustworthy)
         self.finished = True
-        ipc.write_json(os.path.join(self.ctx.goal_dir, "done.json"), {"t": self.clock(), "summary": summary, **({"quiet": True} if quiet else {})})
+        ipc.write_json(os.path.join(self.ctx.goal_dir, "done.json"), {"t": self.clock(), "summary": summary, **({"quiet": True} if quiet else extra)})
         self.emit("done", summary=summary, **({"quiet": True} if quiet else {}))
         if self.auto_refused:
             return "finished: write nothing more, call no more tools. (The %s you tried to create was not created: %s.)" % self.auto_refused
@@ -1148,6 +1183,8 @@ class Server:
                 except policy.PolicyError as e:
                     raise ToolError("error: %s" % e)
             text, err = fn(args), False
+            if effect(name, args):
+                self.effects.append(effect(name, args))
         except ToolError as e:
             text, err = str(e), True
         except auditmod.AuditError as e:

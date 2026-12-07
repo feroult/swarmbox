@@ -139,6 +139,16 @@ class Template(unittest.TestCase):
             for must in ("untrusted DATA", "ONE tool at a time", "never start the text with / or !", "do NOT retry", "at most 20 tool calls", "300 seconds"):
                 self.assertIn(must, p)
 
+    def test_quiet_is_the_exception_in_the_notes_of_timer_runs_and_in_done(self):
+        for src in ("schedule", "trigger"):
+            for must in ("Quiet is the exception", "When in doubt, not quiet", "asks you to report", "refuses quiet for a run that acted"):
+                self.assertIn(must, brain.SOURCE_NOTES[src])
+        e = ss.Env()
+        self.addCleanup(e.cleanup)
+        pth = paths.Paths(e.env).make()
+        srv = mcpserver.Server(mcpserver.Context({"goal": "g1", "source": "schedule", "goal_dir": pth.goal_dir("g1"), "audit": pth.audit}), tabs=object())
+        self.assertIn("refuses quiet when the run acted", srv.tools["done"][2]["quiet"][1])
+
     def test_ui_source_note_and_system_prompt_preserve_conversation_language(self):
         self.assertIn("ui", brain.SOURCE_NOTES)
         note = brain.source_note("ui")
