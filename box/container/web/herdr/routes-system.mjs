@@ -154,12 +154,13 @@ export function runSysopAnswer(answer, qid, session = '') {
 }
 
 export const AUTOMATION_ID_RE = /^a\d{1,6}$/;
-export const AUTOMATION_ACTIONS = ['pause', 'resume', 'cancel'];
+export const AUTOMATION_ACTIONS = ['pause', 'resume', 'cancel', 'restore'];   // restore: a cancel undone within 10 minutes (the Studio's Undo)
 export const NOTE_NAME_RE = /^[a-z0-9][a-z0-9_-]{0,39}$/;
 
-/** Pause, resume or cancel the sysop's automation `id` (a<N>), as the Studio does it (also the mobile API's). */
-export function runSysopAutomation(id, action) {
-  return runCommand(SYSOP_BIN, ['automation', action, id]);
+/** Pause, resume, cancel or restore the sysop's automation `id` (a<N>), as the Studio does it; the mobile API's with by 'phone'
+ * (its Events line says "from the phone"). */
+export function runSysopAutomation(id, action, by = 'user') {
+  return runCommand(SYSOP_BIN, ['automation', action, ...(by === 'phone' ? ['--by', 'phone'] : []), id]);
 }
 
 /** Remove the sysop's note `name`, as the Studio does it (also the mobile API's). */
@@ -740,7 +741,7 @@ export async function handleSystemRoutes(req, res, url, pathname, { hc, hub, mob
     const id = String((body && body.id) || '');
     const action = String((body && body.action) || '');
     if (!AUTOMATION_ID_RE.test(id) || !AUTOMATION_ACTIONS.includes(action)) {
-      sendJson(res, 400, { error: 'bad_arg', message: 'id a<N> and action pause, resume or cancel are required' });
+      sendJson(res, 400, { error: 'bad_arg', message: 'id a<N> and action pause, resume, cancel or restore are required' });
       return true;
     }
     const r = await runSysopAutomation(id, action);
