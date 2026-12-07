@@ -141,6 +141,7 @@ out['the approval expired'] = diffSnapshots(pendingBox, (() => { const s = copy(
 }
 
 // 1.16: a failed goal carries its error code (on the goal and its end); a late timer run says so; a done goal has no code.
+// 1.17: the brain's other codes and incomplete; error_until beside brain_quota only.
 {
   const studio = (state) => ({
     home: '/home/agent', terminals: [],
@@ -154,6 +155,11 @@ out['the approval expired'] = diffSnapshots(pendingBox, (() => { const s = copy(
         ended: now - 2000, reply: 'not logged in', error_code: 'brain_paused_quota', actions: [], notes: [], approvals: [] },
       { id: 'g74', source: 'web', prompt: 'watch beta', state: 'failed', started: now - 1500, ended: now - 1000,
         reply: 'I could not set it up.', error_code: 'incomplete', actions: [], notes: [], approvals: [] },
+      { id: 'g75', source: 'web', prompt: 'status?', state, running: state === 'running', started: now - 900,
+        ended: state === 'failed' ? now : 0, reply: state === 'failed' ? 'the brain: usage limit' : '', error_code: 'brain_quota',
+        error_until: Date.parse('2026-12-07T14:00:00Z'), actions: [], notes: [], approvals: [] },
+      { id: 'g76', source: 'web', prompt: 'hi', state: 'failed', started: now - 800, ended: now - 700, reply: 'busy',
+        error_code: 'brain_overloaded', error_until: Date.parse('2026-12-07T14:00:00Z'), actions: [], notes: [], approvals: [] },
     ] },
   });
   const running = mobileSnapshot(studio('running'), { seq: 'e1:1', now, env: {} });
@@ -332,15 +338,19 @@ class MobileJournalTests(unittest.TestCase):
 
     def test_a_failed_goal_carries_its_error_code_and_a_late_run_says_so(self):
         ended = [e["data"] for e in self.out["a goal fails lost"] if e["type"] == "goal.ended"]
-        self.assertEqual(ended, [{"goal_id": "g71", "state": "failed", "reply": "lost: the sysop restarted", "error_code": "lost"}])
+        self.assertEqual(ended, [{"goal_id": "g71", "state": "failed", "reply": "lost: the sysop restarted", "error_code": "lost"},
+                                 {"goal_id": "g75", "state": "failed", "reply": "the brain: usage limit", "error_code": "brain_quota",
+                                  "error_until": "2026-12-07T14:00:00Z"}])
         goals = {e["data"]["goal_id"]: e["data"] for e in self.out["a failed goal and a late run appear"] if e["type"] == "goal.created"}
         self.assertEqual(goals["g71"]["error_code"], "lost")
         self.assertTrue(goals["g72"]["late"])
         self.assertNotIn("error_code", goals["g72"], "a done goal has no error code")
         self.assertEqual(goals["g73"]["error_code"], "brain_quota", "the brain breaker's code, as the contract names it")
         g74 = goals["g74"]
-        self.assertEqual((g74["state"], g74["reply"], g74.get("error_code")), ("failed", "I could not set it up.", None),
-                         "a turn that did not finish (G73) is failed on the phone, its words kept; the contract has no code for it yet")
+        self.assertEqual((g74["state"], g74["reply"], g74.get("error_code")), ("failed", "I could not set it up.", "incomplete"),
+                         "a turn that did not finish (G73) is failed on the phone, its words kept, with its 1.17 code")
+        self.assertEqual(goals["g76"]["error_code"], "brain_overloaded")
+        self.assertNotIn("error_until", goals["g76"], "error_until only beside brain_quota")
 
     def test_a_held_action_s_end_as_the_snapshots_tell_it(self):
         state = lambda case: [e["data"]["state"] for e in self.out[case] if e["type"] == "approval.resolved"]  # noqa: E731

@@ -20,6 +20,8 @@
     "automation": {
       "type": "object",
       "required": ["id", "kind", "state", "description", "prompt", "runs", "next_at", "last_at", "expires_at", "ended_at", "agent_id", "why"],
+      "if": { "not": { "properties": { "state": { "const": "paused" } } } },
+      "then": { "not": { "required": ["paused_by"] } },
       "properties": {
         "id": { "type": "string", "pattern": "^a[0-9]{1,6}$" },
         "kind": { "enum": ["schedule", "trigger"] },
@@ -32,7 +34,12 @@
         "expires_at": { "anyOf": [{ "$ref": "common.schema.json#/$defs/timestamp" }, { "type": "null" }] },
         "ended_at": { "anyOf": [{ "$ref": "common.schema.json#/$defs/timestamp" }, { "type": "null" }] },
         "agent_id": { "anyOf": [{ "$ref": "common.schema.json#/$defs/agent_id" }, { "type": "null" }] },
-        "why": { "anyOf": [{ "type": "string", "minLength": 1, "maxLength": 240 }, { "type": "null" }] }
+        "why": { "anyOf": [{ "type": "string", "minLength": 1, "maxLength": 240 }, { "type": "null" }] },
+        "name": { "description": "1.17: its short name, as the Studio shows it (\"Watch\"); absent for an automation without one, never null.", "type": "string", "minLength": 1, "maxLength": 80 },
+        "about": { "description": "1.17: what it does, in one plain line in the box's language (the Studio's Now); absent before the sysop wrote one, never null.", "type": "string", "minLength": 1, "maxLength": 160 },
+        "paused_by": { "description": "1.17: who paused a paused automation: the person in the Studio, the sysop, the phone, or the sysop's model when it was out of quota or logged out (it resumes by itself). Only on a paused one, never null.", "enum": ["user", "sysop", "phone", "brain"] },
+        "max_runs": { "description": "1.17: how many runs it makes before it ends (\"run 4 of 6\"), when it has a limit; never null.", "type": "integer", "minimum": 1 },
+        "failed_runs": { "description": "1.17: how many of its runs failed for a reason of the box (lost, out of quota…), which do not count toward max_runs; absent when none, never null.", "type": "integer", "minimum": 1 }
       },
       "additionalProperties": false
     }

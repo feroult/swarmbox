@@ -486,8 +486,17 @@
                   "disk_full",
                   "internal",
                   "brain_login",
-                  "brain_quota"
+                  "brain_quota",
+                  "brain_overloaded",
+                  "brain_timeout",
+                  "brain_exit",
+                  "brain_error",
+                  "incomplete"
                 ]
+              },
+              "error_until": {
+                "description": "1.17: when the sysop's model has quota again (goal.schema.json error_until). Present only beside error_code brain_quota, never null.",
+                "$ref": "common.schema.json#/$defs/timestamp"
               }
             },
             "additionalProperties": false,
@@ -507,6 +516,23 @@
                     "required": [
                       "error_code"
                     ]
+                  }
+                }
+              },
+              {
+                "if": {
+                  "required": [
+                    "error_until"
+                  ]
+                },
+                "then": {
+                  "required": [
+                    "error_code"
+                  ],
+                  "properties": {
+                    "error_code": {
+                      "const": "brain_quota"
+                    }
                   }
                 }
               }

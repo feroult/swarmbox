@@ -102,13 +102,15 @@ function goalChanges(prev, next, prevNotesMap = {}, nextNotesMap = {}) {
       out.push({ type: 'goal.say', subject, data: { goal_id: g.goal_id, text: g.reply }, origin });
     }
     if (ended) {
-      // quiet (1.15): only on a timer run's end, as on its goal; error_code (1.16): only on a failure with a code
+      // quiet (1.15): only on a timer run's end, as on its goal; error_code (1.16): only on a failure with a code;
+      // error_until (1.17) beside brain_quota
       const data = {
         goal_id: g.goal_id,
         state: g.state,
         reply: g.reply,
         ...(typeof g.quiet === 'boolean' ? { quiet: g.quiet } : {}),
         ...(g.error_code ? { error_code: g.error_code } : {}),
+        ...(g.error_until ? { error_until: g.error_until } : {}),
       };
       out.push({ type: 'goal.ended', subject, data, origin });
     }

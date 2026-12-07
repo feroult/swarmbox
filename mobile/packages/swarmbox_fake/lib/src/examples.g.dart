@@ -107,6 +107,9 @@ const Map<String, String> contractExamples = {
   'automation-action-request/pause.json': r'''{
   "action": "pause"
 }''',
+  'automation-action-request/restore.json': r'''{
+  "action": "restore"
+}''',
   'automation-action-request/resume.json': r'''{
   "action": "resume"
 }''',
@@ -148,6 +151,46 @@ const Map<String, String> contractExamples = {
   "server_time": "2026-12-06T01:00:00Z",
   "seq": "e7:10500",
   "automations": []
+}''',
+  'automation-list/named.json': r'''{
+  "server_time": "2026-12-06T01:00:00Z",
+  "seq": "e7:10500",
+  "automations": [
+    {
+      "id": "a1",
+      "kind": "schedule",
+      "state": "active",
+      "description": "Run test suite every 2 hours",
+      "prompt": "Run the fast test suite in ~/shop-api and report any failure.",
+      "runs": 6,
+      "next_at": "2026-12-06T02:00:00Z",
+      "last_at": "2026-12-06T00:00:00Z",
+      "expires_at": null,
+      "ended_at": null,
+      "agent_id": null,
+      "why": null,
+      "name": "Test watch",
+      "about": "Runs the fast tests in shop-api every 2 hours and tells you only when one fails",
+      "max_runs": 12,
+      "failed_runs": 2
+    },
+    {
+      "id": "a2",
+      "kind": "trigger",
+      "state": "paused",
+      "description": "When t3 finishes, summarize diff",
+      "prompt": "Summarize the diff in t3 and ask if I want to merge.",
+      "runs": 1,
+      "next_at": null,
+      "last_at": "2026-12-05T23:15:00Z",
+      "expires_at": "2026-12-06T12:00:00Z",
+      "ended_at": null,
+      "agent_id": "t3",
+      "why": null,
+      "name": "Diff summary",
+      "paused_by": "brain"
+    }
+  ]
 }''',
   'box-restart-request/confirmed.json': r'''{
   "confirm": true
@@ -1045,6 +1088,47 @@ const Map<String, String> contractExamples = {
     "quiet": false,
     "late": true,
     "steps": []
+  },
+  "origin": {
+    "source": "sysop",
+    "device_id": null,
+    "client_id": null
+  }
+}''',
+  'event/33-goal.ended-quota-until.json': r'''{
+  "v": 1,
+  "seq": "e7:10530",
+  "ts": "2026-11-30T11:02:04Z",
+  "type": "goal.ended",
+  "subject": {
+    "goal_id": "g61"
+  },
+  "data": {
+    "goal_id": "g61",
+    "state": "failed",
+    "reply": "the brain exited with status 1: You've hit your usage limit|1796700000",
+    "error_code": "brain_quota",
+    "error_until": "2026-12-07T14:00:00Z"
+  },
+  "origin": {
+    "source": "sysop",
+    "device_id": null,
+    "client_id": null
+  }
+}''',
+  'event/34-goal.ended-incomplete.json': r'''{
+  "v": 1,
+  "seq": "e7:10541",
+  "ts": "2026-11-30T11:20:12Z",
+  "type": "goal.ended",
+  "subject": {
+    "goal_id": "g62"
+  },
+  "data": {
+    "goal_id": "g62",
+    "state": "failed",
+    "reply": "I'll create the schedule now.",
+    "error_code": "incomplete"
   },
   "origin": {
     "source": "sysop",

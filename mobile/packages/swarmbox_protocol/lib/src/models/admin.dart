@@ -72,6 +72,21 @@ abstract class AutomationItem with _$AutomationItem {
     @NullableTimestampConverter() DateTime? endedAt,
     String? agentId,
     String? why,
+
+    /// 1.17: its short name; absent for one without a name.
+    @JsonKey(includeIfNull: false) String? name,
+
+    /// 1.17: what it does, in one plain line of the box language.
+    @JsonKey(includeIfNull: false) String? about,
+
+    /// 1.17: who paused it; only on a paused one.
+    @JsonKey(includeIfNull: false, unknownEnumValue: AutomationPausedBy.unknown) AutomationPausedBy? pausedBy,
+
+    /// 1.17: how many runs it makes before it ends.
+    @JsonKey(includeIfNull: false) int? maxRuns,
+
+    /// 1.17: how many of its runs failed for a reason of the box (they do not count toward [maxRuns]).
+    @JsonKey(includeIfNull: false) int? failedRuns,
   }) = _AutomationItem;
 
   factory AutomationItem.fromJson(Map<String, Object?> json) => _$AutomationItemFromJson(json);

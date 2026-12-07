@@ -113,6 +113,49 @@ void main() {
       expect(find.byKey(const Key('automation-sheet-cancel')), findsNothing, reason: 'an ended one offers nothing');
     });
 
+    testWidgets('a row says its name, what it does, its run limit, failed runs and who paused it (1.17)', (
+      tester,
+    ) async {
+      await pumpDemoApp(tester);
+      await _go(tester, Routes.sysopActivity);
+      expect(_inRow('automation-a1', 'Test watch'), findsOne);
+      expect(_inRow('automation-a1', 'Runs the fast tests in shop-api'), findsOne);
+      expect(_inRow('automation-a1', 'run 6 of 12 · 2 failed'), findsOne);
+      expect(_inRow('automation-a2', 'paused: the sysop is out of quota'), findsOne);
+    });
+
+    testWidgets('the sheet keeps the sysop\'s instructions behind Instructions', (tester) async {
+      await pumpDemoApp(tester);
+      await _go(tester, Routes.sysopActivity);
+      await tester.tap(find.byKey(const Key('automation-a1')));
+      await _pump(tester);
+      expect(find.textContaining('Run the fast test suite'), findsNothing);
+      await tester.tap(find.byKey(const Key('automation-sheet-instructions')));
+      await _pump(tester);
+      expect(
+        find.descendant(
+          of: find.byKey(const Key('automation-instructions')),
+          matching: find.textContaining('Run the fast test suite'),
+        ),
+        findsOne,
+      );
+    });
+
+    testWidgets('an End can be undone from its snack bar: the schedule comes back as it was', (tester) async {
+      await pumpDemoApp(tester);
+      await _go(tester, Routes.sysopActivity);
+      await tester.tap(find.byKey(const Key('automation-a1')));
+      await _pump(tester);
+      await tester.tap(find.byKey(const Key('automation-sheet-cancel')));
+      await _pump(tester);
+      await tester.tap(find.byKey(const Key('automation-cancel-confirm')));
+      await _pump(tester);
+      expect(_inRow('automation-a1', 'ended'), findsOne);
+      await tester.tap(find.byKey(const Key('automation-undo')));
+      await _pump(tester);
+      expect(_inRow('automation-a1', 'next in'), findsOne);
+    });
+
     testWidgets('swiping from the start edge uncovers Pause', (tester) async {
       await pumpDemoApp(tester);
       await _go(tester, Routes.sysopActivity);

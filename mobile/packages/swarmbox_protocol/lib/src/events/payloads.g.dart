@@ -151,9 +151,10 @@ _GoalEnded _$GoalEndedFromJson(Map<String, dynamic> json) => $checkedCreate('_Go
       'error_code',
       (v) => $enumDecodeNullable(_$GoalErrorCodeEnumMap, v, unknownValue: GoalErrorCode.unknown),
     ),
+    errorUntil: $checkedConvert('error_until', (v) => const NullableTimestampConverter().fromJson(v as String?)),
   );
   return val;
-}, fieldKeyMap: const {'goalId': 'goal_id', 'errorCode': 'error_code'});
+}, fieldKeyMap: const {'goalId': 'goal_id', 'errorCode': 'error_code', 'errorUntil': 'error_until'});
 
 Map<String, dynamic> _$GoalEndedToJson(_GoalEnded instance) => <String, dynamic>{
   'goal_id': instance.goalId,
@@ -161,6 +162,7 @@ Map<String, dynamic> _$GoalEndedToJson(_GoalEnded instance) => <String, dynamic>
   'reply': instance.reply,
   'quiet': ?instance.quiet,
   'error_code': ?_$GoalErrorCodeEnumMap[instance.errorCode],
+  'error_until': ?const NullableTimestampConverter().toJson(instance.errorUntil),
 };
 
 const _$GoalStateEnumMap = {
@@ -181,6 +183,11 @@ const _$GoalErrorCodeEnumMap = {
   GoalErrorCode.internal: 'internal',
   GoalErrorCode.brainLogin: 'brain_login',
   GoalErrorCode.brainQuota: 'brain_quota',
+  GoalErrorCode.brainOverloaded: 'brain_overloaded',
+  GoalErrorCode.brainTimeout: 'brain_timeout',
+  GoalErrorCode.brainExit: 'brain_exit',
+  GoalErrorCode.brainError: 'brain_error',
+  GoalErrorCode.incomplete: 'incomplete',
   GoalErrorCode.unknown: 'unknown',
 };
 
