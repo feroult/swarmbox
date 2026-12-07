@@ -542,8 +542,10 @@ console.log(JSON.stringify(out));
 const { actions } = await import('./state.js');
 const went = [];
 const asked = [];
+const keys = [];
 actions.connectPty = (a) => went.push(a);
 actions.askSysop = (text) => asked.push(text);
+actions.focusTerminalIfDesktop = (o) => keys.push(o || null);
 state.activeId = 't9';
 state.terminals = [agent('t2', 'docs', { app: 'claude-code', state: 'blocked' }), agent('t3', 'tests', { app: 'claude-code', state: 'working' })];
 state.stuck = { t3: { since_ms: now - 12 * MIN } };
@@ -553,10 +555,11 @@ const btn = (tab) => box.querySelector(`.sysop-now-agent[data-tab="${tab}"] .sys
 const labels = [btn('t2').getAttribute('aria-label'), btn('t3').getAttribute('aria-label')];
 btn('t2').click();
 btn('t3').click();
-console.log(JSON.stringify({ before, went, asked, labels }));
+console.log(JSON.stringify({ before, went, asked, labels, keys }));
 """)
         self.assertEqual(got["before"], [0, 0], "nothing moves before the tap")
         self.assertEqual(got["went"], ["t2"])
+        self.assertEqual(got["keys"], [{"user": True}], "Answer hands the keys to the agent's terminal, even from the composer (G67)")
         self.assertEqual(len(got["asked"]), 1)
         self.assertIn("tests", got["asked"][0])
         self.assertEqual(got["labels"], ["Answer · docs", "Ask sysop · tests"])

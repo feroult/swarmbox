@@ -1327,6 +1327,23 @@ console.log(JSON.stringify({ before, asked, switched, active: state.activeId }))
         self.assertEqual(got["switched"], [])
         self.assertEqual(got["active"], "t3")
 
+    def test_a_press_on_a_card_or_a_row_hands_the_keys_to_its_terminal_even_from_the_composer(self):
+        # G67: the press keeps the page's focus (preventDefault), so without { user } the composer kept the keys and a "1" went to the sysop
+        got = run_studio(self, r"""
+const focused = [], switched = [];
+const { actions } = await import('./state.js');
+actions.connectPty = (addr) => { switched.push(addr); state.activeId = addr; };
+actions.focusTerminalIfDesktop = (o) => focused.push(o || null);
+state.activeId = 't3';
+tabs.renderTabs(true);
+const r = rows();
+r['card:t1'].click();
+r['card:t1'].click();
+console.log(JSON.stringify({ switched, focused }));
+""")
+        self.assertEqual(got["switched"], ["t1"])
+        self.assertEqual(got["focused"], [{"user": True}, {"user": True}], "a new tab and the open one: its terminal takes the keys")
+
 
 class TestImage(unittest.TestCase):
     def test_the_dockerfile_installs_the_command_and_no_driver_module(self):
