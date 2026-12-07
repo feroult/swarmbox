@@ -131,7 +131,7 @@ export default {
     work_title_unmerged: { one: '{n} commit ainda sem merge em {base}', other: '{n} commits ainda sem merge em {base}' },
     work_unmerged: { one: '{n} para merge', other: '{n} para merge' },
     ahead_title: { one: '{branch} está {n} commit à frente de {upstream} — clique para gerenciar', other: '{branch} está {n} commits à frente de {upstream} — clique para gerenciar' },
-    busy_needs: { one: '{n} precisa de você', other: '{n} precisam de você' },
+    busy_needs: { one: '{n} te espera', other: '{n} te esperam' },
     busy_stuck: { one: '{n} travado', other: '{n} travados' },
     busy_working: { one: '{n} trabalhando', other: '{n} trabalhando' },
     check_failed: 'verificação falhou',
