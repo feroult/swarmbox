@@ -154,9 +154,15 @@ export function touchScreen(win = typeof window !== 'undefined' ? window : null)
 }
 export function syncVoiceHint() {
   if (!dom.voiceHintEl) return;
-  dom.voiceHintEl.textContent = touchScreen() ? '' : t('voice.hint_keys');
+  // the panel is narrow beside a terminal: the shorter words, then the keys' signs, before nothing
+  const choices = touchScreen() ? [] : [t('voice.hint_keys'), t('voice.hint_keys_short'), t('voice.hint_keys_signs')];
+  dom.voiceHintEl.fitChoices = choices;
+  dom.voiceHintEl.textContent = choices[0] || '';
   fitWhole(dom.voiceHintEl);
 }
+
+// a screen that gains or loses its touch pointer (a tablet's keyboard, a devtools emulation) gets the hint of what it is now
+try { if (typeof window !== 'undefined' && window.matchMedia) window.matchMedia('(pointer: coarse)').addEventListener('change', () => syncVoiceHint()); } catch (_) {}
 
 // What this browser can do on the device for a language: the status of SpeechRecognition.available() (Chrome and Edge 139+), or
 // unavailable (no recognizer, an older one, Safari, Firefox). Kept in state.voiceDevice.

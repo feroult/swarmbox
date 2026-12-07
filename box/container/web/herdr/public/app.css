@@ -6667,6 +6667,8 @@ a.spop-link-btn { text-decoration: none; }
 }
 .sysop-undo-text { flex: 1; min-width: 0; overflow-wrap: anywhere; }
 /* G55: the same toast answers every Now action (Pause, Resume, Restore without a button) and Events' Undo, at the foot of the list */
+.sysop-undo { min-height: 36px; box-sizing: border-box; }
+.sysop-undo:not(:has(button)) { padding-right: 12px; }
 .sysop-undo.is-error { border-color: var(--red); }
 .sysop-events > .sysop-undo { margin: 0 12px 12px; }
 .sysop-undo-btn { color: var(--text); }
