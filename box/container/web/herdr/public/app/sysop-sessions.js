@@ -3,6 +3,7 @@
 import { state, dom, actions } from './state.js';
 import { t, has, errorText } from './i18n.js';
 import { showTermToast, openPopover, closePopover } from './ui-chrome.js';
+import { glyph, setExpanded } from './disclosure.js';
 
 const STORAGE_KEY = 'sb_sysop_session';
 
@@ -456,7 +457,8 @@ export function renderSysopSessions(rawSysop, projected) {
         const archBtn = document.createElement('button');
         archBtn.type = 'button';
         archBtn.className = 'sysop-rail-arch-toggle';
-        archBtn.textContent = `${showArchivedInRail ? '▾' : '▸'} ${t('sysop.sess_archived')} (${archived.length})`;
+        archBtn.setAttribute('aria-expanded', String(showArchivedInRail));
+        archBtn.append(glyph(showArchivedInRail), document.createTextNode(` ${t('sysop.sess_archived')} (${archived.length})`));
         archBtn.addEventListener('click', () => {
           showArchivedInRail = !showArchivedInRail;
           lastRailKey = '';
@@ -530,11 +532,10 @@ export function openNewSessionPopover() {
   scopeIn.placeholder = t('sysop.sess_scope_all');
   const advBtn = wrap.querySelector('#sb-new-sess-adv-btn');
   const advBox = wrap.querySelector('#sb-new-sess-adv');
-  advBtn.textContent = `▸ ${t('sysop.sess_adv_options')}`;
-  advBtn.addEventListener('click', () => {
-    const open = advBox.classList.toggle('hidden');
-    advBtn.textContent = `${open ? '▸' : '▾'} ${t('sysop.sess_adv_options')}`;
-  });
+  advBtn.textContent = '';
+  advBtn.setAttribute('aria-expanded', 'false');
+  advBtn.append(glyph(false), document.createTextNode(` ${t('sysop.sess_adv_options')}`));
+  advBtn.addEventListener('click', () => setExpanded(advBtn, !advBox.classList.toggle('hidden')));
   wrap.querySelector('label[for="sb-new-sess-aut"]').textContent = t('sysop.sess_autonomy_label');
   const autSel = wrap.querySelector('#sb-new-sess-aut');
   autSel.options[0].textContent = t('sysop.sess_autonomy_inherit');

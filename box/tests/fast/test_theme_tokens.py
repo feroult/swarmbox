@@ -184,6 +184,17 @@ class ThemeTokens(unittest.TestCase):
             bad += ["%s: %s" % (where, c) for c in re.findall(r"#[0-9a-fA-F]{3,8}\b|\b(?:rgba?|hsla?)\(|var\(--amber\)|dashed", body)]
         self.assertEqual(bad, [])
 
+    def test_the_sysop_lists_keep_a_gutter_so_text_never_reflows_when_they_start_to_scroll(self):
+        """The chat feed, Now and Events keep the scrollbar's room from the start (scrollbar-gutter: stable): without it the width drops
+        by the scrollbar's when the list overflows, and lines already read wrap again"""
+        gutter = {}
+        for sel, body in self.rules:
+            for one in sel.split(","):
+                for v in re.findall(r"scrollbar-gutter\s*:\s*([^;]+)", body):
+                    gutter[" ".join(one.split())] = v.strip()
+        self.assertEqual({s: gutter.get(s) for s in (".sysop-feed", ".sysop-now", ".sysop-ev-list")},
+                         {".sysop-feed": "stable", ".sysop-now": "stable", ".sysop-ev-list": "stable"})
+
     def test_each_theme_sets_the_color_scheme_its_background_needs(self):
         for name, t in self.themes.items():
             want = "dark" if luminance(rgba(t["--bg"])) < 0.18 else "light"

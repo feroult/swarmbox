@@ -9,6 +9,7 @@ import { t, has, errorText, locale } from './i18n.js';
 import { sysopPanelState } from './sysop-layout.js';
 import { loadBoxConfig } from './settings.js';
 import { autonomyWord, getActiveSessionId, projectSysopSession, renderSysopSessions, sessionDisplayName } from './sysop-sessions.js';
+import { glyph, setExpanded } from './disclosure.js';
 
 const requestFitAndResize = () => {
   requestAnimationFrame(() => {
@@ -494,14 +495,18 @@ export function renderReplyText(text, streaming = false) {
       wrap.appendChild(h);
       continue;
     }
+    // "- x" rows are a bulleted list and "1. x" rows a numbered one (it starts at its first number); a change of kind starts a new list
     const bullet = /^[-•*]\s+(.*)$/.exec(line);
-    if (bullet) {
-      if (!list) {
-        list = document.createElement('ul');
+    const num = bullet ? null : /^(\d{1,4})[.)]\s+(.*)$/.exec(line);
+    if (bullet || num) {
+      const kind = bullet ? 'UL' : 'OL';
+      if (!list || list.tagName !== kind) {
+        list = document.createElement(kind.toLowerCase());
+        if (num && num[1] !== '1') list.setAttribute('start', String(Number(num[1])));
         wrap.appendChild(list);
       }
       const li = document.createElement('li');
-      const frag = linkTabs(bullet[1].replace(/^(`[^`]+`|[t@]\d[a-z0-9]{0,3}|\d+:[\w.-]+)\s*:\s*/i, '$1 '));
+      const frag = linkTabs((bullet ? bullet[1] : num[2]).replace(/^(`[^`]+`|[t@]\d[a-z0-9]{0,3}|\d+:[\w.-]+)\s*:\s*/i, '$1 '));
       let first = frag.firstChild;
       if (first && first.nodeType === 1 && first.classList.contains('tab-ref-glue') && first.firstChild && first.firstChild.nodeType === 1
         && first.firstChild.classList.contains('tab-ref') && /^[:–—-]?$/.test(first.textContent.slice(first.firstChild.textContent.length))) {
@@ -534,7 +539,7 @@ export function renderReplyText(text, streaming = false) {
     cur.setAttribute('aria-hidden', 'true');
     const last = wrap.lastElementChild;
     if (last && (last.tagName === 'P' || last.tagName === 'H4')) last.appendChild(cur);
-    else if (last && last.tagName === 'UL' && last.lastElementChild) last.lastElementChild.appendChild(cur);
+    else if (last && (last.tagName === 'UL' || last.tagName === 'OL') && last.lastElementChild) last.lastElementChild.appendChild(cur);
     else wrap.appendChild(cur);
   }
   return wrap;
@@ -835,11 +840,7 @@ function runDisclosure(key, source, words, step, detail, label) {
     last.textContent = step;
     text.appendChild(last);
   }
-  const chev = document.createElement('span');
-  chev.className = 'run-chev';
-  chev.setAttribute('aria-hidden', 'true');
-  chev.textContent = '▸';
-  (last || text).appendChild(chev);
+  (last || text).appendChild(glyph(open, 'run-chev'));
   detail.classList.add('run-detail');
   detail.id = id;
   detail.hidden = !open;
@@ -849,7 +850,7 @@ function runDisclosure(key, source, words, step, detail, label) {
     detail.classList.toggle('is-opening', now);
     if (now) openRuns.add(key);
     else openRuns.delete(key);
-    btn.setAttribute('aria-expanded', String(now));
+    setExpanded(btn, now);
   });
   return [btn, detail];
 }
@@ -1146,7 +1147,7 @@ export function renderTurn(turn) {
       tog.className = 'turn-ui-cmd-toggle';
       tog.dataset.focus = 'prompt';
       tog.setAttribute('aria-expanded', String(open));
-      tog.textContent = `${open ? '▾' : '▸'} ${t('sysop.ui_action_prompt')}`;
+      tog.append(glyph(open), document.createTextNode(` ${t('sysop.ui_action_prompt')}`));
       const body = document.createElement('pre');
       body.className = 'turn-ui-cmd-prompt';
       body.hidden = !open;
@@ -1156,8 +1157,7 @@ export function renderTurn(turn) {
         body.hidden = !now;
         if (now) openTurnPrompts.add(turn.id);
         else openTurnPrompts.delete(turn.id);
-        tog.setAttribute('aria-expanded', String(now));
-        tog.textContent = `${now ? '▾' : '▸'} ${t('sysop.ui_action_prompt')}`;
+        setExpanded(tog, now);
       });
       headRow.appendChild(tog);
       txt.appendChild(body);
@@ -1204,7 +1204,7 @@ export function renderTurn(turn) {
     tog.className = 'turn-acts-toggle';
     tog.dataset.focus = 'acts';
     tog.setAttribute('aria-expanded', String(open));
-    tog.textContent = `${open ? '▾' : '▸'} ${t('sysop.steps_count', { n: acts.length + notes.length })}${failed ? ` · ${t('sysop.n_failed', { n: failed })}` : ''}`;
+    tog.append(glyph(open), document.createTextNode(` ${t('sysop.steps_count', { n: acts.length + notes.length })}${failed ? ` · ${t('sysop.n_failed', { n: failed })}` : ''}`));
     list = document.createElement('ol');
     list.className = 'turn-acts';
     list.hidden = !open;
@@ -1216,8 +1216,7 @@ export function renderTurn(turn) {
       const now = list.hidden;
       list.hidden = !now;
       if (now) { openTurnActions.add(turn.id); closedTurnActions.delete(turn.id); } else { openTurnActions.delete(turn.id); closedTurnActions.add(turn.id); }
-      tog.setAttribute('aria-expanded', String(now));
-      tog.textContent = tog.textContent.replace(/^[▸▾]/, now ? '▾' : '▸');
+      setExpanded(tog, now);
     });
     const dot = document.createElement('span');
     dot.className = 'turn-sep';
