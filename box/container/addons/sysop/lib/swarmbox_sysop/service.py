@@ -49,6 +49,7 @@ FREE_TOOLS = ("say", "done")
 # the sources a person types or speaks in: a goal of one of them that arrives while another such goal runs is given to that goal (steering).
 # Not cli: a script that sends goals expects a queue
 INTERACTIVE = mcpserver.INTERACTIVE
+AUTO_SOURCES = ("schedule", "trigger")   # the goals an automation started: the only ones that may end quiet
 TRIGGER_EVERY = 3.0       # seconds between two turns of the automations' thread: the schedules that are due, a look at the tabs for the triggers
 LOST = "lost: the sysop restarted while this goal was in flight (goals in flight are not kept)"
 INTERNAL = "internal error of the sysop (the details are in serve.log)"
@@ -96,6 +97,7 @@ class Goal:
         self.state, self.created, self.started, self.ended = "queued", clock(), None, None
         self.say, self.calls, self.pending = [], [], None
         self.summary, self.error, self.note, self.steps = "", "", "", 0
+        self.quiet = False           # a timer run that ended with done(quiet: true): nothing new, no reply in the chat
         self.error_code = ""         # one of ERROR_CODES when the failure has one
         self.brain = {}
         self.steer_into = None       # the running goal this one was given to (steering), while it waits for the brain to take it
@@ -106,7 +108,7 @@ class Goal:
     def as_dict(self):
         return {"id": self.id, "source": self.source, "client_id": self.client_id, "session": self.session, "text": self.text, "state": self.state, "created": self.created,
                 "started": self.started, "ended": self.ended, "say": self.say, "calls": self.calls, "pending": self.pending, "summary": self.summary,
-                "error": self.error, "error_code": self.error_code, "note": self.note, "steps": self.steps, "brain": self.brain, "automation": self.automation, **self.auto}
+                "error": self.error, "error_code": self.error_code, "note": self.note, "steps": self.steps, "brain": self.brain, "automation": self.automation, "quiet": self.quiet, **self.auto}
 
 
 class SessionSlot:
@@ -765,6 +767,7 @@ class Service:
         done = ipc.read_json(os.path.join(gdir, "done.json"))
         if isinstance(done, dict):
             goal.summary = str(done.get("summary", ""))
+            goal.quiet = done.get("quiet") is True and goal.source in AUTO_SOURCES
         before = goal._written
         now = json.dumps(goal.as_dict(), sort_keys=True)
         if now != before:
@@ -911,6 +914,8 @@ class Service:
             goal.error, goal.error_code = "the sysop service was stopped", "service_stopped"
         if res.summary:
             goal.summary = res.summary
+        done = ipc.read_json(os.path.join(gdir, "done.json"))
+        goal.quiet = res.outcome == "done" and goal.source in AUTO_SOURCES and isinstance(done, dict) and done.get("quiet") is True
         goal.brain.update({"exit": res.exit_code, "turns": res.turns, "cost": res.cost})
         if getattr(res, "after_done", 0):
             goal.brain["after_done"] = res.after_done      # characters written after `done` and dropped (diagnosis)
@@ -936,7 +941,8 @@ class Service:
             goal.error_code = goal.error_code or "disk_full"
         # the last event of the stream before the state.json that ends the goal: whoever sees the goal over (the panel, a test) reads its
         # stream whole, the final state included (written the other way round, a reader under load saw "stopped" and a stream without it)
-        events.emit("state", state=goal.state, session=sid, error=goal.error or "", error_code=goal.error_code, summary=(goal.summary or "")[:8000])
+        events.emit("state", state=goal.state, session=sid, error=goal.error or "", error_code=goal.error_code, summary=(goal.summary or "")[:8000],
+                    **({"quiet": True} if goal.quiet else {}))
         events.close()
         try:
             self.refresh_final(goal)
@@ -949,7 +955,9 @@ class Service:
             except Exception as e:
                 self.log("goal %s: cannot keep the stop note: %r" % (goal.id, e))
         aud.append("brain", **res.as_dict(), session=sid, note=res.note)
-        aud.append("state", state=goal.state, session=sid, summary=goal.summary, error=goal.error)
+        aud.append("state", state=goal.state, session=sid, summary=goal.summary, error=goal.error, **({"quiet": True} if goal.quiet else {}))
+        if goal.automation:
+            self.record_run(goal)
         self.log("goal %s: %s%s" % (goal.id, goal.state, (" (%s)" % goal.error) if goal.error else ""))
         sl.last_active = self.clock()
         sl.current, sl.stop_current = None, False
@@ -1025,6 +1033,15 @@ class Service:
                 if any(g.id == gid for g in sl.queue) or (sl.current is not None and sl.current.id == gid):
                     return True
         return False
+
+    def record_run(self, goal):
+        """The run's outcome in its automation's history (automations.json): the panel, the CLI and the brain read it there, not in the chat."""
+        entry = {"run": goal.auto.get("run"), "goal": goal.id, "t": goal.ended or self.clock(), "state": goal.state, "quiet": goal.quiet,
+                 "summary": automod.one_line(goal.summary or goal.error)}
+        try:
+            automod.update(self.paths, lambda d: automod.record_run(d, goal.automation, entry))
+        except Exception as e:       # the history is a record: losing one line must not end the goal or the service
+            self.log("goal %s: cannot record the run of %s: %r" % (goal.id, goal.automation, e))
 
     def auto_event(self, x, phase, **fields):
         from .autoname import append_system_event

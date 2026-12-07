@@ -2071,6 +2071,35 @@ assert.equal(run.auto_head, old.auto_head);
         p = subprocess.run(["node", "--input-type=module", "-e", js], capture_output=True, text=True, env=env, timeout=15)
         self.assertEqual(p.returncode, 0, p.stderr)
 
+    def test_sysop_store_marks_a_quiet_timer_run_and_gives_the_last_run_of_an_automation(self):
+        run_dir = os.path.join(self.tmp, "run")
+        sysop = os.path.join(self.tmp, "state", "swarmbox", "sysop")
+        now = time.time()
+        for gid, extra in (("g1", {"source": "web", "quiet": True}), ("g2", {"source": "schedule", "automation": "a2", "run": 4, "quiet": True})):
+            os.makedirs(os.path.join(sysop, "goals", gid))
+            with open(os.path.join(sysop, "goals", gid, "state.json"), "w", encoding="utf-8") as f:
+                json.dump(dict({"id": gid, "text": "look", "state": "done", "started": now - 9, "ended": now - 5, "summary": "Nothing changed.",
+                                "calls": [], "say": []}, **extra), f)
+        with open(os.path.join(sysop, "automations.json"), "w", encoding="utf-8") as f:
+            json.dump({"seq": 2, "items": [{"id": "a2", "kind": "schedule", "state": "active", "prompt": "look", "runs": 4, "history": [
+                {"run": 3, "t": now - 70, "state": "done", "quiet": False, "summary": "Beta is blocked."},
+                {"run": 4, "t": now - 5, "state": "done", "quiet": True, "summary": "Nothing changed."}]}]}, f)
+        os.makedirs(os.path.join(run_dir, "sysop"))
+        with open(os.path.join(run_dir, "sysop", "status.json"), "w", encoding="utf-8") as f:
+            json.dump({"pid": os.getpid(), "current": "", "queue": []}, f)
+        js = r"""
+import assert from 'node:assert/strict';
+import { readSysopSnapshot } from %s;
+import { readAutomations } from %s;
+const turns = readSysopSnapshot([]).turns;
+assert.deepEqual(turns.map((t) => [t.id, t.quiet]), [['g1', false], ['g2', true]], 'only a timer run is quiet');
+const [a] = readAutomations(%s);
+assert.deepEqual(a.last_run, { run: 4, t: a.last_run.t, state: 'done', quiet: true, summary: 'Nothing changed.' });
+""" % (json.dumps(HERDR_CLIENT), json.dumps(os.path.join(ROOT, "container", "web", "herdr", "sysop-store.mjs")), json.dumps(sysop))
+        env = dict(os.environ, SB_RUN_DIR=run_dir, XDG_STATE_HOME=os.path.join(self.tmp, "state"))
+        p = subprocess.run(["node", "--input-type=module", "-e", js], capture_output=True, text=True, env=env, timeout=15)
+        self.assertEqual(p.returncode, 0, p.stderr)
+
     def test_sysop_chat_and_worktrees_ui_action_rendering(self):
         worktrees_js = os.path.join(ROOT, "container", "web", "herdr", "public", "app", "worktrees.js")
         sysop_chat_js = os.path.join(ROOT, "container", "web", "herdr", "public", "app", "sysop-chat.js")

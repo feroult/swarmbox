@@ -91,6 +91,13 @@ class Rules(unittest.TestCase):
         live = A.new_schedule(self.d, self.now, "p", every="1h", expires="2h")
         self.assertEqual([x["id"] for x in A.expire(self.d, self.now + 7200)], [live["id"]])
 
+    def test_the_history_keeps_the_last_50_runs_and_the_listing_shows_the_last(self):
+        x = A.new_schedule(self.d, self.now, "look at the tabs", every="1m")
+        for n in range(1, 56):
+            A.record_run(self.d, x["id"], {"run": n, "t": self.now + n, "state": "done", "quiet": n % 2 == 1, "summary": "run %d line" % n})
+        self.assertEqual([h["run"] for h in x["history"]], list(range(6, 56)))
+        self.assertTrue(A.listing(x).endswith("\n  last: run 55 quiet: run 55 line"), A.listing(x))
+
     def test_pause_resume_cancel_and_a_paused_schedule_resumes_in_the_future(self):
         x = A.new_schedule(self.d, self.now, "p", every="10m")
         A.set_state(self.d, x["id"], "pause", self.now)

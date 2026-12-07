@@ -909,6 +909,20 @@ class Finishing(Rig):
         self.ok("done", summary=reply)
         self.assertEqual(ipc.read_json(os.path.join(self.gdir, "done.json"))["summary"], reply)
 
+    def test_a_timer_run_ends_quiet_and_done_json_and_the_event_say_so(self):
+        seen = []
+        self.build(source="schedule")
+        self.srv.emit = lambda type_, **f: seen.append(dict(f, type=type_))
+        self.ok("done", summary="Nothing changed.", quiet=True)
+        self.assertIs(ipc.read_json(os.path.join(self.gdir, "done.json"))["quiet"], True)
+        self.assertEqual([e for e in seen if e["type"] == "done"], [{"type": "done", "summary": "Nothing changed.", "quiet": True}], seen)
+
+    def test_quiet_is_refused_in_a_goal_the_user_typed(self):
+        self.build(source="web")
+        t = self.fail("done", summary="ok", quiet=True)
+        self.assertIn("always gets an answer", t)
+        self.assertIsNone(ipc.read_json(os.path.join(self.gdir, "done.json")), "the goal is not finished by the refused call")
+
     def test_say_is_stored_as_plain_text_and_cut(self):
         self.ok("say", text="<b>hi</b> " + "x" * 1000)
         s = ipc.read_jsonl(os.path.join(self.gdir, "say.jsonl"))

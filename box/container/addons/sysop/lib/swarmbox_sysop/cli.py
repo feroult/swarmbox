@@ -437,7 +437,7 @@ def cmd_automations(args):
         print(json.dumps(items, indent=1))
         return 0
     for x in items:
-        print(automations.describe(x))
+        print(automations.listing(x))
     if not items:
         print("no automations" if args.all else "no active automations (--all shows the ended ones)")
     return 0

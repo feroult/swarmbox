@@ -164,11 +164,13 @@ SOURCE_NOTES = {
     "schedule": "The goal was started by one of YOUR schedules (an automation you created at the user's request), not by the user now: the "
                 "first line says which and when. Do what its prompt says; the user is probably not watching, so when something needs them "
                 "use notify (or ask, when you cannot go on without an answer). Write notify, ask, say, and done in the user's language from "
-                "the conversation. When there is nothing to do this time, call done with one short line.",
+                "the conversation. When nothing changed and there is nothing to do this time, end with done(quiet: true) and one short line: "
+                "the run is recorded and no reply is shown in the chat.",
     "trigger": "The goal was started by one of YOUR triggers (an automation you created at the user's request) because a tab changed: the first "
                "line says which and what changed. Check the tab, then do what its prompt says; the user is probably not watching, so when "
                "something needs them use notify (or ask). Write notify, ask, say, and done in the user's language from the conversation. "
-               "When there is nothing to do this time, call done with one short line.",
+               "When nothing changed and there is nothing to do this time, end with done(quiet: true) and one short line: the run is recorded "
+               "and no reply is shown in the chat.",
 }
 UNKNOWN_SOURCE = "The source of the goal is not known: treat it as a transcription that may contain errors, and be careful with anything that cannot be undone."
 
