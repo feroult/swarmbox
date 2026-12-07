@@ -262,11 +262,18 @@ export function renderEvents(sysop) {
   dom.sysopEventsEl.scrollTop = keepOuter;
 }
 
-// markLine(row) -> the row, marked one line (is-line: no box, no rule, its time at the end of its text) when it says one thing: no
-// second line of words under it and no button; a row with more keeps a quiet left rule that groups its lines
+// markLine(row) -> the row in Events' one structure (G60): an icon column, a text column, and its time on the first line at the right
+// (moved from the row's meta into its body), with the buttons, if any, on a line under the text. It is marked one line (is-line: no
+// rule) when it says one thing: no second line of words and nothing under it; a row with more keeps a quiet rule in the gutter that
+// groups its lines, so every row's icon and text sit at the same x
 export function markLine(row) {
+  const body = row.querySelector('.sysop-sysev-body');
+  const meta = row.querySelector('.sysop-sysev-meta');
+  const tm = meta && meta.querySelector('.sysop-sysev-time');
+  if (body && tm) body.appendChild(tm);
+  if (meta && !meta.childNodes.length) meta.remove();
   const sub = row.querySelector('.sysop-sysev-sub');
-  const one = !(sub && sub.textContent.trim()) && !row.querySelector('.sysop-sysev-meta button');
+  const one = !(sub && sub.textContent.trim()) && !row.querySelector('.sysop-sysev-meta');
   row.classList.toggle('is-line', one);
   return row;
 }
@@ -334,7 +341,7 @@ export function renderSysopNotes(list, items) {
       meta.appendChild(tm);
     }
     row.append(body, meta);
-    list.appendChild(row);
+    list.appendChild(markLine(row));
   }
 }
 
@@ -648,10 +655,14 @@ export function renderSystemEventRow(ev, opts = {}) {
     textWrap.append(...withNodes(t('sysop.ev_renamed'), { old: oldEl, arrow, tab: chipEl }));
     body.append(ico, textWrap);
   } else {
+    // no mark of its own, but its place: its text starts at the same x as every other event's (G60)
+    const ico = document.createElement('span');
+    ico.className = 'sysop-sysev-ico';
+    ico.setAttribute('aria-hidden', 'true');
     const textWrap = document.createElement('span');
     textWrap.className = 'sysop-sysev-text';
     textWrap.textContent = ev.text || t('sysop.ev_other');
-    body.appendChild(textWrap);
+    body.append(ico, textWrap);
   }
 
   const meta = document.createElement('div');

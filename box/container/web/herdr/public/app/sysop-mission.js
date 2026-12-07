@@ -215,33 +215,55 @@ function cadenceParts(a, events) {
     limit || (a.state !== 'ended' && a.expires ? t('sysop.now_ends', { date: ends(a.expires) }) : '')];
 }
 
+// SEP: the separator between the words of a line; GLUE: the same, held to the words on both sides (no break beside it)
+export const SEP = ' · ';
+const GLUE = '\u00a0·\u00a0';
 // the lines under an automation's name: when it runs · next (an ended one: its runs · when it ended · why); then its last run:
 // run N · when · what it found (one line, whole when open), with a small error mark when it failed
 function autoMeta(a, events) {
   const last = a.history && a.history.length ? a.history[a.history.length - 1] : a.last_run;
   const when = document.createElement('span');
-  when.className = 'sysop-now-sub';
-  // the line breaks only between its parts: "until Dec 14" never leaves "14" alone on the next line
-  cadenceParts(a, events).filter(Boolean).forEach((word, i) => {
-    if (i) when.append(' · ');
+  when.className = 'sysop-now-sub sysop-now-when';
+  const line = document.createElement('span');
+  line.className = 'sysop-now-parts';
+  when.appendChild(line);
+  // the line breaks only between its parts ("until Dec 14" never leaves "14" alone on the next line), and each separator belongs to
+  // the part after it: the one that starts a line is clipped (.sysop-now-parts), so no line starts or ends with "·". The end of a live
+  // schedule (its run limit or its end date) is its second line, on purpose: "every minute · next 06:54" / "until Dec 14"
+  const words = cadenceParts(a, events);
+  const endsLine = a.state !== 'ended' && Boolean(words[3]);
+  words.filter(Boolean).forEach((word, i, all) => {
+    if (endsLine && i && i === all.length - 1) {
+      const br = document.createElement('span');
+      br.className = 'sysop-now-break';
+      line.appendChild(br);
+    }
     const part = document.createElement('span');
     part.className = i ? 'sysop-now-part' : 'sysop-now-part is-cadence';
-    part.textContent = word;
-    when.append(part);
+    const sep = document.createElement('span');
+    sep.className = 'sysop-now-sep';
+    sep.setAttribute('aria-hidden', 'true');
+    sep.textContent = i ? SEP : '';
+    const w = document.createElement('span');
+    w.className = 'sysop-now-word';
+    w.textContent = word;
+    part.append(sep, w);
+    line.appendChild(part);
   });
   const lastEl = document.createElement('span');
   lastEl.className = 'sysop-now-sub sysop-now-last';
   if (last && last.run) {
+    // "run 5 · now · " holds to the first word of what it found: the line wraps inside those words, never beside a "·"
     lastEl.append(t('sysop.run_n', { n: last.run }));
-    if (last.t) lastEl.append(' · ', agoEl(last.t, 'sysop-now-ago'));
-    lastEl.append(' · ');
+    if (last.t) lastEl.append(GLUE, agoEl(last.t, 'sysop-now-ago'));
+    lastEl.append(GLUE);
     if (last.state === 'failed' || last.state === 'lost') {
       const mark = document.createElement('span');
       mark.className = 'sysop-now-fail';
       mark.setAttribute('role', 'img');
       mark.setAttribute('aria-label', t('sysop.end_failed'));
       mark.textContent = AGENT_GLYPH.error;
-      lastEl.append(mark, ' ');
+      lastEl.append(mark, '\u00a0');
     }
     const word = document.createElement('span');
     word.className = 'sysop-now-found';
@@ -566,7 +588,7 @@ function renderAgentRow({ t: tm, axis, since }) {
     m.className = 'sysop-now-msg';
     m.textContent = msg;
     m.title = msg;
-    meta.append(meta.childNodes.length ? ' · ' : '', m);
+    meta.append(meta.childNodes.length ? GLUE : '', m);
   }
   const text = document.createElement('span');
   text.className = 'sysop-now-text';
