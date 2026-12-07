@@ -70,7 +70,9 @@ final sysopHomeProvider = Provider<SysopHome?>((ref) {
       if (a.kind != wire.AgentKind.shell) a,
   ]..sort((a, b) => folderOf(a) != folderOf(b) ? folderOf(a).compareTo(folderOf(b)) : a.index.compareTo(b.index));
   final goals = snapshot.sysop?.goals ?? const <wire.Goal>[];
-  final liveTarget = goals.where((g) => g.isLive).lastOrNull?.targetAgentId;
+  // A schedule's run never points the dock at its tab: only a goal of yours does.
+  final liveTarget = goals.where((g) => g.isLive && g.automationId == null).lastOrNull?.targetAgentId;
+  final shown = ref.watch(shownWordsProvider);
   final pointedId = switch (ref.watch(pointedAgentProvider)) {
     FollowGoal() => liveTarget,
     Chosen(:final agentId) => agentId,
@@ -79,7 +81,7 @@ final sysopHomeProvider = Provider<SysopHome?>((ref) {
   return SysopHome(
     boxName: link.meta.name,
     agents: [for (final a in railAgents) cards[a.agentId]!],
-    turns: [for (final g in goals) _turn(g, snapshot, cards)],
+    turns: _withBackTimes([for (final g in goals) _turn(g, snapshot, cards, shown)]),
     hasSysop: snapshot.sysop != null,
     mark: switch (link.kind) {
       LinkKind.box => SourceMark.none,
@@ -106,6 +108,10 @@ final sysopHomeProvider = Provider<SysopHome?>((ref) {
       wire.SysopState.failed => SysopActivity.failed,
     },
     sysopSentence: snapshot.sysop?.sentence,
+    sysopDown: switch (snapshot.sysop) {
+      null => false,
+      final s => !s.up || s.bus == wire.BusState.down,
+    },
     autonomy: switch (snapshot.sysop?.autonomy) {
       null || wire.Autonomy.unknown => AutonomyLevel.unknown,
       wire.Autonomy.fullAuto => AutonomyLevel.fullAuto,
@@ -147,12 +153,71 @@ final briefingCatchUpProvider = Provider<BriefingCatchUp?>((ref) {
   return details.isEmpty ? null : BriefingCatchUp(headline: b.headline, details: details);
 });
 
+/// The words of each turn already on screen, by goal id (the Studio's G85): a final reply is never rewritten, and a
+/// snapshot or a replay without them (a reconnect, a restart of the sysop) never blanks or shortens what was shown. One
+/// per linked box, for the app's session.
+final class ShownWords {
+  /// The words last shown of a goal that is not final yet.
+  final Map<String, String> live = {};
+
+  /// The words of a final goal, and whether they were on screen before it failed or stopped.
+  final Map<String, (String?, bool)> frozen = {};
+
+  static const _max = 300;
+
+  /// What [g]'s turn shows: its words, and whether they came before its failure or stop.
+  (String?, bool) of(wire.Goal g) {
+    final known = frozen[g.goalId];
+    if (known != null) return known;
+    final text = g.reply == null || g.reply!.isEmpty ? null : g.reply;
+    final was = live[g.goalId];
+    // `text` shows all `was` showed (less its last 2 characters: a streaming cursor, a half-drawn mark)
+    bool extendsWas() =>
+        was == null || (text ?? '').startsWith(was.substring(0, (was.length - 2).clamp(0, was.length)));
+    if (g.isLive) {
+      final main = text == null || (!extendsWas() && was!.startsWith(text)) ? was ?? text : text;
+      if (main != null) live[g.goalId] = main;
+      return (main, false);
+    }
+    final ended = switch (g.state) {
+      // a failure or a stop after words already shown: they stay, and the end is said under them
+      wire.GoalState.failed || wire.GoalState.stopped when was != null && !extendsWas() => (was, true),
+      _ => (text ?? was, false),
+    };
+    live.remove(g.goalId);
+    frozen[g.goalId] = ended;
+    if (frozen.length > _max) frozen.remove(frozen.keys.first);
+    return ended;
+  }
+}
+
+final shownWordsProvider = Provider<ShownWords>((ref) {
+  ref.watch(boxLinkProvider.select((l) => l?.meta.boxId));
+  return ShownWords();
+});
+
+/// Each failure whose cause passes (quota, login, overload) with when a goal that came after it worked: it reads in the
+/// past ("quota back 13:21").
+List<Turn> _withBackTimes(List<Turn> turns) => [
+  for (final t in turns)
+    if (t.phase == GoalPhase.failed && (t.failure?.passes ?? false))
+      t.withBackAt(
+        turns
+            .where((o) => o.phase == GoalPhase.done && o.createdAt.isAfter(t.createdAt))
+            .map((o) => o.endedAt ?? o.createdAt)
+            .fold<DateTime?>(null, (m, e) => m == null || e.isBefore(m) ? e : m),
+      )
+    else
+      t,
+];
+
 /// The first line the box puts on a timer run's goal (sysop automations.frame).
 final _frame = RegExp(r'^\[automation [^\n]*\]\n');
 
-Turn _turn(wire.Goal g, wire.Snapshot s, Map<String, AgentCard> cards) {
+Turn _turn(wire.Goal g, wire.Snapshot s, Map<String, AgentCard> cards, ShownWords shown) {
   final approval = s.pending.approvals.where((a) => a.goalId == g.goalId).firstOrNull;
   final question = s.pending.questions.where((q) => q.goalId == g.goalId).firstOrNull;
+  final (reply, wordsBeforeEnd) = shown.of(g);
   return Turn(
     goalId: g.goalId,
     // A timer run's text starts with the box's frame (`[automation a2 (every 10 min, run 4, …)]`): the prompt is under it.
@@ -172,8 +237,16 @@ Turn _turn(wire.Goal g, wire.Snapshot s, Map<String, AgentCard> cards) {
             wire.GoalErrorCode.internal => GoalFailure.internal,
             wire.GoalErrorCode.brainLogin => GoalFailure.brainLogin,
             wire.GoalErrorCode.brainQuota => GoalFailure.brainQuota,
+            wire.GoalErrorCode.brainOverloaded => GoalFailure.brainOverloaded,
+            wire.GoalErrorCode.brainTimeout => GoalFailure.brainTimeout,
+            wire.GoalErrorCode.brainExit => GoalFailure.brainExit,
+            wire.GoalErrorCode.brainError => GoalFailure.brainError,
+            wire.GoalErrorCode.incomplete => GoalFailure.incomplete,
             wire.GoalErrorCode.unknown || null => GoalFailure.other,
           },
+    failureUntil: g.errorCode == wire.GoalErrorCode.brainQuota ? g.errorUntil : null,
+    endedAt: g.endedAt,
+    wordsBeforeEnd: wordsBeforeEnd,
     origin: switch (g.source) {
       wire.GoalSource.voice || wire.GoalSource.appVoice => GoalOrigin.voice,
       wire.GoalSource.app || wire.GoalSource.appExplain => GoalOrigin.typed,
@@ -198,14 +271,14 @@ Turn _turn(wire.Goal g, wire.Snapshot s, Map<String, AgentCard> cards) {
     },
     steps: [
       for (final step in g.steps)
-        StepLine(step.label, switch (step.state) {
+        StepLine(step.label, fn: step.fn, switch (step.state) {
           wire.StepState.ok => StepMark.done,
           wire.StepState.running || wire.StepState.unknown => StepMark.live,
           wire.StepState.failed => StepMark.failed,
         }),
     ],
     target: g.targetAgentId == null ? null : cards[g.targetAgentId],
-    reply: g.reply,
+    reply: reply,
     held: approval == null
         ? null
         : HeldAction(

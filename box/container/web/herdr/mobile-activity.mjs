@@ -1,5 +1,6 @@
 // The sysop's activity on the mobile API (contracts/m-v1 1.14, capability sysop.activity; 04-contracts §4.11): what it did by itself
-// (GET /sysop/events), its schedules and triggers (GET /sysop/automations, POST /sysop/automations/{id}: pause, resume, cancel) and
+// (GET /sysop/events), its schedules and triggers (GET /sysop/automations, POST /sysop/automations/{id}: pause, resume, cancel, and
+// restore within 10 minutes of a cancel, 1.17) and
 // the notes it keeps (GET /sysop/notes, DELETE /sysop/notes/{name}). The same files and commands as the Studio's Events tab
 // (sysop-store.mjs readSystemEvents, readAutomations, readNotes; routes-system.mjs runSysopAutomation, runSysopNoteRemove), reshaped
 // for a phone. Reads need the scope read; writes are signed with the scope goal and audited first. Cancelling an automation and
@@ -74,8 +75,10 @@ export function sysopEvents(rows, { repo = '', since = null, repos = new Map() }
 }
 
 /** A row of readAutomations as the contract's automation (automation-list.schema.json). */
-// the app's actions (contracts/m-v1 automation-action-request): the Studio's restore (Undo) is not in the contract yet
-const MOBILE_AUTOMATION_ACTIONS = ['pause', 'resume', 'cancel'];
+// the app's actions (contracts/m-v1 automation-action-request); restore (1.17) is the Studio's Undo of a cancel
+const MOBILE_AUTOMATION_ACTIONS = ['pause', 'resume', 'cancel', 'restore'];
+const PAUSED_BY = new Set(['user', 'sysop', 'phone', 'brain']);
+const count = (n) => (Number.isInteger(n) && n >= 1 ? n : 0);
 
 export function mobileAutomation(a) {
   return {
@@ -91,6 +94,12 @@ export function mobileAutomation(a) {
     ended_at: a.state === 'ended' ? when(a.ended) : null,
     agent_id: agentOf(a.tab),
     why: cut(a.why, 240),
+    // 1.17: its name, what it does in the box language, who paused it, its run limit and its failed runs; each absent when it has none
+    ...(cut(a.name, 80) ? { name: cut(a.name, 80) } : {}),
+    ...(cut(a.about, 160) ? { about: cut(a.about, 160) } : {}),
+    ...(a.state === 'paused' && PAUSED_BY.has(a.paused_by) ? { paused_by: a.paused_by } : {}),
+    ...(count(a.max_runs) ? { max_runs: count(a.max_runs) } : {}),
+    ...(count(a.failed_runs) ? { failed_runs: count(a.failed_runs) } : {}),
   };
 }
 
@@ -135,13 +144,14 @@ export async function handleMobileActivity(req, url, method, pathname, { m, ctx,
     const { who, raw } = await signed('goal');
     const body = jsonObject(raw);
     if (!only(body, ['action', 'confirm']) || !MOBILE_AUTOMATION_ACTIONS.includes(body.action)) {
-      throw new AuthError(400, 'bad_body', 'an automation action is {action: pause|resume|cancel, confirm: true (cancel)}');
+      throw new AuthError(400, 'bad_body', 'an automation action is {action: pause|resume|cancel|restore, confirm: true (cancel)}');
     }
     if (body.action === 'cancel' && body.confirm !== true) {
       throw new AuthError(400, 'confirm_required', 'cancelling an automation is permanent: confirm: true is required');
     }
     const id = auto[1];
-    if (!AUTOMATION_ID_RE.test(id) || !readAutomations(dir).some((a) => a.id === id && a.state !== 'ended')) {
+    // a cancelled automation is no longer listed: whether it can still be restored is the sysop's to say (409 after 10 minutes)
+    if (!AUTOMATION_ID_RE.test(id) || (body.action !== 'restore' && !readAutomations(dir).some((a) => a.id === id && a.state !== 'ended'))) {
       throw new AuthError(404, 'no_such_automation', 'no such automation');
     }
     auditOrFail('mobile.sysop.automation', { device_id: who.deviceId, id, action: body.action });

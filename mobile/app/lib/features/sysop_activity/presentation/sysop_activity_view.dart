@@ -85,20 +85,41 @@ class _SysopActivityViewState extends ConsumerState<SysopActivityView> {
 }
 
 /// Runs [write], says how it went in a snack bar: [done] when the box took it, the failure's words otherwise.
-Future<void> _run(BuildContext context, Future<void> Function() write, String done) async {
+Future<void> _run(
+  BuildContext context,
+  Future<void> Function() write,
+  String done, {
+  (String, Future<void> Function(), String)? undo,
+}) async {
   final messenger = ScaffoldMessenger.of(context);
   final words = context;
+  final failureWords = context.failureWords;
   String text;
   try {
     await write();
     text = done;
   } on CommandFailure catch (f) {
     if (!words.mounted) return;
-    text = words.failureWords(f.kind);
+    messenger
+      ..hideCurrentSnackBar()
+      ..showSnackBar(SnackBar(content: Text(failureWords(f.kind)), duration: const Duration(seconds: 2)));
+    return;
   }
   messenger
     ..hideCurrentSnackBar()
-    ..showSnackBar(SnackBar(content: Text(text), duration: const Duration(seconds: 2)));
+    ..showSnackBar(
+      SnackBar(
+        content: Text(text),
+        duration: Duration(seconds: undo == null ? 2 : 8),
+        action: undo == null
+            ? null
+            : SnackBarAction(
+                key: const Key('automation-undo'),
+                label: undo.$1,
+                onPressed: () => unawaited(_run(words, undo.$2, undo.$3)),
+              ),
+      ),
+    );
 }
 
 // ---- automations ----
@@ -122,16 +143,20 @@ class _AutomationRow extends ConsumerWidget {
   String _line(AppLocalizations l10n) {
     final a = automation;
     final next = a.nextAt;
-    return [
+    final line = [
       l10n.sysopActKind(a.kind.name),
       switch (a.state) {
         AutomationState.active when next != null => l10n.sysopActNext(_ahead(l10n, next.difference(DateTime.now()))),
         AutomationState.active => null,
-        AutomationState.paused => l10n.sysopActPaused,
+        AutomationState.paused => l10n.sysopActPausedBy(a.pausedBy?.name ?? 'other'),
         AutomationState.ended => a.why == null ? l10n.sysopActEnded : '${l10n.sysopActEnded}: ${a.why}',
       },
-      if (a.state != AutomationState.ended) l10n.sysopActRuns(a.runs),
+      if (a.state != AutomationState.ended)
+        a.maxRuns != null && a.runs > 0 ? l10n.sysopActRunOf(a.runs, a.maxRuns!) : l10n.sysopActRuns(a.runs),
+      if (a.failedRuns > 0) l10n.sysopActFailedRuns(a.failedRuns),
     ].nonNulls.join(' · ');
+    // What it does comes first, in the box's words; the line of its state under it.
+    return a.about == null ? line : '${a.about}\n$line';
   }
 
   @override
@@ -143,7 +168,7 @@ class _AutomationRow extends ConsumerWidget {
     final actions = a.actions;
     final row = SetRow(
       key: Key('automation-${a.id}'),
-      label: a.description,
+      label: a.title,
       labelColor: ended ? c.textMuted : null,
       detail: _line(l10n),
       leading: Icon(
@@ -187,30 +212,64 @@ class _AutomationRow extends ConsumerWidget {
     );
   }
 
-  /// The automation's context sheet: what it asks the sysop, and its actions (End in red).
+  /// The automation's context sheet: what it does in plain words, its actions (End in red), and the sysop's own
+  /// instructions behind Instructions (never the raw prompt up front).
   Future<void> _sheet(BuildContext context, WidgetRef ref) async {
     final l10n = context.l10n;
-    final chosen = await showActionSheet<AutomationAction>(
+    final a = automation;
+    final chosen = await showActionSheet<String>(
       context,
-      title: automation.description,
-      message: automation.prompt.isEmpty ? null : automation.prompt,
+      title: a.title,
+      message: a.about ?? (a.name == null ? null : a.description),
       actions: [
-        for (final x in automation.actions)
+        for (final x in a.actions)
           SbAction(
             key: Key('automation-sheet-${x.name}'),
             label: switch (x) {
               AutomationAction.pause => l10n.sysopActPause,
               AutomationAction.resume => l10n.sysopActResume,
-              AutomationAction.cancel => l10n.sysopActEnd,
+              AutomationAction.cancel || AutomationAction.restore => l10n.sysopActEnd,
             },
-            value: x,
+            value: x.name,
             destructive: x.destructive,
           ),
+        if (a.prompt.isNotEmpty)
+          SbAction(key: const Key('automation-sheet-instructions'), label: l10n.sysopActInstructions, value: _asked),
       ],
     );
     if (chosen == null || !context.mounted) return;
-    await act(context, ref, chosen);
+    if (chosen == _asked) return _instructions(context);
+    await act(context, ref, AutomationAction.values.byName(chosen));
   }
+
+  /// The sheet's choice that shows the instructions.
+  static const _asked = 'instructions';
+
+  /// The sysop's own prompt for each run, in a sheet of its own.
+  Future<void> _instructions(BuildContext context) => showSbSheet<void>(
+    context,
+    builder: (sheet, _) {
+      final c = SbColors.of(sheet);
+      return SingleChildScrollView(
+        key: const Key('automation-instructions'),
+        padding: const EdgeInsets.fromLTRB(20, 4, 20, 24),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              sheet.l10n.sysopActInstructions,
+              style: SbTheme.sans(fontSize: 17, height: 24 / 17, fontWeight: FontWeight.w600, color: c.text),
+            ),
+            const SizedBox(height: 12),
+            SelectableText(
+              automation.prompt,
+              style: SbTheme.mono(fontSize: 12.5, height: 18 / 12.5, color: c.textMuted),
+            ),
+          ],
+        ),
+      );
+    },
+  );
 
   /// Does [action]: ending it asks first (a red, destructive confirm).
   Future<void> act(BuildContext context, WidgetRef ref, AutomationAction action) async {
@@ -227,14 +286,24 @@ class _AutomationRow extends ConsumerWidget {
       );
       if (!sure || !context.mounted) return;
     }
+    final commands = ref.read(sysopActivityCommandsProvider);
     await _run(
       context,
-      () => ref.read(sysopActivityCommandsProvider).automation(automation.id, action),
+      () => commands.automation(automation.id, action),
       switch (action) {
         AutomationAction.pause => l10n.sysopActPausedDone,
         AutomationAction.resume => l10n.sysopActResumedDone,
         AutomationAction.cancel => l10n.sysopActEndedDone,
+        AutomationAction.restore => l10n.sysopActRestored,
       },
+      // An end can be undone for a while: Undo brings it back as it was, paused or active, with its runs.
+      undo: action == AutomationAction.cancel
+          ? (
+              l10n.sysopActUndo,
+              () => commands.automation(automation.id, AutomationAction.restore),
+              l10n.sysopActRestored,
+            )
+          : null,
     );
   }
 }

@@ -21,6 +21,8 @@ import 'held_action.dart';
 import 'question_block.dart';
 import 'sysop_prose.dart';
 
+part 'schedule_rows.dart';
+
 /// The conversation of screen 04 (design.css `.feed`): each goal as your words and the sysop's turn, the newest at
 /// the bottom, above the dock. It opens where reading starts: at "While you were away" when there is a catch-up (the
 /// first unread), else at the top of the latest turn; never past the bottom.
@@ -44,13 +46,6 @@ class _ConversationState extends State<Conversation> {
   final _scroll = ScrollController();
   final _anchor = GlobalKey(debugLabel: 'conversation-anchor');
   bool _placed = false;
-
-  /// Each folded run's group, by its goal: the key a group of quiet runs keeps while any of its runs stays (its
-  /// automation and its first run), so new runs and the conversation's window sliding never close it.
-  Map<String, String> _foldOf = const {};
-
-  /// The groups of quiet runs that are open.
-  final Set<String> _openFolds = {};
 
   SysopHome get home => widget.home;
   List<AgentCard> get catchUp => widget.catchUp;
@@ -86,46 +81,6 @@ class _ConversationState extends State<Conversation> {
     });
   }
 
-  /// Opens or closes a group of quiet runs in place: its head stays under the finger, the runs unfold under it, and the
-  /// first of them is brought into view when the head sat at the bottom.
-  void _toggleFold(String key, BuildContext head) {
-    final view = context.findRenderObject() as RenderBox?;
-    final box = head.findRenderObject() as RenderBox?;
-    final before = view == null || box == null ? null : box.localToGlobal(Offset.zero, ancestor: view).dy;
-    final opening = !_openFolds.contains(key);
-    setState(() => opening ? _openFolds.add(key) : _openFolds.remove(key));
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (!mounted || !_scroll.hasClients || before == null || !head.mounted) return;
-      final now = head.findRenderObject() as RenderBox?;
-      if (now == null || !now.attached) return;
-      // The list is reversed: the group grows upwards from its bottom, so the head moved up by what unfolded.
-      final moved = before - now.localToGlobal(Offset.zero, ancestor: view).dy;
-      final position = _scroll.position;
-      final to = (position.pixels + moved).clamp(position.minScrollExtent, position.maxScrollExtent);
-      if (to != position.pixels) _scroll.jumpTo(to);
-      if (opening) {
-        final first = _firstRun.currentContext;
-        if (first != null && first.mounted) {
-          Scrollable.ensureVisible(first, alignmentPolicy: ScrollPositionAlignmentPolicy.keepVisibleAtEnd);
-        }
-      }
-    });
-  }
-
-  /// The first run a group just unfolded, to bring it into view.
-  final _firstRun = GlobalKey(debugLabel: 'first-unfolded-run');
-
-  /// The key of a group of quiet runs (the newest first): the one any of them already had, else its automation and
-  /// first run.
-  String _foldKey(List<Turn> runs) {
-    for (final r in runs) {
-      final known = _foldOf[r.goalId];
-      if (known != null) return known;
-    }
-    final first = runs.last;
-    return 'fold-${first.automationId ?? first.origin.name}-${first.automationRun ?? first.goalId}';
-  }
-
   /// Room left above the anchor once placed.
   static const _breathing = 12.0;
 
@@ -156,58 +111,32 @@ class _ConversationState extends State<Conversation> {
         ),
       );
     }
-    // Your goals, the sysop's timer runs and its folded lines about agents, by time; the newest at the bottom.
+    // Your goals, the sysop's timer runs (one row per schedule between two of your messages) and its folded lines about
+    // agents, by time; the newest at the bottom.
     final entries = <(DateTime, Object)>[
       for (final t in home.turns) (t.createdAt, t),
       for (final n in home.notes) (n.at, n),
       for (final n in home.notices) (n.at, n),
-    ]..sort((a, b) => b.$1.compareTo(a.$1));
-    final items = <(DateTime, Widget)>[];
-    final foldOf = <String, String>{};
-    for (var i = 0; i < entries.length; i++) {
-      final (at, entry) = entries[i];
-      if (_isQuietRun(entry)) {
-        // Quiet runs one after another fold into one line: they found nothing, so they take no room.
-        final runs = [entry as Turn];
-        while (i + 1 < entries.length && _isQuietRun(entries[i + 1].$2)) {
-          runs.add(entries[++i].$2 as Turn);
-        }
-        if (runs.length == 1) {
-          items.add((at, _RunView(key: Key('run-${entry.goalId}'), turn: entry)));
-          continue;
-        }
-        final key = _foldKey(runs);
-        for (final r in runs) {
-          foldOf[r.goalId] = key;
-        }
-        items.add((
+    ]..sort((a, b) => a.$1.compareTo(b.$1));
+    final items = <(DateTime, Widget)>[
+      for (final (at, entry) in _Rows.build(entries).reversed)
+        (
           at,
-          _QuietRuns(
-            key: Key('quiet-runs-$key'),
-            foldKey: key,
-            runs: runs,
-            open: _openFolds.contains(key),
-            firstRun: _firstRun,
-            onToggle: (head) => _toggleFold(key, head),
-          ),
-        ));
-        continue;
-      }
-      items.add((
-        at,
-        switch (entry) {
-          Turn t when t.isTimerRun => _RunView(key: Key('run-${t.goalId}'), turn: t),
-          Turn t => _TurnView(key: Key('turn-${t.goalId}'), turn: t),
-          SummaryNote n => _NoteLine(key: Key('note-${n.agent.agentId}-${n.at.toIso8601String()}'), note: n),
-          SysopNotice n => _SysopNoticeLine(key: Key('sysop-notify-${n.seq}'), notice: n),
-          _ => const SizedBox.shrink(),
-        },
-      ));
-    }
-    _foldOf = foldOf;
-    _openFolds.retainWhere(foldOf.containsValue);
+          switch (entry) {
+            _Row r => _ScheduleRowView(key: Key('row-${r.key}'), row: r),
+            _Shared sh => _SharedRunsView(key: Key('shared-${sh.rows.first.key}'), shared: sh),
+            Turn t when t.isTimerRun => _RunView(key: Key('run-${t.goalId}'), turn: t),
+            Turn t => _TurnView(key: Key('turn-${t.goalId}'), turn: t),
+            SummaryNote n => _NoteLine(key: Key('note-${n.agent.agentId}-${n.at.toIso8601String()}'), note: n),
+            SysopNotice n => _SysopNoticeLine(key: Key('sysop-notify-${n.seq}'), notice: n),
+            _ => const SizedBox.shrink(),
+          },
+        ),
+    ];
     // Where reading starts: the latest turn (or the newest line, with no turn yet), unless a catch-up comes first.
-    var anchor = items.indexWhere((i) => i.$2 is _TurnView || i.$2 is _RunView);
+    var anchor = items.indexWhere(
+      (i) => i.$2 is _TurnView || i.$2 is _RunView || i.$2 is _ScheduleRowView || i.$2 is _SharedRunsView,
+    );
     if (anchor < 0) anchor = 0;
     if (catchUp.isNotEmpty) {
       // The newest at the bottom: the catch-up, under its divider.
@@ -221,6 +150,10 @@ class _ConversationState extends State<Conversation> {
       anchor += 2; // the briefing is not unread: reading still starts at the latest turn
     }
     items[anchor] = (items[anchor].$1, KeyedSubtree(key: _anchor, child: items[anchor].$2));
+    if (home.sysopDown) {
+      // The sysop's service is down: what was said stays, and the newest line says it comes back by itself.
+      items.insert(0, (DateTime.now(), const _SysopDownLine()));
+    }
     if (!_placed) {
       _placed = true;
       _place();
@@ -458,9 +391,13 @@ class _SysopTurn extends StatelessWidget {
       _shownReply(turn) != null ||
       _TurnFoot.shows(turn);
 
-  /// The sysop's words to show: a failure with a code is said in your language on the foot, not in the box's sentence.
-  static String? _shownReply(Turn turn) =>
-      turn.failure != null && turn.failure != GoalFailure.other ? null : turn.reply;
+  /// The sysop's words to show: a failure with a code is said in your language on the foot, not in the box's sentence;
+  /// the words it wrote before it failed stay, and so do the last words of a turn that did not finish.
+  static String? _shownReply(Turn turn) => switch (turn.failure) {
+    null || GoalFailure.other || GoalFailure.incomplete => turn.reply,
+    _ when turn.wordsBeforeEnd => turn.reply,
+    _ => null,
+  };
 
   @override
   Widget build(BuildContext context) {
@@ -519,11 +456,25 @@ class _TurnFoot extends StatelessWidget {
     final c = SbColors.of(context);
     final l10n = context.l10n;
     final failed = turn.phase == GoalPhase.failed;
+    final incomplete = turn.failure == GoalFailure.incomplete;
     final text = switch (turn.phase) {
       GoalPhase.queued => l10n.goalFootQueued,
       GoalPhase.stopped => l10n.goalFootStopped,
-      _ => l10n.goalFootFailed(l10n.goalFailedShort((turn.failure ?? GoalFailure.other).name)),
+      _ when incomplete => l10n.goalFootIncomplete,
+      _ => [
+        l10n.goalFootFailed(_failShort(context, turn)),
+        if (turn.backAt != null)
+          l10n.goalFailedBack((turn.failure ?? GoalFailure.other).name, _hm(context, turn.backAt!)),
+      ].join(' · '),
     };
+    // A failure of the past is no longer red: the sysop works again. A turn that did not finish is a warning.
+    final tone = !failed
+        ? c.textDim
+        : incomplete
+        ? c.warning
+        : turn.backAt != null
+        ? c.textDim
+        : c.danger;
     final tappable = failed && !turn.isTimerRun;
     final row = ConstrainedBox(
       constraints: BoxConstraints(minHeight: tappable ? 44 : 24),
@@ -532,15 +483,17 @@ class _TurnFoot extends StatelessWidget {
           SizedBox(
             width: 16,
             child: Center(
-              child: SbIcon(
-                switch (turn.phase) {
-                  GoalPhase.queued => 'more',
-                  GoalPhase.stopped => 'stop',
-                  _ => 'x',
-                },
-                size: 10,
-                color: failed ? c.danger : c.textDim,
-              ),
+              child: incomplete
+                  ? Icon(Icons.warning_amber_rounded, size: 13, color: tone)
+                  : SbIcon(
+                      switch (turn.phase) {
+                        GoalPhase.queued => 'more',
+                        GoalPhase.stopped => 'stop',
+                        _ => 'x',
+                      },
+                      size: 10,
+                      color: tone,
+                    ),
             ),
           ),
           const SizedBox(width: 10),
@@ -548,7 +501,7 @@ class _TurnFoot extends StatelessWidget {
             child: Text(
               text,
               key: Key('foot-${turn.goalId}'),
-              style: SbTheme.sans(fontSize: 13, height: 18 / 13, color: failed ? c.danger : c.textDim),
+              style: SbTheme.sans(fontSize: 13, height: 18 / 13, color: failed ? c.text : c.textDim),
             ),
           ),
           if (tappable) ...[const SizedBox(width: 8), SbIcon('chev-right', size: 12, color: c.textDim)],
@@ -621,7 +574,7 @@ class _FailedGoalSheet extends ConsumerWidget {
               child: Semantics(
                 header: true,
                 child: Text(
-                  l10n.goalFailedTitle,
+                  failure == GoalFailure.incomplete ? l10n.goalIncompleteTitle : l10n.goalFailedTitle,
                   style: SbTheme.sans(fontSize: 17, height: 22 / 17, fontWeight: FontWeight.w600, color: c.text),
                 ),
               ),
@@ -631,7 +584,12 @@ class _FailedGoalSheet extends ConsumerWidget {
               padding: const EdgeInsets.symmetric(horizontal: 4),
               child: Text(
                 // A failure with no code is said in the sysop's own words.
-                failure == GoalFailure.other && turn.reply != null ? turn.reply! : l10n.goalFailedWhy(failure.name),
+                switch (failure) {
+                  GoalFailure.other when turn.reply != null => turn.reply!,
+                  GoalFailure.brainQuota when turn.failureUntil != null && turn.backAt == null =>
+                    l10n.goalFailedWhyQuotaUntil(_hm(context, turn.failureUntil!)),
+                  _ => l10n.goalFailedWhy(failure.name),
+                },
                 key: const Key('failed-goal-why'),
                 style: SbTheme.sans(fontSize: 15, height: 22 / 15, color: c.textMuted),
               ),
@@ -672,7 +630,7 @@ class _FailedGoalSheet extends ConsumerWidget {
                             mainAxisSize: MainAxisSize.min,
                             children: [
                               Text(
-                                l10n.goalSendAgain,
+                                failure == GoalFailure.incomplete ? l10n.goalTryAgain : l10n.goalSendAgain,
                                 style: SbTheme.sans(
                                   fontSize: 15,
                                   height: 20 / 15,
@@ -702,22 +660,19 @@ class _FailedGoalSheet extends ConsumerWidget {
 
 /// Whether an item of the conversation begins with a dim run line (the newer of two, under the other).
 bool _startsDim(Widget item) => switch (_unwrap(item)) {
-  _QuietRuns() || _RunView() => true,
+  _ScheduleRowView() || _SharedRunsView() || _RunView() => true,
   _ => false,
 };
 
 /// Whether an item of the conversation ends with a dim run line (the older of two, above the other).
 bool _endsDim(Widget item) => switch (_unwrap(item)) {
-  _QuietRuns() => true,
+  _ScheduleRowView() || _SharedRunsView() => true,
   _RunView(:final turn) => !_RunView.hasTurn(turn),
   _ => false,
 };
 
 /// The item under the reading anchor's wrapper.
 Widget _unwrap(Widget item) => item is KeyedSubtree ? item.child : item;
-
-/// A goal a schedule or a trigger started: is it a run that ended with nothing new.
-bool _isQuietRun(Object entry) => entry is Turn && entry.isTimerRun && entry.quiet;
 
 /// A timer run's glyph: a clock for a schedule, a flash for a trigger.
 String _runGlyph(Turn run) => run.origin == GoalOrigin.trigger ? 'flash' : 'clock-sm';
@@ -752,20 +707,17 @@ class _RunView extends StatelessWidget {
 
 /// A timer run's line; a tap opens what it was asked in a sheet. A thumb-sized row, its words dim (metadata).
 class _RunLine extends StatelessWidget {
-  const _RunLine({super.key, required this.turn, this.named = true});
+  const _RunLine({required this.turn});
 
   final Turn turn;
-
-  /// Whether it says its automation's name: not under a folded group's head that says it already.
-  final bool named;
 
   @override
   Widget build(BuildContext context) {
     final l10n = context.l10n;
     final text = [
-      if (named) _runName(context, turn),
+      _runName(context, turn),
       if (turn.automationRun != null) l10n.timerRunNumber(turn.automationRun!),
-      _hm(context, turn.createdAt),
+      _hm(context, _runTime(turn)),
       if (turn.late) l10n.timerRunLate,
       if (turn.quiet) l10n.timerRunNothingNew,
     ].join(' · ');
@@ -827,13 +779,15 @@ void _openRun(BuildContext context, Turn run) {
   showSbSheet<void>(context, builder: (sheet, _) => _RunSheet(run: run));
 }
 
-class _RunSheet extends StatelessWidget {
+class _RunSheet extends ConsumerWidget {
   const _RunSheet({required this.run});
 
   final Turn run;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
+    // The run as it is now: one that goes ends while its sheet is open.
+    final run = _turnsById(ref)[this.run.goalId] ?? this.run;
     final c = SbColors.of(context);
     final l10n = context.l10n;
     final meta = [
@@ -873,94 +827,6 @@ class _RunSheet extends StatelessWidget {
           ],
         ],
       ),
-    );
-  }
-}
-
-/// Quiet runs one after another, folded (G19): "shop-api build watch · 5 runs, nothing new · last 10:40". A tap
-/// unfolds their lines under it, oldest first, in place: the line under your finger stays where it is (G38). Its open
-/// state belongs to the conversation, by the group's lasting key, so a new run or the window sliding never closes it.
-class _QuietRuns extends StatelessWidget {
-  const _QuietRuns({
-    super.key,
-    required this.foldKey,
-    required this.runs,
-    required this.open,
-    required this.firstRun,
-    required this.onToggle,
-  });
-
-  final String foldKey;
-
-  /// The newest first.
-  final List<Turn> runs;
-  final bool open;
-
-  /// Put on the first run it unfolds, for the conversation to bring it into view.
-  final GlobalKey firstRun;
-
-  /// Called with the head's context.
-  final void Function(BuildContext head) onToggle;
-
-  @override
-  Widget build(BuildContext context) {
-    final c = SbColors.of(context);
-    final l10n = context.l10n;
-    final names = {for (final r in runs) _runName(context, r)};
-    final text = [
-      if (names.length == 1) names.single,
-      l10n.quietRuns(runs.length),
-      l10n.quietRunsLast(_hm(context, runs.first.createdAt)),
-    ].join(' · ');
-    final oldestFirst = runs.reversed.toList();
-    Widget lines = Padding(
-      padding: const EdgeInsets.only(left: 26),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          for (final (i, r) in oldestFirst.indexed)
-            _RunLine(key: i == 0 ? firstRun : null, turn: r, named: names.length > 1),
-        ],
-      ),
-    );
-    // Motion only to explain the unfolding (the lines fade in where they will stay), and none when the phone asks
-    // for less.
-    if (!MediaQuery.disableAnimationsOf(context)) {
-      lines = TweenAnimationBuilder<double>(
-        tween: Tween(begin: 0, end: 1),
-        duration: const Duration(milliseconds: 160),
-        curve: Curves.easeOut,
-        builder: (_, v, child) => Opacity(opacity: v, child: child),
-        child: lines,
-      );
-    }
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        Builder(
-          builder: (head) => Semantics(
-            identifier: 'sysop-chat.quiet-runs',
-            container: true,
-            button: true,
-            expanded: open,
-            label: text,
-            onTapHint: open ? null : l10n.quietRunsShow,
-            excludeSemantics: true,
-            child: InkWell(
-              key: Key('quiet-runs-head-$foldKey'),
-              borderRadius: BorderRadius.circular(8),
-              onTap: () => onToggle(head),
-              child: _DimRow(
-                glyph: _runGlyph(runs.first),
-                text: text,
-                // Open, it points down at the runs it unfolded.
-                trailing: SbIcon(open ? 'chev-down' : 'chev-right', size: 12, color: c.textDim),
-              ),
-            ),
-          ),
-        ),
-        if (open) lines,
-      ],
     );
   }
 }
@@ -1019,6 +885,59 @@ class _AwayDivider extends StatelessWidget {
             ),
           ),
           Expanded(child: Divider(height: 1, color: c.separator)),
+        ],
+      ),
+    );
+  }
+}
+
+/// The sysop's service is down (the Studio's down panel): the conversation stays, and this line says it starts again by
+/// itself; a goal sent meanwhile waits for it.
+class _SysopDownLine extends StatelessWidget {
+  const _SysopDownLine();
+
+  @override
+  Widget build(BuildContext context) {
+    final c = SbColors.of(context);
+    final l10n = context.l10n;
+    return Semantics(
+      liveRegion: true,
+      container: true,
+      label: '${l10n.sysopDownTitle}. ${l10n.sysopDownBody}',
+      excludeSemantics: true,
+      child: Row(
+        key: const Key('sysop-down'),
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          SizedBox(
+            width: 16,
+            child: Padding(
+              padding: const EdgeInsets.only(top: 5),
+              child: Center(
+                child: Container(
+                  width: 8,
+                  height: 8,
+                  decoration: BoxDecoration(shape: BoxShape.circle, color: c.warning),
+                ),
+              ),
+            ),
+          ),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  l10n.sysopDownTitle,
+                  style: SbTheme.sans(fontSize: 13, height: 18 / 13, fontWeight: FontWeight.w600, color: c.text),
+                ),
+                Text(
+                  l10n.sysopDownBody,
+                  style: SbTheme.sans(fontSize: 13, height: 18 / 13, color: c.textDim),
+                ),
+              ],
+            ),
+          ),
         ],
       ),
     );

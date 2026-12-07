@@ -47,6 +47,11 @@ mixin _$Goal {
   @JsonKey(includeIfNull: false, unknownEnumValue: GoalErrorCode.unknown)
   GoalErrorCode? get errorCode;
 
+  /// 1.17: when the sysop's model has quota again, beside [GoalErrorCode.brainQuota] only.
+  @JsonKey(includeIfNull: false)
+  @NullableTimestampConverter()
+  DateTime? get errorUntil;
+
   /// A timer run (1.15) that ended with nothing new: one short line, not a message for the user. Absent on any other goal.
   @JsonKey(includeIfNull: false)
   bool? get quiet;
@@ -86,6 +91,7 @@ mixin _$Goal {
             (identical(other.endedAt, _this.endedAt) || other.endedAt == _this.endedAt) &&
             (identical(other.reply, _this.reply) || other.reply == _this.reply) &&
             (identical(other.errorCode, _this.errorCode) || other.errorCode == _this.errorCode) &&
+            (identical(other.errorUntil, _this.errorUntil) || other.errorUntil == _this.errorUntil) &&
             (identical(other.quiet, _this.quiet) || other.quiet == _this.quiet) &&
             (identical(other.late, _this.late) || other.late == _this.late) &&
             const DeepCollectionEquality().equals(other.steps, _this.steps));
@@ -110,6 +116,7 @@ mixin _$Goal {
       _this.endedAt,
       _this.reply,
       _this.errorCode,
+      _this.errorUntil,
       _this.quiet,
       _this.late,
       const DeepCollectionEquality().hash(_this.steps),
@@ -119,7 +126,7 @@ mixin _$Goal {
   @override
   String toString() {
     final _this = this as Goal;
-    return 'Goal(goalId: ${_this.goalId}, clientId: ${_this.clientId}, text: ${_this.text}, source: ${_this.source}, targetAgentId: ${_this.targetAgentId}, automationId: ${_this.automationId}, automationName: ${_this.automationName}, automationRun: ${_this.automationRun}, state: ${_this.state}, createdAt: ${_this.createdAt}, endedAt: ${_this.endedAt}, reply: ${_this.reply}, errorCode: ${_this.errorCode}, quiet: ${_this.quiet}, late: ${_this.late}, steps: ${_this.steps})';
+    return 'Goal(goalId: ${_this.goalId}, clientId: ${_this.clientId}, text: ${_this.text}, source: ${_this.source}, targetAgentId: ${_this.targetAgentId}, automationId: ${_this.automationId}, automationName: ${_this.automationName}, automationRun: ${_this.automationRun}, state: ${_this.state}, createdAt: ${_this.createdAt}, endedAt: ${_this.endedAt}, reply: ${_this.reply}, errorCode: ${_this.errorCode}, errorUntil: ${_this.errorUntil}, quiet: ${_this.quiet}, late: ${_this.late}, steps: ${_this.steps})';
   }
 }
 
@@ -141,6 +148,7 @@ abstract mixin class $GoalCopyWith<$Res> {
     @NullableTimestampConverter() DateTime? endedAt,
     String? reply,
     @JsonKey(includeIfNull: false, unknownEnumValue: GoalErrorCode.unknown) GoalErrorCode? errorCode,
+    @JsonKey(includeIfNull: false) @NullableTimestampConverter() DateTime? errorUntil,
     @JsonKey(includeIfNull: false) bool? quiet,
     @JsonKey(includeIfNull: false) bool? late,
     List<Step> steps,
@@ -172,6 +180,7 @@ class _$GoalCopyWithImpl<$Res> implements $GoalCopyWith<$Res> {
     Object? endedAt = freezed,
     Object? reply = freezed,
     Object? errorCode = freezed,
+    Object? errorUntil = freezed,
     Object? quiet = freezed,
     Object? late = freezed,
     Object? steps = null,
@@ -230,6 +239,10 @@ class _$GoalCopyWithImpl<$Res> implements $GoalCopyWith<$Res> {
             ? _self.errorCode
             : errorCode // ignore: cast_nullable_to_non_nullable
                   as GoalErrorCode?,
+        errorUntil: freezed == errorUntil
+            ? _self.errorUntil
+            : errorUntil // ignore: cast_nullable_to_non_nullable
+                  as DateTime?,
         quiet: freezed == quiet
             ? _self.quiet
             : quiet // ignore: cast_nullable_to_non_nullable
@@ -347,6 +360,7 @@ extension GoalPatterns on Goal {
       @NullableTimestampConverter() DateTime? endedAt,
       String? reply,
       @JsonKey(includeIfNull: false, unknownEnumValue: GoalErrorCode.unknown) GoalErrorCode? errorCode,
+      @JsonKey(includeIfNull: false) @NullableTimestampConverter() DateTime? errorUntil,
       @JsonKey(includeIfNull: false) bool? quiet,
       @JsonKey(includeIfNull: false) bool? late,
       List<Step> steps,
@@ -371,6 +385,7 @@ extension GoalPatterns on Goal {
           _that.endedAt,
           _that.reply,
           _that.errorCode,
+          _that.errorUntil,
           _that.quiet,
           _that.late,
           _that.steps,
@@ -409,6 +424,7 @@ extension GoalPatterns on Goal {
       @NullableTimestampConverter() DateTime? endedAt,
       String? reply,
       @JsonKey(includeIfNull: false, unknownEnumValue: GoalErrorCode.unknown) GoalErrorCode? errorCode,
+      @JsonKey(includeIfNull: false) @NullableTimestampConverter() DateTime? errorUntil,
       @JsonKey(includeIfNull: false) bool? quiet,
       @JsonKey(includeIfNull: false) bool? late,
       List<Step> steps,
@@ -432,6 +448,7 @@ extension GoalPatterns on Goal {
           _that.endedAt,
           _that.reply,
           _that.errorCode,
+          _that.errorUntil,
           _that.quiet,
           _that.late,
           _that.steps,
@@ -469,6 +486,7 @@ extension GoalPatterns on Goal {
       @NullableTimestampConverter() DateTime? endedAt,
       String? reply,
       @JsonKey(includeIfNull: false, unknownEnumValue: GoalErrorCode.unknown) GoalErrorCode? errorCode,
+      @JsonKey(includeIfNull: false) @NullableTimestampConverter() DateTime? errorUntil,
       @JsonKey(includeIfNull: false) bool? quiet,
       @JsonKey(includeIfNull: false) bool? late,
       List<Step> steps,
@@ -492,6 +510,7 @@ extension GoalPatterns on Goal {
           _that.endedAt,
           _that.reply,
           _that.errorCode,
+          _that.errorUntil,
           _that.quiet,
           _that.late,
           _that.steps,
@@ -519,6 +538,7 @@ class _Goal extends Goal {
     @NullableTimestampConverter() this.endedAt,
     this.reply,
     @JsonKey(includeIfNull: false, unknownEnumValue: GoalErrorCode.unknown) this.errorCode,
+    @JsonKey(includeIfNull: false) @NullableTimestampConverter() this.errorUntil,
     @JsonKey(includeIfNull: false) this.quiet,
     @JsonKey(includeIfNull: false) this.late,
     List<Step> steps = const <Step>[],
@@ -572,6 +592,12 @@ class _Goal extends Goal {
   @JsonKey(includeIfNull: false, unknownEnumValue: GoalErrorCode.unknown)
   final GoalErrorCode? errorCode;
 
+  /// 1.17: when the sysop's model has quota again, beside [GoalErrorCode.brainQuota] only.
+  @override
+  @JsonKey(includeIfNull: false)
+  @NullableTimestampConverter()
+  final DateTime? errorUntil;
+
   /// A timer run (1.15) that ended with nothing new: one short line, not a message for the user. Absent on any other goal.
   @override
   @JsonKey(includeIfNull: false)
@@ -624,6 +650,7 @@ class _Goal extends Goal {
             (identical(other.endedAt, endedAt) || other.endedAt == endedAt) &&
             (identical(other.reply, reply) || other.reply == reply) &&
             (identical(other.errorCode, errorCode) || other.errorCode == errorCode) &&
+            (identical(other.errorUntil, errorUntil) || other.errorUntil == errorUntil) &&
             (identical(other.quiet, quiet) || other.quiet == quiet) &&
             (identical(other.late, late) || other.late == late) &&
             const DeepCollectionEquality().equals(other.steps, _steps));
@@ -647,6 +674,7 @@ class _Goal extends Goal {
       endedAt,
       reply,
       errorCode,
+      errorUntil,
       quiet,
       late,
       const DeepCollectionEquality().hash(_steps),
@@ -655,7 +683,7 @@ class _Goal extends Goal {
 
   @override
   String toString() {
-    return 'Goal(goalId: $goalId, clientId: $clientId, text: $text, source: $source, targetAgentId: $targetAgentId, automationId: $automationId, automationName: $automationName, automationRun: $automationRun, state: $state, createdAt: $createdAt, endedAt: $endedAt, reply: $reply, errorCode: $errorCode, quiet: $quiet, late: $late, steps: $steps)';
+    return 'Goal(goalId: $goalId, clientId: $clientId, text: $text, source: $source, targetAgentId: $targetAgentId, automationId: $automationId, automationName: $automationName, automationRun: $automationRun, state: $state, createdAt: $createdAt, endedAt: $endedAt, reply: $reply, errorCode: $errorCode, errorUntil: $errorUntil, quiet: $quiet, late: $late, steps: $steps)';
   }
 }
 
@@ -678,6 +706,7 @@ abstract mixin class _$GoalCopyWith<$Res> implements $GoalCopyWith<$Res> {
     @NullableTimestampConverter() DateTime? endedAt,
     String? reply,
     @JsonKey(includeIfNull: false, unknownEnumValue: GoalErrorCode.unknown) GoalErrorCode? errorCode,
+    @JsonKey(includeIfNull: false) @NullableTimestampConverter() DateTime? errorUntil,
     @JsonKey(includeIfNull: false) bool? quiet,
     @JsonKey(includeIfNull: false) bool? late,
     List<Step> steps,
@@ -709,6 +738,7 @@ class __$GoalCopyWithImpl<$Res> implements _$GoalCopyWith<$Res> {
     Object? endedAt = freezed,
     Object? reply = freezed,
     Object? errorCode = freezed,
+    Object? errorUntil = freezed,
     Object? quiet = freezed,
     Object? late = freezed,
     Object? steps = null,
@@ -767,6 +797,10 @@ class __$GoalCopyWithImpl<$Res> implements _$GoalCopyWith<$Res> {
             ? _self.errorCode
             : errorCode // ignore: cast_nullable_to_non_nullable
                   as GoalErrorCode?,
+        errorUntil: freezed == errorUntil
+            ? _self.errorUntil
+            : errorUntil // ignore: cast_nullable_to_non_nullable
+                  as DateTime?,
         quiet: freezed == quiet
             ? _self.quiet
             : quiet // ignore: cast_nullable_to_non_nullable

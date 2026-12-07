@@ -50,11 +50,16 @@ enum AutomationKind { schedule, trigger }
 /// Where an automation is in its life.
 enum AutomationState { active, paused, ended }
 
-/// What can be done to an automation.
+/// Who paused an automation: you in the Studio, the sysop, the phone, or the sysop's model out of quota (it resumes by
+/// itself).
+enum AutomationPausedBy { user, sysop, phone, brain }
+
+/// What can be done to an automation; [restore] undoes a cancel within 10 minutes (offered only right after it).
 enum AutomationAction {
   pause,
   resume,
-  cancel;
+  cancel,
+  restore;
 
   /// Cancelling ends it for good: the person confirms it first.
   bool get destructive => this == cancel;
@@ -74,6 +79,11 @@ final class Automation {
     this.endedAt,
     this.agentId,
     this.why,
+    this.name,
+    this.about,
+    this.pausedBy,
+    this.maxRuns,
+    this.failedRuns = 0,
   });
 
   final String id;
@@ -95,6 +105,24 @@ final class Automation {
 
   /// Why it ended.
   final String? why;
+
+  /// Its short name (1.17); null from an older box, or for one without a name.
+  final String? name;
+
+  /// What it does, in one plain line of the box language (1.17).
+  final String? about;
+
+  /// Who paused it; null unless paused (or from an older box).
+  final AutomationPausedBy? pausedBy;
+
+  /// How many runs it makes before it ends.
+  final int? maxRuns;
+
+  /// Its runs that failed for a reason of the box (they do not count toward [maxRuns]).
+  final int failedRuns;
+
+  /// What the screens call it: its name, else when it runs.
+  String get title => name ?? description;
 
   /// The actions it offers now: none once it ended.
   List<AutomationAction> get actions => switch (state) {

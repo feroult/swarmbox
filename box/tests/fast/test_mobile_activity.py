@@ -59,6 +59,10 @@ try {
   const autos = answer(await req('GET', '/m/v1/sysop/automations', { headers: phone.auth }), 200, 'automation-list').automations;
   assert.deepEqual(autos.map((a) => [a.id, a.state]), [['a1', 'active'], ['a2', 'paused'], ['a3', 'ended']]);
   assert.equal(autos[1].agent_id, 't3');
+  // 1.17: a name, what it does, who paused it, its run limit and failed runs; each absent when it has none
+  assert.deepEqual([autos[0].name, autos[0].about, autos[0].max_runs, autos[0].failed_runs], ['Tests', 'Runs the tests each morning', 6, 2]);
+  assert.equal(autos[1].paused_by, 'brain');
+  assert.ok(!('name' in autos[1]) && !('paused_by' in autos[0]) && !('max_runs' in autos[1]) && !('failed_runs' in autos[1]));
   assert.equal(autos[0].next_at !== null && autos[1].next_at === null, true, 'only an active one has a next run');
 
   // ---- automation writes: the confirm is the box's, not only the app's
@@ -74,10 +78,11 @@ try {
   answer(await cmd(phone, 'POST', '/m/v1/sysop/automations/a1', { action: 'cancel', confirm: true }, { stepUp: false }), 200, 'ack');
   assert.ok(fakeLog().includes('sysop automation pause --by phone a1') && fakeLog().includes('sysop automation cancel --by phone a1'),
     'the phone\'s cancel is said as from the phone in Events');
-  assert.equal(code(await cmd(phone, 'POST', '/m/v1/sysop/automations/a1', { action: 'restore' }, { stepUp: false })), 'bad_body',
-    'the Studio\'s Undo is not in the contract');
+  // 1.17: the Studio's Undo, also for an automation no longer listed (the sysop says whether it can still be restored)
+  answer(await cmd(phone, 'POST', '/m/v1/sysop/automations/a3', { action: 'restore' }, { stepUp: false }), 200, 'ack');
+  assert.ok(fakeLog().includes('sysop automation restore --by phone a3'));
   assert.equal(code(await cmd(phone, 'POST', '/m/v1/sysop/automations/a2', { action: 'resume' }, { stepUp: false })), 'automation_failed');
-  assert.deepEqual(audited('mobile.sysop.automation').map((e) => e.action), ['pause', 'cancel', 'resume']);
+  assert.deepEqual(audited('mobile.sysop.automation').map((e) => e.action), ['pause', 'cancel', 'restore', 'resume']);
 
   // ---- notes: by name, delete with confirm
   const notes = answer(await req('GET', '/m/v1/sysop/notes', { headers: phone.auth }), 200, 'sysop-note-list').notes;
@@ -125,9 +130,10 @@ class MobileActivityTests(unittest.TestCase):
             f.write("ignored\n")
         items = [
             {"id": "a1", "kind": "schedule", "state": "active", "desc": "every day at 9:00", "prompt": "run the tests", "runs": 3,
-             "next": now + 3600, "last": now - 600},
+             "next": now + 3600, "last": now - 600, "name": "Tests", "about": "Runs the tests each morning", "max_runs": 6,
+             "failed_runs": 2, "paused_by": "user"},
             {"id": "a2", "kind": "trigger", "state": "paused", "desc": "when t3 is done", "prompt": "review it", "tab": "t3",
-             "next": now + 60},
+             "next": now + 60, "paused_by": "brain"},
             {"id": "a3", "kind": "schedule", "state": "ended", "desc": "once", "prompt": "x", "ended": now - 60, "why": "ran out"},
             {"id": "a4", "kind": "schedule", "state": "ended", "desc": "old", "prompt": "y", "ended": now - 8 * 3600},
         ]

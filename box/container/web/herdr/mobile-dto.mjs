@@ -335,9 +335,14 @@ const ERROR_CODES = {
   internal: 'internal',
   brain_paused_login: 'brain_login',
   brain_paused_quota: 'brain_quota',
-  // the brain's own failure before the breaker trips (brain.error_fields); its other causes have no code of the phone's yet
+  // the brain's own failure before the breaker trips (brain.error_fields), and a turn that did not finish (1.17)
   brain_login: 'brain_login',
   brain_quota: 'brain_quota',
+  brain_overloaded: 'brain_overloaded',
+  brain_timeout: 'brain_timeout',
+  brain_exit: 'brain_exit',
+  brain_error: 'brain_error',
+  incomplete: 'incomplete',
 };
 
 // The Studio's window (sysop-store.mjs chatWindow) in the 15 goals the contract allows: the oldest quiet or repeated runs go first, so a
@@ -387,7 +392,9 @@ function mobileGoal(t, tab) {
   const state = GOAL_STATE[t.state] || (running ? 'running' : 'done');
   // 1.16: a failed goal's code, which the app words in its own language (reply keeps the box's English sentence)
   const code = state === 'failed' && Object.hasOwn(ERROR_CODES, t.error_code) ? ERROR_CODES[t.error_code] : '';
-  const errorCode = code ? { error_code: code } : {};
+  // 1.17: when the brain's quota comes back (the store's error_until, ms), beside brain_quota only
+  const until = code === 'brain_quota' && Number(t.error_until) > 0 ? fromMs(Number(t.error_until)) : null;
+  const errorCode = code ? { error_code: code, ...(until ? { error_until: until } : {}) } : {};
   return {
     goal_id: t.id,
     client_id: clientId(t.client_id),

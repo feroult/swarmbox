@@ -1,0 +1,20 @@
+{
+  "v": 1,
+  "seq": "e7:10541",
+  "ts": "2026-11-30T11:20:12Z",
+  "type": "goal.ended",
+  "subject": {
+    "goal_id": "g62"
+  },
+  "data": {
+    "goal_id": "g62",
+    "state": "failed",
+    "reply": "I'll create the schedule now.",
+    "error_code": "incomplete"
+  },
+  "origin": {
+    "source": "sysop",
+    "device_id": null,
+    "client_id": null
+  }
+}

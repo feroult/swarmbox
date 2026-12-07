@@ -63,6 +63,7 @@ final class SysopHome {
     this.sysopActivity = SysopActivity.unknown,
     this.sysopSentence,
     this.autonomy = AutonomyLevel.unknown,
+    this.sysopDown = false,
   });
 
   /// What the sysop is doing now (the head's second line); [SysopActivity.unknown] without a sysop.
@@ -73,6 +74,10 @@ final class SysopHome {
 
   /// How much it does alone.
   final AutonomyLevel autonomy;
+
+  /// The box has a sysop but its service is down or its bus lost: the conversation stays readable, and a line says it
+  /// restarts (the Studio's down panel).
+  final bool sysopDown;
 
   /// The sysop's folded lines about agents that need you, oldest first.
   final List<SummaryNote> notes;
@@ -152,6 +157,7 @@ final class SysopHome {
   /// Something waits for you (the bell's dot).
   bool get needsYou => needsYouCount > 0;
 
-  /// A goal is queued, running or held: Stop shows, and the capsule steers it.
-  bool get goalLive => turns.any((t) => t.live);
+  /// A goal of yours is queued, running or held: Stop shows, and the capsule steers it. A schedule's or a trigger's run
+  /// never changes the dock under you: it is stopped from its row.
+  bool get goalLive => turns.any((t) => t.live && !t.isTimerRun);
 }
