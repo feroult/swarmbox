@@ -213,6 +213,10 @@ export function renderEvents(sysop) {
     bar.appendChild(rm);
   }
   dom.sysopEventsEl.appendChild(bar);
+  // the chips scroll sideways when a language's words are longer than the panel: the fade at the end shows only while some are hidden
+  const clip = () => bar.classList.toggle('is-clipped', bar.scrollLeft + bar.clientWidth < bar.scrollWidth - 1);
+  bar.addEventListener('scroll', clip, { passive: true });
+  if (typeof requestAnimationFrame === 'function') requestAnimationFrame(clip);
 
   const list = document.createElement('div');
   list.className = 'sysop-ev-list';
@@ -232,9 +236,9 @@ export function renderEvents(sysop) {
     h.textContent = title;
     list.appendChild(h);
     for (const it of its) {
-      if (it.group) list.appendChild(renderPrefetchGroup(it));
-      else if (it.ev.kind === 'autocontext') list.appendChild(renderAutocontextRow(it.ev));
-      else list.appendChild(renderSystemEventRow(it.ev, { isLatestForTab: latestRenameByTab.get(it.ev.tab) === it.ev.id }));
+      if (it.group) list.appendChild(markLine(renderPrefetchGroup(it)));
+      else if (it.ev.kind === 'autocontext') list.appendChild(markLine(renderAutocontextRow(it.ev)));
+      else list.appendChild(markLine(renderSystemEventRow(it.ev, { isLatestForTab: latestRenameByTab.get(it.ev.tab) === it.ev.id })));
     }
   };
   section(t('sysop.ev_now'), now);
@@ -254,6 +258,15 @@ export function renderEvents(sysop) {
   dom.sysopEventsEl.appendChild(list);
   list.scrollTop = keepTop;
   dom.sysopEventsEl.scrollTop = keepOuter;
+}
+
+// markLine(row) -> the row, marked one line (is-line: no box, no rule, its time at the end of its text) when it says one thing: no
+// second line of words under it and no button; a row with more keeps a quiet left rule that groups its lines
+export function markLine(row) {
+  const sub = row.querySelector('.sysop-sysev-sub');
+  const one = !(sub && sub.textContent.trim()) && !row.querySelector('.sysop-sysev-meta button');
+  row.classList.toggle('is-line', one);
+  return row;
 }
 
 // The live schedules and triggers are in the Now view: one line here says how many and leads there

@@ -154,6 +154,19 @@ console.log(JSON.stringify({ all, memory: { events: evBox.querySelectorAll('.sys
         self.assertEqual(got["memory"]["slug"], "watch-state")
         self.assertEqual(got["memory"]["body"], "alpha idle, beta working")
 
+    def test_an_event_that_says_one_thing_is_one_line_with_no_box_and_one_with_more_keeps_its_rule(self):
+        got = self.run_now(r"""
+state.terminals = [];
+const evs = [{ id: 'ev1', kind: 'notify', level: 'info', text: 'alpha printed build failed', ts: now - 2 * MIN },
+  { id: 'ev2', kind: 'automation', phase: 'refused', of: 'schedule', why: 'Schedules run at most once a minute', ts: now - MIN }];
+state.sysopView = 'events';
+events.setSysopView('events');
+events.renderEvents({ ...snap([]), events: evs });
+const evRows = document.getElementById('sysop-events').querySelectorAll('.sysop-auto-ev');
+console.log(JSON.stringify(evRows.map((r) => [r.querySelector('.sysop-sysev-sub') ? 'sub' : '', r.classList.contains('is-line')])));
+""")
+        self.assertEqual(sorted(map(tuple, got)), [("", True), ("sub", False)])
+
     def test_cancel_shows_an_undo_toast_and_leaves_the_row_dim_and_undo_calls_restore(self):
         got = self.run_now(r"""
 const calls = [];
@@ -306,6 +319,31 @@ console.log(JSON.stringify({ same, time, top: evBox.querySelector('.sysop-ev-lis
         self.assertEqual(got["top"], 120)
         self.assertEqual(got["link"], "1 schedule or trigger runs: see Now")
         self.assertEqual(got["autoCards"], 0)
+
+    def test_a_run_limit_takes_the_end_date_s_place_and_an_end_date_reads_until_and_never_breaks(self):
+        got = self.run_now(r"""
+state.terminals = [];
+const day = new Date(now); day.setDate(day.getDate() + 7);
+const sub = () => box.querySelector('.sysop-now-sub');
+const out = {};
+for (const loc of ['en-US', 'pt-BR']) {
+  I.setLocale(loc);
+  show(snap([{ ...auto, max_runs: 6, runs: 4, expires: day.getTime() }]));
+  const limit = sub().textContent;
+  show(snap([{ ...auto, max_runs: 6, runs: 0, history: [], last_run: null, expires: day.getTime() }]));
+  const first = sub().textContent;
+  show(snap([{ ...auto, max_runs: 0, expires: day.getTime() }]));
+  out[loc] = { limit, first, until: sub().querySelectorAll('.sysop-now-part').map((p) => p.textContent).pop() };
+}
+console.log(JSON.stringify(out));
+""")
+        en, pt = got["en-US"], got["pt-BR"]
+        self.assertRegex(en["limit"], r"^every 2 min · next .+ · run 4 of 6$")
+        self.assertRegex(pt["limit"], r"^a cada 2 min · próxima .+ · execução 4 de 6$")
+        self.assertTrue(en["first"].endswith(" · stops after 6 runs") and pt["first"].endswith(" · para após 6 execuções"), got)
+        # the day's own words never break: "until Dec 14", "até 14 dez." (no "de"), in a part kept whole on its line
+        self.assertRegex(en["until"], r"^until [A-Z][a-z]{2}\xa0\d{1,2}$")
+        self.assertRegex(pt["until"], r"^até \d{1,2}\xa0[a-zç]{3}\.$")
 
     def test_the_store_gives_the_page_an_automation_s_name_cadence_and_its_last_thirty_runs(self):
         d = tempfile.mkdtemp()

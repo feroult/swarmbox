@@ -293,6 +293,40 @@ class StudioInTheBrowser(unittest.TestCase):
                     page.wait_for("(%s)(document)" % ready, 10, "%s rendered" % path)
                     self.assert_no_errors(page)
 
+    def test_the_sysop_view_switch_is_a_40_px_target_on_a_phone_and_the_events_chips_hold_one_row(self):
+        # the Events view of a running sysop, drawn from a snapshot in each language (the stack's fake sysop is down); measured as laid out
+        measure = """(async () => {
+          const I = await import('/app/i18n.js');
+          const ev = await import('/app/sysop-events.js');
+          const { state } = await import('/app/state.js');
+          const out = {};
+          for (const loc of ['en-US', 'pt-BR']) {
+            I.setLocale(loc);
+            I.applyI18n(document);
+            state.sysopPanel = null;
+            state.lastSysopSnap = { up: true, bus: 'connected', settings: {}, events: [], notes: [], automations: [] };
+            ev.showSysopEvents();
+            const bar = document.querySelector('#sysop-events .sysop-ev-filters');
+            const chips = [...bar.querySelectorAll('.sysop-ev-chip')].map((c) => c.getBoundingClientRect());
+            const tabs = [...document.querySelectorAll('.sysop-tab')].map((t) => t.getBoundingClientRect());
+            out[loc] = { chipTops: [...new Set(chips.map((r) => Math.round(r.top)))].length, fits: bar.scrollWidth <= bar.clientWidth,
+              tabH: Math.min(...tabs.map((r) => Math.round(r.height))), tabW: [...new Set(tabs.map((r) => Math.round(r.width)))].length };
+          }
+          return out;
+        })()"""
+        for name, size in (("desk", DESK), ("phone", (360, 780, True))):
+            page = self.open(size)
+            with self.step(page, name):
+                got = page.eval(measure)
+                for loc, m in got.items():
+                    self.assertEqual(m["chipTops"], 1, "%s %s: the chips on one row" % (name, loc))
+                    if name == "desk":
+                        self.assertTrue(m["fits"], "%s %s: every chip in view at 1280" % (name, loc))
+                    else:
+                        self.assertGreaterEqual(m["tabH"], 40, "%s %s: Chat / Now / Events are 40 px tall" % (name, loc))
+                        self.assertEqual(m["tabW"], 1, "%s %s: one width per segment" % (name, loc))
+                self.assert_no_errors(page)
+
 
 class RealWorktreeStack(studio_support.StudioStack):
     """The stack with the worktree's real swarmbox-worktree.py (its own SB_DATA_DIR) in place of the fake."""
