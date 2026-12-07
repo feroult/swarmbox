@@ -68,9 +68,14 @@ final class Turn {
     this.reply,
     this.held,
     this.question,
+    this.automationName,
+    this.automationRun,
+    this.quiet = false,
   });
 
   final String goalId;
+
+  /// Your words; for a timer run, its automation's prompt (without the box's `[automation …]` frame).
   final String text;
   final GoalOrigin origin;
   final DateTime createdAt;
@@ -87,4 +92,16 @@ final class Turn {
   final String? reply;
   final HeldAction? held;
   final SysopQuestion? question;
+
+  /// A timer run (1.15): its schedule's or trigger's name; null from an older box.
+  final String? automationName;
+
+  /// A timer run: which run of its automation this is, from 1; null from an older box.
+  final int? automationRun;
+
+  /// A timer run that ended with nothing new: one folded line, never a message for you.
+  final bool quiet;
+
+  /// Started by a schedule or a trigger, not by someone's words: drawn as the sysop's run, never as your bubble.
+  bool get isTimerRun => origin == GoalOrigin.schedule || origin == GoalOrigin.trigger;
 }

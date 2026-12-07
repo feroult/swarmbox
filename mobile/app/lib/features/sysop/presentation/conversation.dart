@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:swarmbox_ui/swarmbox_ui.dart';
 
 import '../../../core/l10n/l10n.dart';
+import '../../../core/platform/adaptive.dart';
 import '../../agents/domain/agent_card.dart';
 import '../../agents/presentation/agent_actions.dart';
 import '../../common/presentation/linked_text.dart';
@@ -104,15 +105,42 @@ class _ConversationState extends State<Conversation> {
         ),
       );
     }
-    // Your goals and the sysop's folded lines about agents, by time; the newest at the bottom.
-    final items = <(DateTime, Widget)>[
-      for (final t in home.turns) (t.createdAt, _TurnView(key: Key('turn-${t.goalId}'), turn: t)),
-      for (final n in home.notes)
-        (n.at, _NoteLine(key: Key('note-${n.agent.agentId}-${n.at.toIso8601String()}'), note: n)),
-      for (final n in home.notices) (n.at, _SysopNoticeLine(key: Key('sysop-notify-${n.seq}'), notice: n)),
+    // Your goals, the sysop's timer runs and its folded lines about agents, by time; the newest at the bottom.
+    final entries = <(DateTime, Object)>[
+      for (final t in home.turns) (t.createdAt, t),
+      for (final n in home.notes) (n.at, n),
+      for (final n in home.notices) (n.at, n),
     ]..sort((a, b) => b.$1.compareTo(a.$1));
+    final items = <(DateTime, Widget)>[];
+    for (var i = 0; i < entries.length; i++) {
+      final (at, entry) = entries[i];
+      if (_isQuietRun(entry)) {
+        // Quiet runs one after another fold into one line: they found nothing, so they take no room.
+        final runs = [entry as Turn];
+        while (i + 1 < entries.length && _isQuietRun(entries[i + 1].$2)) {
+          runs.add(entries[++i].$2 as Turn);
+        }
+        items.add((
+          at,
+          runs.length == 1
+              ? _RunView(key: Key('run-${entry.goalId}'), turn: entry)
+              : _QuietRuns(key: Key('quiet-runs-${runs.last.goalId}'), runs: runs),
+        ));
+        continue;
+      }
+      items.add((
+        at,
+        switch (entry) {
+          Turn t when t.isTimerRun => _RunView(key: Key('run-${t.goalId}'), turn: t),
+          Turn t => _TurnView(key: Key('turn-${t.goalId}'), turn: t),
+          SummaryNote n => _NoteLine(key: Key('note-${n.agent.agentId}-${n.at.toIso8601String()}'), note: n),
+          SysopNotice n => _SysopNoticeLine(key: Key('sysop-notify-${n.seq}'), notice: n),
+          _ => const SizedBox.shrink(),
+        },
+      ));
+    }
     // Where reading starts: the latest turn (or the newest line, with no turn yet), unless a catch-up comes first.
-    var anchor = items.indexWhere((i) => i.$2 is _TurnView);
+    var anchor = items.indexWhere((i) => i.$2 is _TurnView || i.$2 is _RunView);
     if (anchor < 0) anchor = 0;
     if (catchUp.isNotEmpty) {
       // The newest at the bottom: the catch-up, under its divider.
@@ -342,7 +370,28 @@ class _TurnView extends StatelessWidget {
           ),
         ),
         const SizedBox(height: 20),
-        // .turn: the sysop's head, its actions, what it holds, its words
+        _SysopTurn(turn: turn),
+      ],
+    );
+  }
+}
+
+/// The sysop's turn on a goal (`.turn`): its head, its actions, what it holds, its words.
+class _SysopTurn extends StatelessWidget {
+  const _SysopTurn({required this.turn});
+
+  final Turn turn;
+
+  /// Whether it has anything to show under its head.
+  static bool hasBody(Turn turn) =>
+      turn.steps.isNotEmpty || turn.held != null || turn.question != null || turn.reply != null;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = SbColors.of(context);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
         const _SysopLabel(),
         if (turn.steps.isNotEmpty) ...[
           const SizedBox(height: 8),
@@ -373,6 +422,236 @@ class _TurnView extends StatelessWidget {
             style: SbTheme.sans(fontSize: 15, height: 22 / 15, color: c.textMuted),
           ),
         ],
+      ],
+    );
+  }
+}
+
+/// A goal a schedule or a trigger started: is it a run that ended with nothing new.
+bool _isQuietRun(Object entry) => entry is Turn && entry.isTimerRun && entry.quiet;
+
+/// A timer run's glyph: a clock for a schedule, a flash for a trigger.
+String _runGlyph(Turn run) => run.origin == GoalOrigin.trigger ? 'flash' : 'clock-sm';
+
+/// A timer run's automation by its name (or, from a box older than 1.15, by its kind).
+String _runName(BuildContext context, Turn run) => run.automationName ?? context.l10n.goalOrigin(run.origin.name);
+
+String _hm(BuildContext context, DateTime at) =>
+    DateFormat.Hm(Localizations.localeOf(context).toLanguageTag()).format(at.toLocal());
+
+/// A run of the sysop's timer (G19): never your words, so never your bubble. One dim line (glyph · name · run N ·
+/// time), and under it the sysop's turn when it has something to say; a quiet run is the line alone.
+class _RunView extends StatelessWidget {
+  const _RunView({super.key, required this.turn});
+
+  final Turn turn;
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        _RunLine(turn: turn),
+        if (!turn.quiet && _SysopTurn.hasBody(turn)) ...[const SizedBox(height: 8), _SysopTurn(turn: turn)],
+      ],
+    );
+  }
+}
+
+/// A timer run's line; a tap opens what it was asked in a sheet. A thumb-sized row, its words dim (metadata).
+class _RunLine extends StatelessWidget {
+  const _RunLine({required this.turn});
+
+  final Turn turn;
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = context.l10n;
+    final text = [
+      _runName(context, turn),
+      if (turn.automationRun != null) l10n.timerRunNumber(turn.automationRun!),
+      _hm(context, turn.createdAt),
+      if (turn.quiet) l10n.timerRunNothingNew,
+    ].join(' · ');
+    return Semantics(
+      identifier: 'sysop-chat.run-line',
+      container: true,
+      button: true,
+      label: text,
+      onTapHint: l10n.timerRunOpen,
+      excludeSemantics: true,
+      child: InkWell(
+        key: Key('run-line-${turn.goalId}'),
+        borderRadius: BorderRadius.circular(8),
+        onTap: () => _openRun(context, turn),
+        child: _DimRow(glyph: _runGlyph(turn), text: text),
+      ),
+    );
+  }
+}
+
+/// The row of a timer run's line: its glyph where the sysop's sprite sits on the lines around it, then its words, dim.
+class _DimRow extends StatelessWidget {
+  const _DimRow({required this.glyph, required this.text, this.trailing});
+
+  final String glyph;
+  final String text;
+  final Widget? trailing;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = SbColors.of(context);
+    return ConstrainedBox(
+      constraints: const BoxConstraints(minHeight: 44), // a thumb's size, though the words are one small line
+      child: Row(
+        children: [
+          SizedBox(
+            width: 16,
+            child: Center(child: SbIcon(glyph, size: 12, color: c.textDim)),
+          ),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Text(
+              text,
+              maxLines: 2, // a narrow phone wraps the time rather than cutting it
+              overflow: TextOverflow.ellipsis,
+              style: SbTheme.mono(fontSize: 11.5, height: 16 / 11.5, color: c.textDim),
+            ),
+          ),
+          if (trailing != null) ...[const SizedBox(width: 8), trailing!],
+        ],
+      ),
+    );
+  }
+}
+
+/// What a timer run was asked, and what the sysop said, in a sheet (swiped down to close).
+void _openRun(BuildContext context, Turn run) {
+  showSbSheet<void>(context, builder: (sheet, _) => _RunSheet(run: run));
+}
+
+class _RunSheet extends StatelessWidget {
+  const _RunSheet({required this.run});
+
+  final Turn run;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = SbColors.of(context);
+    final l10n = context.l10n;
+    final meta = [
+      l10n.goalOrigin(run.origin.name),
+      if (run.automationRun != null) l10n.timerRunNumber(run.automationRun!),
+      _hm(context, run.createdAt),
+    ].join(' · ');
+    final dim = SbTheme.mono(fontSize: 11, height: 16 / 11, color: c.textDim);
+    return SingleChildScrollView(
+      key: const Key('run-sheet'),
+
+      padding: const EdgeInsets.fromLTRB(20, 4, 20, 24),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            _runName(context, run),
+            style: SbTheme.sans(fontSize: 17, height: 24 / 17, fontWeight: FontWeight.w600, color: c.text),
+          ),
+          const SizedBox(height: 4),
+          Text(meta, style: dim),
+          const SizedBox(height: 20),
+          Text(l10n.timerRunPrompt, style: dim),
+          const SizedBox(height: 8),
+          Text(
+            run.text,
+            style: SbTheme.sans(fontSize: 15, height: 22 / 15, color: c.text),
+          ),
+          if (run.reply != null) ...[
+            const SizedBox(height: 20),
+            const _SysopLabel(),
+            const SizedBox(height: 8),
+            SysopProse(
+              run.reply!,
+              style: SbTheme.sans(fontSize: 15, height: 22 / 15, color: c.textMuted),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+}
+
+/// Quiet runs one after another, folded (G19): "shop-api build watch · 5 runs, nothing new · last 10:40". A tap
+/// unfolds their lines above it, oldest first, a tap again folds them: the conversation is anchored at the bottom, so
+/// the line under your finger stays where it is.
+class _QuietRuns extends StatefulWidget {
+  const _QuietRuns({super.key, required this.runs});
+
+  /// The newest first.
+  final List<Turn> runs;
+
+  @override
+  State<_QuietRuns> createState() => _QuietRunsState();
+}
+
+class _QuietRunsState extends State<_QuietRuns> {
+  bool _open = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = SbColors.of(context);
+    final l10n = context.l10n;
+    final runs = widget.runs;
+    final names = {for (final r in runs) _runName(context, r)};
+    final text = [
+      if (names.length == 1) names.single,
+      l10n.quietRuns(runs.length),
+      l10n.quietRunsLast(_hm(context, runs.first.createdAt)),
+    ].join(' · ');
+    final lines = _open
+        ? Padding(
+            padding: const EdgeInsets.only(left: 26),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [for (final r in runs.reversed) _RunLine(turn: r)],
+            ),
+          )
+        : const SizedBox(width: double.infinity);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        // Motion only to explain the unfolding, and none when the phone asks for less.
+        if (MediaQuery.disableAnimationsOf(context))
+          lines
+        else
+          AnimatedSize(
+            duration: const Duration(milliseconds: 160),
+            curve: Curves.easeOut,
+            alignment: Alignment.bottomCenter,
+            child: lines,
+          ),
+        Semantics(
+          identifier: 'sysop-chat.quiet-runs',
+          container: true,
+          button: true,
+          expanded: _open,
+          label: text,
+          onTapHint: _open ? null : l10n.quietRunsShow,
+          excludeSemantics: true,
+          child: InkWell(
+            key: Key('quiet-runs-head-${runs.last.goalId}'),
+            borderRadius: BorderRadius.circular(8),
+            onTap: () => setState(() => _open = !_open),
+            child: _DimRow(
+              glyph: _runGlyph(runs.first),
+              text: text,
+              // Open, it points up at the runs it unfolded.
+              trailing: RotatedBox(
+                quarterTurns: _open ? 2 : 0,
+                child: SbIcon(_open ? 'chev-down' : 'chev-right', size: 12, color: c.textDim),
+              ),
+            ),
+          ),
+        ),
       ],
     );
   }
