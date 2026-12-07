@@ -325,6 +325,8 @@ export function mobileSummary(v) {
 const SYSOP_STATE = { 'allow?': 'approval', sending: 'countdown' };
 const SOURCES = new Set(['app', 'app.voice', 'app.explain', 'web', 'ui', 'panel', 'cockpit', 'voice', 'cli', 'agent', 'schedule', 'trigger']);
 const GOAL_STATE = { queued: 'queued', running: 'running', waiting_approval: 'waiting', done: 'done', stopped: 'stopped', failed: 'failed' };
+// why a failed goal failed (1.16), as the sysop's stable codes (service.ERROR_CODES, and the brain's login and quota)
+const ERROR_CODES = new Set(['lost', 'queue_full', 'service_stopped', 'disk_full', 'internal', 'brain_login', 'brain_quota']);
 
 function mobileSysop(s, tab) {
   const autonomy = obj(s.settings)?.autonomy;
@@ -353,8 +355,17 @@ function mobileGoal(t, tab) {
   const name = automation && nonEmpty(t.automation_name);
   const run = automation && int(t.run);
   const timer = automation
-    ? { ...(name ? { automation_name: name.slice(0, 80) } : {}), ...(run >= 1 ? { automation_run: run } : {}), quiet: t.quiet === true }
+    ? {
+        ...(name ? { automation_name: name.slice(0, 80) } : {}),
+        ...(run >= 1 ? { automation_run: run } : {}),
+        quiet: t.quiet === true,
+        // 1.16: a run that ran late, after the sysop was down past its time
+        ...(t.late === true ? { late: true } : {}),
+      }
     : {};
+  const state = GOAL_STATE[t.state] || (running ? 'running' : 'done');
+  // 1.16: a failed goal's code, which the app words in its own language (reply keeps the box's English sentence)
+  const errorCode = state === 'failed' && ERROR_CODES.has(t.error_code) ? { error_code: t.error_code } : {};
   return {
     goal_id: t.id,
     client_id: clientId(t.client_id),
@@ -363,10 +374,11 @@ function mobileGoal(t, tab) {
     target_agent_id: tab(t.live_target),
     automation_id: automation,
     ...timer,
-    state: GOAL_STATE[t.state] || (running ? 'running' : 'done'),
+    state,
     created_at: fromMs(t.started) || isoTime(0),
     ended_at: fromMs(t.ended),
     reply: nonEmpty(t.reply),
+    ...errorCode,
     steps: actions.map((a, i) => ({
       step_id: `${t.id}.${i + 1}`,
       goal_id: t.id,

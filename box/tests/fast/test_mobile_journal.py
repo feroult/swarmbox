@@ -140,6 +140,26 @@ out['the approval expired'] = diffSnapshots(pendingBox, (() => { const s = copy(
   out['a timer run ends quiet'] = diffSnapshots(running, mobileSnapshot(studio('done', true), { seq: 'e1:2', now, env: {} }), { now });
 }
 
+// 1.16: a failed goal carries its error code (on the goal and its end); a late timer run says so; a done goal has no code.
+{
+  const studio = (state) => ({
+    home: '/home/agent', terminals: [],
+    sysop: { up: true, bus: 'connected', state: 'idle', turns: [
+      { id: 'g71', source: 'web', prompt: 'run the tests', state, running: state === 'running', started: now - 9000,
+        ended: state === 'failed' ? now : 0, reply: state === 'failed' ? 'lost: the sysop restarted' : '', error_code: 'lost',
+        actions: [], notes: [], approvals: [] },
+      { id: 'g72', source: 'schedule', prompt: 'look', automation: 'a2', run: 5, late: true, state: 'done', started: now - 5000,
+        ended: now - 4000, reply: 'Nothing new.', error_code: 'internal', actions: [], notes: [], approvals: [] },
+    ] },
+  });
+  const running = mobileSnapshot(studio('running'), { seq: 'e1:1', now, env: {} });
+  const failed = mobileSnapshot(studio('failed'), { seq: 'e1:2', now, env: {} });
+  out['a goal fails lost'] = diffSnapshots(running, failed, { now });
+  const empty = mobileSnapshot({ home: '/home/agent', terminals: [], sysop: { up: true, bus: 'connected', state: 'idle', turns: [] } },
+    { seq: 'e1:0', now, env: {} });
+  out['a failed goal and a late run appear'] = diffSnapshots(empty, failed, { now });
+}
+
 // Wave 2 v1.6: sentinel dialogs (opened / resolved) and stalled state.
 {
   const studioWithSentinel = (sentinel) => ({
@@ -305,6 +325,14 @@ class MobileJournalTests(unittest.TestCase):
         self.assertFalse({"automation_name", "automation_run", "quiet"} & set(created["g69"]))
         ended = [e["data"] for e in self.out["a timer run ends quiet"] if e["type"] == "goal.ended"]
         self.assertEqual(ended, [{"goal_id": "g70", "state": "done", "reply": "Nothing new.", "quiet": True}])
+
+    def test_a_failed_goal_carries_its_error_code_and_a_late_run_says_so(self):
+        ended = [e["data"] for e in self.out["a goal fails lost"] if e["type"] == "goal.ended"]
+        self.assertEqual(ended, [{"goal_id": "g71", "state": "failed", "reply": "lost: the sysop restarted", "error_code": "lost"}])
+        goals = {e["data"]["goal_id"]: e["data"] for e in self.out["a failed goal and a late run appear"] if e["type"] == "goal.created"}
+        self.assertEqual(goals["g71"]["error_code"], "lost")
+        self.assertTrue(goals["g72"]["late"])
+        self.assertNotIn("error_code", goals["g72"], "a done goal has no error code")
 
     def test_a_held_action_s_end_as_the_snapshots_tell_it(self):
         state = lambda case: [e["data"]["state"] for e in self.out[case] if e["type"] == "approval.resolved"]  # noqa: E731

@@ -22,7 +22,7 @@ import { createMobileStore } from './mobile-store.mjs';
 import { readLanguagePrefs } from './agent-language.mjs';
 import { DEFAULT_THEME, readSavedTheme } from './themes.mjs';
 
-export const API_VERSION = '1.15';
+export const API_VERSION = '1.16';
 export const HEARTBEAT_S = 25;
 const JOURNAL_DEBOUNCE_MS = 150;
 
