@@ -6990,28 +6990,33 @@ a.spop-link-btn { text-decoration: none; }
   .run-ico { padding-top: 0; }
   .run-head > .run-line, .run-stop { min-height: 40px; margin-block: -4px; }
 }
-/* a row's runs with news: one line each under the line, at its text edge, the time dim; a tap shows the whole reply */
-.run-subs { display: flex; flex-direction: column; margin: calc(0px - var(--run-gap)) 0 0; padding: 0 0 0 20px; list-style: none; }
+/* a row's runs with news (G71): each sentence whole under the line, at its text edge, at the chat's reading size and wrapping; past 3
+   lines it is clamped and "more" shows the rest. Its time is last and dim, as on every run line; the bell stands in the glyph column */
+.run-subs { display: flex; flex-direction: column; gap: var(--run-gap); margin: calc(0px - var(--run-gap)) 0 0; padding: 0 0 0 20px;
+  list-style: none; }
 .run-subs > li { display: flex; min-width: 0; }
-.run-sub { display: flex; align-items: baseline; gap: 8px; min-width: 0; max-width: 100%; margin-left: -8px; padding: 2px 8px; border: 0;
-  border-radius: var(--r-sm); background: transparent; color: var(--text-muted); font: inherit; font-size: var(--fs-sm); line-height: 1.45;
-  text-align: left; cursor: pointer; }
-.run-sub:hover { background: var(--surface-hover); }
-.run-sub:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
-.run-sub-at { flex: 0 0 auto; color: var(--text-dim); font-variant-numeric: tabular-nums; }
-.run-sub-text { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.run-sub.is-full .run-sub-text { white-space: normal; overflow-wrap: anywhere; }
-/* a run that notified the user: a bell in the row's glyph column, under its clock, in the colour of news; the words keep their edge */
-.run-sub.is-notified { position: relative; }
-.run-sub-bell { position: absolute; left: -12px; top: calc(2px + 0.725em - 6px); display: inline-flex; color: var(--warn); }
+.run-subs:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; border-radius: var(--r-sm); }
+.run-sub { position: relative; display: grid; grid-template-columns: minmax(0, 1fr) auto; column-gap: 8px; align-items: baseline;
+  min-width: 0; width: 100%; padding: 2px 0; font-size: var(--fs-md); line-height: 1.5; }
+.run-sub-text { grid-column: 1; min-width: 0; color: var(--text); overflow-wrap: anywhere; display: -webkit-box; -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3; line-clamp: 3; overflow: hidden; }
+.run-sub.is-full .run-sub-text { display: block; -webkit-line-clamp: none; line-clamp: none; overflow: visible; }
+.run-sub-at { grid-column: 2; grid-row: 1; color: var(--text-dim); font-size: var(--fs-sm); font-variant-numeric: tabular-nums;
+  white-space: nowrap; }
+.run-sub-more { display: none; grid-column: 1; justify-self: start; margin-left: -8px; padding: 0 8px; border: 0; border-radius: var(--r-sm);
+  background: transparent; color: var(--text-muted); font: inherit; font-size: var(--fs-sm); line-height: 1.6; cursor: pointer; }
+.run-sub.is-clamped .run-sub-more { display: inline-flex; align-items: center; }
+.run-sub-more:hover { color: var(--text); background: var(--surface-hover); }
+.run-sub-more:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.run-sub-bell { position: absolute; left: -20px; top: calc(2px + 0.75em - 6px); display: inline-flex; color: var(--warn); }
 .run-sub-bell svg { width: 12px; height: 12px; }
 .run-earlier { margin-left: -8px; padding: 2px 8px; border: 0; border-radius: var(--r-sm); background: transparent; color: var(--text-dim);
   font: inherit; font-size: var(--fs-sm); cursor: pointer; }
 .run-earlier:hover { color: var(--text-muted); background: var(--surface-hover); }
 .run-earlier:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 @media (max-width: 860px), (pointer: coarse) {
-  .run-sub, .run-earlier { min-height: 40px; margin-block: -4px; align-items: center; }
-  .run-sub-bell { top: calc(50% - 6px); }
+  .run-earlier { min-height: 40px; margin-block: -4px; align-items: center; }
+  .run-sub-more { min-height: 40px; margin-block: -8px -4px; }
 }
 /* the line quiet schedules share (G68): its names give way like a row's name; opened, one row per schedule, a list --run-gap apart */
 /* (a narrow line gives way in the names first: the count, "nothing new" and the time stay whole) */

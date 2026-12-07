@@ -503,8 +503,6 @@ const nine = [1, 2, 3, say(4, 'Tab **alpha** changed:\nbuild failed, 3 tests red
 chat.renderSysopFeed({ up: true, bus: 'connected', settings: {}, turns: nine });
 const single = { gids: feed.children.filter((e) => e.dataset.gid).map((e) => e.dataset.gid), line: lines()[0],
   subs: feed.querySelectorAll('.run-sub').map((e) => e.querySelector('.run-sub-text').textContent) };
-feed.querySelector('button.run-sub').click();
-single.full = feed.querySelector('.run-sub-text').textContent;
 const many = [1, 2, 3, 4, 5].map((n) => say(n, 'news ' + n)).concat([run(6)]);
 chat.renderSysopFeed({ up: true, bus: 'connected', settings: {}, turns: many });
 const capped = { subs: feed.querySelectorAll('.run-sub-text').map((e) => e.textContent), earlier: feed.querySelector('.run-earlier').textContent };
@@ -513,11 +511,41 @@ console.log(JSON.stringify({ one: single, capped, all: feed.querySelectorAll('.r
 """)
         self.assertEqual(got["one"]["gids"], ["r1"])                              # 9 runs, one with news: one row
         self.assertRegex(got["one"]["line"], r"^TEST LOOP·runs 1–9·1 change, [^·]+·last [^·]+▸$")
-        self.assertEqual(got["one"]["subs"], ["Tab alpha changed:"])              # its first line, one line under the row
-        self.assertEqual(got["one"]["full"], "Tab alpha changed: build failed, 3 tests red.")
+        self.assertEqual(got["one"]["subs"], ["Tab alpha changed: build failed, 3 tests red."])   # all its words under the row, unopened
         self.assertEqual(got["capped"]["subs"], ["news 3", "news 4", "news 5"])
         self.assertEqual(got["capped"]["earlier"], "+2 earlier")
         self.assertEqual((got["all"], got["earlier"]), (5, 0))
+
+    def test_a_news_sentence_shows_whole_with_its_time_last_and_past_three_lines_more_shows_the_rest(self):
+        # the browser measures a clamped sentence (a ResizeObserver): here 3 lines are 60 px, and the 400-character sentence needs 160
+        got = run_node(self, RUNS + r"""
+const seen = [];
+globalThis.ResizeObserver = class { constructor(fn) { this.fn = fn; } observe(el) { seen.push([this, el]); } };
+const measure = () => { for (const [o, el] of seen.splice(0)) {
+  el.clientHeight = 60; el.scrollHeight = el.textContent.length > 300 ? 160 : 60; o.fn([{ target: el }]); } };
+const short = 'Beta changed: ' + 'x'.repeat(126);
+const long = 'Alpha changed: ' + 'y'.repeat(385);
+const turns = [run(1), run(2, { quiet: false, reply: short, actions: [NOTIFIED] }), run(3, { quiet: false, reply: long, actions: [NOTIFIED] })];
+const draw = () => chat.renderSysopFeed({ up: true, bus: 'connected', settings: {}, turns });
+const subs = () => feed.querySelectorAll('.run-sub').map((e) => ({ text: e.querySelector('.run-sub-text').textContent.length,
+  kids: e.children.map((c) => c.className), clamped: e.classList.contains('is-clamped'), full: e.classList.contains('is-full'),
+  more: e.querySelector('.run-sub-more').textContent }));
+draw(); measure();
+const drawn = subs();
+draw();
+const redrawn = subs();
+feed.querySelectorAll('.run-sub-more')[1].click();
+const opened = subs();
+draw();
+const reopened = subs();
+console.log(JSON.stringify({ drawn, redrawn, opened, reopened, same: feed.querySelectorAll('.run-sub')[1].classList.contains('is-full') }));
+""")
+        self.assertEqual([s["text"] for s in got["drawn"]], [140, 400])           # whole, never cut by the page
+        self.assertEqual(got["drawn"][0]["kids"], ["run-sub-bell", "run-sub-text", "run-sub-at", "run-sub-more"])   # the time after the words
+        self.assertEqual([(s["clamped"], s["more"]) for s in got["drawn"]], [(False, "more"), (True, "more")])
+        self.assertEqual(got["redrawn"], got["drawn"])                            # a redraw keeps what was measured
+        self.assertEqual([(s["full"], s["more"]) for s in got["opened"]], [(False, "more"), (True, "less")])
+        self.assertEqual(got["reopened"], got["opened"])
 
     def test_scrolled_up_the_row_you_read_stays_at_its_height_when_the_window_slides_and_runs_fold(self):
         got = run_node(self, RUNS + r"""
