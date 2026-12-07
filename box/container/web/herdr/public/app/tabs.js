@@ -353,9 +353,34 @@ export function cardStatus(t, tState = tabState(t), starting = false) {
     workTitle = tr(`tabs.work_title_${work.key}`, vars);
     if (work.behind > 0) workTitle += ` · ${tr('tabs.work_behind', { n: work.behind, base: work.base })}`;
   }
-  const stepText = step ? tr(`tabs.next_${step.key}`, step.vars) : '';
+  // a stuck agent's step says how long nothing has moved, as a fact in dim text (the badge already says "stuck?")
+  const silentSince = agent === 'stuck' ? silentSinceMs(t) : 0;
+  const stepText = silentSince ? silentText(silentSince) : (step ? tr(`tabs.next_${step.key}`, step.vars) : '');
   const title = agentTitleOf(agent, tabBackground(t));
-  return { agent, work, step, workLabel, workTitle, stepText, agentTitle: tr(`tabs.agent_title_${title.key}`, title.vars) };
+  return { agent, work, step, workLabel, workTitle, stepText, silentSince, agentTitle: tr(`tabs.agent_title_${title.key}`, title.vars) };
+}
+
+// silentSinceMs(t) -> since when (ms) a stuck agent has shown no progress: the stuck detector's time, else the sentinel's; 0 if unknown
+function silentSinceMs(t) {
+  const s = tabStuck(t);
+  if (s) return s.since_ms;
+  const st = t && state.sentinel && state.sentinel.stalled && state.sentinel.stalled[t.address];
+  return st && typeof st.since === 'number' ? st.since * 1000 : 0;
+}
+const silentText = (sinceMs) => tr('tabs.next_stuck_for', { n: Math.max(1, Math.floor((Date.now() - sinceMs) / 60000)) });
+
+// The "no progress for N min" steps count on in place, once a minute, without a render
+let silentTicker = 0;
+function tickSilent(el, sinceMs) {
+  if (!sinceMs) return;
+  el.dataset.silentSince = String(sinceMs);
+  el.title = el.textContent;
+  if (silentTicker) return;
+  silentTicker = setInterval(() => {
+    const els = document.querySelectorAll('.next-step[data-silent-since]');
+    for (const e of els) e.textContent = e.title = silentText(Number(e.dataset.silentSince));
+    if (!els.length) { clearInterval(silentTicker); silentTicker = 0; }
+  }, 30000);
 }
 
 // The work chip of a card: glyph + short words (compact: glyph + count, when a next step follows it), its explanation as title
@@ -393,6 +418,7 @@ function workLine(cs, cls) {
     step.dataset.step = cs.step.key;
     step.textContent = cs.stepText;
     step.title = tr('tabs.next_label', { step: cs.stepText });
+    tickSilent(step, cs.silentSince);
     el.appendChild(step);
   }
   return el;
@@ -405,6 +431,7 @@ function cardStep(cs) {
   step.dataset.step = cs.step.key;
   step.textContent = cs.stepText;
   step.title = tr('tabs.next_label', { step: cs.stepText });
+  tickSilent(step, cs.silentSince);
   return step;
 }
 
@@ -413,7 +440,7 @@ function cardStep(cs) {
 function cardSentence(label, kindLabel, stateText, cs) {
   const parts = [label, String(stateText).toLocaleLowerCase()];
   if (cs.workTitle) parts.push(cs.workTitle);
-  if (cs.stepText) parts.push(tr('tabs.next_label', { step: cs.stepText }));
+  if (cs.stepText) parts.push(cs.silentSince ? cs.stepText : tr('tabs.next_label', { step: cs.stepText }));
   parts.push(kindLabel);
   return parts.join(', ');
 }

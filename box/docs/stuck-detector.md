@@ -43,6 +43,10 @@ The sysop addon has its own, richer probe (`sentinel.py`: transcript, screen has
 name, `STUCK?` (`agentAxis` in `public/app/card-status.js`): with the sentinel's `stalled` the badge is a plain label, with the
 detector's flag it is the button above.
 
+Under the badge, the card's next step says how long nothing has moved ("No progress for 12 min", dim, counted on each minute
+in place), from the detector's `since_ms` or the sentinel's `since`. The sysop's `box_state` combines both into `last_activity_s`
+and `stalled` for each working agent (`docs/sysop.md`).
+
 ## Code
 
 `stuckBadge` in `container/web/herdr/public/app/icons.js` and `wireStuckBadge` in `public/app/tabs.js` draw the badge.
