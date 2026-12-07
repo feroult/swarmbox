@@ -89,6 +89,39 @@ class AppLocalizationsEn extends AppLocalizations {
   String get turnSysop => 'Sysop';
 
   @override
+  String timerRunNumber(int run) {
+    return 'run $run';
+  }
+
+  @override
+  String get timerRunNothingNew => 'nothing new';
+
+  @override
+  String quietRuns(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count runs, nothing new',
+      one: '1 run, nothing new',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String quietRunsLast(String time) {
+    return 'last $time';
+  }
+
+  @override
+  String get quietRunsShow => 'show the runs';
+
+  @override
+  String get timerRunOpen => 'see what it was asked';
+
+  @override
+  String get timerRunPrompt => 'What it was asked';
+
+  @override
   String heldAllowIn(String agent) {
     return 'Allow in $agent?';
   }

@@ -287,6 +287,64 @@ class FakeBox {
     return frame;
   }
 
+  /// A finished run of the sysop's timer (1.15): the goal a schedule (or a trigger) started, its text framed as the box
+  /// frames it, ended [quiet] (nothing new) or not, with [reply]. For the tests and `?demo=timers`.
+  Goal addTimerRun({
+    required String automationId,
+    required String name,
+    required int run,
+    required String prompt,
+    required DateTime at,
+    String? reply,
+    bool quiet = false,
+    GoalSource source = GoalSource.schedule,
+  }) {
+    final goal = Goal(
+      goalId: 'g_run${++_ids}',
+      text:
+          '[automation $automationId (every 10 min, run $run, until ${at.add(const Duration(hours: 8)).toIso8601String()})]\n$prompt',
+      source: source,
+      automationId: automationId,
+      automationName: name,
+      automationRun: run,
+      quiet: false,
+      state: GoalState.queued,
+      createdAt: at,
+    );
+    final subject = EventSubject(goalId: goal.goalId);
+    emit(
+      EventData.goalCreated(goal),
+      subject: subject,
+      origin: const EventOrigin(source: OriginSource.sysop),
+    );
+    emit(
+      EventData.goalEnded(GoalEnded(goalId: goal.goalId, state: GoalState.done, reply: reply, quiet: quiet)),
+      subject: subject,
+      origin: const EventOrigin(source: OriginSource.sysop),
+    );
+    return goal;
+  }
+
+  /// A schedule's morning beside the design's goal (`?demo=timers`): five quiet runs of a build watch, ten minutes
+  /// apart, then one that found something.
+  void addTimerRunGallery() {
+    const prompt = 'Check the shop-api build and tell me only if it broke';
+    final first = _clock().subtract(const Duration(minutes: 63));
+    for (var run = 1; run <= 6; run++) {
+      addTimerRun(
+        automationId: 'a2',
+        name: 'shop-api build watch',
+        run: run,
+        prompt: prompt,
+        at: first.add(Duration(minutes: 10 * (run - 1))),
+        quiet: run < 6,
+        reply: run < 6
+            ? 'Still green: 142 of 142.'
+            : 'The build broke: 3 tests fail in auth/retry_test.py since 7f3c2e1.',
+      );
+    }
+  }
+
   /// One tab in each state a card can show, and a waiting worktree in each state of its work, beside the design's
   /// (`?demo=states`, and the cards' goldens): starting, stuck, failed, idle with jobs left running, done in a
   /// worktree; work not committed, and a conflict with its base.

@@ -1,0 +1,2 @@
+- Changed: in the app's sysop conversation, a run of a schedule or a trigger is no longer drawn as your own words: it is one dim line (its name, run number and time) that opens what it was asked in a sheet; runs that found nothing fold into one line ("5 runs, nothing new · last 09:20"), and a run with news shows its reply as the Sysop's.
+- Fixed: the app now marks a timer run quiet when its `goal.ended` event says so, not only after the next full read.

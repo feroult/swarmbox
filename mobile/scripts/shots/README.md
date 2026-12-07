@@ -46,7 +46,8 @@ The identifiers in use:
 - Controls: `home.inbox`, `home.new-session`, `home.sysop-card`, `home.sysop-card.expand` (the chevron of the card
   folded to one line on a phone on its side), `search.field` (home's search; on iOS above the list, pulled down into
   view), `worktree-row.<worktreeId>`, `lens.actions`,
-  `lens.stuck-strip`, `agent-action.<action>`, `sysop-chat.more`, `worktree.merge` (or `worktree.resolve`),
+  `lens.stuck-strip`, `agent-action.<action>`, `sysop-chat.more`, `sysop-chat.run-line` (a timer run's line; `nth` for
+  another), `sysop-chat.quiet-runs` (folded quiet runs), `worktree.merge` (or `worktree.resolve`),
   `merge-sheet.merge`, `worktree.merge-confirm`, `step-up.confirm`, `welcome.skip`, `connect.try-demo`,
   `connect.with-code`, `connect.pair`.
 
