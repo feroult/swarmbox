@@ -98,7 +98,7 @@ export function defaultTitleForPath(cwd, agent = 'shell') {
 
 // The name a tab was given (`swarmbox-tabs open --name worker1`, the sysop's `tab open`), as the title its auto pin keeps: one name for
 // the tab on its card, in box_state and in the sysop's replies. '' for a name nobody chose: a generic shell ("shell", "shell-2") or the
-// agent's own id ("claude", "claude-2"), whose title stays the folder's (defaultTitleForPath).
+// agent's own id, alone or with a number, whose title stays the folder's (defaultTitleForPath).
 export function givenTabName(term, agent = '') {
   const raw = String((term && term.name) || '').trim();
   if (!raw || /^shell(?:-\d+)?$/i.test(raw)) return '';

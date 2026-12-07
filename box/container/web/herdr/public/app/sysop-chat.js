@@ -92,7 +92,7 @@ export function actWords(act, live = false) {
   }
 }
 // the live words of a turn from the snapshot (its last call), the server's English when the page has none
-// the step a running turn is on, in the page's language: the store's "Thinking…" (no tool called yet) is its English placeholder
+// the step a running turn is on, in the page's language: the store's "Thinking…" (no step yet) is its English placeholder
 const liveActionOf = (turn) => {
   if (!turn) return '';
   const a = String(turn.live_action || '');
