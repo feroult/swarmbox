@@ -88,22 +88,23 @@ export function sysopPanelState(sysop, installed) {
 }
 
 // The composer's words fit its box, whatever the language and however wide the panel is (316 px on a 1280 screen, narrower than a
-// phone): pickPlaceholder gives the longest of "long (Alt+G)", "long" and "short" that fits one line, by fits(text). A box that is not
-// laid out yet (width 0) takes the short words.
+// phone): pickPlaceholder gives the longest of "long (Alt+G)", "long" and "short" that fits one line, by fits(text).
 export function pickPlaceholder(fits, long, short, keyHint = '') {
   const tries = [keyHint ? `${long} ${keyHint}` : '', long, short].filter(Boolean);
   return tries.find((s) => fits(s)) || short || long;
 }
 
-// fitsOneLine(el) -> (text) => whether text fits one line of the text box el, measured in its own font, its padding left out
+// fitsOneLine(el) -> (text) => whether text fits one line of the text box el, measured in its own font, its padding left out. A box
+// that cannot be measured (not laid out yet: the panel is closed) takes the long words; fitComposer's ResizeObserver measures it
+// again once it has a width.
 let measureCanvas = null;
 export function fitsOneLine(el) {
   const cs = el && typeof getComputedStyle === 'function' ? getComputedStyle(el) : null;
   const width = cs ? el.clientWidth - (parseFloat(cs.paddingLeft) || 0) - (parseFloat(cs.paddingRight) || 0) : 0;
-  if (!(width > 0) || typeof document === 'undefined') return () => false;
+  if (!(width > 0) || typeof document === 'undefined') return () => true;
   measureCanvas = measureCanvas || document.createElement('canvas');
   const ctx = measureCanvas.getContext && measureCanvas.getContext('2d');
-  if (!ctx) return () => false;
+  if (!ctx) return () => true;
   ctx.font = cs.font || `${cs.fontSize} ${cs.fontFamily}`;
   return (text) => ctx.measureText(text).width <= width;
 }
