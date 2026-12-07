@@ -1000,9 +1000,15 @@ function turnsHash(turns) {
   return turns.length ? createHash('sha1').update(JSON.stringify(turns.map((t) => [t.id, t.state, t.reply]))).digest('hex').slice(0, 12) : '';
 }
 
+// the path when it is a file, else '' (the panel offers no button that opens nothing)
+function existingFile(p) {
+  try { return fs.statSync(p).isFile() ? p : ''; } catch (_) { return ''; }
+}
+
 // Why the sysop service is down, from what its watcher (watch.py) leaves in the run folder: 'crashloop' while the watcher has given up
 // (the file crashloop), 'restarting' while the watcher lives (it starts the service again within 30 s), 'stopped' when none runs (a
 // box without the addon, or a service stopped by hand)
+
 export function sysopDown(runSysop) {
   if (fs.existsSync(path.join(runSysop, 'crashloop'))) return 'crashloop';
   let wpid = 0;
@@ -1263,7 +1269,7 @@ export function readSysopSnapshot(terminals) {
     bus: up ? String(status.bus || '') : '',
     // why it is down, and the log that says more (G30); '' while it runs
     down: up ? '' : sysopDown(runSysop),
-    log: up ? '' : path.join(stateSysop, 'serve.log'),
+    log: up ? '' : existingFile(path.join(stateSysop, 'serve.log')),
     state,
     sentence,
     error_code: errorCode,
