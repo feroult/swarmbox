@@ -5,7 +5,7 @@ import { ICO_CLOCK_SVG, ICO_BOLT_SVG, ICO_BELL_SVG, tabDisplayName, tabAgentKind
 import { showTermToast } from './ui-chrome.js';
 import { phase, fmtAgo, fmtClock, syncContext } from './sysop-context.js';
 import { showSysopEvents, renderEvents, stoppedWords, resumeButton } from './sysop-events.js';
-import { t, has, errorText } from './i18n.js';
+import { t, has, errorText, locale } from './i18n.js';
 import { sysopPanelState } from './sysop-layout.js';
 import { loadBoxConfig } from './settings.js';
 import { getActiveSessionId, projectSysopSession, renderSysopSessions, sessionDisplayName } from './sysop-sessions.js';
@@ -609,12 +609,14 @@ function morph(old, fresh, keep) {
 // draw the running turn of `gid` again, in place: only what changed (the tail being written, the live line) is touched
 export function redrawLiveTurn(gid) {
   if (!dom.sysopFeedEl) return;
-  const old = Array.from(dom.sysopFeedEl.querySelectorAll('.turn.running')).find((el) => el.dataset.gid === gid);
+  const old = Array.from(dom.sysopFeedEl.querySelectorAll('.turn.running')).find((el) => el.dataset.gid === gid || el.dataset.live === gid);
   const turn = lastTurns.get(gid);
   if (!old || !turn) return;
   const atEnd = feedAtEnd();
   const spot = focusSpot(old);
-  morph(old, renderTurn(turn), dom.approvalCardEl);
+  const row = old.dataset.live === gid ? rowRuns.get(gid) : null;   // a schedule's run goes in its row
+  if (row) row.runs = row.runs.map((r) => (r.id === gid ? turn : r));
+  morph(old, row ? renderRunRow(row) : renderTurn(turn), dom.approvalCardEl);
   restoreFocus(dom.sysopFeedEl, spot);
   if (atEnd) pinFeed();
   noteFeedBelow();
@@ -692,7 +694,7 @@ function agoSpan(ms) {
 
 // the clock of the feed, updated where it is shown: the running turns' time and every turn's age
 function syncFeedClock() {
-  for (const el of dom.sysopFeedEl.querySelectorAll('.turn-foot-time[data-since]')) {
+  for (const el of dom.sysopFeedEl.querySelectorAll('.turn-foot-time[data-since], .run-since[data-since]')) {
     const secs = Math.max(0, Math.floor((Date.now() - Number(el.dataset.since || 0)) / 1000));
     const txt = Number(el.dataset.since) && secs >= 1 ? fmtDur(secs) : '';
     if (el.textContent !== txt) el.textContent = txt;
@@ -718,17 +720,33 @@ function runNumber(turn) {
   const m = /\brun (\d+)/.exec(turn.auto_head || '');
   return m ? Number(m[1]) : 0;
 }
-const isQuietRun = (turn) => Boolean(turn && turn.quiet && !turn.running && turn.state === 'done'
-  && (turn.source === 'schedule' || turn.source === 'trigger') && turn.automation);
+const isTimer = (turn) => Boolean(turn && (turn.source === 'schedule' || turn.source === 'trigger'));
+const isLiveRun = (turn) => Boolean(turn && (turn.running || turn.state === 'queued'));
+// a run its schedule's row takes: one that goes or waits, or one that ended quiet (a run with news, a failure or a stop stands alone)
+const isRowRun = (turn) => Boolean(isTimer(turn) && turn.automation
+  && (isLiveRun(turn) || (turn.quiet && turn.state === 'done')));
 
-// the turns as the feed draws them: consecutive quiet runs of one automation become one group (an array) once there are two
+// The turns as the feed draws them. Since the user's last turn, each schedule (and trigger) has one row, at the place of its first run
+// there, and the row takes every later run of it: the one that goes is the row's state, the quiet ones its range. A run with news stands
+// at its own place and ends its schedule's row (its next runs start a new one under it); the other schedules' rows go on.
+// A row is { row: true, automation, runs: [...] }; anything else is a turn.
 export function foldRuns(turns) {
   const out = [];
+  let rows = new Map();
   for (const turn of turns) {
-    const last = out[out.length - 1];
-    if (isQuietRun(turn) && Array.isArray(last) && last[0].automation === turn.automation) last.push(turn);
-    else if (isQuietRun(turn) && last && !Array.isArray(last) && isQuietRun(last) && last.automation === turn.automation) out[out.length - 1] = [last, turn];
-    else out.push(turn);
+    if (isRowRun(turn)) {
+      const row = rows.get(turn.automation);
+      if (row) row.runs.push(turn);
+      else {
+        const fresh = { row: true, automation: turn.automation, runs: [turn] };
+        rows.set(turn.automation, fresh);
+        out.push(fresh);
+      }
+      continue;
+    }
+    if (isTimer(turn)) rows.delete(turn.automation);
+    else rows = new Map();
+    out.push(turn);
   }
   return out;
 }
@@ -764,7 +782,19 @@ function runDisclosure(key, source, words, step, detail, label) {
       dot.textContent = '·';
       last.appendChild(dot);
     }
-    last.appendChild(document.createTextNode(w));
+    // a word is its text, or { text, cls, since }: a class of its own (the times a narrow row leaves out), a clock kept in place
+    if (typeof w === 'object') {
+      if (w.cls) last.classList.add(w.cls);
+      last.appendChild(document.createTextNode(w.text));
+      if (w.since) {
+        const secs = Math.max(0, Math.floor((Date.now() - w.since) / 1000));
+        const clock = document.createElement('span');
+        clock.className = 'run-since';
+        clock.dataset.since = String(w.since);
+        clock.textContent = secs >= 1 ? fmtDur(secs) : '';
+        last.appendChild(clock);
+      }
+    } else last.appendChild(document.createTextNode(w));
     text.appendChild(last);
   });
   if (step) {
@@ -812,29 +842,91 @@ function renderStoppedLine(ev) {
 const stoppedEvents = (sysop) => (Array.isArray(sysop.system_events) ? sysop.system_events : [])
   .filter((e) => e && e.kind === 'interrupted' && Array.isArray(e.agents) && e.agents.length);
 
-// consecutive quiet runs of one automation: "12 runs, nothing new · last 14:32", opening to each run's one line
-function renderQuietRuns(group) {
-  const first = group[0];
-  const lastRun = group[group.length - 1];
+// A schedule's row: one line that never moves. While a run of it goes, the line says so ("TEST LOOP · run 33 · Thinking… 4 s"); else it
+// is the range of its quiet runs ("TEST LOOP · runs 19–32 · 01:08–01:21 · no change"). It opens to the last RUNS_CAP runs, one line each,
+// and "Show all N". `rowRuns` keeps each drawn row by the ids of its runs, so the run that goes is drawn again in its row (redrawLiveTurn).
+const RUNS_CAP = 10;
+const allRuns = new Set();    // rows whose every run the user asked to see (by the id of their first run)
+const rowRuns = new Map();
+// the times of a range: "01:08 – 01:21 AM" in one day (the locale's own range), else both in full
+function clockSpan(a, b) {
+  const one = new Date(a).toDateString() === new Date(b).toDateString();
+  if (!one || !a || !b || a === b) return a === b || !b ? fmtClock(a) : `${fmtClock(a)} – ${fmtClock(b)}`;
+  const day = new Date().toDateString() === new Date(a).toDateString() ? '' : `${new Date(a).toLocaleDateString(locale(), { month: 'short', day: 'numeric' })} `;
+  return day + new Intl.DateTimeFormat(locale(), { hour: '2-digit', minute: '2-digit' }).formatRange(new Date(a), new Date(b));
+}
+export function renderRunRow(row) {
+  const first = row.runs[0];
+  const live = row.runs.find((r) => r.running) || row.runs.find((r) => r.state === 'queued') || null;
+  const done = row.runs.filter((r) => !isLiveRun(r));
+  for (const r of row.runs) rowRuns.set(r.id, row);
   const el = document.createElement('div');
-  el.className = 'turn turn-run run-group';
-  el.dataset.state = 'done';
+  el.className = `turn turn-run run-group${live && live.running ? ' running' : ''}`;
+  el.dataset.state = live ? (live.running ? 'running' : 'queued') : 'done';
   el.dataset.gid = first.id || '';
+  el.dataset.gids = row.runs.map((r) => r.id).join(' ');
+  if (live) el.dataset.live = live.id || '';
+  let words;
+  if (live) {
+    const lg = live.running ? liveGoals.get(live.id) : null;
+    const step = live.running ? (lg ? liveLine(lg, live) : liveActionOf(live)) || t('sysop.live_thinking') : t('sysop.run_queued');
+    words = [runName(live), runNumber(live) ? t('sysop.run_n', { n: runNumber(live) }) : '',
+      { text: step, cls: 'run-state', since: live.running ? Number(live.started) || 0 : 0 }];
+  } else {
+    const a = runNumber(done[0]);
+    const b = runNumber(done[done.length - 1]);
+    const nums = a && b ? (a === b ? t('sysop.run_n', { n: a }) : t('sysop.runs_range', { a, b })) : t('sysop.runs_count', { n: done.length });
+    words = [runName(first), nums, { text: clockSpan(done[0].started, done[done.length - 1].started), cls: 'run-span' },
+      t('sysop.runs_no_change')];
+  }
+  const detail = document.createElement('div');
   const list = document.createElement('ol');
   list.className = 'run-list';
-  for (const turn of group) {
+  const key = `group-${first.id}`;
+  const shown = allRuns.has(key) ? done : done.slice(-RUNS_CAP);
+  if (shown.length < done.length) {
+    const more = document.createElement('button');
+    more.type = 'button';
+    more.className = 'run-more';
+    more.dataset.focus = 'run-more';
+    more.textContent = t('sysop.runs_show_all', { n: done.length });
+    more.addEventListener('click', () => {
+      allRuns.add(key);
+      const fresh = rowRuns.get(first.id);
+      if (!fresh || !el.parentNode) return;
+      // drawn again in its place: what is above it stays, the list grows under the line; the focus goes to the first run shown now
+      const now = renderRunRow(fresh);
+      el.replaceWith(now);
+      const runs = now.querySelector('.run-list');
+      if (runs) { runs.tabIndex = -1; runs.focus({ preventScroll: true }); }
+    });
+    detail.appendChild(more);
+  }
+  for (const turn of shown) {
     const li = document.createElement('li');
     const head = document.createElement('span');
     head.className = 'run-word';
     head.textContent = [runNumber(turn) ? t('sysop.run_n', { n: runNumber(turn) }) : '', fmtClock(turn.started)].filter(Boolean).join(' · ');
     const sum = document.createElement('span');
     sum.className = 'run-sum';
-    sum.textContent = String(turn.reply || '').split('\n')[0];
+    sum.textContent = String(turn.reply || '').split('\n')[0] || t('sysop.runs_no_change');
     li.append(head, sum);
     list.appendChild(li);
   }
-  const words = [runName(first), t('sysop.runs_quiet', { n: group.length }), t('sysop.runs_last', { time: fmtClock(lastRun.started) })];
-  el.append(...runDisclosure(`group-${first.id}`, first.source, words, '', list, t('sysop.runs_details')));
+  if (shown.length) detail.appendChild(list);
+  if (live && live.prompt) {
+    const prompt = document.createElement('div');
+    prompt.className = 'run-prompt';
+    prompt.textContent = live.prompt;
+    detail.appendChild(prompt);
+  }
+  el.append(...runDisclosure(key, first.source, words, '', detail, t(live ? 'sysop.run_details' : 'sysop.runs_details')));
+  if (live && live.running) {
+    // the running run's approval card comes here (renderSysopFeed): an empty host takes no room
+    const host = document.createElement('div');
+    host.className = 'turn-sysop run-host';
+    el.appendChild(host);
+  }
   return el;
 }
 
@@ -936,7 +1028,34 @@ export function renderTurn(turn) {
       sum.textContent = turn.reply;
       detail.appendChild(sum);
     }
+    const ended = !turn.running && turn.state !== 'queued' && !(turn.quiet && turn.state === 'done');
+    if (ended) {
+      // a run with news, a failure or a stop: its line and its words right under it, two rows at most; its steps and how long it took
+      // are behind the line, with what it was asked
+      if (turn.state === 'failed') words.push(t('sysop.end_failed'));
+      else if (turn.state === 'stopped') words.push(stoppedWord(turn));
+      const acts = Array.isArray(turn.actions) ? turn.actions : [];
+      const notes = turnAsides(turn);
+      if (acts.length || notes.length) {
+        const steps = document.createElement('ol');
+        steps.className = 'turn-acts';
+        acts.map((a, i) => ({ at: Number(a.ts) || 0, row: () => renderActRow(turn.id, i, a) }))
+          .concat(notes.map((n) => ({ at: Number(n.ts) || 0, row: () => renderNoteRow(n) })))
+          .sort((x, y) => x.at - y.at).forEach((r) => steps.appendChild(r.row()));
+        detail.appendChild(steps);
+      }
+      detail.appendChild(renderTurnFoot(turn, null));
+    }
     el.append(...runDisclosure(turn.id, turn.source, words, step, detail, t('sysop.run_details')));
+    if (ended) {
+      if (turn.reply) {
+        const rep = renderReplyText(goalErrorText(turn.error_code, turn.reply, turn.source), false);
+        rep.dataset.state = turn.state || 'done';
+        rep.classList.add('run-news');
+        el.appendChild(rep);
+      }
+      return el;
+    }
     if (turn.running || (turn.quiet && turn.state === 'done')) {
       // the running run's approval card comes here (renderSysopFeed): an empty host takes no room
       if (turn.running) {
@@ -1203,6 +1322,7 @@ export function renderSysopFeed(sysop, panel = sysopPanelState(sysop, null)) {
     lastFeedKey = key;
     const atEnd = feedAtEnd() || !dom.sysopFeedEl.dataset.seen;
     const prevTop = dom.sysopFeedEl.scrollTop;
+    const anchor = atEnd ? null : feedAnchor(dom.sysopFeedEl);
     const spot = focusSpot(dom.sysopFeedEl);
     dom.sysopFeedEl.innerHTML = '';
     // a stopped-agents line goes before the first turn that started after it
@@ -1212,9 +1332,10 @@ export function renderSysopFeed(sysop, panel = sysopPanelState(sysop, null)) {
       dom.sysopFeedEl.appendChild(renderSysopEmpty(sysop, panel));
       linesBefore(0);
     } else if (turns) {
+      rowRuns.clear();
       for (const t of foldRuns(turns)) {
-        linesBefore(Number((Array.isArray(t) ? t[0] : t).started) || Number.MAX_SAFE_INTEGER);
-        dom.sysopFeedEl.appendChild(Array.isArray(t) ? renderQuietRuns(t) : renderTurn(t));
+        linesBefore(Number((t.row ? t.runs[0] : t).started) || Number.MAX_SAFE_INTEGER);
+        dom.sysopFeedEl.appendChild(t.row ? renderRunRow(t) : renderTurn(t));
       }
       linesBefore(0);
     } else {
@@ -1229,7 +1350,7 @@ export function renderSysopFeed(sysop, panel = sysopPanelState(sysop, null)) {
     syncVoiceItem();
     // emptying the feed can clamp its scroll to the top: back where it was, or at the end when you were there
     if (atEnd) pinFeed();
-    else dom.sysopFeedEl.scrollTop = prevTop;
+    else if (!keepAnchor(dom.sysopFeedEl, anchor)) dom.sysopFeedEl.scrollTop = prevTop;
     dom.sysopFeedEl.dataset.seen = '1';
     // the confirmation lives in the conversation, right under the turn that waits for it (moved before the focus comes back to it)
     const host = dom.sysopFeedEl.querySelector('.turn.running .turn-sysop') || dom.sysopFeedEl;
@@ -1244,6 +1365,27 @@ export function renderSysopFeed(sysop, panel = sysopPanelState(sysop, null)) {
   // an open confirmation is followed only from the end of the feed; scrolled up, the view stays where you read and the pill says it is there
   if (feedAtEnd()) pinFeed();
   noteFeedBelow();
+}
+
+// ---- Scrolled up, what you read stays where it is: the first row on screen is found again after a rebuild (by any goal it holds:
+// a schedule's row takes new runs, and the oldest leave with the window) and the feed is scrolled so it is at the same height
+const rowGids = (el) => String(el.dataset.gids || el.dataset.gid || '').split(' ').filter(Boolean);
+function feedAnchor(feed) {
+  if (typeof feed.getBoundingClientRect !== 'function') return null;
+  const top = feed.getBoundingClientRect().top;
+  for (const el of Array.from(feed.children)) {
+    const r = el.getBoundingClientRect();
+    if (r.bottom > top && rowGids(el).length) return { gids: rowGids(el), y: r.top - top };
+  }
+  return null;
+}
+function keepAnchor(feed, anchor) {
+  if (!anchor) return false;
+  const rows = Array.from(feed.children);
+  const el = rows.find((e) => rowGids(e)[0] === anchor.gids[0]) || rows.find((e) => rowGids(e).some((g) => anchor.gids.includes(g)));
+  if (!el) return false;
+  feed.scrollTop += el.getBoundingClientRect().top - feed.getBoundingClientRect().top - anchor.y;
+  return true;
 }
 
 // the end of a turn this page saw running is read once: the reply's first line, or that it failed or was stopped
