@@ -2768,6 +2768,48 @@ button.brand:focus-visible { outline: 1px solid var(--accent); outline-offset: 1
 .sysop-mark[data-state="failed"] {
   background: var(--error);
 }
+/* the events socket is down (state.js): no snapshot reaches the page, so the dot is not the green of a ready Sysop */
+.sysop-mark[data-conn="down"] {
+  background: var(--warn);
+  opacity: 1;
+  animation: none;
+}
+
+/* A send that failed (app/composer-send.js): one line above the composer, the reason and Retry, until a send works or the text
+   changes */
+.goal-unsent {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 12px;
+  border-top: 1px solid var(--border);
+  font-size: var(--fs-sm);
+  color: var(--error);
+}
+.goal-unsent[hidden] { display: none; }
+.goal-unsent-text {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.goal-unsent-retry {
+  appearance: none;
+  flex: 0 0 auto;
+  min-height: var(--ctl);
+  padding: 0 8px;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--r);
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  cursor: pointer;
+}
+.goal-unsent-retry:hover { background: var(--ctl-hover); }
+.goal-unsent-retry:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.goal-unsent-retry:disabled { opacity: var(--ctl-disabled); cursor: default; }
+@media (max-width: 860px), (pointer: coarse) {
+  .goal-unsent-retry { min-height: var(--ctl-xl); padding: 0 12px; }
+}
 
 /* Calm confirmation card (lives inside the conversation) */
 .approval-card {
