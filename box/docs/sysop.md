@@ -59,7 +59,8 @@ its one run (`at`), or when the tab of a trigger goes away. A trigger fires on a
   automation's record (`tabs` in `automations.json`), and the next runs reuse it: a second `tab open` of the same kind is refused
   (`tab_exists`) and names the one to use. A goal you typed is not limited.
 - **In the Web Studio.** The **Now** view of the Sysop panel (`Alt+M`) has a row per live automation: its name, when it runs in words,
-  its last run ("run 37 · 2m ago · nothing new") and its next one. A last run that failed has a small error mark and its reason, in the
+  its last run ("run 37 · 09:24 · nothing new") and its next one. A run has one time everywhere, the minute it ended: the chat's row, Now and
+  Events show the same clock time for it, and a run that notified you reads the sentence it sent in all three. A last run that failed has a small error mark and its reason, in the
   page's language when the run has an `error_code`. The row's one action, **Pause** (or **Resume**), is quiet text at the end of its
   name's line; **Cancel** is in its **⋯** menu. The row opens to its last runs (the last 30 of the history the Studio reads from
   `automations.json`), the quiet ones in a row and the ones that repeat a reply folded into ranges ("runs 1–5 · pulse ok"), five
@@ -96,7 +97,7 @@ its one run (`at`), or when the tab of a trigger goes away. A trigger fires on a
   never pushes your question out.
 - **Questions.** A question of the sysop (`ask`) is a card above the conversation: one button per option and a field for an answer of your
   own; on a phone it opens the sheet. No answer in time: the brain is told and decides what is safe without you.
-- **Notifications.** A `notify` is a toast in every open Web Studio (`urgent` stays until closed) and a line in Events. Settings › Sysop ›
+- **Notifications.** A `notify` is a toast in every open Web Studio (`urgent` stays until closed) and a line in Events (a schedule's names its run: "Watch · run 4 · 09:24"). Settings › Sysop ›
   Notifications › **Allow** lets the browser show it when the page is in the background (a page served over plain HTTP from another machine
   cannot have browser notifications).
 - **Notes.** The sysop keeps what it will need later (`note`: what it watches, what you prefer) in `<state>/sysop/notes/`; every goal starts
