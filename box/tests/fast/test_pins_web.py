@@ -325,7 +325,8 @@ try {
   assert.equal(dbgGet.data.events.length, 1);
   assert.equal(dbgGet.data.events[0].agent, 'agy');
 
-  // 7. System events (autoname) surfaced in Sysop snapshot & filtered by New conversation
+  // 7. System events surfaced in the Sysop snapshot: the Events tab gets them all, the chat's inline rows (the agents a restart
+  //    stopped) are cut by New conversation, and an empty field is not sent (sysop-store.mjs compactRow)
   const runSysop = path.join(process.env.SB_RUN_DIR, 'sysop');
   const stateSysop = path.join(process.env.XDG_STATE_HOME, 'swarmbox', 'sysop');
   fs.mkdirSync(runSysop, { recursive: true });
@@ -336,13 +337,16 @@ try {
     path.join(stateSysop, 'system_events.jsonl'),
     JSON.stringify({ id: 'ev1', kind: 'autoname', ts: nowSec - 5, tab: 't1', old_title: 'shop-api', new_title: 'Fix Cache' }) + '\n'
       + JSON.stringify({ id: 'ev2', kind: 'autocontext', ts: nowSec - 4, phase: 'failed', repo: 'shop', key: 'k1', commit: 'abc123',
-        tab: 't1', agent: 'claude', error: 'not logged in', retry_min: 10 }) + '\n',
+        tab: 't1', agent: 'claude', error: 'not logged in', retry_min: 10 }) + '\n'
+      + JSON.stringify({ id: 'ev3', kind: 'interrupted', ts: nowSec - 3, agents: [{ tab: 't1', name: 'api', agent: 'claude' }] }) + '\n',
   );
   const snap1 = readSysopSnapshot([]);
-  assert.equal(snap1.system_events.length, 2);
-  assert.equal(snap1.system_events[0].new_title, 'Fix Cache');
-  const ctx = snap1.system_events[1];
+  assert.deepEqual(snap1.events.map((e) => e.id), ['ev1', 'ev2', 'ev3']);
+  assert.equal(snap1.events[0].new_title, 'Fix Cache');
+  assert.equal(snap1.events[0].error, undefined);
+  const ctx = snap1.events[1];
   assert.deepEqual([ctx.phase, ctx.repo, ctx.commit, ctx.error, ctx.retry_min], ['failed', 'shop', 'abc123', 'not logged in', 10]);
+  assert.deepEqual(snap1.system_events.map((e) => e.id), ['ev3']);
   startNewConversation(nowSec);
   const snap2 = readSysopSnapshot([]);
   assert.equal(snap2.system_events.length, 0);

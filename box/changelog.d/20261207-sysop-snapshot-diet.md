@@ -1,0 +1,1 @@
+- Changed: the Sysop's state that every Studio page and the phone receive is about a quarter of its old size after a long schedule loop (490 KB to 128 KB in an 8-hour, 1-minute-loop test). Each turn is sent once, a quiet run sends only what its line shows, and the Sysop's notes are read again only when they change.
