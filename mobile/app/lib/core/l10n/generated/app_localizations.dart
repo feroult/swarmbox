@@ -245,7 +245,7 @@ abstract class AppLocalizations {
   /// The foot of a goal the sysop stopped before it finished.
   ///
   /// In en, this message translates to:
-  /// **'Stopped'**
+  /// **'Stopped by you'**
   String get goalFootStopped;
 
   /// The foot of a goal that failed, with why in a few words (Failed · the sysop restarted).
@@ -257,13 +257,13 @@ abstract class AppLocalizations {
   /// Why a goal failed, in a few words, after 'Failed ·' on its foot.
   ///
   /// In en, this message translates to:
-  /// **'{code, select, lost{the sysop restarted} queueFull{the queue was full} serviceStopped{the sysop was stopped} diskFull{the box\'s disk is full} internal{an error inside the sysop} brainLogin{the sysop\'s model is logged out} brainQuota{the sysop\'s model is out of quota} other{see why}}'**
+  /// **'{code, select, lost{the sysop restarted} queueFull{the queue was full} serviceStopped{the sysop was stopped} diskFull{the box\'s disk is full} internal{an error inside the sysop} brainLogin{not logged in} brainQuota{out of quota} brainOverloaded{overloaded} brainTimeout{out of time} brainExit{stopped unexpectedly} brainError{stopped with an error} incomplete{didn\'t finish} other{see why}}'**
   String goalFailedShort(String code);
 
   /// Why a goal failed, in a sentence, in the sheet a tap on its foot opens.
   ///
   /// In en, this message translates to:
-  /// **'{code, select, lost{The sysop restarted while this goal was running, so it was lost.} queueFull{Too many goals were waiting, so this one was dropped.} serviceStopped{The sysop service was stopped.} diskFull{The box\'s disk is full. Free some space first.} internal{The sysop hit an internal error. The details are in its log.} brainLogin{The sysop\'s model is not logged in. Log it in on the box first.} brainQuota{The sysop\'s model is out of quota. Try again when it has quota.} other{The sysop could not finish it.}}'**
+  /// **'{code, select, lost{The sysop restarted while this goal was running, so it was lost.} queueFull{Too many goals were waiting, so this one was dropped.} serviceStopped{The sysop service was stopped.} diskFull{The box\'s disk is full. Free some space first.} internal{The sysop hit an internal error. The details are in its log.} brainLogin{The sysop is not logged in. Log in to its agent on the box.} brainQuota{The sysop is out of quota.} brainOverloaded{The sysop is overloaded. Try again in a few minutes.} brainTimeout{The sysop ran out of time and stopped.} brainExit{The sysop stopped unexpectedly.} brainError{The sysop stopped with an error.} incomplete{The sysop didn\'t finish: it ended without its answer.} other{The sysop could not finish it.}}'**
   String goalFailedWhy(String code);
 
   /// The head of the sheet a tap on a failed goal's foot opens.
@@ -7069,6 +7069,162 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'{name} may be stuck'**
   String a11yAgentStuck(String name);
+
+  /// The foot of a sysop goal that ended without its final answer (a warning, not an error).
+  ///
+  /// In en, this message translates to:
+  /// **'Didn\'t finish'**
+  String get goalFootIncomplete;
+
+  /// Why a goal failed, in a few words, when the sysop is out of quota and the box said until when.
+  ///
+  /// In en, this message translates to:
+  /// **'out of quota until {time}'**
+  String goalFailedQuotaUntil(String time);
+
+  /// Why a goal failed, in a sentence, when the sysop is out of quota until a time.
+  ///
+  /// In en, this message translates to:
+  /// **'The sysop is out of quota until {time}.'**
+  String goalFailedWhyQuotaUntil(String time);
+
+  /// After a failure of the sysop that has passed: when a later goal worked again.
+  ///
+  /// In en, this message translates to:
+  /// **'{code, select, brainQuota{quota back {time}} brainLogin{signed in again {time}} other{working again {time}}}'**
+  String goalFailedBack(String code, String time);
+
+  /// The head of the sheet a tap on a goal that did not finish opens.
+  ///
+  /// In en, this message translates to:
+  /// **'This goal didn\'t finish'**
+  String get goalIncompleteTitle;
+
+  /// Sends a goal that did not finish again, with the same words.
+  ///
+  /// In en, this message translates to:
+  /// **'Try again'**
+  String get goalTryAgain;
+
+  /// How many runs of a schedule.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{1 run} other{{count} runs}}'**
+  String runsCount(int count);
+
+  /// A schedule's runs by number, as a range (runs 1–5, runs 2–3, 5).
+  ///
+  /// In en, this message translates to:
+  /// **'runs {range}'**
+  String runsNumbers(String range);
+
+  /// A schedule's row whose runs said different things: how many.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{1 change} other{{count} changes}}'**
+  String rowChanges(int count);
+
+  /// A schedule's run that goes now, on its row.
+  ///
+  /// In en, this message translates to:
+  /// **'working…'**
+  String get runWorking;
+
+  /// A schedule's run waiting its turn, on its row.
+  ///
+  /// In en, this message translates to:
+  /// **'queued'**
+  String get runQueued;
+
+  /// A schedule's run that failed for a reason of the box, under its row.
+  ///
+  /// In en, this message translates to:
+  /// **'failed: {why}'**
+  String rowFailedLine(String why);
+
+  /// Under a schedule's row: older news it holds, which its sheet shows.
+  ///
+  /// In en, this message translates to:
+  /// **'+{count} earlier'**
+  String rowEarlierNews(int count);
+
+  /// Stops the schedule's run that goes now; the schedule goes on.
+  ///
+  /// In en, this message translates to:
+  /// **'Stop this run'**
+  String get rowStopRun;
+
+  /// Under Stop this run, in a schedule's sheet.
+  ///
+  /// In en, this message translates to:
+  /// **'The schedule keeps its next runs'**
+  String get rowStopRunLine;
+
+  /// After Stop this run: the box took it.
+  ///
+  /// In en, this message translates to:
+  /// **'Run stopped'**
+  String get rowStopped;
+
+  /// Quiet schedules sharing one line, counted when there are many.
+  ///
+  /// In en, this message translates to:
+  /// **'{count} schedules'**
+  String sharedSchedules(int count);
+
+  /// The head of the sheet a shared line of quiet schedules opens.
+  ///
+  /// In en, this message translates to:
+  /// **'Quiet schedules'**
+  String get sharedSheetTitle;
+
+  /// The newest line of the conversation while the sysop's service is down.
+  ///
+  /// In en, this message translates to:
+  /// **'Sysop stopped · restarting…'**
+  String get sysopDownTitle;
+
+  /// Under Sysop stopped · restarting…
+  ///
+  /// In en, this message translates to:
+  /// **'It starts again by itself. Your conversation stays here.'**
+  String get sysopDownBody;
+
+  /// Who paused a schedule, on its row in Activity.
+  ///
+  /// In en, this message translates to:
+  /// **'{who, select, user{paused by you} sysop{paused by the sysop} phone{paused from the phone} brain{paused: the sysop is out of quota} other{paused}}'**
+  String sysopActPausedBy(String who);
+
+  /// A schedule with a run limit, on its row.
+  ///
+  /// In en, this message translates to:
+  /// **'run {run} of {max}'**
+  String sysopActRunOf(int run, int max);
+
+  /// How many runs of a schedule failed for a reason of the box.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{1 failed} other{{count} failed}}'**
+  String sysopActFailedRuns(int count);
+
+  /// A disclosure in a schedule's sheet that shows the sysop's own prompt for each run.
+  ///
+  /// In en, this message translates to:
+  /// **'Instructions'**
+  String get sysopActInstructions;
+
+  /// In the snack bar after ending a schedule: brings it back as it was.
+  ///
+  /// In en, this message translates to:
+  /// **'Undo'**
+  String get sysopActUndo;
+
+  /// After Undo: the schedule is back.
+  ///
+  /// In en, this message translates to:
+  /// **'Restored'**
+  String get sysopActRestored;
 }
 
 class _AppLocalizationsDelegate extends LocalizationsDelegate<AppLocalizations> {

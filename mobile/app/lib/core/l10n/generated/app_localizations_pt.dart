@@ -95,15 +95,15 @@ class AppLocalizationsPt extends AppLocalizations {
   }
 
   @override
-  String get timerRunNothingNew => 'nada novo';
+  String get timerRunNothingNew => 'nada de novo';
 
   @override
   String quietRuns(int count) {
     String _temp0 = intl.Intl.pluralLogic(
       count,
       locale: localeName,
-      other: '$count execuções, nada novo',
-      one: '1 execução, nada novo',
+      other: '$count execuções, nada de novo',
+      one: '1 execução, nada de novo',
     );
     return '$_temp0';
   }
@@ -129,7 +129,7 @@ class AppLocalizationsPt extends AppLocalizations {
   String get goalFootQueued => 'Na fila · depois da execução atual';
 
   @override
-  String get goalFootStopped => 'Parado';
+  String get goalFootStopped => 'Parado por você';
 
   @override
   String goalFootFailed(String reason) {
@@ -144,8 +144,13 @@ class AppLocalizationsPt extends AppLocalizations {
       'serviceStopped': 'o sysop foi parado',
       'diskFull': 'o disco da box está cheio',
       'internal': 'um erro dentro do sysop',
-      'brainLogin': 'o modelo do sysop saiu da conta',
-      'brainQuota': 'o modelo do sysop ficou sem cota',
+      'brainLogin': 'sem login',
+      'brainQuota': 'sem cota',
+      'brainOverloaded': 'sobrecarregado',
+      'brainTimeout': 'sem tempo',
+      'brainExit': 'parou de repente',
+      'brainError': 'parou com um erro',
+      'incomplete': 'não terminou',
       'other': 'veja por quê',
     });
     return '$_temp0';
@@ -159,8 +164,13 @@ class AppLocalizationsPt extends AppLocalizations {
       'serviceStopped': 'O serviço do sysop foi parado.',
       'diskFull': 'O disco da box está cheio. Libere espaço antes.',
       'internal': 'O sysop teve um erro interno. Os detalhes estão no log dele.',
-      'brainLogin': 'O modelo do sysop não está logado. Faça o login na box antes.',
-      'brainQuota': 'O modelo do sysop ficou sem cota. Tente de novo quando houver cota.',
+      'brainLogin': 'O sysop não está logado. Faça login no agente dele na box.',
+      'brainQuota': 'O sysop está sem cota.',
+      'brainOverloaded': 'O sysop está sobrecarregado. Tente de novo em alguns minutos.',
+      'brainTimeout': 'O sysop ficou sem tempo e parou.',
+      'brainExit': 'O sysop parou de repente.',
+      'brainError': 'O sysop parou com um erro.',
+      'incomplete': 'O sysop não terminou: acabou sem a resposta.',
       'other': 'O sysop não conseguiu terminar.',
     });
     return '$_temp0';
@@ -4879,4 +4889,121 @@ class AppLocalizationsPt extends AppLocalizations {
   String a11yAgentStuck(String name) {
     return '$name pode estar travado';
   }
+
+  @override
+  String get goalFootIncomplete => 'Não terminou';
+
+  @override
+  String goalFailedQuotaUntil(String time) {
+    return 'sem cota até $time';
+  }
+
+  @override
+  String goalFailedWhyQuotaUntil(String time) {
+    return 'O sysop está sem cota até $time.';
+  }
+
+  @override
+  String goalFailedBack(String code, String time) {
+    String _temp0 = intl.Intl.selectLogic(code, {
+      'brainQuota': 'cota de volta às $time',
+      'brainLogin': 'login de volta às $time',
+      'other': 'funcionando de novo às $time',
+    });
+    return '$_temp0';
+  }
+
+  @override
+  String get goalIncompleteTitle => 'Este objetivo não terminou';
+
+  @override
+  String get goalTryAgain => 'Tentar de novo';
+
+  @override
+  String runsCount(int count) {
+    String _temp0 = intl.Intl.pluralLogic(count, locale: localeName, other: '$count execuções', one: '1 execução');
+    return '$_temp0';
+  }
+
+  @override
+  String runsNumbers(String range) {
+    return 'execuções $range';
+  }
+
+  @override
+  String rowChanges(int count) {
+    String _temp0 = intl.Intl.pluralLogic(count, locale: localeName, other: '$count mudanças', one: '1 mudança');
+    return '$_temp0';
+  }
+
+  @override
+  String get runWorking => 'trabalhando…';
+
+  @override
+  String get runQueued => 'na fila';
+
+  @override
+  String rowFailedLine(String why) {
+    return 'falhou: $why';
+  }
+
+  @override
+  String rowEarlierNews(int count) {
+    return '+$count anteriores';
+  }
+
+  @override
+  String get rowStopRun => 'Parar esta execução';
+
+  @override
+  String get rowStopRunLine => 'O agendamento mantém as próximas execuções';
+
+  @override
+  String get rowStopped => 'Execução parada';
+
+  @override
+  String sharedSchedules(int count) {
+    return '$count agendamentos';
+  }
+
+  @override
+  String get sharedSheetTitle => 'Agendamentos sem novidade';
+
+  @override
+  String get sysopDownTitle => 'Sysop parado · reiniciando…';
+
+  @override
+  String get sysopDownBody => 'Ele volta sozinho. Sua conversa fica aqui.';
+
+  @override
+  String sysopActPausedBy(String who) {
+    String _temp0 = intl.Intl.selectLogic(who, {
+      'user': 'pausado por você',
+      'sysop': 'pausado pelo sysop',
+      'phone': 'pausado pelo celular',
+      'brain': 'pausado: o sysop está sem cota',
+      'other': 'pausado',
+    });
+    return '$_temp0';
+  }
+
+  @override
+  String sysopActRunOf(int run, int max) {
+    return 'execução $run de $max';
+  }
+
+  @override
+  String sysopActFailedRuns(int count) {
+    String _temp0 = intl.Intl.pluralLogic(count, locale: localeName, other: '$count falharam', one: '1 falhou');
+    return '$_temp0';
+  }
+
+  @override
+  String get sysopActInstructions => 'Instruções';
+
+  @override
+  String get sysopActUndo => 'Desfazer';
+
+  @override
+  String get sysopActRestored => 'Restaurado';
 }

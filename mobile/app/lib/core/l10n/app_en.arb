@@ -170,7 +170,7 @@
   "@goalFootQueued": {
     "description": "The foot of a goal waiting in the sysop's queue behind the goal it is working on."
   },
-  "goalFootStopped": "Stopped",
+  "goalFootStopped": "Stopped by you",
   "@goalFootStopped": {
     "description": "The foot of a goal the sysop stopped before it finished."
   },
@@ -184,7 +184,7 @@
       }
     }
   },
-  "goalFailedShort": "{code, select, lost{the sysop restarted} queueFull{the queue was full} serviceStopped{the sysop was stopped} diskFull{the box's disk is full} internal{an error inside the sysop} brainLogin{the sysop's model is logged out} brainQuota{the sysop's model is out of quota} other{see why}}",
+  "goalFailedShort": "{code, select, lost{the sysop restarted} queueFull{the queue was full} serviceStopped{the sysop was stopped} diskFull{the box's disk is full} internal{an error inside the sysop} brainLogin{not logged in} brainQuota{out of quota} brainOverloaded{overloaded} brainTimeout{out of time} brainExit{stopped unexpectedly} brainError{stopped with an error} incomplete{didn't finish} other{see why}}",
   "@goalFailedShort": {
     "description": "Why a goal failed, in a few words, after 'Failed ·' on its foot.",
     "placeholders": {
@@ -194,7 +194,7 @@
       }
     }
   },
-  "goalFailedWhy": "{code, select, lost{The sysop restarted while this goal was running, so it was lost.} queueFull{Too many goals were waiting, so this one was dropped.} serviceStopped{The sysop service was stopped.} diskFull{The box's disk is full. Free some space first.} internal{The sysop hit an internal error. The details are in its log.} brainLogin{The sysop's model is not logged in. Log it in on the box first.} brainQuota{The sysop's model is out of quota. Try again when it has quota.} other{The sysop could not finish it.}}",
+  "goalFailedWhy": "{code, select, lost{The sysop restarted while this goal was running, so it was lost.} queueFull{Too many goals were waiting, so this one was dropped.} serviceStopped{The sysop service was stopped.} diskFull{The box's disk is full. Free some space first.} internal{The sysop hit an internal error. The details are in its log.} brainLogin{The sysop is not logged in. Log in to its agent on the box.} brainQuota{The sysop is out of quota.} brainOverloaded{The sysop is overloaded. Try again in a few minutes.} brainTimeout{The sysop ran out of time and stopped.} brainExit{The sysop stopped unexpectedly.} brainError{The sysop stopped with an error.} incomplete{The sysop didn't finish: it ended without its answer.} other{The sysop could not finish it.}}",
   "@goalFailedWhy": {
     "description": "Why a goal failed, in a sentence, in the sheet a tap on its foot opens.",
     "placeholders": {
@@ -4970,5 +4970,182 @@
   "@a11yAgentStuck": {
     "description": "Screen reader announcement when an agent has gone quiet while working (possibly stuck).",
     "placeholders": {"name": {"type": "String", "example": "Schema Migration"}}
+  },
+  "goalFootIncomplete": "Didn't finish",
+  "@goalFootIncomplete": {
+    "description": "The foot of a sysop goal that ended without its final answer (a warning, not an error)."
+  },
+  "goalFailedQuotaUntil": "out of quota until {time}",
+  "@goalFailedQuotaUntil": {
+    "description": "Why a goal failed, in a few words, when the sysop is out of quota and the box said until when.",
+    "placeholders": {
+      "time": {
+        "type": "String",
+        "example": "14:00"
+      }
+    }
+  },
+  "goalFailedWhyQuotaUntil": "The sysop is out of quota until {time}.",
+  "@goalFailedWhyQuotaUntil": {
+    "description": "Why a goal failed, in a sentence, when the sysop is out of quota until a time.",
+    "placeholders": {
+      "time": {
+        "type": "String",
+        "example": "14:00"
+      }
+    }
+  },
+  "goalFailedBack": "{code, select, brainQuota{quota back {time}} brainLogin{signed in again {time}} other{working again {time}}}",
+  "@goalFailedBack": {
+    "description": "After a failure of the sysop that has passed: when a later goal worked again.",
+    "placeholders": {
+      "code": {
+        "type": "String",
+        "example": "brainQuota"
+      },
+      "time": {
+        "type": "String",
+        "example": "13:21"
+      }
+    }
+  },
+  "goalIncompleteTitle": "This goal didn't finish",
+  "@goalIncompleteTitle": {
+    "description": "The head of the sheet a tap on a goal that did not finish opens."
+  },
+  "goalTryAgain": "Try again",
+  "@goalTryAgain": {
+    "description": "Sends a goal that did not finish again, with the same words."
+  },
+  "runsCount": "{count, plural, =1{1 run} other{{count} runs}}",
+  "@runsCount": {
+    "description": "How many runs of a schedule.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "runsNumbers": "runs {range}",
+  "@runsNumbers": {
+    "description": "A schedule's runs by number, as a range (runs 1–5, runs 2–3, 5).",
+    "placeholders": {
+      "range": {
+        "type": "String",
+        "example": "1–5"
+      }
+    }
+  },
+  "rowChanges": "{count, plural, =1{1 change} other{{count} changes}}",
+  "@rowChanges": {
+    "description": "A schedule's row whose runs said different things: how many.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "runWorking": "working…",
+  "@runWorking": {
+    "description": "A schedule's run that goes now, on its row."
+  },
+  "runQueued": "queued",
+  "@runQueued": {
+    "description": "A schedule's run waiting its turn, on its row."
+  },
+  "rowFailedLine": "failed: {why}",
+  "@rowFailedLine": {
+    "description": "A schedule's run that failed for a reason of the box, under its row.",
+    "placeholders": {
+      "why": {
+        "type": "String",
+        "example": "out of quota until 14:00"
+      }
+    }
+  },
+  "rowEarlierNews": "+{count} earlier",
+  "@rowEarlierNews": {
+    "description": "Under a schedule's row: older news it holds, which its sheet shows.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "rowStopRun": "Stop this run",
+  "@rowStopRun": {
+    "description": "Stops the schedule's run that goes now; the schedule goes on."
+  },
+  "rowStopRunLine": "The schedule keeps its next runs",
+  "@rowStopRunLine": {
+    "description": "Under Stop this run, in a schedule's sheet."
+  },
+  "rowStopped": "Run stopped",
+  "@rowStopped": {
+    "description": "After Stop this run: the box took it."
+  },
+  "sharedSchedules": "{count} schedules",
+  "@sharedSchedules": {
+    "description": "Quiet schedules sharing one line, counted when there are many.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "sharedSheetTitle": "Quiet schedules",
+  "@sharedSheetTitle": {
+    "description": "The head of the sheet a shared line of quiet schedules opens."
+  },
+  "sysopDownTitle": "Sysop stopped · restarting…",
+  "@sysopDownTitle": {
+    "description": "The newest line of the conversation while the sysop's service is down."
+  },
+  "sysopDownBody": "It starts again by itself. Your conversation stays here.",
+  "@sysopDownBody": {
+    "description": "Under Sysop stopped · restarting…"
+  },
+  "sysopActPausedBy": "{who, select, user{paused by you} sysop{paused by the sysop} phone{paused from the phone} brain{paused: the sysop is out of quota} other{paused}}",
+  "@sysopActPausedBy": {
+    "description": "Who paused a schedule, on its row in Activity.",
+    "placeholders": {
+      "who": {
+        "type": "String",
+        "example": "user"
+      }
+    }
+  },
+  "sysopActRunOf": "run {run} of {max}",
+  "@sysopActRunOf": {
+    "description": "A schedule with a run limit, on its row.",
+    "placeholders": {
+      "run": {
+        "type": "int"
+      },
+      "max": {
+        "type": "int"
+      }
+    }
+  },
+  "sysopActFailedRuns": "{count, plural, =1{1 failed} other{{count} failed}}",
+  "@sysopActFailedRuns": {
+    "description": "How many runs of a schedule failed for a reason of the box.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "sysopActInstructions": "Instructions",
+  "@sysopActInstructions": {
+    "description": "A disclosure in a schedule's sheet that shows the sysop's own prompt for each run."
+  },
+  "sysopActUndo": "Undo",
+  "@sysopActUndo": {
+    "description": "In the snack bar after ending a schedule: brings it back as it was."
+  },
+  "sysopActRestored": "Restored",
+  "@sysopActRestored": {
+    "description": "After Undo: the schedule is back."
   }
 }

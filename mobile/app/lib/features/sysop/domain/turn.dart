@@ -6,18 +6,43 @@ enum GoalOrigin { voice, typed, studio, cockpit, cli, agent, schedule, trigger, 
 /// Where a goal is: waiting in the queue, running, held for you (an approval or a question), or ended.
 enum GoalPhase { queued, running, waiting, done, failed, stopped, unknown }
 
-/// Why a goal failed (m-v1 1.16), for the screens to say in the person's language; [other] for a failure with no code
-/// (its reply says why) or a code this app does not know.
-enum GoalFailure { lost, queueFull, serviceStopped, diskFull, internal, brainLogin, brainQuota, other }
+/// Why a goal failed (m-v1 1.16 and 1.17), for the screens to say in the person's language; [other] for a failure with
+/// no code (its reply says why) or a code this app does not know. [incomplete]: the turn ended without its final reply
+/// (it did not finish), which reads as a warning, not an error.
+enum GoalFailure {
+  lost,
+  queueFull,
+  serviceStopped,
+  diskFull,
+  internal,
+  brainLogin,
+  brainQuota,
+  brainOverloaded,
+  brainTimeout,
+  brainExit,
+  brainError,
+  incomplete,
+  other;
+
+  /// A failure of the sysop's model whose cause passes (quota back, logged in again, not overloaded): once a later goal
+  /// works, it reads in the past.
+  bool get passes => this == brainQuota || this == brainLogin || this == brainOverloaded;
+
+  /// A failure of the box or the model, not of the run's own work: a timer run that failed so stays a line of its row.
+  bool get ofTheBox => this != other;
+}
 
 /// The state of one action of the sysop: ✓, ●, ✕.
 enum StepMark { done, live, failed }
 
 final class StepLine {
-  const StepLine(this.label, this.mark);
+  const StepLine(this.label, this.mark, {this.fn = ''});
 
   final String label;
   final StepMark mark;
+
+  /// The sysop's function (`run`, `notify`, `ask`…).
+  final String fn;
 }
 
 enum Risk { low, medium, high, unknown }
@@ -78,6 +103,10 @@ final class Turn {
     this.quiet = false,
     this.late = false,
     this.failure,
+    this.failureUntil,
+    this.endedAt,
+    this.backAt,
+    this.wordsBeforeEnd = false,
   });
 
   final String goalId;
@@ -118,6 +147,59 @@ final class Turn {
   /// Why a failed goal failed (1.16); null unless [phase] is failed. With a code the screens word it, and [reply] (the
   /// box's own sentence, in English) is not shown; [GoalFailure.other] keeps [reply] as the reason.
   final GoalFailure? failure;
+
+  /// A quota failure (1.17): when the model has quota again; null when the box did not say.
+  final DateTime? failureUntil;
+
+  /// When it ended; null while it goes.
+  final DateTime? endedAt;
+
+  /// A failure that [GoalFailure.passes]: when a later goal worked again ("quota back 13:21"); null while it lasts.
+  final DateTime? backAt;
+
+  /// Its words were on screen before it failed or stopped: they stay, and the failure is said under them.
+  final bool wordsBeforeEnd;
+
+  /// The sentence a timer run sent you (its notify step), without the box's "notified you:"; null when it sent none.
+  String? get news {
+    for (final s in steps.reversed) {
+      if (s.fn == 'notify') {
+        final text = s.label.replaceFirst(RegExp(r'^notified you:?\s*'), '').trim();
+        return text.isEmpty ? reply ?? '' : text;
+      }
+    }
+    return null;
+  }
+
+  /// A step of it failed (the run went on): never folded with runs that said the same.
+  bool get hadFailedStep => steps.any((s) => s.mark == StepMark.failed);
+
+  /// This turn, with when the sysop worked again after it failed.
+  Turn withBackAt(DateTime? at) => at == null
+      ? this
+      : Turn(
+          goalId: goalId,
+          text: text,
+          origin: origin,
+          createdAt: createdAt,
+          live: live,
+          steps: steps,
+          phase: phase,
+          target: target,
+          reply: reply,
+          held: held,
+          question: question,
+          automationId: automationId,
+          automationName: automationName,
+          automationRun: automationRun,
+          quiet: quiet,
+          late: late,
+          failure: failure,
+          failureUntil: failureUntil,
+          endedAt: endedAt,
+          backAt: at,
+          wordsBeforeEnd: wordsBeforeEnd,
+        );
 
   /// Started by a schedule or a trigger, not by someone's words: drawn as the sysop's run, never as your bubble.
   bool get isTimerRun => origin == GoalOrigin.schedule || origin == GoalOrigin.trigger;
