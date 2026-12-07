@@ -6818,14 +6818,44 @@ a.spop-link-btn { text-decoration: none; }
 .run-line { font-variant-numeric: tabular-nums; }
 .run-group .run-line { max-width: 100%; }
 .run-group .run-text { flex-wrap: nowrap; overflow: hidden; }
-.run-group .run-name { flex: 0 1 auto; }
+.run-group .run-name { flex: 0 0 auto; max-width: 45%; }
 .run-group .run-word { flex: 0 0 auto; }
 /* the reply a row of repeats reads inline gives way first: the row stays one line, the time of its last run stays in view */
-.run-group .run-said { flex: 0 1 auto; min-width: 2em; overflow: hidden; text-overflow: ellipsis; }
+.run-group .run-said { flex: 0 1 auto; min-width: 5em; overflow: hidden; text-overflow: ellipsis; }
+.run-group > .run-line > .run-chev { flex: 0 0 auto; }
 .run-state { color: var(--text-muted); }
+/* the live state of a run gives way after the reply (a long step ends in an ellipsis), so the name stays readable */
+.run-group .run-state { flex: 0 1 auto; min-width: 3em; overflow: hidden; text-overflow: ellipsis; }
 .run-since:not(:empty) { margin-left: 4px; }
-@container (max-width: 420px) { .run-group .run-span { display: none; } }
-@media (max-width: 860px), (pointer: coarse) { .run-line { min-height: 40px; align-items: center; } .run-ico { padding-top: 0; } }
+/* a narrow panel leaves out the time of the last change (its sub-line says it) */
+@container (max-width: 420px) { .run-group .run-at, .run-group.running .run-said { display: none; } }
+@container (max-width: 340px) { .run-group .run-last-w { display: none; } }
+/* a schedule's row is 28 px; on a phone 32 px, its target 40 px from 4 px above and below that overlap the gap, not from its height */
+.run-group > .run-line { min-height: 28px; align-items: center; }
+.run-group > .run-line .run-ico { padding-top: 0; }
+@media (max-width: 860px), (pointer: coarse) {
+  .run-line { min-height: 40px; align-items: center; }
+  .run-ico { padding-top: 0; }
+  .run-group > .run-line { min-height: 40px; margin-block: -4px; }
+}
+/* a row's runs with news: one line each under the line, at its text edge, the time dim; a tap shows the whole reply */
+.run-subs { display: flex; flex-direction: column; margin: calc(0px - var(--run-gap)) 0 0; padding: 0 0 0 20px; list-style: none; }
+.run-subs > li { display: flex; min-width: 0; }
+.run-sub { display: flex; align-items: baseline; gap: 8px; min-width: 0; max-width: 100%; margin-left: -8px; padding: 2px 8px; border: 0;
+  border-radius: var(--r-sm); background: transparent; color: var(--text-muted); font: inherit; font-size: var(--fs-sm); line-height: 1.45;
+  text-align: left; cursor: pointer; }
+.run-sub:hover { background: var(--surface-hover); }
+.run-sub:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.run-sub-at { flex: 0 0 auto; color: var(--text-dim); font-variant-numeric: tabular-nums; }
+.run-sub-text { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.run-sub.is-full .run-sub-text { white-space: normal; overflow-wrap: anywhere; }
+.run-earlier { margin-left: -8px; padding: 2px 8px; border: 0; border-radius: var(--r-sm); background: transparent; color: var(--text-dim);
+  font: inherit; font-size: var(--fs-sm); cursor: pointer; }
+.run-earlier:hover { color: var(--text-muted); background: var(--surface-hover); }
+.run-earlier:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+@media (max-width: 860px), (pointer: coarse) {
+  .run-sub, .run-earlier { min-height: 40px; margin-block: -4px; align-items: center; }
+}
 .run-more { align-self: flex-start; margin-left: -8px; padding: 4px 8px; border: 0; border-radius: var(--r-sm); background: transparent;
   color: var(--text-muted); font: inherit; cursor: pointer; }
 .run-more:hover { background: var(--surface-hover); }

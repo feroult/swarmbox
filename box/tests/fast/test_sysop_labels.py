@@ -337,7 +337,7 @@ console.log(JSON.stringify({ lines: lines(), rows: feed.children.filter((e) => e
 """)
         self.assertEqual(got["rows"], ["r1", "b1", "u1", "r4", "b3"])             # two schedules interleaved: one row each, then a new stretch
         self.assertIn("TEST LOOP·runs 1–3·", got["lines"][0])
-        self.assertTrue(got["lines"][0].endswith("·no change▸"), got["lines"][0])
+        self.assertRegex(got["lines"][0], r"·no change·last [^·]+▸$")         # every row ends with when its last run ran
         self.assertIn("PULSE·runs 1–2·", got["lines"][1])
         self.assertIn("TEST LOOP·run 4·", got["lines"][2])
 
@@ -349,7 +349,7 @@ chat.renderSysopFeed({ up: true, bus: 'connected', settings: {}, turns: [run(1),
 console.log(JSON.stringify({ going, rows: feed.querySelectorAll('.turn').length, line: lines()[0], gid: feed.children[0].dataset.gid }));
 """)
         self.assertEqual((got["going"]["rows"], got["going"]["state"], got["going"]["gid"]), (1, "running", "r1"))
-        self.assertIn("TEST LOOP·run 3·Thinking…4s", got["going"]["line"])
+        self.assertIn("TEST LOOP·runs 1–3·no change·Thinking…4s", got["going"]["line"])   # the range stays, and takes the run that goes
         self.assertEqual((got["rows"], got["gid"]), (1, "r1"))                   # it ends quiet in the same row
         self.assertIn("runs 1–3", got["line"])
 
@@ -368,22 +368,28 @@ console.log(JSON.stringify({ before, items: items(), more: feed.querySelectorAll
         self.assertEqual(got["before"]["more"], "Show all 14")
         self.assertEqual((len(got["items"]), got["more"]), (14, 0))
 
-    def test_a_run_with_news_is_its_line_and_its_words_with_its_steps_and_foot_behind_the_line(self):
+    def test_runs_with_news_are_sub_lines_of_their_schedules_row_the_last_three_and_earlier_ones_behind_a_count(self):
         got = run_node(self, RUNS + r"""
-const news = run(2, { quiet: false, reply: 'Tab beta stopped.', actions: [{ fn: 'box_state', act: { fn: 'box_state', args: {} }, ok: true,
-  summary: 'beta: idle', ts: now }] });
-chat.renderSysopFeed({ up: true, bus: 'connected', settings: {}, turns: [run(1), news, run(3)] });
-const el = feed.children[1];
-const shown = el.children.filter((c) => !c.hidden).map((c) => c.className);
-el.querySelector('.run-line').click();
-console.log(JSON.stringify({ rows: feed.children.filter((e) => e.dataset.gid).map((e) => e.dataset.gid), shown, reply: el.querySelector('.turn-reply').textContent,
-  detail: el.querySelector('.run-detail').hidden, steps: el.querySelectorAll('.run-detail .turn-acts li').length,
-  foot: el.querySelector('.run-detail .turn-foot').dataset.state }));
+const say = (n, reply) => run(n, { quiet: false, reply });
+const nine = [1, 2, 3, say(4, 'Tab **alpha** changed:\nbuild failed, 3 tests red.'), 5, 6, 7, 8, 9].map((x) => (typeof x === 'number' ? run(x) : x));
+chat.renderSysopFeed({ up: true, bus: 'connected', settings: {}, turns: nine });
+const single = { gids: feed.children.filter((e) => e.dataset.gid).map((e) => e.dataset.gid), line: lines()[0],
+  subs: feed.querySelectorAll('.run-sub').map((e) => e.querySelector('.run-sub-text').textContent) };
+feed.querySelector('button.run-sub').click();
+single.full = feed.querySelector('.run-sub-text').textContent;
+const many = [1, 2, 3, 4, 5].map((n) => say(n, 'news ' + n)).concat([run(6)]);
+chat.renderSysopFeed({ up: true, bus: 'connected', settings: {}, turns: many });
+const capped = { subs: feed.querySelectorAll('.run-sub-text').map((e) => e.textContent), earlier: feed.querySelector('.run-earlier').textContent };
+feed.querySelector('.run-earlier').click();
+console.log(JSON.stringify({ one: single, capped, all: feed.querySelectorAll('.run-sub-text').length, earlier: feed.querySelectorAll('.run-earlier').length }));
 """)
-        self.assertEqual(got["rows"], ["r1", "r2", "r3"])                         # news ends the schedule's row; its next run starts a new one
-        self.assertEqual(got["shown"], ["run-line", "turn-reply run-news"])       # two rows: the line and the news
-        self.assertEqual(got["reply"], "Tab beta stopped.")
-        self.assertEqual((got["detail"], got["steps"], got["foot"]), (False, 1, "done"))
+        self.assertEqual(got["one"]["gids"], ["r1"])                              # 9 runs, one with news: one row
+        self.assertRegex(got["one"]["line"], r"^TEST LOOP·runs 1–9·1 change, [^·]+·last [^·]+▸$")
+        self.assertEqual(got["one"]["subs"], ["Tab alpha changed:"])              # its first line, one line under the row
+        self.assertEqual(got["one"]["full"], "Tab alpha changed: build failed, 3 tests red.")
+        self.assertEqual(got["capped"]["subs"], ["news 3", "news 4", "news 5"])
+        self.assertEqual(got["capped"]["earlier"], "+2 earlier")
+        self.assertEqual((got["all"], got["earlier"]), (5, 0))
 
     def test_scrolled_up_the_row_you_read_stays_at_its_height_when_the_window_slides_and_runs_fold(self):
         got = run_node(self, RUNS + r"""
@@ -412,30 +418,53 @@ console.log(JSON.stringify({ before, slid, folded: at(), top: feed.scrollTop }))
         self.assertEqual((got["before"], got["slid"], got["folded"]), (0, 0, 0))
         self.assertEqual(got["top"], 40)
 
-    def test_runs_that_repeat_a_reply_fold_into_one_row_that_reads_it_and_a_different_reply_stands_alone(self):
+    def test_runs_that_repeat_a_reply_read_it_inline_and_a_different_reply_makes_them_changes(self):
         got = run_node(self, RUNS + r"""
 const pulse = (n, reply = 'pulse ok', extra = {}) => run(n, { quiet: false, reply, same_as_prev: n > 1 && reply === 'pulse ok', ...extra });
-const turns = [1, 2, 3, 4, 5].map((n) => pulse(n)).concat([pulse(6, 'beta stopped')]);
-chat.renderSysopFeed({ up: true, bus: 'connected', settings: {}, turns });
-const rows = feed.children.filter((e) => e.dataset.gid);
-rows[0].querySelector('.run-line').click();
-console.log(JSON.stringify({ gids: rows.map((e) => e.dataset.gid), line: lines()[0], news: rows[1].querySelector('.turn-reply').textContent,
-  items: rows[0].querySelectorAll('.run-list li').map((li) => li.textContent) }));
+const five = [1, 2, 3, 4, 5].map((n) => pulse(n));
+chat.renderSysopFeed({ up: true, bus: 'connected', settings: {}, turns: five });
+feed.querySelector('.run-line').click();
+const same = { line: lines()[0], subs: feed.querySelectorAll('.run-sub').length, items: feed.querySelectorAll('.run-list li').map((li) => li.textContent) };
+chat.renderSysopFeed({ up: true, bus: 'connected', settings: {}, turns: five.concat([pulse(6, 'beta stopped')]) });
+console.log(JSON.stringify({ same, gids: feed.children.filter((e) => e.dataset.gid).map((e) => e.dataset.gid), line: lines()[0],
+  subs: feed.querySelectorAll('.run-sub-text').map((e) => e.textContent) }));
 """)
-        self.assertEqual(got["gids"], ["r1", "r6"])                               # the first run is taken into the row its repeats make
-        self.assertIn("TEST LOOP·runs 1–5·pulse ok·last ", got["line"])
-        self.assertEqual(got["news"], "beta stopped")
-        self.assertEqual(len(got["items"]), 1)
-        self.assertTrue(got["items"][0].startswith("runs 1–5 ·") and got["items"][0].endswith("pulse ok"), got["items"])
+        self.assertIn("TEST LOOP·runs 1–5·pulse ok·last ", got["same"]["line"])
+        self.assertEqual(got["same"]["subs"], 0)
+        self.assertEqual(len(got["same"]["items"]), 1)
+        self.assertTrue(got["same"]["items"][0].startswith("runs 1–5 ·") and got["same"]["items"][0].endswith("pulse ok"), got["same"]["items"])
+        self.assertEqual(got["gids"], ["r1"])
+        self.assertIn("TEST LOOP·runs 1–6·2 changes, ", got["line"])
+        self.assertEqual(got["subs"], ["pulse ok", "beta stopped"])
 
-    def test_a_run_with_a_failed_step_never_folds_even_when_it_repeats_the_reply(self):
+    def test_a_failed_run_has_its_own_turn_under_its_schedules_row_and_the_row_goes_on(self):
         got = run_node(self, RUNS + r"""
 const failed = { fn: 'run', act: { fn: 'run', args: {} }, ok: false, outcome: 'failed', summary: 'error: no such tab', ts: now };
-const turns = [run(1, { quiet: false, reply: 'pulse ok' }), run(2, { quiet: false, reply: 'pulse ok', same_as_prev: true, actions: [failed] })];
+const turns = [run(1, { quiet: false, reply: 'pulse ok' }), run(2, { quiet: false, reply: 'pulse ok', same_as_prev: true, actions: [failed] }),
+  run(3, { state: 'failed', quiet: false, reply: 'The brain stopped.' }), run(4)];
 chat.renderSysopFeed({ up: true, bus: 'connected', settings: {}, turns });
-console.log(JSON.stringify({ gids: feed.children.filter((e) => e.dataset.gid).map((e) => e.dataset.gid), rows: feed.querySelectorAll('.run-group').length }));
+const rows = feed.children.filter((e) => e.dataset.gid);
+console.log(JSON.stringify({ gids: rows.map((e) => e.dataset.gid), runs: rows[0].dataset.gids, groups: feed.querySelectorAll('.run-group').length }));
 """)
-        self.assertEqual((got["gids"], got["rows"]), (["r1", "r2"], 0))
+        self.assertEqual(got["gids"], ["r1", "r2", "r3"])                         # a failed step, a failed run: turns of their own
+        self.assertEqual((got["runs"], got["groups"]), ("r1 r4", 1))              # the run after them goes on in the row above
+
+    def test_the_store_gives_the_chat_its_last_15_rows_so_a_loop_never_pushes_the_users_turns_out(self):
+        # 6 questions, each followed by 5 runs of two schedules: 6 stretches of 3 rows (the question, a row per schedule) in 11 goals
+        js = r"""
+const { chatWindow } = await import(%s);
+const items = [];
+for (let q = 1; q <= 6; q++) {
+  items.push({ id: 'u' + q, g: { source: 'web', state: 'done' } });
+  for (let n = 1; n <= 5; n++) for (const a of ['a1', 'a2']) items.push({ id: `${a}-${q}-${n}`, g: { source: 'schedule', automation: a, state: 'done' } });
+}
+const w = chatWindow(items);
+console.log(JSON.stringify({ first: w[0].id, n: w.length }));
+""" % json.dumps("file://" + STORE)
+        r = subprocess.run(["node", "--input-type=module", "-e", js], capture_output=True, text=True, timeout=30)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        got = json.loads(r.stdout)
+        self.assertEqual(got, {"first": "u2", "n": 55})                           # the last 5 stretches whole: 15 rows, 55 goals
 
     def test_a_run_line_is_worded_in_the_box_language_and_an_old_goal_is_named_never_by_its_id(self):
         got = run_node(self, RUNS + r"""
@@ -519,7 +548,7 @@ const asked = { id: 'u1', source: 'web', prompt: 'how is beta?', state: 'done', 
   actions: [{ ts: now, ok: true, fn: 'box_state', act: { fn: 'box_state', args: {} }, summary: 'ok' }], reply: 'Beta is fine.' };
 const ui = { id: 'c1', source: 'ui', ui_label: 'Merge g07', prompt: 'merge g07 into main', state: 'done', running: false, started: now,
   ended: now, actions: [], notes: [], reply: 'Merged.' };
-const news = run(2, { quiet: false, reply: 'Tab beta stopped.' });
+const news = run(2, { quiet: false, state: 'failed', reply: 'Tab beta stopped.' });
 chat.renderSysopFeed({ up: true, bus: 'connected', settings: {}, turns: [run(1), news, asked, ui] });
 const glyphs = () => feed.querySelectorAll('.disc-glyph').map((g) => {
   const btn = g.closest('[aria-expanded]');
