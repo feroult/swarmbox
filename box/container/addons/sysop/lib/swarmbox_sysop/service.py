@@ -67,6 +67,8 @@ def loud_because(done, calls):
 
 def quiet_of(goal, done, calls):
     return isinstance(done, dict) and done.get("quiet") is True and goal.source in AUTO_SOURCES and not loud_because(done, calls)
+START_GRACE = 60.0        # seconds after a start before a schedule fires: the agent tabs come back first (SWARMBOX_SYSOP_START_GRACE)
+ALIVE_EVERY = 30.0        # seconds between two writes of <state>/sysop/alive.json, the sysop's last sign of life (how long it was down)
 TRIGGER_EVERY = 3.0       # seconds between two turns of the automations' thread: the schedules that are due, a look at the tabs for the triggers
 LOST = "lost: the sysop restarted while this goal was in flight (goals in flight are not kept)"
 AUTO_FIELDS = tuple(automod.run_fields({}, "", 0))   # a timer run's data (automations.run_fields), kept when a run that never started is queued again
@@ -249,6 +251,9 @@ class Service:
         self.housekeeping = None       # a callable the main loop runs every HOUSEKEEPING seconds (the daemon's log rotation: cli.py)
         self._retried = 0.0
         self.bad_notes = set()         # the notes memory_block skipped, named once in serve.log
+        self.started_at = None          # this start of the service, and its last sign of life before it (alive.json): late runs say so
+        self.down_from = None
+        self._alive = 0.0
         self.stopped_note = ""          # the agents a restart stopped (agentwatch.py): told to the next goal that starts, once
         self.unwritten = {}            # goals whose end could not be written to their state.json (a full disk): tried again by retry_writes
         self._last_status = None
@@ -391,6 +396,9 @@ class Service:
             return 9
         try:
             ipc.remove(self.paths.stop_request)
+            self.started_at = self.clock()
+            last = ipc.read_json(self.alive_path())
+            self.down_from = last.get("at") if isinstance(last, dict) and isinstance(last.get("at"), (int, float)) else None
             self.recover()
             self.prune()
             self.reader = threading.Thread(target=self.read_goals, name="sysop-reader", daemon=True)
@@ -428,6 +436,7 @@ class Service:
                         self.cond.wait(min(5.0, 0.5 * fails))
         finally:
             self.shutdown()
+            self.alive(force=True)
             with self._slots_lock:
                 all_slots = list(self._slots.values())
             for slot in all_slots:
@@ -1317,26 +1326,53 @@ class Service:
         self.status()
         return True
 
+    def alive_path(self):
+        return os.path.join(self.paths.state, "alive.json")
+
+    def alive(self, force=False):
+        """The sysop's sign of life, every ALIVE_EVERY seconds and at its end: the next start reads it to tell how long it was down."""
+        now = self.clock()
+        if not force and now - self._alive < ALIVE_EVERY:
+            return
+        self._alive = now
+        try:
+            ipc.write_json(self.alive_path(), {"at": now})
+        except OSError as e:
+            self.log("alive: %s" % e)
+
+    def in_grace(self, now):
+        """The first seconds after a start: no schedule fires while the agent tabs come back (docs/sysop-automations-design.md 2.4)."""
+        try:
+            grace = float(os.environ.get("SWARMBOX_SYSOP_START_GRACE", START_GRACE))
+        except ValueError:
+            grace = START_GRACE
+        return self.started_at is not None and now - self.started_at < grace
+
     def run_schedules(self):
         """Fire the schedules that are due and end what is over. The record is read without the lock; it is taken (and the file written)
-        only when something is due or over, so a quiet box writes nothing."""
+        only when something is due or over, so a quiet box writes nothing. Nothing fires in the start grace; after it, a schedule that was
+        due while the sysop was down fires once, its reason "late: ...", and an `at` past its time by more than an hour is missed."""
         now = self.clock()
         try:
             look = automod.load(self.paths)
         except (OSError, ValueError):
             return
-        if not automod.due(look, now) and not automod.over(look, now):
+        grace = self.in_grace(now)
+        if (grace or not automod.due(look, now)) and not automod.over(look, now):
             return
         fired, ended, skipped = [], [], []
 
         def fn(d):
             ended.extend(automod.expire(d, now))
-            for x in automod.due(d, now):
+            for x in ([] if grace else automod.due(d, now)):
+                if automod.missed(x, now, self.started_at, self.down_from):
+                    ended.append(x)
+                    continue
                 if self.auto_busy(x["id"]):
                     automod.skip_schedule(x, now)
                     skipped.append(dict(x))
                     continue
-                ok = self.enqueue_auto(x, "")
+                ok = self.enqueue_auto(x, automod.late_reason(x, self.started_at, self.down_from) or "")
                 if ok:
                     automod.ran(x, now)
                     fired.append(dict(x))
@@ -1463,6 +1499,7 @@ class Service:
         a look at the tabs. What fires becomes a goal of the queue."""
         tabs = tabsclient.Tabs(read_timeout=5.0)
         while not self.stopping:
+            self.alive()
             try:
                 self.run_schedules()
             except Exception as e:
