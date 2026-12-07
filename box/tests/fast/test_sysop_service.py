@@ -1865,7 +1865,7 @@ class Cli(Base):
         self.e.paths.make()
         automations.update(self.e.paths, lambda d: automations.new_schedule(d, time.time(), "look at agy", every="10m"))
         p = self.run_cli("automations")
-        self.assertIn("a1 [active] every 10 min", p.stdout)
+        self.assertIn('a1 [active] "look at agy", every 10 min', p.stdout)
         self.assertEqual(self.run_cli("automation", "pause", "a1").returncode, 0)
         self.assertIn("a1 [paused]", self.run_cli("automations").stdout)
         p = self.run_cli("automation", "cancel", "a1")

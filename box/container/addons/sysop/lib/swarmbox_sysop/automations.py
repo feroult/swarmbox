@@ -208,8 +208,31 @@ def cron_period(text):
 
 
 # ---- create, change
-def describe(x):
-    """One line for a person and for the brain."""
+MAX_NAME = 40
+NAME_WORDS = 4
+_NAME_DROP = re.compile(r"[^\w\s'’.-]+")
+
+
+def default_name(prompt):
+    """The first words of the prompt (its first clause, at most NAME_WORDS words), without punctuation: what the user sees instead of "a3"."""
+    first = re.split(r"[,;:.!?\n(\[]", str(prompt or "").strip(), maxsplit=1)[0]
+    words = _NAME_DROP.sub(" ", first).split()[:NAME_WORDS]
+    return clean_name(" ".join(w.strip(".-'’") for w in words)) or "automation"
+
+
+def clean_name(name):
+    """A short name on one line: no brackets or quotes (the lines of describe() and the history quote it), at most MAX_NAME characters."""
+    s = " ".join(re.sub(r"[\x00-\x1f\x7f\[\]\"«»]+", " ", str(name or "")).split())
+    return s if len(s) <= MAX_NAME else s[:MAX_NAME - 1].rstrip() + "…"
+
+
+def name_of(x):
+    """The name of an automation; one made before names had none: the first words of its prompt."""
+    return clean_name(x.get("name")) or default_name(x.get("prompt"))
+
+
+def how(x):
+    """When it runs, in a few words: every 10 min, cron */5 * * * *, once at 14:10, when t3 becomes idle."""
     if x.get("kind") == "schedule":
         if x.get("cron"):
             how = "cron %s" % x["cron"]
@@ -220,10 +243,15 @@ def describe(x):
     else:
         how = "when %s %s" % (x.get("label") or x.get("tab"), "shows /%s/" % x.get("text") if x.get("when") == "text" else
                               "goes away" if x.get("when") == "gone" else "becomes %s" % x.get("when"))
+    return how
+
+
+def describe(x):
+    """One line for a person and for the brain."""
     runs = "%d run%s" % (x.get("runs", 0), "" if x.get("runs", 0) == 1 else "s") + (" of %d" % x["max_runs"] if x.get("max_runs") else "")
     nxt = (", next %s" % stamp(x["next"])) if x.get("kind") == "schedule" and x.get("next") and x.get("state") == "active" else ""
     end = x.get("why") if x.get("state") == "ended" else "until %s" % stamp(x.get("expires"))
-    return "%s [%s] %s, %s%s, %s: %s" % (x["id"], x.get("state"), how, runs, nxt, end, x.get("prompt", "")[:200])
+    return '%s [%s] "%s", %s, %s%s, %s: %s' % (x["id"], x.get("state"), name_of(x), how(x), runs, nxt, end, x.get("prompt", "")[:200])
 
 
 def human(seconds):
@@ -234,12 +262,12 @@ def human(seconds):
     return "%d s" % s
 
 
-def new_schedule(d, now, prompt, cron=None, every=None, at=None, expires=None, max_runs=0, goal="", source=""):
+def new_schedule(d, now, prompt, cron=None, every=None, at=None, expires=None, max_runs=0, goal="", source="", name=None):
     prompt = _prompt(prompt)
     given = [k for k, v in (("cron", cron), ("every", every), ("at", at)) if v not in (None, "")]
     if len(given) != 1:
         raise AutomationError("a schedule takes exactly one of cron, every or at")
-    x = {"kind": "schedule", "prompt": prompt}
+    x = {"kind": "schedule", "prompt": prompt, "name": clean_name(name) or default_name(prompt)}
     if cron:
         if cron_next(cron, now) is None:
             raise AutomationError("cron %r never matches" % cron)
@@ -259,11 +287,11 @@ def new_schedule(d, now, prompt, cron=None, every=None, at=None, expires=None, m
     return _add(d, now, x, expires, max_runs, goal, source)
 
 
-def new_trigger(d, now, prompt, tab, label, when, text=None, cooldown=None, expires=None, max_runs=0, goal="", source=""):
+def new_trigger(d, now, prompt, tab, label, when, text=None, cooldown=None, expires=None, max_runs=0, goal="", source="", name=None):
     prompt = _prompt(prompt)
     if when not in WHEN:
         raise AutomationError("when must be one of %s" % ", ".join(WHEN))
-    x = {"kind": "trigger", "prompt": prompt, "tab": tab, "label": label or tab, "when": when}
+    x = {"kind": "trigger", "prompt": prompt, "name": clean_name(name) or default_name(prompt), "tab": tab, "label": label or tab, "when": when}
     if when == "text":
         if not text:
             raise AutomationError("when=text needs text: a regular expression to look for on the screen")
@@ -452,7 +480,14 @@ class TriggerWatch:
 def frame(x, reason, now):
     """The text of the goal an automation starts."""
     head = "[automation %s (%s, run %d%s, until %s)%s]" % (
-        x["id"], describe(x).split("] ", 1)[1].split(", ")[0], x.get("runs", 0) + 1, " of %d" % x["max_runs"] if x.get("max_runs") else "",
+        x["id"], how(x), x.get("runs", 0) + 1, " of %d" % x["max_runs"] if x.get("max_runs") else "",
         stamp(x.get("expires")), (": " + reason) if reason else "")
     return head + "\n" + x["prompt"]
+
+
+def run_fields(x, reason, now):
+    """What the goal of a run carries as data beside its text (the frame): the Studio, the app and the history read these, never the frame."""
+    return {"automation_name": name_of(x), "automation_kind": x.get("kind") or "schedule", "run": x.get("runs", 0) + 1,
+            "run_of": int(x.get("max_runs") or 0), "every": float(x.get("every") or 0), "cron": x.get("cron") or "",
+            "at": float(x.get("at") or 0), "until": float(x.get("expires") or 0), "reason": str(reason or "")[:300]}
 

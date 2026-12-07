@@ -31,7 +31,7 @@ And one change of the conversation: a message you send while a goal runs reaches
 creates one), the CLI and the Web Studio (you pause, resume or cancel one), the service (it fires one). Each item:
 
 ```
-{"id": "a3", "kind": "schedule" | "trigger", "prompt": "...", "state": "active" | "paused" | "ended", "why": "...",
+{"id": "a3", "kind": "schedule" | "trigger", "name": "Test loop", "prompt": "...", "state": "active" | "paused" | "ended", "why": "...",
  "created": t, "goal": "the goal that created it", "source": "its source",
  "cron": "*/10 * * * *" | "every": 600 | "at": t,                       (schedule)
  "tab": "t8y", "label": "2:api", "when": "blocked" | "idle" | "working" | "done" | "text" | "gone", "text": "regex", "cooldown": 300,   (trigger)
@@ -40,8 +40,8 @@ creates one), the CLI and the Web Studio (you pause, resume or cancel one), the 
 
 ### 2.2 The tools
 
-`schedule(action=create, prompt, cron | every | at, expires, max_runs)` and `trigger(action=create, prompt, tab, when, text, cooldown, expires,
-max_runs)`; `action=list | cancel | pause | resume` with `id` for both. The names and the shape follow Claude Code's `CronCreate` (a cron line,
+`schedule(action=create, prompt, cron | every | at, expires, max_runs, name)` and `trigger(action=create, prompt, tab, when, text, cooldown, expires,
+max_runs, name)`; `action=list | cancel | pause | resume` with `id` for both. The names and the shape follow Claude Code's `CronCreate` (a cron line,
 a prompt), so a model knows how to use them.
 
 - `cron`: five fields in the box's time zone (minute hour day month weekday: `*`, lists, ranges, steps). `every`: `90s`, `10m`, `2h`, `1d`
@@ -49,6 +49,9 @@ a prompt), so a model knows how to use them.
 - `expires`: when it ends by itself; default 7 days for a schedule and 1 day for a trigger, at most 30 days. `max_runs`: 0 = until it expires.
 - A trigger fires on a change, never on a state that only goes on: `when=blocked` fires when the tab becomes blocked; `when=text` when the
   text appears on a screen that did not show it at the last look. `cooldown` (default 5 min, at least 30 s) is the least time between two runs.
+- `name`: a short name the user sees instead of the id (at most 40 characters, one line, no brackets or quotes). Without one, the first
+  words of the prompt (its first clause, at most 4 words, no punctuation). An automation made before names had none is named the same way
+  when it is read. The listing and every line about it (`describe`) quote it: `a3 [active] "Test loop", every 10 min, ...`.
 - At most 20 active automations.
 
 ### 2.3 Policy
@@ -65,7 +68,16 @@ A thread of the service, apart from the goals (a schedule is due while a goal ru
 while a trigger is active, at the tabs (`swarmbox-tabs list`, and the screen only of a tab with a text trigger). A due automation becomes a goal of the queue with
 source `schedule` or `trigger`; its text is framed: `[automation a3 (every 10 min, run 4, until 2026-12-04 10:00): ...]` then the prompt
 and, for a trigger, what changed. One goal of an automation at a time: when its last goal still waits or runs, the run is skipped (the
-Events tab says so). An automation whose time passed, whose runs are done or whose tab is gone (a trigger) ends with the reason.
+Events tab says so).
+
+The frame is for the brain. The run is also data on the goal (`state.json`, the `state` event of `running` in its events and the `goal` line
+of the audit), so nothing has to read the frame: `automation` (the id), `automation_name`, `automation_kind`, `run` (its number), `run_of`
+(`max_runs`, 0 for no limit), `every` (seconds) or `cron` or `at`, `until` (when it expires) and `reason` (what changed, a trigger). The Web
+Studio's snapshot passes them on per turn (times in ms), with `auto_head` (the frame's text) kept for goals written before these fields.
+In the conversation the next goals are given (history.py), a run is the sysop's own automation, never the user's words:
+`your schedule "Test loop" ran (run 4). Its prompt (yours): "..."`.
+
+An automation whose time passed, whose runs are done or whose tab is gone (a trigger) ends with the reason.
 
 ## 3. `notify`
 
