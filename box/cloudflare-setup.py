@@ -77,7 +77,6 @@ ACCESS_HOST_MARK = "cloudflareaccess.com"
 # Managed OAuth, so the app signs in with the Studio's e-mail code in the system browser and gets a token (no service token).
 MOBILE_PATH = "/m/*"
 MOBILE_REDIRECT = "dev.swarmbox.app:/oauth/callback"   # the app's own scheme (mobile/app/lib/core/connection/access.dart)
-MOBILE_GRANT_SESSION = "336h"     # how long the app stays signed in (its refresh token) before the e-mail code again
 MOBILE_TOKEN_LIFETIME = "15m"     # one access token
 
 # The five permissions, as the permission group ids of Cloudflare (the same in every account: GET /accounts/<id>/tokens/permission_groups),
@@ -446,7 +445,8 @@ def find_app(api, account, domain):
                  if a.get("domain") == domain), None)
 
 
-def mobile_oauth():
+def mobile_oauth(session):
+    """The app stays signed in (its refresh token) as long as a browser does in the Studio: one --session for both."""
     return {
         "enabled": True,
         "dynamic_client_registration": {
@@ -455,7 +455,7 @@ def mobile_oauth():
             "allow_any_on_loopback": True,
             "allowed_uris": [MOBILE_REDIRECT],
         },
-        "grant": {"session_duration": MOBILE_GRANT_SESSION, "access_token_lifetime": MOBILE_TOKEN_LIFETIME},
+        "grant": {"session_duration": session, "access_token_lifetime": MOBILE_TOKEN_LIFETIME},
     }
 
 
@@ -484,7 +484,7 @@ def step_mobile_app(api, account, host, name, session, idp_id, policy_id):
         "auto_redirect_to_identity": True,
         "app_launcher_visible": False,
         "policies": [{"id": policy_id, "precedence": 1}],
-        "oauth_configuration": mobile_oauth(),
+        "oauth_configuration": mobile_oauth(session),
     }
     label = "Access application for the phone app (%s, sign-in with the e-mail code)" % domain
     if existing is None:

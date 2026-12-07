@@ -357,6 +357,14 @@ class TestMobile(T):
         self.assertEqual([m for m, _ in FAKE.mutations()], ["PUT"])
         self.assertTrue(self.app(self.HOST + "/m/*")["oauth_configuration"]["enabled"])
 
+    def test_the_app_stays_signed_in_as_long_as_the_studio(self):
+        self.apply("--mobile", "--session", "72h")
+        self.assertEqual(self.app(self.HOST + "/m/*")["oauth_configuration"]["grant"]["session_duration"], "72h")
+        FAKE.log.clear()
+        code, _, err = self.apply("--session", "24h")
+        self.assertEqual(code, 0, err)
+        self.assertEqual(self.app(self.HOST + "/m/*")["oauth_configuration"]["grant"]["session_duration"], "24h")
+
     def test_the_consent_page_says_swarmbox_and_an_old_name_is_renamed(self):
         self.apply("--mobile")
         self.assertEqual(self.app(self.HOST + "/m/*")["name"], "SwarmBox")

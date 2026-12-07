@@ -1,0 +1,1 @@
+- Changed: the phone app now stays signed in as long as the Web Studio, set by `swarmbox remote setup --session`, instead of a fixed 14 days. Run `swarmbox remote setup` again to apply it to a box set up with `--mobile`.
