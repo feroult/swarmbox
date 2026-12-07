@@ -477,7 +477,7 @@ const say = (run, summary, same) => ({ run, t: now - (30 - run) * MIN, state: 'd
 const h = [1, 2, 3, 4, 5].map((n) => say(n, 'pulse ok', n > 1)).concat([say(6, 'No change: api still stalled', false), say(7, 'No change: api still stalled', true),
   say(8, 'No change: api still stalled', true)]);
 for (let n = 9; n <= 20; n++) h.push(n % 2 ? say(n, 'beta idle', false) : { run: n, t: now - (30 - n) * MIN, state: 'done', quiet: true, summary: '' });
-const a = { ...auto, id: 'a5', name: 'Pulse', history: h, last_run: h[h.length - 1] };
+const a = { ...auto, id: 'a5', name: 'Pulse', runs: 20, history: h, last_run: h[h.length - 1] };
 show(snap([a]));
 box.querySelector('.sysop-now-toggle').click();
 const items = () => box.querySelectorAll('.sysop-now-run').map((r) => [r.querySelector('.sysop-now-run-n').textContent, r.querySelector('.sysop-now-run-w').textContent]);
@@ -485,14 +485,15 @@ const first = items();
 const all = box.querySelector('.sysop-now-all');
 const label = all && all.textContent;
 all.click();
-console.log(JSON.stringify({ first, label, every: items() }));
+console.log(JSON.stringify({ first, label, every: items(), older: box.querySelectorAll('.sysop-now-older').length }));
 """)
         self.assertEqual(len(got["first"]), 5, "a cap of ranges, then Show all")
         self.assertEqual(got["label"], "Show all 20")
         self.assertEqual(got["every"][-2:], [["runs 6–8", "No change: api still stalled"], ["runs 1–5", "pulse ok"]])
         self.assertEqual(len(got["every"]), 14)
+        self.assertEqual(got["older"], 0, "every run is listed: no word of older runs")
 
-    def test_a_schedule_with_300_runs_opens_to_its_last_runs_as_ranges_each_run_once_capped_until_show_all(self):
+    def test_a_schedule_with_300_runs_opens_to_its_last_runs_as_ranges_each_run_once_capped_until_show_all_and_says_the_older_exist(self):
         """G61: the record keeps 50 of 300 runs (automations.HISTORY); the store sends the last 30 and the open row folds them into ranges,
         at most 5 before Show all, then every run from 271 to 300 exactly once, newest first"""
         d = tempfile.mkdtemp()
@@ -516,9 +517,17 @@ const word = box.querySelector('.sysop-now-row').textContent;
 box.querySelector('.sysop-now-toggle').click();
 const items = () => box.querySelectorAll('.sysop-now-run').map((r) => r.querySelector('.sysop-now-run-n').textContent);
 const first = items();
+const older = () => box.querySelector('.sysop-now-older').textContent;
+const olderEn = older();
 box.querySelector('.sysop-now-all').click();
-console.log(JSON.stringify({ word, sent: autos[0].history.length, first, every: items() }));
+const out = { word, sent: autos[0].history.length, first, every: items(), olderEn, olderAll: older() };
+I.setLocale('pt-BR');
+show(snap(autos));                                // the row stays open across a redraw
+out.olderPt = older();
+console.log(JSON.stringify(out));
 """ % (json.dumps("file://" + STORE), json.dumps(d)))
+        self.assertEqual((got["olderEn"], got["olderAll"], got["olderPt"]), ("Last 30 of 300 runs",) * 2 + ("Últimas 30 de 300 execuções",),
+                         "the 270 older runs are said under the list, Show all or not")
         self.assertEqual(got["sent"], 30)
         self.assertIn("run 300", got["word"])
         self.assertLessEqual(len(got["first"]), 5)
