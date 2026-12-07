@@ -87,6 +87,13 @@ class Conversation(unittest.TestCase):
         self.assertIn('your schedule "TEST LOOP" ran (run 3). Its prompt (yours): "look at the tabs"', text)
         self.assertIn('your trigger "a5" fired (run 1). Its prompt (yours): "check t2"', text)
 
+    def test_a_quiet_run_is_marked_quiet(self):
+        quiet = dict(goal("s1", "[automation a2 (every 1 min, run 3, until x)]\nlook", NOW - 60, summary="Nothing changed.", source="schedule"), quiet=True)
+        loud = goal("s2", "[automation a2 (every 1 min, run 4, until x)]\nlook", NOW - 30, summary="beta failed.", source="schedule")
+        text = history.conversation([quiet, loud], "now", NOW)
+        self.assertIn("(quiet) you said: Nothing changed.", text)
+        self.assertIn("    you said: beta failed.", text)
+
     def test_a_new_conversation_forgets_the_goals_before_it(self):
         gs = [goal("a", "the old subject", NOW - 600), goal("b", "the new subject", NOW - 60)]
         text = history.conversation(gs, "now", NOW, since=NOW - 300)

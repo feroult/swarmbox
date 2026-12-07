@@ -98,6 +98,13 @@ class Rules(unittest.TestCase):
         self.assertEqual([h["run"] for h in x["history"]], list(range(6, 56)))
         self.assertTrue(A.listing(x).endswith("\n  last: run 55 quiet: run 55 line"), A.listing(x))
 
+    def test_the_frame_of_a_run_carries_the_previous_run_of_its_automation(self):
+        x = A.new_schedule(self.d, self.now, "look at the tabs", every="1m")
+        self.assertNotIn("previous:", A.frame(x, "", self.now))
+        A.record_run(self.d, x["id"], {"run": 1, "t": self.now, "state": "done", "quiet": True, "summary": "alpha and beta unchanged"})
+        head = A.frame(x, "", self.now).splitlines()[0]
+        self.assertIn("previous: run 1 quiet: alpha and beta unchanged", head)
+
     def test_pause_resume_cancel_and_a_paused_schedule_resumes_in_the_future(self):
         x = A.new_schedule(self.d, self.now, "p", every="10m")
         A.set_state(self.d, x["id"], "pause", self.now)
