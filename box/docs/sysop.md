@@ -181,6 +181,13 @@ takes that agent's; any other program is read as text, with no session. Every go
 - The brain's command, when it is an addon's shim (install on first use), is resolved by the service to the real program first
   (`swarmbox-addon where`, installing the addon when needed): a shim cannot install from inside the sandbox.
 
+**How the brain talks.** Every goal, typed or started by a schedule or a trigger, begins with the line `[language of this box: …]`
+(`language.py`, from the Studio's language setting). That line decides the language of everything the sysop writes (`say`, `done`, `notify`,
+`ask`, `answer`, the prompts of its schedules and triggers, its messages to agents), whatever language you write in; only a box with no
+setting keeps the conversation's language. A schedule's prompt never names a language, so switching the box from pt-BR to en-US changes the
+next run too. A question like "how is it going?" gets a macro view of at most four short lines (done, doing, blocked, next) that names tabs
+and automations by name and offers details; `say` is kept for a step that takes a while, never for a read-only question.
+
 **Why a template and not an addon.** A brain is a command line, not code that needs to live inside SwarmBox: an addon would add an interface to maintain and a second place to decide what is allowed. With a template there is one rule: the brain gets tools, and the host policy sits in front of them whatever the brain is.
 The `claude` preset is a piece of text, so the sysop does not depend on the `claude` addon being installed through SwarmBox; it only needs a `claude` command and a login.
 

@@ -44,7 +44,8 @@ def block(env=None):
     loc = resolve(env)
     if not loc:
         return ""
-    return ("[language of this box: %s (%s). Write say, done, notify, ask, and the prompts of your schedules and triggers in it, and "
-            "the messages you type to agents too, unless you pass the user's own words verbatim. This also holds for a goal from a UI "
-            "button, whose instruction is in English. The language of commit messages, code, and docs is each repository's own "
+    return ("[language of this box: %s (%s). Write say, done, notify, ask, answer, and the prompts of your schedules and triggers in it, and "
+            "the messages you type to agents too, unless you pass the user's own words verbatim. This overrides the language the user writes "
+            "in, and holds for a goal from a UI button, whose instruction is in English. Never name a language inside a schedule or trigger "
+            "prompt: this line comes with every run. The language of commit messages, code, and docs is each repository's own "
             "convention: never ask an agent to change it.]" % (LOCALES[loc], loc))
