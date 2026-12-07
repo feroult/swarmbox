@@ -109,9 +109,15 @@ export function fitsOneLine(el) {
   return (text) => ctx.measureText(text).width <= width;
 }
 
-// A hint that does not fit is not cut ("tap · devi…"): it shows whole or not at all (.is-cut hides it and keeps its place)
+// A hint that does not fit is not cut ("Enter to se…"): it shows whole or not at all (.is-cut hides it and keeps its place). An element
+// with fitChoices (its words, longest first) shows the first of them that fits
 export function fitWhole(el) {
   if (!el) return;
   el.classList.remove('is-cut');
-  if (el.textContent && el.scrollWidth > el.clientWidth + 1) el.classList.add('is-cut');
+  const fits = () => el.scrollWidth <= el.clientWidth + 1;
+  for (const words of el.fitChoices || []) {
+    if (el.textContent !== words) el.textContent = words;
+    if (fits()) return;
+  }
+  if (el.textContent && !fits()) el.classList.add('is-cut');
 }

@@ -166,21 +166,26 @@ console.log(JSON.stringify(out));
         self.assertEqual(got["cloud"], "cloud")
         self.assertEqual(got["none"], "")
 
-    def test_the_hint_beside_speak_names_the_keys_on_a_desktop_and_is_gone_on_a_touch_screen(self):
+    def test_the_hint_beside_speak_names_the_keys_in_the_words_that_fit_and_is_gone_on_a_touch_screen(self):
         got = _run(self, r"""
 const coarse = { on: false };
 globalThis.window = globalThis;
 globalThis.matchMedia = (q) => ({ matches: q === '(pointer: coarse)' && coarse.on });
-const out = {};
-speech.syncVoiceHint(); out.pt = dom.voiceHintEl.textContent;
-i18n.setLocale('en-US'); speech.syncVoiceHint(); out.en = dom.voiceHintEl.textContent;
-coarse.on = true; speech.syncVoiceHint(); out.touch = dom.voiceHintEl.textContent;
+const h = dom.voiceHintEl;
+Object.defineProperty(h, 'scrollWidth', { get: () => Math.ceil(h.textContent.length * 6.3), configurable: true });
+const at = (w) => { h.clientWidth = w; speech.syncVoiceHint(); return h.textContent; };
+const out = { pt: [at(300), at(131)] };
+i18n.setLocale('en-US');
+out.en = [at(300), at(131), at(40)];
+coarse.on = true; out.touch = at(300);
 const words = await import('./i18n/voice.js');
 out.tap = Object.values(words.default).flatMap((l) => Object.values(l)).filter((w) => /\b(tap|toque) ·/.test(String(w)));
 console.log(JSON.stringify(out));
 """)
-        self.assertEqual(got, {"pt": "Enter envia · Shift+Enter nova linha", "en": "Enter to send · Shift+Enter new line", "touch": "",
-                               "tap": []})
+        self.assertEqual(got["pt"], ["Enter envia · Shift+Enter nova linha", "⇧↵ nova linha"])
+        self.assertEqual(got["en"], ["Enter to send · Shift+Enter new line", "Shift+Enter new line", "⇧↵ new line"])
+        self.assertEqual(got["touch"], "")
+        self.assertEqual(got["tap"], [])
 
 
 @unittest.skipUnless(shutil.which("node"), "node not on PATH")
