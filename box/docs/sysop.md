@@ -28,6 +28,7 @@ brain -> tool calls (MCP) -> host policy -> swarmbox-tabs -> herdr-core tab   th
 | `tab` | unified tab & parked-session lifecycle (`action`: `open` with `agent`/`repo`/`cwd`/`name`/`worktree`, `focus`, `rename`, `close`, or `wake` a parked session); `open`/`wake` are low risk, `close` is high risk. Only the user moves their view: `open` and `wake` open the tab in the background (the active tab stays), and `focus` is refused (`focus_refused`) unless the user typed the goal (a `schedule`, `trigger` or `cli` goal never moves the view) |
 | `worktree` | `action`: `status` (read-only), `merge` (medium), or `remove` (high) — `target` accepts either a live tab or a `pending_worktrees` id/branch/path |
 | `say` | shows a message to you in the panel; it does not count as a step |
+| `answer` | only in a schedule or trigger run: the reply to a message you wrote during the run (its goal id comes with the message), shown in your own turn; free, like `say` |
 | `done` | ends the goal with the reply: one or two sentences for an action, a few `- ` lines for a question about the box (at most 1200 characters; a longer one is sent back once to be written again) |
 | `schedule` | a goal of the sysop later, kept by the host: `cron` (five fields), `every` (`10m`, `2h`) or once `at` (`14:10`, `in 20m`); `list`, `cancel`, `pause`, `resume` (below) |
 | `trigger` | a goal of the sysop when a tab becomes blocked, idle, working or done, shows a text (a regex), or goes away; at most once per `cooldown` |
@@ -63,6 +64,10 @@ its one run (`at`), or when the tab of a trigger goes away. A trigger fires on a
 - **While a goal runs**, what you type or say in the Web Studio, the panel, the cockpit or the microphone reaches that goal with the brain's
   next tool result, so "no, the other tab" changes what it does now. A message the goal never took runs after it. Goals of `swarmbox-sysop
   goal` and of scripts wait in the queue as before.
+- **While a schedule or trigger run goes on**, a message you type is given to the run the same way, and a running `wait` ends at once for
+  it. The brain answers it with `answer`, briefly, and that answer is the reply of your own turn, not part of the run; then the run goes
+  on where it was (a merge or a check is never cut short). A message the run did not answer by its end runs as its own goal, first in the
+  queue.
 - **From a shell:** `swarmbox-sysop automations [--all] [--json]`, `swarmbox-sysop automation pause|resume|cancel ID`,
   `swarmbox-sysop answer TEXT`, `swarmbox-sysop notes [show NAME | rm NAME]`.
 

@@ -127,7 +127,7 @@ class Protocol(Rig):
 
     def test_tools_list_has_exactly_the_tools_with_schemas(self):
         tools = self.rpc("tools/list")["result"]["tools"]
-        self.assertEqual([t["name"] for t in tools], ["box_state", "read_tab", "read_agent_activity", "run", "input", "wait", "tab", "worktree", "say", "done",
+        self.assertEqual([t["name"] for t in tools], ["box_state", "read_tab", "read_agent_activity", "run", "input", "wait", "tab", "worktree", "say", "answer", "done",
                                                       "schedule", "trigger", "notify", "ask", "read_file", "note"])
         by = {t["name"]: t for t in tools}
         for t in tools:
@@ -544,6 +544,49 @@ class Wait(Rig):
         t0 = self.clock()
         self.assertIn("stopped", self.fail("wait", seconds=20))
         self.assertLess(self.clock() - t0, 3)
+
+    def test_wait_ends_early_when_the_user_writes(self):
+        self.clock.at(0.3, lambda: ipc.append_jsonl(os.path.join(self.gdir, "steer.jsonl"), {"id": "u1", "source": "web", "text": "how many tabs?"}))
+        t0 = self.clock()
+        t = self.ok("wait", seconds=20)
+        self.assertLess(self.clock() - t0, 3)
+        self.assertIn("a message of the user arrived", t)
+        self.assertIn('"how many tabs?"', t, "and the same result carries it")
+
+
+class AnswerDuringARun(Rig):
+    """A message the user wrote during a run of a schedule or a trigger (service.py steers it there) is answered on its own with `answer`."""
+
+    def setUp(self):
+        super().setUp()
+        self.build(source="schedule")
+
+    def steer(self, gid="u1", text="how many tabs?"):
+        ipc.append_jsonl(os.path.join(self.gdir, "steer.jsonl"), {"id": gid, "source": "web", "text": text})
+
+    def test_the_message_comes_with_its_goal_id_and_asks_for_an_answer(self):
+        self.steer()
+        t = self.ok("box_state")
+        self.assertIn('goal u1: "how many tabs?"', t)
+        self.assertIn("answer(goal, text)", t)
+
+    def test_answer_writes_the_reply_of_a_message_the_run_was_given(self):
+        self.steer()
+        self.ok("box_state")
+        steps = self.srv.policy.budget.steps
+        self.assertIn("answered", self.ok("answer", goal="u1", text="3 tabs are open."))
+        self.assertEqual([(x["id"], x["text"]) for x in ipc.read_jsonl(os.path.join(self.gdir, "answers.jsonl"))], [("u1", "3 tabs are open.")])
+        self.assertEqual(self.srv.policy.budget.steps, steps, "answer is free")
+        self.assertIn("already answered", self.fail("answer", goal="u1", text="again"))
+
+    def test_answer_is_refused_for_a_message_the_run_was_not_given(self):
+        self.steer()          # written, not yet given to the brain (no tool result carried it)
+        self.assertIn("no message of the user", self.fail("answer", goal="u1", text="3"))
+        self.assertFalse(os.path.exists(os.path.join(self.gdir, "answers.jsonl")))
+
+    def test_answer_is_only_for_a_timer_run(self):
+        self.build(source="web")
+        self.assertIn("only for a message", self.fail("answer", goal="u1", text="3"))
 
 
 class Countdown(Rig):
