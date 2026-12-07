@@ -22,7 +22,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "support"))
 import sysop_support as ss  # noqa: E402
 
-from swarmbox_sysop import audit, brain, cli, events, ipc, mcpserver, paths, service, tabsclient  # noqa: E402
+from swarmbox_sysop import audit, automations, brain, cli, events, ipc, mcpserver, paths, service, tabsclient  # noqa: E402
 
 DONE = [{"tool": "say", "args": {"text": "working"}}, {"tool": "done", "args": {"summary": "finished it"}}]
 # for a goal of the real fake claude (resident_claude.py waits 0.05 s before each tool call) when the test only needs a goal that ends well
@@ -187,6 +187,16 @@ def _make_inprocess_mcphost(fake_tabs):
                 pass
 
     return InProcessMcpHost
+
+
+def _peer_open(sock):
+    """True while the other end of a connection has not closed it (the goal's MCP server is still there)."""
+    try:
+        return sock.recv(1, socket.MSG_PEEK | socket.MSG_DONTWAIT) != b""
+    except BlockingIOError:
+        return True
+    except OSError:
+        return False
 
 
 class _FakeBrainProc:
@@ -374,6 +384,15 @@ class _FakeBrainProc:
                             rc = -signal.SIGTERM
                             return
                     continue
+                if ("if_goal" in st and st["if_goal"] not in stdin_text) or ("unless_goal" in st and st["unless_goal"] in stdin_text):
+                    continue
+                if "bare" in st:        # a call by a bare name: refused by the CLI itself (the fake claude's step)
+                    n += 1
+                    tid = "toolu_bare%d" % n
+                    self._emit({"type": "assistant", "message": {"content": [{"type": "tool_use", "id": tid, "name": st["bare"], "input": st.get("args", {})}]}})
+                    self._emit({"type": "user", "message": {"content": [{"type": "tool_result", "tool_use_id": tid, "is_error": True,
+                                                                         "content": "<tool_use_error>Error: No such tool available: %s</tool_use_error>" % st["bare"]}]}})
+                    continue
                 if "text" in st:
                     self._emit({"type": "assistant", "message": {"content": [{"type": "text", "text": st["text"]}]}})
                     continue
@@ -432,6 +451,7 @@ class _FakeBrainProc:
         if "--resume" in self._argv:
             session = {"session_id": self._argv[self._argv.index("--resume") + 1]}
         sock_path = None
+        kept = None
         with open(self._argv[self._argv.index("--mcp-config") + 1]) as f:
             sock_path = json.load(f)["mcpServers"]["sysop"]["args"][-1]
         interrupted = threading.Event()
@@ -521,12 +541,19 @@ class _FakeBrainProc:
                     self._stop.wait(600)
                     rc = -signal.SIGTERM
                     return
-                # the MCP server of this goal (the real CLI keeps one connection through the sysop's reconnecting proxy)
-                sock = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
-                sock.connect(sock_path)
+                # the MCP server of this goal (the real CLI keeps one connection through the sysop's reconnecting proxy): a second turn
+                # of one goal (the retry of G73) goes on on the same connection, the next goal's server gets a new one
+                if kept is not None and _peer_open(kept[0]):
+                    sock, rf, wf = kept
+                else:
+                    if kept is not None:
+                        kept[0].close()
+                    sock = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+                    sock.connect(sock_path)
+                    rf = sock.makefile("r", encoding="utf-8", errors="replace")
+                    wf = sock.makefile("w", encoding="utf-8")
+                kept = (sock, rf, wf)
                 self._sock = sock
-                rf = sock.makefile("r", encoding="utf-8", errors="replace")
-                wf = sock.makefile("w", encoding="utf-8")
                 mid = [0]
 
                 def rpc(method, params=None, notify=False):
@@ -549,7 +576,6 @@ class _FakeBrainProc:
                             "mcp_servers": [{"name": "sysop", "status": "connected"}]})
                 if mode == "quiet":
                     result(text="nothing to do")
-                    sock.close()
                     continue
                 steps = []
                 if env.get("SWARMBOX_TEST_FAKE_CLAUDE_SCRIPT"):
@@ -578,6 +604,15 @@ class _FakeBrainProc:
                         if cut:
                             break
                         continue
+                    if ("if_goal" in st and st["if_goal"] not in text) or ("unless_goal" in st and st["unless_goal"] in text):
+                        continue
+                    if "bare" in st:        # a call by a bare name: refused by the CLI itself (the fake claude's step)
+                        n += 1
+                        tid = "toolu_bare%d_%d" % (goals[0], n)
+                        self._emit({"type": "assistant", "message": {"content": [{"type": "tool_use", "id": tid, "name": st["bare"], "input": st.get("args", {})}]}})
+                        self._emit({"type": "user", "message": {"content": [{"type": "tool_result", "tool_use_id": tid, "is_error": True,
+                                                                             "content": "<tool_use_error>Error: No such tool available: %s</tool_use_error>" % st["bare"]}]}})
+                        continue
                     if "text" in st:
                         self._emit({"type": "assistant", "message": {"content": [{"type": "text", "text": st["text"]}]}})
                         continue
@@ -604,13 +639,6 @@ class _FakeBrainProc:
                     result(sub="error_during_execution", err=True, turns=n + 1)
                 else:
                     result(text="finished", turns=n + 1)
-                for f in (rf, wf):
-                    try:
-                        f.close()
-                    except OSError:
-                        pass
-                sock.close()
-                self._sock = None
             if self._stop.is_set():
                 rc = -signal.SIGTERM
         except (OSError, EOFError, ValueError):
@@ -1483,6 +1511,55 @@ class Flow(Base):
         bad = subprocess.run([sys.executable, "-m", "swarmbox_sysop", "goal", "--client-id", "bad id!", "hi"],
                              env=env, capture_output=True, text=True, timeout=10)
         self.assertEqual(bad.returncode, 2)
+
+
+class BareToolNames(Base):
+    """G73: a call the brain made by a bare name is refused by the CLI and did nothing: the goal is given once more with the full
+    names; a turn that never calls done ends incomplete, not done."""
+    NOTE = "No such tool available"
+
+    def bare_then_full(self):
+        make = {"action": "create", "every": "10m", "prompt": "look at the tabs", "about": "Looks at the tabs", "name": "Watch"}
+        self.script([{"bare": "schedule", "args": make, "unless_goal": self.NOTE}, {"bare": "done", "args": {"summary": "x"}, "unless_goal": self.NOTE},
+                     {"text": "The scheduling tool isn't available in this session.", "unless_goal": self.NOTE},
+                     {"tool": "schedule", "args": make, "if_goal": self.NOTE}, {"tool": "done", "args": {"summary": "Watch runs every 10 min"}, "if_goal": self.NOTE}])
+
+    def test_a_bare_tool_name_is_retried_once_with_the_full_names_and_ends_done(self):
+        self.bare_then_full()
+        self.start()
+        gid = self.goal("watch my tabs every 10 minutes", "web")
+        st = self.wait_state(gid)
+        self.assertEqual((st["state"], st["summary"], st["error_code"]), ("done", "Watch runs every 10 min", ""), st)
+        self.assertEqual(st["brain"]["retried"], ["schedule", "done"])
+        with open(self.logf) as f:
+            log = json.load(f)
+        self.assertEqual(log["goals"], 2, "one goal, one retry: the resident brain got a second message")
+        self.assertIn("mcp__sysop__schedule", log["stdin"])
+        self.assertEqual(len(automations.load(self.e.paths)["items"]), 1, "the refused call did nothing: one schedule, made by the retry")
+        gdir = os.path.join(self.e.paths.goals, gid)
+        self.assertTrue(os.path.exists(os.path.join(gdir, "stream.1.jsonl")), "the refused attempt's stream stays on disk")
+        audit = self.read(self.e.paths.audit)
+        self.assertEqual(audit.count('"retry"'), 1, audit)
+
+    def test_a_bare_tool_name_refused_again_is_not_retried_twice_and_ends_incomplete(self):
+        self.script([{"bare": "done", "args": {"summary": "x"}}])
+        self.start()
+        st = self.wait_state(self.goal("hello", "web"))
+        self.assertEqual((st["state"], st["error_code"]), ("failed", "incomplete"), st)
+        self.assertEqual(st["brain"]["retried"], ["done"])
+        self.assertEqual(st["brain"]["refused_tools"], ["done"])
+        with open(self.logf) as f:
+            self.assertEqual(json.load(f)["goals"], 2)
+
+    def test_a_turn_without_done_ends_incomplete_with_its_words_as_the_reply(self):
+        os.environ["SWARMBOX_TEST_FAKE_CLAUDE_MODE"] = "quiet"
+        self.start()
+        gid = self.goal("hello", "web")
+        st = self.wait_state(gid)
+        self.assertEqual((st["state"], st["error_code"], st["summary"]), ("failed", "incomplete", "nothing to do"), st)
+        self.assertNotIn("retried", st["brain"], "nothing was refused: no retry")
+        ev = [e for e in events.read(os.path.join(self.e.paths.goals, gid, "events.jsonl")) if e["type"] == "state"]
+        self.assertEqual((ev[-1]["state"], ev[-1]["error_code"]), ("failed", "incomplete"), "the live stream says it too")
 
 
 class Accept(Base):

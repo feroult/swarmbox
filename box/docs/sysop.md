@@ -226,6 +226,12 @@ takes that agent's; any other program is read as text, with no session. Every go
   model chose and typed, what waits for you, the newest `say` or free text as the live line, and the reply while it is written.
 - After a **Stop** the next goal of the session starts with the host's list of the calls that did run (a stopped CLI can record one that ran as
   refused).
+- **A turn ends with `done`.** The system prompt lists every tool by the exact name the CLI gives it (`mcp__sysop__schedule`). When the
+  brain calls one by its bare name (`schedule`), the CLI refuses it ("No such tool available") before any server sees it, so the call did
+  nothing: a resident brain then gets the goal once more, in its session, with the host's note of the full names (`brain.retried` in the
+  goal's state, the first attempt kept as `stream.1.jsonl`). A turn that still ends without an accepted `done` is **not finished**: the goal
+  ends `failed` with `error_code: incomplete`, its last words kept as the reply, and the Studio and the phone show it as a failure, never as
+  Done.
 - The brain's command, when it is an addon's shim (install on first use), is resolved by the service to the real program first
   (`swarmbox-addon where`, installing the addon when needed): a shim cannot install from inside the sandbox.
 
