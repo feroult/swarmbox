@@ -380,6 +380,25 @@ export function openCardMenu(term, anchor, cardEl = null) {
     menu.appendChild(mItem);
   }
 
+  // a stuck card's other action (its primary is "Ask sysop"): open the tab, only on this tap
+  if (cardEl && cardEl.dataset.axis === 'stuck') {
+    const oItem = document.createElement('button');
+    oItem.type = 'button';
+    oItem.className = 'card-ctx-item';
+    oItem.setAttribute('role', 'menuitem');
+    oItem.dataset.openFor = term.address;
+    oItem.innerHTML = '<span class="card-ctx-item-l"><span class="card-ctx-ico" aria-hidden="true">↗</span><span></span></span><span class="card-ctx-kbd">↵</span>';
+    setLabel(oItem, '.card-ctx-item-l > span:last-child', t('tabs.stuck_open'));
+    oItem.addEventListener('click', (e) => {
+      e.stopPropagation();
+      closeCardMenu();
+      if (typeof actions.exitSysopFocus === 'function') actions.exitSysopFocus();
+      if (state.activeId !== term.address && typeof actions.connectPty === 'function') actions.connectPty(term.address);
+      if (typeof actions.setMobileSessions === 'function' && dom.appEl && dom.appEl.dataset.mobileSessions === '1') actions.setMobileSessions(false);
+    });
+    menu.appendChild(oItem);
+  }
+
   const rItem = document.createElement('button');
   rItem.type = 'button';
   rItem.className = 'card-ctx-item';

@@ -705,8 +705,26 @@ function showSysopReplyOnMobile() {
   setMobileSysop(true);
 }
 
+// askSysop(text): the user tapped an "Ask sysop" action (a stuck card): open the sysop's chat with `text` in the composer, for the
+// user to read, change and send. Nothing is sent, and no tab is switched. A draft already there is kept, the text goes under it.
+function askSysop(text) {
+  if (isMobileLayout()) setMobileSysop(true);
+  else if (appEl.dataset.sysopOpen !== '1') setDesktopSysop(true);
+  setSysopView('chat');
+  const draft = goalInputEl.value.trim();
+  goalInputEl.value = draft && draft !== text ? `${draft}\n${text}` : text;
+  goalInputEl.dispatchEvent(new Event('input', { bubbles: true }));
+  // after the panel's own focus hand-off (a frame later), so the composer keeps it
+  requestAnimationFrame(() => {
+    if (goalInputEl.disabled) return;
+    goalInputEl.focus({ preventScroll: true });
+    goalInputEl.setSelectionRange(goalInputEl.value.length, goalInputEl.value.length);
+  });
+}
+
 // ---- Register Cross-Module Actions (strict DAG wiring) -------------------------------------
 registerActions({
+  askSysop,
   closeFileDrawer,
   closePanel,
   openPanel,

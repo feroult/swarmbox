@@ -1,0 +1,1 @@
+- Changed: in the Web Studio, a stuck agent's card shows a solid "Stuck" pill in the theme's warning color (no dashed box, no question mark) and has one action, "Ask sysop", which opens the sysop chat with a question about that tab for you to send; "Open tab" is in the card's ⋯ menu. On a phone the card keeps its folder readable instead of cutting it to "…".

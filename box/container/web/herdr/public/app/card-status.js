@@ -1,5 +1,5 @@
 // What an agent card says, on two axes (docs: ~/cards-taxonomy.md, summed up here):
-// - the agent: what it is doing now (needs you, error, stuck?, working, starting, done, idle);
+// - the agent: what it is doing now (needs you, error, stuck, working, starting, done, idle);
 // - its work: where the work of its worktree stands (uncommitted, conflict, to merge, in base), or nothing for a tab without one.
 // Each value has one glyph and one word (never colour alone), and the pair gives one next step. Pure functions and a small cache;
 // no DOM and no catalog, so tests/fast/test_card_status.py runs them under Node. tabs.js turns the keys into words (tabs.*).
@@ -24,7 +24,7 @@ export function agentTitle(agent, background = 0) {
   return { key: agent, vars: {} };
 }
 
-export const AGENT_GLYPH = { blocked: '!', error: '✕', stuck: '?', working: '⚡', starting: '…', done: '✓', idle: 'Z' };
+export const AGENT_GLYPH = { blocked: '!', error: '✕', stuck: '◷', working: '⚡', starting: '…', done: '✓', idle: 'Z' };
 export const WORK_GLYPH = { dirty: '●', conflict: '⚠', unmerged: '↑', merged: '✓', base_missing: '?' };
 
 const count = (n) => (Number.isInteger(n) && n > 0 ? n : 0);
