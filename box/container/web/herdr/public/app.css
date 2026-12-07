@@ -7000,7 +7000,7 @@ a.spop-link-btn { text-decoration: none; }
 .run-sub { position: relative; display: flex; flex-direction: column; align-items: flex-start; min-width: 0; width: 100%; padding: 2px 0;
   font-size: var(--fs-md); line-height: 1.5; --news-lines: 3; }
 .run-sub-body { max-width: 100%; color: var(--text); overflow-wrap: anywhere; display: -webkit-box; -webkit-box-orient: vertical;
-  -webkit-line-clamp: var(--news-lines); line-clamp: var(--news-lines); overflow: hidden; }
+  -webkit-line-clamp: var(--news-lines, 3); line-clamp: var(--news-lines, 3); overflow: hidden; }
 .run-sub.is-full .run-sub-body { display: block; -webkit-line-clamp: none; line-clamp: none; overflow: visible; }
 .run-sub-at { margin-left: 2px; color: var(--text-dim); font-size: var(--fs-sm); font-variant-numeric: tabular-nums; white-space: nowrap; }
 .run-sub-more { display: none; margin-left: -8px; padding: 0 8px; border: 0; border-radius: var(--r-sm); background: transparent;
