@@ -1,0 +1,21 @@
+{
+  "v": 1,
+  "seq": "e7:10530",
+  "ts": "2026-11-30T11:02:04Z",
+  "type": "goal.ended",
+  "subject": {
+    "goal_id": "g61"
+  },
+  "data": {
+    "goal_id": "g61",
+    "state": "failed",
+    "reply": "the brain exited with status 1: You've hit your usage limit|1796700000",
+    "error_code": "brain_quota",
+    "error_until": "2026-12-07T14:00:00Z"
+  },
+  "origin": {
+    "source": "sysop",
+    "device_id": null,
+    "client_id": null
+  }
+}

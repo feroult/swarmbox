@@ -132,7 +132,7 @@ Server-Sent Events, with `id: <seq>`, so `Last-Event-ID` resumes). The first fra
 | `agent.status` | `{state, progress, message, since}` | OSC 7501 status change (the same moments as `tab.events`) |
 | `sysop.state` | `{state, health, queue_len, autonomy}` | sysop snapshot change |
 | `goal.created` | Goal DTO (with `client_id`; a timer run's `automation_name`, `automation_run`, `quiet`, 1.15, and `late`, 1.16) | goal accepted on the bus |
-| `goal.started`, `goal.ended` | `{goal_id}` / `{goal_id, state, reply, quiet?, error_code?}` (`quiet` only on a timer run, 1.15; `error_code` only on a failure with a code, 1.16) | sysop goal state |
+| `goal.started`, `goal.ended` | `{goal_id}` / `{goal_id, state, reply, quiet?, error_code?, error_until?}` (`quiet` only on a timer run, 1.15; `error_code` only on a failure with a code, 1.16; `error_until` beside `brain_quota`, 1.17) | sysop goal state |
 | `goal.step` | Step DTO | `call` / `call.end` |
 | `goal.say` | `{goal_id, text}` | `say` |
 | `goal.steer` | `{goal_id, text}` | `steer` |
@@ -460,3 +460,23 @@ with no new endpoint or capability:
 - **An older app** ignores both and keeps showing `reply`.
 - Examples: `event/31-goal.ended-lost.json`, `event/32-goal.created-late-run.json`; refused:
   `event/invalid/a-done-goal-with-an-error-code.json`, `a-typed-goal-that-is-late.json`.
+
+## 4.14 1.17: every failure of the sysop has its code, and automations have names (2026-12-07)
+
+The Studio's sysop (the `sb/sysop-gold` work) words each failure once, in the box language, and names its schedules. The app
+needs the same data ([sysop-gold-gap.md](../sysop-gold-gap.md)); 1.17 adds it, with no new endpoint or capability:
+
+| Field | On | What it is |
+|---|---|---|
+| `error_code` | Goal, `goal.ended` | adds `brain_overloaded`, `brain_timeout` (out of time), `brain_exit` (the model stopped), `brain_error` (another failure of the model) and `incomplete` (the turn ended without its final reply: it did not finish) |
+| `error_until` | Goal, `goal.ended` | when the model has quota again, only beside `brain_quota` |
+| `name`, `about` | automation (`GET /sysop/automations`) | its short name, and what it does in one plain line of the box language |
+| `paused_by` | automation | who paused it: `user`, `sysop`, `phone`, or `brain` (out of quota or logged out: it resumes by itself); only on a paused one |
+| `max_runs`, `failed_runs` | automation | its run limit, and how many runs failed for a reason of the box (they do not count toward the limit) |
+| `restore` | `POST /sysop/automations/{id}` | undoes a cancel within 10 minutes (the Studio's Undo); 409 `automation_failed` after that |
+
+- **Optional and never `null`**, as the 1.15 and 1.16 fields. An older app reads an unknown `error_code` as unknown and
+  shows `reply`, and ignores the automation fields.
+- Examples: `event/33-goal.ended-quota-until.json`, `event/34-goal.ended-incomplete.json`, `automation-list/named.json`,
+  `automation-action-request/restore.json`; refused: `event/invalid/an-until-without-quota.json`,
+  `automation-list/invalid/paused-by-on-an-active-one.json`.

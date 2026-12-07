@@ -122,7 +122,7 @@
       ]
     },
     "error_code": {
-      "description": "1.16: why a failed goal failed, as a stable code the app words in its own language (reply keeps the box's sentence): lost (the sysop restarted while it was in flight), queue_full, service_stopped, disk_full, internal, brain_login (the sysop's model is not logged in), brain_quota (its model is out of quota). Present only on a failed goal whose failure has a code, never null.",
+      "description": "1.16: why a failed goal failed, as a stable code the app words in its own language (reply keeps the box's sentence): lost (the sysop restarted while it was in flight), queue_full, service_stopped, disk_full, internal, brain_login (the sysop's model is not logged in), brain_quota (its model is out of quota); 1.17 adds brain_overloaded, brain_timeout (it ran out of time), brain_exit (it stopped), brain_error (any other failure of the model) and incomplete (the turn ended without its final reply: it did not finish). Present only on a failed goal whose failure has a code, never null.",
       "enum": [
         "lost",
         "queue_full",
@@ -130,8 +130,17 @@
         "disk_full",
         "internal",
         "brain_login",
-        "brain_quota"
+        "brain_quota",
+        "brain_overloaded",
+        "brain_timeout",
+        "brain_exit",
+        "brain_error",
+        "incomplete"
       ]
+    },
+    "error_until": {
+      "description": "1.17: when the sysop's model has quota again, on a goal that failed with brain_quota when the model said when. Present only beside error_code brain_quota, never null.",
+      "$ref": "common.schema.json#/$defs/timestamp"
     },
     "quiet": {
       "description": "A timer run (1.15) that ended with nothing new: the sysop wrote one short line, not a message for the user. Present only on a goal with an automation_id, never null; false until it ends.",
@@ -183,6 +192,24 @@
               ]
             }
           ]
+        }
+      }
+    },
+    {
+      "$comment": "error_until belongs to a goal that failed for quota",
+      "if": {
+        "required": [
+          "error_until"
+        ]
+      },
+      "then": {
+        "required": [
+          "error_code"
+        ],
+        "properties": {
+          "error_code": {
+            "const": "brain_quota"
+          }
         }
       }
     },
