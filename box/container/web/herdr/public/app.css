@@ -6322,6 +6322,11 @@ a.spop-link-btn { text-decoration: none; }
   transition: background var(--dur) var(--ease), color var(--dur) var(--ease);
 }
 .sysop-tab.is-on { background: var(--surface-hover); color: var(--text); font-weight: 600; }
+@media (max-width: 860px), (pointer: coarse) {
+  .sysop-head { height: auto; min-height: 48px; }
+  .sysop-tabs { display: inline-grid; grid-auto-flow: column; grid-auto-columns: 1fr; }
+  .sysop-tab { min-height: 40px; padding: 4px 12px; justify-content: center; }
+}
 .sysop-tab:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 .sysop-tab-badge {
   min-width: 16px;
@@ -6341,24 +6346,34 @@ a.spop-link-btn { text-decoration: none; }
 }
 .sysop-ev-filters {
   display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
+  flex-wrap: nowrap;
+  gap: 4px;
   padding: 8px 12px;
   border-bottom: 1px solid var(--border);
   flex-shrink: 0;
+  /* G54: one row in any language: a narrow panel scrolls it sideways, a fade at the end says there is more */
+  overflow-x: auto;
+  scrollbar-width: none;
+  mask-image: linear-gradient(to right, #000 calc(100% - 16px), transparent);
 }
+.sysop-ev-filters::-webkit-scrollbar { display: none; }
+.sysop-ev-filters:not(.is-clipped) { mask-image: none; }
 .sysop-ev-chip {
   appearance: none;
-  padding: 4px 8px;
+  flex: 0 0 auto;
+  white-space: nowrap;
+  padding: 4px 6px;
   border-radius: var(--r-pill);
-  border: 1px solid var(--border);
+  border: none;
   background: transparent;
   color: var(--text-muted);
-  font-family: var(--mono);
+  font-family: var(--sans);
   font-size: var(--fs-sm);
   cursor: pointer;
 }
-.sysop-ev-chip.is-on { border-color: var(--border-strong); background: var(--accent-bg); color: var(--text); }
+.sysop-ev-chip:hover { color: var(--text); }
+.sysop-ev-chip:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.sysop-ev-chip.is-on { background: var(--surface-hover); color: var(--text); font-weight: 600; }
 .sysop-ev-list {
   flex: 1;
   overflow-y: auto;
@@ -6389,6 +6404,14 @@ a.spop-link-btn { text-decoration: none; }
 .sysop-ev-repos { display: inline-flex; flex-wrap: wrap; gap: 4px; margin-right: auto; }
 .sysop-events .sysop-sysev-meta { flex-wrap: wrap; }
 .sysop-events .sysop-sysev-time { margin-left: auto; }
+/* G54: an event is no card. A one-line one is its mark, its text and its time on that line; one with more lines keeps a quiet left
+   rule that groups them (its color still says a failed or a writing context) */
+.sysop-events .sysop-sysev { background: none; border-radius: 0; border-left-width: 1px; border-left-color: var(--border); padding: 4px 0 4px 12px; }
+.sysop-events .sysop-sysev.is-line { flex-direction: row; align-items: baseline; gap: 8px; border-left: none; padding: 4px 0; }
+.sysop-events .sysop-sysev.is-line .sysop-sysev-body { flex: 1; align-self: flex-start; }
+.sysop-events .sysop-sysev.is-line .sysop-sysev-meta { padding-left: 0; flex: 0 0 auto; }
+.sysop-events .sysop-sysev-ctx.is-started { border-left-color: var(--accent); }
+.sysop-events .sysop-sysev-ctx.is-failed, .sysop-events .sysop-auto-ev.is-notify-urgent { border-left-color: var(--warn); }
 
 /* ---- The Sysop panel's Now view (sysop-mission.js): one quiet list, a row per agent and per schedule, color only for status ---- */
 .sysop-now {
@@ -6467,7 +6490,9 @@ a.spop-link-btn { text-decoration: none; }
   line-height: 1.5;
   overflow-wrap: anywhere;
 }
-.sysop-now-found { color: var(--text-muted); }
+.sysop-now-found { color: var(--text-muted); font-family: var(--sans); }
+.sysop-now-part { white-space: nowrap; }
+.sysop-now-part.is-cadence { white-space: normal; }
 /* the last run is one line (two on a phone); the row opens to it whole */
 .sysop-now-last { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 1; line-clamp: 1; overflow: hidden; }
 .sysop-now-auto:has(.sysop-now-more) .sysop-now-last { display: none; }
@@ -6548,17 +6573,35 @@ a.spop-link-btn { text-decoration: none; }
   text-underline-offset: 2px;
 }
 .sysop-now-more { padding: 8px 0 0 24px; display: flex; flex-direction: column; gap: 4px; }
-.sysop-now-runs { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; }
-.sysop-now-run {
+/* G54: the runs are one grid: a label column one width for the whole list (which runs, when under it; tabular numerals), so every
+   reply starts at the same x. The reply is in the chat's face; mono is only for the numbers. On a phone the label sits above. */
+.sysop-now-runs {
+  list-style: none;
+  margin: 0;
+  padding: 0;
   display: grid;
-  grid-template-columns: max-content max-content 1fr;
-  gap: 8px;
+  grid-template-columns: max-content minmax(0, 1fr);
+  column-gap: 12px;
+  row-gap: 8px;
+}
+.sysop-now-run {
+  grid-column: 1 / -1;
+  display: grid;
+  grid-template-columns: subgrid;
+  align-items: baseline;
   font-family: var(--mono);
   font-size: var(--fs-sm);
   color: var(--text-dim);
   line-height: 1.5;
+  font-variant-numeric: tabular-nums;
 }
-.sysop-now-run-w { color: var(--text-muted); overflow-wrap: anywhere; }
+.sysop-now-run-l { display: flex; flex-direction: column; white-space: nowrap; }
+.sysop-now-run-w { font-family: var(--sans); font-size: var(--fs); color: var(--text-muted); overflow-wrap: anywhere; }
+@media (max-width: 860px) {
+  .sysop-now-runs { grid-template-columns: minmax(0, 1fr); }
+  .sysop-now-run { grid-template-columns: minmax(0, 1fr); }
+  .sysop-now-run-l { flex-direction: row; gap: 8px; }
+}
 /* an open row leads with what it does, in the user's words; the brain's prompt waits behind a dim Instructions disclosure (G50) */
 .sysop-now-about { margin: 0 0 4px; font-size: var(--fs); color: var(--text); line-height: 1.5; overflow-wrap: anywhere; }
 .sysop-now-disc { align-self: flex-start; margin-top: 8px; color: var(--text-dim); }
@@ -6849,7 +6892,7 @@ a.spop-link-btn { text-decoration: none; }
 .run-line { font-variant-numeric: tabular-nums; }
 .run-group .run-line { max-width: 100%; }
 .run-group .run-text { flex-wrap: nowrap; overflow: hidden; }
-.run-group .run-name { flex: 0 0 auto; max-width: 45%; }
+.run-group .run-name { flex: 0 0 auto; max-width: max(45%, 12ch); }
 .run-group .run-word { flex: 0 0 auto; }
 /* the reply a row of repeats reads inline gives way first: the row stays one line, the time of its last run stays in view */
 .run-group .run-said { flex: 0 1 auto; min-width: 5em; overflow: hidden; text-overflow: ellipsis; }

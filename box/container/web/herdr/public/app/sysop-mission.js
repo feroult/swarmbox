@@ -63,11 +63,6 @@ export function autoWhy(code, runs = 0) {
   return s === key ? '' : s;
 }
 
-// fmtDay(ms) -> a day in the page's language: "Dec 14", "14 de dez."
-export function fmtDay(ms) {
-  return ms ? new Date(ms).toLocaleDateString(locale(), { month: 'short', day: 'numeric' }) : '';
-}
-
 // failReason(r) -> why a run failed, in the page's language when its error_code is known (sysop.goal_err_<code>), else its own words
 function failReason(r) {
   const key = r.error_code && /^[a-z_]+$/.test(r.error_code) ? `sysop.goal_err_${r.error_code}` : '';
@@ -175,9 +170,35 @@ function endedWhy(a, events) {
   const ev = endedEvent(a, events);
   return ev ? autoWhy(ev.why_code, a.runs) : '';
 }
+// shortDay(ms) -> a day in a few letters of the page's language: "Dec 14", "14 dez." (no "de"); its spaces never break the line
+export function shortDay(ms) {
+  if (!ms) return '';
+  const parts = new Intl.DateTimeFormat(locale(), { month: 'short', day: 'numeric' }).formatToParts(new Date(ms));
+  return parts.filter((x) => x.type === 'day' || x.type === 'month').map((x) => x.value).join('\u00a0');
+}
 // ends(ms) -> when it ends: a time today, else a day
 function ends(ms) {
-  return new Date(ms).toDateString() === new Date().toDateString() ? fmtClock(ms) : fmtDay(ms);
+  return new Date(ms).toDateString() === new Date().toDateString() ? fmtClock(ms) : shortDay(ms);
+}
+// limitWord(a) -> a schedule's run limit, in place of its end date: "run 4 of 6" ("stops after 6 runs" before its first run); '' without
+// a limit (a one-time `at` has a limit of one, said by its cadence)
+export function limitWord(a) {
+  const max = Number(a.max_runs) || 0;
+  if (!max || a.at) return '';
+  const n = Number(a.runs) || 0;
+  return n ? t('sysop.now_run_of', { n, max }) : t('sysop.now_limit', { n: max });
+}
+// cadenceParts(a, events) -> the words of the line under a name, each kept whole on a line (only the cadence itself may wrap)
+function cadenceParts(a, events) {
+  if (a.state === 'ended' && !cancelledRecently(a)) {
+    // its runs, unless why it ended already counts them ("after 12 runs")
+    return [(endedEvent(a, events) || {}).why_code === 'max_runs' ? '' : t('sysop.runs_count', { n: a.runs || 0 }),
+      a.ended ? t('sysop.now_ended_at', { time: fmtClock(a.ended) }) : '', endedWhy(a, events)];
+  }
+  const limit = a.state !== 'ended' ? limitWord(a) : '';
+  return [cadence(a), a.state === 'paused' ? t('sysop.now_paused') : '',
+    a.kind === 'schedule' && a.state === 'active' && a.next ? t('sysop.now_next', { time: fmtClock(a.next) }) : '',
+    limit || (a.state !== 'ended' && a.expires ? t('sysop.now_ends', { date: ends(a.expires) }) : '')];
 }
 
 // the lines under an automation's name: when it runs · next (an ended one: its runs · when it ended · why); then its last run:
@@ -186,13 +207,14 @@ function autoMeta(a, events) {
   const last = a.history && a.history.length ? a.history[a.history.length - 1] : a.last_run;
   const when = document.createElement('span');
   when.className = 'sysop-now-sub';
-  when.textContent = (a.state === 'ended' && !cancelledRecently(a)
-    // its runs, unless why it ended already counts them ("after 12 runs")
-    ? [(endedEvent(a, events) || {}).why_code === 'max_runs' ? '' : t('sysop.runs_count', { n: a.runs || 0 }),
-      a.ended ? t('sysop.now_ended_at', { time: fmtClock(a.ended) }) : '', endedWhy(a, events)]
-    : [cadence(a), a.state === 'paused' ? t('sysop.now_paused') : '',
-      a.kind === 'schedule' && a.state === 'active' && a.next ? t('sysop.now_next', { time: fmtClock(a.next) }) : '',
-      a.state !== 'ended' && a.expires ? t('sysop.now_ends', { date: ends(a.expires) }) : '']).filter(Boolean).join(' · ');
+  // the line breaks only between its parts: "until Dec 14" never leaves "14" alone on the next line
+  cadenceParts(a, events).filter(Boolean).forEach((word, i) => {
+    if (i) when.append(' · ');
+    const part = document.createElement('span');
+    part.className = i ? 'sysop-now-part' : 'sysop-now-part is-cadence';
+    part.textContent = word;
+    when.append(part);
+  });
   const lastEl = document.createElement('span');
   lastEl.className = 'sysop-now-sub sysop-now-last';
   if (last && last.run) {
@@ -239,10 +261,18 @@ function runsLabel(runs) {
   if (runs.length === 1) return t('sysop.run_n', { n: a || '?' });
   return a && b ? t('sysop.runs_range', { a, b }) : t('sysop.runs_count', { n: runs.length });
 }
+// runsTime(runs) -> when a range ran: "05:13 AM", or one span of the clock ("05:11 – 05:12 AM": the day period once)
 function runsTime(runs) {
   const a = fmtClock(runs[0].t);
   const b = fmtClock(runs[runs.length - 1].t);
-  return runs.length === 1 || a === b ? a : `${a}–${b}`;
+  if (runs.length === 1 || a === b) return a;
+  const sameDay = (ms) => new Date(ms).toDateString() === new Date().toDateString();
+  if (sameDay(runs[0].t) && sameDay(runs[runs.length - 1].t) && runs[0].t <= runs[runs.length - 1].t) {
+    try {
+      return new Intl.DateTimeFormat(locale(), { hour: '2-digit', minute: '2-digit' }).formatRange(new Date(runs[0].t), new Date(runs[runs.length - 1].t));
+    } catch (_) { /* an old engine without formatRange */ }
+  }
+  return `${a}–${b}`;
 }
 
 // the ⋯ menu of a row: Cancel, the one action that ends something, away from the row's quiet one (G44's undo follows it)
@@ -396,16 +426,20 @@ export function renderAutomationRow(a, events = []) {
     for (const { runs, last } of shown) {
       const li = document.createElement('li');
       li.className = `sysop-now-run${last.state === 'failed' || last.state === 'lost' ? ' is-failed' : ''}${runs.length > 1 ? ' is-range' : ''}`;
+      // the label column (which runs, and when, under it) is one width for the whole list, so every reply starts at the same x
+      const label = document.createElement('span');
+      label.className = 'sysop-now-run-l';
       const n = document.createElement('span');
       n.className = 'sysop-now-run-n';
       n.textContent = runsLabel(runs);
       const when = document.createElement('span');
       when.className = 'sysop-now-run-t';
       when.textContent = runsTime(runs);
+      label.append(n, when);
       const w = document.createElement('span');
       w.className = 'sysop-now-run-w';
       w.textContent = runWord(last);
-      li.append(n, when, w);
+      li.append(label, w);
       list.appendChild(li);
     }
     if (!ranges.length) {
