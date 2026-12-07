@@ -31,6 +31,7 @@ STATE_WHEN = ("blocked", "idle", "working", "done", "stalled", "gone")
 STATES = ("active", "paused", "ended")
 HISTORY = 50              # runs kept in an automation's history (automations.json)
 HISTORY_SUMMARY = 200     # characters of a run's summary in the history
+RESTORE_FOR = 600         # seconds after a cancel in which `restore` brings an automation back as it was (the Studio's Undo)
 
 
 class AutomationError(ValueError):
@@ -386,11 +387,22 @@ def _add(d, now, x, expires, max_runs, goal, source):
     return x
 
 
+def by_code(who):
+    """Who changed an automation, as a code the Studio and the app word: user, sysop or phone."""
+    w = str(who or "").lower()
+    return "phone" if "phone" in w else "sysop" if w.startswith("the sysop") else "user"
+
+
 def set_state(d, aid, action, now, who="the user"):
     x = find(d, aid)
+    if action == "restore":
+        return restore(d, x, now)
     if x.get("state") == "ended":
         raise AutomationError("%s has ended (%s)" % (aid, x.get("why", "")))
     if action == "cancel":
+        # the record stays, with what restore() needs to bring it back as it was for RESTORE_FOR seconds (its runs and history stay too)
+        x["undo"] = {k: x[k] for k in ("state", "next", "paused_by", "why") if k in x}
+        x["cancelled_at"], x["cancelled_by"] = now, by_code(who)
         end(x, now, "cancelled by %s" % who)
     elif action == "pause":
         x["state"] = "paused"
@@ -405,7 +417,49 @@ def set_state(d, aid, action, now, who="the user"):
             if x["next"] is None:
                 end(x, now, "its time has passed")
     else:
-        raise AutomationError("action must be create, list, cancel, pause or resume")
+        raise AutomationError("action must be create, list, cancel, pause, resume or restore")
+    return x
+
+
+def restore(d, x, now):
+    """Undo a cancel within RESTORE_FOR seconds: the state it had (active or paused), its next time when still ahead (else the following
+    one), its runs and history. Refused, with the reason, when it was not cancelled, too long ago, or its time is up."""
+    if x.get("state") != "ended" or not x.get("cancelled_at"):
+        raise AutomationError("%s was not cancelled: there is nothing to restore" % x["id"])
+    if now - float(x["cancelled_at"]) > RESTORE_FOR:
+        raise AutomationError("%s was cancelled more than %d minutes ago: it can no longer be restored (create it again)" % (x["id"], RESTORE_FOR // 60))
+    if now >= (x.get("expires") or 0):
+        raise AutomationError("%s cannot be restored: its time is up" % x["id"])
+    undo = x.get("undo") if isinstance(x.get("undo"), dict) else {}
+    back = undo.get("state") if undo.get("state") in ("active", "paused") else "active"
+    if back == "active" and len(active(d)) >= MAX_ACTIVE:
+        raise AutomationError("there are already %d active automations: cancel one first" % MAX_ACTIVE)
+    nxt = undo.get("next")
+    if x.get("kind") == "schedule" and nxt and nxt <= now:
+        x["next"] = nxt
+        nxt = following(x, now)
+        if nxt is None or nxt > x.get("expires", 0):
+            raise AutomationError("%s cannot be restored: its time has passed" % x["id"])
+    for k in ("ended", "why", "paused_by", "cancelled_at", "cancelled_by", "undo"):
+        x.pop(k, None)
+    x["state"], x["restored_at"] = back, now
+    if nxt:
+        x["next"] = nxt
+    for k in ("paused_by", "why"):
+        if back == "paused" and k in undo:
+            x[k] = undo[k]
+    return x
+
+
+def change(paths, aid, action, now, who="the user"):
+    """Pause, resume, cancel or restore an automation, from the Studio, the phone, the CLI or the brain (one path for all): a cancel and a
+    restore write one system event (Events: "Cancelled Pulse · 5 runs · by you"). Returns the automation; AutomationError when refused."""
+    x = update(paths, lambda d: dict(set_state(d, aid, action, now, who=who)))
+    phase = {"cancel": "cancelled", "restore": "restored"}.get(action)
+    if phase:
+        from .autoname import append_system_event
+        append_system_event(os.path.join(paths.state, "system_events.jsonl"), "automation", clock=lambda: now, phase=phase, auto=x["id"],
+                            text=describe(x), **dict(event_fields(x), by=by_code(who)))
     return x
 
 
@@ -575,6 +629,7 @@ WHY_CODES = (
     (r"its time has passed$", "time_passed"),
     (r"cancelled by the user$", "cancelled_user"),
     (r"cancelled by the sysop\b", "cancelled_sysop"),
+    (r"cancelled by the phone$", "cancelled_phone"),
     (r"cancelled by ", "cancelled"),
     (r"brain: not logged in$", "brain_login"),
     (r"brain: out of quota$", "brain_quota"),
