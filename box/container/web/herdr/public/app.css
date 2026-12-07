@@ -6975,12 +6975,17 @@ a.spop-link-btn { text-decoration: none; }
 .run-sub-at { flex: 0 0 auto; color: var(--text-dim); font-variant-numeric: tabular-nums; }
 .run-sub-text { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .run-sub.is-full .run-sub-text { white-space: normal; overflow-wrap: anywhere; }
+/* a run that notified the user: a bell in the row's glyph column, under its clock, in the colour of news; the words keep their edge */
+.run-sub.is-notified { position: relative; }
+.run-sub-bell { position: absolute; left: -12px; top: calc(2px + 0.725em - 6px); display: inline-flex; color: var(--warn); }
+.run-sub-bell svg { width: 12px; height: 12px; }
 .run-earlier { margin-left: -8px; padding: 2px 8px; border: 0; border-radius: var(--r-sm); background: transparent; color: var(--text-dim);
   font: inherit; font-size: var(--fs-sm); cursor: pointer; }
 .run-earlier:hover { color: var(--text-muted); background: var(--surface-hover); }
 .run-earlier:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 @media (max-width: 860px), (pointer: coarse) {
   .run-sub, .run-earlier { min-height: 40px; margin-block: -4px; align-items: center; }
+  .run-sub-bell { top: calc(50% - 6px); }
 }
 .run-more { align-self: flex-start; margin-left: -8px; padding: 4px 8px; border: 0; border-radius: var(--r-sm); background: transparent;
   color: var(--text-muted); font: inherit; cursor: pointer; }
