@@ -899,7 +899,8 @@ class Automations(Base):
         self.start()
         self.assertEqual(self.state(gid)["error_code"], "lost")
         h = self.A.find(self.A.load(self.e.paths), x["id"])["history"]
-        self.assertEqual([(e["run"], e["goal"], e["state"], e["summary"]) for e in h], [(3, gid, "lost", "cut short by a restart")])
+        self.assertEqual([(e["run"], e["goal"], e["state"], e["summary"], e["error_code"]) for e in h],
+                         [(3, gid, "lost", "cut short by a restart", "lost_run")], "the Studio words the reason from its code")
 
     def test_a_schedule_whose_last_goal_still_runs_is_skipped(self):
         step, release = self.gate()

@@ -1224,7 +1224,7 @@ console.log(JSON.stringify({
         self.assertEqual(got["sheetAsk"], [["BUTTON", "Ask sysop"]])
         self.assertEqual(got["otherAsk"], 0, "only a stuck card has the action")
 
-    def test_a_stuck_row_on_the_phone_holds_the_pill_the_name_its_folder_cut_in_the_middle_and_one_action(self):
+    def test_a_stuck_row_on_the_phone_holds_the_pill_the_name_its_folder_cut_in_the_middle_and_one_action_and_no_kind_pill(self):
         got = run_studio(self, r"""
 state.terminals = state.terminals.map((t) => (t.address === 't1' ? { ...t, cwd: '~/swarmbox/box/container/web/herdr/public/app' } : t));
 state.stuck = { t1: { since_ms: Date.now() - 5 * 60000 } };
@@ -1233,10 +1233,14 @@ const sheet = rows()['sheet:t1'];
 console.log(JSON.stringify({
   place: sheet.querySelector('.ms-meta-text').textContent,
   buttons: sheet.querySelectorAll('button').map((b) => b.className).sort(),
+  tags: sheet.querySelectorAll('.ms-tag').length,
+  kind: sheet.dataset.kindLabel,
 }));
 """)
         self.assertEqual(got["place"], "~/swarmbox/…/app", "the folder, not the agent's last words")
         self.assertEqual(got["buttons"], ["ms-act-btn", "stuck-ask", "stuck-badge ms-state"], "close is in ⋯")
+        self.assertEqual(got["tags"], 0, "one pill: the agent's kind heads its ⋯ menu")
+        self.assertEqual(got["kind"], "Claude")
 
     def test_a_long_path_cut_in_the_middle_keeps_its_repository_and_its_last_folder(self):
         got = run_studio(self, r"""

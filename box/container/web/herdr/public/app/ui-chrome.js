@@ -380,6 +380,14 @@ export function openCardMenu(term, anchor, cardEl = null) {
     menu.appendChild(mItem);
   }
 
+  // a stuck row of the sessions sheet does not show its agent's kind (one pill, one action): its menu names it
+  if (!wtBranch && cardEl && cardEl.dataset.kindLabel) {
+    const head = document.createElement('div');
+    head.className = 'card-ctx-head';
+    head.textContent = cardEl.dataset.kindLabel;
+    menu.appendChild(head);
+  }
+
   // a stuck card's other action (its primary is "Ask sysop"): open the tab, only on this tap
   if (cardEl && cardEl.dataset.axis === 'stuck') {
     const oItem = document.createElement('button');
