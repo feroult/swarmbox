@@ -325,6 +325,7 @@ html.swarmbox-ready #sb-boot {
     background: var(--sheet);
   }
   .app[data-sysop-open="1"][data-sysop-focus="1"] .sysop-feed,
+  .app[data-sysop-open="1"][data-sysop-focus="1"] .sysop-now,
   .app[data-sysop-open="1"][data-sysop-focus="1"] .sysop-events {
     padding-left: max(24px, calc((100% - 780px) / 2));
     padding-right: max(24px, calc((100% - 780px) / 2));
@@ -6237,7 +6238,7 @@ a.spop-link-btn { text-decoration: none; }
   font-weight: 700;
 }
 
-/* ---- The Sysop panel: Chat | Events ---- */
+/* ---- The Sysop panel: Chat | Now | Events ---- */
 .sysop-tabs {
   display: inline-flex;
   gap: 2px;
@@ -6330,6 +6331,164 @@ a.spop-link-btn { text-decoration: none; }
 .sysop-ev-repos { display: inline-flex; flex-wrap: wrap; gap: 4px; margin-right: auto; }
 .sysop-events .sysop-sysev-meta { flex-wrap: wrap; }
 .sysop-events .sysop-sysev-time { margin-left: auto; }
+
+/* ---- The Sysop panel's Now view (sysop-mission.js): one quiet list, a row per agent and per schedule, color only for status ---- */
+.sysop-now {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 8px 12px 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+.sysop-now-group { display: flex; flex-direction: column; }
+.sysop-now-section {
+  margin: 0;
+  padding: 0 0 4px;
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  font-family: var(--mono);
+  font-size: var(--fs-sm);
+  font-weight: 500;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--text-dim);
+}
+.sysop-now-count { letter-spacing: 0; color: var(--text-dim); }
+.sysop-now-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 8px 0;
+  border-top: 1px solid var(--border);
+}
+.sysop-now-auto { flex-direction: column; align-items: stretch; gap: 0; }
+.sysop-now-head { display: flex; align-items: center; gap: 8px; }
+.sysop-now-meta { padding-left: 24px; display: flex; flex-direction: column; gap: 4px; cursor: pointer; }
+.sysop-now-toggle {
+  appearance: none;
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 0;
+  border: none;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  border-radius: var(--r-sm);
+}
+.sysop-now-toggle:focus-visible, .sysop-now-btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.sysop-now-ico, .sysop-now-glyph {
+  width: 16px;
+  flex-shrink: 0;
+  display: inline-flex;
+  justify-content: center;
+  padding-top: 2px;
+  color: var(--text-dim);
+  font-family: var(--mono);
+  font-size: var(--fs);
+  line-height: 16px;
+}
+.sysop-now-ico svg { width: 12px; height: 12px; }
+.sysop-now-toggle[aria-expanded="true"] .sysop-now-ico { color: var(--text-muted); }
+.sysop-now-text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 4px; }
+.sysop-now-line { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.sysop-now-name { font-size: var(--fs-md); font-weight: 600; color: var(--text); overflow-wrap: anywhere; }
+.sysop-now-sub {
+  font-family: var(--mono);
+  font-size: var(--fs-sm);
+  color: var(--text-dim);
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+.sysop-now-found { color: var(--text-muted); }
+/* the last run is one line (two on a phone); the row opens to it whole */
+.sysop-now-last { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 1; line-clamp: 1; overflow: hidden; }
+.sysop-now-auto:has(.sysop-now-more) .sysop-now-last { display: none; }
+@media (max-width: 860px) { .sysop-now-last { -webkit-line-clamp: 2; line-clamp: 2; } }
+.sysop-now-found.is-failed, .sysop-now-run.is-failed .sysop-now-run-w { color: var(--error); }
+.sysop-now-msg { color: var(--text-muted); }
+.sysop-now-state { font-family: var(--mono); font-size: var(--fs-sm); color: var(--text-muted); white-space: nowrap; }
+.sysop-now-line { font-size: var(--fs-md); }
+/* the agent's name is a chip that switches to its tab, as in a reply, but as quiet as a schedule's name: the color is its status's */
+.sysop-now-line .tab-ref.sysop-now-tab { min-width: 0; font-family: inherit; font-size: var(--fs-md); font-weight: 600; color: var(--text); }
+/* status: the one place with color, and never color alone (a glyph and a word go with it) */
+.sysop-now-agent.is-blocked .sysop-now-glyph, .sysop-now-agent.is-blocked .sysop-now-state { color: var(--warn); font-weight: 600; }
+.sysop-now-agent.is-stuck .sysop-now-glyph, .sysop-now-agent.is-stuck .sysop-now-state { color: var(--warn); }
+.sysop-now-agent.is-error .sysop-now-glyph, .sysop-now-agent.is-error .sysop-now-state { color: var(--error); }
+.sysop-now-agent.is-working .sysop-now-glyph { color: var(--accent); }
+.sysop-now-agent.is-done .sysop-now-glyph { color: var(--ok); }
+.sysop-now-auto.is-paused .sysop-now-name { color: var(--text-muted); }
+.sysop-now-acts { display: flex; gap: 4px; flex-shrink: 0; }
+.sysop-now-btn {
+  appearance: none;
+  border: 1px solid var(--border);
+  background: transparent;
+  color: var(--text-muted);
+  font-family: var(--mono);
+  font-size: var(--fs-sm);
+  padding: 4px 8px;
+  border-radius: var(--r-sm);
+  cursor: pointer;
+  transition: background var(--dur) var(--ease), color var(--dur) var(--ease);
+}
+.sysop-now-btn:hover { background: var(--surface-hover); color: var(--text); }
+.sysop-now-more { padding: 8px 0 0 24px; display: flex; flex-direction: column; gap: 4px; }
+.sysop-now-runs { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; }
+.sysop-now-run {
+  display: grid;
+  grid-template-columns: max-content max-content 1fr;
+  gap: 8px;
+  font-family: var(--mono);
+  font-size: var(--fs-sm);
+  color: var(--text-dim);
+  line-height: 1.5;
+}
+.sysop-now-run-w { color: var(--text-muted); overflow-wrap: anywhere; }
+.sysop-now-label {
+  padding-top: 8px;
+  font-family: var(--mono);
+  font-size: var(--fs-sm);
+  color: var(--text-dim);
+}
+.sysop-now-prompt {
+  margin: 0;
+  padding-left: 8px;
+  border-left: 2px solid var(--border);
+  font-size: var(--fs);
+  color: var(--text-muted);
+  line-height: 1.5;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.sysop-now-empty { margin: auto 0; padding: 32px 16px; text-align: center; display: flex; flex-direction: column; gap: 4px; }
+.sysop-now-empty-title { font-size: var(--fs-md); font-weight: 600; color: var(--text-muted); }
+.sysop-now-empty-sub { font-size: var(--fs-sm); color: var(--text-dim); }
+.sysop-ev-to-now {
+  appearance: none;
+  align-self: flex-start;
+  padding: 4px 0;
+  border: none;
+  background: transparent;
+  color: var(--text-muted);
+  font-family: var(--mono);
+  font-size: var(--fs-sm);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+  cursor: pointer;
+}
+.sysop-ev-to-now:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+@media (pointer: coarse), (max-width: 860px) {
+  .sysop-now-btn, .sysop-ev-to-now { min-height: 40px; padding: 8px 12px; }
+  .sysop-now-toggle { min-height: 40px; }
+}
+@media (prefers-reduced-motion: reduce) { .sysop-now-btn { transition: none; } }
 
 /* A progress line: the model is writing a context */
 .ctx-progress { height: 2px; background: color-mix(in srgb, var(--accent) 12%, transparent); overflow: hidden; border-radius: 1px; }
@@ -6519,7 +6678,6 @@ a.spop-link-btn { text-decoration: none; }
 /* Schedules and triggers in the Events tab */
 .sysop-auto-ico { color: var(--accent); }
 .sysop-auto-ev.is-notify-urgent .sysop-auto-ico, .sysop-auto-ev.is-notify-warn .sysop-auto-ico { color: var(--warn); }
-.sysop-auto.is-paused { opacity: 0.72; }
 .sysop-auto-ev.is-refused .sysop-auto-ico { color: var(--error); }
 .sysop-auto-ev.is-skipped .sysop-sysev-text, .sysop-auto-ev.is-ended .sysop-sysev-text { color: var(--text-dim); }
 .sysop-auto-ev.is-notify-urgent { border-left-color: var(--warn); }

@@ -34,6 +34,8 @@ export const SHORTCUTS = [
     match: [{ code: ['KeyS'], key: ['s'], shift: true, result: { action: 'sysop-focus' } }] },
   { id: 'sysop', group: 'sysop', label: 'settings.kbd_sysop', keys: [['Alt', 'S']],
     match: [{ code: ['KeyS'], key: ['s'], result: { action: 'sysop' } }] },
+  { id: 'sysop_now', group: 'sysop', label: 'settings.kbd_sysop_now', keys: [['Alt', 'M']],
+    match: [{ code: ['KeyM'], key: ['m'], result: { action: 'sysop-now' } }] },
   { id: 'goal', group: 'sysop', label: 'settings.kbd_goal', keys: [['Alt', 'G']],
     match: [{ code: ['KeyG'], key: ['g'], result: { action: 'goal' } }] },
   { id: 'goal_escape', group: 'sysop', label: 'tabs.kbd_goal_escape', keys: [['Esc']], match: [] },
