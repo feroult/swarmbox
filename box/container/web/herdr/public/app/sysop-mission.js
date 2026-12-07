@@ -165,10 +165,17 @@ export function cancelledRecently(a, now = Date.now()) {
 }
 let dimTimer = null;
 
-// endedWhy(a, events) -> why an ended automation ended, in words: the why_code of its last `ended` or `cancelled` event, or ''
+// endedEvent(a, events) -> the last `ended` or `cancelled` event of an automation, which says why it ended (why_code), or null
+function endedEvent(a, events) {
+  return (events || []).filter((e) => e && e.kind === 'automation' && e.auto === a.id && (e.phase === 'ended' || e.phase === 'cancelled')).pop() || null;
+}
 function endedWhy(a, events) {
-  const ev = (events || []).filter((e) => e && e.kind === 'automation' && e.auto === a.id && (e.phase === 'ended' || e.phase === 'cancelled')).pop();
+  const ev = endedEvent(a, events);
   return ev ? autoWhy(ev.why_code, a.runs) : '';
+}
+// ends(ms) -> when it ends: a time today, else a day
+function ends(ms) {
+  return new Date(ms).toDateString() === new Date().toDateString() ? fmtClock(ms) : fmtDay(ms);
 }
 
 // the lines under an automation's name: when it runs · next (an ended one: its runs · when it ended · why); then its last run:
@@ -178,10 +185,12 @@ function autoMeta(a, events) {
   const when = document.createElement('span');
   when.className = 'sysop-now-sub';
   when.textContent = (a.state === 'ended' && !cancelledRecently(a)
-    ? [t('sysop.runs_count', { n: a.runs || 0 }), a.ended ? t('sysop.now_ended_at', { time: fmtClock(a.ended) }) : '', endedWhy(a, events)]
+    // its runs, unless why it ended already counts them ("after 12 runs")
+    ? [(endedEvent(a, events) || {}).why_code === 'max_runs' ? '' : t('sysop.runs_count', { n: a.runs || 0 }),
+      a.ended ? t('sysop.now_ended_at', { time: fmtClock(a.ended) }) : '', endedWhy(a, events)]
     : [cadence(a), a.state === 'paused' ? t('sysop.now_paused') : '',
       a.kind === 'schedule' && a.state === 'active' && a.next ? t('sysop.now_next', { time: fmtClock(a.next) }) : '',
-      a.state !== 'ended' && a.expires ? t('sysop.now_ends', { date: fmtDay(a.expires) }) : '']).filter(Boolean).join(' · ');
+      a.state !== 'ended' && a.expires ? t('sysop.now_ends', { date: ends(a.expires) }) : '']).filter(Boolean).join(' · ');
   const lastEl = document.createElement('span');
   lastEl.className = 'sysop-now-sub sysop-now-last';
   if (last && last.run) {
