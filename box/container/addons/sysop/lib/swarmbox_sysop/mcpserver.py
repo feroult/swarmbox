@@ -151,7 +151,16 @@ def human_size(n):
 
 
 class ToolError(Exception):
-    """The tool failed: the text goes back to the model as an isError result."""
+    """The tool failed: the text goes back to the model as an isError result. `code` and `fields` (an AutomationError's) go with the step
+    to the Studio and the app, which word the failure in the box language from them; the English text stays the brain's."""
+
+    def __init__(self, message, code=None, fields=None):
+        super().__init__(message)
+        self.code, self.fields = code, dict(fields or {})
+
+    @classmethod
+    def automation(cls, e, message):
+        return cls(message, code=getattr(e, "code", None), fields=getattr(e, "fields", None))
 
 
 class Context:
@@ -978,7 +987,7 @@ class Server:
             try:
                 x = automod.change(self.paths, aid, action, now, who="the sysop (goal %s)" % self.ctx.goal)
             except automod.AutomationError as e:
-                raise ToolError("error: %s" % e)
+                raise ToolError.automation(e, "error: %s" % e)
             self.audit.append("automation", action=action, id=aid)
             return "ok: " + automod.describe(x)
         if action != "create":
@@ -1001,8 +1010,9 @@ class Server:
         name = automod.clean_name(args.get("name")) if isinstance(args, dict) else ""
         self.auto_refused = (kind, reason)
         try:
+            coded = {"code": e.code, "fields": e.fields} if getattr(e, "code", None) else {}      # the Events row words it from these
             append_system_event(os.path.join(self.paths.state, "system_events.jsonl"), "automation", clock=self.clock, phase="refused",
-                                of=kind, why=reason, goal=self.ctx.goal, source=self.ctx.source, **({"auto": name} if name else {}))
+                                of=kind, why=reason, goal=self.ctx.goal, source=self.ctx.source, **({"auto": name} if name else {}), **coded)
         except Exception as x:       # a record: never the reason a tool call fails
             self.log("cannot record the refused %s: %r" % (kind, x))
         self.audit.append("automation", action="refused", kind=kind, why=reason)
@@ -1023,7 +1033,7 @@ class Server:
         try:
             preview = make({"seq": 0, "items": []})          # the request is checked before anything waits for the user
         except automod.AutomationError as e:
-            raise ToolError("error: %s\nNothing was created: say so in your reply." % e)
+            raise ToolError.automation(e, "error: %s\nNothing was created: say so in your reply." % e)
         text = "create %s: %s" % (kind, automod.describe(preview).split("] ", 1)[1])
         v = policy.Verdict("medium", ["a %s runs goals of the sysop later, without you" % kind])
         if self.automated():
@@ -1036,7 +1046,7 @@ class Server:
         try:
             x = automod.update(self.paths, make)
         except automod.AutomationError as e:
-            raise ToolError("error: %s" % e)
+            raise ToolError.automation(e, "error: %s" % e)
         self.audit.append("automation", action="create", id=x["id"], kind=kind, item=x)
         return "ok, created: " + automod.describe(x)
 
@@ -1242,6 +1252,7 @@ class Server:
         self.last_verdict = None
         self.call_outcome = None
         free = name in FREE
+        coded = {}          # the code and fields of a refusal the Studio words in the box language (ToolError.code)
         try:
             if name in ("run", "input"):
                 self.audit.require("call", tool=name, args=args)      # what types is never typed without its record
@@ -1263,6 +1274,7 @@ class Server:
                 self.effects.append(effect(name, args))
         except ToolError as e:
             text, err = str(e), True
+            coded = {"code": e.code, "fields": e.fields} if e.code else {}
         except auditmod.AuditError as e:
             self.log("audit: %s" % e)
             text, err = "error: nothing was typed: %s. The disk of the box may be full: tell the user with say and call done." % e, True
@@ -1282,11 +1294,11 @@ class Server:
             text = text[:keep // 4] + note + text[len(text) - (keep - keep // 4):]
         self.audit.append("result", tool=name, is_error=err, text=text)
         outcome = "failed" if err else (self.call_outcome or "ok")      # ok | failed | timeout: what the panel marks the step with
-        self.emit("call.end", id=self.call_id, fn=name, ok=not err, outcome=outcome, summary=text[:SUMMARY_MAX])
+        self.emit("call.end", id=self.call_id, fn=name, ok=not err, outcome=outcome, summary=text[:SUMMARY_MAX], **coded)
         try:
             ipc.append_jsonl(os.path.join(self.ctx.goal_dir, "calls.jsonl"),
                              {"t": self.clock(), "tool": name, "args": self._small(args), "verdict": verdict, "is_error": err,
-                              "outcome": outcome, "summary": text[:SUMMARY_MAX]})
+                              "outcome": outcome, "summary": text[:SUMMARY_MAX], **coded})
         except OSError as e:
             self.log("cannot write calls.jsonl: %s" % e)
         return text, err

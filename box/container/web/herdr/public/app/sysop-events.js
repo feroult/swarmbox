@@ -5,7 +5,8 @@ import { state, dom, actions, isAgentId } from './state.js';
 import { ICO_BOOK_SVG, ICO_CLOCK_SVG, ICO_BOLT_SVG, ICO_BELL_SVG, ICO_PENCIL_SVG, tabDisplayName, tabAgentKind } from './icons.js';
 import { showTermToast, startInlineRename } from './ui-chrome.js';
 import { AUTOCONTEXT_STALE_MS, CTX_REASONS, fmtAgo, ctxRepoByKey, openContextViewer, openRepoContextPopover, rewriteContext } from './sysop-context.js';
-import { t, errorText, locale } from './i18n.js';
+import { t, has, errorText, locale } from './i18n.js';
+import { linkTabs } from './sysop-chat.js';
 import { renderMission, resetMission, tickTimes, cadence, autoWhy, automationAction, RESTORE_MS } from './sysop-mission.js';
 
 // A sentence of the catalog with elements in it: "Wrote the context of {repo}" -> ['Wrote the context of ', <repo>]
@@ -503,6 +504,13 @@ export function cancelUndoable(ev, now = Date.now()) {
   return Boolean(a && a.state === 'ended' && Math.abs((a.ended || 0) - (ev.ts || 0)) < 5000);
 }
 
+// refusalWords(code, fields, fallback) -> a refused schedule or trigger in the page's language, from its code (AutomationError.code: every_too_short
+// {min: 60} -> "Schedules run at most once a minute"); an unknown code, or none, leaves the fallback (the English the brain read)
+export function refusalWords(code, fields, fallback = '') {
+  const key = `sysop.refused_${code || ''}`;
+  return code && has(key) ? t(key, fields && typeof fields === 'object' ? fields : {}) : fallback;
+}
+
 export function renderAutomationEventRow(ev) {
   const row = document.createElement('div');
   const evPhase = ev.kind === 'notify' ? `notify-${ev.level || 'info'}` : (ev.kind === 'damaged_file' || ev.kind === 'interrupted') ? 'notify-warn' : ev.phase || 'fired';
@@ -517,8 +525,9 @@ export function renderAutomationEventRow(ev) {
   sub.className = 'sysop-sysev-sub';
   if (ev.kind === 'notify') {
     ico.innerHTML = ICO_BELL_SVG;
-    text.append(ev.text || t('sysop.ev_notify_fallback'));
-    sub.textContent = ev.level === 'urgent' ? t('sysop.ev_notify_urgent') : ev.level === 'warn' ? t('sysop.ev_notify_warn') : t('sysop.ev_notify');
+    // the brain's Markdown inline (code, bold, tab chips) with the chat's renderer; the level is the mark's color, and a word only when urgent
+    text.append(ev.text ? linkTabs(ev.text) : t('sysop.ev_notify_fallback'));
+    sub.textContent = ev.level === 'urgent' ? t('sysop.ev_notify_urgent') : '';
   } else if (ev.kind === 'damaged_file') {
     ico.innerHTML = ICO_BELL_SVG;
     text.append(t('sysop.ev_damaged', { file: ev.file || '?' }));
@@ -531,7 +540,7 @@ export function renderAutomationEventRow(ev) {
     const of = ev.of === 'trigger' ? 'trigger' : 'schedule';
     ico.innerHTML = of === 'trigger' ? ICO_BOLT_SVG : ICO_CLOCK_SVG;
     text.append(ev.auto ? t(`sysop.ev_auto_refused_${of}_named`, { auto: `“${ev.auto}”` }) : t(`sysop.ev_auto_refused_${of}`));
-    sub.textContent = ev.why || '';
+    sub.textContent = refusalWords(ev.code, ev.fields, ev.why || '');
   } else {
     // by name, and worded from its fields (automations.event_fields), never the English text the brain reads
     const trigger = ev.of === 'trigger' || /^a\d+ \[[a-z]+\] when /.test(String(ev.text || ''));

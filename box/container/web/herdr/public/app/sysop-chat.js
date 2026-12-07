@@ -4,7 +4,7 @@ import { state, dom, actions, applyAgentColor } from './state.js';
 import { ICO_CLOCK_SVG, ICO_BOLT_SVG, ICO_BELL_SVG, tabDisplayName, tabAgentKind, pixelIconHtml, makeMiniPixelIcon } from './icons.js';
 import { showTermToast } from './ui-chrome.js';
 import { phase, fmtAgo, fmtClock, syncContext } from './sysop-context.js';
-import { showSysopEvents, renderEvents, stoppedWords, resumeButton } from './sysop-events.js';
+import { showSysopEvents, renderEvents, stoppedWords, resumeButton, refusalWords } from './sysop-events.js';
 import { t, has, errorText } from './i18n.js';
 import { sysopPanelState } from './sysop-layout.js';
 import { loadBoxConfig } from './settings.js';
@@ -848,8 +848,9 @@ function renderQuietRuns(group) {
 }
 
 // The start of a step's result as the user reads it: without the frame markers of a screen, and for a failed step only its reason (not the
-// words that tell the brain what to do next)
+// words that tell the brain what to do next); a coded refusal (every_too_short) in the page's language, its English the fallback
 export function actResult(a) {
+  if (a && !a.ok && a.code && refusalWords(a.code, a.fields)) return refusalWords(a.code, a.fields);
   let s = String((a && a.summary) || '').replace(/\[screen of [^\]\n]*\]\n?/g, '\n').replace(/\n?\[end of screen [^\]\n]*\]/g, '');
   s = s.replace(/^\s*(error|timeout):\s*/, '');
   if (a && !a.ok) s = s.trim().split('\n')[0].split(/\.\s+(?:Nothing was|Do not|Say what|say what|Say so|say so)/)[0];

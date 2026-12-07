@@ -19,7 +19,7 @@ Events (every one also has seq, t, type):
   reply.delta    block, text                the summary of a `done` being written
   call           id, fn, args               the MCP server received the call (id = the tool-use id when the CLI passes it)
   approval       id, state, ...             waiting (mode, risk, text, tab, deadline) | approved | allowed | vetoed | denied | timed_out | stopped
-  call.end       id, fn, ok, summary        the MCP server answered
+  call.end       id, fn, ok, summary, code? the MCP server answered (code, fields: a coded refusal, e.g. every_too_short {min})
   say            text                       the authoritative text of a say
   done           summary                    the authoritative summary of done
   notify         text, level                a notification for the user (info | warn | urgent)
@@ -346,7 +346,7 @@ def _small(args):
 MCP_EVENTS = {
     "call": ("id", "fn", "args"),
     "approval": ("id", "approval_id", "state", "mode", "risk", "reasons", "text", "tab", "label", "kind", "deadline", "decided_by", "outcome"),
-    "call.end": ("id", "fn", "ok", "summary"),
+    "call.end": ("id", "fn", "ok", "summary", "code", "fields"),        # code, fields: a refusal the Studio words (ToolError.code)
     "say": ("text",),
     "done": ("summary",),
     "notify": ("text", "level"),

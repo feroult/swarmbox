@@ -192,6 +192,8 @@ class Template(unittest.TestCase):
             "a question about the box is answered, not forwarded": ("Question about box state", "never type it into an agent"),
             "a tab is named by its name": ("Name tabs ONLY by their canonical `name` in backticks", "never by id (`t3`, `@3`) or numbered label",
                                            "never the kind in place of the name", "never one from `was`", "a folder is never a tab"),
+            "an automation is named, and its counts come from this goal's tool results (G45)": (
+                "never by its id (`a1`, \"Pulse (a1)\")", "comes only from a tool result of this goal", "Never restate one from memory"),
             "the reply is concise and in the box's language": ("decides the language of every word you write",
                                                                 "the reply leads with the result and does not restate a `say`"),
             "say is only for a long wait, and done does not repeat it": ("more than about 20 s", "never right before `done`",
