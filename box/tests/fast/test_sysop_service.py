@@ -864,6 +864,24 @@ class Automations(Base):
         h = self.A.find(self.A.load(self.e.paths), x["id"])["history"]
         self.assertEqual([(e["run"], e["state"], e["quiet"], e["summary"]) for e in h], [(1, "done", True, "Nothing changed.")])
 
+    def test_a_run_that_said_something_is_not_quiet_in_the_goal_its_event_and_the_history(self):
+        q = {"tool": "done", "args": {"summary": "alpha finished.", "quiet": True}}
+        self.script([{"tool": "say", "args": {"text": "alpha finished"}}, q, q])      # quiet refused once, then insisted on
+        self.start()
+
+        def make(d):
+            x = self.A.new_schedule(d, time.time(), "report alpha", every="10m")
+            x["next"] = time.time() - 1
+            return x
+        x = self.add(make)
+        self.assertTrue(_wait_for(lambda: self.auto_goals("schedule") and self.auto_goals("schedule")[0]["state"] in TERMINAL, 10))
+        g = self.auto_goals("schedule")[0]
+        self.assertEqual((g["state"], g["quiet"]), ("done", False))
+        last = [e for e in ipc.read_jsonl(os.path.join(self.e.paths.goals, g["id"], "events.jsonl")) if e.get("type") == "state"][-1]
+        self.assertNotIn("quiet", last)
+        self.assertTrue(_wait_for(lambda: self.A.find(self.A.load(self.e.paths), x["id"]).get("history"), 10))
+        self.assertIs(self.A.find(self.A.load(self.e.paths), x["id"])["history"][0]["quiet"], False)
+
     def test_a_schedule_whose_last_goal_still_runs_is_skipped(self):
         step, release = self.gate()
         self.script([step, {"tool": "done", "args": {"summary": "ok"}}])
@@ -1024,6 +1042,16 @@ class Automations(Base):
         with open(self.logf) as f:
             self.assertIn("agy-quota", json.load(f)["stdin"])
         self.assertEqual(len([m for m in logs if "x.md" in m]), 1, logs)
+
+
+class QuietBackstop(unittest.TestCase):
+    def test_finish_finds_an_effect_in_the_calls_even_when_done_json_says_quiet(self):
+        g = service.Goal("g1", "schedule", "look", time.time)
+        done = {"summary": "Nothing changed.", "quiet": True}
+        reads = [{"tool": "read_tab", "args": {}, "is_error": False}, {"tool": "run", "args": {}, "is_error": True}]
+        self.assertTrue(service.quiet_of(g, done, reads), "a read and a refused run are no effect")
+        self.assertFalse(service.quiet_of(g, done, reads + [{"tool": "tab", "args": {"action": "open"}, "is_error": False}]))
+        self.assertEqual(service.loud_because(done, reads + [{"tool": "tab", "args": {"action": "open"}, "is_error": False}]), ["tab open"])
 
 
 class SingleInstance(Base):

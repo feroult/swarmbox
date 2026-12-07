@@ -88,6 +88,17 @@ In the conversation the next goals are given (history.py), a run is the sysop's 
 the final `state` event, the audit) and its history line says so; the Web Studio's snapshot marks the turn `quiet` so the chat can show it
 as a line instead of a reply.
 
+**Quiet is earned** (a fold the user can trust). Quiet is the exception: the source notes and the `quiet` description say a run that
+acted, or whose prompt asks for a report, is never quiet, and "when in doubt, not quiet". The brain has a reference point for "nothing
+new": the first line of a run carries the automation's previous run (`previous: run 11 quiet: alpha and beta unchanged`), and the
+conversation history marks quiet runs `(quiet)`. The host checks it twice:
+- `mcpserver.Server.call()` records each successful effect (`mcpserver.effect()`): `run`, `input`, any `tab` action, `worktree` merge and
+  remove, `schedule`/`trigger` create, cancel, pause and resume, `say`, `notify` and `ask`. Reads, `note` and `answer` are not effects.
+  `done(quiet: true)` after an effect, or with a summary of several lines or over 160 characters, is refused once with the reason; a second
+  try is taken but stored loud, with `quiet_refused: [...]` in `done.json` for diagnosis.
+- `service.finish` checks the same again from `calls.jsonl` and clears `quiet` when it finds an effect (`brain.quiet_cleared` in the goal's
+  state says why), for a brain or a server that got past the first check.
+
 **In the chat** (public/app/sysop-chat.js `renderTurn`, `foldRuns`). A run is one dim line, never a card: clock (schedule) or bolt
 (trigger) · name · `run N` · start time, worded by the page from those fields in its own language (an old goal reads its id and run number
 from `auto_head`). The line is a disclosure button (click, Enter, Space, tap; `aria-expanded`, `aria-controls`) for the prompt, and for a

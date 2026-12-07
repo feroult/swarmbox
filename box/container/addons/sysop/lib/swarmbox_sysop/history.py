@@ -68,7 +68,7 @@ def _entry(goal, now):
     elif state == "failed":
         lines.append("    the goal failed.")
     if summary:
-        lines.append("    you said: %s" % summary)
+        lines.append("    %syou said: %s" % ("(quiet) " if goal.get("quiet") is True else "", summary))
     return "\n".join(lines)
 
 
