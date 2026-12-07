@@ -71,6 +71,8 @@ export const dom = {
   sysopEventsEl: byId('sysop-events'),
   sysopTabChatEl: byId('sysop-tab-chat'),
   sysopTabEventsEl: byId('sysop-tab-events'),
+  sysopTabNowEl: byId('sysop-tab-now'),
+  sysopNowEl: byId('sysop-now'),
   sysopEventsBadgeEl: byId('sysop-events-badge'),
   btnSysopStop: byId('btn-sysop-stop'),
   btnSysopNew: byId('btn-sysop-new'),
