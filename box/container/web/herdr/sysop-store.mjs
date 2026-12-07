@@ -82,7 +82,7 @@ const OLD_CALLS = { list_tabs: ['box_state', ''], focus_tab: ['tab', 'focus'], o
 // one line, no control characters, at most n characters: what a page may show of an argument
 const oneLine = (v, n) => String(v == null ? '' : v).replace(/[\u0000-\u001f\u007f-\u009f\s]+/g, ' ').trim().slice(0, n);
 const ACT_ARGS = { action: 16, tab: 24, section: 16, name: 24, agent: 24, repo: 24, title: 48, pin_id: 24, target: 24, command: 180, text: 120,
-  until: 40, path: 120, when: 16, id: 24, level: 12 };
+  until: 40, path: 120, when: 16, id: 24, level: 12, seconds: 8 };
 
 // What a call does, for a page to word in its own language (the panel's sysop.act_* keys): the call's name, and its arguments bounded to one
 // line each (the English labels below show no more of them). Sent beside `label`, which the mobile DTO and older pages read.
@@ -305,9 +305,13 @@ function buildGoalTurn(gdir, gid, goal, isCurrent) {
     if (c && c[FN_KEY] !== 'done' && c[FN_KEY] !== 'say') {
       lastCall = c;
       const args = c.args && typeof c.args === 'object' ? c.args : {};
+      const ok = c.ok !== false && c.is_error !== true;
       actions.push({
         ts: (c.t || 0) * 1000,
-        ok: c.ok !== false && c.is_error !== true,
+        ok,
+        // ok | failed | timeout, and the start of the result: the panel opens a step to it (a failed one by itself)
+        outcome: c.outcome === 'timeout' || c.outcome === 'failed' || c.outcome === 'ok' ? c.outcome : (ok ? 'ok' : 'failed'),
+        summary: typeof c.summary === 'string' ? c.summary.slice(0, 200) : '',
         fn: String(c[FN_KEY] || ''),
         tab: typeof args.tab === 'string' ? args.tab.slice(0, 40) : '',
         label: formatCallStep(c),
@@ -694,6 +698,7 @@ export function systemEventRow(ev) {
     level: String(ev.level || ''),
     auto: String(ev.auto || ''),
     why: String(ev.why || ''),
+    of: ev.of === 'trigger' || ev.of === 'schedule' ? ev.of : '',      // a refused create: of a schedule or a trigger
     // damaged_file: a sysop record found damaged at start, set aside (swarmbox_sysop/ipc.py read_record)
     file: String(ev.file || ''),
     kept: String(ev.kept || ''),

@@ -546,7 +546,12 @@ class Wait(Rig):
 
     def test_wait_until_that_never_comes(self):
         t = self.ok("wait", seconds=0.3, until="never")
-        self.assertIn("did not appear", t)
+        self.assertTrue(t.startswith("timeout: the text did not appear in 0.3 s"), t)
+        calls = ipc.read_jsonl(os.path.join(self.gdir, "calls.jsonl"))
+        self.assertEqual([c["outcome"] for c in calls], ["timeout"], "the call worked, but it is not a success either")
+        self.ok("wait", seconds=0.1)
+        self.fail("wait", seconds=-1)
+        self.assertEqual([c["outcome"] for c in ipc.read_jsonl(os.path.join(self.gdir, "calls.jsonl"))], ["timeout", "ok", "failed"])
 
     def test_wait_limits(self):
         for bad in (-1, 31, 1e9):

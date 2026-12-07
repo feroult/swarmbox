@@ -143,10 +143,19 @@ ev('action.args', { block: 'tB', fn: 'run', args: { tab: 't1', command: 'make' }
 ev('call', { id: 'tB', fn: 'run', args: {}, label: 'run: make', live: 'run → t1' });
 ev('approval', { id: 'tB', state: 'waiting' });
 assert.equal(L.parts(g).line, 'Waiting for you · run → t1');
-assert.deepEqual(L.parts(g).acts, [{ ok: true, state: 'waiting', label: 'run: make', fn: 'run' }]);
+assert.deepEqual(L.parts(g).acts, [{ ok: true, state: 'waiting', label: 'run: make', fn: 'run', outcome: '', summary: '', act: null }]);
 ev('approval', { id: 'tB', state: 'denied' });
-ev('call.end', { id: 'tB', fn: 'run', ok: false });
-assert.deepEqual(L.parts(g).acts.map((a) => [a.ok, a.state]), [[false, 'refused']], 'a refused action stays refused');
+ev('call.end', { id: 'tB', fn: 'run', ok: false, outcome: 'failed', summary: 'error: refused by the user. Nothing was typed.' });
+assert.deepEqual(L.parts(g).acts.map((a) => [a.ok, a.state, a.outcome, a.summary]), [[false, 'refused', 'failed', 'error: refused by the user. Nothing was typed.']],
+  'a refused action stays refused, and keeps why');
+ev('call', { id: 'tW', fn: 'wait', act: { fn: 'wait', args: { until: 'NEVER', seconds: 5 } } });
+ev('call.end', { id: 'tW', fn: 'wait', ok: true, outcome: 'timeout', summary: 'timeout: the text did not appear in 5 s. ' + 's'.repeat(400) });
+const w = L.parts(g).acts[1];
+assert.deepEqual([w.ok, w.state, w.outcome, w.summary.length, w.act.args.seconds], [true, 'timeout', 'timeout', 200, 5],
+  'a wait that timed out is neither ok nor failed, its result cut as calls.jsonl keeps it (it never rewrites when the goal ends)');
+ev('call', { id: 'tO', fn: 'box_state' });
+ev('call.end', { id: 'tO', fn: 'box_state', ok: false });
+assert.equal(L.parts(g).acts[2].outcome, 'failed', 'an older server sends only ok');
 assert.equal(L.line(g, 'run → t1'), 'Thinking…', 'after a call ended, the model is at work: not the old label of the snapshot');
 ev('action.start', { block: 'tC', fn: 'done' });
 ev('reply.delta', { block: 'tC', text: 'x'.repeat(1000) });
