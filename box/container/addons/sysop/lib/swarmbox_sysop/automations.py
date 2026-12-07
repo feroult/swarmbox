@@ -19,6 +19,7 @@ import time
 from . import ipc
 
 MIN_EVERY = 60
+LATE_SLACK = 10           # seconds past its time a run may fire and keep its grid (G77): the service looks every 3 s (TRIGGER_EVERY)
 MIN_COOLDOWN = 30
 DEFAULT_COOLDOWN = 300
 MAX_ACTIVE = 20
@@ -588,7 +589,7 @@ def ran(x, now):
     x["runs"] = x.get("runs", 0) + 1
     x["last"] = now
     if x.get("kind") == "schedule":
-        nxt = following(x, now)
+        nxt = spaced(x, following(x, now), now)
         x["next"] = nxt
         if nxt is None:
             end(x, now, "done: it ran once" if x.get("at") else "no next time")
@@ -613,6 +614,20 @@ def span(seconds):
     if s < 2 * DAY:
         return "%d h" % round(s / 3600)
     return "%d d" % round(s / DAY)
+
+
+def spaced(x, nxt, now):
+    """The next time after a run that fired at `now` (G77). A run held back (the start grace, a restart, a busy queue) fires late, and the
+    schedule's own grid would then put the next run seconds after it: two runs for one. An `every` schedule that fired more than LATE_SLACK
+    after its time starts its grid again from this run; a cron line skips a time less than half its period away."""
+    if nxt is None:
+        return None
+    if x.get("every"):
+        due = x.get("next") or now
+        return now + x["every"] if now - due > min(LATE_SLACK, x["every"] / 2) else nxt
+    if x.get("cron") and nxt - now < cron_period(x["cron"]) / 2:
+        return cron_next(x["cron"], nxt)
+    return nxt
 
 
 def late_reason(x, started, down_from):

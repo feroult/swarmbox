@@ -147,6 +147,13 @@ class Template(unittest.TestCase):
         for must in ('"execução"', '"agendamento"', '"gatilho"', 'never "run", "runs", "schedule" or "trigger"', "`about` tells the user"):
             self.assertIn(must, p)
 
+    def test_the_prompt_says_dates_only_in_the_tool_results_words_and_never_the_sysop_s_machinery(self):
+        """G76: a reply said "until 2026-12-14 09:21", and a resent goal was explained with "já que o reinício foi às 09:27"."""
+        p = " ".join(brain.system_prompt("web", 20, 300).split())
+        for must in ("only with the `until_text`, `next_text` and `at_text` strings of a tool result: their dates and times exactly as written", "Never write a raw stamp",
+                     "Never mention your own machinery to the user unless they ask", "no restart of the sysop", "no goals, no tools, no ids"):
+            self.assertIn(must, p)
+
     def test_quiet_is_the_exception_in_the_notes_of_timer_runs_and_in_done(self):
         for src in ("schedule", "trigger"):
             for must in ("Quiet is the exception", "When in doubt, not quiet", "asks you to report", "refuses quiet for a run that acted"):
@@ -156,6 +163,19 @@ class Template(unittest.TestCase):
         pth = paths.Paths(e.env).make()
         srv = mcpserver.Server(mcpserver.Context({"goal": "g1", "source": "schedule", "goal_dir": pth.goal_dir("g1"), "audit": pth.audit}), tabs=object())
         self.assertIn("refuses quiet when the run acted", srv.tools["done"][2]["quiet"][1])
+
+    def test_the_prompt_lists_every_tool_by_the_full_name_the_cli_gives_it(self):
+        """G73: the brain called `schedule` and `done` bare, and the CLI refused both ("No such tool available")"""
+        e = ss.Env()
+        self.addCleanup(e.cleanup)
+        pth = paths.Paths(e.env).make()
+        srv = mcpserver.Server(mcpserver.Context({"goal": "g1", "source": "web", "goal_dir": pth.goal_dir("g1"), "audit": pth.audit}), tabs=object())
+        self.assertEqual(sorted(brain.SYSOP_TOOLS), sorted(srv.tools), "the list is the server's tools")
+        p = " ".join(brain.system_prompt(None, 20, 300).split())
+        listed = re.search(r"Your tools, by the exact names you call them: ([^.]+)\.", p).group(1)
+        self.assertEqual(listed.split(", "), ["`mcp__sysop__%s`" % t for t in brain.SYSOP_TOOLS])
+        self.assertIn("never `schedule`", p)
+        self.assertIn("Reply with `done`, always", p)
 
     def test_ui_source_note_and_system_prompt_preserve_conversation_language(self):
         self.assertIn("ui", brain.SOURCE_NOTES)
@@ -426,15 +446,20 @@ class RunBrain(unittest.TestCase):
         self.assertEqual(r.outcome, "failed")
         self.assertIn("without calling done", r.error)
 
-    def test_a_brain_that_ends_without_done_is_done_with_a_note(self):
+    def test_a_brain_that_ends_without_done_is_incomplete_and_keeps_its_words(self):
         r = self.go(mode="quiet")
-        self.assertEqual(r.outcome, "done")
-        self.assertIn("without calling done", r.note)
+        self.assertEqual((r.outcome, brain.error_fields(r.error)["code"]), ("failed", "incomplete"))
         self.assertEqual(r.summary, "nothing to do")
+
+    def test_a_bare_sysop_tool_name_is_kept_as_refused_and_the_turn_is_incomplete(self):
+        self.script([{"bare": "schedule", "args": {"action": "list"}}, {"bare": "Bash", "args": {}}, {"text": "The scheduling tool isn't available."}])
+        r = self.go()
+        self.assertEqual((r.outcome, brain.error_fields(r.error)["code"], r.refused), ("failed", "incomplete", ["schedule"]), r.error)
+        self.assertEqual(r.summary, "The scheduling tool isn't available.")
 
     def test_garbage_on_stdout_does_not_break_the_runner(self):
         r = self.go(mode="badjson")
-        self.assertEqual(r.outcome, "done")
+        self.assertEqual(brain.error_fields(r.error)["code"], "incomplete", "the run ends as a turn without done, not as a crash")
 
     def test_a_program_that_cannot_start(self):
         d = os.path.join(self.e.dir, "bin2")

@@ -152,6 +152,8 @@ out['the approval expired'] = diffSnapshots(pendingBox, (() => { const s = copy(
         ended: now - 4000, reply: 'Nothing new.', error_code: 'internal', actions: [], notes: [], approvals: [] },
       { id: 'g73', source: 'schedule', prompt: 'look', automation: 'a2', run: 6, state: 'failed', started: now - 3000,
         ended: now - 2000, reply: 'not logged in', error_code: 'brain_paused_quota', actions: [], notes: [], approvals: [] },
+      { id: 'g74', source: 'web', prompt: 'watch beta', state: 'failed', started: now - 1500, ended: now - 1000,
+        reply: 'I could not set it up.', error_code: 'incomplete', actions: [], notes: [], approvals: [] },
     ] },
   });
   const running = mobileSnapshot(studio('running'), { seq: 'e1:1', now, env: {} });
@@ -336,6 +338,9 @@ class MobileJournalTests(unittest.TestCase):
         self.assertTrue(goals["g72"]["late"])
         self.assertNotIn("error_code", goals["g72"], "a done goal has no error code")
         self.assertEqual(goals["g73"]["error_code"], "brain_quota", "the brain breaker's code, as the contract names it")
+        g74 = goals["g74"]
+        self.assertEqual((g74["state"], g74["reply"], g74.get("error_code")), ("failed", "I could not set it up.", None),
+                         "a turn that did not finish (G73) is failed on the phone, its words kept; the contract has no code for it yet")
 
     def test_a_held_action_s_end_as_the_snapshots_tell_it(self):
         state = lambda case: [e["data"]["state"] for e in self.out[case] if e["type"] == "approval.resolved"]  # noqa: E731

@@ -10,7 +10,9 @@ SWARMBOX_TEST_FAKE_CLAUDE_OUT     file that receives one JSON line per tool resu
 SWARMBOX_TEST_FAKE_CLAUDE_SCRIPT  JSON file: a list of steps {"tool": name, "args": {...}} | {"sleep": seconds} | {"touch": path} |
                                   {"waitfile": path} (wait until the file exists, up to 60 s: a goal held running until the test lets it go) |
                                   {"write": path} (try to create the file; the outcome goes to the OUT file as {"write", "ok", "error"}: the sandbox) |
-                                  {"text": words} (free text, as partial messages)
+                                  {"text": words} (free text, as partial messages) |
+                                  {"bare": name, "args": {...}} (a tool called by its bare name: refused as the CLI does, "No such tool available")
+                                  A step with "if_goal": text runs only when the goal holds the text, one with "unless_goal" only when it does not.
 Like the real CLI with --include-partial-messages, every tool call is also streamed as partial messages (content_block_start, input_json_delta
 in two chunks, content_block_stop) before the complete assistant message, and the call carries `_meta.claudecode/toolUseId` = the block id.
 SWARMBOX_TEST_FAKE_CLAUDE_SESSION the session id to report (init and result events); none when unset
@@ -122,6 +124,18 @@ steps = json.load(open(os.environ["SWARMBOX_TEST_FAKE_CLAUDE_SCRIPT"])) if os.en
 out = os.environ.get("SWARMBOX_TEST_FAKE_CLAUDE_OUT")
 n = 0
 for st in steps:
+    if ("if_goal" in st and st["if_goal"] not in stdin) or ("unless_goal" in st and st["unless_goal"] in stdin):
+        continue
+    if "bare" in st:        # a sysop tool called by its bare name: the real CLI refuses it itself, the server never sees it
+        n += 1
+        tid = "toolu_bare%d" % n
+        emit({"type": "stream_event", "event": {"type": "message_start", "message": {}}})
+        emit({"type": "stream_event", "event": {"type": "content_block_start", "index": 0, "content_block": {"type": "tool_use", "id": tid, "name": st["bare"], "input": {}}}})
+        emit({"type": "stream_event", "event": {"type": "content_block_stop", "index": 0}})
+        emit({"type": "assistant", "message": {"content": [{"type": "tool_use", "id": tid, "name": st["bare"], "input": st.get("args", {})}]}})
+        emit({"type": "user", "message": {"content": [{"type": "tool_result", "tool_use_id": tid, "is_error": True,
+              "content": "<tool_use_error>Error: No such tool available: %s</tool_use_error>" % st["bare"]}]}})
+        continue
     if "sleep" in st:
         time.sleep(st["sleep"])
         continue
