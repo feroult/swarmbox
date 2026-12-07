@@ -1103,8 +1103,9 @@ const runSaid = (turn) => String(turn.reply || '').split('\n').map(unmark)
 const runWords = (turn) => String(turn.reply || '').split('\n').map(unmark)
   .filter(Boolean).join(' ');
 
-// what a run with news said under its row, all of it as one paragraph: its reply, else what it told the user with notify
-const newsWords = (turn) => runWords(turn) || runWords({ reply: notifyText(turn) });
+// what a run with news said under its row, all of it as one paragraph: the sentence it sent the user with notify (G71: the news itself,
+// not the reply's account of it, "I sent you a notification"), else its reply
+const newsWords = (turn) => runWords({ reply: notifyText(turn) }) || runWords(turn);
 
 // what a run says in a row's list: its words; a run the brain ended quiet "no change"; one that ended with no words "done"
 const runSum = (turn) => (turn.quiet ? '' : runSaid(turn)) || t(turn.quiet ? 'sysop.runs_no_change' : 'sysop.runs_done');
@@ -1127,12 +1128,13 @@ function rowSummary(done) {
 }
 
 // A run with news under its row's line (G71): its whole sentence at the chat's reading size, wrapping, its time last and dim as every run
-// line has it. Past 3 lines it is clamped with "more", which shows the rest ("less" clamps it again). Whether it is clamped is measured
+// line has it. Past 3 lines (4 on a panel narrower than 420 px, where 3 would cut a 140-character sentence) it is clamped with "more",
+// which shows the rest ("less" clamps it again). Whether it is clamped is measured
 // (a ResizeObserver, so a narrower panel measures again) and kept by run, so a redraw draws the same class and morph keeps the node.
 const clampedNews = new Set();
 let newsSizer = null;
 function measureNews(sub) {
-  const words = sub.querySelector('.run-sub-text');
+  const words = sub.querySelector('.run-sub-body');
   if (!words || sub.classList.contains('is-full')) return;
   const over = words.scrollHeight > words.clientHeight + 1;
   const key = `news-${sub.dataset.gid}`;
@@ -1142,9 +1144,15 @@ function measureNews(sub) {
 }
 function watchNews(sub) {
   if (typeof ResizeObserver !== 'function') return;
-  if (!newsSizer) newsSizer = new ResizeObserver((seen) => { for (const e of seen) { const sub = e.target.closest('.run-sub'); if (sub) measureNews(sub); } });
-  const words = sub.querySelector('.run-sub-text');
-  if (words) newsSizer.observe(words);
+  if (!newsSizer) {
+    newsSizer = new ResizeObserver((seen) => { for (const e of seen) { const sub = e.target.closest('.run-sub'); if (sub) measureNews(sub); } });
+    // a clamped box keeps its size when the page's font arrives and the words get shorter: measure them again then
+    if (document.fonts && document.fonts.addEventListener) {
+      document.fonts.addEventListener('loadingdone', () => { if (dom.sysopFeedEl) dom.sysopFeedEl.querySelectorAll('.run-sub').forEach(measureNews); });
+    }
+  }
+  const body = sub.querySelector('.run-sub-body');
+  if (body) newsSizer.observe(body);
 }
 function renderNewsLine(turn) {
   const key = `news-${turn.id}`;
@@ -1163,22 +1171,27 @@ function renderNewsLine(turn) {
     sub.classList.add('is-notified');
     sub.append(bell);
   }
+  // the time ends the sentence, dim, as on every run line; a clamped one shows it on the line of "more"
+  const body = document.createElement('span');
+  body.className = 'run-sub-body';
   const words = document.createElement('span');
   words.className = 'run-sub-text';
   words.appendChild(linkTabs(newsWords(turn)));
   const at = document.createElement('span');
   at.className = 'run-sub-at';
   at.textContent = fmtClock(turn.started);
+  body.append(words, ' ', at);
   // "more" is drawn always and shown only on a clamped sentence: a redraw never adds or takes a node away
   const more = document.createElement('button');
   more.type = 'button';
   more.className = 'run-sub-more';
   more.dataset.focus = key;
   more.textContent = t(open ? 'sysop.news_less' : 'sysop.news_more');
+  more.dataset.at = at.textContent;
   more.setAttribute('aria-expanded', String(open));
   // it reads all it needs from the DOM: a row kept across redraws (morph) keeps the listener of its first drawing
   more.addEventListener('click', () => toggleNewsLine(more));
-  sub.append(words, at, more);
+  sub.append(body, more);
   li.appendChild(sub);
   watchNews(sub);
   return li;

@@ -527,7 +527,8 @@ const short = 'Beta changed: ' + 'x'.repeat(126);
 const long = 'Alpha changed: ' + 'y'.repeat(385);
 const turns = [run(1), run(2, { quiet: false, reply: short, actions: [NOTIFIED] }), run(3, { quiet: false, reply: long, actions: [NOTIFIED] })];
 const draw = () => chat.renderSysopFeed({ up: true, bus: 'connected', settings: {}, turns });
-const subs = () => feed.querySelectorAll('.run-sub').map((e) => ({ text: e.querySelector('.run-sub-text').textContent.length,
+const subs = () => feed.querySelectorAll('.run-sub').map((e) => ({ text: e.querySelector('.run-sub-body').textContent,
+  at: e.querySelector('.run-sub-body .run-sub-at').textContent, moreAt: e.querySelector('.run-sub-more').dataset.at,
   kids: e.children.map((c) => c.className), clamped: e.classList.contains('is-clamped'), full: e.classList.contains('is-full'),
   more: e.querySelector('.run-sub-more').textContent }));
 draw(); measure();
@@ -540,12 +541,23 @@ draw();
 const reopened = subs();
 console.log(JSON.stringify({ drawn, redrawn, opened, reopened, same: feed.querySelectorAll('.run-sub')[1].classList.contains('is-full') }));
 """)
-        self.assertEqual([s["text"] for s in got["drawn"]], [140, 400])           # whole, never cut by the page
-        self.assertEqual(got["drawn"][0]["kids"], ["run-sub-bell", "run-sub-text", "run-sub-at", "run-sub-more"])   # the time after the words
+        for s, n in zip(got["drawn"], (140, 400)):                                # whole, never cut by the page, its time last
+            self.assertEqual(len(s["text"]), n + 1 + len(s["at"]))
+            self.assertTrue(s["text"].endswith(" " + s["at"]))
+            self.assertEqual(s["moreAt"], s["at"])                                # a clamped one shows it beside "more"
+        self.assertEqual(got["drawn"][0]["kids"], ["run-sub-bell", "run-sub-body", "run-sub-more"])
         self.assertEqual([(s["clamped"], s["more"]) for s in got["drawn"]], [(False, "more"), (True, "more")])
         self.assertEqual(got["redrawn"], got["drawn"])                            # a redraw keeps what was measured
         self.assertEqual([(s["full"], s["more"]) for s in got["opened"]], [(False, "more"), (True, "less")])
         self.assertEqual(got["reopened"], got["opened"])
+
+    def test_the_store_keeps_a_notify_sentence_whole_and_other_words_short(self):
+        js = ("import { callAct } from %s;\nconst text = 'beta changed: ' + 'z'.repeat(386);\n"
+              "console.log(JSON.stringify([callAct({ tool: 'notify', args: { text } }).args.text.length,"
+              " callAct({ tool: 'input', args: { tab: 'beta', text } }).args.text.length]));" % json.dumps(STORE))
+        r = subprocess.run(["node", "--input-type=module", "-e", js], capture_output=True, text=True, timeout=30)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertEqual(json.loads(r.stdout), [400, 120])
 
     def test_scrolled_up_the_row_you_read_stays_at_its_height_when_the_window_slides_and_runs_fold(self):
         got = run_node(self, RUNS + r"""

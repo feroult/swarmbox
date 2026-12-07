@@ -6991,23 +6991,27 @@ a.spop-link-btn { text-decoration: none; }
   .run-head > .run-line, .run-stop { min-height: 40px; margin-block: -4px; }
 }
 /* a row's runs with news (G71): each sentence whole under the line, at its text edge, at the chat's reading size and wrapping; past 3
-   lines it is clamped and "more" shows the rest. Its time is last and dim, as on every run line; the bell stands in the glyph column */
+   lines (4 on a panel under 420 px) it is clamped and "more" shows the rest. Its time ends it, dim, as on every run line; the bell stands
+   in the glyph column */
 .run-subs { display: flex; flex-direction: column; gap: var(--run-gap); margin: calc(0px - var(--run-gap)) 0 0; padding: 0 0 0 20px;
   list-style: none; }
 .run-subs > li { display: flex; min-width: 0; }
 .run-subs:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; border-radius: var(--r-sm); }
-.run-sub { position: relative; display: grid; grid-template-columns: minmax(0, 1fr) auto; column-gap: 8px; align-items: baseline;
-  min-width: 0; width: 100%; padding: 2px 0; font-size: var(--fs-md); line-height: 1.5; }
-.run-sub-text { grid-column: 1; min-width: 0; color: var(--text); overflow-wrap: anywhere; display: -webkit-box; -webkit-box-orient: vertical;
-  -webkit-line-clamp: 3; line-clamp: 3; overflow: hidden; }
-.run-sub.is-full .run-sub-text { display: block; -webkit-line-clamp: none; line-clamp: none; overflow: visible; }
-.run-sub-at { grid-column: 2; grid-row: 1; color: var(--text-dim); font-size: var(--fs-sm); font-variant-numeric: tabular-nums;
-  white-space: nowrap; }
-.run-sub-more { display: none; grid-column: 1; justify-self: start; margin-left: -8px; padding: 0 8px; border: 0; border-radius: var(--r-sm);
-  background: transparent; color: var(--text-muted); font: inherit; font-size: var(--fs-sm); line-height: 1.6; cursor: pointer; }
+.run-sub { position: relative; display: flex; flex-direction: column; align-items: flex-start; min-width: 0; width: 100%; padding: 2px 0;
+  font-size: var(--fs-md); line-height: 1.5; --news-lines: 3; }
+.run-sub-body { max-width: 100%; color: var(--text); overflow-wrap: anywhere; display: -webkit-box; -webkit-box-orient: vertical;
+  -webkit-line-clamp: var(--news-lines); line-clamp: var(--news-lines); overflow: hidden; }
+.run-sub.is-full .run-sub-body { display: block; -webkit-line-clamp: none; line-clamp: none; overflow: visible; }
+.run-sub-at { margin-left: 2px; color: var(--text-dim); font-size: var(--fs-sm); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.run-sub-more { display: none; margin-left: -8px; padding: 0 8px; border: 0; border-radius: var(--r-sm); background: transparent;
+  color: var(--text-muted); font: inherit; font-size: var(--fs-sm); line-height: 1.6; cursor: pointer; }
 .run-sub.is-clamped .run-sub-more { display: inline-flex; align-items: center; }
+/* clamped, the sentence's time is cut with its end: it stands before "more", dim */
+.run-sub.is-clamped:not(.is-full) .run-sub-more::before { content: attr(data-at) " \00b7\00a0"; color: var(--text-dim);
+  font-variant-numeric: tabular-nums; white-space: pre; }
 .run-sub-more:hover { color: var(--text); background: var(--surface-hover); }
 .run-sub-more:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+@container (max-width: 420px) { .run-sub { --news-lines: 4; } }
 .run-sub-bell { position: absolute; left: -20px; top: calc(2px + 0.75em - 6px); display: inline-flex; color: var(--warn); }
 .run-sub-bell svg { width: 12px; height: 12px; }
 .run-earlier { margin-left: -8px; padding: 2px 8px; border: 0; border-radius: var(--r-sm); background: transparent; color: var(--text-dim);

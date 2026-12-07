@@ -84,6 +84,7 @@ const OLD_CALLS = { list_tabs: ['box_state', ''], focus_tab: ['tab', 'focus'], o
 const oneLine = (v, n) => String(v == null ? '' : v).replace(/[\u0000-\u001f\u007f-\u009f\s]+/g, ' ').trim().slice(0, n);
 const ACT_ARGS = { action: 16, tab: 24, section: 16, name: 24, agent: 24, repo: 24, title: 48, pin_id: 24, target: 24, command: 180, text: 120,
   until: 40, path: 120, when: 16, id: 24, level: 12, seconds: 8 };
+const NOTIFY_TEXT = 600;
 
 // What a call does, for a page to word in its own language (the panel's sysop.act_* keys): the call's name, and its arguments bounded to one
 // line each (the English labels below show no more of them). Sent beside `label`, which the mobile DTO and older pages read.
@@ -99,6 +100,8 @@ export function callAct(call) {
   }
   // notify and ask carry their words in `text` and `question`; the note's own text is not shown
   if (fn === 'ask') args.text = oneLine(a.question, ACT_ARGS.text);
+  // a notify's sentence is the news itself, shown whole under its schedule's row (G71): a longer bound than other words
+  if (fn === 'notify') args.text = oneLine(a.text, NOTIFY_TEXT);
   // the note's own text is not shown, nor an answer's: an answer to a message the user wrote during a run is that message's own reply
   if (fn === 'note' || fn === 'answer') delete args.text;
   if (a.worktree === true) args.worktree = true;
