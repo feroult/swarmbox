@@ -47,6 +47,9 @@ MAX_LINE = 1 << 20      # characters in one JSON-RPC line, as busclient.MAX_LINE
 MAX_SAY = 800
 DONE_MAX = 8000        # rich Markdown reply or structured multi-tab summary; longer is refused once to summarize cleanly
 MAX_LINES = 500
+# the sources a person types or speaks in (service.py steers by them). Only a goal of one of them may change the user's view (tab focus):
+# a schedule, a trigger or a script never moves it.
+INTERACTIVE = ("web", "panel", "cockpit", "voice", "ui", "agent")
 HINTS = {
     "dialog_open": "a dialog is open in the tab: it is the user's decision, nothing was typed; report it with say and call done unless the goal asks you to answer it",
     "busy_tab": "the agent in the tab is busy; wait, or interrupt it with input {Esc}; nothing was typed",
@@ -271,7 +274,8 @@ class Server:
             "wait": (self.t_wait, "Wait (at most 30 s), or until `until` appears on the screen, then return the screen.",
                      {"tab": ("string", "tab id or name; default: the active tab"), "seconds": ("number", "default 2, at most 30"),
                       "until": ("string", "stop waiting when this text is on the screen")}),
-            "tab": (self.t_tab, "Manage terminal tabs and parked sessions: action is open, focus, rename, close, or wake.",
+            "tab": (self.t_tab, "Manage terminal tabs and parked sessions: action is open, focus, rename, close, or wake. open and wake open in the background (the "
+                    "user's view stays); focus moves the user's view, so use it only when the user asks to see a tab.",
                     {"action": ("string!", "open | focus | rename | close | wake"),
                      "tab": ("string", "for focus/rename/close: tab id, label, index, or unique name"),
                      "agent": ("string", "for open: shell (default), yolo (the default agent) or an agent of the box: %s" % (", ".join(registry.ids()) or "none")),
@@ -605,6 +609,9 @@ class Server:
             raise ToolError("error: bad arguments: action must be open, focus, rename, close, or wake")
 
         if action == "focus":
+            if self.ctx.source not in INTERACTIVE:
+                raise ToolError("error: focus_refused: only the user changes the tab they look at, and this goal was not typed by the user "
+                                "(source %s). Open or use the tab without focusing it, and name it in your reply." % self.ctx.source)
             tab = self.resolve(self.arg(args, "tab", "string", True))
             res = self.tabs_call(self.tabs.focus_tab, tab["tab"])
             self.audit.append("tab", op="focus", tab=tab["tab"])
@@ -645,7 +652,8 @@ class Server:
             self.last_verdict = verdict.as_dict()
             self.gate("wake_pin", {"tab": "new", "label": title or pin["id"]}, what, verdict, route)
             res = self.tabs_call(self.tabs.open_tab, name=title, cwd=cwd, agent=agent, title=title, pin_id=pin["id"])
-            return "woke %s as tab %s (agent=%s)" % (title or pin["id"], res.get("tab") or "?", res.get("agent") or agent)
+            return "woke %s as tab %s (agent=%s, in the background)" % (
+                title or pin["id"], res.get("tab") or "?", res.get("agent") or agent)
 
         # action == "open"
         name = self.arg(args, "name", "string")
@@ -667,7 +675,8 @@ class Server:
         extra = ""
         if isinstance(res.get("worktree"), dict) and res["worktree"].get("branch"):
             extra = ", worktree=" + str(res["worktree"]["branch"])
-        return "opened tab %s (%s, agent=%s%s)" % (res.get("tab") or "?", res.get("name") or agent, res.get("agent") or agent, extra)
+        return "opened tab %s (%s, agent=%s%s, in the background)" % (
+            res.get("tab") or "?", res.get("name") or agent, res.get("agent") or agent, extra)
 
     def _resolve_worktree_target(self, target_arg):
         """Resolve a worktree target to (tab_dict_or_None, target_path, label)."""
