@@ -662,6 +662,14 @@ const elapsedOf = (turn) => (turn && turn.started ? Math.max(0, Math.floor((Date
 
 // how a stopped goal ended: "Stopped by you", or only "Stopped" when the service went down with it
 const stoppedWord = (turn) => (turn && turn.stopped_by === 'service' ? t('sysop.end_stopped') : t('sysop.foot_stopped'));
+// a turn that ended without an accepted `done` (the brain stopped, or every call it made was refused): never Done, a warning (G74)
+const didNotFinish = (turn) => Boolean(turn && turn.state === 'failed' && turn.error_code === 'incomplete');
+// how an ended turn ended, in one word: the foot, the phone's strip and the screen reader say the same
+const endWord = (turn) => {
+  if (turn && turn.state === 'stopped') return stoppedWord(turn);
+  if (didNotFinish(turn)) return t('sysop.end_incomplete');
+  return turn && turn.state === 'failed' ? t('sysop.end_failed') : t('sysop.end_done');
+};
 
 // the last line of a turn, always one line high: what the Sysop is doing while it runs, then how the goal ended and how long it took.
 // It is the same slot before and after, so nothing above or below it moves when the goal ends.
@@ -690,10 +698,9 @@ export function renderTurnFoot(turn, live) {
     foot.dataset.state = 'cut';
     txt.textContent = t('sysop.foot_cut');
   } else {
-    const st = turn.state === 'failed' || turn.state === 'stopped' ? turn.state : 'done';
-    foot.dataset.state = st;
+    foot.dataset.state = didNotFinish(turn) ? 'incomplete' : (turn.state === 'failed' || turn.state === 'stopped' ? turn.state : 'done');
     secs = turn.started && turn.ended > turn.started ? Math.round((turn.ended - turn.started) / 1000) : 0;
-    txt.textContent = st === 'stopped' ? stoppedWord(turn) : (st === 'failed' ? t('sysop.end_failed') : t('sysop.end_done'));
+    txt.textContent = endWord(turn);
   }
   txt.title = txt.textContent;
   time.textContent = secs >= 1 ? fmtDur(secs) : '';
@@ -1429,6 +1436,7 @@ export function actResult(a) {
 function actWordsFor(a) {
   const args = (a.act && a.act.args) || {};
   if (!a.ok && (a.fn === 'schedule' || a.fn === 'trigger') && (args.action || 'create') === 'create') return t(`sysop.act_${a.fn}_not_created`);
+  if (!a.ok && a.fn === 'done') return t('sysop.act_done_not');
   if (a.outcome === 'timeout' && a.fn === 'wait') return t('sysop.act_wait_timeout', { n: Number(args.seconds) >= 0 ? Number(args.seconds) : 2 });
   return actWords(a.act, false) || a.label || t('sysop.act_step');
 }
@@ -1516,8 +1524,7 @@ export function renderTurn(turn) {
     if (ended) {
       // a run with news, a failure or a stop: its line and its words right under it, two rows at most; its steps and how long it took
       // are behind the line, with what it was asked
-      if (turn.state === 'failed') words.push(t('sysop.end_failed'));
-      else if (turn.state === 'stopped') words.push(stoppedWord(turn));
+      if (turn.state === 'failed' || turn.state === 'stopped') words.push(endWord(turn));
       const acts = Array.isArray(turn.actions) ? turn.actions : [];
       const notes = turnAsides(turn).concat(rawNote(turn));
       if (acts.length || notes.length) {
@@ -1537,7 +1544,7 @@ export function renderTurn(turn) {
     for (const f of after) f.classList.add('run-foot');
     el.append(...runDisclosure(turn.id, turn.source, words, step, detail, t('sysop.run_details'), false, after));
     if (ended) {
-      if (turn.reply) {
+      if (turn.reply && goalErrorText(turn.error_code, turn.reply, turn.source, turn)) {
         const rep = renderReplyText(goalErrorText(turn.error_code, turn.reply, turn.source, turn), false);
         rep.dataset.state = turn.state || 'done';
         rep.classList.add('run-news');
@@ -1660,7 +1667,8 @@ export function renderTurn(turn) {
   said.appendChild(head);
   if (list) said.appendChild(list);
 
-  const reply = turn.running ? (live && live.reply && live.reply.text ? live.reply : null) : (turn.reply ? { text: goalErrorText(turn.error_code, turn.reply, turn.source, turn), streaming: false } : null);
+  const ended = turn.running ? '' : goalErrorText(turn.error_code, turn.reply, turn.source, turn);
+  const reply = turn.running ? (live && live.reply && live.reply.text ? live.reply : null) : (ended ? { text: ended, streaming: false } : null);
   if (reply) {
     const rep = renderReplyText(reply.text, reply.streaming);
     rep.dataset.state = turn.running ? (reply.streaming ? 'streaming' : 'running') : (turn.state || 'done');
@@ -1668,7 +1676,8 @@ export function renderTurn(turn) {
   }
   said.appendChild(renderTurnFoot(turn, live));
   if (resendable(turn)) {
-    // a user's goal the box dropped (a restart, a full queue, the service stopped): its words come back in one tap (G59)
+    // a user's goal the box dropped (a restart, a full queue, the service stopped), or one that did not finish: its words come back in
+    // one tap (G59, G74)
     const resent = resentTurns().has(turn.id);
     if (resent) el.dataset.resent = '1';
     said.appendChild(renderResendRow(turn, resent));
@@ -1679,7 +1688,7 @@ export function renderTurn(turn) {
 
 // The failures where the goal itself never ran to its end through no fault of its words: the user can send it again as it was.
 // Timer runs never come here (their branch of renderTurn returns first): nobody sends a run again.
-const RESEND_CODES = new Set(['lost', 'queue_full', 'service_stopped']);
+const RESEND_CODES = new Set(['lost', 'queue_full', 'service_stopped', 'incomplete']);
 const resendable = (turn) => Boolean(turn && !turn.running && turn.state === 'failed' && RESEND_CODES.has(turn.error_code)
   && turn.prompt && turn.source !== 'schedule' && turn.source !== 'trigger' && turn.source !== 'ui');
 
@@ -1703,7 +1712,8 @@ function markResent(id) {
 // one request per turn: a second tap while the first is out does nothing (as the composer's own send, G52)
 const resending = new Set();
 
-// "Send again · Edit" under a lost turn's foot, or "Sent again" once it was
+// "Send again · Edit" under a lost turn's foot, "Try again" under one that did not finish (its words were sent: only once more), or
+// "Sent again" once it was
 function renderResendRow(turn, resent) {
   const row = document.createElement('div');
   row.className = 'turn-resend';
@@ -1718,7 +1728,7 @@ function renderResendRow(turn, resent) {
   again.type = 'button';
   again.className = 'turn-resend-btn';
   again.dataset.focus = 'resend';
-  again.textContent = t('sysop.resend');
+  again.textContent = t(didNotFinish(turn) ? 'sysop.retry' : 'sysop.resend');
   const edit = document.createElement('button');
   edit.type = 'button';
   edit.className = 'turn-resend-btn';
@@ -1756,7 +1766,7 @@ function renderResendRow(turn, resent) {
       try { input.setSelectionRange(end, end); } catch (_) { /* a detached input */ }
     }
   });
-  row.append(again, edit);
+  row.append(...(didNotFinish(turn) ? [again] : [again, edit]));
   return row;
 }
 
@@ -1764,7 +1774,7 @@ function renderResendRow(turn, resent) {
 // a reload. A turn written before `asides` existed has only its say notes, without a time (they go after its steps).
 // what the brain said when a failure is worded otherwise: one more note of the steps, the last
 const rawNote = (turn) => {
-  const raw = rawError(turn);
+  const raw = didNotFinish(turn) ? '' : rawError(turn);
   return raw ? [{ kind: 'error', text: `${t('sysop.fail_raw')}: ${raw}`, ts: Number.MAX_SAFE_INTEGER }] : [];
 };
 function turnAsides(turn) {
@@ -1792,6 +1802,9 @@ function renderNoteRow(n) {
 // A timer run has its own words where the user's goal is asked to be sent again (sysop.goal_err_<code>_run): nobody sends a run
 // A failure with a field says it: the time the brain's quota comes back (error_until, in the user's clock), the brain's exit status.
 function goalErrorText(code, sentence, source, turn = null) {
+  // a turn that did not finish keeps the brain's last words; when it left none, the reply is the sysop's English sentence (error_raw),
+  // which the foot already says in the box language: no reply
+  if (code === 'incomplete') return turn && turn.error_raw ? '' : sentence;
   const timer = source === 'schedule' || source === 'trigger';
   const until = Number(turn && turn.error_until) || 0;
   const status = turn && Number.isInteger(turn.error_status) ? turn.error_status : null;
@@ -2056,8 +2069,7 @@ function announceTurnEnds(turns) {
     if (!turn || !turn.id) continue;
     if (turn.running) { turnsSeenRunning.add(turn.id); continue; }
     if (!turnsSeenRunning.delete(turn.id) || !turnEndsPrimed) continue;
-    if (turn.state === 'failed') announce(t('sysop.end_failed'));
-    else if (turn.state === 'stopped') announce(stoppedWord(turn));
+    if (turn.state === 'failed' || turn.state === 'stopped') announce(endWord(turn));
     else {
       const first = String(turn.reply || '').split('\n').map((l) => l.replace(/^[#>*\-•\s`]+/, '').trim()).find(Boolean);
       announce(first ? t('sysop.say_reply', { text: first.slice(0, 240) }) : t('sysop.end_done'));
@@ -2149,9 +2161,20 @@ export function composerEscape(typed) {
 }
 
 // the phone's strip by the Stop button: there while a goal runs; when it ends it says so for a moment, then folds away slowly
-// (it is above the composer: gone at once, the conversation would jump down by its height)
+// (it is above the composer: gone at once, the conversation would jump down by its height). When the turn's own foot is on screen,
+// that foot says how it ended: the strip folds away at once, without saying it twice (G74)
 let stripWasRunning = false;
 let stripTimer = null;
+function footOnScreen(turn) {
+  const feed = dom.sysopFeedEl;
+  if (!turn || !turn.id || !feed) return false;
+  const host = [...feed.querySelectorAll('.turn')].find((e) => e.dataset.gid === String(turn.id));
+  const foot = host && host.querySelector('.turn-foot');
+  if (!foot) return false;
+  const r = foot.getBoundingClientRect();
+  const box = feed.getBoundingClientRect();
+  return r.height > 0 && r.bottom > box.top && r.top < box.bottom;
+}
 export function syncLiveStrip(running, turns, liveAction, elapsed) {
   const el = dom.sysopLiveStripEl;
   if (running) {
@@ -2164,15 +2187,15 @@ export function syncLiveStrip(running, turns, liveAction, elapsed) {
     const last = turns.length ? turns[turns.length - 1] : null;
     const st = last && (last.state === 'failed' || last.state === 'stopped') ? last.state : 'done';
     const secs = last && last.started && last.ended > last.started ? Math.round((last.ended - last.started) / 1000) : 0;
-    el.dataset.state = st;
+    el.dataset.state = didNotFinish(last) ? 'incomplete' : st;
+    const shown = footOnScreen(last);
     // how it ended is read once by the end of the turn (announceTurnEnds), not again here
-    const word = st === 'stopped' ? stoppedWord(last) : (st === 'failed' ? t('sysop.end_failed') : t('sysop.end_done'));
-    setStripText(word, secs, false);
+    setStripText(shown ? '' : endWord(last), shown ? 0 : secs, false);
     clearTimeout(stripTimer);
     stripTimer = setTimeout(() => {
       el.classList.add('folding');
       stripTimer = setTimeout(() => { el.classList.add('hidden'); el.classList.remove('folding'); stripTimer = null; }, 260);
-    }, 1600);
+    }, shown ? 0 : 1600);
   } else if (!stripTimer) {
     el.classList.add('hidden');
   }

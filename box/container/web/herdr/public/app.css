@@ -2986,25 +2986,27 @@ button.brand:focus-visible { outline: 1px solid var(--accent); outline-offset: 1
 /* a failed turn: a small --error mark beside the word; its explanation reads in --text */
 .turn-foot[data-state="failed"] .turn-foot-text { color: var(--text-muted); }
 .turn-foot[data-state="failed"] .turn-foot-mark { background-color: var(--error); opacity: 1; }
+/* a turn that did not finish (G74): a warning, never the green of Done; its words stay muted like a failure's */
+.turn-foot[data-state="incomplete"] .turn-foot-text { color: var(--text-muted); }
+.turn-foot[data-state="incomplete"] .turn-foot-mark { background-color: var(--warn); opacity: 1; }
 .turn-foot[data-state="queued"] .turn-foot-mark { background-color: transparent; box-shadow: inset 0 0 0 1px var(--text-dim); opacity: 0.75; }
 .turn-foot[data-state="stopped"] .turn-foot-mark { border-radius: 2px; background-color: var(--text-dim); opacity: 0.75; }
 .turn-sysop:has(.approval-card:not(.hidden)) .turn-foot { display: none; }
-/* A user's goal the box dropped (a restart, a full queue): two text actions under its foot, their words at the foot's text edge (G59);
-   once sent again, the turn stays as a dim record that says so */
-.turn-resend { display: flex; align-items: center; gap: 4px; margin-top: 4px; padding-left: 8px; font-size: var(--fs-sm); }
+/* A user's goal the box dropped (a restart, a full queue), or one that did not finish: quiet buttons under its foot, at the foot's text
+   edge (G59), with a hairline edge at rest so they read as buttons (G74); once sent again, the turn stays as a dim record that says so */
+.turn-resend { display: flex; align-items: center; gap: 8px; margin-top: 4px; padding-left: 16px; font-size: var(--fs-sm); }
 .turn-resend-btn {
-  appearance: none; min-height: var(--ctl); padding: 0 8px; border: 0; border-radius: var(--r);
+  appearance: none; min-height: var(--ctl); padding: 0 8px; border: 1px solid var(--border-strong); border-radius: var(--r);
   background: none; color: var(--text-muted); font: inherit; cursor: pointer;
 }
 .turn-resend-btn:hover { background: var(--ctl-hover); color: var(--text); }
 .turn-resend-btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 .turn-resend-btn:disabled { opacity: var(--ctl-disabled); cursor: default; }
-.turn-resend-done { padding: 0 8px; line-height: var(--ctl); color: var(--text-dim); }
+.turn-resend-done { padding: 0; line-height: var(--ctl); color: var(--text-dim); }
 .turn[data-resent="1"] .turn-ask-bubble, .turn[data-resent="1"] .turn-reply { color: var(--text-muted); }
 @media (max-width: 860px), (pointer: coarse) {
   .turn-resend-btn { min-height: var(--ctl-xl); padding: 0 12px; }
-  .turn-resend { padding-left: 4px; }
-  .turn-resend-done { padding: 0 12px; line-height: var(--ctl-xl); }
+  .turn-resend-done { line-height: var(--ctl-xl); }
 }
 @keyframes sb-shimmer { from { background-position: 100% 0; } to { background-position: -150% 0; } }
 /* your voice while it is transcribed (or a note in its place): a bubble of yours at the end of the conversation */
@@ -4330,6 +4332,7 @@ button, .topbar, .sidebar, .sessions-sheet, .mobile-dock, .sysop-head, .goal-act
   .sysop-live-strip:not([data-state="running"]) .live-strip-stop { visibility: hidden; }
   .sysop-live-strip:not([data-state="running"]) .live-strip-spin { animation: none; border: 0; width: 6px; height: 6px; margin: 0 4px; background: var(--ok); }
   .sysop-live-strip[data-state="failed"] .live-strip-spin { background: var(--error); }
+  .sysop-live-strip[data-state="incomplete"] .live-strip-spin { background: var(--warn); }
   .sysop-live-strip[data-state="stopped"] .live-strip-spin { border-radius: 2px; background: var(--text-dim); }
   .sysop-live-strip:not([data-state="running"]) .live-strip-text { color: var(--text-muted); }
   .live-strip-spin {
