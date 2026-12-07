@@ -52,6 +52,7 @@ AREAS = {
         "test_agent_language.py",
         "test_ui_i18n.py",
         "test_command_palette.py",
+        "test_scroll_within.py",
         "test_dialog_focus.py",
         "test_tab_close.py",
         "test_shortcuts.py",
