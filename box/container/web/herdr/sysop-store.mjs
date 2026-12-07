@@ -741,7 +741,9 @@ export function readSysopSnapshot(terminals) {
       const g = readJsonSafe(path.join(gdir, 'state.json'));
       if (!g || typeof g !== 'object') continue;
       const gSess = normalizeSessionId(g.session);
-      allGoals.push({ id, gdir, g, session: gSess, sortTs: Number(g.started || g.created || 0) });
+      // in the order they were sent (created), never by when they started: a goal that waited in the queue behind a timer run stays
+      // above it, so a turn never moves once drawn
+      allGoals.push({ id, gdir, g, session: gSess, sortTs: Number(g.created || g.started || 0) });
     }
     allGoals.sort((a, b) => a.sortTs - b.sortTs || a.id.localeCompare(b.id));
   }

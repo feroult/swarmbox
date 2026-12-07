@@ -224,6 +224,26 @@ class TestHerdrSysopSessionsSnapshot(unittest.TestCase):
         # Top-level turns remain backward-compatible with `default`
         self.assertEqual([t["prompt"] for t in snap["turns"]], ["hello general"])
 
+    def test_turns_keep_the_order_they_were_sent_a_queued_goal_stays_above_a_later_timer_run(self):
+        tmp = tempfile.mkdtemp(prefix="sb-herdr-order-")
+        self.addCleanup(lambda: __import__("shutil").rmtree(tmp, ignore_errors=True))
+        run_dir, xdg_state = os.path.join(tmp, "run"), os.path.join(tmp, "xdg_state")
+        pth = paths.Paths({"SB_RUN_DIR": run_dir, "XDG_STATE_HOME": xdg_state}).make()
+        now = time.time()
+        ipc.write_json(pth.status, {"pid": os.getpid(), "version": "1.0.0", "started": now, "updated": now, "bus": "connected",
+                                    "current": None, "queue": [], "settings": {}})
+        # the user's goal was sent first and waited in the queue; the timer run was created after it but started before it
+        for gid, extra in (("g1", {"source": "web", "text": "check beta", "created": now - 60, "started": now - 10}),
+                           ("g2", {"source": "schedule", "automation": "a1", "text": "test loop", "created": now - 40, "started": now - 40})):
+            ipc.write_json(os.path.join(paths.private_dir(pth.goal_dir(gid)), "state.json"),
+                           dict(extra, id=gid, session="default", state="done", ended=now - 5, summary="ok", say=[], calls=[]))
+        store = os.path.join(BOX_DIR, "container", "web", "herdr", "sysop-store.mjs")
+        script = ("import { readSysopSnapshot } from %r;\n"
+                  "console.log(JSON.stringify(readSysopSnapshot([]).turns.map((t) => t.id)));\n") % ("file://" + store)
+        out = subprocess.check_output(["node", "--input-type=module", "-e", script], text=True,
+                                      env=dict(os.environ, SB_RUN_DIR=run_dir, XDG_STATE_HOME=xdg_state))
+        self.assertEqual(json.loads(out), ["g1", "g2"])
+
 
 if __name__ == "__main__":
     unittest.main()

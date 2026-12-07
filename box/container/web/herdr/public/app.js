@@ -1245,7 +1245,8 @@ function syncSendReady() {
 }
 syncSendReady();
 goalInputEl.addEventListener('input', () => { syncSendReady(); autosizeGoalInput(); });
-btnSendGoal.addEventListener('click', () => { sendGoal(); syncSendReady(); autosizeGoalInput(); });
+// after a send the composer keeps the focus on desktop, for the follow-up (Esc goes back to the terminal)
+btnSendGoal.addEventListener('click', () => { sendGoal(); syncSendReady(); autosizeGoalInput(); if (!isMobileLayout()) goalInputEl.focus(); });
 if (btnSheetSend) {
   btnSheetSend.addEventListener('pointerdown', (e) => e.preventDefault());
   btnSheetSend.addEventListener('click', () => { sendGoal(); syncSendReady(); autosizeGoalInput(); });
@@ -1267,7 +1268,6 @@ goalInputEl.addEventListener('keydown', (e) => {
     sendGoal();
     syncSendReady();
     autosizeGoalInput();
-    focusTerminalIfDesktop();
   }
 });
 
