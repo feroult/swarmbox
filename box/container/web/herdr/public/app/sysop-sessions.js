@@ -67,6 +67,12 @@ export function archivedSessionsOf(rawSysop) {
   return all.filter((s) => s && s.archived && s.id !== 'default');
 }
 
+// a session's turns: the snapshot sends each turn once (sysop-store.mjs, G36), the default session's as the top-level `turns`
+export function turnsOf(rawSysop, s) {
+  if (s && Array.isArray(s.turns)) return s.turns;
+  return s && s.id === 'default' && rawSysop && Array.isArray(rawSysop.turns) ? rawSysop.turns : [];
+}
+
 export function projectSysopSession(rawSysop) {
   if (!rawSysop || !Array.isArray(rawSysop.sessions) || !rawSysop.sessions.length) {
     return rawSysop;
@@ -89,7 +95,7 @@ export function projectSysopSession(rawSysop) {
     question: cur.question || null,
     queue: Array.isArray(cur.queue) ? cur.queue : [],
     queue_len: Number(cur.queue_len || 0),
-    turns: Array.isArray(cur.turns) ? cur.turns : [],
+    turns: turnsOf(rawSysop, cur),
     active_session: cur,
   };
 }
@@ -126,6 +132,7 @@ function stripMarkdown(text) {
 }
 
 function lastPreviewOf(s) {
+  if (s && typeof s.preview === 'string') return s.preview;
   const turns = Array.isArray(s && s.turns) ? s.turns : [];
   if (!turns.length) return '';
   const last = turns[turns.length - 1];

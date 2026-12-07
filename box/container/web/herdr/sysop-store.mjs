@@ -5,6 +5,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { spawn } from 'node:child_process';
+import { createHash } from 'node:crypto';
 import { readForWrite, withFlock, writeFileAtomic, writeJsonAtomic } from './state-file.mjs';
 
 const HOME = process.env.HOME || os.homedir() || '/home/agent';
@@ -667,23 +668,33 @@ export function contextRepoTop(key) {
   return top && path.isAbsolute(top) && fs.existsSync(top) ? top : '';
 }
 
-// The notes the sysop keeps across conversations (notes.py): what it remembers, shown so nothing of it is hidden
+// The notes the sysop keeps across conversations (notes.py): what it remembers, shown so nothing of it is hidden. The snapshot is built
+// every 600 ms while a page watches: a note is read again only when its mtime or size changed (noteCache, by path)
+const noteCache = new Map();
 export function readNotes(stateSysop) {
   const dir = path.join(stateSysop, 'notes');
   let names = [];
   try { names = fs.readdirSync(dir).filter((f) => /^[a-z0-9][a-z0-9_-]{0,39}\.md$/.test(f)); } catch (_) { return []; }
   const out = [];
+  const seen = new Set();
   for (const f of names.sort().slice(0, 50)) {
     try {
       const full = path.join(dir, f);
+      seen.add(full);
+      const st = fs.statSync(full);
+      const hit = noteCache.get(full);
+      if (hit && hit.mtime === st.mtimeMs && hit.size === st.size) { out.push(hit.entry); continue; }
       const text = fs.readFileSync(full, 'utf8');
-      out.push({
+      const entry = {
         name: f.slice(0, -3),
         preview: text.split('\n').map((l) => l.trim().replace(/^[-*]\s*/, '')).filter(Boolean).join(' / ').slice(0, 240),
-        at: fs.statSync(full).mtimeMs,
-      });
+        at: st.mtimeMs,
+      };
+      noteCache.set(full, { mtime: st.mtimeMs, size: st.size, entry });
+      out.push(entry);
     } catch (_) {}
   }
+  for (const k of noteCache.keys()) if (path.dirname(k) === dir && !seen.has(k)) noteCache.delete(k);
   return out;
 }
 
@@ -695,9 +706,6 @@ function runEntry(h) {
   const code = String(h.error_code || '');
   return { run: Number(h.run) > 0 ? Math.floor(Number(h.run)) : 0, t: Number(h.t || 0) * 1000, state: String(h.state || ''),
     quiet: h.quiet === true, summary: String(h.summary || '').slice(0, 200), ...(/^[a-z_]{1,40}$/.test(code) ? { error_code: code } : {}) };
-}
-function lastRun(history) {
-  return runEntry(Array.isArray(history) ? history[history.length - 1] : null);
 }
 // the last RUNS_SHOWN runs (oldest first), for the Studio's Now view: a row of it opens to them, the runs that say what the run before
 // them said (same_as_prev: runReplyKey, as the chat's fold) folded into one range
@@ -711,7 +719,15 @@ function recentRuns(history) {
       b.same_as_prev = true;
     }
   }
-  return runs.slice(-RUNS_SHOWN);
+  const shown = runs.slice(-RUNS_SHOWN);
+  // the Now view words a fold by its last run (sysop-mission.js runRanges): a run the next one folds into sends no summary (G36)
+  for (let i = 0; i + 1 < shown.length; i++) {
+    const a = shown[i];
+    const b = shown[i + 1];
+    if (a.state === 'done' && b.state === 'done' && (b.quiet ? a.quiet : (!a.quiet && b.same_as_prev))) a.summary = '';
+  }
+  for (const r of shown) if (!r.summary) delete r.summary;
+  return shown;
 }
 
 export function readAutomations(stateSysop, nowSec = Date.now() / 1000, endedFor = 6 * 3600) {
@@ -739,7 +755,6 @@ export function readAutomations(stateSysop, nowSec = Date.now() / 1000, endedFor
       tab: String(x.tab || ''),
       why: String(x.why || ''),
       ended: Number(x.ended || 0) * 1000,
-      last_run: lastRun(x.history),
       // when it runs, as data the page words in its own language (automations.how is English, for the brain)
       name: String(x.name || '').slice(0, 80),
       every: Number(x.every || 0),
@@ -749,6 +764,7 @@ export function readAutomations(stateSysop, nowSec = Date.now() / 1000, endedFor
       when: String(x.when || ''),
       label: String(x.label || x.tab || ''),
       text: String(x.text || '').slice(0, 80),
+      // its last runs, oldest first: the last one is how it last went (the Now row's word)
       history: recentRuns(x.history),
     });
   }
@@ -838,6 +854,30 @@ export function readSystemEvents(stateSysop, limit = 200) {
   return readJsonlSafe(path.join(stateSysop, 'system_events.jsonl'), limit).map(systemEventRow).filter(Boolean);
 }
 
+// The snapshot goes to every page and through the tunnel to the phone every time it changes, so it carries nothing twice (G36):
+// compactRow(row) -> an event row without its empty fields ('', false, null, [], {}); the pages read a missing field as empty
+function compactRow(row) {
+  const out = {};
+  for (const [k, v] of Object.entries(row)) {
+    if (v === '' || v === false || v === null || v === undefined) continue;
+    if (Array.isArray(v) ? !v.length : (typeof v === 'object' && !Object.keys(v).length)) continue;
+    out[k] = v;
+  }
+  return out;
+}
+// the rail's line for a session: its last turn's reply or prompt, as plain text (sysop-sessions.js shows it)
+function turnPreview(turns) {
+  const last = turns.length ? turns[turns.length - 1] : null;
+  if (!last) return '';
+  return String(last.reply || last.prompt || '')
+    .replace(/```[\s\S]*?```/g, ' ').replace(/!?\[([^\]]*)\]\([^)]*\)/g, '$1').replace(/[`*_~#>]/g, '')
+    .replace(/\s+/g, ' ').trim().slice(0, 72);
+}
+// a short hash of the turns a session does not send: it changes when they do
+function turnsHash(turns) {
+  return turns.length ? createHash('sha1').update(JSON.stringify(turns.map((t) => [t.id, t.state, t.reply]))).digest('hex').slice(0, 12) : '';
+}
+
 export function readSysopSnapshot(terminals) {
   const runSysop = path.join(SB_RUN_DIR, 'sysop');
   const stateSysop = path.join(SB_STATE_DIR, 'sysop');
@@ -911,6 +951,11 @@ export function readSysopSnapshot(terminals) {
         const isCurrent = item.id === sCur;
         const turn = buildGoalTurn(item.gdir, item.id, item.g, isCurrent);
         turn.same_as_prev = same.has(item.id);
+        // a quiet run that ended is one line: no page draws its steps' results (sysop-chat.js renderTurn), the phone lists them by label
+        if (turn.quiet && turn.state === 'done' && !turn.running) {
+          turn.actions = turn.actions.map(({ ts, ok, outcome, fn, tab, label }) => ({ ts, ok, outcome, fn, tab, label }));
+          turn.asides = [];
+        }
         if (turn.prompt || turn.ui_label || turn.reply || turn.notes.length || turn.running) {
           sTurns.push(turn);
         }
@@ -1106,10 +1151,19 @@ export function readSysopSnapshot(terminals) {
     automations: up ? readAutomations(stateSysop, nowSec, 24 * 3600) : [],
     notes: up ? readNotes(stateSysop) : [],
     turns,
-    sessions: sessionViews.map(({ _rawGoal, ...rest }) => rest),
-    system_events: systemEvents.slice(-30),
+    // each turn is sent once (G36): the default session's are `turns` above, an open session carries its own, an archived one (never
+    // drawn) only a hash of them; every session has the preview line the rail shows
+    sessions: sessionViews.map(({ _rawGoal, turns: sTurns, ...rest }) => ({
+      ...rest,
+      preview: turnPreview(sTurns),
+      ...(rest.id === 'default' ? {} : rest.archived ? { turns_hash: turnsHash(sTurns) } : { turns: sTurns }),
+    })),
+    // the stops the chat draws inline (sysop-chat.js stoppedEvents), cut by New conversation; every other kind is in `events`
+    system_events: systemEvents.filter((e) => e.kind === 'interrupted').slice(-30).map(compactRow),
     // the Events tab: what the sysop did by itself, not cut by New conversation (session records are for the cards)
-    events: allEvents.filter((e) => !(e.kind === 'autocontext' && e.phase === 'session')).slice(-40),
+    // (an automation event is worded from its fields, never its English text, which the brain reads: only its head is sent)
+    events: allEvents.filter((e) => !(e.kind === 'autocontext' && e.phase === 'session')).slice(-40)
+      .map((e) => compactRow(e.kind === 'automation' ? { ...e, text: e.text.slice(0, 60) } : e)),
     context: up ? readContextState(stateSysop, terminals, status) : null,
     steps: steps.slice(-40),
     blocked,

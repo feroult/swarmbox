@@ -216,12 +216,12 @@ class TestHerdrSysopSessionsSnapshot(unittest.TestCase):
         self.assertTrue(snap["up"])
         self.assertEqual([s["id"] for s in snap["sessions"]], ["default", "billing"])
         by_id = {s["id"]: s for s in snap["sessions"]}
-        self.assertEqual([t["prompt"] for t in by_id["default"]["turns"]], ["hello general"])
+        self.assertNotIn("turns", by_id["default"])     # its turns are the top-level ones, sent once
         self.assertEqual([t["prompt"] for t in by_id["billing"]["turns"]], ["check webhooks"])
         self.assertTrue(by_id["billing"]["sleeping"])
         self.assertEqual(by_id["billing"]["scope"], "repo/billing")
         self.assertEqual(by_id["billing"]["autonomy"], "full-auto")
-        # Top-level turns remain backward-compatible with `default`
+        # The default session's turns are the top-level ones
         self.assertEqual([t["prompt"] for t in snap["turns"]], ["hello general"])
 
     def test_turns_keep_the_order_they_were_sent_a_queued_goal_stays_above_a_later_timer_run(self):
