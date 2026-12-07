@@ -1207,7 +1207,7 @@ const card = r['card:t1'], sheet = r['sheet:t1'];
 console.log(JSON.stringify({
   axis: card.dataset.axis,
   pill: card.querySelector('.stuck-badge').textContent,
-  corner: card.querySelector('.pixel-corner').textContent,
+  corner: card.querySelectorAll('.pixel-corner').length,
   top: r['top:t1'].querySelector('.stuck-badge').textContent,
   sheetPill: sheet.querySelector('.stuck-badge').textContent,
   cardAsk: card.querySelectorAll('.stuck-ask').map((b) => [b.tagName, b.textContent]),
@@ -1216,12 +1216,42 @@ console.log(JSON.stringify({
 }));
 """)
         self.assertEqual(got["axis"], "stuck")
-        for k in ("pill", "corner", "top", "sheetPill"):
+        for k in ("pill", "top", "sheetPill"):
             self.assertNotIn("?", got[k], k)
+        self.assertEqual(got["corner"], 0, "the pill is the card's one warn signal: no corner glyph on the avatar")
         self.assertEqual(got["pill"].lower(), "stuck")
         self.assertEqual(got["cardAsk"], [["BUTTON", "Ask sysop"]])
         self.assertEqual(got["sheetAsk"], [["BUTTON", "Ask sysop"]])
         self.assertEqual(got["otherAsk"], 0, "only a stuck card has the action")
+
+    def test_a_stuck_row_on_the_phone_holds_the_pill_the_name_its_folder_cut_in_the_middle_and_one_action(self):
+        got = run_studio(self, r"""
+state.terminals = state.terminals.map((t) => (t.address === 't1' ? { ...t, cwd: '~/swarmbox/box/container/web/herdr/public/app' } : t));
+state.stuck = { t1: { since_ms: Date.now() - 5 * 60000 } };
+tabs.renderTabs(true);
+const sheet = rows()['sheet:t1'];
+console.log(JSON.stringify({
+  place: sheet.querySelector('.ms-meta-text').textContent,
+  buttons: sheet.querySelectorAll('button').map((b) => b.className).sort(),
+}));
+""")
+        self.assertEqual(got["place"], "~/swarmbox/…/app", "the folder, not the agent's last words")
+        self.assertEqual(got["buttons"], ["ms-act-btn", "stuck-ask", "stuck-badge ms-state"], "close is in ⋯")
+
+    def test_a_long_path_cut_in_the_middle_keeps_its_repository_and_its_last_folder(self):
+        got = run_studio(self, r"""
+const { midElidePath } = await import('./icons.js');
+console.log(JSON.stringify([
+  midElidePath('~/swarmbox/box/container/web/herdr/public', 28),
+  midElidePath('/tmp/sb-st-8va6j8ch/work/a-very-long-directory-name', 34),
+  midElidePath('~/short/path', 28),
+  midElidePath('A plain sentence that is not a path at all', 10),
+]));
+""")
+        self.assertEqual(got[0], "~/swarmbox/…/public")
+        self.assertEqual(got[1], "/tmp/…/a-very-long-directory-name")
+        self.assertEqual(got[2], "~/short/path")
+        self.assertEqual(got[3], "A plain sentence that is not a path at all")
 
     def test_ask_sysop_fills_a_question_naming_the_tab_only_on_a_tap_and_never_switches_the_tab(self):
         got = run_studio(self, r"""
