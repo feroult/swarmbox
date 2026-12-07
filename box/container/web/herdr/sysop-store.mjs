@@ -335,6 +335,25 @@ export function repeatedRuns(items) {
   return out;
 }
 
+// A timer run whose reply differs from what the same automation said last (the row counts it as a change, sysop-chat.js isNews): a run
+// that ended done with words, after an earlier run of it ended done; its words are compared with the last reply (runReplyKey), and a
+// reply after quiet runs only is a change too. The first run of an automation is never a change, and a quiet run never is. Given all the
+// session's goals (not the chat's window), so a row's words do not flip when an older run leaves it.
+export function changedRuns(items) {
+  const seen = new Map();   // automation -> the key of its last reply ('' after quiet runs only)
+  const out = new Set();
+  for (const { id, g } of items) {
+    const auto = g && g.automation ? String(g.automation) : '';
+    if (!auto || g.state !== 'done') continue;
+    if (g.quiet === true) { if (!seen.has(auto)) seen.set(auto, ''); continue; }
+    const key = runReplyKey(g.summary);
+    if (!key) continue;
+    if (seen.has(auto) && seen.get(auto) !== key) out.add(id);
+    seen.set(auto, key);
+  }
+  return out;
+}
+
 // A timer run the chat folds into its schedule's row with nothing of its own to show: a quiet run, or one that says again what the run
 // before it said (same_as_prev), that ended done with only its words (sysop-chat.js plainRun: no failed step, no notify or ask, no
 // approval). Its class ('quiet' or 'repeat'), or '' for any other goal.
@@ -1025,10 +1044,12 @@ export function readSysopSnapshot(terminals) {
         return true;
       });
       const same = repeatedRuns(mine);
+      const changed = changedRuns(allGoals.filter((item) => item.session === sid));
       for (const item of chatWindow(foldRunChains(mine, same))) {
         const isCurrent = item.id === sCur;
         const turn = buildGoalTurn(item.gdir, item.id, item.g, isCurrent);
         turn.same_as_prev = same.has(item.id);
+        if (changed.has(item.id)) turn.changed = true;
         if (turn.automation) {
           // '' for an old automation (or one gone from the file): the page builds a line from the run's name and cadence
           const w = autoWords.get(turn.automation);
