@@ -75,6 +75,17 @@
         }
       ]
     },
+    "automation_name": {
+      "description": "A timer run (1.15): the name of the schedule or trigger that ran it. Present only on a goal with an automation_id, never null.",
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 80
+    },
+    "automation_run": {
+      "description": "A timer run (1.15): which run of its automation this is, from 1. Present only on a goal with an automation_id, never null.",
+      "type": "integer",
+      "minimum": 1
+    },
     "state": {
       "description": "waiting: held for an approval or a question.",
       "enum": [
@@ -110,12 +121,45 @@
         }
       ]
     },
+    "quiet": {
+      "description": "A timer run (1.15) that ended with nothing new: the sysop wrote one short line, not a message for the user. Present only on a goal with an automation_id, never null; false until it ends.",
+      "type": "boolean"
+    },
     "steps": {
       "description": "Oldest first.",
       "type": "array",
       "items": {
         "$ref": "step.schema.json"
       }
+    }
+  },
+  "$comment": "automation_name, automation_run and quiet belong to a timer run: a goal without an automation_id has none of them",
+  "if": {
+    "properties": {
+      "automation_id": {
+        "type": "null"
+      }
+    }
+  },
+  "then": {
+    "not": {
+      "anyOf": [
+        {
+          "required": [
+            "automation_name"
+          ]
+        },
+        {
+          "required": [
+            "automation_run"
+          ]
+        },
+        {
+          "required": [
+            "quiet"
+          ]
+        }
+      ]
     }
   },
   "additionalProperties": false

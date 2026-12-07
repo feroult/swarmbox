@@ -472,6 +472,10 @@
                     "type": "null"
                   }
                 ]
+              },
+              "quiet": {
+                "description": "1.15: a timer run that ended with nothing new (goal.schema.json quiet). Present only when the goal is a timer run, never null.",
+                "type": "boolean"
               }
             },
             "additionalProperties": false

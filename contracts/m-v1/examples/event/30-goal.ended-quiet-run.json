@@ -1,0 +1,20 @@
+{
+  "v": 1,
+  "seq": "e7:10494",
+  "ts": "2026-11-30T10:00:19Z",
+  "type": "goal.ended",
+  "subject": {
+    "goal_id": "g57"
+  },
+  "data": {
+    "goal_id": "g57",
+    "state": "done",
+    "reply": "Still green: 142 of 142.",
+    "quiet": true
+  },
+  "origin": {
+    "source": "sysop",
+    "device_id": null,
+    "client_id": null
+  }
+}
