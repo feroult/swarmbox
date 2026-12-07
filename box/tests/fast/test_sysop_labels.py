@@ -347,18 +347,23 @@ console.log(JSON.stringify({ lines: lines(), replies: feed.querySelectorAll('.tu
         self.assertIn("look at box_state", got["prompt"])
         self.assertEqual(got["groupList"], 5)
 
-    def test_a_run_line_is_worded_in_the_box_language_and_an_old_goal_reads_from_its_frame(self):
+    def test_a_run_line_is_worded_in_the_box_language_and_an_old_goal_is_named_never_by_its_id(self):
         got = run_node(self, RUNS + r"""
 I.setLocale('pt-BR');
-const old = { id: 'o1', source: 'trigger', automation: '', prompt: 'beta stopped', auto_head: 'a3 (on tab beta, run 2): it stopped', state: 'done',
-  running: false, started: now, ended: now, actions: [], notes: [], reply: 'Beta parou.' };
-chat.renderSysopFeed({ up: true, bus: 'connected', settings: {}, turns: [run(1), run(2), old] });
+const old = (id, head) => ({ id, source: 'trigger', automation: '', prompt: 'beta stopped', auto_head: head, state: 'done',
+  running: false, started: now, ended: now, actions: [], notes: [], reply: 'Beta parou.' });
+// a goal written before runs had fields: the live automation's name, else the word for a trigger
+state.lastSysopSnap = { automations: [{ id: 'a3', kind: 'trigger', name: 'Beta watch' }] };
+chat.renderSysopFeed({ up: true, bus: 'connected', settings: {}, turns: [run(1), run(2), old('o1', 'a3 (on tab beta, run 2): it stopped'),
+  old('o2', 'a9 (on tab beta, run 4): it stopped')] });
 console.log(JSON.stringify({ lines: lines() }));
 """)
         self.assertIn("2 execuções, nada novo", got["lines"][0])
         self.assertNotIn("run", got["lines"][0].replace("TEST LOOP", ""))
-        self.assertIn("a3", got["lines"][1])
+        self.assertIn("Beta watch", got["lines"][1])
         self.assertIn("execução 2", got["lines"][1])
+        self.assertIn("Gatilho", got["lines"][2])
+        self.assertNotRegex(" ".join(got["lines"]), r"\ba\d+\b")
 
 
 @unittest.skipUnless(shutil.which("node"), "node not on PATH")

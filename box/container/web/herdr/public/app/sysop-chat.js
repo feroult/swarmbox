@@ -8,7 +8,7 @@ import { showSysopEvents, renderEvents, stoppedWords, resumeButton } from './sys
 import { t, has, errorText } from './i18n.js';
 import { sysopPanelState } from './sysop-layout.js';
 import { loadBoxConfig } from './settings.js';
-import { getActiveSessionId, projectSysopSession, renderSysopSessions, sessionDisplayName } from './sysop-sessions.js';
+import { autonomyWord, getActiveSessionId, projectSysopSession, renderSysopSessions, sessionDisplayName } from './sysop-sessions.js';
 
 const requestFitAndResize = () => {
   requestAnimationFrame(() => {
@@ -92,7 +92,12 @@ export function actWords(act, live = false) {
   }
 }
 // the live words of a turn from the snapshot (its last call), the server's English when the page has none
-const liveActionOf = (turn) => (turn ? actWords(turn.live_act, true) || turn.live_action || '' : '');
+// the step a running turn is on, in the page's language: the store's "Thinking…" (no step yet) is its English placeholder
+const liveActionOf = (turn) => {
+  if (!turn) return '';
+  const a = String(turn.live_action || '');
+  return actWords(turn.live_act, true) || (a === 'Thinking…' ? t('sysop.live_thinking') : a);
+};
 
 export function stopCountdownTimer() {
   if (state.countdownTimer) {
@@ -706,18 +711,22 @@ function syncFeedClock() {
 // ---- Timer runs (schedules and triggers): one dim line each, built from the run's fields in the page's language
 const openRuns = new Set();   // runs and folded groups whose detail the user opened (by the id of their first goal)
 
-// the automation's name: its own, else its id (a goal written before runs had fields gives it in its frame, "a3 (every …)")
-function runName(turn) {
+// the automation's name: its own, else the live automation's (a goal written before runs had fields names only its id, "a3"), else
+// "Schedule" or "Trigger": never a bare id
+export function runName(turn) {
   if (turn.automation_name) return turn.automation_name;
-  if (turn.automation) return turn.automation;
-  const m = /^(a\d+)\b/.exec(turn.auto_head || '');
-  return m ? m[1] : (turn.source === 'trigger' ? t('sysop.auto_trigger') : t('sysop.auto_schedule'));
+  const id = turn.automation || (/^(a\d+)\b/.exec(turn.auto_head || '') || [])[1] || '';
+  const autos = state.lastSysopSnap && Array.isArray(state.lastSysopSnap.automations) ? state.lastSysopSnap.automations : [];
+  const a = id ? autos.find((x) => x.id === id) : null;
+  if (a && a.name) return a.name;
+  return turn.source === 'trigger' ? t('sysop.auto_trigger') : t('sysop.auto_schedule');
 }
 function runNumber(turn) {
   if (turn.run) return turn.run;
   const m = /\brun (\d+)/.exec(turn.auto_head || '');
   return m ? Number(m[1]) : 0;
 }
+const isTimerRun = (turn) => Boolean(turn && (turn.source === 'schedule' || turn.source === 'trigger'));
 const isQuietRun = (turn) => Boolean(turn && turn.quiet && !turn.running && turn.state === 'done'
   && (turn.source === 'schedule' || turn.source === 'trigger') && turn.automation);
 
@@ -1128,7 +1137,7 @@ export function renderSysopEmpty(sysop, panel = sysopPanelState(sysop, null)) {
   if (policy) {
     const pol = document.createElement('div');
     pol.className = 'sysop-empty-policy';
-    pol.textContent = t('sysop.empty_policy', { policy });
+    pol.textContent = t('sysop.empty_policy', { policy: autonomyWord(policy) });
     box.appendChild(pol);
   }
   const sugg = document.createElement('div');
@@ -1164,6 +1173,9 @@ export function renderSysopFeed(sysop, panel = sysopPanelState(sysop, null)) {
   const keyHint = window.innerWidth <= 860 ? '' : ` ${t('sysop.key_hint')}`;
   if (!panel.canSend) {
     dom.goalInputEl.placeholder = t(panel.reason);
+  } else if (state.sysopRunning && isTimerRun((turns || []).find((x) => x && x.running))) {
+    // a schedule or trigger run: what you write is passed to it, and answered in your own turn (service.py steer_into)
+    dom.goalInputEl.placeholder = (window.innerWidth <= 860 ? t('sysop.goal_during_run_short') : t('sysop.goal_during_run')) + keyHint;
   } else if (state.sysopRunning) {
     dom.goalInputEl.placeholder = (window.innerWidth <= 860 ? t('sysop.goal_redirect_short') : t('sysop.goal_redirect')) + keyHint;
   } else {
@@ -1282,7 +1294,7 @@ let lastQueueKey = '';
 export function renderSysopQueue(queue) {
   if (!dom.sysopQueueBarEl) return;
   const list = Array.isArray(queue) ? queue : [];
-  const key = JSON.stringify(list.slice(0, 3).map((q) => [q.id, String(q.text || '').trim()]));
+  const key = JSON.stringify(list.slice(0, 3).map((q) => [q.id, queuedWords(q)]));
   if (key === lastQueueKey) return;
   lastQueueKey = key;
   dom.sysopQueueBarEl.classList.toggle('hidden', !list.length);
@@ -1301,7 +1313,7 @@ export function renderSysopQueue(queue) {
     tag.textContent = t('sysop.queue_tag');
     const txt = document.createElement('span');
     txt.className = 'sysop-queue-text';
-    txt.textContent = String(q.text || '').trim();
+    txt.textContent = queuedWords(q);
     const cancel = document.createElement('button');
     cancel.type = 'button';
     cancel.className = 'sysop-queue-cancel';
@@ -1318,6 +1330,36 @@ export function renderSysopQueue(queue) {
     const btns = Array.from(dom.sysopQueueBarEl.querySelectorAll('.sysop-queue-cancel'));
     const next = btns.find((b) => b.dataset.qid === wasId) || btns[0];
     if (next) next.focus({ preventScroll: true });
+  }
+}
+
+// what a queued goal is, in the strip: your words, or a timer run by its name and number (never its frame, "[automation a2 (every …")
+export function queuedWords(q) {
+  if (q.source === 'schedule' || q.source === 'trigger') {
+    const id = (/^\[automation (a\d+)\b/.exec(String(q.text || '')) || [])[1] || '';
+    const name = runName({ automation_name: q.automation_name, automation: id, source: q.source });
+    const n = q.run || runNumber({ auto_head: String(q.text || '').split('\n')[0] });
+    return [name, n ? t('sysop.run_n', { n }) : ''].filter(Boolean).join(' · ');
+  }
+  return String(q.text || '').trim();
+}
+
+// The Stop buttons (the composer's, the phone capsule's, the phone strip's): on a timer run they stop that run, not the Sysop or the
+// schedule, so they say "Stop this run" and take the quiet style (.is-run). Set only what differs: the snapshot comes every 600 ms.
+function setIf(el, attr, value) {
+  if (el.getAttribute(attr) !== value) el.setAttribute(attr, value);
+}
+function syncStopButtons(running, runOf) {
+  if (dom.btnSysopStop) dom.btnSysopStop.classList.toggle('hidden', !running);
+  if (dom.btnMobileDockStop) dom.btnMobileDockStop.classList.toggle('hidden', !running);
+  for (const b of [dom.btnSysopStop, dom.btnMobileDockStop, document.getElementById('btn-mobile-live-stop')]) {
+    if (!b) continue;
+    b.classList.toggle('is-run', Boolean(runOf));
+    setIf(b, 'aria-label', runOf ? t('sysop.stop_run') : t('page.stop_sysop'));
+    setIf(b, 'title', runOf ? t('sysop.stop_run_title', { name: runOf }) : t(b === dom.btnSysopStop ? 'page.stop_sysop_title' : 'page.stop_sysop'));
+    const word = b.querySelector('[data-i18n="page.stop"]');
+    const text = runOf ? t('sysop.stop_run') : t('page.stop');
+    if (word && word.textContent !== text) word.textContent = text;
   }
 }
 
@@ -1416,7 +1458,8 @@ export function renderSysop(rawSysop) {
   const activeTurn = turns.find((t) => t && t.running) || null;
   state.sysopRunningId = activeTurn && activeTurn.id ? String(activeTurn.id) : '';
   const activeLive = activeTurn ? liveGoals.get(activeTurn.id) : null;
-  const liveAction = activeLive ? liveLine(activeLive, activeTurn) : (liveActionOf(activeTurn) || sysop.sentence || t('sysop.live_working'));
+  // (never the store's `sentence`: it is English, "1 queued")
+  const liveAction = activeLive ? liveLine(activeLive, activeTurn) : (liveActionOf(activeTurn) || t('sysop.live_working'));
   const elapsed = elapsedOf(activeTurn);
 
   if (dom.mobileSysopBtn) {
@@ -1444,10 +1487,10 @@ export function renderSysop(rawSysop) {
   }
   if (dom.btnToggleSysop) dom.btnToggleSysop.dataset.state = markSt;
   if (dom.composerEl) dom.composerEl.dataset.running = running ? '1' : '0';
-  if (dom.sendLabelEl) dom.sendLabelEl.textContent = running ? t('sysop.send_queue') : t('sysop.send');
-
-  if (dom.btnSysopStop) dom.btnSysopStop.classList.toggle('hidden', !running);
-  if (dom.btnMobileDockStop) dom.btnMobileDockStop.classList.toggle('hidden', !running);
+  // during a timer run what you send is answered in it (it is not queued): Send; Stop ends that run only, so it says so, quieter
+  const timerRun = running && isTimerRun(activeTurn);
+  if (dom.sendLabelEl) dom.sendLabelEl.textContent = running && !timerRun ? t('sysop.send_queue') : t('sysop.send');
+  syncStopButtons(running, timerRun ? runName(activeTurn) : '');
   if (dom.sysopLiveStripEl) syncLiveStrip(running, turns, liveAction, elapsed);
   if (dom.sysopModelPillEl) {
     const m = sysop.settings && sysop.settings.model && sysop.settings.model !== 'auto' ? String(sysop.settings.model) : '';
