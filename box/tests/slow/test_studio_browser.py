@@ -328,6 +328,47 @@ class StudioInTheBrowser(unittest.TestCase):
                 self.assert_no_errors(page)
 
 
+    def test_on_a_phone_a_schedules_row_keeps_its_range_and_count_whole_and_the_reply_gives_way(self):
+        # G58: the sysop sheet open at 360 px in pt-BR, a long-named schedule's rows drawn from a snapshot (the stack's fake sysop is down)
+        measure = """(async () => {
+          const I = await import('/app/i18n.js');
+          const chat = await import('/app/sysop-chat.js');
+          I.setLocale('pt-BR');
+          I.applyI18n(document);
+          if (document.getElementById('app').dataset.mobileSysop !== '1') document.getElementById('btn-mobile-sysop').click();
+          await new Promise((r) => setTimeout(r, 400));
+          const now = Date.now();
+          const run = (n, extra = {}) => ({ id: 'r' + n, source: 'schedule', automation: 'a1', automation_name: 'Verificação de saúde do box',
+            run: n, every: 120, prompt: 'x', state: 'done', running: false, quiet: true, started: now - (310 - n) * 120000,
+            ended: now - (310 - n) * 120000 + 4000, actions: [], notes: [], reply: '', ...extra });
+          const ask = { id: 'u1', source: 'web', prompt: 'como está o beta?', state: 'done', running: false, started: now - 90 * 120000,
+            ended: now - 90 * 120000, actions: [], notes: [], reply: 'Tudo certo.' };
+          const turns = [run(250, { quiet: false, reply: 'pulso ok, todas as abas ociosas e sem erros na tela' }), run(251, { quiet: false,
+            reply: 'pulso ok, todas as abas ociosas e sem erros na tela', same_as_prev: true }), ask, run(261), run(280, { quiet: false,
+            changed: true, reply: 'alpha fez merge do g07' }), run(300, { folded: 18 })];
+          chat.renderSysopFeed({ up: true, bus: 'connected', settings: {}, turns });
+          await new Promise((r) => setTimeout(r, 200));
+          const whole = (el) => !!el && el.getBoundingClientRect().width > 0 && el.scrollWidth <= Math.ceil(el.getBoundingClientRect().width);
+          return [...document.querySelectorAll('#sysop-feed .run-group .run-line')].map((line) => {
+            const words = [...line.querySelectorAll('.run-word')];
+            const nums = words.find((w) => !w.classList.contains('run-said') && !w.classList.contains('run-last'));
+            const said = line.querySelector('.run-said');
+            const r = line.getBoundingClientRect();
+            return { text: line.textContent, nums: whole(nums), count: said.classList.contains('is-count') ? whole(said) : null,
+              saidCut: said.scrollWidth > said.clientWidth, oneLine: r.height < 48, inside: r.right <= window.innerWidth };
+          });
+        })()"""
+        page = self.open((360, 780, True))
+        with self.step(page, "row-360-pt"):
+            rows = page.eval(measure)
+            self.assertEqual(len(rows), 2, rows)
+            for row in rows:
+                self.assertTrue(row["nums"] and row["oneLine"] and row["inside"], row)
+            self.assertTrue(rows[0]["saidCut"], rows[0])          # the long reply gave way, the range stayed whole
+            self.assertTrue(rows[1]["count"], rows[1])            # "1 mudança" whole
+            self.assertIn("execuções 261–300", rows[1]["text"])
+            self.assert_no_errors(page)
+
 class RealWorktreeStack(studio_support.StudioStack):
     """The stack with the worktree's real swarmbox-worktree.py (its own SB_DATA_DIR) in place of the fake."""
 
