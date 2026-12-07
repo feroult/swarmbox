@@ -99,10 +99,10 @@ const out = posts.length;
 release();
 await settle();
 draw();
-console.log(JSON.stringify({ out, posts, row: feed.querySelector('.turn-resend').textContent, buttons: feed.querySelectorAll('.turn-resend-btn').length }));
+console.log(JSON.stringify({ out, posts, row: feed.querySelectorAll('.turn-resend').length, foot: feed.querySelector('.turn-foot-text').textContent, buttons: feed.querySelectorAll('.turn-resend-btn').length }));
 """ % INCOMPLETE)
         self.assertEqual((got["out"], got["posts"]), (1, [["make a schedule called Watch", "default"]]))
-        self.assertEqual((got["row"], got["buttons"]), ("Sent again", 0))
+        self.assertEqual((got["row"], got["foot"], got["buttons"]), (0, "Didn't finish · sent again", 0))   # said in the foot (G81)
 
     def test_the_phone_strip_never_says_how_a_turn_ended_while_its_foot_is_on_screen(self):
         got = run_node(self, r"""
