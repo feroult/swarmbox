@@ -274,6 +274,8 @@ html.swarmbox-ready #sb-boot {
   --r: 6px;         /* buttons, inputs, segmented buttons */
   --r-lg: 10px;     /* cards, rows, the dialog and the popover */
   --r-pill: 999px;  /* pills, switches, dots */
+  --feed-gap: 16px; /* the Sysop chat: between turns and rows */
+  --run-gap: 4px;   /* the Sysop chat: inside a run's group (its line, its words, the runs next to it) */
   --fs-xs: 10px;    /* group labels, badges, key caps */
   --fs-sm: 11px;    /* hints, meta, segmented buttons */
   --fs: 12px;       /* body and descriptions */
@@ -2828,13 +2830,15 @@ button.brand:focus-visible { outline: 1px solid var(--accent); outline-offset: 1
 .btn-cancel:hover { background: color-mix(in srgb, var(--text) 10%, transparent); color: var(--text); }
 
 /* Activity Feed & Serene Empty State */
+/* the gutter is kept for the scrollbar, so text already shown never reflows when the feed starts to scroll */
 .sysop-feed {
   flex: 1;
   overflow-y: auto;
+  scrollbar-gutter: stable;
   padding: 20px 16px 24px;
   display: flex;
   flex-direction: column;
-  gap: 24px;
+  gap: var(--feed-gap);
 }
 
 .step {
@@ -2959,10 +2963,16 @@ button.brand:focus-visible { outline: 1px solid var(--accent); outline-offset: 1
 .turn-reply[data-state="failed"] { color: var(--text); }
 .turn-reply[data-state="stopped"] { color: var(--text-muted); }
 .turn-reply p { margin: 0; }
-.turn-reply p + p, .turn-reply p + ul, .turn-reply ul + p { margin-top: 8px; }
-.turn-reply ul { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 8px; }
+/* a list reads as a list: bullets or numbers in the muted text colour, its rows 4 px apart, the list 8 px from what is around it */
+.turn-reply ul, .turn-reply ol { margin: 0; padding: 0 0 0 20px; }
+.turn-reply p + p, .turn-reply p + ul, .turn-reply p + ol, .turn-reply ul + p, .turn-reply ol + p, .turn-reply ul + ol,
+.turn-reply ol + ul { margin-top: 8px; }
+.turn-reply ul { list-style: disc; }
+.turn-reply ol { list-style: decimal; }
+.turn-reply li + li { margin-top: 4px; }
+.turn-reply li::marker { color: var(--text-muted); }
 /* a row reads as one sentence: the chip leads and the text flows after it, wrapping back to the row's edge (no ragged second column) */
-.turn-reply li { color: var(--text-muted); line-height: 1.55; }
+.turn-reply li { line-height: 1.55; }
 .turn-reply li > .tab-ref:first-child { margin-right: 8px; }
 .turn-reply strong { color: var(--text); font-weight: 600; }
 .turn-reply code {
@@ -6320,6 +6330,7 @@ a.spop-link-btn { text-decoration: none; }
 .sysop-ev-list {
   flex: 1;
   overflow-y: auto;
+  scrollbar-gutter: stable;
   padding: 8px 12px 16px;
   display: flex;
   flex-direction: column;
@@ -6352,6 +6363,7 @@ a.spop-link-btn { text-decoration: none; }
   flex: 1;
   min-height: 0;
   overflow-y: auto;
+  scrollbar-gutter: stable;
   padding: 8px 12px 16px;
   display: flex;
   flex-direction: column;
@@ -6717,9 +6729,9 @@ a.spop-link-btn { text-decoration: none; }
 .sysop-auto-ev.is-notify-urgent { border-left-color: var(--warn); }
 
 /* A timer run (a schedule or a trigger): one dim line, never a card; its prompt opens behind the line (a disclosure, never hover).
-   Consecutive quiet runs fold into one line. Runs next to each other read as a list: 8 px apart instead of the feed's 24. */
-.turn-run { gap: 8px; }
-.turn-run + .turn-run { margin-top: -16px; }
+   Consecutive quiet runs fold into one line. Runs next to each other read as a list: --run-gap apart instead of the feed's gap. */
+.turn-run { gap: var(--run-gap); }
+.turn-run + .turn-run { margin-top: calc(var(--run-gap) - var(--feed-gap)); }
 .run-line { display: flex; align-items: flex-start; align-self: flex-start; min-width: 0; max-width: 100%; margin-left: -8px;
   padding: 4px 8px; border: 0; border-radius: var(--r-sm); background: transparent; color: var(--text-dim); font: inherit;
   font-size: var(--fs-sm); line-height: 1.4; text-align: left; cursor: pointer; }
@@ -6732,8 +6744,7 @@ a.spop-link-btn { text-decoration: none; }
 .run-word, .run-live { white-space: nowrap; }
 .run-sep { padding: 0 4px; }
 .run-live { min-width: 0; max-width: 100%; margin-left: 8px; overflow: hidden; text-overflow: ellipsis; color: var(--text-muted); }
-.run-chev { display: inline-block; margin-left: 8px; transition: transform var(--dur) var(--ease); }
-.run-line[aria-expanded="true"] .run-chev { transform: rotate(90deg); }
+.run-chev { display: inline-block; margin-left: 8px; }
 .run-detail { display: flex; flex-direction: column; gap: 4px; margin: 0; padding: 0 0 0 20px; list-style: none; font-size: var(--fs-sm);
   line-height: 1.45; color: var(--text-dim); }
 .run-detail[hidden] { display: none; }
@@ -6762,7 +6773,7 @@ a.spop-link-btn { text-decoration: none; }
 .run-more:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 @media (max-width: 860px), (pointer: coarse) { .run-more { min-height: 40px; } }
 /* a run with news: its words right under its line, at the line's text edge; its steps and foot are behind the line */
-.turn-run .run-news { padding-left: 20px; margin-top: -4px; }
+.turn-run .run-news { padding-left: 20px; }
 .run-detail .turn-acts { margin: 0; }
 .run-detail .turn-foot { color: var(--text-dim); }
 .run-detail.is-opening { animation: run-open var(--dur) var(--ease); }
