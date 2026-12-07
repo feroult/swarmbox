@@ -40,6 +40,7 @@ export default {
     runs_no_change: 'no change',
     // the line quiet schedules share (sysop-chat.js renderSharedRow): "Watch, Pulse · 9 runs · nothing new", from 4 "4 schedules · …"
     runs_nothing_new: 'nothing new',
+    runs_said_by: '{names}: ',
     runs_schedules: { one: '{n} schedule', other: '{n} schedules' },
     runs_done: 'done',
     runs_last: 'last {time}',
@@ -600,6 +601,7 @@ export default {
     runs_count: { one: '{n} execução', other: '{n} execuções' },
     runs_no_change: 'nada mudou',
     runs_nothing_new: 'nada de novo',
+    runs_said_by: '{names}: ',
     runs_schedules: { one: '{n} agendamento', other: '{n} agendamentos' },
     runs_done: 'concluída',
     runs_last: 'última {time}',
