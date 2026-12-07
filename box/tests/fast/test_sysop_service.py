@@ -910,6 +910,55 @@ class Automations(Base):
         with open(self.logf) as f:
             self.assertIn("The goal now (panel):\nsecond", json.load(f)["stdin"])
 
+    def due_schedule(self, prompt="the slow run"):
+        def make(d):
+            x = self.A.new_schedule(d, time.time(), prompt, every="10m")
+            x["next"] = time.time() - 1
+            return x
+        return self.add(make)
+
+    def test_a_message_typed_during_a_timer_run_is_answered_in_its_own_turn_while_the_run_goes_on(self):
+        mine = "fb-%d" % (self.bus.counter + 1)       # the id the user's goal will get (the fake bus numbers them)
+        step, release = self.gate()
+        open(step["waitfile"] + ".x", "w").close()       # the next gate gets another name (gate() names one by the files of the folder)
+        step2, release2 = self.gate()
+        self.script([{"tool": "box_state"}, step, {"tool": "box_state"}, {"tool": "answer", "args": {"goal": mine, "text": "3 tabs are open."}},
+                     step2, {"tool": "done", "args": {"summary": "run over"}}])
+        self.start()
+        self.due_schedule()
+        self.assertTrue(_wait_for(lambda: os.path.exists(self.out) and "box_state" in read(self.out), 10))
+        run = self.auto_goals("schedule")[0]["id"]
+        b = self.goal("how many tabs are open?", "web")
+        self.assertEqual(b, mine)
+        steer = os.path.join(self.e.paths.goals, run, "steer.jsonl")
+        self.assertTrue(_wait_for(lambda: os.path.exists(steer) and b in read(steer), 10), "it was given to the run, not queued")
+        release()
+        st = self.wait_state(b)
+        self.assertEqual((st["state"], st["summary"]), ("done", "3 tabs are open."))
+        self.assertEqual(self.state(run)["state"], "running", "the run goes on")
+        release2()
+        self.assertEqual(self.wait_state(run)["summary"], "run over")
+        results = [json.loads(x) for x in read(self.out).splitlines()]
+        self.assertEqual(sum(1 for r in results if r["tool"] == "done"), 1, "it was not run again as a goal of its own")
+
+    def test_a_message_a_timer_run_did_not_answer_runs_first_after_it(self):
+        step, release = self.gate()
+        self.script([{"tool": "box_state"}, step, {"tool": "box_state"}, {"tool": "done", "args": {"summary": "ok"}}])
+        self.start()
+        self.due_schedule()
+        self.assertTrue(_wait_for(lambda: os.path.exists(self.out) and "box_state" in read(self.out), 10))
+        run = self.auto_goals("schedule")[0]["id"]
+        b = self.goal("how many tabs are open?", "web")
+        self.assertTrue(_wait_for(lambda: b in read(os.path.join(self.e.paths.goals, run, "steer.jsonl")), 10))
+        c = self.goal("from a script", "cli")
+        self.assertTrue(_wait_for(lambda: [q["id"] for q in self.status()["queue"]] == [c], 10))
+        release()       # the run takes the message (its next tool result) and ends without an answer
+        self.assertEqual(self.wait_state(run)["state"], "done")
+        self.assertEqual(self.wait_state(b)["state"], "done")
+        self.assertEqual(self.wait_state(c)["state"], "done")
+        self.assertNotEqual(self.state(b)["summary"], "Passed to the goal that was running.", "it ran as a goal of its own")
+        self.assertLess(self.state(b)["started"], self.state(c)["started"], "first in the queue")
+
     def test_a_goal_from_a_script_still_waits_in_the_queue(self):
         step, release = self.gate()
         self.script([{"tool": "box_state"}, step, {"tool": "done", "args": {"summary": "ok"}}])

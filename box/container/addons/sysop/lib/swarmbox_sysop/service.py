@@ -45,9 +45,9 @@ HOUSEKEEPING = 60.0
 SESSION_IDLE_TTL = 900.0   # seconds an idle non-default resident brain stays alive before hibernating (resumes via --resume)
 RETRY_WRITES = 2.0       # seconds between two tries to write the end of a goal that the disk refused
 BACKOFF = (1.0, 5.0)       # the bus is on a unix socket of the same box (a try costs nothing), and its supervisor can give up and be restarted by hand: the wait is short
-FREE_TOOLS = ("say", "done")
-# the sources a person types or speaks in: a goal of one of them that arrives while another such goal runs is given to that goal (steering).
-# Not cli: a script that sends goals expects a queue
+FREE_TOOLS = mcpserver.FREE
+# the sources a person types or speaks in: a goal of one of them that arrives while another such goal, or a schedule or trigger run, runs is
+# given to that goal (steering). Not cli: a script that sends goals expects a queue
 INTERACTIVE = mcpserver.INTERACTIVE
 AUTO_SOURCES = ("schedule", "trigger")   # the goals an automation started: the only ones that may end quiet
 TRIGGER_EVERY = 3.0       # seconds between two turns of the automations' thread: the schedules that are due, a look at the tabs for the triggers
@@ -567,8 +567,8 @@ class Service:
                 slot = self._get_or_create_slot(sid)
                 with slot.cond:
                     cur = slot.current
-                    if (cur is not None and cur.state in ("running", "waiting_approval") and source in INTERACTIVE and cur.source in INTERACTIVE
-                            and not slot.queue):
+                    if (cur is not None and cur.state in ("running", "waiting_approval") and source in INTERACTIVE
+                            and (cur.source in INTERACTIVE or cur.source in AUTO_SOURCES) and not slot.queue):
                         steer_into = cur.id
                     elif len(slot.queue) >= self.cfg.max_goals:
                         reason = "the queue is full (%d goals wait): this goal was dropped" % self.cfg.max_goals
@@ -965,10 +965,17 @@ class Service:
     # ---- steering (docs/sysop-automations-design.md 6)
     def settle_steering(self, goal, final, slot=None):
         """The goals given to `goal` while it ran: one the brain took (steer.delivered.json) ends done; at the end of `goal`, one it never
-        took runs as a goal of its own, first in the queue."""
+        took runs as a goal of its own, first in the queue. Into a schedule or trigger run a goal is taken only when the brain answered it
+        (answer, answers.jsonl): the answer is that goal's own reply, and one taken but not answered also runs as its own goal after the run."""
         sl = slot or self._default_slot
-        got = ipc.read_json(os.path.join(self.paths.goal_dir(goal.id), "steer.delivered.json"))
-        taken = set(got.get("ids") or []) if isinstance(got, dict) else set()
+        gdir = self.paths.goal_dir(goal.id)
+        answers = {}
+        if goal.source in AUTO_SOURCES:
+            answers = {x["id"]: x for x in ipc.read_jsonl(os.path.join(gdir, "answers.jsonl")) if isinstance(x, dict) and x.get("id")}
+            taken = set(answers)
+        else:
+            got = ipc.read_json(os.path.join(gdir, "steer.delivered.json"))
+            taken = set(got.get("ids") or []) if isinstance(got, dict) else set()
         with sl.cond:
             mine = [g for g in sl.steering if g.steer_into == goal.id]
             done = [g for g in mine if g.id in taken]
@@ -981,8 +988,13 @@ class Service:
                 sl.cond.notify_all()
         for g in done:
             g.state, g.ended, g.started = "done", self.clock(), g.created
-            g.summary = "Passed to the goal that was running."
-            g.note = "steered into %s" % goal.id
+            ans = answers.get(g.id)
+            if ans:
+                g.summary = str(ans.get("text") or "")
+                g.note = "answered during the run %s" % goal.id
+            else:
+                g.summary = "Passed to the goal that was running."
+                g.note = "steered into %s" % goal.id
             self.write_goal(g)
             self.audit.bind(g.id, g.source).append("state", state="done", session=sl.sid, why="given to the running goal %s" % goal.id)
         for g in back:
