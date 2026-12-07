@@ -586,10 +586,12 @@ function typingElsewhere() {
   return el.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName);
 }
 
-export function focusTerminalIfDesktop() {
+// focusTerminalIfDesktop({ user }) -> the active tab's terminal takes the keys on a desktop. Text being typed keeps them, unless
+// { user: true }: the user just picked this tab (a card, a row, Answer), so the composer lets go of the keys (G67)
+export function focusTerminalIfDesktop({ user = false } = {}) {
   if (state.settingsOpen) return;
   const sess = activeSession();
-  if (sess && window.innerWidth > 860 && document.activeElement !== dom.goalInputEl && !typingElsewhere()) {
+  if (sess && window.innerWidth > 860 && (user || (document.activeElement !== dom.goalInputEl && !typingElsewhere()))) {
     sess.term.focus();
   }
 }

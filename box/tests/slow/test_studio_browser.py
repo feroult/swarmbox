@@ -327,6 +327,47 @@ class StudioInTheBrowser(unittest.TestCase):
                         self.assertEqual(m["tabW"], 1, "%s %s: one width per segment" % (name, loc))
                 self.assert_no_errors(page)
 
+    # real input (G67): CDP mouse, key and touch events, never click() or a scripted focus, so the browser decides where the focus goes
+    def mouse(self, page, at):
+        x, y = page.eval("(() => { const r = (%s).getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; })()" % at)
+        for kind in ("mousePressed", "mouseReleased"):
+            page.send("Input.dispatchMouseEvent", {"type": kind, "x": x, "y": y, "button": "left", "clickCount": 1})
+
+    def test_desk_a_press_on_a_tab_from_a_text_field_gives_its_terminal_the_keys(self):
+        page = self.open(DESK)
+        beta = "[...document.querySelectorAll('#sidebar-tabs .tab-item')].find((r) => r.textContent.startsWith('beta'))"
+        with self.step(page, "focus"):
+            # this stack's sysop is not installed, so its composer stays disabled: a text field in the panel stands for it (the same guard
+            # keeps the keys in any text field), focused by a real press
+            page.eval("(() => { const f = document.createElement('textarea'); f.id = 'typing'; f.style.cssText = 'position:fixed;right:20px;"
+                      "bottom:20px;width:200px;height:40px;z-index:9999'; document.body.appendChild(f); return true; })()")
+            self.mouse(page, "document.getElementById('typing')")
+            page.wait_for("document.activeElement === document.getElementById('typing')", 5, "the text field taking the focus")
+            self.mouse(page, beta)
+            page.wait_for("!!document.activeElement.closest('.term-pane.active')", 0.3, "the beta terminal taking the keys within 300 ms")
+            page.send("Input.dispatchKeyEvent", {"type": "keyDown", "key": "1", "text": "1"})
+            page.send("Input.dispatchKeyEvent", {"type": "keyUp", "key": "1"})
+            self.assertEqual(page.eval("document.getElementById('typing').value"), "", "the key went to the text field")
+            self.assert_no_errors(page)
+
+    def test_phone_the_page_never_scrolls_under_the_sheets(self):
+        # the closed Sessions sheet waits below the screen inside #app: a focus or scrollIntoView there used to scroll #app (a black band)
+        page = self.open((360, 780, True))
+        with self.step(page, "scroll"):
+            x, y = page.eval("(() => { const r = document.getElementById('btn-mobile-sysop').getBoundingClientRect();"
+                             " return [r.x + r.width / 2, r.y + r.height / 2]; })()")
+            page.send("Input.dispatchTouchEvent", {"type": "touchStart", "touchPoints": [{"x": x, "y": y}]})
+            page.send("Input.dispatchTouchEvent", {"type": "touchEnd", "touchPoints": []})
+            page.wait_for("document.getElementById('app').dataset.mobileSysop === '1'", 5, "the sysop sheet opening on a tap")
+            for y0, y1 in ((650, 150), (150, 650)):
+                page.send("Input.dispatchTouchEvent", {"type": "touchStart", "touchPoints": [{"x": 180, "y": y0}]})
+                for i in range(1, 9):
+                    page.send("Input.dispatchTouchEvent", {"type": "touchMove", "touchPoints": [{"x": 180, "y": y0 + (y1 - y0) * i / 8}]})
+                page.send("Input.dispatchTouchEvent", {"type": "touchEnd", "touchPoints": []})
+            page.eval("document.querySelector('#sessions-sheet button').scrollIntoView(), true")
+            self.assertEqual(page.eval("[document.getElementById('app').scrollTop, document.scrollingElement.scrollTop]"), [0, 0])
+            self.assert_no_errors(page)
+
 
 class RealWorktreeStack(studio_support.StudioStack):
     """The stack with the worktree's real swarmbox-worktree.py (its own SB_DATA_DIR) in place of the fake."""
