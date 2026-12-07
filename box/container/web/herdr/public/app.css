@@ -6705,7 +6705,9 @@ a.spop-link-btn { text-decoration: none; }
 .run-detail[hidden] { display: none; }
 .run-prompt, .run-sum { white-space: pre-wrap; word-break: break-word; }
 .run-sum { color: var(--text-muted); }
+.run-list { display: flex; flex-direction: column; gap: 4px; margin: 0; padding: 0; list-style: none; }
 .run-list li { display: flex; gap: 8px; min-width: 0; }
+.run-list li .run-word { flex: 0 0 auto; }
 .run-list li .run-sum { min-width: 0; }
 /* the approval card's place in a running run: no box of its own, so the hidden card adds no gap and the row keeps its height */
 .run-host { display: contents; }
