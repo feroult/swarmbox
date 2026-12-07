@@ -7,6 +7,7 @@ Run with: python3 -W error tests/fast/test_sysop_labels.py
 """
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -847,9 +848,58 @@ console.log(JSON.stringify(out));
         en, pt = got["en-US"], got["pt-BR"]
         self.assertEqual(en["gids"], ["r1 r2 r3 r4", "r5", "r6"])            # the lost run stays in its row; the run's own failure ends it
         self.assertRegex(en["line"], r"^TEST LOOP·runs 1–4·no change·last ")
-        self.assertRegex(en["fails"][0], r"^run 3 · [^·]+ · failed: cut short by a restart$")
-        self.assertRegex(pt["fails"][0], r"^execução 3 · [^·]+ · falhou: interrompida por um reinício$")
+        self.assertRegex(en["fails"][0], r"^run 3 · [^·]+ · cut short by a restart$")    # G80: status in the line, not "failed"
+        self.assertRegex(pt["fails"][0], r"^execução 3 · [^·]+ · interrompida por um reinício$")
         self.assertEqual((en["prose"], en["own"]), (0, False))
+
+    def test_a_lost_run_alone_in_its_stretch_or_with_no_schedule_is_the_same_dim_line_with_no_reply(self):
+        """G80 (G21c fixture: a first run with words and no notify, a quiet run, a notify): Pulse's run 4, cut short by a restart, is the
+        only run of Pulse after the user's turn; a lost run whose schedule is gone (no automation) is a line too, never a paragraph"""
+        got = run_node(self, RUNS + r"""
+const LOST = { state: 'failed', quiet: false, reply: 'Cut short by a restart of the Sysop.', error_code: 'lost' };
+const p = (n, x = {}) => run(n, { id: 'p' + n, automation: 'a2', automation_name: 'Pulse', quiet: false, reply: 'pulse ok', ...x });
+const user = { id: 'u1', source: 'web', prompt: 'wait 40 s', state: 'done', running: false, actions: [], notes: [], reply: 'ready.' };
+const seen = (n) => n.nodeType === 3 ? n.data : (n.hidden ? '' : n.childNodes.map(seen).join(' '));
+const out = {};
+for (const loc of ['en-US', 'pt-BR']) {
+  I.setLocale(loc);
+  const turns = [run(1, { quiet: false, reply: 'Baseline saved: alpha and beta are idle\nat an empty bash prompt.' }), p(1), run(2),
+    run(3, { quiet: false, actions: [NOTIFIED], reply: 'beta has new output' }), p(2), p(3, { same_as_prev: true }), user,
+    p(4, { ...LOST, prompt: loc }), { ...user, id: 'u2' }, run(5, { id: 'x5', automation: '', automation_name: '', ...LOST, prompt: loc })];
+  turns.forEach((x, i) => { x.started = now - (20 - i) * 60000; x.ended = x.started + 4000; });
+  chat.renderSysopFeed({ up: true, bus: 'connected', settings: {}, turns });
+  const top = feed.children.filter((e) => e.dataset.gid);
+  const after = top.filter((e) => e.dataset.gid === 'p4' || e.dataset.gid === 'x5');
+  out[loc] = { gids: top.map((e) => e.dataset.gids || e.dataset.gid),
+    items: after.map((e) => ({ group: e.classList.contains('run-group'), prose: e.querySelectorAll('.turn-reply').length,
+      line: seen(e.querySelector('.run-line')).replace(/\s+/g, ' ').trim(),
+      fails: e.querySelectorAll('.run-fail').map((f) => [f.className, f.textContent]) })),
+    visible: seen(feed) };
+}
+console.log(JSON.stringify(out));
+""")
+        en, pt = got["en-US"], got["pt-BR"]
+        self.assertEqual(en["gids"][-4:], ["u1", "p4", "u2", "x5"])          # each alone in its stretch: a row of one
+        for loc, why in ((en, "cut short by a restart"), (pt, "interrompida por um reinício")):
+            for item in loc["items"]:
+                self.assertTrue(item["group"], item)                          # a row, never a turn with a reply
+                self.assertEqual(item["prose"], 0)
+                self.assertEqual(item["fails"], [["run-fail is-cut", why]])  # the reason alone under the line that names the run
+        self.assertRegex(en["items"][0]["line"], r"^Pulse · run 4 · [^·]+$")
+        self.assertRegex(pt["items"][0]["line"], r"^Pulse · execução 4 · [^·]+$")
+        self.assertNotIn("Cut short by a restart of the Sysop", en["visible"])   # the sentence only opened
+        self.assertNotIn("Interrompida por um reinício do Sysop", pt["visible"])
+
+    def test_a_failed_runs_line_starts_at_the_news_text_edge(self):
+        """G80: one left edge for run text under a row's line: the news and the failed (or cut short) lines are in .run-subs, whose
+        padding is the news edge, and neither adds its own"""
+        with open(os.path.join(APP, "..", "app.css"), encoding="utf-8") as f:
+            css = f.read()
+        rule = lambda sel: re.search(r"(?m)^%s \{([^}]*)\}" % re.escape(sel), css).group(1)
+        self.assertIn("padding: 0 0 0 20px", rule(".run-subs"))
+        self.assertIn("padding-left: 20px", rule(".turn-run .run-news"))
+        for sel in (".run-fail", ".run-sub"):
+            self.assertRegex(rule(sel), r"padding: 2px 0;")
 
     def test_the_store_keeps_a_run_that_failed_for_a_host_reason_in_its_rows_window(self):
         js = r"""
