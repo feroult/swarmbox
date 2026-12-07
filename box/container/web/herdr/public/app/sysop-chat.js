@@ -6,7 +6,7 @@ import { showTermToast } from './ui-chrome.js';
 import { phase, fmtAgo, fmtClock, syncContext } from './sysop-context.js';
 import { showSysopEvents, renderEvents, stoppedWords, resumeButton, refusalWords } from './sysop-events.js';
 import { t, has, errorText, locale } from './i18n.js';
-import { sysopPanelState } from './sysop-layout.js';
+import { sysopPanelState, pickPlaceholder, fitsOneLine, fitWhole } from './sysop-layout.js';
 import { loadBoxConfig } from './settings.js';
 import { autonomyWord, getActiveSessionId, projectSysopSession, renderSysopSessions, sessionDisplayName } from './sysop-sessions.js';
 import { glyph, setExpanded } from './disclosure.js';
@@ -1328,23 +1328,44 @@ export function renderSysopEmpty(sysop, panel = sysopPanelState(sysop, null)) {
   return box;
 }
 
+// The composer fits its box (sysop-layout.js): the placeholder is the longest of its words that fits one line (the key hint only off
+// the phone, which has no Alt), and the hint beside Speak shows whole or not at all; again whenever the box changes width.
+let placeholderWords = null;
+let composerObserved = false;
+export function fitComposer() {
+  const el = dom.goalInputEl;
+  if (el && placeholderWords) {
+    const [long, short = long] = placeholderWords;
+    const keyHint = placeholderWords.length > 1 && window.innerWidth > 860 ? t('sysop.key_hint') : '';
+    const words = pickPlaceholder(fitsOneLine(el), long, short, keyHint);
+    if (el.placeholder !== words) el.placeholder = words;
+  }
+  fitWhole(dom.voiceHintEl);
+  if (!composerObserved && el && typeof ResizeObserver === 'function') {
+    composerObserved = true;
+    const ro = new ResizeObserver(() => fitComposer());
+    ro.observe(el);
+    if (dom.voiceHintEl) ro.observe(dom.voiceHintEl);
+  }
+}
+
 // The Chat tab: you and the sysop (what it does by itself is in the Events tab)
 export function renderSysopFeed(sysop, panel = sysopPanelState(sysop, null)) {
   const turns = Array.isArray(sysop.turns) ? sysop.turns : null;
   const steps = Array.isArray(sysop.steps) ? sysop.steps : [];
   const hasTurns = turns ? turns.length > 0 : steps.length > 0;
   dom.sysopFeedEl.classList.toggle('is-empty', !hasTurns || !sysop.up);
-  const keyHint = window.innerWidth <= 860 ? '' : ` ${t('sysop.key_hint')}`;
   if (!panel.canSend) {
-    dom.goalInputEl.placeholder = t(panel.reason);
+    placeholderWords = [t(panel.reason)];
   } else if (state.sysopRunning && isTimer((turns || []).find((x) => x && x.running))) {
     // a schedule or trigger run: what you write is passed to it, and answered in your own turn (service.py steer_into)
-    dom.goalInputEl.placeholder = (window.innerWidth <= 860 ? t('sysop.goal_during_run_short') : t('sysop.goal_during_run')) + keyHint;
+    placeholderWords = [t('sysop.goal_during_run'), t('sysop.goal_during_run_short')];
   } else if (state.sysopRunning) {
-    dom.goalInputEl.placeholder = (window.innerWidth <= 860 ? t('sysop.goal_redirect_short') : t('sysop.goal_redirect')) + keyHint;
+    placeholderWords = [t('sysop.goal_redirect'), t('sysop.goal_redirect_short')];
   } else {
-    dom.goalInputEl.placeholder = (!hasTurns ? (window.innerWidth <= 860 ? t('sysop.goal_ask_short') : t('sysop.goal_ask')) : t('sysop.goal_follow_up')) + keyHint;
+    placeholderWords = !hasTurns ? [t('sysop.goal_ask'), t('sysop.goal_ask_short')] : [t('sysop.goal_follow_up'), t('sysop.goal_follow_up')];
   }
+  fitComposer();
   dom.btnSysopNew.classList.toggle('hidden', !hasTurns || !sysop.up);
   // the running turn drawn from its live events: the snapshot gives its prompt and start; a goal that ended leaves the live state
   const runningIds = new Set();
@@ -1678,6 +1699,7 @@ export function renderSysop(rawSysop) {
   const timerRun = running && isTimer(activeTurn);
   if (dom.sendLabelEl) dom.sendLabelEl.textContent = running && !timerRun ? t('sysop.send_queue') : t('sysop.send');
   syncStopButtons(running, timerRun ? runName(activeTurn) : '');
+  fitWhole(dom.voiceHintEl);
   if (dom.sysopLiveStripEl) syncLiveStrip(running, turns, liveAction, elapsed);
   if (dom.sysopModelPillEl) {
     const m = sysop.settings && sysop.settings.model && sysop.settings.model !== 'auto' ? String(sysop.settings.model) : '';

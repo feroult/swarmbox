@@ -1224,6 +1224,42 @@ console.log(JSON.stringify({
         self.assertEqual(got["sheetAsk"], [["BUTTON", "Ask sysop"]])
         self.assertEqual(got["otherAsk"], 0, "only a stuck card has the action")
 
+    def test_the_busy_count_is_one_number_in_every_language_a_stalled_agent_included(self):
+        script = r"""
+const { setLocale } = await import('./i18n.js');
+setLocale(LOC);
+dom.agentsBusyCountEl = root.appendChild(new El('span'));
+dom.statusbarSummaryEl = root.appendChild(new El('span'));
+state.terminals = state.terminals.map((t) => (t.address === 't3' ? { ...t, status: { ...t.status, state: 'blocked' } } : t));
+state.sentinel = { dialogs: {}, stalled: { t1: true }, pulses: {} };
+tabs.renderTabs(true);
+const two = [dom.agentsBusyCountEl.textContent, dom.statusbarSummaryEl.textContent.split(' · ').pop()];
+state.sentinel = { dialogs: {}, stalled: {}, pulses: {} };
+state.terminals = state.terminals.filter((t) => t.address !== 't3');
+tabs.renderTabs(true);
+console.log(JSON.stringify({ two, one: dom.agentsBusyCountEl.textContent }));
+"""
+        en = run_studio(self, script.replace("LOC", "'en-US'"))
+        pt = run_studio(self, script.replace("LOC", "'pt-BR'"))
+        self.assertEqual(en, {"two": ["2 busy", "2 busy"], "one": "1 busy"}, "a stalled agent and one that waits on you are both busy")
+        self.assertEqual(pt, {"two": ["2 ocupados", "2 ocupados"], "one": "1 ocupado"})
+
+    def test_in_pt_the_sidebar_card_wears_the_short_ask_word_so_the_agent_name_is_not_cut(self):
+        got = run_studio(self, r"""
+const { setLocale } = await import('./i18n.js');
+setLocale('pt-BR');
+state.stuck = { t1: { since_ms: Date.now() - 5 * 60000 } };
+tabs.renderTabs(true);
+const r = rows();
+const ask = (row) => row.querySelector('.stuck-ask');
+console.log(JSON.stringify({
+  card: [ask(r['card:t1']).textContent, ask(r['card:t1']).getAttribute('aria-label')],
+  sheet: ask(r['sheet:t1']).textContent,
+}));
+""")
+        self.assertEqual(got["card"], ["Perguntar", "Perguntar ao sysop"], "short on the card, the full words its name")
+        self.assertEqual(got["sheet"], "Perguntar ao sysop", "the phone's full-width row keeps the full words")
+
     def test_a_stuck_row_on_the_phone_holds_the_pill_the_name_its_folder_cut_in_the_middle_and_one_action(self):
         got = run_studio(self, r"""
 state.terminals = state.terminals.map((t) => (t.address === 't1' ? { ...t, cwd: '~/swarmbox/box/container/web/herdr/public/app' } : t));

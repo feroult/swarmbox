@@ -7,6 +7,7 @@
 
 import { state, dom } from './state.js';
 import { locale, t } from './i18n.js';
+import { fitWhole } from './sysop-layout.js';
 
 export const ENGINES = ['auto', 'box', 'device', 'cloud'];
 const ENGINE_KEY = 'swarmbox-voice-engine';
@@ -151,6 +152,7 @@ export function syncVoiceHint() {
   if (!dom.voiceHintEl) return;
   const engine = currentEngine();
   dom.voiceHintEl.textContent = engine ? t(`voice.hint_${engine === 'box' ? 'whisper' : engine}`) : '';
+  fitWhole(dom.voiceHintEl);
 }
 
 // What this browser can do on the device for a language: the status of SpeechRecognition.available() (Chrome and Edge 139+), or

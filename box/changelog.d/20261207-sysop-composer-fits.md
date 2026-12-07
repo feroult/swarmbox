@@ -1,0 +1,4 @@
+- Fixed: the hint beside Speak ("tap · device") shows whole or not at all; it is no longer cut to "tap · devi…" when Stop shows.
+- Fixed: the sysop composer's placeholder takes the longest of its words that fits one line of the box, so in Portuguese it no longer wraps to two lines in the side panel.
+- Fixed: the busy count in the header, the sessions sheet and the status bar counts a stalled agent too, so it no longer drops when an agent goes quiet.
+- Changed: a stuck agent's card in the sidebar says "Perguntar" in Portuguese, so the agent's name beside it is not cut; the full words stay its name for screen readers.
