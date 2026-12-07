@@ -34,7 +34,7 @@ import types
 
 from . import audit as auditmod
 from . import automations as automod
-from . import brain_adapter, ipc, notes, observer_adapter, paths, policy, tabsclient
+from . import brain_adapter, humantime, ipc, notes, observer_adapter, paths, policy, tabsclient
 from .agents import registry
 
 SUPPORTED = ["2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05"]
@@ -988,7 +988,7 @@ class Server:
         now = self.clock()
         if action == "list":
             d = automod.load(self.paths)
-            rows = [automod.listing(x) for x in d["items"] if x.get("state") != "ended" and (kind is None or x.get("kind") == kind)]
+            rows = [automod.listing(x) + self.human(x) for x in d["items"] if x.get("state") != "ended" and (kind is None or x.get("kind") == kind)]
             return "\n".join(rows) if rows else "no %s is active" % (kind or "automation")
         if action in ("cancel", "pause", "resume"):
             aid = self.arg(args, "id", "string", True)
@@ -997,7 +997,7 @@ class Server:
             except automod.AutomationError as e:
                 raise ToolError.automation(e, "error: %s" % e)
             self.audit.append("automation", action=action, id=aid)
-            return "ok: " + automod.describe(x)
+            return "ok: " + automod.describe(x) + self.human(x)
         if action == "reword":
             aid = self.arg(args, "id", "string", True)
             try:
@@ -1006,7 +1006,7 @@ class Server:
             except automod.AutomationError as e:
                 raise ToolError.automation(e, "error: %s" % e)
             self.audit.append("automation", action="reword", id=aid)
-            return "ok, re-worded: " + automod.describe(x)
+            return "ok, re-worded: " + automod.describe(x) + self.human(x)
         if action != "create":
             raise ToolError("error: bad arguments: action must be create, list, cancel, pause, resume or reword")
         try:
@@ -1075,7 +1075,11 @@ class Server:
         except automod.AutomationError as e:
             raise ToolError.automation(e, "error: %s" % e)
         self.audit.append("automation", action="create", id=x["id"], kind=kind, item=x)
-        return "ok, created: " + automod.describe(x)
+        return "ok, created: " + automod.describe(x) + self.human(x)
+
+    def human(self, x):
+        """The times of `x` as the reply says them, in the box language (G76): the raw stamps beside them are for the tool calls."""
+        return humantime.line(x, self.ctx.lang, self.clock())
 
     def t_schedule(self, args):
         return self.automation("schedule", args)

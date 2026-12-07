@@ -912,6 +912,7 @@ class Automations(Base):
             heard = json.load(f)["stdin"]
         self.assertIn("one of YOUR schedules", heard, "the source note of an automation")
         self.assertIn("[your automations", heard)
+        self.assertIn('for the user, word for word: until_text "until ', heard, "the times as a reply says them (G76)")
         rec = self.A.find(self.A.load(self.e.paths), x["id"])
         self.assertEqual(rec["runs"], 1)
         self.assertGreater(rec["next"], time.time() + 500)

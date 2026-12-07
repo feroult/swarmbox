@@ -36,6 +36,7 @@ from . import events as eventsmod
 from . import paths as pathsmod
 from . import audit as auditmod
 from . import config
+from . import humantime
 from . import sentinel as sentinelmod
 
 MAX_GOAL_TEXT = 4000
@@ -1380,7 +1381,9 @@ class Service:
         if idx:
             out.append("[your notes (the `note` tool reads one in full):\n" + idx + "\n]")
         try:
-            live = [automod.describe(x) for x in automod.load(self.paths)["items"] if x.get("state") in ("active", "paused")]
+            box, now = self.box_lang(), self.clock()        # the times as a reply says them (G76), beside the raw stamps
+            live = [automod.describe(x) + humantime.line(x, box, now) for x in automod.load(self.paths)["items"]
+                    if x.get("state") in ("active", "paused")]
         except Exception:
             live = []
         if live:
