@@ -39,7 +39,7 @@ export function cadence(a) {
 
 // runWord(r) -> what a run found, in a few words: its summary, else how it ended
 function runWord(r) {
-  if (r.summary) return r.summary;
+  if (r.summary) return String(r.summary).replace(/`([^`\n]+)`/g, '$1').replace(/\*\*([^*\n]+)\*\*/g, '$1');
   if (r.quiet) return t('sysop.now_quiet');
   if (r.state === 'failed') return t('sysop.end_failed');
   if (r.state === 'stopped') return t('sysop.end_stopped');
@@ -72,27 +72,27 @@ async function automationAction(id, action) {
   else showTermToast({ pause: t('sysop.ev_auto_paused_toast'), resume: t('sysop.ev_auto_resumed_toast'), cancel: t('sysop.ev_auto_cancelled_toast') }[action] || t('sysop.end_done'), 'ok', 1800);
 }
 
-// the line under an automation's name: when it runs · run N · when · what it found · next
+// the lines under an automation's name: when it runs · next; then its last run: run N · when · what it found (one line, whole when open)
 function autoMeta(a) {
   const last = a.history && a.history.length ? a.history[a.history.length - 1] : a.last_run;
-  const wrap = document.createElement('span');
-  wrap.className = 'sysop-now-sub';
-  const parts = [cadence(a)];
-  if (a.state === 'paused') parts.push(t('sysop.now_paused'));
-  const add = (x) => { wrap.append(wrap.childNodes.length ? ' · ' : '', x); };
-  for (const p of parts.filter(Boolean)) add(p);
+  const when = document.createElement('span');
+  when.className = 'sysop-now-sub';
+  when.textContent = [cadence(a), a.state === 'paused' ? t('sysop.now_paused') : '',
+    a.kind === 'schedule' && a.state === 'active' && a.next ? t('sysop.now_next', { time: fmtClock(a.next) }) : ''].filter(Boolean).join(' · ');
+  const lastEl = document.createElement('span');
+  lastEl.className = 'sysop-now-sub sysop-now-last';
   if (last && last.run) {
-    add(t('sysop.run_n', { n: last.run }));
-    if (last.t) add(agoEl(last.t, 'sysop-now-ago'));
+    lastEl.append(t('sysop.run_n', { n: last.run }));
+    if (last.t) lastEl.append(' · ', agoEl(last.t, 'sysop-now-ago'));
     const word = document.createElement('span');
     word.className = `sysop-now-found${last.state === 'failed' ? ' is-failed' : ''}`;
     word.textContent = runWord(last);
-    add(word);
-  } else if (!a.runs) {
-    add(t('sysop.now_no_runs'));
+    lastEl.append(' · ', word);
+    lastEl.title = runWord(last);
+  } else {
+    lastEl.textContent = t('sysop.now_no_runs');
   }
-  if (a.kind === 'schedule' && a.state === 'active' && a.next) add(t('sysop.now_next', { time: fmtClock(a.next) }));
-  return wrap;
+  return [when, lastEl];
 }
 
 // renderAutomationRow(a) -> one schedule or trigger, open when its id is in `open`
@@ -114,18 +114,22 @@ export function renderAutomationRow(a) {
   ico.className = 'sysop-now-ico';
   ico.setAttribute('aria-hidden', 'true');
   ico.innerHTML = a.kind === 'trigger' ? ICO_BOLT_SVG : ICO_CLOCK_SVG;
-  const text = document.createElement('span');
-  text.className = 'sysop-now-text';
   const nm = document.createElement('span');
   nm.className = 'sysop-now-name';
   nm.textContent = name;
-  text.append(nm, autoMeta(a));
-  tog.append(ico, text);
-  tog.addEventListener('click', () => {
+  tog.append(ico, nm);
+  const flip = () => {
     if (open.has(a.id)) open.delete(a.id); else open.add(a.id);
     lastKey = '';
     renderMission(state.lastSysopSnap || {});
-  });
+  };
+  tog.addEventListener('click', flip);
+  // the lines under the name take the row's whole width (the buttons stay on the name's line); a click on them opens the row too,
+  // the name's button is the control for the keyboard and a screen reader
+  const meta = document.createElement('div');
+  meta.className = 'sysop-now-meta';
+  meta.append(...autoMeta(a));
+  meta.addEventListener('click', flip);
   const acts = document.createElement('div');
   acts.className = 'sysop-now-acts';
   if (a.state === 'paused') acts.appendChild(button(t('sysop.ev_auto_resume'), t('sysop.ev_auto_resume_title'), () => automationAction(a.id, 'resume')));
@@ -133,7 +137,7 @@ export function renderAutomationRow(a) {
   acts.appendChild(button(t('sysop.ev_auto_cancel'), t('sysop.ev_auto_cancel_title'), () => automationAction(a.id, 'cancel')));
   for (const b of acts.children) b.setAttribute('aria-label', `${b.textContent} · ${name}`);
   head.append(tog, acts);
-  row.appendChild(head);
+  row.append(head, meta);
   if (isOpen) {
     const more = document.createElement('div');
     more.className = 'sysop-now-more';

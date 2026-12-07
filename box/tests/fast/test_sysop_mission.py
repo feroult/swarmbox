@@ -57,7 +57,7 @@ globalThis.fetch = async (url, o) => { calls.push([url, JSON.parse(o.body)]); re
 state.terminals = [];
 show(snap([auto]));
 const row = box.querySelector('.sysop-now-auto');
-const closed = { text: row.querySelector('.sysop-now-toggle').textContent, expanded: row.querySelector('.sysop-now-toggle').getAttribute('aria-expanded'),
+const closed = { text: row.querySelector('.sysop-now-toggle').textContent + row.querySelector('.sysop-now-meta').textContent, expanded: row.querySelector('.sysop-now-toggle').getAttribute('aria-expanded'),
   more: Boolean(row.querySelector('.sysop-now-more')), buttons: row.querySelectorAll('.sysop-now-btn').map((b) => b.textContent) };
 row.querySelector('.sysop-now-toggle').click();
 const tog = box.querySelector('.sysop-now-toggle');
@@ -69,21 +69,21 @@ const open = box.querySelector('.sysop-now-auto');
 const runs = open.querySelectorAll('.sysop-now-run').map((r) => r.textContent);
 const out = { closed, expanded: open.querySelector('.sysop-now-toggle').getAttribute('aria-expanded'), runs,
   failed: open.querySelectorAll('.sysop-now-run.is-failed').length, prompt: open.querySelector('.sysop-now-prompt').textContent,
-  focus: document.activeElement.className, head: open.querySelector('.sysop-now-sub').textContent };
+  focus: document.activeElement.className, head: open.querySelector('.sysop-now-last').textContent };
 open.querySelectorAll('.sysop-now-btn')[0].click();
 open.querySelectorAll('.sysop-now-btn')[1].click();
 await settle();
 out.calls = calls;
 I.setLocale('pt-BR');
 events.setSysopView('now');
-out.pt = box.querySelector('.sysop-now-sub').textContent;
+out.pt = box.querySelectorAll('.sysop-now-sub').map((x) => x.textContent);
 console.log(JSON.stringify(out));
 """)
         c = got["closed"]
         self.assertEqual(c["expanded"], "false")
         self.assertFalse(c["more"])
         self.assertEqual(c["buttons"], ["Pause", "Cancel"])
-        self.assertTrue(c["text"].startswith("Test watchevery 2 min · run 37 · 2m ago · tests green, 214 passed · next "), c["text"])
+        self.assertRegex(c["text"], r"^Test watchevery 2 min · next .+run 37 · 2m ago · tests green, 214 passed$")
         self.assertEqual(got["expanded"], "true")
         self.assertEqual(len(got["runs"]), 10)
         self.assertTrue(got["runs"][0].startswith("run 38") and got["runs"][0].endswith("nothing new"), got["runs"][0])
@@ -91,11 +91,11 @@ console.log(JSON.stringify(out));
         self.assertEqual(got["failed"], 1)
         self.assertEqual(got["prompt"], "Check the tests tab and say one line about it.")
         self.assertEqual(got["focus"], "sysop-now-toggle")
-        self.assertIn("run 38 · now · nothing new", got["head"])
+        self.assertEqual(got["head"], "run 38 · now · nothing new")
         self.assertEqual(got["calls"], [["/api/sysop/automation", {"id": "a2", "action": "pause"}],
                                         ["/api/sysop/automation", {"id": "a2", "action": "cancel"}]])
-        self.assertTrue(got["pt"].startswith("a cada 2 min · execução 38 · "), got["pt"])
-        self.assertIn("nada novo · próxima ", got["pt"])
+        self.assertTrue(got["pt"][0].startswith("a cada 2 min · próxima "), got["pt"])
+        self.assertEqual(got["pt"][1], "execução 38 · agora · nada novo")
 
     def test_agents_that_need_you_come_first_a_stuck_one_says_for_how_long_and_idle_ones_and_shells_have_no_row(self):
         got = self.run_now(r"""
