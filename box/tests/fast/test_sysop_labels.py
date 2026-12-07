@@ -437,6 +437,9 @@ for (const loc of ['en-US', 'pt-BR']) {
   out[loc] = { n: top.length, gids: top[0].dataset.gids.split(' ').length, line: lines()[0] };
   chat.renderSysopFeed({ up: true, bus: 'connected', settings: {}, turns: [watch(1), disk(1), pulse(1), watch(2), disk(2), pulse(2)] });
   out[loc].three = lines()[0];
+  const base = run(1, { id: 'w1', automation: 'a1', automation_name: 'Watch', quiet: false, reply: 'Baseline saved: alpha and beta are idle at an empty prompt.' });
+  chat.renderSysopFeed({ up: true, bus: 'connected', settings: {}, turns: [base, pulse(1), watch(2), pulse(2)] });
+  out[loc].base = lines()[0];
 }
 console.log(JSON.stringify(out));
 """)
@@ -445,6 +448,7 @@ console.log(JSON.stringify(out));
         self.assertRegex(en["line"], r"^Watch: nothing new·Pulse: pulse ok·10 runs·last [^·]+▸$")
         self.assertRegex(en["three"], r"^Watch, Disk: nothing new·Pulse: pulse ok·6 runs·")  # the ones that say the same, joined
         self.assertRegex(pt["line"], r"^Watch: nada de novo·Pulse: pulse ok·10 execuções·última ")
+        self.assertRegex(en["base"], r"^Watch: Baseline saved·Pulse: pulse ok·4 runs·")       # a long reply by its first clause
 
     def test_four_quiet_schedules_read_as_a_count_and_the_opened_line_is_one_row_per_schedule(self):
         got = run_node(self, RUNS + r"""

@@ -967,7 +967,7 @@ function runDisclosure(key, source, words, step, detail, label, oneLine = false,
   let last = null;
   words.filter(Boolean).forEach((w, i) => {
     last = document.createElement('span');
-    last.className = i === 0 ? 'run-name' : 'run-word';
+    last.className = i === 0 && !(typeof w === 'object' && w.said) ? 'run-name' : 'run-word';
     if (i) {
       const dot = document.createElement('span');
       dot.className = 'run-sep';
@@ -975,7 +975,8 @@ function runDisclosure(key, source, words, step, detail, label, oneLine = false,
       dot.textContent = '·';
       last.appendChild(dot);
     }
-    // a word is its text, or { text, cls, since }: a class of its own (the times a narrow row leaves out), a clock kept in place
+    // a word is its text, or { text, cls, since }: a class of its own (the times a narrow row leaves out), a clock kept in place;
+    // `said`: a first word that is what schedules said, not a name (a shared line's "Watch: nothing new")
     if (typeof w === 'object') {
       if (w.cls) last.classList.add(...w.cls.split(' '));
       if (w.head) {
@@ -1328,11 +1329,19 @@ export function renderRunRow(row, member = false) {
 // · last 07:16", and without the words when not all of them were quiet. It opens to one line per schedule, each its own row (its range
 // and what it said), which opens as that row does. Every run is counted once: a schedule is here or in a row of its own, never both.
 const SHARED_NAMES = 3;
+// a long reply's first clause, as a line several schedules share says it: "Baseline saved: alpha and beta are idle…" is "Baseline saved"
+// (its row, opened, has all of it); a short one ("pulse ok"), or one with no clause, is kept (a narrow line gives way at its end)
+const SHARED_WORDS = 24;
+const gist = (text) => {
+  if (text.length <= SHARED_WORDS) return text;
+  const m = /^(.{6,40}?)(?:\s*[:;\u2014]\s|\.\s|,\s)/u.exec(text);
+  return m ? m[1] : text;
+};
 function sharedWords(rows) {
   const groups = [];
   for (const row of rows) {
     const spoke = row.runs.filter((r) => !r.quiet).pop();
-    const said = spoke ? runSum(spoke) : t('sysop.runs_nothing_new');
+    const said = spoke ? gist(runSum(spoke)) : t('sysop.runs_nothing_new');
     const g = groups.find((x) => x.said === said);
     if (g) g.names.push(runName(row.runs[0]));
     else groups.push({ said, names: [runName(row.runs[0])], quiet: !spoke });
@@ -1350,9 +1359,12 @@ function renderSharedRow(group) {
   const [lead] = t('sysop.runs_last', { time: '\u0000' }).split('\u0000');
   const last = Math.max(...runs.map((r) => Number(r.started) || 0));
   const count = { text: t('sysop.runs_count', { n: runCount(runs) }), cls: 'run-n' };
-  const when = { text: '', head: lead, headCls: 'run-last-w', tail: fmtClock(last), cls: 'run-last' };
-  // "Watch, Disk: nothing new": the names, then the words they share (a reply gives way first, "nothing new" stays whole)
-  const said = (g) => ({ text: g.said, head: t('sysop.runs_said_by', { names: g.names.join(', ') }), headCls: 'run-name', cls: g.quiet ? 'run-said is-count' : 'run-said' });
+  // a narrow panel leaves the time out (run-at), so each schedule's words stay whole; opened, its rows' lists have the times
+  const when = { text: '', head: lead, headCls: 'run-last-w', tail: fmtClock(last), cls: 'run-last run-at' };
+  // "Watch, Disk: nothing new": the names, then the words they share. "Nothing new" stays whole; the replies give way together (a
+  // long one is said by its first clause, gist)
+  const said = (g) => ({ text: g.said, head: t('sysop.runs_said_by', { names: g.names.join(', ') }), headCls: 'run-name', said: true,
+    cls: g.quiet ? 'run-said is-count' : 'run-said' });
   const words = group.rows.length > SHARED_NAMES
     ? [t('sysop.runs_schedules', { n: group.rows.length }), count,
       groups.length === 1 && groups[0].quiet ? { text: groups[0].said, cls: 'run-said is-count' } : '', when]
