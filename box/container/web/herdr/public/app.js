@@ -103,6 +103,7 @@ import { initVoice } from './app/voice.js';
 import { initCommandPalette, isPaletteKey, openCommandPalette, toggleCommandPalette } from './app/palette.js';
 import { matchShortcut } from './app/shortcuts.js';
 import { maybeStartTour } from './app/tour.js';
+import { composerSender } from './app/composer-send.js';
 import { initPagePanel, openPanel, closePanel, togglePanel, panelEscape } from './app/page-panel.js';
 import { initStudioDock } from './app/studio-dock.js';
 import { openDialog, closeDialog, initClosedDialog } from './app/dialog-focus.js';
@@ -438,13 +439,8 @@ async function spawnTab(preset, opts = {}) {
   }
 }
 
-// true when the Sysop took the goal (a failure shows its note in the conversation)
-async function sendGoal(text, opts = {}) {
-  const goal = (text !== undefined ? text : goalInputEl.value).trim();
-  if (!goal) return false;
-  if (text === undefined) goalInputEl.value = '';
-  setSysopView('chat');
-  showSysopReplyOnMobile();
+// POST the goal: { ok } when the Sysop took it, else { ok: false, reason } in the page's words
+async function postGoal(goal, opts = {}) {
   const payload = { goal, terminal: state.activeId };
   if (opts && typeof opts === 'object') {
     if (opts.source) payload.source = String(opts.source);
@@ -464,15 +460,45 @@ async function sendGoal(text, opts = {}) {
       body: JSON.stringify(payload),
     });
   } catch (_) {
-    showVoiceNote(t('chrome.goal_send_failed'), 'error', 6000);
-    return false;
+    return { ok: false, offline: true, reason: t('chrome.goal_unsent_offline') };
   }
   if (!r.ok) {
     const data = await r.json().catch(() => ({}));
-    showVoiceNote(errorText(data, t('chrome.goal_send_failed')), 'error', 6000);
-    return false;
+    return { ok: false, reason: errorText(data, t('chrome.goal_unsent_status', { status: r.status })) };
   }
-  return true;
+  return { ok: true };
+}
+
+// The composer's own send (app/composer-send.js): the text stays until the Sysop took it; a failure says why inline, with Retry
+const goalUnsentEl = document.getElementById('goal-unsent');
+const composerSend = composerSender({
+  input: goalInputEl,
+  line: goalUnsentEl,
+  lineText: document.getElementById('goal-unsent-text'),
+  buttons: () => [btnSendGoal, btnSheetSend, document.getElementById('goal-unsent-retry')],
+  head: () => t('chrome.goal_unsent'),
+  post: (goal) => postGoal(goal),
+});
+
+// true when the Sysop took the goal. Without text it sends the composer's (kept on a failure, with the inline line); a caller's
+// text (voice, chips, worktrees) shows its failure as a note in the conversation.
+async function sendGoal(text, opts = {}) {
+  if (text === undefined) {
+    if (composerSend.pending || !goalInputEl.value.trim()) return false;
+    setSysopView('chat');
+    showSysopReplyOnMobile();
+    const ok = await composerSend.send();
+    syncSendReady();
+    autosizeGoalInput();
+    return ok;
+  }
+  const goal = String(text).trim();
+  if (!goal) return false;
+  setSysopView('chat');
+  showSysopReplyOnMobile();
+  const r = await postGoal(goal, opts);
+  if (!r.ok) showVoiceNote(r.offline ? t('chrome.goal_send_failed') : r.reason, 'error', 6000);
+  return r.ok;
 }
 
 async function handleApproval(decision) {
@@ -1247,7 +1273,17 @@ function syncSendReady() {
   if (composerEl) composerEl.dataset.ready = ready;
 }
 syncSendReady();
-goalInputEl.addEventListener('input', () => { syncSendReady(); autosizeGoalInput(); });
+goalInputEl.addEventListener('input', () => { composerSend.edited(); syncSendReady(); autosizeGoalInput(); });
+const btnGoalRetry = document.getElementById('goal-unsent-retry');
+if (btnGoalRetry) {
+  btnGoalRetry.addEventListener('click', async () => {
+    await sendGoal();
+    // the line went with the failure: the focus goes back to the text, not to the page
+    if (document.activeElement === btnGoalRetry || document.activeElement === document.body) {
+      if (!isMobileLayout()) goalInputEl.focus();
+    }
+  });
+}
 // after a send the composer keeps the focus on desktop, for the follow-up (Esc goes back to the terminal)
 btnSendGoal.addEventListener('click', () => { sendGoal(); syncSendReady(); autosizeGoalInput(); if (!isMobileLayout()) goalInputEl.focus(); });
 if (btnSheetSend) {

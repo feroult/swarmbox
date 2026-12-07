@@ -414,6 +414,12 @@
       </button>
     </div>
 
+    <!-- A send that failed (app/composer-send.js): the reason and Retry, until a send works or the text changes -->
+    <div class="goal-unsent" id="goal-unsent" role="alert" hidden>
+      <span class="goal-unsent-text" id="goal-unsent-text"></span>
+      <button type="button" class="goal-unsent-retry" id="goal-unsent-retry" data-i18n="chrome.goal_unsent_retry">Retry</button>
+    </div>
+
     <!-- Goal Composer (Desktop: classic box; Mobile: full-bottom WhatsApp pill + 48x48 mic/send + sinusoidal voice bar) -->
     <div class="sysop-composer" id="sysop-composer" data-ready="0" data-running="0">
       <div class="goal-box" id="goal-box">
