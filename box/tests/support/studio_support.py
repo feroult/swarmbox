@@ -487,7 +487,7 @@ class Browser:
 # (a request that failed, a CSP or mixed-content refusal).
 class Page:
     KEYS = {"k": ("KeyK", 75), "u": ("KeyU", 85), "p": ("KeyP", 80), "Escape": ("Escape", 27), "Tab": ("Tab", 9), "Enter": ("Enter", 13),
-            "ArrowDown": ("ArrowDown", 40), "Home": ("Home", 36)}
+            "ArrowDown": ("ArrowDown", 40), "ArrowUp": ("ArrowUp", 38), "Home": ("Home", 36), "End": ("End", 35)}
     MODS = {"alt": 1, "ctrl": 2, "meta": 4, "shift": 8}
 
     def __init__(self, browser, target, session, width, height, mobile):

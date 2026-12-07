@@ -11,7 +11,7 @@ import {
   shortDisplayPath,
   pixelIconHtml,
 } from './icons.js';
-import { openPopover, closePopover } from './ui-chrome.js';
+import { openPopover, closePopover, scrollWithin } from './ui-chrome.js';
 import { t as tr } from './i18n.js';
 
 const MAX_TAGS = 3;
@@ -474,7 +474,7 @@ export async function openNewAgentPopover(includeShell = false, targetCwd = '', 
     }
     markSel();
     const sel = listEl.querySelectorAll('.nag-row')[selRow];
-    if (sel) sel.scrollIntoView({ block: 'nearest' });
+    if (sel) scrollWithin(listEl, sel);
   }
 
   async function loadBrowse(dir) {

@@ -42,6 +42,7 @@ import {
   commitInlineRename,
   unpinById,
   showTermToast,
+  scrollWithin,
 } from './ui-chrome.js';
 import { openNewAgentPopover } from './new-agent.js';
 import {
@@ -311,7 +312,7 @@ function onRowsKeydown(e) {
   if (!to || to === row) return;
   setRowStop(scope, to);
   to.focus();
-  to.scrollIntoView({ block: 'nearest' });
+  scrollWithin(scope, to);
 }
 
 // a row is marked once for the list code above: which tab (or parked pin) it stands for and in which list
