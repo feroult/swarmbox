@@ -5,7 +5,7 @@ import { state, dom, actions, isAgentId } from './state.js';
 import { ICO_BOOK_SVG, ICO_CLOCK_SVG, ICO_BOLT_SVG, ICO_BELL_SVG, ICO_PENCIL_SVG, tabDisplayName, tabAgentKind } from './icons.js';
 import { showTermToast, startInlineRename } from './ui-chrome.js';
 import { AUTOCONTEXT_STALE_MS, CTX_REASONS, fmtAgo, ctxRepoByKey, openContextViewer, openRepoContextPopover, rewriteContext } from './sysop-context.js';
-import { t, errorText } from './i18n.js';
+import { t, errorText, locale } from './i18n.js';
 import { renderMission, resetMission, tickTimes } from './sysop-mission.js';
 
 // A sentence of the catalog with elements in it: "Wrote the context of {repo}" -> ['Wrote the context of ', <repo>]
@@ -440,10 +440,36 @@ export function renderAutocontextRow(ev) {
   return row;
 }
 
-// a notification the Sysop sent you, a schedule / trigger that ran, was skipped or ended, or a damaged sysop file set aside
+// ---- Agents a restart stopped (kind `interrupted`, swarmbox_sysop/agentwatch.py): one sentence, in the chat and in Events, with one
+// action that opens the chat with a request to resume them in the composer; the user reads it and sends it (it never sends)
+const listWords = (words) => (typeof Intl.ListFormat === 'function' ? new Intl.ListFormat(locale(), { type: 'conjunction' }).format(words) : words.join(', '));
+const stoppedNames = (ev) => listWords((Array.isArray(ev.agents) ? ev.agents : []).map((a) => a.name || a.tab).filter(Boolean));
+
+export function stoppedWords(ev) {
+  const n = Array.isArray(ev.agents) ? ev.agents.length : 0;
+  if (!n) return ev.text || '';
+  const time = new Date(ev.at || ev.ts).toLocaleTimeString(locale(), { hour: '2-digit', minute: '2-digit' });
+  return t(ev.box ? 'sysop.stopped_box' : 'sysop.stopped_sysop', { n, time, names: stoppedNames(ev) });
+}
+
+export function resumeButton(ev, className) {
+  const b = document.createElement('button');
+  b.type = 'button';
+  b.className = className;
+  b.textContent = t('sysop.stopped_ask');
+  b.title = t('sysop.stopped_ask_title');
+  b.addEventListener('click', (e) => {
+    e.stopPropagation();
+    if (typeof actions.askSysop === 'function') actions.askSysop(t('sysop.stopped_ask_goal', { names: stoppedNames(ev) }));
+  });
+  return b;
+}
+
+// a notification the Sysop sent you, a schedule / trigger that ran, was skipped or ended, a damaged sysop file set aside, or agents a
+// restart stopped
 export function renderAutomationEventRow(ev) {
   const row = document.createElement('div');
-  const evPhase = ev.kind === 'notify' ? `notify-${ev.level || 'info'}` : ev.kind === 'damaged_file' ? 'notify-warn' : ev.phase || 'fired';
+  const evPhase = ev.kind === 'notify' ? `notify-${ev.level || 'info'}` : (ev.kind === 'damaged_file' || ev.kind === 'interrupted') ? 'notify-warn' : ev.phase || 'fired';
   row.className = `sysop-sysev sysop-auto-ev is-${evPhase}`;
   const body = document.createElement('div');
   body.className = 'sysop-sysev-body';
@@ -462,6 +488,9 @@ export function renderAutomationEventRow(ev) {
     ico.innerHTML = ICO_BELL_SVG;
     text.append(t('sysop.ev_damaged', { file: ev.file || '?' }));
     sub.textContent = t('sysop.ev_damaged_kept', { kept: ev.kept || '?' });
+  } else if (ev.kind === 'interrupted') {
+    ico.innerHTML = ICO_BELL_SVG;
+    text.append(stoppedWords(ev));
   } else if (ev.phase === 'refused') {
     // a schedule or trigger the sysop asked for and did not get, with why: a refusal leaves a trace even when the reply forgets it
     const of = ev.of === 'trigger' ? 'trigger' : 'schedule';
@@ -478,6 +507,7 @@ export function renderAutomationEventRow(ev) {
   body.append(ico, text);
   const meta = document.createElement('div');
   meta.className = 'sysop-sysev-meta';
+  if (ev.kind === 'interrupted' && Array.isArray(ev.agents) && ev.agents.length) meta.appendChild(resumeButton(ev, 'sysop-sysev-edit'));
   const ago = fmtAgo(ev.ts);
   if (ago) {
     const tm = document.createElement('span');
@@ -492,7 +522,7 @@ export function renderAutomationEventRow(ev) {
 
 export function renderSystemEventRow(ev, opts = {}) {
   if (ev.kind === 'autocontext') return renderAutocontextRow(ev);
-  if (ev.kind === 'automation' || ev.kind === 'notify' || ev.kind === 'damaged_file') return renderAutomationEventRow(ev);
+  if (ev.kind === 'automation' || ev.kind === 'notify' || ev.kind === 'damaged_file' || ev.kind === 'interrupted') return renderAutomationEventRow(ev);
   const row = document.createElement('div');
   const liveTab = ev.tab ? state.terminals.find((t) => t.address === ev.tab) : null;
   const isLive = Boolean(liveTab);

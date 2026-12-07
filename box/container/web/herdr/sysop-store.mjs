@@ -752,6 +752,13 @@ export function systemEventRow(ev) {
     // damaged_file: a sysop record found damaged at start, set aside (swarmbox_sysop/ipc.py read_record)
     file: String(ev.file || ''),
     kept: String(ev.kept || ''),
+    // interrupted: the agents that were working when the box (or the sysop) restarted, and stopped (swarmbox_sysop/agentwatch.py)
+    agents: Array.isArray(ev.agents)
+      ? ev.agents.filter((a) => a && typeof a === 'object').slice(0, 40)
+        .map((a) => ({ tab: String(a.tab || ''), name: String(a.name || a.tab || ''), agent: String(a.agent || ''), gone: Boolean(a.gone) }))
+      : [],
+    box: Boolean(ev.box),
+    at: Number.isFinite(Number(ev.at)) ? Number(ev.at) * 1000 : 0,
   };
 }
 
