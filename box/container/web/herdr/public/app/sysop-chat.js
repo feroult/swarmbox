@@ -5,6 +5,7 @@ import { ICO_CLOCK_SVG, ICO_BOLT_SVG, ICO_BELL_SVG, tabDisplayName, tabAgentKind
 import { showTermToast } from './ui-chrome.js';
 import { phase, fmtAgo, fmtClock, syncContext } from './sysop-context.js';
 import { showSysopEvents, renderEvents, stoppedWords, resumeButton, refusalWords } from './sysop-events.js';
+import { cadence } from './sysop-mission.js';
 import { t, has, errorText, locale } from './i18n.js';
 import { sysopPanelState, pickPlaceholder, fitsOneLine, fitWhole } from './sysop-layout.js';
 import { loadBoxConfig } from './settings.js';
@@ -732,6 +733,79 @@ export function runName(turn) {
   if (a && a.name) return a.name;
   return turn.source === 'trigger' ? t('sysop.auto_trigger') : t('sysop.auto_schedule');
 }
+// What a run's automation does, as the user reads it (G56, as Now does since G50): its `about` line in the box language, else the user's
+// own words, else when it runs (an automation made before `about`). Never its prompt: that is the brain's text, behind Instructions.
+function runAbout(turn) {
+  if (turn.about) return turn.about;
+  if (turn.asked) return t('sysop.now_you_asked', { text: turn.asked });
+  const autos = state.lastSysopSnap && Array.isArray(state.lastSysopSnap.automations) ? state.lastSysopSnap.automations : [];
+  const a = autos.find((x) => x.id === turn.automation)
+    || { kind: turn.automation_kind || turn.source, every: turn.every, cron: turn.cron, at: turn.at };
+  const when = cadence(a);
+  return when ? when.charAt(0).toLocaleUpperCase(locale()) + when.slice(1) : '';
+}
+
+function runAboutEl(turn) {
+  const words = runAbout(turn);
+  if (!words) return null;
+  const p = document.createElement('p');
+  p.className = 'sysop-now-about';
+  p.textContent = words;
+  return p;
+}
+
+// A run's Instructions: Now's dim disclosure, closed by default. The prompt is drawn only while it is open, and read from `runPrompts`
+// (never from a DOM attribute), so a closed row holds none of it; a row kept across redraws (morph) keeps the listener of its first
+// drawing, so the listener reads its key from the DOM.
+const openInstr = new Set();     // the rows and runs (by their disclosure key) whose Instructions the user opened
+const runPrompts = new Map();    // disclosure key -> the run whose prompt it shows
+function instructionsBox(key) {
+  const turn = runPrompts.get(key);
+  const box = document.createElement('div');
+  box.className = 'sysop-now-instr';
+  box.id = `run-instr-${String(key).replace(/[^\w-]/g, '')}`;
+  if (turn && turn.about && turn.asked) {
+    const asked = document.createElement('p');
+    asked.className = 'sysop-now-asked';
+    asked.textContent = t('sysop.now_you_asked', { text: turn.asked });
+    box.append(asked);
+  }
+  const prompt = document.createElement('p');
+  prompt.className = 'sysop-now-prompt';
+  prompt.textContent = (turn && turn.prompt) || '';
+  box.append(prompt);
+  return box;
+}
+function instructionsDisclosure(key, turn) {
+  if (!turn || !turn.prompt) return [];
+  runPrompts.set(key, turn);
+  const open = openInstr.has(key);
+  const btn = document.createElement('button');
+  btn.type = 'button';
+  btn.className = 'sysop-now-btn sysop-now-disc';
+  btn.dataset.focus = 'run-instr';
+  btn.dataset.instr = key;
+  btn.textContent = t('sysop.now_instructions');
+  btn.title = t('sysop.now_instructions_title');
+  btn.setAttribute('aria-expanded', String(open));
+  btn.setAttribute('aria-controls', `run-instr-${String(key).replace(/[^\w-]/g, '')}`);
+  btn.addEventListener('click', () => {
+    const k = btn.dataset.instr;
+    const now = !openInstr.has(k);
+    // the disclosure is the last of its detail, and its box comes under it
+    const box = btn.parentNode && btn.parentNode.querySelector('.sysop-now-instr');
+    if (now) {
+      openInstr.add(k);
+      if (!box && btn.parentNode) btn.parentNode.appendChild(instructionsBox(k));
+    } else {
+      openInstr.delete(k);
+      if (box) box.remove();
+    }
+    btn.setAttribute('aria-expanded', String(now));
+  });
+  return open ? [btn, instructionsBox(key)] : [btn];
+}
+
 function runNumber(turn) {
   if (turn.run) return turn.run;
   const m = /\brun (\d+)/.exec(turn.auto_head || '');
@@ -1050,14 +1124,11 @@ export function renderRunRow(row) {
     list.appendChild(li);
   }
   if (shown.length) detail.appendChild(list);
-  // what the schedule asks, under its runs: the same text while a run goes and after (the last run's words)
-  const asked = (live || row.runs[row.runs.length - 1]).prompt;
-  if (asked) {
-    const prompt = document.createElement('div');
-    prompt.className = 'run-prompt';
-    prompt.textContent = asked;
-    detail.appendChild(prompt);
-  }
+  // what the schedule does over its runs, and its Instructions under them: the same while a run goes and after (the last run's)
+  const ofRow = live || row.runs[row.runs.length - 1];
+  const about = runAboutEl(ofRow);
+  if (about) detail.insertBefore(about, detail.firstChild);
+  detail.append(...instructionsDisclosure(key, ofRow));
   const [line, opened] = runDisclosure(key, first.source, words, '', detail, t(live ? 'sysop.run_details' : 'sysop.runs_details'), true);
   // the line, and while a run goes its quiet Stop beside it: that run only, the schedule goes on (the composer's Stop is the user's)
   const head = document.createElement('div');
@@ -1192,10 +1263,8 @@ export function renderTurn(turn) {
     const step = turn.running ? (lg ? liveLine(lg, turn) : liveActionOf(turn)) || t('sysop.live_working') : '';
     const words = [runName(turn), runNumber(turn) ? t('sysop.run_n', { n: runNumber(turn) }) : '', fmtClock(turn.started)];
     const detail = document.createElement('div');
-    const prompt = document.createElement('div');
-    prompt.className = 'run-prompt';
-    prompt.textContent = turn.prompt || '';
-    detail.appendChild(prompt);
+    const about = runAboutEl(turn);
+    if (about) detail.appendChild(about);
     if (turn.quiet && turn.reply) {
       const sum = document.createElement('div');
       sum.className = 'run-sum';
@@ -1220,6 +1289,7 @@ export function renderTurn(turn) {
       }
       detail.appendChild(renderTurnFoot(turn, null));
     }
+    detail.append(...instructionsDisclosure(`turn-${turn.id}`, turn));
     el.append(...runDisclosure(turn.id, turn.source, words, step, detail, t('sysop.run_details')));
     if (ended) {
       if (turn.reply) {
@@ -1351,8 +1421,97 @@ export function renderTurn(turn) {
     said.appendChild(rep);
   }
   said.appendChild(renderTurnFoot(turn, live));
+  if (resendable(turn)) {
+    // a user's goal the box dropped (a restart, a full queue, the service stopped): its words come back in one tap (G59)
+    const resent = resentTurns().has(turn.id);
+    if (resent) el.dataset.resent = '1';
+    said.appendChild(renderResendRow(turn, resent));
+  }
   el.appendChild(said);
   return el;
+}
+
+// The failures where the goal itself never ran to its end through no fault of its words: the user can send it again as it was.
+// Timer runs never come here (their branch of renderTurn returns first): nobody sends a run again.
+const RESEND_CODES = new Set(['lost', 'queue_full', 'service_stopped']);
+const resendable = (turn) => Boolean(turn && !turn.running && turn.state === 'failed' && RESEND_CODES.has(turn.error_code)
+  && turn.prompt && turn.source !== 'schedule' && turn.source !== 'trigger' && turn.source !== 'ui');
+
+// the turns already sent again, kept across a reload (the newest 50), so the lost one stays a dim record that says so
+const RESENT_KEY = 'swarmbox-sysop-resent';
+let resentCache = null;
+function resentTurns() {
+  if (!resentCache) {
+    let ids = [];
+    try { ids = JSON.parse(localStorage.getItem(RESENT_KEY) || '[]'); } catch (_) { /* a broken value is no list */ }
+    resentCache = new Set(Array.isArray(ids) ? ids.map(String) : []);
+  }
+  return resentCache;
+}
+function markResent(id) {
+  const set = resentTurns();
+  set.add(id);
+  try { localStorage.setItem(RESENT_KEY, JSON.stringify([...set].slice(-50))); } catch (_) { /* storage off: this page remembers */ }
+}
+
+// one request per turn: a second tap while the first is out does nothing (as the composer's own send, G52)
+const resending = new Set();
+
+// "Send again · Edit" under a lost turn's foot, or "Sent again" once it was
+function renderResendRow(turn, resent) {
+  const row = document.createElement('div');
+  row.className = 'turn-resend';
+  if (resent) {
+    const done = document.createElement('span');
+    done.className = 'turn-resend-done';
+    done.textContent = t('sysop.resent');
+    row.appendChild(done);
+    return row;
+  }
+  const again = document.createElement('button');
+  again.type = 'button';
+  again.className = 'turn-resend-btn';
+  again.dataset.focus = 'resend';
+  again.textContent = t('sysop.resend');
+  const edit = document.createElement('button');
+  edit.type = 'button';
+  edit.className = 'turn-resend-btn';
+  edit.dataset.focus = 'edit';
+  edit.textContent = t('sysop.resend_edit');
+  const session = getActiveSessionId();
+  if (resending.has(turn.id)) again.disabled = true;
+  again.addEventListener('click', async () => {
+    if (resending.has(turn.id) || typeof actions.sendGoal !== 'function') return;
+    resending.add(turn.id);
+    again.disabled = true;
+    let ok = false;
+    try {
+      ok = await actions.sendGoal(turn.prompt, { session });
+    } catch (_) { ok = false; }
+    resending.delete(turn.id);
+    again.disabled = false;
+    if (!ok) return;
+    markResent(turn.id);
+    // the record dims in place; the focus that was on the button goes where the next words are typed
+    const had = document.activeElement === again;
+    const host = row.closest('.turn');
+    if (host) host.dataset.resent = '1';
+    if (row.parentNode) row.replaceWith(renderResendRow(turn, true));
+    if (had && dom.goalInputEl && !dom.goalInputEl.disabled) dom.goalInputEl.focus({ preventScroll: true });
+  });
+  edit.addEventListener('click', () => {
+    const input = dom.goalInputEl;
+    if (!input) return;
+    input.value = turn.prompt;
+    if (typeof actions.composerFilled === 'function') actions.composerFilled();
+    input.focus({ preventScroll: true });
+    const end = input.value.length;
+    if (typeof input.setSelectionRange === 'function') {
+      try { input.setSelectionRange(end, end); } catch (_) { /* a detached input */ }
+    }
+  });
+  row.append(again, edit);
+  return row;
 }
 
 // What a finished turn wrote before its reply (its says and the free text between its tool calls), from the snapshot: the same after
@@ -1527,6 +1686,7 @@ export function renderSysopFeed(sysop, panel = sysopPanelState(sysop, null)) {
       linesBefore(0);
     } else if (turns) {
       rowRuns.clear();
+      runPrompts.clear();
       for (const t of foldRuns(turns)) {
         linesBefore(Number((t.row ? t.runs[0] : t).started) || Number.MAX_SAFE_INTEGER);
         dom.sysopFeedEl.appendChild(t.row ? renderRunRow(t) : renderTurn(t));

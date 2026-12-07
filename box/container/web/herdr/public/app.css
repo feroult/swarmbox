@@ -2987,6 +2987,23 @@ button.brand:focus-visible { outline: 1px solid var(--accent); outline-offset: 1
 .turn-foot[data-state="queued"] .turn-foot-mark { background-color: transparent; box-shadow: inset 0 0 0 1px var(--text-dim); opacity: 0.75; }
 .turn-foot[data-state="stopped"] .turn-foot-mark { border-radius: 2px; background-color: var(--text-dim); opacity: 0.75; }
 .turn-sysop:has(.approval-card:not(.hidden)) .turn-foot { display: none; }
+/* A user's goal the box dropped (a restart, a full queue): two text actions under its foot, their words at the foot's text edge (G59);
+   once sent again, the turn stays as a dim record that says so */
+.turn-resend { display: flex; align-items: center; gap: 4px; margin-top: 4px; padding-left: 8px; font-size: var(--fs-sm); }
+.turn-resend-btn {
+  appearance: none; min-height: var(--ctl); padding: 0 8px; border: 0; border-radius: var(--r);
+  background: none; color: var(--text-muted); font: inherit; cursor: pointer;
+}
+.turn-resend-btn:hover { background: var(--ctl-hover); color: var(--text); }
+.turn-resend-btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.turn-resend-btn:disabled { opacity: var(--ctl-disabled); cursor: default; }
+.turn-resend-done { padding: 0 8px; line-height: var(--ctl); color: var(--text-dim); }
+.turn[data-resent="1"] .turn-ask-bubble, .turn[data-resent="1"] .turn-reply { color: var(--text-muted); }
+@media (max-width: 860px), (pointer: coarse) {
+  .turn-resend-btn { min-height: var(--ctl-xl); padding: 0 12px; }
+  .turn-resend { padding-left: 4px; }
+  .turn-resend-done { padding: 0 12px; line-height: var(--ctl-xl); }
+}
 @keyframes sb-shimmer { from { background-position: 100% 0; } to { background-position: -150% 0; } }
 /* your voice while it is transcribed (or a note in its place): a bubble of yours at the end of the conversation */
 .voice-pending-bubble { display: inline-flex; align-items: center; gap: 8px; color: var(--text-muted); font-family: var(--mono); font-size: var(--fs); }
@@ -6402,16 +6419,32 @@ a.spop-link-btn { text-decoration: none; }
 }
 .sysop-ev-foot { margin-top: auto; padding-top: 16px; }
 .sysop-ev-repos { display: inline-flex; flex-wrap: wrap; gap: 4px; margin-right: auto; }
-.sysop-events .sysop-sysev-meta { flex-wrap: wrap; }
-.sysop-events .sysop-sysev-time { margin-left: auto; }
-/* G54: an event is no card. A one-line one is its mark, its text and its time on that line; one with more lines keeps a quiet left
-   rule that groups them (its color still says a failed or a writing context) */
-.sysop-events .sysop-sysev { background: none; border-radius: 0; border-left-width: 1px; border-left-color: var(--border); padding: 4px 0 4px 12px; }
-.sysop-events .sysop-sysev.is-line { flex-direction: row; align-items: baseline; gap: 8px; border-left: none; padding: 4px 0; }
-.sysop-events .sysop-sysev.is-line .sysop-sysev-body { flex: 1; align-self: flex-start; }
-.sysop-events .sysop-sysev.is-line .sysop-sysev-meta { padding-left: 0; flex: 0 0 auto; }
-.sysop-events .sysop-sysev-ctx.is-started { border-left-color: var(--accent); }
-.sysop-events .sysop-sysev-ctx.is-failed, .sysop-events .sysop-auto-ev.is-notify-urgent { border-left-color: var(--warn); }
+/* G60: one structure for every event (markLine): the icon and the text at the list's own edge, the time dim at the right of the first
+   line, the buttons under the text. An event is no card; one with more lines has a quiet 1px rule in the list's gutter that groups
+   them (its color still says a failed or a writing context), so the rule never moves the icon or the text */
+.sysop-events .sysop-sysev {
+  --rule: var(--border);
+  position: relative;
+  background: none;
+  border-radius: 0;
+  border-left: none;
+  padding: 4px 0;
+}
+.sysop-events .sysop-sysev:not(.is-line)::before {
+  content: "";
+  position: absolute;
+  left: -8px;
+  top: 4px;
+  bottom: 4px;
+  width: 1px;
+  background: var(--rule, var(--border));
+}
+.sysop-events .sysop-sysev-ico { flex: 0 0 12px; }   /* the icon column: 12 px + the body's 8 px gap = the meta's 20 px indent */
+.sysop-events .sysop-sysev-text { align-self: baseline; }
+.sysop-events .sysop-sysev-body > .sysop-sysev-time { flex: 0 0 auto; margin-left: auto; align-self: baseline; }
+.sysop-events .sysop-sysev-meta { flex-wrap: wrap; justify-content: flex-start; }
+.sysop-events .sysop-sysev-ctx.is-started { --rule: var(--accent); }
+.sysop-events .sysop-sysev-ctx.is-failed, .sysop-events .sysop-auto-ev.is-notify-urgent { --rule: var(--warn); }
 
 /* ---- The Sysop panel's Now view (sysop-mission.js): one quiet list, a row per agent and per schedule, color only for status ---- */
 .sysop-now {
@@ -6491,8 +6524,14 @@ a.spop-link-btn { text-decoration: none; }
   overflow-wrap: anywhere;
 }
 .sysop-now-found { color: var(--text-muted); font-family: var(--sans); }
-.sysop-now-part { white-space: nowrap; }
+/* G60: the parts of a line wrap whole, each with its separator before it; the line sits one separator to the left inside a clip, so the
+   separator of the part that starts a line is cut off: no line starts or ends with "·" (the font is mono: a separator is 3ch) */
+.sysop-now-when { display: block; overflow: hidden; }
+.sysop-now-parts { display: flex; flex-wrap: wrap; margin-left: -3ch; }
+.sysop-now-part { display: flex; white-space: nowrap; min-width: 0; }
 .sysop-now-part.is-cadence { white-space: normal; }
+.sysop-now-sep { flex: 0 0 3ch; white-space: pre; text-align: center; }
+.sysop-now-break { flex-basis: 100%; height: 0; }
 /* the last run is one line (two on a phone); the row opens to it whole */
 .sysop-now-last { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 1; line-clamp: 1; overflow: hidden; }
 .sysop-now-auto:has(.sysop-now-more) .sysop-now-last { display: none; }
@@ -6885,7 +6924,7 @@ a.spop-link-btn { text-decoration: none; }
 .run-detail { display: flex; flex-direction: column; gap: 4px; margin: 0; padding: 0 0 0 20px; list-style: none; font-size: var(--fs-sm);
   line-height: 1.45; color: var(--text-dim); }
 .run-detail[hidden] { display: none; }
-.run-prompt, .run-sum { white-space: pre-wrap; word-break: break-word; }
+.run-sum { white-space: pre-wrap; word-break: break-word; }
 .run-sum { color: var(--text-muted); }
 .run-list { display: flex; flex-direction: column; gap: 4px; margin: 0; padding: 0; list-style: none; }
 .run-list li { display: flex; gap: 8px; min-width: 0; }
@@ -6900,8 +6939,9 @@ a.spop-link-btn { text-decoration: none; }
 .run-group .run-text { flex-wrap: nowrap; overflow: hidden; }
 .run-group .run-name { flex: 0 0 auto; max-width: max(45%, 12ch); }
 .run-group .run-word { flex: 0 0 auto; }
-/* the reply a row of repeats reads inline gives way first: the row stays one line, the time of its last run stays in view */
-.run-group .run-said { flex: 0 1 auto; min-width: 5em; overflow: hidden; text-overflow: ellipsis; }
+/* the reply a row of repeats reads inline gives way first: the row stays one line, the time of its last run stays in view. No floor
+   of its own (G60): a floor wider than a short reply ("pulse ok") left a gap before the next "·" */
+.run-group .run-said { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .run-head > .run-line > .run-chev { flex: 0 0 auto; }
 .run-state { color: var(--text-muted); }
 /* the live state of a run gives way after the reply (a long step ends in an ellipsis), so the name stays readable */
