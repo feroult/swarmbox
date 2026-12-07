@@ -379,7 +379,7 @@ export function renderAutomationRow(a, events = []) {
     const more = document.createElement('div');
     more.className = 'sysop-now-more';
     more.id = `sysop-now-more-${a.id}`;
-    // what it does, in the user's words: `about` (the box language), else what they asked; the prompt is the brain's own text, with tool
+    // what it does, in the user's words: `about` (the box language), else what they asked; the prompt is the brain's own text, with command
     // names and control words, so it waits behind a closed Instructions disclosure (G50)
     const aboutText = a.about || (a.asked ? t('sysop.now_you_asked', { text: a.asked }) : '');
     if (aboutText) {
