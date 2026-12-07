@@ -254,12 +254,16 @@ export function handleNotifications(sysop) {
   for (const ev of fresh) showSysopNotice(ev);
 }
 
+// a toast and a browser notification are plain text: the brain's inline Markdown without its marks (`api`, **docs** -> api, docs)
+export const plainMarks = (s) => String(s || '').replace(/\*\*([^*\n]+)\*\*/g, '$1').replace(/`([^`\n]+)`/g, '$1');
+
 export function showSysopNotice(ev) {
   const urgent = ev.level === 'urgent';
-  showTermToast(t('sysop.say_reply', { text: ev.text }), urgent ? 'error' : (ev.level === 'warn' ? 'warn' : 'ok'), urgent ? 0 : 9000);
+  const text = plainMarks(ev.text);
+  showTermToast(t('sysop.say_reply', { text }), urgent ? 'error' : (ev.level === 'warn' ? 'warn' : 'ok'), urgent ? 0 : 9000);
   try {
     if ('Notification' in window && Notification.permission === 'granted' && (document.hidden || !document.hasFocus())) {
-      const n = new Notification(t('sysop.sysop_name'), { body: ev.text, tag: ev.id, requireInteraction: urgent });
+      const n = new Notification(t('sysop.sysop_name'), { body: text, tag: ev.id, requireInteraction: urgent });
       n.onclick = () => { window.focus(); showSysopEvents(); n.close(); };
     }
   } catch (_) {}

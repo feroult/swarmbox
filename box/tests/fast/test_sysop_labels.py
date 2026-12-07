@@ -493,7 +493,7 @@ console.log(JSON.stringify({ out, fields: ev.fields }));
                                                "event": "Agendamentos rodam no máximo uma vez por minuto"}, "an unknown code keeps the English")
         self.assertEqual(got["fields"], {"min": 60}, "only plain fields reach the page")
 
-    def test_a_notify_card_renders_inline_code_and_bold_and_says_no_level_word_but_urgent(self):
+    def test_a_notify_card_renders_inline_code_and_bold_says_no_level_word_but_urgent_and_its_toast_is_plain(self):
         got = run_node(self, r'''
 const { systemEventRow } = await import(%s);
 const { createRequire } = await import('node:module');
@@ -509,8 +509,12 @@ const card = (level) => {
   return { text: el.querySelector('.sysop-sysev-text').textContent, code: el.querySelectorAll('code').map((c) => c.textContent),
     bold: el.querySelectorAll('strong').map((c) => c.textContent), sub: sub ? sub.textContent : '' };
 };
-console.log(JSON.stringify({ warn: card('warn'), info: card('info'), urgent: card('urgent') }));
+const { dom } = await import('./state.js');
+dom.termToastEl = document.createElement('div');
+chat.showSysopNotice({ id: 'n9', level: 'warn', text: '`api` parou e **docs** espera você' });
+console.log(JSON.stringify({ warn: card('warn'), info: card('info'), urgent: card('urgent'), toast: dom.termToastEl.firstChild.textContent }));
 ''' % json.dumps(STORE))
+        self.assertEqual(got["toast"], "Sysop: api parou e docs espera você", "the toast is plain text, without the marks")
         self.assertEqual((got["warn"]["code"], got["warn"]["bold"]), (["api"], ["docs"]))
         self.assertNotIn("`", got["warn"]["text"])
         self.assertNotIn("*", got["warn"]["text"])
