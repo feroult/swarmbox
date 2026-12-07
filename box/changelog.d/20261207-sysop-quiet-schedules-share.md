@@ -1,0 +1,1 @@
+- Changed: in the Sysop chat, schedules with nothing new since your last message now share one line ("Watch, Pulse · 9 runs · nothing new · last 07:16", or "4 schedules · …" from four), instead of one line each. Open it to see each schedule's own row. A schedule that has news, is running, failed, notified you or asks something keeps its own row under the shared line.
