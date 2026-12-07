@@ -58,7 +58,11 @@ its one run (`at`), or when the tab of a trigger goes away. A trigger fires on a
   60 seconds"); the Automations filter shows only those and the notifications. In the chat, a step that failed opens by itself with its
   reason, any other step opens to the start of its result, and a `wait` whose text never came reads "waited 30 s, text not seen" (neither
   ✓ nor ✕). The brain is told too: a refused create says nothing was created, and `done` repeats it when no later create worked. A goal of an automation shows in the chat as a line of
-  the sysop's own (a clock for a schedule, a bolt for a trigger), never as words of yours.
+  the sysop's own (a clock for a schedule, a bolt for a trigger), never as words of yours. Since your last message, each schedule (and
+  trigger) has one row at the place of its first run, and the row takes its later runs: the run that goes is the row's state
+  ("Quiet loop · run 33 · Thinking… 4s"), the quiet ones its range ("runs 19–32 · 01:08 – 01:21 · no change"). The row opens to its last
+  10 runs and "Show all N". A run with news is its line and its words under it; its steps and how long it took are behind the line, and
+  its schedule's next runs start a new row under it. Scrolled up, the row you read stays where it is when the feed is drawn again.
 - **Questions.** A question of the sysop (`ask`) is a card above the conversation: one button per option and a field for an answer of your
   own; on a phone it opens the sheet. No answer in time: the brain is told and decides what is safe without you.
 - **Notifications.** A `notify` is a toast in every open Web Studio (`urgent` stays until closed) and a line in Events. Settings › Sysop ›
