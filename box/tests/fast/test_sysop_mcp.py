@@ -4,6 +4,7 @@ Run with: python3 -W error tests/fast/test_sysop_mcp.py
 """
 import json
 import os
+import shlex
 import stat
 import subprocess
 import sys
@@ -365,6 +366,23 @@ class Typing(Rig):
         self.assertTrue(t.startswith("sent. screen now:"))
         self.assertIn("$ make test\nok", t)
 
+    def test_cwd_runs_the_command_in_that_folder_as_one_quoted_line(self):
+        self.srv.policy.autonomy = "full-auto"
+        d = os.path.join(self.e.dir, "my repo's")
+        os.mkdir(d)
+        self.ok("run", tab="@1", cwd=d, command="git status")
+        self.assertEqual(self.tabs.sent, [("@1", {"run": "cd -- %s && git status" % shlex.quote(d)})])
+
+    def test_cwd_of_a_missing_folder_is_refused_and_nothing_is_typed(self):
+        t = self.fail("run", tab="@1", cwd=os.path.join(self.e.dir, "nope"), command="git status")
+        self.assertIn("does not exist", t)
+        self.assertEqual(self.tabs.sent, [])
+
+    def test_cwd_is_refused_for_an_agent_tab(self):
+        t = self.fail("run", tab="@2", cwd=self.e.dir, command="run the tests")
+        self.assertIn("only for a shell tab", t)
+        self.assertEqual(self.tabs.sent, [])
+
     def test_a_send_the_agent_did_not_show_it_took_says_so_before_the_screen(self):
         self.tabs.send_extra = {"verified": False}
         t = self.ok("run", tab="@2", command="fix the build")
@@ -439,7 +457,7 @@ class Typing(Rig):
         self.fail("input", tab="@1", text="m")
         self.assertEqual((self.srv.policy.buf("@1").text, self.srv.policy.buf("@1").dirty), ("r", False))
         self.tabs.errors["@2"] = ("timeout", "x")
-        self.fail("input", tab="@2", text="ls")
+        self.fail("input", tab="@2", text="hello")
         self.assertTrue(self.srv.policy.buf("@2").dirty)
 
     def test_the_text_of_run_is_literal_braces_are_not_keys(self):
