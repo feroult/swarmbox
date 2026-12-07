@@ -147,6 +147,13 @@ class Template(unittest.TestCase):
         for must in ('"execução"', '"agendamento"', '"gatilho"', 'never "run", "runs", "schedule" or "trigger"', "`about` tells the user"):
             self.assertIn(must, p)
 
+    def test_the_prompt_says_dates_only_in_the_tool_results_words_and_never_the_sysop_s_machinery(self):
+        """G76: a reply said "until 2026-12-14 09:21", and a resent goal was explained with "já que o reinício foi às 09:27"."""
+        p = " ".join(brain.system_prompt("web", 20, 300).split())
+        for must in ("only with the `until_text`, `next_text` and `at_text` strings of a tool result: their dates and times exactly as written", "Never write a raw stamp",
+                     "Never mention your own machinery to the user unless they ask", "no restart of the sysop", "no goals, no tools, no ids"):
+            self.assertIn(must, p)
+
     def test_quiet_is_the_exception_in_the_notes_of_timer_runs_and_in_done(self):
         for src in ("schedule", "trigger"):
             for must in ("Quiet is the exception", "When in doubt, not quiet", "asks you to report", "refuses quiet for a run that acted"):
