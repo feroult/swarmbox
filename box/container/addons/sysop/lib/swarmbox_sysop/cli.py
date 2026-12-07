@@ -55,7 +55,7 @@ import signal
 import sys
 import time
 
-from . import actions, autoname, brain, busclient, config, digest, ipc, mcpserver, paths, policy, sentinel, service, sessions, state, summary, ui_host, watch
+from . import actions, agentwatch, autoname, brain, busclient, config, digest, ipc, mcpserver, paths, policy, sentinel, service, sessions, state, summary, ui_host, watch
 
 GOAL_WAIT_POLL = 0.2     # seconds between two looks of `goal --wait` at the state of its goal (the tests make it shorter)
 EXIT = {"no_subscriber": 3, "bus_down": 4, "bus_closed": 4, "too_large": 5, "bad_topic": 6, "bad_request": 6, "bad_body": 6, "busy": 7}
@@ -152,6 +152,11 @@ def cmd_serve(args):
     if use_sentinel:
         sent = sentinel.Sentinel(svc.bus, pth, log=svc.log)
         sent.start()
+    # the agents a restart stopped: said once after the tabs settle (agentwatch.py); not beside another service, whose watch it is
+    agents = None
+    if not service.running(pth) and os.environ.get("SWARMBOX_SYSOP_NO_AGENTWATCH") != "1":
+        agents = agentwatch.AgentWatch(pth, svc.agents_interrupted, log=svc.log)
+        agents.start()
     # autoname, autocontext and summaries: from the variables with config.json's choices over them (the app's, m-v1 1.14), started and
     # stopped again whenever the service sees that file change (Service.on_settings)
     running = {"namer": None, "summarizer": None, "context": None}
@@ -198,6 +203,8 @@ def cmd_serve(args):
     finally:
         if sent is not None:
             sent.stop()
+        if agents is not None:
+            agents.stop()
         for feature in running.values():
             if feature is not None:
                 feature.stop()

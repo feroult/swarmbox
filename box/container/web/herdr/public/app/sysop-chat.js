@@ -1,10 +1,10 @@
 // Sysop chat panel: approval & question cards, notifications, tab-ref chips, markdown reply renderer, live goal streaming, feed, queue, and status strip.
 
 import { state, dom, actions, applyAgentColor } from './state.js';
-import { ICO_CLOCK_SVG, ICO_BOLT_SVG, tabDisplayName, tabAgentKind, pixelIconHtml, makeMiniPixelIcon } from './icons.js';
+import { ICO_CLOCK_SVG, ICO_BOLT_SVG, ICO_BELL_SVG, tabDisplayName, tabAgentKind, pixelIconHtml, makeMiniPixelIcon } from './icons.js';
 import { showTermToast } from './ui-chrome.js';
 import { phase, fmtAgo, fmtClock, syncContext } from './sysop-context.js';
-import { showSysopEvents, renderEvents } from './sysop-events.js';
+import { showSysopEvents, renderEvents, stoppedWords, resumeButton } from './sysop-events.js';
 import { t, has, errorText } from './i18n.js';
 import { sysopPanelState } from './sysop-layout.js';
 import { loadBoxConfig } from './settings.js';
@@ -801,6 +801,26 @@ function runDisclosure(key, source, words, step, detail, label) {
   return [btn, detail];
 }
 
+// Agents a restart stopped (a system event of kind `interrupted`): one line where it happened among the turns, said once, with the one
+// action "Ask Sysop to resume", which fills the composer and never sends
+function renderStoppedLine(ev) {
+  const el = document.createElement('div');
+  el.className = 'turn feed-stopped';
+  el.dataset.ev = ev.id || '';
+  const ico = document.createElement('span');
+  ico.className = 'feed-stopped-ico';
+  ico.setAttribute('aria-hidden', 'true');
+  ico.innerHTML = ICO_BELL_SVG;
+  const words = document.createElement('span');
+  words.className = 'feed-stopped-text';
+  words.appendChild(linkTabs(stoppedWords(ev)));     // the agents' names are the tab chips a reply draws (a closed tab's is dim)
+  el.append(ico, words, resumeButton(ev, 'stuck-ask feed-stopped-ask'));
+  return el;
+}
+
+const stoppedEvents = (sysop) => (Array.isArray(sysop.system_events) ? sysop.system_events : [])
+  .filter((e) => e && e.kind === 'interrupted' && Array.isArray(e.agents) && e.agents.length);
+
 // consecutive quiet runs of one automation: "12 runs, nothing new · last 14:32", opening to each run's one line
 function renderQuietRuns(group) {
   const first = group[0];
@@ -1188,18 +1208,27 @@ export function renderSysopFeed(sysop, panel = sysopPanelState(sysop, null)) {
   announceTurnEnds(turns || []);
   // the snapshot comes every 600 ms: rebuild only when something shown changed; the clock (the running time, "2 min ago") is updated in
   // place, so a control you are on stays the same element while a goal runs
+  const stopped = stoppedEvents(sysop);
   const key = JSON.stringify([sysop.up, panel.name, sysop.settings && sysop.settings.autonomy, turns ? keyTurns : null, turns ? null : steps,
-    state.terminals.map((t) => [t.address, tabDisplayName(t), tabAgentKind(t)])]);
+    state.terminals.map((t) => [t.address, tabDisplayName(t), tabAgentKind(t)]), stopped.map((e) => e.id)]);
   if (key !== lastFeedKey) {
     lastFeedKey = key;
     const atEnd = feedAtEnd() || !dom.sysopFeedEl.dataset.seen;
     const prevTop = dom.sysopFeedEl.scrollTop;
     const spot = focusSpot(dom.sysopFeedEl);
     dom.sysopFeedEl.innerHTML = '';
+    // a stopped-agents line goes before the first turn that started after it
+    const lines = sysop.up ? stopped.slice() : [];
+    const linesBefore = (ms) => { while (lines.length && (!ms || lines[0].ts <= ms)) dom.sysopFeedEl.appendChild(renderStoppedLine(lines.shift())); };
     if (!sysop.up || !hasTurns) {
       dom.sysopFeedEl.appendChild(renderSysopEmpty(sysop, panel));
+      linesBefore(0);
     } else if (turns) {
-      for (const t of foldRuns(turns)) dom.sysopFeedEl.appendChild(Array.isArray(t) ? renderQuietRuns(t) : renderTurn(t));
+      for (const t of foldRuns(turns)) {
+        linesBefore(Number((Array.isArray(t) ? t[0] : t).started) || Number.MAX_SAFE_INTEGER);
+        dom.sysopFeedEl.appendChild(Array.isArray(t) ? renderQuietRuns(t) : renderTurn(t));
+      }
+      linesBefore(0);
     } else {
       // an older gateway without turns: the flat steps of the current goal
       for (const s of steps) {

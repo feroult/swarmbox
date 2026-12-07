@@ -69,6 +69,7 @@ AREAS = {
         "test_sysop_cli.py",
         "test_sysop_config_file.py",
         "test_sysop_crash_files.py",
+        "test_sysop_agentwatch.py",
         "test_sysop_digest.py",
         "test_sysop_events.py",
         "test_sysop_hermetic.py",
