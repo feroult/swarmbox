@@ -1,0 +1,1 @@
+- Fixed: a schedule with a run limit ("stop after 6 runs") counted the runs that were interrupted or failed for lack of quota, so you got fewer runs than you asked for and nothing said so. Now such a run is made again and does not count, and Now and Events say how many runs ended and how many failed ("after 6 runs · 2 failed"); "3 of 6 runs" always means the runs that ended.
