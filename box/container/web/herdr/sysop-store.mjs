@@ -874,6 +874,11 @@ export function readAutomations(stateSysop, nowSec = Date.now() / 1000, endedFor
       expires: Number(x.expires || 0) * 1000,
       tab: String(x.tab || ''),
       why: String(x.why || ''),
+      // who paused it (automations.by_code, or brain: the brain breaker), when the brain's quota comes back, and when the breaker
+      // resumed it (a run that failed before then was the breaker's): the Now row words them
+      paused_by: x.state === 'paused' && ['user', 'sysop', 'phone', 'brain'].includes(x.paused_by) ? x.paused_by : '',
+      paused_until: x.state === 'paused' && Number(x.paused_until) > 0 ? Number(x.paused_until) * 1000 : 0,
+      brain_back: Number(x.brain_back) > 0 ? Number(x.brain_back) * 1000 : 0,
       ended: Number(x.ended || 0) * 1000,
       // when it runs, as data the page words in its own language (automations.how is English, for the brain)
       name: String(x.name || '').slice(0, 80),
@@ -941,6 +946,9 @@ export function systemEventRow(ev) {
     auto: String(ev.auto || ''),
     why: String(ev.why || ''),
     why_code: /^[a-z_]{1,30}$/.test(String(ev.why_code || '')) ? String(ev.why_code) : '',      // automations.why_code: the page words it
+    // the brain breaker: its pause links to its notify (one Events line for both), and both say when the quota comes back
+    notify: /^ev_\d+_[0-9a-f]{1,12}$/.test(String(ev.notify || '')) ? String(ev.notify) : '',
+    until: Number(ev.until) > 0 ? Number(ev.until) * 1000 : 0,
     of: ev.of === 'trigger' || ev.of === 'schedule' ? ev.of : '',      // a refused create, or the automation an event is about
     // a refused create's reason as data (AutomationError.code and its fields, e.g. every_too_short {min: 60}): the page words it, `why` stays the fallback
     code: /^[a-z_]{1,40}$/.test(String(ev.code || '')) ? String(ev.code) : '',

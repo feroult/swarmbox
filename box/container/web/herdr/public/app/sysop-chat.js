@@ -4,7 +4,7 @@ import { state, dom, actions, applyAgentColor } from './state.js';
 import { ICO_CLOCK_SVG, ICO_BOLT_SVG, ICO_BELL_SVG, tabDisplayName, tabAgentKind, pixelIconHtml, makeMiniPixelIcon } from './icons.js';
 import { showTermToast } from './ui-chrome.js';
 import { phase, fmtAgo, fmtClock, syncContext } from './sysop-context.js';
-import { showSysopEvents, renderEvents, stoppedWords, resumeButton, refusalWords } from './sysop-events.js';
+import { showSysopEvents, renderEvents, stoppedWords, resumeButton, refusalWords, notifyWords } from './sysop-events.js';
 import { cadence } from './sysop-mission.js';
 import { t, has, errorText, locale } from './i18n.js';
 import { sysopPanelState, pickPlaceholder, fitsOneLine, fitWhole } from './sysop-layout.js';
@@ -261,7 +261,7 @@ export const plainMarks = (s) => String(s || '').replace(/\*\*([^*\n]+)\*\*/g, '
 
 export function showSysopNotice(ev) {
   const urgent = ev.level === 'urgent';
-  const text = plainMarks(ev.text);
+  const text = plainMarks(notifyWords(ev));
   showTermToast(t('sysop.say_reply', { text }), urgent ? 'error' : (ev.level === 'warn' ? 'warn' : 'ok'), urgent ? 0 : 9000);
   try {
     if ('Notification' in window && Notification.permission === 'granted' && (document.hidden || !document.hasFocus())) {

@@ -95,7 +95,8 @@ def build_prompt(cwd, agent, title, screen_text="", requests=None):
 def append_system_event(path, kind, clock=time.time, **fields):
     """Append one compact system event JSONL line (mode 0600). Never raises on its text: a lone surrogate is replaced. The service and the
     MCP server both append, so append and trim hold an flock on path.lock (as audit.rotate does): no line is lost. The trim reads the file
-    only once it passes MAX_SYSTEM_EVENTS_BYTES, and keeps its last MAX_SYSTEM_EVENTS lines (the readers take at most that many)."""
+    only once it passes MAX_SYSTEM_EVENTS_BYTES, and keeps its last MAX_SYSTEM_EVENTS lines (the readers take at most that many).
+    Returns the event's id (another event links to it), or "" when it could not be written."""
     try:
         os.makedirs(os.path.dirname(path), mode=0o700, exist_ok=True)
         now = float(clock())
@@ -118,8 +119,9 @@ def append_system_event(path, kind, clock=time.time, **fields):
                 _trim_events(path)
         finally:
             os.close(lock)
+        return rec["id"]
     except (OSError, ValueError):
-        pass
+        return ""
 
 
 def _trim_events(path):
