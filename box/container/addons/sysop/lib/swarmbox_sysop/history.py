@@ -18,6 +18,7 @@ MAX_CHARS = 3600
 TERMINAL = ("done", "stopped", "failed")
 _TAB = re.compile(r"screen of ((?:t|@)\d[a-z0-9]{0,3}) \(([^)]*)\)", re.I)
 _CTRL = re.compile(r"[\x00-\x1f\x7f]+")
+_AUTO_FRAME = re.compile(r"^\[automation (a\d+) \(.*?\brun (\d+)")
 _UI_ACTION = re.compile(r"^\[ui-action(?:\s+lang=[^\s:\]]+)?:\s*([^\]]+)\]")
 
 
@@ -54,6 +55,8 @@ def _entry(goal, now):
         m = _UI_ACTION.match(first)
         header = "[ui-action: %s]" % _one(m.group(1), 120) if m else _one(first, 120)
         lines = ["- %s, by ui. UI action: %s" % (_ago(now - ended), header)]
+    elif src in ("schedule", "trigger"):
+        lines = ["- %s, %s" % (_ago(now - ended), _automation_run(goal, src, stripped))]
     else:
         lines = ['- %s, by %s. The user said: "%s"' % (_ago(now - ended), src, _one(raw, 300))]
     for tab, text in _typed(goal)[-3:]:
@@ -67,6 +70,18 @@ def _entry(goal, now):
     if summary:
         lines.append("    you said: %s" % summary)
     return "\n".join(lines)
+
+
+def _automation_run(goal, src, text):
+    """A goal that one of the sysop's own automations started: its run, never words of the user (the prompt is the sysop's own)."""
+    first, _, body = text.partition("\n")
+    m = _AUTO_FRAME.match(first)
+    if not m:
+        body = text
+    name = _one(goal.get("automation_name") or goal.get("automation") or (m.group(1) if m else ""), 40) or "?"
+    run = goal.get("run") or (int(m.group(2)) if m else 0)
+    return 'your %s "%s" %s%s. Its prompt (yours): "%s"' % (src, name, "fired" if src == "trigger" else "ran", " (run %d)" % run if run else "",
+                                                           _one(body, 200))
 
 
 def conversation(goals, current_id, now, limit=HISTORY_GOALS, max_age=HISTORY_AGE, max_chars=MAX_CHARS, since=0.0, session=None):
