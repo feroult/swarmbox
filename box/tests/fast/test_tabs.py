@@ -1229,14 +1229,16 @@ console.log(JSON.stringify({
 const { setLocale } = await import('./i18n.js');
 setLocale(LOC);
 for (const k of ['agentsBusyCountEl', 'mobileSessionsBusyEl', 'statusbarSummaryEl']) dom[k] = root.appendChild(new El('span'));
-const badge = () => [dom.agentsBusyCountEl.textContent, dom.mobileSessionsBusyEl.textContent, dom.statusbarSummaryEl.textContent.split(' · ').slice(2).join(' · '),
-  dom.agentsBusyCountEl.classList.contains('hidden')];
+const sp = (s) => s.replace(/\u00a0/g, ' ');      // a part keeps its words together: no-break spaces inside it
+const badge = () => [sp(dom.agentsBusyCountEl.textContent), sp(dom.mobileSessionsBusyEl.textContent),
+  sp(dom.statusbarSummaryEl.textContent.split(' · ').slice(2).join(' · ')), dom.agentsBusyCountEl.classList.contains('hidden')];
 state.terminals = [...state.terminals, agent('t4', 'web', 'x'), agent('t5', 'ops', 'y')]
   .map((t) => (t.address === 't3' ? { ...t, status: { ...t.status, state: 'blocked' } } : t));
 state.sentinel = { dialogs: {}, stalled: { t1: true, t5: true }, pulses: {} };
 state.stuck = { t4: { since_ms: Date.now() - 9 * 60000 } };
 tabs.renderTabs(true);
 const mixed = badge();
+const breaks = dom.agentsBusyCountEl.textContent.split(' ');
 state.sentinel = { dialogs: {}, stalled: {}, pulses: {} };
 state.stuck = {};
 state.terminals = state.terminals.filter((t) => t.address !== 't3' && t.address !== 't5');
@@ -1244,7 +1246,7 @@ tabs.renderTabs(true);
 const working = badge();
 state.terminals = state.terminals.map((t) => ({ ...t, status: { ...t.status, state: 'idle' } }));
 tabs.renderTabs(true);
-console.log(JSON.stringify({ mixed, working, none: badge() }));
+console.log(JSON.stringify({ mixed, working, none: badge(), breaks }));
 """
         en = run_studio(self, script.replace("LOC", "'en-US'"))
         pt = run_studio(self, script.replace("LOC", "'pt-BR'"))
@@ -1253,6 +1255,7 @@ console.log(JSON.stringify({ mixed, working, none: badge() }));
         self.assertEqual(en["working"], ["2 working"] * 3 + [False])
         self.assertEqual(pt["working"], ["2 trabalhando"] * 3 + [False])
         self.assertEqual(en["none"], ["", "", "", True])
+        self.assertEqual(en["breaks"], ["1\u00a0needs\u00a0you", "·", "3\u00a0stuck"], "the narrow pill wraps at the dot only")
         self.assertEqual(pt["none"], ["", "", "", True])
 
     def test_in_pt_the_sidebar_card_wears_the_short_ask_word_so_the_agent_name_is_not_cut(self):
