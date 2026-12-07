@@ -68,6 +68,9 @@ its one run (`at`), or when the tab of a trigger goes away. A trigger fires on a
   it. The brain answers it with `answer`, briefly, and that answer is the reply of your own turn, not part of the run; then the run goes
   on where it was (a merge or a check is never cut short). A message the run did not answer by its end runs as its own goal, first in the
   queue.
+- **When the brain cannot work** (logged out, out of quota), 3 failed goals in a row pause every active schedule and trigger with the reason,
+  told once (a notification, one line in Events and the reply of the 3rd goal). The next goal that works resumes them, with one line in Events;
+  what you paused yourself stays paused (`docs/sysop-automations-design.md` 2.4).
 - **From a shell:** `swarmbox-sysop automations [--all] [--json]`, `swarmbox-sysop automation pause|resume|cancel ID`,
   `swarmbox-sysop answer TEXT`, `swarmbox-sysop notes [show NAME | rm NAME]`.
 

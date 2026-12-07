@@ -55,7 +55,11 @@ LOST = "lost: the sysop restarted while this goal was in flight (goals in flight
 INTERNAL = "internal error of the sysop (the details are in serve.log)"
 # the stable codes of a failed goal (state.json and the `state` event: error_code), which the Studio translates; goal.error keeps the
 # English sentence for the CLI. A failure with no code here (the brain's own, a goal with no text) has error_code "".
-ERROR_CODES = ("lost", "queue_full", "service_stopped", "disk_full", "internal")
+ERROR_CODES = ("lost", "queue_full", "service_stopped", "disk_full", "internal", "brain_paused_login", "brain_paused_quota")
+# the brain breaker: after this many goals in a row fail with one brain error class (brain.error_class: not logged in, out of quota), the
+# automations pause, as every run would fail the same way; the next goal that succeeds resumes them
+BRAIN_TRIP = 3
+BRAIN_WHY = {"login": "brain: not logged in", "quota": "brain: out of quota"}
 
 
 LOW_DISK = 2 << 20      # bytes free below which a failed goal says that the disk is almost full
@@ -195,6 +199,8 @@ class Service:
                 clock=clock,
             )
         }
+        self._brain_lock = threading.Lock()
+        self.brain_fails = ("", 0)     # (the error class of the last failed goals, how many in a row): the brain breaker
         self.auto_goal = {}            # automation id -> the id of its last goal (one goal of an automation at a time)
         self.watch = automod.TriggerWatch()
         self._watch_lock = threading.Lock()
@@ -936,6 +942,10 @@ class Service:
                 pass
         for name in ("pending_action.json", "decision.json"):
             ipc.remove(os.path.join(gdir, name))
+        try:
+            self.brain_breaker(goal)
+        except Exception as e:       # a record that cannot be written: the goal ends all the same
+            self.log("goal %s: brain breaker: %r" % (goal.id, e))
         if res.outcome == "failed" and disk_low(gdir):
             goal.error = (goal.error + " " if goal.error else "") + "(the disk of the box is almost full: free some space)"
             goal.error_code = goal.error_code or "disk_full"
@@ -961,6 +971,60 @@ class Service:
         self.log("goal %s: %s%s" % (goal.id, goal.state, (" (%s)" % goal.error) if goal.error else ""))
         sl.last_active = self.clock()
         sl.current, sl.stop_current = None, False
+
+    # ---- the brain breaker (docs/sysop-automations-design.md 7.1)
+    def brain_breaker(self, goal):
+        """Count the goals that fail with one brain error class in a row. At BRAIN_TRIP, pause every active automation with the reason and
+        tell the user once: one notify, one system event, and this goal's reply (error_code brain_paused_<class>). A goal that succeeds ends
+        the count and resumes what the breaker paused, with one system event. Automations made later and failing the same way are paused
+        too; with nothing left to pause, nothing is said again."""
+        cls = brain.error_class(goal.error) if goal.state == "failed" else ""
+        with self._brain_lock:
+            if goal.state == "done":
+                self.brain_fails = ("", 0)
+            elif cls:
+                last, n = self.brain_fails
+                self.brain_fails = (cls, n + 1 if last == cls else 1)
+            else:
+                return                   # stopped, or failed for another reason: the count stays
+            trip = bool(cls) and self.brain_fails[1] >= BRAIN_TRIP
+        now = self.clock()
+        if trip:
+            why = BRAIN_WHY[cls]
+            look = automod.load(self.paths)
+            if not any(x.get("state") == "active" for x in look["items"]):
+                return
+            paused = []
+            automod.update(self.paths, lambda d: paused.extend(dict(x) for x in automod.pause_for_brain(d, why, now)))
+            if not paused:
+                return
+            goal.error_code = "brain_paused_" + cls
+            from .autoname import append_system_event
+            names = ", ".join(automod.name_of(x) for x in paused[:5]) + (" and %d more" % (len(paused) - 5) if len(paused) > 5 else "")
+            text = ("The sysop's brain is not logged in" if cls == "login" else "The sysop's brain is out of quota") + \
+                ": %d automation%s paused (%s). They resume after the next goal that succeeds." % (len(paused), "" if len(paused) == 1 else "s", names)
+            append_system_event(os.path.join(self.paths.state, "system_events.jsonl"), "notify", clock=self.clock, text=text, level="warn",
+                                goal=goal.id, source="sysop")
+            self.auto_event_all("paused", paused, why=why)
+            self.log("brain breaker: %d goals in a row failed (%s): %d automations paused" % (self.brain_fails[1], why, len(paused)))
+        elif goal.state == "done":
+            look = automod.load(self.paths)
+            if not any(x.get("paused_by") == "brain" and x.get("state") == "paused" for x in look["items"]):
+                return
+            resumed = []
+            automod.update(self.paths, lambda d: resumed.extend(dict(x) for x in automod.resume_after_brain(d, now)))
+            if resumed:
+                self.auto_event_all("resumed", resumed, why="the brain works again")
+                self.log("brain breaker: goal %s succeeded: %d automations resumed" % (goal.id, len(resumed)))
+
+    def auto_event_all(self, phase, items, why):
+        """One system event for many automations (the brain breaker's pause and resume): auto names them, text lists them."""
+        from .autoname import append_system_event
+        ids = [x["id"] for x in items]
+        append_system_event(os.path.join(self.paths.state, "system_events.jsonl"), "automation", clock=self.clock, phase=phase,
+                            auto=", ".join(automod.name_of(x) for x in items[:5]) + (" +%d" % (len(items) - 5) if len(items) > 5 else ""),
+                            text="; ".join(automod.describe(x) for x in items[:5]), why=why, ids=ids)
+        self.audit.append("automation", action=phase, ids=ids, why=why)
 
     # ---- steering (docs/sysop-automations-design.md 6)
     def settle_steering(self, goal, final, slot=None):
