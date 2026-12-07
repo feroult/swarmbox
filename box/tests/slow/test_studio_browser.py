@@ -348,6 +348,9 @@ class StudioInTheBrowser(unittest.TestCase):
             page.send("Input.dispatchKeyEvent", {"type": "keyDown", "key": "1", "text": "1"})
             page.send("Input.dispatchKeyEvent", {"type": "keyUp", "key": "1"})
             self.assertEqual(page.eval("document.getElementById('typing').value"), "", "the key went to the text field")
+            # back to the first tab (the other cases expect it)
+            self.mouse(page, beta.replace("'beta'", "'alpha'"))
+            page.wait_for("document.getElementById('term-ctx-title').textContent === %s" % js(TABS[0]), 5, "back on alpha")
             self.assert_no_errors(page)
 
     def test_phone_the_page_never_scrolls_under_the_sheets(self):
