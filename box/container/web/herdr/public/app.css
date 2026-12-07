@@ -6817,6 +6817,8 @@ a.spop-link-btn { text-decoration: none; }
 .run-group .run-text { flex-wrap: nowrap; overflow: hidden; }
 .run-group .run-name { flex: 0 1 auto; }
 .run-group .run-word { flex: 0 0 auto; }
+/* the reply a row of repeats reads inline gives way first: the row stays one line, the time of its last run stays in view */
+.run-group .run-said { flex: 0 1 auto; min-width: 2em; overflow: hidden; text-overflow: ellipsis; }
 .run-state { color: var(--text-muted); }
 .run-since:not(:empty) { margin-left: 4px; }
 @container (max-width: 420px) { .run-group .run-span { display: none; } }

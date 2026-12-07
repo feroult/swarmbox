@@ -412,6 +412,31 @@ console.log(JSON.stringify({ before, slid, folded: at(), top: feed.scrollTop }))
         self.assertEqual((got["before"], got["slid"], got["folded"]), (0, 0, 0))
         self.assertEqual(got["top"], 40)
 
+    def test_runs_that_repeat_a_reply_fold_into_one_row_that_reads_it_and_a_different_reply_stands_alone(self):
+        got = run_node(self, RUNS + r"""
+const pulse = (n, reply = 'pulse ok', extra = {}) => run(n, { quiet: false, reply, same_as_prev: n > 1 && reply === 'pulse ok', ...extra });
+const turns = [1, 2, 3, 4, 5].map((n) => pulse(n)).concat([pulse(6, 'beta stopped')]);
+chat.renderSysopFeed({ up: true, bus: 'connected', settings: {}, turns });
+const rows = feed.children.filter((e) => e.dataset.gid);
+rows[0].querySelector('.run-line').click();
+console.log(JSON.stringify({ gids: rows.map((e) => e.dataset.gid), line: lines()[0], news: rows[1].querySelector('.turn-reply').textContent,
+  items: rows[0].querySelectorAll('.run-list li').map((li) => li.textContent) }));
+""")
+        self.assertEqual(got["gids"], ["r1", "r6"])                               # the first run is taken into the row its repeats make
+        self.assertIn("TEST LOOP·runs 1–5·pulse ok·last ", got["line"])
+        self.assertEqual(got["news"], "beta stopped")
+        self.assertEqual(len(got["items"]), 1)
+        self.assertTrue(got["items"][0].startswith("runs 1–5 ·") and got["items"][0].endswith("pulse ok"), got["items"])
+
+    def test_a_run_with_a_failed_step_never_folds_even_when_it_repeats_the_reply(self):
+        got = run_node(self, RUNS + r"""
+const failed = { fn: 'run', act: { fn: 'run', args: {} }, ok: false, outcome: 'failed', summary: 'error: no such tab', ts: now };
+const turns = [run(1, { quiet: false, reply: 'pulse ok' }), run(2, { quiet: false, reply: 'pulse ok', same_as_prev: true, actions: [failed] })];
+chat.renderSysopFeed({ up: true, bus: 'connected', settings: {}, turns });
+console.log(JSON.stringify({ gids: feed.children.filter((e) => e.dataset.gid).map((e) => e.dataset.gid), rows: feed.querySelectorAll('.run-group').length }));
+""")
+        self.assertEqual((got["gids"], got["rows"]), (["r1", "r2"], 0))
+
     def test_a_run_line_is_worded_in_the_box_language_and_an_old_goal_is_named_never_by_its_id(self):
         got = run_node(self, RUNS + r"""
 I.setLocale('pt-BR');
