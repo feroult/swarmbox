@@ -451,7 +451,8 @@ async function postGoal(goal, opts = {}) {
       : (payload.source === 'ui' ? (agentLocale() || (typeof navigator !== 'undefined' ? navigator.language || '' : '')) : '');
     if (lang) payload.lang = String(lang);
   }
-  const sid = getActiveSessionId();
+  // a goal sent again from its lost turn (sysop-chat.js) goes to that turn's session, even if another one is open now
+  const sid = opts && opts.session ? String(opts.session) : getActiveSessionId();
   if (sid && sid !== 'default') payload.session = sid;
   let r;
   try {
@@ -482,7 +483,8 @@ const composerSend = composerSender({
 });
 
 // true when the Sysop took the goal. Without text it sends the composer's (kept on a failure, with the inline line); a caller's
-// text (voice, chips, worktrees) shows its failure as a note in the conversation.
+// text (voice, chips, worktrees, a lost turn's Send again) shows its failure as a note in the conversation. opts.session sends it
+// to that session.
 async function sendGoal(text, opts = {}) {
   if (text === undefined) {
     if (composerSend.pending || !goalInputEl.value.trim()) return false;
@@ -500,6 +502,15 @@ async function sendGoal(text, opts = {}) {
   const r = await postGoal(goal, opts);
   if (!r.ok) showVoiceNote(r.offline ? t('chrome.goal_send_failed') : r.reason, 'error', 6000);
   return r.ok;
+}
+
+// a lost turn's Edit (sysop-chat.js) put its words in the composer: the page catches up as if they were typed
+function composerFilled() {
+  setSysopView('chat');
+  showSysopReplyOnMobile();
+  composerSend.edited();
+  syncSendReady();
+  autosizeGoalInput();
 }
 
 async function handleApproval(decision) {
@@ -785,6 +796,7 @@ registerActions({
   renderTopbarCtx,
   requestCloseTab,
   sendGoal,
+  composerFilled,
   sendPtyInput,
   setDesktopSidebar,
   setDesktopSysop,

@@ -41,7 +41,9 @@ const auto = { id: 'a2', kind: 'schedule', state: 'active', name: 'Test watch', 
 const agent = (address, name, status, extra = {}) => ({ address, name, labels: { 'swarmbox.title': name }, status, status_ms: now - 2 * MIN, ...extra });
 const snap = (automations) => ({ up: true, bus: 'connected', settings: {}, events: [], notes: [], automations });
 const show = (s) => { state.sysopView = 'now'; events.setSysopView('now'); events.renderEvents(s); };
-const rows = () => box.querySelectorAll('.sysop-now-row').map((r) => r.textContent);
+// a line's separators read as " · " here, whether one may break beside it or it holds to its words ("\u00a0·\u00a0")
+const flat = (s) => s.replace(/\u00a0·\u00a0/g, ' · ');
+const rows = () => box.querySelectorAll('.sysop-now-row').map((r) => flat(r.textContent));
 """
 
 
@@ -60,7 +62,7 @@ globalThis.fetch = async (url, o) => { calls.push([url, JSON.parse(o.body)]); re
 state.terminals = [];
 show(snap([auto]));
 const row = box.querySelector('.sysop-now-auto');
-const closed = { text: row.querySelector('.sysop-now-toggle').textContent + row.querySelector('.sysop-now-meta').textContent, expanded: row.querySelector('.sysop-now-toggle').getAttribute('aria-expanded'),
+const closed = { text: flat(row.querySelector('.sysop-now-toggle').textContent + row.querySelector('.sysop-now-meta').textContent), expanded: row.querySelector('.sysop-now-toggle').getAttribute('aria-expanded'),
   more: Boolean(row.querySelector('.sysop-now-more')), buttons: row.querySelectorAll('button').map((b) => b.textContent).slice(1) };
 row.querySelector('.sysop-now-toggle').click();
 const tog = box.querySelector('.sysop-now-toggle');
@@ -72,13 +74,13 @@ const open = box.querySelector('.sysop-now-auto');
 const runs = open.querySelectorAll('.sysop-now-run').map((r) => r.textContent);
 const out = { closed, expanded: open.querySelector('.sysop-now-toggle').getAttribute('aria-expanded'), runs,
   failed: open.querySelectorAll('.sysop-now-run.is-failed').length, prompt: Boolean(open.querySelector('.sysop-now-prompt')),
-  focus: document.activeElement.className, head: open.querySelector('.sysop-now-last').textContent };
+  focus: document.activeElement.className, head: flat(open.querySelector('.sysop-now-last').textContent) };
 open.querySelector('.sysop-now-btn').click();
 await settle();
 out.calls = calls;
 I.setLocale('pt-BR');
 events.setSysopView('now');
-out.pt = box.querySelectorAll('.sysop-now-sub').map((x) => x.textContent);
+out.pt = box.querySelectorAll('.sysop-now-sub').map((x) => flat(x.textContent));
 console.log(JSON.stringify(out));
 process.exit(0);   // the undo toast's timer
 """)
@@ -167,6 +169,32 @@ const evRows = document.getElementById('sysop-events').querySelectorAll('.sysop-
 console.log(JSON.stringify(evRows.map((r) => [r.querySelector('.sysop-sysev-sub') ? 'sub' : '', r.classList.contains('is-line')])));
 """)
         self.assertEqual(sorted(map(tuple, got)), [("", True), ("sub", False)])
+
+    def test_every_event_has_one_structure_its_time_on_the_first_line_and_its_buttons_under_the_text(self):
+        got = self.run_now(r"""
+state.terminals = [];
+const ended = { ...auto, name: 'Pulse', state: 'ended', ended: now - MIN };
+const evs = [{ id: 'n1', kind: 'notify', level: 'info', text: 'alpha printed build failed', ts: now - 2 * MIN },
+  { id: 'c1', kind: 'automation', phase: 'cancelled', auto: 'a2', name: 'Pulse', runs: 5, why_code: 'cancelled_user', ts: now - MIN },
+  { id: 'x1', kind: 'autocontext', phase: 'made', repo: 'web', key: 'k1', took: 12, ts: now - 3 * MIN },
+  { id: 'r1', kind: 'autoname', tab: 'gone', old_title: 'bash', new_title: 'tests', ts: now - 4 * MIN },
+  { id: 'o1', kind: 'other', text: 'bus reconnected', ts: now - 5 * MIN }];
+state.sysopView = 'events';
+events.setSysopView('events');
+events.renderEvents({ ...snap([ended]), events: evs });
+const kids = (el) => (el ? el.children.map((c) => c.className.split(' ')[0]) : null);
+const evBox = document.getElementById('sysop-events');
+console.log(JSON.stringify(evBox.querySelectorAll('.sysop-sysev').map((r) => ({ body: kids(r.querySelector('.sysop-sysev-body')),
+  meta: kids(r.querySelector('.sysop-sysev-meta')), line: r.classList.contains('is-line') }))));
+""")
+        self.assertEqual(len(got), 5, got)
+        for row in got:
+            # the icon column, the text column, the time at the right of the first line: never under the text, never beside a button
+            self.assertEqual(row["body"][-1], "sysop-sysev-time", row)
+            self.assertEqual(row["body"], ["sysop-sysev-ico", "sysop-sysev-text", "sysop-sysev-time"], row)
+            self.assertNotIn("sysop-sysev-time", row["meta"] or [], row)
+            self.assertEqual(row["line"], row["meta"] is None, "a row with a line under its text keeps its rule")
+        self.assertIn(["sysop-sysev-edit"], [r["meta"] for r in got], "Undo, View, Forget: the buttons are under the text")
 
     def test_cancel_shows_an_undo_toast_and_leaves_the_row_dim_and_undo_calls_restore(self):
         got = self.run_now(r"""
@@ -384,7 +412,7 @@ for (const loc of ['en-US', 'pt-BR']) {
   show(snap([{ ...auto, max_runs: 6, runs: 0, history: [], last_run: null, expires: day.getTime() }]));
   const first = sub().textContent;
   show(snap([{ ...auto, max_runs: 0, expires: day.getTime() }]));
-  out[loc] = { limit, first, until: sub().querySelectorAll('.sysop-now-part').map((p) => p.textContent).pop() };
+  out[loc] = { limit, first, until: sub().querySelectorAll('.sysop-now-word').map((p) => p.textContent).pop() };
 }
 console.log(JSON.stringify(out));
 """)
@@ -395,6 +423,32 @@ console.log(JSON.stringify(out));
         # the day's own words never break: "until Dec 14", "até 14 dez." (no "de"), in a part kept whole on its line
         self.assertRegex(en["until"], r"^until [A-Z][a-z]{2}\xa0\d{1,2}$")
         self.assertRegex(pt["until"], r"^até \d{1,2}\xa0[a-zç]{3}\.$")
+
+    def test_a_separator_never_ends_or_starts_a_line_and_the_end_of_a_schedule_is_its_second_line(self):
+        got = self.run_now(r"""
+state.terminals = [];
+const day = new Date(now); day.setDate(day.getDate() + 7);
+show(snap([{ ...auto, expires: day.getTime() }]));
+const when = box.querySelector('.sysop-now-when');
+const texts = (el) => (el.nodeType === 3 ? [el.textContent] : el.childNodes.flatMap(texts));
+const parts = when.querySelector('.sysop-now-parts').children.map((p) => [p.className,
+  p.className.startsWith('sysop-now-part') ? p.children.map((c) => [c.className, c.textContent]) : null]);
+console.log(JSON.stringify({ parts, last: texts(box.querySelector('.sysop-now-last')) }));
+""")
+        parts = got["parts"]
+        self.assertEqual([p[0] for p in parts], ["sysop-now-part is-cadence", "sysop-now-part", "sysop-now-break", "sysop-now-part"],
+                         "every 2 min · next … / until …: the end on a line of its own")
+        words = [p[1] for p in parts if p[1]]
+        # each part is its separator, then its words: the first has none, every other one's " · " goes with it (and is clipped at a line start)
+        self.assertEqual([w[0][1] for w in words], ["", " · ", " · "])
+        self.assertTrue(all([c for c, _ in w] == ["sysop-now-sep", "sysop-now-word"] and "·" not in w[1][1] for w in words), words)
+        # the last run's line: single separators held to the words beside them, so it wraps inside its words, never beside a "·"
+        self.assertEqual([x for x in got["last"] if "·" in x], ["\xa0·\xa0", "\xa0·\xa0"])
+        with open(os.path.join(APP, "..", "app.css"), encoding="utf-8") as f:
+            css = f.read()
+        for rule in (".sysop-now-when { display: block; overflow: hidden; }", ".sysop-now-parts { display: flex; flex-wrap: wrap; margin-left: -3ch; }",
+                     ".sysop-now-sep { flex: 0 0 3ch;", ".sysop-now-part { display: flex; white-space: nowrap;"):
+            self.assertIn(rule, css, "the separator that starts a line is clipped, a part never breaks")
 
     def test_the_store_gives_the_page_an_automation_s_name_cadence_and_its_last_thirty_runs(self):
         d = tempfile.mkdtemp()
