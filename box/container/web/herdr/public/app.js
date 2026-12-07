@@ -79,6 +79,7 @@ import {
 import {
   setSysopView,
   showSysopEvents,
+  toggleSysopNow,
   initSysopEvents,
 } from './app/sysop-events.js';
 import {
@@ -189,6 +190,7 @@ function runAltShortcut(sc) {
   if (sc.action === 'rename') { if (state.activeId) startInlineRename(state.activeId); return; }
   if (sc.action === 'sysop') { toggleDesktopSysop(); return; }
   if (sc.action === 'sysop-focus') { toggleDesktopSysopFocus(); return; }
+  if (sc.action === 'sysop-now') { toggleSysopNow(); return; }
   if (sc.action === 'sysop-reset-width') { resetDesktopSysopWidth(); return; }
   if (sc.action === 'sidebar') { toggleSidebar(); return; }
   if (sc.action === 'goal') {
@@ -740,6 +742,7 @@ registerActions({
   getKnownTab,
   getLastCtxTabsKey,
   isMobileLayout,
+  isSysopShown: () => (isMobileLayout() ? appEl.dataset.mobileSysop === '1' : appEl.dataset.sysopOpen === '1'),
   makeCtxChip,
   makeNewAgentCtxRow,
   makeRepoCtxPill,

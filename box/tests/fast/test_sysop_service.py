@@ -816,7 +816,7 @@ class Automations(Base):
         rec = self.A.find(self.A.load(self.e.paths), x["id"])
         self.assertEqual(rec["runs"], 1)
         self.assertGreater(rec["next"], time.time() + 500)
-        self.assertEqual([e["phase"] for e in self.sysevents()], ["fired"])
+        self.assertEqual(self.sysevents(), [], "a run is in the automation's history, not one Events row each (G13)")
 
     def test_the_box_s_language_comes_with_a_schedule_run_and_with_the_first_goal_of_a_restarted_brain(self):
         """the language line is on every goal (G09): a run nobody typed, and a resident brain started again (the closest stand-in for a
@@ -896,7 +896,7 @@ class Automations(Base):
         def due_again(d):
             self.A.find(d, x["id"])["next"] = time.time() - 1
         self.add(due_again)
-        ok = _wait_for(lambda: [e["phase"] for e in self.sysevents()] == ["fired", "skipped"], 10)
+        ok = _wait_for(lambda: [e["phase"] for e in self.sysevents()] == ["skipped"], 10)
         self.assertTrue(ok, [(e["phase"], e.get("why")) for e in self.sysevents()])
         release()
         self.assertTrue(_wait_for(lambda: self.auto_goals("schedule")[0]["state"] == "done", 10))
@@ -922,7 +922,7 @@ class Automations(Base):
         self.assertEqual([g.get("error_code") for g in runs], ["", "", "brain_paused_login"])
         rec = self.A.find(self.A.load(self.e.paths), x["id"])
         self.assertEqual((rec["state"], rec.get("why")), ("paused", "brain: not logged in"))
-        self.assertEqual([e["phase"] for e in self.sysevents()], ["fired"] * 3 + ["paused"])
+        self.assertEqual([e["phase"] for e in self.sysevents()], ["paused"])
         self.assertEqual(self.sysevents()[-1]["ids"], [x["id"]], "the one a person paused is not the breaker's")
         self.assertEqual(len(self.sysevents("notify")), 1)
         self.add(due)

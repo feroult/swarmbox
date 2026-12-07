@@ -631,11 +631,18 @@ export function readNotes(stateSysop) {
 
 // The schedules and triggers of the sysop (automations.py): the live ones, and the ones that ended in the last 6 hours (newest first)
 // the outcome of an automation's last run (automations.py record_run), or null: the full history stays in automations.json
-function lastRun(history) {
-  const h = Array.isArray(history) ? history[history.length - 1] : null;
+function runEntry(h) {
   if (!h || typeof h !== 'object') return null;
   return { run: Number(h.run) > 0 ? Math.floor(Number(h.run)) : 0, t: Number(h.t || 0) * 1000, state: String(h.state || ''),
     quiet: h.quiet === true, summary: String(h.summary || '').slice(0, 200) };
+}
+function lastRun(history) {
+  return runEntry(Array.isArray(history) ? history[history.length - 1] : null);
+}
+// the last RUNS_SHOWN runs (oldest first), for the Studio's Now view: a row of it opens to them
+const RUNS_SHOWN = 10;
+function recentRuns(history) {
+  return (Array.isArray(history) ? history.slice(-RUNS_SHOWN) : []).map(runEntry).filter(Boolean);
 }
 
 export function readAutomations(stateSysop, nowSec = Date.now() / 1000) {
@@ -660,6 +667,16 @@ export function readAutomations(stateSysop, nowSec = Date.now() / 1000) {
       why: String(x.why || ''),
       ended: Number(x.ended || 0) * 1000,
       last_run: lastRun(x.history),
+      // when it runs, as data the page words in its own language (automations.how is English, for the brain)
+      name: String(x.name || '').slice(0, 80),
+      every: Number(x.every || 0),
+      cron: String(x.cron || ''),
+      at: Number(x.at || 0) * 1000,
+      max_runs: Number(x.max_runs || 0),
+      when: String(x.when || ''),
+      label: String(x.label || x.tab || ''),
+      text: String(x.text || '').slice(0, 80),
+      history: recentRuns(x.history),
     });
   }
   const rank = { active: 0, paused: 1, ended: 2 };

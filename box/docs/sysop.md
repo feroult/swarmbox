@@ -50,8 +50,11 @@ its one run (`at`), or when the tab of a trigger goes away. A trigger fires on a
 
 - **Policy.** Creating one is a medium-risk action of the goal (at `full-auto` it goes at once). A goal started by an automation cannot
   create another one without your approval, at every autonomy level.
-- **In the Web Studio.** The Events tab of the Sysop panel lists the live automations with **Pause**, **Resume** and **Cancel**, and each
-  run, skip and end, and each one the sysop asked for and did not get ("Schedule refused" with the reason, such as "every must be at least
+- **In the Web Studio.** The **Now** view of the Sysop panel (`Alt+M`) has a row per live automation: its name, when it runs in words,
+  its last run ("run 37 · 2m ago · nothing new") and its next one; the row opens to its last 10 runs (the history the Studio reads from
+  `automations.json`) and its prompt, and **Pause** (or **Resume**) and **Cancel** are always on it. Below the agents that need you, are
+  stuck, work or are done, with how long ago they last moved; with nothing of either it says "Nothing running". A run writes no line to
+  the Events (the audit keeps it). The Events tab lists each skip and end, and each one the sysop asked for and did not get ("Schedule refused" with the reason, such as "every must be at least
   60 seconds"); the Automations filter shows only those and the notifications. In the chat, a step that failed opens by itself with its
   reason, any other step opens to the start of its result, and a `wait` whose text never came reads "waited 30 s, text not seen" (neither
   ✓ nor ✕). The brain is told too: a refused create says nothing was created, and `done` repeats it when no later create worked. A goal of an automation shows in the chat as a line of
@@ -294,7 +297,7 @@ sysop           -> records the session (sessions/<tab>: the exact text) and a `s
     same mark with words (**context** / **no context** / *preparing context…*). A click opens the session's card: why, at which commit,
     when the context was written and the files changed since, **See what it got** (the exact text, Rendered / Raw), and the same ↻ as
     the repository's card in its corner (it opens the repository's card, where the rewrite shows);
-  - **the Sysop panel** has two tabs: **Chat** (you and the sysop) and **Events** (what it did by itself: the context it writes, with
+  - **the Sysop panel** has three tabs: **Chat** (you and the sysop), **Now** (what runs: agents, schedules and triggers) and **Events** (what it did by itself: the context it writes, with
     why, how long it took, or why it failed and **Retry now**; the repositories it prepared when the box started, in one row; the tab
     names it gave). *Now* holds a call that runs and a failure the repository still has; the Events tab counts those failures. Filters:
     All, Context, Tab names, and one repository (from a card's **Events**). No row per session: the card shows it. New conversation
@@ -352,7 +355,7 @@ before it.
 
 In the Web Studio the panel sits at the right of the desk: `Alt+S` (or the Sysop button of the top bar) shows or hides it, `Alt+Shift+S`
 puts it in the middle of the screen, `Alt+G` puts the cursor in its composer, and the edge between it and the terminal drags (a
-double-click resets the width). It has the two tabs **Chat** and **Events** and the composer at the bottom: the field (`Enter` sends,
+double-click resets the width). It has the three tabs **Chat**, **Now** (`Alt+M`; the arrows move between the tabs) and **Events** and the composer at the bottom: the field (`Enter` sends,
 `Shift+Enter` a new line), **Speak** (the microphone, [voice.md](voice.md)), **Send**, and **Stop** while a goal runs. On a
 phone it is a sheet that the Sysop capsule at the bottom of the screen opens; the capsule shows the running goal and its own stop button.
 
