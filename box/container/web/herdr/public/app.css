@@ -6347,14 +6347,14 @@ a.spop-link-btn { text-decoration: none; }
 .sysop-ev-filters {
   display: flex;
   flex-wrap: nowrap;
-  gap: 4px;
-  padding: 8px 12px;
+  gap: 0;
+  padding: 8px 4px;
   border-bottom: 1px solid var(--border);
   flex-shrink: 0;
   /* G54: one row in any language: a narrow panel scrolls it sideways, a fade at the end says there is more */
   overflow-x: auto;
   scrollbar-width: none;
-  mask-image: linear-gradient(to right, #000 calc(100% - 16px), transparent);
+  mask-image: linear-gradient(to right, black calc(100% - 16px), transparent);   /* a mask: only its alpha counts */
 }
 .sysop-ev-filters::-webkit-scrollbar { display: none; }
 .sysop-ev-filters:not(.is-clipped) { mask-image: none; }
@@ -6362,7 +6362,7 @@ a.spop-link-btn { text-decoration: none; }
   appearance: none;
   flex: 0 0 auto;
   white-space: nowrap;
-  padding: 4px 6px;
+  padding: 4px 8px;
   border-radius: var(--r-pill);
   border: none;
   background: transparent;
