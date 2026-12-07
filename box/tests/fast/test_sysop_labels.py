@@ -344,6 +344,7 @@ const run = (n, extra = {}) => ({ id: 'r' + n, source: 'schedule', automation: '
   started: now - (10 - n) * 60000, ended: now - (10 - n) * 60000 + 4000, actions: [], notes: [], reply: 'Nothing changed.', ...extra });
 const feed = document.getElementById('sysop-feed');
 const lines = () => feed.querySelectorAll('.run-line').map((b) => b.textContent);
+const NOTIFIED = { fn: 'notify', ok: true, outcome: 'ok', ts: now, label: 'notified you' };   // the one thing that makes a run news (G72)
 """
 
 
@@ -351,7 +352,7 @@ const lines = () => feed.querySelectorAll('.run-line').map((b) => b.textContent)
 class SysopTimerRuns(unittest.TestCase):
     def test_each_schedule_is_one_row_since_the_users_turn_and_its_quiet_runs_read_as_a_range(self):
         got = run_node(self, RUNS + r"""
-const b = (n) => run(n, { id: 'b' + n, automation: 'a2', automation_name: 'PULSE', quiet: false, changed: true, reply: 'beta ' + n });   // news
+const b = (n) => run(n, { id: 'b' + n, automation: 'a2', automation_name: 'PULSE', quiet: false, actions: [NOTIFIED], reply: 'beta ' + n });   // news
 const ask = { id: 'u1', source: 'web', prompt: 'how is beta?', state: 'done', running: false, started: now, ended: now, actions: [], notes: [],
   reply: 'Beta is fine.' };
 const turns = [run(1), b(1), run(2), b(2), run(3), ask, run(4), b(3)];
@@ -374,7 +375,7 @@ console.log(JSON.stringify({ n: top.length, gid: top[0].dataset.gid, gids: top[0
 """)
         self.assertEqual((got["n"], got["gid"]), (1, "r1"))
         self.assertEqual(got["gids"], ["b1", "b2", "b3", "r1", "r2", "r3"])
-        self.assertRegex(got["line"], r"^TEST LOOP, PULSE·6 runs·nothing new·last [^·]+▸$")
+        self.assertRegex(got["line"], r"^TEST LOOP: nothing new·PULSE: pulse ok·6 runs·last [^·]+▸$")   # each schedule's own words (G72)
 
     def test_a_schedule_with_news_or_a_run_that_goes_leaves_the_shared_line_which_keeps_its_place(self):
         got = run_node(self, RUNS + r"""
@@ -382,16 +383,68 @@ const of = (a, name) => (n, x = {}) => run(n, { id: a + n, automation: a, automa
 const b = of('b', 'PULSE'), c = of('c', 'DISK');
 const draw = (turns) => {
   chat.renderSysopFeed({ up: true, bus: 'connected', settings: {}, turns });
-  return feed.children.filter((e) => e.dataset.gid).map((e) => [e.dataset.gid, e.querySelector('.run-line').textContent.split('·')[0]]);
+  return feed.children.filter((e) => e.dataset.gid).map((e) => [e.dataset.gid, e.querySelector('.run-line').textContent.split(/[·:]/)[0]]);
 };
 const quiet = draw([run(1), b(1), c(1), run(2), b(2), c(2)]);
-const news = draw([run(1), b(1), c(1), run(2), b(2, { quiet: false, changed: true, reply: 'beta failed' }), c(2)]);
+const news = draw([run(1), b(1), c(1), run(2), b(2, { quiet: false, actions: [NOTIFIED], reply: 'beta failed' }), c(2)]);
 const going = draw([run(1), b(1), c(1), run(2), b(2), c(2), run(3, { state: 'running', running: true, started: now - 2000 })]);
 console.log(JSON.stringify({ quiet, news, going }));
 """)
         self.assertEqual(got["quiet"], [["r1", "TEST LOOP, PULSE, DISK"]])
         self.assertEqual(got["news"], [["r1", "TEST LOOP, DISK"], ["b1", "PULSE"]])      # the line stays first; PULSE's row under it
         self.assertEqual(got["going"], [["b1", "PULSE, DISK"], ["r1", "TEST LOOP"]])
+
+    def test_a_baseline_that_ended_with_words_and_no_notify_is_run_1_of_its_row_and_a_later_notify_its_one_sub_line(self):
+        """G72: the live baseline (quiet: false, no notify, a multi-line reply, a first `note read` that found no note) stays in its row"""
+        got = run_node(self, RUNS + r"""
+const miss = { fn: 'note', ok: false, outcome: 'failed', summary: "error: no note 'watch-state'", ts: now, label: 'read note watch-state' };
+const read = { fn: 'read_tab', ok: true, outcome: 'ok', ts: now, label: 'read alpha' };
+const base = run(1, { quiet: false, actions: [miss, read, read], reply: 'Baseline saved: alpha and beta are idle\nat an empty bash prompt.' });
+const draw = (turns) => {
+  chat.renderSysopFeed({ up: true, bus: 'connected', settings: {}, turns });
+  const top = feed.children.filter((e) => e.dataset.gid);
+  return { gids: top.map((e) => e.dataset.gids || e.dataset.gid), line: lines()[0], prose: feed.querySelectorAll('.turn-reply').length,
+    subs: feed.querySelectorAll('.run-sub').map((e) => [e.querySelectorAll('.run-sub-bell').length, e.querySelector('.run-sub-text').textContent]) };
+};
+const alone = draw([base]);
+const out = { alone, quiet: draw([base, run(2), run(3)]) };
+const all = draw([base, run(2), run(3), run(4, { quiet: false, actions: [NOTIFIED], reply: 'Change in beta: build failed.' })]);
+feed.querySelector('.run-line').click();
+out.all = { ...all, items: feed.querySelectorAll('.run-list li').map((li) => li.textContent) };
+console.log(JSON.stringify(out));
+""")
+        self.assertEqual((got["alone"]["gids"], got["alone"]["prose"]), (["r1"], 0))       # never prose in the chat's flow
+        self.assertRegex(got["alone"]["line"], r"^TEST LOOP·run 1·Baseline saved: alpha and beta are idle·last [^·]+▸$")
+        self.assertEqual(got["quiet"]["gids"], ["r1 r2 r3"])
+        self.assertRegex(got["quiet"]["line"], r"^TEST LOOP·runs 1–3·Baseline saved: ")      # its words until a later run speaks
+        self.assertEqual((got["all"]["gids"], got["all"]["prose"]), (["r1 r2 r3 r4"], 0))   # one row, every run counted once
+        self.assertRegex(got["all"]["line"], r"^TEST LOOP·runs 1–4·1 change, ")
+        self.assertEqual(got["all"]["subs"], [[1, "Change in beta: build failed."]])
+        self.assertTrue(got["all"]["items"][0].startswith("run 1 ·"), got["all"]["items"])   # opened, the baseline says all its words
+        self.assertTrue(got["all"]["items"][0].endswith("Baseline saved: alpha and beta are idle at an empty bash prompt."), got["all"]["items"])
+
+    def test_the_shared_line_says_each_schedules_own_words_and_nothing_new_only_for_quiet_ones(self):
+        got = run_node(self, RUNS + r"""
+const watch = (n) => run(n, { id: 'w' + n, automation: 'a1', automation_name: 'Watch' });
+const pulse = (n) => run(n, { id: 'p' + n, automation: 'a2', automation_name: 'Pulse', quiet: false, reply: 'pulse ok', same_as_prev: n > 1 });
+const disk = (n) => run(n, { id: 'd' + n, automation: 'a3', automation_name: 'Disk' });
+const turns = [1, 2, 3, 4, 5].flatMap((n) => [watch(n), pulse(n)]);
+const out = {};
+for (const loc of ['en-US', 'pt-BR']) {
+  I.setLocale(loc);
+  chat.renderSysopFeed({ up: true, bus: 'connected', settings: {}, turns });
+  const top = feed.children.filter((e) => e.dataset.gid);
+  out[loc] = { n: top.length, gids: top[0].dataset.gids.split(' ').length, line: lines()[0] };
+  chat.renderSysopFeed({ up: true, bus: 'connected', settings: {}, turns: [watch(1), disk(1), pulse(1), watch(2), disk(2), pulse(2)] });
+  out[loc].three = lines()[0];
+}
+console.log(JSON.stringify(out));
+""")
+        en, pt = got["en-US"], got["pt-BR"]
+        self.assertEqual((en["n"], en["gids"]), (1, 10))                                    # one line, every run once
+        self.assertRegex(en["line"], r"^Watch: nothing new·Pulse: pulse ok·10 runs·last [^·]+▸$")
+        self.assertRegex(en["three"], r"^Watch, Disk: nothing new·Pulse: pulse ok·6 runs·")  # the ones that say the same, joined
+        self.assertRegex(pt["line"], r"^Watch: nada de novo·Pulse: pulse ok·10 execuções·última ")
 
     def test_four_quiet_schedules_read_as_a_count_and_the_opened_line_is_one_row_per_schedule(self):
         got = run_node(self, RUNS + r"""
@@ -441,7 +494,7 @@ console.log(JSON.stringify({ before, items: items(), more: feed.querySelectorAll
 
     def test_runs_with_news_are_sub_lines_of_their_schedules_row_the_last_three_and_earlier_ones_behind_a_count(self):
         got = run_node(self, RUNS + r"""
-const say = (n, reply) => run(n, { quiet: false, reply, changed: true });   // sysop-store.mjs changedRuns
+const say = (n, reply) => run(n, { quiet: false, reply, actions: [NOTIFIED] });
 const nine = [1, 2, 3, say(4, 'Tab **alpha** changed:\nbuild failed, 3 tests red.'), 5, 6, 7, 8, 9].map((x) => (typeof x === 'number' ? run(x) : x));
 chat.renderSysopFeed({ up: true, bus: 'connected', settings: {}, turns: nine });
 const single = { gids: feed.children.filter((e) => e.dataset.gid).map((e) => e.dataset.gid), line: lines()[0],
@@ -504,7 +557,8 @@ for (const loc of ['en-US', 'pt-BR']) {
     first: draw([pulse(1)])[0],
     after: draw([pulse(1), pulse(2), pulse(3), pulse(4), ask, pulse(5)]),
     quiet: draw([run(1), run(2)])[0],
-    differ: draw([pulse(1), pulse(2), pulse(3, 'beta stopped', { changed: true })])[0],
+    spoke: draw([pulse(1), pulse(2), pulse(3, 'beta stopped', { changed: true })])[0],
+    differ: draw([pulse(1), pulse(2), pulse(3, 'beta stopped', { changed: true, actions: [NOTIFIED] })])[0],
   };
   feed.querySelector('.run-line').click();
   out[loc].items = feed.querySelectorAll('.run-list li').map((li) => li.textContent);
@@ -517,7 +571,8 @@ console.log(JSON.stringify(out));
         self.assertRegex(en["after"][0], r"^TEST LOOP·runs 1–4·pulse ok·last ")
         self.assertRegex(en["after"][1], r"^TEST LOOP·run 5·pulse ok·last ")     # a repeat after the user's turn
         self.assertRegex(en["quiet"], r"^TEST LOOP·runs 1–2·no change·last ")
-        self.assertRegex(en["differ"], r"^TEST LOOP·runs 1–3·1 change, [^·]+·last ")
+        self.assertRegex(en["spoke"], r"^TEST LOOP·runs 1–3·beta stopped·last ")   # a reply unlike the last, with no notify: its words
+        self.assertRegex(en["differ"], r"^TEST LOOP·runs 1–3·1 change, [^·]+·last ")   # a change is a notify (G72)
         self.assertEqual(len(en["items"]), 1)                                     # the change is its sub-line, not listed again
         self.assertTrue(en["items"][0].startswith("runs 1–2 ·") and en["items"][0].endswith("pulse ok"), en["items"])
         self.assertEqual(en["subs"], ["beta stopped"])
@@ -669,7 +724,7 @@ console.log(JSON.stringify({ before, after: seen() }));
         self.assertLess(got["before"]["kids"].index("run-list"), got["before"]["kids"].index("run-more"))   # Show all after the list
         self.assertEqual(sorted(got["after"]), list(range(1, 26)) + list(range(26, 40)))   # all reachable, each once
 
-    def test_a_failed_run_ends_its_schedules_row_and_the_next_runs_make_a_row_under_it(self):
+    def test_a_failed_run_ends_its_schedules_row_and_a_failed_step_in_a_run_that_ended_done_does_not(self):
         got = run_node(self, RUNS + r"""
 const failed = { fn: 'run', act: { fn: 'run', args: {} }, ok: false, outcome: 'failed', summary: 'error: no such tab', ts: now };
 const turns = [run(1), run(2), run(3, { actions: [failed] }), run(4), run(5, { state: 'failed', quiet: false, reply: 'The brain stopped.' }), run(6)];
@@ -677,8 +732,8 @@ chat.renderSysopFeed({ up: true, bus: 'connected', settings: {}, turns });
 const rows = feed.children.filter((e) => e.dataset.gid);
 console.log(JSON.stringify({ items: rows.map((e) => e.dataset.gids || e.dataset.gid), lines: lines() }));
 """)
-        self.assertEqual(got["items"], ["r1 r2", "r3", "r4", "r5", "r6"])        # a failed step, a failed run: each ends the row above it
-        self.assertIn("TEST LOOP·runs 1–2·", got["lines"][0])
+        self.assertEqual(got["items"], ["r1 r2 r3 r4", "r5", "r6"])        # a failed run ends the row above it; a failed step does not (G72)
+        self.assertIn("TEST LOOP·runs 1–4·", got["lines"][0])
 
     def test_any_sequence_of_runs_draws_each_run_once_in_time_order_and_a_row_names_only_its_own_runs(self):
         got = run_node(self, RUNS + r"""

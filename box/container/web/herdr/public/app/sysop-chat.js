@@ -817,9 +817,11 @@ function runNumber(turn) {
 }
 const isTimer = (turn) => Boolean(turn && (turn.source === 'schedule' || turn.source === 'trigger'));
 const isLiveRun = (turn) => Boolean(turn && (turn.running || turn.state === 'queued'));
-// a run that ended with only its words, and at most a notify: no step that failed, no ask, no approval (those stand alone, always)
+// a run its schedule's row keeps: it ended done, with no ask and no approval. Only a failure (the run failed or did not finish), a stop,
+// an ask or an approval takes a run out of its row (G72). A step that failed inside a run that ended done does not: a first run reads a
+// note it has not written yet ("no note …") and goes on, and its words are the row's like any other run's
 const plainRun = (turn) => Boolean(turn && turn.state === 'done' && !turn.error_code && !(turn.approvals || []).length
-  && !(turn.actions || []).some((a) => (!a.ok && a.outcome !== 'timeout') || a.fn === 'ask'));
+  && !(turn.actions || []).some((a) => a.fn === 'ask'));
 // a run that notified the user, and the words it sent (an ended goal's snapshot may leave a step's `act` out: then its reply says them)
 const notified = (turn) => Boolean(turn && (turn.actions || []).some((a) => a && a.fn === 'notify'));
 const notifyText = (turn) => {
@@ -834,9 +836,9 @@ const isRowRun = (turn) => Boolean(isTimer(turn) && turn.automation && (isLiveRu
 // how many runs a turn stands for: the store sends a long range of quiet (or repeated) runs as its first and last, the last with `folded`
 // (sysop-store.mjs foldRunChains), so counts stay true
 const runCount = (turns) => turns.reduce((n, r) => n + 1 + (Number(r.folded) || 0), 0);
-// a run with news: it notified the user, or its words differ from what its automation said before (sysop-store.mjs changedRuns: never its
-// first run, never a quiet one). A first run, or one that says again what the last said, is not news: the row reads its words
-const isNews = (turn) => Boolean(turn && plainRun(turn) && !isRepeat(turn) && (notified(turn) || (turn.changed && !turn.quiet)));
+// a run with news: it notified the user (G72). Nothing else makes a news sub-line: a run that ended with words and no notify (a first
+// run's "Baseline saved…", "pulse ok", a reply unlike the last one) is a plain run of its row, which reads its words
+const isNews = (turn) => Boolean(turn && plainRun(turn) && notified(turn));
 
 // The run numbers of these runs, as the row says them: "run 4", "runs 1–5", "runs 2–3, 5" (never a range across a run that is not
 // among them), else "6 runs" when a run has no number. A folded run stands for the `folded` runs before it too.
@@ -1248,7 +1250,8 @@ export function renderRunRow(row, member = false) {
     head.textContent = [nums, when].filter(Boolean).join(' · ');
     const said = document.createElement('span');
     said.className = 'run-sum';
-    said.textContent = (runs.length === 1 && isNews(runs[0]) && newsWords(runs[0])) || words;
+    // a run alone in its span says all its words (a baseline's lines, a notify's sentence); a range its repeated words
+    said.textContent = (runs.length === 1 && !runs[0].quiet && newsWords(runs[0])) || words;
     li.append(head, said);
     list.appendChild(li);
   }
@@ -1319,10 +1322,23 @@ export function renderRunRow(row, member = false) {
   return el;
 }
 
-// The line the quiet schedules of a stretch share (shareQuiet): "Watch, Pulse · 9 runs · nothing new · last 07:16", and from 4 schedules
-// "4 schedules · 23 runs · nothing new · last 07:16". It opens to one line per schedule, each its own row (its range and what it said),
-// which opens as that row does. Every run is counted once: a schedule is here or in a row of its own, never both.
+// The line the quiet schedules of a stretch share (shareQuiet): each schedule with its own words, the ones that say the same joined,
+// "Watch: nothing new · Pulse: pulse ok · 9 runs · last 07:16" (G72). "Nothing new" is only for a schedule whose runs there all ended
+// quiet; one that spoke reads what its last run with words said, as its row does. From 4 schedules "4 schedules · 23 runs · nothing new
+// · last 07:16", and without the words when not all of them were quiet. It opens to one line per schedule, each its own row (its range
+// and what it said), which opens as that row does. Every run is counted once: a schedule is here or in a row of its own, never both.
 const SHARED_NAMES = 3;
+function sharedWords(rows) {
+  const groups = [];
+  for (const row of rows) {
+    const spoke = row.runs.filter((r) => !r.quiet).pop();
+    const said = spoke ? runSum(spoke) : t('sysop.runs_nothing_new');
+    const g = groups.find((x) => x.said === said);
+    if (g) g.names.push(runName(row.runs[0]));
+    else groups.push({ said, names: [runName(row.runs[0])], quiet: !spoke });
+  }
+  return groups;
+}
 function renderSharedRow(group) {
   const runs = group.runs;
   const el = document.createElement('div');
@@ -1330,12 +1346,17 @@ function renderSharedRow(group) {
   el.dataset.state = 'done';
   el.dataset.gid = group.rows[0].runs[0].id || '';
   el.dataset.gids = group.rows.flatMap((r) => r.runs.map((x) => x.id)).join(' ');
-  const names = group.rows.length > SHARED_NAMES ? t('sysop.runs_schedules', { n: group.rows.length })
-    : group.rows.map((r) => runName(r.runs[0])).join(', ');
+  const groups = sharedWords(group.rows);
   const [lead] = t('sysop.runs_last', { time: '\u0000' }).split('\u0000');
   const last = Math.max(...runs.map((r) => Number(r.started) || 0));
-  const words = [names, { text: t('sysop.runs_count', { n: runCount(runs) }), cls: 'run-n' }, { text: t('sysop.runs_nothing_new'), cls: 'run-said is-count' },
-    { text: '', head: lead, headCls: 'run-last-w', tail: fmtClock(last), cls: 'run-last' }];
+  const count = { text: t('sysop.runs_count', { n: runCount(runs) }), cls: 'run-n' };
+  const when = { text: '', head: lead, headCls: 'run-last-w', tail: fmtClock(last), cls: 'run-last' };
+  // "Watch, Disk: nothing new": the names, then the words they share (a reply gives way first, "nothing new" stays whole)
+  const said = (g) => ({ text: g.said, head: t('sysop.runs_said_by', { names: g.names.join(', ') }), headCls: 'run-name', cls: g.quiet ? 'run-said is-count' : 'run-said' });
+  const words = group.rows.length > SHARED_NAMES
+    ? [t('sysop.runs_schedules', { n: group.rows.length }), count,
+      groups.length === 1 && groups[0].quiet ? { text: groups[0].said, cls: 'run-said is-count' } : '', when]
+    : [...groups.map(said), count, when];
   const detail = document.createElement('div');
   detail.classList.add('run-members');
   for (const row of group.rows) detail.appendChild(renderRunRow(row, true));

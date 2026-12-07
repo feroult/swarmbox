@@ -1,0 +1,2 @@
+- Fixed: in the Sysop chat, a schedule run that ended with words but did not notify you (a first run's "Baseline saved…", or one where a step failed and the run went on) stays in its schedule's row instead of showing as a block of prose that split the schedule in two. Only a failure, a stop, a question or an approval takes a run out of its row, and only a notification makes it news under the row.
+- Changed: the line quiet schedules share now says each schedule's own words, "Watch: nothing new · Pulse: pulse ok", instead of calling them all "nothing new".
