@@ -917,7 +917,7 @@ class Automations(Base):
         ok = _wait_for(lambda: [e["phase"] for e in self.sysevents()] == ["skipped"], 10)
         self.assertTrue(ok, [(e["phase"], e.get("why")) for e in self.sysevents()])
         ev = self.sysevents()[0]          # by name, with its cadence and why as data for the page to word (G15)
-        self.assertEqual((ev["name"], ev["of"], ev["every"], ev["why_code"]), ("p", "schedule", 60.0, "still_running"))
+        self.assertEqual((ev["name"], ev["of"], ev["every"], ev["why_code"]), ("Schedule every 1 min", "schedule", 60.0, "still_running"))
         release()
         self.assertTrue(_wait_for(lambda: self.auto_goals("schedule")[0]["state"] == "done", 10))
         self.assertEqual(len(self.auto_goals("schedule")), 1, "no goal piled up")
@@ -1058,6 +1058,39 @@ class Automations(Base):
         self.assertEqual(self.wait_state(c)["state"], "done")
         self.assertNotEqual(self.state(b)["summary"], "Passed to the goal that was running.", "it ran as a goal of its own")
         self.assertLess(self.state(b)["started"], self.state(c)["started"], "first in the queue")
+
+    def test_a_typed_message_goes_ahead_of_queued_timer_runs_and_behind_the_users_own_goals(self):
+        step, release = self.gate()
+        self.script([{"tool": "box_state"}, step, {"tool": "done", "args": {"summary": "ok"}}])
+        self.start()
+        a = self.goal("from a script", "cli")       # not a goal a message is given to: what comes next waits in the queue
+        self.assertTrue(_wait_for(lambda: os.path.exists(self.out) and "box_state" in read(self.out), 10))
+        self.due_schedule()
+        self.assertTrue(_wait_for(lambda: len(self.status()["queue"]) == 1, 10))
+        run = self.status()["queue"][0]["id"]
+        b = self.goal("first question", "web")
+        c = self.goal("second question", "panel")
+        self.assertTrue(_wait_for(lambda: [q["id"] for q in self.status()["queue"]] == [b, c, run], 10), self.status()["queue"])
+        release()
+        for g in (a, b, c, run):
+            self.assertEqual(self.wait_state(g)["state"], "done")
+        self.assertLess(self.state(b)["started"], self.state(c)["started"])
+        self.assertLess(self.state(c)["started"], self.state(run)["started"])
+
+    def test_a_timer_run_queued_behind_the_running_one_does_not_hold_a_message_back(self):
+        step, release = self.gate()
+        self.script([{"tool": "box_state"}, step, {"tool": "box_state"}, {"tool": "done", "args": {"summary": "ok"}}])
+        self.start()
+        self.due_schedule("the slow run")
+        self.assertTrue(_wait_for(lambda: os.path.exists(self.out) and "box_state" in read(self.out), 10))
+        run = self.auto_goals("schedule")[0]["id"]
+        self.due_schedule("the next run")
+        self.assertTrue(_wait_for(lambda: len(self.status()["queue"]) == 1, 10))
+        b = self.goal("how many tabs are open?", "web")
+        steer = os.path.join(self.e.paths.goals, run, "steer.jsonl")
+        self.assertTrue(_wait_for(lambda: os.path.exists(steer) and b in read(steer), 10), "given to the running run, not queued behind the next")
+        release()
+        self.assertEqual(self.wait_state(b)["state"], "done")
 
     def test_a_goal_from_a_script_still_waits_in_the_queue(self):
         step, release = self.gate()
@@ -2066,7 +2099,7 @@ class Cli(Base):
         self.e.paths.make()
         automations.update(self.e.paths, lambda d: automations.new_schedule(d, time.time(), "look at agy", every="10m"))
         p = self.run_cli("automations")
-        self.assertIn('a1 [active] "look at agy", every 10 min', p.stdout)
+        self.assertIn('a1 [active] "Schedule every 10 min", every 10 min', p.stdout)
         self.assertEqual(self.run_cli("automation", "pause", "a1").returncode, 0)
         self.assertIn("a1 [paused]", self.run_cli("automations").stdout)
         p = self.run_cli("automation", "cancel", "a1")
