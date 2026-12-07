@@ -339,7 +339,7 @@ show(snap(held));
 const out = { time: fmtClock(until), en: { why: why(), banner: banner(), first: box.querySelector('.sysop-now-row').classList.contains('sysop-now-brain') } };
 I.setLocale('pt-BR');
 show(snap(held));
-out.pt = { time: fmtClock(until), why: why(), banner: banner() };
+out.pt = { time: fmtClock(until), why: why(), banner: banner(), held: flat(box.querySelector('.sysop-now-found').textContent) };
 const back = now - MIN;
 const resumed = [mk('a1', 'Pulse', { state: 'active', brain_back: back })];
 show(snap(resumed));
@@ -352,12 +352,13 @@ console.log(JSON.stringify(out));
 """)
         en, pt = got["en"], got["pt"]
         self.assertEqual([w.split(" · ", 1)[1] for w in en["why"]],
-                         ["paused · brain out of quota until %s" % got["time"], "paused by you", "paused by the Sysop", "paused from the phone"])
+                         ["paused · brain out of quota", "paused by you", "paused by the Sysop", "paused from the phone"])
         self.assertEqual([w.split(" · ", 1)[1] for w in pt["why"]],
-                         ["pausado · cérebro sem cota até %s" % pt["time"], "pausado por você", "pausado pelo Sysop", "pausado pelo celular"])
+                         ["pausado · cérebro sem cota", "pausado por você", "pausado pelo Sysop", "pausado pelo celular"])
         self.assertEqual(en["banner"], "!brain out of quota until %stimers paused · they resume after the next goal that works" % got["time"])
         self.assertTrue(en["first"], "the banner is the first line of Now")
         self.assertEqual(pt["banner"], "!cérebro sem cota até %stimers pausados · voltam depois do próximo objetivo que funcionar" % pt["time"])
+        self.assertEqual(pt["held"], "cérebro sem cota", "while held, the run says only its cause: the brain line says the rest")
         r = got["resumed"]
         self.assertIsNone(r["banner"], "the banner goes on resume")
         self.assertEqual(r["marks"], 0, "no error mark for the breaker's run")
