@@ -121,6 +121,25 @@ out['the approval expired'] = diffSnapshots(pendingBox, (() => { const s = copy(
   out['snapshot has no leaked notes'] = Object.prototype.hasOwnProperty.call(s1.sysop.goals[0], 'notes');
 }
 
+// 1.15: a timer run carries its automation's name, its run number and, at its end, quiet; a typed goal carries none of them.
+{
+  const studio = (state, quiet) => ({
+    home: '/home/agent', terminals: [],
+    sysop: { up: true, bus: 'connected', state: 'working', goal_id: 'g70', turns: [
+      { id: 'g69', source: 'web', prompt: 'how is the build?', state: 'done', started: now - 9000, ended: now - 8000, reply: 'Green.',
+        actions: [], notes: [], approvals: [], quiet: true, run: 3, automation_name: 'stray' },
+      { id: 'g70', source: 'schedule', prompt: '[automation a2 (every 1 min, run 4)]\nlook at the tabs', automation: 'a2',
+        automation_name: 'TEST LOOP', run: 4, quiet, state, running: state === 'running', started: now - 5000,
+        ended: state === 'done' ? now : 0, reply: state === 'done' ? 'Nothing new.' : '', actions: [], notes: [], approvals: [] },
+    ] },
+  });
+  const empty = mobileSnapshot({ home: '/home/agent', terminals: [], sysop: { up: true, bus: 'connected', state: 'idle', turns: [] } },
+    { seq: 'e1:0', now, env: {} });
+  const running = mobileSnapshot(studio('running', false), { seq: 'e1:1', now, env: {} });
+  out['a timer run starts'] = diffSnapshots(empty, running, { now });
+  out['a timer run ends quiet'] = diffSnapshots(running, mobileSnapshot(studio('done', true), { seq: 'e1:2', now, env: {} }), { now });
+}
+
 // Wave 2 v1.6: sentinel dialogs (opened / resolved) and stalled state.
 {
   const studioWithSentinel = (sentinel) => ({
@@ -278,6 +297,14 @@ class MobileJournalTests(unittest.TestCase):
         self.assertEqual(ended, {"goal_id": "g42", "state": "done", "reply": "The build is green."})
         self.assertEqual(self.types("a new goal"), ["goal.created"])
         self.assertEqual(self.types("a goal that was waiting runs again"), ["goal.started"])
+
+    def test_a_timer_run_carries_its_name_run_and_quiet_end_and_a_typed_goal_none(self):
+        created = {e["data"]["goal_id"]: e["data"] for e in self.out["a timer run starts"] if e["type"] == "goal.created"}
+        self.assertEqual({k: created["g70"].get(k) for k in ("automation_id", "automation_name", "automation_run", "quiet")},
+                         {"automation_id": "a2", "automation_name": "TEST LOOP", "automation_run": 4, "quiet": False})
+        self.assertFalse({"automation_name", "automation_run", "quiet"} & set(created["g69"]))
+        ended = [e["data"] for e in self.out["a timer run ends quiet"] if e["type"] == "goal.ended"]
+        self.assertEqual(ended, [{"goal_id": "g70", "state": "done", "reply": "Nothing new.", "quiet": True}])
 
     def test_a_held_action_s_end_as_the_snapshots_tell_it(self):
         state = lambda case: [e["data"]["state"] for e in self.out[case] if e["type"] == "approval.resolved"]  # noqa: E731
