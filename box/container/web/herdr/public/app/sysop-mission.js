@@ -557,7 +557,8 @@ const stuckFor = (since) => t('tabs.next_stuck_for', { n: Math.max(1, Math.floor
 function answer(tm) {
   if (typeof actions.exitSysopFocus === 'function') actions.exitSysopFocus();
   if (state.activeId !== tm.address && typeof actions.connectPty === 'function') actions.connectPty(tm.address);
-  else if (typeof actions.focusTerminalIfDesktop === 'function') actions.focusTerminalIfDesktop();
+  // its terminal takes the keys at once on a desktop, even from the composer (G67); a phone keeps its focus
+  if (typeof actions.focusTerminalIfDesktop === 'function') actions.focusTerminalIfDesktop({ user: true });
   if (dom.appEl && dom.appEl.dataset.mobileSysop === '1' && typeof actions.setMobileSysop === 'function') actions.setMobileSysop(false);
 }
 

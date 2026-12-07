@@ -1188,11 +1188,9 @@ export function renderTabs(force = false) {
 
       const activateCard = () => {
         if (typeof actions.exitSysopFocus === 'function') actions.exitSysopFocus();
-        if (state.activeId !== t.address) {
-          if (typeof actions.connectPty === 'function') actions.connectPty(t.address);
-        } else if (typeof actions.focusTerminalIfDesktop === 'function') {
-          actions.focusTerminalIfDesktop();
-        }
+        if (state.activeId !== t.address && typeof actions.connectPty === 'function') actions.connectPty(t.address);
+        // the user's pick: its terminal takes the keys now, even from the composer, on a new tab too (G67)
+        if (typeof actions.focusTerminalIfDesktop === 'function') actions.focusTerminalIfDesktop({ user: true });
       };
       card.addEventListener('mousedown', (e) => {
         if (e.button !== 0 || e.detail > 1) return;
@@ -1270,11 +1268,9 @@ export function renderTabs(force = false) {
       btn.append(makeMiniPixelIcon(iconKind), info, right);
       const activateShellTab = () => {
         if (typeof actions.exitSysopFocus === 'function') actions.exitSysopFocus();
-        if (state.activeId !== t.address) {
-          if (typeof actions.connectPty === 'function') actions.connectPty(t.address);
-        } else if (typeof actions.focusTerminalIfDesktop === 'function') {
-          actions.focusTerminalIfDesktop();
-        }
+        if (state.activeId !== t.address && typeof actions.connectPty === 'function') actions.connectPty(t.address);
+        // the user's pick: its terminal takes the keys now, even from the composer, on a new tab too (G67)
+        if (typeof actions.focusTerminalIfDesktop === 'function') actions.focusTerminalIfDesktop({ user: true });
       };
       btn.addEventListener('mousedown', (e) => {
         if (e.button !== 0 || e.detail > 1) return;
@@ -1349,11 +1345,8 @@ export function renderTabs(force = false) {
       tt.addEventListener('mousedown', (e) => { if (e.button === 0 && !(e.target && e.target.closest('button'))) e.preventDefault(); });
       tt.addEventListener('click', (e) => {
         if (e.target && e.target.closest('button')) return;
-        if (state.activeId !== t.address) {
-          if (typeof actions.connectPty === 'function') actions.connectPty(t.address);
-        } else if (typeof actions.focusTerminalIfDesktop === 'function') {
-          actions.focusTerminalIfDesktop();
-        }
+        if (state.activeId !== t.address && typeof actions.connectPty === 'function') actions.connectPty(t.address);
+        if (typeof actions.focusTerminalIfDesktop === 'function') actions.focusTerminalIfDesktop({ user: true });
       });
       dom.topbarTabsEl.appendChild(tt);
     }

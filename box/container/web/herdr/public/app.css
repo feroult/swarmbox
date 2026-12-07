@@ -3528,7 +3528,10 @@ button, .topbar, .sidebar, .sessions-sheet, .mobile-dock, .sysop-head, .goal-act
     left: 0;
     right: 0;
     height: var(--vv-h, 100dvh);
+    /* clip, not only hidden: a closed sheet sits below the screen, and focus or scrollIntoView could scroll a hidden box (G67) */
     overflow: hidden;
+    overflow: clip;
+    overscroll-behavior: contain;
     grid-template-columns: 1fr;
   }
 
