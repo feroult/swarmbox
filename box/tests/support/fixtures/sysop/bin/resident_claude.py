@@ -135,6 +135,18 @@ def main(argv, write_log, goals):
             if interrupted.is_set():
                 cut = True
                 break
+            if ("if_goal" in st and st["if_goal"] not in text) or ("unless_goal" in st and st["unless_goal"] in text):
+                continue
+            if "bare" in st:        # a sysop tool called by its bare name: the real CLI refuses it itself, the server never sees it
+                n += 1
+                tid = "toolu_bare%d_%d" % (goals[0], n)
+                emit({"type": "stream_event", "event": {"type": "message_start", "message": {}}})
+                emit({"type": "stream_event", "event": {"type": "content_block_start", "index": 0, "content_block": {"type": "tool_use", "id": tid, "name": st["bare"], "input": {}}}})
+                emit({"type": "stream_event", "event": {"type": "content_block_stop", "index": 0}})
+                emit({"type": "assistant", "message": {"content": [{"type": "tool_use", "id": tid, "name": st["bare"], "input": st.get("args", {})}]}})
+                emit({"type": "user", "message": {"content": [{"type": "tool_result", "tool_use_id": tid, "is_error": True,
+                      "content": "<tool_use_error>Error: No such tool available: %s</tool_use_error>" % st["bare"]}]}})
+                continue
             if "sleep" in st:
                 if wait_or_interrupt(st["sleep"]):
                     cut = True

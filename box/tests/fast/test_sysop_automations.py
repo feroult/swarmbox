@@ -106,7 +106,7 @@ class Rules(unittest.TestCase):
         self.assertEqual((once["state"], once["why"]), ("ended", "done: it ran once"))
         late = self.now + 3 * 600 + 5                  # the service was away for three runs: they are not caught up
         A.ran(every, late)
-        self.assertEqual(every["next"], self.now + 4 * 600)
+        self.assertEqual(every["next"], late + 600, "a late run starts the grid again from itself (G77)")
         A.ran(every, every["next"])
         self.assertEqual((every["state"], every["runs"]), ("ended", 2))
         A.ran(cron, local(2026, 11, 27, 13, 0))
@@ -191,6 +191,19 @@ class Rules(unittest.TestCase):
         A.set_state(self.d, p["id"], "restore", self.now + 1260)
         self.assertEqual(p["state"], "paused", "a paused one comes back paused")
         self.assertGreater(p["next"], self.now + 1260, "a next time that passed meanwhile moves to the following one")
+
+    def test_a_run_that_fired_late_puts_the_next_one_a_period_away_not_on_the_old_grid(self):
+        """G77: held 41 s by the start grace, a 1-minute schedule ran at :41; its grid's :00 would be a second run 19 s later"""
+        x = A.new_schedule(self.d, self.now, "p", every="1m")
+        x["next"] = self.now
+        A.ran(x, self.now + 41)
+        self.assertEqual(x["next"], self.now + 41 + 60)
+        A.ran(x, x["next"] + 1)
+        self.assertEqual(x["next"], self.now + 41 + 120, "on time: the grid holds")
+        c = A.new_schedule(self.d, self.now, "q", cron="* * * * *")
+        c["next"] = self.now
+        A.ran(c, self.now + 41)
+        self.assertEqual(c["next"], self.now + 120, "a cron line skips the time 19 s away")
 
     def test_a_restore_after_ten_minutes_or_of_what_was_not_cancelled_is_refused_with_why(self):
         x = A.new_schedule(self.d, self.now, "p", every="10m")
@@ -302,10 +315,10 @@ class Tools(unittest.TestCase):
         os.environ["HOME"] = self.e.env["HOME"]          # the logins read_file refuses are in this home, never the real one
         self.addCleanup(lambda: os.environ.__setitem__("HOME", saved) if saved is not None else os.environ.pop("HOME", None))
 
-    def server(self, source="web", autonomy="full-auto", approval=5.0):
+    def server(self, source="web", autonomy="full-auto", approval=5.0, lang=""):
         self.gdir = paths.private_dir(self.pth.goal_dir("g-%s" % source))
         ctx = mcpserver.Context({"goal": "g-" + source, "source": source, "goal_dir": self.gdir, "audit": self.pth.audit, "autonomy": autonomy,
-                                 "countdown": 0, "approval_timeout": approval, "max_steps": 0, "deadline": None})
+                                 "countdown": 0, "approval_timeout": approval, "max_steps": 0, "deadline": None, "lang": lang})
         self.clock.hooks = []
         return mcpserver.Server(ctx, tabs=self.tabs.client(), clock=self.clock, sleep=self.clock.sleep)
 
@@ -383,6 +396,25 @@ class Tools(unittest.TestCase):
         self.fail(srv, "schedule", action="create", prompt="say hi", every="10s")
         self.ok(srv, "schedule", action="create", prompt="say hi", every="1m", about="Says hi")
         self.assertNotIn("not created", self.ok(srv, "done", summary="ok"))
+
+    def test_schedule_results_carry_its_times_as_a_person_says_them_in_the_box_language(self):
+        """G76: the brain wrote "It runs until 2026-12-14 09:21." from the raw stamp; the results give the words, as Now says them"""
+        cases = {"en-US": ('until_text "until Dec 4"; next_text "next at 12:10 PM"', 'at_text "tomorrow at 09:05 AM"',
+                           'at_text "on Nov 30 at 06:30 PM"', 'until_text "until 01:00 PM"'),
+                 "pt-BR": ('until_text "até 4 dez."; next_text "próxima às 12:10"', 'at_text "amanhã às 09:05"',
+                           'at_text "em 30 nov. às 18:30"', 'until_text "até 13:00"')}
+        for lang, (every, tomorrow, later, today) in cases.items():
+            srv = self.server(lang=lang)
+            made = self.ok(srv, "schedule", action="create", prompt="look", every="10m", name="Look " + lang, about="Looks")
+            self.assertIn(every, made)
+            self.assertIn(tomorrow, self.ok(srv, "schedule", action="create", prompt="once", at="2026-11-28 09:05", name="Once", about="Once"))
+            self.assertIn(later, self.ok(srv, "schedule", action="create", prompt="later", at="2026-11-30 18:30", name="Later", about="Later"))
+            self.assertIn(today, self.ok(srv, "schedule", action="create", prompt="soon", every="5m", expires="1h", name="Soon", about="Soon"))
+            self.assertIn(every, self.ok(srv, "schedule", action="list"), "the list says them too")
+            self.assertNotIn("next_text", self.ok(srv, "schedule", action="pause", id=made.split()[2]), "a paused schedule has no next run to say")
+            for x in A.load(self.pth)["items"]:
+                if x.get("state") != "ended":
+                    A.change(self.pth, x["id"], "cancel", self.clock())
 
     def test_a_refused_create_carries_its_code_to_the_step_and_the_event(self):
         """G45: the step (calls.jsonl, call.end) and the refused event keep the code and its fields; the brain still reads the English"""
