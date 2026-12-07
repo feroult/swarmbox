@@ -1190,8 +1190,10 @@ class Tabs:
                 }
             # a working agent silent for too long (docs/stuck-detector.md): a field to read, nothing is done to the tab
             if st and st.get("state") == "working":
-                stuck = swarmbox_agents.stuck_of(st, self.backend.tab_status_ms(t), swarmbox_agents.transcript_mtime_ms(t.id, {"SB_RUN_DIR": self.run_dir}),
-                                                now_ms, threshold)
+                renv = {"SB_RUN_DIR": self.run_dir}
+                sms = self.backend.tab_status_ms(t)
+                stuck = swarmbox_agents.stuck_of(st, sms, swarmbox_agents.transcript_mtime_ms(t.id, renv), now_ms, threshold,
+                                                 swarmbox_agents.status_seen(t.id, st, sms, now_ms, renv))
                 if stuck:
                     row["stuck"] = stuck
             out.append(row)
