@@ -263,6 +263,8 @@ export function showSysopNotice(ev) {
 // ---- Sysop conversation (V2): one turn per goal, no nested boxes. The user's words in a bubble, the sysop's reply as plain text under a
 // "Sysop · N actions" line, and an action that waits for the user as a calm confirmation card inside the conversation.
 const openTurnActions = new Set();   // turn ids whose action list the user expanded (survives the 600 ms re-renders)
+const closedTurnActions = new Set(); // turn ids whose action list the user closed (one with a failed step opens by itself)
+const actRowOpen = new Map();        // `${turn id}:${step}` -> the user opened (true) or closed (false) that step's result
 const openTurnPrompts = new Set();   // turn ids whose UI-action prompt details the user expanded
 let lastFeedKey = '';
 // the suggestions are the words you would type yourself: in the interface's language, like what you type
@@ -827,6 +829,80 @@ function renderQuietRuns(group) {
   return el;
 }
 
+// The start of a step's result as the user reads it: without the frame markers of a screen, and for a failed step only its reason (not the
+// words that tell the brain what to do next)
+export function actResult(a) {
+  let s = String((a && a.summary) || '').replace(/\[screen of [^\]\n]*\]\n?/g, '\n').replace(/\n?\[end of screen [^\]\n]*\]/g, '');
+  s = s.replace(/^\s*(error|timeout):\s*/, '');
+  if (a && !a.ok) s = s.trim().split('\n')[0].split(/\.\s+(?:Nothing was|Do not|Say what|say what|Say so|say so)/)[0];
+  return s.replace(/[ \t]+\n/g, '\n').replace(/\n{3,}/g, '\n\n').trim();
+}
+
+// The words of a step that did not do what its name says: a create that was refused, a wait whose text never came
+function actWordsFor(a) {
+  const args = (a.act && a.act.args) || {};
+  if (!a.ok && (a.fn === 'schedule' || a.fn === 'trigger') && (args.action || 'create') === 'create') return t(`sysop.act_${a.fn}_not_created`);
+  if (a.outcome === 'timeout' && a.fn === 'wait') return t('sysop.act_wait_timeout', { n: Number(args.seconds) >= 0 ? Number(args.seconds) : 2 });
+  return actWords(a.act, false) || a.label || t('sysop.act_step');
+}
+
+// One step of a turn: its mark and words, and its result behind a disclosure (a failed step shows it from the start, a timeout is neutral)
+function renderActRow(gid, i, a) {
+  const li = document.createElement('li');
+  const pending = a.state === 'chosen' || a.state === 'running' || a.state === 'waiting';
+  const timeout = !pending && a.outcome === 'timeout';
+  li.className = pending ? 'live' : (timeout ? 'timeout' : (a.ok ? 'ok' : 'err'));
+  if (a.state) li.dataset.state = a.state;
+  const glyph = pending ? (a.state === 'waiting' ? '⏸' : '…') : (timeout ? '–' : (a.ok ? '✓' : '✕'));
+  const result = pending ? '' : actResult(a);
+  const words = actWordsFor(a);
+  if (!result) {
+    const mark = document.createElement('span');
+    mark.className = 'turn-act-mark';
+    mark.setAttribute('aria-hidden', 'true');
+    mark.textContent = glyph;
+    li.append(mark, linkTabs(words));
+    return li;
+  }
+  const key = `${gid}:${i}`;
+  const open = actRowOpen.has(key) ? actRowOpen.get(key) : !a.ok;
+  const rid = `turn-act-${String(gid).replace(/[^\w-]/g, '_')}-${i}`;
+  const btn = document.createElement('button');
+  btn.type = 'button';
+  btn.className = 'turn-act-mark turn-act-open';
+  btn.dataset.focus = `act-${i}`;
+  btn.setAttribute('aria-expanded', String(open));
+  btn.setAttribute('aria-controls', rid);
+  btn.setAttribute('aria-label', `${words}: ${t(open ? 'sysop.act_result_hide' : 'sysop.act_result_show')}`);
+  btn.textContent = glyph;
+  const head = document.createElement('span');
+  head.className = 'turn-act-words';
+  head.appendChild(linkTabs(words));
+  const res = document.createElement('div');
+  res.className = 'turn-act-result';
+  res.id = rid;
+  res.hidden = !open;
+  res.textContent = result;
+  btn.dataset.key = key;
+  btn.dataset.words = words;
+  btn.addEventListener('click', () => toggleActResult(btn));
+  li.classList.add('has-result');
+  li.append(btn, head, res);
+  return li;
+}
+
+// Open or close a step's result. It reads all it needs from the DOM: a row kept across redraws (morph) keeps the listener of its first
+// drawing, so nothing of that drawing is closed over
+function toggleActResult(btn) {
+  const res = btn.parentNode && btn.parentNode.querySelector('.turn-act-result');
+  if (!res) return;
+  const now = res.hidden;
+  res.hidden = !now;
+  actRowOpen.set(btn.dataset.key, now);
+  btn.setAttribute('aria-expanded', String(now));
+  btn.setAttribute('aria-label', `${btn.dataset.words}: ${t(now ? 'sysop.act_result_hide' : 'sysop.act_result_show')}`);
+}
+
 export function renderTurn(turn) {
   const el = document.createElement('div');
   el.className = `turn${turn.running ? ' running' : ''}`;
@@ -937,7 +1013,8 @@ export function renderTurn(turn) {
   let list = null;
   if (acts.length) {
     const failed = acts.filter((a) => !a.ok).length;
-    const open = openTurnActions.has(turn.id);
+    // a step that failed is shown, with why: the list opens by itself, unless the user closed it
+    const open = openTurnActions.has(turn.id) || (failed > 0 && !closedTurnActions.has(turn.id));
     const tog = document.createElement('button');
     tog.type = 'button';
     tog.className = 'turn-acts-toggle';
@@ -947,22 +1024,11 @@ export function renderTurn(turn) {
     list = document.createElement('ol');
     list.className = 'turn-acts';
     list.hidden = !open;
-    for (const a of acts) {
-      const li = document.createElement('li');
-      const pending = a.state === 'chosen' || a.state === 'running' || a.state === 'waiting';
-      li.className = pending ? 'live' : (a.ok ? 'ok' : 'err');
-      if (a.state) li.dataset.state = a.state;
-      const mark = document.createElement('span');
-      mark.className = 'turn-act-mark';
-      mark.textContent = pending ? (a.state === 'waiting' ? '⏸' : '…') : (a.ok ? '✓' : '✕');
-      li.append(mark, linkTabs(actWords(a.act, false) || a.label || t('sysop.act_step')));
-      list.appendChild(li);
-    }
+    acts.forEach((a, i) => list.appendChild(renderActRow(turn.id, i, a)));
     tog.addEventListener('click', () => {
       const now = list.hidden;
       list.hidden = !now;
-      if (now) openTurnActions.add(turn.id);
-      else openTurnActions.delete(turn.id);
+      if (now) { openTurnActions.add(turn.id); closedTurnActions.delete(turn.id); } else { openTurnActions.delete(turn.id); closedTurnActions.add(turn.id); }
       tog.setAttribute('aria-expanded', String(now));
       tog.textContent = tog.textContent.replace(/^[▸▾]/, now ? '▾' : '▸');
     });
@@ -1547,6 +1613,8 @@ export function showVoiceNote(msg, tone = '', ms = 4000) {
 
 export function clearOpenTurnActions() {
   openTurnActions.clear();
+  closedTurnActions.clear();
+  actRowOpen.clear();
 }
 
 let sysopChatInitialized = false;
@@ -1564,6 +1632,13 @@ export function initSysopChat() {
     if (typeof ResizeObserver === 'function') {
       new ResizeObserver(() => { if (feedStuck && dom.sysopFeedEl.clientHeight) pinFeed(); }).observe(dom.sysopFeedEl);
     }
+    // a step's whole row opens its result by pointer (its button does by keyboard); a tab chip or link in its words keeps its own click
+    dom.sysopFeedEl.addEventListener('click', (e) => {
+      const li = e.target && e.target.closest ? e.target.closest('.turn-acts li.has-result') : null;
+      if (!li || e.target.closest('button, a, .turn-act-result')) return;
+      const btn = li.querySelector('.turn-act-open');
+      if (btn) toggleActResult(btn);
+    });
   }
   if (dom.questionFreeEl) {
     dom.questionFreeEl.addEventListener('submit', (e) => {

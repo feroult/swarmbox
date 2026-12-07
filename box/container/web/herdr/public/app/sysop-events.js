@@ -460,6 +460,12 @@ export function renderAutomationEventRow(ev) {
     ico.innerHTML = ICO_BELL_SVG;
     text.append(t('sysop.ev_damaged', { file: ev.file || '?' }));
     sub.textContent = t('sysop.ev_damaged_kept', { kept: ev.kept || '?' });
+  } else if (ev.phase === 'refused') {
+    // a schedule or trigger the sysop asked for and did not get, with why: a refusal leaves a trace even when the reply forgets it
+    const of = ev.of === 'trigger' ? 'trigger' : 'schedule';
+    ico.innerHTML = of === 'trigger' ? ICO_BOLT_SVG : ICO_CLOCK_SVG;
+    text.append(ev.auto ? t(`sysop.ev_auto_refused_${of}_named`, { auto: `“${ev.auto}”` }) : t(`sysop.ev_auto_refused_${of}`));
+    sub.textContent = ev.why || '';
   } else {
     ico.innerHTML = /^a\d+ \[[a-z]+\] when /.test(String(ev.text || '')) ? ICO_BOLT_SVG : ICO_CLOCK_SVG;
     const key = { fired: 'sysop.ev_auto_fired', skipped: 'sysop.ev_auto_skipped', ended: 'sysop.ev_auto_ended', paused: 'sysop.ev_auto_paused_by', resumed: 'sysop.ev_auto_resumed_by' }[ev.phase] || 'sysop.ev_auto_other';

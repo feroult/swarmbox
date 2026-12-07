@@ -51,7 +51,10 @@ its one run (`at`), or when the tab of a trigger goes away. A trigger fires on a
 - **Policy.** Creating one is a medium-risk action of the goal (at `full-auto` it goes at once). A goal started by an automation cannot
   create another one without your approval, at every autonomy level.
 - **In the Web Studio.** The Events tab of the Sysop panel lists the live automations with **Pause**, **Resume** and **Cancel**, and each
-  run, skip and end; the Automations filter shows only those and the notifications. A goal of an automation shows in the chat as a line of
+  run, skip and end, and each one the sysop asked for and did not get ("Schedule refused" with the reason, such as "every must be at least
+  60 seconds"); the Automations filter shows only those and the notifications. In the chat, a step that failed opens by itself with its
+  reason, any other step opens to the start of its result, and a `wait` whose text never came reads "waited 30 s, text not seen" (neither
+  ✓ nor ✕). The brain is told too: a refused create says nothing was created, and `done` repeats it when no later create worked. A goal of an automation shows in the chat as a line of
   the sysop's own (a clock for a schedule, a bolt for a trigger), never as words of yours.
 - **Questions.** A question of the sysop (`ask`) is a card above the conversation: one button per option and a field for an answer of your
   own; on a phone it opens the sheet. No answer in time: the brain is told and decides what is safe without you.
