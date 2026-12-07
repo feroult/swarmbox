@@ -2125,6 +2125,29 @@ assert.deepEqual(a.last_run, { run: 4, t: a.last_run.t, state: 'done', quiet: tr
         p = subprocess.run(["node", "--input-type=module", "-e", js], capture_output=True, text=True, env=env, timeout=15)
         self.assertEqual(p.returncode, 0, p.stderr)
 
+    def test_sysop_store_marks_a_run_whose_reply_repeats_the_last_one_with_another_time_and_not_one_with_another_word(self):
+        run_dir = os.path.join(self.tmp, "run")
+        sysop = os.path.join(self.tmp, "state", "swarmbox", "sysop")
+        now = time.time()
+        replies = ("Pulse ok at 03:05.", "pulse  OK at 03:06", "Pulse ok at 03:07 (3 tabs)", "Pulse late at 03:08")
+        for i, summary in enumerate(replies):
+            gid = "g%d" % i
+            os.makedirs(os.path.join(sysop, "goals", gid))
+            with open(os.path.join(sysop, "goals", gid, "state.json"), "w", encoding="utf-8") as f:
+                json.dump({"id": gid, "text": "pulse", "source": "schedule", "automation": "a1", "run": i + 1, "state": "done",
+                           "created": now - 60 + i, "started": now - 60 + i, "ended": now - 59 + i, "summary": summary, "calls": [], "say": []}, f)
+        os.makedirs(os.path.join(run_dir, "sysop"))
+        with open(os.path.join(run_dir, "sysop", "status.json"), "w", encoding="utf-8") as f:
+            json.dump({"pid": os.getpid(), "current": "", "queue": []}, f)
+        js = r"""
+import assert from 'node:assert/strict';
+import { readSysopSnapshot } from %s;
+assert.deepEqual(readSysopSnapshot([]).turns.map((t) => t.same_as_prev), [false, true, false, false]);
+""" % json.dumps(HERDR_CLIENT)
+        env = dict(os.environ, SB_RUN_DIR=run_dir, XDG_STATE_HOME=os.path.join(self.tmp, "state"))
+        p = subprocess.run(["node", "--input-type=module", "-e", js], capture_output=True, text=True, env=env, timeout=15)
+        self.assertEqual(p.returncode, 0, p.stderr)
+
     def test_sysop_chat_and_worktrees_ui_action_rendering(self):
         worktrees_js = os.path.join(ROOT, "container", "web", "herdr", "public", "app", "worktrees.js")
         sysop_chat_js = os.path.join(ROOT, "container", "web", "herdr", "public", "app", "sysop-chat.js")

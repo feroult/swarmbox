@@ -734,30 +734,50 @@ function runNumber(turn) {
 }
 const isTimer = (turn) => Boolean(turn && (turn.source === 'schedule' || turn.source === 'trigger'));
 const isLiveRun = (turn) => Boolean(turn && (turn.running || turn.state === 'queued'));
-// a run its schedule's row takes: one that goes or waits, or one that ended quiet (a run with news, a failure or a stop stands alone)
+// a run that ended with only its words: no step that failed, no notify, no ask, no approval (those stand alone, always)
+const plainRun = (turn) => Boolean(turn && turn.state === 'done' && !turn.error_code && !(turn.approvals || []).length
+  && !(turn.actions || []).some((a) => (!a.ok && a.outcome !== 'timeout') || a.fn === 'notify' || a.fn === 'ask'));
+// a run that says again what the run before it said ("pulse ok" every minute: sysop-store.mjs same_as_prev)
+const isRepeat = (turn) => Boolean(turn.same_as_prev && !turn.quiet && plainRun(turn));
+// a run its schedule's row takes: one that goes or waits, one that ended quiet, or one that repeats the last reply (a run with news, a
+// failure or a stop stands alone)
 const isRowRun = (turn) => Boolean(isTimer(turn) && turn.automation
-  && (isLiveRun(turn) || (turn.quiet && turn.state === 'done')));
+  && (isLiveRun(turn) || (turn.quiet && turn.state === 'done') || isRepeat(turn)));
 
 // The turns as the feed draws them. Since the user's last turn, each schedule (and trigger) has one row, at the place of its first run
 // there, and the row takes every later run of it: the one that goes is the row's state, the quiet ones its range. A run with news stands
 // at its own place and ends its schedule's row (its next runs start a new one under it); the other schedules' rows go on.
 // A row is { row: true, automation, runs: [...] }; anything else is a turn.
+// A run that repeats the run with news just before it takes that run into a row at its place: "PULSE · runs 1–5 · pulse ok".
 export function foldRuns(turns) {
   const out = [];
   let rows = new Map();
+  let news = new Map();     // automation → the place of its last run with news, while a repeat may still take it
   for (const turn of turns) {
     if (isRowRun(turn)) {
       const row = rows.get(turn.automation);
+      const at = isRepeat(turn) && !row ? news.get(turn.automation) : undefined;
       if (row) row.runs.push(turn);
-      else {
+      else if (at !== undefined) {
+        const fresh = { row: true, automation: turn.automation, runs: [out[at], turn] };
+        rows.set(turn.automation, fresh);
+        out[at] = fresh;
+      } else {
         const fresh = { row: true, automation: turn.automation, runs: [turn] };
         rows.set(turn.automation, fresh);
         out.push(fresh);
       }
+      news.delete(turn.automation);
       continue;
     }
-    if (isTimer(turn)) rows.delete(turn.automation);
-    else rows = new Map();
+    if (isTimer(turn)) {
+      rows.delete(turn.automation);
+      if (!turn.quiet && plainRun(turn)) news.set(turn.automation, out.length);
+      else news.delete(turn.automation);
+    } else {
+      rows = new Map();
+      news = new Map();
+    }
     out.push(turn);
   }
   return out;
@@ -867,6 +887,9 @@ function clockSpan(a, b) {
   const day = new Date().toDateString() === new Date(a).toDateString() ? '' : `${new Date(a).toLocaleDateString(locale(), { month: 'short', day: 'numeric' })} `;
   return day + new Intl.DateTimeFormat(locale(), { hour: '2-digit', minute: '2-digit' }).formatRange(new Date(a), new Date(b));
 }
+// what a run said, as the row reads it: the reply's first line, without its Markdown marks
+const runSaid = (turn) => String(turn.reply || '').split('\n').map((l) => l.replace(/^[#>*\-•\s`]+/, '').replace(/[*_`]/g, '').trim())
+  .find(Boolean) || '';
 export function renderRunRow(row) {
   const first = row.runs[0];
   const live = row.runs.find((r) => r.running) || row.runs.find((r) => r.state === 'queued') || null;
@@ -888,8 +911,13 @@ export function renderRunRow(row) {
     const a = runNumber(done[0]);
     const b = runNumber(done[done.length - 1]);
     const nums = a && b ? (a === b ? t('sysop.run_n', { n: a }) : t('sysop.runs_range', { a, b })) : t('sysop.runs_count', { n: done.length });
-    words = [runName(first), nums, { text: clockSpan(done[0].started, done[done.length - 1].started), cls: 'run-span' },
-      t('sysop.runs_no_change')];
+    // runs that repeat a reply read it inline, then when the last one ran: "PULSE · runs 1–5 · pulse ok · last 03:06"
+    const said = done.filter((r) => !r.quiet).pop();
+    words = said
+      ? [runName(first), nums, { text: runSaid(said), cls: 'run-said' },
+        t('sysop.runs_last', { time: fmtClock(done[done.length - 1].started) })]
+      : [runName(first), nums, { text: clockSpan(done[0].started, done[done.length - 1].started), cls: 'run-span' },
+        t('sysop.runs_no_change')];
   }
   const detail = document.createElement('div');
   const list = document.createElement('ol');
@@ -914,14 +942,26 @@ export function renderRunRow(row) {
     });
     detail.appendChild(more);
   }
+  // the runs, and the runs that repeat a reply as one range with it ("runs 1–5 · 03:02 – 03:06 · pulse ok")
+  const spans = [];
   for (const turn of shown) {
+    const words = runSaid(turn);
+    const span = spans[spans.length - 1];
+    if (span && !span.runs[0].quiet && isRepeat(turn)) { span.runs.push(turn); span.words = words; }
+    else spans.push({ words, runs: [turn] });
+  }
+  for (const { words, runs } of spans) {
     const li = document.createElement('li');
     const head = document.createElement('span');
     head.className = 'run-word';
-    head.textContent = [runNumber(turn) ? t('sysop.run_n', { n: runNumber(turn) }) : '', fmtClock(turn.started)].filter(Boolean).join(' · ');
+    const a = runNumber(runs[0]);
+    const b = runNumber(runs[runs.length - 1]);
+    const nums = runs.length === 1 ? (a ? t('sysop.run_n', { n: a }) : '') : (a && b ? t('sysop.runs_range', { a, b }) : t('sysop.runs_count', { n: runs.length }));
+    const when = runs.length === 1 ? fmtClock(runs[0].started) : clockSpan(runs[0].started, runs[runs.length - 1].started);
+    head.textContent = [nums, when].filter(Boolean).join(' · ');
     const sum = document.createElement('span');
     sum.className = 'run-sum';
-    sum.textContent = String(turn.reply || '').split('\n')[0] || t('sysop.runs_no_change');
+    sum.textContent = words || t('sysop.runs_no_change');
     li.append(head, sum);
     list.appendChild(li);
   }
