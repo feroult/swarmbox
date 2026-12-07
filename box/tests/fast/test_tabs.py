@@ -81,16 +81,17 @@ class TestTabs(Base):
         ft.state["terminals"][1]["state"] = "finished"
         self.assertEqual([t["tab"] for t in ft.save().driver().list_tabs()], ["t1", "t3"])
 
-    def test_open_tab_runs_a_kept_terminal_with_the_allowlisted_agent_and_makes_it_active(self):
-        ft = self.three().save()
+    def test_open_tab_runs_a_kept_terminal_in_the_background_and_only_focus_makes_it_active(self):
+        ft = self.three().save().active("t2")
         d = ft.driver()
         res = d.open_tab(name="My API!", cwd=ft.dir, agent="claude")
         self.assertEqual(res, {"ok": True, "tab": "t4", "name": "my-api", "agent": "claude"})
         _, a = ft.calls("run")[-1]
         self.assertEqual(a, ["run", "--bg", "--keep", "--no-parent", "--json", "--name", "my-api", "--cwd", ft.dir, "--label", "swarmbox.agent=claude", "--", "/bin/bash", "-lic",
                              "SWARMBOX_WORKTREE_GUARD=0 claude; exec /bin/bash -l"], "an interactive shell, so the function of the agent runs")
-        self.assertEqual(d.active()["tab"], "t4")
-        self.assertEqual(d.open_tab()["tab"], "t5")
+        self.assertEqual(d.active()["tab"], "t2", "a tab opened by a program leaves the user's view where it was")
+        self.assertEqual(d.open_tab(focus=True)["tab"], "t5")
+        self.assertEqual(d.active()["tab"], "t5", "a user action (--focus) moves the view")
         self.assertEqual(ft.calls("run")[-1][1][-3:], ["--", "bash", "-l"], "a shell: a login bash")
         self.assertEqual(self.code(d.open_tab, None, None, "vim")[0], "usage")
         self.assertEqual(self.code(d.open_tab, None, "/nonexistent/dir", None)[0], "bad_body")
@@ -981,7 +982,7 @@ class TestCommand(Base):
             self.assertEqual((rc, out["err"]), (2, "bad_body"), data)
 
     def test_open_focus_close(self):
-        rc, out, _ = self.cli_inproc("open", "--name", "api", "--agent", "antigravity", "--cwd", self.ft.dir)
+        rc, out, _ = self.cli_inproc("open", "--name", "api", "--agent", "antigravity", "--cwd", self.ft.dir, "--focus")
         self.assertEqual((rc, out), (0, {"ok": True, "tab": "t3", "name": "api", "agent": "agy"}))
         rc, out, _ = self.cli_inproc("open", "--agent", "no-such-cli")      # no addon declares it: a program, not an agent
         self.assertEqual((rc, out["err"]), (2, "usage"))
