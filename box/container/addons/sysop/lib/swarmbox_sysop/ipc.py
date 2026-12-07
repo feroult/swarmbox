@@ -35,11 +35,32 @@ In the goal folder (state/goals/<id>/):
 In the run folder, per goal: mcp-<hash>.sock, the socket of the goal's MCP server (run by the service, outside the brain's sandbox), for the
 one connection of the brain's proxy; removed once it connected.
 In the state folder: brain/, the brain's own home (HOME, its configuration folder, TMPDIR, its working directory), kept across goals.
+
+A CRASH (the box or the host going down) must not cost a record. write_json syncs the file before the rename and the folder after it, so the
+rename never lands on an empty file. An append file can still end in a run of NUL bytes (blocks the file system allotted but never wrote):
+the first append of a process to a file repairs its tail (repair_tail: the NULs are cut, a missing final newline is added), and every
+reader strips leading NULs from a line (clean_line), so the record glued to them is still read. A record file (automations, sessions,
+conversation) that is there but damaged is set aside as <name>.damaged-<time> by read_record, with one system event, never replaced by an
+empty one in place.
 """
 import json
 import os
+import re
 import tempfile
 import time
+
+
+def sync_dir(d):
+    try:
+        fd = os.open(d or ".", os.O_RDONLY | os.O_DIRECTORY | os.O_CLOEXEC)
+    except OSError:
+        return
+    try:
+        os.fsync(fd)
+    except OSError:
+        pass                     # a file system that cannot sync a folder (some network mounts) still has the file synced
+    finally:
+        os.close(fd)
 
 
 def write_json(path, obj):
@@ -48,8 +69,11 @@ def write_json(path, obj):
     try:
         with os.fdopen(fd, "w", encoding="utf-8") as f:
             json.dump(obj, f, ensure_ascii=True, separators=(",", ":"))      # ASCII: a lone surrogate (a goal with a byte that is not UTF-8) cannot raise
+            f.flush()
+            os.fsync(f.fileno())
         os.chmod(tmp, 0o600)
         os.replace(tmp, path)
+        sync_dir(d)
     except BaseException:
         try:
             os.unlink(tmp)
@@ -82,7 +106,57 @@ def remove(path):
         pass
 
 
+_repaired = set()
+TAIL = 1 << 16          # bytes read back from the end of an append file to find its torn tail
+
+
+def repair_tail(path):
+    """Cut the NULs a crash left at the end of an append file and end it with a newline, so the next line starts on its own. True when the
+    file was changed. Nothing is read or written when it already ends in a newline (the common case)."""
+    try:
+        fd = os.open(path, os.O_RDWR | os.O_APPEND | os.O_NOFOLLOW | os.O_CLOEXEC)
+    except OSError:
+        return False
+    try:
+        size = os.fstat(fd).st_size
+        if not size:
+            return False
+        if os.pread(fd, 1, size - 1) == b"\n":
+            return False
+        keep = size
+        while keep:                                  # back over the NULs, a block at a time (a crash can leave megabytes of them)
+            start = max(0, keep - TAIL)
+            tail = os.pread(fd, keep - start, start).rstrip(b"\0")
+            keep = start + len(tail)
+            if tail:
+                break
+        if keep < size:
+            if os.fstat(fd).st_size != size:
+                return False                         # a writer appended meanwhile: these NULs are not the end of the file any more
+            os.ftruncate(fd, keep)
+        if keep and os.pread(fd, 1, keep - 1) != b"\n":
+            os.write(fd, b"\n")                      # appended, never written at a place: beside a line another process is writing it
+        return True                                  # only makes an empty line, which every reader skips
+    except OSError:
+        return False
+    finally:
+        os.close(fd)
+
+
+def repair_once(path):
+    """repair_tail at the first append of this process to path."""
+    if path not in _repaired:
+        _repaired.add(path)
+        repair_tail(path)
+
+
+def clean_line(line):
+    """A line of an append file without the NULs a crash may have left before it."""
+    return line.lstrip("\0")
+
+
 def append_jsonl(path, obj):
+    repair_once(path)
     fd = os.open(path, os.O_WRONLY | os.O_APPEND | os.O_CREAT | os.O_NOFOLLOW | os.O_CLOEXEC, 0o600)
     try:
         os.write(fd, (json.dumps(obj, ensure_ascii=True, separators=(",", ":")) + "\n").encode("ascii"))
@@ -96,12 +170,58 @@ def read_jsonl(path, last=None):
         with open(path, encoding="utf-8", errors="replace") as f:
             for line in f:
                 try:
-                    out.append(json.loads(line))
+                    out.append(json.loads(clean_line(line)))
                 except ValueError:
                     pass
     except OSError:
         pass
     return out[-last:] if last else out
+
+
+def read_record(path, valid=lambda d: isinstance(d, dict), events=None, clock=time.time):
+    """The JSON of a record file, or None when there is none. A file that is there but is not a record (not JSON, or `valid` says no) is
+    renamed <path>.damaged-<time> and one `damaged_file` system event goes to `events` (system_events.jsonl), so the caller starts afresh
+    beside the old bytes instead of over them. A file that cannot be read (permissions, I/O) is left where it is."""
+    try:
+        with open(path, encoding="utf-8") as f:
+            raw = f.read()
+    except OSError:
+        return None
+    try:
+        d = json.loads(raw)
+        if valid(d):
+            return d
+    except ValueError:
+        pass
+    aside = "%s.damaged-%s" % (path, time.strftime("%Y%m%d-%H%M%S", time.localtime(clock())))
+    try:
+        os.rename(path, aside)
+    except OSError:
+        return None                                  # another process set it aside first: it said so
+    if events:
+        from .autoname import append_system_event
+        append_system_event(events, "damaged_file", clock=clock, file=os.path.basename(path), kept=os.path.basename(aside),
+                            text="%s was damaged: kept as %s, a new one is started" % (os.path.basename(path), os.path.basename(aside)))
+    return None
+
+
+def damaged_seq(path, pattern):
+    """The highest number `pattern` (one group) finds in the files set aside for path: a counter never goes back after a damaged record."""
+    d, base = os.path.split(path)
+    best = 0
+    try:
+        names = [n for n in os.listdir(d or ".") if n.startswith(os.path.basename(base) + ".damaged-")]
+    except OSError:
+        return 0
+    for n in names:
+        try:
+            with open(os.path.join(d, n), "rb") as f:
+                text = f.read(4 << 20).decode("utf-8", "replace")
+        except OSError:
+            continue
+        for m in re.finditer(pattern, text):
+            best = max(best, int(m.group(1)))
+    return best
 
 
 def request_stop(paths, goal=None, session=None):

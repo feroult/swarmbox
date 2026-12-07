@@ -145,7 +145,8 @@ def _normalize_item(item):
 
 def load(paths):
     """Return {"items": [default_entry, ...]}."""
-    raw = ipc.read_json(registry_path(paths))
+    raw = ipc.read_record(registry_path(paths), lambda d: isinstance(d, dict) and isinstance(d.get("items"), list),
+                          events=os.path.join(paths.state, "system_events.jsonl"))   # a damaged registry is set aside, never saved over
     items = [default_entry()]
     seen = {DEFAULT_SESSION}
     if isinstance(raw, dict) and isinstance(raw.get("items"), list):
