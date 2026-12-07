@@ -48,9 +48,9 @@ extension ApplyEvent on Snapshot {
         (g) => g.copyWith(steps: _put(g.steps, step, (s) => s.stepId)),
       ),
       GoalSay(said: GoalSaid(:final goalId, :final text)) => next._goal(goalId, (g) => g.copyWith(reply: text)),
-      GoalEndedEvent(ended: GoalEnded(:final goalId, :final state, :final reply)) => next._goal(
+      GoalEndedEvent(ended: GoalEnded(:final goalId, :final state, :final reply, :final quiet)) => next._goal(
         goalId,
-        (g) => g.copyWith(state: state, reply: reply ?? g.reply, endedAt: event.ts),
+        (g) => g.copyWith(state: state, reply: reply ?? g.reply, endedAt: event.ts, quiet: quiet ?? g.quiet),
       ),
       ApprovalPending(:final approval) =>
         next

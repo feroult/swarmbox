@@ -281,8 +281,8 @@ out.runDir = getRunDir();
   out.dc.downAfter = c.hcDown;
   c.shutdown(null);
 }
-console.log(JSON.stringify(out));
-process.exit(0);
+// exit only once the line is written: process.exit() cuts a pipe write still in flight (at 8 KiB)
+process.stdout.write(JSON.stringify(out) + "\n", () => process.exit(0));
 """
 
 
