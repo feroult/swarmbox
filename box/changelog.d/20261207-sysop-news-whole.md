@@ -1,0 +1,1 @@
+- Changed: in the Sysop chat, what a schedule told you shows whole under its row, at the size of the chat's replies and wrapping, with its time last as on every run line. A long one stops after 3 lines (4 on a narrow panel) with "more", which shows the rest. Before, it was one small line cut after a few words, still cut when the row was opened.
