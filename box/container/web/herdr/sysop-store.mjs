@@ -295,6 +295,18 @@ export function sysopLiveTail() {
   return liveTail;
 }
 
+// a note the reply already says: its words inside the reply, or most of them in it (a note that says more is kept)
+const wordsOf = (s) => String(s || '').toLowerCase().replace(/[`*_#>\[\]()]/g, ' ').split(/[^\p{L}\p{N}]+/u).filter((w) => w.length > 2);
+export function repeats(reply, note) {
+  const r = String(reply || '').replace(/\s+/g, ' ').trim().toLowerCase();
+  const n = String(note || '').replace(/\s+/g, ' ').trim().toLowerCase();
+  if (!r || !n) return false;
+  if (r.includes(n)) return true;
+  const rw = new Set(wordsOf(r));
+  const nw = wordsOf(n);
+  return nw.length >= 4 && nw.filter((w) => rw.has(w)).length / nw.length >= 0.7;
+}
+
 function buildGoalTurn(gdir, gid, goal, isCurrent) {
   const running = Boolean(isCurrent && !TERMINAL_STATES.has(goal.state));
   const calls = running ? readJsonlSafe(path.join(gdir, 'calls.jsonl'), 40) : (Array.isArray(goal.calls) ? goal.calls : []);
@@ -335,11 +347,27 @@ function buildGoalTurn(gdir, gid, goal, isCurrent) {
       reply = String(goal.summary || goal.error || (sayTexts.length ? sayTexts[sayTexts.length - 1] : goal.state)).trim();
     }
   }
-  // Drop trailing say if it duplicates the final reply
+  // Drop a say the final reply repeats
   const norm = (s) => String(s || '').replace(/\s+/g, ' ').trim().toLowerCase();
   const notes = reply
-    ? sayTexts.filter((s) => norm(s) !== norm(reply))
+    ? sayTexts.filter((s) => !repeats(reply, s))
     : sayTexts;
+
+  // what the sysop wrote before its reply, in the order it was written: its say notes and the free text between its tool calls
+  // (goal.texts). The panel folds them with the steps under the reply, so the reply is the only paragraph, after a reload too; a note
+  // the reply repeats is left out (a say right before done that says the same thing).
+  const asides = [];
+  if (!running) {
+    const texts = Array.isArray(goal.texts) ? goal.texts : [];
+    const items = says.map((x) => ({ ts: Number(x && x.t) * 1000 || 0, kind: 'say', text: x && x.text ? String(x.text).trim() : '' }))
+      .concat(texts.map((x) => ({ ts: Number(x && x.t) * 1000 || 0, kind: 'text', text: x && x.text ? String(x.text).trim() : '' })))
+      .filter((x) => x.text)
+      .sort((a, b) => a.ts - b.ts);
+    for (const x of items) {
+      if (repeats(reply, x.text) || (asides.length && norm(asides[asides.length - 1].text) === norm(x.text))) continue;
+      asides.push({ ts: x.ts, kind: x.kind, text: x.text.slice(0, 1200) });
+    }
+  }
 
   const liveTarget = running && lastCall && lastCall.args && typeof lastCall.args === 'object'
     ? String(lastCall.args.tab || lastCall.args.name || '').slice(0, 40)
@@ -406,6 +434,7 @@ function buildGoalTurn(gdir, gid, goal, isCurrent) {
     live_act: running && lastCall ? callAct(lastCall) : null,
     live_target: liveTarget,
     notes,
+    asides,
     reply,
     // the code of the failure the reply says (goal.error), which the panel translates: lost, queue_full, service_stopped, disk_full, internal
     error_code: replyIsError ? String(goal.error_code || '') : '',

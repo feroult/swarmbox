@@ -2920,7 +2920,10 @@ button.brand:focus-visible { outline: 1px solid var(--accent); outline-offset: 1
 .turn-act-result[hidden] { display: none; }
 .turn-acts li.err .turn-act-result { color: var(--error); }
 .turn-acts li.timeout .turn-act-mark { color: var(--text-dim); }
-.turn-note { font-size: var(--fs); line-height: 1.55; color: var(--text-dim); word-break: break-word; }
+/* a note the sysop wrote while it worked (a say, its free text between steps): a row of the fold, its own words kept as written */
+.turn-acts li.note { display: grid; grid-template-columns: auto 1fr; }
+.turn-acts li.note .turn-act-mark { color: var(--text-dim); }
+.turn-note-words { white-space: pre-wrap; color: var(--text-muted); }
 /* the last line of a turn: live activity while it runs, then how it ended; one line high in every state, so nothing moves when it ends */
 .turn-foot { display: flex; align-items: flex-start; gap: 8px; min-height: 16px; line-height: 16px; font-family: var(--mono); font-size: var(--fs-sm); color: var(--text-dim); }
 .turn-foot-mark { width: 6px; height: 6px; margin-top: 5px; border-radius: 50%; flex-shrink: 0; background: var(--ok); opacity: 0.8; }
@@ -2960,16 +2963,14 @@ button.brand:focus-visible { outline: 1px solid var(--accent); outline-offset: 1
 .turn-reply { font-size: var(--fs-md); line-height: 1.65; color: var(--text); word-break: break-word; }
 .turn-reply[data-state="failed"] { color: var(--error); }
 .turn-reply[data-state="stopped"] { color: var(--text-muted); }
-/* free text the sysop wrote before its reply: the reply's size and layout (nothing moves when it stops being the last), only dimmed */
-.turn-reply.turn-interim, .turn-interim strong, .turn-interim li { color: var(--text-dim); }
 .turn-reply p { margin: 0; }
 .turn-reply p + p, .turn-reply p + ul, .turn-reply ul + p { margin-top: 8px; }
 .turn-reply ul { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 8px; }
 /* a row reads as one sentence: the chip leads and the text flows after it, wrapping back to the row's edge (no ragged second column) */
 .turn-reply li { color: var(--text-muted); line-height: 1.55; }
 .turn-reply li > .tab-ref:first-child { margin-right: 8px; }
-.turn-reply strong, .turn-note strong { color: var(--text); font-weight: 600; }
-.turn-reply code, .turn-note code {
+.turn-reply strong { color: var(--text); font-weight: 600; }
+.turn-reply code {
   font-family: var(--mono);
   font-size: var(--fs);
   color: var(--text);

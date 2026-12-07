@@ -171,6 +171,18 @@ TURN = """{ id: 'g1', source: 'web', prompt: 'check the agents', state: 'running
   notes: [], reply: '', live_action: 'read → t1', live_act: { fn: 'read_tab', args: { tab: 't1' } } }"""
 
 
+# the live reducer, and what morph() needs to redraw a running turn in place: node types, attributes, a text node's value
+LIVE_DOM = r"""
+globalThis.Node = { TEXT_NODE: 3, ELEMENT_NODE: 1 };
+Object.defineProperty(El0.prototype, 'attributes', { get() { return [...this.attrs].map(([name, value]) => ({ name, value })); } });
+El0.prototype.hasAttribute = function (k) { return this.attrs.has(k); };
+Object.defineProperty(El0.prototype, 'nodeName', { get() { return this.tagName; } });
+Object.defineProperty(Text0.prototype, 'nodeName', { get() { return '#text'; } });
+Object.defineProperty(Text0.prototype, 'nodeValue', { get() { return this.data; }, set(v) { this.data = String(v); } });
+await import('../sysoplive.js');
+"""
+
+
 @unittest.skipUnless(shutil.which("node"), "node not on PATH")
 class SysopLabels(unittest.TestCase):
     def test_every_tool_has_words_in_both_languages_and_old_names_read_as_the_new(self):
@@ -361,6 +373,49 @@ console.log(JSON.stringify({ state: foot.dataset.state, text: foot.textContent }
 """)
         self.assertEqual(got["state"], "queued")
         self.assertEqual(got["text"], "Queued · after the current run")
+
+    def test_a_reply_says_it_once_live_after_it_ends_and_after_a_reload(self):
+        got = run_node(self, r"""
+const feed = document.getElementById('sysop-feed');
+const t0 = now - 20000;
+const snap = (t) => ({ up: true, bus: 'connected', settings: {}, turns: [t] });
+const running = { id: 'g5', source: 'web', prompt: 'merge g07', state: 'running', running: true, started: t0, ended: 0, actions: [], notes: [],
+  reply: '', live_action: '', live_act: null };
+state.sysopRunning = true;
+chat.renderSysopFeed(snap(running));
+let n = 0;
+const E = (type, f = {}) => ({ seq: ++n, type, ...f });
+// what is in view: the paragraphs of the turn's body (the fold is closed), the fold's rows, its toggle and the live line
+const view = () => ({ paras: feed.querySelectorAll('.turn-reply').length, rows: feed.querySelectorAll('.turn-acts li').map((li) => li.className.split(' ')[0]),
+  tog: (feed.querySelector('.turn-acts-toggle') || { textContent: '' }).textContent, line: feed.querySelector('.turn-foot-text').textContent });
+const steps = [];
+const push = async (...evs) => { chat.onSysopEvents({ gid: 'g5', events: evs }); await settle(); steps.push(view()); };
+await push(E('action.start', { block: 's', fn: 'say' }), E('say.delta', { block: 's', text: 'Merged g07, checks green' }), E('call', { id: 's', fn: 'say' }),
+  E('say', { text: 'Merged g07, checks green' }), E('call.end', { id: 's', fn: 'say', ok: true }));
+await push(E('text.delta', { block: 'm1', text: 'Now the tests of g09.' }), E('text', { block: 'm1', text: 'Now the tests of g09.' }));
+await push(E('action.start', { block: 'r', fn: 'read_tab', act: { fn: 'read_tab', args: { tab: 't1' } } }), E('call', { id: 'r', fn: 'read_tab' }),
+  E('call.end', { id: 'r', fn: 'read_tab', ok: true, summary: 'ok' }));
+await push(E('action.start', { block: 'd', fn: 'done' }), E('reply.delta', { block: 'd', text: 'Merged g07: checks green.' }), E('call', { id: 'd', fn: 'done' }),
+  E('done', { summary: 'Merged g07: checks green.' }));
+// the goal ends: the snapshot's turn (sysop-store.mjs: the say the reply repeats is not among its asides)
+const ended = { ...running, running: false, state: 'done', ended: now, live_action: '', reply: 'Merged g07: checks green.',
+  actions: [{ ts: t0 + 3000, ok: true, outcome: 'ok', fn: 'read_tab', label: 'read t1', summary: 'ok', act: { fn: 'read_tab', args: { tab: 't1' } } }],
+  asides: [{ ts: t0 + 2000, kind: 'text', text: 'Now the tests of g09.' }] };
+state.sysopRunning = false;
+chat.renderSysopFeed(snap(ended));
+const after = view();
+const shown = feed.querySelector('.turn').textContent;
+// a reload: the same turn drawn from the snapshot alone
+const reload = chat.renderTurn(ended).textContent;
+console.log(JSON.stringify({ steps, after, same: shown === reload }));
+""", dom_extra=LIVE_DOM)
+        steps = got["steps"]
+        self.assertEqual([s["paras"] for s in steps], [0, 0, 0, 1], "a note is never a paragraph; the reply is the one")
+        self.assertEqual([s["line"] for s in steps[:2]], ["Merged g07, checks green", "Now the tests of g09."], "the notes are the live line")
+        self.assertEqual(steps[-1]["rows"], ["note", "ok"], "the say the reply repeats left the fold; the rest is in the order written")
+        self.assertEqual((got["after"]["paras"], got["after"]["rows"], got["after"]["tog"]), (1, ["note", "ok"], steps[-1]["tog"]))
+        self.assertEqual(got["after"]["tog"], "▸ 2 steps")
+        self.assertTrue(got["same"], "after a reload the turn looks the same")
 
     def test_a_failed_step_is_open_with_its_reason_and_a_timeout_is_neutral_and_opens_on_demand(self):
         got = run_node(self, r'''
