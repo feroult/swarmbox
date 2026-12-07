@@ -22,7 +22,10 @@ let lastKey = '';
 // cadence(a) -> when an automation runs, in words of the page's language: "every 2 min", "once at 14:10", "when api needs you"
 export function cadence(a) {
   if (a.kind === 'trigger') {
-    const tab = a.label || t('sysop.ev_tab');
+    // the tab by its name: a label of `hc` ("2:beta") or a tab id ("t3") reads as the tab's name today
+    const raw = String(a.label || a.tab || '');
+    const tm = (state.terminals || []).find((x) => x.address === raw || x.address === a.tab);
+    const tab = (tm ? tabDisplayName(tm) : raw.replace(/^\d+:/, '')) || t('sysop.ev_tab');
     const when = ['blocked', 'idle', 'working', 'done', 'stalled', 'text', 'gone'].includes(a.when) ? a.when : 'other';
     return t(`sysop.now_when_${when}`, { tab, text: a.text || '' });
   }

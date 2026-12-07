@@ -75,6 +75,8 @@ events.renderEvents(snap);
 const out = { events: document.getElementById('sysop-events').querySelectorAll('.sysop-auto-ev').map((r) => r.querySelector('.sysop-sysev-text').textContent).reverse() };   // newest first: back to the order written
 events.setSysopView('now');
 out.now = document.getElementById('sysop-now').querySelector('.sysop-now-meta').textContent;
+const { cadence } = await import('./sysop-mission.js');
+out.trigger = cadence({ kind: 'trigger', when: 'idle', label: '2:beta' });      // a label of hc reads as the tab's name
 chat.renderSysopFeed(snap);
 out.line = document.getElementById('sysop-feed').querySelector('.run-line').textContent;
 chat.renderSysopQueue([{ id: 'g9', source: 'schedule', text: '[automation a2 (every 2 h, run 4, until 2026-12-14 10:00)]\nolhe os testes',
@@ -88,6 +90,7 @@ console.log(JSON.stringify(out));
         self.assertEqual(ev[2], "Encerrou Porta da betao prazo acabou")
         self.assertTrue(ev[3].startswith("Pulou uma execução de Vigia dos testes"), ev[3])
         self.assertRegex(got["now"], r"^a cada 2 h · próxima .* · termina em \d+ de \w+\.")
+        self.assertEqual(got["trigger"], "quando beta ficar ociosa")
         self.assertIn("Vigia dos testes", got["line"])
         self.assertEqual(got["queue"], ["Vigia dos testes · execução 4", "Gatilho · execução 2"])
         for text in ev + [got["now"], got["line"]] + got["queue"]:
@@ -97,7 +100,7 @@ console.log(JSON.stringify(out));
     def test_during_a_timer_run_the_composer_says_it_is_answered_in_it_and_stop_stops_that_run(self):
         got = run_node(self, r'''
 const run = { id: 'r1', source: 'schedule', automation: 'a2', automation_name: 'Vigia', run: 4, every: 60, prompt: 'p', state: 'running',
-  running: true, started: now - 2000, ended: 0, actions: [], notes: [], reply: '' };
+  running: true, started: now - 2000, ended: 0, actions: [], notes: [], reply: '', live_action: 'Thinking…' };
 const mine = { ...run, id: 'g1', source: 'web', automation: '', automation_name: '', prompt: 'list the tabs' };
 const snap = (turn) => ({ up: true, bus: 'connected', state: 'working', settings: { autonomy: 'confirm-risky' }, turns: [turn], events: [] });
 const look = () => { const b = document.getElementById('btn-sysop-stop');
@@ -109,7 +112,7 @@ chat.renderSysop(snap(mine));
 const own = look();
 I.setLocale('pt-BR');
 chat.renderSysop(snap(run));
-const pt = look();
+const pt = { ...look(), line: document.getElementById('sysop-feed').querySelector('.run-line').textContent };
 chat.renderSysop({ up: true, bus: 'connected', state: 'idle', settings: { autonomy: 'confirm-risky' }, turns: [], events: [] });
 console.log(JSON.stringify({ timer, own, pt, policy: document.getElementById('sysop-feed').querySelector('.sysop-empty-policy').textContent }));
 ''')
@@ -120,6 +123,7 @@ console.log(JSON.stringify({ timer, own, pt, policy: document.getElementById('sy
         self.assertEqual((got["own"]["send"], got["own"]["stop"], got["own"]["quiet"]), ("Queue", "Stop", False))
         self.assertTrue(got["own"]["ph"].startswith("Redirect or queue"), got["own"]["ph"])
         self.assertEqual((got["pt"]["stop"], got["pt"]["send"]), ("Parar esta execução", "Enviar"))
+        self.assertIn("Pensando…", got["pt"]["line"])            # the store's English placeholder step, in the box language
         self.assertTrue(got["pt"]["ph"].startswith("Pergunte ou peça: a resposta vem durante esta execução"), got["pt"]["ph"])
         self.assertEqual(got["policy"], "Autonomia · Confirma o arriscado")
 
