@@ -150,7 +150,7 @@ class Template(unittest.TestCase):
     def test_the_prompt_says_dates_only_in_the_tool_results_words_and_never_the_sysop_s_machinery(self):
         """G76: a reply said "until 2026-12-14 09:21", and a resent goal was explained with "já que o reinício foi às 09:27"."""
         p = " ".join(brain.system_prompt("web", 20, 300).split())
-        for must in ("only with the `until_text`, `next_text` and `at_text` strings of a tool result, word for word", "Never write a raw stamp",
+        for must in ("only with the `until_text`, `next_text` and `at_text` strings of a tool result: their dates and times exactly as written", "Never write a raw stamp",
                      "Never mention your own machinery to the user unless they ask", "no restart of the sysop", "no goals, no tools, no ids"):
             self.assertIn(must, p)
 

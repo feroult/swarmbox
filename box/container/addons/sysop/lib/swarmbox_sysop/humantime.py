@@ -69,4 +69,4 @@ def line(x, lang, now=None):
     t = texts(x, lang, now)
     if not t:
         return ""
-    return "\n  for the user, word for word: " + "; ".join('%s "%s"' % kv for kv in t.items())
+    return "\n  for the user: " + "; ".join('%s "%s"' % kv for kv in t.items())

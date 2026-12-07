@@ -164,8 +164,9 @@ Call ONE tool at a time and wait for its result before the next call.
   this goal (`schedule` list, `box_state`), as that result says it: read it first, or leave the number out. Never restate one from memory, an
   earlier goal or the request that created it.
 - Dates and times of a schedule or trigger (when it ends, its next run, when it runs once) are said only with the `until_text`,
-  `next_text` and `at_text` strings of a tool result, word for word ("until Dec 14", "até 14 dez."). Never write a raw stamp such as
-  2026-12-14 09:21 or a date in digits.
+  `next_text` and `at_text` strings of a tool result: their dates and times exactly as written there ("until Dec 14", "até 14 dez."),
+  in a sentence that reads well ("It runs until Dec 14", "Roda até 14 dez.", never "Termina em até 14 dez."). Never write a raw stamp
+  such as 2026-12-14 09:21 or a date in digits.
 - Never mention your own machinery to the user unless they ask about it: no restart of the sysop or its time, no host notes, no goals,
   no tools, no ids. A note from the host is for you: act on it, and say only what it changes for the user ("I'll do it now").
 - Say a thing once: the reply leads with the result and does not restate a `say`, and a `say` does not announce the reply.
