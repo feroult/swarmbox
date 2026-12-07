@@ -327,6 +327,48 @@ class StudioInTheBrowser(unittest.TestCase):
                         self.assertEqual(m["tabW"], 1, "%s %s: one width per segment" % (name, loc))
                 self.assert_no_errors(page)
 
+    def test_the_busy_pill_holds_one_line_in_the_header_and_the_sessions_sheet_in_every_language(self):
+        # 1 needs you and 3 stuck (and 12 and 10), as laid out: one line as tall as a one-word pill, within its head, the words whole
+        measure = """(async () => {
+          const I = await import('/app/i18n.js');
+          const { busyPill } = await import('/app/tabs.js');
+          await document.fonts.ready;
+          const out = [];
+          for (const id of ['agents-busy-count', 'mobile-sessions-busy']) {
+            const el = document.getElementById(id);
+            if (!el.getClientRects().length && !el.classList.contains('hidden')) continue;
+            const head = el.closest('.sidebar-head, .sessions-sheet-head');
+            const end = head.querySelector('.icon-btn');
+            for (const loc of ['en-US', 'pt-BR']) {
+              I.setLocale(loc);
+              for (const [needs, stuck] of [[1, 3], [12, 10]]) {
+                busyPill(el, { working: 1 });
+                const line = el.getBoundingClientRect().height;
+                busyPill(el, { needs, stuck });
+                if (!el.getClientRects().length) continue;
+                const r = el.getBoundingClientRect();
+                out.push({ id, loc, needs, line, h: r.height, right: r.right, end: end.getBoundingClientRect().left,
+                  pushed: end.getBoundingClientRect().right - head.getBoundingClientRect().right,
+                  title: el.title, label: el.getAttribute('aria-label') });
+              }
+            }
+          }
+          return out;
+        })()"""
+        for name, size in (("desk", DESK), ("phone", (360, 780, True))):
+            page = self.open(size)
+            with self.step(page, name):
+                got = page.eval(measure)
+                self.assertEqual(len(got), 4, "%s: one pill laid out, two languages, two counts" % name)
+                for m in got:
+                    where = "%(id)s %(loc)s %(needs)d" % m
+                    self.assertEqual(m["h"], m["line"], "%s: one line" % where)
+                    self.assertLessEqual(m["right"], m["end"], "%s: before the head's button" % where)
+                    self.assertLessEqual(m["pushed"], 0, "%s: the head's button still in the head" % where)
+                    self.assertIn(" · ", m["title"], where)
+                    self.assertEqual(m["label"], m["title"], where)
+                self.assert_no_errors(page)
+
     # real input (G67): CDP mouse, key and touch events, never click() or a scripted focus, so the browser decides where the focus goes
     def mouse(self, page, at):
         x, y = page.eval("(() => { const r = (%s).getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; })()" % at)

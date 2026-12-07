@@ -172,18 +172,45 @@ function wireStuckBadge(badge, t, rowEl, noteHost, place) {
 // status bar give one number for the box however long it has been silent.
 export const tabBusy = (tState) => tState === 'working' || tState === 'blocked' || tState === 'stalled';
 
-// busyWords({ needs, stuck, working }) -> the busy badge's words: what needs the user first ("1 needs you · 3 stuck"), else "2 working",
+// busyWords({ needs, stuck, working }) -> the busy words in full: what needs the user first ("1 needs you · 3 stuck"), else "2 working",
 // else '' (the badge hides). Each agent is counted once, in one of the three, so the sum is the same in every language. A part never
-// breaks inside (no-break spaces): the narrow header pill wraps at the " · " only, never between "3" and "stuck".
-export function busyWords({ needs = 0, stuck = 0, working = 0 }) {
+// breaks inside (no-break spaces). The status bar says them whole; the pills say them short (busyPill).
+export const busyWords = (busy) => busyParts(busy).join(' · ');
+
+function busyParts({ needs = 0, stuck = 0, working = 0 }) {
   const whole = (s) => s.replace(/ /g, '\u00a0');
-  if (needs > 0 || stuck > 0) {
-    const parts = [];
-    if (needs > 0) parts.push(whole(tr('tabs.busy_needs', { n: needs })));
-    if (stuck > 0) parts.push(whole(tr('tabs.busy_stuck', { n: stuck })));
-    return parts.join(' · ');
+  const parts = [];
+  if (needs > 0) parts.push(whole(tr('tabs.busy_needs', { n: needs })));
+  if (stuck > 0) parts.push(whole(tr('tabs.busy_stuck', { n: stuck })));
+  if (!parts.length && working > 0) parts.push(whole(tr('tabs.busy_working', { n: working })));
+  return parts;
+}
+
+// busyPill(el, busy): the header's and the sessions sheet's pill, always one line. The header has about 120 px at 1280, which "1 needs
+// you · 3 stuck" overflows in every language, so the pill says the most urgent part and the others as a dim "+3" ("1 needs you +3");
+// its title and its name say the full words. Nothing busy: the pill hides.
+export function busyPill(el, busy) {
+  if (!el) return;
+  const { needs = 0, stuck = 0 } = busy;
+  const full = busyWords(busy);
+  el.textContent = busyParts(busy)[0] || '';
+  if (needs > 0 && stuck > 0) {
+    const more = document.createElement('span');
+    more.className = 'busy-more';
+    more.textContent = '+' + stuck;
+    el.appendChild(more);
   }
-  return working > 0 ? whole(tr('tabs.busy_working', { n: working })) : '';
+  el.classList.toggle('has-busy', Boolean(full));
+  el.classList.toggle('hidden', !full);
+  if (full) {
+    el.title = full.replace(/\u00a0/g, ' ');
+    el.setAttribute('role', 'img');
+    el.setAttribute('aria-label', el.title);
+  } else {
+    el.title = '';
+    el.removeAttribute('role');
+    el.removeAttribute('aria-label');
+  }
 }
 
 // The stuck card's one action, "Ask sysop": a tap (click, Enter, Space) opens the sysop's chat with a question about this tab in
@@ -1560,11 +1587,7 @@ export function renderTabs(force = false) {
   }
 
   const busyText = busyWords(busy);
-  if (dom.agentsBusyCountEl) {
-    dom.agentsBusyCountEl.textContent = busyText;
-    dom.agentsBusyCountEl.classList.toggle('has-busy', Boolean(busyText));
-    dom.agentsBusyCountEl.classList.toggle('hidden', !busyText);
-  }
+  busyPill(dom.agentsBusyCountEl, busy);
   if (dom.btnNewAgent) {
     dom.btnNewAgent.classList.remove('hidden');
     dom.btnNewAgent.title = tr('page.new_agent_any_title');
@@ -1579,11 +1602,7 @@ export function renderTabs(force = false) {
 
   // Mobile Switcher Pill counter + Thumb-Zone Sessions Bottom Sheet
   renderSwitcherCount();
-  if (dom.mobileSessionsBusyEl) {
-    dom.mobileSessionsBusyEl.textContent = busyText;
-    dom.mobileSessionsBusyEl.classList.toggle('has-busy', Boolean(busyText));
-    dom.mobileSessionsBusyEl.classList.toggle('hidden', !busyText);
-  }
+  busyPill(dom.mobileSessionsBusyEl, busy);
   if (dom.sfilterCountAllEl) dom.sfilterCountAllEl.textContent = String(state.terminals.length + parkedPins.length);
   if (dom.sfilterCountAgentsEl) dom.sfilterCountAgentsEl.textContent = String(agentCount);
   if (dom.sfilterCountShellsEl) dom.sfilterCountShellsEl.textContent = String(shellCount);
