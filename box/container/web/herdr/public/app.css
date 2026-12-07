@@ -3313,7 +3313,7 @@ button, .topbar, .sidebar, .sessions-sheet, .mobile-dock, .sysop-head, .goal-act
   flex: 1;
   min-width: 0;
   font-family: var(--mono);
-  font-size: 10.5px;
+  font-size: var(--fs-xs);   /* a key hint: the key caps' size, one of the chat's four (G62) */
   color: var(--text-dim);
   white-space: nowrap;
   overflow: hidden;
@@ -6506,7 +6506,8 @@ a.spop-link-btn { text-decoration: none; }
 }
 /* G62: the focus ring hugs the words, 2 px off them, not the target's padding: on a phone the padding is 12 px, and a ring around it
    covered the meta line under it. --ring-y/--ring-x are the padding the ring steps in by */
-.sysop-now-toggle, .sysop-now-btn, .sysop-now-menu-btn { position: relative; outline: none; }
+.sysop-now-toggle, .sysop-now-btn, .sysop-now-menu-btn { position: relative; }
+.sysop-now-toggle:focus-visible, .sysop-now-btn:focus-visible, .sysop-now-menu-btn:focus-visible { outline: none; }
 .sysop-now-btn, .sysop-now-menu-btn { --ring-y: var(--act-y, 4px); --ring-x: var(--act-x, 4px); }
 .sysop-now-toggle:focus-visible::after, .sysop-now-btn:focus-visible::after, .sysop-now-menu-btn:focus-visible::after {
   content: '';
