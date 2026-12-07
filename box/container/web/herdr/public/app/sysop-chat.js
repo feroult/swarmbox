@@ -635,7 +635,7 @@ export function redrawLiveTurn(gid) {
   if (atEnd) pinFeed();
   noteFeedBelow();
   const g = liveGoals.get(gid);
-  if (g && dom.sysopLiveStripTextEl && state.sysopRunning) {
+  if (g && dom.sysopLiveStripTextEl && state.sysopOwnRunning) {
     const elapsed = turn.started ? Math.max(0, Math.floor((Date.now() - turn.started) / 1000)) : 0;
     setStripText(stripWord(liveLine(g, turn)), elapsed);
   }
@@ -955,6 +955,22 @@ function toggleNewsLine(btn) {
   else openRuns.delete(key);
 }
 
+function runStopButton(run) {
+  const btn = document.createElement('button');
+  btn.type = 'button';
+  btn.className = 'run-stop';
+  btn.dataset.focus = 'run-stop';
+  btn.dataset.gid = run.id || '';
+  btn.textContent = t('sysop.run_stop');
+  const n = runNumber(run);
+  const label = n ? t('sysop.run_stop_title', { name: runName(run), n }) : t('sysop.run_stop_title_any', { name: runName(run) });
+  btn.title = label;
+  btn.setAttribute('aria-label', label);
+  // it reads its goal from the DOM: a row kept across redraws (morph) keeps the listener of its first drawing
+  btn.addEventListener('click', () => { if (btn.dataset.gid) stopSysop(btn.dataset.gid); });
+  return btn;
+}
+
 export function renderRunRow(row) {
   const first = row.runs[0];
   const live = row.runs.find((r) => r.running) || row.runs.find((r) => r.state === 'queued') || null;
@@ -1039,7 +1055,12 @@ export function renderRunRow(row) {
     detail.appendChild(prompt);
   }
   const [line, opened] = runDisclosure(key, first.source, words, '', detail, t(live ? 'sysop.run_details' : 'sysop.runs_details'), true);
-  el.appendChild(line);
+  // the line, and while a run goes its quiet Stop beside it: that run only, the schedule goes on (the composer's Stop is the user's)
+  const head = document.createElement('div');
+  head.className = 'run-head';
+  head.appendChild(line);
+  if (live && live.running) head.appendChild(runStopButton(live));
+  el.appendChild(head);
   const news = sum ? sum.news : [];
   if (news.length) {
     const subs = document.createElement('ol');
@@ -1450,10 +1471,8 @@ export function renderSysopFeed(sysop, panel = sysopPanelState(sysop, null)) {
   dom.sysopFeedEl.classList.toggle('is-empty', !hasTurns || !sysop.up);
   if (!panel.canSend) {
     placeholderWords = [t(panel.reason)];
-  } else if (state.sysopRunning && isTimer((turns || []).find((x) => x && x.running))) {
-    // a schedule or trigger run: what you write is passed to it, and answered in your own turn (service.py steer_into)
-    placeholderWords = [t('sysop.goal_during_run'), t('sysop.goal_during_run_short')];
-  } else if (state.sysopRunning) {
+  } else if (state.sysopOwnRunning) {
+    // (a schedule or trigger run never changes the composer: what you write is answered during it, in your own turn, service.py steer_into)
     placeholderWords = [t('sysop.goal_redirect'), t('sysop.goal_redirect_short')];
   } else {
     placeholderWords = !hasTurns ? [t('sysop.goal_ask'), t('sysop.goal_ask_short')] : [t('sysop.goal_follow_up'), t('sysop.goal_follow_up')];
@@ -1645,23 +1664,18 @@ export function queuedWords(q) {
   return String(q.text || '').trim();
 }
 
-// The Stop buttons (the composer's, the phone capsule's, the phone strip's): on a timer run they stop that run, not the Sysop or the
-// schedule, so they say "Stop this run" and take the quiet style (.is-run). Set only what differs: the snapshot comes every 600 ms.
-function setIf(el, attr, value) {
-  if (el.getAttribute(attr) !== value) el.setAttribute(attr, value);
+// The Stop buttons (the composer's, the phone capsule's, the phone strip's) are there only while the user's own goal runs: a timer run
+// never changes the composer under the user (its Stop is on its schedule's row, renderRunRow)
+function syncStopButtons(own) {
+  if (dom.btnSysopStop) dom.btnSysopStop.classList.toggle('hidden', !own);
+  if (dom.btnMobileDockStop) dom.btnMobileDockStop.classList.toggle('hidden', !own);
 }
-function syncStopButtons(running, runOf) {
-  if (dom.btnSysopStop) dom.btnSysopStop.classList.toggle('hidden', !running);
-  if (dom.btnMobileDockStop) dom.btnMobileDockStop.classList.toggle('hidden', !running);
-  for (const b of [dom.btnSysopStop, dom.btnMobileDockStop, document.getElementById('btn-mobile-live-stop')]) {
-    if (!b) continue;
-    b.classList.toggle('is-run', Boolean(runOf));
-    setIf(b, 'aria-label', runOf ? t('sysop.stop_run') : t('page.stop_sysop'));
-    setIf(b, 'title', runOf ? t('sysop.stop_run_title', { name: runOf }) : t(b === dom.btnSysopStop ? 'page.stop_sysop_title' : 'page.stop_sysop'));
-    const word = b.querySelector('[data-i18n="page.stop"]');
-    const text = runOf ? t('sysop.stop_run') : t('page.stop');
-    if (word && word.textContent !== text) word.textContent = text;
-  }
+
+// Esc in the composer: with nothing typed it stops the user's own goal that runs (never a timer run); says whether it did
+export function composerEscape(typed) {
+  if (!state.sysopOwnRunning || String(typed || '').trim()) return false;
+  stopSysop();
+  return true;
 }
 
 // the phone's strip by the Stop button: there while a goal runs; when it ends it says so for a moment, then folds away slowly
@@ -1758,6 +1772,9 @@ export function renderSysop(rawSysop) {
   const turns = Array.isArray(sysop.turns) ? sysop.turns : [];
   const activeTurn = turns.find((t) => t && t.running) || null;
   state.sysopRunningId = activeTurn && activeTurn.id ? String(activeTurn.id) : '';
+  // a schedule or trigger run is not the user's: the composer, its Stop and Esc stay as they are while it goes
+  const own = running && !isTimer(activeTurn);
+  state.sysopOwnRunning = own;
   const activeLive = activeTurn ? liveGoals.get(activeTurn.id) : null;
   // (never the store's `sentence`: it is English, "1 queued")
   const liveAction = activeLive ? liveLine(activeLive, activeTurn) : (liveActionOf(activeTurn) || t('sysop.live_working'));
@@ -1787,13 +1804,11 @@ export function renderSysop(rawSysop) {
     }
   }
   if (dom.btnToggleSysop) dom.btnToggleSysop.dataset.state = markSt;
-  if (dom.composerEl) dom.composerEl.dataset.running = running ? '1' : '0';
-  // during a timer run what you send is answered in it (it is not queued): Send; Stop ends that run only, so it says so, quieter
-  const timerRun = running && isTimer(activeTurn);
-  if (dom.sendLabelEl) dom.sendLabelEl.textContent = running && !timerRun ? t('sysop.send_queue') : t('sysop.send');
-  syncStopButtons(running, timerRun ? runName(activeTurn) : '');
+  if (dom.composerEl) dom.composerEl.dataset.running = own ? '1' : '0';
+  if (dom.sendLabelEl) dom.sendLabelEl.textContent = own ? t('sysop.send_queue') : t('sysop.send');
+  syncStopButtons(own);
   fitWhole(dom.voiceHintEl);
-  if (dom.sysopLiveStripEl) syncLiveStrip(running, turns, liveAction, elapsed);
+  if (dom.sysopLiveStripEl) syncLiveStrip(own, turns, liveAction, elapsed);
   if (dom.sysopModelPillEl) {
     const m = sysop.settings && sysop.settings.model && sysop.settings.model !== 'auto' ? String(sysop.settings.model) : '';
     dom.sysopModelPillEl.textContent = m;

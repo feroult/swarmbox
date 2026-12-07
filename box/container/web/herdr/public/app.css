@@ -3407,21 +3407,6 @@ button, .topbar, .sidebar, .sessions-sheet, .mobile-dock, .sysop-head, .goal-act
   color: inherit;
   line-height: 1.4;
 }
-/* Stop on a schedule or trigger run stops that run only, and the user did not start it: quiet, not the error color (sysop-chat.js
-   syncStopButtons); the phone's capsule and strip take the same look */
-.stop-btn.is-run,
-.live-strip-stop.is-run,
-.capsule-stop.is-run {
-  border-color: var(--border);
-  background: transparent;
-  box-shadow: none;
-  color: var(--text-dim);
-  font-weight: 500;
-}
-.stop-btn.is-run .stop-kbd { background: var(--surface-hover); }
-@media (hover: hover) {
-  .stop-btn.is-run:hover { background: var(--surface-hover); border-color: var(--border); color: var(--text); }
-}
 /* Desktop running state matrix: empty -> full Stop (hide Send); typing -> compact 30x30 Stop + Queue button */
 .sysop-composer[data-running="1"][data-ready="0"] .send-btn { display: none; }
 .sysop-composer[data-running="1"][data-ready="1"] .stop-btn {
@@ -6868,7 +6853,7 @@ a.spop-link-btn { text-decoration: none; }
 .run-group .run-word { flex: 0 0 auto; }
 /* the reply a row of repeats reads inline gives way first: the row stays one line, the time of its last run stays in view */
 .run-group .run-said { flex: 0 1 auto; min-width: 5em; overflow: hidden; text-overflow: ellipsis; }
-.run-group > .run-line > .run-chev { flex: 0 0 auto; }
+.run-head > .run-line > .run-chev { flex: 0 0 auto; }
 .run-state { color: var(--text-muted); }
 /* the live state of a run gives way after the reply (a long step ends in an ellipsis), so the name stays readable */
 .run-group .run-state { flex: 0 1 auto; min-width: 3em; overflow: hidden; text-overflow: ellipsis; }
@@ -6876,13 +6861,19 @@ a.spop-link-btn { text-decoration: none; }
 /* a narrow panel leaves out the time of the last change (its sub-line says it) */
 @container (max-width: 420px) { .run-group .run-at, .run-group.running .run-said { display: none; } }
 @container (max-width: 340px) { .run-group .run-last-w { display: none; } }
-/* a schedule's row is 28 px; on a phone 32 px, its target 40 px from 4 px above and below that overlap the gap, not from its height */
-.run-group > .run-line { min-height: 28px; align-items: center; }
-.run-group > .run-line .run-ico { padding-top: 0; }
+/* a schedule's row is 28 px; on a phone 32 px, its target 40 px from 4 px above and below that overlap the gap, not from its height.
+   While a run goes, its Stop stands after the line: a quiet text action (that run only; the composer's Stop is the user's own goal's) */
+.run-head { display: flex; align-items: center; gap: 4px; min-width: 0; }
+.run-head > .run-line { flex: 0 1 auto; align-self: center; min-height: 28px; align-items: center; }
+.run-head > .run-line .run-ico { padding-top: 0; }
+.run-stop { flex: 0 0 auto; min-height: 28px; padding: 0 8px; border: 0; border-radius: var(--r-sm); background: transparent;
+  color: var(--text-muted); font: inherit; font-size: var(--fs-sm); line-height: 1.4; cursor: pointer; }
+.run-stop:hover { color: var(--text); background: var(--surface-hover); }
+.run-stop:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 @media (max-width: 860px), (pointer: coarse) {
   .run-line { min-height: 40px; align-items: center; }
   .run-ico { padding-top: 0; }
-  .run-group > .run-line { min-height: 40px; margin-block: -4px; }
+  .run-head > .run-line, .run-stop { min-height: 40px; margin-block: -4px; }
 }
 /* a row's runs with news: one line each under the line, at its text edge, the time dim; a tap shows the whole reply */
 .run-subs { display: flex; flex-direction: column; margin: calc(0px - var(--run-gap)) 0 0; padding: 0 0 0 20px; list-style: none; }

@@ -90,7 +90,7 @@ console.log(JSON.stringify([40, 30, 12, 0].map((n) => pickPlaceholder(fitsIn(n),
 
     def test_the_short_placeholders_fit_one_line_of_a_360_px_phone_in_every_language(self):
         got = node("""import sysop from './i18n/sysop.js';
-const keys = ['goal_ask_short', 'goal_redirect_short', 'goal_during_run_short', 'goal_follow_up'];
+const keys = ['goal_ask_short', 'goal_redirect_short', 'goal_follow_up'];
 console.log(JSON.stringify(Object.fromEntries(Object.entries(sysop).map(([loc, tb]) => [loc, keys.map((k) => tb[k])]))));""")
         self.assertIn("pt-BR", got)
         for loc, words in got.items():
