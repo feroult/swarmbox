@@ -179,7 +179,7 @@ class SysopLabels(unittest.TestCase):
         calls += [("worktree", {"action": "merge", "target": "t1"}), ("run", {"command": "pytest\x1b[2J\n-q"}), ("input", {"text": "{Esc}"}),
                   ("wait", {"until": "ok"}), ("say", {"text": "hi"}), ("done", {"summary": "ok"}), ("schedule", {"action": "create"}),
                   ("trigger", {"action": "create", "tab": "t1"}), ("note", {"action": "write", "name": "n", "text": "secret"}),
-                  ("notify", {"text": "built"}), ("ask", {"question": "Which?", "options": ["a", "b"]})]
+                  ("notify", {"text": "built"}), ("ask", {"question": "Which?", "options": ["a", "b"]}), ("answer", {"goal": "g2", "text": "3 tabs"})]
         old = [("list_tabs", {}), ("focus_tab", {"tab": "t1"}), ("open_tab", {"name": "api"}), ("rename_tab", {"tab": "t1", "title": "API"}),
                ("close_tab", {"tab": "t1"})]
         new = [("box_state", {}), ("tab", {"action": "focus", "tab": "t1"}), ("tab", {"action": "open", "name": "api"}),
@@ -202,6 +202,8 @@ console.log(JSON.stringify({ en, pt, oldEn, newEn }));
         self.assertEqual(run["args"]["command"], "pytest [2J -q")            # one line, no control characters
         note = next(a for a, _p, _n in got["en"] if a["fn"] == "note")
         self.assertNotIn("text", note["args"])                                # the note's own text is not shown
+        answer = next(a for a, _p, _n in got["en"] if a["fn"] == "answer")
+        self.assertNotIn("text", answer["args"])                              # an answer's text is the user's own turn, not a step of the run
         self.assertEqual(got["oldEn"], got["newEn"])
 
     def test_a_running_goal_keeps_the_control_you_are_on_and_a_rebuild_finds_it_again(self):

@@ -136,6 +136,8 @@ Call ONE tool at a time and wait for its result before the next call.
 - `done` is the last thing in a turn: after it write no text and call no tool. Put the whole reply in `done` once: no restatement before or
   after it, and no `say` right before it.
 - The user may write while you work: their words then come at the end of a tool result, marked as the user's. Adapt to them.
+  In a run of your schedules or triggers, a message of the user comes with its goal id and is not part of the run: answer it at once with
+  `answer(goal, text)`, briefly (use a tool first if it needs one), then go on with the run where you were. Never cut short a merge or a check for it.
 </reply>
 {source_note}"""
 
