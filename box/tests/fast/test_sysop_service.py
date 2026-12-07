@@ -8,6 +8,7 @@ import io
 import json
 import os
 import re
+import shutil
 import signal
 import socket
 import stat
@@ -287,6 +288,10 @@ class _FakeBrainProc:
                 self._out_w.flush()
                 rc = 1
                 return
+            if mode == "quota":                 # the CLI at its usage limit: its error result, exit 1
+                self._emit({"type": "result", "subtype": "success", "is_error": True, "result": "Claude AI usage limit reached|1796700000", "num_turns": 1})
+                rc = 1
+                return
             if mode == "notloggedin-json":
                 self._emit({"type": "result", "subtype": "success", "is_error": True, "result": "Not logged in \u00b7 Please run /login", "num_turns": 1})
                 rc = 1
@@ -501,6 +506,10 @@ class _FakeBrainProc:
                 if mode == "notloggedin":
                     self._out_w.write("Not logged in \u00b7 Please run /login\n")
                     self._out_w.flush()
+                    rc = 1
+                    return
+                if mode == "quota":
+                    self._emit({"type": "result", "subtype": "success", "is_error": True, "result": "Claude AI usage limit reached|1796700000", "num_turns": 1})
                     rc = 1
                     return
                 if mode == "crash" or (mode == "crash-after" and goals[0] >= 2):
@@ -1019,6 +1028,33 @@ class Automations(Base):
         self.assertNotIn("why", self.A.find(d, x["id"]))
         self.assertEqual([e["phase"] for e in self.sysevents()][-1], "resumed")
         self.assertEqual(len(self.sysevents("notify")), 1)
+
+    @unittest.skipUnless(shutil.which("node"), "needs node")
+    def test_a_brain_out_of_quota_pauses_the_automations_and_the_studio_s_snapshot_says_why(self):
+        """G37, G61: 3 runs that fail on the CLI's usage limit trip the breaker as quota (brain.error_class), and the snapshot the Studio
+        reads (sysop-store.mjs) has the schedule paused with the reason, the 3rd run's code and one notify"""
+        os.environ["SWARMBOX_TEST_FAKE_CLAUDE_MODE"] = "quota"
+        self.start()
+        x = self.add(lambda d: self.A.new_schedule(d, time.time(), "look at the tabs", every="1m"))
+
+        def due(d):
+            self.A.find(d, x["id"])["next"] = time.time() - 1
+        for n in (1, 2, 3):
+            self.add(due)
+            ok = _wait_for(lambda: len(self.auto_goals("schedule")) == n and self.auto_goals("schedule")[-1]["state"] in TERMINAL, 10)
+            self.assertTrue(ok, self.auto_goals("schedule"))
+        self.assertIn("usage limit", self.auto_goals("schedule")[0]["error"])
+        store = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "container", "web", "herdr", "sysop-store.mjs")
+        js = ("import { readSysopSnapshot } from %s; const s = readSysopSnapshot([]); console.log(JSON.stringify({"
+              "autos: s.automations.map((a) => [a.state, a.why]), codes: s.turns.map((t) => t.error_code),"
+              "notify: s.events.filter((e) => e.kind === 'notify').length }))" % json.dumps(os.path.abspath(store)))
+        r = subprocess.run(["node", "--input-type=module", "-e", js], capture_output=True, text=True, timeout=30,
+                           env=dict(os.environ, HOME=self.e.env["HOME"]))
+        self.assertEqual(r.returncode, 0, r.stderr)
+        got = json.loads(r.stdout)
+        self.assertEqual(got["autos"], [["paused", "brain: out of quota"]])
+        self.assertEqual(got["codes"][-1], "brain_paused_quota")
+        self.assertEqual(got["notify"], 1)
 
     def test_a_trigger_fires_when_its_tab_becomes_blocked(self):
         self.tabs.tabs["@2"]["status"] = {"state": "working"}

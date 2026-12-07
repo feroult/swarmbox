@@ -11,6 +11,7 @@ Run with: python3 -W error tests/fast/test_sysop_mission.py
 """
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -436,6 +437,42 @@ console.log(JSON.stringify({ first, label, every: items() }));
         self.assertEqual(got["label"], "Show all 20")
         self.assertEqual(got["every"][-2:], [["runs 6–8", "No change: api still stalled"], ["runs 1–5", "pulse ok"]])
         self.assertEqual(len(got["every"]), 14)
+
+    def test_a_schedule_with_300_runs_opens_to_its_last_runs_as_ranges_each_run_once_capped_until_show_all(self):
+        """G61: the record keeps 50 of 300 runs (automations.HISTORY); the store sends the last 30 and the open row folds them into ranges,
+        at most 5 before Show all, then every run from 271 to 300 exactly once, newest first"""
+        d = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, d, True)
+        news = {275: "beta finished: 214 tests passed", 296: "alpha merged g07"}
+
+        def run(n):
+            if n == 290:
+                return {"run": n, "t": 1.8e9 + n * 120, "state": "failed", "quiet": False, "summary": ""}
+            said = news.get(n) or ("pulse ok" if 280 <= n <= 285 else "")
+            return {"run": n, "t": 1.8e9 + n * 120, "state": "done", "quiet": not said, "summary": said}
+        with open(os.path.join(d, "automations.json"), "w") as f:
+            json.dump({"items": [{"id": "a1", "kind": "schedule", "state": "active", "name": "Pulse", "prompt": "p", "every": 120,
+                                  "runs": 300, "next": 2e9, "expires": 2e9, "history": [run(n) for n in range(251, 301)]}]}, f)
+        got = self.run_now(r"""
+const { readAutomations } = await import(%s);
+state.terminals = [];
+const autos = readAutomations(%s, 1.8e9 + 301 * 120);
+show(snap(autos));
+const word = box.querySelector('.sysop-now-row').textContent;
+box.querySelector('.sysop-now-toggle').click();
+const items = () => box.querySelectorAll('.sysop-now-run').map((r) => r.querySelector('.sysop-now-run-n').textContent);
+const first = items();
+box.querySelector('.sysop-now-all').click();
+console.log(JSON.stringify({ word, sent: autos[0].history.length, first, every: items() }));
+""" % (json.dumps("file://" + STORE), json.dumps(d)))
+        self.assertEqual(got["sent"], 30)
+        self.assertIn("run 300", got["word"])
+        self.assertLessEqual(len(got["first"]), 5)
+        runs = []
+        for label in got["every"]:          # newest range first, each run in one range
+            nums = [int(x) for x in re.findall(r"\d+", label)]
+            runs += list(range(nums[-1], nums[0] - 1, -1))
+        self.assertEqual(runs, list(range(300, 270, -1)), got["every"])
 
     def test_answer_opens_the_agent_that_needs_you_and_ask_sysop_fills_the_composer_only_on_a_tap(self):
         got = self.run_now(r"""
