@@ -928,7 +928,7 @@ class Service:
             ctx = os.path.join(gdir, "context.json")
             ipc.write_json(ctx, {"goal": goal.id, "source": goal.source, "session": sid, "scope": eff_scope, "goal_dir": gdir, "audit": self.paths.audit,
                                  "autonomy": eff_cfg.autonomy, "countdown": eff_cfg.countdown, "approval_timeout": eff_cfg.approval_timeout,
-                                 "max_steps": eff_cfg.max_steps, "deadline": deadline})
+                                 "max_steps": eff_cfg.max_steps, "deadline": deadline, "automation": goal.automation or ""})
             resident = brain.is_resident(eff_cfg.brain)
             # the MCP server runs here, outside the brain's sandbox; the brain starts only the proxy that reaches its socket. One server
             # per goal, also for a resident brain: its proxy reconnects to the stable socket of the brain at each goal

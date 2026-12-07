@@ -8,6 +8,7 @@ import shlex
 import stat
 import subprocess
 import sys
+import types
 import unittest
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -1043,6 +1044,59 @@ class Finishing(Rig):
         for tool, args in (("box_state", {}), ("run", {"command": "ls"}), ("say", {"text": "x"}), ("done", {"summary": "x"})):
             self.assertIn("stopped", self.fail(tool, **args))
         self.assertEqual(self.tabs.sent, [])
+
+
+class TimerRunsTypeOnlyWhereTold(Rig):
+    """G26: a schedule or trigger run types (run, input) only into a tab its prompt names, the tab a trigger watches, or a tab the sysop
+    opened for that automation, which the next runs reuse. The user's other tabs are refused with a reason, before anything is typed."""
+
+    def automation(self, kind="schedule", prompt="report the current time, open nothing", **kw):
+        from swarmbox_sysop import automations as automod
+        st = types.SimpleNamespace(state=os.path.dirname(self.e.paths.audit))
+        if kind == "schedule":
+            x = automod.update(st, lambda d: automod.new_schedule(d, 1000.0, prompt, every="1m"))
+        else:
+            x = automod.update(st, lambda d: automod.new_trigger(d, 1000.0, prompt, kw.get("tab", "@2"), "agent", "idle"))
+        self.build(source=kind, automation=x["id"])
+        return x
+
+    def test_a_run_into_a_tab_its_prompt_does_not_name_is_refused_and_nothing_is_typed(self):
+        self.automation(prompt="use a shell to report the current time")      # "shell" is a kind, not the name of @1
+        t = self.fail("run", tab="@1", command="date +%H:%M:%S")
+        self.assertIn("not_your_tab", t)
+        self.assertIn("tab open", t, "it says what to do instead")
+        self.assertIn("not_your_tab", self.fail("input", tab="@2", text="what time is it?"))
+        self.assertEqual(self.tabs.sent, [])
+        self.assertEqual(self.events("decision")[-1]["why"], "not_your_tab")
+
+    def test_a_tab_the_prompt_names_by_name_or_id_takes_the_text(self):
+        self.automation(prompt="ask agent for its progress, then run the tests in @1")
+        self.ok("input", tab="@2", text="how far are you?")
+        self.ok("run", tab="@1", command="make test")
+        self.assertEqual([tab for tab, _ in self.tabs.sent], ["@2", "@1"])
+
+    def test_the_tab_a_trigger_watches_takes_the_text(self):
+        self.automation("trigger", prompt="when it waits, say yes", tab="@2")
+        self.ok("input", tab="@2", text="yes")
+        self.assertIn("not_your_tab", self.fail("run", tab="@1", command="ls"))
+
+    def test_a_tab_opened_for_the_automation_is_used_by_the_next_runs_and_never_opened_twice(self):
+        x = self.automation()
+        self.assertIn("in the background", self.ok("tab", action="open", name="clock-work"))
+        self.assertEqual(self.tabs.ops, [("open", {"--name": "clock-work", "--agent": "shell"})], "opened without focus")
+        tid = [t for t in self.tabs.tabs if t not in ("@1", "@2")][0]
+        self.build(source="schedule", automation=x["id"])          # the next run
+        self.ok("run", tab=tid, command="date +%H:%M:%S")
+        t = self.fail("tab", action="open", name="clock-work-2")
+        self.assertIn("tab_exists", t)
+        self.assertIn(tid, t)
+        self.assertEqual(len(self.tabs.ops), 1, "one shell serves every run")
+        self.assertIn(tid, self.fail("run", tab="@1", command="date"), "the refusal names the tab to use")
+
+    def test_a_goal_the_user_typed_types_anywhere(self):
+        self.build(source="web")
+        self.ok("run", tab="@1", command="date")
+        self.assertEqual([tab for tab, _ in self.tabs.sent], ["@1"])
 
 
 class Audit(Rig):

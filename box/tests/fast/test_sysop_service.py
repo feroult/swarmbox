@@ -809,6 +809,8 @@ class Automations(Base):
         self.assertEqual((g["state"], g["automation"]), ("done", x["id"]))
         self.assertTrue(g["text"].startswith("[automation %s (every 10 min, run 1" % x["id"]), g["text"])
         self.assertIn("look at the agent and tell me", g["text"])
+        ctx = ipc.read_json(os.path.join(self.e.paths.goal_dir(g["id"]), "context.json"))
+        self.assertEqual(ctx["automation"], x["id"], "the MCP server finds the run's prompt and tabs by it (G26)")
         with open(self.logf) as f:
             heard = json.load(f)["stdin"]
         self.assertIn("one of YOUR schedules", heard, "the source note of an automation")
