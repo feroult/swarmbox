@@ -6907,7 +6907,7 @@ a.spop-link-btn { text-decoration: none; }
 .run-detail { display: flex; flex-direction: column; gap: 4px; margin: 0; padding: 0 0 0 20px; list-style: none; font-size: var(--fs-sm);
   line-height: 1.45; color: var(--text-dim); }
 .run-detail[hidden] { display: none; }
-.run-prompt, .run-sum { white-space: pre-wrap; word-break: break-word; }
+.run-sum { white-space: pre-wrap; word-break: break-word; }
 .run-sum { color: var(--text-muted); }
 .run-list { display: flex; flex-direction: column; gap: 4px; margin: 0; padding: 0; list-style: none; }
 .run-list li { display: flex; gap: 8px; min-width: 0; }
