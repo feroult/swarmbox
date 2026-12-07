@@ -7022,14 +7022,13 @@ a.spop-link-btn { text-decoration: none; }
 .run-sub-bell { position: absolute; left: -20px; top: calc(2px + 0.75em - 6px); display: inline-flex; color: var(--warn); }
 .run-sub-bell svg { width: 12px; height: 12px; }
 /* a run that failed for a host or brain reason (G79): a dim line of its row at the run line's size, "run 5 · 11:30 · failed: out of
-   quota", its --error dot in the glyph column (where the line itself says it, the dot stands before "failed"); the sentence and what the
+   quota" (the reason alone under a line that names only these runs), its --error dot in the glyph column; the sentence and what the
    Sysop wrote are in the row's opened list */
 .run-fail { position: relative; display: flex; min-width: 0; padding: 2px 0; color: var(--text-dim); font-size: var(--fs-sm); line-height: 1.4;
   font-variant-numeric: tabular-nums; }
 .run-fail-text { min-width: 0; overflow-wrap: anywhere; }
 .run-fail-dot { display: inline-block; flex: 0 0 auto; width: 6px; height: 6px; border-radius: 50%; background: var(--error); }
 .run-fail > .run-fail-dot { position: absolute; left: -17px; top: calc(2px + 0.7em - 3px); }
-.run-fail-w > .run-fail-dot { margin-right: 4px; vertical-align: 1px; }
 .run-list li.is-failed .run-sum { display: flex; flex-direction: column; gap: 2px; }
 .run-raw { color: var(--text-dim); font-family: var(--mono); overflow-wrap: anywhere; }
 .run-earlier { margin-left: -8px; padding: 2px 8px; border: 0; border-radius: var(--r-sm); background: transparent; color: var(--text-dim);

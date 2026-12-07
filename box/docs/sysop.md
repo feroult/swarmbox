@@ -78,20 +78,27 @@ its one run (`at`), or when the tab of a trigger goes away. A trigger fires on a
   trigger) has one row at the place of its first run, and the row takes its later runs: the run that goes is the row's state
   ("Quiet loop · run 33 · Thinking… 4s"), the quiet ones its range ("runs 19–32 · 01:08 – 01:21 · no change"). The row opens to its last
   10 runs, each once (a run with news already drawn under the line is not listed again), and "Show all N" after them. The rule: only a
-  failure (the run failed or did not finish), a stop, an ask or an approval takes a run out of its row, and only a `notify` makes it news.
+  failure of the run's own work, a stop, an ask or an approval takes a run out of its row, and only a `notify` makes it news.
   A run with news is a line under its row with a bell, its time and its words, and the row counts it ("runs 1–5 · 1 change, 06:52"). Any
   other run that ended is a plain run of the row, also one that ended with words, such as a first run's "Baseline saved…" or a step that
   failed in a run that went on: the row reads what its last run with words said, its first line ("runs 1–5 · pulse ok"), "no change" only
   when its runs ended quiet, and the opened list shows all its words. On a narrow panel the reply gives way first, then the time, then the
-  name; the range and the count stay whole. A run that failed, was stopped, asked you or waited for an
-  approval has a turn of its own under the row, and it ends the row: the schedule's next runs start a new row under it, so every run is
+  name; the range and the count stay whole. A run that failed for a host or brain reason (its `error_code`: cut short by a restart,
+  the Sysop out of quota or not logged in, overloaded, out of time, did not finish, a full queue or disk) stays in its row as a dim line
+  with an error dot, "run 5 · 11:30 · failed: out of quota until 00:20", and the runs of one cause share that line; when the row holds
+  only those runs, its line names them ("Pulse · run 5") and the dim line under it says the reason alone. The reason is short and said
+  once; the opened list gives each run its sentence ("The Sysop is out of quota until Dec 8 00:20.") and what the Sysop wrote. A run that
+  failed in its own work (no code), was stopped, asked you or waited for an approval has a turn of its own under the row, and it ends the row: the schedule's next runs start a new row under it, so every run is
   counted once, in time order, and a range names only the runs in its row ("runs 2–3, 5" when run 4 is missing). Scrolled up, the row you read stays where it is when the feed is drawn again.
   Schedules with nothing to say share one line: since your last message, those whose runs all ended quiet or said again what they said
   before (every schedule with no news) are one line at the place of the first row, each with its own words, "Watch: nothing new · Pulse:
   pulse ok · 9 runs · last 07:16" ("nothing new" only for a schedule whose runs there all ended quiet; "4 schedules · 23 runs · …" from
   four). It opens to one line per schedule, each its row as above. A schedule leaves the shared line for a row of its own, at the place of
   its first run, as soon as one of its runs notified you, goes or waits, failed, asked or waited for an approval; the shared line keeps
-  its place, so the row appears under it.
+  its place, so the row appears under it. Runs that failed for a host or brain reason do not take a schedule out of the shared line:
+  the line has one dim line per cause, with the names ("Watch, Pulse · run 5 · 11:30 · failed: out of quota until 00:20"), and when every
+  schedule there only failed, the shared line names them and the dim line says the reason. So under quota the user's own goal says the
+  sentence once, and the runs that failed beside it add one short line.
   The chat (and the phone) keeps your last turns and the runs with news for 12 hours however long a loop runs: a long range of quiet
   runs, or of the same reply, is sent as its first and last run, counted from their run numbers ("runs 61–240"), so a 1-minute loop
   never pushes your question out.
@@ -111,7 +118,7 @@ its one run (`at`), or when the tab of a trigger goes away. A trigger fires on a
   it. The brain answers it with `answer`, briefly, and that answer is the reply of your own turn, not part of the run; then the run goes
   on where it was (a merge or a check is never cut short). A message the run did not answer by its end runs as its own goal, first in the
   queue. A message never waits behind a timer run: it goes ahead of the runs waiting in the queue, behind your own goals.
-- **When the brain cannot work** (logged out, out of quota), 3 failed goals in a row pause every active schedule and trigger with the reason,
+- **When the brain cannot work** (logged out, out of quota: the Studio says "the Sysop is out of quota", never "brain"), 3 failed goals in a row pause every active schedule and trigger with the reason,
   told once (a notification, one line in Events and the reply of the 3rd goal). The next goal that works resumes them, with one line in Events;
   what you paused yourself stays paused (`docs/sysop-automations-design.md` 2.4).
 - **From a shell:** `swarmbox-sysop automations [--all] [--json]`, `swarmbox-sysop automation pause|resume|cancel ID`,

@@ -805,9 +805,10 @@ for (const loc of ['en-US', 'pt-BR']) {
   const shared = top[top.length - 1];
   const line = shared.querySelector('.run-line').textContent;
   const dots = shared.querySelectorAll('.run-fail-dot').filter((d) => !d.closest('.run-detail')).length;
+  const fail = shared.querySelector('.run-fail').textContent;
   shared.querySelector('.run-line').click();
   out[loc] = { gids: top.map((e) => e.dataset.gids || e.dataset.gid), visible, line,
-    prose: shared.querySelectorAll('.turn-reply').length, dots,
+    prose: shared.querySelectorAll('.turn-reply').length, dots, fail,
     opened: seen(shared.querySelector('.run-detail')) };
   shared.querySelector('.run-line').click();
 }
@@ -816,8 +817,10 @@ console.log(JSON.stringify(out));
         en, pt = got["en-US"], got["pt-BR"]
         self.assertEqual(en["gids"][-1], "w4 w5 p4 p5")                       # the four failed runs: one item, after the user's turns
         self.assertEqual(en["gids"][-3:-1], ["u1", "u2"])
-        self.assertRegex(en["line"], r"^Watch, Pulse·runs 4–5·failed: out of quota until [^·]+·timers paused·last [^·]+▸$")
-        self.assertRegex(pt["line"], r"^Watch, Pulse·execuções 4–5·falhou: sem cota até [^·]+·timers pausados·última [^·]+▸$")
+        self.assertRegex(en["line"], r"^Watch, Pulse·runs 4–5·last [^·]+▸$")
+        self.assertRegex(pt["line"], r"^Watch, Pulse·execuções 4–5·última [^·]+▸$")
+        self.assertRegex(en["fail"], r"^failed: out of quota until \d\d:\d\d [AP]M · timers paused$")   # the reason, under the line
+        self.assertRegex(pt["fail"], r"^falhou: sem cota até \d\d:\d\d · timers pausados$")
         self.assertEqual((en["prose"], en["dots"]), (0, 1))                   # no paragraph: one dim line, one error mark
         self.assertEqual(en["visible"].count("The Sysop is out of quota"), 1)  # the sentence once: the user's turn
         self.assertEqual(pt["visible"].count("O Sysop está sem cota"), 1)
