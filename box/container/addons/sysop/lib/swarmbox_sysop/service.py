@@ -590,11 +590,26 @@ class Service:
         for name, p, st in flight:
             self.lose(name, p, st)
         for name, p, st in sorted(waiting, key=lambda x: (x[2].get("created") or 0, x[0])):
-            if not self.requeue(st):
+            if self.schedule_of(st):
+                self.lose(name, p, st, due_again=True)    # its late run replaces it (G77): requeued too, the schedule would run twice
+            elif not self.requeue(st):
                 self.lose(name, p, st)
         ipc.remove(self.paths.status)
 
-    def lose(self, name, p, st):
+    def schedule_of(self, st):
+        """True when a goal is a run of a schedule that is still active."""
+        if st.get("source") != "schedule" or not st.get("automation"):
+            return False
+        try:
+            items = automod.load(self.paths)["items"]
+        except (OSError, ValueError):
+            return False
+        x = next((y for y in items if y.get("id") == st["automation"]), None)
+        return bool(x) and x.get("kind") == "schedule" and x.get("state") == "active"
+
+    def lose(self, name, p, st, due_again=False):
+        """A goal the restart cut short. `due_again`: a schedule's run that never started; the run is lost to its history, and the schedule
+        is due again from when the run was queued, so it fires once after the start grace, said late, instead of this one requeued."""
         was = st.get("state")
         st.update(state="failed", error=LOST, error_code="lost", ended=self.clock(), pending=None)
         try:
@@ -604,19 +619,31 @@ class Service:
             return
         self.audit.bind(st.get("id"), st.get("source")).append("lost", was=was, error=LOST)
         self.log("goal %s was %s when the sysop stopped: marked failed (lost)" % (name, was))
+        if due_again:
+            self.lose_run(name, st, due=st.get("created"))
         if not st.get("started"):
             return                     # it never ran: no action to tell, no run that began
         try:
             history.add_restart_note(self.paths, self.restart_note(name, st), session=st.get("session") or sessions.DEFAULT_SESSION)
         except Exception as e:         # the note is a courtesy to the brain: never the reason the service does not start
             self.log("goal %s: cannot keep the restart note: %r" % (name, e))
-        if st.get("automation"):
-            entry = {"run": st.get("run"), "goal": st.get("id") or name, "t": st["ended"], "state": "lost", "quiet": False,
-                     "summary": "cut short by a restart", "error_code": "lost_run"}
-            try:
-                automod.update(self.paths, lambda d: automod.record_run(d, st["automation"], entry))
-            except Exception as e:
-                self.log("goal %s: cannot record the lost run of %s: %r" % (name, st["automation"], e))
+        if st.get("automation") and not due_again:
+            self.lose_run(name, st)
+
+    def lose_run(self, name, st, due=None):
+        """The `lost` line of a timer run in its automation's history; with `due`, the schedule is due again by then (at the latest)."""
+        entry = {"run": st.get("run"), "goal": st.get("id") or name, "t": st["ended"], "state": "lost", "quiet": False,
+                 "summary": "cut short by a restart", "error_code": "lost_run"}
+
+        def fn(d):
+            automod.record_run(d, st["automation"], entry)
+            x = next((y for y in d["items"] if y.get("id") == st["automation"]), None)
+            if due and x and x.get("state") == "active" and x.get("next"):
+                x["next"] = min(x["next"], due)
+        try:
+            automod.update(self.paths, fn)
+        except Exception as e:
+            self.log("goal %s: cannot record the lost run of %s: %r" % (name, st["automation"], e))
 
     def restart_note(self, name, st):
         """What the next goal of the session hears about a goal the restart cut short: the calls that did run (calls.jsonl)."""

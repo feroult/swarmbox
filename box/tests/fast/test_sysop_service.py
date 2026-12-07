@@ -1003,6 +1003,38 @@ class Automations(Base):
         self.assertEqual([(e["run"], e["goal"], e["state"], e["summary"], e["error_code"]) for e in h],
                          [(3, gid, "lost", "cut short by a restart", "lost_run")], "the Studio words the reason from its code")
 
+    def test_a_schedule_run_queued_when_the_sysop_died_is_replaced_by_one_late_run_and_the_next_is_a_minute_on(self):
+        """G77: killed while a goal ran and a 1-minute schedule's run waited behind it, the sysop came back and ran that schedule twice, 19 s
+        apart. The waiting run is now lost to the history and the schedule fires once after the grace, said late, its next time a period on."""
+        os.environ["SWARMBOX_SYSOP_START_GRACE"] = "0.5"      # undone by the patch of setUp
+
+        def make(d):
+            x = self.A.new_schedule(d, time.time(), "look at the tabs", every="10m")
+            x["every"], x["runs"], x["next"] = 60.0, 3, time.time() + 40     # its run 3 fired 20 s ago and waited
+            return x
+        x = self.add(make)
+        user, gid = "u-1", "%s-s-1" % x["id"]
+        for g, st in ((user, dict(source="web", text="wait 30 s and tell me the time", state="running", created=time.time() - 25,
+                                  started=time.time() - 24)),
+                      (gid, dict(source="schedule", text="[automation]\nlook at the tabs", state="queued", created=time.time() - 20,
+                                 automation=x["id"], **self.A.run_fields(dict(x, runs=2), "", time.time())))):
+            os.makedirs(self.e.paths.goal_dir(g), mode=0o700)
+            ipc.write_json(os.path.join(self.e.paths.goal_dir(g), "state.json"), dict(st, id=g, session="default"))
+        self.start()
+        self.assertEqual((self.state(gid)["state"], self.state(gid)["error_code"]), ("failed", "lost"), "not queued again")
+        self.assertTrue(_wait_for(lambda: [g for g in self.auto_goals("schedule") if g["id"] != gid and g["state"] in TERMINAL], 10))
+        time.sleep(1.5)                                  # many turns of the automations' thread, well past the grace
+        runs = [g for g in self.auto_goals("schedule") if g["id"] != gid]
+        self.assertEqual(len(runs), 1, "one run of the schedule, not the waiting one and the late one")
+        self.assertEqual(runs[0]["run"], 4)
+        self.assertRegex(runs[0]["reason"], r"^late: due ")
+        rec = self.A.find(self.A.load(self.e.paths), x["id"])
+        self.assertGreaterEqual(rec["next"], runs[0]["started"] + 59, "the next run is a minute on, not on the old grid")
+        self.assertTrue(_wait_for(lambda: len(self.A.find(self.A.load(self.e.paths), x["id"]).get("history") or []) == 2, 10))
+        h = self.A.find(self.A.load(self.e.paths), x["id"])["history"]
+        self.assertEqual([(e["run"], e["state"]) for e in h], [(3, "lost"), (4, "done")])
+        self.assertEqual([e["goal"] for e in self.events("requeued")], [], "nothing was queued again")
+
     def test_a_schedule_whose_last_goal_still_runs_is_skipped(self):
         step, release = self.gate()
         self.script([step, {"tool": "done", "args": {"summary": "ok"}}])

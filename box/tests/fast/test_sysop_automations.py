@@ -106,7 +106,7 @@ class Rules(unittest.TestCase):
         self.assertEqual((once["state"], once["why"]), ("ended", "done: it ran once"))
         late = self.now + 3 * 600 + 5                  # the service was away for three runs: they are not caught up
         A.ran(every, late)
-        self.assertEqual(every["next"], self.now + 4 * 600)
+        self.assertEqual(every["next"], late + 600, "a late run starts the grid again from itself (G77)")
         A.ran(every, every["next"])
         self.assertEqual((every["state"], every["runs"]), ("ended", 2))
         A.ran(cron, local(2026, 11, 27, 13, 0))
@@ -191,6 +191,19 @@ class Rules(unittest.TestCase):
         A.set_state(self.d, p["id"], "restore", self.now + 1260)
         self.assertEqual(p["state"], "paused", "a paused one comes back paused")
         self.assertGreater(p["next"], self.now + 1260, "a next time that passed meanwhile moves to the following one")
+
+    def test_a_run_that_fired_late_puts_the_next_one_a_period_away_not_on_the_old_grid(self):
+        """G77: held 41 s by the start grace, a 1-minute schedule ran at :41; its grid's :00 would be a second run 19 s later"""
+        x = A.new_schedule(self.d, self.now, "p", every="1m")
+        x["next"] = self.now
+        A.ran(x, self.now + 41)
+        self.assertEqual(x["next"], self.now + 41 + 60)
+        A.ran(x, x["next"] + 1)
+        self.assertEqual(x["next"], self.now + 41 + 120, "on time: the grid holds")
+        c = A.new_schedule(self.d, self.now, "q", cron="* * * * *")
+        c["next"] = self.now
+        A.ran(c, self.now + 41)
+        self.assertEqual(c["next"], self.now + 120, "a cron line skips the time 19 s away")
 
     def test_a_restore_after_ten_minutes_or_of_what_was_not_cancelled_is_refused_with_why(self):
         x = A.new_schedule(self.d, self.now, "p", every="10m")
