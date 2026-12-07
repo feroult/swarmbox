@@ -300,5 +300,51 @@ process.exit(0);    // the question's countdown interval
         self.assertEqual(got["asked"], ["Sysop asks: Close t3?"])
 
 
+RUNS = r"""
+const run = (n, extra = {}) => ({ id: 'r' + n, source: 'schedule', automation: 'a1', automation_name: 'TEST LOOP', automation_kind: 'schedule',
+  run: n, every: 60, prompt: 'look at box_state and update the note', state: 'done', running: false, quiet: true,
+  started: now - (10 - n) * 60000, ended: now - (10 - n) * 60000 + 4000, actions: [], notes: [], reply: 'Nothing changed.', ...extra });
+const feed = document.getElementById('sysop-feed');
+const lines = () => feed.querySelectorAll('.run-line').map((b) => b.textContent);
+"""
+
+
+@unittest.skipUnless(shutil.which("node"), "node not on PATH")
+class SysopTimerRuns(unittest.TestCase):
+    def test_quiet_runs_fold_into_one_line_and_a_run_with_news_keeps_its_reply_under_its_line(self):
+        got = run_node(self, RUNS + r"""
+const turns = [1, 2, 3, 4, 5].map((n) => run(n)).concat([run(6, { quiet: false, reply: 'Tab beta stopped.' })]);
+chat.renderSysopFeed({ up: true, bus: 'connected', settings: {}, turns });
+const detail = (i) => feed.querySelectorAll('.run-detail')[i];
+const before = [detail(0).hidden, detail(1).hidden];
+const btn = feed.querySelectorAll('.run-line')[1];
+btn.click();
+console.log(JSON.stringify({ lines: lines(), replies: feed.querySelectorAll('.turn-reply').map((r) => r.textContent), before,
+  after: detail(1).hidden, expanded: btn.getAttribute('aria-expanded'), controls: btn.getAttribute('aria-controls') === detail(1).id,
+  prompt: detail(1).textContent, groupList: detail(0).querySelectorAll('li').length }));
+""")
+        self.assertEqual(len(got["lines"]), 2, got["lines"])                       # one group of 5, one run
+        self.assertIn("5 runs, nothing new", got["lines"][0])
+        self.assertIn("run 6", got["lines"][1])
+        self.assertEqual(got["replies"], ["Tab beta stopped."])
+        self.assertEqual(got["before"], [True, True])                             # the prompt waits for the disclosure
+        self.assertEqual((got["after"], got["expanded"], got["controls"]), (False, "true", True))
+        self.assertIn("look at box_state", got["prompt"])
+        self.assertEqual(got["groupList"], 5)
+
+    def test_a_run_line_is_worded_in_the_box_language_and_an_old_goal_reads_from_its_frame(self):
+        got = run_node(self, RUNS + r"""
+I.setLocale('pt-BR');
+const old = { id: 'o1', source: 'trigger', automation: '', prompt: 'beta stopped', auto_head: 'a3 (on tab beta, run 2): it stopped', state: 'done',
+  running: false, started: now, ended: now, actions: [], notes: [], reply: 'Beta parou.' };
+chat.renderSysopFeed({ up: true, bus: 'connected', settings: {}, turns: [run(1), run(2), old] });
+console.log(JSON.stringify({ lines: lines() }));
+""")
+        self.assertIn("2 execuções, nada novo", got["lines"][0])
+        self.assertNotIn("run", got["lines"][0].replace("TEST LOOP", ""))
+        self.assertIn("a3", got["lines"][1])
+        self.assertIn("execução 2", got["lines"][1])
+
+
 if __name__ == "__main__":
     unittest.main()

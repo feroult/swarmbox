@@ -1,0 +1,1 @@
+- Changed: in the sysop chat, a schedule or trigger run is one dim line (its name, run number and time, in the page's language) instead of a card with the whole prompt; the prompt opens from the line, a run that is going shows its step on it, and consecutive runs with nothing new fold into one line ("12 runs, nothing new · last 14:32") that opens to each run's one-liner.
