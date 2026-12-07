@@ -1,7 +1,8 @@
 // The Sysop panel's Now view (G13): what runs, without asking the chat, in the manner of a CI status page.
 // - One row per schedule or trigger: its name, when it runs in words, its last run (run N · when · what it found) and its next run.
 //   Its one action, Pause (or Resume), is quiet text at the end of the name's line, always shown; Cancel is in the row's ⋯ menu (G47).
-//   The row opens to its last runs, the ones that say the same folded into ranges ("runs 1–5 · pulse ok"), and its prompt. A schedule
+//   The row opens to what it does (its `about` line, else the user's words), its last runs, the ones that say the same folded into ranges
+//   ("runs 1–5 · pulse ok"), and a closed Instructions disclosure over its prompt (G50: the brain's words, never shown unasked). A schedule
 //   whose last run failed has a small error mark and the reason on its last-run line. The ended ones stay a day in a dim Ended group.
 // - Cancel is undone, not confirmed (G44): an undo toast for 8 s at the foot of the view (focus on its Undo, Esc closes it), and the
 //   row stays 10 s, dim, with Undo in place of its actions. The server restores a cancel for 10 minutes (Events keeps an Undo as long).
@@ -28,6 +29,7 @@ export const RESTORE_MS = 600000; // the server restores a cancel this long (aut
 const AGENT_RANK = { blocked: 0, error: 1, stuck: 2, working: 3, done: 4 };
 const open = new Set();     // the automations whose rows are open, by id: kept across redraws
 const allRuns = new Set();  // the open rows that show all their runs
+const instructions = new Set(); // the open rows whose Instructions (the brain's prompt) are shown
 let menuFor = '';           // the automation whose ⋯ menu is open
 let lastKey = '';
 
@@ -377,6 +379,15 @@ export function renderAutomationRow(a, events = []) {
     const more = document.createElement('div');
     more.className = 'sysop-now-more';
     more.id = `sysop-now-more-${a.id}`;
+    // what it does, in the user's words: `about` (the box language), else what they asked; the prompt is the brain's own text, with command
+    // names and control words, so it waits behind a closed Instructions disclosure (G50)
+    const aboutText = a.about || (a.asked ? t('sysop.now_you_asked', { text: a.asked }) : '');
+    if (aboutText) {
+      const about = document.createElement('p');
+      about.className = 'sysop-now-about';
+      about.textContent = aboutText;
+      more.append(about);
+    }
     const ranges = runRanges(a.history);
     const shown = allRuns.has(a.id) ? ranges : ranges.slice(0, RANGES_SHOWN);
     const list = document.createElement('ol');
@@ -407,13 +418,34 @@ export function renderAutomationRow(a, events = []) {
     if (shown.length < ranges.length) {
       more.append(button(t('sysop.runs_show_all', { n: (a.history || []).length }), '', () => { allRuns.add(a.id); redraw(); }, 'sysop-now-all'));
     }
-    const ph = document.createElement('div');
-    ph.className = 'sysop-now-label';
-    ph.textContent = t('sysop.now_prompt_title');
-    const prompt = document.createElement('p');
-    prompt.className = 'sysop-now-prompt';
-    prompt.textContent = a.prompt || '';
-    more.append(ph, prompt);
+    if (a.prompt) {
+      const shown = instructions.has(a.id);
+      const disc = button(t('sysop.now_instructions'), t('sysop.now_instructions_title'), () => {
+        if (instructions.has(a.id)) instructions.delete(a.id); else instructions.add(a.id);
+        redraw();
+        const again = dom.sysopNowEl && dom.sysopNowEl.querySelector(`.sysop-now-row[data-auto="${a.id}"] .sysop-now-disc`);
+        if (again) again.focus({ preventScroll: true });
+      }, 'sysop-now-disc');
+      disc.setAttribute('aria-expanded', String(shown));
+      disc.setAttribute('aria-controls', `sysop-now-instr-${a.id}`);
+      more.append(disc);
+      if (shown) {
+        const box = document.createElement('div');
+        box.className = 'sysop-now-instr';
+        box.id = `sysop-now-instr-${a.id}`;
+        if (a.about && a.asked) {
+          const asked = document.createElement('p');
+          asked.className = 'sysop-now-asked';
+          asked.textContent = t('sysop.now_you_asked', { text: a.asked });
+          box.append(asked);
+        }
+        const prompt = document.createElement('p');
+        prompt.className = 'sysop-now-prompt';
+        prompt.textContent = a.prompt;
+        box.append(prompt);
+        more.append(box);
+      }
+    }
     row.appendChild(more);
   }
   return row;
@@ -553,7 +585,7 @@ export function renderMission(sysop) {
   const agents = side ? every.filter((x) => ACTS_ON.has(x.axis)) : every;
   const working = side ? every.filter((x) => x.axis === 'working').length : 0;
   const whys = ended.map((a) => endedWhy(a, events));
-  const key = JSON.stringify([panel && panel.name, autos, ended, whys, [...open], [...allRuns], menuFor, working,
+  const key = JSON.stringify([panel && panel.name, autos, ended, whys, [...open], [...allRuns], [...instructions], menuFor, working,
     agents.map((x) => [x.t.address, tabDisplayName(x.t), x.axis, x.since, x.axis === 'working' ? (x.t.status && x.t.status.msg) || '' : '']), locale()]);
   if (key === lastKey) return;
   lastKey = key;

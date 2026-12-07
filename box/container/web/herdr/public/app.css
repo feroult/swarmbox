@@ -2768,6 +2768,48 @@ button.brand:focus-visible { outline: 1px solid var(--accent); outline-offset: 1
 .sysop-mark[data-state="failed"] {
   background: var(--error);
 }
+/* the events socket is down (state.js): no snapshot reaches the page, so the dot is not the green of a ready Sysop */
+.sysop-mark[data-conn="down"] {
+  background: var(--warn);
+  opacity: 1;
+  animation: none;
+}
+
+/* A send that failed (app/composer-send.js): one line above the composer, the reason and Retry, until a send works or the text
+   changes */
+.goal-unsent {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 12px;
+  border-top: 1px solid var(--border);
+  font-size: var(--fs-sm);
+  color: var(--error);
+}
+.goal-unsent[hidden] { display: none; }
+.goal-unsent-text {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.goal-unsent-retry {
+  appearance: none;
+  flex: 0 0 auto;
+  min-height: var(--ctl);
+  padding: 0 8px;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--r);
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  cursor: pointer;
+}
+.goal-unsent-retry:hover { background: var(--ctl-hover); }
+.goal-unsent-retry:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.goal-unsent-retry:disabled { opacity: var(--ctl-disabled); cursor: default; }
+@media (max-width: 860px), (pointer: coarse) {
+  .goal-unsent-retry { min-height: var(--ctl-xl); padding: 0 12px; }
+}
 
 /* Calm confirmation card (lives inside the conversation) */
 .approval-card {
@@ -5960,6 +6002,9 @@ a.spop-link-btn { text-decoration: none; }
   font-size: var(--fs-sm);
   color: var(--text-dim);
 }
+/* a note of the sysop's memory: its slug dim beside its readable title, its text in the page's face (G50) */
+.sysop-note-slug { font-family: var(--mono); font-size: var(--fs-sm); color: var(--text-dim); }
+.sysop-sysev-sub.sysop-note-body { font-family: var(--sans); }
 
 /* The context mark of an agent card: what its session started with */
 .agent-ctx-chip {
@@ -6529,12 +6574,13 @@ a.spop-link-btn { text-decoration: none; }
   line-height: 1.5;
 }
 .sysop-now-run-w { color: var(--text-muted); overflow-wrap: anywhere; }
-.sysop-now-label {
-  padding-top: 8px;
-  font-family: var(--mono);
-  font-size: var(--fs-sm);
-  color: var(--text-dim);
-}
+/* an open row leads with what it does, in the user's words; the brain's prompt waits behind a dim Instructions disclosure (G50) */
+.sysop-now-about { margin: 0 0 4px; font-size: var(--fs); color: var(--text); line-height: 1.5; overflow-wrap: anywhere; }
+.sysop-now-disc { align-self: flex-start; margin-top: 8px; color: var(--text-dim); }
+.sysop-now-disc::after { content: " ▸"; }
+.sysop-now-disc[aria-expanded="true"]::after { content: " ▾"; }
+.sysop-now-instr { display: flex; flex-direction: column; gap: 4px; }
+.sysop-now-asked { margin: 0; font-size: var(--fs-sm); color: var(--text-muted); line-height: 1.5; overflow-wrap: anywhere; }
 .sysop-now-prompt {
   margin: 0;
   padding-left: 8px;

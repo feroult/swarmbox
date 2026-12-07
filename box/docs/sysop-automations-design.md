@@ -76,6 +76,13 @@ source `schedule` or `trigger`; its text is framed: `[automation a3 (every 10 mi
 and, for a trigger, what changed. One goal of an automation at a time: when its last goal still waits or runs, the run is skipped (the
 Events tab says so).
 
+**After downtime.** No schedule fires in the first 60 s after the service starts (`SWARMBOX_SYSOP_START_GRACE`), while the agent tabs
+come back. Every 30 s, and at its end, the service writes its last sign of life to `<state>/sysop/alive.json`; the next start reads it to
+tell how long it was down. A schedule that was due while the sysop was down fires **once** after the grace, never once per missed time
+(its next time is then in the future), and its reason says it is late: `late: due 00:24, the sysop was down 2 min` (in the frame and in
+`run_fields`, with `late: true`). An `at` overdue by more than an hour does not run: it ends with `missed: due 09:00, the sysop was down
+5 h` (why code `missed`) and one `ended` row in Events.
+
 The frame is for the brain. The run is also data on the goal (`state.json`, the `state` event of `running` in its events and the `goal` line
 of the audit), so nothing has to read the frame: `automation` (the id), `automation_name`, `automation_kind`, `run` (its number), `run_of`
 (`max_runs`, 0 for no limit), `every` (seconds) or `cron` or `at`, `until` (when it expires) and `reason` (what changed, a trigger). The Web
