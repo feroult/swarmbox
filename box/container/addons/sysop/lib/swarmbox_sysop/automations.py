@@ -275,6 +275,8 @@ def describe(x):
     runs = "%d run%s" % (x.get("runs", 0), "" if x.get("runs", 0) == 1 else "s") + (" of %d" % x["max_runs"] if x.get("max_runs") else "")
     nxt = (", next %s" % stamp(x["next"])) if x.get("kind") == "schedule" and x.get("next") and x.get("state") == "active" else ""
     end = x.get("why") if x.get("state") == "ended" else "until %s" % stamp(x.get("expires"))
+    if x.get("state") == "paused" and x.get("why"):
+        end = "paused (%s), %s" % (x["why"], end)
     return '%s [%s] "%s", %s, %s%s, %s: %s' % (x["id"], x.get("state"), name_of(x), how(x), runs, nxt, end, x.get("prompt", "")[:200])
 
 
@@ -392,8 +394,12 @@ def set_state(d, aid, action, now, who="the user"):
         end(x, now, "cancelled by %s" % who)
     elif action == "pause":
         x["state"] = "paused"
+        x.pop("paused_by", None)          # a pause of a person or the brain: no longer the brain breaker's to lift
+        x.pop("why", None)
     elif action == "resume":
         x["state"] = "active"
+        x.pop("paused_by", None)
+        x.pop("why", None)
         if x.get("kind") == "schedule" and x.get("next") and x["next"] < now:
             x["next"] = following(x, now)
             if x["next"] is None:
@@ -401,6 +407,27 @@ def set_state(d, aid, action, now, who="the user"):
     else:
         raise AutomationError("action must be create, list, cancel, pause or resume")
     return x
+
+
+def pause_for_brain(d, why, now):
+    """The brain breaker (service.BrainBreaker): pause every active automation, marked as paused by it with the reason. Returns them."""
+    out = []
+    for x in d["items"]:
+        if x.get("state") == "active":
+            x["state"], x["paused_by"], x["why"] = "paused", "brain", why
+            out.append(x)
+    return out
+
+
+def resume_after_brain(d, now):
+    """Resume what the brain breaker paused (not what a person or the sysop paused). Returns them."""
+    out = []
+    for x in d["items"]:
+        if x.get("state") == "paused" and x.get("paused_by") == "brain":
+            set_state(d, x["id"], "resume", now)
+            if x.get("state") == "active":
+                out.append(x)
+    return out
 
 
 def end(x, now, why):

@@ -13,8 +13,8 @@ In the goal folder (state/goals/<id>/):
                      "summary", "error", "error_code", "note", "steps", "brain": {"pid", "exit", "turns", "cost"}}.
                      state is queued | running | waiting_approval | done | stopped | failed. error is a short English sentence (for the CLI;
                      no exception name, no traceback: those are in serve.log); error_code is the stable code the Studio translates:
-                     lost | queue_full | service_stopped | disk_full | internal, or "" for a failure without one. The last `state` event
-                     of events.jsonl carries the same error and error_code.
+                     lost | queue_full | service_stopped | disk_full | internal | brain_paused_login | brain_paused_quota (the brain breaker
+                     paused the automations), or "" for a failure without one. The last `state` event of events.jsonl carries the same error and error_code.
   context.json       what the MCP server needs (settings of the policy, the budgets, the deadline); written before the brain starts
   calls.jsonl, say.jsonl, done.json   appended by the MCP server (calls and says as they happen; done once)
   pending_action.json  written by the MCP server when a run or input must wait for the user:

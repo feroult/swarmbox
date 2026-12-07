@@ -462,7 +462,7 @@ export function renderAutomationEventRow(ev) {
     sub.textContent = t('sysop.ev_damaged_kept', { kept: ev.kept || '?' });
   } else {
     ico.innerHTML = /^a\d+ \[[a-z]+\] when /.test(String(ev.text || '')) ? ICO_BOLT_SVG : ICO_CLOCK_SVG;
-    const key = { fired: 'sysop.ev_auto_fired', skipped: 'sysop.ev_auto_skipped', ended: 'sysop.ev_auto_ended' }[ev.phase] || 'sysop.ev_auto_other';
+    const key = { fired: 'sysop.ev_auto_fired', skipped: 'sysop.ev_auto_skipped', ended: 'sysop.ev_auto_ended', paused: 'sysop.ev_auto_paused_by', resumed: 'sysop.ev_auto_resumed_by' }[ev.phase] || 'sysop.ev_auto_other';
     text.append(t(key, { auto: ev.auto || t('sysop.ev_auto_fallback') }));
     sub.textContent = ev.phase === 'fired' ? (ev.reason || desc.split(': ')[0]) : (ev.why || desc.split(': ')[0]);
   }
