@@ -138,6 +138,17 @@ class ThemeTokens(unittest.TestCase):
                     if re.search(r"\b\d*\.?\d+m?s\b", t)]
         self.assertEqual(bad, [])
 
+    def test_the_stuck_state_is_a_solid_pill_from_the_tokens(self):
+        """The stuck card, pill and action (docs/stuck-detector.md): colour from --warn and the other tokens, no literal, no fixed
+        --amber, and no dashed border (the pattern §4b of the sysop brief bans)"""
+        bad = []
+        for sel, body in self.rules:
+            if not re.search(r"\.stuck-|\[data-axis=\"stuck\"\]", sel) or "CanvasText" in body:
+                continue
+            where = " ".join(sel.split())
+            bad += ["%s: %s" % (where, c) for c in re.findall(r"#[0-9a-fA-F]{3,8}\b|\b(?:rgba?|hsla?)\(|var\(--amber\)|dashed", body)]
+        self.assertEqual(bad, [])
+
     def test_each_theme_sets_the_color_scheme_its_background_needs(self):
         for name, t in self.themes.items():
             want = "dark" if luminance(rgba(t["--bg"])) < 0.18 else "light"

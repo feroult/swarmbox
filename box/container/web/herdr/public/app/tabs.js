@@ -17,6 +17,7 @@ import {
   makeMiniPixelIcon,
   stateBadgeText,
   stuckBadge,
+  midElidePath,
   stateWord,
   tabStuck,
   tabBackground,
@@ -135,7 +136,7 @@ function wireCloseBtn(btn, t, label, place, rowEl) {
   });
 }
 
-// The "stuck?" badge of tab t: its explanation describes the badge and the row for assistive tech; a press shows it (a note under the
+// The "Stuck" pill of tab t: its explanation describes the badge and the row for assistive tech; a press shows it (a note under the
 // row, or a toast for a top tab) without activating the tab
 let stuckNoteFor = '';
 let stuckDescSeq = 0;
@@ -167,11 +168,30 @@ function wireStuckBadge(badge, t, rowEl, noteHost, place) {
   });
 }
 
+// The stuck card's one action, "Ask sysop": a tap (click, Enter, Space) opens the sysop's chat with a question about this tab in
+// the composer, which the user sends. It never sends and never switches the tab; "Open tab" is in the card's menu.
+export function stuckAskButton(t, label, sinceMs) {
+  const b = document.createElement('button');
+  b.type = 'button';
+  b.className = 'stuck-ask';
+  b.textContent = tr('tabs.stuck_ask');
+  b.title = tr('tabs.stuck_ask_title', { name: label });
+  b.dataset.askFor = t.address;
+  b.addEventListener('click', (e) => {
+    e.stopPropagation();
+    closeCardMenu();
+    const n = Math.max(1, Math.floor((Date.now() - (sinceMs || Date.now())) / 60000));
+    if (typeof actions.askSysop === 'function') actions.askSysop(tr('tabs.stuck_ask_goal', { name: label, n }));
+  });
+  return b;
+}
+
 function focusKey(el) {
   const ds = el && el.dataset;
   if (!ds || !ds.place) return '';
   if (ds.closeFor) return `close|${ds.closeFor}|${ds.place}`;
   if (ds.stuckFor) return `stuck|${ds.stuckFor}|${ds.place}`;
+  if (ds.askFor) return `ask|${ds.askFor}|${ds.place}`;
   if (ds.rowFor) return `row|${ds.rowFor}|${ds.place}`;
   return '';
 }
@@ -353,7 +373,7 @@ export function cardStatus(t, tState = tabState(t), starting = false) {
     workTitle = tr(`tabs.work_title_${work.key}`, vars);
     if (work.behind > 0) workTitle += ` · ${tr('tabs.work_behind', { n: work.behind, base: work.base })}`;
   }
-  // a stuck agent's step says how long nothing has moved, as a fact in dim text (the badge already says "stuck?")
+  // a stuck agent's step says how long nothing has moved, as a fact in dim text (the pill already says "Stuck")
   const silentSince = agent === 'stuck' ? silentSinceMs(t) : 0;
   const stepText = silentSince ? silentText(silentSince) : (step ? tr(`tabs.next_${step.key}`, step.vars) : '');
   const title = agentTitleOf(agent, tabBackground(t));
@@ -511,19 +531,23 @@ export function buildMobileSessionRow(t, isAgent) {
     st.title = cs.agentTitle;
     const meta = document.createElement('span');
     meta.className = 'ms-meta-text';
+    const stuckRow = cs.agent === 'stuck';
     onStatusTick(t, (nt) => {
       st.textContent = stateBadgeText(tState, nt.status);
       const detail = shortBranch || repoBranch || tabSubtitle(nt) || '';
-      meta.textContent = detail ? `· ${detail}` : '';
+      // a stuck row gives the place its own line (the pill never cuts it), shortened in the middle when long
+      const shown = midElidePath(detail, 34);
+      meta.textContent = detail ? (stuckRow ? shown : `· ${detail}`) : '';
+      meta.title = shown !== detail ? detail : '';
       row.setAttribute('aria-label', cardSentence(label, agentLabel(agentKind), stateBadgeText(tState, nt.status), cs));
     });
-    // the stuck detector's badge is the state word itself (one name for "it may be stuck"), still a button that explains
+    // the stuck detector's pill is the state word itself (one name for "stuck"), still a button that explains
     const msStuck = stuckBadge(t);
     if (msStuck) {
       msStuck.classList.add('ms-state');
       msStuck.dataset.axis = 'stuck';
       msStuck.textContent = tr('chrome.state_stalled');
-      sub.append(dot, msStuck);
+      sub.append(msStuck);
       wireStuckBadge(msStuck, t, row, info, 'sheet');
     } else sub.append(dot, st);
     sub.appendChild(meta);
@@ -539,6 +563,11 @@ export function buildMobileSessionRow(t, isAgent) {
 
   info.prepend(top, sub);
   const msWork = cs ? workLine(cs, 'ms-next') : null;
+  if (msWork && cs.agent === 'stuck') {
+    const ask = stuckAskButton(t, label, cs.silentSince);
+    ask.dataset.place = 'sheet';
+    msWork.appendChild(ask);
+  }
   if (msWork) info.appendChild(msWork);
 
   const acts = document.createElement('div');
@@ -943,7 +972,7 @@ export function renderTabs(force = false) {
       wireCloseBtn(cClose, t, label, 'card', card);
       cTopActs.append(cMore, cClose);
       cRight.append(cIdx, cTopActs);
-      // the stuck detector's badge is the state box itself (one name for "it may be stuck"), still a button that explains
+      // the stuck detector's pill is the state box itself (one name for "stuck"), still a button that explains
       const cStuck = stuckBadge(t);
       if (cStuck) {
         cStuck.classList.add('agent-state-box');
@@ -1089,6 +1118,11 @@ export function renderTabs(force = false) {
       footR.className = 'agent-card-foot-r';
       if (ctxSess && !ctxWaiting && typeof actions.makeCtxChip === 'function') {
         footR.appendChild(actions.makeCtxChip(t, ctxSess, true));
+      }
+      if (cs.agent === 'stuck') {
+        const ask = stuckAskButton(t, label, cs.silentSince);
+        ask.dataset.place = 'card';
+        footR.appendChild(ask);
       }
       if (idx < 9) footR.append(`Alt+${idx + 1}`);
       foot.append(footL, footR);
