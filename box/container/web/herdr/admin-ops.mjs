@@ -286,10 +286,10 @@ export async function modelsSearch(kind, rawArg) {
 
 // The models.* settings chosen in the box (swarmbox-models use): over the host keys, applied now (the model in memory is unloaded,
 // the endpoint file written again), then the addons are prepared again so that OpenCode's config names the new model. No reset.
-// `settings`: { model, device, context, idle }, each a value, null (back to the host key) or absent.
+// `settings`: { model, device, context, idle, vision }, each a value, null (back to the host key) or absent.
 export async function modelsUse(settings) {
   const args = ['use'];
-  for (const key of ['model', 'device', 'context', 'idle']) {
+  for (const key of ['model', 'device', 'context', 'idle', 'vision']) {
     if (settings[key] === undefined) continue;
     const v = settings[key] === null ? 'host' : String(settings[key]);
     if (!MODEL_NAME_RE.test(v)) throw new OpError(400, 'bad_model_params', `not a value of models.${key}: ${v}`);

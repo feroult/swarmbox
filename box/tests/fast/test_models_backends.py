@@ -14,6 +14,7 @@ import io
 import json
 import os
 import shutil
+import struct
 import sys
 import tarfile
 import tempfile
@@ -24,7 +25,7 @@ from unittest import mock
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "support"))
 import models_support  # noqa: E402
 
-from swarmbox_models import backends, catalogue, config, engine, server  # noqa: E402
+from swarmbox_models import backends, catalogue, config, engine, placement, server  # noqa: E402
 
 ENV_KEYS = ("SWARMBOX_TEST_GPU_FREE_MB", "SWARMBOX_TEST_GPU_COMPUTE_CAP", "SWARMBOX_TEST_ARCH", "SWARMBOX_TEST_LLAMA_SERVER",
             "SWARMBOX_TEST_BASALT_BIN", "SWARMBOX_TEST_BASALT_SKIP_VENV", "SWARMBOX_TEST_MODELS_PREFIX", "FAKE_LLAMA_LOG")
@@ -110,6 +111,48 @@ class Basalt(Base):
         self.assertTrue(self.be.remove("gpu"))
         self.assertFalse(os.path.exists(self.be.install_dir()))
         self.assertFalse(self.be.remove("gpu"))
+
+
+class Vision(Base):
+    """models.vision: a .basalt pack with its vision projector (the vision/mmproj section of its header) loads with `vision: dynamic`
+    and the endpoint file says "images"; off, or a pack without a projector, loads for text (Basalt refuses vision without one)."""
+
+    def pack(self, name, sections):
+        catalogue.add_custom(engine.models_dir(), name, {
+            "repo": "u/r", "revision": "a" * 40, "file": "%s.basalt" % name, "size": 1, "sha256": "b" * 64, "layers": 1, "kv_heads": 1,
+            "head_dim": 1, "context": 262144, "trained_context": 262144, "backend": "basalt",
+            "source": "https://huggingface.co/u/r/blob/x/%s.basalt" % name})
+        self.addCleanup(catalogue.MODELS.pop, name, None)
+        head = bytearray(64 << 10)
+        struct.pack_into("<8sIIQ40s", head, 0, b"BASALTMF", 2, len(sections), len(head), b"")
+        for i, sec in enumerate(sections):
+            struct.pack_into("<64sQQ32s16s", head, 64 + 128 * i, sec.encode(), 0, 0, b"", b"")
+        with open(catalogue.path(name, engine.models_dir()), "wb") as f:
+            f.write(head)
+
+    def loads(self, name, **env):
+        cfg = config.load(dict({"SWARMBOX_MODELS_MODEL": name}, **env))
+        pl = placement.plan_for(name, cfg, device="gpu")
+        spec = backends.BASALT.spawn_spec(pl, "basalt", catalogue.path(name, engine.models_dir()), 1234, name)
+        self.addCleanup(spec["cleanup"])
+        with open(spec["argv"][-1]) as f:
+            entry = json.load(f)["models"][0]
+        return entry.get("vision"), server.endpoint(cfg, 17690, server.Backend(cfg, lambda m: None))
+
+    def test_a_pack_with_a_projector_reads_images_unless_vision_is_off(self):
+        self.pack("seeing", ["tokenizer/vocab.json", "dense", "vision/mmproj", "meta"])
+        mode, ep = self.loads("seeing")
+        self.assertEqual((mode, ep["engine"], ep.get("images")), ("dynamic", "Basalt", True))
+        mode, ep = self.loads("seeing", SWARMBOX_MODELS_VISION="off")
+        self.assertEqual((mode, ep.get("images")), (None, None))
+
+    def test_a_pack_without_a_projector_or_a_file_that_is_no_pack_loads_for_text(self):
+        self.pack("blind", ["tokenizer/vocab.json", "dense", "meta"])
+        self.assertEqual(self.loads("blind")[0], None, "Basalt would refuse vision on it")
+        self.assertFalse(backends.BASALT.reads_images(os.path.join(self.tmp, "missing.basalt")))
+        with open(os.path.join(self.tmp, "x.basalt"), "wb") as f:
+            f.write(b"GGUF" + bytes(100))
+        self.assertFalse(backends.BASALT.reads_images(os.path.join(self.tmp, "x.basalt")))
 
 
 class Unload(Base):

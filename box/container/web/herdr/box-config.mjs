@@ -257,6 +257,7 @@ export function readBoxConfigSnapshot(terminals = [], env = process.env) {
     'models.device': envField('SWARMBOX_MODELS_DEVICE', 'auto', env),
     'models.context': envField('SWARMBOX_MODELS_CONTEXT', 'auto', env),
     'models.idle': envField('SWARMBOX_MODELS_IDLE', '600', env),
+    'models.vision': envField('SWARMBOX_MODELS_VISION', 'on', env),
   };
 
   return {

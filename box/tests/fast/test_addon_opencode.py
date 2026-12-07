@@ -234,6 +234,17 @@ class PrepareRenderTest(unittest.TestCase):
         self.assertEqual(self.prepare().returncode, 0)
         self.assertEqual(self.data()["provider"]["local"]["name"], "Local models")
 
+    def test_a_model_that_reads_images_is_given_them(self):
+        os.makedirs(self.run_dir)
+        ep = {"url": "http://127.0.0.1:17690/v1", "model": "m", "context": 32768, "output": 8192}
+        write(os.path.join(self.run_dir, "local-llm.json"), json.dumps(dict(ep, images=True)))
+        self.assertEqual(self.prepare().returncode, 0)
+        m = self.data()["provider"]["local"]["models"]["m"]
+        self.assertEqual((m["attachment"], m["modalities"]), (True, {"input": ["text", "image"], "output": ["text"]}))
+        write(os.path.join(self.run_dir, "local-llm.json"), json.dumps(ep))
+        self.assertEqual(self.prepare().returncode, 0)
+        self.assertNotIn("modalities", self.data()["provider"]["local"]["models"]["m"])
+
     def test_the_file_is_private_with_the_mcp_mirror_too_whatever_the_umask(self):
         # the configuration can hold LOCAL_LLM_KEY: the file that is moved into place (the mirror step writes a second one) is mode 600
         write(self.src, json.dumps({"mcpServers": {"srv": {"command": "x"}}}))

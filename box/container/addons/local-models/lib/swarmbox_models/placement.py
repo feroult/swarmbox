@@ -85,6 +85,21 @@ def headroom(folder=None):
     return params.headroom(folder or engine.models_dir(), plan.DEFAULT_HEADROOM_MB)
 
 
+def reads_images(name, folder=None):
+    """True when the downloaded file of `name` can read images with its engine (a .basalt pack with its vision projector)."""
+    folder = folder or engine.models_dir()
+    try:
+        be = backends.for_model(catalogue.MODELS.get(name))
+    except backends.UnknownBackend:
+        return False
+    return catalogue.downloaded(name, folder) and be.reads_images(catalogue.path(name, folder))
+
+
+def vision(name, cfg, folder=None):
+    """Whether `name` loads with image input: models.vision is on and its file can read images."""
+    return cfg.vision == "on" and reads_images(name, folder)
+
+
 def plan_for(name, cfg, device=None, folder=None, override=None):
     """The plan of `name` on `device` (default: where it runs now). `override` replaces the model's parameters (tune.py). A model tuned
     on this GPU, with the parameters the tuning kept, takes the GPU memory that was measured, not the estimate."""
@@ -100,6 +115,7 @@ def plan_for(name, cfg, device=None, folder=None, override=None):
         # Basalt fills the GPU with experts up to its reserve (the headroom) and keeps the rest in RAM: no llama.cpp estimate applies
         pl.update(engine=be.name, device="gpu", n_cpu_moe=0, ngl=None, mtp=False, fits=True, note="",
                   gpu_mb=max(0, (total or 0) - pl["headroom_mb"]))
+    pl["vision"] = vision(name, cfg, folder)
     tuned = p.get("tuned") or {}
     if (device == "gpu" and override is None and tuned.get("gpu_total_mb") == total and isinstance(tuned.get("gpu_mb"), int)
             and tuned.get("context") == pl["context"]):

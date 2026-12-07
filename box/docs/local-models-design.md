@@ -151,6 +151,7 @@ Host keys, passed as `SWARMBOX_MODELS_*` only when they differ from the default,
 | `models.device` | `auto` | `auto`, `gpu` or `cpu` |
 | `models.context` | `auto` | context window in tokens for every model; `auto` is the largest that fits (plan.py) |
 | `models.idle` | `600` | seconds with no request before the model is unloaded |
+| `models.vision` | `on` | `on` or `off`: image input for a model that can read images |
 
 Settings › Local models applies them in the box instead (`swarmbox-models use`): the box cannot write the host's config, so the
 choice is kept in `models/params.json` ("settings"). It wins over the host keys (`config.effective`), and the service reads it at
