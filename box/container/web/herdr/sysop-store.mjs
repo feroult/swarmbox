@@ -15,7 +15,8 @@ function resolveXdg(xdgVar, fallback, sub) {
 }
 
 const SB_RUN_DIR = process.env.SB_RUN_DIR || process.env.SWARMBOX_TEST_RUN_DIR || '/tmp/swarmbox';
-const SB_STATE_DIR = resolveXdg(process.env.XDG_STATE_HOME, path.join(HOME, '.local', 'state'), 'swarmbox');
+// SB_STATE_DIR first, as the sysop itself (swarmbox_sysop/paths.py state_root): a store reading another folder shows another sysop.
+const SB_STATE_DIR = process.env.SB_STATE_DIR || resolveXdg(process.env.XDG_STATE_HOME, path.join(HOME, '.local', 'state'), 'swarmbox');
 /** The sysop's state folder (notes, automations, system events). */
 export const SYSOP_STATE_DIR = path.join(SB_STATE_DIR, 'sysop');
 
@@ -44,14 +45,14 @@ export function readJsonSafe(filePath) {
   }
 }
 
-function readJsonlSafe(filePath, limit = 40) {
+export function readJsonlSafe(filePath, limit = 40) {
   try {
     const lines = fs.readFileSync(filePath, 'utf8').split('\n').filter(Boolean);
     const slice = lines.slice(-limit);
     const out = [];
     for (const ln of slice) {
       try {
-        const obj = JSON.parse(ln);
+        const obj = JSON.parse(ln.replace(/^\0+/, '')); // a crash can leave NULs before a record (swarmbox_sysop/ipc.py clean_line)
         if (obj && typeof obj === 'object') out.push(obj);
       } catch (_) {}
     }
@@ -695,6 +696,9 @@ export function systemEventRow(ev) {
     level: String(ev.level || ''),
     auto: String(ev.auto || ''),
     why: String(ev.why || ''),
+    // damaged_file: a sysop record found damaged at start, set aside (swarmbox_sysop/ipc.py read_record)
+    file: String(ev.file || ''),
+    kept: String(ev.kept || ''),
   };
 }
 
@@ -743,7 +747,9 @@ export function readSysopSnapshot(terminals) {
       const g = readJsonSafe(path.join(gdir, 'state.json'));
       if (!g || typeof g !== 'object') continue;
       const gSess = normalizeSessionId(g.session);
-      allGoals.push({ id, gdir, g, session: gSess, sortTs: Number(g.started || g.created || 0) });
+      // in the order they were sent (created), never by when they started: a goal that waited in the queue behind a timer run stays
+      // above it, so a turn never moves once drawn
+      allGoals.push({ id, gdir, g, session: gSess, sortTs: Number(g.created || g.started || 0) });
     }
     allGoals.sort((a, b) => a.sortTs - b.sortTs || a.id.localeCompare(b.id));
   }
@@ -1004,6 +1010,44 @@ function rotateAudit(file, maxFile, keep) {
   fs.renameSync(file, `${file}.1`);
 }
 
+const repairedTails = new Set();
+
+/** Cut the NULs a crash left at the end of an append file and end it with a newline (swarmbox_sysop/ipc.py repair_tail). */
+export function repairTail(file) {
+  let fd;
+  try {
+    fd = fs.openSync(file, fs.constants.O_RDWR | fs.constants.O_APPEND | (fs.constants.O_NOFOLLOW || 0));
+  } catch (_) {
+    return false;
+  }
+  try {
+    const size = fs.fstatSync(fd).size;
+    const one = Buffer.alloc(1);
+    if (!size || (fs.readSync(fd, one, 0, 1, size - 1) === 1 && one[0] === 0x0a)) return false;
+    let keep = size;
+    while (keep) {
+      const start = Math.max(0, keep - 65536);
+      const buf = Buffer.alloc(keep - start);
+      fs.readSync(fd, buf, 0, buf.length, start);
+      let end = buf.length;
+      while (end && buf[end - 1] === 0) end -= 1;
+      keep = start + end;
+      if (end) break;
+    }
+    if (keep < size) {
+      if (fs.fstatSync(fd).size !== size) return false; // a writer appended meanwhile
+      fs.ftruncateSync(fd, keep);
+    }
+    // appended (O_APPEND), never written at a place: beside a line another process is writing, it only makes an empty line
+    if (keep && !(fs.readSync(fd, one, 0, 1, keep - 1) === 1 && one[0] === 0x0a)) fs.writeSync(fd, Buffer.from('\n'));
+    return true;
+  } catch (_) {
+    return false;
+  } finally {
+    fs.closeSync(fd);
+  }
+}
+
 /**
  * Append one JSON line to the sysop audit log (<XDG_STATE_HOME>/swarmbox/sysop/events.jsonl) fail-closed, under its lock.
  * Throws an Error when the line cannot be written (e.g. disk full, read-only dir, symlink).
@@ -1028,6 +1072,10 @@ export function requireAudit(event, fields = {}, {
   const dir = path.dirname(file);
   fs.mkdirSync(dir, { recursive: true, mode: 0o700 });
   withFlock(`${file}.lock`, () => {
+    if (!repairedTails.has(file)) {
+      repairedTails.add(file);
+      repairTail(file);
+    }
     try {
       rotateAudit(file, maxFile, AUDIT_KEEP);
     } catch (_) {} // a rotation that fails is tried at the next line; the line itself still goes in (as audit.py)

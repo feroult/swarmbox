@@ -24,7 +24,7 @@ import subprocess
 import threading
 import time
 
-from . import brain_adapter, busclient, tabsclient, usermsgs
+from . import brain_adapter, busclient, ipc, tabsclient, usermsgs
 from .agents import pick, registry
 
 TOPIC = "tab.events"
@@ -105,6 +105,9 @@ def append_system_event(path, kind, clock=time.time, **fields):
         lock = os.open(path + ".lock", os.O_WRONLY | os.O_CREAT | os.O_NOFOLLOW | os.O_CLOEXEC, 0o600)
         try:
             fcntl.flock(lock, fcntl.LOCK_EX)
+            if path not in ipc._repaired:              # under the lock: no other writer appends while a torn tail is cut
+                ipc._repaired.add(path)
+                ipc.repair_tail(path)
             fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_APPEND | os.O_NOFOLLOW | os.O_CLOEXEC, 0o600)
             try:
                 os.write(fd, line)
