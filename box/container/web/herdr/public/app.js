@@ -487,6 +487,8 @@ const composerSend = composerSender({
 // to that session.
 async function sendGoal(text, opts = {}) {
   if (text === undefined) {
+    // the Sysop can't take a goal (down, not installed): the text stays in the composer, which says why (G30)
+    if (state.sysopPanel && !state.sysopPanel.canSend) return false;
     if (composerSend.pending || !goalInputEl.value.trim()) return false;
     setSysopView('chat');
     showSysopReplyOnMobile();

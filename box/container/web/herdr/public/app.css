@@ -6235,10 +6235,10 @@ a.spop-link-btn { text-decoration: none; }
     color: var(--text);
   }
 }
-.app[data-sysop-up="0"] .sysop-composer {
-  opacity: 0.34;
-  pointer-events: none;
-  filter: saturate(0.4);
+/* The Sysop down (G30): the text box keeps taking words for when it is back, and the focus stays in it; only its actions, disabled,
+   are dim */
+.app[data-sysop-up="0"] .sysop-composer .goal-actions {
+  opacity: 0.5;
   transition: opacity var(--dur) var(--ease);
 }
 .spop-rec-meta {
@@ -7012,6 +7012,21 @@ a.spop-link-btn { text-decoration: none; }
 .feed-stopped-ico svg { width: 12px; height: 12px; }
 .feed-stopped-text { flex: 1 1 calc(100% - 20px); min-width: 0; word-break: break-word; }
 .feed-stopped .stuck-ask { margin-left: 20px; }
+
+/* The Sysop down with a conversation (G30): one status line after the turns, its mark --warn (--error for a crash loop), the words
+   at the mark's text edge as the stopped-agents line has them */
+.sysop-down-note { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; font-size: var(--fs-sm); line-height: 1.4;
+  color: var(--text-muted); }
+.sysop-down-title { display: flex; align-items: center; gap: 8px; color: var(--text); font-weight: 600; }
+.sysop-down-mark { width: 7px; height: 7px; border-radius: 50%; flex: 0 0 auto; background: var(--warn); }
+.sysop-down-note[data-panel="crashloop"] .sysop-down-mark { background: var(--error); }
+.sysop-down-body { margin: 0 0 0 15px; }
+.sysop-down-body code { font-family: var(--mono); color: var(--text); }
+.sysop-down-note .sysop-offline-cta { margin: 4px 0 0 15px; padding: 4px 12px; font-size: var(--fs-sm); }
+/* a turn that had not ended when the Sysop went down: a hollow --warn mark, never Done */
+.turn-foot[data-state="cut"] .turn-foot-mark { background-color: transparent; box-shadow: inset 0 0 0 1px var(--warn); opacity: 1; }
+.sysop-mark[data-state="down"],
+.sysop-sess-dot[data-state="down"] { background: var(--warn); opacity: 1; animation: none; }
 
 /* A goal triggered by a Web Studio UI action: a compact command card with optional expandable prompt */
 .turn-ui-cmd { display: flex; gap: 8px; align-items: flex-start; padding: 8px 12px; border-radius: var(--r-lg); background: color-mix(in srgb, var(--accent) 8%, transparent);
