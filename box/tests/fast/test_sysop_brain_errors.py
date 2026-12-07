@@ -1,7 +1,7 @@
 """A failure of the brain is worded in the box language (G64): brain.error_fields gives it a code and fields (quota with the time it
 comes back, parsed from the CLI's "limit reached|<epoch>"), the store passes them on (and reads them from the sentence of a goal written
-before), and the chat says one sentence, with the raw text behind the steps; failed runs of one schedule with one cause fold into one line
-that ends with the breaker's pause.
+before), and the chat says one sentence, with the raw text behind the steps; failed runs of one schedule with one cause are its row's line, the
+reason said once and short, ending with the breaker's pause (G79), their sentences in the opened list.
 
 Real programs: brain.py; sysop-store.mjs over a state folder; the panel's modules under Node, over test_sysop_labels.py's fake document.
 Run with: python3 -W error tests/fast/test_sysop_brain_errors.py
@@ -47,7 +47,7 @@ class StoreAndChat(unittest.TestCase):
                          [("brain_quota", until * 1000, None, "the brain"), ("brain_overloaded", None, None, "the brain"),
                           ("brain_exit", None, 3, "the brain")])
 
-    def test_three_quota_failures_of_a_schedule_are_one_line_with_the_pause_in_en_and_pt_and_no_epoch_is_visible(self):
+    def test_three_quota_failures_of_a_schedule_are_its_rows_line_with_the_pause_in_en_and_pt_and_no_epoch_is_visible(self):
         got = run_node(self, RUNS + r"""
 const until = now + 2 * 3600000;
 const raw = 'the brain exited with status 1: Claude AI usage limit reached|' + Math.floor(until / 1000);
@@ -72,16 +72,17 @@ console.log(JSON.stringify(out));
 """)
         en, pt = got["en-US"], got["pt-BR"]
         self.assertEqual((en["gids"], pt["gids"]), (["e1", "u0"], ["p1", "u0"]))
-        self.assertEqual((en["lines"][0], pt["lines"][0]), ("TEST LOOP·runs 1–3 failed·timers paused▸", "TEST LOOP·execuções 1–3 falharam·timers pausados▸"))
-        self.assertRegex(en["visible"], r"The Sysop's brain is out of quota until [^,]*\d\d:\d\d[^,]*, so the timers are paused\.")
-        self.assertRegex(pt["visible"], r"O cérebro do Sysop está sem cota até [^,]*\d\d:\d\d, então os timers estão pausados\.")
+        # the row's own line says it, the reason once and short, with the breaker's pause (G79)
+        self.assertRegex(en["lines"][0], r"^TEST LOOP·runs 1–3·failed: out of quota until [^·]*\d\d:\d\d[^·]*·timers paused·last [^·]+▸$")
+        self.assertRegex(pt["lines"][0], r"^TEST LOOP·execuções 1–3·falhou: sem cota até [^·]*\d\d:\d\d·timers pausados·última [^·]+▸$")
         self.assertEqual((en["visible"].count("out of quota"), pt["visible"].count("sem cota")), (1, 1))     # said once, not per run
-        self.assertIn("The Sysop's brain is overloaded right now.", en["visible"])
-        self.assertIn("O cérebro do Sysop está sobrecarregado agora.", pt["visible"])
+        self.assertIn("The Sysop is overloaded right now.", en["visible"])
+        self.assertIn("O Sysop está sobrecarregado agora.", pt["visible"])
+        self.assertRegex(en["opened"], r"The Sysop is out of quota until [^,]*\d\d:\d\d[^,]*, so the timers are paused\.")
+        self.assertRegex(pt["opened"], r"O Sysop está sem cota até [^,]*\d\d:\d\d, então os timers estão pausados\.")
         for g in (en, pt):
             self.assertNotRegex(g["visible"], r"\d{9}|exited with|usage limit")
             self.assertIn("usage limit reached|", g["opened"])          # the raw text is one tap away
-
 
 if __name__ == "__main__":
     unittest.main()
