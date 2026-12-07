@@ -6707,7 +6707,8 @@ a.spop-link-btn { text-decoration: none; }
 .run-sum { color: var(--text-muted); }
 .run-list li { display: flex; gap: 8px; min-width: 0; }
 .run-list li .run-sum { min-width: 0; }
-.run-host:empty { display: none; }
+/* the approval card's place in a running run: no box of its own, so the hidden card adds no gap and the row keeps its height */
+.run-host { display: contents; }
 /* A schedule's row is one line at any width: the name gives way first (an ellipsis), a narrow panel leaves out the times (the open row
    lists them), and the numbers are tabular so a range does not shift as it grows. On a phone the row is a 40 px target. */
 .run-line { font-variant-numeric: tabular-nums; }

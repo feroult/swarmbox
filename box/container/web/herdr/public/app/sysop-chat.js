@@ -914,10 +914,12 @@ export function renderRunRow(row) {
     list.appendChild(li);
   }
   if (shown.length) detail.appendChild(list);
-  if (live && live.prompt) {
+  // what the schedule asks, under its runs: the same text while a run goes and after (the last run's words)
+  const asked = (live || row.runs[row.runs.length - 1]).prompt;
+  if (asked) {
     const prompt = document.createElement('div');
     prompt.className = 'run-prompt';
-    prompt.textContent = live.prompt;
+    prompt.textContent = asked;
     detail.appendChild(prompt);
   }
   el.append(...runDisclosure(key, first.source, words, '', detail, t(live ? 'sysop.run_details' : 'sysop.runs_details')));
