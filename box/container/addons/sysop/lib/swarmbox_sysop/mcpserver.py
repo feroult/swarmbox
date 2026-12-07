@@ -290,7 +290,7 @@ class Server:
                           "target": ("string", "live tab id/name OR pending worktree id/branch/path; default: active tab"),
                           "clean": ("boolean", "for merge: true to also close the tab and remove the worktree and branch after merging")}),
             "say": (self.t_say, "Send a brief progress update to the user in their language during multi-step tasks (free, does not count as a step). Call before waiting or after key milestones (e.g. checking agents, merging a worktree, running tests, or hitting an error) so the user can follow along.", {"text": ("string!", "the progress note")}),
-            "done": (self.t_done, "Finish the goal and send the final reply to the user (under 1200 characters, in the user's language; concise bullets allowed for multi-tab status).", {"summary": ("string!", "final reply to the user")}),
+            "done": (self.t_done, "Finish the goal and send the final reply to the user (under 1200 characters, in the user's language; concise bullets allowed for multi-tab status). The last call of the turn: write nothing after it.", {"summary": ("string!", "final reply to the user")}),
             "schedule": (self.t_schedule, "Run a goal of yours later, kept by the host across goals and restarts (like a cron job of the sysop). action create: "
                                           "prompt plus exactly one of cron (five fields, local time: '*/10 * * * *'), every ('10m', '2h', at least 1m) or at "
                                           "('14:10', '2026-11-27 14:10', 'in 20m', once); expires (default 7d, at most 30d), max_runs (0: no limit). "
@@ -777,15 +777,14 @@ class Server:
 
     def t_done(self, args):
         summary = self.arg(args, "summary", "string", True)[:MAX_RESULT]
-        if len(summary) > DONE_MAX and not self.finished and not self.done_refused:
+        if len(summary) > DONE_MAX and not self.done_refused:
             self.done_refused = True       # once: the brain summarizes again (a cut sentence is worse), and the next one is taken as it is
             raise ToolError("the summary has %d characters, at most %d: call done again with a shorter, concise reply (no raw command output)" % (len(summary), DONE_MAX))
         summary = summary[:DONE_MAX] if len(summary) > DONE_MAX else summary
-        if not self.finished:
-            self.finished = True
-            ipc.write_json(os.path.join(self.ctx.goal_dir, "done.json"), {"t": self.clock(), "summary": summary})
-            self.emit("done", summary=summary)
-        return "ok, the goal is finished: stop now, call no more tools"
+        self.finished = True
+        ipc.write_json(os.path.join(self.ctx.goal_dir, "done.json"), {"t": self.clock(), "summary": summary})
+        self.emit("done", summary=summary)
+        return "finished: write nothing more, call no more tools"
 
     # ---- automations, notify, ask, note (docs/sysop-automations-design.md)
     def automated(self):
@@ -1037,8 +1036,8 @@ class Server:
                 raise ToolError("error: bad arguments: an object is expected")
             if self.stopped():
                 raise ToolError("error: the goal was stopped")
-            if self.finished and not free:
-                raise ToolError("error: the goal is finished (done was called): no more actions")
+            if self.finished:       # `done` is final: no action, no `say`, no second `done` (the first reply stays)
+                raise ToolError("error: the goal is finished (done was called): write nothing more")
             if not free:
                 try:
                     self.policy.budget.charge()
