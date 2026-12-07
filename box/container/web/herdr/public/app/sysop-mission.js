@@ -78,12 +78,11 @@ export function brainClass(a) {
   return /not logged in/.test(a.why || '') ? 'login' : 'quota';
 }
 
-// pausedWord(a) -> why a paused automation is paused, and by whom: "paused by you", "paused · brain out of quota until 14:00" (G65)
+// pausedWord(a) -> why a paused automation is paused, and by whom: "paused by you", "paused · brain out of quota" (G65; until when is
+// said once, by the brain line at the top of Now)
 export function pausedWord(a) {
   const cls = brainClass(a);
-  if (cls) {
-    return cls === 'quota' && a.paused_until ? t('sysop.now_paused_brain_quota_until', { time: fmtClock(a.paused_until) }) : t(`sysop.now_paused_brain_${cls}`);
-  }
+  if (cls) return t(`sysop.now_paused_brain_${cls}`);
   return ['user', 'sysop', 'phone'].includes(a.paused_by) ? t(`sysop.now_paused_${a.paused_by}`) : t('sysop.now_paused');
 }
 
@@ -92,6 +91,11 @@ export function pausedWord(a) {
 function breakerRun(a, r) {
   const m = /^brain_(?:paused_)?(quota|login)$/.exec(String((r && r.error_code) || ''));
   return m && a.state === 'active' && a.brain_back && (r.t || 0) <= a.brain_back ? m[1] : '';
+}
+// heldRun(a, r) -> the same while the breaker still holds it: the brain line at the top says the whole sentence, the run only its cause
+function heldRun(a, r) {
+  const m = /^brain_(?:paused_)?(quota|login)$/.exec(String((r && r.error_code) || ''));
+  return m && brainClass(a) ? m[1] : '';
 }
 
 // runWord(r) -> what a run found, in a few words: its summary, else how it ended
@@ -290,7 +294,8 @@ function autoMeta(a, events) {
     }
     const word = document.createElement('span');
     word.className = 'sysop-now-found';
-    word.textContent = old ? t(`sysop.now_run_breaker_${old}`, { time: fmtClock(a.brain_back) }) : runWord(last);
+    const held = heldRun(a, last);
+    word.textContent = old ? t(`sysop.now_run_breaker_${old}`, { time: fmtClock(a.brain_back) }) : held ? t(`sysop.now_brain_${held}`) : runWord(last);
     lastEl.append(word);
     lastEl.title = word.textContent;
   } else {

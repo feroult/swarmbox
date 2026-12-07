@@ -277,7 +277,6 @@ export default {
     now_paused_sysop: 'paused by the Sysop',
     now_paused_phone: 'paused from the phone',
     now_paused_brain_quota: 'paused · brain out of quota',
-    now_paused_brain_quota_until: 'paused · brain out of quota until {time}',
     now_paused_brain_login: 'paused · brain not logged in',
     // the last run of a schedule the brain breaker paused, once it resumed: not news any more
     now_run_breaker_quota: 'paused while the brain was out of quota · resumed {time}',
@@ -813,7 +812,6 @@ export default {
     now_paused_sysop: 'pausado pelo Sysop',
     now_paused_phone: 'pausado pelo celular',
     now_paused_brain_quota: 'pausado · cérebro sem cota',
-    now_paused_brain_quota_until: 'pausado · cérebro sem cota até {time}',
     now_paused_brain_login: 'pausado · cérebro sem login',
     now_run_breaker_quota: 'pausado enquanto o cérebro estava sem cota · retomado às {time}',
     now_run_breaker_login: 'pausado enquanto o cérebro estava sem login · retomado às {time}',
