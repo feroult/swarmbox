@@ -87,12 +87,11 @@ fs.appendFileSync(path.join(state, 'system_events.jsonl'), JSON.stringify(
   { kind: 'autocontext', phase: 'session', key: KEY3, repo: 'old', commit: 'e'.repeat(12), ts: nowSec - 30, tab: 't1', top }) + '\n');
 assert.equal(readContextState(state, live, { settings: { autocontext: true } }).repos.find((r) => r.key === KEY3).top, top);
 
-// the session event reaches the feed with what it started with
+// the session event reaches the tab's card with what it started with (the chat draws no session record: system_events skips it)
 fs.mkdirSync(path.join(process.env.SB_RUN_DIR, 'sysop'), { recursive: true });
 fs.writeFileSync(path.join(process.env.SB_RUN_DIR, 'sysop', 'status.json'), JSON.stringify({ pid: process.pid, settings: { autocontext: true } }));
 const snap = readSysopSnapshot(live);
-const sev = snap.system_events.find((e) => e.phase === 'session');
-assert.deepEqual([sev.tab, sev.context], ['t1', true]);
+assert.ok(!snap.system_events.some((e) => e.phase === 'session'));
 assert.equal(snap.context.sessions.t1.repo, 'calc');
 // the Events tab: what the sysop did by itself (no session records), not cut by New conversation
 assert.ok(snap.events.length > 0 && snap.events.every((e) => e.phase !== 'session'));

@@ -41,7 +41,7 @@ creates one), the CLI and the Web Studio (you pause, resume or cancel one), the 
 
 `history` holds the outcome of the last 50 runs (each summary cut to 200 characters), written by the service when a run's goal ends. What a
 run found is read there, not only in the chat: the `list` action of the tools and `swarmbox-sysop automations` add `last: run 4 quiet: ...`
-under each automation, and the Web Studio's automations carry the last one as `last_run`.
+under each automation, and the Web Studio's automations carry the last 30 as `history` (the last one is how it last went).
 
 ### 2.2 The tools
 
