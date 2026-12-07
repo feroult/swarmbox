@@ -382,7 +382,8 @@ export function foldRunChains(items, same = new Set()) {
 
 // The goals the chat is given: the last CHAT_ROWS rows of it, as the chat folds them (sysop-chat.js foldRuns), at most CHAT_GOALS goals.
 // Between two turns of the user each schedule's runs that ended done (or go) are one row, so a loop that runs every minute does not push
-// the user's own turns out of the window, and its row keeps the range of its runs; a run that failed or was stopped is a row of its own.
+// the user's own turns out of the window, and its row keeps the range of its runs; a run that failed or was stopped is a row of its own,
+// and the schedule's runs before it are another row (sysop-chat.js foldRuns: it ends its schedule's row segment).
 const CHAT_ROWS = 15;
 const CHAT_GOALS = 60;
 export function chatWindow(items) {
@@ -394,7 +395,7 @@ export function chatWindow(items) {
     const timer = (g.source === 'schedule' || g.source === 'trigger') && g.automation;
     let row = 1;
     if (!timer) seen = new Set();
-    else if (g.state === 'failed' || g.state === 'stopped') row = 1;
+    else if (g.state === 'failed' || g.state === 'stopped') seen.delete(String(g.automation));   // it ends its schedule's row segment
     else if (seen.has(String(g.automation))) row = 0;
     else seen.add(String(g.automation));
     if (rows + row > CHAT_ROWS) break;

@@ -534,17 +534,79 @@ console.log(JSON.stringify(out));
         self.assertEqual({t["id"]: (t.get("about"), t.get("asked")) for t in got},
                          {"g1": ("Checks beta every 2 min", "keep an eye on beta"), "g2": ("", ""), "g3": (None, None)})
 
-    def test_a_failed_run_has_its_own_turn_under_its_schedules_row_and_the_row_goes_on(self):
+    def test_a_run_that_notified_is_a_bell_sub_line_of_its_schedules_row_counted_once(self):
+        got = run_node(self, RUNS + r"""
+const notify = { fn: 'notify', ok: true, outcome: 'ok', ts: now, act: { fn: 'notify', args: { text: 'Tab beta changed: build red.' } } };
+const turns = [1, 2, 3, 4, 5].map((n) => run(n, n === 4 ? { actions: [notify] } : {}));
+chat.renderSysopFeed({ up: true, bus: 'connected', settings: {}, turns });
+console.log(JSON.stringify({ gids: feed.children.filter((e) => e.dataset.gid).map((e) => e.dataset.gid), line: lines()[0],
+  subs: feed.querySelectorAll('.run-sub').map((e) => [e.querySelectorAll('.run-sub-bell').length, e.querySelector('.run-sub-text').textContent]) }));
+""")
+        self.assertEqual(got["gids"], ["r1"])
+        self.assertRegex(got["line"], r"^TEST LOOP·runs 1–5·1 change, [^·]+·last [^·]+▸$")
+        self.assertEqual(got["subs"], [[1, "Tab beta changed: build red."]])
+
+    def test_a_failed_run_ends_its_schedules_row_and_the_next_runs_make_a_row_under_it(self):
         got = run_node(self, RUNS + r"""
 const failed = { fn: 'run', act: { fn: 'run', args: {} }, ok: false, outcome: 'failed', summary: 'error: no such tab', ts: now };
-const turns = [run(1, { quiet: false, reply: 'pulse ok' }), run(2, { quiet: false, reply: 'pulse ok', same_as_prev: true, actions: [failed] }),
-  run(3, { state: 'failed', quiet: false, reply: 'The brain stopped.' }), run(4)];
+const turns = [run(1), run(2), run(3, { actions: [failed] }), run(4), run(5, { state: 'failed', quiet: false, reply: 'The brain stopped.' }), run(6)];
 chat.renderSysopFeed({ up: true, bus: 'connected', settings: {}, turns });
 const rows = feed.children.filter((e) => e.dataset.gid);
-console.log(JSON.stringify({ gids: rows.map((e) => e.dataset.gid), runs: rows[0].dataset.gids, groups: feed.querySelectorAll('.run-group').length }));
+console.log(JSON.stringify({ items: rows.map((e) => e.dataset.gids || e.dataset.gid), lines: lines() }));
 """)
-        self.assertEqual(got["gids"], ["r1", "r2", "r3"])                         # a failed step, a failed run: turns of their own
-        self.assertEqual((got["runs"], got["groups"]), ("r1 r4", 1))              # the run after them goes on in the row above
+        self.assertEqual(got["items"], ["r1 r2", "r3", "r4", "r5", "r6"])        # a failed step, a failed run: each ends the row above it
+        self.assertIn("TEST LOOP·runs 1–2·", got["lines"][0])
+
+    def test_any_sequence_of_runs_draws_each_run_once_in_time_order_and_a_row_names_only_its_own_runs(self):
+        got = run_node(self, RUNS + r"""
+let seed = 7;
+const rnd = (k) => { seed = (seed * 1103515245 + 12345) % 2147483648; return seed % k; };
+const failed = { fn: 'run', act: { fn: 'run', args: {} }, ok: false, outcome: 'failed', summary: 'no', ts: now };
+const notify = { fn: 'notify', ok: true, outcome: 'ok', ts: now, act: { fn: 'notify', args: { text: 'news' } } };
+const ask = { fn: 'ask', ok: true, outcome: 'ok', ts: now, act: { fn: 'ask', args: { text: 'which?' } } };
+const kinds = [{}, {}, {}, { quiet: false, reply: 'pulse ok', same_as_prev: true }, { quiet: false, reply: 'news' }, { actions: [notify] },
+  { actions: [failed] }, { actions: [ask] }, { state: 'failed', quiet: false }, { state: 'stopped' }, 'user'];
+const bad = [];
+for (let s = 0; s < 200; s++) {
+  const nums = { a1: 0, a2: 0 };
+  const turns = [];
+  const len = 3 + rnd(25);
+  for (let i = 0; i < len; i++) {
+    const k = kinds[rnd(kinds.length)];
+    const started = now - (len - i) * 60000;
+    if (k === 'user') { turns.push({ id: 'u' + i, source: 'web', prompt: 'q', state: 'done', running: false, started, ended: started, actions: [], notes: [], reply: 'a' }); continue; }
+    const auto = rnd(2) ? 'a1' : 'a2';
+    const n = (nums[auto] += 1 + (rnd(8) === 0 ? 1 : 0));    // now and then a run is missing (lost to a crash)
+    turns.push(run(n, { id: auto + '-' + n, automation: auto, automation_name: auto.toUpperCase(), started, ...k }));
+  }
+  if (rnd(3) === 0) { const last = turns[turns.length - 1]; if (last.automation) Object.assign(last, { state: 'running', running: true, ended: 0 }); }
+  chat.renderSysopFeed({ up: true, bus: 'connected', settings: {}, turns });
+  const drawn = [];
+  for (const el of feed.children.filter((e) => e.dataset.gid)) {
+    const ids = (el.dataset.gids || el.dataset.gid).split(' ');
+    drawn.push(...ids);
+    const line = el.querySelector('.run-line');
+    if (!el.dataset.gids || !line) continue;
+    // the numbers the row's line names, against the runs it holds
+    const m = /·runs? ([\d–, ]+)·/.exec(line.textContent);
+    const named = new Set();
+    for (const part of (m ? m[1] : '').split(', ')) {
+      const [x, y] = part.split('–').map(Number);
+      for (let v = x; v <= (y || x); v++) named.add(v);
+    }
+    const held = ids.map((id) => Number(id.split('-')[1]));
+    if (named.size !== held.length || held.some((v) => !named.has(v))) bad.push([s, 'range', line.textContent, ids.join(' ')]);
+  }
+  const want = turns.map((x) => x.id);
+  if (new Set(drawn).size !== drawn.length || drawn.length !== want.length) bad.push([s, 'count', drawn.join(' '), want.join(' ')]);
+  for (const auto of ['a1', 'a2']) {
+    const of = (ids) => ids.filter((id) => id.startsWith(auto + '-') || id.startsWith('u'));
+    if (of(drawn).join(' ') !== of(want).join(' ')) bad.push([s, 'order', of(drawn).join(' '), of(want).join(' ')]);
+  }
+}
+console.log(JSON.stringify({ bad: bad.slice(0, 3) }));
+""")
+        self.assertEqual(got["bad"], [])
 
     def test_the_store_gives_the_chat_its_last_15_rows_so_a_loop_never_pushes_the_users_turns_out(self):
         # 6 questions, each followed by 5 runs of two schedules: 6 stretches of 3 rows (the question, a row per schedule) in 11 goals
