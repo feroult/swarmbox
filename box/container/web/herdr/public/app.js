@@ -317,6 +317,10 @@ function connectEvents() {
     if (state.eventsWs !== ws) return;
     state.eventsConnected = true;
     syncConnPill();
+    // a goal kept for want of a connection is sent once by itself now that there is one (G62)
+    if (!state.sysopPanel || state.sysopPanel.canSend) {
+      composerSend.online().then((sent) => { if (sent) { syncSendReady(); autosizeGoalInput(); } });
+    }
     if (document.visibilityState === 'visible') {
       const payload = { type: 'presence', state: 'foreground' };
       if (state.activeId) payload.agent_id = state.activeId;

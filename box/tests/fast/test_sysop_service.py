@@ -901,14 +901,18 @@ class Automations(Base):
         self.start()
 
         def make(d):
-            x = self.A.new_schedule(d, time.time(), "look at the tabs", every="10m")
-            x["next"] = time.time() - 1
+            x = self.A.new_schedule(d, time.time(), "look at the tabs", every="10m", about="Checks the tabs")
+            x["next"], x["about_lang"] = time.time() - 1, "en-US"
             return x
-        self.add(make)
+        x = self.add(make)
         self.assertTrue(_wait_for(lambda: self.auto_goals("schedule") and self.auto_goals("schedule")[0]["state"] in TERMINAL, 10))
         with open(self.logf) as f:
             first = json.load(f)
         self.assertIn(line, first["stdin"])
+        # G62: the run asks for its English `about` again in the box language, and its MCP server knows that language
+        g = self.auto_goals("schedule")[0]
+        self.assertIn("schedule action=reword id=%s" % x["id"], g["text"])
+        self.assertEqual(ipc.read_json(os.path.join(self.e.paths.goal_dir(g["id"]), "context.json"))["lang"], "pt-BR")
         self.svc.runtime.proc.terminate()
         os.unlink(self.logf)
         self.assertEqual(self.wait_state(self.goal("how is it going?", "web"))["state"], "done")

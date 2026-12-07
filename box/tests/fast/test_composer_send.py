@@ -32,7 +32,7 @@ let release = null;
 const post = async (goal) => {
   posts.push(goal);
   const a = answers.shift();
-  if (a === 'reject') return { ok: false, reason: 'No connection' };
+  if (a === 'reject') return { ok: false, offline: true, reason: 'No connection' };
   if (a === 'hold') { await new Promise((r) => { release = r; }); return { ok: true }; }
   if (a >= 200 && a < 300) return { ok: true };
   return { ok: false, reason: `The box answered ${a}` };
@@ -100,6 +100,42 @@ console.log(JSON.stringify({ during, after: { pending: c.pending, btn: btn.disab
 """)
         self.assertEqual(got["during"], {"pending": True, "btn": True, "second": False})
         self.assertEqual(got["after"], {"pending": False, "btn": False, "value": "and more", "posts": ["first"]})
+
+    def test_a_text_kept_offline_is_sent_by_itself_when_the_connection_is_back(self):
+        got = run_node(self, r"""
+input.value = 'check the tabs';
+answers.push('reject', 200);
+await c.send();
+const sent = await c.online();
+console.log(JSON.stringify({ sent, ...view() }));
+""")
+        self.assertEqual((got["sent"], got["value"], got["hidden"], got["posts"]), (True, "", True, ["check the tabs"] * 2))
+
+    def test_the_automatic_resend_happens_once_and_a_second_failure_waits_for_retry(self):
+        got = run_node(self, r"""
+input.value = 'check the tabs';
+answers.push('reject', 'reject');
+await c.send();
+await c.online();
+const again = await c.online();
+console.log(JSON.stringify({ again, ...view() }));
+""")
+        self.assertEqual((got["again"], got["hidden"], got["text"], len(got["posts"])), (False, False, "Not sent · No connection", 2))
+
+    def test_the_connection_back_sends_nothing_after_a_non_network_failure_or_an_edit(self):
+        got = run_node(self, r"""
+input.value = 'a';
+answers.push(503);
+await c.send();
+const after503 = await c.online();
+input.value = 'b';
+answers.push('reject');
+await c.send();
+input.value = 'b edited';
+const afterEdit = await c.online();
+console.log(JSON.stringify({ after503, afterEdit, posts }));
+""")
+        self.assertEqual(got, {"after503": False, "afterEdit": False, "posts": ["a", "b"]})
 
 
 # the page's state module with only the Sysop's dot drawn

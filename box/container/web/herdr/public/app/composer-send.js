@@ -2,12 +2,15 @@
 //   - the text is cleared after a 2xx, never before; words typed while the request was out stay (only the sent part goes);
 //   - a failure keeps the text, puts the cursor at its end and shows the inline line "Not sent · <reason>" with Retry, until a send
 //     works or the user changes the text;
-//   - one request at a time: the send buttons are disabled while it is out, and a second press does nothing.
-// post(goal) answers { ok, reason } (reason: the words of the failure, in the page language). The elements are plain objects in the
+//   - one request at a time: the send buttons are disabled while it is out, and a second press does nothing;
+//   - a failure for want of a connection is sent again once by itself when the connection is back (online(), G62), if the text is
+//     still the one that failed: the line never keeps saying "No connection" once there is one.
+// post(goal) answers { ok, reason, offline } (reason: the words of the failure, in the page language). The elements are plain objects in the
 // tests: input { value, disabled, setSelectionRange }, line { hidden }, lineText { textContent }, buttons [{ disabled }].
 export function composerSender({ input, line, lineText, buttons = () => [], post, head = () => 'Not sent' }) {
   let pending = false;
   let unsent = null;
+  let offline = false; // the kept failure was for want of a connection, and it has not been sent again by itself yet
 
   function setPending(on) {
     pending = on;
@@ -17,11 +20,12 @@ export function composerSender({ input, line, lineText, buttons = () => [], post
 
   function hide() {
     unsent = null;
+    offline = false;
     if (line) line.hidden = true;
     if (lineText) lineText.textContent = '';
   }
 
-  async function send() {
+  async function send(auto = false) {
     if (pending) return false;
     const raw = input.value;
     const goal = raw.trim();
@@ -43,6 +47,8 @@ export function composerSender({ input, line, lineText, buttons = () => [], post
       return true;
     }
     unsent = input.value;
+    // an automatic resend that failed again does not loop: the next one waits for the user's Retry
+    offline = Boolean(r && r.offline) && !auto;
     if (lineText) lineText.textContent = r && r.reason ? `${head()} · ${r.reason}` : head();
     if (line) line.hidden = false;
     const end = input.value.length;
@@ -57,9 +63,17 @@ export function composerSender({ input, line, lineText, buttons = () => [], post
     if (unsent !== null && input.value !== unsent) hide();
   }
 
+  // the connection is back: a text kept for want of one goes once by itself
+  function online() {
+    if (!offline || pending || unsent === null || input.value !== unsent) return Promise.resolve(false);
+    offline = false;
+    return send(true);
+  }
+
   return {
-    send,
-    retry: send,
+    send: () => send(),
+    retry: () => send(),
+    online,
     edited,
     get pending() { return pending; },
     get unsent() { return unsent; },

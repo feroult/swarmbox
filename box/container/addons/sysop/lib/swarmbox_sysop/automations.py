@@ -418,6 +418,23 @@ def _add(d, now, x, expires, max_runs, goal, source):
     return x
 
 
+def reword(d, aid, about, lang, name=None):
+    """The brain writes an automation's `about` (and its name, when given) again in the box language `lang` (G62: after a switch of the
+    box language, the next run of the automation re-words what the user reads; the page never translates it). Returns the automation."""
+    x = find(d, aid)
+    if x.get("state") == "ended":
+        raise AutomationError("%s has ended (%s)" % (aid, x.get("why", "")), "ended", name=x.get("name") or "")
+    s = clean_about(about)
+    if not s:
+        raise AutomationError("about is required: one line for the user, in the box language, saying what it does", "about_needed")
+    x["about"] = s
+    if clean_name(name):
+        x["name"] = clean_name(name)
+    if lang:
+        x["about_lang"] = lang
+    return x
+
+
 def by_code(who):
     """Who changed an automation, as a code the Studio and the app word: user, sysop or phone."""
     w = str(who or "").lower()
@@ -685,14 +702,23 @@ class TriggerWatch:
         self.seen.pop(aid, None)
 
 
-def frame(x, reason, now):
-    """The text of the goal an automation starts."""
+def frame(x, reason, now, lang=None):
+    """The text of the goal an automation starts. With the box language `lang` (language.resolve), an automation whose `about` was written
+    in another one (or before the language was kept with it) asks the brain to word it again first (reword())."""
     hist = x.get("history") or []
     prev = (", previous: " + outcome(hist[-1]).replace("[", "(").replace("]", ")")) if hist else ""     # the reference point of "nothing new"
     head = "[automation %s (%s, run %d%s, until %s%s)%s]" % (
         x["id"], how(x), x.get("runs", 0) + 1, " of %d" % x["max_runs"] if x.get("max_runs") else "",
         stamp(x.get("expires")), prev, (": " + reason) if reason else "")
-    return head + "\n" + x["prompt"]
+    out = head + "\n" + x["prompt"]
+    if lang and x.get("about") and x.get("about_lang") != lang:
+        from .language import LOCALES
+        out += ("\n[the line the user reads for this %s was written %s: \"%s\" (name: \"%s\"). First call %s action=reword "
+                "id=%s with about (and name) in %s, same meaning, even if they already read in %s, then do the goal; this is not news and "
+                "does not make the run loud.]" % (x.get("kind", "schedule"), "before the box language was kept" if not x.get("about_lang") else
+                                    "in " + LOCALES.get(x["about_lang"], x["about_lang"]), x["about"], name_of(x),
+                                    x.get("kind", "schedule"), x["id"], LOCALES.get(lang, lang), LOCALES.get(lang, lang)))
+    return out
 
 
 # why_code(why) -> the reason an automation ended, paused or was skipped, as a code the Studio and the app word in their own language

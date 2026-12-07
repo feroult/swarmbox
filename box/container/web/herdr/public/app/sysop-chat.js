@@ -912,7 +912,8 @@ export function foldRuns(turns) {
 
 // a run's line (a disclosure button: click, Enter, Space, tap) and the detail it opens: glyph · words · live step
 // `oneLine`: a schedule's row, which never wraps; its chevron stands after the words, so a word that gives way never hides it
-function runDisclosure(key, source, words, step, detail, label, oneLine = false) {
+// also: elements outside the detail that open and close with it (a run's Done line, which comes after its reply: G62)
+function runDisclosure(key, source, words, step, detail, label, oneLine = false, also = []) {
   const open = openRuns.has(key);
   const id = `run-${String(key).replace(/[^\w-]/g, '')}`;
   const btn = document.createElement('button');
@@ -979,9 +980,11 @@ function runDisclosure(key, source, words, step, detail, label, oneLine = false)
   detail.classList.add('run-detail');
   detail.id = id;
   detail.hidden = !open;
+  for (const el of also) el.hidden = !open;
   btn.addEventListener('click', () => {
     const now = detail.hidden;
     detail.hidden = !now;
+    for (const el of also) el.hidden = !now;
     detail.classList.toggle('is-opening', now);
     if (now) openRuns.add(key);
     else openRuns.delete(key);
@@ -1398,10 +1401,14 @@ export function renderTurn(turn) {
           .sort((x, y) => x.at - y.at).forEach((r) => steps.appendChild(r.row()));
         detail.appendChild(steps);
       }
-      detail.appendChild(renderTurnFoot(turn, null));
     }
+    // how the run ended ("Done 5s") closes it: after its reply when it has one, so an opened run reads steps, reply, end (G62)
+    const foot = ended ? renderTurnFoot(turn, null) : null;
+    if (foot && !turn.reply) detail.appendChild(foot);
     detail.append(...instructionsDisclosure(`turn-${turn.id}`, turn));
-    el.append(...runDisclosure(turn.id, turn.source, words, step, detail, t('sysop.run_details')));
+    const after = foot && turn.reply ? [foot] : [];
+    for (const f of after) f.classList.add('run-foot');
+    el.append(...runDisclosure(turn.id, turn.source, words, step, detail, t('sysop.run_details'), false, after));
     if (ended) {
       if (turn.reply) {
         const rep = renderReplyText(goalErrorText(turn.error_code, turn.reply, turn.source, turn), false);
@@ -1409,6 +1416,7 @@ export function renderTurn(turn) {
         rep.classList.add('run-news');
         el.appendChild(rep);
       }
+      el.append(...after);
       return el;
     }
     if (turn.running || (turn.quiet && turn.state === 'done')) {

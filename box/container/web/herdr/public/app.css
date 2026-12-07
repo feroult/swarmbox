@@ -3042,6 +3042,8 @@ button.brand:focus-visible { outline: 1px solid var(--accent); outline-offset: 1
   padding: 0 4px;
   border-radius: var(--r-sm);
 }
+/* code reads as typed: the code font's ligatures would show "!=" as "≠" and "->" as an arrow (G62) */
+.sysop-panel code, .sysop-panel pre, .turn-reply code, .turn-reply pre { font-variant-ligatures: none; font-feature-settings: "calt" 0, "liga" 0; }
 /* a code block's lines start at its edge: the inline code tint and padding stop at <pre> */
 .turn-reply pre code { padding: 0; background: none; border-radius: 0; }
 /* a path in a reply is part of the sentence: mono, left-aligned, no box, wrapping anywhere; a dotted underline says it opens */
@@ -3061,7 +3063,7 @@ button.brand:focus-visible { outline: 1px solid var(--accent); outline-offset: 1
   text-underline-offset: 2px;
 }
 .turn-reply .sysop-file-chip:hover { background: none; color: var(--accent-bright); text-decoration-color: currentColor; }
-.tr-ok, .tr-bad { font-family: var(--mono); font-size: 0.9em; }
+.tr-ok, .tr-bad { font-family: var(--mono); font-size: var(--fs); }
 .tr-ok { color: var(--ok); }
 .tr-bad { color: var(--error); }
 
@@ -3070,10 +3072,10 @@ button.brand:focus-visible { outline: 1px solid var(--accent); outline-offset: 1
 .tab-ref {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
+  gap: 4px;
   vertical-align: -2px;
   font-family: var(--mono);
-  font-size: 0.93em;
+  font-size: var(--fs);
   font-weight: 700;
   color: var(--ac-accent, var(--accent-bright));
   line-height: 1.2;
@@ -6502,7 +6504,20 @@ a.spop-link-btn { text-decoration: none; }
   cursor: pointer;
   border-radius: var(--r-sm);
 }
-.sysop-now-toggle:focus-visible, .sysop-now-btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+/* G62: the focus ring hugs the words, 2 px off them, not the target's padding: on a phone the padding is 12 px, and a ring around it
+   covered the meta line under it. --ring-y/--ring-x are the padding the ring steps in by */
+.sysop-now-toggle, .sysop-now-btn, .sysop-now-menu-btn { position: relative; outline: none; }
+.sysop-now-btn, .sysop-now-menu-btn { --ring-y: var(--act-y, 4px); --ring-x: var(--act-x, 4px); }
+.sysop-now-toggle:focus-visible::after, .sysop-now-btn:focus-visible::after, .sysop-now-menu-btn:focus-visible::after {
+  content: '';
+  position: absolute;
+  inset: calc(var(--ring-y, 0px) - 4px) calc(var(--ring-x, 0px) - 4px);
+  border: 2px solid var(--accent);
+  border-radius: var(--r-sm);
+  pointer-events: none;
+}
+/* room for that ring between the name's line and the lines under it, on the 4 px grid of the meta's own gap */
+.sysop-now-auto > .sysop-now-meta { margin-top: 4px; }
 .sysop-now-ico, .sysop-now-glyph {
   width: 16px;
   flex-shrink: 0;
@@ -6573,7 +6588,6 @@ a.spop-link-btn { text-decoration: none; }
 }
 .sysop-now-btn:hover, .sysop-now-menu-btn:hover, .sysop-now-btn:focus-visible, .sysop-now-menu-btn:focus-visible,
 .sysop-now-menu-btn[aria-expanded="true"] { color: var(--accent); }
-.sysop-now-menu-btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .sysop-now-menu-btn { font-family: inherit; font-size: var(--fs-md); letter-spacing: 0.08em; }
 /* the ⋯ menu: one quiet card under the row's actions, over what follows */
 .sysop-now-menu {
@@ -6684,7 +6698,7 @@ a.spop-link-btn { text-decoration: none; }
   .sysop-ev-to-now { min-height: 40px; padding: 8px 12px; margin-left: -12px; }   /* its text at the list's edge */
   /* 40 px targets from padding: the name's line, its actions and the cadence under it keep their place */
   .sysop-now-acts { --act-y: 12px; --act-x: 8px; gap: 16px; }
-  .sysop-now-toggle { padding: 12px 0; margin: -12px 0; }
+  .sysop-now-toggle { padding: 12px 0; margin: -12px 0; --ring-y: 12px; }
   .sysop-now-menu-btn { min-width: 40px; }
   .sysop-now-menu-item { min-height: 40px; }
   .sysop-now-menu { top: 40px; }
@@ -6713,6 +6727,9 @@ a.spop-link-btn { text-decoration: none; }
 .sysop-undo:not(:has(button)) { padding-right: 12px; }
 .sysop-undo.is-error { border-color: var(--error); }
 .sysop-events > .sysop-undo { margin: 0 12px 12px; }
+/* G62: in Now the toast of a schedule's action sits under that schedule's row, over the rows below (they keep their place) */
+.sysop-now { position: relative; }
+.sysop-undo.is-anchored { position: absolute; bottom: auto; margin: 0; z-index: 2; }
 .sysop-undo-btn { color: var(--text); }
 
 /* A progress line: the model is writing a context */
@@ -7000,6 +7017,9 @@ a.spop-link-btn { text-decoration: none; }
 @media (max-width: 860px), (pointer: coarse) { .run-more { min-height: 40px; } }
 /* a run with news: its words right under its line, at the line's text edge; its steps and foot are behind the line */
 .turn-run .run-news { padding-left: 20px; }
+/* G62: an opened run's end ("Done 5s") under its reply, at the reply's edge; closed, it is not there */
+.turn-run > .run-foot { padding-left: 20px; }
+.turn-run > .run-foot[hidden] { display: none; }
 .run-detail .turn-acts { margin: 0; }
 .run-detail .turn-foot { color: var(--text-dim); }
 .run-detail.is-opening { animation: run-open var(--dur) var(--ease); }

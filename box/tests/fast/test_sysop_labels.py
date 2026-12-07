@@ -554,6 +554,20 @@ console.log(JSON.stringify(out));
         self.assertIn("Show this run", got["en-US"]["titles"])
         self.assertIn("Mostrar esta execução", got["pt-BR"]["titles"])
 
+    def test_an_opened_run_reads_its_steps_then_its_reply_then_how_it_ended(self):
+        """G62: "Done 5s" closes an opened run, after its reply; a closed run shows its reply alone"""
+        got = run_node(self, RUNS + r"""
+const news = run(1, { quiet: false, reply: 'Beta stopped.', actions: [{ ts: now - 9 * 60000, ok: true, fn: 'box_state', act: { fn: 'box_state', args: {} }, summary: 'ok' }] });
+const el = chat.renderTurn(news);
+const shown = () => el.children.filter((c) => !c.hidden).map((c) => c.className.split(' ').filter((k) => /^(run-|turn-foot)/.test(k)).join(' '));
+const closed = shown();
+el.querySelector('.run-line').click();
+console.log(JSON.stringify({ closed, open: shown(), inDetail: el.querySelector('.run-detail').querySelectorAll('.turn-foot').length }));
+""")
+        self.assertEqual(got["closed"], ["run-line", "run-news"])
+        self.assertEqual(got["open"], ["run-line", "run-detail", "run-news", "turn-foot run-foot"])
+        self.assertEqual(got["inDetail"], 0)
+
     def test_the_store_gives_each_timer_turn_its_automation_s_about_and_the_user_s_words(self):
         got = store_turns(self, {"items": [{"id": "a1", "kind": "schedule", "state": "active", "about": "Checks beta every 2 min",
                                              "asked": "keep an eye on beta"}]},
