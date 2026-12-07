@@ -86,7 +86,7 @@ console.log(JSON.stringify(out));
 ''' % json.dumps(STORE))
         ev = got["events"]
         self.assertEqual(ev[0], "Pulou uma execução de Vigia dos testesa execução anterior ainda rodava · a cada 2 h")
-        self.assertEqual(ev[1], "Encerrou Vigia dos testesdepois de 3 execuções")
+        self.assertEqual(ev[1], "Encerrou Vigia dos testes3 execuções", "an end says its runs (G44), once: not \"depois de 3\" again")
         self.assertEqual(ev[2], "Encerrou Porta da betao prazo acabou")
         self.assertTrue(ev[3].startswith("Pulou uma execução de Vigia dos testes"), ev[3])
         self.assertRegex(got["now"], r"^a cada 2 h · próxima .* · termina em \d+ de \w+\.")

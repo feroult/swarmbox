@@ -8,7 +8,6 @@
 import { AuthError } from './mobile-auth.mjs';
 import { isoTime } from './mobile-dto.mjs';
 import {
-  AUTOMATION_ACTIONS,
   AUTOMATION_ID_RE,
   NOTE_NAME_RE,
   runSysopAutomation,
@@ -75,6 +74,9 @@ export function sysopEvents(rows, { repo = '', since = null, repos = new Map() }
 }
 
 /** A row of readAutomations as the contract's automation (automation-list.schema.json). */
+// the app's actions (contracts/m-v1 automation-action-request): the Studio's restore (Undo) is not in the contract yet
+const MOBILE_AUTOMATION_ACTIONS = ['pause', 'resume', 'cancel'];
+
 export function mobileAutomation(a) {
   return {
     id: a.id,
@@ -132,7 +134,7 @@ export async function handleMobileActivity(req, url, method, pathname, { m, ctx,
   if (method === 'POST' && auto) {
     const { who, raw } = await signed('goal');
     const body = jsonObject(raw);
-    if (!only(body, ['action', 'confirm']) || !AUTOMATION_ACTIONS.includes(body.action)) {
+    if (!only(body, ['action', 'confirm']) || !MOBILE_AUTOMATION_ACTIONS.includes(body.action)) {
       throw new AuthError(400, 'bad_body', 'an automation action is {action: pause|resume|cancel, confirm: true (cancel)}');
     }
     if (body.action === 'cancel' && body.confirm !== true) {
@@ -143,7 +145,7 @@ export async function handleMobileActivity(req, url, method, pathname, { m, ctx,
       throw new AuthError(404, 'no_such_automation', 'no such automation');
     }
     auditOrFail('mobile.sysop.automation', { device_id: who.deviceId, id, action: body.action });
-    const r = await runSysopAutomation(id, body.action);
+    const r = await runSysopAutomation(id, body.action, 'phone');
     changed();
     if (!r.ok) throw new AuthError(409, 'automation_failed', String(r.stderr || r.stdout || 'it could not be changed').trim().slice(0, 300));
     return ack();

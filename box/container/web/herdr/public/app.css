@@ -6504,6 +6504,25 @@ a.spop-link-btn { text-decoration: none; }
   .sysop-now-toggle { min-height: 40px; }
 }
 @media (prefers-reduced-motion: reduce) { .sysop-now-btn { transition: none; } }
+/* G44: a cancelled schedule stays 10 s, dim and struck, with Undo; the undo toast sits at the foot of the Now view */
+.sysop-now-auto.is-cancelled .sysop-now-toggle, .sysop-now-auto.is-cancelled .sysop-now-meta { opacity: 0.5; }
+.sysop-now-auto.is-cancelled .sysop-now-name { text-decoration: line-through; color: var(--text-muted); }
+.sysop-undo {
+  position: sticky;
+  bottom: 0;
+  margin-top: auto;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 8px 8px 12px;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--r-sm);
+  background: var(--surface-2);
+  font-size: var(--fs-sm);
+  color: var(--text);
+}
+.sysop-undo-text { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.sysop-undo-btn { color: var(--text); }
 
 /* A progress line: the model is writing a context */
 .ctx-progress { height: 2px; background: color-mix(in srgb, var(--accent) 12%, transparent); overflow: hidden; border-radius: 1px; }
