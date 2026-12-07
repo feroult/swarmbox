@@ -2098,7 +2098,7 @@ assert.deepEqual([lines[0], JSON.parse(lines[1]).event, lines[2]], ['{"event":"a
         p = subprocess.run(["node", "--input-type=module", "-e", js], capture_output=True, text=True, env=env, timeout=15)
         self.assertEqual(p.returncode, 0, p.stderr)
 
-    def test_sysop_store_marks_a_quiet_timer_run_and_gives_the_last_run_of_an_automation(self):
+    def test_sysop_store_marks_a_quiet_timer_run_and_gives_the_runs_of_an_automation(self):
         run_dir = os.path.join(self.tmp, "run")
         sysop = os.path.join(self.tmp, "state", "swarmbox", "sysop")
         now = time.time()
@@ -2121,9 +2121,66 @@ import { readAutomations } from %s;
 const turns = readSysopSnapshot([]).turns;
 assert.deepEqual(turns.map((t) => [t.id, t.quiet]), [['g1', false], ['g2', true]], 'only a timer run is quiet');
 const [a] = readAutomations(%s);
-assert.deepEqual(a.last_run, { run: 4, t: a.last_run.t, state: 'done', quiet: true, summary: 'Nothing changed.' });
+const last = a.history[a.history.length - 1];
+assert.deepEqual(last, { run: 4, t: last.t, state: 'done', quiet: true, summary: 'Nothing changed.' });
 """ % (json.dumps(HERDR_CLIENT), json.dumps(os.path.join(ROOT, "container", "web", "herdr", "sysop-store.mjs")), json.dumps(sysop))
         env = dict(os.environ, SB_RUN_DIR=run_dir, XDG_STATE_HOME=os.path.join(self.tmp, "state"))
+        p = subprocess.run(["node", "--input-type=module", "-e", js], capture_output=True, text=True, env=env, timeout=15)
+        self.assertEqual(p.returncode, 0, p.stderr)
+
+    def test_sysop_snapshot_sends_each_turn_once_and_an_archived_session_only_a_hash(self):
+        run_dir = os.path.join(self.tmp, "run")
+        sysop = os.path.join(self.tmp, "state", "swarmbox", "sysop")
+        now = time.time()
+        for i, (gid, sess) in enumerate((("g1", "default"), ("g2", "default"), ("g3", "ops"), ("g4", "old"))):
+            os.makedirs(os.path.join(sysop, "goals", gid))
+            with open(os.path.join(sysop, "goals", gid, "state.json"), "w", encoding="utf-8") as f:
+                json.dump({"id": gid, "text": "look " + gid, "session": sess, "state": "done", "created": now - 60 + i, "started": now - 60 + i,
+                           "ended": now - 50 + i, "summary": "Done " + gid, "calls": [], "say": []}, f)
+        with open(os.path.join(sysop, "sessions.json"), "w", encoding="utf-8") as f:
+            json.dump({"items": [{"id": "ops", "name": "Ops"}, {"id": "old", "name": "Old", "archived": True}]}, f)
+        os.makedirs(os.path.join(run_dir, "sysop"))
+        with open(os.path.join(run_dir, "sysop", "status.json"), "w", encoding="utf-8") as f:
+            json.dump({"pid": os.getpid(), "current": "", "queue": []}, f)
+        js = r"""
+import assert from 'node:assert/strict';
+import { readSysopSnapshot } from %s;
+const s = readSysopSnapshot([]);
+const ids = [];
+(function walk(v) {
+  if (Array.isArray(v)) v.forEach(walk);
+  else if (v && typeof v === 'object') { if (typeof v.id === 'string' && 'prompt' in v && 'actions' in v) ids.push(v.id); Object.values(v).forEach(walk); }
+})(s);
+assert.deepEqual(ids.sort(), ['g1', 'g2', 'g3'], 'every turn once; the archived session sends none');
+const [def, ops, old] = s.sessions;
+assert.equal(def.preview, 'Done g2');
+assert.deepEqual(ops.turns.map((t) => t.id), ['g3']);
+assert.match(old.turns_hash, /^[0-9a-f]{12}$/);
+""" % json.dumps(HERDR_CLIENT)
+        env = dict(os.environ, SB_RUN_DIR=run_dir, XDG_STATE_HOME=os.path.join(self.tmp, "state"))
+        p = subprocess.run(["node", "--input-type=module", "-e", js], capture_output=True, text=True, env=env, timeout=15)
+        self.assertEqual(p.returncode, 0, p.stderr)
+
+    def test_sysop_notes_are_read_again_only_when_their_mtime_changes(self):
+        notes = os.path.join(self.tmp, "sysop", "notes")
+        os.makedirs(notes)
+        note = os.path.join(notes, "loop.md")
+        with open(note, "w", encoding="utf-8") as f:
+            f.write("- first\n")
+        js = r"""
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import { readNotes } from %s;
+const [dir, note] = [%s, %s];
+fs.utimesSync(note, 1700000000, 1700000000);
+assert.equal(readNotes(dir)[0].preview, 'first');
+fs.writeFileSync(note, '- other\n');
+fs.utimesSync(note, 1700000000, 1700000000);
+assert.equal(readNotes(dir)[0].preview, 'first', 'same mtime and size: the cached note');
+fs.utimesSync(note, 1700000000, 1700000005);
+assert.equal(readNotes(dir)[0].preview, 'other');
+""" % (json.dumps(os.path.join(ROOT, "container", "web", "herdr", "sysop-store.mjs")), json.dumps(os.path.join(self.tmp, "sysop")), json.dumps(note))
+        env = dict(os.environ, SB_RUN_DIR=os.path.join(self.tmp, "run"), XDG_STATE_HOME=os.path.join(self.tmp, "state"))
         p = subprocess.run(["node", "--input-type=module", "-e", js], capture_output=True, text=True, env=env, timeout=15)
         self.assertEqual(p.returncode, 0, p.stderr)
 
