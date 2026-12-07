@@ -1293,8 +1293,11 @@ button.brand:focus-visible { outline: 1px solid var(--accent); outline-offset: 1
   .agent-card:hover .agent-card-line[data-mode="quiet"] > .agent-card-step { visibility: visible; }
 }
 .next-step::before { content: "→ "; color: var(--text-dim); }
-.next-step[data-step="blocked"],
-.next-step[data-step="stuck"] { color: var(--amber); }
+.next-step[data-step="blocked"] { color: var(--amber); }
+/* a stuck agent: how long nothing moved, a fact in dim text (the stuck? badge carries the colour) */
+.next-step[data-silent-since],
+.agent-card-step .next-step[data-silent-since] { color: var(--text-dim); }
+.next-step[data-silent-since]::before { content: none; }
 .next-step[data-step="error"],
 .next-step[data-step="resolve"] { color: var(--red); }
 .top-tab-state,
