@@ -233,15 +233,12 @@ def cron_period(text):
 
 # ---- create, change
 MAX_NAME = 40
-NAME_WORDS = 4
-_NAME_DROP = re.compile(r"[^\w\s'’.-]+")
 
 
-def default_name(prompt):
-    """The first words of the prompt (its first clause, at most NAME_WORDS words), without punctuation: what the user sees instead of "a3"."""
-    first = re.split(r"[,;:.!?\n(\[]", str(prompt or "").strip(), maxsplit=1)[0]
-    words = _NAME_DROP.sub(" ", first).split()[:NAME_WORDS]
-    return clean_name(" ".join(w.strip(".-'’") for w in words)) or "automation"
+def default_name(x):
+    """The name of an automation created without one: its kind and cadence ("Schedule every 1 min", "Trigger when 2:api becomes idle"),
+    never the prompt's words, which read as an instruction and not as a title. The brain is asked to give a name: this is the fallback."""
+    return clean_name("%s %s" % ("Trigger" if x.get("kind") == "trigger" else "Schedule", how(x)))
 
 
 def clean_name(name):
@@ -251,8 +248,8 @@ def clean_name(name):
 
 
 def name_of(x):
-    """The name of an automation; one made before names had none: the first words of its prompt."""
-    return clean_name(x.get("name")) or default_name(x.get("prompt"))
+    """The name of an automation; one made before names had none: its kind and cadence."""
+    return clean_name(x.get("name")) or default_name(x)
 
 
 def how(x):
@@ -320,7 +317,7 @@ def new_schedule(d, now, prompt, cron=None, every=None, at=None, expires=None, m
     given = [k for k, v in (("cron", cron), ("every", every), ("at", at)) if v not in (None, "")]
     if len(given) != 1:
         raise AutomationError("a schedule takes exactly one of cron, every or at")
-    x = {"kind": "schedule", "prompt": prompt, "name": clean_name(name) or default_name(prompt)}
+    x = {"kind": "schedule", "prompt": prompt}
     if cron:
         if cron_next(cron, now) is None:
             raise AutomationError("cron %r never matches" % cron)
@@ -337,6 +334,7 @@ def new_schedule(d, now, prompt, cron=None, every=None, at=None, expires=None, m
         if t <= now:
             raise AutomationError("at %s is in the past" % stamp(t))
         x["at"], x["next"], max_runs = t, t, 1
+    x["name"] = clean_name(name) or default_name(x)
     return _add(d, now, x, expires, max_runs, goal, source)
 
 
@@ -344,7 +342,7 @@ def new_trigger(d, now, prompt, tab, label, when, text=None, cooldown=None, expi
     prompt = _prompt(prompt)
     if when not in WHEN:
         raise AutomationError("when must be one of %s" % ", ".join(WHEN))
-    x = {"kind": "trigger", "prompt": prompt, "name": clean_name(name) or default_name(prompt), "tab": tab, "label": label or tab, "when": when}
+    x = {"kind": "trigger", "prompt": prompt, "tab": tab, "label": label or tab, "when": when}
     if when == "text":
         if not text:
             raise AutomationError("when=text needs text: a regular expression to look for on the screen")
@@ -353,6 +351,7 @@ def new_trigger(d, now, prompt, tab, label, when, text=None, cooldown=None, expi
         except re.error as e:
             raise AutomationError("text is not a regular expression: %s" % e)
         x["text"] = str(text)[:200]
+    x["name"] = clean_name(name) or default_name(x)
     cd = DEFAULT_COOLDOWN if cooldown in (None, "") else duration(cooldown, "cooldown")
     if cd < MIN_COOLDOWN:
         raise AutomationError("cooldown must be at least %d seconds" % MIN_COOLDOWN)

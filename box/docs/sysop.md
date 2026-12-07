@@ -25,7 +25,7 @@ brain -> tool calls (MCP) -> host policy -> swarmbox-tabs -> herdr-core tab   th
 | `run` | types text in a tab and presses Enter (a shell command, or a prompt for an agent such as Claude Code; auto-queues if working); returns the settled screen. In a shell tab, `cwd` (an absolute path of an existing folder) runs the command there whatever folder the shell was left in: the host types the one line `cd -- '<cwd>' && <command>`, safely quoted; it is refused for an agent tab and for a missing folder |
 | `input` | types text or keys written in braces (`{Esc}`, `{C-c}`, `{Enter}`, `{Up}`) without Enter, to answer a program or interrupt it |
 | `wait` | waits some seconds, or until a text shows on a tab |
-| `tab` | unified tab & parked-session lifecycle (`action`: `open` with `agent`/`repo`/`cwd`/`name`/`worktree`, `focus`, `rename`, `close`, or `wake` a parked session); `open`/`wake` are low risk, `close` is high risk. Only the user moves their view: `open` and `wake` open the tab in the background (the active tab stays), and `focus` is refused (`focus_refused`) unless the user typed the goal (a `schedule`, `trigger` or `cli` goal never moves the view) |
+| `tab` | unified tab & parked-session lifecycle (`action`: `open` with `agent`/`repo`/`cwd`/`name`/`worktree`, `focus`, `rename`, `close`, or `wake` a parked session); `open`/`wake` are low risk, `close` is high risk. Only the user moves their view: `open` and `wake` open the tab in the background (the active tab stays), and `focus` is refused (`focus_refused`) unless the user typed the goal (a `schedule`, `trigger`, `cli` or `agent` goal never moves the view) |
 | `worktree` | `action`: `status` (read-only), `merge` (medium), or `remove` (high) — `target` accepts either a live tab or a `pending_worktrees` id/branch/path |
 | `say` | one line before a step that keeps you waiting more than about 20 s; while the goal runs it is the turn's live line, then a row of its steps fold; it does not count as a step |
 | `answer` | only in a schedule or trigger run: the reply to a message you wrote during the run (its goal id comes with the message), shown in your own turn; free, like `say` |
@@ -73,7 +73,7 @@ its one run (`at`), or when the tab of a trigger goes away. A trigger fires on a
 - **While a schedule or trigger run goes on**, a message you type is given to the run the same way, and a running `wait` ends at once for
   it. The brain answers it with `answer`, briefly, and that answer is the reply of your own turn, not part of the run; then the run goes
   on where it was (a merge or a check is never cut short). A message the run did not answer by its end runs as its own goal, first in the
-  queue.
+  queue. A message never waits behind a timer run: it goes ahead of the runs waiting in the queue, behind your own goals.
 - **When the brain cannot work** (logged out, out of quota), 3 failed goals in a row pause every active schedule and trigger with the reason,
   told once (a notification, one line in Events and the reply of the 3rd goal). The next goal that works resumes them, with one line in Events;
   what you paused yourself stays paused (`docs/sysop-automations-design.md` 2.4).

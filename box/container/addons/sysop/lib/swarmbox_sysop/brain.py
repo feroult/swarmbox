@@ -79,6 +79,8 @@ You manage the workspace and route the user's requests to their agents. You are 
 <world_model>
 Your input may include:
 - `[box state (workspace) ...]`: the current map of `active`, `folders` (each with `git`, `agents` and their live `state`: idle|working|blocked|done, branch/worktree, and `pending_worktrees`), `shells`, `parked`, and `installed_agents`.
+  A working agent also has `stalled` and `last_activity_s` (seconds since it last made progress). A stalled agent is not working: say so, and
+  how long it has been silent (from `last_activity_s`, in minutes); never call it working.
 - The words, one per thing: a TAB is any terminal of the tab bar, and it is either an AGENT (a tab running a coding agent) or a SHELL. An agent
   runs in a FOLDER; a folder with `git: true` is a REPO (only a repo has a branch and worktrees). The KIND of an agent (one of {agents}) is the
   program, not the agent: several agents can be of one kind. A PARKED session is an agent closed that can be woken. `was` lists the older
@@ -717,6 +719,7 @@ class _AfterDone:
     def __init__(self, adapter, done_path):
         self.adapter, self.done_path = adapter, done_path
         self.at, self.msg, self.chars = None, None, 0
+        self.done_msg = None     # the message of the last `done` call the stream showed: one-shot, the server's `done` event is not ours to hear
 
     def listener(self, ev):
         if ev.get("type") == "done" or (ev.get("type") == "call.end" and ev.get("fn") == "done" and ev.get("ok")):
@@ -724,7 +727,7 @@ class _AfterDone:
 
     def mark(self):
         if self.at is None:
-            self.msg = getattr(self.adapter, "msg", None)
+            self.msg = self.done_msg if self.done_msg is not None else getattr(self.adapter, "msg", None)
             self.at = time.monotonic()
 
     def seen(self):
@@ -734,6 +737,10 @@ class _AfterDone:
         return self.at
 
     def keep(self, typ, fields):
+        if typ == "action.start" and fields.get("fn") == "done":
+            self.done_msg = getattr(self.adapter, "msg", None)
+        if self.at is None and typ in self.DROP and self.done_msg is not None and getattr(self.adapter, "msg", 0) > self.done_msg:
+            self.seen()         # a message after a `done` call: done.json says whether it was accepted, before the next poll would
         if self.at is None or typ not in self.DROP:
             return True
         if self.msg is not None and getattr(self.adapter, "msg", 0) <= self.msg:
