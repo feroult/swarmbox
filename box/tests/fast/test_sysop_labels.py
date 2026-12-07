@@ -536,15 +536,47 @@ console.log(JSON.stringify(out));
 
     def test_a_run_that_notified_is_a_bell_sub_line_of_its_schedules_row_counted_once(self):
         got = run_node(self, RUNS + r"""
-const notify = { fn: 'notify', ok: true, outcome: 'ok', ts: now, act: { fn: 'notify', args: { text: 'Tab beta changed: build red.' } } };
-const turns = [1, 2, 3, 4, 5].map((n) => run(n, n === 4 ? { actions: [notify] } : {}));
+// an ended quiet run's snapshot keeps a step's name, not its words (sysop-store.mjs): the reply says what it told the user
+const notify = { fn: 'notify', ok: true, outcome: 'ok', ts: now, label: 'notified you' };
+const turns = [1, 2, 3, 4, 5].map((n) => run(n, n === 4 ? { actions: [notify], reply: 'Tab beta changed: _test_router_ red.' } : {}));
 chat.renderSysopFeed({ up: true, bus: 'connected', settings: {}, turns });
 console.log(JSON.stringify({ gids: feed.children.filter((e) => e.dataset.gid).map((e) => e.dataset.gid), line: lines()[0],
   subs: feed.querySelectorAll('.run-sub').map((e) => [e.querySelectorAll('.run-sub-bell').length, e.querySelector('.run-sub-text').textContent]) }));
 """)
         self.assertEqual(got["gids"], ["r1"])
         self.assertRegex(got["line"], r"^TEST LOOP·runs 1–5·1 change, [^·]+·last [^·]+▸$")
-        self.assertEqual(got["subs"], [[1, "Tab beta changed: build red."]])
+        self.assertEqual(got["subs"], [[1, "Tab beta changed: test_router red."]])
+
+    def test_an_opened_row_lists_each_run_once_beside_its_news_lines_and_show_all_comes_last(self):
+        got = run_node(self, RUNS + r"""
+const notify = { fn: 'notify', ok: true, outcome: 'ok', ts: now, label: 'notified you' };
+const at = (n) => ({ started: now - (60 - n) * 60000 });
+const turns = [];
+for (let n = 1; n <= 25; n++) {
+  if (n === 10 || n === 21) turns.push(run(n, { ...at(n), quiet: false, reply: 'news ' + n }));
+  else if (n >= 11 && n <= 20) turns.push(run(n, { ...at(n), quiet: false, reply: 'pulse ok', same_as_prev: n > 11 }));
+  else if (n === 16) turns.push(run(n, at(n)));
+  else turns.push(run(n, at(n)));
+}
+turns.push(run(36, { ...at(36), folded: 10 }), run(37, { ...at(37), reply: 'news 37', actions: [notify] }), run(38, at(38)), run(39, at(39)));
+chat.renderSysopFeed({ up: true, bus: 'connected', settings: {}, turns });
+feed.querySelector('.run-line').click();
+const nums = (txt) => { const out = []; const m = /^runs? ([\d–, ]+)/.exec(txt) || ['', '']; for (const p of m[1].split(', ').filter(Boolean)) {
+  const [x, y] = p.split('–').map(Number); for (let v = x; v <= (y || x); v++) out.push(v); } return out; };
+const seen = () => feed.querySelectorAll('.run-list li').flatMap((li) => nums(li.textContent))
+  .concat(feed.querySelectorAll('.run-subs li').filter((li) => li.dataset.gid).map((li) => Number(li.dataset.gid.slice(1))));
+const detail = feed.querySelector('.run-detail');
+const kids = detail.children.map((e) => e.className.split(' ')[0]);
+const before = { seen: seen(), kids };
+feed.querySelector('.run-more').click();
+feed.querySelector('.run-line').getAttribute('aria-expanded') === 'true' || feed.querySelector('.run-line').click();
+if (feed.querySelector('.run-earlier')) feed.querySelector('.run-earlier').click();
+console.log(JSON.stringify({ before, after: seen() }));
+""")
+        b = got["before"]["seen"]
+        self.assertEqual(len(b), len(set(b)), b)                                  # nothing shown twice, opened
+        self.assertLess(got["before"]["kids"].index("run-list"), got["before"]["kids"].index("run-more"))   # Show all after the list
+        self.assertEqual(sorted(got["after"]), list(range(1, 26)) + list(range(26, 40)))   # all reachable, each once
 
     def test_a_failed_run_ends_its_schedules_row_and_the_next_runs_make_a_row_under_it(self):
         got = run_node(self, RUNS + r"""
