@@ -791,7 +791,8 @@ class Service:
             sess_map = {}
             for sid, slot in slots.items():
                 with slot.cond:
-                    sq = [{"id": g.id, "source": g.source, "text": g.text[:200], "queued": g.created} for g in slot.queue]
+                    sq = [dict({"id": g.id, "source": g.source, "text": g.text[:200], "queued": g.created},
+                               **{k: g.auto[k] for k in ("automation_name", "run") if k in g.auto}) for g in slot.queue]
                     scur = slot.current.id if slot.current else None
                 sess_map[sid] = {
                     "current": scur,
@@ -1141,7 +1142,7 @@ class Service:
         ids = [x["id"] for x in items]
         append_system_event(os.path.join(self.paths.state, "system_events.jsonl"), "automation", clock=self.clock, phase=phase,
                             auto=", ".join(automod.name_of(x) for x in items[:5]) + (" +%d" % (len(items) - 5) if len(items) > 5 else ""),
-                            text="; ".join(automod.describe(x) for x in items[:5]), why=why, ids=ids)
+                            text="; ".join(automod.describe(x) for x in items[:5]), why=why, why_code=automod.why_code(why), ids=ids)
         self.audit.append("automation", action=phase, ids=ids, why=why)
 
     # ---- steering (docs/sysop-automations-design.md 6)
@@ -1240,7 +1241,7 @@ class Service:
     def auto_event(self, x, phase, **fields):
         from .autoname import append_system_event
         append_system_event(os.path.join(self.paths.state, "system_events.jsonl"), "automation", clock=self.clock, phase=phase, auto=x["id"],
-                            text=automod.describe(x), **fields)
+                            text=automod.describe(x), **dict(automod.event_fields(x), why_code=automod.why_code(fields.get("why", x.get("why"))), **fields))
         self.audit.append("automation", action=phase, id=x["id"], **fields)
 
     def auto_ran(self, x, **fields):

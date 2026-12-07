@@ -37,6 +37,20 @@ export function cadence(a) {
   return a.at ? t('sysop.now_once', { time: fmtClock(a.at) }) : '';
 }
 
+// autoWhy(code, runs) -> why an automation ended, paused or skipped a run, in the page's language (automations.why_code), or ''
+export function autoWhy(code, runs = 0) {
+  if (!code || !/^[a-z_]+$/.test(code)) return '';
+  if (code === 'max_runs') return t('sysop.auto_why_max_runs', { n: runs || 1 });
+  const key = `sysop.auto_why_${code}`;
+  const s = t(key);
+  return s === key ? '' : s;
+}
+
+// fmtDay(ms) -> a day in the page's language: "Dec 14", "14 de dez."
+export function fmtDay(ms) {
+  return ms ? new Date(ms).toLocaleDateString(locale(), { month: 'short', day: 'numeric' }) : '';
+}
+
 // runWord(r) -> what a run found, in a few words: its summary, else how it ended
 function runWord(r) {
   if (r.summary) return String(r.summary).replace(/`([^`\n]+)`/g, '$1').replace(/\*\*([^*\n]+)\*\*/g, '$1');
@@ -78,7 +92,8 @@ function autoMeta(a) {
   const when = document.createElement('span');
   when.className = 'sysop-now-sub';
   when.textContent = [cadence(a), a.state === 'paused' ? t('sysop.now_paused') : '',
-    a.kind === 'schedule' && a.state === 'active' && a.next ? t('sysop.now_next', { time: fmtClock(a.next) }) : ''].filter(Boolean).join(' · ');
+    a.kind === 'schedule' && a.state === 'active' && a.next ? t('sysop.now_next', { time: fmtClock(a.next) }) : '',
+    a.state !== 'ended' && a.expires ? t('sysop.now_ends', { date: fmtDay(a.expires) }) : ''].filter(Boolean).join(' · ');
   const lastEl = document.createElement('span');
   lastEl.className = 'sysop-now-sub sysop-now-last';
   if (last && last.run) {
