@@ -12,7 +12,7 @@ import { state, actions, agentLabel } from './state.js';
 import { t, errorText } from './i18n.js';
 import WORDS from './i18n/palette.js';
 import { tabDisplayName, tabAgentKind, pixelIconHtml, shortDisplayPath, ICO_BRANCH_SVG, ICO_FOLDER_SVG } from './icons.js';
-import { openPopover, closePopover, showTermToast } from './ui-chrome.js';
+import { openPopover, closePopover, showTermToast, scrollWithin } from './ui-chrome.js';
 import { openNewAgentPopover } from './new-agent.js';
 import { openWorktreePopover, wakePin, terminalRepoGroupInfo } from './worktrees.js';
 import { rankItems } from './palette-match.js';
@@ -334,7 +334,7 @@ export function openCommandPalette() {
       row.setAttribute('aria-selected', n === sel ? 'true' : 'false');
       if (n === sel) {
         input.setAttribute('aria-activedescendant', row.id);
-        if (typeof row.scrollIntoView === 'function') row.scrollIntoView({ block: 'nearest' });
+        scrollWithin(list, row);
       }
     });
   }
