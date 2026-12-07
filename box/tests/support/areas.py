@@ -74,6 +74,7 @@ AREAS = {
         "test_sysop_events.py",
         "test_sysop_hermetic.py",
         "test_sysop_history.py",
+        "test_sysop_long_loop.py",
         "test_sysop_mcp.py",
         "test_sysop_notes.py",
         "test_sysop_policy.py",
