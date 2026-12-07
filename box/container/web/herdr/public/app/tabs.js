@@ -172,6 +172,20 @@ function wireStuckBadge(badge, t, rowEl, noteHost, place) {
 // status bar give one number for the box however long it has been silent.
 export const tabBusy = (tState) => tState === 'working' || tState === 'blocked' || tState === 'stalled';
 
+// busyWords({ needs, stuck, working }) -> the busy badge's words: what needs the user first ("1 needs you · 3 stuck"), else "2 working",
+// else '' (the badge hides). Each agent is counted once, in one of the three, so the sum is the same in every language. A part never
+// breaks inside (no-break spaces): the narrow header pill wraps at the " · " only, never between "3" and "stuck".
+export function busyWords({ needs = 0, stuck = 0, working = 0 }) {
+  const whole = (s) => s.replace(/ /g, '\u00a0');
+  if (needs > 0 || stuck > 0) {
+    const parts = [];
+    if (needs > 0) parts.push(whole(tr('tabs.busy_needs', { n: needs })));
+    if (stuck > 0) parts.push(whole(tr('tabs.busy_stuck', { n: stuck })));
+    return parts.join(' · ');
+  }
+  return working > 0 ? whole(tr('tabs.busy_working', { n: working })) : '';
+}
+
 // The stuck card's one action, "Ask sysop": a tap (click, Enter, Space) opens the sysop's chat with a question about this tab in
 // the composer, which the user sends. It never sends and never switches the tab; "Open tab" is in the card's menu. In the sidebar's
 // fixed-width card it wears the short word ({ short: true }), so the agent's name beside it is never cut; its full words stay its name.
@@ -882,7 +896,7 @@ export function renderTabs(force = false) {
   forgetWtStatuses(new Set(state.terminals.map((t) => t.address)));
   let agentCount = 0;
   let shellCount = 0;
-  let busyCount = 0;
+  const busy = { needs: 0, stuck: 0, working: 0 };
   const repoGroups = [];
   const repoGroupMap = new Map();
   const shellTerms = [];
@@ -899,7 +913,11 @@ export function renderTabs(force = false) {
     // 1. Sidebar: zero duplication — agents live in repo-grouped Pixel-Art Agent Cards; plain shells live in Shells list
     if (agentKind && dom.sidebarAgentsEl) {
       agentCount += 1;
-      if (tabBusy(tState)) busyCount += 1;
+      if (tabBusy(tState)) {
+        if (tState === 'blocked') busy.needs += 1;
+        else if (tState === 'stalled' || tabStuck(t)) busy.stuck += 1;
+        else busy.working += 1;
+      }
 
       const gInfo = terminalRepoGroupInfo(t);
       let grp = repoGroupMap.get(gInfo.key);
@@ -1548,10 +1566,11 @@ export function renderTabs(force = false) {
     }
   }
 
+  const busyText = busyWords(busy);
   if (dom.agentsBusyCountEl) {
-    dom.agentsBusyCountEl.textContent = tr('tabs.busy', { n: busyCount });
-    dom.agentsBusyCountEl.classList.toggle('has-busy', busyCount > 0);
-    dom.agentsBusyCountEl.classList.toggle('hidden', busyCount === 0);
+    dom.agentsBusyCountEl.textContent = busyText;
+    dom.agentsBusyCountEl.classList.toggle('has-busy', Boolean(busyText));
+    dom.agentsBusyCountEl.classList.toggle('hidden', !busyText);
   }
   if (dom.btnNewAgent) {
     dom.btnNewAgent.classList.remove('hidden');
@@ -1568,9 +1587,9 @@ export function renderTabs(force = false) {
   // Mobile Switcher Pill counter + Thumb-Zone Sessions Bottom Sheet
   renderSwitcherCount();
   if (dom.mobileSessionsBusyEl) {
-    dom.mobileSessionsBusyEl.textContent = tr('tabs.busy', { n: busyCount });
-    dom.mobileSessionsBusyEl.classList.toggle('has-busy', busyCount > 0);
-    dom.mobileSessionsBusyEl.classList.toggle('hidden', busyCount === 0);
+    dom.mobileSessionsBusyEl.textContent = busyText;
+    dom.mobileSessionsBusyEl.classList.toggle('has-busy', Boolean(busyText));
+    dom.mobileSessionsBusyEl.classList.toggle('hidden', !busyText);
   }
   if (dom.sfilterCountAllEl) dom.sfilterCountAllEl.textContent = String(state.terminals.length + parkedPins.length);
   if (dom.sfilterCountAgentsEl) dom.sfilterCountAgentsEl.textContent = String(agentCount);
@@ -1665,7 +1684,7 @@ export function renderTabs(force = false) {
   if (dom.statusbarSummaryEl) {
     const parts = [tr('tabs.n_tabs', { n: state.terminals.length }), tr('tabs.n_agents', { n: agentCount })];
     if (parkedPins.length > 0) parts.push(tr('tabs.parked', { n: parkedPins.length }));
-    if (busyCount > 0) parts.push(tr('tabs.busy', { n: busyCount }));
+    if (busyText) parts.push(busyText);
     dom.statusbarSummaryEl.textContent = parts.join(' · ');
   }
   fitRepoCtxPills();

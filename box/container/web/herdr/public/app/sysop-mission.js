@@ -483,6 +483,14 @@ export function renderAutomationRow(a, events = []) {
     if (shown.length < ranges.length) {
       more.append(button(t('sysop.runs_show_all', { n: (a.history || []).length }), '', () => { allRuns.add(a.id); redraw(); }, 'sysop-now-all'));
     }
+    // the store sends the last runs only (the record keeps 50): say that older ones exist, so run 271 is not taken for the first
+    const sent = (a.history || []).length;
+    if (sent > 0 && (Number(a.runs) || 0) > sent) {
+      const older = document.createElement('div');
+      older.className = 'sysop-now-sub sysop-now-older';
+      older.textContent = t('sysop.now_runs_last_of', { shown: sent, n: Number(a.runs) });
+      more.append(older);
+    }
     if (a.prompt) {
       const shown = instructions.has(a.id);
       const disc = button(t('sysop.now_instructions'), t('sysop.now_instructions_title'), () => {

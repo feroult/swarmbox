@@ -1224,25 +1224,39 @@ console.log(JSON.stringify({
         self.assertEqual(got["sheetAsk"], [["BUTTON", "Ask sysop"]])
         self.assertEqual(got["otherAsk"], 0, "only a stuck card has the action")
 
-    def test_the_busy_count_is_one_number_in_every_language_a_stalled_agent_included(self):
+    def test_the_busy_badge_says_who_needs_you_and_who_is_stuck_before_who_works_in_every_language(self):
         script = r"""
 const { setLocale } = await import('./i18n.js');
 setLocale(LOC);
-dom.agentsBusyCountEl = root.appendChild(new El('span'));
-dom.statusbarSummaryEl = root.appendChild(new El('span'));
-state.terminals = state.terminals.map((t) => (t.address === 't3' ? { ...t, status: { ...t.status, state: 'blocked' } } : t));
-state.sentinel = { dialogs: {}, stalled: { t1: true }, pulses: {} };
+for (const k of ['agentsBusyCountEl', 'mobileSessionsBusyEl', 'statusbarSummaryEl']) dom[k] = root.appendChild(new El('span'));
+const sp = (s) => s.replace(/\u00a0/g, ' ');      // a part keeps its words together: no-break spaces inside it
+const badge = () => [sp(dom.agentsBusyCountEl.textContent), sp(dom.mobileSessionsBusyEl.textContent),
+  sp(dom.statusbarSummaryEl.textContent.split(' · ').slice(2).join(' · ')), dom.agentsBusyCountEl.classList.contains('hidden')];
+state.terminals = [...state.terminals, agent('t4', 'web', 'x'), agent('t5', 'ops', 'y')]
+  .map((t) => (t.address === 't3' ? { ...t, status: { ...t.status, state: 'blocked' } } : t));
+state.sentinel = { dialogs: {}, stalled: { t1: true, t5: true }, pulses: {} };
+state.stuck = { t4: { since_ms: Date.now() - 9 * 60000 } };
 tabs.renderTabs(true);
-const two = [dom.agentsBusyCountEl.textContent, dom.statusbarSummaryEl.textContent.split(' · ').pop()];
+const mixed = badge();
+const breaks = dom.agentsBusyCountEl.textContent.split(' ');
 state.sentinel = { dialogs: {}, stalled: {}, pulses: {} };
-state.terminals = state.terminals.filter((t) => t.address !== 't3');
+state.stuck = {};
+state.terminals = state.terminals.filter((t) => t.address !== 't3' && t.address !== 't5');
 tabs.renderTabs(true);
-console.log(JSON.stringify({ two, one: dom.agentsBusyCountEl.textContent }));
+const working = badge();
+state.terminals = state.terminals.map((t) => ({ ...t, status: { ...t.status, state: 'idle' } }));
+tabs.renderTabs(true);
+console.log(JSON.stringify({ mixed, working, none: badge(), breaks }));
 """
         en = run_studio(self, script.replace("LOC", "'en-US'"))
         pt = run_studio(self, script.replace("LOC", "'pt-BR'"))
-        self.assertEqual(en, {"two": ["2 busy", "2 busy"], "one": "1 busy"}, "a stalled agent and one that waits on you are both busy")
-        self.assertEqual(pt, {"two": ["2 ocupados", "2 ocupados"], "one": "1 ocupado"})
+        self.assertEqual(en["mixed"], ["1 needs you · 3 stuck"] * 3 + [False], "never '4 busy' when one waits on you and three are stuck")
+        self.assertEqual(pt["mixed"], ["1 precisa de você · 3 travados"] * 3 + [False])
+        self.assertEqual(en["working"], ["2 working"] * 3 + [False])
+        self.assertEqual(pt["working"], ["2 trabalhando"] * 3 + [False])
+        self.assertEqual(en["none"], ["", "", "", True])
+        self.assertEqual(en["breaks"], ["1\u00a0needs\u00a0you", "·", "3\u00a0stuck"], "the narrow pill wraps at the dot only")
+        self.assertEqual(pt["none"], ["", "", "", True])
 
     def test_in_pt_the_sidebar_card_wears_the_short_ask_word_so_the_agent_name_is_not_cut(self):
         got = run_studio(self, r"""
