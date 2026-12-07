@@ -6726,6 +6726,14 @@ a.spop-link-btn { text-decoration: none; }
 .run-detail.is-opening { animation: run-open var(--dur) var(--ease); }
 @keyframes run-open { from { opacity: 0; transform: translateY(-4px); } to { opacity: 1; transform: none; } }
 
+/* Agents a restart stopped: one line among the turns, the warn mark for meaning, the words dim, one action (the stuck card's button) */
+.feed-stopped { flex-direction: row; flex-wrap: wrap; align-items: center; gap: 4px 8px; font-size: var(--fs-sm); line-height: 1.4;
+  color: var(--text-muted); }
+.feed-stopped-ico { display: inline-flex; flex: 0 0 auto; color: var(--warn); }
+.feed-stopped-ico svg { width: 12px; height: 12px; }
+.feed-stopped-text { flex: 1 1 calc(100% - 20px); min-width: 0; word-break: break-word; }
+.feed-stopped .stuck-ask { margin-left: 20px; }
+
 /* A goal triggered by a Web Studio UI action: a compact command card with optional expandable prompt */
 .turn-ui-cmd { display: flex; gap: 8px; align-items: flex-start; padding: 8px 12px; border-radius: var(--r-lg); background: color-mix(in srgb, var(--accent) 8%, transparent);
   border: 1px solid color-mix(in srgb, var(--accent) 28%, transparent); }
