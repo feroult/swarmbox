@@ -628,6 +628,35 @@ def error_class(error):
     return ""
 
 
+OVERLOADED = re.compile(r"overloaded|\b529\b|capacity", re.I)
+QUOTA_UNTIL = re.compile(r"\|(\d{9,11})\b")       # the CLI's "Claude AI usage limit reached|<epoch>": when the quota comes back
+EXIT_STATUS = re.compile(r"^the brain (?:exited with status (-?\d+)|was killed \(signal (\d+))")
+
+
+def error_fields(error):
+    """A failure of the brain as data the Studio words in the box language (sysop.goal_err_<code>), from goal.error (the English
+    sentence, kept for the log and the CLI): {"code"} plus "until" (epoch seconds, quota), "status" (exit). code is brain_login,
+    brain_quota, brain_overloaded, brain_timeout, brain_exit, brain_error (any other failure of the brain), or "" (not the brain's)."""
+    e = str(error or "")
+    cls = error_class(e)
+    if cls:
+        out = {"code": "brain_" + cls}
+        m = QUOTA_UNTIL.search(e) if cls == "quota" else None
+        if m:
+            out["until"] = int(m.group(1))
+        return out
+    if e.startswith("the time budget of"):
+        return {"code": "brain_timeout"}
+    if not e.startswith("the brain"):
+        return {"code": ""}
+    if OVERLOADED.search(e):
+        return {"code": "brain_overloaded"}
+    m = EXIT_STATUS.search(e)
+    if m:
+        return {"code": "brain_exit", "status": int(m.group(1)) if m.group(1) else 128 + int(m.group(2))}
+    return {"code": "brain_error"}
+
+
 class Result:
     def __init__(self, outcome, error="", summary="", exit_code=None, turns=None, cost=None, note="", session_id="", after_done=0):
         self.outcome, self.error, self.summary, self.exit_code, self.turns, self.cost, self.note, self.session_id = (

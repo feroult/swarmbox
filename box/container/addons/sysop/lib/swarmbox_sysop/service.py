@@ -78,7 +78,9 @@ AUTO_FIELDS = tuple(automod.run_fields({}, "", 0))   # a timer run's data (autom
 INTERNAL = "internal error of the sysop (the details are in serve.log)"
 # the stable codes of a failed goal (state.json and the `state` event: error_code), which the Studio translates; goal.error keeps the
 # English sentence for the CLI. A failure with no code here (the brain's own, a goal with no text) has error_code "".
-ERROR_CODES = ("lost", "queue_full", "service_stopped", "disk_full", "internal", "brain_paused_login", "brain_paused_quota")
+ERROR_CODES = ("lost", "queue_full", "service_stopped", "disk_full", "internal", "brain_paused_login", "brain_paused_quota",
+               # the brain's own failures (brain.error_fields), with error_until when its quota comes back
+               "brain_login", "brain_quota", "brain_overloaded", "brain_timeout", "brain_exit", "brain_error")
 # the brain breaker: after this many goals in a row fail with one brain error class (brain.error_class: not logged in, out of quota), the
 # automations pause, as every run would fail the same way; the next goal that succeeds resumes them
 BRAIN_TRIP = 3
@@ -213,6 +215,8 @@ class Goal:
         self.summary, self.error, self.note, self.steps = "", "", "", 0
         self.quiet = False           # a timer run that ended with done(quiet: true): nothing new, no reply in the chat
         self.error_code = ""         # one of ERROR_CODES when the failure has one
+        self.error_until = None      # brain_quota: when the quota comes back (epoch seconds, from the CLI's "limit reached|<epoch>")
+        self.error_status = None     # brain_exit: the brain's exit status
         self.brain = {}
         self.steer_into = None       # the running goal this one was given to (steering), while it waits for the brain to take it
         self.automation = None       # the automation that started it
@@ -222,7 +226,9 @@ class Goal:
     def as_dict(self):
         return {"id": self.id, "source": self.source, "client_id": self.client_id, "session": self.session, "text": self.text, "state": self.state, "created": self.created,
                 "started": self.started, "ended": self.ended, "say": self.say, "texts": self.texts, "calls": self.calls, "pending": self.pending, "summary": self.summary,
-                "error": self.error, "error_code": self.error_code, "note": self.note, "steps": self.steps, "brain": self.brain, "automation": self.automation, "quiet": self.quiet, **self.auto}
+                "error": self.error, "error_code": self.error_code,
+                **({"error_until": self.error_until} if self.error_until else {}),
+                **({"error_status": self.error_status} if self.error_status is not None else {}), "note": self.note, "steps": self.steps, "brain": self.brain, "automation": self.automation, "quiet": self.quiet, **self.auto}
 
 
 class SessionSlot:
@@ -1132,6 +1138,10 @@ class Service:
         goal.state, goal.ended, goal.error, goal.note = res.outcome, self.clock(), res.error, res.note
         self.settle_steering(goal, final=True, slot=sl)
         goal.error_code = code if res.outcome == "failed" else ""
+        if res.outcome == "failed" and not code:
+            # the brain's own failure as a code and its fields: the Studio words it; goal.error keeps the raw sentence (log, CLI, steps)
+            f = brain.error_fields(res.error)
+            goal.error_code, goal.error_until, goal.error_status = f["code"], f.get("until"), f.get("status")
         if self.stopping and res.outcome == "stopped":
             goal.error, goal.error_code = "the sysop service was stopped", "service_stopped"
         if res.summary:
@@ -1167,10 +1177,12 @@ class Service:
             self.log("goal %s: brain breaker: %r" % (goal.id, e))
         if res.outcome == "failed" and disk_low(gdir):
             goal.error = (goal.error + " " if goal.error else "") + "(the disk of the box is almost full: free some space)"
-            goal.error_code = goal.error_code or "disk_full"
+            if not goal.error_code or goal.error_code.startswith("brain_") and not goal.error_code.startswith("brain_paused_"):
+                goal.error_code, goal.error_until, goal.error_status = "disk_full", None, None     # the full disk is the likely cause
         # the last event of the stream before the state.json that ends the goal: whoever sees the goal over (the panel, a test) reads its
         # stream whole, the final state included (written the other way round, a reader under load saw "stopped" and a stream without it)
         events.emit("state", state=goal.state, session=sid, error=goal.error or "", error_code=goal.error_code, summary=(goal.summary or "")[:8000],
+                    **({"error_until": goal.error_until} if goal.error_until else {}),
                     **({"quiet": True} if goal.quiet else {}))
         events.close()
         try:
@@ -1358,6 +1370,8 @@ class Service:
                  "summary": automod.one_line(goal.summary or goal.error)}
         if goal.state == "failed" and goal.error_code:
             entry["error_code"] = goal.error_code     # the Studio words a failed run's reason from it (sysop.goal_err_<code>)
+            if goal.error_until:
+                entry["error_until"] = goal.error_until
         try:
             automod.update(self.paths, lambda d: automod.record_run(d, goal.automation, entry))
         except Exception as e:       # the history is a record: losing one line must not end the goal or the service

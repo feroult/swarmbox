@@ -865,10 +865,30 @@ function runNums(runs) {
 // failed, was stopped, asked, or waited for an approval) ends its schedule's segment: it stands under it, and the schedule's next runs
 // open a new segment under that run, so no row counts a run drawn elsewhere or reaches past it. The user's turn ends every segment.
 // A row is { row: true, automation, runs: [...] }; anything else is a turn.
+// Failed runs of one schedule that follow each other with one cause (error_code; the breaker's brain_paused_<x> is the same cause as
+// brain_<x>) fold too, from the second: { fails: true, automation, runs: [...] } at the place of the first (renderFailRuns).
+const failCause = (turn) => String(turn.error_code || '').replace(/^brain_paused_/, 'brain_');
+const isFailRun = (turn) => Boolean(isTimer(turn) && turn.automation && turn.state === 'failed' && turn.error_code);
 export function foldRuns(turns) {
   const out = [];
   let rows = new Map();
+  let fails = new Map();     // automation -> { at: its place in out, cause, runs }
   for (const turn of turns) {
+    if (isTimer(turn) && turn.automation) {
+      const f = fails.get(turn.automation);
+      if (isFailRun(turn)) {
+        rows.delete(turn.automation);
+        if (f && f.cause === failCause(turn)) {
+          f.runs.push(turn);
+          out[f.at] = { fails: true, automation: turn.automation, runs: f.runs.slice() };
+          continue;
+        }
+        fails.set(turn.automation, { at: out.length, cause: failCause(turn), runs: [turn] });
+        out.push(turn);
+        continue;
+      }
+      fails.delete(turn.automation);
+    } else if (!isTimer(turn)) fails = new Map();
     if (isRowRun(turn)) {
       const row = rows.get(turn.automation);
       if (row) row.runs.push(turn);
@@ -964,6 +984,38 @@ function runDisclosure(key, source, words, step, detail, label, oneLine = false)
     setExpanded(btn, now);
   });
   return [btn, detail];
+}
+
+// Failed runs of one schedule with one cause, folded (foldRuns): one line, "Watch · runs 1–3 failed · brain out of quota until 14:00 ·
+// timers paused", the breaker's pause as its last word. It opens to the full sentence and, for each run, its time and what the brain said.
+export function renderFailRuns(group) {
+  const runs = group.runs;
+  const last = runs[runs.length - 1];
+  const el = document.createElement('div');
+  el.className = 'turn turn-run';
+  el.dataset.state = 'failed';
+  el.dataset.gid = runs[0].id || '';
+  const cause = failCause(last);
+  const until = Math.max(...runs.map((r) => Number(r.error_until) || 0));
+  const why = until > Date.now() && has(`sysop.fail_${cause}_until`) ? t(`sysop.fail_${cause}_until`, { time: fmtClock(until) })
+    : (has(`sysop.fail_${cause}`) ? t(`sysop.fail_${cause}`) : '');
+  const words = [runName(last), t('sysop.runs_failed', { runs: runNums(runs) }), why,
+    /^brain_paused_/.test(last.error_code || '') ? t('sysop.fail_paused') : ''];
+  const detail = document.createElement('div');
+  const sum = document.createElement('div');
+  sum.className = 'run-sum';
+  sum.textContent = goalErrorText(last.error_code, last.reply, last.source, { ...last, error_until: until });
+  detail.appendChild(sum);
+  const steps = document.createElement('ol');
+  steps.className = 'turn-acts';
+  for (const r of runs) {
+    const n = runNumber(r);
+    const raw = String(r.error_raw || r.reply || '').trim();
+    steps.appendChild(renderNoteRow({ kind: 'error', text: [n ? t('sysop.run_n', { n }) : '', fmtClock(r.started), raw].filter(Boolean).join(' · ') }));
+  }
+  detail.appendChild(steps);
+  el.append(...runDisclosure(`fails-${runs[0].id}`, last.source, words, '', detail, t('sysop.run_details')));
+  return el;
 }
 
 // Agents a restart stopped (a system event of kind `interrupted`): one line where it happened among the turns, said once, with the one
@@ -1333,7 +1385,7 @@ export function renderTurn(turn) {
       if (turn.state === 'failed') words.push(t('sysop.end_failed'));
       else if (turn.state === 'stopped') words.push(stoppedWord(turn));
       const acts = Array.isArray(turn.actions) ? turn.actions : [];
-      const notes = turnAsides(turn);
+      const notes = turnAsides(turn).concat(rawNote(turn));
       if (acts.length || notes.length) {
         const steps = document.createElement('ol');
         steps.className = 'turn-acts';
@@ -1348,7 +1400,7 @@ export function renderTurn(turn) {
     el.append(...runDisclosure(turn.id, turn.source, words, step, detail, t('sysop.run_details')));
     if (ended) {
       if (turn.reply) {
-        const rep = renderReplyText(goalErrorText(turn.error_code, turn.reply, turn.source), false);
+        const rep = renderReplyText(goalErrorText(turn.error_code, turn.reply, turn.source, turn), false);
         rep.dataset.state = turn.state || 'done';
         rep.classList.add('run-news');
         el.appendChild(rep);
@@ -1436,7 +1488,7 @@ export function renderTurn(turn) {
   const lg = turn.running ? liveGoals.get(turn.id) : null;
   const live = lg ? liveTurnParts(lg, turn) : null;
   const acts = live ? live.acts : (Array.isArray(turn.actions) ? turn.actions : []);
-  const notes = live ? live.notes : turnAsides(turn);
+  const notes = live ? live.notes : turnAsides(turn).concat(rawNote(turn));
   let list = null;
   if (acts.length || notes.length) {
     const failed = acts.filter((a) => !a.ok).length;
@@ -1469,7 +1521,7 @@ export function renderTurn(turn) {
   said.appendChild(head);
   if (list) said.appendChild(list);
 
-  const reply = turn.running ? (live && live.reply && live.reply.text ? live.reply : null) : (turn.reply ? { text: goalErrorText(turn.error_code, turn.reply, turn.source), streaming: false } : null);
+  const reply = turn.running ? (live && live.reply && live.reply.text ? live.reply : null) : (turn.reply ? { text: goalErrorText(turn.error_code, turn.reply, turn.source, turn), streaming: false } : null);
   if (reply) {
     const rep = renderReplyText(reply.text, reply.streaming);
     rep.dataset.state = turn.running ? (reply.streaming ? 'streaming' : 'running') : (turn.state || 'done');
@@ -1571,6 +1623,11 @@ function renderResendRow(turn, resent) {
 
 // What a finished turn wrote before its reply (its says and the free text between its tool calls), from the snapshot: the same after
 // a reload. A turn written before `asides` existed has only its say notes, without a time (they go after its steps).
+// what the brain said when a failure is worded otherwise: one more note of the steps, the last
+const rawNote = (turn) => {
+  const raw = rawError(turn);
+  return raw ? [{ kind: 'error', text: `${t('sysop.fail_raw')}: ${raw}`, ts: Number.MAX_SAFE_INTEGER }] : [];
+};
 function turnAsides(turn) {
   if (Array.isArray(turn.asides)) return turn.asides.filter((n) => n && n.text);
   return (Array.isArray(turn.notes) ? turn.notes : []).filter(Boolean).map((n) => ({ kind: 'say', text: String(n), ts: Number.MAX_SAFE_INTEGER }));
@@ -1594,11 +1651,21 @@ function renderNoteRow(n) {
 
 // A failed goal's words: the translation of its error_code (sysop.goal_err_<code>) when the code is known, else the sysop's own sentence.
 // A timer run has its own words where the user's goal is asked to be sent again (sysop.goal_err_<code>_run): nobody sends a run
-function goalErrorText(code, sentence, source) {
+// A failure with a field says it: the time the brain's quota comes back (error_until, in the user's clock), the brain's exit status.
+function goalErrorText(code, sentence, source, turn = null) {
   const timer = source === 'schedule' || source === 'trigger';
+  const until = Number(turn && turn.error_until) || 0;
+  const status = turn && Number.isInteger(turn.error_status) ? turn.error_status : null;
+  if (code && until > Date.now() && has(`sysop.goal_err_${code}_until`)) return t(`sysop.goal_err_${code}_until`, { time: fmtClock(until) });
+  if (code && status !== null && has(`sysop.goal_err_${code}_status`)) return t(`sysop.goal_err_${code}_status`, { n: status });
   if (code && timer && has(`sysop.goal_err_${code}_run`)) return t(`sysop.goal_err_${code}_run`);
   return code && has(`sysop.goal_err_${code}`) ? t(`sysop.goal_err_${code}`) : sentence;
 }
+// the sysop's own sentence of a failure, when the reply says it otherwise: what the brain said, behind the steps
+const rawError = (turn) => {
+  const raw = String((turn && turn.error_raw) || '').trim();
+  return raw && raw !== goalErrorText(turn.error_code, turn.reply, turn.source, turn) ? raw : '';
+};
 
 export function renderSysopEmpty(sysop, panel = sysopPanelState(sysop, null)) {
   const box = document.createElement('div');
@@ -1743,8 +1810,8 @@ export function renderSysopFeed(sysop, panel = sysopPanelState(sysop, null)) {
       rowRuns.clear();
       runPrompts.clear();
       for (const t of foldRuns(turns)) {
-        linesBefore(Number((t.row ? t.runs[0] : t).started) || Number.MAX_SAFE_INTEGER);
-        dom.sysopFeedEl.appendChild(t.row ? renderRunRow(t) : renderTurn(t));
+        linesBefore(Number((t.row || t.fails ? t.runs[0] : t).started) || Number.MAX_SAFE_INTEGER);
+        dom.sysopFeedEl.appendChild(t.row ? renderRunRow(t) : (t.fails ? renderFailRuns(t) : renderTurn(t)));
       }
       linesBefore(0);
     } else {

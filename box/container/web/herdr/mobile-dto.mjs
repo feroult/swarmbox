@@ -335,6 +335,9 @@ const ERROR_CODES = {
   internal: 'internal',
   brain_paused_login: 'brain_login',
   brain_paused_quota: 'brain_quota',
+  // the brain's own failure before the breaker trips (brain.error_fields); its other causes have no code of the phone's yet
+  brain_login: 'brain_login',
+  brain_quota: 'brain_quota',
 };
 
 // The Studio's window (sysop-store.mjs chatWindow) in the 15 goals the contract allows: the oldest quiet or repeated runs go first, so a
