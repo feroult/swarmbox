@@ -39,7 +39,7 @@ export default {
     runs_details: 'Show these runs',
     ui_action_tag: 'Action',
     ui_action_prompt: 'prompt',
-    acts_count: { one: '{n} action', other: '{n} actions' },
+    steps_count: { one: '{n} step', other: '{n} steps' },
     n_failed: { one: '{n} failed', other: '{n} failed' },
     act_step: 'step',
     // the empty conversation
@@ -463,7 +463,7 @@ export default {
     runs_details: 'Mostrar estas execuções',
     ui_action_tag: 'Ação',
     ui_action_prompt: 'prompt',
-    acts_count: { one: '{n} ação', other: '{n} ações' },
+    steps_count: { one: '{n} passo', other: '{n} passos' },
     n_failed: { one: '{n} falhou', other: '{n} falharam' },
     act_step: 'etapa',
     empty_title: 'Operador Sysop',

@@ -319,7 +319,7 @@ class Server:
                          {"action": ("string!", "status (read-only), merge (clean merge into base), or remove"),
                           "target": ("string", "live tab id/name OR pending worktree id/branch/path; default: active tab"),
                           "clean": ("boolean", "for merge: true to also close the tab and remove the worktree and branch after merging")}),
-            "say": (self.t_say, "A brief progress line for the user, in the language of the box, during a step that takes a while (free, does not count as a step): before a long wait, after merging a worktree, or on an error. Never for a read-only question, and never right before done.", {"text": ("string!", "the progress note")}),
+            "say": (self.t_say, "One short line for the user, in the language of the box, before a step that keeps them waiting more than about 20 s (a long wait, a merge and its check): what you wait on now. Free, not a step. Never for a read-only question or a quick step, never right before done, and never words that done will repeat.", {"text": ("string!", "the progress note")}),
             "answer": (self.t_answer, "Only in a run of your schedules or triggers: answer a message the user wrote during the run (it comes at the end "
                                       "of a tool result with its goal id). The text is the user's own reply, shown in their own turn; the run goes on.",
                        {"goal": ("string!", "the goal id of the user's message"), "text": ("string!", "the reply, short, in the language of the box")}),

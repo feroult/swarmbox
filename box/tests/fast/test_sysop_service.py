@@ -2192,6 +2192,18 @@ class Cli(Base):
         self.assertEqual(self.run_cli().returncode, 2)
 
 
+class InterimTexts(unittest.TestCase):
+    def test_the_free_text_before_done_is_kept_in_order_and_the_text_after_it_is_not(self):
+        ev = [{"seq": 1, "t": 1.0, "type": "text.delta", "block": "m1", "text": "Now"},
+              {"seq": 2, "t": 1.1, "type": "text", "block": "m1", "text": " Now the tests of g09. "},
+              {"seq": 3, "t": 2.0, "type": "call", "id": "r", "fn": "read_tab"},
+              {"seq": 4, "t": 2.5, "type": "text", "block": "m2", "text": "  "},
+              {"seq": 5, "t": 3.0, "type": "call", "id": "d", "fn": "done"},
+              {"seq": 6, "t": 3.1, "type": "done", "summary": "Merged g07."},
+              {"seq": 7, "t": 4.0, "type": "text", "block": "m9", "text": "Merged g07, as I said."}]
+        self.assertEqual(service.interim_texts(ev), [{"t": 1.1, "text": "Now the tests of g09."}])
+
+
 class CliText(unittest.TestCase):
     def test_status_prints_no_escape_sequence_from_a_goal_text(self):
         e = ss.Env()
