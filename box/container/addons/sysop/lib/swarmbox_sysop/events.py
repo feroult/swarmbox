@@ -35,6 +35,8 @@ import re
 import threading
 import time
 
+from . import ipc
+
 MAX_TEXT = 20000       # an event's text field is cut there (a `done` is at most 8000 characters, a screen 20000)
 
 
@@ -51,6 +53,7 @@ class EventLog:
         self.bytes = 0
         self.f = None
         try:
+            ipc.repair_tail(path)            # a goal's log reopened after a crash (a resumed goal) starts its next line on its own
             fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_APPEND, 0o600)
             self.f = os.fdopen(fd, "a", encoding="utf-8")
         except OSError as e:
@@ -96,7 +99,7 @@ def read(path, since=0):
         with open(path, encoding="utf-8", errors="replace") as f:
             for line in f:
                 try:
-                    ev = json.loads(line)
+                    ev = json.loads(ipc.clean_line(line))
                 except ValueError:
                     continue
                 if isinstance(ev, dict) and isinstance(ev.get("seq"), int) and ev["seq"] > since:

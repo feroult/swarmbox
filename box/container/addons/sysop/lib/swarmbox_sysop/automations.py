@@ -42,9 +42,29 @@ def path(paths):
     return os.path.join(paths.state, "automations.json")
 
 
+def _valid(d):
+    return isinstance(d, dict) and isinstance(d.get("items"), list)
+
+
+def _floor(paths):
+    """The highest automation number ever used, when the record is gone or was set aside damaged: what the damaged copies still name,
+    and the goals its runs left (goals/a<N>-...). A new automation never takes the id of an old one, whose runs are in the history."""
+    best = ipc.damaged_seq(path(paths), r'"(?:id":"a|seq":)(\d+)')
+    try:
+        for n in os.listdir(getattr(paths, "goals", os.path.join(paths.state, "goals"))):
+            m = re.match(r"a(\d+)-", n)
+            if m:
+                best = max(best, int(m.group(1)))
+    except OSError:
+        pass
+    return best
+
+
 def load(paths):
-    d = ipc.read_json(path(paths))
-    if not isinstance(d, dict) or not isinstance(d.get("items"), list):
+    """The record. A damaged one is set aside (ipc.read_record: automations.json.damaged-<time>, one system event) and never written over:
+    update() starts a new record with its seq past every id the old one used."""
+    d = ipc.read_record(path(paths), _valid, events=os.path.join(paths.state, "system_events.jsonl"))
+    if d is None:
         return {"seq": 0, "items": []}
     d.setdefault("seq", 0)
     d["items"] = [x for x in d["items"] if isinstance(x, dict) and x.get("id")]
@@ -58,6 +78,8 @@ def update(paths, fn):
     try:
         fcntl.flock(fd, fcntl.LOCK_EX)
         d = load(paths)
+        if not os.path.exists(path(paths)):
+            d["seq"] = max(int(d.get("seq") or 0), _floor(paths))
         out = fn(d)
         for x in d["items"]:
             x["desc"] = describe(x)          # the panel shows this line as it is: one wording, written here

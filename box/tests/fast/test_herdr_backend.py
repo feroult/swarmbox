@@ -2071,6 +2071,28 @@ assert.equal(run.auto_head, old.auto_head);
         p = subprocess.run(["node", "--input-type=module", "-e", js], capture_output=True, text=True, env=env, timeout=15)
         self.assertEqual(p.returncode, 0, p.stderr)
 
+    def test_sysop_store_reads_sb_state_dir_skips_nuls_a_crash_left_and_repairs_the_audit_tail(self):
+        state = os.path.join(self.tmp, "sb-state")
+        sysop = os.path.join(state, "sysop")
+        os.makedirs(sysop)
+        with open(os.path.join(sysop, "system_events.jsonl"), "wb") as f:
+            f.write(b"\0" * 200 + b'{"id":"e1","kind":"notify","ts":1,"text":"after the crash"}\n')
+        with open(os.path.join(sysop, "events.jsonl"), "wb") as f:
+            f.write(b'{"event":"a"}' + b"\0" * 300)
+        js = r"""
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import { SYSOP_STATE_DIR, readSystemEvents, requireAudit } from %s;
+assert.equal(SYSOP_STATE_DIR, %s);
+assert.deepEqual(readSystemEvents(SYSOP_STATE_DIR).map((e) => e.text), ['after the crash']);
+requireAudit('b');
+const lines = fs.readFileSync(SYSOP_STATE_DIR + '/events.jsonl', 'utf8').split('\n');
+assert.deepEqual([lines[0], JSON.parse(lines[1]).event, lines[2]], ['{"event":"a"}', 'b', '']);
+""" % (json.dumps(os.path.join(ROOT, "container", "web", "herdr", "sysop-store.mjs")), json.dumps(sysop))
+        env = dict(os.environ, SB_STATE_DIR=state, XDG_STATE_HOME=os.path.join(self.tmp, "xdg-state"))
+        p = subprocess.run(["node", "--input-type=module", "-e", js], capture_output=True, text=True, env=env, timeout=15)
+        self.assertEqual(p.returncode, 0, p.stderr)
+
     def test_sysop_store_marks_a_quiet_timer_run_and_gives_the_last_run_of_an_automation(self):
         run_dir = os.path.join(self.tmp, "run")
         sysop = os.path.join(self.tmp, "state", "swarmbox", "sysop")

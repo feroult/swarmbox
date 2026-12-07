@@ -438,10 +438,10 @@ export function renderAutocontextRow(ev) {
   return row;
 }
 
-// a notification the Sysop sent you, or a schedule / trigger that ran, was skipped or ended
+// a notification the Sysop sent you, a schedule / trigger that ran, was skipped or ended, or a damaged sysop file set aside
 export function renderAutomationEventRow(ev) {
   const row = document.createElement('div');
-  const evPhase = ev.kind === 'notify' ? `notify-${ev.level || 'info'}` : ev.phase || 'fired';
+  const evPhase = ev.kind === 'notify' ? `notify-${ev.level || 'info'}` : ev.kind === 'damaged_file' ? 'notify-warn' : ev.phase || 'fired';
   row.className = `sysop-sysev sysop-auto-ev is-${evPhase}`;
   const body = document.createElement('div');
   body.className = 'sysop-sysev-body';
@@ -456,6 +456,10 @@ export function renderAutomationEventRow(ev) {
     ico.innerHTML = ICO_BELL_SVG;
     text.append(ev.text || t('sysop.ev_notify_fallback'));
     sub.textContent = ev.level === 'urgent' ? t('sysop.ev_notify_urgent') : ev.level === 'warn' ? t('sysop.ev_notify_warn') : t('sysop.ev_notify');
+  } else if (ev.kind === 'damaged_file') {
+    ico.innerHTML = ICO_BELL_SVG;
+    text.append(t('sysop.ev_damaged', { file: ev.file || '?' }));
+    sub.textContent = t('sysop.ev_damaged_kept', { kept: ev.kept || '?' });
   } else {
     ico.innerHTML = /^a\d+ \[[a-z]+\] when /.test(String(ev.text || '')) ? ICO_BOLT_SVG : ICO_CLOCK_SVG;
     const key = { fired: 'sysop.ev_auto_fired', skipped: 'sysop.ev_auto_skipped', ended: 'sysop.ev_auto_ended' }[ev.phase] || 'sysop.ev_auto_other';
@@ -479,7 +483,7 @@ export function renderAutomationEventRow(ev) {
 
 export function renderSystemEventRow(ev, opts = {}) {
   if (ev.kind === 'autocontext') return renderAutocontextRow(ev);
-  if (ev.kind === 'automation' || ev.kind === 'notify') return renderAutomationEventRow(ev);
+  if (ev.kind === 'automation' || ev.kind === 'notify' || ev.kind === 'damaged_file') return renderAutomationEventRow(ev);
   const row = document.createElement('div');
   const liveTab = ev.tab ? state.terminals.find((t) => t.address === ev.tab) : null;
   const isLive = Boolean(liveTab);
