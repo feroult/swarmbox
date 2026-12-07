@@ -5,7 +5,7 @@ import { ICO_CLOCK_SVG, ICO_BOLT_SVG, ICO_BELL_SVG, tabDisplayName, tabAgentKind
 import { showTermToast } from './ui-chrome.js';
 import { phase, fmtAgo, fmtClock, syncContext } from './sysop-context.js';
 import { showSysopEvents, renderEvents, stoppedWords, resumeButton, refusalWords, notifyWords } from './sysop-events.js';
-import { cadence } from './sysop-mission.js';
+import { cadence, failCause as causeOf, failSentence as causeSentence, failShort } from './sysop-mission.js';
 import { t, has, errorText, locale } from './i18n.js';
 import { sysopPanelState, pickPlaceholder, fitsOneLine, fitWhole, DOWN_PANELS } from './sysop-layout.js';
 import { loadBoxConfig } from './settings.js';
@@ -890,8 +890,8 @@ function runNums(runs) {
 // open a new segment under that run, so no row counts a run drawn elsewhere or reaches past it. The user's turn ends every segment.
 // A row is { row: true, automation, runs: [...] }; anything else is a turn. A run that failed for a host or brain reason stays in its row
 // (G79): the row says it in a dim line, and the reason once for all the runs of one cause.
-// the cause of a failure: its error_code, the breaker's brain_paused_<x> the same cause as brain_<x>, a lost run's lost_run as lost
-const failCause = (turn) => String(turn.error_code || '').replace(/^brain_paused_/, 'brain_').replace(/^lost_run$/, 'lost');
+// the cause of a failure (sysop-mission.js failCause): the breaker's brain_paused_<x> the same cause as brain_<x>, lost_run as lost
+const failCause = (turn) => causeOf(turn.error_code);
 export function foldRuns(turns) {
   const out = [];
   let rows = new Map();
@@ -1046,21 +1046,15 @@ function failGroups(runs) {
 const hhmm = (ms) => new Intl.DateTimeFormat(locale(), { hour: '2-digit', minute: '2-digit' }).format(new Date(ms));
 function failWhy(group) {
   const until = Math.max(0, ...group.runs.map((r) => Number(r.error_until) || 0));
-  const key = `sysop.run_why_${group.cause}`;
-  if (until && has(`${key}_until`)) {
-    return t(`${key}_until`, { time: hhmm(until) });
-  }
-  return has(key) ? t(key) : t('sysop.run_why_other');
+  return failShort(group.runs[0].error_code, until, hhmm);
 }
-// the words of a failed group's line: "failed: out of quota until 00:20", and the breaker's pause as its last word
+// the words of a failed group's line: "failed: out of quota until 00:20", and the breaker's pause as its last word, without a time of its
+// own: one cause and one time (G84)
 function failWords(group) {
   const paused = group.runs.some((r) => /^brain_paused_/.test(r.error_code || ''));
   // a run a restart cut short did not fail in anything it did: its line says what happened, "cut short by a restart" (G80)
   if (group.cause === 'lost') return [failWhy(group)];
-  if (!paused) return [t('sysop.run_fail_why', { why: failWhy(group) })];
-  // once the timers came back, the pause is a record: "timers paused until 11:32" (G81)
-  const back = resumedAfter(group.runs[group.runs.length - 1]);
-  return [t('sysop.run_fail_why', { why: failWhy(group) }), back ? t('sysop.fail_paused_past', { time: hhmm(back) }) : t('sysop.fail_paused')];
+  return [t('sysop.run_fail_why', { why: failWhy(group) }), paused ? t('sysop.fail_paused') : ''].filter(Boolean);
 }
 const namesOf = (runs) => [...new Set(runs.map(runName))].join(', ');
 // a run's own time on a line, or "last 11:32" for a range (G83: "last" only where the line ranges over several runs, a folded run counting
@@ -1097,19 +1091,11 @@ function sharedNums(runs) {
   const each = [...by.values()].map(runNums);
   return each.every((x) => x === each[0]) ? each[0] : t('sysop.runs_count', { n: runCount(runs) });
 }
-// a failed run in a row's opened list: its sentence in the box language ("The Sysop is out of quota until 00:20."), and under it what the
-// sysop wrote (the raw text, dim)
-const failSentence = (turn) => goalErrorText(turn.error_code, turn.reply, turn.source, turn) || failWhy({ cause: failCause(turn), runs: [turn] });
+// a failed run in a row's opened list: its sentence in the box language ("The Sysop is out of quota until 00:20."), never what the brain
+// wrote (G84: the raw text stays in the goal's state and serve.log)
 function failSaid(li, said, turn) {
   li.classList.add('is-failed');
-  said.textContent = failSentence(turn);
-  const raw = String(turn.error_raw || '').trim();
-  if (raw && raw !== said.textContent) {
-    const what = document.createElement('span');
-    what.className = 'run-raw';
-    what.textContent = raw;
-    said.appendChild(what);
-  }
+  said.textContent = goalErrorText(turn.error_code, turn.reply, turn.source, turn) || causeSentence(turn.error_code, Number(turn.error_until) || 0);
 }
 // the opened list of a line that only says failures: each run, its schedule, its time and its sentence ("Watch · run 4 · 11:30")
 function failList(runs) {
@@ -1370,7 +1356,7 @@ export function renderRunRow(row, member = false) {
     const said = document.createElement('span');
     said.className = 'run-sum';
     // a run alone in its span says all its words (a baseline's lines, a notify's sentence); a range its repeated words; a failed run its
-    // sentence in the box language, and what the sysop wrote behind it (the raw text is one tap away, in the title)
+    // sentence in the box language
     if (isHostFail(runs[0])) failSaid(li, said, runs[0]);
     else said.textContent = (runs.length === 1 && !runs[0].quiet && newsWords(runs[0])) || words;
     li.append(head, said);
@@ -1628,7 +1614,7 @@ export function renderTurn(turn) {
       // are behind the line, with what it was asked
       if (turn.state === 'failed' || turn.state === 'stopped') words.push(endWord(turn));
       const acts = Array.isArray(turn.actions) ? turn.actions : [];
-      const notes = turnAsides(turn).concat(rawNote(turn));
+      const notes = turnAsides(turn);
       if (acts.length || notes.length) {
         const steps = document.createElement('ol');
         steps.className = 'turn-acts';
@@ -1736,11 +1722,9 @@ export function renderTurn(turn) {
   const lg = turn.running ? liveGoals.get(turn.id) : null;
   const live = lg ? liveTurnParts(lg, turn) : null;
   const acts = live ? live.acts : (Array.isArray(turn.actions) ? turn.actions : []);
-  const notes = live ? live.notes : turnAsides(turn).concat(rawNote(turn));
+  const notes = live ? live.notes : turnAsides(turn);
   let list = null;
-  // a turn that failed before any step ran has no steps to open: what the brain wrote is the title of its reply, no "▸ 1 step" (G81)
-  const onlyRaw = !turn.running && !acts.length && notes.length > 0 && notes.every((n) => n.kind === 'error');
-  if ((acts.length || notes.length) && !onlyRaw) {
+  if (acts.length || notes.length) {
     const failed = acts.filter((a) => !a.ok).length;
     // a step that failed is shown, with why: the list opens by itself, unless the user closed it
     const open = openTurnActions.has(turn.id) || (failed > 0 && !closedTurnActions.has(turn.id));
@@ -1776,7 +1760,6 @@ export function renderTurn(turn) {
   if (reply) {
     const rep = renderReplyText(reply.text, reply.streaming);
     rep.dataset.state = turn.running ? (reply.streaming ? 'streaming' : 'running') : (turn.state || 'done');
-    if (onlyRaw) rep.title = notes.map((n) => n.text).join('\n');
     said.appendChild(rep);
   }
   said.appendChild(renderTurnFoot(turn, live));
@@ -1876,11 +1859,6 @@ function renderResendRow(turn) {
 
 // What a finished turn wrote before its reply (its says and the free text between its tool calls), from the snapshot: the same after
 // a reload. A turn written before `asides` existed has only its say notes, without a time (they go after its steps).
-// what the brain said when a failure is worded otherwise: one more note of the steps, the last
-const rawNote = (turn) => {
-  const raw = didNotFinish(turn) ? '' : rawError(turn);
-  return raw ? [{ kind: 'error', text: `${t('sysop.fail_raw')}: ${raw}`, ts: Number.MAX_SAFE_INTEGER }] : [];
-};
 function turnAsides(turn) {
   if (Array.isArray(turn.asides)) return turn.asides.filter((n) => n && n.text);
   return (Array.isArray(turn.notes) ? turn.notes : []).filter(Boolean).map((n) => ({ kind: 'say', text: String(n), ts: Number.MAX_SAFE_INTEGER }));
@@ -1902,43 +1880,17 @@ function renderNoteRow(n) {
   return li;
 }
 
-// When the Sysop worked again after a failure (G81): the next goal that ended done, or the timers' resume (an automation event `resumed`),
-// as times (ms), set by renderSysopFeed. resumedAfter(turn) -> the first of them after the turn ended, else 0
-let feedResumes = [];
-function resumedAfter(turn) {
-  const end = Number(turn && (turn.ended || turn.started)) || 0;
-  if (!end) return 0;
-  return feedResumes.find((ms) => ms > end) || 0;
-}
-const resumeTimes = (sysop, turns) => (Array.isArray(sysop.events) ? sysop.events : [])
-  .filter((e) => e && e.kind === 'automation' && e.phase === 'resumed').map((e) => Number(e.ts) || 0)
-  .concat((turns || []).filter((x) => x && x.state === 'done' && !x.running).map((x) => Number(x.ended) || 0))
-  .filter((ms) => ms > 0).sort((a, b) => a - b);
-
-// A failed goal's words: the translation of its error_code (sysop.goal_err_<code>) when the code is known, else the sysop's own sentence.
-// A timer run has its own words where the user's goal is asked to be sent again (sysop.goal_err_<code>_run): nobody sends a run
-// A failure with a field says it: the time the brain's quota comes back (error_until, in the user's clock), the brain's exit status.
+// A failed goal's words (G84): its cause's one sentence in the box language (sysop-mission.js failSentence), the time quota comes back
+// in it when there is one, and the breaker's pause after it. The sentence is a record: it reads the same once quota is back. A failure
+// without a known code says the "other" sentence: the brain's raw text (the reply of a failed goal, error_raw) is never shown.
 function goalErrorText(code, sentence, source, turn = null) {
   // a turn that did not finish keeps the brain's last words; when it left none, the reply is the sysop's English sentence (error_raw),
   // which the foot already says in the box language: no reply
   if (code === 'incomplete') return turn && turn.error_raw ? '' : sentence;
-  const timer = source === 'schedule' || source === 'trigger';
-  // a brain failure the Sysop has since come back from reads in the past: "The Sysop was out of quota, so the timers were paused until
-  // 11:32" (G81), never "is out of quota" under an answer that came after it
-  const back = code && has(`sysop.goal_err_${code}_past`) ? resumedAfter(turn) : 0;
-  if (back) return t(`sysop.goal_err_${code}_past`, { time: fmtClock(back) });
-  const until = Number(turn && turn.error_until) || 0;
-  const status = turn && Number.isInteger(turn.error_status) ? turn.error_status : null;
-  if (code && until > Date.now() && has(`sysop.goal_err_${code}_until`)) return t(`sysop.goal_err_${code}_until`, { time: fmtClock(until) });
-  if (code && status !== null && has(`sysop.goal_err_${code}_status`)) return t(`sysop.goal_err_${code}_status`, { n: status });
-  if (code && timer && has(`sysop.goal_err_${code}_run`)) return t(`sysop.goal_err_${code}_run`);
-  return code && has(`sysop.goal_err_${code}`) ? t(`sysop.goal_err_${code}`) : sentence;
+  if (!code) return turn && turn.error_raw ? causeSentence('') : sentence;
+  const said = causeSentence(code, Number(turn && turn.error_until) || 0);
+  return /^brain_paused_/.test(code) ? `${said} ${t('sysop.fail_paused_long')}` : said;
 }
-// the sysop's own sentence of a failure, when the reply says it otherwise: what the brain said, behind the steps
-const rawError = (turn) => {
-  const raw = String((turn && turn.error_raw) || '').trim();
-  return raw && raw !== goalErrorText(turn.error_code, turn.reply, turn.source, turn) ? raw : '';
-};
 
 // the command a down panel names: how to install it, how to start it again after a crash loop, how to see why it is not running
 const PANEL_CMDS = { absent: 'swarmbox addon install sysop', crashloop: 'swarmbox-addon prepare' };
@@ -2108,8 +2060,7 @@ export function renderSysopFeed(sysop, panel = sysopPanelState(sysop, null)) {
   // the snapshot comes every 600 ms: rebuild only when something shown changed; the clock (the running time, "2 min ago") is updated in
   // place, so a control you are on stays the same element while a goal runs
   const stopped = stoppedEvents(sysop);
-  feedResumes = resumeTimes(sysop, turns);
-  const key = JSON.stringify([feedResumes, sysop.up, panel.name, sysop.settings && sysop.settings.autonomy, turns ? keyTurns : null, turns ? null : steps,
+  const key = JSON.stringify([sysop.up, panel.name, sysop.settings && sysop.settings.autonomy, turns ? keyTurns : null, turns ? null : steps,
     state.terminals.map((t) => [t.address, tabDisplayName(t), tabAgentKind(t)]), stopped.map((e) => e.id)]);
   if (key !== lastFeedKey) {
     lastFeedKey = key;

@@ -587,7 +587,7 @@ function buildGoalTurn(gdir, gid, goal, isCurrent) {
   };
 }
 
-// A failed goal's code and fields, as the panel words it (sysop.goal_err_<code>): the sysop's error_code, error_until and error_status
+// A failed goal's code and fields, as the panel words it (sysop.fail_<cause>, sysop-mission.js failCause): the sysop's error_code, error_until and error_status
 // (service.py, brain.error_fields), or, for a goal written before they existed, the same read from its English sentence (brain.py
 // error_fields): brain_login, brain_quota (with `until`, ms, from the CLI's "limit reached|<epoch>"), brain_overloaded, brain_timeout,
 // brain_exit (with `status`), brain_error. A failure that is not the brain's and has no code gives { code: '' }.
