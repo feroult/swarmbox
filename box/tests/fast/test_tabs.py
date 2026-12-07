@@ -1066,7 +1066,8 @@ class El {
   setAttribute(k, v) { this.attrs[k] = String(v); }
   getAttribute(k) { return k in this.attrs ? this.attrs[k] : null; }
   removeAttribute(k) { delete this.attrs[k]; }
-  addEventListener() {}
+  addEventListener(type, fn) { (this._on = this._on || {})[type] = [...((this._on || {})[type] || []), fn]; }
+  click() { for (const fn of (this._on && this._on.click) || []) fn({ type: 'click', target: this, stopPropagation() {}, preventDefault() {} }); }
   appendChild(c) { if (typeof c === 'string') c = Object.assign(new El('#text'), { _text: c }); if (c.parentElement) c.remove(); c.parentElement = this; this.children.push(c); return c; }
   append(...cs) { for (const c of cs) this.appendChild(c); }
   prepend(...cs) { for (const c of cs.reverse()) { this.appendChild(c); this.children.unshift(this.children.pop()); } }
@@ -1195,6 +1196,52 @@ console.log(JSON.stringify({ kept: document.activeElement === row, connected: ro
 """)
         self.assertEqual(got, {"kept": True, "connected": True, "sub": got["sub"]})
         self.assertIn("make install", got["sub"])
+
+    def test_a_stuck_card_shows_a_stuck_pill_without_a_question_mark_and_an_ask_sysop_action(self):
+        got = run_studio(self, r"""
+state.stuck = { t1: { since_ms: Date.now() - 5 * 60000 } };
+state.stuckMinutes = 1;
+tabs.renderTabs(true);
+const r = rows();
+const card = r['card:t1'], sheet = r['sheet:t1'];
+console.log(JSON.stringify({
+  axis: card.dataset.axis,
+  pill: card.querySelector('.stuck-badge').textContent,
+  corner: card.querySelector('.pixel-corner').textContent,
+  top: r['top:t1'].querySelector('.stuck-badge').textContent,
+  sheetPill: sheet.querySelector('.stuck-badge').textContent,
+  cardAsk: card.querySelectorAll('.stuck-ask').map((b) => [b.tagName, b.textContent]),
+  sheetAsk: sheet.querySelectorAll('.stuck-ask').map((b) => [b.tagName, b.textContent]),
+  otherAsk: r['card:t3'].querySelectorAll('.stuck-ask').length,
+}));
+""")
+        self.assertEqual(got["axis"], "stuck")
+        for k in ("pill", "corner", "top", "sheetPill"):
+            self.assertNotIn("?", got[k], k)
+        self.assertEqual(got["pill"].lower(), "stuck")
+        self.assertEqual(got["cardAsk"], [["BUTTON", "Ask sysop"]])
+        self.assertEqual(got["sheetAsk"], [["BUTTON", "Ask sysop"]])
+        self.assertEqual(got["otherAsk"], 0, "only a stuck card has the action")
+
+    def test_ask_sysop_fills_a_question_naming_the_tab_only_on_a_tap_and_never_switches_the_tab(self):
+        got = run_studio(self, r"""
+const asked = [], switched = [];
+const { actions } = await import('./state.js');
+actions.askSysop = (text) => asked.push(text);
+actions.connectPty = (addr) => switched.push(addr);
+state.activeId = 't3';
+state.stuck = { t1: { since_ms: Date.now() - 5 * 60000 } };
+tabs.renderTabs(true);
+const before = asked.length;
+rows()['card:t1'].querySelector('.stuck-ask').click();
+console.log(JSON.stringify({ before, asked, switched, active: state.activeId }));
+""")
+        self.assertEqual(got["before"], 0, "a render asks nothing")
+        self.assertEqual(len(got["asked"]), 1)
+        self.assertIn('"api"', got["asked"][0])
+        self.assertIn("5 min", got["asked"][0])
+        self.assertEqual(got["switched"], [])
+        self.assertEqual(got["active"], "t3")
 
 
 class TestImage(unittest.TestCase):
