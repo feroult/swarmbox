@@ -7,7 +7,7 @@ import { phase, fmtAgo, fmtClock, syncContext } from './sysop-context.js';
 import { showSysopEvents, renderEvents, stoppedWords, resumeButton, refusalWords } from './sysop-events.js';
 import { cadence } from './sysop-mission.js';
 import { t, has, errorText, locale } from './i18n.js';
-import { sysopPanelState, pickPlaceholder, fitsOneLine, fitWhole } from './sysop-layout.js';
+import { sysopPanelState, pickPlaceholder, fitsOneLine, fitWhole, DOWN_PANELS } from './sysop-layout.js';
 import { loadBoxConfig } from './settings.js';
 import { autonomyWord, getActiveSessionId, projectSysopSession, renderSysopSessions, sessionDisplayName } from './sysop-sessions.js';
 import { glyph, setExpanded } from './disclosure.js';
@@ -685,6 +685,10 @@ export function renderTurnFoot(turn, live) {
     // waiting its turn: dim, never Done (it has no answer yet)
     foot.dataset.state = 'queued';
     txt.textContent = t('sysop.foot_queued');
+  } else if ((turn.state === 'running' || turn.state === 'waiting_approval') && state.sysopPanel && state.sysopPanel.name !== 'running') {
+    // it had not ended when the Sysop went down: never Done (G30); back up, the service says how it ended (G32)
+    foot.dataset.state = 'cut';
+    txt.textContent = t('sysop.foot_cut');
   } else {
     const st = turn.state === 'failed' || turn.state === 'stopped' ? turn.state : 'done';
     foot.dataset.state = st;
@@ -1667,6 +1671,56 @@ const rawError = (turn) => {
   return raw && raw !== goalErrorText(turn.error_code, turn.reply, turn.source, turn) ? raw : '';
 };
 
+// the command a down panel names: how to install it, how to start it again after a crash loop, how to see why it is not running
+const PANEL_CMDS = { absent: 'swarmbox addon install sysop', crashloop: 'swarmbox-addon prepare' };
+function panelBody(panel) {
+  return t(panel.body, { cmd: `<code>${PANEL_CMDS[panel.name] || 'swarmbox addon doctor'}</code>` });
+}
+
+// the way out of a down panel, as a button: Sysop settings, or the service's log (its last lines say why it keeps crashing)
+function panelAction(sysop, panel) {
+  if (panel.action !== 'settings' && !(panel.action === 'log' && sysop.log)) return null;
+  const cta = document.createElement('button');
+  cta.type = 'button';
+  cta.className = 'sysop-offline-cta';
+  cta.dataset.focus = 'cta';
+  if (panel.action === 'log') {
+    cta.textContent = t('sysop.panel_open_log');
+    cta.addEventListener('click', () => { if (typeof actions.openFilePreview === 'function') actions.openFilePreview(sysop.log, {}); });
+  } else {
+    cta.textContent = t('sysop.empty_open_addons');
+    cta.addEventListener('click', () => { if (typeof actions.openSettings === 'function') actions.openSettings('sysop'); });
+  }
+  return cta;
+}
+
+// The Sysop down with a conversation (G30): the turns stay, and one line after them says why it can't answer and what to do. It is
+// a status, read once by a screen reader, and keyed with the panel's situation, so it is drawn again only when that changes.
+function renderDownNote(sysop, panel) {
+  const note = document.createElement('div');
+  note.className = 'sysop-down-note';
+  note.dataset.panel = panel.name;
+  note.setAttribute('role', 'status');
+  const head = document.createElement('div');
+  head.className = 'sysop-down-title';
+  const mark = document.createElement('span');
+  mark.className = 'sysop-down-mark';
+  mark.setAttribute('aria-hidden', 'true');
+  const title = document.createElement('span');
+  title.textContent = t(panel.title);
+  head.append(mark, title);
+  note.appendChild(head);
+  if (panel.body) {
+    const body = document.createElement('p');
+    body.className = 'sysop-down-body';
+    body.innerHTML = panelBody(panel);
+    note.appendChild(body);
+  }
+  const cta = panelAction(sysop, panel);
+  if (cta) note.appendChild(cta);
+  return note;
+}
+
 export function renderSysopEmpty(sysop, panel = sysopPanelState(sysop, null)) {
   const box = document.createElement('div');
   box.className = 'sysop-empty';
@@ -1682,17 +1736,10 @@ export function renderSysopEmpty(sysop, panel = sysopPanelState(sysop, null)) {
   box.append(icon, title, desc);
   if (panel.name !== 'running') {
     // not installed, not running, reconnecting: what it is and the way out, never suggestions that would go nowhere
-    if (panel.body) desc.innerHTML = t(panel.body, { cmd: panel.name === 'absent' ? '<code>swarmbox addon install sysop</code>' : '<code>swarmbox addon doctor</code>' });
+    if (panel.body) desc.innerHTML = panelBody(panel);
     else desc.remove();
-    if (panel.action === 'settings') {
-      const cta = document.createElement('button');
-      cta.type = 'button';
-      cta.className = 'sysop-offline-cta';
-      cta.dataset.focus = 'cta';
-      cta.textContent = t('sysop.empty_open_addons');
-      cta.addEventListener('click', () => { if (typeof actions.openSettings === 'function') actions.openSettings('sysop'); });
-      box.appendChild(cta);
-    }
+    const cta = panelAction(sysop, panel);
+    if (cta) box.appendChild(cta);
     return box;
   }
   const policy = (sysop.settings && sysop.settings.autonomy) || '';
@@ -1753,7 +1800,8 @@ export function renderSysopFeed(sysop, panel = sysopPanelState(sysop, null)) {
   const turns = Array.isArray(sysop.turns) ? sysop.turns : null;
   const steps = Array.isArray(sysop.steps) ? sysop.steps : [];
   const hasTurns = turns ? turns.length > 0 : steps.length > 0;
-  dom.sysopFeedEl.classList.toggle('is-empty', !hasTurns || !sysop.up);
+  // (the conversation stays while the Sysop is down: what was said is files, and it reads them, G30)
+  dom.sysopFeedEl.classList.toggle('is-empty', !hasTurns);
   if (!panel.canSend) {
     placeholderWords = [t(panel.reason)];
   } else if (state.sysopOwnRunning) {
@@ -1801,9 +1849,9 @@ export function renderSysopFeed(sysop, panel = sysopPanelState(sysop, null)) {
     const spot = focusSpot(dom.sysopFeedEl);
     dom.sysopFeedEl.innerHTML = '';
     // a stopped-agents line goes before the first turn that started after it
-    const lines = sysop.up ? stopped.slice() : [];
+    const lines = stopped.slice();
     const linesBefore = (ms) => { while (lines.length && (!ms || lines[0].ts <= ms)) dom.sysopFeedEl.appendChild(renderStoppedLine(lines.shift())); };
-    if (!sysop.up || !hasTurns) {
+    if (!hasTurns) {
       dom.sysopFeedEl.appendChild(renderSysopEmpty(sysop, panel));
       linesBefore(0);
     } else if (turns) {
@@ -1814,6 +1862,7 @@ export function renderSysopFeed(sysop, panel = sysopPanelState(sysop, null)) {
         dom.sysopFeedEl.appendChild(t.row ? renderRunRow(t) : (t.fails ? renderFailRuns(t) : renderTurn(t)));
       }
       linesBefore(0);
+      if (!sysop.up) dom.sysopFeedEl.appendChild(renderDownNote(sysop, panel));
     } else {
       // an older gateway without turns: the flat steps of the current goal
       for (const s of steps) {
@@ -2023,8 +2072,13 @@ function syncComposer(panel) {
     dom.composerEl.appendChild(why);
   }
   if (why) why.textContent = off ? t(panel.reason) : '';
-  if (off && dom.goalInputEl && document.activeElement === dom.goalInputEl) dom.goalInputEl.blur();
-  if (dom.goalInputEl) dom.goalInputEl.disabled = off;
+  // the text box stays: what is typed is kept for when the Sysop is back, and the focus (Enter, Esc) never leaves it for a terminal
+  // (G30); the buttons are off, and Enter sends nothing (app.js sendGoal)
+  if (dom.goalInputEl) {
+    dom.goalInputEl.disabled = false;
+    if (off) dom.goalInputEl.setAttribute('aria-describedby', 'sysop-composer-why');
+    else dom.goalInputEl.removeAttribute('aria-describedby');
+  }
   for (const b of [dom.btnSendGoal, dom.btnSheetSend, dom.btnMic, dom.btnMobileMic, dom.btnSheetMic]) {
     if (!b) continue;
     b.disabled = off;
@@ -2037,10 +2091,11 @@ export function renderSysop(rawSysop) {
   if (!rawSysop) return;
   state.lastRawSysop = rawSysop;
   const sysop = projectSysopSession(rawSysop);
-  renderSysopSessions(rawSysop, sysop);
-  if (dom.appEl) dom.appEl.dataset.sysopUp = sysop.up ? '1' : '0';
+  // the panel's situation first: the session dots read it (sysop-sessions.js)
   const panel = sysopPanelState(sysop, sysopInstalled(Boolean(sysop.up)));
   state.sysopPanel = panel;
+  renderSysopSessions(rawSysop, sysop);
+  if (dom.appEl) dom.appEl.dataset.sysopUp = sysop.up ? '1' : '0';
   if (dom.appEl) dom.appEl.dataset.sysopPanel = panel.name;
   const st = sysop.state || 'off';
   // the header dot and the phone capsule say the situation when the Sysop can't work (not installed, offline, reconnecting)
@@ -2048,7 +2103,8 @@ export function renderSysop(rawSysop) {
   const running = st === 'working' || st === 'allow?' || st === 'sending' || st === 'queued';
   state.sysopRunning = running;
   // reconnecting, the dot is not the green of a Sysop ready for goals (a goal it was running goes on, and shows)
-  const markSt = panel.canSend || running ? st : 'off';
+  // installed and down (stopped, restarting, crashing): --warn, as the session dot; not installed or unknown: dim
+  const markSt = panel.canSend || running ? st : (DOWN_PANELS.has(panel.name) ? 'down' : 'off');
 
   if (dom.sysopDotEl) {
     dom.sysopDotEl.dataset.state = markSt;

@@ -4,6 +4,7 @@ import { state, dom, actions } from './state.js';
 import { t, has, errorText } from './i18n.js';
 import { showTermToast, openPopover, closePopover } from './ui-chrome.js';
 import { glyph, setExpanded } from './disclosure.js';
+import { DOWN_PANELS } from './sysop-layout.js';
 
 const STORAGE_KEY = 'sb_sysop_session';
 
@@ -110,6 +111,8 @@ export function cycleSysopSession(delta) {
 
 function dotStateOf(s) {
   if (!s) return 'idle';
+  // the Sysop installed but not running: no session is ready (G30)
+  if (state.sysopPanel && DOWN_PANELS.has(state.sysopPanel.name)) return 'down';
   if (s.state === 'working' || s.state === 'queued') return 'working';
   if (s.state === 'allow?' || s.state === 'sending') return 'waiting';
   if (s.sleeping || s.state === 'sleeping') return 'sleeping';

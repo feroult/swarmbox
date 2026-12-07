@@ -179,8 +179,9 @@ export function renderEvents(sysop) {
     });
   }
 
-  // the Sysop not installed or not running records nothing: say which, instead of filters over an empty list
-  if (panel && panel.eventsEmpty) {
+  // the Sysop not installed or not running records nothing: say which, instead of filters over an empty list (what it recorded
+  // before it went down stays readable, G30)
+  if (panel && panel.eventsEmpty && !evs.length && !autos.length && !sysNotes.length) {
     const off = document.createElement('div');
     off.className = 'sysop-ev-list';
     const empty = document.createElement('div');
