@@ -1,7 +1,7 @@
 """Words of the Sysop panel (G15): automations by name, never a bare id, and every surface worded from fields in the box language.
 - The run line, the queued strip, the Events automation rows and the Now view, in pt-BR from the fields the sysop writes
   (automations.run_fields, event_fields), with no English cadence word ("every", "run", "until", "next") and no id like "a2".
-- During a timer run the composer says what you write is answered during it, Send is not "Queue", and Stop stops that run (quiet).
+- A timer run never changes the composer (placeholder, Send, Stop, Esc): its quiet Stop is on its schedule's row (G53).
 - The autonomy policy is a word of the page's language, not "full-auto".
 - automations.why_code names each reason an automation ends, so the page can word it.
 
@@ -97,34 +97,54 @@ console.log(JSON.stringify(out));
             self.assertNotRegex(text.replace("Vigia dos testes", ""), ENGLISH)
             self.assertNotRegex(text, r"\ba\d+\b")
 
-    def test_during_a_timer_run_the_composer_says_it_is_answered_in_it_and_stop_stops_that_run(self):
-        got = run_node(self, r'''
+    def test_a_timer_run_leaves_the_composer_as_it_is_and_its_stop_is_on_its_row(self):
+        got = run_node(self, r"""
+const posts = [];
+globalThis.fetch = (url, opts) => { posts.push([url, JSON.parse(opts.body)]); return Promise.resolve({ ok: true, json: async () => ({}) }); };
 const run = { id: 'r1', source: 'schedule', automation: 'a2', automation_name: 'Vigia', run: 4, every: 60, prompt: 'p', state: 'running',
   running: true, started: now - 2000, ended: 0, actions: [], notes: [], reply: '', live_action: 'Thinking…' };
+const ended = { ...run, state: 'done', running: false, ended: now, quiet: true };
 const mine = { ...run, id: 'g1', source: 'web', automation: '', automation_name: '', prompt: 'list the tabs' };
-const snap = (turn) => ({ up: true, bus: 'connected', state: 'working', settings: { autonomy: 'confirm-risky' }, turns: [turn], events: [] });
+const prior = { ...mine, id: 'g0', state: 'done', running: false, ended: now - 5000, reply: 'ok' };
+const snap = (turns, st) => ({ up: true, bus: 'connected', state: st, settings: { autonomy: 'confirm-risky' }, turns, events: [] });
+const input = document.getElementById('goal-input');
 const look = () => { const b = document.getElementById('btn-sysop-stop');
-  return { ph: document.getElementById('goal-input').placeholder, send: document.getElementById('send-label').textContent,
-    stop: b.querySelector('span').textContent, quiet: b.classList.contains('is-run'), label: b.getAttribute('aria-label'), title: b.getAttribute('title') }; };
-chat.renderSysop(snap(run));
-const timer = look();
-chat.renderSysop(snap(mine));
+  return { ph: input.placeholder, send: document.getElementById('send-label').textContent, stop: !b.classList.contains('hidden'),
+    running: document.getElementById('sysop-composer').dataset.running || '0', label: b.getAttribute('aria-label') }; };
+const rowStop = () => { const b = document.getElementById('sysop-feed').querySelector('.run-stop');
+  return b && { text: b.textContent, label: b.getAttribute('aria-label') }; };
+chat.renderSysop(snap([prior], 'idle'));
+const before = look();
+chat.renderSysop(snap([prior, run], 'working'));
+const during = look();
+const stopOnRow = rowStop();
+const esc = chat.composerEscape('');
+document.getElementById('sysop-feed').querySelector('.run-stop').click();
+chat.renderSysop(snap([prior, ended], 'idle'));
+const after = { ...look(), rowStop: rowStop() };
+chat.renderSysop(snap([prior, mine], 'working'));
 const own = look();
+const ownEsc = chat.composerEscape('');
+const typedEsc = chat.composerEscape('half a question');
 I.setLocale('pt-BR');
-chat.renderSysop(snap(run));
-const pt = { ...look(), line: document.getElementById('sysop-feed').querySelector('.run-line').textContent };
+chat.renderSysop(snap([prior, run], 'working'));
+const pt = rowStop();
 chat.renderSysop({ up: true, bus: 'connected', state: 'idle', settings: { autonomy: 'confirm-risky' }, turns: [], events: [] });
-console.log(JSON.stringify({ timer, own, pt, policy: document.getElementById('sysop-feed').querySelector('.sysop-empty-policy').textContent }));
-''')
-        self.assertEqual(got["timer"]["ph"], "Ask or direct: answered during this run… (Alt+G)")
-        self.assertEqual((got["timer"]["send"], got["timer"]["stop"], got["timer"]["quiet"], got["timer"]["label"]),
-                         ("Send", "Stop this run", True, "Stop this run"))
-        self.assertIn("Vigia", got["timer"]["title"])
-        self.assertEqual((got["own"]["send"], got["own"]["stop"], got["own"]["quiet"]), ("Queue", "Stop", False))
+console.log(JSON.stringify({ before, during, after, stopOnRow, esc, own, ownEsc, typedEsc, pt, posts,
+  policy: document.getElementById('sysop-feed').querySelector('.sysop-empty-policy').textContent }));
+""")
+        self.assertEqual(got["during"], got["before"], "a timer run starting changes nothing in the composer")
+        self.assertEqual({k: v for k, v in got["after"].items() if k != "rowStop"}, got["before"], "nor does its end")
+        self.assertFalse(got["before"]["stop"])
+        self.assertEqual(got["stopOnRow"]["text"], "Stop")
+        self.assertIn("Vigia", got["stopOnRow"]["label"])
+        self.assertIsNone(got["after"]["rowStop"], "the row's Stop goes with the run")
+        self.assertFalse(got["esc"], "Esc in the composer is not a stop for a timer run")
+        self.assertEqual((got["own"]["send"], got["own"]["stop"], got["own"]["running"]), ("Queue", True, "1"))
         self.assertTrue(got["own"]["ph"].startswith("Redirect or queue"), got["own"]["ph"])
-        self.assertEqual((got["pt"]["stop"], got["pt"]["send"]), ("Parar esta execução", "Enviar"))
-        self.assertIn("Pensando…", got["pt"]["line"])            # the store's English placeholder step, in the box language
-        self.assertTrue(got["pt"]["ph"].startswith("Pergunte ou peça: a resposta vem durante esta execução"), got["pt"]["ph"])
+        self.assertEqual((got["ownEsc"], got["typedEsc"]), (True, False))
+        self.assertEqual([p["goal_id"] for _, p in got["posts"]], ["r1", "g1"], "the row's Stop stops that run; Esc the user's own goal")
+        self.assertEqual(got["pt"]["text"], "Parar")
         self.assertEqual(got["policy"], "Autonomia · Confirma o arriscado")
 
 

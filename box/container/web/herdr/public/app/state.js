@@ -149,7 +149,8 @@ export const state = {
   bootDismissed: false,
   mobileSessionsFilter: 'all',
   sysopRunning: false,
-  sysopRunningId: '',     // the goal that runs now in the shown session: what Stop and Esc end
+  sysopRunningId: '',     // the goal that runs now in the shown session (a timer run's Stop is on its row)
+  sysopOwnRunning: false, // the goal that runs is the user's own, not a timer run: the composer's Stop and Esc follow only this
   terminals: [],
   pins: [],
   pendingWorktrees: [],
