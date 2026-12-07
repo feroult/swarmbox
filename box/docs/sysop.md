@@ -45,6 +45,9 @@ The design: [sysop-automations-design.md](sysop-automations-design.md). Ask in y
 go on when its quota is back", "tell me when the build in `api` prints FAILED", "remind me at 18:00 to push". The sysop creates a
 **schedule** or a **trigger** whose prompt says what to do then; the host keeps it (`<state>/sysop/automations.json`) and runs it as a goal of
 the queue with the source `schedule` or `trigger`, one goal of each automation at a time (a run whose last goal still runs is skipped).
+The prompt is the brain's own text, so an automation also keeps what you read instead: `about`, one plain line in the box's language saying
+what it does (required on create: without it, or with a tool name or a `key=value` in it, nothing is created and the brain is told why),
+and `asked`, your own words from the goal that created it.
 Every automation ends by itself: at `expires` (default 7 days for a schedule, 1 day for a trigger, at most 30 days), after `max_runs`, after
 its one run (`at`), or when the tab of a trigger goes away. A trigger fires on a change, not on a state that goes on.
 
@@ -60,7 +63,8 @@ its one run (`at`), or when the tab of a trigger goes away. A trigger fires on a
   page's language when the run has an `error_code`. The row's one action, **Pause** (or **Resume**), is quiet text at the end of its
   name's line; **Cancel** is in its **⋯** menu. The row opens to its last runs (the last 30 of the history the Studio reads from
   `automations.json`), the quiet ones in a row and the ones that repeat a reply folded into ranges ("runs 1–5 · pulse ok"), five
-  ranges then **Show all**, and its prompt. An automation that ended stays a day in a dim **Ended** group, with its run count, when it
+  ranges then **Show all**. It leads with its `about` line (an older automation without one: what you asked), and its prompt waits behind
+  a closed **Instructions** disclosure. An automation that ended stays a day in a dim **Ended** group, with its run count, when it
   ended and why. Above, the agents that need you (**Answer** opens their tab), are stuck (**Ask sysop** puts a question about them in the
   composer), failed, work or are done, with how long ago they last moved; where the sidebar already lists the agents, only the ones
   that need you, failed or are stuck have a row, and the others are a count ("2 agents working · in the sidebar"). With nothing of
@@ -80,8 +84,9 @@ its one run (`at`), or when the tab of a trigger goes away. A trigger fires on a
   Notifications › **Allow** lets the browser show it when the page is in the background (a page served over plain HTTP from another machine
   cannot have browser notifications).
 - **Notes.** The sysop keeps what it will need later (`note`: what it watches, what you prefer) in `<state>/sysop/notes/`; every goal starts
-  with their list, and **+ New** does not remove them. The Events tab shows them under **Notes**, each with **Delete**: nothing the sysop
-  remembers is hidden.
+  with their list, and **+ New** does not remove them. The Events tab shows them under its **Memory** filter (the **All** filter is the
+  timeline only), each titled from its name ("watch-state" reads "Watch state", the name dim beside it) and with **Delete**: nothing the
+  sysop remembers is hidden.
 - **While a goal runs**, what you type or say in the Web Studio, the panel, the cockpit or the microphone reaches that goal with the brain's
   next tool result, so "no, the other tab" changes what it does now. A message the goal never took runs after it. Goals of `swarmbox-sysop
   goal` and of scripts wait in the queue as before.
@@ -212,7 +217,8 @@ takes that agent's; any other program is read as text, with no session. Every go
 (`language.py`, from the Studio's language setting). That line decides the language of everything the sysop writes (`say`, `done`, `notify`,
 `ask`, `answer`, the prompts of its schedules and triggers, its messages to agents), whatever language you write in; only a box with no
 setting keeps the conversation's language. A schedule's prompt never names a language, so switching the box from pt-BR to en-US changes the
-next run too. A question like "how is it going?" gets a macro view of at most four short lines (done, doing, blocked, next) that names tabs
+next run too. The words of its own machinery are said in that language as well: in pt-BR a run is an "execução", a schedule an
+"agendamento", a trigger a "gatilho", and it never names its tools to you. A question like "how is it going?" gets a macro view of at most four short lines (done, doing, blocked, next) that names tabs
 and automations by name and offers details; `say` is kept for a step that takes a while, never for a read-only question.
 
 **Why a template and not an addon.** A brain is a command line, not code that needs to live inside SwarmBox: an addon would add an interface to maintain and a second place to decide what is allowed. With a template there is one rule: the brain gets tools, and the host policy sits in front of them whatever the brain is.

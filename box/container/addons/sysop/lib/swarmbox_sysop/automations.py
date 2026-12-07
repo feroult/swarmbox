@@ -254,6 +254,23 @@ def clean_name(name):
     return s if len(s) <= MAX_NAME else s[:MAX_NAME - 1].rstrip() + "…"
 
 
+MAX_ABOUT = 160
+MAX_ASKED = 300
+# words of the brain's own tools and controls: an `about` is read by the user, so a snake_case name ("box_state"), a key=value
+# ("quiet=true") or code in backticks is refused with a reason the brain can fix
+INTERNAL = re.compile(r"`|\b[a-z]+_[a-z_]+\b|\b\w+=")
+
+
+def clean_about(about):
+    """The line an automation shows the user: one line, at most MAX_ABOUT characters; refused with a reason when it reads as the brain's own
+    words (a tool name, a key=value). Empty when not given (the caller decides whether it is required)."""
+    s = " ".join(re.sub(r"[\x00-\x1f\x7f]+", " ", str(about or "")).split())
+    if s and INTERNAL.search(s):
+        raise AutomationError("about is read by the user: write what it does in plain words of the box language, with no tool names, "
+                              "key=value or code", "about_internal")
+    return s if len(s) <= MAX_ABOUT else s[:MAX_ABOUT - 1].rstrip() + "…"
+
+
 def name_of(x):
     """The name of an automation; one made before names had none: its kind and cadence."""
     return clean_name(x.get("name")) or default_name(x)
@@ -320,12 +337,12 @@ def human(seconds):
     return "%d s" % s
 
 
-def new_schedule(d, now, prompt, cron=None, every=None, at=None, expires=None, max_runs=0, goal="", source="", name=None):
+def new_schedule(d, now, prompt, cron=None, every=None, at=None, expires=None, max_runs=0, goal="", source="", name=None, about=None, asked=""):
     prompt = _prompt(prompt)
     given = [k for k, v in (("cron", cron), ("every", every), ("at", at)) if v not in (None, "")]
     if len(given) != 1:
         raise AutomationError("a schedule takes exactly one of cron, every or at", "one_timing")
-    x = {"kind": "schedule", "prompt": prompt}
+    x = {"kind": "schedule", "prompt": prompt, **_words(about, asked)}
     if cron:
         if cron_next(cron, now) is None:
             raise AutomationError("cron %r never matches" % cron, "cron_never")
@@ -346,11 +363,12 @@ def new_schedule(d, now, prompt, cron=None, every=None, at=None, expires=None, m
     return _add(d, now, x, expires, max_runs, goal, source)
 
 
-def new_trigger(d, now, prompt, tab, label, when, text=None, cooldown=None, expires=None, max_runs=0, goal="", source="", name=None):
+def new_trigger(d, now, prompt, tab, label, when, text=None, cooldown=None, expires=None, max_runs=0, goal="", source="", name=None,
+                about=None, asked=""):
     prompt = _prompt(prompt)
     if when not in WHEN:
         raise AutomationError("when must be one of %s" % ", ".join(WHEN), "bad_when")
-    x = {"kind": "trigger", "prompt": prompt, "tab": tab, "label": label or tab, "when": when}
+    x = {"kind": "trigger", "prompt": prompt, "tab": tab, "label": label or tab, "when": when, **_words(about, asked)}
     if when == "text":
         if not text:
             raise AutomationError("when=text needs text: a regular expression to look for on the screen", "text_needed")
@@ -365,6 +383,13 @@ def new_trigger(d, now, prompt, tab, label, when, text=None, cooldown=None, expi
         raise AutomationError("cooldown must be at least %d seconds" % MIN_COOLDOWN, "cooldown_too_short", min=MIN_COOLDOWN)
     x["cooldown"] = cd
     return _add(d, now, x, expires, max_runs, goal, source)
+
+
+def _words(about, asked):
+    """What the user reads of an automation instead of its prompt: `about`, one line in the box language saying what it does, and `asked`,
+    the user's own words from the goal that created it. Either is left out when empty."""
+    out = {"about": clean_about(about), "asked": one_line(asked, MAX_ASKED)}
+    return {k: v for k, v in out.items() if v}
 
 
 def _prompt(p):

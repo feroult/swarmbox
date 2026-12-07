@@ -728,6 +728,10 @@ export function readAutomations(stateSysop, nowSec = Date.now() / 1000, endedFor
       state: st,
       desc: String(x.desc || ''),
       prompt: String(x.prompt || '').slice(0, 600),
+      // what the user reads instead of the prompt: one line in the box language, and their own words that created it ('' for an old
+      // automation: the page builds a line from its name and cadence)
+      about: String(x.about || '').slice(0, 160),
+      asked: String(x.asked || '').slice(0, 300),
       runs: Number(x.runs || 0),
       next: Number(x.next || 0) * 1000,
       last: Number(x.last || 0) * 1000,
