@@ -62,15 +62,29 @@ export function autoWhy(code, runs = 0) {
   if (!code || !/^[a-z_]+$/.test(code)) return '';
   if (code === 'max_runs') return t('sysop.auto_why_max_runs', { n: runs || 1 });
   const key = `sysop.auto_why_${code}`;
+  if (/^brain_(quota|login)$/.test(code)) return failShort(code);
   const s = t(key);
   return s === key ? '' : s;
 }
 
-// failReason(r) -> why a run failed, in the page's language when its error_code is known (sysop.goal_err_<code>), else its own words
-function failReason(r) {
-  const key = r.error_code && /^[a-z_]+$/.test(r.error_code) ? `sysop.goal_err_${r.error_code}` : '';
-  const s = key ? t(key) : '';
-  return s && s !== key ? s : String(r.summary || '');
+// A failure in words (G84): one cause per error_code (the breaker's brain_paused_<x> is brain_<x>, a lost run's lost_run is lost, an unknown
+// or missing code is "other"), and per cause one sentence (sysop.fail_<cause>) and one short form (sysop.fail_<cause>_short), with the
+// time quota comes back when there is one. Chat, Now and Events word every failure from these; the brain's raw text is never shown.
+const FAIL_CAUSES = new Set(['quota', 'login', 'overloaded', 'timeout', 'exit', 'error', 'lost', 'incomplete', 'queue_full', 'service_stopped',
+  'disk_full', 'internal']);
+export function failCause(code) {
+  const c = String(code || '').replace(/^brain_(?:paused_)?/, '').replace(/^lost_run$/, 'lost');
+  return FAIL_CAUSES.has(c) ? c : 'other';
+}
+// failSentence(code, until) -> "The Sysop is out of quota until Dec 8, 00:20."; until in ms, 0 without one
+export function failSentence(code, until = 0) {
+  const c = failCause(code);
+  return c === 'quota' && until > 0 ? t('sysop.fail_quota_until', { time: fmtClock(until) }) : t(`sysop.fail_${c}`);
+}
+// failShort(code, until, clock) -> "out of quota until 00:20", for a line; `clock` formats the time (a line may say the time only)
+export function failShort(code, until = 0, clock = fmtClock) {
+  const c = failCause(code);
+  return c === 'quota' && until > 0 ? t('sysop.fail_quota_until_short', { time: clock(until) }) : t(`sysop.fail_${c}_short`);
 }
 
 // brainClass(a) -> 'quota' or 'login' when the brain breaker paused this automation (its why: "brain: out of quota"), else ''
@@ -83,12 +97,12 @@ export function brainClass(a) {
 // said once, by the brain line at the top of Now)
 export function pausedWord(a) {
   const cls = brainClass(a);
-  if (cls) return t(`sysop.now_paused_brain_${cls}`);
+  if (cls) return `${t('sysop.now_paused')} · ${failShort(`brain_${cls}`)}`;
   return ['user', 'sysop', 'phone'].includes(a.paused_by) ? t(`sysop.now_paused_${a.paused_by}`) : t('sysop.now_paused');
 }
 
 // breakerRun(a, r) -> 'quota' or 'login' when run r failed because the brain was out of it, and the breaker has resumed the automation
-// since: the run's error is old news, said as such ("paused while the brain was out of quota · resumed 14:05"), without the error mark
+// since: the run's error is old news, said as such ("out of quota · resumed 14:05"), without the error mark
 function breakerRun(a, r) {
   const m = /^brain_(?:paused_)?(quota|login)$/.exec(String((r && r.error_code) || ''));
   return m && a.state === 'active' && a.brain_back && (r.t || 0) <= a.brain_back ? m[1] : '';
@@ -103,7 +117,7 @@ const unmd = (s) => String(s).replace(/`([^`\n]+)`/g, '$1').replace(/\*\*([^*\n]
 // runWord(r) -> what a run found, in a few words: the sentence it sent the user (its news, in the chat's and Events' words, G75), else
 // "nothing new" for a run that ended quiet, whatever its summary says (G83: the chat's row says it so), else its summary, else how it ended
 function runWord(r) {
-  if (r.state === 'failed' || r.state === 'lost') return failReason(r) || t('sysop.end_failed');
+  if (r.state === 'failed' || r.state === 'lost') return failShort(r.state === 'lost' && !r.error_code ? 'lost' : r.error_code, Number(r.error_until) || 0);
   if (r.news) return unmd(r.news);
   if (r.quiet) return t('sysop.runs_nothing_new');
   if (r.summary) return unmd(r.summary);
@@ -348,7 +362,8 @@ function autoMeta(a, events) {
     const word = document.createElement('span');
     word.className = 'sysop-now-found';
     const held = heldRun(a, last);
-    word.textContent = old ? t(`sysop.now_run_breaker_${old}`, { time: fmtClock(a.brain_back) }) : held ? t(`sysop.now_brain_${held}`) : runWord(last);
+    word.textContent = old ? `${failShort(`brain_${old}`)} · ${t('sysop.now_resumed', { time: fmtClock(a.brain_back) })}`
+    : held ? failShort(`brain_${held}`) : runWord(last);
     lastEl.append(word);
     lastEl.title = word.textContent;
   } else {
@@ -705,7 +720,7 @@ function renderAgentRow({ t: tm, axis, since }) {
   return row;
 }
 
-// the brain breaker holds the timers: one line at the top of Now says why, until when, and how they come back (G65)
+// the brain breaker holds the schedules: one line at the top of Now says why and until when, in the failure's sentence (G65, G84)
 function brainBanner(autos) {
   const held = autos.filter((a) => brainClass(a));
   if (!held.length) return null;
@@ -725,11 +740,11 @@ function brainBanner(autos) {
   top.className = 'sysop-now-line';
   const word = document.createElement('span');
   word.className = 'sysop-now-state';
-  word.textContent = until ? t('sysop.now_brain_quota_until', { time: fmtClock(until) }) : t(`sysop.now_brain_${cls}`);
+  word.textContent = failSentence(`brain_${cls}`, until);
   top.appendChild(word);
   const sub = document.createElement('span');
   sub.className = 'sysop-now-sub';
-  sub.textContent = t('sysop.now_brain_sub');
+  sub.textContent = t('sysop.fail_paused');
   text.append(top, sub);
   row.append(g, text);
   return row;

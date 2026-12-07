@@ -76,16 +76,15 @@ console.log(JSON.stringify(out));
         # the row's line names the runs, the dim line under it says the reason once and short, with the breaker's pause (G79)
         self.assertRegex(en["lines"][0], r"^TEST LOOP·runs 1–3·last [^·]+▸$")
         self.assertRegex(pt["lines"][0], r"^TEST LOOP·execuções 1–3·última [^·]+▸$")
-        self.assertRegex(en["fail"], r"^failed: out of quota until \d\d:\d\d [AP]M · timers paused$")
-        self.assertRegex(pt["fail"], r"^falhou: sem cota até \d\d:\d\d · timers pausados$")
+        self.assertRegex(en["fail"], r"^failed: out of quota until \d\d:\d\d [AP]M · schedules paused$")
+        self.assertRegex(pt["fail"], r"^falhou: sem cota até \d\d:\d\d · agendamentos pausados$")
         self.assertEqual((en["visible"].count("out of quota"), pt["visible"].count("sem cota")), (1, 1))     # said once, not per run
-        self.assertIn("The Sysop is overloaded right now.", en["visible"])
-        self.assertIn("O Sysop está sobrecarregado agora.", pt["visible"])
-        self.assertRegex(en["opened"], r"The Sysop is out of quota until [^,]*\d\d:\d\d[^,]*, so the timers are paused\.")
-        self.assertRegex(pt["opened"], r"O Sysop está sem cota até [^,]*\d\d:\d\d, então os timers estão pausados\.")
+        self.assertIn("The Sysop is overloaded.", en["visible"])
+        self.assertIn("O Sysop está sobrecarregado.", pt["visible"])
+        self.assertRegex(en["opened"], r"The Sysop is out of quota until [^.]*\d\d:\d\d [AP]M\. Schedules are paused\.")
+        self.assertRegex(pt["opened"], r"O Sysop está sem cota até [^:]*\d\d:\d\d\. Os agendamentos estão pausados\.")
         for g in (en, pt):
-            self.assertNotRegex(g["visible"], r"\d{9}|exited with|usage limit")
-            self.assertIn("usage limit reached|", g["opened"])          # the raw text is one tap away
+            self.assertNotRegex(g["visible"] + g["opened"], r"\d{9}|exited with|usage limit")    # never the raw text, even opened (G84)
 
 if __name__ == "__main__":
     unittest.main()

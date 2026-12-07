@@ -1440,7 +1440,7 @@ class Service:
         entry = {"run": goal.auto.get("run"), "goal": goal.id, "t": goal.ended or self.clock(), "state": goal.state, "quiet": goal.quiet,
                  "summary": automod.one_line(goal.summary or goal.error)}
         if goal.state == "failed" and goal.error_code:
-            entry["error_code"] = goal.error_code     # the Studio words a failed run's reason from it (sysop.goal_err_<code>)
+            entry["error_code"] = goal.error_code     # the Studio words a failed run's reason from it (sysop.fail_<cause>)
             if goal.error_until:
                 entry["error_until"] = goal.error_until
         try:

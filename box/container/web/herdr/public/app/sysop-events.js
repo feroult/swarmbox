@@ -7,7 +7,7 @@ import { showTermToast, startInlineRename } from './ui-chrome.js';
 import { AUTOCONTEXT_STALE_MS, CTX_REASONS, fmtAgo, fmtClock, ctxRepoByKey, openContextViewer, openRepoContextPopover, rewriteContext } from './sysop-context.js';
 import { t, has, errorText, locale } from './i18n.js';
 import { linkTabs } from './sysop-chat.js';
-import { renderMission, resetMission, tickTimes, cadence, autoWhy, runsMade, failedWord, automationAction, keepPanelToast, RESTORE_MS } from './sysop-mission.js';
+import { renderMission, resetMission, tickTimes, cadence, autoWhy, runsMade, failedWord, automationAction, keepPanelToast, RESTORE_MS, failSentence } from './sysop-mission.js';
 
 // A sentence of the catalog with elements in it: "Wrote the context of {repo}" -> ['Wrote the context of ', <repo>]
 function withNodes(text, nodes) {
@@ -513,23 +513,20 @@ export function eventAutoSub(ev, trigger = ev.of === 'trigger') {
     return [runs, by ? t(`sysop.ev_auto_by_${by}`) : ''].filter(Boolean).join(' · ');
   }
   if (ev.phase === 'ended') return [runs, ev.why_code === 'max_runs' ? '' : autoWhy(ev.why_code, made)].filter(Boolean).join(' · ');
-  // the brain breaker's pause, its notify folded in (G65): why, until when, and when they resume
-  if (ev.phase === 'paused' && /^brain_(quota|login)$/.test(ev.why_code || '')) {
-    const why = ev.why_code === 'brain_quota' && ev.until ? t('sysop.auto_why_brain_quota_until', { time: fmtClock(ev.until) }) : autoWhy(ev.why_code);
-    return [why, t('sysop.auto_why_brain_resume')].join(' · ');
-  }
+  // the brain breaker's pause, its notify folded in (G65): the failure's one sentence, until when (G84); the title says it paused
+  if (ev.phase === 'paused' && /^brain_(quota|login)$/.test(ev.why_code || '')) return failSentence(ev.why_code, Number(ev.until) || 0);
   const why = autoWhy(ev.why_code, ev.runs);
   const when = ev.phase === 'ended' ? '' : cadence({ kind: trigger ? 'trigger' : 'schedule', label: ev.label, when: ev.when,
     text: ev.match, cron: ev.cron, every: ev.every, at: ev.at });
   return [why, when].filter(Boolean).join(' · ');
 }
 
-// notifyWords(ev) -> a notify's words: the brain breaker's from its code, in the page's language (its English text is for the audit and
-// the brain), else the brain's own text
+// notifyWords(ev) -> a notify's words: the brain breaker's from its code, in the page's language: the failure's sentence and the pause's
+// (G84; its English text is for the audit and the brain), else the brain's own text
 export function notifyWords(ev) {
   const m = /^brain_paused_(quota|login)$/.exec(String((ev && ev.code) || ''));
   if (!m) return String((ev && ev.text) || '');
-  return m[1] === 'quota' && ev.until ? t('sysop.goal_err_brain_paused_quota_until', { time: fmtClock(ev.until) }) : t(`sysop.goal_err_brain_paused_${m[1]}`);
+  return `${failSentence(m[0], Number(ev.until) || 0)} ${t('sysop.fail_paused_long')}`;
 }
 
 // ---- Agents a restart stopped (kind `interrupted`, swarmbox_sysop/agentwatch.py): one sentence, in the chat and in Events, with one

@@ -373,16 +373,14 @@ for (const l of ['en-US', 'pt-BR']) {
 console.log(JSON.stringify(out));
 """)
         en, pt = got["en-US"], got["pt-BR"]
-        self.assertEqual(en["lines"], ["Paused Pulse, WatchThe Sysop is out of quota until %s · they resume after the next goal that works"
-                                       .replace("The", "the") % en["time"]], "one line for the pause and its notify")
-        self.assertEqual(pt["lines"], ["Pausou Pulse, Watcho Sysop está sem cota até %s · voltam depois do próximo objetivo que funcionar"
-                                       % pt["time"]])
+        self.assertEqual(en["lines"], ["Paused Pulse, WatchThe Sysop is out of quota until %s." % en["time"]],
+                         "one line for the pause and its notify, the failure's one sentence (G84)")
+        self.assertEqual(pt["lines"], ["Pausou Pulse, WatchO Sysop está sem cota até %s." % pt["time"]])
         self.assertEqual((en["head"], pt["head"]), ("2 schedules paused · see Now", "2 agendamentos pausados · veja em Agora"))
         self.assertEqual(en["heads"], ["1 schedule running · see Now", "1 running, 1 paused · see Now", "2 schedules running · see Now"])
         self.assertEqual(pt["heads"], ["1 agendamento rodando · veja em Agora", "1 rodando, 1 pausado · veja em Agora",
                                        "2 agendamentos rodando · veja em Agora"])
-        self.assertEqual(pt["toast"], "Sysop: O Sysop está sem cota até %s, então os timers estão pausados. Eles voltam depois do "
-                                      "próximo objetivo que funcionar." % pt["time"])
+        self.assertEqual(pt["toast"], "Sysop: O Sysop está sem cota até %s. Os agendamentos estão pausados." % pt["time"])
         self.assertNotIn("automations paused", en["toast"])
 
     def test_now_says_who_paused_each_row_shows_the_brain_banner_and_after_resume_no_stale_breaker_error(self):
@@ -419,16 +417,16 @@ console.log(JSON.stringify(out));
                          ["paused · out of quota", "paused by you", "paused by the Sysop", "paused from the phone"])
         self.assertEqual([w.split(" · ", 1)[1] for w in pt["why"]],
                          ["pausado · sem cota", "pausado por você", "pausado pelo Sysop", "pausado pelo celular"])
-        self.assertEqual(en["banner"], "!Sysop out of quota until %stimers paused · they resume after the next goal that works" % got["time"])
+        self.assertEqual(en["banner"], "!The Sysop is out of quota until %s.schedules paused" % got["time"])     # the one sentence (G84)
         self.assertTrue(en["first"], "the banner is the first line of Now")
-        self.assertEqual(pt["banner"], "!Sysop sem cota até %stimers pausados · voltam depois do próximo objetivo que funcionar" % pt["time"])
-        self.assertEqual(pt["held"], "Sysop sem cota", "while held, the run says only its cause: the brain line says the rest")
+        self.assertEqual(pt["banner"], "!O Sysop está sem cota até %s.agendamentos pausados" % pt["time"])
+        self.assertEqual(pt["held"], "sem cota", "while held, the run says only its cause's short form: the brain line says the rest")
         r = got["resumed"]
         self.assertIsNone(r["banner"], "the banner goes on resume")
         self.assertEqual(r["marks"], 0, "no error mark for the breaker's run")
         self.assertTrue(r["last"].startswith("execução 3 · "), r["last"])
-        self.assertTrue(r["last"].endswith(" · pausado enquanto o Sysop estava sem cota · retomado às %s" % r["back"]), r["last"])
-        self.assertRegex(got["resumedEn"], r"^run 3 · .+ · paused while the Sysop was out of quota · resumed .*\d")
+        self.assertTrue(r["last"].endswith(" · sem cota · retomado às %s" % r["back"]), r["last"])
+        self.assertRegex(got["resumedEn"], r"^run 3 · .+ · out of quota · resumed .*\d")
 
     def test_events_has_one_line_per_cancel_with_runs_and_who_and_undo_for_ten_minutes(self):
         got = self.run_now(r"""
@@ -791,8 +789,8 @@ I.setLocale('pt-BR');
 events.setSysopView('now');
 console.log(JSON.stringify({ en, pt: lines() }));
 """)
-        self.assertEqual(got["en"], [[1, "The Sysop service was stopped."], [1, "Cut short by a restart of the Sysop."]])
-        self.assertEqual(got["pt"][0], [1, "O serviço do Sysop foi parado."])
+        self.assertEqual(got["en"], [[1, "the Sysop was stopped"], [1, "cut short by a restart"]])     # the short form (G84)
+        self.assertEqual(got["pt"][0], [1, "o Sysop foi parado"])
 
     def test_the_menu_closes_with_escape_and_gives_the_focus_back_to_its_button(self):
         got = self.run_now(r"""

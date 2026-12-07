@@ -845,14 +845,14 @@ console.log(JSON.stringify(out));
         self.assertEqual(en["gids"][-3:-1], ["u1", "u2"])
         self.assertRegex(en["line"], r"^Watch, Pulse·runs 4–5·last [^·]+▸$")
         self.assertRegex(pt["line"], r"^Watch, Pulse·execuções 4–5·última [^·]+▸$")
-        self.assertRegex(en["fail"], r"^failed: out of quota until \d\d:\d\d [AP]M · timers paused$")   # the reason, under the line
-        self.assertRegex(pt["fail"], r"^falhou: sem cota até \d\d:\d\d · timers pausados$")
+        self.assertRegex(en["fail"], r"^failed: out of quota until \d\d:\d\d [AP]M · schedules paused$")   # the reason, under the line
+        self.assertRegex(pt["fail"], r"^falhou: sem cota até \d\d:\d\d · agendamentos pausados$")
         self.assertEqual((en["prose"], en["dots"]), (0, 1))                   # no paragraph: one dim line, one error mark
         self.assertEqual(en["visible"].count("The Sysop is out of quota"), 1)  # the sentence once: the user's turn
         self.assertEqual(pt["visible"].count("O Sysop está sem cota"), 1)
         self.assertEqual((en["visible"].count("out of quota"), pt["visible"].count("sem cota")), (2, 2))   # and the reason once
         self.assertEqual(en["opened"].count("The Sysop is out of quota until"), 4)   # opened: each run with its sentence
-        self.assertIn("usage limit reached|", en["opened"])
+        self.assertNotIn("usage limit", en["opened"])                        # never the brain's raw text (G84)
 
     def test_a_lost_run_is_a_dim_line_of_its_row_and_a_run_that_failed_in_its_own_work_keeps_its_turn(self):
         got = run_node(self, RUNS + r"""
@@ -945,9 +945,8 @@ console.log(JSON.stringify({ host: chatWindow(items).length, own: chatWindow(own
 const out = [];
 for (const loc of ['en-US', 'pt-BR']) {
   I.setLocale(loc);
-  for (const k of ['goal_err_brain_quota_until', 'goal_err_brain_paused_quota_until', 'goal_err_brain_login', 'goal_err_brain_overloaded',
-    'goal_err_brain_exit', 'goal_err_brain_error', 'fail_raw', 'now_paused_brain_quota', 'now_run_breaker_quota', 'now_brain_quota_until',
-    'now_brain_login', 'auto_why_brain_quota_until', 'auto_why_brain_back', 'run_why_brain_quota_until']) out.push(I.t('sysop.' + k, { time: '00:20', n: 1 }));
+  for (const k of ['fail_quota_until', 'fail_login', 'fail_overloaded', 'fail_exit', 'fail_error', 'fail_paused', 'fail_paused_long', 'now_resumed',
+    'auto_why_brain_back', 'fail_quota_until_short', 'fail_login_short']) out.push(I.t('sysop.' + k, { time: '00:20', n: 1 }));
 }
 console.log(JSON.stringify(out));
 """)
@@ -1293,6 +1292,93 @@ console.log(JSON.stringify({ tops, shown, text: pill.textContent, after: feed.sc
         self.assertTrue(got["shown"])
         self.assertIn("New below", got["text"])
         self.assertEqual((got["after"], got["gone"]), (2300, True))
+
+
+@unittest.skipUnless(shutil.which("node"), "node not on PATH")
+class FailureWords(unittest.TestCase):
+    def test_every_failure_code_reads_its_one_sentence_or_short_form_in_chat_now_and_events_and_never_the_raw_text(self):
+        """G84: one snapshot with a user goal, a schedule run and a schedule's last run failed with each code, a breaker's pause and its
+        notify: what Chat (every row opened), Now (every row opened) and Events show, titles included, has no raw brain text, no epoch,
+        no "timer", and says each code's one sentence (the user's goal) and its short form (the runs) in en and pt"""
+        from test_sysop_mission import EXTRA, SETUP   # Now's elements and helpers (that module imports this one)
+        got = run_node(self, SETUP + r"""
+const CODES = ['lost', 'lost_run', 'queue_full', 'service_stopped', 'disk_full', 'internal', 'brain_paused_login', 'brain_paused_quota',
+  'brain_login', 'brain_quota', 'brain_overloaded', 'brain_timeout', 'brain_exit', 'brain_error', 'incomplete', ''];
+const until = 1796700000 * 1000;
+const raw = 'the brain exited with status 1: Claude AI usage limit reached|1796700000';
+const failed = (c) => ({ state: 'failed', quiet: false, reply: raw, error_raw: raw, error_code: c, ...(c.endsWith('quota') ? { error_until: until } : {}),
+  error_status: 1, actions: [], notes: [], running: false });
+const turns = [];
+CODES.forEach((c, i) => {
+  const at = now - (60 - 2 * i) * MIN;
+  turns.push({ id: 'u' + i, source: 'web', prompt: 'goal ' + i, started: at, ended: at + 400, ...failed(c) });
+  turns.push({ id: 'r' + i, source: 'schedule', automation: 'a' + i, automation_name: 'Watch ' + i, automation_kind: 'schedule', run: 3,
+    every: 60, prompt: 'look', started: at + MIN, ended: at + MIN + 400, ...failed(c) });
+});
+const lastOf = (c) => ({ run: 3, t: now - 5 * MIN, state: c.startsWith('lost') ? 'lost' : 'failed', quiet: false, summary: raw,
+  ...(c ? { error_code: c } : {}), ...(c.endsWith('quota') ? { error_until: until } : {}) });
+const autos = CODES.map((c, i) => ({ ...auto, id: 'a' + i, name: 'Watch ' + i, history: [lastOf(c)], last_run: lastOf(c),
+  ...(c.startsWith('brain_paused_') ? { state: 'paused', paused_by: 'brain', why: c.endsWith('login') ? 'brain: not logged in' : 'brain: out of quota',
+    paused_until: c.endsWith('quota') ? until : 0 } : {}) }));
+const evs = [
+  { id: 'ev_1_aa', kind: 'notify', level: 'warn', code: 'brain_paused_quota', auto: 'Watch 7', until, ts: now - MIN,
+    text: "The sysop's brain is out of quota: 1 automation paused (Watch 7). They resume after the next goal that succeeds." },
+  { id: 'ev_2_bb', kind: 'automation', phase: 'paused', auto: 'Watch 7', why: 'brain: out of quota', why_code: 'brain_quota', notify: 'ev_1_aa', until, ts: now - MIN },
+  { id: 'ev_3_cc', kind: 'automation', phase: 'paused', auto: 'Watch 6', why: 'brain: not logged in', why_code: 'brain_login', ts: now - MIN },
+];
+const sysop = { up: true, bus: 'connected', settings: {}, turns, events: evs, notes: [], automations: autos };
+// what a person sees: every element's text that is not hidden, and its title and label
+const seen = (n) => n.nodeType === 3 ? n.data : (n.hidden ? '' : [n.title || '', n.getAttribute('title') || '', n.getAttribute('aria-label') || '',
+  ...n.childNodes.map(seen)].join('\n'));
+const feed = document.getElementById('sysop-feed');
+const evBox = document.getElementById('sysop-events');
+const { dom } = await import('./state.js');
+const { fmtClock } = await import('./sysop-context.js');
+const out = {};
+for (const loc of ['en-US', 'pt-BR']) {
+  I.setLocale(loc);
+  turns[0].prompt = 'goal 0 ' + loc;     // the feed draws again on new data (a language switch reloads the page)
+  chat.renderSysopFeed(sysop);
+  for (let i = 0; i < feed.querySelectorAll('.run-line').length; i += 1) {
+    const b = feed.querySelectorAll('.run-line')[i];
+    if (b.getAttribute('aria-expanded') === 'false') b.click();
+  }
+  const chatText = seen(feed);
+  show(sysop);
+  for (let i = 0; i < box.querySelectorAll('.sysop-now-toggle').length; i += 1) {
+    const b = box.querySelectorAll('.sysop-now-toggle')[i];
+    if (b.getAttribute('aria-expanded') === 'false') b.click();
+  }
+  const nowText = seen(box);
+  state.sysopView = 'events';
+  events.setSysopView('events');
+  events.renderEvents(sysop);
+  dom.termToastEl = document.createElement('div');
+  chat.showSysopNotice(evs[0]);
+  const evText = seen(evBox) + '\n' + seen(dom.termToastEl);
+  // a cause's words up to its time: a quota failure here has one (error_until), but a held schedule's run in Now says only the cause
+  const word = (c, form, timed = c.endsWith('quota')) => I.t(`sysop.fail_${mission.failCause(c)}${timed ? '_until' : ''}${form}`).replace(/\{time\}.*/, '');
+  out[loc] = { chat: chatText, now: nowText, events: evText,
+    sentences: CODES.map((c) => [c, word(c, '')]), shorts: CODES.map((c) => [c, word(c, '_short'), word(c, '_short', c === 'brain_quota')]),
+    quota: [mission.failSentence('brain_quota', until), mission.failShort('brain_quota', until)], clock: fmtClock(until) };
+}
+console.log(JSON.stringify(out));
+""", dom_extra=EXTRA)
+        for loc in ("en-US", "pt-BR"):
+            g = got[loc]
+            for surface in ("chat", "now", "events"):
+                text = g[surface]
+                self.assertNotRegex(text, r"exited with|usage limit|\|\d|\d{9,}", (loc, surface))
+                self.assertNotRegex(text.lower(), r"timer", (loc, surface))
+            for code, sentence in g["sentences"]:
+                if code != "incomplete":       # a goal that did not finish keeps the brain's words, or none: its foot says it
+                    self.assertIn(sentence, g["chat"], (loc, code))
+            for code, short, now_short in g["shorts"]:
+                if code:                       # a run that failed with no known code failed in its own work: its own turn, the sentence
+                    self.assertIn(short, g["chat"], (loc, code))     # a row's line
+                self.assertIn(now_short, g["now"], (loc, code))      # a schedule's last run
+            self.assertIn(g["quota"][0], g["events"])            # the breaker's pause: the quota sentence with its time
+            self.assertIn(dict(g["sentences"])["brain_login"], g["now"])   # Now's banner: login held too, so it says that one
 
 
 if __name__ == "__main__":

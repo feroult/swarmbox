@@ -6,6 +6,7 @@ Real programs: the panel's modules under Node, over the small fake document of t
 Run with: python3 -W error tests/fast/test_sysop_resend.py
 """
 import os
+import re
 import shutil
 import sys
 import unittest
@@ -47,7 +48,7 @@ console.log(JSON.stringify({ ...before, out, posts, row, redrawn: [feed.querySel
   buttons: btns().length }));
 """)
         self.assertEqual(got["words"], ["Send again", "Edit"])                     # only the user's turn: the run has none
-        self.assertEqual(got["reply"], "Lost when the Sysop restarted.")
+        self.assertEqual(got["reply"], "Cut short by a restart of the Sysop.")
         self.assertEqual(got["runNews"], [])                                       # the run: a dim line of its row, no paragraph (G79)
         self.assertEqual(got["runFail"], ["cut short by a restart"])
         self.assertEqual((got["out"], got["posts"]), (1, [["merge g07 when green", "default"]]))
@@ -111,11 +112,13 @@ console.log(JSON.stringify({ ...out, posts, after: turnOf('u2') }));
         self.assertEqual((en["foot"], pt["foot"]), ("Failed<1s", "Falhou<1s"))     # a failure at once still says how long
         self.assertEqual((en["buttons"], pt["buttons"]), (["Try again"], ["Tentar de novo"]))   # its words were fine: no Edit
         self.assertEqual(en["steps"], 0)                                       # no step ran: no "▸ 1 step"
-        self.assertIn("usage limit reached|", en["title"])                     # what the brain wrote stays reachable
+        self.assertEqual(en["title"], "")                                      # never what the brain wrote (G84)
         self.assertEqual(got["posts"], [["is beta ok?", "default"]])
         self.assertEqual((got["after"]["foot"], got["after"]["buttons"]), ("Falhou · enviado de novo<1s", []))
 
-    def test_once_the_sysop_works_again_the_old_pause_reads_in_the_past(self):
+    def test_a_quota_failure_says_one_cause_and_one_time_and_reads_the_same_once_the_sysop_works_again(self):
+        """G84: the failed turn's sentence and the runs' line give one cause and one time (when quota comes back), never a second time
+        for the pause, never "timers"; they read the same after the next goal that worked and after the schedules' resume"""
         got = run_node(self, QUOTA + r"""
 const out = {};
 for (const loc of ['en-US', 'pt-BR']) {
@@ -130,14 +133,13 @@ for (const loc of ['en-US', 'pt-BR']) {
 console.log(JSON.stringify(out));
 """)
         en, pt = got["en-US"], got["pt-BR"]
-        self.assertRegex(en["before"][1], r"failed: out of quota until \d\d?:\d\d [AP]M · timers paused$")
-        self.assertRegex(en["afterOk"][0], r"^The Sysop was out of quota\.$")
-        self.assertRegex(en["afterOk"][1], r"failed: out of quota until [^·]+ · timers paused until \d\d?:\d\d [AP]M$")
-        self.assertRegex(pt["afterOk"][1], r"falhou: sem cota até \d\d:\d\d · timers pausados até \d\d:\d\d$")
-        self.assertEqual(pt["afterOk"][0], "O Sysop estava sem cota.")
-        self.assertEqual(en["after"], en["afterOk"])                           # the resume event says the same time
-        self.assertNotIn("timers estão pausados", pt["text"])
-        self.assertNotRegex(pt["text"], r"timers pausados(?! até)")
+        self.assertRegex(en["before"][1], r"^failed: out of quota until \d\d?:\d\d [AP]M · schedules paused$")
+        self.assertRegex(pt["before"][1], r"^falhou: sem cota até \d\d:\d\d · agendamentos pausados$")
+        for g in (en, pt):
+            self.assertEqual(g["afterOk"], g["before"])
+            self.assertEqual(g["after"], g["before"])
+            self.assertEqual(len(re.findall(r"\d\d?:\d\d", g["before"][1])), 1)       # one time on the line
+            self.assertNotRegex(g["text"].lower(), r"timer")
 
 
 if __name__ == "__main__":
