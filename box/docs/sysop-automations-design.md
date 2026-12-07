@@ -88,6 +88,13 @@ In the conversation the next goals are given (history.py), a run is the sysop's 
 the final `state` event, the audit) and its history line says so; the Web Studio's snapshot marks the turn `quiet` so the chat can show it
 as a line instead of a reply.
 
+**In the chat** (public/app/sysop-chat.js `renderTurn`, `foldRuns`). A run is one dim line, never a card: clock (schedule) or bolt
+(trigger) · name · `run N` · start time, worded by the page from those fields in its own language (an old goal reads its id and run number
+from `auto_head`). The line is a disclosure button (click, Enter, Space, tap; `aria-expanded`, `aria-controls`) for the prompt, and for a
+quiet run its one line; nothing opens on hover. A run that is going shows its live step on the same line. A quiet run has nothing under its
+line; a run with news (or one that failed) has its reply under it, as any Sysop reply. Consecutive quiet runs of one automation fold into
+one line, `12 runs, nothing new · last 14:32`, which opens to each run's number, time and one line.
+
 An automation whose time passed, whose runs are done or whose tab is gone (a trigger) ends with the reason.
 
 ## 3. `notify`

@@ -6483,14 +6483,34 @@ a.spop-link-btn { text-decoration: none; }
 .sysop-auto-ev.is-skipped .sysop-sysev-text, .sysop-auto-ev.is-ended .sysop-sysev-text { color: var(--text-dim); }
 .sysop-auto-ev.is-notify-urgent { border-left-color: var(--warn); }
 
-/* A goal one of the Sysop's automations started: a line of the Sysop's own, not a bubble of the user's words */
-.turn-auto { display: flex; gap: 8px; align-items: flex-start; padding: 8px 12px; border-radius: var(--r-lg); background: transparent;
-  border: 1px solid var(--border); }
-.turn-auto-ico { color: var(--text-dim); padding-top: 2px; }
-.turn-auto-text { min-width: 0; }
-.turn-auto-head { font-family: var(--mono); font-size: var(--fs-sm); color: var(--text-muted); word-break: break-word; }
-.turn-auto-prompt { margin-top: 4px; font-size: var(--fs); color: var(--text-dim); line-height: 1.45; white-space: pre-wrap; word-break: break-word; }
-.turn-auto + .turn-meta { text-align: right; }
+/* A timer run (a schedule or a trigger): one dim line, never a card; its prompt opens behind the line (a disclosure, never hover).
+   Consecutive quiet runs fold into one line. Runs next to each other read as a list: 8 px apart instead of the feed's 24. */
+.turn-run { gap: 8px; }
+.turn-run + .turn-run { margin-top: -16px; }
+.run-line { display: flex; align-items: flex-start; align-self: flex-start; min-width: 0; max-width: 100%; margin-left: -8px;
+  padding: 4px 8px; border: 0; border-radius: var(--r-sm); background: transparent; color: var(--text-dim); font: inherit;
+  font-size: var(--fs-sm); line-height: 1.4; text-align: left; cursor: pointer; }
+.run-line:hover { color: var(--text-muted); background: var(--surface-hover); }
+.run-line:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.run-ico { display: inline-flex; flex: 0 0 auto; margin-right: 8px; padding-top: 2px; }
+.run-text { display: flex; flex-wrap: wrap; align-items: center; min-width: 0; }
+.run-ico svg { width: 12px; height: 12px; }
+.run-name { min-width: 0; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text-muted); }
+.run-word, .run-live { white-space: nowrap; }
+.run-sep { padding: 0 4px; }
+.run-live { min-width: 0; max-width: 100%; margin-left: 8px; overflow: hidden; text-overflow: ellipsis; color: var(--text-muted); }
+.run-chev { display: inline-block; margin-left: 8px; transition: transform var(--dur) var(--ease); }
+.run-line[aria-expanded="true"] .run-chev { transform: rotate(90deg); }
+.run-detail { display: flex; flex-direction: column; gap: 4px; margin: 0; padding: 0 0 0 20px; list-style: none; font-size: var(--fs-sm);
+  line-height: 1.45; color: var(--text-dim); }
+.run-detail[hidden] { display: none; }
+.run-prompt, .run-sum { white-space: pre-wrap; word-break: break-word; }
+.run-sum { color: var(--text-muted); }
+.run-list li { display: flex; gap: 8px; min-width: 0; }
+.run-list li .run-sum { min-width: 0; }
+.run-host:empty { display: none; }
+.run-detail.is-opening { animation: run-open var(--dur) var(--ease); }
+@keyframes run-open { from { opacity: 0; transform: translateY(-4px); } to { opacity: 1; transform: none; } }
 
 /* A goal triggered by a Web Studio UI action: a compact command card with optional expandable prompt */
 .turn-ui-cmd { display: flex; gap: 8px; align-items: flex-start; padding: 8px 12px; border-radius: var(--r-lg); background: color-mix(in srgb, var(--accent) 8%, transparent);

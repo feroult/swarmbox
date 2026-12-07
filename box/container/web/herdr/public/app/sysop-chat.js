@@ -3,7 +3,7 @@
 import { state, dom, actions, applyAgentColor } from './state.js';
 import { ICO_CLOCK_SVG, ICO_BOLT_SVG, tabDisplayName, tabAgentKind, pixelIconHtml, makeMiniPixelIcon } from './icons.js';
 import { showTermToast } from './ui-chrome.js';
-import { phase, fmtAgo, syncContext } from './sysop-context.js';
+import { phase, fmtAgo, fmtClock, syncContext } from './sysop-context.js';
 import { showSysopEvents, renderEvents } from './sysop-events.js';
 import { t, has, errorText } from './i18n.js';
 import { sysopPanelState } from './sysop-layout.js';
@@ -778,6 +778,121 @@ function syncFeedClock() {
   }
 }
 
+// ---- Timer runs (schedules and triggers): one dim line each, built from the run's fields in the page's language
+const openRuns = new Set();   // runs and folded groups whose detail the user opened (by the id of their first goal)
+
+// the automation's name: its own, else its id (a goal written before runs had fields gives it in its frame, "a3 (every …)")
+function runName(turn) {
+  if (turn.automation_name) return turn.automation_name;
+  if (turn.automation) return turn.automation;
+  const m = /^(a\d+)\b/.exec(turn.auto_head || '');
+  return m ? m[1] : (turn.source === 'trigger' ? t('sysop.auto_trigger') : t('sysop.auto_schedule'));
+}
+function runNumber(turn) {
+  if (turn.run) return turn.run;
+  const m = /\brun (\d+)/.exec(turn.auto_head || '');
+  return m ? Number(m[1]) : 0;
+}
+const isQuietRun = (turn) => Boolean(turn && turn.quiet && !turn.running && turn.state === 'done'
+  && (turn.source === 'schedule' || turn.source === 'trigger') && turn.automation);
+
+// the turns as the feed draws them: consecutive quiet runs of one automation become one group (an array) once there are two
+export function foldRuns(turns) {
+  const out = [];
+  for (const turn of turns) {
+    const last = out[out.length - 1];
+    if (isQuietRun(turn) && Array.isArray(last) && last[0].automation === turn.automation) last.push(turn);
+    else if (isQuietRun(turn) && last && !Array.isArray(last) && isQuietRun(last) && last.automation === turn.automation) out[out.length - 1] = [last, turn];
+    else out.push(turn);
+  }
+  return out;
+}
+
+// a run's line (a disclosure button: click, Enter, Space, tap) and the detail it opens: glyph · words · live step
+function runDisclosure(key, source, words, step, detail, label) {
+  const open = openRuns.has(key);
+  const id = `run-${String(key).replace(/[^\w-]/g, '')}`;
+  const btn = document.createElement('button');
+  btn.type = 'button';
+  btn.className = 'run-line';
+  btn.dataset.focus = 'run';
+  btn.setAttribute('aria-expanded', String(open));
+  btn.setAttribute('aria-controls', id);
+  btn.title = label;
+  const ico = document.createElement('span');
+  ico.className = 'run-ico';
+  ico.setAttribute('aria-hidden', 'true');
+  ico.innerHTML = source === 'trigger' ? ICO_BOLT_SVG : ICO_CLOCK_SVG;
+  btn.appendChild(ico);
+  // each word carries its separator, and the chevron rides on the last one: a narrow panel wraps the line between words, never inside
+  const text = document.createElement('span');
+  text.className = 'run-text';
+  btn.appendChild(text);
+  let last = null;
+  words.filter(Boolean).forEach((w, i) => {
+    last = document.createElement('span');
+    last.className = i === 0 ? 'run-name' : 'run-word';
+    if (i) {
+      const dot = document.createElement('span');
+      dot.className = 'run-sep';
+      dot.setAttribute('aria-hidden', 'true');
+      dot.textContent = '·';
+      last.appendChild(dot);
+    }
+    last.appendChild(document.createTextNode(w));
+    text.appendChild(last);
+  });
+  if (step) {
+    last = document.createElement('span');
+    last.className = 'run-live';
+    last.textContent = step;
+    text.appendChild(last);
+  }
+  const chev = document.createElement('span');
+  chev.className = 'run-chev';
+  chev.setAttribute('aria-hidden', 'true');
+  chev.textContent = '▸';
+  (last || text).appendChild(chev);
+  detail.classList.add('run-detail');
+  detail.id = id;
+  detail.hidden = !open;
+  btn.addEventListener('click', () => {
+    const now = detail.hidden;
+    detail.hidden = !now;
+    detail.classList.toggle('is-opening', now);
+    if (now) openRuns.add(key);
+    else openRuns.delete(key);
+    btn.setAttribute('aria-expanded', String(now));
+  });
+  return [btn, detail];
+}
+
+// consecutive quiet runs of one automation: "12 runs, nothing new · last 14:32", opening to each run's one line
+function renderQuietRuns(group) {
+  const first = group[0];
+  const lastRun = group[group.length - 1];
+  const el = document.createElement('div');
+  el.className = 'turn turn-run run-group';
+  el.dataset.state = 'done';
+  el.dataset.gid = first.id || '';
+  const list = document.createElement('ol');
+  list.className = 'run-list';
+  for (const turn of group) {
+    const li = document.createElement('li');
+    const head = document.createElement('span');
+    head.className = 'run-word';
+    head.textContent = [runNumber(turn) ? t('sysop.run_n', { n: runNumber(turn) }) : '', fmtClock(turn.started)].filter(Boolean).join(' · ');
+    const sum = document.createElement('span');
+    sum.className = 'run-sum';
+    sum.textContent = String(turn.reply || '').split('\n')[0];
+    li.append(head, sum);
+    list.appendChild(li);
+  }
+  const words = [runName(first), t('sysop.runs_quiet', { n: group.length }), t('sysop.runs_last', { time: fmtClock(lastRun.started) })];
+  el.append(...runDisclosure(`group-${first.id}`, first.source, words, '', list, t('sysop.runs_details')));
+  return el;
+}
+
 export function renderTurn(turn) {
   const el = document.createElement('div');
   el.className = `turn${turn.running ? ' running' : ''}`;
@@ -785,27 +900,33 @@ export function renderTurn(turn) {
   el.dataset.gid = turn.id || '';
 
   if (turn.source === 'schedule' || turn.source === 'trigger') {
-    // a goal the Sysop started itself (one of its automations): a line of its own, not a bubble of the user's words
-    const row = document.createElement('div');
-    row.className = 'turn-auto';
-    const ico = document.createElement('span');
-    ico.className = 'turn-auto-ico';
-    ico.innerHTML = turn.source === 'trigger' ? ICO_BOLT_SVG : ICO_CLOCK_SVG;
-    const txt = document.createElement('div');
-    txt.className = 'turn-auto-text';
-    const head = document.createElement('div');
-    head.className = 'turn-auto-head';
-    const m = /^(a\d+) \((.*)$/.exec(turn.auto_head || '');
-    head.textContent = `${turn.source === 'trigger' ? t('sysop.auto_trigger') : t('sysop.auto_schedule')} ${m ? m[1] : (turn.automation || '')} · ${m ? m[2].replace(/\)(: |$)/, '$1') : t('sysop.auto_ran')}`;
-    const body = document.createElement('div');
-    body.className = 'turn-auto-prompt';
-    body.textContent = turn.prompt;
-    txt.append(head, body);
-    const meta = document.createElement('div');
-    meta.className = 'turn-meta';
-    meta.append(agoSpan(turn.started));
-    row.append(ico, txt);
-    el.append(row, meta);
+    // a goal the Sysop started itself (one of its automations): one dim line, never a bubble of the user's words. Its reply is drawn
+    // under it only when the run had news; a run that is going shows its live step on the line itself.
+    el.classList.add('turn-run');
+    const lg = turn.running ? liveGoals.get(turn.id) : null;
+    const step = turn.running ? (lg ? liveLine(lg, turn) : liveActionOf(turn)) || t('sysop.live_working') : '';
+    const words = [runName(turn), runNumber(turn) ? t('sysop.run_n', { n: runNumber(turn) }) : '', fmtClock(turn.started)];
+    const detail = document.createElement('div');
+    const prompt = document.createElement('div');
+    prompt.className = 'run-prompt';
+    prompt.textContent = turn.prompt || '';
+    detail.appendChild(prompt);
+    if (turn.quiet && turn.reply) {
+      const sum = document.createElement('div');
+      sum.className = 'run-sum';
+      sum.textContent = turn.reply;
+      detail.appendChild(sum);
+    }
+    el.append(...runDisclosure(turn.id, turn.source, words, step, detail, t('sysop.run_details')));
+    if (turn.running || (turn.quiet && turn.state === 'done')) {
+      // the running run's approval card comes here (renderSysopFeed): an empty host takes no room
+      if (turn.running) {
+        const host = document.createElement('div');
+        host.className = 'turn-sysop run-host';
+        el.appendChild(host);
+      }
+      return el;
+    }
   } else if (turn.source === 'ui') {
     // a UI-triggered command: a compact formatted command card, never a user chat bubble
     const card = document.createElement('div');
@@ -1068,7 +1189,7 @@ export function renderSysopFeed(sysop, panel = sysopPanelState(sysop, null)) {
     if (!sysop.up || !hasTurns) {
       dom.sysopFeedEl.appendChild(renderSysopEmpty(sysop, panel));
     } else if (turns) {
-      for (const t of turns) dom.sysopFeedEl.appendChild(renderTurn(t));
+      for (const t of foldRuns(turns)) dom.sysopFeedEl.appendChild(Array.isArray(t) ? renderQuietRuns(t) : renderTurn(t));
     } else {
       // an older gateway without turns: the flat steps of the current goal
       for (const s of steps) {
