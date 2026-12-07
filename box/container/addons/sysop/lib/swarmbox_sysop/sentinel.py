@@ -34,6 +34,8 @@ POLL_INTERVAL = 2.0
 PROBE_INTERVAL = 30.0
 DEFAULT_STALL_SECONDS = 600.0
 PULSE_INTERVAL = 1.0
+# activity.json is written at most this often: it moves with every status message, and its readers count in minutes
+ACTIVITY_WRITE_INTERVAL = 10.0
 
 # Interactive programs that legitimately sit idle waiting for human keystrokes (never emit agent.stalled).
 INTERACTIVE_TUIS = frozenset({
@@ -64,6 +66,11 @@ def _pdeathsig():
 def sentinel_path(paths):
     """Path to `<SB_RUN_DIR>/sysop/sentinel.json`."""
     return os.path.join(paths.run, "sentinel.json")
+
+
+def activity_path(paths):
+    """Path to `<SB_RUN_DIR>/sysop/activity.json`: when each tab last made progress (swarmbox-state's `last_activity_s`)."""
+    return os.path.join(paths.run, "activity.json")
 
 
 def stall_threshold_from_env(env=None):
@@ -205,6 +212,12 @@ def _default_transcript_stat(tab, row, observer=None, run_dir=None):
         return None
 
 
+def _status_key(status):
+    """What of a status counts as a move: its state, message and progress."""
+    st = status if isinstance(status, dict) else {}
+    return (st.get("state"), st.get("msg"), st.get("progress"))
+
+
 def _infer_activity_kind(msg):
     low = str(msg or "").lower()
     if any(w in low for w in ("pytest", "test", "unittest", "jest", "vitest", "cargo test", "flutter test")):
@@ -243,7 +256,7 @@ class _TabTrack:
         "state", "raw_status", "cwd", "agent", "title", "title_source", "labels",
         "turn_id", "turn_started_at", "dialog", "stalled_since", "last_activity",
         "last_pulse_at", "pulse", "probe_idle_since", "last_probe_at",
-        "last_transcript_sig", "last_screen_hash", "last_cpu_ticks",
+        "last_transcript_sig", "last_screen_hash", "last_cpu_ticks", "last_progress",
     )
 
     def __init__(self):
@@ -266,6 +279,8 @@ class _TabTrack:
         self.last_transcript_sig = None
         self.last_screen_hash = None
         self.last_cpu_ticks = None
+        # when the tab was last seen to move (its status, transcript, screen or CPU), epoch s; None until a change is seen
+        self.last_progress = None
 
 
 class Sentinel:
@@ -318,6 +333,8 @@ class Sentinel:
         self._cond = threading.Condition(self._lock)
         self._tracks = {}
         self._state_sig = ""
+        self._activity_sig = "{}"      # nothing to write until a tab moves
+        self._activity_written_at = None
         self._hc_proc = None
         self.stopping = False
         self.thread = None
@@ -451,6 +468,7 @@ class Sentinel:
 
             if dirty:
                 self._persist_state(now=now)
+            self._persist_activity(now)
 
     def _update_tab_locked(self, tab, row, now, hc_event=None):
         dirty = False
@@ -471,6 +489,7 @@ class Sentinel:
 
         prev_state = tr.state
         prev_cwd = tr.cwd
+        prev_status = tr.raw_status
         tr.cwd = cwd
         tr.agent = agent
         tr.title = title
@@ -479,6 +498,8 @@ class Sentinel:
         tr.raw_status = dict(status)
 
         ev_type = hc_event.get("type") if isinstance(hc_event, dict) and hc_event.get("terminal") == tab else None
+        if not first_seen and _status_key(status) != _status_key(prev_status):
+            tr.last_progress = now
 
         # First sight: seed state (still open dialog if already blocked so gateway sees it immediately).
         if first_seen:
@@ -753,6 +774,7 @@ class Sentinel:
             return dirty
 
         if transcript_progressed or screen_progressed or cpu_progressed:
+            tr.last_progress = now
             tr.probe_idle_since = None
             if tr.stalled_since is not None:
                 tr.stalled_since = None
@@ -813,6 +835,21 @@ class Sentinel:
             "stalled": stalled,
             "pulses": pulses,
         }
+
+    def _persist_activity(self, now):
+        """Write activity.json ({tab: epoch s of its last seen progress}) when it changed, at most every ACTIVITY_WRITE_INTERVAL."""
+        act = {tab: int(tr.last_progress) for tab, tr in self._tracks.items() if tr.last_progress is not None}
+        sig = json.dumps(act, sort_keys=True)
+        if sig == self._activity_sig:
+            return
+        if self._activity_written_at is not None and now - self._activity_written_at < ACTIVITY_WRITE_INTERVAL:
+            return
+        self._activity_sig = sig
+        self._activity_written_at = now
+        try:
+            ipc.write_json(activity_path(self.paths), {"schema": SCHEMA, "updated": now, "activity": act})
+        except OSError as e:
+            self.log("sentinel: cannot write activity.json: %s" % e)
 
     def _persist_state(self, now=None, force=False):
         snap = self.snapshot(now=now)

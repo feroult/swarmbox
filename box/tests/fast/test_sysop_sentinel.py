@@ -282,6 +282,18 @@ class HeadlessSentinelTests(unittest.TestCase):
         snap = ipc.read_json(sentinel.sentinel_path(self.pth))
         self.assertNotIn("t3", snap["stalled"])
 
+    def test_activity_json_says_when_each_tab_last_moved(self):
+        bus = _RecordingBus()
+        tabs = _FakeTabs(rows=[{"tab": "t1", "name": "claude", "dir": "/w", "cmd": "claude", "status": {"state": "working", "msg": "a"}}],
+                         screens={"t1": "x"})
+        sent = sentinel.Sentinel(bus, self.pth, tabs=tabs, clock=self.clock, transcript_stat_reader=lambda tab, row: None, use_hc_events=False)
+        sent.poll_once()          # first sight: nothing is known to have moved yet
+        self.assertFalse(os.path.exists(sentinel.activity_path(self.pth)))
+        tabs.rows[0]["status"] = {"state": "working", "msg": "b"}
+        moved = self.clock.advance(40)
+        sent.poll_once()
+        self.assertEqual(ipc.read_json(sentinel.activity_path(self.pth))["activity"], {"t1": int(moved)})
+
     def test_stalled_no_false_positive_on_active_long_build(self):
         bus = _RecordingBus()
         tabs = _FakeTabs(
