@@ -5,7 +5,7 @@ import { ICO_CLOCK_SVG, ICO_BOLT_SVG, ICO_BELL_SVG, tabDisplayName, tabAgentKind
 import { showTermToast } from './ui-chrome.js';
 import { phase, fmtAgo, fmtClock, syncContext } from './sysop-context.js';
 import { showSysopEvents, renderEvents, stoppedWords, resumeButton, refusalWords, notifyWords } from './sysop-events.js';
-import { cadence, failCause as causeOf, failSentence as causeSentence, failShort } from './sysop-mission.js';
+import { aboutLine, failCause as causeOf, failSentence as causeSentence, failShort } from './sysop-mission.js';
 import { t, has, errorText, locale } from './i18n.js';
 import { sysopPanelState, pickPlaceholder, fitsOneLine, fitWhole, DOWN_PANELS } from './sysop-layout.js';
 import { loadBoxConfig } from './settings.js';
@@ -749,18 +749,25 @@ export function runName(turn) {
 }
 // What a run's automation does, as the user reads it (G56, as Now does since G50): its `about` line in the box language, else the user's
 // own words, else when it runs (an automation made before `about`). Never its prompt: that is the brain's text, behind Instructions.
+// An `about` in another language than the page's waits for its re-wording behind when it runs (sysop-mission.js aboutLine, G85).
 function runAbout(turn) {
-  if (turn.about) return turn.about;
-  if (turn.asked) return t('sysop.now_you_asked', { text: turn.asked });
   const autos = state.lastSysopSnap && Array.isArray(state.lastSysopSnap.automations) ? state.lastSysopSnap.automations : [];
   const a = autos.find((x) => x.id === turn.automation)
     || { kind: turn.automation_kind || turn.source, every: turn.every, cron: turn.cron, at: turn.at };
-  const when = cadence(a);
-  return when ? when.charAt(0).toLocaleUpperCase(locale()) + when.slice(1) : '';
+  return aboutLine({ ...a, about: turn.about || '', about_lang: turn.about_lang || '', asked: turn.asked || '' });
 }
 
-function runAboutEl(turn) {
-  const words = runAbout(turn);
+// An open row or run keeps the line it opened with until it is closed (G85): a re-wording the brain makes meanwhile (another language,
+// automations.reword) shows at the next opening, never under the eyes of the user who is reading it.
+const openAbout = new Map();   // disclosure key -> the words its about line showed when it was opened
+const aboutNow = new Map();    // disclosure key -> its words in the last snapshot: what an opening shows
+function runAboutEl(turn, key) {
+  let words = runAbout(turn);
+  aboutNow.set(key, words);
+  if (openRuns.has(key)) {
+    if (openAbout.has(key)) words = openAbout.get(key);
+    else openAbout.set(key, words);
+  } else openAbout.delete(key);
   if (!words) return null;
   const p = document.createElement('p');
   p.className = 'sysop-now-about';
@@ -1021,8 +1028,13 @@ function runDisclosure(key, source, words, step, detail, label, oneLine = false,
     detail.hidden = !now;
     for (const el of also) el.hidden = !now;
     detail.classList.toggle('is-opening', now);
+    const about = detail.querySelector('.sysop-now-about');
     if (now) openRuns.add(key);
     else openRuns.delete(key);
+    if (now && about) {
+      if (aboutNow.has(key) && about.textContent !== aboutNow.get(key)) about.textContent = aboutNow.get(key);
+      openAbout.set(key, about.textContent);
+    } else openAbout.delete(key);
     setExpanded(btn, now);
   });
   return [btn, detail];
@@ -1384,7 +1396,7 @@ export function renderRunRow(row, member = false) {
   }
   // what the schedule does over its runs, and its Instructions under them: the same while a run goes and after (the last run's)
   const ofRow = live || row.runs[row.runs.length - 1];
-  const about = runAboutEl(ofRow);
+  const about = runAboutEl(ofRow, key);
   if (about) detail.insertBefore(about, detail.firstChild);
   detail.append(...instructionsDisclosure(key, ofRow));
   const [line, opened] = runDisclosure(key, first.source, words, '', detail, t(live ? 'sysop.run_details' : 'sysop.runs_details'), true);
@@ -1586,6 +1598,99 @@ function toggleActResult(btn) {
   btn.setAttribute('aria-label', `${btn.dataset.words}: ${t(now ? 'sysop.act_result_hide' : 'sysop.act_result_show')}`);
 }
 
+// ---- Prose already shown is never rewritten (G85). A turn's reply, once its goal is final (done, failed, stopped), is frozen by goal id:
+// every redraw puts back the same element, with the same text, and its words are kept in localStorage, so a reload (a switch of the
+// language is one) draws the words the user read. What happened after is a dim line appended under them, once: the end of a goal whose
+// words were already shown ("Interrupted by a restart."), "quota back 13:21". Before the goal is final its words are kept too: a snapshot
+// or a replay without them (a reconnect, a restart of the Sysop) never blanks or shortens what was shown.
+const SHOWN_KEY = 'sb.sysop.shownProse';
+const SHOWN_MAX = 300;
+let shownStore = null;          // gid -> { text, after: [lines], back }: the frozen words of the final turns
+const shownEls = new Map();     // gid -> { el, lines }: the element they are drawn in, and how many appended lines it has
+const shownLive = new Map();    // gid -> the words last shown of a goal that is not final yet
+function shownWords() {
+  if (shownStore) return shownStore;
+  shownStore = new Map();
+  try {
+    const o = JSON.parse(localStorage.getItem(SHOWN_KEY) || '{}') || {};
+    for (const [k, v] of Object.entries(o)) {
+      if (v && typeof v.text === 'string') shownStore.set(k, { text: v.text, after: Array.isArray(v.after) ? v.after.map(String) : [], back: String(v.back || '') });
+    }
+  } catch { /* nothing kept */ }
+  return shownStore;
+}
+function keepShown() {
+  const m = shownWords();
+  while (m.size > SHOWN_MAX) m.delete(m.keys().next().value);
+  try { localStorage.setItem(SHOWN_KEY, JSON.stringify(Object.fromEntries(m))); } catch { /* kept for this page */ }
+}
+// the goals a snapshot no longer lists leave the page's memory (their words stay kept, for a reload)
+function pruneShown(ids) {
+  for (const gid of Array.from(shownEls.keys())) if (!ids.has(gid)) shownEls.delete(gid);
+  for (const gid of Array.from(shownLive.keys())) if (!ids.has(gid)) shownLive.delete(gid);
+}
+const isFinal = (turn) => Boolean(turn && !turn.running && ['done', 'failed', 'stopped'].includes(turn.state));
+// `after` shows all `before` showed (less its last 2 characters: a streaming cursor, a half-drawn Markdown mark)
+const extendsText = (before, after) => after.startsWith(before.slice(0, Math.max(0, before.length - 2)));
+
+// The reply element of a turn: `text` is what this snapshot gives (the live reply while it runs, the end's words after), `back` the dim
+// line a failure gets once its cause has passed. Returns null when nothing was ever shown.
+function shownReply(turn, text, streaming = false, back = '') {
+  const gid = String(turn.id || '');
+  const store = shownWords();
+  let rec = gid ? store.get(gid) : null;
+  if (!rec) {
+    const was = shownLive.get(gid) || '';
+    let main = text || was;
+    const after = [];
+    if (text && was && !extendsText(was, text)) {
+      if (was.startsWith(text)) main = was;                   // a replay drawing again from its start
+      else if (isFinal(turn) && turn.state !== 'done') {     // a failure or a stop after words already shown: said under them
+        main = was;
+        after.push(text);
+      }
+    }
+    if (!main) return null;
+    if (!gid || !isFinal(turn)) {
+      if (gid) shownLive.set(gid, main);
+      return renderReplyText(main, streaming && main === text);
+    }
+    rec = { text: main, after, back: '' };
+    store.set(gid, rec);
+    shownLive.delete(gid);
+    keepShown();
+  }
+  if (back && !rec.back) {
+    rec.back = back;
+    keepShown();
+  }
+  const lines = [...rec.after, rec.back].filter(Boolean);
+  let drawn = shownEls.get(gid);
+  if (!drawn) {
+    drawn = { el: renderReplyText(rec.text, false), lines: 0 };
+    shownEls.set(gid, drawn);
+  }
+  for (const line of lines.slice(drawn.lines)) {
+    const p = document.createElement('p');
+    p.className = 'turn-reply-after';
+    p.textContent = line;
+    drawn.el.appendChild(p);
+  }
+  drawn.lines = lines.length;
+  return drawn.el;
+}
+
+// the times the brain worked again: a goal or run that ended done, and the breaker's resumes (renderSysopFeed)
+let backTimes = [];
+// a goal that failed for the brain (out of quota, signed out, overloaded) whose cause has passed since: "quota back 13:21"
+function backLine(turn) {
+  const m = /^brain_(?:paused_)?(quota|login|overloaded)$/.exec(String(turn.error_code || ''));
+  if (!m || turn.state !== 'failed' || turn.running) return '';
+  const end = Number(turn.ended) || Number(turn.started) || 0;
+  const at = backTimes.find((ms) => ms > end);
+  return at ? t(`sysop.fail_back_${m[1]}`, { time: hhmm(at) }) : '';
+}
+
 export function renderTurn(turn) {
   const el = document.createElement('div');
   el.className = `turn${turn.running ? ' running' : ''}`;
@@ -1600,7 +1705,7 @@ export function renderTurn(turn) {
     const step = turn.running ? (lg ? liveLine(lg, turn) : liveActionOf(turn)) || t('sysop.live_working') : '';
     const words = [runName(turn), runNumber(turn) ? t('sysop.run_n', { n: runNumber(turn) }) : '', fmtClock(runAt(turn))];
     const detail = document.createElement('div');
-    const about = runAboutEl(turn);
+    const about = runAboutEl(turn, turn.id);
     if (about) detail.appendChild(about);
     if (turn.quiet && turn.reply) {
       const sum = document.createElement('div');
@@ -1632,8 +1737,8 @@ export function renderTurn(turn) {
     for (const f of after) f.classList.add('run-foot');
     el.append(...runDisclosure(turn.id, turn.source, words, step, detail, t('sysop.run_details'), false, after));
     if (ended) {
-      if (turn.reply && goalErrorText(turn.error_code, turn.reply, turn.source, turn)) {
-        const rep = renderReplyText(goalErrorText(turn.error_code, turn.reply, turn.source, turn), false);
+      const rep = turn.reply ? shownReply(turn, goalErrorText(turn.error_code, turn.reply, turn.source, turn)) : null;
+      if (rep) {
         rep.dataset.state = turn.state || 'done';
         rep.classList.add('run-news');
         el.appendChild(rep);
@@ -1756,10 +1861,10 @@ export function renderTurn(turn) {
   if (list) said.appendChild(list);
 
   const ended = turn.running ? '' : goalErrorText(turn.error_code, turn.reply, turn.source, turn);
-  const reply = turn.running ? (live && live.reply && live.reply.text ? live.reply : null) : (ended ? { text: ended, streaming: false } : null);
-  if (reply) {
-    const rep = renderReplyText(reply.text, reply.streaming);
-    rep.dataset.state = turn.running ? (reply.streaming ? 'streaming' : 'running') : (turn.state || 'done');
+  const streaming = Boolean(turn.running && live && live.reply && live.reply.streaming);
+  const rep = shownReply(turn, turn.running ? ((live && live.reply && live.reply.text) || '') : ended, streaming, backLine(turn));
+  if (rep) {
+    rep.dataset.state = turn.running ? (streaming ? 'streaming' : 'running') : (turn.state || 'done');
     said.appendChild(rep);
   }
   said.appendChild(renderTurnFoot(turn, live));
@@ -2055,13 +2160,17 @@ export function renderSysopFeed(sysop, panel = sysopPanelState(sysop, null)) {
   for (const gid of Array.from(lastTurns.keys())) {
     if (!(turns || []).some((t) => t.id === gid)) lastTurns.delete(gid);
   }
+  const autos = Array.isArray(sysop.automations) ? sysop.automations : [];
+  backTimes = (turns || []).filter((x) => !x.running && x.state === 'done').map((x) => Number(x.started) || 0)
+    .concat(autos.map((a) => Number(a.brain_back) || 0)).filter(Boolean).sort((a, b) => a - b);
+  if (turns) pruneShown(new Set(turns.map((x) => String(x.id || ''))));
   const keyTurns = (turns || []).map((t) => (t.running && liveGoals.has(t.id) ? { id: t.id, prompt: t.prompt, ui_label: t.ui_label, running: true, started: t.started, source: t.source } : t));
   announceTurnEnds(turns || []);
   // the snapshot comes every 600 ms: rebuild only when something shown changed; the clock (the running time, "2 min ago") is updated in
   // place, so a control you are on stays the same element while a goal runs
   const stopped = stoppedEvents(sysop);
   const key = JSON.stringify([sysop.up, panel.name, sysop.settings && sysop.settings.autonomy, turns ? keyTurns : null, turns ? null : steps,
-    state.terminals.map((t) => [t.address, tabDisplayName(t), tabAgentKind(t)]), stopped.map((e) => e.id)]);
+    state.terminals.map((t) => [t.address, tabDisplayName(t), tabAgentKind(t)]), stopped.map((e) => e.id), backTimes]);
   if (key !== lastFeedKey) {
     lastFeedKey = key;
     const atEnd = feedAtEnd() || !dom.sysopFeedEl.dataset.seen;
@@ -2078,6 +2187,7 @@ export function renderSysopFeed(sysop, panel = sysopPanelState(sysop, null)) {
     } else if (turns) {
       rowRuns.clear();
       runPrompts.clear();
+      aboutNow.clear();
       for (const t of foldRuns(turns)) {
         linesBefore(Number((t.row || t.shared ? t.runs[0] : t).started) || Number.MAX_SAFE_INTEGER);
         dom.sysopFeedEl.appendChild(t.shared ? renderSharedRow(t) : t.row ? renderRunRow(t) : renderTurn(t));

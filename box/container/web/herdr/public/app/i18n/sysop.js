@@ -161,6 +161,10 @@ export default {
     // after the cause's (the goal that tripped it, the toast)
     fail_paused: 'schedules paused',
     fail_paused_long: 'Schedules are paused.',
+    // a dim line appended once under a failure the user already read, when its cause has passed (G85: the sentence itself stays)
+    fail_back_quota: 'quota back {time}',
+    fail_back_login: 'signed in again {time}',
+    fail_back_overloaded: 'working again {time}',
     // the last run of a schedule the breaker paused, once it resumed: "out of quota · resumed 13:21"
     now_resumed: 'resumed {time}',
     runs_failed: '{runs} failed',
@@ -717,6 +721,9 @@ export default {
     fail_other_short: 'erro',
     fail_paused: 'agendamentos pausados',
     fail_paused_long: 'Os agendamentos estão pausados.',
+    fail_back_quota: 'cota de volta às {time}',
+    fail_back_login: 'login de volta às {time}',
+    fail_back_overloaded: 'funcionando de novo às {time}',
     now_resumed: 'retomado às {time}',
     runs_failed: '{runs} falharam',
     run_fail_why: 'falhou: {why}',

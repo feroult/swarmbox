@@ -98,13 +98,14 @@ class QuotaFailedTurn(unittest.TestCase):
     def test_a_quota_failed_turn_has_its_time_one_try_again_and_no_empty_steps(self):
         got = run_node(self, QUOTA + r"""
 const out = {};
-for (const loc of ['en-US', 'pt-BR']) { I.setLocale(loc); draw([]); drawQ(); out[loc] = turnOf('u2'); }
+// a language switch reloads the page, which keeps the words it showed (G85): each language draws a goal of its own
+for (const loc of ['en-US', 'pt-BR']) { I.setLocale(loc); quota.id = 'u2' + loc; draw([]); drawQ(); out[loc] = turnOf(quota.id); }
 btns()[0].click();
 btns()[0].click();                      // G59's guard: a second tap while the first is out
 await settle();
 release();
 await settle();
-console.log(JSON.stringify({ ...out, posts, after: turnOf('u2') }));
+console.log(JSON.stringify({ ...out, posts, after: turnOf(quota.id) }));
 """)
         en, pt = got["en-US"], got["pt-BR"]
         self.assertRegex(en["reply"], r"^The Sysop is out of quota until .*\d\d:\d\d [AP]M\.$")   # when quota comes back
@@ -116,31 +117,40 @@ console.log(JSON.stringify({ ...out, posts, after: turnOf('u2') }));
         self.assertEqual(got["posts"], [["is beta ok?", "default"]])
         self.assertEqual((got["after"]["foot"], got["after"]["buttons"]), ("Falhou · enviado de novo<1s", []))
 
-    def test_a_quota_failure_says_one_cause_and_one_time_and_reads_the_same_once_the_sysop_works_again(self):
+    def test_a_quota_failure_says_one_cause_and_one_time_and_once_the_sysop_works_again_a_dim_line_is_added_under_it(self):
         """G84: the failed turn's sentence and the runs' line give one cause and one time (when quota comes back), never a second time
-        for the pause, never "timers"; they read the same after the next goal that worked and after the schedules' resume"""
+        for the pause, never "timers". G85: after the next goal that worked the sentence is the same element with the same words, and
+        "quota back <time>" is appended under it once; the schedules' resume changes nothing more"""
         got = run_node(self, QUOTA + r"""
 const out = {};
+const rep = () => user(quota.id).querySelector('.turn-reply');
+const words = () => rep().childNodes.filter((n) => n.className !== 'turn-reply-after').map((n) => n.textContent).join('');
+const after = () => rep().querySelectorAll('.turn-reply-after').map((n) => n.textContent);
 for (const loc of ['en-US', 'pt-BR']) {
   I.setLocale(loc);
+  quota.id = 'u2' + loc;            // a language switch reloads the page: a goal of its own
   drawQ();
-  const before = [turnOf('u2').reply, failLine()];
+  const el = rep(), node = el.firstChild.firstChild;
+  const before = [words(), after(), failLine()];
   drawQ([ok]);                          // the next goal that worked
-  const afterOk = [turnOf('u2').reply, failLine()];
+  const afterOk = [words(), after(), failLine()];
   drawQ([ok], [resumed]);
-  out[loc] = { before, afterOk, after: [turnOf('u2').reply, failLine()], text: feed.textContent };
+  out[loc] = { before, afterOk, after: [words(), after(), failLine()], same: rep() === el && rep().firstChild.firstChild === node,
+    text: feed.textContent, back: I.t('sysop.fail_back_quota', { time: new Intl.DateTimeFormat(loc, { hour: '2-digit', minute: '2-digit' }).format(new Date(ok.started)) }) };
 }
 console.log(JSON.stringify(out));
 """)
         en, pt = got["en-US"], got["pt-BR"]
-        self.assertRegex(en["before"][1], r"^failed: out of quota until \d\d?:\d\d [AP]M · schedules paused$")
-        self.assertRegex(pt["before"][1], r"^falhou: sem cota até \d\d:\d\d · agendamentos pausados$")
+        self.assertRegex(en["before"][2], r"^failed: out of quota until \d\d?:\d\d [AP]M · schedules paused$")
+        self.assertRegex(pt["before"][2], r"^falhou: sem cota até \d\d:\d\d · agendamentos pausados$")
+        self.assertRegex(pt["back"], r"^cota de volta às \d\d:\d\d$")
         for g in (en, pt):
-            self.assertEqual(g["afterOk"], g["before"])
-            self.assertEqual(g["after"], g["before"])
-            self.assertEqual(len(re.findall(r"\d\d?:\d\d", g["before"][1])), 1)       # one time on the line
+            self.assertEqual(g["before"][1], [])
+            self.assertEqual(g["afterOk"], [g["before"][0], [g["back"]], g["before"][2]])   # the sentence kept, the line added once
+            self.assertEqual(g["after"], g["afterOk"])
+            self.assertTrue(g["same"], "the same element and text node")
+            self.assertEqual(len(re.findall(r"\d\d?:\d\d", g["before"][2])), 1)       # one time on the line
             self.assertNotRegex(g["text"].lower(), r"timer")
-
 
 if __name__ == "__main__":
     unittest.main()

@@ -904,6 +904,8 @@ export function readAutomations(stateSysop, nowSec = Date.now() / 1000, endedFor
       // what the user reads instead of the prompt: one line in the box language, and their own words that created it ('' for an old
       // automation: the page builds a line from its name and cadence)
       about: String(x.about || '').slice(0, 160),
+      // the language `about` was written in ('' before it was kept): a page in another one words the cadence until the next run re-words it
+      about_lang: String(x.about_lang || '').slice(0, 16),
       asked: String(x.asked || '').slice(0, 300),
       runs: Number(x.runs || 0),
       // the runs the user got, the ones that failed, and the ones that count toward max_runs (automations.record_run, G82); a record
@@ -1127,7 +1129,8 @@ export function readSysopSnapshot(terminals) {
   {
     const d = readJsonSafe(path.join(stateSysop, 'automations.json'));
     for (const x of (d && Array.isArray(d.items) ? d.items : [])) {
-      if (x && typeof x === 'object' && x.id) autoWords.set(String(x.id), { about: String(x.about || '').slice(0, 160), asked: String(x.asked || '').slice(0, 300) });
+      if (x && typeof x === 'object' && x.id) autoWords.set(String(x.id), { about: String(x.about || '').slice(0, 160),
+        about_lang: String(x.about_lang || '').slice(0, 16), asked: String(x.asked || '').slice(0, 300) });
     }
   }
 
@@ -1163,6 +1166,7 @@ export function readSysopSnapshot(terminals) {
           // '' for an old automation (or one gone from the file): the page builds a line from the run's name and cadence
           const w = autoWords.get(turn.automation);
           turn.about = w ? w.about : '';
+          turn.about_lang = w ? w.about_lang : '';
           turn.asked = w ? w.asked : '';
         }
         if (item.folded > 0) turn.folded = item.folded;
