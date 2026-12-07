@@ -993,6 +993,14 @@ export function readSysopSnapshot(terminals) {
     }
     allGoals.sort((a, b) => a.sortTs - b.sortTs || a.id.localeCompare(b.id));
   }
+  // what each automation does, for the chat's timer turns: its `about` line and the user's words, never its prompt (G56)
+  const autoWords = new Map();
+  if (up) {
+    const d = readJsonSafe(path.join(stateSysop, 'automations.json'));
+    for (const x of (d && Array.isArray(d.items) ? d.items : [])) {
+      if (x && typeof x === 'object' && x.id) autoWords.set(String(x.id), { about: String(x.about || '').slice(0, 160), asked: String(x.asked || '').slice(0, 300) });
+    }
+  }
 
   function buildSessionView(meta) {
     const sid = meta.id;
@@ -1020,6 +1028,12 @@ export function readSysopSnapshot(terminals) {
         const isCurrent = item.id === sCur;
         const turn = buildGoalTurn(item.gdir, item.id, item.g, isCurrent);
         turn.same_as_prev = same.has(item.id);
+        if (turn.automation) {
+          // '' for an old automation (or one gone from the file): the page builds a line from the run's name and cadence
+          const w = autoWords.get(turn.automation);
+          turn.about = w ? w.about : '';
+          turn.asked = w ? w.asked : '';
+        }
         if (item.folded > 0) turn.folded = item.folded;
         // a quiet run that ended is one line: no page draws its steps' results (sysop-chat.js renderTurn), the phone lists them by label
         if (turn.quiet && turn.state === 'done' && !turn.running) {
