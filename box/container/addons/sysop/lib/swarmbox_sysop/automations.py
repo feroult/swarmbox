@@ -554,6 +554,9 @@ def over(d, now):
                                                                      or (x.get("max_runs") and x.get("runs", 0) >= x["max_runs"]))]
 
 
+MISS_AFTER = 3600.0      # an `at` overdue by more than this (the sysop was down past its time) is missed: it ends and does not run
+
+
 def due(d, now):
     return [x for x in d["items"] if x.get("kind") == "schedule" and x.get("state") == "active" and x.get("next") and x["next"] <= now]
 
@@ -571,6 +574,42 @@ def ran(x, now):
             end(x, now, "expired")
     if x.get("state") != "ended" and x.get("max_runs") and x["runs"] >= x["max_runs"]:
         end(x, now, "done: %d run%s" % (x["runs"], "" if x["runs"] == 1 else "s"))
+
+
+def clock_of(t, now):
+    """A time as the user reads it beside now: 00:24 today, else 2026-12-06 22:10."""
+    if time.strftime("%Y-%m-%d", time.localtime(t)) == time.strftime("%Y-%m-%d", time.localtime(now)):
+        return time.strftime("%H:%M", time.localtime(t))
+    return stamp(t)
+
+
+def span(seconds):
+    """A downtime in a few words: 2 min, 3 h, 2 d."""
+    s = max(0.0, float(seconds))
+    if s < 2 * 3600:
+        return "%d min" % max(1, round(s / 60))
+    if s < 2 * DAY:
+        return "%d h" % round(s / 3600)
+    return "%d d" % round(s / DAY)
+
+
+def late_reason(x, started, down_from):
+    """Why a schedule runs late (docs/sysop-automations-design.md 2.4): it was due before this start of the sysop. None when it was not.
+    `down_from` is the sysop's last sign of life before the start (service.ALIVE), None when unknown."""
+    due_at = x.get("next")
+    if not started or not due_at or due_at >= started:
+        return None
+    down = (", the sysop was down %s" % span(started - down_from)) if down_from and down_from < started else ", the sysop was not running"
+    return "late: due %s%s" % (clock_of(due_at, started), down)
+
+
+def missed(x, now, started, down_from):
+    """An `at` overdue by more than MISS_AFTER ends missed and does not run: its time has gone by. True when it did."""
+    if not x.get("at") or not x.get("next") or now - x["next"] <= MISS_AFTER:
+        return False
+    why = late_reason(x, started or now, down_from) or "late: due %s" % clock_of(x["next"], now)
+    end(x, now, "missed: " + why[len("late: "):])
+    return True
 
 
 def skip_schedule(x, now):
@@ -659,6 +698,7 @@ WHY_CODES = (
     (r"done: \d+ runs?$", "max_runs"),
     (r"no next time$", "no_next"),
     (r"its time has passed$", "time_passed"),
+    (r"missed: ", "missed"),
     (r"cancelled by the user$", "cancelled_user"),
     (r"cancelled by the sysop\b", "cancelled_sysop"),
     (r"cancelled by the phone$", "cancelled_phone"),
@@ -691,5 +731,6 @@ def run_fields(x, reason, now):
     """What the goal of a run carries as data beside its text (the frame): the Studio, the app and the history read these, never the frame."""
     return {"automation_name": name_of(x), "automation_kind": x.get("kind") or "schedule", "run": x.get("runs", 0) + 1,
             "run_of": int(x.get("max_runs") or 0), "every": float(x.get("every") or 0), "cron": x.get("cron") or "",
-            "at": float(x.get("at") or 0), "until": float(x.get("expires") or 0), "reason": str(reason or "")[:300]}
+            "at": float(x.get("at") or 0), "until": float(x.get("expires") or 0), "reason": str(reason or "")[:300],
+            "late": str(reason or "").startswith("late:")}
 

@@ -781,6 +781,10 @@ class Automations(Base):
         orig = service.TRIGGER_EVERY
         service.TRIGGER_EVERY = 0.02
         self.addCleanup(setattr, service, "TRIGGER_EVERY", orig)
+        from unittest import mock
+        grace = mock.patch.dict(os.environ, {"SWARMBOX_SYSOP_START_GRACE": "0"})     # the start grace has its own test
+        grace.start()
+        self.addCleanup(grace.stop)
 
     def add(self, fn):
         return self.A.update(self.e.paths, fn)
@@ -795,6 +799,61 @@ class Automations(Base):
             if st and st.get("source") == source:
                 out.append(st)
         return out
+
+    def down_for(self, seconds):
+        """The sysop's last sign of life `seconds` ago (alive.json): the start that follows was down that long."""
+        ipc.write_json(os.path.join(self.e.paths.state, "alive.json"), {"at": time.time() - seconds})
+
+    def test_after_3_h_of_downtime_an_overdue_schedule_runs_once_and_says_it_is_late(self):
+        self.down_for(3 * 3600)
+
+        def make(d):
+            x = self.A.new_schedule(d, time.time(), "look at the tabs", every="10m")
+            x["next"] = time.time() - 3 * 3600 + 60      # 18 times due while the sysop was down
+            return x
+        x = self.add(make)
+        self.start()
+        self.assertTrue(_wait_for(lambda: self.auto_goals("schedule") and self.auto_goals("schedule")[0]["state"] in TERMINAL, 10))
+        time.sleep(0.3)                                  # many turns of the automations' thread
+        runs = self.auto_goals("schedule")
+        self.assertEqual(len(runs), 1, "one late run, not one per missed time")
+        self.assertRegex(runs[0]["reason"], r"^late: due (\d\d:\d\d|\d{4}-\d\d-\d\d \d\d:\d\d), the sysop was down 3 h$")
+        self.assertTrue(runs[0]["late"])
+        self.assertIn(": " + runs[0]["reason"] + "]", runs[0]["text"].split("\n", 1)[0], "the frame says it to the brain")
+        rec = [y for y in self.A.load(self.e.paths)["items"] if y["id"] == x["id"]][0]
+        self.assertGreater(rec["next"], time.time(), "the next time is in the future")
+
+    def test_an_at_5_h_past_its_time_is_missed_with_one_event_and_never_runs(self):
+        self.down_for(6 * 3600)
+
+        def make(d):
+            x = self.A.new_schedule(d, time.time(), "tell me the build is done", at="in 10m")
+            x["at"] = x["next"] = time.time() - 5 * 3600
+            return x
+        x = self.add(make)
+        self.start()
+        self.assertTrue(_wait_for(lambda: [e for e in self.sysevents() if e.get("phase") == "ended"], 10))
+        time.sleep(0.3)
+        ended = [e for e in self.sysevents() if e.get("phase") == "ended"]
+        self.assertEqual([(e["auto"], e["why_code"]) for e in ended], [(x["id"], "missed")])
+        self.assertEqual(self.auto_goals("schedule"), [])
+        rec = [y for y in self.A.load(self.e.paths)["items"] if y["id"] == x["id"]][0]
+        self.assertEqual(rec["state"], "ended")
+        self.assertRegex(rec["why"], r"^missed: due .+, the sysop was down 6 h$")
+
+    def test_nothing_fires_in_the_start_grace(self):
+        os.environ["SWARMBOX_SYSOP_START_GRACE"] = "30"       # undone by the patch of setUp
+
+        def make(d):
+            x = self.A.new_schedule(d, time.time(), "look at the tabs", every="10m")
+            x["next"] = time.time() - 120
+            return x
+        x = self.add(make)
+        self.start()
+        time.sleep(0.5)                                   # many turns of the automations' thread
+        self.assertEqual(self.auto_goals("schedule"), [])
+        rec = [y for y in self.A.load(self.e.paths)["items"] if y["id"] == x["id"]][0]
+        self.assertEqual((rec.get("runs", 0), rec["state"]), (0, "active"))
 
     def test_a_due_schedule_becomes_a_framed_goal_of_its_own_source(self):
         self.start()
