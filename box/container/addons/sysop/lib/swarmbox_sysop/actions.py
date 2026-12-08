@@ -7,7 +7,7 @@ import re
 import time
 from collections import namedtuple
 
-from . import config, ipc, service, sessions
+from . import config, ipc, sessions
 
 ActionResult = namedtuple("ActionResult", "ok rc message")
 STOP_POLL = 0.05        # seconds between two looks of stop() at the stop request (the tests make it shorter)
@@ -17,7 +17,7 @@ ACTOR_RE = re.compile(r"^[A-Za-z0-9._:@-]{1,64}$")
 
 
 def _current_gid(pth, session=None):
-    st = ipc.read_json(pth.status) if service.running(pth) else None
+    st = ipc.read_json(pth.status) if ipc.service_running(pth) else None
     if not isinstance(st, dict):
         return ""
     if session:
@@ -25,16 +25,16 @@ def _current_gid(pth, session=None):
         smap = st.get("sessions") if isinstance(st.get("sessions"), dict) else {}
         entry = smap.get(sid) if isinstance(smap.get(sid), dict) else None
         if entry and entry.get("current"):
-            return service.sanitize(entry.get("current"), "")
+            return ipc.sanitize(entry.get("current"), "")
         if sid != sessions.DEFAULT_SESSION:
             return ""
-    return service.sanitize(st.get("current"), "") if st.get("current") else ""
+    return ipc.sanitize(st.get("current"), "") if st.get("current") else ""
 
 
 def pending_of(pth, session=None, approval_id=None):
     """(goal id, pending action) of the running goal in `session` (or matching `approval_id`), or (id or "", None)."""
     if approval_id and ":" in str(approval_id):
-        cand = service.sanitize(str(approval_id).split(":", 1)[0], "")
+        cand = ipc.sanitize(str(approval_id).split(":", 1)[0], "")
         if cand:
             p = ipc.read_json(os.path.join(pth.goal_dir(cand), "pending_action.json"))
             if isinstance(p, dict) and p.get("id"):
@@ -98,7 +98,7 @@ def approve(pth, by="key", wall=None, approval_id=None, session=None):
 def stop(pth, goal_id=None, wait=5.0, session=None, all=False):
     """Request stopping the running goal (the queue keeps its place), a single goal id, or with all=True the running goal and the queue;
     optionally scoped to one session. Returns ActionResult."""
-    if not service.running(pth):
+    if not ipc.service_running(pth):
         return ActionResult(False, 1, "the sysop is not running: nothing to stop")
     ipc.request_stop(pth, goal_id, session=session, all=all)
     end = time.time() + wait
@@ -117,8 +117,8 @@ def publish_goal(bus, text, source="cli", topic=None, client_id=None, session=No
     text = text.strip()
     if not text:
         raise ValueError("no text")
-    if len(text) > service.MAX_GOAL_TEXT:
-        raise ValueError("%d characters, at most %d" % (len(text), service.MAX_GOAL_TEXT))
+    if len(text) > ipc.MAX_GOAL_TEXT:
+        raise ValueError("%d characters, at most %d" % (len(text), ipc.MAX_GOAL_TEXT))
     body = {"text": text}
     if client_id is not None:
         cid = str(client_id).strip()
@@ -128,7 +128,7 @@ def publish_goal(bus, text, source="cli", topic=None, client_id=None, session=No
     if session is not None and str(session).strip():
         body["session"] = sessions.normalize_id(session)
     rep = bus.pub(topic or config.goal_topic(), body, source)
-    return service.sanitize(rep.get("id"), ""), rep
+    return ipc.sanitize(rep.get("id"), ""), rep
 
 
 def question_of(pth, session=None):

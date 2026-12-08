@@ -259,5 +259,38 @@ class RealService(unittest.TestCase):
         self.assertFalse(self.pidfile_left)
 
 
+LIGHT = r"""
+import sys, json
+sys.path.insert(0, %(lib)r)
+from swarmbox_sysop.__main__ import _light
+fn = _light(%(argv)r)
+print(json.dumps([fn is not None, sorted(m for m in sys.modules if m.startswith("swarmbox_sysop."))]))
+"""
+
+
+class LightEntry(unittest.TestCase):
+    """the resident processes of the sysop (the watcher, the agent bridge, the brain's MCP proxy) run without the heavy modules: each lives as
+    long as the box, and the whole package would cost each one ~12 MB"""
+
+    HEAVY = {"swarmbox_sysop.service", "swarmbox_sysop.brain", "swarmbox_sysop.mcpserver", "swarmbox_sysop.cli"}
+
+    def light(self, argv):
+        import json
+        r = subprocess.run([sys.executable, "-B", "-c", LIGHT % {"lib": ss.LIB, "argv": argv}], capture_output=True, text=True, timeout=20)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        return json.loads(r.stdout)
+
+    def test_the_resident_commands_load_no_heavy_module(self):
+        for argv in (["serve", "--log", "--dock", "--watch"], ["agent"], ["mcp-proxy", "--reconnect", "/x.sock"]):
+            found, mods = self.light(argv)
+            self.assertTrue(found, argv)
+            self.assertFalse(self.HEAVY & set(mods), (argv, sorted(self.HEAVY & set(mods))))
+
+    def test_any_other_command_goes_to_the_full_cli(self):
+        for argv in (["serve", "--log"], ["serve", "--watch", "--bogus"], ["serve", "--watch", "--watch"], ["status"], ["mcp-proxy"],
+                     ["mcp-proxy", "a", "b"], ["agent", "x"]):
+            self.assertFalse(self.light(argv)[0], argv)
+
+
 if __name__ == "__main__":
     unittest.main()

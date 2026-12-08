@@ -1,0 +1,1 @@
+- Changed: the sysop's always-running helpers (its watcher, the agent bridge and the brain's MCP proxy) no longer load the whole sysop package, which saves about 12 MB of memory each.

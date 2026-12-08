@@ -45,11 +45,37 @@ reader strips leading NULs from a line (clean_line), so the record glued to them
 conversation) that is there but damaged is set aside as <name>.damaged-<time> by read_record, with one system event, never replaced by an
 empty one in place.
 """
+import fcntl
 import json
 import os
 import re
 import tempfile
 import time
+
+# Shared with the light readers (state.py, actions.py and the agent bridge), which must not import service.py and all it pulls in:
+# the bridge is a resident process and the whole package costs it ~12 MB.
+MAX_GOAL_TEXT = 4000
+RECENT_CALLS = 12
+
+
+def sanitize(s, default):
+    s = re.sub(r"[^A-Za-z0-9._-]", "_", str(s or ""))[:64].strip(".")
+    return s or default
+
+
+def service_running(paths):
+    """True when a service holds the lock (the pid is in the pid file)."""
+    try:
+        fd = os.open(paths.lock, os.O_RDWR | os.O_NOFOLLOW | os.O_CLOEXEC)
+    except OSError:
+        return False
+    try:
+        fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except OSError:
+        return True
+    finally:
+        os.close(fd)           # closing drops the lock we may just have taken
+    return False
 
 
 def sync_dir(d):
