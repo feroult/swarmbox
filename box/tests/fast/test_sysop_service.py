@@ -1895,6 +1895,30 @@ class Stopping(Base):
         self.assertNotEqual(second["pid"], first["pid"])
         self.assertEqual(second["argv"][second["argv"].index("--resume") + 1], "sess-h", "a new brain on the same session")
 
+    def test_an_idle_brain_hibernates_and_the_next_goal_resumes_its_session(self):
+        """the resident brain of the default session ends after SWARMBOX_SYSOP_SESSION_TTL seconds without a goal (an idle Claude Code
+        holds ~150 MB); the next goal starts a new one on the same session"""
+        os.environ["SWARMBOX_SYSOP_SESSION_TTL"] = "0.2"
+        os.environ["SWARMBOX_TEST_FAKE_CLAUDE_SESSION"] = "sess-idle"
+        self.start()
+        self.assertEqual(self.wait_state(self.goal("a"))["state"], "done")
+        with open(self.logf) as f:
+            first = json.load(f)
+        self.assertTrue(_wait_for(lambda: not self.svc.runtime.alive(), 10), "the idle brain hibernates")
+        os.unlink(self.logf)
+        self.assertEqual(self.wait_state(self.goal("b"))["state"], "done")
+        with open(self.logf) as f:
+            second = json.load(f)
+        self.assertNotEqual(second["pid"], first["pid"], "a new brain process")
+        self.assertEqual(second["argv"][second["argv"].index("--resume") + 1], "sess-idle", "the conversation goes on")
+
+    def test_a_brain_is_kept_while_it_has_goals_and_with_a_ttl_of_zero(self):
+        os.environ["SWARMBOX_SYSOP_SESSION_TTL"] = "0"
+        self.start()
+        self.assertEqual(self.wait_state(self.goal("a"))["state"], "done")
+        time.sleep(0.3)
+        self.assertTrue(self.svc.runtime.alive(), "a TTL of 0 keeps the brain")
+
     def test_after_a_stop_the_resumed_session_hears_from_the_host_what_ran(self):
         """docs/sysop-brain-design.md 7: a stopped CLI can record a call that ran as refused; the next goal of the session starts with the
         host's list of the calls that did run, once"""

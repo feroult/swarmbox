@@ -47,7 +47,7 @@ KEEP_RANGE_MAX = 300       # older timer runs the chat still draws (a range's en
 RECENT_CALLS = ipc.RECENT_CALLS
 INTERIM_KEEP, INTERIM_MAX = 12, 1200   # the free text a goal wrote before its reply, kept in its state for the panel's fold
 HOUSEKEEPING = 60.0
-SESSION_IDLE_TTL = 900.0   # seconds an idle non-default resident brain stays alive before hibernating (resumes via --resume)
+SESSION_IDLE_TTL = 900.0   # seconds an idle resident brain (of any session) stays alive before hibernating (resumes via --resume)
 RETRY_WRITES = 2.0       # seconds between two tries to write the end of a goal that the disk refused
 BACKOFF = (1.0, 5.0)       # the bus is on a unix socket of the same box (a try costs nothing), and its supervisor can give up and be restarted by hand: the wait is short
 FREE_TOOLS = mcpserver.FREE
@@ -404,14 +404,8 @@ class Service:
                     self.execute(goal, slot=slot)
                     self.prune()
                     self.status()
-                elif (self.session_idle_ttl > 0 and slot.current is None and not slot.queue
-                      and slot.runtime.alive() and self.clock() - slot.last_active >= self.session_idle_ttl):
-                    try:
-                        slot.runtime.close()
-                        self.log("session %s: hibernated idle resident brain" % slot.sid)
-                    except Exception as e:
-                        self.log("session %s: cannot hibernate brain: %r" % (slot.sid, e))
-                    self.status()
+                else:
+                    self.hibernate_idle(slot)
                 fails = 0
             except Exception as e:
                 fails += 1
@@ -419,6 +413,18 @@ class Service:
                     self.log("session %s: internal error (%d in a row): %s: %s" % (slot.sid, fails, type(e).__name__, e))
                 with slot.cond:
                     slot.cond.wait(min(5.0, 0.5 * fails))
+
+    def hibernate_idle(self, slot):
+        """End the resident brain of a session that has had no goal for session_idle_ttl seconds: an idle Claude Code holds ~150 MB for
+        nothing. Its next goal starts it again with --resume (the conversation is kept), a few seconds later than a live one would answer."""
+        if (self.session_idle_ttl > 0 and slot.current is None and not slot.queue
+                and slot.runtime.alive() and self.clock() - slot.last_active >= self.session_idle_ttl):
+            try:
+                slot.runtime.close()
+                self.log("session %s: hibernated idle resident brain" % slot.sid)
+            except Exception as e:
+                self.log("session %s: cannot hibernate brain: %r" % (slot.sid, e))
+            self.status()
 
     @staticmethod
     def stderr_log(m):
@@ -494,6 +500,8 @@ class Service:
                         self.execute(goal)
                         self.prune()
                         self.status()
+                    else:
+                        self.hibernate_idle(self._default_slot)
                     fails = 0
                 except Exception as e:      # a disk that is full, a folder that went away: one turn of the loop fails, the service does not end (and does not spin)
                     fails += 1
