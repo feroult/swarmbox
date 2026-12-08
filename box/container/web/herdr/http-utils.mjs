@@ -359,28 +359,53 @@ export function savePastedImage(buf, pasteDir = path.join(SB_RUN_DIR, 'paste')) 
 }
 
 // Static files over the tunnel: a strong ETag (the content's hash) and Last-Modified on each answer, so a reload asks "still this?"
-// and gets a 304 with no body; text answers compressed (br, else gzip) when the browser accepts it. The hash and the compressed
-// bytes are kept per file and dropped when its mtime or size changes, so a box update is served at once. Pages (.html) stay
+// and gets a 304 with no body; text answers compressed (br, else gzip) when the browser accepts it. Only small metadata
+// ({ mtimeMs, size, etag, lastModified }, bounded to STATIC_CACHE_MAX) is kept in RAM — file bodies and compressed bytes are
+// streamed directly from disk (preferring fresh build-time .br/.gz sidecars, falling back to streaming zlib). Pages (.html) stay
 // no-store (they name the scripts to load); vendor assets keep max-age; every other file is no-cache (revalidated each time).
 const COMPRESSIBLE = new Set(['.js', '.mjs', '.css', '.html', '.svg', '.json', '.map']);
 const MIN_COMPRESS_BYTES = 1024;
-const staticCache = new Map(); // filePath -> { mtimeMs, size, content, etag, lastModified, encoded: Map(encoding -> Promise<Buffer>) }
+export const STATIC_CACHE_MAX = 256;
+export const staticCache = new Map(); // filePath -> { mtimeMs, size, etag, lastModified }
+
+function hashFile(filePath, cb) {
+  const hash = crypto.createHash('sha256');
+  const rs = fs.createReadStream(filePath);
+  let done = false;
+  const finish = (err, etag) => {
+    if (done) return;
+    done = true;
+    cb(err, etag);
+  };
+  rs.on('data', (chunk) => hash.update(chunk));
+  rs.on('error', (err) => finish(err));
+  rs.on('end', () => finish(null, hash.digest('base64url').slice(0, 27)));
+}
 
 function staticEntry(filePath, cb) {
   fs.stat(filePath, (err, st) => {
-    if (err || !st.isFile()) return cb(null);
+    if (err || !st.isFile()) {
+      staticCache.delete(filePath);
+      return cb(null);
+    }
     const hit = staticCache.get(filePath);
-    if (hit && hit.mtimeMs === st.mtimeMs && hit.size === st.size) return cb(hit);
-    fs.readFile(filePath, (err2, content) => {
+    if (hit && hit.mtimeMs === st.mtimeMs && hit.size === st.size) {
+      staticCache.delete(filePath);
+      staticCache.set(filePath, hit);
+      return cb(hit);
+    }
+    hashFile(filePath, (err2, etag) => {
       if (err2) return cb(null);
       const entry = {
         mtimeMs: st.mtimeMs,
         size: st.size,
-        content,
-        etag: crypto.createHash('sha256').update(content).digest('base64url').slice(0, 27),
+        etag,
         lastModified: new Date(Math.floor(st.mtimeMs / 1000) * 1000).toUTCString(),
-        encoded: new Map(),
       };
+      staticCache.delete(filePath);
+      if (staticCache.size >= STATIC_CACHE_MAX) {
+        staticCache.delete(staticCache.keys().next().value);
+      }
       staticCache.set(filePath, entry);
       cb(entry);
     });
@@ -400,25 +425,6 @@ function pickEncoding(acceptEncoding) {
   return 'identity';
 }
 
-function compressed(entry, encoding) {
-  let p = entry.encoded.get(encoding);
-  if (!p) {
-    p = new Promise((resolve, reject) => {
-      const done = (err, out) => (err ? reject(err) : resolve(out));
-      if (encoding === 'br') {
-        zlib.brotliCompress(entry.content, {
-          params: { [zlib.constants.BROTLI_PARAM_QUALITY]: 9, [zlib.constants.BROTLI_PARAM_SIZE_HINT]: entry.content.length },
-        }, done);
-      } else {
-        zlib.gzip(entry.content, { level: 9 }, done);
-      }
-    });
-    p.catch(() => entry.encoded.delete(encoding));
-    entry.encoded.set(encoding, p);
-  }
-  return p;
-}
-
 // Whether the browser's copy is still this file: If-None-Match wins over If-Modified-Since (RFC 9110 13.2.2).
 function notModified(req, entry) {
   const inm = req && req.headers['if-none-match'];
@@ -432,16 +438,62 @@ function notModified(req, entry) {
   return Number.isFinite(ims) && Date.parse(entry.lastModified) <= ims;
 }
 
+function streamFile(res, filePath, headers, makeCompressor) {
+  const rs = fs.createReadStream(filePath);
+  let compressor = null;
+  const cleanup = () => {
+    if (!rs.destroyed) rs.destroy();
+    if (compressor && !compressor.destroyed) compressor.destroy();
+  };
+  res.once('close', cleanup);
+  rs.once('error', () => {
+    cleanup();
+    if (!res.headersSent) {
+      res.writeHead(404, SECURITY_HEADERS);
+      res.end('Not found');
+    } else if (!res.destroyed) {
+      res.destroy();
+    }
+  });
+  rs.once('open', () => {
+    if (res.destroyed || res.writableEnded) {
+      cleanup();
+      return;
+    }
+    if (makeCompressor) {
+      compressor = makeCompressor();
+      compressor.once('error', () => {
+        cleanup();
+        if (!res.destroyed) res.destroy();
+      });
+    }
+    res.writeHead(200, headers);
+    if (compressor) {
+      rs.pipe(compressor).pipe(res);
+    } else {
+      rs.pipe(res);
+    }
+  });
+}
+
 export function serveFile(res, filePath, cacheable = false) {
   const req = res.req;
+  const ext = path.extname(filePath).toLowerCase();
+  // Pre-compressed sidecars (.br / .gz) are internal transport variants, never served as direct paths.
+  if (ext === '.br' || ext === '.gz') {
+    res.writeHead(404, SECURITY_HEADERS);
+    res.end('Not found');
+    return;
+  }
   staticEntry(filePath, (entry) => {
+    if (res.destroyed || res.writableEnded) return;
     if (!entry) {
       res.writeHead(404, SECURITY_HEADERS);
       res.end('Not found');
       return;
     }
-    const ext = path.extname(filePath);
     const page = ext === '.html';
+    const isHead = Boolean(req && req.method === 'HEAD');
     const headers = {
       ...SECURITY_HEADERS,
       'Content-Type': MIME[ext] || 'application/octet-stream',
@@ -462,18 +514,44 @@ export function serveFile(res, filePath, cacheable = false) {
         return;
       }
     }
-    const send = (body) => {
-      if (encoding !== 'identity') headers['Content-Encoding'] = encoding;
-      headers['Content-Length'] = body.length;
-      res.writeHead(200, headers);
-      res.end(body);
-    };
-    if (encoding === 'identity') return send(entry.content);
-    compressed(entry, encoding).then(send, () => {
-      headers.ETag = `"${entry.etag}"`;
+    if (encoding === 'identity') {
       headers['Content-Length'] = entry.size;
-      res.writeHead(200, headers);
-      res.end(entry.content);
+      if (isHead) {
+        res.writeHead(200, headers);
+        res.end();
+        return;
+      }
+      streamFile(res, filePath, headers, null);
+      return;
+    }
+    headers['Content-Encoding'] = encoding;
+    const sidecarPath = `${filePath}.${encoding === 'br' ? 'br' : 'gz'}`;
+    fs.lstat(sidecarPath, (err, st) => {
+      if (res.destroyed || res.writableEnded) return;
+      if (!err && st.isFile() && st.mtimeMs >= entry.mtimeMs && st.size > 0) {
+        headers['Content-Length'] = st.size;
+        if (isHead) {
+          res.writeHead(200, headers);
+          res.end();
+          return;
+        }
+        streamFile(res, sidecarPath, headers, null);
+        return;
+      }
+      if (isHead) {
+        res.writeHead(200, headers);
+        res.end();
+        return;
+      }
+      const makeCompressor = encoding === 'br'
+        ? () => zlib.createBrotliCompress({
+            params: {
+              [zlib.constants.BROTLI_PARAM_QUALITY]: 4,
+              [zlib.constants.BROTLI_PARAM_SIZE_HINT]: entry.size,
+            },
+          })
+        : () => zlib.createGzip({ level: 6 });
+      streamFile(res, filePath, headers, makeCompressor);
     });
   });
 }

@@ -213,13 +213,29 @@ COPY container/web/herdr/*.mjs /usr/local/share/swarmbox/herdr-web/
 COPY container/web/herdr/public/ /usr/local/share/swarmbox/herdr-web/public/
 # One HTTP request per page script: esbuild (a devDependency) bundles /app.js and /viewer.js into public/dist/, which the
 # server prefers over the modular source. Installed, run and pruned in this one layer, so esbuild is not in the image.
+# Pre-compressed .br and .gz sidecars are generated for immutable compressible assets so serveFile streams them with zero
+# runtime compression CPU/RAM.
 RUN cd /usr/local/share/swarmbox/herdr-web && \
     export NPM_CONFIG_CACHE=/tmp/npm-build-cache && \
     npm install --include=dev --no-audit --no-fund && \
     npm run build && \
     test -s public/dist/app.js && test -s public/dist/viewer.js && \
     npm prune --omit=dev --no-audit --no-fund && \
-    rm -rf /tmp/npm-build-cache
+    rm -rf /tmp/npm-build-cache && \
+    node --input-type=module -e 'import fs from "node:fs"; import zlib from "node:zlib"; \
+      for (const f of process.argv.slice(1)) { \
+        const b = fs.readFileSync(f); \
+        fs.writeFileSync(f + ".br", zlib.brotliCompressSync(b, { params: { [zlib.constants.BROTLI_PARAM_QUALITY]: 9, [zlib.constants.BROTLI_PARAM_SIZE_HINT]: b.length } })); \
+        fs.writeFileSync(f + ".gz", zlib.gzipSync(b, { level: 9 })); \
+      }' \
+      public/dist/*.js public/app.css public/viewer.css public/index.html public/usage.html public/previews.html \
+      vendor/mermaid.min.js \
+      node_modules/@xterm/xterm/lib/xterm.js \
+      node_modules/@xterm/xterm/css/xterm.css \
+      node_modules/@xterm/addon-fit/lib/addon-fit.js \
+      node_modules/@xterm/addon-web-links/lib/addon-web-links.js \
+      node_modules/@xterm/addon-canvas/lib/addon-canvas.js \
+      node_modules/@xterm/addon-unicode11/lib/addon-unicode11.js
 COPY container/scripts/dirs.sh /usr/local/lib/swarmbox/dirs.sh
 COPY container/scripts/mux/ /usr/local/lib/swarmbox/mux/
 COPY container/scripts/starship-init.sh /etc/swarmbox/scripts/starship-init.sh

@@ -269,6 +269,111 @@ class MobileWebTests(unittest.TestCase):
         for _, name, body in answers:
             self.assertEqual(contract.errors(name, json.loads(body)), [], f"{name}: {body}")
 
+    def test_mobile_stack_is_lazy_loaded_until_paired_or_first_mobile_request(self):
+        web = os.path.join(self.tmp, "web-lazy")
+        ws = os.path.join(web, "node_modules", "ws")
+        os.makedirs(ws)
+        stage_herdr_web(web)
+        with open(os.path.join(ws, "package.json"), "w") as f:
+            json.dump({"name": "ws", "type": "module", "main": "index.js"}, f)
+        with open(os.path.join(ws, "index.js"), "w") as f:
+            f.write("import { EventEmitter } from 'node:events';\n"
+                    "export class WebSocketServer extends EventEmitter { constructor() { super(); this.clients = new Set(); } close() {} }\n")
+        # Instrument the staged mobile modules to detect whether they were imported.
+        for mod, flag in (("routes-mobile.mjs", "__ROUTES_MOBILE_LOADED"), ("mobile-events.mjs", "__MOBILE_EVENTS_LOADED")):
+            mod_path = os.path.join(web, mod)
+            with open(mod_path) as f:
+                src = f.read()
+            with open(mod_path, "w") as f:
+                f.write(f"globalThis.{flag} = (globalThis.{flag} || 0) + 1;\n" + src)
+        harness = r"""
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import http from 'node:http';
+import path from 'node:path';
+import { EventEmitter } from 'node:events';
+import { createGateway } from './server.mjs';
+
+class FakeHc extends EventEmitter {
+  constructor() { super(); this.proc = {}; }
+  listSnapshot() { return []; }
+  async call() { return { terminals: [] }; }
+  close() {}
+}
+class FakeWs extends EventEmitter {
+  constructor() { super(); this.readyState = 1; this.sent = []; }
+  send(raw) { this.sent.push(raw); }
+  ping() {}
+  close() { this.readyState = 3; }
+}
+function req(port, p) {
+  return new Promise((resolve, reject) => {
+    const r = http.request({ host: '127.0.0.1', port, method: 'GET', path: p }, (res) => {
+      let body = '';
+      res.on('data', (c) => { body += c; });
+      res.on('end', () => resolve({ status: res.statusCode, body }));
+    });
+    r.on('error', reject);
+    r.end();
+  });
+}
+
+// 1. Idle gateway with no paired devices: mobile modules are NOT loaded.
+assert.equal(globalThis.__ROUTES_MOBILE_LOADED, undefined, 'static import of routes-mobile must be absent');
+assert.equal(globalThis.__MOBILE_EVENTS_LOADED, undefined, 'static import of mobile-events must be absent');
+const gw = createGateway({ hc: new FakeHc(), sysopPollMs: 60000, liveFallbackMs: 60000 });
+await new Promise((resolve) => gw.server.listen(0, '127.0.0.1', resolve));
+const { port } = gw.server.address();
+try {
+  // Web Studio /ws/events manages watching.json without loading the mobile stack.
+  const watchingFile = path.join(process.env.SB_RUN_DIR, 'mobile', 'watching.json');
+  const studioWs = new FakeWs();
+  gw.wss.emit('connection', studioWs, {}, new URL(`http://127.0.0.1:${port}/ws/events`));
+  assert.equal(fs.existsSync(watchingFile), true, 'watching.json created on studio connect');
+  assert.equal(globalThis.__ROUTES_MOBILE_LOADED, undefined, 'studio /ws/events must not load routes-mobile');
+  assert.equal(globalThis.__MOBILE_EVENTS_LOADED, undefined, 'studio /ws/events must not load mobile-events');
+
+  // Path traversal under /m/ fails closed with 404 and does NOT load mobile stack.
+  const trav = await req(port, '/m/v1/%2e%2e/%2e%2e/api/state');
+  assert.equal(trav.status, 404);
+  assert.equal(globalThis.__ROUTES_MOBILE_LOADED, undefined, 'invalid /m/ path must not trigger mobile load');
+
+  // Concurrent first /m/v1/meta requests share a single initialization promise and return identical epoch.
+  const [r1, r2] = await Promise.all([req(port, '/m/v1/meta'), req(port, '/m/v1/meta')]);
+  assert.equal(r1.status, 200);
+  assert.equal(r2.status, 200);
+  assert.equal(JSON.parse(r1.body).epoch, JSON.parse(r2.body).epoch, 'concurrent requests share one mobile instance');
+  assert.equal(globalThis.__ROUTES_MOBILE_LOADED, 1);
+  assert.equal(globalThis.__MOBILE_EVENTS_LOADED, 1);
+
+  // Handed-off studio socket still removes watching.json cleanly on disconnect.
+  assert.equal(fs.existsSync(watchingFile), true, 'watching.json stays alive after handoff');
+  studioWs.emit('close');
+  assert.equal(fs.existsSync(watchingFile), false, 'watching.json removed when handed-off studio socket closes');
+} finally {
+  gw.shutdown();
+}
+console.log('LAZY_MOBILE_OK');
+"""
+        run = os.path.join(web, "run_lazy.mjs")
+        with open(run, "w") as f:
+            f.write(harness)
+        home = os.path.join(self.tmp, "home-lazy")
+        os.makedirs(home)
+        env = {
+            "PATH": os.environ.get("PATH", "/usr/bin:/bin"),
+            "HOME": home,
+            "XDG_CONFIG_HOME": os.path.join(home, ".config"),
+            "XDG_DATA_HOME": os.path.join(home, ".local", "share"),
+            "XDG_STATE_HOME": os.path.join(home, ".local", "state"),
+            "SB_RUN_DIR": os.path.join(self.tmp, "run-lazy"),
+            "SWARMBOX_TEST_VOICE_PORT": "1",
+            "SWARMBOX_IMAGE_ADDONS_DIR": os.path.join(ROOT, "container", "addons"),
+        }
+        p = subprocess.run(["node", run], cwd=web, env=env, capture_output=True, text=True, timeout=30)
+        self.assertEqual(p.returncode, 0, "stdout:\n%s\nstderr:\n%s" % (p.stdout, p.stderr))
+        self.assertIn("LAZY_MOBILE_OK", p.stdout)
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)

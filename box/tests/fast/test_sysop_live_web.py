@@ -103,6 +103,36 @@ assert.deepEqual(compactEvents(ev).map((e) => [e.seq, e.type, e.text]), [[2, 'sa
   [4, 'text.delta', 'x'], [6, 'text.delta', 'yz']]);
 """)
 
+    def test_poll_compacts_deltas_incrementally_and_tail_read_handles_large_jsonl(self):
+        run_node(self, r"""
+import { readJsonlSafe } from './sysop-store.mjs';
+const f = goal('g_compact');
+const t = new GoalEventsTail(f, 'g_compact');
+fs.appendFileSync(f, line('text.delta', { block: 'm1', text: 'Hel' }) + line('text.delta', { block: 'm1', text: 'lo ' }));
+let fresh = t.poll();
+assert.equal(fresh.length, 2, 'live stream still gets raw deltas');
+assert.equal(t.events.length, 1, 'stored events are compacted incrementally');
+assert.equal(t.events[0].text, 'Hello ');
+fs.appendFileSync(f, line('text.delta', { block: 'm1', text: 'world' }));
+fresh = t.poll();
+assert.equal(fresh.length, 1);
+assert.equal(t.events.length, 1, 'subsequent poll merges into the existing delta');
+assert.equal(t.events[0].text, 'Hello world');
+
+// Large (>256 KB) JSONL file: chunked backward tail-read returns exact last N records and invalidates on append.
+const big = path.join(process.env.TEST_TMP, 'big.jsonl');
+const pad = 'x'.repeat(300);
+const lines = [];
+for (let i = 1; i <= 1000; i++) lines.push(JSON.stringify({ idx: i, pad }));
+fs.writeFileSync(big, lines.join('\n') + '\n');
+assert.ok(fs.statSync(big).size > 256 * 1024);
+const tail10 = readJsonlSafe(big, 10);
+assert.deepEqual(tail10.map((r) => r.idx), [991, 992, 993, 994, 995, 996, 997, 998, 999, 1000]);
+fs.appendFileSync(big, JSON.stringify({ idx: 1001, pad }) + '\n');
+const tail5 = readJsonlSafe(big, 5);
+assert.deepEqual(tail5.map((r) => r.idx), [997, 998, 999, 1000, 1001]);
+""")
+
 
 class PageReducer(unittest.TestCase):
     """public/sysoplive.js: what the panel draws of the running goal from its events"""
@@ -292,6 +322,49 @@ try {
   assert.deepEqual(held.map((e) => e.text), ['ab'], 'coalesced into one delta');
   const seqs = live(a).filter((m) => !m.replay).flatMap((m) => m.events).map((e) => e.seq);
   assert.deepEqual(seqs, [...seqs].sort((x, y) => x - y));
+} finally {
+  gw.shutdown();
+}
+""")
+
+    def test_idle_goal_releases_live_tail_and_close_clears_pending_retry(self):
+        run_node(self, r"""
+import { createGateway } from './server.mjs';
+class FakeHc extends EventEmitter {
+  constructor() { super(); this.proc = {}; }
+  listSnapshot() { return []; }
+  async call() { return { terminals: [] }; }
+  close() {}
+}
+class FakeWs extends EventEmitter {
+  constructor() { super(); this.readyState = 1; this.sent = []; this.bufferedAmount = 0; }
+  send(raw) { this.sent.push(JSON.parse(raw)); }
+  ping() {}
+  close() { this.readyState = 3; }
+}
+const f = goal('g_idle');
+fs.appendFileSync(f, line('state', { state: 'running' }));
+const gw = createGateway({ hc: new FakeHc(), liveFallbackMs: 40, sysopPollMs: 60000 });
+const ws = new FakeWs();
+gw.wss.emit('connection', ws, {}, new URL('http://127.0.0.1:7681/ws/events?clientId=idle'));
+const until = async (ok, what) => { for (let i = 0; i < 200 && !ok(); i++) await new Promise((r) => setTimeout(r, 10)); assert.ok(ok(), what); };
+try {
+  assert.ok(sysopLiveTail(), 'live tail exists while goal runs');
+  // Simulate slow client so _liveRetry and _livePending are populated, then close socket.
+  const slow = new FakeWs();
+  slow.bufferedAmount = 5 << 20;
+  gw.wss.emit('connection', slow, {}, new URL('http://127.0.0.1:7681/ws/events?clientId=slow'));
+  fs.appendFileSync(f, line('text.delta', { block: 'm1', text: 'hi' }));
+  await until(() => slow._liveRetry && slow._livePending, 'slow client queued pending events');
+  slow.emit('close');
+  assert.equal(slow._liveRetry, null, 'close clears _liveRetry timer');
+  assert.equal(slow._livePending, null, 'close clears _livePending array');
+
+  // Goal finishes: final event is delivered, then trailing idle poll releases liveTail.
+  fs.appendFileSync(f, line('done', { summary: 'all set' }));
+  fs.writeFileSync(path.join(process.env.SB_RUN_DIR, 'sysop', 'status.json'), JSON.stringify({ pid: process.pid, current: '', queue: [] }));
+  await until(() => ws.sent.some((m) => m.type === 'sysop_events' && m.events.some((e) => e.type === 'done')), 'final done event delivered');
+  await until(() => sysopLiveTail() === null, 'liveTail released after idle trailing poll');
 } finally {
   gw.shutdown();
 }

@@ -374,9 +374,13 @@ export class HerdrClient extends EventEmitter {
   }
 
   _sendCredit(channel, n) {
-    const credit = Buffer.alloc(4);
-    credit.writeUInt32LE(n, 0);
-    this.sendFrame(channel, FRAME_CREDIT, credit);
+    if (!this.proc || !this.proc.stdin.writable) return;
+    const frame = Buffer.allocUnsafe(13);
+    frame.writeUInt32LE(channel, 0);
+    frame.writeUInt8(FRAME_CREDIT, 4);
+    frame.writeUInt32LE(4, 5);
+    frame.writeUInt32LE(n, 9);
+    this.proc.stdin.write(frame);
   }
 
   _handleRpc(text) {
@@ -538,11 +542,13 @@ export class HerdrClient extends EventEmitter {
 
   sendFrame(channel, kind, payload = Buffer.alloc(0)) {
     if (!this.proc || !this.proc.stdin.writable) return;
-    const hdr = Buffer.alloc(9);
-    hdr.writeUInt32LE(channel, 0);
-    hdr.writeUInt8(kind, 4);
-    hdr.writeUInt32LE(payload.length, 5);
-    this.proc.stdin.write(Buffer.concat([hdr, payload]));
+    const len = payload.length;
+    const frame = Buffer.allocUnsafe(9 + len);
+    frame.writeUInt32LE(channel, 0);
+    frame.writeUInt8(kind, 4);
+    frame.writeUInt32LE(len, 5);
+    if (len > 0) payload.copy(frame, 9);
+    this.proc.stdin.write(frame);
   }
 
   call(method, params = {}) {
@@ -645,6 +651,7 @@ export {
 export {
   compactEvents,
   GoalEventsTail,
+  releaseSysopLiveTail,
   sysopLiveTail,
   startNewConversation,
   readContextRepos,

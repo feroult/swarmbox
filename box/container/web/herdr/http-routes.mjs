@@ -17,7 +17,7 @@ import {
   validateOpenUrl,
 } from './http-utils.mjs';
 import { handleBoxRoutes } from './routes-box.mjs';
-import { handleMobileRoutes, isMobilePath } from './routes-mobile.mjs';
+import { isMobilePath } from './studio-watching.mjs';
 import { handlePreviewsRoutes } from './previews-gallery.mjs';
 import { handleSystemRoutes } from './routes-system.mjs';
 import { handleTabAndPinRoutes } from './routes-tabs.mjs';
@@ -60,7 +60,12 @@ export function createHttpHandler(ctx) {
       // The mobile API, its own rules (routes-mobile.mjs). Chosen on the raw path, before any decoding: whatever is under /m/
       // is the mobile side's or nothing, so a path that would decode elsewhere (/m/v1/%2e%2e/api/...) never reaches a route.
       if (isMobilePath(req.url)) {
-        if (await handleMobileRoutes(req, res, url, pathname, ctx)) return;
+        if (typeof ctx.handleMobile === 'function') {
+          if (await ctx.handleMobile(req, res, url, pathname, ctx)) return;
+        } else if (ctx.mobile) {
+          const { handleMobileRoutes } = await import('./routes-mobile.mjs');
+          if (await handleMobileRoutes(req, res, url, pathname, ctx)) return;
+        }
         return sendNotFound(req, res); // as a missing file: a box with the mobile side shut looks like one without it
       }
       if (await handleBoxRoutes(req, res, url, pathname)) return;

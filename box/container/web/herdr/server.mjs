@@ -16,8 +16,7 @@ import util from 'node:util';
 import { fileURLToPath } from 'node:url';
 import { WebSocketServer } from 'ws';
 import { HC_BIN, HerdrClient, runWorktreeCmd, writeActiveTab } from './hc-client.mjs';
-import { createPulseBroadcaster, handleMobileUpgrade } from './mobile-events.mjs';
-import { createMobileSide, isMobilePath } from './routes-mobile.mjs';
+import { createStudioWatching, hasMobileDevicesOnDisk, isMobilePath } from './studio-watching.mjs';
 import {
   checkSameOrigin,
   createHttpHandler,
@@ -101,9 +100,70 @@ export function createGateway(options = {}) {
     buildSnapshot: (extra) => hub.buildSnapshot(extra),
     typePrompt: ptyBridge.typePrompt,
   });
-  // The mobile API /m/v1 (routes-mobile.mjs), inert until a phone is paired; its journal follows the hub's changes.
-  const mobile = options.mobile || createMobileSide();
-  const emitPulses = createPulseBroadcaster(mobile);
+  // The mobile API /m/v1 (routes-mobile.mjs) is lazy-loaded only when injected (tests), enabled with a paired/revoked
+  // device on disk, or when the first /m/v1/* HTTP request or WS upgrade arrives. Web Studio's watching.json lifecycle
+  // runs independently via studioWatching until mobile loads and takes over.
+  const mobileEnabled = options.mobile ? Boolean(options.mobile.enabled) : process.env.SWARMBOX_MOBILE_ENABLED !== '0';
+  let mobile = options.mobile || null;
+  let mobileRoutesMod = null;
+  let mobileEventsMod = null;
+  let emitPulses = null;
+  let loadMobilePromise = null;
+  let stopped = false;
+  const studioWatching = createStudioWatching();
+
+  function attachLoadedMobile(side, eventsMod) {
+    mobile = side;
+    emitPulses = eventsMod.createPulseBroadcaster(mobile);
+    if (hub) mobile.attach(hub);
+    for (const ws of studioWatching.handoff()) {
+      mobile.watchStudio?.(ws);
+    }
+  }
+
+  function ensureMobile() {
+    if (stopped || !mobileEnabled) return Promise.resolve(null);
+    if (mobile && mobileRoutesMod && mobileEventsMod) {
+      return Promise.resolve({
+        mobile,
+        handleMobileRoutes: mobileRoutesMod.handleMobileRoutes,
+        handleMobileUpgrade: mobileEventsMod.handleMobileUpgrade,
+      });
+    }
+    if (!loadMobilePromise) {
+      loadMobilePromise = Promise.all([
+        import('./routes-mobile.mjs'),
+        import('./mobile-events.mjs'),
+      ]).then(([routesMod, eventsMod]) => {
+        mobileRoutesMod = routesMod;
+        mobileEventsMod = eventsMod;
+        if (stopped) {
+          if (mobile && !options.mobile) mobile.stop();
+          return null;
+        }
+        if (!mobile) {
+          const side = routesMod.createMobileSide();
+          if (stopped) {
+            side.stop();
+            return null;
+          }
+          attachLoadedMobile(side, eventsMod);
+        } else if (!emitPulses) {
+          emitPulses = eventsMod.createPulseBroadcaster(mobile);
+        }
+        return {
+          mobile,
+          handleMobileRoutes: routesMod.handleMobileRoutes,
+          handleMobileUpgrade: eventsMod.handleMobileUpgrade,
+        };
+      }).catch((err) => {
+        loadMobilePromise = null;
+        throw err;
+      });
+    }
+    return loadMobilePromise;
+  }
+
   hub = createSessionHub({
     hc,
     eventClients,
@@ -111,24 +171,45 @@ export function createGateway(options = {}) {
     ptyBridge,
     options: {
       ...options,
-      onBroadcast: () => mobile.changed(),
-      onPulse: emitPulses,
-      watching: () => mobile.watching(),
-      onStudioConnect: (ws) => mobile.watchStudio?.(ws),
-      onStudioPresence: (ws, info) => mobile.attention?.setStudioPresence(ws, info),
+      onBroadcast: () => mobile?.changed(),
+      onPulse: (pulses) => emitPulses?.(pulses),
+      watching: () => Boolean(mobile?.watching()),
+      onStudioConnect: (ws) => {
+        if (mobile) mobile.watchStudio?.(ws);
+        else studioWatching.watch(ws);
+      },
+      onStudioPresence: (ws, info) => mobile?.attention?.setStudioPresence(ws, info),
       onStudioDisconnect: (ws) => {
-        mobile.attention?.removeStudioSocket(ws);
-        mobile.unwatchStudio?.(ws);
+        if (mobile) {
+          mobile.attention?.removeStudioSocket(ws);
+          mobile.unwatchStudio?.(ws);
+        } else {
+          studioWatching.unwatch(ws);
+        }
       },
     },
   });
-  mobile.attach(hub);
+  if (mobile) {
+    mobile.attach(hub);
+    if (mobileEnabled) ensureMobile().catch((err) => console.error('web: mobile init failed:', err));
+  } else if (mobileEnabled && hasMobileDevicesOnDisk()) {
+    ensureMobile().catch((err) => console.error('web: mobile init failed:', err));
+  }
+
+  async function handleMobile(req, res, url, pathname, ctx) {
+    if (!mobileEnabled || !pathname.startsWith('/m/v1/') || /%2e|%2f|%5c|\\/i.test(req.url.split('?')[0])) {
+      return false;
+    }
+    const loaded = await ensureMobile();
+    if (!loaded) return false;
+    return loaded.handleMobileRoutes(req, res, url, pathname, { ...ctx, mobile: loaded.mobile });
+  }
 
   // Web UI HTTP gateway (/api/*, /agents*, /view, static & vendor assets)
   const reservedPorts = [7681, ...(options.reservedPorts || [])];
   // The previews gallery (/previews, /api/previews: previews-gallery.mjs)
   const previewsGallery = options.previewsGallery || createPreviewsGallery({ registryFile: options.previewRegistry, reservedPorts });
-  const httpHandler = createHttpHandler({ hc, hub, worktreeHub, ptyBridge, runWt, mobile, previewsGallery });
+  const httpHandler = createHttpHandler({ hc, hub, worktreeHub, ptyBridge, runWt, previewsGallery, handleMobile });
   // Previews (<N>.localhost, <N>.<domain>, <name>.<domain>): a port of the box by its own name, checked before any route of the Studio
   const previews = options.previews || createPreviewProxy({ registryFile: options.previewRegistry, reservedPorts });
   const server = http.createServer((req, res) => {
@@ -158,7 +239,28 @@ export function createGateway(options = {}) {
     const pm = previews.match(req);
     if (!pm && isMobilePath(req.url)) {
       // The mobile events socket has its own rules (no browser at all, a device's token): mobile-events.mjs.
-      handleMobileUpgrade(req, socket, head, mobile, { ptyBridge, hub });
+      if (!mobileEnabled) {
+        socket.write('HTTP/1.1 404 Not Found\r\nConnection: close\r\n\r\n');
+        socket.destroy();
+        return;
+      }
+      ensureMobile().then(
+        (loaded) => {
+          if (socket.destroyed) return;
+          if (!loaded) {
+            socket.write('HTTP/1.1 404 Not Found\r\nConnection: close\r\n\r\n');
+            socket.destroy();
+            return;
+          }
+          loaded.handleMobileUpgrade(req, socket, head, loaded.mobile, { ptyBridge, hub });
+        },
+        () => {
+          if (!socket.destroyed) {
+            socket.write('HTTP/1.1 500 Internal Server Error\r\nConnection: close\r\n\r\n');
+            socket.destroy();
+          }
+        },
+      );
       return;
     }
     if (!checkSameOrigin(req)) {
@@ -195,7 +297,9 @@ export function createGateway(options = {}) {
   });
 
   function shutdown() {
-    mobile.stop();
+    stopped = true;
+    studioWatching.stop();
+    if (mobile) mobile.stop();
     hub.stop();
     clearInterval(wsPingTimer);
     wss.close();

@@ -46,9 +46,60 @@ export function readJsonSafe(filePath) {
   }
 }
 
-export function readJsonlSafe(filePath, limit = 40) {
+const JSONL_TAIL_THRESHOLD = 256 * 1024;
+const JSONL_TAIL_CHUNK = 64 * 1024;
+const JSONL_CACHE_MAX = 128;
+const jsonlCache = new Map();
+
+function readTailText(filePath, size, limit) {
+  const fd = fs.openSync(filePath, 'r');
   try {
-    const lines = fs.readFileSync(filePath, 'utf8').split('\n').filter(Boolean);
+    let pos = size;
+    let nonEmpty = 0;
+    let sawNonEmptyByte = false;
+    const chunks = [];
+    while (pos > 0 && nonEmpty <= limit) {
+      const start = Math.max(0, pos - JSONL_TAIL_CHUNK);
+      const len = pos - start;
+      const buf = Buffer.allocUnsafe(len);
+      const got = fs.readSync(fd, buf, 0, len, start);
+      if (got <= 0) break;
+      const slice = got === len ? buf : buf.subarray(0, got);
+      for (let i = slice.length - 1; i >= 0; i--) {
+        if (slice[i] === 0x0a) {
+          if (sawNonEmptyByte) {
+            nonEmpty += 1;
+            sawNonEmptyByte = false;
+          }
+        } else {
+          sawNonEmptyByte = true;
+        }
+      }
+      chunks.push(slice);
+      pos = start;
+    }
+    const merged = chunks.length === 1 ? chunks[0] : Buffer.concat(chunks.reverse());
+    if (pos > 0) {
+      const firstNl = merged.indexOf(0x0a);
+      return firstNl >= 0 ? merged.subarray(firstNl + 1).toString('utf8') : merged.toString('utf8');
+    }
+    return merged.toString('utf8');
+  } finally {
+    fs.closeSync(fd);
+  }
+}
+
+export function readJsonlSafe(filePath, limit = 40) {
+  const cacheKey = `${filePath}\0${limit}`;
+  try {
+    const st = fs.statSync(filePath);
+    const statKey = `${st.mtimeMs}:${st.size}:${st.ino}`;
+    const hit = jsonlCache.get(cacheKey);
+    if (hit && hit.key === statKey) return hit.value.slice();
+    const raw = (st.size > JSONL_TAIL_THRESHOLD && limit > 0)
+      ? readTailText(filePath, st.size, limit)
+      : fs.readFileSync(filePath, 'utf8');
+    const lines = raw.split('\n').filter(Boolean);
     const slice = lines.slice(-limit);
     const out = [];
     for (const ln of slice) {
@@ -57,8 +108,13 @@ export function readJsonlSafe(filePath, limit = 40) {
         if (obj && typeof obj === 'object') out.push(obj);
       } catch (_) {}
     }
-    return out;
+    jsonlCache.set(cacheKey, { key: statKey, value: out });
+    if (jsonlCache.size > JSONL_CACHE_MAX) {
+      jsonlCache.delete(jsonlCache.keys().next().value);
+    }
+    return out.slice();
   } catch (_) {
+    jsonlCache.delete(cacheKey);
     return [];
   }
 }
@@ -183,7 +239,7 @@ function liveActionLabel(call) {
 // ---------------------------------------------------------------------------
 const LIVE_FIRST_READ = 4 << 20;       // a gateway started in the middle of a huge goal reads its last 4 MB
 const LIVE_CHUNK = 256 * 1024;
-const LIVE_KEEP = 20000;               // events kept per goal for a replay (deltas are compacted first)
+const LIVE_KEEP = 4000;                // compacted events kept per goal for a replay
 
 // one event made ready for a page: an action gets the same labels the snapshot's turns use
 function enrichEvent(ev) {
@@ -221,6 +277,7 @@ export class GoalEventsTail {
     this.carry = Buffer.alloc(0);
     this.events = [];
     this.seq = 0;
+    this.idle = false;
   }
 
   // the events added to the file since the last call
@@ -275,8 +332,20 @@ export class GoalEventsTail {
       fs.closeSync(fd);
     }
     if (fresh.length) {
-      this.events.push(...fresh);
-      if (this.events.length > LIVE_KEEP) this.events = compactEvents(this.events).slice(-LIVE_KEEP);
+      for (const ev of fresh) {
+        const last = this.events[this.events.length - 1];
+        if (last && ev.type.endsWith('.delta') && last.type === ev.type && last.block === ev.block) {
+          this.events[this.events.length - 1] = {
+            ...last,
+            text: String(last.text || '') + String(ev.text || ''),
+            seq: ev.seq,
+            t: ev.t,
+          };
+        } else {
+          this.events.push(ev);
+        }
+      }
+      if (this.events.length > LIVE_KEEP) this.events = this.events.slice(-LIVE_KEEP);
     }
     return fresh;
   }
@@ -289,16 +358,26 @@ export class GoalEventsTail {
 
 let liveTail = null;
 
+/** Release the cached GoalEventsTail once the sysop is idle and trailing events have been delivered. */
+export function releaseSysopLiveTail() {
+  liveTail = null;
+}
+
 // the tail of the goal the sysop works on now, made again when that goal changes; null when the sysop is down or idle
 export function sysopLiveTail() {
   const status = readJsonSafe(path.join(SB_RUN_DIR, 'sysop', 'status.json'));
   const gid = status && isPidAlive(status.pid) ? sanitizeGoalId(status.current) : '';
   if (!gid) {
-    return liveTail && liveTail.gid ? liveTail : null;    // the goal just ended: its last events (its `state`) are still read once
+    if (liveTail && liveTail.gid) {
+      liveTail.idle = true;
+      return liveTail;    // the goal just ended: its last events (its `state`/`done`) are still drained before release
+    }
+    return null;
   }
   if (!liveTail || liveTail.gid !== gid) {
     liveTail = new GoalEventsTail(path.join(SB_STATE_DIR, 'sysop', 'goals', gid, 'events.jsonl'), gid);
   }
+  liveTail.idle = false;
   return liveTail;
 }
 
@@ -687,11 +766,11 @@ function num(v) {
 
 // Every repository with a digest (repos/<key>.json) or a model call in the feed, newest first, each with its state
 // (ready, writing, stuck, failed) and its last call (whether one runs or failed).
-export function readContextRepos(stateSysop = path.join(SB_STATE_DIR, 'sysop')) {
+export function readContextRepos(stateSysop = path.join(SB_STATE_DIR, 'sysop'), rawEvents = null) {
   const dir = contextDir(stateSysop);
   const calls = new Map();
   const tops = new Map();   // key -> the folder its last event names (an index written before it kept `top` has none)
-  for (const ev of readJsonlSafe(path.join(stateSysop, 'system_events.jsonl'), 200)) {
+  for (const ev of rawEvents || readJsonlSafe(path.join(stateSysop, 'system_events.jsonl'), 200)) {
     if (!ev || ev.kind !== 'autocontext' || !CTX_KEY_RE.test(String(ev.key || ''))) continue;
     if (typeof ev.top === 'string' && ev.top) tops.set(String(ev.key), ev.top);
     if (ev.phase === 'started' || ev.phase === 'made' || ev.phase === 'failed') {
@@ -740,11 +819,11 @@ export function readContextRepos(stateSysop = path.join(SB_STATE_DIR, 'sysop')) 
 }
 
 // The repositories (readContextRepos, the newest 12) and the sessions of the live tabs (sessions/<tab>.json).
-export function readContextState(stateSysop, terminals, status = null) {
+export function readContextState(stateSysop, terminals, status = null, rawEvents = null) {
   const dir = contextDir(stateSysop);
   const settings = status && status.settings && typeof status.settings === 'object' ? status.settings : {};
   const on = settings.autocontext === undefined ? fs.existsSync(dir) : Boolean(settings.autocontext);
-  const repos = readContextRepos(stateSysop);
+  const repos = readContextRepos(stateSysop, rawEvents);
 
   const sessions = {};
   const live = new Set((terminals || []).map((t) => t && t.address).filter(Boolean));
@@ -886,11 +965,11 @@ export function notifyByGoal(stateSysop, events = null) {
   return out;
 }
 
-export function readAutomations(stateSysop, nowSec = Date.now() / 1000, endedFor = 6 * 3600) {
-  const d = readJsonSafe(path.join(stateSysop, 'automations.json'));
+export function readAutomations(stateSysop, nowSec = Date.now() / 1000, endedFor = 6 * 3600, opts = null) {
+  const d = opts && opts.raw !== undefined ? opts.raw : readJsonSafe(path.join(stateSysop, 'automations.json'));
   const items = d && Array.isArray(d.items) ? d.items : [];
   const out = [];
-  const news = notifyByGoal(stateSysop);
+  const news = notifyByGoal(stateSysop, opts && opts.events ? opts.events : null);
   for (const x of items) {
     if (!x || typeof x !== 'object' || !/^a\d{1,6}$/.test(String(x.id || ''))) continue;
     const st = ['active', 'paused', 'ended'].includes(x.state) ? x.state : 'ended';
@@ -1033,8 +1112,8 @@ export function systemEventRow(ev) {
 }
 
 // The last `limit` system events (oldest first), as rows of systemEventRow
-export function readSystemEvents(stateSysop, limit = 200) {
-  return readJsonlSafe(path.join(stateSysop, 'system_events.jsonl'), limit).map(systemEventRow).filter(Boolean);
+export function readSystemEvents(stateSysop, limit = 200, rawEvents = null) {
+  return (rawEvents || readJsonlSafe(path.join(stateSysop, 'system_events.jsonl'), limit)).map(systemEventRow).filter(Boolean);
 }
 
 // The snapshot goes to every page and through the tunnel to the phone every time it changes, so it carries nothing twice (G36):
@@ -1109,6 +1188,23 @@ export function readSysopLogin(status, up, stateSysop, runSysop, nowMs = Date.no
   return out;
 }
 
+// Per-goal state.json cache keyed by mtimeMs:size:ino, pruned to live goal folders each snapshot (matches noteCache).
+const goalStateCache = new Map();
+function readGoalStateCached(statePath) {
+  try {
+    const st = fs.statSync(statePath);
+    const key = `${st.mtimeMs}:${st.size}:${st.ino}`;
+    const hit = goalStateCache.get(statePath);
+    if (hit && hit.key === key) return hit.data;
+    const data = JSON.parse(fs.readFileSync(statePath, 'utf8'));
+    goalStateCache.set(statePath, { key, data });
+    return data;
+  } catch (_) {
+    goalStateCache.delete(statePath);
+    return null;
+  }
+}
+
 export function readSysopSnapshot(terminals) {
   const runSysop = path.join(SB_RUN_DIR, 'sysop');
   const stateSysop = path.join(SB_STATE_DIR, 'sysop');
@@ -1145,21 +1241,31 @@ export function readSysopSnapshot(terminals) {
       const sCur = sanitizeGoalId(statusSessions[sMeta.id]?.current);
       if (sCur && !dirs.includes(sCur)) dirs.push(sCur);
     }
+    const seenStates = new Set();
     for (const id of dirs) {
       const gdir = path.join(goalsRoot, id);
-      const g = readJsonSafe(path.join(gdir, 'state.json'));
+      const statePath = path.join(gdir, 'state.json');
+      seenStates.add(statePath);
+      const g = readGoalStateCached(statePath);
       if (!g || typeof g !== 'object') continue;
       const gSess = normalizeSessionId(g.session);
       // in the order they were sent (created), never by when they started: a goal that waited in the queue behind a timer run stays
       // above it, so a turn never moves once drawn
       allGoals.push({ id, gdir, g, session: gSess, sortTs: Number(g.created || g.started || 0) });
     }
+    const goalsPrefix = goalsRoot + path.sep;
+    for (const k of goalStateCache.keys()) {
+      if (k.startsWith(goalsPrefix) && !seenStates.has(k)) goalStateCache.delete(k);
+    }
     allGoals.sort((a, b) => a.sortTs - b.sortTs || a.id.localeCompare(b.id));
   }
+  // Read automations.json and system_events.jsonl once per snapshot and reuse across sections.
+  const rawAutomations = readJsonSafe(path.join(stateSysop, 'automations.json'));
+  const rawSystemEvents = readJsonlSafe(path.join(stateSysop, 'system_events.jsonl'), 200);
   // what each automation does, for the chat's timer turns: its `about` line and the user's words, never its prompt (G56)
   const autoWords = new Map();
   {
-    const d = readJsonSafe(path.join(stateSysop, 'automations.json'));
+    const d = rawAutomations;
     for (const x of (d && Array.isArray(d.items) ? d.items : [])) {
       if (x && typeof x === 'object' && x.id) autoWords.set(String(x.id), { about: String(x.about || '').slice(0, 160),
         about_lang: String(x.about_lang || '').slice(0, 16), asked: String(x.asked || '').slice(0, 300) });
@@ -1352,7 +1458,7 @@ export function readSysopSnapshot(terminals) {
   const allEvents = [];
   {
     const goalById = new Map(allGoals.map((item) => [item.id, item.g]));
-    for (const row of readSystemEvents(stateSysop, 200)) {
+    for (const row of readSystemEvents(stateSysop, 200, rawSystemEvents)) {
       const ts = row.ts / 1000;
       if (ts > 0 && (nowSec - ts) > maxAgeSec) continue;
       // a timer run's notify (G75): its run (name, number) and the run's one time (when it ended, as the chat and Now show it), and its
@@ -1415,7 +1521,7 @@ export function readSysopSnapshot(terminals) {
           deadline: Number(question.deadline || 0),
         }
       : null,
-    automations: readAutomations(stateSysop, nowSec, 24 * 3600),
+    automations: readAutomations(stateSysop, nowSec, 24 * 3600, { raw: rawAutomations, events: rawSystemEvents }),
     notes: readNotes(stateSysop),
     turns,
     // each turn is sent once (G36): the default session's are `turns` above, an open session carries its own, an archived one (never
@@ -1431,7 +1537,7 @@ export function readSysopSnapshot(terminals) {
     // (an automation event is worded from its fields, never its English text, which the brain reads: only its head is sent)
     events: allEvents.filter((e) => !(e.kind === 'autocontext' && e.phase === 'session')).slice(-40)
       .map((e) => compactRow(e.kind === 'automation' ? { ...e, text: e.text.slice(0, 60) } : e)),
-    context: up ? readContextState(stateSysop, terminals, status) : null,
+    context: up ? readContextState(stateSysop, terminals, status, rawSystemEvents) : null,
     login: readSysopLogin(status, up, stateSysop, runSysop),
     steps: steps.slice(-40),
     blocked,

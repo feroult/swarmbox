@@ -24,20 +24,34 @@ HARNESS = r"""
 import fs from 'node:fs';
 import http from 'node:http';
 import { createHttpHandler } from './http-routes.mjs';
+import { STATIC_CACHE_MAX, staticCache } from './http-utils.mjs';
 const server = http.createServer(createHttpHandler({}));
 await new Promise((ok) => server.listen(0, '127.0.0.1', ok));
 const { port } = server.address();
 const out = [];
 for (const step of JSON.parse(process.argv[2])) {
   if (step.write) { fs.writeFileSync(step.write, step.text); continue; }
+  if (step.writeB64) { fs.writeFileSync(step.writeB64, Buffer.from(step.data, 'base64')); continue; }
+  if (step.utime) { fs.utimesSync(step.utime, step.mtime, step.mtime); continue; }
+  if (step.symlink) { fs.symlinkSync(step.target, step.symlink); continue; }
+  if (step.cache) {
+    const entries = {};
+    for (const [k, v] of staticCache.entries()) {
+      entries[k] = { keys: Object.keys(v).sort(), hasBuffer: Object.values(v).some((x) => Buffer.isBuffer(x)) };
+    }
+    out.push({ status: 0, headers: {}, body: Buffer.from(JSON.stringify({ size: staticCache.size, max: STATIC_CACHE_MAX, entries })).toString('base64') });
+    continue;
+  }
   const headers = { ...(step.headers || {}) };
   if (step.revalidate) headers['If-None-Match'] = out[out.length - 1].headers.etag;
   out.push(await new Promise((ok, fail) => {
-    http.get({ host: '127.0.0.1', port, path: step.get, headers }, (r) => {
+    const req = http.request({ host: '127.0.0.1', port, path: step.get, method: step.method || 'GET', headers }, (r) => {
       const chunks = [];
       r.on('data', (c) => chunks.push(c));
       r.on('end', () => ok({ status: r.statusCode, headers: r.headers, body: Buffer.concat(chunks).toString('base64') }));
-    }).on('error', fail);
+    });
+    req.on('error', fail);
+    req.end();
   }));
 }
 server.close();
@@ -143,6 +157,94 @@ class StaticCache(unittest.TestCase):
         self.assertEqual(after["status"], 200)
         self.assertNotEqual(after["headers"]["etag"], first["headers"]["etag"])
         self.assertEqual(gzip.decompress(after["body"]).decode(), more)
+
+    def test_fresh_precompressed_sidecars_are_streamed_with_content_length_and_blocked_directly(self):
+        app_path = os.path.join(self.web, "public", "app.js")
+        gz_bytes = gzip.compress(BIG_JS.encode("utf-8"), compresslevel=9)
+        # Distinct sentinel bytes for .br so we prove the sidecar was streamed directly without re-compressing.
+        br_sentinel = b"PRECOMPRESSED-BR-SIDECAR-BYTES"
+        now = int(os.stat(app_path).st_mtime) + 10
+        gz_resp, br_resp, direct_gz, direct_br = self.run_steps(
+            {"writeB64": app_path + ".gz", "data": base64.b64encode(gz_bytes).decode()},
+            {"writeB64": app_path + ".br", "data": base64.b64encode(br_sentinel).decode()},
+            {"utime": app_path + ".gz", "mtime": now},
+            {"utime": app_path + ".br", "mtime": now},
+            {"get": "/app.js", "headers": {"Accept-Encoding": "gzip"}},
+            {"get": "/app.js", "headers": {"Accept-Encoding": "br"}},
+            {"get": "/app.js.gz"},
+            {"get": "/app.js.br"},
+        )
+        self.assertEqual(gz_resp["status"], 200)
+        self.assertEqual(gz_resp["headers"]["content-encoding"], "gzip")
+        self.assertEqual(int(gz_resp["headers"]["content-length"]), len(gz_bytes))
+        self.assertEqual(gz_resp["body"], gz_bytes)
+        self.assertEqual(br_resp["status"], 200)
+        self.assertEqual(br_resp["headers"]["content-encoding"], "br")
+        self.assertEqual(int(br_resp["headers"]["content-length"]), len(br_sentinel))
+        self.assertEqual(br_resp["body"], br_sentinel)
+        self.assertEqual(direct_gz["status"], 404)
+        self.assertEqual(direct_br["status"], 404)
+
+    def test_stale_or_symlink_sidecar_falls_back_to_streaming_compression(self):
+        app_path = os.path.join(self.web, "public", "app.js")
+        stale_gz = gzip.compress(b"STALE CONTENT")
+        old_mtime = int(os.stat(app_path).st_mtime) - 60
+        target = os.path.join(self.web, "secret.txt")
+        self.put("secret.txt", "SECRET")
+        stale_resp, sym_resp = self.run_steps(
+            {"writeB64": app_path + ".gz", "data": base64.b64encode(stale_gz).decode()},
+            {"utime": app_path + ".gz", "mtime": old_mtime},
+            {"symlink": app_path + ".br", "target": target},
+            {"get": "/app.js", "headers": {"Accept-Encoding": "gzip"}},
+            {"get": "/app.js", "headers": {"Accept-Encoding": "br"}},
+        )
+        self.assertEqual(stale_resp["status"], 200)
+        self.assertEqual(stale_resp["headers"]["content-encoding"], "gzip")
+        self.assertNotIn("content-length", stale_resp["headers"])
+        self.assertEqual(gzip.decompress(stale_resp["body"]).decode(), BIG_JS)
+        self.assertEqual(sym_resp["status"], 200)
+        self.assertEqual(sym_resp["headers"]["content-encoding"], "br")
+        self.assertNotIn("content-length", sym_resp["headers"])
+        self.assertNotEqual(sym_resp["body"], b"SECRET")
+
+    def test_head_requests_return_headers_and_empty_body(self):
+        app_path = os.path.join(self.web, "public", "app.js")
+        gz_bytes = gzip.compress(BIG_JS.encode("utf-8"), compresslevel=9)
+        now = int(os.stat(app_path).st_mtime) + 10
+        head_plain, head_sidecar, head_stream, head_304 = self.run_steps(
+            {"writeB64": app_path + ".gz", "data": base64.b64encode(gz_bytes).decode()},
+            {"utime": app_path + ".gz", "mtime": now},
+            {"get": "/app.js", "method": "HEAD"},
+            {"get": "/app.js", "method": "HEAD", "headers": {"Accept-Encoding": "gzip"}},
+            {"get": "/app.js", "method": "HEAD", "headers": {"Accept-Encoding": "br"}},
+            {"get": "/app.js", "method": "HEAD", "revalidate": True},
+        )
+        self.assertEqual((head_plain["status"], head_plain["body"]), (200, b""))
+        self.assertEqual(int(head_plain["headers"]["content-length"]), len(BIG_JS))
+        self.assertEqual((head_sidecar["status"], head_sidecar["body"]), (200, b""))
+        self.assertEqual(head_sidecar["headers"]["content-encoding"], "gzip")
+        self.assertEqual(int(head_sidecar["headers"]["content-length"]), len(gz_bytes))
+        self.assertEqual((head_stream["status"], head_stream["body"]), (200, b""))
+        self.assertEqual(head_stream["headers"]["content-encoding"], "br")
+        self.assertNotIn("content-length", head_stream["headers"])
+        self.assertEqual((head_304["status"], head_304["body"]), (304, b""))
+
+    def test_static_cache_stores_metadata_only_and_caps_entries(self):
+        # Create 260 tiny files (> STATIC_CACHE_MAX=256) to verify LRU eviction and metadata-only entries.
+        steps = [{"get": "/app.js", "headers": {"Accept-Encoding": "gzip"}}]
+        for i in range(260):
+            rel = "public/f%d.js" % i
+            self.put(rel, "export const n = %d;\n" % i)
+            steps.append({"get": "/f%d.js" % i})
+        steps.append({"cache": True})
+        answers = self.run_steps(*steps)
+        snap = json.loads(answers[-1]["body"].decode())
+        self.assertEqual(snap["max"], 256)
+        self.assertEqual(snap["size"], 256)
+        self.assertTrue(snap["entries"])
+        for info in snap["entries"].values():
+            self.assertEqual(info["keys"], ["etag", "lastModified", "mtimeMs", "size"])
+            self.assertFalse(info["hasBuffer"])
 
 
 if __name__ == "__main__":
