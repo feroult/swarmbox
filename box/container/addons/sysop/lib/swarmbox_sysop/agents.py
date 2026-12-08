@@ -22,8 +22,8 @@ def _has_role(a, role):
 
 def pick(role, env=None):
     """The agent that serves the sysop as `role` ("brain": its BRAIN or brain.py hook, "namer": its NAMER, "digest": its DIGEST):
-    the default agent of the box when it declares one, else the first installed agent that does, else the first whose command is on PATH;
-    None when no agent declares one."""
+    the default agent of the box when it declares one, else the first agent in SWARMBOX_WITH that declares one, else the first
+    installed agent that does, else the first whose command is on PATH; None when no agent declares one."""
     env = os.environ if env is None else env
     cands = [a for a in registry.agents(env) if _has_role(a, role)]
     if not cands:
@@ -31,6 +31,11 @@ def pick(role, env=None):
     d = registry.get(registry.default_agent(env), env)
     if d and _has_role(d, role):
         return d
+    for tok in (env.get("SWARMBOX_WITH") or "").replace(",", " ").split():
+        aid = registry.resolve(tok, env)
+        a = registry.get(aid, env) if aid else None
+        if a and _has_role(a, role):
+            return a
     for a in cands:
         if a["installed"]:
             return a

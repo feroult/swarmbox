@@ -1077,18 +1077,40 @@ button.brand:focus-visible { outline: 1px solid var(--accent); outline-offset: 1
   text-align: left;
   overflow: hidden;
   position: relative;
-  transition: border-color var(--dur) ease, transform var(--dur-fast) ease, box-shadow var(--dur) ease;
+  transition: border-color var(--dur) ease, transform var(--dur-fast) ease, box-shadow var(--dur) ease, background var(--dur) ease, opacity var(--dur) ease;
 }
 .agent-card:active { transform: scale(0.985); }
+.agent-card:not(.active):not(.is-parked):not([data-axis="blocked"]):not([data-axis="error"]) {
+  opacity: 0.72;
+  border-color: var(--border);
+  background: rgba(255, 255, 255, 0.02);
+}
+.agent-card:not(.active):not(.is-parked):focus-within {
+  opacity: 0.96;
+  border-color: var(--ac-border, var(--border-strong));
+}
 @media (hover: hover) {
   .agent-card:hover {
     border-color: var(--ac-strong, var(--border-strong));
     box-shadow: 0 6px 18px rgba(0, 0, 0, 0.28);
   }
+  .agent-card:not(.active):not(.is-parked):hover {
+    opacity: 0.96;
+    border-color: var(--ac-border, var(--border-strong));
+  }
 }
 .agent-card.active {
-  border-color: var(--ac-strong, var(--accent));
-  box-shadow: 0 0 0 1px var(--ac-border, var(--border-strong)), 0 8px 22px rgba(0, 0, 0, 0.32);
+  opacity: 1;
+  border-color: var(--ac-accent, var(--accent));
+  background: color-mix(in srgb, var(--ac-accent, var(--accent)) 14%, var(--surface));
+  box-shadow:
+    0 0 0 1px color-mix(in srgb, var(--ac-accent, var(--accent)) 60%, transparent),
+    0 0 22px -4px color-mix(in srgb, var(--ac-accent, var(--accent)) 44%, transparent),
+    inset 0 1px 0 color-mix(in srgb, var(--ac-accent, var(--accent)) 40%, transparent),
+    0 10px 24px rgba(0, 0, 0, 0.34);
+}
+.agent-card.active .pixel-stage {
+  border-color: var(--ac-accent, var(--accent));
 }
 
 /* Per-agent color identity: set inline from each agent's COLOR (applyAgentColor in app.js, the registry); an agent without one keeps
@@ -1119,6 +1141,7 @@ button.brand:focus-visible { outline: 1px solid var(--accent); outline-offset: 1
   place-items: center;
   overflow: hidden;
   image-rendering: pixelated;
+  transition: border-color var(--dur) ease;
 }
 .pixel-stage svg {
   width: 44px;
@@ -4904,6 +4927,17 @@ button.settings-ver:hover { color: var(--text); }
 :root[data-color-scheme="light"] .theme-card.active {
   box-shadow: 0 0 0 1px var(--accent), 0 6px 16px rgba(0, 0, 0, 0.1);
 }
+:root[data-color-scheme="light"] .agent-card:not(.active):not(.is-parked):not([data-axis="blocked"]):not([data-axis="error"]) {
+  opacity: 0.78;
+  background: rgba(0, 0, 0, 0.02);
+}
+:root[data-color-scheme="light"] .agent-card.active {
+  background: var(--sheet);
+  box-shadow:
+    0 0 0 1.5px var(--ac-accent, var(--accent)),
+    0 0 18px -3px color-mix(in srgb, var(--ac-accent, var(--accent)) 42%, transparent),
+    0 8px 20px rgba(0, 0, 0, 0.1);
+}
 :root[data-color-scheme="light"] .theme-mini {
   border-color: rgba(0, 0, 0, 0.12);
 }
@@ -7579,6 +7613,7 @@ a.spop-link-btn { text-decoration: none; }
     --border: var(--border-strong) !important;
     --text-dim: var(--text-muted) !important;
   }
+  .agent-card:not(.active) { opacity: 1; }
 }
 
 @media (forced-colors: active) {
@@ -7594,6 +7629,7 @@ a.spop-link-btn { text-decoration: none; }
     outline: 2px solid Highlight;
     outline-offset: -3px;
   }
+  .agent-card:not(.active) { opacity: 1; }
   .theme-card.active .theme-card-check { color: Highlight; }
   /* the chosen option of a segmented control, and a pressed toggle */
   .s-seg button.active, .spop-seg-btn.is-active, .nag-seg-btn.is-on, .u-choice button.on {
