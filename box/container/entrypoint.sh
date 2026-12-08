@@ -565,10 +565,20 @@ GPUEOF
             log "step 8: the state folder cannot hold a unix socket (a shared drive of the host): the nested Podman service uses $SB_PODMAN_SOCK"
             rm -f "$SB_STATE_DIR/podman.sock" 2>/dev/null || true   # a socket left there by an older run; best effort, nothing uses it
         fi
-        log "step 8: starting the nested Podman service on $SB_PODMAN_SOCK"
         rm -f "$SB_PODMAN_SOCK"
-        env -u CONTAINER_HOST podman system service --time=0 "unix://$SB_PODMAN_SOCK" \
-            >> "$SB_STATE_DIR/podman-service.log" 2>&1 < /dev/null &
+        # The service is only for `podman -c <box>` from the host, and idle it holds ~55 MB: swarmbox-sockact listens on the socket and
+        # starts it at the first connection; it ends itself after PODMAN_IDLE seconds without a request (the containers live on, they are
+        # conmon's) and the next connection starts it again. Without swarmbox-sockact, or with PODMAN_IDLE=0, it runs for ever as before.
+        local idle=${SWARMBOX_PODMAN_IDLE:-120}
+        if [ "$idle" != 0 ] && have swarmbox-sockact; then
+            log "step 8: the nested Podman service starts on demand on $SB_PODMAN_SOCK (ends after ${idle}s idle)"
+            swarmbox-sockact "$SB_PODMAN_SOCK" env -u CONTAINER_HOST podman system service --time="$idle" \
+                >> "$SB_STATE_DIR/podman-service.log" 2>&1 < /dev/null &
+        else
+            log "step 8: starting the nested Podman service on $SB_PODMAN_SOCK"
+            env -u CONTAINER_HOST podman system service --time=0 "unix://$SB_PODMAN_SOCK" \
+                >> "$SB_STATE_DIR/podman-service.log" 2>&1 < /dev/null &
+        fi
         SVC=$!
         if ! wait_for_service "${SWARMBOX_TEST_SERVICE_WAIT:-10}"; then
             warn "nested Podman service did not start (no socket at $SB_PODMAN_SOCK); see podman-service.log"
