@@ -96,8 +96,7 @@ Call `box_state` only to refresh after mutations or with `section="system"` for 
 </world_model>
 
 <tools>
-Your tools, by the exact names you call them: {tool_names}. This prompt names them without the `{mcp_prefix}` prefix; always call the full
-name (`{mcp_prefix}schedule`, never `schedule`): a bare name is refused and does nothing.
+{tool_instructions}
 - Observe: `box_state` (workspace or system snapshot), `read_tab` (screen text with `[sel]`/`[bg]`/`[err]` markers), `read_agent_activity`
   (an agent tab's recent turns and changed files, from its session transcript), `read_file` (a log or a file of the box, read-only, secrets
   removed: rather than typing `cat` into a tab).
@@ -236,7 +235,7 @@ def source_note(source):
     return SOURCE_NOTES.get(source, UNKNOWN_SOURCE)
 
 
-def system_prompt(source, max_steps, max_seconds, autonomy="full-auto"):
+def system_prompt(source, max_steps, max_seconds, autonomy="full-auto", adapter=None):
     """The system prompt. source None: without the source note (a resident brain gets it with each goal)."""
     note = "" if source is None else source_note(source)
     # an unknown level gets the most careful words (config.load refuses one anyway)
@@ -251,9 +250,13 @@ def system_prompt(source, max_steps, max_seconds, autonomy="full-auto"):
         bnote = "Budget: at most %d seconds." % max_seconds
     else:
         bnote = "No artificial step or time limit: work until the goal is complete; the user can stop you at any time."
+    if adapter is None:
+        a = pick("brain")
+        adapter = brain_adapter.adapter_for({"agent": a["id"], "format": (a.get("brain_opts") or {}).get("format", "")}) if a else brain_adapter.BrainAdapter()
+    tool_instr = adapter.tool_instructions(SYSOP_TOOLS)
     return (SYSTEM_PROMPT.replace("{budget_note}", bnote).replace("{max_steps}", str(max_steps)).replace("{max_seconds}", str(max_seconds))
             .replace("{autonomy_note}", anote).replace("{source_note}", note).replace("{agents}", names)
-            .replace("{tool_names}", ", ".join("`" + MCP_PREFIX + t + "`" for t in SYSOP_TOOLS)).replace("{mcp_prefix}", MCP_PREFIX))
+            .replace("{tool_instructions}", tool_instr))
 
 
 def resolve_template(text):
@@ -352,8 +355,9 @@ def options(text):
     except (ValueError, TemplateError):
         words = []
     fmt = o.get("format") or ""
-    if fmt not in eventsmod.ADAPTERS:
-        fmt = "claude-stream-json" if "stream-json" in words else "text"
+    known = brain_adapter.known_formats()
+    if fmt not in known:
+        fmt = "claude-stream-json" if ("stream-json" in words and "claude-stream-json" in known) else "text"
     login = o.get("login_failure") or ""
     try:
         login_re = re.compile(login) if login else LOGIN_FAILURE
@@ -396,11 +400,18 @@ def real_program(prog, opts, run=subprocess.run, log=None):
     return prog
 
 
-def build(cfg, goal_dir, mcp_config, source, prompt_file=None, session_id=None):
+def build(cfg, goal_dir, mcp_config, source, prompt_file=None, session_id=None, adapter=None, extra_values=None):
     """(argv, env_extra) for the brain of one goal."""
-    env_t, argv_t = parse_template(cfg.brain)
     opts = options(cfg.brain)
-    prompt = system_prompt(source, cfg.max_steps, cfg.max_seconds, cfg.autonomy)
+    b_adapter = adapter or brain_adapter.adapter_for(opts)
+    build_fn = getattr(b_adapter, "build_command", None)
+    if callable(build_fn):
+        custom = build_fn(cfg, goal_dir, mcp_config, source, prompt_file=prompt_file,
+                          session_id=session_id, opts=opts, extra_values=extra_values)
+        if custom is not None:
+            return custom
+    env_t, argv_t = parse_template(cfg.brain)
+    prompt = system_prompt(source, cfg.max_steps, cfg.max_seconds, cfg.autonomy, adapter=b_adapter)
     model = cfg.model if cfg.model != AUTO else default_model(cfg.brain)
     if not model and any("{model}" in w for w in [x for _, x in env_t] + argv_t):
         raise TemplateError("the brain uses {model} and its agent declares no MODEL: set sysop.model")
@@ -410,6 +421,8 @@ def build(cfg, goal_dir, mcp_config, source, prompt_file=None, session_id=None):
     max_turns = str(cfg.max_steps + 3) if not unlimited_steps else ""
     values = {"mcp_config": mcp_config, "model": model, "system_prompt": prompt, "system_prompt_file": prompt_file or "",
               "max_turns": max_turns, "goal_dir": goal_dir, "agent_dir": opts["agent_dir"]}
+    if extra_values:
+        values.update(extra_values)
     argv = []
     for w in argv_t:
         # an option whose value is a placeholder that is empty (max_steps 0: no turn cap) is left out whole: `--max-turns {max_turns}`
@@ -899,7 +912,8 @@ def run(cfg, goal, source, goal_dir, argv, env_extra, stop_check, tick, deadline
         write_dirs = sandbox_dirs(home, goal_dir) if landlock.abi() else None
         if write_dirs is None:
             log("the brain runs without a filesystem sandbox: Landlock is not available in this kernel or container")
-    adapter = brain_adapter.adapter_for(opts).stream_adapter()
+    b_adapter = brain_adapter.adapter_for(opts)
+    adapter = b_adapter.stream_adapter()
     gate = _AfterDone(adapter, done_path)
     on_event = gate.listener
     events.listeners.append(on_event)
@@ -988,8 +1002,9 @@ def run(cfg, goal, source, goal_dir, argv, env_extra, stop_check, tick, deadline
     if own_events:
         events.close()
     ev, assistant_text, sid = adapter.result, adapter.assistant_text, adapter.session_id
-    text = "\n".join(adapter.tail) + "\n" + str(ev.get("result") or "")
-    turns, cost = ev.get("num_turns"), ev.get("total_cost_usd")
+    res_info = b_adapter.extract_result(ev, adapter)
+    text = "\n".join(adapter.tail) + "\n" + res_info["text"]
+    turns, cost = res_info["turns"], res_info["cost"]
     summary = ""
     d = ipc.read_json(done_path)
     if isinstance(d, dict):
@@ -1002,27 +1017,30 @@ def run(cfg, goal, source, goal_dir, argv, env_extra, stop_check, tick, deadline
         return Result("failed", "the time budget of %d s is spent: the brain was killed" % cfg.max_seconds, summary or assistant_text, code, turns, cost, session_id=sid)
     if opts["login"].search(text) or opts["login"].search(_tail(errf, 2000)):
         return Result("failed", "the brain is not logged in (%s). %s" % (argv[0], login_hint(argv[0], opts, home)), "", code, turns, cost, session_id=sid)
-    if ev.get("subtype") == "error_max_turns":
+    if res_info["error_kind"] == "max_turns":
         return Result("failed", "the brain used all its %d turns without calling done" % (cfg.max_steps + 3), "", code, turns, cost, session_id=sid)
     if code not in (0, None):
-        why = _tail(errf) or str(ev.get("result") or "")[:300]
+        why = _tail(errf) or res_info["error_text"][:300]
         return Result("failed", "the brain %s%s" % (exit_words(code), (": " + why) if why else "; it left no message (brain.err in the folder of the goal may say more)"), "", code, turns, cost, session_id=sid)
-    if ev.get("is_error"):
-        return Result("failed", "the brain reported an error: %s" % str(ev.get("result") or "")[:300], "", code, turns, cost, session_id=sid)
-    return incomplete(assistant_text or str(ev.get("result") or ""), code, turns, cost, sid, adapter)
+    if res_info["is_error"]:
+        return Result("failed", "the brain reported an error: %s" % res_info["error_text"][:300], "", code, turns, cost, session_id=sid)
+    return incomplete(assistant_text or res_info["text"], code, turns, cost, sid, adapter, b_adapter=b_adapter)
 
 
 # ---- the resident brain (docs/sysop-resident-brain-design.md): one process across goals, one user message per goal
 
 def refused_tools(adapter):
-    """The sysop tools of a turn the CLI refused as unknown: the brain called them by their bare names (`schedule`, not mcp__sysop__schedule)."""
+    """The sysop tools of a turn the CLI refused as unknown: the brain called them by their bare names."""
     return [n for n in dict.fromkeys(getattr(adapter, "refused", ())) if n in SYSOP_TOOLS]
 
 
-def incomplete(text, code, turns, cost, sid, adapter):
+def incomplete(text, code, turns, cost, sid, adapter, b_adapter=None):
     """A turn that ended without an accepted `done`: the goal failed as incomplete (error_code incomplete), its last words kept as the reply.
     A brain read as plain text (BRAIN_FORMAT text: a template of another CLI) may reply by printing it: its goal is done, with a note."""
-    if not isinstance(adapter, eventsmod.ClaudeStreamAdapter):
+    requires_done = getattr(b_adapter, "requires_done", None)
+    if requires_done is None:
+        requires_done = not isinstance(adapter, eventsmod.TextAdapter)
+    if not requires_done:
         return Result("done", "", text, code, turns, cost, note="the brain ended without calling done", session_id=sid)
     why = INCOMPLETE
     bare = refused_tools(adapter)
@@ -1031,35 +1049,39 @@ def incomplete(text, code, turns, cost, sid, adapter):
     return Result("failed", why, text, code, turns, cost, session_id=sid, refused=bare)
 
 
-def retry_note(names):
+def retry_note(names, b_adapter=None):
     """The host's note of the one retry of a goal whose calls to `names` the CLI refused for their bare names (service.py)."""
-    return ("[note from the host: your calls to %s failed with \"No such tool available\" and did nothing, because you called them by their "
-            "bare names. Call tools by their full names: %s<name> (here %s). Your other calls of this goal stand. Finish the goal now, and "
-            "end with %sdone.]" % (", ".join(names), MCP_PREFIX, ", ".join(MCP_PREFIX + n for n in names), MCP_PREFIX))
+    if b_adapter is None:
+        b_adapter = brain_adapter.adapter_for(options(AUTO))
+    return b_adapter.retry_note(names)
 
 
 def is_resident(text):
-    """True when the brain of a setting stays alive across goals: its words read user messages as stream-json from standard input
-    (Claude Code's `--input-format stream-json`). Any other template runs once per goal (run())."""
+    """True when the brain of a setting stays alive across goals (delegated to its BrainAdapter, with a fallback for custom commands)."""
     try:
         words = shlex.split(resolve_template(text))
     except (ValueError, TemplateError):
-        return False
+        words = []
+    opts = options(text)
+    b_adapter = brain_adapter.adapter_for(opts)
+    check = getattr(b_adapter, "is_resident", None)
+    if callable(check):
+        return bool(check(words))
+    if getattr(b_adapter, "supports_resident", False):
+        return True
     for i, w in enumerate(words):
         if w == "--input-format=stream-json" or (w == "--input-format" and words[i + 1:i + 2] == ["stream-json"]):
             return True
     return False
 
 
-_CLAUDE_ADAPTER = brain_adapter.ClaudeBrainAdapter()
+def user_message(text, b_adapter=None):
+    """One goal for a resident brain, formatted via its BrainAdapter."""
+    if b_adapter is None:
+        b_adapter = brain_adapter.adapter_for(options(AUTO))
+    return b_adapter.format_goal(text)
 
 
-def user_message(text):
-    """One goal for a resident brain: a user message of Claude Code's stream-json input."""
-    return _CLAUDE_ADAPTER.format_goal(text)
-
-
-INTERRUPT = _CLAUDE_ADAPTER.format_interrupt()
 INTERRUPT_WAIT = 3.0       # seconds an interrupted turn has to end before the process is killed (the spike: 0.01 s)
 TURN_POLL = 0.05           # seconds between two looks of run_goal at the process, the stop request and the deadline (the tests make it shorter)
 IDLE_LOG_MAX = 1 << 20     # bytes of idle.log (what the brain writes between goals)
@@ -1113,7 +1135,7 @@ class Runtime:
     def __init__(self, log=None, popen=subprocess.Popen, clock=time.time, adapter=None):
         self.log = log or (lambda m: None)
         self.popen, self.clock = popen, clock
-        self.brain_adapter = adapter or brain_adapter.ClaudeBrainAdapter()
+        self.brain_adapter = adapter or brain_adapter.BrainAdapter()
         self.proc = None
         self.turn = None
         self.lock = threading.Lock()
@@ -1123,6 +1145,7 @@ class Runtime:
         self.idle_path = None
         self.program = "brain"
         self.login = None           # login_key of the environment the process started with
+        self.runtime_key = None     # (brain, model, autonomy, login): a change restarts the resident process
         self.pumps = []
         self.write_lock = threading.Lock()
 
@@ -1132,26 +1155,36 @@ class Runtime:
 
     def ensure(self, cfg, opts, home, sock, paths, libdir, sid, sandbox=True):
         """Have the process running on the session `sid` (the conversation's, or "" for a new one): started when it is not running, started
-        again when the conversation's session is not its own (+ New cleared it). The MCP config makes its proxy reconnect to `sock`, where
-        each goal's server listens. None, or why it cannot start."""
+        again when the conversation's session or brain settings changed. None, or why it cannot start."""
         if self.alive() and self.session_id and sid != self.session_id:
             self.log("the conversation has another session (a new conversation): the brain starts again")
             self.close()
         login = login_key(opts)
+        rkey = (cfg.brain, cfg.model, cfg.autonomy, login)
         if self.alive() and login != self.login:
             # the user connected the sysop (or the saved login went): the process keeps the environment it started with
             self.log("the brain's login changed: the brain starts again")
+            self.close()
+        elif self.alive() and self.runtime_key is not None and rkey != self.runtime_key:
+            self.log("the brain settings changed: the brain starts again")
             self.close()
         if self.alive():
             return None
         self.brain_adapter = brain_adapter.adapter_for(opts)
         mcp = os.path.join(home["root"], "mcp.json")
-        write_mcp_config(mcp, None, paths, libdir, socket_path=sock, reconnect=True)
+        prep_mcp = getattr(self.brain_adapter, "prepare_mcp_config", None)
+        if callable(prep_mcp):
+            mcp = prep_mcp(mcp, None, paths, libdir, socket_path=sock, reconnect=True, home=home)
+        else:
+            write_mcp_config(mcp, None, paths, libdir, socket_path=sock, reconnect=True)
+        prompt_text = system_prompt(None, cfg.max_steps, cfg.max_seconds, cfg.autonomy, adapter=self.brain_adapter)
         pfile = os.path.join(home["root"], "system-prompt.txt")
         with open(pfile, "w", encoding="utf-8") as f:
-            f.write(system_prompt(None, cfg.max_steps, cfg.max_seconds, cfg.autonomy))
+            f.write(prompt_text)
         os.chmod(pfile, 0o600)
-        argv, env_extra = build(cfg, home["work"], mcp, None, pfile, session_id=sid)
+        prep_home = getattr(self.brain_adapter, "prepare_home", None)
+        extra_values = prep_home(home, prompt_text, {"socket": sock, "reconnect": True}, cfg=cfg) if callable(prep_home) else {}
+        argv, env_extra = build(cfg, home["work"], mcp, None, pfile, session_id=sid, adapter=self.brain_adapter, extra_values=extra_values)
         self.program = argv[0]
         env = environment(env_extra, opts, home)
         prog = shutil.which(argv[0], path=env.get("PATH"))
@@ -1168,6 +1201,7 @@ class Runtime:
         err = self.start([prog] + argv[1:], env, home["work"], write_dirs, idle_path=os.path.join(home["root"], "idle.log"))
         if err is None:
             self.login = login
+            self.runtime_key = rkey
             self.session_id = sid
             self.log("the brain started (pid %d%s)" % (self.proc.pid, ", resuming its session" if sid else ""))
         return err
@@ -1194,9 +1228,11 @@ class Runtime:
         p = self.proc
         if p is None or p.stdin is None:
             return False
+        encode = getattr(self.brain_adapter, "encode_input", None)
+        payload = encode(obj) if callable(encode) else (json.dumps(obj, ensure_ascii=False) + "\n").encode("utf-8")
         try:
             with self.write_lock:
-                p.stdin.write((json.dumps(obj, ensure_ascii=False) + "\n").encode("utf-8"))
+                p.stdin.write(payload)
                 p.stdin.flush()
             return True
         except (BrokenPipeError, OSError, ValueError):
@@ -1294,7 +1330,7 @@ class Runtime:
 
     def _note(self, line):
         """The session id, extracted via BrainAdapter.extract_session_id(ev)."""
-        if not line.startswith(b"{") or b'"session_id"' not in line:
+        if not line.startswith(b"{"):
             return
         try:
             ev = json.loads(line)
@@ -1368,7 +1404,8 @@ class Runtime:
         gone = False
         # a turn that ended in error without an interrupt of ours (a --resume the CLI refused, an error of the CLI): the CLI may be on
         # its way out, give it a moment so its exit and its last words on stderr belong to this goal
-        unexpected = turn.ended.is_set() and turn.result.get("is_error") and interrupted is None
+        res_info = self.brain_adapter.extract_result(turn.result, turn.adapter)
+        unexpected = turn.ended.is_set() and res_info["is_error"] and interrupted is None
         if unexpected and not killed and self.proc is not None:
             try:
                 self.proc.wait(1.0)
@@ -1385,12 +1422,13 @@ class Runtime:
         tick()
         self._detach(turn, events, on_event)
         ev = turn.result
-        total = ev.get("total_cost_usd") if isinstance(ev.get("total_cost_usd"), (int, float)) else None
+        res_info = self.brain_adapter.extract_result(ev, turn.adapter)
+        total = res_info["cost"]
         cost = None
         if total is not None:
             cost = round(max(0.0, total - self.cost), 6)
             self.cost = total
-        turns = ev.get("num_turns")
+        turns = res_info["turns"]
         # only a session the CLI reported: a --resume it refused must not be saved again (the service then clears it)
         sid = self.session_id if self.confirmed else ""
         assistant_text = turn.adapter.assistant_text
@@ -1398,7 +1436,7 @@ class Runtime:
         d = ipc.read_json(done_path)
         if isinstance(d, dict):
             summary = str(d.get("summary", ""))
-        text = "\n".join(turn.adapter.tail) + "\n" + str(ev.get("result") or "")
+        text = "\n".join(turn.adapter.tail) + "\n" + res_info["text"]
         if outcome == "stopped":
             return Result("stopped", "stopped by the user", summary or assistant_text, code, turns, cost, session_id=sid)
         if summary:
@@ -1410,14 +1448,14 @@ class Runtime:
             return Result("failed", "the brain is not logged in (%s). %s" % (program, login_hint(program, opts, True)), "", code, turns, cost,
                           session_id=sid)
         if gone:        # a resident brain never ends by itself: a process that went away during the goal failed it, whatever it wrote last
-            why = _tail(turn.err_path) or str(ev.get("result") or "")[:300]
+            why = _tail(turn.err_path) or res_info["error_text"][:300]
             how = exit_words(code) if code is not None else "went away"
             return Result("failed", "the brain %s%s" % (how, (": " + why) if why else "; it left no message (brain.err in the folder of the goal may say more)"),
                           "", code, turns, cost, session_id=sid)
         if unexpected:      # error_during_execution is a stop only when the sysop interrupted the turn
-            why = str(ev.get("result") or "")[:300] or _tail(turn.err_path) or str(ev.get("subtype") or "")
+            why = res_info["error_text"][:300] or _tail(turn.err_path)
             return Result("failed", "the brain reported an error: %s" % why, "", code, turns, cost, session_id=sid)
-        return incomplete(assistant_text or str(ev.get("result") or ""), code, turns, cost, sid, turn.adapter)
+        return incomplete(assistant_text or res_info["text"], code, turns, cost, sid, turn.adapter, b_adapter=self.brain_adapter)
 
     def _detach(self, turn, events, on_event):
         with self.lock:
