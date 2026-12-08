@@ -539,11 +539,16 @@ class ServerDown(FrontCase):
 class ServerCommand(unittest.TestCase):
     def test_p_and_i_are_replaced_and_the_rest_kept(self):
         got = front.server_command(["/srv/server.mjs", "-p", "7681", "-i", "0.0.0.0", "--quiet"], 7680)
-        self.assertEqual(got, ["/srv/server.mjs", "-p", "7680", "-i", "127.0.0.1", "--quiet"])
+        self.assertEqual(got, ["/srv/server.mjs", "--quiet", "-p", "7680", "-i", "127.0.0.1"])
 
     def test_glued_and_long_forms(self):
         got = front.server_command(["server.mjs", "-p7681", "--interface=lo", "--port", "5", "-W"], 7680)
-        self.assertEqual(got, ["server.mjs", "-p", "7680", "-i", "127.0.0.1", "-W"])
+        self.assertEqual(got, ["server.mjs", "-W", "-p", "7680", "-i", "127.0.0.1"])
+
+    def test_a_launcher_in_front_of_the_server_keeps_its_own_arguments_first(self):
+        # what mux_web_run (scripts/mux/herdr.sh) hands the front: 0.4.2's `env -p 7680 ...` made env exit 125 and the Web Studio never came up
+        got = front.server_command(["env", "MALLOC_ARENA_MAX=2", "node", "--lite-mode", "/srv/server.mjs", "-p", "7681", "-i", "0.0.0.0"], 7680)
+        self.assertEqual(got, ["env", "MALLOC_ARENA_MAX=2", "node", "--lite-mode", "/srv/server.mjs", "-p", "7680", "-i", "127.0.0.1"])
 
     def test_no_command_is_an_error(self):
         with self.assertRaises(ValueError):
@@ -629,7 +634,7 @@ class Processes(ProcessCase):
         self.assertIn(b"fake terminal page", get(self.port, "/")[2])
         with open(os.path.join(self.tmp, "t.log.argv")) as f:
             argv = json.load(f)
-        self.assertEqual(argv[1:5], ["-p", str(self.server_port), "-i", "127.0.0.1"], argv)
+        self.assertEqual(argv[-4:], ["-p", str(self.server_port), "-i", "127.0.0.1"], argv)
         self.assertEqual(get(self.port, "/voice/health", extra="Origin: http://evil.example\r\n")[0], 403)
 
     def test_the_server_exiting_stops_the_service_and_gives_its_status(self):

@@ -5,7 +5,7 @@ Studio, container/web/herdr/server.mjs). Stdlib only.
                                                                     +--> the rest  raw pipe to the web server (127.0.0.1:7680), websockets included
 
 `swarmbox-voice front [--listen HOST:PORT] [--server-port N] [--service-listen HOST:PORT] -- SERVER ARGS...` starts the web server (its
--p/-i replaced by 127.0.0.1 and --server-port) and the voice service as children and routes each connection by its FIRST request head. The
+-p/-i replaced by 127.0.0.1 and --server-port, at the end of the command) and the voice service as children and routes each connection by its FIRST request head. The
 browser only captures the microphone, so this is an audio entry, not a router; what happens to the goal that the audio becomes is decided on
 the box (by whoever subscribes to the topic) and never crosses the tunnel. The table of /voice/:
 
@@ -75,10 +75,13 @@ def log(text, component="voice-front"):
 
 
 def server_command(argv, port, iface="127.0.0.1"):
-    """The web server's command line with its own -p/-i (--port/--interface) replaced: [exe, -p PORT, -i IFACE, other arguments...]."""
+    """The web server's command line with its own -p/-i (--port/--interface) replaced: [the other arguments..., -p PORT, -i IFACE].
+
+    The new ones go LAST, after the server's script, because the command may start with a launcher (`env VAR=... node --flag
+    server.mjs`) whose own options they are not; the server reads -p/-i wherever they are."""
     if not argv:
         raise ValueError("no web server command after --")
-    exe, rest, out, i = argv[0], list(argv[1:]), [], 0
+    rest, out, i = list(argv), [], 0
     while i < len(rest):
         a = rest[i]
         if a in ("-p", "-i", "--port", "--interface"):
@@ -89,7 +92,7 @@ def server_command(argv, port, iface="127.0.0.1"):
             continue
         out.append(a)
         i += 1
-    return [exe, "-p", str(port), "-i", iface] + out
+    return out + ["-p", str(port), "-i", iface]
 
 
 def pdeathsig():
