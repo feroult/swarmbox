@@ -84,7 +84,10 @@ class Env:
                     # still call does not exist
                     "SWARMBOX_MUX": "none", "SWARMBOX_TEST_HC_BIN": os.path.join(self.dir, "no-hc"), "TMPDIR": os.path.join(self.dir, "sb-tmp"),
                     # the brain runs in its Landlock domain in the tests too; the fake claude writes its records in this scratch folder
-                    "SWARMBOX_TEST_SANDBOX_DIRS": self.dir}
+                    "SWARMBOX_TEST_SANDBOX_DIRS": self.dir,
+                    # the box's default agent is the one FAKE_BIN stands in for: without it, `auto` (brain, namer, digest) would take
+                    # whichever agent is installed or on PATH where the suite runs (another agent that declares a brain comes first by id)
+                    "SWARMBOX_AGENT": "claude"}
         os.makedirs(self.env["HOME"])
         os.makedirs(self.env["TMPDIR"])
         self.env.update(extra)

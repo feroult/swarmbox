@@ -320,7 +320,8 @@ class AutoNamerTest(unittest.TestCase):
             f.write("#!/usr/bin/env python3\nimport json,sys\n"
                     "json.dump({'argv': sys.argv[1:], 'stdin': sys.stdin.read()}, open(%r, 'w'))\nprint('Tab Autonamer')\n" % out)
         os.chmod(os.path.join(bindir, "claude"), 0o755)
-        env = dict(os.environ, PATH=bindir + os.pathsep + os.environ.get("PATH", ""))
+        # the fake above is the box's default agent: `auto` would otherwise take any other agent installed where the suite runs
+        env = dict(os.environ, PATH=bindir + os.pathsep + os.environ.get("PATH", ""), SWARMBOX_AGENT="claude")
         got = autoname.default_namer("/home/a/api", "claude", "", "", requests=["rename tabs"], env=env)
         self.assertEqual(got, "Tab Autonamer")
         with open(out) as f:
