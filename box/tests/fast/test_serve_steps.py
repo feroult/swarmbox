@@ -310,6 +310,34 @@ class PodmanServiceFolders(ServeCase):
         self.assertIn("cannot hold a unix socket", self._res["shared_fs"])
 
 
+class PodmanOnDemand(ServeCase):
+    """Step 8 with swarmbox-sockact on the PATH: the service is socket-activated (it starts at the first connection, the check's own,
+    and ends itself after SWARMBOX_PODMAN_IDLE seconds); PODMAN_IDLE=0 keeps the service that runs for ever."""
+
+    def setUp(self):
+        super().setUp()
+        sockact = os.path.join(os.path.dirname(ENTRYPOINT), "scripts", "swarmbox-sockact.py")
+        write_exec(os.path.join(self.fake, "swarmbox-sockact"), '#!/bin/sh\necho "swarmbox-sockact $*" >> "$FAKE_DIR/calls.log"\nexec %s -S %s "$@"\n' % (sys.executable, sockact))
+
+    def test_the_check_starts_the_activated_service_and_a_stop_ends_both(self):
+        p = self.run_ready()
+        self.assertEqual(self.marker(), "ok", self.serve_log())
+        calls = self.calls()
+        self.assertTrue([c for c in calls if c.startswith("swarmbox-sockact ") and c.endswith("podman system service --time=120")], calls)
+        self.assertEqual(read(os.path.join(self.fake, "service.activated")), "yes", "the service got the socket as fd 3")
+        svc = int(read(os.path.join(self.fake, "service.pid")))
+        self.assertEqual(self.stop(p), 143)
+        self.assertTrue(wait_for(lambda: not alive(svc), 10), "the service ends with the box")
+
+    def test_podman_idle_0_runs_the_service_for_ever(self):
+        p = self.run_ready(SWARMBOX_PODMAN_IDLE="0")
+        self.assertEqual(self.marker(), "ok")
+        calls = self.calls()
+        self.assertFalse([c for c in calls if c.startswith("swarmbox-sockact")], calls)
+        self.assertTrue([c for c in calls if c.startswith("podman system service --time=0 unix://")], calls)
+        self.stop(p)
+
+
 class WarnSteps(ServeCase):
     """Steps 4 to 10: failure writes a health line and continues (W); the marker carries the count."""
 

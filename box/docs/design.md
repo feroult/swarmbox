@@ -233,7 +233,7 @@ The multiplexer of the box is herdr-core (`hc`, pinned in the `Dockerfile`), the
 | 6 | `swarmbox-addon link --user` (shims and index of the user level) | W |
 | 6b | start and supervise the bus broker (`swarmbox-bus serve`), wait up to 2 s for it to answer | W |
 | 7 | generate the MCP file (`swarmbox-mcp`), then run `prepare.sh` of every addon that is installed or in `WITH` | W per addon |
-| 8 | clear the runtime state of the previous nested Podman and, when `/dev/fuse` is not usable, the stale `fuse-overlayfs` marker (`overlay/.has-mount-program`) of the graph root; start the nested Podman service on `<state>/podman.sock` and check that it answers (10 s) | W |
+| 8 | clear the runtime state of the previous nested Podman and, when `/dev/fuse` is not usable, the stale `fuse-overlayfs` marker (`overlay/.has-mount-program`) of the graph root; start the nested Podman service on `<state>/podman.sock`, socket-activated by `swarmbox-sockact` (it starts at the first connection and ends after 120 s without a request), and check that it answers (10 s) | W |
 | 9 | start the herdr-core daemon and its first terminal | W |
 | 10 | start and supervise the web server (the Web Studio) when `WEB=1` | W |
 | 11 | write the ready marker: `ok` or `warnings=<n>` | W |

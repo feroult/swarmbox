@@ -125,16 +125,26 @@ if os.environ.get("FAKE_MARKER"):
     open(os.path.join(d, "marker.seen"), "w").write("yes" if os.path.exists(os.environ["FAKE_MARKER"]) else "no")
 if os.path.exists(os.path.join(d, "service.mode")) and open(os.path.join(d, "service.mode")).read().strip() == "fail":
     sys.exit(1)
-path = [a for a in args if a.startswith("unix://")][0][len("unix://"):]
-s = socket.socket(socket.AF_UNIX)
-s.bind(path)
-s.listen(1)
+if os.environ.get("LISTEN_FDS") == "1" and os.environ.get("LISTEN_PID") == str(os.getpid()):   # socket activation (swarmbox-sockact)
+    s = socket.socket(fileno=3)
+    open(os.path.join(d, "service.activated"), "w").write("yes")
+else:
+    path = [a for a in args if a.startswith("unix://")][0][len("unix://"):]
+    s = socket.socket(socket.AF_UNIX)
+    s.bind(path)
+    s.listen(1)
 open(os.path.join(d, "service.pid"), "w").write(str(os.getpid()))
 time.sleep(1000)
 ' "$@" ;;
     *" --url "*)
         [ -e "$FAKE_DIR/service.noanswer" ] && exit 1
-        exit 0 ;;
+        # a real connection: it is what starts a socket-activated service
+        exec python3 -S -c '
+import socket, sys
+url = sys.argv[sys.argv.index("--url") + 1]
+c = socket.socket(socket.AF_UNIX)
+c.connect(url[len("unix://"):])
+' "$@" ;;
 esac
 exit 0
 """
