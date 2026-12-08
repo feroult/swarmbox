@@ -53,7 +53,10 @@ import {
   packagesList,
   packagesSearch,
   scanWorktrees,
+  containersStatus,
   startAddonJob,
+  startContainersPruneJob,
+  startContainersRemoveJob,
   startEngineUpdateJob,
   startModelAddJob,
   startModelJob,
@@ -369,6 +372,29 @@ export async function handleSystemRoutes(req, res, url, pathname, { hc, hub, mob
   const stackMatch = pathname.match(/^\/api\/stacks\/(setup|gc)$/);
   if (stackMatch && req.method === 'POST') {
     sendJob(res, sendJson, startStackJob(stackMatch[1], [stackMatch[1]]));
+    return true;
+  }
+
+  // Settings > Containers (docs/nested-podman.md, "Freeing space"): what the nested Podman holds (`swarmbox-podman status
+  // --json`), and freeing it: a prune of one kind, or removing images, containers or volumes by name. Each is THE job of the containers;
+  // swarmbox-podman never removes what runs or is in use.
+  if (pathname === '/api/containers' && req.method === 'GET') {
+    try {
+      sendJson(res, 200, await containersStatus());
+    } catch (e) {
+      return sendOpError(res, e);
+    }
+    return true;
+  }
+  if ((pathname === '/api/containers/prune' || pathname === '/api/containers/remove') && req.method === 'POST') {
+    const body = await readBody(req);
+    try {
+      sendJob(res, sendJson, pathname.endsWith('/prune')
+        ? startContainersPruneJob(String(body.what || ''))
+        : startContainersRemoveJob(String(body.kind || ''), body.names));
+    } catch (e) {
+      return sendOpError(res, e);
+    }
     return true;
   }
 

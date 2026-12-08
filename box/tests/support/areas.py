@@ -270,6 +270,7 @@ PATH_RULES = (
     ("container/scripts/swarmbox-open.py", "areas", ("herdr",)),
     ("container/scripts/swarmbox-preview.py", "areas", ("herdr",)),
     ("container/scripts/swarmbox-usage.py", "tests", ("test_usage.py",)),
+    ("container/scripts/swarmbox-podman.py", "tests", ("test_containers.py", "test_containers_web.py")),
     ("container/config/agent-notes.md", "tests", ("test_sysop_digest.py",)),
     ("container/scripts/mux/", "areas", ("herdr",)),
     ("container/scripts/dirs.sh", "tests", ("test_dirs.py",)),

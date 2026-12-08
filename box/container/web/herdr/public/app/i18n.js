@@ -97,8 +97,8 @@ export function errorText(d, fallback = '') {
   // The codes the server and the page send (tests/fast/test_ui_i18n.py checks each is a key):
   // i18n-keys: answer_failed approval_expired approve_failed automation_failed bad_action bad_arg bad_base bad_box_path bad_code bad_engine_backend
   // bad_engine_version bad_json bad_language bad_model_name bad_model_params bad_model_ref bad_model_search bad_origin bad_packages
-  // bad_prefs bad_search bad_title bad_usage_query base_missing base_not_checked_out box_status_failed branch_exists connect_failed
-  // connect_not_waiting detached_head dirty_base
+  // bad_prefs bad_prune bad_remove bad_search bad_title bad_usage_query base_missing base_not_checked_out box_status_failed branch_exists
+  // connect_failed connect_not_waiting containers_status_failed detached_head dirty_base
   // dirty_worktree empty_answer empty_goal empty_image engine_reset_failed engine_update_failed forbidden internal invalid_path
   // invalid_url job_busy job_cancelled job_lost job_not_cancellable merge_conflict missing_cwd missing_path model_add_failed
   // model_in_use model_search_failed model_unload_failed models_not_installed models_status_failed no_answer_keys no_commits

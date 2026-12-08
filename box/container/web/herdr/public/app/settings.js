@@ -24,6 +24,7 @@ import { followJob, runningJobs, startJob } from './jobs.js';
 import { followModelJob, loadModels, renderModelsSection } from './settings-models.js';
 import { PACKAGES_TARGET, followPackagesJob, loadPackages, renderPackagesSection } from './settings-packages.js';
 import { followBoxJob, loadBox, renderBoxGroup } from './settings-box.js';
+import { CONTAINERS_JOB, followContainersJob, loadContainers, renderContainersSection } from './settings-containers.js';
 import { startTour } from './tour.js';
 import { openDialog, closeDialog } from './dialog-focus.js';
 import {
@@ -40,6 +41,7 @@ export const SECTION_META = {
   voice: { title: t('settings.section_voice_title'), sub: t('settings.section_voice_sub') },
   stacks: { title: t('settings.section_stacks_title'), sub: t('settings.section_stacks_sub') },
   packages: { title: t('settings.section_packages_title'), sub: t('settings.section_packages_sub') },
+  containers: { title: t('settings.section_containers_title'), sub: t('settings.section_containers_sub') },
   system: { title: t('settings.section_system_title'), sub: t('settings.section_system_sub') },
 };
 
@@ -180,6 +182,7 @@ function sectionBusy(sec) {
   if (sec === 'voice') return state.installingAddons.has('voice');
   if (sec === 'stacks') return Boolean(state.stacksBusy || state.stacksProjectBusy);
   if (sec === 'packages') return Boolean(state.packagesBusy || state.packagesSearching);
+  if (sec === 'containers') return Boolean(state.containersBusy);
   if (sec === 'system') return Boolean(state.boxBusy);
   if (sec === 'agents') {
     const addons = state.boxConfig && Array.isArray(state.boxConfig.addons) ? state.boxConfig.addons : [];
@@ -1287,6 +1290,7 @@ async function resumeJobs() {
     else if (job.key === 'stacks' && job.target === PACKAGES_TARGET) followPackagesJob(job);
     else if (job.key === 'stacks' && !state.stacksBusy && !state.stacksProjectBusy) followStackJob(job);
     else if (job.key === 'models') followModelJob(job);
+    else if (job.key === CONTAINERS_JOB) followContainersJob(job);
     else if (job.key === 'box' && !state.boxBusy) followBoxJob(job);
   }
 }
@@ -1882,6 +1886,7 @@ function renderSectionInto() {
   else if (state.settingsSection === 'voice') dom.settingsBodyEl.appendChild(renderVoiceSection());
   else if (state.settingsSection === 'stacks') dom.settingsBodyEl.appendChild(renderStacksSection());
   else if (state.settingsSection === 'packages') dom.settingsBodyEl.appendChild(renderPackagesSection());
+  else if (state.settingsSection === 'containers') dom.settingsBodyEl.appendChild(renderContainersSection());
   else if (state.settingsSection === 'models') dom.settingsBodyEl.appendChild(renderModelsSection());
   else dom.settingsBodyEl.appendChild(renderSystemSection());
 }
@@ -1901,6 +1906,7 @@ export function openSettings(section = null) {
   loadBoxConfig(true);
   if (state.settingsSection === 'stacks') loadStacks();
   if (state.settingsSection === 'packages') loadPackages();
+  if (state.settingsSection === 'containers') loadContainers();
   if (state.settingsSection === 'models') loadModels();
   if (state.settingsSection === 'system') loadBox(true);
   resumeJobs();
@@ -1991,9 +1997,10 @@ export function initSettings() {
       renderSettingsBody();
       if (state.settingsSection === 'stacks') loadStacks();
       if (state.settingsSection === 'packages') loadPackages();
+      if (state.settingsSection === 'containers') loadContainers();
       if (state.settingsSection === 'models') loadModels();
       if (state.settingsSection === 'system') loadBox(true);
-      if (!['appearance', 'stacks', 'packages'].includes(state.settingsSection) && !state.boxConfig) loadBoxConfig(true);
+      if (!['appearance', 'stacks', 'packages', 'containers'].includes(state.settingsSection) && !state.boxConfig) loadBoxConfig(true);
     });
   }
   if (dom.btnHostCopy) {
