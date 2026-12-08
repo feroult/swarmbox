@@ -1,1 +1,0 @@
-- Changed: the box's Podman API service (what `podman -c swarmbox` on the host talks to) now starts at the first connection and stops after two idle minutes, instead of holding about 55 MB of memory all the time; nested containers keep running. Settings > Containers > Podman API (or `swarmbox-podman api always`) keeps it always on, applied at once.

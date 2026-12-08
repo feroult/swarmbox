@@ -1,1 +1,0 @@
-- Added: Settings > Containers in the Web Studio shows the space the nested Podman takes (images, containers, volumes) and frees it: stopped containers, unnamed or unused images, unused volumes, or one item at a time; never what runs or is in use. The same from a terminal with the new `swarmbox-podman` command.

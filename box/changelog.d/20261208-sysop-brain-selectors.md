@@ -1,1 +1,0 @@
-- Changed: Settings > Sysop lists, as the Operator Brain, every installed agent that can be the Sysop's brain (Claude Code, Antigravity), with "auto" saying which one it picks, and the Operator Model offers the models of the chosen brain (its addon declares them). With no default agent, "auto" now takes the first agent of `WITH` that can be a brain.

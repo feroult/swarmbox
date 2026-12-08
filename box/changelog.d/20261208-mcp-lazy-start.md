@@ -1,1 +1,0 @@
-- Changed: the Chrome DevTools MCP server now starts the first time an agent drives the browser, instead of with every agent session; each session that never opens the browser saves about 110 MB of memory. Set `"lazy": false` in `~/.config/swarmbox/mcp/chrome-devtools/config.json` to start it with the session again.
