@@ -1,1 +1,0 @@
-- Fixed: after the sysop restarted, a schedule could run twice within seconds (its run waiting in the queue was run again, and the start grace pushed its next run against the one after). Now a schedule's waiting run is recorded as lost and replaced by one late run, and a late run puts the schedule's next run a full period later.

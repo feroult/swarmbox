@@ -1,3 +1,0 @@
-- Fixed: a schedule or trigger the Sysop could not create now says why in the Studio's language, in the step and in Events ("Schedules run at most once a minute" / "Agendamentos rodam no máximo uma vez por minuto"), instead of the English check ("every must be at least 60 seconds").
-- Fixed: a notification from the Sysop in Events shows code and bold text as such, without raw backticks or asterisks, and no longer says "warning" under it: the icon's color marks a warning, and only an urgent one says so.
-- Changed: the Sysop names schedules and triggers by their name, never by an id like "a1", and states their runs, limits and times only from what it read in that goal ("5 runs of 8 (3 left)").

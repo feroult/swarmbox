@@ -1,1 +1,0 @@
-- Added: the sysop's schedules and triggers have a short name (given by the sysop, or the first words of the prompt), shown in the automations list instead of only "a3". A timer run now carries its automation, name, run number, cadence and expiry as data for the Web Studio, and the sysop no longer remembers its own timer runs as things the user said.

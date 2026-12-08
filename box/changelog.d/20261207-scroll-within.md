@@ -1,1 +1,0 @@
-- Fixed: moving through the tab list, the command palette or the New agent list with the arrow keys now scrolls only that list, never the page around it. Before, it could scroll the whole Web Studio on a phone and leave a black band under the Sessions sheet until a reload.

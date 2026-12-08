@@ -1,1 +1,0 @@
-- Added: a schedule or trigger run of the sysop that finds nothing new now ends quiet, with one short line instead of a full reply, and each automation keeps the outcome of its last 50 runs; `swarmbox-sysop automations` and the sysop's own list of its automations show the last one.

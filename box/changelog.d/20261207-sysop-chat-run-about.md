@@ -1,1 +1,0 @@
-- Changed: opening a schedule's or a trigger's line in the Sysop chat shows what it does, in the box language (or your own words that created it), with its runs and steps; the Sysop's own instructions for each run wait behind a closed "Instructions" link, as in Now. The line's tooltip reads "Show this run".

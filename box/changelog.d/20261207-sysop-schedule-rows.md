@@ -1,3 +1,0 @@
-- Changed: in the sysop chat, each schedule has one row since your last message. The run that goes is that row's state ("Quiet loop · run 33 · Thinking… 4s"), never a second row, and its quiet runs read as a range ("runs 19–32 · 01:08 – 01:21 · no change") that stays on one line, with numbers that do not shift. The row opens to its last 10 runs and "Show all N", and on a phone it is a 40 px target.
-- Changed: a schedule run with news takes two rows, its line and its words; its steps and "Done 6s" are behind the line.
-- Fixed: scrolled up in the sysop chat, what you read no longer jumps when runs fold or older turns leave the window.

@@ -1,2 +1,0 @@
-- Changed: in the app's sysop conversation, a turn says how it ended: "Queued · after the current run", "Stopped", or "Failed" with why in your language ("Failed · the sysop restarted") instead of the box's English error; a tap on a failed goal of yours opens a sheet with the reason and Send again.
-- Fixed: in the app's sysop conversation, unfolded quiet runs stay open when new runs arrive, unfold in place under the line you tapped, and read as runs rather than as the sysop's steps, with no gap between run lines.
