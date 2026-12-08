@@ -1,1 +1,0 @@
-- Fixed: with the voice addon installed, the Web Studio of 0.4.2 did not start (its server exited at once with `env: invalid option -- 'p'`, and a rebuild through the warden was rolled back): the voice front now adds the server's port and interface at the end of its command, after the launcher that sets the memory flags.
