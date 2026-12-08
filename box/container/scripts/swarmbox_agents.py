@@ -117,9 +117,9 @@ PLACEHOLDERS = {"NAMER": ("prompt", "system_prompt", "model"),
 # {context_file} in CONTEXT_ARGS: the repository digest of the commit the agent starts on ($SB_STATE_DIR/sysop/digests/<commit>.md, written by the
 # sysop's autocontext, digest.py); {context_dir}: a folder holding it as AGENTS.md (digests/dirs/<commit>); {context_toml}: its text as a TOML
 # basic string. The words are passed only when that file exists
-HOOKS = {"screen": "screen.py", "history": "history.py", "usage": "usage.py", "shell": "shell.sh", "mcp": "mcp.sh", "statusline": "statusline.sh",
+HOOKS = {"screen": "screen.py", "history": "history.py", "usage": "usage.py", "brain": "brain.py", "shell": "shell.sh", "mcp": "mcp.sh", "statusline": "statusline.sh",
          "terminal": "terminal.mjs", "icon": "icon.svg", "settings": "settings.json", "trust": "trust.sh"}
-HOOK_FUNCS = {"screen.py": ("state",), "history.py": ("messages",), "usage.py": ("sources", "records")}
+HOOK_FUNCS = {"screen.py": ("state",), "history.py": ("messages",), "usage.py": ("sources", "records"), "brain.py": ("adapter",)}
 
 
 # ---- reading ----------------------------------------------------------------------------------------------------------------------
