@@ -82,16 +82,17 @@ export function createSyncOutputCoalescer(onEmit, opts = {}) {
         onEmit(buf);
         return;
       }
-      // Opened a synchronized frame that does not close in this chunk: buffer until \x1b[?2026l
+      // Opened a synchronized frame that does not close in this chunk: copy before buffering so
+      // deferred chunks never pin a larger stdout slab until \x1b[?2026l arrives.
       inSync = true;
-      chunks = [buf];
+      chunks = [Buffer.from(buf)];
       totalBytes = buf.length;
       timer = setTimeout(flush, maxMs);
       if (timer.unref) timer.unref();
       return;
     }
 
-    chunks.push(buf);
+    chunks.push(Buffer.from(buf));
     totalBytes += buf.length;
     const closed = lastEnd !== -1 && lastEnd > lastBegin;
     if (closed || totalBytes >= maxBytes) {
@@ -867,7 +868,7 @@ export function createPtyBridge({ hc, eventClients, writeActiveTab, sizeLog = ()
             resizeQuietTimer = setTimeout(flushResize, quietMs);
             return;
           }
-          syncCoalescer.push(Buffer.from(buf));
+          syncCoalescer.push(buf);
         },
         onClose: (info) => {
           if (closed) return;

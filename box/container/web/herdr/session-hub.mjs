@@ -1,6 +1,7 @@
 // Resident event hub & session keeper: auto-pinning agent sessions, bus tab events,
 // snapshot broadcasting, sysop/theme polling, and live goal event streaming (/ws/events).
 
+import { createHash } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import {
@@ -24,6 +25,7 @@ import {
   readSummaries,
   readSysopSnapshot,
   readWorktreePrefs,
+  releaseSysopLiveTail,
   syncPinsFromTerminals,
   sysopLiveTail,
   terminalCwd,
@@ -264,7 +266,7 @@ export function createSessionHub({ hc, eventClients = new Set(), worktreeHub, pt
   }
 
   function snapshotHash(snap) {
-    return JSON.stringify({
+    const payload = JSON.stringify({
       sysop: snap.sysop,
       theme: snap.theme,
       active: snap.active,
@@ -280,12 +282,13 @@ export function createSessionHub({ hc, eventClients = new Set(), worktreeHub, pt
         ? { dialogs: snap.sentinel.dialogs || {}, stalled: snap.sentinel.stalled || {} }
         : { dialogs: {}, stalled: {} },
     });
+    return createHash('sha256').update(payload).digest('hex');
   }
 
   // all of a snapshot the pages and the journal read (its type and the event that brought it aside): equal means nothing to send
   function sentHash(snap) {
     const { type: _type, event: _event, ...rest } = snap;
-    return JSON.stringify(rest);
+    return createHash('sha256').update(JSON.stringify(rest)).digest('hex');
   }
 
   function sendSnapshot(snap) {
@@ -407,14 +410,40 @@ export function createSessionHub({ hc, eventClients = new Set(), worktreeHub, pt
     ws.send(JSON.stringify(msg));
   }
 
+  function unwatchLive() {
+    if (liveWatcher) { try { liveWatcher.close(); } catch (_) {} liveWatcher = null; }
+    liveWatchGid = '';
+  }
+
   function pumpLive(force = false) {
-    if (eventClients.size === 0 && !force) return;
+    if (eventClients.size === 0 && !force) {
+      // No clients connected: still release an idle tail/watcher once its goal finishes.
+      if (liveWatchGid) {
+        let tail = null;
+        try { tail = sysopLiveTail(); } catch (_) { tail = null; }
+        if (!tail || tail.idle) {
+          unwatchLive();
+          releaseSysopLiveTail();
+        }
+      }
+      return;
+    }
     let tail = null;
     try { tail = sysopLiveTail(); } catch (_) { tail = null; }
-    if (!tail) return;
+    if (!tail) {
+      unwatchLive();
+      return;
+    }
     if (tail.gid !== liveWatchGid) watchLive(tail);
     const fresh = tail.poll();
-    if (!fresh.length) return;
+    if (!fresh.length) {
+      // Sysop is idle and the trailing poll returned no new events: release tail & watcher.
+      if (tail.idle) {
+        unwatchLive();
+        releaseSysopLiveTail();
+      }
+      return;
+    }
     const msg = { type: 'sysop_events', gid: tail.gid, events: fresh };
     for (const ws of eventClients) sendLive(ws, msg);
     if (fresh.some((e) => SNAP_TYPES.has(e.type)) && !liveSnapTimer) {
@@ -488,6 +517,8 @@ export function createSessionHub({ hc, eventClients = new Set(), worktreeHub, pt
       }
     });
     ws.on('close', () => {
+      if (ws._liveRetry) { clearInterval(ws._liveRetry); ws._liveRetry = null; }
+      ws._livePending = null;
       eventClients.delete(ws);
       if (options.onStudioDisconnect) {
         try { options.onStudioDisconnect(ws); } catch (_) {}
@@ -500,8 +531,10 @@ export function createSessionHub({ hc, eventClients = new Set(), worktreeHub, pt
     clearInterval(liveTimer);
     if (burstTimer) { clearTimeout(burstTimer); burstTimer = null; }
     if (liveSnapTimer) { clearTimeout(liveSnapTimer); liveSnapTimer = null; }
-    if (liveWatcher) { try { liveWatcher.close(); } catch (_) {} liveWatcher = null; }
+    unwatchLive();
     for (const ws of eventClients) {
+      if (ws._liveRetry) { clearInterval(ws._liveRetry); ws._liveRetry = null; }
+      ws._livePending = null;
       if (options.onStudioDisconnect) {
         try { options.onStudioDisconnect(ws); } catch (_) {}
       }
