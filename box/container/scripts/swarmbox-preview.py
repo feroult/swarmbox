@@ -10,6 +10,8 @@
 The server listens on 127.0.0.1:<port> inside the box (0.0.0.0 works too); no --ports, no host port. The Web Studio answers
 <port>.localhost:<web port> (at home) and <port>.<domain> (through the tunnel) by proxying to it, for a registered port only,
 and <name>.localhost / <name>.<domain> for a port given a --name. The registry is $XDG_STATE_HOME/swarmbox/previews.json.
+With a flat Studio host (mybox.example.com: previews-host.json "flat", or SWARMBOX_PREVIEWS_FLAT from the host setting
+previews.flat), the public addresses are <port>-mybox.example.com and <name>-mybox.example.com, one wildcard level.
 
 Test-only variables: SWARMBOX_TEST_WEB_PORT (the web port printed in the local address, else SWARMBOX_WEB_PORT, else 7681).
 """
@@ -62,13 +64,39 @@ def host_domains():
 
 
 def host_studio():
-    """The Studio's own hosts (previews-host.json "studio"), which no preview name may take."""
+    """The Studio's own hosts (previews-host.json "studio", and the flat ones), which no preview name may take."""
     try:
         with open(os.path.join(state_dir(), "previews-host.json")) as f:
             data = json.load(f)
     except (OSError, ValueError):
-        return []
-    return [h.lower() for h in (data.get("studio") or []) if isinstance(h, str)] if isinstance(data, dict) else []
+        data = {}
+    hosts = [h.lower() for h in (data.get("studio") or []) if isinstance(h, str)] if isinstance(data, dict) else []
+    return hosts + [h for h in flat_hosts() if h not in hosts]
+
+
+# A flat Studio host (FLAT_HOST_RE and flatHosts in preview-proxy.mjs): two labels or more, lowercase.
+FLAT_HOST_RE = re.compile(r"^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)+$")
+
+
+def flat_hosts():
+    """The flat Studio hosts: SWARMBOX_PREVIEWS_FLAT (the host setting previews.flat, a comma list), then previews-host.json
+    "flat". A preview of the Studio mybox.example.com is then <port>-mybox.example.com and <name>-mybox.example.com."""
+    raw = os.environ.get("SWARMBOX_PREVIEWS_FLAT", "").split(",")
+    try:
+        with open(os.path.join(state_dir(), "previews-host.json")) as f:
+            data = json.load(f)
+        if isinstance(data, dict) and isinstance(data.get("flat"), list):
+            raw += data["flat"]
+    except (OSError, ValueError):
+        pass
+    out = []
+    for h in raw:
+        if not isinstance(h, str):
+            continue
+        h = h.strip().lower().rstrip(".")
+        if FLAT_HOST_RE.match(h) and not re.match(r"^[\d.]+$", h) and h not in out:
+            out.append(h)
+    return out
 
 
 def name_refused(name, port, data):
@@ -78,6 +106,12 @@ def name_refused(name, port, data):
     box = os.environ.get("SWARMBOX_NAME", "").lower()
     if name in RESERVED_NAMES or name == box or any(h.split(".")[0] == name for h in host_studio()):
         return "--name %s: it is a name of the box or of its Studio; pick another" % name
+    for h in flat_hosts():
+        label = h.split(".")[0]
+        if name.endswith("-" + label):
+            return "--name %s: it ends like the flat previews of %s (-%s); pick another" % (name, h, label)
+        if len(name) + 1 + len(label) > 63:
+            return "--name %s: %s-%s is longer than one part of an address (63); pick a shorter one" % (name, name, label)
     for key, entry in data["ports"].items():
         if key != str(port) and entry.get("name") == name:
             return "--name %s: port %s has it; stop sharing it first: swarmbox-preview rm %s" % (name, key, key)
@@ -216,7 +250,8 @@ def addresses(port, data):
     """[(kind, url)]: the public ones first (they work everywhere), then the ones at home; by name before by number."""
     name = address_name(data["ports"].get(str(port)) or {})
     labels = ([name] if name else []) + [str(port)]
-    out = [("public", "https://%s.%s/" % (label, d)) for d in all_domains(data) for label in labels]
+    out = [("public", "https://%s-%s/" % (label, h)) for h in flat_hosts() for label in labels]
+    out += [("public", "https://%s.%s/" % (label, d)) for d in all_domains(data) for label in labels]
     out += [("local", "http://%s.localhost:%d/" % (label, web_port())) for label in labels]
     return out
 
@@ -251,7 +286,7 @@ def cmd_add(args):
     print("Port %d shared%s:" % (port, label))
     for kind, url in addresses(port, snapshot):
         print("  %-7s %s" % (kind, url))
-    if not all_domains(snapshot):
+    if not all_domains(snapshot) and not flat_hosts():
         print("  (no public domain yet: `swarmbox remote setup` on the host offers the previews and tells the box)")
     if not listening(port):
         print("swarmbox-preview: nothing listens on 127.0.0.1:%d yet; the address answers once the server is up" % port, file=sys.stderr)
