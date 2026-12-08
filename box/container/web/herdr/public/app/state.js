@@ -210,6 +210,8 @@ export const state = {
   containersProgress: '', // the last line it wrote
   containersMessage: null, // { tone, text } of the last one
   containersShowAll: new Set(), // the lists (containers, images, volumes) shown whole
+  containersApiSaving: false, // a change of the API service's mode is on its way
+  containersApiMessage: null, // { tone, text } of the last change
   models: null,          // GET /api/models: Settings > Local models
   modelsError: '',
   modelsBusy: '',        // the model a download or a delete runs on

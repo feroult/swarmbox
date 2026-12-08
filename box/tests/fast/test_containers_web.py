@@ -59,11 +59,16 @@ try {
     const r = await api('GET', '/api/containers');
     assert.equal(r.status, 200, JSON.stringify(r.data));
     assert.deepEqual(r.data.prune, { stopped: 2, dangling: 0, unused: 1, volumes: 0 });
+    assert.deepEqual(r.data.api, { mode: 'on-demand', running: false, supervised: true }, 'the mode of the API service comes with the status');
+    let a = await api('POST', '/api/containers/api', { mode: 'always' });
+    assert.deepEqual([a.status, a.data.api.mode], [200, 'always']);
+    a = await api('POST', '/api/containers/api', { mode: 'sometimes' });
+    assert.deepEqual([a.status, a.data.error], [400, 'bad_api_mode']);
     let job = await done(await api('POST', '/api/containers/prune', { what: 'all' }));
     assert.deepEqual([job.state, job.key, job.target, job.message], ['ok', 'containers', 'all', 'freed 1.2 GB']);
     job = await done(await api('POST', '/api/containers/remove', { kind: 'container', names: ['mongo'] }));
     assert.deepEqual([job.state, job.error, job.message], ['failed', 'containers_remove_failed', 'container mongo: mongo is running: stop it first']);
-    assert.deepEqual(calls(), ['status --json', 'prune all', 'rm container mongo']);
+    assert.deepEqual(calls(), ['status --json', 'api --json', 'api always', 'api --json', 'prune all', 'rm container mongo']);
   }
   console.log('CONTAINERS_WEB_OK');
 } catch (e) {
@@ -78,6 +83,8 @@ try {
 FAKE = """#!/bin/sh
 echo "$*" >> "$FAKE_LOG"
 if [ "$1" = status ]; then echo '{"available": true, "prune": {"stopped": 2, "dangling": 0, "unused": 1, "volumes": 0}}'; exit 0; fi
+if [ "$1" = api ] && [ "$2" = --json ]; then cat "$FAKE_LOG.mode" 2>/dev/null || echo '{"mode": "on-demand", "running": false, "supervised": true}'; exit 0; fi
+if [ "$1" = api ]; then echo "{\\"mode\\": \\"$2\\", \\"running\\": true, \\"supervised\\": true}" > "$FAKE_LOG.mode"; exit 0; fi
 if [ "$1" = prune ]; then echo "swarmbox-podman: removing" >&2; echo "swarmbox-podman: freed 1.2 GB" >&2; exit 0; fi
 echo "swarmbox-podman: container mongo: mongo is running: stop it first" >&2
 exit 1

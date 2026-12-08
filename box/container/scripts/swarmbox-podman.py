@@ -4,6 +4,8 @@
   swarmbox-podman status [--json]            the space it takes, its images, containers and volumes
   swarmbox-podman prune WHAT                 free space: stopped, dangling, unused, volumes or all
   swarmbox-podman rm KIND NAME...            remove an image, a container or a volume (KIND: image, container, volume)
+  swarmbox-podman api [--json]               how the API service (podman -c <box> from the host) runs, and whether it runs now
+  swarmbox-podman api on-demand|always       choose it; it applies at once (the containers keep running)
 
 prune stopped    removes the containers that do not run (their own files go with them) and the pods that have none running
 prune dangling   removes the images without a name (what a rebuild left)
@@ -11,17 +13,22 @@ prune unused     removes every image no container uses, named or not
 prune volumes    removes the volumes no container uses: their data goes with them
 prune all        stopped, then unused (never the volumes)
 
+api on-demand    the default: the service starts at the first connection and ends after 2 minutes without one (~55 MB less)
+api always       the service runs all the time (a client that cannot bear the second the first connection takes)
+
 Nothing that runs or is in use is ever removed: prune takes only what Podman itself calls unused, and rm never forces (it refuses a
 container that runs, and Podman refuses an image or a volume a container uses). The storage is the volume <box>-containers, kept by
 `swarmbox reset`.
 Exit codes: 0 done, 1 failed, 2 usage, 3 not available here (no podman).
 
-Standard library only. Test-only variable: SWARMBOX_PODMAN_PROGRAM (the podman program to run, default podman).
+Standard library only. Test-only variables: SWARMBOX_PODMAN_PROGRAM (the podman program to run, default podman), SWARMBOX_TEST_RUN_DIR
+(the run folder, where the supervisor of the API service leaves its pid), SWARMBOX_TEST_PROC (the /proc to read).
 """
 import json
 import re
 import os
 import shutil
+import signal
 import subprocess
 import sys
 
@@ -247,7 +254,87 @@ def cmd_rm(args):
     return 1 if failed else 0
 
 
-COMMANDS = {"status": cmd_status, "prune": cmd_prune, "rm": cmd_rm}
+# ---- the API service (entrypoint step 8, podman_api): its mode in <config>/podman.json, applied by its supervisor on USR1
+API_MODES = ("on-demand", "always")
+
+
+def config_file():
+    base = os.environ.get("XDG_CONFIG_HOME") or ""
+    if not base.startswith("/"):
+        base = os.path.join(os.path.expanduser("~"), ".config")
+    return os.path.join(base, "swarmbox", "podman.json")
+
+
+def api_mode():
+    try:
+        with open(config_file()) as f:
+            mode = json.load(f).get("api")
+    except (OSError, ValueError, AttributeError):
+        mode = None
+    return mode if mode in API_MODES else "on-demand"
+
+
+def api_running():
+    """True when a `podman system service` runs in this box"""
+    proc = os.environ.get("SWARMBOX_TEST_PROC", "/proc")
+    try:
+        names = os.listdir(proc)
+    except OSError:
+        return False
+    for n in names:
+        if n.isdigit():
+            try:
+                with open(os.path.join(proc, n, "cmdline"), "rb") as f:
+                    args = f.read().split(b"\0")
+            except OSError:
+                continue
+            if args[:3] == [b"podman", b"system", b"service"]:
+                return True
+    return False
+
+
+def supervisor_pid():
+    run = os.environ.get("SWARMBOX_TEST_RUN_DIR") or os.environ.get("SB_RUN_DIR") or "/tmp/swarmbox"
+    try:
+        with open(os.path.join(run, "podman-supervisor.pid")) as f:
+            return int(f.read().strip())
+    except (OSError, ValueError):
+        return None
+
+
+def cmd_api(args):
+    if args in ([], ["--json"]):
+        st = {"mode": api_mode(), "running": api_running(), "supervised": supervisor_pid() is not None}
+        if args:
+            print(json.dumps(st))
+        else:
+            print("%s, %s now" % (st["mode"], "running" if st["running"] else "not running"))
+        return 0
+    if len(args) != 1 or args[0] not in API_MODES:
+        raise Fail("api takes on-demand or always", 2)
+    path = config_file()
+    try:
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        tmp = path + ".tmp"
+        with open(tmp, "w") as f:
+            json.dump({"api": args[0]}, f)
+            f.write("\n")
+        os.replace(tmp, path)
+    except OSError as e:
+        raise Fail("cannot write %s: %s" % (path, e.strerror))
+    pid = supervisor_pid()
+    if pid is None:
+        say("swarmbox-podman: API service: %s (from the next start of the box)" % args[0])
+        return 0
+    try:
+        os.kill(pid, signal.SIGUSR1)
+    except OSError as e:
+        raise Fail("saved, but the service could not be restarted (%s): it applies at the next start of the box" % e.strerror)
+    say("swarmbox-podman: API service: %s" % args[0])
+    return 0
+
+
+COMMANDS = {"status": cmd_status, "prune": cmd_prune, "rm": cmd_rm, "api": cmd_api}
 HELP = __doc__.split("\n\n")[1]
 HELP_WORDS = ("-h", "--help")
 

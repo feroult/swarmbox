@@ -72,6 +72,13 @@ health_remove() {
     return 0
 }
 
+health_remove_prefix() {
+    [ -f "$SB_HEALTH_FILE" ] || return 0
+    awk -v p="$1" 'index($0, p) != 1' "$SB_HEALTH_FILE" > "$SB_HEALTH_FILE.tmp.$$" 2>/dev/null
+    mv -f "$SB_HEALTH_FILE.tmp.$$" "$SB_HEALTH_FILE" 2>/dev/null
+    return 0
+}
+
 # W: one health line, one log line, counted for the readiness marker.
 warn() {
     WARNINGS=$((WARNINGS + 1))
@@ -147,7 +154,7 @@ stop_children() {
         stop_pid "$SVC"
     fi
     SUP=""; BUSSUP=""; INST=""; JANITOR=""; SVC=""
-    rm -f "${SB_RUN_DIR:-/nonexistent}/web-supervisor.pid" "${SB_RUN_DIR:-/nonexistent}/bus-supervisor.pid" 2>/dev/null
+    rm -f "${SB_RUN_DIR:-/nonexistent}/web-supervisor.pid" "${SB_RUN_DIR:-/nonexistent}/bus-supervisor.pid" "${SB_RUN_DIR:-/nonexistent}/podman-supervisor.pid" 2>/dev/null
     return 0
 }
 
@@ -369,6 +376,25 @@ wait_for_service() {
     [ -S "$SB_PODMAN_SOCK" ]
 }
 
+# podman_api: the nested Podman API service on $SB_PODMAN_SOCK, in the mode of <config>/podman.json (Settings > Containers,
+# `swarmbox-podman api`). The service is only for `podman -c <box>` from the host, and idle it holds ~55 MB, so by default ("on-demand")
+# swarmbox-sockact listens on the socket and starts it at the first connection; it ends itself after SWARMBOX_PODMAN_IDLE seconds (120)
+# without a request (the containers live on: they are conmon's) and the next connection starts it again. "always" (or no swarmbox-sockact,
+# or SWARMBOX_PODMAN_IDLE=0) runs it for ever. Runs as the supervised child of step 8: it ends in an exec.
+podman_api() {
+    local idle=${SWARMBOX_PODMAN_IDLE:-120}
+    if grep -Eq '"api"[[:space:]]*:[[:space:]]*"always"' "$SB_CONFIG_DIR/podman.json" 2>/dev/null; then
+        idle=0
+    fi
+    rm -f "$SB_PODMAN_SOCK"
+    if [ "$idle" != 0 ] && have swarmbox-sockact; then
+        log "step 8: the nested Podman service starts on demand on $SB_PODMAN_SOCK (ends after ${idle}s idle)" > /dev/null
+        exec swarmbox-sockact "$SB_PODMAN_SOCK" env -u CONTAINER_HOST podman system service --time="$idle"
+    fi
+    log "step 8: starting the nested Podman service on $SB_PODMAN_SOCK (always on)" > /dev/null
+    exec env -u CONTAINER_HOST podman system service --time=0 "unix://$SB_PODMAN_SOCK"
+}
+
 serve() {
     # shellcheck source=/dev/null
     . "$SB_LIB/dirs.sh" || { echo "swarmbox serve: cannot read $SB_LIB/dirs.sh" >&2; exit 1; }
@@ -565,25 +591,21 @@ GPUEOF
             log "step 8: the state folder cannot hold a unix socket (a shared drive of the host): the nested Podman service uses $SB_PODMAN_SOCK"
             rm -f "$SB_STATE_DIR/podman.sock" 2>/dev/null || true   # a socket left there by an older run; best effort, nothing uses it
         fi
-        rm -f "$SB_PODMAN_SOCK"
-        # The service is only for `podman -c <box>` from the host, and idle it holds ~55 MB: swarmbox-sockact listens on the socket and
-        # starts it at the first connection; it ends itself after PODMAN_IDLE seconds without a request (the containers live on, they are
-        # conmon's) and the next connection starts it again. Without swarmbox-sockact, or with PODMAN_IDLE=0, it runs for ever as before.
-        local idle=${SWARMBOX_PODMAN_IDLE:-120}
-        if [ "$idle" != 0 ] && have swarmbox-sockact; then
-            log "step 8: the nested Podman service starts on demand on $SB_PODMAN_SOCK (ends after ${idle}s idle)"
-            swarmbox-sockact "$SB_PODMAN_SOCK" env -u CONTAINER_HOST podman system service --time="$idle" \
-                >> "$SB_STATE_DIR/podman-service.log" 2>&1 < /dev/null &
-        else
-            log "step 8: starting the nested Podman service on $SB_PODMAN_SOCK"
-            env -u CONTAINER_HOST podman system service --time=0 "unix://$SB_PODMAN_SOCK" \
-                >> "$SB_STATE_DIR/podman-service.log" 2>&1 < /dev/null &
-        fi
+        # Supervised (podman_api, at each start, reads the mode the user chose); `swarmbox-podman api on-demand|always` sends USR1 to the
+        # supervisor, which starts it again in the new mode at once.
+        SUP_PIDFILE="$SB_RUN_DIR/podman-supervisor.pid" supervise_one podman "the nested Podman service keeps crashing; see podman-service.log" \
+            "$SB_STATE_DIR/podman-service.log" "swarmbox-podman api" "" podman_api &
         SVC=$!
+        local failed=""
         if ! wait_for_service "${SWARMBOX_TEST_SERVICE_WAIT:-10}"; then
-            warn "nested Podman service did not start (no socket at $SB_PODMAN_SOCK); see podman-service.log"
+            failed="nested Podman service did not start (no socket at $SB_PODMAN_SOCK); see podman-service.log"
         elif ! timeout 5 podman --url "unix://$SB_PODMAN_SOCK" version > /dev/null 2>&1; then
-            warn "nested Podman service did not answer on $SB_PODMAN_SOCK; see podman-service.log"
+            failed="nested Podman service did not answer on $SB_PODMAN_SOCK; see podman-service.log"
+        fi
+        if [ -n "$failed" ]; then
+            warn "$failed"
+            # one line for one failed step: the supervisor's crash-loop line of these first seconds says the same (a later one stays)
+            health_remove_prefix "the nested Podman service keeps crashing"
         fi
     fi
 

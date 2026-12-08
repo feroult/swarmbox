@@ -18,6 +18,8 @@ podman run -d --name mongo --network dev -p 27017:27017 mongo:7   # inside Swarm
   Linux and WSL2 only: unix sockets do not cross the macOS VM, so no connection is registered on a Mac [unverified: not run on macOS].
   The service starts on demand: `swarmbox-sockact` holds the socket, the first connection starts `podman system service`, and it ends
   after 120 s without a request (the containers keep running; they belong to conmon), so it holds no memory while nobody uses it.
+  To keep it always on (a program that cannot bear the second the first connection takes), choose **Always on** in Settings > Containers >
+  Podman API, or run `swarmbox-podman api always` in the box (`swarmbox-podman api on-demand` goes back); it applies at once.
   The socket is `<workspace>/.local/state/swarmbox/podman.sock`. When the workspace is on a shared file system (virtiofs, 9p, nfs, smb), serve puts the socket on the box's own disk (`/tmp/swarmbox-podman-<uid>.sock`) instead: a socket left behind on such a share cannot be removed or re-bound, and no host can use it through the share. A unix socket path holds at most 107 characters; when the workspace
   path makes it longer than 100, the helper connects through a short symlink in `~/.local/state/swarmbox/` instead, and a path that is
   still too long makes `swarmbox up` stop with exit 4.
