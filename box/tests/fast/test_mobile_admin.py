@@ -285,7 +285,7 @@ try {
   let meta = answer(await req('GET', '/m/v1/meta'), 200, 'meta');
   assert.deepEqual(meta.sysop, {
     autonomy: 'full-auto', brain: 'custom', model: 'auto', countdown: 2.5, autoname: false, autocontext: true, summaries: 'auto',
-    brains: ['auto', 'claude', 'custom'], models: ['auto', 'sonnet'],
+    brains: ['auto', 'claude', 'custom'], models: ['auto', 'sonnet', 'haiku', 'opus'],
   }, 'the Studio\'s settings (a command template reads as custom)');
 
   for (const body of [{}, { brain: 'custom' }, { brain: 'codex' }, { model: 'gpt-9' }, { countdown: 31 }, { countdown: 1.5 },
@@ -305,7 +305,7 @@ try {
   meta = answer(await req('GET', '/m/v1/meta'), 200, 'meta');
   assert.deepEqual(meta.sysop, {
     autonomy: 'confirm-all', brain: 'claude', model: 'sonnet', countdown: 0, autoname: true, autocontext: false, summaries: 'off',
-    brains: ['auto', 'claude'], models: ['auto', 'sonnet'],
+    brains: ['auto', 'claude'], models: ['auto', 'sonnet', 'haiku', 'opus'],
   });
   assert.ok(!meta.capabilities.includes('summaries'), 'summaries off');
   assert.equal(audited('mobile.sysop.config').length, 2);
