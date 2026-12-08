@@ -152,15 +152,6 @@ def _cut(s):
     return s if len(s) <= MAX_TEXT else s[:MAX_TEXT]
 
 
-def _fn(name):
-    """the sysop's own name of a tool the CLI prefixes (mcp__sysop__run -> run); None for a tool that is not the sysop's"""
-    m = re.match(r"^mcp__sysop__([A-Za-z_][A-Za-z0-9_]*)$", str(name or ""))
-    return m.group(1) if m else None
-
-
-NO_SUCH_TOOL = re.compile(r"No such tool available", re.I)     # Claude Code's tool_result for a tool it does not have
-
-
 class Adapter:
     """Base of the adapters: feed(line) -> [(type, fields)]; what the run needs at the end (session, result, the reply, the text to look for a
     login failure in)."""
@@ -194,169 +185,12 @@ class TextAdapter(Adapter):
         return [("text.delta", {"block": "out", "text": line + "\n"})]
 
 
-class ClaudeStreamAdapter(Adapter):
-    """Claude Code's `--output-format stream-json --include-partial-messages --verbose`. Partial messages give the deltas; the complete
-    `assistant` messages fill in what a stream without them (or a fake) did not show; the `result` event gives usage and denials."""
-    LIVE = {"say": ("say.delta", "text"), "done": ("reply.delta", "summary")}
-
-    def __init__(self):
-        Adapter.__init__(self)
-        self.msg = 0
-        self.blocks = {}         # index -> {kind, id, fn, buf, sent}
-        self.seen = set()        # tool-use ids and text blocks already shown through partial messages
-        self.last_text = ""
-        self.others = {}         # tool-use id -> name, of the calls to a tool that is not the sysop's (a bare `schedule`)
-        self.refused = []        # the names of those the CLI refused as unknown ("No such tool available"), in order
-
-    def _block_id(self, idx):
-        return "m%d.%d" % (self.msg, idx)
-
-    def feed(self, line):
-        if not line.startswith("{"):
-            self._keep(line)
-            return []
-        try:
-            ev = json.loads(line)
-        except ValueError:
-            self._keep(line)
-            return []
-        if not isinstance(ev, dict):
-            return []
-        out = []
-        sid = ev.get("session_id")
-        if isinstance(sid, str) and sid.strip() and sid.strip() != self.session_id:
-            self.session_id = sid.strip()
-            out.append(("session", {"id": self.session_id}))
-        t = ev.get("type")
-        if t == "stream_event" and isinstance(ev.get("event"), dict):
-            out += self._stream(ev["event"])
-        elif t == "assistant":
-            out += self._assistant(ev.get("message"))
-        elif t == "user":
-            self._results(ev.get("message"))
-        elif t == "result":
-            self.result = ev
-            out.append(("usage", {"turns": ev.get("num_turns"), "cost": ev.get("total_cost_usd")}))
-            for d in ev.get("permission_denials") or []:
-                if isinstance(d, dict):
-                    out.append(("denied", {"fn": str(d.get("tool_name") or "")[:80]}))
-            if not self.assistant_text and isinstance(ev.get("result"), str):
-                self.assistant_text = ev["result"].strip()[-MAX_TEXT:]
-        return out
-
-    def _stream(self, inner):
-        it = inner.get("type")
-        idx = inner.get("index") if isinstance(inner.get("index"), int) else 0
-        if it == "message_start":
-            self.msg += 1
-            self.blocks = {}
-            return []
-        if it == "content_block_start":
-            cb = inner.get("content_block") if isinstance(inner.get("content_block"), dict) else {}
-            ct = cb.get("type")
-            if ct == "text":
-                b = {"kind": "text", "id": self._block_id(idx), "buf": cb.get("text") or ""}
-                self.blocks[idx] = b
-                self.seen.add(b["id"])
-                return [("text.delta", {"block": b["id"], "text": b["buf"]})] if b["buf"] else []
-            if ct in ("thinking", "redacted_thinking"):
-                b = {"kind": "thinking", "id": self._block_id(idx)}
-                self.blocks[idx] = b
-                return [("thinking", {"block": b["id"], "state": "started"})]
-            if ct == "tool_use":
-                fn = _fn(cb.get("name"))
-                tid = str(cb.get("id") or self._block_id(idx))
-                self.seen.add(tid)
-                if fn is None:
-                    self.blocks[idx] = {"kind": "other", "id": tid}
-                    self.others[tid] = str(cb.get("name") or "")[:80]
-                    return []
-                kind = fn if fn in self.LIVE else "action"
-                self.blocks[idx] = {"kind": kind, "id": tid, "fn": fn, "buf": "", "sent": ""}
-                return [("action.start", {"block": tid, "fn": fn})]
-            return []
-        b = self.blocks.get(idx)
-        if b is None:
-            return []
-        if it == "content_block_delta" and isinstance(inner.get("delta"), dict):
-            d = inner["delta"]
-            if b["kind"] == "text" and d.get("type") == "text_delta" and isinstance(d.get("text"), str):
-                b["buf"] += d["text"]
-                return [("text.delta", {"block": b["id"], "text": d["text"]})]
-            if b["kind"] not in ("text", "thinking", "other") and d.get("type") == "input_json_delta" and isinstance(d.get("partial_json"), str):
-                b["buf"] += d["partial_json"]
-                if b["kind"] in self.LIVE:
-                    typ, field = self.LIVE[b["kind"]]
-                    now = partial_json_string(b["buf"], field)
-                    if now.startswith(b["sent"]) and len(now) > len(b["sent"]):
-                        new, b["sent"] = now[len(b["sent"]):], now
-                        return [(typ, {"block": b["id"], "text": new})]
-            return []
-        if it == "content_block_stop":
-            if b["kind"] == "text":
-                self.last_text = b["buf"]
-                self.assistant_text = b["buf"].strip()[-MAX_TEXT:] or self.assistant_text
-                return [("text", {"block": b["id"], "text": _cut(b["buf"])})]
-            if b["kind"] == "thinking":
-                return [("thinking", {"block": b["id"], "state": "ended"})]
-            if b["kind"] not in ("other",):
-                try:
-                    args = json.loads(b["buf"]) if b["buf"].strip() else {}
-                except ValueError:
-                    args = {}
-                return [("action.args", {"block": b["id"], "fn": b["fn"], "args": _small(args)})]
-        return []
-
-    def _results(self, msg):
-        """The tool results the CLI gives back: a call to a tool it does not have (a sysop tool called by its bare name) is refused there,
-        before any server sees it; its name is kept in `refused` (brain.py retries the goal once with the full names)."""
-        content = msg.get("content") if isinstance(msg, dict) else None
-        for c in content if isinstance(content, list) else []:
-            if not (isinstance(c, dict) and c.get("type") == "tool_result" and c.get("is_error")):
-                continue
-            body = c.get("content")
-            text = body if isinstance(body, str) else " ".join(str(b.get("text") or "") for b in body if isinstance(b, dict)) if isinstance(body, list) else ""
-            name = self.others.pop(str(c.get("tool_use_id") or ""), None)
-            if name is not None and NO_SUCH_TOOL.search(text):
-                self.refused.append(name)
-
-    def _assistant(self, msg):
-        """A complete message: what the partial messages did not already show (a stream without them, the fake of the tests)."""
-        content = msg.get("content") if isinstance(msg, dict) else None
-        if not isinstance(content, list):
-            return []
-        out = []
-        texts = []
-        for n, c in enumerate(content):
-            if not isinstance(c, dict):
-                continue
-            if c.get("type") == "text" and isinstance(c.get("text"), str) and c["text"]:
-                texts.append(c["text"])
-            if c.get("type") == "tool_use":
-                tid = str(c.get("id") or "")
-                fn = _fn(c.get("name"))
-                if fn is None and tid:
-                    self.others[tid] = str(c.get("name") or "")[:80]
-                if fn is None or (tid and tid in self.seen):
-                    continue
-                self.seen.add(tid)
-                out.append(("action.start", {"block": tid, "fn": fn}))
-                out.append(("action.args", {"block": tid, "fn": fn, "args": _small(c.get("input"))}))
-        if texts:
-            joined = "\n".join(texts)
-            self.assistant_text = joined.strip()[-MAX_TEXT:]
-            if joined != self.last_text and not any(b.get("kind") == "text" for b in self.blocks.values()):
-                bid = "m%d.full" % self.msg
-                out.append(("text", {"block": bid, "text": _cut(joined)}))
-            self.last_text = joined
-        return out
-
-
-ADAPTERS = {"claude-stream-json": ClaudeStreamAdapter, "text": TextAdapter}
-
-
 def adapter(fmt):
-    return ADAPTERS.get(fmt, TextAdapter)()
+    """Return the stream adapter for `fmt` (delegated to the agent's `agent/brain.py` hook, or TextAdapter)."""
+    if not fmt or fmt == "text":
+        return TextAdapter()
+    from . import brain_adapter
+    return brain_adapter.adapter_for(fmt).stream_adapter()
 
 
 def _small(args):

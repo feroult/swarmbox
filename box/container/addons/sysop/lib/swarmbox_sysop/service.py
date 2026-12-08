@@ -1064,19 +1064,22 @@ class Service:
             self.write_goal(goal)
             aud.append("state", state="running", session=sid)
             deadline = (goal.started + eff_cfg.max_seconds) if (eff_cfg.max_seconds and eff_cfg.max_seconds > 0) else None
+            opts = brain.options(eff_cfg.brain)
+            b_adapter = brain.brain_adapter.adapter_for(opts)
+            brain_key = opts.get("agent") or eff_cfg.brain
             ctx = os.path.join(gdir, "context.json")
             ipc.write_json(ctx, {"goal": goal.id, "source": goal.source, "session": sid, "scope": eff_scope, "goal_dir": gdir, "audit": self.paths.audit,
                                  "autonomy": eff_cfg.autonomy, "countdown": eff_cfg.countdown, "approval_timeout": eff_cfg.approval_timeout,
                                  "max_steps": eff_cfg.max_steps, "deadline": deadline, "automation": goal.automation or "",
-                                 "asked": goal.text[:1000] if goal.source in ASKED_FROM else "", "lang": self.box_lang()})
+                                 "asked": goal.text[:1000] if goal.source in ASKED_FROM else "", "lang": self.box_lang(),
+                                 "brain_format": opts.get("format") or ""})
             resident = brain.is_resident(eff_cfg.brain)
             # the MCP server runs here, outside the brain's sandbox; the brain starts only the proxy that reaches its socket. One server
             # per goal, also for a resident brain: its proxy reconnects to the stable socket of the brain at each goal
             sock = self.paths.mcp_socket(sessions.mcp_socket_key(sid) if resident else goal.id)
             host = brain.McpHost(sock, brain.server_env(ctx, self.paths, self.libdir), events, self.log)
             host.start()
-            prev_sid = history.session_id(self.paths, session=sid)
-            opts = brain.options(eff_cfg.brain)
+            prev_sid = history.session_id(self.paths, session=sid, brain=brain_key)
             resuming = bool(prev_sid and opts["resume"])
             home = brain.prepare_home(sessions.brain_home(self.paths, sid))
             if resident:
@@ -1084,12 +1087,19 @@ class Service:
             else:
                 start_error = None
                 mcp = os.path.join(gdir, "mcp.json")
-                brain.write_mcp_config(mcp, ctx, self.paths, self.libdir, socket_path=sock)
+                prep_mcp = getattr(b_adapter, "prepare_mcp_config", None)
+                if callable(prep_mcp):
+                    mcp = prep_mcp(mcp, ctx, self.paths, self.libdir, socket_path=sock, home=home)
+                else:
+                    brain.write_mcp_config(mcp, ctx, self.paths, self.libdir, socket_path=sock)
+                prompt_text = brain.system_prompt(goal.source, eff_cfg.max_steps, eff_cfg.max_seconds, eff_cfg.autonomy, adapter=b_adapter)
                 pfile = os.path.join(gdir, "system-prompt.txt")
                 with open(pfile, "w", encoding="utf-8") as f:
-                    f.write(brain.system_prompt(goal.source, eff_cfg.max_steps, eff_cfg.max_seconds, eff_cfg.autonomy))
+                    f.write(prompt_text)
                 os.chmod(pfile, 0o600)
-                argv, env = brain.build(eff_cfg, gdir, mcp, goal.source, pfile, session_id=prev_sid)
+                prep_home = getattr(b_adapter, "prepare_home", None)
+                extra_values = prep_home(home, prompt_text, {"socket": sock, "reconnect": False}, cfg=eff_cfg) if callable(prep_home) else {}
+                argv, env = brain.build(eff_cfg, gdir, mcp, goal.source, pfile, session_id=prev_sid, adapter=b_adapter, extra_values=extra_values)
             kw = {"popen": self.popen} if self.popen else {}
 
             def stop_check():
@@ -1173,15 +1183,17 @@ class Service:
                     aud.append("retry", session=sid, refused=res.refused)
                     self.log("goal %s: the brain called %s by bare names: retried once with the full names" % (goal.id, ", ".join(res.refused)))
                     before = res
-                    res = think(brain.retry_note(before.refused))
+                    note = brain.retry_note(before.refused, b_adapter=b_adapter)
+                    if note:
+                        res = think(note)
                     res.refused = list(dict.fromkeys(before.refused + res.refused))
                     if isinstance(before.cost, (int, float)):
                         res.cost = round(before.cost + (res.cost or 0), 6)      # the goal's cost: both turns
             if res.session_id:
-                history.save_session_id(self.paths, res.session_id, session=sid)
+                history.save_session_id(self.paths, res.session_id, session=sid, brain=brain_key)
             elif resuming and res.outcome == "failed" and re.search(r"session|resume|conversation", res.error or "", re.I):
                 # Stale/missing persistent session: clear it so the next turn starts cleanly.
-                history.save_session_id(self.paths, "", session=sid)
+                history.save_session_id(self.paths, "", session=sid, brain=brain_key)
         except brain.McpHostError as e:
             self.log("goal %s: %s" % (goal.id, e))
             res = brain.Result("failed", "the MCP server of the goal could not start: %s" % e)

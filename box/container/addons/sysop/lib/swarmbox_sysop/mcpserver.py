@@ -181,6 +181,7 @@ class Context:
         self.approval_timeout = float(d.get("approval_timeout", 60))
         self.max_steps = int(d.get("max_steps", 0))
         self.deadline = d.get("deadline")
+        self.brain_format = str(d.get("brain_format") or "")
 
     @staticmethod
     def load(path):
@@ -1376,7 +1377,7 @@ class Server:
             if not isinstance(name, str) or name not in self.tools:
                 return bad(-32602, "unknown tool")
             meta = params.get("_meta") if isinstance(params.get("_meta"), dict) else {}
-            text, err = self.call(name, params.get("arguments") or {}, brain_adapter.extract_tool_use_id(meta))
+            text, err = self.call(name, params.get("arguments") or {}, brain_adapter.extract_tool_use_id(meta, fmt=getattr(self.ctx, "brain_format", None) or None))
             return ok({"content": [{"type": "text", "text": text}], "isError": err})
         return bad(-32601, "method not found")
 

@@ -13,16 +13,23 @@ for _d in (os.path.normpath(os.path.join(_HERE, "..", "..", "..", "..", "scripts
 import swarmbox_agents as registry  # noqa: E402,F401
 
 
+def _has_role(a, role):
+    if role == "brain":
+        return bool(a.get("brain") or (a.get("hooks") or {}).get("brain"))
+    field = {"namer": "namer", "digest": "digest"}[role]
+    return bool(a.get(field))
+
+
 def pick(role, env=None):
-    """The agent that serves the sysop as `role` ("brain": its BRAIN, "namer": its NAMER, "digest": its DIGEST): the default agent of the box when it declares
-    one, else the first installed agent that does, else the first whose command is on PATH; None when no agent declares one."""
+    """The agent that serves the sysop as `role` ("brain": its BRAIN or brain.py hook, "namer": its NAMER, "digest": its DIGEST):
+    the default agent of the box when it declares one, else the first installed agent that does, else the first whose command is on PATH;
+    None when no agent declares one."""
     env = os.environ if env is None else env
-    field = {"brain": "brain", "namer": "namer", "digest": "digest"}[role]
-    cands = [a for a in registry.agents(env) if a[field]]
+    cands = [a for a in registry.agents(env) if _has_role(a, role)]
     if not cands:
         return None
     d = registry.get(registry.default_agent(env), env)
-    if d and d[field]:
+    if d and _has_role(d, role):
         return d
     for a in cands:
         if a["installed"]:

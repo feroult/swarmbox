@@ -57,7 +57,7 @@ class PartialJson(unittest.TestCase):
 
 class ClaudeAdapter(unittest.TestCase):
     def test_a_say_streams_its_text_and_an_action_its_choice_then_its_arguments(self):
-        a = events.ClaudeStreamAdapter()
+        a = events.adapter("claude-stream-json")
         out = feed(a, [
             json.dumps({"type": "system", "subtype": "init", "session_id": "s-1"}),
             se({"type": "message_start", "message": {}}),
@@ -86,7 +86,7 @@ class ClaudeAdapter(unittest.TestCase):
         ], "a tool that is not the sysop's is not shown")
 
     def test_free_text_thinking_and_a_done_summary(self):
-        a = events.ClaudeStreamAdapter()
+        a = events.adapter("claude-stream-json")
         out = feed(a, [
             se({"type": "message_start", "message": {}}),
             start(0, {"type": "thinking", "thinking": ""}),
@@ -116,7 +116,7 @@ class ClaudeAdapter(unittest.TestCase):
         self.assertEqual(a.assistant_text, "Vou ver.")
 
     def test_a_stream_without_partial_messages_still_shows_actions_and_text(self):
-        a = events.ClaudeStreamAdapter()
+        a = events.adapter("claude-stream-json")
         out = feed(a, [json.dumps({"type": "assistant", "message": {"content": [
             {"type": "text", "text": "ok"}, {"type": "tool_use", "id": "t1", "name": "mcp__sysop__box_state", "input": {"section": "system"}}]}})])
         self.assertEqual(out, [("action.start", {"block": "t1", "fn": "box_state"}),
@@ -124,7 +124,7 @@ class ClaudeAdapter(unittest.TestCase):
                                ("text", {"block": "m0.full", "text": "ok"})])
 
     def test_the_result_gives_usage_denials_and_the_reply(self):
-        a = events.ClaudeStreamAdapter()
+        a = events.adapter("claude-stream-json")
         out = feed(a, ["Not logged in · Please run /login", json.dumps(
             {"type": "result", "subtype": "success", "is_error": False, "num_turns": 3, "total_cost_usd": 0.01, "result": "feito",
              "session_id": "s-2", "permission_denials": [{"tool_name": "Bash", "tool_use_id": "x"}]})])
@@ -133,7 +133,7 @@ class ClaudeAdapter(unittest.TestCase):
         self.assertIn("Not logged in", "\n".join(a.tail), "a line that is not an event is kept for the login check")
 
     def test_garbage_is_kept_never_raised(self):
-        a = events.ClaudeStreamAdapter()
+        a = events.adapter("claude-stream-json")
         self.assertEqual(feed(a, ["{not json", "[1,2]", "", se({"type": "content_block_delta", "index": 9, "delta": {}})]), [])
 
 

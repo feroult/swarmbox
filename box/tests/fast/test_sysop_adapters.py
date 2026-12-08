@@ -27,10 +27,14 @@ STATUSLINE = os.path.join(ROOT, "container", "scripts", "swarmbox-statusline.sh"
 
 class TestBrainAdapter(unittest.TestCase):
     def test_claude_adapter_protocol_methods(self):
-        ad = brain_adapter.ClaudeBrainAdapter()
+        self.assertFalse(hasattr(brain_adapter, "ClaudeBrainAdapter"), "Claude adapter must live in addons/claude/agent/brain.py")
+        ad = brain_adapter.adapter_for("claude-stream-json")
+        self.assertEqual(ad.name, "claude-stream-json")
         self.assertTrue(ad.supports_resident)
         self.assertTrue(ad.supports_live_steer)
         self.assertTrue(ad.supports_tool_use_id)
+        self.assertTrue(ad.requires_done)
+        self.assertEqual(ad.mcp_prefix, "mcp__sysop__")
 
         msg = ad.format_goal("check tabs", context="[box state]")
         self.assertEqual(msg["type"], "user")
@@ -46,8 +50,21 @@ class TestBrainAdapter(unittest.TestCase):
         self.assertEqual(ad.extract_session_id({"type": "system", "subtype": "init", "session_id": "s-42"}), "s-42")
         self.assertIsNone(ad.extract_session_id({"type": "result", "session_id": "refused"}))
 
+        res = ad.extract_result({"type": "result", "num_turns": 2, "total_cost_usd": 0.03, "result": "ok", "is_error": False})
+        self.assertEqual((res["turns"], res["cost"], res["text"], res["is_error"]), (2, 0.03, "ok", False))
+
         self.assertEqual(ad.extract_tool_use_id({"claudecode/toolUseId": "tu_1"}), "tu_1")
         self.assertEqual(brain_adapter.extract_tool_use_id({"claudecode/toolUseId": "tu_2"}), "tu_2")
+
+    def test_session_id_is_scoped_by_brain(self):
+        from swarmbox_sysop import history, paths
+        tmp = tempfile.mkdtemp(prefix="swarmbox-test-sid.")
+        self.addCleanup(shutil.rmtree, tmp, True)
+        p = paths.Paths({"SB_STATE_DIR": tmp, "SB_RUN_DIR": tmp}).make()
+        history.save_session_id(p, "claude-sess-1", brain="claude")
+        self.assertEqual(history.session_id(p, brain="claude"), "claude-sess-1")
+        self.assertEqual(history.session_id(p, brain="agy"), "", "another brain must never resume Claude's session")
+        self.assertEqual(history.session_id(p), "claude-sess-1")
 
     def test_generic_base_adapter_defaults(self):
         ad = brain_adapter.adapter_for("text")
