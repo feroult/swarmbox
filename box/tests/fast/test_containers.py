@@ -12,6 +12,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import time
 import unittest
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
@@ -201,6 +202,73 @@ class ContainersCli(unittest.TestCase):
         r = self.run_cli("rm", "volume", "--force")
         self.assertEqual(r.returncode, 2)
         self.assertEqual(self.calls(), [])
+
+
+class ApiMode(unittest.TestCase):
+    """swarmbox-podman api: the mode of the API service in <config>/podman.json, and USR1 to its supervisor so that it applies at once"""
+
+    def setUp(self):
+        self.tmp = tempfile.mkdtemp(prefix="swarmbox-test-containers-api-")
+        self.addCleanup(shutil.rmtree, self.tmp, True)
+        self.run_dir = os.path.join(self.tmp, "run")
+        self.proc = os.path.join(self.tmp, "proc")
+        os.makedirs(self.run_dir)
+        os.makedirs(self.proc)
+        self.env = {"PATH": os.environ.get("PATH", "/usr/bin:/bin"), "HOME": self.tmp, "LANG": "C.UTF-8",
+                    "SWARMBOX_TEST_RUN_DIR": self.run_dir, "SWARMBOX_TEST_PROC": self.proc}
+
+    def run_cli(self, *args):
+        return subprocess.run([sys.executable, SCRIPT, "api", *args], env=self.env, capture_output=True, text=True, timeout=30)
+
+    def status(self):
+        r = self.run_cli("--json")
+        self.assertEqual(r.returncode, 0, r.stderr)
+        return json.loads(r.stdout)
+
+    def supervisor(self):
+        """a stand-in supervisor: writes a line for each USR1"""
+        got = os.path.join(self.tmp, "usr1")
+        p = subprocess.Popen([sys.executable, "-c", "import signal, sys, time\n"
+                              "signal.signal(signal.SIGUSR1, lambda *a: open(sys.argv[1], 'a').write('usr1\\n'))\n"
+                              "print('ready', flush=True)\n"
+                              "time.sleep(30)\n", got], stdout=subprocess.PIPE, text=True)
+        self.addCleanup(lambda: (p.kill(), p.wait(), p.stdout.close()))
+        p.stdout.readline()
+        with open(os.path.join(self.run_dir, "podman-supervisor.pid"), "w") as f:
+            f.write("%d\n" % p.pid)
+        return got
+
+    def test_the_default_is_on_demand_and_a_running_service_is_seen(self):
+        self.assertEqual(self.status(), {"mode": "on-demand", "running": False, "supervised": False})
+        os.makedirs(os.path.join(self.proc, "42"))
+        with open(os.path.join(self.proc, "42", "cmdline"), "wb") as f:
+            f.write(b"podman\0system\0service\0--time=120\0")
+        self.assertTrue(self.status()["running"])
+
+    def test_a_choice_is_saved_and_the_supervisor_restarts_the_service(self):
+        got = self.supervisor()
+        r = self.run_cli("always")
+        self.assertEqual(r.returncode, 0, r.stderr)
+        with open(os.path.join(self.tmp, ".config", "swarmbox", "podman.json")) as f:
+            self.assertEqual(json.load(f), {"api": "always"})
+        self.assertEqual(self.status()["mode"], "always")
+        deadline = time.monotonic() + 10
+        while not os.path.exists(got) and time.monotonic() < deadline:
+            time.sleep(0.02)
+        with open(got) as f:
+            self.assertEqual(f.read(), "usr1\n")
+        self.assertEqual(self.run_cli("on-demand").returncode, 0)
+        self.assertEqual(self.status()["mode"], "on-demand")
+
+    def test_without_a_supervisor_the_choice_waits_for_the_next_start(self):
+        r = self.run_cli("always")
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertIn("next start", r.stderr)
+
+    def test_an_unknown_mode_is_a_usage_error_that_saves_nothing(self):
+        r = self.run_cli("sometimes")
+        self.assertEqual(r.returncode, 2)
+        self.assertFalse(os.path.exists(os.path.join(self.tmp, ".config", "swarmbox", "podman.json")))
 
 
 if __name__ == "__main__":

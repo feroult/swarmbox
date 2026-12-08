@@ -54,6 +54,7 @@ import {
   packagesSearch,
   scanWorktrees,
   containersStatus,
+  setContainersApi,
   startAddonJob,
   startContainersPruneJob,
   startContainersRemoveJob,
@@ -381,6 +382,16 @@ export async function handleSystemRoutes(req, res, url, pathname, { hc, hub, mob
   if (pathname === '/api/containers' && req.method === 'GET') {
     try {
       sendJson(res, 200, await containersStatus());
+    } catch (e) {
+      return sendOpError(res, e);
+    }
+    return true;
+  }
+  // how the API service runs (on-demand | always): saved and applied at once by swarmbox-podman api
+  if (pathname === '/api/containers/api' && req.method === 'POST') {
+    const body = await readBody(req);
+    try {
+      sendJson(res, 200, { api: await setContainersApi(String(body.mode || '')) });
     } catch (e) {
       return sendOpError(res, e);
     }

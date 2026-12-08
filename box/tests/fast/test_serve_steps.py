@@ -329,6 +329,17 @@ class PodmanOnDemand(ServeCase):
         self.assertEqual(self.stop(p), 143)
         self.assertTrue(wait_for(lambda: not alive(svc), 10), "the service ends with the box")
 
+    def test_the_mode_chosen_while_the_box_runs_applies_at_once(self):
+        # what `swarmbox-podman api always` does: podman.json, then USR1 to the supervisor of the service
+        p = self.run_ready()
+        sup = int(read(os.path.join(self.run_dir, "podman-supervisor.pid")).strip())
+        os.makedirs(os.path.join(self.home, ".config", "swarmbox"), exist_ok=True)
+        put(os.path.join(self.home, ".config", "swarmbox", "podman.json"), '{"api": "always"}')
+        os.kill(sup, signal.SIGUSR1)
+        self.assertTrue(wait_for(lambda: [c for c in self.calls() if c.startswith("podman system service --time=0 unix://")], 10), self.calls())
+        self.assertTrue(wait_for(lambda: os.path.exists(os.path.join(self.state, "podman.sock")), 10), "the service listens again")
+        self.stop(p)
+
     def test_podman_idle_0_runs_the_service_for_ever(self):
         p = self.run_ready(SWARMBOX_PODMAN_IDLE="0")
         self.assertEqual(self.marker(), "ok")

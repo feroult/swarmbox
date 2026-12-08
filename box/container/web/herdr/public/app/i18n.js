@@ -96,6 +96,7 @@ export function errorText(d, fallback = '') {
   const code = d && typeof d.error === 'string' ? d.error : '';
   // The codes the server and the page send (tests/fast/test_ui_i18n.py checks each is a key):
   // i18n-keys: answer_failed approval_expired approve_failed automation_failed bad_action bad_arg bad_base bad_box_path bad_code bad_engine_backend
+  // bad_api_mode containers_api_failed
   // bad_engine_version bad_json bad_language bad_model_name bad_model_params bad_model_ref bad_model_search bad_origin bad_packages
   // bad_prefs bad_prune bad_remove bad_search bad_title bad_usage_query base_missing base_not_checked_out box_status_failed branch_exists
   // connect_failed connect_not_waiting containers_status_failed detached_head dirty_base

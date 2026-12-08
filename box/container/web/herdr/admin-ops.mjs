@@ -169,10 +169,34 @@ export async function containersStatus() {
   try {
     const data = JSON.parse(r.stdout);
     if (!data || typeof data !== 'object') throw new Error('no object');
+    if (data.available !== false) data.api = await containersApi();
     return data;
   } catch (_) {
     throw new OpError(502, 'containers_status_failed', containersTail(r) || 'swarmbox-podman status gave no JSON');
   }
+}
+
+// The API service of the nested Podman (`podman -c <box>` from the host; entrypoint step 8): on demand (the default, ~55 MB less while
+// nobody uses it) or always. `swarmbox-podman api` saves the mode and its supervisor applies it at once; the containers keep running.
+export const CONTAINERS_API_MODES = ['on-demand', 'always'];
+
+/** `swarmbox-podman api --json`: { mode, running, supervised }, or null when it cannot be read. */
+export async function containersApi() {
+  const r = await runCommandEnv(CONTAINERS_BIN, ['api', '--json'], process.env, 15000);
+  try {
+    const data = JSON.parse(r.stdout);
+    return data && typeof data === 'object' && CONTAINERS_API_MODES.includes(data.mode) ? data : null;
+  } catch (_) {
+    return null;
+  }
+}
+
+/** Choose the mode: 400 bad_api_mode, 502 containers_api_failed; then the new { mode, running, supervised }. */
+export async function setContainersApi(mode) {
+  if (!CONTAINERS_API_MODES.includes(mode)) throw new OpError(400, 'bad_api_mode', `mode one of: ${CONTAINERS_API_MODES.join(', ')}`);
+  const r = await runCommandEnv(CONTAINERS_BIN, ['api', mode], process.env, 15000);
+  if (r.code !== 0) throw new OpError(502, 'containers_api_failed', containersTail(r) || 'swarmbox-podman api failed');
+  return (await containersApi()) || { mode, running: false, supervised: false };
 }
 
 function startContainersCommand(action, args, target) {

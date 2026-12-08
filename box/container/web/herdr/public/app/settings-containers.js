@@ -6,7 +6,7 @@
 import { state } from './state.js';
 import { t, errorText, locale, relativeTime } from './i18n.js';
 import { followJob, startJob } from './jobs.js';
-import { el, makeBusyBtn, makeGroup, makeSkeleton, renderSettingsBody } from './settings.js';
+import { el, makeBusyBtn, makeGroup, makeSegmented, makeSettingRow, makeSkeleton, renderSettingsBody } from './settings.js';
 
 export const CONTAINERS_JOB = 'containers';
 const PRUNES = ['stopped', 'dangling', 'unused', 'volumes'];
@@ -167,6 +167,48 @@ function renderPrune(data) {
   return makeGroup(t('settings.containers_free_space'), null, card);
 }
 
+// The API service (`swarmbox-podman api`): on demand (the default) or always on; the box applies a change at once
+async function setApiMode(mode) {
+  if (state.containersApiSaving) return;
+  state.containersApiSaving = true;
+  state.containersApiMessage = null;
+  rerender();
+  try {
+    const r = await fetch('/api/containers/api', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ mode }),
+    });
+    const data = await r.json();
+    if (!r.ok) throw new Error(errorText(data, t('errors.containers_api_failed', { detail: '' })));
+    if (state.containers) state.containers.api = data.api;
+    if (data.api && !data.api.supervised) state.containersApiMessage = { tone: 'ok', text: t('settings.containers_api_saved') };
+  } catch (err) {
+    state.containersApiMessage = { tone: 'warn', text: err.message || t('settings.network_error') };
+  }
+  state.containersApiSaving = false;
+  rerender();
+}
+
+function renderApi(data) {
+  const api = data.api;
+  if (!api) return null;
+  const card = el('div', { class: 's-card' });
+  card.appendChild(makeSettingRow({
+    title: t('settings.containers_api_title'),
+    desc: t('settings.containers_api_desc'),
+    badge: { tone: api.running ? 'ok' : 'muted', text: api.running ? t('settings.containers_api_running') : t('settings.containers_api_idle') },
+    stacked: true,
+    control: state.containersApiSaving
+      ? makeBusyBtn(api.mode === 'always' ? t('settings.containers_api_on_demand') : t('settings.containers_api_always'))
+      : makeSegmented([
+        { value: 'on-demand', label: t('settings.containers_api_on_demand') },
+        { value: 'always', label: t('settings.containers_api_always') },
+      ], api.mode, (mode) => { if (mode !== api.mode) setApiMode(mode); }),
+  }));
+  const msg = state.containersApiMessage;
+  if (msg) card.appendChild(el('div', { class: 's-row' }, [el('div', { class: 's-row-desc', role: 'status', 'data-tone': msg.tone, text: msg.text })]));
+  return makeGroup(t('settings.containers_api_group'), null, card);
+}
+
 // a list group: its rows, the first LIST_SHOWN unless Show all was pressed
 function renderList(kind, title, items, row) {
   const card = el('div', { class: 's-card' });
@@ -247,6 +289,8 @@ export function renderContainersSection() {
   const frag = document.createDocumentFragment();
   frag.appendChild(renderSpace(data));
   frag.appendChild(renderPrune(data));
+  const apiGroup = renderApi(data);
+  if (apiGroup) frag.appendChild(apiGroup);
   frag.appendChild(renderContainers(data));
   frag.appendChild(renderImages(data));
   frag.appendChild(renderVolumes(data));
