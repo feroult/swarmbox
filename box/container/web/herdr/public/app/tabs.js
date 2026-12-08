@@ -33,6 +33,7 @@ import {
   wtStatusVersion,
   forgetWtStatuses,
   WT_STATUS_TTL_MS,
+  createUnseenTracker,
 } from './card-status.js';
 import { t as tr } from './i18n.js';
 import {
@@ -850,6 +851,22 @@ let lastTabsRenderKey = '';
 let lastAgentReg = null;
 let lastActiveId = null;
 let tabsDrawn = false;
+const unseenDone = createUnseenTracker();
+function syncUnseenDone() {
+  const entries = [];
+  for (const t of state.terminals) {
+    if (!tabAgentKind(t)) continue;
+    const stackLoad = (state.stackLoading && state.stackLoading[t.address]) || null;
+    const ctxSess = typeof actions.ctxSessionFor === 'function' ? actions.ctxSessionFor(t) : null;
+    const axis = agentAxis(tabState(t), {
+      stuck: Boolean(tabStuck(t)),
+      starting: Boolean(stackLoad || (ctxSess && ctxSess.waiting)),
+    });
+    entries.push({ address: t.address, axis });
+  }
+  const visible = typeof document === 'undefined' || document.visibilityState !== 'hidden';
+  unseenDone.update(entries, { activeId: state.activeId, visible });
+}
 // What a status tick changes in place, per tab: its message and progress, and the subtitle drawn from them (the full render registers
 // one closure per place that shows them; a status tick runs those of the tabs whose status moved)
 let statusPatchers = new Map();
@@ -878,6 +895,7 @@ export function tabsRenderKey() {
     stuckMinutes: state.stuckMinutes,
     closeArmed: closeArmedId(),
     worktreeStatuses: wtStatusVersion(),
+    unseenDone: unseenDone.list(),
     stuckNoteFor,
     sentinel: state.sentinel
       ? { dialogs: state.sentinel.dialogs || {}, stalled: state.sentinel.stalled || {} }
@@ -900,6 +918,7 @@ export function tabsRenderKey() {
 // A redraw of the session lists. Only a change of the tabs, their order, titles, kinds, states or pins (tabsRenderKey) rebuilds them;
 // a status tick or another active tab (a switch forces a render) patches the rows in place, so they keep their nodes and the focus.
 export function renderTabs(force = false) {
+  syncUnseenDone();
   const renderKey = tabsRenderKey();
   if (tabsDrawn && renderKey === lastTabsRenderKey && state.agentReg === lastAgentReg) {
     patchTabs(force);
@@ -972,6 +991,8 @@ export function renderTabs(force = false) {
       const cs = cardStatus(t, tState, ctxWaiting);
       card.dataset.axis = cs.agent;
       if (cs.work) card.dataset.work = cs.work.key;
+      const isUnseen = unseenDone.has(t.address);
+      if (isUnseen) card.dataset.unseen = '1';
       const summaryText = tabSummaryText(t);
 
       const main = document.createElement('div');
@@ -979,6 +1000,7 @@ export function renderTabs(force = false) {
 
       const stage = document.createElement('div');
       stage.className = 'pixel-stage';
+      if (isUnseen) phase(stage, 3200);
       // the avatar and its corner glyph are pictures of what the card's name already says
       stage.setAttribute('aria-hidden', 'true');
       stage.innerHTML = pixelIconHtml(agentKind);
@@ -1317,6 +1339,7 @@ export function renderTabs(force = false) {
     if (dom.topbarTabsEl) {
       const tt = document.createElement('div');
       tt.className = `top-tab${isActive ? ' active' : ''}`;
+      if (unseenDone.has(t.address)) tt.dataset.unseen = '1';
       tt.setAttribute('role', 'tab');
       tt.setAttribute('aria-selected', isActive ? 'true' : 'false');
       markRow(tt, t.address, 'top');

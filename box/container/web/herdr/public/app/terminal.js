@@ -1778,6 +1778,7 @@ export function initTerminal() {
       ensureConnectionsAlive();
       repaintSession(activeSession());
       sendStudioPresence('foreground', state.activeId);
+      if (typeof actions.renderTabs === 'function') actions.renderTabs();
     } else {
       sendStudioPresence('background');
       const sess = activeSession();
