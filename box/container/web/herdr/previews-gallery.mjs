@@ -178,11 +178,16 @@ export function probePort(port, timeoutMs = PROBE_TIMEOUT_MS) {
   });
 }
 
-// The addresses of a shared port, as swarmbox-preview prints them: by name before by number.
-export function previewUrls(port, name, domains, webPort) {
+// The addresses of a shared port, as swarmbox-preview prints them: by name before by number; the flat ones (<label>-<studio label>.
+// <parent>, for each flat Studio host) before the nested ones (<label>.<domain>).
+export function previewUrls(port, name, domains, webPort, flat = []) {
   const labels = (NAME_LABEL_RE.test(name || '') && !/^port\d+$/.test(name) ? [name] : []).concat(String(port));
+  const flatUrls = flat.flatMap((h) => {
+    const dot = h.indexOf('.');
+    return labels.map((l) => `https://${l}-${h.slice(0, dot)}.${h.slice(dot + 1)}/`);
+  });
   return {
-    public: domains.flatMap((d) => labels.map((l) => `https://${l}.${d}/`)),
+    public: flatUrls.concat(domains.flatMap((d) => labels.map((l) => `https://${l}.${d}/`))),
     local: labels.map((l) => `http://${l}.localhost:${webPort}/`),
   };
 }
@@ -198,6 +203,7 @@ export function createPreviewsGallery(options = {}) {
   async function list({ webPort = options.webPort || 7681, host = '' } = {}) {
     const reg = readRegistry();
     const domains = [...reg.domains].filter((d) => d !== 'localhost');   // the registry's and previews-host.json's
+    const flat = reg.flat ? [...reg.flat.keys()] : [];                     // previews-host.json's "flat", SWARMBOX_PREVIEWS_FLAT
     const owned = owners();
     const ports = new Set(reg.ports.keys());
     // A port not shared is a dev server when the program that listens on it runs in a repository and is not an agent's or the
@@ -224,7 +230,7 @@ export function createPreviewsGallery(options = {}) {
         ...health,
         repo: repo ? { name: repo.name, root: repo.root, branch: repo.branch || '', is_worktree: Boolean(repo.is_worktree), cwd: o.cwd } : null,
         command: o ? o.command : '',
-        urls: shared ? previewUrls(port, name, domains, webPort) : { public: [], local: [] },
+        urls: shared ? previewUrls(port, name, domains, webPort, flat) : { public: [], local: [] },
       };
     }));
     // in_panel: whether the Studio, at the host it was reached at, may frame its previews (preview-proxy.mjs, studioFrameOrigins)

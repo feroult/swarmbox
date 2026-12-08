@@ -11,6 +11,15 @@ https://flutter.example.com/         the same port by the name given with --name
 
 `port3030.example.com`, the first form, still answers, so a link given before keeps working.
 
+Behind one wildcard certificate (`*.example.com`, many boxes or hosts under one domain), a box can also answer **flat** previews, one
+level below the parent of its Studio (opt-in, see [One wildcard level](#one-wildcard-level-flat-previews)):
+
+```
+https://mybox.example.com/           the Studio
+https://3030-mybox.example.com/      port 3030
+https://hello-mybox.example.com/     the name given with --name hello
+```
+
 ```
 browser ── 3030.example.com     ──> Cloudflare Access ──> tunnel ──> 7681 (Web Studio) ──> 127.0.0.1:3030 in the box
 browser ── web.example.com      ──> Cloudflare Access ──> tunnel ──> 7681 (Web Studio)
@@ -108,6 +117,54 @@ Limits:
   shows the login of the box instead of "not found". A domain used only for the box avoids that.
 - The free certificate covers one level: `3030.example.com`, not `3030.box.example.com`.
 
+## One wildcard level: flat previews
+
+A TLS wildcard covers one label: `*.example.com` covers `mybox.example.com` and `3030-mybox.example.com`, never
+`3030.mybox.example.com`. A box whose Studio is `mybox.example.com` behind such a certificate (a VM behind a proxy that serves many
+boxes under one domain, SwarmBox Cloud) turns on the flat form for that host; the nested form keeps answering beside it.
+
+For a Studio host `S = <label>.<parent>` told to the box, the Studio also answers:
+
+- `<N>-<label>.<parent>`: port `N`, 1 to 65535 with no leading zero (`3030-mybox.example.com`);
+- `<name>-<label>.<parent>`: a name of `swarmbox-preview --name` (`hello-mybox.example.com`). The preview part is everything before the
+  last `-<label>`, so a name may hold hyphens (`meu-site-mybox.example.com` is `meu-site`).
+
+The parent is compared exactly and so is the label after the last `-`: `3030-mybox.example.com.evil.org`, `3030-myboxx.example.com`
+and `3030-mybox.other.example.com` are not previews of `mybox.example.com`. A host of the flat shape whose preview part is not a shared
+port or name is refused (404, or 403 for the web port), never answered by the Studio. `S` itself is a Studio host: never a
+preview, and it may frame its previews in the Previews panel. The `Host` header decides (what the proxy in front sends);
+`X-Forwarded-Host` is never read. With several flat hosts of one parent, the longest label that fits wins. A name that ends in
+`-<label>` is refused by `swarmbox-preview`, so a nested name never hides behind a flat address.
+
+With it on, `swarmbox-preview` and the Previews panel give the flat addresses first (`https://hello-mybox.example.com/`,
+`https://3030-mybox.example.com/`), then the nested ones of the domains, then the local `http://3030.localhost:7681/`, which stays.
+
+It is told to the box either way, nothing being run inside it:
+
+- **The host setting `previews.flat`**: `swarmbox config set previews.flat mybox.example.com` (a comma list of the Studio's own
+  hosts, lowercase), or `SWARMBOX_PREVIEWS_FLAT=mybox.example.com` in the environment of `swarmbox up`. It reaches the box as the
+  variable `SWARMBOX_PREVIEWS_FLAT` when the box is created; changing it later asks for `swarmbox reset`, as any creation setting.
+  Empty (the default) adds no variable and leaves the box's fingerprint as it was.
+- **The file `previews-host.json`** in the box's state folder in the workspace (`<WORKSPACE>/.local/state/swarmbox/`): the list
+  `"flat"`, read live (no reset), merged with the setting: `{"flat": ["mybox.example.com"]}`. `swarmbox remote setup` and
+  `remote off` keep it as they find it.
+
+Off by default: with neither, the Studio routes exactly as before.
+
+An example behind one wildcard certificate, a proxy that serves `*.example.com` and sends each box's names (`mybox.example.com`,
+`*-mybox.example.com`) with their `Host` unchanged to the box's web port, after its own login:
+
+```sh
+# on the box's host, before its first start
+swarmbox config set previews.flat mybox.example.com
+swarmbox up
+# inside the box
+python3 -m http.server 3030 --bind 127.0.0.1 &
+swarmbox-preview 3030 --name hello     # https://hello-mybox.example.com/, https://3030-mybox.example.com/, ...
+curl -H 'Host: 3030-mybox.example.com' http://127.0.0.1:7681/     # the server on 3030
+curl -H 'Host: mybox.example.com' http://127.0.0.1:7681/          # the Studio
+```
+
 ## What the Studio does
 
 A request whose `Host` is `<N>.<parent>` (or `port<N>.<parent>`) never reaches a route of the Studio (`preview-proxy.mjs`,
@@ -125,7 +182,7 @@ port the same way; any other name, the Studio's own hosts and the box's name are
   paths do not reach it; it passes every other answer on untouched, frame headers included.
 
 The registry is `$XDG_STATE_HOME/swarmbox/previews.json` (`{"domains": [...], "ports": {"3030": {"name": ..., "added": ...}}}`;
-`previews-host.json` beside it: `{"domains": [...], "studio": ["web.example.com"]}`),
+`previews-host.json` beside it: `{"domains": [...], "studio": ["web.example.com"], "flat": ["mybox.example.com"]}`),
 written under a lock by `swarmbox-preview` and read by the Studio when it changes.
 
 Tests: `python3 tests/fast/test_previews.py` (proxy, wiring, command), `python3 tests/fast/test_previews_gallery.py` (the gallery), `python3 tests/fast/test_cloudflare_setup.py` (the wildcard
