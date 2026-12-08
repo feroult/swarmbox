@@ -1,0 +1,1 @@
+- Added: unified agent login in Web Studio — connect coding agents (browser OAuth, device code, or API key) from the post-tour popup, the Studio topbar pill, or Settings › Agents, with one login serving both agent tabs and Sysop when the agent is brain-capable.

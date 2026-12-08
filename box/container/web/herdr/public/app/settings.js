@@ -1382,6 +1382,32 @@ function addonControls(a, { onPage = false, after = null } = {}) {
     out.push(el('button', { type: 'button', class: 'sbtn-primary', text: t('settings.addon_install'), onClick: () => run('install') }));
     return out;
   }
+  if (a.isAgent && state.agentAuth && Array.isArray(state.agentAuth.agents)) {
+    const regAg = (state.agentReg && Array.isArray(state.agentReg.list))
+      ? state.agentReg.list.find((x) => x.addon === a.name || x.id === a.name) : null;
+    const aid = (regAg && regAg.id) || a.name;
+    const auth = state.agentAuth.agents.find((x) => x.id === aid);
+    if (auth) {
+      if (auth.connected) {
+        out.push(el('span', { class: 's-badge ok', text: t('auth.connected') }));
+        if (auth.via === 'saved') {
+          out.push(el('button', {
+            type: 'button', class: 'sbtn-ghost', text: t('auth.btn_reconnect'),
+            onClick: () => { if (typeof actions.openAgentConnect === 'function') actions.openAgentConnect(aid); },
+          }));
+          out.push(el('button', {
+            type: 'button', class: 'sbtn-ghost', text: t('auth.btn_disconnect'),
+            onClick: () => { if (typeof actions.disconnectAgentAuth === 'function') actions.disconnectAgentAuth(aid); },
+          }));
+        }
+      } else {
+        out.push(el('button', {
+          type: 'button', class: 'sbtn-primary', text: t('auth.btn_connect'),
+          onClick: () => { if (typeof actions.openAgentConnect === 'function') actions.openAgentConnect(aid); },
+        }));
+      }
+    }
+  }
   if (!onPage && ADDON_SECTION[a.name]) {
     out.push(el('button', {
       type: 'button', class: 'sbtn-ghost', text: t('settings.addon_settings'), onClick: () => openSettings(ADDON_SECTION[a.name]),
@@ -1487,6 +1513,9 @@ export function renderAddonCard(name, { after = null } = {}) {
 
 export function renderAgentsSection() {
   if (!state.boxConfig) return renderLoadingOrError();
+  if (!state.agentAuth && typeof actions.fetchAgentAuth === 'function') {
+    actions.fetchAgentAuth().then(() => { if (state.settingsOpen && state.settingsSection === 'agents') renderSettingsBody(); });
+  }
   const frag = document.createDocumentFragment();
   const addons = Array.isArray(state.boxConfig.addons) ? state.boxConfig.addons : [];
   const agents = addons.filter((a) => a.isAgent);

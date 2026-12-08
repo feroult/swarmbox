@@ -204,7 +204,7 @@ export function startTour({ doc = document, storage = defaultStorage(), onClose 
   const ro = typeof ResizeObserver === 'function' ? new ResizeObserver(() => position()) : null;
   if (ro) ro.observe(layer);
 
-  function close() {
+  function close(finished = false) {
     if (active !== ctl) return;
     active = null;
     markTourSeen(storage);
@@ -213,19 +213,19 @@ export function startTour({ doc = document, storage = defaultStorage(), onClose 
     doc.removeEventListener('keydown', onKey, true);
     layer.remove();
     if (lastFocus && typeof lastFocus.focus === 'function') lastFocus.focus();
-    if (typeof onClose === 'function') onClose();
+    if (typeof onClose === 'function') onClose({ finished: Boolean(finished) });
   }
 
   function go(delta) {
     const next = index + delta;
     if (next < 0) return;
-    if (next >= TOUR_STEPS.length) { close(); return; }
+    if (next >= TOUR_STEPS.length) { close(true); return; }
     index = next;
     render();
   }
 
   function onKey(e) {
-    if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); close(); return; }
+    if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); close(false); return; }
     if (e.key === 'ArrowRight') { e.preventDefault(); e.stopPropagation(); go(1); return; }
     if (e.key === 'ArrowLeft') { e.preventDefault(); e.stopPropagation(); go(-1); return; }
     if (e.key === 'Tab') {
@@ -237,10 +237,10 @@ export function startTour({ doc = document, storage = defaultStorage(), onClose 
     }
   }
 
-  btnSkip.addEventListener('click', close);
+  btnSkip.addEventListener('click', () => close(false));
   btnBack.addEventListener('click', () => go(-1));
   btnNext.addEventListener('click', () => go(1));
-  layer.addEventListener('click', (e) => { if (e.target === layer || e.target === spot) close(); });
+  layer.addEventListener('click', (e) => { if (e.target === layer || e.target === spot) close(false); });
   win.addEventListener('resize', position);
   doc.addEventListener('keydown', onKey, true);
 
@@ -251,7 +251,8 @@ export function startTour({ doc = document, storage = defaultStorage(), onClose 
 }
 
 // At boot, once the page is ready: the tour for a new browser, after a short pause so the layout has settled.
-export function maybeStartTour({ delayMs = 600 } = {}) {
-  if (!shouldAutoStart()) return;
-  setTimeout(() => { if (!active && !tourSeen()) startTour(); }, delayMs);
+export function maybeStartTour({ delayMs = 600, onClose = null } = {}) {
+  if (!shouldAutoStart()) return false;
+  setTimeout(() => { if (!active && !tourSeen()) startTour({ onClose }); }, delayMs);
+  return true;
 }

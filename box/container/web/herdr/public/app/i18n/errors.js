@@ -108,7 +108,12 @@ export default {
 
     // More of the Sysop
     sysop_goal_failed: "The Sysop couldn't take the goal: {detail}",
+    agent_auth_bad_output: 'The box returned an unreadable login status.',
+    agent_auth_unavailable: 'Agent login is unavailable right now.',
+    bad_agent: 'Unknown agent.',
     bad_code: "That isn't an authorization code: paste the code the authorization page shows.",
+    bad_env: 'That environment variable name is not valid.',
+    bad_key: "That isn't a valid API key.",
     connect_not_waiting: 'No connect waits for a code any more: get a new link.',
     connect_failed: "The Sysop couldn't start the connect: {detail}",
     sysop_not_installed: "The Sysop isn't installed: add it in Settings › Sysop.",
@@ -237,7 +242,12 @@ export default {
 
     // More of the Sysop
     sysop_goal_failed: 'O Sysop não conseguiu receber o objetivo: {detail}',
+    agent_auth_bad_output: 'A box retornou um estado de login ilegível.',
+    agent_auth_unavailable: 'O login de agentes está indisponível no momento.',
+    bad_agent: 'Agente desconhecido.',
     bad_code: 'Isso não é um código de autorização: cole o código que a página de autorização mostra.',
+    bad_env: 'Esse nome de variável de ambiente não é válido.',
+    bad_key: 'Essa chave de API não é válida.',
     connect_not_waiting: 'Nenhuma conexão espera um código agora: gere um novo link.',
     connect_failed: 'O Sysop não conseguiu iniciar a conexão: {detail}',
     sysop_not_installed: 'O Sysop não está instalado: adicione em Configurações › Sysop.',
