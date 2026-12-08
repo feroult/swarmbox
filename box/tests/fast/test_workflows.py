@@ -150,6 +150,16 @@ class Release(unittest.TestCase):
         self.assertIn("cosign verify", sign)
         self.assertIn("--certificate-oidc-issuer https://token.actions.githubusercontent.com", sign)
 
+    def test_the_test_gate_waits_for_the_ci_of_the_same_commit_instead_of_running_it_again(self):
+        self.assertNotIn("uses: ./.github/workflows/ci.yml", REL)
+        self.assertNotIn("workflow_call", CI)
+        gate = jobs(REL)["tests"]
+        for needle in ("actions/workflows/ci.yml/runs?head_sha=$SHA&event=push", "SHA: ${{ github.sha }}", "actions: read", "completed success"):
+            self.assertIn(needle, gate)
+        self.assertIn("needs: [version, tests]", jobs(REL)["build"])
+        # a tag and the branch site point at a commit that main already tested
+        self.assertRegex(CI, r'push:\n(?:\s*#.*\n)*\s+branches: \["\*\*", "!site"\]')
+
 
 if __name__ == "__main__":
     unittest.main()

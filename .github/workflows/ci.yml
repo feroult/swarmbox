@@ -4,18 +4,20 @@
 # and installer tests under macOS's /bin/sh, bash 3.2 in POSIX mode, plus probes of /bin/bash, podman and sort -V that print
 # only), smoke (the image build and the full image smoke test, tests/slow/smoke_image.py with SWARMBOX_SMOKE_FULL=1: it needs
 # the nested Podman that the development box cannot give), and on the weekly schedule or by hand browser (the slow tests with
-# Chromium) and real-addons (every addon installed for real), and mobile (the app's mobile/scripts/check.sh). release.yml calls
-# this file as its test gate.
+# Chromium) and real-addons (every addon installed for real), and mobile (the app's mobile/scripts/check.sh). release.yml's
+# test gate is the run of this file on the same commit.
 # It uses no secrets, publishes nothing and binds no ports on the runner outside 127.0.0.1.
 name: ci
 
 on:
   push:
+    # Branches only: a release tag and the branch site point at a commit whose push to main already ran this file
+    # (release.yml waits for that run instead of running it again).
+    branches: ["**", "!site"]
   pull_request:
   schedule:
     - cron: "17 4 * * 1" # weekly, Monday 04:17 UTC
   workflow_dispatch:
-  workflow_call: # called by release.yml as its test gate
 
 permissions:
   contents: read

@@ -5,7 +5,7 @@
 # The rule is the single step "pub" of the job "version"; every step that pushes, logs in, signs or releases is skipped
 # unless that step said publish=true.
 #
-# Pipeline: version -> tests (the whole ci.yml, called as a reusable workflow) -> build (one native job per architecture:
+# Pipeline: version -> tests (waits for the ci.yml run of the same commit to pass; it does not run it again) -> build (one native job per architecture:
 # amd64 on ubuntu-24.04, arm64 on ubuntu-24.04-arm; build, helper-version check, grype scan, push) -> manifest (the
 # multi-arch list with the tags X.Y.Z, X.Y and latest) -> sign (cosign keyless on the digest, SBOM with syft, SBOM
 # attestation, a verify of both) -> notes (GitHub release with the digest, the SBOM file, and the files `swarmbox`,
@@ -93,12 +93,38 @@ jobs:
           echo "publish=$publish" >> "$GITHUB_OUTPUT"
           echo "publish=$publish"
 
+  # The test gate is the CI of this very commit, not a second run of it: ci.yml ran on the push of the commit (dev/release.sh
+  # creates the tag only after that run passed), so running it again here only waited for runners, macOS ones above all.
+  # The job waits for that run when it is still going, and fails when it failed or when there is none after an hour.
   tests:
-    name: tests (all jobs of ci.yml)
+    name: the CI of this commit passed (ci.yml)
     needs: [version]
-    uses: ./.github/workflows/ci.yml
+    runs-on: ubuntu-24.04
+    timeout-minutes: 65
     permissions:
       contents: read
+      actions: read
+    steps:
+      - name: Wait for a passing ci.yml run of this commit
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          SHA: ${{ github.sha }}
+        run: |
+          for i in $(seq 1 120); do
+            runs=$(gh api "repos/$REPO/actions/workflows/ci.yml/runs?head_sha=$SHA&event=push&per_page=20" \
+              --jq '.workflow_runs[] | "\(.id) \(.status) \(.conclusion)"') || runs=
+            if printf '%s\n' "$runs" | grep -q ' completed success$'; then
+              echo "ci.yml passed for $SHA:"; printf '%s\n' "$runs"; exit 0
+            fi
+            if [ -n "$runs" ] && ! printf '%s\n' "$runs" | grep -qv ' completed '; then
+              echo "every ci.yml run of $SHA finished and none passed:" >&2; printf '%s\n' "$runs" >&2; exit 1
+            fi
+            echo "check $i: ${runs:-no ci.yml run of $SHA yet}"
+            sleep 30
+          done
+          echo "no passing ci.yml run of $SHA after an hour" >&2
+          exit 1
 
   build:
     defaults:
