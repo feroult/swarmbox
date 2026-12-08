@@ -9,7 +9,8 @@
 # (<workspace>/.config/swarmbox/mcp/<name>/config.json). A server found in either is merged field by field (shallow: a user
 # field replaces the image field of the same name). {"enabled": false} drops the server. When SWARMBOX_BROWSER_URL (the BROWSER_URL setting of the host, as the
 # box receives it) is not empty and the merged entry has browserUrlArgs, those replace args with the ${BROWSER_URL} placeholder replaced by the value. `browserUrlArgs` and `enabled`
-# are removed from the output. An entry without a string `command` is skipped.
+# are removed from the output. An entry without a string `command` is skipped. `"lazy": true` wraps the server in swarmbox-mcp-lazy (its
+# command becomes the first argument): it starts only at its first tool call of a session (swarmbox-mcp-lazy --help); `lazy` is removed too.
 #
 # A bad file (not JSON, not an object, no command) gives one warning line on stderr and is skipped; the other servers are still
 # written, and the exit status is 1 so that `serve` records one health line. The file is written atomically (a temporary file in
@@ -71,7 +72,10 @@ for name in $names; do
           else (if $url != "" and (.browserUrlArgs | type) == "array"
                 then .args = (.browserUrlArgs | map(split("${BROWSER_URL}") | join($url)))
                 else . end)
-               | del(.browserUrlArgs, .enabled)
+               | (if .lazy == true and (.command | type) == "string"
+                  then .args = [.command] + (.args // []) | .command = "swarmbox-mcp-lazy"
+                  else . end)
+               | del(.browserUrlArgs, .enabled, .lazy)
           end' "${files[@]}") || { warn "could not read the configuration of server $name: skipped"; continue; }
     [ -n "$entry" ] || continue   # switched off
     if ! printf '%s' "$entry" | jq -e '.command | type == "string" and length > 0' > /dev/null 2>&1; then
