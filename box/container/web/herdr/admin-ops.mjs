@@ -4,7 +4,7 @@
 // OpError with the Studio's code, which each side puts in its own error body.
 
 import path from 'node:path';
-import { ADDON_BIN, detectTerminalAgent, readBoxConfigSnapshot, runCommand, terminalCwd } from './hc-client.mjs';
+import { ADDON_BIN, detectTerminalAgent, readBoxConfigSnapshot, runCommand, runCommandEnv, terminalCwd } from './hc-client.mjs';
 import { startJob } from './jobs.mjs';
 import { readPins } from './pins-store.mjs';
 import { discoverProjects, stackParts } from './repo-discovery.mjs';
@@ -145,6 +145,59 @@ export function startPackagesJob(action, names) {
     throw new OpError(400, 'bad_packages', 'give nixpkgs package names, such as google-cloud-sdk');
   }
   return startStackJob(action, ['global', action, ...names], PACKAGES_TARGET);
+}
+
+// ---- containers (docs/nested-podman.md, "Freeing space"): what the nested Podman holds (`swarmbox-podman status --json`) and
+// freeing it, as THE job of the containers (one at a time: a prune of thousands of layers is disk-heavy). swarmbox-podman prunes
+// only what Podman calls unused and never forces a removal, so nothing that runs or is in use goes.
+
+export const CONTAINERS_BIN = process.env.SWARMBOX_TEST_CONTAINERS_BIN || 'swarmbox-podman';
+export const CONTAINERS_JOB = 'containers';
+export const CONTAINERS_PRUNE = ['stopped', 'dangling', 'unused', 'volumes', 'all'];
+export const CONTAINERS_KINDS = ['image', 'container', 'volume'];
+// a name or an ID as swarmbox-podman takes it (its NAME_RE), never an option
+const CONTAINER_NAME_RE = /^[A-Za-z0-9][A-Za-z0-9_.:/@+-]{0,254}$/;
+const CONTAINERS_ACTION_MS = 60 * 60000;
+// thousands of images and containers are some hundred kilobytes of JSON
+const CONTAINERS_OUTPUT_MAX = 8 * 1024 * 1024;
+const containersTail = (r) => (r.stderr || r.stdout || '').split('\n').filter(Boolean).slice(-3).join('\n').replace(/^swarmbox-podman: /gm, '');
+
+/** `swarmbox-podman status --json`, { available: false } without it (or without podman); 502 containers_status_failed. */
+export async function containersStatus() {
+  const r = await runCommandEnv(CONTAINERS_BIN, ['status', '--json'], process.env, 60000, null, null, null, CONTAINERS_OUTPUT_MAX);
+  if (r.code === 127) return { available: false };
+  try {
+    const data = JSON.parse(r.stdout);
+    if (!data || typeof data !== 'object') throw new Error('no object');
+    return data;
+  } catch (_) {
+    throw new OpError(502, 'containers_status_failed', containersTail(r) || 'swarmbox-podman status gave no JSON');
+  }
+}
+
+function startContainersCommand(action, args, target) {
+  return startJob(CONTAINERS_JOB, action, async (progress) => {
+    const r = await runCommand(CONTAINERS_BIN, args, null, CONTAINERS_ACTION_MS, progress);
+    const tail = containersTail(r);
+    if (!r.ok) return { ok: false, error: `containers_${action}_failed`, message: tail || `swarmbox-podman ${action} failed` };
+    // done: what it freed or removed, its last line
+    return { ok: true, message: tail.split('\n').pop() || `swarmbox-podman ${action}: done` };
+  }, target);
+}
+
+/** A prune as the job of the containers: 400 bad_prune for what it does not know. */
+export function startContainersPruneJob(what) {
+  if (!CONTAINERS_PRUNE.includes(what)) throw new OpError(400, 'bad_prune', `prune one of: ${CONTAINERS_PRUNE.join(', ')}`);
+  return startContainersCommand('prune', ['prune', what], what);
+}
+
+/** Removing images, containers or volumes by name as the job of the containers: 400 bad_remove for a kind or a name it cannot take. */
+export function startContainersRemoveJob(kind, names) {
+  if (!CONTAINERS_KINDS.includes(kind) || !Array.isArray(names) || !names.length || names.length > 50
+    || names.some((n) => typeof n !== 'string' || !CONTAINER_NAME_RE.test(n))) {
+    throw new OpError(400, 'bad_remove', 'give a kind (image, container or volume) and up to 50 names');
+  }
+  return startContainersCommand('remove', ['rm', kind, ...names], `${kind}:${names.join(',')}`);
 }
 
 // ---- addons

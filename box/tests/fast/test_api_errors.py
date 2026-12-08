@@ -66,6 +66,9 @@ ROWS = [
     ("POST", "/api/tabs/zzz/focus", None, 404, "no_such_tab"),
     ("GET", "/api/tabs/zzz/worktree", None, 404, "no_such_tab"),
     ("POST", "/api/worktrees/merge", '{"path": "/w"}', 409, "merge_conflict"),
+    ("GET", "/api/containers", None, 502, "containers_status_failed"),
+    ("POST", "/api/containers/prune", '{"what": "everything"}', 400, "bad_prune"),
+    ("POST", "/api/containers/remove", '{"kind": "image", "names": ["--force"]}', 400, "bad_remove"),
     ("GET", "/api/tabs", None, 500, "internal"),
 ]
 
@@ -86,7 +89,7 @@ class ApiErrors(unittest.TestCase):
         env = {k: v for k, v in os.environ.items() if not k.startswith(("SWARMBOX_", "SB_", "XDG_", "HC_"))}
         env.update(HOME=self.web, SB_RUN_DIR=os.path.join(self.web, "run"), SWARMBOX_TEST_RUN_DIR=os.path.join(self.web, "run"),
                    **{"XDG_%s_HOME" % k: os.path.join(self.web, k.lower()) for k in ("CONFIG", "DATA", "STATE", "CACHE")})
-        for name in ("WORKTREE", "MODELS", "BUS", "USAGE", "TABS", "SYSOP", "STACK", "PREVIEW", "HC", "BOX", "ADDON"):
+        for name in ("WORKTREE", "MODELS", "BUS", "USAGE", "TABS", "SYSOP", "STACK", "PREVIEW", "HC", "BOX", "ADDON", "CONTAINERS"):
             env["SWARMBOX_TEST_%s_BIN" % name] = "/bin/false"
         asks = [{"method": m, "path": p, **({"big": b} if isinstance(b, int) else {"body": b})} for m, p, b, _, _ in rows]
         p = subprocess.run(["node", "run.mjs"], cwd=os.path.join(self.web, "srv"), input=json.dumps(asks), capture_output=True,
