@@ -93,6 +93,7 @@ KEYS = {
     "BRAIN_CONNECT": "template",
     "BRAIN_CONNECT_TOKEN": "regex",
     "BRAIN_CONNECT_ENV": "word",
+    "AUTH_DEVICE_CMD": "template",
     "DIGEST": "template",
     "LOGIN_HINT": "str",
     "MODEL": "word",
@@ -281,6 +282,7 @@ def _agent_from(dirpath, level, conf, values, env):
         # token once the user authorized it in a browser, the regex of that token in its output, and the variable it goes in
         "brain_connect": {"cmd": values.get("BRAIN_CONNECT", ""), "token": values.get("BRAIN_CONNECT_TOKEN", ""),
                           "env": values.get("BRAIN_CONNECT_ENV", "")},
+        "auth_device_cmd": values.get("AUTH_DEVICE_CMD", ""),
         "digest": values.get("DIGEST", ""),
         "login_hint": values.get("LOGIN_HINT", ""),
         "brain_models": _words(values.get("BRAIN_MODELS")),
@@ -992,13 +994,23 @@ _sb_context_toml() {
     _t=${_t//$'\t'/\\t}
     printf '"%s"' "$_t"
 }
+_sb_auth_env() {
+    # _sb_auth_env ID: load unified saved credential (<state>/agent-auth/ID.env: KEY\nVALUE\n) into _sb_auth when KEY is unset
+    local _af="${SB_STATE_DIR:-${XDG_STATE_HOME:-$HOME/.local/state}/swarmbox}/agent-auth/$1.env" _ak _av
+    [ -r "$_af" ] || return 0
+    { IFS= read -r _ak && IFS= read -r _av; } < "$_af" 2>/dev/null || return 0
+    case "$_ak" in ""|*[!A-Za-z0-9_]*|[0-9]*) return 0 ;; esac
+    [ -n "$_av" ] || return 0
+    eval "[ -n \"\${${_ak}+x}\" ]" || _sb_auth+=("${_ak}=${_av}")
+}
 _sb_agent_run() {
     local _sb_id=$1 _sb_cmd=$2 _sb_pass=" $3 " _sb_print=" $4 " _sb_n=$5 _sb_a _sb_guard=1 _sb_v _sb_ok=1 _sb_cdir= _sb_ctoml=
     shift 5
-    local -a _sb_yolo _sb_env _sb_mcp _sb_ctx _sb_ctx_on _sb_trust
+    local -a _sb_yolo _sb_env _sb_auth _sb_mcp _sb_ctx _sb_ctx_on _sb_trust
     _sb_yolo=()
     _sb_trust=()
     _sb_env=()
+    _sb_auth=()
     _sb_mcp=()
     _sb_ctx=()
     _sb_ctx_on=()
@@ -1010,6 +1022,7 @@ _sb_agent_run() {
         eval "[ -n \"\${${1%%=*}+x}\" ]" || _sb_env+=("$1")
         shift; _sb_n=$((_sb_n - 1))
     done
+    _sb_auth_env "$_sb_id"
     _sb_n=$1
     shift
     while [ "$_sb_n" -gt 0 ]; do _sb_mcp+=("$1"); shift; _sb_n=$((_sb_n - 1)); done
@@ -1053,9 +1066,13 @@ _sb_agent_run() {
         for _sb_a in "${_sb_trust[@]}"; do command bash "$_sb_a" "$PWD" </dev/null >/dev/null 2>&1; done
     fi
     if [ "${SWARMBOX_YOLO:-1}" = 0 ]; then
-        command "$_sb_cmd" "${_sb_mcp[@]}" "${_sb_ctx_on[@]}" "$@"
-    elif [ "${#_sb_env[@]}" -gt 0 ]; then
-        command env "${_sb_env[@]}" "$_sb_cmd" "${_sb_yolo[@]}" "${_sb_mcp[@]}" "${_sb_ctx_on[@]}" "$@"
+        if [ "${#_sb_auth[@]}" -gt 0 ]; then
+            command env "${_sb_auth[@]}" "$_sb_cmd" "${_sb_mcp[@]}" "${_sb_ctx_on[@]}" "$@"
+        else
+            command "$_sb_cmd" "${_sb_mcp[@]}" "${_sb_ctx_on[@]}" "$@"
+        fi
+    elif [ "${#_sb_env[@]}" -gt 0 ] || [ "${#_sb_auth[@]}" -gt 0 ]; then
+        command env "${_sb_auth[@]}" "${_sb_env[@]}" "$_sb_cmd" "${_sb_yolo[@]}" "${_sb_mcp[@]}" "${_sb_ctx_on[@]}" "$@"
     else
         command "$_sb_cmd" "${_sb_yolo[@]}" "${_sb_mcp[@]}" "${_sb_ctx_on[@]}" "$@"
     fi

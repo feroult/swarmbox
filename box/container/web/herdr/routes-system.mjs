@@ -3,7 +3,15 @@
 
 import fs from 'node:fs';
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { agentIconPath, browserRegistry, resolveAgent } from './agents.mjs';
+
+const HERE = path.dirname(fileURLToPath(import.meta.url));
+function agentAuthBin() {
+  if (process.env.SWARMBOX_AGENT_AUTH_BIN) return process.env.SWARMBOX_AGENT_AUTH_BIN;
+  if (fs.existsSync('/usr/local/bin/swarmbox-agent-auth')) return '/usr/local/bin/swarmbox-agent-auth';
+  return path.resolve(HERE, '..', '..', 'scripts', 'swarmbox-agent-auth.py');
+}
 import {
   ADDON_BIN,
   HERDR_THEMES,
@@ -885,6 +893,77 @@ export async function handleSystemRoutes(req, res, url, pathname, { hc, hub, mob
       return true;
     }
     sendJson(res, 200, { ok: true, login: snap.login });
+    return true;
+  }
+
+  // Unified per-agent authentication (swarmbox-agent-auth): status for all declared agents, plus start/code/cancel/apikey/disconnect.
+  if (pathname === '/api/agents/auth' && req.method === 'GET') {
+    const r = await runCommand(agentAuthBin(), ['status']);
+    if (!r.ok) {
+      sendJson(res, 503, { error: 'agent_auth_unavailable', message: (r.stderr || r.stdout || 'unavailable').trim().slice(0, 300) });
+      return true;
+    }
+    let data = null;
+    try { data = JSON.parse(r.stdout || '{}'); } catch (_) { data = null; }
+    if (!data || !Array.isArray(data.agents)) {
+      sendJson(res, 500, { error: 'agent_auth_bad_output', message: 'invalid status' });
+      return true;
+    }
+    sendJson(res, 200, data);
+    return true;
+  }
+
+  if (pathname === '/api/agents/auth' && req.method === 'POST') {
+    const body = await readBody(req, 8192).catch(() => ({}));
+    const agent = body && typeof body.agent === 'string' ? body.agent.trim().toLowerCase() : '';
+    const action = body && typeof body.action === 'string' ? body.action.trim() : '';
+    if (!/^[a-z0-9][a-z0-9_-]*$/.test(agent)) {
+      sendJson(res, 400, { error: 'bad_agent', message: 'invalid agent id' });
+      return true;
+    }
+    const bin = agentAuthBin();
+    let r;
+    if (action === 'start') {
+      r = await runCommand(bin, ['start', agent]);
+    } else if (action === 'cancel') {
+      r = await runCommand(bin, ['cancel', agent]);
+    } else if (action === 'disconnect') {
+      r = await runCommand(bin, ['disconnect', agent]);
+    } else if (action === 'code') {
+      const code = body && typeof body.code === 'string' ? body.code.trim() : '';
+      if (!code || code.length > 512 || /[\u0000-\u001f\u007f]/.test(code)) {
+        sendJson(res, 400, { error: 'bad_code', message: 'that is not a code' });
+        return true;
+      }
+      r = await runCommand(bin, ['code', agent], code + '\n');
+    } else if (action === 'apikey') {
+      const key = body && typeof body.key === 'string' ? body.key.trim() : '';
+      const envVar = body && typeof body.env === 'string' ? body.env.trim() : '';
+      if (!key || key.length > 4096 || /[\u0000-\u001f\u007f]/.test(key)) {
+        sendJson(res, 400, { error: 'bad_key', message: 'invalid api key' });
+        return true;
+      }
+      if (envVar && !/^[A-Z_][A-Z0-9_]{0,63}$/.test(envVar)) {
+        sendJson(res, 400, { error: 'bad_env', message: 'invalid env var' });
+        return true;
+      }
+      const args = envVar ? ['apikey', agent, envVar] : ['apikey', agent];
+      r = await runCommand(bin, args, key + '\n');
+    } else {
+      sendJson(res, 400, { error: 'bad_action', message: 'action is start, code, cancel, apikey or disconnect' });
+      return true;
+    }
+    const st = await runCommand(bin, ['status']);
+    let data = { agents: [], any_connected: false };
+    try { const parsed = JSON.parse(st.stdout || '{}'); if (parsed && Array.isArray(parsed.agents)) data = parsed; } catch (_) {}
+    hub.broadcast(hub.buildSnapshot({ type: 'sysop' }));
+    if (!r.ok) {
+      if (action === 'code') sendJson(res, 409, { error: 'connect_not_waiting', message: 'not waiting for a code', ...data });
+      else if (action === 'cancel' || action === 'disconnect') sendJson(res, 200, { ok: true, ...data });
+      else sendJson(res, 409, { error: 'connect_failed', message: (r.stderr || r.stdout || '').trim().slice(0, 300), ...data });
+      return true;
+    }
+    sendJson(res, 200, { ok: true, ...data });
     return true;
   }
 

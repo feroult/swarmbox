@@ -160,6 +160,7 @@ export const state = {
   language: { ui: 'auto', agent: 'auto', detected: null, resolved: null, supported: ['en-US', 'pt-BR'] },
   installedAgents: [],
   agentReg: { list: [], byId: new Map(), byName: new Map(), shellNames: new Set() },
+  agentAuth: null,
   editingTabId: null,
   popoverOpen: false,
   popoverKeyHandler: null,

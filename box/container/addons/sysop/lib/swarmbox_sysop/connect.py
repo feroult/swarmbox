@@ -59,9 +59,11 @@ def login_path(env=None):
     return os.path.join(pathsmod.Paths(env).state, "login.json")
 
 
-def saved(env=None):
-    """The saved login: {"agent", "env", "token", "saved"}, or None (none, or a damaged file)."""
-    d = ipc.read_json(login_path(env))
+def _agent_auth_dir(env=None):
+    return os.path.join(os.path.dirname(pathsmod.Paths(env).state), "agent-auth")
+
+
+def _valid_saved(d):
     if not isinstance(d, dict):
         return None
     if not (isinstance(d.get("token"), str) and d["token"] and isinstance(d.get("env"), str) and ENV_NAME.fullmatch(d["env"])):
@@ -71,13 +73,22 @@ def saved(env=None):
     return d
 
 
+def saved(env=None, agent=None):
+    """The saved login: {"agent", "env", "token", "saved"}, or None. Checks unified agent-auth/<agent>.json first, then sysop/login.json."""
+    if agent and re.fullmatch(r"[a-z0-9][a-z0-9_-]*", agent):
+        d = _valid_saved(ipc.read_json(os.path.join(_agent_auth_dir(env), "%s.json" % agent)))
+        if d:
+            return d
+    return _valid_saved(ipc.read_json(login_path(env)))
+
+
 def login_env(opts, base):
     """The variables the brain logs in with, from the saved login: {} when the service's environment has one of the agent's own
     (SECRET_ENV: the host's token wins), when nothing is saved, or when what is saved is another agent's login."""
     names = list(opts.get("secrets") or ())
     if any(base.get(k) for k in names):
         return {}
-    s = saved(base)
+    s = saved(base, agent=opts.get("agent"))
     if not s or (opts.get("agent") and s.get("agent") and s["agent"] != opts["agent"]):
         return {}
     if names and s["env"] not in names:
@@ -93,20 +104,40 @@ def login_state(opts, base):
         out["via"] = "env"
     elif login_env(opts, base):
         out["via"] = "saved"
-        out["saved"] = (saved(base) or {}).get("saved")
+        out["saved"] = (saved(base, agent=opts.get("agent")) or {}).get("saved")
     return out
 
 
 def save(env, agent, var, token, clock=time.time):
+    now = clock()
     pth = pathsmod.Paths(env).make()
-    ipc.write_json(os.path.join(pth.state, "login.json"), {"agent": agent or "", "env": var, "token": token, "saved": clock()})
+    rec = {"agent": agent or "", "env": var, "token": token, "saved": now}
+    ipc.write_json(os.path.join(pth.state, "login.json"), rec)
+    if agent and re.fullmatch(r"[a-z0-9][a-z0-9_-]*", agent):
+        adir = pathsmod.private_dir(_agent_auth_dir(env))
+        ipc.write_json(os.path.join(adir, "%s.json" % agent), dict(rec, via="oauth"))
+        env_p = os.path.join(adir, "%s.env" % agent)
+        tmp = env_p + ".tmp"
+        fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC | os.O_NOFOLLOW, 0o600)
+        with os.fdopen(fd, "w", encoding="utf-8") as f:
+            f.write("%s\n%s\n" % (var, token))
+        os.replace(tmp, env_p)
 
 
-def forget(env=None):
+def forget(env=None, agent=None):
     """Remove the saved login; True when there was one."""
     p = login_path(env)
+    cur = ipc.read_json(p)
+    aid = agent or (cur.get("agent") if isinstance(cur, dict) else "")
     had = os.path.exists(p)
     ipc.remove(p)
+    if aid and re.fullmatch(r"[a-z0-9][a-z0-9_-]*", aid):
+        adir = _agent_auth_dir(env)
+        for ext in (".json", ".env"):
+            ap = os.path.join(adir, aid + ext)
+            if os.path.exists(ap):
+                had = True
+                ipc.remove(ap)
     return had
 
 

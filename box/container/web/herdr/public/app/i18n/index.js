@@ -12,6 +12,7 @@
 //   motor; runtime → ambiente; web gateway → terminal web; scrollback buffer → histórico de rolagem; launcher → agente; toast/popover →
 //   aviso; card → cartão; offline/online → fora do ar/no ar; check → verificação; parked → pausada; placeholders such as <port> → <porta>.
 // - A path into Settings uses "›": "Configurações › Sysop".
+import auth from './auth.js';
 import chrome from './chrome.js';
 import common from './common.js';
 import errors from './errors.js';
@@ -31,4 +32,4 @@ import viewer from './viewer.js';
 import voice from './voice.js';
 import worktrees from './worktrees.js';
 
-export default { chrome, common, errors, newagent, page, palette, preview, previews, settings, sysop, tabs, terminal, themes, tour, usage, viewer, voice, worktrees };
+export default { auth, chrome, common, errors, newagent, page, palette, preview, previews, settings, sysop, tabs, terminal, themes, tour, usage, viewer, voice, worktrees };

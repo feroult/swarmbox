@@ -163,6 +163,7 @@ function agentFrom(dir, level, conf, values, env) {
     brain_opts: { format: values.BRAIN_FORMAT || 'text', resume: values.BRAIN_RESUME || '', stop: values.BRAIN_STOP || 'TERM',
       home_env: values.BRAIN_HOME_ENV || '', login_failure: values.BRAIN_LOGIN_FAILURE || '' },
     brain_connect: { cmd: values.BRAIN_CONNECT || '', token: values.BRAIN_CONNECT_TOKEN || '', env: values.BRAIN_CONNECT_ENV || '' },
+    auth_device_cmd: values.AUTH_DEVICE_CMD || '',
     digest: values.DIGEST || '',
     login_hint: values.LOGIN_HINT || '',
     brain_models: words(values.BRAIN_MODELS),

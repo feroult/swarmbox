@@ -13,6 +13,9 @@ export OPENCODE_CONFIG=/tmp/swarmbox/opencode.json
 # OPENCODE_CONFIG_CONTENT wins: no context then. `opencode run` is a one-shot call: no context.
 _sb_opencode_session() {
     local _oc_f
+    local -a _sb_auth
+    _sb_auth=()
+    type _sb_auth_env >/dev/null 2>&1 && _sb_auth_env opencode
     _sb_context_file=
     if [ -z "${OPENCODE_CONFIG_CONTENT:-}" ] && type _sb_context >/dev/null 2>&1; then
         _sb_context opencode
@@ -21,7 +24,9 @@ _sb_opencode_session() {
     if [ -n "$_sb_context_file" ]; then
         _oc_f=${_sb_context_file//\\/\\\\}
         _oc_f=${_oc_f//\"/\\\"}
-        OPENCODE_CONFIG_CONTENT="{\"instructions\":[\"$_oc_f\"]}" command opencode --standalone "$@"
+        OPENCODE_CONFIG_CONTENT="{\"instructions\":[\"$_oc_f\"]}" command env "${_sb_auth[@]}" opencode --standalone "$@"
+    elif [ "${#_sb_auth[@]}" -gt 0 ]; then
+        command env "${_sb_auth[@]}" opencode "$@"
     else
         command opencode "$@"
     fi

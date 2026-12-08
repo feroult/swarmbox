@@ -104,6 +104,7 @@ import { initVoice } from './app/voice.js';
 import { initCommandPalette, isPaletteKey, openCommandPalette, toggleCommandPalette } from './app/palette.js';
 import { matchShortcut } from './app/shortcuts.js';
 import { maybeStartTour } from './app/tour.js';
+import { fetchAgentAuth, openAgentAuthSheet, openAgentConnect, disconnectAgentAuth, maybeOpenAgentAuth, isAgentAuthOpen } from './app/agent-auth.js';
 import { composerSender } from './app/composer-send.js';
 import { initPagePanel, openPanel, closePanel, togglePanel, panelEscape } from './app/page-panel.js';
 import { initStudioDock } from './app/studio-dock.js';
@@ -220,8 +221,8 @@ function isRealFormField(el) {
 }
 
 window.addEventListener('keydown', (e) => {
-  // Sysop › Connect keeps its own keys (its Esc closes it): nothing under it acts on them
-  if (isSysopConnectOpen()) return;
+  // Sysop › Connect and Connect Agents keep their own keys (Esc closes them): nothing under them acts on them
+  if (isSysopConnectOpen() || isAgentAuthOpen()) return;
   if (state.pagePanel) {
     const sc = e.altKey && !e.ctrlKey && !e.metaKey ? matchAltShortcut(e) : null;
     if (e.key === 'Escape') {
@@ -771,16 +772,27 @@ function askSysop(text) {
   });
 }
 
+document.getElementById('btn-connect-agents')?.addEventListener('click', () => { openAgentAuthSheet(); });
+
 // ---- Register Cross-Module Actions (strict DAG wiring) -------------------------------------
 registerActions({
   askSysop,
   openSysopConnect,
-  // the sysop's login changed (Connect, Disconnect): Settings › Sysop says it at once
-  loginChanged: () => { if (state.settingsOpen) renderSettingsBody(); },
+  openAgentAuthSheet,
+  openAgentConnect,
+  disconnectAgentAuth,
+  fetchAgentAuth,
+  // the sysop's or agent's login changed (Connect, Disconnect): Settings says it at once
+  loginChanged: () => { fetchAgentAuth(); if (state.settingsOpen) renderSettingsBody(); },
   closeFileDrawer,
   closePanel,
   openPanel,
-  maybeStartTour,
+  maybeStartTour: () => {
+    const started = maybeStartTour({
+      onClose: ({ finished } = {}) => { if (finished) maybeOpenAgentAuth({ afterTour: true }); },
+    });
+    if (!started) maybeOpenAgentAuth({ afterTour: false });
+  },
   connectEvents,
   connectPty,
   ctxRepoForGroup,
