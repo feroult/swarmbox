@@ -136,6 +136,8 @@ LEGIT_FILES = [
     ("box/tests/support/sysop_support.py", "support of the sysop tests"),
     ("box/tests/*/test_sysop_*.py", "tests of the sysop: the tools of its brain, the records of their calls ({\"tool\": ...})"),
     ("box/tests/support/fixtures/sysop/**", "the fake `claude` that calls the sysop's MCP tools from a script"),
+    ("box/container/scripts/swarmbox-mcp-lazy.py", "an MCP server's tools, listed and called by an LLM's agent: the proxy starts the server at the first tool call"),
+    ("box/tests/fast/test_mcp_lazy.py", "tests of swarmbox-mcp-lazy: the tools/list and tools/call of MCP"),
 ]
 
 

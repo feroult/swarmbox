@@ -1,5 +1,6 @@
 {
   "command": "chrome-devtools-mcp",
+  "lazy": true,
   "args": [
     "--executablePath=/usr/bin/chromium",
     "--headless",

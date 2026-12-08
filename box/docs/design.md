@@ -377,7 +377,9 @@ OpenCode's local-LLM setup is `prepare.sh` rendering `box:/tmp/swarmbox/opencode
 **MCP.** `container/mcp/<name>/config.json` describes an MCP server (`command`, `args`, `env`, `browserUrlArgs`). `swarmbox-mcp generate` writes the box's list,
 `<workspace>/.local/share/swarmbox/mcp-servers.json`, which belongs to no agent;
 a user file `<workspace>/.config/swarmbox/mcp/<name>/config.json` can override or set `{"enabled": false}`. The only shipped server is `chrome-devtools-mcp`, pinned and installed in the
-image (never `npx`), with Chromium. When `BROWSER_URL` is set it attaches to a remote Chrome instead. Each agent addon gives the list to its
+image (never `npx`), with Chromium. When `BROWSER_URL` is set it attaches to a remote Chrome instead. Its entry says `"lazy": true`: the list runs it through
+`swarmbox-mcp-lazy`, which answers the first requests of a session (`initialize`, the list) from a cache and starts the real server (~110 MB, per agent session) at the
+first tool call; a user file can set `"lazy": false`. Each agent addon gives the list to its
 agent with its `agent/mcp.sh`, which `swarmbox-addon prepare` runs at every start: Claude Code gets a copy in `<workspace>/.claude/mcp-servers.json`
 (the file its function passes with `--mcp-config`), agy gets them as an Antigravity plugin of SwarmBox's own, `~/.gemini/config/plugins/swarmbox/`
 (`agy plugin disable swarmbox` turns it off), and OpenCode's `prepare.sh` mirrors them into its configuration.

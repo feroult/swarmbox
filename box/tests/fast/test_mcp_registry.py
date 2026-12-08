@@ -63,6 +63,7 @@ class McpCase(unittest.TestCase):
         self.assertEqual(c["env"], {"CHROME_DEVTOOLS_MCP_NO_USAGE_STATISTICS": "1"})   # no telemetry, no watchdog process
         self.assertIn("--executablePath=/usr/bin/chromium", c["args"])
         self.assertIn("--headless", c["args"])
+        self.assertIs(c["lazy"], True)        # ~110 MB per agent session while idle: started at its first tool call
 
     # -- generation ------------------------------------------------------------------------------------------------------
     def test_default_output(self):
@@ -73,6 +74,8 @@ class McpCase(unittest.TestCase):
         e = d["mcpServers"]["chrome-devtools"]
         self.assertNotIn("browserUrlArgs", e)
         self.assertNotIn("enabled", e)
+        self.assertNotIn("lazy", e)
+        self.assertEqual((e["command"], e["args"][0]), ("swarmbox-mcp-lazy", "chrome-devtools-mcp"))
         self.assertIn("--chromeArg=--no-sandbox", e["args"])
         self.assertEqual(e["env"], {"CHROME_DEVTOOLS_MCP_NO_USAGE_STATISTICS": "1"})
 
@@ -80,7 +83,7 @@ class McpCase(unittest.TestCase):
         r = self.run_gen(SWARMBOX_BROWSER_URL="http://host.example:9222")
         self.assertEqual(r.returncode, 0, r.stderr)
         e = self.data()["mcpServers"]["chrome-devtools"]
-        self.assertEqual(e["args"], ["--browserUrl=http://host.example:9222"])
+        self.assertEqual(e["args"], ["chrome-devtools-mcp", "--browserUrl=http://host.example:9222"])
         self.assertEqual(e["env"], {"CHROME_DEVTOOLS_MCP_NO_USAGE_STATISTICS": "1"})   # the env stays when the args are replaced
 
     def test_the_unprefixed_browser_url_is_not_read(self):
@@ -98,9 +101,18 @@ class McpCase(unittest.TestCase):
         put(os.path.join(self.user, "chrome-devtools", "config.json"), '{"args": ["--foo"], "env": {"A": "1"}}')
         self.run_gen()
         e = self.data()["mcpServers"]["chrome-devtools"]
-        self.assertEqual(e["args"], ["--foo"])
+        self.assertEqual(e["args"], ["chrome-devtools-mcp", "--foo"])
         self.assertEqual(e["env"], {"A": "1"})
-        self.assertEqual(e["command"], "chrome-devtools-mcp")
+        self.assertEqual(e["command"], "swarmbox-mcp-lazy")
+
+    def test_lazy_false_runs_the_server_itself_and_a_user_server_can_be_lazy(self):
+        put(os.path.join(self.user, "chrome-devtools", "config.json"), '{"lazy": false}')
+        put(os.path.join(self.user, "mine", "config.json"), '{"command": "my-mcp", "lazy": true}')
+        self.run_gen()
+        d = self.data()["mcpServers"]
+        self.assertEqual(d["chrome-devtools"]["command"], "chrome-devtools-mcp")
+        self.assertNotIn("lazy", d["chrome-devtools"])
+        self.assertEqual(d["mine"], {"command": "swarmbox-mcp-lazy", "args": ["my-mcp"]})
 
     def test_user_only_server_is_added(self):
         put(os.path.join(self.user, "mine", "config.json"), '{"command": "my-mcp", "args": ["x"]}')
