@@ -109,7 +109,10 @@
         "purple-glow",
         "tokyo-night",
         "nord",
-        "rose-pine"
+        "rose-pine",
+        "catppuccin-latte",
+        "rose-pine-dawn",
+        "tokyo-night-day"
       ]
     }
   }
