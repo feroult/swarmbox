@@ -1,1 +1,0 @@
-- Fixed: an Antigravity tab that was busy no longer shows `STUCK?` after ten minutes. agy reports a transcript path that does not exist, so the stuck detector could only go by its status, which stays the same while agy works. The status line now records the transcript agy really writes, and fixes the record of a tab that is already open.

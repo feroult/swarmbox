@@ -1,3 +1,0 @@
-- Added: Speak in the Web Studio works without the voice addon and without sending audio anywhere: on Chrome and Edge 139+ the browser recognizes the speech on the device. Each browser chooses its own way in Settings › Voice › This browser (Automatic, Whisper on the box, On this device, The browser's service), with the words shown live while you speak.
-- Changed: the browser's speech recognition service (the audio goes to Google or Apple) is used only after a yes asked once in the conversation, and its goals reach the Sysop as spoken goals, so it double-checks words that may be misheard.
-- Changed: Automatic prefers the device over Whisper when the box runs Whisper on the CPU, so a small box keeps its CPU for the agents; `/voice/health` now says where Whisper would run.

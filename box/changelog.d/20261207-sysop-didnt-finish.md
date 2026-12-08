@@ -1,2 +1,0 @@
-- Fixed: a sysop turn that ended without finishing (the brain stopped, or every call it made was refused) no longer shows a green "Done": it shows "Didn't finish" with a warning mark, its failed steps, and one "Try again".
-- Changed: on a phone, the strip above the composer no longer repeats "Done" when the finished turn's own foot is on screen, and "Send again", "Edit" and "Try again" have a visible edge at rest.

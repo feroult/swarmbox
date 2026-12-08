@@ -1,1 +1,0 @@
-- Added: after a crash or restart, the sysop tells you once which agents were working and stopped ("The box restarted at 00:25. g02 and g03 were working and stopped."). It shows one line in the chat and one row in Events, with "Ask Sysop to resume", which fills the composer without sending. Its next goal knows the list too. If no agent was working, nothing is shown.

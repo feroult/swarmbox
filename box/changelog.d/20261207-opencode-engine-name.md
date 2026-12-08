@@ -1,1 +1,0 @@
-- Fixed: OpenCode named the local provider `llama.cpp local` even when Basalt served the model; it now names the engine that serves it (`Basalt local`, `llama.cpp local`), or `Local models` for a server set with `LOCAL_LLM_URL`.

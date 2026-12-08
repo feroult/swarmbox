@@ -1,1 +1,0 @@
-- Fixed: in the Sysop chat, a schedule run that a restart of the Sysop cut short now reads as one dim line of its schedule's row, "run 4 · 11:29 · cut short by a restart", with a dim ring instead of the error dot and no paragraph under it, also when it is the schedule's only run since your last message or its schedule is gone.

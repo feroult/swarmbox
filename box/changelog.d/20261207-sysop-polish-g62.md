@@ -1,4 +1,0 @@
-- Fixed: a goal that could not be sent for want of a connection is sent once by itself when the connection is back, instead of the composer still saying "Not sent · No connection".
-- Fixed: Pause, Resume and Restore in the Sysop's Now view name the schedule ("Paused Pulse"), and the note sits just under its row instead of at the foot of the panel.
-- Fixed: after the box language changes, the next run of a schedule or trigger writes the line that says what it does in the new language.
-- Fixed: Events ends with the note about the agents' cards only when there is an agent. In an opened timer run, "Done" comes after the reply. Focus rings in Now no longer cover the line under them, code in the chat shows "!=" as typed, and the chat uses fewer text sizes.

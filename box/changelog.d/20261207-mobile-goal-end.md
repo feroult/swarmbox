@@ -1,1 +1,0 @@
-- Added: the Mobile API (1.16) says why a sysop goal failed as a stable code (`error_code`: lost, queue_full, service_stopped, disk_full, internal, brain_login, brain_quota) beside the box's English sentence, so the app can word the failure in its own language, and marks a timer run that ran late after the sysop was down (`late`).

@@ -1,5 +1,0 @@
-- Changed: in the Sysop's Now view a schedule's row has one quiet action, Pause or Resume, at the end of its name's line, and Cancel moved into its ⋯ menu, so the name is the strongest text on the row. On a phone the actions keep a 40 px target without boxes, the cadence stays under the name and the row lines up with its section.
-- Changed: an opened row folds its runs into ranges: the quiet runs in a row, and the runs that repeat a reply ("runs 1–5 · pulse ok"), five ranges then "Show all". It reads the last 30 runs.
-- Added: in Now an agent that needs you has Answer (it opens its tab) and a stuck one has Ask sysop. Where the sidebar shows the agents, Now lists only the ones that need you, failed or are stuck, and counts the rest. "Stuck" is no longer the same amber as "needs you".
-- Added: a schedule whose last run failed shows an error mark and the reason, in the page's language when the sysop knows the failure. A schedule that ended stays a day in a dim Ended group with its run count and why.
-- Changed: on the phone's sessions sheet a stuck agent's row has one pill and one action; its agent's kind is at the head of its ⋯ menu.

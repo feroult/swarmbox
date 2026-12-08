@@ -1,1 +1,0 @@
-- Fixed: the sysop's reply no longer changes after it has finished. Its final reply is the last thing it writes: anything it would add afterwards is dropped, and the turn ends at once, without the "Finishing…" wait of about two seconds.

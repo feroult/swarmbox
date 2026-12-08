@@ -1,1 +1,0 @@
-- Added: local models read images. The new setting `models.vision` (Settings › Local models › Images, on by default) loads a Basalt pack with its vision projector and lets OpenCode send it pasted or attached images; llama.cpp models stay text-only for now.
