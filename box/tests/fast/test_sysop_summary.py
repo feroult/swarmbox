@@ -354,7 +354,8 @@ class CallTest(Base):
                     "json.dump({'argv': sys.argv[1:], 'stdin': sys.stdin.read()}, open(%r, 'w'))\n"
                     "print(json.dumps({'text': 'It waits.', 'attention': 'waiting'}))\n" % out)
         os.chmod(os.path.join(bindir, "claude"), 0o755)
-        env = dict(os.environ, PATH=bindir + os.pathsep + os.environ.get("PATH", ""))
+        # the fake above is the box's default agent: `auto` would otherwise take any other agent installed where the suite runs
+        env = dict(os.environ, PATH=bindir + os.pathsep + os.environ.get("PATH", ""), SWARMBOX_AGENT="claude")
         raw = summary.default_reader({"state": "done", "agent": "claude", "requests": ["fix it"], "screen": "S"}, env=env)
         self.assertEqual(summary.parse_answer(raw), ("It waits.", "waiting"))
         with open(out) as f:

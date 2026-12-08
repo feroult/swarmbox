@@ -16,7 +16,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "support"))
 import sysop_support as ss  # noqa: E402
 
-from swarmbox_sysop import brain, config, ipc, mcpserver, paths  # noqa: E402
+from swarmbox_sysop import brain, brain_adapter, config, ipc, mcpserver, paths  # noqa: E402
 
 PRODUCT_GRACE = brain.GRACE_AFTER_DONE
 
@@ -41,7 +41,7 @@ class Template(unittest.TestCase):
         return config.load({"SWARMBOX_SYSOP_" + k.upper(): str(v) for k, v in kw.items()})
 
     def test_the_claude_preset_is_the_invocation_of_the_spike(self):
-        argv, env = brain.build(self.cfg(), "/g", "/g/mcp.json", "cli")
+        argv, env = brain.build(self.cfg(brain="claude"), "/g", "/g/mcp.json", "cli")
         self.assertEqual(env, {})
         self.assertEqual(argv[:2], ["claude", "-p"])
         for pair in (["--model", "sonnet"], ["--mcp-config", "/g/mcp.json"], ["--tools", ""], ["--allowedTools", "mcp__sysop__*"],
@@ -58,7 +58,7 @@ class Template(unittest.TestCase):
         self.assertNotIn("{max_steps}", sp)
 
     def test_model_and_limits_follow_the_settings(self):
-        argv, _ = brain.build(self.cfg(model="sonnet", max_steps=7), "/g", "/g/m", "cli")
+        argv, _ = brain.build(self.cfg(brain="claude", model="sonnet", max_steps=7), "/g", "/g/m", "cli")
         self.assertEqual(argv[argv.index("--model") + 1], "sonnet")
         self.assertNotIn("--max-turns", argv, "a resident brain has no turn cap: the MCP server counts the steps of a goal")
         self.assertIn("at most 7 tool calls", argv[argv.index("--system-prompt") + 1])
@@ -171,7 +171,8 @@ class Template(unittest.TestCase):
         pth = paths.Paths(e.env).make()
         srv = mcpserver.Server(mcpserver.Context({"goal": "g1", "source": "web", "goal_dir": pth.goal_dir("g1"), "audit": pth.audit}), tabs=object())
         self.assertEqual(sorted(brain.SYSOP_TOOLS), sorted(srv.tools), "the list is the server's tools")
-        p = " ".join(brain.system_prompt(None, 20, 300).split())
+        claude = brain_adapter.adapter_for({"agent": "claude", "format": "claude-stream-json"})
+        p = " ".join(brain.system_prompt(None, 20, 300, adapter=claude).split())
         listed = re.search(r"Your tools, by the exact names you call them: ([^.]+)\.", p).group(1)
         self.assertEqual(listed.split(", "), ["`mcp__sysop__%s`" % t for t in brain.SYSOP_TOOLS])
         self.assertIn("never `schedule`", p)
