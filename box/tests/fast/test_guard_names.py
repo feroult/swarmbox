@@ -125,6 +125,7 @@ LEGIT_PHRASES = [
 # Files where the word only ever means the tools an LLM calls (or a test that exercises them). The old names above still apply there.
 LEGIT_FILES = [
     ("box/container/addons/sysop/lib/**", "the sysop serves tools to an LLM over MCP: mcpserver.py, brain.py, policy.py, audit.py, service.py, ipc.py"),
+    ("box/container/addons/*/agent/brain.py", "an agent addon's brain adapter parses LLM tool calls over MCP"),
     ("box/container/addons/sysop/README.md", "the tools of the sysop's brain"),
     ("box/docs/sysop.md", "the tools of the sysop's brain, their table, budget and errors"),
     ("box/docs/sysop-brain-design.md", "the isolation and the stream of the sysop's brain: the tools it may call and how their calls are seen"),

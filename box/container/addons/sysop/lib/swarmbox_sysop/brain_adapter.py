@@ -1,8 +1,11 @@
-"""BrainAdapter protocol/base, ClaudeBrainAdapter, and unified isolated `run_fast` executor.
+"""BrainAdapter protocol/base, dynamic addon hook resolution, and unified isolated `run_fast` executor.
 
-Separates provider-specific brain protocol details (resident stream-json framing, turn-end
-detection, session_id extraction, MCP tool-use id extraction, fast one-shot execution) from
-the provider-agnostic sysop core (brain.py, mcpserver.py, autoname.py, digest.py, summary.py).
+Separates provider-specific brain protocol details (resident framing, turn-end detection,
+session_id extraction, result normalization, MCP tool-use id extraction, fast one-shot execution)
+out of the provider-agnostic sysop core (brain.py, mcpserver.py, autoname.py, digest.py, summary.py).
+
+Provider implementations live in each agent addon's `agent/brain.py` hook (loaded via
+`swarmbox_agents.hook(aid, "brain")`), never hardcoded in the sysop addon.
 
 Standard library only.
 """
@@ -22,18 +25,63 @@ class FastRunError(Exception):
 
 
 class BrainAdapter:
-    """Protocol / base class for a sysop Brain provider."""
+    """Protocol / base class for a sysop Brain provider (also the fallback for plain-text CLIs)."""
 
     name = "text"
     supports_resident = False
     supports_live_steer = False
     supports_tool_use_id = False
+    requires_done = False
+    mcp_prefix = ""
+    models = ()
+
+    def tool_instructions(self, tools):
+        """Prompt line explaining how the model invokes sysop MCP tools."""
+        tool_names = ", ".join("`" + self.mcp_prefix + t + "`" for t in tools)
+        if self.mcp_prefix:
+            return (
+                "Your tools, by the exact names you call them: %s. This prompt names them without the `%s` prefix; "
+                "always call the full name (`%sschedule`, never `schedule`): a bare name is refused and does nothing."
+                % (tool_names, self.mcp_prefix, self.mcp_prefix)
+            )
+        return "Your tools from the `sysop` MCP server: %s." % tool_names
+
+    def retry_note(self, names):
+        """Host note for retrying refused bare-name tool calls, or '' when not applicable."""
+        if not self.mcp_prefix or not names:
+            return ""
+        return (
+            "[note from the host: your calls to %s failed with \"No such tool available\" and did nothing, because you called them by their "
+            "bare names. Call tools by their full names: %s<name> (here %s). Your other calls of this goal stand. Finish the goal now, and "
+            "end with %sdone.]"
+            % (", ".join(names), self.mcp_prefix, ", ".join(self.mcp_prefix + n for n in names), self.mcp_prefix)
+        )
+
+    def prepare_home(self, home, system_prompt, mcp_spec=None, cfg=None):
+        """Prepare any provider-specific files inside `brain_home`. Returns optional extra template values."""
+        return {}
+
+    def prepare_mcp_config(self, path, ctx_path, paths, libdir, socket_path=None, reconnect=False, home=None):
+        """Write the MCP config file for this brain (default: standard `{"mcpServers": {"sysop": ...}}` JSON)."""
+        from . import brain as brainmod
+        brainmod.write_mcp_config(path, ctx_path, paths, libdir, socket_path=socket_path, reconnect=reconnect)
+        return path
+
+    def build_command(self, cfg, goal_dir, mcp_config, source, prompt_file=None, session_id=None, opts=None, extra_values=None):
+        """Optional hook to build (argv, env_extra) directly; return None to use agent.conf's BRAIN template."""
+        return None
 
     def format_goal(self, prompt, context=None):
         """Serialize a goal (plus optional context) for the brain's stdin."""
         if context:
             return "%s\n\n%s" % (context, prompt)
         return str(prompt)
+
+    def encode_input(self, obj):
+        """Encode a goal or control frame to bytes for a resident brain's stdin."""
+        if isinstance(obj, str):
+            return (obj.rstrip("\n") + "\n").encode("utf-8")
+        return (json.dumps(obj, ensure_ascii=False) + "\n").encode("utf-8")
 
     def format_interrupt(self):
         """Return a control frame object for polite turn cancellation, or None to use OS signals."""
@@ -46,6 +94,23 @@ class BrainAdapter:
     def extract_session_id(self, ev):
         """Extract a confirmed session_id from a parsed stream event dict, or None."""
         return None
+
+    def extract_result(self, ev, stream_adapter=None):
+        """Normalize a raw result event dict into provider-agnostic fields."""
+        ev = ev if isinstance(ev, dict) else {}
+        text = str(ev.get("result") or "")
+        is_error = bool(ev.get("is_error"))
+        subtype = str(ev.get("subtype") or "")
+        error_kind = "max_turns" if subtype == "error_max_turns" else ("error" if is_error else "")
+        return {
+            "turns": ev.get("num_turns"),
+            "cost": ev.get("total_cost_usd") if isinstance(ev.get("total_cost_usd"), (int, float)) else None,
+            "text": text,
+            "is_error": is_error,
+            "error_kind": error_kind,
+            "error_text": text or subtype,
+            "quota_until": None,
+        }
 
     def extract_tool_use_id(self, meta):
         """Extract the provider's MCP tool-use identifier from params._meta, or None."""
@@ -81,69 +146,71 @@ class BrainAdapter:
         )
 
 
-class ClaudeBrainAdapter(BrainAdapter):
-    """BrainAdapter for Claude Code (`--input-format stream-json --output-format stream-json`)."""
-
-    name = "claude-stream-json"
-    supports_resident = True
-    supports_live_steer = True
-    supports_tool_use_id = True
-
-    def format_goal(self, prompt, context=None):
-        text = "%s\n\n%s" % (context, prompt) if context else str(prompt)
-        return {"type": "user", "message": {"role": "user", "content": [{"type": "text", "text": text}]}}
-
-    def format_interrupt(self):
-        return {"type": "control_request", "request_id": "sysop-stop", "request": {"subtype": "interrupt"}}
-
-    def is_turn_end(self, ev):
-        return isinstance(ev, dict) and ev.get("type") == "result"
-
-    def extract_session_id(self, ev):
-        if not isinstance(ev, dict) or ev.get("type") != "system" or ev.get("subtype") != "init":
-            return None
-        sid = ev.get("session_id")
-        return sid.strip() if isinstance(sid, str) and sid.strip() else None
-
-    def extract_tool_use_id(self, meta):
-        if not isinstance(meta, dict):
-            return None
-        val = meta.get("claudecode/toolUseId")
-        return val if isinstance(val, str) and val else None
-
-    def stream_adapter(self):
-        return eventsmod.ClaudeStreamAdapter()
+def _is_adapter_instance(obj):
+    return obj is not None and callable(getattr(obj, "stream_adapter", None)) and callable(getattr(obj, "format_goal", None))
 
 
-BRAIN_ADAPTERS = {
-    "claude-stream-json": ClaudeBrainAdapter,
-    "text": BrainAdapter,
-}
+def _hook_modules(env=None):
+    """Discover all agent addons that provide an `agent/brain.py` hook: {format_name: module}."""
+    out = {}
+    for a in registry.agents(env):
+        if not (a.get("hooks") or {}).get("brain"):
+            continue
+        mod = registry.hook(a["id"], "brain", env)
+        if mod is None or not callable(getattr(mod, "adapter", None)):
+            continue
+        fmt = getattr(mod, "FORMAT", "") or ""
+        if not fmt:
+            try:
+                fmt = getattr(mod.adapter(), "name", "") or ""
+            except Exception:
+                fmt = ""
+        if fmt:
+            out.setdefault(fmt, mod)
+    return out
 
 
-def adapter_for(fmt_or_opts=None):
-    """Return a BrainAdapter instance for a format string, opts dict, or None."""
-    if isinstance(fmt_or_opts, BrainAdapter):
+def known_formats(env=None):
+    """All registered brain output formats (from agent `brain.py` hooks, plus `text`)."""
+    return set(_hook_modules(env)) | {"text"}
+
+
+def adapter_for(fmt_or_opts=None, env=None):
+    """Return a BrainAdapter instance for an adapter, opts dict, format string, or None."""
+    if _is_adapter_instance(fmt_or_opts):
         return fmt_or_opts
-    if isinstance(fmt_or_opts, dict):
-        fmt = fmt_or_opts.get("format") or ""
-    else:
-        fmt = str(fmt_or_opts or "")
-    cls = BRAIN_ADAPTERS.get(fmt, BrainAdapter)
-    return cls()
+    opts = fmt_or_opts if isinstance(fmt_or_opts, dict) else None
+    fmt = (opts.get("format") or "") if opts is not None else str(fmt_or_opts or "")
+    if fmt == "text":
+        return BrainAdapter()
+    if opts is not None and opts.get("agent"):
+        mod = registry.hook(opts["agent"], "brain", env)
+        if mod is not None and callable(getattr(mod, "adapter", None)):
+            mod_fmt = getattr(mod, "FORMAT", "") or ""
+            if not fmt or not mod_fmt or fmt == mod_fmt:
+                return mod.adapter(opts)
+    if fmt:
+        mod = _hook_modules(env).get(fmt)
+        if mod is not None:
+            return mod.adapter(opts)
+    return BrainAdapter()
 
 
-def extract_tool_use_id(meta, fmt="claude-stream-json"):
-    """Extract the MCP tool-use id from params._meta via the configured BrainAdapter."""
+def extract_tool_use_id(meta, fmt=None, env=None):
+    """Extract the MCP tool-use id from params._meta via the configured BrainAdapter (or any registered hook)."""
     if not isinstance(meta, dict):
         return None
-    val = adapter_for(fmt).extract_tool_use_id(meta)
-    if val:
-        return val
-    # Fallback across registered adapters that support tool_use_id
-    for cls in set(BRAIN_ADAPTERS.values()):
-        if cls.supports_tool_use_id:
-            got = cls().extract_tool_use_id(meta)
+    if fmt:
+        val = adapter_for(fmt, env=env).extract_tool_use_id(meta)
+        if val:
+            return val
+    for mod in _hook_modules(env).values():
+        try:
+            ad = mod.adapter()
+        except Exception:
+            continue
+        if getattr(ad, "supports_tool_use_id", False):
+            got = ad.extract_tool_use_id(meta)
             if got:
                 return got
     return None
@@ -178,21 +245,7 @@ def _fast_sandbox_dirs(home, base_env):
 
 def run_fast(cmd, stdin="", *, task="fast", env=None, timeout=20.0, cwd=None,
              brain_home=None, paths=None, sandbox=True, use_tab_login=None, log=None):
-    """Unified isolated executor for fast one-shot LLM calls (AutoNamer, Summarizer, AutoContext).
-
-    Applies:
-    - `brain.real_program()` to resolve SwarmBox addon shims outside the sandbox
-    - `RLIMIT_FSIZE` + `PR_SET_PDEATHSIG` (via `brain.pdeathsig`)
-    - Landlock `restrict_writes` (brain_home + /dev) when `brain_home` (or `paths`) is set and
-      `landlock.abi() > 0`; fails open with an explicit log warning when `landlock.abi() == 0`
-    - Allowlist environment + `brain_home` credential policy:
-      * When `SECRET_ENV` is set: 100% hermetic in `brain_home` (`HOME` and `home_env` point to `brain_home`).
-      * When `SECRET_ENV` is absent and `use_tab_login` (or `SWARMBOX_SYSOP_FAST_USE_TAB_LOGIN=1`) is true:
-        preserves user `HOME` for read-only tab login while keeping Landlock write restriction,
-        `RLIMIT_FSIZE`, and `PR_SET_PDEATHSIG` active.
-      * When `SECRET_ENV` is absent and strict mode is active: stays hermetic in `brain_home` and logs
-        `login_hint` on auth failure.
-    """
+    """Unified isolated executor for fast one-shot LLM calls (AutoNamer, Summarizer, AutoContext)."""
     from . import brain as brainmod
 
     if not cmd or not isinstance(cmd, (list, tuple)):
@@ -219,7 +272,6 @@ def run_fast(cmd, stdin="", *, task="fast", env=None, timeout=20.0, cwd=None,
         if has_secret_env or not use_tab_login:
             run_env = brainmod.environment({}, opts, home, base=base_env)
         else:
-            # Explicit opt-in: read-only access to tab login dir while Landlock still blocks writes outside brain_home + /dev
             run_env = brainmod.environment({}, opts, None, base=base_env)
             run_env["TMPDIR"] = home["tmp"]
     else:
@@ -248,30 +300,25 @@ def run_fast(cmd, stdin="", *, task="fast", env=None, timeout=20.0, cwd=None,
 
     what = "%s %s" % (os.path.basename(cmd[0]), cmd[1] if len(cmd) > 1 and str(cmd[1]).startswith("-") else "")
     try:
-        p = subprocess.run(
+        r = subprocess.run(
             argv,
-            input=(stdin or "").encode("utf-8", "replace"),
-            stdout=subprocess.PIPE,
-            stderr=subprocess.PIPE,
+            input=stdin,
+            capture_output=True,
+            text=True,
+            timeout=timeout,
             env=run_env,
             cwd=run_cwd,
-            timeout=timeout,
-            start_new_session=True,
-            close_fds=True,
             preexec_fn=lambda: brainmod.pdeathsig(write_dirs),
         )
+    except FileNotFoundError:
+        raise FastRunError("%s is not installed" % cmd[0])
     except subprocess.TimeoutExpired:
-        raise FastRunError("%s timed out after %.0fs" % (what.strip(), timeout))
+        raise FastRunError("%s timed out after %ds" % (what.strip(), int(timeout)))
     except OSError as e:
-        raise FastRunError("cannot run %s: %s" % (cmd[0], e))
+        raise FastRunError("%s failed to start: %s" % (what.strip(), e))
 
-    out = p.stdout.decode("utf-8", "replace").strip()
-    if p.returncode != 0:
-        err_text = p.stderr.decode("utf-8", "replace").strip()
-        combined = (err_text + "\n" + out).strip()
-        if home is not None and not has_secret_env and brainmod.LOGIN_FAILURE.search(combined):
-            hint = brainmod.login_hint(cmd[0], opts, home, env=base_env)
-            log("run_fast (%s) not logged in: %s" % (task, hint))
-        why = (err_text or out).splitlines()
-        raise FastRunError("%s exit %d: %s" % (what.strip(), p.returncode, why[-1][:200] if why else "no output"))
-    return out
+    if r.returncode != 0:
+        msg = (r.stderr or r.stdout or "").strip().splitlines()
+        why = msg[-1][:160] if msg else "exit %d" % r.returncode
+        raise FastRunError("%s: %s" % (what.strip(), why))
+    return (r.stdout or "").strip()

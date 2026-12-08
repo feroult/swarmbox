@@ -131,10 +131,14 @@ _SESSION_RE = re.compile(r"^[A-Za-z0-9._-]{1,128}$")
 SESSION_HOME = "hermetic-1"
 
 
-def session_id(paths, session="default"):
-    """Active persistent brain session_id for the current conversation (conversation.json), or ''."""
+def session_id(paths, session="default", brain=""):
+    """Active persistent brain session_id for the current conversation (conversation.json), or ''.
+    When `brain` is given and a saved `session_brain` differs, returns '' (never resume another brain's session)."""
     d = _conv(paths, session)
     if not isinstance(d, dict) or d.get("session_home") != SESSION_HOME:
+        return ""
+    saved_brain = str(d.get("session_brain") or "").strip()
+    if brain and saved_brain and saved_brain != str(brain).strip():
         return ""
     sid = str(d.get("session_id") or "").strip()
     return sid if _SESSION_RE.match(sid) else ""
@@ -155,16 +159,22 @@ def _update(paths, fn, session="default"):
         pass
 
 
-def save_session_id(paths, sid, session="default"):
+def save_session_id(paths, sid, session="default", brain=""):
     """Persist (or clear) the active conversation's brain session_id while preserving `since`."""
     sid = str(sid or "").strip()
+    brain = str(brain or "").strip()
 
     def f(data):
         if sid and _SESSION_RE.match(sid):
             data["session_id"], data["session_home"] = sid, SESSION_HOME
+            if brain:
+                data["session_brain"] = brain
+            else:
+                data.pop("session_brain", None)
         else:
             data.pop("session_id", None)
             data.pop("session_home", None)
+            data.pop("session_brain", None)
     _update(paths, f, session=session)
 
 
