@@ -204,6 +204,12 @@ export const state = {
   packagesBusy: null,    // { action, names } while a job of the packages runs
   packagesProgress: '',  // the last line it wrote
   packagesMessage: null, // { tone, text } of the last one
+  containers: null,      // GET /api/containers: what the nested Podman holds (Settings > Containers)
+  containersError: '',
+  containersBusy: null,  // { action, target } while a job of the containers runs (target: a prune's kind, or kind:name)
+  containersProgress: '', // the last line it wrote
+  containersMessage: null, // { tone, text } of the last one
+  containersShowAll: new Set(), // the lists (containers, images, volumes) shown whole
   models: null,          // GET /api/models: Settings > Local models
   modelsError: '',
   modelsBusy: '',        // the model a download or a delete runs on

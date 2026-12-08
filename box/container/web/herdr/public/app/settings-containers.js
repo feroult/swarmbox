@@ -1,0 +1,255 @@
+// Settings > Containers (docs/nested-podman.md, "Freeing space"): what the nested Podman of the box holds (`swarmbox-podman status
+// --json`): the space of its images, containers and volumes, and freeing it: a prune of one kind (a second click), or removing one
+// image, container or volume. Each runs as THE job of the containers (jobs.mjs key `containers`). Nothing that runs or is in use is
+// offered, and the box refuses it too: swarmbox-podman prunes only what Podman calls unused and never forces a removal.
+
+import { state } from './state.js';
+import { t, errorText, locale, relativeTime } from './i18n.js';
+import { followJob, startJob } from './jobs.js';
+import { el, makeBusyBtn, makeGroup, makeSkeleton, renderSettingsBody } from './settings.js';
+
+export const CONTAINERS_JOB = 'containers';
+const PRUNES = ['stopped', 'dangling', 'unused', 'volumes'];
+const LIST_SHOWN = 12;   // rows of a list before "Show all"
+const armed = new Map();   // `prune:<what>` or `<kind>:<name>` -> timer: every removal asks for a second click
+const shown = () => state.settingsOpen && state.settingsSection === 'containers';
+const rerender = () => { if (shown()) renderSettingsBody(); };
+const jobLine = (job) => ((job && job.progress) || '').replace(/^swarmbox-podman: /, '');
+
+// 6.6 GB, 780 kB: decimal units, as Podman prints them
+export function fmtBytes(b) {
+  let n = Number(b) || 0;
+  const units = ['B', 'kB', 'MB', 'GB', 'TB'];
+  let i = 0;
+  while (n >= 1000 && i < units.length - 1) { n /= 1000; i += 1; }
+  const digits = i === 0 ? 0 : 1;
+  return `${n.toLocaleString(locale(), { minimumFractionDigits: digits, maximumFractionDigits: digits })} ${units[i]}`;
+}
+
+export async function loadContainers() {
+  try {
+    const r = await fetch('/api/containers', { cache: 'no-store' });
+    const data = await r.json();
+    if (!r.ok) throw new Error(errorText(data, t('errors.containers_status_failed')));
+    state.containers = data;
+    state.containersError = '';
+  } catch (err) {
+    state.containersError = err.message || String(err);
+  }
+  rerender();
+}
+
+// followContainersJob(job): the page follows a job of the containers, started here or found running when Settings opened
+export async function followContainersJob(job) {
+  if (state.containersBusy) return;
+  state.containersBusy = { action: job.action, target: job.target || '' };
+  state.containersProgress = jobLine(job);
+  rerender();
+  const end = await followJob(job, (j) => { state.containersProgress = jobLine(j); rerender(); });
+  state.containersMessage = end.state === 'ok'
+    ? { tone: 'ok', text: (end.message || '').split('\n').filter(Boolean).pop() || t('settings.containers_done') }
+    : { tone: 'warn', text: errorText(end, t('settings.containers_failed')) };
+  state.containersBusy = null;
+  state.containersProgress = '';
+  await loadContainers();
+}
+
+async function run(url, body, target) {
+  if (state.containersBusy) return;
+  state.containersBusy = { action: url.endsWith('/prune') ? 'prune' : 'remove', target };
+  state.containersMessage = null;
+  rerender();
+  let job = null;
+  try {
+    const s = await startJob(url, body);
+    if (s.job) job = s.job;
+    else state.containersMessage = { tone: 'warn', text: errorText(s.error, t('settings.containers_failed')) };
+  } catch (err) {
+    state.containersMessage = { tone: 'warn', text: err.message || t('settings.network_error') };
+  }
+  state.containersBusy = null;
+  if (job) await followContainersJob(job);
+  else rerender();
+}
+
+const prune = (what) => run('/api/containers/prune', { what }, what);
+const remove = (kind, name) => run('/api/containers/remove', { kind, names: [name] }, `${kind}:${name}`);
+
+// armedButton(key, label, onConfirm, opts): the first click arms it (Confirm, red), the second runs onConfirm; it disarms after 4 s
+function armedButton(key, label, onConfirm, { title = null, quiet = false, disabled = false, id = null } = {}) {
+  const isArmed = armed.has(key);
+  return el('button', {
+    type: 'button',
+    id,
+    class: isArmed ? 'sbtn-ghost sbtn-danger' : (quiet ? 'sbtn-ghost s-quiet' : 'sbtn-ghost'),
+    text: isArmed ? t('settings.confirm') : label,
+    title,
+    disabled: disabled ? 'disabled' : null,
+    onClick: () => {
+      if (armed.has(key)) {
+        clearTimeout(armed.get(key));
+        armed.delete(key);
+        onConfirm();
+        return;
+      }
+      armed.set(key, setTimeout(() => { armed.delete(key); rerender(); }, 4000));
+      rerender();
+    },
+  });
+}
+
+// docker.io/traefik/whoami@sha256:80f8bb74…: a digest cut to its first 12 characters
+const shortRef = (ref) => String(ref || '').replace(/@sha256:([0-9a-f]{12})[0-9a-f]+/, '@sha256:$1…');
+const busyOn = (target) => Boolean(state.containersBusy && state.containersBusy.target === target);
+
+function renderSpace(data) {
+  const sp = data.space || {};
+  const card = el('div', { class: 's-card' });
+  for (const key of ['images', 'containers', 'volumes']) {
+    const s = sp[key] || { total: 0, active: 0, size: 0, reclaimable: 0 };
+    card.appendChild(el('div', { class: 's-row' }, [
+      el('div', { class: 's-row-info' }, [
+        el('div', { class: 's-row-title', text: t(`settings.containers_space_${key}`, { n: s.total }) }),
+        el('div', { class: 's-row-desc', text: t('settings.containers_space_desc', { size: fmtBytes(s.size), active: s.active }) }),
+      ]),
+      s.reclaimable ? el('span', { class: 's-badge warn', text: t('settings.containers_reclaimable', { size: fmtBytes(s.reclaimable) }) }) : null,
+    ]));
+  }
+  return makeGroup(t('settings.containers_space'), null, card);
+}
+
+function renderPrune(data) {
+  const counts = data.prune || {};
+  const blocked = Boolean(state.containersBusy);
+  const card = el('div', { class: 's-card' });
+  for (const what of PRUNES) {
+    const n = Number(counts[what]) || 0;
+    const running = busyOn(what) || (what !== 'volumes' && busyOn('all') && ['stopped', 'unused'].includes(what));
+    card.appendChild(el('div', { class: `s-row${running ? ' is-working' : ''}` }, [
+      el('div', { class: 's-row-info' }, [
+        el('div', { class: 's-row-title' }, [
+          el('span', { text: t(`settings.containers_prune_${what}_title`) }),
+          el('span', { class: `s-badge ${n ? (what === 'volumes' ? 'warn' : 'muted') : 'ok'}`, text: `${n}` }),
+        ]),
+        el('div', {
+          class: running && state.containersProgress ? 's-row-desc job-progress' : 's-row-desc',
+          text: running && state.containersProgress ? state.containersProgress : t(`settings.containers_prune_${what}_desc`),
+        }),
+      ]),
+      running
+        ? makeBusyBtn(t('settings.containers_freeing'))
+        : armedButton(`prune:${what}`, t('settings.containers_remove'), () => prune(what),
+          { disabled: blocked || !n, id: `containers-prune-${what}` }),
+    ]));
+  }
+  const allBusy = busyOn('all');
+  const msg = state.containersMessage;
+  const anyAll = (Number(counts.stopped) || 0) + (Number(counts.unused) || 0) > 0;
+  card.appendChild(el('div', { class: `s-row${allBusy ? ' is-working' : ''}` }, [
+    el('div', {
+      class: allBusy && state.containersProgress ? 's-row-desc job-progress' : 's-row-desc',
+      role: state.containersBusy ? null : 'status', 'aria-live': state.containersBusy ? null : 'polite',
+      'data-tone': !state.containersBusy && msg ? msg.tone : null,
+      text: allBusy && state.containersProgress ? state.containersProgress : msg ? msg.text : t('settings.containers_prune_all_desc'),
+    }),
+    el('div', { class: 'addon-actions' }, [
+      allBusy
+        ? makeBusyBtn(t('settings.containers_freeing'), 'sbtn-primary')
+        : (armed.has('prune:all')
+          ? armedButton('prune:all', t('settings.containers_free_all'), () => prune('all'))
+          : el('button', {
+            type: 'button', class: 'sbtn-primary', id: 'containers-prune-all', text: t('settings.containers_free_all'),
+            disabled: blocked || !anyAll ? 'disabled' : null,
+            onClick: () => { armed.set('prune:all', setTimeout(() => { armed.delete('prune:all'); rerender(); }, 4000)); rerender(); },
+          })),
+    ]),
+  ]));
+  return makeGroup(t('settings.containers_free_space'), null, card);
+}
+
+// a list group: its rows, the first LIST_SHOWN unless Show all was pressed
+function renderList(kind, title, items, row) {
+  const card = el('div', { class: 's-card' });
+  if (!items.length) {
+    card.appendChild(el('div', { class: 's-row' }, [el('div', { class: 's-row-desc', text: t(`settings.containers_none_${kind}`) })]));
+  }
+  const all = state.containersShowAll.has(kind);
+  for (const it of all ? items : items.slice(0, LIST_SHOWN)) card.appendChild(row(it));
+  if (!all && items.length > LIST_SHOWN) {
+    card.appendChild(el('div', { class: 's-row' }, [
+      el('button', {
+        type: 'button', class: 'sbtn-ghost', text: t('settings.containers_show_all', { n: items.length }),
+        onClick: () => { state.containersShowAll.add(kind); rerender(); },
+      }),
+    ]));
+  }
+  return makeGroup(title, el('span', { class: 's-badge muted', text: `${items.length}` }), card);
+}
+
+// a row of a list: Remove only for what can go (never a running container, an image or a volume a container uses)
+function itemRow(kind, name, titleText, desc, badge, canRemove) {
+  const target = `${kind}:${name}`;
+  const running = busyOn(target);
+  return el('div', { class: `s-row${running ? ' is-working' : ''}` }, [
+    el('div', { class: 's-row-info' }, [
+      el('div', { class: 's-row-title' }, [el('span', { class: 'addon-name', text: titleText }), badge]),
+      el('div', { class: running && state.containersProgress ? 's-row-desc job-progress' : 's-row-desc',
+        text: running && state.containersProgress ? state.containersProgress : desc }),
+    ]),
+    running
+      ? makeBusyBtn(t('settings.containers_removing'))
+      : canRemove
+        ? armedButton(target, t('settings.containers_remove'), () => remove(kind, name), { quiet: true, disabled: Boolean(state.containersBusy) })
+        : null,
+  ]);
+}
+
+function renderContainers(data) {
+  // a pod's infra container goes with its pod (Stopped containers): it is not listed on its own
+  const items = (Array.isArray(data.containers) ? data.containers : []).filter((c) => !c.infra);
+  return renderList('containers', t('settings.containers_list_containers'), items, (c) => itemRow('container', c.name, c.name,
+    [shortRef(c.image), c.pod ? t('settings.containers_in_pod', { pod: c.pod }) : '', c.status].filter(Boolean).join(' · '),
+    el('span', { class: `s-badge ${c.running ? 'ok' : 'muted'}`, text: c.running ? t('settings.containers_running') : t('settings.containers_stopped') }),
+    !c.running));
+}
+
+function renderImages(data) {
+  const items = Array.isArray(data.images) ? data.images : [];
+  return renderList('images', t('settings.containers_list_images'), items, (im) => itemRow('image', im.id,
+    im.names.length ? im.names[0] : t('settings.containers_no_name', { id: im.id }),
+    [fmtBytes(im.size), im.created ? relativeTime(im.created) : '',
+      im.containers ? t('settings.containers_used_by', { n: im.containers }) : t('settings.containers_unused')].filter(Boolean).join(' · '),
+    null,
+    !im.containers));
+}
+
+function renderVolumes(data) {
+  const items = Array.isArray(data.volumes) ? data.volumes : [];
+  return renderList('volumes', t('settings.containers_list_volumes'), items, (v) => itemRow('volume', v.name, v.name,
+    v.created ? String(v.created).slice(0, 10) : '',
+    el('span', { class: `s-badge ${v.in_use ? 'ok' : 'muted'}`, text: v.in_use ? t('settings.containers_in_use') : t('settings.containers_unused') }),
+    !v.in_use));
+}
+
+export function renderContainersSection() {
+  const data = state.containers;
+  if (!data) {
+    if (state.containersError) {
+      return el('div', { class: 's-note', 'data-tone': 'error' }, [
+        el('span', { class: 'status-dot', 'data-state': 'error' }),
+        el('span', { text: t('settings.containers_error', { error: state.containersError }) }),
+        el('button', { type: 'button', class: 'sbtn-ghost', text: t('settings.retry'), onClick: () => loadContainers() }),
+      ]);
+    }
+    return makeSkeleton(t('settings.containers_loading'), [3, 4]);
+  }
+  if (data.available === false) return el('div', { class: 's-note', text: t('settings.containers_unavailable') });
+  const frag = document.createDocumentFragment();
+  frag.appendChild(renderSpace(data));
+  frag.appendChild(renderPrune(data));
+  frag.appendChild(renderContainers(data));
+  frag.appendChild(renderImages(data));
+  frag.appendChild(renderVolumes(data));
+  frag.appendChild(el('div', { class: 's-note', text: t('settings.containers_note') }));
+  return frag;
+}
