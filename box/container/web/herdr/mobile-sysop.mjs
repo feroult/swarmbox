@@ -24,10 +24,13 @@ function envCountdown(env) {
 
 /** The brains and models this box offers the sysop: auto first, then the installed agents that declare a brain and their models. */
 export function sysopOffer(env = process.env) {
-  const agents = listAgents(env, { installedOnly: true }).filter((a) => a && a.brain && BRAIN_NAME_RE.test(a.id));
+  const agents = listAgents(env, { installedOnly: true }).filter((a) => a && (a.brain || (a.hooks && a.hooks.brain)) && BRAIN_NAME_RE.test(a.id));
   const brains = ['auto', ...agents.map((a) => a.id).filter((id) => id !== 'auto' && id !== 'custom')];
   const models = ['auto'];
-  for (const a of agents) if (a.model && MODEL_RE.test(a.model) && !models.includes(a.model)) models.push(a.model);
+  for (const a of agents) {
+    const list = [a.model, ...(Array.isArray(a.brain_models) ? a.brain_models : [])];
+    for (const m of list) if (m && MODEL_RE.test(m) && !models.includes(m)) models.push(m);
+  }
   return { brains: [...new Set(brains)], models };
 }
 

@@ -156,6 +156,18 @@ class TestBrainAdapter(unittest.TestCase):
         self.assertEqual(sa.session_id, "conv-9")
         self.assertEqual(sa.assistant_text, "Ok!")
 
+    def test_pick_brain_follows_with_order(self):
+        from swarmbox_sysop import agents as sysop_agents
+        tmp = tempfile.mkdtemp(prefix="swarmbox-test-pick.")
+        self.addCleanup(shutil.rmtree, tmp, True)
+        base_env = {"HOME": tmp, "PATH": "/usr/bin:/bin", "SWARMBOX_TEST_IMAGE_ADDONS": os.path.join(ROOT, "container", "addons")}
+        # First WITH agent with a brain wins when default_agent has no brain (codex -> agy)
+        env1 = dict(base_env, SWARMBOX_WITH="codex,agy,claude")
+        self.assertEqual(sysop_agents.pick("brain", env1)["id"], "agy")
+        # Order reversed: claude first -> claude wins
+        env2 = dict(base_env, SWARMBOX_WITH="claude,agy")
+        self.assertEqual(sysop_agents.pick("brain", env2)["id"], "claude")
+
     def test_generic_base_adapter_defaults(self):
         ad = brain_adapter.adapter_for("text")
         self.assertFalse(ad.supports_resident)

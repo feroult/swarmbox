@@ -425,7 +425,8 @@ export function setAgentRegistry(data) {
   for (const a of list) { byId.set(a.id, a); byName.set(a.id, a.id); }
   for (const a of list) for (const al of a.aliases || []) if (!byName.has(al)) byName.set(al, a.id);
   const shellNames = new Set(data && Array.isArray(data.shell_names) ? data.shell_names : ['bash', 'sh', 'zsh', 'dash', 'fish', '-bash', '-sh', '-zsh']);
-  state.agentReg = { list, byId, byName, shellNames };
+  const defaultAgent = (data && typeof data.default === 'string') ? data.default : '';
+  state.agentReg = { list, byId, byName, shellNames, defaultAgent };
 }
 
 if (typeof window !== 'undefined') {
