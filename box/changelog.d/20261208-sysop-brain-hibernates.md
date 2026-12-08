@@ -1,1 +1,0 @@
-- Changed: the sysop's brain now stops after 15 minutes without a goal in the main conversation too, not only in the other sessions, which frees about 150 MB; the next goal resumes the same conversation a few seconds later.
