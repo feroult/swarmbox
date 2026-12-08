@@ -109,6 +109,7 @@ import { initPagePanel, openPanel, closePanel, togglePanel, panelEscape } from '
 import { initStudioDock } from './app/studio-dock.js';
 import { openDialog, closeDialog, initClosedDialog } from './app/dialog-focus.js';
 import { agentLocale, reportBrowserLanguage } from './app/language.js';
+import { openSysopConnect, isSysopConnectOpen } from './app/sysop-connect.js';
 import {
   openSettings,
   closeSettings,
@@ -219,6 +220,8 @@ function isRealFormField(el) {
 }
 
 window.addEventListener('keydown', (e) => {
+  // Sysop › Connect keeps its own keys (its Esc closes it): nothing under it acts on them
+  if (isSysopConnectOpen()) return;
   if (state.pagePanel) {
     const sc = e.altKey && !e.ctrlKey && !e.metaKey ? matchAltShortcut(e) : null;
     if (e.key === 'Escape') {
@@ -771,6 +774,9 @@ function askSysop(text) {
 // ---- Register Cross-Module Actions (strict DAG wiring) -------------------------------------
 registerActions({
   askSysop,
+  openSysopConnect,
+  // the sysop's login changed (Connect, Disconnect): Settings › Sysop says it at once
+  loginChanged: () => { if (state.settingsOpen) renderSettingsBody(); },
   closeFileDrawer,
   closePanel,
   openPanel,

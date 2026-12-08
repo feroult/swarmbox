@@ -886,6 +886,63 @@ export function renderBoxSection() {
   return frag;
 }
 
+// The brain's login, from the last sysop snapshot (sysop-store.mjs readSysopLogin): a host token (nothing to do here), a saved one
+// (Connect again, Disconnect after one more word), or none (Connect). Nothing while the service does not say.
+let askDisconnect = false;
+function renderSysopLogin() {
+  const login = state.lastRawSysop && state.lastRawSysop.login;
+  if (!login || typeof login !== 'object') return null;
+  const connect = () => { if (typeof actions.openSysopConnect === 'function') actions.openSysopConnect(); };
+  let desc;
+  const buttons = [];
+  if (login.via === 'env') desc = t('settings.sysop_login_env');
+  else if (login.via === 'saved') {
+    let date = '';
+    try { date = new Date(Number(login.saved) || Date.now()).toLocaleDateString(locale(), { day: 'numeric', month: 'short', year: 'numeric' }); } catch (_) { date = ''; }
+    desc = askDisconnect ? t('settings.sysop_login_disconnect_ask') : t('settings.sysop_login_saved', { date });
+    if (askDisconnect) {
+      buttons.push(el('button', { type: 'button', class: 'sbtn-ghost sbtn-danger', 'data-focus': 'disconnect-yes', text: t('settings.sysop_login_disconnect_yes'), onClick: disconnectSysop }));
+      buttons.push(el('button', { type: 'button', class: 'sbtn-ghost', text: t('settings.sysop_login_disconnect_no'),
+        onClick: () => { askDisconnect = false; renderSettingsBody(); } }));
+    } else {
+      if (login.connect) buttons.push(el('button', { type: 'button', class: 'sbtn-ghost', text: t('settings.sysop_login_reconnect'), onClick: connect }));
+      buttons.push(el('button', { type: 'button', class: 'sbtn-ghost', text: t('settings.sysop_login_disconnect'),
+        onClick: () => {
+          askDisconnect = true;
+          renderSettingsBody();
+          const yes = document.querySelector('[data-focus="disconnect-yes"]');
+          if (yes) yes.focus({ preventScroll: true });
+        } }));
+    }
+  } else if (login.connect) {
+    desc = t('settings.sysop_login_none');
+    buttons.push(el('button', { type: 'button', class: 'sbtn-primary', text: t('settings.sysop_login_connect'), onClick: connect }));
+  } else desc = t('settings.sysop_login_other');
+  return makeGroup(t('settings.sysop_login_title'), null, el('div', { class: 's-card' }, [
+    el('div', { class: 's-row sysop-login-row', 'data-via': login.via }, [
+      el('div', { class: 's-row-info' }, [
+        el('div', { class: 's-row-desc', role: 'status', text: desc }),
+      ]),
+      buttons.length ? el('div', { class: 's-row-actions' }, buttons) : null,
+    ]),
+  ]));
+}
+
+async function disconnectSysop() {
+  let login = null;
+  try {
+    const r = await fetch('/api/sysop/connect', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action: 'disconnect' }) });
+    const j = await r.json().catch(() => ({}));
+    login = j && j.login;
+  } catch (_) { login = null; }
+  askDisconnect = false;
+  if (login && state.lastRawSysop) {
+    state.lastRawSysop = { ...state.lastRawSysop, login };
+    if (typeof actions.renderSysop === 'function') actions.renderSysop(state.lastRawSysop);
+  }
+  renderSettingsBody();
+}
+
 export function renderSysopSection() {
   if (!state.boxConfig) return renderLoadingOrError();
   const frag = document.createDocumentFragment();
@@ -905,6 +962,10 @@ export function renderSysopSection() {
       el('span', { text: up ? t('settings.sysop_live', { state: st }) : t('settings.sysop_offline') }),
     ]));
   }
+
+  // How its brain logs in, and Connect / Disconnect (sysop-connect.js)
+  const loginGroup = renderSysopLogin();
+  if (loginGroup) frag.appendChild(loginGroup);
 
   // Visual 4-card Autonomy selector (full-auto is the default)
   const curAuto = effectiveHostValue('sysop', 'sysop.autonomy') || 'full-auto';

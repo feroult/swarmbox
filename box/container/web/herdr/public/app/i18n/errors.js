@@ -103,6 +103,9 @@ export default {
 
     // More of the Sysop
     sysop_goal_failed: "The Sysop couldn't take the goal: {detail}",
+    bad_code: "That isn't an authorization code: paste the code the authorization page shows.",
+    connect_not_waiting: 'No connect waits for a code any more: get a new link.',
+    connect_failed: "The Sysop couldn't start the connect: {detail}",
     sysop_not_installed: "The Sysop isn't installed: add it in Settings › Sysop.",
     answer_failed: 'The answer was not sent: the question may no longer be waiting.',
     stop_failed: 'There was nothing to stop: the Sysop may have finished already.',
@@ -224,6 +227,9 @@ export default {
 
     // More of the Sysop
     sysop_goal_failed: 'O Sysop não conseguiu receber o objetivo: {detail}',
+    bad_code: 'Isso não é um código de autorização: cole o código que a página de autorização mostra.',
+    connect_not_waiting: 'Nenhuma conexão espera um código agora: gere um novo link.',
+    connect_failed: 'O Sysop não conseguiu iniciar a conexão: {detail}',
     sysop_not_installed: 'O Sysop não está instalado: adicione em Configurações › Sysop.',
     answer_failed: 'A resposta não foi enviada: talvez a pergunta não esteja mais esperando.',
     stop_failed: 'Não havia nada para parar: talvez o Sysop já tenha terminado.',

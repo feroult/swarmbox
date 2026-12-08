@@ -40,7 +40,7 @@ import time
 
 from . import brain_adapter
 from . import events as eventsmod
-from . import ipc, landlock
+from . import connect, ipc, landlock
 from .agents import pick, registry
 
 
@@ -277,11 +277,13 @@ def default_model(text):
 
 def login_hint(program, opts=None, home=None, env=None):
     """what to do when the brain is not logged in: the LOGIN_HINT of the agent whose command it runs. A hermetic brain (its own configuration
-    folder) does not see a login kept in the user's folder: it logs in only through the agent's SECRET_ENV, so the hint says that when none
-    of those variables is set. (A login kept only in the user's folder, shared with the brain: docs/sysop-brain-design.md, open.)"""
+    folder) does not see a login kept in the user's folder: it logs in only through the agent's SECRET_ENV or the login a connect saved
+    (connect.py), so the hint says that when it has neither; with a saved login that was refused, that it must be connected again."""
     env = os.environ if env is None else env
     if home and opts and opts.get("home_env") and opts.get("secrets") and not any(env.get(k) for k in opts["secrets"]):
         a = registry.get(registry.resolve(os.path.basename(program or "")))
+        if connect.login_env(opts, env):
+            return "The login saved by a connect was refused (revoked, or expired): connect the sysop again (Sysop > Connect in the Web Studio)."
         return ("The sysop's brain runs with a configuration folder of its own and logs in only with %s, not with a login made in a "
                 "tab. %s" % (" or ".join(opts["secrets"]), (a or {}).get("login_hint") or "")).strip()
     a = registry.get(registry.resolve(os.path.basename(program or "")))
@@ -359,7 +361,8 @@ def options(text):
         login_re = LOGIN_FAILURE
     return {"format": fmt, "resume": o.get("resume") or "", "stop": "INT" if o.get("stop") == "INT" else "TERM",
             "home_env": o.get("home_env") or "", "login": login_re, "secrets": list(((a or {}).get("secrets") or {}).get("env") or []),
-            "agent_dir": (a or {}).get("dir") or "", "agent": (a or {}).get("id") or "", "addon": (a or {}).get("addon") or ""}
+            "agent_dir": (a or {}).get("dir") or "", "agent": (a or {}).get("id") or "", "addon": (a or {}).get("addon") or "",
+            "connect": dict((a or {}).get("brain_connect") or {})}
 
 
 def real_program(prog, opts, run=subprocess.run, log=None):
@@ -451,6 +454,9 @@ def environment(env_extra, opts, home, base=None):
     for k in opts.get("secrets") or ():
         if base.get(k):
             env[k] = base[k]
+    if home:
+        # a hermetic brain with none of the agent's variables logs in with what a connect saved (connect.py)
+        env.update(connect.login_env(opts, base))
     for k, v in base.items():
         if k.startswith("SWARMBOX_TEST_"):
             env[k] = v
@@ -465,6 +471,15 @@ def environment(env_extra, opts, home, base=None):
         env["HOME"] = base.get("HOME", "/")
     env.update(env_extra)
     return env
+
+
+def login_key(opts, base=None):
+    """A fingerprint of the login a hermetic brain starts with (its variables, or the saved login), never the token itself: a resident
+    brain is started again when it changes."""
+    import hashlib
+    base = os.environ if base is None else base
+    vals = [base.get(k) or "" for k in opts.get("secrets") or ()] + sorted(connect.login_env(opts, base).items())
+    return hashlib.sha256(repr(vals).encode("utf-8", "replace")).hexdigest()[:16]
 
 
 def write_mcp_config(path, ctx_path, paths, libdir, socket_path=None, reconnect=False):
@@ -1107,6 +1122,7 @@ class Runtime:
         self.cost = 0.0
         self.idle_path = None
         self.program = "brain"
+        self.login = None           # login_key of the environment the process started with
         self.pumps = []
         self.write_lock = threading.Lock()
 
@@ -1120,6 +1136,11 @@ class Runtime:
         each goal's server listens. None, or why it cannot start."""
         if self.alive() and self.session_id and sid != self.session_id:
             self.log("the conversation has another session (a new conversation): the brain starts again")
+            self.close()
+        login = login_key(opts)
+        if self.alive() and login != self.login:
+            # the user connected the sysop (or the saved login went): the process keeps the environment it started with
+            self.log("the brain's login changed: the brain starts again")
             self.close()
         if self.alive():
             return None
@@ -1146,6 +1167,7 @@ class Runtime:
                 self.log("the brain runs without a filesystem sandbox: Landlock is not available in this kernel or container")
         err = self.start([prog] + argv[1:], env, home["work"], write_dirs, idle_path=os.path.join(home["root"], "idle.log"))
         if err is None:
+            self.login = login
             self.session_id = sid
             self.log("the brain started (pid %d%s)" % (self.proc.pid, ", resuming its session" if sid else ""))
         return err
