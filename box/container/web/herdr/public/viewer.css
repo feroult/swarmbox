@@ -708,6 +708,31 @@ a.sbv-pill-btn { display: inline-flex; align-items: center; text-decoration: non
   color: #fecdd3;
 }
 
+/* Light theme syntax highlighting and diff colors */
+:root[data-color-scheme="light"] .sbv-tok-str { color: var(--ok); }
+:root[data-color-scheme="light"] .sbv-tok-num,
+:root[data-color-scheme="light"] .sbv-tok-bool { color: #b44a00; }
+:root[data-color-scheme="light"] .sbv-tok-type,
+:root[data-color-scheme="light"] .sbv-tok-attr { color: var(--warn); }
+:root[data-color-scheme="light"] .sbv-tok-fn { color: #1d5bbf; }
+:root[data-color-scheme="light"] .sbv-tok-tag { color: var(--error); }
+:root[data-color-scheme="light"] .sbv-tok-var { color: #0f737a; }
+:root[data-color-scheme="light"] .sbv-tok-add,
+:root[data-color-scheme="light"] .sbv-diff-add {
+  color: #14532d;
+  background: rgba(26, 104, 38, 0.13);
+}
+:root[data-color-scheme="light"] .sbv-tok-del,
+:root[data-color-scheme="light"] .sbv-diff-del {
+  color: #881337;
+  background: rgba(176, 14, 48, 0.12);
+}
+:root[data-color-scheme="light"] .sbv-tok-hunk,
+:root[data-color-scheme="light"] .sbv-diff-hunk {
+  color: #0e5a70;
+  background: rgba(14, 90, 112, 0.1);
+}
+
 .sbv-log-view {
   margin: 0;
   padding: 14px 16px 28px;

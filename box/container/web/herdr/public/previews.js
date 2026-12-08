@@ -14,6 +14,9 @@ export const THEME_COLORS = {
   'tokyo-night': '#16161e',
   nord: '#242933',
   'rose-pine': '#191724',
+  'catppuccin-latte': '#eff1f5',
+  'rose-pine-dawn': '#faf4ed',
+  'tokyo-night-day': '#e6e7ed',
 };
 
 export function applyTheme(name, doc = typeof document !== 'undefined' ? document : null) {

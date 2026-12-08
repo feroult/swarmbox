@@ -15,7 +15,16 @@ function resolveXdg(xdgVar, fallback, sub) {
 const SB_CONFIG_DIR = resolveXdg(process.env.XDG_CONFIG_HOME, path.join(HOME, '.config'), 'swarmbox');
 
 export const DEFAULT_THEME = 'catppuccin';
-export const THEME_ORDER = ['catppuccin', 'purple-glow', 'tokyo-night', 'nord', 'rose-pine'];
+export const THEME_ORDER = [
+  'catppuccin',
+  'purple-glow',
+  'tokyo-night',
+  'nord',
+  'rose-pine',
+  'catppuccin-latte',
+  'rose-pine-dawn',
+  'tokyo-night-day',
+];
 
 export const HERDR_THEMES = {
   'purple-glow': {
@@ -140,6 +149,81 @@ export const HERDR_THEMES = {
       ansi16: [
         '#26233a', '#eb6f92', '#31748f', '#f6c177', '#9ccfd8', '#c4a7e7', '#ebbcba', '#e0def4',
         '#6e6a86', '#eb6f92', '#31748f', '#f6c177', '#9ccfd8', '#c4a7e7', '#ebbcba', '#e0def4',
+      ],
+    },
+  },
+  'catppuccin-latte': {
+    label: 'Catppuccin Latte',
+    cockpit: {
+      bg: '#eff1f5',
+      surface: '#e6e9ef',
+      surface2: '#dce0e8',
+      band: '#d4d8e2',
+      border: '#bcc0cc',
+      borderStrong: '#8839ef',
+      text: '#2c2f44',
+      muted: '#444860',
+      dim: '#4e536b',
+      accent: '#6b21d6',
+      accentBright: '#5418b0',
+      accentDeep: '#8839ef',
+      green: '#1a6826',
+      amber: '#854806',
+      red: '#b00e30',
+      termFg: '#2c2f44',
+      ansi16: [
+        '#4c4f69', '#c11234', '#1f7a2c', '#9c5a00', '#1e66f5', '#8839ef', '#179299', '#5c5f77',
+        '#6c6f85', '#b00e30', '#1a6826', '#854806', '#1652cc', '#6b21d6', '#0f737a', '#2c2f44',
+      ],
+    },
+  },
+  'rose-pine-dawn': {
+    label: 'Rosé Pine Dawn',
+    cockpit: {
+      bg: '#faf4ed',
+      surface: '#f2e9e1',
+      surface2: '#ebe0d6',
+      band: '#e2d7cc',
+      border: '#cecacd',
+      borderStrong: '#907aa9',
+      text: '#373252',
+      muted: '#4d4768',
+      dim: '#595374',
+      accent: '#68488e',
+      accentBright: '#8c354f',
+      accentDeep: '#5a3d7c',
+      green: '#1d6073',
+      amber: '#894e12',
+      red: '#a32e4c',
+      termFg: '#373252',
+      ansi16: [
+        '#575279', '#b43e5c', '#286983', '#a36216', '#3e7a8c', '#7c5c9e', '#9c4e5b', '#6e6a86',
+        '#797593', '#a32e4c', '#1d6073', '#894e12', '#2b6678', '#68488e', '#8c354f', '#373252',
+      ],
+    },
+  },
+  'tokyo-night-day': {
+    label: 'Tokyo Night Day',
+    cockpit: {
+      bg: '#e6e7ed',
+      surface: '#dcdfe8',
+      surface2: '#d3d7e3',
+      band: '#cbd1df',
+      border: '#b4bac9',
+      borderStrong: '#2e7de9',
+      text: '#272e47',
+      muted: '#3d4665',
+      dim: '#495273',
+      accent: '#1750b0',
+      accentBright: '#582b9e',
+      accentDeep: '#184ca3',
+      green: '#316112',
+      amber: '#784b08',
+      red: '#ab1b38',
+      termFg: '#272e47',
+      ansi16: [
+        '#343b58', '#ba203e', '#387016', '#8c580a', '#2463c9', '#6e3cb8', '#006e91', '#565f89',
+        '#6172b0', '#ab1b38', '#316112', '#784b08', '#1750b0', '#582b9e', '#005b78', '#272e47',
       ],
     },
   },

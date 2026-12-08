@@ -41,12 +41,15 @@ await syncTheme(doc, fakeFetch('nord'));
 const nord = { theme: doc.documentElement.dataset.theme, color: meta.content };
 await syncTheme(doc, fakeFetch('catppuccin'));
 const cat = { theme: doc.documentElement.dataset.theme, color: meta.content };
+await syncTheme(doc, fakeFetch('catppuccin-latte'));
+const latte = { theme: doc.documentElement.dataset.theme, color: meta.content };
 applyTheme('not-a-theme', doc);
 const fallback = { theme: doc.documentElement.dataset.theme, color: meta.content };
-console.log(JSON.stringify({ nord, cat, fallback }));
+console.log(JSON.stringify({ nord, cat, latte, fallback }));
 """)
         self.assertEqual(got["nord"], {"theme": "nord", "color": "#242933"})
         self.assertEqual(got["cat"], {"theme": "catppuccin", "color": "#11111b"})
+        self.assertEqual(got["latte"], {"theme": "catppuccin-latte", "color": "#eff1f5"})
         self.assertEqual(got["fallback"], {"theme": "catppuccin", "color": "#11111b"})
 
     def test_status_dot_carries_accessible_name_and_title(self):

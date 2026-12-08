@@ -346,6 +346,7 @@ function applyTheme(name) {
   const root = document.documentElement;
   for (const [k, v] of Object.entries(css)) root.style.setProperty(k, v);
   root.dataset.theme = key;
+  root.dataset.colorScheme = css['color-scheme'] || 'dark';
   const meta = document.querySelector('meta[name="theme-color"]');
   if (meta) meta.setAttribute('content', css['--bg']);
 }

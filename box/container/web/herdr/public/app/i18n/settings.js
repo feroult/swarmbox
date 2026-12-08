@@ -106,6 +106,8 @@ export default {
     // Appearance
     theme_palette: 'Theme Palette',
     theme_synced: 'Synced with Cockpit',
+    theme_group_dark: 'Dark',
+    theme_group_light: 'Light',
     font_offset_aria: 'Terminal font size offset',
     font_smaller: 'Smaller ({keys_font_smaller})',
     font_reset: 'Reset font size ({keys_font_reset})',
@@ -765,6 +767,8 @@ export default {
 
     theme_palette: 'Paleta de temas',
     theme_synced: 'Sincronizado com o Cockpit',
+    theme_group_dark: 'Escuros',
+    theme_group_light: 'Claros',
     font_offset_aria: 'Ajuste do tamanho da fonte do terminal',
     font_smaller: 'Menor ({keys_font_smaller})',
     font_reset: 'Restaurar o tamanho da fonte ({keys_font_reset})',
