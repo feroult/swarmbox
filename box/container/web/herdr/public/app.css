@@ -1077,16 +1077,14 @@ button.brand:focus-visible { outline: 1px solid var(--accent); outline-offset: 1
   text-align: left;
   overflow: hidden;
   position: relative;
-  transition: border-color var(--dur) ease, transform var(--dur-fast) ease, box-shadow var(--dur) ease, background var(--dur) ease, opacity var(--dur) ease;
+  transition: border-color var(--dur) ease, transform var(--dur-fast) ease, box-shadow var(--dur) ease, background var(--dur) ease;
 }
 .agent-card:active { transform: scale(0.985); }
-.agent-card:not(.active):not(.is-parked):not([data-axis="blocked"]):not([data-axis="error"]) {
-  opacity: 0.72;
+.agent-card:not(.active):not(.is-parked) {
   border-color: var(--border);
   background: rgba(255, 255, 255, 0.02);
 }
 .agent-card:not(.active):not(.is-parked):focus-within {
-  opacity: 0.96;
   border-color: var(--ac-border, var(--border-strong));
 }
 @media (hover: hover) {
@@ -1095,12 +1093,11 @@ button.brand:focus-visible { outline: 1px solid var(--accent); outline-offset: 1
     box-shadow: 0 6px 18px rgba(0, 0, 0, 0.28);
   }
   .agent-card:not(.active):not(.is-parked):hover {
-    opacity: 0.96;
     border-color: var(--ac-border, var(--border-strong));
+    background: rgba(255, 255, 255, 0.04);
   }
 }
 .agent-card.active {
-  opacity: 1;
   border-color: var(--ac-accent, var(--accent));
   background: color-mix(in srgb, var(--ac-accent, var(--accent)) 14%, var(--surface));
   box-shadow:
@@ -1108,6 +1105,9 @@ button.brand:focus-visible { outline: 1px solid var(--accent); outline-offset: 1
     0 0 22px -4px color-mix(in srgb, var(--ac-accent, var(--accent)) 44%, transparent),
     inset 0 1px 0 color-mix(in srgb, var(--ac-accent, var(--accent)) 40%, transparent),
     0 10px 24px rgba(0, 0, 0, 0.34);
+}
+.agent-card:not(.active):not(.is-parked) .pixel-stage {
+  border-color: var(--border);
 }
 .agent-card.active .pixel-stage {
   border-color: var(--ac-accent, var(--accent));
@@ -1141,13 +1141,96 @@ button.brand:focus-visible { outline: 1px solid var(--accent); outline-offset: 1
   place-items: center;
   overflow: hidden;
   image-rendering: pixelated;
-  transition: border-color var(--dur) ease;
+  transition: border-color var(--dur) ease, box-shadow var(--dur) ease;
 }
 .pixel-stage svg {
+  position: relative;
+  z-index: 2;
   width: 44px;
   height: 44px;
   display: block;
   image-rendering: pixelated;
+}
+/* Live avatar frame: working agents orbit an accent beam; blocked/error agents carry a glowing alert ring (selected or not) */
+.agent-card:not(.is-parked)[data-axis="working"] .pixel-stage {
+  border-color: transparent;
+  box-shadow: 0 0 10px -2px color-mix(in srgb, var(--ac-accent, var(--accent)) 45%, transparent);
+}
+.agent-card:not(.is-parked)[data-axis="working"] .pixel-stage::before {
+  content: "";
+  position: absolute;
+  z-index: 0;
+  inset: -24px;
+  background: conic-gradient(
+    from 0deg,
+    transparent 0deg,
+    transparent 210deg,
+    color-mix(in srgb, var(--ac-accent, var(--accent)) 45%, transparent) 265deg,
+    var(--ac-accent, var(--accent)) 335deg,
+    #ffffff 355deg,
+    transparent 360deg
+  );
+  animation: sb-stage-orbit 2.2s linear infinite;
+}
+.agent-card:not(.is-parked)[data-axis="working"] .pixel-stage::after {
+  content: "";
+  position: absolute;
+  z-index: 1;
+  inset: 2px;
+  border-radius: 4px;
+  background: var(--ac-scene, var(--bg));
+}
+.agent-card:not(.is-parked)[data-axis="blocked"] .pixel-stage {
+  border-color: var(--amber);
+  box-shadow:
+    0 0 0 2px color-mix(in srgb, var(--amber) 32%, transparent),
+    0 0 12px color-mix(in srgb, var(--amber) 45%, transparent);
+  animation: sb-stage-alert-amber 1.3s ease-in-out infinite;
+}
+.agent-card:not(.is-parked)[data-axis="error"] .pixel-stage {
+  border-color: var(--red);
+  box-shadow:
+    0 0 0 2px color-mix(in srgb, var(--red) 35%, transparent),
+    0 0 12px color-mix(in srgb, var(--red) 50%, transparent);
+}
+/* Unseen turn completion: calm, slow green breathing ring and filled check until the user visits the tab */
+.agent-card:not(.is-parked)[data-unseen="1"] .pixel-stage {
+  border-color: var(--green);
+  background: radial-gradient(circle at 50% 68%, color-mix(in srgb, var(--green) 26%, transparent), var(--ac-scene, var(--bg)) 78%);
+  animation: sb-stage-unseen-green 3.2s ease-in-out infinite;
+}
+.agent-card:not(.is-parked)[data-unseen="1"] .pixel-corner {
+  background: var(--green);
+  color: #0b1610;
+  border-color: var(--green);
+  box-shadow: 0 0 8px color-mix(in srgb, var(--green) 70%, transparent);
+}
+@keyframes sb-stage-orbit {
+  to { transform: rotate(360deg); }
+}
+@keyframes sb-stage-alert-amber {
+  0%, 100% {
+    box-shadow:
+      0 0 0 1px color-mix(in srgb, var(--amber) 30%, transparent),
+      0 0 8px color-mix(in srgb, var(--amber) 35%, transparent);
+  }
+  50% {
+    box-shadow:
+      0 0 0 3px color-mix(in srgb, var(--amber) 50%, transparent),
+      0 0 14px color-mix(in srgb, var(--amber) 65%, transparent);
+  }
+}
+@keyframes sb-stage-unseen-green {
+  0%, 100% {
+    box-shadow:
+      0 0 0 1px color-mix(in srgb, var(--green) 28%, transparent),
+      0 0 7px -1px color-mix(in srgb, var(--green) 35%, transparent);
+  }
+  50% {
+    box-shadow:
+      0 0 0 2.5px color-mix(in srgb, var(--green) 42%, transparent),
+      0 0 15px 0px color-mix(in srgb, var(--green) 62%, transparent);
+  }
 }
 .agent-card[data-axis="working"] .pixel-stage svg {
   animation: sb-pixel-bob 0.9s steps(2, end) infinite;
@@ -1161,6 +1244,7 @@ button.brand:focus-visible { outline: 1px solid var(--accent); outline-offset: 1
 }
 .pixel-corner {
   position: absolute;
+  z-index: 3;
   top: 3px;
   right: 3px;
   min-width: 14px;
@@ -1750,6 +1834,10 @@ button.brand:focus-visible { outline: 1px solid var(--accent); outline-offset: 1
   border-color: var(--border);
   color: var(--text);
   font-weight: 600;
+  box-shadow: inset 0 -2px 0 var(--accent);
+}
+.top-tab[data-unseen="1"]:not(.active) {
+  color: var(--text);
 }
 .top-tab-name { max-width: 130px; overflow: hidden; text-overflow: ellipsis; }
 .top-tab-num { font-size: 10px; color: var(--text-dim); }
@@ -4927,9 +5015,17 @@ button.settings-ver:hover { color: var(--text); }
 :root[data-color-scheme="light"] .theme-card.active {
   box-shadow: 0 0 0 1px var(--accent), 0 6px 16px rgba(0, 0, 0, 0.1);
 }
-:root[data-color-scheme="light"] .agent-card:not(.active):not(.is-parked):not([data-axis="blocked"]):not([data-axis="error"]) {
-  opacity: 0.78;
-  background: rgba(0, 0, 0, 0.02);
+:root[data-color-scheme="light"] .agent-card:not(.active):not(.is-parked) {
+  background: rgba(255, 255, 255, 0.55);
+}
+:root[data-color-scheme="light"] .agent-card:not(.active):not(.is-parked):hover {
+  background: rgba(255, 255, 255, 0.85);
+}
+:root[data-color-scheme="light"] .agent-card:not(.is-parked)[data-axis="working"] .pixel-stage::after {
+  background: var(--sheet);
+}
+:root[data-color-scheme="light"] .agent-card:not(.is-parked)[data-unseen="1"] .pixel-stage {
+  background: radial-gradient(circle at 50% 68%, color-mix(in srgb, var(--green) 22%, transparent), var(--sheet) 78%);
 }
 :root[data-color-scheme="light"] .agent-card.active {
   background: var(--sheet);
@@ -7613,7 +7709,6 @@ a.spop-link-btn { text-decoration: none; }
     --border: var(--border-strong) !important;
     --text-dim: var(--text-muted) !important;
   }
-  .agent-card:not(.active) { opacity: 1; }
 }
 
 @media (forced-colors: active) {
@@ -7629,7 +7724,9 @@ a.spop-link-btn { text-decoration: none; }
     outline: 2px solid Highlight;
     outline-offset: -3px;
   }
-  .agent-card:not(.active) { opacity: 1; }
+  .agent-card[data-axis="working"] .pixel-stage::before,
+  .agent-card[data-axis="working"] .pixel-stage::after { display: none; }
+  .agent-card[data-axis="working"] .pixel-stage { border-color: Highlight; }
   .theme-card.active .theme-card-check { color: Highlight; }
   /* the chosen option of a segmented control, and a pressed toggle */
   .s-seg button.active, .spop-seg-btn.is-active, .nag-seg-btn.is-on, .u-choice button.on {

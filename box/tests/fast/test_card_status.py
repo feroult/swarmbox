@@ -119,7 +119,7 @@ DUE = [
 ]
 
 JS = r"""
-import { agentAxis, agentTitle, AGENT_GLYPH, workAxis, nextStep, wtStatusDue, wtStatusOf, wtStatusVersion, WT_STATUS_TTL_MS } from './card-status.js';
+import { agentAxis, agentTitle, AGENT_GLYPH, workAxis, nextStep, wtStatusDue, wtStatusOf, wtStatusVersion, WT_STATUS_TTL_MS, createUnseenTracker } from './card-status.js';
 import TABS from './i18n/tabs.js';
 const input = JSON.parse(process.argv[1]);
 const out = {};
@@ -157,6 +157,20 @@ await new Promise((r) => setTimeout(r, 0));
 await new Promise((r) => setTimeout(r, 0));
 out.afterGone = wtStatusOf('t:1', 'done');
 out.goneChanges = goneChanges;
+// unseen completion tracker: only tabs that finish while unfocused or hidden are marked, and visiting/resuming/closing clears them
+const ut = createUnseenTracker();
+const snap = (rows, opts) => { ut.update(rows.map(([address, axis]) => ({ address, axis })), opts); return ut.list(); };
+out.unseen = [
+  snap([['a', 'done'], ['b', 'working'], ['c', 'working']], { activeId: 'a', visible: true }),         // initial load: none
+  snap([['a', 'done'], ['b', 'done'], ['c', 'idle']], { activeId: 'a', visible: true }),              // b,c finished in background
+  snap([['a', 'done'], ['b', 'done'], ['c', 'idle']], { activeId: 'b', visible: true }),              // visited b -> only c remains
+  snap([['a', 'done'], ['b', 'done'], ['c', 'working']], { activeId: 'b', visible: true }),           // c resumed work -> clears
+  snap([['a', 'done'], ['b', 'working'], ['c', 'working']], { activeId: 'b', visible: false }),       // page hidden while b works
+  snap([['a', 'done'], ['b', 'done'], ['c', 'working']], { activeId: 'b', visible: false }),          // b finished while page hidden
+  snap([['a', 'done'], ['b', 'done'], ['c', 'working']], { activeId: 'b', visible: true }),           // page visible again on b -> clears
+  snap([['a', 'done'], ['b', 'done'], ['c', 'done']], { activeId: 'b', visible: true }),              // c finished in background
+  snap([['a', 'done'], ['b', 'done']], { activeId: 'b', visible: true }),                             // c closed -> pruned
+];
 console.log(JSON.stringify(out));
 """
 
@@ -216,6 +230,19 @@ class CardStatus(unittest.TestCase):
     def test_a_404_clears_the_stale_status(self):
         self.assertIsNone(self.got["afterGone"])
         self.assertEqual(self.got["goneChanges"], 1)
+
+    def test_unseen_tracker_marks_background_completions_and_clears_on_visit(self):
+        self.assertEqual(self.got["unseen"], [
+            [],
+            ["b", "c"],
+            ["c"],
+            [],
+            [],
+            ["b"],
+            [],
+            ["c"],
+            [],
+        ])
 
 
 if __name__ == "__main__":

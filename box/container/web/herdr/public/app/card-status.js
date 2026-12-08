@@ -150,3 +150,36 @@ export function noteWtStatus(addr, st) {
 export function forgetWtStatuses(live) {
   for (const addr of [...wtCache.keys()]) if (!live.has(addr)) wtCache.delete(addr);
 }
+
+// --- unseen turn completions -------------------------------------------------------------------------------------------------
+// Tracks agent tabs whose turn finished (working/blocked/stuck/starting -> done/idle) while the user was on another tab or the
+// page was hidden. Clears as soon as the user visits the tab while visible, the agent resumes work/alerts, or the tab closes.
+const UNSEEN_FROM = new Set(['working', 'blocked', 'stuck', 'starting']);
+const UNSEEN_TO = new Set(['done', 'idle']);
+
+export function createUnseenTracker() {
+  const prevAxis = new Map();
+  const unseen = new Set();
+  return {
+    update(entries, { activeId = null, visible = true } = {}) {
+      const live = new Set();
+      for (const { address, axis } of entries) {
+        if (!address) continue;
+        live.add(address);
+        const prev = prevAxis.get(address);
+        if (prev && UNSEEN_FROM.has(prev) && UNSEEN_TO.has(axis) && (address !== activeId || !visible)) {
+          unseen.add(address);
+        } else if (!UNSEEN_TO.has(axis)) {
+          unseen.delete(address);
+        }
+        if (visible && address === activeId) unseen.delete(address);
+        prevAxis.set(address, axis);
+      }
+      for (const addr of [...prevAxis.keys()]) if (!live.has(addr)) prevAxis.delete(addr);
+      for (const addr of [...unseen]) if (!live.has(addr)) unseen.delete(addr);
+      return unseen;
+    },
+    has(address) { return unseen.has(address); },
+    list() { return [...unseen].sort(); },
+  };
+}
