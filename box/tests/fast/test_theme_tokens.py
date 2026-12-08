@@ -85,7 +85,7 @@ class ThemeTokens(unittest.TestCase):
         cls.scripted = set(re.findall(r"['\"`](--[\w-]+)['\"`]", scripts))
 
     def test_the_five_themes_set_the_same_tokens_and_the_stylesheet_defaults_them(self):
-        self.assertEqual(len(self.themes), 5)
+        self.assertEqual(len(self.themes), 8)
         keys = [set(t) for t in self.themes.values()]
         for name, t in self.themes.items():
             self.assertEqual(set(t), keys[0], "%s sets other tokens than the first theme" % name)
@@ -200,6 +200,15 @@ class ThemeTokens(unittest.TestCase):
         for name, t in self.themes.items():
             want = "dark" if luminance(rgba(t["--bg"])) < 0.18 else "light"
             self.assertEqual(t.get("color-scheme"), want, "%s: native controls (selects, scrollbars) must be drawn %s" % (name, want))
+
+    def test_cockpit_themes_match_studio_themes_and_include_light_palettes(self):
+        cockpit_src = read(os.path.join(ROOT, "container", "web", "herdr", "themes.mjs"))
+        order_m = re.search(r"export const THEME_ORDER = \[(.*?)\];", cockpit_src, re.S)
+        self.assertIsNotNone(order_m)
+        order = re.findall(r"'([\w-]+)'", order_m.group(1))
+        self.assertEqual(set(order), set(self.themes), "themes.mjs THEME_ORDER and app/themes.js THEMES drifted apart")
+        light = [k for k, t in self.themes.items() if t.get("color-scheme") == "light"]
+        self.assertEqual(len(light), 3)
 
 
 if __name__ == "__main__":

@@ -924,7 +924,7 @@ assert.equal(isHiddenTerminal({}), false);
 assert.ok(!/^t\\d+$/.test(sanitizeTabName('t1', 'shell')));
 assert.equal(uniqueTabName('shell', 'shell', [{ name: 'shell' }, { name: 'shell-2' }]), 'shell-3');
 assert.equal(DEFAULT_THEME, 'catppuccin');
-assert.equal(THEME_ORDER.length, 5);
+assert.equal(THEME_ORDER.length, 8);
 assert.equal(THEME_ORDER[0], 'catppuccin');
 const cfg = readBoxConfigSnapshot([], { SWARMBOX_WEB_PORT: '7699', SWARMBOX_SYSOP_AUTONOMY: 'confirm-all', SWARMBOX_VOICE_LANGUAGE: 'pt' });
 assert.equal(cfg.box.WEB_PORT.value, '7699');

@@ -57,7 +57,7 @@ def ratio(fg, bg):
 class ThemeContrast(unittest.TestCase):
     def setUp(self):
         self.themes = themes()
-        self.assertEqual(len(self.themes), 5, "the five themes of app/themes.js")
+        self.assertEqual(len(self.themes), 8, "the eight themes of app/themes.js")
 
     def check(self, theme, fg, bg, need, what):
         r = ratio(fg, bg)

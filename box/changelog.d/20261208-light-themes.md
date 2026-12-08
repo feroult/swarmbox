@@ -1,0 +1,1 @@
+- Added: three WCAG AA light themes (Catppuccin Latte, Rosé Pine Dawn, and Tokyo Night Day) synchronized between the Web Studio (including xterm.js, Previews, Usage, and the file viewer) and the Terminal Cockpit (`herdr`), grouped under Dark and Light in Appearance settings.

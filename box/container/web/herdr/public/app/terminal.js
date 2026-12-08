@@ -1131,6 +1131,7 @@ export function createTabSession(address) {
     macOptionIsMeta: true,
     allowProposedApi: true,
     theme: (THEMES[state.currentThemeKey] || THEMES[DEFAULT_THEME]).xterm,
+    minimumContrastRatio: (THEMES[state.currentThemeKey] || THEMES[DEFAULT_THEME]).css['color-scheme'] === 'light' ? 4.5 : 1,
     linkHandler: {
       allowNonHttpProtocols: true,
       activate: (event, uri) => {

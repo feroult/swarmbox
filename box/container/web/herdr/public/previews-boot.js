@@ -5,7 +5,16 @@
 (function () {
   try {
     var k = localStorage.getItem('swarmbox-herdr-theme');
-    var b = { catppuccin: '#11111b', 'purple-glow': '#0c0b10', 'tokyo-night': '#16161e', nord: '#242933', 'rose-pine': '#191724' };
+    var b = {
+      catppuccin: '#11111b',
+      'purple-glow': '#0c0b10',
+      'tokyo-night': '#16161e',
+      nord: '#242933',
+      'rose-pine': '#191724',
+      'catppuccin-latte': '#eff1f5',
+      'rose-pine-dawn': '#faf4ed',
+      'tokyo-night-day': '#e6e7ed',
+    };
     if (k && b[k]) {
       document.documentElement.dataset.theme = k;
       var m = document.querySelector('meta[name="theme-color"]');

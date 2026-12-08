@@ -490,9 +490,8 @@ export function makeHostInputRow(group, key, { title, desc, placeholder = '', ty
 export function renderAppearanceSection() {
   const frag = document.createDocumentFragment();
 
-  // 1. Visual 5-theme mini-terminal cards
-  const themeGrid = el('div', { class: 'theme-grid' });
-  for (const key of THEME_KEYS) {
+  // 1. Visual mini-terminal theme cards grouped by Dark / Light
+  const buildThemeCard = (key) => {
     const th = THEMES[key];
     const mini = el('div', {
       class: 'theme-mini',
@@ -512,7 +511,7 @@ export function renderAppearanceSection() {
         el('div', { class: 'theme-mini-prompt', style: { color: th.css['--accent-bright'] }, text: '❯ swarmbox' }),
       ]),
     ]);
-    const card = el('button', {
+    return el('button', {
       type: 'button',
       class: `theme-card${key === state.currentThemeKey ? ' active' : ''}`,
       'data-theme': key,
@@ -524,15 +523,22 @@ export function renderAppearanceSection() {
         el('span', { class: 'theme-card-check', text: '✓' }),
       ]),
     ]);
-    themeGrid.appendChild(card);
-  }
+  };
+  const darkKeys = THEME_KEYS.filter((k) => THEMES[k].css['color-scheme'] !== 'light');
+  const lightKeys = THEME_KEYS.filter((k) => THEMES[k].css['color-scheme'] === 'light');
+  const themeSections = el('div', { class: 'theme-sections' }, [
+    el('div', { class: 'theme-group-label', text: t('settings.theme_group_dark') }),
+    el('div', { class: 'theme-grid' }, darkKeys.map(buildThemeCard)),
+    el('div', { class: 'theme-group-label', text: t('settings.theme_group_light') }),
+    el('div', { class: 'theme-grid' }, lightKeys.map(buildThemeCard)),
+  ]);
   frag.appendChild(makeGroup(
     t('settings.theme_palette'),
     el('span', { class: 's-sync-note' }, [
       el('i', { class: 's-sync-dot', 'aria-hidden': 'true' }),
       el('span', { text: t('settings.theme_synced') }),
     ]),
-    themeGrid,
+    themeSections,
   ));
 
   // 2. Typography card: Font size slider + stepper + live JetBrains Mono preview + line height

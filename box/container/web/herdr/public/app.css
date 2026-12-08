@@ -4794,7 +4794,21 @@ button.settings-ver:hover { color: var(--text); }
 .s-badge.warn { color: var(--amber); background: rgba(251, 191, 36, 0.12); border-color: rgba(251, 191, 36, 0.34); }
 .s-badge.muted { color: var(--text-muted); background: rgba(255, 255, 255, 0.045); border-color: var(--border); }
 
-/* Visual 5-Theme Preview Cards */
+/* Visual Dark / Light Theme Preview Cards */
+.theme-sections {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.theme-group-label {
+  font-size: var(--fs-xs);
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--text-dim);
+  margin-top: 4px;
+}
+.theme-group-label:first-child { margin-top: 0; }
 .theme-grid {
   display: grid;
   grid-template-columns: repeat(5, minmax(0, 1fr));
@@ -4874,6 +4888,39 @@ button.settings-ver:hover { color: var(--text); }
   opacity: 0;
 }
 .theme-card.active .theme-card-check { opacity: 1; }
+
+/* Light theme surface/overlay/shadow adjustments (non-Sysop chrome) */
+:root[data-color-scheme="light"] {
+  --green: var(--ok);
+  --amber: var(--warn);
+  --red: var(--error);
+  --peach: #b44a00;
+}
+:root[data-color-scheme="light"] .theme-card,
+:root[data-color-scheme="light"] .policy-card,
+:root[data-color-scheme="light"] .s-badge.muted {
+  background: rgba(0, 0, 0, 0.025);
+}
+:root[data-color-scheme="light"] .theme-card.active {
+  box-shadow: 0 0 0 1px var(--accent), 0 6px 16px rgba(0, 0, 0, 0.1);
+}
+:root[data-color-scheme="light"] .theme-mini {
+  border-color: rgba(0, 0, 0, 0.12);
+}
+:root[data-color-scheme="light"] .theme-mini-side {
+  border-right-color: rgba(0, 0, 0, 0.1);
+}
+:root[data-color-scheme="light"] .top-tab:hover,
+:root[data-color-scheme="light"] .tab-item:hover,
+:root[data-color-scheme="light"] .dock-btn:hover,
+:root[data-color-scheme="light"] .icon-btn:hover,
+:root[data-color-scheme="light"] .chip-btn:hover,
+:root[data-color-scheme="light"] .policy-card:not(.active):hover {
+  background: rgba(0, 0, 0, 0.055);
+}
+:root[data-color-scheme="light"] .chip-btn {
+  background: rgba(0, 0, 0, 0.035);
+}
 
 /* Font Slider + Live Typography Preview */
 .font-control-row {

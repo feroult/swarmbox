@@ -67,6 +67,7 @@ async function followStudioTheme() {
     const root = document.documentElement;
     for (const [k, v] of Object.entries(THEMES[key].css)) root.style.setProperty(k, v);
     root.dataset.theme = key;
+    root.dataset.colorScheme = THEMES[key].css['color-scheme'] || 'dark';
     document.querySelector('meta[name="theme-color"]')?.setAttribute('content', THEMES[key].css['--bg']);
   };
   try { apply(localStorage.getItem(THEME_KEY) || DEFAULT_THEME); } catch (_) { apply(DEFAULT_THEME); }
