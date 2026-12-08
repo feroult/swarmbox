@@ -217,13 +217,13 @@ class CheckAndCommand(unittest.TestCase):
 
     def test_check_reports_every_kind_of_problem(self):
         d = self.addon('ID=bot\nCMD=other\nCOLOR=red\nFOO=1\nANSWER_ALLOW="Enter!"\nNAMER="x {nope}"\nRESUME_FAST_FAIL_S=soon\nSTATUS=maybe\nALIASES="Bad"\n'
-                       'BRAIN_FORMAT=json\nBRAIN_RESUME="--resume {sid}"\nBRAIN_STOP=KILL\nBRAIN_HOME_ENV="two words"\n'
+                       'BRAIN_FORMAT="two words"\nBRAIN_RESUME="--resume {sid}"\nBRAIN_STOP=KILL\nBRAIN_HOME_ENV="two words"\n'
                        'IDLE_MSG="[0-9+ open"\nYOLO_ENV="GOOD=1 bad-name=1"\n',
                        icon='<svg onload="alert(1)"></svg>', files={"screen.py": "def other():\n    pass\n", "settings.json": "[1]"})
         errs = "\n".join(A.check_dir(d))
         for frag in ("CMD 'other'", "COLOR", "unknown key FOO", "'Enter!' is not a key name", "{nope}", "RESUME_FAST_FAIL_S", "STATUS", "ALIASES entry 'Bad'",
                      "event handler", "does not define state()", "settings.json is not a JSON object", "needs SETTINGS_FILE",
-                     "BRAIN_FORMAT must be one of", "BRAIN_RESUME uses the unknown placeholder {sid}", "BRAIN_STOP must be one of", "BRAIN_HOME_ENV",
+                     "BRAIN_FORMAT 'two words' is not one plain word", "BRAIN_RESUME uses the unknown placeholder {sid}", "BRAIN_STOP must be one of", "BRAIN_HOME_ENV",
                      "IDLE_MSG is not a regular expression", "YOLO_ENV entry 'bad-name=1' is not NAME=value"):
             self.assertIn(frag, errs)
 
@@ -236,7 +236,7 @@ class CheckAndCommand(unittest.TestCase):
         self.assertEqual({k: v for k, v in claude["brain_opts"].items() if k != "login_failure"},
                          {"format": "claude-stream-json", "resume": "--resume {session_id}", "stop": "INT", "home_env": "CLAUDE_CONFIG_DIR"})
         self.assertIn("Not logged in", claude["brain_opts"]["login_failure"])
-        self.assertEqual(A.get("agy", env)["brain_opts"], {"format": "text", "resume": "", "stop": "TERM", "home_env": "", "login_failure": ""},
+        self.assertEqual(A.get("codex", env)["brain_opts"], {"format": "text", "resume": "", "stop": "TERM", "home_env": "", "login_failure": ""},
                          "an agent that declares nothing: its output is text, no resume, TERM, no home of its own")
 
     def test_a_good_agent_folder_has_no_problem_and_no_folder_is_not_an_agent(self):

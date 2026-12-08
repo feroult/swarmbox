@@ -45,13 +45,18 @@ from .agents import pick, registry
 
 
 
+def _has_brain(a):
+    return bool(a and (a.get("brain") or (a.get("hooks") or {}).get("brain")))
+
+
 def presets():
-    """the brain presets: the BRAIN template of every agent of the registry, by its id and its other names (`sysop.brain` set to an agent's name)"""
+    """the brain presets: the BRAIN template (or id sentinel for hook-only brains) of every agent of the registry, by its id and aliases"""
     out = {}
     for a in registry.agents():
-        if a["brain"]:
+        if _has_brain(a):
+            val = a["brain"] or a["id"]
             for n in [a["id"]] + a["aliases"]:
-                out.setdefault(n, a["brain"])
+                out.setdefault(n, val)
     return out
 
 
@@ -260,14 +265,14 @@ def system_prompt(source, max_steps, max_seconds, autonomy="full-auto", adapter=
 
 
 def resolve_template(text):
-    """the command template of a brain setting: `auto` and a preset name become the agent's BRAIN; anything else is a command"""
+    """the command template of a brain setting: `auto` and a preset name become the agent's BRAIN (or id when hook-driven); anything else is a command"""
     t = text.strip()
     if t == AUTO:
         a = pick("brain")
         if a is None:
-            raise TemplateError("no agent of this box declares a brain (BRAIN in its agent/agent.conf): install an agent addon "
+            raise TemplateError("no agent of this box declares a brain (BRAIN in its agent/agent.conf or agent/brain.py): install an agent addon "
                                 "that declares one (swarmbox addon list) or set sysop.brain to a command")
-        return a["brain"]
+        return a["brain"] or a["id"]
     return presets().get(t, text)
 
 
@@ -295,6 +300,11 @@ def login_hint(program, opts=None, home=None, env=None):
 
 def parse_template(text):
     """(env, argv): env is [(NAME, template)], argv is [template words]; TemplateError when it cannot be a command."""
+    a = brain_agent(text)
+    if a and (a.get("hooks") or {}).get("brain") and not a.get("brain"):
+        b_ad = brain_adapter.adapter_for({"agent": a["id"], "format": (a.get("brain_opts") or {}).get("format", "")})
+        if callable(getattr(b_ad, "build_command", None)):
+            return [], [a["cmd"]]
     text = resolve_template(text)
     try:
         words = shlex.split(text, posix=True)
@@ -335,7 +345,7 @@ def brain_agent(text):
     if t == AUTO:
         return pick("brain")
     a = registry.get(registry.resolve(t))
-    if a and a["brain"]:
+    if _has_brain(a):
         return a
     try:
         words = [w for w in shlex.split(t) if not _ASSIGN.match(w)]
@@ -1384,7 +1394,7 @@ class Runtime:
                         outcome = "timeout"
                     else:
                         done_seen = gate.seen()
-                        if done_seen is not None and time.monotonic() - done_seen >= grace:
+                        if done_seen is not None and time.monotonic() - done_seen >= grace and self.brain_adapter.format_interrupt() is not None:
                             outcome = "after_done"
                     if outcome is not None:
                         interrupted = time.monotonic()
