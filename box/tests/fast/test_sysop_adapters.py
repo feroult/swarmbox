@@ -66,6 +66,96 @@ class TestBrainAdapter(unittest.TestCase):
         self.assertEqual(history.session_id(p, brain="agy"), "", "another brain must never resume Claude's session")
         self.assertEqual(history.session_id(p), "claude-sess-1")
 
+    def test_agy_adapter_protocol_home_and_stream(self):
+        from swarmbox_sysop import brain, config, events, paths
+        cfg = config.load({"SWARMBOX_SYSOP_BRAIN": "agy", "SWARMBOX_SYSOP_MODEL": "gemini-4-hydrogen-low"})
+        opts = brain.options(cfg.brain)
+        self.assertEqual(opts["agent"], "agy")
+        self.assertEqual(opts["format"], "agy-stream-json")
+        self.assertTrue(brain.is_resident("agy"))
+
+        ad = brain_adapter.adapter_for(opts)
+        self.assertEqual(type(ad).__module__, "swarmbox_agent_agy_brain")
+        self.assertTrue(ad.supports_resident)
+        self.assertTrue(ad.requires_done)
+        self.assertEqual(ad.mcp_prefix, "")
+        self.assertIn("call_mcp_tool", ad.tool_instructions(("box_state", "done")))
+        self.assertNotIn("mcp__sysop__", ad.tool_instructions(("box_state", "done")))
+
+        msg = ad.format_goal("check tabs", context="[box state]")
+        self.assertEqual(msg, {"event": "user", "message": {"content": "[box state]\n\ncheck tabs"}})
+        self.assertTrue(ad.is_turn_end({"event": "result", "result": {"status": "SUCCESS"}}))
+        self.assertFalse(ad.is_turn_end({"event": "step_update"}))
+        self.assertEqual(ad.extract_session_id({"event": "init", "conversation_id": "conv-9"}), "conv-9")
+        self.assertEqual(ad.extract_session_id({"event": "result", "result": {"status": "ERROR", "conversation_id": "bad"}}), None)
+
+        res_ok = ad.extract_result({"event": "result", "result": {"status": "SUCCESS", "num_turns": 2, "response": "done"}})
+        self.assertEqual((res_ok["turns"], res_ok["is_error"], res_ok["text"]), (2, False, "done"))
+        res_err = ad.extract_result({"event": "result", "result": {"status": "ERROR", "error": "authentication required"}})
+        self.assertTrue(res_err["is_error"])
+        self.assertIn("authentication required", res_err["error_text"])
+
+        tmp = tempfile.mkdtemp(prefix="swarmbox-test-agy-brain.")
+        self.addCleanup(shutil.rmtree, tmp, True)
+        home = brain.prepare_home(os.path.join(tmp, "home"))
+        pth = paths.Paths({"SB_RUN_DIR": tmp, "SB_STATE_DIR": tmp}).make()
+        mcp_path = ad.prepare_mcp_config(os.path.join(tmp, "mcp.json"), None, pth, "/lib", socket_path="/tmp/s.sock", reconnect=True, home=home)
+        self.assertTrue(mcp_path.endswith(".gemini/config/mcp_config.json"))
+        with open(mcp_path, encoding="utf-8") as f:
+            mcp_doc = json.load(f)
+        self.assertIn("sysop", mcp_doc["mcpServers"])
+
+        extra = ad.prepare_home(home, "SYSOP PROMPT", {"socket": "/tmp/s.sock"}, cfg=cfg)
+        with open(os.path.join(extra["rules_dir"], "AGENTS.md"), encoding="utf-8") as f:
+            self.assertEqual(f.read().strip(), "SYSOP PROMPT")
+        with open(extra["settings_file"], encoding="utf-8") as f:
+            settings_doc = json.load(f)
+        self.assertEqual(settings_doc["permissions"]["allow"], ["mcp(sysop/*)"])
+        self.assertIn("command(*)", settings_doc["permissions"]["deny"])
+
+        argv, env_extra = brain.build(cfg, home["work"], mcp_path, None, session_id="conv-9", adapter=ad, extra_values=extra)
+        self.assertEqual(argv[0], "agy")
+        self.assertIn("--settings", argv)
+        self.assertIn("--add-dir", argv)
+        self.assertIn("--resume", argv)
+        self.assertIn("conv-9", argv)
+        self.assertEqual(env_extra, {})
+
+        sa = events.adapter("agy-stream-json")
+        out = []
+        for line in (
+            json.dumps({"event": "init", "conversation_id": "conv-9"}),
+            json.dumps({"event": "step_update", "step_update": {
+                "step_index": 2, "state": "ACTIVE", "step_type": "tool", "tool_name": "call_mcp_tool",
+                "tool_info": {"parameters": {"ServerName": "sysop", "ToolName": "done", "Arguments": {"summary": "Tudo certo"}}},
+            }}),
+            json.dumps({"event": "step_update", "step_update": {
+                "step_index": 3, "state": "ERROR", "step_type": "tool", "tool_name": "run_command",
+                "tool_info": {"error": {"message": "Permission denied for command(ls). Matches user-configured deny rule."}},
+            }}),
+            json.dumps({"event": "step_update", "step_update": {
+                "step_index": 4, "state": "ACTIVE", "step_type": "agent_response", "text_delta": "Ok",
+            }}),
+            json.dumps({"event": "step_update", "step_update": {
+                "step_index": 4, "state": "DONE", "step_type": "agent_response", "text_delta": "!",
+            }}),
+            json.dumps({"event": "result", "result": {"conversation_id": "conv-9", "status": "SUCCESS", "num_turns": 1, "response": "Ok!"}}),
+        ):
+            out.extend(sa.feed(line))
+        self.assertEqual(out, [
+            ("session", {"id": "conv-9"}),
+            ("action.start", {"block": "s2", "fn": "done"}),
+            ("reply.delta", {"block": "s2", "text": "Tudo certo"}),
+            ("action.args", {"block": "s2", "fn": "done", "args": {"summary": "Tudo certo"}}),
+            ("denied", {"fn": "run_command"}),
+            ("text.delta", {"block": "s4", "text": "Ok"}),
+            ("text.delta", {"block": "s4", "text": "!"}),
+            ("text", {"block": "s4", "text": "Ok!"}),
+            ("usage", {"turns": 1, "cost": None}),
+        ])
+        self.assertEqual(sa.session_id, "conv-9")
+        self.assertEqual(sa.assistant_text, "Ok!")
+
     def test_generic_base_adapter_defaults(self):
         ad = brain_adapter.adapter_for("text")
         self.assertFalse(ad.supports_resident)
