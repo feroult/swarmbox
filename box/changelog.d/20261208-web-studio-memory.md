@@ -1,1 +1,0 @@
-- Changed: reduced the Web Studio server's idle and active memory footprint by tuning Node.js V8/glibc launch flags, switching static asset caching to metadata-only streaming with build-time pre-compressed `.br`/`.gz` sidecars, lazy-loading the mobile API stack on first use or paired device, and compacting/releasing idle sysop live-event tails with tail-read snapshot caching.
