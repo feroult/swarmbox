@@ -63,6 +63,8 @@ KEYS = {
     "sysop.max_steps": ("0", "0", "500", ["-1", "501", "x", "010"]),
     "sysop.max_seconds": ("0", "0", "3600", ["9", "3601", "1e3", "-1"]),
     "mobile.enabled": ("1", "0", "1", ["yes", "2", "true"]),
+    "previews.flat": (None, "mybox.swarmbox.app", "a.example.com,b-2.example.org",
+                      ["Mybox.example.com", "nodot", ".a.b", "a..b", "-a.b", "a-.b", "a.b,", "a.b c", "127.0.0.1", "a_b.c"]),
     "models.vision": ("on", "off", "on", ["yes", "1", "On", "dynamic"]),
     "IMAGE": (None, "localhost:5000/sb:2.0.1", "swarmbox:dev", ["a b", "x\ty"]),
 }

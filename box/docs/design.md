@@ -412,6 +412,7 @@ Precedence: environment `SWARMBOX_<KEY>`, then the file, then the default. The f
 | `voice.stt.model` | `auto` | multilingual Whisper model: `auto` (`large-v3-turbo-q5_0` on the GPU, `small` on the CPU) or `tiny`, `base`, `small`, `medium`, `large-v3`, `large-v3-turbo`, `large-v3-turbo-q5_0`, never `.en`; `SWARMBOX_VOICE_STT_MODEL` |
 | `voice.stt.device` | `auto` | where the voice addon transcribes: `auto` (the NVIDIA GPU when the box has one with memory free, else the CPU), `gpu` or `cpu` (docs/voice.md, "The GPU"); `SWARMBOX_VOICE_STT_DEVICE` |
 | `voice.stt.vocabulary` | empty | words given to Whisper as its initial prompt (at most 500 characters); `SWARMBOX_VOICE_STT_VOCABULARY` |
+| `previews.flat` | empty | the Studio's own hosts, a comma list (`mybox.example.com`), whose previews are flat: `3030-mybox.example.com`, `hello-mybox.example.com`, one wildcard certificate for all ([previews.md](previews.md)); `SWARMBOX_PREVIEWS_FLAT` |
 | `mobile.enabled` | `1` | `0` turns the mobile API `/m/v1` off for good; with `1` a phone pairs from the app, without a code; `SWARMBOX_MOBILE_ENABLED` |
 | `voice.web` | `1` | `0` keeps the voice front off: the web terminal port then goes straight to the Web Studio, with no microphone; `SWARMBOX_VOICE_WEB` |
 | `voice.topic` | `goal` | the bus topic the voice addon publishes its goals to (a topic name: `[a-z0-9][a-z0-9._-]{0,62}`); passed as `SWARMBOX_VOICE_TOPIC` |

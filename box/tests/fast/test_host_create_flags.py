@@ -172,6 +172,13 @@ class KeyTest(Base):
         self.assertNotIn("UNSET_ONE", es)
         self.assertNotIn(CANARY, "\n".join(out))
 
+    def test_flat_previews_reach_the_box_only_when_set(self):
+        self.assertNotIn("SWARMBOX_PREVIEWS_FLAT", "\n".join(values(self.flags(), "-e")))
+        base = self.fp()
+        es = values(self.flags(cfg="previews.flat=mybox.swarmbox.app\n"), "-e")
+        self.assertIn("SWARMBOX_PREVIEWS_FLAT=mybox.swarmbox.app", es)
+        self.assertNotEqual(self.fp(), base, "a change asks for a reset")
+
 class AlwaysAppliedTest(Base):
     def setUp(self):
         super().setUp()
