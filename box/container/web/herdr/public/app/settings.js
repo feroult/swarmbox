@@ -422,7 +422,7 @@ export function makeHostFieldBadge(group, key) {
 // a host field's control has a stable id: a redraw (a change staged, a job's tick) gives it the focus and caret back
 const hostFieldId = (group, key) => `host-${group}-${key}`.replace(/[^\w-]/g, '-');
 
-export function makeHostSelectRow(group, key, { title, desc, options }) {
+export function makeHostSelectRow(group, key, { title, desc, options, onSelect }) {
   const cur = effectiveHostValue(group, key);
   const hasCur = options.some((o) => o.value === cur);
   const list = hasCur ? options : [{ value: cur, label: cur || t('settings.option_default') }, ...options];
@@ -431,7 +431,9 @@ export function makeHostSelectRow(group, key, { title, desc, options }) {
     class: 's-select',
     'aria-label': title,
     onChange: (e) => {
-      stageHostSetting(group, key, e.target.value);
+      const next = e.target.value;
+      stageHostSetting(group, key, next);
+      if (onSelect) onSelect(next);
       renderSettingsBody();
     },
   }, list.map((o) => {
@@ -1026,6 +1028,33 @@ export function renderSysopSection() {
   ])));
 
   // Brain, model & guardrails
+  const brainAgents = state.agentReg.list.filter((a) => a && (a.brain || (a.hooks && a.hooks.brain)));
+  const brainByName = (name) => {
+    const id = state.agentReg.byName.get(String(name || '').trim().toLowerCase());
+    return id ? brainAgents.find((a) => a.id === id) || null : null;
+  };
+  const withTokens = String(effectiveHostValue('box', 'WITH') || '').split(/[,\s]+/).filter(Boolean);
+  const autoBrainAgent = brainByName(state.agentReg.defaultAgent)
+    || withTokens.map(brainByName).find(Boolean)
+    || brainAgents.find((a) => a.installed)
+    || brainAgents[0]
+    || null;
+  const curBrain = effectiveHostValue('sysop', 'sysop.brain') || 'auto';
+  const activeBrainAgent = curBrain === 'auto' ? autoBrainAgent : brainByName(curBrain);
+  const modelsOf = (agent) => {
+    if (!agent) return [];
+    const list = Array.isArray(agent.brain_models) && agent.brain_models.length ? agent.brain_models : (agent.model ? [agent.model] : []);
+    return [...new Set(list)];
+  };
+  const KNOWN_MODEL_LABELS = { haiku: 'settings.model_haiku', sonnet: 'settings.model_sonnet', opus: 'settings.model_opus' };
+  const brainOptions = [
+    { value: 'auto', label: autoBrainAgent ? `${t('settings.brain_auto')} (${autoBrainAgent.label || autoBrainAgent.id})` : t('settings.brain_auto') },
+    ...brainAgents.map((a) => ({ value: a.id, label: `${a.label || a.id} (${a.id})` })),
+  ];
+  const modelOptions = [
+    { value: 'auto', label: activeBrainAgent && activeBrainAgent.model ? `${t('settings.model_auto')} · ${activeBrainAgent.model}` : t('settings.model_auto') },
+    ...modelsOf(activeBrainAgent).map((m) => ({ value: m, label: KNOWN_MODEL_LABELS[m] ? t(KNOWN_MODEL_LABELS[m]) : m })),
+  ];
   const guardCard = el('div', { class: 's-card' }, [
     makeHostToggleRow('sysop', 'sysop.autoname', {
       title: t('settings.field_sysop_autoname_title'),
@@ -1035,20 +1064,22 @@ export function renderSysopSection() {
       title: t('settings.field_sysop_autocontext_title'),
       desc: t('settings.field_sysop_autocontext_desc'),
     }),
-    makeHostInputRow('sysop', 'sysop.brain', {
+    makeHostSelectRow('sysop', 'sysop.brain', {
       title: t('settings.field_sysop_brain_title'),
       desc: t('settings.field_sysop_brain_desc'),
-      placeholder: 'auto',
+      options: brainOptions,
+      onSelect: (nextBrain) => {
+        const nextAgent = nextBrain === 'auto' ? autoBrainAgent : brainByName(nextBrain);
+        const curModel = effectiveHostValue('sysop', 'sysop.model') || 'auto';
+        if (curModel !== 'auto' && nextAgent && !modelsOf(nextAgent).includes(curModel)) {
+          stageHostSetting('sysop', 'sysop.model', 'auto');
+        }
+      },
     }),
     makeHostSelectRow('sysop', 'sysop.model', {
       title: t('settings.field_sysop_model_title'),
       desc: t('settings.field_sysop_model_desc'),
-      options: [
-        { value: 'auto', label: t('settings.model_auto') },
-        { value: 'haiku', label: t('settings.model_haiku') },
-        { value: 'sonnet', label: t('settings.model_sonnet') },
-        { value: 'opus', label: t('settings.model_opus') },
-      ],
+      options: modelOptions,
     }),
     makeHostInputRow('sysop', 'sysop.countdown', {
       title: t('settings.field_sysop_countdown_title'),
