@@ -7,7 +7,7 @@ import os
 import unicodedata
 from collections import namedtuple
 
-from . import ipc, service
+from . import ipc
 
 TERMINAL = ("done", "stopped", "failed")
 IDLE = ("idle", "")
@@ -65,10 +65,10 @@ def step_text(call):
 def snapshot(pth, last_gid=None):
     """What the files say now. The goal is the running one, else `last_gid` (the last one seen), so that its end stays visible.
     The calls and the says of a running goal are read from the files of the MCP server (fresher than state.json)."""
-    up = service.running(pth)
+    up = ipc.service_running(pth)
     st = ipc.read_json(pth.status) if up else None
     st = st if isinstance(st, dict) else {}
-    cur = service.sanitize(st.get("current"), "") if st.get("current") else ""
+    cur = ipc.sanitize(st.get("current"), "") if st.get("current") else ""
     gid = cur or last_gid or ""
     goal, pending = None, None
     if up and gid:
@@ -77,7 +77,7 @@ def snapshot(pth, last_gid=None):
         goal = goal if isinstance(goal, dict) else None
         if goal is not None and cur and goal.get("state") not in TERMINAL:
             goal = dict(goal)
-            calls = ipc.read_jsonl(os.path.join(gdir, "calls.jsonl"), last=service.RECENT_CALLS)
+            calls = ipc.read_jsonl(os.path.join(gdir, "calls.jsonl"), last=ipc.RECENT_CALLS)
             says = ipc.read_jsonl(os.path.join(gdir, "say.jsonl"), last=20)
             goal["calls"], goal["say"] = calls or goal.get("calls") or [], says or goal.get("say") or []
             p = ipc.read_json(os.path.join(gdir, "pending_action.json"))

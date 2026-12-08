@@ -39,12 +39,12 @@ from . import config
 from . import humantime
 from . import sentinel as sentinelmod
 
-MAX_GOAL_TEXT = 4000
+MAX_GOAL_TEXT = ipc.MAX_GOAL_TEXT
 KEEP_GOALS = 50            # the newest timer runs (schedule, trigger) kept whole, and the newest goals of the user kept at any age
 KEEP_USER_FOR = 12 * 3600  # a goal of the user is kept this long beyond them (the chat's 12 h: sysop-store.mjs), at most KEEP_USER_MAX
 KEEP_USER_MAX = 300
 KEEP_RANGE_MAX = 300       # older timer runs the chat still draws (a range's ends, a run with news) in those 12 h
-RECENT_CALLS = 12
+RECENT_CALLS = ipc.RECENT_CALLS
 INTERIM_KEEP, INTERIM_MAX = 12, 1200   # the free text a goal wrote before its reply, kept in its state for the panel's fold
 HOUSEKEEPING = 60.0
 SESSION_IDLE_TTL = 900.0   # seconds an idle non-default resident brain stays alive before hibernating (resumes via --resume)
@@ -186,9 +186,7 @@ def explain_code(e):
     return "disk_full" if _disk_full(e) else "internal"
 
 
-def sanitize(s, default):
-    s = re.sub(r"[^A-Za-z0-9._-]", "_", str(s or ""))[:64].strip(".")
-    return s or default
+sanitize = ipc.sanitize
 
 
 def interim_texts(events):
@@ -249,19 +247,7 @@ class SessionSlot:
         self.worker = None
 
 
-def running(paths):
-    """True when a service holds the lock (the pid is in the pid file)."""
-    try:
-        fd = os.open(paths.lock, os.O_RDWR | os.O_NOFOLLOW | os.O_CLOEXEC)
-    except OSError:
-        return False
-    try:
-        fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
-    except OSError:
-        return True
-    finally:
-        os.close(fd)           # closing drops the lock we may just have taken
-    return False
+running = ipc.service_running
 
 
 def recent_goals(paths, n=5):
