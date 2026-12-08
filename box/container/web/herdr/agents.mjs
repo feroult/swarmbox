@@ -165,6 +165,7 @@ function agentFrom(dir, level, conf, values, env) {
     brain_connect: { cmd: values.BRAIN_CONNECT || '', token: values.BRAIN_CONNECT_TOKEN || '', env: values.BRAIN_CONNECT_ENV || '' },
     digest: values.DIGEST || '',
     login_hint: values.LOGIN_HINT || '',
+    brain_models: words(values.BRAIN_MODELS),
     model: values.MODEL || '',
     namer_model: values.NAMER_MODEL || '',
     digest_model: values.DIGEST_MODEL || '',
