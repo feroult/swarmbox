@@ -27,7 +27,9 @@ for line in sys.stdin:
     with open(log, "a") as f:
         f.write(json.dumps(m) + "\n")
     meth, rid = m.get("method"), m.get("id")
-    if meth == "initialize":
+    if meth == "server/discover":
+        send({"jsonrpc": "2.0", "id": rid, "error": {"code": -32601, "message": "Method not found"}})
+    elif meth == "initialize":
         send({"jsonrpc": "2.0", "id": rid, "result": {"protocolVersion": m["params"]["protocolVersion"], "capabilities": {"tools": {}},
                                                       "serverInfo": {"name": "fake", "version": "1"}}})
     elif meth == "notifications/initialized":
@@ -44,6 +46,8 @@ INIT = {"jsonrpc": "2.0", "id": 0, "method": "initialize",
         "params": {"protocolVersion": "2025-06-18", "capabilities": {"roots": {}}, "clientInfo": {"name": "test", "version": "1"}}}
 INITIALIZED = {"jsonrpc": "2.0", "method": "notifications/initialized"}
 LIST = {"jsonrpc": "2.0", "id": 1, "method": "tools/list", "params": {}}
+# what Claude Code sends before initialize (a probe of a newer protocol, which this server does not know)
+DISCOVER = {"jsonrpc": "2.0", "id": "probe-1", "method": "server/discover", "params": {"_meta": {"io.modelcontextprotocol/protocolVersion": "2026-07-28"}}}
 
 
 def call(rid, name="echo"):
@@ -101,8 +105,10 @@ class Lazy(unittest.TestCase):
     def starts(self):
         return [x for x in self.logged() if "start" in x]
 
-    def first_session(self):
+    def first_session(self, discover=False):
         s = Session(self)
+        if discover:
+            self.assertEqual(s.ask(DISCOVER)["error"]["code"], -32601)
         self.assertEqual(s.ask(INIT)["result"]["serverInfo"]["name"], "fake")
         s.send(INITIALIZED)
         self.assertEqual(s.recv()["method"], "roots/list", "the server's own requests reach the client")
@@ -117,7 +123,7 @@ class Lazy(unittest.TestCase):
         self.assertEqual(len(files), 1)
         with open(os.path.join(self.cache, "swarmbox", "mcp-lazy", files[0])) as f:
             c = json.load(f)
-        self.assertEqual(sorted(c), ["initialize", "tools"])
+        self.assertEqual(sorted(e["result"].get("serverInfo", {}).get("name", "tools") for e in c.values()), ["fake", "tools"])
 
     def test_a_later_session_is_answered_from_the_cache_and_ends_without_a_server(self):
         self.first_session()
@@ -129,6 +135,23 @@ class Lazy(unittest.TestCase):
         s.p.stdin.close()
         self.assertEqual(s.p.wait(10), 0)
         self.assertEqual(len(self.starts()), 1, "no server for a session that called no tool")
+
+    def test_a_probe_before_initialize_is_learned_too_and_a_later_session_runs_no_server(self):
+        self.first_session(discover=True)
+        s = Session(self)
+        self.assertEqual(s.ask(DISCOVER), {"jsonrpc": "2.0", "id": "probe-1", "error": {"code": -32601, "message": "Method not found"}})
+        self.assertEqual(s.ask(INIT)["result"]["serverInfo"]["name"], "fake")
+        s.send(INITIALIZED)
+        self.assertEqual(s.ask(LIST)["id"], 1)
+        s.p.stdin.close()
+        self.assertEqual(s.p.wait(10), 0)
+        self.assertEqual(len(self.starts()), 1)
+
+    def test_a_request_the_cache_does_not_have_starts_the_server(self):
+        self.first_session()
+        s = Session(self)
+        self.assertEqual(s.ask(DISCOVER)["error"]["code"], -32601, "the server answers what the cache does not know")
+        self.assertEqual(len(self.starts()), 2)
 
     def test_a_tool_call_starts_the_server_with_the_session_initialize_first(self):
         self.first_session()
