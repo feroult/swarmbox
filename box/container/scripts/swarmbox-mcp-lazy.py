@@ -4,13 +4,16 @@
 Every agent session starts every MCP server of the box at once, and most sessions never call a tool of most of them: chrome-devtools-mcp
 alone holds ~110 MB per session while it waits. This stands in for it at ~5 MB:
 
-  * The first session (no cache) runs COMMAND at once and passes every line through both ways; on the way it keeps the server's answers to
-    `initialize` and to the first `tools/list` (no cursor) in the cache.
-  * A later session gets those two answers from the cache, `ping` answered here, and the `initialized` notification kept. The first message
-    it cannot answer (a `tools/call`, anything else) starts COMMAND: the session's own `initialize` is sent to it first (its answer is
-    dropped: the session has had one), then `initialized`, then that message and every line after it, both ways, as in the first session.
-  * The cache is one file per (COMMAND line, the protocol version the client asks for, COMMAND's resolved file and its change time) in
-    $XDG_CACHE_HOME/swarmbox/mcp-lazy (~/.cache): an update of the server makes a new key, so a new first session.
+  * The discovery requests of a session (`server/discover`, `initialize`, `tools/list` without a cursor) are answered from a cache, one
+    answer per exact request (method and params: a new client version or protocol is a new entry); `ping` is answered here once the
+    session is initialized, and the `initialized` notification is kept.
+  * The first message it cannot answer (a `tools/call`, a request the cache does not have, anything else) starts COMMAND. When the session's
+    `initialize` was answered here, it is sent to COMMAND first (its answer is dropped: the session has had one), then `initialized`; then
+    that message and every line after it go through, both ways.
+  * While COMMAND runs, its answers to those discovery requests fill the cache: the first session of a server, with no cache, runs it at
+    once and teaches the next ones. An error is kept only when it is "method not found" (a request of a newer protocol).
+  * The cache is one file per (COMMAND line, COMMAND's resolved file and its change time) in $XDG_CACHE_HOME/swarmbox/mcp-lazy (~/.cache):
+    an update of the server is a new file.
   * The end of standard input closes COMMAND's input and waits for it (TERM after 5 s); COMMAND that ends ends this, with its status.
 
 Registered by swarmbox-mcp for a server whose config.json says "lazy": true. The standard library only, without site (-S).
@@ -25,25 +28,33 @@ import sys
 import threading
 
 INIT_ID = "swarmbox-mcp-lazy-initialize"
-LOCAL = ("initialize", "tools/list", "ping")
+DISCOVERY = ("server/discover", "initialize", "tools/list")
+NOT_FOUND = -32601
 
 
-def cache_dir():
+def cache_path(argv):
     base = os.environ.get("XDG_CACHE_HOME") or ""
     if not base.startswith("/"):
         base = os.path.join(os.path.expanduser("~"), ".cache")
-    return os.path.join(base, "swarmbox", "mcp-lazy")
-
-
-def cache_key(argv, protocol):
     exe = shutil.which(argv[0]) or argv[0]
     try:
         real = os.path.realpath(exe)
         mtime = os.stat(real).st_mtime_ns
     except OSError:
         real, mtime = exe, 0
-    raw = json.dumps([argv, protocol, real, mtime])
-    return hashlib.sha256(raw.encode()).hexdigest()[:32]
+    key = hashlib.sha256(json.dumps([argv, real, mtime]).encode()).hexdigest()[:32]
+    return os.path.join(base, "swarmbox", "mcp-lazy", key + ".json")
+
+
+def signature(msg):
+    """the cache key of a discovery request, else None"""
+    method = msg.get("method")
+    if method not in DISCOVERY or msg.get("id") is None:
+        return None
+    params = msg.get("params") if isinstance(msg.get("params"), dict) else {}
+    if method == "tools/list" and params.get("cursor"):
+        return None
+    return hashlib.sha256(json.dumps([method, params], sort_keys=True).encode()).hexdigest()[:32]
 
 
 def read_cache(path):
@@ -51,38 +62,22 @@ def read_cache(path):
         with open(path) as f:
             c = json.load(f)
     except (OSError, ValueError):
-        return None
-    if isinstance(c, dict) and isinstance(c.get("initialize"), dict) and isinstance(c.get("tools"), dict):
-        return c
-    return None
-
-
-def write_cache(path, data):
-    try:
-        os.makedirs(os.path.dirname(path), mode=0o700, exist_ok=True)
-        tmp = "%s.%d.tmp" % (path, os.getpid())
-        with open(tmp, "w") as f:
-            json.dump(data, f)
-        os.replace(tmp, path)
-    except OSError:
-        pass
+        return {}
+    return c if isinstance(c, dict) else {}
 
 
 class Lazy:
     def __init__(self, argv, fin, fout):
         self.argv, self.fin, self.fout = argv, fin, fout
         self.out_lock = threading.Lock()
+        self.lock = threading.Lock()       # the cache and the requests to learn: the client's thread and the server's
+        self.path = cache_path(argv)
+        self.cache = read_cache(self.path)
+        self.learn = {}                    # id of a discovery request sent to the server -> its signature
         self.proc = None
-        self.reader = None
-        self.init_req = None           # the client's initialize request (a dict), sent again to a server started later
-        self.initialized = False       # the client sent notifications/initialized
-        self.cache_path = None
-        self.cache = None
-        self.learn = {}                # first session: the id of the client's initialize and tools/list -> the cache key to fill
-        self.learned = {}
-        self.learn_lock = threading.Lock()
-        self.learning = False          # the first session, until the cache is written
-        self.drop_id = None            # the answer to drop: our initialize of a server started late
+        self.init_req = None               # the session's initialize, when it was answered here (sent again to a server started later)
+        self.initialized = False
+        self.drop_id = None
 
     # ---- output to the client
     def send(self, obj):
@@ -99,8 +94,13 @@ class Lazy:
     # ---- the real server
     def start(self):
         self.proc = subprocess.Popen(self.argv, stdin=subprocess.PIPE, stdout=subprocess.PIPE, bufsize=0)
-        self.reader = threading.Thread(target=self.pump, daemon=True)
-        self.reader.start()
+        if self.init_req is not None:      # the session had its initialize from the cache: the server needs it too, before anything else
+            self.drop_id = INIT_ID
+        threading.Thread(target=self.pump, daemon=True).start()
+        if self.init_req is not None:
+            self.to_server(json.dumps(dict(self.init_req, id=INIT_ID)).encode())
+            if self.initialized:
+                self.to_server(b'{"jsonrpc":"2.0","method":"notifications/initialized"}')
 
     def to_server(self, line):
         try:
@@ -109,114 +109,86 @@ class Lazy:
         except (OSError, ValueError):
             pass
 
+    def keep(self, msg):
+        """an answer of the server: into the cache when it answers a discovery request"""
+        with self.lock:
+            sig = self.learn.pop(msg.get("id"), None)
+            if sig is None:
+                return
+            if isinstance(msg.get("result"), dict):
+                entry = {"result": msg["result"]}
+            elif isinstance(msg.get("error"), dict) and msg["error"].get("code") == NOT_FOUND:
+                entry = {"error": msg["error"]}
+            else:
+                return
+            self.cache[sig] = entry
+            try:
+                os.makedirs(os.path.dirname(self.path), mode=0o700, exist_ok=True)
+                tmp = "%s.%d.tmp" % (self.path, os.getpid())
+                with open(tmp, "w") as f:
+                    json.dump(dict(read_cache(self.path), **self.cache), f)
+                os.replace(tmp, self.path)
+            except OSError:
+                pass
+
     def pump(self):
-        """the server's lines to the client; the answer to our own initialize is dropped, the answers the cache wants are kept. When the
-        server ends, this ends with its status, as the server alone would have."""
+        """the server's lines to the client, but the answer to a replayed initialize. When the server ends, this ends with its status,
+        as the server alone would have."""
         for line in self.proc.stdout:
-            msg = None
-            if self.drop_id is not None or self.learning:
+            if self.drop_id is not None or self.learn:
                 try:
                     msg = json.loads(line)
                 except ValueError:
                     msg = None
-            if isinstance(msg, dict) and "method" not in msg:
-                rid = msg.get("id")
-                if self.drop_id is not None and rid == self.drop_id:
-                    self.drop_id = None
-                    continue
-                with self.learn_lock:
-                    if rid in self.learn and isinstance(msg.get("result"), dict):
-                        self.learned[self.learn.pop(rid)] = msg["result"]
-                        if "initialize" in self.learned and "tools" in self.learned and self.cache_path:
-                            write_cache(self.cache_path, dict(self.learned))
-                            self.learn.clear()
-                            self.learning = False
+                if isinstance(msg, dict) and "method" not in msg:
+                    if self.drop_id is not None and msg.get("id") == self.drop_id:
+                        self.drop_id = None
+                        continue
+                    self.keep(msg)
             self.write(line)
         rc = self.proc.wait()
         os._exit(rc if rc >= 0 else 128 - rc)
 
-    def wake(self):
-        """start the server for a session that had the cached answers: its initialize, then initialized, before anything else"""
-        self.start()
-        req = dict(self.init_req, id=INIT_ID)
-        self.drop_id = INIT_ID
-        self.to_server(json.dumps(req).encode())
-        if self.initialized:
-            self.to_server(b'{"jsonrpc":"2.0","method":"notifications/initialized"}')
-
     # ---- the client's lines
     def from_client(self, line):
-        if self.proc is not None:
-            self.to_server(line)
-            return
         try:
             msg = json.loads(line)
         except ValueError:
             msg = None
-        method = msg.get("method") if isinstance(msg, dict) else None
-        rid = msg.get("id") if isinstance(msg, dict) else None
-        if method == "initialize" and self.init_req is None:
-            self.init_req = msg
-            params = msg.get("params") if isinstance(msg.get("params"), dict) else {}
-            self.cache_path = os.path.join(cache_dir(), cache_key(self.argv, params.get("protocolVersion")) + ".json")
-            self.cache = read_cache(self.cache_path)
-            if self.cache is None:               # the first session: the real server, now, and the answers it gives are kept
-                with self.learn_lock:
-                    self.learn[rid] = "initialize"
-                    self.learning = True
-                self.start()
-                self.to_server(line)
+        if not isinstance(msg, dict):
+            msg = {}
+        sig = signature(msg)
+        if self.proc is None:
+            method, rid = msg.get("method"), msg.get("id")
+            with self.lock:
+                hit = self.cache.get(sig) if sig else None
+            if isinstance(hit, dict) and ("result" in hit or "error" in hit):
+                if method == "initialize":
+                    self.init_req = msg
+                self.send(dict(hit, jsonrpc="2.0", id=rid))
                 return
-            self.send({"jsonrpc": "2.0", "id": rid, "result": self.cache["initialize"]})
-            return
-        if self.cache is not None:
-            if method == "notifications/initialized":
-                self.initialized = True
-                return
-            if method == "tools/list" and not (msg.get("params") or {}).get("cursor"):
-                self.send({"jsonrpc": "2.0", "id": rid, "result": self.cache["tools"]})
-                return
-            if method == "ping" and rid is not None:
-                self.send({"jsonrpc": "2.0", "id": rid, "result": {}})
-                return
-            if method and method.startswith("notifications/"):
-                return                            # nothing to cancel or report to a server that does not run
-            self.wake()
-            self.to_server(line)
-            return
-        self.to_server(line)                      # before initialize: the server decides (and is started for it)
-
-    def learn_tools(self, line):
-        """first session: the id of the first tools/list without a cursor, so that its answer goes to the cache"""
-        try:
-            msg = json.loads(line)
-        except ValueError:
-            return
-        if isinstance(msg, dict) and msg.get("method") == "tools/list" and not (msg.get("params") or {}).get("cursor"):
-            with self.learn_lock:
-                if self.learning and "tools" not in self.learn.values() and "tools" not in self.learned:
-                    self.learn[msg.get("id")] = "tools"
+            if self.init_req is not None:
+                if method == "notifications/initialized":
+                    self.initialized = True
+                    return
+                if method == "ping" and rid is not None:
+                    self.send({"jsonrpc": "2.0", "id": rid, "result": {}})
+                    return
+                if isinstance(method, str) and method.startswith("notifications/"):
+                    return                 # nothing to cancel or report to a server that does not run
+            self.start()
+        if sig:
+            with self.lock:
+                self.learn[msg.get("id")] = sig
+        self.to_server(line)
 
     def run(self):
         while True:
             line = self.fin.readline()
             if not line:
                 break
-            if not line.strip():
-                continue
-            if self.learning:
-                self.learn_tools(line)
-            if self.proc is None and self.init_req is None and self.cache is None:
-                try:
-                    first = json.loads(line)
-                except ValueError:
-                    first = None
-                if not (isinstance(first, dict) and first.get("method") == "initialize"):
-                    self.start()                  # not an MCP session as expected: the real server answers it
-            self.from_client(line)
-        return self.end()
-
-    def end(self):
+            if line.strip():
+                self.from_client(line)
         if self.proc is None:
             return 0
         try:
