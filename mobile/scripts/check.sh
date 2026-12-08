@@ -46,12 +46,18 @@ for m in $members; do (cd "$m" && flutter analyze --fatal-infos); done
 # test process connects to it ("Invalid WebSocket upgrade request"). Any other failure fails the check at once.
 member_tests() {
   log=$(mktemp "${TMPDIR:-/tmp}/swarmbox-check.XXXXXX")
-  TZ=UTC flutter test 2>&1 | tee "$log"   # the pipe's status is tee's: the log says how the run went
-  if grep -q 'All tests passed!' "$log"; then
+  # The run's own exit status says how it went, kept in a file (a pipe's status is tee's): the summary line is not to be read,
+  # since it depends on the reporter (`All tests passed!` in a terminal, `🎉 977 tests passed.` with GitHub Actions' reporter).
+  { TZ=UTC flutter test 2>&1; echo $? >"$log.status"; } | tee "$log"
+  status=$(cat "$log.status")
+  rm -f "$log.status"
+  if [ "$status" = 0 ]; then
     rm -f "$log"
     return 0
   fi
+  # how many failed: `-2: Some tests failed.` in a terminal, `959 tests passed, 2 failed.` with GitHub Actions' reporter
   failed=$(grep -o -- '-[0-9][0-9]*: Some tests failed' "$log" | tail -1 | sed 's/^-\([0-9]*\):.*/\1/')
+  [ -n "$failed" ] || failed=$(grep -o -- 'tests\{0,1\} passed, [0-9][0-9]* failed' "$log" | tail -1 | sed 's/.* \([0-9]*\) failed/\1/')
   unloaded=$(sed -n 's/^ *Failed to load "\([^"]*\)": Unable to connect to flutter_tester process.*/\1/p' "$log" | sort -u)
   rm -f "$log"
   count=$(printf '%s\n' "$unloaded" | grep -c .) || true
