@@ -819,12 +819,12 @@ def tell_box(args, domain, previews, studio=None):
     """Adds (or removes) the preview domain where the box reads it (its state folder in the workspace: previews-host.json, its
     domains merged with those of swarmbox-preview by the Web Studio), so no step is needed inside the box. With it goes the
     Studio's own host (studio), which no preview name may take: hello.<domain> is a preview, the Studio's name never is.
-    Never fatal."""
+    Every other key of the file (flat: the flat Studio hosts, docs/previews.md) is kept as it was. Never fatal."""
     path = box_previews_file(args)
     if not path:
         return
     try:
-        current, hosts = [], []
+        current, hosts, data = [], [], {}
         if os.path.exists(path):
             with open(path) as f:
                 data = json.load(f) or {}
@@ -841,13 +841,14 @@ def tell_box(args, domain, previews, studio=None):
             if previews:
                 ok("the box answers https://<N>.%s" % domain)
             return
-        if not wanted:
+        others = {k: v for k, v in data.items() if k not in ("domains", "studio")}
+        if not wanted and not others:
             os.unlink(path)
         else:
             os.makedirs(os.path.dirname(path), mode=0o700, exist_ok=True)
             fd, tmp = tempfile.mkstemp(prefix="previews-host.json.", dir=os.path.dirname(path))
             with os.fdopen(fd, "w") as f:
-                json.dump(dict({"domains": wanted}, **({"studio": want_hosts} if want_hosts else {})), f)
+                json.dump(dict(others, domains=wanted, **({"studio": want_hosts} if want_hosts else {})), f)
                 f.write("\n")
             os.chmod(tmp, 0o644)
             os.replace(tmp, path)

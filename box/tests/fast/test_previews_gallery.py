@@ -108,6 +108,16 @@ class TestGalleryList(Harness):
         # A shared port nothing listens on is down, and has no owner.
         self.assertEqual((by_port[1]["status"], by_port[1]["repo"]), ("down", None))
 
+    def test_flat_previews_are_listed_as_the_public_addresses_and_the_local_one_stays(self):
+        os.makedirs(os.path.dirname(self.registry))
+        with open(os.path.join(os.path.dirname(self.registry), "previews-host.json"), "w") as f:
+            json.dump({"flat": ["mybox.swarmbox.app"]}, f)
+        data = self.start("list")
+        s = {p["port"]: p for p in data["out"]["previews"]}[data["ports"]["shared"]]
+        self.assertEqual(s["urls"]["public"], ["https://hello-mybox.swarmbox.app/", "https://%d-mybox.swarmbox.app/" % data["ports"]["shared"],
+                                               "https://hello.example.com/", "https://%d.example.com/" % data["ports"]["shared"]])
+        self.assertEqual(s["urls"]["local"], ["http://hello.localhost:7681/", "http://%d.localhost:7681/" % data["ports"]["shared"]])
+
 
 class TestProcParsing(unittest.TestCase):
     def test_only_listening_sockets_on_the_loopback_or_every_address(self):
@@ -218,6 +228,9 @@ class TestGatewayRoutes(Harness):
         with open(os.path.join(os.path.dirname(self.registry), "previews-host.json"), "w") as f:
             json.dump({"domains": ["example.com"], "studio": ["web.example.com"]}, f)
         self.assertEqual((home, untold, in_panel("web.example.com"), in_panel("other.example.com")), (True, False, True, False))
+        with open(os.path.join(os.path.dirname(self.registry), "previews-host.json"), "w") as f:
+            json.dump({"flat": ["mybox.swarmbox.app"]}, f)
+        self.assertEqual((in_panel("mybox.swarmbox.app"), in_panel("mybox.swarmbox.app.evil.com")), (True, False))
 
     def test_the_studio_stops_sharing_one_port_or_every_port_that_is_down_and_never_for_another_site(self):
         data = self.start("gateway")

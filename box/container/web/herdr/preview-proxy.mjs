@@ -4,6 +4,8 @@
 //   https://3030.example.com            (the tunnel: `swarmbox remote setup --previews` routes *.example.com to the web port)
 //   https://hello.example.com           (the name given with `swarmbox-preview 3030 --name hello`)
 //   https://port3030.example.com        (the first form, still answered so links already given keep working)
+//   https://3030-mybox.example.com      (flat, opt-in: one wildcard level for a Studio at mybox.example.com)
+//   https://hello-mybox.example.com     (flat, by name)
 //
 // A request whose Host is <N>.<parent> or port<N>.<parent> never reaches a route of the Studio: it is proxied to 127.0.0.1:<N>
 // when the port is registered (swarmbox-preview N) and the parent is `localhost` or a domain the registry names, and refused
@@ -15,6 +17,12 @@
 //   {"domains": ["example.com"], "ports": {"3030": {"name": "hello", "added": 1764500000}}}
 // and, beside it, previews-host.json ({"domains": [...], "studio": ["web.example.com"]}), which `swarmbox remote setup` writes
 // from the host into the workspace: its domains count as well, so nothing is to be run inside the box.
+//
+// Flat previews (opt-in): a Studio host S = <label>.<parent> in the "flat" list of previews-host.json, or in SWARMBOX_PREVIEWS_FLAT
+// (a comma list, the host setting previews.flat), also answers <N>-<label>.<parent> and <name>-<label>.<parent>: one level below
+// the parent, so one wildcard certificate (*.<parent>) covers the Studio and its previews. The preview part is what comes before
+// the last -<label>; the parent and the label are compared exactly. A flat host is a Studio host too (never a preview, and it may
+// frame its previews). A host of that shape whose preview part is not a registered port or name is refused, never the Studio's.
 
 import fs from 'node:fs';
 import http from 'node:http';
@@ -32,6 +40,7 @@ export function defaultRegistryPath(env = process.env) {
 }
 
 const PORT_LABEL_RE = /^(?:port)?(\d{1,5})$/;
+const FLAT_PORT_RE = /^[1-9]\d{0,4}$/;
 // A name of a preview: what swarmbox-preview --name accepts (NAME_RE there), one DNS label that is not a port.
 export const NAME_LABEL_RE = /^[a-z](?:[a-z0-9-]{0,38}[a-z0-9])?$/;
 
@@ -57,11 +66,52 @@ export function parsePreviewHost(hostHeader) {
   return { port, parent: h.parent, host: h.host };
 }
 
-function normalizeRegistry(data, hostData) {
+// The flat Studio hosts of a list (previews-host.json "flat", or SWARMBOX_PREVIEWS_FLAT split on commas): lowercase DNS names of
+// two labels or more, the first one a label that no preview form takes.
+const FLAT_HOST_RE = /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)+$/;
+export function flatHosts(list) {
+  const out = [];
+  for (const raw of Array.isArray(list) ? list : []) {
+    if (typeof raw !== 'string') continue;
+    const h = raw.trim().toLowerCase().replace(/\.$/, '');
+    if (FLAT_HOST_RE.test(h) && !/^[\d.]+$/.test(h) && !out.includes(h)) out.push(h);
+  }
+  return out;
+}
+
+export function envFlatHosts(env = process.env) {
+  return flatHosts(String(env.SWARMBOX_PREVIEWS_FLAT || '').split(','));
+}
+
+// parseFlatHost('3030-mybox.example.com', reg) with mybox.example.com a flat Studio host -> { port: 3030, parent: 'example.com',
+// host, studio: 'mybox.example.com' }; 'hello-mybox.example.com' -> { port, name: 'hello', ... } when hello is registered, else
+// { name: 'hello', ... } with no port (a preview name nothing has: refused). null when the host is not of that shape: another parent
+// (3030-mybox.example.com.evil.org), another label (3030-myboxx.example.com), the Studio host itself (mybox.example.com).
+export function parseFlatHost(hostHeader, reg) {
+  const h = splitHost(hostHeader);
+  if (!h || !reg.flat) return null;
+  let best = null;
+  for (const [studioHost, f] of reg.flat) {
+    if (f.parent !== h.parent || h.label.length <= f.label.length + 1 || !h.label.endsWith(`-${f.label}`)) continue;
+    if (!best || f.label.length > best.f.label.length) best = { studioHost, f };
+  }
+  if (!best) return null;
+  const part = h.label.slice(0, h.label.length - best.f.label.length - 1);
+  const base = { parent: h.parent, host: h.host, studio: best.studioHost };
+  if (FLAT_PORT_RE.test(part)) {
+    const port = Number(part);
+    if (port <= 65535) return { port, ...base };
+  }
+  if (NAME_LABEL_RE.test(part) && !/^port\d+$/.test(part) && reg.names.has(part)) return { port: reg.names.get(part), name: part, ...base };
+  return { name: part, ...base };
+}
+
+function normalizeRegistry(data, hostData, envFlat = []) {
   const domains = new Set(['localhost']);
   const ports = new Map();
   const names = new Map();
   const studio = new Set();
+  const flat = new Map();   // a flat Studio host -> { label, parent }
   for (const src of [data, hostData]) {
     if (!src || typeof src !== 'object') continue;
     for (const d of Array.isArray(src.domains) ? src.domains : []) {
@@ -72,6 +122,11 @@ function normalizeRegistry(data, hostData) {
     for (const h of Array.isArray(hostData.studio) ? hostData.studio : []) {
       if (typeof h === 'string') studio.add(h.toLowerCase().replace(/\.$/, ''));
     }
+  }
+  for (const h of flatHosts([].concat(envFlat, hostData && typeof hostData === 'object' && Array.isArray(hostData.flat) ? hostData.flat : []))) {
+    const dot = h.indexOf('.');
+    flat.set(h, { label: h.slice(0, dot), parent: h.slice(dot + 1) });
+    studio.add(h);
   }
   if (data && typeof data === 'object') {
     const p = data.ports && typeof data.ports === 'object' ? data.ports : {};
@@ -85,7 +140,7 @@ function normalizeRegistry(data, hostData) {
       if (NAME_LABEL_RE.test(name) && !/^port\d+$/.test(name) && !names.has(name)) names.set(name, n);
     }
   }
-  return { domains, ports, names, studio };
+  return { domains, ports, names, studio, flat };
 }
 
 function statKey(file) {
@@ -102,15 +157,16 @@ function readJson(file, key) {
   try { return JSON.parse(fs.readFileSync(file, 'utf8')); } catch (_) { return null; }
 }
 
-export function createRegistryReader(file = defaultRegistryPath()) {
+export function createRegistryReader(file = defaultRegistryPath(), env = process.env) {
   const hostFile = path.join(path.dirname(file), 'previews-host.json');
-  let cache = { key: null, value: normalizeRegistry(null, null) };
+  const envFlat = envFlatHosts(env);
+  let cache = { key: null, value: normalizeRegistry(null, null, envFlat) };
   return function read() {
     const k1 = statKey(file);
     const k2 = statKey(hostFile);
     const key = `${k1}|${k2}`;
     if (key === cache.key) return cache.value;
-    cache = { key, value: normalizeRegistry(readJson(file, k1), readJson(hostFile, k2)) };
+    cache = { key, value: normalizeRegistry(readJson(file, k1), readJson(hostFile, k2), envFlat) };
     return cache.value;
   };
 }
@@ -264,6 +320,13 @@ export function createPreviewProxy(options = {}) {
   function match(req) {
     if (!splitHost(req.headers.host)) return null;    // localhost:7681, 127.0.0.1:7681: the Studio, with no file read
     const reg = readRegistry();
+    const flat = reg.flat && reg.flat.size ? parseFlatHost(req.headers.host, reg) : null;
+    if (flat) {
+      if (flat.name !== undefined && flat.port === undefined) return { ok: false, reason: 'name', ...flat };
+      if (reserved.has(flat.port)) return { ok: false, reason: 'reserved', ...flat };
+      if (!reg.ports.has(flat.port)) return { ok: false, reason: 'unregistered', ...flat };
+      return { ok: true, ...flat };
+    }
     const parsed = parsePreviewHost(req.headers.host) || matchName(req.headers.host, reg);
     if (!parsed) return null;
     if (reg.studio.has(parsed.host)) return null;
@@ -274,6 +337,10 @@ export function createPreviewProxy(options = {}) {
   }
 
   function refuse(res, m) {
+    if (m.reason === 'name') {
+      return sendPage(res, 404, `${m.name} is not shared`,
+        `No port of the box is shared by the name ${code(m.name)}. Inside the box: ${code(`swarmbox-preview <port> --name ${m.name}`)}`);
+    }
     if (m.reason === 'domain') {
       return sendPage(res, 404, 'Unknown preview domain',
         `${code(m.parent)} is not a preview domain of this box. Inside the box: ${code(`swarmbox-preview domain add ${m.parent}`)}`);

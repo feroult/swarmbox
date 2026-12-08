@@ -81,6 +81,7 @@ def dead_port(case):
 
 class Harness(unittest.TestCase):
     MODE = "proxy"
+    EXTRA_ENV = {}
     # The proxy's waits in the harness (10 s and 60 s in the box): to connect, then for the headers. The app's /late answers after
     # 2 connect waits (200 ms), 10 times within this header wait.
     CONNECT_MS = 100
@@ -102,6 +103,8 @@ class Harness(unittest.TestCase):
             f.write(APP_AND_PROXY)
         env = dict(os.environ, XDG_STATE_HOME=self.state, HOME=self.tmp, SB_RUN_DIR=os.path.join(self.tmp, "run"),
                    SB_BUS_SOCKET=os.path.join(self.tmp, "run", "bus.sock"))
+        env.pop("SWARMBOX_PREVIEWS_FLAT", None)
+        env.update(self.EXTRA_ENV)
         self.proc = subprocess.Popen(["node", script, os.path.join(web, "preview-proxy.mjs"), self.registry, self.MODE,
                                       os.path.join(web, "server.mjs"), str(self.CONNECT_MS), str(self.HEADER_MS)],
                                      stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True, env=env, cwd=web)
@@ -116,6 +119,7 @@ class Harness(unittest.TestCase):
 
     def cli(self, *args, check=True):
         env = dict(os.environ, XDG_STATE_HOME=self.state, HOME=self.tmp, SWARMBOX_TEST_WEB_PORT="7681")
+        env.pop("SWARMBOX_PREVIEWS_FLAT", None)
         r = subprocess.run([sys.executable, PREVIEW_CLI] + list(args), capture_output=True, text=True, env=env, timeout=20)
         if check:
             self.assertEqual(r.returncode, 0, r.stderr)
@@ -267,6 +271,98 @@ class TestProxy(Harness):
         self.assertIn("echo:ping", self.read_until(s, b"echo:ping"))
 
 
+class TestFlat(Harness):
+    """Flat previews (<N>-<label>.<parent>, <name>-<label>.<parent>) for a Studio at <label>.<parent> told in previews-host.json "flat",
+    beside the nested ones (<N>.<domain>)."""
+
+    def tell(self, **data):
+        os.makedirs(os.path.dirname(self.registry), exist_ok=True)
+        with open(os.path.join(os.path.dirname(self.registry), "previews-host.json"), "w") as f:
+            json.dump(data, f)
+
+    def test_both_forms_answer_side_by_side_and_the_studio_host_stays_the_studio(self):
+        self.cli(str(self.app), "--name", "meu-site")
+        self.tell(domains=["example.org"], studio=["web.example.org"], flat=["mybox.example.org"])
+        for host in ("%d-mybox.example.org" % self.app, "meu-site-mybox.example.org", "%d.example.org" % self.app,
+                     "meu-site.example.org", "%d.localhost:7681" % self.app):
+            status, _, body = self.get(host, "/p")
+            self.assertEqual(status, 200, host)
+            seen = json.loads(body)
+            self.assertEqual((seen["url"], seen["headers"]["host"], seen["headers"]["x-forwarded-host"]),
+                             ("/p", "127.0.0.1:%d" % self.app, host), host)
+        self.assertEqual(self.get("mybox.example.org")[2], "STUDIO")
+        self.assertEqual(self.get("web.example.org")[2], "STUDIO")
+
+    def test_a_flat_preview_redirects_upgrades_and_may_be_framed_by_its_studio(self):
+        self.cli(str(self.app))
+        self.tell(flat=["mybox.example.org"])
+        host = "%d-mybox.example.org" % self.app
+        status, headers, _ = self.get(host, "/redir")
+        self.assertEqual((status, headers["location"]), (302, "/next?x=1"))
+        s = self.upgrade(host)
+        self.assertIn("101 Switching Protocols", self.read_until(s, b"host=127.0.0.1:%d\n" % self.app))
+        self.assertEqual(self.frame_policies(host), ["script-src 'self'", "frame-ancestors 'self' https://mybox.example.org"])
+
+    def test_with_flat_off_nothing_changes(self):
+        self.cli(str(self.app), "--name", "hello")
+        self.tell(domains=["example.org"], studio=["mybox.example.org"])
+        self.assertEqual(self.get("%d-mybox.example.org" % self.app)[2], "STUDIO")
+        self.assertEqual(self.get("hello-mybox.example.org")[2], "STUDIO")
+        self.assertEqual(self.get("hello.example.org")[0], 200)
+
+    def test_a_port_is_1_to_65535_with_no_leading_zero_and_unregistered_ones_are_refused(self):
+        self.cli(str(self.app))
+        self.tell(flat=["mybox.example.org"])
+        self.assertEqual(self.get("%d-mybox.example.org" % self.app)[0], 200)
+        for part in ("0", "0%d" % self.app, "65536", "123456"):
+            status, _, body = self.get("%s-mybox.example.org" % part)
+            self.assertEqual(status, 404, part)
+            self.assertNotIn("STUDIO", body, part)
+        status, _, body = self.get("65535-mybox.example.org")
+        self.assertEqual(status, 404)
+        self.assertIn("swarmbox-preview 65535", body)
+        self.assertEqual(self.get("7681-mybox.example.org")[0], 403, "the web port is never a preview")
+        s = self.upgrade("65535-mybox.example.org")
+        self.assertIn("404", self.read_until(s, b"\r\n\r\n"))
+
+    def test_a_name_may_hold_hyphens_and_an_unknown_name_is_refused(self):
+        self.cli(str(self.app), "--name", "my-app-2")
+        self.tell(flat=["mybox.example.org"])
+        self.assertEqual(self.get("my-app-2-mybox.example.org")[0], 200)
+        status, _, body = self.get("nope-mybox.example.org")
+        self.assertEqual(status, 404)
+        self.assertIn("--name nope", body)
+        self.assertNotIn("STUDIO", body)
+
+    def test_look_alike_hosts_are_not_previews(self):
+        self.cli(str(self.app), "--name", "hello")
+        self.tell(flat=["mybox.example.org"])
+        for host in ("%d-mybox.example.org.evil.com" % self.app, "%d-myboxx.example.org" % self.app,
+                     "%d-xmybox.example.org" % self.app, "%d-mybox.evil.example.org" % self.app, "hello-mybox.example.com",
+                     "%d.mybox.example.org" % self.app, "-mybox.example.org", "mybox.example.org"):
+            status, _, body = self.get(host)
+            self.assertFalse(status == 200 and body.startswith("{"), host)
+        self.assertEqual(self.get("%d-mybox.example.org" % self.app, headers={"X-Forwarded-Host": "mybox.example.org"})[0], 200)
+        self.assertEqual(self.get("mybox.example.org", headers={"X-Forwarded-Host": "%d-mybox.example.org" % self.app})[2],
+                         "STUDIO", "X-Forwarded-Host is never read")
+
+    def test_the_longest_flat_label_wins(self):
+        self.cli(str(self.app))
+        self.tell(flat=["box.example.org", "my-box.example.org"])
+        status, _, body = self.get("%d-my-box.example.org" % self.app)
+        self.assertEqual(status, 200)
+        self.assertIn("https://my-box.example.org", self.frame_policies("%d-my-box.example.org" % self.app)[1])
+
+
+class TestFlatFromTheHostSetting(Harness):
+    EXTRA_ENV = {"SWARMBOX_PREVIEWS_FLAT": "mybox.example.org"}
+
+    def test_the_setting_alone_turns_flat_previews_on(self):
+        self.cli(str(self.app))
+        self.assertEqual(self.get("%d-mybox.example.org" % self.app)[0], 200)
+        self.assertEqual(self.get("mybox.example.org")[2], "STUDIO")
+
+
 class TestQuietApps(Harness):
     """The header wait itself, short here so that waiting it out costs little: an app that never answers is cut at it, an event stream
     whose headers came is not, though it stays quiet for 5 of those waits."""
@@ -297,6 +393,16 @@ class TestGatewayWiring(Harness):
         self.assertEqual(status, 200, body)
         s = self.upgrade("%d.localhost" % self.app)
         self.assertIn("101 Switching Protocols", self.read_until(s, b"\r\n\r\n"))
+
+    def test_a_flat_preview_never_reaches_the_studio_s_api(self):
+        self.cli(str(self.app))
+        with open(os.path.join(os.path.dirname(self.registry), "previews-host.json"), "w") as f:
+            json.dump({"flat": ["mybox.example.org"]}, f)
+        status, _, body = self.get("%d-mybox.example.org" % self.app, "/api/health")
+        self.assertEqual((status, json.loads(body)["url"]), (200, "/api/health"), "the app's own /api, not the Studio's")
+        status, _, body = self.get("nope-mybox.example.org", "/api/health")
+        self.assertEqual(status, 404)
+        self.assertEqual(self.get("mybox.example.org", "/api/health")[0], 200)
 
     def test_every_answer_of_the_studio_may_be_framed_by_the_studio_only(self):
         # Whatever route answers (a page, the API, an asset, the mobile API, nothing at all): the web server owns the policy.
@@ -341,6 +447,7 @@ class TestCli(unittest.TestCase):
     def cli(self, *args):
         env = dict(os.environ, XDG_STATE_HOME=os.path.join(self.tmp, "state"), HOME=self.tmp, SWARMBOX_TEST_WEB_PORT="7681",
                    SWARMBOX_NAME="MyBox")
+        env.pop("SWARMBOX_PREVIEWS_FLAT", None)
         return subprocess.run([sys.executable, PREVIEW_CLI] + list(args), capture_output=True, text=True, env=env, timeout=20)
 
     def test_url_prints_the_public_address_first_and_the_local_one_without_a_domain(self):
@@ -367,6 +474,26 @@ class TestCli(unittest.TestCase):
             json.dump({"domains": ["example.com"], "studio": ["studio.example.com"]}, f)
         for name in ("www", "web", "mybox", "studio", "port8080"):
             self.assertEqual(self.cli("3032", "--name", name).returncode, 2, name)
+
+    def test_flat_addresses_are_printed_first_when_flat_is_on(self):
+        state = os.path.join(self.tmp, "state", "swarmbox")
+        os.makedirs(state)
+        with open(os.path.join(state, "previews-host.json"), "w") as f:
+            json.dump({"domains": ["example.com"], "flat": ["mybox.example.com"]}, f)
+        out = self.cli("3030", "--name", "hello").stdout
+        urls = [line.split()[-1] for line in out.splitlines()[1:]]
+        self.assertEqual(urls, ["https://hello-mybox.example.com/", "https://3030-mybox.example.com/", "https://hello.example.com/",
+                                "https://3030.example.com/", "http://hello.localhost:7681/", "http://3030.localhost:7681/"])
+        self.assertEqual(self.cli("url", "3030").stdout, "https://hello-mybox.example.com/\n")
+        for name in ("mybox", "app-mybox"):
+            self.assertEqual(self.cli("3031", "--name", name).returncode, 2, name)
+
+    def test_the_host_setting_alone_prints_flat_addresses(self):
+        self.cli("3030")
+        env = dict(os.environ, XDG_STATE_HOME=os.path.join(self.tmp, "state"), HOME=self.tmp, SWARMBOX_TEST_WEB_PORT="7681",
+                   SWARMBOX_PREVIEWS_FLAT="mybox.swarmbox.app")
+        r = subprocess.run([sys.executable, PREVIEW_CLI, "url", "3030"], capture_output=True, text=True, env=env, timeout=20)
+        self.assertEqual(r.stdout, "https://3030-mybox.swarmbox.app/\n")
 
     def test_an_old_free_text_name_is_a_label_only(self):
         reg = os.path.join(self.tmp, "state", "swarmbox", "previews.json")

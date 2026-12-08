@@ -104,6 +104,7 @@ is_file_key() {
         voice.language|voice.stt.model|voice.stt.device|voice.stt.vocabulary|voice.web|voice.topic) return 0 ;;
         sysop.brain|sysop.model|sysop.autonomy|sysop.autoname|sysop.autocontext|sysop.summaries|sysop.countdown|sysop.max_steps|sysop.max_seconds|sysop.topic|sysop.group) return 0 ;;
         mobile.enabled) return 0 ;;
+        previews.flat) return 0 ;;
         models.model|models.device|models.context|models.idle|models.vision) return 0 ;;
     esac
     return 1
@@ -132,12 +133,13 @@ env_of() {
 VOICE_KEYS='voice.language voice.stt.model voice.stt.device voice.stt.vocabulary voice.web voice.topic'
 SYSOP_KEYS='sysop.brain sysop.model sysop.autonomy sysop.autoname sysop.autocontext sysop.summaries sysop.countdown sysop.max_steps sysop.max_seconds sysop.topic sysop.group'
 MOBILE_KEYS='mobile.enabled'
+PREVIEWS_KEYS='previews.flat'   # the Studio hosts whose previews are flat (<N>-<label>.<parent>, docs/previews.md); empty: none
 MODELS_KEYS='models.model models.device models.context models.idle models.vision'
-ADDON_KEYS="$VOICE_KEYS $SYSOP_KEYS $MOBILE_KEYS $MODELS_KEYS"   # the keys passed to the box only when they differ from its defaults
+ADDON_KEYS="$VOICE_KEYS $SYSOP_KEYS $MOBILE_KEYS $PREVIEWS_KEYS $MODELS_KEYS"   # the keys passed to the box only when they differ from its defaults
 
 is_key() { [ "$1" = NAME ] || is_file_key "$1"; }
 
-ALL_KEYS='NAME WORKSPACE HOSTNAME TZ INIT PORTS HOST_ACCESS GPU KVM BROWSER_URL WEB WEB_PORT WITH AGENT YOLO ENV_KEYS IMAGE CLOUDFLARE_TUNNEL_TOKEN voice.language voice.stt.model voice.stt.device voice.stt.vocabulary voice.web voice.topic sysop.brain sysop.model sysop.autonomy sysop.autoname sysop.autocontext sysop.summaries sysop.countdown sysop.max_steps sysop.max_seconds sysop.topic sysop.group mobile.enabled models.model models.device models.context models.idle models.vision'
+ALL_KEYS='NAME WORKSPACE HOSTNAME TZ INIT PORTS HOST_ACCESS GPU KVM BROWSER_URL WEB WEB_PORT WITH AGENT YOLO ENV_KEYS IMAGE CLOUDFLARE_TUNNEL_TOKEN voice.language voice.stt.model voice.stt.device voice.stt.vocabulary voice.web voice.topic sysop.brain sysop.model sysop.autonomy sysop.autoname sysop.autocontext sysop.summaries sysop.countdown sysop.max_steps sysop.max_seconds sysop.topic sysop.group mobile.enabled previews.flat models.model models.device models.context models.idle models.vision'
 
 # Sets DEFAULT_VAL to the built-in default (no subshell: these run for every key of every command); empty means "no default"
 # (the key is unset). AGENT has none here: the box records the first addon of WITH.
@@ -562,6 +564,30 @@ valid_passable_env_name() {
     return 0
 }
 
+# A flat Studio host (previews.flat): a lowercase DNS name of two labels or more, each 1 to 63 of a-z, 0-9 and '-', with no '-'
+# at either end; not an IPv4 address. Its previews are <N>-<first label>.<the rest>.
+valid_flat_host() {
+    case $1 in
+        *.*) ;;
+        *) return 1 ;;
+    esac
+    case $1 in
+        *[!a-z0-9.-]*|.*|*.|*..*|-*|*-|*-.*|*.-*) return 1 ;;
+        *[!0-9.]*) ;;
+        *) return 1 ;;
+    esac
+    _vf_rest=$1
+    while [ -n "$_vf_rest" ]; do
+        _vf_l=${_vf_rest%%.*}
+        [ "${#_vf_l}" -le 63 ] || return 1
+        case $_vf_rest in
+            *.*) _vf_rest=${_vf_rest#*.} ;;
+            *) _vf_rest= ;;
+        esac
+    done
+    [ "${#1}" -le 253 ]
+}
+
 # valid_list FUNCTION VALUE: a comma list, no spaces, no empty item, each item accepted by FUNCTION.
 valid_list() {
     _fn=$1
@@ -795,6 +821,9 @@ validate_value() {
             ;;
         voice.topic|sysop.topic)
             valid_topic_name "$V_OUT" || { _bad "it must be a bus topic name: lower-case letters, digits, '.', '_' and '-', starting with a letter or digit, at most 63 characters."; return 1; }
+            ;;
+        previews.flat)
+            valid_list valid_flat_host "$V_OUT" || { _bad "it must be a comma list, without spaces, of the Studio's own hosts in lower case, such as mybox.example.com (its previews are then 3030-mybox.example.com)."; return 1; }
             ;;
         sysop.group)
             valid_topic_name "$V_OUT" || { _bad "it must be a group name: lower-case letters, digits, '.', '_' and '-', starting with a letter or digit, at most 63 characters."; return 1; }

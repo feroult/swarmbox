@@ -248,14 +248,15 @@ class TestPreviews(T):
         told = os.path.join(box, "previews-host.json")
         os.makedirs(box)
         with open(told, "w") as f:
-            json.dump({"domains": ["other.app"]}, f)     # a domain of another setup of this box is kept
+            json.dump({"domains": ["other.app"], "flat": ["mybox.other.app"]}, f)   # another setup's domain and the flat hosts stay
         self.apply("--previews", "--box-state", box)
         with open(told) as f:     # with the Studio's own name, which no preview name may take
-            self.assertEqual(json.load(f), {"domains": ["other.app", "talkr.run"], "studio": [DEFAULT_NAME + ".talkr.run"]})
+            self.assertEqual(json.load(f), {"domains": ["other.app", "talkr.run"], "studio": [DEFAULT_NAME + ".talkr.run"],
+                                            "flat": ["mybox.other.app"]})
         code, _, err = self.run_cli("remove", "--domain", "talkr.run", "--previews", "--yes", "--box-state", box)
         self.assertEqual(code, 0, err)
         with open(told) as f:
-            self.assertEqual(json.load(f), {"domains": ["other.app"]})
+            self.assertEqual(json.load(f), {"domains": ["other.app"], "flat": ["mybox.other.app"]})
 
     def test_a_studio_name_that_is_a_preview_address_is_refused(self):
         for name in ("3030", "port3030"):
