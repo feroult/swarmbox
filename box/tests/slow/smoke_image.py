@@ -287,16 +287,18 @@ def step_addon_index_ports(ctx):
 
 
 def step_mcp_generated(ctx):
-    """serve step 7 writes the box's mcp-servers.json from the registry: chrome-devtools runs the installed program, never npx."""
+    """serve step 7 writes the box's mcp-servers.json from the registry: chrome-devtools runs the installed program (through swarmbox-mcp-lazy), never npx."""
     r = podman("run", "--rm", "--entrypoint", "bash", ctx.tag, "-c",
-               "export HOME=$(mktemp -d); swarmbox-mcp generate && cat \"$HOME/.local/share/swarmbox/mcp-servers.json\"")
+               "export HOME=$(mktemp -d); test -x \"$(command -v swarmbox-mcp-lazy)\" && swarmbox-mcp generate && cat \"$HOME/.local/share/swarmbox/mcp-servers.json\"")
     assert r.returncode == 0, "swarmbox-mcp exited %d: %s" % (r.returncode, r.stdout + r.stderr)
     import json
     doc = json.loads(r.stdout)
     servers = doc.get("mcpServers", doc)
     assert "chrome-devtools" in servers, "mcp-servers.json lacks chrome-devtools: " + r.stdout
     assert "npx" not in r.stdout, "mcp-servers.json runs npx: " + r.stdout
-    assert servers["chrome-devtools"]["command"] == "chrome-devtools-mcp", "unexpected command: " + r.stdout
+    cdp = servers["chrome-devtools"]
+    # "lazy": true: the proxy runs the installed program at its first tool call
+    assert (cdp["command"], cdp["args"][0]) == ("swarmbox-mcp-lazy", "chrome-devtools-mcp"), "unexpected command: " + r.stdout
 
 
 def step_attach_session(ctx):
