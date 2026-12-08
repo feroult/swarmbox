@@ -8,6 +8,7 @@ import { showSysopEvents, renderEvents, stoppedWords, resumeButton, refusalWords
 import { aboutLine, failCause as causeOf, failSentence as causeSentence, failShort } from './sysop-mission.js';
 import { t, has, errorText, locale } from './i18n.js';
 import { sysopPanelState, pickPlaceholder, fitsOneLine, fitWhole, DOWN_PANELS } from './sysop-layout.js';
+import { syncSysopConnect } from './sysop-connect.js';
 import { loadBoxConfig } from './settings.js';
 import { autonomyWord, getActiveSessionId, projectSysopSession, renderSysopSessions, sessionDisplayName } from './sysop-sessions.js';
 import { glyph, setExpanded } from './disclosure.js';
@@ -1908,6 +1909,23 @@ function markResent(id) {
 // one request per turn: a second tap while the first is out does nothing (as the composer's own send, G52)
 const resending = new Set();
 
+// The sysop's login as the last snapshot said it (sysop-store.mjs readSysopLogin), and the newest goal of the user that failed for want
+// of one: Connect offers it again once connected (sysop-connect.js)
+let currentLogin = null;
+const LOGIN_CODES = new Set(['brain_login', 'brain_paused_login']);
+function lastLoginFailure() {
+  const turns = Array.from(lastTurns.values()).filter((x) => x && x.state === 'failed' && LOGIN_CODES.has(x.error_code) && resendable(x));
+  const last = turns.sort((a, b) => (Number(b.started) || 0) - (Number(a.started) || 0))[0];
+  return last ? { prompt: last.prompt, session: getActiveSessionId() } : null;
+}
+// a goal that failed as not logged in, while Connect would give the brain a login it has not had since: a host token (env) is not
+// Connect's to fix, and a goal older than the saved login failed before it
+function connectFixes(turn) {
+  const login = currentLogin;
+  if (!turn || !LOGIN_CODES.has(turn.error_code) || !login || !login.connect || login.via === 'env') return false;
+  return login.via === 'none' || (Number(turn.ended) || Number(turn.started) || 0) > (Number(login.saved) || 0);
+}
+
 // "Send again · Edit" under a lost turn's foot, "Try again" under one that did not finish or that the brain failed (its words were sent:
 // only once more)
 function renderResendRow(turn) {
@@ -1924,6 +1942,18 @@ function renderResendRow(turn) {
   edit.dataset.focus = 'edit';
   edit.textContent = t('sysop.resend_edit');
   const session = getActiveSessionId();
+  if (connectFixes(turn)) {
+    // not logged in: its words were fine, the brain needs a login first; Connect, then this goal once more, in one flow
+    const conn = document.createElement('button');
+    conn.type = 'button';
+    conn.className = 'turn-resend-btn is-primary';
+    conn.dataset.focus = 'connect';
+    conn.textContent = t('sysop.connect_cta');
+    conn.addEventListener('click', () => {
+      if (typeof actions.openSysopConnect === 'function') actions.openSysopConnect({ retry: { prompt: turn.prompt, session } });
+    });
+    row.appendChild(conn);
+  }
   if (resending.has(turn.id)) again.disabled = true;
   again.addEventListener('click', async () => {
     if (resending.has(turn.id) || typeof actions.sendGoal !== 'function') return;
@@ -2005,12 +2035,15 @@ function panelBody(panel) {
 
 // the way out of a down panel, as a button: Sysop settings, or the service's log (its last lines say why it keeps crashing)
 function panelAction(sysop, panel) {
-  if (panel.action !== 'settings' && !(panel.action === 'log' && sysop.log)) return null;
+  if (panel.action !== 'settings' && panel.action !== 'connect' && !(panel.action === 'log' && sysop.log)) return null;
   const cta = document.createElement('button');
   cta.type = 'button';
   cta.className = 'sysop-offline-cta';
   cta.dataset.focus = 'cta';
-  if (panel.action === 'log') {
+  if (panel.action === 'connect') {
+    cta.textContent = t('sysop.connect_cta');
+    cta.addEventListener('click', () => { if (typeof actions.openSysopConnect === 'function') actions.openSysopConnect({ retry: lastLoginFailure() }); });
+  } else if (panel.action === 'log') {
     cta.textContent = t('sysop.panel_open_log');
     cta.addEventListener('click', () => { if (typeof actions.openFilePreview === 'function') actions.openFilePreview(sysop.log, {}); });
   } else {
@@ -2126,6 +2159,7 @@ export function renderSysopFeed(sysop, panel = sysopPanelState(sysop, null)) {
   const turns = Array.isArray(sysop.turns) ? sysop.turns : null;
   const steps = Array.isArray(sysop.steps) ? sysop.steps : [];
   const hasTurns = turns ? turns.length > 0 : steps.length > 0;
+  currentLogin = sysop.login || null;
   // (the conversation stays while the Sysop is down: what was said is files, and it reads them, G30)
   dom.sysopFeedEl.classList.toggle('is-empty', !hasTurns);
   if (!panel.canSend) {
@@ -2169,7 +2203,7 @@ export function renderSysopFeed(sysop, panel = sysopPanelState(sysop, null)) {
   // the snapshot comes every 600 ms: rebuild only when something shown changed; the clock (the running time, "2 min ago") is updated in
   // place, so a control you are on stays the same element while a goal runs
   const stopped = stoppedEvents(sysop);
-  const key = JSON.stringify([sysop.up, panel.name, sysop.settings && sysop.settings.autonomy, turns ? keyTurns : null, turns ? null : steps,
+  const key = JSON.stringify([sysop.up, panel.name, currentLogin && [currentLogin.via, currentLogin.saved, currentLogin.connect], sysop.settings && sysop.settings.autonomy, turns ? keyTurns : null, turns ? null : steps,
     state.terminals.map((t) => [t.address, tabDisplayName(t), tabAgentKind(t)]), stopped.map((e) => e.id), backTimes]);
   if (key !== lastFeedKey) {
     lastFeedKey = key;
@@ -2193,7 +2227,7 @@ export function renderSysopFeed(sysop, panel = sysopPanelState(sysop, null)) {
         dom.sysopFeedEl.appendChild(t.shared ? renderSharedRow(t) : t.row ? renderRunRow(t) : renderTurn(t));
       }
       linesBefore(0);
-      if (!sysop.up) dom.sysopFeedEl.appendChild(renderDownNote(sysop, panel));
+      if (!sysop.up || panel.name === 'connect') dom.sysopFeedEl.appendChild(renderDownNote(sysop, panel));
     } else {
       // an older gateway without turns: the flat steps of the current goal
       for (const s of steps) {
@@ -2435,6 +2469,7 @@ export function renderSysop(rawSysop) {
   // the panel's situation first: the session dots read it (sysop-sessions.js)
   const panel = sysopPanelState(sysop, sysopInstalled(Boolean(sysop.up)));
   state.sysopPanel = panel;
+  syncSysopConnect(rawSysop.login || null);
   renderSysopSessions(rawSysop, sysop);
   if (dom.appEl) dom.appEl.dataset.sysopUp = sysop.up ? '1' : '0';
   if (dom.appEl) dom.appEl.dataset.sysopPanel = panel.name;

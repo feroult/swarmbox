@@ -60,8 +60,8 @@ value, hence a file and the `{agent_dir}` placeholder.) The CLI's built-in plugi
 The login: the variables of the agent's `SECRET_ENV` (Claude Code: `CLAUDE_CODE_OAUTH_TOKEN`, `ANTHROPIC_API_KEY`) are passed from the
 service's environment. A login kept in a file (`.credentials.json`) is never copied: an OAuth refresh rotates the refresh token, and a copy
 would log the other side out. The box's sysop already logs in with `CLAUDE_CODE_OAUTH_TOKEN` (a long-lived token, no refresh), and it works
-unchanged with a hermetic home (S1). A login kept only in the user's `~/.claude` (a `claude` then `/login` in a tab, no token) is the open
-case: the brain home would need a symlink to that one credentials file, not measured (no such login in the spike box).
+unchanged with a hermetic home (S1). A login kept only in the user's `~/.claude` (a `claude` then `/login` in a tab, no token) is never
+shared with the brain: Sysop > Connect gives it a token of its own instead (3.7).
 
 ### 3.2 Fixed working directory
 
@@ -221,6 +221,30 @@ resolves the program before it starts the brain, outside both (`brain.real_progr
 `swarmbox-addon install ADDON` when there is no install yet), runs the real file, and puts its folder first in the brain's PATH (what the shim
 would have added).
 
+### 3.7 Connect: a login of the brain's own (2026-12-07)
+
+A user who logged in only in a tab (`/login`, no token in the host's environment) has a brain that cannot log in, and sharing that login is
+ruled out (3.1). So the brain gets a token of its own, from the agent's `BRAIN_CONNECT` command (`agent.conf`; Claude Code: `claude
+setup-token`, which prints a long-lived, 1-year OAuth token once the user authorized it in a browser and pasted the code back), with
+`BRAIN_CONNECT_TOKEN` (the regex of the token in its output) and `BRAIN_CONNECT_ENV` (the variable it goes in).
+
+- **The runner** (`connect.py`, `swarmbox-sysop connect start|code|cancel|status`): a detached process runs the command in a
+  pseudo-terminal, with a home of its own under the run folder (removed at the end: the user's `~/.claude` is never touched) and no login in
+  its environment. It reads the screen: the link from its OSC 8 hyperlink (else the first https URL), the token by the regex. The code the
+  user pastes reaches it through a 0600 file written from standard input (never an argument); the Enter goes 0.4 s after the code, alone
+  (measured with 2.1.337: written at once, they are one paste and the Enter is lost). The session (`<run>/sysop/connect.json`: starting,
+  waiting with its link, checking, done, failed with why) never holds the code or the token.
+- **The token** is saved in `<state>/sysop/login.json` (0600), outside every brain home: the brain may read it, never write it.
+  `brain.environment` gives it to a hermetic brain only when the service's environment has none of the agent's `SECRET_ENV` (a token of the
+  host always wins). The resident brain is started again when its login changes (`brain.login_key`, a fingerprint, never the token).
+  `swarmbox-sysop disconnect` forgets it.
+- **The Studio** reads the login (`status.json`'s `login`, and the file's presence) and the session (`sysop-store.mjs readSysopLogin`):
+  a running sysop whose brain has no login and can be connected is the panel's `connect` situation (the composer says why, the way out is
+  Connect); a goal that failed as not logged in offers Connect beside Try again, and the dialog offers that goal once connected.
+
+Measured end to end with the real `claude setup-token` and a real authorization (2026-12-07): the link and the 108-character token were
+read from the screen, and a hermetic `claude -p` (`env -i`, its own `CLAUDE_CONFIG_DIR`, `--setting-sources ''`) answered with it.
+
 ## 7. Risks
 
 - The reader thread must never stall (a stalled reader blocks the brain on its standard output). It only reads, writes and queues.
@@ -306,9 +330,7 @@ passes, not by order (S6); Landlock replaces "Landlock or bubblewrap", without `
 correcting note (S3); the page paces bursts and shows thinking (S7).
 
 Open:
-- **TODO: a user logged in only through `~/.claude`** (a login made in a tab, no token): the hermetic brain does not see it and the goal fails
-  with a hint to add `CLAUDE_CODE_OAUTH_TOKEN`. Sharing that login (a symlinked credentials file under the brain home, and what an OAuth refresh
-  does to it) is not measured; the box's sysop uses a token today.
+- A user logged in only through `~/.claude` (a login made in a tab, no token): closed by Connect (3.7), which gives the brain a token of its own.
 - Whether `--disable-slash-commands` or a disabled built-in plugin changes anything a goal needs (none seen).
 
 ## 9. End to end (2026-11-26)

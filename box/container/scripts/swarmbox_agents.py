@@ -89,6 +89,9 @@ KEYS = {
     "BRAIN_STOP": "enum:INT|TERM",
     "BRAIN_HOME_ENV": "word",
     "BRAIN_LOGIN_FAILURE": "str",
+    "BRAIN_CONNECT": "template",
+    "BRAIN_CONNECT_TOKEN": "regex",
+    "BRAIN_CONNECT_ENV": "word",
     "DIGEST": "template",
     "LOGIN_HINT": "str",
     "MODEL": "word",
@@ -273,6 +276,10 @@ def _agent_from(dirpath, level, conf, values, env):
         "brain_opts": {"format": values.get("BRAIN_FORMAT") or "text", "resume": values.get("BRAIN_RESUME", ""),
                        "stop": values.get("BRAIN_STOP") or "TERM", "home_env": values.get("BRAIN_HOME_ENV", ""),
                        "login_failure": values.get("BRAIN_LOGIN_FAILURE", "")},
+        # how the Studio connects that brain to the user's account (docs/sysop-brain-design.md 3.7): a command that prints a long-lived
+        # token once the user authorized it in a browser, the regex of that token in its output, and the variable it goes in
+        "brain_connect": {"cmd": values.get("BRAIN_CONNECT", ""), "token": values.get("BRAIN_CONNECT_TOKEN", ""),
+                          "env": values.get("BRAIN_CONNECT_ENV", "")},
         "digest": values.get("DIGEST", ""),
         "login_hint": values.get("LOGIN_HINT", ""),
         "model": values.get("MODEL", ""),

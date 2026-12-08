@@ -274,7 +274,7 @@ The `claude` preset is a piece of text, so the sysop does not depend on the `cla
 
 ## Install and try
 
-The default brain is Claude Code, so first have the `claude` addon (`--default claude` when you install SwarmBox, or `swarmbox addon install claude` later) and a token for the brain: `claude setup-token` in a tab prints one, then `swarmbox env add CLAUDE_CODE_OAUTH_TOKEN` and `swarmbox reset` (the brain has a home of its own, so a login made in a tab with `claude` then `/login` serves the tabs and the tab names, not the brain).
+The default brain is Claude Code, so first have the `claude` addon (`--default claude` when you install SwarmBox, or `swarmbox addon install claude` later) and a login for the brain. The brain has a home of its own, so a login made in a tab with `claude` then `/login` serves the tabs and the tab names, not the brain: connect it once from the Web Studio (the Sysop panel says so and has a **Connect** button; also Settings › Sysop › Account). Open the link it shows, authorize, paste the code back: the box keeps the brain's own token (valid for a year) and the login of your tabs stays as it is. From a terminal, `swarmbox-sysop connect` does the same, and `swarmbox-sysop disconnect` forgets it. A token in the host's environment (`claude setup-token`, then `swarmbox env add CLAUDE_CODE_OAUTH_TOKEN` and `swarmbox reset`) still works, and wins over a connect.
 
 ```bash
 swarmbox addon install sysop              # code of this repository, nothing is downloaded; the sysop starts at once and with every start of the box (the first `swarmbox-sysop` you type installs it too)
@@ -286,7 +286,7 @@ With the default autonomy the goal runs by itself: `echo hello` is typed at once
 A setting is learned by the box when it is created, so to be asked about every action: `swarmbox config set sysop.autonomy confirm-all` and `swarmbox reset`: the goal then waits for you, so press Allow (the strip button, a click on the panel, or `Ctrl+A a`). You can also type the goal with `Ctrl+A g`, or speak it ([voice.md](voice.md)).
 
 Check the service with `swarmbox-sysop status` (it runs from `prepare.sh` at every start of the box); `swarmbox-sysop --self-test` checks the install without a model, and `swarmbox tabs list` shows the tabs the sysop sees (`swarmbox bus topics` shows who listens on which topic). `swarmbox-sysop goal` exits with 3 when nobody listens (the service is not running) and 4 when the bus is not.
-The brain needs `CLAUDE_CODE_OAUTH_TOKEN` (or `ANTHROPIC_API_KEY`) in the box's environment.
+The brain needs a login: a connect (above), or `CLAUDE_CODE_OAUTH_TOKEN` (or `ANTHROPIC_API_KEY`) in the box's environment.
 
 | Key | Default | Meaning |
 |---|---|---|

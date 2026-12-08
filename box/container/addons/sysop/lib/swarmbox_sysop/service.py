@@ -30,7 +30,7 @@ import threading
 import time
 import traceback
 
-from . import __version__, box_events, brain, busclient, history, ipc, landlock, language, mcpserver, notes, sessions, tabsclient
+from . import __version__, box_events, brain, busclient, connect, history, ipc, landlock, language, mcpserver, notes, sessions, tabsclient
 from . import automations as automod
 from . import events as eventsmod
 from . import paths as pathsmod
@@ -916,6 +916,12 @@ class Service:
                 self.log("cannot apply the new settings: %r" % e)
         return True
 
+    def login_state(self):
+        try:
+            return connect.login_state(brain.options(self.cfg.brain), os.environ)
+        except Exception:        # a broken agent.conf: no login to say
+            return {"via": "none", "connect": False}
+
     def status(self, final=False):
         """Write status.json. The state is read AND written under one lock: two threads call this (the reader when a goal arrives, the main thread when
         it starts it), and a state read first but written last would leave an old file (found by the end-to-end test of version 1: the panel showed `1 queued, idle`
@@ -943,7 +949,9 @@ class Service:
                   "settings": {"topic": self.cfg.topic, "group": self.cfg.group, "autonomy": self.cfg.autonomy, "countdown": self.cfg.countdown, "brain": self.cfg.brain.split()[0], "model": self.cfg.model,
                                "max_steps": self.cfg.max_steps, "max_seconds": self.cfg.max_seconds, "max_goals": self.cfg.max_goals,
                                "autoname": bool(getattr(self.cfg, "autoname", True)), "autocontext": bool(getattr(self.cfg, "autocontext", True)),
-                               "summaries": getattr(self.cfg, "summaries", "auto"), "sandbox": self.sandbox_state}}
+                               "summaries": getattr(self.cfg, "summaries", "auto"), "sandbox": self.sandbox_state},
+                  # how the brain logs in (connect.login_state): the Studio offers Connect when it has no login and its agent can
+                  "login": self.login_state()}
             key = json.dumps({k: v for k, v in st.items() if k != "updated"}, sort_keys=True)
             if key == self._last_status and not final:
                 return

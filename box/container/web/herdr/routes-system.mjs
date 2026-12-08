@@ -817,6 +817,40 @@ export async function handleSystemRoutes(req, res, url, pathname, { hc, hub, mob
     return true;
   }
 
+  // Sysop › Connect (connect.py): start a session, hand it the code the user pasted (on standard input, never an argument), cancel it, or
+  // forget the saved login. Answers with the sysop's login as the snapshot has it, so the dialog moves on without waiting for the next one.
+  if (pathname === '/api/sysop/connect' && req.method === 'POST') {
+    const body = await readBody(req, 4096).catch(() => ({}));
+    const action = body && typeof body.action === 'string' ? body.action : '';
+    const code = body && typeof body.code === 'string' ? body.code.trim() : '';
+    let r;
+    if (action === 'start') r = await runCommand(SYSOP_BIN, ['connect', 'start']);
+    else if (action === 'cancel') r = await runCommand(SYSOP_BIN, ['connect', 'cancel']);
+    else if (action === 'disconnect') r = await runCommand(SYSOP_BIN, ['disconnect']);
+    else if (action === 'code') {
+      // a code is one line of printable text (the provider's: letters, digits, # _ -), at most 512 characters
+      if (!code || code.length > 512 || /[\u0000-\u001f\u007f]/.test(code)) {
+        sendJson(res, 400, { error: 'bad_code', message: 'that is not a code' });
+        return true;
+      }
+      r = await runCommand(SYSOP_BIN, ['connect', 'code'], code + '\n');
+    } else {
+      sendJson(res, 400, { error: 'bad_action', message: 'action is start, code, cancel or disconnect' });
+      return true;
+    }
+    const snap = readSysopSnapshot(hc.listSnapshot());
+    hub.broadcast(hub.buildSnapshot({ type: 'sysop' }));
+    if (!r.ok) {
+      if (r.code === 127) sendJson(res, 503, { error: 'sysop_not_installed', message: 'the Sysop is not installed' });
+      else if (action === 'code') sendJson(res, 409, { error: 'connect_not_waiting', message: 'no connect waits for a code', login: snap.login });
+      else if (action === 'cancel' || action === 'disconnect') sendJson(res, 200, { ok: true, login: snap.login });
+      else sendJson(res, 409, { error: 'connect_failed', message: (r.stderr || r.stdout || '').trim().slice(0, 300), login: snap.login });
+      return true;
+    }
+    sendJson(res, 200, { ok: true, login: snap.login });
+    return true;
+  }
+
   if (pathname === '/api/sysop/stop' && req.method === 'POST') {
     const body = await readBody(req).catch(() => ({}));
     const rawId = body && body.goal_id ? String(body.goal_id).trim() : '';

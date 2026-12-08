@@ -52,6 +52,13 @@ export function saveSysopWidth(storage, width) {
 // whether the suggestion chips show, the word of the phone capsule and the header dot, and the Events tab's empty state.
 const PANEL_STATES = {
   running: { canSend: true, chips: true, title: '', body: '', action: '', reason: '', word: '', eventsEmpty: '' },
+  // running, but its brain has no login (a hermetic brain sees no login made in a tab) and its agent can be connected here: every goal
+  // would fail, so the panel says so and the way out is Connect (sysop-connect.js)
+  connect: {
+    canSend: false, chips: false, action: 'connect',
+    title: 'sysop.panel_connect_title', body: 'sysop.panel_connect_body',
+    reason: 'sysop.composer_connect', word: 'sysop.word_connect', eventsEmpty: '',
+  },
   reconnecting: {
     canSend: false, chips: false, action: '',
     title: 'sysop.panel_reconnecting_title', body: 'sysop.panel_reconnecting_body',
@@ -87,8 +94,14 @@ const PANEL_STATES = {
   },
 };
 
-// the situations of a Sysop that is installed but not running: the header dot and the session dots are --warn (G30)
-export const DOWN_PANELS = new Set(['stopped', 'restarting', 'crashloop']);
+// the situations of a Sysop that is installed but cannot work (down, or its brain not connected): the header dot and the session dots are --warn (G30)
+export const DOWN_PANELS = new Set(['stopped', 'restarting', 'crashloop', 'connect']);
+
+// the brain has no login and Connect would give it one (the snapshot's `login`, sysop-store.mjs readSysopLogin)
+export function needsConnect(sysop) {
+  const login = sysop && sysop.login;
+  return Boolean(login && login.connect && login.via === 'none');
+}
 
 export function sysopPanelState(sysop, installed) {
   const up = Boolean(sysop && sysop.up);
@@ -97,7 +110,7 @@ export function sysopPanelState(sysop, installed) {
   // (a watcher or its crashloop file is there only when the addon is: neither is ever "not installed")
   const down = up ? '' : String((sysop && sysop.down) || '');
   if (up && bus === 'down') name = 'reconnecting';
-  else if (up && bus !== 'stopped') name = 'running';
+  else if (up && bus !== 'stopped') name = needsConnect(sysop) ? 'connect' : 'running';
   else if (down === 'crashloop') name = 'crashloop';
   else if (down === 'restarting') name = 'restarting';
   else if (installed === false) name = 'absent';

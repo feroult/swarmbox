@@ -23,6 +23,10 @@
                                                Rewrite button of the Web Studio does; the panel shows the call; --check writes nothing)
   swarmbox-sysop summarize TAB                 ask the service for the summary of TAB now (summary.py; it answers at once with {"ok": true}
                                                and the summary lands in summaries.json); refused with sysop.summaries off
+  swarmbox-sysop connect [start|code|cancel|status [--json]]   connect the brain to the user's account (connect.py): with no word, on a
+                                               terminal, shows the link to authorize and asks for the code; start, code (read on stdin),
+                                               cancel and status are the Web Studio's steps. Prints the session as JSON (status: the login too)
+  swarmbox-sysop disconnect                    forget the login a connect saved (a token of the host stays)
   swarmbox-sysop agent                         interactive OSC 7501 agent bridge for herdr-core / herdr-app (hidden from normal tabs)
   swarmbox-sysop --self-test                   checks the install without a model
   swarmbox-sysop help | --help | -h            this help, on stdout
@@ -45,6 +49,9 @@ folder that cannot be used, 130 interrupted.
   notes          0; 1 no such note, or a bad name
   context        0 written or already there (--check: printed); 1 not a repository, or the digest failed; 2 sysop.autocontext is off
   summarize      0 asked; 2 a bad tab or sysop.summaries off; 3 to 7 as goal
+  connect        0 done (start: started or already running; code: taken; cancel: cancelled; status: printed); 1 no session waits for a
+                 code, nothing to cancel, or (on a terminal) the connect failed; 2 a code that is not one, or a brain that cannot be connected
+  disconnect     0 forgotten; 1 nothing was saved
   mcp, agent     0 at their end
   --self-test    0 ok, 1 a problem
 """
@@ -56,7 +63,7 @@ import signal
 import sys
 import time
 
-from . import actions, agentwatch, autoname, brain, busclient, config, digest, ipc, mcpserver, paths, policy, sentinel, service, sessions, state, summary, ui_host, watch
+from . import actions, agentwatch, autoname, brain, busclient, config, connect, digest, ipc, mcpserver, paths, policy, sentinel, service, sessions, state, summary, ui_host, watch
 
 GOAL_WAIT_POLL = 0.2     # seconds between two looks of `goal --wait` at the state of its goal (the tests make it shorter)
 EXIT = {"no_subscriber": 3, "bus_down": 4, "bus_closed": 4, "too_large": 5, "bad_topic": 6, "bad_request": 6, "bad_body": 6, "busy": 7}
@@ -297,6 +304,86 @@ def cmd_goal(args):
         time.sleep(GOAL_WAIT_POLL)
     print("swarmbox-sysop: goal %s did not end in %d s" % (gid, args.timeout), file=sys.stderr)
     return 1
+
+
+CONNECT_WORDS = {"no_program": "the brain's program is not installed", "not_supported": "this brain cannot be connected from here",
+                 "code_rejected": "the code was not accepted (it works once, for a short while): start again for a new link",
+                 "expired": "the link expired: start again", "cancelled": "cancelled", "failed": "it did not work: start again"}
+
+
+def cmd_connect(args):
+    pth = paths.Paths()
+    opts = brain.options(_cfg().brain)
+    word = args.word or ""
+    if word == "run":
+        if not args.id:
+            print("swarmbox-sysop: connect run: --id is missing", file=sys.stderr)
+            return 2
+        connect.run(pth, args.id, opts, dict(os.environ), log=lambda m: print(m, file=sys.stderr))
+        return 0
+    if word == "status":
+        print(connect.as_json(pth, opts, os.environ))
+        return 0
+    if word in ("start", "") and not (opts.get("connect") or {}).get("cmd"):
+        print("swarmbox-sysop: connect: the brain %s cannot be connected from here; %s" % (
+            state.clean(_cfg().brain.split()[0]), brain.login_hint(_cfg().brain.split()[0], opts, True)), file=sys.stderr)
+        return 2
+    if word == "start":
+        print(json.dumps(connect.public(connect.start(pth))))
+        return 0
+    if word == "code":
+        try:
+            ok = connect.give_code(pth, sys.stdin.read(connect.CODE_MAX + 2))
+        except ValueError:
+            print("swarmbox-sysop: connect code: that is not a code", file=sys.stderr)
+            return 2
+        if not ok:
+            print("swarmbox-sysop: connect code: no connect waits for a code (swarmbox-sysop connect start)", file=sys.stderr)
+            return 1
+        print(json.dumps(connect.public(connect.session(pth))))
+        return 0
+    if word == "cancel":
+        if not connect.cancel(pth):
+            print("swarmbox-sysop: connect cancel: no connect is running", file=sys.stderr)
+            return 1
+        print(json.dumps(connect.public(connect.session(pth))))
+        return 0
+    # no word: the whole flow on a terminal
+    if not sys.stdin.isatty():
+        print("swarmbox-sysop: connect: on a terminal, or use start, code and status", file=sys.stderr)
+        return 2
+    s = connect.start(pth)
+    try:
+        while s and s.get("state") == "starting":
+            time.sleep(0.2)
+            s = connect.session(pth)
+        if s and s.get("state") == "waiting":
+            print("Open this link, authorize the sysop, and paste the code it shows:\n\n  %s\n" % s["url"])
+            code = input("Code: ").strip()
+            if not connect.give_code(pth, code):
+                s = connect.session(pth)
+            else:
+                s = connect.session(pth)
+                while s and s.get("state") in connect.ACTIVE:
+                    time.sleep(0.2)
+                    s = connect.session(pth)
+    except (KeyboardInterrupt, EOFError, ValueError):
+        connect.cancel(pth)
+        print("\nswarmbox-sysop: connect: cancelled", file=sys.stderr)
+        return 1
+    if s and s.get("state") == "done":
+        print("The sysop is connected: its brain logs in with its own token (valid for a year). swarmbox-sysop disconnect forgets it.")
+        return 0
+    print("swarmbox-sysop: connect: %s" % CONNECT_WORDS.get((s or {}).get("error"), CONNECT_WORDS["failed"]), file=sys.stderr)
+    return 1
+
+
+def cmd_disconnect(args):
+    if not connect.forget():
+        print("swarmbox-sysop: disconnect: no saved login", file=sys.stderr)
+        return 1
+    print("The sysop's saved login is forgotten.")
+    return 0
 
 
 def cmd_status(args):
@@ -576,7 +663,7 @@ def _seconds(raw):
 
 
 VISIBLE = ("serve", "goal", "status", "stop", "veto", "approve", "answer", "sessions", "automations", "automation", "notes", "context", "summarize",
-           "mcp", "agent")
+           "connect", "disconnect", "mcp", "agent")
 
 
 def parser():
@@ -656,6 +743,12 @@ def parser():
     sm = sub.add_parser("summarize", help="a summary of TAB now (it lands in summaries.json)")
     sm.add_argument("tab", metavar="TAB")
     sm.set_defaults(fn=cmd_summarize)
+    cn = sub.add_parser("connect", help="connect the brain to your account: a link to authorize, then its code")
+    cn.add_argument("word", nargs="?", choices=["start", "code", "cancel", "status", "run"], help="a step (the Web Studio's); none: the whole flow")
+    cn.add_argument("--json", action="store_true", help=argparse.SUPPRESS)
+    cn.add_argument("--id", default=None, help=argparse.SUPPRESS)
+    cn.set_defaults(fn=cmd_connect)
+    sub.add_parser("disconnect", help="forget the login a connect saved").set_defaults(fn=cmd_disconnect)
     sub.add_parser("agent", help="the OSC 7501 agent bridge of herdr (serve --dock starts it)").set_defaults(fn=_cmd_agent)
     return ap
 

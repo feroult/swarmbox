@@ -1077,6 +1077,38 @@ export function sysopDown(runSysop) {
   return isPidAlive(wpid) ? 'restarting' : 'stopped';
 }
 
+// How the sysop's brain logs in, and the connect session of Sysop › Connect (connect.py): `via` env (a token of the host), saved (a connect:
+// the file is there, also before the service writes its status again) or none; `connect` whether its agent can be connected here; the
+// session's state, link and error while it runs and for a while after (never its code or token, which are never in these files). null
+// while the service does not say (down, or older).
+const CONNECT_STATES = new Set(['starting', 'waiting', 'checking', 'done', 'failed']);
+const CONNECT_ACTIVE = new Set(['starting', 'waiting', 'checking']);
+const CONNECT_ERRORS = new Set(['no_program', 'not_supported', 'code_rejected', 'expired', 'cancelled', 'failed']);
+const CONNECT_KEEP_MS = 15 * 60 * 1000;
+export function readSysopLogin(status, up, stateSysop, runSysop, nowMs = Date.now()) {
+  const st = up && status && status.login && typeof status.login === 'object' ? status.login : null;
+  if (!st) return null;
+  let savedMs = 0;
+  try { savedMs = fs.statSync(path.join(stateSysop, 'login.json')).mtimeMs; } catch (_) { /* nothing saved */ }
+  const via = st.via === 'env' ? 'env' : savedMs ? 'saved' : 'none';
+  const out = { via, connect: Boolean(st.connect) };
+  if (via === 'saved') out.saved = Math.round(Number(st.saved) > 0 && st.via === 'saved' ? Number(st.saved) * 1000 : savedMs);
+  const s = readJsonSafe(path.join(runSysop, 'connect.json'));
+  if (s && typeof s === 'object' && typeof s.id === 'string' && /^[0-9a-f]{6,32}$/.test(s.id)) {
+    let state = CONNECT_STATES.has(s.state) ? s.state : 'failed';
+    let error = CONNECT_ERRORS.has(s.error) ? s.error : '';
+    // a runner that died while it ran (killed, the box restarted) left a session that waits for nothing
+    if (CONNECT_ACTIVE.has(state) && s.pid != null && !isPidAlive(Number(s.pid))) { state = 'failed'; error = 'failed'; }
+    if (state === 'failed' && !error) error = 'failed';
+    const updated = Number(s.updated) > 0 ? Number(s.updated) * 1000 : 0;
+    if (CONNECT_ACTIVE.has(state) || nowMs - updated < CONNECT_KEEP_MS) {
+      const url = typeof s.url === 'string' && /^https:\/\/[^\s"'<>]{1,2048}$/.test(s.url) ? s.url : '';
+      out.session = { id: s.id, state, ...(url ? { url } : {}), ...(error ? { error } : {}), updated };
+    }
+  }
+  return out;
+}
+
 export function readSysopSnapshot(terminals) {
   const runSysop = path.join(SB_RUN_DIR, 'sysop');
   const stateSysop = path.join(SB_STATE_DIR, 'sysop');
@@ -1400,6 +1432,7 @@ export function readSysopSnapshot(terminals) {
     events: allEvents.filter((e) => !(e.kind === 'autocontext' && e.phase === 'session')).slice(-40)
       .map((e) => compactRow(e.kind === 'automation' ? { ...e, text: e.text.slice(0, 60) } : e)),
     context: up ? readContextState(stateSysop, terminals, status) : null,
+    login: readSysopLogin(status, up, stateSysop, runSysop),
     steps: steps.slice(-40),
     blocked,
     settings: (() => {
