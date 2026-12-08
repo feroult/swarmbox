@@ -32,6 +32,8 @@ swarmbox-sysop serve
 - **Started** at the first goal, with `--resume <id>` when the conversation has a session (conversation.json, as before).
 - **Kept** while the service runs. Started again, resuming the same session, when it died (a crash, the OOM killer) or when a stop could not end
   its turn (the kill fallback, below).
+- **Hibernated** after 15 minutes without a goal, in every session (the default one too): an idle Claude Code holds ~150 MB. The next goal
+  starts it again with `--resume`, so the conversation goes on. `SWARMBOX_SYSOP_SESSION_TTL` (seconds) sets the wait; `0` keeps it for ever.
 - **Replaced** when the conversation's session is not the live one: **+ New** clears the id in conversation.json, so the next goal starts a
   process with no `--resume`.
 - **Ended** with the service: stdin closed (the CLI exits 0), then TERM and KILL to the group; a dead service still takes it along (the death signal).
