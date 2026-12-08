@@ -34,6 +34,22 @@ podman run -d --name mongo --network dev -p 27017:27017 mongo:7   # inside Swarm
   (its files are owned by sub-UIDs your user cannot delete). `swarmbox reset` keeps it. To wipe it, remove the box first:
   `podman rm -f swarmbox`, then `podman volume rm swarmbox-containers`. Tested by the `reset-keeps-nested` step of
   `tests/slow/smoke_image.py` (a nested image made before `swarmbox reset` is still there after).
+- **Freeing space**: images, stopped containers and the layers of old builds pile up in that volume, and `swarmbox reset` keeps
+  them. Settings > Containers in the Web Studio shows what it holds (the space of the images, containers and volumes, and what can be
+  freed) and frees it: the stopped containers (a pod in which nothing runs goes whole, even one only created; a stopped container of a
+  pod that runs stays with its pod), the images without a name, the images no container uses, the volumes no container uses,
+  or Free all (the stopped containers, then the unused images; never the volumes), each after a second click; or one image, container or
+  volume from its list. In a terminal the same is `swarmbox-podman`:
+  ```bash
+  swarmbox-podman status            # the space, and how many of each kind a prune would take (--json for the Web Studio)
+  swarmbox-podman prune all         # or: stopped, dangling, unused, volumes
+  swarmbox-podman rm image mongo:7  # or: container NAME, volume NAME
+  ```
+  Nothing that runs or is in use goes: a prune takes only what Podman calls unused, and `rm` never forces (it refuses a running
+  container, and Podman refuses an image or a volume a container uses). A volume no container uses can still hold data (a database
+  whose container was removed): `prune volumes` deletes it, which is why Free all leaves the volumes alone. Tested by
+  `tests/fast/test_containers.py` (over a fake podman) and `tests/fast/test_containers_web.py` (the Web Studio's routes); checked end to
+  end on 2026-12-08 in a throwaway box of the image, with a real nested Podman (each prune and refusal, the routes, Free all in the page).
 - **User IDs**: SwarmBox has ~64k user IDs, so an image whose default user has a higher ID (distroless `nonroot` 65532, some `nobody` 65534
   images) can be pulled but not run as that user: run it with `--user root` (inside SwarmBox that is your own user, not host root).
 - **No `/dev/fuse`, and why Podman uses the kernel's overlay**: the box is created without `/dev/fuse` (only `/dev/net/tun`), so the only

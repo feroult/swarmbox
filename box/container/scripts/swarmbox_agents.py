@@ -84,7 +84,7 @@ KEYS = {
     "HISTORY_FIELDS": "words",
     "NAMER": "template",
     "BRAIN": "template",
-    "BRAIN_FORMAT": "enum:claude-stream-json|text",
+    "BRAIN_FORMAT": "word",
     "BRAIN_RESUME": "template",
     "BRAIN_STOP": "enum:INT|TERM",
     "BRAIN_HOME_ENV": "word",

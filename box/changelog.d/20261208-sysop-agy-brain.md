@@ -1,0 +1,1 @@
+- Added: pluggable `agent/brain.py` addon hook for Sysop brains (moving Claude Code's adapter into the `claude` addon) and full resident, hermetic Sysop brain support for Antigravity (`agy`).

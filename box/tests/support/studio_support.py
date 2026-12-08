@@ -38,9 +38,10 @@ LIVE_RUN_DIR = "/tmp/swarmbox"
 CHROMIUM_NAMES = ("chromium", "chromium-browser", "google-chrome", "google-chrome-stable")
 # The programs the Studio runs by name: in the stack each one is the fake (exit 127), first on PATH
 FAKED_PROGRAMS = ("swarmbox-sysop", "swarmbox-bus", "swarmbox-addon", "swarmbox-box", "swarmbox-stack", "swarmbox-preview",
-                  "swarmbox-previews", "swarmbox-tabs", "swarmbox-models", "swarmbox-worktree", "swarmbox-usage", "swarmbox-voice")
+                  "swarmbox-previews", "swarmbox-tabs", "swarmbox-models", "swarmbox-worktree", "swarmbox-usage", "swarmbox-voice",
+                  "swarmbox-podman")
 FAKED_BIN_VARS = ("SWARMBOX_TEST_SYSOP_BIN", "SWARMBOX_TEST_BUS_BIN", "SWARMBOX_TEST_ADDON_BIN", "SWARMBOX_TEST_STACK_BIN",
-                  "SWARMBOX_TEST_PREVIEW_BIN", "SWARMBOX_TEST_TABS_BIN", "SWARMBOX_TEST_WORKTREE_BIN")
+                  "SWARMBOX_TEST_PREVIEW_BIN", "SWARMBOX_TEST_TABS_BIN", "SWARMBOX_TEST_WORKTREE_BIN", "SWARMBOX_TEST_CONTAINERS_BIN")
 
 
 # What would tie a process to the live core: the caller's terminal, scope and socket (`hc` follows HC_TERMINAL_SOCKET first)
