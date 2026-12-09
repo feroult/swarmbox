@@ -1,1 +1,0 @@
-- Fixed: after a merge that keeps the worktree tab, its card no longer shows the commits it had ahead of the base for up to a minute: the Web Studio reads the tab's status again right away.

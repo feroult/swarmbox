@@ -1,2 +1,0 @@
-- Fixed: **Push now** said "1 commit → origin/main" even when nothing had been sent, because the upstream already had the commits from another push and only this clone's view of it was behind. It now reads what git did to the branch (`git push --porcelain`). In that case the popover says **Already on origin/main**, with a line saying nothing was sent, and it no longer shows the pre-push hook and send steps.
-- Fixed: the first push of a new branch counted the branch's whole history as commits sent. It now counts only the commits that no branch of the remote has yet.
