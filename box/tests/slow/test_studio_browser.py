@@ -468,7 +468,8 @@ class StudioInTheBrowser(unittest.TestCase):
             self.assert_no_errors(page)
 
     def test_on_a_phone_a_schedules_row_keeps_its_range_and_count_whole_and_the_reply_gives_way(self):
-        # G58: the sysop sheet open at 360 px in pt-BR, a long-named schedule's rows drawn from a snapshot (the stack's fake sysop is down)
+        # G58: the sysop sheet open at 360 px in pt-BR, a long-named schedule's rows drawn from a snapshot (the stack's fake sysop is down);
+        # run 280 notified the user, the one thing that makes a run news (G72)
         measure = """(async () => {
           const I = await import('/app/i18n.js');
           const chat = await import('/app/sysop-chat.js');
@@ -484,7 +485,8 @@ class StudioInTheBrowser(unittest.TestCase):
             ended: now - 90 * 120000, actions: [], notes: [], reply: 'Tudo certo.' };
           const turns = [run(250, { quiet: false, reply: 'pulso ok, todas as abas ociosas e sem erros na tela' }), run(251, { quiet: false,
             reply: 'pulso ok, todas as abas ociosas e sem erros na tela', same_as_prev: true }), ask, run(261), run(279, { folded: 17 }),
-            run(280, { quiet: false, changed: true, reply: 'alpha fez merge do g07' }), run(281), run(300, { folded: 18 })];
+            run(280, { quiet: false, reply: 'alpha fez merge do g07',
+            actions: [{ fn: 'notify', ok: true, outcome: 'ok', ts: now, label: 'notified you' }] }), run(281), run(300, { folded: 18 })];
           chat.renderSysopFeed({ up: true, bus: 'connected', settings: {}, turns });
           await new Promise((r) => setTimeout(r, 200));
           const whole = (el) => !!el && el.getBoundingClientRect().width > 0 && el.scrollWidth <= Math.ceil(el.getBoundingClientRect().width);

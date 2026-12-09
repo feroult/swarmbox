@@ -6553,8 +6553,8 @@ a.spop-link-btn { text-decoration: none; }
 .sysop-ev-filters {
   display: flex;
   flex-wrap: nowrap;
-  gap: 0;
-  padding: 8px 4px;
+  gap: 4px;
+  padding: 8px;
   border-bottom: 1px solid var(--border);
   flex-shrink: 0;
   /* G54: one row in any language: a narrow panel scrolls it sideways, a fade at the end says there is more */
@@ -6568,7 +6568,7 @@ a.spop-link-btn { text-decoration: none; }
   appearance: none;
   flex: 0 0 auto;
   white-space: nowrap;
-  padding: 4px 8px;
+  padding: 4px;   /* the five chips of pt-BR fit the 316 px panel, with room to spare; the text still starts 12 px in */
   border-radius: var(--r-pill);
   border: none;
   background: transparent;
