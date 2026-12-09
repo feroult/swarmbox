@@ -44,7 +44,7 @@ class PowerCase(unittest.TestCase):
             "PATH": os.environ.get("PATH", "/usr/bin:/bin"), "HOME": self.tmp,
             "SB_RUN_DIR": os.path.join(self.tmp, "run"), "SB_STATE_DIR": os.path.join(self.tmp, "state"),
             "SWARMBOX_POWER_TABS_CMD": "%s %s" % (sys.executable, fake), "FAKE_TABS": os.path.join(self.tmp, "tabs.json"),
-            "SWARMBOX_POWER_PTS_DIR": self.pts, "SWARMBOX_POWER_PROC_DIR": self.proc,
+            "SWARMBOX_POWER_PTS_DIR": self.pts, "SWARMBOX_POWER_PROC_DIR": self.proc, "SWARMBOX_POWER_TEST_SLEPT_S": "0",
         }
         self.tabs([])
         self.cpu_used(0)
@@ -289,6 +289,21 @@ class Handshake(PowerCase):
         self.assertFalse(os.path.exists(self.mark()))
         self.assertFalse(self.state(NOW + 5000)[1]["suspendable"])
         self.assertTrue(self.state(NOW + 5120)[1]["suspendable"])
+
+    def test_the_box_notices_a_sleep_by_itself(self):
+        self.state()
+        power.call_prepare(self.env, NOW + 120, self.sleep, sync=lambda: None)
+        self.env["SWARMBOX_POWER_TEST_SLEPT_S"] = "10800"            # three hours suspended, and the host never said resumed
+        ev, answer = self.state(NOW + 10920)
+        self.assertFalse(answer["suspendable"], "a box that just woke must start its grace over")
+        self.assertFalse(os.path.exists(self.mark()))
+        self.assertEqual(ev["woke"]["slept_s"], 10800)
+        self.assertTrue(self.state(NOW + 10920 + 120)[1]["suspendable"])
+
+    def test_clock_noise_is_not_a_sleep(self):
+        self.state()
+        self.env["SWARMBOX_POWER_TEST_SLEPT_S"] = "1"
+        self.assertTrue(self.state(NOW + 120)[1]["suspendable"])
 
 
 class CommandLine(PowerCase):

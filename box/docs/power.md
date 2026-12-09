@@ -69,10 +69,45 @@ Environment variables of the box (`swarmbox env add NAME` passes one in):
 | `SWARMBOX_POWER_CPU_BUSY` | 0.25 (cores) |
 | `SWARMBOX_POWER_EXPLAIN` | 0 |
 
+## The box notices its own sleep
+
+Every call first compares the kernel's two clocks. `CLOCK_BOOTTIME` counts the time the machine was suspended and
+`CLOCK_MONOTONIC` does not. When the first has gained more than 5 s on the second since the last call, the box slept, and it does
+what `resumed` does: the about-to-sleep mark, the quiet and the CPU mark are forgotten.
+
+Without this, a host that misses `resumed` (its control plane restarted, a lost call) would read the quiet the box had before it
+slept. It would then suspend at once a box that had just woken for a schedule, before the sysop ran it. `resumed` stays as the
+host's own signal, and for a hypervisor freeze that the guest's clocks do not see.
+
 ## A policy for the host (suggested)
 
-- Suspend to memory soon after `suspendable` turns true. Resume takes about a second, and a person who comes back barely notices.
+- **Call `prepare` before the hypervisor's suspend**, and suspend only on `go`. In the VM, a `systemd-sleep` hook
+  (`/usr/lib/systemd/system-sleep/swarmbox-power`) calls `swarmbox power resumed --json` in its `post` phase. That makes the
+  resume signal part of the VM, whatever happens to the control plane. A `pre` hook cannot veto a suspend that has already begun,
+  so the veto must come from `prepare`, before the API call.
+
+  A sketch, not tested on a cloud VM (rootless Podman needs the user's runtime folder):
+
+  ```sh
+  #!/bin/sh
+  # /usr/lib/systemd/system-sleep/swarmbox-power: $1 is pre or post
+  U=agent   # the user that runs the box
+  [ "$1" = post ] && runuser -u "$U" -- env XDG_RUNTIME_DIR="/run/user/$(id -u "$U")" swarmbox power resumed --json > /dev/null 2>&1
+  exit 0
+  ```
+
+  The box notices the resume by itself anyway (above); the hook makes the grace start at once, not at the host's next question.
+
+- **Do not suspend for a short sleep.** When `next_wake_at` is less than about 15 minutes away, suspend and resume cost more than
+  they save: on GCP, each takes 15 to 30 s and writes the memory to disk.
+
+- Suspend soon after `suspendable` turns true. Where the memory stays in the host's RAM (a local hypervisor), resume takes about a
+  second. On GCP, whose suspend writes the memory to disk, it takes 15 to 30 s, which the front door must cover.
 - Hibernate (or snapshot to disk) when the box has slept for a while, or when `next_wake_at` is far off or null.
-- Wake at `next_wake_at` minus the resume time minus a margin. The resume time is the host's to measure.
+- Wake at `next_wake_at` minus the resume time minus a margin (90 s is a good start on GCP). The resume time is the host's to measure.
+- Keep explicit states (running, suspending, suspended, resuming). A request that arrives while the VM is suspending waits for the
+  suspend to end and then resumes it: the cloud API refuses a second operation while one is running.
+- At the front door, hold the request while the VM resumes. A browser can get a light "waking up" page that reloads when the box
+  answers. An API call or a webhook can be held and retried, so it never gets a 502.
 - Learn when people come back only from what the host's front door already sees (the requests that woke the VM), if at all. The box
   does not report it.
