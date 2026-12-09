@@ -1950,7 +1950,8 @@ function renderResendRow(turn) {
     conn.dataset.focus = 'connect';
     conn.textContent = t('sysop.connect_cta');
     conn.addEventListener('click', () => {
-      if (typeof actions.openSysopConnect === 'function') actions.openSysopConnect({ retry: { prompt: turn.prompt, session } });
+      if (currentLogin && currentLogin.oauth !== false && typeof actions.openSysopConnect === 'function') actions.openSysopConnect({ retry: { prompt: turn.prompt, session } });
+      else if (typeof actions.openAgentAuthSheet === 'function') actions.openAgentAuthSheet();
     });
     row.appendChild(conn);
   }
@@ -2042,7 +2043,11 @@ function panelAction(sysop, panel) {
   cta.dataset.focus = 'cta';
   if (panel.action === 'connect') {
     cta.textContent = t('sysop.connect_cta');
-    cta.addEventListener('click', () => { if (typeof actions.openSysopConnect === 'function') actions.openSysopConnect({ retry: lastLoginFailure() }); });
+    cta.addEventListener('click', () => {
+      const login = sysop && sysop.login;
+      if (login && login.oauth !== false && typeof actions.openSysopConnect === 'function') actions.openSysopConnect({ retry: lastLoginFailure() });
+      else if (typeof actions.openAgentAuthSheet === 'function') actions.openAgentAuthSheet();
+    });
   } else if (panel.action === 'log') {
     cta.textContent = t('sysop.panel_open_log');
     cta.addEventListener('click', () => { if (typeof actions.openFilePreview === 'function') actions.openFilePreview(sysop.log, {}); });

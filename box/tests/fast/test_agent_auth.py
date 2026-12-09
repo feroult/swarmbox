@@ -68,9 +68,12 @@ class TestAgentAuth(unittest.TestCase):
         self.assertTrue(os.path.isfile(auth.auth_env_path("claude", self.env)))
 
     def test_status_detects_env_saved_file_and_none(self):
-        # Initially none
+        # Metadata-only .claude.json (written by install) is NOT a login
+        with open(os.path.join(self.home, ".claude.json"), "w", encoding="utf-8") as f:
+            f.write('{"installMethod":"native","firstStartTime":"2026-12-08T22:00:00Z"}')
         st0 = {a["id"]: a for a in auth.status_all(self.env)["agents"]}
         self.assertEqual(st0["claude"]["via"], "none")
+        self.assertFalse(st0["claude"]["connected"])
         self.assertEqual(st0["codex"]["via"], "none")
 
         # File-based login (e.g. ~/.codex/auth.json)

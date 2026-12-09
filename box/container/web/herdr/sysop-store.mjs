@@ -1171,6 +1171,7 @@ export function readSysopLogin(status, up, stateSysop, runSysop, nowMs = Date.no
   try { savedMs = fs.statSync(path.join(stateSysop, 'login.json')).mtimeMs; } catch (_) { /* nothing saved */ }
   const via = st.via === 'env' ? 'env' : savedMs ? 'saved' : 'none';
   const out = { via, connect: Boolean(st.connect) };
+  if (typeof st.oauth === 'boolean') out.oauth = st.oauth;
   if (via === 'saved') out.saved = Math.round(Number(st.saved) > 0 && st.via === 'saved' ? Number(st.saved) * 1000 : savedMs);
   const s = readJsonSafe(path.join(runSysop, 'connect.json'));
   if (s && typeof s === 'object' && typeof s.id === 'string' && /^[0-9a-f]{6,32}$/.test(s.id)) {
