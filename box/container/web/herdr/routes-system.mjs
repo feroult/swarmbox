@@ -949,6 +949,23 @@ export async function handleSystemRoutes(req, res, url, pathname, { hc, hub, mob
       }
       const args = envVar ? ['apikey', agent, envVar] : ['apikey', agent];
       r = await runCommand(bin, args, key + '\n');
+    } else if (action === 'custom_endpoint') {
+      const urlVal = body && typeof body.url === 'string' ? body.url.trim() : '';
+      const modelVal = body && typeof body.model === 'string' ? body.model.trim() : '';
+      const keyVal = body && typeof body.key === 'string' ? body.key.trim() : '';
+      if (!urlVal || !/^https?:\/\/[^\s\u0000-\u001f\u007f]+$/.test(urlVal)) {
+        sendJson(res, 400, { error: 'invalid_url', message: 'invalid server url' });
+        return true;
+      }
+      if (!modelVal || modelVal.length > 256 || /[\u0000-\u001f\u007f]/.test(modelVal)) {
+        sendJson(res, 400, { error: 'bad_model_name', message: 'invalid model name' });
+        return true;
+      }
+      if (keyVal.length > 4096 || /[\u0000-\u001f\u007f]/.test(keyVal)) {
+        sendJson(res, 400, { error: 'bad_key', message: 'invalid api key' });
+        return true;
+      }
+      r = await runCommand(bin, ['custom', agent, urlVal, modelVal], keyVal + '\n');
     } else {
       sendJson(res, 400, { error: 'bad_action', message: 'action is start, code, cancel, apikey or disconnect' });
       return true;
