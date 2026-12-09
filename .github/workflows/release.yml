@@ -335,3 +335,18 @@ jobs:
           case "$VERSION" in *-*) pre="--prerelease" ;; esac
           # shellcheck disable=SC2086
           gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --verify-tag $pre --title "SwarmBox $VERSION" --notes-file notes.md sbom.spdx.json swarmbox swarmbox.sha256 install.sh
+      - name: Move branch site to this stable release
+        run: |
+          case "$VERSION" in
+            *-*) echo "prerelease $VERSION: leaving branch site untouched"; exit 0 ;;
+          esac
+          if gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/site" > /dev/null 2>&1; then
+            if gh api -X PATCH "repos/$GITHUB_REPOSITORY/git/refs/heads/site" -f sha="$GITHUB_SHA" > /dev/null; then
+              echo "site branch moved to $TAG ($GITHUB_SHA)"
+            else
+              echo "site branch was not fast-forwarded (diverged commits?); leaving it untouched" >&2
+            fi
+          else
+            gh api -X POST "repos/$GITHUB_REPOSITORY/git/refs" -f ref="refs/heads/site" -f sha="$GITHUB_SHA" > /dev/null
+            echo "site branch created at $TAG ($GITHUB_SHA)"
+          fi

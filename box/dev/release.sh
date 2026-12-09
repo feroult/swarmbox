@@ -1,10 +1,11 @@
 #!/bin/sh
 # release.sh: one command from "changelog.d/ says what changed" to "the release is public and checked".
 #
-# Usage: sh dev/release.sh [patch|minor|major|X.Y.Z] [--dry-run] [--bump-only] [--no-wait]
+# Usage: sh dev/release.sh [patch|minor|major|X.Y.Z] [--dry-run] [--bump-only] [--no-tag] [--no-wait]
 #   (nothing)    the next patch version after the newest vX.Y.Z tag
 #   --dry-run    check everything that can be checked, say what would happen, change nothing
 #   --bump-only  stop after the files are bumped (no gate, commit, push or tag)
+#   --no-tag     stop after pushing main; approve the cut-release workflow on GitHub to tag and publish
 #   --no-wait    stop after the tag is pushed, without waiting for the release
 #
 # Changelog entries are written BEFORE this runs, by whoever made the changes (an agent or a person), as fragment files
@@ -37,12 +38,14 @@ RCHECK_CMD=${SWARMBOX_RELEASE_RCHECK_CMD:-sh dev/release-check.sh}
 
 DRY=0
 BUMP_ONLY=0
+NO_TAG=0
 NO_WAIT=0
 WANT=
 for a in "$@"; do
     case $a in
         --dry-run) DRY=1 ;;
         --bump-only) BUMP_ONLY=1 ;;
+        --no-tag) NO_TAG=1 ;;
         --no-wait) NO_WAIT=1 ;;
         -*) echo "release.sh: unknown option $a" >&2; exit 1 ;;
         *) WANT=$a ;;
@@ -273,6 +276,11 @@ api() {
 sha=$(git rev-parse HEAD)
 say "pushing main (the gate just ran, so the pre-push hook is skipped) ..."
 SWARMBOX_SKIP_CHECK=1 git push -q origin main || die "git push origin main failed"
+if [ "$NO_TAG" = 1 ]; then
+    say "main pushed with release: $new ($(git rev-parse --short "$sha"))."
+    say "approve the cut-release workflow on GitHub to tag v$new and publish: https://github.com/$slug/actions/workflows/cut-release.yml"
+    exit 0
+fi
 
 # wait_ci SHA: 0 when the CI (the workflow ci.yml, not the release workflow that the tag starts) of that commit passed, 1 when it failed or took too long.
 wait_ci() {
@@ -308,7 +316,17 @@ if ! wait_ci "$sha"; then
 fi
 
 git tag -a "v$new" -m "SwarmBox $new" || die "git tag failed"
-SWARMBOX_SKIP_CHECK=1 git push -q origin "v$new" || die "git push origin v$new failed"
+if ! tag_err=$(SWARMBOX_SKIP_CHECK=1 git push -q origin "v$new" 2>&1); then
+    printf '%s\n' "$tag_err" >&2
+    case "$tag_err" in
+        *GH013*|*"rule violations"*)
+            git tag -d "v$new" > /dev/null 2>&1 || true
+            say "tag push blocked by repository ruleset; main is pushed and CI passed." >&2
+            say "approve the cut-release workflow on GitHub to tag v$new and publish: https://github.com/$slug/actions/workflows/cut-release.yml" >&2
+            ;;
+    esac
+    die "git push origin v$new failed"
+fi
 say "tag v$new pushed: the release workflow is running"
 # Cloudflare Pages publishes swarmbox.dev from the branch site (site/README.md): it follows the releases, so the website does not
 # announce what the installer (releases/latest) does not have yet. Not fatal: the release is already out.

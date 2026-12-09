@@ -1,0 +1,148 @@
+# SwarmBox release approval gate (box release + site publish).
+#
+# Why this exists: agents work as a non-admin collaborator and cannot create protected vX.Y.Z tags directly.
+# When a release commit lands on main (changing box/container/host/VERSION) or when started manually, this workflow:
+#   1. Validates VERSION, swarmbox-host version, and CHANGELOG.md, and waits for ci.yml to pass on this commit.
+#   2. Pauses at the GitHub Environment `release` (configured with Required Reviewers = repo owner, branch = main only).
+#   3. On 1-click approval, creates the annotated tag vX.Y.Z and dispatches release.yml on refs/tags/vX.Y.Z with dry-run=false
+#      (or, in `site-only` mode, advances the `site` branch to publish swarmbox.dev between box releases).
+#
+# Uses only the built-in github.token (zero PATs or long-lived secrets).
+name: cut-release
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "box/container/host/VERSION"
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: "What to publish after approval"
+        type: choice
+        default: release
+        options:
+          - release
+          - site-only
+
+permissions:
+  contents: read
+
+concurrency:
+  group: cut-release
+  cancel-in-progress: false
+
+jobs:
+  check:
+    name: validate version and wait for CI
+    runs-on: ubuntu-24.04
+    timeout-minutes: 65
+    permissions:
+      contents: read
+      actions: read
+    outputs:
+      mode: ${{ steps.meta.outputs.mode }}
+      version: ${{ steps.meta.outputs.version }}
+      tag: ${{ steps.meta.outputs.tag }}
+      already_tagged: ${{ steps.meta.outputs.already_tagged }}
+    steps:
+      - uses: actions/checkout@v4.2.2
+        with:
+          persist-credentials: false
+      - name: Read and validate release version
+        id: meta
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          INPUT_MODE: ${{ inputs.mode }}
+        run: |
+          mode="${INPUT_MODE:-release}"
+          echo "mode=$mode" >> "$GITHUB_OUTPUT"
+          if [ "$mode" = site-only ]; then
+            echo "version=" >> "$GITHUB_OUTPUT"
+            echo "tag=" >> "$GITHUB_OUTPUT"
+            echo "already_tagged=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          ver=$(tr -d ' \r\n' < box/container/host/VERSION)
+          case "$ver" in
+            [0-9]*.[0-9]*.[0-9]*) ;;
+            *) echo "invalid VERSION in box/container/host/VERSION: '$ver'" >&2; exit 1 ;;
+          esac
+          script_ver=$(sh box/container/host/swarmbox-host version | head -n 1)
+          [ "$script_ver" = "$ver" ] || { echo "swarmbox-host says '$script_ver', expected '$ver'" >&2; exit 1; }
+          grep -q "^## \[$ver\]" box/CHANGELOG.md || { echo "box/CHANGELOG.md has no entry for $ver" >&2; exit 1; }
+          tag="v$ver"
+          echo "version=$ver" >> "$GITHUB_OUTPUT"
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+          if gh api "repos/$REPO/git/ref/tags/$tag" > /dev/null 2>&1; then
+            echo "already_tagged=true" >> "$GITHUB_OUTPUT"
+            echo "tag $tag already exists; nothing to cut"
+          else
+            echo "already_tagged=false" >> "$GITHUB_OUTPUT"
+            echo "ready to cut $tag"
+          fi
+      - name: Wait for a passing ci.yml run of this commit
+        if: steps.meta.outputs.mode != 'site-only' && steps.meta.outputs.already_tagged != 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          SHA: ${{ github.sha }}
+        run: |
+          for i in $(seq 1 120); do
+            runs=$(gh api "repos/$REPO/actions/workflows/ci.yml/runs?head_sha=$SHA&event=push&per_page=20" \
+              --jq '.workflow_runs[] | "\(.id) \(.status) \(.conclusion)"') || runs=
+            if printf '%s\n' "$runs" | grep -q ' completed success$'; then
+              echo "ci.yml passed for $SHA:"; printf '%s\n' "$runs"; exit 0
+            fi
+            if [ -n "$runs" ] && ! printf '%s\n' "$runs" | grep -qv ' completed '; then
+              echo "every ci.yml run of $SHA finished and none passed:" >&2; printf '%s\n' "$runs" >&2; exit 1
+            fi
+            echo "check $i: ${runs:-no ci.yml run of $SHA yet}"
+            sleep 30
+          done
+          echo "no passing ci.yml run of $SHA after an hour" >&2
+          exit 1
+
+  publish:
+    name: approve and publish
+    needs: [check]
+    if: needs.check.outputs.mode == 'site-only' || needs.check.outputs.already_tagged != 'true'
+    environment: release
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write
+      actions: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      REPO: ${{ github.repository }}
+      SHA: ${{ github.sha }}
+      MODE: ${{ needs.check.outputs.mode }}
+      VERSION: ${{ needs.check.outputs.version }}
+      TAG: ${{ needs.check.outputs.tag }}
+    steps:
+      - name: Advance site branch (site-only mode)
+        if: env.MODE == 'site-only'
+        run: |
+          if gh api "repos/$REPO/git/ref/heads/site" > /dev/null 2>&1; then
+            gh api -X PATCH "repos/$REPO/git/refs/heads/site" -f sha="$SHA" > /dev/null
+          else
+            gh api -X POST "repos/$REPO/git/refs" -f ref="refs/heads/site" -f sha="$SHA" > /dev/null
+          fi
+          echo "site branch updated to $SHA"
+      - name: Create annotated tag and trigger release workflow
+        if: env.MODE != 'site-only'
+        run: |
+          tag_sha=$(gh api -X POST "repos/$REPO/git/tags" \
+            -f tag="$TAG" \
+            -f message="SwarmBox $VERSION" \
+            -f object="$SHA" \
+            -f type="commit" \
+            --jq '.sha')
+          gh api -X POST "repos/$REPO/git/refs" \
+            -f ref="refs/tags/$TAG" \
+            -f sha="$tag_sha" > /dev/null
+          echo "created tag $TAG at $SHA"
+          gh workflow run release.yml --repo "$REPO" --ref "$TAG" -f dry-run=false
+          echo "dispatched release.yml for $TAG"
