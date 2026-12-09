@@ -1,3 +1,0 @@
-- Added: the box records the installs of `WITH` at start in `/tmp/swarmbox/addons.json` (queued, installing, installed or failed, and whether each came from the host's addon cache), and `swarmbox addon status [--json] [--wait SECS]` reads it from the host, so a script, a CI job or a VM image can wait for the agents without parsing logs; `ready` keeps its meaning.
-- Changed: the installs of `WITH` at box start run side by side: those from the host's addon cache at once, downloads in at most `addons.downloads` slots (default 2); each addon has its own install lock instead of one for all.
-- Changed: in the Web Studio, an agent of `WITH` that is still being installed shows as "Queued" or "Installing…" in the launcher and in Connect agents instead of being missing.
