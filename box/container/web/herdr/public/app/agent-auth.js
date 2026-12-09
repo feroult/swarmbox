@@ -228,7 +228,7 @@ function startPoll() {
   pollTimer = setInterval(() => {
     if (!modalRoot || !isDialogOpen(modalRoot) || !activeAgentId) { stopPoll(); return; }
     fetchAgentAuth();
-  }, 1500);
+  }, 500);
 }
 
 function buildModal() {

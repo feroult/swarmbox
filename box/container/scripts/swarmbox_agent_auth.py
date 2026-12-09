@@ -358,6 +358,29 @@ def find_token(raw, pattern):
     return found[-1] if found else ""
 
 
+def _cli_path():
+    if os.path.isfile("/usr/local/bin/swarmbox-agent-auth"):
+        return "/usr/local/bin/swarmbox-agent-auth"
+    return os.path.join(_HERE, "swarmbox-agent-auth.py")
+
+
+def _real_program(prog, ag, env):
+    if os.path.basename(os.path.realpath(prog)) not in ("swarmbox-shim", "swarmbox-shim.sh"):
+        return prog
+    mgr = shutil.which("swarmbox-addon", path=env.get("PATH"))
+    addon = (ag or {}).get("addon") or ""
+    if not addon or not mgr:
+        return prog
+    try:
+        r = subprocess.run([mgr, "where", addon, os.path.basename(prog)], env=env, capture_output=True, text=True, timeout=30)
+        lines = (r.stdout or "").strip().splitlines() if r.returncode == 0 else []
+        if lines and os.path.isabs(lines[-1]) and os.access(lines[-1], os.X_OK):
+            return lines[-1]
+    except (OSError, subprocess.SubprocessError):
+        pass
+    return prog
+
+
 def start(agent_id, env=None, spawn=None, clock=time.time):
     e = dict(os.environ if env is None else env)
     if not ID_RE.fullmatch(agent_id or ""):
@@ -375,7 +398,7 @@ def start(agent_id, env=None, spawn=None, clock=time.time):
         return _write_session(agent_id, {"id": secrets.token_hex(6), "state": "failed", "error": "not_supported", "started": clock()}, e, clock)
     _remove(code_path(agent_id, e))
     s = _write_session(agent_id, {"id": secrets.token_hex(6), "state": "starting", "flow": flow, "started": clock(), "pid": None}, e, clock)
-    argv = [sys.executable, "-B", os.path.join(_HERE, "swarmbox-agent-auth.py"), "run", agent_id, "--id", s["id"]]
+    argv = [sys.executable, "-B", _cli_path(), "run", agent_id, "--id", s["id"]]
     spawn = spawn or (lambda a, en: subprocess.Popen(a, env=en, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
                                                      stderr=subprocess.DEVNULL, start_new_session=True, close_fds=True).pid)
     try:
@@ -469,6 +492,7 @@ def _run_pty(agent_id, sid, env=None, clock=time.time):
     prog = shutil.which(argv[0], path=e.get("PATH"))
     if prog is None:
         return end("failed", "no_program")
+    prog = _real_program(prog, ag, e)
 
     cenv = dict(e)
     cenv["TERM"] = "xterm-256color"
