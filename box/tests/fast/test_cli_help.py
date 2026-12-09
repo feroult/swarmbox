@@ -32,7 +32,7 @@ OTHERS = {
 USAGE_64 = {"swarmbox-addon.sh"}
 # the commands whose subcommands are checked too
 WITH_SUBCOMMANDS = ("swarmbox-mobile.py", "swarmbox-addon.sh", "swarmbox-pins.py", "swarmbox-tabs.py", "swarmbox-stack.py",
-                    "swarmbox-bus.py", "swarmbox-box.py", "swarmbox-podman.py")
+                    "swarmbox-bus.py", "swarmbox-box.py", "swarmbox-podman.py", "swarmbox-power.py")
 WORDS = ("--help", "-h", "help", "--bogus")
 # a plural written as word(s) or word(es); code such as len(s) and the http(s) of a URL are not plurals
 PLURAL = re.compile(r"(?<![\w.])(?!len\(|https?\()[a-z]+\((?:s|es)\)(?=[ :\"',])")

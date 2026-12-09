@@ -59,7 +59,9 @@ and edit no shell startup file.
 ## Logs and telemetry
 
 SwarmBox sends **no telemetry**. It makes no network call of its own except to pull the image, to install an addon you asked for,
-to check for an addon update, and, with `swarmbox remote`, to reach Cloudflare. Logs stay on your machine:
+to check for an addon update, and, with `swarmbox remote`, to reach Cloudflare. A host that suspends the VM the box runs in may ask
+`swarmbox power`, which answers a fixed contract ([contracts/power-v1](contracts/power-v1/README.md)): whether the box may sleep,
+when to ask again and the next scheduled wake, with no content, names, counts or times of use; the box never calls out for it. Logs stay on your machine:
 `<workspace>/.local/state/swarmbox/` holds `serve.log`, `health` and `web-terminal.log`; on the host only `~/.local/state/swarmbox/` exists (locks and `notices`).
 
 The addons you install have their own policies (Go, for one, keeps local telemetry counters; the others were not checked for

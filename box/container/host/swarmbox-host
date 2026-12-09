@@ -90,6 +90,7 @@ usage: swarmbox [--plain] [command [args...]]
   mobile devices|revoke|admin ...     the phones paired with the box (swarmbox-mobile --help in the box)
   worktree recap|cleanup ...          what changed in each worktree since you last looked | the merged or idle ones (dry run without --yes)
   usage [--since 7d] [--by agent]     the agents' tokens per worktree, and what they would cost at API prices
+  power state|prepare|abort|resumed [--json] | hold DURATION | holds  may the box sleep now (for a host that suspends its VM)
   remote setup|status|off|token       remote access through Cloudflare (--dry-run shows the changes; --mobile: the phone app too)
   help                  this list
 USAGE
@@ -4486,6 +4487,28 @@ cmd_setup() {
     welcome_show "$SCRIPT_VERSION" "$s_bin" "$s_web_url" "$s_pub_url" "$s_need_path" "$s_started"
 }
 
+# ---------------------------------------------------------------- may the box sleep now
+
+# cmd_power ARGS...: swarmbox-power in the box (docs/power.md), for a host that suspends the VM the box runs in. Unlike the other
+# commands of the box it never starts the box: a box that is not running answers {"err": "not_running"} (exit 3) on standard output,
+# so a host asking whether it may suspend gets an answer and not a box started for the question.
+cmd_power() {
+    case ${1-} in
+        ''|state|prepare|abort|resumed|hold|holds|release|log) ;;
+        *) usage "unknown command '$1'" ;;
+    esac
+    init_paths
+    p_st=$(podman container inspect --format '{{.State.Status}}' "$BOX" 2> /dev/null) || p_st=
+    if [ "$p_st" != running ]; then
+        printf '{"err": "not_running", "msg": "the box is not running"}\n'
+        exit 3
+    fi
+    p_t=
+    if [ -t 0 ] && [ -t 1 ]; then p_t=-it; fi
+    # shellcheck disable=SC2086  # p_t is empty or one word
+    exec podman exec $p_t -e TERM "$BOX" swarmbox-entrypoint power "$@"
+}
+
 # ---------------------------------------------------------------- the box: run a command in it
 
 # attach_main WORDS...: for every first word that is not handled above. Start the box if needed (a separate shell: `up` holds the
@@ -4517,6 +4540,7 @@ sub_help() {
         connection) sh_u=connection; sh_d='register `podman -c NAME` for the box (`up` runs it)' ;;
         warden) sh_u='warden on [--dev|--no-dev] | off | status' ;;
         doctor) sh_u='doctor [--no-color]' ;;
+        power) sh_u='power state|prepare|abort|resumed [--json] | hold DURATION [REASON] | holds | release ID|--all | log' ;;
         update) sh_u='update [--to TAG] | update --local' ;;
         remote) sh_u='remote setup|status|off|token [options]   (swarmbox remote setup --help lists the options)' ;;
         setup) sh_u='setup --image REF [--default AGENT] [--with LIST] [--no-start]'; sh_d='what the installers run after they write this command (not for people)' ;;
@@ -4540,7 +4564,7 @@ sub_help() {
 # runs in the box. A command of the box with one of these names runs as `swarmbox attach NAME`. `WORD --help` (-h, help) is the
 # help of WORD, and so is `WORD SUB --help` for the words with subcommands (remote's go to its script, which has its own).
 case ${1-} in
-    version|config|env|create-flags|fingerprint|up|reset|stop|restart|warden|url|doctor|connection|update|remote|setup)
+    version|config|env|create-flags|fingerprint|up|reset|stop|restart|warden|url|doctor|connection|update|remote|setup|power)
         USAGE_CMD=$1
         USAGE_ARGS=$*
         USAGE_ARGS=${USAGE_ARGS#"$1"}
@@ -4574,6 +4598,7 @@ case ${1-} in
     update) shift; cmd_update "$@" ;;
     remote) shift; cmd_remote "$@" ;;
     setup) shift; cmd_setup "$@" ;;
+    power) shift; cmd_power "$@" ;;
     -h|--help|help) help_text ;;
     *) attach_main "$@" ;;
 esac

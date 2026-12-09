@@ -1,0 +1,583 @@
+#!/usr/bin/python3 -S
+"""swarmbox-power: may the box sleep now (docs/power.md; the contract is contracts/power-v1 at the repository root).
+
+A host that runs the box in a virtual machine asks before it suspends or hibernates the VM, and says when the VM runs again. The box
+answers with the minimum the host needs: a yes or no (with the grace period already applied), when to ask again, and the next time it
+must be running. Everything else stays in the box: which agent works, who typed when, why someone asked it to stay awake.
+
+  swarmbox-power [state]          the answer and its reasons, for a person in the box (the reasons never leave it)
+  swarmbox-power state --json     what the host gets (power-v1 state)
+  swarmbox-power prepare --json   the host is about to freeze the VM: check again; on go, write the disks out and mark it (power-v1 prepare)
+  swarmbox-power abort --json     the host did not freeze it after all (power-v1 ack)
+  swarmbox-power resumed --json   the VM runs again: the grace period starts over (power-v1 ack)
+  swarmbox-power hold DURATION [REASON...]   keep the box awake for 90s, 30m, 2h or 1d (at most 7d); prints the hold's id
+  swarmbox-power holds            the holds in force
+  swarmbox-power release ID|--all
+  swarmbox-power log              the last answers the host got, as they were sent
+
+WHAT KEEPS IT AWAKE (a blocker; its kind is all the host may learn, and only with SWARMBOX_POWER_EXPLAIN=1):
+  agent  a tab whose agent says `working` (OSC 7501 as the box reads it: swarmbox_agents.effective_status) and is not possibly stuck
+         (docs/stuck-detector.md: silent past the threshold). A stuck agent that still computes is a job; one that waits on the network
+         loses nothing it would not lose anyway. When the tabs cannot be read, the box counts as busy.
+  human  input on a terminal of the box (the read time of /dev/pts/N, as `w` reads idle time) less than HUMAN_IDLE_S ago; a Web Studio
+         or app client in the foreground whose presence changed less than FOREGROUND_IDLE_S ago (<run>/power/presence.json, written by
+         the gateway); a preview visited less than TRAFFIC_IDLE_S ago (<run>/power/traffic.json, the gateway too).
+  job    the box's processes used more than CPU_BUSY cores on average since the previous answer (its cgroup's cpu.stat; /proc/stat
+         when there is none): a build, a test run, a model, a server under load.
+  hold   a hold made with `swarmbox-power hold` that has not ended (<run>/power/holds/).
+With no blocker the box is quiet; after GRACE_S of quiet it is suspendable. A blocker ends the quiet; `resumed` starts it over, which
+also keeps a woken box up for at least GRACE_S.
+
+THE NEXT WAKE is the earliest `next` of an active scheduled sysop automation (<state>/sysop/automations.json), rounded down to the
+minute; the sysop runs what came due while the box slept by its own rules (automations.py: an `every` is not caught up, an `at`
+overdue by less than an hour runs).
+
+Settings (environment): SWARMBOX_POWER_GRACE_S (120), _HUMAN_IDLE_S (600), _FOREGROUND_IDLE_S (1800), _TRAFFIC_IDLE_S (600),
+_CPU_BUSY (0.25 cores), _EXPLAIN (0). Files: <SB_RUN_DIR>/power/ (holds, the gateway's presence and traffic, the grace and CPU marks,
+suspending.json) and <SB_STATE_DIR>/power/answers.jsonl (the last LOG_KEEP answers sent, for `log`).
+
+Exit: 0 with an answer (a veto too), 2 usage, 1 internal; with --json a failure is {"err", "msg"} on standard output.
+The standard library only, without site (-S).
+"""
+import fcntl
+import glob
+import json
+import math
+import os
+import re
+import secrets
+import subprocess
+import sys
+import time
+
+for _d in (os.path.dirname(os.path.realpath(__file__)), "/usr/local/lib/swarmbox"):
+    if os.path.isfile(os.path.join(_d, "swarmbox_agents.py")):
+        sys.path.insert(0, _d)
+        break
+import swarmbox_agents  # noqa: E402  - the agent registry: what `working` means for each agent
+
+POWER_VERSION = "1.0"
+RECHECK_S = 60
+WAKE_TOLERANCE_S = 60
+LOG_KEEP = 200
+MAX_HOLD_S = 7 * 86400
+TABS_TIMEOUT = 10.0
+CPU_SAMPLE_MIN_S = 5.0          # a previous CPU mark younger than this says too little: measure again
+CPU_SAMPLE_MAX_S = 900.0        # one older than this averages too much: measure again
+BLOCKER_ORDER = ("agent", "human", "job", "hold")
+EXIT = {"usage": 2, "internal": 1}
+
+
+class PowerError(Exception):
+    def __init__(self, code, msg):
+        super().__init__(msg)
+        self.code = code
+        self.msg = msg
+
+
+def usage_error(msg):
+    return PowerError("usage", msg)
+
+
+# ---------------------------------------------------------------- settings and places
+
+def _num(env, name, default, lo=0.0):
+    raw = (env.get("SWARMBOX_POWER_" + name) or "").strip()
+    try:
+        v = float(raw) if raw else default
+    except ValueError:
+        return default
+    return v if v >= lo and math.isfinite(v) else default
+
+
+def settings(env):
+    return {
+        "grace_s": _num(env, "GRACE_S", 120.0),
+        "human_idle_s": _num(env, "HUMAN_IDLE_S", 600.0),
+        "foreground_idle_s": _num(env, "FOREGROUND_IDLE_S", 1800.0),
+        "traffic_idle_s": _num(env, "TRAFFIC_IDLE_S", 600.0),
+        "cpu_busy": _num(env, "CPU_BUSY", 0.25),
+        "explain": (env.get("SWARMBOX_POWER_EXPLAIN") or "").strip() == "1",
+    }
+
+
+def run_dir(env):
+    return os.path.join(env.get("SB_RUN_DIR") or "/tmp/swarmbox", "power")
+
+
+def state_root(env):
+    if env.get("SB_STATE_DIR"):
+        return env["SB_STATE_DIR"]
+    xdg = env.get("XDG_STATE_HOME", "")
+    base = xdg if xdg.startswith("/") else os.path.join(env.get("HOME") or os.path.expanduser("~"), ".local", "state")
+    return os.path.join(base.rstrip("/") or "/", "swarmbox")
+
+
+def private_dir(path):
+    os.makedirs(path, mode=0o700, exist_ok=True)
+    try:
+        os.chmod(path, 0o700)
+    except OSError:
+        pass
+    return path
+
+
+def read_json(path):
+    try:
+        with open(path, encoding="utf-8") as f:
+            v = json.load(f)
+        return v if isinstance(v, dict) else None
+    except (OSError, ValueError):
+        return None
+
+
+def write_json(path, obj):
+    private_dir(os.path.dirname(path))
+    tmp = "%s.%d.tmp" % (path, os.getpid())
+    fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC | os.O_CLOEXEC, 0o600)
+    with os.fdopen(fd, "w", encoding="utf-8") as f:
+        f.write(json.dumps(obj) + "\n")
+    os.replace(tmp, path)
+
+
+def remove(path):
+    try:
+        os.unlink(path)
+    except FileNotFoundError:
+        pass
+
+
+def _float(v):
+    return float(v) if isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v) else None
+
+
+def stamp(t):
+    return time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(int(t)))
+
+
+class Lock:
+    """One answer at a time: the grace and CPU marks are read and written together."""
+
+    def __init__(self, env):
+        self.path = os.path.join(private_dir(run_dir(env)), "power.lock")
+
+    def __enter__(self):
+        self.fd = os.open(self.path, os.O_RDWR | os.O_CREAT | os.O_CLOEXEC, 0o600)
+        fcntl.flock(self.fd, fcntl.LOCK_EX)
+        return self
+
+    def __exit__(self, *exc):
+        os.close(self.fd)
+
+
+# ---------------------------------------------------------------- the signals
+
+def working_agents(env):
+    """The tabs whose agent works now, as [{"tab", "agent"}] for the local explanation; None when the tabs cannot be read."""
+    cmd = (env.get("SWARMBOX_POWER_TABS_CMD") or "swarmbox-tabs").split()
+    try:
+        p = subprocess.run(cmd + ["list"], input=b"", env=env, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, timeout=TABS_TIMEOUT)
+        rows = json.loads(p.stdout.decode("utf-8", "replace"))
+    except (OSError, ValueError, subprocess.TimeoutExpired):
+        return None
+    if p.returncode != 0 or not isinstance(rows, list):
+        return None
+    out = []
+    for r in rows:
+        if not isinstance(r, dict):
+            continue
+        st = swarmbox_agents.effective_status(r.get("status") if isinstance(r.get("status"), dict) else None, env)
+        if isinstance(st, dict) and st.get("state") == "working" and not r.get("stuck"):
+            out.append({"tab": str(r.get("tab") or "?"), "agent": str(r.get("agent") or r.get("cmd") or "?")})
+    return out
+
+
+def last_terminal_input(env):
+    """The newest read time of the box's terminals (/dev/pts/N): when someone last typed into one. None when there is none."""
+    best = None
+    for p in glob.glob(os.path.join(env.get("SWARMBOX_POWER_PTS_DIR") or "/dev/pts", "[0-9]*")):
+        try:
+            a = os.stat(p).st_atime
+        except OSError:
+            continue
+        best = a if best is None else max(best, a)
+    return best
+
+
+def foreground_activity(env, now):
+    """When a foreground client of the gateway last changed its presence, while one is in the foreground; else None."""
+    d = read_json(os.path.join(run_dir(env), "presence.json")) or {}
+    until, at = _float(d.get("until")), _float(d.get("active_at"))
+    if until is None or at is None or until < now:
+        return None
+    return at
+
+
+def last_traffic(env):
+    return _float((read_json(os.path.join(run_dir(env), "traffic.json")) or {}).get("at"))
+
+
+def cpu_usec(env):
+    """The CPU time the box has used, in microseconds: its cgroup's, or the machine's when it has none. None when unreadable."""
+    try:
+        with open(env.get("SWARMBOX_POWER_CPU_STAT") or "/sys/fs/cgroup/cpu.stat", encoding="ascii") as f:
+            for line in f:
+                k, _, v = line.partition(" ")
+                if k == "usage_usec":
+                    return int(v)
+    except (OSError, ValueError):
+        pass
+    try:
+        with open(env.get("SWARMBOX_POWER_PROC_STAT") or "/proc/stat", encoding="ascii") as f:
+            parts = f.readline().split()
+        if parts and parts[0] == "cpu":
+            busy = [int(x) for x in parts[1:9]]
+            del busy[3:5]                    # idle, iowait
+            hz = os.sysconf("SC_CLK_TCK") if hasattr(os, "sysconf") else 100
+            return sum(busy) * 1_000_000 // hz
+    except (OSError, ValueError):
+        pass
+    return None
+
+
+def cpu_cores(env, now, sleep):
+    """The cores used on average since the previous answer (or over one second when that one is too young or too old); None unknown."""
+    mark_path = os.path.join(run_dir(env), "cpu.json")
+    cur = cpu_usec(env)
+    if cur is None:
+        return None
+    mark = read_json(mark_path) or {}
+    at, used = _float(mark.get("at")), _float(mark.get("usec"))
+    if at is None or used is None or not CPU_SAMPLE_MIN_S <= now - at <= CPU_SAMPLE_MAX_S or cur < used:
+        sleep(1.0)
+        at, used, now = now, cur, now + 1.0
+        cur = cpu_usec(env)
+        if cur is None:
+            return None
+    write_json(mark_path, {"at": now, "usec": cur})
+    return max(0.0, (cur - used) / 1e6 / max(now - at, 1e-3))
+
+
+def holds(env, now, prune=True):
+    """The holds in force, oldest first; ended ones are removed."""
+    out = []
+    for p in glob.glob(os.path.join(run_dir(env), "holds", "*.json")):
+        h = read_json(p)
+        until = _float((h or {}).get("until"))
+        if until is None or until <= now:
+            if prune:
+                remove(p)
+            continue
+        out.append(h)
+    return sorted(out, key=lambda h: (_float(h.get("made")) or 0, str(h.get("id"))))
+
+
+def next_wake(env, now):
+    """(epoch rounded down to the minute, automation id) of the earliest active scheduled automation after now; (None, None) when none."""
+    d = read_json(os.path.join(state_root(env), "sysop", "automations.json")) or {}
+    best = (None, None)
+    for x in d.get("items") or []:
+        if not isinstance(x, dict) or x.get("kind") != "schedule" or x.get("state") != "active":
+            continue
+        n = _float(x.get("next"))
+        if n is None or n <= now:
+            continue
+        if best[0] is None or n < best[0]:
+            best = (n, x.get("id"))
+    if best[0] is None:
+        return best
+    return (best[0] // 60 * 60, best[1])
+
+
+# ---------------------------------------------------------------- the answer
+
+def evaluate(env, now=None, sleep=time.sleep):
+    """Everything the box knows, for itself: {"blockers": {kind: [reasons]}, "suspendable", "recheck_after_s", "wake", ...}."""
+    s = settings(env)
+    now = time.time() if now is None else now
+    blockers = {}
+
+    def block(kind, why):
+        blockers.setdefault(kind, []).append(why)
+
+    cores = cpu_cores(env, now, sleep)                       # first: the tabs' own reading must not be measured
+    if cores is not None and cores > s["cpu_busy"]:
+        block("job", "the box used %.2f cores (more than %.2f)" % (cores, s["cpu_busy"]))
+    agents = working_agents(env)
+    if agents is None:
+        block("agent", "the tabs could not be read")
+    for a in agents or []:
+        block("agent", "%s works in tab %s" % (a["agent"], a["tab"]))
+    typed = last_terminal_input(env)
+    if typed is not None and now - typed < s["human_idle_s"]:
+        block("human", "a terminal got input %ds ago" % max(0, now - typed))
+    fg = foreground_activity(env, now)
+    if fg is not None and now - fg < s["foreground_idle_s"]:
+        block("human", "a Web Studio or app client is in the foreground (active %ds ago)" % max(0, now - fg))
+    seen = last_traffic(env)
+    if seen is not None and now - seen < s["traffic_idle_s"]:
+        block("human", "a preview was visited %ds ago" % max(0, now - seen))
+    hs = holds(env, now)
+    for h in hs:
+        block("hold", "%s until %s (%s)" % (h.get("id"), stamp(h["until"]), h.get("reason") or "no reason given"))
+
+    quiet_path = os.path.join(run_dir(env), "quiet.json")
+    quiet_since = None
+    if blockers:
+        remove(quiet_path)
+        recheck = RECHECK_S
+    else:
+        quiet_since = _float((read_json(quiet_path) or {}).get("since"))
+        if quiet_since is None or quiet_since > now:
+            quiet_since = now
+            write_json(quiet_path, {"since": now})
+        left = s["grace_s"] - (now - quiet_since)
+        recheck = RECHECK_S if left <= 0 else min(RECHECK_S, max(1, math.ceil(left)))
+    wake, wake_id = next_wake(env, now)
+    return {
+        "now": now,
+        "blockers": blockers,
+        "quiet_since": quiet_since,
+        "suspendable": not blockers and quiet_since is not None and now - quiet_since >= s["grace_s"],
+        "recheck_after_s": int(recheck),
+        "wake": wake,
+        "wake_id": wake_id,
+        "holds": hs,
+        "explain": s["explain"],
+        "suspending": os.path.exists(os.path.join(run_dir(env), "suspending.json")),
+    }
+
+
+def _kinds(ev):
+    return [k for k in BLOCKER_ORDER if k in ev["blockers"]]
+
+
+def host_state(ev):
+    """power-v1 state: only what the contract writes down."""
+    out = {
+        "power_version": POWER_VERSION,
+        "now": stamp(ev["now"]),
+        "suspendable": ev["suspendable"],
+        "recheck_after_s": ev["recheck_after_s"],
+        "next_wake_at": stamp(ev["wake"]) if ev["wake"] is not None else None,
+        "wake_tolerance_s": WAKE_TOLERANCE_S,
+    }
+    if ev["explain"]:
+        out["blockers"] = _kinds(ev)
+    return out
+
+
+def host_prepare(ev, verdict):
+    out = {
+        "power_version": POWER_VERSION,
+        "verdict": verdict,
+        "retry_after_s": None if verdict == "go" else ev["recheck_after_s"],
+        "next_wake_at": stamp(ev["wake"]) if ev["wake"] is not None else None,
+        "wake_tolerance_s": WAKE_TOLERANCE_S,
+    }
+    if ev["explain"]:
+        out["blockers"] = _kinds(ev)
+    return out
+
+
+def ack():
+    return {"power_version": POWER_VERSION, "ok": True}
+
+
+def log_answer(env, call, answer, now):
+    """Keep what the host got, as it was sent (`swarmbox-power log`): the last LOG_KEEP answers."""
+    path = os.path.join(private_dir(os.path.join(state_root(env), "power")), "answers.jsonl")
+    try:
+        with open(path, encoding="utf-8") as f:
+            lines = f.read().splitlines()[-(LOG_KEEP - 1):]
+    except OSError:
+        lines = []
+    lines.append(json.dumps({"at": stamp(now), "call": call, "answer": answer}))
+    tmp = "%s.%d.tmp" % (path, os.getpid())
+    fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC | os.O_CLOEXEC, 0o600)
+    with os.fdopen(fd, "w", encoding="utf-8") as f:
+        f.write("\n".join(lines) + "\n")
+    os.replace(tmp, path)
+
+
+# ---------------------------------------------------------------- the calls
+
+def call_state(env, now=None, sleep=time.sleep):
+    with Lock(env):
+        ev = evaluate(env, now, sleep)
+    return ev, host_state(ev)
+
+
+def call_prepare(env, now=None, sleep=time.sleep, sync=os.sync):
+    with Lock(env):
+        ev = evaluate(env, now, sleep)
+        if not ev["suspendable"]:
+            return ev, host_prepare(ev, "veto")
+        write_json(os.path.join(run_dir(env), "suspending.json"), {"since": ev["now"]})
+        sync()
+        return ev, host_prepare(ev, "go")
+
+
+def call_abort(env):
+    with Lock(env):
+        remove(os.path.join(run_dir(env), "suspending.json"))
+    return ack()
+
+
+def call_resumed(env):
+    """The VM runs again: no longer about to sleep, and the quiet (so the grace) and the CPU mark start over."""
+    with Lock(env):
+        for name in ("suspending.json", "quiet.json", "cpu.json"):
+            remove(os.path.join(run_dir(env), name))
+    return ack()
+
+
+DURATION = re.compile(r"^(\d+)([smhd]?)$")
+
+
+def parse_duration(text):
+    m = DURATION.match(str(text or "").strip().lower())
+    if not m:
+        raise usage_error("a duration is a number with s, m, h or d (90s, 30m, 2h, 1d): not %r" % text)
+    n = int(m.group(1)) * {"": 1, "s": 1, "m": 60, "h": 3600, "d": 86400}[m.group(2)]
+    if not 0 < n <= MAX_HOLD_S:
+        raise usage_error("a hold lasts from 1 second to 7 days")
+    return n
+
+
+def make_hold(env, duration, reason, now=None):
+    now = time.time() if now is None else now
+    hid = "h" + secrets.token_hex(4)
+    clean = re.sub(r"\s+", " ", "".join(c if c.isprintable() else " " for c in reason)).strip()[:120]
+    h = {"id": hid, "made": now, "until": now + parse_duration(duration), "reason": clean}
+    write_json(os.path.join(run_dir(env), "holds", hid + ".json"), h)
+    return h
+
+
+def release(env, which):
+    gone = []
+    for p in glob.glob(os.path.join(run_dir(env), "holds", "*.json")):
+        hid = os.path.basename(p)[: -len(".json")]
+        if which == "--all" or hid == which:
+            remove(p)
+            gone.append(hid)
+    if not gone and which != "--all":
+        raise usage_error("no hold %r (swarmbox-power holds lists them)" % which)
+    return gone
+
+
+# ---------------------------------------------------------------- for a person
+
+def ago(secs):
+    s = int(max(0, secs))
+    return "%ds" % s if s < 120 else "%dm" % (s // 60) if s < 7200 else "%dh" % (s // 3600)
+
+
+def explain(ev, env):
+    s = settings(env)
+    lines = []
+    if ev["suspendable"]:
+        lines.append("may sleep: quiet for %s (the grace is %s)" % (ago(ev["now"] - ev["quiet_since"]), ago(s["grace_s"])))
+    elif ev["blockers"]:
+        lines.append("stays awake:")
+        for k in BLOCKER_ORDER:
+            for why in ev["blockers"].get(k, []):
+                lines.append("  %-5s  %s" % (k, why))
+    else:
+        lines.append("quiet for %s: may sleep in %ds" % (ago(ev["now"] - ev["quiet_since"]), ev["recheck_after_s"]))
+    if ev["wake"] is not None:
+        lines.append("must run again at %s (automation %s)" % (stamp(ev["wake"]), ev["wake_id"]))
+    if ev["suspending"]:
+        lines.append("the host said it is about to suspend the box (prepare answered go)")
+    lines.append("the host learns: suspendable %s, ask again in %ds, next wake %s%s" % (
+        "yes" if ev["suspendable"] else "no", ev["recheck_after_s"], stamp(ev["wake"]) if ev["wake"] is not None else "none",
+        ", and the kinds of blocker" if ev["explain"] else " (nothing more: SWARMBOX_POWER_EXPLAIN=1 adds the kinds of blocker)"))
+    return "\n".join(lines)
+
+
+HELP = "\n".join(line for line in __doc__.splitlines() if line.startswith("  swarmbox-power"))
+
+
+def main(argv=None, env=None):
+    argv = sys.argv[1:] if argv is None else argv
+    env = dict(os.environ) if env is None else env
+    as_json = "--json" in argv
+    args = [a for a in argv if a != "--json"]
+    cmd = args[0] if args else "state"
+    out = sys.stdout
+    try:
+        if cmd in ("-h", "--help", "help") or "--help" in args or "-h" in args:
+            sub = [line for line in HELP.splitlines() if line.startswith("  swarmbox-power %s " % cmd)]
+            out.write("usage:\n" + "\n".join(sub or HELP.splitlines()) + "\n")
+            return 0
+        if cmd in ("state", "prepare", "abort", "resumed"):
+            if len(args) > 1:
+                raise usage_error("%s takes no argument" % cmd)
+            if cmd == "state":
+                ev, answer = call_state(env)
+            elif cmd == "prepare":
+                ev, answer = call_prepare(env)
+            else:
+                ev, answer = None, call_abort(env) if cmd == "abort" else call_resumed(env)
+            if as_json:
+                log_answer(env, cmd, answer, time.time())
+                out.write(json.dumps(answer) + "\n")
+            elif ev is not None:
+                out.write(("prepare: %s\n" % answer["verdict"] if cmd == "prepare" else "") + explain(ev, env) + "\n")
+            else:
+                out.write("ok\n")
+            return 0
+        if cmd == "hold":
+            if len(args) < 2:
+                raise usage_error("hold DURATION [REASON...]")
+            h = make_hold(env, args[1], " ".join(args[2:]))
+            if as_json:
+                out.write(json.dumps(h) + "\n")
+            else:
+                out.write("%s: awake until %s\n" % (h["id"], stamp(h["until"])))
+                if os.path.exists(os.path.join(run_dir(env), "suspending.json")):
+                    out.write("note: the host is suspending the box now and may not see this hold before it does\n")
+            return 0
+        if cmd == "holds":
+            hs = holds(env, time.time())
+            if as_json:
+                out.write(json.dumps(hs) + "\n")
+            else:
+                for h in hs:
+                    out.write("%s  until %s  %s\n" % (h["id"], stamp(h["until"]), h.get("reason") or ""))
+                if not hs:
+                    out.write("no hold\n")
+            return 0
+        if cmd == "release":
+            if len(args) != 2:
+                raise usage_error("release ID|--all")
+            gone = release(env, args[1])
+            out.write(json.dumps(gone) + "\n" if as_json else "released: %s\n" % (" ".join(gone) or "none"))
+            return 0
+        if cmd == "log":
+            path = os.path.join(state_root(env), "power", "answers.jsonl")
+            try:
+                with open(path, encoding="utf-8") as f:
+                    out.write(f.read())
+            except OSError:
+                out.write("" if as_json else "the host asked nothing yet\n")
+            return 0
+        raise usage_error("unknown command %r (swarmbox-power --help)" % cmd)
+    except PowerError as e:
+        return fail(e.code, e.msg, as_json)
+    except Exception as e:  # noqa: BLE001  - the host must get an answer it can read: it then keeps the box awake
+        # the details (a path, a name) stay in the box: standard error is not part of the answer
+        sys.stderr.write("swarmbox-power: %s: %s\n" % (type(e).__name__, e))
+        return fail("internal", "the box could not answer (swarmbox-power state, in the box, says why)", as_json)
+
+
+def fail(code, msg, as_json):
+    if as_json:
+        sys.stdout.write(json.dumps({"err": code, "msg": msg}) + "\n")
+    else:
+        sys.stderr.write("swarmbox-power: %s\n" % msg)
+    return EXIT.get(code, 1)
+
+
+if __name__ == "__main__":
+    sys.exit(main())
