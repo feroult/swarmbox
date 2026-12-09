@@ -306,6 +306,77 @@ class Handshake(PowerCase):
         self.assertTrue(self.state(NOW + 120)[1]["suspendable"])
 
 
+class Modes(PowerCase):
+    def quiet_for(self, secs, mode):
+        power.call_state(self.env, NOW, self.sleep, mode)
+        return power.call_state(self.env, NOW + secs, self.sleep, mode)[1]["suspendable"]
+
+    def test_aggressive_sleeps_sooner_and_conservative_later(self):
+        self.assertTrue(self.quiet_for(60, "aggressive"))
+        self.setUp()
+        self.assertFalse(self.quiet_for(120 + 479, "conservative"))
+        self.assertTrue(power.call_state(self.env, NOW + 600, self.sleep, "conservative")[1]["suspendable"])
+
+    def test_the_mode_sets_how_long_input_counts(self):
+        t = self.typed()
+        self.assertNotIn("human", power.call_state(self.env, t + 301, self.sleep, "aggressive")[0]["blockers"])
+        self.assertIn("human", power.call_state(self.env, t + 301, self.sleep, "balanced")[0]["blockers"])
+
+    def test_the_box_s_own_setting_wins_over_the_mode(self):
+        self.env["SWARMBOX_POWER_GRACE_S"] = "300"
+        self.assertFalse(self.quiet_for(60, "aggressive"))
+
+    def test_the_mode_never_frees_a_working_agent(self):
+        self.tabs([{"tab": "t3", "agent": "claude", "status": {"state": "working", "app": "claude"}}])
+        self.assertFalse(self.quiet_for(3600, "aggressive"))
+
+
+class Wakes(PowerCase):
+    def setUp(self):
+        super().setUp()
+        self.env["HC_TERMINAL_ID"] = "t7"
+
+    def test_a_wake_is_for_the_caller_s_own_tab(self):
+        w = power.make_wake(self.env, "check the CI", within="20m", now=NOW)
+        self.assertEqual((w["tab"], w["text"], w["at"]), ("t7", "check the CI", NOW + 1200))
+        del self.env["HC_TERMINAL_ID"]
+        with self.assertRaises(power.PowerError):
+            power.make_wake(self.env, "check the CI", within="20m", now=NOW)
+        self.assertEqual(power.make_wake(self.env, "x", within="1m", tab="t9", now=NOW)["tab"], "t9")
+
+    def test_the_host_learns_the_minute_and_nothing_else(self):
+        self.env["SWARMBOX_POWER_EXPLAIN"] = "1"
+        w = power.make_wake(self.env, "check the CI of PR 42 for acme", within="20m", now=NOW)
+        _, answer = self.state()
+        self.assertEqual(answer["next_wake_at"], power.stamp((NOW + 1200) // 60 * 60))
+        self.assertEqual(answer["blockers"], [])
+        wire = json.dumps(answer)
+        for secret in ("CI", "acme", "t7", w["id"]):
+            self.assertNotIn(secret, wire)
+
+    def test_a_wake_about_to_be_delivered_keeps_the_box_awake(self):
+        power.make_wake(self.env, "go on", within="90s", now=NOW)
+        self.assertIn("hold", self.state()[0]["blockers"])
+        self.assertIn("hold", self.state(NOW + 200)[0]["blockers"])         # due and not delivered yet
+        self.assertNotIn("hold", self.state(NOW + 90 + 3601)[0]["blockers"])  # past the hour: dropped
+        self.assertEqual(power.wakes(self.env, NOW + 90 + 3601), [])
+
+    def test_release_cancels_a_wake(self):
+        w = power.make_wake(self.env, "go on", within="1h", now=NOW)
+        self.assertEqual(power.release(self.env, w["id"]), [w["id"]])
+        self.assertIsNone(self.state()[1]["next_wake_at"])
+
+    def test_times_are_checked(self):
+        self.assertEqual(power.parse_at("2026-12-10T12:00:00Z", NOW), 1796904000)
+        at = power.parse_at("09:30", NOW)
+        self.assertTrue(NOW < at <= NOW + 86400)
+        for bad in (dict(within="31d"), dict(at="2020-01-01T00:00:00Z"), dict(at="soon"), dict(), dict(within="1m", at="09:30")):
+            with self.assertRaises(power.PowerError, msg=bad):
+                power.make_wake(self.env, "x", now=NOW, **bad)
+        with self.assertRaises(power.PowerError):
+            power.make_wake(self.env, "   ", within="1m", now=NOW)
+
+
 class CommandLine(PowerCase):
     def run_cli(self, *args, env=None):
         return subprocess.run([sys.executable, SCRIPT] + list(args), env=env or self.env, capture_output=True, text=True,
@@ -328,6 +399,20 @@ class CommandLine(PowerCase):
         self.assertEqual(contract.errors("error", answer, "power-v1"), [])
         self.assertEqual(answer["err"], "internal")
         self.assertNotIn(self.tmp, r.stdout)
+
+    def test_the_mode_is_checked_and_only_for_state_and_prepare(self):
+        r = self.run_cli("state", "--json", "--mode", "aggressive")
+        self.assertEqual(contract.errors("state", json.loads(r.stdout), "power-v1"), [])
+        for args in (("state", "--json", "--mode", "turbo"), ("hold", "1h", "--mode", "aggressive", "--json")):
+            r = self.run_cli(*args)
+            self.assertEqual((r.returncode, json.loads(r.stdout)["err"]), (2, "usage"), args)
+
+    def test_a_wake_from_the_command_line(self):
+        r = self.run_cli("wake", "--in", "20m", "check", "the", "CI", "--json", env=dict(self.env, HC_TERMINAL_ID="t7"))
+        self.assertEqual(r.returncode, 0, r.stderr)
+        w = json.loads(r.stdout)
+        self.assertEqual((w["tab"], w["text"]), ("t7", "check the CI"))
+        self.assertIn(w["id"], self.run_cli("wakes").stdout)
 
     def test_a_person_sees_the_reasons(self):
         self.tabs([{"tab": "t3", "agent": "claude", "status": {"state": "working", "app": "claude"}}])

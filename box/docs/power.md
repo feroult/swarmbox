@@ -40,10 +40,41 @@ With no blocker the box is quiet. After 2 minutes of quiet it is `suspendable`. 
 The gateway writes the foreground and preview signals (`container/web/herdr/power-presence.mjs`) to `<SB_RUN_DIR>/power/`. Each
 file holds two times and nothing about who or what.
 
+## The host's mode
+
+`state` and `prepare` take `--mode conservative|balanced|aggressive` (default `balanced`). The host can tie it to a plan or a time
+of day. It sets how soon after people stop using the box it may sleep:
+
+| | conservative | balanced | aggressive |
+|---|---|---|---|
+| grace before `suspendable` | 10 min | 2 min | 1 min |
+| no terminal input for | 30 min | 10 min | 5 min |
+| a foreground client inactive for | 60 min | 30 min | 10 min |
+| no preview visit for | 30 min | 10 min | 5 min |
+
+A working agent, a hold, a busy CPU and a wake about to be delivered keep the box awake in every mode. A `SWARMBOX_POWER_*` setting
+of the box wins over the mode. The mode goes in and nothing comes out: the answers are the same.
+
+## Wakes: carrying on later
+
+An agent's own timers (`sleep`, `setTimeout`, a scheduled wakeup) are measured with the monotonic clock, which stops while the VM is
+suspended. Linux's `nanosleep` says so. A timer set for 20 minutes, with the VM suspended after 5, fires only after 15 more minutes
+awake. Waking the VM at the time does not fire it: the box wakes, stays idle and sleeps again.
+
+So the agent asks the box instead: `swarmbox power wake --in 20m "check the CI of the PR"` (or `--at 09:30`, or an ISO 8601 time).
+The box binds the wake to the caller's tab (`HC_TERMINAL_ID`, or `--tab`). It counts the time in `next_wake_at`, so the host wakes
+the VM for it. At the time, by the wall clock, the Web Studio's gateway types the text into that tab (`power-wakes.mjs`), as the
+person would. A busy agent is tried again every 10 s, for an hour at most. A tab that is gone drops the wake. From 2 minutes
+before its time until it is delivered, a wake keeps the box awake.
+
+The text and the tab stay in the box (`<SB_RUN_DIR>/power/wakes/`). The host learns only the minute, the same way it learns an
+automation's. `swarmbox power wakes` lists them and `release ID` cancels one. The agents learn the command from the box's notes
+(`container/config/agent-notes.md`).
+
 ## The next wake
 
 `next_wake_at` is the earliest `next` of an active scheduled sysop automation (`cron`, `every` or `at`; see
-[sysop-automations-design.md](sysop-automations-design.md)), rounded down to the minute. The host wakes the VM before it, allowing
+[sysop-automations-design.md](sysop-automations-design.md)) or of a wake, rounded down to the minute. The host wakes the VM before it, allowing
 its own resume time. `wake_tolerance_s` is how late the box may still run it. What came due while the box slept runs by the
 automations' own rules: an `every` is not caught up, and an `at` overdue by less than an hour runs.
 

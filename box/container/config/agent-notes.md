@@ -22,6 +22,10 @@ no other machine): `swarmbox-stack init` once in the project, then `swarmbox-sta
 and commit what it writes. Programs missing beside a `devenv.nix`: `swarmbox-stack info` says whether it is trusted, and
 `swarmbox-stack trust` lets it load and builds it (it runs the project's code, as its build and tests do).
 
+**To carry on later** (check a CI run in 20 minutes, the next round of a loop), run `swarmbox power wake --in 20m "<what to do>"`:
+the box types that text into your tab at the time. The box may be suspended while you wait, and your own timers (sleep, a scheduled
+wakeup) stop with it.
+
 **Shell commands Claude Code can read**, or it stops to ask even in auto-approve mode: quote heredoc delimiters (`<<'EOF'`) and
 pass values through the environment or a fixed path, never `$VAR`, `$(...)` or backticks in an unquoted heredoc; put a long
 script in a file and run it; run `rm` alone with literal paths, never in a pipe, a loop, `xargs`, `$(...)` or a heredoc.
