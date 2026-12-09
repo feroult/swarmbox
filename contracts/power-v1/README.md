@@ -17,6 +17,12 @@ did not run, and the box never calls out.
 | `swarmbox power abort --json` | `ack` | The host did not freeze the VM after a `go`: the mark is taken away. |
 | `swarmbox power resumed --json` | `ack` | The VM runs again: the box starts its grace period over. The box also sees by itself that it slept (its kernel's boot-time clock moved ahead of its monotonic one) and does the same, so a host that misses this call does not suspend a box that just woke for a schedule. |
 
+`state` and `prepare` take `--mode conservative|balanced|aggressive` (default `balanced`): how soon after people stop using
+the box it may sleep. It changes the grace period and how long the box waits after the last input, foreground client or
+preview visit; a working agent, a hold, a busy CPU and a wake about to be delivered keep the box awake in every mode. Give the same
+mode to both calls. The box's own settings (`SWARMBOX_POWER_*`), when its owner set them, win over the mode. The mode goes into the
+box and nothing comes out: the answers are the same in every mode.
+
 A host that gets an `error`, no answer, or an answer it cannot read, does not suspend the box.
 
 ## What the box says, and what it never says
