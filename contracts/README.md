@@ -1,6 +1,7 @@
 # Contracts: what the box and the app agree on
 
-The Mobile API `/m/v1` as files that tests read on both sides. The prose that explains it is in
+The Mobile API `/m/v1` as files that tests read on both sides. [power-v1/](power-v1/README.md) is another one: what a host
+that runs the box in a virtual machine asks it before suspending the VM. The prose that explains it is in
 [mobile/docs/architecture/04-contracts.md](../mobile/docs/architecture/04-contracts.md) (REST, errors, events) and
 [05-realtime-and-offline.md](../mobile/docs/architecture/05-realtime-and-offline.md) (the journal, resume); the data model
 is [03-data-model.md](../mobile/docs/architecture/03-data-model.md). Where a schema and the prose differ, the schema is the
@@ -8,6 +9,7 @@ contract and the prose is fixed in the same change.
 
 ```
 contracts/
+├── power-v1/             may the box sleep now (power-v1/README.md)
 └── m-v1/
     ├── schemas/          JSON Schema (draft 2020-12), one file per message or shared type, $id under
     │                     https://swarmbox.dev/contracts/m-v1/ (an identifier: nothing is fetched)

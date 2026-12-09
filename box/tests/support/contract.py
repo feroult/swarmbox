@@ -1,45 +1,55 @@
-"""The /m/v1 contract (contracts/m-v1 at the repository root) for the box's tests: what the gateway answers must be valid
-against the same schemas the app's tests read. A JSON Schema (draft 2020-12) validator of the parts those schemas use,
-standard library only (tests/README.md); tests/fast/test_contracts.py proves it against every example of the contract.
+"""The contracts at the repository root (contracts/m-v1, contracts/power-v1) for the box's tests: what the box answers must be
+valid against the same schemas the other side's tests read. A JSON Schema (draft 2020-12) validator of the parts those schemas
+use, standard library only (tests/README.md); tests/fast/test_contracts.py proves it against every example of each contract.
+Without `family`, a name is one of /m/v1's.
 """
 import datetime
 import json
 import os
 import re
 
-ROOT = os.path.normpath(os.path.join(os.path.dirname(__file__), "..", "..", "..", "contracts", "m-v1"))
+CONTRACTS = os.path.normpath(os.path.join(os.path.dirname(__file__), "..", "..", "..", "contracts"))
+ROOT = os.path.join(CONTRACTS, "m-v1")
 SCHEMAS = os.path.join(ROOT, "schemas")
 EXAMPLES = os.path.join(ROOT, "examples")
 VECTORS = os.path.join(ROOT, "vectors")
-BASE = "https://swarmbox.dev/contracts/m-v1/"
+BASE = "https://swarmbox.dev/contracts/"
+FAMILIES = ("m-v1", "power-v1")
 
 _cache = {}
 
 
-def schema(name):
-    """The schema of a message (`meta`, `snapshot`, `pair-response`, ...)."""
-    return _load(name + ".schema.json")
+def examples_dir(family="m-v1"):
+    return os.path.join(CONTRACTS, family, "examples")
+
+
+def schema(name, family="m-v1"):
+    """The schema of a message (`meta`, `snapshot`, `pair-response`, ...) of the contract `family`."""
+    return _load(family + "/" + name + ".schema.json")
 
 
 def _load(file):
+    """`file` is <family>/<name>.schema.json."""
     if file not in _cache:
-        with open(os.path.join(SCHEMAS, file), encoding="utf-8") as f:
+        family, _, name = file.partition("/")
+        with open(os.path.join(CONTRACTS, family, "schemas", name), encoding="utf-8") as f:
             _cache[file] = json.load(f)
     return _cache[file]
 
 
-def errors(name, value):
+def errors(name, value, family="m-v1"):
     """The errors of `value` against the schema `name`, as `path: what`; empty when the contract accepts it."""
     found = []
-    _check(schema(name), value, "$", name + ".schema.json", found)
+    _check(schema(name, family), value, "$", family + "/" + name + ".schema.json", found)
     return found
 
 
 def _resolve(ref, file):
     target, _, pointer = ref.partition("#")
     if target.startswith(BASE):
-        target = target[len(BASE):]
-    file = target or file
+        file = target[len(BASE):]
+    elif target:
+        file = file.partition("/")[0] + "/" + target
     node = _load(file)
     for part in [p for p in pointer.split("/") if p]:
         node = node[part.replace("~1", "/").replace("~0", "~")]

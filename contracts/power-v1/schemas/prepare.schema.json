@@ -1,0 +1,21 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://swarmbox.dev/contracts/power-v1/prepare.schema.json",
+  "title": "The box is ready to be frozen, or refuses",
+  "description": "The answer of `swarmbox power prepare --json`. go: the box checked again that it may sleep, wrote its disks out and marked itself as about to sleep; the host may freeze it now, and calls `resumed` when it runs again (or `abort` when it changes its mind). veto: it may not sleep; ask again after retry_after_s. retry_after_s is null with go; next_wake_at is the same as state's.",
+  "type": "object",
+  "required": ["power_version", "verdict", "retry_after_s", "next_wake_at", "wake_tolerance_s"],
+  "properties": {
+    "power_version": { "$ref": "common.schema.json#/$defs/power_version" },
+    "verdict": { "enum": ["go", "veto"] },
+    "retry_after_s": { "anyOf": [{ "type": "integer", "minimum": 1, "maximum": 3600 }, { "type": "null" }] },
+    "next_wake_at": { "$ref": "common.schema.json#/$defs/wake_at" },
+    "wake_tolerance_s": { "$ref": "common.schema.json#/$defs/wake_tolerance_s" },
+    "blockers": { "$ref": "common.schema.json#/$defs/blockers" }
+  },
+  "allOf": [
+    { "if": { "properties": { "verdict": { "const": "go" } } }, "then": { "properties": { "retry_after_s": { "type": "null" } } } },
+    { "if": { "properties": { "verdict": { "const": "veto" } } }, "then": { "properties": { "retry_after_s": { "type": "integer" } } } }
+  ],
+  "additionalProperties": false
+}
