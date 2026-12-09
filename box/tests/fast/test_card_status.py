@@ -104,7 +104,8 @@ NEXT = {
 }
 WORK_COLUMNS = ("none", "dirty", "dirty_ahead", "conflict", "unmerged", "unmerged_base_dirty", "merged")
 
-# wtStatusDue(entry, agent, now): first sight; never twice at once; a turn just ended; never mid-turn; then once a minute
+# wtStatusDue(entry, agent, now): first sight; never twice at once; a turn just ended; never mid-turn; then once a minute; at once
+# when expired here (a merge that kept the tab), mid-turn too
 DUE = [
     ((None, "idle", 0), True),
     (({"pending": True, "at": 0, "agent": "idle"}, "idle", 10 ** 9), False),
@@ -116,10 +117,13 @@ DUE = [
     (({"at": 1000, "agent": "idle"}, "idle", 1000 + 59999), False),
     (({"at": 1000, "agent": "idle"}, "idle", 1000 + 60000), True),
     (({"at": 1000, "agent": "done"}, "done", 1000 + 60000), True),
+    (({"at": 1000, "agent": "idle", "stale": True}, "idle", 1001), True),
+    (({"at": 1000, "agent": "working", "stale": True}, "working", 1001), True),
+    (({"pending": True, "at": 1000, "agent": "idle", "stale": True}, "idle", 1001), False),
 ]
 
 JS = r"""
-import { agentAxis, agentTitle, AGENT_GLYPH, workAxis, nextStep, wtStatusDue, wtStatusOf, wtStatusVersion, WT_STATUS_TTL_MS, createUnseenTracker } from './card-status.js';
+import { agentAxis, agentTitle, AGENT_GLYPH, workAxis, nextStep, wtStatusDue, wtStatusOf, wtStatusVersion, expireWtStatus, WT_STATUS_TTL_MS, createUnseenTracker } from './card-status.js';
 import TABS from './i18n/tabs.js';
 const input = JSON.parse(process.argv[1]);
 const out = {};
@@ -149,6 +153,25 @@ out.changes = changes;
 out.version = wtStatusVersion();
 out.known = wtStatusOf('t:1', 'done', { fetchFn, onChange }).ahead;
 out.askedAgain = asked.length;
+// merged and kept: the tab's fresh status is read again at once, and a merge while a read runs reads once more after it
+const merged = { ...input.wt, ahead: 0 };
+const fetchMerged = () => Promise.resolve({ ok: true, json: async () => merged });
+expireWtStatus('t:2');
+wtStatusOf('t:2', 'idle', { fetchFn: fetchMerged, onChange });
+await new Promise((r) => setTimeout(r, 0));
+await new Promise((r) => setTimeout(r, 0));
+out.afterMerge = wtStatusOf('t:2', 'idle').ahead;
+let midReads = 0;
+const slow = () => { midReads += 1; return Promise.resolve({ ok: true, json: async () => input.wt }); };
+expireWtStatus('t:3');
+wtStatusOf('t:3', 'idle', { fetchFn: slow, onChange });
+expireWtStatus('t:3');
+await new Promise((r) => setTimeout(r, 0));
+await new Promise((r) => setTimeout(r, 0));
+wtStatusOf('t:3', 'idle', { fetchFn: slow, onChange });
+await new Promise((r) => setTimeout(r, 0));
+await new Promise((r) => setTimeout(r, 0));
+out.midReads = midReads;
 // a 404 (the tab or its worktree is gone) clears the chip instead of keeping the stale status
 let goneChanges = 0;
 const gone = () => Promise.resolve({ ok: false, status: 404, json: async () => ({ error: 'no_such_tab' }) });
@@ -226,6 +249,10 @@ class CardStatus(unittest.TestCase):
         self.assertEqual(g["version"], 4)
         self.assertEqual(g["known"], 2)
         self.assertEqual(g["askedAgain"], 4)   # a fresh status is not read again
+
+    def test_a_merge_that_keeps_the_tab_reads_its_status_again(self):
+        self.assertEqual(self.got["afterMerge"], 0)
+        self.assertEqual(self.got["midReads"], 2)
 
     def test_a_404_clears_the_stale_status(self):
         self.assertIsNone(self.got["afterGone"])
