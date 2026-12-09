@@ -1,0 +1,1 @@
+{"power_version": "1.0", "now": "2026-12-09T14:02:11Z", "suspendable": false, "recheck_after_s": 60, "next_wake_at": null, "wake_tolerance_s": 60, "blockers": ["agent", "human"]}

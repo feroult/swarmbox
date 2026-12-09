@@ -1,0 +1,13 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://swarmbox.dev/contracts/power-v1/error.schema.json",
+  "title": "A failure",
+  "description": "What `swarmbox power ... --json` prints, with a non-zero exit, when it cannot answer. A host that gets it (or nothing) does not suspend the box.",
+  "type": "object",
+  "required": ["err", "msg"],
+  "properties": {
+    "err": { "description": "usage, not_running, internal.", "type": "string", "pattern": "^[a-z][a-z0-9_]*$" },
+    "msg": { "description": "For a person, in English.", "type": "string", "minLength": 1 }
+  },
+  "additionalProperties": false
+}

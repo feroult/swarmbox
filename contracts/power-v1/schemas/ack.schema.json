@@ -1,0 +1,13 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://swarmbox.dev/contracts/power-v1/ack.schema.json",
+  "title": "Taken",
+  "description": "The answer of `swarmbox power resumed --json` and `swarmbox power abort --json`.",
+  "type": "object",
+  "required": ["power_version", "ok"],
+  "properties": {
+    "power_version": { "$ref": "common.schema.json#/$defs/power_version" },
+    "ok": { "const": true }
+  },
+  "additionalProperties": false
+}

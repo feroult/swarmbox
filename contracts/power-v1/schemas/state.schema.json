@@ -1,0 +1,23 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://swarmbox.dev/contracts/power-v1/state.schema.json",
+  "title": "May the box sleep now",
+  "description": "The answer of `swarmbox power state --json`. suspendable already includes the box's grace period: it is true only after the box has been quiet for a while. It carries no content, no names, no counts and no times of use.",
+  "type": "object",
+  "required": ["power_version", "now", "suspendable", "recheck_after_s", "next_wake_at", "wake_tolerance_s"],
+  "properties": {
+    "power_version": { "$ref": "common.schema.json#/$defs/power_version" },
+    "now": { "$ref": "common.schema.json#/$defs/timestamp", "description": "The box's clock when it answered (a host can see a skew after a resume)." },
+    "suspendable": { "type": "boolean" },
+    "recheck_after_s": {
+      "description": "When asking again is worth it: the end of the grace period, or a regular interval.",
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 3600
+    },
+    "next_wake_at": { "$ref": "common.schema.json#/$defs/wake_at" },
+    "wake_tolerance_s": { "$ref": "common.schema.json#/$defs/wake_tolerance_s" },
+    "blockers": { "$ref": "common.schema.json#/$defs/blockers" }
+  },
+  "additionalProperties": false
+}
