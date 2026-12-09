@@ -116,9 +116,8 @@ export async function disconnectAgentAuth(agentId) {
 
 function buildSheet() {
   const title = h('h2', { class: 'aauth-title', id: 'aauth-sheet-title', text: t('auth.sheet_title') });
-  const sub = h('p', { class: 'aauth-sub', text: t('auth.sheet_sub') });
   const close = h('button', { type: 'button', class: 'sconn-x', 'aria-label': t('auth.close'), text: '×', onClick: () => closeAgentAuthSheet({ dismiss: true }) });
-  const head = h('div', { class: 'aauth-head' }, [h('div', {}, [title, sub]), close]);
+  const head = h('div', { class: 'aauth-head' }, [title, close]);
 
   sheetGrid = h('div', { class: 'aauth-grid' });
   const body = h('div', { class: 'aauth-scroll' }, [sheetGrid]);
