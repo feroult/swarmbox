@@ -5,6 +5,7 @@
 #
 #   (no command), attach, any other word   up, then run it in the box: `podman exec -it ... swarmbox-entrypoint attach ...`
 #   pubkey | addon | bus | tabs                 forwarded into the box with `podman exec`
+#   addon prefetch [--with] [NAME...]      fill the host's addon cache in a throwaway container of the image (no box, no workspace)
 #   version | help                         the version of this script | the command list
 #   config get|set|unset|list|path|seed    the settings (the tunnel token is read from the terminal, never argv)
 #   env add|rm NAME | env list             the names of host variables passed to the box (ENV_KEYS)
@@ -85,6 +86,7 @@ usage: swarmbox [--plain] [command [args...]]
   env add|rm NAME       pass a variable of yours into the box (env list shows them)
   pubkey                the box's git SSH key
   addon list|install|use|remove NAME  the addons of the box
+  addon prefetch [--with] [NAME...]   download addons into this host's cache, so that new boxes install them from it (no box needed)
   bus pub|sub ...                     the box's message bus (swarmbox-bus --help in the box)
   tabs list|active|stuck|screen|send  the tabs of the box (swarmbox-tabs --help in the box)
   mobile devices|revoke|admin ...     the phones paired with the box (swarmbox-mobile --help in the box)
@@ -107,6 +109,7 @@ is_file_key() {
         mobile.enabled) return 0 ;;
         previews.flat) return 0 ;;
         models.model|models.device|models.context|models.idle|models.vision) return 0 ;;
+        addons.cache_max_age) return 0 ;;
     esac
     return 1
 }
@@ -136,11 +139,12 @@ SYSOP_KEYS='sysop.brain sysop.model sysop.autonomy sysop.autoname sysop.autocont
 MOBILE_KEYS='mobile.enabled'
 PREVIEWS_KEYS='previews.flat'   # the Studio hosts whose previews are flat (<N>-<label>.<parent>, docs/previews.md); empty: none
 MODELS_KEYS='models.model models.device models.context models.idle models.vision'
-ADDON_KEYS="$VOICE_KEYS $SYSOP_KEYS $MOBILE_KEYS $PREVIEWS_KEYS $MODELS_KEYS"   # the keys passed to the box only when they differ from its defaults
+ADDONS_KEYS='addons.cache_max_age'   # days a `latest` addon of the host's addon cache stays usable (swarmbox addon prefetch)
+ADDON_KEYS="$VOICE_KEYS $SYSOP_KEYS $MOBILE_KEYS $PREVIEWS_KEYS $MODELS_KEYS $ADDONS_KEYS"   # the keys passed to the box only when they differ from its defaults
 
 is_key() { [ "$1" = NAME ] || is_file_key "$1"; }
 
-ALL_KEYS='NAME WORKSPACE HOSTNAME TZ INIT PORTS HOST_ACCESS GPU KVM BROWSER_URL WEB WEB_PORT WITH AGENT YOLO ENV_KEYS IMAGE CLOUDFLARE_TUNNEL_TOKEN voice.language voice.stt.model voice.stt.device voice.stt.vocabulary voice.web voice.topic sysop.brain sysop.model sysop.autonomy sysop.autoname sysop.autocontext sysop.summaries sysop.countdown sysop.max_steps sysop.max_seconds sysop.topic sysop.group mobile.enabled previews.flat models.model models.device models.context models.idle models.vision'
+ALL_KEYS='NAME WORKSPACE HOSTNAME TZ INIT PORTS HOST_ACCESS GPU KVM BROWSER_URL WEB WEB_PORT WITH AGENT YOLO ENV_KEYS IMAGE CLOUDFLARE_TUNNEL_TOKEN voice.language voice.stt.model voice.stt.device voice.stt.vocabulary voice.web voice.topic sysop.brain sysop.model sysop.autonomy sysop.autoname sysop.autocontext sysop.summaries sysop.countdown sysop.max_steps sysop.max_seconds sysop.topic sysop.group mobile.enabled previews.flat models.model models.device models.context models.idle models.vision addons.cache_max_age'
 
 # Sets DEFAULT_VAL to the built-in default (no subshell: these run for every key of every command); empty means "no default"
 # (the key is unset). AGENT has none here: the box records the first addon of WITH.
@@ -159,6 +163,7 @@ default_val() {
         voice.stt.model|voice.stt.device) DEFAULT_VAL=auto ;;
         models.model|models.device|models.context) DEFAULT_VAL=auto ;;
         models.idle) DEFAULT_VAL=600 ;;
+        addons.cache_max_age) DEFAULT_VAL=30 ;;
         models.vision) DEFAULT_VAL=on ;;
         voice.web|mobile.enabled) DEFAULT_VAL=1 ;;
         voice.topic|sysop.topic) DEFAULT_VAL=goal ;;
@@ -766,6 +771,9 @@ validate_value() {
             ;;
         models.idle)
             valid_int_range "$V_OUT" 0 86400 || { _bad "it must be a whole number of seconds from 0 (never unload) to 86400."; return 1; }
+            ;;
+        addons.cache_max_age)
+            valid_int_range "$V_OUT" 0 3650 || { _bad "it must be a whole number of days from 0 (never use a cached latest addon) to 3650."; return 1; }
             ;;
         models.vision)
             case $V_OUT in
@@ -1553,6 +1561,21 @@ cmd_create_flags() {
     if [ "$_os" != Darwin ]; then   # the warden's folder, read-only: its socket and status.json (docs/warden-design.md 4.1)
         emit -v
         emit "$WARDEN_DIR:/run/swarmbox-host:ro"
+    fi
+    # the host's addon cache (swarmbox addon prefetch), read-only, only when the host has one of its own user: nothing else changes
+    addon_cache_dir
+    if [ -d "$ADDON_CACHE_DIR" ]; then
+        case $ADDON_CACHE_DIR in
+            *:*|*,*) warn "the addon cache $ADDON_CACHE_DIR has a ':' or ',' in its path: the box is created without it" ;;
+            *)
+                if owned_by_me "$ADDON_CACHE_DIR"; then
+                    emit -v
+                    emit "$ADDON_CACHE_DIR:/run/swarmbox-addon-cache:ro"
+                else
+                    warn "the addon cache $ADDON_CACHE_DIR does not belong to you: the box is created without it"
+                fi
+                ;;
+        esac
     fi
     [ "$C_INIT" != 1 ] || emit --init
     [ "$TZ_R" = off ] || emit "--tz=$TZ_R"
@@ -4509,6 +4532,88 @@ cmd_power() {
     exec podman exec $p_t -e TERM "$BOX" swarmbox-entrypoint power "$@"
 }
 
+# ---------------------------------------------------------------- the host's addon cache
+
+# addon_cache_dir: sets ADDON_CACHE_DIR, the host's addon cache: $XDG_CACHE_HOME/swarmbox/addons (default ~/.cache/swarmbox/addons).
+# It holds only what is the same for every box (docs/addons-design.md, "The addon cache"); every box of this user sees it read-only.
+addon_cache_dir() {
+    xdg_root "${XDG_CACHE_HOME:-}" "$HOME/.cache"
+    ADDON_CACHE_DIR=$XDG_R/swarmbox/addons
+}
+
+# owned_by_me PATH: PATH belongs to the user running this script (GNU and busybox stat, then BSD stat; `test -O` is not POSIX).
+owned_by_me() {
+    _ob_u=$(stat -c %u "$1" 2> /dev/null) || _ob_u=$(stat -f %u "$1" 2> /dev/null) || return 1
+    [ "$_ob_u" = "$(id -u)" ]
+}
+
+# addon prefetch [--with] [--image REF] [NAME...]: runs `swarmbox-addon prefetch` in a throwaway container of the image (IMAGE, the
+# one the boxes run), with the cache mounted read-write and the same user mapping as a box, so the files are yours. No box and no
+# workspace: it can run before `setup`, on a machine that is being made into a VM image. Exit 1 when an addon could not be fetched.
+cmd_addon_prefetch() {
+    init_paths
+    ap_with=0
+    ap_image=
+    ap_names=
+    while [ $# -gt 0 ]; do
+        case $1 in
+            -h|--help|help) printf 'usage: swarmbox addon prefetch [--with] [--image REF] [NAME...]\n'; return 0 ;;
+            --with) ap_with=1; shift ;;
+            --image|--image=*) opt_arg --image "$@"; ap_image=$OPT_V; shift "$OPT_N" ;;
+            -*) usage "unknown option '$1'" ;;
+            *)
+                valid_addon_name "$1" || usage "'$1' is not an addon name (lower-case letters, digits, '_' and '-')"
+                ap_names="$ap_names $1"
+                shift
+                ;;
+        esac
+    done
+    if [ "$ap_with" = 1 ]; then
+        resolve WITH
+        if [ -n "$R_VAL" ]; then
+            validate_value WITH "$R_VAL" || exit 2
+            _oldifs=$IFS
+            IFS=,
+            set -f
+            for _a in $V_OUT; do
+                case " $ap_names " in *" $_a "*) ;; *) ap_names="$ap_names $_a" ;; esac
+            done
+            set +f
+            IFS=$_oldifs
+        else
+            warn "WITH is empty: no addon of it to prefetch."
+        fi
+    fi
+    [ -n "$ap_names" ] || usage "name the addons to prefetch, or give --with for those of WITH"
+    if [ -z "$ap_image" ]; then
+        resolve IMAGE
+        ap_image=$R_VAL
+    fi
+    valid_image_ref "$ap_image" || die 2 "addon prefetch: '$ap_image' is not an image reference."
+    need_podman
+    check_podman_version
+    if ! podman image exists "$ap_image" > /dev/null 2>&1; then
+        warn "pulling $ap_image (this can take a while)..."
+        pull_image "$ap_image" || die 3 "cannot pull $ap_image: ${PULL_MSG:-podman failed}."
+    fi
+    addon_cache_dir
+    case $ADDON_CACHE_DIR in
+        *:*|*,*) die 4 "the addon cache $ADDON_CACHE_DIR has a ':' or ',' in its path, which a Podman mount cannot take." ;;
+    esac
+    mkdir -p "$ADDON_CACHE_DIR" || die 1 "cannot create $ADDON_CACHE_DIR."
+    owned_by_me "$ADDON_CACHE_DIR" || die 4 "the addon cache $ADDON_CACHE_DIR does not belong to you."
+    set -f
+    # shellcheck disable=SC2086  # the names are checked addon names, split on blanks
+    set -- $ap_names
+    set +f
+    ap_sec=
+    [ "${SWARMBOX_TEST_OS:-$(uname -s)}" != Darwin ] || ap_sec='--security-opt label=disable'
+    warn "prefetching $* into $ADDON_CACHE_DIR with $ap_image..."
+    # shellcheck disable=SC2086  # ap_sec is empty or two words
+    podman run --rm --userns=keep-id:uid=1000,gid=1000 $ap_sec -v "$ADDON_CACHE_DIR:/run/swarmbox-addon-cache" \
+        "$ap_image" addon prefetch --to /run/swarmbox-addon-cache "$@"
+}
+
 # ---------------------------------------------------------------- the box: run a command in it
 
 # attach_main WORDS...: for every first word that is not handled above. Start the box if needed (a separate shell: `up` holds the
@@ -4600,5 +4705,14 @@ case ${1-} in
     setup) shift; cmd_setup "$@" ;;
     power) shift; cmd_power "$@" ;;
     -h|--help|help) help_text ;;
+    addon)
+        if [ "${2-}" = prefetch ]; then
+            USAGE_CMD='addon prefetch'
+            shift 2
+            cmd_addon_prefetch "$@"
+        else
+            attach_main "$@"
+        fi
+        ;;
     *) attach_main "$@" ;;
 esac

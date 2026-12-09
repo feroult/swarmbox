@@ -126,6 +126,33 @@ class InstallTest(unittest.TestCase):
         self.assertFalse(os.path.exists(os.path.join(self.home, ".local", "bin", "agy")))
         self.assertFalse(os.path.exists(os.path.join(self.prefix, "installed")))
 
+    def test_fetch_mode_keeps_the_verified_release_and_installs_nothing(self):
+        fetch = os.path.join(self.base, "fetch")
+        os.makedirs(fetch)
+        r = self.install(ADDON_FETCH=fetch)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertEqual(sorted(os.listdir(fetch)), ["manifest.json", "payload", "version"])
+        with open(os.path.join(fetch, "version")) as f:
+            self.assertEqual(f.read(), "1.2.3\n")
+        self.assertFalse(os.path.exists(os.path.join(self.home, ".local")))
+        self.assertFalse(os.path.exists(os.path.join(self.prefix, "installed")))
+
+    def test_the_cache_installs_with_no_network_and_is_checked_against_its_manifest(self):
+        cache = os.path.join(self.base, "cache")
+        os.makedirs(cache)
+        self.assertEqual(self.install(ADDON_FETCH=cache).returncode, 0)
+        open(self.calls, "w").close()
+        r = self.install(ADDON_CACHE=cache, FAKE_CURL_FAIL="1")
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertTrue(os.access(os.path.join(self.home, ".local", "bin", "agy"), os.X_OK))
+        with open(self.calls) as f:
+            self.assertNotIn("curl", f.read())
+        with open(os.path.join(cache, "payload"), "ab") as f:
+            f.write(b"x")
+        r = self.install(ADDON_CACHE=cache, FAKE_CURL_FAIL="1")
+        self.assertNotEqual(r.returncode, 0)
+        self.assertIn("SHA-512", r.stderr)
+
     def test_a_url_that_is_not_https_is_refused(self):
         self.publish(url="http://example.invalid/agy.tar.gz")
         r = self.install()
