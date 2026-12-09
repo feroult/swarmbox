@@ -1,0 +1,1 @@
+- Changed: in the Web Studio, an agent card's avatar no longer carries a small state glyph in its corner: the avatar's frame shows the state and the pill names it. An idle agent now sleeps instead, with two small "z" rising from its head (one still "z" under reduced motion).

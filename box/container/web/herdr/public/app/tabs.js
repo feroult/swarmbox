@@ -1001,18 +1001,21 @@ export function renderTabs(force = false) {
       const stage = document.createElement('div');
       stage.className = 'pixel-stage';
       if (isUnseen) phase(stage, 3200);
-      // the avatar and its corner glyph are pictures of what the card's name already says
+      // the avatar is a picture of what the card's name already says: its frame shows the state, the pill names it
       stage.setAttribute('aria-hidden', 'true');
       stage.innerHTML = pixelIconHtml(agentKind);
       if (tState === 'working') phase(stage.querySelector('svg'), 900);
       else if (tState === 'blocked') phase(stage.querySelector('svg'), 550);
-      // a stuck card's one warn signal is its pill: no corner glyph beside it
-      if (cs.agent !== 'stuck') {
-        const corner = document.createElement('span');
-        corner.className = 'pixel-corner';
-        corner.setAttribute('aria-hidden', 'true');
-        corner.textContent = AGENT_GLYPH[cs.agent];
-        stage.appendChild(corner);
+      // an idle agent sleeps: two z rise from its head (its own expression, not a badge)
+      if (cs.agent === 'idle') {
+        const zz = document.createElement('span');
+        zz.className = 'pixel-zz';
+        zz.innerHTML = '<i>z</i><i>z</i>';
+        // the second z is half a cycle behind the first, both on the clock so a redraw does not restart them
+        const [z1, z2] = zz.children;
+        phase(z1, 3600);
+        z2.style.animationDelay = `-${(Date.now() + 1800) % 3600}ms`;
+        stage.appendChild(zz);
       }
 
       const cInfo = document.createElement('div');
