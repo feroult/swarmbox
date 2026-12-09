@@ -1526,6 +1526,7 @@ let mockList = [
 
 let mockPushGate = null;
 let mockPushFail = false;
+let mockPushUpToDate = false;
 async function fakeRunWorktreeCmd(args, timeoutMs, opts = {}) {
   wtCalls.push({ args, timeoutMs });
   const sub = args[0];
@@ -1586,7 +1587,10 @@ async function fakeRunWorktreeCmd(args, timeoutMs, opts = {}) {
       }
       opts.onStderr('Writing objects:  50% (1/2)\rWriting objects: 100% (2/2), done.\nTo /fake/origin.git\n');
     }
-    return { ok: true, repo_root: args[1], branch: 'main', upstream: 'origin/main', head: '222', from: '111', commits: 1, hook: 'hooks/pre-push' };
+    if (mockPushUpToDate) {
+      return { ok: true, repo_root: args[1], branch: 'main', upstream: 'origin/main', head: '222', from: '', commits: 0, up_to_date: true, hook: 'hooks/pre-push' };
+    }
+    return { ok: true, repo_root: args[1], branch: 'main', upstream: 'origin/main', head: '222', from: '111', commits: 1, up_to_date: false, hook: 'hooks/pre-push' };
   }
   if (sub === 'undo-merge') {
     return { ok: true, repo_root: args[1], restored_sha: '111', undone_branch: 'sb/feat-1' };
@@ -1791,10 +1795,18 @@ async function reqJson(method, p, body) {
   assert.equal(done.data.state, 'pushed');
   assert.equal(done.data.phase, 'send');
   assert.equal(typeof done.data.hook_ms, 'number');
-  assert.deepEqual([done.data.commits, done.data.from, done.data.head], [1, '111', '222']);
+  assert.deepEqual([done.data.commits, done.data.from, done.data.head, done.data.up_to_date], [1, '111', '222', false]);
   // the progress counter's carriage return keeps only its last state
   assert.match(done.data.output, /\nWriting objects: 100% \(2\/2\), done\.\nTo /);
   assert.doesNotMatch(done.data.output, /50%/);
+
+  // an upstream that already had the branch: the job says nothing was sent
+  mockPushUpToDate = true;
+  await reqJson('POST', '/api/worktrees/main/action', { repo: '/fake/repo', action: 'push' });
+  await new Promise((res) => _realSetTimeout(res, 15));
+  const level = await reqJson('GET', '/api/worktrees/push-job?repo=/fake/repo');
+  assert.deepEqual([level.data.state, level.data.commits, level.data.from, level.data.up_to_date], ['pushed', 0, '', true]);
+  mockPushUpToDate = false;
 
   mockPushFail = true;
   await reqJson('POST', '/api/worktrees/main/action', { repo: '/fake/repo', action: 'push' });

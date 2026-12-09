@@ -1141,6 +1141,55 @@ class UndoAndPush(WorktreeCase):
         lines = p.stderr.splitlines()
         self.assertEqual(lines[0], "swarmbox: running the pre-push hook hooks/pre-push")
         self.assertIn("ok  test_a.py", lines[1:])
+        self.assertIn("   %s..%s main -> main" % (before, res["head"]), lines, "git's own line for the ref, not porcelain")
+        self.assertFalse([ln for ln in lines if "\t" in ln or ln == "Done"], "no porcelain line reaches the log")
+        self.assertFalse(res["up_to_date"])
+
+    def commit_pushed_elsewhere(self, bare):
+        """A commit the remote already has while this clone's view of the upstream is one behind: it was pushed from elsewhere."""
+        git(self.tmp, "init", "--bare", "-b", "main", bare)
+        git(self.repo, "remote", "add", "origin", bare)
+        wt.push_repo(self.repo, env=self.env)
+        with open(os.path.join(self.repo, "c.txt"), "w", encoding="utf-8") as f:
+            f.write("c")
+        git(self.repo, "add", "c.txt")
+        git(self.repo, "commit", "-m", "add c")
+        git(self.repo, "push", "-q", "origin", "main")
+        git(self.repo, "update-ref", "refs/remotes/origin/main", "HEAD~1")
+        self.assertEqual(wt.repo_status(self.repo, env=self.env)["ahead_origin"], 1)
+
+    def test_a_push_the_upstream_already_had_says_nothing_was_sent_though_the_branch_looked_ahead(self):
+        self.commit_pushed_elsewhere(os.path.join(self.tmp, "remote.git"))
+        for argv in (["push", self.repo, "--stream"], ["push", self.repo]):
+            p = run_wt(argv, self.env, check=True)
+            res = json.loads(p.stdout)
+            self.assertEqual((res["commits"], res["from"], res["up_to_date"]), (0, "", True), argv)
+            self.assertEqual(wt.repo_status(self.repo, env=self.env)["ahead_origin"], 0, "and the branch is level with it after")
+        self.assertIn(" = [up to date] main -> main", run_wt(["push", self.repo, "--stream"], self.env, check=True).stderr.splitlines())
+
+    def test_a_push_the_remote_rejects_says_why_in_git_s_own_words(self):
+        bare = os.path.join(self.tmp, "remote.git")
+        self.commit_pushed_elsewhere(bare)
+        other = os.path.join(self.tmp, "other-clone")
+        git(self.tmp, "clone", "-q", "-b", "main", bare, other)
+        git(other, "config", "user.name", "Other")
+        git(other, "config", "user.email", "other@example.com")
+        git(other, "commit", "-q", "--allow-empty", "-m", "remote commit")
+        git(other, "push", "-q", "origin", "main")
+        git(self.repo, "commit", "-q", "--allow-empty", "-m", "local commit")
+        for stream in (True, False):
+            with self.assertRaises(wt.WorktreeError) as ctx:
+                wt.push_repo(self.repo, env=self.env, stream=stream)
+            self.assertEqual((ctx.exception.code, ctx.exception.message), ("push_failed", "! [rejected] main -> main (fetch first)"))
+
+    def test_a_new_branch_counts_the_commits_no_branch_of_the_remote_has(self):
+        self.commit_pushed_elsewhere(os.path.join(self.tmp, "remote.git"))
+        git(self.repo, "fetch", "-q", "origin")
+        git(self.repo, "checkout", "-q", "-b", "feat")
+        git(self.repo, "commit", "-q", "--allow-empty", "-m", "f1")
+        git(self.repo, "commit", "-q", "--allow-empty", "-m", "f2")
+        res = wt.push_repo(self.repo, env=self.env, stream=True)
+        self.assertEqual((res["commits"], res["up_to_date"], res["upstream"]), (2, False, "origin/feat"))
 
 
 def _gone(pid, timeout=5.0):
