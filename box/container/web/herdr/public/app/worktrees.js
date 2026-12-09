@@ -5,7 +5,7 @@ import { ICO_BRANCH_SVG, tabDisplayName } from './icons.js';
 import { openPopover, closePopover, showTermToast, gitPopSig, refreshGitPopover } from './ui-chrome.js';
 import { agentLocale } from './language.js';
 import { t, has, errorText, relativeTime } from './i18n.js';
-import { noteWtStatus } from './card-status.js';
+import { noteWtStatus, expireWtStatus } from './card-status.js';
 
 const esc = (v) => String(v == null ? '' : v).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 // ' → Verify' / ' → Verify & Push' / '' for an after-merge choice.
@@ -854,6 +854,9 @@ export async function openWorktreePopover(termId, opts = {}) {
       // one toast says what happened: merged, whether the worktree went with its tab, and what the verification step does next
       const removed = d.cleaned === undefined ? Boolean(mPrefs.clean || closing) : Boolean(d.cleaned);
       const merged = t(removed ? 'worktrees.merged_cleaned' : 'worktrees.merged', { branch: st.branch, base: st.base });
+      // the tab stays (kept, or git kept the worktree): its card still counts the commits it had ahead until it reads them again
+      expireWtStatus(termId);
+      if (typeof actions.renderTabs === 'function') actions.renderTabs();
       if (d.clean_error) {
         // merged, but git kept the worktree: say both, and why
         showTermToast(`${merged} · ${wtErrorText({ error: d.clean_error.err, message: d.clean_error.msg }, t('worktrees.remove_failed'))}`, 'error', 8000);

@@ -89,6 +89,7 @@ export function wtStatusVersion() {
 export function wtStatusDue(entry, agent, now) {
   if (!entry) return true;
   if (entry.pending) return false;
+  if (entry.stale) return true; // something here changed the work (a merge): read it now, mid-turn too
   if (agent !== 'working' && entry.agent === 'working') return true; // a turn just ended: the work moved
   if (agent === 'working') return false; // mid-turn the work moves every second: read it when the turn ends
   return now - entry.at >= WT_STATUS_TTL_MS;
@@ -131,6 +132,7 @@ export function wtStatusOf(addr, agent, { fetchFn, onChange, now = Date.now() } 
   if (typeof fetchFn === 'function' && wtStatusDue(entry, agent, now)) {
     if (!entry) { entry = { st: null, at: 0, agent, pending: false }; wtCache.set(addr, entry); }
     entry.pending = true;
+    entry.stale = false; // this read starts after the change; one marked stale while it runs reads again after it
     wtQueue.push(addr);
     pump(fetchFn, onChange);
   }
@@ -144,6 +146,12 @@ export function noteWtStatus(addr, st) {
   const entry = wtCache.get(addr) || { agent: 'idle', pending: false };
   if (JSON.stringify(workAxis(entry.st)) !== JSON.stringify(workAxis(st))) wtVersion += 1;
   wtCache.set(addr, { ...entry, st, at: Date.now() });
+}
+
+// expireWtStatus(addr): the work of tab addr just changed here (merged into its base and kept): its next render reads it again
+export function expireWtStatus(addr) {
+  const entry = wtCache.get(addr);
+  if (entry) entry.stale = true;
 }
 
 // forgetWtStatuses(live): drop the tabs that are gone
