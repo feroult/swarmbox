@@ -26,7 +26,9 @@ WHAT KEEPS IT AWAKE (a blocker; its kind is all the host may learn, and only wit
          with the children they collected): a build, a test run, a model, a server under load.
   hold   a hold made with `swarmbox-power hold` that has not ended (<run>/power/holds/).
 With no blocker the box is quiet; after GRACE_S of quiet it is suspendable. A blocker ends the quiet; `resumed` starts it over, which
-also keeps a woken box up for at least GRACE_S.
+also keeps a woken box up for at least GRACE_S. The box also notices a sleep by itself, at the next call: the kernel's boot-time clock
+counts the time suspended and its monotonic clock does not, so when the first got ahead of the second by more than SLEPT_MIN_S since
+the last call, the box does what `resumed` does (a host that missed `resumed` would otherwise suspend a box that just woke).
 
 THE NEXT WAKE is the earliest `next` of an active scheduled sysop automation (<state>/sysop/automations.json), rounded down to the
 minute; the sysop runs what came due while the box slept by its own rules (automations.py: an `every` is not caught up, an `at`
@@ -64,6 +66,7 @@ MAX_HOLD_S = 7 * 86400
 TABS_TIMEOUT = 10.0
 CPU_SAMPLE_MIN_S = 5.0          # a previous CPU mark younger than this says too little: measure again
 CPU_SAMPLE_MAX_S = 900.0        # one older than this averages too much: measure again
+SLEPT_MIN_S = 5.0               # the boot-time clock ahead of the monotonic one by more than this since the last look: the box slept
 PTS_START_S = 5.0               # a terminal's reads this soon after it was made are its start, not a person
 BLOCKER_ORDER = ("agent", "human", "job", "hold")
 EXIT = {"usage": 2, "internal": 1}
@@ -295,12 +298,46 @@ def next_wake(env, now):
     return (best[0] // 60 * 60, best[1])
 
 
+def slept_total(env):
+    """How long this machine has been suspended since it booted, in seconds: its boot-time clock counts the suspension and its monotonic
+    clock does not. None where the clocks are not there."""
+    fake = env.get("SWARMBOX_POWER_TEST_SLEPT_S")
+    if fake is not None:
+        return float(fake)
+    try:
+        return time.clock_gettime(time.CLOCK_BOOTTIME) - time.clock_gettime(time.CLOCK_MONOTONIC)
+    except (AttributeError, OSError):
+        return None
+
+
+def notice_sleep(env, now):
+    """Whether the box slept since the last call; when it did, what `resumed` does is done here, so a host that missed `resumed` does
+    not suspend a box that just woke (for a schedule, most often) on the strength of the quiet it had before. The caller holds the lock."""
+    cur = slept_total(env)
+    if cur is None:
+        return None
+    path = os.path.join(run_dir(env), "clock.json")
+    before = _float((read_json(path) or {}).get("slept"))
+    write_json(path, {"slept": cur})
+    if before is None or cur - before < SLEPT_MIN_S:
+        return None
+    forget_marks(env)
+    write_json(os.path.join(run_dir(env), "woke.json"), {"at": now, "slept_s": cur - before})
+    return cur - before
+
+
+def forget_marks(env):
+    for name in ("suspending.json", "quiet.json", "cpu.json"):
+        remove(os.path.join(run_dir(env), name))
+
+
 # ---------------------------------------------------------------- the answer
 
 def evaluate(env, now=None, sleep=time.sleep):
     """Everything the box knows, for itself: {"blockers": {kind: [reasons]}, "suspendable", "recheck_after_s", "wake", ...}."""
     s = settings(env)
     now = time.time() if now is None else now
+    notice_sleep(env, now)
     blockers = {}
 
     def block(kind, why):
@@ -351,6 +388,7 @@ def evaluate(env, now=None, sleep=time.sleep):
         "holds": hs,
         "explain": s["explain"],
         "suspending": os.path.exists(os.path.join(run_dir(env), "suspending.json")),
+        "woke": read_json(os.path.join(run_dir(env), "woke.json")),
     }
 
 
@@ -426,15 +464,17 @@ def call_prepare(env, now=None, sleep=time.sleep, sync=os.sync):
 
 def call_abort(env):
     with Lock(env):
+        notice_sleep(env, time.time())
         remove(os.path.join(run_dir(env), "suspending.json"))
     return ack()
 
 
 def call_resumed(env):
-    """The VM runs again: no longer about to sleep, and the quiet (so the grace) and the CPU mark start over."""
+    """The VM runs again: no longer about to sleep, and the quiet (so the grace) and the CPU mark start over. The box notices a sleep by
+    its clocks too (notice_sleep); this call is for a host whose freeze the guest's clocks do not see."""
     with Lock(env):
-        for name in ("suspending.json", "quiet.json", "cpu.json"):
-            remove(os.path.join(run_dir(env), name))
+        notice_sleep(env, time.time())
+        forget_marks(env)
     return ack()
 
 
@@ -495,6 +535,8 @@ def explain(ev, env):
         lines.append("must run again at %s (automation %s)" % (stamp(ev["wake"]), ev["wake_id"]))
     if ev["suspending"]:
         lines.append("the host said it is about to suspend the box (prepare answered go)")
+    if ev.get("woke") and _float(ev["woke"].get("at")) is not None:
+        lines.append("last woke %s ago, after sleeping %s" % (ago(ev["now"] - ev["woke"]["at"]), ago(_float(ev["woke"].get("slept_s")) or 0)))
     lines.append("the host learns: suspendable %s, ask again in %ds, next wake %s%s" % (
         "yes" if ev["suspendable"] else "no", ev["recheck_after_s"], stamp(ev["wake"]) if ev["wake"] is not None else "none",
         ", and the kinds of blocker" if ev["explain"] else " (nothing more: SWARMBOX_POWER_EXPLAIN=1 adds the kinds of blocker)"))
