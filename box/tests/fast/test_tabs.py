@@ -1197,6 +1197,24 @@ console.log(JSON.stringify({ kept: document.activeElement === row, connected: ro
         self.assertEqual(got, {"kept": True, "connected": True, "sub": got["sub"]})
         self.assertIn("make install", got["sub"])
 
+    def test_only_an_idle_card_draws_on_its_avatar_two_z_that_keep_their_phase_across_redraws(self):
+        got = run_studio(self, r"""
+const marks = (r) => r['card:t1'].querySelector('.pixel-stage').querySelectorAll('span').map((m) => m.className);
+const busy = marks(rows());
+state.terminals = state.terminals.map((t) => ({ ...t, status: { ...t.status, state: 'idle' } }));
+tabs.renderTabs(true);
+const zz = rows()['card:t1'].querySelector('.pixel-zz');
+const zs = zz.querySelectorAll('i');
+console.log(JSON.stringify({
+  busy, idle: marks(rows()), zs: zs.map((z) => z.tagName),
+  delays: zs.map((z) => /^-\d+ms$/.test(z.style.animationDelay)),
+}));
+""")
+        self.assertEqual(got["busy"], [], "a working card's frame shows its state: no glyph on the avatar")
+        self.assertEqual(got["idle"], ["pixel-zz"])
+        self.assertEqual(len(got["zs"]), 2)
+        self.assertEqual(got["delays"], [True, True], "both z start where the clock is, so a redraw does not restart them")
+
     def test_a_stuck_card_shows_a_stuck_pill_without_a_question_mark_and_an_ask_sysop_action(self):
         got = run_studio(self, r"""
 state.stuck = { t1: { since_ms: Date.now() - 5 * 60000 } };
@@ -1207,7 +1225,7 @@ const card = r['card:t1'], sheet = r['sheet:t1'];
 console.log(JSON.stringify({
   axis: card.dataset.axis,
   pill: card.querySelector('.stuck-badge').textContent,
-  corner: card.querySelectorAll('.pixel-corner').length,
+  avatarMarks: card.querySelector('.pixel-stage').querySelectorAll('span').length,
   top: r['top:t1'].querySelector('.stuck-badge').textContent,
   sheetPill: sheet.querySelector('.stuck-badge').textContent,
   cardAsk: card.querySelectorAll('.stuck-ask').map((b) => [b.tagName, b.textContent]),
@@ -1218,7 +1236,7 @@ console.log(JSON.stringify({
         self.assertEqual(got["axis"], "stuck")
         for k in ("pill", "top", "sheetPill"):
             self.assertNotIn("?", got[k], k)
-        self.assertEqual(got["corner"], 0, "the pill is the card's one warn signal: no corner glyph on the avatar")
+        self.assertEqual(got["avatarMarks"], 0, "the pill is the card's one warn signal: nothing drawn on the avatar")
         self.assertEqual(got["pill"].lower(), "stuck")
         self.assertEqual(got["cardAsk"], [["BUTTON", "Ask sysop"]])
         self.assertEqual(got["sheetAsk"], [["BUTTON", "Ask sysop"]])

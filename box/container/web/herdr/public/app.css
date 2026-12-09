@@ -1199,12 +1199,6 @@ button.brand:focus-visible { outline: 1px solid var(--accent); outline-offset: 1
   background: radial-gradient(circle at 50% 68%, color-mix(in srgb, var(--green) 26%, transparent), var(--ac-scene, var(--bg)) 78%);
   animation: sb-stage-unseen-green 3.2s ease-in-out infinite;
 }
-.agent-card:not(.is-parked)[data-unseen="1"] .pixel-corner {
-  background: var(--green);
-  color: #0b1610;
-  border-color: var(--green);
-  box-shadow: 0 0 8px color-mix(in srgb, var(--green) 70%, transparent);
-}
 @keyframes sb-stage-orbit {
   to { transform: rotate(360deg); }
 }
@@ -1242,36 +1236,41 @@ button.brand:focus-visible { outline: 1px solid var(--accent); outline-offset: 1
   0% { transform: translateY(0); }
   50% { transform: translateY(-2px); }
 }
-.pixel-corner {
+/* An idle agent sleeps: two small z rise from its head and fade (no box, it is the avatar's own expression, not a badge).
+   The other states need no glyph on the avatar: its frame shows them and the state pill names them. */
+.pixel-zz {
   position: absolute;
   z-index: 3;
-  top: 3px;
+  top: 1px;
   right: 3px;
-  min-width: 14px;
-  height: 14px;
-  padding: 0 2px;
-  border-radius: 3px;
-  border: 1px solid var(--border-strong);
-  background: var(--bg);
-  color: var(--text);
+  width: 16px;
+  height: 18px;
+  pointer-events: none;
   font-family: var(--mono);
-  font-size: 9px;
   font-weight: 700;
-  line-height: 12px;
-  text-align: center;
+  line-height: 1;
+  color: var(--text-muted);
+  text-shadow: 0 0 3px var(--ac-scene, var(--bg));
 }
-.agent-card[data-axis="working"] .pixel-corner {
-  color: var(--ac-accent, var(--accent-bright));
-  border-color: var(--ac-strong, var(--accent));
+.pixel-zz i {
+  position: absolute;
+  left: 2px;
+  bottom: 2px;
+  font-style: normal;
+  font-size: 9px;
+  opacity: 0;
+  animation: sb-zz 3.6s ease-out infinite;
 }
-.agent-card[data-axis="blocked"] .pixel-corner {
-  color: var(--bg);
-  background: var(--amber);
-  border-color: var(--amber);
+@keyframes sb-zz {
+  0% { opacity: 0; transform: translate(0, 3px) scale(0.7); }
+  20% { opacity: 0.9; }
+  75% { opacity: 0.55; }
+  100% { opacity: 0; transform: translate(6px, -9px) scale(1.25); }
 }
-.agent-card[data-axis="done"] .pixel-corner {
-  color: var(--green);
-  border-color: rgba(74, 222, 128, 0.45);
+/* the global rule ends an animation on its last frame, where the z is gone: under reduced motion one z stands still */
+@media (prefers-reduced-motion: reduce) {
+  :root .pixel-zz i { animation: none !important; opacity: 0.75; transform: translate(3px, -4px); }
+  :root .pixel-zz i:nth-child(2) { display: none; }
 }
 
 .agent-card-info {
@@ -1355,13 +1354,12 @@ button.brand:focus-visible { outline: 1px solid var(--accent); outline-offset: 1
 .stuck-ask:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .agent-card-foot-r:has(.stuck-ask) { display: inline-flex; align-items: center; gap: 8px; }
 
-/* The two axes of an agent card (app/card-status.js): what the agent does (state box, corner glyph, top-tab glyph) and where its
+/* The two axes of an agent card (app/card-status.js): what the agent does (state box, avatar frame, top-tab glyph) and where its
    work stands (the work chip). Each value has a glyph and words; the colour only repeats them. */
 .agent-card-top .agent-card-right { margin-left: auto; }
 .agent-card-top .agent-state-box { flex-shrink: 0; white-space: nowrap; }
 .agent-card[data-axis="error"] { --ac-border: rgba(255, 107, 120, 0.5); }
-.agent-card[data-axis="error"] .agent-state-box,
-.agent-card[data-axis="error"] .pixel-corner { color: var(--red); border-color: rgba(255, 107, 120, 0.55); }
+.agent-card[data-axis="error"] .agent-state-box { color: var(--red); border-color: rgba(255, 107, 120, 0.55); }
 .work-chip {
   display: inline-flex;
   align-items: center;
@@ -5024,6 +5022,8 @@ button.settings-ver:hover { color: var(--text); }
 :root[data-color-scheme="light"] .agent-card:not(.is-parked)[data-axis="working"] .pixel-stage::after {
   background: var(--sheet);
 }
+/* an agent's scene stays dark in a light theme (its colour mixed into near-black): its z stays light on it */
+:root[data-color-scheme="light"] .agent-card[style*="--ac-scene"] .pixel-zz { color: rgba(255, 255, 255, 0.72); }
 :root[data-color-scheme="light"] .agent-card:not(.is-parked)[data-unseen="1"] .pixel-stage {
   background: radial-gradient(circle at 50% 68%, color-mix(in srgb, var(--green) 22%, transparent), var(--sheet) 78%);
 }
@@ -7742,14 +7742,13 @@ a.spop-link-btn { text-decoration: none; }
   .theme-mini { forced-color-adjust: none; }
 
   /* agent axis: a bordered word; needs-you states (blocked, stuck, error) are marked, idle and starting are dashed */
-  .agent-state-box, .pixel-corner, .top-tab-state, .term-ctx-state, .ms-state, .spop-badge, .conn-pill {
+  .agent-state-box, .top-tab-state, .term-ctx-state, .ms-state, .spop-badge, .conn-pill {
     border: 1px solid CanvasText;
     color: CanvasText;
   }
   .agent-card[data-axis="idle"] .agent-state-box, .agent-card[data-axis="starting"] .agent-state-box,
-  .agent-card[data-axis="idle"] .pixel-corner, .agent-card[data-axis="starting"] .pixel-corner,
   .top-tab-state[data-axis="idle"], .top-tab-state[data-axis="starting"] { border-style: dashed; }
-  .agent-card:is([data-axis="blocked"], [data-axis="stuck"], [data-axis="error"]) :is(.agent-state-box, .pixel-corner),
+  .agent-card:is([data-axis="blocked"], [data-axis="stuck"], [data-axis="error"]) .agent-state-box,
   .top-tab-state:is([data-axis="blocked"], [data-axis="stuck"], [data-axis="error"]),
   .term-ctx-state:is([data-axis="stuck"], [data-axis="error"], [data-state="blocked"], [data-state="stalled"]),
   .spop-badge.err {
