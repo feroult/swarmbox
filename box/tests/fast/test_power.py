@@ -39,13 +39,12 @@ class PowerCase(unittest.TestCase):
         fake = os.path.join(self.tmp, "fake_tabs.py")
         with open(fake, "w") as f:
             f.write(FAKE_TABS)
-        self.cpu = os.path.join(self.tmp, "cpu.stat")
+        self.proc = os.path.join(self.tmp, "proc")
         self.env = {
             "PATH": os.environ.get("PATH", "/usr/bin:/bin"), "HOME": self.tmp,
             "SB_RUN_DIR": os.path.join(self.tmp, "run"), "SB_STATE_DIR": os.path.join(self.tmp, "state"),
             "SWARMBOX_POWER_TABS_CMD": "%s %s" % (sys.executable, fake), "FAKE_TABS": os.path.join(self.tmp, "tabs.json"),
-            "SWARMBOX_POWER_PTS_DIR": self.pts, "SWARMBOX_POWER_CPU_STAT": self.cpu,
-            "SWARMBOX_POWER_PROC_STAT": os.path.join(self.tmp, "no-proc-stat"),
+            "SWARMBOX_POWER_PTS_DIR": self.pts, "SWARMBOX_POWER_PROC_DIR": self.proc,
         }
         self.tabs([])
         self.cpu_used(0)
@@ -56,14 +55,21 @@ class PowerCase(unittest.TestCase):
         with open(self.env["FAKE_TABS"], "w") as f:
             json.dump(rows, f)
 
-    def cpu_used(self, usec):
-        with open(self.cpu, "w") as f:
-            f.write("usage_usec %d\nuser_usec 0\n" % usec)
+    def cpu_used(self, usec, collected=0):
+        """The box's processes: init, which collected `collected` µs of its ended children, and one that used `usec`."""
+        hz = os.sysconf("SC_CLK_TCK")
+        for pid, (name, own, kids) in {"1": ("init", 0, collected), "42": ("make (a build)", usec, 0)}.items():
+            os.makedirs(os.path.join(self.proc, pid), exist_ok=True)
+            with open(os.path.join(self.proc, pid, "stat"), "w") as f:
+                f.write("%s (%s) S 0 1 1 0 -1 0 0 0 0 0 %d 0 %d 0 20 0 1 0\n" % (pid, name, own * hz // 1_000_000, kids * hz // 1_000_000))
 
-    def typed(self, at):
+    def typed(self):
+        """Someone typed into a terminal made a moment before (its change time is the real clock's): the time of the input."""
         p = os.path.join(self.pts, "0")
         open(p, "a").close()
+        at = os.stat(p).st_ctime + 10
         os.utime(p, (at, at))
+        return os.stat(p).st_atime
 
     def run_file(self, name, obj):
         d = os.path.join(self.env["SB_RUN_DIR"], "power")
@@ -104,12 +110,12 @@ class Grace(PowerCase):
         self.assertTrue(after["suspendable"])
 
     def test_a_blocker_starts_the_grace_over(self):
-        self.state()
-        self.typed(NOW + 50)
-        self.assertFalse(self.state(NOW + 60)[1]["suspendable"])
-        self.state(NOW + 50 + 600)
-        self.assertFalse(self.state(NOW + 50 + 600 + 119)[1]["suspendable"])
-        self.assertTrue(self.state(NOW + 50 + 600 + 120)[1]["suspendable"])
+        t = self.typed()
+        self.state(t - 300)
+        self.assertFalse(self.state(t + 10)[1]["suspendable"])
+        self.state(t + 600)
+        self.assertFalse(self.state(t + 600 + 119)[1]["suspendable"])
+        self.assertTrue(self.state(t + 600 + 120)[1]["suspendable"])
 
     def test_the_grace_can_be_set(self):
         self.env["SWARMBOX_POWER_GRACE_S"] = "10"
@@ -142,9 +148,13 @@ class Agents(PowerCase):
 
 class Humans(PowerCase):
     def test_terminal_input_keeps_it_awake_for_a_while(self):
-        self.typed(NOW - 599)
-        self.assertIn("human", self.state()[0]["blockers"])
-        self.assertNotIn("human", self.state(NOW + 2)[0]["blockers"])
+        t = self.typed()
+        self.assertIn("human", self.state(t + 599)[0]["blockers"])
+        self.assertNotIn("human", self.state(t + 601)[0]["blockers"])
+
+    def test_a_terminal_read_as_it_starts_is_not_a_person(self):
+        open(os.path.join(self.pts, "0"), "a").close()
+        self.assertNotIn("human", self.state(os.stat(os.path.join(self.pts, "0")).st_ctime + 10)[0]["blockers"])
 
     def test_a_foreground_client_keeps_it_awake_while_active(self):
         self.run_file("presence.json", {"until": NOW + 30, "active_at": NOW - 1799})
@@ -171,6 +181,12 @@ class Jobs(PowerCase):
         self.assertIn("job", ev["blockers"])
         self.cpu_used(61 * 1_000_000)                       # then almost nothing
         self.assertNotIn("job", self.state(NOW + 120)[0]["blockers"])
+
+    def test_a_process_that_ended_still_counts_in_the_one_that_collected_it(self):
+        self.cpu_used(10 * 1_000_000)
+        self.state()
+        self.cpu_used(0, collected=70 * 1_000_000)          # the build ended; init collected its 60 more seconds
+        self.assertIn("job", self.state(NOW + 60)[0]["blockers"])
 
     def test_without_a_recent_mark_it_measures_for_a_second(self):
         self.state()
@@ -222,18 +238,17 @@ class WhatTheHostLearns(PowerCase):
     def busy(self):
         self.tabs([{"tab": "t3", "agent": "claude", "status": {"state": "working", "app": "claude"},
                     "title": "fix the billing bug", "dir": "/home/agent/swarmbox/acme"}])
-        self.typed(NOW - 5)
-        power.make_hold(self.env, "1h", "secret project", now=NOW)
+        t = self.typed()
+        power.make_hold(self.env, "1h", "secret project", now=t)
+        return t + 5
 
     def test_without_explain_only_the_contract_s_minimum(self):
-        self.busy()
-        _, answer = self.state()
+        _, answer = self.state(self.busy())
         self.assertEqual(sorted(answer), ["next_wake_at", "now", "power_version", "recheck_after_s", "suspendable", "wake_tolerance_s"])
 
     def test_with_explain_the_kinds_and_nothing_else(self):
         self.env["SWARMBOX_POWER_EXPLAIN"] = "1"
-        self.busy()
-        _, answer = self.state()
+        _, answer = self.state(self.busy())
         self.assertEqual(answer["blockers"], ["agent", "human", "hold"])
         wire = json.dumps(answer)
         for secret in ("t3", "claude", "billing", "acme", "secret", "/home"):
