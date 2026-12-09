@@ -16,7 +16,7 @@
       "pattern": "^1\\.(0|[1-9][0-9]*)$"
     },
     "wake_at": {
-      "description": "The earliest time the box must be running again (a scheduled sysop automation), rounded down to the minute; null when nothing is scheduled. Never says what is scheduled.",
+      "description": "The earliest time the box must be running again (a scheduled sysop automation, or a wake an agent or a person asked for in the box), rounded down to the minute; null when nothing is scheduled. Never says what is scheduled or who asked.",
       "anyOf": [{ "$ref": "#/$defs/timestamp", "pattern": ":00Z$" }, { "type": "null" }]
     },
     "wake_tolerance_s": {
