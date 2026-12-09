@@ -98,8 +98,13 @@ def login_env(opts, base):
 
 def login_state(opts, base):
     """How the brain logs in, for status.json and the Studio: {"via": "env" (the host's variable) | "saved" (a connect) | "none",
-    "connect": whether its agent can be connected from the Studio, "saved": when it was connected}."""
-    out = {"via": "none", "connect": bool((opts.get("connect") or {}).get("cmd"))}
+    "connect": whether its agent can be connected from the Studio, "oauth": whether it has a browser BRAIN_CONNECT command,
+    "saved": when it was connected}."""
+    has_oauth = bool((opts.get("connect") or {}).get("cmd"))
+    has_secrets = bool(opts.get("secrets"))
+    out = {"via": "none", "connect": has_oauth or has_secrets}
+    if has_secrets and not has_oauth:
+        out["oauth"] = False
     if any(base.get(k) for k in opts.get("secrets") or ()):
         out["via"] = "env"
     elif login_env(opts, base):

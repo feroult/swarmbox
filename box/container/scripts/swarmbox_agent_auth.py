@@ -258,8 +258,14 @@ def _has_secret_file(agent, env):
     for rel in (agent.get("secrets") or {}).get("files") or ():
         p = os.path.join(home, rel)
         try:
-            if os.path.isfile(p) and os.path.getsize(p) > 0:
-                return True
+            if not (os.path.isfile(p) and os.path.getsize(p) > 0):
+                continue
+            # Some agents write a metadata-only JSON file on install/version check; require actual auth fields there
+            if p.endswith(".json"):
+                d = _read_json(p)
+                if isinstance(d, dict) and "installMethod" in d and not any(d.get(k) for k in ("oauthAccount", "primaryApiKey", "token", "access_token", "api_key")):
+                    continue
+            return True
         except OSError:
             pass
     return False

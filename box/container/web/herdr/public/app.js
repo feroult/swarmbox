@@ -788,8 +788,9 @@ registerActions({
   closePanel,
   openPanel,
   maybeStartTour: () => {
+    fetchAgentAuth();
     const started = maybeStartTour({
-      onClose: ({ finished } = {}) => { if (finished) maybeOpenAgentAuth({ afterTour: true }); },
+      onClose: () => { maybeOpenAgentAuth({ afterTour: true }); },
     });
     if (!started) maybeOpenAgentAuth({ afterTour: false });
   },
