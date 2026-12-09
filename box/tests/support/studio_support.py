@@ -169,7 +169,7 @@ class StudioStack:
         os.chmod(fake, 0o755)
         # the worktree's own scripts, by python3 (the repository does not keep their mode; the image sets it)
         wrappers = {}
-        for name in ("swarmbox-usage.py", "swarmbox-box.py"):
+        for name in ("swarmbox-usage.py", "swarmbox-box.py", "swarmbox-agent-auth.py"):
             w = wrappers[name] = os.path.join(bindir, "sb-" + name[:-3])
             with open(w, "w") as f:
                 f.write("#!/bin/sh\nexec python3 %s \"$@\"\n" % os.path.join(SCRIPTS, name))
@@ -198,6 +198,9 @@ class StudioStack:
             "SWARMBOX_BOX_GIT": fake,
             "SWARMBOX_TEST_MODELS_BIN": "",   # as a box without the local-models addon: {"available": false}
             "SWARMBOX_NAME": "swarmbox-test-studio",
+            # the worktree's addons and agent-auth script: with --preserve-symlinks the server looks for them beside the stack's web folder
+            "SWARMBOX_TEST_IMAGE_ADDONS": os.path.join(ROOT, "container", "addons"),
+            "SWARMBOX_AGENT_AUTH_BIN": wrappers["swarmbox-agent-auth.py"],   # the same: the logins of the stack's empty HOME
         })
         for var in FAKED_BIN_VARS:
             env[var] = fake

@@ -1,0 +1,1 @@
+- Fixed: in Portuguese, the five filter chips of the Sysop's Events view fit the panel at its default width again, instead of the last one (Memória) going under the fade.

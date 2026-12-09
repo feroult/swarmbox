@@ -1,5 +1,7 @@
 """The Web Studio does not grow with tab switches: 16 tabs (twice the terminals the page keeps), 100 switches in headless Chromium,
-and the page's JS event listeners and heap (after a forced GC) stay flat between the 50th and the 100th. A cached tab keeps its
+and the page's JS event listeners and heap (after a forced GC) stay flat between the 50th and the 100th. The heap is counted from a heap
+snapshot without V8's compiled code: the JIT keeps optimizing hot functions for minutes (300 KB in two, dropped later), which is not
+the page holding on to anything. A cached tab keeps its
 scrollback over a switch, and the active terminal comes back when the server restarts. With 40 tabs whose programs report a status
 tick (OSC 7501) 20 times a second in all, two minutes leave the heap and the listeners flat as well.
 
@@ -7,6 +9,7 @@ The stack is tests/support/studio_support.py, as in test_studio_browser.py, and 
 (sh dev/test-slow.sh sets it; on a development box: SWARMBOX_TEST_REAL=1 python3 tests/slow/test_studio_memory.py) and hc, node,
 chromium and the Studio's node_modules.
 """
+import json
 import os
 import subprocess
 import sys
@@ -24,6 +27,36 @@ ACTIVE_PANE = "document.querySelector('#terminal .term-pane.active')"
 # settled: the active pane has its replay and the stage no loader
 SETTLED = ("(() => { const p = %s; return !!p && !p.classList.contains('hydrating')"
            " && !document.getElementById('term-wrap').classList.contains('term-loading'); })()" % ACTIVE_PANE)
+# what the heap may grow by between two measures: about 5% of the page's 5 MB of JS (a leak of 100 bytes a status tick, in two minutes)
+HEAP_SLACK = 250000
+
+
+def metrics(page):
+    """(JS event listeners, bytes the page holds) after a forced GC: the second from a heap snapshot, every node but V8's code (the
+    JIT's compiled functions, which tier up for minutes and are flushed later)."""
+    chunks = []
+    handler = page.browser._handlers[page.session]
+
+    def collect(method, params):
+        if method == "HeapProfiler.addHeapSnapshotChunk":
+            chunks.append(params["chunk"])
+        else:
+            handler(method, params)
+    page.browser._handlers[page.session] = collect
+    try:
+        page.send("HeapProfiler.enable")
+        page.send("HeapProfiler.collectGarbage")
+        page.send("HeapProfiler.collectGarbage")
+        page.send("HeapProfiler.takeHeapSnapshot", {"reportProgress": False}, timeout=120)
+    finally:
+        page.browser._handlers[page.session] = handler
+    snap = json.loads("".join(chunks))
+    fields = snap["snapshot"]["meta"]["node_fields"]
+    code = snap["snapshot"]["meta"]["node_types"][0].index("code")
+    width, kind, size, nodes = len(fields), fields.index("type"), fields.index("self_size"), snap["nodes"]
+    held = sum(nodes[i + size] for i in range(0, len(nodes), width) if nodes[i + kind] != code)
+    m = {x["name"]: x["value"] for x in page.send("Performance.getMetrics")["metrics"]}
+    return int(m["JSEventListeners"]), held
 
 
 @unittest.skipUnless(REAL, "starts a real herdr-core and Chromium: set SWARMBOX_TEST_REAL=1 (sh dev/test-slow.sh does)")
@@ -49,10 +82,7 @@ class StudioMemory(unittest.TestCase):
         self.page.eval("(() => { const r = %s.find((x) => x.textContent.includes(%r)); r.click(); return true; })()" % (ROWS, name))
 
     def metrics(self):
-        self.page.send("HeapProfiler.collectGarbage")
-        self.page.send("HeapProfiler.collectGarbage")
-        m = {x["name"]: x["value"] for x in self.page.send("Performance.getMetrics")["metrics"]}
-        return int(m["JSEventListeners"]), m["JSHeapUsedSize"]
+        return metrics(self.page)
 
     def run_switches(self, start, count):
         for i in range(start, start + count):
@@ -73,7 +103,7 @@ class StudioMemory(unittest.TestCase):
         report = "listeners %d -> %d (back on the first tab %d), heap %.2f -> %.2f MB" % (
             listeners50, listeners100, listeners_back, heap50 / 1e6, heap100 / 1e6)
         self.assertLessEqual(listeners100 - listeners50, 10, report)
-        self.assertLessEqual(heap100, heap50 * 1.05, report)
+        self.assertLessEqual(heap100 - heap50, HEAP_SLACK, report)
         self.assertLessEqual(listeners_back, listeners100 + 10, report)
         self.assertLessEqual(page.eval("document.querySelectorAll('#terminal .xterm').length"), 8, "more terminals kept than the cache's 8")
 
@@ -144,10 +174,7 @@ class ManyTabsTicking(unittest.TestCase):
         page.send("Performance.enable")
 
     def metrics(self):
-        self.page.send("HeapProfiler.collectGarbage")
-        self.page.send("HeapProfiler.collectGarbage")
-        m = {x["name"]: x["value"] for x in self.page.send("Performance.getMetrics")["metrics"]}
-        return int(m["JSEventListeners"]), m["JSHeapUsedSize"]
+        return metrics(self.page)
 
     def test_forty_tabs_and_two_minutes_of_status_ticks_stay_flat(self):
         ticker = os.path.join(self.stack.dir, "work", "tick.sh")
@@ -163,7 +190,7 @@ class ManyTabsTicking(unittest.TestCase):
         listeners1, heap1 = self.metrics()
         report = "listeners %d -> %d, heap %.2f -> %.2f MB" % (listeners0, listeners1, heap0 / 1e6, heap1 / 1e6)
         self.assertLessEqual(listeners1 - listeners0, 10, report)
-        self.assertLessEqual(heap1, heap0 * 1.05, report)
+        self.assertLessEqual(heap1 - heap0, HEAP_SLACK, report)
         self.assertEqual(self.page.eval("%s.length" % ROWS), len(MANY), "a row went missing")
 
 
