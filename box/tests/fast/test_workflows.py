@@ -162,7 +162,8 @@ class Release(unittest.TestCase):
         gate = jobs(REL)["tests"]
         for needle in ("actions/workflows/ci.yml/runs?head_sha=$SHA&event=push", "SHA: ${{ github.sha }}", "actions: read", "completed success"):
             self.assertIn(needle, gate)
-        self.assertIn("needs: [version, tests]", jobs(REL)["build"])
+        self.assertIn("needs: [version, tests, approve]", jobs(REL)["build"])
+        self.assertIn("environment: release", jobs(REL)["approve"])
         # a tag and the branch site point at a commit that main already tested
         self.assertRegex(CI, r'push:\n(?:\s*#.*\n)*\s+branches: \["\*\*", "!site"\]')
 
@@ -180,11 +181,13 @@ class CutRelease(unittest.TestCase):
         check = jobs(CUT)["check"]
         self.assertIn("timeout-minutes:", check)
         self.assertIn("actions/workflows/ci.yml/runs?head_sha=$SHA&event=push", check)
-        pub = jobs(CUT)["publish"]
-        self.assertIn("environment: release", pub)
-        self.assertIn("timeout-minutes:", pub)
-        self.assertIn("gh workflow run release.yml --repo \"$REPO\" --ref \"$TAG\" -f dry-run=false", pub)
-        self.assertIn("git/refs/heads/site", pub)
+        tag_job = jobs(CUT)["tag"]
+        self.assertIn("timeout-minutes:", tag_job)
+        self.assertIn("gh workflow run release.yml --repo \"$REPO\" --ref \"$TAG\" -f dry-run=false", tag_job)
+        site_job = jobs(CUT)["publish-site"]
+        self.assertIn("environment: release", site_job)
+        self.assertIn("timeout-minutes:", site_job)
+        self.assertIn("git/refs/heads/site", site_job)
 
 
 if __name__ == "__main__":

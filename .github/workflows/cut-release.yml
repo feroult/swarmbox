@@ -104,11 +104,10 @@ jobs:
           echo "no passing ci.yml run of $SHA after an hour" >&2
           exit 1
 
-  publish:
-    name: approve and publish
+  tag:
+    name: tag release and dispatch pipeline
     needs: [check]
-    if: needs.check.outputs.mode == 'site-only' || needs.check.outputs.already_tagged != 'true'
-    environment: release
+    if: needs.check.outputs.mode != 'site-only' && needs.check.outputs.already_tagged != 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     permissions:
@@ -118,21 +117,10 @@ jobs:
       GH_TOKEN: ${{ github.token }}
       REPO: ${{ github.repository }}
       SHA: ${{ github.sha }}
-      MODE: ${{ needs.check.outputs.mode }}
       VERSION: ${{ needs.check.outputs.version }}
       TAG: ${{ needs.check.outputs.tag }}
     steps:
-      - name: Advance site branch (site-only mode)
-        if: env.MODE == 'site-only'
-        run: |
-          if gh api "repos/$REPO/git/ref/heads/site" > /dev/null 2>&1; then
-            gh api -X PATCH "repos/$REPO/git/refs/heads/site" -f sha="$SHA" > /dev/null
-          else
-            gh api -X POST "repos/$REPO/git/refs" -f ref="refs/heads/site" -f sha="$SHA" > /dev/null
-          fi
-          echo "site branch updated to $SHA"
       - name: Create annotated tag and trigger release workflow
-        if: env.MODE != 'site-only'
         run: |
           tag_sha=$(gh api -X POST "repos/$REPO/git/tags" \
             -f tag="$TAG" \
@@ -145,4 +133,27 @@ jobs:
             -f sha="$tag_sha" > /dev/null
           echo "created tag $TAG at $SHA"
           gh workflow run release.yml --repo "$REPO" --ref "$TAG" -f dry-run=false
-          echo "dispatched release.yml for $TAG"
+          echo "dispatched release.yml for $TAG (approve in the release environment to publish)"
+
+  publish-site:
+    name: approve and publish site only
+    needs: [check]
+    if: needs.check.outputs.mode == 'site-only'
+    environment: release
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      REPO: ${{ github.repository }}
+      SHA: ${{ github.sha }}
+    steps:
+      - name: Advance site branch (site-only mode)
+        run: |
+          if gh api "repos/$REPO/git/ref/heads/site" > /dev/null 2>&1; then
+            gh api -X PATCH "repos/$REPO/git/refs/heads/site" -f sha="$SHA" > /dev/null
+          else
+            gh api -X POST "repos/$REPO/git/refs" -f ref="refs/heads/site" -f sha="$SHA" > /dev/null
+          fi
+          echo "site branch updated to $SHA"
