@@ -13,4 +13,5 @@
 #   options: -j N  --area NAME  --only a.py,b.py  --since REF  --fail-fast  --no-fail-fast  --list  --repeat N  --werror  --timeout S  --timing N  --durations N  --github  --help
 # See tests/README.md. Exit status: 0 all passed, 1 a file failed, 2 usage.
 here=$(cd "$(dirname "$0")" && pwd) || exit 2
-exec python3 "$here/support/runner.py" "$@"
+# Every test inherits SWARMBOX_TEST_SUITE=1: the Web Studio's previews gallery leaves the stub servers of the tests alone
+SWARMBOX_TEST_SUITE=1 exec python3 "$here/support/runner.py" "$@"

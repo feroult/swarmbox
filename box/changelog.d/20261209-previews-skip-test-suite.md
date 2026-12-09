@@ -1,0 +1,2 @@
+- Fixed: **Push now** in the Web Studio was sometimes refused by SwarmBox's own pre-push checks even though `git push` worked from a shell. Two tests failed at random on a busy box: the Web Studio's previews check sent requests to the test suite's stub servers, and the Sysop could skip a scheduled run that fell due just as the previous run finished.
+- Changed: when the pre-push checks (`dev/check.sh`) fail, the push log now shows why each test file failed, not only its name.

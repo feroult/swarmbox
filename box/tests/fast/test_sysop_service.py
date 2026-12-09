@@ -1094,6 +1094,23 @@ class Automations(Base):
         self.assertEqual([e["phase"] for e in self.sysevents()][-1], "resumed")
         self.assertEqual(len(self.sysevents("notify")), 1)
 
+    def test_a_run_seen_over_is_already_in_its_history_and_the_next_due_time_fires_at_once(self):
+        """A run's goal is over in its state.json only once its run is in the automation's history: a schedule due again in that moment
+        fires, instead of being skipped as still running until its next period (which made the G37 test fail on a busy box)"""
+        os.environ["SWARMBOX_TEST_FAKE_CLAUDE_MODE"] = "notloggedin"     # fails at once, 2 in a row stay under the breaker
+        self.start()
+        x = self.add(lambda d: self.A.new_schedule(d, time.time(), "look at the tabs", every="1m"))
+
+        def due(d):
+            self.A.find(d, x["id"])["next"] = time.time() - 1
+        for n in (1, 2):
+            self.add(due)
+            ok = _wait_for(lambda: len(self.auto_goals("schedule")) == n and self.auto_goals("schedule")[-1]["state"] in TERMINAL, 10, 0.002)
+            self.assertTrue(ok, self.auto_goals("schedule"))
+            rec = self.A.find(self.A.load(self.e.paths), x["id"])
+            self.assertEqual([h["run"] for h in rec.get("history") or []], list(range(1, n + 1)), "the run is recorded before it is seen over")
+        self.assertEqual([e["phase"] for e in self.sysevents()], [], "no run was skipped as still running")
+
     @unittest.skipUnless(shutil.which("node"), "needs node")
     def test_a_brain_out_of_quota_pauses_the_automations_and_the_studio_s_snapshot_says_why(self):
         """G37, G61: 3 runs that fail on the CLI's usage limit trip the breaker as quota (brain.error_class), and the snapshot the Studio
