@@ -689,7 +689,13 @@ export async function openNewAgentPopover(includeShell = false, targetCwd = '', 
         const nm = el('span', 'nag-agent-name', ag.name || agentLabel(ag.id));
         tile.append(ico, nm);
         if (i < 9 && agents.length > 1) tile.appendChild(el('span', 'nag-agent-num desktop-only', String(i + 1)));
-        if (ag.default) {
+        if (ag.install === 'queued' || ag.install === 'installing' || ag.install === 'failed') {
+          // one of WITH that box start has not installed yet: it can still be started (it waits for its install, or tries it again)
+          // i18n-keys: queued installing failed queued_title installing_title failed_title
+          tile.classList.add(`is-${ag.install}`);
+          tile.appendChild(el('span', 'nag-agent-inst', tr(`newagent.install_${ag.install}`)));
+          tile.title = tr(`newagent.install_${ag.install}_title`, { name: ag.name || agentLabel(ag.id) });
+        } else if (ag.default) {
           tile.appendChild(el('span', 'nag-agent-def', tr('newagent.default')));
           tile.title = tr('newagent.default_title', { name: ag.name || agentLabel(ag.id) });
         }

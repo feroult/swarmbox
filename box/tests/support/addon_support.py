@@ -135,6 +135,7 @@ class Base(unittest.TestCase):
              "SWARMBOX_TEST_HOST_DIR": os.path.join(self.base, "host"),
              "SWARMBOX_TEST_LOCK": self.lock, "SWARMBOX_TEST_ARCH": "amd64",
              "SWARMBOX_TEST_ADDON_CACHE": os.path.join(self.base, "addon-cache"),   # never the box's own /run/swarmbox-addon-cache
+             "SWARMBOX_TEST_ADDONS_STATUS": os.path.join(self.base, "run", "addons.json"),   # never the box's /tmp/swarmbox/addons.json
              "FAKE_REC": self.rec, "FAKE_COUNT": self.count, "FAKE_CALLS": self.calls}
         e.update(extra)
         return e

@@ -129,6 +129,7 @@ terminals; `TERM` and `COLORTERM` are passed). A command of the box that has a r
 | `pubkey` | the box's git SSH public key |
 | `addon list\|install\|update\|sync\|use\|remove\|doctor\|new\|validate` | addons inside the box (section 8) |
 | `addon prefetch [--with] [NAME...]` | on the host, no box needed: fetch addons into the host's addon cache, so that new boxes install them without downloading (section 8) |
+| `addon status [--json] [--wait SECS]` | the installs of `WITH` at box start, from the record `box:/tmp/swarmbox/addons.json` (section 6, "Step 12 and its record"); never starts a box |
 | `bus pub\|sub\|topics\|watch\|ping\|restart` | the message bus of the box (section 6); `swarmbox-bus --help` in the box |
 | `tabs list\|active\|screen\|send\|open\|rename\|focus\|close` | the tabs (herdr-core terminals) of the box, a capability of the host (section 6); `swarmbox-tabs --help` in the box |
 | `mobile devices\|revoke` | the phones paired with the box for the mobile app: the paired devices, unpairing one (`swarmbox-mobile`; a phone pairs from the app without a code, and the API `/m/v1` is off with `mobile.enabled=0`) |
@@ -227,7 +228,7 @@ The multiplexer of the box is herdr-core (`hc`, pinned in the `Dockerfile`), the
 
 | # | Step | On failure |
 |---|---|---|
-| 0 | delete `ready` and `exit.*` in `box:/tmp/swarmbox` (also empty because it is a `--tmpfs`) | |
+| 0 | delete `ready`, `addons.json` and `exit.*` in `box:/tmp/swarmbox` (also empty because it is a `--tmpfs`) | |
 | 1 | the workspace is a directory the agent user can write in | F |
 | 2 | `/dev/net/tun` exists | F |
 | 3 | create the XDG folders and `box:/tmp/swarmbox`; clear `health` | F |
@@ -238,15 +239,68 @@ The multiplexer of the box is herdr-core (`hc`, pinned in the `Dockerfile`), the
 | 8 | clear the runtime state of the previous nested Podman and, when `/dev/fuse` is not usable, the stale `fuse-overlayfs` marker (`overlay/.has-mount-program`) of the graph root; start the nested Podman service on `<state>/podman.sock`, socket-activated by `swarmbox-sockact` (it starts at the first connection and ends after 120 s without a request), and check that it answers (10 s) | W |
 | 9 | start the herdr-core daemon and its first terminal | W |
 | 10 | start and supervise the web server (the Web Studio) when `WEB=1` | W |
-| 11 | write the ready marker: `ok` or `warnings=<n>` | W |
-| 12 | in the background, install the addons of `WITH`, one after another, output to `serve.log` | W per addon |
+| 11 | write the record of step 12, `addons.json`, with every addon of `WITH` queued; then the ready marker: `ok` or `warnings=<n>` | W |
+| 12 | in the background: `sync`, then install the addons of `WITH` side by side (below), output to `serve.log`, progress in `addons.json` | W per addon |
 
-A log trimmer (a background job of `serve`, not a numbered step) looks every 5 minutes at `serve.log`, `bus.log`, `web-terminal.log` and `podman-service.log` and cuts one that is past 4 MiB to its last 1 MiB (the writers append with `>>`, so they go on at the new end), with a line that says so; it never fails. Addons of `WITH` install after the marker, so a slow download never blocks the door. `serve` handles SIGTERM and SIGINT (it sleeps in `wait`
+A log trimmer (a background job of `serve`, not a numbered step) looks every 5 minutes at `serve.log`, `bus.log`, `web-terminal.log` and `podman-service.log` and cuts one that is past 4 MiB to its last 1 MiB (the writers append with `>>`, so they go on at the new end), with a line that says so; it never fails. Addons of `WITH` install after the marker, so a slow download never blocks the door; `addons.json` says when they are in place. `serve` handles SIGTERM and SIGINT (it sleeps in `wait`
 on a background `sleep infinity`), stops its children and exits, so `podman stop` is prompt (0.14 s measured, with and without `--init`).
 One supervisor function, `supervise_one`, serves the web server and the bus broker. It restarts the child with a backoff of 1, 2, 4 ... 30 s; after 5 exits within 60 s it records a health line and stays idle, so that
 `swarmbox-web restart` (or `swarmbox-bus restart`) can still restart it by hand; the box does not stop when the web server or the bus does. A broker that exits 8 (another one holds the lock) is not restarted. The box is created without `--restart`: after a host
 reboot it is stopped and the next `swarmbox` starts it (the connector, by contrast, is created with `--restart=always`).
 An interactive shell of the box shows the health lines (the shell fragment, `bashrc.sh`). The test-only switches are `SWARMBOX_TEST_*` variables; they are not settings.
+
+### Step 12 and its record
+
+`ready` means the door is open: the shell, the Web Studio and the agents already installed work. It does not mean the addons of `WITH`
+are there: they install after it. Their own marker is the record `box:/tmp/swarmbox/addons.json`, which `swarmbox-addon startup` keeps
+(`serve` runs it: `--plan` in step 11, before `ready`, then the installs in step 12). A program that saw `ready` always finds the record. It is
+JSON, rewritten whole with a rename at every change, so a reader never sees half of it:
+
+```
+{
+  "schema": 1,
+  "state": "installing",            // "installing" until sync and every addon have ended, then "done" (the only change a waiter needs)
+  "ok": null,                       // when done: true if sync and every addon succeeded, else false
+  "started": 1796844420, "finished": null,   // epoch seconds of step 12 (finished when done)
+  "sync": "ok",                     // queued, running, ok, failed: the pinned addons brought to the image (`swarmbox-addon sync`)
+  "downloads": 2,                   // addons.downloads: how many installs may download at once
+  "log": "/home/agent/.local/state/swarmbox/serve.log",
+  "addons": [                       // the addons of WITH, in its order, one per line
+    {"name": "claude", "state": "installed", "source": "cache", "started": 1796844420, "finished": 1796844424, "seconds": 4, "reason": null},
+    {"name": "codex", "state": "installing", "source": "download", "started": 1796844420, "finished": null, "seconds": null, "reason": null},
+    {"name": "voice2", "state": "failed", "source": null, ..., "reason": "no addon named 'voice2' (swarmbox-addon list shows the addons)"}
+  ]
+}
+```
+
+An addon is `queued` (waiting for its turn, or for a download slot), `installing`, `installed` or `failed`; `source` says where it came from:
+`cache` (the host's addon cache, section 8), `download`, or `present` (it was already installed: nothing ran). `reason` is the last line
+`swarmbox-addon` said about a failed install; the whole output is in `serve.log`, one install after another. A failure is also a health
+line, as before. The record is per start (step 0 deletes it) and holds no secret.
+
+From the host, `swarmbox addon status` prints it (`--json`: the record itself), and `--wait SECS` waits until it is `done`. Exit codes:
+0 done and all installed, 1 done with a failure, 2 no record (the box has not reached step 11, or its image is older than the record), 3 the
+box is not running (it is never started by this), 4 still installing (after `--wait`). A VM image, a CI job or a hosted service waits for
+its agents with `swarmbox addon status --wait 180 --json`, no log parsing. The Web Studio reads the same record: an agent of `WITH` on its
+way shows as "Queued" or "Installing…" in the launcher and in Connect agents, never as absent; once it is installed, its Connect button
+appears.
+
+**Order and parallelism.** `sync` runs first, alone (it may update a pinned addon of `WITH`). Then every addon of `WITH` starts at once:
+an install from the host's addon cache only copies and checks files, so those run side by side; an install that downloads takes one of
+`addons.downloads` slots (default 2) and waits for one when they are all taken. What makes this safe is the lock of each addon
+(addons-design.md, "Locks"): an install writes only its own tree, so only two installs of the same addon need to wait for each other.
+Measured 2026-12-09 on one host (a nested box, `WITH=claude,codex,opencode,antigravity,sysop`, the time from `ready` to `done`):
+
+| | serial (0.4.5) | side by side |
+|---|---|---|
+| full addon cache (0 MiB downloaded) | 16 s | 6 s |
+| no cache (1058 MiB downloaded) | 32 s (`addons.downloads` 1) | 25 s (2, the default), 21 s (4) |
+
+A full cache is where it matters (a VM made from a prefetched image): every install there is a copy and a check. Downloads gain less,
+being bound by the network, and each slot costs memory and disk while npm unpacks; 2 is the default for a small VM, 4 suits a big one.
+The `seconds` of an addon run from the moment the installs start together, so a download that waited for a slot includes the wait.
+`ready` keeps its meaning (programs already wait for it), and there is no setting that delays it until the addons are in: a host that
+needs them waits for the record, which costs it one command and costs nobody else a slower door.
 
 ### The bus
 
@@ -341,7 +395,7 @@ Manifest keys: `SCHEMA`, `NAME`, `DESCRIPTION`, `VERSION` and `COMMANDS` (mandat
 `VERSION` is `latest` (the newest release when the addon is installed) or pinned; `UPDATE=managed` (the default) means SwarmBox installs it again, and `UPDATE=self` means the program updates itself with `UPDATE_CMD` and needs `VERSION=latest`. A pinned addon follows the image: after `swarmbox update` the box start updates it (`swarmbox-addon sync`, step 12), keeping its `KEEP` folders. The manifest says nothing about how a command starts: that is the addon's own `shell.sh`. Full table and reasons: [addons-design.md](addons-design.md).
 
 **Shims.** A shim is a symlink named after a command, pointing to one dispatcher, `swarmbox-shim`. A call finds its addon in the index (`command addon`),
-runs `swarmbox-addon run`, which, if the addon is not installed, takes an `flock` lock, prints `Installing <name> (first use)...`, runs `install.sh`, and then `exec`s the
+runs `swarmbox-addon run`, which, if the addon is not installed, takes the addon's `flock` lock, prints `Installing <name> (first use)...`, runs `install.sh`, and then `exec`s the
 real program. A failed install prints the reason and the next call retries. Two levels of manifests: the **user** level `<workspace>/.config/swarmbox/addons/<name>/`
 (wins, no rebuild) and the **image** level `/usr/local/lib/swarmbox/addons/<name>/` (read-only). `swarmbox-addon link --system` runs at image build and writes the image shims, the
 index and `addon-ports`; `link --user` runs at start and at every entry. `PATH` order: user shims, image shims, `<workspace>/.local/share/swarmbox/addons/*/current/bin`, so once installed the
@@ -445,6 +499,7 @@ Precedence: environment `SWARMBOX_<KEY>`, then the file, then the default. The f
 | `models.idle` | `600` | seconds with no request before the model is unloaded from memory, 0 (never) to 86400; `SWARMBOX_MODELS_IDLE` |
 | `models.vision` | `on` | `on`: a model that can read images loads with its vision projector and OpenCode sends it images; `off`; `SWARMBOX_MODELS_VISION` |
 | `addons.cache_max_age` | `30` | days a `latest` addon of the host's addon cache stays usable, 0 (never) to 3650; older ones are downloaded again (section 8); `SWARMBOX_ADDONS_CACHE_MAX_AGE` |
+| `addons.downloads` | `2` | how many addon installs may download at once at box start, 1 to 16; installs from the host's addon cache take no slot (section 6, "Step 12 and its record"); `SWARMBOX_ADDONS_DOWNLOADS` |
 
 The `voice.*`, `sysop.*`, `models.*` and `addons.*` keys are lower case with dots (`sysop.max_steps` keeps its underscore); the environment variable of a key is `SWARMBOX_` plus the key in upper case with `.` turned into `_`. They are creation settings like the others (applied by `swarmbox reset`), but
 they are passed to the box, and enter the fingerprint, only when they differ from the default.

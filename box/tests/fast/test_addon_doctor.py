@@ -110,12 +110,13 @@ class DoctorFix(DoctorBase):
     def test_fix_respects_the_lock(self):
         self.managed()                                  # one addon to fix is enough: --fix takes the lock only when there is work
         self.assertEqual(self.addon("install", "demo").returncode, 0)
-        os.makedirs(os.path.dirname(self.lock), exist_ok=True)
-        with open(self.lock, "a") as f:
+        locks = self.lock[:-len(".lock")] + ".locks"   # addon.<name>: the lock of one addon
+        os.makedirs(locks, exist_ok=True)
+        with open(os.path.join(locks, "addon.demo"), "a") as f:
             fcntl.flock(f, fcntl.LOCK_EX)
             r = self.addon("doctor", "--fix", SWARMBOX_TEST_NODE_MAJOR="22", SWARMBOX_TEST_LOCK_WAIT="0.05")
         self.assertEqual(r.returncode, 1)
-        self.assertIn("another install is running", r.stderr)
+        self.assertIn("another install of demo is running", r.stderr)
 
 
 class ShimFingerprint(DoctorBase):

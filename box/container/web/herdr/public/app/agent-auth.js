@@ -66,6 +66,10 @@ export function agentAuthStatus(agentId) {
   return list.find((a) => a.id === agentId) || null;
 }
 
+// An agent the sheet shows: installed, or one of WITH that box start is still installing (or could not install; addons-status.mjs).
+const shown = (a) => a.installed || a.install === 'queued' || a.install === 'installing' || a.install === 'failed';
+const onItsWay = (a) => !a.installed && (a.install === 'queued' || a.install === 'installing');
+
 export function updateAuthPill() {
   const pill = document.getElementById('btn-connect-agents');
   if (!pill) return;
@@ -74,7 +78,7 @@ export function updateAuthPill() {
     pill.classList.add('hidden');
     return;
   }
-  const installed = data.agents.filter((a) => a.installed);
+  const installed = data.agents.filter(shown);
   if (!installed.length || data.any_connected) {
     pill.classList.add('hidden');
     return;
@@ -154,6 +158,8 @@ function buildSheet() {
 }
 
 function statusLabelOf(a) {
+  // i18n-keys: queued installing failed
+  if (!a.installed && a.install) return t(`auth.install_${a.install}`);
   if (!a.connected) return t('auth.not_connected');
   if (a.via === 'env') return t('auth.connected_env');
   if (a.via === 'file') return t('auth.connected_file');
@@ -163,7 +169,7 @@ function statusLabelOf(a) {
 function renderSheet() {
   if (!sheetRoot) return;
   const data = state.agentAuth || { agents: [], any_connected: false };
-  const installed = data.agents.filter((a) => a.installed);
+  const installed = data.agents.filter(shown);
   const connected = installed.filter((a) => a.connected);
   const brainReady = connected.find((a) => a.shares_brain);
 
@@ -192,16 +198,25 @@ function renderSheet() {
       h('span', { class: 'aauth-dot', 'aria-hidden': 'true' }),
       h('span', { text: statusLabelOf(a) }),
     ]);
-    const act = a.connected && a.via !== 'env'
+    const act = !a.installed
+      ? null
+      : a.connected && a.via !== 'env'
       ? h('button', { type: 'button', class: 'sbtn-ghost aauth-btn-sm', text: t('auth.btn_disconnect'), onClick: () => disconnectAgentAuth(a.id) })
       : a.connected
         ? h('span', { class: 'aauth-ok-tag', text: t('auth.connected') })
         : h('button', { type: 'button', class: 'sbtn-primary aauth-btn-sm', text: t('auth.btn_connect'), onClick: () => openAgentConnect(a.id) });
     const foot = h('div', { class: 'aauth-card-foot' }, [st, act]);
-    return h('div', { class: `aauth-card${a.connected ? ' is-connected' : ''}`, 'data-agent': a.id }, [top, foot]);
+    const cls = a.connected ? ' is-connected' : !a.installed ? ` is-${a.install === 'failed' ? 'failed' : 'pending'}` : '';
+    return h('div', { class: `aauth-card${cls}`, 'data-agent': a.id }, [top, foot]);
   });
   sheetGrid.replaceChildren(...cards);
+  // while an agent is still being installed, read the list again: its card gets its Connect button when the install ends
+  clearTimeout(pendingTimer);
+  if (installed.some(onItsWay)) {
+    pendingTimer = setTimeout(() => { if (sheetRoot && isDialogOpen(sheetRoot)) fetchAgentAuth(); }, 3000);
+  }
 }
+let pendingTimer = null;
 
 export async function openAgentAuthSheet() {
   if (!sheetRoot) buildSheet();
@@ -225,7 +240,7 @@ export function closeAgentAuthSheet({ dismiss = false } = {}) {
 export async function maybeOpenAgentAuth({ afterTour = false } = {}) {
   const data = await fetchAgentAuth();
   if (!data || data.any_connected) return;
-  const installed = data.agents.filter((a) => a.installed);
+  const installed = data.agents.filter(shown);
   if (!installed.length) return;
   if (!afterTour) {
     try { if (localStorage.getItem(DISMISSED_KEY) === '1') return; } catch (_) {}

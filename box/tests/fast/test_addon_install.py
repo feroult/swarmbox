@@ -177,7 +177,7 @@ class Concurrency(Base):
             err_lines = []
             for line in proc.stderr:
                 err_lines.append(line)
-                if "another install is running" in line and not os.path.exists(release):
+                if "another install of demo is running" in line and not os.path.exists(release):
                     open(release, "w").close()
             out = proc.stdout.read()
             proc.wait(timeout=60)

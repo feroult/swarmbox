@@ -1,12 +1,15 @@
-"""`swarmbox addon prefetch` on the host (docs/addons-design.md, "The addon cache"): it fills the host's addon cache in a throwaway
-container of the image, with no box and no workspace, and never forwards to a box. Podman is the fake of tests/support.
+"""`swarmbox addon prefetch` and `swarmbox addon status` on the host (docs/addons-design.md, "The addon cache"): it fills the host's addon cache in a throwaway
+container of the image, with no box and no workspace, and never forwards to a box; status reads the record of the start's installs in a
+running box and never starts one. Podman is the fake of tests/support.
 Run: python3 tests/fast/test_host_addon_prefetch.py
 """
+import json
 import os
 import sys
 import unittest
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "support"))
+from helpers import DEFAULT_NAME  # noqa: E402
 from host_support import IMAGE, UpBase  # noqa: E402
 
 MOUNT = "/run/swarmbox-addon-cache"
@@ -63,6 +66,21 @@ class HostPrefetch(UpBase):
         self.run_h("addon", "list")
         self.assertEqual([c for c in self.runs() if "prefetch" in c], [])
         self.assertIn(["swarmbox-entrypoint", "addon", "list"], [c[-3:] for c in self.subs("exec")])
+
+
+class HostAddonStatus(UpBase):
+    def test_a_running_box_answers_through_swarmbox_addon_status(self):
+        self.podman()
+        r = self.run_h("addon", "status", "--json", "--wait", "180")
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertEqual(self.subs("exec"), [["exec", DEFAULT_NAME, "swarmbox-entrypoint", "addon", "status", "--json", "--wait", "180"]])
+
+    def test_a_box_that_is_not_running_is_3_and_is_not_started(self):
+        self.podman(container={"rules": [{"match": ["inspect", "State.Status"], "stdout": "exited\n", "rc": 0}]})
+        r = self.run_h("addon", "status", "--json")
+        self.assertEqual(r.returncode, 3)
+        self.assertEqual(json.loads(r.stdout)["err"], "not_running")
+        self.assertEqual([c[0] for c in self.calls() if c[0] in ("exec", "start", "run", "create")], [])
 
 
 if __name__ == "__main__":
