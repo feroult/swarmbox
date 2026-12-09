@@ -260,10 +260,10 @@ def _has_secret_file(agent, env):
         try:
             if not (os.path.isfile(p) and os.path.getsize(p) > 0):
                 continue
-            # Some agents write a metadata-only JSON file on install/version check; require actual auth fields there
+            # Some agents write a metadata/trust-only JSON file before login; require actual auth fields there
             if p.endswith(".json"):
                 d = _read_json(p)
-                if isinstance(d, dict) and "installMethod" in d and not any(d.get(k) for k in ("oauthAccount", "primaryApiKey", "token", "access_token", "api_key")):
+                if isinstance(d, dict) and any(k in d for k in ("installMethod", "hasCompletedOnboarding", "projects")) and not any(d.get(k) for k in ("oauthAccount", "primaryApiKey", "claudeAiOauth", "token", "access_token", "api_key")):
                     continue
             return True
         except OSError:
