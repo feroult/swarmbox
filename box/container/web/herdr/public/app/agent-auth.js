@@ -10,6 +10,14 @@ const DISMISSED_KEY = 'swarmbox-herdr-auth-dismissed';
 const ACTIVE_STATES = new Set(['starting', 'waiting', 'checking']);
 const WHOLE_CODE = /^[A-Za-z0-9_-]{16,}#[A-Za-z0-9_-]{8,}$/;
 const ERR_KEYS = { code_rejected: 1, expired: 1, no_program: 1, not_supported: 1, failed: 1, cancelled: 1 };
+const PROVIDER_LABELS = {
+  ANTHROPIC_API_KEY: 'Anthropic',
+  OPENAI_API_KEY: 'OpenAI',
+  GEMINI_API_KEY: 'Google Gemini',
+  GOOGLE_API_KEY: 'Google',
+  OPENROUTER_API_KEY: 'OpenRouter',
+  CODEX_API_KEY: 'OpenAI',
+};
 
 let sheetRoot = null;
 let sheetGrid = null;
@@ -24,6 +32,7 @@ let modalBody = null;
 
 let activeAgentId = '';
 let activeMethod = 'account'; // 'account' | 'key'
+let activeKeyEnv = '';
 let activeSession = null;
 let activeBusy = false;
 let activeLocalError = '';
@@ -266,7 +275,7 @@ function syncModalFromData(data) {
     if (!ACTIVE_STATES.has(s.state)) {
       stopPoll();
       if (s.state === 'done' && typeof actions.loginChanged === 'function') actions.loginChanged();
-    } else if (s.flow === 'oauth_code' && s.state === 'waiting' && s.url) {
+    } else if ((s.flow === 'oauth_code' || s.flow === 'oauth_file') && s.state === 'waiting' && s.url) {
       stopPoll();
     }
     const inInput = modalRoot && document.activeElement && modalRoot.contains(document.activeElement) && document.activeElement.tagName === 'INPUT';
@@ -311,14 +320,14 @@ async function sendOAuthCode(codeVal) {
   renderModal();
 }
 
-async function saveApiKey(keyVal) {
+async function saveApiKey(keyVal, envVar) {
   const clean = (keyVal || '').trim();
   if (!clean || activeBusy) return;
   const ag = agentAuthStatus(activeAgentId);
   activeBusy = true;
   activeLocalError = '';
   renderModal();
-  const r = await postAuth({ agent: activeAgentId, action: 'apikey', key: clean, env: (ag && ag.api_env) || '' });
+  const r = await postAuth({ agent: activeAgentId, action: 'apikey', key: clean, env: envVar || (ag && ag.api_env) || '' });
   activeBusy = false;
   if (!r.ok) {
     activeLocalError = errorText(r.body, t('auth.err_failed'));
@@ -404,13 +413,25 @@ function renderModal() {
   if (sw) kids.push(sw);
 
   if (activeMethod === 'key' || !hasBrowserFlow(ag)) {
+    const envs = Array.isArray(ag.api_envs) && ag.api_envs.length ? ag.api_envs : (ag.api_env ? [ag.api_env] : []);
+    if (!activeKeyEnv || !envs.includes(activeKeyEnv)) activeKeyEnv = (ag.saved_env && envs.includes(ag.saved_env)) ? ag.saved_env : (envs[0] || '');
+    if (envs.length > 1) {
+      const pills = h('div', { class: 'aauth-provider-row', role: 'radiogroup', 'aria-label': t('auth.provider_label') }, envs.map((ev) => h('button', {
+        type: 'button',
+        class: `aauth-provider-pill${activeKeyEnv === ev ? ' is-on' : ''}`,
+        text: PROVIDER_LABELS[ev] || ev,
+        onClick: () => { if (activeKeyEnv !== ev) { activeKeyEnv = ev; renderModal(); } },
+      })));
+      kids.push(pills);
+    }
     const inp = h('input', {
       class: 'sconn-code', type: 'password', autocomplete: 'off', spellcheck: 'false',
       placeholder: t('auth.key_placeholder'),
     });
-    const submit = h('button', { type: 'submit', class: 'sconn-submit', text: activeBusy ? t('auth.checking') : t('auth.btn_save'), disabled: activeBusy });
-    const form = h('form', { class: 'sconn-form', onSubmit: (e) => { e.preventDefault(); saveApiKey(inp.value); } }, [inp, submit]);
-    kids.push(h('p', { class: 'sconn-lead', text: t('auth.key_lead', { env: ag.api_env || 'API' }) }), form);
+    const submit = h('button', { type: 'submit', class: 'sconn-submit', text: activeBusy ? t('auth.checking') : t('auth.btn_save'), disabled: true });
+    inp.addEventListener('input', () => { submit.disabled = activeBusy || !inp.value.trim(); });
+    const form = h('form', { class: 'sconn-form', onSubmit: (e) => { e.preventDefault(); saveApiKey(inp.value, activeKeyEnv); } }, [inp, submit]);
+    kids.push(h('p', { class: 'sconn-lead', text: t('auth.key_lead', { env: activeKeyEnv || 'API' }) }), form);
     if (activeLocalError) kids.push(h('p', { class: 'sconn-status', 'data-error': '1', text: activeLocalError }));
     modalBody.replaceChildren(...kids);
     setTimeout(() => inp.focus({ preventScroll: true }), 0);
@@ -523,6 +544,7 @@ export async function openAgentConnect(agentId) {
   activeAgentId = agentId;
   activeLocalError = '';
   activeCodeValue = '';
+  activeKeyEnv = '';
   activeBusy = false;
   activeMethod = hasBrowserFlow(ag) ? 'account' : 'key';
   activeSession = ag.session && ACTIVE_STATES.has(ag.session.state) ? ag.session : null;
@@ -531,7 +553,7 @@ export async function openAgentConnect(agentId) {
   openDialog(modalRoot, { initial: () => modalRoot.querySelector('.sconn-title') });
   if (activeMethod === 'account') {
     if (activeSession) {
-      if (!(activeSession.flow === 'oauth_code' && activeSession.state === 'waiting' && activeSession.url)) startPoll();
+      if (!((activeSession.flow === 'oauth_code' || activeSession.flow === 'oauth_file') && activeSession.state === 'waiting' && activeSession.url)) startPoll();
       renderModal();
     } else {
       startBrowserSession();

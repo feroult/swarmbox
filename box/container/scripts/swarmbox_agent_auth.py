@@ -244,12 +244,15 @@ def _write_session(agent_id, s, env=None, clock=time.time):
     return s
 
 
-def _primary_api_env(agent):
+def _api_envs(agent):
     envs = list((agent.get("secrets") or {}).get("env") or ())
     connect_env = (agent.get("brain_connect") or {}).get("env") or ""
-    for k in envs:
-        if k != connect_env:
-            return k
+    filtered = [k for k in envs if k != connect_env]
+    return filtered or envs
+
+
+def _primary_api_env(agent):
+    envs = _api_envs(agent)
     return envs[0] if envs else ""
 
 
@@ -277,12 +280,15 @@ def status_of(agent, env=None):
     sec_env = list((agent.get("secrets") or {}).get("env") or ())
     connect_cfg = agent.get("brain_connect") or {}
     oauth_cmd = connect_cfg.get("cmd") or ""
+    oauth_file_cmd = agent.get("auth_oauth_cmd") or ""
     device_cmd = agent.get("auth_device_cmd") or ""
-    api_env = _primary_api_env(agent)
+    api_envs = _api_envs(agent)
+    api_env = api_envs[0] if api_envs else ""
 
     via = "none"
     saved_at = None
     saved_via = ""
+    saved_env = ""
     if any(e.get(k) for k in sec_env):
         via = "env"
     else:
@@ -291,6 +297,7 @@ def status_of(agent, env=None):
             via = "saved"
             saved_at = srec.get("saved")
             saved_via = srec.get("via") or "oauth"
+            saved_env = srec.get("env") or ""
         elif _has_secret_file(agent, e):
             via = "file"
 
@@ -303,9 +310,11 @@ def status_of(agent, env=None):
         "connected": via != "none",
         "saved_at": saved_at,
         "saved_via": saved_via,
+        "saved_env": saved_env,
         "api_env": api_env,
+        "api_envs": api_envs,
         "flows": {
-            "oauth_code": bool(oauth_cmd),
+            "oauth_code": bool(oauth_cmd or oauth_file_cmd),
             "device_code": bool(device_cmd),
             "api_key": bool(api_env),
         },
@@ -392,8 +401,9 @@ def start(agent_id, env=None, spawn=None, clock=time.time):
     if cur and cur.get("state") in ACTIVE:
         return cur
     oauth_cmd = (ag.get("brain_connect") or {}).get("cmd") or ""
+    oauth_file_cmd = ag.get("auth_oauth_cmd") or ""
     device_cmd = ag.get("auth_device_cmd") or ""
-    flow = "oauth_code" if oauth_cmd else ("device_code" if device_cmd else "")
+    flow = "oauth_code" if oauth_cmd else ("oauth_file" if oauth_file_cmd else ("device_code" if device_cmd else ""))
     if not flow:
         return _write_session(agent_id, {"id": secrets.token_hex(6), "state": "failed", "error": "not_supported", "started": clock()}, e, clock)
     _remove(code_path(agent_id, e))
@@ -416,7 +426,7 @@ def give_code(agent_id, code, env=None):
     if not code or len(code) > CODE_MAX or any(ord(c) < 32 or ord(c) == 127 for c in code):
         raise ValueError("not a code")
     s = session(agent_id, env)
-    if not s or s.get("state") != "waiting" or s.get("flow") != "oauth_code":
+    if not s or s.get("state") != "waiting" or s.get("flow") not in ("oauth_code", "oauth_file"):
         return False
     _write_private(code_path(agent_id, env), code)
     return True
@@ -479,6 +489,13 @@ def _run_pty(agent_id, sid, env=None, clock=time.time):
         var = c.get("env") or ""
         if not argv or not c.get("token") or not ENV_NAME.fullmatch(var):
             return end("failed", "not_supported")
+    elif flow == "oauth_file":
+        cmd_str = ag.get("auth_oauth_cmd") or ""
+        argv = shlex.split(cmd_str) if cmd_str else []
+        pattern = None
+        var = ""
+        if not argv:
+            return end("failed", "not_supported")
     elif flow == "device_code":
         cmd_str = ag.get("auth_device_cmd") or ""
         argv = shlex.split(cmd_str) if cmd_str else []
@@ -533,7 +550,10 @@ def _run_pty(agent_id, sid, env=None, clock=time.time):
     started = time.monotonic()
     sent_at = None
     enter_at = None
+    pre_enter_sent = False
+    need_pre_enter = flow == "oauth_file" and bool(ag.get("auth_oauth_enter"))
     token = ""
+    done_file = False
     exited = False
     exit_code = None
     result = ("failed", "failed")
@@ -543,7 +563,7 @@ def _run_pty(agent_id, sid, env=None, clock=time.time):
             if stop["why"]:
                 result = ("failed", stop["why"])
                 break
-            if token:
+            if token or done_file:
                 break
             if sent_at is None and now - started > SESSION_TIMEOUT:
                 result = ("failed", "expired")
@@ -554,6 +574,13 @@ def _run_pty(agent_id, sid, env=None, clock=time.time):
             if enter_at is not None and now >= enter_at:
                 os.write(fd, b"\r")
                 enter_at = None
+            if need_pre_enter and not pre_enter_sent and len(raw) > 80 and now - started > 1.0:
+                os.write(fd, b"\r")
+                pre_enter_sent = True
+            if flow == "oauth_file" and sent_at is not None and _has_secret_file(ag, e):
+                done_file = True
+                result = ("done", "")
+                break
             try:
                 r, _, _ = select.select([fd], [], [], 0.1)
             except InterruptedError:
@@ -574,11 +601,11 @@ def _run_pty(agent_id, sid, env=None, clock=time.time):
                         token = find_token(raw, pattern)
                         if not token:
                             result = ("failed", "code_rejected" if sent_at is not None else "failed")
-                    elif flow == "device_code":
-                        if exit_code == 0 and _has_secret_file(ag, e):
+                    elif flow in ("device_code", "oauth_file"):
+                        if _has_secret_file(ag, e):
                             result = ("done", "")
                         else:
-                            result = ("failed", "failed")
+                            result = ("failed", "code_rejected" if sent_at is not None else "failed")
                     break
                 raw = (raw + b.decode("utf-8", "replace"))[-SCREEN_MAX:]
                 if flow == "oauth_code":
@@ -589,12 +616,16 @@ def _run_pty(agent_id, sid, env=None, clock=time.time):
                         url = find_link(raw)
                         if url:
                             s = _write_session(agent_id, dict(s, state="waiting", url=url), e, clock)
+                elif flow == "oauth_file" and s.get("state") == "starting":
+                    url = find_link(raw)
+                    if url:
+                        s = _write_session(agent_id, dict(s, state="waiting", url=url), e, clock)
                 elif flow == "device_code" and s.get("state") == "starting":
                     url = find_link(raw)
                     ucode = find_device_code(raw)
                     if url and ucode:
                         s = _write_session(agent_id, dict(s, state="waiting", url=url, user_code=ucode), e, clock)
-            if flow == "oauth_code" and s.get("state") == "waiting" and os.path.exists(code_path(agent_id, e)):
+            if flow in ("oauth_code", "oauth_file") and s.get("state") == "waiting" and os.path.exists(code_path(agent_id, e)):
                 try:
                     with open(code_path(agent_id, e), encoding="utf-8") as f:
                         code = f.read(CODE_MAX + 1).strip()
