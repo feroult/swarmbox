@@ -2187,7 +2187,10 @@ cmd_status() {
     while [ $# -gt 0 ]; do
         case "$1" in
             --json) json=1; shift ;;
-            --wait) [ $# -ge 2 ] && [[ "$2" =~ ^[0-9]+$ ]] || usage "--wait needs a number of seconds"; wait=$2; shift 2 ;;
+            --wait)
+                if [ $# -lt 2 ] || [[ ! "$2" =~ ^[0-9]+$ ]]; then usage "--wait needs a number of seconds"; fi
+                wait=$2
+                shift 2 ;;
             --status) [ $# -ge 2 ] || usage; ADDONS_STATUS=$2; shift 2 ;;
             *) usage ;;
         esac
