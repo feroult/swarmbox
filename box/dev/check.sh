@@ -104,7 +104,8 @@ if [ "$DO_TESTS" = 1 ]; then
         ok "tests: $total"
         [ "$skipped" = 0 ] || say "     note: $skipped test(s) were skipped here; CI installs dash and busybox and runs them (the slow tests: sh dev/test-slow.sh)"
     else
-        grep -E ' FAIL |^TOTAL ' "$out" | head -n 20
+        # each failed file with the tail the runner printed under it (the "    | " lines): the reason, not only the name
+        grep -E ' FAIL |^    \| |^TOTAL ' "$out" | head -n 80
         fail "tests: see the files above (run: env -i PATH=\"\$PATH\" HOME=\"\$HOME\" LANG=C.UTF-8 sh tests/run.sh --only FILE)"
     fi
 fi

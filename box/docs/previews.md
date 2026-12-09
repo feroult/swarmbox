@@ -62,7 +62,9 @@ full-screen sheet on a phone, and `/previews` in a tab of its own; `GET /api/pre
   (`swarmbox-preview <port> --name <name>`). The agents' own servers are left out: a port whose program is an agent of the box, one of
   the box's services (Sysop, voice, local models, the Web Studio) or a language or MCP server an agent started. They are read from the
   program and its parents in `/proc`, never from the port number; a dev server an agent starts (`npm run dev`) is listed, and a shared
-  port is listed whatever owns it.
+  port is listed whatever owns it. The stub servers of SwarmBox's own test suite (a process whose environment holds
+  `SWARMBOX_TEST_SUITE=1`, which `tests/run.sh` exports) are left out too, and never probed: a probe's request reached tests that
+  count what their stub receives, and failed them, the pre-push hook's run included.
 
 **Remove** on a shared preview stops sharing it (`DELETE /api/previews/<port>`): at once when it is down, after a second click
 (**Stop sharing?**) while it still answers. **Remove N offline**, beside the Shared heading when some are down, stops sharing every

@@ -82,6 +82,7 @@ class Harness(unittest.TestCase):
     def start(self, mode):
         env = dict(os.environ, HOME=self.tmp, XDG_STATE_HOME=os.path.join(self.tmp, "state"),
                    SWARMBOX_TEST_PREVIEW_BIN=os.path.join(ROOT, "container", "scripts", "swarmbox-preview.py"))
+        env.pop("SWARMBOX_TEST_SUITE", None)   # the fake apps stand for a user's dev servers, not for the suite's stubs
         proc = subprocess.Popen(["node", os.path.join(self.web, "harness.mjs"), self.web, self.registry, mode],
                                 stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True, env=env, cwd=self.repo)
 
@@ -146,7 +147,9 @@ class TestAgentAndBoxServersAreNotDetected(unittest.TestCase):
         300: (["/opt/agy/language_server_linux_x64", "--port"], "/opt/agy/language_server_linux_x64", 100, 4003),
         400: (["/usr/bin/python3", "-B", "-m", "swarmbox_sysop", "serve"], "/usr/bin/python3", 1, 4004),
         500: (["/home/agent/.local/bin/claude", "-p"], "/home/agent/.local/bin/claude", 1, 4005),  # shared by hand
+        600: (["/usr/bin/python3", "tests/support/runner.py", "fast"], "/usr/bin/python3", 1, 4006),  # a stub of the test suite
     }
+    ENVIRON = {600: ["PATH=/usr/bin", "SWARMBOX_TEST_SUITE=1"], 200: ["PATH=/usr/bin", "SWARMBOX_TEST_SUITE=0"]}
 
     def test_agent_and_box_servers_are_hidden_unless_shared_and_an_agents_dev_server_stays(self):
         tmp = tempfile.mkdtemp(prefix="swarmbox-test-gallery-agents-")
@@ -169,6 +172,9 @@ class TestAgentAndBoxServersAreNotDetected(unittest.TestCase):
                 f.write("\0".join(argv) + "\0")
             with open(os.path.join(d, "stat"), "w") as f:
                 f.write("%d (a) b) S %d 0 0\n" % (pid, ppid))
+            if pid in self.ENVIRON:
+                with open(os.path.join(d, "environ"), "w") as f:
+                    f.write("\0".join(self.ENVIRON[pid]) + "\0")
         with open(os.path.join(proc, "net", "tcp"), "w") as f:
             f.write("\n".join(lines) + "\n")
         registry = os.path.join(tmp, "previews.json")
@@ -187,7 +193,7 @@ class TestAgentAndBoxServersAreNotDetected(unittest.TestCase):
                            capture_output=True, text=True, timeout=20, env=env)
         self.assertEqual(r.returncode, 0, r.stderr)
         self.assertEqual(json.loads(r.stdout), [[4002, False], [4005, True]],
-                         "agy, its language server and the Sysop are hidden; vite and the shared port stay")
+                         "agy, its language server, the Sysop and the test suite's stub are hidden; vite and the shared port stay")
 
 
 class TestGatewayRoutes(Harness):

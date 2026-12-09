@@ -132,3 +132,5 @@ The fixes of the first commits (the memory MCP server and its WAL and busy timeo
 installs, the port 8338 -> 8889 of the memory dashboard, `CLAUDE.md` deployment) are of files that were deleted before version 1 (`git log --diff-filter=D`):
 nothing is left to regress. The `swarmbox-migrate` of the 2.0 layout was dropped with them. The fixes of the shell fragment, the installer, `swarmbox update`,
 the web terminal and the image that are still in the tree are the rows above.
+| A schedule due again in the moment its last goal ended was skipped as still running until its next period: the goal's state.json said it was over before its run was in the history and its slot was free (the G37 test failed on a busy box, which refused Push now) | `fast/test_sysop_service.py::Automations::test_a_run_seen_over_is_already_in_its_history_and_the_next_due_time_fires_at_once` | fast |
+| The previews gallery's probe reached the stub servers of the test suite and failed tests that count what their stub receives | `fast/test_previews_gallery.py::TestAgentAndBoxServersAreNotDetected` | fast |

@@ -71,6 +71,16 @@ export function isInternalServer(proc, ancestors = []) {
   return AGENT_HELPERS.test(p.argv.join(' ')) && ancestors.some((a) => isAgentCli({ argv: a.argv || [], exe: a.exe || '' }));
 }
 
+// A process of the box's own test suite (tests/run.sh exports SWARMBOX_TEST_SUITE=1 to every test it runs): its servers are
+// stubs that count the requests they get, so the gallery neither lists nor probes them (a probe made a test fail).
+export function isTestSuiteProcess(procRoot, pid) {
+  try {
+    return fs.readFileSync(path.join(procRoot, String(pid), 'environ'), 'latin1').split('\0').includes('SWARMBOX_TEST_SUITE=1');
+  } catch (_) {
+    return false;
+  }
+}
+
 // {argv, exe, ppid} of a process of /proc, or null when it is gone or not readable.
 function procInfo(procRoot, pid) {
   try {
@@ -100,7 +110,7 @@ function ancestorsOf(procRoot, info) {
 }
 
 // Map(port -> {pid, cwd, command, internal}) for the listening sockets owned by a process this user can read
-// (internal: isInternalServer).
+// (internal: isInternalServer, or a process of the test suite: isTestSuiteProcess).
 export function portOwners(procRoot = '/proc') {
   const sockets = listeningSockets(procRoot);
   const owners = new Map();
@@ -122,7 +132,10 @@ export function portOwners(procRoot = '/proc') {
       try { cwd = fs.readlinkSync(path.join(procRoot, pid, 'cwd')); } catch (_) {}
       const info = procInfo(procRoot, pid) || { argv: [], exe: '', ppid: 0 };
       const command = info.argv.slice(0, 3).map((a, i) => (i === 0 ? path.basename(a) : a)).join(' ').slice(0, 120);
-      if (internal === null) internal = isInternalServer(info, AGENT_HELPERS.test(info.argv.join(' ')) ? ancestorsOf(procRoot, info) : []);
+      if (internal === null) {
+        internal = isTestSuiteProcess(procRoot, pid)
+          || isInternalServer(info, AGENT_HELPERS.test(info.argv.join(' ')) ? ancestorsOf(procRoot, info) : []);
+      }
       owners.set(port, { pid: Number(pid), cwd, command, internal });
     }
   }

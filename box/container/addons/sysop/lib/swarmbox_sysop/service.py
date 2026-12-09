@@ -222,6 +222,7 @@ class Goal:
         self.steer_into = None       # the running goal this one was given to (steering), while it waits for the brain to take it
         self.automation = None       # the automation that started it
         self.auto = {}               # its run as data (automations.run_fields): name, run number, cadence, expiry
+        self.run_over = False        # its run is in its automation's history: the automation no longer waits on it (auto_busy)
         self._written = None
 
     def as_dict(self):
@@ -1250,6 +1251,11 @@ class Service:
                     **({"error_until": goal.error_until} if goal.error_until else {}),
                     **({"quiet": True} if goal.quiet else {}))
         events.close()
+        # the run's outcome before the state.json that ends the goal: whoever sees the goal over (a test, the next run that falls due
+        # in that moment) finds its automation free, not still busy with it and skipped for a whole period
+        if goal.automation:
+            self.record_run(goal)
+        goal.run_over = True
         try:
             self.refresh_final(goal)
         except Exception as e:       # not only OSError: the end of one goal must never end the service
@@ -1262,8 +1268,6 @@ class Service:
                 self.log("goal %s: cannot keep the stop note: %r" % (goal.id, e))
         aud.append("brain", **res.as_dict(), session=sid, note=res.note)
         aud.append("state", state=goal.state, session=sid, summary=goal.summary, error=goal.error, **({"quiet": True} if goal.quiet else {}))
-        if goal.automation:
-            self.record_run(goal)
         self.log("goal %s: %s%s" % (goal.id, goal.state, (" (%s)" % goal.error) if goal.error else ""))
         sl.last_active = self.clock()
         sl.current, sl.stop_current = None, False
@@ -1437,7 +1441,8 @@ class Service:
 
     # ---- automations (docs/sysop-automations-design.md 2)
     def auto_busy(self, aid):
-        """True when the last goal of an automation still waits or runs."""
+        """True when the last goal of an automation still waits or runs. A goal that ended and whose run is recorded (run_over) is not
+        busy any more, though it is still its slot's current goal for the last lines of its end."""
         gid = self.auto_goal.get(aid)
         if not gid:
             return False
@@ -1445,7 +1450,7 @@ class Service:
             slots = list(self._slots.values())
         for sl in slots:
             with sl.cond:
-                if any(g.id == gid for g in sl.queue) or (sl.current is not None and sl.current.id == gid):
+                if any(g.id == gid for g in sl.queue) or (sl.current is not None and sl.current.id == gid and not sl.current.run_over):
                     return True
         return False
 
