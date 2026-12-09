@@ -8387,7 +8387,8 @@ a.spop-link-btn { text-decoration: none; }
   padding: 18px 18px 14px 22px;
   display: flex; align-items: center; justify-content: space-between; gap: 14px;
 }
-.aauth-title { margin: 0; font-size: var(--fs-lg, 18px); font-weight: 700; }
+.aauth-title { margin: 0; font-size: var(--fs-lg, 18px); font-weight: 700; outline: none; }
+.aauth-modal-card .sconn-title { outline: none; }
 .aauth-scroll { padding: 2px 22px 20px; overflow-y: auto; }
 .aauth-grid {
   display: grid; grid-template-columns: repeat(2, minmax(0, 1fr));

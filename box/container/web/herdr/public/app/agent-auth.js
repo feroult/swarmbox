@@ -114,9 +114,16 @@ export async function disconnectAgentAuth(agentId) {
 
 // ── Connect Agents Sheet ────────────────────────────────────────────
 
+function makeEscClose(onClick) {
+  return h('button', { type: 'button', class: 'esc-close', 'aria-label': t('auth.close'), title: `${t('auth.close')} (Esc)`, onClick }, [
+    h('span', { class: 'esc-close-key', text: 'Esc' }),
+    h('span', { class: 'esc-close-x', 'aria-hidden': 'true', text: '×' }),
+  ]);
+}
+
 function buildSheet() {
   const title = h('h2', { class: 'aauth-title', id: 'aauth-sheet-title', text: t('auth.sheet_title') });
-  const close = h('button', { type: 'button', class: 'sconn-x', 'aria-label': t('auth.close'), text: '×', onClick: () => closeAgentAuthSheet({ dismiss: true }) });
+  const close = makeEscClose(() => closeAgentAuthSheet({ dismiss: true }));
   const head = h('div', { class: 'aauth-head' }, [title, close]);
 
   sheetGrid = h('div', { class: 'aauth-grid' });
@@ -193,7 +200,7 @@ export async function openAgentAuthSheet() {
   renderSheet();
   if (!isDialogOpen(sheetRoot)) {
     sheetRoot.classList.add('open');
-    openDialog(sheetRoot, { initial: () => sheetRoot.querySelector('.aauth-card button') || sheetRoot.querySelector('.sconn-x') });
+    openDialog(sheetRoot, { initial: () => sheetRoot.querySelector('.aauth-title') });
   }
 }
 
@@ -234,7 +241,7 @@ function startPoll() {
 function buildModal() {
   modalIco = h('div', { class: 'aauth-ico aauth-ico-sm' });
   modalTitle = h('h2', { class: 'sconn-title', id: 'aauth-modal-title' });
-  const close = h('button', { type: 'button', class: 'sconn-x', 'aria-label': t('auth.close'), text: '×', onClick: () => closeAgentConnect() });
+  const close = makeEscClose(() => closeAgentConnect());
   const head = h('div', { class: 'sconn-head' }, [h('div', { class: 'aauth-modal-title-wrap' }, [modalIco, modalTitle]), close]);
   modalBody = h('div', { class: 'sconn-main' });
   const card = h('div', { class: 'sconn-card aauth-modal-card' }, [head, modalBody]);
@@ -505,7 +512,7 @@ export async function openAgentConnect(agentId) {
   activeSession = ag.session && ACTIVE_STATES.has(ag.session.state) ? ag.session : null;
 
   modalRoot.classList.add('open');
-  openDialog(modalRoot, { initial: () => modalRoot.querySelector('.sconn-x') });
+  openDialog(modalRoot, { initial: () => modalRoot.querySelector('.sconn-title') });
   if (activeMethod === 'account') {
     if (activeSession) {
       startPoll();
