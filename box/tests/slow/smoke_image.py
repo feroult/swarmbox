@@ -39,6 +39,7 @@ Run: SWARMBOX_IMAGE_BUILD=1 python3 tests/slow/smoke_image.py            (reduce
                                                                          (full, in the development box)
      python3 tests/slow/smoke_image.py --list
 """
+import json
 import os
 import random
 import shutil
@@ -55,6 +56,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 sys.path.insert(0, os.path.join(HERE, "..", "support"))
 from waiting import wait_until  # noqa: E402
+import contract  # noqa: E402
 ROOT = os.path.dirname(os.path.dirname(HERE))
 
 PREFIX = "swarmbox-test-"
@@ -328,6 +330,45 @@ def nested_server(ctx, box, name, body, *run_args):
     r = podman("exec", box, "podman", "run", "-d", "--name", exact_name(name), *run_args, NESTED_IMAGE, "sh", "-c",
                "echo %s > /tmp/index.html; exec httpd -f -p 8080 -h /tmp" % body, timeout=600)
     assert r.returncode == 0, "the nested server %s did not start: %s" % (name, r.stdout + r.stderr)
+
+
+def step_power(ctx):
+    """swarmbox power on a real box (docs/power.md): a settled box is quiet (the read a terminal gets as it starts is not a person, and
+    its CPU is its own processes', not a host's cgroup), may sleep after the grace, and the handshake marks and unmarks it; typing into a
+    tab, a hold and a busy CPU each keep it awake. Every answer is the power-v1 contract's."""
+    name = ctx.box()
+    assert ctx.ready(name), "no readiness marker\n" + ctx.logs(name)
+
+    def power(*args):
+        r = podman("exec", "-e", "SWARMBOX_POWER_EXPLAIN=1", "-e", "SWARMBOX_POWER_GRACE_S=3", name,
+                   "swarmbox-entrypoint", "power", *args, "--json")
+        assert r.returncode == 0, "power %s failed: %s %s" % (" ".join(args), r.stdout, r.stderr)
+        answer = json.loads(r.stdout)
+        schema = {"state": "state", "prepare": "prepare"}.get(args[0], "ack")
+        assert contract.errors(schema, answer, "power-v1") == [], "%s: %s" % (args[0], contract.errors(schema, answer, "power-v1"))
+        return answer
+
+    quiet = wait_for(lambda: power("state")["blockers"] == [], 90, 2)
+    assert quiet, "a settled box is not quiet: %s\n%s" % (power("state"), ctx.sh(name, "swarmbox-entrypoint power"))
+    assert wait_for(lambda: power("state")["suspendable"], 30, 1), "a quiet box never became suspendable"
+    assert power("prepare")["verdict"] == "go"
+    assert ctx.sh(name, "test -e /tmp/swarmbox/power/suspending.json && echo marked") == "marked"
+    power("resumed")
+    assert ctx.sh(name, "test -e /tmp/swarmbox/power/suspending.json || echo unmarked") == "unmarked"
+    assert power("state")["suspendable"] is False, "resumed did not start the grace over"
+
+    tab = json.loads(podman("exec", name, "swarmbox-entrypoint", "tabs", "list").stdout)[0]["tab"]
+    assert podman("exec", name, "swarmbox-entrypoint", "tabs", "send", tab, "--run", "true").returncode == 0
+    assert wait_for(lambda: "human" in power("state")["blockers"], 15, 1), "typing into a tab is not a person"
+
+    assert podman("exec", name, "swarmbox-entrypoint", "power", "hold", "10m", "smoke").returncode == 0
+    assert "hold" in power("state")["blockers"]
+    podman("exec", name, "swarmbox-entrypoint", "power", "release", "--all")
+
+    podman("exec", "-d", name, "sh", "-c", "timeout 30 sh -c 'while :; do :; done'")
+    power("state")
+    time.sleep(6)
+    assert "job" in power("state")["blockers"], "a busy CPU does not keep the box awake"
 
 
 def step_nested_podman(ctx):
@@ -667,6 +708,7 @@ STEPS = [
     Step("install-script", "the image's installer writes one script and the config, twice, warns about an old function, edits no rc file", False, step_install_script),
     Step("up-lifecycle", "the script: up creates, a second up takes the fast path, reset replaces, stop and up again (3.7.2)", False, step_up_lifecycle),
     Step("up-busy-port", "up on a busy port exits 7 and leaves nothing; a foreign container with the name is refused with exit 5", False, step_up_busy_port_and_foreign),
+    Step("power", "swarmbox power: a settled box is quiet and may sleep, the handshake, typing, a hold and a busy CPU", False, step_power),
     Step("nested-podman", "a nested container publishes a port and the box reaches it", True, step_nested_podman),
     Step("nested-cgroup", "the nested engine settings are cgroupfs and file; the systemd manager falls back to cgroupfs", True, step_nested_cgroup),
     Step("nested-network", "container-to-container: a nested network, one container reaches another by its name", True, step_nested_network),
