@@ -315,7 +315,8 @@ def status_of(agent, env=None):
 
 def status_all(env=None):
     e = env if env is not None else os.environ
-    items = [status_of(a, e) for a in swarmbox_agents.agents(e)]
+    ordered = sorted(swarmbox_agents.agents(e), key=lambda a: (a.get("auth_order", 999), a["id"]))
+    items = [status_of(a, e) for a in ordered]
     return {
         "agents": items,
         "any_connected": any(a["connected"] and a["installed"] for a in items),

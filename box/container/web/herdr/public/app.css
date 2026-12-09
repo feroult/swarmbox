@@ -8384,11 +8384,10 @@ a.spop-link-btn { text-decoration: none; }
 }
 .aauth-backdrop.open .aauth-sheet { transform: none; }
 .aauth-head {
-  padding: 20px 20px 14px 22px;
-  display: flex; align-items: flex-start; justify-content: space-between; gap: 14px;
+  padding: 18px 18px 14px 22px;
+  display: flex; align-items: center; justify-content: space-between; gap: 14px;
 }
-.aauth-title { margin: 0 0 3px; font-size: var(--fs-lg, 18px); font-weight: 700; }
-.aauth-sub { margin: 0; font-size: var(--fs-md, 13px); color: var(--text-muted); }
+.aauth-title { margin: 0; font-size: var(--fs-lg, 18px); font-weight: 700; }
 .aauth-scroll { padding: 2px 22px 20px; overflow-y: auto; }
 .aauth-grid {
   display: grid; grid-template-columns: repeat(2, minmax(0, 1fr));
