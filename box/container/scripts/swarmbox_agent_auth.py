@@ -257,6 +257,26 @@ def disconnect(agent_id, env=None):
                 _write_json(cfg_path, doc)
     had = _remove(auth_json_path(agent_id, env)) or had
     had = _remove(auth_env_path(agent_id, env)) or had
+    ag = swarmbox_agents.get(agent_id, env)
+    if ag:
+        home = _home(env)
+        for rel in (ag.get("secrets") or {}).get("files") or ():
+            p = os.path.join(home, rel)
+            if not os.path.isfile(p):
+                continue
+            if p.endswith(".json"):
+                d = _read_json(p)
+                if isinstance(d, dict) and any(k in d for k in ("installMethod", "hasCompletedOnboarding", "projects")):
+                    changed = False
+                    for k in ("oauthAccount", "primaryApiKey", "claudeAiOauth"):
+                        if k in d:
+                            del d[k]
+                            changed = True
+                    if changed:
+                        _write_json(p, d)
+                        had = True
+                    continue
+            had = _remove(p) or had
     leg = _read_json(sysop_login_path(env))
     if isinstance(leg, dict) and leg.get("agent") == agent_id:
         had = _remove(sysop_login_path(env)) or had

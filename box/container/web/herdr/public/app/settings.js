@@ -1390,7 +1390,7 @@ function addonControls(a, { onPage = false, after = null } = {}) {
     if (auth) {
       if (auth.connected) {
         out.push(el('span', { class: 's-badge ok', text: t('auth.connected') }));
-        if (auth.via === 'saved') {
+        if (auth.via !== 'env') {
           out.push(el('button', {
             type: 'button', class: 'sbtn-ghost', text: t('auth.btn_reconnect'),
             onClick: () => { if (typeof actions.openAgentConnect === 'function') actions.openAgentConnect(aid); },
