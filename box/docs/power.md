@@ -40,10 +40,41 @@ With no blocker the box is quiet. After 2 minutes of quiet it is `suspendable`. 
 The gateway writes the foreground and preview signals (`container/web/herdr/power-presence.mjs`) to `<SB_RUN_DIR>/power/`. Each
 file holds two times and nothing about who or what.
 
+## The host's mode
+
+`state` and `prepare` take `--mode conservative|balanced|aggressive` (default `balanced`). The host can tie it to a plan or a time
+of day. It sets how soon after people stop using the box it may sleep:
+
+| | conservative | balanced | aggressive |
+|---|---|---|---|
+| grace before `suspendable` | 10 min | 2 min | 1 min |
+| no terminal input for | 30 min | 10 min | 5 min |
+| a foreground client inactive for | 60 min | 30 min | 10 min |
+| no preview visit for | 30 min | 10 min | 5 min |
+
+A working agent, a hold, a busy CPU and a wake about to be delivered keep the box awake in every mode. A `SWARMBOX_POWER_*` setting
+of the box wins over the mode. The mode goes in and nothing comes out: the answers are the same.
+
+## Wakes: carrying on later
+
+An agent's own timers (`sleep`, `setTimeout`, a scheduled wakeup) are measured with the monotonic clock, which stops while the VM is
+suspended. Linux's `nanosleep` says so. A timer set for 20 minutes, with the VM suspended after 5, fires only after 15 more minutes
+awake. Waking the VM at the time does not fire it: the box wakes, stays idle and sleeps again.
+
+So the agent asks the box instead: `swarmbox power wake --in 20m "check the CI of the PR"` (or `--at 09:30`, or an ISO 8601 time).
+The box binds the wake to the caller's tab (`HC_TERMINAL_ID`, or `--tab`). It counts the time in `next_wake_at`, so the host wakes
+the VM for it. At the time, by the wall clock, the Web Studio's gateway types the text into that tab (`power-wakes.mjs`), as the
+person would. A busy agent is tried again every 10 s, for an hour at most. A tab that is gone drops the wake. From 2 minutes
+before its time until it is delivered, a wake keeps the box awake.
+
+The text and the tab stay in the box (`<SB_RUN_DIR>/power/wakes/`). The host learns only the minute, the same way it learns an
+automation's. `swarmbox power wakes` lists them and `release ID` cancels one. The agents learn the command from the box's notes
+(`container/config/agent-notes.md`).
+
 ## The next wake
 
 `next_wake_at` is the earliest `next` of an active scheduled sysop automation (`cron`, `every` or `at`; see
-[sysop-automations-design.md](sysop-automations-design.md)), rounded down to the minute. The host wakes the VM before it, allowing
+[sysop-automations-design.md](sysop-automations-design.md)) or of a wake, rounded down to the minute. The host wakes the VM before it, allowing
 its own resume time. `wake_tolerance_s` is how late the box may still run it. What came due while the box slept runs by the
 automations' own rules: an `every` is not caught up, and an `at` overdue by less than an hour runs.
 
@@ -69,10 +100,45 @@ Environment variables of the box (`swarmbox env add NAME` passes one in):
 | `SWARMBOX_POWER_CPU_BUSY` | 0.25 (cores) |
 | `SWARMBOX_POWER_EXPLAIN` | 0 |
 
+## The box notices its own sleep
+
+Every call first compares the kernel's two clocks. `CLOCK_BOOTTIME` counts the time the machine was suspended and
+`CLOCK_MONOTONIC` does not. When the first has gained more than 5 s on the second since the last call, the box slept, and it does
+what `resumed` does: the about-to-sleep mark, the quiet and the CPU mark are forgotten.
+
+Without this, a host that misses `resumed` (its control plane restarted, a lost call) would read the quiet the box had before it
+slept. It would then suspend at once a box that had just woken for a schedule, before the sysop ran it. `resumed` stays as the
+host's own signal, and for a hypervisor freeze that the guest's clocks do not see.
+
 ## A policy for the host (suggested)
 
-- Suspend to memory soon after `suspendable` turns true. Resume takes about a second, and a person who comes back barely notices.
+- **Call `prepare` before the hypervisor's suspend**, and suspend only on `go`. In the VM, a `systemd-sleep` hook
+  (`/usr/lib/systemd/system-sleep/swarmbox-power`) calls `swarmbox power resumed --json` in its `post` phase. That makes the
+  resume signal part of the VM, whatever happens to the control plane. A `pre` hook cannot veto a suspend that has already begun,
+  so the veto must come from `prepare`, before the API call.
+
+  A sketch, not tested on a cloud VM (rootless Podman needs the user's runtime folder):
+
+  ```sh
+  #!/bin/sh
+  # /usr/lib/systemd/system-sleep/swarmbox-power: $1 is pre or post
+  U=agent   # the user that runs the box
+  [ "$1" = post ] && runuser -u "$U" -- env XDG_RUNTIME_DIR="/run/user/$(id -u "$U")" swarmbox power resumed --json > /dev/null 2>&1
+  exit 0
+  ```
+
+  The box notices the resume by itself anyway (above); the hook makes the grace start at once, not at the host's next question.
+
+- **Do not suspend for a short sleep.** When `next_wake_at` is less than about 15 minutes away, suspend and resume cost more than
+  they save: on GCP, each takes 15 to 30 s and writes the memory to disk.
+
+- Suspend soon after `suspendable` turns true. Where the memory stays in the host's RAM (a local hypervisor), resume takes about a
+  second. On GCP, whose suspend writes the memory to disk, it takes 15 to 30 s, which the front door must cover.
 - Hibernate (or snapshot to disk) when the box has slept for a while, or when `next_wake_at` is far off or null.
-- Wake at `next_wake_at` minus the resume time minus a margin. The resume time is the host's to measure.
+- Wake at `next_wake_at` minus the resume time minus a margin (90 s is a good start on GCP). The resume time is the host's to measure.
+- Keep explicit states (running, suspending, suspended, resuming). A request that arrives while the VM is suspending waits for the
+  suspend to end and then resumes it: the cloud API refuses a second operation while one is running.
+- At the front door, hold the request while the VM resumes. A browser can get a light "waking up" page that reloads when the box
+  answers. An API call or a webhook can be held and retried, so it never gets a 502.
 - Learn when people come back only from what the host's front door already sees (the requests that woke the VM), if at all. The box
   does not report it.

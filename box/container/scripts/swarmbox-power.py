@@ -10,9 +10,12 @@ must be running. Everything else stays in the box: which agent works, who typed 
   swarmbox-power prepare --json   the host is about to freeze the VM: check again; on go, write the disks out and mark it (power-v1 prepare)
   swarmbox-power abort --json     the host did not freeze it after all (power-v1 ack)
   swarmbox-power resumed --json   the VM runs again: the grace period starts over (power-v1 ack)
+  swarmbox-power state --json --mode aggressive   the same with the host's mode: conservative, balanced (the default) or aggressive
   swarmbox-power hold DURATION [REASON...]   keep the box awake for 90s, 30m, 2h or 1d (at most 7d); prints the hold's id
   swarmbox-power holds            the holds in force
-  swarmbox-power release ID|--all
+  swarmbox-power wake (--in DURATION | --at TIME) [--tab TAB] TEXT...   at that time the box types TEXT into this tab (TIME: HH:MM, ISO 8601)
+  swarmbox-power wakes            the wakes to come
+  swarmbox-power release ID|--all end a hold or a wake (--all: every one)
   swarmbox-power log              the last answers the host got, as they were sent
 
 WHAT KEEPS IT AWAKE (a blocker; its kind is all the host may learn, and only with SWARMBOX_POWER_EXPLAIN=1):
@@ -26,9 +29,19 @@ WHAT KEEPS IT AWAKE (a blocker; its kind is all the host may learn, and only wit
          with the children they collected): a build, a test run, a model, a server under load.
   hold   a hold made with `swarmbox-power hold` that has not ended (<run>/power/holds/).
 With no blocker the box is quiet; after GRACE_S of quiet it is suspendable. A blocker ends the quiet; `resumed` starts it over, which
-also keeps a woken box up for at least GRACE_S.
+also keeps a woken box up for at least GRACE_S. The box also notices a sleep by itself, at the next call: the kernel's boot-time clock
+counts the time suspended and its monotonic clock does not, so when the first got ahead of the second by more than SLEPT_MIN_S since
+the last call, the box does what `resumed` does (a host that missed `resumed` would otherwise suspend a box that just woke).
 
-THE NEXT WAKE is the earliest `next` of an active scheduled sysop automation (<state>/sysop/automations.json), rounded down to the
+THE MODE (--mode, from the host) sets the grace and the three idle times: conservative 600/1800/3600/1800 s, balanced 120/600/1800/600 s,
+aggressive 60/300/600/300 s (grace, terminal input, foreground client, preview visit). A setting of the box (below) wins over it.
+
+THE WAKES are an agent's way to carry on later: its own timers (sleep, setTimeout) count only the time the VM is awake, so they stop
+while it sleeps, and waking the VM at the time does not fire them. `wake` keeps TEXT and the tab in <run>/power/wakes/ and nothing else: the host learns only the time, as next_wake_at. At the
+time the Web Studio's gateway types TEXT into the tab (power-wakes.mjs), retrying while the agent is busy, for an hour at most; a tab
+that is gone drops it. A wake due within WAKE_SOON_S, or due and not delivered yet, keeps the box awake (a hold).
+
+THE NEXT WAKE is the earliest `next` of an active scheduled sysop automation (<state>/sysop/automations.json) or wake, rounded down to the
 minute; the sysop runs what came due while the box slept by its own rules (automations.py: an `every` is not caught up, an `at`
 overdue by less than an hour runs).
 
@@ -64,8 +77,18 @@ MAX_HOLD_S = 7 * 86400
 TABS_TIMEOUT = 10.0
 CPU_SAMPLE_MIN_S = 5.0          # a previous CPU mark younger than this says too little: measure again
 CPU_SAMPLE_MAX_S = 900.0        # one older than this averages too much: measure again
+SLEPT_MIN_S = 5.0               # the boot-time clock ahead of the monotonic one by more than this since the last look: the box slept
 PTS_START_S = 5.0               # a terminal's reads this soon after it was made are its start, not a person
 BLOCKER_ORDER = ("agent", "human", "job", "hold")
+MODES = {
+    "conservative": {"grace_s": 600.0, "human_idle_s": 1800.0, "foreground_idle_s": 3600.0, "traffic_idle_s": 1800.0},
+    "balanced": {"grace_s": 120.0, "human_idle_s": 600.0, "foreground_idle_s": 1800.0, "traffic_idle_s": 600.0},
+    "aggressive": {"grace_s": 60.0, "human_idle_s": 300.0, "foreground_idle_s": 600.0, "traffic_idle_s": 300.0},
+}
+WAKE_SOON_S = 120               # a wake this close (or due and not delivered) keeps the box awake
+WAKE_MISS_S = 3600              # a wake not delivered this long after its time is dropped (power-wakes.mjs, and here)
+MAX_WAKE_S = 30 * 86400
+MAX_WAKE_TEXT = 2000
 EXIT = {"usage": 2, "internal": 1}
 
 
@@ -91,12 +114,14 @@ def _num(env, name, default, lo=0.0):
     return v if v >= lo and math.isfinite(v) else default
 
 
-def settings(env):
+def settings(env, mode="balanced"):
+    m = MODES[mode]
     return {
-        "grace_s": _num(env, "GRACE_S", 120.0),
-        "human_idle_s": _num(env, "HUMAN_IDLE_S", 600.0),
-        "foreground_idle_s": _num(env, "FOREGROUND_IDLE_S", 1800.0),
-        "traffic_idle_s": _num(env, "TRAFFIC_IDLE_S", 600.0),
+        "mode": mode,
+        "grace_s": _num(env, "GRACE_S", m["grace_s"]),
+        "human_idle_s": _num(env, "HUMAN_IDLE_S", m["human_idle_s"]),
+        "foreground_idle_s": _num(env, "FOREGROUND_IDLE_S", m["foreground_idle_s"]),
+        "traffic_idle_s": _num(env, "TRAFFIC_IDLE_S", m["traffic_idle_s"]),
         "cpu_busy": _num(env, "CPU_BUSY", 0.25),
         "explain": (env.get("SWARMBOX_POWER_EXPLAIN") or "").strip() == "1",
     }
@@ -278,8 +303,22 @@ def holds(env, now, prune=True):
     return sorted(out, key=lambda h: (_float(h.get("made")) or 0, str(h.get("id"))))
 
 
+def wakes(env, now):
+    """The wakes not delivered yet, soonest first; one past its time by more than WAKE_MISS_S is removed."""
+    out = []
+    for p in glob.glob(os.path.join(run_dir(env), "wakes", "*.json")):
+        w = read_json(p)
+        at = _float((w or {}).get("at"))
+        if at is None or now - at > WAKE_MISS_S:
+            remove(p)
+            continue
+        out.append(w)
+    return sorted(out, key=lambda w: (w["at"], str(w.get("id"))))
+
+
 def next_wake(env, now):
-    """(epoch rounded down to the minute, automation id) of the earliest active scheduled automation after now; (None, None) when none."""
+    """(epoch rounded down to the minute, what it is for a person) of the earliest active scheduled automation or wake after now;
+    (None, None) when there is none."""
     d = read_json(os.path.join(state_root(env), "sysop", "automations.json")) or {}
     best = (None, None)
     for x in d.get("items") or []:
@@ -289,18 +328,55 @@ def next_wake(env, now):
         if n is None or n <= now:
             continue
         if best[0] is None or n < best[0]:
-            best = (n, x.get("id"))
+            best = (n, "automation %s" % x.get("id"))
+    for w in wakes(env, now):
+        if w["at"] > now and (best[0] is None or w["at"] < best[0]):
+            best = (w["at"], "wake %s for tab %s" % (w.get("id"), w.get("tab")))
     if best[0] is None:
         return best
     return (best[0] // 60 * 60, best[1])
 
 
+def slept_total(env):
+    """How long this machine has been suspended since it booted, in seconds: its boot-time clock counts the suspension and its monotonic
+    clock does not. None where the clocks are not there."""
+    fake = env.get("SWARMBOX_POWER_TEST_SLEPT_S")
+    if fake is not None:
+        return float(fake)
+    try:
+        return time.clock_gettime(time.CLOCK_BOOTTIME) - time.clock_gettime(time.CLOCK_MONOTONIC)
+    except (AttributeError, OSError):
+        return None
+
+
+def notice_sleep(env, now):
+    """Whether the box slept since the last call; when it did, what `resumed` does is done here, so a host that missed `resumed` does
+    not suspend a box that just woke (for a schedule, most often) on the strength of the quiet it had before. The caller holds the lock."""
+    cur = slept_total(env)
+    if cur is None:
+        return None
+    path = os.path.join(run_dir(env), "clock.json")
+    before = _float((read_json(path) or {}).get("slept"))
+    write_json(path, {"slept": cur})
+    if before is None or cur - before < SLEPT_MIN_S:
+        return None
+    forget_marks(env)
+    write_json(os.path.join(run_dir(env), "woke.json"), {"at": now, "slept_s": cur - before})
+    return cur - before
+
+
+def forget_marks(env):
+    for name in ("suspending.json", "quiet.json", "cpu.json"):
+        remove(os.path.join(run_dir(env), name))
+
+
 # ---------------------------------------------------------------- the answer
 
-def evaluate(env, now=None, sleep=time.sleep):
+def evaluate(env, now=None, sleep=time.sleep, mode="balanced"):
     """Everything the box knows, for itself: {"blockers": {kind: [reasons]}, "suspendable", "recheck_after_s", "wake", ...}."""
-    s = settings(env)
+    s = settings(env, mode)
     now = time.time() if now is None else now
+    notice_sleep(env, now)
     blockers = {}
 
     def block(kind, why):
@@ -326,6 +402,10 @@ def evaluate(env, now=None, sleep=time.sleep):
     hs = holds(env, now)
     for h in hs:
         block("hold", "%s until %s (%s)" % (h.get("id"), stamp(h["until"]), h.get("reason") or "no reason given"))
+    for w in wakes(env, now):
+        if w["at"] - now <= WAKE_SOON_S:
+            block("hold", "wake %s for tab %s is due %s" % (w.get("id"), w.get("tab"),
+                                                          "now" if w["at"] <= now else "in %ds" % (w["at"] - now)))
 
     quiet_path = os.path.join(run_dir(env), "quiet.json")
     quiet_since = None
@@ -350,7 +430,9 @@ def evaluate(env, now=None, sleep=time.sleep):
         "wake_id": wake_id,
         "holds": hs,
         "explain": s["explain"],
+        "mode": mode,
         "suspending": os.path.exists(os.path.join(run_dir(env), "suspending.json")),
+        "woke": read_json(os.path.join(run_dir(env), "woke.json")),
     }
 
 
@@ -408,15 +490,15 @@ def log_answer(env, call, answer, now):
 
 # ---------------------------------------------------------------- the calls
 
-def call_state(env, now=None, sleep=time.sleep):
+def call_state(env, now=None, sleep=time.sleep, mode="balanced"):
     with Lock(env):
-        ev = evaluate(env, now, sleep)
+        ev = evaluate(env, now, sleep, mode)
     return ev, host_state(ev)
 
 
-def call_prepare(env, now=None, sleep=time.sleep, sync=os.sync):
+def call_prepare(env, now=None, sleep=time.sleep, sync=os.sync, mode="balanced"):
     with Lock(env):
-        ev = evaluate(env, now, sleep)
+        ev = evaluate(env, now, sleep, mode)
         if not ev["suspendable"]:
             return ev, host_prepare(ev, "veto")
         write_json(os.path.join(run_dir(env), "suspending.json"), {"since": ev["now"]})
@@ -426,28 +508,30 @@ def call_prepare(env, now=None, sleep=time.sleep, sync=os.sync):
 
 def call_abort(env):
     with Lock(env):
+        notice_sleep(env, time.time())
         remove(os.path.join(run_dir(env), "suspending.json"))
     return ack()
 
 
 def call_resumed(env):
-    """The VM runs again: no longer about to sleep, and the quiet (so the grace) and the CPU mark start over."""
+    """The VM runs again: no longer about to sleep, and the quiet (so the grace) and the CPU mark start over. The box notices a sleep by
+    its clocks too (notice_sleep); this call is for a host whose freeze the guest's clocks do not see."""
     with Lock(env):
-        for name in ("suspending.json", "quiet.json", "cpu.json"):
-            remove(os.path.join(run_dir(env), name))
+        notice_sleep(env, time.time())
+        forget_marks(env)
     return ack()
 
 
 DURATION = re.compile(r"^(\d+)([smhd]?)$")
 
 
-def parse_duration(text):
+def parse_duration(text, most=MAX_HOLD_S, why="a hold lasts from 1 second to 7 days"):
     m = DURATION.match(str(text or "").strip().lower())
     if not m:
         raise usage_error("a duration is a number with s, m, h or d (90s, 30m, 2h, 1d): not %r" % text)
     n = int(m.group(1)) * {"": 1, "s": 1, "m": 60, "h": 3600, "d": 86400}[m.group(2)]
-    if not 0 < n <= MAX_HOLD_S:
-        raise usage_error("a hold lasts from 1 second to 7 days")
+    if not 0 < n <= most:
+        raise usage_error(why)
     return n
 
 
@@ -460,15 +544,54 @@ def make_hold(env, duration, reason, now=None):
     return h
 
 
+def parse_at(text, now):
+    """An epoch from HH:MM (the next such local time) or an ISO 8601 time (local when it gives no offset)."""
+    import datetime
+    t = str(text or "").strip()
+    m = re.match(r"^([01]?\d|2[0-3]):([0-5]\d)$", t)
+    if m:
+        base = datetime.datetime.fromtimestamp(now).replace(hour=int(m.group(1)), minute=int(m.group(2)), second=0, microsecond=0)
+        at = base.timestamp()
+        return at if at > now else (base + datetime.timedelta(days=1)).timestamp()
+    try:
+        d = datetime.datetime.fromisoformat(t.replace("Z", "+00:00"))
+    except ValueError:
+        raise usage_error("a time is HH:MM or ISO 8601 (2026-12-10T09:00, 2026-12-10T12:00:00Z): not %r" % text)
+    return d.timestamp()
+
+
+def make_wake(env, text, at=None, within=None, tab=None, now=None):
+    """A wake: at `at` (or `within` from now), type `text` into `tab` (by default the caller's own, HC_TERMINAL_ID)."""
+    now = time.time() if now is None else now
+    if (at is None) == (within is None):
+        raise usage_error("wake takes --in DURATION or --at TIME")
+    when = parse_at(at, now) if at is not None else now + parse_duration(within, MAX_WAKE_S, "a wake comes from 1 second to 30 days ahead")
+    if not now < when <= now + MAX_WAKE_S:
+        raise usage_error("a wake comes from 1 second to 30 days ahead")
+    tab = tab or env.get("HC_TERMINAL_ID") or ""
+    if not re.match(r"^t[0-9a-z]+$", tab):
+        raise usage_error("run wake in the tab to type into, or give --tab TAB (swarmbox-tabs list)")
+    clean = re.sub(r"\s+", " ", "".join(c if c.isprintable() else " " for c in str(text or ""))).strip()
+    if not clean:
+        raise usage_error("wake needs the TEXT to type")
+    if len(clean) > MAX_WAKE_TEXT:
+        raise usage_error("the TEXT of a wake is at most %d characters" % MAX_WAKE_TEXT)
+    wid = "w" + secrets.token_hex(4)
+    w = {"id": wid, "made": now, "at": when, "tab": tab, "text": clean}
+    write_json(os.path.join(run_dir(env), "wakes", wid + ".json"), w)
+    return w
+
+
 def release(env, which):
     gone = []
-    for p in glob.glob(os.path.join(run_dir(env), "holds", "*.json")):
-        hid = os.path.basename(p)[: -len(".json")]
-        if which == "--all" or hid == which:
-            remove(p)
-            gone.append(hid)
+    for sub in ("holds", "wakes"):
+        for p in glob.glob(os.path.join(run_dir(env), sub, "*.json")):
+            hid = os.path.basename(p)[: -len(".json")]
+            if which == "--all" or hid == which:
+                remove(p)
+                gone.append(hid)
     if not gone and which != "--all":
-        raise usage_error("no hold %r (swarmbox-power holds lists them)" % which)
+        raise usage_error("no hold or wake %r (swarmbox-power holds, swarmbox-power wakes)" % which)
     return gone
 
 
@@ -480,7 +603,7 @@ def ago(secs):
 
 
 def explain(ev, env):
-    s = settings(env)
+    s = settings(env, ev.get("mode") or "balanced")
     lines = []
     if ev["suspendable"]:
         lines.append("may sleep: quiet for %s (the grace is %s)" % (ago(ev["now"] - ev["quiet_since"]), ago(s["grace_s"])))
@@ -492,9 +615,11 @@ def explain(ev, env):
     else:
         lines.append("quiet for %s: may sleep in %ds" % (ago(ev["now"] - ev["quiet_since"]), ev["recheck_after_s"]))
     if ev["wake"] is not None:
-        lines.append("must run again at %s (automation %s)" % (stamp(ev["wake"]), ev["wake_id"]))
+        lines.append("must run again at %s (%s)" % (stamp(ev["wake"]), ev["wake_id"]))
     if ev["suspending"]:
         lines.append("the host said it is about to suspend the box (prepare answered go)")
+    if ev.get("woke") and _float(ev["woke"].get("at")) is not None:
+        lines.append("last woke %s ago, after sleeping %s" % (ago(ev["now"] - ev["woke"]["at"]), ago(_float(ev["woke"].get("slept_s")) or 0)))
     lines.append("the host learns: suspendable %s, ask again in %ds, next wake %s%s" % (
         "yes" if ev["suspendable"] else "no", ev["recheck_after_s"], stamp(ev["wake"]) if ev["wake"] is not None else "none",
         ", and the kinds of blocker" if ev["explain"] else " (nothing more: SWARMBOX_POWER_EXPLAIN=1 adds the kinds of blocker)"))
@@ -512,6 +637,15 @@ def main(argv=None, env=None):
     cmd = args[0] if args else "state"
     out = sys.stdout
     try:
+        mode = "balanced"
+        if "--mode" in args:
+            i = args.index("--mode")
+            if i + 1 >= len(args) or args[i + 1] not in MODES:
+                raise usage_error("--mode is conservative, balanced or aggressive")
+            mode = args[i + 1]
+            del args[i:i + 2]
+            if cmd not in ("state", "prepare"):
+                raise usage_error("--mode is for state and prepare")
         if cmd in ("-h", "--help", "help") or "--help" in args or "-h" in args:
             sub = [line for line in HELP.splitlines() if line.startswith("  swarmbox-power %s " % cmd)]
             out.write("usage:\n" + "\n".join(sub or HELP.splitlines()) + "\n")
@@ -520,9 +654,9 @@ def main(argv=None, env=None):
             if len(args) > 1:
                 raise usage_error("%s takes no argument" % cmd)
             if cmd == "state":
-                ev, answer = call_state(env)
+                ev, answer = call_state(env, mode=mode)
             elif cmd == "prepare":
-                ev, answer = call_prepare(env)
+                ev, answer = call_prepare(env, mode=mode)
             else:
                 ev, answer = None, call_abort(env) if cmd == "abort" else call_resumed(env)
             if as_json:
@@ -543,6 +677,29 @@ def main(argv=None, env=None):
                 out.write("%s: awake until %s\n" % (h["id"], stamp(h["until"])))
                 if os.path.exists(os.path.join(run_dir(env), "suspending.json")):
                     out.write("note: the host is suspending the box now and may not see this hold before it does\n")
+            return 0
+        if cmd == "wake":
+            rest, opts = args[1:], {}
+            while rest and rest[0] in ("--in", "--at", "--tab"):
+                if len(rest) < 2:
+                    raise usage_error("%s needs a value" % rest[0])
+                opts[rest[0]] = rest[1]
+                rest = rest[2:]
+            w = make_wake(env, " ".join(rest), at=opts.get("--at"), within=opts.get("--in"), tab=opts.get("--tab"))
+            if as_json:
+                out.write(json.dumps(w) + "\n")
+            else:
+                out.write("%s: at %s the box types into tab %s: %s\n" % (w["id"], stamp(w["at"]), w["tab"], w["text"]))
+            return 0
+        if cmd == "wakes":
+            ws = wakes(env, time.time())
+            if as_json:
+                out.write(json.dumps(ws) + "\n")
+            else:
+                for w in ws:
+                    out.write("%s  at %s  tab %s  %s\n" % (w["id"], stamp(w["at"]), w.get("tab"), w.get("text") or ""))
+                if not ws:
+                    out.write("no wake\n")
             return 0
         if cmd == "holds":
             hs = holds(env, time.time())

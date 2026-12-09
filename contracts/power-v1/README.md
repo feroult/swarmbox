@@ -15,7 +15,13 @@ did not run, and the box never calls out.
 | `swarmbox power state --json` | `state` | Says whether the box may sleep now, when to ask again, and the earliest time it must run again. Changes nothing. |
 | `swarmbox power prepare --json` | `prepare` | Checks again; on `go` writes the disks out and marks the box as about to sleep. The host freezes the VM next. |
 | `swarmbox power abort --json` | `ack` | The host did not freeze the VM after a `go`: the mark is taken away. |
-| `swarmbox power resumed --json` | `ack` | The VM runs again: the box starts its grace period over. |
+| `swarmbox power resumed --json` | `ack` | The VM runs again: the box starts its grace period over. The box also sees by itself that it slept (its kernel's boot-time clock moved ahead of its monotonic one) and does the same, so a host that misses this call does not suspend a box that just woke for a schedule. |
+
+`state` and `prepare` take `--mode conservative|balanced|aggressive` (default `balanced`): how soon after people stop using
+the box it may sleep. It changes the grace period and how long the box waits after the last input, foreground client or
+preview visit; a working agent, a hold, a busy CPU and a wake about to be delivered keep the box awake in every mode. Give the same
+mode to both calls. The box's own settings (`SWARMBOX_POWER_*`), when its owner set them, win over the mode. The mode goes into the
+box and nothing comes out: the answers are the same in every mode.
 
 A host that gets an `error`, no answer, or an answer it cannot read, does not suspend the box.
 
@@ -24,7 +30,7 @@ A host that gets an `error`, no answer, or an answer it cannot read, does not su
 The answers are the minimum a host needs to decide: a yes or no, when to ask again, and the next time the box must be
 running. They carry **no content** (no prompt, file, terminal text, tab or repository name), **no counts** (how many agents
 or people) and **no times of use** (when someone last typed). `next_wake_at` is rounded down to the minute and does not say
-what is scheduled. `blockers` (the kinds of reason only) is sent only when the box's owner turned it on.
+what is scheduled or who asked for it (a sysop automation, or `swarmbox power wake` in the box). `blockers` (the kinds of reason only) is sent only when the box's owner turned it on.
 
 ## The rules
 

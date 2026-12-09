@@ -42,6 +42,7 @@ import { createWorktreeHub } from './worktree-ops.mjs';
 import { createSessionHub } from './session-hub.mjs';
 import { createPreviewProxy } from './preview-proxy.mjs';
 import { createPowerPresence } from './power-presence.mjs';
+import { createPowerWakes } from './power-wakes.mjs';
 import { createPreviewsGallery } from './previews-gallery.mjs';
 import { STUDIO_FRAME, WS_MAX_PAYLOAD } from './http-utils.mjs';
 
@@ -376,6 +377,10 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
   const usageTimer = setInterval(sweepUsage, USAGE_SWEEP_MS);
   usageFirst.unref();
   usageTimer.unref();
+
+  // The wakes of swarmbox-power (power-wakes.mjs, docs/power.md): typed into their tabs at their time. Here, in the real gateway
+  // only: a gateway a test makes must never type into the tabs of the box it runs in.
+  createPowerWakes().start();
 
   // Wait for herdr-core before listening, but not past its hello timeout (or a failed spawn): the Studio then answers, shows its
   // terminals offline, and the client's reconnect backoff brings them in when hc comes up.
