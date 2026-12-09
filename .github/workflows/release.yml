@@ -126,12 +126,26 @@ jobs:
           echo "no passing ci.yml run of $SHA after an hour" >&2
           exit 1
 
+  approve:
+    name: approve release
+    needs: [version, tests]
+    if: needs.version.outputs.publish == 'true'
+    environment: release
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    steps:
+      - name: Release approved
+        run: echo "Release ${{ needs.version.outputs.tag }} approved"
+
   build:
     defaults:
       run:
         working-directory: box   # the box's files (DEFAULTS, the Dockerfile, the host script, install.sh) are in box/
     name: build, check and scan (${{ matrix.arch }})
-    needs: [version, tests]
+    needs: [version, tests, approve]
+    if: ${{ !failure() && !cancelled() && needs.version.result == 'success' && needs.tests.result == 'success' && (needs.approve.result == 'success' || needs.approve.result == 'skipped') }}
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 90
     permissions:
