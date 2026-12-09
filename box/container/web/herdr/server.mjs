@@ -41,6 +41,7 @@ import { runCommand } from './sysop-store.mjs';
 import { createWorktreeHub } from './worktree-ops.mjs';
 import { createSessionHub } from './session-hub.mjs';
 import { createPreviewProxy } from './preview-proxy.mjs';
+import { createPowerPresence } from './power-presence.mjs';
 import { createPreviewsGallery } from './previews-gallery.mjs';
 import { STUDIO_FRAME, WS_MAX_PAYLOAD } from './http-utils.mjs';
 
@@ -111,9 +112,12 @@ export function createGateway(options = {}) {
   let loadMobilePromise = null;
   let stopped = false;
   const studioWatching = createStudioWatching();
+  // What swarmbox-power reads: a client in the foreground, a preview visited (power-presence.mjs, docs/power.md)
+  const power = options.power || createPowerPresence();
 
   function attachLoadedMobile(side, eventsMod) {
     mobile = side;
+    mobile.power = power;
     emitPulses = eventsMod.createPulseBroadcaster(mobile);
     if (hub) mobile.attach(hub);
     for (const ws of studioWatching.handoff()) {
@@ -178,8 +182,12 @@ export function createGateway(options = {}) {
         if (mobile) mobile.watchStudio?.(ws);
         else studioWatching.watch(ws);
       },
-      onStudioPresence: (ws, info) => mobile?.attention?.setStudioPresence(ws, info),
+      onStudioPresence: (ws, info) => {
+        power.set(ws, info);
+        mobile?.attention?.setStudioPresence(ws, info);
+      },
       onStudioDisconnect: (ws) => {
+        power.remove(ws);
         if (mobile) {
           mobile.attention?.removeStudioSocket(ws);
           mobile.unwatchStudio?.(ws);
@@ -190,6 +198,7 @@ export function createGateway(options = {}) {
     },
   });
   if (mobile) {
+    mobile.power = power;
     mobile.attach(hub);
     if (mobileEnabled) ensureMobile().catch((err) => console.error('web: mobile init failed:', err));
   } else if (mobileEnabled && hasMobileDevicesOnDisk()) {
@@ -214,7 +223,10 @@ export function createGateway(options = {}) {
   const previews = options.previews || createPreviewProxy({ registryFile: options.previewRegistry, reservedPorts });
   const server = http.createServer((req, res) => {
     const m = previews.match(req);
-    if (m) return previews.handleRequest(req, res, m);
+    if (m) {
+      power.traffic();
+      return previews.handleRequest(req, res, m);
+    }
     // Every answer of the Studio, whatever route gives it, may be framed by the Studio only (a route may set a stricter policy).
     for (const [k, v] of Object.entries(STUDIO_FRAME)) res.setHeader(k, v);
     return httpHandler(req, res);
@@ -269,6 +281,7 @@ export function createGateway(options = {}) {
       return;
     }
     if (pm) {
+      power.traffic();
       previews.handleUpgrade(req, socket, head, pm);
       return;
     }
@@ -299,6 +312,7 @@ export function createGateway(options = {}) {
   function shutdown() {
     stopped = true;
     studioWatching.stop();
+    power.stop();
     if (mobile) mobile.stop();
     hub.stop();
     clearInterval(wsPingTimer);

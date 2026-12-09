@@ -15,6 +15,7 @@
 #   mobile    forwards to swarmbox-mobile (the phones paired with the box: pair, devices, revoke)
 #   doctor    forwards to swarmbox-doctor (the pass / warn / fail report)
 #   usage     forwards to swarmbox-usage (the tokens the agents spent, and their cost at API prices)
+#   power     forwards to swarmbox-power (may the box sleep now: what a host that suspends its VM asks)
 #   host-helper
 #             writes the helper archive (box:/usr/local/share/swarmbox/host/) as a tar archive on stdout
 #   (none)    exit 64
@@ -702,7 +703,7 @@ case "${1:-}" in
     serve)
         serve
         ;;
-    attach|install|pubkey|addon|bus|tabs|pins|worktree|state|mobile|doctor|usage)
+    attach|install|pubkey|addon|bus|tabs|pins|worktree|state|mobile|doctor|usage|power)
         sub=$1
         shift
         case "$sub" in
@@ -718,6 +719,7 @@ case "${1:-}" in
             mobile) forward swarmbox-mobile "$@" ;;
             doctor) forward swarmbox-doctor "$@" ;;
             usage) forward swarmbox-usage "$@" ;;
+            power) forward swarmbox-power "$@" ;;
         esac
         ;;
     host-helper)

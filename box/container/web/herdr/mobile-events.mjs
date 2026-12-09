@@ -277,6 +277,7 @@ function followJournal(ws, m, who, since) {
     if (frame.type === 'presence' && (frame.state === 'foreground' || frame.state === 'background')) {
       const agentId = typeof frame.agent_id === 'string' && AGENT_ID_RE.test(frame.agent_id) ? frame.agent_id : null;
       m.attention?.setMobilePresence(ws, { deviceId: who.deviceId, state: frame.state, agentId });
+      m.power?.set(ws, { state: frame.state });
       return;
     }
     if (frame.type === 'ack' && typeof frame.seq === 'string') {
@@ -288,6 +289,7 @@ function followJournal(ws, m, who, since) {
     clearInterval(watch);
     stopListening();
     m.attention?.removeMobileSocket(ws);
+    m.power?.remove(ws);
     m.unwatch(ws);
   });
   ws.on('error', () => {});
