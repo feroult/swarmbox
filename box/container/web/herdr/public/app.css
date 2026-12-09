@@ -7373,6 +7373,9 @@ a.spop-link-btn { text-decoration: none; }
 .nag-agent-name { max-width: 100%; text-align: center; line-height: 1.25; overflow-wrap: anywhere; }
 .nag-agent-num { position: absolute; top: 5px; left: 7px; font: var(--fs-xs) var(--mono); color: var(--text-dim); }
 .nag-agent-def { position: absolute; top: 5px; right: 6px; font: 600 var(--fs-xs) var(--mono); letter-spacing: .06em; text-transform: uppercase; color: var(--accent); }
+.nag-agent-inst { position: absolute; top: 5px; right: 6px; font: 600 var(--fs-xs) var(--mono); letter-spacing: .06em; text-transform: uppercase; color: var(--text-dim); }
+.nag-agent.is-installing .nag-agent-inst { color: var(--warn); }
+.nag-agent.is-failed .nag-agent-inst { color: var(--error); }
 .nag-opts { display: flex; flex-direction: column; gap: 4px; margin: 14px 16px 0; padding-top: 10px; border-top: 1px solid var(--border); }
 .nag-opt { display: flex; align-items: center; gap: 8px; }
 .nag-opt-name { font-size: var(--fs-md); color: var(--text); }
@@ -8431,6 +8434,10 @@ a.spop-link-btn { text-decoration: none; }
 .aauth-dot { width: 6.5px; height: 6.5px; border-radius: 50%; background: var(--text-dim); opacity: 0.55; flex-shrink: 0; }
 .aauth-card.is-connected .aauth-status { color: var(--ok); }
 .aauth-card.is-connected .aauth-dot { background: var(--ok); opacity: 1; }
+.aauth-card.is-pending .aauth-dot { background: var(--warn); opacity: 1; animation: aauth-pulse 1.4s ease-in-out infinite; }
+.aauth-card.is-failed .aauth-status { color: var(--error); }
+@keyframes aauth-pulse { 50% { opacity: 0.3; } }
+@media (prefers-reduced-motion: reduce) { .aauth-card.is-pending .aauth-dot { animation: none; } }
 .aauth-ok-tag { font-size: var(--fs-sm, 12px); font-weight: 600; color: var(--ok); }
 .aauth-btn-sm { min-height: 28px; padding: 4px 11px; font-size: var(--fs-sm, 12px); }
 .aauth-foot {

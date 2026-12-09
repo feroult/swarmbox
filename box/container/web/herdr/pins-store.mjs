@@ -16,6 +16,7 @@ import {
 } from './agents.mjs';
 import { readJsonSafe, runCommand } from './sysop-store.mjs';
 import { readStateJson, withFlock, writeJsonAtomic } from './state-file.mjs';
+import { installStates } from './addons-status.mjs';
 
 const __clientDir = path.dirname(fileURLToPath(import.meta.url));
 const HOME = process.env.HOME || os.homedir() || '/home/agent';
@@ -319,13 +320,18 @@ export function buildPinsSnapshot(terminals) {
 }
 
 // The agents offered by the Web Studio (launcher, settings): the installed agents and those of WITH (installed at startup), the default
-// agent first and marked; with no default agent, the first one is marked.
+// agent first and marked; with no default agent, the first one is marked. One of WITH still on its way carries `install`: queued,
+// installing or failed (addons-status.mjs).
 export function listInstalledAgents(env = process.env) {
   const withIds = new Set(String(env.SWARMBOX_WITH || '').replace(/,/g, ' ').split(/\s+/).filter(Boolean).map((t) => resolveAgent(t, env)));
   const def = defaultAgent(env);
-  const found = listAgents(env)
+  const all = listAgents(env);
+  const pending = installStates(env, all);
+  const found = all
     .filter((a) => a.installed || withIds.has(a.id))
-    .map((a) => ({ id: a.id, name: a.label, default: a.id === def }));
+    .map((a) => (pending.has(a.id)
+      ? { id: a.id, name: a.label, default: a.id === def, install: pending.get(a.id) }
+      : { id: a.id, name: a.label, default: a.id === def }));
   found.sort((a, b) => (a.default === b.default ? 0 : a.default ? -1 : 1));
   if (found.length > 0 && !found.some((x) => x.default)) found[0].default = true;
   return found;

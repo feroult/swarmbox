@@ -3,7 +3,7 @@
 #
 #   validate [DIR]                         read the manifests of both levels (or only DIR) and check the manifest rules; 0 good, 1 failed
 #   link --system | --user                 shims and index of a level (the image level also writes addon-ports)
-#   install NAME [--version X] [--force]   first-use install under the lock (--image: at image build, into /opt/swarmbox/addons)
+#   install NAME [--version X] [--force]   first-use install under the addon's lock (--image: at image build, into /opt/swarmbox/addons)
 #   run NAME COMMAND [-- ARGS...]          install when needed, then exec the real program
 #   where NAME COMMAND                     print the real program when the install is complete (never installs); exit 1 otherwise
 #   list                                   every addon of both levels and its state
@@ -14,6 +14,11 @@
 #   sync [NAME]                            bring every installed pinned addon (or NAME) to the version the image names, keeping its KEEP folders
 #   doctor [--fix]                         ok / needs reinstall / update pending / missing for every addon; --fix repairs the ones that need it
 #   prepare                                prepare every installed or WITH-declared addon: an agent's agent/mcp.sh and agent/settings.json, then prepare.sh
+#   startup [--plan] [--status FILE] NAME...  serve step 12: sync, then install NAME... together (cache hits at once, downloads in at
+#                                          most SWARMBOX_ADDONS_DOWNLOADS slots), recording the progress in FILE (<run>/addons.json); --plan
+#                                          only writes FILE with every NAME queued. Prints `sync-failed` and `failed NAME` lines on stdout
+#   status [--json] [--wait SECS]          the progress of the start's installs (<run>/addons.json): 0 done, 1 done with a failure,
+#                                          2 no record, 4 still installing
 #   prefetch --to DIR NAME...              fill the host's addon cache DIR with what the installs of NAME... download (image manifests only; the
 #                                          host's `swarmbox addon prefetch` runs it in a throwaway container of the image, no box needed)
 #   --help, -h, help                       the command list on stdout, exit 0 (COMMAND --help: the lines of COMMAND)
@@ -28,10 +33,10 @@
 # /usr/local/share/swarmbox/host, SWARMBOX_TEST_IMAGE_ADDONS replaces /usr/local/lib/swarmbox/addons, SWARMBOX_TEST_USER_ADDONS
 # replaces the user level ($SB_CONFIG_DIR/addons), SWARMBOX_TEST_LIB is the folder with dirs.sh:
 # SWARMBOX_TEST_IMAGE_SHIMS replaces /usr/local/lib/swarmbox/shims (its index is the sibling `index`) and
-# SWARMBOX_TEST_USER_SHIMS replaces $SB_SHIMS_DIR (index: sibling `index`); SWARMBOX_TEST_LOCK replaces the lock
-# file /tmp/swarmbox/addons.lock and SWARMBOX_TEST_ARCH forces ADDON_ARCH (amd64 or arm64) instead of reading `uname -m`; SWARMBOX_TEST_NODE_MAJOR (may be empty) and SWARMBOX_TEST_LIBC (glibc or musl) replace the Node major and the libc that
+# SWARMBOX_TEST_USER_SHIMS replaces $SB_SHIMS_DIR (index: sibling `index`); SWARMBOX_TEST_LOCK replaces
+# /tmp/swarmbox/addons.lock, whose sibling folder addons.locks/ holds the locks, and SWARMBOX_TEST_ARCH forces ADDON_ARCH (amd64 or arm64) instead of reading `uname -m`; SWARMBOX_TEST_NODE_MAJOR (may be empty) and SWARMBOX_TEST_LIBC (glibc or musl) replace the Node major and the libc that
 # the fingerprint reads from the running image; SWARMBOX_TEST_NODE_BIN replaces the image's /usr/local/bin/node; SWARMBOX_TEST_IMAGE_STATE replaces /opt/swarmbox/addons;
-# SWARMBOX_TEST_ADDON_CACHE replaces /run/swarmbox-addon-cache (the host's addon cache, read-only) and SWARMBOX_TEST_NOW the clock of its age check. The addons
+# SWARMBOX_TEST_ADDON_CACHE replaces /run/swarmbox-addon-cache (the host's addon cache, read-only) and SWARMBOX_TEST_NOW the clock of its age check. SWARMBOX_TEST_ADDONS_STATUS replaces <run>/addons.json, the record of startup. The addons
 # folder itself follows dirs.sh (HOME and the XDG variables), so tests move it by moving HOME.
 
 HOST_DIR=${SWARMBOX_TEST_HOST_DIR:-/usr/local/share/swarmbox/host}
@@ -516,8 +521,20 @@ user_shims_dir() {
 # "Installed" for UPDATE=self means: the record self/.swarmbox-env exists AND the command resolves to an executable that is not the
 # shim. A stale record with a deleted binary, or a binary with no record, counts as not installed and is installed again.
 
+# The locks (docs/addons-design.md, "Locks and the order of the start's installs"), files of LOCK_DIR held with flock: addon.<name>,
+# one per addon, around everything that changes <addons>/<name> (install, update, use, remove); download.<n>, the slots of the installs
+# that download (at most DOWNLOADS at once; an install from the host's addon cache takes none); prepare, around prepare.sh and the
+# agent registry after an install. An addon writes only its own tree (and, UPDATE=self, its own files in ~/.local), so two addons
+# install side by side; the lock of one addon keeps two installs of it from meeting.
 LOCK_FILE=${SWARMBOX_TEST_LOCK:-/tmp/swarmbox/addons.lock}
+LOCK_DIR=${LOCK_FILE%.lock}.locks
 LOCK_WAIT=${SWARMBOX_TEST_LOCK_WAIT:-900}
+DOWNLOADS=${SWARMBOX_ADDONS_DOWNLOADS:-2}
+[[ "$DOWNLOADS" =~ ^[1-9][0-9]?$ ]] || DOWNLOADS=2
+# The progress of the start's installs (startup, status): PROGRESS_DIR is empty except in startup, where `pset` records into it
+ADDONS_STATUS=${SWARMBOX_TEST_ADDONS_STATUS:-${SB_RUN_DIR:-/tmp/swarmbox}/addons.json}
+PROGRESS_DIR=""
+INSTALL_SOURCE=
 NAME_RE='^[a-z0-9][a-z0-9_-]*$'
 VERSION_RE='^[A-Za-z0-9][A-Za-z0-9._+-]*$'
 COMMAND_RE='^[A-Za-z0-9][A-Za-z0-9._+-]*$'
@@ -706,10 +723,46 @@ run_installer() {
     [ "$IMAGE_MODE" -eq 1 ] || cache_for "$name" "$version" "$arch"
     if [ -n "$CACHE_V" ]; then
         echo "swarmbox-addon: $name ${CACHE_META[version]} is in the host's addon cache: installing it from there" >&2
+        INSTALL_SOURCE=cache
+        pset "$name" source cache
         installer_once "$prefix" "$version" "$arch" "$sha" "$t" "$ihome" "$CACHE_V" && return 0
         echo "swarmbox-addon: the install of $name from the addon cache failed: downloading it instead" >&2
     fi
-    installer_once "$prefix" "$version" "$arch" "$sha" "$t" "$ihome" ""
+    INSTALL_SOURCE=download
+    pset "$name" source download
+    local rc=0
+    download_slot "$name" || return 1
+    installer_once "$prefix" "$version" "$arch" "$sha" "$t" "$ihome" "" || rc=$?
+    exec 8>&-
+    return "$rc"
+}
+
+# download_slot NAME: takes one of the DOWNLOADS slots on descriptor 8 (the caller closes it), waiting up to LOCK_WAIT for one; while it
+# waits the start's progress says NAME is queued again. Returns 1 when none came free.
+download_slot() {
+    local i waited=0 said=0
+    mkdir -p "$LOCK_DIR" 2>/dev/null
+    while :; do
+        for ((i = 1; i <= DOWNLOADS; i++)); do
+            exec 8>>"$LOCK_DIR/download.$i" || { echo "swarmbox-addon: cannot open the lock file $LOCK_DIR/download.$i" >&2; return 1; }
+            if flock -n 8; then
+                [ "$said" -eq 0 ] || pset "$1" state installing
+                return 0
+            fi
+            exec 8>&-
+        done
+        if [ "$said" -eq 0 ]; then
+            echo "swarmbox-addon: $DOWNLOADS other downloads are running (SWARMBOX_ADDONS_DOWNLOADS), $1 waits for one to end..." >&2
+            pset "$1" state queued
+            said=1
+        fi
+        if [ "$waited" -ge $((LOCK_WAIT * 2)) ]; then
+            echo "swarmbox-addon: gave up waiting for a download slot after ${LOCK_WAIT}s" >&2
+            return 1
+        fi
+        sleep 0.5
+        waited=$((waited + 1))
+    done
 }
 # installer_once PREFIX VERSION ARCH SHA TMPDIR IHOME CACHE [FETCH]: one run of MDIR/install.sh (IHOME empty: in HOME; CACHE empty: no
 # ADDON_CACHE; FETCH: fetch mode, ADDON_FETCH).
@@ -722,7 +775,7 @@ installer_once() {
         [ -z "${8:-}" ] || export ADDON_FETCH=$8
         export ADDON_PREFIX=$1 ADDON_VERSION=$2 ADDON_ARCH=$3 TMPDIR=$5
         exec env ${6:+"HOME=$6"} "$MDIR/install.sh"
-    ) </dev/null >&2 9>&-
+    ) </dev/null >&2 9>&- 8>&- 7>&- 6>&-
 }
 
 # ---- the host's addon cache (docs/addons-design.md, "The addon cache") ----------------------------------------------------------
@@ -1111,19 +1164,19 @@ version_dir_complete() {
     done
 }
 
-# take_lock: opens the lock file on descriptor 9 and waits for it. Returns 1 on failure.
+# take_lock NAME: opens the lock of addon NAME on descriptor 9 and waits for it. Returns 1 on failure.
 take_lock() {
     rp_forget
-    dir_of "$LOCK_FILE"
-    mkdir -p "$DIR_V" 2>/dev/null
-    if ! exec 9>>"$LOCK_FILE"; then
-        echo "swarmbox-addon: cannot open the lock file $LOCK_FILE" >&2
+    local f=$LOCK_DIR/addon.$1
+    mkdir -p "$LOCK_DIR" 2>/dev/null
+    if ! exec 9>>"$f"; then
+        echo "swarmbox-addon: cannot open the lock file $f" >&2
         return 1
     fi
     if ! flock -n 9; then
-        echo "swarmbox-addon: another install is running, waiting for it..." >&2
+        echo "swarmbox-addon: another install of $1 is running, waiting for it..." >&2
         if ! flock -w "$LOCK_WAIT" 9; then
-            echo "swarmbox-addon: gave up waiting for the install lock $LOCK_FILE after ${LOCK_WAIT}s" >&2
+            echo "swarmbox-addon: gave up waiting for the install lock $f after ${LOCK_WAIT}s" >&2
             exec 9>&-
             return 1
         fi
@@ -1136,7 +1189,7 @@ drop_lock() { exec 9>&-; }
 ensure_installed() {
     local name=$1 cmd=$2 announce=$3 rc=0
     if is_installed "$name" "$cmd"; then return 0; fi
-    take_lock || return 1
+    take_lock "$name" || return 1
     if is_installed "$name" "$cmd"; then
         drop_lock
         return 0
@@ -1186,14 +1239,23 @@ cmd_install() {
         echo "swarmbox-addon: $name is pinned to ${M[VERSION]}: its checksum is recorded for that version only, so no other version can be installed" >&2
         exit 1
     fi
-    take_lock || exit 69
+    install_one "$name" "$version" "$force" || exit 69
+}
+
+# install_one NAME VERSION FORCE: the install of cmd_install and of startup, with M loaded and TDIR set: under NAME's lock, then its
+# prepare. INSTALL_SOURCE says where it came from: cache, download, or present (nothing to install). Returns 1 on failure.
+install_one() {
+    local name=$1 version=$2 force=$3 rc=0
+    INSTALL_SOURCE=present
+    take_lock "$name" || return 1
     if [ "$IMAGE_MODE" -eq 0 ] && [ -z "$version" ] && [ "$force" -eq 0 ] && behind "$name"; then
         # installed, but the image names another version: this install is its update (the data kept, the old version deleted)
-        update_locked "$name" || { drop_lock; exit 69; }
+        update_locked "$name" || rc=1
     else
-        install_locked "$name" "$version" "$force" "Installing $name..." || { drop_lock; exit 69; }
+        install_locked "$name" "$version" "$force" "Installing $name..." || rc=1
     fi
     drop_lock
+    [ "$rc" -eq 0 ] || return 1
     # at build (--image) prepare.sh does not run: it renders files in the workspace home, which serve step 7 does at start
     [ "$IMAGE_MODE" -eq 1 ] || prepare_after_install "$name"
 }
@@ -1402,11 +1464,15 @@ regen_agents() {
     swarmbox-agents generate >/dev/null 2>&1 || true
 }
 
-# prepare_after_install NAME: after a successful install; a failure is reported, never fatal (the addon is installed).
+# prepare_after_install NAME: after a successful install; a failure is reported, never fatal (the addon is installed). Under the prepare
+# lock (descriptor 6), so that installs that end together do not run their prepare.sh or rewrite the registry at the same time.
 prepare_after_install() {
+    mkdir -p "$LOCK_DIR" 2>/dev/null
+    if exec 6>>"$LOCK_DIR/prepare"; then flock -w "$LOCK_WAIT" 6 || true; fi
     regen_agents
-    find_manifest "$1" 2>/dev/null || return 0
-    prepare_addon "$1" || true
+    find_manifest "$1" 2>/dev/null && { prepare_addon "$1" || true; }
+    exec 6>&-
+    return 0
 }
 
 cmd_prepare() {
@@ -1479,7 +1545,7 @@ cmd_sync() {
         find_manifest "$name" 2>/dev/null || continue
         behind "$name" || continue
         tried=1
-        take_lock || { failed=1; continue; }
+        take_lock "$name" || { failed=1; continue; }
         find_manifest "$name" 2>/dev/null && update_locked "$name" || failed=1
         drop_lock
     done
@@ -1635,7 +1701,7 @@ cmd_use() {
         echo "swarmbox-addon: $name updates itself (UPDATE=self), so it has no versions to switch between (6.7)" >&2
         exit 1
     fi
-    take_lock || exit 69
+    take_lock "$name" || exit 69
     if [ ! -d "$TDIR/$name/$version" ] || [ ! -f "$TDIR/$name/$version/.swarmbox-env" ] || ! version_dir_complete "$TDIR/$name/$version"; then
         drop_lock
         echo "swarmbox-addon: $name $version is not installed (swarmbox-addon install $name --version $version)" >&2
@@ -1702,7 +1768,7 @@ cmd_remove() {
         echo "swarmbox-addon: the manifest of $name is part of the image and cannot be purged (remove it without --purge to delete only the install)" >&2
         exit 1
     fi
-    take_lock || exit 69
+    take_lock "$name" || exit 69
     if [ "$have" -eq 1 ] && [ "${M[UPDATE]:-managed}" = self ]; then
         for c in ${M[COMMANDS]}; do
             if [ -f "$HOME/.local/bin/$c" ] || [ -L "$HOME/.local/bin/$c" ]; then rm -f -- "$HOME/.local/bin/$c"; fi
@@ -1900,7 +1966,6 @@ cmd_doctor() {
     printf '%-16s %-16s %s\n' NAME STATE DETAIL
     [ "${#rows[@]}" -eq 0 ] || printf '%s\n' "${rows[@]}" | LC_ALL=C sort
     if [ "$fix" -eq 1 ] && [ "${#todo[@]}" -gt 0 ]; then
-        take_lock || exit 1
         for i in "${!todo[@]}"; do
             name=${todo[$i]}
             if ! find_manifest "$name"; then
@@ -1908,15 +1973,17 @@ cmd_doctor() {
                 failed=1
                 continue
             fi
+            take_lock "$name" || exit 1
             if install_locked "$name" "${todover[$i]}" 1 "Reinstalling $name..."; then
+                drop_lock
                 fixed=$((fixed + 1))
                 prepare_after_install "$name"
             else
+                drop_lock
                 echo "swarmbox-addon: doctor --fix: $name could not be reinstalled" >&2
                 failed=1
             fi
         done
-        drop_lock
         if [ "${#todo[@]}" -eq 1 ]; then
             echo "swarmbox-addon: doctor --fix: reinstalled $fixed of 1 addon" >&2
         else
@@ -1935,6 +2002,241 @@ cmd_doctor() {
     exit "$needfix"
 }
 
+# ---- the start's installs: startup, status (docs/design.md, "Step 12 and its record"; docs/addons-design.md, "Locks and the order ...") --
+# PROGRESS_DIR (FILE.d beside the record FILE) holds one folder per addon and `_` for the whole, one small file per field: state,
+# source, started, finished, reason. pset writes a field and renders FILE again, under the lock PROGRESS_DIR/.lock (descriptor 7),
+# so the installs that run side by side never write the record over each other. FILE itself is only ever replaced by a rename.
+
+# json_str S: S as a JSON string (sets JSON_V).
+json_str() {
+    local s=$1
+    s=${s//\\/\\\\}
+    s=${s//\"/\\\"}
+    s=${s//$'\t'/ }
+    s=${s//$'\r'/}
+    s=${s//$'\n'/ }
+    s=${s//[$'\x01'-$'\x1f']/}
+    JSON_V="\"$s\""
+}
+
+# pget DIR FIELD: the field's value, or nothing (sets PGET_V).
+pget() {
+    PGET_V=
+    [ -f "$1/$2" ] || return 0
+    IFS= read -r PGET_V < "$1/$2" || true
+}
+
+# pfield DIR FIELD KIND: the field as a JSON value (KIND str or num), null when it is not set (sets PF_V).
+pfield() {
+    pget "$1" "$2"
+    if [ -z "$PGET_V" ]; then PF_V=null
+    elif [ "$3" = num ]; then PF_V=$PGET_V
+    else json_str "$PGET_V"; PF_V=$JSON_V
+    fi
+}
+
+# render_status: writes the record from PROGRESS_DIR (the caller holds descriptor 7). Layout: one key per line at the top, one addon
+# per line in "addons", so a reader with no JSON parser can still find "state".
+render_status() {
+    local g=$PROGRESS_DIR/_ out name d first=1 st sec started finished n_ok=0 n_bad=0
+    pget "$g" state; st=$PGET_V
+    out="{\n  \"schema\": 1,\n  \"state\": \"$st\","
+    for name in "${PROGRESS_NAMES[@]}"; do
+        pget "$PROGRESS_DIR/$name" state
+        case "$PGET_V" in installed) n_ok=$((n_ok + 1)) ;; failed) n_bad=$((n_bad + 1)) ;; esac
+    done
+    pget "$g" sync
+    [ "$PGET_V" != failed ] || n_bad=$((n_bad + 1))
+    if [ "$st" = "done" ]; then
+        if [ "$n_bad" -eq 0 ]; then out+="\n  \"ok\": true,"; else out+="\n  \"ok\": false,"; fi
+    else
+        out+="\n  \"ok\": null,"
+    fi
+    pfield "$g" started num; out+="\n  \"started\": $PF_V,"
+    pfield "$g" finished num; out+="\n  \"finished\": $PF_V,"
+    pfield "$g" sync str; out+="\n  \"sync\": $PF_V,"
+    pfield "$g" downloads num; out+="\n  \"downloads\": $PF_V,"
+    json_str "${SERVE_LOG_PATH:-}"; out+="\n  \"log\": $JSON_V,"
+    out+="\n  \"addons\": ["
+    for name in "${PROGRESS_NAMES[@]}"; do
+        d=$PROGRESS_DIR/$name
+        [ "$first" -eq 1 ] || out+=","
+        first=0
+        out+="\n    {\"name\": \"$name\""
+        pfield "$d" state str; out+=", \"state\": $PF_V"
+        pfield "$d" source str; out+=", \"source\": $PF_V"
+        pfield "$d" started num; out+=", \"started\": $PF_V"; pget "$d" started; started=$PGET_V
+        pfield "$d" finished num; out+=", \"finished\": $PF_V"; pget "$d" finished; finished=$PGET_V
+        sec=null
+        [ -z "$started" ] || [ -z "$finished" ] || sec=$((finished - started))
+        out+=", \"seconds\": $sec"
+        pfield "$d" reason str; out+=", \"reason\": $PF_V}"
+    done
+    out+="\n  ]\n}\n"
+    printf "%b" "$out" > "$ADDONS_STATUS.tmp.$$" && mv -f "$ADDONS_STATUS.tmp.$$" "$ADDONS_STATUS"
+}
+
+# pset NAME FIELD VALUE: records one field (NAME `_`: the whole) and renders the record. Nothing outside startup (PROGRESS_DIR empty).
+pset() {
+    [ -n "$PROGRESS_DIR" ] || return 0
+    mkdir -p "$PROGRESS_DIR/$1" 2>/dev/null || return 0
+    printf '%s\n' "$3" > "$PROGRESS_DIR/$1/$2.$$" && mv -f "$PROGRESS_DIR/$1/$2.$$" "$PROGRESS_DIR/$1/$2"
+    if exec 7>>"$PROGRESS_DIR/.lock"; then
+        flock -w 30 7 || true
+        render_status
+        exec 7>&-
+    fi
+    return 0
+}
+
+# startup_one NAME: one install of the start, in its own subshell with its output in its own log; its end state, time and reason
+# (the last line swarmbox-addon said) go into the record.
+startup_one() {
+    local name=$1 rc=0 line last=""
+    pset "$name" started "$(date +%s)"
+    pset "$name" state installing
+    if [[ ! "$name" =~ $NAME_RE ]]; then
+        echo "swarmbox-addon: '$name' is not an addon name" >&2
+        rc=1
+    elif ! find_manifest "$name"; then
+        echo "swarmbox-addon: $FIND_ERR" >&2
+        rc=1
+    else
+        install_one "$name" "" 0 || rc=1
+        [ "$rc" -ne 0 ] || [ "$INSTALL_SOURCE" != present ] || pset "$name" source present
+    fi
+    if [ "$rc" -ne 0 ]; then
+        while IFS= read -r line; do
+            case "$line" in "swarmbox-addon: "*) last=${line#swarmbox-addon: } ;; esac
+        done < "$PROGRESS_DIR/$name/log"
+        pset "$name" reason "${last:-the install failed; see serve.log}"
+    fi
+    pset "$name" finished "$(date +%s)"
+    if [ "$rc" -eq 0 ]; then pset "$name" state installed; else pset "$name" state failed; fi
+    return "$rc"
+}
+
+# startup [--plan] [--status FILE] NAME...: serve step 12. The record first (every NAME queued), then `sync`, then every NAME at once,
+# each in its own subshell: an install from the host's addon cache only copies and checks files, so those run side by side; one that
+# downloads waits for a slot (DOWNLOADS). Their output goes to stderr one install at a time, in the order of NAME. On stdout:
+# `sync-failed` and `failed NAME`, for serve's health lines. Exit 1 when anything failed.
+cmd_startup() {
+    local plan=0 name failed=0 st i
+    local -a pids=()
+    PROGRESS_NAMES=()
+    while [ $# -gt 0 ]; do
+        case "$1" in
+            --plan) plan=1; shift ;;
+            --status) [ $# -ge 2 ] || usage; ADDONS_STATUS=$2; shift 2 ;;
+            --) shift; break ;;
+            -*) usage ;;
+            *) break ;;
+        esac
+    done
+    for name in "$@"; do
+        [ -n "$name" ] || continue
+        case " ${PROGRESS_NAMES[*]} " in *" $name "*) continue ;; esac
+        PROGRESS_NAMES+=("$name")
+    done
+    SERVE_LOG_PATH=
+    dirs_values 2>/dev/null && SERVE_LOG_PATH=$D_STATE/serve.log
+    PROGRESS_DIR=$ADDONS_STATUS.d
+    # a fresh record, unless this is the run that follows its --plan (a record that has started is a previous run's)
+    if [ "$plan" -eq 1 ] || [ ! -f "$PROGRESS_DIR/_/state" ] || [ -f "$PROGRESS_DIR/_/started" ]; then
+        rm -rf "$PROGRESS_DIR"
+        mkdir -p "$PROGRESS_DIR/_" || { echo "swarmbox-addon: cannot create $PROGRESS_DIR" >&2; return 1; }
+        for name in "${PROGRESS_NAMES[@]}"; do
+            mkdir -p "$PROGRESS_DIR/$name"
+            printf 'queued\n' > "$PROGRESS_DIR/$name/state"
+        done
+        printf '%s\n' "$DOWNLOADS" > "$PROGRESS_DIR/_/downloads"
+        printf 'queued\n' > "$PROGRESS_DIR/_/sync"
+        pset _ state installing
+    fi
+    [ "$plan" -eq 0 ] || return 0
+    need_tdir
+    pset _ started "$(date +%s)"
+    pset _ sync running
+    if (cmd_sync) >&2; then pset _ sync ok; else pset _ sync failed; echo sync-failed; fi
+    for name in "${PROGRESS_NAMES[@]}"; do
+        startup_one "$name" > "$PROGRESS_DIR/$name/log" 2>&1 &
+        pids+=($!)
+    done
+    for i in "${!PROGRESS_NAMES[@]}"; do
+        name=${PROGRESS_NAMES[$i]}
+        wait "${pids[$i]}" || true
+        echo "swarmbox-addon: ---- the install of $name at box start ----" >&2
+        cat "$PROGRESS_DIR/$name/log" >&2
+        pget "$PROGRESS_DIR/$name" state; st=$PGET_V
+        if [ "$st" != installed ]; then
+            failed=1
+            echo "failed $name"
+        fi
+    done
+    pget "$PROGRESS_DIR/_" sync
+    [ "$PGET_V" != failed ] || failed=1
+    pset _ finished "$(date +%s)"
+    pset _ state "done"
+    return "$failed"
+}
+
+# status [--json] [--wait SECS]: the record of the start's installs. 0 done and every one installed, 1 done with a failure, 2 no record
+# (the box has not reached step 12, or its image is older than the record), 4 still installing (after SECS, with --wait).
+cmd_status() {
+    local json=0 wait=0 deadline st line
+    while [ $# -gt 0 ]; do
+        case "$1" in
+            --json) json=1; shift ;;
+            --wait) [ $# -ge 2 ] && [[ "$2" =~ ^[0-9]+$ ]] || usage "--wait needs a number of seconds"; wait=$2; shift 2 ;;
+            --status) [ $# -ge 2 ] || usage; ADDONS_STATUS=$2; shift 2 ;;
+            *) usage ;;
+        esac
+    done
+    deadline=$((SECONDS + wait))
+    while :; do
+        st=
+        if [ -f "$ADDONS_STATUS" ]; then
+            while IFS= read -r line; do
+                case "$line" in '  "state": "'*) st=${line#*: \"}; st=${st%%\"*}; break ;; esac
+            done < "$ADDONS_STATUS"
+        fi
+        [ "$st" != "done" ] || break
+        [ "$SECONDS" -lt "$deadline" ] || break
+        sleep 1
+    done
+    if [ -z "$st" ]; then
+        if [ "$json" -eq 1 ]; then
+            printf '{"schema": 1, "state": "none", "err": "no_record", "msg": "no record of the start'"'"'s installs (%s)"}\n' "$ADDONS_STATUS"
+        else
+            echo "swarmbox-addon: no record of the start's installs ($ADDONS_STATUS): the box has not reached step 12" >&2
+        fi
+        return 2
+    fi
+    if [ "$json" -eq 1 ]; then
+        cat "$ADDONS_STATUS"
+    else
+        python3 -I -c '
+import json, sys
+d = json.load(open(sys.argv[1]))
+words = {"cache": "from the host'"'"'s addon cache", "download": "downloaded", "present": "already installed"}
+print("installs of WITH at box start: %s%s" % (d["state"], "" if d["state"] != "done" else (", all installed" if d["ok"] else ", with a failure")))
+print("  %-14s %-11s %s" % ("sync", d.get("sync") or "-", "the pinned addons brought to the image"))
+ahead = {"cache": "from the host'"'"'s addon cache", "download": "will download"}
+for a in d["addons"]:
+    detail = (words if a["state"] in ("installed", "failed") else ahead).get(a.get("source") or "", "")
+    if a.get("seconds") is not None:
+        detail = ("%s, %ss" % (detail, a["seconds"])).lstrip(", ")
+    if a.get("reason"):
+        detail = a["reason"]
+    print("  %-14s %-11s %s" % (a["name"], a["state"], detail))
+' "$ADDONS_STATUS" || cat "$ADDONS_STATUS"
+    fi
+    case "$st" in
+        done) grep -q '^  "ok": true,' "$ADDONS_STATUS" && return 0; return 1 ;;
+        *) return 4 ;;
+    esac
+}
+
 help_text() {
     cat <<'USAGE'
 usage: swarmbox addon <command>       (inside the box: swarmbox-addon <command>)
@@ -1947,6 +2249,7 @@ usage: swarmbox addon <command>       (inside the box: swarmbox-addon <command>)
   doctor [--fix]                check the installs
   new NAME [--repo | --dir DIR] start an addon of your own
   validate [DIR]                check addon manifests
+  status [--json] [--wait SECS] the installs of WITH at box start: queued, installing, installed or failed
   prefetch [--with] [NAME...]   on the host: fill its addon cache, so that new boxes install from it (no box needed)
 USAGE
 }
@@ -2017,6 +2320,8 @@ case "$cmd" in
     prepare) cmd_prepare "$@"; exit $? ;;
     sync) cmd_sync "$@"; exit $? ;;
     prefetch) cmd_prefetch "$@" ;;
+    startup) cmd_startup "$@"; exit $? ;;
+    status) cmd_status "$@"; exit $? ;;
     -h|--help|help) help_text ;;
     *) usage "unknown command '$cmd'" ;;
 esac

@@ -215,7 +215,7 @@ placeholder in `BRAIN`: `{agent_dir}`, the agent's read-only folder. `BRAIN` for
 ### 3.6 The brain's program
 
 An agent's command in the box is a SwarmBox shim (`swarmbox-shim`: install on first use, then exec the real program through `swarmbox-addon
-run`). Inside the brain's sandbox and environment the shim can neither take the addon lock (`/tmp/swarmbox/addons.lock`) nor find the user's
+run`). Inside the brain's sandbox and environment the shim can neither take the addon lock (`/tmp/swarmbox/addons.locks/addon.<name>`; one `addons.lock` until 0.4.5) nor find the user's
 install (HOME is the brain home): the first real run in the nested box failed with `swarmbox-addon: cannot open the lock file`. So the service
 resolves the program before it starts the brain, outside both (`brain.real_program`: `swarmbox-addon where ADDON COMMAND`, after
 `swarmbox-addon install ADDON` when there is no install yet), runs the real file, and puts its folder first in the brain's PATH (what the shim

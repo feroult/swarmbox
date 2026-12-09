@@ -5,6 +5,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { agentIconPath, browserRegistry, resolveAgent } from './agents.mjs';
+import { installStates } from './addons-status.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 function agentAuthBin() {
@@ -909,6 +910,9 @@ export async function handleSystemRoutes(req, res, url, pathname, { hc, hub, mob
       sendJson(res, 500, { error: 'agent_auth_bad_output', message: 'invalid status' });
       return true;
     }
+    // an agent of WITH that box start is still installing (or could not install) says so: the sheet shows it, not an empty grid
+    const pending = installStates();
+    for (const a of data.agents) if (a && !a.installed && pending.has(a.id)) a.install = pending.get(a.id);
     sendJson(res, 200, data);
     return true;
   }

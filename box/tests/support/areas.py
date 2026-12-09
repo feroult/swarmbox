@@ -162,6 +162,8 @@ AREAS = {
         "test_addon_agent_shell.py",
         "test_addon_antigravity.py",
         "test_addon_cache.py",
+        "test_addon_startup.py",
+        "test_addons_status_web.py",
         "test_addon_claude.py",
         "test_addon_doctor.py",
         "test_addon_install.py",

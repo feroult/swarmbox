@@ -87,6 +87,7 @@ usage: swarmbox [--plain] [command [args...]]
   pubkey                the box's git SSH key
   addon list|install|use|remove NAME  the addons of the box
   addon prefetch [--with] [NAME...]   download addons into this host's cache, so that new boxes install them from it (no box needed)
+  addon status [--json] [--wait SECS] the installs of WITH at box start: queued, installing, installed or failed (exit 0 when all done)
   bus pub|sub ...                     the box's message bus (swarmbox-bus --help in the box)
   tabs list|active|stuck|screen|send  the tabs of the box (swarmbox-tabs --help in the box)
   mobile devices|revoke|admin ...     the phones paired with the box (swarmbox-mobile --help in the box)
@@ -109,7 +110,7 @@ is_file_key() {
         mobile.enabled) return 0 ;;
         previews.flat) return 0 ;;
         models.model|models.device|models.context|models.idle|models.vision) return 0 ;;
-        addons.cache_max_age) return 0 ;;
+        addons.cache_max_age|addons.downloads) return 0 ;;
     esac
     return 1
 }
@@ -139,12 +140,12 @@ SYSOP_KEYS='sysop.brain sysop.model sysop.autonomy sysop.autoname sysop.autocont
 MOBILE_KEYS='mobile.enabled'
 PREVIEWS_KEYS='previews.flat'   # the Studio hosts whose previews are flat (<N>-<label>.<parent>, docs/previews.md); empty: none
 MODELS_KEYS='models.model models.device models.context models.idle models.vision'
-ADDONS_KEYS='addons.cache_max_age'   # days a `latest` addon of the host's addon cache stays usable (swarmbox addon prefetch)
+ADDONS_KEYS='addons.cache_max_age addons.downloads'   # days a `latest` addon of the host's addon cache stays usable (swarmbox addon prefetch); downloads at once at box start
 ADDON_KEYS="$VOICE_KEYS $SYSOP_KEYS $MOBILE_KEYS $PREVIEWS_KEYS $MODELS_KEYS $ADDONS_KEYS"   # the keys passed to the box only when they differ from its defaults
 
 is_key() { [ "$1" = NAME ] || is_file_key "$1"; }
 
-ALL_KEYS='NAME WORKSPACE HOSTNAME TZ INIT PORTS HOST_ACCESS GPU KVM BROWSER_URL WEB WEB_PORT WITH AGENT YOLO ENV_KEYS IMAGE CLOUDFLARE_TUNNEL_TOKEN voice.language voice.stt.model voice.stt.device voice.stt.vocabulary voice.web voice.topic sysop.brain sysop.model sysop.autonomy sysop.autoname sysop.autocontext sysop.summaries sysop.countdown sysop.max_steps sysop.max_seconds sysop.topic sysop.group mobile.enabled previews.flat models.model models.device models.context models.idle models.vision addons.cache_max_age'
+ALL_KEYS='NAME WORKSPACE HOSTNAME TZ INIT PORTS HOST_ACCESS GPU KVM BROWSER_URL WEB WEB_PORT WITH AGENT YOLO ENV_KEYS IMAGE CLOUDFLARE_TUNNEL_TOKEN voice.language voice.stt.model voice.stt.device voice.stt.vocabulary voice.web voice.topic sysop.brain sysop.model sysop.autonomy sysop.autoname sysop.autocontext sysop.summaries sysop.countdown sysop.max_steps sysop.max_seconds sysop.topic sysop.group mobile.enabled previews.flat models.model models.device models.context models.idle models.vision addons.cache_max_age addons.downloads'
 
 # Sets DEFAULT_VAL to the built-in default (no subshell: these run for every key of every command); empty means "no default"
 # (the key is unset). AGENT has none here: the box records the first addon of WITH.
@@ -164,6 +165,7 @@ default_val() {
         models.model|models.device|models.context) DEFAULT_VAL=auto ;;
         models.idle) DEFAULT_VAL=600 ;;
         addons.cache_max_age) DEFAULT_VAL=30 ;;
+        addons.downloads) DEFAULT_VAL=2 ;;
         models.vision) DEFAULT_VAL=on ;;
         voice.web|mobile.enabled) DEFAULT_VAL=1 ;;
         voice.topic|sysop.topic) DEFAULT_VAL=goal ;;
@@ -774,6 +776,9 @@ validate_value() {
             ;;
         addons.cache_max_age)
             valid_int_range "$V_OUT" 0 3650 || { _bad "it must be a whole number of days from 0 (never use a cached latest addon) to 3650."; return 1; }
+            ;;
+        addons.downloads)
+            valid_int_range "$V_OUT" 1 16 || { _bad "it must be a whole number from 1 (one download at a time) to 16."; return 1; }
             ;;
         models.vision)
             case $V_OUT in
@@ -4532,6 +4537,22 @@ cmd_power() {
     exec podman exec $p_t -e TERM "$BOX" swarmbox-entrypoint power "$@"
 }
 
+# addon status [--json] [--wait SECS]: the record of the box start's installs (box:/tmp/swarmbox/addons.json, docs/design.md, "Step 12
+# and its record"), read in the running box; a box that is not running is not started (exit 3, as `power`). The other exit codes are
+# swarmbox-addon status's: 0 done, 1 done with a failure, 2 no record, 4 still installing.
+cmd_addon_status() {
+    init_paths
+    a_st=$(podman container inspect --format '{{.State.Status}}' "$BOX" 2> /dev/null) || a_st=
+    if [ "$a_st" != running ]; then
+        case " $* " in
+            *" --json "*) printf '{"err": "not_running", "msg": "the box is not running"}\n' ;;
+            *) echo "swarmbox: the box $BOX is not running (swarmbox up starts it)" >&2 ;;
+        esac
+        exit 3
+    fi
+    exec podman exec "$BOX" swarmbox-entrypoint addon status "$@"
+}
+
 # ---------------------------------------------------------------- the host's addon cache
 
 # addon_cache_dir: sets ADDON_CACHE_DIR, the host's addon cache: $XDG_CACHE_HOME/swarmbox/addons (default ~/.cache/swarmbox/addons).
@@ -4710,6 +4731,9 @@ case ${1-} in
             USAGE_CMD='addon prefetch'
             shift 2
             cmd_addon_prefetch "$@"
+        elif [ "${2-}" = status ]; then
+            shift 2
+            cmd_addon_status "$@"
         else
             attach_main "$@"
         fi

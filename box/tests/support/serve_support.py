@@ -153,8 +153,9 @@ FAKE_PROG = """#!/bin/bash
 # generic fake: records the call, exit code from <name>.exit
 n=$(basename "$0")
 echo "$n $*" >> "$FAKE_DIR/calls.log"
-if [ "$n" = swarmbox-addon ] && [ "$1" = install ]; then
-    if [ -f "$SWARMBOX_TEST_RUN_DIR/ready" ]; then echo "install $2 saw-ready" >> "$FAKE_DIR/calls.log"; else echo "install $2 no-ready" >> "$FAKE_DIR/calls.log"; fi
+if [ "$n" = swarmbox-addon ] && [ "$1" = startup ]; then
+    if [ -f "$SWARMBOX_TEST_RUN_DIR/ready" ]; then echo "startup $2 saw-ready" >> "$FAKE_DIR/calls.log"; else echo "startup $2 no-ready" >> "$FAKE_DIR/calls.log"; fi
+    [ "$2" = --plan ] && exit 0
 fi
 if [ -f "$FAKE_DIR/$n.$1.out" ]; then cat "$FAKE_DIR/$n.$1.out"; fi
 [ -f "$FAKE_DIR/$n.exit" ] && exit "$(cat "$FAKE_DIR/$n.exit")"

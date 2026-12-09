@@ -371,11 +371,12 @@ class WarnSteps(ServeCase):
         c = ServeCase()
         c.setUp()
         try:
+            put(os.path.join(c.fake, "swarmbox-addon.startup.out"), "sync-failed\nfailed opencode\n")
             p = c.run_ready(SWARMBOX_WITH="claude, opencode")
-            saw = wait_for(lambda: "install opencode saw-ready" in c.calls(), 10, 0.01)
-            calls = c.calls()
+            done = wait_for(lambda: len(c.health_lines()) >= 2, 10, 0.01)
+            calls, lines = c.calls(), c.health_lines()
             c.stop(p)
-            return saw, calls
+            return done, calls, lines
         finally:
             c.doCleanups()
 
@@ -409,12 +410,22 @@ class WarnSteps(ServeCase):
         # the web server is started by its supervisor in the background, about when the marker appears: wait for the call
         self.assertTrue(web_ok, "the web server must still start")
 
-    def test_with_installs_run_after_the_marker_in_order(self):
-        saw, calls = self._with_res
-        self.assertTrue(saw, calls)
-        installs = [c for c in calls if c.startswith("swarmbox-addon install ")]
-        self.assertEqual(installs, ["swarmbox-addon install claude", "swarmbox-addon install opencode"])
-        self.assertIn("install claude saw-ready", calls)
+    def test_the_record_is_planned_before_the_marker_and_the_installs_run_after_it(self):
+        done, calls, _ = self._with_res
+        rec = os.path.join("run", "addons.json")
+        starts = [c for c in calls if c.startswith("swarmbox-addon startup ")]
+        self.assertEqual(len(starts), 2, calls)
+        self.assertTrue(starts[0].startswith("swarmbox-addon startup --plan --status ") and starts[0].endswith(rec + " claude opencode"), starts)
+        self.assertTrue(starts[1].startswith("swarmbox-addon startup --status ") and starts[1].endswith(rec + " claude opencode"), starts)
+        self.assertIn("startup --plan no-ready", calls)
+        self.assertIn("startup --status saw-ready", calls)
+
+    def test_a_failed_install_or_sync_of_step_12_is_one_health_line_each(self):
+        done, _, lines = self._with_res
+        self.assertTrue(done, lines)
+        self.assertEqual(len(lines), 2, lines)
+        self.assertTrue(any("installing opencode failed" in l for l in lines), lines)
+        self.assertTrue(any("updating an addon to the version of this image failed" in l for l in lines), lines)
 
 
 class SupervisorCase(ServeCase):

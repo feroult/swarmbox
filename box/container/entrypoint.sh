@@ -418,8 +418,9 @@ serve() {
             log "step 0: $SB_RUN_DIR was not writable by $(id -un); made it writable (mode 1777)"
         fi
     fi
-    rm -f "$SB_RUN_DIR/ready" "$SB_RUN_DIR/ready.tmp" "$SB_RUN_DIR"/exit.* 2>/dev/null
-    log "step 0: old readiness marker and exit.* files removed"
+    rm -f "$SB_RUN_DIR/ready" "$SB_RUN_DIR/ready.tmp" "$SB_RUN_DIR"/exit.* "$SB_RUN_DIR/addons.json" 2>/dev/null
+    rm -rf "$SB_RUN_DIR/addons.json.d" 2>/dev/null
+    log "step 0: old readiness marker, addons record and exit.* files removed"
     # The stack store (the volume <name>-nix, docs/stacks-design.md): a new volume takes the image's owner (agent); one that came back
     # owned by someone else is made the agent's again, the top folder only (the store under it is the agent's own files).
     local nix_dir=${SWARMBOX_TEST_NIX_DIR:-/nix}
@@ -631,7 +632,15 @@ GPUEOF
     log_trimmer &
     JANITOR=$!
 
-    # step 11 [W]: the readiness marker (ok, or warnings=<n>)
+    # step 11 [W]: the record of step 12 (<run>/addons.json, every addon of WITH queued), then the readiness marker (ok, or warnings=<n>).
+    # The record comes first, so a program that sees `ready` always finds it (docs/design.md, "Step 12 and its record").
+    local -a with=()
+    local t addons_rec=$SB_RUN_DIR/addons.json
+    IFS=', ' read -r -a with <<< "${SWARMBOX_WITH:-}"
+    if command -v swarmbox-addon > /dev/null 2>&1; then
+        swarmbox-addon startup --plan --status "$addons_rec" "${with[@]}" >> "$SERVE_LOG" 2>&1 \
+            || log "WARNING: could not write the addons record $addons_rec"
+    fi
     local marker=ok
     [ "$WARNINGS" -eq 0 ] || marker="warnings=$WARNINGS"
     log "step 11: ready ($marker); pid $$"   # logged first: the marker is what other programs wait for
@@ -639,27 +648,26 @@ GPUEOF
         warn "could not write the readiness marker $SB_RUN_DIR/ready"
     fi
 
-    # step 12 [W]: in the background, one after another, output to serve.log: first `swarmbox-addon sync`, which brings every installed
-    # pinned addon to the version this image names (after `swarmbox update`: its data kept, the old version deleted, then its service
-    # started; step 7 left it alone until then), then the install of the addons listed in WITH
-    local -a with=()
-    local t
-    IFS=', ' read -r -a with <<< "${SWARMBOX_WITH:-}"
-    log "step 12: updating the pinned addons to this image${with[*]:+, then installing ${with[*]}}, in the background"
+    # step 12 [W]: in the background, output to serve.log, progress in the record: `swarmbox-addon startup` runs `sync` first, which
+    # brings every installed pinned addon to the version this image names (after `swarmbox update`: its data kept, the old version
+    # deleted, then its service started; step 7 left it alone until then), then installs the addons of WITH together (those in the
+    # host's addon cache at once, those it downloads in at most addons.downloads slots), and marks the record done
+    log "step 12: updating the pinned addons to this image${with[*]:+, then installing ${with[*]}}, in the background ($addons_rec)"
     (
-        if command -v swarmbox-addon > /dev/null 2>&1 && ! swarmbox-addon sync >> "$SERVE_LOG" 2>&1; then
-            health_add "updating an addon to the version of this image failed (it keeps its old version; swarmbox addon doctor); see serve.log"
-            log "WARNING: swarmbox-addon sync failed"
-        fi
-        for t in "${with[@]}"; do
-            [ -n "$t" ] || continue
-            if swarmbox-addon install "$t" >> "$SERVE_LOG" 2>&1; then
-                log "installed $t"
-            else
-                health_add "installing $t failed (the next call of it retries); see serve.log"
-                log "WARNING: installing $t failed"
-            fi
-        done
+        command -v swarmbox-addon > /dev/null 2>&1 || exit 0
+        local out
+        out=$(swarmbox-addon startup --status "$addons_rec" "${with[@]}" 2>> "$SERVE_LOG")
+        while IFS= read -r t; do
+            case "$t" in
+                sync-failed)
+                    health_add "updating an addon to the version of this image failed (it keeps its old version; swarmbox addon doctor); see serve.log"
+                    log "WARNING: swarmbox-addon sync failed" ;;
+                "failed "*)
+                    health_add "installing ${t#failed } failed (the next call of it retries); see serve.log"
+                    log "WARNING: installing ${t#failed } failed" ;;
+            esac
+        done <<< "$out"
+        log "step 12: done (swarmbox addon status)"
     ) &
     INST=$!
 

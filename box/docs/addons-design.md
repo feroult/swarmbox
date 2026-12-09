@@ -160,6 +160,25 @@ the cost is a new download after every `swarmbox update`. No shipped addon is `u
 installs those addons with no download for the ones fetched (a few KiB for Claude Code). An image older than `addons.cache_max_age` days still
 works: its `latest` addons are downloaded as before.
 
+### Locks, and the order of the start's installs
+
+Until 0.4.5 one lock, `/tmp/swarmbox/addons.lock`, held every install, update, `use` and `remove`, of any addon, so the start's installs
+ran one after another even when each only copied files out of the addon cache. What that lock protected is narrower than the box: an
+install writes `<addons>/<name>/` (its version folder, the `current` link, `self/`), and a self-updating installer also writes its own
+files in the workspace (`~/.local/bin/<command>`, `~/.local/share/<name>`); npm runs on a scratch cache of its own (`codex`, `opencode`). The
+shims and the index are written by `link`, which never took the lock. So two different addons never touch the same file, and the lock is now
+one per addon, in `/tmp/swarmbox/addons.locks/`:
+
+| Lock | Held around | Keeps apart |
+|---|---|---|
+| `addon.<name>` | install, update (`sync`), `use`, `remove`, `doctor --fix` of `<name>` | two changes of the same addon (a first call from a shim and step 12, two shells) |
+| `download.<n>` | the installer of an install that downloads (not one from the addon cache) | more than `addons.downloads` downloads at once (bandwidth, memory and disk of a small VM) |
+| `prepare` | `prepare.sh` and the agent registry after an install | two installs that end together rewriting `agents.json` or a prepared file at once |
+
+Step 12 (`swarmbox-addon startup`) runs `sync`, then every addon of `WITH` at once in its own subshell, each with its output kept apart and
+written to `serve.log` whole when it ends, and its progress in the record `addons.json` (design.md, "Step 12 and its record"). A first call
+from a shim while step 12 installs that addon waits for its lock only, not for the whole queue.
+
 ### Agent addons: `agent/`
 
 An addon is a coding agent if and only if it has `agent/agent.conf` (the design and its reasons: [agents-design.md](agents-design.md)). The file
