@@ -1,0 +1,17 @@
+# Cloudflare Pages headers: https://developers.cloudflare.com/pages/configuration/headers/
+# The folder's own notes, scripts and image sources are served too: keep them out of search results.
+/README.md
+  X-Robots-Tag: noindex
+/AGENTS.md
+  X-Robots-Tag: noindex
+/subset-fonts.py
+  X-Robots-Tag: noindex
+/make-images.sh
+  X-Robots-Tag: noindex
+/devenv.*
+  X-Robots-Tag: noindex
+/images/og.html
+  X-Robots-Tag: noindex
+
+/images/*
+  Cache-Control: public, max-age=86400

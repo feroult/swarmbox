@@ -1,0 +1,59 @@
+<!doctype html>
+<!-- Source of og.png and apple-touch-icon.png: run ../make-images.sh after changing it. Not linked from the site. -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="robots" content="noindex">
+<title>SwarmBox social card</title>
+<link rel="stylesheet" href="../fonts.css">
+<style>
+  html, body { margin: 0; width: 1200px; height: 630px; overflow: hidden; background: #11111b; }
+  body { font-family: "Inter", sans-serif; font-feature-settings: "cv11", "ss01"; color: #cdd6f4; -webkit-font-smoothing: antialiased; }
+  .card { position: relative; width: 1200px; height: 630px; box-sizing: border-box; padding: 72px 80px; display: flex; flex-direction: column; }
+  .grid { position: absolute; inset: 0;
+    background-image: linear-gradient(rgba(205,214,244,.05) 1px, transparent 1px), linear-gradient(90deg, rgba(205,214,244,.05) 1px, transparent 1px);
+    background-size: 48px 48px; mask-image: radial-gradient(ellipse 80% 90% at 75% 45%, #000 20%, transparent 75%); }
+  .glow { position: absolute; width: 760px; height: 760px; right: -180px; top: -140px; border-radius: 50%;
+    background: radial-gradient(circle, rgba(136,57,239,.45), rgba(136,57,239,0) 62%); }
+  .brand { position: relative; display: flex; align-items: center; gap: 14px; font-family: "JetBrains Mono", monospace; font-size: 30px; font-weight: 700; letter-spacing: -.01em; color: #e6e9fb; }
+  .brand svg { width: 46px; height: 46px; }
+  h1 { position: relative; margin: 58px 0 0; font-size: 76px; line-height: 1.04; font-weight: 650; letter-spacing: -.035em; color: #e6e9fb; max-width: 700px; }
+  h1 span { color: #cba6f7; }
+  p { position: relative; margin: 28px 0 0; font-size: 27px; line-height: 1.45; color: #a6adc8; max-width: 640px; }
+  .foot { position: relative; margin-top: auto; display: flex; align-items: center; gap: 18px; font-family: "JetBrains Mono", monospace; font-size: 22px; color: #8f92a5; }
+  .foot b { color: #cba6f7; font-weight: 600; }
+  .foot i { width: 10px; height: 10px; border-radius: 50%; background: #4ade80; box-shadow: 0 0 12px #4ade80; }
+  .cube { position: absolute; right: 70px; top: 120px; width: 380px; height: 380px; filter: drop-shadow(0 30px 60px rgba(124,58,237,.45)); }
+  body.icon .card { display: none; }
+  body.icon { width: 180px; height: 180px; }
+  .icon-only { display: none; }
+  body.icon .icon-only { display: block; width: 180px; height: 180px; background: #11111b; }
+  body.icon .icon-only svg { width: 140px; height: 140px; margin: 20px; }
+</style>
+</head>
+<body>
+<div class="card">
+  <div class="grid"></div>
+  <div class="glow"></div>
+  <div class="brand"><svg viewBox="0 0 32 32"><use href="#cube"/></svg>swarmbox</div>
+  <h1>The agentic box <span>for coding swarms.</span></h1>
+  <p>Claude Code, Codex, OpenCode and Antigravity in one rootless Podman box, with a Sysop agent to supervise the swarm.</p>
+  <div class="foot"><i></i><b>swarmbox.dev</b> · open source · Apache-2.0</div>
+  <svg class="cube" viewBox="0 0 32 32"><use href="#cube"/></svg>
+</div>
+<div class="icon-only"><svg viewBox="0 0 32 32"><use href="#cube"/></svg></div>
+<script>if (location.hash === "#icon") document.body.className = "icon";</script>
+<svg width="0" height="0" style="position:absolute">
+  <symbol id="cube" viewBox="0 0 32 32">
+    <rect x="2.5" y="7.5" width="27" height="21" rx="6" fill="#3b1775"/>
+    <rect x="2.5" y="3.5" width="27" height="22" rx="6" fill="#7c3aed"/>
+    <path d="M8.5 3.5h15a6 6 0 0 1 5.8 4.4A6 6 0 0 0 23.5 5h-15a6 6 0 0 0-5.8 2.9 6 6 0 0 1 5.8-4.4Z" fill="#ddd6fe" opacity=".65"/>
+    <rect x="5.5" y="6.8" width="21" height="15.4" rx="3.6" fill="#11111b"/>
+    <rect x="7.9" y="11.2" width="3" height="6.6" rx="1.5" fill="#f4a27f"/>
+    <rect x="12.3" y="11.2" width="3" height="6.6" rx="1.5" fill="#67e8f9"/>
+    <rect x="16.7" y="11.2" width="3" height="6.6" rx="1.5" fill="#6ee7b7"/>
+    <rect x="21.1" y="11.2" width="3" height="6.6" rx="1.5" fill="#fbbf24"/>
+  </symbol>
+</svg>
+</body>
+</html>
