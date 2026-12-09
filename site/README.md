@@ -39,6 +39,13 @@ reach the clipboard. Both work on a normal host.
   page's own characters (94 KB, from 440 KB). No CDN. After adding a character to the page, run `python3 subset-fonts.py` here:
   fonttools comes from this folder's stack (`devenv.nix`, `swarmbox-stack info`).
 - `favicon.svg`: the Studio favicon.
+- `images/og.png` (1200×630, the card a shared link shows) and `images/apple-touch-icon.png` (180×180): rendered from
+  `images/og.html` by `sh make-images.sh` (headless Chromium, which the box has). Commit the PNGs after changing the card.
+- `404.html`: what Pages answers, with status 404, for any path it does not have. Without it Pages answers every unknown path
+  with `index.html` and status 200, and search engines see copies of the home page.
+- `robots.txt`, `sitemap.xml` (the one URL, `https://swarmbox.dev/`), and the JSON-LD block in `index.html`'s `<head>`
+  (`WebSite` and `SoftwareApplication`). A new page goes into `sitemap.xml`.
+- `_headers`: `X-Robots-Tag: noindex` on the folder's own notes, scripts and the card's source, which Pages serves too.
 
 The pixel sprites are copied from the box (`container/addons/*/agent/icon.svg`, `app/icons.js`). The Studio and phone are drawn in HTML,
 not screenshots, so they stay sharp and match the theme.
@@ -56,6 +63,8 @@ GitHub. There is no build step (root `site`, output `.`), and only commits that 
 - **Roll back**: pick an earlier deployment in the Pages dashboard (it stays until the next deployment of `site`), or push an
   older commit to `site`.
 - `www.swarmbox.dev` answers 301 to `swarmbox.dev` (a redirect rule of the zone).
+- Visits are counted by Cloudflare Web Analytics (no cookies, no banner), turned on for the Pages project: the beacon is
+  injected by Cloudflare at serve time, not written in `index.html`.
 - `_redirects`: `swarmbox.dev/install.sh` answers 302 to `releases/latest/download/install.sh`, so the short install command always
   gets the latest release's installer.
 
