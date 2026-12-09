@@ -312,7 +312,8 @@ export function followPush(root, { toast = false } = {}) {
     if (sec) { refreshGitPopover(); return; }
     if (!w.toast || !job) return;
     const branch = job.branch || 'main';
-    if (job.state === 'pushed') showTermToast(t('worktrees.pushed_to_origin', { branch }), 'ok');
+    if (job.state === 'pushed' && job.up_to_date) showTermToast(t('worktrees.push_nothing_toast', { branch, upstream: job.upstream || 'origin' }), 'ok');
+    else if (job.state === 'pushed') showTermToast(t('worktrees.pushed_to_origin', { branch }), 'ok');
     else showTermToast(t('worktrees.push_refused_toast', { branch, reason: job.error || '' }), 'error', 8000);
   };
   tick();
@@ -351,8 +352,10 @@ function renderPushSection(job, rs, group) {
     txt.textContent = job.phase === 'hook' ? t('worktrees.push_phase_hook') : t('worktrees.push_phase_send', { upstream });
   } else if (job.state === 'pushed') {
     lead.textContent = '✓';
-    const what = job.commits > 0 ? t('worktrees.pushed_commits', { n: job.commits, upstream }) : t('worktrees.push_up_to_date', { upstream });
-    txt.textContent = job.verified ? `${t('worktrees.verified_pushed')} · ${what}` : what;
+    const sent = !job.up_to_date && job.commits > 0;
+    const what = sent ? t('worktrees.pushed_commits', { n: job.commits, upstream }) : t('worktrees.push_up_to_date', { upstream });
+    txt.textContent = job.verified && sent ? `${t('worktrees.verified_pushed')} · ${what}` : what;
+    txt.title = txt.textContent;
   } else {
     lead.textContent = '✕';
     txt.textContent = job.phase === 'hook' && job.hook ? t('worktrees.push_refused_hook') : t('worktrees.push_refused');
@@ -390,9 +393,17 @@ function renderPushSection(job, rs, group) {
   }
   strip.appendChild(right);
   sec.appendChild(strip);
+  // up to date: the branch looked ahead (the local view of the upstream was behind), so say plainly that this push sent nothing
+  if (job.state === 'pushed' && job.up_to_date) {
+    const note = document.createElement('div');
+    note.className = 'spop-meta';
+    note.textContent = t('worktrees.push_nothing_sent', { upstream });
+    sec.appendChild(note);
+  }
 
-  // The steps, when a hook runs first: what runs now, what comes next, how long each took
-  if (job.hook) {
+  // The steps, when a hook runs first: what runs now, what comes next, how long each took. A push that found the upstream up to date has
+  // none: git ran the hook with nothing to check and sent nothing, so "hook 0:00 · sent 0:00" would tell of work that did not happen.
+  if (job.hook && !(job.state === 'pushed' && job.up_to_date)) {
     const steps = document.createElement('div');
     steps.className = 'spop-push-steps';
     const hookMs = job.hook_ms;

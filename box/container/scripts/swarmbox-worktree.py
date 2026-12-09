@@ -1451,6 +1451,84 @@ def undo_merge(repo_dir, env=None):
     }
 
 
+# One ref of `git push --porcelain`: "<flag>\t<from>:<to>\t<summary>", the flag " " fast-forward, "+" forced, "-" deleted,
+# "*" new, "!" rejected, "=" up to date. Porcelain says what happened to each ref in words that are never translated, where the
+# human output says "Everything up-to-date" (translated) and nothing at all about a ref that was already there.
+_PORCELAIN_REF = re.compile(r"^([ +\-*!=])\t([^\t:]*):([^\t]*)\t(.*)$")
+
+
+def _short_ref(ref):
+    for pre in ("refs/heads/", "refs/tags/"):
+        if ref.startswith(pre):
+            return ref[len(pre):]
+    return ref
+
+
+def _human_push_line(line):
+    """A porcelain ref line as git's own output writes it (" ! [rejected] main -> main (fetch first)"); "Done" goes; else the line."""
+    if line == "Done":
+        return None
+    m = _PORCELAIN_REF.match(line)
+    if not m:
+        return line
+    flag, src, dst, summary = m.groups()
+    r = re.match(r"^(.*?)(?: \(([^)]*)\))?$", summary)
+    head, why = r.group(1), r.group(2)
+    return " %s %s %s -> %s%s" % (flag, head, _short_ref(src), _short_ref(dst), " (%s)" % why if why else "")
+
+
+class _PushOutput:
+    """Turns the porcelain lines of a push stream into git's human lines as they come, and keeps them for _push_outcome. A line is held
+    back only while it may still be one (a flag and a tab, or the start of "Done"): progress counters pass at once."""
+
+    def __init__(self):
+        self.pending = ""
+        self.refs = []
+
+    def _line(self, line):
+        m = _PORCELAIN_REF.match(line)
+        if m:
+            self.refs.append(m.groups())
+        out = _human_push_line(line)
+        return None if out is None else out + "\n"
+
+    def feed(self, text):
+        parts = (self.pending + text).split("\n")
+        self.pending = parts.pop()
+        out = [x for x in (self._line(ln) for ln in parts) if x is not None]
+        p = self.pending
+        if p and not (re.match(r"^[ +\-*!=]\t", p) or "Done".startswith(p) or (len(p) == 1 and p in " +-*!=")):
+            out.append(p)
+            self.pending = ""
+        return "".join(out)
+
+    def close(self):
+        p, self.pending = self.pending, ""
+        if not p:
+            return ""
+        line = self._line(p)
+        return line.rstrip("\n") if line else ""
+
+
+def _push_outcome(repo_root, refs, branch, ahead, from_sha):
+    """What the push did to the branch, from its porcelain ref line: (commits sent, the remote's tip before it, up to date). An up-to-date
+    ref sent nothing, even when the local view of the upstream was behind and counted commits ahead (they were pushed from elsewhere)."""
+    ref = next((r for r in refs if r[1] == "refs/heads/" + branch), refs[0] if refs else None)
+    if not ref:
+        return ahead, from_sha, False
+    flag, _src, _dst, summary = ref
+    if flag == "=":
+        return 0, "", True
+    if flag in (" ", "+"):
+        m = re.match(r"^([0-9a-f]{4,})\.\.\.?([0-9a-f]{4,})", summary)
+        if m:
+            n = _git(repo_root, "rev-list", "--count", "%s..HEAD" % m.group(1), check=False)
+            if n.returncode == 0 and n.stdout.strip().isdigit():
+                return int(n.stdout.strip()), m.group(1), False
+            return ahead, m.group(1), False
+    return ahead, from_sha, False
+
+
 def _push_failure_reason(output):
     """The line that says why a push failed: git's own last line ("error: failed to push some refs") never does;
     the reason is above it (a rejected ref, or what a pre-push hook printed)."""
@@ -1482,7 +1560,8 @@ PUSH_STREAM_TIMEOUT = 900.0
 
 
 def _push_streamed(repo_root, args, timeout):
-    """Run git push with its output (and the hook's) copied to stderr as it comes; returns (returncode, output)."""
+    """Run git push --porcelain with its output (and the hook's) copied to stderr as it comes, its ref lines as git's human ones;
+    returns (returncode, output, the porcelain refs)."""
     try:
         p = subprocess.Popen(
             ["git", *args],
@@ -1498,6 +1577,7 @@ def _push_streamed(repo_root, args, timeout):
         raise WorktreeError("git_error", str(e))
     deadline = time.monotonic() + timeout
     dec = codecs.getincrementaldecoder("utf-8")(errors="replace")
+    porcelain = _PushOutput()
     chunks = []
     timed_out = False
     try:
@@ -1512,8 +1592,10 @@ def _push_streamed(repo_root, args, timeout):
             chunk = os.read(p.stdout.fileno(), 65536)
             if not chunk:
                 break
-            text = dec.decode(chunk)
+            text = porcelain.feed(dec.decode(chunk))
             chunks.append(text)
+            if not text:
+                continue
             try:
                 sys.stderr.write(text)
                 sys.stderr.flush()
@@ -1532,10 +1614,17 @@ def _push_streamed(repo_root, args, timeout):
             pass
     p.stdout.close()
     rc = p.wait()
-    out = "".join(chunks) + dec.decode(b"", final=True)
+    rest = porcelain.feed(dec.decode(b"", final=True)) + porcelain.close()
+    if rest:
+        try:
+            sys.stderr.write(rest)
+            sys.stderr.flush()
+        except (OSError, ValueError):
+            pass
+    out = "".join(chunks) + rest
     if timed_out:
         raise WorktreeError("timeout", "git push timed out after %ds" % int(timeout), {"output": _tail_bytes(out, 65536)})
-    return rc, out
+    return rc, out, porcelain.refs
 
 
 def push_repo(repo_dir, env=None, stream=False):
@@ -1567,7 +1656,8 @@ def push_repo(repo_dir, env=None, stream=False):
             raise WorktreeError("no_remote", "no upstream branch or origin remote configured")
         args = ["push", "-u", "origin", branch]
         from_sha = ""
-        n = _git(repo_root, "rev-list", "--count", "HEAD", check=False)
+        # a new branch sends what no branch of the remote has, not its whole history
+        n = _git(repo_root, "rev-list", "--count", "HEAD", "--not", "--remotes=origin", check=False)
         ahead = int(n.stdout.strip() or 0) if n.returncode == 0 else 0
     hook = _pre_push_hook(repo_root)
     if stream:
@@ -1577,15 +1667,18 @@ def push_repo(repo_dir, env=None, stream=False):
                 sys.stderr.flush()
             except (OSError, ValueError):
                 pass
-        rc, output = _push_streamed(repo_root, args[:1] + ["--progress"] + args[1:], PUSH_STREAM_TIMEOUT)
+        rc, output, refs = _push_streamed(repo_root, args[:1] + ["--porcelain", "--progress"] + args[1:], PUSH_STREAM_TIMEOUT)
     else:
-        p = _git(repo_root, *args, check=False, timeout=60.0)
-        rc, output = p.returncode, (p.stderr or p.stdout)
+        p = _git(repo_root, *(args[:1] + ["--porcelain"] + args[1:]), check=False, timeout=60.0)
+        conv = _PushOutput()
+        human = conv.feed(p.stdout or "") + conv.close()
+        rc, output, refs = p.returncode, (p.stderr or "") + human, conv.refs
     if rc != 0:
         extra = {"hook": hook}
         if stream:
             extra["output"] = _tail_bytes(output, 65536)
         raise WorktreeError("push_failed", _push_failure_reason(output), extra)
+    commits, from_sha, up_to_date = _push_outcome(repo_root, refs, branch, ahead, from_sha)
     return {
         "ok": True,
         "repo_root": repo_root,
@@ -1593,7 +1686,9 @@ def push_repo(repo_dir, env=None, stream=False):
         "upstream": upstream or "origin/" + branch,
         "head": _head_sha(repo_root),
         "from": from_sha,
-        "commits": ahead,
+        "commits": commits,
+        # nothing was sent: the upstream already had the branch (pushed from elsewhere; the local view of it was behind)
+        "up_to_date": up_to_date,
         "hook": hook,
     }
 

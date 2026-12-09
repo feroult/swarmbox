@@ -842,6 +842,8 @@ export function createWorktreeHub({ hc, runWt, eventClients, broadcast, buildSna
       output: '',
       error: null,
       commits: null,
+      // pushed, nothing sent: the upstream already had the branch (pushed from elsewhere while the local view of it was behind)
+      up_to_date: false,
       from: '',
       head: '',
     };
@@ -876,6 +878,7 @@ export function createWorktreeHub({ hc, runWt, eventClients, broadcast, buildSna
           upstream: (r && r.upstream) || job.upstream,
           hook: (r && r.hook) || job.hook,
           commits: r && r.commits != null ? r.commits : null,
+          up_to_date: Boolean(r && r.up_to_date),
           from: (r && r.from) || '',
           head: (r && r.head) || '',
         });
