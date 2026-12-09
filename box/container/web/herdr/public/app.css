@@ -8368,7 +8368,7 @@ a.spop-link-btn { text-decoration: none; }
 }
 
 .aauth-backdrop {
-  position: fixed; inset: 0; z-index: 64;
+  position: fixed; inset: 0; z-index: 92;
   background: rgba(8, 8, 14, 0.68); backdrop-filter: blur(5px);
   display: grid; place-items: center; padding: 18px;
   opacity: 0; pointer-events: none; transition: opacity 0.18s ease;
@@ -8443,7 +8443,7 @@ a.spop-link-btn { text-decoration: none; }
 .aauth-foot-actions { display: flex; align-items: center; gap: 8px; }
 .aauth-foot-actions [hidden] { display: none; }
 
-.aauth-modal-backdrop { z-index: 72; }
+.aauth-modal-backdrop { z-index: 96; }
 .aauth-modal-title-wrap { display: flex; align-items: center; gap: 10px; min-width: 0; }
 .aauth-method-switch {
   display: flex; gap: 4px; padding: 3px; border-radius: 10px;

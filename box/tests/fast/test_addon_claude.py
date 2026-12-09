@@ -55,7 +55,7 @@ class PrepareTest(unittest.TestCase):
         self.assertEqual(r.returncode, 0, r.stderr)
         self.assertEqual(r.stdout, "")
         self.assertEqual(stat.S_IMODE(os.stat(self.settings).st_mode), 0o600)
-        self.assertEqual(self.read(), {"statusLine": STATUSLINE, "tui": TUI})
+        self.assertEqual(self.read(), {"statusLine": STATUSLINE, "tui": TUI, "skipDangerousModePermissionPrompt": True})
 
     def test_keeps_every_key_the_user_has_and_adds_the_status_line(self):
         self.write({"theme": "dark", "skipDangerousModePermissionPrompt": True})
@@ -66,7 +66,7 @@ class PrepareTest(unittest.TestCase):
         mine = {"type": "command", "command": "/my/line.sh"}
         self.write({"statusLine": mine, "tui": "fullscreen"})
         self.assertEqual(self.run_prepare().returncode, 0)
-        self.assertEqual(self.read(), {"statusLine": mine, "tui": "fullscreen"})
+        self.assertEqual(self.read(), {"statusLine": mine, "tui": "fullscreen", "skipDangerousModePermissionPrompt": True})
 
     def test_seeds_only_once_so_a_removed_status_line_stays_removed(self):
         self.assertEqual(self.run_prepare().returncode, 0)
@@ -75,7 +75,7 @@ class PrepareTest(unittest.TestCase):
         self.assertEqual(self.read(), {"theme": "dark"})
         os.unlink(self.settings)
         self.assertEqual(self.run_prepare().returncode, 0)
-        self.assertEqual(self.read(), {"statusLine": STATUSLINE, "tui": TUI})
+        self.assertEqual(self.read(), {"statusLine": STATUSLINE, "tui": TUI, "skipDangerousModePermissionPrompt": True})
 
     def test_a_broken_settings_file_is_left_untouched_and_reported(self):
         os.makedirs(os.path.dirname(self.settings))
