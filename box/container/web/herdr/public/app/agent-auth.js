@@ -27,6 +27,7 @@ let activeMethod = 'account'; // 'account' | 'key'
 let activeSession = null;
 let activeBusy = false;
 let activeLocalError = '';
+let activeCodeValue = '';
 let pollTimer = null;
 
 function h(tag, attrs = {}, kids = []) {
@@ -266,10 +267,10 @@ function syncModalFromData(data) {
       stopPoll();
       if (s.state === 'done' && typeof actions.loginChanged === 'function') actions.loginChanged();
     } else if (s.flow === 'oauth_code' && s.state === 'waiting' && s.url) {
-      // Stop polling once the OAuth link is ready so the code input is never disturbed while typing/pasting.
       stopPoll();
     }
-    if (changed) renderModal();
+    const inInput = modalRoot && document.activeElement && modalRoot.contains(document.activeElement) && document.activeElement.tagName === 'INPUT';
+    if (changed && !(inInput && s.state === 'waiting' && prev.url === s.url)) renderModal();
   }
 }
 
@@ -297,6 +298,7 @@ async function startBrowserSession() {
 async function sendOAuthCode(codeVal) {
   const clean = (codeVal || '').replace(/\s+/g, '');
   if (!clean || activeBusy) return;
+  activeCodeValue = clean;
   activeBusy = true;
   activeLocalError = '';
   renderModal();
@@ -463,15 +465,17 @@ function renderModal() {
   const codeInp = h('input', {
     class: 'sconn-code', type: 'text', autocomplete: 'off', autocapitalize: 'off', autocorrect: 'off', spellcheck: 'false',
     placeholder: t('auth.code_placeholder'),
+    value: activeCodeValue || '',
     disabled: !url && !checking,
     readOnly: checking,
   });
   const submit = h('button', {
     type: 'submit', class: 'sconn-submit', 'data-busy': checking ? '1' : '0',
     text: checking ? t('auth.checking') : t('auth.btn_connect'),
-    disabled: true,
+    disabled: checking || !url || !activeCodeValue.trim(),
   });
   codeInp.addEventListener('input', () => {
+    activeCodeValue = codeInp.value;
     submit.disabled = checking || !url || !codeInp.value.trim();
   });
   codeInp.addEventListener('paste', (e) => {
@@ -480,6 +484,7 @@ function renderModal() {
     if (!clean) return;
     e.preventDefault();
     codeInp.value = clean;
+    activeCodeValue = clean;
     submit.disabled = checking || !url || !clean;
     if (WHOLE_CODE.test(clean)) sendOAuthCode(clean);
   });
@@ -517,6 +522,7 @@ export async function openAgentConnect(agentId) {
   if (!ag) return;
   activeAgentId = agentId;
   activeLocalError = '';
+  activeCodeValue = '';
   activeBusy = false;
   activeMethod = hasBrowserFlow(ag) ? 'account' : 'key';
   activeSession = ag.session && ACTIVE_STATES.has(ag.session.state) ? ag.session : null;
@@ -546,6 +552,7 @@ export function closeAgentConnect() {
   activeAgentId = '';
   activeSession = null;
   activeLocalError = '';
+  activeCodeValue = '';
   activeBusy = false;
   fetchAgentAuth();
   if (typeof actions.loginChanged === 'function') actions.loginChanged();
