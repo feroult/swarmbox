@@ -259,12 +259,17 @@ function syncModalFromData(data) {
   if (!ag) return;
   const s = ag.session || null;
   if (s && (!activeSession || s.id === activeSession.id)) {
+    const prev = activeSession || {};
+    const changed = prev.state !== s.state || prev.url !== s.url || prev.user_code !== s.user_code || prev.error !== s.error;
     activeSession = s;
     if (!ACTIVE_STATES.has(s.state)) {
       stopPoll();
       if (s.state === 'done' && typeof actions.loginChanged === 'function') actions.loginChanged();
+    } else if (s.flow === 'oauth_code' && s.state === 'waiting' && s.url) {
+      // Stop polling once the OAuth link is ready so the code input is never disturbed while typing/pasting.
+      stopPoll();
     }
-    renderModal();
+    if (changed) renderModal();
   }
 }
 
@@ -300,6 +305,7 @@ async function sendOAuthCode(codeVal) {
   if (!r.ok) activeLocalError = errorText(r.body, t('auth.err_network'));
   const ag = agentAuthStatus(activeAgentId);
   if (ag && ag.session) activeSession = ag.session;
+  if (r.ok && activeSession && ACTIVE_STATES.has(activeSession.state)) startPoll();
   renderModal();
 }
 
@@ -460,18 +466,22 @@ function renderModal() {
     disabled: !url && !checking,
     readOnly: checking,
   });
+  const submit = h('button', {
+    type: 'submit', class: 'sconn-submit', 'data-busy': checking ? '1' : '0',
+    text: checking ? t('auth.checking') : t('auth.btn_connect'),
+    disabled: true,
+  });
+  codeInp.addEventListener('input', () => {
+    submit.disabled = checking || !url || !codeInp.value.trim();
+  });
   codeInp.addEventListener('paste', (e) => {
     const text = (e.clipboardData && e.clipboardData.getData('text')) || '';
     const clean = text.replace(/\s+/g, '');
     if (!clean) return;
     e.preventDefault();
     codeInp.value = clean;
+    submit.disabled = checking || !url || !clean;
     if (WHOLE_CODE.test(clean)) sendOAuthCode(clean);
-  });
-  const submit = h('button', {
-    type: 'submit', class: 'sconn-submit', 'data-busy': checking ? '1' : '0',
-    text: checking ? t('auth.checking') : t('auth.btn_connect'),
-    disabled: checking || !url,
   });
   const openBtn = h('a', {
     class: 'sconn-open', target: '_blank', rel: 'noopener noreferrer',
@@ -515,7 +525,7 @@ export async function openAgentConnect(agentId) {
   openDialog(modalRoot, { initial: () => modalRoot.querySelector('.sconn-title') });
   if (activeMethod === 'account') {
     if (activeSession) {
-      startPoll();
+      if (!(activeSession.flow === 'oauth_code' && activeSession.state === 'waiting' && activeSession.url)) startPoll();
       renderModal();
     } else {
       startBrowserSession();

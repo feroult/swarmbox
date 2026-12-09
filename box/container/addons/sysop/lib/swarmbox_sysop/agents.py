@@ -20,10 +20,22 @@ def _has_role(a, role):
     return bool(a.get(field))
 
 
+def _has_login(a, env):
+    names = list((a.get("secrets") or {}).get("env") or ())
+    if any(env.get(k) for k in names):
+        return True
+    from . import connect
+    s = connect.saved(env, agent=a.get("id"))
+    if not s or (s.get("agent") and s["agent"] != a.get("id")):
+        return False
+    return not names or s.get("env") in names
+
+
 def pick(role, env=None):
     """The agent that serves the sysop as `role` ("brain": its BRAIN or brain.py hook, "namer": its NAMER, "digest": its DIGEST):
     the default agent of the box when it declares one, else the first agent in SWARMBOX_WITH that declares one, else the first
-    installed agent that does, else the first whose command is on PATH; None when no agent declares one."""
+    installed agent that already has a login, else the first installed agent that does, else the first whose command is on PATH;
+    None when no agent declares one."""
     env = os.environ if env is None else env
     cands = [a for a in registry.agents(env) if _has_role(a, role)]
     if not cands:
@@ -35,6 +47,9 @@ def pick(role, env=None):
         aid = registry.resolve(tok, env)
         a = registry.get(aid, env) if aid else None
         if a and _has_role(a, role):
+            return a
+    for a in cands:
+        if a["installed"] and _has_login(a, env):
             return a
     for a in cands:
         if a["installed"]:
