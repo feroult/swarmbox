@@ -335,7 +335,7 @@ def nested_server(ctx, box, name, body, *run_args):
 def step_power(ctx):
     """swarmbox power on a real box (docs/power.md): a settled box is quiet (the read a terminal gets as it starts is not a person, and
     its CPU is its own processes', not a host's cgroup), may sleep after the grace, and the handshake marks and unmarks it; typing into a
-    tab, a hold and a busy CPU each keep it awake. Every answer is the power-v1 contract's."""
+    tab, a hold and a busy CPU each keep it awake; a wake is typed into its tab by the gateway. Every answer is the power-v1 contract's."""
     name = ctx.box()
     assert ctx.ready(name), "no readiness marker\n" + ctx.logs(name)
 
@@ -364,6 +364,11 @@ def step_power(ctx):
     assert podman("exec", name, "swarmbox-entrypoint", "power", "hold", "10m", "smoke").returncode == 0
     assert "hold" in power("state")["blockers"]
     podman("exec", name, "swarmbox-entrypoint", "power", "release", "--all")
+
+    r = podman("exec", name, "swarmbox-entrypoint", "power", "wake", "--in", "3s", "--tab", tab, "echo", "WAKE-DELIVERED")
+    assert r.returncode == 0, "wake failed: %s %s" % (r.stdout, r.stderr)
+    assert wait_for(lambda: "WAKE-DELIVERED\n" in podman("exec", name, "swarmbox-entrypoint", "tabs", "screen", tab).stdout.replace("\\n", "\n")
+                    .split("echo WAKE-DELIVERED", 1)[-1], 40, 2), "the gateway did not type the wake into its tab"
 
     podman("exec", "-d", name, "sh", "-c", "timeout 30 sh -c 'while :; do :; done'")
     power("state")
@@ -708,7 +713,7 @@ STEPS = [
     Step("install-script", "the image's installer writes one script and the config, twice, warns about an old function, edits no rc file", False, step_install_script),
     Step("up-lifecycle", "the script: up creates, a second up takes the fast path, reset replaces, stop and up again (3.7.2)", False, step_up_lifecycle),
     Step("up-busy-port", "up on a busy port exits 7 and leaves nothing; a foreign container with the name is refused with exit 5", False, step_up_busy_port_and_foreign),
-    Step("power", "swarmbox power: a settled box is quiet and may sleep, the handshake, typing, a hold and a busy CPU", False, step_power),
+    Step("power", "swarmbox power: a settled box is quiet and may sleep, the handshake, typing, a hold, a wake typed into its tab, a busy CPU", False, step_power),
     Step("nested-podman", "a nested container publishes a port and the box reaches it", True, step_nested_podman),
     Step("nested-cgroup", "the nested engine settings are cgroupfs and file; the systemd manager falls back to cgroupfs", True, step_nested_cgroup),
     Step("nested-network", "container-to-container: a nested network, one container reaches another by its name", True, step_nested_network),
