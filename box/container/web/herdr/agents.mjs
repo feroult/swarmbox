@@ -166,6 +166,7 @@ function agentFrom(dir, level, conf, values, env) {
     auth_device_cmd: values.AUTH_DEVICE_CMD || '',
     auth_oauth_cmd: values.AUTH_OAUTH_CMD || '',
     auth_oauth_enter: int(values.AUTH_OAUTH_ENTER, 0),
+    auth_custom_config: values.AUTH_CUSTOM_CONFIG || '',
     auth_order: int(values.AUTH_ORDER, 999),
     digest: values.DIGEST || '',
     login_hint: values.LOGIN_HINT || '',

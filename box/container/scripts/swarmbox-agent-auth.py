@@ -83,6 +83,16 @@ def main(argv=None):
             return 2
         print(json.dumps({"ok": True}))
         return 0
+    if cmd == "custom" and len(args) >= 4:
+        aid, url, model = args[1], args[2], args[3]
+        key = sys.stdin.read(4097).strip()
+        try:
+            auth.save_custom_endpoint(aid, url, model, key)
+        except ValueError as e:
+            sys.stderr.write("%s\n" % e)
+            return 2
+        print(json.dumps({"ok": True}))
+        return 0
     if cmd == "disconnect" and len(args) >= 2:
         auth.disconnect(args[1])
         print(json.dumps({"ok": True}))

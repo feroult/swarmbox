@@ -145,6 +145,8 @@ def _remove(path):
 def _valid_record(d):
     if not isinstance(d, dict):
         return False
+    if d.get("via") == "custom":
+        return isinstance(d.get("url"), str) and d["url"].startswith(("http://", "https://")) and isinstance(d.get("model"), str) and bool(d["model"])
     tok = d.get("token")
     var = d.get("env")
     if not (isinstance(tok, str) and tok and isinstance(var, str) and ENV_NAME.fullmatch(var)):
@@ -193,11 +195,66 @@ def save(agent_id, var, token, via="apikey", env=None, clock=time.time, sync_sys
     return rec
 
 
+def save_custom_endpoint(agent_id, url, model, key="", env=None, clock=time.time):
+    """Save an OpenAI-compatible custom server URL + model (+ optional API key) into the agent's custom config."""
+    e = env if env is not None else os.environ
+    if not ID_RE.fullmatch(agent_id or ""):
+        raise ValueError("invalid agent id")
+    ag = swarmbox_agents.get(agent_id, e)
+    rel = (ag or {}).get("auth_custom_config") or ""
+    if not rel:
+        raise ValueError("custom endpoint not supported")
+    url = (url or "").strip()
+    model = (model or "").strip()
+    key = (key or "").strip()
+    if not url or not url.startswith(("http://", "https://")) or any(c in url for c in "\r\n\0 "):
+        raise ValueError("invalid url")
+    if not model or any(c in model for c in "\r\n\0") or len(model) > 256:
+        raise ValueError("invalid model")
+    if any(c in key for c in "\r\n\0") or len(key) > 4096:
+        raise ValueError("invalid key")
+    cfg_path = os.path.join(_home(e), rel)
+    doc = _read_json(cfg_path)
+    if not isinstance(doc, dict):
+        doc = {}
+    provs = doc.get("provider")
+    if not isinstance(provs, dict):
+        provs = {}
+    provs["custom"] = {
+        "npm": "@ai-sdk/openai-compatible",
+        "name": "Custom",
+        "options": {"baseURL": url, "apiKey": key or "sk-local"},
+        "models": {model: {"name": model}},
+    }
+    doc["provider"] = provs
+    doc["model"] = "custom/" + model
+    _write_json(cfg_path, doc)
+    now = clock()
+    rec = {"agent": agent_id, "via": "custom", "url": url, "model": model, "saved": now}
+    _write_json(auth_json_path(agent_id, e), rec)
+    _remove(auth_env_path(agent_id, e))
+    return rec
+
+
 def disconnect(agent_id, env=None):
     """Remove saved credentials for `agent_id` (and legacy sysop/login.json if it belonged to this agent)."""
     if not ID_RE.fullmatch(agent_id or ""):
         return False
     had = False
+    cur_rec = _read_json(auth_json_path(agent_id, env))
+    if isinstance(cur_rec, dict) and cur_rec.get("via") == "custom":
+        ag = swarmbox_agents.get(agent_id, env)
+        rel = (ag or {}).get("auth_custom_config") or ""
+        if rel:
+            cfg_path = os.path.join(_home(env), rel)
+            doc = _read_json(cfg_path)
+            if isinstance(doc, dict) and isinstance(doc.get("provider"), dict) and "custom" in doc["provider"]:
+                del doc["provider"]["custom"]
+                if not doc["provider"]:
+                    del doc["provider"]
+                if isinstance(doc.get("model"), str) and doc["model"].startswith("custom/"):
+                    del doc["model"]
+                _write_json(cfg_path, doc)
     had = _remove(auth_json_path(agent_id, env)) or had
     had = _remove(auth_env_path(agent_id, env)) or had
     leg = _read_json(sysop_login_path(env))
@@ -317,6 +374,7 @@ def status_of(agent, env=None):
             "oauth_code": bool(oauth_cmd or oauth_file_cmd),
             "device_code": bool(device_cmd),
             "api_key": bool(api_env),
+            "custom_endpoint": bool(agent.get("auth_custom_config")),
         },
         "session": public_session(session(aid, e)),
     }

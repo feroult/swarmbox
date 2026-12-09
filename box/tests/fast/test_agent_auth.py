@@ -115,6 +115,26 @@ class TestAgentAuth(unittest.TestCase):
         r2 = subprocess.run(["bash", "-c", sh_code + "\nclaude -p hi"], env=run_env_host, capture_output=True, text=True, check=True)
         self.assertEqual(r2.stdout, "sk-host-override")
 
+    def test_custom_openai_endpoint_writes_and_cleans_opencode_config(self):
+        auth.save_custom_endpoint("opencode", "https://llm.example.com/v1", "qwen3-coder", "sk-custom-1", env=self.env)
+        cfg = os.path.join(self.home, ".config", "opencode", "opencode.json")
+        self.assertTrue(os.path.isfile(cfg))
+        self.assertEqual(stat.S_IMODE(os.stat(cfg).st_mode), 0o600)
+        import json
+        with open(cfg, encoding="utf-8") as f:
+            doc = json.load(f)
+        self.assertEqual(doc["model"], "custom/qwen3-coder")
+        self.assertEqual(doc["provider"]["custom"]["options"]["baseURL"], "https://llm.example.com/v1")
+        st = {a["id"]: a for a in auth.status_all(self.env)["agents"]}
+        self.assertEqual(st["opencode"]["via"], "saved")
+        self.assertEqual(st["opencode"]["saved_via"], "custom")
+
+        self.assertTrue(auth.disconnect("opencode", self.env))
+        with open(cfg, encoding="utf-8") as f:
+            doc2 = json.load(f)
+        self.assertNotIn("provider", doc2)
+        self.assertNotIn("model", doc2)
+
 
 if __name__ == "__main__":
     unittest.main()

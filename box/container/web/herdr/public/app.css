@@ -8469,6 +8469,9 @@ a.spop-link-btn { text-decoration: none; }
 .aauth-provider-pill.is-on {
   background: var(--accent-bg); color: var(--accent); border-color: var(--border-strong);
 }
+.aauth-custom-form {
+  display: flex; flex-direction: column; gap: 8px;
+}
 .aauth-device-box {
   display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap;
   padding: 10px 12px; border-radius: 10px;

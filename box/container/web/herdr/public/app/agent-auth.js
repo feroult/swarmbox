@@ -339,6 +339,26 @@ async function saveApiKey(keyVal, envVar) {
   renderModal();
 }
 
+async function saveCustomEndpoint(urlVal, modelVal, keyVal) {
+  const cleanUrl = (urlVal || '').trim();
+  const cleanModel = (modelVal || '').trim();
+  const cleanKey = (keyVal || '').trim();
+  if (!cleanUrl || !cleanModel || activeBusy) return;
+  activeBusy = true;
+  activeLocalError = '';
+  renderModal();
+  const r = await postAuth({ agent: activeAgentId, action: 'custom_endpoint', url: cleanUrl, model: cleanModel, key: cleanKey });
+  activeBusy = false;
+  if (!r.ok) {
+    activeLocalError = errorText(r.body, t('auth.err_failed'));
+    renderModal();
+    return;
+  }
+  activeSession = { state: 'done' };
+  if (typeof actions.loginChanged === 'function') actions.loginChanged();
+  renderModal();
+}
+
 function renderMethodSwitch(ag) {
   if (!hasBrowserFlow(ag) || !(ag.flows && ag.flows.api_key)) return null;
   return h('div', { class: 'aauth-method-switch' }, [
@@ -414,15 +434,47 @@ function renderModal() {
 
   if (activeMethod === 'key' || !hasBrowserFlow(ag)) {
     const envs = Array.isArray(ag.api_envs) && ag.api_envs.length ? ag.api_envs : (ag.api_env ? [ag.api_env] : []);
-    if (!activeKeyEnv || !envs.includes(activeKeyEnv)) activeKeyEnv = (ag.saved_env && envs.includes(ag.saved_env)) ? ag.saved_env : (envs[0] || '');
-    if (envs.length > 1) {
-      const pills = h('div', { class: 'aauth-provider-row', role: 'radiogroup', 'aria-label': t('auth.provider_label') }, envs.map((ev) => h('button', {
+    const hasCustom = Boolean(ag.flows && ag.flows.custom_endpoint);
+    const options = hasCustom ? [...envs, '__custom__'] : envs;
+    if (!activeKeyEnv || !options.includes(activeKeyEnv)) {
+      activeKeyEnv = ag.saved_via === 'custom' && hasCustom ? '__custom__'
+        : (ag.saved_env && envs.includes(ag.saved_env)) ? ag.saved_env : (options[0] || '');
+    }
+    if (options.length > 1) {
+      const pills = h('div', { class: 'aauth-provider-row', role: 'radiogroup', 'aria-label': t('auth.provider_label') }, options.map((ev) => h('button', {
         type: 'button',
         class: `aauth-provider-pill${activeKeyEnv === ev ? ' is-on' : ''}`,
-        text: PROVIDER_LABELS[ev] || ev,
-        onClick: () => { if (activeKeyEnv !== ev) { activeKeyEnv = ev; renderModal(); } },
+        text: ev === '__custom__' ? t('auth.provider_custom') : (PROVIDER_LABELS[ev] || ev),
+        onClick: () => { if (activeKeyEnv !== ev) { activeKeyEnv = ev; activeLocalError = ''; renderModal(); } },
       })));
       kids.push(pills);
+    }
+    if (activeKeyEnv === '__custom__') {
+      const urlInp = h('input', {
+        class: 'sconn-code', type: 'url', autocomplete: 'off', spellcheck: 'false',
+        placeholder: t('auth.custom_url_placeholder'),
+      });
+      const modelInp = h('input', {
+        class: 'sconn-code', type: 'text', autocomplete: 'off', spellcheck: 'false',
+        placeholder: t('auth.custom_model_placeholder'),
+      });
+      const keyInp = h('input', {
+        class: 'sconn-code', type: 'password', autocomplete: 'off', spellcheck: 'false',
+        placeholder: t('auth.custom_key_placeholder'),
+      });
+      const submit = h('button', { type: 'submit', class: 'sconn-submit', text: activeBusy ? t('auth.checking') : t('auth.btn_save'), disabled: true });
+      const syncBtn = () => { submit.disabled = activeBusy || !urlInp.value.trim() || !modelInp.value.trim(); };
+      urlInp.addEventListener('input', syncBtn);
+      modelInp.addEventListener('input', syncBtn);
+      const form = h('form', {
+        class: 'aauth-custom-form',
+        onSubmit: (e) => { e.preventDefault(); saveCustomEndpoint(urlInp.value, modelInp.value, keyInp.value); },
+      }, [urlInp, modelInp, h('div', { class: 'sconn-form' }, [keyInp, submit])]);
+      kids.push(h('p', { class: 'sconn-lead', text: t('auth.custom_lead') }), form);
+      if (activeLocalError) kids.push(h('p', { class: 'sconn-status', 'data-error': '1', text: activeLocalError }));
+      modalBody.replaceChildren(...kids);
+      setTimeout(() => urlInp.focus({ preventScroll: true }), 0);
+      return;
     }
     const inp = h('input', {
       class: 'sconn-code', type: 'password', autocomplete: 'off', spellcheck: 'false',
