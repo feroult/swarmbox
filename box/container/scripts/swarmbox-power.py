@@ -19,11 +19,11 @@ WHAT KEEPS IT AWAKE (a blocker; its kind is all the host may learn, and only wit
   agent  a tab whose agent says `working` (OSC 7501 as the box reads it: swarmbox_agents.effective_status) and is not possibly stuck
          (docs/stuck-detector.md: silent past the threshold). A stuck agent that still computes is a job; one that waits on the network
          loses nothing it would not lose anyway. When the tabs cannot be read, the box counts as busy.
-  human  input on a terminal of the box (the read time of /dev/pts/N, as `w` reads idle time) less than HUMAN_IDLE_S ago; a Web Studio
+  human  input on a terminal of the box (the read time of /dev/pts/N, as `w` reads idle time; not the read of its start) less than HUMAN_IDLE_S ago; a Web Studio
          or app client in the foreground whose presence changed less than FOREGROUND_IDLE_S ago (<run>/power/presence.json, written by
          the gateway); a preview visited less than TRAFFIC_IDLE_S ago (<run>/power/traffic.json, the gateway too).
-  job    the box's processes used more than CPU_BUSY cores on average since the previous answer (its cgroup's cpu.stat; /proc/stat
-         when there is none): a build, a test run, a model, a server under load.
+  job    the box's processes used more than CPU_BUSY cores on average since the previous answer (the processes of its PID namespace,
+         with the children they collected): a build, a test run, a model, a server under load.
   hold   a hold made with `swarmbox-power hold` that has not ended (<run>/power/holds/).
 With no blocker the box is quiet; after GRACE_S of quiet it is suspendable. A blocker ends the quiet; `resumed` starts it over, which
 also keeps a woken box up for at least GRACE_S.
@@ -64,6 +64,7 @@ MAX_HOLD_S = 7 * 86400
 TABS_TIMEOUT = 10.0
 CPU_SAMPLE_MIN_S = 5.0          # a previous CPU mark younger than this says too little: measure again
 CPU_SAMPLE_MAX_S = 900.0        # one older than this averages too much: measure again
+PTS_START_S = 5.0               # a terminal's reads this soon after it was made are its start, not a person
 BLOCKER_ORDER = ("agent", "human", "job", "hold")
 EXIT = {"usage": 2, "internal": 1}
 
@@ -193,14 +194,19 @@ def working_agents(env):
 
 
 def last_terminal_input(env):
-    """The newest read time of the box's terminals (/dev/pts/N): when someone last typed into one. None when there is none."""
+    """The newest read time of the box's terminals (/dev/pts/N): when someone last typed into one. None when there is none.
+
+    A terminal is read once as it starts (the shell's first look at it), so a read within PTS_START_S of the terminal's change time
+    (when it was made) is not input: without this rule every new box, and every new tab, would count as a person for HUMAN_IDLE_S."""
     best = None
     for p in glob.glob(os.path.join(env.get("SWARMBOX_POWER_PTS_DIR") or "/dev/pts", "[0-9]*")):
         try:
-            a = os.stat(p).st_atime
+            st = os.stat(p)
         except OSError:
             continue
-        best = a if best is None else max(best, a)
+        if st.st_atime <= st.st_ctime + PTS_START_S:
+            continue
+        best = st.st_atime if best is None else max(best, st.st_atime)
     return best
 
 
@@ -218,26 +224,26 @@ def last_traffic(env):
 
 
 def cpu_usec(env):
-    """The CPU time the box has used, in microseconds: its cgroup's, or the machine's when it has none. None when unreadable."""
-    try:
-        with open(env.get("SWARMBOX_POWER_CPU_STAT") or "/sys/fs/cgroup/cpu.stat", encoding="ascii") as f:
-            for line in f:
-                k, _, v = line.partition(" ")
-                if k == "usage_usec":
-                    return int(v)
-    except (OSError, ValueError):
-        pass
-    try:
-        with open(env.get("SWARMBOX_POWER_PROC_STAT") or "/proc/stat", encoding="ascii") as f:
-            parts = f.readline().split()
-        if parts and parts[0] == "cpu":
-            busy = [int(x) for x in parts[1:9]]
-            del busy[3:5]                    # idle, iowait
-            hz = os.sysconf("SC_CLK_TCK") if hasattr(os, "sysconf") else 100
-            return sum(busy) * 1_000_000 // hz
-    except (OSError, ValueError):
-        pass
-    return None
+    """The CPU time the box's processes have used, in microseconds; None when unreadable.
+
+    The sum, over the processes of the box's own PID namespace (/proc), of their time and of their children's that they collected
+    (utime, stime, cutime, cstime): a process that ended counts in the one that waited for it, the box's init at the latest. Not the
+    cgroup's cpu.stat: a box whose cgroup is not its own (cgroupfs without delegation, a box inside a box) would read its host's."""
+    proc = env.get("SWARMBOX_POWER_PROC_DIR") or "/proc"
+    total = 0
+    seen = False
+    for p in glob.glob(os.path.join(proc, "[0-9]*", "stat")):
+        try:
+            with open(p, encoding="ascii", errors="replace") as f:
+                fields = f.read().rpartition(")")[2].split()
+            total += sum(int(x) for x in fields[11:15])          # utime stime cutime cstime: fields 14-17 of proc(5)
+            seen = True
+        except (OSError, ValueError):
+            continue                                              # a process that ended while it was read
+    if not seen:
+        return None
+    hz = os.sysconf("SC_CLK_TCK") if hasattr(os, "sysconf") else 100
+    return total * 1_000_000 // hz
 
 
 def cpu_cores(env, now, sleep):

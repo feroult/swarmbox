@@ -31,8 +31,8 @@ front door wakes the VM, and is held until the box answers. That front door is t
 | Kind | When |
 |---|---|
 | `agent` | A tab's agent says `working`, as the box reads it (a `working` that says it only waits on its shells is idle). The tab must not be possibly stuck ([stuck-detector.md](stuck-detector.md)): a stuck agent that still computes counts as a `job`. A box whose tabs cannot be read counts as busy. |
-| `human` | Input on any terminal of the box less than 10 minutes ago (the read time of `/dev/pts/N`, the idle time `w` shows). This covers the Web Studio's terminals, `swarmbox` attach and the cockpit. Also: a Web Studio or app client in the foreground whose presence changed less than 30 minutes ago, or a preview visited less than 10 minutes ago. |
-| `job` | The box's processes used more than 0.25 cores on average since the previous answer: a build, tests, a model, a server under load. An idle dev server does not count. |
+| `human` | Input on any terminal of the box less than 10 minutes ago (the read time of `/dev/pts/N`, the idle time `w` shows; the read a terminal gets as it starts does not count). This covers the Web Studio's terminals, `swarmbox` attach and the cockpit. Also: a Web Studio or app client in the foreground whose presence changed less than 30 minutes ago, or a preview visited less than 10 minutes ago. |
+| `job` | The box's processes used more than 0.25 cores on average since the previous answer: a build, tests, a model, a server under load. An idle dev server does not count. It sums the processes of the box's own PID namespace, including the ended children they collected, and not the cgroup's `cpu.stat`: a box whose cgroup is not its own (cgroupfs without delegation, or a box inside a box) would read its host's. |
 | `hold` | `swarmbox power hold 2h [reason]` keeps the box awake for that long, at most 7 days. `holds` lists the holds and `release ID` ends one. |
 
 With no blocker the box is quiet. After 2 minutes of quiet it is `suspendable`. Any blocker ends the quiet.
