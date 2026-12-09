@@ -63,8 +63,10 @@ GitHub. There is no build step (root `site`, output `.`), and only commits that 
 - **Roll back**: pick an earlier deployment in the Pages dashboard (it stays until the next deployment of `site`), or push an
   older commit to `site`.
 - `www.swarmbox.dev` answers 301 to `swarmbox.dev` (a redirect rule of the zone).
-- Visits are counted by Cloudflare Web Analytics (no cookies, no banner), turned on for the Pages project: the beacon is
-  injected by Cloudflare at serve time, not written in `index.html`.
+- `swarmbox-ymw.pages.dev` (the project's production alias) answers 301 to `swarmbox.dev`, path and query kept: an account
+  Bulk Redirect (list `pages_dev_to_swarmbox_dev`). Branch previews (`<branch>.swarmbox-ymw.pages.dev`) are not redirected.
+- Visits are counted by Cloudflare Web Analytics (no cookies, no banner), turned on with automatic setup for the zone
+  `swarmbox.dev`: Cloudflare injects the beacon at serve time, so it is not written in `index.html`.
 - `_redirects`: `swarmbox.dev/install.sh` answers 302 to `releases/latest/download/install.sh`, so the short install command always
   gets the latest release's installer.
 
