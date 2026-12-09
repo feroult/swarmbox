@@ -25,8 +25,29 @@ export npm_config_devdir=$scratch/gyp XDG_DATA_HOME=$scratch/data XDG_STATE_HOME
 unset NPM_CONFIG_CACHE   # npm reads both spellings; only the lower-case one below may name the cache
 export npm_config_cache=$scratch/npm
 
-echo "opencode: installing $PACKAGE@$ADDON_VERSION" >&2
-npm install -g --prefix "$ADDON_PREFIX" "$PACKAGE@$ADDON_VERSION" >&2
+# The host's addon cache (PREFETCH=verified, docs/addons-design.md "The addon cache"): with ADDON_FETCH npm's cache is that folder's npm/,
+# the install goes to the throwaway prefix swarmbox-addon gives, and nothing else happens; with ADDON_CACHE a copy of its npm/ is the
+# scratch cache and npm installs the version it holds --offline (npm checks every package against the registry's integrity on read).
+spec="$PACKAGE@$ADDON_VERSION"
+offline=()
+if [ -n "${ADDON_FETCH:-}" ]; then
+    export npm_config_cache=$ADDON_FETCH/npm
+elif [ -n "${ADDON_CACHE:-}" ]; then
+    rm -rf "$npm_config_cache"
+    cp -R "$ADDON_CACHE/npm" "$npm_config_cache"
+    spec="$PACKAGE@$(cat "$ADDON_CACHE/version")"
+    offline=(--offline)
+fi
+
+echo "opencode: installing $spec${offline[*]:+ from the addon cache}" >&2
+npm install -g ${offline[@]+"${offline[@]}"} --prefix "$ADDON_PREFIX" "$spec" >&2
+
+if [ -n "${ADDON_FETCH:-}" ]; then
+    node -e 'console.log(require(process.argv[1]).version)' "$ADDON_PREFIX/lib/node_modules/$PACKAGE/package.json" > "$ADDON_FETCH/version"
+    rm -rf "$ADDON_FETCH/npm/_logs" "$ADDON_FETCH/npm/_update-notifier-last-checked"
+    echo "opencode: fetched $PACKAGE@$(cat "$ADDON_FETCH/version")" >&2
+    exit 0
+fi
 
 # The package ships one build per platform and hard-links the right one to bin/opencode.exe. Keep the build(s) that file is linked to and
 # remove the others. Never a fixed list of names: the count and the names move with the version and the architecture.

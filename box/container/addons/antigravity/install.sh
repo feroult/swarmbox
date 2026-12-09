@@ -7,6 +7,10 @@
 # $ADDON_PREFIX only holds SwarmBox's record of the install. The binary inside the tarball is named `antigravity`; it is installed as `agy`.
 # The program keeps its login and data in ~/.gemini/antigravity-cli and ~/.gemini/config (measured with 1.5.13): the folder Gemini CLI uses too.
 # Progress goes to stderr only: stdout belongs to the addon being run.
+#
+# The host's addon cache (PREFETCH=verified, docs/addons-design.md "The addon cache"): with ADDON_FETCH it downloads and verifies the
+# manifest and the release into that folder and installs nothing; with ADDON_CACHE it takes both from there instead of the vendor, and
+# checks the release against the SHA-512 of the manifest the same way.
 set -euo pipefail
 
 : "${ADDON_PREFIX:?ADDON_PREFIX is not set}"
@@ -40,11 +44,17 @@ scratch=$(mktemp -d "${TMPDIR:-/tmp}/antigravity-install.XXXXXX")
 tmpbin=""   # the copy beside ~/.local/bin/agy, removed here too if the rename never happens
 trap 'rm -rf "$scratch"; [ -z "$tmpbin" ] || rm -f "$tmpbin"' EXIT
 
-echo "antigravity: reading the release manifest ($platform)" >&2
-manifest=$(curl -fsSL --retry 3 --retry-delay 2 "$BASE/manifests/$platform.json") || {
-    echo "antigravity: could not download the release manifest from the vendor (curl exit $?)" >&2
-    exit 1
-}
+cache=${ADDON_CACHE:-}
+if [ -n "$cache" ]; then
+    echo "antigravity: reading the release manifest from the addon cache" >&2
+    manifest=$(cat "$cache/manifest.json")
+else
+    echo "antigravity: reading the release manifest ($platform)" >&2
+    manifest=$(curl -fsSL --retry 3 --retry-delay 2 "$BASE/manifests/$platform.json") || {
+        echo "antigravity: could not download the release manifest from the vendor (curl exit $?)" >&2
+        exit 1
+    }
+fi
 field() { printf '%s\n' "$manifest" | sed -n 's/.*"'"$1"'"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' | head -n 1; }
 version=$(field version)
 url=$(field url)
@@ -55,16 +65,29 @@ if [ -z "$url" ] || [ -z "$sha512" ]; then
 fi
 case "$url" in https://*) ;; *) echo "antigravity: the release url is not https: $url" >&2; exit 1 ;; esac
 
-echo "antigravity: downloading ${version:-the newest release}" >&2
-curl -fsSL --retry 3 --retry-delay 2 -o "$scratch/payload" "$url" || {
-    echo "antigravity: could not download the release from $url (curl exit $?)" >&2
-    exit 1
-}
+if [ -n "$cache" ]; then
+    cp "$cache/payload" "$scratch/payload"
+else
+    echo "antigravity: downloading ${version:-the newest release}" >&2
+    curl -fsSL --retry 3 --retry-delay 2 -o "$scratch/payload" "$url" || {
+        echo "antigravity: could not download the release from $url (curl exit $?)" >&2
+        exit 1
+    }
+fi
 actual=$(sha512sum "$scratch/payload" | cut -d' ' -f1)
 # a hex digest is the same in either case
 if [ "${actual,,}" != "${sha512,,}" ]; then
     echo "antigravity: the download does not match the SHA-512 of the manifest: nothing installed" >&2
     exit 1
+fi
+
+if [ -n "${ADDON_FETCH:-}" ]; then
+    [ -n "$version" ] || { echo "antigravity: the release manifest names no version" >&2; exit 1; }
+    printf '%s\n' "$manifest" > "$ADDON_FETCH/manifest.json"
+    cp "$scratch/payload" "$ADDON_FETCH/payload"
+    printf '%s\n' "$version" > "$ADDON_FETCH/version"
+    echo "antigravity: fetched $version" >&2
+    exit 0
 fi
 
 case "$url" in

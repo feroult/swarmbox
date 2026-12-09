@@ -60,6 +60,7 @@ The host only runs these files at the right moments (install, start of the box, 
 | `PORTS` | publishes the ports when the box is created (no shipped addon uses it) |
 | `SHA256_amd64`, `SHA256_arm64` | passes `ADDON_SHA256` to `install.sh`, which checks the download |
 | `KEEP` | folders of a pinned managed install that hold data, not program (`models`): an update moves them into the new version |
+| `PREFETCH` (`verified` or `unverified`) | the installer can fill and read the host's addon cache (below); `verified`: it checks what it takes from the cache against a checksum its vendor publishes, `unverified`: it has none |
 
 Rules: `VERSION` is `latest` (the newest release when the addon is installed) or a pinned version. `UPDATE=managed` (the default) means SwarmBox installs it again; `UPDATE=self` means the program updates itself with `UPDATE_CMD` and needs `VERSION=latest` (`claude update`).
 
@@ -94,6 +95,70 @@ page that lists every addon: the command `swarmbox addon list` does.
   auto-approve off). `yolo` runs the default agent: `AGENT` when it names an agent, else the first agent of `WITH`, else the first installed agent
   (the box resolves it; with none, `yolo` says there is no default agent).
 - Services, MCP servers an addon offers: the addon starts or installs them in `prepare.sh`.
+
+### The addon cache: prefetch on the host, install without downloading
+
+A box downloads its addons when it installs them (step 12 for `WITH`, or the first call): about 1.1 GiB for the four agents (measured
+2026-12-09: `opencode` 554 MiB, `claude` 284, `codex` 174, `antigravity` 106). Whoever makes many boxes on one host, or a VM image that boots
+into a new box, can fetch that once, with no box and no workspace:
+
+```
+swarmbox addon prefetch --with              # the addons of WITH (or names: swarmbox addon prefetch claude codex)
+```
+
+**Where.** `host:$XDG_CACHE_HOME/swarmbox/addons/` (default `~/.cache/swarmbox/addons/`), one folder per addon, shared by every box of the
+user. The command runs `swarmbox-addon prefetch` in a throwaway container of `IMAGE` (`--image REF` for another), with that folder mounted
+read-write and the box's user mapping (`keep-id`), so the files are the user's. When the folder exists and belongs to the user, a box created
+afterwards gets it read-only at `box:/run/swarmbox-addon-cache` (`create-flags`); without it nothing changes. The mount is not in the
+fingerprint: a box created before the prefetch does not see the cache until `swarmbox reset`.
+
+**What.** `<name>/files/` is what the installer wrote in fetch mode, `<name>/SHA256SUMS` the checksum of each of those files, `<name>/meta` (`KEY=VALUE`,
+read, never sourced) the addon, the version fetched (`files/version`), the version asked (`latest` or the pin), the architecture, the libc,
+the time, the SwarmBox version that fetched it, the `PREFETCH` value and the manifest's `SHA256_<arch>`. Nothing in it belongs to one box:
+the installer runs with a scratch `HOME` and a scratch `ADDON_PREFIX`, both thrown away, so no key, login, setting or workspace file can
+reach it. An entry is written beside the old one and renamed into place when complete; a failed prefetch keeps the old one. Only the image's
+manifests are prefetched; an addon without `PREFETCH` (`sysop`, `voice`, `local-models`) has nothing to prefetch.
+
+**The installer's side.** Two variables, beside `ADDON_PREFIX`, `ADDON_VERSION` and `ADDON_ARCH`:
+
+| Variable | The installer |
+|---|---|
+| `ADDON_FETCH=DIR` (prefetch) | downloads and verifies what an install needs into `DIR`, writes `DIR/version` (the version it resolved, for `latest` too), installs nothing |
+| `ADDON_CACHE=DIR` (install, read-only) | takes those files from `DIR` instead of the network, checks them as it checks a download, then installs as always |
+
+`claude` keeps the program and the vendor's manifest; at install it checks the program against the manifest's SHA-256 and runs
+`<program> install <cached version>`, the last step of the vendor's installer (the cached version as the target, also for `latest`: the
+program then copies itself and asks the vendor a few KiB; any other target downloads that version). `antigravity` keeps the manifest and
+the release and checks the SHA-512 again. `codex` and `opencode` keep an npm cache (`npm/`): the install copies it into its scratch cache,
+so the box's own cache stays as it was and the read-only one is never written, and runs `npm install --offline` of the version fetched; npm
+checks every package against the registry's integrity. Each installer still writes only below `ADDON_PREFIX` (and its own paths of an
+`UPDATE=self` addon).
+
+**When the cache is used.** `swarmbox-addon install` (and so step 12 and the first call) takes an entry only when all of these hold, and
+otherwise says why in one line and downloads as before:
+
+- the addon's manifest is the image's (a user-level manifest with the same name never reads the cache) and says `PREFETCH`;
+- the entry is complete (`meta`, `SHA256SUMS`, `files/version`) and was fetched for this addon, architecture and libc;
+- a pinned version: the entry holds that version, fetched with the same `SHA256_<arch>`; age does not matter;
+- `latest`: the entry is no older than `addons.cache_max_age` days (default 30, `0` never uses it). The cache speeds up an install, it pins
+  nothing (D21): an older entry is downloaded again, `install --force` (Update in the Web Studio) never takes it and gets the newest
+  release, and `claude` and `agy` update themselves afterwards as they always do;
+- `PREFETCH=unverified` (no checksum from the vendor): the entry was fetched by this SwarmBox version;
+- every file matches `SHA256SUMS` (a partial or corrupt entry is not used).
+
+Then the installer checks the vendor's checksum again. When the install from the cache fails all the same, `swarmbox-addon` runs the
+installer once more without it: a cache never fails an install that a download would not.
+
+**Trust.** The cache belongs to the box's user, as the workspace does; the box only reads it. The checksums of `SHA256SUMS`, and the vendor's
+checksum kept in the entry, catch a partial or damaged file, not a hostile one: whoever can write the cache can write both. That is the same
+trust as the user's own files, and why the folder must belong to that user. An addon whose vendor publishes no checksum has nothing to check
+beyond `SHA256SUMS`, so it is used only when the same SwarmBox version fetched it (its installer and manifest are then the ones that run);
+the cost is a new download after every `swarmbox update`. No shipped addon is `unverified`.
+
+**For image builders: prefetch, then image the disk.** On the builder VM, as the box's user, after the image is pulled:
+`swarmbox addon prefetch --with` (or the names), then stop and image the disk. Each VM made from it creates its box with the cache, and step 12
+installs those addons with no download for the ones fetched (a few KiB for Claude Code). An image older than `addons.cache_max_age` days still
+works: its `latest` addons are downloaded as before.
 
 ### Agent addons: `agent/`
 

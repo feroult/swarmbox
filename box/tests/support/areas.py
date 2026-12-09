@@ -114,6 +114,7 @@ AREAS = {
         "test_voice_web.py",
     ),
     "host": (
+        "test_host_addon_prefetch.py",
         "test_host_config.py",
         "test_host_connector.py",
         "test_host_create_flags.py",
@@ -160,12 +161,14 @@ AREAS = {
     "addons": (
         "test_addon_agent_shell.py",
         "test_addon_antigravity.py",
+        "test_addon_cache.py",
         "test_addon_claude.py",
         "test_addon_doctor.py",
         "test_addon_install.py",
         "test_addon_link.py",
         "test_addon_manifest.py",
         "test_addon_new.py",
+        "test_addon_npm_cache.py",
         "test_addon_opencode.py",
         "test_addon_prepare.py",
         "test_addon_shim.py",

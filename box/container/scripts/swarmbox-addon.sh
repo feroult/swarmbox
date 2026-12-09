@@ -14,6 +14,8 @@
 #   sync [NAME]                            bring every installed pinned addon (or NAME) to the version the image names, keeping its KEEP folders
 #   doctor [--fix]                         ok / needs reinstall / update pending / missing for every addon; --fix repairs the ones that need it
 #   prepare                                prepare every installed or WITH-declared addon: an agent's agent/mcp.sh and agent/settings.json, then prepare.sh
+#   prefetch --to DIR NAME...              fill the host's addon cache DIR with what the installs of NAME... download (image manifests only; the
+#                                          host's `swarmbox addon prefetch` runs it in a throwaway container of the image, no box needed)
 #   --help, -h, help                       the command list on stdout, exit 0 (COMMAND --help: the lines of COMMAND)
 #   anything else                          usage, exit 64 (the host's `swarmbox addon` shares this code)
 #
@@ -28,7 +30,8 @@
 # SWARMBOX_TEST_IMAGE_SHIMS replaces /usr/local/lib/swarmbox/shims (its index is the sibling `index`) and
 # SWARMBOX_TEST_USER_SHIMS replaces $SB_SHIMS_DIR (index: sibling `index`); SWARMBOX_TEST_LOCK replaces the lock
 # file /tmp/swarmbox/addons.lock and SWARMBOX_TEST_ARCH forces ADDON_ARCH (amd64 or arm64) instead of reading `uname -m`; SWARMBOX_TEST_NODE_MAJOR (may be empty) and SWARMBOX_TEST_LIBC (glibc or musl) replace the Node major and the libc that
-# the fingerprint reads from the running image; SWARMBOX_TEST_NODE_BIN replaces the image's /usr/local/bin/node; SWARMBOX_TEST_IMAGE_STATE replaces /opt/swarmbox/addons. The addons
+# the fingerprint reads from the running image; SWARMBOX_TEST_NODE_BIN replaces the image's /usr/local/bin/node; SWARMBOX_TEST_IMAGE_STATE replaces /opt/swarmbox/addons;
+# SWARMBOX_TEST_ADDON_CACHE replaces /run/swarmbox-addon-cache (the host's addon cache, read-only) and SWARMBOX_TEST_NOW the clock of its age check. The addons
 # folder itself follows dirs.sh (HOME and the XDG variables), so tests move it by moving HOME.
 
 HOST_DIR=${SWARMBOX_TEST_HOST_DIR:-/usr/local/share/swarmbox/host}
@@ -37,6 +40,8 @@ IMAGE_SHIMS=${SWARMBOX_TEST_IMAGE_SHIMS:-/usr/local/lib/swarmbox/shims}
 # The image-level INSTALLS: what `install NAME --image` writes at build (WITH_ADDONS). Not the manifests (IMAGE_ADDONS).
 IMAGE_STATE=${SWARMBOX_TEST_IMAGE_STATE:-/opt/swarmbox/addons}
 IMAGE_MODE=0
+# The host's addon cache (`swarmbox addon prefetch`), mounted read-only by the host only when it has one (docs/addons-design.md, "The addon cache")
+ADDON_CACHE_ROOT=${SWARMBOX_TEST_ADDON_CACHE:-/run/swarmbox-addon-cache}
 SB_LIB=${SWARMBOX_TEST_LIB:-/usr/local/lib/swarmbox}
 # dir_of PATH: sets DIR_V to what `dirname PATH` prints, without a process
 dir_of() {
@@ -52,7 +57,7 @@ dir_of() {
 dir_of "$0"
 SELF_DIR=$DIR_V
 SCHEMA_KNOWN=1
-KNOWN_KEYS=(SCHEMA NAME DESCRIPTION VERSION COMMANDS UPDATE UPDATE_CMD PORTS SHA256_amd64 SHA256_arm64 KEEP)
+KNOWN_KEYS=(SCHEMA NAME DESCRIPTION VERSION COMMANDS UPDATE UPDATE_CMD PORTS SHA256_amd64 SHA256_arm64 KEEP PREFETCH)
 
 # user_addons_dir: the user level, <workspace>/.config/swarmbox/addons (from dirs.sh), or the test override.
 user_addons_dir() {
@@ -303,6 +308,11 @@ check_manifest() {
         && grep -v '^[[:space:]]*#' "$dir/install.sh" | grep -q 'ADDON_SHA256'; then
         err "install.sh verifies ADDON_SHA256 but the manifest declares no SHA256_amd64 and SHA256_arm64 (record them for the pinned VERSION)"
     fi
+    # PREFETCH: the installer can fetch into ADDON_FETCH and install from ADDON_CACHE (the host's addon cache); verified or unverified
+    case "${M[PREFETCH]:-}" in
+        ""|verified|unverified) ;;
+        *) err "PREFETCH must be verified or unverified, found '${M[PREFETCH]}'" ;;
+    esac
     check_agent_dir "$dir"
     if [ ! -f "$dir/install.sh" ]; then
         err "install.sh is missing"
@@ -529,13 +539,16 @@ arch_of() {
     esac
 }
 
-# find_manifest NAME: sets MDIR to the manifest folder (user level first) and loads M; returns 1 and sets FIND_ERR on failure.
+# find_manifest NAME [LEVELS]: sets MDIR to the manifest folder (user level first, or only the LEVELS given: "image") and MLEVEL to its
+# level, and loads M; returns 1 and sets FIND_ERR on failure.
 MDIR=
 FIND_ERR=
+MLEVEL=
 find_manifest() {
     local name=$1 udir lvl dir schema c
     MDIR=
-    for lvl in user image; do
+    MLEVEL=
+    for lvl in ${2:-user image}; do
         if [ "$lvl" = user ]; then
             udir=$(user_addons_dir) || continue
             dir=$udir/$name
@@ -571,6 +584,7 @@ find_manifest() {
             return 1
         fi
         MDIR=$dir
+        MLEVEL=$lvl
         return 0
     done
     FIND_ERR="no addon named '$name' (swarmbox-addon list shows the addons)"
@@ -676,7 +690,9 @@ write_fingerprint() {
 }
 
 # run_installer NAME PREFIX VERSION ARCH: runs install.sh in HOME with the contract variables, its stdout sent to stderr, stdin
-# closed, the lock descriptor closed, a private TMPDIR. Returns the installer's status.
+# closed, the lock descriptor closed, a private TMPDIR. With a usable entry in the host's addon cache (cache_for) it runs with
+# ADDON_CACHE, and when that run fails it runs once more without it: a cache never fails an install that a download would not.
+# Returns the installer's status.
 run_installer() {
     rp_forget
     local name=$1 prefix=$2 version=$3 arch=$4 sha="" t="$WORK/tmp" ihome=""
@@ -686,13 +702,187 @@ run_installer() {
         ihome=$(home_at "$IMAGE_STATE" "$name")
         mkdir -p "$ihome" || return 1
     fi
+    CACHE_V=
+    [ "$IMAGE_MODE" -eq 1 ] || cache_for "$name" "$version" "$arch"
+    if [ -n "$CACHE_V" ]; then
+        echo "swarmbox-addon: $name ${CACHE_META[version]} is in the host's addon cache: installing it from there" >&2
+        installer_once "$prefix" "$version" "$arch" "$sha" "$t" "$ihome" "$CACHE_V" && return 0
+        echo "swarmbox-addon: the install of $name from the addon cache failed: downloading it instead" >&2
+    fi
+    installer_once "$prefix" "$version" "$arch" "$sha" "$t" "$ihome" ""
+}
+# installer_once PREFIX VERSION ARCH SHA TMPDIR IHOME CACHE [FETCH]: one run of MDIR/install.sh (IHOME empty: in HOME; CACHE empty: no
+# ADDON_CACHE; FETCH: fetch mode, ADDON_FETCH).
+installer_once() {
     (
-        cd "${ihome:-$HOME}" || exit 1
-        unset ADDON_SHA256
-        [ -z "$sha" ] || export ADDON_SHA256=$sha
-        export ADDON_PREFIX=$prefix ADDON_VERSION=$version ADDON_ARCH=$arch TMPDIR=$t
-        exec env ${ihome:+"HOME=$ihome"} "$MDIR/install.sh"
+        cd "${6:-$HOME}" || exit 1
+        unset ADDON_SHA256 ADDON_CACHE ADDON_FETCH
+        [ -z "$4" ] || export ADDON_SHA256=$4
+        [ -z "$7" ] || export ADDON_CACHE=$7
+        [ -z "${8:-}" ] || export ADDON_FETCH=$8
+        export ADDON_PREFIX=$1 ADDON_VERSION=$2 ADDON_ARCH=$3 TMPDIR=$5
+        exec env ${6:+"HOME=$6"} "$MDIR/install.sh"
     ) </dev/null >&2 9>&-
+}
+
+# ---- the host's addon cache (docs/addons-design.md, "The addon cache") ----------------------------------------------------------
+# <cache>/<name>/ holds `meta` (KEY=VALUE lines, read, never sourced), `SHA256SUMS` (of every file below files/) and `files/`, what
+# the installer wrote in fetch mode (ADDON_FETCH), files/version being the version it resolved. Only an addon whose image manifest
+# says PREFETCH takes part. Nothing in it is per box: prefetch runs in a throwaway container, with a scratch HOME and prefix.
+
+# read_cache_meta FILE: fills CACHE_META from FILE; 1 when it cannot be read.
+declare -A CACHE_META
+read_cache_meta() {
+    local line k
+    CACHE_META=()
+    [ -f "$1" ] && [ -r "$1" ] || return 1
+    while IFS= read -r line || [ -n "$line" ]; do
+        k=${line%%=*}
+        [ "$k" != "$line" ] || continue
+        [[ "$k" =~ ^[a-z0-9_]+$ ]] || continue
+        CACHE_META[$k]=${line#*=}
+    done <"$1"
+}
+
+# image_version: the SwarmBox version of this image (VERSION of the support folder) into IMG_VERSION_V, empty when unknown.
+image_version() {
+    IMG_VERSION_V=
+    [ ! -r "$HOST_DIR/VERSION" ] || IFS= read -r IMG_VERSION_V <"$HOST_DIR/VERSION" || true
+}
+
+# cache_for NAME VERSION ARCH: sets CACHE_V to the files/ folder of NAME's cache entry when it may serve this install, else empty.
+# Silent when the entry does not exist (nothing changes for a box without a cache); one line saying why an entry is not used.
+# The checks: the image's manifest (never a user-level one) says PREFETCH; the entry is complete (meta, files/version, SHA256SUMS)
+# and was fetched for this addon, architecture and libc; a pinned VERSION must be the one fetched, with the same SHA256_<arch>; a
+# latest one must be no older than SWARMBOX_ADDONS_CACHE_MAX_AGE days (default 30; 0: never used); an addon whose vendor publishes no
+# checksum (PREFETCH=unverified) must have been fetched by this SwarmBox version; every file must match SHA256SUMS. The installer
+# then checks the vendor's own checksum again. A forced install of a latest addon (install --force, Update in the Studio) asks for the
+# newest release, so it never takes the cache.
+CACHE_V=
+INSTALL_FORCE=0
+cache_for() {
+    local name=$1 version=$2 arch=$3 e=$ADDON_CACHE_ROOT/$1 why="" now age max
+    CACHE_V=
+    [ "$MLEVEL" = image ] || return 0
+    [ -n "${M[PREFETCH]:-}" ] || return 0
+    [ -e "$e" ] || return 0
+    if ! read_cache_meta "$e/meta"; then
+        why="it has no meta file (a prefetch that did not finish)"
+    elif [ ! -f "$e/SHA256SUMS" ] || [ ! -f "$e/files/version" ]; then
+        why="it is incomplete"
+    elif [ "${CACHE_META[addon]:-}" != "$name" ] || [ "${CACHE_META[arch]:-}" != "$arch" ]; then
+        why="it was fetched for ${CACHE_META[addon]:-another addon} on ${CACHE_META[arch]:-another architecture}"
+    else
+        libc_of
+        if [ "${CACHE_META[libc]:-}" != "$LIBC_V" ]; then
+            why="it was fetched for ${CACHE_META[libc]:-another libc}, not $LIBC_V"
+        elif [ "$version" != latest ]; then
+            if [ "${CACHE_META[version]:-}" != "$version" ]; then
+                why="it holds ${CACHE_META[version]:-another version}, not $version"
+            elif [ "${CACHE_META[sha256]:-}" != "${M[SHA256_$arch]:-}" ]; then
+                why="its checksum is not the one the manifest records for $version"
+            fi
+        elif [ "$INSTALL_FORCE" -eq 1 ]; then
+            why="a forced install of a latest addon gets the newest release"
+        else
+            max=${SWARMBOX_ADDONS_CACHE_MAX_AGE:-30}
+            [[ "$max" =~ ^[0-9]+$ ]] || max=30
+            now=${SWARMBOX_TEST_NOW:-$(date +%s)}
+            if [[ ! "${CACHE_META[fetched]:-}" =~ ^[0-9]+$ ]]; then
+                why="it has no fetch time"
+            else
+                age=$((now - CACHE_META[fetched]))
+                [ "$age" -le $((max * 86400)) ] || why="it is $((age / 86400)) days old (the limit is $max, addons.cache_max_age)"
+            fi
+        fi
+        if [ -z "$why" ] && [ "${M[PREFETCH]}" != verified ]; then
+            image_version
+            [ "${CACHE_META[swarmbox]:-}" = "$IMG_VERSION_V" ] \
+                || why="its vendor publishes no checksum, and SwarmBox ${CACHE_META[swarmbox]:-unknown} fetched it, not ${IMG_VERSION_V:-this one}"
+        fi
+        if [ -z "$why" ] && ! (cd "$e/files" && sha256sum --quiet --strict -c ../SHA256SUMS) >/dev/null 2>&1; then
+            why="its files do not match its checksums (corrupt or partial)"
+        fi
+    fi
+    if [ -n "$why" ]; then
+        echo "swarmbox-addon: the addon cache of $name is not used: $why" >&2
+        return 0
+    fi
+    CACHE_V=$e/files
+}
+
+# prefetch_one NAME ROOT: runs NAME's installer in fetch mode into a new entry beside ROOT/NAME and renames it into place when it is
+# complete. The installer gets a scratch HOME and ADDON_PREFIX, both thrown away. Returns 1 when it failed (the old entry stays).
+prefetch_one() {
+    local name=$1 root=$2 arch new scratch v status=0 size
+    if ! find_manifest "$name" image; then
+        echo "swarmbox-addon: $FIND_ERR" >&2
+        return 1
+    fi
+    if [ -z "${M[PREFETCH]:-}" ]; then
+        echo "swarmbox-addon: $name: nothing to prefetch (its installer takes nothing from a cache)" >&2
+        return 0
+    fi
+    arch_of || { echo "swarmbox-addon: this machine's architecture is not supported: only amd64 and arm64" >&2; return 1; }
+    arch=$ARCH_V
+    libc_of
+    image_version
+    new=$root/.$name.new.$$
+    scratch=$WORK/prefetch-$name
+    rm -rf "$new" "$scratch"
+    mkdir -p "$new/files" "$scratch/home" "$scratch/prefix" "$scratch/tmp" || return 1
+    echo "swarmbox-addon: prefetching $name (${M[VERSION]})" >&2
+    installer_once "$scratch/prefix" "${M[VERSION]}" "$arch" "${M[SHA256_$arch]:-}" "$scratch/tmp" "$scratch/home" "" "$new/files" \
+        || status=$?
+    v=
+    [ ! -f "$new/files/version" ] || IFS= read -r v <"$new/files/version" || true
+    if [ "$status" -eq 0 ] && ! version_ok "$v"; then
+        echo "swarmbox-addon: the installer of $name fetched but wrote no valid files/version" >&2
+        status=1
+    fi
+    if [ "$status" -eq 0 ]; then
+        (cd "$new/files" && find . -type f -print0 | LC_ALL=C sort -z | xargs -0 -r sha256sum) >"$new/SHA256SUMS" || status=1
+    fi
+    if [ "$status" -ne 0 ]; then
+        rm -rf "$new" "$scratch"
+        echo "swarmbox-addon: the prefetch of $name failed: the cache keeps what it had" >&2
+        return 1
+    fi
+    printf 'addon=%s\nversion=%s\nrequested=%s\narch=%s\nlibc=%s\nfetched=%s\nswarmbox=%s\nprefetch=%s\nsha256=%s\n' \
+        "$name" "$v" "${M[VERSION]}" "$arch" "$LIBC_V" "${SWARMBOX_TEST_NOW:-$(date +%s)}" "$IMG_VERSION_V" "${M[PREFETCH]}" \
+        "${M[SHA256_$arch]:-}" >"$new/meta"
+    rm -rf "$scratch" "$root/.$name.old.$$"
+    if [ -e "$root/$name" ]; then
+        mv -T "$root/$name" "$root/.$name.old.$$" || { rm -rf "$new"; return 1; }
+    fi
+    mv -T "$new" "$root/$name" || { rm -rf "$new"; return 1; }
+    rm -rf "$root/.$name.old.$$"
+    size=$(du -sm "$root/$name" 2>/dev/null | cut -f1)
+    echo "swarmbox-addon: $name $v is in the addon cache (${size:-?} MiB)" >&2
+}
+
+# prefetch --to DIR NAME...: every NAME in turn; exit 1 when one failed (the others are still fetched).
+cmd_prefetch() {
+    local root="" name failed=0
+    local -a names=()
+    while [ $# -gt 0 ]; do
+        case "$1" in
+            --to) [ $# -ge 2 ] || usage "prefetch: --to needs a folder"; root=$2; shift 2 ;;
+            --with) usage "prefetch: --with is read on the host (swarmbox addon prefetch --with), which names the addons here" ;;
+            -*) usage "prefetch: unknown option '$1'" ;;
+            *) check_addon_name "$1"; names+=("$1"); shift ;;
+        esac
+    done
+    [ -n "$root" ] || usage "prefetch: --to DIR is required (on the host: swarmbox addon prefetch)"
+    [ "${#names[@]}" -gt 0 ] || usage "prefetch: name at least one addon"
+    if [ ! -d "$root" ] || [ ! -w "$root" ]; then
+        echo "swarmbox-addon: the cache folder $root is not a writable folder" >&2
+        exit 1
+    fi
+    for name in "${names[@]}"; do   # find_manifest makes WORK, the scratch of prefetch_one
+        prefetch_one "$name" "$root" || failed=1
+    done
+    exit "$failed"
 }
 
 # install_locked NAME VERSION FORCE ANNOUNCE: the install itself; the caller holds the lock. Returns 0 on success (also when it was
@@ -701,6 +891,7 @@ install_locked() {
     rp_forget
     local name=$1 version=$2 force=$3 announce=$4 arch update ndir c final tmp status first_new="" probe
     update=${M[UPDATE]:-managed}
+    INSTALL_FORCE=$force
     if ! arch_of; then
         echo "swarmbox-addon: this machine's architecture (${SWARMBOX_TEST_ARCH:-$(uname -m)}) is not supported: only amd64 and arm64" >&2
         return 1
@@ -1756,6 +1947,7 @@ usage: swarmbox addon <command>       (inside the box: swarmbox-addon <command>)
   doctor [--fix]                check the installs
   new NAME [--repo | --dir DIR] start an addon of your own
   validate [DIR]                check addon manifests
+  prefetch [--with] [NAME...]   on the host: fill its addon cache, so that new boxes install from it (no box needed)
 USAGE
 }
 
@@ -1824,6 +2016,7 @@ case "$cmd" in
     doctor) cmd_doctor "$@" ;;
     prepare) cmd_prepare "$@"; exit $? ;;
     sync) cmd_sync "$@"; exit $? ;;
+    prefetch) cmd_prefetch "$@" ;;
     -h|--help|help) help_text ;;
     *) usage "unknown command '$cmd'" ;;
 esac

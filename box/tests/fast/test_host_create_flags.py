@@ -212,6 +212,35 @@ class AlwaysAppliedTest(Base):
         self.assertIn(("--security-opt", "label=disable"), pairs_of(darwin))
         self.assertNotIn(("--security-opt", "label=disable"), pairs_of(linux))
 
+# ============================================================================ the host's addon cache (swarmbox addon prefetch)
+
+class AddonCacheTest(Base):
+    """The cache is mounted read-only only when the host has one of its own; it changes neither the fingerprint nor anything else."""
+    def setUp(self):
+        super().setUp()
+        os.makedirs(self.ws, exist_ok=True)
+        self.cache = os.path.join(self.home, ".cache", "swarmbox", "addons")
+
+    def test_without_a_cache_folder_nothing_is_mounted(self):
+        self.assertNotIn("/run/swarmbox-addon-cache", "\n".join(self.flags()))
+
+    def test_a_cache_folder_is_mounted_read_only_and_the_fingerprint_stays(self):
+        before = self.fp()
+        os.makedirs(self.cache)
+        self.assertIn(("-v", self.cache + ":/run/swarmbox-addon-cache:ro"), pairs_of(self.flags()))
+        self.assertEqual(self.fp(), before)
+
+    def test_xdg_cache_home_moves_it(self):
+        other = os.path.join(self.tmp, "xdg-cache")
+        os.makedirs(os.path.join(other, "swarmbox", "addons"))
+        self.assertIn(("-v", other + "/swarmbox/addons:/run/swarmbox-addon-cache:ro"),
+                      pairs_of(self.flags(env={"XDG_CACHE_HOME": other})))
+
+    def test_a_max_age_reaches_the_box_only_when_it_is_not_the_default(self):
+        self.assertNotIn("SWARMBOX_ADDONS_CACHE_MAX_AGE=30", values(self.flags(cfg="addons.cache_max_age=30\n"), "-e"))
+        self.assertIn("SWARMBOX_ADDONS_CACHE_MAX_AGE=7", values(self.flags(cfg="addons.cache_max_age=7\n"), "-e"))
+
+
 # ============================================================================ the host's GPU (docs/gpu.md)
 
 class GpuTest(Base):

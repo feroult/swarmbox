@@ -81,6 +81,7 @@ host:~/.config/swarmbox/config                 # host configuration (second box:
 host:~/.local/bin/swarmbox                     # the script ($SWARMBOX_BIN_DIR to change the folder); mode 755
 host:~/.local/share/swarmbox/host/             # the support files, extracted from the image
 host:~/.local/state/swarmbox/                  # lock folders, `notices`, and <name>.sock-dir when the workspace path is long
+host:~/.cache/swarmbox/addons/                 # optional: the addon cache of `swarmbox addon prefetch`, read-only in every box (section 8)
 box:/tmp/swarmbox/                             # tmpfs, empty at every start: ready marker, locks, herdr-active-tab, herdr-exit.<id>
 volume <name>-containers                       # nested Podman storage, mounted at <workspace>/.local/share/containers
 volume <name>-nix                              # the stack store: Nix and every project's environment, mounted at /nix (stacks-design.md)
@@ -127,6 +128,7 @@ terminals; `TERM` and `COLORTERM` are passed). A command of the box that has a r
 | `env add\|rm NAME`, `env list` | variables of yours to pass into the box (section 10) |
 | `pubkey` | the box's git SSH public key |
 | `addon list\|install\|update\|sync\|use\|remove\|doctor\|new\|validate` | addons inside the box (section 8) |
+| `addon prefetch [--with] [NAME...]` | on the host, no box needed: fetch addons into the host's addon cache, so that new boxes install them without downloading (section 8) |
 | `bus pub\|sub\|topics\|watch\|ping\|restart` | the message bus of the box (section 6); `swarmbox-bus --help` in the box |
 | `tabs list\|active\|screen\|send\|open\|rename\|focus\|close` | the tabs (herdr-core terminals) of the box, a capability of the host (section 6); `swarmbox-tabs --help` in the box |
 | `mobile devices\|revoke` | the phones paired with the box for the mobile app: the paired devices, unpairing one (`swarmbox-mobile`; a phone pairs from the app without a code, and the API `/m/v1` is off with `mobile.enabled=0`) |
@@ -355,6 +357,14 @@ image names, moves its `KEEP` folders over, deletes the old version and then sta
 installer (npm under a prefix cannot update itself, measured), then it updates itself; `update` runs `claude update`. This costs reproducibility and runs new vendor code in the box.
 `WITH_ADDONS` is a build argument of the Dockerfile that bakes addons into the image with the same installer.
 
+**The addon cache.** `swarmbox addon prefetch [--with] [NAME...]` runs on the host, with no box and no workspace: in a throwaway container of `IMAGE` it runs each
+addon's installer in fetch mode (`ADDON_FETCH`) and keeps what it downloaded, with checksums and the version it resolved, in `host:~/.cache/swarmbox/addons/`
+(`$XDG_CACHE_HOME`). A box created while that folder exists, and belongs to the user, gets it read-only at `box:/run/swarmbox-addon-cache`, and
+`swarmbox-addon install` (step 12, the first call) takes an addon from it (`ADDON_CACHE`) when the entry matches: the image's manifest says `PREFETCH`, same
+architecture and libc, a pinned version with the same version and checksum, a `latest` one no older than `addons.cache_max_age` days and not a forced install,
+every file matching its checksum; anything else, or an install from it that fails, downloads as before. It holds nothing of a box (no key, login or workspace
+file). It accelerates, it pins nothing (D2, D21). For a VM image: prefetch, then image the disk. Details and the trust it takes: [addons-design.md](addons-design.md), "The addon cache".
+
 **Agents.** An addon is a coding agent if and only if it has `agent/agent.conf` ([agents-design.md](agents-design.md)): its id, command and
 other names (the `app` it reports with OSC 7501, its addon name), label and colour, how it starts (`YOLO_ARGS`, `YOLO_ENV`, `MCP_ARGS`, `PASSTHROUGH`
 subcommands, `PRINT_FLAGS`), how it resumes (`RESUME_ARGS`, `RESUME_FAST_FAIL_S`), its input rules (`RESERVED_PREFIXES`, the `ANSWER_*` keys of
@@ -434,8 +444,9 @@ Precedence: environment `SWARMBOX_<KEY>`, then the file, then the default. The f
 | `models.context` | `auto` | its context window: `auto` (the model's default) or 2048 to 131072 tokens; `SWARMBOX_MODELS_CONTEXT` |
 | `models.idle` | `600` | seconds with no request before the model is unloaded from memory, 0 (never) to 86400; `SWARMBOX_MODELS_IDLE` |
 | `models.vision` | `on` | `on`: a model that can read images loads with its vision projector and OpenCode sends it images; `off`; `SWARMBOX_MODELS_VISION` |
+| `addons.cache_max_age` | `30` | days a `latest` addon of the host's addon cache stays usable, 0 (never) to 3650; older ones are downloaded again (section 8); `SWARMBOX_ADDONS_CACHE_MAX_AGE` |
 
-The `voice.*`, `sysop.*` and `models.*` keys are lower case with dots (`sysop.max_steps` keeps its underscore); the environment variable of a key is `SWARMBOX_` plus the key in upper case with `.` turned into `_`. They are creation settings like the others (applied by `swarmbox reset`), but
+The `voice.*`, `sysop.*`, `models.*` and `addons.*` keys are lower case with dots (`sysop.max_steps` keeps its underscore); the environment variable of a key is `SWARMBOX_` plus the key in upper case with `.` turned into `_`. They are creation settings like the others (applied by `swarmbox reset`), but
 they are passed to the box, and enter the fingerprint, only when they differ from the default.
 
 Also environment only: `SWARMBOX_WEB_DOMAIN`, `SWARMBOX_WEB_HOSTNAME` (public address printed by `url`), `SWARMBOX_CLOUDFLARED_IMAGE`; in the box `SWARMBOX_STARSHIP=0` (plain prompt),
@@ -446,7 +457,7 @@ a removed key, and exits 0 when the key is not in the file. `config path` prints
 the folder of `SWARMBOX_NAME`), even before the first `config set` writes it.
 
 Always applied, not configurable: `--userns=keep-id:uid=1000,gid=1000`, `--pids-limit=16384`, `--tmpfs /tmp/swarmbox:mode=1777` (the mode is explicit: Podman remounts it root-owned 1755 on a restart otherwise), the nested-Podman options (section 11), the web port mapping
-`127.0.0.1:<WEB_PORT>:7681`, `-e TERM -e COLORTERM` on every entry, on Linux and WSL the warden's folder `<state>/warden/<name>` read-only at `/run/swarmbox-host` ([warden-design.md](warden-design.md) 4.1), and `-e SWARMBOX_NAME`, `SWARMBOX_WEB`, `SWARMBOX_YOLO`, `SWARMBOX_WITH`, `SWARMBOX_AGENT`, `SWARMBOX_BROWSER_URL`
+`127.0.0.1:<WEB_PORT>:7681`, `-e TERM -e COLORTERM` on every entry, on Linux and WSL the warden's folder `<state>/warden/<name>` read-only at `/run/swarmbox-host` ([warden-design.md](warden-design.md) 4.1), the host's addon cache read-only at `/run/swarmbox-addon-cache` when it exists and belongs to you (section 8; not in the fingerprint), and `-e SWARMBOX_NAME`, `SWARMBOX_WEB`, `SWARMBOX_YOLO`, `SWARMBOX_WITH`, `SWARMBOX_AGENT`, `SWARMBOX_BROWSER_URL`
 when set. There is no host-network mode.
 
 ## 10. Environment variables
@@ -492,7 +503,7 @@ listens only on `127.0.0.1` and has no login on its own port; the Cloudflare cre
 - The SSH key is in the workspace: anything in the box can use it. Use a deploy key per repository.
 - With remote access on, whoever passes the Cloudflare login has the agent's control: a shell with `sudo`. The `--session` length is the time a stolen or forgotten session stays usable; an administrator can revoke
   sessions in the Zero Trust dashboard (read from Cloudflare's documentation, not tried).
-- Addons are downloaded on the agent's request, pinned and checksummed where the vendor publishes one; agents install `latest`, and Claude Code updates itself.
+- Addons are downloaded on the agent's request, pinned and checksummed where the vendor publishes one; agents install `latest`, and Claude Code updates itself. An addon may come from the host's addon cache instead (section 8): it belongs to your user and the box only reads it, so whoever can write it can choose what the box installs.
 - The script runs on the host with your privileges and is accepted as coming from the signed image you already trust (D26); the review is [security-review.md](security-review.md), written by the same AI that built it,
   with no human or third-party review yet. The tunnel token may be in the host config, mode 600, and never enters the box.
 

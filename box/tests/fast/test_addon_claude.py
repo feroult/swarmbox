@@ -1,9 +1,10 @@
-"""What `swarmbox-addon prepare` does for the claude addon (serve's step 7): its agent/settings.json seeds the status line of the box (and the classic renderer) in
+"""What `swarmbox-addon prepare` does for the claude addon (serve's step 7), and its installer's fetch and cache modes (the host's addon cache): its agent/settings.json seeds the status line of the box (and the classic renderer) in
 ~/.claude/settings.json, once, without overwriting the user; its agent/mcp.sh copies the box's MCP servers to ~/.claude/mcp-servers.json,
 the file the claude function passes with --mcp-config.
 
 A fake HOME in a temporary folder. Run: python3 tests/fast/test_addon_claude.py
 """
+import hashlib
 import json
 import os
 import shutil
@@ -86,6 +87,97 @@ class PrepareTest(unittest.TestCase):
         self.assertIn("not a JSON object", r.stderr)
         with open(self.settings, encoding="utf-8") as f:
             self.assertEqual(f.read(), "{not json")
+
+
+# The vendor's download server: /latest, /<v>/manifest.json, /<v>/<platform>/claude. Every call is recorded; FAKE_CURL_FAIL fails them all.
+FAKE_CURL = r"""#!/bin/sh
+echo "curl $*" >> "$FAKE_CALLS"
+[ -z "${FAKE_CURL_FAIL:-}" ] || exit 6
+out=""
+while [ $# -gt 0 ]; do
+    case "$1" in -o) out=$2; shift ;; -*) ;; *) url=$1 ;; esac
+    shift
+done
+case "$url" in
+    */latest) f="$FAKE_SERVER/latest" ;;
+    */manifest.json) f="$FAKE_SERVER/manifest.json" ;;
+    */claude) f="$FAKE_SERVER/claude" ;;
+    *) exit 22 ;;
+esac
+if [ -n "$out" ]; then cp "$f" "$out"; else cat "$f"; fi
+"""
+# The program: `claude install V` writes the launcher, as the real one does; the target it got is recorded.
+PROGRAM = '#!/bin/sh\nif [ "$1" = install ]; then echo "install ${2:-none}" >> "$FAKE_CALLS"; mkdir -p "$HOME/.local/bin"; ' \
+          'printf "#!/bin/sh\\necho 9.8.7\\n" > "$HOME/.local/bin/claude"; chmod +x "$HOME/.local/bin/claude"; fi\n'
+
+
+class CacheModeTest(unittest.TestCase):
+    """ADDON_FETCH: the program and its manifest, checked, into the folder, nothing installed. ADDON_CACHE: no download, the cached
+    program checked again and run as `claude install <its version>` (any other target would download that version)."""
+    def setUp(self):
+        self.base = tempfile.mkdtemp(prefix="claude-cache-")
+        self.addCleanup(shutil.rmtree, self.base, True)
+        j = lambda *p: os.path.join(self.base, *p)  # noqa: E731
+        self.home, self.server, self.fakebin, self.calls, self.cache = j("home"), j("server"), j("fakebin"), j("calls"), j("cache")
+        for d in (self.home, self.server, self.fakebin, self.cache):
+            os.makedirs(d)
+        open(self.calls, "w").close()
+        with open(os.path.join(self.fakebin, "curl"), "w") as f:
+            f.write(FAKE_CURL)
+        os.chmod(os.path.join(self.fakebin, "curl"), 0o755)
+        with open(os.path.join(self.server, "claude"), "w") as f:
+            f.write(PROGRAM)
+        with open(os.path.join(self.server, "latest"), "w") as f:
+            f.write("9.8.7")
+        self.manifest(hashlib.sha256(PROGRAM.encode()).hexdigest())
+
+    def manifest(self, sha):
+        with open(os.path.join(self.server, "manifest.json"), "w") as f:
+            json.dump({"version": "9.8.7", "platforms": {"linux-x64-musl": {"checksum": "0" * 64},
+                                                         "linux-x64": {"binary": "claude", "checksum": sha, "size": 1}}}, f, indent=2)
+
+    def run_install(self, **env):
+        e = {"PATH": self.fakebin + ":/usr/bin:/bin", "HOME": self.home, "ADDON_PREFIX": os.path.join(self.base, "prefix"),
+             "ADDON_VERSION": "latest", "ADDON_ARCH": "amd64", "FAKE_SERVER": self.server, "FAKE_CALLS": self.calls, "TMPDIR": self.base}
+        e.update(env)
+        return subprocess.run(["bash", os.path.join(ADDON, "install.sh")], env=e, capture_output=True, text=True, timeout=60, cwd=self.home)
+
+    def calls_of(self):
+        with open(self.calls) as f:
+            return f.read()
+
+    def test_fetch_mode_downloads_and_checks_the_program_and_installs_nothing(self):
+        r = self.run_install(ADDON_FETCH=self.cache)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertEqual(sorted(os.listdir(self.cache)), ["claude", "manifest.json", "version"])
+        with open(os.path.join(self.cache, "version")) as f:
+            self.assertEqual(f.read(), "9.8.7\n")
+        self.assertIn("/9.8.7/linux-x64/claude", self.calls_of())
+        self.assertNotIn("install.sh", self.calls_of())
+        self.assertEqual(os.listdir(self.home), [])
+
+    def test_fetch_mode_refuses_a_program_that_does_not_match_the_manifest(self):
+        self.manifest("1" * 64)
+        r = self.run_install(ADDON_FETCH=self.cache)
+        self.assertNotEqual(r.returncode, 0)
+        self.assertIn("SHA-256", r.stderr)
+
+    def test_the_cache_installs_with_no_download_and_the_cached_version_as_target(self):
+        self.assertEqual(self.run_install(ADDON_FETCH=self.cache).returncode, 0)
+        open(self.calls, "w").close()
+        r = self.run_install(ADDON_CACHE=self.cache, FAKE_CURL_FAIL="1")
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertEqual(self.calls_of(), "install 9.8.7\n")
+        self.assertTrue(os.access(os.path.join(self.home, ".local", "bin", "claude"), os.X_OK))
+
+    def test_a_cached_program_that_does_not_match_its_manifest_is_not_run(self):
+        self.assertEqual(self.run_install(ADDON_FETCH=self.cache).returncode, 0)
+        with open(os.path.join(self.cache, "claude"), "a") as f:
+            f.write("# tampered\n")
+        open(self.calls, "w").close()
+        r = self.run_install(ADDON_CACHE=self.cache, FAKE_CURL_FAIL="1")
+        self.assertNotEqual(r.returncode, 0)
+        self.assertNotIn("install", self.calls_of())
 
 
 class McpCopyTest(unittest.TestCase):

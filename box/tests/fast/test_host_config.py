@@ -66,6 +66,7 @@ KEYS = {
     "previews.flat": (None, "mybox.swarmbox.app", "a.example.com,b-2.example.org",
                       ["Mybox.example.com", "nodot", ".a.b", "a..b", "-a.b", "a-.b", "a.b,", "a.b c", "127.0.0.1", "a_b.c"]),
     "models.vision": ("on", "off", "on", ["yes", "1", "On", "dynamic"]),
+    "addons.cache_max_age": ("30", "0", "3650", ["3651", "-1", "7d", "030", "a b"]),
     "IMAGE": (None, "localhost:5000/sb:2.0.1", "swarmbox:dev", ["a b", "x\ty"]),
 }
 
