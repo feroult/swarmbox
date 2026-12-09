@@ -8,7 +8,6 @@ import { pixelIconHtml } from './icons.js';
 
 const DISMISSED_KEY = 'swarmbox-herdr-auth-dismissed';
 const ACTIVE_STATES = new Set(['starting', 'waiting', 'checking']);
-const WHOLE_CODE = /^[A-Za-z0-9_-]{16,}#[A-Za-z0-9_-]{8,}$/;
 const ERR_KEYS = { code_rejected: 1, expired: 1, no_program: 1, not_supported: 1, failed: 1, cancelled: 1 };
 const PROVIDER_LABELS = {
   ANTHROPIC_API_KEY: 'Anthropic',
@@ -316,7 +315,13 @@ async function sendOAuthCode(codeVal) {
   if (!r.ok) activeLocalError = errorText(r.body, t('auth.err_network'));
   const ag = agentAuthStatus(activeAgentId);
   if (ag && ag.session) activeSession = ag.session;
-  if (r.ok && activeSession && ACTIVE_STATES.has(activeSession.state)) startPoll();
+  if (r.ok) {
+    // Optimistically hold 'checking' until the detached runner transitions from 'waiting' -> 'checking' -> 'done' (prevents button flicker).
+    if (!activeSession || activeSession.state === 'waiting') {
+      activeSession = { ...(activeSession || {}), state: 'checking' };
+    }
+    if (ACTIVE_STATES.has(activeSession.state)) startPoll();
+  }
   renderModal();
 }
 
@@ -559,7 +564,6 @@ function renderModal() {
     codeInp.value = clean;
     activeCodeValue = clean;
     submit.disabled = checking || !url || !clean;
-    if (WHOLE_CODE.test(clean)) sendOAuthCode(clean);
   });
   const openBtn = h('a', {
     class: 'sconn-open', target: '_blank', rel: 'noopener noreferrer',
