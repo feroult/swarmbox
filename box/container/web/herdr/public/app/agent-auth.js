@@ -192,7 +192,7 @@ function renderSheet() {
       h('span', { class: 'aauth-dot', 'aria-hidden': 'true' }),
       h('span', { text: statusLabelOf(a) }),
     ]);
-    const act = a.connected && a.via === 'saved'
+    const act = a.connected && a.via !== 'env'
       ? h('button', { type: 'button', class: 'sbtn-ghost aauth-btn-sm', text: t('auth.btn_disconnect'), onClick: () => disconnectAgentAuth(a.id) })
       : a.connected
         ? h('span', { class: 'aauth-ok-tag', text: t('auth.connected') })
