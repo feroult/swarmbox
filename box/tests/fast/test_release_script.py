@@ -555,6 +555,20 @@ class ImageVerification(ReleaseCase):
         self.assert_disagree(self.release(new=1, series=1, latest=1))
 
 
+class NoTagMode(ReleaseCase):
+    """--no-tag pushes the release commit on main and hands tagging to the protected cut-release workflow."""
+
+    def test_no_tag_pushes_main_without_creating_a_tag(self):
+        self.write_items()
+        r = self.run_release("--no-tag")
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertIn("cut-release.yml", r.stdout)
+        tags = subprocess.run(["git", "-C", self.origin, "tag"], capture_output=True, text=True, check=True).stdout.splitlines()
+        self.assertNotIn("v2.0.7", tags)
+        log = subprocess.run(["git", "-C", self.origin, "log", "-n", "1", "--pretty=%s"], capture_output=True, text=True, check=True).stdout.strip()
+        self.assertEqual(log, "release: 2.0.7")
+
+
 class Housekeeping(unittest.TestCase):
     def test_the_script_parses_and_is_executable_and_linted_by_ci(self):
         self.assertEqual(subprocess.run(["sh", "-n", RELEASE], capture_output=True, text=True).returncode, 0)

@@ -25,7 +25,7 @@ def read(name):
         return f.read()
 
 
-CI, REL = read("ci.yml"), read("release.yml")
+CI, REL, CUT = read("ci.yml"), read("release.yml"), read("cut-release.yml")
 PUBLISH_RE = r"needs\.version\.outputs\.publish == 'true'"
 PUSHERS = (r"\bpodman push\b", r"\blogin\b", r"imagetools create", r"cosign (sign|attest)", r"gh release", r"upload")
 
@@ -39,7 +39,7 @@ def jobs(text):
 
 class BothWorkflows(unittest.TestCase):
     def test_every_step_has_a_run_or_a_uses_and_a_name_that_is_a_valid_plain_scalar(self):
-        for wf, text in (("ci.yml", CI), ("release.yml", REL)):
+        for wf, text in (("ci.yml", CI), ("release.yml", REL), ("cut-release.yml", CUT)):
             blocks = re.findall(r"(?ms)^    steps:\n(.*?)(?=^  [a-z0-9-]+:\n|\Z)", text)
             steps = [st for b in blocks for st in re.split(r"(?m)^      - ", b)[1:]]
             self.assertTrue(steps, wf)
@@ -50,7 +50,11 @@ class BothWorkflows(unittest.TestCase):
                 self.assertNotRegex(m.group(1), r": | #", "%s: the name '%s' is not valid YAML" % (wf, m.group(1)))
 
     def test_actions_are_pinned_and_no_secret_or_foreign_registry_is_used(self):
-        for wf, text, pin in (("ci.yml", CI, r"@(v\d+(\.\d+){0,2}|[0-9a-f]{40})$"), ("release.yml", REL, r"^[\w.-]+/[\w./-]+@v\d+\.\d+\.\d+$")):
+        for wf, text, pin in (
+            ("ci.yml", CI, r"@(v\d+(\.\d+){0,2}|[0-9a-f]{40})$"),
+            ("release.yml", REL, r"^[\w.-]+/[\w./-]+@v\d+\.\d+\.\d+$"),
+            ("cut-release.yml", CUT, r"^[\w.-]+/[\w./-]+@v\d+\.\d+\.\d+$"),
+        ):
             uses = [u for u in re.findall(r"uses:\s*(\S+)", text) if not u.startswith("./")]   # ./ is the ci.yml workflow call
             self.assertTrue(uses, wf)
             for u in uses:
@@ -66,8 +70,10 @@ class BothWorkflows(unittest.TestCase):
         exe = os.environ.get("ACTIONLINT") or shutil.which("actionlint")
         if not exe:
             self.skipTest("actionlint not available")
-        r = subprocess.run([exe, "-shellcheck=" + (shutil.which("shellcheck") or ""), os.path.join(WORKFLOWS, "release.yml"), os.path.join(WORKFLOWS, "ci.yml")],
-                           capture_output=True, text=True)
+        r = subprocess.run(
+            [exe, "-shellcheck=" + (shutil.which("shellcheck") or ""),
+             os.path.join(WORKFLOWS, "release.yml"), os.path.join(WORKFLOWS, "ci.yml"), os.path.join(WORKFLOWS, "cut-release.yml")],
+            capture_output=True, text=True)
         self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
 
 
@@ -159,6 +165,26 @@ class Release(unittest.TestCase):
         self.assertIn("needs: [version, tests]", jobs(REL)["build"])
         # a tag and the branch site point at a commit that main already tested
         self.assertRegex(CI, r'push:\n(?:\s*#.*\n)*\s+branches: \["\*\*", "!site"\]')
+
+    def test_stable_release_advances_site_branch(self):
+        notes = jobs(REL)["notes"]
+        self.assertIn("git/refs/heads/site", notes)
+        self.assertIn("prerelease", notes)
+
+
+class CutRelease(unittest.TestCase):
+    def test_triggers_environment_gate_and_dispatch(self):
+        self.assertIn("box/container/host/VERSION", CUT)
+        self.assertIn("workflow_dispatch:", CUT)
+        self.assertRegex(CUT, r"(?m)^permissions:\n  contents: read\n")
+        check = jobs(CUT)["check"]
+        self.assertIn("timeout-minutes:", check)
+        self.assertIn("actions/workflows/ci.yml/runs?head_sha=$SHA&event=push", check)
+        pub = jobs(CUT)["publish"]
+        self.assertIn("environment: release", pub)
+        self.assertIn("timeout-minutes:", pub)
+        self.assertIn("gh workflow run release.yml --repo \"$REPO\" --ref \"$TAG\" -f dry-run=false", pub)
+        self.assertIn("git/refs/heads/site", pub)
 
 
 if __name__ == "__main__":
