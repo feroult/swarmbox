@@ -1,0 +1,7 @@
+{
+  "kind": "shell",
+  "cwd": "/srv/scratch/logs-2026",
+  "new_folder": {
+    "git_init": false
+  }
+}

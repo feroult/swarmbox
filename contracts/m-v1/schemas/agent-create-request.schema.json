@@ -1,0 +1,52 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://swarmbox.dev/contracts/m-v1/agent-create-request.schema.json",
+  "title": "POST /m/v1/agents",
+  "description": "Open a tab: an agent or a shell (1.7, capability agents.manage; routes-tabs.mjs createTabSession, the Studio's New agent). Signed (agents.manage), no step-up. new_folder (1.18, capability agents.new_folder) says cwd does not exist yet: the box makes it, with the folders missing on its way, runs git init in it when asked, then opens the tab there; all or nothing, so a refusal leaves no folder behind. Answers 201 {ok, agent_id, goal_id: null}; agent.added follows in the journal. Refused: 400 bad_body; 409 worktree_collision (another agent works in that checkout and the box asks); 409 folder_exists (new_folder and cwd is already there: nothing is made, nothing opens); 400 or 403 folder_failed (the folder cannot be made there); 500 git_init_failed (git init failed, so the folder was not kept).",
+  "type": "object",
+  "required": ["kind"],
+  "properties": {
+    "kind": {
+      "description": "shell, agent (the box's default agent), or an installed agent's id (claude, codex, agy, opencode).",
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9_-]{0,31}$"
+    },
+    "cwd": {
+      "description": "Where it works: an absolute path, ~ or a path under ~/. The home folder when absent.",
+      "type": "string",
+      "pattern": "^(~|~/.+|/.*)$",
+      "maxLength": 4096
+    },
+    "title": {
+      "description": "The session's name, 1 to 60 characters, cleaned as a tab's rename.",
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 60
+    },
+    "worktree_choice": {
+      "description": "new: a worktree of its own; same: the checkout itself, even when another agent works there. Absent: the box's worktree mode decides (and may answer worktree_collision).",
+      "enum": ["new", "same"]
+    },
+    "resume": {
+      "description": "continue: the agent's last conversation in that folder; fresh: a new one.",
+      "enum": ["continue", "fresh"]
+    },
+    "new_folder": {
+      "description": "1.18: cwd is a folder to make before the tab opens. It needs cwd, and a worktree_choice with it is refused: a new folder has no commits to branch from.",
+      "type": "object",
+      "required": ["git_init"],
+      "properties": {
+        "git_init": {
+          "description": "Run git init in it (the box user's own default branch, no commit), so the agent starts in a repository.",
+          "type": "boolean"
+        }
+      },
+      "additionalProperties": false
+    }
+  },
+  "allOf": [
+    { "if": { "required": ["new_folder"] }, "then": { "required": ["cwd"] } },
+    { "not": { "required": ["new_folder", "worktree_choice"] } }
+  ],
+  "additionalProperties": false
+}

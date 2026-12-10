@@ -67,6 +67,34 @@ const Map<String, String> contractExamples = {
   'agent-close-request/park-it.json': r'''{
   "park": true
 }''',
+  'agent-create-request/claude-in-a-new-repository.json': r'''{
+  "kind": "claude",
+  "cwd": "~/clients/acme-landing",
+  "new_folder": {
+    "git_init": true
+  }
+}''',
+  'agent-create-request/claude-in-a-worktree.json': r'''{
+  "kind": "claude",
+  "cwd": "~/projects/shop-api",
+  "worktree_choice": "new"
+}''',
+  'agent-create-request/codex-in-a-part-with-a-title.json': r'''{
+  "kind": "codex",
+  "cwd": "~/projects/shop-api/mobile",
+  "title": "Fix the checkout total",
+  "resume": "fresh"
+}''',
+  'agent-create-request/shell-at-home.json': r'''{
+  "kind": "shell"
+}''',
+  'agent-create-request/shell-in-a-new-plain-folder.json': r'''{
+  "kind": "shell",
+  "cwd": "/srv/scratch/logs-2026",
+  "new_folder": {
+    "git_init": false
+  }
+}''',
   'answer-request/an-option.json': r'''{
   "answer": "t5 · shop-api"
 }''',
@@ -1854,6 +1882,68 @@ const Map<String, String> contractExamples = {
     "repos.context",
     "uploads",
     "box.admin"
+  ],
+  "min_app_version": "0.1.0",
+  "sysop": {
+    "autonomy": "confirm-risky",
+    "brain": "claude",
+    "model": "claude-sonnet-4-6",
+    "countdown": 4,
+    "autoname": true,
+    "autocontext": true,
+    "summaries": "auto",
+    "brains": [
+      "auto",
+      "claude",
+      "codex",
+      "local"
+    ],
+    "models": [
+      "auto",
+      "claude-sonnet-4-6",
+      "claude-opus-4-6",
+      "qwen3-8b"
+    ]
+  },
+  "ui_language": "auto"
+}''',
+  'meta/box-1.18-with-new-folder.json': r'''{
+  "server_time": "2026-12-10T01:00:00Z",
+  "seq": "e7:10500",
+  "api_version": "1.18",
+  "box_version": "0.4.7",
+  "box_id": "bx_7f9a2c4e1b08",
+  "name": "devbox",
+  "epoch": "e7",
+  "head_seq": "e7:10500",
+  "capabilities": [
+    "sysop",
+    "voice.box_stt",
+    "voice.transcribe",
+    "terminal",
+    "automations",
+    "worktrees",
+    "summaries",
+    "terminal.size",
+    "dialogs",
+    "agents.manage",
+    "briefing",
+    "files",
+    "previews",
+    "usage",
+    "worktrees.detail",
+    "worktrees.push",
+    "previews.manage",
+    "agents.park",
+    "worktrees.commit",
+    "repos.main",
+    "box.settings",
+    "terminal.stream",
+    "sysop.activity",
+    "repos.context",
+    "uploads",
+    "box.admin",
+    "agents.new_folder"
   ],
   "min_app_version": "0.1.0",
   "sysop": {
