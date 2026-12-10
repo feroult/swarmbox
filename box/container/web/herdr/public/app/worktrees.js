@@ -253,13 +253,14 @@ export async function runMainRepoAction(repoRoot, action, okMsg) {
 
 // ---- Push now: the job the server runs (phase, live output, result), shown on the main card and in the sidebar pill ----
 
-// The push job of a repository status worth showing: a running push; a refused one while HEAD is still what was refused;
-// a done one while the branch is still level with what was pushed. null otherwise (or when the job is a check).
+// The push job of a repository status worth showing: a running push; a refused one while HEAD is still what was refused and
+// its upstream does not have it yet (a push from a terminal that landed ends it); a done one while the branch is still level with what
+// was pushed. null otherwise (or when the job is a check).
 export function shownPushJob(rs) {
   const j = rs && rs.verify_job;
   if (!j || j.kind !== 'push') return null;
   if (j.state === 'pushing') return j;
-  if (j.state === 'push_failed') return (!j.head_start || !rs.head || rs.head === j.head_start) ? j : null;
+  if (j.state === 'push_failed') return (!(rs.upstream && rs.ahead_origin === 0) && (!j.head_start || !rs.head || rs.head === j.head_start)) ? j : null;
   if (j.state === 'pushed') return (!(rs.ahead_origin > 0) && (!j.head || !rs.head || rs.head === j.head)) ? j : null;
   return null;
 }

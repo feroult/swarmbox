@@ -54,7 +54,7 @@ function refusal(err, codes, fallback, status = 409) {
 export function pushJobView(job, rs, { repoName = '', now = Date.now() } = {}) {
   if (!job || job.kind !== 'push') return null;
   const head = str(rs && rs.head);
-  if (job.state === 'push_failed' && job.head_start && head && head !== job.head_start) return null;
+  if (job.state === 'push_failed' && ((job.head_start && head && head !== job.head_start) || (rs && rs.upstream && rs.ahead_origin === 0))) return null;
   if (job.state === 'pushed' && ((rs && rs.ahead_origin > 0) || (job.head && head && head !== job.head))) return null;
   if (!['pushing', 'pushed', 'push_failed'].includes(job.state)) return null;
   const startedS = Math.floor(Number(job.started_at || now) / 1000);
@@ -119,7 +119,7 @@ export function worktreeDetail(id, st, rs, job, { now = Date.now(), home } = {})
       upstream: orNull(rs ? main.upstream : st.main_upstream),
       ahead: count(rs ? main.ahead_origin : st.main_ahead_origin),
       behind: count(rs ? main.behind_origin : st.main_behind_origin),
-      push: pushJobView(job, rs || { head: '', ahead_origin: count(st.main_ahead_origin) }, { repoName: st.repo_name, now }),
+      push: pushJobView(job, rs || { head: '', upstream: st.main_upstream, ahead_origin: count(st.main_ahead_origin) }, { repoName: st.repo_name, now }),
     },
   };
 }
