@@ -189,6 +189,8 @@ jobs:
       image: debian:trixie
     steps:
       - name: Install browser test tools
+        # before the checkout box/ does not exist yet: the job's default folder would fail the step ("chdir to cwd ... box")
+        working-directory: .
         run: |
           apt-get update
           apt-get install -y --no-install-recommends ca-certificates curl git python3 chromium procps jq nodejs dash busybox-static openssh-client
