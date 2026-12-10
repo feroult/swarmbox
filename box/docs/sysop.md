@@ -253,10 +253,12 @@ takes that agent's; any other program is read as text, with no session. Every go
   (`swarmbox-addon where`, installing the addon when needed): a shim cannot install from inside the sandbox.
 
 **How the brain talks.** Every goal, typed or started by a schedule or a trigger, begins with the line `[language of this box: …]`
-(`language.py`, from the Studio's language setting). That line decides the language of everything the sysop writes (`say`, `done`, `notify`,
-`ask`, `answer`, the prompts of its schedules and triggers, its messages to agents), whatever language you write in; only a box with no
-setting keeps the conversation's language. A schedule's prompt never names a language, so switching the box from pt-BR to en-US changes the
-next run too. The words of its own machinery are said in that language as well: in pt-BR a run is an "execução", a schedule an
+(`language.py`, from the Studio's language setting). That line is the default language of everything the sysop writes (`say`, `done`,
+`notify`, `ask`, `answer`, the prompts of its schedules and triggers, its messages to agents). When you write to it in another language,
+yours wins from that message on, until you write in yet another (a message too short to tell, like "ok", changes nothing). A goal you did not
+type (a UI button, a schedule, a trigger) keeps the language of your latest message in the conversation, else the box's; a box with no
+setting keeps the conversation's language. A schedule's prompt never names a language, so in a new conversation switching the box from pt-BR
+to en-US changes the next run too. The words of its own machinery are said in that language as well: in pt-BR a run is an "execução", a schedule an
 "agendamento", a trigger a "gatilho", and it never names its tools to you. A question like "how is it going?" gets a macro view of at most four short lines (done, doing, blocked, next) that names tabs
 and automations by name and offers details; `say` is kept for a step that takes a while, never for a read-only question.
 
