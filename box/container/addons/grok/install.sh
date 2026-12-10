@@ -62,7 +62,10 @@ fi
 find "$pkgdir/node_modules/@xai-official" -path '*/bin/grok.br' -type f -delete 2>/dev/null || true
 
 # the check runs with a scratch HOME: the program may create its folders in HOME the first time it runs
-if ! reported=$(HOME="$scratch/home" "$ADDON_PREFIX/bin/grok" --version 2>/dev/null | head -n 1) || [ -z "$reported" ]; then
+# the whole output, then its first line: `| head -n 1` under pipefail fails when head closes the pipe before the second line (SIGPIPE)
+reported=$(HOME="$scratch/home" "$ADDON_PREFIX/bin/grok" --version 2>/dev/null) || reported=''   # a program that fails reports nothing
+reported=${reported%%$'\n'*}
+if [ -z "$reported" ]; then
     echo "grok: the installed program does not run (grok --version failed)" >&2
     exit 1
 fi

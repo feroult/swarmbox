@@ -137,7 +137,7 @@ pkgdir="$prefix/lib/node_modules/@xai-official/grok"
 mkdir -p "$pkgdir/bin" "$pkgdir/node_modules/@xai-official/grok-linux-x64/bin" "$prefix/bin"
 printf '{"name": "@xai-official/grok", "version": "1.0.106"}\n' > "$pkgdir/package.json"
 echo compressed > "$pkgdir/node_modules/@xai-official/grok-linux-x64/bin/grok.br"
-printf '#!/bin/sh\necho "grok 1.0.106 (fake)"\n' > "$pkgdir/bin/grok-bootstrap.js"
+printf '#!/bin/sh\necho "grok 1.0.106 (fake)"\n[ -z "${FAKE_VERSION_PAUSE:-}" ] || { sleep "$FAKE_VERSION_PAUSE"; echo "a second line"; }\n' > "$pkgdir/bin/grok-bootstrap.js"
 chmod +x "$pkgdir/bin/grok-bootstrap.js"
 if [ "${FAKE_POSTINSTALL:-1}" = 1 ]; then
     cp "$pkgdir/bin/grok-bootstrap.js" "$pkgdir/bin/grok-native"
@@ -187,6 +187,12 @@ class GrokInstall(unittest.TestCase):
         self.assertEqual(os.path.realpath(os.path.join(self.prefix, "bin", "grok")), os.path.join(pkg, "bin", "grok-native"))
         self.assertFalse(os.path.exists(os.path.join(pkg, "node_modules", "@xai-official", "grok-linux-x64", "bin", "grok.br")),
                          "the compressed copy is not used again")
+
+    def test_a_version_whose_second_line_comes_after_a_pause_still_installs(self):
+        # `--version | head -n 1` under pipefail: head had left, the second line got SIGPIPE, and the install failed
+        r = self.install(FAKE_VERSION_PAUSE="0.3")
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertIn("grok: installed grok 1.0.106 (fake)", r.stderr)
 
     def test_a_package_left_with_its_node_launcher_is_refused(self):
         # the launcher would copy the program into ~/.grok/bin of the workspace at its first run

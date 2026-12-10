@@ -100,7 +100,8 @@ else
     mkdir -p "$dist" && echo js > "$dist/index.js"
 fi
 case "$1" in
-    --version) echo "GitHub Copilot CLI 1.0.124."; echo "Run 'copilot update' to check for updates." ;;
+    --version) echo "GitHub Copilot CLI 1.0.124."; [ -z "${FAKE_VERSION_PAUSE:-}" ] || sleep "$FAKE_VERSION_PAUSE"
+               echo "Run 'copilot update' to check for updates." ;;
     env) echo "dist=$dist auto_update=${COPILOT_AUTO_UPDATE-unset} args=${*:2}" ;;
 esac
 EOF
@@ -164,6 +165,12 @@ class CopilotInstall(unittest.TestCase):
         os.symlink(os.path.join(moved, "bin", "copilot"), os.path.join(self.fakebin, "copilot"))
         self.assertEqual(self.run_copilot(os.path.join(self.fakebin, "copilot")), "dist=%s auto_update=false args=--allow-all"
                          % os.path.join(moved, "lib", "copilot-dist"), "found from its own place, through a link too")
+
+    def test_a_version_whose_second_line_comes_after_a_pause_still_installs(self):
+        # `--version | head -n 1` under pipefail: head had left, the second line got SIGPIPE, and the install failed (CI, 0.4.10)
+        r = self.install(FAKE_VERSION_PAUSE="0.3")
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertIn("copilot: installed GitHub Copilot CLI 1.0.124.", r.stderr)
 
     def test_a_program_that_unpacks_elsewhere_or_ignores_the_package_is_refused(self):
         for extra, msg in (({"FAKE_UNPACK_AS": "9.9.9"}, "did not unpack its package where it used to"),
