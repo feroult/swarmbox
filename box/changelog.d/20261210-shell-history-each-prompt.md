@@ -1,1 +1,0 @@
-- Fixed: a terminal's shell history survives a `swarmbox reset` or a closed tab: each command is written to `~/.bash_history` when its prompt returns instead of only when the shell exits, shells append instead of overwriting each other, and the history keeps 10,000 lines instead of 500. A command still running at the moment of the reset is not saved.

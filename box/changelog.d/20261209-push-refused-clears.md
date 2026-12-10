@@ -1,1 +1,0 @@
-- Fixed: the Web Studio's "push refused" pill and badge go away once the branch reaches its upstream another way (a push from a terminal), instead of staying until the next commit.
