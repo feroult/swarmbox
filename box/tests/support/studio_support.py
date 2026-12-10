@@ -143,7 +143,8 @@ class StudioStack:
         """real_worktree: run the worktree's own swarmbox-worktree.py (by python3, on the stack's SB_DATA_DIR) in place of the fake, for
         tests that drive real git worktrees; off by default.
         shared_browser: run the worktree's own swarmbox-browser.py, in shared mode on a free port of 127.0.0.1 (self.browser_port),
-        with the real Chromium, for the Browser page's tests; stopped with the stack. Off by default (a fake that refuses)."""
+        with the real Chromium, for the Browser page's tests; stopped with the stack. Off by default: the same script in isolated mode,
+        on a free port, with a fake Chromium."""
         self.tabs = tuple(tabs)
         self.real_worktree = bool(real_worktree)
         self.shared_browser = bool(shared_browser)
@@ -173,7 +174,7 @@ class StudioStack:
         os.chmod(fake, 0o755)
         # the worktree's own scripts, by python3 (the repository does not keep their mode; the image sets it)
         wrappers = {}
-        for name in ("swarmbox-usage.py", "swarmbox-box.py", "swarmbox-agent-auth.py"):
+        for name in ("swarmbox-usage.py", "swarmbox-box.py", "swarmbox-agent-auth.py", "swarmbox-mcp.py", "swarmbox-browser.py"):
             w = wrappers[name] = os.path.join(bindir, "sb-" + name[:-3])
             with open(w, "w") as f:
                 f.write("#!/bin/sh\nexec python3 %s \"$@\"\n" % os.path.join(SCRIPTS, name))
@@ -205,24 +206,24 @@ class StudioStack:
             # the worktree's addons and agent-auth script: with --preserve-symlinks the server looks for them beside the stack's web folder
             "SWARMBOX_TEST_IMAGE_ADDONS": os.path.join(ROOT, "container", "addons"),
             "SWARMBOX_AGENT_AUTH_BIN": wrappers["swarmbox-agent-auth.py"],   # the same: the logins of the stack's empty HOME
+            # Settings > MCP: the worktree's swarmbox-mcp on the stack's empty HOME (a test container has no installed one: 502)
+            "SWARMBOX_MCP_BIN": wrappers["swarmbox-mcp.py"],
         })
         for var in FAKED_BIN_VARS:
             env[var] = fake
-        env["SWARMBOX_BROWSER_BIN"] = fake
+        # The worktree's swarmbox-browser, always on the stack's own settings and a free port (never 9222, where a box runs its
+        # browser): isolated and not running unless shared_browser, so Settings > Browser has a state to show; Chromium is the
+        # fake then, so nothing real can start.
+        env["SWARMBOX_BROWSER_BIN"] = wrappers["swarmbox-browser.py"]
+        env["SWARMBOX_TEST_CHROMIUM"] = chromium_path() if self.shared_browser else fake
+        port, hold = reserve_port()
+        hold.close()
         if self.shared_browser:
-            w = os.path.join(bindir, "sb-swarmbox-browser")
-            with open(w, "w") as f:
-                f.write("#!/bin/sh\nexec python3 -S %s \"$@\"\n" % os.path.join(SCRIPTS, "swarmbox-browser.py"))
-            os.chmod(w, 0o755)
-            env["SWARMBOX_BROWSER_BIN"] = w
-            env["SWARMBOX_TEST_CHROMIUM"] = chromium_path()
-            port, hold = reserve_port()
-            hold.close()
             self.browser_port = port
-            cfg = os.path.join(dirs["XDG_CONFIG_HOME"], "swarmbox")
-            os.makedirs(cfg, exist_ok=True)
-            with open(os.path.join(cfg, "browser.json"), "w") as f:
-                json.dump({"mode": "shared", "idleMinutes": 10, "port": port}, f)
+        cfg = os.path.join(dirs["XDG_CONFIG_HOME"], "swarmbox")
+        os.makedirs(cfg, exist_ok=True)
+        with open(os.path.join(cfg, "browser.json"), "w") as f:
+            json.dump({"mode": "shared" if self.shared_browser else "isolated", "idleMinutes": 10, "port": port}, f)
         if self.real_worktree:
             script = os.path.join(SCRIPTS, "swarmbox-worktree.py")
             if not os.path.isfile(script):
@@ -308,8 +309,9 @@ class StudioStack:
     def _start_server_on(self, web, port):
         self.url = "http://127.0.0.1:%d" % port
         self._server_log = open(os.path.join(self.dir, "server.log"), "wb")
+        # --lite-mode as the box runs it (mux/herdr.sh): no WebAssembly, so a server-side fetch fails here as it does there
         self.server = subprocess.Popen(
-            ["node", "--preserve-symlinks", "--preserve-symlinks-main", os.path.join(web, "server.mjs"), "-p", str(port),
+            ["node", "--lite-mode", "--preserve-symlinks", "--preserve-symlinks-main", os.path.join(web, "server.mjs"), "-p", str(port),
              "-i", "127.0.0.1"], env=self.env, cwd=web, stdin=subprocess.DEVNULL, stdout=self._server_log,
             stderr=subprocess.STDOUT)
         env = wait_until(lambda: read_environ(self.server.pid), 5)

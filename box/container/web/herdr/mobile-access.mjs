@@ -14,6 +14,7 @@ import { createPublicKey, verify as cryptoVerify } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 
+import { httpRequest } from './http-client.mjs';
 import { mobileStateDir } from './mobile-store.mjs';
 
 export const KEYS_TTL_MS = 60 * 60 * 1000;
@@ -41,7 +42,7 @@ export function readAccessConfig(file) {
 }
 
 async function fetchKeys(team) {
-  const res = await fetch(`https://${team}/cdn-cgi/access/certs`, { signal: AbortSignal.timeout(5000) });
+  const res = await httpRequest(`https://${team}/cdn-cgi/access/certs`, { timeoutMs: 5000 });
   if (!res.ok) throw new Error(`the team's keys answered ${res.status}`);
   return res.json();
 }
