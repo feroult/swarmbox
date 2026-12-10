@@ -7,15 +7,19 @@ Run with: python3 -W error tests/fast/test_mcp_cli.py
 import json
 import os
 import shutil
+import socket
 import stat
 import subprocess
 import sys
 import tempfile
+import threading
 import unittest
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "support"))
 from helpers import ROOT  # noqa: E402
+from mcp_fake import FakeRemote  # noqa: E402
 
 MCP = os.path.join(ROOT, "container", "scripts", "swarmbox-mcp.py")
 IMAGE_REG = os.path.join(ROOT, "container", "mcp")
@@ -259,6 +263,74 @@ class Run(Base):
         self.assertFalse(res["ok"])
         self.assertIn("ended", res["error"])
         self.assertEqual(self.listing()["broken"]["test"]["error"], res["error"])
+
+
+def closed_port():
+    """a port of 127.0.0.1 that nothing listens on (bound, then let go)"""
+    with socket.socket() as sk:
+        sk.bind(("127.0.0.1", 0))
+        return sk.getsockname()[1]
+
+
+class KeyOnly(BaseHTTPRequestHandler):
+    """a server that wants an API key: a 401 that says nothing of OAuth, and no metadata anywhere"""
+    def log_message(self, *a):
+        pass
+
+    def do_POST(self):
+        self.rfile.read(int(self.headers.get("Content-Length") or 0))
+        self.send_response(401)
+        self.send_header("Content-Length", "0")
+        self.end_headers()
+
+    def do_GET(self):
+        self.send_response(404)
+        self.send_header("Content-Length", "0")
+        self.end_headers()
+
+
+class Reach(Base):
+    def probe(self, url):
+        r = self.ok("probe", "--url", url, "--json")
+        return json.loads(r.stdout)
+
+    def test_list_says_whether_the_box_has_a_name_for_the_computer_that_runs_it(self):
+        hosts = os.path.join(self.base, "hosts")
+        for text, want in (("127.0.0.1 localhost\n# 10.0.2.2 host.containers.internal\n", False),
+                           ("127.0.0.1 localhost\n10.0.2.2\thost.containers.internal host.docker.internal\n", True)):
+            with open(hosts, "w") as f:
+                f.write(text)
+            r = self.mcp("list", "--json", SWARMBOX_TEST_HOSTS=hosts)
+            self.assertIs(json.loads(r.stdout)["hostAccess"], want, text)
+
+    def test_probe_tells_how_a_remote_server_signs_in(self):
+        for kw, want in (({"oauth": True}, "oauth"), ({"oauth": True, "discovery": "well-known"}, "oauth"), ({"oauth": False}, "none")):
+            with FakeRemote(**kw) as f:
+                res = self.probe(f.url)
+            self.assertEqual((res["reach"], res["auth"]), ("open", want), kw)
+        httpd = ThreadingHTTPServer(("127.0.0.1", 0), KeyOnly)
+        threading.Thread(target=httpd.serve_forever, daemon=True).start()
+        self.addCleanup(httpd.server_close)
+        self.addCleanup(httpd.shutdown)
+        res = self.probe("http://127.0.0.1:%d/mcp" % httpd.server_address[1])
+        self.assertEqual((res["reach"], res["auth"], res["status"]), ("open", "token", 401))
+
+    def test_probe_of_a_server_nothing_answers_for_says_so_and_nothing_else(self):
+        res = self.probe("http://127.0.0.1:%d/mcp" % closed_port())
+        self.assertEqual((res["reach"], res["auth"], res["status"]), ("refused", "unknown", None))
+        r = self.mcp("probe", "--url", "ftp://x.example/mcp", "--json")
+        self.assertEqual(r.returncode, 2)
+        self.assertEqual(json.loads(r.stdout)["error"], "bad_url")
+
+    def test_a_failed_test_of_a_remote_server_keeps_why_it_could_not_reach_it(self):
+        self.ok("add", "here", "--url", "http://127.0.0.1:%d/mcp" % closed_port())
+        r = self.mcp("test", "here", "--json")
+        self.assertEqual(r.returncode, 1)
+        self.assertEqual(json.loads(r.stdout)["reach"], "refused")
+        self.assertEqual(self.listing()["here"]["test"]["reach"], "refused")
+        with FakeRemote(oauth=False) as f:
+            self.ok("add", "there", "--url", f.url)
+            self.assertNotIn("reach", json.loads(self.ok("test", "there", "--json").stdout), "a test that passed needs no reason")
 
 
 if __name__ == "__main__":
