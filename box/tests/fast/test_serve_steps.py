@@ -372,8 +372,9 @@ class WarnSteps(ServeCase):
         c.setUp()
         try:
             put(os.path.join(c.fake, "swarmbox-addon.startup.out"), "sync-failed\nfailed opencode\n")
+            put(os.path.join(c.fake, "swarmbox-addon.refresh.out"), "failed codex\nupdated opencode 1.0 1.1\n")
             p = c.run_ready(SWARMBOX_WITH="claude, opencode")
-            done = wait_for(lambda: len(c.health_lines()) >= 2, 10, 0.01)
+            done = wait_for(lambda: len(c.health_lines()) >= 3, 10, 0.01)
             calls, lines = c.calls(), c.health_lines()
             c.stop(p)
             return done, calls, lines
@@ -420,12 +421,14 @@ class WarnSteps(ServeCase):
         self.assertIn("startup --plan no-ready", calls)
         self.assertIn("startup --status saw-ready", calls)
 
-    def test_a_failed_install_or_sync_of_step_12_is_one_health_line_each(self):
+    def test_a_failed_install_sync_or_refresh_of_step_12_is_one_health_line_each(self):
         done, _, lines = self._with_res
         self.assertTrue(done, lines)
-        self.assertEqual(len(lines), 2, lines)
+        self.assertEqual(len(lines), 3, lines)
         self.assertTrue(any("installing opencode failed" in l for l in lines), lines)
         self.assertTrue(any("updating an addon to the version of this image failed" in l for l in lines), lines)
+        # then the refresh of the addons that follow the newest release: a failed one is a line, an updated one is not
+        self.assertTrue(any("updating codex to its newest release failed" in l for l in lines), lines)
 
 
 class SupervisorCase(ServeCase):

@@ -12,6 +12,8 @@
 #   remove NAME [--purge]                  delete the install of NAME (--purge also its user-level manifest)
 #   new NAME [--repo | --dir DIR]          write a skeleton that passes validate (user level by default)
 #   sync [NAME]                            bring every installed pinned addon (or NAME) to the version the image names, keeping its KEEP folders
+#   refresh [NAME]                         bring every installed addon that follows the newest release and ships newest.sh (or NAME) to it,
+#                                          when its vendor has a newer one; prints `updated NAME OLD NEW` and `failed NAME` lines on stdout
 #   doctor [--fix]                         ok / needs reinstall / update pending / missing for every addon; --fix repairs the ones that need it
 #   prepare                                prepare every installed or WITH-declared addon: an agent's agent/mcp.sh and agent/settings.json, then prepare.sh
 #   prepare --mcp                          only the agents' agent/mcp.sh: give them the box's MCP servers again (swarmbox-mcp sync)
@@ -319,6 +321,10 @@ check_manifest() {
         ""|verified|unverified) ;;
         *) err "PREFETCH must be verified or unverified, found '${M[PREFETCH]}'" ;;
     esac
+    # newest.sh: says whether the vendor has a newer release (refresh); only an addon that follows the newest release has one
+    if [ -f "$dir/newest.sh" ] && { [ "$update" = self ] || [ "$version" != latest ]; }; then
+        err "newest.sh is for a managed addon with VERSION=latest (refresh installs its newest release), not for a pinned or self-updating one"
+    fi
     check_agent_dir "$dir"
     if [ ! -f "$dir/install.sh" ]; then
         err "install.sh is missing"
@@ -1028,39 +1034,61 @@ install_locked() {
     fi
     # managed
     final=$ndir/$version
-    local existed=0
+    local existed=0 build
+    build=$final
+    # a staging folder left by an install that was cut short (the box stopped): nothing uses it, and this call holds the lock
+    rm -rf "$ndir/.$version.new."*
     if [ -d "$final" ] && [ "$force" -eq 0 ]; then
         existed=1
         if [ ! -f "$final/.swarmbox-env" ] || ! version_dir_complete "$final"; then
             rm -rf "$final"
             existed=0
         fi
+    elif [ -f "$final/.swarmbox-env" ] && version_dir_complete "$final"; then
+        # a forced install over a complete one (refresh, Update in the Studio, install --force) is built beside it and swapped in at the
+        # end: a session of the addon that is running keeps its files, and a failed install leaves the old one in use
+        build=$ndir/.$version.new.$$
     else
         rm -rf "$final"
     fi
     if [ "$existed" -eq 0 ]; then
-        mkdir -p "$final"
+        mkdir -p "$build"
         # an update (sync): the data folders of the old version (KEEP) move in first, so the installer finds what it would download
-        [ -z "$CARRY_FROM" ] || carry_keep "$CARRY_FROM" "$final"
+        [ -z "$CARRY_FROM" ] || carry_keep "$CARRY_FROM" "$build"
         status=0
-        run_installer "$name" "$final" "$version" "$arch" || status=$?
+        run_installer "$name" "$build" "$version" "$arch" || status=$?
         if [ "$status" -ne 0 ]; then
-            carry_back "$final"
-            rm -rf "$final"
+            carry_back "$build"
+            rm -rf "$build"
             undo_dirs
-            echo "swarmbox-addon: the install of $name failed (installer exit $status). Nothing was installed; the next call retries." >&2
+            if [ "$build" = "$final" ]; then
+                echo "swarmbox-addon: the install of $name failed (installer exit $status). Nothing was installed; the next call retries." >&2
+            else
+                echo "swarmbox-addon: the install of $name failed (installer exit $status). The one it has stays in use." >&2
+            fi
             return 1
         fi
         for c in ${M[COMMANDS]}; do
-            if [ ! -f "$final/bin/$c" ] || [ ! -x "$final/bin/$c" ]; then
-                carry_back "$final"
-                rm -rf "$final"
+            if [ ! -f "$build/bin/$c" ] || [ ! -x "$build/bin/$c" ]; then
+                carry_back "$build"
+                rm -rf "$build"
                 undo_dirs
                 echo "swarmbox-addon: the installer of $name finished but bin/$c is missing or not executable. Nothing was installed; the next call retries." >&2
                 return 1
             fi
         done
-        write_fingerprint "$final/.swarmbox-env" "$arch" "$version"
+        write_fingerprint "$build/.swarmbox-env" "$arch" "$version"
+        if [ "$build" != "$final" ]; then
+            # two renames: between them the version folder is missing for an instant (a call that starts then waits for this lock)
+            rm -rf "$ndir/.$version.old.$$"
+            if ! mv -T "$final" "$ndir/.$version.old.$$" || ! mv -T "$build" "$final"; then
+                [ -e "$final" ] || mv -T "$ndir/.$version.old.$$" "$final" 2>/dev/null || true
+                rm -rf "$build"
+                echo "swarmbox-addon: cannot move the new install of $name into place: the one it has stays in use" >&2
+                return 1
+            fi
+            rm -rf "$ndir/.$version.old.$$"
+        fi
     fi
     tmp=$ndir/.current.$$
     rm -f "$tmp"
@@ -1527,30 +1555,34 @@ cmd_prepare() {
 PREPARE_BEHIND=0
 PREPARE_MCP_ONLY=0
 
+# addon_names: the name of every manifest of both levels, once each, sorted.
+addon_names() {
+    local udir root d
+    udir=$(user_addons_dir) || udir=""
+    for root in "$udir" "$IMAGE_ADDONS"; do
+        [ -d "$root" ] || continue
+        for d in "$root"/*/; do
+            [ -f "${d}addon.conf" ] || continue
+            d=${d%/}
+            printf '%s\n' "${d##*/}"
+        done
+    done | LC_ALL=C sort -u
+}
+
 # sync [NAME]: updates every installed pinned addon that is behind the image (or only NAME), one after another, each under the lock, then
 # prepares the addons once (an updated one starts its service; one whose update failed starts it with its old version). Exit 0, or 1
 # when an update failed; nothing behind is a quiet 0.
 cmd_sync() {
-    local only="" name udir root d failed=0 tried=0
+    local only="" name failed=0 tried=0
     [ $# -le 1 ] || usage
     if [ $# -eq 1 ]; then only=$1; check_addon_name "$only"; fi
     need_tdir
-    udir=$(user_addons_dir) || udir=""
     local -a names
     if [ -n "$only" ]; then
         need_manifest "$only"
         names=("$only")
     else
-        mapfile -t names < <(
-            for root in "$udir" "$IMAGE_ADDONS"; do
-                [ -d "$root" ] || continue
-                for d in "$root"/*/; do
-                    [ -f "${d}addon.conf" ] || continue
-                    d=${d%/}
-                    printf '%s\n' "${d##*/}"
-                done
-            done | LC_ALL=C sort -u
-        )
+        mapfile -t names < <(addon_names)
     fi
     for name in "${names[@]}"; do
         find_manifest "$name" 2>/dev/null || continue
@@ -1566,6 +1598,94 @@ cmd_sync() {
         PREPARE_BEHIND=1
         cmd_prepare || true
     fi
+    return "$failed"
+}
+
+# ---- refresh of an addon that follows the newest release ------------------------------------------------------------------
+# A managed addon with VERSION=latest is installed at the newest release of the moment, and its program's own updater
+# cannot write where SwarmBox put it. Its newest.sh says whether its vendor has a newer release: run with ADDON_PREFIX (the install in
+# use), a scratch TMPDIR and HOME, it prints one line `INSTALLED NEWEST` (two versions) and exits 0; any other exit, or a line that is
+# not two versions, means it cannot tell (offline: nothing happens). When they differ, refresh installs again (a forced install: built
+# beside the one in use and swapped in, never from the host's addon cache), then prepares the addon. serve runs it at box start, after
+# step 12, and once a day (addons.auto_update).
+
+# newest_of NAME: with M, MDIR and TDIR set, runs MDIR/newest.sh for the install of NAME; NEWEST_CUR and NEWEST_NEW are its two versions.
+# Returns 1 when it cannot tell (NEWEST_WHY says why).
+NEWEST_TIMEOUT=${SWARMBOX_TEST_NEWEST_TIMEOUT:-120}
+newest_of() {
+    local name=$1 out status=0 t="$WORK/newest-$1"
+    NEWEST_CUR= NEWEST_NEW= NEWEST_WHY=
+    rm -rf "$t"
+    mkdir -p "$t/home" "$t/tmp" || { NEWEST_WHY="cannot create a scratch folder"; return 1; }
+    out=$(
+        cd "$t/home" || exit 1
+        export ADDON_PREFIX=$TDIR/$name/current TMPDIR=$t/tmp HOME=$t/home
+        exec timeout -k 2 "$NEWEST_TIMEOUT" bash "$MDIR/newest.sh"
+    ) </dev/null 9>&- 8>&- 7>&- 6>&- || status=$?
+    rm -rf "$t"
+    if [ "$status" -ne 0 ]; then
+        if [ "$status" -eq 124 ]; then NEWEST_WHY="newest.sh timed out after ${NEWEST_TIMEOUT}s"; else NEWEST_WHY="newest.sh failed (exit $status)"; fi
+        return 1
+    fi
+    read -r NEWEST_CUR NEWEST_NEW _ <<< "$out"
+    if ! version_ok "$NEWEST_CUR" || ! version_ok "$NEWEST_NEW"; then
+        NEWEST_WHY="newest.sh printed '${out%%$'\n'*}', not two versions"
+        NEWEST_CUR= NEWEST_NEW=
+        return 1
+    fi
+}
+
+# refresh [NAME]: every installed addon of the workspace that follows the newest release and ships newest.sh (or only NAME), one after
+# another. Exit 0, or 1 when an update failed (it keeps the version it had); an addon whose newest release cannot be read is skipped
+# with one line on stderr, not a failure (the box may be offline).
+cmd_refresh() {
+    local only="" name failed=0 rc
+    [ $# -le 1 ] || usage
+    if [ $# -eq 1 ]; then only=$1; check_addon_name "$only"; fi
+    need_tdir
+    local -a names
+    if [ -n "$only" ]; then
+        need_manifest "$only"
+        names=("$only")
+    else
+        mapfile -t names < <(addon_names)
+    fi
+    for name in "${names[@]}"; do
+        find_manifest "$name" 2>/dev/null || continue
+        if [ "${M[UPDATE]:-managed}" = self ] || [ "${M[VERSION]:-latest}" != latest ] || [ ! -f "$MDIR/newest.sh" ]; then
+            [ -z "$only" ] || echo "swarmbox-addon: $name does not follow the newest release with a newest.sh: nothing to refresh" >&2
+            continue
+        fi
+        # only the workspace's install: an image install (/opt/swarmbox/addons) is part of the image
+        root_of "$name"
+        if [ "$ROOT_V" != "$TDIR" ] || ! is_installed_at "$TDIR" "$name"; then
+            [ -z "$only" ] || echo "swarmbox-addon: $name is not installed in the workspace: nothing to refresh" >&2
+            continue
+        fi
+        if ! newest_of "$name"; then
+            echo "swarmbox-addon: cannot tell whether $name has a newer release: $NEWEST_WHY" >&2
+            continue
+        fi
+        if [ "$NEWEST_CUR" = "$NEWEST_NEW" ]; then
+            echo "swarmbox-addon: $name $NEWEST_CUR is the newest release" >&2
+            continue
+        fi
+        rc=0
+        take_lock "$name" || { failed=1; echo "failed $name"; continue; }
+        if find_manifest "$name" 2>/dev/null; then
+            install_locked "$name" "" 1 "Updating $name from $NEWEST_CUR to $NEWEST_NEW, its newest release..." || rc=1
+        else
+            rc=1
+        fi
+        drop_lock
+        if [ "$rc" -ne 0 ]; then
+            failed=1
+            echo "failed $name"
+            continue
+        fi
+        prepare_after_install "$name"
+        echo "updated $name $NEWEST_CUR $NEWEST_NEW"
+    done
     return "$failed"
 }
 
@@ -2258,6 +2378,7 @@ usage: swarmbox addon <command>       (inside the box: swarmbox-addon <command>)
   install NAME [--force]        install an addon now (an addon also installs itself the first time you run it)
   update NAME                   update an addon that updates itself (for example claude)
   sync [NAME]                   bring the pinned addons to the version of the image (box start does it)
+  refresh [NAME]                bring the addons that follow the newest release to it (box start and once a day)
   use NAME VERSION              switch to an installed version
   remove NAME [--purge]         remove an install
   doctor [--fix]                check the installs
@@ -2333,6 +2454,7 @@ case "$cmd" in
     doctor) cmd_doctor "$@" ;;
     prepare) cmd_prepare "$@"; exit $? ;;
     sync) cmd_sync "$@"; exit $? ;;
+    refresh) cmd_refresh "$@"; exit $? ;;
     prefetch) cmd_prefetch "$@" ;;
     startup) cmd_startup "$@"; exit $? ;;
     status) cmd_status "$@"; exit $? ;;
