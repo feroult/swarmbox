@@ -44,6 +44,7 @@ import { createPreviewProxy } from './preview-proxy.mjs';
 import { createPowerPresence } from './power-presence.mjs';
 import { createPowerWakes } from './power-wakes.mjs';
 import { createPreviewsGallery } from './previews-gallery.mjs';
+import { handleBrowserUpgrade } from './routes-browser.mjs';
 import { STUDIO_FRAME, WS_MAX_PAYLOAD } from './http-utils.mjs';
 
 export {
@@ -287,6 +288,8 @@ export function createGateway(options = {}) {
       return;
     }
     const url = new URL(req.url, `http://${req.headers.host || 'localhost'}`);
+    // The Browser page's screencast and input: piped to the box's Chromium (routes-browser.mjs)
+    if (handleBrowserUpgrade(req, socket, head, url)) return;
     if (url.pathname === '/ws/events' || url.pathname.startsWith('/ws/pty/')) {
       wss.handleUpgrade(req, socket, head, (ws) => {
         wss.emit('connection', ws, req, url);
