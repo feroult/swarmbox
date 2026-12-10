@@ -326,6 +326,20 @@ class HealthAndPrompt(Base):
         self.assertNotIn("\x1b[31m", out)
         self.assertIn("bad", out)
 
+class History(Base):
+    def test_each_command_reaches_the_history_file_before_the_shell_is_killed(self):
+        # kill -9: the shell never runs its exit (a box reset), so only what the prompt hook wrote is there
+        self.interactive("echo history-mark-one\necho history-mark-two\nkill -9 $$")
+        with open(os.path.join(self.home, ".bash_history")) as f:
+            text = f.read()
+        self.assertIn("echo history-mark-one", text)
+        self.assertIn("echo history-mark-two", text)
+
+    def test_the_prompt_commands_after_the_hook_still_see_the_exit_status(self):
+        out = self.interactive("false", PROMPT_COMMAND='echo "PC-STATUS=$?"').stdout
+        self.assertIn("PC-STATUS=1", out)
+
+
 class PathAndEnvironment(Base):
     def test_path_additions_in_the_design_order(self):
         cur = os.path.join(self.data, "swarmbox", "addons", "voice", "current", "bin")
