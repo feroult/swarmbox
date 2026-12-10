@@ -13,6 +13,7 @@ project follows [semantic versioning](https://semver.org/).
 - Added: the `copilot` addon, GitHub Copilot CLI as an agent of the box: install it from Settings › Agents (or `--default copilot`), connect your GitHub account with the device code in the Studio, and its tabs run without asking before each action, get the box's MCP servers, resume their last session, show working/done, and count in the Usage panel. Not yet usable by the Sysop. It needs a GitHub Copilot plan (Copilot Free works).
 - Changed: an agent addon can keep its login in a few keys of a file it shares with other state (`SECRET_FILES="PATH:KEY,KEY"`): Disconnect removes only those keys.
 - Changed: Grok has a new avatar in the Web Studio, an astronaut helmet with a black visor and a diagonal glint, in black, white and grey like xAI.
+- Fixed: installing the `copilot` or `grok` addon could fail at random with "the installed program does not run": the install read only the first line of `--version`, and the program could be cut off writing the second.
 
 ## [0.4.9] - 2026-12-10
 

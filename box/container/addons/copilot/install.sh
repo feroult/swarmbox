@@ -91,7 +91,10 @@ EOF
 chmod 755 "$ADDON_PREFIX/bin/copilot"
 
 # the check runs with a scratch HOME, and fails when the launcher would still unpack the package into it
-if ! reported=$(HOME="$scratch/check" "$ADDON_PREFIX/bin/copilot" --version 2>/dev/null | head -n 1) || [ -z "$reported" ]; then
+# the whole output, then its first line: `| head -n 1` under pipefail fails when head closes the pipe before the second line (SIGPIPE)
+reported=$(HOME="$scratch/check" "$ADDON_PREFIX/bin/copilot" --version 2>/dev/null) || reported=''   # a program that fails reports nothing
+reported=${reported%%$'\n'*}
+if [ -z "$reported" ]; then
     echo "copilot: the installed program does not run (copilot --version failed)" >&2
     exit 1
 fi
