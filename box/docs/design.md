@@ -120,9 +120,10 @@ terminals; `TERM` and `COLORTERM` are passed). A command of the box that has a r
 | `swarmbox --plain [command]` | the same without the multiplexer: plain bash, or the command directly |
 | `up`, `stop`, `reset` | start without a shell; stop (nothing deleted); remove and recreate the box and wait until ready (workspace and volume kept, sessions end) |
 | `restart` | stop and start the same box and wait until ready (same image and flags; sessions end, the pinned tabs come back) |
-| `warden on\|off\|status` | let the box restart, reset or go back to the release from inside: socket-activated systemd user units, Linux and WSL, turned on by `setup` ([warden-design.md](warden-design.md)); `on --dev` lets it rebuild itself from a checkout too; `serve` is what the unit runs |
+| `warden on\|off\|status` | let the box restart, reset, update or go back to the release from inside: socket-activated systemd user units, Linux and WSL, turned on by `setup` ([warden-design.md](warden-design.md)); `on --dev` lets it rebuild itself from a checkout too; `serve` is what the unit runs |
 | `url` | the web terminal address, and the public one when this box was set up for remote access |
 | `update [--to TAG]` | pull a newer image, record it as `IMAGE`, refresh the support files and the script itself (never by an older one), tell you to `reset` |
+| `update --latest` | the same with the `latest` tag of the official repository (`REGISTRY_REPO`), whatever `IMAGE` names now (a digest, a box-built tag, another series); what the warden's `update` runs |
 | `update --local` | install the script and support files of the image the box runs (built in the box), after showing the diff and asking on a terminal; nothing from the image runs |
 | `config get\|set\|list` | the host configuration (section 9) |
 | `env add\|rm NAME`, `env list` | variables of yours to pass into the box (section 10) |
@@ -583,7 +584,9 @@ archive's member names are checked: no absolute or `..` names, only files and fo
 replaces the script itself (a copy next to it, then a rename, so a running copy is never cut) when the image's is newer, and keeps it with a message when it is newer than the image or its folder cannot be written,
 writes `IMAGE=<repo>:X.Y.Z`, and prints `updated A → X.Y.Z; run swarmbox reset to use it`, or `already on X.Y.Z…: nothing to do` without the advice when the version did not change. Any failure before the rename changes nothing. It never recreates the box. The exact local tag makes a later
 `reset` work offline. Rollback: `swarmbox update --to <older tag>` refreshes the support files and keeps the newer script (it still runs), or install the older tag again with its `install`. The workspace is kept either way.
-An `IMAGE` with no `X.Y` series (a digest, `latest`, `dev`) needs `--to`.
+An `IMAGE` with no `X.Y` series (a digest, `latest`, `dev`) needs `--to`, or `--latest`: the `latest` tag of the official repository (`REGISTRY_REPO` of `DEFAULTS`), whatever repository `IMAGE` names.
+
+**Knowing there is a newer release, and updating from the box.** `swarmbox-box check` (in the box) reads the tags of the official repository from the registry, anonymously, at most once every 6 hours, and the Web Studio says when a newer `X.Y.Z` is out, with its changelog. *Update* in Settings › System › Box asks the host's warden for `update`: `swarmbox update --latest`, then the reset with the warden's rollback ([warden-design.md](warden-design.md), 4.4).
 
 ## 14. Repository layout
 

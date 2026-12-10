@@ -23,7 +23,7 @@ import unittest
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "support"))
 from host_support import UpBase, HELPER_SRC, line  # noqa: E402
-from helpers import FakePodman, make_archive  # noqa: E402
+from helpers import DEFAULT_IMAGE_REPO, FakePodman, make_archive  # noqa: E402
 from helpers import ROOT, HELPER_SH  # noqa: E402
 
 with open(os.path.join(ROOT, "container", "host", "swarmbox-host")) as _f:
@@ -496,6 +496,26 @@ class ToTest(UpdateBase):
         self.assertEqual(self.calls(), [])
         self.assert_unchanged(before)
         self.assertFalse(os.path.exists(os.path.join(self.tmp, "MARK")), "a command substitution ran")
+
+class LatestTest(UpdateBase):
+    def test_latest_pulls_the_official_latest_whatever_image_names(self):
+        # IMAGE names another registry, pinned by a digest: --latest follows the official repository of DEFAULTS
+        self.write_config("IMAGE=%s@sha256:%s\n" % (REPO, "d" * 64))
+        self.podman_for("2.99.99")
+        r = self.update("--latest")
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertEqual(self.calls()[0], ["pull", "-q", DEFAULT_IMAGE_REPO + ":latest"])
+        self.assertEqual(self.image_line(), ["IMAGE=%s:2.99.99" % DEFAULT_IMAGE_REPO])
+
+    def test_latest_with_to_is_usage_and_runs_nothing(self):
+        self.podman_for("2.99.99")
+        before = self.before()
+        for args in (("--latest", "--to", "2.1.0"), ("--to", "2.1.0", "--latest"), ("--latest", "--latest")):
+            with self.subTest(args=args):
+                self.assertEqual(self.update(*args).returncode, 2)
+        self.assertEqual(self.calls(), [])
+        self.assert_unchanged(before)
+
 
 class FailureTest(UpdateBase):
     def check_nothing_changed(self, r, code=3, tag_calls=0):

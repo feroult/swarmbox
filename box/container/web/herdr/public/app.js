@@ -7,6 +7,7 @@ import {
   dom,
   state,
   registerActions,
+  actions,
   activeSession,
   syncConnPill,
   restartConnClock,
@@ -108,6 +109,7 @@ import { fetchAgentAuth, openAgentAuthSheet, openAgentConnect, disconnectAgentAu
 import { composerSender } from './app/composer-send.js';
 import { initPagePanel, openPanel, closePanel, togglePanel, panelEscape } from './app/page-panel.js';
 import { initStudioDock } from './app/studio-dock.js';
+import { initBoxUpdate } from './app/box-update.js';
 import { openDialog, closeDialog, initClosedDialog } from './app/dialog-focus.js';
 import { agentLocale, reportBrowserLanguage } from './app/language.js';
 import { openSysopConnect, isSysopConnectOpen } from './app/sysop-connect.js';
@@ -263,6 +265,8 @@ window.addEventListener('keydown', (e) => {
     if (e.key === 'Escape') {
       e.preventDefault();
       e.stopPropagation();
+      // a menu open inside Settings (the Box card's ⋯) closes first; the next Esc closes Settings
+      if (typeof actions.settingsEscape === 'function' && actions.settingsEscape()) return;
       closeSettings();
       return;
     }
@@ -859,6 +863,7 @@ initPagePanel();
 initStudioDock({ closeSheet: () => setMobileSessions(false) });
 initVoice();
 initSettings();
+initBoxUpdate();
 
 syncComposerLayout();
 if (mobileMq.addEventListener) mobileMq.addEventListener('change', () => { syncComposerLayout(); scheduleFit(); });

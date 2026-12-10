@@ -29,6 +29,7 @@ AREAS = {
         "test_herdr_backend.py",
         "test_herdr_file_preview.py",
         "test_box_web.py",
+        "test_settings_box.py",
         "test_web_server.py",
         "test_web_bundle.py",
         "test_web_static_cache.py",

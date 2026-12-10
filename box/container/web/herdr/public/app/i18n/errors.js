@@ -140,6 +140,7 @@ export default {
     // More of the box, its projects and worktrees
     box_status_failed: 'The status of the box could not be read: try again in a moment.',
     bad_box_path: 'Give the path of a SwarmBox checkout in the box.',
+    bad_update_prefs: 'That update setting is not valid: reload the page and try again.',
     usage_failed: 'The usage could not be read: try again in a moment.',
     orphan_project: 'That folder is no longer a worktree: remove the folder instead.',
     not_an_orphan: 'That folder is not a leftover worktree any more: refresh the list.',
@@ -287,6 +288,7 @@ export default {
     // More of the box, its projects and worktrees
     box_status_failed: 'Não deu para ler o status da box: tente de novo daqui a pouco.',
     bad_box_path: 'Informe o caminho de um checkout do SwarmBox na box.',
+    bad_update_prefs: 'Essa configuração de atualização não é válida: recarregue a página e tente de novo.',
     usage_failed: 'Não deu para ler o uso: tente de novo daqui a pouco.',
     orphan_project: 'Essa pasta não é mais uma worktree: remova a pasta.',
     not_an_orphan: 'Essa pasta não é mais uma worktree abandonada: atualize a lista.',
