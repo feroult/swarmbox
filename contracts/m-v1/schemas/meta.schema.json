@@ -48,7 +48,7 @@
       "$ref": "common.schema.json#/$defs/seq"
     },
     "capabilities": {
-      "description": "What this box can do. The app hides what is missing; a half-built part ships behind its capability (swarm-plan). 1.10 adds the writes: previews.manage (share, stop sharing, prune), agents.park (park on close, rename and forget a parked session), worktrees.commit (commit, resolve with its agent, cancel a queued merge), repos.main (the main checkout's actions, merge all). 1.12 adds box.settings (GET and PATCH /box/settings: the languages, the default agent, the worktree mode, read-only facts). 1.13 adds terminal.stream (WS /agents/{id}/terminal/ws: the tab's terminal live, as its PTY paints it). 1.14 adds sysop.activity (events, automations, notes), repos.context (read and rewrite), uploads (images and files for send) and box.admin (jobs, restart, stacks, packages, addons, local models; scope box.admin, step-up always).",
+      "description": "What this box can do. The app hides what is missing; a half-built part ships behind its capability (swarm-plan). 1.10 adds the writes: previews.manage (share, stop sharing, prune), agents.park (park on close, rename and forget a parked session), worktrees.commit (commit, resolve with its agent, cancel a queued merge), repos.main (the main checkout's actions, merge all). 1.12 adds box.settings (GET and PATCH /box/settings: the languages, the default agent, the worktree mode, read-only facts). 1.13 adds terminal.stream (WS /agents/{id}/terminal/ws: the tab's terminal live, as its PTY paints it). 1.14 adds sysop.activity (events, automations, notes), repos.context (read and rewrite), uploads (images and files for send) and box.admin (jobs, restart, stacks, packages, addons, local models; scope box.admin, step-up always). 1.18 adds agents.new_folder (POST /agents with new_folder: a session in a folder the box makes first, with git init or not).",
       "type": "array",
       "uniqueItems": true,
       "items": {
@@ -79,7 +79,8 @@
           "sysop.activity",
           "repos.context",
           "uploads",
-          "box.admin"
+          "box.admin",
+          "agents.new_folder"
         ]
       }
     },

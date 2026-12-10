@@ -206,6 +206,20 @@ void main() {
       expect(server.box.agent(r.agentId).title, 'Logs');
     });
 
+    test('createAgent with new_folder sends it, and a folder already there is folder_exists (1.18)', () async {
+      await session.createAgent(kind: 'claude', cwd: '~/billing', newFolder: const NewFolderRequest(gitInit: true));
+      expect(server.commands.single.json, {
+        'kind': 'claude',
+        'cwd': '~/billing',
+        'new_folder': {'git_init': true},
+      });
+      expect(server.box.snapshot.folders.where((f) => f.path == '~/billing'), hasLength(1));
+      await expectLater(
+        session.createAgent(kind: 'claude', cwd: '~/billing', newFolder: const NewFolderRequest(gitInit: true)),
+        refused('folder_exists'),
+      );
+    });
+
     test('close, rename and interrupt', () async {
       await session.renameAgent('t3', 'Renamed');
       expect(server.box.agent('t3').title, 'Renamed');

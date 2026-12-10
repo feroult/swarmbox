@@ -46,6 +46,9 @@ export default {
     // Folders and files
     not_a_dir: 'That folder cannot be read: {detail}',
     not_a_directory: 'That is not a folder.',
+    folder_exists: 'That folder is already there: {detail}',
+    folder_failed: 'The folder could not be made: {detail}',
+    git_init_failed: 'git init failed, so the folder was not kept: {detail}',
     not_a_file: 'That is a folder, not a file.',
     not_found: 'File or folder not found.',
     outside_root: 'That path is outside the workspace.',
@@ -180,6 +183,9 @@ export default {
     // Folders and files
     not_a_dir: 'Não dá para ler essa pasta: {detail}',
     not_a_directory: 'Isso não é uma pasta.',
+    folder_exists: 'Essa pasta já existe: {detail}',
+    folder_failed: 'Não foi possível criar a pasta: {detail}',
+    git_init_failed: 'O git init falhou, então a pasta não ficou: {detail}',
     not_a_file: 'Isso é uma pasta, não um arquivo.',
     not_found: 'Arquivo ou pasta não encontrado.',
     outside_root: 'Esse caminho está fora do workspace.',

@@ -7395,6 +7395,41 @@ a.spop-link-btn { text-decoration: none; }
 .nag-link { appearance: none; border: 0; background: none; color: var(--text-dim); font: var(--fs) var(--sans); padding: 4px; border-radius: var(--r-sm); cursor: pointer; }
 @media (hover: hover) { .nag-link:hover { color: var(--text); } }
 
+/* New folder: its row, the form under the list (a parent, a name, git init), and B's card for a folder made when the agent starts */
+.nag-row-ico.is-new, .nag-where-ico.is-new { color: var(--accent); }
+.nag-row.is-new .nag-row-name { font-weight: 500; }
+.nag-row-name b { font-weight: 600; color: var(--accent-bright); }
+.nag-new { display: flex; flex-direction: column; gap: 8px; margin: 0 8px 8px; padding: 10px; border-radius: var(--r-lg);
+  background: var(--accent-bg); box-shadow: inset 0 0 0 1px var(--border-strong); }
+.nag-new-line { display: flex; align-items: center; gap: 8px; }
+.nag-new-field { flex: 1; display: flex; align-items: center; min-width: 0; height: var(--ctl-lg); padding: 0 4px 0 8px; border-radius: var(--r);
+  background: var(--surface-2); border: 1px solid var(--border-strong); font: var(--fs-md) var(--mono); }
+.nag-new-field:focus-within { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-bg); }
+.nag-new-field.is-bad { border-color: var(--red); }
+.nag-new-parent { appearance: none; border: 0; background: none; color: var(--text-dim); font: inherit; padding: 2px; border-radius: var(--r-sm); cursor: pointer;
+  white-space: nowrap; flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.nag-new-input { flex: 1 1 60px; min-width: 60px; background: none; border: 0; outline: none; color: var(--text); font: 600 var(--fs-md) var(--mono); padding: 0 2px; }
+.nag-new-input::placeholder { color: var(--text-dim); font-weight: 400; }
+.nag-new-ok { appearance: none; display: inline-flex; align-items: center; gap: 6px; height: var(--ctl-lg); padding: 0 12px; border: 0; border-radius: var(--r);
+  background: linear-gradient(180deg, var(--btn-grad-1), var(--btn-grad-2)); color: var(--btn-text); font: 600 var(--fs) var(--sans); cursor: pointer; flex: none; }
+.nag-new-ok[disabled] { opacity: var(--ctl-disabled); cursor: default; }
+.nag-new-ok kbd { font: 500 var(--fs-xs) var(--mono); background: rgba(255, 255, 255, 0.18); border-radius: var(--r-sm); padding: 0 5px; }
+.nag-new-x { appearance: none; border: 0; background: none; color: var(--text-dim); font-size: var(--fs-xl); width: var(--ctl); height: var(--ctl); border-radius: var(--r);
+  cursor: pointer; flex: none; }
+.nag-new-sub { display: flex; align-items: center; gap: 10px; padding-left: 2px; font: var(--fs-sm) var(--mono); color: var(--text-dim); min-height: 18px; }
+.nag-new-sub .is-bad { color: var(--red); }
+.nag-new-sub .is-warn { color: var(--amber); }
+.nag-new-sub .nag-link { font: inherit; color: var(--accent); padding: 0 2px; }
+.nag-check { display: inline-flex; align-items: center; gap: 6px; margin-left: auto; color: var(--text-muted); white-space: nowrap; cursor: pointer; user-select: none; }
+.nag-check input { accent-color: var(--accent); margin: 0; }
+@media (hover: hover) {
+  .nag-new-parent:hover { color: var(--accent-bright); background: var(--ctl-hover); }
+  .nag-new-x:hover { color: var(--text); background: var(--ctl-hover); }
+}
+.nag-where.is-new { border-style: dashed; border-color: var(--border-strong); }
+.nag-badge { display: inline-block; vertical-align: 2px; margin-left: 8px; font: 700 var(--fs-xs) var(--mono); letter-spacing: .06em; text-transform: uppercase;
+  color: var(--accent); border: 1px solid var(--border-strong); border-radius: var(--r-sm); padding: 1px 5px; }
+
 @media (max-width: 860px) {
   .studio-popover:has(> .nag) { max-width: none; padding: 0 0 env(safe-area-inset-bottom, 0px); }
   .nag-list { max-height: 52vh; }
@@ -7402,6 +7437,9 @@ a.spop-link-btn { text-decoration: none; }
   .nag-agent { flex-direction: row; justify-content: flex-start; padding: 10px; }
   .nag-agent-num { display: none; }
   .nag-row { min-height: var(--ctl-xl); }
+  .nag-new-field, .nag-new-ok, .nag-new-x { height: var(--ctl-xl); }
+  .nag-new-x { width: var(--ctl-xl); }
+  .nag-new-input, .nag-new-parent { font-size: var(--fs-xl); }   /* no zoom on focus (iOS) */
 }
 
 /* Settings > Local models: the Parameters panel of a model */

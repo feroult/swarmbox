@@ -198,15 +198,24 @@ class BoxSession {
       _signedCall((sign) => _authed.voice(wav, agentHint: agentHint, sign: sign));
 
   /// `POST /agents` (1.7): opens a shell or an agent; its id comes back at once (the tab itself through the journal).
+  /// [newFolder] (1.18, `agents.new_folder`): [cwd] does not exist yet, and the box makes it first.
   Future<CreateAgentResult> createAgent({
     required String kind,
     String? cwd,
     String? title,
     String? worktreeChoice,
     String? resume,
+    NewFolderRequest? newFolder,
   }) => _commandAs(
     'agents',
-    CreateAgentRequest(kind: kind, cwd: cwd, title: title, worktreeChoice: worktreeChoice, resume: resume).toJson(),
+    CreateAgentRequest(
+      kind: kind,
+      cwd: cwd,
+      title: title,
+      worktreeChoice: worktreeChoice,
+      resume: resume,
+      newFolder: newFolder,
+    ).toJson(),
     CreateAgentResult.fromJson,
   );
 

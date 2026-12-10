@@ -46,6 +46,7 @@ final _models = <String, Map<String, Object?> Function(Map<String, Object?>)>{
   'worktree-sync-request': (j) => SyncWorktreeRequest.fromJson(j).toJson(),
   'worktree-sync-result': (j) => SyncWorktreeResult.fromJson(j).toJson(),
   'worktree-remove-request': (j) => RemoveWorktreeRequest.fromJson(j).toJson(),
+  'agent-create-request': (j) => CreateAgentRequest.fromJson(j).toJson(),
   'agent-close-request': (j) => CloseAgentRequest.fromJson(j).toJson(),
   'preview-share-result': (j) => PreviewShareResult.fromJson(j).toJson(),
   'preview-remove-request': (j) => RemovePreviewRequest.fromJson(j).toJson(),

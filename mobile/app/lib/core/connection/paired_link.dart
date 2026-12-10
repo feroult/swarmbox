@@ -462,9 +462,20 @@ class PairedLink implements BoxLink {
     String? title,
     String? worktreeChoice,
     String? resume,
-  }) => _command(
-    () => _session.createAgent(kind: kind, cwd: cwd, title: title, worktreeChoice: worktreeChoice, resume: resume),
-  );
+    NewFolderRequest? newFolder,
+  }) async {
+    if (newFolder != null) requireCapability(this, BoxCapability.agentsNewFolder);
+    return _command(
+      () => _session.createAgent(
+        kind: kind,
+        cwd: cwd,
+        title: title,
+        worktreeChoice: worktreeChoice,
+        resume: resume,
+        newFolder: newFolder,
+      ),
+    );
+  }
 
   @override
   Future<void> closeAgent(String agentId, {bool? dropPin, bool? park}) async {
