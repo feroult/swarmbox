@@ -23,7 +23,7 @@ REAL_ADDONS = os.path.join(ROOT, "container", "addons")
 FRAGMENT = os.path.join(ROOT, "container", "config", "bashrc.sh")
 LIB = os.path.join(ROOT, "container", "scripts")
 SHELLS = [s for s in ("bash", "zsh") if shutil.which(s)]
-AGENTS = ("claude", "opencode", "agy")
+AGENTS = ("claude", "opencode", "agy", "grok")
 ADDON_OF = {"agy": "antigravity"}  # the command agy comes from the addon antigravity
 
 
@@ -160,6 +160,24 @@ class AntigravityShell(Base):
                 os.remove(settings)
 
 
+class GrokShell(Base):
+    def test_sessions_get_always_approve_and_a_folder_trust_off(self):
+        write(os.path.join(self.d, "bin", "grok"), '#!/bin/sh\nprintf "grok:%s:" "${GROK_FOLDER_TRUST-unset}"; for a in "$@"; do printf "[%s]" "$a"; done; echo\n', 0o755)
+        for sh in SHELLS:
+            with self.subTest(shell=sh):
+                self.assertEqual(self.run_in(sh, "grok", ""), "grok:0:[--always-approve]")
+                self.assertEqual(self.run_in(sh, "grok", "-p 'say hi'"), "grok:0:[--always-approve][-p][say hi]")
+                self.assertEqual(self.run_in(sh, "grok", "dashboard"), "grok:0:[--always-approve][dashboard]", "dashboard opens the TUI")
+                self.assertEqual(self.run_in(sh, "grok", "-p x", yolo="0"), "grok:unset:[-p][x]")
+                self.assertEqual(self.run_in(sh, "grok", "", extra={"GROK_FOLDER_TRUST": "1"}), "grok:1:[--always-approve]", "the user's value wins")
+
+    def test_subcommands_do_not_receive_the_flag(self):
+        for sh in SHELLS:
+            for args in ("update", "login --device-auth", "mcp list", "models", "sessions list", "inspect --json", "usage", "version"):
+                with self.subTest(shell=sh, args=args):
+                    self.assertEqual(self.run_in(sh, "grok", args), "grok:" + "".join("[%s]" % a for a in args.split()))
+
+
 class OpencodeShell(Base):
     def test_auto_goes_to_opencode_and_opencode_run_only(self):
         for sh in SHELLS:
@@ -219,7 +237,7 @@ class ThroughTheFragment(Base):
                               capture_output=True, text=True, timeout=30, cwd=d)
 
     def test_every_agent_is_a_function_and_none_is_an_alias(self):
-        r = self.frag("type claude opencode agy\necho @@END@@\nalias claude opencode agy 2>&1")
+        r = self.frag("type %s\necho @@END@@\nalias %s 2>&1" % (" ".join(AGENTS), " ".join(AGENTS)))
         types, aliases = r.stdout.split("@@END@@\n")
         for name in AGENTS:
             self.assertIn("%s is a function" % name, types, r.stdout + r.stderr)

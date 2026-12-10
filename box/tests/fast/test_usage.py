@@ -17,6 +17,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
+import urllib.parse
 from datetime import datetime, timedelta, timezone
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "support"))
@@ -176,6 +177,27 @@ class UsageCli(unittest.TestCase):
         row = self.run_cli("--json", "--prices", prices)["rows"][0]
         self.assertAlmostEqual(row["cost"], (1600 * 1 + 150 * 10 + 1400 * 0.1) / 1e6, places=6)
         self.assertEqual(row["unpriced_tokens"], 0)
+
+    def test_grok_counts_each_models_part_of_each_turn(self):
+        def part(inp, cached, out):
+            return {"inputTokens": inp, "cachedReadTokens": cached, "outputTokens": out, "reasoningTokens": out // 2, "modelCalls": 1}
+        usage = {"sessionId": "gk1", "updatedAt": "2026-12-01T00:05:00Z", "session": {"primaryModelId": "grok-x"}, "turns": [
+            {"turnNumber": 1, "endedAt": "2026-12-01T00:01:00Z", **part(1000, 400, 50), "modelUsage": {"grok-x": part(1000, 400, 50)}},
+            {"turnNumber": 2, "endedAt": "2026-12-01T00:02:00Z", **part(3000, 1000, 150),
+             "modelUsage": {"grok-x": part(2000, 1000, 100), "grok-4.7": part(1_000_000, 0, 1_000_000)}},
+        ]}
+        folder = urllib.parse.quote(self.wt, safe="")
+        self.write(".grok/sessions/%s/gk1/usage.json" % folder, [json.dumps(usage)])
+        # a long folder is a short name, with the folder in its .cwd file
+        self.write(".grok/sessions/sb-wt-aaaa-0123456789abcdef/.cwd", [os.path.join(self.wt, "box")])
+        self.write(".grok/sessions/sb-wt-aaaa-0123456789abcdef/gk2/usage.json", [json.dumps(dict(usage, sessionId="gk2", turns=usage["turns"][:1]))])
+        row = self.run_cli("--json")["rows"][0]
+        self.assertEqual((row["worktree"], row["agent"], row["messages"]), ("shop/sb-wt-aaaa", "grok", 4))
+        rows = self.run_cli("--json", "--by", "model")["rows"]
+        self.assertEqual({r["model"]: r["tokens"] for r in rows}, {
+            "grok-x": {"input": 2200, "output": 200, "cache_read": 1800, "cache_write": 0},
+            "grok-4.7": {"input": 1_000_000, "output": 1_000_000, "cache_read": 0, "cache_write": 0}})
+        self.assertAlmostEqual({r["model"]: r["cost"] for r in rows}["grok-4.7"], 2 + 6, places=6)
 
     def test_since_and_grouping(self):
         self.write(".claude/projects/p/s1.jsonl", [claude_line("old", "2020-01-01T00:00:00Z", "/elsewhere", model="claude-sonnet-5-5")])

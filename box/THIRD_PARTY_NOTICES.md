@@ -284,6 +284,14 @@ statements below are for people who bake them in or want to know the terms.
 - not redistributed by SwarmBox: npm installs it on first use, into the user's addons volume, with the native program of the platform (`@openai/codex-linux-x64` or `-arm64`, an optional dependency of the same release).
 - [verified: "license" and "repository" fields of the npm registry entry (`npm view @openai/codex`, version 0.172.0); 2026-11-26]
 
+### Grok Build (`@xai-official/grok`, addon `grok`)
+
+- license: Apache-2.0
+- source: https://github.com/xai-org/grok-build
+- not redistributed by SwarmBox: npm installs it on first use, into the user's addons volume, with the native program of the platform (`@xai-official/grok-linux-x64` or `-arm64`, an optional dependency of the same release).
+- [verified: the "license" field of the npm registry entry (`npm view @xai-official/grok`, version 1.0.106, maintainer xai-security) and the LICENSE of the repository, "Apache License, Version 2.0", "Copyright 2023-2026 SpaceXAI"; 2026-12-10]
+- [owner-check: the npm entry has no "repository" field; the source above is the vendor's open-source release of the program, named by its docs]
+
 ### Poetry (addon `poetry`)
 
 - Version: latest at install time (`install.python-poetry.org`)

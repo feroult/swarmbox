@@ -49,7 +49,9 @@ import swarmbox_agents  # noqa: E402  - the agent registry: which agents there a
 
 # Dollars per million tokens: input, output, cache read (cache hits and refreshes), from each vendor's pricing page on PRICES_AS_OF:
 # Claude (platform.claude.com/docs/en/about-claude/pricing), OpenAI (developers.openai.com/api/docs/pricing, the Standard tier, short
-# context), Google (aistudio.google.com/docs/pricing, the Standard paid tier; thinking is billed as output). A built-in id matches the model itself, or the model with a date
+# context), Google (aistudio.google.com/docs/pricing, the Standard paid tier; thinking is billed as output), xAI (docs.grok.com/developers/pricing,
+# checked 2026-12-10, the short-context rates: Grok Build writes its usage per turn, not per request, so its long-context rates, for a request whose
+# prompt reaches 200,000 tokens, cannot be told apart and are not applied). A built-in id matches the model itself, or the model with a date
 # (-20250929, @20250929) or a context tag ([1m]) after it: never a newer model that only starts the same way (claude-opus-5 is not
 # claude-opus-5-6), which shows no price rather than a wrong one.
 PRICES_AS_OF = "2026-12-04"
@@ -77,6 +79,13 @@ PRICES = {
     "claude-haiku-4-5": (1.0, 5.0, 0.10),
     "gpt-6-luna": (0.10, 0.50, 0.01),
     "gemini-4-neon": (3.0, 15.0, 0.15),
+    "grok-4.7": (2.0, 6.0, 0.50),
+    "grok-4.6": (2.0, 6.0, 0.50),
+    "grok-4.5": (2.0, 6.0, 0.30),
+    "grok-4.3": (1.25, 2.50, 0.20),
+    "grok-4.20-multi-agent-0309": (1.25, 2.50, 0.20),
+    "grok-4.20-0309-reasoning": (1.25, 2.50, 0.20),
+    "grok-4.20-0309-non-reasoning": (1.25, 2.50, 0.20),
 }
 # A model priced by prompt length: above the threshold (input + cache reads + cache writes of the request) the whole request pays these.
 LONG_PROMPT = {"claude-haiku-5-5": (100_000, (0.50, 2.50, 0.05))}
