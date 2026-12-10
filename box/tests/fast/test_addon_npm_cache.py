@@ -1,4 +1,4 @@
-"""The fetch and cache modes of the npm installers (codex, opencode, grok) for the host's addon cache (docs/addons-design.md, "The addon
+"""The fetch and cache modes of the npm installers (codex, opencode, grok, copilot) for the host's addon cache (docs/addons-design.md, "The addon
 cache"): ADDON_FETCH makes the folder's npm/ npm's cache and records the version npm installed; ADDON_CACHE installs that version
 --offline from a scratch copy of it, so the read-only cache is never written. A fake npm records how it was called.
 Run: python3 tests/fast/test_addon_npm_cache.py
@@ -14,7 +14,7 @@ sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."
 from helpers import ROOT  # noqa: E402
 
 ADDONS = os.path.join(ROOT, "container", "addons")
-PACKAGES = {"codex": "@openai/codex", "opencode": "@opencode/cli", "grok": "@xai-official/grok"}
+PACKAGES = {"codex": "@openai/codex", "opencode": "@opencode/cli", "grok": "@xai-official/grok", "copilot": "@github/copilot"}
 # grok's installer wants the native program its package's postinstall puts beside the entry, with bin/<cmd> leading to it
 NATIVE = {"grok"}
 
@@ -33,7 +33,14 @@ mkdir -p "$prefix/lib/node_modules/$name" "$prefix/bin" "$npm_config_cache/_caca
 echo tarball > "$npm_config_cache/_cacache/blob"
 echo log > "$npm_config_cache/_logs/debug.log"
 printf '{"name": "%s", "version": "%s"}\n' "$name" "${FAKE_VERSION:-3.2.1}" > "$prefix/lib/node_modules/$name/package.json"
-if [ -n "${FAKE_NATIVE:-}" ]; then
+if [ "$name" = "@github/copilot" ]; then
+    # copilot: a Node launcher, and the native program of the platform that unpacks the package of its version at its first run
+    native="$prefix/lib/node_modules/$name/node_modules/@github/copilot-linux-x64/copilot"
+    mkdir -p "$(dirname "$native")"
+    ln -s ../lib/node_modules/$name/package.json "$prefix/bin/copilot"
+    printf '#!/bin/sh\necho fake\n[ -f "${COPILOT_CLI_DIST_DIR:-/none}/index.js" ] && exit 0\nd=${COPILOT_CACHE_HOME:-$HOME/.cache/copilot}/pkg/linux-x64/%s\nmkdir -p "$d" && echo js > "$d/index.js"\n' "${FAKE_VERSION:-3.2.1}" > "$native"
+    chmod +x "$native"
+elif [ -n "${FAKE_NATIVE:-}" ]; then
     mkdir -p "$prefix/lib/node_modules/$name/bin"
     printf '#!/bin/sh\necho fake\n' > "$prefix/lib/node_modules/$name/bin/${FAKE_CMD}-native"
     chmod +x "$prefix/lib/node_modules/$name/bin/${FAKE_CMD}-native"

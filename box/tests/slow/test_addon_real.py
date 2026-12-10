@@ -39,6 +39,7 @@ TABLE = {
     "opencode": (["opencode", "--version"], VERSION_RE, True),
     "codex": (["codex", "--version"], r"codex-cli " + VERSION_RE, True),
     "grok": (["grok", "--version"], r"grok " + VERSION_RE, True),
+    "copilot": (["copilot", "--version"], r"GitHub Copilot CLI " + VERSION_RE, True),
 }
 COVERED_ELSEWHERE = {"claude": "tests/fast/test_addon_manifest.py", "antigravity": "tests/fast/test_addon_antigravity.py", "voice": "tests/fast/test_addon_voice.py", "sysop": "tests/fast/test_sysop_addon.py",
                      "local-models": "tests/fast/test_addon_models.py"}
@@ -72,9 +73,26 @@ def offenders(changed, allowed_prefixes):
     return bad
 
 
+def settings_file(name):
+    """The SETTINGS_FILE of the addon's agent.conf, or None: the file SwarmBox seeds once from agent/settings.json at a prepare"""
+    try:
+        with open(os.path.join(ADDONS_DIR, name, "agent", "agent.conf")) as f:
+            for line in f:
+                m = re.match(r'^SETTINGS_FILE="?([^"\s]+)"?\s*$', line)
+                if m:
+                    return m.group(1)
+    except OSError:
+        pass
+    return None
+
+
 def allowed_for(name, home="/home/agent", cache=CACHE):
-    """Where an installer of a managed addon may leave files: its install folder, SwarmBox's own state and the npm cache."""
-    return [home + "/.local/share/swarmbox/addons/" + name, home + "/.local/state/swarmbox", "/tmp", cache]
+    """Where an installer of a managed addon may leave files: its install folder, SwarmBox's own state and the npm cache; and the agent's
+    settings file, which SwarmBox's own prepare (at the first call) seeds from the addon's agent/settings.json."""
+    allowed = [home + "/.local/share/swarmbox/addons/" + name, home + "/.local/state/swarmbox", "/tmp", cache]
+    if os.path.isfile(os.path.join(ADDONS_DIR, name, "agent", "settings.json")) and settings_file(name):
+        allowed.append(home + "/" + settings_file(name))
+    return allowed
 
 
 # What a clean cache still holds: npm's log folder and its update-notifier timestamp (an empty marker, measured in 4b.7).

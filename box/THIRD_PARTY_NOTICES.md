@@ -292,6 +292,14 @@ statements below are for people who bake them in or want to know the terms.
 - [verified: the "license" field of the npm registry entry (`npm view @xai-official/grok`, version 1.0.106, maintainer xai-security) and the LICENSE of the repository, "Apache License, Version 2.0", "Copyright 2023-2026 SpaceXAI"; 2026-12-10]
 - [owner-check: the npm entry has no "repository" field; the source above is the vendor's open-source release of the program, named by its docs]
 
+### GitHub Copilot CLI (`@github/copilot`, addon `copilot`)
+
+- license: proprietary, the "GitHub Copilot CLI License" (`LICENSE.md` of the package and of the repository); using it needs a GitHub Copilot plan, Copilot Free included
+- source: https://github.com/github/copilot-cli (the repository holds the license, the docs and the issues, not the program's source)
+- not redistributed by SwarmBox: npm installs it on first use, into the user's addons volume, with the native program of the platform (`@github/copilot-linux-x64` or `-arm64`, an optional dependency of the same release); the install unpacks the program's own package beside it, as its first run would.
+- the addon's icon is SwarmBox's own drawing: the license gives no right to GitHub's names, logos or trademarks beyond naming the program.
+- [verified: the "license" ("SEE LICENSE IN LICENSE.md") and "repository" fields of the npm registry entries (`npm view @github/copilot` and `@github/copilot-linux-x64`, version 1.0.124) and the LICENSE.md of the repository, "GitHub Copilot CLI License"; 2026-12-10]
+
 ### Poetry (addon `poetry`)
 
 - Version: latest at install time (`install.python-poetry.org`)

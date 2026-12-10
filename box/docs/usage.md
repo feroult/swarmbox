@@ -69,6 +69,7 @@ part of what an agent is ([agents-design.md](agents-design.md), 3.2.1). Every ag
 | Antigravity | `~/.gemini/antigravity-cli/conversations/*.db` | the usage of each model response, from agy's own undocumented format (measured against `agy -p --output-format json`); thinking counts as output |
 | OpenCode | `$XDG_DATA_HOME/opencode/opencode.db` (default `~/.local/share/opencode`) | the `tokens` of each assistant message; reasoning counts as output |
 | Grok | `$GROK_HOME/sessions/*/*/usage.json` (default `~/.grok/sessions`) | each model's part of each turn (grok keeps no record per request); reasoning counts as output. Priced at the short-context rates (below) |
+| GitHub Copilot | `$COPILOT_HOME/session-state/*/events.jsonl` (default `~/.copilot`), the folder and branch from `workspace.yaml` | each `session.usage_record` event (one per model call); reasoning counts as output. A model is priced at its vendor's list price (`claude-sonnet-5.5` as `claude-sonnet-5-5`, `-fast` as fast mode), not at what Copilot bills (AI credits, premium requests); the models of Copilot's own `auto` (MAI) have no list price and show none |
 
 A session counts for the folder it started in, and a folder inside a SwarmBox worktree (`…/worktrees/<repo>/<name>/…`) counts for that
 worktree, shown as `<repo>/<name>`. A newer agent that changes its format makes its adapter read nothing: `swarmbox-usage --check`

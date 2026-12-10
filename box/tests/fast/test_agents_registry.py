@@ -37,6 +37,7 @@ for (const c of job.vec.detect) out.detect.push([A.detectAgent(c.term, {}, base)
 for (const c of job.vec.launch) out.launch.push(A.launchScript(c.id, { resume: c.resume }, base));
 out.argv = job.vec.argv.map((c) => A.buildAgentArgv(c.agent, c.resume, { ...base, ...c.env }, { context: c.context !== false }));
 out.ids = A.listAgents(base).map((a) => a.id);
+out.secrets = Object.fromEntries(A.listAgents(base).map((a) => [a.id, a.secrets]));
 out.status = job.vec.status.map((c) => A.effectiveStatus(c.status, base));
 out.parse = A.parseConf(job.conf_text);
 process.stdout.write(JSON.stringify(out));
@@ -131,6 +132,11 @@ class RegistryVectors(unittest.TestCase):
         self.assertEqual(got["parse"], py)
         self.assertEqual(py["values"], {"ID": "x", "LABEL": "Two words", "ALIASES": "a b  c", "EMPTY": ""})
         self.assertEqual(len(py["problems"]), 3, py["problems"])   # BAD LINE, the $, the quotes inside
+        # the logins of the agents (SECRET_FILES: a path, or PATH:KEY,KEY for the keys of a JSON file that hold it) read alike
+        secrets = {a["id"]: a["secrets"] for a in A.agents(self.env)}
+        self.assertEqual(got["secrets"], secrets)
+        for aid, sec in secrets.items():
+            self.assertLessEqual(set(sec["file_keys"]), set(sec["files"]), aid)
 
     def test_a_user_addon_without_agent_hides_the_image_agent_of_the_same_name(self):
         d = os.path.join(self.w.user, "claude")
