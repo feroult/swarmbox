@@ -1614,13 +1614,12 @@ cmd_sync() {
 NEWEST_TIMEOUT=${SWARMBOX_TEST_NEWEST_TIMEOUT:-120}
 newest_of() {
     local name=$1 out status=0 t="$WORK/newest-$1"
-    NEWEST_CUR= NEWEST_NEW= NEWEST_WHY=
+    NEWEST_CUR='' NEWEST_NEW='' NEWEST_WHY=''
     rm -rf "$t"
     mkdir -p "$t/home" "$t/tmp" || { NEWEST_WHY="cannot create a scratch folder"; return 1; }
     out=$(
         cd "$t/home" || exit 1
-        export ADDON_PREFIX=$TDIR/$name/current TMPDIR=$t/tmp HOME=$t/home
-        exec timeout -k 2 "$NEWEST_TIMEOUT" bash "$MDIR/newest.sh"
+        exec env ADDON_PREFIX="$TDIR/$name/current" TMPDIR="$t/tmp" HOME="$t/home" timeout -k 2 "$NEWEST_TIMEOUT" bash "$MDIR/newest.sh"
     ) </dev/null 9>&- 8>&- 7>&- 6>&- || status=$?
     rm -rf "$t"
     if [ "$status" -ne 0 ]; then
@@ -1630,7 +1629,7 @@ newest_of() {
     read -r NEWEST_CUR NEWEST_NEW _ <<< "$out"
     if ! version_ok "$NEWEST_CUR" || ! version_ok "$NEWEST_NEW"; then
         NEWEST_WHY="newest.sh printed '${out%%$'\n'*}', not two versions"
-        NEWEST_CUR= NEWEST_NEW=
+        NEWEST_CUR='' NEWEST_NEW=''
         return 1
     fi
 }
