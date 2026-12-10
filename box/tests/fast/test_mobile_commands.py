@@ -247,8 +247,8 @@ try {
   // ---- meta: the sysop is up, its summaries, v1.6 capabilities, the box's speech (the voice service answers its health).
   let r = await raw('GET', '/m/v1/meta');
   out('meta', r.data);
-  assert.equal(r.data.api_version, '1.17');
-  assert.deepEqual(r.data.capabilities, ['sysop', 'sysop.activity', 'repos.context', 'summaries', 'terminal.size', 'terminal.stream', 'worktrees', 'worktrees.detail', 'worktrees.push', 'worktrees.commit', 'repos.main', 'agents.manage', 'dialogs', 'briefing', 'push.relay', 'files', 'previews', 'usage', 'previews.manage', 'agents.park', 'box.settings', 'box.admin', 'voice.box_stt', 'voice.transcribe']);
+  assert.equal(r.data.api_version, '1.18');
+  assert.deepEqual(r.data.capabilities, ['sysop', 'sysop.activity', 'repos.context', 'summaries', 'terminal.size', 'terminal.stream', 'worktrees', 'worktrees.detail', 'worktrees.push', 'worktrees.commit', 'repos.main', 'agents.manage', 'agents.new_folder', 'dialogs', 'briefing', 'push.relay', 'files', 'previews', 'usage', 'previews.manage', 'agents.park', 'box.settings', 'box.admin', 'voice.box_stt', 'voice.transcribe']);
   // The files need their own scope (files.read), which a device without it is refused.
   r = await raw('GET', '/m/v1/files/stat?path=~', { headers: { Authorization: `Bearer ${lowly.token}` } });
   assert.equal(code(r), 'scope_denied');
@@ -924,6 +924,36 @@ assert.ok(hc.calls.some((c) => c.method === 'terminal.interrupt' && c.params.ter
 r = await cmd('POST', `/m/v1/agents/${createdId}/close`, { body: {} });
 assert.equal(r.status, 200, r.text);
 assert.equal(hc.terminals.has(createdId), false);
+
+// 1b. POST /m/v1/agents with new_folder (1.18): the folder made (git init in it), then the tab there; all or nothing
+r = await cmd('POST', '/m/v1/agents', { body: { kind: 'claude', cwd: '~/clients/acme-landing', new_folder: { git_init: true } } });
+assert.equal(r.status, 201, r.text);
+const inNew = hc.terminals.get(r.json.agent_id);
+assert.equal(inNew.cwd, path.join(home, 'clients', 'acme-landing'));
+assert.ok(fs.statSync(path.join(home, 'clients', 'acme-landing', '.git')).isDirectory());
+const madeAudit = auditLines().filter((e) => e.event === 'mobile.agent.create').pop();
+assert.ok(JSON.stringify(madeAudit).includes('"git_init":true'), JSON.stringify(madeAudit));
+r = await cmd('POST', '/m/v1/agents', { body: { kind: 'shell', cwd: '~/clients/acme-landing', new_folder: { git_init: false } } });
+assert.equal(r.status, 409, r.text);
+assert.equal(r.json.error.code, 'folder_exists');
+for (const bad of [
+  { kind: 'claude', new_folder: { git_init: true } },
+  { kind: 'claude', cwd: '~/clients/x', new_folder: { git_init: true }, worktree_choice: 'new' },
+  { kind: 'claude', cwd: '~/clients/x', new_folder: { git_init: 'yes' } },
+  { kind: 'claude', cwd: '~/clients/x', new_folder: { git_init: true, template: 'react' } },
+]) {
+  r = await cmd('POST', '/m/v1/agents', { body: bad });
+  assert.equal(r.status, 400, JSON.stringify(bad));
+  assert.equal(r.json.error.code, 'bad_body');
+}
+assert.equal(fs.existsSync(path.join(home, 'clients', 'x')), false, 'a refused body makes nothing');
+// the tab does not open: the folder goes with it
+const hcCall = hc.call;
+hc.call = async (method, params) => { if (method === 'terminal.run') throw new Error('herdr is not answering'); return hcCall.call(hc, method, params); };
+r = await cmd('POST', '/m/v1/agents', { body: { kind: 'shell', cwd: '~/teams/red/api', new_folder: { git_init: true } } });
+hc.call = hcCall;
+assert.equal(r.status >= 500, true, r.text);
+assert.equal(fs.existsSync(path.join(home, 'teams')), false, 'no folder without its tab');
 
 // 2. Deterministic POST /m/v1/parked/:pin_id/wake
 r = await cmd('POST', '/m/v1/parked/p_112233/wake', { body: {} });

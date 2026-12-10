@@ -30,6 +30,7 @@ import { sysopConfigPatch } from './mobile-sysop.mjs';
 import { handleMobileContext } from './mobile-context.mjs';
 import { handleMobileRepo } from './mobile-repos.mjs';
 import { handleMobileWorktree } from './mobile-worktrees.mjs';
+import { NewFolderError, makeNewFolder } from './new-folder.mjs';
 import { runSysopAnswer, runSysopGoal } from './routes-system.mjs';
 import {
   closeTabSession,
@@ -367,17 +368,36 @@ export async function handleMobileCommand(req, res, url, route, { m, ctx, send, 
     const body = jsonObject(raw);
     const kindOk = typeof body.kind === 'string' &&
       (body.kind === 'shell' || body.kind === 'agent' || Boolean(normalizeAgentName(body.kind)));
-    if (!only(body, ['kind', 'cwd', 'title', 'worktree_choice', 'resume']) ||
+    // new_folder (1.18, agent-create-request.schema.json): {git_init}, with a cwd and without a worktree_choice
+    const newFolder = body.new_folder;
+    const newFolderOk = newFolder === undefined || (newFolder !== null && typeof newFolder === 'object' && !Array.isArray(newFolder) &&
+      only(newFolder, ['git_init']) && typeof newFolder.git_init === 'boolean' &&
+      body.cwd !== undefined && body.worktree_choice === undefined);
+    if (!only(body, ['kind', 'cwd', 'title', 'worktree_choice', 'resume', 'new_folder']) ||
       !kindOk ||
+      !newFolderOk ||
       (body.title !== undefined && !text(body.title, 60)) ||
       (body.worktree_choice !== undefined && !['new', 'same'].includes(body.worktree_choice)) ||
       (body.resume !== undefined && !['continue', 'fresh'].includes(body.resume))) {
-      throw new AuthError(400, 'bad_body', 'create agent takes {kind, cwd?, title?, worktree_choice?, resume?}');
+      throw new AuthError(400, 'bad_body', 'create agent takes {kind, cwd?, title?, worktree_choice?, resume?, new_folder?: {git_init}} (new_folder needs cwd, not worktree_choice)');
     }
     const cwd = expandCwd(body.cwd);
     const title = body.title !== undefined ? cleanSessionTitle(body.title) : '';
     if (body.title !== undefined && !title) throw new AuthError(400, 'bad_body', 'title cannot be empty');
-    auditOrFail('mobile.agent.create', { device_id: who.deviceId, kind: body.kind, cwd, title: title || null });
+    auditOrFail('mobile.agent.create', {
+      device_id: who.deviceId, kind: body.kind, cwd, title: title || null,
+      ...(newFolder ? { new_folder: true, git_init: newFolder.git_init } : {}),
+    });
+    // The new folder first (new-folder.mjs, all or nothing); a tab that then does not open takes it away again.
+    let made = null;
+    if (newFolder) {
+      try {
+        made = await makeNewFolder(cwd, { gitInit: newFolder.git_init });
+      } catch (err) {
+        if (err instanceof NewFolderError) throw new AuthError(err.status, err.code, err.message);
+        throw err;
+      }
+    }
     const reqBody = {
       preset: body.kind === 'shell' ? 'shell' : 'agent',
       ...(body.kind !== 'shell' && body.kind !== 'agent' ? { agent: body.kind } : {}),
@@ -386,8 +406,15 @@ export async function handleMobileCommand(req, res, url, route, { m, ctx, send, 
       ...(body.worktree_choice ? { worktree_choice: body.worktree_choice } : {}),
       ...(body.resume ? { resume: body.resume } : {}),
     };
-    const out = await createTabSession(reqBody, ctx);
+    let out;
+    try {
+      out = await createTabSession(made ? { ...reqBody, cwd: made.path } : reqBody, ctx);
+    } catch (err) {
+      if (made) made.undo();
+      throw err;
+    }
     if (out.status >= 400) {
+      if (made) made.undo();
       throw new AuthError(out.status, out.body?.error || 'create_failed', out.body?.message || 'could not create agent');
     }
     const agentId = out.body?.terminal?.address || out.body?.address || '';

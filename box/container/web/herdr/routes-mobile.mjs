@@ -22,7 +22,7 @@ import { createMobileStore } from './mobile-store.mjs';
 import { readLanguagePrefs } from './agent-language.mjs';
 import { DEFAULT_THEME, readSavedTheme } from './themes.mjs';
 
-export const API_VERSION = '1.17';
+export const API_VERSION = '1.18';
 export const HEARTBEAT_S = 25;
 const JOURNAL_DEBOUNCE_MS = 150;
 
@@ -265,7 +265,7 @@ async function capabilities(snapshot, m) {
   if (sysop && sysop.up === true && !(sysop.settings && sysop.settings.summaries === 'off')) out.push('summaries');
   out.push('terminal.size', 'terminal.stream');
   if (Array.isArray(snapshot.worktrees)) out.push('worktrees', 'worktrees.detail', 'worktrees.push', 'worktrees.commit', 'repos.main');
-  out.push('agents.manage');
+  out.push('agents.manage', 'agents.new_folder'); // 1.18: POST /agents with new_folder (new-folder.mjs)
   out.push('dialogs');
   out.push('briefing');
   out.push('push.relay');
