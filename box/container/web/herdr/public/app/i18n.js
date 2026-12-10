@@ -100,7 +100,7 @@ export function errorText(d, fallback = '') {
   // bad_engine_version bad_json bad_language bad_model_name bad_model_params bad_model_ref bad_model_search bad_origin bad_packages
   // bad_prefs bad_prune bad_remove bad_search bad_title bad_usage_query base_missing base_not_checked_out box_status_failed branch_exists
   // connect_failed connect_not_waiting containers_status_failed detached_head dirty_base
-  // dirty_worktree empty_answer empty_goal empty_image engine_reset_failed engine_update_failed forbidden internal invalid_path
+  // dirty_worktree empty_answer empty_goal empty_image engine_reset_failed engine_update_failed folder_exists folder_failed forbidden git_init_failed internal invalid_path
   // invalid_url job_busy job_cancelled job_lost job_not_cancellable merge_conflict missing_cwd missing_path model_add_failed
   // model_in_use model_search_failed model_unload_failed models_not_installed models_status_failed no_answer_keys no_commits
   // no_context no_failed_push no_git no_main_agent no_push_job no_remote no_repo no_such_pin no_such_tab no_verify_cmd not_a_dir

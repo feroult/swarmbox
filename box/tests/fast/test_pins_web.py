@@ -436,6 +436,19 @@ try {
   assert.ok(!dirs.data.entries.some((d) => d.name.startsWith('.')), 'hidden folders are skipped');
   const noDir = await api('GET', `/api/dirs?path=${encodeURIComponent(path.join(proj2, 'missing'))}`);
   assert.equal(noDir.status, 404);
+  // New folder: made with the folders on its way and git init in it; a folder already there is refused and left alone
+  const fresh = path.join(process.env.HOME, 'clients', 'fresh-app');
+  const made = await api('POST', '/api/dirs', { path: fresh, git_init: true });
+  assert.equal(made.status, 201, JSON.stringify(made.data));
+  assert.equal(made.data.is_git, true);
+  assert.ok(fs.statSync(path.join(fresh, '.git')).isDirectory());
+  const plain = await api('POST', '/api/dirs', { path: path.join(process.env.HOME, 'notes') });
+  assert.equal(plain.status, 201);
+  assert.equal(plain.data.is_git, false);
+  const again = await api('POST', '/api/dirs', { path: proj2, git_init: true });
+  assert.equal(again.data.error, 'folder_exists');
+  assert.ok(!fs.existsSync(path.join(proj2, '.git')), 'a folder already there is not touched');
+  assert.equal((await api('POST', '/api/dirs', { path: 'relative/x' })).status, 400);
 
   // 11. The default agent: one answer for New agent and worktree open, whatever name the box's AGENT setting uses
   const killAll = async () => { for (const t of hc.listSnapshot()) await api('DELETE', `/api/tabs/${t.address}`); };
