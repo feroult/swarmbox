@@ -1,12 +1,15 @@
 // Settings > MCP (docs/mcp.md): the box's MCP servers through `swarmbox-mcp`. Every answer is the command's own JSON; a secret or a
 // config travels on its standard input, never on its command line (another user's `ps` would see it). The OAuth callback is a GET the
 // browser lands on after the authorization server: it finishes the login (its `state` is the one-use proof that this box started it)
-// and answers a small page that tells the Settings page (BroadcastChannel, /mcp-callback.js) and closes itself.
+// and answers a small page that tells the Settings page (BroadcastChannel, /mcp-callback.js) and closes itself. "Find a server" searches
+// the MCP Registry through this server (mcp-registry.mjs); before a remote server is added, a probe says whether the box reaches it and
+// how it signs in.
 
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { runCommand } from './hc-client.mjs';
+import { search as searchRegistry } from './mcp-registry.mjs';
 import { SECURITY_HEADERS, readBody, sendJson } from './http-utils.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
@@ -44,7 +47,9 @@ async function run(args, stdin = null, timeoutMs = SYNC_TIMEOUT_MS) {
 function fromFailure(r, data) {
   if (data && data.ok === false) {
     const status = data.error === 'not_found' ? 404 : r.code === 2 ? 400 : 409;
-    return { status, data: { error: data.error || 'mcp_failed', message: data.message || 'swarmbox-mcp failed' } };
+    // its bad_url is about a server's address, not the Browser's (whose code has words of its own): its message shows
+    const error = data.error === 'bad_url' ? 'mcp_bad_url' : data.error || 'mcp_failed';
+    return { status, data: { error, message: data.message || 'swarmbox-mcp failed' } };
   }
   if (r.code === 124) return { status: 504, data: { error: 'mcp_timeout', message: 'swarmbox-mcp did not answer in time' } };
   const msg = String(r.stderr || r.stdout || 'swarmbox-mcp failed').trim().split('\n').pop().slice(0, 300);
@@ -133,6 +138,27 @@ export async function handleMcpRoutes(req, res, url, pathname) {
 
   if (pathname === '/api/mcp' && req.method === 'GET') {
     const r = await run(['list', '--json'], null, READ_TIMEOUT_MS);
+    sendJson(res, r.status, r.data);
+    return true;
+  }
+
+  if (pathname === '/api/mcp/registry' && req.method === 'GET') {
+    const q = String(url.searchParams.get('q') || '').trim();
+    if (q.length < 2 || q.length > 100 || /[\u0000-\u001f\u007f]/.test(q)) return bad(res, 'mcp_bad_query', 'search with 2 to 100 characters');
+    try {
+      sendJson(res, 200, { query: q, ...(await searchRegistry(q)) });
+    } catch (err) {
+      sendJson(res, 502, { error: 'mcp_registry_unavailable', message: err.message || 'the MCP Registry cannot be reached' });
+    }
+    return true;
+  }
+
+  if (pathname === '/api/mcp/probe' && req.method === 'POST') {
+    const body = await readBody(req, 8 * 1024).catch(() => ({}));
+    const target = typeof body.url === 'string' ? body.url.trim() : '';
+    if (!/^https?:\/\/[^\s/?#]+[^\s]*$/.test(target) || target.length > 2048) return bad(res, 'mcp_bad_url', 'the url must be an http:// or https:// address');
+    // --url=value: a value that starts with a dash stays a value
+    const r = await run(['probe', `--url=${target}`, '--json'], null, TEST_TIMEOUT_MS);
     sendJson(res, r.status, r.data);
     return true;
   }

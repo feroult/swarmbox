@@ -268,6 +268,7 @@ PATH_RULES = (
     ("container/web/herdr/mobile-reads.mjs", "areas", ("herdr", "mobile")),
     ("container/web/herdr/session-hub.mjs", "areas", ("herdr", "tabs")),
     ("container/web/herdr/routes-mcp.mjs", "areas", ("herdr", "mcp")),
+    ("container/web/herdr/mcp-registry.mjs", "areas", ("herdr", "mcp")),
     ("container/web/herdr/public/app/settings-mcp.js", "areas", ("herdr", "mcp")),
     ("container/web/herdr/", "areas", ("herdr",)),
     ("container/host/", "areas", ("host",)),
