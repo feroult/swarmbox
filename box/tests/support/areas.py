@@ -30,6 +30,8 @@ AREAS = {
         "test_herdr_file_preview.py",
         "test_box_web.py",
         "test_settings_box.py",
+        "test_settings_browser.py",
+        "test_http_client.py",
         "test_web_server.py",
         "test_web_bundle.py",
         "test_web_static_cache.py",
@@ -184,6 +186,13 @@ AREAS = {
         "test_addon_grok.py",
         "test_agents_registry.py",
     ),
+    # The shared browser (docs/browser.md): swarmbox-browser, the Studio's routes, the Browser page and Settings > Browser.
+    "browser": (
+        "test_browser.py",
+        "test_browser_web.py",
+        "test_settings_browser.py",
+        "test_http_client.py",
+    ),
     # The box's MCP servers (docs/mcp.md): the registry and the agents' lists, secrets, OAuth, the HTTP bridge, the Studio's routes.
     "mcp": (
         "test_mcp_registry.py",
@@ -267,6 +276,11 @@ PATH_RULES = (
     ("container/web/herdr/mobile-commands.mjs", "areas", ("herdr", "mobile")),
     ("container/web/herdr/mobile-reads.mjs", "areas", ("herdr", "mobile")),
     ("container/web/herdr/session-hub.mjs", "areas", ("herdr", "tabs")),
+    ("container/scripts/swarmbox-browser.py", "areas", ("browser",)),
+    ("container/web/herdr/routes-browser.mjs", "areas", ("herdr", "browser")),
+    ("container/web/herdr/http-client.mjs", "areas", ("herdr", "browser", "mcp", "mobile")),
+    ("container/web/herdr/public/browser.*", "areas", ("herdr", "browser")),
+    ("container/web/herdr/public/app/settings-browser.js", "areas", ("herdr", "browser")),
     ("container/web/herdr/routes-mcp.mjs", "areas", ("herdr", "mcp")),
     ("container/web/herdr/mcp-registry.mjs", "areas", ("herdr", "mcp")),
     ("container/web/herdr/public/app/settings-mcp.js", "areas", ("herdr", "mcp")),

@@ -60,6 +60,7 @@ import fs from 'node:fs';
 import net from 'node:net';
 import { EventEmitter } from 'node:events';
 import { createGateway } from SERVER_PATH;
+import { httpRequest } from './http-client.mjs';
 
 class FakeHc extends EventEmitter {
   constructor() { super(); this.proc = {}; }
@@ -71,10 +72,13 @@ const gw = createGateway({ hc: new FakeHc() });
 await new Promise((resolve) => gw.server.listen(0, '127.0.0.1', resolve));
 const port = gw.server.address().port;
 const base = `http://127.0.0.1:${port}`;
+// the harness runs under node --lite-mode, as the box runs the server: no fetch there (http-client.mjs says why)
 async function api(method, p, body) {
-  const r = await fetch(`${base}${p}`, { method, headers: { 'Content-Type': 'application/json', Origin: base },
+  const r = await httpRequest(`${base}${p}`, { method, headers: { 'Content-Type': 'application/json', Origin: base },
     body: body === undefined ? undefined : JSON.stringify(body) });
-  return { status: r.status, data: await r.json().catch(() => ({})) };
+  let data = {};
+  try { data = r.json(); } catch (_) {}
+  return { status: r.status, data };
 }
 // a raw upgrade request: the status line the gateway answers
 function upgrade(path, origin) {
@@ -91,11 +95,11 @@ function upgrade(path, origin) {
 }
 try {
   // the page itself, alone in a browser tab
-  let res = await fetch(`${base}/browser`);
+  const res = await httpRequest(`${base}/browser`);
   assert.equal(res.status, 200);
   // its script by the digest of its content: a tunnel that caches the script for hours cannot serve an old one with a new page
-  assert.match(await res.text(), /src="\/browser\.js\?v=[\w-]{12}"/);
-  assert.equal(res.headers.get('cache-control'), 'no-store');
+  assert.match(res.text, /src="\/browser\.js\?v=[\w-]{12}"/);
+  assert.equal(res.headers['cache-control'], 'no-store');
 
   // nothing runs before somebody looks
   let r = await api('GET', '/api/browser');
@@ -161,6 +165,18 @@ try {
   // the mode is shared or isolated
   r = await api('POST', '/api/browser/mode', { mode: 'everything' });
   assert.equal(r.status, 400);
+
+  // Settings > Browser: idle minutes and the profile, saved by swarmbox-browser; the answer is the new status
+  r = await api('POST', '/api/browser/settings', { idleMinutes: 30, profile: 'kept' });
+  assert.equal(r.status, 200, JSON.stringify(r.data));
+  assert.deepEqual([r.data.idleMinutes, r.data.profile, r.data.runningProfile], [30, 'kept', 'fresh']);
+  const saved = JSON.parse(fs.readFileSync(process.env.XDG_CONFIG_HOME + '/swarmbox/browser.json', 'utf8'));
+  assert.deepEqual([saved.mode, saved.idleMinutes, saved.profile], ['shared', 30, 'kept']);
+  for (const bad of [{}, { idleMinutes: -1 }, { idleMinutes: 2.5 }, { idleMinutes: '5' }, { profile: 'shared' }, { idleMinutes: 5, profile: 'x' }]) {
+    r = await api('POST', '/api/browser/settings', bad);
+    assert.equal(r.status, 400, JSON.stringify(bad));
+  }
+  assert.equal(JSON.parse(fs.readFileSync(process.env.XDG_CONFIG_HOME + '/swarmbox/browser.json', 'utf8')).idleMinutes, 30);
   console.log('BROWSER_WEB_OK');
 } catch (e) {
   console.error(e);
@@ -237,7 +253,8 @@ class BrowserGateway(unittest.TestCase):
             "JOURNAL": os.path.join(self.tmp, "run", "browser", "activity.jsonl"),
         }
         self.addCleanup(self.stop_browser, env)
-        p = subprocess.run(["node", run], env=env, capture_output=True, text=True, timeout=90)
+        # --lite-mode: the flag the box runs the Studio with (mux/herdr.sh); without it, a fetch that fails in the box passed here
+        p = subprocess.run(["node", "--lite-mode", run], env=env, capture_output=True, text=True, timeout=90)
         self.assertEqual(p.returncode, 0, "stdout:\n%s\nstderr:\n%s" % (p.stdout, p.stderr))
         self.assertIn("BROWSER_WEB_OK", p.stdout)
 
