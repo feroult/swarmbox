@@ -218,6 +218,17 @@ class McpCopyTest(unittest.TestCase):
         self.assertIn("prepare-failed: claude: agent/mcp.sh failed", r.stderr)
         self.assertEqual(self.copied(), {"mcpServers": {}})
 
+    def test_the_box_s_layer_of_settings_holds_the_power_hooks_and_the_claude_function_passes_it(self):
+        self.assertEqual(self.run_prepare().returncode, 0)
+        layer = os.path.join(self.home, ".claude", "swarmbox-settings.json")
+        with open(layer, encoding="utf-8") as f:
+            hooks = json.load(f)["hooks"]
+        self.assertEqual(sorted(hooks), ["PostToolUse", "SessionEnd", "Stop"])
+        self.assertEqual({h["command"] for e in hooks.values() for x in e for h in x["hooks"]}, {"swarmbox-power hook claude"})
+        self.assertEqual(stat.S_IMODE(os.stat(layer).st_mode), 0o600)
+        with open(os.path.join(ADDON, "agent", "agent.conf"), encoding="utf-8") as f:
+            self.assertIn("--settings {home}/.claude/swarmbox-settings.json", f.read())
+
 
 class InstallDownloadTest(unittest.TestCase):
     """install.sh with a fake curl that fails: one line names the addon and the step, the vendor installer never runs."""

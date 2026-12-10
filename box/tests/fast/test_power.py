@@ -61,7 +61,7 @@ class PowerCase(unittest.TestCase):
         for pid, (name, own, kids) in {"1": ("init", 0, collected), "42": ("make (a build)", usec, 0)}.items():
             os.makedirs(os.path.join(self.proc, pid), exist_ok=True)
             with open(os.path.join(self.proc, pid, "stat"), "w") as f:
-                f.write("%s (%s) S 0 1 1 0 -1 0 0 0 0 0 %d 0 %d 0 20 0 1 0\n" % (pid, name, own * hz // 1_000_000, kids * hz // 1_000_000))
+                f.write("%s (%s) S 0 1 1 0 -1 0 0 0 0 0 %d 0 %d 0 20 0 1 0 777\n" % (pid, name, own * hz // 1_000_000, kids * hz // 1_000_000))
 
     def typed(self):
         """Someone typed into a terminal made a moment before (its change time is the real clock's): the time of the input."""
@@ -132,8 +132,14 @@ class Agents(PowerCase):
 
     def test_an_agent_that_waits_for_the_user_does_not(self):
         self.tabs([{"tab": "t3", "agent": "claude", "status": {"state": "idle", "app": "claude"}},
-                   {"tab": "t4", "agent": "claude", "status": {"state": "working", "app": "claude", "msg": "1 shell still running"}}])
+                   {"tab": "t4", "agent": "claude", "status": {"state": "done", "app": "claude"}}])
         self.assertTrue(self.quiet_then()[1]["suspendable"])
+
+    def test_one_that_awaits_its_background_tasks_is_a_wait_not_a_working_agent(self):
+        self.tabs([{"tab": "t4", "agent": "claude", "status": {"state": "working", "app": "claude", "msg": "1 shell, 1 monitor still running"}}])
+        ev, answer = self.quiet_then()
+        self.assertFalse(answer["suspendable"])
+        self.assertEqual(list(ev["blockers"]), ["wait"])
 
     def test_a_possibly_stuck_agent_does_not(self):
         self.tabs([{"tab": "t3", "agent": "claude", "status": {"state": "working", "app": "claude"}, "stuck": {"silent_s": 900}}])

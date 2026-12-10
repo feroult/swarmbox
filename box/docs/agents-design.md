@@ -145,6 +145,7 @@ container/addons/antigravity/
     ├── screen.py       screen adapter: state / input box / submit check when OSC 7501 is missing
     ├── history.py      the user's last prompts in a folder (for the sysop's tab naming)
     ├── usage.py        the usage adapter: the requests of its sessions, from its own transcripts (swarmbox-usage)
+    ├── power.py        the power adapter: one event of the agent's hooks, as the waits swarmbox-power keeps (docs/power-waits.md)
     ├── shell.sh        only when the generated wrapper is not enough (OpenCode's `run --auto`)
     └── terminal.mjs    only when the terminal profile's numbers are not enough (no agent needs it today)
 ```
@@ -162,12 +163,13 @@ Every capability has a **default in the core**, so an agent declares only what d
 | Default settings | `settings.json` | data | shared seeding helper in `prepare` | none |
 | Statusline | `statusline.sh` | sh | the agent itself | none |
 | Live status source | `agent.conf` (`STATUS=osc7501`) | data | gateway, tabs, sysop | `osc7501` |
-| A `working` that is idle | `agent.conf` (`IDLE_MSG`, its first group the `background` count), applied by `effective_status` / `effectiveStatus` where herdr-core's status enters (`swarmbox-tabs`, `hc-client.mjs`); the mobile API's `background` (m-v1 1.7) | data | gateway, tabs, sysop, app | none |
+| A `working` that is idle | `agent.conf` (`IDLE_MSG`; the numbers in the msg, added up, are the `background` count, which `swarmbox-power` counts as a wait), applied by `effective_status` / `effectiveStatus` where herdr-core's status enters (`swarmbox-tabs`, `hc-client.mjs`); the mobile API's `background` (m-v1 1.7) | data | gateway, tabs, sysop, app | none |
 | Screen fallback: state, input box, submit check | `screen.py` | Python | `swarmbox-tabs`, sysop | state `unknown`, submit `unverified` |
 | **Terminal profile**: hydration and resize timings, late-redraw window, copy glyphs, image paste mode | `agent.conf` (`TERM_*`), or `terminal.mjs` | data / Node | gateway (hydration, resize mask), Web Studio via `/api/agents` | the core's TUI profile |
 | Input semantics: reserved prefixes, permission answer keys | `agent.conf` | data | tabs, sysop policy, gateway `answer` | `/ !`; answering disabled |
 | Prompt history | `history.py`, or `HISTORY=jsonl:...` | Python / data | sysop autoname | redacted screen text |
 | **Token usage** (the usage adapter, 3.2.1): where the agent's transcripts are, and one record per request (or per growth of a running total) of each | `usage.py` | Python | `swarmbox-usage` and its ledger, the Web Studio's Usage ([usage.md](usage.md)), `swarmbox-doctor` | the agent is not in the report |
+| **Waits for power** ([power-waits.md](power-waits.md)): the agent's monitors and scheduled prompts, from its own hooks (which its `MCP_ARGS` or settings install, calling `swarmbox-power hook ID`) | `power.py` | Python | `swarmbox-power` (the `wait` blocker, `next_wake_at`) | only the inferred wait of `background` |
 | Namer and brain command templates, login hint, default model | `agent.conf` | data | sysop | agent not usable as namer/brain |
 | Repository context: the words that hand the digest to the agent in the form it takes best (`CONTEXT_ARGS`: `{context_file}` the file, `{context_dir}` a folder holding it as `AGENTS.md`, `{context_toml}` its text as a TOML string; an addon with its own `shell.sh` calls `_sb_context`), and the one-shot call that writes the digest (`DIGEST`, `DIGEST_MODEL`) | `agent.conf` | data | generated shell wrapper, sysop autocontext | the agent starts without context; agent not usable to write digests |
 | Secrets: env vars, credential files | `agent.conf` | data | sysop risk | none |
@@ -213,6 +215,11 @@ def messages(cwd, home, now):   # -> [{"text": str, "ts": float, "session": str}
 # agent/usage.py: the usage adapter (3.2.1)
 def sources(home, env):             # -> [path]: every transcript of the agent (a file, or a SQLite database)
 def records(source, home, env):     # -> iterable of the requests of one source (the record below)
+
+# agent/power.py: the power adapter (docs/power-waits.md)
+def event(payload):         # -> {"session", and what changed: "end", "monitor" (id, timeout s), "cron" (id, {schedule, recurring, next}),
+                            #     "uncron" id, "wakeup" epoch, "monitors" [ids] and "crons" [{id, schedule, recurring, loop}] (all that is
+                            #     left, at a turn's end)} | None; ids, kinds, cron expressions and times only, never a prompt or a command
 ```
 
 Claude Code's heuristics of `swarmbox-tabs.py:446-512` and `:1360-1380` move as they are into `addons/claude/agent/screen.py`; the
