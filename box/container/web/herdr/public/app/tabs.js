@@ -1000,12 +1000,16 @@ export function renderTabs(force = false) {
 
       const stage = document.createElement('div');
       stage.className = 'pixel-stage';
+      // its frame (the unseen ring, the amber alert ring, the working beam drawn by ::before) and its avatar's bob run on the clock,
+      // so a redraw of the list (a new agent, another card changing state) does not restart them
       if (isUnseen) phase(stage, 3200);
+      else if (cs.agent === 'blocked') phase(stage, 1300);
+      if (cs.agent === 'working') stage.style.setProperty('--sb-orbit-delay', `-${Date.now() % 2200}ms`);
       // the avatar is a picture of what the card's name already says: its frame shows the state, the pill names it
       stage.setAttribute('aria-hidden', 'true');
       stage.innerHTML = pixelIconHtml(agentKind);
-      if (tState === 'working') phase(stage.querySelector('svg'), 900);
-      else if (tState === 'blocked') phase(stage.querySelector('svg'), 550);
+      if (cs.agent === 'working') phase(stage.querySelector('svg'), 900);
+      else if (cs.agent === 'blocked') phase(stage.querySelector('svg'), 550);
       // an idle agent sleeps: two z rise from its head (its own expression, not a badge)
       if (cs.agent === 'idle') {
         const zz = document.createElement('span');
