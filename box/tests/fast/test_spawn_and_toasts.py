@@ -241,5 +241,50 @@ console.log(JSON.stringify(out));
         self.assertEqual(got["notFound"], ["Not found: ~/nope", "where"])
 
 
+# The + of a repository group: the check says an agent works in another checkout of it (repo_agents), with a mode and a set of agents.
+PARALLEL = r"""
+const { actions } = await import('./state.js');
+const spawned = [];
+actions.spawnTab = (kind, o) => { spawned.push(o.worktree_choice || null); };
+let mode = 'ask';
+let others = [{ address: 't1', name: 'wt agent', agent: 'claude' }];
+globalThis.answer = (method, url) => (url.startsWith('/api/worktrees/check')
+  ? { status: 200, body: { is_git: true, worktree_path: '/srv/shop', repo_root: '/srv/shop', branch: 'main', collision: null,
+      repo_agents: others, prefs: { mode, copy_env: true } } }
+  : { status: 404, body: {} });
+const { openNewAgentPopover } = await import('./new-agent.js');
+const choice = async () => {
+  await openNewAgentPopover(false, '/srv/shop');
+  const on = dom.popoverEl.querySelector('.nag-seg-btn.is-on');
+  const got = on ? on.dataset.choice : (spawned.length ? `spawned:${spawned.pop()}` : 'none');
+  ui.closePopover();
+  return got;
+};
+"""
+
+
+@unittest.skipUnless(shutil.which("node"), "node not on PATH")
+class NewAgentInABusyRepository(unittest.TestCase):
+    def test_an_agent_in_another_checkout_makes_new_worktree_the_default_unless_worktrees_are_off(self):
+        got = run_node(self, PARALLEL + r"""
+state.installedAgents = [{ id: 'claude', name: 'Claude Code', default: true }, { id: 'codex', name: 'Codex' }];
+const out = { busy: await choice() };
+mode = 'off'; out.off = await choice();
+mode = 'ask'; others = []; out.idle = await choice();
+console.log(JSON.stringify(out));
+""")
+        self.assertEqual(got, {"busy": "new", "off": "same", "idle": "same"})
+
+    def test_with_one_agent_ask_opens_the_dialog_and_auto_starts_it_in_a_worktree(self):
+        got = run_node(self, PARALLEL + r"""
+state.installedAgents = [{ id: 'claude', name: 'Claude Code', default: true }];
+const out = { ask: await choice() };
+mode = 'auto'; out.auto = await choice();
+mode = 'ask'; others = []; out.idle = await choice();
+console.log(JSON.stringify(out));
+""")
+        self.assertEqual(got, {"ask": "new", "auto": "spawned:new", "idle": "spawned:null"})
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -1392,5 +1392,42 @@ class QueuedCommitAndMerge(unittest.TestCase):
         self.assertIn("main has uncommitted changes", out["toasts"][0]["message"])
 
 
+class RepoAgentsElsewhere(unittest.TestCase):
+    """The worktree check (worktree-ops.mjs) names the agents in the repository's other checkouts, so a new agent defaults to a worktree."""
+
+    def test_an_agent_in_a_worktree_counts_for_the_main_folder_and_one_in_another_repo_does_not(self):
+        tmp = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, tmp, True)
+        repo = os.path.join(tmp, "shop")
+        other = os.path.join(tmp, "blog")
+        for d in (repo, other):
+            os.makedirs(d)
+            git(d, "init", "-q", "-b", "main")
+            git(d, "commit", "-q", "--allow-empty", "-m", "init")
+        wt_path = os.path.join(tmp, "wt-1")
+        git(repo, "worktree", "add", "-q", "-b", "sb/wt-1", wt_path)
+        ops_path = os.path.join(ROOT, "container", "web", "herdr", "worktree-ops.mjs")
+        script = (
+            f"import {{ createWorktreeHub }} from {json.dumps('file://' + ops_path)};\n"
+            f"const repo = {json.dumps(repo)}, wt = {json.dumps(wt_path)}, other = {json.dumps(other)};\n"
+            "const inspect = { [repo]: { is_git: true, repo_root: repo, repo_name: 'shop', worktree_path: repo, branch: 'main' },\n"
+            "  [wt]: { is_git: true, repo_root: repo, repo_name: 'shop', worktree_path: wt, branch: 'sb/wt-1' } };\n"
+            "const hub = createWorktreeHub({ hc: {}, eventClients: new Set(), buildSnapshot: () => ({}), broadcast() {},\n"
+            "  runWt: async (args) => inspect[args[1]], typePrompt: async () => {} });\n"
+            "const agent = (address, cwd) => ({ address, name: address, foreground: { name: 'claude', cwd } });\n"
+            "const shell = { address: 't9', name: 't9', foreground: { name: 'bash', cwd: wt } };\n"
+            "const names = (info) => [info.collision && info.collision.active_tabs.map((x) => x.address), info.repo_agents.map((x) => x.address)];\n"
+            "const fromMain = await hub.inspectWorkingTreeForCwd(repo, [agent('t1', wt), agent('t2', other), shell]);\n"
+            "const fromWt = await hub.inspectWorkingTreeForCwd(wt, [agent('t3', repo), agent('t1', wt)]);\n"
+            "console.log(JSON.stringify({ fromMain: names(fromMain), fromWt: names(fromWt) }));\n"
+        )
+        env = {**os.environ, "HOME": tmp, "XDG_CONFIG_HOME": os.path.join(tmp, "cfg"), "XDG_STATE_HOME": os.path.join(tmp, "state")}
+        r = subprocess.run(["node", "--input-type=module", "-e", script], capture_output=True, text=True, env=env, timeout=30)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        out = json.loads(r.stdout)
+        self.assertEqual(out["fromMain"], [None, ["t1"]])
+        self.assertEqual(out["fromWt"], [["t1"], ["t3"]])
+
+
 if __name__ == "__main__":
     unittest.main()
