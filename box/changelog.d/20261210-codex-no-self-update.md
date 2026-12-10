@@ -1,0 +1,3 @@
+- Fixed: Codex no longer offers to update itself. Its "Update" ran `npm install -g` into `/usr/local` and failed with EACCES.
+- Added: the addons that follow the newest release (Codex, OpenCode) are brought to it by the box, at start and then once a day, as Claude Code updates itself; the Web Studio shows them as auto-update. `addons.auto_update=0` turns it off (Update in Settings still works).
+- Changed: an addon update (Update in Settings, `swarmbox addon install NAME --force`) is built beside the version in use and swapped in at the end: a running session keeps working, and a failed update leaves the old version in place instead of none.

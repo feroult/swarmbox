@@ -68,6 +68,7 @@ KEYS = {
     "models.vision": ("on", "off", "on", ["yes", "1", "On", "dynamic"]),
     "addons.cache_max_age": ("30", "0", "3650", ["3651", "-1", "7d", "030", "a b"]),
     "addons.downloads": ("2", "1", "16", ["0", "17", "-1", "02", "a"]),
+    "addons.auto_update": ("1", "0", "1", ["yes", "2", "true"]),
     "IMAGE": (None, "localhost:5000/sb:2.0.1", "swarmbox:dev", ["a b", "x\ty"]),
 }
 

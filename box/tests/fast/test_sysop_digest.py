@@ -981,9 +981,8 @@ class LauncherContractTest(_Launcher):
     def test_codex_gets_the_digest_as_developer_instructions_in_valid_toml(self):
         import tomllib
         words, _ = self.run_agent_with_digest("codex")
-        i = words.index("-c")
-        key, _, value = words[i + 1].partition("=")
-        self.assertEqual(key, "developer_instructions")
+        values = [words[i + 1] for i, w in enumerate(words[:-1]) if w == "-c"]
+        key, _, value = [v for v in values if v.startswith("developer_instructions=")][0].partition("=")
         self.assertEqual(tomllib.loads("v = " + value)["v"], self.TRICKY.rstrip("\n"), "codex parses the value as TOML")
 
     def test_opencode_gets_the_digest_as_an_instruction_file_of_its_own_server(self):
