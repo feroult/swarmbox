@@ -25,6 +25,7 @@ import { followModelJob, loadModels, renderModelsSection } from './settings-mode
 import { PACKAGES_TARGET, followPackagesJob, loadPackages, renderPackagesSection } from './settings-packages.js';
 import { followBoxJob, loadBox, renderBoxGroup } from './settings-box.js';
 import { CONTAINERS_JOB, followContainersJob, loadContainers, renderContainersSection } from './settings-containers.js';
+import { loadMcp, mcpBusy, renderMcpSection } from './settings-mcp.js';
 import { startTour } from './tour.js';
 import { openDialog, closeDialog } from './dialog-focus.js';
 import {
@@ -36,6 +37,7 @@ export const SECTION_META = {
   appearance: { title: t('settings.section_appearance_title'), sub: t('settings.section_appearance_sub') },
   box: { title: 'SwarmBox', sub: t('settings.section_box_sub') },
   agents: { title: t('settings.section_agents_title'), sub: t('settings.section_agents_sub') },
+  mcp: { title: t('settings.section_mcp_title'), sub: t('settings.section_mcp_sub') },
   models: { title: t('settings.section_models_title'), sub: t('settings.section_models_sub') },
   sysop: { title: 'Sysop', sub: t('settings.section_sysop_sub') },
   voice: { title: t('settings.section_voice_title'), sub: t('settings.section_voice_sub') },
@@ -184,6 +186,7 @@ function sectionBusy(sec) {
   if (sec === 'packages') return Boolean(state.packagesBusy || state.packagesSearching);
   if (sec === 'containers') return Boolean(state.containersBusy);
   if (sec === 'system') return Boolean(state.boxBusy);
+  if (sec === 'mcp') return mcpBusy();
   if (sec === 'agents') {
     const addons = state.boxConfig && Array.isArray(state.boxConfig.addons) ? state.boxConfig.addons : [];
     return addons.some((a) => a.isAgent && state.installingAddons.has(a.name));
@@ -1534,7 +1537,7 @@ export function renderSystemSection() {
   // 0. The box: restart, apply changes, rebuild (settings-box.js)
   frag.appendChild(renderBoxGroup());
 
-  // 1. MCP Servers
+  // 1. MCP servers: their own section (settings-mcp.js); here a way there and how many are ready
   const mcps = Array.isArray(state.boxConfig.mcp) ? state.boxConfig.mcp : [];
   const mcpCard = el('div', { class: 's-card' }, [
     el('div', { class: 's-row' }, [
@@ -1542,7 +1545,7 @@ export function renderSystemSection() {
         el('div', { class: 's-row-title', text: t('settings.mcp_title') }),
         el('div', { class: 's-row-desc', text: mcps.length ? mcps.join(', ') : t('settings.mcp_none') }),
       ]),
-      el('span', { class: `s-badge ${mcps.length ? 'ok' : 'muted'}`, text: t('settings.mcp_active', { n: mcps.length }) }),
+      el('button', { type: 'button', class: 'sbtn-ghost', text: t('settings.mcp_open'), onClick: () => openSettings('mcp') }),
     ]),
   ]);
   frag.appendChild(makeGroup(t('settings.mcp_integrations'), null, mcpCard));
@@ -1942,6 +1945,7 @@ function renderSectionInto() {
   if (state.settingsSection === 'appearance') dom.settingsBodyEl.appendChild(renderAppearanceSection());
   else if (state.settingsSection === 'box') dom.settingsBodyEl.appendChild(renderBoxSection());
   else if (state.settingsSection === 'agents') dom.settingsBodyEl.appendChild(renderAgentsSection());
+  else if (state.settingsSection === 'mcp') dom.settingsBodyEl.appendChild(renderMcpSection());
   else if (state.settingsSection === 'sysop') dom.settingsBodyEl.appendChild(renderSysopSection());
   else if (state.settingsSection === 'voice') dom.settingsBodyEl.appendChild(renderVoiceSection());
   else if (state.settingsSection === 'stacks') dom.settingsBodyEl.appendChild(renderStacksSection());
@@ -1969,6 +1973,7 @@ export function openSettings(section = null) {
   if (state.settingsSection === 'containers') loadContainers();
   if (state.settingsSection === 'models') loadModels();
   if (state.settingsSection === 'system') loadBox(true);
+  if (state.settingsSection === 'mcp') loadMcp();
   resumeJobs();
   // the focus goes to the section's own entry of the nav (opened again on another section, it follows it there)
   const current = () => dom.settingsOverlayEl.querySelector(`.snav-item[data-section="${state.settingsSection}"]`);
@@ -2060,6 +2065,7 @@ export function initSettings() {
       if (state.settingsSection === 'containers') loadContainers();
       if (state.settingsSection === 'models') loadModels();
       if (state.settingsSection === 'system') loadBox(true);
+      if (state.settingsSection === 'mcp') loadMcp();
       if (!['appearance', 'stacks', 'packages', 'containers'].includes(state.settingsSection) && !state.boxConfig) loadBoxConfig(true);
     });
   }
@@ -2075,4 +2081,15 @@ export function initSettings() {
       renderSettingsBody();
     });
   }
+  // /?settings=<section> (the page after an MCP authorization links back so): that section opens, and the address loses the query
+  try {
+    const qs = new URLSearchParams(window.location.search);
+    const want = qs.get('settings');
+    if (want && SECTION_META[want] && dom.settingsOverlayEl) {
+      qs.delete('settings');
+      const rest = qs.toString();
+      window.history.replaceState(null, '', `${window.location.pathname}${rest ? `?${rest}` : ''}${window.location.hash}`);
+      setTimeout(() => openSettings(want), 0);
+    }
+  } catch (_) {}
 }

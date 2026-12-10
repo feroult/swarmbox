@@ -286,7 +286,9 @@ COPY container/scripts/swarmbox-stack.py /usr/local/bin/swarmbox-stack
 COPY container/config/stack-env.sh /usr/local/lib/swarmbox/stack-env.sh
 COPY container/stack/ /usr/local/lib/swarmbox/stack/
 COPY container/addons/ /usr/local/lib/swarmbox/addons/
-COPY container/scripts/swarmbox-mcp.sh /usr/local/bin/swarmbox-mcp
+# The box's MCP servers (docs/mcp.md): the registry, secrets, OAuth, the HTTP bridge and the list each agent gets.
+COPY container/scripts/swarmbox-mcp.py /usr/local/bin/swarmbox-mcp
+COPY container/scripts/swarmbox_mcp.py container/scripts/swarmbox_mcp_remote.py /usr/local/lib/swarmbox/
 # The addon manifests are read-only data of the image; `swarmbox-addon link --system` below generates the shims,
 # the index and addon-ports from them. No agent is installed here: the first call of a shim installs it.
 COPY container/scripts/swarmbox-install.sh /usr/local/bin/swarmbox-install
@@ -297,7 +299,7 @@ COPY container/host/ /usr/local/share/swarmbox/host/
 COPY cloudflare-setup.py /usr/local/share/swarmbox/host/cloudflare-setup.py
 COPY container/entrypoint.sh /usr/local/bin/swarmbox-entrypoint
 RUN chmod 644 /etc/swarmbox/starship.toml /etc/swarmbox/bashrc.sh /etc/ssh/ssh_config.d/swarmbox.conf /etc/nix/nix.conf /usr/local/lib/swarmbox/stack-env.sh \
-        /usr/local/lib/swarmbox/dirs.sh /usr/local/lib/swarmbox/swarmbox_agents.py /usr/local/lib/swarmbox/swarmbox_agent_auth.py /usr/local/lib/swarmbox/swarmbox_gpu.py /etc/swarmbox/scripts/starship-init.sh /etc/swarmbox/scripts/messages.sh && \
+        /usr/local/lib/swarmbox/dirs.sh /usr/local/lib/swarmbox/swarmbox_agents.py /usr/local/lib/swarmbox/swarmbox_agent_auth.py /usr/local/lib/swarmbox/swarmbox_gpu.py /usr/local/lib/swarmbox/swarmbox_mcp.py /usr/local/lib/swarmbox/swarmbox_mcp_remote.py /etc/swarmbox/scripts/starship-init.sh /etc/swarmbox/scripts/messages.sh && \
     chmod 755 /usr/local/bin/swarmbox-statusline /usr/local/bin/swarmbox-pubkey \
         /usr/local/bin/swarmbox-attach /usr/local/bin/swarmbox-open /usr/local/bin/swarmbox-preview /usr/local/bin/swarmbox-usage /usr/local/bin/swarmbox-podman /usr/local/bin/swarmbox-web /usr/local/bin/swarmbox-addon /usr/local/bin/swarmbox-bus /usr/local/bin/swarmbox-sockact /usr/local/bin/swarmbox-mcp-lazy /usr/local/bin/swarmbox-tabs /usr/local/bin/swarmbox-mobile /usr/local/bin/swarmbox-pins /usr/local/bin/swarmbox-box /usr/local/bin/swarmbox-worktree /usr/local/bin/swarmbox-doctor /usr/local/bin/swarmbox-state /usr/local/bin/swarmbox-power /usr/local/bin/swarmbox-agents /usr/local/bin/swarmbox-agent-auth /usr/local/bin/swarmbox-shim /usr/local/bin/swarmbox-gpu /usr/local/bin/swarmbox-stack /usr/local/bin/swarmbox-mcp /usr/local/bin/swarmbox-install /usr/local/bin/swarmbox-entrypoint && \
     ln -sf /usr/local/bin/swarmbox-open /usr/local/bin/xdg-open && \

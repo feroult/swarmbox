@@ -1,8 +1,8 @@
-"""Container/scripts/swarmbox-mcp.sh, the generator of the box's list of MCP servers, <workspace>/.local/share/swarmbox/mcp-servers.json
+"""swarmbox-mcp generate (container/scripts/swarmbox_mcp.py), the generator of the box's list of MCP servers, <workspace>/.local/share/swarmbox/mcp-servers.json
 (each agent addon gives it to its agent: Claude Code's copy is <workspace>/.claude/mcp-servers.json, see tests/fast/test_addon_claude.py).
 
 Everything runs in mktemp directories: HOME (the workspace), the XDG folders and a copy of the registry. Nothing touches the
-real configuration. Run with: python3 -W error tests/fast/test_mcp_registry.py   (needs bash and jq)
+real configuration. Run with: python3 -W error tests/fast/test_mcp_registry.py
 """
 import json
 import os
@@ -16,7 +16,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "support"))
 from helpers import ROOT  # noqa: E402
 
-GEN = os.path.join(ROOT, "container", "scripts", "swarmbox-mcp.sh")
+GEN = os.path.join(ROOT, "container", "scripts", "swarmbox-mcp.py")
 DIRS_SH = os.path.join(ROOT, "container", "scripts", "dirs.sh")
 IMAGE_REG = os.path.join(ROOT, "container", "mcp")
 
@@ -50,7 +50,7 @@ class McpCase(unittest.TestCase):
         env = {"PATH": os.environ["PATH"], "HOME": self.home, "SWARMBOX_TEST_LIB": self.lib,
                "SWARMBOX_TEST_MCP_DIR": self.reg, "LANG": "C.UTF-8"}
         env.update({k: v for k, v in extra.items() if v is not None})
-        return subprocess.run(["bash", GEN, *args], env=env, capture_output=True, text=True, timeout=30)
+        return subprocess.run([sys.executable, GEN, *args], env=env, capture_output=True, text=True, timeout=30)
 
     def data(self):
         return json.loads(read(self.out))

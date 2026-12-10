@@ -121,6 +121,20 @@ class PrepareTest(Base):
         self.assertIn("b-addon", f[0])
         self.assertIn("exit 3", f[0])
 
+    def test_prepare_mcp_runs_only_the_agents_mcp_sh_with_the_agents_own_list(self):
+        mcp_sh = 'echo "$SWARMBOX_ADDON_NAME $SWARMBOX_MCP_FILE" >> "$MARKS/mcp"\n'
+        for name, aid in (("alpha", "alpha"), ("beta", "b")):
+            d = self.make(name)
+            put(os.path.join(d, "agent", "agent.conf"), "SCHEMA=1\nID=%s\n" % aid)
+            put(os.path.join(d, "agent", "mcp.sh"), mcp_sh)
+        data = os.path.join(self.home, ".local", "share", "swarmbox")
+        put(os.path.join(data, "mcp-agents", "b.json"), '{"mcpServers": {}}')
+        r = self.addon("prepare", "--mcp")
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertEqual(self.order(), [])   # no prepare.sh
+        self.assertEqual(read(os.path.join(self.marks, "mcp")).splitlines(),
+                         ["alpha %s/mcp-servers.json" % data, "beta %s/mcp-agents/b.json" % data])
+
     def test_a_hanging_prepare_times_out_and_the_others_still_run(self):
         self.make("a-addon")
         self.make("b-hang", prepare=PREPARE_HANG)
