@@ -1418,6 +1418,8 @@ function addonControls(a, { onPage = false, after = null } = {}) {
   }
   if (a.updatePolicy === 'self') {
     out.push(el('span', { class: 's-badge muted', text: t('settings.addon_auto_update'), title: t('settings.addon_auto_update_title') }));
+  } else if (a.updatePolicy === 'latest' && a.autoUpdate) {
+    out.push(el('span', { class: 's-badge muted', text: t('settings.addon_auto_update'), title: t('settings.addon_auto_update_box_title') }));
   } else if (a.updatePolicy === 'image' && !a.updateAvailable) {
     out.push(el('span', { class: 's-badge muted', text: t('settings.addon_follows_box'), title: t('settings.addon_follows_box_title') }));
   }
