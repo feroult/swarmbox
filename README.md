@@ -38,7 +38,7 @@
 
 <br>
 
-**Claude Code** (`claude`), **Codex** (`codex`), **OpenCode** (`opencode`), **Antigravity** (`agy`), and **Grok** (`grok`), ready in one persistent rootless container (`~/swarmbox`) with `sudo`. Your computer stays clean.
+**Claude Code** (`claude`), **Codex** (`codex`), **OpenCode** (`opencode`), **Antigravity** (`agy`), **Grok** (`grok`), and **GitHub Copilot** (`copilot`), ready in one persistent rootless container (`~/swarmbox`) with `sudo`. Your computer stays clean.
 
 | Built in | What it gives your agents |
 | :--- | :--- |
@@ -61,7 +61,7 @@ The installer verifies the checksum, pulls the image, and **starts the box autom
 
 - **Web Studio:** open `http://127.0.0.1:7681` right away (or run `swarmbox url` anytime).
 - **Terminal Cockpit:** run `swarmbox` (shortcut `sx`) to attach in your terminal — both the Web Studio and the 24-bit Terminal Cockpit share the same live `herdr-core` sessions, with zero CDN dependencies.
-- **Other agents & keys:** `--default` picks the agent the box starts first — pass `--default codex`, `--default opencode`, `--default antigravity`, or `--default grok` instead, add more any time from **Settings › Agents** or `swarmbox addon install NAME`, or forward a host key with `swarmbox env add ANTHROPIC_API_KEY && swarmbox reset`.
+- **Other agents & keys:** `--default` picks the agent the box starts first — pass `--default codex`, `--default opencode`, `--default antigravity`, `--default grok`, or `--default copilot` instead, add more any time from **Settings › Agents** or `swarmbox addon install NAME`, or forward a host key with `swarmbox env add ANTHROPIC_API_KEY && swarmbox reset`.
 
 ---
 
@@ -125,7 +125,7 @@ swarmbox addon install voice          # local whisper.cpp speech-to-text (NVIDIA
 swarmbox addon install local-models   # local GGUF models via llama.cpp (OpenAI-compatible API)
 ```
 
-Available addons: **`claude`**, **`codex`**, **`opencode`**, **`antigravity`** (`agy`), **`grok`**, **`sysop`**, **`voice`**, **`local-models`**. A project's own toolchain comes from its [stack](box/docs/stacks.md); a program for the whole box (`gcloud`, `gh`, `kubectl`, any nixpkgs package) is a [package](box/docs/stacks.md#programs-for-the-whole-box), in **Settings › Packages** or with `swarmbox-stack global add`.
+Available addons: **`claude`**, **`codex`**, **`opencode`**, **`antigravity`** (`agy`), **`grok`**, **`copilot`**, **`sysop`**, **`voice`**, **`local-models`**. A project's own toolchain comes from its [stack](box/docs/stacks.md); a program for the whole box (`gcloud`, `gh`, `kubectl`, any nixpkgs package) is a [package](box/docs/stacks.md#programs-for-the-whole-box), in **Settings › Packages** or with `swarmbox-stack global add`.
 
 ---
 

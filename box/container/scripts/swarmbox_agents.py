@@ -226,6 +226,19 @@ def _words(v):
     return v.split() if v else []
 
 
+def _secret_files(v):
+    """SECRET_FILES: (paths, keys). A word is a path under the home; PATH:KEY,KEY says the login is those top-level keys of that JSON file
+    (comment lines allowed), which also holds the agent's other state: the first key says whether it is logged in, a logout removes the
+    keys only."""
+    files, keys = [], {}
+    for w in _words(v):
+        path, _, ks = w.partition(":")
+        files.append(path)
+        if ks:
+            keys[path] = [k for k in ks.split(",") if k]
+    return files, keys
+
+
 def _int(v, default):
     try:
         return int(v)
@@ -235,6 +248,7 @@ def _int(v, default):
 
 def _agent_from(dirpath, level, conf, values, env):
     adir = os.path.join(dirpath, "agent")
+    files, file_keys = _secret_files(values.get("SECRET_FILES"))
     aid = values.get("ID", "")
     cmd = values.get("CMD") or aid
     aliases = []
@@ -298,7 +312,7 @@ def _agent_from(dirpath, level, conf, values, env):
         "model": values.get("MODEL", ""),
         "namer_model": values.get("NAMER_MODEL", ""),
         "digest_model": values.get("DIGEST_MODEL", ""),
-        "secrets": {"env": _words(values.get("SECRET_ENV")), "files": _words(values.get("SECRET_FILES"))},
+        "secrets": {"env": _words(values.get("SECRET_ENV")), "files": files, "file_keys": file_keys},
         "settings_file": values.get("SETTINGS_FILE", ""),
         "term": term,
         "hooks": hooks,
@@ -735,6 +749,10 @@ def check_dir(addon_dir, commands=None):
             for w in v.split():
                 if not ENV_WORD_RE.match(w):
                     errs.append("agent.conf: %s entry '%s' is not NAME=value (a variable name, a plain value)" % (k, w))
+        elif k == "SECRET_FILES":
+            for w in v.split():
+                if not re.match(r"^[A-Za-z0-9._-][A-Za-z0-9._/-]*(?::[A-Za-z0-9_]+(?:,[A-Za-z0-9_]+)*)?$", w) or ".." in w.split(":")[0].split("/"):
+                    errs.append("agent.conf: SECRET_FILES entry '%s' is not a path under the home, or PATH:KEY,KEY" % w)
         elif kind == "words" and k == "ALIASES":
             for w in v.split():
                 if not ID_RE.match(w):

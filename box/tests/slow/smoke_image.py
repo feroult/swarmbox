@@ -233,10 +233,10 @@ def step_page_built(ctx):
     assert "<title>SwarmBox</title>" in ctx.http(name), "the served page is not the Web Studio"
 
 
-# The eight addons of the repository and the commands they provide (the order of the index is the sort of `link`).
+# The nine addons of the repository and the commands they provide (the order of the index is the sort of `link`).
 ADDON_COMMANDS = {"claude": ["claude"], "antigravity": ["agy"], "opencode": ["opencode"],
                  "voice": ["swarmbox-voice"], "sysop": ["swarmbox-sysop"], "codex": ["codex"],
-                 "local-models": ["swarmbox-models"], "grok": ["grok"]}
+                 "local-models": ["swarmbox-models"], "grok": ["grok"], "copilot": ["copilot"]}
 ALL_COMMANDS = [c for cmds in ADDON_COMMANDS.values() for c in cmds]
 
 
@@ -315,7 +315,7 @@ def step_attach_session(ctx):
 def step_no_agent(ctx):
     """A default build holds no addon (bash, because dash has no `type -P`; the step used sh and found nothing at first): every command resolves to its shim and /opt/swarmbox/addons is empty."""
     r = podman("run", "--rm", "--entrypoint", "bash", ctx.tag, "-c",
-               "for c in claude opencode agy codex grok swarmbox-voice swarmbox-sysop swarmbox-models; do p=$(type -P $c) && echo \"FOUND:$c:$p\"; done; "
+               "for c in claude opencode agy codex grok copilot swarmbox-voice swarmbox-sysop swarmbox-models; do p=$(type -P $c) && echo \"FOUND:$c:$p\"; done; "
                "ls -A /opt/swarmbox/addons | wc -l; true")
     found = [l for l in r.stdout.splitlines() if l.startswith("FOUND:")]
     # the shims are on PATH (a link to swarmbox-shim each); none is a program

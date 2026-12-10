@@ -1,4 +1,5 @@
 """Unified per-agent authentication (swarmbox_agent_auth.py), Sysop unification, and shell env injection."""
+import json
 import os
 import stat
 import subprocess
@@ -72,7 +73,7 @@ class TestAgentAuth(unittest.TestCase):
         with open(os.path.join(self.home, ".claude.json"), "w", encoding="utf-8") as f:
             f.write('{"installMethod":"native","firstStartTime":"2026-12-08T22:00:00Z"}')
         raw0 = auth.status_all(self.env)
-        self.assertEqual([a["id"] for a in raw0["agents"]], ["claude", "codex", "agy", "opencode", "grok"])
+        self.assertEqual([a["id"] for a in raw0["agents"]], ["claude", "codex", "agy", "opencode", "grok", "copilot"])
         st0 = {a["id"]: a for a in raw0["agents"]}
         self.assertEqual(st0["claude"]["via"], "none")
         self.assertFalse(st0["claude"]["connected"])
@@ -95,6 +96,31 @@ class TestAgentAuth(unittest.TestCase):
         env_host = dict(self.env, ANTHROPIC_API_KEY="sk-host-wins")
         st3 = {a["id"]: a for a in auth.status_all(env_host)["agents"]}
         self.assertEqual(st3["claude"]["via"], "env")
+
+    def test_a_login_kept_in_keys_of_the_agents_state_file(self):
+        # SECRET_FILES=PATH:KEY,KEY: the file (JSON with // comment lines) is there before any login and holds the agent's other state
+        d = os.path.join(self.env["SWARMBOX_TEST_USER_ADDONS"], "keyed", "agent")
+        os.makedirs(d)
+        with open(os.path.join(d, "..", "addon.conf"), "w") as f:
+            f.write('SCHEMA=1\nNAME=keyed\nDESCRIPTION="test"\nVERSION=1.0\nCOMMANDS="keyed"\n')
+        with open(os.path.join(d, "agent.conf"), "w") as f:
+            f.write('ID=keyed\nAUTH_DEVICE_CMD="keyed login"\nSECRET_FILES=".keyed/state.json:tokens,user"\n')
+        state = os.path.join(self.home, ".keyed", "state.json")
+        os.makedirs(os.path.dirname(state))
+        ag = swarmbox_agents.get("keyed", self.env)
+
+        def write(text):
+            with open(state, "w") as f:
+                f.write(text)
+
+        write('// managed by the agent\n{"trusted": ["/w"], "tokens": {}}\n')
+        self.assertEqual(auth.status_of(ag, self.env)["via"], "none", "state without a login")
+        write('// managed by the agent\n{"trusted": ["/w"], "tokens": {"h": {"token": "t"}}, "user": {"login": "u"}}\n')
+        self.assertEqual(auth.status_of(ag, self.env)["via"], "file")
+        self.assertTrue(auth.disconnect("keyed", self.env))
+        self.assertEqual(auth.status_of(ag, self.env)["via"], "none")
+        with open(state) as f:
+            self.assertEqual(json.load(f), {"trusted": ["/w"]}, "a logout removes the login keys only")
 
     def test_shell_wrapper_injects_saved_auth_and_host_env_wins(self):
         auth.save("claude", "CLAUDE_CODE_OAUTH_TOKEN", "sk-saved-token", via="oauth", env=self.env)
