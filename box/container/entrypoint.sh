@@ -16,6 +16,7 @@
 #   doctor    forwards to swarmbox-doctor (the pass / warn / fail report)
 #   usage     forwards to swarmbox-usage (the tokens the agents spent, and their cost at API prices)
 #   power     forwards to swarmbox-power (may the box sleep now: what a host that suspends its VM asks)
+#   mcp       forwards to swarmbox-mcp (the MCP servers every agent gets: list, add, login, test; docs/mcp.md)
 #   host-helper
 #             writes the helper archive (box:/usr/local/share/swarmbox/host/) as a tar archive on stdout
 #   (none)    exit 64
@@ -711,7 +712,7 @@ case "${1:-}" in
     serve)
         serve
         ;;
-    attach|install|pubkey|addon|bus|tabs|pins|worktree|state|mobile|doctor|usage|power)
+    attach|install|pubkey|addon|bus|tabs|pins|worktree|state|mobile|doctor|usage|power|mcp)
         sub=$1
         shift
         case "$sub" in
@@ -727,6 +728,7 @@ case "${1:-}" in
             mobile) forward swarmbox-mobile "$@" ;;
             doctor) forward swarmbox-doctor "$@" ;;
             usage) forward swarmbox-usage "$@" ;;
+            mcp) forward swarmbox-mcp "$@" ;;
             power) forward swarmbox-power "$@" ;;
         esac
         ;;

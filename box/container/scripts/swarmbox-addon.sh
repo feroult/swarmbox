@@ -14,6 +14,7 @@
 #   sync [NAME]                            bring every installed pinned addon (or NAME) to the version the image names, keeping its KEEP folders
 #   doctor [--fix]                         ok / needs reinstall / update pending / missing for every addon; --fix repairs the ones that need it
 #   prepare                                prepare every installed or WITH-declared addon: an agent's agent/mcp.sh and agent/settings.json, then prepare.sh
+#   prepare --mcp                          only the agents' agent/mcp.sh: give them the box's MCP servers again (swarmbox-mcp sync)
 #   startup [--plan] [--status FILE] NAME...  serve step 12: sync, then install NAME... together (cache hits at once, downloads in at
 #                                          most SWARMBOX_ADDONS_DOWNLOADS slots), recording the progress in FILE (<run>/addons.json); --plan
 #                                          only writes FILE with every NAME queued. Prints `sync-failed` and `failed NAME` lines on stdout
@@ -1408,10 +1409,16 @@ cmd_list() {
 # and prints nothing.
 PREPARE_TIMEOUT=${SWARMBOX_PREPARE_TIMEOUT:-60}
 prepare_addon() {
-    local name=$1 dir=$MDIR status step lib failed=0 what mcp_file
-    # the box's list of MCP servers (swarmbox-mcp): read from dirs.sh in a subshell of its own, so that the folders the caller set stay
+    local name=$1 dir=$MDIR status step lib failed=0 what mcp_file aid steps="mcp seed prepare"
+    [ "$PREPARE_MCP_ONLY" -eq 0 ] || steps=mcp
+    # the box's list of MCP servers (swarmbox-mcp): read from dirs.sh in a subshell of its own, so that the folders the caller set stay.
+    # An agent named by a server's `agents` has a list of its own, mcp-agents/<agent id>.json (the servers of every agent and its own).
     if dirs_values; then mcp_file=$D_DATA/mcp-servers.json; else mcp_file=; fi
-    for step in mcp seed prepare; do
+    if [ -n "$mcp_file" ] && [ -f "$dir/agent/agent.conf" ]; then
+        aid=$(sed -n 's/^ID="\{0,1\}\([a-z0-9][a-z0-9_-]*\)"\{0,1\}$/\1/p' "$dir/agent/agent.conf" | head -n 1)
+        [ -n "$aid" ] && [ -f "$D_DATA/mcp-agents/$aid.json" ] && mcp_file=$D_DATA/mcp-agents/$aid.json
+    fi
+    for step in $steps; do
         case $step in
             mcp) [ -f "$dir/agent/mcp.sh" ] || continue; what="agent/mcp.sh" ;;
             seed) [ -f "$dir/agent/settings.json" ] || continue; what="agent/settings.json"
@@ -1476,6 +1483,8 @@ prepare_after_install() {
 }
 
 cmd_prepare() {
+    PREPARE_MCP_ONLY=0
+    if [ "${1:-}" = --mcp ]; then PREPARE_MCP_ONLY=1; shift; fi
     [ $# -eq 0 ] || usage
     need_tdir
     local udir="" root d name failed=0 ldir
@@ -1503,6 +1512,7 @@ cmd_prepare() {
             continue
         fi
         has_prepare "$MDIR" || continue
+        [ "$PREPARE_MCP_ONLY" -eq 0 ] || [ -f "$MDIR/agent/mcp.sh" ] || continue
         if behind "$name" && [ "$PREPARE_BEHIND" -eq 0 ]; then
             # its update runs in the background (sync, serve step 12), which prepares it after: no service of it on the old files meanwhile
             echo "swarmbox-addon: $name waits for its update ($BEHIND_CUR to ${M[VERSION]}): swarmbox-addon sync prepares it" >&2
@@ -1515,6 +1525,7 @@ cmd_prepare() {
     return "$failed"
 }
 PREPARE_BEHIND=0
+PREPARE_MCP_ONLY=0
 
 # sync [NAME]: updates every installed pinned addon that is behind the image (or only NAME), one after another, each under the lock, then
 # prepares the addons once (an updated one starts its service; one whose update failed starts it with its old version). Exit 0, or 1

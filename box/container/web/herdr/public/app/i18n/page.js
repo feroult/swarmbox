@@ -4,6 +4,7 @@ export default {
   'en-US': {
     about: 'About SwarmBox',
     agents: 'Agents',
+    mcp: 'MCP',
     allow: 'Allow',
     answer: 'Answer',
     answer_placeholder: 'Or answer in your own words',
@@ -135,6 +136,7 @@ export default {
   'pt-BR': {
     about: 'Sobre o SwarmBox',
     agents: 'Agentes',
+    mcp: 'MCP',
     allow: 'Permitir',
     answer: 'Responder',
     answer_placeholder: 'Ou responda com suas palavras',

@@ -93,6 +93,7 @@ usage: swarmbox [--plain] [command [args...]]
   mobile devices|revoke|admin ...     the phones paired with the box (swarmbox-mobile --help in the box)
   worktree recap|cleanup ...          what changed in each worktree since you last looked | the merged or idle ones (dry run without --yes)
   usage [--since 7d] [--by agent]     the agents' tokens per worktree, and what they would cost at API prices
+  mcp list|add|login|test ...         the MCP servers every agent of the box gets (swarmbox-mcp --help in the box)
   power state|prepare|abort|resumed [--json] [--mode M] [--min-sleep D] | hold DURATION | holds | waits  may the box sleep now (for a host that suspends its VM)
   remote setup|status|off|token       remote access through Cloudflare (--dry-run shows the changes; --mobile: the phone app too)
   help                  this list
@@ -4647,7 +4648,7 @@ attach_main() {
     a_t=-i
     if [ -t 0 ] && [ -t 1 ]; then a_t=-it; fi
     case ${1-} in
-        pubkey|addon|bus|tabs|pins|worktree|state|mobile|usage) exec podman exec "$a_t" -e TERM -e COLORTERM "$a_name" swarmbox-entrypoint "$@" ;;
+        pubkey|addon|bus|tabs|pins|worktree|state|mobile|usage|mcp) exec podman exec "$a_t" -e TERM -e COLORTERM "$a_name" swarmbox-entrypoint "$@" ;;
         attach) shift ;;
     esac
     exec podman exec "$a_t" -e TERM -e COLORTERM "$a_name" swarmbox-entrypoint attach "$@"
