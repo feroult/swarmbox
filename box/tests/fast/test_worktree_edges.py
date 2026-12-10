@@ -268,6 +268,21 @@ console.log(JSON.stringify({ armed, second: calls.splice(0), words: w.wtErrorTex
         self.assertEqual(got["second"], ['POST /api/worktrees/remove {"path":"/w/a","force":true}'])
         self.assertIn("submodule deinit", got["words"])
 
+    def test_a_refused_push_goes_once_its_upstream_has_the_head_as_a_terminal_push_leaves_it(self):
+        got = run_node(self, NODE_SETUP + r"""
+const mw = await import('../../mobile-worktrees.mjs');
+const job = { kind: 'push', state: 'push_failed', head_start: 'abc', error: 'refused', output: '' };
+const cases = { refused: { head: 'abc', upstream: 'origin/main', ahead_origin: 1 },
+  pushed_elsewhere: { head: 'abc', upstream: 'origin/main', ahead_origin: 0 },
+  no_upstream: { head: 'abc', upstream: '', ahead_origin: 0 },
+  moved_on: { head: 'def', upstream: 'origin/main', ahead_origin: 2 } };
+const out = {};
+for (const [k, rs] of Object.entries(cases)) out[k] = [!!w.shownPushJob({ ...rs, verify_job: job }), !!mw.pushJobView(job, rs)];
+console.log(JSON.stringify(out));
+""")
+        self.assertEqual(got, {"refused": [True, True], "pushed_elsewhere": [False, False], "no_upstream": [True, True],
+                               "moved_on": [False, False]})
+
     def test_codes_are_worded_in_both_languages_with_their_parameters(self):
         got = run_node(self, NODE_SETUP + r"""
 const out = {};
