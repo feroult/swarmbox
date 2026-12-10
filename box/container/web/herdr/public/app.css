@@ -1171,6 +1171,7 @@ button.brand:focus-visible { outline: 1px solid var(--accent); outline-offset: 1
     transparent 360deg
   );
   animation: sb-stage-orbit 2.2s linear infinite;
+  animation-delay: var(--sb-orbit-delay, 0s); /* set from the clock by the card's render */
 }
 .agent-card:not(.is-parked)[data-axis="working"] .pixel-stage::after {
   content: "";

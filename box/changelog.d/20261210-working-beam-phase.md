@@ -1,0 +1,1 @@
+- Fixed: in the Web Studio's sidebar, the light that circles a working agent's avatar and the amber ring of an agent waiting on you no longer restart when another agent appears or changes state; they keep their place on the clock.

@@ -1053,7 +1053,7 @@ STUDIO_DOM = r"""
 class El {
   constructor(tag) {
     this.tagName = String(tag).toUpperCase(); this.children = []; this.parentElement = null; this.attrs = {}; this.dataset = {};
-    this._text = ''; this.className = ''; this.tabIndex = -1; this.style = { setProperty() {}, removeProperty() {} };
+    this._text = ''; this.className = ''; this.tabIndex = -1; this.style = { setProperty(k, v) { this[k] = v; }, removeProperty(k) { delete this[k]; } };
     const el = this;
     this.classList = {
       list: () => el.className.split(/\s+/).filter(Boolean),
@@ -1214,6 +1214,16 @@ console.log(JSON.stringify({
         self.assertEqual(got["idle"], ["pixel-zz"])
         self.assertEqual(len(got["zs"]), 2)
         self.assertEqual(got["delays"], [True, True], "both z start where the clock is, so a redraw does not restart them")
+
+    def test_a_working_card_starts_its_beam_and_bob_where_the_clock_is_so_a_new_card_does_not_restart_them(self):
+        got = run_studio(self, r"""
+state.terminals = [...state.terminals, { ...state.terminals[0], address: 't9', labels: { 'swarmbox.title': 'new' } }];
+tabs.renderTabs();
+const stage = rows()['card:t1'].querySelector('.pixel-stage');
+const clock = (v) => /^-\d+ms$/.test(v || '');
+console.log(JSON.stringify({ beam: clock(stage.style['--sb-orbit-delay']), bob: clock(stage.querySelector('svg').style.animationDelay) }));
+""")
+        self.assertEqual(got, {"beam": True, "bob": True})
 
     def test_a_stuck_card_shows_a_stuck_pill_without_a_question_mark_and_an_ask_sysop_action(self):
         got = run_studio(self, r"""
