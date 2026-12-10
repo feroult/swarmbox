@@ -8538,7 +8538,7 @@ a.spop-link-btn { text-decoration: none; }
 .mcp-list { display: flex; flex-direction: column; gap: 10px; }
 .mcp-server .s-row-info { min-width: 0; }
 .mcp-server > .s-note, .mcp-editor .s-note { margin: 0 14px 10px; }
-.mcp-server > .addon-actions { padding: 0 14px 12px; }
+.mcp-server > .addon-actions { padding: 10px 14px 12px; }
 .mcp-where { font-family: var(--mono); font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .mcp-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .mcp-state.is-needs_secret, .mcp-state.is-needs_login { color: var(--amber); }
@@ -8553,7 +8553,8 @@ a.spop-link-btn { text-decoration: none; }
 .mcp-tools { margin: 4px 0 0; padding-left: 18px; display: flex; flex-direction: column; gap: 4px; }
 .mcp-tools code { font-size: 12px; }
 .mcp-editor > .s-row { align-items: stretch; gap: 12px; }
-.mcp-editor > .addon-actions { padding: 0 14px 12px; }
+.mcp-editor > .addon-actions { padding: 10px 14px 12px; }
+.mcp-server > .s-note + .addon-actions, .mcp-editor > .s-note + .addon-actions { padding-top: 0; }
 .mcp-catalog { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 8px; width: 100%; }
 .mcp-cat-item {
   display: flex; flex-direction: column; align-items: flex-start; gap: 4px; text-align: left; padding: 10px 12px; cursor: pointer;
