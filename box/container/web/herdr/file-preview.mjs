@@ -124,6 +124,7 @@ function safeRealpath(p) {
 const RESTRICTED_FILES = new Set([
   '.claude/.credentials.json',
   '.codex/auth.json',
+  '.grok/auth.json',
   '.local/share/opencode/auth.json',
   '.config/gh/hosts.yml',
   '.git-credentials',

@@ -16,6 +16,8 @@ const PROVIDER_LABELS = {
   GOOGLE_API_KEY: 'Google',
   OPENROUTER_API_KEY: 'OpenRouter',
   CODEX_API_KEY: 'OpenAI',
+  XAI_API_KEY: 'xAI',
+  GROK_CODE_XAI_API_KEY: 'xAI',
 };
 
 let sheetRoot = null;

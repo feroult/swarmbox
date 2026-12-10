@@ -261,6 +261,7 @@ measured once against what the agent itself reports.
 | Codex | `$CODEX_HOME/sessions/**/rollout-*.jsonl` | the growth of `total_token_usage` between `token_count` events |
 | Antigravity (agy) | `~/.gemini/antigravity-cli/conversations/*.db` | the protobuf `metadata` of each model response step, against `agy -p --output-format json` |
 | OpenCode | `~/.local/share/opencode/opencode.db` | the `tokens` of each assistant `session_message` |
+| Grok | `$GROK_HOME/sessions/*/*/usage.json` | each model's part of each turn (`turns[].modelUsage`): grok writes no record per request |
 
 **Validation.** `swarmbox-addon check` validates `agent/`: `agent.conf` keys known and well-formed (same subset that both parsers read:
 one line, optional double quotes, no `$`, no escapes; lists are space-separated words), `CMD` one of the addon's `COMMANDS`, templates

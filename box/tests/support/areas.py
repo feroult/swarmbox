@@ -180,6 +180,7 @@ AREAS = {
         "test_addons_web.py",
         "test_mcp_registry.py",
         "test_addon_codex.py",
+        "test_addon_grok.py",
         "test_agents_registry.py",
     ),
     # The box's MCP servers (docs/mcp.md): the registry and the agents' lists, secrets, OAuth, the HTTP bridge, the Studio's routes.
@@ -190,6 +191,7 @@ AREAS = {
         "test_mcp_lazy.py",
         "test_mcp_web.py",
         "test_addon_codex.py",
+        "test_addon_grok.py",
         "test_addon_prepare.py",
     ),
     "release": (
@@ -243,6 +245,7 @@ PATH_RULES = (
     ("container/addons/codex/agent/usage.py", "tests", ("test_usage.py",)),
     ("container/addons/antigravity/agent/usage.py", "tests", ("test_usage.py",)),
     ("container/addons/opencode/agent/usage.py", "tests", ("test_usage.py",)),
+    ("container/addons/grok/agent/usage.py", "tests", ("test_usage.py",)),
     ("container/addons/sysop/", "areas", ("sysop",)),
     ("container/addons/voice/", "areas", ("voice",)),
     ("container/addons/local-models/", "areas", ("models",)),
@@ -283,6 +286,7 @@ PATH_RULES = (
     ("container/scripts/swarmbox_mcp.py", "areas", ("mcp",)),
     ("container/scripts/swarmbox_mcp_remote.py", "areas", ("mcp",)),
     ("container/addons/codex/", "tests", ("test_addon_codex.py",)),
+    ("container/addons/grok/", "tests", ("test_addon_grok.py", "test_addon_agent_shell.py", "test_addon_npm_cache.py")),
     ("container/mcp/", "areas", ("mcp",)),
     ("container/scripts/swarmbox-web.sh", "areas", ("herdr",)),
     ("container/scripts/swarmbox-attach.sh", "areas", ("herdr",)),

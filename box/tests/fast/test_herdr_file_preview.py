@@ -369,7 +369,7 @@ class FilePreviewTests(unittest.TestCase):
                 "SB_BUS_SOCKET": os.path.join(run, "bus.sock")}
 
     def test_the_agents_credentials_are_refused_everywhere(self):
-        paths = (".claude/.credentials.json", ".codex/auth.json", ".local/share/opencode/auth.json", ".config/gh/hosts.yml",
+        paths = (".claude/.credentials.json", ".codex/auth.json", ".grok/auth.json", ".local/share/opencode/auth.json", ".config/gh/hosts.yml",
                  ".git-credentials", ".docker/config.json", ".kube/config")
         for rel in paths:
             full = os.path.join(self.home, rel)

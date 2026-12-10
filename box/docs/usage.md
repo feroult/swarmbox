@@ -68,6 +68,7 @@ part of what an agent is ([agents-design.md](agents-design.md), 3.2.1). Every ag
 | Codex | `$CODEX_HOME/sessions/**/rollout-*.jsonl` (default `~/.codex/sessions`) | the growth of the session's `total_token_usage` between its `token_count` events |
 | Antigravity | `~/.gemini/antigravity-cli/conversations/*.db` | the usage of each model response, from agy's own undocumented format (measured against `agy -p --output-format json`); thinking counts as output |
 | OpenCode | `$XDG_DATA_HOME/opencode/opencode.db` (default `~/.local/share/opencode`) | the `tokens` of each assistant message; reasoning counts as output |
+| Grok | `$GROK_HOME/sessions/*/*/usage.json` (default `~/.grok/sessions`) | each model's part of each turn (grok keeps no record per request); reasoning counts as output. Priced at the short-context rates (below) |
 
 A session counts for the folder it started in, and a folder inside a SwarmBox worktree (`…/worktrees/<repo>/<name>/…`) counts for that
 worktree, shown as `<repo>/<name>`. A newer agent that changes its format makes its adapter read nothing: `swarmbox-usage --check`
@@ -78,13 +79,14 @@ and `swarmbox-doctor` (check `usage`) flag an agent whose transcripts changed th
 The cost uses each vendor's list prices, as of the date in `PRICES_AS_OF` (the report's `prices_as_of`, shown under the Usage panel):
 Claude's [pricing page](https://platform.claude.com/docs/en/about-claude/pricing), OpenAI's
 ([Standard tier](https://developers.openai.com/api/docs/pricing), short context) and Google's
-([Standard paid tier](https://aistudio.google.com/docs/pricing)). Each request is priced on its own, per kind of token:
+([Standard paid tier](https://aistudio.google.com/docs/pricing)) and xAI's ([API pricing](https://docs.grok.com/developers/pricing), checked
+2026-12-10). Each request is priced on its own, per kind of token:
 
 | Kind | Price |
 |------|-------|
 | Input | the model's input price |
 | Output | the model's output price (thinking and reasoning included) |
-| Cache read | the model's cache-hit price: 0.025x the input price on Fable / Mythos 5.1 and 5.2, 0.05x on Opus 5.5 and Sonnet 5.5 and Gemini 4 Neon, 0.1x on the others |
+| Cache read | the model's cache-hit price: 0.025x the input price on Fable / Mythos 5.1 and 5.2, 0.05x on Opus 5.5 and Sonnet 5.5 and Gemini 4 Neon, 0.25x on Grok 4.7 and 4.6, 0.15x on Grok 4.5, 0.16x on Grok 4.3 and 4.20, 0.1x on the others |
 | Cache write | 1.25x the input price for a 5-minute write, 2x for a 1-hour one (the transcript says which) |
 | Web search | $10 per 1,000 searches |
 
@@ -97,7 +99,7 @@ model's list price (`models`), the period before per kind (`previous`) and, with
 
 A built-in price matches the model's id exactly, or with a date or a context tag after it (`claude-sonnet-4-5-20250929`,
 `claude-opus-4-6[1m]`): a newer model that only starts like an older one (`claude-opus-5-6`) shows no price rather than the older one's.
-Not counted: Batch API and Priority Tier prices (the agents run neither), long-context surcharges other than Haiku 5.5's, code execution
+Not counted: Batch API and Priority Tier prices (the agents run neither), long-context surcharges other than Haiku 5.5's (Grok's, for a prompt of 200,000 tokens or more, cannot be seen: grok records each turn, not each request), code execution
 container time, and a partner cloud's own prices.
 
 A subscription (Claude Max, ChatGPT Pro, Google AI Ultra) is billed differently, so read the cost as what the work would cost on the

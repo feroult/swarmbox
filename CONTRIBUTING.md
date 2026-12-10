@@ -169,6 +169,7 @@ managers can read: the `uses:` lines of the workflows and a literal `FROM` line.
 | `container/addons/antigravity/addon.conf` | floating (nothing to bump) | `VERSION=latest`; the program updates itself (the installer reads the vendor's manifest, which is always the newest release) |
 | `container/addons/opencode/addon.conf` | floating (nothing to bump) | `VERSION=latest` |
 | `container/addons/codex/addon.conf` | floating (nothing to bump) | `VERSION=latest`; `swarmbox addon install codex --force` gets the newest npm release |
+| `container/addons/grok/addon.conf` | floating (nothing to bump) | `VERSION=latest`; `swarmbox addon install grok --force` gets the newest npm release |
 
 A pinned addon that checks its downloads (`voice`) needs its checksums changed with its `VERSION`, or the installer refuses
 the new files; the pull request template reminds you. Programs from nixpkgs (stacks, Settings › Packages) are pinned by a

@@ -1,6 +1,6 @@
 # MCP servers
 
-Every agent of the box (Claude Code, Codex, OpenCode, Antigravity, and any agent addon with an `agent/mcp.sh`) gets the same MCP
+Every agent of the box (Claude Code, Codex, OpenCode, Antigravity, Grok, and any agent addon with an `agent/mcp.sh`) gets the same MCP
 servers, configured once: in **Settings > MCP** of the Web Studio, with `swarmbox-mcp` in a terminal of the box, or with
 `swarmbox mcp ...` on the host. Remote servers, API keys and OAuth are handled by the box, so no agent has to log in to a server
 and no secret is written into an agent's configuration.
@@ -52,6 +52,7 @@ config.json (image + user) ──► swarmbox-mcp generate ──► mcp-servers
                                                              codex: a managed block of ~/.codex/config.toml
                                                              opencode: /tmp/swarmbox/opencode.json, .mcp.servers (OPENCODE_CONFIG)
                                                              agy: an extension of SwarmBox in ~/.gemini/config/ (agent/mcp.sh)
+                                                             grok: a plugin of SwarmBox in ~/.grok/plugins/swarmbox, enabled in config.toml
 ```
 
 * `serve` runs `swarmbox-mcp generate` and `swarmbox-addon prepare` at every start (step 7). Every change made through the Web Studio

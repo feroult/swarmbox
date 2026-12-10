@@ -1,4 +1,4 @@
-"""The fetch and cache modes of the npm installers (codex, opencode) for the host's addon cache (docs/addons-design.md, "The addon
+"""The fetch and cache modes of the npm installers (codex, opencode, grok) for the host's addon cache (docs/addons-design.md, "The addon
 cache"): ADDON_FETCH makes the folder's npm/ npm's cache and records the version npm installed; ADDON_CACHE installs that version
 --offline from a scratch copy of it, so the read-only cache is never written. A fake npm records how it was called.
 Run: python3 tests/fast/test_addon_npm_cache.py
@@ -14,7 +14,9 @@ sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."
 from helpers import ROOT  # noqa: E402
 
 ADDONS = os.path.join(ROOT, "container", "addons")
-PACKAGES = {"codex": "@openai/codex", "opencode": "@opencode/cli"}
+PACKAGES = {"codex": "@openai/codex", "opencode": "@opencode/cli", "grok": "@xai-official/grok"}
+# grok's installer wants the native program its package's postinstall puts beside the entry, with bin/<cmd> leading to it
+NATIVE = {"grok"}
 
 # `npm install -g [--offline] --prefix P PKG@V`: writes the package (its package.json with FAKE_VERSION) and a launcher, and a file in
 # its cache; records the arguments, the cache folder and what that folder held before.
@@ -31,8 +33,16 @@ mkdir -p "$prefix/lib/node_modules/$name" "$prefix/bin" "$npm_config_cache/_caca
 echo tarball > "$npm_config_cache/_cacache/blob"
 echo log > "$npm_config_cache/_logs/debug.log"
 printf '{"name": "%s", "version": "%s"}\n' "$name" "${FAKE_VERSION:-3.2.1}" > "$prefix/lib/node_modules/$name/package.json"
-printf '#!/bin/sh\necho fake\n' > "$prefix/bin/${FAKE_CMD}"
-chmod +x "$prefix/bin/${FAKE_CMD}"
+if [ -n "${FAKE_NATIVE:-}" ]; then
+    mkdir -p "$prefix/lib/node_modules/$name/bin"
+    printf '#!/bin/sh\necho fake\n' > "$prefix/lib/node_modules/$name/bin/${FAKE_CMD}-native"
+    chmod +x "$prefix/lib/node_modules/$name/bin/${FAKE_CMD}-native"
+    ln -s "${FAKE_CMD}-native" "$prefix/lib/node_modules/$name/bin/${FAKE_CMD}"
+    ln -s "../lib/node_modules/$name/bin/${FAKE_CMD}" "$prefix/bin/${FAKE_CMD}"
+else
+    printf '#!/bin/sh\necho fake\n' > "$prefix/bin/${FAKE_CMD}"
+    chmod +x "$prefix/bin/${FAKE_CMD}"
+fi
 """
 
 
@@ -56,6 +66,8 @@ class NpmCacheTest(unittest.TestCase):
         open(self.calls, "w").close()
         e = {"PATH": self.fakebin + ":/usr/bin:/bin", "HOME": self.home, "ADDON_PREFIX": prefix, "ADDON_VERSION": "latest",
              "ADDON_ARCH": "amd64", "FAKE_CALLS": self.calls, "FAKE_CMD": name, "TMPDIR": self.base}
+        if name in NATIVE:
+            e["FAKE_NATIVE"] = "1"
         e.update(env)
         return subprocess.run(["bash", os.path.join(ADDONS, name, "install.sh")], env=e, capture_output=True, text=True, timeout=60,
                               cwd=self.home)

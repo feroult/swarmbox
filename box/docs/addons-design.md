@@ -22,10 +22,10 @@ Two addons connect by one thing only: the same topic name in their settings. `vo
 
 ## Vocabulary
 
-- **Addon:** anything installable on demand in the box that SwarmBox does something with besides putting it on `PATH`: the agents (`claude`, `antigravity`, `opencode`, `codex`) and SwarmBox's own parts (`voice`, `sysop`, `local-models`). A project's language toolchain is not an addon: it comes from the project's stack; nor is a third-party program for the whole box (`gcloud`, `gh`, `kubectl`): it is a package of nixpkgs ([stacks.md](stacks.md), "Programs for the whole box").
+- **Addon:** anything installable on demand in the box that SwarmBox does something with besides putting it on `PATH`: the agents (`claude`, `antigravity`, `opencode`, `codex`, `grok`) and SwarmBox's own parts (`voice`, `sysop`, `local-models`). A project's language toolchain is not an addon: it comes from the project's stack; nor is a third-party program for the whole box (`gcloud`, `gh`, `kubectl`): it is a package of nixpkgs ([stacks.md](stacks.md), "Programs for the whole box").
   The command is `swarmbox-addon list | install | remove | update` in the box, and `swarmbox addon ...` on the host, which forwards it into the box
   as it does `swarmbox bus` and `swarmbox tabs`.
-- **Agent:** an AI CLI you work with (`claude`, `antigravity` with the command `agy`, and `opencode`). It is an addon like any other; the word only names what it does.
+- **Agent:** an AI CLI you work with (`claude`, `antigravity` with the command `agy`, `opencode`, `codex` and `grok`). It is an addon like any other; the word only names what it does.
 - **Roles** are words for the documentation and no code reads them: an *input* publishes goals (`voice`), an *operator* handles them (`sysop`). A role is a consequence of the topics an addon uses, not a field.
 
 **Names of the commands.** Every SwarmBox command keeps the prefix: `swarmbox-bus`, `swarmbox-addon`, `swarmbox-sysop`, `swarmbox-voice`, `swarmbox-web` and `swarmbox-mcp`. The prefix keeps them from colliding with anything on `PATH` and lets `swarmbox-<TAB>` list them. Inside
@@ -69,7 +69,7 @@ Rules: `VERSION` is `latest` (the newest release when the addon is installed) or
 | Policy | Manifest | A new version comes | Shipped |
 |---|---|---|---|
 | `self` | `UPDATE=self`, `VERSION=latest` | from the program's own updater, whenever its vendor releases | `claude`, `antigravity` |
-| `latest` | managed, `VERSION=latest` | when you ask: `swarmbox addon install NAME --force` (Update in Settings) gets the newest release | `codex`, `opencode` |
+| `latest` | managed, `VERSION=latest` | when you ask: `swarmbox addon install NAME --force` (Update in Settings) gets the newest release | `codex`, `opencode`, `grok` |
 | `image` | managed, pinned `VERSION` | with the image: after `swarmbox update`, the box start brings it by itself | `voice`, `sysop`, `local-models` |
 
 A pinned addon is part of the box, installed on demand: its version and checksums are in the image, so there is nothing newer to fetch on
@@ -98,8 +98,8 @@ page that lists every addon: the command `swarmbox addon list` does.
 
 ### The addon cache: prefetch on the host, install without downloading
 
-A box downloads its addons when it installs them (step 12 for `WITH`, or the first call): about 1.1 GiB for the four agents (measured
-2026-12-09: `opencode` 554 MiB, `claude` 284, `codex` 174, `antigravity` 106). Whoever makes many boxes on one host, or a VM image that boots
+A box downloads its addons when it installs them (step 12 for `WITH`, or the first call): about 1.3 GiB for the five agents (measured
+2026-12-09: `opencode` 554 MiB, `claude` 284, `codex` 174, `antigravity` 106; 2026-12-10: `grok` 199). Whoever makes many boxes on one host, or a VM image that boots
 into a new box, can fetch that once, with no box and no workspace:
 
 ```
@@ -129,7 +129,7 @@ manifests are prefetched; an addon without `PREFETCH` (`sysop`, `voice`, `local-
 `claude` keeps the program and the vendor's manifest; at install it checks the program against the manifest's SHA-256 and runs
 `<program> install <cached version>`, the last step of the vendor's installer (the cached version as the target, also for `latest`: the
 program then copies itself and asks the vendor a few KiB; any other target downloads that version). `antigravity` keeps the manifest and
-the release and checks the SHA-512 again. `codex` and `opencode` keep an npm cache (`npm/`): the install copies it into its scratch cache,
+the release and checks the SHA-512 again. `codex`, `opencode` and `grok` keep an npm cache (`npm/`): the install copies it into its scratch cache,
 so the box's own cache stays as it was and the read-only one is never written, and runs `npm install --offline` of the version fetched; npm
 checks every package against the registry's integrity. Each installer still writes only below `ADDON_PREFIX` (and its own paths of an
 `UPDATE=self` addon).
@@ -165,7 +165,7 @@ works: its `latest` addons are downloaded as before.
 Until 0.4.5 one lock, `/tmp/swarmbox/addons.lock`, held every install, update, `use` and `remove`, of any addon, so the start's installs
 ran one after another even when each only copied files out of the addon cache. What that lock protected is narrower than the box: an
 install writes `<addons>/<name>/` (its version folder, the `current` link, `self/`), and a self-updating installer also writes its own
-files in the workspace (`~/.local/bin/<command>`, `~/.local/share/<name>`); npm runs on a scratch cache of its own (`codex`, `opencode`). The
+files in the workspace (`~/.local/bin/<command>`, `~/.local/share/<name>`); npm runs on a scratch cache of its own (`codex`, `opencode`, `grok`). The
 shims and the index are written by `link`, which never took the lock. So two different addons never touch the same file, and the lock is now
 one per addon, in `/tmp/swarmbox/addons.locks/`:
 
@@ -300,6 +300,8 @@ anything else that can write a line of text (the panel of the sysop, `swarmbox-s
 | `claude` | `latest`, `UPDATE=self` | `install.sh`, `agent/` (`agent.conf`, `icon.svg`, `settings.json`, `mcp.sh`, `screen.py`) | nothing |
 | `antigravity` | `latest`, `UPDATE=self` | `install.sh`, `statusline.sh`, `agent/` (`agent.conf`, `icon.svg`, `settings.json`, `mcp.sh`) | nothing |
 | `opencode` | `latest`, managed | `install.sh`, `shell.sh`, `prepare.sh`, `agent/` (`agent.conf`, `icon.svg`, `history.py`) | nothing |
+| `codex` | `latest`, managed | `install.sh`, `agent/` (`agent.conf`, `icon.svg`, `mcp.sh`, `usage.py`) | nothing |
+| `grok` | `latest`, managed | `install.sh`, `agent/` (`agent.conf`, `icon.svg`, `mcp.sh`, `usage.py`) | nothing |
 | `voice` | pinned (whisper.cpp release) | `install.sh`, `prepare.sh`, the library | publishes on `voice.topic` |
 | `sysop` | pinned | `install.sh`, `prepare.sh`, the library, the panel | subscribes on `sysop.topic`; uses the `tabs` capability |
 

@@ -38,6 +38,7 @@ VERSION_RE = r"\d+\.\d+\.\d+"
 TABLE = {
     "opencode": (["opencode", "--version"], VERSION_RE, True),
     "codex": (["codex", "--version"], r"codex-cli " + VERSION_RE, True),
+    "grok": (["grok", "--version"], r"grok " + VERSION_RE, True),
 }
 COVERED_ELSEWHERE = {"claude": "tests/fast/test_addon_manifest.py", "antigravity": "tests/fast/test_addon_antigravity.py", "voice": "tests/fast/test_addon_voice.py", "sysop": "tests/fast/test_sysop_addon.py",
                      "local-models": "tests/fast/test_addon_models.py"}
