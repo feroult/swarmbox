@@ -592,6 +592,37 @@ class ShellGuard(WorktreeCase):
         self.assertTrue(os.path.isdir(wt_path2), wt_path2)
         self.assertNotEqual(wt_path2, wt_path)
 
+    def test_from_the_main_checkout_an_agent_in_a_worktree_asks_or_isolates_and_from_another_worktree_it_does_not(self):
+        busy = wt.create_worktree(self.repo, env=self.env)
+        fake_tabs = os.path.join(self.tmp, "fake-tabs-wt")
+        with open(fake_tabs, "w", encoding="utf-8") as f:
+            f.write(
+                "#!/bin/sh\n"
+                "if [ \"$1\" = list ]; then\n"
+                f"  printf '%s\\n' '[{{\"tab\":\"t1\",\"name\":\"wt-agent\",\"dir\":\"{busy['path']}\",\"cmd\":\"claude\"}}]'\n"
+                "else\n"
+                "  printf '%s\\n' '{\"ok\":true}'\n"
+                "fi\n"
+            )
+        os.chmod(fake_tabs, 0o755)
+        genv = {**self.env, "SWARMBOX_TEST_TABS_BIN": fake_tabs, "SWARMBOX_TEST_GUARD_STDIN": "1", "HC_TERMINAL_ID": "t2"}
+
+        wt.write_prefs(mode="ask", env=genv)
+        r_same = run_wt(["guard", "--shell", "--agent", "claude", self.repo], genv, input="s\n", check=True)
+        self.assertIn("shop-api has 1 active agent in other worktrees", r_same.stderr)
+        self.assertEqual(r_same.stdout.strip(), "")
+
+        # from another worktree, chosen as the place: no prompt (no input to read), the same folder
+        idle = wt.create_worktree(self.repo, env=self.env)
+        r_there = run_wt(["guard", "--shell", "--agent", "claude", idle["path"]], genv, check=True)
+        self.assertEqual((r_there.stdout.strip(), r_there.stderr), ("", ""))
+
+        wt.write_prefs(mode="auto", env=genv)
+        r_auto = run_wt(["guard", "--shell", "--agent", "claude", self.repo], genv, check=True)
+        made = r_auto.stdout.strip()
+        self.assertTrue(os.path.isdir(made), made)
+        self.assertNotIn(os.path.realpath(made), [os.path.realpath(p) for p in (self.repo, busy["path"], idle["path"])])
+
     def test_bashrc_interactive_tty_guard_isolates_manual_agy_and_skips_print_mode(self):
         import pty
         import select
@@ -1390,6 +1421,44 @@ class QueuedCommitAndMerge(unittest.TestCase):
         self.assertEqual(out["turns"], ["main_dirty", None])
         self.assertEqual(out["merges"], 0)
         self.assertIn("main has uncommitted changes", out["toasts"][0]["message"])
+
+
+class RepoAgentsElsewhere(unittest.TestCase):
+    """The worktree check (worktree-ops.mjs) names, for the main checkout, the agents in the repository's worktrees, so a new agent
+    defaults to a worktree of its own."""
+
+    def test_an_agent_in_a_worktree_counts_for_the_main_folder_only_and_one_in_another_repo_never(self):
+        tmp = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, tmp, True)
+        repo = os.path.join(tmp, "shop")
+        other = os.path.join(tmp, "blog")
+        for d in (repo, other):
+            os.makedirs(d)
+            git(d, "init", "-q", "-b", "main")
+            git(d, "commit", "-q", "--allow-empty", "-m", "init")
+        wt_path = os.path.join(tmp, "wt-1")
+        git(repo, "worktree", "add", "-q", "-b", "sb/wt-1", wt_path)
+        ops_path = os.path.join(ROOT, "container", "web", "herdr", "worktree-ops.mjs")
+        script = (
+            f"import {{ createWorktreeHub }} from {json.dumps('file://' + ops_path)};\n"
+            f"const repo = {json.dumps(repo)}, wt = {json.dumps(wt_path)}, other = {json.dumps(other)};\n"
+            "const inspect = { [repo]: { is_git: true, repo_root: repo, repo_name: 'shop', worktree_path: repo, branch: 'main' },\n"
+            "  [wt]: { is_git: true, is_worktree: true, repo_root: repo, repo_name: 'shop', worktree_path: wt, branch: 'sb/wt-1' } };\n"
+            "const hub = createWorktreeHub({ hc: {}, eventClients: new Set(), buildSnapshot: () => ({}), broadcast() {},\n"
+            "  runWt: async (args) => inspect[args[1]], typePrompt: async () => {} });\n"
+            "const agent = (address, cwd) => ({ address, name: address, foreground: { name: 'claude', cwd } });\n"
+            "const shell = { address: 't9', name: 't9', foreground: { name: 'bash', cwd: wt } };\n"
+            "const names = (info) => [info.collision && info.collision.active_tabs.map((x) => x.address), info.repo_agents.map((x) => x.address)];\n"
+            "const fromMain = await hub.inspectWorkingTreeForCwd(repo, [agent('t1', wt), agent('t2', other), shell]);\n"
+            "const fromWt = await hub.inspectWorkingTreeForCwd(wt, [agent('t3', repo), agent('t1', wt)]);\n"
+            "console.log(JSON.stringify({ fromMain: names(fromMain), fromWt: names(fromWt) }));\n"
+        )
+        env = {**os.environ, "HOME": tmp, "XDG_CONFIG_HOME": os.path.join(tmp, "cfg"), "XDG_STATE_HOME": os.path.join(tmp, "state")}
+        r = subprocess.run(["node", "--input-type=module", "-e", script], capture_output=True, text=True, env=env, timeout=30)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        out = json.loads(r.stdout)
+        self.assertEqual(out["fromMain"], [None, ["t1"]])
+        self.assertEqual(out["fromWt"], [["t1"], []])
 
 
 if __name__ == "__main__":

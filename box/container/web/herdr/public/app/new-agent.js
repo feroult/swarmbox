@@ -28,6 +28,8 @@ const checkCwd = (cwd) => fetchJson(cwd ? `/api/worktrees/check?cwd=${encodeURIC
 const dirsUrl = (dir) => `/api/dirs?path=${encodeURIComponent(dir)}`;
 const homeOf = (h) => (h ? String(h).replace(/\/+$/, '') || '/' : '');
 const MODES = ['ask', 'auto', 'off'];
+// agents live in the repository's other checkouts (its main folder or another worktree), as /api/worktrees/check says
+const repoBusy = (info) => Boolean(info && info.is_git && Array.isArray(info.repo_agents) && info.repo_agents.length);
 // the open that is current: a slow load of an older one does nothing
 let openGen = 0;
 const el = (tag, cls, text) => {
@@ -113,14 +115,23 @@ export async function openNewAgentPopover(includeShell = false, targetCwd = '', 
   if (!startWhere && !(wtInfo && wtInfo.failed)) {
     const hasParts = Boolean(wtInfo && Array.isArray(wtInfo.parts) && wtInfo.parts.length);
     const collision = Boolean(wtInfo && wtInfo.collision);
+    const mode = prefsOf(wtInfo).mode;
     if (agents.length === 0 && !includeShell) {
       if (opened) closePopover();
       if (typeof actions.spawnTab === 'function') actions.spawnTab('agent', { cwd: selectedCwd || undefined });
       return;
     }
-    if (agents.length === 1 && !includeShell && !hasParts && (!collision || prefsOf(wtInfo).mode !== 'ask')) {
+    // agents in the repository's other checkouts: in auto it starts in a worktree of its own, in ask the dialog offers one
+    const parallel = !collision && repoBusy(wtInfo);
+    if (agents.length === 1 && !includeShell && !hasParts && !((collision || parallel) && mode === 'ask')) {
       if (opened) closePopover();
-      if (typeof actions.spawnTab === 'function') actions.spawnTab('agent', { agent: agents[0].id, cwd: selectedCwd || undefined });
+      if (typeof actions.spawnTab === 'function') {
+        actions.spawnTab('agent', {
+          agent: agents[0].id,
+          cwd: selectedCwd || undefined,
+          worktree_choice: parallel && mode === 'auto' ? 'new' : undefined,
+        });
+      }
       return;
     }
   }
@@ -140,8 +151,9 @@ export async function openNewAgentPopover(includeShell = false, targetCwd = '', 
   let checkGen = 0;
 
   const resetChoicesFor = (info) => {
-    const col = info && info.collision;
-    wtChoice = col ? (prefsOf(info).mode === 'off' ? 'same' : 'new') : 'same';
+    // an agent already in this folder, or in another checkout of its repository: the new one goes to a worktree, unless worktrees are off
+    const parallel = Boolean(info && info.collision) || repoBusy(info);
+    wtChoice = parallel && prefsOf(info).mode !== 'off' ? 'new' : 'same';
     ctxChoice = true;
   };
   resetChoicesFor(wtInfo);
