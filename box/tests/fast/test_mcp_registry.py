@@ -86,6 +86,21 @@ class McpCase(unittest.TestCase):
         self.assertEqual(e["args"], ["chrome-devtools-mcp", "--browserUrl=http://host.example:9222"])
         self.assertEqual(e["env"], {"CHROME_DEVTOOLS_MCP_NO_USAGE_STATISTICS": "1"})   # the env stays when the args are replaced
 
+    def test_shared_browser_mode_runs_the_browser_client_through_swarmbox_browser(self):
+        put(os.path.join(self.home, ".config", "swarmbox", "browser.json"), '{"mode": "shared", "port": 9333}')
+        r = self.run_gen()
+        self.assertEqual(r.returncode, 0, r.stderr)
+        e = self.data()["mcpServers"]["chrome-devtools"]
+        self.assertEqual(e["command"], "swarmbox-mcp-lazy")    # still started at the first tool call, and Chromium with it
+        self.assertEqual(e["args"], ["swarmbox-browser", "mcp", "--", "chrome-devtools-mcp", "--browserUrl=http://127.0.0.1:9333"])
+        self.assertEqual(e["env"], {"CHROME_DEVTOOLS_MCP_NO_USAGE_STATISTICS": "1"})
+
+    def test_a_remote_browser_wins_over_the_shared_mode(self):
+        put(os.path.join(self.home, ".config", "swarmbox", "browser.json"), '{"mode": "shared"}')
+        self.run_gen(SWARMBOX_BROWSER_URL="http://host.example:9222")
+        e = self.data()["mcpServers"]["chrome-devtools"]
+        self.assertEqual(e["args"], ["chrome-devtools-mcp", "--browserUrl=http://host.example:9222"])
+
     def test_the_unprefixed_browser_url_is_not_read(self):
         r = self.run_gen(BROWSER_URL="http://host.example:9222")
         self.assertEqual(r.returncode, 0, r.stderr)

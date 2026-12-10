@@ -6,7 +6,9 @@
 // A preview opened from the previews page shows in the panel too, one level down: its own frame (the gallery's stays loaded
 // behind it), ‹ back to the gallery, its address, reload, and a desktop or phone width. ↗ then opens the preview itself.
 //
-// The embedded page talks back with postMessage: { type: 'panel:close' }, and from /previews { type: 'panel:preview', url, title }.
+// The embedded page talks back with postMessage: { type: 'panel:close' }, { type: 'panel:newtab' }, and from /previews
+// { type: 'panel:preview', url, title }. A `bare` page (the browser) draws its own ↗ and × in its own top bar, so the panel's head
+// is hidden for it: one bar, not two.
 //
 // While a frame loads, a line says so; when it fails (an error page instead of the Studio's own page, a preview whose server does
 // not answer, or no `load` within FRAME_TIMEOUT_MS), a sentence and Retry show instead of a blank frame.
@@ -18,6 +20,7 @@ import { openDialog, closeDialog } from './dialog-focus.js';
 export const PAGES = {
   usage: { url: '/usage', title: 'page.usage_panel', wide: true },
   previews: { url: '/previews', title: 'page.previews', wide: true },
+  browser: { url: '/browser', title: 'page.browser_panel', wide: true, bare: true },
 };
 
 let bound = false;
@@ -166,9 +169,10 @@ export function openPanel(name) {
   frame.title = t(page.title);
   paintHead();
   byId('page-panel')?.classList.toggle('wide', page.wide);
+  byId('page-panel')?.classList.toggle('bare', Boolean(page.bare));
   backdrop.classList.remove('hidden');
   mark(name, true);
-  openDialog(backdrop, { initial: byId('btn-panel-close') });
+  openDialog(backdrop, { initial: page.bare ? frame : byId('btn-panel-close') });
   return true;
 }
 
@@ -265,6 +269,7 @@ export function handlePanelMessage(ev) {
   if (typeof location !== 'undefined' && ev.origin !== location.origin) return;
   const d = ev.data || {};
   if (d.type === 'panel:close') closePanel();
+  else if (d.type === 'panel:newtab') openPanelInNewTab();
   else if (d.type === 'panel:preview' && typeof d.url === 'string') openPreview(d.url, d.title);
 }
 

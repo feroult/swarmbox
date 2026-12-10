@@ -7629,6 +7629,8 @@ a.spop-link-btn { text-decoration: none; }
 }
 @keyframes page-panel-in { from { transform: translateX(24px); opacity: 0; } to { transform: none; opacity: 1; } }
 .page-panel.wide { width: min(980px, 94vw); }
+/* a page that draws its own ↗ and × in its top bar (the browser): no second head above it */
+.page-panel.bare .page-panel-head { display: none; }
 .page-panel-head {
   display: flex;
   align-items: center;

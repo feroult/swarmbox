@@ -1,0 +1,280 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#11111b">
+<title data-i18n="browser.page_title">Browser · SwarmBox</title>
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<link rel="manifest" href="/manifest.webmanifest">
+<link rel="apple-touch-icon" href="/icons/apple-touch-icon.png">
+<link rel="stylesheet" href="/app.css">
+<!-- the Studio's theme before the first paint, and body.embed inside the Studio's panel: the same first script as /previews -->
+<script src="/previews-boot.js"></script>
+<style>
+  html, body.browser { height: 100%; }
+  body.browser { margin: 0; display: flex; flex-direction: column; background: var(--bg); color: var(--text); font-family: var(--sans);
+    font-size: var(--fs); overflow: hidden; }
+  .b-sr { position: absolute; width: 1px; height: 1px; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
+  .b-ico { width: var(--ctl); height: var(--ctl); flex: none; display: inline-flex; align-items: center; justify-content: center;
+    border: 0; border-radius: var(--r); background: transparent; color: var(--text-muted); cursor: pointer; padding: 0; }
+  .b-ico:hover { background: var(--ctl-hover); color: var(--text); }
+  .b-ico:disabled { opacity: var(--ctl-disabled); cursor: default; background: transparent; }
+  .b-ico.on { color: var(--accent); background: var(--accent-bg); }
+  .b-ico svg { width: 15px; height: 15px; }
+  :is(.b-ico, .b-pick, .b-btn):focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+
+  /* the strip of tabs */
+  .b-head { display: flex; align-items: flex-end; gap: 2px; padding: 6px 8px 0; min-height: 40px; box-sizing: border-box; }
+  .b-head h1 { font-size: var(--fs-md); font-weight: 600; margin: 0 8px 9px 4px; white-space: nowrap; }
+  .b-head > a { color: var(--accent); text-decoration: none; font-size: var(--fs); margin: 0 10px 9px 0; white-space: nowrap; }
+  body.embed .b-head h1, body.embed .b-head > a { display: none; }
+  .b-tabs { display: flex; align-items: flex-end; gap: 2px; overflow-x: auto; scrollbar-width: none; min-width: 0; flex: 0 1 auto; }
+  .b-tab { display: flex; align-items: center; gap: 2px; width: 210px; min-width: 120px; height: 32px; padding: 0 4px 0 0; box-sizing: border-box;
+    border: 1px solid transparent; border-bottom: 0; border-radius: var(--r-lg) var(--r-lg) 0 0; background: transparent; color: var(--text-dim);
+    flex: 0 1 210px; }
+  .b-pick { flex: 1; min-width: 0; height: 100%; display: flex; align-items: center; gap: 8px; padding: 0 4px 0 10px; border: 0; background: none;
+    color: inherit; font: inherit; cursor: pointer; border-radius: var(--r-lg) 0 0 0; }
+  .b-tab:hover { color: var(--text); background: var(--surface-hover); }
+  .b-tab.on { background: var(--surface); color: var(--text); border-color: var(--border); }
+  .b-tab .b-dot { width: 7px; height: 7px; border-radius: var(--r-pill); background: var(--text-dim); flex: none; }
+  .b-tab.on .b-dot { background: var(--ok); }
+  .b-tab .b-title { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: left; }
+  .b-tab .b-x { width: 22px; height: 22px; opacity: .6; }
+  .b-tab:hover .b-x, .b-tab.on .b-x { opacity: 1; }
+  .b-head .b-new { margin: 0 0 3px 2px; }
+  .b-head .b-spacer { flex: 1; }
+  .b-head .b-side { margin: 0 0 3px; }
+  .b-head .b-panel { display: none; margin: 0 0 3px; }
+  body.embed .b-head .b-panel { display: inline-flex; }
+  body.embed .b-head { padding-top: calc(6px + env(safe-area-inset-top)); }
+
+  /* the bar of the address */
+  .b-bar { position: relative; display: flex; align-items: center; gap: 4px; padding: 6px 8px; background: var(--surface); border-bottom: 1px solid var(--border); }
+  .b-url { flex: 1; min-width: 0; display: flex; align-items: center; gap: 8px; height: var(--ctl-lg); padding: 0 10px; border-radius: var(--r);
+    background: var(--bg); border: 1px solid var(--border); box-sizing: border-box; }
+  .b-url:focus-within { border-color: var(--border-strong); }
+  .b-url svg { width: 12px; height: 12px; flex: none; color: var(--text-dim); }
+  .b-url.secure svg { color: var(--ok); }
+  .b-url input, .b-url input:focus-visible { flex: 1; min-width: 0; border: 0; outline: 0; background: transparent; color: var(--text); font-family: var(--mono); font-size: var(--fs); }
+  .b-menu { position: relative; }
+  .b-pop { position: absolute; right: 0; top: calc(100% + 6px); z-index: 5; min-width: 220px; padding: 6px; background: var(--sheet);
+    border: 1px solid var(--border-strong); border-radius: var(--r-lg); box-shadow: 0 12px 32px rgba(0,0,0,.45); display: flex; flex-direction: column; gap: 2px; }
+  .b-pop[hidden] { display: none; }
+  .b-pop label { display: flex; align-items: center; gap: 8px; padding: 7px 8px; border-radius: var(--r); cursor: pointer; }
+  .b-pop label:hover { background: var(--surface-hover); }
+
+  /* the notes over the page: an agent at work, the mode */
+  .b-note { display: flex; align-items: center; gap: 10px; padding: 7px 12px; border-bottom: 1px solid var(--border); font-size: var(--fs); }
+  .b-note[hidden] { display: none; }
+  .b-note.agent { background: var(--accent-bg); }
+  .b-note.agent .b-pulse { width: 8px; height: 8px; border-radius: var(--r-pill); background: var(--accent); box-shadow: 0 0 10px var(--accent-glow);
+    animation: b-pulse var(--dur-pulse) ease-in-out infinite; flex: none; }
+  .b-note.mode { background: color-mix(in srgb, var(--warn) 9%, transparent); }
+  .b-note code { font-family: var(--mono); color: var(--accent); }
+  .b-btn { margin-left: auto; height: 26px; padding: 0 12px; border-radius: var(--r); border: 1px solid var(--border-strong); background: transparent;
+    color: var(--accent); font: inherit; cursor: pointer; white-space: nowrap; }
+  .b-btn:hover { background: var(--accent-bg); }
+  @keyframes b-pulse { 50% { opacity: .35; } }
+  .b-btn.primary { margin: 0; background: var(--accent); border-color: var(--accent); color: var(--bg); font-weight: 600; }
+  .b-btn.primary:hover { background: var(--accent-bright, var(--accent)); }
+  /* the page loading: a thin bar under the address; Reload shows as Stop */
+  .b-progress { position: absolute; left: 0; right: 0; bottom: -1px; height: 2px; overflow: hidden; pointer-events: none; }
+  .b-progress[hidden] { display: none; }
+  .b-progress::before { content: ""; position: absolute; top: 0; bottom: 0; width: 30%; background: var(--accent);
+    box-shadow: 0 0 8px var(--accent-glow, var(--accent)); animation: b-load 1.1s ease-in-out infinite; }
+  @keyframes b-load { from { left: -30%; } to { left: 100%; } }
+  #b-reload .i-stop, #b-reload.stop .i-reload { display: none; }
+  #b-reload.stop .i-stop { display: block; }
+  @media (prefers-reduced-motion: reduce) { .b-note.agent .b-pulse { animation: none; } }
+
+  /* the page and the agents' steps */
+  .b-main { flex: 1; display: flex; min-height: 0; }
+  .b-stage { flex: 1; min-width: 0; position: relative; display: flex; align-items: center; justify-content: center; overflow: hidden;
+    background: #0b0b12; touch-action: none; }
+  .b-stage img { max-width: 100%; max-height: 100%; object-fit: contain; display: block; outline: none; user-select: none; -webkit-user-drag: none; }
+  .b-stage img { transition: opacity 220ms ease-out, filter 220ms ease-out; }
+  /* switching tabs: the last image, dimmed, under the same small ring, until the new tab's first sharp image */
+  .b-stage.switching img { opacity: .35; filter: saturate(.6); }
+  .b-stage.switching::after { content: ""; position: absolute; left: 50%; top: 50%; width: 24px; height: 24px; margin: -12px 0 0 -12px;
+    border-radius: 50%; box-sizing: border-box; border: 2px solid color-mix(in srgb, var(--accent) 22%, transparent);
+    border-top-color: var(--accent); animation: b-spin .9s linear infinite; pointer-events: none; }
+  .b-stage img:not([src]) { visibility: hidden; opacity: 0; }
+  /* the first look: nothing but a ring (and the panel's × and ↗) until the page is drawn at its final size, then all of it at once */
+  .b-head > *, .b-bar, .b-note, .b-main, .b-foot { transition: opacity 200ms ease-out; }
+  body.booting .b-head > *:not(.b-panel), body.booting .b-bar, body.booting .b-note, body.booting .b-main, body.booting .b-foot {
+    opacity: 0; pointer-events: none; animation: b-reveal 0s 6s forwards; }
+  @keyframes b-reveal { to { opacity: 1; pointer-events: auto; } }
+  body.booting .b-boot { animation: b-spin .9s linear infinite, b-hide 0s 6s forwards; }
+  @keyframes b-hide { to { visibility: hidden; } }
+  .b-boot { position: fixed; left: 50%; top: 50%; width: 24px; height: 24px; margin: -12px 0 0 -12px; border-radius: 50%; box-sizing: border-box;
+    border: 2px solid color-mix(in srgb, var(--accent) 22%, transparent); border-top-color: var(--accent); animation: b-spin .9s linear infinite;
+    pointer-events: none; transition: opacity 150ms; }
+  body:not(.booting) .b-boot { opacity: 0; animation: none; }
+  /* while it starts: a small ring turning above the words, nothing else; the page fades in with its first frame */
+  .b-msg.soft { font-size: var(--fs-sm, 12px); }
+  /* reconnecting: the line under the ring that dims the last image */
+  .b-msg.under { padding-top: 58px; text-shadow: 0 1px 6px rgba(0, 0, 0, .8); color: var(--text); }
+  .b-msg.under::before { display: none; }
+  /* a card in place of the page: empty, failed, crashed */
+  .b-state { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px;
+    padding: 24px; text-align: center; background: radial-gradient(ellipse at 50% 42%, color-mix(in srgb, var(--accent) 7%, transparent), transparent 62%);
+    animation: b-rise 220ms ease-out; }
+  .b-state[hidden] { display: none; }
+  .b-state-art { width: 56px; height: 56px; display: grid; place-items: center; border-radius: 16px; color: var(--accent);
+    background: var(--accent-bg); border: 1px solid color-mix(in srgb, var(--accent) 25%, transparent); margin-bottom: 4px; }
+  .b-state-art svg { width: 30px; height: 30px; }
+  .b-state:is([data-kind="failed"], [data-kind="crashed"], [data-kind="blocked"]) .b-state-art { color: var(--warn);
+    background: color-mix(in srgb, var(--warn) 10%, transparent); border-color: color-mix(in srgb, var(--warn) 28%, transparent); }
+  .b-state h2 { margin: 0; font-size: var(--fs-md); font-weight: 600; color: var(--text); }
+  .b-state p { margin: 0 0 6px; max-width: 360px; color: var(--text-muted); line-height: 1.5; }
+  .b-state .b-btn { height: 32px; padding: 0 16px; }
+  @keyframes b-rise { from { opacity: 0; transform: translateY(6px); } }
+  /* a dialog of the page (alert, confirm, prompt): over the dimmed page, answered here or by an agent */
+  .b-dialog { position: absolute; inset: 0; display: grid; place-items: center; background: rgba(0, 0, 0, .45); z-index: 3; }
+  .b-dialog[hidden] { display: none; }
+  .b-dialog-card { width: min(420px, calc(100% - 32px)); padding: 18px; border-radius: var(--r-lg); background: var(--sheet);
+    border: 1px solid var(--border-strong); box-shadow: 0 18px 48px rgba(0, 0, 0, .5); display: flex; flex-direction: column; gap: 10px;
+    animation: b-rise 160ms ease-out; }
+  .b-dialog-card h2 { margin: 0; font-size: var(--fs); font-weight: 600; color: var(--text-muted); }
+  .b-dialog-card p { margin: 0; color: var(--text); white-space: pre-wrap; overflow-wrap: anywhere; max-height: 40vh; overflow: auto; }
+  .b-dialog-card input { height: var(--ctl-lg); padding: 0 10px; border-radius: var(--r); border: 1px solid var(--border-strong);
+    background: var(--bg); color: var(--text); font: inherit; }
+  .b-dialog-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 4px; }
+  .b-dialog-actions .b-btn { margin: 0; height: 30px; }
+  @media (prefers-reduced-motion: reduce) { .b-state, .b-dialog-card { animation: none; } .b-progress::before { animation-duration: 3s; } }
+  .b-msg.soft::before { content: ""; width: 22px; height: 22px; border-radius: 50%; box-sizing: border-box;
+    border: 2px solid color-mix(in srgb, var(--accent) 22%, transparent); border-top-color: var(--accent); animation: b-spin .9s linear infinite; }
+  @keyframes b-spin { to { transform: rotate(360deg); } }
+  @media (prefers-reduced-motion: reduce) { .b-msg.soft::before, .b-boot { animation-duration: 2.4s; } .b-stage img { transition: none; } }
+  .b-msg { position: absolute; inset: 0; display: flex; flex-direction: column; gap: 10px; align-items: center; justify-content: center; color: var(--text-muted); }
+  .b-msg[hidden] { display: none; }
+  .b-kbd { position: absolute; opacity: 0; width: 1px; height: 1px; left: 0; bottom: 0; border: 0; padding: 0; }
+  .b-act { width: 340px; flex: none; display: flex; flex-direction: column; border-left: 1px solid var(--border); background: var(--surface); min-height: 0; }
+  .b-act[hidden] { display: none; }
+  .b-act h2 { margin: 0; padding: 10px 12px; font-size: var(--fs-xs); text-transform: uppercase; letter-spacing: .08em; color: var(--text-dim); font-weight: 600; }
+  .b-steps { flex: 1; overflow-y: auto; padding: 0 8px 10px; display: flex; flex-direction: column; gap: 2px; }
+  .b-step { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 2px 8px; padding: 6px 8px; border-radius: var(--r); font-size: var(--fs-sm); }
+  .b-step.fresh { background: var(--band); box-shadow: inset 2px 0 0 var(--accent); }
+  .b-step .who { color: var(--text); font-weight: 600; white-space: nowrap; }
+  .b-step .tool { font-family: var(--mono); color: var(--accent); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .b-step .when { color: var(--text-dim); font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .b-step .args { grid-column: 1 / 4; font-family: var(--mono); color: var(--text-muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .b-step .res { grid-column: 1 / 4; color: var(--text-dim); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .b-step .res.bad { color: var(--error); }
+  .b-step .res.ok::before { content: '✓ '; color: var(--ok); }
+  .b-empty { color: var(--text-dim); padding: 4px 12px; line-height: 1.5; }
+
+  .b-foot { display: flex; align-items: center; gap: 14px; height: 26px; padding: 0 12px; background: var(--surface); border-top: 1px solid var(--border);
+    color: var(--text-dim); font-family: var(--mono); font-size: var(--fs-sm); white-space: nowrap; overflow: hidden; }
+  .b-foot .b-live { color: var(--ok); }
+  .b-foot .b-live.off { color: var(--text-dim); }
+  .b-foot .b-right { margin-left: auto; }
+
+  @media (max-width: 760px) {
+    .b-act { position: absolute; right: 0; top: 0; bottom: 0; width: min(340px, 88vw); z-index: 4; box-shadow: -12px 0 32px rgba(0,0,0,.45); }
+    .b-main { position: relative; }
+    .b-head h1 { display: none; }
+    .b-tab { width: 150px; flex-basis: 150px; }
+    .b-url input { font-size: 16px; }
+    .b-foot .b-opt { display: none; }
+  }
+  @media (pointer: coarse) { .b-ico { width: 40px; height: 40px; } .b-tab { height: 38px; } }
+</style>
+</head>
+<body class="browser booting">
+<div class="b-boot" id="b-boot" role="status" aria-label="Starting the browser…" data-i18n-aria-label="browser.starting"></div>
+<div class="b-head">
+  <h1 data-i18n="browser.heading">Browser</h1>
+  <a href="/" data-i18n="browser.back">← Web Studio</a>
+  <div class="b-tabs" id="b-tabs" role="tablist" aria-label="Browser tabs" data-i18n-aria-label="browser.tabs"></div>
+  <button type="button" class="b-ico b-new" id="b-new" title="New tab" data-i18n-title="browser.new_tab" aria-label="New tab" data-i18n-aria-label="browser.new_tab">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
+  </button>
+  <div class="b-spacer"></div>
+  <button type="button" class="b-ico b-side on" id="b-side" aria-pressed="true" title="Show what the agents asked the browser" data-i18n-title="browser.activity_toggle" aria-label="Show what the agents asked the browser" data-i18n-aria-label="browser.activity_toggle">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M15 4v16"/></svg>
+  </button>
+  <!-- in the Studio's panel only: the panel's own ↗ and ×, here so that the panel needs no head of its own -->
+  <a class="b-ico b-panel" id="b-popout" href="/browser" target="_blank" rel="noopener" title="Open in a new browser tab" data-i18n-title="page.panel_newtab" aria-label="Open in a new browser tab" data-i18n-aria-label="page.panel_newtab">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 4h6v6M20 4l-9 9M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5"/></svg>
+  </a>
+  <button type="button" class="b-ico b-panel" id="b-close" title="Close (Esc)" data-i18n-title="page.panel_close" aria-label="Close (Esc)" data-i18n-aria-label="page.panel_close">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>
+  </button>
+</div>
+<div class="b-bar">
+  <button type="button" class="b-ico" id="b-back" title="Back" data-i18n-title="browser.back_nav" aria-label="Back" data-i18n-aria-label="browser.back_nav">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 18l-6-6 6-6"/></svg>
+  </button>
+  <button type="button" class="b-ico" id="b-fwd" title="Forward" data-i18n-title="browser.forward_nav" aria-label="Forward" data-i18n-aria-label="browser.forward_nav">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 18l6-6-6-6"/></svg>
+  </button>
+  <button type="button" class="b-ico" id="b-reload" title="Reload" data-i18n-title="browser.reload" aria-label="Reload" data-i18n-aria-label="browser.reload">
+    <svg class="i-reload" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 11a8 8 0 1 0-2.3 5.7M20 4v7h-7"/></svg>
+    <svg class="i-stop" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>
+  </button>
+  <form class="b-url" id="b-url-form">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>
+    <label class="b-sr" for="b-url" data-i18n="browser.address">Address</label>
+    <input id="b-url" type="text" inputmode="url" autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="go" placeholder="Type an address" data-i18n-placeholder="browser.address_placeholder">
+  </form>
+  <button type="button" class="b-ico" id="b-kbd-btn" title="Keyboard" data-i18n-title="browser.keyboard" aria-label="Keyboard" data-i18n-aria-label="browser.keyboard">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><rect x="2" y="6" width="20" height="12" rx="2"/><path d="M6 10h.01M10 10h.01M14 10h.01M18 10h.01M7 14h10"/></svg>
+  </button>
+  <div class="b-menu">
+    <button type="button" class="b-ico" id="b-opts" aria-expanded="false" aria-controls="b-pop" title="Options" data-i18n-title="browser.options" aria-label="Options" data-i18n-aria-label="browser.options">
+      <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="5" cy="12" r="1.7"/><circle cx="12" cy="12" r="1.7"/><circle cx="19" cy="12" r="1.7"/></svg>
+    </button>
+    <div class="b-pop" id="b-pop" hidden>
+      <label><input type="checkbox" id="b-hidpi" checked> <span data-i18n="browser.hidpi">Sharp (HiDPI)</span></label>
+      <label><input type="checkbox" id="b-still" checked> <span data-i18n="browser.still_png">Sharp when still</span></label>
+    </div>
+  </div>
+  <div class="b-progress" id="b-progress" hidden></div>
+</div>
+<div class="b-note agent" id="b-agent" role="status" hidden>
+  <span class="b-pulse" aria-hidden="true"></span><span id="b-agent-text"></span>
+</div>
+<div class="b-note mode" id="b-mode" hidden>
+  <span id="b-mode-text"></span>
+  <button type="button" class="b-btn" id="b-mode-btn" data-i18n="browser.isolated_action">Share one browser</button>
+</div>
+<div class="b-main">
+  <div class="b-stage" id="b-stage">
+    <img id="b-screen" alt="" tabindex="0">
+    <textarea class="b-kbd" id="b-kbd" aria-label="Keyboard" data-i18n-aria-label="browser.keyboard" autocapitalize="off" autocomplete="off" spellcheck="false"></textarea>
+    <div class="b-msg" id="b-msg" role="status"><span id="b-msg-text" data-i18n="browser.starting">Starting the browser…</span></div>
+    <div class="b-state" id="b-state" role="status" hidden>
+      <div class="b-state-art" id="b-state-art" aria-hidden="true"></div>
+      <h2 id="b-state-title"></h2>
+      <p id="b-state-text"></p>
+      <button type="button" class="b-btn primary" id="b-state-act"></button>
+    </div>
+    <div class="b-dialog" id="b-dialog" role="alertdialog" aria-modal="true" aria-labelledby="b-dialog-title" aria-describedby="b-dialog-text" hidden>
+      <div class="b-dialog-card">
+        <h2 id="b-dialog-title"></h2>
+        <p id="b-dialog-text"></p>
+        <input id="b-dialog-input" type="text" autocomplete="off" aria-labelledby="b-dialog-text" hidden>
+        <div class="b-dialog-actions">
+          <button type="button" class="b-btn" id="b-dialog-cancel" data-i18n="browser.dialog_cancel">Cancel</button>
+          <button type="button" class="b-btn primary" id="b-dialog-ok" data-i18n="browser.dialog_ok">OK</button>
+        </div>
+      </div>
+    </div>
+  </div>
+  <aside class="b-act" id="b-act" aria-labelledby="b-act-title">
+    <h2 id="b-act-title" data-i18n="browser.activity">Agents</h2>
+    <div class="b-steps" id="b-steps" aria-live="polite"></div>
+  </aside>
+</div>
+<footer class="b-foot">
+  <span class="b-live off" id="b-live"></span>
+  <span class="b-opt" id="b-mem"></span>
+  <span class="b-opt" id="b-conn"></span>
+  <span id="b-fps"></span>
+  <span class="b-right b-opt" id="b-idle"></span>
+</footer>
+<script type="module" src="/browser.js"></script>
+</body>
+</html>

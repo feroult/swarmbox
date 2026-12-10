@@ -29,7 +29,7 @@ Names are lowercase letters, digits, `-` and `_`, at most 48 (an agent prefixes 
 |---|---|
 | `command`, `args`, `env` | a stdio server: the program and its environment |
 | `lazy` | stdio: start it at its first tool call (`swarmbox-mcp-lazy`, design.md) |
-| `browserUrlArgs` | stdio: the args to use when the host sets `BROWSER_URL` (`${BROWSER_URL}` is replaced) |
+| `browserUrlArgs` | stdio: the args to use when the host sets `BROWSER_URL` (`${BROWSER_URL}` is replaced), or in the shared browser mode, where the box's own Chromium is the URL and `swarmbox-browser mcp` runs the server ([browser.md](browser.md)) |
 | `url`, `transport` | a remote server: Streamable HTTP (`http`, the default) or the legacy HTTP+SSE transport (`sse`) |
 | `headers` | remote: headers sent with every request |
 | `auth` | remote: `{"type": "oauth", "scopes": [...], "clientId": "...", "clientSecret": "${secret:...}"}` (all but `type` optional) |
