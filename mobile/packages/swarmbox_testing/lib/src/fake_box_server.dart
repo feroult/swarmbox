@@ -613,12 +613,21 @@ class FakeBoxServer {
     if (route.namedGroup('newtab') != null) {
       final kind = body['kind'];
       if (kind is! String) return _Deterministic.refused(400, 'bad_body');
+      // new_folder (1.18): {git_init: bool}, nothing else
+      final newFolder = body['new_folder'];
+      if (newFolder != null &&
+          (newFolder is! Map<String, Object?> ||
+              newFolder.keys.any((k) => k != 'git_init') ||
+              newFolder['git_init'] is! bool)) {
+        return _Deterministic.refused(400, 'bad_body');
+      }
       final a = box.createAgent(
         kind: kind,
         cwd: body['cwd'] as String?,
         title: body['title'] as String?,
         worktreeChoice: body['worktree_choice'] as String?,
         resume: body['resume'] as String?,
+        newFolder: newFolder == null ? null : NewFolderRequest.fromJson(newFolder as Map<String, Object?>),
       );
       return _Deterministic.answered({...envelope(), 'ok': true, 'agent_id': a.agentId, 'goal_id': null}, status: 201);
     }
@@ -854,6 +863,8 @@ class FakeBoxServer {
 
   static int _statusOf(String code) => switch (code) {
     'approval_expired' || 'already_decided' || 'busy_tab' || 'dialog_open' || 'dialog_expired' => 409,
+    'folder_exists' => 409,
+    'git_init_failed' => 500,
     'push_running' || 'dirty_base' || 'detached_head' || 'no_remote' => 409,
     'dirty_worktree' || 'operation_in_progress' || 'base_missing' || 'unmerged_commits' => 409,
     'no_main_agent' ||

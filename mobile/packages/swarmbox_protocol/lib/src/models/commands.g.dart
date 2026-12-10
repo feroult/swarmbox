@@ -181,9 +181,13 @@ _CreateAgentRequest _$CreateAgentRequestFromJson(Map<String, dynamic> json) =>
         title: $checkedConvert('title', (v) => v as String?),
         worktreeChoice: $checkedConvert('worktree_choice', (v) => v as String?),
         resume: $checkedConvert('resume', (v) => v as String?),
+        newFolder: $checkedConvert(
+          'new_folder',
+          (v) => v == null ? null : NewFolderRequest.fromJson(v as Map<String, dynamic>),
+        ),
       );
       return val;
-    }, fieldKeyMap: const {'worktreeChoice': 'worktree_choice'});
+    }, fieldKeyMap: const {'worktreeChoice': 'worktree_choice', 'newFolder': 'new_folder'});
 
 Map<String, dynamic> _$CreateAgentRequestToJson(_CreateAgentRequest instance) => <String, dynamic>{
   'kind': instance.kind,
@@ -191,6 +195,17 @@ Map<String, dynamic> _$CreateAgentRequestToJson(_CreateAgentRequest instance) =>
   'title': ?instance.title,
   'worktree_choice': ?instance.worktreeChoice,
   'resume': ?instance.resume,
+  'new_folder': ?instance.newFolder?.toJson(),
+};
+
+_NewFolderRequest _$NewFolderRequestFromJson(Map<String, dynamic> json) =>
+    $checkedCreate('_NewFolderRequest', json, ($checkedConvert) {
+      final val = _NewFolderRequest(gitInit: $checkedConvert('git_init', (v) => v as bool));
+      return val;
+    }, fieldKeyMap: const {'gitInit': 'git_init'});
+
+Map<String, dynamic> _$NewFolderRequestToJson(_NewFolderRequest instance) => <String, dynamic>{
+  'git_init': instance.gitInit,
 };
 
 _CreateAgentResult _$CreateAgentResultFromJson(Map<String, dynamic> json) =>

@@ -5918,6 +5918,138 @@ abstract class AppLocalizations {
   /// **'Use this folder'**
   String get newSessionUseFolder;
 
+  /// Row of the New session Where list: a folder the box makes when the session starts.
+  ///
+  /// In en, this message translates to:
+  /// **'New folder…'**
+  String get newSessionNewFolder;
+
+  /// Title of the New session page that names a new folder.
+  ///
+  /// In en, this message translates to:
+  /// **'New folder'**
+  String get newSessionNewFolderTitle;
+
+  /// Label of the new folder's name field.
+  ///
+  /// In en, this message translates to:
+  /// **'Name'**
+  String get newSessionNewFolderName;
+
+  /// Example in the empty new folder name field.
+  ///
+  /// In en, this message translates to:
+  /// **'my-app'**
+  String get newSessionNewFolderHint;
+
+  /// Row of the New folder page: the folder the new one goes in; it opens a folder pick.
+  ///
+  /// In en, this message translates to:
+  /// **'In'**
+  String get newSessionNewFolderIn;
+
+  /// Footer of the New folder page while the name is empty.
+  ///
+  /// In en, this message translates to:
+  /// **'The box makes it when the session starts; nothing is made before.'**
+  String get newSessionNewFolderFoot;
+
+  /// Footer of the New folder page: the folder that will be made.
+  ///
+  /// In en, this message translates to:
+  /// **'Makes {path}'**
+  String newSessionNewFolderWillMake(String path);
+
+  /// Footer of the New folder page when a path was typed where a name goes.
+  ///
+  /// In en, this message translates to:
+  /// **'Only the name: where it goes is In.'**
+  String get newSessionNewFolderOnlyName;
+
+  /// Footer of the New folder page when the name is . or .. or ends with /.
+  ///
+  /// In en, this message translates to:
+  /// **'That is not a folder name.'**
+  String get newSessionNewFolderNotAName;
+
+  /// Footer of the New folder page when the folder exists.
+  ///
+  /// In en, this message translates to:
+  /// **'{path} is already there.'**
+  String newSessionNewFolderThere(String path);
+
+  /// Button under the New folder page's footer: start in the folder that is already there.
+  ///
+  /// In en, this message translates to:
+  /// **'Use that folder'**
+  String get newSessionNewFolderUseThere;
+
+  /// Bottom button of the New folder page: back to the form with the new folder chosen.
+  ///
+  /// In en, this message translates to:
+  /// **'Use this name'**
+  String get newSessionNewFolderUse;
+
+  /// Bottom button of the folder pick opened from New folder › In: the new folder goes in the folder shown.
+  ///
+  /// In en, this message translates to:
+  /// **'Put it here'**
+  String get newSessionNewFolderPutHere;
+
+  /// Value of the Where row when the place is a new folder.
+  ///
+  /// In en, this message translates to:
+  /// **'{place} · new'**
+  String newSessionNewPlace(String place);
+
+  /// Switch of the New session form for a new folder: run git init in it. Not translated.
+  ///
+  /// In en, this message translates to:
+  /// **'git init'**
+  String get newSessionGitInit;
+
+  /// Footer under the git init switch when it is on.
+  ///
+  /// In en, this message translates to:
+  /// **'{path} starts as a repository, with no commits yet: the agent can commit from the first change.'**
+  String newSessionGitInitFootOn(String path);
+
+  /// Footer under the git init switch when it is off.
+  ///
+  /// In en, this message translates to:
+  /// **'{path} is a plain folder, with no git.'**
+  String newSessionGitInitFootOff(String path);
+
+  /// Primary CTA of the New session sheet for an agent in a new folder.
+  ///
+  /// In en, this message translates to:
+  /// **'Create {place} and start {kind}'**
+  String newSessionCreateAndStart(String place, String kind);
+
+  /// Primary CTA of the New session sheet for a shell in a new folder.
+  ///
+  /// In en, this message translates to:
+  /// **'Create {place} and open a shell'**
+  String newSessionCreateAndOpenShell(String place);
+
+  /// Error under the New session form when the new folder appeared meanwhile.
+  ///
+  /// In en, this message translates to:
+  /// **'{path} is already there: choose it in Where, or another name.'**
+  String newSessionFolderExists(String path);
+
+  /// Error under the New session form when the box could not make the new folder.
+  ///
+  /// In en, this message translates to:
+  /// **'The box could not make {path}.'**
+  String newSessionFolderFailed(String path);
+
+  /// Error under the New session form when git init failed in the new folder.
+  ///
+  /// In en, this message translates to:
+  /// **'git init failed, so the box kept nothing. Try again, or turn git init off.'**
+  String get newSessionGitInitFailed;
+
   /// Title of the folder pick list of the New session sheet, at the home folder.
   ///
   /// In en, this message translates to:

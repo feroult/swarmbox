@@ -133,18 +133,30 @@ abstract class VoiceResult with _$VoiceResult {
   factory VoiceResult.fromJson(Map<String, Object?> json) => _$VoiceResultFromJson(json);
 }
 
-/// `POST /m/v1/agents` (1.7): opens a tab: a shell or an agent. Optional fields are omitted when absent.
+/// `POST /m/v1/agents` (1.7; agent-create-request.schema.json): opens a tab: a shell or an agent. Optional fields are
+/// omitted when absent. [newFolder] (1.18, capability `agents.new_folder`): [cwd] does not exist yet, the box makes it
+/// first; it needs [cwd] and refuses [worktreeChoice].
 @freezed
 abstract class CreateAgentRequest with _$CreateAgentRequest {
+  @Assert('newFolder == null || (cwd != null && worktreeChoice == null)', 'a new folder needs cwd and no worktree')
   const factory CreateAgentRequest({
     required String kind,
     @JsonKey(includeIfNull: false) String? cwd,
     @JsonKey(includeIfNull: false) String? title,
     @JsonKey(includeIfNull: false) String? worktreeChoice,
     @JsonKey(includeIfNull: false) String? resume,
+    @JsonKey(includeIfNull: false) NewFolderRequest? newFolder,
   }) = _CreateAgentRequest;
 
   factory CreateAgentRequest.fromJson(Map<String, Object?> json) => _$CreateAgentRequestFromJson(json);
+}
+
+/// `new_folder` of `POST /m/v1/agents` (1.18): make the folder, and run `git init` in it when [gitInit].
+@freezed
+abstract class NewFolderRequest with _$NewFolderRequest {
+  const factory NewFolderRequest({required bool gitInit}) = _NewFolderRequest;
+
+  factory NewFolderRequest.fromJson(Map<String, Object?> json) => _$NewFolderRequestFromJson(json);
 }
 
 /// `POST /m/v1/agents`'s answer (1.7): the tab opened.

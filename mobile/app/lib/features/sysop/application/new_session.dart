@@ -140,6 +140,13 @@ final newSessionCanBrowseProvider = Provider<bool>(
   (ref) => ref.watch(boxLinkProvider)?.capabilities.contains(BoxCapability.files) ?? false,
 );
 
+/// Whether the box makes a new session's folder (m-v1 1.18 `agents.new_folder`); New folder… also browses for where it
+/// goes, so it needs `files` too.
+final newSessionCanMakeFolderProvider = Provider<bool>((ref) {
+  final caps = ref.watch(boxLinkProvider)?.capabilities ?? const <String>{};
+  return caps.contains(BoxCapability.agentsNewFolder) && caps.contains(BoxCapability.files);
+});
+
 /// The parts of a repository: its folders, without the hidden ones (`.git`, `.worktrees`), by name.
 final repoPartsProvider = FutureProvider.autoDispose.family<List<({String name, String path})>, String>((
   ref,
@@ -153,13 +160,16 @@ final repoPartsProvider = FutureProvider.autoDispose.family<List<({String name, 
   return parts;
 });
 
-/// A refusal of the box to start a session, in its own words ([message]) with what it means ([kind]). [existingId]:
-/// when it said one already works there, the one it means, to open instead.
+/// A refusal of the box to start a session, in its own words ([message]) with what it means ([kind]) and its [code].
+/// [existingId]: when it said one already works there, the one it means, to open instead.
 final class NewSessionRefusal implements Exception {
-  const NewSessionRefusal(this.kind, {this.message, this.collision = false, this.existingId});
+  const NewSessionRefusal(this.kind, {this.message, this.code, this.collision = false, this.existingId});
 
   final CommandFailureKind kind;
   final String? message;
+
+  /// The box's code (`folder_exists`, `git_init_failed`…), for the words of the ones the screen knows.
+  final String? code;
   final bool collision;
   final String? existingId;
 
@@ -176,7 +186,8 @@ class NewSessionStarter {
   final Ref _ref;
 
   /// Starts [kind] in [cwd]. [worktreeChoice] is `new`, `same`, or null to let the box decide (it may refuse when
-  /// an agent already works there). Sends [task] to it when given. Returns the new tab's id; throws a
+  /// an agent already works there). [newFolderGitInit], when given: [cwd] is a folder the box makes first, with git
+  /// init when true (and no worktree). Sends [task] to it when given. Returns the new tab's id; throws a
   /// [NewSessionRefusal].
   Future<String> start({
     required String kind,
@@ -184,16 +195,24 @@ class NewSessionStarter {
     String? worktreeChoice,
     String task = '',
     bool? worktree,
+    bool? newFolderGitInit,
   }) async {
     final link = _ref.read(boxLinkProvider) ?? (throw const NewSessionRefusal(CommandFailureKind.unreachable));
     final String agentId;
     try {
-      agentId = (await link.createAgent(kind: kind, cwd: cwd, worktreeChoice: worktreeChoice)).agentId;
+      final newFolder = newFolderGitInit == null ? null : wire.NewFolderRequest(gitInit: newFolderGitInit);
+      agentId = (await link.createAgent(
+        kind: kind,
+        cwd: cwd,
+        worktreeChoice: newFolder == null ? worktreeChoice : null,
+        newFolder: newFolder,
+      )).agentId;
     } on LinkRefusal catch (r) {
       final collision = r.code == 'worktree_collision';
       throw NewSessionRefusal(
         failureOf(r.code),
         message: r.message.trim().isEmpty ? null : r.message.trim(),
+        code: r.code,
         collision: collision,
         existingId: collision ? existingSessionAt(cwd) : null,
       );

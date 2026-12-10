@@ -3325,6 +3325,8 @@ mixin _$CreateAgentRequest {
   String? get worktreeChoice;
   @JsonKey(includeIfNull: false)
   String? get resume;
+  @JsonKey(includeIfNull: false)
+  NewFolderRequest? get newFolder;
 
   /// Create a copy of CreateAgentRequest
   /// with the given fields replaced by the non-null parameter values.
@@ -3346,20 +3348,29 @@ mixin _$CreateAgentRequest {
             (identical(other.cwd, _this.cwd) || other.cwd == _this.cwd) &&
             (identical(other.title, _this.title) || other.title == _this.title) &&
             (identical(other.worktreeChoice, _this.worktreeChoice) || other.worktreeChoice == _this.worktreeChoice) &&
-            (identical(other.resume, _this.resume) || other.resume == _this.resume));
+            (identical(other.resume, _this.resume) || other.resume == _this.resume) &&
+            (identical(other.newFolder, _this.newFolder) || other.newFolder == _this.newFolder));
   }
 
   @JsonKey(includeFromJson: false, includeToJson: false)
   @override
   int get hashCode {
     final _this = this as CreateAgentRequest;
-    return Object.hash(runtimeType, _this.kind, _this.cwd, _this.title, _this.worktreeChoice, _this.resume);
+    return Object.hash(
+      runtimeType,
+      _this.kind,
+      _this.cwd,
+      _this.title,
+      _this.worktreeChoice,
+      _this.resume,
+      _this.newFolder,
+    );
   }
 
   @override
   String toString() {
     final _this = this as CreateAgentRequest;
-    return 'CreateAgentRequest(kind: ${_this.kind}, cwd: ${_this.cwd}, title: ${_this.title}, worktreeChoice: ${_this.worktreeChoice}, resume: ${_this.resume})';
+    return 'CreateAgentRequest(kind: ${_this.kind}, cwd: ${_this.cwd}, title: ${_this.title}, worktreeChoice: ${_this.worktreeChoice}, resume: ${_this.resume}, newFolder: ${_this.newFolder})';
   }
 }
 
@@ -3374,7 +3385,10 @@ abstract mixin class $CreateAgentRequestCopyWith<$Res> {
     @JsonKey(includeIfNull: false) String? title,
     @JsonKey(includeIfNull: false) String? worktreeChoice,
     @JsonKey(includeIfNull: false) String? resume,
+    @JsonKey(includeIfNull: false) NewFolderRequest? newFolder,
   });
+
+  $NewFolderRequestCopyWith<$Res>? get newFolder;
 }
 
 /// @nodoc
@@ -3394,6 +3408,7 @@ class _$CreateAgentRequestCopyWithImpl<$Res> implements $CreateAgentRequestCopyW
     Object? title = freezed,
     Object? worktreeChoice = freezed,
     Object? resume = freezed,
+    Object? newFolder = freezed,
   }) {
     return _then(
       CreateAgentRequest(
@@ -3417,8 +3432,26 @@ class _$CreateAgentRequestCopyWithImpl<$Res> implements $CreateAgentRequestCopyW
             ? _self.resume
             : resume // ignore: cast_nullable_to_non_nullable
                   as String?,
+        newFolder: freezed == newFolder
+            ? _self.newFolder
+            : newFolder // ignore: cast_nullable_to_non_nullable
+                  as NewFolderRequest?,
       ),
     );
+  }
+
+  /// Create a copy of CreateAgentRequest
+  /// with the given fields replaced by the non-null parameter values.
+  @override
+  @pragma('vm:prefer-inline')
+  $NewFolderRequestCopyWith<$Res>? get newFolder {
+    if (_self.newFolder == null) {
+      return null;
+    }
+
+    return $NewFolderRequestCopyWith<$Res>(_self.newFolder!, (value) {
+      return _then(_self.copyWith(newFolder: value));
+    });
   }
 }
 
@@ -3517,6 +3550,7 @@ extension CreateAgentRequestPatterns on CreateAgentRequest {
       @JsonKey(includeIfNull: false) String? title,
       @JsonKey(includeIfNull: false) String? worktreeChoice,
       @JsonKey(includeIfNull: false) String? resume,
+      @JsonKey(includeIfNull: false) NewFolderRequest? newFolder,
     )?
     $default, {
     required TResult orElse(),
@@ -3524,7 +3558,7 @@ extension CreateAgentRequestPatterns on CreateAgentRequest {
     final _that = this;
     switch (_that) {
       case _CreateAgentRequest() when $default != null:
-        return $default(_that.kind, _that.cwd, _that.title, _that.worktreeChoice, _that.resume);
+        return $default(_that.kind, _that.cwd, _that.title, _that.worktreeChoice, _that.resume, _that.newFolder);
       case _:
         return orElse();
     }
@@ -3551,13 +3585,14 @@ extension CreateAgentRequestPatterns on CreateAgentRequest {
       @JsonKey(includeIfNull: false) String? title,
       @JsonKey(includeIfNull: false) String? worktreeChoice,
       @JsonKey(includeIfNull: false) String? resume,
+      @JsonKey(includeIfNull: false) NewFolderRequest? newFolder,
     )
     $default,
   ) {
     final _that = this;
     switch (_that) {
       case _CreateAgentRequest():
-        return $default(_that.kind, _that.cwd, _that.title, _that.worktreeChoice, _that.resume);
+        return $default(_that.kind, _that.cwd, _that.title, _that.worktreeChoice, _that.resume, _that.newFolder);
       case _:
         throw StateError('Unexpected subclass');
     }
@@ -3583,13 +3618,14 @@ extension CreateAgentRequestPatterns on CreateAgentRequest {
       @JsonKey(includeIfNull: false) String? title,
       @JsonKey(includeIfNull: false) String? worktreeChoice,
       @JsonKey(includeIfNull: false) String? resume,
+      @JsonKey(includeIfNull: false) NewFolderRequest? newFolder,
     )?
     $default,
   ) {
     final _that = this;
     switch (_that) {
       case _CreateAgentRequest() when $default != null:
-        return $default(_that.kind, _that.cwd, _that.title, _that.worktreeChoice, _that.resume);
+        return $default(_that.kind, _that.cwd, _that.title, _that.worktreeChoice, _that.resume, _that.newFolder);
       case _:
         return null;
     }
@@ -3605,7 +3641,8 @@ class _CreateAgentRequest implements CreateAgentRequest {
     @JsonKey(includeIfNull: false) this.title,
     @JsonKey(includeIfNull: false) this.worktreeChoice,
     @JsonKey(includeIfNull: false) this.resume,
-  });
+    @JsonKey(includeIfNull: false) this.newFolder,
+  }) : assert(newFolder == null || (cwd != null && worktreeChoice == null), 'a new folder needs cwd and no worktree');
   factory _CreateAgentRequest.fromJson(Map<String, dynamic> json) => _$CreateAgentRequestFromJson(json);
 
   @override
@@ -3622,6 +3659,9 @@ class _CreateAgentRequest implements CreateAgentRequest {
   @override
   @JsonKey(includeIfNull: false)
   final String? resume;
+  @override
+  @JsonKey(includeIfNull: false)
+  final NewFolderRequest? newFolder;
 
   /// Create a copy of CreateAgentRequest
   /// with the given fields replaced by the non-null parameter values.
@@ -3645,18 +3685,19 @@ class _CreateAgentRequest implements CreateAgentRequest {
             (identical(other.cwd, cwd) || other.cwd == cwd) &&
             (identical(other.title, title) || other.title == title) &&
             (identical(other.worktreeChoice, worktreeChoice) || other.worktreeChoice == worktreeChoice) &&
-            (identical(other.resume, resume) || other.resume == resume));
+            (identical(other.resume, resume) || other.resume == resume) &&
+            (identical(other.newFolder, newFolder) || other.newFolder == newFolder));
   }
 
   @JsonKey(includeFromJson: false, includeToJson: false)
   @override
   int get hashCode {
-    return Object.hash(runtimeType, kind, cwd, title, worktreeChoice, resume);
+    return Object.hash(runtimeType, kind, cwd, title, worktreeChoice, resume, newFolder);
   }
 
   @override
   String toString() {
-    return 'CreateAgentRequest(kind: $kind, cwd: $cwd, title: $title, worktreeChoice: $worktreeChoice, resume: $resume)';
+    return 'CreateAgentRequest(kind: $kind, cwd: $cwd, title: $title, worktreeChoice: $worktreeChoice, resume: $resume, newFolder: $newFolder)';
   }
 }
 
@@ -3672,7 +3713,11 @@ abstract mixin class _$CreateAgentRequestCopyWith<$Res> implements $CreateAgentR
     @JsonKey(includeIfNull: false) String? title,
     @JsonKey(includeIfNull: false) String? worktreeChoice,
     @JsonKey(includeIfNull: false) String? resume,
+    @JsonKey(includeIfNull: false) NewFolderRequest? newFolder,
   });
+
+  @override
+  $NewFolderRequestCopyWith<$Res>? get newFolder;
 }
 
 /// @nodoc
@@ -3692,6 +3737,7 @@ class __$CreateAgentRequestCopyWithImpl<$Res> implements _$CreateAgentRequestCop
     Object? title = freezed,
     Object? worktreeChoice = freezed,
     Object? resume = freezed,
+    Object? newFolder = freezed,
   }) {
     return _then(
       _CreateAgentRequest(
@@ -3715,6 +3761,312 @@ class __$CreateAgentRequestCopyWithImpl<$Res> implements _$CreateAgentRequestCop
             ? _self.resume
             : resume // ignore: cast_nullable_to_non_nullable
                   as String?,
+        newFolder: freezed == newFolder
+            ? _self.newFolder
+            : newFolder // ignore: cast_nullable_to_non_nullable
+                  as NewFolderRequest?,
+      ),
+    );
+  }
+
+  /// Create a copy of CreateAgentRequest
+  /// with the given fields replaced by the non-null parameter values.
+  @override
+  @pragma('vm:prefer-inline')
+  $NewFolderRequestCopyWith<$Res>? get newFolder {
+    if (_self.newFolder == null) {
+      return null;
+    }
+
+    return $NewFolderRequestCopyWith<$Res>(_self.newFolder!, (value) {
+      return _then(_self.copyWith(newFolder: value));
+    });
+  }
+}
+
+/// @nodoc
+mixin _$NewFolderRequest {
+  bool get gitInit;
+
+  /// Create a copy of NewFolderRequest
+  /// with the given fields replaced by the non-null parameter values.
+  @JsonKey(includeFromJson: false, includeToJson: false)
+  @pragma('vm:prefer-inline')
+  $NewFolderRequestCopyWith<NewFolderRequest> get copyWith =>
+      _$NewFolderRequestCopyWithImpl<NewFolderRequest>(this as NewFolderRequest, _$identity);
+
+  /// Serializes this NewFolderRequest to a JSON map.
+  Map<String, dynamic> toJson();
+
+  @override
+  bool operator ==(Object other) {
+    final _this = this as NewFolderRequest;
+    return identical(this, other) ||
+        (other.runtimeType == runtimeType &&
+            other is NewFolderRequest &&
+            (identical(other.gitInit, _this.gitInit) || other.gitInit == _this.gitInit));
+  }
+
+  @JsonKey(includeFromJson: false, includeToJson: false)
+  @override
+  int get hashCode {
+    final _this = this as NewFolderRequest;
+    return Object.hash(runtimeType, _this.gitInit);
+  }
+
+  @override
+  String toString() {
+    final _this = this as NewFolderRequest;
+    return 'NewFolderRequest(gitInit: ${_this.gitInit})';
+  }
+}
+
+/// @nodoc
+abstract mixin class $NewFolderRequestCopyWith<$Res> {
+  factory $NewFolderRequestCopyWith(NewFolderRequest value, $Res Function(NewFolderRequest) _then) =
+      _$NewFolderRequestCopyWithImpl;
+  @useResult
+  $Res call({bool gitInit});
+}
+
+/// @nodoc
+class _$NewFolderRequestCopyWithImpl<$Res> implements $NewFolderRequestCopyWith<$Res> {
+  _$NewFolderRequestCopyWithImpl(this._self, this._then);
+
+  final NewFolderRequest _self;
+  final $Res Function(NewFolderRequest) _then;
+
+  /// Create a copy of NewFolderRequest
+  /// with the given fields replaced by the non-null parameter values.
+  @pragma('vm:prefer-inline')
+  @override
+  $Res call({Object? gitInit = null}) {
+    return _then(
+      NewFolderRequest(
+        gitInit: null == gitInit
+            ? _self.gitInit
+            : gitInit // ignore: cast_nullable_to_non_nullable
+                  as bool,
+      ),
+    );
+  }
+}
+
+/// Adds pattern-matching-related methods to [NewFolderRequest].
+extension NewFolderRequestPatterns on NewFolderRequest {
+  /// A variant of `map` that fallback to returning `orElse`.
+  ///
+  /// It is equivalent to doing:
+  /// ```dart
+  /// switch (sealedClass) {
+  ///   case final Subclass value:
+  ///     return ...;
+  ///   case _:
+  ///     return orElse();
+  /// }
+  /// ```
+
+  @optionalTypeArgs
+  TResult maybeMap<TResult extends Object?>(
+    TResult Function(_NewFolderRequest value)? $default, {
+    required TResult orElse(),
+  }) {
+    final _that = this;
+    switch (_that) {
+      case _NewFolderRequest() when $default != null:
+        return $default(_that);
+      case _:
+        return orElse();
+    }
+  }
+
+  /// A `switch`-like method, using callbacks.
+  ///
+  /// Callbacks receives the raw object, upcasted.
+  /// It is equivalent to doing:
+  /// ```dart
+  /// switch (sealedClass) {
+  ///   case final Subclass value:
+  ///     return ...;
+  ///   case final Subclass2 value:
+  ///     return ...;
+  /// }
+  /// ```
+
+  @optionalTypeArgs
+  TResult map<TResult extends Object?>(TResult Function(_NewFolderRequest value) $default) {
+    final _that = this;
+    switch (_that) {
+      case _NewFolderRequest():
+        return $default(_that);
+      case _:
+        throw StateError('Unexpected subclass');
+    }
+  }
+
+  /// A variant of `map` that fallback to returning `null`.
+  ///
+  /// It is equivalent to doing:
+  /// ```dart
+  /// switch (sealedClass) {
+  ///   case final Subclass value:
+  ///     return ...;
+  ///   case _:
+  ///     return null;
+  /// }
+  /// ```
+
+  @optionalTypeArgs
+  TResult? mapOrNull<TResult extends Object?>(TResult? Function(_NewFolderRequest value)? $default) {
+    final _that = this;
+    switch (_that) {
+      case _NewFolderRequest() when $default != null:
+        return $default(_that);
+      case _:
+        return null;
+    }
+  }
+
+  /// A variant of `when` that fallback to an `orElse` callback.
+  ///
+  /// It is equivalent to doing:
+  /// ```dart
+  /// switch (sealedClass) {
+  ///   case Subclass(:final field):
+  ///     return ...;
+  ///   case _:
+  ///     return orElse();
+  /// }
+  /// ```
+
+  @optionalTypeArgs
+  TResult maybeWhen<TResult extends Object?>(TResult Function(bool gitInit)? $default, {required TResult orElse()}) {
+    final _that = this;
+    switch (_that) {
+      case _NewFolderRequest() when $default != null:
+        return $default(_that.gitInit);
+      case _:
+        return orElse();
+    }
+  }
+
+  /// A `switch`-like method, using callbacks.
+  ///
+  /// As opposed to `map`, this offers destructuring.
+  /// It is equivalent to doing:
+  /// ```dart
+  /// switch (sealedClass) {
+  ///   case Subclass(:final field):
+  ///     return ...;
+  ///   case Subclass2(:final field2):
+  ///     return ...;
+  /// }
+  /// ```
+
+  @optionalTypeArgs
+  TResult when<TResult extends Object?>(TResult Function(bool gitInit) $default) {
+    final _that = this;
+    switch (_that) {
+      case _NewFolderRequest():
+        return $default(_that.gitInit);
+      case _:
+        throw StateError('Unexpected subclass');
+    }
+  }
+
+  /// A variant of `when` that fallback to returning `null`
+  ///
+  /// It is equivalent to doing:
+  /// ```dart
+  /// switch (sealedClass) {
+  ///   case Subclass(:final field):
+  ///     return ...;
+  ///   case _:
+  ///     return null;
+  /// }
+  /// ```
+
+  @optionalTypeArgs
+  TResult? whenOrNull<TResult extends Object?>(TResult? Function(bool gitInit)? $default) {
+    final _that = this;
+    switch (_that) {
+      case _NewFolderRequest() when $default != null:
+        return $default(_that.gitInit);
+      case _:
+        return null;
+    }
+  }
+}
+
+/// @nodoc
+@JsonSerializable()
+class _NewFolderRequest implements NewFolderRequest {
+  const _NewFolderRequest({required this.gitInit});
+  factory _NewFolderRequest.fromJson(Map<String, dynamic> json) => _$NewFolderRequestFromJson(json);
+
+  @override
+  final bool gitInit;
+
+  /// Create a copy of NewFolderRequest
+  /// with the given fields replaced by the non-null parameter values.
+  @override
+  @JsonKey(includeFromJson: false, includeToJson: false)
+  @pragma('vm:prefer-inline')
+  _$NewFolderRequestCopyWith<_NewFolderRequest> get copyWith =>
+      __$NewFolderRequestCopyWithImpl<_NewFolderRequest>(this, _$identity);
+
+  @override
+  Map<String, dynamic> toJson() {
+    return _$NewFolderRequestToJson(this);
+  }
+
+  @override
+  bool operator ==(Object other) {
+    return identical(this, other) ||
+        (other.runtimeType == runtimeType &&
+            other is _NewFolderRequest &&
+            (identical(other.gitInit, gitInit) || other.gitInit == gitInit));
+  }
+
+  @JsonKey(includeFromJson: false, includeToJson: false)
+  @override
+  int get hashCode {
+    return Object.hash(runtimeType, gitInit);
+  }
+
+  @override
+  String toString() {
+    return 'NewFolderRequest(gitInit: $gitInit)';
+  }
+}
+
+/// @nodoc
+abstract mixin class _$NewFolderRequestCopyWith<$Res> implements $NewFolderRequestCopyWith<$Res> {
+  factory _$NewFolderRequestCopyWith(_NewFolderRequest value, $Res Function(_NewFolderRequest) _then) =
+      __$NewFolderRequestCopyWithImpl;
+  @override
+  @useResult
+  $Res call({bool gitInit});
+}
+
+/// @nodoc
+class __$NewFolderRequestCopyWithImpl<$Res> implements _$NewFolderRequestCopyWith<$Res> {
+  __$NewFolderRequestCopyWithImpl(this._self, this._then);
+
+  final _NewFolderRequest _self;
+  final $Res Function(_NewFolderRequest) _then;
+
+  /// Create a copy of NewFolderRequest
+  /// with the given fields replaced by the non-null parameter values.
+  @override
+  @pragma('vm:prefer-inline')
+  $Res call({Object? gitInit = null}) {
+    return _then(
+      _NewFolderRequest(
+        gitInit: null == gitInit
+            ? _self.gitInit
+            : gitInit // ignore: cast_nullable_to_non_nullable
+                  as bool,
       ),
     );
   }

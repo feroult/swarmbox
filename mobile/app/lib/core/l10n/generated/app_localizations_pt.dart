@@ -4196,6 +4196,91 @@ class AppLocalizationsPt extends AppLocalizations {
   String get newSessionUseFolder => 'Usar esta pasta';
 
   @override
+  String get newSessionNewFolder => 'Nova pasta…';
+
+  @override
+  String get newSessionNewFolderTitle => 'Nova pasta';
+
+  @override
+  String get newSessionNewFolderName => 'Nome';
+
+  @override
+  String get newSessionNewFolderHint => 'meu-app';
+
+  @override
+  String get newSessionNewFolderIn => 'Em';
+
+  @override
+  String get newSessionNewFolderFoot => 'A box cria a pasta quando a sessão começa; nada é criado antes.';
+
+  @override
+  String newSessionNewFolderWillMake(String path) {
+    return 'Cria $path';
+  }
+
+  @override
+  String get newSessionNewFolderOnlyName => 'Só o nome: onde ela fica é o Em.';
+
+  @override
+  String get newSessionNewFolderNotAName => 'Isso não é um nome de pasta.';
+
+  @override
+  String newSessionNewFolderThere(String path) {
+    return '$path já existe.';
+  }
+
+  @override
+  String get newSessionNewFolderUseThere => 'Usar essa pasta';
+
+  @override
+  String get newSessionNewFolderUse => 'Usar este nome';
+
+  @override
+  String get newSessionNewFolderPutHere => 'Criar aqui';
+
+  @override
+  String newSessionNewPlace(String place) {
+    return '$place · nova';
+  }
+
+  @override
+  String get newSessionGitInit => 'git init';
+
+  @override
+  String newSessionGitInitFootOn(String path) {
+    return '$path nasce como repositório, ainda sem commits: o agente já pode versionar desde a primeira mudança.';
+  }
+
+  @override
+  String newSessionGitInitFootOff(String path) {
+    return '$path é uma pasta simples, sem git.';
+  }
+
+  @override
+  String newSessionCreateAndStart(String place, String kind) {
+    return 'Criar $place e iniciar $kind';
+  }
+
+  @override
+  String newSessionCreateAndOpenShell(String place) {
+    return 'Criar $place e abrir um shell';
+  }
+
+  @override
+  String newSessionFolderExists(String path) {
+    return '$path já existe: escolha a pasta em Onde, ou outro nome.';
+  }
+
+  @override
+  String newSessionFolderFailed(String path) {
+    return 'A box não conseguiu criar $path.';
+  }
+
+  @override
+  String get newSessionGitInitFailed =>
+      'O git init falhou, então a box não guardou nada. Tente de novo, ou desligue o git init.';
+
+  @override
   String get newSessionPickTitle => 'Escolha uma pasta';
 
   @override

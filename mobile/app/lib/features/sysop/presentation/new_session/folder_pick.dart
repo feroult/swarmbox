@@ -10,14 +10,15 @@ import '../../../files/domain/file_doc.dart';
 import '../../../files/domain/folder.dart';
 import 'draft.dart';
 
-/// Browse in pick mode, pushed from New session › Where › Another folder…: the box's folder at [path], only its
-/// folders (a tap pushes the one below, Back goes up), and at the bottom, in reach of the thumb, "Use this folder",
-/// which gives [path] to [onPick].
+/// Browse in pick mode, pushed from New session › Where › Another folder… (or New folder › In): the box's folder at
+/// [path], only its folders (a tap pushes the one below, Back goes up), and at the bottom, in reach of the thumb, "Use
+/// this folder" ([useLabel] when given), which gives [path] to [onPick].
 class NewSessionFolderPick extends ConsumerWidget {
-  const NewSessionFolderPick({super.key, required this.path, required this.onPick});
+  const NewSessionFolderPick({super.key, required this.path, required this.onPick, this.useLabel});
 
   final String path;
   final ValueChanged<String> onPick;
+  final String? useLabel;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -41,8 +42,12 @@ class NewSessionFolderPick extends ConsumerWidget {
                 key: Key('new-session-pick-${f.name}'),
                 leading: Icon(Icons.folder_outlined, size: 22, color: c.textMuted),
                 label: f.name,
-                onTap: () => Navigator.of(context)
-                    .push(newSessionRoute<void>(context, (_) => NewSessionFolderPick(path: f.path, onPick: onPick))),
+                onTap: () => Navigator.of(context).push(
+                  newSessionRoute<void>(
+                    context,
+                    (_) => NewSessionFolderPick(path: f.path, onPick: onPick, useLabel: useLabel),
+                  ),
+                ),
               ),
           ],
         );
@@ -101,7 +106,10 @@ class NewSessionFolderPick extends ConsumerWidget {
                 foregroundColor: c.onAccentStrong,
                 shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
               ),
-              child: Text(l10n.newSessionUseFolder, style: SbTheme.sans(fontSize: 15, fontWeight: FontWeight.w600)),
+              child: Text(
+                useLabel ?? l10n.newSessionUseFolder,
+                style: SbTheme.sans(fontSize: 15, fontWeight: FontWeight.w600),
+              ),
             ),
           ),
         ),
