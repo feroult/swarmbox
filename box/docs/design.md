@@ -501,6 +501,7 @@ Precedence: environment `SWARMBOX_<KEY>`, then the file, then the default. The f
 | `models.vision` | `on` | `on`: a model that can read images loads with its vision projector and OpenCode sends it images; `off`; `SWARMBOX_MODELS_VISION` |
 | `addons.cache_max_age` | `30` | days a `latest` addon of the host's addon cache stays usable, 0 (never) to 3650; older ones are downloaded again (section 8); `SWARMBOX_ADDONS_CACHE_MAX_AGE` |
 | `addons.downloads` | `2` | how many addon installs may download at once at box start, 1 to 16; installs from the host's addon cache take no slot (section 6, "Step 12 and its record"); `SWARMBOX_ADDONS_DOWNLOADS` |
+| `addons.auto_update` | `1` | `1`: the box installs the newest release of the addons that follow it (`codex`, `opencode`) at start and once a day, `0`: only Update in Settings or `swarmbox addon install NAME --force` does (docs/addons-design.md, "Who brings a new version"); `SWARMBOX_ADDONS_AUTO_UPDATE` |
 
 The `voice.*`, `sysop.*`, `models.*` and `addons.*` keys are lower case with dots (`sysop.max_steps` keeps its underscore); the environment variable of a key is `SWARMBOX_` plus the key in upper case with `.` turned into `_`. They are creation settings like the others (applied by `swarmbox reset`), but
 they are passed to the box, and enter the fingerprint, only when they differ from the default.

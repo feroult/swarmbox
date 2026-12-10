@@ -75,6 +75,7 @@ try {
   assert.equal(by.floaty.isAgent, true, 'addon with agent/agent.conf is classified as an agent');
   assert.equal(by.behind.isAgent, false, 'addon without agent/agent.conf is not classified as an agent');
   assert.deepEqual(['floaty', 'behind', 'selfy'].map((n) => by[n].updatePolicy), ['latest', 'image', 'self']);
+  assert.deepEqual(['floaty', 'baked', 'behind', 'selfy'].map((n) => by[n].autoUpdate), [true, false, false, true]);
 
   let r = await act('/api/addons/floaty/update');
   assert.equal(r.data.state, 'ok', JSON.stringify(r.data));
@@ -184,6 +185,7 @@ class AddonsSettingsGateway(unittest.TestCase):
         for name, version, update in (("floaty", "latest", "managed"), ("behind", "2.0.0", "managed"), ("current", "1.0.0", "managed"),
                                       ("selfy", "latest", "self"), ("baked", "latest", "managed"), ("fresh", "1.0.0", "managed")):
             self.manifest(image, name, version, update, is_agent=(name == "floaty"))
+        open(os.path.join(image, "floaty", "newest.sh"), "w").close()   # the box brings its newest release (refresh)
         self.managed_install(data, "floaty", "latest")
         self.managed_install(data, "behind", "1.0.0")
         self.managed_install(data, "current", "1.0.0")
