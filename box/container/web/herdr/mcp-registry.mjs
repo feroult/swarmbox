@@ -8,6 +8,8 @@
 //   - `own`: the namespace's name is what was searched ("notion" and com.notion), most likely the service itself: first.
 // Answers are cached for a while: the page searches as the person types.
 
+import { httpRequest } from './http-client.mjs';
+
 const REGISTRY = 'https://registry.modelcontextprotocol.io';
 const TTL_MS = 10 * 60 * 1000;
 const CACHE_MAX = 200;
@@ -100,18 +102,14 @@ export async function search(query, { now = Date.now() } = {}) {
   // the registry matches a substring of the name: the first word asks it, every word filters what comes back
   const url = `${registryBase()}/v0.1/servers?search=${encodeURIComponent(q.split(/\s+/)[0])}&version=latest&limit=100`;
   let answer;
-  const ac = new AbortController();
-  const timer = setTimeout(() => ac.abort(), FETCH_TIMEOUT_MS);
   try {
-    const r = await fetch(url, { signal: ac.signal, headers: { Accept: 'application/json', 'User-Agent': 'swarmbox-studio' } });
+    const r = await httpRequest(url, { timeoutMs: FETCH_TIMEOUT_MS, headers: { Accept: 'application/json', 'User-Agent': 'swarmbox-studio' } });
     if (!r.ok) throw new Error(`the MCP Registry answered ${r.status}`);
-    answer = await r.json();
+    answer = r.json();
   } catch (err) {
-    const e = new Error(err.name === 'AbortError' ? 'the MCP Registry did not answer in time' : (err.message || 'the MCP Registry cannot be reached'));
+    const e = new Error(err.name === 'TimeoutError' ? 'the MCP Registry did not answer in time' : (err.message || 'the MCP Registry cannot be reached'));
     e.code = 'registry_unavailable';
     throw e;
-  } finally {
-    clearTimeout(timer);
   }
   const items = normalize(answer, q);
   const more = Boolean(answer && answer.metadata && answer.metadata.nextCursor);

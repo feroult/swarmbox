@@ -19,6 +19,10 @@ export const UNWORDED = {
   mcp_bad_url: 'the message says what is wrong with the address of the server',
   mcp_bad_query: 'the page searches only with 2 to 100 characters, so no person meets it',
   browser_page_missing: 'the answer to loading the Browser page itself, which no script of the Studio reads',
+  // Settings > Browser sends only the choices it offers (routes-browser.mjs)
+  bad_idle_minutes: 'Settings > Browser offers only whole minutes from its own list',
+  bad_profile: 'Settings > Browser sends only fresh or kept',
+  no_setting: 'Settings > Browser always sends one setting',
 };
 
 export default {
@@ -169,6 +173,7 @@ export default {
     mcp_registry_unavailable: 'The MCP Registry cannot be reached from the box right now. Try again later, or add a custom server.',
     bad_target: 'That is not a browser tab.',
     tab_close_failed: 'The browser tab was not closed.',
+    browser_setting_failed: 'The browser setting was not saved.',
   },
   'pt-BR': {
     // Tabs and pins
@@ -317,5 +322,6 @@ export default {
     mcp_registry_unavailable: 'A box não consegue acessar o MCP Registry agora. Tente de novo mais tarde, ou adicione um servidor personalizado.',
     bad_target: 'Isso não é uma aba do browser.',
     tab_close_failed: 'A aba do browser não foi fechada.',
+    browser_setting_failed: 'A configuração do browser não foi salva.',
   },
 };

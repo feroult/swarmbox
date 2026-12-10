@@ -1,7 +1,7 @@
 # The shared browser
 
-Status: step 1 built on 2026-12-10: the shared Chromium, started lazily and stopped when idle, with the agents' MCP servers attached
-to it. A Studio page to watch it (`/browser`, a screencast) and Settings > Browser come next.
+Status: built on 2026-12-10: the shared Chromium, started lazily and stopped when idle, with the agents' MCP servers attached to it;
+the Browser page that watches and drives it (`/browser`); Settings > Browser.
 
 ## Modes
 
@@ -20,6 +20,8 @@ when parallel agents must not touch each other's pages.
 swarmbox-browser mode shared     # saved in ~/.config/swarmbox/browser.json; swarmbox-mcp sync gives the agents the new list
 swarmbox-browser status          # running, port, connections, pages, memory
 swarmbox-browser start | stop
+swarmbox-browser set idle-minutes 30   # 0 never stops it; a running browser follows the change
+swarmbox-browser set profile kept      # keep cookies and logins between starts (fresh: a new profile each time)
 ```
 
 An agent session that is running keeps the browser it had; the next one gets the new mode.
@@ -104,9 +106,15 @@ Over the live page:
 | `GET /api/browser` | status (mode, running, memory, connections) and the open tabs |
 | `POST /api/browser/start`, `/stop` | start or stop Chromium |
 | `POST /api/browser/mode` | `{"mode": "shared" \| "isolated"}` |
+| `POST /api/browser/settings` | `{"idleMinutes": 0..1440, "profile": "fresh" \| "kept"}` (either or both), through `swarmbox-browser set`; answers the status |
 | `POST /api/browser/tabs`, `DELETE /api/browser/tabs/<id>` | open a tab (http(s) or about:blank only), close one |
 | `GET /api/browser/activity?since=` | the agents' steps after `since` |
 | `WS /ws/browser/<id>` | the page's DevTools socket, Origin and cookies removed |
+
+The routes reach Chromium's DevTools endpoints with `node:http` (`http-client.mjs`), never `fetch`: the box runs the Studio as
+`node --lite-mode`, which has no WebAssembly, and `fetch` (undici) needs it to parse HTTP. With `fetch`, the first release of this page
+listed no tab and opened none in the box while its tests, run without the flag, passed; `tests/fast/test_browser_web.py` now runs
+with the flag, and `tests/fast/test_http_client.py` keeps `fetch` out of the server's modules.
 
 ## Settings
 
@@ -119,8 +127,24 @@ Over the live page:
 | `port` | `9222` | the DevTools port on 127.0.0.1 (1024 to 65535) |
 | `profile` | `fresh` | `fresh`: a new profile at every start; `kept`: `$XDG_DATA_HOME/swarmbox/browser/profile` (0700) keeps cookies and logins between starts, for every agent that uses the browser |
 
-A value out of range is the default's. Runtime files are in `/tmp/swarmbox/browser/` (`lock`, `serve.pid`, `chromium.pid`, the
-profile, `chromium.log` of the current run).
+A value out of range is the default's. The supervisor reads `idleMinutes` again at every count, so a change applies to a running
+browser; `profile` applies from the next start (`running-profile` in the runtime folder says which one the running browser has, and
+`status` reports it as `runningProfile`). Runtime files are in `/tmp/swarmbox/browser/` (`lock`, `serve.pid`, `chromium.pid`,
+`running-profile`, the profile, `chromium.log` of the current run).
+
+### Settings > Browser
+
+The Studio's Settings has a Browser section (`public/app/settings-browser.js`):
+
+- **Mode**: isolated or shared. The change runs `swarmbox-mcp sync`, so the control shows a spinner until the agents have the new
+  list. When the host sets a remote browser, a note says it wins over the mode.
+- **Shared browser** (shared mode only): Chromium's state (memory, tabs, connections) with Open the Browser (the side panel), Start and
+  Stop; **Stop when idle** (5, 10, 30 or 60 minutes, or never; a value set by hand stays among the choices); **Keep logins** (the
+  `kept` profile). While the running browser has the other profile, a note says that a stop applies it.
+- **Remote browser**: the host's `BROWSER_URL` (a creation setting, staged in the host bar and applied with `swarmbox reset` like the
+  others). It used to be under Settings > SwarmBox.
+
+The section reads `GET /api/browser` again every 5 s while it is on screen: the browser starts and stops on its own.
 
 ## Looking like a person's browser
 

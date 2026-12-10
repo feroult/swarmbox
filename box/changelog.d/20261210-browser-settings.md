@@ -1,0 +1,3 @@
+- Fixed: the Browser page lists the shared browser's tabs again, opens a new one and opens the address typed in its bar; in the box every request the Studio's server made itself failed (it runs without WebAssembly, which Node's fetch needs), which also broke the MCP Registry search in Settings > MCP and the Cloudflare Access check of a paired phone.
+- Added: Settings > Browser: the browser mode (isolated or shared), the shared browser's state with Open, Start and Stop, how long it waits idle before it stops, and Keep logins; the host's remote browser (BROWSER_URL) moved here from Settings > SwarmBox.
+- Added: `swarmbox-browser set idle-minutes N` and `swarmbox-browser set profile fresh|kept`; a running browser follows a new idle time.

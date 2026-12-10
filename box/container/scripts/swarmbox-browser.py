@@ -5,6 +5,8 @@
   swarmbox-browser start                  start it if it is not running; print its DevTools address (http://127.0.0.1:<port>)
   swarmbox-browser stop                   stop it (the next use starts it again)
   swarmbox-browser mode [isolated|shared] show or set the mode, then give every agent the new MCP list (swarmbox-mcp sync)
+  swarmbox-browser set idle-minutes N     stop it after N minutes without a connection (0 never, at most 1440); a running one too
+  swarmbox-browser set profile fresh|kept a new profile at every start, or one that keeps cookies and logins (from the next start)
   swarmbox-browser mcp COMMAND [ARG...]   start it if needed, then run COMMAND (the chrome-devtools MCP server, in shared mode),
                                           journaling each tool call and its answer in activity.jsonl (the Web Studio shows them)
   swarmbox-browser serve                  the supervisor itself, in the foreground (start runs it in the background)
@@ -299,6 +301,7 @@ def serve():
     else:
         profile = tempfile.mkdtemp(prefix="profile-", dir=d)
     pidfile = os.path.join(d, "serve.pid")
+    marker = os.path.join(d, "running-profile")   # the profile this run uses: status says when the setting asks for another
 
     def on_signal(signum, frame):
         raise Stop()
@@ -309,6 +312,8 @@ def serve():
     try:
         with open(pidfile, "w") as f:
             f.write("%d\n" % os.getpid())
+        with open(marker, "w") as f:
+            f.write(cfg["profile"] + "\n")
         # what a page's scripts see should look like a desktop: a 1920x1080 screen (headless reports 800x600, smaller than its own
         # window), WebGL by software (SwiftShader; none at all is rare in a person's browser) and the person's languages
         argv = [chromium(), "--headless", "--no-sandbox", "--disable-setuid-sandbox", "--disable-dev-shm-usage",
@@ -326,10 +331,12 @@ def serve():
         quiet_since = time.time()
         while proc.poll() is None:
             time.sleep(poll)
+            minutes = settings()["idleMinutes"]   # read again: Settings > Browser changes it while Chromium runs
+            idle = float(minutes) * 60
             if connections(port):
                 quiet_since = time.time()
             elif idle > 0 and time.time() - quiet_since >= idle:
-                say("no client for %s min: stopping" % cfg["idleMinutes"])
+                say("no client for %s min: stopping" % minutes)
                 break
         else:
             say("Chromium ended (status %s)" % proc.returncode)
@@ -339,7 +346,7 @@ def serve():
         signal.signal(signal.SIGTERM, signal.SIG_IGN)
         if proc is not None:
             kill_group(proc)
-        for name in ("chromium.pid", "serve.pid"):
+        for name in ("chromium.pid", "running-profile", "serve.pid"):
             try:
                 os.unlink(os.path.join(d, name))
             except OSError:
@@ -492,7 +499,15 @@ def status():
     cpid = read_pid("chromium.pid")
     pages = get_json(port, "/json/list") if up else None
     pages = [p for p in pages if isinstance(p, dict) and p.get("type") == "page"] if isinstance(pages, list) else []
-    return {"mode": cfg["mode"], "idleMinutes": cfg["idleMinutes"], "port": port, "url": url(port), "running": up,
+    running_profile = ""
+    if up:
+        try:
+            with open(os.path.join(run_dir(), "running-profile")) as f:
+                running_profile = f.read().strip()
+        except OSError:
+            pass
+    return {"mode": cfg["mode"], "idleMinutes": cfg["idleMinutes"], "profile": cfg["profile"], "runningProfile": running_profile,
+            "port": port, "url": url(port), "running": up,
             "pid": cpid, "supervised": read_pid("serve.pid") is not None, "connections": connections(port) if up else 0,
             "pages": [{"title": p.get("title") or "", "url": p.get("url") or ""} for p in pages],
             "rssKB": group_rss_kb(cpid) if cpid else 0,
@@ -529,6 +544,33 @@ def set_mode(mode):
     else:
         say("the mode is saved, but `swarmbox-mcp sync` failed: run it to give the agents the new list")
     return 0
+
+
+IDLE_MAX = 1440   # minutes: a day
+
+
+def set_setting(key, value):
+    """`set idle-minutes N` or `set profile fresh|kept`: 0 when saved, 2 for a key or value that is not one"""
+    if key == "idle-minutes":
+        try:
+            n = int(value)
+        except ValueError:
+            n = -1
+        if not 0 <= n <= IDLE_MAX:
+            say("idle-minutes is a whole number from 0 (never stop) to %d, not %r" % (IDLE_MAX, value))
+            return 2
+        save_settings({"idleMinutes": n})
+        print("idle stop: %s" % ("never" if not n else "after %d min without a connection" % n))
+        return 0
+    if key == "profile":
+        if value not in PROFILES:
+            say("a profile is fresh or kept, not %r" % value)
+            return 2
+        save_settings({"profile": value})
+        print("profile: %s%s" % (value, " (from the next start: stop the browser to use it now)" if alive(settings()["port"]) else ""))
+        return 0
+    say("unknown setting %r: idle-minutes or profile; try: swarmbox-browser --help" % key)
+    return 2
 
 
 USAGE = __doc__.split("\n\n")[1]
@@ -570,6 +612,11 @@ def main(argv):
             say("a mode is isolated or shared, not %r; try: swarmbox-browser --help" % rest[0])
             return 2
         return set_mode(rest[0])
+    if cmd == "set":
+        if len(rest) != 2:
+            say("set needs a KEY and a VALUE; try: swarmbox-browser --help")
+            return 2
+        return set_setting(rest[0], rest[1])
     if cmd == "mcp":
         if rest[:1] == ["--"]:
             rest = rest[1:]

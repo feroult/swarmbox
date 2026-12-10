@@ -195,10 +195,18 @@ await new Promise((resolve) => gw.server.listen(0, '127.0.0.1', resolve));
 const base = `http://127.0.0.1:${gw.server.address().port}`;
 const log = process.env.FAKE_MCP_LOG;
 const calls = () => (fs.existsSync(log) ? fs.readFileSync(log, 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l)) : []);
-async function api(method, p, body) {
-  const r = await fetch(`${base}${p}`, { method, headers: { 'Content-Type': 'application/json', Origin: base },
-    body: body === undefined ? undefined : JSON.stringify(body) });
-  return { status: r.status, data: await r.json().catch(() => ({})) };
+// node:http, not fetch(): this harness runs under --lite-mode, as the Studio does, where fetch() has no WebAssembly to parse with
+function api(method, p, body) {
+  return new Promise((resolve, reject) => {
+    const req = http.request(`${base}${p}`, { method, headers: { 'Content-Type': 'application/json', Origin: base } }, (res) => {
+      let text = '';
+      res.setEncoding('utf8');
+      res.on('data', (c) => { text += c; });
+      res.on('end', () => { let data = {}; try { data = JSON.parse(text); } catch (_) { /* not JSON */ } resolve({ status: res.statusCode, data }); });
+    });
+    req.on('error', reject);
+    req.end(body === undefined ? undefined : JSON.stringify(body));
+  });
 }
 try {
   // the registry is asked the latest versions; a match of io.github. alone and a deleted server are dropped; the service itself first
@@ -342,7 +350,7 @@ class McpSettingsGateway(unittest.TestCase):
         self.tmp = tempfile.mkdtemp(prefix="swarmbox-test-mcpweb.")
         self.addCleanup(shutil.rmtree, self.tmp, True)
 
-    def run_harness(self, harness, ok):
+    def run_harness(self, harness, ok, node_flags=()):
         web = os.path.join(self.tmp, "web")
         ws = os.path.join(web, "node_modules", "ws")
         os.makedirs(ws)
@@ -372,7 +380,7 @@ class McpSettingsGateway(unittest.TestCase):
             "FAKE_MCP_FAIL": os.path.join(self.tmp, "fail"),
             "FAKE_MCP_TESTFAIL": os.path.join(self.tmp, "testfail"),
         }
-        p = subprocess.run(["node", run], env=env, capture_output=True, text=True, timeout=60)
+        p = subprocess.run(["node", *node_flags, run], env=env, capture_output=True, text=True, timeout=60)
         self.assertEqual(p.returncode, 0, "stdout:\n%s\nstderr:\n%s" % (p.stdout, p.stderr))
         self.assertIn(ok, p.stdout)
 
@@ -380,7 +388,8 @@ class McpSettingsGateway(unittest.TestCase):
         self.run_harness(HARNESS, "MCP_WEB_OK")
 
     def test_find_a_server_searches_the_registry_and_probes_a_server_before_it_is_added(self):
-        self.run_harness(REGISTRY_HARNESS, "MCP_REGISTRY_OK")
+        # --lite-mode as herdr.sh starts the Studio: no WebAssembly there, so no fetch() (a regression: "fetch failed" on every search)
+        self.run_harness(REGISTRY_HARNESS, "MCP_REGISTRY_OK", ("--lite-mode",))
 
     def test_the_page_turns_a_registry_result_or_a_server_on_this_computer_into_the_config_it_adds(self):
         # the page's modules, as the repository has them (they need no DOM to load)
