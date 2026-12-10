@@ -11,10 +11,12 @@ import '../../../files/domain/file_doc.dart';
 import '../../application/new_session.dart';
 import 'draft.dart';
 import 'folder_pick.dart';
+import 'new_folder.dart';
 
 /// New session › Where, pushed: the places used last from this device, the box's repositories (a repository's parts a
-/// level further, through the button at its row's end), the home folder, and Another folder…, which browses the box's
-/// folders to pick one. A tap chooses and goes back to the form.
+/// level further, through the button at its row's end), the home folder, Another folder…, which browses the box's
+/// folders to pick one, and New folder… (1.18), a folder the box makes when the session starts. A tap chooses and goes
+/// back to the form.
 class NewSessionWhereList extends ConsumerWidget {
   const NewSessionWhereList({super.key, required this.draft});
 
@@ -33,6 +35,7 @@ class NewSessionWhereList extends ConsumerWidget {
     final groups = ref.watch(sessionsProvider)?.groups ?? const <SessionGroup>[];
     final recent = ref.watch(newSessionMemoryProvider).value?.recent ?? const <String>[];
     final canBrowse = ref.watch(newSessionCanBrowseProvider);
+    final canMake = ref.watch(newSessionCanMakeFolderProvider);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -54,7 +57,7 @@ class NewSessionWhereList extends ConsumerWidget {
                           icon: Icons.history_rounded,
                           label: placeName(cwd, groups),
                           detail: cwd,
-                          chosen: draft.cwd == cwd,
+                          chosen: !draft.newFolder && draft.cwd == cwd,
                           onTap: () => _choose(context, ref, cwd),
                         ),
                     ],
@@ -70,7 +73,7 @@ class NewSessionWhereList extends ConsumerWidget {
                           icon: g.git ? Icons.source_outlined : Icons.folder_outlined,
                           label: g.name,
                           detail: groupOf(draft.cwd, groups) == g && draft.cwd != g.path ? draft.cwd : g.path,
-                          chosen: groupOf(draft.cwd, groups) == g,
+                          chosen: !draft.newFolder && groupOf(draft.cwd, groups) == g,
                           onTap: () => _choose(context, ref, g.path),
                           onParts: canBrowse
                               ? () => Navigator.of(context).push(
@@ -93,7 +96,7 @@ class NewSessionWhereList extends ConsumerWidget {
                       icon: Icons.home_outlined,
                       label: l10n.newSessionHome,
                       detail: '~',
-                      chosen: draft.cwd == '~',
+                      chosen: !draft.newFolder && draft.cwd == '~',
                       onTap: () => _choose(context, ref, '~'),
                     ),
                     if (canBrowse)
@@ -105,6 +108,24 @@ class NewSessionWhereList extends ConsumerWidget {
                           newSessionRoute<void>(
                             context,
                             (_) => NewSessionFolderPick(path: '~', onPick: (cwd) => _choose(context, ref, cwd)),
+                          ),
+                        ),
+                      ),
+                    if (canMake)
+                      SetRow(
+                        key: const Key('new-session-new-folder'),
+                        leading: Icon(
+                          Icons.create_new_folder_outlined,
+                          size: 22,
+                          color: draft.newFolder ? c.accent : c.textMuted,
+                        ),
+                        label: l10n.newSessionNewFolder,
+                        detail: draft.newFolder ? draft.cwd : null,
+                        onTap: () => Navigator.of(context).push(
+                          newSessionRoute<void>(
+                            context,
+                            (_) => NewSessionNewFolder(draft: draft),
+                            name: newFolderRouteName,
                           ),
                         ),
                       ),

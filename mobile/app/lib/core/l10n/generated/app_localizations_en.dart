@@ -4146,6 +4146,90 @@ class AppLocalizationsEn extends AppLocalizations {
   String get newSessionUseFolder => 'Use this folder';
 
   @override
+  String get newSessionNewFolder => 'New folder…';
+
+  @override
+  String get newSessionNewFolderTitle => 'New folder';
+
+  @override
+  String get newSessionNewFolderName => 'Name';
+
+  @override
+  String get newSessionNewFolderHint => 'my-app';
+
+  @override
+  String get newSessionNewFolderIn => 'In';
+
+  @override
+  String get newSessionNewFolderFoot => 'The box makes it when the session starts; nothing is made before.';
+
+  @override
+  String newSessionNewFolderWillMake(String path) {
+    return 'Makes $path';
+  }
+
+  @override
+  String get newSessionNewFolderOnlyName => 'Only the name: where it goes is In.';
+
+  @override
+  String get newSessionNewFolderNotAName => 'That is not a folder name.';
+
+  @override
+  String newSessionNewFolderThere(String path) {
+    return '$path is already there.';
+  }
+
+  @override
+  String get newSessionNewFolderUseThere => 'Use that folder';
+
+  @override
+  String get newSessionNewFolderUse => 'Use this name';
+
+  @override
+  String get newSessionNewFolderPutHere => 'Put it here';
+
+  @override
+  String newSessionNewPlace(String place) {
+    return '$place · new';
+  }
+
+  @override
+  String get newSessionGitInit => 'git init';
+
+  @override
+  String newSessionGitInitFootOn(String path) {
+    return '$path starts as a repository, with no commits yet: the agent can commit from the first change.';
+  }
+
+  @override
+  String newSessionGitInitFootOff(String path) {
+    return '$path is a plain folder, with no git.';
+  }
+
+  @override
+  String newSessionCreateAndStart(String place, String kind) {
+    return 'Create $place and start $kind';
+  }
+
+  @override
+  String newSessionCreateAndOpenShell(String place) {
+    return 'Create $place and open a shell';
+  }
+
+  @override
+  String newSessionFolderExists(String path) {
+    return '$path is already there: choose it in Where, or another name.';
+  }
+
+  @override
+  String newSessionFolderFailed(String path) {
+    return 'The box could not make $path.';
+  }
+
+  @override
+  String get newSessionGitInitFailed => 'git init failed, so the box kept nothing. Try again, or turn git init off.';
+
+  @override
   String get newSessionPickTitle => 'Choose a folder';
 
   @override

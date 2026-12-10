@@ -6,8 +6,9 @@ import '../../../../core/l10n/l10n.dart';
 import '../../../../core/platform/adaptive.dart';
 import '../../../agents/domain/sessions.dart';
 
-/// What the New session form holds while it is open, shared by the form and the lists it pushes: the kind, the place,
-/// the worktree switch, and whether the person chose each (a choice made is not replaced by a default read later).
+/// What the New session form holds while it is open, shared by the form and the lists it pushes: the kind, the place
+/// (a folder that is there, or a new one the box makes when the session starts, with git init or not), the worktree
+/// switch, and whether the person chose each (a choice made is not replaced by a default read later).
 class NewSessionDraft extends ChangeNotifier {
   NewSessionDraft({required this.kind, required this.cwd, required this.worktree});
 
@@ -17,6 +18,12 @@ class NewSessionDraft extends ChangeNotifier {
   bool kindChosen = false;
   bool placeChosen = false;
   bool worktreeChosen = false;
+
+  /// [cwd] does not exist yet: the box makes it when the session starts (1.18, `new_folder`).
+  bool newFolder = false;
+
+  /// For a new folder: run git init in it.
+  bool gitInit = true;
 
   /// Sending the request to the box.
   bool submitting = false;
@@ -33,7 +40,23 @@ class NewSessionDraft extends ChangeNotifier {
 
   void choosePlace(String value) {
     cwd = value;
+    newFolder = false;
     placeChosen = true;
+    error = null;
+    notifyListeners();
+  }
+
+  /// A new folder at [path], made when the session starts.
+  void chooseNewFolder(String path) {
+    cwd = path;
+    newFolder = true;
+    placeChosen = true;
+    error = null;
+    notifyListeners();
+  }
+
+  void chooseGitInit({required bool on}) {
+    gitInit = on;
     error = null;
     notifyListeners();
   }
@@ -88,10 +111,14 @@ String _trim(String p) => p.length > 1 && p.endsWith('/') ? p.substring(0, p.len
 
 /// A page of the sheet's own navigation, pushed in the platform's way (the iOS slide with its edge swipe back, or
 /// Android's).
-Route<T> newSessionRoute<T>(BuildContext context, WidgetBuilder builder) {
+/// [name] names the route, for a page that pops back to it.
+Route<T> newSessionRoute<T>(BuildContext context, WidgetBuilder builder, {String? name}) {
   // Each page is opaque in the sheet's colour, so a page sliding over another hides it, as on the platform.
   Widget page(BuildContext context) => ColoredBox(color: SbColors.of(context).surface, child: builder(context));
-  return isCupertino(context) ? CupertinoPageRoute<T>(builder: page) : MaterialPageRoute<T>(builder: page);
+  final settings = RouteSettings(name: name);
+  return isCupertino(context)
+      ? CupertinoPageRoute<T>(builder: page, settings: settings)
+      : MaterialPageRoute<T>(builder: page, settings: settings);
 }
 
 /// The top of a page of the sheet: [title] in the middle, Cancel (iOS) or a close button (Android) on the first page,

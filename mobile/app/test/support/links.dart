@@ -150,10 +150,18 @@ class TestLink extends DemoLink {
     String? title,
     String? worktreeChoice,
     String? resume,
+    NewFolderRequest? newFolder,
   }) async {
     createdKinds.add(kind);
     _maybe('createAgent');
-    return super.createAgent(kind: kind, cwd: cwd, title: title, worktreeChoice: worktreeChoice, resume: resume);
+    return super.createAgent(
+      kind: kind,
+      cwd: cwd,
+      title: title,
+      worktreeChoice: worktreeChoice,
+      resume: resume,
+      newFolder: newFolder,
+    );
   }
 
   @override

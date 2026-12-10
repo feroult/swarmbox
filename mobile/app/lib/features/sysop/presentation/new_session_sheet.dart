@@ -22,8 +22,9 @@ import 'new_session/draft.dart';
 import 'new_session/where_list.dart';
 
 /// Opens New session: a sheet with detents (medium, then large) holding a native form. Agent › and Where › push their
-/// lists inside the sheet (Where's repositories have their parts a level further, and Another folder… browses the box's
-/// folders to pick one); the worktree switch says what it means under it; the first task's Done starts it, as the
+/// lists inside the sheet (Where's repositories have their parts a level further, Another folder… browses the box's
+/// folders to pick one, and New folder… names one the box makes when it starts, with a git init switch in the form);
+/// the worktree switch says what it means under it; the first task's Done starts it, as the
 /// primary button at the bottom does ("Start Claude in shop-api"). It opens with this device's last choice on this box,
 /// else the box's defaults; [initialRepo] (a repository's +) or [initialKind] (`shell`) override them.
 Future<void> showNewSessionSheet(BuildContext context, {String? initialRepo, String? initialKind}) => showSbSheet<void>(
@@ -116,7 +117,8 @@ class _NewSessionSheetState extends ConsumerState<_NewSessionSheet> {
     final defaults = ref.read(newSessionDefaultsProvider);
     final group = groupOf(d.cwd, groups);
     final shell = d.kind == 'shell';
-    final asks = !shell && (group?.git ?? false);
+    // A new folder has no commits to branch from: no worktree, and the box makes it first.
+    final asks = !shell && !d.newFolder && (group?.git ?? false);
     // Off: the same folder; with the box set to ask, the box decides (and asks when one already works there).
     final choice = !asks ? null : (d.worktree ? 'new' : (defaults.place == NewSessionPlace.ask ? null : 'same'));
     final kindName = newSessionKindName(l10n, d.kind);
@@ -137,6 +139,7 @@ class _NewSessionSheetState extends ConsumerState<_NewSessionSheet> {
             worktreeChoice: choice,
             task: _task.text,
             worktree: asks ? d.worktree : null,
+            newFolderGitInit: d.newFolder ? d.gitInit : null,
           );
       haptics.medium();
       sheet.pop();
@@ -152,11 +155,14 @@ class _NewSessionSheetState extends ConsumerState<_NewSessionSheet> {
       if (r.collision) {
         await _collision(r);
       } else {
-        d.update(
-          () => d.error = r.kind == CommandFailureKind.refused && r.message != null
-              ? r.message
-              : context.failureWords(r.kind),
-        );
+        // The new folder's refusals in the app's words (the box made nothing); else the box's own.
+        final words = switch (r.code) {
+          'folder_exists' => l10n.newSessionFolderExists(d.cwd),
+          'folder_failed' => l10n.newSessionFolderFailed(d.cwd),
+          'git_init_failed' => l10n.newSessionGitInitFailed,
+          _ => r.kind == CommandFailureKind.refused && r.message != null ? r.message : context.failureWords(r.kind),
+        };
+        d.update(() => d.error = words);
       }
     } on CommandFailure catch (f) {
       // Started, and the first task did not go: the session is there; say why the task did not reach it.
@@ -284,7 +290,7 @@ class _NewSessionForm extends ConsumerWidget {
         final kindName = newSessionKindName(l10n, draft.kind, boxName: agent?.boxName);
         final place = placeName(draft.cwd, groups);
         final git = groupOf(draft.cwd, groups)?.git ?? false;
-        final showWorktree = !shell && git;
+        final showWorktree = !shell && git && !draft.newFolder;
         final foot = draft.worktree
             ? l10n.newSessionWorktreeFootOn
             : defaults.place == NewSessionPlace.ask
@@ -313,9 +319,13 @@ class _NewSessionForm extends ConsumerWidget {
                       ),
                       SetRow(
                         key: const Key('new-session-where'),
-                        leading: Icon(Icons.folder_outlined, size: 22, color: c.textMuted),
+                        leading: Icon(
+                          draft.newFolder ? Icons.create_new_folder_outlined : Icons.folder_outlined,
+                          size: 22,
+                          color: draft.newFolder ? c.accent : c.textMuted,
+                        ),
                         label: l10n.newSessionWhere,
-                        value: place,
+                        value: draft.newFolder ? l10n.newSessionNewPlace(place) : place,
                         onTap: () =>
                             Navigator.of(context)
                                 .push(newSessionRoute<void>(context, (_) => NewSessionWhereList(draft: draft))),
@@ -349,6 +359,38 @@ class _NewSessionForm extends ConsumerWidget {
                       ],
                     ),
                     SetFoot(foot),
+                  ],
+                  if (draft.newFolder) ...[
+                    const SizedBox(height: 20),
+                    SetGroup(
+                      children: [
+                        MergeSemantics(
+                          child: SetRow(
+                            key: const Key('new-session-git-init'),
+                            leading: SbIcon('branch', size: 20, color: c.textMuted),
+                            label: l10n.newSessionGitInit,
+                            chevron: false,
+                            trailing: adaptiveSwitch(
+                              key: const Key('new-session-git-init-switch'),
+                              value: draft.gitInit,
+                              onChanged: (on) {
+                                ref.read(hapticsProvider).selection();
+                                draft.chooseGitInit(on: on);
+                              },
+                            ),
+                            onTap: () {
+                              ref.read(hapticsProvider).selection();
+                              draft.chooseGitInit(on: !draft.gitInit);
+                            },
+                          ),
+                        ),
+                      ],
+                    ),
+                    SetFoot(
+                      draft.gitInit
+                          ? l10n.newSessionGitInitFootOn(draft.cwd)
+                          : l10n.newSessionGitInitFootOff(draft.cwd),
+                    ),
                   ],
                   if (!shell) ...[
                     SetHead(l10n.newSessionFirstTask),
@@ -419,9 +461,12 @@ class _NewSessionForm extends ConsumerWidget {
                                 child: CircularProgressIndicator(strokeWidth: 2, color: c.onAccentStrong),
                               )
                             : Text(
-                                shell
-                                    ? l10n.newSessionOpenShellInPlace(place)
-                                    : l10n.newSessionStartInPlace(kindName, place),
+                                switch ((shell, draft.newFolder)) {
+                                  (true, true) => l10n.newSessionCreateAndOpenShell(place),
+                                  (false, true) => l10n.newSessionCreateAndStart(place, kindName),
+                                  (true, false) => l10n.newSessionOpenShellInPlace(place),
+                                  (false, false) => l10n.newSessionStartInPlace(kindName, place),
+                                },
                                 maxLines: 1,
                                 overflow: TextOverflow.ellipsis,
                                 style: SbTheme.sans(fontSize: 15, fontWeight: FontWeight.w600),
