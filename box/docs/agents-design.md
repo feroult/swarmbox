@@ -262,6 +262,7 @@ measured once against what the agent itself reports.
 | Antigravity (agy) | `~/.gemini/antigravity-cli/conversations/*.db` | the protobuf `metadata` of each model response step, against `agy -p --output-format json` |
 | OpenCode | `~/.local/share/opencode/opencode.db` | the `tokens` of each assistant `session_message` |
 | Grok | `$GROK_HOME/sessions/*/*/usage.json` | each model's part of each turn (`turns[].modelUsage`): grok writes no record per request |
+| GitHub Copilot | `$COPILOT_HOME/session-state/*/events.jsonl` | each `session.usage_record` event, one per model call |
 
 **Validation.** `swarmbox-addon check` validates `agent/`: `agent.conf` keys known and well-formed (same subset that both parsers read:
 one line, optional double quotes, no `$`, no escapes; lists are space-separated words), `CMD` one of the addon's `COMMANDS`, templates

@@ -113,6 +113,18 @@ function installed(addon, conf, cmd, env) {
 }
 
 const words = (v) => (v ? String(v).split(/\s+/).filter(Boolean) : []);
+// SECRET_FILES: paths under the home; PATH:KEY,KEY names the top-level keys of a JSON file that hold the login (swarmbox_agents.py)
+function secretFiles(v) {
+  const files = [];
+  const file_keys = {};
+  for (const w of words(v)) {
+    const i = w.indexOf(':');
+    const path = i < 0 ? w : w.slice(0, i);
+    files.push(path);
+    if (i >= 0) file_keys[path] = w.slice(i + 1).split(',').filter(Boolean);
+  }
+  return { files, file_keys };
+}
 const int = (v, d) => (/^[0-9]+$/.test(String(v || '')) ? parseInt(v, 10) : d);
 
 function agentFrom(dir, level, conf, values, env) {
@@ -174,7 +186,7 @@ function agentFrom(dir, level, conf, values, env) {
     model: values.MODEL || '',
     namer_model: values.NAMER_MODEL || '',
     digest_model: values.DIGEST_MODEL || '',
-    secrets: { env: words(values.SECRET_ENV), files: words(values.SECRET_FILES) },
+    secrets: { env: words(values.SECRET_ENV), ...secretFiles(values.SECRET_FILES) },
     settings_file: values.SETTINGS_FILE || '',
     term,
     hooks,

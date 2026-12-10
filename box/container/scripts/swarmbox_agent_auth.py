@@ -112,6 +112,16 @@ def _read_json(path):
         return None
 
 
+def _read_jsonc(path):
+    """A JSON file that may start with // comment lines (an agent's own state file, `PATH:KEY` in SECRET_FILES), or None."""
+    try:
+        with open(path, encoding="utf-8") as f:
+            text = f.read()
+        return json.loads("\n".join("" if line.lstrip().startswith("//") else line for line in text.split("\n")))
+    except (OSError, ValueError):
+        return None
+
+
 def _write_private(path, text):
     _private_dir(os.path.dirname(path))
     tmp = "%s.tmp.%d" % (path, os.getpid())
@@ -260,9 +270,19 @@ def disconnect(agent_id, env=None):
     ag = swarmbox_agents.get(agent_id, env)
     if ag:
         home = _home(env)
+        file_keys = (ag.get("secrets") or {}).get("file_keys") or {}
         for rel in (ag.get("secrets") or {}).get("files") or ():
             p = os.path.join(home, rel)
             if not os.path.isfile(p):
+                continue
+            if rel in file_keys:
+                # the login is some keys of the agent's own state file: those go, the rest stays
+                d = _read_jsonc(p)
+                if isinstance(d, dict) and any(k in d for k in file_keys[rel]):
+                    for k in file_keys[rel]:
+                        d.pop(k, None)
+                    _write_json(p, d)
+                    had = True
                 continue
             if p.endswith(".json"):
                 d = _read_json(p)
@@ -335,10 +355,17 @@ def _primary_api_env(agent):
 
 def _has_secret_file(agent, env):
     home = _home(env)
+    file_keys = (agent.get("secrets") or {}).get("file_keys") or {}
     for rel in (agent.get("secrets") or {}).get("files") or ():
         p = os.path.join(home, rel)
         try:
             if not (os.path.isfile(p) and os.path.getsize(p) > 0):
+                continue
+            if rel in file_keys:
+                # logged in when the first of its keys holds something (the file is there before any login)
+                d = _read_jsonc(p)
+                if isinstance(d, dict) and file_keys[rel] and d.get(file_keys[rel][0]):
+                    return True
                 continue
             # Some agents write a metadata/trust-only JSON file before login; require actual auth fields there
             if p.endswith(".json"):
