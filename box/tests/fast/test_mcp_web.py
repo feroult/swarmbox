@@ -4,6 +4,9 @@ The real createGateway() on 127.0.0.1:0 with a fake HerdrClient and a fake swarm
 standard input and prints canned JSON. Secrets and configs go on standard input, never on the command line; a name the box would refuse
 never reaches the command; Connect builds the redirect URI from the origin the browser sent, only when it names this very host; the
 OAuth callback finishes the login and answers a page with the result escaped, under a policy that allows only the Studio's own script.
+"Find a server" searches a fake MCP Registry (SWARMBOX_MCP_REGISTRY_URL) on 127.0.0.1: what it keeps, in which order, and its cache.
+The page's own settings-mcp.js (imported by node, no DOM) turns a registry result into the config it adds, and a server on this computer
+into its host.containers.internal URL.
 
 Run: python3 -W error tests/fast/test_mcp_web.py
 """
@@ -16,7 +19,9 @@ import tempfile
 import unittest
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "support"))
-from helpers import stage_herdr_web  # noqa: E402
+from helpers import ROOT, stage_herdr_web  # noqa: E402
+
+HERDR = os.path.join(ROOT, "container", "web", "herdr")
 
 HARNESS = r"""
 import assert from 'node:assert/strict';
@@ -145,10 +150,117 @@ try {
 }
 """
 
+# a page of the registry: what it answers for ?search=<first word>, the way registry.modelcontextprotocol.io does (a substring of the name)
+REGISTRY_HARNESS = r"""
+import assert from 'node:assert/strict';
+import http from 'node:http';
+import fs from 'node:fs';
+import { EventEmitter } from 'node:events';
+
+const remote = (url) => ({ type: 'streamable-http', url });
+const entry = (name, extra = {}, status = 'active') => ({ server: { name, description: `about ${name.split('/').pop()}`, version: '1.0.0', ...extra },
+  _meta: { 'io.modelcontextprotocol.registry/official': { status } } });
+const PAGES = {
+  github: [entry('io.github.getsentry/sentry-mcp', { remotes: [remote('https://mcp.sentry.dev/mcp')] }),
+           entry('ai.smithery/smithery-ai-github', { title: 'GitHub (Smithery)', remotes: [remote('https://server.smithery.ai/github/mcp')] }),
+           entry('io.github.github/github-mcp-server', { title: 'GitHub', remotes: [remote('https://api.githubcopilot.com/mcp/')] }),
+           entry('com.example/github-gone', { remotes: [remote('https://mcp.example.com/mcp')] }, 'deleted')],
+  notion: [entry('com.mcparmory/notion', { remotes: [remote('https://gw.other.example/notion')] }),
+           entry('dev.octri/notion', { remotes: [remote('https://mcp.octri.dev/notion')] }),
+           entry('com.notion/mcp', { title: 'Notion', remotes: [remote('https://mcp.notion.com/mcp'), { type: 'sse', url: 'https://mcp.notion.com/sse' }] }),
+           entry('dev.wirecat/notion-cli', { packages: [{ registryType: 'npm', identifier: 'notion-cli', version: '2.0.0', transport: { type: 'stdio' },
+             environmentVariables: [{ name: 'NOTION_TOKEN', isSecret: true, isRequired: true }] }] }),
+           entry('com.empty/notion', {})],
+};
+const asked = [];
+const reg = http.createServer((req, res) => {
+  const u = new URL(req.url, 'http://x');
+  asked.push(`${u.pathname}?${u.searchParams.toString()}`);
+  if (u.searchParams.get('search') === 'down') { res.writeHead(500); res.end(); return; }
+  res.writeHead(200, { 'Content-Type': 'application/json' });
+  res.end(JSON.stringify({ servers: PAGES[u.searchParams.get('search')] || [], metadata: { count: 1 } }));
+});
+await new Promise((resolve) => reg.listen(0, '127.0.0.1', resolve));
+process.env.SWARMBOX_MCP_REGISTRY_URL = `http://127.0.0.1:${reg.address().port}/`;
+
+const { createGateway } = await import(SERVER_PATH);
+class FakeHc extends EventEmitter {
+  constructor() { super(); this.proc = {}; }
+  listSnapshot() { return []; }
+  async call() { return { terminals: [] }; }
+  close() {}
+}
+const gw = createGateway({ hc: new FakeHc() });
+await new Promise((resolve) => gw.server.listen(0, '127.0.0.1', resolve));
+const base = `http://127.0.0.1:${gw.server.address().port}`;
+const log = process.env.FAKE_MCP_LOG;
+const calls = () => (fs.existsSync(log) ? fs.readFileSync(log, 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l)) : []);
+async function api(method, p, body) {
+  const r = await fetch(`${base}${p}`, { method, headers: { 'Content-Type': 'application/json', Origin: base },
+    body: body === undefined ? undefined : JSON.stringify(body) });
+  return { status: r.status, data: await r.json().catch(() => ({})) };
+}
+try {
+  // the registry is asked the latest versions; a match of io.github. alone and a deleted server are dropped; the service itself first
+  let r = await api('GET', '/api/mcp/registry?q=GitHub');
+  assert.equal(r.status, 200, JSON.stringify(r.data));
+  assert.deepEqual(asked, ['/v0.1/servers?search=github&version=latest&limit=100']);
+  assert.deepEqual(r.data.items.map((i) => [i.name, i.own, i.verified]),
+    [['io.github.github/github-mcp-server', true, true], ['ai.smithery/smithery-ai-github', false, true]]);   // smithery.ai runs it
+  assert.deepEqual(r.data.items[0].publisher, { kind: 'github', who: 'github', label: 'github' });
+
+  // a domain the publisher proved and the server runs on is verified; a gateway on another domain is not; a server with neither a
+  // remote nor a package it can run is dropped; the remotes keep their transport, the packages their secrets
+  r = await api('GET', '/api/mcp/registry?q=notion');
+  assert.deepEqual(r.data.items.map((i) => [i.name, i.verified]),
+    [['com.notion/mcp', true], ['dev.octri/notion', true], ['dev.wirecat/notion-cli', true], ['com.mcparmory/notion', false]]);
+  assert.deepEqual(r.data.items[0].remotes.map((x) => [x.type, x.url]), [['http', 'https://mcp.notion.com/mcp'], ['sse', 'https://mcp.notion.com/sse']]);
+  assert.equal(r.data.items[0].publisher.who, 'notion.com');
+  assert.deepEqual(r.data.items[2].packages[0].env.map((e) => [e.name, e.isSecret]), [['NOTION_TOKEN', true]]);
+
+  // the same search again comes from the cache
+  await api('GET', '/api/mcp/registry?q=notion');
+  assert.equal(asked.length, 2);
+
+  // too short a search, and a registry that fails
+  r = await api('GET', '/api/mcp/registry?q=n');
+  assert.equal(r.status, 400);
+  assert.equal(r.data.error, 'mcp_bad_query');
+  r = await api('GET', '/api/mcp/registry?q=down');
+  assert.equal(r.status, 502);
+  assert.equal(r.data.error, 'mcp_registry_unavailable');
+
+  // the probe of a server not added yet: its url as one --url= argument; a bad one never reaches the command
+  r = await api('POST', '/api/mcp/probe', { url: 'http://host.containers.internal:3845/mcp' });
+  assert.equal(r.status, 200);
+  assert.equal(r.data.auth, 'oauth');
+  assert.deepEqual(calls().pop().argv, ['probe', '--url=http://host.containers.internal:3845/mcp', '--json']);
+  const before = calls().length;
+  r = await api('POST', '/api/mcp/probe', { url: 'file:///etc/passwd' });
+  assert.equal(r.status, 400);
+  assert.equal(r.data.error, 'mcp_bad_url');
+  assert.equal(calls().length, before);
+
+  // swarmbox-mcp's bad_url is about a server's address: another code than the Browser's, so that its own message shows
+  fs.writeFileSync(process.env.FAKE_MCP_FAIL, 'bad_url');
+  r = await api('POST', '/api/mcp/servers', { name: 'gh', config: { url: 'https://x.example/mcp' } });
+  assert.equal(r.data.error, 'mcp_bad_url');
+  fs.unlinkSync(process.env.FAKE_MCP_FAIL);
+  console.log('MCP_REGISTRY_OK');
+} catch (e) {
+  console.error(e);
+  process.exitCode = 1;
+} finally {
+  gw.server.close();
+  reg.close();
+  process.exit(process.exitCode || 0);
+}
+"""
+
 FAKE_MCP = r"""#!/usr/bin/env python3
 import json, os, sys
 argv = sys.argv[1:]
-stdin = "" if argv and argv[0] in ("list", "login", "login-finish", "test", "remove", "enable", "disable", "logout") else sys.stdin.read()
+stdin = "" if argv and argv[0] in ("list", "login", "login-finish", "test", "remove", "enable", "disable", "logout", "probe") else sys.stdin.read()
 with open(os.environ["FAKE_MCP_LOG"], "a") as f:
     f.write(json.dumps({"argv": argv, "stdin": stdin}) + "\n")
 fail = os.environ["FAKE_MCP_FAIL"]
@@ -160,6 +272,8 @@ if argv[0] == "list":
     print(json.dumps({"servers": [{"name": "demo", "state": "ready"}], "catalog": []}))
 elif argv[0] == "login":
     print(json.dumps({"ok": True, "url": "https://auth.example/authorize?x=1", "state": "s"}))
+elif argv[0] == "probe":
+    print(json.dumps({"ok": True, "url": argv[1][6:], "reach": "open", "auth": "oauth", "status": 401}))
 elif argv[0] == "login-finish":
     print(json.dumps({"ok": True, "name": "<gh>"}))
 elif argv[0] == "test":
@@ -172,13 +286,63 @@ else:
 """
 
 
+PAGE_HARNESS = r"""
+import assert from 'node:assert/strict';
+const { setLocale } = await import('./public/app/i18n.js');
+const { sourceOf, inputsOf, specOfPick, buildSpec, hostParts } = await import('./public/app/settings-mcp.js');
+setLocale('en-US');
+
+// a remote: Streamable HTTP before SSE; an API key header becomes a secret of the box, its template's prefix kept
+const remote = { name: 'com.example/mcp', title: 'Example', publisher: { label: 'example' }, website: 'https://example.com/docs',
+  remotes: [{ type: 'sse', url: 'https://example.com/sse', headers: [] },
+            { type: 'http', url: 'https://example.com/mcp', headers: [
+              { name: 'Authorization', value: 'Bearer {api_key}', isSecret: true, isRequired: true },
+              { name: 'X-Client', value: 'swarmbox', isSecret: false }] }] };
+const src = sourceOf(remote);
+assert.equal(src.kind, 'remote');
+assert.equal(src.remote.url, 'https://example.com/mcp');
+const inputs = inputsOf(src);
+assert.deepEqual(inputs.map((i) => [i.name, i.key, i.prefix, i.secret]), [['Authorization', 'API_KEY', 'Bearer ', true]]);
+const pick = { item: remote, source: src, inputs, values: {}, probe: null, agentsAll: true, agents: [] };
+assert.throws(() => specOfPick(pick), /Authorization/);
+pick.values['h:Authorization'] = ' sk-1 ';
+assert.deepEqual(specOfPick(pick), { config: { catalog: 'com.example/mcp', title: 'Example', docs: 'https://example.com/docs',
+  url: 'https://example.com/mcp', headers: { Authorization: 'Bearer ${secret:API_KEY}', 'X-Client': 'swarmbox' } }, secrets: { API_KEY: 'sk-1' } });
+// a probe that found OAuth, and a scope of agents
+const oauth = { item: { name: 'com.o/mcp', remotes: [{ type: 'http', url: 'https://o.example/mcp' }] }, inputs: [], values: {},
+  probe: { state: 'done', auth: 'oauth' }, agentsAll: false, agents: ['codex'] };
+oauth.source = sourceOf(oauth.item);
+assert.deepEqual(specOfPick(oauth).config, { catalog: 'com.o/mcp', url: 'https://o.example/mcp', auth: { type: 'oauth' }, agents: ['codex'] });
+
+// a package: npm by npx, PyPI by uvx, pinned; its secret variable asked, a default kept; another kind cannot run
+const npm = { name: 'io.github.a/b', packages: [{ type: 'npm', id: '@a/b', version: '1.2.3', transport: 'stdio',
+  env: [{ name: 'B_TOKEN', isSecret: true, isRequired: true }, { name: 'B_MODE', default: 'fast' }] }] };
+const ns = sourceOf(npm);
+assert.deepEqual([ns.command, ns.args], ['npx', ['-y', '@a/b@1.2.3']]);
+const np = { item: npm, source: ns, inputs: inputsOf(ns), values: { 'e:B_TOKEN': 't' }, probe: null, agentsAll: true, agents: [] };
+assert.deepEqual(specOfPick(np), { config: { catalog: 'io.github.a/b', command: 'npx', args: ['-y', '@a/b@1.2.3'],
+  env: { B_TOKEN: '${secret:B_TOKEN}', B_MODE: 'fast' } }, secrets: { B_TOKEN: 't' } });
+assert.deepEqual(sourceOf({ packages: [{ type: 'pypi', id: 'c', version: '2' }] }).args, ['c==2']);
+assert.equal(sourceOf({ packages: [{ type: 'oci', id: 'd' }] }), null);
+assert.equal(sourceOf({ packages: [{ type: 'npm', id: 'e', transport: 'streamable-http' }] }), null);
+
+// on this computer: a port and a path of host.containers.internal, never OAuth; a port out of range is refused
+const host = { kind: 'host', hostPort: '3845', hostPath: 'mcp', transport: 'http', auth: 'oauth', rows: [], agentsAll: true, agents: [] };
+assert.deepEqual(buildSpec(host), { config: { url: 'http://host.containers.internal:3845/mcp' }, secrets: {} });
+assert.throws(() => buildSpec({ ...host, hostPort: '70000' }), /port/i);
+assert.deepEqual(hostParts('http://host.containers.internal:3845/mcp?x=1'), { port: '3845', path: '/mcp?x=1' });
+assert.equal(hostParts('https://example.com/mcp'), null);
+console.log('MCP_PAGE_OK');
+"""
+
+
 @unittest.skipUnless(shutil.which("node"), "node not on PATH")
 class McpSettingsGateway(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.mkdtemp(prefix="swarmbox-test-mcpweb.")
         self.addCleanup(shutil.rmtree, self.tmp, True)
 
-    def test_routes(self):
+    def run_harness(self, harness, ok):
         web = os.path.join(self.tmp, "web")
         ws = os.path.join(web, "node_modules", "ws")
         os.makedirs(ws)
@@ -194,7 +358,7 @@ class McpSettingsGateway(unittest.TestCase):
         os.chmod(fake, 0o755)
         run = os.path.join(web, "run.mjs")
         with open(run, "w") as f:
-            f.write(HARNESS.replace("SERVER_PATH", json.dumps(os.path.join(web, "server.mjs"))))
+            f.write(harness.replace("SERVER_PATH", json.dumps(os.path.join(web, "server.mjs"))))
         home = os.path.join(self.tmp, "home")
         env = {
             "PATH": os.environ.get("PATH", "/usr/bin:/bin"),
@@ -210,7 +374,20 @@ class McpSettingsGateway(unittest.TestCase):
         }
         p = subprocess.run(["node", run], env=env, capture_output=True, text=True, timeout=60)
         self.assertEqual(p.returncode, 0, "stdout:\n%s\nstderr:\n%s" % (p.stdout, p.stderr))
-        self.assertIn("MCP_WEB_OK", p.stdout)
+        self.assertIn(ok, p.stdout)
+
+    def test_routes(self):
+        self.run_harness(HARNESS, "MCP_WEB_OK")
+
+    def test_find_a_server_searches_the_registry_and_probes_a_server_before_it_is_added(self):
+        self.run_harness(REGISTRY_HARNESS, "MCP_REGISTRY_OK")
+
+    def test_the_page_turns_a_registry_result_or_a_server_on_this_computer_into_the_config_it_adds(self):
+        # the page's modules, as the repository has them (they need no DOM to load)
+        p = subprocess.run(["node", "--input-type=module", "-e", PAGE_HARNESS], cwd=HERDR, capture_output=True, text=True, timeout=30,
+                           env={"PATH": os.environ.get("PATH", "/usr/bin:/bin"), "HOME": self.tmp})
+        self.assertEqual(p.returncode, 0, p.stderr)
+        self.assertIn("MCP_PAGE_OK", p.stdout)
 
 
 if __name__ == "__main__":

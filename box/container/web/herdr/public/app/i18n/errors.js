@@ -16,6 +16,8 @@ export const UNWORDED = {
   mcp_failed: 'the message of swarmbox-mcp shows',
   mcp_timeout: 'the message (swarmbox-mcp did not answer in time) shows',
   mcp_unavailable: "the last line swarmbox-mcp wrote shows",
+  mcp_bad_url: 'the message says what is wrong with the address of the server',
+  mcp_bad_query: 'the page searches only with 2 to 100 characters, so no person meets it',
   browser_page_missing: 'the answer to loading the Browser page itself, which no script of the Studio reads',
 };
 
@@ -163,6 +165,7 @@ export default {
     browser_not_running: 'The browser is not running.',
     bad_mode: 'The browser mode is shared or isolated.',
     bad_url: 'A tab opens an http(s) address or about:blank.',
+    mcp_registry_unavailable: 'The MCP Registry cannot be reached from the box right now. Try again later, or add a custom server.',
     bad_target: 'That is not a browser tab.',
     tab_close_failed: 'The browser tab was not closed.',
   },
@@ -309,6 +312,7 @@ export default {
     browser_not_running: 'O browser não está rodando.',
     bad_mode: 'O modo do browser é compartilhado ou isolado.',
     bad_url: 'Uma aba abre um endereço http(s) ou about:blank.',
+    mcp_registry_unavailable: 'A box não consegue acessar o MCP Registry agora. Tente de novo mais tarde, ou adicione um servidor personalizado.',
     bad_target: 'Isso não é uma aba do browser.',
     tab_close_failed: 'A aba do browser não foi fechada.',
   },
