@@ -17,7 +17,8 @@
     },
     "next_wake_at": { "$ref": "common.schema.json#/$defs/wake_at" },
     "wake_tolerance_s": { "$ref": "common.schema.json#/$defs/wake_tolerance_s" },
-    "blockers": { "$ref": "common.schema.json#/$defs/blockers" }
+    "blockers": { "$ref": "common.schema.json#/$defs/blockers" },
+    "risk": { "$ref": "common.schema.json#/$defs/risk" }
   },
   "additionalProperties": false
 }

@@ -16,7 +16,7 @@
       "pattern": "^1\\.(0|[1-9][0-9]*)$"
     },
     "wake_at": {
-      "description": "The earliest time the box must be running again (a scheduled sysop automation, or a wake an agent or a person asked for in the box), rounded down to the minute; null when nothing is scheduled. Never says what is scheduled or who asked.",
+      "description": "The earliest time the box must be running again (a scheduled sysop automation, a wake an agent or a person asked for in the box, or a wake for something an agent waits on), rounded down to the minute; null when nothing is scheduled. Never says what is scheduled or who asked.",
       "anyOf": [{ "$ref": "#/$defs/timestamp", "pattern": ":00Z$" }, { "type": "null" }]
     },
     "wake_tolerance_s": {
@@ -26,11 +26,15 @@
       "maximum": 3600
     },
     "blockers": {
-      "description": "Why the box cannot sleep now, by kind only: agent (an agent is working), human (a person used the box lately, or a preview is being visited), job (the box is busy computing), hold (someone in the box asked it to stay awake). Sent only when the box's owner turned it on (SWARMBOX_POWER_EXPLAIN=1); never null.",
+      "description": "Why the box cannot sleep now, by kind only: agent (an agent is working), human (a person used the box lately, or a preview is being visited), job (the box is busy computing), wait (an agent waits on something a frozen VM would freeze: a CI run, a deploy, a scheduled prompt of its own), hold (someone in the box asked it to stay awake). Sent only when the box's owner turned it on (SWARMBOX_POWER_EXPLAIN=1); never null. Since 1.1: wait.",
       "type": "array",
-      "items": { "enum": ["agent", "human", "job", "hold"] },
+      "items": { "enum": ["agent", "human", "job", "wait", "hold"] },
       "uniqueItems": true,
-      "maxItems": 4
+      "maxItems": 5
+    },
+    "risk": {
+      "description": "Since 1.1. What a suspend now may freeze that the box only guessed: wait while an agent says it awaits background tasks it started (the box keeps it awake, then wakes it, as the mode says, but cannot be sure what the tasks are), none otherwise. A wait the box knows for sure is a time in next_wake_at, not a risk. Sent only when the box's owner turned it on (SWARMBOX_POWER_EXPLAIN=1), with blockers; never null.",
+      "enum": ["none", "wait"]
     }
   }
 }

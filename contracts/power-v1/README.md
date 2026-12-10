@@ -30,7 +30,13 @@ A host that gets an `error`, no answer, or an answer it cannot read, does not su
 The answers are the minimum a host needs to decide: a yes or no, when to ask again, and the next time the box must be
 running. They carry **no content** (no prompt, file, terminal text, tab or repository name), **no counts** (how many agents
 or people) and **no times of use** (when someone last typed). `next_wake_at` is rounded down to the minute and does not say
-what is scheduled or who asked for it (a sysop automation, or `swarmbox power wake` in the box). `blockers` (the kinds of reason only) is sent only when the box's owner turned it on.
+what is scheduled or who asked for it (a sysop automation, or `swarmbox power wake` in the box). `blockers` (the kinds of reason only) and `risk` are sent only when the box's owner turned it on.
+
+`risk` (since 1.1) says whether a suspend now may freeze something the box only guessed an agent waits on: `wait` or `none`.
+A wait the box knows (an agent declared it, or its hooks gave its time) is not a risk: it is a time in `next_wake_at`. During
+a guessed wait the box already stays awake, then asks for wakes, as the mode says; a host that reads `risk` may be more careful
+still (not suspend, or hibernate later). `state` and `prepare` also take `--min-sleep DURATION` (at least `1m`): the
+shortest sleep worth a suspend to the host, which is how often a wait wakes the box (15 minutes by default).
 
 ## The rules
 
