@@ -39,7 +39,7 @@ CHROMIUM_NAMES = ("chromium", "chromium-browser", "google-chrome", "google-chrom
 # The programs the Studio runs by name: in the stack each one is the fake (exit 127), first on PATH
 FAKED_PROGRAMS = ("swarmbox-sysop", "swarmbox-bus", "swarmbox-addon", "swarmbox-box", "swarmbox-stack", "swarmbox-preview",
                   "swarmbox-previews", "swarmbox-tabs", "swarmbox-models", "swarmbox-worktree", "swarmbox-usage", "swarmbox-voice",
-                  "swarmbox-podman")
+                  "swarmbox-podman", "swarmbox-browser")
 FAKED_BIN_VARS = ("SWARMBOX_TEST_SYSOP_BIN", "SWARMBOX_TEST_BUS_BIN", "SWARMBOX_TEST_ADDON_BIN", "SWARMBOX_TEST_STACK_BIN",
                   "SWARMBOX_TEST_PREVIEW_BIN", "SWARMBOX_TEST_TABS_BIN", "SWARMBOX_TEST_WORKTREE_BIN", "SWARMBOX_TEST_CONTAINERS_BIN")
 
@@ -139,11 +139,15 @@ def wait_until(fn, seconds, step=0.05):
 
 
 class StudioStack:
-    def __init__(self, tabs=("alpha", "beta"), real_worktree=False):
+    def __init__(self, tabs=("alpha", "beta"), real_worktree=False, shared_browser=False):
         """real_worktree: run the worktree's own swarmbox-worktree.py (by python3, on the stack's SB_DATA_DIR) in place of the fake, for
-        tests that drive real git worktrees; off by default."""
+        tests that drive real git worktrees; off by default.
+        shared_browser: run the worktree's own swarmbox-browser.py, in shared mode on a free port of 127.0.0.1 (self.browser_port),
+        with the real Chromium, for the Browser page's tests; stopped with the stack. Off by default (a fake that refuses)."""
         self.tabs = tuple(tabs)
         self.real_worktree = bool(real_worktree)
+        self.shared_browser = bool(shared_browser)
+        self.browser_port = None
         self.dir = None
         self.env = None
         self.url = None
@@ -204,6 +208,21 @@ class StudioStack:
         })
         for var in FAKED_BIN_VARS:
             env[var] = fake
+        env["SWARMBOX_BROWSER_BIN"] = fake
+        if self.shared_browser:
+            w = os.path.join(bindir, "sb-swarmbox-browser")
+            with open(w, "w") as f:
+                f.write("#!/bin/sh\nexec python3 -S %s \"$@\"\n" % os.path.join(SCRIPTS, "swarmbox-browser.py"))
+            os.chmod(w, 0o755)
+            env["SWARMBOX_BROWSER_BIN"] = w
+            env["SWARMBOX_TEST_CHROMIUM"] = chromium_path()
+            port, hold = reserve_port()
+            hold.close()
+            self.browser_port = port
+            cfg = os.path.join(dirs["XDG_CONFIG_HOME"], "swarmbox")
+            os.makedirs(cfg, exist_ok=True)
+            with open(os.path.join(cfg, "browser.json"), "w") as f:
+                json.dump({"mode": "shared", "idleMinutes": 10, "port": port}, f)
         if self.real_worktree:
             script = os.path.join(SCRIPTS, "swarmbox-worktree.py")
             if not os.path.isfile(script):
@@ -341,6 +360,12 @@ class StudioStack:
         if self.browser is not None:
             self.browser.close()
             self.browser = None
+        if self.shared_browser and self.env:
+            try:
+                subprocess.run([self.env["SWARMBOX_BROWSER_BIN"], "stop"], env=self.env, cwd=self.dir, stdin=subprocess.DEVNULL,
+                               stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=20)
+            except (OSError, subprocess.TimeoutExpired):
+                pass   # whatever is left is the stack's by its environ, and ends below
         if self.server is not None:
             if self.server.poll() is None:
                 self.server.terminate()

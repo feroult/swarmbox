@@ -1,0 +1,2 @@
+- Added: `swarmbox-browser mode shared` gives the box one headless Chromium that every agent's chrome-devtools MCP server attaches to. It starts when an agent first uses the browser and stops after 10 idle minutes; see docs/browser.md.
+- Added: the Browser page in the Web Studio (`/browser`, alone in a browser tab or in the side panel) shows the shared browser live, lets you click and type in it, and lists each step the agents take in it.

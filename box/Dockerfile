@@ -260,6 +260,8 @@ COPY container/scripts/swarmbox-bus.py /usr/local/bin/swarmbox-bus
 COPY container/scripts/swarmbox-sockact.py /usr/local/bin/swarmbox-sockact
 # An MCP server of the registry with "lazy": true starts at its first tool call, not with every agent session (swarmbox-mcp).
 COPY container/scripts/swarmbox-mcp-lazy.py /usr/local/bin/swarmbox-mcp-lazy
+# The shared headless Chromium (docs/browser.md): started at its first use, stopped when idle; `swarmbox-browser mode shared`.
+COPY container/scripts/swarmbox-browser.py /usr/local/bin/swarmbox-browser
 # The tabs of the box (list, active, screen, send): a capability of the host with its own command, separate from the bus.
 COPY container/scripts/swarmbox-tabs.py /usr/local/bin/swarmbox-tabs
 COPY container/scripts/swarmbox-pins.py /usr/local/bin/swarmbox-pins
@@ -301,7 +303,7 @@ COPY container/entrypoint.sh /usr/local/bin/swarmbox-entrypoint
 RUN chmod 644 /etc/swarmbox/starship.toml /etc/swarmbox/bashrc.sh /etc/ssh/ssh_config.d/swarmbox.conf /etc/nix/nix.conf /usr/local/lib/swarmbox/stack-env.sh \
         /usr/local/lib/swarmbox/dirs.sh /usr/local/lib/swarmbox/swarmbox_agents.py /usr/local/lib/swarmbox/swarmbox_agent_auth.py /usr/local/lib/swarmbox/swarmbox_gpu.py /usr/local/lib/swarmbox/swarmbox_mcp.py /usr/local/lib/swarmbox/swarmbox_mcp_remote.py /etc/swarmbox/scripts/starship-init.sh /etc/swarmbox/scripts/messages.sh && \
     chmod 755 /usr/local/bin/swarmbox-statusline /usr/local/bin/swarmbox-pubkey \
-        /usr/local/bin/swarmbox-attach /usr/local/bin/swarmbox-open /usr/local/bin/swarmbox-preview /usr/local/bin/swarmbox-usage /usr/local/bin/swarmbox-podman /usr/local/bin/swarmbox-web /usr/local/bin/swarmbox-addon /usr/local/bin/swarmbox-bus /usr/local/bin/swarmbox-sockact /usr/local/bin/swarmbox-mcp-lazy /usr/local/bin/swarmbox-tabs /usr/local/bin/swarmbox-mobile /usr/local/bin/swarmbox-pins /usr/local/bin/swarmbox-box /usr/local/bin/swarmbox-worktree /usr/local/bin/swarmbox-doctor /usr/local/bin/swarmbox-state /usr/local/bin/swarmbox-power /usr/local/bin/swarmbox-agents /usr/local/bin/swarmbox-agent-auth /usr/local/bin/swarmbox-shim /usr/local/bin/swarmbox-gpu /usr/local/bin/swarmbox-stack /usr/local/bin/swarmbox-mcp /usr/local/bin/swarmbox-install /usr/local/bin/swarmbox-entrypoint && \
+        /usr/local/bin/swarmbox-attach /usr/local/bin/swarmbox-open /usr/local/bin/swarmbox-preview /usr/local/bin/swarmbox-usage /usr/local/bin/swarmbox-podman /usr/local/bin/swarmbox-web /usr/local/bin/swarmbox-addon /usr/local/bin/swarmbox-bus /usr/local/bin/swarmbox-sockact /usr/local/bin/swarmbox-mcp-lazy /usr/local/bin/swarmbox-browser /usr/local/bin/swarmbox-tabs /usr/local/bin/swarmbox-mobile /usr/local/bin/swarmbox-pins /usr/local/bin/swarmbox-box /usr/local/bin/swarmbox-worktree /usr/local/bin/swarmbox-doctor /usr/local/bin/swarmbox-state /usr/local/bin/swarmbox-power /usr/local/bin/swarmbox-agents /usr/local/bin/swarmbox-agent-auth /usr/local/bin/swarmbox-shim /usr/local/bin/swarmbox-gpu /usr/local/bin/swarmbox-stack /usr/local/bin/swarmbox-mcp /usr/local/bin/swarmbox-install /usr/local/bin/swarmbox-entrypoint && \
     ln -sf /usr/local/bin/swarmbox-open /usr/local/bin/xdg-open && \
     chmod 755 /usr/local/share/swarmbox/host/swarmbox-host /usr/local/share/swarmbox/herdr-web/server.mjs /usr/local/share/swarmbox/herdr-web/cockpit.mjs && \
     chmod 644 /usr/local/share/swarmbox/agent-notes.md /usr/local/share/swarmbox/host/cloudflare-setup.py /usr/local/share/swarmbox/host/VERSION /usr/local/share/swarmbox/host/DEFAULTS && \

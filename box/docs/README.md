@@ -16,6 +16,7 @@ as their status line says.
 - [herdr-cockpit-design.md](herdr-cockpit-design.md): design of the Terminal Cockpit, the native terminal client of herdr-core.
 - [cloudflare.md](cloudflare.md): remote access with `swarmbox remote` (Cloudflare Tunnel and Access, e-mail one-time code).
 - [previews.md](previews.md): sharing a dev server of the box at its own address through the web port.
+- [browser.md](browser.md): the shared headless Chromium (`swarmbox-browser`), started at its first use and stopped when idle.
 - [stacks.md](stacks.md): each project brings its own programs with a Nix stack (`swarmbox-stack`).
 - [usage.md](usage.md): what the agents spent, per worktree, agent, model or session (`swarmbox-usage`).
 - [stuck-detector.md](stuck-detector.md): how the box points at an agent that says it works but does not move.
