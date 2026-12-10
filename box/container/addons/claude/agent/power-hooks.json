@@ -1,0 +1,9 @@
+{
+  "hooks": {
+    "PostToolUse": [
+      {"matcher": "CronCreate|CronDelete|ScheduleWakeup|Monitor", "hooks": [{"type": "command", "command": "swarmbox-power hook claude", "timeout": 10}]}
+    ],
+    "Stop": [{"hooks": [{"type": "command", "command": "swarmbox-power hook claude", "timeout": 10}]}],
+    "SessionEnd": [{"hooks": [{"type": "command", "command": "swarmbox-power hook claude", "timeout": 10}]}]
+  }
+}

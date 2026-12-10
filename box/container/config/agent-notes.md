@@ -24,7 +24,9 @@ and commit what it writes. Programs missing beside a `devenv.nix`: `swarmbox-sta
 
 **To carry on later** (check a CI run in 20 minutes, the next round of a loop), run `swarmbox power wake --in 20m "<what to do>"`:
 the box types that text into your tab at the time. The box may be suspended while you wait, and your own timers (sleep, a scheduled
-wakeup) stop with it.
+wakeup, a cron of your own) stop with it: prefer `swarmbox power wake` to them. **While a process you started waits on something**
+(a watch on a CI run, a deploy, a long download), say so: `swarmbox power wait --every 1m --max 2h --pid <its pid> "<what>"` (`--every`:
+how often it polls). The box then stays awake for it, or wakes for its poll, and the wait ends with the process.
 
 **Shell commands Claude Code can read**, or it stops to ask even in auto-approve mode: quote heredoc delimiters (`<<'EOF'`) and
 pass values through the environment or a fixed path, never `$VAR`, `$(...)` or backticks in an unquoted heredoc; put a long

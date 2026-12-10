@@ -31,7 +31,7 @@ export const TERM_DEFAULTS = Object.freeze({
 const TERM_INT_KEYS = ['resize_quiet_ms', 'resize_cap_ms', 'resize_client_fallback_ms', 'hydrate_gap_ms', 'hydrate_min_bytes',
   'hydrate_flush_ms', 'hydrate_cap_ms', 'late_redraw_ms', 'settle_ms'];
 const HOOKS = { screen: 'screen.py', history: 'history.py', usage: 'usage.py', brain: 'brain.py', shell: 'shell.sh', mcp: 'mcp.sh', statusline: 'statusline.sh',
-  terminal: 'terminal.mjs', icon: 'icon.svg', settings: 'settings.json', trust: 'trust.sh' };
+  terminal: 'terminal.mjs', icon: 'icon.svg', settings: 'settings.json', trust: 'trust.sh', power: 'power.py' };
 
 // parseConf(text) -> { values, problems }: the KEY=value pairs of an agent.conf text (same rules as parse_conf in Python).
 export function parseConf(text) {
@@ -327,9 +327,9 @@ export function detectAgent(term, { live = false } = {}, env = process.env) {
 }
 
 // effectiveStatus(status) -> the OSC 7501 status as the box reads it (effective_status in Python): a `working` whose `msg` is all of the
-// IDLE_MSG of the agent that reported it (its `app`) is `idle`, its msg kept; the first group of IDLE_MSG, when it has one, is how many
-// things the turn left running (`background`). Claude Code says `working` with "1 shell still running" after a turn that left a server
-// running: the agent waits for the user, one shell still runs. Anything else is returned as it is.
+// IDLE_MSG of the agent that reported it (its `app`) is `idle`, its msg kept; the numbers in that msg, added up, are how many background
+// tasks the turn left that the agent awaits (`background`). Claude Code says `working` with "1 shell still running" or "1 shell, 1 monitor
+// still running" after such a turn: the agent waits for the user (docs/power-waits.md). Anything else is returned as it is.
 const idleRes = new Map();
 export function effectiveStatus(status, env = process.env) {
   if (!status || typeof status !== 'object' || status.state !== 'working' || !status.msg) return status;
@@ -344,10 +344,10 @@ export function effectiveStatus(status, env = process.env) {
     idleRes.set(pat, re);
   }
   const re = idleRes.get(pat);
-  const hit = re ? re.exec(String(status.msg).trim()) : null;
-  if (!hit) return status;
+  const msg = String(status.msg).trim();
+  if (!re || !re.test(msg)) return status;
   const out = { ...status, state: 'idle' };
-  const n = /^[0-9]+$/.test(hit[1] || '') ? Number(hit[1]) : 0;
+  const n = (msg.match(/[0-9]+/g) || []).reduce((sum, x) => sum + Number(x), 0);
   if (n > 0) out.background = n;
   return out;
 }

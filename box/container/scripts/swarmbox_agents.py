@@ -124,8 +124,9 @@ PLACEHOLDERS = {"NAMER": ("prompt", "system_prompt", "model"),
 # sysop's autocontext, digest.py); {context_dir}: a folder holding it as AGENTS.md (digests/dirs/<commit>); {context_toml}: its text as a TOML
 # basic string. The words are passed only when that file exists
 HOOKS = {"screen": "screen.py", "history": "history.py", "usage": "usage.py", "brain": "brain.py", "shell": "shell.sh", "mcp": "mcp.sh", "statusline": "statusline.sh",
-         "terminal": "terminal.mjs", "icon": "icon.svg", "settings": "settings.json", "trust": "trust.sh"}
-HOOK_FUNCS = {"screen.py": ("state",), "history.py": ("messages",), "usage.py": ("sources", "records"), "brain.py": ("adapter",)}
+         "terminal": "terminal.mjs", "icon": "icon.svg", "settings": "settings.json", "trust": "trust.sh", "power": "power.py"}
+HOOK_FUNCS = {"screen.py": ("state",), "history.py": ("messages",), "usage.py": ("sources", "records"), "brain.py": ("adapter",),
+              "power.py": ("event",)}
 
 
 # ---- reading ----------------------------------------------------------------------------------------------------------------------
@@ -484,25 +485,27 @@ def detect(term, env=None, live=False):
 
 def effective_status(status, env=None):
     """The OSC 7501 status as the box reads it: a `working` whose `msg` is all of the IDLE_MSG of the agent that reported it (its `app`)
-    is `idle`, its msg kept; the first group of IDLE_MSG, when it has one, is how many things the turn left running (`background`).
-    Claude Code says `working` with "1 shell still running" after a turn that left a server running: the agent waits for the user, one
-    shell still runs. Anything else is returned as it is."""
+    is `idle`, its msg kept; the numbers in that msg, added up, are how many background tasks the turn left that the agent awaits
+    (`background`). Claude Code says `working` with "1 shell still running" or "1 shell, 1 monitor still running" after a turn that left
+    tasks it will be notified about: the agent waits for the user, and swarmbox-power counts the tasks as a wait (docs/power-waits.md).
+    Anything else is returned as it is."""
     if not isinstance(status, dict) or status.get("state") != "working" or not status.get("msg"):
         return status
     a = get(resolve(status.get("app"), env), env)
     pat = a.get("idle_msg") if a else ""
     if not pat:
         return status
+    msg = str(status["msg"]).strip()
     try:
-        hit = re.fullmatch(pat, str(status["msg"]).strip(), re.I)
+        hit = re.fullmatch(pat, msg, re.I)
     except re.error:
         return status
     if not hit:
         return status
     out = dict(status, state="idle")
-    n = hit.group(1) if hit.re.groups else None
-    if n and n.isdigit() and int(n) > 0:
-        out["background"] = int(n)
+    n = sum(int(x) for x in re.findall(r"[0-9]+", msg))
+    if n > 0:
+        out["background"] = n
     return out
 
 

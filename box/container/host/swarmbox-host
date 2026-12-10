@@ -93,7 +93,7 @@ usage: swarmbox [--plain] [command [args...]]
   mobile devices|revoke|admin ...     the phones paired with the box (swarmbox-mobile --help in the box)
   worktree recap|cleanup ...          what changed in each worktree since you last looked | the merged or idle ones (dry run without --yes)
   usage [--since 7d] [--by agent]     the agents' tokens per worktree, and what they would cost at API prices
-  power state|prepare|abort|resumed [--json] | hold DURATION | holds  may the box sleep now (for a host that suspends its VM)
+  power state|prepare|abort|resumed [--json] [--mode M] [--min-sleep D] | hold DURATION | holds | waits  may the box sleep now (for a host that suspends its VM)
   remote setup|status|off|token       remote access through Cloudflare (--dry-run shows the changes; --mobile: the phone app too)
   help                  this list
 USAGE
@@ -4522,7 +4522,7 @@ cmd_setup() {
 # so a host asking whether it may suspend gets an answer and not a box started for the question.
 cmd_power() {
     case ${1-} in
-        ''|state|prepare|abort|resumed|hold|holds|release|log) ;;
+        ''|state|prepare|abort|resumed|hold|holds|waits|release|log) ;;
         *) usage "unknown command '$1'" ;;
     esac
     init_paths
@@ -4666,7 +4666,7 @@ sub_help() {
         connection) sh_u=connection; sh_d='register `podman -c NAME` for the box (`up` runs it)' ;;
         warden) sh_u='warden on [--dev|--no-dev] | off | status' ;;
         doctor) sh_u='doctor [--no-color]' ;;
-        power) sh_u='power state|prepare|abort|resumed [--json] | hold DURATION [REASON] | holds | release ID|--all | log' ;;
+        power) sh_u='power state|prepare|abort|resumed [--json] [--mode M] [--min-sleep D] | hold DURATION [REASON] | holds | waits | release ID|--all | log' ;;
         update) sh_u='update [--to TAG] | update --local' ;;
         remote) sh_u='remote setup|status|off|token [options]   (swarmbox remote setup --help lists the options)' ;;
         setup) sh_u='setup --image REF [--default AGENT] [--with LIST] [--no-start]'; sh_d='what the installers run after they write this command (not for people)' ;;

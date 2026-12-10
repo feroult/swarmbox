@@ -103,6 +103,8 @@ LEGIT_PHRASES = [
     (r"a changed prompt or tools\b", "the tools an agent's LLM is given, which the prompt cache covers (the Usage panel's cache hit note)"),
     (r"\b(Bash|Write|Read|Edit) tool\b", "the built-in tools of Claude Code, named as its own screen names them (third-party text)"),
     (r"\bbuilt-in tools?\b", "the built-in tools of Claude Code, which the sysop's brain runs without"),
+    (r"\b(Pre|Post)ToolUse\b", "the hook events of Claude Code (PreToolUse, PostToolUse): third-party names"),
+    (r"\btool_(name|input|response)\b", "the fields of the event Claude Code gives a hook: third-party names"),
     (r"gives it a few tools that read\b", "the sysop's brain (a program that speaks MCP) is given a few tools: its own words in addon.conf"),
     (r"tells the brain where the tools are\b", "the MCP file that tells the sysop's brain where its tools are (error text of the host)"),
     (r"a few tools served by `swarmbox-sysop mcp`", "the tools the sysop serves to its brain over MCP (design.md)"),

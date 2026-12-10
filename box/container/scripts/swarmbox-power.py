@@ -15,7 +15,12 @@ must be running. Everything else stays in the box: which agent works, who typed 
   swarmbox-power holds            the holds in force
   swarmbox-power wake (--in DURATION | --at TIME) [--tab TAB] TEXT...   at that time the box types TEXT into this tab (TIME: HH:MM, ISO 8601)
   swarmbox-power wakes            the wakes to come
-  swarmbox-power release ID|--all end a hold or a wake (--all: every one)
+  swarmbox-power wait [--every DURATION] [--max DURATION] [--pid PID] REASON...   the caller waits on something it polls (a CI run, a deploy):
+                                  the box stays awake for it, then wakes now and then for the poll, for --max (2h) or until PID ends
+  swarmbox-power waits            the waits: declared, from the agents' hooks, and inferred from the tabs
+  swarmbox-power hook AGENT       one event of an agent's hooks on standard input, read by its addon's agent/power.py; always exits 0
+  swarmbox-power state --json --min-sleep 15m     the host's shortest sleep worth a suspend: how often a wait wakes the box
+  swarmbox-power release ID|--all end a hold, a wake or a wait (--all: every one)
   swarmbox-power log              the last answers the host got, as they were sent
 
 WHAT KEEPS IT AWAKE (a blocker; its kind is all the host may learn, and only with SWARMBOX_POWER_EXPLAIN=1):
@@ -27,6 +32,7 @@ WHAT KEEPS IT AWAKE (a blocker; its kind is all the host may learn, and only wit
          the gateway); a preview visited less than TRAFFIC_IDLE_S ago (<run>/power/traffic.json, the gateway too).
   job    the box's processes used more than CPU_BUSY cores on average since the previous answer (the processes of its PID namespace,
          with the children they collected): a build, a test run, a model, a server under load.
+  wait   something an agent waits on that a frozen VM would freeze (the waits, below), while the box stays awake for it.
   hold   a hold made with `swarmbox-power hold` that has not ended (<run>/power/holds/).
 With no blocker the box is quiet; after GRACE_S of quiet it is suspendable. A blocker ends the quiet; `resumed` starts it over, which
 also keeps a woken box up for at least GRACE_S. The box also notices a sleep by itself, at the next call: the kernel's boot-time clock
@@ -34,20 +40,29 @@ counts the time suspended and its monotonic clock does not, so when the first go
 the last call, the box does what `resumed` does (a host that missed `resumed` would otherwise suspend a box that just woke).
 
 THE MODE (--mode, from the host) sets the grace and the three idle times: conservative 600/1800/3600/1800 s, balanced 120/600/1800/600 s,
-aggressive 60/300/600/300 s (grace, terminal input, foreground client, preview visit). A setting of the box (below) wins over it.
+aggressive 60/300/600/300 s (grace, terminal input, foreground client, preview visit), and how long the box stays awake for a wait:
+until it ends, 30 min, not at all. A setting of the box (below) wins over it.
+
+THE WAITS (docs/power-waits.md) come from `swarmbox-power wait` (declared), from the agents' hooks (an agent's monitors; its scheduled
+prompts, at their exact times) and from the tabs (inferred: an agent that says it awaits background tasks). A wait keeps the box
+awake for as long as the mode says, then puts a wake every WAIT_WAKE_S (or --min-sleep) in next_wake_at, after which the box stays up
+WAIT_WINDOW_S (or the wait's --every plus 30 s) for the poll to run, until the wait ends (an inferred one or a monitor: WAIT_MAX_S at
+most). A scheduled prompt keeps the box awake from WAKE_SOON_S before its time to AT_WINDOW_S after it. With EXPLAIN the host also
+learns the risk: `wait` while an inferred wait lasts (the box guessed it), else `none`.
 
 THE WAKES are an agent's way to carry on later: its own timers (sleep, setTimeout) count only the time the VM is awake, so they stop
 while it sleeps, and waking the VM at the time does not fire them. `wake` keeps TEXT and the tab in <run>/power/wakes/ and nothing else: the host learns only the time, as next_wake_at. At the
 time the Web Studio's gateway types TEXT into the tab (power-wakes.mjs), retrying while the agent is busy, for an hour at most; a tab
 that is gone drops it. A wake due within WAKE_SOON_S, or due and not delivered yet, keeps the box awake (a hold).
 
-THE NEXT WAKE is the earliest `next` of an active scheduled sysop automation (<state>/sysop/automations.json) or wake, rounded down to the
-minute; the sysop runs what came due while the box slept by its own rules (automations.py: an `every` is not caught up, an `at`
+THE NEXT WAKE is the earliest `next` of an active scheduled sysop automation (<state>/sysop/automations.json), wake or wait, rounded down
+to the minute; the sysop runs what came due while the box slept by its own rules (automations.py: an `every` is not caught up, an `at`
 overdue by less than an hour runs).
 
 Settings (environment): SWARMBOX_POWER_GRACE_S (120), _HUMAN_IDLE_S (600), _FOREGROUND_IDLE_S (1800), _TRAFFIC_IDLE_S (600),
-_CPU_BUSY (0.25 cores), _EXPLAIN (0). Files: <SB_RUN_DIR>/power/ (holds, the gateway's presence and traffic, the grace and CPU marks,
-suspending.json) and <SB_STATE_DIR>/power/answers.jsonl (the last LOG_KEEP answers sent, for `log`).
+_CPU_BUSY (0.25 cores), _WAIT_AWAKE_S (by the mode), _WAIT_WAKE_S (900), _WAIT_WINDOW_S (120), _WAIT_MAX_S (21600), _EXPLAIN (0).
+Files: <SB_RUN_DIR>/power/ (holds, wakes, waits, agents (the hooks' states), inferred.json, the gateway's presence and traffic, the
+grace and CPU marks, suspending.json) and <SB_STATE_DIR>/power/answers.jsonl (the last LOG_KEEP answers sent, for `log`).
 
 Exit: 0 with an answer (a veto too), 2 usage, 1 internal; with --json a failure is {"err", "msg"} on standard output.
 The standard library only, without site (-S).
@@ -69,7 +84,7 @@ for _d in (os.path.dirname(os.path.realpath(__file__)), "/usr/local/lib/swarmbox
         break
 import swarmbox_agents  # noqa: E402  - the agent registry: what `working` means for each agent
 
-POWER_VERSION = "1.0"
+POWER_VERSION = "1.1"
 RECHECK_S = 60
 WAKE_TOLERANCE_S = 60
 LOG_KEEP = 200
@@ -79,12 +94,19 @@ CPU_SAMPLE_MIN_S = 5.0          # a previous CPU mark younger than this says too
 CPU_SAMPLE_MAX_S = 900.0        # one older than this averages too much: measure again
 SLEPT_MIN_S = 5.0               # the boot-time clock ahead of the monotonic one by more than this since the last look: the box slept
 PTS_START_S = 5.0               # a terminal's reads this soon after it was made are its start, not a person
-BLOCKER_ORDER = ("agent", "human", "job", "hold")
+BLOCKER_ORDER = ("agent", "human", "job", "wait", "hold")
+INF = float("inf")
 MODES = {
-    "conservative": {"grace_s": 600.0, "human_idle_s": 1800.0, "foreground_idle_s": 3600.0, "traffic_idle_s": 1800.0},
-    "balanced": {"grace_s": 120.0, "human_idle_s": 600.0, "foreground_idle_s": 1800.0, "traffic_idle_s": 600.0},
-    "aggressive": {"grace_s": 60.0, "human_idle_s": 300.0, "foreground_idle_s": 600.0, "traffic_idle_s": 300.0},
+    "conservative": {"grace_s": 600.0, "human_idle_s": 1800.0, "foreground_idle_s": 3600.0, "traffic_idle_s": 1800.0, "wait_awake_s": INF},
+    "balanced": {"grace_s": 120.0, "human_idle_s": 600.0, "foreground_idle_s": 1800.0, "traffic_idle_s": 600.0, "wait_awake_s": 1800.0},
+    "aggressive": {"grace_s": 60.0, "human_idle_s": 300.0, "foreground_idle_s": 600.0, "traffic_idle_s": 300.0, "wait_awake_s": 0.0},
 }
+WAIT_WAKE_S = 900.0             # a wait the box no longer stays awake for wakes it this often (the shortest sleep worth a suspend on GCP)
+WAIT_WINDOW_S = 120.0           # and a box woken for a wait stays up this long, for a poll of unknown cadence to run
+WAIT_MAX_S = 6 * 3600.0         # a wait the box only inferred, or an agent's monitor, counts for this long at most
+WAIT_DECLARED_S = 2 * 3600      # how long `swarmbox-power wait` lasts by default
+AT_WINDOW_S = 180.0             # an agent's scheduled prompt: the box stays up this long after its time, for the agent to fire it
+CRON_MAX_AGE_S = 30 * 86400     # Claude Code ends a recurring cron after 30 days (maxAgeMs, measured)
 WAKE_SOON_S = 120               # a wake this close (or due and not delivered) keeps the box awake
 WAKE_MISS_S = 3600              # a wake not delivered this long after its time is dropped (power-wakes.mjs, and here)
 MAX_WAKE_S = 30 * 86400
@@ -114,7 +136,9 @@ def _num(env, name, default, lo=0.0):
     return v if v >= lo and math.isfinite(v) else default
 
 
-def settings(env, mode="balanced"):
+def settings(env, mode="balanced", min_sleep=None):
+    """The settings of one answer: the host's mode and its shortest sleep worth a suspend (--min-sleep: how often a wait wakes the box),
+    with the box's own SWARMBOX_POWER_* winning over both."""
     m = MODES[mode]
     return {
         "mode": mode,
@@ -123,6 +147,10 @@ def settings(env, mode="balanced"):
         "foreground_idle_s": _num(env, "FOREGROUND_IDLE_S", m["foreground_idle_s"]),
         "traffic_idle_s": _num(env, "TRAFFIC_IDLE_S", m["traffic_idle_s"]),
         "cpu_busy": _num(env, "CPU_BUSY", 0.25),
+        "wait_awake_s": _num(env, "WAIT_AWAKE_S", m["wait_awake_s"]),
+        "wait_wake_s": _num(env, "WAIT_WAKE_S", min_sleep if min_sleep else WAIT_WAKE_S, lo=60.0),
+        "wait_window_s": _num(env, "WAIT_WINDOW_S", WAIT_WINDOW_S),
+        "wait_max_s": _num(env, "WAIT_MAX_S", WAIT_MAX_S),
         "explain": (env.get("SWARMBOX_POWER_EXPLAIN") or "").strip() == "1",
     }
 
@@ -184,8 +212,8 @@ def stamp(t):
 class Lock:
     """One answer at a time: the grace and CPU marks are read and written together."""
 
-    def __init__(self, env):
-        self.path = os.path.join(private_dir(run_dir(env)), "power.lock")
+    def __init__(self, env, name="power.lock"):
+        self.path = os.path.join(private_dir(run_dir(env)), name)
 
     def __enter__(self):
         self.fd = os.open(self.path, os.O_RDWR | os.O_CREAT | os.O_CLOEXEC, 0o600)
@@ -198,8 +226,8 @@ class Lock:
 
 # ---------------------------------------------------------------- the signals
 
-def working_agents(env):
-    """The tabs whose agent works now, as [{"tab", "agent"}] for the local explanation; None when the tabs cannot be read."""
+def read_tabs(env):
+    """The rows of `swarmbox-tabs list` (the status as the box reads it: swarmbox_agents.effective_status); None when they cannot be read."""
     cmd = (env.get("SWARMBOX_POWER_TABS_CMD") or "swarmbox-tabs").split()
     try:
         p = subprocess.run(cmd + ["list"], input=b"", env=env, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, timeout=TABS_TIMEOUT)
@@ -208,11 +236,20 @@ def working_agents(env):
         return None
     if p.returncode != 0 or not isinstance(rows, list):
         return None
+    return [r for r in rows if isinstance(r, dict)]
+
+
+def _status(r, env):
+    return swarmbox_agents.effective_status(r.get("status") if isinstance(r.get("status"), dict) else None, env)
+
+
+def working_agents(env, rows):
+    """The tabs whose agent works now, as [{"tab", "agent"}] for the local explanation; None when the tabs cannot be read."""
+    if rows is None:
+        return None
     out = []
     for r in rows:
-        if not isinstance(r, dict):
-            continue
-        st = swarmbox_agents.effective_status(r.get("status") if isinstance(r.get("status"), dict) else None, env)
+        st = _status(r, env)
         if isinstance(st, dict) and st.get("state") == "working" and not r.get("stuck"):
             out.append({"tab": str(r.get("tab") or "?"), "agent": str(r.get("agent") or r.get("cmd") or "?")})
     return out
@@ -316,9 +353,222 @@ def wakes(env, now):
     return sorted(out, key=lambda w: (w["at"], str(w.get("id"))))
 
 
-def next_wake(env, now):
-    """(epoch rounded down to the minute, what it is for a person) of the earliest active scheduled automation or wake after now;
-    (None, None) when there is none."""
+# ---------------------------------------------------------------- the waits (docs/power-waits.md)
+# A wait is something an agent waits on that a frozen VM would freeze: it keeps the box awake for a while, then wakes it now and then,
+# so the wait's own poll gets its turn. Three sources, the surest first:
+#   declared  `swarmbox-power wait`: the agent says it waits, how often it polls (--every) and for how long (--max)
+#   agent     what the agent's own hooks tell the box (`swarmbox-power hook AGENT`, read by its addon's power.py): its monitors, and its scheduled prompts
+#             (CronCreate, ScheduleWakeup), whose times are exact: those only wake the box at the time
+#   inferred  a tab whose status says it awaits background tasks (effective_status: `background`), which the agent chose by itself
+#             (Claude Code tells a server from a wait by its command, so a server it does not recognize is inferred as a wait too)
+# A wait with a span (began, end) is, by the mode: a blocker until began + WAIT_AWAKE_S (conservative: until its end, aggressive: not
+# at all), then a wake every WAIT_WAKE_S (or its own --every, when longer) after which the box stays up for WAIT_WINDOW_S (or --every
+# plus 30 s), until its end. A wait at a time is a blocker from WAKE_SOON_S before it to AT_WINDOW_S after it, and a wake at it.
+# Nothing of a wait leaves the box but the times it puts in next_wake_at, the kind `wait` (with EXPLAIN) and the risk (with EXPLAIN:
+# `wait` while an inferred wait lasts, the one kind the box guessed).
+
+CRON_RANGES = ((0, 59), (0, 23), (1, 31), (1, 12), (0, 7))
+SESSION_RE = re.compile(r"^[A-Za-z0-9_.-]{1,80}$")
+TAB_RE = re.compile(r"^t[0-9a-z]+$")
+
+
+def cron_fields(expr):
+    """The five fields of a cron expression (minute hour day month weekday; *, N, A-B, */S, A-B/S and lists) as sets, and whether the day
+    and the weekday are both restricted (then either matches, as cron does). None when it is not one."""
+    parts = str(expr or "").split()
+    if len(parts) != 5:
+        return None
+    out = []
+    for part, (lo, hi) in zip(parts, CRON_RANGES):
+        vals = set()
+        for item in part.split(","):
+            m = re.match(r"^(\*|(\d+)(?:-(\d+))?)(?:/(\d+))?$", item)
+            if not m:
+                return None
+            a, b = (lo, hi) if m.group(1) == "*" else (int(m.group(2)), int(m.group(3) or m.group(2)))
+            step = int(m.group(4) or 1)
+            if step < 1 or not lo <= a <= b <= hi:
+                return None
+            if m.group(4) and not m.group(3) and m.group(1) != "*":
+                b = hi
+            vals.update(range(a, b + 1, step))
+        out.append(vals)
+    if 7 in out[4]:
+        out[4] = (out[4] - {7}) | {0}
+    return out, parts[2] != "*" and parts[4] != "*"
+
+
+def cron_next(expr, after):
+    """The first local time after `after` (an epoch) that the cron expression names, to the minute; None when it names none within a year."""
+    import datetime
+    f = cron_fields(expr)
+    if f is None:
+        return None
+    (mins, hours, days, months, wdays), either = f
+    start = datetime.datetime.fromtimestamp(math.floor(after / 60) * 60 + 60)
+    day = start.replace(hour=0, minute=0, second=0, microsecond=0)
+    for _ in range(367):
+        wd = (day.weekday() + 1) % 7                      # cron's 0 is Sunday
+        hit_day = (day.day in days or wd in wdays) if either else (day.day in days and wd in wdays)
+        if day.month in months and hit_day:
+            for h in sorted(hours):
+                for mi in sorted(mins):
+                    t = day.replace(hour=h, minute=mi)
+                    if t >= start:
+                        return t.timestamp()
+        day += datetime.timedelta(days=1)
+    return None
+
+
+def proc_start(pid, env):
+    """The start time of a process of the box (field 22 of /proc/PID/stat), so a reused pid is not taken for it; None when it is gone."""
+    try:
+        with open(os.path.join(env.get("SWARMBOX_POWER_PROC_DIR") or "/proc", str(int(pid)), "stat"), encoding="ascii", errors="replace") as f:
+            return f.read().rpartition(")")[2].split()[19]
+    except (OSError, ValueError, IndexError):
+        return None
+
+
+def alive(pid, start, env):
+    return pid is None or (proc_start(pid, env) is not None and (start is None or proc_start(pid, env) == start))
+
+
+def make_wait(env, reason, every=None, most=None, pid=None, tab=None, now=None):
+    """A declared wait: the caller waits on something (a CI run, a deploy) that it polls every `every`, for `most` at most (2h by default),
+    or until process `pid` ends."""
+    now = time.time() if now is None else now
+    ev = parse_duration(every, 86400, "--every is from 1 second to 1 day") if every is not None else None
+    span = parse_duration(most, MAX_HOLD_S, "--max is from 1 second to 7 days") if most is not None else WAIT_DECLARED_S
+    start = None
+    if pid is not None:
+        if not re.match(r"^[1-9][0-9]*$", str(pid)) or proc_start(pid, env) is None:
+            raise usage_error("--pid %s is not a running process of the box" % pid)
+        pid, start = int(pid), proc_start(pid, env)
+    tab = tab or env.get("HC_TERMINAL_ID") or ""
+    if tab and not TAB_RE.match(tab):
+        raise usage_error("--tab is a tab id (swarmbox-tabs list): not %r" % tab)
+    clean = re.sub(r"\s+", " ", "".join(c if c.isprintable() else " " for c in str(reason or ""))).strip()[:120]
+    if not clean:
+        raise usage_error("wait needs a REASON (what it waits on), for the person who reads `swarmbox power`")
+    wid = "a" + secrets.token_hex(4)
+    w = {"id": wid, "made": now, "until": now + span, "every": ev, "pid": pid, "pid_start": start, "tab": tab, "reason": clean}
+    write_json(os.path.join(run_dir(env), "waits", wid + ".json"), w)
+    return w
+
+
+def declared_waits(env, now, tabs=None, prune=True):
+    out = []
+    for p in glob.glob(os.path.join(run_dir(env), "waits", "*.json")):
+        w = read_json(p)
+        until = _float((w or {}).get("until"))
+        gone = until is None or until <= now or not alive(w.get("pid"), w.get("pid_start"), env) or (
+            tabs is not None and w.get("tab") and w["tab"] not in tabs)
+        if gone:
+            if prune:
+                remove(p)
+            continue
+        out.append(w)
+    return sorted(out, key=lambda w: (_float(w.get("made")) or 0, str(w.get("id"))))
+
+
+def agent_states(env, now, tabs=None, prune=True):
+    """What the agents' hooks wrote (<run>/power/agents/<tab>.<session>.json); a file whose agent process or tab is gone is removed."""
+    out = []
+    for p in glob.glob(os.path.join(run_dir(env), "agents", "*.json")):
+        a = read_json(p)
+        gone = a is None or not alive(a.get("pid"), a.get("pid_start"), env) or (tabs is not None and a.get("tab") not in tabs)
+        if gone:
+            if prune:
+                remove(p)
+            continue
+        out.append(a)
+    return sorted(out, key=lambda a: (str(a.get("tab")), str(a.get("session"))))
+
+
+def cron_fire(c, after):
+    """The next time after `after` that an agent's scheduled prompt fires: its exact time when the agent gave it and it is still ahead, else
+    its expression plus the offset the agent added to it (Claude Code delays a recurring cron by a fixed amount per task)."""
+    nxt = _float(c.get("next"))
+    if nxt is not None and nxt > after:
+        return nxt
+    if not c.get("recurring"):
+        return None
+    t = cron_next(c.get("schedule"), after - (_float(c.get("offset")) or 0))
+    return None if t is None else t + (_float(c.get("offset")) or 0)
+
+
+def collect_waits(env, now, rows, prune=True):
+    """Every wait, for the answer and for a person: [{"source", "what", "tab", and "began", "end", "every" (a span) or "at" (a time)}]."""
+    tabs = None if rows is None else {str(r.get("tab")) for r in rows}
+    out = []
+    for w in declared_waits(env, now, tabs, prune):
+        out.append({"source": "declared", "what": "wait %s (%s)" % (w["id"], w.get("reason")), "tab": w.get("tab"),
+                    "began": w["made"], "end": w["until"], "every": _float(w.get("every"))})
+    for a in agent_states(env, now, tabs, prune):
+        who = "%s in tab %s" % (a.get("agent") or "an agent", a.get("tab"))
+        for tid, m in sorted((a.get("monitors") or {}).items()):
+            began = _float((m or {}).get("since")) or now
+            end = min(began + WAIT_MAX_S, _float((m or {}).get("end")) or INF)
+            out.append({"source": "agent", "what": "monitor %s of %s" % (tid, who), "tab": a.get("tab"), "began": began, "end": end, "every": None})
+        for cid, c in sorted((a.get("crons") or {}).items()):
+            made = _float((c or {}).get("made")) or now
+            if c.get("recurring") and now - made > CRON_MAX_AGE_S:
+                continue
+            at = cron_fire(c, now - AT_WINDOW_S)
+            if at is not None:
+                out.append({"source": "agent", "what": "%s %s of %s" % ("scheduled wakeup" if c.get("loop") else "cron", cid, who),
+                            "tab": a.get("tab"), "at": at, "cron": c})
+    seen_path = os.path.join(run_dir(env), "inferred.json")
+    seen = read_json(seen_path) or {}
+    now_seen = {}
+    for r in rows or []:
+        st = _status(r, env)
+        n = st.get("background") if isinstance(st, dict) and st.get("state") == "idle" else None
+        if not isinstance(n, int) or n <= 0:
+            continue
+        tab = str(r.get("tab"))
+        began = _float((seen.get(tab) or {}).get("since")) or now
+        now_seen[tab] = {"since": began}
+        out.append({"source": "inferred", "what": "%s in tab %s awaits %d background task%s" % (
+            r.get("agent") or r.get("cmd") or "an agent", tab, n, "" if n == 1 else "s"), "tab": tab, "began": began,
+            "end": began + WAIT_MAX_S, "every": None})
+    if prune and rows is not None and now_seen != seen:
+        write_json(seen_path, now_seen)
+    return out
+
+
+def wait_phase(w, now, s):
+    """(blocks now: a reason or None, the next time it needs the box: an epoch or None) of one wait, by the settings of the answer."""
+    if "at" in w:
+        at = w["at"]
+        while at is not None and at + AT_WINDOW_S <= now:
+            at = cron_fire(w["cron"], at + 1)
+        if at is None:
+            return None, None
+        blocks = "due %s" % ("now" if at <= now else "in %ds" % (at - now)) if at - WAKE_SOON_S <= now < at + AT_WINDOW_S else None
+        nxt = at if at > now else cron_fire(w["cron"], at + 1)
+        return blocks, nxt
+    began, end, every = w["began"], w["end"], w.get("every")
+    max_s = s["wait_max_s"] if w["source"] != "declared" else INF
+    end = min(end, began + max_s)
+    if now >= end:
+        return None, None
+    awake_until = min(end, began + s["wait_awake_s"])
+    if now < awake_until:
+        return "the box stays awake for it until %s" % (stamp(awake_until) if awake_until < INF else "it ends"), None
+    cadence = max(s["wait_wake_s"], every or 0)
+    window = min(cadence, every + 30 if every else s["wait_window_s"])
+    k = math.floor((now - awake_until) / cadence)
+    if k >= 1 and now < awake_until + k * cadence + window:
+        nxt = awake_until + (k + 1) * cadence
+        return "woken for it: up for %ds more" % (awake_until + k * cadence + window - now), (nxt if nxt < end else None)
+    nxt = awake_until + (k + 1) * cadence
+    return None, (nxt if nxt < end else None)
+
+
+def next_wake(env, now, extra=()):
+    """(epoch rounded down to the minute, what it is for a person) of the earliest active scheduled automation, wake or wait's wake (`extra`:
+    (epoch, what) pairs) after now; (None, None) when there is none."""
     d = read_json(os.path.join(state_root(env), "sysop", "automations.json")) or {}
     best = (None, None)
     for x in d.get("items") or []:
@@ -332,6 +582,9 @@ def next_wake(env, now):
     for w in wakes(env, now):
         if w["at"] > now and (best[0] is None or w["at"] < best[0]):
             best = (w["at"], "wake %s for tab %s" % (w.get("id"), w.get("tab")))
+    for at, what in extra:
+        if at is not None and at > now and (best[0] is None or at < best[0]):
+            best = (at, what)
     if best[0] is None:
         return best
     return (best[0] // 60 * 60, best[1])
@@ -372,9 +625,9 @@ def forget_marks(env):
 
 # ---------------------------------------------------------------- the answer
 
-def evaluate(env, now=None, sleep=time.sleep, mode="balanced"):
-    """Everything the box knows, for itself: {"blockers": {kind: [reasons]}, "suspendable", "recheck_after_s", "wake", ...}."""
-    s = settings(env, mode)
+def evaluate(env, now=None, sleep=time.sleep, mode="balanced", min_sleep=None):
+    """Everything the box knows, for itself: {"blockers": {kind: [reasons]}, "suspendable", "recheck_after_s", "wake", "risk", ...}."""
+    s = settings(env, mode, min_sleep)
     now = time.time() if now is None else now
     notice_sleep(env, now)
     blockers = {}
@@ -385,7 +638,8 @@ def evaluate(env, now=None, sleep=time.sleep, mode="balanced"):
     cores = cpu_cores(env, now, sleep)                       # first: the tabs' own reading must not be measured
     if cores is not None and cores > s["cpu_busy"]:
         block("job", "the box used %.2f cores (more than %.2f)" % (cores, s["cpu_busy"]))
-    agents = working_agents(env)
+    rows = read_tabs(env)
+    agents = working_agents(env, rows)
     if agents is None:
         block("agent", "the tabs could not be read")
     for a in agents or []:
@@ -407,6 +661,17 @@ def evaluate(env, now=None, sleep=time.sleep, mode="balanced"):
             block("hold", "wake %s for tab %s is due %s" % (w.get("id"), w.get("tab"),
                                                           "now" if w["at"] <= now else "in %ds" % (w["at"] - now)))
 
+    waits, extra, risk = [], [], "none"
+    for w in collect_waits(env, now, rows):
+        blk, nxt = wait_phase(w, now, s)
+        if blk:
+            block("wait", "%s: %s" % (w["what"], blk))
+        if nxt is not None:
+            extra.append((nxt, w["what"]))
+        if w["source"] == "inferred" and now < min(w["end"], w["began"] + s["wait_max_s"]):
+            risk = "wait"
+        waits.append(dict(w, blocks=blk, next=nxt))
+
     quiet_path = os.path.join(run_dir(env), "quiet.json")
     quiet_since = None
     if blockers:
@@ -419,7 +684,7 @@ def evaluate(env, now=None, sleep=time.sleep, mode="balanced"):
             write_json(quiet_path, {"since": now})
         left = s["grace_s"] - (now - quiet_since)
         recheck = RECHECK_S if left <= 0 else min(RECHECK_S, max(1, math.ceil(left)))
-    wake, wake_id = next_wake(env, now)
+    wake, wake_id = next_wake(env, now, extra)
     return {
         "now": now,
         "blockers": blockers,
@@ -429,6 +694,8 @@ def evaluate(env, now=None, sleep=time.sleep, mode="balanced"):
         "wake": wake,
         "wake_id": wake_id,
         "holds": hs,
+        "waits": waits,
+        "risk": risk,
         "explain": s["explain"],
         "mode": mode,
         "suspending": os.path.exists(os.path.join(run_dir(env), "suspending.json")),
@@ -452,6 +719,7 @@ def host_state(ev):
     }
     if ev["explain"]:
         out["blockers"] = _kinds(ev)
+        out["risk"] = ev["risk"]
     return out
 
 
@@ -465,6 +733,7 @@ def host_prepare(ev, verdict):
     }
     if ev["explain"]:
         out["blockers"] = _kinds(ev)
+        out["risk"] = ev["risk"]
     return out
 
 
@@ -490,15 +759,15 @@ def log_answer(env, call, answer, now):
 
 # ---------------------------------------------------------------- the calls
 
-def call_state(env, now=None, sleep=time.sleep, mode="balanced"):
+def call_state(env, now=None, sleep=time.sleep, mode="balanced", min_sleep=None):
     with Lock(env):
-        ev = evaluate(env, now, sleep, mode)
+        ev = evaluate(env, now, sleep, mode, min_sleep)
     return ev, host_state(ev)
 
 
-def call_prepare(env, now=None, sleep=time.sleep, sync=os.sync, mode="balanced"):
+def call_prepare(env, now=None, sleep=time.sleep, sync=os.sync, mode="balanced", min_sleep=None):
     with Lock(env):
-        ev = evaluate(env, now, sleep, mode)
+        ev = evaluate(env, now, sleep, mode, min_sleep)
         if not ev["suspendable"]:
             return ev, host_prepare(ev, "veto")
         write_json(os.path.join(run_dir(env), "suspending.json"), {"since": ev["now"]})
@@ -584,15 +853,91 @@ def make_wake(env, text, at=None, within=None, tab=None, now=None):
 
 def release(env, which):
     gone = []
-    for sub in ("holds", "wakes"):
+    for sub in ("holds", "wakes", "waits"):
         for p in glob.glob(os.path.join(run_dir(env), sub, "*.json")):
             hid = os.path.basename(p)[: -len(".json")]
             if which == "--all" or hid == which:
                 remove(p)
                 gone.append(hid)
     if not gone and which != "--all":
-        raise usage_error("no hold or wake %r (swarmbox-power holds, swarmbox-power wakes)" % which)
+        raise usage_error("no hold, wake or wait %r (swarmbox-power holds, wakes, waits)" % which)
     return gone
+
+
+# ---------------------------------------------------------------- the agents' hooks
+
+def agent_pid(env, comm):
+    """(pid, start) of the nearest ancestor of this process named `comm` (the agent that runs the hook, through its shell); (None, None)."""
+    proc = env.get("SWARMBOX_POWER_PROC_DIR") or "/proc"
+    pid = os.getppid()
+    for _ in range(8):
+        try:
+            with open(os.path.join(proc, str(pid), "stat"), encoding="ascii", errors="replace") as f:
+                st = f.read()
+        except OSError:
+            break
+        if st[st.find("(") + 1:st.rfind(")")] == comm:
+            return pid, proc_start(pid, env)
+        rest = st.rpartition(")")[2].split()
+        if len(rest) < 2 or not rest[1].isdigit() or int(rest[1]) <= 1:
+            break
+        pid = int(rest[1])
+    return None, None
+
+
+def hook(env, aid, payload, now=None):
+    """One event of an agent's hooks, read by its power adapter (agent/power.py of its addon: `event(payload)`, docs/agents-design.md
+    3.2) and folded into <run>/power/agents/<tab>.<session>.json: the agent's monitors that run, and its scheduled prompts with their
+    next time. Only ids, kinds, cron expressions and times are kept. Returns the state written (None when it was removed or skipped)."""
+    now = time.time() if now is None else now
+    tab = env.get("HC_TERMINAL_ID") or ""
+    a = swarmbox_agents.get(aid, env)
+    mod = swarmbox_agents.hook(aid, "power", env) if a else None
+    ev = mod.event(payload) if mod and hasattr(mod, "event") else None
+    session = str((ev or {}).get("session") or "")
+    if not ev or not TAB_RE.match(tab) or not SESSION_RE.match(session):
+        return None
+    path = os.path.join(run_dir(env), "agents", "%s.%s.json" % (tab, session))
+    with Lock(env, "agents.lock"):             # not the answer's lock: an answer takes a second, and the agent waits for its hook
+        if ev.get("end"):
+            remove(path)
+            return None
+        st = read_json(path) or {"agent": aid, "tab": tab, "session": session, "monitors": {}, "crons": {}}
+        if st.get("pid") is None:
+            st["pid"], st["pid_start"] = agent_pid(env, a.get("cmd") or aid)
+        mons, crons = st.setdefault("monitors", {}), st.setdefault("crons", {})
+        if ev.get("monitor"):
+            mid, tmo = ev["monitor"]
+            mons[mid] = {"since": now, "end": now + tmo if tmo else None}
+        if ev.get("cron"):
+            cid, c = ev["cron"]
+            c = dict(c, made=now)
+            base = cron_next(c["schedule"], now)
+            if c["recurring"] and c.get("next") is not None and base is not None:
+                c["offset"] = c["next"] - base
+            crons[cid] = c
+        if ev.get("uncron"):
+            crons.pop(ev["uncron"], None)
+        if ev.get("wakeup") and ev["wakeup"] > now:
+            crons["wakeup-%d" % ev["wakeup"]] = {"schedule": "", "recurring": False, "loop": True, "made": now, "next": ev["wakeup"]}
+        if ev.get("monitors") is not None:
+            st["monitors"] = {k: mons.get(k) or {"since": now, "end": None} for k in ev["monitors"]}
+        if ev.get("crons") is not None:
+            keep = {}
+            for c in ev["crons"]:
+                if c["id"] in crons:
+                    keep[c["id"]] = crons[c["id"]]
+                    continue
+                pend = [k for k in crons if k.startswith("wakeup-")] if c.get("loop") else []
+                if pend:                                     # the wakeup this turn asked for: its exact time, now under its id
+                    keep[c["id"]] = dict(crons.pop(pend[0]))
+                    continue
+                keep[c["id"]] = {"schedule": c["schedule"], "recurring": c["recurring"], "loop": c.get("loop", False), "made": now,
+                                 "next": None if c["recurring"] else cron_next(c["schedule"], now - 60)}
+            st["crons"] = keep
+        st["at"] = now
+        write_json(path, st)
+        return st
 
 
 # ---------------------------------------------------------------- for a person
@@ -614,6 +959,10 @@ def explain(ev, env):
                 lines.append("  %-5s  %s" % (k, why))
     else:
         lines.append("quiet for %s: may sleep in %ds" % (ago(ev["now"] - ev["quiet_since"]), ev["recheck_after_s"]))
+    for w in ev.get("waits") or []:
+        if w.get("blocks"):
+            continue
+        lines.append("waits (%s): %s%s" % (w["source"], w["what"], ", next wake %s" % stamp(w["next"]) if w.get("next") else ""))
     if ev["wake"] is not None:
         lines.append("must run again at %s (%s)" % (stamp(ev["wake"]), ev["wake_id"]))
     if ev["suspending"]:
@@ -622,7 +971,8 @@ def explain(ev, env):
         lines.append("last woke %s ago, after sleeping %s" % (ago(ev["now"] - ev["woke"]["at"]), ago(_float(ev["woke"].get("slept_s")) or 0)))
     lines.append("the host learns: suspendable %s, ask again in %ds, next wake %s%s" % (
         "yes" if ev["suspendable"] else "no", ev["recheck_after_s"], stamp(ev["wake"]) if ev["wake"] is not None else "none",
-        ", and the kinds of blocker" if ev["explain"] else " (nothing more: SWARMBOX_POWER_EXPLAIN=1 adds the kinds of blocker)"))
+        ", the kinds of blocker and the risk (%s)" % ev["risk"] if ev["explain"] else
+        " (nothing more: SWARMBOX_POWER_EXPLAIN=1 adds the kinds of blocker and the risk)"))
     return "\n".join(lines)
 
 
@@ -646,6 +996,15 @@ def main(argv=None, env=None):
             del args[i:i + 2]
             if cmd not in ("state", "prepare"):
                 raise usage_error("--mode is for state and prepare")
+        min_sleep = None
+        if "--min-sleep" in args:
+            i = args.index("--min-sleep")
+            if i + 1 >= len(args) or cmd not in ("state", "prepare"):
+                raise usage_error("--min-sleep DURATION is for state and prepare")
+            min_sleep = parse_duration(args[i + 1], 86400, "--min-sleep is from 1 minute to 1 day")
+            if min_sleep < 60:
+                raise usage_error("--min-sleep is from 1 minute to 1 day")
+            del args[i:i + 2]
         if cmd in ("-h", "--help", "help") or "--help" in args or "-h" in args:
             sub = [line for line in HELP.splitlines() if line.startswith("  swarmbox-power %s " % cmd)]
             out.write("usage:\n" + "\n".join(sub or HELP.splitlines()) + "\n")
@@ -654,9 +1013,9 @@ def main(argv=None, env=None):
             if len(args) > 1:
                 raise usage_error("%s takes no argument" % cmd)
             if cmd == "state":
-                ev, answer = call_state(env, mode=mode)
+                ev, answer = call_state(env, mode=mode, min_sleep=min_sleep)
             elif cmd == "prepare":
-                ev, answer = call_prepare(env, mode=mode)
+                ev, answer = call_prepare(env, mode=mode, min_sleep=min_sleep)
             else:
                 ev, answer = None, call_abort(env) if cmd == "abort" else call_resumed(env)
             if as_json:
@@ -690,6 +1049,44 @@ def main(argv=None, env=None):
                 out.write(json.dumps(w) + "\n")
             else:
                 out.write("%s: at %s the box types into tab %s: %s\n" % (w["id"], stamp(w["at"]), w["tab"], w["text"]))
+            return 0
+        if cmd == "wait":
+            rest, opts = args[1:], {}
+            while rest and rest[0] in ("--every", "--max", "--pid", "--tab"):
+                if len(rest) < 2:
+                    raise usage_error("%s needs a value" % rest[0])
+                opts[rest[0]] = rest[1]
+                rest = rest[2:]
+            w = make_wait(env, " ".join(rest), every=opts.get("--every"), most=opts.get("--max"), pid=opts.get("--pid"), tab=opts.get("--tab"))
+            if as_json:
+                out.write(json.dumps(w) + "\n")
+            else:
+                out.write("%s: waits until %s%s%s: %s\n" % (w["id"], stamp(w["until"]), ", or until process %d ends" % w["pid"] if w["pid"] else "",
+                                                         ", polled every %ds" % w["every"] if w["every"] else "", w["reason"]))
+            return 0
+        if cmd == "waits":
+            now = time.time()
+            s = settings(env)
+            ws = []
+            for w in collect_waits(env, now, read_tabs(env), prune=False):
+                blk, nxt = wait_phase(w, now, s)
+                ws.append({k: v for k, v in dict(w, blocks=blk, next=nxt).items() if k != "cron" and v != INF})
+            if as_json:
+                out.write(json.dumps(ws) + "\n")
+            else:
+                for w in ws:
+                    out.write("%-8s  %s  %s\n" % (w["source"], w["what"], w["blocks"] or ("next wake %s" % stamp(w["next"]) if w["next"] else "no wake")))
+                if not ws:
+                    out.write("no wait\n")
+            return 0
+        if cmd == "hook":
+            if len(args) != 2:
+                raise usage_error("hook AGENT (the agent's hook passes its event on standard input)")
+            try:
+                payload = json.loads(sys.stdin.read() or "{}")
+                hook(env, args[1], payload if isinstance(payload, dict) else {})
+            except Exception as e:  # noqa: BLE001  - a hook never fails the agent: what it could not record, it says on standard error
+                sys.stderr.write("swarmbox-power hook: %s: %s\n" % (type(e).__name__, e))
             return 0
         if cmd == "wakes":
             ws = wakes(env, time.time())

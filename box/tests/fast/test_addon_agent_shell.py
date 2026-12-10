@@ -81,10 +81,10 @@ class Base(unittest.TestCase):
 
 
 class ClaudeShell(Base):
-    MCP = "[--mcp-config][%s/.claude/mcp-servers.json]"
+    MCP = "[--mcp-config][%(d)s/.claude/mcp-servers.json][--settings][%(d)s/.claude/swarmbox-settings.json]"
 
     def want(self, rest=""):
-        return "claude:[--dangerously-skip-permissions]" + self.MCP % self.d + rest
+        return "claude:[--dangerously-skip-permissions]" + self.MCP % {"d": self.d} + rest
 
     def test_the_prompt_forms_get_auto_approve_and_the_mcp_config(self):
         for sh in SHELLS:
@@ -106,7 +106,7 @@ class ClaudeShell(Base):
                 for args in ("", "-p hello"):
                     got = self.run_in(sh, "claude", args, yolo="0")
                     self.assertNotIn("--dangerously-skip-permissions", got)
-                    self.assertIn(self.MCP % self.d, got, "the MCP servers of the box are not a permission")
+                    self.assertIn(self.MCP % {"d": self.d}, got, "the MCP servers of the box are not a permission")
                 self.assertIn("--dangerously-skip-permissions", self.run_in(sh, "claude", "", yolo="1"))
 
     def test_yolo_env_is_set_only_in_auto_approve_and_the_users_value_wins(self):

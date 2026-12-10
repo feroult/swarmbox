@@ -55,6 +55,9 @@
   "status": [
     {"status": {"app": "claude-code", "state": "working", "msg": "1 shell still running"}, "want": "idle", "background": 1},
     {"status": {"app": "claude-code", "state": "working", "msg": "3 Shells still running "}, "want": "idle", "background": 3},
+    {"status": {"app": "claude-code", "state": "working", "msg": "1 monitor still running"}, "want": "idle", "background": 1},
+    {"status": {"app": "claude-code", "state": "working", "msg": "1 shell, 1 monitor still running"}, "want": "idle", "background": 2},
+    {"status": {"app": "claude-code", "state": "working", "msg": "2 shells, 3 monitors still running"}, "want": "idle", "background": 5},
     {"status": {"app": "claude-code", "state": "working"}, "want": "working"},
     {"status": {"app": "claude-code", "state": "working", "msg": "1 agent still running"}, "want": "working"},
     {"status": {"app": "claude-code", "state": "working", "msg": "Running: 1 shell still running"}, "want": "working"},
