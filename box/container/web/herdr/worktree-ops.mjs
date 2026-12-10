@@ -764,10 +764,10 @@ export function createWorktreeHub({ hc, runWt, eventClients, broadcast, buildSna
     if (!targetInfo || !targetInfo.is_git) return empty;
     const targetWt = targetInfo.worktree_path;
     const branch = targetInfo.branch || targetInfo.base || 'HEAD';
-    const repoReal = normRealPath(targetInfo.repo_root);
+    // from the main checkout, agents in the repository's worktrees: the work there runs in parallel, so a new agent starts in a
+    // worktree of its own by default (a worktree chosen as the place is where the person means to work)
+    const repoReal = targetInfo.is_worktree ? '' : normRealPath(targetInfo.repo_root);
     const colliding = [];
-    // agents in the repository's other checkouts (its main folder or another worktree): the work there runs in parallel, so a new
-    // agent starts in a worktree of its own by default
     const elsewhere = [];
     for (const t of terminals || []) {
       if (excludeAddr && t.address === excludeAddr) continue;
