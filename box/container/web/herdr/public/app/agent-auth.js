@@ -18,6 +18,9 @@ const PROVIDER_LABELS = {
   CODEX_API_KEY: 'OpenAI',
   XAI_API_KEY: 'xAI',
   GROK_CODE_XAI_API_KEY: 'xAI',
+  COPILOT_GITHUB_TOKEN: 'GitHub',
+  GH_TOKEN: 'GitHub',
+  GITHUB_TOKEN: 'GitHub',
 };
 
 let sheetRoot = null;

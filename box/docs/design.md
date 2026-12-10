@@ -387,7 +387,7 @@ Details and the end-to-end check list: [cloudflare.md](cloudflare.md). A server 
 ## 8. Addons and shims
 
 An addon is a directory `container/addons/<name>/` with `addon.conf` (manifest), `install.sh`, and optionally `shell.sh` (sourced by every interactive shell: aliases and functions),
-`prepare.sh` (run by `serve` at every start to render files into `box:/tmp/swarmbox`), `agent/` (an agent addon: below) and data files. Shipped: agents `claude`, `antigravity`, `opencode`, `codex`, `grok`; addons `voice` (an input: whisper.cpp, a multilingual Whisper model and a service that publishes what you say as a goal on the bus; `docs/voice.md`), `sysop` (the agent that operates the tabs from a goal; `docs/sysop.md`), `local-models` (llama.cpp and a pinned
+`prepare.sh` (run by `serve` at every start to render files into `box:/tmp/swarmbox`), `agent/` (an agent addon: below) and data files. Shipped: agents `claude`, `antigravity`, `opencode`, `codex`, `grok`, `copilot`; addons `voice` (an input: whisper.cpp, a multilingual Whisper model and a service that publishes what you say as a goal on the bus; `docs/voice.md`), `sysop` (the agent that operates the tabs from a goal; `docs/sysop.md`), `local-models` (llama.cpp and a pinned
 model served on loopback with an OpenAI-compatible API, on the GPU when the box has one, for OpenCode; `docs/local-models.md`).
 A third-party program that SwarmBox only puts on `PATH` is not an addon: it is a package of nixpkgs, for one project (its stack) or for the
 whole box (`swarmbox-stack global`, Settings › Packages; [stacks.md](stacks.md)).
@@ -447,7 +447,7 @@ image (never `npx`), with Chromium. When `BROWSER_URL` is set it attaches to a r
 first tool call; a user file can set `"lazy": false`. Each agent addon gives the list to its
 agent with its `agent/mcp.sh`, which `swarmbox-addon prepare` runs at every start: Claude Code gets a copy in `<workspace>/.claude/mcp-servers.json`
 (the file its function passes with `--mcp-config`), agy gets them as an Antigravity plugin of SwarmBox's own, `~/.gemini/config/plugins/swarmbox/`
-(`agy plugin disable swarmbox` turns it off), Codex gets a managed block of its `config.toml`, grok gets them as a grok plugin of SwarmBox's own, `~/.grok/plugins/swarmbox/` (enabled once in its `config.toml`), and OpenCode's `prepare.sh` mirrors them into its configuration.
+(`agy plugin disable swarmbox` turns it off), Codex gets a managed block of its `config.toml`, grok gets them as a grok plugin of SwarmBox's own, `~/.grok/plugins/swarmbox/` (enabled once in its `config.toml`), GitHub Copilot gets them as a copilot plugin of SwarmBox's own, `~/.copilot/swarmbox-plugin/` (given by its function), and OpenCode's `prepare.sh` mirrors them into its configuration.
 Remote servers (Streamable HTTP or SSE), secrets (`${secret:KEY}`), OAuth, per-agent scopes, Settings > MCP and the rest of `swarmbox-mcp`: [mcp.md](mcp.md).
 
 Adding an addon: `swarmbox addon new NAME` (an `addon.conf` and `install.sh` skeleton; `--repo` or `--dir`), then `swarmbox addon validate`. [../CONTRIBUTING.md](../../CONTRIBUTING.md) lists how pins are bumped.

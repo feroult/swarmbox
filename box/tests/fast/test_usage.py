@@ -199,6 +199,34 @@ class UsageCli(unittest.TestCase):
             "grok-4.7": {"input": 1_000_000, "output": 1_000_000, "cache_read": 0, "cache_write": 0}})
         self.assertAlmostEqual({r["model"]: r["cost"] for r in rows}["grok-4.7"], 2 + 6, places=6)
 
+    def test_copilot_counts_each_model_call_on_the_vendors_model_name(self):
+        def call(eid, model, inp, read, write, out):
+            return json.dumps({"type": "session.usage_record", "id": eid, "timestamp": "2026-12-01T00:01:00Z", "data": {"usage": {
+                "model": model, "inputTokens": inp, "outputTokens": out, "cacheReadTokens": read, "cacheWriteTokens": write,
+                "reasoningTokens": out // 2, "cost": 1.0}}})
+        self.write(".copilot/session-state/cp1/workspace.yaml", ["id: cp1", "cwd: " + self.wt, "branch: sb/wt-aaaa"])
+        self.write(".copilot/session-state/cp1/events.jsonl", [
+            json.dumps({"type": "session.start", "id": "e0", "data": {"context": {"cwd": "/elsewhere"}}}),
+            call("e1", "mai-code-x", 20981, 6656, 0, 63),
+            "not json",
+            call("e2", "claude-sonnet-5.5", 1_000_000, 0, 0, 1_000_000),
+            call("e3", "claude-opus-5.5-fast", 2_000_000, 500_000, 500_000, 0),
+        ])
+        # no workspace.yaml: the folder of session.start
+        self.write(".copilot/session-state/cp2/events.jsonl", [
+            json.dumps({"type": "session.start", "id": "f0", "data": {"context": {"cwd": os.path.join(self.wt, "box")}}}),
+            call("f1", "mai-code-x", 100, 0, 0, 10)])
+        row = self.run_cli("--json")["rows"][0]
+        self.assertEqual((row["worktree"], row["agent"], row["branch"], row["messages"]), ("shop/sb-wt-aaaa", "copilot", "sb/wt-aaaa", 4))
+        rows = {r["model"]: r for r in self.run_cli("--json", "--by", "model")["rows"]}
+        self.assertEqual({m: r["tokens"] for m, r in rows.items()}, {
+            "mai-code-x": {"input": 14325 + 100, "output": 73, "cache_read": 6656, "cache_write": 0},
+            "claude-sonnet-5-5": {"input": 1_000_000, "output": 1_000_000, "cache_read": 0, "cache_write": 0},
+            "claude-opus-5-5": {"input": 1_000_000, "output": 0, "cache_read": 500_000, "cache_write": 500_000}})
+        self.assertAlmostEqual(rows["claude-sonnet-5-5"]["cost"], 2 + 10, places=6)
+        self.assertAlmostEqual(rows["claude-opus-5-5"]["cost"], 2 * (4 + 0.5 * 0.20 + 0.5 * 4 * 1.25), places=6)   # fast: twice
+        self.assertEqual((rows["mai-code-x"]["cost"], rows["mai-code-x"]["unpriced_tokens"]), (0, 14425 + 73 + 6656))
+
     def test_since_and_grouping(self):
         self.write(".claude/projects/p/s1.jsonl", [claude_line("old", "2020-01-01T00:00:00Z", "/elsewhere", model="claude-sonnet-5-5")])
         # a session started in a folder inside a worktree counts for the worktree

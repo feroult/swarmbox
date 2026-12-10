@@ -23,7 +23,7 @@ REAL_ADDONS = os.path.join(ROOT, "container", "addons")
 FRAGMENT = os.path.join(ROOT, "container", "config", "bashrc.sh")
 LIB = os.path.join(ROOT, "container", "scripts")
 SHELLS = [s for s in ("bash", "zsh") if shutil.which(s)]
-AGENTS = ("claude", "opencode", "agy", "grok")
+AGENTS = ("claude", "opencode", "agy", "grok", "copilot")
 ADDON_OF = {"agy": "antigravity"}  # the command agy comes from the addon antigravity
 
 
@@ -176,6 +176,25 @@ class GrokShell(Base):
             for args in ("update", "login --device-auth", "mcp list", "models", "sessions list", "inspect --json", "usage", "version"):
                 with self.subTest(shell=sh, args=args):
                     self.assertEqual(self.run_in(sh, "grok", args), "grok:" + "".join("[%s]" % a for a in args.split()))
+
+
+class CopilotShell(Base):
+    def test_sessions_allow_all_and_get_the_plugin_of_the_box(self):
+        write(os.path.join(self.d, "bin", "copilot"), '#!/bin/sh\nprintf "copilot:%s:" "${COPILOT_ALLOW_ALL-unset}"; for a in "$@"; do printf "[%s]" "$a"; done; echo\n', 0o755)
+        plugin = "[--plugin-dir][%s/.copilot/swarmbox-plugin]" % self.d
+        for sh in SHELLS:
+            with self.subTest(shell=sh):
+                self.assertEqual(self.run_in(sh, "copilot", ""), "copilot:true:[--allow-all]" + plugin)
+                self.assertEqual(self.run_in(sh, "copilot", "-p 'say hi'"), "copilot:true:[--allow-all]" + plugin + "[-p][say hi]")
+                self.assertEqual(self.run_in(sh, "copilot", "-p x", yolo="0"), "copilot:unset:" + plugin + "[-p][x]")
+                self.assertEqual(self.run_in(sh, "copilot", "", extra={"COPILOT_ALLOW_ALL": "false"}), "copilot:false:[--allow-all]" + plugin,
+                                 "the user's value wins")
+
+    def test_subcommands_do_not_receive_the_flags(self):
+        for sh in SHELLS:
+            for args in ("login --device-code", "mcp list", "plugin list", "update", "version", "help"):
+                with self.subTest(shell=sh, args=args):
+                    self.assertEqual(self.run_in(sh, "copilot", args), "copilot:" + "".join("[%s]" % a for a in args.split()))
 
 
 class OpencodeShell(Base):
