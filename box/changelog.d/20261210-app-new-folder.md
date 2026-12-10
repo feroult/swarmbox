@@ -1,1 +1,0 @@
-- Added: the app's New session can start in a new folder: Where › New folder… takes its name and the folder it goes in, says at once when one is already there (with Use that folder), and the form gets a git init switch. The box makes the folder only when the session starts.

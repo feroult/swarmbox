@@ -1,1 +1,0 @@
-- Added: the Web Studio's New agent box can start an agent in a new folder. Type its name, pick New folder…, or type a path that is not there yet; choose the folder it goes in and whether to run git init. The folder is made only when the agent starts, so closing the box leaves nothing behind.
