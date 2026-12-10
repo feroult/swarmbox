@@ -21,6 +21,7 @@ import {
   listRecentDirs,
 } from './repo-discovery.mjs';
 import { readBody, resolveWorktreeTarget, sendJson, worktreeErrorBody } from './http-utils.mjs';
+import { NewFolderError, makeNewFolder } from './new-folder.mjs';
 
 /** Shared deterministic worktree merge handler used by both POST /api/worktrees/merge and POST /m/v1/worktrees/:id/merge. */
 export async function mergeWorktreeByPath(wtPath, opts = {}, { hc, hub, worktreeHub, runWt }) {
@@ -82,6 +83,20 @@ export async function handleWorktreeRoutes(req, res, url, pathname, { hc, hub, w
     const listing = listChildDirs(raw.startsWith('/') ? raw : HOME);
     if (!listing) { sendJson(res, 404, { error: 'not_a_dir', message: `not a readable folder: ${raw}` }); return true; }
     sendJson(res, 200, { ...listing, home: HOME, self: describeDir(listing.path) });
+    return true;
+  }
+
+  // New agent › New folder (new-folder.mjs): the folder, with the ones missing on its way, and git init in it when asked; all or
+  // nothing, and a folder already there is refused
+  if (pathname === '/api/dirs' && req.method === 'POST') {
+    const body = await readBody(req);
+    try {
+      const made = await makeNewFolder(body && body.path, { gitInit: Boolean(body && body.git_init === true) });
+      sendJson(res, 201, { ...describeDir(made.path), created: true });
+    } catch (err) {
+      if (!(err instanceof NewFolderError)) throw err;
+      sendJson(res, err.status, { error: err.code, message: err.message });
+    }
     return true;
   }
 

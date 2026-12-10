@@ -2,17 +2,20 @@
 // as tags, its › to go inside, any other folder by browsing or typing ~/path). B, "Launch": the place as a summary, the agents
 // (the default one selected), the workspace and context options, and one button that says what happens.
 // The + of a repository group opens B at once; the top button (and Alt+A) opens A.
+// New folder: a row of A (its own name typed, or a typed path that is not there) opens a form under the list, a parent and a name; B
+// then shows the folder as new, with git init or not, and the folder is made only when the agent starts (POST /api/dirs).
 
 import { state, dom, actions, isAgentId, agentLabel } from './state.js';
 import {
   ICO_BRANCH_SVG,
   ICO_FOLDER_SVG,
+  ICO_FOLDER_PLUS_SVG,
   ICO_SEARCH_SVG,
   shortDisplayPath,
   pixelIconHtml,
 } from './icons.js';
 import { openPopover, closePopover, scrollWithin } from './ui-chrome.js';
-import { t as tr } from './i18n.js';
+import { t as tr, errorText } from './i18n.js';
 
 const MAX_TAGS = 3;
 const MAX_RECENT = 5;
@@ -158,6 +161,20 @@ export async function openNewAgentPopover(includeShell = false, targetCwd = '', 
   let crumbsEl = null;
   let noteEl = null;
   let whereNote = ''; // a typed path that is not there: said under the list, on step A
+  // New folder: the form on A ({ parent, name }), what it says (a folder already there, which Open it opens), and on B the folder that
+  // does not exist yet, with git init or not, and the failure of making it
+  let creating = null;
+  let createNote = '';
+  let createExists = '';
+  let createEl = null;
+  let createInput = null;
+  let updateCreate = () => {};
+  let newDir = '';
+  let gitInit = true;
+  let launchError = '';
+  // a typed path: true when it is not there (its row offers to create it), false when it is
+  const typedMissing = new Map();
+  let typedTimer = null;
 
   if (opts && typeof opts.browseFrom === 'string' && opts.browseFrom.startsWith('/')) browseDir = opts.browseFrom;
 
@@ -189,7 +206,8 @@ export async function openNewAgentPopover(includeShell = false, targetCwd = '', 
     if (alive()) state.popoverKeyHandler = onKey;
     else openPopover(root, onKey);
     requestAnimationFrame(() => {
-      if (stage === 'where' && inputEl) inputEl.focus();
+      if (stage === 'where' && creating && createInput) focusCreate();
+      else if (stage === 'where' && inputEl) inputEl.focus();
       else {
         const cta = root.querySelector('.nag-cta');
         if (cta) cta.focus();
@@ -214,7 +232,13 @@ export async function openNewAgentPopover(includeShell = false, targetCwd = '', 
     inputEl.setAttribute('role', 'combobox');
     inputEl.setAttribute('aria-controls', 'nag-list');
     inputEl.setAttribute('aria-autocomplete', 'list');
-    inputEl.addEventListener('input', () => { query = inputEl.value; selRow = 0; whereNote = ''; renderRows(); });
+    inputEl.addEventListener('input', () => {
+      query = inputEl.value;
+      selRow = 0;
+      whereNote = '';
+      if (creating) closeCreate();
+      renderRows();
+    });
     search.append(ico, inputEl);
     // the path bar of a folder being browsed: buttons, so outside the listbox, which holds only options
     crumbsEl = el('div');
@@ -230,8 +254,11 @@ export async function openNewAgentPopover(includeShell = false, targetCwd = '', 
     // what the list cannot show as options: loading, empty, a folder that cannot be read (with Retry), a path not found
     noteEl = el('div');
     noteEl.setAttribute('role', 'status');
-    body.append(search, crumbsEl, listEl, noteEl, foot);
+    // the New folder form: under the list, not in it (the listbox holds only options)
+    createEl = el('div');
+    body.append(search, crumbsEl, listEl, createEl, noteEl, foot);
     renderRows();
+    renderCreate();
     if (browseDir && (!browseData || browseData.path !== browseDir)) loadBrowse(browseDir);
   }
 
@@ -267,11 +294,14 @@ export async function openNewAgentPopover(includeShell = false, targetCwd = '', 
     row.setAttribute('role', 'option');
     row.setAttribute('aria-selected', idx === selRow ? 'true' : 'false');
     if (r.path) row.dataset.path = r.path;
-    const ico = el('span', `nag-row-ico${r.kind === 'repo' ? ' is-repo' : ''}${r.stack ? ' is-stack' : ''}`);
-    ico.innerHTML = r.kind === 'repo' ? ICO_BRANCH_SVG : ICO_FOLDER_SVG;
+    const isNew = r.kind === 'new' || r.kind === 'create';
+    if (isNew) row.classList.add('is-new');
+    const ico = el('span', `nag-row-ico${r.kind === 'repo' ? ' is-repo' : ''}${r.stack ? ' is-stack' : ''}${isNew ? ' is-new' : ''}`);
+    ico.innerHTML = r.kind === 'repo' ? ICO_BRANCH_SVG : (isNew ? ICO_FOLDER_PLUS_SVG : ICO_FOLDER_SVG);
     const nm = el('span', 'nag-row-name');
     nm.textContent = r.name;
     if (r.nameDim) nm.appendChild(el('i', '', r.nameDim));
+    if (r.nameStrong) nm.appendChild(el('b', '', r.nameStrong));
     row.append(ico, nm);
     if (r.sub) row.appendChild(el('span', 'nag-row-sub', r.sub));
     row.appendChild(el('span', 'nag-row-gap'));
@@ -320,6 +350,45 @@ export async function openNewAgentPopover(includeShell = false, targetCwd = '', 
     enter: () => enterDir(d.path),
   });
 
+  // The parent New folder proposes from the palette: the folder that holds the most repositories (~/projects), else the home folder
+  function newFolderParent() {
+    const n = new Map();
+    for (const p of projects) { const d = parentOf(p.path); n.set(d, (n.get(d) || 0) + 1); }
+    let best = '';
+    let max = 1;
+    for (const [d, c] of n) if (c > max) { best = d; max = c; }
+    return best || homeDir || '/';
+  }
+  // a name typed in the search that could be a new folder's: no path, not . or ..
+  const plainName = (q) => (q && !q.includes('/') && !q.startsWith('~') && q !== '.' && q !== '..' ? q : '');
+  const newRow = (parent, name = '') => ({
+    kind: 'new',
+    name: name ? `${tr('newagent.new_folder_named')} ` : tr('newagent.new_folder'),
+    nameStrong: name,
+    sub: tr('newagent.in_folder', { path: shortDisplayPath(parent) || parent }),
+    choose: () => startCreate(parent, name),
+  });
+  const createRow = (target) => ({
+    kind: 'create',
+    name: `${tr('newagent.create')} `,
+    nameStrong: shortDisplayPath(target) || target,
+    choose: () => startCreate(parentOf(target), baseName(target)),
+  });
+
+  // Is the typed path there? Asked once the typing pauses; the answer turns its Open row into Create when it is not.
+  function checkTyped(p) {
+    if (typedMissing.has(p)) return;
+    clearTimeout(typedTimer);
+    typedTimer = setTimeout(async () => {
+      const a = await fetchJson(dirsUrl(p));
+      if (!alive()) return;
+      if (a.status === 404) typedMissing.set(p, true);
+      else if (a.ok) typedMissing.set(p, false);
+      else return;
+      if (stage === 'where' && !browseDir && expandUserPath(query) === p) renderRows();
+    }, 200);
+  }
+
   function paletteRows() {
     const groups = [];
     const q = query.trim();
@@ -342,7 +411,13 @@ export async function openNewAgentPopover(includeShell = false, targetCwd = '', 
         }
       }
       if (typed && !seen.has(typed)) {
-        rows.push({ kind: 'path', name: tr('newagent.open'), nameDim: ` ${shortDisplayPath(typed) || typed}`, path: typed, choose: () => choose(typed, false, true), enter: () => enterDir(typed) });
+        if (typedMissing.get(typed) === true) rows.push(createRow(typed));
+        else {
+          rows.push({ kind: 'path', name: tr('newagent.open'), nameDim: ` ${shortDisplayPath(typed) || typed}`, path: typed, choose: () => choose(typed, false, true), enter: () => enterDir(typed) });
+          checkTyped(typed);
+        }
+      } else if (!typed && plainName(q)) {
+        rows.push(newRow(newFolderParent(), q));
       }
       groups.push({ rows });
       return groups;
@@ -355,7 +430,10 @@ export async function openNewAgentPopover(includeShell = false, targetCwd = '', 
     if (projectsFailed) groups.push({ empty: tr('newagent.projects_failed'), retry: retryProjects });
     const from = homeDir || '/';
     groups.push({
-      rows: [{ kind: 'other', name: tr('newagent.other_folder'), sub: tr('newagent.browse_from_home'), path: from, choose: () => enterDir(from), enter: () => enterDir(from) }],
+      rows: [
+        { kind: 'other', name: tr('newagent.other_folder'), sub: tr('newagent.browse_from_home'), path: from, choose: () => enterDir(from), enter: () => enterDir(from) },
+        newRow(newFolderParent()),
+      ],
     });
     return groups;
   }
@@ -387,6 +465,11 @@ export async function openNewAgentPopover(includeShell = false, targetCwd = '', 
           enter: () => enterDir(d.path),
         });
       }
+    }
+    // a New folder here, last; a name typed in the filter that no subfolder has is its name
+    if (data && !data.failed) {
+      const typedName = plainName(query.trim());
+      rows.push(newRow(browseDir, typedName && !data.entries.some((d) => d.name === typedName) ? typedName : ''));
     }
     const groups = [{ rows }];
     if (!data) groups.push({ empty: tr('newagent.loading') });
@@ -431,6 +514,7 @@ export async function openNewAgentPopover(includeShell = false, targetCwd = '', 
   function renderRows() {
     if (!listEl) return;
     const groups = browseDir ? browseRows() : paletteRows();
+    if (creating) for (const g of groups) if (g.rows) g.rows = g.rows.filter((r) => r.kind !== 'new' && r.kind !== 'create');
     rowsNow = groups.flatMap((g) => g.rows || []);
     if (selRow >= rowsNow.length) selRow = Math.max(0, rowsNow.length - 1);
     listEl.innerHTML = '';
@@ -458,7 +542,7 @@ export async function openNewAgentPopover(includeShell = false, targetCwd = '', 
       for (const r of (g.rows || [])) { host.appendChild(rowEl(r, i)); i += 1; }
       if (g.empty) notes.push(g);
     });
-    if (rowsNow.length === 0) notes.push({ empty: tr('newagent.no_match') });
+    if (rowsNow.length === 0 && !creating) notes.push({ empty: tr('newagent.no_match') });
     if (whereNote) notes.push({ empty: whereNote });
     if (noteEl) {
       noteEl.innerHTML = '';
@@ -500,6 +584,7 @@ export async function openNewAgentPopover(includeShell = false, targetCwd = '', 
   }
 
   function enterDir(dir) {
+    closeCreate();
     browseDir = dir;
     browseData = null;
     query = '';
@@ -509,6 +594,7 @@ export async function openNewAgentPopover(includeShell = false, targetCwd = '', 
 
   function goUp() {
     if (!browseDir) return;
+    closeCreate();
     // up from the home folder (or from /) goes back to the palette
     if ((homeDir && browseDir === homeDir) || browseDir === '/') {
       browseDir = '';
@@ -519,6 +605,159 @@ export async function openNewAgentPopover(includeShell = false, targetCwd = '', 
       return;
     }
     enterDir(parentOf(browseDir));
+  }
+
+  // ---- A: the New folder form -------------------------------------------------------------------------------------
+  const joinPath = (parent, name) => `${parent.replace(/\/+$/, '')}/${name}`.replace(/\/+/g, '/').replace(/\/+$/, '');
+
+  // the name as typed: { ok, msg, bad } (an empty name is not ok and says nothing)
+  function checkName(c) {
+    const n = c.name.trim();
+    if (!n) return { ok: false, msg: '' };
+    if (n.startsWith('/') || n.startsWith('~')) return { ok: false, msg: tr('newagent.new_only_name'), bad: true };
+    if (n.split('/').some((seg) => seg === '.' || seg === '..')) return { ok: false, msg: tr('newagent.new_invalid'), bad: true };
+    return { ok: true, msg: tr('newagent.new_will_create', { path: shortDisplayPath(joinPath(c.parent, n)) }) };
+  }
+
+  function startCreate(parent, name = '') {
+    creating = { parent, name };
+    createNote = '';
+    createExists = '';
+    whereNote = '';
+    renderRows();
+    renderCreate();
+    focusCreate();
+  }
+
+  function closeCreate() {
+    creating = null;
+    createNote = '';
+    createExists = '';
+    createInput = null;
+    if (createEl) createEl.innerHTML = '';
+  }
+
+  function cancelCreate() {
+    closeCreate();
+    renderRows();
+    requestAnimationFrame(() => inputEl && inputEl.focus());
+  }
+
+  function focusCreate() {
+    requestAnimationFrame(() => {
+      if (!createInput) return;
+      createInput.focus();
+      const end = createInput.value.length;
+      if (typeof createInput.setSelectionRange === 'function') createInput.setSelectionRange(end, end);
+    });
+  }
+
+  function renderCreate() {
+    if (!createEl) return;
+    createEl.innerHTML = '';
+    createInput = null;
+    if (!creating) return;
+    const c = creating;
+    const box = el('div', 'nag-new');
+    const line = el('div', 'nag-new-line');
+    const ico = el('span', 'nag-row-ico is-new');
+    ico.innerHTML = ICO_FOLDER_PLUS_SVG;
+    const field = el('div', 'nag-new-field');
+    const shortParent = shortDisplayPath(c.parent) || c.parent;
+    // the folder it goes in: a click browses there, with the name kept
+    const parentBtn = button('nag-new-parent', shortParent === '/' ? '/' : `${shortParent}/`);
+    parentBtn.title = tr('newagent.new_parent_title');
+    parentBtn.addEventListener('click', () => {
+      const keep = { ...c };
+      enterDir(keep.parent);
+      startCreate(keep.parent, keep.name);
+    });
+    createInput = document.createElement('input');
+    createInput.type = 'text';
+    createInput.className = 'nag-new-input';
+    createInput.value = c.name;
+    createInput.autocomplete = 'off';
+    createInput.spellcheck = false;
+    createInput.placeholder = tr('newagent.new_placeholder');
+    createInput.setAttribute('aria-label', tr('newagent.new_name_aria', { path: shortParent }));
+    field.append(parentBtn, createInput);
+    const ok = button('nag-new-ok');
+    ok.append(tr('newagent.create'), el('kbd', 'desktop-only', '↵'));
+    const x = button('nag-new-x', '×');
+    x.title = tr('newagent.new_cancel');
+    x.setAttribute('aria-label', tr('newagent.new_cancel'));
+    line.append(ico, field, ok, x);
+    const sub = el('div', 'nag-new-sub');
+    const msg = el('span');
+    msg.setAttribute('role', 'status');
+    const chk = el('label', 'nag-check');
+    const box2 = document.createElement('input');
+    box2.type = 'checkbox';
+    box2.checked = gitInit;
+    box2.addEventListener('change', () => { gitInit = Boolean(box2.checked); });
+    chk.append(box2, ' git init');
+    sub.append(msg, chk);
+    box.append(line, sub);
+    createEl.appendChild(box);
+
+    updateCreate = () => {
+      const v = checkName(c);
+      ok.disabled = !v.ok;
+      field.classList.toggle('is-bad', Boolean(v.bad));
+      msg.innerHTML = '';
+      msg.className = createNote ? 'is-warn' : (v.bad ? 'is-bad' : '');
+      msg.textContent = createNote || v.msg || tr('newagent.new_hint');
+      if (createExists) {
+        const open = button('nag-link', tr('newagent.open_it'));
+        const dir = createExists;
+        open.addEventListener('click', () => { closeCreate(); choose(dir); });
+        msg.append(' · ', open);
+      }
+    };
+    createInput.addEventListener('input', () => {
+      c.name = createInput.value;
+      createNote = '';
+      createExists = '';
+      updateCreate();
+    });
+    // its own keys: Enter goes on, Esc closes the form and not the dialog
+    createInput.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') {
+        e.preventDefault();
+        e.stopPropagation();
+        if (createExists) { const dir = createExists; closeCreate(); choose(dir); } else confirmCreate();
+      } else if (e.key === 'Escape') {
+        e.preventDefault();
+        e.stopPropagation();
+        cancelCreate();
+      }
+    });
+    ok.addEventListener('click', () => confirmCreate());
+    x.addEventListener('click', () => cancelCreate());
+    updateCreate();
+  }
+
+  // The name is good: a folder already there says so (with Open it); else B, for a folder made only when the agent starts
+  async function confirmCreate() {
+    const c = creating;
+    if (!c || !checkName(c).ok) return;
+    const full = joinPath(c.parent, c.name.trim());
+    const a = await fetchJson(dirsUrl(full));
+    if (!alive() || creating !== c) return;
+    if (a.ok) {
+      createExists = full;
+      createNote = tr('newagent.new_exists', { path: shortDisplayPath(full) || full });
+      updateCreate();
+      return;
+    }
+    closeCreate();
+    newDir = full;
+    selectedCwd = full;
+    wtInfo = { is_git: false };
+    launchError = '';
+    resetChoicesFor(wtInfo);
+    stage = 'launch';
+    show();
   }
 
   // The row (or, on B, the button) shows it is checking until the answer: a later choice, or the dialog closed, drops it.
@@ -552,10 +791,13 @@ export async function openNewAgentPopover(includeShell = false, targetCwd = '', 
     if (gen !== checkGen || !alive()) return;
     if (found && found.status === 404) {
       root.removeAttribute('aria-busy');
+      typedMissing.set(dir, true);
       whereNote = tr('newagent.not_found', { path: shortDisplayPath(dir) || dir });
       renderRows();
       return;
     }
+    newDir = '';
+    launchError = '';
     selectedCwd = dir;
     wtInfo = info;
     resetChoicesFor(info);
@@ -598,14 +840,16 @@ export async function openNewAgentPopover(includeShell = false, targetCwd = '', 
     const branch = (info && info.branch) || (col && col.branch) || 'HEAD';
     const parts = (info && Array.isArray(info.parts)) ? info.parts : [];
     const top = (info && info.worktree_path) || selectedCwd;
+    const isNew = Boolean(newDir) && newDir === selectedCwd;
 
-    // where: the summary, with Change back to A
-    const where = el('div', 'nag-where');
-    const wIco = el('span', `nag-where-ico${isGit ? ' is-repo' : ''}`);
-    wIco.innerHTML = isGit ? ICO_BRANCH_SVG : ICO_FOLDER_SVG;
+    // where: the summary, with Change back to A (a new folder: its name, new, and Edit back to its form)
+    const where = el('div', `nag-where${isNew ? ' is-new' : ''}`);
+    const wIco = el('span', `nag-where-ico${isGit ? ' is-repo' : ''}${isNew ? ' is-new' : ''}`);
+    wIco.innerHTML = isNew ? ICO_FOLDER_PLUS_SVG : (isGit ? ICO_BRANCH_SVG : ICO_FOLDER_SVG);
     const wText = el('div', 'nag-where-text');
-    const { name, part } = placeLabel();
+    const { name, part } = isNew ? { name: baseName(newDir), part: '' } : placeLabel();
     const wName = el('span', 'nag-where-name', name);
+    if (isNew) wName.appendChild(el('span', 'nag-badge', tr('newagent.new_badge')));
     if (part) {
       wName.appendChild(el('i', '', ' › '));
       wName.appendChild(document.createTextNode(part));
@@ -613,11 +857,17 @@ export async function openNewAgentPopover(includeShell = false, targetCwd = '', 
     wName.title = shortDisplayPath(selectedCwd);
     const partInfo = parts.find((p) => p.path === selectedCwd);
     const wSub = el('span', 'nag-where-sub');
-    wSub.textContent = isGit ? [branch, partInfo && partInfo.summary].filter(Boolean).join(' · ') : (shortDisplayPath(selectedCwd) || '~');
+    wSub.textContent = isNew
+      ? tr('newagent.created_on_start', { path: shortDisplayPath(parentOf(newDir)) || parentOf(newDir) })
+      : (isGit ? [branch, partInfo && partInfo.summary].filter(Boolean).join(' · ') : (shortDisplayPath(selectedCwd) || '~'));
     wText.append(wName, wSub);
-    const change = button('nag-change', tr('newagent.change'));
-    change.title = tr('newagent.change_title');
-    change.addEventListener('click', () => backToWhere());
+    const change = button('nag-change', tr(isNew ? 'newagent.edit' : 'newagent.change'));
+    change.title = tr(isNew ? 'newagent.edit_title' : 'newagent.change_title');
+    change.addEventListener('click', () => {
+      if (!isNew) { backToWhere(); return; }
+      const dir = newDir;
+      backToWhere(parentOf(dir)).then(() => { if (alive() && stage === 'where') startCreate(parentOf(dir), baseName(dir)); });
+    });
     where.append(wIco, wText, change);
     body.appendChild(where);
 
@@ -642,6 +892,15 @@ export async function openNewAgentPopover(includeShell = false, targetCwd = '', 
       other.addEventListener('click', () => backToWhere(top));
       bar.appendChild(other);
       body.appendChild(bar);
+    }
+
+    // the new folder could not be made: said here, and the dialog stays
+    if (isNew && launchError) {
+      const warn = el('div', 'nag-warn');
+      warn.setAttribute('role', 'status');
+      warn.appendChild(el('span', 'nag-warn-dot'));
+      warn.appendChild(el('span', '', launchError));
+      body.appendChild(warn);
     }
 
     // the Git check failed: no worktree option is offered, and the dialog says why instead of looking like a plain folder
@@ -742,6 +1001,31 @@ export async function openNewAgentPopover(includeShell = false, targetCwd = '', 
       body.appendChild(optsBox);
     }
 
+    // a new folder: git init in it, or a plain folder
+    let gitSeg = null;
+    let gitSub = null;
+    if (isNew && agents.length) {
+      const optsBox = el('div', 'nag-opts');
+      const row = el('div', 'nag-opt');
+      row.appendChild(el('span', 'nag-opt-name', tr('newagent.repository')));
+      gitSeg = el('span', 'nag-seg');
+      gitSeg.setAttribute('role', 'radiogroup');
+      gitSeg.setAttribute('aria-label', tr('newagent.repository'));
+      for (const [val, label] of [['plain', tr('newagent.plain_folder')], ['git', 'git init']]) {
+        const b = button('nag-seg-btn', label);
+        b.dataset.choice = val;
+        b.setAttribute('role', 'radio');
+        b.addEventListener('click', () => { gitInit = val === 'git'; updateLaunch(); });
+        gitSeg.appendChild(b);
+      }
+      const kbd = el('span', 'nag-kbd desktop-only', 'G');
+      kbd.title = tr('newagent.g_title');
+      row.append(el('span', 'nag-row-gap'), gitSeg, kbd);
+      gitSub = el('div', 'nag-opt-sub');
+      optsBox.append(row, gitSub);
+      body.appendChild(optsBox);
+    }
+
     const cta = button('nag-cta');
     const ctaText = el('span');
     cta.append(ctaText, el('kbd', 'desktop-only', '↵'));
@@ -749,8 +1033,9 @@ export async function openNewAgentPopover(includeShell = false, targetCwd = '', 
     body.appendChild(cta);
 
     const alt = el('div', 'nag-alt');
-    const sh = button('nag-link', tr('newagent.shell_instead'));
-    sh.addEventListener('click', () => {
+    const sh = button('nag-link', tr(isNew ? 'newagent.create_and_shell' : 'newagent.shell_instead'));
+    sh.addEventListener('click', async () => {
+      if (isNew && !(await makeNewDir())) return;
       closePopover();
       if (typeof actions.spawnTab === 'function') actions.spawnTab('shell', { cwd: selectedCwd || undefined });
     });
@@ -782,18 +1067,65 @@ export async function openNewAgentPopover(includeShell = false, targetCwd = '', 
           : (col ? tr('newagent.shares_files', { n }) : tr('newagent.opens_in', { path: shortDisplayPath(selectedCwd) || '~' }));
         wtSub.classList.toggle('is-warn', Boolean(col) && wtChoice === 'same');
       }
+      if (gitSeg) {
+        for (const b of gitSeg.children) {
+          const on = (b.dataset.choice === 'git') === gitInit;
+          b.classList.toggle('is-on', on);
+          b.setAttribute('aria-checked', on ? 'true' : 'false');
+        }
+        gitSub.textContent = tr(gitInit ? 'newagent.git_init_sub' : 'newagent.plain_sub');
+      }
       const ag = agents[agentIdx];
-      ctaText.textContent = ag
-        ? tr(isGit && wtChoice === 'new' ? 'newagent.start_in_worktree' : 'newagent.start', { name: ag.name || agentLabel(ag.id) })
-        : tr('newagent.open_shell');
+      let ctaKey = 'newagent.start';
+      if (isNew) ctaKey = 'newagent.create_and_start';
+      else if (isGit && wtChoice === 'new') ctaKey = 'newagent.start_in_worktree';
+      ctaText.textContent = ag ? tr(ctaKey, { name: ag.name || agentLabel(ag.id) }) : tr(isNew ? 'newagent.create_and_shell' : 'newagent.open_shell');
     };
     updateLaunch();
   }
 
-  function launch() {
+  // B's new folder, made now (and git init in it): true when it is there; else B says why and stays
+  let making = false;
+  async function makeNewDir() {
+    if (making) return false;
+    making = true;
+    const dir = newDir;
+    const cta = root.querySelector('.nag-cta');
+    if (cta) {
+      cta.disabled = true;
+      if (cta.firstChild) cta.firstChild.textContent = tr('newagent.creating');
+    }
+    root.setAttribute('aria-busy', 'true');
+    let a;
+    try {
+      const r = await fetch('/api/dirs', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ path: dir, git_init: gitInit }),
+      });
+      a = { ok: r.ok, status: r.status, data: await r.json().catch(() => null) };
+    } catch (_) {
+      a = { ok: false, status: 0, data: null };
+    }
+    making = false;
+    if (!alive() || newDir !== dir) return false;
+    if (!a.ok) {
+      // already there (made since it was checked), or the box's reason in the page's words (errors.js); nothing was left behind
+      if (a.status === 409) launchError = tr('newagent.new_exists', { path: shortDisplayPath(dir) || dir });
+      else if (a.status === 0) launchError = tr('newagent.create_failed', { message: tr('newagent.network_error') });
+      else launchError = errorText(a.data, tr('newagent.create_failed', { message: (a.data && a.data.message) || '' }));
+      show();
+      return false;
+    }
+    newDir = '';
+    return true;
+  }
+
+  async function launch() {
     const ag = agents[agentIdx];
     const isGit = Boolean(wtInfo && wtInfo.is_git);
     const noCtx = Boolean(ctxUpdate) && !ctxChoice;
+    if (newDir && newDir === selectedCwd && !(await makeNewDir())) return;
     closePopover();
     if (typeof actions.spawnTab !== 'function') return;
     if (!ag) { actions.spawnTab('shell', { cwd: selectedCwd || undefined }); return; }
@@ -810,6 +1142,8 @@ export async function openNewAgentPopover(includeShell = false, targetCwd = '', 
     if (e.altKey) return false;
     const mod = e.ctrlKey || e.metaKey;
     if (stage === 'where') {
+      // the New folder form keeps its own keys (its field, its checkbox, its buttons)
+      if (createEl && document.activeElement && createEl.contains(document.activeElement)) return false;
       const inInput = document.activeElement === inputEl;
       if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
         if (!rowsNow.length) return false;
@@ -822,7 +1156,7 @@ export async function openNewAgentPopover(includeShell = false, targetCwd = '', 
         const r = rowsNow[selRow];
         if (!r) return false;
         e.preventDefault();
-        if (mod && r.kind !== 'other') choose(r.path, true, r.kind === 'path'); else r.choose();
+        if (mod && r.path && r.kind !== 'other') choose(r.path, true, r.kind === 'path'); else r.choose();
         return true;
       }
       const caretAtEnd = !inInput || (inputEl.selectionStart === inputEl.value.length && inputEl.selectionEnd === inputEl.value.length);
@@ -866,6 +1200,12 @@ export async function openNewAgentPopover(includeShell = false, targetCwd = '', 
     if ((e.key === 'w' || e.key === 'W') && wtInfo && wtInfo.is_git && agents.length) {
       e.preventDefault();
       wtChoice = wtChoice === 'new' ? 'same' : 'new';
+      updateLaunch();
+      return true;
+    }
+    if ((e.key === 'g' || e.key === 'G') && newDir && newDir === selectedCwd && agents.length) {
+      e.preventDefault();
+      gitInit = !gitInit;
       updateLaunch();
       return true;
     }

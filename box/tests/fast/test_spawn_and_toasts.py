@@ -1,5 +1,6 @@
 """A tab that fails to launch says why, an error toast is not replaced by a confirmation, and the new-agent dialog tells a folder it
-can't read from an empty one and drops a result that comes back after it closed (public/app/ui-chrome.js, public/app/new-agent.js).
+can't read from an empty one, drops a result that comes back after it closed, and makes a New folder only when the agent starts
+(public/app/ui-chrome.js, public/app/new-agent.js).
 
 Real programs: the page modules under node, on a stub page (elements with attributes, children, listeners and simple selectors) and a
 fake fetch that answers from `globalThis.answer(method, url)`: a status and a body, a promise of one (a slow answer), or null when the
@@ -240,6 +241,90 @@ console.log(JSON.stringify(out));
         self.assertTrue(got["listHasOnlyOptions"])
         self.assertEqual(got["notFound"], ["Not found: ~/nope", "where"])
 
+
+# New folder: POST /api/dirs answered by `made` (its bodies kept), the launches kept instead of started
+NEW_FOLDER = r"""
+const { actions } = await import('./state.js');
+const spawned = [];
+actions.spawnTab = (preset, o) => { spawned.push([preset, o.cwd, o.agent]); };
+const bodies = [];
+const pageFetch = globalThis.fetch;
+globalThis.fetch = (url, opts = {}) => { if (opts.body) bodies.push(JSON.parse(opts.body)); return pageFetch(url, opts); };
+let made = () => ({ status: 201, body: { created: true } });
+const dialogAnswer = globalThis.answer;
+globalThis.answer = (method, url) => (method === 'POST' && url === '/api/dirs' ? made() : dialogAnswer(method, url));
+// /api/dirs: the shop is there, nothing else is
+dirs = (url) => (url.includes('shop') ? { status: 200, body: { path: '/srv/home/shop', entries: [], home: '/srv/home', self: null } }
+  : { status: 404, body: { error: 'not_a_dir', message: 'not a readable folder' } });
+const nameField = () => nag().querySelector('.nag-new-input');
+const newRows = () => nag().querySelectorAll('.nag-row').filter((r) => r.classList.contains('is-new'));
+"""
+
+class NewFolder(unittest.TestCase):
+    def test_a_typed_name_offers_a_new_folder_refuses_one_already_there_and_makes_it_with_git_init_when_the_agent_starts(self):
+        got = run_node(self, DIALOG + NEW_FOLDER + r"""
+const out = {};
+await openNewAgentPopover(false, '', { showProjectPicker: true });
+const field = nag().querySelector('.nag-input');
+field.value = 'shop';
+await field.fire('input');
+out.row = newRows().map((r) => r.text);
+await newRows()[0].click();
+out.rowWhileOpen = newRows().length;
+out.prefilled = nameField().value;
+await nameField().fire('keydown', { key: 'Enter' });
+await tick(10);
+out.there = [nag().querySelector('.nag-new-sub').text, nag().dataset.stage];
+nameField().value = 'fresh';
+await nameField().fire('input');
+await nameField().fire('keydown', { key: 'Enter' });
+await tick(10);
+out.launch = [nag().dataset.stage, nag().querySelector('.nag-where').text, nag().querySelector('.nag-cta').text];
+out.madeBefore = bodies.length;
+await nag().querySelector('.nag-cta').click();
+await tick(10);
+out.made = bodies;
+out.spawned = spawned;
+out.closed = !nag();
+console.log(JSON.stringify(out));
+""")
+        self.assertEqual(got["row"], ["New folder shopin ~"])
+        self.assertEqual(got["rowWhileOpen"], 0)
+        self.assertEqual(got["prefilled"], "shop")
+        self.assertEqual(got["there"], ["~/shop is already there · Open it git init", "where"])
+        self.assertEqual(got["launch"], ["launch", "freshnew~/ · created when it startsEdit", "Create the folder and start Claude Code↵"])
+        self.assertEqual(got["madeBefore"], 0)
+        self.assertEqual(got["made"], [{"path": "/srv/home/fresh", "git_init": True}])
+        self.assertEqual(got["spawned"], [["agent", "/srv/home/fresh", "claude"]])
+        self.assertTrue(got["closed"])
+
+    def test_a_typed_path_that_is_not_there_becomes_create_and_a_folder_that_cannot_be_made_keeps_the_dialog_with_why(self):
+        got = run_node(self, DIALOG + NEW_FOLDER + r"""
+const out = {};
+made = () => ({ status: 403, body: { error: 'folder_failed', message: "the folder could not be made: EACCES: permission denied, mkdir '/srv/home/locked'" } });
+await openNewAgentPopover(false, '', { showProjectPicker: true });
+const field = nag().querySelector('.nag-input');
+field.value = '~/locked/app';
+await field.fire('input');
+out.before = nag().querySelectorAll('.nag-row').map((r) => r.text);
+await tick(260);
+const create = newRows()[0];
+out.after = create.text;
+await create.click();
+out.form = [nag().querySelector('.nag-new-parent').text, nameField().value];
+await nameField().fire('keydown', { key: 'Enter' });
+await tick(10);
+await nag().querySelector('.nag-cta').click();
+await tick(10);
+out.failed = [nag().dataset.stage, nag().querySelector('.nag-warn').text];
+out.spawned = spawned;
+console.log(JSON.stringify(out));
+""")
+        self.assertEqual(got["before"], ["Open ~/locked/app›"])
+        self.assertEqual(got["after"], "Create ~/locked/app")
+        self.assertEqual(got["form"], ["~/locked/", "app"])
+        self.assertEqual(got["failed"], ["launch", "The folder could not be made: permission denied, mkdir '/srv/home/locked'"])
+        self.assertEqual(got["spawned"], [])
 
 if __name__ == "__main__":
     unittest.main()
