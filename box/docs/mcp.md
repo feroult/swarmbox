@@ -117,8 +117,9 @@ swarmbox-mcp edit NAME --json                  {"config": {field: value | null},
 swarmbox-mcp secret NAME KEY [--unset]         the value on stdin (asked without echo in a terminal)
 swarmbox-mcp login NAME | logout NAME          OAuth
 swarmbox-mcp test NAME                         start it as an agent would: initialize, its tools, the time it took
+swarmbox-mcp probe --url URL                   before adding: can the box reach it, and how it signs in (oauth, token, none)
 swarmbox-mcp enable|disable|remove NAME        remove only a server of the user (one of the image: disable)
-swarmbox-mcp catalog                           the well-known servers Settings offers
+swarmbox-mcp catalog                           a short list of well-known servers (`add <id>` adds one)
 ```
 
 `--json` gives every command's result as JSON (the Web Studio's interface); a refusal is `{"ok": false, "error": <code>, "message"}` with
@@ -126,9 +127,28 @@ exit 1, or 2 for a usage error.
 
 ## The Web Studio
 
-Settings > MCP lists every server with its state, transport, scope and last test, and does everything the commands do: add (from the
-catalog of well-known servers or a custom one), edit, set a secret, Connect (OAuth, in a new browser tab that returns to the Studio's
-callback), Disconnect, Test (the tools it lists), switch off, remove. Routes: `GET /api/mcp`, `POST /api/mcp/servers` (add),
+Settings > MCP has two groups, the way Packages does:
+
+- **Find a server** searches the official [MCP Registry](https://registry.modelcontextprotocol.io) as the person types (350 ms after the
+  last key, two letters at least; Enter at once). The Studio's server asks the registry (`mcp-registry.mjs`: the first word to the
+  registry's name search, every word then matched against name, title and description; answers kept 10 minutes) and returns at most 60.
+  The registry has no popularity: results are ranked by the publisher's own server first (the namespace is the word searched), then
+  verified, then title. **Verified** (✓, the filter on by default) means the server runs on the domain its publisher proved it owns (a
+  reverse-DNS namespace, which the registry checks), or comes from the GitHub account that published it: it says who runs it, not that
+  it is good. Adding a remote that asks for nothing first runs `probe`: an OAuth server gets "Add and sign in" (the login window opens
+  in the same click), one that answers 401 without OAuth gets a token field. A package (npm with `npx`, PyPI with `uvx`) runs in the box,
+  its secret variables asked first. A custom server is **on the internet** (a URL), **on this computer** (a port and path of
+  `host.containers.internal`), or **in the box** (a command).
+- **Your servers**: one row each, the ones that need something first (a secret, a login, a failed test), with its state or why its last
+  test failed; the row opens in place: address, agents, last test, tools, secrets, and the actions (Remove, Disconnect, Test, Edit).
+
+A failed test of a remote also says why the box could not reach it (`reach`: refused, timeout, unresolved, unreachable), and the page
+explains it; for a server on this computer, too, whether the box knows the name at all: `list --json` gives `hostAccess`, true when
+`/etc/hosts` has `host.containers.internal` (Podman's own entry, or `--add-host` with `HOST_ACCESS=1`). When it is false the page shows
+`swarmbox config set HOST_ACCESS 1 && swarmbox reset` to run on the computer. On Linux such a server must listen on more than
+127.0.0.1; a box started on another network may keep the old address of the computer until it restarts.
+
+Routes: `GET /api/mcp`, `GET /api/mcp/registry?q=`, `POST /api/mcp/probe` `{url}`, `POST /api/mcp/servers` (add),
 `POST /api/mcp/servers/<name>/<action>`, `GET /api/mcp/oauth/callback`. Secrets go to `swarmbox-mcp` on its standard input, never as an
 argument.
 
@@ -142,3 +162,6 @@ argument.
 | M4 | Refresh under a file lock, with the stale token compared | rotating refresh tokens are spent once across every concurrent session |
 | M5 | Codex gets a managed block in its own config.toml | Codex reads MCP servers only there; the block keeps the user's part intact |
 | M6 | Per-agent lists beside the common one | each agent's `agent/mcp.sh` stays a plain format conversion of one file |
+| M7 | Settings searches the MCP Registry, not a list kept in the box | a hand-picked list was arbitrary and went stale; the registry is the ecosystem's own index |
+| M8 | "Verified" is the publisher's proven domain (or GitHub account), not a curated list | the registry has no popularity or review; the namespace is what it checks |
+| M9 | The search goes through the Studio's server | the browser may be on a phone behind a tunnel; one cache and one timeout for every page |
