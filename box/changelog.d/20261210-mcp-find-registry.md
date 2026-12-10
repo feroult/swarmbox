@@ -1,3 +1,0 @@
-- Added: Settings > MCP searches the official MCP Registry as you type, with a ✓ Verified filter (the server runs on its publisher's own domain), and adds a result in place: an OAuth server signs in with the same click, a server asking for a key gets its field.
-- Added: an MCP server "On this computer" (a port on the machine that runs the box, through `host.containers.internal`); when the box cannot reach that machine, the page shows the command that turns host access on.
-- Changed: Settings > MCP lists your servers as compact rows, the ones that need something first; a failed test now says why the box could not reach the server (refused, no answer, unknown name).

@@ -1,1 +1,0 @@
-- Fixed: in Settings > MCP, the buttons at the foot of a server card and of the add/edit form no longer touch the line above them.
