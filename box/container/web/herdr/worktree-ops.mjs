@@ -751,6 +751,7 @@ export function createWorktreeHub({ hc, runWt, eventClients, broadcast, buildSna
       worktree_path: null,
       dirty: false,
       collision: null,
+      repo_agents: [],
       prefs,
     };
     if (!targetCwd || !fs.existsSync(targetCwd)) return empty;
@@ -763,7 +764,11 @@ export function createWorktreeHub({ hc, runWt, eventClients, broadcast, buildSna
     if (!targetInfo || !targetInfo.is_git) return empty;
     const targetWt = targetInfo.worktree_path;
     const branch = targetInfo.branch || targetInfo.base || 'HEAD';
+    // from the main checkout, agents in the repository's worktrees: the work there runs in parallel, so a new agent starts in a
+    // worktree of its own by default (a worktree chosen as the place is where the person means to work)
+    const repoReal = targetInfo.is_worktree ? '' : normRealPath(targetInfo.repo_root);
     const colliding = [];
+    const elsewhere = [];
     for (const t of terminals || []) {
       if (excludeAddr && t.address === excludeAddr) continue;
       const agentKind = detectTerminalAgent(t);
@@ -772,13 +777,19 @@ export function createWorktreeHub({ hc, runWt, eventClients, broadcast, buildSna
       if (!tCwd) continue;
       let tReal = tCwd;
       try { tReal = fs.realpathSync(tCwd); } catch (_) {}
+      const tab = {
+        address: t.address,
+        name: (t.labels && t.labels['swarmbox.title']) || t.name || t.address,
+        agent: agentKind,
+      };
       if (tReal === targetWt || tReal.startsWith(targetWt + path.sep)) {
-        colliding.push({
-          address: t.address,
-          name: (t.labels && t.labels['swarmbox.title']) || t.name || t.address,
-          agent: agentKind,
-        });
+        colliding.push(tab);
+        continue;
       }
+      if (!repoReal) continue;
+      const lblRepo = t.labels && t.labels['swarmbox.repo'];
+      const tRoot = lblRepo ? String(lblRepo) : ((resolveGitRepoInfo(tReal) || {}).root || '');
+      if (tRoot && normRealPath(tRoot) === repoReal) elsewhere.push(tab);
     }
     const collision = colliding.length > 0 ? {
       repo_root: targetInfo.repo_root,
@@ -797,6 +808,7 @@ export function createWorktreeHub({ hc, runWt, eventClients, broadcast, buildSna
       worktree_path: targetWt,
       dirty: Boolean(targetInfo.dirty),
       collision,
+      repo_agents: elsewhere,
       prefs,
       // the parts of this checkout with their own stack (mobile/): the New agent box of a repository group offers them
       parts: stackParts(targetWt),
