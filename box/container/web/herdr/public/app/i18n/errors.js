@@ -16,6 +16,7 @@ export const UNWORDED = {
   mcp_failed: 'the message of swarmbox-mcp shows',
   mcp_timeout: 'the message (swarmbox-mcp did not answer in time) shows',
   mcp_unavailable: "the last line swarmbox-mcp wrote shows",
+  browser_page_missing: 'the answer to loading the Browser page itself, which no script of the Studio reads',
 };
 
 export default {
@@ -155,6 +156,15 @@ export default {
 
     // A settings file that cannot be read is never replaced (state-file.mjs)
     state_damaged: 'This file is damaged, so it was not changed: {detail}',
+    // The Browser page (routes-browser.mjs)
+    browser_unavailable: 'The box browser is not answering.',
+    browser_start_failed: 'The browser did not start.',
+    browser_mode_failed: 'The browser mode was not changed.',
+    browser_not_running: 'The browser is not running.',
+    bad_mode: 'The browser mode is shared or isolated.',
+    bad_url: 'A tab opens an http(s) address or about:blank.',
+    bad_target: 'That is not a browser tab.',
+    tab_close_failed: 'The browser tab was not closed.',
   },
   'pt-BR': {
     // Tabs and pins
@@ -292,5 +302,14 @@ export default {
 
     // A settings file that cannot be read is never replaced (state-file.mjs)
     state_damaged: 'Este arquivo está danificado, por isso não foi alterado: {detail}',
+    // The Browser page (routes-browser.mjs)
+    browser_unavailable: 'O browser da box não está respondendo.',
+    browser_start_failed: 'O browser não iniciou.',
+    browser_mode_failed: 'O modo do browser não foi alterado.',
+    browser_not_running: 'O browser não está rodando.',
+    bad_mode: 'O modo do browser é compartilhado ou isolado.',
+    bad_url: 'Uma aba abre um endereço http(s) ou about:blank.',
+    bad_target: 'Isso não é uma aba do browser.',
+    tab_close_failed: 'A aba do browser não foi fechada.',
   },
 };

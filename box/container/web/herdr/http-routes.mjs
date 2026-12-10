@@ -17,6 +17,7 @@ import {
   validateOpenUrl,
 } from './http-utils.mjs';
 import { handleBoxRoutes } from './routes-box.mjs';
+import { handleBrowserRoutes } from './routes-browser.mjs';
 import { handleMcpRoutes } from './routes-mcp.mjs';
 import { isMobilePath } from './studio-watching.mjs';
 import { handlePreviewsRoutes } from './previews-gallery.mjs';
@@ -40,7 +41,7 @@ export function internalMessage(err) {
   return first + line.slice(1).replace(/\.$/, '');
 }
 
-const BUNDLED_ENTRIES = new Set(['/app.js', '/viewer.js', '/previews.js']);
+const BUNDLED_ENTRIES = new Set(['/app.js', '/viewer.js', '/previews.js', '/browser.js']);
 
 export function createHttpHandler(ctx) {
   return async (req, res) => {
@@ -71,6 +72,7 @@ export function createHttpHandler(ctx) {
       }
       if (await handleBoxRoutes(req, res, url, pathname)) return;
       if (await handleMcpRoutes(req, res, url, pathname)) return;
+      if (await handleBrowserRoutes(req, res, url, pathname)) return;
       if (await handlePreviewsRoutes(req, res, pathname, ctx)) return;
       if (await handleSystemRoutes(req, res, url, pathname, ctx)) return;
       if (await handleTabAndPinRoutes(req, res, url, pathname, ctx)) return;

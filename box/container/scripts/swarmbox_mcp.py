@@ -284,7 +284,14 @@ class Server:
             return None
         return [x for x in a if isinstance(x, str) and AGENT_RE.match(x)]
 
-    def entry(self, browser_url=""):
+    def browser_wrap(self, argv, shared):
+        """in the shared browser mode a browser client (a server with browserUrlArgs) is run by `swarmbox-browser mcp`, which starts
+        the box's Chromium first (docs/browser.md)"""
+        if shared and isinstance(self.cfg.get("browserUrlArgs"), list):
+            return ["swarmbox-browser", "mcp", "--"] + argv
+        return argv
+
+    def entry(self, browser_url="", shared=False):
         """what an agent gets: {command, args, env}"""
         if self.needs_launcher():
             e = {"command": "swarmbox-mcp", "args": ["run", self.name]}
@@ -296,17 +303,21 @@ class Server:
         e = {k: v for k, v in self.cfg.items() if k not in BOX_FIELDS}
         if browser_url and isinstance(self.cfg.get("browserUrlArgs"), list):
             e["args"] = [str(a).replace("${BROWSER_URL}", browser_url) for a in self.cfg["browserUrlArgs"]]
+        wrapped = self.browser_wrap([e["command"]] + [str(a) for a in e.get("args") or []], shared)
+        e["command"], e["args"] = wrapped[0], wrapped[1:]
+        if not e["args"]:
+            del e["args"]
         if self.cfg.get("lazy") is True:
             e["args"] = [e["command"]] + list(e.get("args") or [])
             e["command"] = "swarmbox-mcp-lazy"
         return e
 
-    def argv(self, browser_url=""):
+    def argv(self, browser_url="", shared=False):
         """the stdio server's own command line (run): browserUrlArgs applied, never lazy"""
         args = self.cfg.get("args") if isinstance(self.cfg.get("args"), list) else []
         if browser_url and isinstance(self.cfg.get("browserUrlArgs"), list):
             args = [str(a).replace("${BROWSER_URL}", browser_url) for a in self.cfg["browserUrlArgs"]]
-        return [self.cfg["command"]] + [str(a) for a in args]
+        return self.browser_wrap([self.cfg["command"]] + [str(a) for a in args], shared)
 
     def last_test(self):
         v = remote.read_json(os.path.join(self.d.tests, self.name + ".json"))
@@ -365,9 +376,24 @@ def write_json_atomic(path, doc, mode=None):
         raise
 
 
+def browser_target(d):
+    """(the browser URL of the browser clients, shared): a remote browser (SWARMBOX_BROWSER_URL) wins; else, in the shared mode of
+    $SB_CONFIG_DIR/browser.json, the box's own Chromium on 127.0.0.1 (swarmbox-browser); else none (each server starts its own)"""
+    remote_url = os.environ.get("SWARMBOX_BROWSER_URL", "")
+    if remote_url:
+        return remote_url, False
+    cfg, _ = read_object(os.path.join(d.config, "browser.json"))
+    if not isinstance(cfg, dict) or cfg.get("mode") != "shared":
+        return "", False
+    port = cfg.get("port")
+    if not (isinstance(port, int) and not isinstance(port, bool) and 1024 <= port <= 65535):
+        port = 9222
+    return "http://127.0.0.1:%d" % port, True
+
+
 def generate(d, out=None, log=sys.stderr):
     out = out or d.out
-    browser = os.environ.get("SWARMBOX_BROWSER_URL", "")
+    browser, shared = browser_target(d)
     warned = False
     common, scoped = {}, {}
     for name in server_names(d):
@@ -384,7 +410,7 @@ def generate(d, out=None, log=sys.stderr):
             continue
         if s.state() != "ready":   # a secret missing, or OAuth not connected: it comes when it is ready (sync)
             continue
-        e = s.entry(browser)
+        e = s.entry(browser, shared)
         agents = s.agents()
         if agents is None:
             common[name] = e
@@ -645,7 +671,7 @@ def run_server(d, name):
         return b.run()
     env = dict(os.environ)
     env.update(s.resolved("env"))
-    argv = s.argv(os.environ.get("SWARMBOX_BROWSER_URL", ""))
+    argv = s.argv(*browser_target(d))
     try:
         os.execvpe(argv[0], argv, env)
     except OSError as e:
