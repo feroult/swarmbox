@@ -239,6 +239,15 @@ if [ -z "${SWARMBOX_CMD:-}" ] && [ -z "${BASH_EXECUTION_STRING:-}" ] && [ -z "${
         done < "$SB_HEALTH_FILE"
     fi
     unset _sb_line
+    # History written at every prompt, not only when the shell exits: a `swarmbox reset` (or a closed tab) kills the shell
+    # without its exit, and bash would lose the session's commands. Shells append instead of overwriting each other, and keep
+    # more than bash's 500 lines. ~/.bashrc runs after this fragment, so its own HIST* settings win. The hook keeps $? for
+    # the prompt (Starship and direnv read it).
+    shopt -s histappend
+    HISTSIZE=10000
+    HISTFILESIZE=100000
+    _sb_history_sync() { local _sb_rc=$?; history -a; return "$_sb_rc"; }
+    PROMPT_COMMAND="_sb_history_sync${PROMPT_COMMAND:+;$PROMPT_COMMAND}"
     # Starship redefines PS1, so it comes last.
     _sb_starship=${SWARMBOX_STARSHIP_INIT:-/etc/swarmbox/scripts/starship-init.sh}
     # shellcheck source=/dev/null
