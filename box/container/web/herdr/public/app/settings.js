@@ -26,6 +26,7 @@ import { PACKAGES_TARGET, followPackagesJob, loadPackages, renderPackagesSection
 import { followBoxJob, loadBox, renderBoxGroup } from './settings-box.js';
 import { CONTAINERS_JOB, followContainersJob, loadContainers, renderContainersSection } from './settings-containers.js';
 import { loadMcp, mcpBusy, renderMcpSection } from './settings-mcp.js';
+import { browserBusy, loadBrowser, renderBrowserSection } from './settings-browser.js';
 import { startTour } from './tour.js';
 import { openDialog, closeDialog } from './dialog-focus.js';
 import {
@@ -38,6 +39,7 @@ export const SECTION_META = {
   box: { title: 'SwarmBox', sub: t('settings.section_box_sub') },
   agents: { title: t('settings.section_agents_title'), sub: t('settings.section_agents_sub') },
   mcp: { title: t('settings.section_mcp_title'), sub: t('settings.section_mcp_sub') },
+  browser: { title: t('settings.section_browser_title'), sub: t('settings.section_browser_sub') },
   models: { title: t('settings.section_models_title'), sub: t('settings.section_models_sub') },
   sysop: { title: 'Sysop', sub: t('settings.section_sysop_sub') },
   voice: { title: t('settings.section_voice_title'), sub: t('settings.section_voice_sub') },
@@ -121,7 +123,7 @@ let feedbackTimer = null;
 // A segmented choice of Settings as a radio group, as the New agent's agent and workspace choices: named by its row's title (labelId),
 // the chosen button is the group's one tab stop, and ←/→ (↑/↓) move to the next choice and choose it. choose(id) saves; when it has
 // re-rendered Settings, the focus goes back to the group's chosen button.
-function segRadios(labelId, options, current, choose) {
+export function segRadios(labelId, options, current, choose) {
   const pick = async (id) => {
     const hadFocus = Boolean(group.contains(document.activeElement));
     await choose(id);
@@ -187,6 +189,7 @@ function sectionBusy(sec) {
   if (sec === 'containers') return Boolean(state.containersBusy);
   if (sec === 'system') return Boolean(state.boxBusy);
   if (sec === 'mcp') return mcpBusy();
+  if (sec === 'browser') return browserBusy();
   if (sec === 'agents') {
     const addons = state.boxConfig && Array.isArray(state.boxConfig.addons) ? state.boxConfig.addons : [];
     return addons.some((a) => a.isAgent && state.installingAddons.has(a.name));
@@ -199,7 +202,8 @@ function sectionEdited(sec) {
   for (const k of state.stagedHostConfig.keys()) {
     if (sec === 'sysop' && k.startsWith('sysop.')) return true;
     if (sec === 'voice' && k.startsWith('voice.')) return true;
-    if (sec === 'box' && !k.includes('.')) return true;
+    if (sec === 'browser' && k === 'BROWSER_URL') return true;
+    if (sec === 'box' && !k.includes('.') && k !== 'BROWSER_URL') return true;
   }
   return false;
 }
@@ -887,12 +891,6 @@ export function renderBoxSection() {
       title: t('settings.field_box_with_title'),
       desc: t('settings.field_box_with_desc'),
       placeholder: ['sysop', 'voice'].concat(state.agentReg.list.slice(0, 1).map((a) => a.addon || a.id)).join(','),
-    }),
-    makeHostInputRow('box', 'BROWSER_URL', {
-      title: t('settings.field_box_browser_url_title'),
-      desc: t('settings.field_box_browser_url_desc'),
-      placeholder: 'http://host.containers.internal:9222',
-      wide: true,
     }),
   ]);
   frag.appendChild(makeGroup(t('settings.host_integration'), null, envCard));
@@ -1948,6 +1946,7 @@ function renderSectionInto() {
   else if (state.settingsSection === 'box') dom.settingsBodyEl.appendChild(renderBoxSection());
   else if (state.settingsSection === 'agents') dom.settingsBodyEl.appendChild(renderAgentsSection());
   else if (state.settingsSection === 'mcp') dom.settingsBodyEl.appendChild(renderMcpSection());
+  else if (state.settingsSection === 'browser') dom.settingsBodyEl.appendChild(renderBrowserSection());
   else if (state.settingsSection === 'sysop') dom.settingsBodyEl.appendChild(renderSysopSection());
   else if (state.settingsSection === 'voice') dom.settingsBodyEl.appendChild(renderVoiceSection());
   else if (state.settingsSection === 'stacks') dom.settingsBodyEl.appendChild(renderStacksSection());
@@ -1976,6 +1975,7 @@ export function openSettings(section = null) {
   if (state.settingsSection === 'models') loadModels();
   if (state.settingsSection === 'system') loadBox(true);
   if (state.settingsSection === 'mcp') loadMcp();
+  if (state.settingsSection === 'browser') loadBrowser();
   resumeJobs();
   // the focus goes to the section's own entry of the nav (opened again on another section, it follows it there)
   const current = () => dom.settingsOverlayEl.querySelector(`.snav-item[data-section="${state.settingsSection}"]`);
@@ -2068,6 +2068,7 @@ export function initSettings() {
       if (state.settingsSection === 'models') loadModels();
       if (state.settingsSection === 'system') loadBox(true);
       if (state.settingsSection === 'mcp') loadMcp();
+      if (state.settingsSection === 'browser') loadBrowser();
       if (!['appearance', 'stacks', 'packages', 'containers'].includes(state.settingsSection) && !state.boxConfig) loadBoxConfig(true);
     });
   }

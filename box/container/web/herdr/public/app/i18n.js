@@ -99,7 +99,7 @@ export function errorText(d, fallback = '') {
   // bad_agent bad_api_mode bad_arg bad_base bad_box_path bad_code bad_engine_backend bad_engine_version bad_env bad_json bad_key
   // bad_language bad_mode bad_model_name bad_model_params bad_model_ref bad_model_search bad_origin bad_packages bad_prefs bad_prune
   // bad_remove bad_search bad_target bad_title bad_update_prefs bad_url bad_usage_query base_missing base_not_checked_out box_status_failed branch_exists
-  // browser_mode_failed browser_not_running browser_start_failed browser_unavailable connect_failed connect_not_waiting
+  // browser_mode_failed browser_not_running browser_setting_failed browser_start_failed browser_unavailable connect_failed connect_not_waiting
   // containers_api_failed containers_status_failed detached_head dirty_base dirty_worktree empty_answer empty_goal empty_image
   // engine_reset_failed engine_update_failed folder_exists folder_failed forbidden git_init_failed internal invalid_path invalid_url
   // job_busy job_cancelled job_lost job_not_cancellable mcp_registry_unavailable merge_conflict missing_cwd missing_path model_add_failed model_in_use

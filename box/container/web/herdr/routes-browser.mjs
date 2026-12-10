@@ -14,6 +14,7 @@ import net from 'node:net';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { runCommand } from './hc-client.mjs';
+import { httpRequest } from './http-client.mjs';
 import crypto from 'node:crypto';
 import { PUBLIC_DIR, SECURITY_HEADERS, readBody, sendJson, studioPageCsp } from './http-utils.mjs';
 
@@ -50,10 +51,9 @@ async function start() {
 }
 
 async function cdp(port, route, method = 'GET') {
-  const r = await fetch(`http://127.0.0.1:${port}${route}`, { method, signal: AbortSignal.timeout(5000) });
+  const r = await httpRequest(`http://127.0.0.1:${port}${route}`, { method, timeoutMs: 5000 });
   if (!r.ok) throw Object.assign(new Error(`chromium answered ${r.status}`), { status: r.status });
-  const text = await r.text();
-  try { return JSON.parse(text); } catch (_) { return text; }
+  try { return JSON.parse(r.text); } catch (_) { return r.text; }
 }
 
 // the page targets: what the tab strip shows (a service worker or an extension is not a tab)
@@ -107,6 +107,7 @@ function publicStatus(st) {
   return {
     mode: st.mode, running: Boolean(st.running), idleMinutes: st.idleMinutes, connections: st.connections || 0,
     rssKB: st.rssKB || 0, remote: st.remote || '', supervised: Boolean(st.supervised),
+    profile: st.profile === 'kept' ? 'kept' : 'fresh', runningProfile: String(st.runningProfile || ''), port: st.port,
   };
 }
 
@@ -171,6 +172,32 @@ export async function handleBrowserRoutes(req, res, url, pathname) {
     cached = null;
     if (!r.ok) return sendJson(res, 502, { error: 'browser_mode_failed', message: 'the mode was not changed' }), true;
     sendJson(res, 200, { mode: body.mode });
+    return true;
+  }
+  // Settings > Browser: {idleMinutes?: 0..1440, profile?: 'fresh'|'kept'}, each through `swarmbox-browser set`; answers the new status
+  if (pathname === '/api/browser/settings' && req.method === 'POST') {
+    const body = await readBody(req);
+    const sets = [];
+    if (body.idleMinutes !== undefined) {
+      if (!Number.isInteger(body.idleMinutes) || body.idleMinutes < 0 || body.idleMinutes > 1440) {
+        return sendJson(res, 400, { error: 'bad_idle_minutes', message: 'idleMinutes is a whole number from 0 to 1440' }), true;
+      }
+      sets.push(['idle-minutes', String(body.idleMinutes)]);
+    }
+    if (body.profile !== undefined) {
+      if (body.profile !== 'fresh' && body.profile !== 'kept') {
+        return sendJson(res, 400, { error: 'bad_profile', message: 'profile is fresh or kept' }), true;
+      }
+      sets.push(['profile', body.profile]);
+    }
+    if (!sets.length) return sendJson(res, 400, { error: 'no_setting', message: 'give idleMinutes or profile' }), true;
+    for (const [key, value] of sets) {
+      const r = await runCommand(browserBin(), ['set', key, value], null, 15000);
+      cached = null;
+      if (!r.ok) return sendJson(res, 502, { error: 'browser_setting_failed', message: 'the setting was not saved' }), true;
+    }
+    const st = await status(true);
+    sendJson(res, 200, st ? publicStatus(st) : {});
     return true;
   }
   if (pathname === '/api/browser/activity' && req.method === 'GET') {

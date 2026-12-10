@@ -152,11 +152,13 @@ class Browser(unittest.TestCase):
         self.assertFalse(self.status()["running"])
         self.assertFalse([d for d in os.listdir(self.run_dir) if d.startswith("profile-")])   # a new profile at every start
 
-    def test_idle_zero_never_stops(self):
+    def test_idle_zero_never_stops_until_the_setting_changes_while_it_runs(self):
         self.configure(mode="shared", idleMinutes=0, port=self.port)
         self.assertEqual(self.cli("start").returncode, 0)
         time.sleep(1.0)
         self.assertTrue(self.status()["running"])
+        self.configure(mode="shared", idleMinutes=0.02, port=self.port)    # Settings > Browser, while Chromium runs
+        self.assertTrue(wait_for(lambda: self.pid("serve.pid") is None, 8))
 
     def test_stop_ends_chromium_and_the_next_use_starts_it_again(self):
         self.cli("start")
@@ -214,6 +216,20 @@ class Browser(unittest.TestCase):
         self.configure(mode="bogus", idleMinutes=-1, port=80)
         st = self.status()
         self.assertEqual((st["mode"], st["idleMinutes"], st["port"]), ("isolated", 10, 9222))
+
+    def test_set_saves_idle_minutes_and_profile_and_keeps_the_rest(self):
+        self.assertEqual(self.cli("start").returncode, 0)
+        r = self.cli("set", "profile", "kept")
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertIn("from the next start", r.stdout)
+        self.assertEqual(self.cli("set", "idle-minutes", "30").returncode, 0)
+        st = self.status()
+        self.assertEqual((st["mode"], st["port"], st["idleMinutes"]), ("shared", self.port, 30))
+        self.assertEqual((st["profile"], st["runningProfile"]), ("kept", "fresh"), "the running one says it started fresh")
+        for args in (("idle-minutes", "-1"), ("idle-minutes", "1441"), ("idle-minutes", "2.5"), ("profile", "shared"),
+                     ("port", "80"), ("profile",)):
+            self.assertEqual(self.cli("set", *args).returncode, 2, args)
+        self.assertEqual((self.status()["idleMinutes"], self.status()["profile"]), (30, "kept"))
 
     def test_mode_saves_the_setting_and_syncs_the_agents(self):
         bin_dir = os.path.join(self.dir, "bin")
