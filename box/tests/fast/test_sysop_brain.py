@@ -186,7 +186,8 @@ class Template(unittest.TestCase):
         p = brain.system_prompt("ui", 20, 300)
         self.assertIn(note, p)
         self.assertNotIn("not known", p)
-        self.assertIn("over the English of a UI button's instruction", " ".join(p.split()))
+        self.assertIn("A goal the user did not type (a UI button, whose instruction is in English, a schedule, a trigger) is not a switch",
+                      " ".join(p.split()))
 
     def test_the_prompt_follows_the_autonomy(self):
         """full-auto (the default) tells the brain to act and to ask only when it cannot tell what the user wants; the gated levels say the host asks"""
@@ -221,7 +222,8 @@ class Template(unittest.TestCase):
                                            "never the kind in place of the name", "never one from `was`", "a folder is never a tab"),
             "an automation is named, and its counts come from this goal's tool results (G45)": (
                 "never by its id (`a1`, \"Pulse (a1)\")", "comes only from a tool result of this goal", "Never restate one from memory"),
-            "the reply is concise and in the box's language": ("decides the language of every word you write",
+            "the reply is in the box's language until the user writes in another": ("one language for every word you write",
+                                                                                     "theirs wins over the line from that message on",
                                                                 "the reply leads with the result and does not restate a `say`"),
             "say is only for a long wait, and done does not repeat it": ("more than about 20 s", "never right before `done`",
                                                                           "never words that `done` will repeat",
@@ -667,8 +669,9 @@ class SysopV2SessionAndStreaming(unittest.TestCase):
         ipc.write_json(os.path.join(pth.state, "conversation.json"), {"since": 2000.0})
         self.assertEqual(history.session_id(pth), "")
 
-    def test_no_text_the_brain_receives_puts_the_user_s_language_over_the_box_s(self):
-        """the box's language line decides (G09): the prompt, every source note, the tool descriptions and the line itself agree with it"""
+    def test_the_box_s_language_is_a_default_the_user_s_language_wins_over(self):
+        """the box's language line is the default and the language the user writes in wins over it (G09 reversed on 2026-12-10): no text the
+        brain receives still says the box's language overrides the user's, and the line itself says the user's wins"""
         from swarmbox_sysop import language
         e = ss.Env()
         self.addCleanup(e.cleanup)
@@ -683,12 +686,13 @@ class SysopV2SessionAndStreaming(unittest.TestCase):
         srv = mcpserver.Server(mcpserver.Context({"goal": "g1", "source": "web", "goal_dir": gdir, "audit": pth.audit}), tabs=object())
         texts.append(json.dumps(srv.handle({"jsonrpc": "2.0", "id": 1, "method": "tools/list"})))
         texts.append(language.block(env))
-        contrary = re.compile(r"user's (conversation )?language|in their language|language from the conversation|"
-                              r"language of the user|Keep the user's", re.I)
+        contrary = re.compile(r"overrides the language the user|wins over the language the user|whatever language you write in", re.I)
         for t in texts:
             self.assertIsNone(contrary.search(" ".join(t.split())), t[:200])
         line = " ".join(language.block(env).split())
-        self.assertIn("overrides the language the user writes in", line)
+        self.assertIn("It is your default language", line)
+        self.assertIn("the user's language wins over this line", line)
+        self.assertIn("is not a switch", line)
         self.assertIn("Never name a language inside a schedule or trigger prompt", line)
 
     def test_a_status_question_gets_a_macro_view_of_four_lines(self):

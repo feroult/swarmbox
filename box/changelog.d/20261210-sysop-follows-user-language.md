@@ -1,0 +1,1 @@
+- Changed: the language set for agents in Settings is now the Sysop's default, not a rule: when you write to it in another language it answers in yours, and a button, schedule or trigger keeps the language you last wrote in.
