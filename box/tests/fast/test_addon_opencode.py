@@ -253,7 +253,7 @@ class PrepareRenderTest(unittest.TestCase):
                                 "LOCAL_LLM_URL": "http://h/v1", "LOCAL_LLM_MODEL": "m", "LOCAL_LLM_KEY": "sekret", "LANG": "C.UTF-8"},
                            capture_output=True, text=True, timeout=30, cwd=self.home)
         self.assertEqual(r.returncode, 0, r.stderr)
-        self.assertIn("srv", self.data()["mcp"])
+        self.assertIn("srv", self.data()["mcp"]["servers"])
         self.assertEqual(stat.S_IMODE(os.stat(self.out).st_mode), 0o600)
 
     def test_mirror_mapping(self):
@@ -263,10 +263,11 @@ class PrepareRenderTest(unittest.TestCase):
             "noargs": {"command": "bare"}}}))
         r = self.prepare()
         self.assertEqual(r.returncode, 0, r.stderr)
-        self.assertEqual(self.data()["mcp"], {
-            "chrome-devtools": {"type": "local", "command": ["chrome-devtools-mcp", "--executablePath=/usr/bin/chromium"], "enabled": True},
-            "withenv": {"type": "local", "command": ["srv"], "enabled": True, "environment": {"K": "v"}},
-            "noargs": {"type": "local", "command": ["bare"], "enabled": True}})
+        # the 2.x layout (.mcp.servers): OpenCode 2.x ignores servers straight under .mcp, without a word (found in the nested e2e)
+        self.assertEqual(self.data()["mcp"], {"servers": {
+            "chrome-devtools": {"type": "local", "command": ["chrome-devtools-mcp", "--executablePath=/usr/bin/chromium"]},
+            "withenv": {"type": "local", "command": ["srv"], "environment": {"K": "v"}},
+            "noargs": {"type": "local", "command": ["bare"]}}})
 
 class ManifestTest(unittest.TestCase):
     def validate(self, folder):

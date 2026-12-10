@@ -99,6 +99,7 @@ WORD_PATTERNS = [
 LEGIT_PHRASES = [
     (r"--tools\b|allowedTools", "the options of the `claude` program that choose the tools of an LLM (`--tools \"\"`, `--allowedTools`)"),
     (r"\btool calls?\b", "a call of an LLM to one of its tools (the budget of the sysop is counted in them)"),
+    (r"\(its tools\)|\btools it lists\b", "the tools an MCP server offers the agents' LLMs (Settings > MCP's test of a server)"),
     (r"server_tool_use", "the `usage.server_tool_use` field of a Claude API response (its web searches), as Claude Code's transcripts carry it"),
     (r"a changed prompt or tools\b", "the tools an agent's LLM is given, which the prompt cache covers (the Usage panel's cache hit note)"),
     (r"\b(Bash|Write|Read|Edit) tool\b", "the built-in tools of Claude Code, named as its own screen names them (third-party text)"),
@@ -119,6 +120,8 @@ LEGIT_PHRASES = [
     (r"\.dart-tool\b", "the folder of Dart's own settings, ~/.dart-tool (where its telemetry opt-out lives): a third-party name"),
     (r"build-?[Tt]ools|cmdline-tools|platform-tools", "Android SDK package names (build-tools, cmdline-tools, platform-tools) and devenv's option android.buildTools: third-party names"),
     (r"\b(build|test|browser test|host-side) tools\b", "ordinary English: programs a job needs"),
+    (r"\bmcp[-_]tools?(?:-btn)?\b|\{n\} tools?\b|\bTools for every agent\b",
+     "Settings > MCP: the tools an MCP server offers the agents' LLMs (CSS class, i18n keys and words: `{n} tools`)"),
     (r"(coding|orchestration)[- ]tools\b", "titles and URLs of third-party articles cited as sources (docs/positioning.md)"),
 ]
 
@@ -138,6 +141,13 @@ LEGIT_FILES = [
     ("box/tests/support/fixtures/sysop/**", "the fake `claude` that calls the sysop's MCP tools from a script"),
     ("box/container/scripts/swarmbox-mcp-lazy.py", "an MCP server's tools, listed and called by an LLM's agent: the proxy starts the server at the first tool call"),
     ("box/tests/fast/test_mcp_lazy.py", "tests of swarmbox-mcp-lazy: the tools/list and tools/call of MCP"),
+    ("box/container/scripts/swarmbox_mcp.py", "swarmbox-mcp: the tools an MCP server offers an agent's LLM (test lists them)"),
+    ("box/container/scripts/swarmbox_mcp_remote.py", "the bridge to a remote MCP server: its tools, called by an agent's LLM"),
+    ("box/docs/mcp.md", "the box's MCP servers: the tools they give the agents' LLMs"),
+    ("box/tests/fast/test_mcp_*.py", "tests of swarmbox-mcp: the tools/list and tools/call of MCP"),
+    ("box/tests/support/mcp_fake.py", "a fake remote MCP server: its tools/list and tools/call"),
+    ("box/container/web/herdr/routes-mcp.mjs", "Settings > MCP's routes: a test of a server answers the tools it lists"),
+    ("box/container/web/herdr/public/app/settings-mcp.js", "Settings > MCP: the tools each MCP server offers the agents' LLMs (its test lists them)"),
 ]
 
 

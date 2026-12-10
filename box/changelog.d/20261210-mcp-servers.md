@@ -1,0 +1,5 @@
+- Added: Settings > MCP in the Web Studio, a section of its own for the MCP servers every agent of the box gets: add one from a catalog of well-known servers (GitHub, Linear, Notion, Sentry, Stripe, Context7, DeepWiki, Cloudflare Docs) or your own, set its keys, connect it with OAuth, test it (its tools), limit it to some agents, switch it off or remove it.
+- Added: remote MCP servers (Streamable HTTP, and the older HTTP+SSE) with API keys or OAuth 2.1 (PKCE, dynamic client registration, tokens refreshed by the box for every agent session at once); keys and tokens stay in the box and never go into an agent's configuration files.
+- Added: `swarmbox-mcp` grows `list`, `add`, `edit`, `secret`, `login`, `logout`, `test`, `enable`, `disable` and `remove` (`swarmbox-mcp add linear` adds a server of the catalog by its name; also `swarmbox mcp ...` on the host), and a change reaches new agent sessions at once, without restarting the box.
+- Added: Codex now gets the box's MCP servers too (a block of its own in `~/.codex/config.toml`).
+- Fixed: OpenCode 2.x saw none of the box's MCP servers (they were written in the 1.x layout, which 2.x ignores without a word).
