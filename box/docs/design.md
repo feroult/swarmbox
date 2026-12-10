@@ -438,7 +438,7 @@ agent (the host passes `AGENT` and `WITH` as they are; the box resolves them). W
 OpenCode's local-LLM setup is `prepare.sh` rendering `box:/tmp/swarmbox/opencode.json` from `LOCAL_LLM_*` variables, or, when they are unset, from the endpoint file
 `box:/tmp/swarmbox/local-llm.json` that the `local-models` addon writes ([local-models.md](local-models.md)).
 
-**MCP.** `container/mcp/<name>/config.json` describes an MCP server (`command`, `args`, `env`, `browserUrlArgs`). `swarmbox-mcp generate` writes the box's list,
+**MCP.** `container/mcp/<name>/config.json` describes an MCP server (`command`, `args`, `env`, `browserUrlArgs`; a remote one has a `url`). `swarmbox-mcp generate` writes the box's list,
 `<workspace>/.local/share/swarmbox/mcp-servers.json`, which belongs to no agent;
 a user file `<workspace>/.config/swarmbox/mcp/<name>/config.json` can override or set `{"enabled": false}`. The only shipped server is `chrome-devtools-mcp`, pinned and installed in the
 image (never `npx`), with Chromium. When `BROWSER_URL` is set it attaches to a remote Chrome instead. Its entry says `"lazy": true`: the list runs it through
@@ -446,7 +446,8 @@ image (never `npx`), with Chromium. When `BROWSER_URL` is set it attaches to a r
 first tool call; a user file can set `"lazy": false`. Each agent addon gives the list to its
 agent with its `agent/mcp.sh`, which `swarmbox-addon prepare` runs at every start: Claude Code gets a copy in `<workspace>/.claude/mcp-servers.json`
 (the file its function passes with `--mcp-config`), agy gets them as an Antigravity plugin of SwarmBox's own, `~/.gemini/config/plugins/swarmbox/`
-(`agy plugin disable swarmbox` turns it off), and OpenCode's `prepare.sh` mirrors them into its configuration.
+(`agy plugin disable swarmbox` turns it off), Codex gets a managed block of its `config.toml`, and OpenCode's `prepare.sh` mirrors them into its configuration.
+Remote servers (Streamable HTTP or SSE), secrets (`${secret:KEY}`), OAuth, per-agent scopes, Settings > MCP and the rest of `swarmbox-mcp`: [mcp.md](mcp.md).
 
 Adding an addon: `swarmbox addon new NAME` (an `addon.conf` and `install.sh` skeleton; `--repo` or `--dir`), then `swarmbox addon validate`. [../CONTRIBUTING.md](../../CONTRIBUTING.md) lists how pins are bumped.
 

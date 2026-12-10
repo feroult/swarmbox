@@ -17,6 +17,7 @@ import {
   validateOpenUrl,
 } from './http-utils.mjs';
 import { handleBoxRoutes } from './routes-box.mjs';
+import { handleMcpRoutes } from './routes-mcp.mjs';
 import { isMobilePath } from './studio-watching.mjs';
 import { handlePreviewsRoutes } from './previews-gallery.mjs';
 import { handleSystemRoutes } from './routes-system.mjs';
@@ -69,6 +70,7 @@ export function createHttpHandler(ctx) {
         return sendNotFound(req, res); // as a missing file: a box with the mobile side shut looks like one without it
       }
       if (await handleBoxRoutes(req, res, url, pathname)) return;
+      if (await handleMcpRoutes(req, res, url, pathname)) return;
       if (await handlePreviewsRoutes(req, res, pathname, ctx)) return;
       if (await handleSystemRoutes(req, res, url, pathname, ctx)) return;
       if (await handleTabAndPinRoutes(req, res, url, pathname, ctx)) return;

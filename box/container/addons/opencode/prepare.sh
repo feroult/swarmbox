@@ -71,17 +71,16 @@ build_opencode_config() {
         | .model = ("local/" + $m)' "$template" > "$tmp"
 }
 
-# sync_opencode_mcp: the mapping: each server s becomes
-#   {type: "local", command: [s.command] + s.args, enabled: true} plus environment: s.env when s has env.
+# sync_opencode_mcp: the mapping, in the 2.x layout (.mcp.servers, as `opencode mcp add` writes it; 2.x ignores the 1.x one, servers
+# straight under .mcp, without a word): each server s becomes {type: "local", command: [s.command] + s.args} plus environment: s.env.
 sync_opencode_mcp() {
     local src=${SWARMBOX_MCP_FILE:-${SB_DATA_DIR:?}/mcp-servers.json}
     [ -f "$src" ] || return 0
     if jq --slurpfile src "$src" \
-        '.mcp = (($src[0].mcpServers // {}) | with_entries(.value = ({
+        '.mcp = {servers: (($src[0].mcpServers // {}) | with_entries(.value = ({
             type: "local",
-            command: ([.value.command] + (.value.args // [])),
-            enabled: true
-        } + (if .value.env then {environment: .value.env} else {} end))))' "$tmp" > "$tmp.2" 2>/dev/null; then
+            command: ([.value.command] + (.value.args // []))
+        } + (if .value.env then {environment: .value.env} else {} end))))}' "$tmp" > "$tmp.2" 2>/dev/null; then
         mv -f "$tmp.2" "$tmp"
     else
         echo "opencode prepare: $src is not a usable MCP file: the MCP servers are not mirrored" >&2
