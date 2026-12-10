@@ -2,13 +2,14 @@
 
 Status: **built** for Linux and WSL with systemd (steps 1 to 4 of section 11, 2026-12-03): `swarmbox restart`,
 `swarmbox warden on|off|status|serve`, `swarmbox update --local` (`container/host/swarmbox-host`), `swarmbox-box`
-(`container/scripts/swarmbox-box.py`), `GET/POST /api/box` and the Box card of Settings › System. Not yet: the app's contract
+(`container/scripts/swarmbox-box.py`), `GET/POST /api/box` and the Box card of Settings › System; the check for a newer release
+and the `update` verb (2.1, 2026-12-10). Not yet: the app's contract
 (step 5) and macOS. `swarmbox setup` turns the warden on where it can run, and `load` (the rebuild) is a dev option, off until
 `swarmbox warden on --dev` (4.4). The spikes behind it are in section 9. It replaced
 `dev/local-watch.sh` and `dev/local-up.sh`, which were removed (section 8).
 
-From inside the box, the user (in the Web Studio, the app or a shell) can restart the box, apply pending settings (a reset), build
-the box's image from a checkout and switch to it, and go back to the published image. A small host program, the **warden**, does
+From inside the box, the user (in the Web Studio, the app or a shell) can restart the box, apply pending settings (a reset), update
+to the newest release, build the box's image from a checkout and switch to it, and go back to the published image. A small host program, the **warden**, does
 the host's part. The box cannot do it alone: its PID 1 dies with it, and it has no access to the host's Podman, by design (the
 nested Podman is the box's own). Handing it the host's Podman socket would give every agent the host, so it is not an option.
 
@@ -19,8 +20,8 @@ builds, never runs anything from the workspace, and never learns a path in it.
 
 Goals:
 
-1. **One button that fits the moment**: *Restart*, *Apply changes* (when the fingerprint of the running box differs from the
-   config) or *Rebuild from `main@abc1234`* (a box built from a checkout). The page reconnects by itself and the agent tabs come
+1. **One button that fits the moment**: *Update and restart* (a newer release is out, 2.1), *Restart*, *Recreate the box* (when
+   the fingerprint of the running box differs from the config) or *Rebuild from `main@abc1234`* (a box built from a checkout). The page reconnects by itself and the agent tabs come
    back (pins, [pins-design.md](pins-design.md)).
 2. **No sudo, nothing to babysit**: on Linux and WSL with systemd, `swarmbox setup` enables the warden for the user, and nothing
    runs while it is idle.
@@ -50,12 +51,16 @@ Non-goals:
 
 **Settings › System › Box** card:
 
-- Version and origin: `release 2.3.1`, or `built in the box from ~/swarmbox at main@7ca07fb (dirty)`.
-- What is pending: the fingerprint differs (settings changed: *Apply changes*), a newer image was pulled (`swarmbox update` ran),
+- Version and origin: `SwarmBox 2.3.1` with a `release` or `built in the box` badge (and, for a build, `from ~/swarmbox at
+  main@7ca07fb (dirty)`), whether it is up to date (`Up to date · checked 2 hours ago`, *Check now*), and the image reference
+  shortened (`sha256:0bf90cc6a5a9`, a click copies it whole).
+- A newer release (2.1): its changelog since the running version, *Update and restart*, *Release notes*, *Skip this release*.
+- What is pending: the fingerprint differs (settings changed: *Recreate the box*), a newer image was pulled (`swarmbox update` ran),
   or the checkout's `HEAD` is ahead of the image (the box reads its own checkout with `git`. That is the box's business, never the
   host's).
-- One primary button (*Restart*, *Apply changes* or *Rebuild*), and the others in a `⋯` menu: *Restart*, *Apply changes*,
-  *Build from a checkout…*, *Back to the release*.
+- One primary button (*Restart*, *Recreate the box* or *Rebuild*; it steps back to a plain one while an update is on offer), and
+  the others in the `⋯` menu (`role=menu`, arrows, Esc), each with a line that says what it does: *Restart*, *Recreate the box*,
+  *Rebuild*, *Back to the release*, *Build from a checkout…*, and the checkbox *Check for new releases by itself*.
 - A rebuild shows the build log live while the box keeps running and working. Then a *Switching…* overlay: the image goes to
   the host (about 40 s for 2 GB, section 9), and the box is down only for the reset, 10 to 30 s. A failed build changes nothing and
   leaves its log. A box that does not come up on the new image is put back on the previous one, and the card says so.
@@ -65,10 +70,45 @@ Non-goals:
 - When the host script in the new image differs from the installed one: a notice, *The host script changed: run
   `swarmbox update --local` on the host*. Nothing else waits for it.
 
-In the box: `swarmbox-box status|restart|reset|rebuild [--from PATH]|release` (exit codes in 4.4). The sysop may *propose* one as
+In the box: `swarmbox-box status|check|restart|reset|update|rebuild [--from PATH]|release` (exit codes in 4.4). The sysop may *propose* one as
 a pending action (Allow / Cancel), for example after a creation setting changed. It never runs one without Allow.
 
 The app gets the same card through `contracts/` (a status document and the verbs), as its own step.
+
+### 2.1 Knowing there is a newer release, and updating
+
+- **The check** is the box's, never the host's: `swarmbox-box check` lists the tags of the official repository (`REGISTRY_REPO` of
+  `DEFAULTS`, the image's helper folder) with the registry's anonymous token (the Docker registry auth: a 401 names where to get
+  one), and the newest `X.Y.Z` is the newest release (a prerelease, `X.Y`, `latest` or a signature tag is not). For a `ghcr.io`
+  repository it reads what changed from that release's `box/CHANGELOG.md` on GitHub. It keeps the result in
+  `$XDG_STATE_HOME/swarmbox/update-check.json` and asks again after 6 hours (1 after a failure, which keeps the last good result
+  with its error). What it reports is measured against the version the box runs at that moment, so after an update the release
+  is no longer news and the changelog keeps only the versions after the running one. Nothing about the user is sent.
+- **The gateway** runs `swarmbox-box check` a minute after it starts and every hour (the 6 hours are swarmbox-box's), unless
+  *Check for new releases by itself* is off. The prefs (`auto`, and `skip`: the release the user skipped, the same on every device)
+  are `$XDG_CONFIG_HOME/swarmbox/update-prefs.json`. `GET /api/box/update`, `POST /api/box/check` (Check now) and
+  `POST /api/box/update-prefs` (routes-box.mjs).
+- **Outside Settings**, quiet first: a dot on every Settings button and on Settings › System, a pill at the foot of the sidebar, and
+  a toast once per release (this browser remembers it), never over an open dialog. All lead to the Box card. A skipped release
+  shows none of them; the next one does.
+- **Update** is the warden's verb `update` (4.4): `swarmbox update --latest` on the host, which pulls the `latest` tag of the
+  official repository whatever `IMAGE` names (a digest, another series), checks that the image holds the version its local tag
+  will say, refreshes the host script and its support files, and writes `IMAGE=<repo>:X.Y.Z`; then the switch with the rollback.
+  The box chooses nothing: not the repository, not the tag. When the newest release is the image the box already runs, `IMAGE`
+  goes back to what it was and nothing is reset. Before it runs `swarmbox update`, the warden copies the host script and the support
+  folder aside (host only: `<state>/warden-<box>.hostprev`). A rollback puts `IMAGE` back and those files too, each by a rename as
+  the update put the new one there, so the host is exactly as before and no note asks for `swarmbox update --local`. Without the
+  warden the card gives the host's commands to copy:
+  `swarmbox update --latest && swarmbox reset`.
+- **The page during an update**: the steps Download (the box keeps running), Switch, Check, from the warden's progress lines; then
+  the *Switching…* overlay. Back on the new version, a row says *Updated to SwarmBox X.Y.Z (it was on A.B.C)* with *What changed*,
+  until dismissed (for a day). A job that ends while the same Web Studio still answers switched nothing: `swarmbox-box` then ends
+  with `swarmbox-box: unchanged: <the warden's words>`, the job carries `result.unchanged`, and the page says so instead of
+  waiting for the box to come back (this applies to `release` on the release too).
+- **A release that did not come up here**: the warden records the release an update went for (`job.target`), and
+  `swarmbox-box check` reports it as `failed` after a rollback. The card then shows that release in amber, as *did not come up*,
+  says the box went back by itself and nothing was lost, and puts *Skip this release* first with *Try again* beside it. The dot,
+  the pill and the toast stay quiet for it; the next release is news again.
 
 ## 3. Platforms
 
@@ -165,7 +205,7 @@ on: the warden ignores `SIGPIPE` and its writes to a closed socket (tested).
 
 `status.json`, written atomically (temporary file in the same folder, then rename) in the host-only folder:
 `{"warden":"on","job":{"verb":"load","phase":"load|switch|done|failed|rolled-back","started":"...","finished":"...","exit":0,
-"log_tail":[...]},"image":{"current":"...","previous":"...","host_script":"same|differs"},"pending":{"reset":true}}`. The full
+"target":"X.Y.Z|null","log_tail":[...]},"image":{"current":"...","previous":"...","host_script":"same|differs"},"pending":{"reset":true}}`. The full
 log stays in the journal. The box gets the last lines only, never env values or tokens (the reset passes them by name; a test
 keeps it so).
 
@@ -178,6 +218,7 @@ keeps it so).
 | `reset` | `swarmbox reset`, with the installed script and the host's config | nothing (the config is the host's) | denial of service |
 | `load` | 5.3, then `swarmbox reset` on that image, with a rollback | an image it built, with the **same** creation flags | disk and CPU on the host |
 | `release` | `IMAGE` back to the published image of the installed version's series (`REGISTRY_REPO` of `DEFAULTS`, tag X.Y), pull, reset | nothing (the user's own release) | denial of service |
+| `update` | `swarmbox update --latest` (the official repository's `latest`, version checked, host script refreshed), then the switch with the rollback; nothing when the newest release is the running image | nothing (the official release) | denial of service, a download |
 
 - **`load` is a dev option**, off by default: `swarmbox warden on --dev` turns it on, `--no-dev` and `warden off` take it back
   (a host-only file, `<state>/warden-<box>.dev`; `status.json` says `"dev"`). Without it the warden answers `load` with
@@ -189,7 +230,7 @@ keeps it so).
 - **The values of `ENV_KEYS`**: a systemd service has none of the variables the user exports in a shell, so a reset by the warden
   would create the box without them. Each listed name the warden does not have is taken from the box's own configuration, where
   Podman already keeps it, and passed by name as always. The box keeps its keys and its env-hash.
-- **Rollback**: before a `load` or `release` switch, the warden records the current `IMAGE`. When `wait_ready` fails on the new
+- **Rollback**: before a `load`, `release` or `update` switch, the warden records the current `IMAGE`. When `wait_ready` fails on the new
   one, or the Web Studio does not pass the check below, it sets the old one back and resets again (`phase: rolled-back`).
 - **The Web Studio check** (WEB=1): the readiness marker is written once the web server is started, not once it answers, so after
   the switch the warden GETs `http://127.0.0.1:<WEB_PORT>/api/health` on the host (the published port the tunnel's connector

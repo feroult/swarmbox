@@ -1,6 +1,7 @@
 """Settings > System > Box through the real gateway (routes-box.mjs, docs/warden-design.md): GET /api/box runs `swarmbox-box status
 --json` (with --cached unless ?fresh=1) and adds the gateway's instance; each POST /api/box/<verb> is a job of `swarmbox-box <verb>`,
-whose exit code becomes the job's error (3 no warden, 4 busy). The real createGateway() on 127.0.0.1:0 with a fake HerdrClient and a
+whose exit code becomes the job's error (3 no warden, 4 busy); GET /api/box/update, POST /api/box/check and /api/box/update-prefs
+give the last check of a newer release and keep its prefs. The real createGateway() on 127.0.0.1:0 with a fake HerdrClient and a
 fake swarmbox-box (SWARMBOX_TEST_BOX_BIN) that logs its arguments.
 
 Run: python3 tests/fast/test_box_web.py
@@ -89,6 +90,34 @@ try {
   assert.equal((await api('POST', '/api/box/rebuild', { from: '/a\nb' })).status, 400);
   assert.equal((await api('POST', '/api/box/restart', {}, 'https://evil.example')).status, 403);
   assert.equal(calls().length, before, 'a refused call runs nothing');
+
+  // is a newer release out: the last check (never the network), Check now forces one; the prefs are kept, checked, and in /api/box
+  const n0 = calls().length;
+  r = await api('GET', '/api/box/update');
+  assert.equal(r.status, 200);
+  assert.equal(r.data.latest, '9.9.9');
+  assert.deepEqual(r.data.prefs, { auto: true, skip: null });
+  r = await api('POST', '/api/box/check');
+  assert.equal(r.data.newer, true);
+  assert.deepEqual(calls().slice(n0), ['check --json --cached', 'check --json --force']);
+  r = await api('POST', '/api/box/update-prefs', { skip: '9.9.9', auto: false });
+  assert.deepEqual(r.data.prefs, { auto: false, skip: '9.9.9' });
+  const saved = JSON.parse(fs.readFileSync(process.env.PREFS_FILE, 'utf8'));
+  assert.deepEqual([saved.schema, saved.auto, saved.skip], [1, false, '9.9.9']);
+  assert.deepEqual((await api('GET', '/api/box')).data.updatePrefs, { auto: false, skip: '9.9.9' });
+  for (const bad of [{ auto: 'yes' }, { skip: 'latest' }, { skip: '1.2' }, {}]) {
+    const b = await api('POST', '/api/box/update-prefs', bad);
+    assert.deepEqual([b.status, b.data.error], [400, 'bad_update_prefs'], JSON.stringify(bad));
+  }
+  assert.equal((await api('POST', '/api/box/update-prefs', { skip: null })).data.prefs.skip, null);
+
+  // update is a job of swarmbox-box; when the warden switched nothing, the job says so (the page then waits for no switch)
+  fs.writeFileSync(process.env.FAKE_BOX_UNCHANGED, '1');
+  r = await act('/api/box/update');
+  assert.deepEqual([r.data.state, r.data.result.verb, r.data.result.unchanged], ['ok', 'update', true]);
+  fs.unlinkSync(process.env.FAKE_BOX_UNCHANGED);
+  r = await act('/api/box/update');
+  assert.equal(r.data.result.unchanged, false);
   console.log('BOX_WEB_OK');
 } catch (e) {
   console.error(e);
@@ -106,9 +135,14 @@ if [ "$1" = status ]; then
   echo '{"reachable": null, "socket": true, "status": {"warden": "on"}, "origin": null, "checkout": null}'
   exit 0
 fi
+if [ "$1" = check ]; then
+  echo '{"current": "1.0.0", "latest": "9.9.9", "newer": true, "checked": "2026-12-10T00:00:00Z", "error": null, "notes": []}'
+  exit 0
+fi
 rc=0; [ -f "$FAKE_BOX_RC" ] && rc=$(cat "$FAKE_BOX_RC")
 [ "$rc" = 3 ] && echo "swarmbox-box: to do it from the box, run swarmbox warden on on the host" >&2
 echo "swarmbox-box: accepted" >&2
+[ -f "$FAKE_BOX_UNCHANGED" ] && echo "swarmbox-box: unchanged: the box already runs the newest release" >&2
 exit "$rc"
 """
 
@@ -148,6 +182,8 @@ class BoxSettingsGateway(unittest.TestCase):
             "FAKE_BOX_LOG": os.path.join(self.tmp, "box.log"),
             "FAKE_BOX_RC": os.path.join(self.tmp, "rc"),
             "FAKE_BOX_BADSTATUS": os.path.join(self.tmp, "bad"),
+            "FAKE_BOX_UNCHANGED": os.path.join(self.tmp, "unchanged"),
+            "PREFS_FILE": os.path.join(home, ".config", "swarmbox", "update-prefs.json"),
         }
         p = subprocess.run(["node", run], env=env, capture_output=True, text=True, timeout=60)
         self.assertEqual(p.returncode, 0, "stdout:\n%s\nstderr:\n%s" % (p.stdout, p.stderr))

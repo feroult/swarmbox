@@ -277,7 +277,7 @@ class InstallRunTest(Base):
         os.chmod(os.path.join(sc_dir, "systemctl"), 0o755)
         r = self.run_installer(SWARMBOX_NO_WARDEN="", SWARMBOX_TEST_OS="Linux", PATH=sc_dir + os.pathsep + self.fp.env()["PATH"])
         self.assertEqual(r.returncode, 0, r.stderr)
-        self.assertIn("can restart, reset and go back to the release from inside", r.stderr)
+        self.assertIn("can restart, reset, update and go back to the release from inside", r.stderr)
         self.assertIn("--user enable --now swarmbox-warden-swarmbox.socket", read_bytes(log).decode())
         self.assertFalse(os.path.exists(os.path.join(self.home, ".local", "state", "swarmbox", "warden-swarmbox.dev")))
 

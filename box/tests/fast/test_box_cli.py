@@ -3,7 +3,10 @@ the command as SWARMBOX_HOST_DIR, answering with the JSON lines a test chooses. 
 that logs its arguments and prints an "archive" for save. No host, no real Podman, no network.
 
 Run: python3 tests/fast/test_box_cli.py
+The check (a newer release?) asks a fake registry and changelog: an HTTP server on 127.0.0.1 that wants the anonymous token a 401
+names, pages its tag list, and serves CHANGELOG.md; the time is SWARMBOX_BOX_NOW.
 """
+import http.server
 import json
 import os
 import shutil
@@ -13,10 +16,14 @@ import sys
 import tempfile
 import threading
 import unittest
+import urllib.parse
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.abspath(os.path.join(HERE, "..", ".."))
 CLI = os.path.join(ROOT, "container", "scripts", "swarmbox-box.py")
+with open(os.path.join(ROOT, "container", "host", "DEFAULTS")) as _f:
+    OFFICIAL = next(ln.split("=", 1)[1].strip().strip("'\"") for ln in _f if ln.startswith("SWARMBOX_DEFAULT_IMAGE_REPO="))
+OWNER_REPO = OFFICIAL.split("/", 1)[1]   # the repository's path in its registry, and on GitHub (ghcr.io/<owner>/<name>)
 
 FAKE_PODMAN = """#!/bin/sh
 echo "$*" >> "$FAKE_PODMAN_LOG"
@@ -111,7 +118,10 @@ class Base(unittest.TestCase):
     def run_cli(self, *args, env=None, cwd=None):
         home = os.path.join(self.dir, "home")   # no ~/swarmbox unless a test makes one
         os.makedirs(home, exist_ok=True)
-        e = dict(os.environ, SWARMBOX_HOST_DIR=self.dir, SWARMBOX_ORIGIN_FILE=self.origin, HOME=home)
+        helper = os.path.join(self.dir, "helper")   # the image's VERSION and DEFAULTS (a test writes them)
+        os.makedirs(helper, exist_ok=True)
+        e = dict(os.environ, SWARMBOX_HOST_DIR=self.dir, SWARMBOX_ORIGIN_FILE=self.origin, HOME=home,
+                 XDG_STATE_HOME=os.path.join(self.dir, "state"), SWARMBOX_BOX_HELPER_DIR=helper)
         e.update(env or {})
         return subprocess.run([sys.executable, CLI, *args], capture_output=True, text=True, env=e, timeout=60, cwd=cwd or home)
 
@@ -346,6 +356,195 @@ class Rebuild(Base):
         r = self.run_cli("rebuild", "--from", repo, env=self.fake_env())
         self.assertEqual(r.returncode, 4, r.stderr)
         self.assertTrue(w.requests[0].startswith(b"load\n"))
+
+
+CHANGELOG = """# Changelog
+
+<!-- fragments live in changelog.d/ -->
+
+## [0.9.1] - 2026-12-20
+
+- Fixed: the pill no longer
+  wraps on a phone.
+- Added: `swarmbox-box check` says when a newer release is out.
+
+## [0.5.0] - 2026-12-12
+
+- Changed: something else.
+- A line without a kind.
+
+## [0.4.8] - 2026-12-10
+
+- Fixed: an older fix.
+"""
+
+
+class FakeRegistry:
+    """GET /v2/<owner>/<name>/tags/list wants `Bearer tok` (a 401 names /token), in two pages; /token gives tok; the changelog of
+    v<version> is CHANGELOG. `fail` makes every answer a 500. `hits` lists the paths asked, `pages_served` counts the pages of tags given."""
+
+    def __init__(self, pages):
+        reg = self
+        self.pages = pages
+        self.fail = False
+        self.hits = []
+        self.pages_served = 0
+
+        class H(http.server.BaseHTTPRequestHandler):
+            def log_message(self, *a):
+                pass
+
+            def send(self, code, body, ctype="application/json", headers=()):
+                data = body.encode() if isinstance(body, str) else body
+                self.send_response(code)
+                self.send_header("Content-Type", ctype)
+                self.send_header("Content-Length", str(len(data)))
+                for k, v in headers:
+                    self.send_header(k, v)
+                self.end_headers()
+                self.wfile.write(data)
+
+            def do_GET(self):
+                u = urllib.parse.urlparse(self.path)
+                reg.hits.append(u.path)
+                if reg.fail:
+                    return self.send(500, "{}")
+                if u.path == "/token":
+                    q = urllib.parse.parse_qs(u.query)
+                    ok = q.get("scope") == ["repository:%s:pull" % OWNER_REPO]
+                    return self.send(200 if ok else 400, json.dumps({"token": "tok"}))
+                if u.path == "/v2/%s/tags/list" % OWNER_REPO:
+                    if self.headers.get("Authorization") != "Bearer tok":
+                        realm = "http://127.0.0.1:%d/token" % reg.port
+                        return self.send(401, "{}", headers=[("WWW-Authenticate", 'Bearer realm="%s",service="r",scope="repository:%s:pull"' % (realm, OWNER_REPO))])
+                    reg.pages_served += 1
+                    page = 1 if "last=" in u.query else 0
+                    more = [("Link", '</v2/%s/tags/list?n=1000&last=x>; rel="next"' % OWNER_REPO)] if page == 0 else []
+                    return self.send(200, json.dumps({"name": OWNER_REPO, "tags": reg.pages[page]}), headers=more)
+                if u.path.startswith("/%s/v" % OWNER_REPO) and u.path.endswith("/box/CHANGELOG.md"):
+                    return self.send(200, CHANGELOG, "text/plain")
+                return self.send(404, "{}")
+
+        self.srv = http.server.ThreadingHTTPServer(("127.0.0.1", 0), H)
+        self.port = self.srv.server_address[1]
+        self.t = threading.Thread(target=self.srv.serve_forever, daemon=True)
+        self.t.start()
+
+    def close(self):
+        self.srv.shutdown()
+        self.srv.server_close()
+
+
+NOW = 1800000000
+
+
+class Check(Base):
+    def setUp(self):
+        super().setUp()
+        self.reg = FakeRegistry([["0.4", "0.4.8", "latest", "0.5.0", "sha256-abc.sig"], ["0.9.1", "0.10.0-rc.1", "0.9"]])
+        self.addCleanup(self.reg.close)
+        self.version("0.4.8")
+
+    def version(self, v):
+        helper = os.path.join(self.dir, "helper")
+        os.makedirs(helper, exist_ok=True)
+        with open(os.path.join(helper, "VERSION"), "w") as f:
+            f.write(v + "\n")
+        shutil.copy(os.path.join(ROOT, "container", "host", "DEFAULTS"), os.path.join(helper, "DEFAULTS"))
+
+    def check(self, *args, at=0):
+        base = "http://127.0.0.1:%d" % self.reg.port
+        env = {"SWARMBOX_BOX_REGISTRY": base, "SWARMBOX_BOX_NOTES": base, "SWARMBOX_BOX_NOW": str(NOW + at)}
+        return self.run_cli("check", "--json", *args, env=env)
+
+    def asks(self):
+        return self.reg.pages_served
+
+    def test_the_newest_release_and_what_changed_since_this_version(self):
+        r = self.check()
+        self.assertEqual(r.returncode, 0, r.stderr)
+        got = json.loads(r.stdout)
+        # the newest X.Y.Z of both pages (a prerelease, a moving tag and a signature are no release); the token a 401 named
+        self.assertEqual((got["current"], got["latest"], got["newer"], got["error"]), ("0.4.8", "0.9.1", True, None))
+        self.assertEqual(self.reg.hits.count("/token"), 1)
+        self.assertEqual(got["notes_url"], "https://github.com/%s/releases/tag/v0.9.1" % OWNER_REPO)
+        self.assertEqual([n["version"] for n in got["notes"]], ["0.9.1", "0.5.0"], "only the versions after the one the box runs")
+        self.assertEqual(got["notes"][0]["date"], "2026-12-20")
+        self.assertEqual(got["notes"][0]["items"], [
+            {"kind": "fixed", "text": "the pill no longer wraps on a phone."},
+            {"kind": "added", "text": "`swarmbox-box check` says when a newer release is out."},
+        ])
+        self.assertEqual(got["notes"][1]["items"][1], {"kind": "other", "text": "A line without a kind."})
+        self.assertIn("/%s/v0.9.1/box/CHANGELOG.md" % OWNER_REPO, self.reg.hits)
+
+    def test_a_check_is_reused_for_six_hours_and_force_asks_again(self):
+        self.check()
+        self.check(at=5 * 3600)
+        self.assertEqual(self.asks(), 2, "one check: two pages")
+        self.check(at=6 * 3600 + 1)
+        self.assertEqual(self.asks(), 4)
+        self.check("--force", at=6 * 3600 + 2)
+        self.assertEqual(self.asks(), 6)
+        self.check("--cached", at=99 * 3600)
+        self.assertEqual(self.asks(), 6, "--cached never asks")
+
+    def test_a_failed_check_keeps_the_last_good_one_and_is_tried_again_after_an_hour(self):
+        self.check()
+        self.reg.fail = True
+        r = self.check("--force", at=10)
+        self.assertEqual(r.returncode, 1)
+        got = json.loads(r.stdout)
+        self.assertEqual((got["latest"], got["newer"]), ("0.9.1", True))
+        self.assertIn("cannot read " + OFFICIAL, got["error"])
+        n = len(self.reg.hits)
+        self.check(at=30 * 60)
+        self.assertEqual(len(self.reg.hits), n, "not again within the hour")
+        self.reg.fail = False
+        self.assertEqual(json.loads(self.check(at=3600 + 11).stdout)["error"], None)
+
+    def test_after_an_update_the_newest_release_is_no_longer_news(self):
+        self.check()
+        self.version("0.9.1")
+        got = json.loads(self.check("--cached").stdout)
+        self.assertEqual((got["current"], got["latest"], got["newer"], got["notes"], got["notes_url"]), ("0.9.1", "0.9.1", False, [], None))
+
+    def test_the_release_that_did_not_come_up_here_is_named_as_failed(self):
+        self.status({"warden": "on", "job": {"verb": "update", "phase": "rolled-back", "target": "0.9.1"}})
+        self.assertEqual(json.loads(self.check().stdout)["failed"], "0.9.1")
+        self.status({"warden": "on", "job": {"verb": "update", "phase": "done", "target": "0.9.1"}})
+        self.assertIsNone(json.loads(self.check("--cached").stdout)["failed"], "only a rollback names it")
+
+    def test_status_says_the_version_and_the_last_check_without_asking(self):
+        self.check()
+        n = self.asks()
+        got = json.loads(self.run_cli("status", "--json", "--cached").stdout)
+        self.assertEqual((got["version"], got["update"]["latest"], got["update"]["newer"]), ("0.4.8", "0.9.1", True))
+        self.assertEqual(self.asks(), n)
+        self.assertIn("0.9.1 is out", self.run_cli("status", "--cached").stdout)
+
+    def test_no_check_yet_is_null_in_status(self):
+        self.assertIsNone(json.loads(self.run_cli("status", "--json", "--cached").stdout)["update"])
+
+
+class UpdateVerb(Base):
+    def test_update_goes_to_the_warden_and_says_when_nothing_was_switched(self):
+        w = self.warden([{"phase": "accepted"}, {"phase": "load", "message": "downloading"},
+                         {"phase": "done", "message": "the box already runs the newest release (0.9.1)"}])
+        r = self.run_cli("update")
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertEqual(w.requests, [b"update\n"])
+        self.assertIn("swarmbox-box: unchanged: the box already runs the newest release (0.9.1)", r.stderr)
+
+    def test_a_done_update_after_a_switch_is_not_unchanged(self):
+        self.warden([{"phase": "accepted"}, {"phase": "switch"}, {"phase": "done", "message": "update done"}])
+        r = self.run_cli("update")
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertNotIn("unchanged", r.stderr)
+
+    def test_update_without_a_warden_prints_the_host_commands(self):
+        r = self.run_cli("update")
+        self.assertEqual(r.returncode, 3)
+        self.assertIn("swarmbox update --latest && swarmbox reset", r.stderr)
 
 
 if __name__ == "__main__":

@@ -73,11 +73,12 @@ usage: swarmbox [--plain] [command [args...]]
   command [args...]     run a command in the box, for example: swarmbox claude
   up | stop | reset     start the box without a shell | stop it | recreate it (the workspace is kept)
   restart               stop and start the same box (sessions end, the tabs come back)
-  warden on|off|status  let the box restart, reset or go back to the release from inside (systemd user services)
+  warden on|off|status  let the box restart, reset, update or go back to the release from inside (systemd user services)
   warden on --dev       also let the box rebuild itself from a checkout; --no-dev takes it back (docs/warden-design.md)
   url                   print the address of the web terminal
   doctor [--no-color]   check the host and the box: pass / warn / fail, with a fix for each problem
   update [--to TAG]     fetch a newer image and refresh this command from it, then run `swarmbox reset`
+  update --latest       the same with the newest release of the official registry, whatever IMAGE names now
   update --local        install this command from the image the box runs (built in the box), after showing the diff
   version               print the version
   config get|set|list   the settings, for example: swarmbox config set WEB_PORT 7682
@@ -2816,13 +2817,14 @@ wd_refuse() {
     warn "warden: refused ($1): $2"
 }
 
-# The last job, kept in WD_INFO: verb, phase, started, finished, exit, message, previous, host_script.
+# The last job, kept in WD_INFO: verb, phase, started, finished, exit, message, previous, host_script, target (the release an
+# update went for).
 wd_info_read() {
-    WI_verb='' WI_phase='' WI_started='' WI_finished='' WI_exit='' WI_message='' WI_previous='' WI_host_script='' WI_host_sum=''
+    WI_verb='' WI_phase='' WI_started='' WI_finished='' WI_exit='' WI_message='' WI_previous='' WI_host_script='' WI_host_sum='' WI_target=''
     [ -f "$WD_INFO" ] || return 0
     while IFS= read -r _wd_l || [ -n "$_wd_l" ]; do
         case ${_wd_l%%=*} in
-            verb|phase|started|finished|exit|message|previous|host_script|host_sum) eval "WI_${_wd_l%%=*}=\${_wd_l#*=}" ;;
+            verb|phase|started|finished|exit|message|previous|host_script|host_sum|target) eval "WI_${_wd_l%%=*}=\${_wd_l#*=}" ;;
         esac
     done < "$WD_INFO"
 }
@@ -2830,7 +2832,7 @@ wd_info_read() {
 wd_info_write() {
     _wd_t=$WD_INFO.tmp.$$
     rm -f "$_wd_t"
-    for _wd_k in verb phase started finished exit message previous host_script host_sum; do
+    for _wd_k in verb phase started finished exit message previous host_script host_sum target; do
         eval "_wd_v=\$WI_$_wd_k"
         # shellcheck disable=SC2154  # _wd_v is assigned by the eval above
         printf '%s=%s\n' "$_wd_k" "$(printf '%s' "$_wd_v" | tr '\n' ' ')"
@@ -2876,7 +2878,7 @@ TEOF
             ''|*[!0-9]*) ;;
             *) _wd_exit=$WI_exit ;;
         esac
-        _wd_job="{\"verb\":$(json_str "$WI_verb"),\"phase\":$(json_str "$WI_phase"),\"started\":$(json_or_null "$WI_started"),\"finished\":$(json_or_null "$WI_finished"),\"exit\":$_wd_exit,\"message\":$(json_str "$WI_message"),\"log_tail\":[$_wd_tail]}"
+        _wd_job="{\"verb\":$(json_str "$WI_verb"),\"phase\":$(json_str "$WI_phase"),\"started\":$(json_or_null "$WI_started"),\"finished\":$(json_or_null "$WI_finished"),\"exit\":$_wd_exit,\"message\":$(json_str "$WI_message"),\"target\":$(json_or_null "$WI_target"),\"log_tail\":[$_wd_tail]}"
     fi
     _wd_t=$WARDEN_DIR/.status.json.$$
     rm -f "$_wd_t"
@@ -2972,8 +2974,12 @@ wd_run() {
 # The previous IMAGE of the config file (WD_PREV_SET 0 when the key is not in it), recorded before a switch.
 wd_prev_image() {
     if cfg_get IMAGE; then WD_PREV_SET=1; WD_PREV=$CFG_VAL; else WD_PREV_SET=0; WD_PREV=; fi
+    WD_WAS_PREVIOUS=$WI_previous
     WI_previous=$C_IMAGE
 }
+
+# A job that switched nothing (already there, or it failed before the switch) keeps the previous image the last switch recorded.
+wd_keep_previous() { WI_previous=$WD_WAS_PREVIOUS; }
 
 wd_restore_image() {
     if [ "$WD_PREV_SET" = 1 ]; then
@@ -3168,6 +3174,95 @@ wd_load() {
     return 0
 }
 
+# update: `swarmbox update --latest` (the newest release of the official registry: pull, the version checked against the image,
+# this script and its support files refreshed, IMAGE written as <repo>:<version>), then the switch with its rollback. The box
+# chooses nothing: not the repository, not the tag. When the newest release is the image the box already runs, IMAGE goes back
+# to what it was and nothing is reset. Sets wd_out and wd_sw for cmd_warden_serve.
+wd_update() {
+    wd_prev_image
+    WD_OLD_ID=
+    wd_host_save
+    wd_say load "downloading the newest release (the box keeps running)"
+    if ! wd_run "$WD_SELF" update --latest; then
+        WI_message=$(grep . "$WD_LOG" | tail -n 1)
+        WI_message="cannot update: ${WI_message:-swarmbox update failed}"
+        case $WI_message in
+            *"othing was changed"*) ;;
+            *) WI_message="$WI_message; nothing was changed" ;;
+        esac
+        wd_restore_image || true
+        wd_host_restore
+        wd_keep_previous
+        wd_out=failed
+        return 0
+    fi
+    cfg_get IMAGE || CFG_VAL=
+    wd_new=$CFG_VAL
+    wd_new_id=$(podman image inspect --format '{{.Id}}' "$wd_new" 2> /dev/null) || wd_new_id=
+    if [ -z "$wd_new" ] || { [ -n "$wd_new_id" ] && [ "${wd_new_id#sha256:}" = "${BX_IMGID#sha256:}" ]; }; then
+        wd_restore_image || true
+        wd_host_drop
+        wd_keep_previous
+        WI_message="the box already runs the newest release${wd_new:+ (${wd_new##*:})}"
+        return 0
+    fi
+    WI_target=${wd_new##*:}
+    wd_say load "switching to $WI_target"
+    wd_switch "$wd_new" || wd_sw=$?
+    # a box back on the previous image gets the host files that went with it: the script and the support folder of before
+    if [ "$wd_sw" = 0 ]; then wd_host_drop; else wd_host_restore; fi
+}
+
+# The host files an update replaces (this script and the support folder), kept aside until the box runs on the new release; a
+# rollback puts them back, so the host is as it was and nothing tells the person to fix it by hand. Host only, never in the box.
+wd_host_save() {
+    WD_HOSTPREV=$STATE_DIR/warden-$BOX.hostprev
+    rm -rf "$WD_HOSTPREV"
+    data_host_dir
+    if ! { mkdir -m 700 "$WD_HOSTPREV" && cp -p "$WD_SELF" "$WD_HOSTPREV/swarmbox-host"; } 2> /dev/null; then
+        rm -rf "$WD_HOSTPREV"
+        WD_HOSTPREV=
+        return 0
+    fi
+    [ ! -d "$DATA_HOST" ] || cp -Rp "$DATA_HOST" "$WD_HOSTPREV/support" 2> /dev/null || rm -rf "$WD_HOSTPREV/support"
+}
+
+wd_host_drop() {
+    [ -z "${WD_HOSTPREV:-}" ] || rm -rf "$WD_HOSTPREV"
+    WD_HOSTPREV=
+}
+
+# Each file goes back by a rename, as `swarmbox update` put the new one there: a running copy of the script keeps reading its own.
+wd_host_restore() {
+    [ -n "${WD_HOSTPREV:-}" ] && [ -d "$WD_HOSTPREV" ] || return 0
+    data_host_dir
+    if [ -d "$WD_HOSTPREV/support" ]; then
+        _wd_s=$(mktemp -d "$DATA_HOST.prev.XXXXXX" 2> /dev/null) || _wd_s=
+        if [ -n "$_wd_s" ] && cp -Rp "$WD_HOSTPREV/support/." "$_wd_s/" 2> /dev/null; then
+            rm -rf "$DATA_HOST.old"
+            if { [ ! -e "$DATA_HOST" ] || mv "$DATA_HOST" "$DATA_HOST.old"; } && mv "$_wd_s" "$DATA_HOST"; then
+                rm -rf "$DATA_HOST.old"
+            else
+                [ -e "$DATA_HOST" ] || mv "$DATA_HOST.old" "$DATA_HOST" 2> /dev/null
+                rm -rf "$_wd_s"
+                printf '%s\n' "cannot put the previous support files back in $DATA_HOST" >> "$WD_LOG"
+            fi
+        else
+            [ -z "$_wd_s" ] || rm -rf "$_wd_s"
+        fi
+    fi
+    if ! cmp -s "$WD_HOSTPREV/swarmbox-host" "$WD_SELF"; then
+        _wd_n=${WD_SELF%/*}/.${WD_SELF##*/}.prev.$$
+        if cp -p "$WD_HOSTPREV/swarmbox-host" "$_wd_n" 2> /dev/null && mv -f "$_wd_n" "$WD_SELF"; then
+            printf '%s\n' "the host script is the previous one again" >> "$WD_LOG"
+        else
+            rm -f "$_wd_n"
+            printf '%s\n' "cannot put the previous host script back; run swarmbox update --local on the host" >> "$WD_LOG"
+        fi
+    fi
+    wd_host_drop
+}
+
 # After a good switch, the image the box-built tag pointed to before keeps one name, localhost/swarmbox:box-<box>-previous. The
 # host script removes no image (tests/fast/test_host_up.py, StaticTest): the one that held that name before stays untagged, for
 # the user to remove (it shows in `podman images --filter dangling=true`).
@@ -3195,8 +3290,8 @@ cmd_warden_serve() {
     wd_verb=$(timeout "${SWARMBOX_TEST_WARDEN_READ_SECONDS:-5}" sh -c 'IFS= read -r l || [ -n "$l" ] || exit 1; printf "%s" "$l"' 2> /dev/null) || wd_verb=
     if [ "${#wd_verb}" -gt 16 ]; then wd_verb=; fi
     case $wd_verb in
-        status|restart|reset|release|load) ;;
-        *) wd_refuse unknown-verb "the request is not one of: status restart reset release load"; return 0 ;;
+        status|restart|reset|release|update|load) ;;
+        *) wd_refuse unknown-verb "the request is not one of: status restart reset release update load"; return 0 ;;
     esac
     need_podman
     need_sha256
@@ -3241,7 +3336,7 @@ cmd_warden_serve() {
     rm -f "$WD_LOG"
     : > "$WD_LOG"
     wd_info_read
-    WI_verb=$wd_verb WI_phase=accepted WI_started=$(wd_now) WI_finished='' WI_exit='' WI_message=''
+    WI_verb=$wd_verb WI_phase=accepted WI_started=$(wd_now) WI_finished='' WI_exit='' WI_message='' WI_target=''
     [ "$wd_verb" = load ] || { WI_host_script=; WI_host_sum=; }
     wd_info_write
     wd_status_write
@@ -3259,13 +3354,16 @@ cmd_warden_serve() {
             WD_OLD_ID=
             if [ "$C_IMAGE" = "$wd_target" ]; then
                 WI_message="the box already runs the release $wd_target"
+                wd_keep_previous
             elif ! podman image exists "$wd_target" > /dev/null 2>&1 && ! { wd_say load "pulling $wd_target"; wd_run podman pull -q "$wd_target"; }; then
                 WI_message="cannot pull $wd_target; nothing was changed"
+                wd_keep_previous
                 wd_out=failed
             else
                 wd_switch "" || wd_sw=$?
             fi
             ;;
+        update) wd_update ;;
         load)
             wd_prev_image
             if wd_load; then
@@ -3684,6 +3782,7 @@ cmd_update_local() {
 cmd_update() {
     up_to=
     up_to_set=0
+    up_latest=0
     if [ "${1-}" = --local ]; then
         [ $# -eq 1 ] || usage
         cmd_update_local
@@ -3692,9 +3791,12 @@ cmd_update() {
     while [ $# -gt 0 ]; do
         case $1 in
             --to|--to=*)
-                [ "$up_to_set" = 0 ] || usage
+                [ "$up_to_set$up_latest" = 00 ] || usage
                 opt_arg --to "$@"
                 up_to=$OPT_V; up_to_set=1; shift "$OPT_N" ;;
+            --latest)
+                [ "$up_to_set$up_latest" = 00 ] || usage
+                up_latest=1; shift ;;
             *) usage ;;
         esac
     done
@@ -3713,11 +3815,15 @@ cmd_update() {
         0:[0-9]*.[0-9]*.[0-9]*) up_from=$IR_TAG ;;
         *) up_from=$up_cur ;;
     esac
-    if [ "$up_to_set" = 1 ]; then
+    if [ "$up_latest" = 1 ]; then
+        # the newest release of the official repository, whatever IMAGE names now (a digest, a box-built tag, another series)
+        up_repo=$REGISTRY_REPO
+        up_tag=latest
+    elif [ "$up_to_set" = 1 ]; then
         up_tag=$up_to
     else
-        [ "$IR_DIGEST" = 0 ] || die 2 "IMAGE ($up_cur) is pinned by a digest, so there is no series to follow. Use \`swarmbox update --to TAG\`."
-        series_of "$IR_TAG" || die 2 "IMAGE ($up_cur) has no X.Y version tag, so there is no series to follow. Use \`swarmbox update --to TAG\`."
+        [ "$IR_DIGEST" = 0 ] || die 2 "IMAGE ($up_cur) is pinned by a digest, so there is no series to follow. Use \`swarmbox update --latest\` or \`swarmbox update --to TAG\`."
+        series_of "$IR_TAG" || die 2 "IMAGE ($up_cur) has no X.Y version tag, so there is no series to follow. Use \`swarmbox update --latest\` or \`swarmbox update --to TAG\`."
         up_tag=$SERIES
     fi
     up_ref=$up_repo:$up_tag
@@ -3751,7 +3857,7 @@ cmd_update() {
     fi
     if [ "$up_from" != "$up_ver" ]; then
         printf 'updated %s → %s; run `swarmbox reset` to use it (running sessions end)\n' "$up_from" "$up_ver"
-    elif [ "$up_to_set" = 1 ]; then
+    elif [ "$up_to_set" = 1 ] || [ "$up_latest" = 1 ]; then
         printf 'already on %s: nothing to do\n' "$up_ver"
     else
         printf 'already on %s, the newest of %s: nothing to do\n' "$up_ver" "$up_tag"
@@ -4501,7 +4607,7 @@ cmd_setup() {
     # the warden is on by default where it can run, without the dev option (docs/warden-design.md); one line either way
     if [ "${SWARMBOX_NO_WARDEN:-0}" != 1 ]; then
         if ( cmd_warden_on ) > /dev/null; then
-            warn "the box can restart, reset and go back to the release from inside (swarmbox warden off turns it off)."
+            warn "the box can restart, reset, update and go back to the release from inside (swarmbox warden off turns it off)."
         else
             warn "the box restarts from the host only (swarmbox restart); swarmbox warden status says why."
         fi
@@ -4669,7 +4775,7 @@ sub_help() {
         warden) sh_u='warden on [--dev|--no-dev] | off | status' ;;
         doctor) sh_u='doctor [--no-color]' ;;
         power) sh_u='power state|prepare|abort|resumed [--json] [--mode M] [--min-sleep D] | hold DURATION [REASON] | holds | waits | release ID|--all | log' ;;
-        update) sh_u='update [--to TAG] | update --local' ;;
+        update) sh_u='update [--to TAG | --latest] | update --local' ;;
         remote) sh_u='remote setup|status|off|token [options]   (swarmbox remote setup --help lists the options)' ;;
         setup) sh_u='setup --image REF [--default AGENT] [--with LIST] [--no-start]'; sh_d='what the installers run after they write this command (not for people)' ;;
         *) sh_u=$1 ;;
