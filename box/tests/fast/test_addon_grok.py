@@ -19,6 +19,7 @@ from helpers import ROOT  # noqa: E402
 ADDON = os.path.join(ROOT, "container", "addons", "grok")
 MCP_SH = os.path.join(ADDON, "agent", "mcp.sh")
 INSTALL = os.path.join(ADDON, "install.sh")
+NEWEST = os.path.join(ADDON, "newest.sh")
 
 
 class GrokMcp(unittest.TestCase):
@@ -196,7 +197,7 @@ class GrokInstall(unittest.TestCase):
 
 class GrokStatic(unittest.TestCase):
     def test_scripts_are_executable_and_parse(self):
-        for path in (INSTALL, MCP_SH):
+        for path in (INSTALL, MCP_SH, NEWEST):
             with self.subTest(path=path):
                 self.assertTrue(os.access(path, os.X_OK))
                 r = subprocess.run(["bash", "-n", path], capture_output=True, text=True, timeout=30)
@@ -204,7 +205,7 @@ class GrokStatic(unittest.TestCase):
 
     @unittest.skipUnless(shutil.which("shellcheck"), "needs shellcheck")
     def test_shellcheck(self):
-        r = subprocess.run(["shellcheck", "-S", "warning", INSTALL, MCP_SH], capture_output=True, text=True, timeout=60)
+        r = subprocess.run(["shellcheck", "-S", "warning", INSTALL, MCP_SH, NEWEST], capture_output=True, text=True, timeout=60)
         self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
 
 

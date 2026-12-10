@@ -40,6 +40,7 @@ addons/<name>/
   install.sh     how to put it in the workspace
   prepare.sh     optional: runs at every start of the box
   shell.sh       optional: sourced by every interactive shell (bash and zsh)
+  newest.sh      optional, VERSION=latest and managed only: says whether its vendor has a newer release (refresh, below)
   agent/         optional: the addon is a coding agent (agent.conf, and its driver files: below)
   ...            whatever else the addon ships
 ```
@@ -69,8 +70,16 @@ Rules: `VERSION` is `latest` (the newest release when the addon is installed) or
 | Policy | Manifest | A new version comes | Shipped |
 |---|---|---|---|
 | `self` | `UPDATE=self`, `VERSION=latest` | from the program's own updater, whenever its vendor releases | `claude`, `antigravity` |
-| `latest` | managed, `VERSION=latest` | when you ask: `swarmbox addon install NAME --force` (Update in Settings) gets the newest release | `codex`, `opencode`, `grok` |
+| `latest` | managed, `VERSION=latest` | from the box: at start and once a day `refresh` installs the newest release when its `newest.sh` sees one (`addons.auto_update`); `swarmbox addon install NAME --force` (Update in Settings) does it now | `codex`, `opencode`, `grok` |
 | `image` | managed, pinned `VERSION` | with the image: after `swarmbox update`, the box start brings it by itself | `voice`, `sysop`, `local-models` |
+
+**A `latest` addon** is installed where SwarmBox puts it (its prefix in the workspace), so its program's own updater cannot work there
+(Codex's ran `npm install -g` into `/usr/local`, root's: EACCES) and is turned off (Codex: `check_for_update_on_startup=false` in its
+`MCP_ARGS`). The box brings the new release instead: `swarmbox-addon refresh` runs each one's `newest.sh` with `ADDON_PREFIX` (the install
+in use), which prints `INSTALLED NEWEST`; when the two differ it installs again with `--force`. serve runs it in the background after
+step 12 and then once a day by the wall clock (`addons.auto_update=0`: never); a failure is a health line until a later refresh works, and
+a box that cannot reach the registry skips it quietly. A forced install over a complete one is built in `.<version>.new.<pid>` beside it
+and swapped in with two renames, so a running session keeps its files and a failed install leaves the old one in use.
 
 A pinned addon is part of the box, installed on demand: its version and checksums are in the image, so there is nothing newer to fetch on
 its own, and "update" means "follow the image". `swarmbox-addon sync` does it: for every installed pinned addon whose `current` is another
@@ -299,9 +308,9 @@ anything else that can write a line of text (the panel of the sysop, `swarmbox-s
 |---|---|---|---|
 | `claude` | `latest`, `UPDATE=self` | `install.sh`, `agent/` (`agent.conf`, `icon.svg`, `settings.json`, `mcp.sh`, `screen.py`) | nothing |
 | `antigravity` | `latest`, `UPDATE=self` | `install.sh`, `statusline.sh`, `agent/` (`agent.conf`, `icon.svg`, `settings.json`, `mcp.sh`) | nothing |
-| `opencode` | `latest`, managed | `install.sh`, `shell.sh`, `prepare.sh`, `agent/` (`agent.conf`, `icon.svg`, `history.py`) | nothing |
-| `codex` | `latest`, managed | `install.sh`, `agent/` (`agent.conf`, `icon.svg`, `mcp.sh`, `usage.py`) | nothing |
-| `grok` | `latest`, managed | `install.sh`, `agent/` (`agent.conf`, `icon.svg`, `mcp.sh`, `usage.py`) | nothing |
+| `codex` | `latest`, managed | `install.sh`, `newest.sh`, `agent/` (`agent.conf`, `icon.svg`, `mcp.sh`, `usage.py`) | nothing |
+| `opencode` | `latest`, managed | `install.sh`, `newest.sh`, `shell.sh`, `prepare.sh`, `agent/` (`agent.conf`, `icon.svg`, `history.py`) | nothing |
+| `grok` | `latest`, managed | `install.sh`, `newest.sh`, `agent/` (`agent.conf`, `icon.svg`, `mcp.sh`, `usage.py`) | nothing |
 | `voice` | pinned (whisper.cpp release) | `install.sh`, `prepare.sh`, the library | publishes on `voice.topic` |
 | `sysop` | pinned | `install.sh`, `prepare.sh`, the library, the panel | subscribes on `sysop.topic`; uses the `tabs` capability |
 

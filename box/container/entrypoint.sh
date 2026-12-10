@@ -653,7 +653,7 @@ GPUEOF
     # brings every installed pinned addon to the version this image names (after `swarmbox update`: its data kept, the old version
     # deleted, then its service started; step 7 left it alone until then), then installs the addons of WITH together (those in the
     # host's addon cache at once, those it downloads in at most addons.downloads slots), and marks the record done
-    log "step 12: updating the pinned addons to this image${with[*]:+, then installing ${with[*]}}, in the background ($addons_rec)"
+    log "step 12: updating the pinned addons to this image${with[*]:+, then installing ${with[*]}}, then the ones that follow the newest release, in the background ($addons_rec)"
     (
         command -v swarmbox-addon > /dev/null 2>&1 || exit 0
         local out
@@ -669,6 +669,31 @@ GPUEOF
             esac
         done <<< "$out"
         log "step 12: done (swarmbox addon status)"
+        # the addons that follow the newest release (VERSION=latest, with a newest.sh) are brought to it now and then once a day (addons.auto_update=0:
+        # never): `swarmbox-addon refresh` asks each one's newest.sh, installs a newer release beside the one in use and swaps it in
+        [ "${SWARMBOX_ADDONS_AUTO_UPDATE:-1}" != 0 ] || exit 0
+        local next what name from to
+        trap 'kill "$!" 2>/dev/null; exit 0' TERM
+        while :; do
+            next=$(( $(date +%s) + ${SWARMBOX_TEST_REFRESH_EVERY:-86400} ))
+            out=$(swarmbox-addon refresh 2>> "$SERVE_LOG")
+            while read -r what name from to; do
+                [ -n "$name" ] || continue
+                # one health line per addon, gone again after an update that works
+                health_remove "updating $name to its newest release failed (it keeps the version it has); see serve.log"
+                case "$what" in
+                    updated) log "addons: $name updated from $from to $to, its newest release" ;;
+                    failed)
+                        health_add "updating $name to its newest release failed (it keeps the version it has); see serve.log"
+                        log "WARNING: updating $name to its newest release failed" ;;
+                esac
+            done <<< "$out"
+            # by the wall clock, an hour at a time: a box suspended for a night refreshes soon after it wakes
+            while [ "$(date +%s)" -lt "$next" ]; do
+                sleep "${SWARMBOX_TEST_REFRESH_TICK:-3600}" &
+                wait $!
+            done
+        done
     ) &
     INST=$!
 

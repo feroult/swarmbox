@@ -140,6 +140,8 @@ export function listAddonsSnapshot(env = process.env) {
         isAgent: fs.existsSync(path.join(addonDir, 'agent', 'agent.conf')),
         // a prepare.sh runs at its install (and at every box start): it (re)starts what the addon serves
         hasPrepare: fs.existsSync(path.join(addonDir, 'prepare.sh')),
+        // a newest.sh says whether its vendor has a newer release: serve brings a `latest` addon to it (swarmbox-addon refresh)
+        hasNewest: fs.existsSync(path.join(addonDir, 'newest.sh')),
       });
     }
   }
@@ -173,6 +175,10 @@ export function listAddonsSnapshot(env = process.env) {
       // who brings a new version: `self` (the program, its own updater), `latest` (Update installs the newest release again) or `image`
       // (pinned: the version follows the image, and the box start updates it by itself, swarmbox-addon sync)
       updatePolicy: item.update === 'self' ? 'self' : (item.manifestVersion || 'latest') === 'latest' ? 'latest' : 'image',
+      // a new version comes without a click: its own updater, or for a `latest` addon with a newest.sh the box (at start and once a
+      // day, unless addons.auto_update is 0)
+      autoUpdate: item.update === 'self'
+        || (item.hasNewest && (item.manifestVersion || 'latest') === 'latest' && env.SWARMBOX_ADDONS_AUTO_UPDATE !== '0'),
       location,
       // Update installs a managed addon again: a floating one (`latest`) gets the newest release, a pinned one the version the image
       // names, offered only when that differs from the installed one (a newer image whose update has not run or failed). One that
