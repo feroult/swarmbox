@@ -1,5 +1,5 @@
 #!/usr/bin/python3 -S
-"""swarmbox-box: restart, reset or rebuild this box from inside it, through the host's warden (docs/warden-design.md). The
+"""swarmbox-box: restart, reset, update or rebuild this box from inside it, through the host's warden (docs/warden-design.md). The
 box cannot do these alone (its PID 1 ends with it); the warden on the host does them, and only when the
 user turned it on there (`swarmbox warden on`).
 
@@ -7,20 +7,27 @@ user turned it on there (`swarmbox warden on`).
   swarmbox-box restart                      stop and start this container (same image, same settings)
   swarmbox-box reset                        recreate the box with the host's settings (applies pending changes)
   swarmbox-box release                      go back to the published image of this version's series, then reset
+  swarmbox-box check [--json] [--force|--cached]
+                                            is a newer release out? Asks the official registry (anonymously, at most once every
+                                            6 h; --force: now, --cached: never) and reads what changed from its changelog
+  swarmbox-box update                       update to the newest release of the official registry, then reset (the host
+                                            pulls it and refreshes its swarmbox command; the box comes back on the old one if the
+                                            new one does not come up)
   swarmbox-box rebuild [--from PATH] [--no-cache]
                                             build the image from a SwarmBox checkout in the box (PATH, default: the checkout this
                                             image was built from, else the one around the current folder, else ~/swarmbox),
                                             hand it to the host, and switch the box to it; a dev
                                             option, on only after `swarmbox warden on --dev` on the host
 
-The running sessions end on restart, reset, release and rebuild, and the pinned tabs come back. A rebuild builds while the box keeps
+The running sessions end on restart, reset, release, update and rebuild, and the pinned tabs come back. A rebuild builds while the box keeps
 running; only the switch takes it down. When the box does not come up on the new image, the warden puts it back on the old one.
 
-Exit codes: 0 ok (for restart, reset, release and rebuild, also when the connection drops after the warden accepted: the box is going
+Exit codes: 0 ok (for restart, reset, release, update and rebuild, also when the connection drops after the warden accepted: the box is going
 down); 1 the job failed or was rolled back, or the build failed; 2 usage; 3 no warden, or no dev option for a rebuild (the host command to run is printed); 4 the warden
 is busy with another job, or a job ran less than a minute ago.
 
-Progress goes to stderr, one line each (the Web Studio shows the last one); `status --json` prints JSON on stdout.
+Progress goes to stderr, one line each (the Web Studio shows the last one); `status --json` and `check --json` print JSON on
+stdout. `check` exits 1 when the registry could not be read (the JSON then says why, and keeps what the last good check found).
 
 The channel: <host dir>/warden.sock, a unix socket the host's systemd holds, in a folder of the host mounted read-only
 (/run/swarmbox-host). One line with the verb; for the rebuild (`load`) the image as an OCI archive follows, sent only after the warden's
@@ -28,18 +35,26 @@ first answer (`accepted`, or a refusal). The answer is JSON lines.
 The host's state is <host dir>/status.json. The box is known to the host by the socket, never by what it sends.
 
 Environment.  SWARMBOX_HOST_DIR (the host's folder, default /run/swarmbox-host), SWARMBOX_ORIGIN_FILE (default
-/usr/local/share/swarmbox/ORIGIN).
+/usr/local/share/swarmbox/ORIGIN), XDG_STATE_HOME (where the last check is kept: $XDG_STATE_HOME/swarmbox/update-check.json).
 """
-# One file, standard library only. Test seams, left out of --help: SWARMBOX_BOX_PODMAN (the podman program, default podman) and
-# SWARMBOX_BOX_GIT (git).
+# One file, standard library only. Test seams, left out of --help: SWARMBOX_BOX_PODMAN (the podman program, default podman),
+# SWARMBOX_BOX_GIT (git), SWARMBOX_BOX_HELPER_DIR (the folder of VERSION and DEFAULTS, default /usr/local/share/swarmbox/host),
+# SWARMBOX_BOX_REGISTRY (the registry's base URL, default https://<host of the repository>), SWARMBOX_BOX_NOTES (the base URL of
+# the changelog, default https://raw.githubusercontent.com) and SWARMBOX_BOX_NOW (the time, in seconds since the epoch).
+import datetime
 import json
 import os
+import re
 import shutil
 import socket
 import subprocess
 import sys
 import tempfile
 import threading
+import time
+import urllib.error
+import urllib.parse
+import urllib.request
 
 USAGE_EXIT = 2
 NO_WARDEN = 3
@@ -54,10 +69,11 @@ BUILD_TAG = "localhost/swarmbox-box-build:latest"
 APT_LINE = "RUN mkdir -p /etc/apt/apt.conf.d && echo 'APT::Sandbox::User \"root\";' > /etc/apt/apt.conf.d/99swarmbox-dev-sandbox"
 CHUNK = 1 << 16
 FIRST_WAIT = 60
-VERBS = ("restart", "reset", "release")
+VERBS = ("restart", "reset", "release", "update")
 HOST_HINT = {
     "restart": "swarmbox restart",
     "reset": "swarmbox reset",
+    "update": "swarmbox update --latest && swarmbox reset",
 }
 TERMINAL = ("done", "failed", "rolled-back")
 
@@ -250,6 +266,10 @@ def outcome(verb, reply):
         return FAILED
     last = phases[-1]
     if last == "done":
+        if verb in ("release", "update", "load") and "switch" not in phases:
+            # the warden ended without recreating the box (already on that image): this line tells the Web Studio, which
+            # otherwise waits for the box to come back (routes-box.mjs reads it)
+            say("unchanged: %s" % (reply.lines[-1].get("message") or "nothing to do"))
         return 0
     if last in ("failed", "rolled-back"):
         return FAILED
@@ -312,6 +332,8 @@ def gather(cached):
         "status": read_status(),
         "origin": origin,
         "checkout": checkout,
+        "version": box_version(),
+        "update": read_check(),
     }
 
 
@@ -332,6 +354,8 @@ def cmd_status(a):
         if g["reachable"] is False and w.startswith("on"):
             w += " (not answering)"
         print("warden:   %s%s" % (w, " (%s)" % st["reason"] if st.get("reason") else ""))
+        up = g["update"] or {}
+        print("version:  %s%s" % (g["version"] or "unknown", " (%s is out: swarmbox-box update)" % up["latest"] if up.get("newer") else ""))
         if img.get("current"):
             print("image:    %s (%s)" % (img["current"], img.get("origin") or "?"))
         if img.get("previous"):
@@ -354,6 +378,328 @@ def cmd_status(a):
     if g["reachable"] is False:
         return NO_WARDEN
     return 0
+
+
+# ------------------------------------------------------------------------------------------------ check (a newer release?)
+
+CHECK_EVERY = 6 * 3600       # a good check is reused this long
+RETRY_AFTER = 3600           # a failed one is tried again after this
+NET_TIMEOUT = 10
+MAX_PAGES = 20               # of the registry's tag list (the Link header), 1000 tags each
+MAX_NOTES = 12               # versions of the changelog kept (the newest first)
+MAX_ITEMS = 40               # items kept of each version
+SEMVER = re.compile(r"^(\d+)\.(\d+)\.(\d+)(?:-([0-9A-Za-z.-]+))?$")
+STABLE = re.compile(r"^\d+\.\d+\.\d+$")
+HEADING = re.compile(r"^## \[?(\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?)\]?(?:\s+-\s+(\d{4}-\d{2}-\d{2}))?")
+KINDS = {"added": "added", "changed": "changed", "fixed": "fixed", "removed": "removed", "security": "security"}
+
+
+def helper_dir():
+    return os.environ.get("SWARMBOX_BOX_HELPER_DIR") or "/usr/local/share/swarmbox/host"
+
+
+def now():
+    try:
+        return float(os.environ["SWARMBOX_BOX_NOW"])
+    except (KeyError, ValueError):
+        return time.time()
+
+
+def iso(t):
+    return datetime.datetime.fromtimestamp(t, datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+
+
+def from_iso(text):
+    try:
+        return datetime.datetime.strptime(text, "%Y-%m-%dT%H:%M:%SZ").replace(tzinfo=datetime.timezone.utc).timestamp()
+    except (TypeError, ValueError):
+        return None
+
+
+def box_version():
+    """The version of the image the box runs (its helper's VERSION), or None."""
+    try:
+        with open(os.path.join(helper_dir(), "VERSION"), encoding="utf-8") as f:
+            v = f.read().strip()
+    except OSError:
+        return None
+    return v or None
+
+
+def official_repo():
+    """The official repository of the release images (SWARMBOX_DEFAULT_IMAGE_REPO of DEFAULTS), or None."""
+    try:
+        with open(os.path.join(helper_dir(), "DEFAULTS"), encoding="utf-8") as f:
+            for line in f:
+                k, sep, v = line.strip().partition("=")
+                if sep and k == "SWARMBOX_DEFAULT_IMAGE_REPO":
+                    v = v.strip().strip("'\"")
+                    return v if re.match(r"^[a-z0-9.-]+(:\d+)?/[a-z0-9._/-]+$", v) else None
+    except OSError:
+        pass
+    return None
+
+
+def ver_key(v):
+    """A sort key of a version X.Y.Z[-pre]: a final release is newer than its prereleases (2.0.0 over 2.0.0-rc.1); None when v
+    is no such version."""
+    m = SEMVER.match(v or "")
+    if not m:
+        return None
+    pre = m.group(4)
+    if pre is None:
+        tail = (1,)
+    else:
+        tail = (0,) + tuple((0, int(p), "") if p.isdigit() else (1, 0, p) for p in pre.split("."))
+    return (int(m.group(1)), int(m.group(2)), int(m.group(3))) + tail
+
+
+def newer(a, b):
+    """Whether version a is newer than version b (False when either is no version)."""
+    ka, kb = ver_key(a), ver_key(b)
+    return bool(ka and kb and ka > kb)
+
+
+def cache_path():
+    base = os.environ.get("XDG_STATE_HOME") or ""
+    if not base.startswith("/"):
+        base = os.path.join(os.path.expanduser("~"), ".local", "state")
+    return os.path.join(base, "swarmbox", "update-check.json")
+
+
+def read_cache():
+    try:
+        with open(cache_path(), encoding="utf-8") as f:
+            data = json.load(f)
+        return data if isinstance(data, dict) and data.get("schema") == 1 else None
+    except (OSError, ValueError):
+        return None
+
+
+def write_cache(data):
+    p = cache_path()
+    try:
+        os.makedirs(os.path.dirname(p), mode=0o700, exist_ok=True)
+        fd, tmp = tempfile.mkstemp(prefix=".update-check.", dir=os.path.dirname(p))
+        with os.fdopen(fd, "w", encoding="utf-8") as f:
+            json.dump(data, f)
+        os.replace(tmp, p)
+    except OSError:
+        pass
+
+
+def view(cache):
+    """What `check` and `status` report: the last check, measured against the version the box runs now (after an update the
+    newest release is no longer news, and the changelog keeps only the versions after this one)."""
+    current = box_version()
+    c = cache or {}
+    latest = c.get("latest")
+    notes = [n for n in (c.get("notes") or []) if isinstance(n, dict) and newer(n.get("version"), current)]
+    return {
+        "current": current,
+        "latest": latest,
+        "newer": newer(latest, current),
+        "checked": c.get("checked"),
+        "error": c.get("error"),
+        "repo": c.get("repo") or official_repo(),
+        "releases_url": c.get("releases_url"),
+        "notes_url": c.get("notes_url") if newer(latest, current) else None,
+        "notes": notes,
+        "failed": failed_release(),
+    }
+
+
+def failed_release():
+    """The release the warden's last update went for when the box did not come up on it (it runs the previous one again), else
+    None: the page offers that release as one that failed here, not as news."""
+    job = (read_status() or {}).get("job") or {}
+    if job.get("verb") == "update" and job.get("phase") == "rolled-back" and isinstance(job.get("target"), str):
+        return job["target"] or None
+    return None
+
+
+def read_check():
+    """The last check as `status` shows it (never the network), or None when none was made."""
+    c = read_cache()
+    return view(c) if c else None
+
+
+class Http:
+    """GETs with the registry's anonymous token (the Docker registry's auth: a 401 names where to get one)."""
+
+    def __init__(self):
+        self.token = None
+
+    def get(self, url, accept="application/json"):
+        """(body bytes, headers) of url; raises OSError (urllib's errors are OSErrors) or ValueError."""
+        for attempt in (1, 2):
+            req = urllib.request.Request(url, headers={"Accept": accept, "User-Agent": "swarmbox-box"})
+            if self.token:
+                req.add_header("Authorization", "Bearer " + self.token)
+            try:
+                with urllib.request.urlopen(req, timeout=NET_TIMEOUT) as r:
+                    return r.read(4 << 20), r.headers
+            except urllib.error.HTTPError as e:
+                if e.code == 401 and attempt == 1 and not self.token:
+                    self.token = self.fetch_token(e.headers.get("WWW-Authenticate") or "")
+                    continue
+                raise
+        raise OSError("the registry refused the anonymous token")
+
+    def fetch_token(self, challenge):
+        m = re.match(r"\s*Bearer\s+(.*)$", challenge, re.I)
+        if not m:
+            raise OSError("the registry asks for a login")
+        params = dict(re.findall(r'(\w+)="([^"]*)"', m.group(1)))
+        realm = params.pop("realm", "")
+        if not realm.startswith(("https://", "http://")):
+            raise OSError("the registry names no place for a token")
+        url = realm + ("&" if "?" in realm else "?") + urllib.parse.urlencode(params)
+        with urllib.request.urlopen(urllib.request.Request(url, headers={"User-Agent": "swarmbox-box"}), timeout=NET_TIMEOUT) as r:
+            data = json.loads(r.read(1 << 20).decode("utf-8"))
+        tok = data.get("token") or data.get("access_token") if isinstance(data, dict) else None
+        if not tok:
+            raise OSError("the registry gave no token")
+        return tok
+
+
+def registry_tags(repo):
+    """Every tag of repo (host/path) in its registry."""
+    host, _, path = repo.partition("/")
+    base = (os.environ.get("SWARMBOX_BOX_REGISTRY") or "https://" + host).rstrip("/")
+    http = Http()
+    url = "%s/v2/%s/tags/list?n=1000" % (base, path)
+    tags = []
+    for _ in range(MAX_PAGES):
+        body, headers = http.get(url)
+        data = json.loads(body.decode("utf-8"))
+        tags += [t for t in (data.get("tags") or []) if isinstance(t, str)]
+        nxt = re.search(r"<([^>]+)>\s*;\s*rel=\"?next\"?", headers.get("Link") or "")
+        if not nxt:
+            break
+        url = urllib.parse.urljoin(base + "/", nxt.group(1))
+    return tags
+
+
+def github_of(repo):
+    """The GitHub repository (owner/name) of a ghcr.io repository, or None."""
+    host, _, path = repo.partition("/")
+    return path if host == "ghcr.io" and path.count("/") == 1 else None
+
+
+def parse_changelog(text):
+    """[{"version", "date", "items": [{"kind", "text"}]}] of a Keep a Changelog file, in its order (the newest first)."""
+    out, cur, item = [], None, None
+    for line in text.splitlines():
+        h = HEADING.match(line)
+        if h:
+            cur = {"version": h.group(1), "date": h.group(2), "items": []}
+            out.append(cur)
+            item = None
+            continue
+        if cur is None:
+            continue
+        if line.startswith("## "):
+            cur, item = None, None
+            continue
+        if line.startswith("- "):
+            text_ = line[2:].strip()
+            kind = "other"
+            word, sep, rest = text_.partition(":")
+            if sep and word.strip().lower() in KINDS:
+                kind, text_ = KINDS[word.strip().lower()], rest.strip()
+            item = {"kind": kind, "text": text_}
+            cur["items"].append(item)
+        elif item is not None and line.startswith("  ") and line.strip():
+            item["text"] += " " + line.strip()
+        elif not line.strip():
+            item = None
+    for n in out:
+        n["items"] = [{"kind": i["kind"], "text": i["text"] if len(i["text"]) <= 600 else i["text"][:599].rstrip() + "…"}
+                      for i in n["items"][:MAX_ITEMS]]
+    return out
+
+
+def fetch_notes(repo, latest):
+    """The changelog of the release `latest` (its CHANGELOG.md on GitHub), every version of it: [] when it cannot be read."""
+    gh = github_of(repo)
+    if not gh:
+        return []
+    base = (os.environ.get("SWARMBOX_BOX_NOTES") or "https://raw.githubusercontent.com").rstrip("/")
+    try:
+        body, _ = Http().get("%s/%s/v%s/box/CHANGELOG.md" % (base, gh, urllib.parse.quote(latest)), accept="text/plain")
+        return parse_changelog(body.decode("utf-8", "replace"))
+    except (OSError, ValueError):
+        return []
+
+
+def run_check():
+    """Asks the registry now; the cache keeps the result (a failure keeps what the last good check found, with the error)."""
+    old = read_cache() or {}
+    repo = official_repo()
+    t = now()
+    data = {"schema": 1, "repo": repo, "attempted": iso(t), "checked": old.get("checked"), "latest": old.get("latest"),
+            "releases_url": old.get("releases_url"), "notes_url": old.get("notes_url"), "notes": old.get("notes") or [],
+            "error": None}
+    try:
+        if not repo:
+            raise ValueError("the image names no official repository (DEFAULTS)")
+        stable = [x for x in registry_tags(repo) if STABLE.match(x)]
+        if not stable:
+            raise ValueError("the registry lists no release of %s" % repo)
+        latest = max(stable, key=ver_key)
+        gh = github_of(repo)
+        data.update(checked=iso(t), latest=latest,
+                    releases_url="https://github.com/%s/releases" % gh if gh else None,
+                    notes_url="https://github.com/%s/releases/tag/v%s" % (gh, latest) if gh else None)
+        if latest != old.get("latest") or not old.get("notes"):
+            notes = fetch_notes(repo, latest)
+            data["notes"] = notes[:MAX_NOTES] if notes else []
+    except (OSError, ValueError, UnicodeDecodeError) as e:
+        reason = getattr(e, "reason", None) or e
+        data["error"] = "cannot read %s: %s" % (repo or "the registry", reason)
+    write_cache(data)
+    return data
+
+
+def due(cache):
+    """Whether the last check is old enough to ask again (a failed one sooner)."""
+    if not cache:
+        return True
+    last = from_iso(cache.get("attempted") or "")
+    if last is None or cache.get("repo") != official_repo():
+        return True
+    age = now() - last
+    return age < 0 or age >= (RETRY_AFTER if cache.get("error") else CHECK_EVERY)
+
+
+def cmd_check(a):
+    known = ("--json", "--force", "--cached")
+    bad = [x for x in a if x not in known]
+    if bad:
+        return usage_error("check: unknown option '%s'" % bad[0])
+    if "--force" in a and "--cached" in a:
+        return usage_error("check: --force and --cached do not go together")
+    cache = read_cache()
+    if "--force" in a or ("--cached" not in a and due(cache)):
+        cache = run_check()
+    v = view(cache)
+    if "--json" in a:
+        print(json.dumps(v))
+    elif not cache:
+        print("no check yet: swarmbox-box check")
+    else:
+        if v["error"]:
+            say(v["error"])
+        if v["newer"]:
+            print("SwarmBox %s is out (this box runs %s): swarmbox-box update" % (v["latest"], v["current"] or "an unknown version"))
+            for n in v["notes"]:
+                print("\n%s%s" % (n["version"], " (%s)" % n["date"] if n.get("date") else ""))
+                for i in n["items"]:
+                    print("  - %s%s" % ("" if i["kind"] == "other" else i["kind"].capitalize() + ": ", i["text"]))
+        elif v["latest"]:
+            print("SwarmBox %s is the newest release%s" % (v["latest"], "" if v["current"] == v["latest"] else " (this box runs %s)" % (v["current"] or "an unknown version")))
+    return FAILED if cache and cache.get("error") and "--cached" not in a else 0
 
 
 # ------------------------------------------------------------------------------------------------ rebuild
@@ -541,11 +887,13 @@ def main(argv):
     if cmd in ("-h", "--help", "help"):
         print(__doc__)
         return 0
-    if a[:1] in (["-h"], ["--help"]) and cmd in ("status", "rebuild") + tuple(VERBS):
+    if a[:1] in (["-h"], ["--help"]) and cmd in ("status", "check", "rebuild") + tuple(VERBS):
         print(sub_help(cmd))
         return 0
     if cmd == "status":
         return cmd_status(a)
+    if cmd == "check":
+        return cmd_check(a)
     if cmd in VERBS:
         return run_verb(cmd) if not a else usage_error("%s: unexpected argument '%s'" % (cmd, a[0]))
     if cmd == "rebuild":

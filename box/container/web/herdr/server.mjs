@@ -43,6 +43,7 @@ import { createSessionHub } from './session-hub.mjs';
 import { createPreviewProxy } from './preview-proxy.mjs';
 import { createPowerPresence } from './power-presence.mjs';
 import { createPowerWakes } from './power-wakes.mjs';
+import { startUpdateChecks } from './routes-box.mjs';
 import { createPreviewsGallery } from './previews-gallery.mjs';
 import { handleBrowserUpgrade } from './routes-browser.mjs';
 import { STUDIO_FRAME, WS_MAX_PAYLOAD } from './http-utils.mjs';
@@ -380,6 +381,9 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
   const usageTimer = setInterval(sweepUsage, USAGE_SWEEP_MS);
   usageFirst.unref();
   usageTimer.unref();
+
+  // Is a newer SwarmBox out (routes-box.mjs): asked a minute after start and every hour, at most every 6 h on the network
+  startUpdateChecks();
 
   // The wakes of swarmbox-power (power-wakes.mjs, docs/power.md): typed into their tabs at their time. Here, in the real gateway
   // only: a gateway a test makes must never type into the tabs of the box it runs in.

@@ -16,8 +16,8 @@ import tempfile
 import unittest
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "support"))
-from helpers import FakePodman  # noqa: E402
-from host_support import DEFAULTS_SRC, HELPER_SRC, IMAGE, NAME, NOSUCH, VERSION_SRC, line  # noqa: E402
+from helpers import DEFAULT_IMAGE_REPO, FakePodman, make_archive  # noqa: E402
+from host_support import DEFAULTS_SRC, HELPER_SRC, IMAGE, NAME, NOSUCH, VERSION, VERSION_SRC, line  # noqa: E402
 
 NEW_ID = "sha256:" + "b" * 64
 OLD_ID = "sha256:" + "a" * 64
@@ -179,6 +179,12 @@ class Base(unittest.TestCase):
     def status(self):
         with open(os.path.join(self.wdir, "status.json")) as f:
             return json.load(f)
+
+    def keep_a_previous(self, image):
+        """The info file as a past switch left it: the image the box ran before."""
+        os.makedirs(self.state, exist_ok=True)
+        with open(os.path.join(self.state, "warden-%s.info" % NAME), "w") as f:
+            f.write("verb=update\nphase=done\nprevious=%s\n" % image)
 
     def set_config(self, text):
         os.makedirs(os.path.dirname(self.cfg), exist_ok=True)
@@ -466,10 +472,12 @@ class JobTest(Base):
 
     def test_release_of_a_box_on_the_release_changes_nothing(self):
         self.podman()
+        self.keep_a_previous(BOX_TAG)
         _, rep = self.serve("release\n")
         self.assertEqual(rep[-1]["phase"], "done")
         self.assertIn("already runs the release", rep[-1]["message"])
         self.assertEqual(self.subs("rm"), [])
+        self.assertEqual(self.status()["image"]["previous"], BOX_TAG, "a job that switched nothing keeps the previous image")
 
     def test_release_removes_the_image_key_and_resets(self):
         self.set_config("IMAGE=%s\n" % BOX_TAG)
@@ -584,6 +592,77 @@ class JobTest(Base):
         self.assertIn(["tag", OLD_ID, BOX_TAG], self.calls(), "the previous image is put back under the tag")
         self.assertIsNone(self.config_image(), "the previous IMAGE (unset) is back")
         self.assertEqual(len([c for c in self.subs("run") if "--cidfile" in c]), 2, "one reset forward, one back")
+
+
+class UpdateVerbTest(Base):
+    """`update`: `swarmbox update --latest` (the official repository's `latest`, whatever IMAGE names), then the switch with its
+    rollback. The pulled image holds this very version, so the installed script is kept and the switch runs the real one."""
+    DIGEST = DEFAULT_IMAGE_REPO + "@sha256:" + "d" * 64
+    NEWEST = DEFAULT_IMAGE_REPO + ":" + VERSION
+
+    def podman_update(self, newest_id=NEW_ID, pull=None, **over):
+        arc = os.path.join(self.tmp, "image.tar")
+        make_archive(arc, version=VERSION, extra={"from-the-newest": b"1\n"})   # tells the support folder of the newest apart
+        image_rules = [{"match": ["exists"]}, {"match": ["inspect", self.NEWEST], "stdout": newest_id + "\n"},
+                       {"match": ["inspect"], "stdout": "sha256:aaa\n"}]
+        fp = self.podman(image=self.DIGEST, run={"rules": [{"match": ["host-helper"], "stdout_file": arc}]}, pull=pull or {}, **over)
+        fp.configure(dict(fp.subcommands, image={"rules": image_rules}))   # `image` is also podman()'s own argument
+        return fp
+
+    def test_a_box_pinned_by_a_digest_pulls_the_official_latest_and_switches(self):
+        self.set_config("IMAGE=%s\n" % self.DIGEST)
+        self.podman_update()
+        r, rep = self.serve("update\n")
+        self.assertEqual(rep[-1]["phase"], "done", r.stderr)
+        self.assertIn(["pull", "-q", DEFAULT_IMAGE_REPO + ":latest"], self.calls())
+        self.assertIn("switch", [x["phase"] for x in rep], "the box was recreated")
+        self.assertEqual(self.config_image(), self.NEWEST)
+        self.assertEqual(self.status()["image"]["previous"], self.DIGEST)
+        self.assertEqual(self.status()["job"]["target"], VERSION, "the release it went for")
+        self.assertEqual(len([c for c in self.subs("run") if "--cidfile" in c]), 1)
+        self.assertTrue(os.path.exists(os.path.join(self.support, "from-the-newest")), "the newest's host files stay")
+        self.assertFalse(os.path.exists(os.path.join(self.state, "warden-%s.hostprev" % NAME)), "the copy of the old ones is gone")
+
+    def test_when_the_newest_is_the_image_the_box_runs_nothing_is_reset_and_image_stays(self):
+        self.set_config("IMAGE=%s\n" % self.DIGEST)
+        self.podman_update(newest_id="sha256:aaa")   # the id the box runs (host_support.line)
+        self.keep_a_previous(BOX_TAG)
+        r, rep = self.serve("update\n")
+        self.assertEqual(rep[-1]["phase"], "done", r.stderr)
+        self.assertIn("already runs the newest release", rep[-1]["message"])
+        self.assertNotIn("switch", [x["phase"] for x in rep])
+        self.assertEqual(self.subs("rm"), [])
+        self.assertEqual(self.config_image(), self.DIGEST, "IMAGE is as it was")
+        self.assertEqual(self.status()["image"]["previous"], BOX_TAG, "and so is the previous image")
+
+    def test_a_pull_that_fails_changes_nothing(self):
+        self.set_config("IMAGE=%s\n" % self.DIGEST)
+        self.podman_update(pull={"exit": 125, "stderr": "Error: no network\n"})
+        r, rep = self.serve("update\n")
+        self.assertEqual(rep[-1]["phase"], "failed", r.stderr)
+        self.assertIn("cannot update", rep[-1]["message"])
+        self.assertEqual(self.config_image(), self.DIGEST)
+        self.assertEqual(self.subs("rm"), [])
+
+    def test_a_box_that_does_not_come_up_on_the_newest_runs_the_pinned_image_again(self):
+        self.set_config("IMAGE=%s\n" % self.DIGEST)
+        self.podman_update()
+        self.podman_update(exec={"seq": [{"exit": 1}, {"stdout": "ok\n"}]}, container={"rules": [
+            {"match": ["inspect", ".Config.Env"], "stdout": ""},
+            {"match": ["inspect", "swarmbox.fingerprint"], "stdout": self.box_line(image=self.DIGEST)},
+            {"match": ["inspect", "State.Status"], "stdout": "exited\n"},
+        ]})
+        with open(self.helper, "rb") as f:
+            script = f.read()
+        r, rep = self.serve("update\n")
+        self.assertEqual(rep[-1]["phase"], "rolled-back", r.stderr)
+        self.assertEqual(self.config_image(), self.DIGEST)
+        self.assertEqual(self.status()["job"]["target"], VERSION, "the page names the release that did not come up")
+        self.assertFalse(os.path.exists(os.path.join(self.support, "from-the-newest")), "the support folder of before is back")
+        self.assertEqual(sorted(os.listdir(self.support)), ["DEFAULTS", "VERSION", "addon-ports"])
+        with open(self.helper, "rb") as f:
+            self.assertEqual(f.read(), script, "and so is the script")
+        self.assertFalse(os.path.exists(os.path.join(self.state, "warden-%s.hostprev" % NAME)))
 
 
 # ============================================================================ the host files of the image: compared, and update --local
