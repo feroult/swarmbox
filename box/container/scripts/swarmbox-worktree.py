@@ -2317,8 +2317,17 @@ def format_cleanup(res):
     return "\n".join(lines)
 
 
-def find_working_tree_collisions(target_dir, exclude_tab=None, env=None):
-    """Return collision info if another live agent tab occupies the same Git working tree."""
+def _repo_worktree_paths(repo_root):
+    """The real paths of every checkout of the repository (its main folder first, then its linked worktrees)."""
+    r = _git(repo_root, "worktree", "list", "--porcelain", check=False)
+    return [_real(ln[len("worktree "):]) for ln in (r.stdout.splitlines() if r.returncode == 0 else []) if ln.startswith("worktree ")]
+
+
+def find_agent_tabs(target_dir, exclude_tab=None, env=None):
+    """The live agent tabs that matter to a new agent in target_dir: those in its working tree ("collision", or None), and, when
+    target_dir is the repository's main checkout, those in its linked worktrees ("elsewhere", a list): the work there runs in
+    parallel, so a new agent defaults to a worktree of its own. None when target_dir is not in a Git repository or the tabs can't
+    be listed."""
     e = os.environ if env is None else env
     info = inspect_dir(target_dir, env=e)
     if not info.get("is_git"):
@@ -2341,7 +2350,10 @@ def find_working_tree_collisions(target_dir, exclude_tab=None, env=None):
         return None
     if not isinstance(tabs, list):
         return None
+    is_main = not info.get("is_worktree")
+    others = None  # the repository's linked worktrees, listed once a tab outside the target needs them
     colliding = []
+    elsewhere = []
     for row in tabs:
         if not isinstance(row, dict):
             continue
@@ -2355,22 +2367,26 @@ def find_working_tree_collisions(target_dir, exclude_tab=None, env=None):
         if not tcwd or not os.path.isdir(tcwd):
             continue
         treal = os.path.realpath(tcwd)
+        tab = {"id": tid, "name": str(row.get("title") or row.get("name") or tid), "agent": ag}
         if treal == target_wt or treal.startswith(target_wt + os.sep):
-            colliding.append({
-                "id": tid,
-                "name": str(row.get("title") or row.get("name") or tid),
-                "agent": ag,
-            })
-    if not colliding:
-        return None
-    return {
+            colliding.append(tab)
+            continue
+        if not is_main:
+            continue
+        if others is None:
+            others = [p for p in _repo_worktree_paths(info["repo_root"]) if p != target_wt]
+        if any(treal == p or treal.startswith(p + os.sep) for p in others):
+            elsewhere.append(tab)
+    collision = {
         "repo_root": info["repo_root"],
         "repo_name": info["repo_name"],
         "branch": info.get("branch") or info.get("base") or "HEAD",
         "worktree_path": target_wt,
         "dirty": bool(info.get("dirty")),
         "active_tabs": colliding,
-    }
+    } if colliding else None
+    return {"collision": collision, "elsewhere": elsewhere, "repo_name": info["repo_name"],
+            "branch": info.get("branch") or info.get("base") or "HEAD"}
 
 
 def _apply_worktree_labels(tab_id, wt, agent="", env=None):
@@ -2408,31 +2424,37 @@ def guard_shell_launch(target_dir, agent="", exclude_tab=None, env=None):
     """Interactive shell collision guard invoked before launching an agent in a terminal.
 
     Honors worktree-prefs.json (`ask` | `auto` | `off`):
-    - `off` or no collision -> {"action": "same", ...}
+    - `off`, or no agent in the working tree nor (from the main checkout) in the repository's worktrees -> {"action": "same", ...}
     - `auto` -> creates an isolated worktree, labels the current tab, returns {"action": "worktree", "path": ...}
     - `ask` -> prompts on /dev/tty (or stdin in tests) with [W] New worktree / [S] Same folder / [C] Cancel
+    The result names the agents in the working tree ("collision") or in the repository's other worktrees ("elsewhere").
     """
     e = os.environ if env is None else env
     prefs = read_prefs(env=e)
     if prefs.get("mode") == "off":
         return {"action": "same", "reason": "mode_off"}
-    col = find_working_tree_collisions(target_dir, exclude_tab=exclude_tab, env=e)
-    if not col:
+    found = find_agent_tabs(target_dir, exclude_tab=exclude_tab, env=e)
+    if not found or not (found["collision"] or found["elsewhere"]):
         return {"action": "same", "reason": "no_collision"}
+    col = found["collision"]
+    tabs = col["active_tabs"] if col else found["elsewhere"]
+    why = {"collision": col} if col else {"elsewhere": found["elsewhere"]}
 
     tab_id = str(exclude_tab if exclude_tab is not None else (e.get("HC_TERMINAL_ID") or "")).strip()
-    names = ", ".join("%s (%s)" % (x["name"], x["agent"]) for x in col["active_tabs"][:3])
-    n = len(col["active_tabs"])
+    names = ", ".join("%s (%s)" % (x["name"], x["agent"]) for x in tabs[:3])
+    n = len(tabs)
+    plural_s = "s" if n > 1 else ""
 
     if prefs.get("mode") == "auto":
         wt = create_worktree(target_dir, env=e)
         _apply_worktree_labels(tab_id, wt, agent=agent, env=e)
+        where = ("in %s" % found["branch"]) if col else "in other worktrees"
         sys.stderr.write(
-            "\n  \033[1;35mworktree\033[0m: isolated \033[1;36m%s\033[0m into \033[1;36m%s\033[0m (%d active agent in %s)\n"
-            % (col["repo_name"], wt["branch"], n, col["branch"])
+            "\n  \033[1;35mworktree\033[0m: isolated \033[1;36m%s\033[0m into \033[1;36m%s\033[0m (%d active agent%s %s)\n"
+            % (found["repo_name"], wt["branch"], n, plural_s, where)
         )
         sys.stderr.flush()
-        return {"action": "worktree", "path": wt["path"], "branch": wt["branch"], "collision": col}
+        return {"action": "worktree", "path": wt["path"], "branch": wt["branch"], **why}
 
     # Interactive prompt (`ask` mode) — write and read via /dev/tty so stdout stays pure for `--shell`
     use_stdio = e.get("SWARMBOX_TEST_GUARD_STDIN") == "1"
@@ -2446,17 +2468,20 @@ def guard_shell_launch(target_dir, agent="", exclude_tab=None, env=None):
             tty_in = open("/dev/tty", "r", encoding="utf-8", errors="replace")
             tty_out = open("/dev/tty", "w", encoding="utf-8", errors="replace")
     except OSError:
-        return {"action": "same", "reason": "no_tty", "collision": col}
+        return {"action": "same", "reason": "no_tty", **why}
 
     try:
         env_note = ", copies .env" if prefs.get("copy_env", True) else ""
+        head = ("Collision in %s (%s)\033[0m — %d active agent%s already here: %s"
+                % (found["repo_name"], found["branch"], n, plural_s, names)) if col else (
+                "%s has %d active agent%s in other worktrees\033[0m: %s" % (found["repo_name"], n, plural_s, names))
         tty_out.write(
-            "\n  \033[1;35mCollision in %s (%s)\033[0m — %d active agent%s already here: %s\n"
+            "\n  \033[1;35m%s\n"
             "  \033[1;36m[W]\033[0m New worktree (isolated branch%s)   "
             "\033[1m[S]\033[0m Same folder   "
             "\033[2m[C]\033[0m Cancel\n"
             "  Choice [W/s/c]: "
-            % (col["repo_name"], col["branch"], n, "s" if n > 1 else "", names, env_note)
+            % (head, env_note)
         )
         tty_out.flush()
         line = tty_in.readline()
@@ -2466,7 +2491,7 @@ def guard_shell_launch(target_dir, agent="", exclude_tab=None, env=None):
             tty_out.flush()
         except OSError:
             pass
-        return {"action": "cancel", "reason": "interrupted", "collision": col}
+        return {"action": "cancel", "reason": "interrupted", **why}
     finally:
         if not use_stdio:
             try:
@@ -2479,12 +2504,12 @@ def guard_shell_launch(target_dir, agent="", exclude_tab=None, env=None):
                 pass
 
     if line == "":
-        return {"action": "cancel", "reason": "eof", "collision": col}
+        return {"action": "cancel", "reason": "eof", **why}
     ans = line.strip().lower()
     if ans in ("c", "cancel", "q", "quit"):
-        return {"action": "cancel", "reason": "user_cancel", "collision": col}
+        return {"action": "cancel", "reason": "user_cancel", **why}
     if ans in ("s", "same"):
-        return {"action": "same", "reason": "user_same", "collision": col}
+        return {"action": "same", "reason": "user_same", **why}
     # Default (Enter or w/worktree/y/yes): create isolated worktree
     wt = create_worktree(target_dir, env=e)
     _apply_worktree_labels(tab_id, wt, agent=agent, env=e)
@@ -2498,7 +2523,7 @@ def guard_shell_launch(target_dir, agent="", exclude_tab=None, env=None):
                 f.flush()
     except OSError:
         pass
-    return {"action": "worktree", "path": wt["path"], "branch": wt["branch"], "collision": col}
+    return {"action": "worktree", "path": wt["path"], "branch": wt["branch"], **why}
 
 
 def _parse_args(argv, takes=(), flags=()):

@@ -183,6 +183,41 @@ void main() {
     expect(find.byKey(const Key('new-session-sheet')), findsNothing);
   });
 
+  testWidgets('set to ask, a repository whose agents all work in worktrees starts the next one in a new worktree', (
+    tester,
+  ) async {
+    final link = _Link();
+    final box = link.box..updateBoxSettings(const UpdateBoxSettingsRequest(worktreeMode: WorktreeMode.ask));
+    final folder = box.snapshot.folders.first;
+    void closeAll() {
+      for (final a in box.snapshot.agents.where((a) => a.folderId == folder.folderId && a.kind != AgentKind.shell)) {
+        box.closeTab(a.agentId);
+      }
+    }
+
+    final model = box.snapshot.agents.firstWhere((a) => a.folderId == folder.folderId && a.kind != AgentKind.shell);
+    closeAll();
+    box.openTab(
+      model.copyWith(
+        agentId: 't-wt',
+        cwd: '${folder.path}/.worktrees/sb/x',
+        worktree: const AgentWorktree(branch: 'sb/x', base: 'main'),
+      ),
+    );
+    await pumpDemoApp(tester, link: link);
+    await _open(tester);
+    await _tap(tester, 'new-session-submit');
+    closeAll();
+    await tester.pumpAndSettle();
+    await _open(tester);
+    await _tap(tester, 'new-session-submit');
+    expect(
+      [for (final c in link.created) c.worktreeChoice],
+      ['new', null],
+      reason: 'with none at work, the box decides',
+    );
+  });
+
   group('New folder', () {
     Future<void> named(WidgetTester tester, String name) async {
       await _tap(tester, 'new-session-where');

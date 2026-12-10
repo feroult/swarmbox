@@ -70,6 +70,10 @@ class _NewSessionSheetState extends ConsumerState<_NewSessionSheet> {
           ..kindChosen = widget.initialKind != null
           ..placeChosen = repo != null;
     _remembered(ref.read(newSessionMemoryProvider).value);
+    _settleWorktree();
+    _lastCwd = _draft.cwd;
+    // Another place may change the switch's default (a repository whose agents all work in worktrees).
+    _draft.addListener(_placeMoved);
     // The memory and the box's settings may come after the sheet opened: they fill what the person has not chosen.
     ref
       ..listenManual(newSessionMemoryProvider, (_, next) => _remembered(next.value))
@@ -83,10 +87,7 @@ class _NewSessionSheetState extends ConsumerState<_NewSessionSheet> {
       final kind = m.kind;
       if (!_draft.kindChosen && kind != null && defaults.agents.any((a) => a.kind == kind)) _draft.kind = kind;
       if (!_draft.placeChosen && m.cwd != null) _draft.cwd = m.cwd!;
-      // The switch as it was left, unless the box's setting changed since.
-      if (!_draft.worktreeChosen && m.worktree != null && m.worktreeUnder == defaults.placeName) {
-        _draft.worktree = m.worktree!;
-      }
+      if (!_draft.worktreeChosen) _draft.worktree = _worktreeDefault();
     });
   }
 
@@ -94,14 +95,45 @@ class _NewSessionSheetState extends ConsumerState<_NewSessionSheet> {
     final m = ref.read(newSessionMemoryProvider).value;
     _draft.update(() {
       if (!_draft.kindChosen && m?.kind == null) _draft.kind = d.defaultKind;
-      if (!_draft.worktreeChosen && (m?.worktree == null || m?.worktreeUnder != d.placeName)) {
-        _draft.worktree = d.worktree;
-      }
+      if (!_draft.worktreeChosen) _draft.worktree = _worktreeDefault(d);
     });
+  }
+
+  /// The switch the person has not touched: as it was left, unless the box's setting changed since, else the box's
+  /// default; on, with the box set to ask, while the repository's agents all work in worktrees, so the next one does
+  /// not start in its main folder by accident (with one in the main folder, the box asks).
+  bool _worktreeDefault([NewSessionDefaults? given]) {
+    final NewSessionDefaults d = given ?? ref.read(newSessionDefaultsProvider);
+    final left = _worktreeLeft(d);
+    if (left || d.place != NewSessionPlace.ask) return left;
+    final g = groupOf(_draft.cwd, ref.read(sessionsProvider)?.groups ?? const <SessionGroup>[]);
+    return g != null && g.git && g.rows.isNotEmpty && g.rows.every((r) => r.inWorktree);
+  }
+
+  /// The switch as it was left, unless the box's setting changed since, else the box's default: what is remembered when
+  /// the person did not touch it (not the repository's own reason for a worktree, which goes when its agents do).
+  bool _worktreeLeft(NewSessionDefaults d) {
+    final m = ref.read(newSessionMemoryProvider).value;
+    return m?.worktree != null && m?.worktreeUnder == d.placeName ? m!.worktree! : d.worktree;
+  }
+
+  void _settleWorktree() {
+    if (!_draft.worktreeChosen) _draft.worktree = _worktreeDefault();
+  }
+
+  String? _lastCwd;
+
+  void _placeMoved() {
+    if (_draft.cwd == _lastCwd) return;
+    _lastCwd = _draft.cwd;
+    final before = _draft.worktree;
+    _settleWorktree();
+    if (_draft.worktree != before) _draft.update(() {});
   }
 
   @override
   void dispose() {
+    _draft.removeListener(_placeMoved);
     _task.dispose();
     _draft.dispose();
     super.dispose();
@@ -138,7 +170,7 @@ class _NewSessionSheetState extends ConsumerState<_NewSessionSheet> {
             cwd: d.cwd,
             worktreeChoice: choice,
             task: _task.text,
-            worktree: asks ? d.worktree : null,
+            worktree: !asks ? null : (d.worktreeChosen ? d.worktree : _worktreeLeft(defaults)),
             newFolderGitInit: d.newFolder ? d.gitInit : null,
           );
       haptics.medium();
