@@ -123,6 +123,7 @@ class StudioLink implements BoxLink {
     String? title,
     String? worktreeChoice,
     String? resume,
+    NewFolderRequest? newFolder,
   }) async => _readOnly();
 
   @override

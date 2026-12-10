@@ -95,6 +95,7 @@ class _OfflineBoxLink implements BoxLink {
     String? title,
     String? worktreeChoice,
     String? resume,
+    NewFolderRequest? newFolder,
   }) async => _offline();
 
   @override

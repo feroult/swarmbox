@@ -269,9 +269,18 @@ class DemoLink implements BoxLink {
     String? title,
     String? worktreeChoice,
     String? resume,
+    NewFolderRequest? newFolder,
   }) async {
+    if (newFolder != null) requireCapability(this, BoxCapability.agentsNewFolder);
     final agent = _refusals(
-      () => box.createAgent(kind: kind, cwd: cwd, title: title, worktreeChoice: worktreeChoice, resume: resume),
+      () => box.createAgent(
+        kind: kind,
+        cwd: cwd,
+        title: title,
+        worktreeChoice: worktreeChoice,
+        resume: resume,
+        newFolder: newFolder,
+      ),
     );
     return CreateAgentResult(
       serverTime: box.meta.serverTime,

@@ -47,10 +47,10 @@ class FakeBox {
     return FakeBox(
       snapshot: snapshot.copyWith(agents: [for (final a in snapshot.agents) _designSummary(a)]),
       // The demo box sums up its tabs (sysop-first-design), serves briefings, the reads of 1.9, the writes of 1.10 and
-      // the box settings of 1.12 and the live terminal of 1.13 (and the timer-run and goal-end fields of 1.15, 1.16 and 1.17,
-      // which need no capability); it shows the Studio's default theme family (1.12).
+      // the box settings of 1.12, the live terminal of 1.13 and the new folders of 1.18 (and the timer-run and goal-end
+      // fields of 1.15, 1.16 and 1.17, which need no capability); it shows the Studio's default theme family (1.12).
       meta: meta.copyWith(
-        apiVersion: '1.17',
+        apiVersion: '1.18',
         theme: BoxTheme.catppuccin,
         capabilities: {
           ...meta.capabilities,
@@ -62,6 +62,7 @@ class FakeBox {
           ...streamOf113,
           ...sysopOf114,
           ...adminOf114,
+          ...newFolderOf118,
         },
         // The sysop's settings of 1.14, as the contract's admin box has them.
         sysop: BoxMeta.fromJson(example('meta/box-1.14-with-admin.json')).sysop,
@@ -135,6 +136,9 @@ class FakeBox {
 
   /// The box administration of 1.14 (04 §4.11): scope `box.admin`, step-up always.
   static const adminOf114 = {'box.admin'};
+
+  /// A new session in a new folder (1.18, 04 §4.15): `POST /agents` with `new_folder`.
+  static const newFolderOf118 = {'agents.new_folder'};
 
   /// One of the contract's valid examples, by its path under contracts/m-v1/examples.
   static Map<String, Object?> example(String path) {
@@ -976,8 +980,20 @@ class FakeBox {
 
   // ---- Deterministic commands (1.7): what the box does with no sysop, no goal ----
 
-  /// Opens a tab (`POST /agents`): a shell or an agent, in [cwd] (the first folder's when absent).
-  Agent createAgent({required String kind, String? cwd, String? title, String? worktreeChoice, String? resume}) {
+  /// Opens a tab (`POST /agents`): a shell or an agent, in [cwd] (the first folder's when absent). [newFolder] (1.18):
+  /// [cwd] is made first, as the box makes it (folder_exists when it is there, nothing made when refused), and becomes
+  /// a folder of the snapshot, a repository with [NewFolderRequest.gitInit].
+  Agent createAgent({
+    required String kind,
+    String? cwd,
+    String? title,
+    String? worktreeChoice,
+    String? resume,
+    NewFolderRequest? newFolder,
+  }) {
+    if (newFolder != null && (cwd == null || worktreeChoice != null)) {
+      throw FakeBoxRefusal('bad_body', 'new_folder needs cwd, not worktree_choice');
+    }
     final agentKind = switch (kind) {
       'shell' => AgentKind.shell,
       'claude' => AgentKind.claude,
@@ -987,9 +1003,15 @@ class FakeBox {
       'agent' => AgentKind.claude,
       _ => throw FakeBoxRefusal('bad_body', 'no such kind: $kind'),
     };
-    final folder = cwd == null
+    var at = cwd;
+    if (newFolder != null) {
+      final made = _makeFolder(cwd!, gitInit: newFolder.gitInit);
+      emit(EventData.folderUpdated(made));
+      at = made.path;
+    }
+    final folder = at == null
         ? _snapshot.folders.firstOrNull
-        : _snapshot.folders.where((f) => f.path == cwd).firstOrNull ?? _snapshot.folders.firstOrNull;
+        : _snapshot.folders.where((f) => f.path == at).firstOrNull ?? _snapshot.folders.firstOrNull;
     // As the box: with no choice made and the box set to ask, an agent where one already works in the main checkout
     // is refused, for the person to choose.
     if (agentKind != AgentKind.shell &&
@@ -1015,7 +1037,7 @@ class FakeBox {
       title: (title == null || title.trim().isEmpty) ? (kind == 'shell' ? 'Shell' : 'New session') : title.trim(),
       kind: agentKind,
       state: AgentState.idle,
-      cwd: cwd ?? folder?.path ?? '~',
+      cwd: at ?? folder?.path ?? '~',
       folderId: folder?.folderId ?? 'f_demo',
       isActive: false,
       stateSince: _clock(),
@@ -1923,6 +1945,35 @@ class FakeBox {
     return out;
   }
 
+  /// The folders a new session made (1.18), empty but there; with git init, its `.git` too.
+  final Set<String> _madeFolders = {};
+
+  /// Makes [path] for a new session, as new-folder.mjs does: refused when it is there, else it and its `.git`.
+  Folder _makeFolder(String path, {required bool gitInit}) {
+    final resolved = _resolve(path);
+    final there = _fileAt(resolved) != null || _madeFolders.contains(resolved) || _childrenOf(resolved).isNotEmpty;
+    if (there || resolved == '~' || resolved == '/tmp') {
+      throw FakeBoxRefusal('folder_exists', 'already there: $resolved');
+    }
+    _madeFolders.add(resolved);
+    if (gitInit) _madeFolders.add('$resolved/.git');
+    // Opaque and stable for a path, as the box's are: two 32-bit polynomial hashes of it, in hex (exact on the web too:
+    // every product stays under 2^53).
+    var h1 = 7, h2 = 11;
+    for (final unit in resolved.codeUnits) {
+      h1 = (h1 * 31 + unit) % 4294967291;
+      h2 = (h2 * 131 + unit) % 4294967279;
+    }
+    final id = 'f_${h1.toRadixString(16).padLeft(8, '0')}${h2.toRadixString(16).padLeft(8, '0')}';
+    return Folder(
+      folderId: id,
+      name: resolved.split('/').last,
+      path: resolved,
+      git: gitInit,
+      branch: gitInit ? 'main' : null,
+    );
+  }
+
   /// The worktree roots of the demo's repositories: `~/shop-api/.worktrees/retry-jitter` → `~/shop-api`.
   Map<String, String> get _worktreeRoots => {
     for (final w in _worktrees()) '${w.folder.path}/.worktrees/${w.branch}': w.folder.path,
@@ -1944,13 +1995,17 @@ class FakeBox {
         if (p.startsWith('$key/')) p.substring(key.length + 1).split('/').first,
       for (final root in _worktreeRoots.keys)
         if (root.startsWith('$dir/')) root.substring(dir.length + 1).split('/').first,
+      for (final made in _madeFolders)
+        if (made.startsWith('$dir/')) made.substring(dir.length + 1).split('/').first,
     };
     return names.toList();
   }
 
   FileKind _kindOf(String path) {
     if (_fileAt(path) != null) return FileKind.file;
-    if (path == '~' || path == '/tmp' || _childrenOf(path).isNotEmpty) return FileKind.dir;
+    if (path == '~' || path == '/tmp' || _madeFolders.contains(path) || _childrenOf(path).isNotEmpty) {
+      return FileKind.dir;
+    }
     throw FakeBoxRefusal('not_found', 'no $path');
   }
 

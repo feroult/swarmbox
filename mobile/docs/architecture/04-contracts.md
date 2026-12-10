@@ -27,11 +27,11 @@ and versioning so the Studio can keep changing its own internal JSON.
 
 | HTTP | Codes (examples) | App behaviour |
 |---|---|---|
-| 400 | `bad_request`, `bad_body`, `confirm_required` (1.10) | do not retry; show |
+| 400 | `bad_request`, `bad_body`, `confirm_required` (1.10), `folder_failed` (1.18) | do not retry; show |
 | 401 | `token_expired`, `bad_token` | refresh token, retry once |
 | 403 | `device_revoked`, `step_up_required`, `scope_denied`, `bad_signature` | revoked → Reauth state; step-up → ask biometric and sign (`bad_code` and `code_needed` were the pairing code's, gone in 1.8) |
 | 404 | `no_such_agent`, `no_such_goal` | drop the local record after the next sync |
-| 409 | `dialog_open`, `busy_tab`, `approval_expired`, `already_decided`, `idempotency_conflict` | show the reason; never auto-retry |
+| 409 | `dialog_open`, `busy_tab`, `approval_expired`, `already_decided`, `idempotency_conflict`, `folder_exists` (1.18) | show the reason; never auto-retry |
 | 422 | `slash_refused`, `blocked_action`, `too_large` | show |
 | 423 | `sysop_busy_queue_full` | keep in outbox, retry later |
 | 429 | `rate_limited` (`Retry-After`) | back off |
@@ -51,7 +51,7 @@ The `swarmbox-tabs` and `swarmbox-sysop` error codes (`docs/design.md` §6, `doc
 | `GET /events?since=e7:10400&limit=500` | new (journal) | a page of events; same envelope as the stream; `410 gone` with `reset: true` when `since` is older than retention or of another epoch |
 | `GET /agents` / `GET /agents/{id}` | snapshot terminals | `GET /agents/{id}` adds `recent_steps`, `worktree`, `pending` |
 | `GET /agents/{id}/screen?lines=80` | `swarmbox-tabs screen` | redacted text with `[sel]`, `[bg]`, `[err]` marks; `alt_screen: bool`. While this device holds the tab's size (1.5): the box's own stream of the tab, the text without marks and `styles`, its colours as runs per line (through `swarmbox-tabs redact-styled`, the same secrets filter) |
-| `POST /agents` | `POST /api/tabs` | open an agent or shell: `{kind, folder, worktree?, name?}` |
+| `POST /agents` | `POST /api/tabs` | open an agent or shell: `{kind, cwd?, title?, worktree_choice?, resume?}` (`agent-create-request`); 1.18 adds `new_folder: {git_init}`, a folder the box makes first (§4.15) |
 | `POST /agents/{id}/send` | `swarmbox-tabs send` | `{mode: run|input, text, queue?}`: the **safe** direct path (lock, dialog and busy checks, slash refused); signed when `mode=input` while `blocked` |
 | `PUT /agents/{id}/size`, `DELETE` | the Studio's PTY sizing (`pty-bridge.mjs`) | `{cols, rows}` (1.4, capability `terminal.size`): the app shows the terminal full screen and becomes the PTY's active device; held 60 s, renewed by the next `PUT`, given back by `DELETE`; signed, never step-up |
 | `POST /agents/{id}/focus` | `swarmbox-tabs focus` | makes it the active tab (what "the active tab" means for the Sysop) |
@@ -480,3 +480,28 @@ needs the same data ([sysop-gold-gap.md](../sysop-gold-gap.md)); 1.17 adds it, w
 - Examples: `event/33-goal.ended-quota-until.json`, `event/34-goal.ended-incomplete.json`, `automation-list/named.json`,
   `automation-action-request/restore.json`; refused: `event/invalid/an-until-without-quota.json`,
   `automation-list/invalid/paused-by-on-an-active-one.json`.
+
+## 4.15 1.18: a new session in a new folder (2026-12-10)
+
+The Studio's New agent can start an agent in a folder that does not exist yet (New folder…, a name typed in its search, or a
+path that is not there). 1.18 gives the app the same, on the endpoint it already uses, so the folder and the session come in one
+signed command: a retried or lost request never leaves a folder without its session, nor a session without its folder.
+
+| Field | On | What it is |
+|---|---|---|
+| `new_folder: {git_init}` | `POST /agents` (`agent-create-request`) | `cwd` does not exist yet: the box makes it, with the folders missing on its way, runs `git init` in it when `git_init` is true (the box user's own default branch, no commit), then opens the tab there |
+| `agents.new_folder` | `/meta` capabilities | the box takes `new_folder`; the app offers New folder only then |
+
+- **All or nothing** (`new-folder.mjs`, shared with the Studio's `POST /api/dirs`). A `cwd` that is already there is refused
+  with `409 folder_exists` and left alone: a typo never starts an agent in someone else's project. A folder that cannot be made
+  is `400` or `403 folder_failed`; a `git init` that fails is `500 git_init_failed`, and the folder it made is removed. A tab
+  that then fails to open takes the folder away too.
+- **It needs `cwd`, and refuses `worktree_choice`**: a new folder has no commits to branch a worktree from (the schema says
+  both).
+- **`agent-create-request` is new as a file**: `POST /agents` (1.7) had no schema; it now has one, with the 1.7 fields as the
+  box already took them.
+- **An older box** has no `agents.new_folder`, and would refuse the field (`400 bad_body`, it takes only the fields it knows):
+  the app never sends it there.
+- Examples: `agent-create-request/claude-in-a-new-repository.json`, `shell-in-a-new-plain-folder.json`,
+  `meta/box-1.18-with-new-folder.json`; refused: `agent-create-request/invalid/new-folder-without-cwd.json`,
+  `new-folder-in-a-worktree.json`, `git-init-as-text.json`, `new-folder-without-git-init.json`.

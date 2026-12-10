@@ -4,6 +4,7 @@ import 'package:swarmbox/core/connection/box_link.dart';
 import 'package:swarmbox/core/connection/demo_link.dart';
 import 'package:swarmbox/core/storage/local_cache.dart';
 import 'package:swarmbox/features/sysop/application/new_session.dart';
+import 'package:swarmbox/features/sysop/presentation/new_session/new_folder.dart';
 import 'package:swarmbox_fake/swarmbox_fake.dart';
 import 'package:swarmbox_protocol/swarmbox_protocol.dart';
 
@@ -14,8 +15,15 @@ class _Link extends DemoLink {
   _Link() : super(box: FakeBox.design(clock: () => designMoment));
 
   final created = <({String kind, String? cwd, String? worktreeChoice})>[];
+  final newFolders = <NewFolderRequest?>[];
   final sent = <(String, String)>[];
   LinkRefusal? refuse;
+
+  /// Capabilities the box is made not to serve.
+  Set<String> lacks = const {};
+
+  @override
+  Set<String> get capabilities => super.capabilities.difference(lacks);
 
   @override
   Future<CreateAgentResult> createAgent({
@@ -24,11 +32,20 @@ class _Link extends DemoLink {
     String? title,
     String? worktreeChoice,
     String? resume,
+    NewFolderRequest? newFolder,
   }) {
     created.add((kind: kind, cwd: cwd, worktreeChoice: worktreeChoice));
+    newFolders.add(newFolder);
     final r = refuse;
     if (r != null) throw r;
-    return super.createAgent(kind: kind, cwd: cwd, title: title, worktreeChoice: worktreeChoice, resume: resume);
+    return super.createAgent(
+      kind: kind,
+      cwd: cwd,
+      title: title,
+      worktreeChoice: worktreeChoice,
+      resume: resume,
+      newFolder: newFolder,
+    );
   }
 
   @override
@@ -199,5 +216,128 @@ void main() {
       ['new', null],
       reason: 'with none at work, the box decides',
     );
+  });
+
+  group('New folder', () {
+    Future<void> named(WidgetTester tester, String name) async {
+      await _tap(tester, 'new-session-where');
+      await _tap(tester, 'new-session-new-folder');
+      await tester.enterText(find.byKey(const Key('new-session-new-folder-name')), name);
+      await tester.pumpAndSettle();
+    }
+
+    testWidgets('a new folder is made by the box with git init, and the session starts in it', (tester) async {
+      final link = _Link();
+      await pumpDemoApp(tester, link: link);
+      await _open(tester);
+      await named(tester, 'billing');
+      await _tap(tester, 'new-session-new-folder-use');
+      expect(find.text('billing · new'), findsOneWidget);
+      expect(find.byKey(const Key('new-session-worktree-switch')), findsNothing, reason: 'no commits to branch from');
+      expect(find.text('Create billing and start Claude'), findsOneWidget);
+      await _tap(tester, 'new-session-submit');
+      expect(link.created.single, (kind: 'claude', cwd: '~/billing', worktreeChoice: null));
+      expect(link.newFolders.single, const NewFolderRequest(gitInit: true));
+      expect(link.box.snapshot.folders.where((f) => f.path == '~/billing').single.git, isTrue);
+      expect(find.byKey(const Key('new-session-sheet')), findsNothing);
+    });
+
+    testWidgets('git init off makes a plain folder', (tester) async {
+      final link = _Link();
+      await pumpDemoApp(tester, link: link);
+      await _open(tester);
+      await _tap(tester, 'new-session-agent');
+      await _tap(tester, 'new-session-agent-shell');
+      await named(tester, 'scratch');
+      await _tap(tester, 'new-session-new-folder-use');
+      await _tap(tester, 'new-session-git-init-switch');
+      expect(find.text('Create scratch and open a shell'), findsOneWidget);
+      await _tap(tester, 'new-session-submit');
+      expect(link.newFolders.single, const NewFolderRequest(gitInit: false));
+    });
+
+    testWidgets('In › picks where it goes', (tester) async {
+      final link = _Link();
+      await pumpDemoApp(tester, link: link);
+      await _open(tester);
+      await named(tester, 'notes');
+      await _tap(tester, 'new-session-new-folder-in');
+      await _tap(tester, 'new-session-pick-shop-api');
+      await _tap(tester, 'new-session-use-folder');
+      expect(find.byKey(const Key('new-session-new-folder-page')), findsOneWidget, reason: 'back to the name');
+      expect(find.text('Makes ~/shop-api/notes'), findsOneWidget);
+      await _tap(tester, 'new-session-new-folder-use');
+      await _tap(tester, 'new-session-submit');
+      expect(link.created.single.cwd, '~/shop-api/notes');
+    });
+
+    testWidgets('a folder already there is said as typed, and Use that folder chooses it as it is', (tester) async {
+      final link = _Link();
+      await pumpDemoApp(tester, link: link);
+      await _open(tester);
+      await named(tester, 'swarmbox');
+      expect(find.text('~/swarmbox is already there.'), findsOneWidget);
+      expect(tester.widget<FilledButton>(find.byKey(const Key('new-session-new-folder-use'))).onPressed, isNull);
+      await _tap(tester, 'new-session-new-folder-use-there');
+      await _tap(tester, 'new-session-submit');
+      expect(link.created.single.cwd, '~/swarmbox');
+      expect(link.newFolders.single, isNull);
+    });
+
+    testWidgets('a path where the name goes is refused before the box', (tester) async {
+      final link = _Link();
+      await pumpDemoApp(tester, link: link);
+      await _open(tester);
+      await named(tester, '~/elsewhere');
+      expect(find.text('Only the name: where it goes is In.'), findsOneWidget);
+      expect(tester.widget<FilledButton>(find.byKey(const Key('new-session-new-folder-use'))).onPressed, isNull);
+    });
+
+    testWidgets("the box's refusal is said in the app's words, and the form stays", (tester) async {
+      final link = _Link()
+        ..refuse = const LinkRefusal('git_init_failed', 'git init failed, so the folder was not kept: x');
+      await pumpDemoApp(tester, link: link);
+      await _open(tester);
+      await named(tester, 'billing');
+      await _tap(tester, 'new-session-new-folder-use');
+      await _tap(tester, 'new-session-submit');
+      expect(find.textContaining('git init failed, so the box kept nothing'), findsOneWidget);
+      expect(find.byKey(const Key('new-session-sheet')), findsOneWidget);
+    });
+
+    testWidgets('choosing another place leaves the new folder', (tester) async {
+      final link = _Link();
+      await pumpDemoApp(tester, link: link);
+      await _open(tester);
+      await named(tester, 'billing');
+      await _tap(tester, 'new-session-new-folder-use');
+      await _tap(tester, 'new-session-where');
+      await _tap(tester, 'new-session-repo-swarmbox');
+      await _tap(tester, 'new-session-submit');
+      expect(link.newFolders.single, isNull);
+      expect(link.created.single.worktreeChoice, isNotNull, reason: 'a repository has its worktree switch again');
+    });
+
+    testWidgets('a box without agents.new_folder does not offer it', (tester) async {
+      final link = _Link()..lacks = {BoxCapability.agentsNewFolder};
+      await pumpDemoApp(tester, link: link);
+      await _open(tester);
+      await _tap(tester, 'new-session-where');
+      expect(find.byKey(const Key('new-session-new-folder')), findsNothing);
+    });
+  });
+
+  test('a new folder goes where most repositories are, else in the home folder', () {
+    expect(newFolderParent(['~/code/a', '~/code/b', '~/c']), '~/code');
+    expect(newFolderParent(['~/a', '/srv/b']), '~');
+    expect(newFolderParent(const []), '~');
+  });
+
+  test('a name with a path, . or .. is not a new folder name', () {
+    expect(newFolderNameProblem('app'), isNull);
+    expect(newFolderNameProblem('apps/web'), isNull, reason: 'the box makes the folders between');
+    expect(newFolderNameProblem('/abs'), NewFolderProblem.onlyName);
+    expect(newFolderNameProblem('..'), NewFolderProblem.notAName);
+    expect(newFolderNameProblem('a/./b'), NewFolderProblem.notAName);
   });
 }

@@ -343,6 +343,31 @@ void main() {
       }
     });
 
+    test('createAgent with new_folder makes the folder first, and refuses one already there (1.18)', () {
+      final box = _box(_Clock());
+      final sent = <BoxEvent>[];
+      box.events.listen(sent.add);
+      const git = NewFolderRequest(gitInit: true);
+      final a = box.createAgent(kind: 'claude', cwd: '~/billing', newFolder: git);
+      final made = box.snapshot.folders.singleWhere((f) => f.path == '~/billing');
+      expect((made.git, a.folderId, a.cwd), (true, made.folderId, '~/billing'));
+      expect(box.fileList('~').entries.map((e) => e.name), contains('billing'));
+      expect(box.fileList('~/billing').entries.single.name, '.git');
+      box.createAgent(kind: 'shell', cwd: '~/notes/plain', newFolder: const NewFolderRequest(gitInit: false));
+      expect(box.fileList('~/notes/plain').entries, isEmpty);
+      expect(() => box.createAgent(kind: 'claude', cwd: '~/billing', newFolder: git), refusal('folder_exists'));
+      expect(() => box.createAgent(kind: 'claude', cwd: '~/shop-api', newFolder: git), refusal('folder_exists'));
+      expect(() => box.createAgent(kind: 'claude', newFolder: git), refusal('bad_body'));
+      expect(
+        () => box.createAgent(kind: 'claude', cwd: '~/x', worktreeChoice: 'new', newFolder: git),
+        refusal('bad_body'),
+      );
+      expect(box.snapshot.folders.where((f) => f.path == '~/x'), isEmpty, reason: 'nothing made when refused');
+      for (final e in sent) {
+        expect(contractErrors('event', e.toJson()), isEmpty, reason: e.type);
+      }
+    });
+
     test('closeAgent, renameAgent and interruptAgent', () {
       final box = _box(_Clock());
       box.renameAgent('t3', ' New name ');

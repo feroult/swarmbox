@@ -131,13 +131,15 @@ abstract interface class BoxLink {
   /// with it (sent, nothing heard, nobody listening, busy) is the result, not a refusal.
   Future<VoiceResult> sendVoice(Uint8List wav, {String? agentHint});
 
-  /// Deterministic agent/shell creation (0 LLM).
+  /// Deterministic agent/shell creation (0 LLM). [newFolder] (1.18, [BoxCapability.agentsNewFolder]): [cwd] does not
+  /// exist yet, and the box makes it first (with git init or not).
   Future<CreateAgentResult> createAgent({
     required String kind,
     String? cwd,
     String? title,
     String? worktreeChoice,
     String? resume,
+    NewFolderRequest? newFolder,
   });
 
   /// Deterministic tab close (`park` is 1.10, [BoxCapability.agentsPark]).
@@ -311,6 +313,9 @@ abstract final class BoxCapability {
 
   /// Administration of the box (1.11): where it is served, the app's own screens replace the Studio's.
   static const boxAdmin = 'box.admin';
+
+  /// A new session in a new folder (1.18): `POST /agents` with `new_folder`.
+  static const agentsNewFolder = 'agents.new_folder';
 }
 
 /// Refused `unsupported` unless [link]'s box serves [capability]: how every link gates the 1.9 and 1.10 calls.
