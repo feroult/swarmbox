@@ -212,6 +212,31 @@ export function showOpenUrlToast(url) {
   runToastTimer(15000);
 }
 
+// A toast with buttons: `actions` are { label, primary, onClick }; each one closes the toast, then runs its onClick. It stays `ms`
+// (held while the pointer or the focus is in it), and Esc or × closes it.
+export function showActionToast(msg, actions = [], ms = 15000) {
+  const el = dom.termToastEl;
+  if (!el) return;
+  bindToast();
+  el.textContent = '';
+  el.dataset.tone = '';
+  el.classList.add('interactive', 'visible');
+  const text = document.createElement('span');
+  text.className = 'term-toast-label';
+  text.textContent = msg;
+  el.appendChild(text);
+  for (const a of actions) {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.className = a.primary ? 'term-toast-btn term-toast-btn-primary' : 'term-toast-btn';
+    b.textContent = a.label;
+    b.addEventListener('click', () => { hideTermToast(); if (typeof a.onClick === 'function') a.onClick(); });
+    el.appendChild(b);
+  }
+  el.appendChild(toastClose());
+  runToastTimer(ms);
+}
+
 export function onOpenUrlEvent(url) {
   if (typeof url !== 'string' || !/^https?:\/\//i.test(url)) return;
   const now = Date.now();
