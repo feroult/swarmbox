@@ -1003,7 +1003,7 @@ def dispatch(p, args, d, self_path):
         if st["state"] == "needs_login":
             hint = "; connect it: swarmbox-mcp login %s" % s.name
         elif st["state"] == "needs_secret":
-            hint = "; set %s: swarmbox-mcp secret %s KEY" % (", ".join(x["key"] for x in st["secrets"] if not x["set"]), s.name)
+            hint = "; set it: " + "; ".join("swarmbox-mcp secret %s %s" % (s.name, x["key"]) for x in st["secrets"] if not x["set"])
         emit(args, {"ok": True, "server": st, "synced": rc == 0}, "added %s (%s)%s" % (s.name, st["state"], hint))
         return 0
     if c == "edit":

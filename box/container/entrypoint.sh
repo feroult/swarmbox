@@ -268,7 +268,7 @@ supervise_one() {
             restart=0; exits=(); delay=1; health_remove "$given"
             log "$name restarted by hand; crash count reset"
         fi
-        off=$(wc -c < "$wlog" 2>/dev/null); off=${off//[!0-9]/}
+        off=$({ wc -c < "$wlog"; } 2>/dev/null); off=${off//[!0-9]/}   # braces: a log not there yet (the first start) is silent too
         started=$SECONDS
         "$@" >> "$wlog" 2>&1 < /dev/null &
         tp=$!

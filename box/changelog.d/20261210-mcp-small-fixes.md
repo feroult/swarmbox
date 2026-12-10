@@ -1,0 +1,2 @@
+- Fixed: `swarmbox-mcp add` for a server still missing a secret now prints the exact command that sets it (`swarmbox-mcp secret NAME TOKEN`), not one with a literal `KEY`.
+- Fixed: the first start of a new box no longer logs "bus.log: No such file or directory" and "web-terminal.log: No such file or directory"; nothing was wrong, the logs did not exist yet.

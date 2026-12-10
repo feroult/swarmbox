@@ -201,6 +201,13 @@ class Secrets(Base):
         self.ok("secret", "mine", "TOKEN", "--unset")
         self.assertNotIn("mine", self.servers())
 
+    def test_add_without_its_secret_prints_the_command_that_sets_it(self):
+        r = self.ok("add", "mine", "--command", sys.executable, "--arg", self.server, "--env", "FAKE_TOKEN=${secret:TOKEN}")
+        cmd = r.stdout.strip().rsplit("set it: ", 1)[-1].split()
+        self.assertEqual(cmd, ["swarmbox-mcp", "secret", "mine", "TOKEN"], r.stdout)
+        self.ok(*cmd[1:], stdin="value\n")
+        self.assertEqual(self.listing()["mine"]["state"], "ready")
+
     def test_list_shows_which_secrets_are_set_never_their_values(self):
         self.add_json("api", {"url": "https://api.example/mcp", "headers": {"Authorization": "Bearer ${secret:TOKEN}"}}, {"TOKEN": "zzz"})
         r = self.ok("list", "--json")
