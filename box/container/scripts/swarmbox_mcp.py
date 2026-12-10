@@ -13,6 +13,7 @@
   swarmbox-mcp login-finish (--url URL | --state S (--code C [--iss I] | --error E))  [--json]
   swarmbox-mcp logout NAME                  revoke and forget the server's tokens
   swarmbox-mcp test NAME [--json]           start the server as an agent would, initialize, list its tools; the result is kept
+  swarmbox-mcp probe --url URL [--json]     before adding a remote server: can the box reach it, and how does it sign in
   swarmbox-mcp run NAME                     the server on standard input and output, as the agents start it (secrets, OAuth, HTTP bridge)
 
 Where things are: the image registry /etc/swarmbox/mcp/<name>/config.json and the user's $SB_CONFIG_DIR/mcp/<name>/config.json, merged
@@ -23,7 +24,8 @@ A server for every agent goes to mcp-servers.json; one that names `agents` goes 
 the servers of every agent). A server that is not ready (a secret missing, OAuth not connected) is left out of both until it is.
 
 Exit codes: 0 done, 1 failed (generate: written, but a server was skipped), 2 usage or nothing written.
-Test-only variables: SWARMBOX_TEST_MCP_DIR (the image registry), SWARMBOX_TEST_ADDON_BIN (swarmbox-addon for sync).
+Test-only variables: SWARMBOX_TEST_MCP_DIR (the image registry), SWARMBOX_TEST_ADDON_BIN (swarmbox-addon for sync), SWARMBOX_TEST_HOSTS
+(the hosts file read for host access).
 """
 import argparse
 import contextlib
@@ -32,11 +34,13 @@ import json
 import os
 import re
 import shutil
+import socket
 import subprocess
 import sys
 import threading
 import queue
 import time
+import urllib.parse
 
 import swarmbox_mcp_remote as remote
 
@@ -679,6 +683,88 @@ def run_server(d, name):
         return 1
 
 
+# ---- reaching a remote server -------------------------------------------------------------------------------------------------------
+HOST_NAME = "host.containers.internal"   # the computer that runs the box, when the box was given it (HOST_ACCESS=1, or Podman's own entry)
+REACH_TIMEOUT = 5
+
+
+def host_access():
+    """whether the box has a name for the computer that runs it: its line in the hosts file (read, not resolved: no DNS wait)"""
+    try:
+        with open(os.environ.get("SWARMBOX_TEST_HOSTS") or "/etc/hosts", encoding="utf-8", errors="replace") as f:
+            for line in f:
+                if HOST_NAME in line.split("#", 1)[0].split()[1:]:
+                    return True
+    except OSError:
+        pass
+    return False
+
+
+def reach(url, timeout=REACH_TIMEOUT):
+    """whether a TCP connection to the url's host and port opens: open, unresolved (no such name here), refused (nothing listens),
+    timeout (no answer: a firewall, a VPN, an address that changed) or unreachable (any other network error)"""
+    p = urllib.parse.urlsplit(url)
+    host = p.hostname or ""
+    try:
+        port = p.port or (443 if p.scheme == "https" else 80)
+    except ValueError:
+        return "unresolved"
+    try:
+        addrs = socket.getaddrinfo(host, port, type=socket.SOCK_STREAM)
+    except (socket.gaierror, UnicodeError):
+        return "unresolved"
+    last = "unreachable"
+    for family, kind, proto, _, addr in addrs[:3]:
+        try:
+            with socket.socket(family, kind, proto) as sk:
+                sk.settimeout(timeout)
+                sk.connect(addr)
+                return "open"
+        except ConnectionRefusedError:
+            last = "refused"
+        except socket.timeout:
+            last = "timeout"
+        except OSError:
+            pass
+    return last
+
+
+def probe(url):
+    """{'url', 'reach', 'auth', 'status'} of a remote server not added yet: an unauthenticated initialize. auth is none (it answers),
+    oauth (a 401 that names its OAuth metadata, or metadata at the well-known address), token (a 401 without OAuth: a key in a header)
+    or unknown (no answer, or one that says nothing about signing in)"""
+    out = {"url": url, "reach": reach(url), "auth": "unknown", "status": None}
+    if out["reach"] != "open":
+        return out
+    body = json.dumps({"jsonrpc": "2.0", "id": 0, "method": "initialize", "params": {
+        "protocolVersion": PROTOCOL, "capabilities": {}, "clientInfo": {"name": "swarmbox-mcp-probe", "version": "1"}}}).encode()
+    try:
+        r = remote.http("POST", url, body, {"Content-Type": "application/json", "Accept": "application/json, text/event-stream"},
+                        timeout=10)
+    except remote.AuthError:
+        return out
+    out["status"] = r.status
+    if 200 <= r.status < 300:
+        out["auth"] = "none"
+    elif r.status in (401, 403):
+        challenge = remote.parse_www_authenticate(r.headers.get("WWW-Authenticate", ""))
+        out["auth"] = "oauth" if challenge.get("resource_metadata") or oauth_metadata(url) else "token"
+    return out
+
+
+def oauth_metadata(url):
+    """whether the server publishes its protected resource metadata (RFC 9728) at a well-known address"""
+    for c in remote.well_known(url, "oauth-protected-resource"):
+        try:
+            r = remote.http("GET", c, headers={"Accept": "application/json"}, timeout=10)
+        except remote.AuthError:
+            continue
+        doc = r.json() if r.status == 200 else None
+        if isinstance(doc, dict) and isinstance(doc.get("authorization_servers"), list) and doc["authorization_servers"]:
+            return True
+    return False
+
+
 def test_server(d, name, self_path):
     s = get_server(d, name)
     started = time.time()
@@ -754,6 +840,8 @@ def test_server(d, name, self_path):
         res["error"] = "the server stopped answering: %s" % e
     finally:
         res["ms"] = int((time.time() - started) * 1000)
+        if not res["ok"] and s.remote:
+            res["reach"] = reach(s.cfg["url"])   # why it failed, when the reason is the network: the page says what to do
         with contextlib.suppress(OSError):
             p.stdin.close()
         try:
@@ -881,6 +969,9 @@ def build_parser():
     t = sub.add_parser("test", help="initialize the server and list its tools")
     t.add_argument("name")
     t.add_argument("--json", action="store_true")
+    pr = sub.add_parser("probe", help="can the box reach a remote server, and how does it sign in")
+    pr.add_argument("--url", required=True)
+    pr.add_argument("--json", action="store_true")
     r = sub.add_parser("run", help="the server on stdio, as an agent starts it")
     r.add_argument("name")
     r.add_argument("--rev", help=argparse.SUPPRESS)   # the config's hash in a lazy server's command line (ignored here)
@@ -931,7 +1022,7 @@ def dispatch(p, args, d, self_path):
     if c == "list":
         rows = [Server(d, n).describe() for n in server_names(d)]
         if args.json:
-            print(json.dumps({"servers": rows, "catalog": CATALOG}))
+            print(json.dumps({"servers": rows, "catalog": CATALOG, "hostAccess": host_access()}))
         else:
             print_list(rows)
         return 0
@@ -944,6 +1035,12 @@ def dispatch(p, args, d, self_path):
         return 0
     if c == "run":
         return run_server(d, args.name)
+    if c == "probe":
+        if not re.match(r"^https?://[^\s/?#]+[^\s]*$", args.url) or len(args.url) > 2048:
+            raise Fail("the url must be an http:// or https:// address", 2, "bad_url")
+        res = probe(args.url)
+        emit(args, dict(res, ok=True), "%s: %s, sign-in: %s" % (args.url, res["reach"], res["auth"]))
+        return 0
     if c == "test":
         res = test_server(d, args.name, self_path)
         if args.json:
