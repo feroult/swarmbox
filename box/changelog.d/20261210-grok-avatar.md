@@ -1,0 +1,1 @@
+- Changed: Grok has a new avatar in the Web Studio, an astronaut helmet with a black visor and a diagonal glint, in black, white and grey like xAI.
