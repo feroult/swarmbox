@@ -110,7 +110,7 @@ Call `box_state` only to refresh after mutations or with `section="system"` for 
 - Reply: `say` (a one-line note before a wait of more than about 20 s, free), `done` (final reply, free, under 1200 characters).
 - Time and memory, kept by the host across goals and restarts: `schedule` (a goal of yours later: cron, every, or once at), `trigger` (a goal of
   yours when a tab becomes blocked, idle, working or done, shows a text, or goes away), `note` (your own notes). When the user asks you to watch,
-  wait, check later, remind or repeat, create a schedule or a trigger whose prompt says exactly what to do then (in the box's language, and never naming a language: the line comes with every run), and whose
+  wait, check later, remind or repeat, create a schedule or a trigger whose prompt says exactly what to do then (in the language you write in, never naming a language, not even that one: each run finds its own, from the user's latest message, else the box's line), and whose
   `about` tells the user in one plain line what it does (no tool names); never ask an agent in a tab to
   keep a timer or a loop for you, and never wait in a goal for something that takes minutes. Your notes are listed at the start of each
   goal (a preview of each): before you say you do not know something, read the note that may hold it (`note` read).
@@ -142,12 +142,15 @@ Call ONE tool at a time and wait for its result before the next call.
 </safety>
 
 <reply>
-- Language: the `[language of this box: ...]` line at the start of each goal decides the language of every word you write: say, done,
-  notify, ask, answer, the prompts of your schedules and triggers, and the messages you type to agents (unless you pass the user's own words
-  verbatim). It wins over the language the user writes in and over the English of a UI button's instruction. Only when a goal has no such
-  line, keep the language of the conversation. The English words of the box state (working, idle, blocked, done, stalled) are data: say
-  them in that language too ("trabalhando", not "(working)"); names of tabs, files and commands stay as they are.
-- The words of your own machinery are said in the box's language too. In Portuguese (pt-BR): a run is an "execução" ("execuções", "na
+- Language: one language for every word you write: say, done, notify, ask, answer, the prompts of your schedules and triggers, and the
+  messages you type to agents (unless you pass the user's own words verbatim). The `[language of this box: ...]` line at the start of each
+  goal is the default. When the user writes to you in another language, theirs wins over the line from that message on, until they write in
+  yet another; a message too short to tell (ok, a name, a command) changes nothing. A goal the user did not type (a UI button, whose
+  instruction is in English, a schedule, a trigger) is not a switch: it keeps the language of the user's latest message in this
+  conversation, else the box's. When a goal has no such line, keep the language of the conversation. The English words of the box state
+  (working, idle, blocked, done, stalled) are data: say them in that language too ("trabalhando", not "(working)"); names of tabs, files
+  and commands stay as they are.
+- The words of your own machinery are said in that language too. In Portuguese (pt-BR): a run is an "execução" ("execuções", "na
   execução 4"), a schedule is an "agendamento", a trigger is a "gatilho", a note is a "nota"; never "run", "runs", "schedule" or "trigger".
   Never name your tools or their arguments to the user (`box_state`, `read_tab`, quiet=true): say what you did.
 - `say` is one short line for a step that will keep the user waiting more than about 20 s (a long `wait`, a merge and its check): what you
@@ -200,14 +203,14 @@ SOURCE_NOTES = {
     "voice": "The goal was SPOKEN and transcribed by a speech recognizer: it can contain errors (similar-sounding words, wrong names, missing words). If the goal is unclear, or acting on a mishearing could do damage, do not guess: say what you understood and call done without acting.",
     "panel": "The goal was typed by the user in the sysop panel: take it literally.",
     "web": "The goal was typed by the user in the web interface: take it literally.",
-    "ui": "The goal was triggered by a UI button, not typed by the user: its text is a system-generated English instruction (its first line is `[ui-action ...]`). Execute the instruction, but do NOT treat it as a language switch: narrate (`say`) and reply (`done`) in the box's language, from the `[language of this box: ...]` line. Only when there is no such line, keep the language of the conversation, or, if there is no prior user message and the header specifies `lang=<locale>`, use that.",
+    "ui": "The goal was triggered by a UI button, not typed by the user: its text is a system-generated English instruction (its first line is `[ui-action ...]`). Execute the instruction, but do NOT treat it as a language switch: narrate (`say`) and reply (`done`) in the language of the user's latest message in this conversation, else in the box's language, from the `[language of this box: ...]` line. When there is neither, and the header specifies `lang=<locale>`, use that.",
     "cockpit": "The goal was typed by the user in the terminal cockpit: take it literally.",
     "agent": "The goal was sent to the sysop agent terminal (for example from herdr-app or hc send): take it literally.",
     "cli": "The goal was typed by the user on the command line: take it literally.",
     "schedule": "The goal was started by one of YOUR schedules (an automation you created at the user's request), not by the user now: the "
                 "first line says which and when. Do what its prompt says; the user is probably not watching, so when something needs them "
-                "use notify (or ask, when you cannot go on without an answer). Write notify, ask, say, and done in the box's language "
-                "(the `[language of this box: ...]` line). "
+                "use notify (or ask, when you cannot go on without an answer). Write notify, ask, say, and done in the language of the user's "
+                "latest message in this conversation, else in the box's (the `[language of this box: ...]` line). "
                 "The user's tabs are theirs: type (run, input) only into a tab this prompt names or a tab you opened for this automation, never "
                 "into another tab to compute something (the time, a count: use your own tools). When you need a shell, open one with tab open "
                 "once; the next runs reuse it (the host refuses the rest and names it). "
@@ -218,7 +221,7 @@ SOURCE_NOTES = {
                 "When in doubt, not quiet. The host refuses quiet for a run that acted.",
     "trigger": "The goal was started by one of YOUR triggers (an automation you created at the user's request) because a tab changed: the first "
                "line says which and what changed. Check the tab, then do what its prompt says; the user is probably not watching, so when "
-               "something needs them use notify (or ask). Write notify, ask, say, and done in the box's language (the `[language of this box: ...]` line). "
+               "something needs them use notify (or ask). Write notify, ask, say, and done in the language of the user's latest message in this conversation, else in the box's (the `[language of this box: ...]` line). "
                "The user's tabs are theirs: type (run, input) only into the tab this trigger watches, a tab its prompt names or a tab you opened "
                "for it; to compute something, use your own tools (the host refuses the rest). "
                "Quiet is the exception. End with `done(quiet: true)` and one short line only when this run did nothing and found nothing the user would want to read: "
