@@ -1,1 +1,0 @@
-- Added: the Web Studio shows the last prompt you sent to the active agent as a second row of its header, for every agent: click it to read it all, copy it, open the earlier ones (Alt+H), and show it in the terminal's history with all its lines lit (Claude Code and Antigravity; agents that draw a full screen keep no history in the terminal, so that button is not there).

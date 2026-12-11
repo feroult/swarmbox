@@ -1,2 +1,0 @@
-- Fixed: agents that report the mouse and focus (Grok, GitHub Copilot) no longer flicker and re-frame in the Web Studio when a second window or device has the tab open: a mouse move or a focus change in a window that does not own the terminal's size resized it to that window's old size and back at the owner's next key.
-- Changed: when the window that sizes a terminal closes, after 2.5 seconds (time for a dropped phone to reconnect) the terminal takes the size of the window that shows it and was used last, behind the loader.
