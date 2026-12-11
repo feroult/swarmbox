@@ -9,15 +9,15 @@ The image's `chrome-devtools` MCP server ([mcp.md](mcp.md)) drives a headless Ch
 
 | Mode | Who starts Chromium | Who can see it |
 |---|---|---|
-| `isolated` (the default) | each agent session, at its first browser tool call (`--headless`, a private profile) | nobody: no port is open |
-| `shared` | `swarmbox-browser`, once for the whole box | anyone in the box, on its DevTools port (127.0.0.1 only); a viewer through the Studio |
+| `shared` (the default) | `swarmbox-browser`, once for the whole box | anyone in the box, on its DevTools port (127.0.0.1 only); a viewer through the Studio |
+| `isolated` | each agent session, at its first browser tool call (`--headless`, a private profile) | nobody: no port is open |
 | remote (`BROWSER_URL` of the box) | you, outside the box | as you set it up; this wins over both modes |
 
-In `shared` mode the agents see each other's tabs: one may select a page another one opened. Use it to watch or help the agents, not
-when parallel agents must not touch each other's pages.
+In `shared` mode the agents see each other's tabs: one may select a page another one opened. It is the default since 2026-12-11, so
+the Browser page shows what the agents do; choose `isolated` when parallel agents must not touch each other's pages.
 
 ```
-swarmbox-browser mode shared     # saved in ~/.config/swarmbox/browser.json; swarmbox-mcp sync gives the agents the new list
+swarmbox-browser mode isolated   # saved in ~/.config/swarmbox/browser.json; swarmbox-mcp sync gives the agents the new list
 swarmbox-browser status          # running, port, connections, pages, memory
 swarmbox-browser start | stop
 swarmbox-browser set idle-minutes 30   # 0 never stops it; a running browser follows the change
@@ -122,7 +122,7 @@ with the flag, and `tests/fast/test_http_client.py` keeps `fetch` out of the ser
 
 | Field | Default | Meaning |
 |---|---|---|
-| `mode` | `isolated` | `isolated` or `shared` |
+| `mode` | `shared` | `shared` or `isolated` |
 | `idleMinutes` | `10` | minutes without a connection before Chromium stops; `0` never |
 | `port` | `9222` | the DevTools port on 127.0.0.1 (1024 to 65535) |
 | `profile` | `fresh` | `fresh`: a new profile at every start; `kept`: `$XDG_DATA_HOME/swarmbox/browser/profile` (0700) keeps cookies and logins between starts, for every agent that uses the browser |

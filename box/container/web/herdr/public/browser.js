@@ -240,11 +240,9 @@ function paintMode() {
   if (d.remote) {
     note.hidden = false;
     $('b-mode-text').textContent = t('browser.remote', { url: d.remote });
-    $('b-mode-btn').hidden = true;
   } else if (d.mode === 'isolated') {
     note.hidden = false;
-    $('b-mode-text').textContent = t('browser.isolated');
-    $('b-mode-btn').hidden = false;
+    $('b-mode-text').textContent = t('browser.isolated');   // the mode changes in Settings > Browser only
   } else {
     note.hidden = true;
   }
@@ -705,14 +703,6 @@ function bind() {
   try { saved = localStorage.getItem('swarmbox-browser-steps'); } catch (_) {}
   setSide(saved ? saved === '1' : window.innerWidth >= 1000);
   side.addEventListener('click', () => setSide($('b-act').hidden));
-  $('b-mode-btn').addEventListener('click', async () => {
-    $('b-mode-btn').disabled = true;
-    try { await api('/api/browser/mode', { method: 'POST', body: JSON.stringify({ mode: 'shared' }) }); } catch (_) {
-      $('b-mode-text').textContent = t('browser.mode_failed');
-    }
-    $('b-mode-btn').disabled = false;
-    refresh();
-  });
   window.addEventListener('resize', () => {
     clearTimeout(S.resizeTimer);
     S.resizeTimer = setTimeout(() => { if (S.ws) startCast(); }, 300);
