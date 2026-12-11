@@ -7474,7 +7474,7 @@ a.spop-link-btn { text-decoration: none; }
 .nag-label { display: flex; justify-content: space-between; align-items: baseline; padding: 16px 16px 8px; font-family: var(--mono); font-size: var(--fs-xs);
   letter-spacing: .08em; text-transform: uppercase; color: var(--text-dim); }
 .nag-label-keys { text-transform: none; letter-spacing: 0; }
-.nag-agents { display: grid; grid-template-columns: repeat(var(--n, 4), minmax(0, 1fr)); gap: 6px; padding: 0 16px; }
+.nag-agents { display: grid; grid-template-columns: repeat(var(--cols, 4), minmax(0, 1fr)); gap: 6px; padding: 0 16px; }
 .nag-agent { appearance: none; position: relative; display: flex; flex-direction: column; align-items: center; gap: 7px; padding: 12px 4px 10px;
   border-radius: var(--r-lg); border: 1px solid rgba(255, 255, 255, 0.07); background: var(--surface-2); color: var(--text); font: 500 var(--fs) var(--sans);
   cursor: pointer; min-width: 0; }
@@ -7484,8 +7484,9 @@ a.spop-link-btn { text-decoration: none; }
 .nag-agent-ico svg { width: 22px; height: 22px; image-rendering: pixelated; }
 .nag-agent-name { max-width: 100%; text-align: center; line-height: 1.25; overflow-wrap: anywhere; }
 .nag-agent-num { position: absolute; top: 5px; left: 7px; font: var(--fs-xs) var(--mono); color: var(--text-dim); }
-.nag-agent-def { position: absolute; top: 5px; right: 6px; font: 600 var(--fs-xs) var(--mono); letter-spacing: .06em; text-transform: uppercase; color: var(--accent); }
-.nag-agent-inst { position: absolute; top: 5px; right: 6px; font: 600 var(--fs-xs) var(--mono); letter-spacing: .06em; text-transform: uppercase; color: var(--text-dim); }
+/* default / install state: a caption under the name, so it never meets the icon in a narrow tile */
+.nag-agent-def, .nag-agent-inst { margin-top: -3px; font: 600 var(--fs-xs) var(--mono); letter-spacing: .06em; text-transform: uppercase; color: var(--text-dim); }
+.nag-agent-def { color: var(--accent); }
 .nag-agent.is-installing .nag-agent-inst { color: var(--warn); }
 .nag-agent.is-failed .nag-agent-inst { color: var(--error); }
 .nag-opts { display: flex; flex-direction: column; gap: 4px; margin: 14px 16px 0; padding-top: 10px; border-top: 1px solid var(--border); }
@@ -7545,8 +7546,14 @@ a.spop-link-btn { text-decoration: none; }
   .studio-popover:has(> .nag) { max-width: none; padding: 0 0 env(safe-area-inset-bottom, 0px); }
   .nag-list { max-height: 52vh; }
   .nag-agents { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .nag-agent { flex-direction: row; justify-content: flex-start; padding: 10px; }
+  /* a row: the icon, then the name with its caption under it */
+  .nag-agent { display: grid; grid-template-columns: auto minmax(0, 1fr); column-gap: 10px; row-gap: 2px; align-content: center; justify-items: start; padding: 10px; }
+  .nag-agent-ico { grid-row: span 2; }
+  .nag-agent-name { text-align: left; align-self: end; }
+  .nag-agent:not(:has(.nag-agent-def, .nag-agent-inst)) .nag-agent-name { grid-row: span 2; align-self: center; }
+  .nag-agent-def, .nag-agent-inst { align-self: start; }
   .nag-agent-num { display: none; }
+  .nag-agent-def, .nag-agent-inst { margin: 0; grid-column: 2; }
   .nag-row { min-height: var(--ctl-xl); }
   .nag-new-field, .nag-new-ok, .nag-new-x { height: var(--ctl-xl); }
   .nag-new-x { width: var(--ctl-xl); }
