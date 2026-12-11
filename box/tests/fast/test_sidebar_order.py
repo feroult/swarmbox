@@ -1,7 +1,8 @@
 """The order and folding of the Studio's agent list, as rules (public/app/sidebar-order.js, docs/sidebar-order.md).
 
 The page draws the list with these functions and the server keeps the order with the same group keys: the tabs in the user's order
-(groups, then cards, then shells), a group's colour from its key, a move, a fold, and what waits on the user.
+(groups, then cards, then shells), a group's colour from its key, a move, the tide (a quiet card dozes, then docks), and what waits on
+the user.
 
 Real program: the module under node. Run with: python3 -W error tests/fast/test_sidebar_order.py
 """
@@ -53,10 +54,27 @@ out.noMove = [m.moveKey(L, 'a', -1) === L, m.moveKey(L, 'd', 'bottom') === L, m.
 // groups moved on screen keep the places of the empty ones
 out.placeLive = [m.placeLive(['a', 'x', 'b', 'y', 'c'], ['c', 'a', 'b']), m.placeLive(['a', 'b'], ['b', 'n', 'a'])];
 out.quiet = ['idle', 'done', 'working', 'blocked', 'stuck', 'starting'].map((a) => m.isQuiet(a));
-out.toFold = m.quietToFold([
-  { address: 't1', axis: 'done' }, { address: 't2', axis: 'working' }, { address: 't3', axis: 'idle', folded: true },
-  { address: 't4', axis: 'idle' }, { address: 't5', axis: 'blocked' }, { address: 't6', axis: 'done' },
-], 't6');
+// the tide: 15 minutes to a doze, three times that to the dock; now is minute 100
+const MIN = 60000, now = 100 * MIN;
+const q = (o) => ({ axis: 'idle', afterMin: 15, sinceMs: now - 20 * MIN, now, ...o });
+out.tide = {
+  fresh: m.tideOf(q({ sinceMs: now - 5 * MIN })),
+  doze: m.tideOf(q()),
+  dock: m.tideOf(q({ sinceMs: 0 })),
+  done: m.tideOf(q({ axis: 'done' })),
+  open: m.tideOf(q({ sinceMs: 0, active: true })),
+  unread: m.tideOf(q({ sinceMs: 0, axis: 'done', unseen: true })),
+  working: m.tideOf(q({ sinceMs: 0, axis: 'working' })),
+  folded: m.tideOf(q({ axis: 'working', override: true })),
+  awake: m.tideOf(q({ sinceMs: 0, override: false })),
+  never: m.tideOf(q({ sinceMs: 0, afterMin: 0 })),
+  all: m.tideOf(q({ sinceMs: 0, density: 'all' })),
+  focus: m.tideOf(q({ sinceMs: now - MIN, density: 'focus' })),
+  focusWoken: m.tideOf(q({ sinceMs: 0, density: 'focus', wokeMs: now - 2 * MIN })),
+  focusWokenLong: m.tideOf(q({ sinceMs: 0, density: 'focus', wokeMs: now - 20 * MIN })),
+};
+out.fuse = [m.fuseOf(q({ sinceMs: now - 5 * MIN })), m.fuseOf(q({ axis: 'working' })), m.fuseOf(q({ sinceMs: now - 5 * MIN, density: 'focus' })),
+  m.fuseOf(q()), m.fuseOf(q({ sinceMs: now - 5 * MIN, override: false }))];
 const entries = [
   { address: 't1', axis: 'done', unseen: true }, { address: 't2', axis: 'blocked' }, { address: 't3', axis: 'idle' },
   { address: 't4', axis: 'blocked', unseen: true }, { address: 't5', axis: 'done', unseen: true },
@@ -114,8 +132,24 @@ class SidebarOrderTest(unittest.TestCase):
     def test_only_an_idle_or_done_agent_is_quiet(self):
         self.assertEqual(self.out["quiet"], [True, True, False, False, False, False])
 
-    def test_fold_the_quiet_ones_takes_the_quiet_cards_not_folded_yet_but_the_open_tab(self):
-        self.assertEqual(self.out["toFold"], ["t1", "t4"])
+    def test_a_quiet_card_dozes_after_the_minutes_and_docks_after_three_times_that(self):
+        tide = self.out["tide"]
+        self.assertEqual([tide[k] for k in ("fresh", "doze", "dock", "done")], ["card", "doze", "dock", "doze"])
+
+    def test_the_open_tab_an_unread_answer_and_a_working_agent_stay_cards(self):
+        tide = self.out["tide"]
+        self.assertEqual([tide[k] for k in ("open", "unread", "working")], ["card", "card", "card"])
+
+    def test_the_users_word_wins_folded_dozes_awake_stays_a_card(self):
+        self.assertEqual([self.out["tide"]["folded"], self.out["tide"]["awake"]], ["doze", "card"])
+
+    def test_never_and_all_keep_cards_focus_docks_at_once_but_a_woken_one_for_a_round(self):
+        tide = self.out["tide"]
+        self.assertEqual([tide[k] for k in ("never", "all", "focus", "focusWoken", "focusWokenLong")], ["card", "card", "dock", "card", "dock"])
+
+    def test_the_fuse_is_what_is_left_of_a_quiet_cards_way_to_its_doze(self):
+        self.assertAlmostEqual(self.out["fuse"][0], 2 / 3, places=6)
+        self.assertEqual(self.out["fuse"][1:], [None, None, None, None])
 
     def test_what_needs_the_user_comes_before_the_new_answers_each_in_list_order(self):
         self.assertEqual(self.out["attention"], [{"address": "t2", "kind": "needs"}, {"address": "t4", "kind": "needs"},

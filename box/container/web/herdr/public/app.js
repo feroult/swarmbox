@@ -63,8 +63,8 @@ import {
   openPendingWorktreesPopover,
   requestCloseTab,
 } from './app/worktrees.js';
-import { initTabs, renderTabs as renderTabCards, goToNextAttention, revealTab } from './app/tabs.js';
-import { layoutPending } from './app/sidebar-layout.js';
+import { initTabs, renderTabs as renderTabCards, goToNextAttention, revealTab, wakeAll } from './app/tabs.js';
+import { layoutPending, skippedRemoteLayout } from './app/sidebar-layout.js';
 import { initAskBar, renderAskBar, toggleHistory as toggleAskHistory } from './app/ask-bar.js';
 import { tabState, tabTitleParts, tabAgentKind } from './app/icons.js';
 import { createDocTitle } from './app/doc-title.js';
@@ -198,6 +198,7 @@ function runAltShortcut(sc) {
     return;
   }
   if (sc.action === 'attention') { goToNextAttention(); return; }
+  if (sc.action === 'wake') { wakeAll(); return; }
   if (sc.action === 'new-shell') { spawnTab('shell'); return; }
   if (sc.action === 'new-agent') { openNewAgentPopover(false, '', { showProjectPicker: true }); return; }
   if (sc.action === 'rename') { if (state.activeId) startInlineRename(state.activeId); return; }
@@ -380,7 +381,7 @@ function connectEvents() {
       const changed = JSON.stringify(msg.layout) !== JSON.stringify(state.layout);
       state.layout = msg.layout;
       if (changed && msg.type === 'layout') renderTabs();
-    }
+    } else if (msg.layout && msg.type === 'layout') skippedRemoteLayout();
     if (msg.replies && typeof msg.replies === 'object') state.replies = msg.replies;
     if (typeof msg.stuck_minutes === 'number') state.stuckMinutes = msg.stuck_minutes;
     if (msg.stack_loading && typeof msg.stack_loading === 'object') {

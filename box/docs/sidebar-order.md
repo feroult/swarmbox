@@ -1,8 +1,9 @@
 # The order of the agent list
 
 The Web Studio's sidebar lists the agents by repository: a group for each git repository (or folder), its agent cards under it. The
-order is the user's. Opening, closing or a change of state never moves a group or a card. The user moves them, folds what they don't
-need to see, and the agents that wait on them are listed at the top instead of jumping up.
+order is the user's. Opening, closing or a change of state never moves a group or a card. The user moves them; a quiet agent goes
+down the tide in its place (a card, a one-line doze, a face in its repository's dock); and the agents that wait on the user are listed
+in the Inbox at the top instead of jumping up.
 
 ## The order
 
@@ -12,8 +13,10 @@ nothing. It is saved to `$XDG_STATE_HOME/swarmbox/layout.json` and holds:
 - the groups in order;
 - the cards of each group in order;
 - the collapsed groups;
-- the cards the user folded;
-- each group's colour.
+- the cards the user folded (`true`) or kept awake (`false`);
+- each group's colour;
+- the tide's preferences: after how many quiet minutes a card dozes (`fold_after_min`: 0 for never, 5, 15 or 60; 15 by default) and the
+  list's density (`density`: `all`, `tide` or `focus`; `tide` by default).
 
 **What goes where:**
 
@@ -44,7 +47,8 @@ loses a card. Every page gets the new layout in a `layout` message.
 
 ## A group's head
 
-One quiet line: the chevron, the repository's name, which takes the width, then what its git says as short signs with no border:
+One line of a fixed height (24 px), a grid: the chevron, the repository's name, which takes the width, what its git says as short signs
+with no border, then the actions in a box of their own:
 
 - `●3` files not committed, `↑2` commits not pushed, `↑…` a push running, `◌` a check running, `✕` a check failed or a push refused;
 - the worktrees, a branch sign and how many (with an amber dot when one needs a look);
@@ -52,34 +56,82 @@ One quiet line: the chevron, the repository's name, which takes the width, then 
 - on a collapsed group, `!n` when agents need the user.
 
 Each sign says its words on hover (and to a screen reader), and a click on it opens what it says: the repository's git, its worktrees,
-its context. The group's actions show on hover or focus, between the name and the signs (the name gives them its room; the signs never
-move under the pointer): *Fold the quiet ones* (when there are; its title says how many), ⋯ and +. A touch screen has no hover: ⋯ and
-+ stay, and *Fold the quiet ones* is in ⋯. The ⋯ menu (or a right click on the head):
+its context. The actions are ⋯ and +: + is always there, in the corner; ⋯ fades in on hover or focus (a touch screen, with no hover,
+always shows it). Only its opacity changes: nothing in the line moves or changes height under the pointer. The ⋯ menu (or a right
+click on the head):
 
-- *Fold the quiet ones* and *Unfold every agent*;
+- *Wake the quiet ones* and *Unfold every agent*;
 - *Collapse* or *Expand*, move up, to the top or down, *Collapse the others*, *Expand all*;
 - *Git and worktrees…* and *Repository context…*, what the signs open.
 
 ## Folding
-
-Nothing folds by itself: a card or a group changes height only when the user asks.
 
 **A group** collapses under its chevron, or with a click on its name; ←/→ on the chevron; Alt+[ and Alt+] act on every group. A
 collapsed group stays one line with how many agents it has, the agents small in a row, and how many need the user or work.
 
 **A card** folds to one line in its place: its icon small, its name and its state. Its ⌄ button sits beside its number; it is always
 shown on the open tab and on a folded card, and on hover or focus on the others. ← folds a card and → opens it again; the ⋯ menu does
-the same. A folded card stays so until the user opens it or its tab. While folded, its line still shows its state as it changes
-(working, needs you), and an agent that needs the user is listed under *For you*.
+the same. A card the user folded stays so until they open it or its tab. While folded, its line still shows its state as it changes
+(working, needs you), and an agent that needs the user is in the Inbox.
 
-**Fold the quiet ones** folds, in one step to undo, every quiet agent of a repository (done or idle) but the open tab; an answer not
-read yet folds too, and keeps its dot and its place under *For you*. *Unfold every agent* opens them again.
+## The tide
 
-## What waits on you
+A quiet agent (idle, or done with its answer read) goes down a ladder in its place, by the clock (`sidebar-order.js` `tideOf`):
 
-*For you* is a plain list at the top of the agents: one line per agent, a dot (amber: needs you, a question or a dialog; green: an
-answer not read yet), its name, why, its repository. The open tab is not in it. A click opens the tab, and its group if collapsed.
-Alt+J goes to the next one, going round. The list shows four lines, then how many more. It is not there when nothing waits.
+1. **A card**, with a thin fuse at its foot that empties on the way to its doze.
+2. **A doze**, after *Settings › Sessions › Quiet agents doze after* minutes: the one-line card, with the first line of its last answer
+   in place of its state.
+3. **The dock**, after three times that: it leaves the list and is a face (its eyes closed, a little grey) in a row at the foot of its
+   repository, which ends with a sleep sign, `zZz` and how many. A face says the agent's name and its answer on hover; a press opens
+   its tab.
+
+The minutes count from the latest of: its last change of state, the last time the user was on its tab, the last time the user woke it.
+Those times are kept by each browser (`swarmbox-herdr-seen` and `swarmbox-herdr-woke` in localStorage). These never go down the tide:
+
+- the open tab;
+- an answer not read yet;
+- an agent that works, needs the user, is stuck or starting;
+- a card the user kept awake (*Keep awake* in its ⋯ menu): out of the tide until it works again (the server forgets it then).
+
+Any change of state brings an agent back at once (it works again, asks for the user, finishes).
+
+**Nothing changes under the pointer.** While the mouse is on the agent list, the clock of the tide stands still: nothing dozes or
+docks under it. Half a second after the mouse leaves, the list catches up, and what the tide moved slides to its place (the cards
+below it follow). What the user does (a click, a wake, a fold) shows at once.
+
+**Waking.**
+
+- One: a press on its face in the dock, or on its doze (→ or its ⌄ wakes a doze).
+- A repository: the end of its dock says *wake N ↑* on hover, in the place of the sleep sign (a touch screen always shows it); also
+  *Wake the quiet ones* in its ⋯ menu.
+- All: when agents sleep in two repositories or more, one quiet line at the foot of the list, `zZz N asleep · wake all · Alt+W`; Alt+W
+  anywhere.
+
+Waking is no mode: the agents are cards again, their clock from then, and doze again after the minutes. Every wake shows a toast with
+*Undo* (Ctrl+Z in the list too).
+
+**The density**, at the top of the list (*Agents: All · Tide · Focus*, kept by the server for every page):
+
+- *All*: every agent a whole card (the user's folds stay);
+- *Tide*: the ladder above;
+- *Focus*: only the agents that work or wait on the user, the open tab and an answer not read stay cards; the quiet ones go to the
+  dock at once (one the user woke stays a card for one round of minutes).
+
+## The Inbox
+
+What waits on the user, at the top of the agents, a group like the repositories on a quiet panel. Its head: a tray, *Inbox*, how many
+ask for the user (an amber dot) and how many answers are new (a green dot), ✓✓ (on hover: mark the new answers read, with Undo) and
+Alt+J.
+
+One row per agent, two lines like a card:
+
+- its face, its name, its repository (the repository's colour in its dot), then a tag, *asks* (amber) or *new* (green), and how long
+  ago; on hover, the same place says what a click does (*answer ↵*, *read ↵*), so nothing moves;
+- the question it asks, or the first line of its answer.
+
+A bar of its kind's colour at its left; the next one Alt+J goes to has it longer. Who asks comes first, then the new answers, each in the
+order of the list. The open tab is not in it. A click opens the tab, and its group if collapsed. The Inbox shows four rows, then how
+many more. It is not there when nothing waits.
 
 An answer not read yet also marks its card *NEW* (`card-status.js`, the unseen tracker).
 
