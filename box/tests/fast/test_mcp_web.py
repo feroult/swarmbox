@@ -161,9 +161,10 @@ const remote = (url) => ({ type: 'streamable-http', url });
 const entry = (name, extra = {}, status = 'active') => ({ server: { name, description: `about ${name.split('/').pop()}`, version: '1.0.0', ...extra },
   _meta: { 'io.modelcontextprotocol.registry/official': { status } } });
 const PAGES = {
+  // as the real registry: the page of "github" is full of other GitHub accounts, GitHub's own server is asked by its namespace
+  'io.github.github/': [entry('io.github.github/github-mcp-server', { title: 'GitHub', remotes: [remote('https://api.githubcopilot.com/mcp/')] })],
   github: [entry('io.github.getsentry/sentry-mcp', { remotes: [remote('https://mcp.sentry.dev/mcp')] }),
            entry('ai.smithery/smithery-ai-github', { title: 'GitHub (Smithery)', remotes: [remote('https://server.smithery.ai/github/mcp')] }),
-           entry('io.github.github/github-mcp-server', { title: 'GitHub', remotes: [remote('https://api.githubcopilot.com/mcp/')] }),
            entry('com.example/github-gone', { remotes: [remote('https://mcp.example.com/mcp')] }, 'deleted')],
   notion: [entry('com.mcparmory/notion', { remotes: [remote('https://gw.other.example/notion')] }),
            entry('dev.octri/notion', { remotes: [remote('https://mcp.octri.dev/notion')] }),
@@ -212,7 +213,8 @@ try {
   // the registry is asked the latest versions; a match of io.github. alone and a deleted server are dropped; the service itself first
   let r = await api('GET', '/api/mcp/registry?q=GitHub');
   assert.equal(r.status, 200, JSON.stringify(r.data));
-  assert.deepEqual(asked, ['/v0.1/servers?search=github&version=latest&limit=100']);
+  assert.deepEqual(asked.sort(), ['/v0.1/servers?search=github&version=latest&limit=100',
+    '/v0.1/servers?search=io.github.github%2F&version=latest&limit=100']);
   assert.deepEqual(r.data.items.map((i) => [i.name, i.own, i.verified]),
     [['io.github.github/github-mcp-server', true, true], ['ai.smithery/smithery-ai-github', false, true]]);   // smithery.ai runs it
   assert.deepEqual(r.data.items[0].publisher, { kind: 'github', who: 'github', label: 'github' });
@@ -228,7 +230,7 @@ try {
 
   // the same search again comes from the cache
   await api('GET', '/api/mcp/registry?q=notion');
-  assert.equal(asked.length, 2);
+  assert.equal(asked.length, 4);
 
   // too short a search, and a registry that fails
   r = await api('GET', '/api/mcp/registry?q=n');

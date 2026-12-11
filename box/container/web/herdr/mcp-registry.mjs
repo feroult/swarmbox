@@ -99,18 +99,26 @@ export async function search(query, { now = Date.now() } = {}) {
   const q = String(query || '').trim().toLowerCase();
   const hit = cache.get(q);
   if (hit && now - hit.at < TTL_MS) return { items: hit.items, more: hit.more };
-  // the registry matches a substring of the name: the first word asks it, every word filters what comes back
-  const url = `${registryBase()}/v0.1/servers?search=${encodeURIComponent(q.split(/\s+/)[0])}&version=latest&limit=100`;
+  // the registry matches a substring of the name: the first word asks it, every word filters what comes back. Its page is in the order of
+  // the names, so a word of "io.github." fills it with GitHub accounts (a search of "github" ends at io.github.0x...): the GitHub account
+  // of that name (io.github.github/) is asked too, and comes first
+  const word = q.split(/\s+/)[0];
+  const ask = (term) => httpRequest(`${registryBase()}/v0.1/servers?search=${encodeURIComponent(term)}&version=latest&limit=100`,
+    { timeoutMs: FETCH_TIMEOUT_MS, headers: { Accept: 'application/json', 'User-Agent': 'swarmbox-studio' } });
+  const [main, own] = await Promise.allSettled([ask(word), ask(`io.github.${word}/`)]);
   let answer;
   try {
-    const r = await httpRequest(url, { timeoutMs: FETCH_TIMEOUT_MS, headers: { Accept: 'application/json', 'User-Agent': 'swarmbox-studio' } });
-    if (!r.ok) throw new Error(`the MCP Registry answered ${r.status}`);
-    answer = r.json();
+    if (main.status === 'rejected') throw main.reason;
+    if (!main.value.ok) throw new Error(`the MCP Registry answered ${main.value.status}`);
+    answer = main.value.json();
   } catch (err) {
     const e = new Error(err.name === 'TimeoutError' ? 'the MCP Registry did not answer in time' : (err.message || 'the MCP Registry cannot be reached'));
     e.code = 'registry_unavailable';
     throw e;
   }
+  let first = [];
+  try { if (own.status === 'fulfilled' && own.value.ok) first = own.value.json().servers || []; } catch (_) { /* the main answer is enough */ }
+  if (Array.isArray(first) && first.length) answer = { ...answer, servers: [...first, ...(Array.isArray(answer.servers) ? answer.servers : [])] };
   const items = normalize(answer, q);
   const more = Boolean(answer && answer.metadata && answer.metadata.nextCursor);
   cache.set(q, { at: now, items, more });

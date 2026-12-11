@@ -1,0 +1,1 @@
+- Fixed: in Settings > MCP, "Find a server" now finds GitHub's official server (io.github.github/github-mcp-server) when you search "github"; before, the registry's first page was filled with other GitHub accounts and it never showed.
