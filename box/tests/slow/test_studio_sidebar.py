@@ -3,8 +3,10 @@
 Agents in three git repositories, each a fake `claude` that reports the state the test writes to a file (OSC 7501). The page is driven
 through Chromium's own input events: a group dragged by its header and a card moved with Alt+↑ keep their place after a reload and on
 the server; closing the first agent moves no group and its repository comes back to the same place; a group collapses to one line; a
-card folds and opens again when its tab is opened; an agent that asks for the user is listed under "For you" and Alt+J goes to it; a
-quiet agent's card shows its last answer, the whole of it on a press without opening the tab; Alt+1 opens the first card on screen.
+card folds and opens again when its tab is opened; a repository's quiet agents fold at once from its head (its icon on hover, its ⋯
+menu), and its git signs stay clickable when those actions show on hover; an agent that asks for the user is listed under "For you" and Alt+J goes
+to it; a quiet agent's card shows the first line of its last answer, and a press on it opens the tab; Alt+1 opens the first card on
+screen.
 
 The stack (tests/support/studio_support.py) shares nothing with the box it runs in. Needs SWARMBOX_TEST_REAL=1 (sh dev/test-slow.sh sets
 it); skips when hc, node, chromium or node_modules are missing. Screenshots of a failed step go to $SWARMBOX_TEST_SHOTS or a kept
@@ -43,7 +45,7 @@ def jsl(value):
 class TheAgentList(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        cls.stack = studio_support.StudioStack(tabs=("sh",))
+        cls.stack = studio_support.StudioStack(tabs=("sh",), hover=True)
         try:
             cls.stack.start()
         except BaseException:
@@ -132,6 +134,13 @@ class TheAgentList(unittest.TestCase):
         self.mouse(page, "mousePressed", x, y)
         self.mouse(page, "mouseReleased", x, y, 0)
 
+    def hover_click(self, page, expr):
+        """a mouse's click on what shows on hover: it moves there first (a redraw leaves :hover as it was until the mouse moves)"""
+        x, y = self.center(page, expr)
+        self.mouse(page, "mouseMoved", x - 3, y, 0)
+        self.mouse(page, "mouseMoved", x, y, 0)
+        self.click(page, expr)
+
     def card(self, key):
         return "document.querySelector('#sidebar-agents .agent-card[data-row-for=%s]')" % js(self.tabs[key])
 
@@ -217,6 +226,45 @@ class TheAgentList(unittest.TestCase):
             self.click(page, "%s.querySelector('.agent-card-name')" % self.card("b1"))
             page.wait_for("%s.classList.contains('active') && !%s.classList.contains('is-folded')" % (self.card("b1"), self.card("b1")),
                           5, "opening its tab opens the card")
+        head = "%s.querySelector('.repo-group-head')" % self.group("gamma")
+        folded = "[...%s.querySelectorAll('.agent-card.is-folded')].length" % self.group("gamma")
+        with self.step(page, "git-signs-stay-clickable-on-hover"):
+            # a sign as the repository's git status draws it (this stack runs no git scan): it must stay where it is, under the
+            # pointer, when the actions come
+            page.eval("(() => { const b = document.createElement('button'); b.type = 'button'; b.className = 'repo-main-pill is-dirty';"
+                      " b.textContent = '●1'; b.onclick = () => { window.__signClicked = true; };"
+                      " %s.querySelector('.repo-group-sig').appendChild(b); })()" % head)
+            sign = "%s.querySelector('.repo-group-sig .repo-main-pill')" % head
+            hov = "getComputedStyle(%s.querySelector('.repo-group-hov')).display" % head
+            self.mouse(page, "mouseMoved", 5, 5, 0)
+            page.wait_for("%s === 'none'" % hov, 5, "no actions at rest")
+            before = page.eval("(%s).getBoundingClientRect().left" % sign)
+            x, y = self.center(page, "%s.querySelector('.repo-group-title')" % head)
+            self.mouse(page, "mouseMoved", x, y, 0)
+            page.wait_for("%s === 'flex'" % hov, 5, "the actions on hover")
+            self.assertLessEqual(page.eval("%s.querySelector('.repo-group-hov').getBoundingClientRect().right" % head),
+                                 page.eval("(%s).getBoundingClientRect().left" % sign), "before the signs")
+            self.assertEqual(page.eval("(%s).getBoundingClientRect().left" % sign), before, "the sign does not move under the pointer")
+            self.hover_click(page, sign)
+            self.assertTrue(page.eval("window.__signClicked === true"), "a click on a sign reaches it on hover")
+            self.assertEqual(page.eval("%s.querySelector('.repo-fold-quiet').title" % head), "Fold 2 quiet agents")
+        with self.step(page, "fold-the-quiet-ones"):
+            self.hover_click(page, "%s.querySelector('.repo-fold-quiet')" % head)
+            page.wait_for("%s === 2" % folded, 5, "gamma's two quiet agents folded")
+            self.assertFalse(page.eval("%s.classList.contains('is-folded')" % self.card("b1")), "another repository is untouched")
+            self.press(page, "z", "ctrl")
+            page.wait_for("%s === 0" % folded, 5, "Ctrl+Z opens both")
+            self.hover_click(page, "%s.querySelector('.repo-more-btn')" % head)
+            page.wait_for("!!document.querySelector('.card-ctx-menu')", 5, "gamma's menu")
+            page.eval("[...document.querySelectorAll('.card-ctx-menu .card-ctx-item')].find((b) => b.textContent.startsWith('Fold the quiet ones')).click()")
+            page.wait_for("%s === 2" % folded, 5, "folded from the menu")
+            self.hover_click(page, "%s.querySelector('.repo-more-btn')" % head)
+            page.wait_for("!!document.querySelector('.card-ctx-menu')", 5, "gamma's menu again")
+            self.assertTrue(page.eval("[...document.querySelectorAll('.card-ctx-menu .card-ctx-item')].find((b) => b.textContent.startsWith('Fold the quiet ones')).disabled"),
+                            "nothing left to fold")
+            page.eval("[...document.querySelectorAll('.card-ctx-menu .card-ctx-item')].find((b) => b.textContent.startsWith('Unfold every agent')).click()")
+            page.wait_for("%s === 0" % folded, 5, "unfolded from the menu")
+            self.assertTrue(studio_support.wait_until(lambda: self.api("GET", "/api/layout")["layout"]["folded"] == {}, 5), "and on the server")
 
     def card_key(self, key):
         t = next(t for t in self.api("GET", "/api/tabs")["terminals"] if t["address"] == self.tabs[key])
@@ -251,14 +299,12 @@ class TheAgentList(unittest.TestCase):
             self.assertTrue(studio_support.wait_until(lambda: self.status_of("b1") == "working", 10), "b1 works")
             self.state(self.tabs["b1"], "done")
             reply = "%s.querySelector('.agent-card-reply')" % self.card("b1")
-            page.wait_for("(%s)?.textContent === %s" % (reply, js(answer)), 15, "the answer on b1's card")
+            page.wait_for("(%s)?.textContent === %s" % (reply, js(answer.split("\n")[0])), 15, "the answer's first line on b1's card")
             self.assertEqual(page.eval("getComputedStyle(%s).whiteSpace" % reply), "nowrap")
-            self.click(page, reply)
-            page.wait_for("%s.classList.contains('is-peek')" % self.card("b1"), 5, "the whole answer")
-            self.assertFalse(page.eval("%s.classList.contains('active')" % self.card("b1")), "a press on the answer opens no tab")
-            self.assertGreater(page.eval("(%s).getBoundingClientRect().height" % reply), 24)
             self.assertIn(self.tabs["b1"], [r.get("attnFor") for r in page.eval(
                 "[...document.querySelectorAll('.attn-row')].map((r) => ({ attnFor: r.dataset.attnFor }))")], "a new answer is listed")
+            self.click(page, reply)
+            page.wait_for("%s.classList.contains('active')" % self.card("b1"), 5, "a press on the answer opens the tab")
 
     def test_4_on_a_phone_a_rows_menu_moves_it_and_its_repository(self):
         page = self.stack.browser.new_page(390, 844, True)
@@ -271,6 +317,9 @@ class TheAgentList(unittest.TestCase):
         with self.step(page, "phone-sheet"):
             page.eval("document.getElementById('btn-mobile-switcher').click()")
             page.wait_for("%s.length >= 3" % rows, 10, "the sheet's groups")
+            title = "document.getElementById('sessions-sheet-title')"
+            page.wait_for("document.activeElement === %s" % title, 5, "the sheet's heading takes the focus (a screen reader reads it)")
+            self.assertEqual(page.eval("getComputedStyle(%s).outlineStyle" % title), "none", "with no ring: it is no control")
             last = page.eval("%s.at(-1)" % rows)
             page.eval("document.querySelectorAll('.ms-group[data-group]')[%s].querySelector('.ms-row .ms-act-btn').click()"
                       % (page.eval("%s.length" % rows) - 1))
@@ -281,23 +330,13 @@ class TheAgentList(unittest.TestCase):
             self.assertTrue(studio_support.wait_until(
                 lambda: self.api("GET", "/api/layout")["layout"]["groups"][0].endswith("/" + last), 5), "kept by the server")
         row = "document.querySelector('.ms-row[data-row-for=%s]')" % js(self.tabs["b1"])
-        with self.step(page, "phone-answer-sheet"):
+        with self.step(page, "phone-answer-line"):
             page.wait_for("!!(%s)?.querySelector('.agent-card-reply')" % row, 10, "b1's answer on its row")
-            heights = "[...document.querySelectorAll('.ms-group[data-group] .ms-row')].map((r) => Math.round(r.getBoundingClientRect().height))"
-            before = page.eval(heights)
-            one_line = page.eval("(() => { const b = (%s).querySelector('.agent-card-reply');"
-                                 " return Math.round(b.getBoundingClientRect().height) <= Math.ceil(parseFloat(getComputedStyle(b).lineHeight)); })()" % row)
-            self.assertTrue(one_line, "a two-line answer takes one line of its row")
+            self.assertEqual(page.eval("(%s).querySelector('.agent-card-reply').textContent" % row), "Done: the parser is fixed.")
+            self.assertTrue(page.eval("!document.querySelector('.reply-sheet')"), "no sheet of its own")
             page.eval("(%s).querySelector('.agent-card-reply').click()" % row)
-            page.wait_for("!document.getElementById('studio-popover-backdrop').classList.contains('hidden')", 5, "the answer's sheet")
-            self.assertEqual(page.eval("document.querySelector('.reply-sheet-text')?.textContent"),
-                             "Done: the parser is fixed.\nAll 42 tests pass; the fix is in parse.py.")
-            self.assertEqual(page.eval(heights), before, "the list under it does not move")
-            self.assertFalse(page.eval("(%s).classList.contains('active')" % row), "reading opens no tab")
-            page.eval("document.querySelector('.reply-sheet-open').click()")
-            page.wait_for("document.getElementById('studio-popover-backdrop').classList.contains('hidden')", 5, "the sheet closed")
             self.assertTrue(studio_support.wait_until(lambda: page.eval(
-                "!!document.querySelector('.agent-card.active[data-row-for=%s]')" % js(self.tabs["b1"])), 5), "Open tab opened b1")
+                "!!document.querySelector('.agent-card.active[data-row-for=%s]')" % js(self.tabs["b1"])), 5), "a press on it opens b1")
 
     def status_of(self, key):
         t = next((t for t in self.api("GET", "/api/tabs")["terminals"] if t["address"] == self.tabs[key]), None)

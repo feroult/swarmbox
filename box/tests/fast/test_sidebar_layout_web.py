@@ -47,12 +47,9 @@ out.folds = [s.get().collapsed, s.get().folded];
 out.unchanged = s.patch({ collapsed: { 'repo:/w/c': true }, folded: { 't1@1': true } });
 s.patch({ folded: { 't1@1': null } });
 out.unfolded = s.get().folded;
-s.sync([a1, tab('t3', 3, '/w/a', 'working'), tab('t4', 4, '/w/b'), tab('t5', 5, '/w/c')]);
-out.keptOpenWorks = s.get().folded;
 s.patch({ folded: { 't1@1': true } });
 s.sync([tab('t3', 3, '/w/a'), tab('t4', 4, '/w/b'), tab('t5', 5, '/w/c')]);
 out.closedFold = s.get().folded;
-out.prefs = [s.patch({ prefs: { fold_after_min: 7 } }), s.patch({ prefs: { fold_after_min: 60 } }), s.get().prefs];
 // past the cap, the earliest groups with no agent go
 const big = createLayoutStore();
 for (let i = 0; i < MAX_GROUPS + 3; i++) big.sync([tab(`t${i}`, i, `/w/g${i}`)]);
@@ -68,7 +65,7 @@ out.mode = (fs.statSync(file).mode & 0o777).toString(8);
 out.reloaded = createLayoutStore({ file }).get();
 fs.writeFileSync(`${dir}/broken.json`, '{not json');
 out.broken = createLayoutStore({ file: `${dir}/broken.json` }).get().groups;
-fs.writeFileSync(`${dir}/odd.json`, JSON.stringify({ groups: ['g', 'g', 7], cards: { g: 'x', h: ['k'] }, collapsed: ['g', 'gone'], folded: { k: 'yes', j: true }, accents: { g: 2, gone: 1, x: 9 }, prefs: { fold_after_min: 3 } }));
+fs.writeFileSync(`${dir}/odd.json`, JSON.stringify({ groups: ['g', 'g', 7], cards: { g: 'x', h: ['k'] }, collapsed: ['g', 'gone'], folded: { k: 'yes', j: true, i: false }, accents: { g: 2, gone: 1, x: 9 }, prefs: { fold_after_min: 3 } }));
 out.odd = createLayoutStore({ file: `${dir}/odd.json` }).get();
 // colours: every group on screen its own while there are enough, kept when the groups move and when others come and go
 const c = createLayoutStore();
@@ -184,7 +181,6 @@ class LayoutStoreTest(unittest.TestCase):
         self.assertTrue(changed)
         self.assertEqual(layout["groups"], ["repo:/w/a", "repo:/w/b"])
         self.assertEqual(layout["cards"], {"repo:/w/a": ["t1@1", "t3@3"], "repo:/w/b": ["t2@2"]})
-        self.assertEqual(layout["prefs"], {"fold_after_min": 15})
         self.assertFalse(self.out["again"])
 
     def test_the_users_moves_are_kept(self):
@@ -201,16 +197,12 @@ class LayoutStoreTest(unittest.TestCase):
         self.assertEqual(self.out["mended"]["groups"], ["repo:/w/c", "repo:/w/b", "repo:/w/a"])
 
     def test_only_known_groups_and_cards_fold_and_a_fold_given_again_changes_nothing(self):
-        self.assertEqual(self.out["folds"], [["repo:/w/c"], {"t1@1": True, "t3@3": False}])
+        self.assertEqual(self.out["folds"], [["repo:/w/c"], {"t1@1": True}])
         self.assertFalse(self.out["unchanged"])
-        self.assertEqual(self.out["unfolded"], {"t3@3": False})
+        self.assertEqual(self.out["unfolded"], {})
 
-    def test_a_card_kept_open_folds_by_itself_again_once_it_works_and_a_closed_one_is_forgotten(self):
-        self.assertEqual(self.out["keptOpenWorks"], {})
+    def test_a_closed_cards_fold_is_forgotten(self):
         self.assertEqual(self.out["closedFold"], {})
-
-    def test_the_fold_minutes_are_one_of_the_choices(self):
-        self.assertEqual(self.out["prefs"], [False, True, {"fold_after_min": 60}])
 
     def test_past_the_cap_the_earliest_empty_groups_go(self):
         n, first, last = self.out["cap"]
@@ -224,7 +216,7 @@ class LayoutStoreTest(unittest.TestCase):
         self.assertEqual(self.out["reloaded"]["collapsed"], ["repo:/w/b"])
         self.assertEqual(self.out["broken"], [])
         self.assertEqual(self.out["odd"], {"groups": ["g"], "cards": {"h": ["k"]}, "collapsed": ["g"], "folded": {"j": True},
-                                           "accents": {"g": 2}, "prefs": {"fold_after_min": 15}})
+                                           "accents": {"g": 2}})
 
     def test_each_group_on_screen_has_its_own_colour_and_keeps_it(self):
         self.assertEqual(self.out["colours"], {"six": 6, "kept": True, "newTakesTheFreeOne": True, "seventh": 7})

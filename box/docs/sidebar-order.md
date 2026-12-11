@@ -12,8 +12,8 @@ nothing. It is saved to `$XDG_STATE_HOME/swarmbox/layout.json` and holds:
 - the groups in order;
 - the cards of each group in order;
 - the collapsed groups;
-- the cards the user folded or kept open;
-- after how many quiet minutes a card folds by itself.
+- the cards the user folded;
+- each group's colour.
 
 **What goes where:**
 
@@ -34,36 +34,46 @@ nothing. It is saved to `$XDG_STATE_HOME/swarmbox/layout.json` and holds:
 - On a touch screen: hold it still for a moment, then move it (a swipe still scrolls the list). The others make room as it passes;
   Esc cancels.
 - From the keyboard: Alt+↑/↓ on a card, or on a group's chevron, moves it one place; Alt+Shift+↑/↓ moves it to the top or the bottom.
-- From the menus: a card's ⋯ menu or a right click; a group's right click.
+- From the menus: a card's ⋯ menu or a right click; a group's ⋯ menu or a right click.
 - On a phone, the sessions sheet keeps the same order; a row's ⋯ menu moves the agent and its repository (the sheet has no drag
-  and no folding).
+  and no folding: every row keeps one height).
 
 Every move shows a toast with *Undo*, and Ctrl+Z in the list undoes the last move or fold. The page applies a move at once, then sends
 it (PATCH `/api/layout`). The server mends a list that names keys it does not know or leaves some out, so a page a step behind never
 loses a card. Every page gets the new layout in a `layout` message.
 
+## A group's head
+
+One quiet line: the chevron, the repository's name, which takes the width, then what its git says as short signs with no border:
+
+- `●3` files not committed, `↑2` commits not pushed, `↑…` a push running, `◌` a check running, `✕` a check failed or a push refused;
+- the worktrees, a branch sign and how many (with an amber dot when one needs a look);
+- the Sysop's context of the repository, its book sign;
+- on a collapsed group, `!n` when agents need the user.
+
+Each sign says its words on hover (and to a screen reader), and a click on it opens what it says: the repository's git, its worktrees,
+its context. The group's actions show on hover or focus, between the name and the signs (the name gives them its room; the signs never
+move under the pointer): *Fold the quiet ones* (when there are; its title says how many), ⋯ and +. A touch screen has no hover: ⋯ and
++ stay, and *Fold the quiet ones* is in ⋯. The ⋯ menu (or a right click on the head):
+
+- *Fold the quiet ones* and *Unfold every agent*;
+- *Collapse* or *Expand*, move up, to the top or down, *Collapse the others*, *Expand all*;
+- *Git and worktrees…* and *Repository context…*, what the signs open.
+
 ## Folding
+
+Nothing folds by itself: a card or a group changes height only when the user asks.
 
 **A group** collapses under its chevron, or with a click on its name; ←/→ on the chevron; Alt+[ and Alt+] act on every group. A
 collapsed group stays one line with how many agents it has, the agents small in a row, and how many need the user or work.
 
 **A card** folds to one line in its place: its icon small, its name and its state. Its ⌄ button sits beside its number; it is always
 shown on the open tab and on a folded card, and on hover or focus on the others. ← folds a card and → opens it again; the ⋯ menu does
-the same.
+the same. A folded card stays so until the user opens it or its tab. While folded, its line still shows its state as it changes
+(working, needs you), and an agent that needs the user is listed under *For you*.
 
-- A card the user folded stays folded until they open its tab or unfold it.
-- A card the user opened stays open until it works again.
-
-**Folding by itself:** a card with nothing for the user (idle, or done with its answer already seen) folds after *Settings › Sessions ›
-Fold quiet agents* minutes: 5, 15 (the default), 60 or never. The minutes count from its last change of state or the last time the user
-was on its tab, whichever is later. That time is kept by each browser (`swarmbox-herdr-seen` in localStorage). These never fold by
-themselves:
-
-- the open tab;
-- an answer not read yet;
-- an agent that works, needs the user, is stuck or starting.
-
-A folded card that starts working opens again.
+**Fold the quiet ones** folds, in one step to undo, every quiet agent of a repository (done or idle) but the open tab; an answer not
+read yet folds too, and keeps its dot and its place under *For you*. *Unfold every agent* opens them again.
 
 ## What waits on you
 
@@ -75,12 +85,9 @@ An answer not read yet also marks its card *NEW* (`card-status.js`, the unseen t
 
 ## The last answer
 
-When an agent is quiet (done or idle), its card (and its row in the phone's sheet) shows the last thing it wrote, `↳` and one line,
-instead of its status line. A press on that line shows the whole answer without opening the tab:
-
-- in the sidebar, in the card, which grows (another press closes it);
-- on a phone, in a sheet of its own over the list (its name, repository and agent, the answer, which scrolls when long, and *Open tab*).
-  The rows of the phone's list always keep one height: nothing under the thumb moves.
+When an agent is quiet (done or idle), its card (and its row in the phone's sheet) shows the first line of the last thing it wrote,
+`↳` and one line, instead of its status line. It is text: a press on it opens the tab, as anywhere on the card, and the whole answer is
+in the terminal. A card and a row keep their height.
 
 The server reads it from the agent's own transcript (`last-reply.mjs`) and sends it in each snapshot (`replies`).
 

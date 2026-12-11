@@ -8,7 +8,7 @@
 import { state, dom } from './state.js';
 import { t as tr } from './i18n.js';
 import { showActionToast, showTermToast } from './ui-chrome.js';
-import { moveKey, placeLive, cardKey, FOLD_DEFAULT } from './sidebar-order.js';
+import { moveKey, placeLive, cardKey } from './sidebar-order.js';
 
 let render = () => {};
 let hold = () => {};
@@ -17,19 +17,13 @@ const UNDO_MAX = 20;
 
 // --- what the layout says ----------------------------------------------------------------------------------------------------
 
-export function foldAfterMin() {
-  const v = state.layout && state.layout.prefs && state.layout.prefs.fold_after_min;
-  return typeof v === 'number' ? v : FOLD_DEFAULT;
-}
-
 export function isCollapsed(groupKey) {
   return Boolean(state.layout && Array.isArray(state.layout.collapsed) && state.layout.collapsed.includes(groupKey));
 }
 
-// The user's fold of a card: true (folded), false (kept open), or null (it folds by itself)
-export function foldOverride(t) {
-  const v = state.layout && state.layout.folded && state.layout.folded[cardKey(t)];
-  return typeof v === 'boolean' ? v : null;
+// isFolded(t): the user folded this card to one line (nothing folds by itself)
+export function isFolded(t) {
+  return Boolean(state.layout && state.layout.folded && state.layout.folded[cardKey(t)] === true);
 }
 
 // The page's copy of the layout, changed as the server will change it (the lists sent are whole lists)
@@ -150,55 +144,28 @@ export function setCollapsedMany(map) {
   if (Object.keys(changed).length) patchLayout({ collapsed: changed });
 }
 
-// setFolded(t, folded, name, { quiet }): the user folds a card (true) or keeps it open (false); null gives it back to folding by
-// itself. quiet: no toast and nothing to undo (opening a folded card's tab opens the card)
+// setFolded(t, folded, name, { quiet }): the user folds a card to one line (true) or opens it (false). quiet: no toast and nothing to
+// undo (opening a folded card's tab opens the card)
 export function setFolded(t, folded, name, { quiet = false } = {}) {
   const k = cardKey(t);
-  const was = foldOverride(t);
-  if (was === folded) return;
-  if (quiet) { patchLayout({ folded: { [k]: folded } }); return; }
-  patchLayout({ folded: { [k]: folded } }, {
-    undo: { folded: { [k]: was } },
-    toast: folded === true ? tr('tabs.layout_folded', { name }) : folded === false ? tr('tabs.layout_kept_open', { name }) : '',
+  const was = isFolded(t);
+  if (was === Boolean(folded)) return;
+  const to = folded ? true : null;
+  if (quiet) { patchLayout({ folded: { [k]: to } }); return; }
+  patchLayout({ folded: { [k]: to } }, {
+    undo: { folded: { [k]: was ? true : null } },
+    toast: tr(folded ? 'tabs.layout_folded' : 'tabs.layout_unfolded', { name }),
   });
 }
 
-// --- when the user last looked at each tab -----------------------------------------------------------------------------------
-// A quiet card folds some minutes after the later of its last change of state and the last time the user was on it. Kept in the
-// browser (each page folds by what it was shown), pruned to the live tabs.
-
-const SEEN_KEY = 'swarmbox-herdr-seen';
-let seen = null;
-let seenActive = '';
-
-function loadSeen() {
-  if (seen) return seen;
-  seen = new Map();
-  try {
-    const raw = JSON.parse(localStorage.getItem(SEEN_KEY) || '{}');
-    for (const [k, v] of Object.entries(raw)) if (Number.isFinite(v)) seen.set(k, v);
-  } catch (_) {}
-  return seen;
-}
-
-function saveSeen() {
-  try { localStorage.setItem(SEEN_KEY, JSON.stringify(Object.fromEntries(seen))); } catch (_) {}
-}
-
-// noteSeen(activeId, liveAddrs, now): called on every redraw; the tab the user leaves is seen until now
-export function noteSeen(activeId, liveAddrs, now = Date.now()) {
-  const m = loadSeen();
-  const visible = typeof document === 'undefined' || document.visibilityState !== 'hidden';
-  let changed = false;
-  if (seenActive && seenActive !== activeId) { m.set(seenActive, now); changed = true; }
-  if (activeId && visible) { m.set(activeId, now); if (seenActive !== activeId) changed = true; }
-  seenActive = activeId || '';
-  for (const k of [...m.keys()]) if (!liveAddrs.has(k)) { m.delete(k); changed = true; }
-  if (changed) saveSeen();
-}
-
-export function lastSeenMs(address) {
-  return loadSeen().get(address) || 0;
+// setFoldedMany(terms, folded, toast): several cards at once ("Fold the quiet ones", "Open all"), one step to undo
+export function setFoldedMany(terms, folded, toast) {
+  const ks = (terms || []).filter((t) => isFolded(t) !== Boolean(folded)).map((t) => cardKey(t));
+  if (!ks.length) return;
+  patchLayout({ folded: Object.fromEntries(ks.map((k) => [k, folded ? true : null])) }, {
+    undo: { folded: Object.fromEntries(ks.map((k) => [k, folded ? null : true])) },
+    toast,
+  });
 }
 
 // --- drag ----------------------------------------------------------------------------------------------------------------------
