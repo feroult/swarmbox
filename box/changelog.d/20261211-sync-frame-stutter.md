@@ -1,0 +1,1 @@
+- Fixed: typing in Grok (and other agents that draw each change as a synchronized frame) no longer stutters and flickers now and then in the Web Studio: when the terminal's output ran from one frame into the next, the Studio held the screen for up to 120 ms and then showed half of the next frame.
