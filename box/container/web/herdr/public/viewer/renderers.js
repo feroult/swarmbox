@@ -12,6 +12,8 @@ const ICONS = {
   download: '<path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/>',
   wide: '<polyline points="15 3 21 3 21 9"/><polyline points="9 21 3 21 3 15"/><line x1="21" y1="3" x2="14" y2="10"/><line x1="3" y1="21" x2="10" y2="14"/>',
   newTab: '<path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/><polyline points="15 3 21 3 21 9"/><line x1="10" y1="14" x2="21" y2="3"/>',
+  focus: '<path d="M8 3H5a2 2 0 0 0-2 2v3"/><path d="M21 8V5a2 2 0 0 0-2-2h-3"/><path d="M3 16v3a2 2 0 0 0 2 2h3"/><path d="M16 21h3a2 2 0 0 0 2-2v-3"/>',
+  close: '<line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/>',
   more: '<circle cx="5" cy="12" r="1.6"/><circle cx="12" cy="12" r="1.6"/><circle cx="19" cy="12" r="1.6"/>',
 };
 const svg = (name) =>
@@ -39,6 +41,7 @@ export function buildShellHtml(mode) {
             '<button type="button" class="sbv-icon-btn" data-act="refresh" title="' + a('viewer.refresh_key') + '" aria-label="' + a('viewer.refresh') + '">' + svg('refresh') + label('viewer.refresh') + '</button>' +
             '<button type="button" class="sbv-icon-btn" data-act="copy-path" title="' + a('viewer.copy_path') + '" aria-label="' + a('viewer.copy_path') + '">' + svg('copy') + label('viewer.copy_path') + '</button>' +
             '<a class="sbv-icon-btn hidden" data-act="download" title="' + a('viewer.download') + '" aria-label="' + a('viewer.download') + '">' + svg('download') + label('viewer.download') + '</a>' +
+            '<button type="button" class="sbv-icon-btn" data-act="focus" aria-pressed="false" title="' + a('viewer.fullscreen_key') + '" aria-label="' + a('viewer.fullscreen') + '">' + svg('focus') + label('viewer.fullscreen') + '</button>' +
             (mode === 'drawer'
               ? '<button type="button" class="sbv-icon-btn desktop-only" data-act="expand" aria-pressed="false" title="' + a('viewer.wide') + '" aria-label="' + a('viewer.wide') + '">' + svg('wide') + label('viewer.wide') + '</button>' +
                 '<a class="sbv-icon-btn" data-act="new-tab" target="_blank" rel="noopener noreferrer" title="' + a('viewer.new_tab_title') + '" aria-label="' + a('viewer.new_tab') + '">' + svg('newTab') + label('viewer.new_tab') + '</a>'
@@ -51,6 +54,7 @@ export function buildShellHtml(mode) {
       '</header>' +
       '<div class="sbv-subbar hidden" data-role="subbar" role="toolbar" aria-label="' + a('viewer.view_options') + '"></div>' +
       '<div class="sbv-body" data-role="body"></div>' +
+      '<button type="button" class="sbv-focus-exit" data-act="focus-exit" title="' + a('viewer.fullscreen_exit_key') + '" aria-label="' + a('viewer.fullscreen_exit') + '">' + svg('close') + '</button>' +
     '</div>'
   );
 }

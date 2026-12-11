@@ -239,13 +239,15 @@ window.addEventListener('keydown', (e) => {
     return;
   }
   if (state.fileDrawerOpen) {
+    const viewer = getFileViewer();
     if (e.key === 'Escape') {
       e.preventDefault();
       e.stopPropagation();
-      closeFileDrawer();
+      // Esc leaves the viewer's full screen first, then closes the drawer
+      if (viewer && viewer.isFocused()) viewer.setFocus(false);
+      else closeFileDrawer();
       return;
     }
-    const viewer = getFileViewer();
     if (viewer) viewer.handleKey(e);
     return;
   }

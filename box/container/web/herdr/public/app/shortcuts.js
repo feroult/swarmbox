@@ -52,6 +52,7 @@ export const SHORTCUTS = [
   { id: 'paste_image', group: 'terminal', label: 'terminal.kbd_paste_image', keys: [['Mod', 'Shift', 'V']], match: [] },
   { id: 'shell_alt', group: 'terminal', label: 'terminal.kbd_shell_alt', keys: [['Alt', 'B'], ['Alt', 'F']], match: [] },
   { id: 'viewer_refresh', group: 'viewer', label: 'terminal.kbd_viewer_refresh', keys: [['R']], match: [] },
+  { id: 'viewer_fullscreen', group: 'viewer', label: 'terminal.kbd_viewer_fullscreen', keys: [['F']], match: [] },
   { id: 'viewer_images', group: 'viewer', label: 'terminal.kbd_viewer_images', keys: [['← / →']], match: [] },
 ];
 

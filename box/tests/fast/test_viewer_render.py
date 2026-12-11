@@ -352,5 +352,80 @@ class ViewerRenderTests(unittest.TestCase):
         self.assertEqual(res["log"], "LOG")
 
 
+    def test_the_standalone_page_pushes_an_entry_per_file_and_back_reopens_it_at_its_scroll(self):
+        res = run_node(self, r"""
+            // a browser history: entries of { url, state }; pushState drops the entries ahead
+            const entries = [{ url: '/view?path=%2Fh', state: null }];
+            let at = 0;
+            const listeners = {};
+            const setLoc = () => { const [p, q] = entries[at].url.split('?'); window.location.pathname = p; window.location.search = '?' + q; };
+            globalThis.window = {
+              location: {},
+              addEventListener: (type, fn) => { listeners[type] = fn; },
+              history: {
+                get state() { return entries[at].state; },
+                replaceState: (state, _t, url) => { entries[at] = { url, state }; setLoc(); },
+                pushState: (state, _t, url) => { entries.splice(at + 1); entries.push({ url, state }); at++; setLoc(); },
+              },
+            };
+            setLoc();
+            const go = async (d) => { at += d; setLoc(); listeners.popstate({ state: entries[at].state }); await frames(); };
+            FILES['/h'] = {
+              stat: { ok: true, kind: 'dir', path: '/h', displayPath: '/h', name: 'h', category: 'dir', size: 0, rawUrl: '' },
+              list: { ok: true, items: [{ kind: 'file', name: 'a.py', path: '/h/a.py', category: 'code', size: 3 }] },
+            };
+            addFile('/h/a.py', 'code', { content: 'x = 1' });
+            const page = new El('div');
+            const v = createViewer({ container: page, mode: 'standalone' });
+            const pageBody = page.querySelector('[data-role="body"]');
+            await v.open('/h');
+            out.first = entries.length;
+            pageBody.scrollTop = 300;
+            await v.open('/h/a.py');
+            await frames();
+            page.querySelector('[data-act="refresh"]').click();
+            await frames();
+            out.pushed = entries.map((e) => e.url);
+            await go(-1);
+            out.back = [v.getPath(), pageBody.scrollTop];
+            await go(1);
+            out.forward = [v.getPath(), entries.length];
+        """)
+        self.assertEqual(res["first"], 1)
+        self.assertEqual(res["pushed"], ["/view?path=%2Fh", "/view?path=%2Fh%2Fa.py"])
+        self.assertEqual(res["back"], ["/h", 300])
+        self.assertEqual(res["forward"], ["/h/a.py", 2])
+
+    def test_full_screen_hides_the_bars_takes_the_browser_full_screen_and_esc_or_leaving_it_ends_it(self):
+        res = run_node(self, r"""
+            let onFsChange = null;
+            document.addEventListener = (type, fn) => { if (type === 'fullscreenchange') onFsChange = fn; };
+            document.fullscreenElement = null;
+            document.exitFullscreen = async () => { document.fullscreenElement = null; };
+            const page = new El('div');
+            const v = createViewer({ container: page, mode: 'drawer' });
+            const shell = page.querySelector('.sbv-shell');
+            shell.requestFullscreen = async () => { document.fullscreenElement = shell; };
+            addFile('/h/a.md', 'markdown', { content: '# A' });
+            await v.open('/h/a.md');
+            const key = (k) => v.handleKey({ key: k, target: {}, preventDefault() {} });
+            key('f');
+            out.on = [shell.classList.contains('is-focus'), document.fullscreenElement === shell, v.isFocused()];
+            key('Escape');
+            out.esc = [shell.classList.contains('is-focus'), document.fullscreenElement];
+            page.querySelector('[data-act="focus"]').click();
+            document.fullscreenElement = null;   // the browser's own Esc
+            onFsChange();
+            out.left = shell.classList.contains('is-focus');
+            key('F');
+            page.querySelector('[data-act="focus-exit"]').click();
+            out.button = shell.classList.contains('is-focus');
+        """)
+        self.assertEqual(res["on"], [True, True, True])
+        self.assertEqual(res["esc"], [False, None])
+        self.assertFalse(res["left"])
+        self.assertFalse(res["button"])
+
+
 if __name__ == "__main__":
     unittest.main()
