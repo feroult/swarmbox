@@ -1,0 +1,3 @@
+- Added: the file viewer has a full screen (F, or its button): the content alone, without the header and the toolbar, in the browser's full screen where it can; Esc or the button in the corner leaves.
+- Fixed: in the viewer opened in a new tab, the browser's Back and Forward now walk the folders and files opened in it, and a folder comes back at the scroll position it was left at.
+- Changed: "preview" now only names the Previews panel (the box's dev servers, also "Previews" in Portuguese instead of "Prévias"); a file opens in the viewer, and an HTML file shows "Rendered" or "Source".
