@@ -1,1 +1,0 @@
-- Changed: Copilot has a new avatar in the Web Studio, a blue octopus waving one tentacle, with aviator goggles up on its forehead, in a color no other agent uses.
