@@ -45,30 +45,27 @@ import {
   showTermToast,
   scrollWithin,
   openItemsMenu,
-  openPopover,
-  closePopover,
 } from './ui-chrome.js';
 import { openNewAgentPopover } from './new-agent.js';
 import {
   orderTabs,
   accentOf,
   cardKey,
-  foldOf,
+  isQuiet,
+  quietToFold,
   attentionOf,
   nextAttention,
 } from './sidebar-order.js';
 import {
   initSidebarLayout,
-  foldAfterMin,
   isCollapsed,
-  foldOverride,
+  isFolded,
   moveCard,
   moveGroup,
   setCollapsed,
   setCollapsedMany,
   setFolded,
-  noteSeen,
-  lastSeenMs,
+  setFoldedMany,
   isDragging,
   undoLast,
 } from './sidebar-layout.js';
@@ -268,7 +265,8 @@ function focusKey(el) {
   if (ds.stuckFor) return `stuck|${ds.stuckFor}|${ds.place}`;
   if (ds.askFor) return `ask|${ds.askFor}|${ds.place}`;
   if (ds.rowFor) return `row|${ds.rowFor}|${ds.place}`;
-  if (ds.groupFold) return `gfold|${ds.groupFold}|${ds.place}`;
+  // a group's own buttons share its chevron's key: when one goes with a redraw, the focus comes back to the chevron
+  if (ds.groupFold || ds.groupFocus) return `gfold|${ds.groupFold || ds.groupFocus}|${ds.place}`;
   return '';
 }
 
@@ -441,12 +439,9 @@ export function initTabs() {
     },
   });
   if (dom.sidebarAgentsEl) dom.sidebarAgentsEl.addEventListener('keydown', onAgentListKeydown);
-  // a quiet card folds by the clock: the list is drawn again when what is folded changes (tabsRenderKey has it)
-  if (!foldTicker) foldTicker = setInterval(() => { if (document.visibilityState !== 'hidden') renderTabs(); }, 30000);
   actions.cardMenuExtras = cardMenuExtras;
 }
 
-let foldTicker = 0;
 
 // --- the user's order of the agent list (sidebar-order.js, sidebar-layout.js, docs/sidebar-order.md) ------------------------------
 
@@ -539,7 +534,15 @@ function openGroupMenu(groupEl, anchor) {
   const shown = groupKeysShown(groupEl);
   const i = shown.indexOf(g);
   const collapsed = isCollapsed(g);
-  const items = [{ label: collapsed ? tr('tabs.group_menu_expand') : tr('tabs.group_menu_collapse'), kbd: collapsed ? '→' : '←', onClick: () => setCollapsed(g, !collapsed) }];
+  const terms = groupTerms(g);
+  const toFold = quietTermsToFold(terms);
+  const folded = terms.filter((t) => isFolded(t));
+  const items = [
+    { label: tr('tabs.group_menu_fold_quiet'), kbd: toFold.length ? String(toFold.length) : '', disabled: !toFold.length, onClick: () => foldQuiet(g, name) },
+    { label: tr('tabs.group_menu_unfold_all'), kbd: folded.length ? String(folded.length) : '', disabled: !folded.length, onClick: () => unfoldAll(g, name) },
+    { sep: true },
+    { label: collapsed ? tr('tabs.group_menu_expand') : tr('tabs.group_menu_collapse'), kbd: collapsed ? '→' : '←', onClick: () => setCollapsed(g, !collapsed) },
+  ];
   if (i > 0) {
     items.push({ label: tr('tabs.menu_move_up'), kbd: 'Alt+↑', onClick: () => moveGroupEl(groupEl, -1) });
     items.push({ label: tr('tabs.menu_move_top'), kbd: 'Alt+Shift+↑', onClick: () => moveGroupEl(groupEl, 'top') });
@@ -550,7 +553,57 @@ function openGroupMenu(groupEl, anchor) {
     items.push({ label: tr('tabs.group_menu_collapse_others'), onClick: () => setCollapsedMany(Object.fromEntries(shown.map((k) => [k, k !== g]))) });
     items.push({ label: tr('tabs.group_menu_expand_all'), kbd: 'Alt+]', onClick: () => setCollapsedMany(Object.fromEntries(shown.map((k) => [k, false]))) });
   }
+  const grp = groupEl._grp;
+  if (grp && grp.isGit) {
+    items.push({ sep: true });
+    items.push({ label: tr('tabs.group_menu_git'), onClick: () => openRepoWorktreesPopover(grp) });
+  }
+  if (groupEl._ctxPill) {
+    if (!(grp && grp.isGit)) items.push({ sep: true });
+    items.push({ label: tr('tabs.group_menu_context'), onClick: () => groupEl._ctxPill.click() });
+  }
   openItemsMenu(items, anchor, groupEl.querySelector('.repo-group-head'), { label: name });
+}
+
+// groupTerms(g) -> the agent tabs of a repository group; quietTermsToFold(terms) -> those "Fold the quiet ones" folds (sidebar-order.js)
+function groupTerms(g) {
+  return state.terminals.filter((t) => tabAgentKind(t) && terminalRepoGroupInfo(t).key === g);
+}
+function quietTermsToFold(terms) {
+  const addrs = new Set(quietToFold(terms.map((t) => ({ address: t.address, axis: axisOf(t), folded: isFolded(t) })), state.activeId));
+  return terms.filter((t) => addrs.has(t.address));
+}
+
+// foldQuiet(g, name): every quiet agent of a repository (done or idle, not the open tab) folds to one line, one step to undo;
+// unfoldAll(g, name): its folded cards open
+function foldQuiet(g, name) {
+  const list = quietTermsToFold(groupTerms(g));
+  if (list.length) setFoldedMany(list, true, tr('tabs.layout_folded_quiet', { n: list.length, repo: name }));
+  keepFocusOnGroup(g);
+}
+function unfoldAll(g, name) {
+  const list = groupTerms(g).filter((t) => isFolded(t));
+  if (list.length) setFoldedMany(list, false, tr('tabs.layout_unfolded_all', { repo: name }));
+  keepFocusOnGroup(g);
+}
+
+// keepFocusOnGroup(g): the focus stays in the list, on the group's chevron, when the control that had it goes with the next redraw
+// (so Ctrl+Z, the arrows and Alt+↑/↓ still reach the list); renderTabs takes it up (focusAfterRender)
+let focusAfterRender = '';
+function keepFocusOnGroup(g) {
+  if (!dom.sidebarAgentsEl) return;
+  const had = document.activeElement;
+  if (had && had !== document.body && !dom.sidebarAgentsEl.contains(had) && !(had.closest && had.closest('.card-ctx-menu'))) return;
+  focusAfterRender = g;
+  setTimeout(placeGroupFocus, 0);
+}
+function placeGroupFocus() {
+  const g = focusAfterRender;
+  if (!g || !dom.sidebarAgentsEl) return;
+  const now = document.activeElement;
+  if (now && now !== document.body && now.isConnected && !now.closest('.card-ctx-menu, .repo-group-hov')) { focusAfterRender = ''; return; }
+  const btn = [...dom.sidebarAgentsEl.querySelectorAll('.repo-group-fold')].find((b) => b.dataset.groupFold === g);
+  if (btn && (!now || now === document.body || !now.isConnected)) { btn.focus({ preventScroll: true }); focusAfterRender = ''; }
 }
 
 // What waits on the user, in the order of the list (attentionOf), as the last full render saw it
@@ -563,53 +616,7 @@ export function revealTab(address) {
   if (!t || !tabAgentKind(t)) return;
   const g = terminalRepoGroupInfo(t).key;
   if (isCollapsed(g)) setCollapsed(g, false);
-  if (foldOverride(t) === true) setFolded(t, null, '', { quiet: true });
-}
-
-// openReplySheet(t): a quiet agent's whole last answer, in a sheet over the sessions sheet (the phone): its name, its repository and
-// agent, the answer (it scrolls when long), and Open tab. The list under it never changes height.
-function openReplySheet(t) {
-  const reply = state.replies && state.replies[t.address];
-  if (!reply || !reply.text) return;
-  const { title: label } = tabTitleParts(t);
-  const kind = tabAgentKind(t) || 'agent';
-  const wrap = document.createElement('div');
-  wrap.className = 'reply-sheet';
-  const head = document.createElement('div');
-  head.className = 'reply-sheet-head';
-  const ico = document.createElement('span');
-  ico.className = 'reply-sheet-ico';
-  ico.setAttribute('aria-hidden', 'true');
-  ico.innerHTML = pixelIconHtml(kind);
-  applyAgentColor(ico, kind);
-  const who = document.createElement('div');
-  who.className = 'reply-sheet-who';
-  const nm = document.createElement('div');
-  nm.className = 'reply-sheet-name';
-  nm.id = 'reply-sheet-name';
-  nm.textContent = label;
-  const sub = document.createElement('div');
-  sub.className = 'reply-sheet-sub';
-  const repo = terminalRepoGroupInfo(t).name;
-  sub.textContent = repo && repo !== label ? `${repo} · ${agentLabel(kind)}` : agentLabel(kind);
-  who.append(nm, sub);
-  head.append(ico, who);
-  const body = document.createElement('div');
-  body.className = 'reply-sheet-text';
-  body.tabIndex = 0;
-  body.setAttribute('aria-label', tr('tabs.reply_sheet_label'));
-  body.textContent = reply.text;
-  const open = document.createElement('button');
-  open.type = 'button';
-  open.className = 'spop-btn primary reply-sheet-open';
-  open.textContent = tr('tabs.reply_open_tab');
-  open.addEventListener('click', () => {
-    closePopover();
-    goToTab(t.address);
-    if (typeof actions.setMobileSessions === 'function') actions.setMobileSessions(false);
-  });
-  wrap.append(head, body, open);
-  openPopover(wrap, null, { label: tr('tabs.reply_sheet_title', { name: label }) });
+  if (isFolded(t)) setFolded(t, false, '', { quiet: true });
 }
 
 // goToTab(address): open a tab from the "For you" list or Alt+J, its card shown (revealTab)
@@ -686,6 +693,7 @@ function attentionListEl(items, info) {
   return box;
 }
 
+const FOLD_QUIET_SVG = '<svg viewBox="0 0 16 16" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 2.5l4 3.5 4-3.5M4 13.5l4-3.5 4 3.5"/></svg>';
 const CHEVRON_SVG = '<svg viewBox="0 0 10 10" width="10" height="10" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 3.5l3 3 3-3"/></svg>';
 
 // axisOf(t): the agent axis of a tab, as the cards draw it (also what the unseen tracker follows)
@@ -695,58 +703,16 @@ function axisOf(t) {
   return agentAxis(tabState(t), { stuck: Boolean(tabStuck(t)), starting: Boolean(stackLoad || (ctxSess && ctxSess.waiting)) });
 }
 
-// cardFold(t, axis, unseen, now) -> { folded, auto } of a sidebar card (sidebar-order.js foldOf)
-function cardFold(t, axis, unseen, now = Date.now()) {
-  return foldOf({
-    axis,
-    unseen,
-    active: t.address === state.activeId,
-    override: foldOverride(t),
-    foldAfterMin: foldAfterMin(),
-    sinceMs: Math.max(Number(t.status_ms) || 0, Number(t.created_ms) || 0, lastSeenMs(t.address)),
-    now,
-  });
-}
-
-// The answers opened in full on their card (a press on the answer line), by address
-const replyPeek = new Set();
-
-// replyButton(t, axis, holder, { sheet }) -> the line with a quiet agent's last answer (last-reply.mjs), or null: one line, the whole
-// of it on a press, which never opens the tab. In the sidebar the card grows to show it (`holder`, its card, is marked while it is
-// open); in the phone's sheet (sheet) every row keeps one height and the answer opens in a sheet of its own (openReplySheet)
-function replyButton(t, axis, holder, { sheet = false } = {}) {
-  const reply = (axis === 'done' || axis === 'idle') && state.replies ? state.replies[t.address] : null;
+// replyLine(t, axis) -> the line with a quiet agent's last answer (last-reply.mjs), or null: its first line, as text (the whole answer
+// is in its terminal: a press on the card opens it)
+function replyLine(t, axis) {
+  const reply = isQuiet(axis) && state.replies ? state.replies[t.address] : null;
   if (!reply || !reply.text) return null;
-  if (sheet) {
-    const rb = document.createElement('button');
-    rb.type = 'button';
-    rb.className = 'agent-card-reply';
-    rb.textContent = reply.text.split('\n')[0];
-    rb.setAttribute('aria-haspopup', 'dialog');
-    rb.setAttribute('aria-label', tr('tabs.reply_label', { text: reply.text.split('\n')[0] }));
-    rb.addEventListener('click', (e) => {
-      e.stopPropagation();
-      closeCardMenu();
-      openReplySheet(t);
-    });
-    return rb;
-  }
-  const open = replyPeek.has(t.address);
-  const rb = document.createElement('button');
-  rb.type = 'button';
-  rb.className = 'agent-card-reply';
-  rb.textContent = reply.text;
-  rb.title = tr(open ? 'tabs.reply_less' : 'tabs.reply_more');
-  rb.setAttribute('aria-expanded', open ? 'true' : 'false');
-  rb.setAttribute('aria-label', tr('tabs.reply_label', { text: reply.text.split('\n')[0] }));
-  rb.addEventListener('click', (e) => {
-    e.stopPropagation();
-    if (replyPeek.has(t.address)) replyPeek.delete(t.address);
-    else replyPeek.add(t.address);
-    renderTabs(true);
-  });
-  if (open) holder.classList.add('is-peek');
-  return rb;
+  const first = reply.text.split('\n').find((l) => l.trim()) || '';
+  const el = document.createElement('span');
+  el.className = 'agent-card-reply';
+  el.textContent = first;
+  return el;
 }
 
 // --- what a card says: the agent, its work, the next step (card-status.js) -----------------------------------------------------
@@ -972,7 +938,7 @@ export function buildMobileSessionRow(t, isAgent) {
     row.dataset.cardName = label;
   }
   // a quiet agent's last answer takes the place of "Read its answer"
-  const msReply = cs ? replyButton(t, cs.agent, row, { sheet: true }) : null;
+  const msReply = cs ? replyLine(t, cs.agent) : null;
   if (msReply) {
     const line = document.createElement('div');
     line.className = 'ms-next ms-reply';
@@ -1258,11 +1224,9 @@ export function tabsRenderKey() {
     worktreeStatuses: wtStatusVersion(),
     unseenDone: unseenDone.list(),
     stuckNoteFor,
-    // the user's order and folds, what folds by the clock, the last answers and the ones opened in full
-    layout: state.layout,
-    folded: state.terminals.filter((t) => tabAgentKind(t) && cardFold(t, axisOf(t), unseenDone.has(t.address)).folded).map((t) => t.address),
+    // the user's order and folds (in a fixed key order: the server's copy of the same layout draws nothing again), the last answers
+    layout: layoutKey(state.layout),
     replies: Object.entries(state.replies || {}).map(([a, r]) => [a, r && r.text]),
-    replyPeek: [...replyPeek],
     sentinel: state.sentinel
       ? { dialogs: state.sentinel.dialogs || {}, stalled: state.sentinel.stalled || {} }
       : null,
@@ -1281,10 +1245,15 @@ export function tabsRenderKey() {
   });
 }
 
+function layoutKey(l) {
+  if (!l) return null;
+  const sorted = (o) => Object.keys(o || {}).sort().map((k) => [k, o[k]]);
+  return [l.groups || [], sorted(l.cards), [...(l.collapsed || [])].sort(), sorted(l.folded), sorted(l.accents)];
+}
+
 // A redraw of the session lists. Only a change of the tabs, their order, titles, kinds, states or pins (tabsRenderKey) rebuilds them;
 // a status tick or another active tab (a switch forces a render) patches the rows in place, so they keep their nodes and the focus.
 export function renderTabs(force = false) {
-  noteSeen(state.activeId, new Set(state.terminals.map((t) => t.address)));
   syncUnseenDone();
   if (typeof actions.renderAskBar === 'function') actions.renderAskBar();
   const renderKey = tabsRenderKey();
@@ -1322,7 +1291,6 @@ export function renderTabs(force = false) {
   state.visualOrder = ordered.map((t) => t.address);
   const attnEntries = [];
   const attnInfo = new Map();
-  const nowMs = Date.now();
 
   ordered.forEach((t, idx) => {
     const tState = tabState(t);
@@ -1368,14 +1336,11 @@ export function renderTabs(force = false) {
       const isUnseen = unseenDone.has(t.address);
       if (isUnseen) card.dataset.unseen = '1';
       const summaryText = tabSummaryText(t);
-      // its place in the user's order, and whether it is drawn as one line (folded by the user, or quiet for a while)
+      // its place in the user's order, and whether the user folded it to one line
       card.dataset.cardKey = cardKey(t);
       card.dataset.cardName = label;
-      const fold = cardFold(t, cs.agent, isUnseen, nowMs);
-      if (fold.folded) {
-        card.classList.add('is-folded');
-        card.dataset.fold = fold.auto ? 'auto' : 'user';
-      }
+      const fold = { folded: isFolded(t) };
+      if (fold.folded) card.classList.add('is-folded');
       if (!isActive) {
         attnEntries.push({ address: t.address, axis: cs.agent, unseen: isUnseen });
         attnInfo.set(t.address, { name: label, repo: gInfo.name });
@@ -1552,8 +1517,8 @@ export function renderTabs(force = false) {
         cStep.appendChild(cardStep(cs));
         cLine.appendChild(cStep);
       }
-      // a quiet agent's last answer (last-reply.mjs) takes the line: one line, the whole of it on a press (never opening the tab)
-      const rb = !ctxWaiting ? replyButton(t, cs.agent, card) : null;
+      // a quiet agent's last answer (last-reply.mjs) takes the line
+      const rb = !ctxWaiting ? replyLine(t, cs.agent) : null;
       if (rb) {
         cLine.dataset.mode = 'reply';
         cLine.appendChild(rb);
@@ -1652,7 +1617,7 @@ export function renderTabs(force = false) {
       const activateCard = () => {
         if (typeof actions.exitSysopFocus === 'function') actions.exitSysopFocus();
         // a card the user folded opens again when they open its tab
-        if (foldOverride(t) === true) setFolded(t, null, label, { quiet: true });
+        if (isFolded(t)) setFolded(t, false, label, { quiet: true });
         if (state.activeId !== t.address && typeof actions.connectPty === 'function') actions.connectPty(t.address);
         // the user's pick: its terminal takes the keys now, even from the composer, on a new tab too (G67)
         if (typeof actions.focusTerminalIfDesktop === 'function') actions.focusTerminalIfDesktop({ user: true });
@@ -1968,11 +1933,15 @@ export function renderTabs(force = false) {
       });
       titleEl.innerHTML = `${grp.isGit ? ICO_BRANCH_SVG : ''}<span></span>`;
       titleEl.querySelector('span').textContent = grp.name;
+      // the quiet line: the name takes the width; what the repository's git says comes as short signs after it (sigEl), each a button
+      // that opens what it says, and the actions (fold the quiet ones, ⋯, +) come before them on hover or focus (hovEl): the name gives
+      // them its room, and the signs never move under the pointer
+      const sigEl = document.createElement('div');
+      sigEl.className = 'repo-group-sig';
       const ctxRepo = typeof actions.ctxRepoForGroup === 'function' ? actions.ctxRepoForGroup(grp) : null;
-      if (ctxRepo && typeof actions.makeRepoCtxPill === 'function') titleEl.appendChild(actions.makeRepoCtxPill(ctxRepo));
-
-      const actsEl = document.createElement('div');
-      actsEl.className = 'repo-group-acts';
+      const ctxPill = ctxRepo && typeof actions.makeRepoCtxPill === 'function' ? actions.makeRepoCtxPill(ctxRepo) : null;
+      groupEl._grp = grp;
+      groupEl._ctxPill = ctxPill;
 
       const rs = (grp.isGit && grp.root && state.repoStatuses[grp.root]) ? state.repoStatuses[grp.root] : null;
       if (rs) {
@@ -1982,19 +1951,19 @@ export function renderTabs(force = false) {
         const brName = rs.branch || 'main';
         const pj = shownPushJob(rs);
         if (pj && pj.state === 'pushing') {
-          mainPillText = `↑ ${tr('tabs.pushing')}`;
+          mainPillText = '↑…';
           mainPillCls = 'is-running';
           mainPillTitle = tr('tabs.pushing_title', { branch: brName, upstream: pj.upstream || rs.upstream || 'origin' });
         } else if (pj && pj.state === 'push_failed') {
-          mainPillText = tr('tabs.push_refused');
+          mainPillText = '✕';
           mainPillCls = 'is-failed';
           mainPillTitle = tr('tabs.push_refused_title', { branch: brName });
         } else if (rs.verify_job && rs.verify_job.state === 'running') {
-          mainPillText = tr('tabs.checking');
+          mainPillText = '◌';
           mainPillCls = 'is-running';
           mainPillTitle = tr('tabs.check_running_title', { cmd: rs.verify_job.cmd || tr('tabs.checks'), branch: brName });
         } else if (rs.verify_job && rs.verify_job.state === 'failed') {
-          mainPillText = tr('tabs.check_failed');
+          mainPillText = '✕';
           mainPillCls = 'is-failed';
           mainPillTitle = tr('tabs.check_failed_title', { branch: brName });
         } else if (rs.ahead_origin > 0) {
@@ -2002,7 +1971,7 @@ export function renderTabs(force = false) {
           mainPillCls = 'is-ahead';
           mainPillTitle = tr('tabs.ahead_title', { branch: brName, n: rs.ahead_origin, upstream: rs.upstream || 'origin' });
         } else if (rs.dirty) {
-          mainPillText = `● ${rs.uncommitted_count || 1}`;
+          mainPillText = `●${rs.uncommitted_count || 1}`;
           mainPillCls = 'is-dirty';
           mainPillTitle = tr('tabs.dirty_title', { branch: brName });
         }
@@ -2013,12 +1982,13 @@ export function renderTabs(force = false) {
           if (mainPillCls === 'is-running') phase(mainPill, 1300);
           mainPill.textContent = mainPillText;
           mainPill.title = mainPillTitle;
+          mainPill.setAttribute('aria-label', mainPillTitle);
           mainPill.addEventListener('click', (e) => {
             e.stopPropagation();
             closeCardMenu();
             openRepoWorktreesPopover(grp);
           });
-          actsEl.appendChild(mainPill);
+          sigEl.appendChild(mainPill);
         }
       }
 
@@ -2030,14 +2000,53 @@ export function renderTabs(force = false) {
         wtPill.type = 'button';
         wtPill.className = 'repo-wt-pill';
         wtPill.title = tr('tabs.worktrees_in_compare', { n: wtTotal, repo: grp.name });
-        wtPill.innerHTML = `<span class="repo-wt-dot" data-tone="${hasWarn ? 'warn' : 'ok'}"></span>${ICO_BRANCH_SVG}<span>${wtTotal}</span>`;
+        wtPill.setAttribute('aria-label', wtPill.title);
+        wtPill.innerHTML = `${hasWarn ? '<span class="repo-wt-dot" data-tone="warn"></span>' : ''}${ICO_BRANCH_SVG}<span>${wtTotal}</span>`;
         wtPill.addEventListener('click', (e) => {
           e.stopPropagation();
           closeCardMenu();
           openRepoWorktreesPopover(grp);
         });
-        actsEl.appendChild(wtPill);
+        sigEl.appendChild(wtPill);
       }
+
+      if (ctxPill) sigEl.appendChild(ctxPill);
+      const hovEl = document.createElement('div');
+      hovEl.className = 'repo-group-hov';
+      // "Fold the quiet ones": while the repository has a quiet agent not folded yet (how many: its title, and the ⋯ menu)
+      const toFold = collapsed ? [] : quietTermsToFold(grp.terms);
+      if (toFold.length) {
+        const fq = document.createElement('button');
+        fq.type = 'button';
+        fq.className = 'icon-btn icon-btn-sm repo-fold-quiet';
+        fq.dataset.foldQuiet = grp.key;
+        fq.dataset.groupFocus = grp.key;
+        fq.dataset.place = 'card';
+        fq.innerHTML = FOLD_QUIET_SVG;
+        fq.title = tr('tabs.group_fold_quiet', { n: toFold.length });
+        fq.setAttribute('aria-label', tr('tabs.group_fold_quiet_named', { n: toFold.length, repo: grp.name }));
+        fq.addEventListener('click', (e) => {
+          e.stopPropagation();
+          closeCardMenu();
+          foldQuiet(grp.key, grp.name);
+        });
+        hovEl.appendChild(fq);
+      }
+      const gMore = document.createElement('button');
+      gMore.type = 'button';
+      gMore.className = 'icon-btn icon-btn-sm repo-more-btn';
+      gMore.textContent = '⋯';
+      gMore.title = tr('tabs.group_more', { repo: grp.name });
+      gMore.setAttribute('aria-label', gMore.title);
+      gMore.setAttribute('aria-haspopup', 'menu');
+      gMore.dataset.groupFocus = grp.key;
+      gMore.dataset.place = 'card';
+      gMore.addEventListener('click', (e) => {
+        e.stopPropagation();
+        if (headEl.dataset.menuOpen === '1') { closeCardMenu(); return; }
+        openGroupMenu(groupEl, gMore);
+      });
+      hovEl.appendChild(gMore);
 
       const addBtn = document.createElement('button');
       addBtn.type = 'button';
@@ -2050,7 +2059,7 @@ export function renderTabs(force = false) {
         closeCardMenu();
         openNewAgentPopover(false, grp.cwd);
       });
-      actsEl.appendChild(addBtn);
+      hovEl.appendChild(addBtn);
 
       // a collapsed group says how many agents it has and how many need the user, and shows them small on one line
       const needs = grp.terms.filter((x) => tabState(x) === 'blocked').length;
@@ -2059,12 +2068,12 @@ export function renderTabs(force = false) {
       if (collapsed && needs) {
         const cnt = document.createElement('span');
         cnt.className = 'repo-group-count has-needs';
-        cnt.textContent = `! ${needs}`;
+        cnt.textContent = `!${needs}`;
         cnt.setAttribute('aria-hidden', 'true');
         phase(cnt, 1400);
-        actsEl.prepend(cnt);
+        sigEl.prepend(cnt);
       }
-      headEl.append(foldBtn, titleEl, actsEl);
+      headEl.append(foldBtn, titleEl, hovEl, sigEl);
       const cardsWrap = document.createElement('div');
       cardsWrap.className = 'repo-group-cards';
       cardsWrap.dataset.group = grp.key;
@@ -2098,6 +2107,7 @@ export function renderTabs(force = false) {
     }
   }
 
+  if (focusAfterRender) placeGroupFocus();
   const busyText = busyWords(busy);
   busyPill(dom.agentsBusyCountEl, busy);
   if (dom.btnNewAgent) {

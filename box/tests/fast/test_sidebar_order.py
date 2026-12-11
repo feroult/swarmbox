@@ -52,27 +52,17 @@ out.moves = [m.moveKey(L, 'c', -1), m.moveKey(L, 'b', 1), m.moveKey(L, 'd', 'top
 out.noMove = [m.moveKey(L, 'a', -1) === L, m.moveKey(L, 'd', 'bottom') === L, m.moveKey(L, 'z', 1) === L, m.moveKey(L, 'b', { before: 'c' }) === L];
 // groups moved on screen keep the places of the empty ones
 out.placeLive = [m.placeLive(['a', 'x', 'b', 'y', 'c'], ['c', 'a', 'b']), m.placeLive(['a', 'b'], ['b', 'n', 'a'])];
-const min = 60000;
-const f = (o) => m.foldOf({ axis: 'idle', foldAfterMin: 15, sinceMs: 0, now: 16 * min, ...o });
-out.fold = {
-  quiet: f({}),
-  early: f({ now: 14 * min }).folded,
-  off: f({ foldAfterMin: 0 }).folded,
-  unseen: f({ axis: 'done', unseen: true }).folded,
-  seenDone: f({ axis: 'done' }).folded,
-  active: f({ active: true }).folded,
-  working: f({ axis: 'working' }).folded,
-  blocked: f({ axis: 'blocked' }).folded,
-  userFolded: m.foldOf({ axis: 'working', override: true }),
-  keptOpen: f({ override: false }),
-};
+out.quiet = ['idle', 'done', 'working', 'blocked', 'stuck', 'starting'].map((a) => m.isQuiet(a));
+out.toFold = m.quietToFold([
+  { address: 't1', axis: 'done' }, { address: 't2', axis: 'working' }, { address: 't3', axis: 'idle', folded: true },
+  { address: 't4', axis: 'idle' }, { address: 't5', axis: 'blocked' }, { address: 't6', axis: 'done' },
+], 't6');
 const entries = [
   { address: 't1', axis: 'done', unseen: true }, { address: 't2', axis: 'blocked' }, { address: 't3', axis: 'idle' },
   { address: 't4', axis: 'blocked', unseen: true }, { address: 't5', axis: 'done', unseen: true },
 ];
 out.attention = m.attentionOf(entries);
 out.next = [m.nextAttention(out.attention, 't2'), m.nextAttention(out.attention, 't5'), m.nextAttention(out.attention, 'zz'), m.nextAttention([], 't1')];
-out.choices = [m.FOLD_CHOICES, m.FOLD_CHOICES.includes(m.FOLD_DEFAULT)];
 console.log(JSON.stringify(out));
 """
 
@@ -121,15 +111,11 @@ class SidebarOrderTest(unittest.TestCase):
     def test_a_move_on_screen_keeps_the_places_of_the_empty_groups(self):
         self.assertEqual(self.out["placeLive"], [["c", "x", "a", "y", "b"], ["b", "a", "n"]])
 
-    def test_only_a_quiet_card_the_user_has_seen_folds_by_itself_after_the_minutes(self):
-        fold = self.out["fold"]
-        self.assertEqual(fold["quiet"], {"folded": True, "auto": True})
-        self.assertEqual([fold[k] for k in ("early", "off", "unseen", "active", "working", "blocked")], [False] * 6)
-        self.assertTrue(fold["seenDone"])
+    def test_only_an_idle_or_done_agent_is_quiet(self):
+        self.assertEqual(self.out["quiet"], [True, True, False, False, False, False])
 
-    def test_the_users_fold_wins_both_ways(self):
-        self.assertEqual(self.out["fold"]["userFolded"], {"folded": True, "auto": False})
-        self.assertEqual(self.out["fold"]["keptOpen"], {"folded": False, "auto": False})
+    def test_fold_the_quiet_ones_takes_the_quiet_cards_not_folded_yet_but_the_open_tab(self):
+        self.assertEqual(self.out["toFold"], ["t1", "t4"])
 
     def test_what_needs_the_user_comes_before_the_new_answers_each_in_list_order(self):
         self.assertEqual(self.out["attention"], [{"address": "t2", "kind": "needs"}, {"address": "t4", "kind": "needs"},
@@ -137,9 +123,6 @@ class SidebarOrderTest(unittest.TestCase):
 
     def test_the_next_one_goes_round_and_starts_at_the_first(self):
         self.assertEqual(self.out["next"], ["t4", "t2", "t2", ""])
-
-    def test_the_default_fold_is_one_of_the_choices(self):
-        self.assertEqual(self.out["choices"], [[0, 5, 15, 60], True])
 
 
 if __name__ == "__main__":

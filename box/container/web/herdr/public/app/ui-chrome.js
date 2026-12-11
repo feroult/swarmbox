@@ -527,6 +527,7 @@ function menuItem(it) {
   b.type = 'button';
   b.className = 'card-ctx-item';
   b.setAttribute('role', 'menuitem');
+  if (it.disabled) b.disabled = true;
   b.innerHTML = '<span class="card-ctx-item-l"><span></span></span>';
   setLabel(b, '.card-ctx-item-l > span', it.label);
   if (it.kbd) {

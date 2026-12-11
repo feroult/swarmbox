@@ -2,9 +2,8 @@
 // server (layout-store.mjs) keeps the order with the same group keys. No imports: the server imports this module as it is.
 //
 // The order is the user's: the server keeps it (the layout: groups, the cards of each group, the folded groups and cards) and appends
-// what is new at the end, so closing, opening or a change of state never moves anything. A card is folded to one line by the user, or
-// by itself when it has had nothing for the user for a while (foldOf); what needs the user is listed at the top (attentionOf) instead
-// of moving up.
+// what is new at the end, so closing, opening or a change of state never moves anything. A card is folded to one line only by the user
+// (one card, or a repository's quiet ones: quietToFold); what needs the user is listed at the top (attentionOf) instead of moving up.
 
 // repoGroupInfo(t) -> the group of an agent tab: its git repository (the repo the server found, else the swarmbox.repo label), else its
 // folder. `key` is what the layout keeps.
@@ -141,22 +140,19 @@ export function placeLive(full, liveOrder) {
   return out.concat(live.filter((k) => !src.includes(k)));
 }
 
-// The agent states that have nothing for the user: an idle or done agent. The rest (working, needs you, stuck, starting, error) are
-// never folded by themselves.
+// The agent states that have nothing for the user: an idle or done agent. "Fold the quiet ones" folds these (never by itself).
 const QUIET = new Set(['idle', 'done']);
 
-// foldOf({ axis, unseen, active, override, foldAfterMin, sinceMs, now }) -> { folded, auto }: whether a card is drawn as one line.
-// override is the user's (true: folded until they open it; false: kept open until it works again); else, with foldAfterMin minutes
-// on, a quiet card folds once nothing has happened in it for that long and the user has seen it (an answer not read yet is never
-// folded), sinceMs being its last state change or the last time the user was on it, whichever is later. The open tab never folds by
-// itself.
-export function foldOf({ axis, unseen = false, active = false, override = null, foldAfterMin = 0, sinceMs = 0, now = Date.now() } = {}) {
-  if (override === true) return { folded: true, auto: false };
-  if (override === false) return { folded: false, auto: false };
-  const after = Number(foldAfterMin);
-  if (!(after > 0) || active || unseen || !QUIET.has(axis)) return { folded: false, auto: false };
-  const quietFor = now - (Number(sinceMs) || 0);
-  return quietFor >= after * 60000 ? { folded: true, auto: true } : { folded: false, auto: false };
+export function isQuiet(axis) {
+  return QUIET.has(axis);
+}
+
+// quietToFold(entries, activeAddress) -> the addresses "Fold the quiet ones" folds in a group: its quiet cards not folded yet, but
+// the open tab's. entries: [{ address, axis, folded }]
+export function quietToFold(entries, activeAddress = '') {
+  return (Array.isArray(entries) ? entries : [])
+    .filter((e) => e && isQuiet(e.axis) && !e.folded && e.address !== activeAddress)
+    .map((e) => e.address);
 }
 
 // attentionOf(entries) -> what waits on the user, in the order of the list: the agents that need them (a dialog, a question) first,
@@ -176,7 +172,3 @@ export function nextAttention(list, current) {
   const i = addrs.indexOf(current);
   return addrs[(i + 1) % addrs.length];
 }
-
-// The choices of "Fold idle agents after" (minutes; 0 is never) and the one a new box starts with
-export const FOLD_CHOICES = [0, 5, 15, 60];
-export const FOLD_DEFAULT = 15;
