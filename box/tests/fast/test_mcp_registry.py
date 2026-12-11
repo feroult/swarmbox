@@ -55,6 +55,10 @@ class McpCase(unittest.TestCase):
     def data(self):
         return json.loads(read(self.out))
 
+    def isolated(self):
+        """the isolated browser mode: each server starts its own Chromium (the default is the shared one)"""
+        put(os.path.join(self.home, ".config", "swarmbox", "browser.json"), '{"mode": "isolated"}')
+
     # -- the image file ------------------------------------------------------------------------------------------------
     def test_image_file_has_the_design_shape(self):
         c = json.loads(read(os.path.join(IMAGE_REG, "chrome-devtools", "config.json")))
@@ -75,6 +79,18 @@ class McpCase(unittest.TestCase):
         self.assertNotIn("browserUrlArgs", e)
         self.assertNotIn("enabled", e)
         self.assertNotIn("lazy", e)
+        # the shared browser is the default: the Web Studio's Browser page shows what the agents do
+        self.assertEqual(e["command"], "swarmbox-mcp-lazy")
+        self.assertEqual(e["args"], ["swarmbox-browser", "mcp", "--", "chrome-devtools-mcp", "--browserUrl=http://127.0.0.1:9222"])
+        self.assertEqual(e["env"], {"CHROME_DEVTOOLS_MCP_NO_USAGE_STATISTICS": "1"})
+
+    def test_isolated_mode_gives_each_session_its_own_chromium(self):
+        self.isolated()
+        r = self.run_gen()
+        self.assertEqual(r.returncode, 0, r.stderr)
+        d = self.data()
+        self.assertEqual(list(d), ["mcpServers"])
+        e = d["mcpServers"]["chrome-devtools"]
         self.assertEqual((e["command"], e["args"][0]), ("swarmbox-mcp-lazy", "chrome-devtools-mcp"))
         self.assertIn("--chromeArg=--no-sandbox", e["args"])
         self.assertEqual(e["env"], {"CHROME_DEVTOOLS_MCP_NO_USAGE_STATISTICS": "1"})
@@ -102,6 +118,7 @@ class McpCase(unittest.TestCase):
         self.assertEqual(e["args"], ["chrome-devtools-mcp", "--browserUrl=http://host.example:9222"])
 
     def test_the_unprefixed_browser_url_is_not_read(self):
+        self.isolated()
         r = self.run_gen(BROWSER_URL="http://host.example:9222")
         self.assertEqual(r.returncode, 0, r.stderr)
         self.assertIn("--headless", self.data()["mcpServers"]["chrome-devtools"]["args"])
@@ -113,6 +130,7 @@ class McpCase(unittest.TestCase):
         self.assertEqual(self.data(), {"mcpServers": {}})
 
     def test_user_fields_override_the_image(self):
+        self.isolated()
         put(os.path.join(self.user, "chrome-devtools", "config.json"), '{"args": ["--foo"], "env": {"A": "1"}}')
         self.run_gen()
         e = self.data()["mcpServers"]["chrome-devtools"]
@@ -121,6 +139,7 @@ class McpCase(unittest.TestCase):
         self.assertEqual(e["command"], "swarmbox-mcp-lazy")
 
     def test_lazy_false_runs_the_server_itself_and_a_user_server_can_be_lazy(self):
+        self.isolated()
         put(os.path.join(self.user, "chrome-devtools", "config.json"), '{"lazy": false}')
         put(os.path.join(self.user, "mine", "config.json"), '{"command": "my-mcp", "lazy": true}')
         self.run_gen()

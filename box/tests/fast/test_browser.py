@@ -215,7 +215,7 @@ class Browser(unittest.TestCase):
     def test_bad_settings_fall_back_to_the_defaults(self):
         self.configure(mode="bogus", idleMinutes=-1, port=80)
         st = self.status()
-        self.assertEqual((st["mode"], st["idleMinutes"], st["port"]), ("isolated", 10, 9222))
+        self.assertEqual((st["mode"], st["idleMinutes"], st["port"]), ("shared", 10, 9222))
 
     def test_set_saves_idle_minutes_and_profile_and_keeps_the_rest(self):
         self.assertEqual(self.cli("start").returncode, 0)
