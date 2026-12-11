@@ -64,6 +64,7 @@ import {
   requestCloseTab,
 } from './app/worktrees.js';
 import { initTabs, renderTabs as renderTabCards } from './app/tabs.js';
+import { initAskBar, renderAskBar, toggleHistory as toggleAskHistory } from './app/ask-bar.js';
 import { tabState, tabTitleParts, tabAgentKind } from './app/icons.js';
 import { createDocTitle } from './app/doc-title.js';
 import {
@@ -199,6 +200,7 @@ function runAltShortcut(sc) {
   if (sc.action === 'sysop-now') { toggleSysopNow(); return; }
   if (sc.action === 'sysop-reset-width') { resetDesktopSysopWidth(); return; }
   if (sc.action === 'sidebar') { toggleSidebar(); return; }
+  if (sc.action === 'prompts') { toggleAskHistory(); return; }
   if (sc.action === 'goal') {
     if (window.innerWidth > 860 && appEl.dataset.sysopOpen !== '1') toggleDesktopSysop();
     else if (window.innerWidth <= 860) setMobileSysop(true);
@@ -365,6 +367,7 @@ function connectEvents() {
     if (msg.summaries && typeof msg.summaries === 'object') state.summaries = msg.summaries;
     if (msg.sentinel && typeof msg.sentinel === 'object') state.sentinel = msg.sentinel;
     if (msg.stuck && typeof msg.stuck === 'object') state.stuck = msg.stuck;
+    if (msg.prompts && typeof msg.prompts === 'object') { state.prompts = msg.prompts; renderAskBar(); }
     if (typeof msg.stuck_minutes === 'number') state.stuckMinutes = msg.stuck_minutes;
     if (msg.stack_loading && typeof msg.stack_loading === 'object') {
       const k = JSON.stringify(msg.stack_loading);
@@ -857,6 +860,7 @@ for (const id of ['settings-overlay', 'studio-popover-backdrop', 'page-panel-bac
 attachTouchScroll();
 initTerminal();
 initTabs();
+initAskBar();
 initSysopContext();
 initSysopEvents();
 initSysopChat();

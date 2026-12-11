@@ -919,6 +919,7 @@ export function tabsRenderKey() {
 // a status tick or another active tab (a switch forces a render) patches the rows in place, so they keep their nodes and the focus.
 export function renderTabs(force = false) {
   syncUnseenDone();
+  if (typeof actions.renderAskBar === 'function') actions.renderAskBar();
   const renderKey = tabsRenderKey();
   if (tabsDrawn && renderKey === lastTabsRenderKey && state.agentReg === lastAgentReg) {
     patchTabs(force);

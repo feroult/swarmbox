@@ -264,6 +264,8 @@ export const state = {
   // the working agents silent for too long: { <address>: { since_ms } } and the threshold in minutes (docs/stuck-detector.md)
   stuck: {},
   stuckMinutes: 0,
+  // the newest prompt the user sent to each agent tab: { <address>: { text, at, src, n } } (prompt-store.mjs, ask-bar.js)
+  prompts: {},
 };
 
 // Late-bound cross-domain callbacks wired by public/app.js so modules form a strict DAG with zero circular imports.
