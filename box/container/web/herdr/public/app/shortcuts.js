@@ -22,6 +22,8 @@ export const SHORTCUTS = [
     match: [{ code: ['KeyR'], key: ['r'], result: { action: 'rename' } }] },
   { id: 'attention', group: 'tabs', label: 'tabs.kbd_attention', keys: [['Alt', 'J']],
     match: [{ code: ['KeyJ'], key: ['j'], result: { action: 'attention' } }] },
+  { id: 'wake', group: 'tabs', label: 'tabs.kbd_wake', keys: [['Alt', 'W']],
+    match: [{ code: ['KeyW'], key: ['w'], result: { action: 'wake' } }] },
   { id: 'row_move', group: 'tabs', label: 'tabs.kbd_row_move', keys: [['↑ / ↓']], match: [] },
   { id: 'card_fold', group: 'tabs', label: 'tabs.kbd_card_fold', keys: [['← / →']], match: [] },
   { id: 'card_reorder', group: 'tabs', label: 'tabs.kbd_card_reorder', keys: [['Alt', '↑ / ↓']], match: [] },

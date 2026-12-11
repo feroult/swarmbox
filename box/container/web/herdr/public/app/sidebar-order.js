@@ -2,8 +2,9 @@
 // server (layout-store.mjs) keeps the order with the same group keys. No imports: the server imports this module as it is.
 //
 // The order is the user's: the server keeps it (the layout: groups, the cards of each group, the folded groups and cards) and appends
-// what is new at the end, so closing, opening or a change of state never moves anything. A card is folded to one line only by the user
-// (one card, or a repository's quiet ones: quietToFold); what needs the user is listed at the top (attentionOf) instead of moving up.
+// what is new at the end, so closing, opening or a change of state never moves anything. A quiet card goes down a ladder in its place
+// as time passes (tideOf: a card, a one-line doze, a face in its repository's dock); what needs the user is listed at the top
+// (attentionOf) instead of moving up.
 
 // repoGroupInfo(t) -> the group of an agent tab: its git repository (the repo the server found, else the swarmbox.repo label), else its
 // folder. `key` is what the layout keeps.
@@ -140,19 +141,49 @@ export function placeLive(full, liveOrder) {
   return out.concat(live.filter((k) => !src.includes(k)));
 }
 
-// The agent states that have nothing for the user: an idle or done agent. "Fold the quiet ones" folds these (never by itself).
+// The agent states that have nothing for the user: an idle or done agent. Only these go down the tide.
 const QUIET = new Set(['idle', 'done']);
 
 export function isQuiet(axis) {
   return QUIET.has(axis);
 }
 
-// quietToFold(entries, activeAddress) -> the addresses "Fold the quiet ones" folds in a group: its quiet cards not folded yet, but
-// the open tab's. entries: [{ address, axis, folded }]
-export function quietToFold(entries, activeAddress = '') {
-  return (Array.isArray(entries) ? entries : [])
-    .filter((e) => e && isQuiet(e.axis) && !e.folded && e.address !== activeAddress)
-    .map((e) => e.address);
+// The tide (docs/sidebar-order.md): after how many quiet minutes a card dozes (0: never; it goes to the dock after DOCK_TIMES that),
+// and the list's density: 'all' (every card whole), 'tide' (the ladder), 'focus' (only what works or waits on the user stays a card)
+export const TIDE_CHOICES = [0, 5, 15, 60];
+export const TIDE_DEFAULT = 15;
+export const DOCK_TIMES = 3;
+export const DENSITIES = ['all', 'tide', 'focus'];
+export const DENSITY_DEFAULT = 'tide';
+const MIN = 60000;
+
+// tideOf({ axis, unseen, active, override, density, afterMin, sinceMs, wokeMs, now }) -> 'card' | 'doze' | 'dock': how a card is
+// drawn. override is the user's (true: folded to a doze until they open it; false: kept awake until it works again). The open tab, an
+// answer not read yet and an agent that works or waits on the user are always cards. A quiet one: in 'all' a card; woken by the user
+// (wokeMs) a card for one more round; in 'focus' in the dock; in 'tide' a card until afterMin minutes from sinceMs (its last change
+// of state or the last time the user was on it), a doze until DOCK_TIMES that, then in the dock.
+export function tideOf({ axis, unseen = false, active = false, override = null, density = DENSITY_DEFAULT, afterMin = TIDE_DEFAULT,
+  sinceMs = 0, wokeMs = 0, now = Date.now() } = {}) {
+  if (override === true) return 'doze';
+  if (active || unseen || !QUIET.has(axis) || override === false || density === 'all') return 'card';
+  const after = Number(afterMin) > 0 ? Number(afterMin) : 0;
+  if (wokeMs && now - wokeMs < (after || TIDE_DEFAULT) * MIN) return 'card';
+  if (density === 'focus') return 'dock';
+  if (!after) return 'card';
+  const quietFor = now - (Number(sinceMs) || 0);
+  if (quietFor >= DOCK_TIMES * after * MIN) return 'dock';
+  return quietFor >= after * MIN ? 'doze' : 'card';
+}
+
+// fuseOf(same as tideOf) -> how much of a quiet card's way to its doze is left (1 .. 0), or null when it is not on its way (not a
+// quiet card of the tide)
+export function fuseOf(o = {}) {
+  const { axis, unseen = false, active = false, override = null, density = DENSITY_DEFAULT, afterMin = TIDE_DEFAULT, sinceMs = 0,
+    wokeMs = 0, now = Date.now() } = o;
+  if (density !== 'tide' || !(Number(afterMin) > 0) || tideOf(o) !== 'card') return null;
+  if (active || unseen || override !== null || !QUIET.has(axis)) return null;
+  const from = Math.max(Number(sinceMs) || 0, wokeMs && now - wokeMs < afterMin * MIN ? wokeMs : 0);
+  return Math.max(0, Math.min(1, 1 - (now - from) / (afterMin * MIN)));
 }
 
 // attentionOf(entries) -> what waits on the user, in the order of the list: the agents that need them (a dialog, a question) first,

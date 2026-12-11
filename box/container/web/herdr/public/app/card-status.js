@@ -190,5 +190,14 @@ export function createUnseenTracker() {
     },
     has(address) { return unseen.has(address); },
     list() { return [...unseen].sort(); },
+    // markSeen(addresses) -> the ones that were unseen ("mark as read"); unmark(addresses) puts them back (its undo)
+    markSeen(addresses) {
+      const was = (addresses || []).filter((a) => unseen.has(a));
+      for (const a of was) unseen.delete(a);
+      return was;
+    },
+    unmark(addresses) {
+      for (const a of addresses || []) if (prevAxis.has(a) && UNSEEN_TO.has(prevAxis.get(a))) unseen.add(a);
+    },
   };
 }

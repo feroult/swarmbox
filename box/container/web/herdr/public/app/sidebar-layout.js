@@ -1,6 +1,8 @@
-// The user's hand on the agent list (docs/sidebar-order.md): moving a card or a group (drag, Alt+↑/↓, the menus), folding a card or a
-// group, undoing the last of these, and when the user last looked at each tab (a quiet card folds some minutes after that). The rules
-// are in sidebar-order.js; the order itself is the server's (PATCH /api/layout), which every page follows.
+// The user's hand on the agent list (docs/sidebar-order.md): moving a card or a group (drag, Alt+↑/↓, the menus), folding a card,
+// keeping one awake, collapsing a group, the tide's preferences, waking the quiet ones, undoing the last of these; and the clocks of
+// the tide: when the user last looked at each tab or woke it, and the time the list is drawn at (it stands still while the pointer is
+// on the list, so nothing changes height under it). The rules are in sidebar-order.js; the order itself is the server's (PATCH
+// /api/layout), which every page follows.
 //
 // A change shows at once (the page's copy of the layout changes first), then goes to the server; its answer, or the `layout` message
 // every page gets, is the order from then on.
@@ -8,7 +10,7 @@
 import { state, dom } from './state.js';
 import { t as tr } from './i18n.js';
 import { showActionToast, showTermToast } from './ui-chrome.js';
-import { moveKey, placeLive, cardKey } from './sidebar-order.js';
+import { moveKey, placeLive, cardKey, TIDE_DEFAULT, DENSITY_DEFAULT } from './sidebar-order.js';
 
 let render = () => {};
 let hold = () => {};
@@ -21,9 +23,22 @@ export function isCollapsed(groupKey) {
   return Boolean(state.layout && Array.isArray(state.layout.collapsed) && state.layout.collapsed.includes(groupKey));
 }
 
-// isFolded(t): the user folded this card to one line (nothing folds by itself)
-export function isFolded(t) {
-  return Boolean(state.layout && state.layout.folded && state.layout.folded[cardKey(t)] === true);
+// foldOverride(t): the user's word on a card: true (folded), false (kept awake), null (it follows the tide)
+export function foldOverride(t) {
+  const v = state.layout && state.layout.folded && state.layout.folded[cardKey(t)];
+  return typeof v === 'boolean' ? v : null;
+}
+
+export const isFolded = (t) => foldOverride(t) === true;
+
+// The tide's preferences (the layout's, one for every page): after how many quiet minutes a card dozes, the list's density
+export function foldAfterMin() {
+  const v = state.layout && state.layout.prefs && state.layout.prefs.fold_after_min;
+  return typeof v === 'number' ? v : TIDE_DEFAULT;
+}
+export function density() {
+  const v = state.layout && state.layout.prefs && state.layout.prefs.density;
+  return typeof v === 'string' ? v : DENSITY_DEFAULT;
 }
 
 // The page's copy of the layout, changed as the server will change it (the lists sent are whole lists)
@@ -36,7 +51,7 @@ function applyLocal(p) {
     collapsed: l.collapsed.slice(),
     folded: { ...l.folded },
     accents: { ...(l.accents || {}) },
-    prefs: { ...l.prefs, ...(p.prefs || {}) },
+    prefs: { ...(l.prefs || {}), ...(p.prefs || {}) },
   };
   for (const [g, list] of Object.entries(p.cards || {})) if (next.cards[g]) next.cards[g] = list.slice();
   for (const [g, v] of Object.entries(p.collapsed || {})) {
@@ -55,7 +70,26 @@ function applyLocal(p) {
 // page's own copy, with every change in it, is the one drawn (a snapshot or a `layout` message meanwhile is older than it).
 let queue = Promise.resolve();
 let inFlight = 0;
+let missedRemote = false;
 export const layoutPending = () => inFlight > 0;
+
+// skippedRemoteLayout(): a `layout` message (another page's change) came while a change of this page was on its way, so the page did
+// not take it; the answer to its own change may be older than that one, so once none is on its way the page reads the layout again
+export function skippedRemoteLayout() {
+  missedRemote = true;
+}
+
+async function catchUp() {
+  try {
+    const r = await fetch('/api/layout');
+    const d = r.ok ? await r.json().catch(() => null) : null;
+    if (!d || !d.layout || inFlight > 0) return;
+    if (JSON.stringify(d.layout) !== JSON.stringify(state.layout)) {
+      state.layout = d.layout;
+      render();
+    }
+  } catch (_) {}
+}
 
 async function send(p) {
   try {
@@ -83,6 +117,7 @@ export function patchLayout(p, { undo = null, toast = '' } = {}) {
     inFlight -= 1;
     if (!layout) showTermToast(tr('tabs.layout_save_failed'), 'warn', 5000);
     if (inFlight > 0 || !layout) return;
+    if (missedRemote) { missedRemote = false; catchUp(); return; }
     if (JSON.stringify(layout) !== JSON.stringify(state.layout)) {
       state.layout = layout;
       render();
@@ -95,6 +130,12 @@ export function patchLayout(p, { undo = null, toast = '' } = {}) {
 export function undoLast() {
   const u = undoStack.pop();
   if (!u) return false;
+  if (typeof u.fn === 'function') {
+    u.fn();
+    render(true);
+    showActionToast(tr('tabs.layout_undone'), [], 3000);
+    return true;
+  }
   patchLayout(u, { toast: tr('tabs.layout_undone') });
   return true;
 }
@@ -107,14 +148,15 @@ export function moveCard(t, how, keys, groupKey, name) {
   const k = cardKey(t);
   const now = moveKey(keys, k, how);
   if (now === keys) return false;
-  patchLayout({ cards: { [groupKey]: now } }, { undo: { cards: { [groupKey]: keys.slice() } }, toast: tr('tabs.layout_moved', { name }) });
-  return true;
+  return setCardOrder(groupKey, keys, now, name);
 }
 
-// moveCardKeys(groupKey, keys, now, name): a card group in a new order (a drop)
+// setCardOrder(groupKey, keys, now, name): a group's cards on screen in a new order (a drop, a move); the cards not on screen (in the
+// dock) keep their places
 export function setCardOrder(groupKey, keys, now, name) {
   if (now.length === keys.length && now.every((k, i) => k === keys[i])) return false;
-  patchLayout({ cards: { [groupKey]: now } }, { undo: { cards: { [groupKey]: keys.slice() } }, toast: tr('tabs.layout_moved', { name }) });
+  const full = (state.layout && state.layout.cards && state.layout.cards[groupKey]) || keys;
+  patchLayout({ cards: { [groupKey]: placeLive(full, now) } }, { undo: { cards: { [groupKey]: full.slice() } }, toast: tr('tabs.layout_moved', { name }) });
   return true;
 }
 
@@ -144,27 +186,132 @@ export function setCollapsedMany(map) {
   if (Object.keys(changed).length) patchLayout({ collapsed: changed });
 }
 
-// setFolded(t, folded, name, { quiet }): the user folds a card to one line (true) or opens it (false). quiet: no toast and nothing to
-// undo (opening a folded card's tab opens the card)
+// setFolded(t, folded, name, { quiet }): the user folds a card to one line (true) or opens it (false: back to the tide). quiet: no toast
+// and nothing to undo (opening a folded card's tab opens the card)
 export function setFolded(t, folded, name, { quiet = false } = {}) {
   const k = cardKey(t);
-  const was = isFolded(t);
-  if (was === Boolean(folded)) return;
+  const was = foldOverride(t);
+  if (Boolean(folded) === (was === true)) return;
   const to = folded ? true : null;
   if (quiet) { patchLayout({ folded: { [k]: to } }); return; }
   patchLayout({ folded: { [k]: to } }, {
-    undo: { folded: { [k]: was ? true : null } },
+    undo: { folded: { [k]: was } },
     toast: tr(folded ? 'tabs.layout_folded' : 'tabs.layout_unfolded', { name }),
   });
 }
 
-// setFoldedMany(terms, folded, toast): several cards at once ("Fold the quiet ones", "Open all"), one step to undo
-export function setFoldedMany(terms, folded, toast) {
-  const ks = (terms || []).filter((t) => isFolded(t) !== Boolean(folded)).map((t) => cardKey(t));
+// unfoldMany(terms, toast): the cards the user folded open again ("Unfold every agent"), one step to undo
+export function unfoldMany(terms, toast) {
+  const ks = (terms || []).filter((t) => isFolded(t)).map((t) => cardKey(t));
   if (!ks.length) return;
-  patchLayout({ folded: Object.fromEntries(ks.map((k) => [k, folded ? true : null])) }, {
-    undo: { folded: Object.fromEntries(ks.map((k) => [k, folded ? null : true])) },
+  patchLayout({ folded: Object.fromEntries(ks.map((k) => [k, null])) }, {
+    undo: { folded: Object.fromEntries(ks.map((k) => [k, true])) },
     toast,
+  });
+}
+
+// setAwake(t, on, name): the user keeps a quiet card awake (out of the tide until it works again), or gives it back to the tide
+export function setAwake(t, on, name) {
+  const k = cardKey(t);
+  const was = foldOverride(t);
+  if (Boolean(on) === (was === false)) return;
+  patchLayout({ folded: { [k]: on ? false : null } }, {
+    undo: { folded: { [k]: was } },
+    toast: tr(on ? 'tabs.layout_awake' : 'tabs.layout_tide', { name }),
+  });
+}
+
+// setPrefs({ fold_after_min, density }): the tide's preferences, for every page
+export function setPrefs(prefs) {
+  patchLayout({ prefs });
+}
+
+// --- the tide's clocks -----------------------------------------------------------------------------------------------------------
+// A quiet card dozes some minutes after the later of its last change of state, the last time the user was on it and the last time the
+// user woke it. Kept in the browser (each page goes by what it was shown), pruned to the live tabs.
+
+const SEEN_KEY = 'swarmbox-herdr-seen';
+const WOKE_KEY = 'swarmbox-herdr-woke';
+let seen = null;
+let woke = null;
+let seenActive = '';
+
+function loadClock(key) {
+  const m = new Map();
+  try {
+    const raw = JSON.parse(localStorage.getItem(key) || '{}');
+    for (const [k, v] of Object.entries(raw)) if (Number.isFinite(v)) m.set(k, v);
+  } catch (_) {}
+  return m;
+}
+function saveClock(key, m) {
+  try { localStorage.setItem(key, JSON.stringify(Object.fromEntries(m))); } catch (_) {}
+}
+const seenMap = () => (seen || (seen = loadClock(SEEN_KEY)));
+const wokeMap = () => (woke || (woke = loadClock(WOKE_KEY)));
+
+// noteSeen(activeId, liveAddrs, now): called on every redraw; the tab the user leaves is seen until now
+export function noteSeen(activeId, liveAddrs, now = Date.now()) {
+  const m = seenMap();
+  const w = wokeMap();
+  const visible = typeof document === 'undefined' || document.visibilityState !== 'hidden';
+  let changed = false;
+  if (seenActive && seenActive !== activeId) { m.set(seenActive, now); changed = true; }
+  if (activeId && visible) { m.set(activeId, now); if (seenActive !== activeId) changed = true; }
+  seenActive = activeId || '';
+  for (const k of [...m.keys()]) if (!liveAddrs.has(k)) { m.delete(k); changed = true; }
+  if (changed) saveClock(SEEN_KEY, m);
+  let wChanged = false;
+  for (const k of [...w.keys()]) if (!liveAddrs.has(k)) { w.delete(k); wChanged = true; }
+  if (wChanged) saveClock(WOKE_KEY, w);
+}
+
+export const lastSeenMs = (address) => seenMap().get(address) || 0;
+export const wokeMs = (address) => wokeMap().get(address) || 0;
+
+// wake(addresses, toast): the quiet ones become cards again, their clock from now (they doze again after the minutes); one step to
+// undo (Ctrl+Z or the toast's Undo)
+export function wake(addresses, toast) {
+  const list = (addresses || []).filter(Boolean);
+  if (!list.length) return false;
+  const w = wokeMap();
+  const before = list.map((a) => [a, w.has(a) ? w.get(a) : null]);
+  const now = Date.now();
+  for (const a of list) w.set(a, now);
+  saveClock(WOKE_KEY, w);
+  pushUndo(() => {
+    for (const [a, v] of before) { if (v === null) w.delete(a); else w.set(a, v); }
+    saveClock(WOKE_KEY, w);
+  }, toast);
+  return true;
+}
+
+// pushUndo(fn, toast): a change the page keeps itself (not the layout), made already: fn puts it back (Ctrl+Z, the toast's Undo)
+export function pushUndo(fn, toast) {
+  undoStack.push({ fn });
+  if (undoStack.length > UNDO_MAX) undoStack.shift();
+  render(true);
+  if (toast) showActionToast(toast, [{ label: tr('tabs.layout_undo'), onClick: undoLast }], 6000);
+}
+
+// tideNow(): the time the tide is drawn at. While the pointer is on the agent list it stands still (nothing dozes or docks under
+// it); a moment after the pointer leaves, the list catches up (and slides, see tabs.js).
+const HOLD_LEAVE_MS = 500;
+let heldAt = 0;
+let leaveTimer = 0;
+export const tideNow = () => heldAt || Date.now();
+export const tideHeld = () => Boolean(heldAt);
+
+function bindTideHold(list) {
+  list.addEventListener('pointerenter', (e) => {
+    if (e.pointerType === 'touch') return;
+    clearTimeout(leaveTimer);
+    if (!heldAt) heldAt = Date.now();
+  });
+  list.addEventListener('pointerleave', (e) => {
+    if (e.pointerType === 'touch') return;
+    clearTimeout(leaveTimer);
+    leaveTimer = setTimeout(() => { heldAt = 0; if (!isDragging()) render(true); }, HOLD_LEAVE_MS);
   });
 }
 
@@ -289,6 +436,7 @@ export function initSidebarLayout(opts = {}) {
   if (!list || list.dataset.layoutBound) return;
   list.dataset.layoutBound = '1';
   list.addEventListener('pointerdown', onPointerDown);
+  bindTideHold(list);
   // the click that ends a drag opens nothing
   list.addEventListener('click', (e) => { if (swallowClick) { e.stopPropagation(); e.preventDefault(); swallowClick = false; } }, true);
 }

@@ -3,10 +3,13 @@
 Agents in three git repositories, each a fake `claude` that reports the state the test writes to a file (OSC 7501). The page is driven
 through Chromium's own input events: a group dragged by its header and a card moved with Alt+↑ keep their place after a reload and on
 the server; closing the first agent moves no group and its repository comes back to the same place; a group collapses to one line; a
-card folds and opens again when its tab is opened; a repository's quiet agents fold at once from its head (its icon on hover, its ⋯
-menu), and its git signs stay clickable when those actions show on hover; an agent that asks for the user is listed under "For you" and Alt+J goes
-to it; a quiet agent's card shows the first line of its last answer, and a press on it opens the tab; Alt+1 opens the first card on
-screen.
+card folds and opens again when its tab is opened; a repository's head keeps its height and its places on hover (⋯ fades in, + stays in
+the corner, a git sign stays clickable); the tide: the density (All, Tide, Focus), a quiet card dozes after the minutes, then goes to
+its repository's dock, nothing changes while the pointer is on the list, the dock wakes its repository (with Undo) and Alt+W wakes every
+one; an agent that asks for the user is listed in the Inbox and Alt+J goes to it, ✓✓ marks the new answers read; a quiet agent's card
+shows the first line of its last answer, and a press on it opens the tab; Alt+1 opens the first card on screen.
+
+The tide runs on minutes: the page's clock is moved forward (Date.now plus window.__shift) instead of waiting.
 
 The stack (tests/support/studio_support.py) shares nothing with the box it runs in. Needs SWARMBOX_TEST_REAL=1 (sh dev/test-slow.sh sets
 it); skips when hc, node, chromium or node_modules are missing. Screenshots of a failed step go to $SWARMBOX_TEST_SHOTS or a kept
@@ -27,7 +30,7 @@ import studio_support  # noqa: E402
 REAL = os.environ.get("SWARMBOX_TEST_REAL") == "1"
 MISSING = studio_support.missing()
 DESK = (1280, 900, False)
-KEYS = {"j": ("KeyJ", 74), "1": ("Digit1", 49), "z": ("KeyZ", 90), "ArrowLeft": ("ArrowLeft", 37), "ArrowRight": ("ArrowRight", 39)}
+KEYS = {"j": ("KeyJ", 74), "w": ("KeyW", 87), "1": ("Digit1", 49), "z": ("KeyZ", 90), "ArrowLeft": ("ArrowLeft", 37), "ArrowRight": ("ArrowRight", 39)}
 GROUPS = "[...document.querySelectorAll('#sidebar-agents > .repo-group')].map((g) => g.dataset.groupName)"
 
 
@@ -105,6 +108,8 @@ class TheAgentList(unittest.TestCase):
         self.addCleanup(page.close)
         self.pages.append(page)
         page.add_init_script("try { localStorage.setItem('swarmbox-herdr-tour-seen', '1'); } catch (_) {}")
+        # the tide's clock, moved forward by the test (window.__shift, ms)
+        page.add_init_script("(() => { const real = Date.now.bind(Date); window.__shift = 0; Date.now = () => real() + window.__shift; })()")
         self.load(page)
         return page
 
@@ -162,6 +167,8 @@ class TheAgentList(unittest.TestCase):
                 where = "no screenshot (%s)" % err
             raise AssertionError("%s: %s (%s)" % (name, e, where)) from None
         if os.environ.get("SWARMBOX_TEST_SHOTS"):
+            with contextlib.suppress(AssertionError, studio_support.StackError):
+                self.settle(page)
             page.screenshot(os.path.join(os.environ["SWARMBOX_TEST_SHOTS"], "sidebar-%s.png" % name))
 
     def test_1_the_order_is_the_users_and_closing_an_agent_moves_nothing(self):
@@ -185,6 +192,9 @@ class TheAgentList(unittest.TestCase):
             page.eval("%s.focus()" % self.card("g2"))
             self.press(page, "ArrowUp", "alt")
             page.wait_for("%s.querySelector('.agent-card') === %s" % (self.group("gamma"), self.card("g2")), 5, "g2 first in gamma")
+            g2 = self.card_key("g2")
+            self.assertTrue(studio_support.wait_until(lambda: any(v[:1] == [g2] for v in self.api("GET", "/api/layout")["layout"]["cards"].values()), 5),
+                            "the server has the move")
         with self.step(page, "reload-keeps"):
             self.load(page)
             self.assertEqual(page.eval(GROUPS), ["gamma", "alpha", "beta"])
@@ -227,44 +237,97 @@ class TheAgentList(unittest.TestCase):
             page.wait_for("%s.classList.contains('active') && !%s.classList.contains('is-folded')" % (self.card("b1"), self.card("b1")),
                           5, "opening its tab opens the card")
         head = "%s.querySelector('.repo-group-head')" % self.group("gamma")
-        folded = "[...%s.querySelectorAll('.agent-card.is-folded')].length" % self.group("gamma")
-        with self.step(page, "git-signs-stay-clickable-on-hover"):
-            # a sign as the repository's git status draws it (this stack runs no git scan): it must stay where it is, under the
-            # pointer, when the actions come
+        with self.step(page, "the-head-holds-still-on-hover"):
+            # a sign as the repository's git status draws it (this stack runs no git scan): it stays where it is, under the pointer
             page.eval("(() => { const b = document.createElement('button'); b.type = 'button'; b.className = 'repo-main-pill is-dirty';"
                       " b.textContent = '●1'; b.onclick = () => { window.__signClicked = true; };"
                       " %s.querySelector('.repo-group-sig').appendChild(b); })()" % head)
             sign = "%s.querySelector('.repo-group-sig .repo-main-pill')" % head
-            hov = "getComputedStyle(%s.querySelector('.repo-group-hov')).display" % head
-            self.mouse(page, "mouseMoved", 5, 5, 0)
-            page.wait_for("%s === 'none'" % hov, 5, "no actions at rest")
-            before = page.eval("(%s).getBoundingClientRect().left" % sign)
+            add = "%s.querySelector('.repo-add-btn')" % head
+            more = "getComputedStyle(%s.querySelector('.repo-more-btn')).opacity" % head
+            places = "[(%s).getBoundingClientRect().height, (%s).getBoundingClientRect().left, (%s).getBoundingClientRect().left]" % (
+                head, sign, add)
+            self.away(page)
+            page.wait_for("%s === '0'" % more, 5, "no ⋯ at rest")
+            rest = page.eval(places)
             x, y = self.center(page, "%s.querySelector('.repo-group-title')" % head)
             self.mouse(page, "mouseMoved", x, y, 0)
-            page.wait_for("%s === 'flex'" % hov, 5, "the actions on hover")
-            self.assertLessEqual(page.eval("%s.querySelector('.repo-group-hov').getBoundingClientRect().right" % head),
-                                 page.eval("(%s).getBoundingClientRect().left" % sign), "before the signs")
-            self.assertEqual(page.eval("(%s).getBoundingClientRect().left" % sign), before, "the sign does not move under the pointer")
+            page.wait_for("%s === '1'" % more, 5, "⋯ on hover")
+            self.assertEqual(page.eval(places), rest, "the head's height, the sign and + do not move on hover")
+            self.assertEqual(rest[0], 24)
+            self.assertLessEqual(page.eval("(%s).getBoundingClientRect().right" % head) - page.eval("(%s).getBoundingClientRect().right" % add), 2,
+                                 "+ is in the corner")
             self.hover_click(page, sign)
             self.assertTrue(page.eval("window.__signClicked === true"), "a click on a sign reaches it on hover")
-            self.assertEqual(page.eval("%s.querySelector('.repo-fold-quiet').title" % head), "Fold 2 quiet agents")
-        with self.step(page, "fold-the-quiet-ones"):
-            self.hover_click(page, "%s.querySelector('.repo-fold-quiet')" % head)
-            page.wait_for("%s === 2" % folded, 5, "gamma's two quiet agents folded")
-            self.assertFalse(page.eval("%s.classList.contains('is-folded')" % self.card("b1")), "another repository is untouched")
+        gamma_dock = "%s.querySelectorAll('.repo-dock-face').length" % self.group("gamma")
+        gamma_doze = "%s.querySelectorAll('.agent-card.is-folded[data-tide=auto]').length" % self.group("gamma")
+        asleep = "document.querySelectorAll('#sidebar-agents .repo-dock-face, #sidebar-agents .agent-card.is-folded[data-tide=auto]').length"
+        density = "document.querySelector('.tide-seg button[data-density=%s]')"
+        with self.step(page, "density"):
+            # b1 is the open tab; the others are quiet
+            self.assertTrue(page.eval("%s.classList.contains('active')" % self.card("b1")))
+            self.click(page, density % "focus")
+            page.wait_for("%s === 2" % gamma_dock, 5, "Focus: gamma's quiet agents in its dock")
+            self.assertTrue(page.eval("!!%s" % self.card("b1")), "the open tab stays a card")
+            self.assertTrue(page.eval("!!document.querySelector('.tide-wake-all')"), "sleepers in two repositories: wake all")
+            self.assertTrue(studio_support.wait_until(lambda: self.api("GET", "/api/layout")["layout"]["prefs"]["density"] == "focus", 5),
+                            "kept by the server")
+            self.click(page, density % "all")
+            page.wait_for("%s === 0" % asleep, 5, "All: every card whole")
+            self.click(page, density % "tide")
+            self.assertTrue(studio_support.wait_until(lambda: self.api("GET", "/api/layout")["layout"]["prefs"]["density"] == "tide", 5))
+        with self.step(page, "a-quiet-card-dozes"):
+            self.api("PATCH", "/api/layout", {"prefs": {"fold_after_min": 5}})
+            page.wait_for("(%s).title.includes(' 5 min')" % (density % "tide"), 5, "the page has the new minutes")
+            page.eval("window.__shift = 7 * 60000")
+            self.away(page)
+            page.wait_for("%s === 2" % gamma_doze, 5, "gamma's two quiet agents doze after 5 minutes")
+            self.assertLess(page.eval("%s.getBoundingClientRect().height" % self.card("g1")), 48)
+        with self.step(page, "nothing-changes-under-the-pointer"):
+            x, y = self.center(page, "%s.querySelector('.repo-group-title')" % head)
+            self.mouse(page, "mouseMoved", x, y, 0)
+            page.eval("window.__shift = 17 * 60000")
+            self.state(self.tabs["a1"], "working")  # a redraw while the pointer is on the list
+            page.wait_for("%s.dataset.axis === 'working'" % self.card("a1"), 10, "the list was drawn again")
+            self.assertEqual(page.eval(gamma_doze), 2, "still dozing: the tide waits while the pointer is on the list")
+            self.assertEqual(page.eval(gamma_dock), 0)
+            self.away(page)
+            page.wait_for("%s === 2" % gamma_dock, 5, "the pointer gone, they go to the dock")
+            # a1's turn ends: its answer is new (the Inbox shows it, at the top); read, it is quiet too
+            self.state(self.tabs["a1"], "idle")
+            page.wait_for("!!document.querySelector('.attn-row[data-kind=ready]')", 10, "a1's answer in the Inbox")
+            self.hover_click(page, "document.querySelector('.attn-read-all')")
+            page.wait_for("!document.querySelector('.attn-list')", 5, "read: the Inbox goes")
+        with self.step(page, "the-dock-wakes-its-repository"):
+            wake = "%s.querySelector('.repo-dock-wake')" % self.group("gamma")
+            self.settle(page)
+            x, y = self.center(page, "%s.querySelector('.repo-dock-faces')" % self.group("gamma"))
+            self.mouse(page, "mouseMoved", x, y, 0)
+            page.wait_for("getComputedStyle((%s).querySelector('.repo-dock-wake-txt')).opacity === '1'" % wake, 5, "wake 2 on hover")
+            self.assertEqual(page.eval("(%s).querySelector('.repo-dock-wake-txt').textContent" % wake), "wake 2 ↑")
+            self.hover_click(page, wake)
+            page.wait_for("%s === 0 && %s === 0" % (gamma_dock, gamma_doze), 5, "gamma's agents are cards again")
             self.press(page, "z", "ctrl")
-            page.wait_for("%s === 0" % folded, 5, "Ctrl+Z opens both")
-            self.hover_click(page, "%s.querySelector('.repo-more-btn')" % head)
-            page.wait_for("!!document.querySelector('.card-ctx-menu')", 5, "gamma's menu")
-            page.eval("[...document.querySelectorAll('.card-ctx-menu .card-ctx-item')].find((b) => b.textContent.startsWith('Fold the quiet ones')).click()")
-            page.wait_for("%s === 2" % folded, 5, "folded from the menu")
-            self.hover_click(page, "%s.querySelector('.repo-more-btn')" % head)
-            page.wait_for("!!document.querySelector('.card-ctx-menu')", 5, "gamma's menu again")
-            self.assertTrue(page.eval("[...document.querySelectorAll('.card-ctx-menu .card-ctx-item')].find((b) => b.textContent.startsWith('Fold the quiet ones')).disabled"),
-                            "nothing left to fold")
-            page.eval("[...document.querySelectorAll('.card-ctx-menu .card-ctx-item')].find((b) => b.textContent.startsWith('Unfold every agent')).click()")
-            page.wait_for("%s === 0" % folded, 5, "unfolded from the menu")
-            self.assertTrue(studio_support.wait_until(lambda: self.api("GET", "/api/layout")["layout"]["folded"] == {}, 5), "and on the server")
+            page.wait_for("%s === 2" % gamma_dock, 5, "Ctrl+Z puts them back in the dock")
+        with self.step(page, "alt-w-wakes-every-one"):
+            self.away(page)
+            page.wait_for("!!document.querySelector('.tide-wake-all')", 10, "sleepers in alpha and gamma")
+            page.eval("document.querySelector('.term-pane.active .xterm-helper-textarea')?.focus()")
+            self.press(page, "w", "alt")
+            page.wait_for("%s === 0" % asleep, 5, "Alt+W: every agent is a card again")
+            self.assertTrue(page.eval("!document.querySelector('.tide-wake-all')"))
+        self.api("PATCH", "/api/layout", {"prefs": {"fold_after_min": 15, "density": "tide"}})
+
+    def settle(self, page):
+        """the list's slides done (what the tide moved slides into place): a place measured now is where it stays"""
+        page.wait_for("document.getAnimations().filter((a) => !(a instanceof CSSAnimation) && !(a instanceof CSSTransition)"
+                      " && a.playState === 'running' && a.effect && a.effect.target"
+                      " && a.effect.target.closest && a.effect.target.closest('#sidebar-agents') && a.effect.getKeyframes()"
+                      ".some((k) => k.transform)).length === 0", 5, "the list still")
+
+    def away(self, page):
+        """the mouse off the agent list (over the terminal): the tide catches up a moment later"""
+        self.mouse(page, "mouseMoved", 900, 500, 0)
 
     def card_key(self, key):
         t = next(t for t in self.api("GET", "/api/tabs")["terminals"] if t["address"] == self.tabs[key])
@@ -277,7 +340,8 @@ class TheAgentList(unittest.TestCase):
             page.wait_for("%s.classList.contains('active')" % self.card("b1"), 5, "b1 open")
             self.state(self.tabs["g1"], "blocked")
             page.wait_for("document.querySelector('.attn-row[data-kind=needs]')?.dataset.attnFor === %s" % js(self.tabs["g1"]), 10,
-                          "g1 under For you")
+                          "g1 in the Inbox")
+            self.assertEqual(page.eval("document.querySelector('.attn-title').textContent"), "Inbox")
             page.eval("document.querySelector('.term-pane.active .xterm-helper-textarea')?.focus()")
             self.press(page, "j", "alt")
             page.wait_for("%s.classList.contains('active')" % self.card("g1"), 5, "Alt+J opens it")
@@ -303,6 +367,12 @@ class TheAgentList(unittest.TestCase):
             self.assertEqual(page.eval("getComputedStyle(%s).whiteSpace" % reply), "nowrap")
             self.assertIn(self.tabs["b1"], [r.get("attnFor") for r in page.eval(
                 "[...document.querySelectorAll('.attn-row')].map((r) => ({ attnFor: r.dataset.attnFor }))")], "a new answer is listed")
+            self.assertEqual(page.eval("document.querySelector('.attn-row[data-kind=ready] .attn-l2')?.textContent"), answer.split("\n")[0],
+                             "the Inbox says the answer's first line")
+            self.hover_click(page, "document.querySelector('.attn-read-all')")
+            page.wait_for("!document.querySelector('.attn-row[data-kind=ready]')", 5, "✓✓ marks it read")
+            self.press(page, "z", "ctrl")
+            page.wait_for("!!document.querySelector('.attn-row[data-kind=ready]')", 5, "Ctrl+Z gives it back")
             self.click(page, reply)
             page.wait_for("%s.classList.contains('active')" % self.card("b1"), 5, "a press on the answer opens the tab")
 

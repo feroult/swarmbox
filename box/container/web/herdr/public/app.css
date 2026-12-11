@@ -657,9 +657,9 @@ button.brand:focus-visible { outline: 1px solid var(--accent); outline-offset: 1
 .repo-add-btn {
   color: var(--text-dim);
 }
-/* The quiet line (docs/sidebar-order.md): the repository's name takes the width; its git comes as short signs after it, with no
-   border (.repo-group-sig), each a button that opens what it says (git, worktrees, the context). The actions (fold the quiet ones,
-   ⋯, +) come between the name and the signs on hover or focus (.repo-group-hov): the name gives them its room, the signs never move. */
+/* The repository's head (docs/sidebar-order.md): one line of a fixed height, a grid: the chevron, the name (it takes the width), its git
+   as short signs with no border (.repo-group-sig, each a button that opens what it says), then the actions in a box of their own
+   (.repo-group-acts: ⋯ fades in on hover or focus, + always in the corner). Nothing in it moves or changes height under the pointer. */
 .repo-group-sig {
   display: inline-flex;
   align-items: center;
@@ -695,25 +695,7 @@ button.brand:focus-visible { outline: 1px solid var(--accent); outline-offset: 1
 @media (hover: hover) {
   .repo-group-sig :is(.repo-main-pill, .repo-wt-pill, .repo-ctx-pill):hover { color: var(--text); background: var(--surface-hover); filter: none; }
 }
-.repo-group-hov {
-  display: none;
-  align-items: center;
-  gap: 1px;
-  flex-shrink: 0;
-}
-.repo-group-hov .icon-btn { color: var(--text-dim); }
 .repo-more-btn { font-size: 14px; line-height: 1; }
-.repo-group-head:hover .repo-group-hov,
-.repo-group-head:focus-within .repo-group-hov,
-.repo-group-head[data-menu-open="1"] .repo-group-hov { display: flex; }
-@media (hover: hover) {
-  .repo-group-hov .icon-btn:hover { color: var(--rg-accent, var(--accent-bright)); }
-}
-/* a touch screen has no hover: ⋯ and + stay (fold the quiet ones is in ⋯) */
-@media (hover: none) {
-  .repo-group-hov { display: flex; }
-  .repo-group-hov .repo-fold-quiet { display: none; }
-}
 .card-ctx-item:disabled { opacity: var(--ctl-disabled, 0.45); cursor: default; }
 .card-ctx-item:disabled:hover { background: transparent; }
 @media (hover: hover) {
@@ -9094,48 +9076,266 @@ body.is-dragging-list, body.is-dragging-list * { cursor: grabbing !important; }
 .agent-card-reply::before { content: '↳ '; color: var(--ok); }
 .ms-reply .agent-card-reply { flex: 1; font-size: var(--fs-sm); }
 
-/* "For you": what waits on the user, a plain list (no box, no chips): a dot (amber: needs you, green: a new answer), the name, why */
-.attn-list {
-  display: flex;
-  flex-direction: column;
-  margin: 0 0 12px;
-  padding: 0 0 8px;
-  border-bottom: 1px solid var(--border);
+
+/* ===== The tide, the Inbox and a softer list (docs/sidebar-order.md) ==================================================================
+   The head of a repository is a fixed grid; a quiet card goes down a ladder in its place (card, one-line doze, a face in the dock) and
+   nothing changes under the pointer (tabs.js holds the clock while it is on the list); the Inbox is a group like the repositories. */
+
+/* the head: chevron · name (1fr) · git signs · ⋯ + (a fixed box): one height, nothing moves on hover */
+.repo-group-head {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto 48px;
+  align-items: center;
+  column-gap: 4px;
+  height: 24px;
+  min-height: 24px;
+  padding: 0 0 0 2px;
 }
-.attn-list-head {
-  padding: 0 4px 4px;
+.repo-group-head .repo-group-title { min-width: 0; }
+.repo-group-acts { display: flex; align-items: center; justify-content: flex-end; gap: 2px; }
+.repo-group-acts .icon-btn { width: 22px; height: 22px; color: var(--text-dim); }
+.repo-group-acts .repo-more-btn { opacity: 0; transition: opacity var(--dur) ease, color var(--dur) ease, background var(--dur) ease; }
+.repo-group-head:hover .repo-more-btn,
+.repo-group-head:focus-within .repo-more-btn,
+.repo-group-head[data-menu-open="1"] .repo-more-btn { opacity: 1; }
+@media (hover: none) { .repo-group-acts .repo-more-btn { opacity: 1; } }
+@media (hover: hover) { .repo-group-acts .icon-btn:hover { color: var(--rg-accent, var(--accent-bright)); } }
+/* a softer name: title case in a calm weight, a tint of the repository's colour */
+.repo-group-title {
+  text-transform: none;
+  letter-spacing: 0.01em;
+  font-size: 12px;
+  font-weight: 600;
+  color: color-mix(in srgb, var(--rg-accent, var(--accent-bright)) 62%, var(--text));
+}
+.repo-group-title svg { color: var(--rg-accent, var(--accent-bright)); }
+.repo-group-fold { color: var(--text-dim); }
+
+/* the density of the list, at its top */
+.tide-bar { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 0 2px 0 4px; margin-bottom: 2px; }
+.tide-bar-label { font-family: var(--mono); font-size: var(--fs-xs); font-weight: 600; letter-spacing: 0.12em; text-transform: uppercase; color: var(--text-dim); }
+.tide-seg { display: inline-flex; gap: 2px; padding: 2px; border-radius: var(--r); border: 1px solid var(--border); }
+.tide-seg button {
+  appearance: none;
+  height: 20px;
+  padding: 0 8px;
+  border: none;
+  border-radius: var(--r-sm);
+  background: transparent;
+  color: var(--text-dim);
   font-family: var(--mono);
   font-size: var(--fs-xs);
-  font-weight: 600;
-  letter-spacing: 0.12em;
-  text-transform: uppercase;
-  color: var(--text-dim);
+  font-weight: 500;
+  cursor: pointer;
+  transition: background var(--dur) ease, color var(--dur) ease;
 }
-.attn-row {
+.tide-seg button[aria-pressed="true"] { background: var(--surface-hover); color: var(--text); }
+.tide-seg button:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+@media (hover: hover) { .tide-seg button:hover { color: var(--text); } }
+
+/* a quiet card on its way to a doze: a thin fuse at its foot, emptying */
+.agent-card-fuse { position: absolute; left: 0; right: 0; bottom: 0; height: 2px; pointer-events: none; }
+.agent-card-fuse > i {
+  position: absolute;
+  left: 0;
+  top: 0;
+  bottom: 0;
+  border-radius: 0 2px 2px 0;
+  background: linear-gradient(90deg, transparent, color-mix(in srgb, var(--ac-accent, var(--accent)) 55%, transparent));
+  transition: width 1s linear;
+}
+
+/* a doze of the tide: the folded line, with the first line of its answer in place of its state */
+.repo-group-cards .agent-card.is-folded[data-tide="auto"]:not(.active) { border-color: transparent; background: transparent; }
+@media (hover: hover) { .repo-group-cards .agent-card.is-folded[data-tide="auto"]:not(.active):hover { background: var(--surface-hover); } }
+.agent-card.is-folded[data-tide="auto"] .pixel-stage { opacity: 0.75; }
+.agent-card.is-folded[data-tide="auto"] .agent-card-name { flex: 0 1 auto; max-width: 45%; font-weight: 500; }
+.agent-card.is-folded[data-tide="auto"] .agent-card-line[data-mode="reply"] { display: flex; order: 0; flex: 1 1 0; min-width: 0; }
+.agent-card.is-folded[data-tide="auto"] .agent-card-reply { color: var(--text-dim); }
+.agent-card.is-folded[data-tide="auto"]:has(.agent-card-line[data-mode="reply"]) .agent-state-pill { display: none; }
+.agent-card[data-awake="1"] .agent-card-idx::before { content: '•'; margin-right: 4px; color: var(--accent); }
+
+/* the dock: the faces the tide took, then the sleep sign that says "wake N" on hover, in the same fixed box */
+.repo-dock {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 32px;
+  padding: 4px 4px 4px 8px;
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--text) 3%, transparent);
+}
+.repo-dock-faces { display: flex; flex-wrap: wrap; gap: 4px; flex: 1; min-width: 0; }
+.repo-dock-face {
+  appearance: none;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border: 1px solid transparent;
+  border-radius: var(--r);
+  background: color-mix(in srgb, var(--text) 4%, transparent);
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+  opacity: 0.6;
+  filter: saturate(0.6);
+  transition: opacity var(--dur) ease, filter var(--dur) ease, transform var(--dur-fast) ease, border-color var(--dur) ease;
+}
+.repo-dock-face .px-mini { width: 16px; height: 16px; }
+.repo-dock-face:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; opacity: 1; filter: none; }
+@media (hover: hover) {
+  .repo-dock-face:hover { opacity: 1; filter: none; transform: translateY(-1px); border-color: color-mix(in srgb, var(--ac-accent, var(--accent)) 40%, transparent); }
+}
+.repo-dock-wake {
+  appearance: none;
+  position: relative;
+  flex-shrink: 0;
+  width: 84px;
+  height: 24px;
+  padding: 0;
+  border: 1px solid transparent;
+  border-radius: var(--r);
+  background: transparent;
+  font-family: var(--mono);
+  font-size: var(--fs-xs);
+  cursor: pointer;
+  transition: background var(--dur) ease, border-color var(--dur) ease;
+}
+.repo-dock-wake > span {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  padding-right: 8px;
+  transition: opacity var(--dur) ease, transform var(--dur-slow) var(--ease);
+}
+.repo-dock-wake-txt { color: var(--rg-accent, var(--accent-bright)); font-weight: 600; opacity: 0; transform: translateY(2px); white-space: nowrap; }
+.repo-dock:hover .repo-dock-wake,
+.repo-dock-wake:focus-visible { background: color-mix(in srgb, var(--rg-accent, var(--accent)) 10%, transparent); border-color: color-mix(in srgb, var(--rg-accent, var(--accent)) 30%, transparent); outline: none; }
+.repo-dock:hover .repo-dock-wake .tide-zzz,
+.repo-dock-wake:focus-visible .tide-zzz { opacity: 0; transform: translateY(-2px); }
+.repo-dock:hover .repo-dock-wake-txt,
+.repo-dock-wake:focus-visible .repo-dock-wake-txt { opacity: 1; transform: none; }
+@media (hover: none) {
+  .repo-dock-wake .tide-zzz { opacity: 0; }
+  .repo-dock-wake-txt { opacity: 1; transform: none; }
+}
+/* zZz: three letters that breathe in turn */
+.tide-zzz { display: inline-flex; align-items: baseline; gap: 1px; color: var(--text-dim); }
+.tide-zzz i { font-style: normal; font-weight: 600; display: inline-block; opacity: 0.3; animation: tide-drift 3.6s ease-in-out infinite; }
+.tide-zzz i:nth-child(1) { font-size: 8px; }
+.tide-zzz i:nth-child(2) { font-size: 10px; animation-delay: 0.5s; }
+.tide-zzz i:nth-child(3) { font-size: 12px; animation-delay: 1s; }
+.tide-zzz b { margin-left: 4px; font-weight: 500; font-size: var(--fs-xs); }
+@keyframes tide-drift { 0%, 100% { opacity: 0.25; transform: translateY(1px); } 40% { opacity: 0.85; transform: translateY(-2px); } }
+
+/* every repository's sleepers: one quiet line at the foot of the list */
+.tide-wake-all {
   appearance: none;
   display: flex;
   align-items: center;
   gap: 8px;
   width: 100%;
-  height: 26px;
-  padding: 0 4px;
+  height: 28px;
+  margin-top: 12px;
+  padding: 0 8px;
   border: none;
-  border-radius: var(--r);
+  border-radius: 8px;
   background: transparent;
-  color: var(--text);
+  color: var(--text-dim);
   font-family: var(--mono);
   font-size: var(--fs-sm);
+  cursor: pointer;
+  transition: background var(--dur) ease, color var(--dur) ease;
+}
+.tide-wake-all-go { margin-left: auto; color: var(--accent); font-weight: 500; }
+.tide-wake-all kbd { font-family: var(--mono); font-size: 9px; color: var(--text-dim); border: 1px solid var(--border); border-radius: 3px; padding: 0 4px; }
+.tide-wake-all:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+@media (hover: hover) { .tide-wake-all:hover { background: var(--surface-hover); color: var(--text); } }
+
+/* the Inbox: what waits on the user, a group like the repositories on a neutral panel; colour only in its dots and bars */
+.attn-list {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin: 0 0 12px;
+  padding: 4px 4px 6px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--text) 2%, transparent);
+}
+.attn-list-head { display: grid; grid-template-columns: 16px minmax(0, 1fr) auto auto; align-items: center; column-gap: 6px; height: 24px; padding: 0 2px 0 4px; }
+.attn-ico { display: grid; place-items: center; color: var(--text-muted); }
+.attn-title { font-family: var(--mono); font-size: 12px; font-weight: 600; color: var(--text); }
+.attn-counts { display: inline-flex; gap: 8px; font-family: var(--mono); font-size: var(--fs-xs); color: var(--text-muted); }
+.attn-count { display: inline-flex; align-items: center; gap: 4px; }
+.attn-count::before { content: ''; width: 5px; height: 5px; border-radius: 50%; background: var(--ok); }
+.attn-count[data-kind="needs"]::before { background: var(--warn); }
+.attn-acts { display: inline-flex; align-items: center; gap: 4px; }
+.attn-read-all { width: 22px; height: 22px; color: var(--text-dim); opacity: 0; transition: opacity var(--dur) ease; }
+.attn-list-head:hover .attn-read-all, .attn-read-all:focus-visible { opacity: 1; }
+@media (hover: none) { .attn-read-all { opacity: 1; } }
+.attn-kbd { font-family: var(--mono); font-size: 9px; color: var(--text-dim); border: 1px solid var(--border); border-radius: 3px; padding: 0 4px; line-height: 14px; }
+.attn-row {
+  appearance: none;
+  position: relative;
+  display: grid;
+  grid-template-columns: 24px minmax(0, 1fr);
+  column-gap: 8px;
+  align-items: center;
+  width: 100%;
+  padding: 4px 6px 4px 10px;
+  border: none;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--text);
   text-align: left;
   cursor: pointer;
+  transition: background var(--dur) ease;
 }
+.attn-row::before { content: ''; position: absolute; left: 3px; top: 8px; bottom: 8px; width: 2px; border-radius: 2px; background: var(--ok); opacity: 0.55; }
+.attn-row[data-kind="needs"]::before { background: var(--warn); }
+.attn-row[data-next="1"]::before { top: 4px; bottom: 4px; opacity: 1; }
 .attn-row:focus-visible { outline: 2px solid var(--accent); outline-offset: -1px; }
-@media (hover: hover) {
-  .attn-row:hover { background: var(--surface-hover); }
-}
-.attn-dot { width: 6px; height: 6px; flex-shrink: 0; border-radius: 50%; background: var(--ok); }
-.attn-row[data-kind="needs"] .attn-dot { background: var(--warn); animation: sb-breathe var(--dur-pulse) ease-in-out infinite; }
-.attn-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.attn-why { flex-shrink: 0; font-size: var(--fs-xs); color: var(--ok); }
+@media (hover: hover) { .attn-row:hover { background: var(--surface-hover); } }
+.attn-face { width: 24px; height: 24px; display: grid; place-items: center; border-radius: var(--r); background: color-mix(in srgb, var(--text) 4%, transparent); }
+.attn-face svg { width: 16px; height: 16px; }
+.attn-info { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.attn-l1 { display: flex; align-items: center; gap: 6px; min-width: 0; font-family: var(--mono); }
+.attn-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--fs-sm); font-weight: 500; }
+.attn-repo { flex-shrink: 0; display: inline-flex; align-items: center; gap: 4px; font-size: var(--fs-xs); color: var(--text-dim); }
+.attn-repo::before { content: ''; width: 5px; height: 5px; border-radius: 50%; background: var(--attn-repo, var(--text-dim)); }
+.attn-slot { position: relative; margin-left: auto; flex-shrink: 0; width: 80px; height: 16px; font-size: var(--fs-xs); }
+.attn-slot > span { position: absolute; inset: 0; display: flex; align-items: center; justify-content: flex-end; gap: 6px; transition: opacity var(--dur) ease, transform var(--dur-slow) var(--ease); }
+.attn-when { color: var(--text-dim); }
+.attn-why { color: var(--ok); }
 .attn-row[data-kind="needs"] .attn-why { color: var(--warn); }
-.attn-repo { flex-shrink: 0; margin-left: auto; font-size: var(--fs-xs); color: var(--text-dim); }
-.attn-more { padding: 2px 4px 0; font-family: var(--mono); font-size: var(--fs-xs); color: var(--text-dim); }
+.attn-go { color: var(--accent); opacity: 0; transform: translateX(4px); white-space: nowrap; }
+.attn-row:hover .attn-tag, .attn-row:focus-visible .attn-tag { opacity: 0; transform: translateX(-4px); }
+.attn-row:hover .attn-go, .attn-row:focus-visible .attn-go { opacity: 1; transform: none; }
+.attn-l2 { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-family: var(--mono); font-size: var(--fs-xs); color: var(--text-dim); }
+.attn-more { padding: 2px 8px 0; font-family: var(--mono); font-size: var(--fs-xs); color: var(--text-dim); }
+
+/* softer cards: the state as a word with a dot (no box), hairline borders, a calmer glow on the open one */
+.repo-group-cards .agent-state-box:not(.stuck-badge) {
+  border: none;
+  background: transparent;
+  padding: 0;
+  gap: 4px;
+  text-transform: lowercase;
+  letter-spacing: 0.01em;
+  font-size: var(--fs-xs);
+  font-weight: 500;
+}
+.repo-group-cards .agent-state-box:not(.stuck-badge)::before { content: ''; flex-shrink: 0; width: 5px; height: 5px; border-radius: 50%; background: currentColor; }
+.repo-group-cards .agent-card[data-axis="working"] .agent-state-box:not(.stuck-badge)::before { animation: sb-breathe var(--dur-pulse) ease-in-out infinite; }
+.repo-group-cards .agent-card:not(.active):not(.is-parked) { border-color: color-mix(in srgb, var(--border) 70%, transparent); }
+.repo-group-cards .agent-card.active {
+  box-shadow:
+    0 0 0 1px color-mix(in srgb, var(--ac-accent, var(--accent)) 30%, transparent),
+    0 8px 22px -10px color-mix(in srgb, var(--ac-accent, var(--accent)) 45%, transparent);
+}
+@media (prefers-reduced-motion: reduce) {
+  .tide-zzz i, .repo-group-cards .agent-state-box::before { animation: none; }
+}

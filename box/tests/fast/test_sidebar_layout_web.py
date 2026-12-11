@@ -1,7 +1,7 @@
 """The order of the Studio's agent list on the server (layout-store.mjs, session-hub.mjs, GET/PATCH /api/layout, docs/sidebar-order.md).
 
-The store keeps the user's order of the repository groups and of the cards of each, what is folded, and after how many quiet minutes a
-card folds: what is new goes at the end, what is gone leaves without moving anything else, a group that empties keeps its place, and a
+The store keeps the user's order of the repository groups and of the cards of each, what is folded or kept awake, and the tide's
+preferences (after how many quiet minutes a card dozes, the list's density): what is new goes at the end, what is gone leaves without moving anything else, a group that empties keeps its place, and a
 move that names unknown keys or forgets some is mended. The gateway puts the layout and the last answers of the quiet agents in each
 snapshot and sends every page a `layout` message when a page changes it.
 
@@ -50,6 +50,11 @@ out.unfolded = s.get().folded;
 s.patch({ folded: { 't1@1': true } });
 s.sync([tab('t3', 3, '/w/a'), tab('t4', 4, '/w/b'), tab('t5', 5, '/w/c')]);
 out.closedFold = s.get().folded;
+// a card kept awake goes back to the tide once it works again
+s.sync([tab('t3', 3, '/w/a', 'working'), tab('t4', 4, '/w/b'), tab('t5', 5, '/w/c')]);
+out.awakeWorks = s.get().folded;
+// the tide's preferences: only the choices the page offers
+out.prefs = [s.patch({ prefs: { fold_after_min: 5, density: 'focus' } }), s.patch({ prefs: { fold_after_min: 7, density: 'x' } }), s.get().prefs];
 // past the cap, the earliest groups with no agent go
 const big = createLayoutStore();
 for (let i = 0; i < MAX_GROUPS + 3; i++) big.sync([tab(`t${i}`, i, `/w/g${i}`)]);
@@ -196,13 +201,19 @@ class LayoutStoreTest(unittest.TestCase):
         self.assertEqual(self.out["mended"]["cards"]["repo:/w/a"], ["t1@1", "t3@3"])
         self.assertEqual(self.out["mended"]["groups"], ["repo:/w/c", "repo:/w/b", "repo:/w/a"])
 
-    def test_only_known_groups_and_cards_fold_and_a_fold_given_again_changes_nothing(self):
-        self.assertEqual(self.out["folds"], [["repo:/w/c"], {"t1@1": True}])
+    def test_only_known_groups_and_cards_fold_or_stay_awake_and_a_fold_given_again_changes_nothing(self):
+        self.assertEqual(self.out["folds"], [["repo:/w/c"], {"t1@1": True, "t3@3": False}])
         self.assertFalse(self.out["unchanged"])
-        self.assertEqual(self.out["unfolded"], {})
+        self.assertEqual(self.out["unfolded"], {"t3@3": False})
 
     def test_a_closed_cards_fold_is_forgotten(self):
-        self.assertEqual(self.out["closedFold"], {})
+        self.assertEqual(self.out["closedFold"], {"t3@3": False})
+
+    def test_a_card_kept_awake_goes_back_to_the_tide_when_it_works_again(self):
+        self.assertEqual(self.out["awakeWorks"], {})
+
+    def test_the_tides_preferences_take_only_the_offered_choices(self):
+        self.assertEqual(self.out["prefs"], [True, False, {"fold_after_min": 5, "density": "focus"}])
 
     def test_past_the_cap_the_earliest_empty_groups_go(self):
         n, first, last = self.out["cap"]
@@ -215,8 +226,8 @@ class LayoutStoreTest(unittest.TestCase):
         self.assertEqual(self.out["reloaded"]["groups"], ["repo:/w/b", "repo:/w/a"])
         self.assertEqual(self.out["reloaded"]["collapsed"], ["repo:/w/b"])
         self.assertEqual(self.out["broken"], [])
-        self.assertEqual(self.out["odd"], {"groups": ["g"], "cards": {"h": ["k"]}, "collapsed": ["g"], "folded": {"j": True},
-                                           "accents": {"g": 2}})
+        self.assertEqual(self.out["odd"], {"groups": ["g"], "cards": {"h": ["k"]}, "collapsed": ["g"], "folded": {"j": True, "i": False},
+                                           "accents": {"g": 2}, "prefs": {"fold_after_min": 15, "density": "tide"}})
 
     def test_each_group_on_screen_has_its_own_colour_and_keeps_it(self):
         self.assertEqual(self.out["colours"], {"six": 6, "kept": True, "newTakesTheFreeOne": True, "seventh": 7})
