@@ -1,1 +1,0 @@
-- Fixed: installing the copilot, grok, codex or opencode addons no longer prints npm's `Unknown env config "devdir"` warning (npm 11 dropped that setting, and npm 12 will refuse it); node-gyp's headers still go to the install's scratch folder, through `XDG_CACHE_HOME`.
