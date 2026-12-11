@@ -17,6 +17,9 @@ import { fileURLToPath } from 'node:url';
 import { WebSocketServer } from 'ws';
 import { HC_BIN, HerdrClient, SB_STATE_DIR, runWorktreeCmd, writeActiveTab } from './hc-client.mjs';
 import { createPromptStore } from './prompt-store.mjs';
+import { createLayoutStore } from './layout-store.mjs';
+import { createReplyReader } from './last-reply.mjs';
+import { getAgent, resolveAgent } from './agents.mjs';
 import { createStudioWatching, hasMobileDevicesOnDisk, isMobilePath } from './studio-watching.mjs';
 import {
   checkSameOrigin,
@@ -100,6 +103,11 @@ export function createGateway(options = {}) {
     file: options.promptsFile !== undefined ? options.promptsFile : path.join(SB_STATE_DIR, 'prompts.json'),
   });
   const recordPrompt = (termId, text, src) => (hub ? hub.recordPrompt(termId, text, src) : false);
+  // The order of the agent list (layout-store.mjs); options.layoutFile: '' keeps it in memory. The last answers (last-reply.mjs).
+  const layoutStore = options.layoutStore || createLayoutStore({
+    file: options.layoutFile !== undefined ? options.layoutFile : path.join(SB_STATE_DIR, 'layout.json'),
+  });
+  const replyReader = options.replyReader || createReplyReader({ agentOf: (name) => getAgent(resolveAgent(name)) });
   const ptyBridge = createPtyBridge({ hc, eventClients, writeActiveTab, sizeLog: createSizeLog(options.sizeLogFile), recordPrompt });
 
   const worktreeHub = createWorktreeHub({
@@ -185,6 +193,8 @@ export function createGateway(options = {}) {
     options: {
       ...options,
       promptStore,
+      layoutStore,
+      replyReader,
       onBroadcast: () => mobile?.changed(),
       onPulse: (pulses) => emitPulses?.(pulses),
       watching: () => Boolean(mobile?.watching()),
@@ -328,6 +338,7 @@ export function createGateway(options = {}) {
     if (mobile) mobile.stop();
     hub.stop();
     promptStore.flush();
+    layoutStore.flush();
     clearInterval(wsPingTimer);
     wss.close();
     server.close();

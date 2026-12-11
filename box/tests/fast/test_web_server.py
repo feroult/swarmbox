@@ -103,7 +103,7 @@ class HttpSurface(unittest.TestCase):
     def setUp(self):
         self.web = tempfile.mkdtemp(prefix="swarmbox-test-httpsurface.")
         self.addCleanup(shutil.rmtree, self.web, True)
-        stage_herdr_web(self.web)
+        stage_herdr_web(self.web, shared=False)
         os.symlink(os.path.join(ROOT, "container", "web", "herdr", "public"), os.path.join(self.web, "public"))
         put(os.path.join(self.web, "run.mjs"), HARNESS)
 

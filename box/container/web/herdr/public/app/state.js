@@ -266,6 +266,13 @@ export const state = {
   stuckMinutes: 0,
   // the newest prompt the user sent to each agent tab: { <address>: { text, at, src, n } } (prompt-store.mjs, ask-bar.js)
   prompts: {},
+  // the order of the agent list, kept by the server: { groups, cards, collapsed, folded, prefs } (layout-store.mjs, sidebar-order.js);
+  // null until the first snapshot
+  layout: null,
+  // the last answer of each quiet agent: { <address>: { text, at } } (last-reply.mjs)
+  replies: {},
+  // the tabs in the order the sidebar shows them (addresses): Alt+1..9 and the top tabs follow it (renderTabs keeps it)
+  visualOrder: [],
 };
 
 // Late-bound cross-domain callbacks wired by public/app.js so modules form a strict DAG with zero circular imports.

@@ -6,6 +6,7 @@ import { openPopover, closePopover, showTermToast, gitPopSig, refreshGitPopover 
 import { agentLocale } from './language.js';
 import { t, has, errorText, relativeTime } from './i18n.js';
 import { noteWtStatus, expireWtStatus } from './card-status.js';
+import { repoGroupInfo } from './sidebar-order.js';
 
 const esc = (v) => String(v == null ? '' : v).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 // ' → Verify' / ' → Verify & Push' / '' for an after-merge choice.
@@ -1750,30 +1751,5 @@ export async function wakePin(pinId, worktreeChoice = '') {
   }
 }
 
-export function terminalRepoGroupInfo(t) {
-  if (t && t.repo && t.repo.root) {
-    return {
-      key: `repo:${t.repo.root}`,
-      isGit: true,
-      root: t.repo.root,
-      name: t.repo.name || t.repo.root.split('/').pop() || 'repo',
-      cwd: t.repo.root,
-    };
-  }
-  const lblRepo = t && t.labels && t.labels['swarmbox.repo'];
-  if (lblRepo) {
-    return {
-      key: `repo:${lblRepo}`,
-      isGit: true,
-      root: lblRepo,
-      name: String(lblRepo).replace(/\/+$/, '').split('/').pop() || 'repo',
-      cwd: lblRepo,
-    };
-  }
-  const rawCwd = String((t && t.foreground && t.foreground.cwd) || (t && t.cwd) || '').replace(/\/+$/, '');
-  if (rawCwd && rawCwd !== '/home/agent' && rawCwd !== '/') {
-    const base = rawCwd.slice(rawCwd.lastIndexOf('/') + 1) || rawCwd;
-    return { key: `dir:${rawCwd}`, isGit: false, root: '', name: base, cwd: rawCwd };
-  }
-  return { key: 'dir:~', isGit: false, root: '', name: '~', cwd: rawCwd || '/home/agent' };
-}
+// an agent tab's repository group (the key the sidebar's layout keeps): sidebar-order.js, shared with the server
+export const terminalRepoGroupInfo = repoGroupInfo;

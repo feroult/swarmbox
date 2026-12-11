@@ -82,6 +82,9 @@ KEYS = {
     "HISTORY_FILE": "path",
     "HISTORY_FILE_ENV": "word",
     "HISTORY_FIELDS": "words",
+    "REPLY": "enum:claude-jsonl|codex-rollout",
+    "REPLY_DIR": "path",
+    "REPLY_DIR_ENV": "word",
     "NAMER": "template",
     "BRAIN": "template",
     "BRAIN_FORMAT": "word",
@@ -290,6 +293,9 @@ def _agent_from(dirpath, level, conf, values, env):
         "answer": {"allow": _words(values.get("ANSWER_ALLOW")), "deny": _words(values.get("ANSWER_DENY"))},
         "history": {"kind": values.get("HISTORY", ""), "file": values.get("HISTORY_FILE", ""), "file_env": values.get("HISTORY_FILE_ENV", ""),
                     "fields": _words(values.get("HISTORY_FIELDS"))},
+        # where the Studio reads a quiet agent's last answer (docs/sidebar-order.md): the transcript's format, its folder under the home
+        # (dir_env: a variable that, when set, is the folder that stands for the first one of dir)
+        "reply": {"format": values.get("REPLY", ""), "dir": values.get("REPLY_DIR", ""), "dir_env": values.get("REPLY_DIR_ENV", "")},
         "namer": values.get("NAMER", ""),
         "brain": values.get("BRAIN", ""),
         # how the sysop runs that brain (docs/sysop-brain-design.md 5): the adapter of its output, how it resumes, how it is stopped

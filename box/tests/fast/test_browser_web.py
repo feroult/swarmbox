@@ -215,7 +215,7 @@ class BrowserGateway(unittest.TestCase):
         ws = os.path.join(web, "node_modules", "ws")
         os.makedirs(ws)
         stage_herdr_web(web)
-        os.makedirs(os.path.join(web, "public"))
+        os.makedirs(os.path.join(web, "public"), exist_ok=True)
         for name in ("browser.html", "browser.js"):
             shutil.copyfile(os.path.join(ROOT, "container", "web", "herdr", "public", name), os.path.join(web, "public", name))
         with open(os.path.join(ws, "package.json"), "w") as f:

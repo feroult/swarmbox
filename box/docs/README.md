@@ -20,6 +20,7 @@ as their status line says.
 - [stacks.md](stacks.md): each project brings its own programs with a Nix stack (`swarmbox-stack`).
 - [usage.md](usage.md): what the agents spent, per worktree, agent, model or session (`swarmbox-usage`).
 - [stuck-detector.md](stuck-detector.md): how the box points at an agent that says it works but does not move.
+- [sidebar-order.md](sidebar-order.md): the agent list in the user's order: moving, folding, what waits on you, the last answer.
 - [last-prompt.md](last-prompt.md): the bar above an agent's terminal with the last prompt sent to it, and the way back to it in the history.
 - [theme.md](theme.md): the purple glow outside the Studio, the Studio's themes, and terminal themes in [theme/](theme/).
 
