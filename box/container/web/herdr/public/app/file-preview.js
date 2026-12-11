@@ -124,7 +124,7 @@ export async function openDiffInDrawer(wtPath, title, file) {
     qs.set('path', wtPath);
     if (file) qs.set('file', file);
     const r = await fetch(`/api/worktrees/diff?${qs.toString()}`, { cache: 'no-store' });
-    const d = await r.json().catch(() => ({}));
+    const d = (await r.json().catch(() => null)) || {};
     if (!r.ok || !d.ok) {
       openFileDrawerInline({
         title: baseTitle,
