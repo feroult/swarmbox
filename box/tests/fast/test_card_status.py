@@ -89,20 +89,21 @@ WORK_OF = {
     "conflict": wt(ahead=1, can_merge=False, conflict_files=["a.css"]),
     "unmerged": wt(ahead=1),
     "unmerged_base_dirty": wt(ahead=1, main_dirty=True),
+    "landed_upstream": wt(ahead=1, landed_upstream=True),
     "merged": wt(),
 }
 # nextStep(agent, workAxis(status)): every agent state × every work value -> the one next step (None: nothing to do but wait)
-#              none    dirty     dirty_ahead conflict   unmerged  unmerged_base_dirty merged
+#              none    dirty     dirty_ahead conflict   unmerged  unmerged_base_dirty landed_upstream merged
 NEXT = {
-    "blocked":  ("blocked", "blocked", "blocked", "blocked", "blocked", "blocked", "blocked"),  # needing you beats any work
-    "error":    ("error", "error", "error", "error", "error", "error", "error"),
-    "stuck":    ("stuck", "stuck", "stuck", "stuck", "stuck", "stuck", "stuck"),
-    "working":  (None, None, None, None, None, None, None),                                     # busy: the chip says its words
-    "starting": (None, None, None, None, None, None, None),
-    "done":     ("read", "commit", "commit", "resolve", "merge", "base_dirty", "close"),
-    "idle":     (None, "commit", "commit", "resolve", "merge", "base_dirty", "close"),
+    "blocked":  ("blocked",) * 8,                                                               # needing you beats any work
+    "error":    ("error",) * 8,
+    "stuck":    ("stuck",) * 8,
+    "working":  (None,) * 8,                                                                    # busy: the chip says its words
+    "starting": (None,) * 8,
+    "done":     ("read", "commit", "commit", "resolve", "merge", "base_dirty", "pull", "close"),
+    "idle":     (None, "commit", "commit", "resolve", "merge", "base_dirty", "pull", "close"),
 }
-WORK_COLUMNS = ("none", "dirty", "dirty_ahead", "conflict", "unmerged", "unmerged_base_dirty", "merged")
+WORK_COLUMNS = ("none", "dirty", "dirty_ahead", "conflict", "unmerged", "unmerged_base_dirty", "landed_upstream", "merged")
 
 # wtStatusDue(entry, agent, now): first sight; never twice at once; a turn just ended; never mid-turn; then once a minute; at once
 # when expired here (a merge that kept the tab), mid-turn too

@@ -250,13 +250,17 @@ class MergeAndRemove(WorktreeCase):
             wt.remove_worktree(wt_path, force=False, env=self.env)
         self.assertEqual(ctx.exception.code, "unmerged_commits")
 
-        # Dirty main repo blocks local merge safely
-        with open(os.path.join(self.repo, "scratch.txt"), "w", encoding="utf-8") as f:
-            f.write("dirty main\n")
+        # A tracked change on main blocks local merge safely
+        app = os.path.join(self.repo, "app.py")
+        with open(app, encoding="utf-8") as f:
+            app_text = f.read()
+        with open(app, "a", encoding="utf-8") as f:
+            f.write("# dirty main\n")
         with self.assertRaises(wt.WorktreeError) as ctx:
             wt.merge_worktree(wt_path, env=self.env)
         self.assertEqual(ctx.exception.code, "dirty_base")
-        os.unlink(os.path.join(self.repo, "scratch.txt"))
+        with open(app, "w", encoding="utf-8") as f:
+            f.write(app_text)
 
         # Seed a pin for this worktree and an unrelated pin to verify merge --clean purges only the removed worktree's pin
         pins_file = os.path.join(wt.config_dir(self.env), "pins.json")
@@ -1069,14 +1073,18 @@ class UndoAndPush(WorktreeCase):
         self.assertTrue(rs1["can_undo_merge"])
         self.assertEqual(rs1["last_merge"]["post_sha"], post_head)
 
-        # Undo refused when repo is dirty
-        with open(os.path.join(self.repo, "dirty.txt"), "w", encoding="utf-8") as f:
-            f.write("dirty\n")
+        # Undo refused while a tracked file is changed
+        app = os.path.join(self.repo, "app.py")
+        with open(app, encoding="utf-8") as f:
+            app_text = f.read()
+        with open(app, "a", encoding="utf-8") as f:
+            f.write("# dirty\n")
         self.assertFalse(wt.repo_status(self.repo, env=self.env)["can_undo_merge"])
         with self.assertRaises(wt.WorktreeError) as ctx:
             wt.undo_merge(self.repo, env=self.env)
         self.assertEqual(ctx.exception.code, "dirty_base")
-        os.unlink(os.path.join(self.repo, "dirty.txt"))
+        with open(app, "w", encoding="utf-8") as f:
+            f.write(app_text)
 
         # Undo succeeds via CLI and restores pre_sha
         p_undo = run_wt(
@@ -1421,6 +1429,14 @@ class QueuedCommitAndMerge(unittest.TestCase):
         self.assertEqual(out["turns"], ["main_dirty", None])
         self.assertEqual(out["merges"], 0)
         self.assertIn("main has uncommitted changes", out["toasts"][0]["message"])
+
+    def test_a_branch_already_in_the_upstream_stops_without_merging(self):
+        st = {"dirty": False, "ahead": 1, "can_merge": True, "main_dirty": False, "landed_upstream": True,
+              "base_upstream": "origin/main", "branch": "sb/wt-1", "base": "main"}
+        out = self.run_hub([st])
+        self.assertEqual(out["turns"], ["landed_upstream", None])
+        self.assertEqual(out["merges"], 0)
+        self.assertIn("already in origin/main", out["toasts"][0]["message"])
 
 
 class RepoAgentsElsewhere(unittest.TestCase):

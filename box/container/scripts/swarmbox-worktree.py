@@ -17,6 +17,8 @@ so multiple coding agents can work concurrently on the same repository without c
   swarmbox-worktree cleanup [REPO_DIR] [--days N] [--yes] [--table]
   swarmbox-worktree repo-status DIR
   swarmbox-worktree undo-merge DIR
+  swarmbox-worktree fetch DIR
+  swarmbox-worktree pull DIR
   swarmbox-worktree push DIR [--stream]
   swarmbox-worktree verify DIR [--cmd CMD]
   swarmbox-worktree recap [REPO_DIR] [--since EPOCH] [--peek] [--text]
@@ -496,13 +498,6 @@ def _is_under(path, root):
     return rp == rr or rp.startswith(rr + os.sep)
 
 
-def _porcelain_count(cwd):
-    r = _git(cwd, "status", "--porcelain", check=False)
-    if r.returncode != 0:
-        return 0
-    return sum(1 for ln in r.stdout.splitlines() if ln.strip())
-
-
 def _current_branch(cwd):
     r = _git(cwd, "symbolic-ref", "--quiet", "--short", "HEAD", check=False)
     if r.returncode == 0 and r.stdout.strip():
@@ -510,16 +505,49 @@ def _current_branch(cwd):
     return ""
 
 
-def _status_summary(cwd, upstream=False):
-    """(branch, dirty count, upstream, ahead, behind) in one git call, the same as _current_branch, _porcelain_count and (with
-    upstream=True) _upstream_status: `status --porcelain=v2 --branch` prints the branch (`# branch.head`), the upstream and the
-    counts against it (`# branch.upstream`, `# branch.ab +A -B`, the latter only while the upstream exists) and one line per
-    changed or untracked path, as many as `status --porcelain` prints. Without upstream=True the upstream is not looked at."""
-    args = ["status", "--porcelain=v2", "--branch"] + ([] if upstream else ["--no-ahead-behind"])
+def _registered_worktrees(cwd):
+    """The real paths of every worktree git knows for the repository at cwd (its main checkout included)."""
+    r = _git(cwd, "worktree", "list", "--porcelain", check=False)
+    return {_real(ln[len("worktree "):]) for ln in (r.stdout.splitlines() if r.returncode == 0 else []) if ln.startswith("worktree ")}
+
+
+NESTED_SCAN_MAX = 2000
+
+
+def _only_worktrees(path, wts, budget):
+    """True when path is a registered worktree, or a folder that holds nothing but them (folders of them, at any depth): what an
+    agent's own worktrees inside the repository look like (Claude Code's .claude/worktrees/agent-*), never work of the repository.
+    budget (a one-item list) bounds the walk: a folder too big to look through is not called one."""
+    rp = _real(path)
+    if rp in wts:
+        return True
+    if os.path.islink(path) or not os.path.isdir(path):
+        return False
+    try:
+        entries = list(os.scandir(path))
+    except OSError:
+        return False
+    if not entries:
+        return False
+    for e in entries:
+        budget[0] -= 1
+        if budget[0] < 0 or not _only_worktrees(e.path, wts, budget):
+            return False
+    return True
+
+
+def _status_parts(cwd, upstream=False):
+    """One `git status --porcelain=v2 --branch` of the checkout at cwd: its branch, the paths with a change git tracks (staged,
+    modified, deleted, renamed, unmerged), the untracked paths as git lists them (a wholly untracked folder is one entry, ending in
+    "/"), and with upstream=True the upstream and the counts against it (`# branch.ab +A -B`, only while the upstream exists).
+    An untracked folder that holds only worktrees of the repository is left out: nested worktrees are nobody's uncommitted work.
+    None when git status fails."""
+    args = ["-c", "core.quotePath=false", "status", "--porcelain=v2", "--branch"] + ([] if upstream else ["--no-ahead-behind"])
     r = _git(cwd, *args, check=False)
     if r.returncode != 0:
-        return (_current_branch(cwd), 0) + (_upstream_status(cwd) if upstream else ("", 0, 0))
-    head, n, up, ab = None, 0, "", None
+        return None
+    head, up, ab = None, "", None
+    tracked, untracked = [], []
     for ln in r.stdout.splitlines():
         if ln.startswith("# branch.head "):
             head = ln[len("# branch.head "):].strip()
@@ -527,8 +555,17 @@ def _status_summary(cwd, upstream=False):
             up = ln[len("# branch.upstream "):].strip()
         elif ln.startswith("# branch.ab "):
             ab = ln[len("# branch.ab "):].split()
+        elif ln.startswith("? "):
+            untracked.append(ln[2:])
         elif ln.strip() and not ln.startswith("#"):
-            n += 1
+            # "1 XY sub mH mI mW hH hI path", "2 ... path<TAB>orig", "u ... path": the path is the last field before any tab
+            tracked.append(ln.split("\t", 1)[0].split(" ", 8 if ln.startswith("1 ") else 9 if ln.startswith("2 ") else 10)[-1])
+    if untracked:
+        wts = _registered_worktrees(cwd)
+        if len(wts) > 1:
+            budget = [NESTED_SCAN_MAX]
+            untracked = [u for u in untracked
+                         if u.startswith('"') or not _only_worktrees(os.path.join(cwd, u.rstrip("/")), wts, budget)]
     if head is None or head == "(detached)":
         head = _current_branch(cwd)       # detached: "" (and a branch really named "(detached)" is still found)
     ahead = behind = 0
@@ -538,8 +575,57 @@ def _status_summary(cwd, upstream=False):
         try:
             ahead, behind = int(ab[0].lstrip("+")), int(ab[1].lstrip("-"))
         except (ValueError, IndexError):
-            return (head, n) + _upstream_status(cwd)
-    return head, n, up, ahead, behind
+            up, ahead, behind = _upstream_status(cwd)
+    return {"branch": head, "tracked": tracked, "untracked": untracked, "upstream": up, "ahead": ahead, "behind": behind}
+
+
+def _status_summary(cwd, upstream=False):
+    """(branch, dirty count, upstream, ahead, behind): _status_parts in short, the dirty count every tracked change and every
+    untracked path but nested worktrees."""
+    parts = _status_parts(cwd, upstream=upstream)
+    if parts is None:
+        return (_current_branch(cwd), 0) + (_upstream_status(cwd) if upstream else ("", 0, 0))
+    return (parts["branch"], len(parts["tracked"]) + len(parts["untracked"]), parts["upstream"], parts["ahead"], parts["behind"])
+
+
+def _main_changes(repo_root):
+    """(tracked, untracked) paths of the main checkout. Only a tracked change stops a merge, pull, push or undo there: an untracked
+    file stays where it is through all of them, unless one of them would write a file at its path (_untracked_in_the_way)."""
+    parts = _status_parts(repo_root)
+    if parts is None:
+        return [], []
+    return parts["tracked"], parts["untracked"]
+
+
+def _untracked_in_the_way(untracked, paths):
+    """The untracked paths (a folder ends in "/") that a change writing `paths` would overwrite, or a file in a folder of them."""
+    hit = []
+    for u in untracked:
+        for p in paths:
+            if p == u or p.startswith(u if u.endswith("/") else u + "/"):
+                hit.append(u.rstrip("/"))
+                break
+    return hit
+
+
+def _changed_paths(repo_root, from_ref, to_ref, diff_filter="A"):
+    """The paths `git diff --diff-filter` names between two refs (A: those to_ref adds), renames as a delete and an add."""
+    r = _git(repo_root, "-c", "core.quotePath=false", "diff", "--name-only", "--no-renames", "--diff-filter=" + diff_filter,
+             from_ref, to_ref, check=False)
+    return [ln for ln in r.stdout.splitlines() if ln] if r.returncode == 0 else []
+
+
+def _refuse_untracked_in_the_way(repo_root, untracked, from_ref, to_ref, what, diff_filter="A"):
+    if not untracked:
+        return
+    hit = _untracked_in_the_way(untracked, _changed_paths(repo_root, from_ref, to_ref, diff_filter))
+    if hit:
+        raise WorktreeError(
+            "untracked_in_the_way",
+            "%s would overwrite untracked %s in the main checkout: %s; move or delete %s first"
+            % (what, "file" if len(hit) == 1 else "files", ", ".join(hit[:10]), "it" if len(hit) == 1 else "them"),
+            {"files": hit[:20]},
+        )
 
 
 def _branch_and_dirty(cwd):
@@ -932,13 +1018,19 @@ def status_worktree(target_path, base=None, env=None, commits_limit=12, files_li
     branch = info["branch"]
     base_ref = (base or "").strip() or info["base"] or _default_base(repo_root)
     target_ref = branch or "HEAD"
-    main_branch, main_dirty, main_upstream, main_ahead_origin, main_behind_origin = _status_summary(repo_root, upstream=True)
+    mp = _status_parts(repo_root, upstream=True) or {"branch": _current_branch(repo_root), "tracked": [], "untracked": [],
+                                                       "upstream": "", "ahead": 0, "behind": 0}
+    main_branch, main_upstream, main_ahead_origin, main_behind_origin = mp["branch"], mp["upstream"], mp["ahead"], mp["behind"]
     # a base that was deleted or renamed: nothing can be counted against it (0/0 would read as "nothing to merge")
     base_missing = not _base_exists(wt_path, base_ref)
     ahead, behind = (0, 0) if base_missing else _ahead_behind(wt_path, base_ref, target_ref)
     landed = ahead > 0 and _changes_landed(repo_root, base_ref, target_ref)
     if landed:
         ahead = 0                          # squash-merged (or cherry-picked): its changes are in the base, nothing is left to merge
+    # merged upstream (a pull request, or main pushed from elsewhere) while the local base is behind: its changes are all in the
+    # base's upstream. Merging into the local base would then fork it from its upstream; pulling the base is what lands it.
+    base_upstream = "" if base_missing else _upstream_of(repo_root, base_ref)
+    landed_upstream = bool(ahead > 0 and base_upstream and _changes_landed(repo_root, base_upstream, target_ref))
     can_merge = True
     conflict_files = []
     merge_block = None                     # why Merge is not offered, as a code the Studio words: {"code": ..., ...}
@@ -972,8 +1064,9 @@ def status_worktree(target_path, base=None, env=None, commits_limit=12, files_li
         "uncommitted_count": info["uncommitted_count"],
         "ahead": ahead,
         "behind": behind,
-        "main_dirty": main_dirty > 0,
-        "main_uncommitted_count": main_dirty,
+        "main_dirty": len(mp["tracked"]) > 0,
+        "main_uncommitted_count": len(mp["tracked"]),
+        "main_untracked_count": len(mp["untracked"]),
         "main_branch": main_branch,
         "main_upstream": main_upstream,
         "main_ahead_origin": main_ahead_origin,
@@ -982,6 +1075,8 @@ def status_worktree(target_path, base=None, env=None, commits_limit=12, files_li
         "merge_block": merge_block,
         "base_missing": base_missing,
         "landed": landed,
+        "base_upstream": base_upstream,
+        "landed_upstream": landed_upstream,
         "conflict_files": conflict_files,
         "commits": commits,
         "files": files,
@@ -989,6 +1084,13 @@ def status_worktree(target_path, base=None, env=None, commits_limit=12, files_li
         "verify_cmd": verify_cmd,
         "empty": empty,
     }
+
+
+def _upstream_of(repo_root, branch):
+    """The upstream of a local branch ("origin/main"), or "" when it has none or it is gone."""
+    r = _git(repo_root, "rev-parse", "--abbrev-ref", "--symbolic-full-name", branch + "@{upstream}", check=False)
+    up = r.stdout.strip() if r.returncode == 0 else ""
+    return up if up and _base_exists(repo_root, up) else ""
 
 
 def _changes_landed(repo_root, base_ref, target_ref):
@@ -1196,6 +1298,12 @@ def merge_worktree(target_path, base=None, squash=False, clean=False, env=None):
             "main repository (%s) has %s; commit or stash there first, or open a PR"
             % (st["repo_name"], plural(st["main_uncommitted_count"], "uncommitted change")),
         )
+    if st["landed_upstream"]:
+        raise WorktreeError(
+            "landed_upstream",
+            "%s is already in %s; pull %s instead of merging it again" % (st["branch"], st["base_upstream"], st["base"]),
+            {"base": st["base"], "upstream": st["base_upstream"]},
+        )
     block = st.get("merge_block") or {}
     if block.get("code") == "base_checked_out_elsewhere":
         raise WorktreeError(
@@ -1219,6 +1327,7 @@ def merge_worktree(target_path, base=None, squash=False, clean=False, env=None):
     repo_root = st["repo_root"]
     branch = st["branch"]
     base_ref = st["base"]
+    _refuse_untracked_in_the_way(repo_root, _main_changes(repo_root)[1], base_ref, branch, "the merge of %s" % branch)
     pre_sha = _full_head_sha(repo_root)
     branch_sha = _full_head_sha(st["path"])
     commits_list = [c["subject"] for c in st["commits"]]
@@ -1284,7 +1393,11 @@ def repo_status(repo_dir, env=None):
     if not info.get("is_git"):
         raise WorktreeError("not_a_git_repo", "directory is not inside a git repository: %s" % repo_dir)
     repo_root = info["repo_root"]
-    branch, dirty_n, upstream, ahead_origin, behind_origin = _status_summary(repo_root, upstream=True)
+    # dirty: a change git tracks, the only kind that stops a merge, pull, push or undo; untracked files are counted apart
+    mp = _status_parts(repo_root, upstream=True) or {"branch": _current_branch(repo_root), "tracked": [], "untracked": [],
+                                                       "upstream": "", "ahead": 0, "behind": 0}
+    branch, upstream, ahead_origin, behind_origin = mp["branch"], mp["upstream"], mp["ahead"], mp["behind"]
+    dirty_n = len(mp["tracked"])
     head = _head_sha(repo_root)
     full_head = _full_head_sha(repo_root)
     dirty = dirty_n > 0
@@ -1299,6 +1412,7 @@ def repo_status(repo_dir, env=None):
         "head": head,
         "dirty": dirty,
         "uncommitted_count": dirty_n,
+        "untracked_count": len(mp["untracked"]),
         "upstream": upstream,
         "ahead_origin": ahead_origin,
         "behind_origin": behind_origin,
@@ -1421,16 +1535,18 @@ def undo_merge(repo_dir, env=None):
     last_merge = _load_last_merge(root, repo_root)
     if not last_merge:
         raise WorktreeError("undo_unavailable", "no recent merge recorded for %s" % info["repo_name"])
-    dirty_n = _porcelain_count(repo_root)
-    if dirty_n > 0:
+    tracked, untracked = _main_changes(repo_root)
+    if tracked:
         raise WorktreeError(
             "dirty_base",
-            "main repository (%s) has %s; commit or stash first" % (info["repo_name"], plural(dirty_n, "uncommitted change")),
+            "main repository (%s) has %s; commit or stash first" % (info["repo_name"], plural(len(tracked), "uncommitted change")),
         )
     full_head = _full_head_sha(repo_root)
     if full_head != last_merge.get("post_sha"):
         raise WorktreeError("undo_unavailable", "HEAD has changed since the last merge; cannot safely undo")
     pre_sha = last_merge["pre_sha"]
+    # reset --hard brings back the files the merge deleted: an untracked file made since at one of their paths would be lost
+    _refuse_untracked_in_the_way(repo_root, untracked, full_head, pre_sha, "the undo")
     # merge --clean deleted the worktree's branch: put it back at the merged tip first, so the commits are on a branch again
     # before main lets go of them
     branch, tip = last_merge.get("branch", ""), last_merge.get("branch_sha", "")
@@ -1627,6 +1743,98 @@ def _push_streamed(repo_root, args, timeout):
     return rc, out, porcelain.refs
 
 
+FETCH_TIMEOUT = 30.0
+
+
+def _fetch_remote(repo_root, branch):
+    """The remote a fetch of repo_root reads: its branch's upstream remote, else origin; "" when it has neither."""
+    if branch:
+        r = _git(repo_root, "config", "--get", "branch.%s.remote" % branch, check=False)
+        rem = r.stdout.strip() if r.returncode == 0 else ""
+        if rem and rem != ".":
+            return rem
+    return "origin" if _git(repo_root, "remote", "get-url", "origin", check=False).returncode == 0 else ""
+
+
+def _remote_refs(repo_root, remote):
+    r = _git(repo_root, "for-each-ref", "--format=%(refname) %(objectname)", "refs/remotes/%s/" % remote, check=False)
+    return r.stdout if r.returncode == 0 else ""
+
+
+def fetch_repo(repo_dir, env=None):
+    """git fetch of the main checkout's remote, so that what the box says against origin (behind it, already in it) is true.
+    Never asks for anything: no terminal prompt, no tty for ssh (a key that needs a passphrase fails instead of waiting), and no
+    automatic maintenance left running after it. Touches only the remote-tracking refs, never a branch or a working tree."""
+    info = inspect_dir(repo_dir, env=env)
+    if not info.get("is_git"):
+        raise WorktreeError("not_a_git_repo", "directory is not inside a git repository: %s" % repo_dir)
+    repo_root = info["repo_root"]
+    remote = _fetch_remote(repo_root, _current_branch(repo_root))
+    if not remote:
+        return {"ok": True, "repo_root": repo_root, "remote": "", "fetched": False, "changed": False}
+    before = _remote_refs(repo_root, remote)
+    try:
+        p = subprocess.run(
+            ["git", "-c", "maintenance.auto=false", "-c", "gc.auto=0", "fetch", "--quiet", "--no-tags", remote],
+            cwd=repo_root, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True,
+            timeout=FETCH_TIMEOUT, start_new_session=True,
+            env={**os.environ, "GIT_TERMINAL_PROMPT": "0", "GCM_INTERACTIVE": "never"},
+        )
+    except FileNotFoundError:
+        raise WorktreeError("no_git", "git is not installed")
+    except subprocess.TimeoutExpired:
+        raise WorktreeError("fetch_failed", "git fetch %s took more than %d seconds" % (remote, FETCH_TIMEOUT), {"remote": remote})
+    if p.returncode != 0:
+        _, msg = _git_failure(p.stderr or p.stdout)
+        raise WorktreeError("fetch_failed", "git fetch %s failed: %s" % (remote, msg), {"remote": remote})
+    return {"ok": True, "repo_root": repo_root, "remote": remote, "fetched": True, "changed": _remote_refs(repo_root, remote) != before}
+
+
+def pull_repo(repo_dir, env=None):
+    """Bring the main checkout's branch up to its upstream: fetch, then fast-forward only. Refuses what a fast-forward cannot do
+    without losing or mixing work: a change git tracks there, a branch with commits of its own (diverged: its agent rebases it),
+    an untracked file at a path the pull would write, a rebase or merge stopped half-way."""
+    info = inspect_dir(repo_dir, env=env)
+    if not info.get("is_git"):
+        raise WorktreeError("not_a_git_repo", "directory is not inside a git repository: %s" % repo_dir)
+    repo_root = info["repo_root"]
+    busy = _operation_in_progress(repo_root)
+    if busy:
+        raise WorktreeError("main_operation_in_progress", "a %s is in progress in the main checkout; finish or abort it first" % busy,
+                            {"operation": busy})
+    branch = _current_branch(repo_root)
+    if not branch:
+        raise WorktreeError("detached_head", "repository is on a detached HEAD; checkout a branch before pulling")
+    if not _upstream_of(repo_root, branch):
+        raise WorktreeError("no_upstream", "%s has no upstream branch to pull from" % branch, {"base": branch})
+    tracked, untracked = _main_changes(repo_root)
+    if tracked:
+        raise WorktreeError(
+            "dirty_base",
+            "main repository (%s) has %s; commit or stash first" % (info["repo_name"], plural(len(tracked), "uncommitted change")),
+        )
+    fetch_repo(repo_root, env=env)
+    upstream = _upstream_of(repo_root, branch)
+    if not upstream:
+        raise WorktreeError("no_upstream", "the upstream of %s is gone" % branch, {"base": branch})
+    ahead, behind = _ahead_behind(repo_root, upstream, branch)
+    pre_sha = _full_head_sha(repo_root)
+    if behind == 0:
+        return {"ok": True, "repo_root": repo_root, "branch": branch, "upstream": upstream, "commits": 0, "up_to_date": True,
+                "pre_sha": pre_sha, "post_sha": pre_sha}
+    if ahead > 0:
+        raise WorktreeError(
+            "diverged",
+            "%s has %s that %s does not, and %s has %d new; rebase %s on %s first (ask the agent on %s)"
+            % (branch, plural(ahead, "commit"), upstream, upstream, behind, branch, upstream, branch),
+            {"base": branch, "upstream": upstream, "ahead": ahead, "behind": behind},
+        )
+    _refuse_untracked_in_the_way(repo_root, untracked, "HEAD", upstream, "the pull of %s" % upstream)
+    _git(repo_root, "merge", "--ff-only", "--quiet", upstream)
+    return {"ok": True, "repo_root": repo_root, "branch": branch, "upstream": upstream, "commits": behind, "up_to_date": False,
+            "pre_sha": pre_sha, "post_sha": _full_head_sha(repo_root)}
+
+
 def push_repo(repo_dir, env=None, stream=False):
     """Push repo_root's current branch to its upstream (or origin if no upstream yet).
 
@@ -1636,7 +1844,7 @@ def push_repo(repo_dir, env=None, stream=False):
     if not info.get("is_git"):
         raise WorktreeError("not_a_git_repo", "directory is not inside a git repository: %s" % repo_dir)
     repo_root = info["repo_root"]
-    dirty_n = _porcelain_count(repo_root)
+    dirty_n = len(_main_changes(repo_root)[0])         # untracked files are not pushed, and nothing is lost by pushing without them
     if dirty_n > 0:
         raise WorktreeError(
             "dirty_base",
@@ -2550,7 +2758,7 @@ def run_cli(argv, env=None):
     if not argv:
         raise WorktreeError(
             "usage",
-            "command required: inspect, list, scan, remove-orphan, create, status, diff, sync, merge, remove, cleanup, repo-status, undo-merge, push, verify, recap, prefs, guard",
+            "command required: inspect, list, scan, remove-orphan, create, status, diff, sync, merge, remove, cleanup, repo-status, undo-merge, fetch, pull, push, verify, recap, prefs, guard",
         )
     cmd, a = argv[0], argv[1:]
     if cmd == "inspect":
@@ -2635,6 +2843,16 @@ def run_cli(argv, env=None):
         if len(rest) != 1:
             raise WorktreeError("usage", "usage: undo-merge DIR")
         return undo_merge(rest[0], env=env)
+    if cmd == "fetch":
+        _, rest = _parse_args(a)
+        if len(rest) != 1:
+            raise WorktreeError("usage", "usage: fetch DIR")
+        return fetch_repo(rest[0], env=env)
+    if cmd == "pull":
+        _, rest = _parse_args(a)
+        if len(rest) != 1:
+            raise WorktreeError("usage", "usage: pull DIR")
+        return pull_repo(rest[0], env=env)
     if cmd == "push":
         opts, rest = _parse_args(a, (), ("--stream",))
         if len(rest) != 1:
