@@ -70,32 +70,42 @@ export function createSyncOutputCoalescer(onEmit, opts = {}) {
     onEmit(merged);
   };
 
+  // Hold only the frame still open: a chunk that closes one frame and opens the next (a TUI that draws a frame per key or per
+  // spinner tick, read mid-frame) sends what is complete at once and holds the rest. Holding the whole chunk until one ends closed
+  // held every frame up to maxMs and then sent half of the next one: typing stuttered and flickered (measured with an agent that does).
   const push = (rawBuf) => {
     const buf = Buffer.isBuffer(rawBuf) ? rawBuf : Buffer.from(rawBuf);
     if (!buf.length) return;
     const lastBegin = buf.lastIndexOf(SYNC_BEGIN_BUF);
     const lastEnd = buf.lastIndexOf(SYNC_END_BUF);
 
-    if (!inSync) {
-      if (lastBegin === -1 || lastEnd > lastBegin) {
-        // Complete or non-synchronized chunk: pass straight through with 0ms latency
-        onEmit(buf);
-        return;
+    if (lastBegin !== -1 && lastBegin > lastEnd) {
+      // A frame opens in this chunk and does not close in it: what comes before it goes now, the frame waits for its end.
+      // Copied before buffering so deferred chunks never pin a larger stdout slab until \x1b[?2026l arrives.
+      if (lastBegin > 0) {
+        chunks.push(buf.subarray(0, lastBegin));
+        totalBytes += lastBegin;
       }
-      // Opened a synchronized frame that does not close in this chunk: copy before buffering so
-      // deferred chunks never pin a larger stdout slab until \x1b[?2026l arrives.
+      flush();
       inSync = true;
-      chunks = [Buffer.from(buf)];
-      totalBytes = buf.length;
+      const open = Buffer.from(buf.subarray(lastBegin));
+      chunks = [open];
+      totalBytes = open.length;
       timer = setTimeout(flush, maxMs);
       if (timer.unref) timer.unref();
+      if (totalBytes >= maxBytes) flush();
+      return;
+    }
+
+    if (!inSync) {
+      // Complete or non-synchronized chunk: pass straight through with 0ms latency
+      onEmit(buf);
       return;
     }
 
     chunks.push(Buffer.from(buf));
     totalBytes += buf.length;
-    const closed = lastEnd !== -1 && lastEnd > lastBegin;
-    if (closed || totalBytes >= maxBytes) {
+    if (lastEnd !== -1 || totalBytes >= maxBytes) {
       flush();
     }
   };
