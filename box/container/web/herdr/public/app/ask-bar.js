@@ -1,5 +1,6 @@
-// The last-prompt bar (docs/last-prompt.md): one line above an agent's terminal with the last prompt the user sent it, when, and four
-// buttons: go back to it in the terminal, copy it, paste it into the agent's input again, and the earlier ones (Alt+H).
+// The last-prompt bar (docs/last-prompt.md): the second row of an agent's header, with the last prompt the user sent it, when, and its
+// buttons: show it in the terminal (only where the terminal keeps a history), copy it, and the earlier ones (Alt+H). A button that
+// cannot work is not shown.
 //
 // Prompts come from the server (prompt-store.mjs): the newest of each tab in every snapshot (state.prompts), the list from
 // GET /api/tabs/<t>/prompts. This page records what is typed in its own terminals (capturePromptInput, prompt-capture.js) and keeps,
@@ -15,7 +16,7 @@ import { showTermToast, scrollWithin } from './ui-chrome.js';
 import { t as tr, locale } from './i18n.js';
 import { scheduleFit, focusTerminalIfDesktop } from './terminal.js';
 import {
-  createCapture, feedInput, findPromptLine, isPrompt, promptText, RESERVED,
+  createCapture, feedInput, findPromptLine, isPrompt, promptRows, promptText, RESERVED,
 } from './prompt-capture.js';
 
 const MAX_MARKS = 20;
@@ -35,7 +36,7 @@ function getEls() {
   if (!bar) return null;
   els = {
     bar, when: $('ask-when'), text: $('ask-text'), pop: $('ask-pop'),
-    jump: $('ask-jump'), copy: $('ask-copy'), paste: $('ask-paste'), hist: $('ask-history'),
+    jump: $('ask-jump'), copy: $('ask-copy'), hist: $('ask-history'), histN: $('ask-hist-n'),
   };
   return els;
 }
@@ -123,20 +124,38 @@ export function locatePrompt(sess, text) {
   return findPromptLine(sess.term, text);
 }
 
-function flashLine(sess, y) {
+// The colour of a highlight: the agent's colour over the terminal's background, so the text on it stays readable.
+function mixHex(fg, bg, a) {
+  const rgb = (h) => (/^#[0-9a-f]{6}$/i.test(h || '') ? [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16)) : null);
+  const f = rgb(fg) || [124, 58, 237];
+  const b = rgb(bg) || [17, 17, 27];
+  return '#' + f.map((c, i) => Math.round(c * a + b[i] * (1 - a)).toString(16).padStart(2, '0')).join('');
+}
+
+// Light up every row of the prompt at line `y` (a long one wraps, a multi-line one goes on below) for a moment. One decoration a row:
+// xterm.js paints a decoration's background on its marker's row only, whatever its height.
+function flashLine(sess, y, text) {
   const term = sess.term;
+  const lit = [];
   try {
     const buf = term.buffer.active;
-    const marker = term.registerMarker(y - (buf.baseY + buf.cursorY));
-    if (!marker) return;
-    const deco = term.registerDecoration({ marker, width: term.cols, backgroundColor: '#7c3aed', layer: 'bottom' });
-    const el = sess.paneEl;
-    if (el) el.dataset.promptFlash = '1';
-    setTimeout(() => {
-      try { if (deco) deco.dispose(); marker.dispose(); } catch (_) {}
-      if (el) delete el.dataset.promptFlash;
-    }, FLASH_MS);
+    const a = state.agentReg.byId.get(agentOf(sess.address));
+    const bg = (term.options.theme && term.options.theme.background) || '';
+    const backgroundColor = mixHex(a && a.color, bg, 0.3);
+    const rows = promptRows(term, text, y);
+    for (let k = 0; k < rows; k++) {
+      const marker = term.registerMarker(y + k - (buf.baseY + buf.cursorY));
+      if (!marker) continue;
+      lit.push(marker, term.registerDecoration({ marker, width: term.cols, backgroundColor, layer: 'bottom' }));
+    }
   } catch (_) {}
+  if (!lit.length) return;
+  const el = sess.paneEl;
+  if (el) el.dataset.promptFlash = '1';
+  setTimeout(() => {
+    for (const d of lit) { try { if (d) d.dispose(); } catch (_) {} }
+    if (el) delete el.dataset.promptFlash;
+  }, FLASH_MS);
 }
 
 // Scroll the active terminal to a prompt; false (and a word on the toast) when there is no way back to it.
@@ -147,7 +166,7 @@ export function jumpToPrompt(text) {
   const y = locatePrompt(sess, text);
   if (y < 0) { showTermToast(tr('terminal.prompt_jump_gone')); return false; }
   try { sess.term.scrollToLine(Math.max(0, y - 1)); } catch (_) {}
-  flashLine(sess, y);
+  flashLine(sess, y, text);
   return true;
 }
 
@@ -187,16 +206,23 @@ export function renderAskBar() {
   e.bar.style.setProperty('--ask-ac', (a && a.color) || '');
   const p = current();
   e.bar.dataset.empty = p ? '0' : '1';
-  e.text.textContent = p ? p.text.replace(/\s*\n\s*/g, ' ⏎ ') : tr('terminal.prompt_empty');
+  e.text.replaceChildren();
+  if (p) {
+    p.text.split(/\s*\n\s*/).forEach((part, i) => {
+      if (i) { const nl = document.createElement('span'); nl.className = 'ask-nl'; nl.textContent = '⏎'; e.text.append(nl); }
+      e.text.append(part);
+    });
+  } else {
+    e.text.textContent = tr('terminal.prompt_empty');
+  }
   e.text.title = p ? tr('terminal.prompt_expand') : '';
   e.when.textContent = p ? `${clockText(p.at)} · ${agoText(p.at)}` : '';
   e.when.title = p && p.src && p.src !== 'terminal' ? tr(`terminal.prompt_src_${p.src}`) : '';
   const sess = activeSession();
   const tui = Boolean(sess && sess.address === addr && fullScreen(sess));
-  for (const b of [e.jump, e.copy, e.paste]) b.disabled = !p;
-  e.jump.disabled = !p || tui;
-  e.jump.title = tui ? tr('terminal.prompt_jump_tui') : tr('terminal.prompt_jump_title');
-  e.hist.disabled = !p;
+  // no way back on a full screen: no button for it (the history's foot says why)
+  e.jump.hidden = !p || tui;
+  e.histN.textContent = p && p.n > 1 ? String(p.n) : '';
   if (popMode === 'full' && p) fillFull();
 }
 
@@ -230,8 +256,12 @@ function drawHistory() {
   list.setAttribute('aria-label', tr('terminal.prompt_history_title'));
   const head = document.createElement('div');
   head.className = 'ask-hist-head';
-  head.textContent = tr('terminal.prompt_history_title');
-  e.pop.replaceChildren(head, list);
+  const title = document.createElement('span');
+  title.textContent = tr('terminal.prompt_history_title');
+  const count = document.createElement('span');
+  count.textContent = history.length ? String(history.length) : '';
+  head.append(title, count);
+  e.pop.replaceChildren(head, list, historyFoot());
   if (!history.length) {
     const none = document.createElement('div');
     none.className = 'ask-hist-none';
@@ -261,11 +291,41 @@ function drawHistory() {
   if (kb) scrollWithin(e.pop, kb);
 }
 
+function activeTui() {
+  const sess = activeSession();
+  return Boolean(sess && sess.address === shownFor && fullScreen(sess));
+}
+
+// The keys of the list; on a full screen Enter copies (there is no way back), and the foot says why.
+function historyFoot() {
+  const tui = activeTui();
+  const foot = document.createElement('div');
+  foot.className = 'ask-hist-foot';
+  const keys = [['↑↓', 'terminal.prompt_keys_move'], ['↵', tui ? 'terminal.prompt_keys_copy' : 'terminal.prompt_keys_show'],
+    ['Esc', 'terminal.prompt_keys_close']];
+  for (const [k, word] of keys) {
+    const item = document.createElement('span');
+    const kbd = document.createElement('kbd');
+    kbd.textContent = k;
+    item.append(kbd, tr(word));
+    foot.append(item);
+  }
+  if (tui) {
+    const why = document.createElement('span');
+    why.className = 'ask-hist-why';
+    why.textContent = tr('terminal.prompt_jump_tui');
+    foot.append(why);
+  }
+  return foot;
+}
+
 function pickHistory(i) {
   const p = history[i];
   if (!p) return;
+  const tui = activeTui();
   closePop();
-  jumpToPrompt(p.text);
+  if (tui) copyText(p.text);
+  else jumpToPrompt(p.text);
   focusTerminalIfDesktop();
 }
 
@@ -313,22 +373,16 @@ function onKey(ev) {
 
 async function copyPrompt() {
   const p = current();
-  if (!p) return;
+  if (p) await copyText(p.text);
+}
+
+async function copyText(text) {
   try {
-    await navigator.clipboard.writeText(p.text);
+    await navigator.clipboard.writeText(text);
     showTermToast(tr('terminal.prompt_copied'), 'ok');
   } catch (_) {
     showTermToast(tr('terminal.prompt_copy_failed'), 'error');
   }
-}
-
-// The prompt into the agent's input box again, as a paste and without Enter: the user edits it and sends it.
-function pastePrompt() {
-  const p = current();
-  const sess = activeSession();
-  if (!p || !sess || sess.address !== shownFor) return;
-  try { sess.term.paste(p.text); } catch (_) {}
-  sess.term.focus();
 }
 
 export function initAskBar() {
@@ -340,7 +394,6 @@ export function initAskBar() {
   e.text.addEventListener('click', toggleFull);
   e.jump.addEventListener('click', () => { const p = current(); if (p && jumpToPrompt(p.text)) focusTerminalIfDesktop(); });
   e.copy.addEventListener('click', copyPrompt);
-  e.paste.addEventListener('click', pastePrompt);
   e.hist.addEventListener('click', toggleHistory);
   document.addEventListener('keydown', onKey, true);
   document.addEventListener('mousedown', (ev) => {
