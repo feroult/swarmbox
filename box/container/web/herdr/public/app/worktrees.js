@@ -20,7 +20,8 @@ export function wtErrorText(d, fallback = '') {
   const code = d && typeof d.error === 'string' ? d.error : '';
   if (code && has(`worktrees.err_${code}`)) {
     const op = d.operation && OPS.includes(d.operation) ? t(`worktrees.op_${d.operation.replace('-', '_')}`) : (d.operation || '');
-    return t(`worktrees.err_${code}`, { base: d.base || '', worktree: d.worktree || '', hook: d.hook || '', line: d.line || '', operation: op });
+    return t(`worktrees.err_${code}`, { base: d.base || '', worktree: d.worktree || '', hook: d.hook || '', line: d.line || '', operation: op,
+      upstream: d.upstream || '', files: Array.isArray(d.files) ? d.files.join(', ') : '' });
   }
   return errorText(d, fallback);
 }
@@ -233,6 +234,24 @@ export function formatHandoffToast(data, fallback) {
     return t(willPush ? 'worktrees.handoff_manual_push' : 'worktrees.handoff_manual_verify');
   }
   return fallback;
+}
+
+// Main brought up to its upstream by the box (fetch, then fast-forward only): no agent, nothing to resolve. The popover stays open
+// and reads the state again (a branch merged by a pull request then shows as landed, ready to close).
+function pullMainButton(repoRoot, base, upstream, n, cls) {
+  const b = document.createElement('button');
+  b.type = 'button';
+  b.className = cls;
+  b.innerHTML = `<span>${esc(t('worktrees.pull_base', { base, upstream }))}</span><span class="spop-hint">${esc(t('worktrees.hint_ff', { n }))}</span>`;
+  b.addEventListener('click', async () => {
+    b.disabled = true;
+    const d = await runMainRepoAction(repoRoot, 'pull', (r) => (r.up_to_date
+      ? t('worktrees.pull_up_to_date', { base, upstream: r.upstream || upstream })
+      : t('worktrees.pulled', { n: r.commits, base, upstream: r.upstream || upstream })));
+    b.disabled = false;
+    if (d) refreshGitPopover();
+  });
+  return b;
 }
 
 export async function runMainRepoAction(repoRoot, action, okMsg) {
@@ -578,6 +597,9 @@ export async function openWorktreePopover(termId, opts = {}) {
   const mainAgent = (repoSt && repoSt.main_agent) || null;
   const verifyCmd = st.verify_cmd || (repoSt && repoSt.verify_cmd) || '';
   const behindSuffix = (!st.dirty && st.behind > 0) ? ` · ${t('worktrees.behind_base', { n: st.behind, base: st.base })}` : '';
+  // main can be brought up to its upstream by fast-forward: on the base, no tracked change, no commit of its own, behind it
+  const canPullMain = Boolean(st.repo_root && st.main_upstream && st.main_branch === st.base && !st.main_dirty
+    && !(st.main_ahead_origin > 0) && st.main_behind_origin > 0);
 
   const frag = document.createDocumentFragment();
   const head = document.createElement('div');
@@ -609,6 +631,8 @@ export async function openWorktreePopover(termId, opts = {}) {
     sub.textContent = t('worktrees.no_commits_ahead', { base: st.base, behind: behindSuffix });
   } else if (block) {
     sub.textContent = aheadTxt;
+  } else if (st.landed_upstream) {
+    sub.textContent = `${aheadTxt} · ${t('worktrees.landed_upstream_sub', { base: st.base, upstream: st.base_upstream })}`;
   } else if (!st.can_merge) {
     const files = (st.conflict_files || []).join(', ') || t('worktrees.files_fallback');
     sub.textContent = `${aheadTxt} · ${t('worktrees.conflict_with_in', { base: st.base, files })}`;
@@ -750,6 +774,20 @@ export async function openWorktreePopover(termId, opts = {}) {
     reason.setAttribute('role', 'note');
     reason.textContent = block;
     frag.appendChild(reason);
+  } else if (st.ahead > 0 && st.landed_upstream) {
+    // merged upstream (a pull request): pulling main lands it; a merge here would fork main from its upstream
+    if (canPullMain) {
+      frag.appendChild(pullMainButton(st.repo_root, st.base, st.base_upstream, st.main_behind_origin, 'spop-btn green'));
+    } else {
+      const note = document.createElement('div');
+      note.className = 'spop-meta spop-merge-block';
+      note.setAttribute('role', 'note');
+      note.textContent = st.main_branch !== st.base
+        ? t('worktrees.landed_upstream_other_branch', { base: st.base })
+        : st.main_dirty ? t('worktrees.base_uncommitted', { base: st.base })
+          : t('worktrees.landed_upstream_diverged', { base: st.base, upstream: st.base_upstream });
+      frag.appendChild(note);
+    }
   } else if (st.ahead > 0 && !st.can_merge) {
     const btn = document.createElement('button');
     btn.type = 'button';
@@ -890,6 +928,12 @@ export async function openWorktreePopover(termId, opts = {}) {
       }
     });
     frag.appendChild(btnClean);
+  }
+
+  // main behind its upstream: pull it first (what the worktree is measured, merged and synced against), unless the pull is the
+  // main action above already
+  if (canPullMain && !(st.ahead > 0 && st.landed_upstream)) {
+    frag.appendChild(pullMainButton(st.repo_root, st.base, st.main_upstream, st.main_behind_origin, 'spop-btn secondary'));
   }
 
   // Sync with base button when clean and behind
@@ -1244,6 +1288,9 @@ export async function openRepoWorktreesPopover(group, opts = {}) {
     if (rs.behind_origin > 0) {
       syncParts.push(t('worktrees.behind_arrow', { n: rs.behind_origin }));
     }
+    if (rs.untracked_count > 0) {
+      syncParts.push(t('worktrees.untracked_n', { n: rs.untracked_count }));
+    }
     if (!syncParts.length) {
       syncParts.push(rs.upstream ? t('worktrees.synced_with', { upstream: rs.upstream }) : t('worktrees.tree_clean'));
     }
@@ -1343,6 +1390,9 @@ export async function openRepoWorktreesPopover(group, opts = {}) {
         refreshGitPopover();
       });
       mActs.append(bTestPush, bPush);
+    }
+    if (!rs.dirty && !(rs.ahead_origin > 0) && rs.behind_origin > 0 && rs.upstream && rs.branch) {
+      mActs.appendChild(pullMainButton(group.root, rs.branch, rs.upstream, rs.behind_origin, 'spop-btn green spop-btn-sm'));
     }
     if (mActs.childNodes.length > 0) mainCard.appendChild(mActs);
 
