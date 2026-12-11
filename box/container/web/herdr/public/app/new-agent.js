@@ -148,6 +148,8 @@ export async function openNewAgentPopover(includeShell = false, targetCwd = '', 
   let projectsFailed = startWhere && !projData;
 
   let agentIdx = Math.max(0, agents.findIndex((a) => a.default));
+  // the agents' grid: at most 4 a row, the rows as even as they can be (6 is 3 + 3, 7 is 4 + 3), never a lone tile under a full row
+  const gridCols = Math.ceil(agents.length / Math.max(1, Math.ceil(agents.length / 4)));
   let wtChoice = 'same';
   let ctxChoice = true;
   let stage = startWhere ? 'where' : 'launch';
@@ -945,12 +947,12 @@ export async function openNewAgentPopover(includeShell = false, targetCwd = '', 
     if (agents.length) {
       const lbl = el('div', 'nag-label');
       lbl.appendChild(el('span', '', tr('newagent.agent')));
-      if (agents.length > 1) lbl.appendChild(el('span', 'nag-label-keys desktop-only', `1–${Math.min(agents.length, 9)} · ←→`));
+      if (agents.length > 1) lbl.appendChild(el('span', 'nag-label-keys desktop-only', `1–${Math.min(agents.length, 9)} · ←→${agents.length > gridCols ? '↑↓' : ''}`));
       body.appendChild(lbl);
       const grid = el('div', 'nag-agents');
       grid.setAttribute('role', 'radiogroup');
       grid.setAttribute('aria-label', tr('newagent.agent'));
-      grid.style.setProperty('--n', String(Math.min(agents.length, 4)));
+      grid.style.setProperty('--cols', String(gridCols));
       agents.forEach((ag, i) => {
         const tile = button('nag-agent');
         tile.setAttribute('role', 'radio');
@@ -1206,6 +1208,15 @@ export async function openNewAgentPopover(includeShell = false, targetCwd = '', 
     if ((e.key === 'ArrowRight' || e.key === 'ArrowLeft') && agents.length > 1) {
       e.preventDefault();
       agentIdx = (agentIdx + (e.key === 'ArrowRight' ? 1 : -1) + agents.length) % agents.length;
+      updateLaunch();
+      return true;
+    }
+    if ((e.key === 'ArrowDown' || e.key === 'ArrowUp') && agents.length > gridCols) {
+      // a row up or down in the grid; at the edge (or a shorter last row) it stays
+      const next = agentIdx + (e.key === 'ArrowDown' ? gridCols : -gridCols);
+      if (next < 0 || next >= agents.length) return false;
+      e.preventDefault();
+      agentIdx = next;
       updateLaunch();
       return true;
     }
