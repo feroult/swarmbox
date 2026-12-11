@@ -1,5 +1,5 @@
 // The order of the Studio's agent list, kept by the server (docs/sidebar-order.md): the repository groups in the user's order, the
-// cards of each group, the groups and cards the user folded, and after how many quiet minutes a card folds by itself. One layout for
+// cards of each group, the groups and the cards the user folded (nothing folds by itself), each group's color. One layout for
 // every page (a phone and a laptop see the same list), saved to one JSON file a moment after a change.
 //
 // What is new goes at the end: sync() appends a group or a card the layout does not know, and drops the cards that are gone, so closing
@@ -8,7 +8,7 @@
 // forgotten ones kept after the named ones), so a page a step behind can never lose a card.
 import fs from 'node:fs';
 import path from 'node:path';
-import { cardKey, repoGroupInfo, pickAccent, ACCENT_COUNT, FOLD_CHOICES, FOLD_DEFAULT } from './public/app/sidebar-order.js';
+import { cardKey, repoGroupInfo, pickAccent, ACCENT_COUNT } from './public/app/sidebar-order.js';
 
 export const MAX_GROUPS = 200;
 const SAVE_DELAY_MS = 400;
@@ -28,7 +28,7 @@ function reorder(current, wanted) {
 const sameList = (a, b) => a.length === b.length && a.every((k, i) => k === b[i]);
 
 function emptyLayout() {
-  return { groups: [], cards: {}, collapsed: [], folded: {}, accents: {}, prefs: { fold_after_min: FOLD_DEFAULT } };
+  return { groups: [], cards: {}, collapsed: [], folded: {}, accents: {} };
 }
 
 // A saved layout, checked: anything of the wrong shape is left out
@@ -45,13 +45,12 @@ function readLayout(raw) {
   const groups = new Set(out.groups);
   out.collapsed = uniqKeys(raw.collapsed).filter((g) => groups.has(g));
   if (raw.folded && typeof raw.folded === 'object' && !Array.isArray(raw.folded)) {
-    for (const [k, v] of Object.entries(raw.folded)) if (isKey(k) && typeof v === 'boolean') out.folded[k] = v;
+    // only a fold is kept (an older layout's false, "kept open", is no fold)
+    for (const [k, v] of Object.entries(raw.folded)) if (isKey(k) && v === true) out.folded[k] = true;
   }
   if (raw.accents && typeof raw.accents === 'object' && !Array.isArray(raw.accents)) {
     for (const [g, i] of Object.entries(raw.accents)) if (groups.has(g) && Number.isInteger(i) && i >= 0 && i < ACCENT_COUNT) out.accents[g] = i;
   }
-  const after = raw.prefs && raw.prefs.fold_after_min;
-  if (FOLD_CHOICES.includes(after)) out.prefs.fold_after_min = after;
   return out;
 }
 
@@ -88,7 +87,6 @@ export function createLayoutStore({ file = '', saveDelayMs = SAVE_DELAY_MS } = {
     let changed = false;
     const live = new Map(); // group -> [card keys, in the order they came]
     const liveCards = new Set();
-    const working = new Set();
     for (const t of agentTabs || []) {
       if (!t || !t.address) continue;
       const g = repoGroupInfo(t).key;
@@ -96,7 +94,6 @@ export function createLayoutStore({ file = '', saveDelayMs = SAVE_DELAY_MS } = {
       if (!live.has(g)) live.set(g, []);
       live.get(g).push(k);
       liveCards.add(k);
-      if (t.status && t.status.state === 'working') working.add(k);
     }
     for (const g of live.keys()) {
       if (!data.groups.includes(g)) { data.groups.push(g); changed = true; }
@@ -127,7 +124,7 @@ export function createLayoutStore({ file = '', saveDelayMs = SAVE_DELAY_MS } = {
       if (!sameList(was, now)) { data.cards[g] = now; changed = true; }
     }
     for (const [k, v] of Object.entries(data.folded)) {
-      if (!liveCards.has(k) || (v === false && working.has(k))) { delete data.folded[k]; changed = true; }
+      if (!liveCards.has(k)) { delete data.folded[k]; changed = true; }
     }
     // past the cap, the groups with no agent go, the earliest in the list first
     if (data.groups.length > MAX_GROUPS) {
@@ -146,7 +143,7 @@ export function createLayoutStore({ file = '', saveDelayMs = SAVE_DELAY_MS } = {
   }
 
   // patch(p) -> true when the layout changed. p: { groups: [keys] } (the groups in a new order), { cards: { group: [keys] } }, { collapsed:
-  // { group: bool } }, { folded: { card: true | false | null } } (null: back to folding by itself), { prefs: { fold_after_min } }
+  // { group: bool } }, { folded: { card: true | false | null } } (true folds it; false or null opens it)
   function patch(p) {
     if (!p || typeof p !== 'object') return false;
     let changed = false;
@@ -173,15 +170,10 @@ export function createLayoutStore({ file = '', saveDelayMs = SAVE_DELAY_MS } = {
       const known = new Set(Object.values(data.cards).flat());
       for (const [k, v] of Object.entries(p.folded)) {
         if (!known.has(k)) continue;
-        if (v === null) {
-          if (k in data.folded) { delete data.folded[k]; changed = true; }
-        } else if (typeof v === 'boolean' && data.folded[k] !== v) { data.folded[k] = v; changed = true; }
+        if (v === true) {
+          if (data.folded[k] !== true) { data.folded[k] = true; changed = true; }
+        } else if ((v === false || v === null) && k in data.folded) { delete data.folded[k]; changed = true; }
       }
-    }
-    if (p.prefs && typeof p.prefs === 'object' && FOLD_CHOICES.includes(p.prefs.fold_after_min)
-      && p.prefs.fold_after_min !== data.prefs.fold_after_min) {
-      data.prefs.fold_after_min = p.prefs.fold_after_min;
-      changed = true;
     }
     if (changed) save();
     return changed;
@@ -195,7 +187,6 @@ export function createLayoutStore({ file = '', saveDelayMs = SAVE_DELAY_MS } = {
       collapsed: data.collapsed.slice(),
       folded: { ...data.folded },
       accents: { ...data.accents },
-      prefs: { ...data.prefs },
     };
   }
 

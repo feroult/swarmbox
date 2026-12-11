@@ -1,4 +1,5 @@
 - Fixed: the Web Studio's agent list no longer reorders itself: closing an agent used to move another repository to the top. A repository's color no longer changes when another one closes, and Alt+1..9 follows the order on screen.
 - Added: the Web Studio's agent list is yours to order: drag a card or a repository (hold on a touch screen) or press Alt+↑/↓ to move it, with Undo; the order is kept by the box, the same on every device.
-- Added: repositories collapse to one line and agent cards fold to one line in their place; a quiet agent folds by itself after the minutes set in Settings › Sessions (never an answer you have not read).
-- Added: a quiet agent's card shows its last answer in one line (Claude Code, Codex), the whole of it on a click without opening the tab, and a "For you" list at the top of the sidebar names the agents that need you or have a new answer (Alt+J goes to the next).
+- Added: repositories collapse to one line and agent cards fold to one line in their place; "Fold the quiet ones" on a repository's head folds its done and idle agents at once, with Undo. Nothing folds by itself.
+- Changed: a repository's head is one quiet line: its name takes the width, its git state comes as short signs (●3 ↑2), and its actions (fold the quiet ones, ⋯, +) show on hover.
+- Added: a quiet agent's card shows the first line of its last answer (Claude Code, Codex), and a "For you" list at the top of the sidebar names the agents that need you or have a new answer (Alt+J goes to the next).
