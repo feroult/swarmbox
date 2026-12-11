@@ -13,7 +13,7 @@ export default {
     tab_gone: 'Tab no longer open',
     tab_closed: '{name} is closed',
     tab_switch: 'Switch to {name}',
-    file_chip_title: 'Preview {path} (Ctrl/Cmd+Click for new tab)',
+    file_chip_title: 'Open {path} in the viewer (Ctrl/Cmd+Click for a new tab)',
     // the running goal, live (sysoplive.js) and the turn's last line
     live_finishing: 'Finishing…',
     live_thinking: 'Thinking…',
@@ -621,7 +621,7 @@ export default {
     tab_gone: 'A aba não está mais aberta',
     tab_closed: '{name} foi fechada',
     tab_switch: 'Ir para {name}',
-    file_chip_title: 'Visualizar {path} (Ctrl/Cmd+clique para abrir em nova aba)',
+    file_chip_title: 'Abrir {path} no visualizador (Ctrl/Cmd+clique para abrir em nova aba)',
     live_finishing: 'Finalizando…',
     live_thinking: 'Pensando…',
     live_waiting_for_you: 'Esperando você',

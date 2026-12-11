@@ -6,7 +6,7 @@
 //   product names, never translated.
 // - Kept in English, as pt-BR developers say them: worktree (a), branch (a), merge (o; "fazer merge", "Merge de {branch} em {base}
 //   feito", never "mergeado"), commit (o; "fazer commit", never "commitar"), push, squash, diff, hook, token, prompt (the text an agent
-//   gets; a confirmation is a "pedido"), preview (a; the Previews panel; a file's preview is "prévia"), shell, stack, addon, build (o;
+//   gets; a confirmation is a "pedido"), preview (a; only the Previews panel, never "prévia"; a file opens in the viewer: "visualizador"), shell, stack, addon, build (o;
 //   "fazer build"), checkout, workspace, container, sandbox, input/output and cache read/write/hit (the providers' price names).
 // - Translated: tab → aba; Settings → Configurações; rebuild → reconstrução ("Reconstruir"); release image → imagem publicada; engine →
 //   motor; runtime → ambiente; web gateway → terminal web; scrollback buffer → histórico de rolagem; launcher → agente; toast/popover →

@@ -173,7 +173,7 @@ const zero = { hidden: badge.classList.contains('hidden'), badgeAria: badge.attr
 console.log(JSON.stringify({ en3, pt3, en12, zero }));
 """)
         self.assertEqual(got["en3"], {"text": "3", "hidden": False, "badgeAria": "true", "btnLabel": "Previews, 3 up"})
-        self.assertEqual(got["pt3"], {"btnLabel": "Prévias, 3 no ar"})
+        self.assertEqual(got["pt3"], {"btnLabel": "Previews, 3 no ar"})
         self.assertEqual(got["en12"], {"text": "9+", "btnLabel": "Previews, 12 up"})
         self.assertEqual(got["zero"], {"hidden": True, "badgeAria": "true", "hasLabel": False})
 
