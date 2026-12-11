@@ -15,7 +15,8 @@ import path from 'node:path';
 import util from 'node:util';
 import { fileURLToPath } from 'node:url';
 import { WebSocketServer } from 'ws';
-import { HC_BIN, HerdrClient, runWorktreeCmd, writeActiveTab } from './hc-client.mjs';
+import { HC_BIN, HerdrClient, SB_STATE_DIR, runWorktreeCmd, writeActiveTab } from './hc-client.mjs';
+import { createPromptStore } from './prompt-store.mjs';
 import { createStudioWatching, hasMobileDevicesOnDisk, isMobilePath } from './studio-watching.mjs';
 import {
   checkSameOrigin,
@@ -92,10 +93,15 @@ export function createGateway(options = {}) {
 
   // Web UI PTY bridge (/ws/pty/:address)
   // options.sizeLogFile: where the terminal size log goes (size-log.mjs); none, no log (the tests).
-  const ptyBridge = createPtyBridge({ hc, eventClients, writeActiveTab, sizeLog: createSizeLog(options.sizeLogFile) });
-
   // Resident box worktree & session hubs
   let hub = null;
+  // The prompts sent to each agent tab, for the Studio's last-prompt bar (prompt-store.mjs); options.promptsFile: '' keeps them in memory
+  const promptStore = options.promptStore || createPromptStore({
+    file: options.promptsFile !== undefined ? options.promptsFile : path.join(SB_STATE_DIR, 'prompts.json'),
+  });
+  const recordPrompt = (termId, text, src) => (hub ? hub.recordPrompt(termId, text, src) : false);
+  const ptyBridge = createPtyBridge({ hc, eventClients, writeActiveTab, sizeLog: createSizeLog(options.sizeLogFile), recordPrompt });
+
   const worktreeHub = createWorktreeHub({
     hc,
     runWt,
@@ -178,6 +184,7 @@ export function createGateway(options = {}) {
     ptyBridge,
     options: {
       ...options,
+      promptStore,
       onBroadcast: () => mobile?.changed(),
       onPulse: (pulses) => emitPulses?.(pulses),
       watching: () => Boolean(mobile?.watching()),
@@ -320,6 +327,7 @@ export function createGateway(options = {}) {
     power.stop();
     if (mobile) mobile.stop();
     hub.stop();
+    promptStore.flush();
     clearInterval(wsPingTimer);
     wss.close();
     server.close();

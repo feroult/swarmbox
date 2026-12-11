@@ -390,7 +390,7 @@ export async function handleTabAndPinRoutes(req, res, url, pathname, { hc, hub, 
     return true;
   }
 
-  const tabMatch = pathname.match(/^\/api\/tabs\/([^/]+)(?:\/(focus|send|keys|interrupt|answer|worktree))?$/);
+  const tabMatch = pathname.match(/^\/api\/tabs\/([^/]+)(?:\/(focus|send|keys|interrupt|answer|worktree|prompts))?$/);
   if (tabMatch) {
     try {
       const termId = decodeURIComponent(tabMatch[1]);
@@ -437,7 +437,15 @@ export async function handleTabAndPinRoutes(req, res, url, pathname, { hc, hub, 
           text: String(body.text || ''),
           force: Boolean(body.force),
         });
+        if (hub && hub.recordPrompt) hub.recordPrompt(termId, String(body.text || ''), 'studio');
         sendJson(res, 200, r);
+        return true;
+      }
+
+      // The prompts the user sent to this tab, oldest first (the history of the Studio's last-prompt bar; prompt-store.mjs)
+      if (action === 'prompts' && req.method === 'GET') {
+        if (!hc.terminals.has(termId)) { sendJson(res, 404, NO_SUCH_TAB); return true; }
+        sendJson(res, 200, { prompts: hub && hub.promptList ? hub.promptList(termId) : [] });
         return true;
       }
 

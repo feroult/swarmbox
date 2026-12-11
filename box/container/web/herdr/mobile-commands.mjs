@@ -542,6 +542,8 @@ export async function handleMobileCommand(req, res, url, route, { m, ctx, send, 
     }
     // The text on stdin (`-`): any text, however it starts; swarmbox-tabs drops the one newline added here.
     await tabs(['send', p[1], body.mode === 'run' ? '--run' : '--input', '-'], `${body.text}\n`);
+    // a prompt typed in the app (not an answer to the agent's dialog): the Studio's last-prompt bar shows it too
+    if (body.mode === 'input' && agent.state !== 'blocked') ctx.hub.recordPrompt?.(p[1], body.text, 'mobile');
     if (agent.state === 'blocked' && stepUp) {
       m.auth.grantStepUpLease(who.deviceId, p[1]);
     }

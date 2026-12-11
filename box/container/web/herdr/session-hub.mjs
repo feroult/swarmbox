@@ -58,6 +58,8 @@ export function createSessionHub({ hc, eventClients = new Set(), worktreeHub, pt
   const lastTabCwd = new Map();
   const lastTabState = new Map();
   const pollMs = options.sysopPollMs || 600;
+  // The prompts sent to each agent tab (prompt-store.mjs): the newest one of each in every snapshot, the list on request
+  const promptStore = options.promptStore || null;
 
   // The stuck check reads each working tab's transcript time (a session file and a stat): kept per tab for about a poll interval, so a
   // burst of events or a poll right after one reads it once
@@ -116,8 +118,25 @@ export function createSessionHub({ hc, eventClients = new Set(), worktreeHub, pt
       stack_loading,
       stuck,
       stuck_minutes,
+      prompts: promptStore ? promptStore.lastByTab(rawTerminals) : {},
       home: HOME,
     };
+  }
+
+  // A prompt the user sent to a tab (`src`: terminal, studio or mobile): kept for an agent tab only, and the newest of each tab goes to
+  // every page at once. False when nothing was kept (no such tab, a shell, the same text again).
+  function recordPrompt(termId, text, src = 'terminal') {
+    if (!promptStore) return false;
+    const t = hc.terminals.get(termId);
+    if (!t || t.state !== 'live' || !detectTerminalAgent(t)) return false;
+    if (!promptStore.add(t, text, src)) return false;
+    broadcast({ type: 'prompts', prompts: promptStore.lastByTab(hc.listSnapshot()) });
+    return true;
+  }
+
+  function promptList(termId) {
+    const t = promptStore ? hc.terminals.get(termId) : null;
+    return t ? promptStore.list(t) : [];
   }
 
   function broadcast(payload) {
@@ -549,6 +568,8 @@ export function createSessionHub({ hc, eventClients = new Set(), worktreeHub, pt
     refreshTheme: () => { currentTheme = readSavedTheme(); return currentTheme; },
     buildSnapshot,
     broadcast,
+    recordPrompt,
+    promptList,
     handleEventsConnection,
     stop,
     // how many tabs the per-tab maps hold (test_long_session.py: they follow the live tabs)
