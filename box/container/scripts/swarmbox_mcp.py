@@ -382,12 +382,15 @@ def write_json_atomic(path, doc, mode=None):
 
 def browser_target(d):
     """(the browser URL of the browser clients, shared): a remote browser (SWARMBOX_BROWSER_URL) wins; else, in the shared mode of
-    $SB_CONFIG_DIR/browser.json, the box's own Chromium on 127.0.0.1 (swarmbox-browser); else none (each server starts its own)"""
+    $SB_CONFIG_DIR/browser.json (the default: no file, or any mode but "isolated"), the box's own Chromium on 127.0.0.1
+    (swarmbox-browser); in the isolated mode none (each server starts its own)"""
     remote_url = os.environ.get("SWARMBOX_BROWSER_URL", "")
     if remote_url:
         return remote_url, False
     cfg, _ = read_object(os.path.join(d.config, "browser.json"))
-    if not isinstance(cfg, dict) or cfg.get("mode") != "shared":
+    if not isinstance(cfg, dict):
+        cfg = {}
+    if cfg.get("mode") == "isolated":
         return "", False
     port = cfg.get("port")
     if not (isinstance(port, int) and not isinstance(port, bool) and 1024 <= port <= 65535):
