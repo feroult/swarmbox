@@ -1,7 +1,0 @@
-- Fixed: the Web Studio's agent list no longer reorders itself: closing an agent used to move another repository to the top. A repository's color no longer changes when another one closes, and Alt+1..9 follows the order on screen.
-- Added: the Web Studio's agent list is yours to order: drag a card or a repository (hold on a touch screen) or press Alt+↑/↓ to move it, with Undo; the order is kept by the box, the same on every device.
-- Added: the tide: a quiet agent dozes to one line in its place after the minutes set in Settings › Sessions, then goes to its repository's dock as a face; nothing changes while the mouse is on the list, and an answer you have not read never dozes. Wake a repository from its dock, or every one with Alt+W, with Undo.
-- Added: a density switch at the top of the agent list: All (every card whole), Tide, or Focus (only the agents that work or wait on you stay cards).
-- Fixed: a repository's head no longer flickers on hover: it keeps one height, ⋯ only fades in, and + stays in the corner.
-- Added: a quiet agent's card shows the first line of its last answer (Claude Code, Codex), and the Inbox at the top of the sidebar lists the agents that ask for you or have a new answer, with the question or the answer's first line (Alt+J goes to the next, ✓✓ marks the answers read).
-- Changed: the agent list is calmer: repository names in title case, a card's state as a word with a dot instead of a box.
