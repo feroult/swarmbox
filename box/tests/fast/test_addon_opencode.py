@@ -29,11 +29,12 @@ REAL_ADDONS = os.path.join(ROOT, "container", "addons")
 FAKE_NPM = r"""#!/bin/bash
 echo "npm $*" >> "$FAKE_CALLS"
 echo "cwd=$PWD" >> "$FAKE_CALLS"
-echo "scratch=${npm_config_devdir:-unset}|${XDG_DATA_HOME:-unset}" >> "$FAKE_CALLS"
+# npm 11 warns of an npm_config_* it does not know ("Unknown env config"), and npm 12 will refuse it: node-gyp's devdir is one
+[ -z "${npm_config_devdir:-}" ] || echo 'npm warn Unknown env config "devdir"' >&2
 echo "cache=${npm_config_cache:-unset}|${NPM_CONFIG_CACHE:-unset}" >> "$FAKE_CALLS"
 # like the real postinstall (measured in 4b.7) it writes a log, and like node-gyp it unpacks headers: into the home unless redirected
 data=${XDG_DATA_HOME:-$HOME/.local/share}; mkdir -p "$data/opencode/log"; echo l > "$data/opencode/log/opencode.log"
-gyp=${npm_config_devdir:-$HOME/.cache/node-gyp}; mkdir -p "$gyp/24.0.0"; echo hdr > "$gyp/24.0.0/node.h"
+gyp=${XDG_CACHE_HOME:-$HOME/.cache}/node-gyp; mkdir -p "$gyp/24.0.0"; echo hdr > "$gyp/24.0.0/node.h"
 [ "$1" = install ] || exit 2
 [ -z "${FAKE_NPM_FAIL:-}" ] || { echo "npm ERR! network" >&2; exit 1; }
 shift
@@ -116,6 +117,7 @@ class InstallTest(unittest.TestCase):
                 (cache,) = [c for c in calls if c.startswith("cache=")]
                 self.assertRegex(cache, r"^cache=%s/%s-install\.[^/|]+/npm\|unset$" % (re.escape(self.base), addon))
                 self.assertEqual(r.stdout, "")   # stdout belongs to the addon
+                self.assertNotIn("Unknown env config", r.stderr)
                 self.assertFalse(os.path.exists(cache[len("cache="):-len("|unset")]), "the scratch cache is removed")
 
     def test_writes_nothing_outside_the_prefix(self):

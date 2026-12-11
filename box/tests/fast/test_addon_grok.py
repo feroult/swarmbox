@@ -128,6 +128,8 @@ class GrokMcp(unittest.TestCase):
 # FAKE_POSTINSTALL=0 leaves the Node launcher as bin/grok instead (a postinstall that did not run). Records GROK_HOME and the arguments.
 FAKE_NPM = r"""#!/bin/bash
 echo "args=$*" >> "$FAKE_CALLS"
+# npm 11 warns of an npm_config_* it does not know, as the real install showed ("Unknown env config "devdir""); npm 12 will refuse it
+[ -z "${npm_config_devdir:-}" ] || echo 'npm warn Unknown env config "devdir"' >&2
 echo "grok_home=${GROK_HOME:-unset}" >> "$FAKE_CALLS"
 shift
 while [ $# -gt 0 ]; do
@@ -178,6 +180,7 @@ class GrokInstall(unittest.TestCase):
         self.assertEqual(r.returncode, 0, r.stderr)
         self.assertEqual(r.stdout, "", "stdout belongs to the addon being run")
         self.assertIn("grok: installed grok 1.0.106 (fake)", r.stderr)
+        self.assertNotIn("Unknown env config", r.stderr)
         rec = self.recorded()
         self.assertEqual(rec["args"], "install -g --prefix %s @xai-official/grok@latest" % self.prefix)
         self.assertTrue(rec["grok_home"].startswith(os.path.join(self.base, "grok-install.")), "the postinstall's copy goes to a scratch home")
