@@ -137,10 +137,11 @@ assert.ok(hc.calls.some((c) => c.method === 'terminal.send' && c.params.terminal
 ok(await cmd(`/m/v1/repos/${repoId}/main`, { action: 'verify_and_push' }), 'ack');
 
 // ---- push on main: dirty_base refused, then push succeeds and is followed through worktree-detail
-fs.writeFileSync(path.join(repo, 'scratch.txt'), 'x');
+const readme = path.join(repo, 'README.md'), readmeWas = fs.readFileSync(readme, 'utf8');
+fs.appendFileSync(readme, 'x');   // a tracked change: an untracked file never holds main
 assert.equal(code(await cmd(`/m/v1/repos/${repoId}/main`, { action: 'push' })), 'dirty_base');
 assert.equal(code(await cmd(`/m/v1/repos/${repoId}/merge-all`, { confirm: true })), 'dirty_base');
-fs.unlinkSync(path.join(repo, 'scratch.txt'));
+fs.writeFileSync(readme, readmeWas);
 
 const started = ok(await cmd(`/m/v1/repos/${repoId}/main`, { action: 'push' }), 'push-job');
 assert.equal(started.job.branch, 'main');

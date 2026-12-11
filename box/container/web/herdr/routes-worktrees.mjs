@@ -148,6 +148,7 @@ export async function handleWorktreeRoutes(req, res, url, pathname, { hc, hub, w
     if (!repo) { sendJson(res, 400, { error: 'bad_arg', message: 'repo required' }); return true; }
     try {
       const st = await worktreeHub.refreshRepoStatus(repo, { throwOnError: true });
+      worktreeHub.fetchSoon((st && st.repo_root) || repo);
       const mainTerm = worktreeHub.findMainAgentTerminal((st && st.repo_root) || repo, hc.listSnapshot());
       sendJson(res, 200, {
         ...(st || {}),
@@ -287,6 +288,17 @@ export async function handleWorktreeRoutes(req, res, url, pathname, { hc, hub, w
         sendJson(res, 200, { ok: true, action: 'fix_push', terminal, result });
       } catch (err) {
         sendJson(res, 409, { error: err.code || 'fix_push_failed', message: err.message });
+      }
+      return true;
+    }
+
+    // Main up to its upstream by fast-forward (a branch merged there by a pull request lands here with it)
+    if (action === 'pull') {
+      try {
+        const r = await worktreeHub.pullMain(key);
+        sendJson(res, 200, { ok: true, action: 'pull', ...(r || {}) });
+      } catch (err) {
+        sendJson(res, 409, worktreeErrorBody(err, 'pull_failed'));
       }
       return true;
     }

@@ -16,7 +16,7 @@ import unittest
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "support"))
 from helpers import ROOT  # noqa: E402
-from test_worktree import WorktreeCase, git, wt  # noqa: E402
+from test_worktree import WorktreeCase, git, run_wt, wt  # noqa: E402
 
 HERDR = os.path.join(ROOT, "container", "web", "herdr")
 APP = os.path.join(HERDR, "public", "app")
@@ -203,6 +203,100 @@ class GitWordsAreWorded(EdgeCase):
 
 # The Studio side under node, with no page drawn: a fake document that keeps every element it made, and a fetch that answers from
 # globalThis.reply and records each call.
+class MainIsHeldOnlyByItsWork(EdgeCase):
+    """Only a change git tracks holds the main checkout: an untracked file stays put through a merge, a pull, a push and an undo
+    (unless one would write over it), and an agent's own worktrees inside the repository are not even an untracked file."""
+
+    def test_worktrees_nested_in_main_are_nobodys_uncommitted_work(self):
+        made = wt.create_worktree(self.repo, env=self.env)
+        self.commit(made["path"], "feature.py")
+        git(self.repo, "worktree", "add", "-q", "-b", "agent-a", os.path.join(self.repo, ".claude", "worktrees", "agent-a"))
+        os.makedirs(os.path.join(self.repo, "notes"))
+        git(self.repo, "worktree", "add", "-q", "-b", "agent-b", os.path.join(self.repo, "notes", "agent-b"))
+        with open(os.path.join(self.repo, "notes", "todo.txt"), "w", encoding="utf-8") as f:
+            f.write("mine\n")                                 # a folder with a worktree and a file of its own is still work
+        st = wt.status_worktree(made["path"], env=self.env)
+        self.assertEqual((st["main_dirty"], st["main_untracked_count"]), (False, 1))
+        rs = wt.repo_status(self.repo, env=self.env)
+        self.assertEqual((rs["dirty"], rs["untracked_count"]), (False, 1))
+        self.assertEqual(wt.merge_worktree(made["path"], env=self.env)["strategy"], "fast-forward")
+        self.assertTrue(os.path.isfile(os.path.join(self.repo, "notes", "todo.txt")))
+
+    def test_an_untracked_file_is_refused_only_where_the_merge_or_undo_would_write(self):
+        made = wt.create_worktree(self.repo, env=self.env)
+        self.commit(made["path"], "feature.py", "theirs\n")
+        with open(os.path.join(self.repo, "feature.py"), "w", encoding="utf-8") as f:
+            f.write("mine\n")
+        pre = git(self.repo, "rev-parse", "HEAD")
+        e = self.raises("untracked_in_the_way", wt.merge_worktree, made["path"], env=self.env)
+        self.assertEqual(e.extra["files"], ["feature.py"])
+        self.assertEqual(git(self.repo, "rev-parse", "HEAD"), pre)
+        os.rename(os.path.join(self.repo, "feature.py"), os.path.join(self.repo, "scratch.txt"))
+        git(made["path"], "rm", "-q", "app.py")
+        git(made["path"], "commit", "-q", "--no-verify", "-m", "drop app")
+        wt.merge_worktree(made["path"], env=self.env)
+        with open(os.path.join(self.repo, "app.py"), "w", encoding="utf-8") as f:
+            f.write("new\n")                                  # made after the merge deleted it: undo would bring the old back
+        self.assertTrue(wt.repo_status(self.repo, env=self.env)["can_undo_merge"])
+        e = self.raises("untracked_in_the_way", wt.undo_merge, self.repo, env=self.env)
+        self.assertEqual(e.extra["files"], ["app.py"])
+        os.unlink(os.path.join(self.repo, "app.py"))
+        self.assertEqual(wt.undo_merge(self.repo, env=self.env)["restored_sha"], pre)
+        with open(os.path.join(self.repo, "scratch.txt"), encoding="utf-8") as f:
+            self.assertEqual(f.read(), "mine\n")
+
+
+class MainFollowsItsUpstream(EdgeCase):
+    """A branch merged upstream (a pull request) while main here is behind: the box fetches, says it landed there, and pulls main
+    by fast-forward in place of a merge that would fork main from origin."""
+
+    def setUp(self):
+        super().setUp()
+        self.bare = os.path.join(self.tmp, "origin.git")
+        git(self.tmp, "init", "-q", "--bare", "-b", "main", self.bare)
+        git(self.repo, "remote", "add", "origin", self.bare)
+        git(self.repo, "push", "-q", "-u", "origin", "main")
+        self.other = os.path.join(self.tmp, "other")             # another machine, or GitHub merging a pull request
+        git(self.tmp, "clone", "-q", self.bare, self.other)
+
+    def land_upstream(self, branch):
+        """Squash-merge branch (pushed to origin) into origin's main, as a pull request does, and delete it there."""
+        git(self.other, "fetch", "-q", "origin")
+        git(self.other, "merge", "-q", "--squash", "origin/" + branch)
+        git(self.other, "-c", "user.name=T", "-c", "user.email=t@example.com", "commit", "-q", "--no-verify", "-m", "PR")
+        git(self.other, "push", "-q", "origin", "main", ":" + branch)
+
+    def test_a_branch_merged_by_pull_request_is_said_and_pulling_main_lands_it(self):
+        made = wt.create_worktree(self.repo, env=self.env)
+        self.commit(made["path"], "feature.py")
+        git(made["path"], "push", "-q", "origin", "HEAD:refs/heads/" + made["branch"])
+        self.land_upstream(made["branch"])
+        self.assertFalse(wt.status_worktree(made["path"], env=self.env)["landed_upstream"], "not known before a fetch")
+        self.assertEqual(run_wt(["fetch", self.repo], self.env, check=True).stdout.count('"changed": true'), 1)
+        st = wt.status_worktree(made["path"], env=self.env)
+        self.assertEqual((st["ahead"], st["landed_upstream"], st["base_upstream"], st["main_behind_origin"]),
+                         (1, True, "origin/main", 1))
+        self.raises("landed_upstream", wt.merge_worktree, made["path"], env=self.env)
+        res = wt.pull_repo(self.repo, env=self.env)
+        self.assertEqual((res["commits"], res["up_to_date"]), (1, False))
+        st = wt.status_worktree(made["path"], env=self.env)
+        self.assertEqual((st["ahead"], st["landed"], st["landed_upstream"]), (0, True, False))
+        self.assertTrue(wt.pull_repo(self.repo, env=self.env)["up_to_date"])
+
+    def test_pull_refuses_a_main_with_commits_of_its_own_and_a_main_without_upstream(self):
+        self.commit(self.other, "theirs.py")
+        git(self.other, "push", "-q", "origin", "main")
+        self.commit(self.repo, "mine.py")
+        pre = git(self.repo, "rev-parse", "HEAD")
+        e = self.raises("diverged", wt.pull_repo, self.repo, env=self.env)
+        self.assertEqual((e.extra["ahead"], e.extra["behind"]), (1, 1))
+        self.assertEqual(git(self.repo, "rev-parse", "HEAD"), pre)
+        git(self.repo, "branch", "-q", "--unset-upstream")
+        self.raises("no_upstream", wt.pull_repo, self.repo, env=self.env)
+        git(self.repo, "remote", "remove", "origin")
+        self.assertFalse(wt.fetch_repo(self.repo, env=self.env)["fetched"])
+
+
 NODE_SETUP = r"""
 const made = [];
 const el = (tag) => {
@@ -283,6 +377,59 @@ console.log(JSON.stringify(out));
         self.assertEqual(got, {"refused": [True, True], "pushed_elsewhere": [False, False], "no_upstream": [True, True],
                                "moved_on": [False, False]})
 
+    def test_a_branch_merged_upstream_offers_pulling_main_in_place_of_a_merge(self):
+        got = run_node(self, NODE_SETUP + r"""
+const st = { ok: true, path: '/w/a', repo_root: '/r', branch: 'sb/wt-a', base: 'main', ahead: 1, behind: 0, dirty: false,
+  can_merge: true, main_dirty: false, landed_upstream: true, base_upstream: 'origin/main', main_branch: 'main',
+  main_upstream: 'origin/main', main_ahead_origin: 0, main_behind_origin: 2, commits: [], files: [] };
+const answers = { '/api/tabs/': st, '/api/worktrees/repo-status': { ok: true }, '/api/worktrees/main/action': { ok: true, commits: 2 } };
+globalThis.fetch = async (url, opts = {}) => {
+  calls.push(`${opts.method || 'GET'} ${url}${opts.body ? ' ' + opts.body : ''}`);
+  const body = Object.entries(answers).find(([k]) => url.startsWith(k))[1];
+  return { ok: true, status: 200, json: async () => body };
+};
+state.terminals = [{ address: 't1', labels: {} }];
+const mk = document.createElement;
+document.createElement = (tag) => { const n = mk(tag); n.querySelector = () => mk('span'); return n; };   // the popover fills its parts
+const out = {};
+for (const [name, extra] of Object.entries({ landed: {}, diverged: { main_ahead_origin: 1 } })) {
+  Object.assign(st, extra);
+  made.length = 0;
+  await w.openWorktreePopover('t1', { status: st });
+  const label = (n) => (n.innerHTML || '') + n.textContent;
+  out[name] = { buttons: made.filter((n) => n.tag === 'button').map(label).filter((x) => /Pull|merge|Merge/.test(x)),
+    note: (made.find((n) => n.attrs.role === 'note') || {}).textContent || '' };
+  if (name === 'landed') {
+    calls.length = 0;
+    await click(made.find((n) => n.tag === 'button' && label(n).includes('Pull main from origin/main')));
+    out.posted = calls.filter((c) => c.startsWith('POST'));
+  }
+}
+console.log(JSON.stringify(out));
+""")
+        self.assertEqual(len(got["landed"]["buttons"]), 1, got)
+        self.assertIn("Pull main from origin/main", got["landed"]["buttons"][0])
+        self.assertIn("2 commits", got["landed"]["buttons"][0])
+        self.assertEqual(got["posted"], ['POST /api/worktrees/main/action {"repo":"/r","action":"pull"}'])
+        self.assertEqual(got["diverged"]["buttons"], [], "no merge, which would fork main from origin, and no pull")
+        self.assertIn("rebase", got["diverged"]["note"])
+
+    def test_the_repository_status_fetches_in_the_background_at_most_once_a_minute(self):
+        got = run_node(self, r"""
+const { createWorktreeHub } = await import('./worktree-ops.mjs');
+const ran = [];
+let fetched = 0;
+const hub = createWorktreeHub({ hc: { listSnapshot: () => [] }, eventClients: new Set(), buildSnapshot: () => ({}), broadcast() {},
+  typePrompt: async () => {},
+  runWt: async (args) => { ran.push(args[0]); if (args[0] === 'fetch') fetched += 1; return args[0] === 'fetch' ? { changed: true } : { repo_root: '/r' }; } });
+await hub.fetchSoon('/r/');
+await hub.fetchSoon('/r');
+await hub.fetchSoon('/other');
+console.log(JSON.stringify({ ran, fetched }));
+""", cwd=HERDR)
+        self.assertEqual(got["fetched"], 2, "once for /r (with or without its slash), once for /other")
+        self.assertEqual(got["ran"], ["fetch", "repo-status", "fetch", "repo-status"], "a fetch that changed refs reads the status again")
+
     def test_codes_are_worded_in_both_languages_with_their_parameters(self):
         got = run_node(self, NODE_SETUP + r"""
 const out = {};
@@ -294,6 +441,8 @@ for (const loc of ['en-US', 'pt-BR']) {
     block: w.mergeBlockText({ base: 'dev', merge_block: { code: 'base_checked_out_elsewhere', base: 'dev', worktree: '/w/dev' } }),
     detached: w.mergeBlockText({ merge_block: { code: 'detached_head', head: '0123456789' } }),
     handoff: w.formatHandoffToast({ handoff: { mode: 'manual_push', push: true, code: 'no_verifier' } }, 'fallback'),
+    untracked: w.wtErrorText({ error: 'untracked_in_the_way', files: ['notes.md', 'build'] }),
+    diverged: w.wtErrorText({ error: 'diverged', base: 'main', upstream: 'origin/main' }),
   };
 }
 console.log(JSON.stringify(out));
@@ -306,6 +455,8 @@ console.log(JSON.stringify(out));
             self.assertIn("0123456", words["detached"], loc)
             self.assertNotIn("89", words["detached"], loc)
             self.assertNotEqual(words["handoff"], "fallback", loc)
+            self.assertIn("notes.md, build", words["untracked"], loc)
+            self.assertIn("origin/main", words["diverged"], loc)
         self.assertNotEqual(got["en-US"]["handoff"], got["pt-BR"]["handoff"])
 
     def test_the_card_says_a_missing_base_and_a_blocked_merge_is_no_conflict(self):
