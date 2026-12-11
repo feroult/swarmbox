@@ -63,7 +63,8 @@ import {
   openPendingWorktreesPopover,
   requestCloseTab,
 } from './app/worktrees.js';
-import { initTabs, renderTabs as renderTabCards } from './app/tabs.js';
+import { initTabs, renderTabs as renderTabCards, goToNextAttention, revealTab } from './app/tabs.js';
+import { layoutPending } from './app/sidebar-layout.js';
 import { initAskBar, renderAskBar, toggleHistory as toggleAskHistory } from './app/ask-bar.js';
 import { tabState, tabTitleParts, tabAgentKind } from './app/icons.js';
 import { createDocTitle } from './app/doc-title.js';
@@ -185,13 +186,18 @@ function runAltShortcut(sc) {
   if (sc.action === 'panel') { togglePanel(sc.name); return; }
   if (sc.action === 'palette') { toggleCommandPalette(); return; }
   if (sc.action === 'tab') {
-    if (state.terminals[sc.idx]) {
+    // the Nth tab as the sidebar shows them (its order is the user's: sidebar-order.js)
+    const order = state.visualOrder.length ? state.visualOrder : state.terminals.map((x) => x.address);
+    const addr = order[sc.idx];
+    if (addr && state.terminals.some((x) => x.address === addr)) {
       exitSysopFocus();
-      if (state.activeId !== state.terminals[sc.idx].address) connectPty(state.terminals[sc.idx].address);
+      revealTab(addr); // its group opens if it was collapsed, its card opens if the user folded it
+      if (state.activeId !== addr) connectPty(addr);
       else focusTerminalIfDesktop();
     }
     return;
   }
+  if (sc.action === 'attention') { goToNextAttention(); return; }
   if (sc.action === 'new-shell') { spawnTab('shell'); return; }
   if (sc.action === 'new-agent') { openNewAgentPopover(false, '', { showProjectPicker: true }); return; }
   if (sc.action === 'rename') { if (state.activeId) startInlineRename(state.activeId); return; }
@@ -368,6 +374,14 @@ function connectEvents() {
     if (msg.sentinel && typeof msg.sentinel === 'object') state.sentinel = msg.sentinel;
     if (msg.stuck && typeof msg.stuck === 'object') state.stuck = msg.stuck;
     if (msg.prompts && typeof msg.prompts === 'object') { state.prompts = msg.prompts; renderAskBar(); }
+    // the agent list's order (a move on another page comes as a `layout` message) and the quiet agents' last answers
+    // (not while a change of this page is on its way: its answer is newer than this)
+    if (msg.layout && typeof msg.layout === 'object' && !layoutPending()) {
+      const changed = JSON.stringify(msg.layout) !== JSON.stringify(state.layout);
+      state.layout = msg.layout;
+      if (changed && msg.type === 'layout') renderTabs();
+    }
+    if (msg.replies && typeof msg.replies === 'object') state.replies = msg.replies;
     if (typeof msg.stuck_minutes === 'number') state.stuckMinutes = msg.stuck_minutes;
     if (msg.stack_loading && typeof msg.stack_loading === 'object') {
       const k = JSON.stringify(msg.stack_loading);

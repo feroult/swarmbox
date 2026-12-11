@@ -3,7 +3,6 @@
 Run: python3 -W error tests/fast/test_open_url.py
 """
 import base64
-import glob
 import http.server
 import json
 import os
@@ -16,7 +15,7 @@ import unittest
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "support"))
-from helpers import ROOT, isolated_child_env  # noqa: E402
+from helpers import ROOT, isolated_child_env, stage_herdr_web  # noqa: E402
 
 OPEN_SCRIPT = os.path.join(ROOT, "container", "scripts", "swarmbox-open.py")
 WEB_DIR = os.path.join(ROOT, "container", "web", "herdr")
@@ -167,8 +166,7 @@ class ServerAndCockpitOpenUrlTest(unittest.TestCase):
     def setUpClass(cls):
         cls.tmp = tempfile.mkdtemp(prefix="open-url-js-")
         cls.addClassCleanup(shutil.rmtree, cls.tmp, True)
-        for f in glob.glob(os.path.join(WEB_DIR, "*.mjs")):
-            shutil.copy(f, cls.tmp)
+        stage_herdr_web(cls.tmp)
         os.symlink(MODULES[0], os.path.join(cls.tmp, "node_modules"))
 
     def test_server_url_and_loopback_validators(self):

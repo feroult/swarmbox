@@ -170,6 +170,7 @@ function agentFrom(dir, level, conf, values, env) {
     reserved_prefixes: 'RESERVED_PREFIXES' in values ? words(values.RESERVED_PREFIXES) : ['/', '!'],
     answer: { allow: words(values.ANSWER_ALLOW), deny: words(values.ANSWER_DENY) },
     history: { kind: values.HISTORY || '', file: values.HISTORY_FILE || '', file_env: values.HISTORY_FILE_ENV || '', fields: words(values.HISTORY_FIELDS) },
+    reply: { format: values.REPLY || '', dir: values.REPLY_DIR || '', dir_env: values.REPLY_DIR_ENV || '' },
     namer: values.NAMER || '',
     brain: values.BRAIN || '',
     brain_opts: { format: values.BRAIN_FORMAT || 'text', resume: values.BRAIN_RESUME || '', stop: values.BRAIN_STOP || 'TERM',

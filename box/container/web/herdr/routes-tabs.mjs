@@ -383,6 +383,23 @@ export async function handleTabAndPinRoutes(req, res, url, pathname, { hc, hub, 
     return true;
   }
 
+  // The order of the agent list (layout-store.mjs, docs/sidebar-order.md): the page's moves, folds and its preference
+  if (pathname === '/api/layout') {
+    if (req.method === 'GET') {
+      sendJson(res, 200, { layout: hub.patchLayout ? hub.patchLayout({}) : null });
+      return true;
+    }
+    if (req.method === 'PATCH') {
+      const body = await readBody(req);
+      if (!body || typeof body !== 'object' || Array.isArray(body)) {
+        sendJson(res, 400, { error: 'bad_layout' });
+        return true;
+      }
+      sendJson(res, 200, { layout: hub.patchLayout ? hub.patchLayout(body) : null });
+      return true;
+    }
+  }
+
   if (pathname === '/api/tabs' && req.method === 'POST') {
     const body = await readBody(req);
     const out = await createTabSession(body, { hc, hub, worktreeHub, runWt });

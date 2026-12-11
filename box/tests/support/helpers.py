@@ -531,10 +531,18 @@ def child_argvs(pid):
     return out
 
 
-def stage_herdr_web(dest):
-    """Copy every container/web/herdr/*.mjs module into `dest` (creating it if needed)."""
+# The page modules the server imports as they are (pure, no imports of their own)
+SHARED_PAGE_MODULES = ("public/app/sidebar-order.js",)
+
+
+def stage_herdr_web(dest, shared=True):
+    """Copy every container/web/herdr/*.mjs module, and the page modules the server shares, into `dest` (creating it if needed).
+    shared=False leaves the page modules out, for a test that brings the whole public/ folder itself."""
     src_dir = os.path.join(ROOT, "container", "web", "herdr")
     os.makedirs(dest, exist_ok=True)
     for name in sorted(os.listdir(src_dir)):
         if name.endswith(".mjs"):
             shutil.copyfile(os.path.join(src_dir, name), os.path.join(dest, name))
+    for rel in SHARED_PAGE_MODULES if shared else ():
+        os.makedirs(os.path.dirname(os.path.join(dest, rel)), exist_ok=True)
+        shutil.copyfile(os.path.join(src_dir, rel), os.path.join(dest, rel))

@@ -19,7 +19,8 @@ live terminals of one herdr-core daemon. A tab opened in one is a tab in the oth
 **What the page has.** A sidebar with the tabs (a status dot from the OSC 7501 state each agent reports: idle, working, blocked, error),
 buttons to open a shell or an agent, the terminal itself (xterm.js, 24-bit colour, the fonts served by the box: JetBrains Mono and a Nerd
 Font symbol set, no CDN), the panel of the sysop when that addon is installed ([sysop.md](sysop.md)) and a settings page that shows the
-configuration of the box. On a phone the sidebar and the sysop panel become drawers. A new browser gets a short welcome tour of these
+configuration of the box. The agents are grouped by repository, in the user's order: they move by drag or Alt+↑/↓, fold to one line,
+and what waits on the user is listed at the top ([sidebar-order.md](sidebar-order.md)). On a phone the sidebar and the sysop panel become drawers. A new browser gets a short welcome tour of these
 controls (Esc or a tap outside skips it; Settings › Appearance or the command palette plays it again).
 
 **Closing a tab.** An idle tab closes at its ✕ at once. A tab whose agent is mid-turn (working, or waiting on a dialog) takes a second
@@ -32,7 +33,7 @@ sidebar is hidden, and in the foot of the sessions sheet on a phone. Usage ([usa
 open in a side panel (a full-screen sheet on a phone); a Ctrl/Cmd, Shift or middle click opens them in a browser tab instead. A
 button is lit while what it opens is open, and Previews shows how many shared previews answer.
 
-**Keys** (left Alt; on a Mac, Option, shown as ⌥): `Alt+1..9` a tab, `Alt+A` a new agent, `Alt+N` a new shell, `Alt+R` rename the tab,
+**Keys** (left Alt; on a Mac, Option, shown as ⌥): `Alt+1..9` a tab (in the order on screen), `Alt+J` the next agent that waits on you, `Alt+A` a new agent, `Alt+N` a new shell, `Alt+R` rename the tab,
 `Alt+K` the command palette; `Alt+B` the sidebar, `Alt+U` the usage, `Alt+P` the previews, `Alt+,` the settings; `Alt+S` the sysop panel,
 `Alt+Shift+S` the sysop in center focus, `Alt+G` type a goal; `Alt+T` the next theme, `Alt+=` / `Alt+-` / `Alt+0` the font size. The same
 keys work with any keyboard layout (the page matches the physical key). They come from one table (`public/app/shortcuts.js`): the cheat
