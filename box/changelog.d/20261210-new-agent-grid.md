@@ -1,1 +1,0 @@
-- Changed: the New agent dialog lays its agents out in even rows (six agents are now 3 + 3, not 4 + 2), moves between rows with the up and down arrows, and shows "default" or an install state under the agent's name instead of over its icon.
