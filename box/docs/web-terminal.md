@@ -92,7 +92,10 @@ caught is one `uncaught ...` line with its first frame before Node's stack; and 
 the web server (or the bus, from `bus.log`) restarted three times or more in the last hour. The server always runs with a UTF-8 locale.
 
 **Terminal sizes.** An agent's terminal has one size for every window and device that shows it: the last one to type, take focus
-or open it full screen on the phone sets it, and the others show that size. When a window shows the wrong number of columns,
+or open it full screen on the phone sets it, and the others show that size; a mouse move, a focus change or anything else a window
+that does not own the size sends never changes it. When the owner's window closes (or the phone leaves full screen), the size goes
+to the window that shows the terminal and was used last, 2.5 seconds later on a close (time for a dropped connection to come back).
+When a window shows the wrong number of columns,
 `<workspace>/.local/state/swarmbox/pty-size.log` says why: one line per event, with the local time, for each attach (the window's
 size, its screen and font, whether it came through the tunnel, the browser), each change of the size and of the client that owns it
 (and the reason: a key, a focus, a window resize, the phone's hold, herdr), each refused resize and each detach. It keeps 2 MiB and

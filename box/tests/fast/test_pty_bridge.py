@@ -126,6 +126,87 @@ if (mode === 'ghost') {
   E.a.go();
   await E.done;
   assert.equal(bridge.termModeCount(), 0);
+} else if (mode.startsWith('herdr-')) {
+  // herdr-core's sizing of a PTY, as measured with hc 0.1.21: an attach, a resize frame, focus(true) and ANY write on a stream that
+  // is not focus(false) (a mouse or focus report, a query's reply) apply that stream's size; closing a stream applies a remaining one's
+  const pty = { cols: 200, rows: 120, winches: [] };
+  const streams = [];
+  const apply = (s) => {
+    if (s.cols === pty.cols && s.rows === pty.rows) return;
+    pty.cols = s.cols; pty.rows = s.rows; pty.winches.push(`${s.cols}x${s.rows}`);
+  };
+  const pend = [];
+  const model = {
+    terminals: new Map([['t8', { address: 't8', state: 'live', cols: 200, rows: 120 }], ['t9', { address: 't9', state: 'live', cols: 200, rows: 120 }]]),
+    attach(termId, cols, rows, handlers) {
+      return new Promise((resolve) => {
+        const s = { termId, cols, rows, focused: true, handlers,
+          write() { if (s.focused) apply(s); }, resize(c, r) { s.cols = c; s.rows = r; apply(s); }, focus(f) { s.focused = f; if (f) apply(s); },
+          close() { streams.splice(streams.indexOf(s), 1); const rest = streams.filter((x) => x.termId === 't9').at(-1); if (rest && termId === 't9') apply(rest); },
+          pause() {}, resume() {} };
+        pend.push(() => { streams.push(s); if (termId === 't9') apply(s); resolve(s); });
+      });
+    },
+  };
+  const b = createPtyBridge({ hc: model, eventClients: new Set(), writeActiveTab() {} });
+  const open = async (q, term = 't9', land = true) => {
+    const ws = new FakeWs();
+    const done = b.handlePtyConnection(ws, new URL(`http://x/ws/pty/${term}?${q}`));
+    const go = pend.at(-1);
+    if (land) { go(); await done; await tick(); }
+    return { ws, done, go };
+  };
+  const aligned = () => streams.filter((s) => s.termId === 't9').every((s) => s.cols === pty.cols && s.rows === pty.rows);
+  if (mode === 'herdr-stale') {
+    // The live box's case: a second window (W) sees the new tab as a background pane before the active device (M) claims it, so W's
+    // stream joins at the PTY's first size (200x120); M then claims 127x28. W's page reports the mouse, focus and a query's reply:
+    // the PTY keeps M's size (it flipped to 200x120 and back at each report, and the program redrew each time)
+    await open('cols=90&rows=30&clientId=m', 't8');
+    const W = await open('cols=236&rows=32&clientId=w&focused=0');
+    assert.deepEqual(pty.winches, []);
+    await open('cols=127&rows=28&clientId=m&focused=0');
+    assert.deepEqual(pty.winches, ['127x28']);
+    W.ws.emit('message', Buffer.from('\x1b[<35;5;5M'), true);
+    msg(W.ws, { type: 'input', data: '\x1b[I' });
+    msg(W.ws, { type: 'input', data: '\x1b[?62;22c' });
+    msg(W.ws, { type: 'focus', focused: true, cols: 236, rows: 32 });
+    assert.deepEqual(pty.winches, ['127x28'], 'a window that does not own the PTY resized it');
+    assert.ok(aligned());
+    // W types: now it owns the PTY, at its own size
+    msg(W.ws, { type: 'input', data: 'x' });
+    assert.deepEqual(pty.winches, ['127x28', '236x32']);
+  } else if (mode === 'herdr-handoff') {
+    // the owner goes: the PTY takes the size of the window that shows the tab and was active last, which is told it owns it; a
+    // background pane never takes it
+    const D = await open('cols=120&rows=40&clientId=d');
+    const P = await open('cols=60&rows=20&clientId=p');
+    await open('cols=200&rows=50&clientId=b&focused=0');
+    assert.deepEqual(pty.winches, ['120x40', '60x20']);
+    assert.ok(aligned());
+    P.ws.close();
+    await tick();
+    assert.deepEqual(pty.winches, ['120x40', '60x20', '120x40']);
+    assert.ok(aligned());
+    const last = D.ws.json().filter((m) => m.type === 'resized').at(-1);
+    assert.ok(last && last.owner === true && last.cols === 120, JSON.stringify(D.ws.json()));
+    // the owner goes and only a background pane is left: nothing moves
+    D.ws.close();
+    await tick();
+    assert.deepEqual(pty.winches, ['120x40', '60x20', '120x40']);
+  } else if (mode === 'herdr-inflight') {
+    // a window's attach is in flight while another one claims the PTY: when it lands (and gives the PTY the size it asked), the
+    // PTY goes back to the owner's size, and stays there
+    await open('cols=90&rows=30&clientId=m', 't8');
+    const W = await open('cols=236&rows=32&clientId=w&focused=0', 't9', false);
+    await open('cols=127&rows=28&clientId=m&focused=0');
+    W.go();
+    await W.done;
+    await tick();
+    assert.deepEqual([pty.cols, pty.rows], [127, 28]);
+    assert.ok(aligned());
+    W.ws.emit('message', Buffer.from('\x1b[<35;5;5M'), true);
+    assert.deepEqual([pty.cols, pty.rows], [127, 28]);
+  }
 }
 console.log('ok');
 """
@@ -153,6 +234,15 @@ class PtyBridgeTest(unittest.TestCase):
 
     def test_a_terminals_modes_go_with_it(self):
         self.run_case("modes")
+
+    def test_a_window_that_does_not_own_the_pty_never_resizes_it(self):
+        self.run_case("herdr-stale")
+
+    def test_the_owner_going_hands_the_size_to_the_last_active_window(self):
+        self.run_case("herdr-handoff")
+
+    def test_an_attach_that_lands_late_gives_the_pty_back_its_size(self):
+        self.run_case("herdr-inflight")
 
 
 if __name__ == "__main__":
