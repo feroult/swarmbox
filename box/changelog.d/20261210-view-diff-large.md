@@ -1,0 +1,1 @@
+- Fixed: "View diff" in a worktree's git popover now opens a large diff (cut at 256 KiB) instead of an error: the Studio's server read only the end of the worktree command's JSON report, so a long one did not parse and the drawer got nothing.

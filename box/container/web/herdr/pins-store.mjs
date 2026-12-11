@@ -14,7 +14,7 @@ import {
   listAgents,
   resolveAgent,
 } from './agents.mjs';
-import { readJsonSafe, runCommand } from './sysop-store.mjs';
+import { readJsonSafe, runCommandEnv } from './sysop-store.mjs';
 import { readStateJson, withFlock, writeJsonAtomic } from './state-file.mjs';
 import { installStates } from './addons-status.mjs';
 
@@ -418,13 +418,24 @@ function resolveWorktreeCommand() {
   return ['swarmbox-worktree', []];
 }
 
+// The most of stdout a worktree command's JSON report may take: `diff` keeps up to 256 KiB of diff, and JSON escaping
+// (\n, \", \uXXXX) can make that several times longer; a report cut at its start no longer parses.
+export const WORKTREE_OUTPUT_MAX = 8 * 1024 * 1024;
+
 // opts.onStderr(text): what the command prints on stderr, as it comes (push --stream copies git's and the hook's output there)
 export async function runWorktreeCmd(args, timeoutMs = 20000, opts = {}) {
   const [bin, prefix] = resolveWorktreeCommand();
-  const r = await runCommand(bin, [...prefix, ...args], null, timeoutMs, opts.onStderr || null);
+  const r = await runCommandEnv(bin, [...prefix, ...args], process.env, timeoutMs, null, opts.onStderr || null, null, WORKTREE_OUTPUT_MAX);
   let data = null;
   if (r.stdout) {
     try { data = JSON.parse(r.stdout); } catch (_) {}
+  }
+  if (r.ok && data === null && r.stdout.trim()) {
+    // a success whose report does not parse is not a success: the caller would answer `null`
+    const err = new Error(`worktree ${args[0] || ''} printed a report that is not JSON`);
+    err.code = 'worktree_bad_output';
+    err.data = {};
+    throw err;
   }
   if (!r.ok) {
     const err = new Error((data && data.msg) || r.stderr || r.stdout || `worktree ${args[0] || ''} failed`);
