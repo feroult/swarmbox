@@ -299,8 +299,10 @@ def step_mcp_generated(ctx):
     assert "chrome-devtools" in servers, "mcp-servers.json lacks chrome-devtools: " + r.stdout
     assert "npx" not in r.stdout, "mcp-servers.json runs npx: " + r.stdout
     cdp = servers["chrome-devtools"]
-    # "lazy": true: the proxy runs the installed program at its first tool call
-    assert (cdp["command"], cdp["args"][0]) == ("swarmbox-mcp-lazy", "chrome-devtools-mcp"), "unexpected command: " + r.stdout
+    # "lazy": true: the proxy runs the installed program at its first tool call; the browser is shared by default (docs/browser.md),
+    # so that program runs through `swarmbox-browser mcp`, attached to the box's one Chromium
+    assert (cdp["command"], cdp["args"][:4]) == ("swarmbox-mcp-lazy", ["swarmbox-browser", "mcp", "--", "chrome-devtools-mcp"]), \
+        "unexpected command: " + r.stdout
 
 
 def step_attach_session(ctx):
