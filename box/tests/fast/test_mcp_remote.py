@@ -109,7 +109,9 @@ class OAuthFlow(Base):
     def test_a_refused_authorization_says_so(self):
         fake = self.fake()
         start, _ = self.connect(fake)
-        r = self.mcp("login-finish", "--state", start["state"], "--error", "access_denied", "--json")
+        # --state=VALUE, as the Studio's callback passes it: a random state may start with "-" (one in 64), which argparse would read as
+        # an option when given as a separate argument (this test failed at random in CI)
+        r = self.mcp("login-finish", "--state=" + start["state"], "--error", "access_denied", "--json")
         self.assertEqual((r.returncode, json.loads(r.stdout)["error"]), (1, "denied"))
 
     def test_discovery_finds_the_metadata_at_the_well_known_uri_without_a_challenge(self):
