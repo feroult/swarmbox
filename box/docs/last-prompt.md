@@ -1,0 +1,61 @@
+# The last-prompt bar
+
+The Web Studio shows, above an agent's terminal, the last prompt the user sent it: one line with the time, the text (a click shows it
+all), and four buttons: go back to it in the terminal, copy it, put it back into the agent's input (a paste, no Enter), and the
+earlier prompts (Alt+H; ↑ ↓ and Enter go back to one). The bar is there for every agent tab, with or without a prompt, so the
+terminal keeps its size; a shell tab has none.
+
+## Where the prompts come from
+
+The same for every agent, with nothing asked of it:
+
+- **Typed or pasted in the Studio's terminal** (`public/app/prompt-capture.js`, fed by `sendPtyInput`): the page sees every key it
+  sends. Printable text and pastes are the prompt; Backspace, Ctrl+U, Ctrl+C, `\` then Enter, Alt+Enter and Ctrl+J edit it. A key
+  that makes it unsure (Esc, an arrow, Home, Tab, a recalled prompt) makes the page read the agent's input box on the screen at Enter
+  instead: the cursor is in it, so its line, and the lines of the same box above, are the prompt once the frame and the prompt mark
+  are taken off. Nothing typed since the last Enter (a menu answered with the arrows) is no prompt; neither is a `/` command, a `!`
+  shell line (the agent's RESERVED_PREFIXES) or a one-character answer.
+- **A Studio button** that types a prompt (`typePrompt`, POST `/api/tabs/<t>/send`) and **the phone app** (`/m/v1 … send`,
+  `mode: input`, not an answer to a dialog): the server has the exact text.
+
+The page sends what it captured as `{type: 'prompt', text}` on the tab's PTY socket. The server (`prompt-store.mjs`, through
+`session-hub.mjs recordPrompt`) keeps it for an agent tab only: the newest 20 of each tab, a tab being its address and its
+`created_ms` (herdr-core may give an old address to a new terminal), saved to `$XDG_STATE_HOME/swarmbox/prompts.json`. Every
+snapshot carries the newest of each live tab (`prompts`), a `prompts` message goes to every page at once, and
+GET `/api/tabs/<t>/prompts` lists them.
+
+## The way back
+
+When the page captures a prompt it puts a marker (xterm.js `registerMarker`) on the cursor's line: the marker moves with the
+history. An agent prints the prompt back near it (Claude Code one line above, once its input box is gone), and may print the whole
+conversation again (Claude Code after a resize, which disposes of the markers), so going back looks for the prompt's first words next
+to the marker, then in the whole history, newest first; a line that starts with a prompt mark (`❯ `, `> `) wins over one that only
+has the words. A prompt this page did not see typed (the phone, another page) is found by its words alone.
+
+There is no way back when the prompt left the terminal's history (Settings › Terminal › Scrollback), and none for an agent that
+draws a full screen (the alternate screen): its history is inside the program, not in the terminal. The button then says so.
+
+## What the PoC measured (2026-12-11)
+
+Each agent in a private herdr-core, driven by a headless xterm through the Studio's own attach code, logged in with the box's
+credentials:
+
+| Agent | Screen | Input line at Enter | The prompt printed back |
+|---|---|---|---|
+| Claude Code 2.1 | normal (inline) | `❯ text` | one line above, `❯ text`; a paste shows in full |
+| Antigravity 1.5 | normal (inline) | `> text` | on the same line, `> text` |
+| Codex 0.177 | alternate | `› text` | inside its own screen |
+| OpenCode 2.5 | alternate | `┃  text` | inside its own screen |
+| Grok Build 1.0 | alternate | `│ ❯ text │` | inside its own screen |
+| Copilot 1.0 | alternate | `┃ text` | inside its own screen |
+
+The screen at Enter can lag the keys by a few milliseconds (the last characters of a fast paste not drawn yet), which is why the
+typed text comes first and the screen only when the keys are unsure.
+
+## Known limits
+
+- A prompt sent with nothing typed (an agent's suggested prompt accepted with Tab, a recalled one sent as it is) is not caught: with no
+  keys typed, an Enter cannot be told from the answer to a menu.
+- After an arrow, Esc or Tab, the text comes from the screen at Enter. Keys sent faster than the agent redraws (a script, not a person)
+  can leave the last edit out.
+- The phone app records its prompts but does not show the bar yet (that is a contract change, `contracts/`).

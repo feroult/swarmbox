@@ -28,6 +28,8 @@ export const SHORTCUTS = [
     match: [{ code: ['KeyU'], key: ['u'], result: { action: 'panel', name: 'usage' } }] },
   { id: 'previews', group: 'panels', label: 'settings.kbd_previews', hint: 'page.shortcuts_previews', keys: [['Alt', 'P']],
     match: [{ code: ['KeyP'], key: ['p'], result: { action: 'panel', name: 'previews' } }] },
+  { id: 'prompts', group: 'view', label: 'terminal.kbd_prompts', keys: [['Alt', 'H']],
+    match: [{ code: ['KeyH'], key: ['h'], result: { action: 'prompts' } }] },
   { id: 'settings', group: 'panels', label: 'settings.kbd_settings', hint: 'page.shortcuts_settings', keys: [['Alt', ',']],
     match: [{ code: ['Comma'], key: [','], result: { action: 'settings' } }] },
   { id: 'sysop_focus', group: 'sysop', label: 'settings.kbd_sysop_focus', keys: [['Alt', 'Shift', 'S']],
