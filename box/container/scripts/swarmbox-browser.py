@@ -11,9 +11,9 @@
                                           journaling each tool call and its answer in activity.jsonl (the Web Studio shows them)
   swarmbox-browser serve                  the supervisor itself, in the foreground (start runs it in the background)
 
-Modes. isolated (the default): every agent session that calls a browser tool starts its own Chromium, as before. shared: one Chromium
-for the whole box, which the agents' MCP servers attach to (--browserUrl) and which a person can watch (its DevTools port, 127.0.0.1
-only). In shared mode the agents see each other's tabs.
+Modes. shared (the default): one Chromium for the whole box, which the agents' MCP servers attach to (--browserUrl) and which a
+person can watch (its DevTools port, 127.0.0.1 only; the Browser page of the Web Studio); the agents see each other's tabs.
+isolated: every agent session that calls a browser tool starts its own Chromium, which nobody can watch.
 
 Lazy. Nothing runs until something needs the browser: an agent's first browser tool call (swarmbox-mcp-lazy starts `swarmbox-browser
 mcp ...` only then), `start`, or a viewer. The supervisor counts the open connections to the DevTools port (each MCP server and each
@@ -42,7 +42,7 @@ import time
 import urllib.error
 import urllib.request
 
-DEFAULTS = {"mode": "isolated", "idleMinutes": 10, "port": 9222, "profile": "fresh"}
+DEFAULTS = {"mode": "shared", "idleMinutes": 10, "port": 9222, "profile": "fresh"}
 PROFILES = ("fresh", "kept")
 MODES = ("isolated", "shared")
 START_TIMEOUT = 20.0

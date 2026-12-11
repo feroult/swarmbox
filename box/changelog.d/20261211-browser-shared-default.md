@@ -1,0 +1,1 @@
+- Changed: the agents' browser is shared by default, so the Browser page of the Web Studio shows the pages the agents open. A box that never chose a mode moves to it at its next MCP sync; `swarmbox-browser mode isolated` (or Settings > Browser) brings back one invisible Chromium per agent session. A session already running keeps the browser it started with.
