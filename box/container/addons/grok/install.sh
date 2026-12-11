@@ -20,7 +20,7 @@ PACKAGE="@xai-official/grok"
 # neither read nor cleaned.
 scratch=$(mktemp -d "${TMPDIR:-/tmp}/grok-install.XXXXXX")
 trap 'rm -rf "$scratch"' EXIT
-export npm_config_devdir=$scratch/gyp XDG_DATA_HOME=$scratch/data XDG_STATE_HOME=$scratch/state XDG_CONFIG_HOME=$scratch/config XDG_CACHE_HOME=$scratch/cache
+export XDG_DATA_HOME=$scratch/data XDG_STATE_HOME=$scratch/state XDG_CONFIG_HOME=$scratch/config XDG_CACHE_HOME=$scratch/cache
 unset NPM_CONFIG_CACHE   # npm reads both spellings; only the lower-case one below may name the cache
 export npm_config_cache=$scratch/npm
 export GROK_HOME=$scratch/grok-home
