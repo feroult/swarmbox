@@ -133,9 +133,10 @@ assert.equal(code(await get(`/m/v1/worktrees/${ids.feature}/diff?file=../../etc/
 assert.equal(code(await cmd(`/m/v1/worktrees/${ids.feature}/sync`, {}, { unsigned: true })), 'bad_signature');
 
 // ---- push: refused while the main checkout is dirty, then started and followed through the detail
-fs.writeFileSync(path.join(repo, 'scratch.txt'), 'x');
+const readme = path.join(repo, 'README.md'), readmeWas = fs.readFileSync(readme, 'utf8');
+fs.appendFileSync(readme, 'x');   // a tracked change: an untracked file never holds main
 assert.equal(code(await cmd(`/m/v1/worktrees/${ids.feature}/push`)), 'dirty_base');
-fs.unlinkSync(path.join(repo, 'scratch.txt'));
+fs.writeFileSync(readme, readmeWas);
 const started = ok(await cmd(`/m/v1/worktrees/${ids.feature}/push`), 'push-job');
 assert.equal(started.job.branch, 'main');
 for (let i = 0; i < 300; i += 1) {

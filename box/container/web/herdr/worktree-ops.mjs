@@ -185,6 +185,33 @@ export function createWorktreeHub({ hc, runWt, eventClients, broadcast, buildSna
     }
   }
 
+  // A fetch of a repository's remote while someone looks at it (the git popovers read repo-status every 4 seconds): in the
+  // background and at most one a minute, so that "behind origin" and "already in origin" are true without a fetch on every read.
+  // A fetch that brought something refreshes the status (and the open popover with it).
+  const FETCH_EVERY_MS = 60000;
+  const lastFetch = new Map();
+  function fetchSoon(repoRoot) {
+    const key = String(repoRoot || '').replace(/\/+$/, '');
+    if (!key) return null;
+    const last = lastFetch.get(key);
+    if (last && Date.now() - last < FETCH_EVERY_MS) return null;
+    lastFetch.set(key, Date.now());
+    return runWt(['fetch', key], 45000)
+      .then((r) => (r && r.changed ? refreshRepoStatus(key) : null))
+      .catch(() => null);
+  }
+
+  // Main brought up to its upstream (fetch, then fast-forward only): what lands a branch already merged there by a pull request
+  async function pullMain(repoRoot) {
+    const key = String(repoRoot || '').replace(/\/+$/, '') || String(repoRoot || '');
+    const r = await runWt(['pull', key], 60000);
+    lastFetch.set(key, Date.now());
+    await refreshRepoStatus(key).catch(() => {});
+    refreshPendingWorktrees();
+    broadcast(buildSnapshot({ type: 'snapshot' }));
+    return r || {};
+  }
+
   // A repository no tab, pin or worktree names any more leaves both maps (a long session opens and closes many), unless a check
   // or a push still runs for it: that job ends in place and goes at the first refresh after it. True when something went.
   function dropUnseenRepos(seen) {
@@ -195,6 +222,9 @@ export function createWorktreeHub({ hc, runWt, eventClients, broadcast, buildSna
     let dropped = false;
     for (const k of [...repoStatuses.keys()]) {
       if (!seen.has(k) && !running(k)) { repoStatuses.delete(k); dropped = true; }
+    }
+    for (const k of [...lastFetch.keys()]) {
+      if (!seen.has(k)) lastFetch.delete(k);
     }
     for (const k of [...verifyJobs.keys()]) {
       if (!seen.has(k) && !running(k)) verifyJobs.delete(k);
@@ -572,6 +602,11 @@ export function createWorktreeHub({ hc, runWt, eventClients, broadcast, buildSna
         refused.push({ worktree_id: wtId, branch, reason: 'nothing_to_merge', message: null });
         continue;
       }
+      if (w.landed_upstream) {
+        // merged upstream (a pull request): merging it here would fork main from its upstream; pulling main lands it
+        refused.push({ worktree_id: wtId, branch, reason: 'blocked', message: `already in ${w.base_upstream || 'origin'}: pull ${w.base || 'main'}` });
+        continue;
+      }
       if (!w.can_merge) {
         const conflicts = Array.isArray(w.conflict_files) ? w.conflict_files.map(String).filter(Boolean) : [];
         const msg = (w.merge_block && typeof w.merge_block.msg === 'string' && w.merge_block.msg.trim())
@@ -689,6 +724,11 @@ export function createWorktreeHub({ hc, runWt, eventClients, broadcast, buildSna
         queuedMerges.delete(tid);
         notify('error', `Commit & merge stopped: ${st.branch} still conflicts with ${base}`);
         return 'conflict';
+      }
+      if (st.landed_upstream) {
+        queuedMerges.delete(tid);
+        notify('error', `Commit & merge stopped: ${st.branch} is already in ${st.base_upstream}; pull ${base} instead`);
+        return 'landed_upstream';
       }
       if (st.main_dirty) {
         queuedMerges.delete(tid);
@@ -958,6 +998,8 @@ export function createWorktreeHub({ hc, runWt, eventClients, broadcast, buildSna
     askMainCommit,
     askMainFixPush,
     undoMainMerge,
+    fetchSoon,
+    pullMain,
     mergeAllWorktrees,
     onAgentTurnEnded,
     pendingWorktreesFor,

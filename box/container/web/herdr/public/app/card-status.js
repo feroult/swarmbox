@@ -36,7 +36,7 @@ export function workAxis(st) {
   if (!st || typeof st !== 'object' || st.error || st.ok === false) return null;
   const base = String(st.base || 'main');
   const ahead = count(st.ahead);
-  const detail = { base, ahead, behind: count(st.behind), mainDirty: Boolean(st.main_dirty) };
+  const detail = { base, ahead, behind: count(st.behind), mainDirty: Boolean(st.main_dirty), landedUpstream: Boolean(st.landed_upstream) };
   if (st.dirty) return { key: 'dirty', n: count(st.uncommitted_count) || 1, ...detail };
   // its base was deleted or renamed: nothing can be counted against it, so neither "in {base}" nor "safe to close"
   if (st.base_missing) return { key: 'base_missing', n: 0, ...detail };
@@ -61,7 +61,8 @@ export function nextStep(agent, work) {
     if (work.key === 'dirty') return { key: 'commit', vars };
     if (work.key === 'base_missing') return null;
     if (work.key === 'conflict') return { key: 'resolve', vars };
-    if (work.key === 'unmerged') return { key: work.mainDirty ? 'base_dirty' : 'merge', vars };
+    // already in the base's upstream (a pull request merged it): pulling the base lands it, not a merge
+    if (work.key === 'unmerged') return { key: work.landedUpstream ? 'pull' : work.mainDirty ? 'base_dirty' : 'merge', vars };
     return { key: 'close', vars };
   }
   return agent === 'done' ? { key: 'read', vars: {} } : null;
