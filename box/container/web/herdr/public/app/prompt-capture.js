@@ -156,6 +156,30 @@ function lineMatches(buf, y, head, marked) {
     && normalizeForMatch(a + ' ' + inputLine(lineText(buf, y + 1))).startsWith(head);
 }
 
+// How many rows of the history the prompt printed back at line `y` takes: a long prompt wraps, a multi-line one goes on in lines of its
+// own (Claude Code indents them). Its words are followed down, spaces, frame and prompt marks aside, while the lines are still its
+// start; the first line that is not (the agent's answer) ends it. At least 1, at most MAX_SPAN.
+const MAX_SPAN = 200;
+const squash = (s) => normalizeForMatch(s).replace(/ /g, '');
+
+export function promptRows(term, text, y) {
+  const buf = term && term.buffer && term.buffer.normal;
+  const want = squash(text);
+  if (!buf || y < 0 || y >= buf.length || !want) return 1;
+  let got = '';
+  let rows = 0;
+  for (let k = 0; k < MAX_SPAN && y + k < buf.length; k++) {
+    const l = buf.getLine(y + k);
+    const raw = l ? l.translateToString(true) : '';
+    const next = got + squash(k && l && l.isWrapped ? raw : inputLine(raw));
+    if (!want.startsWith(next)) break;
+    if (next.length > got.length) rows = k + 1;   // a blank line counts only inside the prompt, never at its end
+    got = next;
+    if (got.length >= want.length) break;
+  }
+  return Math.max(1, rows);
+}
+
 // The line of the normal buffer where the prompt was printed: near `near` (within `span` lines) when given, else the newest one in the
 // whole history. A line that starts with a prompt mark (`❯ `, `> `) wins over one that only has the words (an answer quoting them).
 // -1 when it is not there (it left the history, or the agent draws a full screen).

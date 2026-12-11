@@ -1195,6 +1195,12 @@ export function createTabSession(address) {
     needsFit: false,
     lastUsed: Date.now(),
   };
+  // the last-prompt bar shows the way back only while the agent draws on the normal screen (ask-bar.js)
+  try {
+    term.buffer.onBufferChange(() => {
+      if (address === state.activeId && typeof actions.renderAskBar === 'function') actions.renderAskBar();
+    });
+  } catch (_) {}
 
   // OSC 52 clipboard write support (read "?" refused for security)
   if (term.parser && term.parser.registerOscHandler) {

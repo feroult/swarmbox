@@ -2401,55 +2401,44 @@ button.brand:focus-visible { outline: 1px solid var(--accent); outline-offset: 1
   animation: sb-pulse 0.95s ease-in-out infinite;
 }
 
-/* The last prompt sent to the active agent (ask-bar.js): one line above its terminal, shown for every agent tab so the terminal keeps
-   its size; the full text and the earlier prompts open over the terminal, never pushing it. --ask-ac: the agent's colour. */
+/* The last prompt sent to the active agent (ask-bar.js): the second row of the stage's header, shown for every agent tab so the
+   terminal keeps its size. The same surface as the topbar and the sidebar, the same inset: its ❯ sits in the column of the agent's icon
+   above (12px + 15px) and its text starts where the agent's name does. The agent's colour (--ask-ac) is on the ❯ only. A button that
+   cannot work is not shown (never a disabled one); the full text and the earlier prompts open over the terminal, never pushing it. */
+.stage:has(> .ask-bar:not([hidden])) > .topbar { border-bottom-color: color-mix(in srgb, var(--border) 55%, transparent); }
 .ask-bar {
   position: relative;
   flex-shrink: 0;
   z-index: 25;
-  background: linear-gradient(180deg, color-mix(in srgb, var(--ask-ac, var(--accent)) 8%, var(--sheet)), var(--sheet));
-  border-bottom: 1px solid color-mix(in srgb, var(--ask-ac, var(--accent)) 24%, var(--border));
+  background: var(--surface);
+  border-bottom: 1px solid var(--border);
 }
 .ask-bar[hidden] { display: none; }
-.ask-bar::before {
-  content: "";
-  position: absolute;
-  left: 0; top: 0; bottom: 0;
-  width: 3px;
-  background: var(--ask-ac, var(--accent));
-  box-shadow: 0 0 10px color-mix(in srgb, var(--ask-ac, var(--accent)) 60%, transparent);
-}
-.ask-bar[data-empty="1"]::before { opacity: 0.35; box-shadow: none; }
 .ask-row {
   display: flex;
   align-items: center;
-  gap: 10px;
-  height: 30px;
-  padding: 0 8px 0 14px;
+  gap: 8px;
+  height: 32px;
+  padding: 0 8px 0 12px;
   min-width: 0;
 }
-.ask-label {
+.ask-mark {
   flex-shrink: 0;
+  width: 15px;
+  text-align: center;
   font-family: var(--mono);
-  font-size: 9.5px;
+  font-size: 13px;
   font-weight: 700;
-  letter-spacing: 0.14em;
-  text-transform: uppercase;
+  line-height: 1;
   color: var(--ask-ac, var(--accent));
 }
-.ask-when {
-  flex-shrink: 0;
-  font-family: var(--mono);
-  font-size: 10.5px;
-  color: var(--text-dim);
-  white-space: nowrap;
-}
-.ask-when:empty { display: none; }
+.ask-bar[data-empty="1"] .ask-mark { color: var(--text-dim); opacity: 0.5; }
 .ask-text {
   appearance: none;
   flex: 1;
   min-width: 0;
   height: 24px;
+  margin-left: -6px;
   padding: 0 6px;
   border: 0;
   border-radius: 6px;
@@ -2463,26 +2452,45 @@ button.brand:focus-visible { outline: 1px solid var(--accent); outline-offset: 1
   text-overflow: ellipsis;
   cursor: pointer;
 }
-.ask-text:hover { background: var(--ctl-hover); }
-.ask-text:focus-visible, .ask-btn:focus-visible { outline: 1px solid var(--ask-ac, var(--accent)); outline-offset: 1px; }
-.ask-bar[data-empty="1"] .ask-text { color: var(--text-dim); font-style: italic; cursor: default; }
+.ask-text:hover, .ask-text[aria-expanded="true"] { background: var(--ctl-hover); }
+.ask-nl { color: var(--text-dim); font-family: var(--mono); font-size: 11px; padding: 0 4px; }
+.ask-text:focus-visible, .ask-btn:focus-visible, .ask-hist-btn:focus-visible { outline: 1px solid var(--ask-ac, var(--accent)); outline-offset: 1px; }
+.ask-bar[data-empty="1"] .ask-text { color: var(--text-dim); cursor: default; }
 .ask-bar[data-empty="1"] .ask-text:hover { background: transparent; }
-.ask-acts { display: flex; gap: 2px; flex-shrink: 0; }
-.ask-btn {
+.ask-when {
+  flex-shrink: 0;
+  font-family: var(--mono);
+  font-size: 10.5px;
+  color: var(--text-dim);
+  white-space: nowrap;
+}
+.ask-when:empty { display: none; }
+.ask-acts { display: flex; align-items: center; gap: 2px; flex-shrink: 0; }
+.ask-bar[data-empty="1"] .ask-acts { display: none; }
+.ask-btn, .ask-hist-btn {
   appearance: none;
-  width: 26px;
   height: 24px;
-  display: grid;
-  place-items: center;
   border: 1px solid transparent;
   border-radius: 6px;
   background: transparent;
   color: var(--text-muted);
   cursor: pointer;
 }
-.ask-btn:hover:not(:disabled) { background: var(--ctl-hover); color: var(--text); }
-.ask-btn:disabled { opacity: 0.32; cursor: default; }
-.ask-btn[aria-expanded="true"] { background: color-mix(in srgb, var(--ask-ac, var(--accent)) 16%, transparent); color: var(--ask-ac, var(--accent)); }
+.ask-btn { width: 26px; display: grid; place-items: center; }
+.ask-btn[hidden] { display: none; }
+.ask-hist-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 0 7px 0 5px;
+  font-family: var(--mono);
+  font-size: 10.5px;
+  font-weight: 600;
+}
+.ask-hist-n:empty { display: none; }
+.ask-btn:hover, .ask-hist-btn:hover { background: var(--ctl-hover); color: var(--text); }
+.ask-hist-btn[aria-expanded="true"] { background: color-mix(in srgb, var(--ask-ac, var(--accent)) 16%, transparent); color: var(--ask-ac, var(--accent)); }
+.ask-div { width: 1px; height: 14px; margin: 0 4px; background: var(--border); }
 .ask-pop {
   position: absolute;
   left: 10px;
@@ -2497,6 +2505,9 @@ button.brand:focus-visible { outline: 1px solid var(--accent); outline-offset: 1
   padding: 6px;
 }
 .ask-pop[hidden] { display: none; }
+/* the full text opens under the text (its column), the earlier prompts under their button */
+.ask-bar[data-pop="full"] .ask-pop { left: 29px; }
+.ask-bar[data-pop="history"] .ask-pop { left: auto; right: 8px; width: min(560px, calc(100% - 16px)); }
 .ask-full {
   padding: 8px 10px;
   font-family: var(--sans);
@@ -2515,9 +2526,10 @@ button.brand:focus-visible { outline: 1px solid var(--accent); outline-offset: 1
   text-transform: uppercase;
   color: var(--text-dim);
 }
+.ask-hist-head { display: flex; justify-content: space-between; gap: 10px; }
 .ask-hist-row {
   display: grid;
-  grid-template-columns: 48px 1fr;
+  grid-template-columns: 44px 1fr;
   gap: 10px;
   align-items: start;
   padding: 7px 8px;
@@ -2539,10 +2551,26 @@ button.brand:focus-visible { outline: 1px solid var(--accent); outline-offset: 1
   overflow-wrap: anywhere;
 }
 .ask-hist-none { padding: 8px; color: var(--text-dim); font-style: italic; }
-@media (max-width: 860px) {
-  .ask-label { display: none; }
-  .ask-row { padding-left: 10px; gap: 6px; }
+.ask-hist-foot {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 14px;
+  margin-top: 4px;
+  padding: 8px 8px 4px;
+  border-top: 1px solid color-mix(in srgb, var(--border) 55%, transparent);
+  font-family: var(--mono);
+  font-size: 10px;
+  color: var(--text-dim);
 }
+.ask-hist-foot kbd {
+  font-family: var(--mono);
+  font-size: 9.5px;
+  margin-right: 4px;
+  padding: 0 4px;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+}
+.ask-hist-why { flex-basis: 100%; font-family: var(--sans); font-size: 11px; line-height: 1.45; }
 
 .term-wrap {
   flex: 1;
