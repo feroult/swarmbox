@@ -483,6 +483,15 @@ export function openCardMenu(term, anchor, cardEl = null) {
     menu.appendChild(pItem);
   }
 
+  // a sidebar card's order items (tabs.js cardMenuExtras): move it, fold it
+  const extras = typeof actions.cardMenuExtras === 'function' ? actions.cardMenuExtras(term, cardEl) || [] : [];
+  if (extras.length) {
+    const xsep = document.createElement('div');
+    xsep.className = 'card-ctx-sep';
+    menu.appendChild(xsep);
+    for (const it of extras) menu.appendChild(menuItem(it));
+  }
+
   const sep = document.createElement('div');
   sep.className = 'card-ctx-sep';
   menu.appendChild(sep);
@@ -504,6 +513,54 @@ export function openCardMenu(term, anchor, cardEl = null) {
   });
   menu.appendChild(cItem);
 
+  showMenu(menu, anchor, cardEl);
+}
+
+// One item of a menu: { label, kbd, onClick } (closes the menu first), or { sep: true }
+function menuItem(it) {
+  if (it.sep) {
+    const sep = document.createElement('div');
+    sep.className = 'card-ctx-sep';
+    return sep;
+  }
+  const b = document.createElement('button');
+  b.type = 'button';
+  b.className = 'card-ctx-item';
+  b.setAttribute('role', 'menuitem');
+  b.innerHTML = '<span class="card-ctx-item-l"><span></span></span>';
+  setLabel(b, '.card-ctx-item-l > span', it.label);
+  if (it.kbd) {
+    const k = document.createElement('span');
+    k.className = 'card-ctx-kbd';
+    k.textContent = it.kbd;
+    b.appendChild(k);
+  }
+  b.addEventListener('click', (e) => {
+    e.stopPropagation();
+    closeCardMenu();
+    if (typeof it.onClick === 'function') it.onClick();
+  });
+  return b;
+}
+
+// openItemsMenu(items, anchor, ownerEl, { label }): a menu of plain items (a sidebar group's), placed as the card menu is; ownerEl
+// is marked while it is open. Its first item takes the focus when it opens from the keyboard.
+export function openItemsMenu(items, anchor, ownerEl = null, { label = '' } = {}) {
+  closeCardMenu();
+  const menu = document.createElement('div');
+  menu.className = 'card-ctx-menu';
+  menu.setAttribute('role', 'menu');
+  if (label) {
+    const head = document.createElement('div');
+    head.className = 'card-ctx-head';
+    head.textContent = label;
+    menu.appendChild(head);
+  }
+  for (const it of items || []) menu.appendChild(menuItem(it));
+  showMenu(menu, anchor, ownerEl);
+}
+
+function showMenu(menu, anchor, cardEl) {
   document.body.appendChild(menu);
   openCardMenuEl = menu;
   openCardMenuCard = cardEl;

@@ -22,6 +22,7 @@ export const UNWORDED = {
   // Settings > Browser sends only the choices it offers (routes-browser.mjs)
   bad_idle_minutes: 'Settings > Browser offers only whole minutes from its own list',
   bad_profile: 'Settings > Browser sends only fresh or kept',
+  bad_layout: 'the Studio sends only the moves and folds it builds itself (PATCH /api/layout)',
   no_setting: 'Settings > Browser always sends one setting',
 };
 

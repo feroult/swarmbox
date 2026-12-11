@@ -1,0 +1,182 @@
+// The order and the folding of the Studio's agent list (docs/sidebar-order.md), as pure functions: the page draws with them and the
+// server (layout-store.mjs) keeps the order with the same group keys. No imports: the server imports this module as it is.
+//
+// The order is the user's: the server keeps it (the layout: groups, the cards of each group, the folded groups and cards) and appends
+// what is new at the end, so closing, opening or a change of state never moves anything. A card is folded to one line by the user, or
+// by itself when it has had nothing for the user for a while (foldOf); what needs the user is listed at the top (attentionOf) instead
+// of moving up.
+
+// repoGroupInfo(t) -> the group of an agent tab: its git repository (the repo the server found, else the swarmbox.repo label), else its
+// folder. `key` is what the layout keeps.
+export function repoGroupInfo(t) {
+  if (t && t.repo && t.repo.root) {
+    return {
+      key: `repo:${t.repo.root}`,
+      isGit: true,
+      root: t.repo.root,
+      name: t.repo.name || t.repo.root.split('/').pop() || 'repo',
+      cwd: t.repo.root,
+    };
+  }
+  const lblRepo = t && t.labels && t.labels['swarmbox.repo'];
+  if (lblRepo) {
+    return {
+      key: `repo:${lblRepo}`,
+      isGit: true,
+      root: lblRepo,
+      name: String(lblRepo).replace(/\/+$/, '').split('/').pop() || 'repo',
+      cwd: lblRepo,
+    };
+  }
+  const rawCwd = String((t && t.foreground && t.foreground.cwd) || (t && t.cwd) || '').replace(/\/+$/, '');
+  if (rawCwd && rawCwd !== '/home/agent' && rawCwd !== '/') {
+    const base = rawCwd.slice(rawCwd.lastIndexOf('/') + 1) || rawCwd;
+    return { key: `dir:${rawCwd}`, isGit: false, root: '', name: base, cwd: rawCwd };
+  }
+  return { key: 'dir:~', isGit: false, root: '', name: '~', cwd: rawCwd || '/home/agent' };
+}
+
+// cardKey(t) -> a card's key in the layout: its address and when it was made (herdr-core may give an old address to a new terminal,
+// which then starts at the end of its group, not in the place of the old one)
+export const cardKey = (t) => `${(t && t.address) || ''}@${Number(t && t.created_ms) || 0}`;
+
+// How many colours the groups take them from (icons.js REPO_GROUP_ACCENTS has as many)
+export const ACCENT_COUNT = 6;
+
+function hashOf(key) {
+  let h = 2166136261;
+  for (const ch of String(key)) {
+    h ^= ch.codePointAt(0);
+    h = Math.imul(h, 16777619) >>> 0;
+  }
+  return h;
+}
+
+// pickAccent(key, taken, count) -> the colour (an index) a group gets when it shows: one no other group on screen has (taken: their
+// indexes), the one its key hashes to first; with every colour taken, the one the fewest groups have. The layout keeps it, so a group
+// keeps its colour when it moves or the others come and go.
+export function pickAccent(key, taken, count = ACCENT_COUNT) {
+  const uses = new Array(count).fill(0);
+  for (const i of taken || []) if (Number.isInteger(i) && i >= 0 && i < count) uses[i] += 1;
+  const start = hashOf(key) % count;
+  let best = start;
+  for (let n = 0; n < count; n += 1) {
+    const i = (start + n) % count;
+    if (uses[i] < uses[best]) best = i;
+    if (uses[i] === 0) return i;
+  }
+  return best;
+}
+
+// accentOf(key, palette, layout) -> the colour of a group: the one the layout gave it, else one from its key
+export function accentOf(key, palette, layout = null) {
+  if (!Array.isArray(palette) || palette.length === 0) return '';
+  const i = layout && layout.accents ? layout.accents[key] : undefined;
+  if (Number.isInteger(i) && i >= 0 && i < palette.length) return palette[i];
+  return palette[hashOf(key) % palette.length];
+}
+
+const rankMap = (list) => new Map((Array.isArray(list) ? list : []).map((k, i) => [k, i]));
+
+// orderTabs(terms, layout, isAgent) -> the tabs in the order the user sees them: the agents group by group and card by card as the
+// layout says, then the shells as they came. What the layout does not know yet (a page ahead of the server) goes after what it knows,
+// in the order it came. Alt+1..9 and the top tabs follow this order.
+export function orderTabs(terms, layout, isAgent) {
+  const list = Array.isArray(terms) ? terms : [];
+  const gRank = rankMap(layout && layout.groups);
+  const cardsOf = (layout && layout.cards) || {};
+  const firstSeen = new Map();
+  const rows = [];
+  const shells = [];
+  list.forEach((t, i) => {
+    if (!isAgent(t)) { shells.push(t); return; }
+    const g = repoGroupInfo(t).key;
+    if (!firstSeen.has(g)) firstSeen.set(g, i);
+    rows.push({ t, i, g });
+  });
+  const cRanks = new Map();
+  const cRank = (g, k) => {
+    let m = cRanks.get(g);
+    if (!m) cRanks.set(g, (m = rankMap(cardsOf[g])));
+    return m.has(k) ? m.get(k) : Infinity;
+  };
+  const rankOfGroup = (g) => (gRank.has(g) ? gRank.get(g) : Infinity);
+  rows.sort((a, b) => {
+    if (a.g !== b.g) return (rankOfGroup(a.g) - rankOfGroup(b.g)) || (firstSeen.get(a.g) - firstSeen.get(b.g));
+    const ra = cRank(a.g, cardKey(a.t));
+    const rb = cRank(b.g, cardKey(b.t));
+    return ra === rb ? a.i - b.i : (ra < rb ? -1 : 1);
+  });
+  return rows.map((r) => r.t).concat(shells);
+}
+
+// moveKey(list, key, how) -> a new list with `key` moved: how is -1 / +1 (one place), 'top' or 'bottom', or { before: otherKey }
+// (null: the end). The same list (===) when nothing moves.
+export function moveKey(list, key, how) {
+  const src = Array.isArray(list) ? list : [];
+  const i = src.indexOf(key);
+  if (i < 0) return src;
+  const rest = src.slice(0, i).concat(src.slice(i + 1));
+  let j;
+  if (how === 'top') j = 0;
+  else if (how === 'bottom') j = rest.length;
+  else if (how && typeof how === 'object') {
+    const b = how.before == null ? -1 : rest.indexOf(how.before);
+    j = b < 0 ? rest.length : b;
+  } else j = Math.max(0, Math.min(rest.length, i + Number(how || 0)));
+  if (j === i) return src;
+  rest.splice(j, 0, key);
+  return rest;
+}
+
+// placeLive(full, liveOrder) -> `full` (every group the layout keeps, an empty one too) with the groups of `liveOrder` (the ones on
+// screen, in their new order) put back in the places those groups held: a move on screen never moves an empty group's place. Keys of
+// liveOrder that full does not have go at the end.
+export function placeLive(full, liveOrder) {
+  const src = Array.isArray(full) ? full : [];
+  const live = (Array.isArray(liveOrder) ? liveOrder : []).filter((k, i, a) => a.indexOf(k) === i);
+  const liveSet = new Set(live);
+  const queue = live.filter((k) => src.includes(k));
+  const out = src.map((k) => (liveSet.has(k) ? queue.shift() : k));
+  return out.concat(live.filter((k) => !src.includes(k)));
+}
+
+// The agent states that have nothing for the user: an idle or done agent. The rest (working, needs you, stuck, starting, error) are
+// never folded by themselves.
+const QUIET = new Set(['idle', 'done']);
+
+// foldOf({ axis, unseen, active, override, foldAfterMin, sinceMs, now }) -> { folded, auto }: whether a card is drawn as one line.
+// override is the user's (true: folded until they open it; false: kept open until it works again); else, with foldAfterMin minutes
+// on, a quiet card folds once nothing has happened in it for that long and the user has seen it (an answer not read yet is never
+// folded), sinceMs being its last state change or the last time the user was on it, whichever is later. The open tab never folds by
+// itself.
+export function foldOf({ axis, unseen = false, active = false, override = null, foldAfterMin = 0, sinceMs = 0, now = Date.now() } = {}) {
+  if (override === true) return { folded: true, auto: false };
+  if (override === false) return { folded: false, auto: false };
+  const after = Number(foldAfterMin);
+  if (!(after > 0) || active || unseen || !QUIET.has(axis)) return { folded: false, auto: false };
+  const quietFor = now - (Number(sinceMs) || 0);
+  return quietFor >= after * 60000 ? { folded: true, auto: true } : { folded: false, auto: false };
+}
+
+// attentionOf(entries) -> what waits on the user, in the order of the list: the agents that need them (a dialog, a question) first,
+// then the answers not read yet. entries: [{ address, axis, unseen }] in the order the user sees them.
+export function attentionOf(entries) {
+  const list = Array.isArray(entries) ? entries : [];
+  const needs = list.filter((e) => e && e.axis === 'blocked').map((e) => ({ address: e.address, kind: 'needs' }));
+  const ready = list.filter((e) => e && e.axis !== 'blocked' && e.unseen).map((e) => ({ address: e.address, kind: 'ready' }));
+  return needs.concat(ready);
+}
+
+// nextAttention(list, current) -> the address after `current` in the attention list, going round; the first when current is not in
+// it; '' when the list is empty
+export function nextAttention(list, current) {
+  const addrs = (Array.isArray(list) ? list : []).map((e) => e.address);
+  if (!addrs.length) return '';
+  const i = addrs.indexOf(current);
+  return addrs[(i + 1) % addrs.length];
+}
+
+// The choices of "Fold idle agents after" (minutes; 0 is never) and the one a new box starts with
+export const FOLD_CHOICES = [0, 5, 15, 60];
+export const FOLD_DEFAULT = 15;

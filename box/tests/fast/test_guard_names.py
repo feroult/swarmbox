@@ -173,6 +173,7 @@ LEGIT_FILES = [
     ("box/container/web/herdr/routes-browser.mjs", "the Browser page: the agents' browser tool calls (MCP tools of chrome-devtools) from the journal"),
     ("box/container/web/herdr/public/browser.*", "the Browser page: each step is an MCP tool an agent called (its name, arguments and answer)"),
     ("box/container/web/herdr/public/app/i18n/browser.js", "the Browser page's words: an agent's browser tool call (an MCP tool)"),
+    ("box/tests/fast/test_last_reply.py", "an agent's transcript: the records of its LLM's tool calls and their results (tool_use, tool_result)"),
     ("box/tests/fast/test_browser*.py", "tests of the Browser page and the journal of the agents' MCP tool calls"),
     ("box/tests/fast/test_mcp_*.py", "tests of swarmbox-mcp: the tools/list and tools/call of MCP"),
     ("box/tests/support/mcp_fake.py", "a fake remote MCP server: its tools/list and tools/call"),

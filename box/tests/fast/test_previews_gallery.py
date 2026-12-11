@@ -202,7 +202,7 @@ class TestGatewayRoutes(Harness):
         if not NODE_MODULES:
             self.skipTest("the web server's node_modules (ws) are not installed")
         os.symlink(NODE_MODULES[0], os.path.join(self.web, "node_modules"))
-        shutil.copytree(os.path.join(WEB_DIR, "public"), os.path.join(self.web, "public"))
+        shutil.copytree(os.path.join(WEB_DIR, "public"), os.path.join(self.web, "public"), dirs_exist_ok=True)
 
     def get(self, port, path):
         c = http.client.HTTPConnection("127.0.0.1", port, timeout=10)

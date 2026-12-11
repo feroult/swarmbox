@@ -20,6 +20,7 @@ import { LANGUAGE_NAMES, browserUiLocale, saveAgentLanguage, saveUiLanguage } fr
 import { t, has, locale, errorText } from './i18n.js';
 import { copyText, el } from './dom.js';
 import { SHORTCUTS, SHORTCUT_GROUPS, formatShortcut } from './shortcuts.js';
+import { FOLD_CHOICES, FOLD_DEFAULT } from './sidebar-order.js';
 import { followJob, runningJobs, startJob } from './jobs.js';
 import { followModelJob, loadModels, renderModelsSection } from './settings-models.js';
 import { PACKAGES_TARGET, followPackagesJob, loadPackages, renderPackagesSection } from './settings-packages.js';
@@ -33,6 +34,33 @@ import {
   ENGINES, storedEngine, setStoredEngine, cloudConsented, setCloudConsent, recognizerClass, speechLang, currentEngine, boxWhere,
   installDevice, syncVoiceHint,
 } from './speech.js';
+
+// "Fold quiet agents": after how many minutes an agent with nothing for the user folds to one line in the sidebar (the layout's
+// preference, PATCH /api/layout; sidebar-order.js FOLD_CHOICES)
+function foldIdleRow() {
+  const label = (n) => (n === 0 ? t('settings.fold_idle_never') : n === 60 ? t('settings.fold_idle_hour') : t('settings.fold_idle_min', { n }));
+  const current = state.layout && state.layout.prefs && typeof state.layout.prefs.fold_after_min === 'number'
+    ? state.layout.prefs.fold_after_min : FOLD_DEFAULT;
+  const seg = segRadios('s-seg-fold-idle', FOLD_CHOICES.map((n) => ({ id: String(n), label: label(n) })), String(current), async (id) => {
+    const r = await fetch('/api/layout', {
+      method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ prefs: { fold_after_min: Number(id) } }),
+    }).catch(() => null);
+    const d = r && r.ok ? await r.json().catch(() => null) : null;
+    if (d && d.layout) {
+      state.layout = d.layout;
+      if (typeof actions.renderTabs === 'function') actions.renderTabs(true);
+      flashSettingsFeedback(t('settings.saved'));
+    } else flashSettingsFeedback(t('settings.save_failed'), 'warn');
+    renderSettingsBody();
+  });
+  return el('div', { class: 's-row' }, [
+    el('div', { class: 's-row-info' }, [
+      el('div', { class: 's-row-title', id: 's-seg-fold-idle', text: t('settings.fold_idle_title') }),
+      el('div', { class: 's-row-desc', text: t('settings.fold_idle_desc') }),
+    ]),
+    seg,
+  ]);
+}
 
 export const SECTION_META = {
   appearance: { title: t('settings.section_appearance_title'), sub: t('settings.section_appearance_sub') },
@@ -801,6 +829,7 @@ export function renderBoxSection() {
       ]),
       bootModeSeg,
     ]),
+    foldIdleRow(),
   ]);
   frag.appendChild(makeGroup(t('settings.sessions'), el('span', { class: 's-badge', text: t('settings.badge_live') }), sessCard));
 
