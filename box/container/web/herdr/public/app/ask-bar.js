@@ -1,0 +1,351 @@
+// The last-prompt bar (docs/last-prompt.md): one line above an agent's terminal with the last prompt the user sent it, when, and four
+// buttons: go back to it in the terminal, copy it, paste it into the agent's input again, and the earlier ones (Alt+H).
+//
+// Prompts come from the server (prompt-store.mjs): the newest of each tab in every snapshot (state.prompts), the list from
+// GET /api/tabs/<t>/prompts. This page records what is typed in its own terminals (capturePromptInput, prompt-capture.js) and keeps,
+// for each, a marker on the line of the cursor at Enter: the way back. A prompt sent elsewhere (another page, the phone, a button)
+// has no marker: its words are looked for in the history. An agent in the alternate screen keeps no history in the terminal, so its
+// bar has no way back (the button says why).
+//
+// The bar is shown for every agent tab, with or without a prompt, so the terminal keeps one size; never for a shell.
+
+import { state, actions, activeSession } from './state.js';
+import { tabAgentKind } from './icons.js';
+import { showTermToast, scrollWithin } from './ui-chrome.js';
+import { t as tr, locale } from './i18n.js';
+import { scheduleFit, focusTerminalIfDesktop } from './terminal.js';
+import {
+  createCapture, feedInput, findPromptLine, isPrompt, promptText, RESERVED,
+} from './prompt-capture.js';
+
+const MAX_MARKS = 20;
+const FLASH_MS = 1600;
+let els = null;
+let shownFor = null;     // the address the bar shows, or null (hidden)
+let popMode = '';        // '', 'full' or 'history'
+let history = [];        // the history popover's prompts, newest first
+let kbIdx = -1;
+let tick = null;
+
+function $(id) { return document.getElementById(id); }
+
+function getEls() {
+  if (els) return els;
+  const bar = $('ask-bar');
+  if (!bar) return null;
+  els = {
+    bar, when: $('ask-when'), text: $('ask-text'), pop: $('ask-pop'),
+    jump: $('ask-jump'), copy: $('ask-copy'), paste: $('ask-paste'), hist: $('ask-history'),
+  };
+  return els;
+}
+
+function tabOf(addr) {
+  return (state.terminals || []).find((t) => t.address === addr) || null;
+}
+
+function agentOf(addr) {
+  const t = tabOf(addr);
+  return t ? tabAgentKind(t) : '';
+}
+
+function reservedOf(kind) {
+  const a = kind && state.agentReg.byId.get(kind);
+  return a && Array.isArray(a.reserved_prefixes) ? a.reserved_prefixes : RESERVED;
+}
+
+export function agoText(at, now = Date.now()) {
+  const s = Math.max(0, Math.round((now - at) / 1000));
+  if (s < 45) return tr('terminal.prompt_now');
+  const m = Math.round(s / 60);
+  if (m < 60) return tr('terminal.prompt_min', { n: m });
+  const h = Math.round(m / 60);
+  if (h < 24) return tr('terminal.prompt_hour', { n: h });
+  return tr('terminal.prompt_day', { n: Math.round(h / 24) });
+}
+
+function clockText(at) {
+  try { return new Date(at).toLocaleTimeString(locale(), { hour: '2-digit', minute: '2-digit' }); } catch (_) { return ''; }
+}
+
+// An agent on the alternate screen keeps its history inside the program: the terminal has none to go back to. (Mouse reporting does
+// not matter here: Claude Code turns it on and still writes its conversation into the terminal's history.)
+function fullScreen(sess) {
+  try { return sess.term.buffer.active.type === 'alternate'; } catch (_) { return false; }
+}
+
+// ---- capture (called by terminal.js for every input it sends) ------------------------------------------------------------------
+
+export function capturePromptInput(sess, data) {
+  if (!sess || typeof data !== 'string') return;
+  const kind = agentOf(sess.address);
+  if (!kind) { sess.promptCap = null; return; }
+  if (!sess.promptCap) sess.promptCap = createCapture();
+  const sends = feedInput(sess.promptCap, data);
+  for (const send of sends) {
+    const text = promptText(send, sess.term).trim();
+    if (!isPrompt(text, reservedOf(kind))) continue;
+    keepMark(sess, text);
+    try { if (sess.ws && sess.ws.readyState === 1) sess.ws.send(JSON.stringify({ type: 'prompt', text })); } catch (_) {}
+    // shown at once; the server's broadcast follows with the same prompt
+    const prev = state.prompts[sess.address];
+    state.prompts = { ...state.prompts, [sess.address]: { text, at: Date.now(), src: 'terminal', n: ((prev && prev.n) || 0) + 1 } };
+    if (sess.address === state.activeId) renderAskBar();
+  }
+}
+
+function keepMark(sess, text) {
+  if (!sess.promptMarks) sess.promptMarks = [];
+  let marker = null;
+  try {
+    const buf = sess.term.buffer.active;
+    if (buf.type === 'normal') marker = sess.term.registerMarker(0);
+  } catch (_) {}
+  sess.promptMarks.push({ text, marker });
+  while (sess.promptMarks.length > MAX_MARKS) {
+    const old = sess.promptMarks.shift();
+    try { if (old.marker) old.marker.dispose(); } catch (_) {}
+  }
+}
+
+// ---- the way back ---------------------------------------------------------------------------------------------------------------
+
+// The line of `text` in the session's history: next to its marker when this page saw it typed, else the newest one with its words.
+export function locatePrompt(sess, text) {
+  if (!sess || !sess.term) return -1;
+  const marks = sess.promptMarks || [];
+  for (let i = marks.length - 1; i >= 0; i--) {
+    const m = marks[i];
+    if (m.text !== text || !m.marker || m.marker.isDisposed || m.marker.line < 0) continue;
+    const y = findPromptLine(sess.term, text, m.marker.line);
+    if (y >= 0) return y;
+  }
+  return findPromptLine(sess.term, text);
+}
+
+function flashLine(sess, y) {
+  const term = sess.term;
+  try {
+    const buf = term.buffer.active;
+    const marker = term.registerMarker(y - (buf.baseY + buf.cursorY));
+    if (!marker) return;
+    const deco = term.registerDecoration({ marker, width: term.cols, backgroundColor: '#7c3aed', layer: 'bottom' });
+    const el = sess.paneEl;
+    if (el) el.dataset.promptFlash = '1';
+    setTimeout(() => {
+      try { if (deco) deco.dispose(); marker.dispose(); } catch (_) {}
+      if (el) delete el.dataset.promptFlash;
+    }, FLASH_MS);
+  } catch (_) {}
+}
+
+// Scroll the active terminal to a prompt; false (and a word on the toast) when there is no way back to it.
+export function jumpToPrompt(text) {
+  const sess = activeSession();
+  if (!sess || !text) return false;
+  if (fullScreen(sess)) { showTermToast(tr('terminal.prompt_jump_tui')); return false; }
+  const y = locatePrompt(sess, text);
+  if (y < 0) { showTermToast(tr('terminal.prompt_jump_gone')); return false; }
+  try { sess.term.scrollToLine(Math.max(0, y - 1)); } catch (_) {}
+  flashLine(sess, y);
+  return true;
+}
+
+// ---- the bar ------------------------------------------------------------------------------------------------------------------
+
+function closePop() {
+  const e = getEls();
+  popMode = '';
+  kbIdx = -1;
+  if (!e) return;
+  e.pop.hidden = true;
+  e.pop.replaceChildren();
+  e.bar.dataset.pop = '';
+  e.hist.setAttribute('aria-expanded', 'false');
+  e.text.setAttribute('aria-expanded', 'false');
+}
+
+function current() {
+  return shownFor ? state.prompts[shownFor] || null : null;
+}
+
+export function renderAskBar() {
+  const e = getEls();
+  if (!e) return;
+  const addr = state.activeId;
+  const kind = addr ? agentOf(addr) : '';
+  const show = Boolean(kind);
+  const wasShown = Boolean(shownFor);
+  if (!show) {
+    if (wasShown) { shownFor = null; closePop(); e.bar.hidden = true; scheduleFit(); }
+    return;
+  }
+  if (shownFor !== addr) closePop();
+  shownFor = addr;
+  if (!wasShown) { e.bar.hidden = false; scheduleFit(); }
+  const a = state.agentReg.byId.get(kind);
+  e.bar.style.setProperty('--ask-ac', (a && a.color) || '');
+  const p = current();
+  e.bar.dataset.empty = p ? '0' : '1';
+  e.text.textContent = p ? p.text.replace(/\s*\n\s*/g, ' ⏎ ') : tr('terminal.prompt_empty');
+  e.text.title = p ? tr('terminal.prompt_expand') : '';
+  e.when.textContent = p ? `${clockText(p.at)} · ${agoText(p.at)}` : '';
+  e.when.title = p && p.src && p.src !== 'terminal' ? tr(`terminal.prompt_src_${p.src}`) : '';
+  const sess = activeSession();
+  const tui = Boolean(sess && sess.address === addr && fullScreen(sess));
+  for (const b of [e.jump, e.copy, e.paste]) b.disabled = !p;
+  e.jump.disabled = !p || tui;
+  e.jump.title = tui ? tr('terminal.prompt_jump_tui') : tr('terminal.prompt_jump_title');
+  e.hist.disabled = !p;
+  if (popMode === 'full' && p) fillFull();
+}
+
+function fillFull() {
+  const e = getEls();
+  const p = current();
+  if (!p) { closePop(); return; }
+  const pre = document.createElement('div');
+  pre.className = 'ask-full';
+  pre.textContent = p.text;
+  e.pop.replaceChildren(pre);
+}
+
+function toggleFull() {
+  const e = getEls();
+  if (!e || !current()) return;
+  if (popMode === 'full') { closePop(); return; }
+  closePop();
+  popMode = 'full';
+  e.bar.dataset.pop = 'full';
+  e.text.setAttribute('aria-expanded', 'true');
+  fillFull();
+  e.pop.hidden = false;
+}
+
+function drawHistory() {
+  const e = getEls();
+  const list = document.createElement('div');
+  list.className = 'ask-hist';
+  list.setAttribute('role', 'listbox');
+  list.setAttribute('aria-label', tr('terminal.prompt_history_title'));
+  const head = document.createElement('div');
+  head.className = 'ask-hist-head';
+  head.textContent = tr('terminal.prompt_history_title');
+  e.pop.replaceChildren(head, list);
+  if (!history.length) {
+    const none = document.createElement('div');
+    none.className = 'ask-hist-none';
+    none.textContent = tr('terminal.prompt_empty');
+    list.append(none);
+    return;
+  }
+  history.forEach((p, i) => {
+    const row = document.createElement('div');
+    row.className = 'ask-hist-row';
+    row.setAttribute('role', 'option');
+    row.setAttribute('aria-selected', i === kbIdx ? 'true' : 'false');
+    if (i === kbIdx) row.classList.add('kb');
+    const tm = document.createElement('span');
+    tm.className = 'ask-hist-time';
+    tm.textContent = clockText(p.at);
+    tm.title = agoText(p.at);
+    const tx = document.createElement('span');
+    tx.className = 'ask-hist-text';
+    tx.textContent = p.text;
+    row.append(tm, tx);
+    row.addEventListener('mousedown', (ev) => ev.preventDefault());
+    row.addEventListener('click', () => pickHistory(i));
+    list.append(row);
+  });
+  const kb = list.querySelector('.kb');
+  if (kb) scrollWithin(e.pop, kb);
+}
+
+function pickHistory(i) {
+  const p = history[i];
+  if (!p) return;
+  closePop();
+  jumpToPrompt(p.text);
+  focusTerminalIfDesktop();
+}
+
+export async function toggleHistory() {
+  const e = getEls();
+  if (!e || !shownFor) return;
+  if (popMode === 'history') { closePop(); focusTerminalIfDesktop(); return; }
+  closePop();
+  const addr = shownFor;
+  popMode = 'history';
+  e.bar.dataset.pop = 'history';
+  e.hist.setAttribute('aria-expanded', 'true');
+  const last = current();
+  history = last ? [last] : [];
+  kbIdx = 0;
+  drawHistory();
+  e.pop.hidden = false;
+  try {
+    const r = await fetch(`/api/tabs/${encodeURIComponent(addr)}/prompts`);
+    const body = r.ok ? await r.json() : null;
+    if (popMode !== 'history' || shownFor !== addr) return;
+    if (body && Array.isArray(body.prompts) && body.prompts.length) {
+      history = body.prompts.slice().reverse();
+      kbIdx = Math.min(Math.max(kbIdx, 0), history.length - 1);
+      drawHistory();
+    }
+  } catch (_) {}
+}
+
+function onKey(ev) {
+  if (!popMode) return;
+  if (ev.key === 'Escape') { ev.preventDefault(); ev.stopPropagation(); closePop(); focusTerminalIfDesktop(); return; }
+  if (popMode !== 'history') return;
+  if (ev.key === 'ArrowDown' || ev.key === 'ArrowUp') {
+    ev.preventDefault();
+    ev.stopPropagation();
+    kbIdx = Math.max(0, Math.min(history.length - 1, kbIdx + (ev.key === 'ArrowDown' ? 1 : -1)));
+    drawHistory();
+  } else if (ev.key === 'Enter') {
+    ev.preventDefault();
+    ev.stopPropagation();
+    pickHistory(kbIdx);
+  }
+}
+
+async function copyPrompt() {
+  const p = current();
+  if (!p) return;
+  try {
+    await navigator.clipboard.writeText(p.text);
+    showTermToast(tr('terminal.prompt_copied'), 'ok');
+  } catch (_) {
+    showTermToast(tr('terminal.prompt_copy_failed'), 'error');
+  }
+}
+
+// The prompt into the agent's input box again, as a paste and without Enter: the user edits it and sends it.
+function pastePrompt() {
+  const p = current();
+  const sess = activeSession();
+  if (!p || !sess || sess.address !== shownFor) return;
+  try { sess.term.paste(p.text); } catch (_) {}
+  sess.term.focus();
+}
+
+export function initAskBar() {
+  const e = getEls();
+  if (!e) return;
+  actions.capturePromptInput = capturePromptInput;
+  actions.renderAskBar = renderAskBar;
+  actions.togglePromptHistory = toggleHistory;
+  e.text.addEventListener('click', toggleFull);
+  e.jump.addEventListener('click', () => { const p = current(); if (p && jumpToPrompt(p.text)) focusTerminalIfDesktop(); });
+  e.copy.addEventListener('click', copyPrompt);
+  e.paste.addEventListener('click', pastePrompt);
+  e.hist.addEventListener('click', toggleHistory);
+  document.addEventListener('keydown', onKey, true);
+  document.addEventListener('mousedown', (ev) => {
+    if (popMode && !e.bar.contains(ev.target)) closePop();
+  }, true);
+  if (!tick) tick = setInterval(() => { if (shownFor) renderAskBar(); }, 30000);
+  renderAskBar();
+}

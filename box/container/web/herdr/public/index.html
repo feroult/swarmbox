@@ -176,6 +176,22 @@
       </div>
     </div>
 
+    <!-- The last prompt sent to the active agent, with the way back to it in the terminal (ask-bar.js, docs/last-prompt.md) -->
+    <div class="ask-bar" id="ask-bar" role="region" aria-label="Last prompt" data-i18n-aria-label="terminal.prompt_bar" hidden>
+      <div class="ask-row">
+        <span class="ask-label" data-i18n="terminal.prompt_label">Prompt</span>
+        <span class="ask-when" id="ask-when"></span>
+        <button type="button" class="ask-text" id="ask-text" aria-expanded="false" aria-controls="ask-pop"></button>
+        <span class="ask-acts">
+          <button type="button" class="ask-btn" id="ask-jump" title="Go back to it in the terminal" data-i18n-title="terminal.prompt_jump_title" aria-label="Go back to it in the terminal" data-i18n-aria-label="terminal.prompt_jump_title"><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 4h14M12 20V9M7 14l5-5 5 5"/></svg></button>
+          <button type="button" class="ask-btn" id="ask-copy" title="Copy the prompt" data-i18n-title="terminal.prompt_copy" aria-label="Copy the prompt" data-i18n-aria-label="terminal.prompt_copy"><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V5a2 2 0 0 1 2-2h8"/></svg></button>
+          <button type="button" class="ask-btn" id="ask-paste" title="Into the agent's input again, to edit and send" data-i18n-title="terminal.prompt_paste" aria-label="Into the agent's input again" data-i18n-aria-label="terminal.prompt_paste"><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16z"/><path d="M13 7l4 4"/></svg></button>
+          <button type="button" class="ask-btn" id="ask-history" aria-expanded="false" aria-controls="ask-pop" title="Earlier prompts (Alt+H)" data-i18n-title="terminal.prompt_history" aria-label="Earlier prompts" data-i18n-aria-label="terminal.prompt_history_title"><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg></button>
+        </span>
+      </div>
+      <div class="ask-pop" id="ask-pop" hidden></div>
+    </div>
+
     <!-- Terminal Canvas -->
     <div class="term-wrap" id="term-wrap">
       <div id="terminal"></div>

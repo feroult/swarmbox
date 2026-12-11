@@ -373,6 +373,14 @@ try {
   assert.equal(r.status, 403); assert.equal(code(r), 'step_up_required');
   ack(await cmd(phone, 'POST', '/m/v1/agents/t1m/send', { mode: 'input', text: '{Enter}' }, { stepUp: true }));
   assert.deepEqual(lastCall('tabs').argv, ['send', 't1m', '--input', '-']);
+  // A prompt typed in the app (input to an agent not in a dialog) goes to the Studio's last-prompt bar; the answer to t1m's dialog does not.
+  for (const t of terminals) hc.terminals.set(t.address, t);
+  ack(await cmd(phone, 'POST', '/m/v1/agents/t1k/send', { mode: 'input', text: 'roda os testes da API' }));
+  ack(await cmd(phone, 'POST', '/m/v1/agents/t1m/send', { mode: 'input', text: 'yes, allow it' }, { stepUp: true }));
+  const promptsOf = async (tab) => (await (await fetch(`http://127.0.0.1:${port}/api/tabs/${tab}/prompts`)).json()).prompts;
+  assert.deepEqual((await promptsOf('t1k')).map((p) => [p.text, p.src]), [['roda os testes da API', 'mobile']]);
+  assert.deepEqual(await promptsOf('t1m'), []);
+  hc.terminals.clear();
   r = await cmd(lowly, 'POST', '/m/v1/agents/t1k/send', { mode: 'run', text: 'hi' });
   assert.equal(code(r), 'scope_denied');
   r = await cmd(phone, 'POST', '/m/v1/agents/t9z/send', { mode: 'run', text: 'hi' });

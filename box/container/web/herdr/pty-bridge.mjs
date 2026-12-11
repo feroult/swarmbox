@@ -234,7 +234,9 @@ export function replayOf(xterm) {
   return { text, alt };
 }
 
-export function createPtyBridge({ hc, eventClients, writeActiveTab, sizeLog = () => {} }) {
+// recordPrompt(termId, text, src): keeps a prompt the user sent to an agent tab (session-hub.mjs); the page sends what was typed in a
+// terminal as {type: 'prompt', text} on its socket, and typePrompt records the prompt of a Studio button.
+export function createPtyBridge({ hc, eventClients, writeActiveTab, sizeLog = () => {}, recordPrompt = () => false }) {
   // Per-terminal viewport ownership + global last-active client tracking so only the last
   // channel with real user activity (keyboard/pointer/wheel/explicit tab action) sizes the PTY.
   const ptyRooms = new Map();
@@ -377,6 +379,7 @@ export function createPtyBridge({ hc, eventClients, writeActiveTab, sizeLog = ()
   // not wait. The text goes first and the Enter as its own write after a pause: text and Enter in one burst reach a TUI
   // as a paste and the Enter becomes a line break (docs/spikes/enter.md: 50 ms was the smallest passing pause, 150 ms chosen).
   async function typePrompt(termId, text) {
+    recordPrompt(termId, text, 'studio');
     const room = ptyRooms.get(termId);
     const live = room ? [room.owner, ...room.clients].find((c) => c && c.stream) : null;
     let own = null;
@@ -1034,6 +1037,10 @@ export function createPtyBridge({ hc, eventClients, writeActiveTab, sizeLog = ()
               clientRec.focused = false;
               stream.focus(false);
             }
+            return;
+          }
+          if (msg.type === 'prompt' && typeof msg.text === 'string') {
+            recordPrompt(termId, msg.text.slice(0, 20000), 'terminal');
             return;
           }
           if (msg.type === 'input' && typeof msg.data === 'string') {

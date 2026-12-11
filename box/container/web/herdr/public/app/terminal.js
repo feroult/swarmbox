@@ -604,6 +604,8 @@ export function sendPtyInput(data, targetSession = null) {
   if ((sess.resizing || sess.hydrating || sess.revealPending) && MOUSE_MOTION_INPUT_RE.test(data)) {
     return;
   }
+  // the last-prompt bar keeps what is sent to an agent at Enter (ask-bar.js), reading the screen before the agent answers
+  if (typeof actions.capturePromptInput === 'function') actions.capturePromptInput(sess, data);
   if (sess.ws && sess.ws.readyState === 1) {
     sess.ws.send(JSON.stringify({ type: 'input', data }));
     return;
