@@ -210,6 +210,7 @@ is read, never run, by the agent registry (`swarmbox_agents.py`, `agents.mjs`): 
 | `ANSWER_ALLOW`, `ANSWER_DENY` | the keys (hc key names) that answer its permission dialog from the Allow / Cancel card | none: answer in its terminal |
 | `TERM_*` | its terminal profile: resize and hydration timings, smart-copy glyphs, `TERM_IMAGE_PASTE` (`path` or `none`) | the core's TUI profile |
 | `HISTORY`, `HISTORY_FILE`, `HISTORY_FILE_ENV`, `HISTORY_FIELDS` | where its prompts are kept (a JSONL prompt history), for the sysop's tab naming | none |
+| `REPLY`, `REPLY_DIR`, `REPLY_DIR_ENV` | the format of its transcript (`claude-jsonl` or `codex-rollout`) and its folder under the home (the variable, when set, is the folder that stands for the first one), for the last answer on the Studio's agent card (`docs/sidebar-order.md`) | none (the card shows the agent's status line) |
 | `BRAIN`, `MODEL`, `NAMER`, `NAMER_MODEL`, `LOGIN_HINT` | the sysop's brain and tab namer templates, their models, what to do when it is not logged in | not usable by the sysop |
 | `SECRET_ENV`, `SECRET_FILES` | its login: variables and files (under the home) the sysop rates as secrets. A file shared with other state is `PATH:KEY,KEY` (copilot's `.copilot/config.json:authTokens,loggedInUsers,lastLoggedInUser`): the login is there while the first key holds something, and Disconnect removes those keys of the JSON (a `//` comment line is allowed) and keeps the rest | none |
 | `SETTINGS_FILE` | its settings file (under the home), where `agent/settings.json` is seeded | none |

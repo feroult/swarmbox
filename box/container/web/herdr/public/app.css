@@ -8895,3 +8895,237 @@ a.spop-link-btn { text-decoration: none; }
 .mcp-host-fields > .mcp-field:first-child { flex: 0 1 120px; }
 .mcp-args { min-height: 4.5em; resize: vertical; font-family: var(--mono); }
 .mcp-foot { margin-top: 4px; }
+
+/* ---- The user's agent list (docs/sidebar-order.md): order, folds, "For you" ---------------------------------------------------
+   A group folds under its chevron; a card folds to one line (by the user, or after a quiet while); a card or a group drags to a new
+   place; what waits on the user is a plain list at the top (colour in its dot only). */
+#sidebar-agents { position: relative; }
+.repo-group-cards { position: relative; }
+.repo-group-head { cursor: grab; touch-action: pan-y; -webkit-user-select: none; user-select: none; }
+.repo-group-head .repo-group-title { cursor: pointer; }
+.repo-group-fold {
+  appearance: none;
+  flex-shrink: 0;
+  width: 20px;
+  height: 20px;
+  margin-left: -4px;
+  padding: 0;
+  border: none;
+  border-radius: var(--r-sm);
+  background: transparent;
+  color: var(--rg-accent, var(--accent-bright));
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+}
+.repo-group-fold svg { transition: transform var(--dur-slow) var(--ease); }
+.repo-group.is-collapsed .repo-group-fold svg { transform: rotate(-90deg); }
+.repo-group-fold:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+@media (hover: hover) {
+  .repo-group-fold:hover { background: var(--surface-hover); }
+}
+.repo-group-head:has(.repo-group-fold) { padding-left: 0; gap: 4px; }
+.repo-group-head .repo-group-title { flex: 1; }
+.repo-group-count {
+  display: inline-flex;
+  align-items: center;
+  height: 18px;
+  padding: 0 6px;
+  border-radius: var(--r-pill);
+  font-family: var(--mono);
+  font-size: var(--fs-xs);
+  font-weight: 700;
+  color: var(--text-muted);
+  background: var(--surface-hover);
+}
+.repo-group-count.has-needs { color: var(--warn); background: color-mix(in srgb, var(--warn) 16%, transparent); animation: sb-breathe var(--dur-pulse) ease-in-out infinite; }
+.repo-group-sum {
+  appearance: none;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  margin-top: 4px;
+  padding: 6px 8px;
+  border: 1px dashed var(--border);
+  border-radius: 8px;
+  background: transparent;
+  color: var(--text-dim);
+  font-family: var(--mono);
+  font-size: var(--fs-sm);
+  text-align: left;
+  cursor: pointer;
+}
+.repo-group-sum:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+@media (hover: hover) {
+  .repo-group-sum:hover { border-color: var(--border-strong); color: var(--text-muted); }
+}
+.repo-group-faces { display: inline-flex; flex-shrink: 0; }
+.repo-group-faces .px-mini { margin-left: -4px; border-radius: 3px; background: var(--surface); box-shadow: 0 0 0 2px var(--surface); }
+.repo-group-faces .px-mini:first-child { margin-left: 0; }
+.repo-group-faces .px-mini[data-state="blocked"] { box-shadow: 0 0 0 2px var(--surface), 0 0 0 3px var(--warn); }
+.repo-group-sum-text { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* a card moves: whole card is the handle (mouse: press and move; touch: hold, then move) */
+.repo-group-cards > .agent-card { touch-action: pan-y; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+.agent-card.is-dragging,
+.repo-group.is-dragging {
+  position: relative;
+  z-index: 30;
+  transition: none;
+  box-shadow: 0 18px 36px -6px rgba(0, 0, 0, 0.6), 0 0 0 1px var(--ac-accent, var(--rg-accent, var(--accent)));
+  cursor: grabbing;
+}
+.repo-group.is-dragging { border-radius: 10px; background: var(--surface-2); }
+body.is-dragging-list, body.is-dragging-list * { cursor: grabbing !important; }
+
+/* the card's fold: a chevron beside its number; always on the open tab and on a folded card */
+.agent-card-right { gap: 2px; }
+.agent-card-fold {
+  appearance: none;
+  width: 18px;
+  height: 18px;
+  padding: 0;
+  border: none;
+  border-radius: 5px;
+  background: transparent;
+  color: var(--text-dim);
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+  opacity: 0;
+  transition: opacity var(--dur) ease, color var(--dur) ease, background var(--dur) ease;
+}
+.agent-card-fold svg { transition: transform var(--dur-slow) var(--ease); }
+.agent-card.active .agent-card-fold,
+.agent-card.is-folded .agent-card-fold,
+.agent-card:focus-within .agent-card-fold { opacity: 1; }
+.agent-card.is-folded .agent-card-fold svg { transform: rotate(-90deg); }
+@media (hover: hover) {
+  .agent-card:hover .agent-card-fold { opacity: 1; }
+  .agent-card-fold:hover { color: var(--text); background: var(--surface-hover); }
+}
+.agent-card-fold:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+
+/* a folded card: one line in its place (its avatar small, its name, its state) */
+.agent-card.is-folded > .agent-card-foot,
+.agent-card.is-folded > .agent-card-bar,
+.agent-card.is-folded > .ctx-progress,
+.agent-card.is-folded .agent-card-line,
+.agent-card.is-folded .pixel-zz { display: none; }
+.agent-card.is-folded .agent-card-main { padding: 4px 8px; gap: 8px; }
+.agent-card.is-folded .pixel-stage { width: 22px; height: 22px; border-radius: 4px; }
+.agent-card.is-folded .pixel-stage svg { width: 16px; height: 16px; }
+.agent-card.is-folded .agent-card-info { flex-direction: row; align-items: center; gap: 6px; }
+.agent-card.is-folded .agent-card-name { order: 0; flex: 1; min-height: 18px; font-size: var(--fs); font-weight: 600; color: var(--text-muted); }
+.agent-card.is-folded.active .agent-card-name { color: var(--text); }
+.agent-card.is-folded .agent-card-top { order: 1; flex-shrink: 0; }
+.agent-card.is-folded .agent-state-pill .work-chip { display: none; }
+
+/* a quiet agent's last answer: one line; pressed, the whole answer (its card grows, the tab stays where it is) */
+.agent-card-line[data-mode="reply"] > .agent-card-msg,
+.agent-card-line[data-mode="reply"] > .agent-card-step { display: none; }
+.agent-card-reply {
+  appearance: none;
+  display: block;
+  width: 100%;
+  min-width: 0;
+  padding: 0;
+  border: none;
+  background: transparent;
+  color: var(--text);
+  font-family: var(--mono);
+  font-size: 10.5px;
+  line-height: 1.5;
+  text-align: left;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  cursor: zoom-in;
+}
+.agent-card-reply::before { content: '↳ '; color: var(--ok); }
+.ms-reply .agent-card-reply { flex: 1; font-size: var(--fs-sm); cursor: pointer; }
+/* the phone: the whole answer in a sheet of its own (the rows keep one height) */
+.reply-sheet { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+.reply-sheet-head { display: flex; align-items: center; gap: 12px; min-width: 0; }
+.reply-sheet-ico { width: 36px; height: 36px; flex-shrink: 0; display: grid; place-items: center; border-radius: 8px; border: 1px solid var(--border); background: var(--surface); }
+.reply-sheet-ico svg { width: 24px; height: 24px; }
+.reply-sheet-who { min-width: 0; }
+.reply-sheet-name { font-family: var(--mono); font-size: var(--fs-md); font-weight: 700; color: var(--text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.reply-sheet-sub { font-family: var(--mono); font-size: var(--fs-sm); color: var(--text-dim); }
+.reply-sheet-text {
+  max-height: 52vh;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 12px;
+  border-radius: var(--r-lg);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  color: var(--text);
+  font-family: var(--mono);
+  font-size: var(--fs-md);
+  line-height: 1.6;
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+  -webkit-user-select: text;
+  user-select: text;
+}
+.reply-sheet-text::before { content: '↳ '; color: var(--ok); }
+.reply-sheet-text:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.reply-sheet-open { justify-content: center; }
+.agent-card.is-peek .agent-card-reply {
+  white-space: pre-line;
+  max-height: 13.5em;
+  overflow-y: auto;
+  cursor: zoom-out;
+  -webkit-user-select: text;
+  user-select: text;
+}
+.agent-card.is-peek .agent-card-main { align-items: flex-start; }
+.agent-card-reply:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; border-radius: 2px; }
+
+/* "For you": what waits on the user, a plain list (no box, no chips): a dot (amber: needs you, green: a new answer), the name, why */
+.attn-list {
+  display: flex;
+  flex-direction: column;
+  margin: 0 0 12px;
+  padding: 0 0 8px;
+  border-bottom: 1px solid var(--border);
+}
+.attn-list-head {
+  padding: 0 4px 4px;
+  font-family: var(--mono);
+  font-size: var(--fs-xs);
+  font-weight: 600;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--text-dim);
+}
+.attn-row {
+  appearance: none;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  height: 26px;
+  padding: 0 4px;
+  border: none;
+  border-radius: var(--r);
+  background: transparent;
+  color: var(--text);
+  font-family: var(--mono);
+  font-size: var(--fs-sm);
+  text-align: left;
+  cursor: pointer;
+}
+.attn-row:focus-visible { outline: 2px solid var(--accent); outline-offset: -1px; }
+@media (hover: hover) {
+  .attn-row:hover { background: var(--surface-hover); }
+}
+.attn-dot { width: 6px; height: 6px; flex-shrink: 0; border-radius: 50%; background: var(--ok); }
+.attn-row[data-kind="needs"] .attn-dot { background: var(--warn); animation: sb-breathe var(--dur-pulse) ease-in-out infinite; }
+.attn-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.attn-why { flex-shrink: 0; font-size: var(--fs-xs); color: var(--ok); }
+.attn-row[data-kind="needs"] .attn-why { color: var(--warn); }
+.attn-repo { flex-shrink: 0; margin-left: auto; font-size: var(--fs-xs); color: var(--text-dim); }
+.attn-more { padding: 2px 4px 0; font-family: var(--mono); font-size: var(--fs-xs); color: var(--text-dim); }

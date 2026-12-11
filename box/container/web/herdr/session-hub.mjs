@@ -60,6 +60,9 @@ export function createSessionHub({ hc, eventClients = new Set(), worktreeHub, pt
   const pollMs = options.sysopPollMs || 600;
   // The prompts sent to each agent tab (prompt-store.mjs): the newest one of each in every snapshot, the list on request
   const promptStore = options.promptStore || null;
+  // The order of the agent list (layout-store.mjs) and the last answer of each quiet agent (last-reply.mjs), in every snapshot
+  const layoutStore = options.layoutStore || null;
+  const replyReader = options.replyReader || null;
 
   // The stuck check reads each working tab's transcript time (a session file and a stat): kept per tab for about a poll interval, so a
   // burst of events or a poll right after one reads it once
@@ -101,6 +104,12 @@ export function createSessionHub({ hc, eventClients = new Set(), worktreeHub, pt
     const stuck = stuckTerminals(rawTerminals, Date.now(), process.env, cachedTranscriptMtime, seenCache);
     pruneMtimeCache(rawTerminals);
     const stuck_minutes = stuckThresholdMs() / 60000;
+    // the agent tabs (a label is enough: a tab whose agent has not started yet keeps its place)
+    const agentTabs = terminals.filter((t) => detectTerminalAgent(t) || (t.labels && t.labels['swarmbox.agent']));
+    if (layoutStore) layoutStore.sync(agentTabs);
+    const quietTabs = agentTabs
+      .filter((t) => t.status && (t.status.state === 'done' || t.status.state === 'idle'))
+      .map((t) => ({ ...t, agent: detectTerminalAgent(t) || t.labels['swarmbox.agent'] }));
     return {
       ...extra,
       terminals,
@@ -119,6 +128,8 @@ export function createSessionHub({ hc, eventClients = new Set(), worktreeHub, pt
       stuck,
       stuck_minutes,
       prompts: promptStore ? promptStore.lastByTab(rawTerminals) : {},
+      layout: layoutStore ? layoutStore.get() : null,
+      replies: replyReader ? replyReader.replies(quietTabs) : {},
       home: HOME,
     };
   }
@@ -132,6 +143,13 @@ export function createSessionHub({ hc, eventClients = new Set(), worktreeHub, pt
     if (!promptStore.add(t, text, src)) return false;
     broadcast({ type: 'prompts', prompts: promptStore.lastByTab(hc.listSnapshot()) });
     return true;
+  }
+
+  // A move, a fold or a preference of the agent list (PATCH /api/layout): every page gets the new layout at once
+  function patchLayout(body) {
+    if (!layoutStore) return null;
+    if (layoutStore.patch(body)) broadcast({ type: 'layout', layout: layoutStore.get() });
+    return layoutStore.get();
   }
 
   function promptList(termId) {
@@ -570,6 +588,7 @@ export function createSessionHub({ hc, eventClients = new Set(), worktreeHub, pt
     broadcast,
     recordPrompt,
     promptList,
+    patchLayout,
     handleEventsConnection,
     stop,
     // how many tabs the per-tab maps hold (test_long_session.py: they follow the live tabs)

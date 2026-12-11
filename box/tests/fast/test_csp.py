@@ -83,7 +83,7 @@ def run_gateway(test, script, real_ws):
     tmp = tempfile.mkdtemp(prefix="swarmbox-test-csp.")
     test.addCleanup(shutil.rmtree, tmp, True)
     web = os.path.join(tmp, "web")
-    stage_herdr_web(web)
+    stage_herdr_web(web, shared=False)
     os.symlink(os.path.join(WEB, "public"), os.path.join(web, "public"))
     if real_ws:
         os.symlink(MODULES[0], os.path.join(web, "node_modules"))
