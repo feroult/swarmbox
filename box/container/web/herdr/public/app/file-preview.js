@@ -26,6 +26,7 @@ export function getFileViewer() {
 export function closeFileDrawer() {
   if (!state.fileDrawerOpen) return;
   state.fileDrawerOpen = false;
+  if (fileViewer) fileViewer.setFocus(false);
   closeDialog(dom.fileDrawerBackdropEl);
   dom.fileDrawerBackdropEl?.classList.add('hidden');
 }

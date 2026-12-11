@@ -120,9 +120,12 @@ export function createViewer(opts) {
     jsonPretty: true,
     codeWrap: false,
     expanded: false,
+    focus: false, // full screen: the content alone, no header or subbar (F; Esc or the floating button leaves)
     lastOpen: null, // { target, opts }: what Refresh and Retry open again
   };
   let openSeq = 0; // a newer open() makes an older one stop drawing
+  let historyStarted = false; // the standalone page's first file replaces its history entry; the next ones push one each
+  let leftScroll = 0; // the scroll position of what the last open() replaced, saved in its history entry when a new one is pushed
 
   container.innerHTML = buildShellHtml(mode);
   followThemeChanges(); // drawn diagrams are drawn again in a new theme
@@ -141,6 +144,7 @@ export function createViewer(opts) {
   const menuEl = container.querySelector('[data-role="menu"]');
   const actionsEl = container.querySelector('.sbv-head-actions');
   const shellEl = container.querySelector('.sbv-shell');
+  const focusBtn = container.querySelector('[data-act="focus"]');
 
   const dom = { badgeEl, crumbsEl, metaEl, subbarEl, bodyEl, refreshBtn, dlLink, newTabLink };
 
@@ -339,6 +343,7 @@ export function createViewer(opts) {
     state.htmlSource = Boolean(openOpts.htmlSource);
     state.bust = openOpts.reload ? Date.now() : 0;
     state.codeJob = null;
+    leftScroll = bodyEl.scrollTop;
     bodyEl.innerHTML = '<div class="sbv-loading" role="status">' + escHtml(t('viewer.loading')) + '</div>';
     setSubbar(subbarEl, []);
     takeFocus();
@@ -346,13 +351,30 @@ export function createViewer(opts) {
     try {
       const stat = await getJson('/api/files/stat?' + qs.toString());
       if (stale()) return false;
-      return await render(stat, openOpts, stale);
+      const drawn = await render(stat, openOpts, stale);
+      if (drawn && openOpts.scroll && !stale()) bodyEl.scrollTop = openOpts.scroll;
+      return drawn;
     } catch (err) {
       if (stale()) return false;
       if (err instanceof ApiError) showOpenError(targetPath, err.data, false);
       else showOpenError(targetPath, null, true);
       return false;
     }
+  }
+
+  // syncHistory(url, openOpts): the standalone page keeps one history entry per file or folder opened, so the browser's Back and
+  // Forward walk them. The first one, a Refresh, a different line of the same file and an entry the browser went back or forward to
+  // replace the current entry; anything else pushes one, after the scroll position of the one it leaves is saved in it.
+  function syncHistory(url, openOpts) {
+    const here = window.location.pathname + window.location.search;
+    const samePath = (u) => new URLSearchParams(u.split('?')[1] || '').get('path') === new URLSearchParams(here.split('?')[1] || '').get('path');
+    if (openOpts.fromHistory || openOpts.reload || !historyStarted || samePath(url)) {
+      if (here !== url) window.history.replaceState(window.history.state, '', url);
+    } else {
+      window.history.replaceState({ ...(window.history.state || {}), scroll: leftScroll }, '', here);
+      window.history.pushState(null, '', url);
+    }
+    historyStarted = true;
   }
 
   async function render(stat, openOpts, stale) {
@@ -377,10 +399,7 @@ export function createViewer(opts) {
     }
     if (mode === 'standalone') {
       document.title = t('viewer.doc_title', { name: stat.name });
-      const nextUrl = viewUrlFor(stat.path, stat.line);
-      if (window.location.pathname + window.location.search !== nextUrl) {
-        window.history.replaceState(null, '', nextUrl);
-      }
+      syncHistory(viewUrlFor(stat.path, stat.line), openOpts);
     }
 
     if (stat.kind === 'dir') {
@@ -484,6 +503,41 @@ export function createViewer(opts) {
     container.classList.toggle('expanded', state.expanded);
     expandBtn?.setAttribute('aria-pressed', String(state.expanded));
   });
+  // Full screen: the shell takes the browser's full screen where it can (the Fullscreen API; not on an iPhone) and, in any case,
+  // hides the header and the subbar. Leaving the browser's full screen (its own Esc) leaves it too.
+  function setFocus(on) {
+    on = Boolean(on);
+    if (state.focus === on) return;
+    state.focus = on;
+    shellEl.classList.toggle('is-focus', on);
+    focusBtn?.setAttribute('aria-pressed', String(on));
+    if (typeof document === 'undefined') return;
+    if (on) {
+      if (shellEl.requestFullscreen && !document.fullscreenElement) shellEl.requestFullscreen().catch(() => {});
+      shellEl.focus({ preventScroll: true });
+    } else if (document.fullscreenElement === shellEl) {
+      document.exitFullscreen().catch(() => {});
+    }
+  }
+  if (typeof document !== 'undefined') {
+    document.addEventListener('fullscreenchange', () => {
+      if (state.focus && document.fullscreenElement !== shellEl) setFocus(false);
+    });
+  }
+  focusBtn?.addEventListener('click', () => setFocus(!state.focus));
+  container.querySelector('[data-act="focus-exit"]')?.addEventListener('click', () => setFocus(false));
+
+  // The standalone page's Back and Forward open the file or folder of the entry, at the scroll position it was left at
+  if (mode === 'standalone' && typeof window !== 'undefined') {
+    window.addEventListener('popstate', (ev) => {
+      const qs = new URLSearchParams(window.location.search);
+      const target = qs.get('path');
+      if (!target) return;
+      const line = Number(qs.get('line')) || null;
+      open(target, { line, fromHistory: true, scroll: (ev.state && ev.state.scroll) || 0 });
+    });
+  }
+
   container.querySelector('[data-act="close"]')?.addEventListener('click', () => {
     if (onClose) onClose();
   });
@@ -494,6 +548,12 @@ export function createViewer(opts) {
     if (ev.key === 'Escape' && menuOpen()) {
       ev.preventDefault();
       setMenu(false);
+    } else if (ev.key === 'Escape' && state.focus) {
+      ev.preventDefault();
+      setFocus(false);
+    } else if ((ev.key === 'f' || ev.key === 'F') && !ev.repeat) {
+      ev.preventDefault();
+      setFocus(!state.focus);
     } else if ((ev.key === 'r' || ev.key === 'R') && !ev.repeat) {
       if (!refreshBtn || refreshBtn.disabled || refreshBtn.classList.contains('hidden')) return;
       ev.preventDefault();
@@ -513,6 +573,8 @@ export function createViewer(opts) {
     setInlineBusy,
     getInlineTag: () => (state.inline ? state.inline.tag : ''),
     handleKey,
+    isFocused: () => state.focus,
+    setFocus,
     getPath: () => state.path,
     viewUrlFor,
   };

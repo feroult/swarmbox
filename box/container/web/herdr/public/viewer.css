@@ -231,6 +231,33 @@ a.sbv-pill-btn { display: inline-flex; align-items: center; text-decoration: non
   position: relative;
 }
 
+/* Full screen (F): the content alone. The shell takes the browser's full screen where it can; without it (an iPhone) it covers the
+   page. A small button stays in the corner to leave (and Esc). */
+.sbv-shell { position: relative; }
+.sbv-shell.is-focus { position: fixed; inset: 0; z-index: 900; background: var(--bg); }
+.sbv-shell.is-focus > :is(.sbv-head, .sbv-subbar) { display: none; }
+.sbv-focus-exit { display: none; }
+.sbv-shell.is-focus > .sbv-focus-exit {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  position: absolute;
+  top: max(10px, env(safe-area-inset-top));
+  right: max(14px, env(safe-area-inset-right));
+  z-index: 2;
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  border: 1px solid var(--border);
+  background: var(--sheet);
+  color: var(--text-muted);
+  opacity: 0.35;
+  cursor: pointer;
+  transition: opacity 0.15s ease;
+}
+.sbv-shell.is-focus > .sbv-focus-exit:is(:hover, :focus-visible) { opacity: 1; color: var(--text); }
+@media (hover: none) { .sbv-shell.is-focus > .sbv-focus-exit { opacity: 0.7; } }
+
 .sbv-loading, .sbv-empty {
   padding: 36px 20px;
   text-align: center;
