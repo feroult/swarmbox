@@ -1,9 +1,11 @@
 # The last-prompt bar
 
-The Web Studio shows, above an agent's terminal, the last prompt the user sent it: one line with the time, the text (a click shows it
-all), and four buttons: go back to it in the terminal, copy it, put it back into the agent's input (a paste, no Enter), and the
-earlier prompts (Alt+H; ↑ ↓ and Enter go back to one). The bar is there for every agent tab, with or without a prompt, so the
-terminal keeps its size; a shell tab has none.
+The Web Studio shows the last prompt the user sent to an agent as the second row of the agent's header, under its name and worktree:
+the same surface and inset as the row above, its `❯` (in the agent's colour) in the column of the agent's icon, then the text (a click
+shows it all), the time, and the buttons: show it in the terminal, copy it, and the earlier prompts (Alt+H; ↑ ↓ and Enter go back to
+one). A button that cannot work is not shown: there is no way back for an agent that draws a full screen, so that button is not there,
+and in that agent's list Enter copies the prompt, and the list's foot says why. The bar is there for every agent tab, with or without
+a prompt, so the terminal keeps its size; a shell tab has none.
 
 ## Where the prompts come from
 
@@ -31,6 +33,11 @@ history. An agent prints the prompt back near it (Claude Code one line above, on
 conversation again (Claude Code after a resize, which disposes of the markers), so going back looks for the prompt's first words next
 to the marker, then in the whole history, newest first; a line that starts with a prompt mark (`❯ `, `> `) wins over one that only
 has the words. A prompt this page did not see typed (the phone, another page) is found by its words alone.
+
+The way back scrolls to the prompt's first line and lights every row of it for a moment: a long prompt wraps, a multi-line one goes on
+in lines of its own (Claude Code indents them). Its words are followed down from the first line, spaces, frame and prompt marks
+aside, until they are all there or a line is not theirs (the agent's answer); a blank line counts only inside the prompt
+(`promptRows`).
 
 There is no way back when the prompt left the terminal's history (Settings › Terminal › Scrollback), and none for an agent that
 draws a full screen (the alternate screen): its history is inside the program, not in the terminal. The button then says so.

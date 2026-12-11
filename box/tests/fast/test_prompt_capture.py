@@ -95,6 +95,16 @@ out.find = {
   quoted: pc.findPromptLine(t, 'refatora o compositor'),
   multiline: pc.findPromptLine(t, '\n  refatora o compositor\nmais uma linha'),
 };
+// The rows a prompt takes, to light them all: wrapped, multi-line as Claude Code prints it back, a blank line inside, the answer after
+const multi = await screen(['saída', '❯ corrija o flicker do grok', '  depois rode os testes', '', '● Feito.',
+  '❯ um', '', '  dois', '', '● ok'].join('\r\n'), 50, 12);
+out.rows = {
+  one: pc.promptRows(t, 'refatora o compositor', 32),
+  wrapped: pc.promptRows(t, 'palavra '.repeat(12) + 'fim', 20),
+  multiline: pc.promptRows(multi, 'corrija o flicker do grok\ndepois rode os testes', 1),
+  blankInside: pc.promptRows(multi, 'um\n\ndois', 5),
+  shownShorter: pc.promptRows(multi, 'corrija o flicker do grok\ne mais coisas que o agente não mostrou', 1),
+};
 const alt = await screen('\x1b[?1049h' + hist.join('\r\n'), 50, 10);
 out.find.altScreen = pc.findPromptLine(alt, 'saída 39');
 console.log(JSON.stringify(out));
@@ -189,6 +199,9 @@ class PromptCaptureTest(unittest.TestCase):
     def test_a_wrapped_or_multiline_prompt_is_found_by_its_first_words(self):
         self.assertEqual(self.out["find"]["wrapped"], 20)
         self.assertEqual(self.out["find"]["multiline"], 32)
+
+    def test_the_highlight_covers_every_row_of_the_prompt_and_stops_at_the_answer(self):
+        self.assertEqual(self.out["rows"], {"one": 1, "wrapped": 3, "multiline": 2, "blankInside": 3, "shownShorter": 1})
 
     def test_no_way_back_when_the_prompt_left_the_history_or_the_agent_draws_a_full_screen(self):
         self.assertEqual(self.out["find"]["missing"], -1)
