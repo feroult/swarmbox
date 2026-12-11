@@ -174,6 +174,8 @@ export function tuiTimings(term) {
 }
 
 const PROMPT_ENTER_GAP_MS = 150;
+// How long the size of a PTY whose owner's socket closed waits for that owner to come back before another window takes it.
+const HANDOFF_GRACE_MS = 2500;
 
 // Backpressure: when a browser socket holds more than this unsent (a slow phone), its hc stream gets no more credit until the socket
 // drains below half, checked every WS_DRAIN_POLL_MS. Each socket has its own stream, so one slow reader never slows another.
@@ -301,9 +303,15 @@ export function createPtyBridge({ hc, eventClients, writeActiveTab, sizeLog = ()
     return { cols: clampCols(fallbackCols), rows: clampRows(fallbackRows) };
   }
   // herdr-core sizes a PTY from its attached streams: an attach or a resize frame applies that stream's size,
-  // and so does focus(true) (it re-applies the size that stream last sent), and closing a stream applies a
-  // remaining one's. So every stream must always have told hc its client's current size, or a later focus(true)
-  // re-applies a stale size (a SIGWINCH and a full redraw nobody masked).
+  // and so does focus(true) (it re-applies the size that stream last sent), closing a stream applies a remaining
+  // one's, and so does ANY write on a stream that is not focus(false): a key, but also a mouse or focus report or
+  // the reply to a query that a page's xterm sends on its own (measured with hc 0.1.21). So a stream left at
+  // another size than the PTY (a window that joined at another size, or owned the PTY before another device took
+  // it) resized the PTY behind the gateway's back as soon as its page reported a mouse move: the program redrew for
+  // that size, and again for the owner's at its next key, unmasked (the agents that turn on mouse and focus reporting
+  // flickered and re-framed; the size log showed 127x28 <-> 200x120 every few seconds). Every stream of
+  // a room is kept at the PTY's size (alignRoomStreams): those writes, focuses and closes change nothing, and the
+  // size changes only where the gateway decides it (a claiming attach, a resize, a claim, a hand-off).
   function sendStreamSize(rec) {
     if (!rec.stream) return;
     rec.stream.resize(rec.wantCols, rec.wantRows);
@@ -313,12 +321,45 @@ export function createPtyBridge({ hc, eventClients, writeActiveTab, sizeLog = ()
     if (room) {
       room.ptyCols = rec.wantCols;
       room.ptyRows = rec.wantRows;
+      alignRoomStreams(room, rec.wantCols, rec.wantRows);
     }
     const t = hc.terminals.get(rec.termId);
     if (t) {
       t.cols = rec.wantCols;
       t.rows = rec.wantRows;
     }
+  }
+  // The other streams of the room told hc the PTY's size: same size, so hc changes nothing now, and nothing later.
+  function alignRoomStreams(room, cols, rows) {
+    for (const peer of room.clients) {
+      if (!peer.stream || (peer.streamCols === cols && peer.streamRows === rows)) continue;
+      peer.stream.resize(cols, rows);
+      peer.streamCols = cols;
+      peer.streamRows = rows;
+    }
+  }
+  // The owner went (its window closed, the phone gave its hold back): the PTY takes the size of the window that shows
+  // this terminal and was active last, masked, and that window owns it. hc would apply a remaining stream's size by
+  // itself, but every stream has the PTY's size (alignRoomStreams), so nothing moves unless the gateway moves it.
+  function handOff(room, reason) {
+    let next = null;
+    for (const c of room.clients) {
+      if (c.ws && c.ws.readyState === 1 && c.stream && c.focused && (!next || (c.lastActiveMs || 0) > (next.lastActiveMs || 0))) next = c;
+    }
+    if (!next || (next.wantCols === room.ptyCols && next.wantRows === room.ptyRows)) return;
+    if (typeof next.onPeerResize === 'function') next.onPeerResize();
+    claimPtyOwnership(room, next, { reason });
+    next.stream.focus(true);
+  }
+  // An owner's socket that closed may be a drop it comes back from (a phone on a poor link reconnects in well under this):
+  // the hand-off waits, and a claim meanwhile (the reconnect of the active device) makes it moot. Until then nothing moves.
+  function handOffLater(room) {
+    if (room.handOffTimer) clearTimeout(room.handOffTimer);
+    room.handOffTimer = setTimeout(() => {
+      room.handOffTimer = null;
+      if (!room.owner && ptyRooms.get(room.termId) === room) handOff(room, 'handoff');
+    }, HANDOFF_GRACE_MS);
+    if (room.handOffTimer.unref) room.handOffTimer.unref();
   }
   // A PTY resize redraws the program for EVERY client attached to it, not only the one that asked: mask the
   // redraw on the others too, so a second window or device never paints the reflow without the loader.
@@ -478,9 +519,10 @@ export function createPtyBridge({ hc, eventClients, writeActiveTab, sizeLog = ()
     const room = ptyRooms.get(termId);
     if (room) {
       room.clients.delete(rec);
-      if (room.owner === rec) room.owner = null;
+      const wasOwner = room.owner === rec;
+      if (wasOwner) room.owner = null;
       if (room.clients.size === 0) ptyRooms.delete(termId);
-      else maskRoomPeers(room, rec);
+      else if (wasOwner) handOff(room, 'release');
       noteRoom(room, rec, 'release');
     }
     if (rec.stream) {
@@ -892,6 +934,16 @@ export function createPtyBridge({ hc, eventClients, writeActiveTab, sizeLog = ()
       clientRec.stream = stream;
       clientRec.streamCols = clampCols(attachCols);
       clientRec.streamRows = clampRows(attachRows);
+      if (room.owner === clientRec) {
+        // a claiming attach gave the PTY its size: the others' streams follow (alignRoomStreams)
+        alignRoomStreams(room, clientRec.streamCols, clientRec.streamRows);
+      } else if (room.ptyCols > 0 && room.ptyRows > 0 && (clientRec.streamCols !== room.ptyCols || clientRec.streamRows !== room.ptyRows)) {
+        // the PTY took another size while this attach was in flight, and the attach gave it back the size it asked: the room's again
+        maskRoomPeers(room, clientRec);
+        stream.resize(room.ptyCols, room.ptyRows);
+        clientRec.streamCols = room.ptyCols;
+        clientRec.streamRows = room.ptyRows;
+      }
       noteRoom(room, clientRec, 'attach');
       clientRec.onPeerResize = () => {
         if (hydrating || ws.readyState !== 1) return;
@@ -1084,15 +1136,18 @@ export function createPtyBridge({ hc, eventClients, writeActiveTab, sizeLog = ()
       hydrating = false;
       resizing = false;
       room.clients.delete(clientRec);
-      if (room.owner === clientRec) room.owner = null;
+      const wasOwner = room.owner === clientRec;
+      if (wasOwner) room.owner = null;
       sizeLog('detach', { term: termId, client: clientRec.tag, clients: room.clients.size, owner: room.owner ? room.owner.tag : '-' });
       if (room.clients.size === 0) {
         if (ptyRooms.get(termId) === room) ptyRooms.delete(termId);
         pruneModes(termId);
+      } else if (wasOwner) {
+        handOffLater(room);
       }
-      // Closing this stream makes herdr-core apply a remaining stream's size: when that differs, the
-      // program redraws for the clients still attached, so mask it for them.
-      else if ([...room.clients].some((c) => c.streamCols && (c.streamCols !== clientRec.streamCols || c.streamRows !== clientRec.streamRows))) {
+      // Closing this stream makes herdr-core apply a remaining stream's size; they all have the PTY's (alignRoomStreams), but
+      // should one not, the program redraws for the clients still attached: mask it for them.
+      if ([...room.clients].some((c) => c.stream && (c.streamCols !== room.ptyCols || c.streamRows !== room.ptyRows))) {
         maskRoomPeers(room, clientRec);
       }
       clientRec.onPeerResize = null;
