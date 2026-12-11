@@ -80,6 +80,8 @@ class CopilotMcp(unittest.TestCase):
 # FAKE_UNPACK_AS: the version folder it unpacks to.
 FAKE_NPM = r"""#!/bin/bash
 echo "args=$*" >> "$FAKE_CALLS"
+# npm 11 warns of an npm_config_* it does not know, as the real install showed ("Unknown env config "devdir""); npm 12 will refuse it
+[ -z "${npm_config_devdir:-}" ] || echo 'npm warn Unknown env config "devdir"' >&2
 shift
 while [ $# -gt 0 ]; do
     case "$1" in --prefix) prefix=$2; shift 2 ;; -*) shift ;; *) pkg=$1; shift ;; esac
@@ -146,6 +148,7 @@ class CopilotInstall(unittest.TestCase):
         self.assertEqual(r.returncode, 0, r.stderr)
         self.assertEqual(r.stdout, "", "stdout belongs to the addon being run")
         self.assertIn("copilot: installed GitHub Copilot CLI 1.0.124.", r.stderr)
+        self.assertNotIn("Unknown env config", r.stderr)
         with open(self.calls) as f:
             self.assertEqual(f.read(), "args=install -g --prefix %s @github/copilot@latest\n" % self.prefix)
         dist = os.path.join(self.prefix, "lib", "copilot-dist")
