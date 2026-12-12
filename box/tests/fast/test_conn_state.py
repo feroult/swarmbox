@@ -29,6 +29,12 @@ CASES = {
     "no_tab": ({"eventsUp": True, "everUp": True, "ptyUp": False, "hasActive": False}, 5000),
     "back": ({"eventsUp": True, "everUp": True, "ptyUp": False, "hasActive": True, "backAt": 1000, "ptyDownAt": 1000}, 1100),
     "back_over": ({"eventsUp": True, "everUp": True, "ptyUp": True, "hasActive": True, "backAt": 1000}, 3000),
+    # a probe of the open events socket (conn-probe.js) sent at 1000 and not answered yet
+    "probe_early": ({"eventsUp": True, "everUp": True, "ptyUp": True, "hasActive": True, "probeAt": 1000}, 2000),
+    "waiting": ({"eventsUp": True, "everUp": True, "ptyUp": True, "hasActive": True, "probeAt": 1000}, 2500),
+    "waiting_long": ({"eventsUp": True, "everUp": True, "ptyUp": True, "hasActive": True, "probeAt": 1000}, 20000),
+    "probe_but_down": ({"eventsUp": False, "everUp": True, "ptyUp": False, "hasActive": True, "eventsDownAt": 1000, "ptyDownAt": 1000,
+                        "probeAt": 1000}, 2500),
 }
 
 
@@ -66,6 +72,10 @@ console.log(JSON.stringify(out));
             "no_tab": ("none", "ok", "live"),
             "back": ("back", "warn", "live"),
             "back_over": ("none", "ok", "live"),
+            "probe_early": ("none", "ok", "live"),  # an answer within 1.5 s shows nothing
+            "waiting": ("waiting", "ok", "live"),   # neutral words, and the terminal stays live: keys go on into its socket
+            "waiting_long": ("waiting", "ok", "live"),
+            "probe_but_down": ("lost", "ok", "offline"),  # a socket that closed speaks for itself
         }
         self.assertEqual({k: self.view(k) for k in expected}, expected)
 
@@ -76,6 +86,8 @@ console.log(JSON.stringify(out));
         self.assertIsNone(self.got["stuck"]["next"])
         self.assertIsNone(self.got["healthy"]["next"])
         self.assertIsNone(self.got["back_over"]["next"])
+        self.assertEqual(self.got["probe_early"]["next"], 500)  # the banner shows 1.5 s after the probe
+        self.assertIsNone(self.got["waiting"]["next"])
 
 if __name__ == "__main__":
     unittest.main()

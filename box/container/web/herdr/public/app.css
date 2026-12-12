@@ -2249,6 +2249,8 @@ button.brand:focus-visible { outline: 1px solid var(--accent); outline-offset: 1
   background: var(--red);
 }
 .conn-banner[data-state="back"] .conn-banner-dot { background: var(--green); }
+.conn-banner[data-state="waiting"] .conn-banner-card { border-color: var(--border-strong); }
+.conn-banner[data-state="waiting"] .conn-banner-dot { background: var(--text-muted); }
 .conn-banner-words { min-width: 0; }
 .conn-banner-hint { color: var(--text-muted); }
 .conn-banner-hint[hidden], .conn-retry[hidden] { display: none; }
