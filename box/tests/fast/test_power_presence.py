@@ -1,5 +1,6 @@
 """power-presence.mjs: the gateway's part of swarmbox-power (docs/power.md). presence.json exists while a client is in the
-foreground and says when one last changed; traffic.json says when a preview was last visited, written at most once per interval.
+foreground and says when one last changed (a client whose socket came back by itself, quiet, keeps it in the foreground without
+counting as a change); traffic.json says when a preview was last visited, written at most once per interval.
 Nothing else is written. A temporary SB_RUN_DIR; node runs the module directly."""
 import json
 import os
@@ -41,7 +42,9 @@ out.traffic_soon_after = read(p.trafficFile);
 t += 10000;
 p.traffic();
 out.traffic_later = read(p.trafficFile);
-p.set(b, { state: 'foreground' });
+t += 60000;
+p.set(b, { state: 'foreground', quiet: true });
+out.quiet_reconnect = read(p.presenceFile);
 p.stop();
 out.after_stop = read(p.presenceFile);
 out.files = fs.readdirSync(process.env.RUN + '/power').sort();
@@ -66,6 +69,7 @@ class PowerPresence(unittest.TestCase):
         self.assertEqual(out["traffic"], {"at": t0 + 12})
         self.assertEqual(out["traffic_soon_after"], {"at": t0 + 12})
         self.assertEqual(out["traffic_later"], {"at": t0 + 25})
+        self.assertEqual(out["quiet_reconnect"], {"until": t0 + 85 + 30, "active_at": t0 + 5})
         self.assertIsNone(out["after_stop"])
         self.assertEqual(out["files"], ["traffic.json"])
 

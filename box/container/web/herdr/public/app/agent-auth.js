@@ -5,6 +5,7 @@ import { state, actions } from './state.js';
 import { t, errorText } from './i18n.js';
 import { openDialog, closeDialog, isDialogOpen } from './dialog-focus.js';
 import { pixelIconHtml } from './icons.js';
+import { backgroundFetch } from './background.js';
 
 const DISMISSED_KEY = 'swarmbox-herdr-auth-dismissed';
 const ACTIVE_STATES = new Set(['starting', 'waiting', 'checking']);
@@ -91,9 +92,11 @@ export function updateAuthPill() {
   pill.classList.remove('hidden');
 }
 
-export async function fetchAgentAuth() {
+// { background: true }: a timer's read (the polls of the open dialogs; background.js); any failure keeps what shows
+export async function fetchAgentAuth({ background = false } = {}) {
   try {
-    const r = await fetch('/api/agents/auth', { cache: 'no-store' });
+    const opts = { cache: 'no-store' };
+    const r = await (background ? backgroundFetch('/api/agents/auth', opts) : fetch('/api/agents/auth', opts));
     if (!r.ok) return state.agentAuth || null;
     const data = await r.json();
     if (data && Array.isArray(data.agents)) {
@@ -218,7 +221,7 @@ function renderSheet() {
   // while an agent is still being installed, read the list again: its card gets its Connect button when the install ends
   clearTimeout(pendingTimer);
   if (installed.some(onItsWay)) {
-    pendingTimer = setTimeout(() => { if (sheetRoot && isDialogOpen(sheetRoot)) fetchAgentAuth(); }, 3000);
+    pendingTimer = setTimeout(() => { if (sheetRoot && isDialogOpen(sheetRoot)) fetchAgentAuth({ background: true }); }, 3000);
   }
 }
 let pendingTimer = null;
@@ -263,7 +266,7 @@ function startPoll() {
   stopPoll();
   pollTimer = setInterval(() => {
     if (!modalRoot || !isDialogOpen(modalRoot) || !activeAgentId) { stopPoll(); return; }
-    fetchAgentAuth();
+    fetchAgentAuth({ background: true });
   }, 500);
 }
 

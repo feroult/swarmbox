@@ -20,6 +20,7 @@ import {
 import { tabAgentKind, tabTitleParts } from './icons.js';
 import { showTermToast } from './ui-chrome.js';
 import { t as tr } from './i18n.js';
+import { backgroundUrl, watchInput } from './background.js';
 import {
   clearTouchOffset,
   touchOffsetOnScroll,
@@ -69,6 +70,23 @@ export function reconnectDelay(cap, rank = 0, rand = Math.random) {
   const top = Math.min(Math.max(Number(cap) || 0, RECONNECT_FLOOR_MS), RECONNECT_MAX_MS);
   const jitter = rand() * (top - RECONNECT_FLOOR_MS);
   return Math.round(rank > 0 ? top + rank * RECONNECT_STAGGER_MS + jitter : RECONNECT_FLOOR_MS + jitter);
+}
+
+// A session down for longer than RECONNECT_SLOW_AFTER_MS (the box is away: a VM that sleeps, a host that answers 503) tries every
+// RECONNECT_SLOW_MS instead: a page left open does not knock every 3 s for hours. A key, a click, the tab showing again or the
+// window's focus reconnect it at once (ensureConnectionsAlive). The timer's reconnects are background requests (background.js).
+export const RECONNECT_SLOW_AFTER_MS = 60000;
+export const RECONNECT_SLOW_MS = 30000;
+export function sessionRetryDelay(cap, rank, downForMs, rand = Math.random) {
+  if (downForMs >= RECONNECT_SLOW_AFTER_MS) return RECONNECT_SLOW_MS + rank * RECONNECT_STAGGER_MS + Math.round(rand() * 5000);
+  return reconnectDelay(cap, rank, rand);
+}
+
+// The events socket's wait (app.js connectEvents) before its n-th try in a row (from 0): 1.2 s, doubled each time, a minute at most
+export const EVENTS_RETRY_MS = 1200;
+export const EVENTS_RETRY_MAX_MS = 60000;
+export function eventsRetryDelay(failures) {
+  return Math.min(EVENTS_RETRY_MS * 2 ** Math.max(0, Math.min(Number(failures) || 0, 10)), EVENTS_RETRY_MAX_MS);
 }
 
 // A pane's name for assistive tech: the tab it shows. Set only when it changes (a rename), never rebuilt.
@@ -1444,7 +1462,8 @@ export function openSessionSocket(sess, opts = {}) {
     const focusedFlag = isActiveFocused ? '' : '&focused=0';
     const clientFlag = `&clientId=${encodeURIComponent(STUDIO_CLIENT_ID)}`;
     const wsUrl = `${proto}//${location.host}/ws/pty/${encodeURIComponent(sess.address)}?cols=${initCols}&rows=${initRows}${reconnectFlag}${focusedFlag}${clientFlag}&view=${encodeURIComponent(viewTag(sess))}`;
-    const ws = new WebSocket(wsUrl);
+    // a reconnect the timer sends is a background request; one a person caused (ensureConnectionsAlive) is not
+    const ws = new WebSocket(opts.background ? backgroundUrl(wsUrl) : wsUrl);
     ws.binaryType = 'arraybuffer';
     sess.ws = ws;
 
@@ -1458,6 +1477,7 @@ export function openSessionSocket(sess, opts = {}) {
       if (resetPending) { resetPending = false; sess.term.reset(); }
       sess.connected = true;
       sess.reconnectDelay = RECONNECT_FLOOR_MS;
+      sess.downSince = 0;
       if (state.activeId === sess.address) {
         state.ptyConnected = true;
         syncConnPill();
@@ -1573,13 +1593,14 @@ export function openSessionSocket(sess, opts = {}) {
       if (state.tabSessions.get(sess.address) === sess && state.terminals.some((t) => t.address === sess.address)) {
         const others = Array.from(state.tabSessions.values()).filter((x) => x.address !== state.activeId);
         const rank = sess.address === state.activeId ? 0 : others.indexOf(sess) + 1;
-        const delay = reconnectDelay(sess.reconnectDelay, rank);
+        if (!sess.downSince) sess.downSince = Date.now();
+        const delay = sessionRetryDelay(sess.reconnectDelay, rank, Date.now() - sess.downSince);
         sess.reconnectDelay = Math.min(Math.round(sess.reconnectDelay * RECONNECT_FACTOR), RECONNECT_MAX_MS);
         sess.reconnectTimer = setTimeout(() => {
           sess.reconnectTimer = null;
           if (document.visibilityState === 'hidden') return;
           if (state.tabSessions.get(sess.address) === sess && !sess.ws) {
-            openSessionSocket(sess, { silent: true, reset: true, reconnect: true });
+            openSessionSocket(sess, { silent: true, reset: true, reconnect: true, background: true });
           }
         }, delay);
       }
@@ -1781,6 +1802,13 @@ export function initTerminal() {
     uploadAndPasteImages(imgs, activeSession());
   });
 
+  // a key or a click on a page whose sockets are down reconnects them now, without the background mark (the timers wait up to a
+  // minute between tries once the box has been away for a while)
+  watchInput(() => {
+    const sess = activeSession();
+    const down = (ws) => !ws || ws.readyState === 2 || ws.readyState === 3;
+    if (down(state.eventsWs) || (sess && down(sess.ws))) ensureConnectionsAlive();
+  });
   document.addEventListener('visibilitychange', () => {
     if (document.visibilityState === 'visible') {
       ensureConnectionsAlive();

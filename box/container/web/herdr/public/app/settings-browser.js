@@ -14,6 +14,7 @@ import {
   el, closeSettings, flashSettingsFeedback, makeBusyBtn, makeGroup, makeHostInputRow, makeSettingRow, makeSkeleton, makeSwitch,
   renderSettingsBody, segRadios,
 } from './settings.js';
+import { backgroundFetch } from './background.js';
 
 const S = { data: null, error: '', loading: false, busy: '', timer: null };   // busy: mode, start, stop, idle or profile
 const IDLE_CHOICES = [5, 10, 30, 60, 0];
@@ -23,29 +24,30 @@ const rerender = () => { if (shown()) renderSettingsBody(); };
 
 export const browserBusy = () => Boolean(S.busy);
 
-async function call(url, body) {
+async function call(url, body, { background = false } = {}) {
   const init = body === undefined ? { cache: 'no-store' }
     : { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) };
-  const r = await fetch(url, init);
+  const r = await (background ? backgroundFetch(url, init) : fetch(url, init));
   const data = await r.json().catch(() => ({}));
   if (!r.ok) throw new Error(errorText(data, t('settings.browser_failed')));
   return data;
 }
 
-export async function loadBrowser() {
+// { background: true }: the poll's read (a timer's, background.js), whose failure keeps what shows, without an error
+export async function loadBrowser({ background = false } = {}) {
   clearTimeout(S.timer);
   S.timer = null;
   if (S.loading) return;
   S.loading = true;
   try {
-    S.data = await call('/api/browser');
+    S.data = await call('/api/browser', undefined, { background });
     S.error = '';
   } catch (err) {
-    S.error = err.message || String(err);
+    if (!background || !S.data) S.error = err.message || String(err);
   }
   S.loading = false;
   rerender();
-  if (shown()) S.timer = setTimeout(() => { S.timer = null; if (shown() && !S.busy) loadBrowser(); }, POLL_MS);
+  if (shown()) S.timer = setTimeout(() => { S.timer = null; if (shown() && !S.busy) loadBrowser({ background: true }); }, POLL_MS);
 }
 
 async function act(what, url, body, okText) {
