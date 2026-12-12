@@ -9,7 +9,6 @@ import {
   ICO_MB_DOTS_SVG,
   ICO_MB_PLUS_SVG,
   ICO_MB_X_SVG,
-  ICO_MB_CHEVRON_SVG,
   REPO_GROUP_ACCENTS,
   shortDisplayPath,
   tabTitleParts,
@@ -548,6 +547,7 @@ function cardMenuExtras(term, cardEl) {
   }
   const folded = cardEl.classList.contains('is-folded');
   items.push({
+    lead: true, // the first item of the menu (the card has no fold button)
     label: folded ? tr('tabs.menu_unfold_card') : tr('tabs.menu_fold_card'),
     kbd: folded ? '→' : '←',
     onClick: () => (folded ? unfoldCard(term, cardEl) : setFolded(term, true, cardEl.dataset.cardName || '')),
@@ -1726,21 +1726,8 @@ export function renderTabs(force = false) {
       cClose.innerHTML = ICO_MB_X_SVG;
       wireCloseBtn(cClose, t, label, 'card', card);
       cTopActs.append(cMore, cClose);
-      // the card's fold: always there on the open tab and on a folded card, on hover or focus on the others
-      const cFold = document.createElement('button');
-      cFold.type = 'button';
-      cFold.className = 'agent-card-fold';
-      cFold.innerHTML = ICO_MB_CHEVRON_SVG;
-      cFold.title = tr(fold.folded ? 'tabs.card_unfold' : 'tabs.card_fold');
-      cFold.setAttribute('aria-label', tr(fold.folded ? 'tabs.card_unfold_named' : 'tabs.card_fold_named', { name: label }));
-      cFold.setAttribute('aria-expanded', fold.folded ? 'false' : 'true');
-      cFold.addEventListener('click', (e) => {
-        e.stopPropagation();
-        closeCardMenu();
-        if (fold.folded) unfoldCard(t, card);
-        else setFolded(t, true, label);
-      });
-      cRight.append(cFold, cIdx, cTopActs);
+      // no fold button: folding is the first item of the ⋯ menu (and ←/→), so the corner leaves the state pill its room
+      cRight.append(cIdx, cTopActs);
       // the stuck detector's pill is the state box itself (one name for "stuck"), still a button that explains
       const cStuck = stuckBadge(t);
       if (cStuck) {

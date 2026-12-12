@@ -76,7 +76,6 @@ const MB = (d) => `<svg class="mb-ico" viewBox="0 0 16 16" width="14" height="14
 export const ICO_MB_DOTS_SVG = '<svg class="mb-ico" viewBox="0 0 16 16" width="14" height="14" fill="currentColor" aria-hidden="true"><circle cx="3.25" cy="8" r="1.35"/><circle cx="8" cy="8" r="1.35"/><circle cx="12.75" cy="8" r="1.35"/></svg>';
 export const ICO_MB_PLUS_SVG = MB('<path d="M8 3v10M3 8h10"/>');
 export const ICO_MB_X_SVG = MB('<path d="M4.25 4.25l7.5 7.5M11.75 4.25l-7.5 7.5"/>');
-export const ICO_MB_CHEVRON_SVG = MB('<path d="M4.5 6.25L8 9.75l3.5-3.5"/>');
 export const ICO_PLUS_SM_SVG = '<svg viewBox="0 0 16 16" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M8 3.5v9M3.5 8h9"/></svg>';
 export const ICO_REFRESH_SVG = '<svg viewBox="0 0 16 16" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M13.2 8a5.2 5.2 0 1 1-1.3-3.4"/><path d="M13.2 2.8v2.7h-2.7"/></svg>';
 
