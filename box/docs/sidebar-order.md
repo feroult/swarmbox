@@ -52,12 +52,14 @@ with no border, then the actions in a box of their own:
 
 - `●3` files not committed, `↑2` commits not pushed, `↑…` a push running, `◌` a check running, `✕` a check failed or a push refused;
 - the worktrees, a branch sign and how many (with an amber dot when one needs a look);
-- the Sysop's context of the repository, its book sign;
+- the Sysop's context of the repository, its book sign and its age or state. The book takes the colour of the state and the word a
+  step quieter, with no fill until the pointer is on it: green while it is fresh (under an hour), a cooler green under a day, then
+  neutral; the accent with a line under the word while it is written; amber with a dot on the book when it failed or got no answer;
 - on a collapsed group, `!n` when agents need the user.
 
 Each sign says its words on hover (and to a screen reader), and a click on it opens what it says: the repository's git, its worktrees,
-its context. The actions are ⋯ and +: + is always there, in the corner; ⋯ fades in on hover or focus (a touch screen, with no hover,
-always shows it). Only its opacity changes: nothing in the line moves or changes height under the pointer. The ⋯ menu (or a right
+its context. The actions are ⋯ and +, a hairline apart from the signs, both always there: quiet at rest, a little brighter while the
+pointer is on the head. Only colours change: nothing in the line moves or changes height under the pointer. The ⋯ menu (or a right
 click on the head):
 
 - *Wake the quiet ones* and *Unfold every agent*;
@@ -68,6 +70,11 @@ click on the head):
 
 **A group** collapses under its chevron, or with a click on its name; ←/→ on the chevron; Alt+[ and Alt+] act on every group. A
 collapsed group stays one line with how many agents it has, the agents small in a row, and how many need the user or work.
+
+**The mini buttons** of a head and a card (⋯, +, ✕, ⌄) are one button: 22 px square with a 14 px drawing, 2 px apart and 6 px
+before ✕, the one that ends something. A touch screen gets a 32 px tall target. They overflow their 18 px row evenly, so no card or
+head grows; the ⋯ whose menu is open stays marked while the menu is there. A card's ⋯ ✕ take the place of its number, which keeps
+their width, so nothing in the card moves when they appear.
 
 **A card** folds to one line in its place: its icon small, its name and its state. Its ⌄ button sits beside its number; it is always
 shown on the open tab and on a folded card, and on hover or focus on the others. ← folds a card and → opens it again; the ⋯ menu does
@@ -81,8 +88,9 @@ A quiet agent (idle, or done with its answer read) goes down a ladder in its pla
 1. **A card**, with a thin fuse at its foot that empties on the way to its doze.
 2. **A doze**, after *Settings › Sessions › Quiet agents doze after* minutes: the one-line card, with the first line of its last answer
    in place of its state.
-3. **The dock**, after three times that: it leaves the list and is a face (its eyes closed, a little grey) in a row at the foot of its
-   repository, which ends with a sleep sign, `zZz` and how many. A face says the agent's name and its answer on hover; a press opens
+3. **The dock**, after three times that: it leaves the list and is a face (whole, in a small box) in a row at the foot of its
+   repository, a line with a hairline border like a card's, which ends with a sleep sign, `zZz` and how many; the sign, not a faded
+   face, says the agent sleeps. On hover a face takes its agent's colour in its border and fill; nothing moves. A face says the agent's name and its answer on hover; a press opens
    its tab.
 
 The minutes count from the latest of: its last change of state, the last time the user was on its tab, the last time the user woke it.
@@ -102,7 +110,8 @@ below it follow). What the user does (a click, a wake, a fold) shows at once.
 **Waking.**
 
 - One: a press on its face in the dock, or on its doze (→ or its ⌄ wakes a doze).
-- A repository: the end of its dock says *wake N ↑* on hover, in the place of the sleep sign (a touch screen always shows it); also
+- A repository: the sleep sign at the end of its dock says *wake N ↑* when the pointer is on it, in its place (a touch screen always
+  shows it); also
   *Wake the quiet ones* in its ⋯ menu.
 - All: when agents sleep in two repositories or more, one quiet line at the foot of the list, `zZz N asleep · wake all · Alt+W`; Alt+W
   anywhere.
