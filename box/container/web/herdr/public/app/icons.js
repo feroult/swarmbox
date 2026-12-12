@@ -71,6 +71,12 @@ export const ICO_CHECK_SVG = '<svg viewBox="0 0 16 16" width="11" height="11" fi
 // a folder with a +: New folder in the New agent box
 export const ICO_FOLDER_PLUS_SVG = '<svg viewBox="0 0 16 16" width="11" height="11" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M1.8 4.2c0-.8.6-1.4 1.4-1.4h3l1.5 1.7h5.1c.8 0 1.4.6 1.4 1.4v6.1c0 .8-.6 1.4-1.4 1.4H3.2c-.8 0-1.4-.6-1.4-1.4Z"/><path d="M8 7v4M6 9h4"/></svg>';
 export const ICO_SEARCH_SVG = '<svg viewBox="0 0 16 16" width="12" height="12" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="7" cy="7" r="4.5"/><path d="M10.5 10.5L14 14"/></svg>';
+// The mini buttons of the sidebar (a repository's head, an agent card): one 14px drawing in a 16 grid, one stroke, in a 22px button
+const MB = (d) => `<svg class="mb-ico" viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
+export const ICO_MB_DOTS_SVG = '<svg class="mb-ico" viewBox="0 0 16 16" width="14" height="14" fill="currentColor" aria-hidden="true"><circle cx="3.25" cy="8" r="1.35"/><circle cx="8" cy="8" r="1.35"/><circle cx="12.75" cy="8" r="1.35"/></svg>';
+export const ICO_MB_PLUS_SVG = MB('<path d="M8 3v10M3 8h10"/>');
+export const ICO_MB_X_SVG = MB('<path d="M4.25 4.25l7.5 7.5M11.75 4.25l-7.5 7.5"/>');
+export const ICO_MB_CHEVRON_SVG = MB('<path d="M4.5 6.25L8 9.75l3.5-3.5"/>');
 export const ICO_PLUS_SM_SVG = '<svg viewBox="0 0 16 16" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M8 3.5v9M3.5 8h9"/></svg>';
 export const ICO_REFRESH_SVG = '<svg viewBox="0 0 16 16" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M13.2 8a5.2 5.2 0 1 1-1.3-3.4"/><path d="M13.2 2.8v2.7h-2.7"/></svg>';
 
