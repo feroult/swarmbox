@@ -1,0 +1,4 @@
+- Fixed: a hidden Web Studio tab no longer checks for a SwarmBox update every hour; it checks when it shows again, so a tab left open does not wake a sleeping VM once an hour.
+- Added: the Web Studio marks the requests its timers send (the Previews badge, the update check, worktree cards, a socket that reconnects by itself) with `X-SwarmBox-Background: 1` (on a WebSocket, `swarmbox_background=1`), so a host's front door can let a sleeping VM sleep (power-v1 1.2, docs/power.md).
+- Changed: the Previews badge polls every 5 minutes after 10 minutes without input, the events socket backs off up to a minute between tries, a terminal down for a minute tries every 30 s, and a key or a click reconnects at once.
+- Fixed: a Studio page whose events socket reconnects by itself no longer counts as a person coming back, which kept the box awake for 30 more minutes after each wake.

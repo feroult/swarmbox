@@ -2,14 +2,16 @@
 // levels, from the quietest: a dot on every Settings button and on Settings › System, a pill in the sidebar (both while the release
 // is on offer), and a toast once per release (this browser remembers which it announced), never over an open dialog. Each one leads
 // to Settings › System, where the Box card has the changelog and Update. The data is GET /api/box/update (the last check, never the
-// network: the gateway checks by itself every 6 h), read a few seconds after the page loads and every hour; Settings refreshes it
-// too (loadBox, Check now, Skip).
+// network: the gateway checks by itself every 6 h), read a few seconds after the page loads and every hour while the page shows (a
+// hidden tab skips the hour, and reads it when it shows again if the last read is an hour old); Settings refreshes it too (loadBox,
+// Check now, Skip). The hourly read is a background request (background.js): a host's front door does not wake a sleeping VM for it.
 
 import { state } from './state.js';
 import { t } from './i18n.js';
 import { el } from './dom.js';
 import { showActionToast } from './ui-chrome.js';
 import { openSettings } from './settings.js';
+import { backgroundFetch } from './background.js';
 
 const FIRST_MS = 4000;
 const EVERY_MS = 3600000;
@@ -90,15 +92,35 @@ function announce(u) {
   ], 20000);
 }
 
-export async function loadBoxUpdate() {
+let lastReadAt = 0;
+
+/** Reads /api/box/update and shows it; { background: true } when a timer asks (background.js). A failure, a 503 of a host that let
+ *  a sleeping VM sleep included, keeps what the page shows. */
+export async function loadBoxUpdate({ background = false } = {}) {
+  lastReadAt = Date.now();
   try {
-    const r = await fetch('/api/box/update', { cache: 'no-store' });
+    const opts = { cache: 'no-store' };
+    const r = await (background ? backgroundFetch('/api/box/update', opts) : fetch('/api/box/update', opts));
     if (!r.ok) return;
     applyBoxUpdate(await r.json());
   } catch (_) {}
 }
 
+const hidden = () => typeof document !== 'undefined' && document.visibilityState === 'hidden';
+
+// the timers' read: never while the tab is hidden
+function timedRead() {
+  if (hidden()) return;
+  loadBoxUpdate({ background: true });
+}
+
 export function initBoxUpdate() {
-  setTimeout(loadBoxUpdate, FIRST_MS);
-  setInterval(loadBoxUpdate, EVERY_MS);
+  setTimeout(() => loadBoxUpdate(), FIRST_MS);   // the page's load: a person opened it
+  setInterval(timedRead, EVERY_MS);
+  if (typeof document !== 'undefined' && typeof document.addEventListener === 'function') {
+    // the tab shows again after an hourly read was skipped: read now (a person looks at it)
+    document.addEventListener('visibilitychange', () => {
+      if (!hidden() && lastReadAt && Date.now() - lastReadAt >= EVERY_MS) loadBoxUpdate();
+    });
+  }
 }

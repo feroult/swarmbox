@@ -5,6 +5,7 @@
 
 import { copyText, el } from './app/dom.js';
 import { applyI18n, errorText, has, t } from './app/i18n.js';
+import { backgroundInit } from './app/background.js';
 
 const POLL_MS = 5000;
 const EMBED = typeof document !== 'undefined' && document.body?.classList.contains('embed');
@@ -299,14 +300,17 @@ function tickMeta() {
   meta.textContent = s < 2 ? t('previews.checked_now') : t('previews.checked_ago', { n: s });
 }
 
-async function poll() {
+// { background: true }: the timer's poll, a background request (app/background.js); a host that answers it with 503 (the box sleeps)
+// leaves the list as it was, without an error
+async function poll({ background = false } = {}) {
   const was = lastErr;
   let r = null;
   try {
-    r = await fetch('/api/previews', { cache: 'no-store' });
+    r = await fetch('/api/previews', background ? backgroundInit({ cache: 'no-store' }) : { cache: 'no-store' });
   } catch (_) {
     lastErr = t('previews.unreachable');
   }
+  if (r && r.status === 503 && background) return;
   if (r && !r.ok) {
     lastErr = failureText(await r.json().catch(() => ({})), t('previews.list_failed'));
   } else if (r) {
@@ -335,7 +339,7 @@ if (typeof document !== 'undefined' && document.getElementById?.('prune')) {
     });
   }
   poll();
-  setInterval(() => { if (!document.hidden) poll(); }, POLL_MS);
+  setInterval(() => { if (!document.hidden) poll({ background: true }); }, POLL_MS);
   setInterval(() => { if (lastOk && !lastErr) tickMeta(); }, 1000);
   document.addEventListener('visibilitychange', () => {
     if (!document.hidden) {
