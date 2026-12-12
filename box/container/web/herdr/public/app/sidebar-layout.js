@@ -53,6 +53,8 @@ function applyLocal(p) {
     folded: { ...l.folded },
     accents: { ...(l.accents || {}) },
     prefs: { ...(l.prefs || {}), ...(p.prefs || {}) },
+    seen: { ...(l.seen || {}) },
+    woke: { ...(l.woke || {}) },
   };
   for (const [g, list] of Object.entries(p.cards || {})) if (next.cards[g]) next.cards[g] = list.slice();
   for (const [g, v] of Object.entries(p.collapsed || {})) {
@@ -62,6 +64,12 @@ function applyLocal(p) {
   for (const [k, v] of Object.entries(p.folded || {})) {
     if (v === null) delete next.folded[k];
     else next.folded[k] = v;
+  }
+  // seen only goes forward (as on the server); woke is set or, by an undo, put back
+  for (const [k, v] of Object.entries(p.seen || {})) if (!(next.seen[k] >= v)) next.seen[k] = v;
+  for (const [k, v] of Object.entries(p.woke || {})) {
+    if (v === null) delete next.woke[k];
+    else next.woke[k] = v;
   }
   state.layout = next;
 }
@@ -102,12 +110,13 @@ async function send(p) {
   }
 }
 
-// patchLayout(p, { undo, toast }): change the layout here and on the server. undo: the patch that puts it back (kept for Ctrl+Z and
-// the toast's Undo); toast: what the toast says
-export function patchLayout(p, { undo = null, toast = '' } = {}) {
+// patchLayout(p, { undo, toast, draw, quiet }): change the layout here and on the server. undo: the patch that puts it back (kept for
+// Ctrl+Z and the toast's Undo); toast: what the toast says; draw: false when the caller draws the list itself (a clock, told from a
+// redraw); quiet: no warning when the server could not keep it (a clock told again a minute later)
+export function patchLayout(p, { undo = null, toast = '', draw = true, quiet = false } = {}) {
   if (!state.layout) return Promise.resolve();
   applyLocal(p);
-  render(true);
+  if (draw) render(true);
   if (undo) {
     undoStack.push(undo);
     if (undoStack.length > UNDO_MAX) undoStack.shift();
@@ -116,7 +125,7 @@ export function patchLayout(p, { undo = null, toast = '' } = {}) {
   inFlight += 1;
   queue = queue.then(() => send(p)).then((layout) => {
     inFlight -= 1;
-    if (!layout) showTermToast(tr('tabs.layout_save_failed'), 'warn', 5000);
+    if (!layout && !quiet) showTermToast(tr('tabs.layout_save_failed'), 'warn', 5000);
     if (inFlight > 0 || !layout) return;
     if (missedRemote) { missedRemote = false; catchUp(); return; }
     if (JSON.stringify(layout) !== JSON.stringify(state.layout)) {
@@ -229,50 +238,69 @@ export function setPrefs(prefs) {
 
 // --- the tide's clocks -----------------------------------------------------------------------------------------------------------
 // A quiet card dozes some minutes after the later of its last change of state, the last time the user was on it (its tab, or the card
-// itself read for a moment: readOf) and the last time the user woke it. Kept in the browser (each page goes by what it was shown),
-// pruned to the live tabs.
+// itself read for a moment: readOf) and the last time the user woke it. The layout keeps the last two (seen, woke: card key -> this
+// page's Date.now()), so every page goes by them. A page tells the server only when something happens: the user leaves a tab or a
+// card they read, wakes agents, and, while they stay on a tab or a card, once every BEAT_MS (what another page knows of it).
 
-const SEEN_KEY = 'swarmbox-herdr-seen';
-const WOKE_KEY = 'swarmbox-herdr-woke';
-let seen = null;
-let woke = null;
+const BEAT_MS = 60000;
+const OLD_SEEN_KEY = 'swarmbox-herdr-seen';
+const OLD_WOKE_KEY = 'swarmbox-herdr-woke';
 let seenActive = '';
+const beats = new Map(); // address -> the last time this page told the server the user is on it
+let migrated = false;
 
-function loadClock(key) {
-  const m = new Map();
-  try {
-    const raw = JSON.parse(localStorage.getItem(key) || '{}');
-    for (const [k, v] of Object.entries(raw)) if (Number.isFinite(v)) m.set(k, v);
-  } catch (_) {}
-  return m;
-}
-function saveClock(key, m) {
-  try { localStorage.setItem(key, JSON.stringify(Object.fromEntries(m))); } catch (_) {}
-}
-const seenMap = () => (seen || (seen = loadClock(SEEN_KEY)));
-const wokeMap = () => (woke || (woke = loadClock(WOKE_KEY)));
+const clockOf = (name, t) => {
+  const m = state.layout && state.layout[name];
+  const v = m && t ? m[cardKey(t)] : 0;
+  return Number.isFinite(v) ? v : 0;
+};
+export const lastSeenMs = (t) => clockOf('seen', t);
+export const wokeMs = (t) => clockOf('woke', t);
 
-// noteSeen(activeId, liveAddrs, now): called on every redraw; the tab the user leaves is seen until now, and so is the card they read
-export function noteSeen(activeId, liveAddrs, now = Date.now()) {
-  const m = seenMap();
-  const w = wokeMap();
+const termOf = (address) => (address ? state.terminals.find((t) => t.address === address) : null);
+
+// sendSeen({ address: ms }): the user was on these cards then (the server keeps the later of its time and this one)
+function sendSeen(stamps) {
+  const seen = {};
+  for (const [a, ms] of Object.entries(stamps)) {
+    const t = termOf(a);
+    if (t) { seen[cardKey(t)] = ms; beats.set(a, ms); }
+  }
+  if (Object.keys(seen).length) patchLayout({ seen }, { draw: false, quiet: true });
+}
+
+// The clocks this browser kept before the layout had them (localStorage, by address): given to the server once, then dropped
+function migrateClocks() {
+  if (migrated || !state.layout || !state.terminals.length || typeof localStorage === 'undefined') return;
+  migrated = true;
+  const p = { seen: {}, woke: {} };
+  for (const [key, name] of [[OLD_SEEN_KEY, 'seen'], [OLD_WOKE_KEY, 'woke']]) {
+    let raw = null;
+    try { raw = JSON.parse(localStorage.getItem(key) || 'null'); } catch (_) {}
+    try { localStorage.removeItem(key); } catch (_) {}
+    for (const [a, v] of Object.entries(raw && typeof raw === 'object' ? raw : {})) {
+      const t = termOf(a);
+      if (t && Number.isFinite(v) && v > clockOf(name, t)) p[name][cardKey(t)] = v;
+    }
+  }
+  if (Object.keys(p.seen).length || Object.keys(p.woke).length) patchLayout(p, { draw: false, quiet: true });
+}
+
+// noteSeen(activeId, now): called on every redraw. The tab the user leaves is seen until now; the open tab and the card they read are
+// seen now, told to the server once every BEAT_MS.
+export function noteSeen(activeId, now = Date.now()) {
+  migrateClocks();
   const visible = typeof document === 'undefined' || document.visibilityState !== 'hidden';
-  let changed = false;
-  if (seenActive && seenActive !== activeId) { m.set(seenActive, now); changed = true; }
-  if (activeId && visible) { m.set(activeId, now); if (seenActive !== activeId) changed = true; }
+  const stamps = {};
+  if (seenActive && seenActive !== activeId) stamps[seenActive] = now;
   if (focusOn && typeof document !== 'undefined' && readCard(document.activeElement) !== focusOn) { focusOn = ''; followReading(); }
-  const read = readOf(reading, now);
-  if (read && visible) { m.set(read, now); changed = true; }
+  for (const a of [activeId, readOf(reading, now)]) {
+    if (a && visible && !(now - (beats.get(a) || 0) < BEAT_MS)) stamps[a] = now;
+  }
   seenActive = activeId || '';
-  for (const k of [...m.keys()]) if (!liveAddrs.has(k)) { m.delete(k); changed = true; }
-  if (changed) saveClock(SEEN_KEY, m);
-  let wChanged = false;
-  for (const k of [...w.keys()]) if (!liveAddrs.has(k)) { w.delete(k); wChanged = true; }
-  if (wChanged) saveClock(WOKE_KEY, w);
+  for (const a of [...beats.keys()]) if (!termOf(a)) beats.delete(a);
+  sendSeen(stamps);
 }
-
-export const lastSeenMs = (address) => seenMap().get(address) || 0;
-export const wokeMs = (address) => wokeMap().get(address) || 0;
 
 // The card the user reads ({ address, since }): the pointer on a whole card, else the focus on one. Followed by address, not by node,
 // so a redraw under the pointer does not start the moment again. Leaving a card read for READ_MS or more sees it until then.
@@ -289,10 +317,7 @@ function followReading() {
   const address = pointerOn || focusOn;
   if ((reading ? reading.address : '') === address) return;
   const read = readOf(reading);
-  if (read) {
-    seenMap().set(read, Date.now());
-    saveClock(SEEN_KEY, seenMap());
-  }
+  if (read) sendSeen({ [read]: Date.now() });
   reading = address ? { address, since: Date.now() } : null;
   clearTimeout(readTimer);
   // once read, the card is seen now: its fuse fills again while the user is still on it
@@ -311,20 +336,20 @@ function bindReading(list) {
   });
 }
 
-// wake(addresses, toast): the quiet ones become cards again, their clock from now (they doze again after the minutes); one step to
-// undo (Ctrl+Z or the toast's Undo)
-export function wake(addresses, toast) {
-  const list = (addresses || []).filter(Boolean);
+// wake(terms, toast): the quiet ones become cards again, their clock from now (they doze again after the minutes), on every page; one
+// step to undo (Ctrl+Z or the toast's Undo)
+export function wake(terms, toast) {
+  const list = (terms || []).filter((t) => t && t.address);
   if (!list.length) return false;
-  const w = wokeMap();
-  const before = list.map((a) => [a, w.has(a) ? w.get(a) : null]);
   const now = Date.now();
-  for (const a of list) w.set(a, now);
-  saveClock(WOKE_KEY, w);
-  pushUndo(() => {
-    for (const [a, v] of before) { if (v === null) w.delete(a); else w.set(a, v); }
-    saveClock(WOKE_KEY, w);
-  }, toast);
+  const woke = {};
+  const before = {};
+  for (const t of list) {
+    const k = cardKey(t);
+    woke[k] = now;
+    before[k] = clockOf('woke', t) || null;
+  }
+  patchLayout({ woke }, { undo: { woke: before }, toast });
   return true;
 }
 
