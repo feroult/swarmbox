@@ -404,15 +404,6 @@ export function openCardMenu(term, anchor, cardEl = null) {
   const menu = document.createElement('div');
   menu.className = 'card-ctx-menu';
   menu.setAttribute('role', 'menu');
-  // a sidebar card's own items (tabs.js cardMenuExtras): the one marked lead (fold / unfold) opens the menu, the rest come later
-  const allExtras = typeof actions.cardMenuExtras === 'function' ? actions.cardMenuExtras(term, cardEl) || [] : [];
-  const lead = allExtras.filter((it) => it.lead);
-  if (lead.length) {
-    for (const it of lead) menu.appendChild(menuItem(it));
-    const lsep = document.createElement('div');
-    lsep.className = 'card-ctx-sep';
-    menu.appendChild(lsep);
-  }
 
   if (wtBranch) {
     const head = document.createElement('div');
@@ -492,8 +483,8 @@ export function openCardMenu(term, anchor, cardEl = null) {
     menu.appendChild(pItem);
   }
 
-  // the rest of a sidebar card's items: move it, keep it awake
-  const extras = allExtras.filter((it) => !it.lead);
+  // a sidebar card's own items (tabs.js cardMenuExtras): move it, keep it awake
+  const extras = typeof actions.cardMenuExtras === 'function' ? actions.cardMenuExtras(term, cardEl) || [] : [];
   if (extras.length) {
     const xsep = document.createElement('div');
     xsep.className = 'card-ctx-sep';

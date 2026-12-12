@@ -71,19 +71,19 @@ click on the head):
 **A group** collapses under its chevron, or with a click on its name; ←/→ on the chevron; Alt+[ and Alt+] act on every group. A
 collapsed group stays one line with how many agents it has, the agents small in a row, and how many need the user or work.
 
-**The mini buttons** of a head and a card (⋯, +, ✕) are one button: 22 px square with a 14 px drawing, 2 px apart and 6 px
+**The mini buttons** of a head and a card (⋯, +, ✕, ⌄) are one button: 22 px square with a 14 px drawing, 2 px apart and 6 px
 before ✕, the one that ends something. A touch screen gets a 32 px tall target. They overflow their 18 px row evenly, so no card or
-head grows; the ⋯ whose menu is open stays marked while the menu is there. A card's ⋯ ✕ take the place of its number, which keeps
-their width, so nothing in the card moves when they appear.
+head grows; the ⋯ whose menu is open stays marked while the menu is there. On hover or focus a card's ⌄ ✕ take the place of its
+number, which keeps their width, so nothing in the card moves when they appear; they sit 6 px into the card's margin, so ✕ is as far
+from the card's top as from its right edge. Its ⋯ is in its foot, over the Alt+N hint and in ✕'s column.
 
 **A card's state** is one pill: the state, a dot and a word, then past a hairline in the same box its work (`✓ main`, `↑2`, `●3`),
 tinted by its own colour; the box's hairline takes the state's colour. A quiet agent's last answer takes the card's third line; on
 hover or focus its next step shows in the same place (*✓ Safe to close*, *→ Review and merge*, *→ Commit or discard*), so the card
 keeps its height.
 
-**A card** folds to one line in its place: its icon small, its name and its state. It has no fold button, so its corner leaves the
-state pill its room: *Fold to one line* (*Unfold* on a folded card) is the first item of its ⋯ menu, ← folds a focused card and →
-opens it again, and opening its tab opens it. A card the user folded stays so until they open it or its tab. While folded, its line still shows its state as it changes
+**A card** folds to one line in its place: its icon small, its name and its state. Its ⌄ folds it; folded, it has no foot, so on hover
+its line's number gives way to ⌃ ⋯ ✕, and ⌃ opens it again. ← folds a focused card and → opens it, and opening its tab opens it. A card the user folded stays so until they open it or its tab. While folded, its line still shows its state as it changes
 (working, needs you), and an agent that needs the user is in the Inbox.
 
 ## The tide
