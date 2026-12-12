@@ -6,8 +6,9 @@ the server; closing the first agent moves no group and its repository comes back
 card folds and opens again when its tab is opened; a repository's head keeps its height and its places on hover (⋯ fades in, + stays in
 the corner, a git sign stays clickable); the tide: the density (All, Tide, Focus), a quiet card dozes after the minutes, then goes to
 its repository's dock, nothing changes while the pointer is on the list, the dock wakes its repository (with Undo) and Alt+W wakes every
-one; an agent that asks for the user is listed in the Inbox and Alt+J goes to it, ✓✓ marks the new answers read; a quiet agent's card
-shows the first line of its last answer, and a press on it opens the tab; Alt+1 opens the first card on screen.
+one, a card the user reads for a moment starts its clock again; an agent that asks for the user is listed in the Inbox and Alt+J goes
+to it, ✓✓ marks the new answers read; a quiet agent's card shows the first line of its last answer, and a press on it opens the tab;
+Alt+1 opens the first card on screen.
 
 The tide runs on minutes: the page's clock is moved forward (Date.now plus window.__shift) instead of waiting.
 
@@ -387,6 +388,28 @@ class TheAgentList(unittest.TestCase):
             self.press(page, "w", "alt")
             page.wait_for("%s === 0" % asleep, 5, "Alt+W: every agent is a card again")
             self.assertTrue(page.eval("!document.querySelector('.tide-wake-all')"))
+        with self.step(page, "a-card-read-starts-its-clock-again"):
+            # woken at minute 17 (5 minutes a round); at minute 21 the user reads g1 for a moment; at minute 23 g2 dozes, g1 does not
+            g1 = self.card_key("g1")
+            seen = lambda: self.api("GET", "/api/layout")["layout"]["seen"].get(g1, 0)  # noqa: E731
+            page.eval("window.__shift = 21 * 60000")
+            self.settle(page)
+            x, y = self.center(page, self.card("g1"))
+            self.mouse(page, "mouseMoved", x, y, 0)
+            at = page.eval("Date.now()")
+            self.assertTrue(studio_support.wait_until(lambda: seen() >= at, 5), "read for a moment: g1 is seen now, on the server")
+            page.wait_for("parseFloat(%s.querySelector('.agent-card-fuse > *').style.width) === 100" % self.card("g1"), 5,
+                          "its fuse full again")
+            self.away(page)
+            page.eval("window.__shift = 23 * 60000")
+            page.wait_for("%s === 1" % gamma_doze, 25, "g2 dozes")
+            self.assertFalse(page.eval("%s.classList.contains('is-folded')" % self.card("g1")), "g1, read, stays a card")
+        with self.step(page, "another-page-goes-by-the-same-clocks"):
+            other = self.open()
+            other.eval("window.__shift = 23 * 60000")
+            self.away(other)
+            other.wait_for("%s === 1" % gamma_doze, 25, "another page: g2 dozes, g1 read on the first one does not")
+            self.assertFalse(other.eval("%s.classList.contains('is-folded')" % self.card("g1")))
         self.api("PATCH", "/api/layout", {"prefs": {"fold_after_min": 15, "density": "tide"}})
 
     def settle(self, page):

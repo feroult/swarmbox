@@ -1,7 +1,8 @@
 // The order of the Studio's agent list, kept by the server (docs/sidebar-order.md): the repository groups in the user's order, the
-// cards of each group, the groups the user collapsed, the cards the user folded or kept awake, each group's color, and the tide's
-// preferences (after how many quiet minutes a card dozes, the list's density). One layout for
-// every page (a phone and a laptop see the same list), saved to one JSON file a moment after a change.
+// cards of each group, the groups the user collapsed, the cards the user folded or kept awake, each group's color, the tide's
+// preferences (after how many quiet minutes a card dozes, the list's density) and its clocks (when the user last was on each card, when
+// they last woke it). One layout for every page (a phone and a laptop see the same list), saved to one JSON file a moment after a
+// change.
 //
 // What is new goes at the end: sync() appends a group or a card the layout does not know, and drops the cards that are gone, so closing
 // or opening an agent never moves another one. A group that empties keeps its place (it comes back there) up to MAX_GROUPS groups.
@@ -15,7 +16,12 @@ export const MAX_GROUPS = 200;
 const SAVE_DELAY_MS = 400;
 const MAX_KEY = 4096;
 
+// a clock from a page is its own Date.now(); one more than this ahead of the server's is refused (a page with a wrong clock would
+// keep a card awake for good)
+const CLOCK_AHEAD_MS = 3600000;
+
 const isKey = (k) => typeof k === 'string' && k.length > 0 && k.length <= MAX_KEY;
+const isClock = (v, now = Date.now()) => Number.isFinite(v) && v > 0 && v <= now + CLOCK_AHEAD_MS;
 const uniqKeys = (list) => Array.from(new Set((Array.isArray(list) ? list : []).filter(isKey)));
 
 // reorder(current, wanted) -> current in the wanted order: the keys of `wanted` that current has, then the ones it did not name
@@ -29,7 +35,8 @@ function reorder(current, wanted) {
 const sameList = (a, b) => a.length === b.length && a.every((k, i) => k === b[i]);
 
 function emptyLayout() {
-  return { groups: [], cards: {}, collapsed: [], folded: {}, accents: {}, prefs: { fold_after_min: TIDE_DEFAULT, density: DENSITY_DEFAULT } };
+  return { groups: [], cards: {}, collapsed: [], folded: {}, accents: {}, prefs: { fold_after_min: TIDE_DEFAULT, density: DENSITY_DEFAULT },
+    seen: {}, woke: {} };
 }
 
 // A saved layout, checked: anything of the wrong shape is left out
@@ -51,6 +58,10 @@ function readLayout(raw) {
   }
   if (raw.accents && typeof raw.accents === 'object' && !Array.isArray(raw.accents)) {
     for (const [g, i] of Object.entries(raw.accents)) if (groups.has(g) && Number.isInteger(i) && i >= 0 && i < ACCENT_COUNT) out.accents[g] = i;
+  }
+  for (const clock of ['seen', 'woke']) {
+    const m = raw[clock];
+    if (m && typeof m === 'object' && !Array.isArray(m)) for (const [k, v] of Object.entries(m)) if (isKey(k) && isClock(v)) out[clock][k] = v;
   }
   const prefs = raw.prefs && typeof raw.prefs === 'object' ? raw.prefs : {};
   if (TIDE_CHOICES.includes(prefs.fold_after_min)) out.prefs.fold_after_min = prefs.fold_after_min;
@@ -133,6 +144,9 @@ export function createLayoutStore({ file = '', saveDelayMs = SAVE_DELAY_MS } = {
       // a card kept awake goes back to the tide once it works again
       if (!liveCards.has(k) || (v === false && working.has(k))) { delete data.folded[k]; changed = true; }
     }
+    for (const clock of [data.seen, data.woke]) {
+      for (const k of Object.keys(clock)) if (!liveCards.has(k)) { delete clock[k]; changed = true; }
+    }
     // past the cap, the groups with no agent go, the earliest in the list first
     if (data.groups.length > MAX_GROUPS) {
       let drop = data.groups.length - MAX_GROUPS;
@@ -151,7 +165,8 @@ export function createLayoutStore({ file = '', saveDelayMs = SAVE_DELAY_MS } = {
 
   // patch(p) -> true when the layout changed. p: { groups: [keys] } (the groups in a new order), { cards: { group: [keys] } }, { collapsed:
   // { group: bool } }, { folded: { card: true | false | null } } (true: folded; false: kept awake; null: back to the tide), { prefs: {
-  // fold_after_min, density } }
+  // fold_after_min, density } }, { seen: { card: ms } } (the user was on it then: only a later time counts, so a page a step behind
+  // never takes it back), { woke: { card: ms | null } } (the user woke it then; null: never, an undo)
   function patch(p) {
     if (!p || typeof p !== 'object') return false;
     let changed = false;
@@ -183,6 +198,19 @@ export function createLayoutStore({ file = '', saveDelayMs = SAVE_DELAY_MS } = {
         } else if (typeof v === 'boolean' && data.folded[k] !== v) { data.folded[k] = v; changed = true; }
       }
     }
+    if ((p.seen && typeof p.seen === 'object') || (p.woke && typeof p.woke === 'object')) {
+      const known = new Set(Object.values(data.cards).flat());
+      const now = Date.now();
+      for (const [k, v] of Object.entries(p.seen || {})) {
+        if (known.has(k) && isClock(v, now) && !(data.seen[k] >= v)) { data.seen[k] = v; changed = true; }
+      }
+      for (const [k, v] of Object.entries(p.woke || {})) {
+        if (!known.has(k)) continue;
+        if (v === null) {
+          if (k in data.woke) { delete data.woke[k]; changed = true; }
+        } else if (isClock(v, now) && data.woke[k] !== v) { data.woke[k] = v; changed = true; }
+      }
+    }
     if (p.prefs && typeof p.prefs === 'object') {
       const { fold_after_min: after, density } = p.prefs;
       if (TIDE_CHOICES.includes(after) && after !== data.prefs.fold_after_min) { data.prefs.fold_after_min = after; changed = true; }
@@ -201,6 +229,8 @@ export function createLayoutStore({ file = '', saveDelayMs = SAVE_DELAY_MS } = {
       folded: { ...data.folded },
       accents: { ...data.accents },
       prefs: { ...data.prefs },
+      seen: { ...data.seen },
+      woke: { ...data.woke },
     };
   }
 

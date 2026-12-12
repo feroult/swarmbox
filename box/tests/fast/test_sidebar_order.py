@@ -75,6 +75,9 @@ out.tide = {
 };
 out.fuse = [m.fuseOf(q({ sinceMs: now - 5 * MIN })), m.fuseOf(q({ axis: 'working' })), m.fuseOf(q({ sinceMs: now - 5 * MIN, density: 'focus' })),
   m.fuseOf(q()), m.fuseOf(q({ sinceMs: now - 5 * MIN, override: false }))];
+// a card read: the pointer or the focus on it for READ_MS; a pass over it is nothing
+out.read = [m.readOf({ address: 't1', since: now - m.READ_MS }, now), m.readOf({ address: 't1', since: now - m.READ_MS + 1 }, now),
+  m.readOf(null, now), m.readOf({ address: '', since: 0 }, now)];
 const entries = [
   { address: 't1', axis: 'done', unseen: true }, { address: 't2', axis: 'blocked' }, { address: 't3', axis: 'idle' },
   { address: 't4', axis: 'blocked', unseen: true }, { address: 't5', axis: 'done', unseen: true },
@@ -150,6 +153,9 @@ class SidebarOrderTest(unittest.TestCase):
     def test_the_fuse_is_what_is_left_of_a_quiet_cards_way_to_its_doze(self):
         self.assertAlmostEqual(self.out["fuse"][0], 2 / 3, places=6)
         self.assertEqual(self.out["fuse"][1:], [None, None, None, None])
+
+    def test_a_card_is_read_once_the_pointer_or_the_focus_stays_on_it_for_a_moment(self):
+        self.assertEqual(self.out["read"], ["t1", "", "", ""])
 
     def test_what_needs_the_user_comes_before_the_new_answers_each_in_list_order(self):
         self.assertEqual(self.out["attention"], [{"address": "t2", "kind": "needs"}, {"address": "t4", "kind": "needs"},
