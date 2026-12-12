@@ -6,6 +6,10 @@ import {
   ICO_BOOK_SVG,
   ICO_FOLDER_SVG,
   ICO_PLUS_SM_SVG,
+  ICO_MB_DOTS_SVG,
+  ICO_MB_PLUS_SVG,
+  ICO_MB_X_SVG,
+  ICO_MB_CHEVRON_SVG,
   REPO_GROUP_ACCENTS,
   shortDisplayPath,
   tabTitleParts,
@@ -1705,7 +1709,7 @@ export function renderTabs(force = false) {
       cMore.className = 'agent-card-more';
       cMore.title = tr('tabs.session_actions_card');
       cMore.setAttribute('aria-label', tr('tabs.actions_for', { name: label }));
-      cMore.textContent = '⋯';
+      cMore.innerHTML = ICO_MB_DOTS_SVG;
       cMore.addEventListener('click', (e) => {
         e.stopPropagation();
         if (card.dataset.menuOpen === '1') closeCardMenu();
@@ -1716,14 +1720,14 @@ export function renderTabs(force = false) {
       cClose.className = 'agent-card-close';
       cClose.title = (pinObj && !pinObj.auto) ? tr('tabs.close_tab_pin') : tr('tabs.close_tab');
       cClose.setAttribute('aria-label', tr('tabs.close_named', { name: label }));
-      cClose.textContent = '✕';
+      cClose.innerHTML = ICO_MB_X_SVG;
       wireCloseBtn(cClose, t, label, 'card', card);
       cTopActs.append(cMore, cClose);
       // the card's fold: always there on the open tab and on a folded card, on hover or focus on the others
       const cFold = document.createElement('button');
       cFold.type = 'button';
       cFold.className = 'agent-card-fold';
-      cFold.innerHTML = CHEVRON_SVG;
+      cFold.innerHTML = ICO_MB_CHEVRON_SVG;
       cFold.title = tr(fold.folded ? 'tabs.card_unfold' : 'tabs.card_fold');
       cFold.setAttribute('aria-label', tr(fold.folded ? 'tabs.card_unfold_named' : 'tabs.card_fold_named', { name: label }));
       cFold.setAttribute('aria-expanded', fold.folded ? 'false' : 'true');
@@ -2340,7 +2344,7 @@ export function renderTabs(force = false) {
       const gMore = document.createElement('button');
       gMore.type = 'button';
       gMore.className = 'icon-btn icon-btn-sm repo-more-btn';
-      gMore.textContent = '⋯';
+      gMore.innerHTML = ICO_MB_DOTS_SVG;
       gMore.title = tr('tabs.group_more', { repo: grp.name });
       gMore.setAttribute('aria-label', gMore.title);
       gMore.setAttribute('aria-haspopup', 'menu');
@@ -2358,7 +2362,7 @@ export function renderTabs(force = false) {
       addBtn.className = 'icon-btn icon-btn-sm repo-add-btn';
       addBtn.title = tr('tabs.new_agent_in', { repo: grp.name });
       addBtn.setAttribute('aria-label', tr('tabs.new_agent_in', { repo: grp.name }));
-      addBtn.innerHTML = ICO_PLUS_SM_SVG;
+      addBtn.innerHTML = ICO_MB_PLUS_SVG;
       addBtn.addEventListener('click', (e) => {
         e.stopPropagation();
         closeCardMenu();
