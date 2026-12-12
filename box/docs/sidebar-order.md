@@ -98,8 +98,10 @@ A quiet agent (idle, or done with its answer read) goes down a ladder in its pla
    face, says the agent sleeps. On hover a face takes its agent's colour in its border and fill; nothing moves. A face says the agent's name and its answer on hover; a press opens
    its tab.
 
-The minutes count from the latest of: its last change of state, the last time the user was on its tab, the last time the user woke it.
-Those times are kept by each browser (`swarmbox-herdr-seen` and `swarmbox-herdr-woke` in localStorage). These never go down the tide:
+The minutes count from the latest of: its last change of state, the last time the user was on its tab or read its card, the last time
+the user woke it. A card is read when the pointer or the keyboard's focus stays on it (a whole card, not a doze) for two seconds
+(`READ_MS`): from then it is seen like the open tab, its fuse full, until the user leaves it; a pointer that only passes over it counts
+for nothing. Those times are kept by each browser (`swarmbox-herdr-seen` and `swarmbox-herdr-woke` in localStorage). These never go down the tide:
 
 - the open tab;
 - an answer not read yet;

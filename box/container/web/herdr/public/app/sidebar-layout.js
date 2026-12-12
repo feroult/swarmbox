@@ -10,10 +10,11 @@
 import { state, dom } from './state.js';
 import { t as tr } from './i18n.js';
 import { showActionToast, showTermToast } from './ui-chrome.js';
-import { moveKey, placeLive, cardKey, TIDE_DEFAULT, DENSITY_DEFAULT } from './sidebar-order.js';
+import { moveKey, placeLive, cardKey, readOf, READ_MS, TIDE_DEFAULT, DENSITY_DEFAULT } from './sidebar-order.js';
 
 let render = () => {};
 let hold = () => {};
+let onRead = () => {};
 const undoStack = [];
 const UNDO_MAX = 20;
 
@@ -227,8 +228,9 @@ export function setPrefs(prefs) {
 }
 
 // --- the tide's clocks -----------------------------------------------------------------------------------------------------------
-// A quiet card dozes some minutes after the later of its last change of state, the last time the user was on it and the last time the
-// user woke it. Kept in the browser (each page goes by what it was shown), pruned to the live tabs.
+// A quiet card dozes some minutes after the later of its last change of state, the last time the user was on it (its tab, or the card
+// itself read for a moment: readOf) and the last time the user woke it. Kept in the browser (each page goes by what it was shown),
+// pruned to the live tabs.
 
 const SEEN_KEY = 'swarmbox-herdr-seen';
 const WOKE_KEY = 'swarmbox-herdr-woke';
@@ -250,7 +252,7 @@ function saveClock(key, m) {
 const seenMap = () => (seen || (seen = loadClock(SEEN_KEY)));
 const wokeMap = () => (woke || (woke = loadClock(WOKE_KEY)));
 
-// noteSeen(activeId, liveAddrs, now): called on every redraw; the tab the user leaves is seen until now
+// noteSeen(activeId, liveAddrs, now): called on every redraw; the tab the user leaves is seen until now, and so is the card they read
 export function noteSeen(activeId, liveAddrs, now = Date.now()) {
   const m = seenMap();
   const w = wokeMap();
@@ -258,6 +260,9 @@ export function noteSeen(activeId, liveAddrs, now = Date.now()) {
   let changed = false;
   if (seenActive && seenActive !== activeId) { m.set(seenActive, now); changed = true; }
   if (activeId && visible) { m.set(activeId, now); if (seenActive !== activeId) changed = true; }
+  if (focusOn && typeof document !== 'undefined' && readCard(document.activeElement) !== focusOn) { focusOn = ''; followReading(); }
+  const read = readOf(reading, now);
+  if (read && visible) { m.set(read, now); changed = true; }
   seenActive = activeId || '';
   for (const k of [...m.keys()]) if (!liveAddrs.has(k)) { m.delete(k); changed = true; }
   if (changed) saveClock(SEEN_KEY, m);
@@ -268,6 +273,43 @@ export function noteSeen(activeId, liveAddrs, now = Date.now()) {
 
 export const lastSeenMs = (address) => seenMap().get(address) || 0;
 export const wokeMs = (address) => wokeMap().get(address) || 0;
+
+// The card the user reads ({ address, since }): the pointer on a whole card, else the focus on one. Followed by address, not by node,
+// so a redraw under the pointer does not start the moment again. Leaving a card read for READ_MS or more sees it until then.
+let reading = null;
+let readTimer = 0;
+let pointerOn = '';
+let focusOn = '';
+
+function readCard(el) {
+  const card = el && el.closest ? el.closest('#sidebar-agents .agent-card[data-place="card"]') : null;
+  return card && !card.classList.contains('is-folded') ? card.dataset.rowFor || '' : '';
+}
+function followReading() {
+  const address = pointerOn || focusOn;
+  if ((reading ? reading.address : '') === address) return;
+  const read = readOf(reading);
+  if (read) {
+    seenMap().set(read, Date.now());
+    saveClock(SEEN_KEY, seenMap());
+  }
+  reading = address ? { address, since: Date.now() } : null;
+  clearTimeout(readTimer);
+  // once read, the card is seen now: its fuse fills again while the user is still on it
+  if (reading) readTimer = setTimeout(() => { if (readOf(reading)) onRead(); }, READ_MS + 50);
+}
+function bindReading(list) {
+  list.addEventListener('pointerover', (e) => {
+    if (e.pointerType === 'touch') return;
+    pointerOn = readCard(e.target);
+    followReading();
+  });
+  list.addEventListener('pointerleave', () => { pointerOn = ''; followReading(); });
+  list.addEventListener('focusin', (e) => { focusOn = readCard(e.target); followReading(); });
+  list.addEventListener('focusout', (e) => {
+    if (!e.relatedTarget || !list.contains(e.relatedTarget)) { focusOn = ''; followReading(); }
+  });
+}
 
 // wake(addresses, toast): the quiet ones become cards again, their clock from now (they doze again after the minutes); one step to
 // undo (Ctrl+Z or the toast's Undo)
@@ -428,15 +470,18 @@ function onPointerDown(e) {
 
 export const isDragging = () => Boolean(drag && drag.active);
 
-// initSidebarLayout({ render, hold }): render(force) redraws the lists; hold(on) keeps background redraws away while a drag lasts
+// initSidebarLayout({ render, hold, read }): render(force) redraws the lists; hold(on) keeps background redraws away while a drag lasts;
+// read() shows that a card the user reads is seen now (its fuse)
 export function initSidebarLayout(opts = {}) {
   if (typeof opts.render === 'function') render = opts.render;
   if (typeof opts.hold === 'function') hold = opts.hold;
+  if (typeof opts.read === 'function') onRead = opts.read;
   const list = dom.sidebarAgentsEl;
   if (!list || list.dataset.layoutBound) return;
   list.dataset.layoutBound = '1';
   list.addEventListener('pointerdown', onPointerDown);
   bindTideHold(list);
+  bindReading(list);
   // the click that ends a drag opens nothing
   list.addEventListener('click', (e) => { if (swallowClick) { e.stopPropagation(); e.preventDefault(); swallowClick = false; } }, true);
 }

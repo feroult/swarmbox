@@ -157,6 +157,15 @@ export const DENSITIES = ['all', 'tide', 'focus'];
 export const DENSITY_DEFAULT = 'tide';
 const MIN = 60000;
 
+// A card the user reads: the pointer or the focus still on a whole card for READ_MS counts as being on its tab (its clock starts
+// again from the moment they leave it); a pointer that only passes over counts for nothing.
+export const READ_MS = 2000;
+
+// readOf(reading, now) -> the address of the card the user reads ({ address, since }: on it since then), '' when none or not yet
+export function readOf(reading, now = Date.now()) {
+  return reading && reading.address && Number.isFinite(reading.since) && now - reading.since >= READ_MS ? reading.address : '';
+}
+
 // tideOf({ axis, unseen, active, override, density, afterMin, sinceMs, wokeMs, now }) -> 'card' | 'doze' | 'dock': how a card is
 // drawn. override is the user's (true: folded to a doze until they open it; false: kept awake until it works again). The open tab, an
 // answer not read yet and an agent that works or waits on the user are always cards. A quiet one: in 'all' a card; woken by the user
