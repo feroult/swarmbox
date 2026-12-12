@@ -1,2 +1,0 @@
-- Fixed: an agent card's state and work read as one pill again (the state had lost its box, leaving the work chip as a half), and a quiet agent's next step (Safe to close, Review and merge, Commit or discard) shows again on hover in place of its last answer.
-- Changed: an agent card's ⋯ moved to its foot, in place of the Alt+N hint on hover; its corner shows ⌄ and ✕ closer to the card's edge, and a folded card shows ⌃ ⋯ ✕ on hover, so the state pill keeps its room.
