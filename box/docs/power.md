@@ -233,7 +233,9 @@ host's own signal, and for a hypervisor freeze that the guest's clocks do not se
 - Keep explicit states (running, suspending, suspended, resuming). A request that arrives while the VM is suspending waits for the
   suspend to end and then resumes it: the cloud API refuses a second operation while one is running.
 - At the front door, hold the request while the VM resumes. A browser can get a light "waking up" page that reloads when the box
-  answers. An API call or a webhook can be held and retried, so it never gets a 502.
+  answers. An API call or a webhook can be held and retried, so it never gets a 502. Hold a WebSocket too, and pass it on when the box answers: the
+  Studio shows the wait by itself ([below](#what-the-person-sees-while-the-front-door-holds)), and what a person typed into a held
+  terminal socket is sent then.
 - **Background requests** (`X-SwarmBox-Background: 1`, or `swarmbox_background=1` in a WebSocket's URL;
   [above](#background-requests-what-an-open-page-sends-by-itself)): for a sleeping VM, answer them without waking it, `503` with a
   `Retry-After` of a minute or so, which the pages take quietly. Do not count them as activity of an awake VM, and do not let them
@@ -241,3 +243,32 @@ host's own signal, and for a hypervisor freeze that the guest's clocks do not se
   whether people use it. A host that ignores the mark loses only sleep.
 - Learn when people come back only from what the host's front door already sees (the requests that woke the VM), if at all. The box
   does not report it.
+
+## What the person sees while the front door holds
+
+Measured on a hosted box (2026-12-11, from the host's access logs): the VM slept with a Studio tab open and not in focus. When the
+person came back to the tab, the read of `/api/previews` the page sends as it shows woke the VM, and the front door held the
+requests for 7.3 s, as this page tells hosts to. The WebSockets were held too, not closed. So the Studio showed nothing for those
+seconds: no "reconnecting", no echo of the keys. Then the whole page loaded again (`GET /`).
+
+Since then the Studio checks, when it comes back into view, gets the focus, or gets its first key or click after a minute without
+input, that the box answers: a ping on the events socket, which the gateway answers at once (`public/app/conn-probe.js`). Any
+message from the socket counts as an answer.
+
+- **1.5 s without one**: the banner under the top bar says "Reconnecting…", neutral. The page cannot know why the box is slow (a
+  VM that wakes, a slow network), so it does not say. The banner goes as the first message arrives.
+- **The terminal stays as it was.** What is typed goes into its open socket, which the browser keeps and sends when the front door
+  passes the connection on, so nothing typed is lost. A front door that drops a held socket instead loses what was typed into it.
+  The terminal shows "Reconnecting to the terminal" only when its socket closes, as before.
+- **30 s without one**: the events socket is let go and a new one opens. This catches a connection that is frozen or gone without
+  waiting for TCP, which can take minutes. It is longer than a GCP resume (15 to 30 s), so a held socket is normally answered first.
+  Until the new one opens, the banner says "Connection lost — reconnecting…".
+- A socket that closed meanwhile says so by itself: "Connection lost — reconnecting…", with the backoff of
+  [background requests](#background-requests-what-an-open-page-sends-by-itself).
+
+**The page that loaded again.** It was not the Studio: its code reloads the page only when the person changes the interface's
+language, and nothing in it reloads on a reconnect or a slow answer. Not measured, assumed: the person reloaded a page that had
+shown nothing for 7 s, or the browser discarded the tab while it was hidden and loaded it again on return. A host can tell them
+apart in its logs: a reload a person asks for usually carries `Cache-Control: max-age=0` and `Sec-Fetch-User: ?1`. With the banner,
+a page that waits now says so, which leaves less reason to reload it.
+

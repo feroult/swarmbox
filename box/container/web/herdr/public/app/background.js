@@ -32,12 +32,19 @@ export function backgroundUrl(url) {
 }
 
 let lastInputAt = Date.now();
+let lastGapMs = 0;
 let watching = false;
 const inputHandlers = [];
 
 /** The person used the page now (the input listeners of watchInput call it). */
 export function noteInput(at = Date.now()) {
+  lastGapMs = Math.max(0, at - lastInputAt);
   lastInputAt = at;
+}
+
+/** For the handlers of watchInput: how long the page had been without input before this one, in ms. */
+export function inputGap() {
+  return lastGapMs;
 }
 
 /** How long, in ms, since the person last used the page (since it loaded, when they have not yet). */
