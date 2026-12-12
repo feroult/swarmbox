@@ -455,6 +455,7 @@ export function initTabs() {
         tabBarPointerHeld = true;
       } else releaseTabBarPointer();
     },
+    read: () => { renderTabs(); updateFuses(); },
   });
   if (dom.sidebarAgentsEl) dom.sidebarAgentsEl.addEventListener('keydown', onAgentListKeydown);
   actions.cardMenuExtras = cardMenuExtras;
