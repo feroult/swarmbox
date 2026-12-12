@@ -104,6 +104,7 @@ The three area ledgers in this folder say where each old test went; this file sa
 | agent cards: a real worktree's card stops following its work (clean, uncommitted, to merge, conflict, merged) or says the wrong next step | `slow/test_studio_cards.py::TheAgentCard::test_a_worktree_steps_through_the_work_axis` | slow |
 | the keyboard flow of round 4: Alt+A and Esc lose the focus, Alt+1..3 leave it outside the terminal, the arrows stop moving the one Tab stop of the list, Esc on the worktree popover loses the card's button | `slow/test_studio_cards.py::TheAgentCard::test_the_keyboard_flow` | slow |
 | open: the next-step badge of a card is a plain span, so Enter cannot open the worktree popover from it (an expected failure until it is a control) | `slow/test_studio_cards.py::TheAgentCard::test_enter_on_the_next_step_badge_opens_the_popover` | slow |
+| the Inbox at the top of the agent list grew and shrank with every answer that came or was read, moving every card under it up and down; and a quiet card's last answer was 1.8 px taller than the message it replaced, so an answer that came moved the cards below | `slow/test_studio_sidebar.py::TheAgentList::test_3_what_waits_on_you_and_the_last_answer` | slow |
 
 ## Repository machinery, CI and release
 

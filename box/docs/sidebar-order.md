@@ -2,8 +2,8 @@
 
 The Web Studio's sidebar lists the agents by repository: a group for each git repository (or folder), its agent cards under it. The
 order is the user's. Opening, closing or a change of state never moves a group or a card. The user moves them; a quiet agent goes
-down the tide in its place (a card, a one-line doze, a face in its repository's dock); and the agents that wait on the user are listed
-in the Inbox at the top instead of jumping up.
+down the tide in its place (a card, a one-line doze, a face in its repository's dock); and the agents that wait on the user are counted
+in the Inbox, one line at the top, instead of jumping up.
 
 ## The order
 
@@ -133,19 +133,23 @@ Waking is no mode: the agents are cards again, their clock from then, and doze a
 
 ## The Inbox
 
-What waits on the user, at the top of the agents, a group like the repositories on a quiet panel. Its head: a tray, *Inbox*, how many
-ask for the user (an amber dot) and how many answers are new (a green dot), ✓✓ (on hover: mark the new answers read, with Undo) and
-Alt+J.
+What waits on the user, at the top of the agents: **one line of a fixed height, always there**, so an answer that comes or is read
+never moves a card. The line: a tray, *Inbox*, the faces of who waits (up to three, an amber edge on one that asks; they give way first when the line is narrow), how many ask for
+the user (amber) and how many answers are new (green), a chevron, then ✓✓ (on hover: mark the new answers read, with Undo) and
+Alt+J. When nothing waits it says *nothing waits* and keeps its height.
 
-One row per agent, two lines like a card:
+A press on the line opens the list **over the cards** (it pushes none); Esc, a press outside it or the line again closes it. ↑/↓,
+Home and End move between its rows. One row per agent, two lines like a card:
 
 - its face, its name, its repository (the repository's colour in its dot), then a tag, *asks* (amber) or *new* (green), and how long
   ago; on hover, the same place says what a click does (*answer ↵*, *read ↵*), so nothing moves;
 - the question it asks, or the first line of its answer.
 
 A bar of its kind's colour at its left; the next one Alt+J goes to has it longer. Who asks comes first, then the new answers, each in the
-order of the list. The open tab is not in it. A click opens the tab, and its group if collapsed. The Inbox shows four rows, then how
-many more. It is not there when nothing waits.
+order of the list. The open tab is not in it. A row opens its tab: the list closes and the card shows (its group opens if collapsed),
+and only that agent leaves the Inbox. Alt+J goes straight to the next one without the list.
+
+The cards mark what waits in their place too: an amber ring on one that asks, the unseen ring on an answer not read.
 
 An answer not read yet also marks its card *NEW* (`card-status.js`, the unseen tracker).
 

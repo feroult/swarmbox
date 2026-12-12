@@ -283,6 +283,8 @@ function focusKey(el) {
   if (ds.stuckFor) return `stuck|${ds.stuckFor}|${ds.place}`;
   if (ds.askFor) return `ask|${ds.askFor}|${ds.place}`;
   if (ds.rowFor) return `row|${ds.rowFor}|${ds.place}`;
+  if (ds.attnToggle) return `attn|toggle|${ds.place}`;
+  if (ds.attnFor) return `attn|${ds.attnFor}|${ds.place}`;
   // a group's own buttons share its chevron's key: when one goes with a redraw, the focus comes back to the chevron
   if (ds.groupFold || ds.groupFocus) return `gfold|${ds.groupFold || ds.groupFocus}|${ds.place}`;
   return '';
@@ -426,6 +428,10 @@ export function initTabs() {
   document.addEventListener('keydown', (e) => {
     if (e.key === 'Escape' && closeArm) disarmClose();
   }, { capture: true });
+  // a press outside the Inbox closes its list
+  document.addEventListener('pointerdown', (e) => {
+    if (attnOpen && !(e.target && e.target.closest && e.target.closest('.attn-strip'))) setAttnOpen(false);
+  }, { passive: true, capture: true });
   if (dom.sidebarAgentsEl && typeof ResizeObserver === 'function') {
     new ResizeObserver(() => fitRepoCtxPills()).observe(dom.sidebarAgentsEl);
   }
@@ -672,12 +678,13 @@ function markAllRead() {
 }
 
 // keepFocusInList(): after a control of the list goes with the redraw, the focus stays in the list (Ctrl+Z still reaches it): on the
-// Inbox's first row, else the density's chosen button
+// Inbox's first row (its list open) or its line, else the density's chosen button
 function keepFocusInList() {
   if (!dom.sidebarAgentsEl) return;
   const now = document.activeElement;
   if (now && now !== document.body && now.isConnected) return;
-  const to = dom.sidebarAgentsEl.querySelector('.attn-row') || dom.sidebarAgentsEl.querySelector('.tide-seg button[aria-pressed="true"]');
+  const to = dom.sidebarAgentsEl.querySelector('.attn-row') || dom.sidebarAgentsEl.querySelector('.attn-toggle:not(:disabled)')
+    || dom.sidebarAgentsEl.querySelector('.tide-seg button[aria-pressed="true"]');
   if (to) to.focus({ preventScroll: true });
 }
 
@@ -717,6 +724,7 @@ export function revealTab(address) {
 function goToTab(address) {
   const t = state.terminals.find((x) => x.address === address);
   if (!t) return;
+  if (attnOpen) setAttnOpen(false);
   revealTab(address);
   if (typeof actions.exitSysopFocus === 'function') actions.exitSysopFocus();
   if (state.activeId !== address && typeof actions.connectPty === 'function') actions.connectPty(address);
@@ -734,12 +742,13 @@ export function goToNextAttention() {
   else showTermToast(tr('tabs.attn_none'));
 }
 
-// The Inbox at the top of the agent list (docs/sidebar-order.md): what waits on the user, a group like the repositories. Its head: a
-// tray, "Inbox", how many ask (amber dot) and how many answers are new (green dot), ✓✓ (mark the answers as read) and Alt+J. A row per
-// agent, two lines like a card: its face, its name and repository, a tag (asks / new) and how long ago (on hover the same place says
-// what a click does), then the question or the first line of the answer. At most ATTN_ROWS, then how many more (Alt+J goes through
-// all). Nothing waits: no Inbox.
-const ATTN_ROWS = 4;
+// The Inbox at the top of the agent list (docs/sidebar-order.md): what waits on the user, as one line of a fixed height that is always
+// there, so a new answer or one read never moves the cards under it. The line: a tray, "Inbox", the faces of who waits, how many ask
+// (an amber dot and a number) and how many answers are new (green), then ✓✓ (mark the answers as read) and Alt+J; nothing waits: "Nothing waits on you".
+// A press on it opens the list over the cards (it pushes nothing): a row per agent, two lines like a card (its face, its name and
+// repository, a tag (asks / new) and how long ago, on hover what a click does; then the question or the first line of the answer).
+// A row opens its tab: the list closes and the card shows. Esc, a press outside it or the line again closes it.
+const ATTN_FACES = 3;
 const TRAY_SVG = '<svg viewBox="0 0 12 12" width="12" height="12" fill="none" stroke="currentColor" stroke-width="1.2" stroke-linejoin="round" aria-hidden="true"><path d="M1.5 7 2.8 2.4A1 1 0 0 1 3.8 1.7h4.4a1 1 0 0 1 1 .7L10.5 7v2.3a1 1 0 0 1-1 1h-7a1 1 0 0 1-1-1Z"/><path d="M1.6 7h2.6l.7 1.3h2.2L7.8 7h2.6"/></svg>';
 const READ_ALL_SVG = '<svg viewBox="0 0 14 12" width="13" height="12" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M1.5 6.5 4 9l5-6M6.5 8.6 7 9l5.5-6"/></svg>';
 
@@ -752,40 +761,181 @@ function ago(ms) {
   return `${Math.floor(m / 1440)}d`;
 }
 
-function attentionListEl(items, info) {
-  if (!items.length) return null;
-  const box = document.createElement('div');
-  box.className = 'attn-list';
-  box.setAttribute('role', 'group');
-  const head = document.createElement('div');
-  head.className = 'attn-list-head';
+// Whether the Inbox's list is open, and what it lists (the last full render's): a redraw draws it again as it was
+let attnOpen = false;
+let attnItems = [];
+let attnMeta = new Map();
+
+function attnRowEl(it, info, next) {
+  const meta = info.get(it.address) || {};
+  const t = meta.t;
+  const needs = it.kind === 'needs';
+  const why = tr(needs ? 'tabs.attn_needs' : 'tabs.attn_ready');
+  const row = document.createElement('button');
+  row.type = 'button';
+  row.className = 'attn-row';
+  row.dataset.kind = it.kind;
+  row.dataset.attnFor = it.address;
+  row.dataset.place = 'attn';
+  if (it.address === next) row.dataset.next = '1';
+  row.setAttribute('aria-label', tr('tabs.attn_row', { name: meta.name || it.address, why, repo: meta.repo || '' }));
+  const face = makeMiniPixelIcon(meta.kind || 'agent');
+  face.classList.add('attn-face');
+  face.setAttribute('aria-hidden', 'true');
+  if (meta.kind) applyAgentColor(face, meta.kind);
+  const inf = document.createElement('span');
+  inf.className = 'attn-info';
+  const l1 = document.createElement('span');
+  l1.className = 'attn-l1';
+  const nm = document.createElement('span');
+  nm.className = 'attn-name';
+  nm.textContent = meta.name || it.address;
+  l1.appendChild(nm);
+  // its repository, unless the name says it already (an agent named after its folder)
+  if (meta.repo && meta.repo !== meta.name) {
+    const rp = document.createElement('span');
+    rp.className = 'attn-repo';
+    if (meta.accent) rp.style.setProperty('--attn-repo', meta.accent);
+    rp.textContent = meta.repo;
+    l1.appendChild(rp);
+  }
+  const slot = document.createElement('span');
+  slot.className = 'attn-slot';
+  slot.setAttribute('aria-hidden', 'true');
+  const tag = document.createElement('span');
+  tag.className = 'attn-tag';
+  const when = document.createElement('span');
+  when.className = 'attn-when';
+  when.textContent = t ? ago(t.status_ms) : '';
+  const w = document.createElement('span');
+  w.className = 'attn-why';
+  w.textContent = tr(needs ? 'tabs.attn_tag_needs' : 'tabs.attn_tag_ready');
+  tag.append(when, w);
+  const go = document.createElement('span');
+  go.className = 'attn-go';
+  go.textContent = tr(needs ? 'tabs.attn_go_needs' : 'tabs.attn_go_ready');
+  slot.append(tag, go);
+  l1.appendChild(slot);
+  const l2 = document.createElement('span');
+  l2.className = 'attn-l2';
+  const reply = !needs && state.replies && state.replies[it.address];
+  const said = reply && reply.text ? (reply.text.split('\n').find((l) => l.trim()) || '') : (t ? tabSubtitle(t) : '');
+  l2.textContent = said || why;
+  inf.append(l1, l2);
+  row.append(face, inf);
+  if (needs) phase(row, 1400);
+  // the list closes before the tab opens: the card it names is what the user sees next
+  row.addEventListener('click', () => { setAttnOpen(false); goToTab(it.address); });
+  return row;
+}
+
+// attnPopEl(): the list of what waits, over the cards
+function attnPopEl() {
+  const pop = document.createElement('div');
+  pop.className = 'attn-pop';
+  pop.id = 'attn-pop';
+  pop.setAttribute('role', 'group');
+  pop.setAttribute('aria-labelledby', 'attn-title');
+  const next = nextAttention(attnItems, state.activeId);
+  for (const it of attnItems) pop.appendChild(attnRowEl(it, attnMeta, next));
+  pop.addEventListener('keydown', (e) => {
+    if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp' && e.key !== 'Home' && e.key !== 'End') return;
+    const rows = [...pop.querySelectorAll('.attn-row')];
+    const i = rows.indexOf(document.activeElement);
+    const j = e.key === 'Home' ? 0 : e.key === 'End' ? rows.length - 1 : Math.max(0, Math.min(rows.length - 1, i + (e.key === 'ArrowDown' ? 1 : -1)));
+    if (rows[j]) { e.preventDefault(); e.stopPropagation(); rows[j].focus({ preventScroll: true }); }
+  });
+  return pop;
+}
+
+// setAttnOpen(open, { focus }): the list opens over the cards or closes, in the line drawn now (no redraw); focus: 'row' puts the focus
+// on its first row, 'toggle' back on the line
+function setAttnOpen(open, { focus = '' } = {}) {
+  const want = Boolean(open) && attnItems.length > 0;
+  const wrap = dom.sidebarAgentsEl && dom.sidebarAgentsEl.querySelector('.attn-strip');
+  attnOpen = want;
+  if (!wrap) return;
+  const toggle = wrap.querySelector('.attn-toggle');
+  const had = wrap.querySelector('.attn-pop');
+  if (had && !want) had.remove();
+  if (!had && want) { const pop = attnPopEl(); pop.classList.add('is-entering'); wrap.appendChild(pop); } // a redraw draws it still
+  wrap.classList.toggle('is-open', want);
+  if (toggle) toggle.setAttribute('aria-expanded', want ? 'true' : 'false');
+  if (focus === 'row' && want) { const r = wrap.querySelector('.attn-row'); if (r) r.focus({ preventScroll: true }); }
+  if (focus === 'toggle' && toggle) toggle.focus({ preventScroll: true });
+}
+
+function attentionStripEl(items, info) {
+  attnItems = items;
+  attnMeta = info;
+  if (!items.length) attnOpen = false;
+  const wrap = document.createElement('div');
+  wrap.className = `attn-strip${attnOpen ? ' is-open' : ''}`;
+  if (!items.length) wrap.dataset.empty = '1';
+  const bar = document.createElement('div');
+  bar.className = 'attn-bar';
+  const toggle = document.createElement('button');
+  toggle.type = 'button';
+  toggle.className = 'attn-toggle';
+  toggle.dataset.place = 'attn';
+  toggle.dataset.attnToggle = '1';
+  toggle.setAttribute('aria-expanded', attnOpen ? 'true' : 'false');
+  toggle.setAttribute('aria-controls', 'attn-pop');
   const ico = document.createElement('span');
   ico.className = 'attn-ico';
   ico.innerHTML = TRAY_SVG;
   const title = document.createElement('span');
   title.className = 'attn-title';
-  title.id = 'attn-list-head';
+  title.id = 'attn-title';
   title.textContent = tr('tabs.attn_title');
-  box.setAttribute('aria-labelledby', title.id);
+  toggle.append(ico, title);
   const asks = items.filter((it) => it.kind === 'needs').length;
   const news = items.length - asks;
-  const counts = document.createElement('span');
-  counts.className = 'attn-counts';
-  if (asks) {
-    const c = document.createElement('span');
-    c.className = 'attn-count';
-    c.dataset.kind = 'needs';
-    c.textContent = String(asks);
-    c.title = tr('tabs.attn_count_needs', { n: asks });
-    counts.appendChild(c);
-  }
-  if (news) {
-    const c = document.createElement('span');
-    c.className = 'attn-count';
-    c.dataset.kind = 'ready';
-    c.textContent = String(news);
-    c.title = tr('tabs.attn_count_ready', { n: news });
-    counts.appendChild(c);
+  if (!items.length) {
+    toggle.disabled = true;
+    const none = document.createElement('span');
+    none.className = 'attn-none';
+    none.textContent = tr('tabs.attn_strip_none');
+    toggle.title = tr('tabs.attn_none');
+    toggle.appendChild(none);
+  } else {
+    const faces = document.createElement('span');
+    faces.className = 'attn-faces';
+    faces.setAttribute('aria-hidden', 'true');
+    for (const it of items.slice(0, ATTN_FACES)) {
+      const meta = info.get(it.address) || {};
+      const f = makeMiniPixelIcon(meta.kind || 'agent');
+      f.classList.add('attn-face');
+      f.dataset.kind = it.kind;
+      if (meta.kind) applyAgentColor(f, meta.kind);
+      faces.appendChild(f);
+    }
+    const counts = document.createElement('span');
+    counts.className = 'attn-counts';
+    const said = [];
+    if (asks) {
+      const c = document.createElement('span');
+      c.className = 'attn-count';
+      c.dataset.kind = 'needs';
+      c.textContent = String(asks);
+      counts.appendChild(c);
+      said.push(tr('tabs.attn_count_needs', { n: asks }));
+    }
+    if (news) {
+      const c = document.createElement('span');
+      c.className = 'attn-count';
+      c.dataset.kind = 'ready';
+      c.textContent = String(news);
+      counts.appendChild(c);
+      said.push(tr('tabs.attn_count_ready', { n: news }));
+    }
+    const chev = document.createElement('span');
+    chev.className = 'attn-chev';
+    chev.innerHTML = CHEVRON_SVG;
+    toggle.append(faces, counts, chev);
+    toggle.title = said.join(' · ');
+    toggle.setAttribute('aria-label', `${tr('tabs.attn_title')}: ${said.join(', ')}`);
+    toggle.addEventListener('click', () => setAttnOpen(!attnOpen, { focus: attnOpen ? 'toggle' : 'row' }));
   }
   const acts = document.createElement('span');
   acts.className = 'attn-acts';
@@ -805,76 +955,13 @@ function attentionListEl(items, info) {
   kbd.textContent = 'Alt+J';
   kbd.title = tr('tabs.kbd_attention');
   acts.appendChild(kbd);
-  head.append(ico, title, counts, acts);
-  box.appendChild(head);
-  const next = nextAttention(items, state.activeId);
-  for (const it of items.slice(0, ATTN_ROWS)) {
-    const meta = info.get(it.address) || {};
-    const t = meta.t;
-    const needs = it.kind === 'needs';
-    const why = tr(needs ? 'tabs.attn_needs' : 'tabs.attn_ready');
-    const row = document.createElement('button');
-    row.type = 'button';
-    row.className = 'attn-row';
-    row.dataset.kind = it.kind;
-    row.dataset.attnFor = it.address;
-    if (it.address === next) row.dataset.next = '1';
-    row.setAttribute('aria-label', tr('tabs.attn_row', { name: meta.name || it.address, why, repo: meta.repo || '' }));
-    const face = makeMiniPixelIcon(meta.kind || 'agent');
-    face.classList.add('attn-face');
-    face.setAttribute('aria-hidden', 'true');
-    if (meta.kind) applyAgentColor(face, meta.kind);
-    const inf = document.createElement('span');
-    inf.className = 'attn-info';
-    const l1 = document.createElement('span');
-    l1.className = 'attn-l1';
-    const nm = document.createElement('span');
-    nm.className = 'attn-name';
-    nm.textContent = meta.name || it.address;
-    l1.appendChild(nm);
-    // its repository, unless the name says it already (an agent named after its folder)
-    if (meta.repo && meta.repo !== meta.name) {
-      const rp = document.createElement('span');
-      rp.className = 'attn-repo';
-      if (meta.accent) rp.style.setProperty('--attn-repo', meta.accent);
-      rp.textContent = meta.repo;
-      l1.appendChild(rp);
-    }
-    const slot = document.createElement('span');
-    slot.className = 'attn-slot';
-    slot.setAttribute('aria-hidden', 'true');
-    const tag = document.createElement('span');
-    tag.className = 'attn-tag';
-    const when = document.createElement('span');
-    when.className = 'attn-when';
-    when.textContent = t ? ago(t.status_ms) : '';
-    const w = document.createElement('span');
-    w.className = 'attn-why';
-    w.textContent = tr(needs ? 'tabs.attn_tag_needs' : 'tabs.attn_tag_ready');
-    tag.append(when, w);
-    const go = document.createElement('span');
-    go.className = 'attn-go';
-    go.textContent = tr(needs ? 'tabs.attn_go_needs' : 'tabs.attn_go_ready');
-    slot.append(tag, go);
-    l1.appendChild(slot);
-    const l2 = document.createElement('span');
-    l2.className = 'attn-l2';
-    const reply = !needs && state.replies && state.replies[it.address];
-    const said = reply && reply.text ? (reply.text.split('\n').find((l) => l.trim()) || '') : (t ? tabSubtitle(t) : '');
-    l2.textContent = said || why;
-    inf.append(l1, l2);
-    row.append(face, inf);
-    if (needs) phase(row, 1400);
-    row.addEventListener('click', () => goToTab(it.address));
-    box.appendChild(row);
-  }
-  if (items.length > ATTN_ROWS) {
-    const more = document.createElement('div');
-    more.className = 'attn-more';
-    more.textContent = tr('tabs.attn_more', { n: items.length - ATTN_ROWS });
-    box.appendChild(more);
-  }
-  return box;
+  bar.append(toggle, acts);
+  wrap.appendChild(bar);
+  if (attnOpen) wrap.appendChild(attnPopEl());
+  wrap.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape' && attnOpen) { e.preventDefault(); e.stopPropagation(); setAttnOpen(false, { focus: 'toggle' }); }
+  });
+  return wrap;
 }
 
 // The list's density, at its top: All (every card whole), Tide (quiet cards doze, then go to the dock), Focus (only what works or
@@ -2214,8 +2301,7 @@ export function renderTabs(force = false) {
   lastAttention = attentionOf(attnEntries);
   if (dom.sidebarAgentsEl && repoGroups.length > 0) {
     dom.sidebarAgentsEl.appendChild(densityBarEl());
-    const attnEl = attentionListEl(lastAttention, attnInfo);
-    if (attnEl) dom.sidebarAgentsEl.appendChild(attnEl);
+    dom.sidebarAgentsEl.appendChild(attentionStripEl(lastAttention, attnInfo));
   }
   if (dom.sidebarAgentsEl && repoGroups.length > 0) {
     const pWts = Array.isArray(state.pendingWorktrees) ? state.pendingWorktrees : [];
