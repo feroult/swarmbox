@@ -244,21 +244,45 @@ class TheAgentList(unittest.TestCase):
                       " %s.querySelector('.repo-group-sig').appendChild(b); })()" % head)
             sign = "%s.querySelector('.repo-group-sig .repo-main-pill')" % head
             add = "%s.querySelector('.repo-add-btn')" % head
-            more = "getComputedStyle(%s.querySelector('.repo-more-btn')).opacity" % head
+            more = "%s.querySelector('.repo-more-btn')" % head
             places = "[(%s).getBoundingClientRect().height, (%s).getBoundingClientRect().left, (%s).getBoundingClientRect().left]" % (
                 head, sign, add)
             self.away(page)
-            page.wait_for("%s === '0'" % more, 5, "no ⋯ at rest")
             rest = page.eval(places)
+            self.assertEqual(page.eval("getComputedStyle(%s).opacity" % more), "1", "⋯ is there at rest, no hole before +")
+            self.assertEqual(page.eval("[(%s).getBoundingClientRect().width, (%s).getBoundingClientRect().width]" % (more, add)), [22, 22])
+            self.assertEqual(page.eval("(%s).getBoundingClientRect().left - (%s).getBoundingClientRect().right" % (add, more)), 2)
             x, y = self.center(page, "%s.querySelector('.repo-group-title')" % head)
             self.mouse(page, "mouseMoved", x, y, 0)
-            page.wait_for("%s === '1'" % more, 5, "⋯ on hover")
             self.assertEqual(page.eval(places), rest, "the head's height, the sign and + do not move on hover")
             self.assertEqual(rest[0], 24)
             self.assertLessEqual(page.eval("(%s).getBoundingClientRect().right" % head) - page.eval("(%s).getBoundingClientRect().right" % add), 2,
                                  "+ is in the corner")
             self.hover_click(page, sign)
             self.assertTrue(page.eval("window.__signClicked === true"), "a click on a sign reaches it on hover")
+        with self.step(page, "the-card-corner-holds-still-on-hover"):
+            card = self.card("b1")
+            box = "((e) => { const r = e.getBoundingClientRect(); return [Math.round(r.left), Math.round(r.top), r.width, r.height]; })"
+            corner = "[%s(%s), %s(%s.querySelector('.agent-card-fold')), %s(%s.querySelector('.agent-card-name'))]" % (
+                box, card, box, card, box, card)
+            self.away(page)
+            rest = page.eval(corner)
+            x, y = self.center(page, "%s.querySelector('.agent-card-name')" % card)
+            self.mouse(page, "mouseMoved", x, y, 0)
+            page.wait_for("getComputedStyle(%s.querySelector('.agent-card-top-acts')).opacity === '1'" % card, 5, "⋯ ✕ on hover")
+            self.assertEqual(page.eval(corner), rest, "the card, its fold and its name do not move on hover")
+            btns = page.eval("['.agent-card-fold', '.agent-card-more', '.agent-card-close'].map((q) => %s(%s.querySelector(q)))" % (box, card))
+            self.assertEqual([b[2:] for b in btns], [[22, 22]] * 3, "one size of mini button")
+            self.assertEqual(btns[2][0] - (btns[1][0] + 22), 6, "✕ stands 6px off ⋯")
+            self.assertGreaterEqual(btns[1][0] - (btns[0][0] + 22), 2, "⋯ does not touch the fold")
+        with self.step(page, "the-context-cools-with-age"):
+            colour = ("(async (ago, st) => { const m = await import('/app/sysop-context.js'); const b = m.makeRepoCtxPill({ key: 'k', repo: 'gamma',"
+                      " state: st, at: Date.now() - ago }); %s.querySelector('.repo-group-sig').appendChild(b);"
+                      " const out = [b.dataset.age || '', getComputedStyle(b.querySelector('svg')).color]; b.remove(); return out; })" % head)
+            fresh, aging, stale, failed = (page.eval("%s(%d, %s)" % (colour, ago, js(st))) for ago, st in (
+                (10 * 60000, "ready"), (5 * 3600000, "ready"), (3 * 86400000, "ready"), (0, "failed")))
+            self.assertEqual([fresh[0], aging[0], stale[0], failed[0]], ["fresh", "aging", "stale", ""])
+            self.assertEqual(len({fresh[1], aging[1], stale[1], failed[1]}), 4, "each state its own colour")
         gamma_dock = "%s.querySelectorAll('.repo-dock-face').length" % self.group("gamma")
         gamma_doze = "%s.querySelectorAll('.agent-card.is-folded[data-tide=auto]').length" % self.group("gamma")
         asleep = "document.querySelectorAll('#sidebar-agents .repo-dock-face, #sidebar-agents .agent-card.is-folded[data-tide=auto]').length"
@@ -301,9 +325,15 @@ class TheAgentList(unittest.TestCase):
         with self.step(page, "the-dock-wakes-its-repository"):
             wake = "%s.querySelector('.repo-dock-wake')" % self.group("gamma")
             self.settle(page)
+            txt = "getComputedStyle((%s).querySelector('.repo-dock-wake-txt')).opacity" % wake
             x, y = self.center(page, "%s.querySelector('.repo-dock-faces')" % self.group("gamma"))
             self.mouse(page, "mouseMoved", x, y, 0)
-            page.wait_for("getComputedStyle((%s).querySelector('.repo-dock-wake-txt')).opacity === '1'" % wake, 5, "wake 2 on hover")
+            face = "%s.querySelector('.repo-dock-face')" % self.group("gamma")
+            self.assertEqual(page.eval("[getComputedStyle(%s).opacity, %s]" % (face, txt)), ["1", "0"],
+                             "a face is whole, and the faces do not turn the sleep sign into wake")
+            x, y = self.center(page, wake)
+            self.mouse(page, "mouseMoved", x, y, 0)
+            page.wait_for("%s === '1'" % txt, 5, "wake 2 on the sign's hover")
             self.assertEqual(page.eval("(%s).querySelector('.repo-dock-wake-txt').textContent" % wake), "wake 2 ↑")
             self.hover_click(page, wake)
             page.wait_for("%s === 0 && %s === 0" % (gamma_dock, gamma_doze), 5, "gamma's agents are cards again")

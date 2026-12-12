@@ -693,7 +693,7 @@ button.brand:focus-visible { outline: 1px solid var(--accent); outline-offset: 1
 .repo-group-sig .repo-ctx-pill { color: var(--text-dim); }
 .repo-group-sig .repo-group-count.has-needs { color: var(--warn); background: transparent; animation: sb-breathe var(--dur-pulse) ease-in-out infinite; }
 @media (hover: hover) {
-  .repo-group-sig :is(.repo-main-pill, .repo-wt-pill, .repo-ctx-pill):hover { color: var(--text); background: var(--surface-hover); filter: none; }
+  .repo-group-sig :is(.repo-main-pill, .repo-wt-pill):hover { color: var(--text); background: var(--surface-hover); filter: none; }
 }
 .repo-more-btn { font-size: 14px; line-height: 1; }
 .card-ctx-item:disabled { opacity: var(--ctl-disabled, 0.45); cursor: default; }
@@ -9081,10 +9081,10 @@ body.is-dragging-list, body.is-dragging-list * { cursor: grabbing !important; }
    The head of a repository is a fixed grid; a quiet card goes down a ladder in its place (card, one-line doze, a face in the dock) and
    nothing changes under the pointer (tabs.js holds the clock while it is on the list); the Inbox is a group like the repositories. */
 
-/* the head: chevron · name (1fr) · git signs · ⋯ + (a fixed box): one height, nothing moves on hover */
+/* the head: chevron · name (1fr) · git signs · ⋯ + (two mini buttons, always shown): one height, nothing moves on hover */
 .repo-group-head {
   display: grid;
-  grid-template-columns: auto minmax(0, 1fr) auto 48px;
+  grid-template-columns: auto minmax(0, 1fr) auto auto;
   align-items: center;
   column-gap: 4px;
   height: 24px;
@@ -9092,14 +9092,16 @@ body.is-dragging-list, body.is-dragging-list * { cursor: grabbing !important; }
   padding: 0 0 0 2px;
 }
 .repo-group-head .repo-group-title { min-width: 0; }
-.repo-group-acts { display: flex; align-items: center; justify-content: flex-end; gap: 2px; }
-.repo-group-acts .icon-btn { width: 22px; height: 22px; color: var(--text-dim); }
-.repo-group-acts .repo-more-btn { opacity: 0; transition: opacity var(--dur) ease, color var(--dur) ease, background var(--dur) ease; }
-.repo-group-head:hover .repo-more-btn,
-.repo-group-head:focus-within .repo-more-btn,
-.repo-group-head[data-menu-open="1"] .repo-more-btn { opacity: 1; }
-@media (hover: none) { .repo-group-acts .repo-more-btn { opacity: 1; } }
-@media (hover: hover) { .repo-group-acts .icon-btn:hover { color: var(--rg-accent, var(--accent-bright)); } }
+/* the actions: a hairline apart from the signs; ⋯ and + always there, quiet at rest, a little brighter while the pointer is on the head */
+.repo-group-acts {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 2px;
+  margin-left: 2px;
+  padding-left: 4px;
+  border-left: 1px solid color-mix(in srgb, var(--text) 8%, transparent);
+}
 /* a softer name: title case in a calm weight, a tint of the repository's colour */
 .repo-group-title {
   text-transform: none;
@@ -9160,44 +9162,50 @@ body.is-dragging-list, body.is-dragging-list * { cursor: grabbing !important; }
   display: flex;
   align-items: center;
   gap: 8px;
-  min-height: 32px;
-  padding: 4px 4px 4px 8px;
+  min-height: 34px;
+  padding: 4px 4px 4px 6px;
+  border: 1px solid color-mix(in srgb, var(--text) 8%, transparent);
   border-radius: 8px;
-  background: color-mix(in srgb, var(--text) 3%, transparent);
+  background: color-mix(in srgb, var(--text) 4%, transparent);
+  transition: border-color var(--dur) var(--ease);
 }
+@media (hover: hover) { .repo-dock:hover { border-color: color-mix(in srgb, var(--text) 13%, transparent); } }
 .repo-dock-faces { display: flex; flex-wrap: wrap; gap: 4px; flex: 1; min-width: 0; }
 .repo-dock-face {
   appearance: none;
   width: 24px;
   height: 24px;
   padding: 0;
-  border: 1px solid transparent;
+  border: 1px solid color-mix(in srgb, var(--text) 7%, transparent);
   border-radius: var(--r);
-  background: color-mix(in srgb, var(--text) 4%, transparent);
+  background: color-mix(in srgb, var(--text) 6%, transparent);
   display: grid;
   place-items: center;
   cursor: pointer;
-  opacity: 0.6;
-  filter: saturate(0.6);
-  transition: opacity var(--dur) ease, filter var(--dur) ease, transform var(--dur-fast) ease, border-color var(--dur) ease;
+  filter: saturate(0.85);
+  transition: filter var(--dur) var(--ease), border-color var(--dur) var(--ease), background var(--dur) var(--ease);
 }
 .repo-dock-face .px-mini { width: 16px; height: 16px; }
-.repo-dock-face:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; opacity: 1; filter: none; }
+.repo-dock-face:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; filter: none; }
 @media (hover: hover) {
-  .repo-dock-face:hover { opacity: 1; filter: none; transform: translateY(-1px); border-color: color-mix(in srgb, var(--ac-accent, var(--accent)) 40%, transparent); }
+  .repo-dock-face:hover {
+    filter: none;
+    border-color: color-mix(in srgb, var(--ac-accent, var(--accent)) 55%, transparent);
+    background: color-mix(in srgb, var(--ac-accent, var(--accent)) 12%, transparent);
+  }
 }
 .repo-dock-wake {
   appearance: none;
   position: relative;
   flex-shrink: 0;
-  width: 84px;
+  width: 88px;
   height: 24px;
   padding: 0;
   border: 1px solid transparent;
   border-radius: var(--r);
   background: transparent;
   font-family: var(--mono);
-  font-size: var(--fs-xs);
+  font-size: var(--fs-sm);
   cursor: pointer;
   transition: background var(--dur) ease, border-color var(--dur) ease;
 }
@@ -9208,19 +9216,28 @@ body.is-dragging-list, body.is-dragging-list * { cursor: grabbing !important; }
   align-items: center;
   justify-content: flex-end;
   padding-right: 8px;
-  transition: opacity var(--dur) ease, transform var(--dur-slow) var(--ease);
+  transition: opacity var(--dur) var(--ease);
 }
-.repo-dock-wake-txt { color: var(--rg-accent, var(--accent-bright)); font-weight: 600; opacity: 0; transform: translateY(2px); white-space: nowrap; }
-.repo-dock:hover .repo-dock-wake,
-.repo-dock-wake:focus-visible { background: color-mix(in srgb, var(--rg-accent, var(--accent)) 10%, transparent); border-color: color-mix(in srgb, var(--rg-accent, var(--accent)) 30%, transparent); outline: none; }
-.repo-dock:hover .repo-dock-wake .tide-zzz,
-.repo-dock-wake:focus-visible .tide-zzz { opacity: 0; transform: translateY(-2px); }
-.repo-dock:hover .repo-dock-wake-txt,
-.repo-dock-wake:focus-visible .repo-dock-wake-txt { opacity: 1; transform: none; }
+/* "wake N ↑" takes the sleep sign's place when the pointer is on the sign itself (not anywhere on the dock), by opacity only */
+.repo-dock-wake-txt { color: var(--rg-accent, var(--accent-bright)); font-weight: 600; opacity: 0; white-space: nowrap; }
+.repo-dock-wake:focus-visible { background: color-mix(in srgb, var(--rg-accent, var(--accent)) 12%, transparent); border-color: color-mix(in srgb, var(--rg-accent, var(--accent)) 35%, transparent); outline: none; }
+.repo-dock-wake:focus-visible .tide-zzz { opacity: 0; }
+.repo-dock-wake:focus-visible .repo-dock-wake-txt { opacity: 1; }
+@media (hover: hover) {
+  .repo-dock-wake:hover { background: color-mix(in srgb, var(--rg-accent, var(--accent)) 12%, transparent); border-color: color-mix(in srgb, var(--rg-accent, var(--accent)) 35%, transparent); }
+  .repo-dock-wake:hover .tide-zzz { opacity: 0; }
+  .repo-dock-wake:hover .repo-dock-wake-txt { opacity: 1; }
+}
 @media (hover: none) {
   .repo-dock-wake .tide-zzz { opacity: 0; }
-  .repo-dock-wake-txt { opacity: 1; transform: none; }
+  .repo-dock-wake-txt { opacity: 1; }
 }
+/* the dock's sleep sign reads: zZz in the muted text, the count in the text's own colour */
+.repo-dock .tide-zzz { color: var(--text-muted); }
+.repo-dock .tide-zzz i { animation-name: tide-drift-dock; }
+.repo-dock .tide-zzz b { margin-left: 5px; font-weight: 600; font-size: var(--fs-sm); color: var(--text); }
+@keyframes tide-drift-dock { 0%, 100% { opacity: 0.45; transform: translateY(1px); } 40% { opacity: 1; transform: translateY(-1px); } }
+@media (prefers-reduced-motion: reduce) { .repo-dock .tide-zzz i { animation: none; opacity: 0.8; } }
 /* zZz: three letters that breathe in turn */
 .tide-zzz { display: inline-flex; align-items: baseline; gap: 1px; color: var(--text-dim); }
 .tide-zzz i { font-style: normal; font-weight: 600; display: inline-block; opacity: 0.3; animation: tide-drift 3.6s ease-in-out infinite; }
@@ -9339,3 +9356,108 @@ body.is-dragging-list, body.is-dragging-list * { cursor: grabbing !important; }
 @media (prefers-reduced-motion: reduce) {
   .tide-zzz i, .repo-group-cards .agent-state-box::before { animation: none; }
 }
+
+/* ===== The mini buttons of the sidebar (docs/sidebar-order.md) ========================================================================
+   ⋯, +, ✕ and the fold of a repository's head and of an agent card are one button: 22×22, a 14px drawing (app/icons.js ICO_MB_*), a
+   radius of 6, 2px apart and 6px before the one that ends something. They overflow an 18px row evenly, so no card or head changes
+   height; hover, press and an open menu change colour and background only, never the layout. */
+.repo-group-acts .icon-btn,
+.agent-card-more,
+.agent-card-close,
+.agent-card-fold {
+  --mb-c: var(--text-dim);
+  position: relative;
+  flex: none;
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  border: none;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--mb-c, var(--text-dim));
+  font-size: 11px;
+  letter-spacing: 0;
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+  transition: opacity var(--dur) var(--ease), color var(--dur) var(--ease), background var(--dur) var(--ease);
+}
+.mb-ico { display: block; transition: transform var(--dur-fast) var(--ease); }
+.agent-card-fold .mb-ico { transition: transform var(--dur-slow) var(--ease); }
+.repo-group-acts .icon-btn { --mb-c: color-mix(in srgb, var(--text-dim) 72%, transparent); }
+.repo-group-head:is(:hover, :focus-within, [data-menu-open="1"]) .repo-group-acts .icon-btn { --mb-c: var(--text-dim); }
+@media (hover: hover) {
+  :is(.repo-group-acts .icon-btn, .agent-card-more, .agent-card-fold):hover { color: var(--text); background: color-mix(in srgb, var(--text) 9%, transparent); }
+  .repo-group-acts .icon-btn:hover { color: var(--rg-accent, var(--accent-bright)); }
+  .agent-card-close:hover { color: var(--red); background: rgba(255, 107, 120, 0.15); }
+}
+:is(.repo-group-acts .icon-btn, .agent-card-more, .agent-card-close, .agent-card-fold):active { background: color-mix(in srgb, var(--text) 14%, transparent); }
+:is(.repo-group-acts .icon-btn, .agent-card-more, .agent-card-close):active .mb-ico { transform: scale(0.88); }
+:is(.repo-group-acts .icon-btn, .agent-card-more, .agent-card-close, .agent-card-fold):focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+/* the ⋯ whose menu is open stays marked while the menu is there */
+.agent-card[data-menu-open="1"] .agent-card-more,
+.repo-group-head[data-menu-open="1"] .repo-more-btn { color: var(--accent-bright); background: var(--accent-bg); }
+/* touch: a 32px target, taller only, so two neighbours never share a tap */
+@media (pointer: coarse) {
+  :is(.repo-group-acts .icon-btn, .agent-card-more, .agent-card-close, .agent-card-fold)::after { content: ""; position: absolute; inset: -5px -1px; }
+}
+/* the card's corner: fold · [Alt hint, or ⋯ ✕ over it]. The hint's box is as wide as the two buttons, so they take its place exactly */
+.agent-card-right { min-width: 0; }
+.agent-card-idx { display: inline-block; min-width: 50px; text-align: right; }
+.agent-card-top-acts { gap: 2px; }
+.agent-card-top-acts .agent-card-close { margin-left: 4px; }
+.agent-card.is-parked .agent-card-top-acts .agent-card-close { margin-left: 0; }
+.agent-card-close.is-armed { width: auto; margin-left: 4px; }
+
+/* the repository's context: the book takes the colour of its state, the word a step quieter, no fill until the pointer is on it.
+   A ready context cools as it ages (data-age: fresh, aging, stale); writing draws a line under the word; failed and no answer add a
+   dot to the book, so the state never rests on colour alone. */
+.repo-group-sig .repo-ctx-pill[data-state] {
+  --cx-c: var(--ok);
+  position: relative;
+  gap: 4px;
+  height: 20px;
+  padding: 0 4px;
+  border-radius: 5px;
+  background: transparent;
+  color: color-mix(in srgb, var(--cx-c, var(--ok)) 72%, var(--text-dim));
+  transition: color var(--dur) var(--ease), background var(--dur) var(--ease);
+}
+.repo-group-sig .repo-ctx-pill[data-state] svg { color: var(--cx-c, var(--ok)); }
+.repo-group-sig .repo-ctx-pill[data-age="aging"] { --cx-c: color-mix(in srgb, var(--ok) 50%, var(--text-dim)); }
+.repo-group-sig .repo-ctx-pill[data-age="stale"] { --cx-c: var(--text-dim); }
+.repo-group-sig .repo-ctx-pill[data-state="writing"] { --cx-c: var(--accent); }
+.repo-group-sig .repo-ctx-pill:is([data-state="failed"], [data-state="stuck"]) { --cx-c: var(--warn); }
+@media (hover: hover) {
+  .repo-group-sig .repo-ctx-pill[data-state]:hover { color: var(--cx-c, var(--ok)); background: color-mix(in srgb, var(--cx-c, var(--ok)) 13%, transparent); filter: none; }
+}
+.repo-group-sig .repo-ctx-pill[data-state]:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.repo-group-sig .repo-ctx-pill[data-state="writing"]::after {
+  content: "";
+  position: absolute;
+  left: 4px;
+  right: 4px;
+  bottom: 2px;
+  height: 1px;
+  background: linear-gradient(90deg, transparent, var(--cx-c, var(--accent)), transparent) no-repeat;
+  background-size: 40% 100%;
+  animation: sb-ctx-sweep var(--dur-shimmer) linear infinite;
+}
+@keyframes sb-ctx-sweep { from { background-position: -70% 0; } to { background-position: 170% 0; } }
+.repo-group-sig .repo-ctx-pill:is([data-state="failed"], [data-state="stuck"])::before {
+  content: "";
+  position: absolute;
+  left: 11px;
+  top: 3px;
+  width: 4px;
+  height: 4px;
+  border-radius: 50%;
+  background: var(--cx-c, var(--warn));
+  box-shadow: 0 0 0 1.5px var(--surface);
+}
+@media (prefers-reduced-motion: reduce) {
+  .repo-group-sig .repo-ctx-pill[data-state="writing"]::after { animation: none; background-position: 50% 0; }
+}
+/* the git signs: a 20px target each, a little padding so the hover has room around the text */
+.repo-group-sig { gap: 1px; padding-right: 0; }
+.repo-group-sig :is(.repo-main-pill, .repo-wt-pill) { height: 20px; padding: 0 4px; border-radius: 5px; }

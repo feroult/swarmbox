@@ -224,12 +224,20 @@ export function renderTopbarCtx(active) {
   }
 }
 
+// The age band of a ready context: 'fresh' under an hour, 'aging' under a day, else 'stale'
+export function ctxAgeBand(at, now = Date.now()) {
+  const s = Math.max(0, (now - (at || 0)) / 1000);
+  return s < 3600 ? 'fresh' : s < 86400 ? 'aging' : 'stale';
+}
+
 // The pill of a repository header: ready (its age), writing (pulses), failed or no answer (amber)
 export function makeRepoCtxPill(repo) {
   const b = document.createElement('button');
   b.type = 'button';
   b.className = 'repo-ctx-pill';
   b.dataset.state = repo.state;
+  // a ready context cools as it ages: fresh under an hour, aging under a day, then stale (the pill's colour, docs/sidebar-order.md)
+  if (repo.state === 'ready') b.dataset.age = ctxAgeBand(repo.at);
   const word = repo.state === 'writing' ? t('sysop.pill_writing') : repo.state === 'failed' ? t('sysop.pill_failed')
     : repo.state === 'stuck' ? t('sysop.pill_stuck') : fmtShortAge(repo.at);
   b.innerHTML = `${ICO_BOOK_SVG}<span>${word}</span>`;
