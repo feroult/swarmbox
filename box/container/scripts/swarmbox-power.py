@@ -84,7 +84,7 @@ for _d in (os.path.dirname(os.path.realpath(__file__)), "/usr/local/lib/swarmbox
         break
 import swarmbox_agents  # noqa: E402  - the agent registry: what `working` means for each agent
 
-POWER_VERSION = "1.1"
+POWER_VERSION = "1.2"
 RECHECK_S = 60
 WAKE_TOLERANCE_S = 60
 LOG_KEEP = 200

@@ -7,6 +7,7 @@ import { agentLocale } from './language.js';
 import { t, has, errorText, relativeTime } from './i18n.js';
 import { noteWtStatus, expireWtStatus } from './card-status.js';
 import { repoGroupInfo } from './sidebar-order.js';
+import { backgroundFetch } from './background.js';
 
 const esc = (v) => String(v == null ? '' : v).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 // ' → Verify' / ' → Verify & Push' / '' for an after-merge choice.
@@ -319,16 +320,17 @@ export function followPush(root, { toast = false } = {}) {
   if (live) { if (toast) live.toast = true; return; }
   const w = { job: null, toast };
   pushWatch.set(root, w);
-  const tick = async () => {
+  const tick = async (timed = false) => {
     let job = null;
     try {
-      const r = await fetch(`/api/worktrees/push-job?repo=${encodeURIComponent(root)}`, { cache: 'no-store' });
+      const url = `/api/worktrees/push-job?repo=${encodeURIComponent(root)}`;
+      const r = await (timed ? backgroundFetch(url, { cache: 'no-store' }) : fetch(url, { cache: 'no-store' }));
       if (r.ok) job = await r.json();
     } catch (_) {}
     if (job) { job._seenAt = Date.now(); w.job = job; }
     const sec = pushSectionFor(root);
     if (job && sec && sec._ctx) sec.replaceWith(renderPushSection(job, sec._ctx.rs, sec._ctx.group));
-    if (job && job.state === 'pushing') { setTimeout(tick, 1000); return; }
+    if (job && job.state === 'pushing') { setTimeout(() => tick(true), 1000); return; }
     pushWatch.delete(root);
     if (sec) { refreshGitPopover(); return; }
     if (!w.toast || !job) return;
@@ -563,7 +565,9 @@ export async function openWorktreePopover(termId, opts = {}) {
 
   let st = opts.status || null;
   if (!st) try {
-    const r = await fetch(`/api/tabs/${encodeURIComponent(termId)}/worktree`);
+    // the 4-s refresh of an open popover is a timer's: a background request (background.js); a failure of it keeps what shows
+    const url = `/api/tabs/${encodeURIComponent(termId)}/worktree`;
+    const r = await (refresh ? backgroundFetch(url) : fetch(url));
     st = await r.json();
     if (!r.ok) throw new Error(errorText(st, t('worktrees.not_a_worktree')));
   } catch (err) {
@@ -1203,22 +1207,28 @@ export async function openRepoWorktreesPopover(group, opts = {}) {
   loading.textContent = t('worktrees.loading_status', { name: group.name });
   if (!refresh) openPopover(loading);
 
+  // the 4-s refresh of an open popover is a timer's: background requests (background.js), and one that fails keeps what shows
+  const get = (url) => (refresh ? backgroundFetch(url, { cache: 'no-store' }) : fetch(url, { cache: 'no-store' }));
+  let failed = false;
   const [fetchedRs, statuses] = await Promise.all([
     group.root
-      ? fetch(`/api/worktrees/repo-status?repo=${encodeURIComponent(group.root)}`, { cache: 'no-store' })
+      ? get(`/api/worktrees/repo-status?repo=${encodeURIComponent(group.root)}`)
           .then((r) => (r.ok ? r.json() : null))
           .catch(() => null)
+          .then((v) => { if (!v) failed = true; return v; })
       : Promise.resolve(null),
     Promise.all(activeWts.map(async (t) => {
       try {
-        const r = await fetch(`/api/worktrees/status?terminal=${encodeURIComponent(t.address)}`, { cache: 'no-store' });
-        if (!r.ok) return { t, st: null };
+        const r = await get(`/api/worktrees/status?terminal=${encodeURIComponent(t.address)}`);
+        if (!r.ok) { failed = true; return { t, st: null }; }
         return { t, st: await r.json() };
       } catch (_) {
+        failed = true;
         return { t, st: null };
       }
     })),
   ]);
+  if (refresh && failed) return;
   const rs = fetchedRs || cachedRs;
   const sig = gitPopSig([rs, statuses.map(({ st }) => st), pendingWts]);
   if (refresh && (state.gitPopRefresh !== refresh || !state.popoverOpen || refresh.sig === sig)) return;

@@ -5,6 +5,7 @@
 // page does.
 
 import { t } from './i18n.js';
+import { backgroundFetch } from './background.js';
 
 const POLL_MS = 1500;
 const MAX_MISSES = 80;   // about two minutes without an answer
@@ -37,7 +38,8 @@ export async function followJob(job, onUpdate = () => {}) {
     await sleep(POLL_MS);
     await whenVisible();
     try {
-      const r = await fetch(`/api/jobs/${encodeURIComponent(job.id)}`, { cache: 'no-store' });
+      // a timer's read: a background request (background.js); a failure (a host's 503 too) is a miss, tried again
+      const r = await backgroundFetch(`/api/jobs/${encodeURIComponent(job.id)}`, { cache: 'no-store' });
       const data = await r.json().catch(() => ({}));
       if (r.status === 404) return { ...last, state: 'failed', error: 'job_lost', message: data.message || '' };
       if (!r.ok) throw new Error(`HTTP ${r.status}`);

@@ -3,7 +3,8 @@
 //   <SB_RUN_DIR>/power/presence.json  {"until": S, "active_at": S}  while a Web Studio (/ws/events) or app (/m/v1/events/ws) client is
 //                                     in the foreground: renewed every RENEW_MS, so a gateway that stops leaves it stale within
 //                                     UNTIL_S; active_at is when a foreground client last changed its presence (shown, focused, an
-//                                     agent opened). Removed when no client is in the foreground.
+//                                     agent opened; not a socket that reconnected by itself). Removed when no client is in the
+//                                     foreground.
 //   <SB_RUN_DIR>/power/traffic.json   {"at": S}  the last request to a preview, written at most once every TRAFFIC_EVERY_MS.
 //
 // Times are epoch seconds. Nothing else is written: no client, device, agent or path.
@@ -63,11 +64,13 @@ export function createPowerPresence({
   return {
     presenceFile,
     trafficFile,
-    /** A client said where it is: 'foreground' or 'background'. */
-    set(ws, { state } = {}) {
+    /** A client said where it is: 'foreground' or 'background'. quiet: it only says it again (its socket came back by itself, after
+     *  the box slept or the network blinked), which keeps it in the foreground without counting as a change: a page left open does not
+     *  keep the box awake each time it reconnects. */
+    set(ws, { state, quiet = false } = {}) {
       const st = state === 'foreground' ? 'foreground' : 'background';
       clients.set(ws, st);
-      if (st === 'foreground') activeAt = now();
+      if (st === 'foreground' && !quiet) activeAt = now();
       sync();
     },
     remove(ws) {

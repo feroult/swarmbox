@@ -38,6 +38,26 @@ a guessed wait the box already stays awake, then asks for wakes, as the mode say
 still (not suspend, or hibernate later). `state` and `prepare` also take `--min-sleep DURATION` (at least `1m`): the
 shortest sleep worth a suspend to the host, which is how often a wait wakes the box (15 minutes by default).
 
+## Background requests (since 1.2)
+
+A host that keeps the box reachable while its VM sleeps has a front door that wakes the VM when a request arrives. Some requests
+come from no person: a timer of an open Web Studio page (a badge it keeps current, the hourly update check, a socket that
+reconnects by itself). Since 1.2 the box's pages mark those, so a front door can tell them from use:
+
+- an HTTP request carries the header `X-SwarmBox-Background: 1`;
+- a WebSocket carries the query parameter `swarmbox_background=1` in its URL (a browser cannot add a header to one).
+
+A request a person causes (a click, a key, a page load, a tab that shows again) never carries the mark. A host may then, as its
+own policy:
+
+- answer a background request for a sleeping VM without waking it: `503` with `Retry-After` is what the pages expect. They keep
+  what they show, with no error and no retry of their own, and ask again at their usual pace;
+- not count a background request as activity of an awake VM.
+
+The mark only tells a host what not to count. The box stays the only judge of presence: `state` and `prepare` say whether people
+use it (input on a terminal, a client in the foreground, a preview visited), and the mark changes nothing in their answers. A host
+that ignores the mark loses nothing but sleep. `power_version` 1.2 or later in an answer says the box's pages send the mark.
+
 ## The rules
 
 The rules of [m-v1](../README.md#the-rules) apply: closed objects and enums (the box may send only what is written here),
