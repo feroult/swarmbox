@@ -12,6 +12,7 @@
 import { copyText, el } from './app/dom.js';
 import { applyI18n, t, relativeTime, locale } from './app/i18n.js';
 import { THEMES, DEFAULT_THEME } from './app/themes.js';
+import { backgroundInit } from './app/background.js';
 
 export const PERIODS = ['24h', '7d', '30d', ''];
 export const MEASURES = ['cost', 'tokens'];
@@ -379,21 +380,25 @@ function savePrefs() {
   try { localStorage.setItem(PREFS_KEY, JSON.stringify(view.prefs)); } catch (_) {}
 }
 
-async function fetchReport(extra) {
+// background: a timer's read (app/background.js)
+async function fetchReport(extra, { background = false } = {}) {
   const q = new URLSearchParams({ ...periodQuery(view.prefs.since, Date.now()), ...extra });
-  const r = await fetch(`/api/usage?${q}`, { cache: 'no-store' });
-  const data = await r.json();
+  const opts = { cache: 'no-store' };
+  const r = await fetch(`/api/usage?${q}`, background ? backgroundInit(opts) : opts);
+  const data = await r.json().catch(() => null);
   if (!r.ok) throw new Error((data && (data.message || data.error)) || `HTTP ${r.status}`);
   return data;
 }
 
-async function load() {
+// { background: true }: the minute's poll, a background request (app/background.js); its failure (a host that answers 503 while the
+// box sleeps) keeps what shows and says nothing, and the next minute tries again
+async function load({ background = false } = {}) {
   const key = `${view.prefs.since}`;
   asked = key;
   view.loading = true;
   render();
   try {
-    const data = await fetchReport({ by: 'worktree' });
+    const data = await fetchReport({ by: 'worktree' }, { background });
     if (asked !== key) return;          // a newer choice is on its way
     // a poll that brings new numbers for the same period says so once; the first answer and an unchanged one say nothing
     const seen = `${key}\n${JSON.stringify(data.total || null)}`;
@@ -403,30 +408,41 @@ async function load() {
     view.error = '';
   } catch (err) {
     if (asked !== key) return;
+    if (background && view.data) {
+      view.loading = false;
+      render();
+      schedule();
+      return;
+    }
     view.error = err.message || String(err);
     announce(t('usage.error', { error: view.error }));
   }
   view.loading = false;
   view.nowMs = Date.now();
-  if (view.detail.path) await loadDetail(); else render();
-  clearTimeout(timer);
-  timer = setTimeout(() => { if (!document.hidden) load(); else timer = setTimeout(load, REFRESH_MS); }, REFRESH_MS);
+  if (view.detail.path) await loadDetail({ background }); else render();
+  schedule();
 }
 
-async function loadDetail() {
+// the next poll: a minute on, and only while the page shows (a hidden page reads again when it shows, if its numbers are old)
+function schedule() {
+  clearTimeout(timer);
+  timer = setTimeout(() => { if (!document.hidden) load({ background: true }); }, REFRESH_MS);
+}
+
+async function loadDetail({ background = false } = {}) {
   const d = view.detail;
   const key = `${view.prefs.since}\n${d.path}`;
   askedDetail = key;
   d.loading = true;
   render();
   try {
-    const data = await fetchReport({ by: 'session', worktree: d.path });
+    const data = await fetchReport({ by: 'session', worktree: d.path }, { background });
     if (askedDetail !== key) return;
     d.data = data;
     d.error = '';
   } catch (err) {
     if (askedDetail !== key) return;
-    d.error = err.message || String(err);
+    if (!background || !d.data) d.error = err.message || String(err);
   }
   d.loading = false;
   render();

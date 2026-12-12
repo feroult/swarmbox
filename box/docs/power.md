@@ -25,6 +25,8 @@ answer, means: do not suspend.
 
 The host must keep the box reachable while it sleeps. A request for the Web Studio, a preview or the app's API arriving at the host's
 front door wakes the VM, and is held until the box answers. That front door is the host's: the box does not listen for it.
+Some of those requests come from no person: [background requests](#background-requests-what-an-open-page-sends-by-itself) are
+marked, so the front door need not wake the VM for them.
 
 ## What keeps the box awake
 
@@ -40,6 +42,57 @@ With no blocker the box is quiet. After 2 minutes of quiet it is `suspendable`. 
 
 The gateway writes the foreground and preview signals (`container/web/herdr/power-presence.mjs`) to `<SB_RUN_DIR>/power/`. Each
 file holds two times and nothing about who or what.
+
+## Background requests: what an open page sends by itself
+
+An open Web Studio page sends requests that no person caused: a badge it keeps current, the hourly update check, a socket that
+reconnects by itself. A front door that wakes the VM at every request cannot tell them from use, and a page left open keeps the VM
+from ever sleeping. Seen on a hosted box (a VM on GCE whose front door wakes it at any request, 2026-12-11, from the host's access
+logs): a Studio tab left visible on a Mac, with nobody at it, sent `GET /api/previews` every 30 s for about 4 hours, and the host
+never suspended the VM though `swarmbox power state` said `suspendable`. When that tab went quiet for 3 minutes the host suspended
+the VM, and the next poll woke it 11 s later. A tab sent `GET /api/box/update` once an hour, at the same minute (hidden or not),
+which would wake a sleeping VM every hour.
+
+Since power-v1 1.2 ([Background requests](../../contracts/power-v1/README.md#background-requests-since-12)) the pages mark them:
+the header `X-SwarmBox-Background: 1` on a fetch, the query parameter `swarmbox_background=1` on a WebSocket (a browser cannot add
+a header to one). A click, a key, a page load or a tab that shows again never sends the mark. `public/app/background.js` holds the
+helpers; what sends the mark:
+
+| Page | Request | When |
+|---|---|---|
+| Studio | `GET /api/previews` (the Previews badge) | every 30 s while the page shows; see below |
+| Studio | `GET /api/box/update` | every hour while the page shows (a hidden tab skips the hour, and reads when it shows again if the last read is an hour old) |
+| Studio | `GET /api/tabs/<id>/worktree` (a worktree card's work) | when a card's status is due: a minute old, or an agent's turn ended |
+| Studio | the git and worktree popovers' reads | every 4 s while one is open and the page shows |
+| Studio | `GET /api/jobs/<id>`, `GET /api/worktrees/push-job` | while a job or a push the person started runs |
+| Studio | `GET /api/browser`, `/api/mcp`, `/api/agents/auth` | while Settings › Browser, an MCP login or an agent's sign-in is open |
+| Studio | `/ws/events`, `/ws/pty/<id>` | a reconnect a timer sends, after the socket closed |
+| Previews, Browser, Usage pages | their polls, the Browser page's reconnect | every 5 s, 1.5 to 10 s, a minute, while the page shows |
+
+A page that gets `503` (or any failure) for a background request keeps what it shows: no toast, no error line, no retry of its
+own. Its timer asks again at its usual pace, and the badge or the list is only out of date until the box answers.
+
+**The sockets.** The Studio holds two kinds of WebSocket: the events socket (`/ws/events`) and a terminal's (`/ws/pty/<id>`).
+Read from the code, not yet measured on a hosted box: a VM that sleeps under an open socket freezes it; whether the browser then sees
+it close depends on the front door (an idle timeout, a proxy that drops what it cannot reach). When it does close:
+
+- the events socket reconnected every 1.2 s, hidden tab or not, for as long as it failed. It now waits 1.2 s, then twice as long
+  after each failure, a minute at most, and each of these reconnects is marked. So it no longer wakes a sleeping VM, and against a
+  front door that answers `503` it knocks once a minute;
+- a terminal's socket already waited for a hidden tab to show again. In a visible tab it reconnects within 3 s; it now marks those
+  reconnects, and once it has been down for a minute it tries every 30 s;
+- a key, a click, the window's focus or the tab showing again reconnects both at once, without the mark: a person came back, and
+  the front door wakes the VM for them.
+
+A reconnected events socket of a visible page also tells the gateway it is in the foreground. That used to count as a change of
+presence and kept the box from sleeping for 30 more minutes (`balanced`), so a page left open renewed the `human` blocker every
+time the VM woke for a schedule. A reconnect the timer sent now says so (`quiet`), and the gateway keeps the page in the foreground
+without moving `active_at` ([power-presence.mjs](../container/web/herdr/power-presence.mjs)).
+
+**The Previews badge slows down.** It is read when the page loads and when it shows again, then every 30 s while the person used
+the page (a key, a pointer, a wheel) in the last 10 minutes, every 5 minutes after that, and at once on the next input after such a
+quiet spell. With the mark, a front door does not count these polls anyway; the slower pace is for front doors that ignore the
+mark, and for the box: a page left visible on a desk all night reads 12 times an hour instead of 120.
 
 ## The host's mode
 
@@ -181,5 +234,10 @@ host's own signal, and for a hypervisor freeze that the guest's clocks do not se
   suspend to end and then resumes it: the cloud API refuses a second operation while one is running.
 - At the front door, hold the request while the VM resumes. A browser can get a light "waking up" page that reloads when the box
   answers. An API call or a webhook can be held and retried, so it never gets a 502.
+- **Background requests** (`X-SwarmBox-Background: 1`, or `swarmbox_background=1` in a WebSocket's URL;
+  [above](#background-requests-what-an-open-page-sends-by-itself)): for a sleeping VM, answer them without waking it, `503` with a
+  `Retry-After` of a minute or so, which the pages take quietly. Do not count them as activity of an awake VM, and do not let them
+  hold off a suspend. Wake the VM for any request without the mark as before: the box still decides, with `state` and `prepare`,
+  whether people use it. A host that ignores the mark loses only sleep.
 - Learn when people come back only from what the host's front door already sees (the requests that woke the VM), if at all. The box
   does not report it.

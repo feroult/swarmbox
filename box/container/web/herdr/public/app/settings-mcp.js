@@ -12,6 +12,7 @@ import { scrollWithin } from './ui-chrome.js';
 import { t, errorText, relativeTime } from './i18n.js';
 import { glyph } from './disclosure.js';
 import { el, copyTextWithFeedback, flashSettingsFeedback, makeBusyBtn, makeGroup, makeSkeleton, makeSwitch, renderSettingsBody } from './settings.js';
+import { backgroundFetch } from './background.js';
 
 const S = {
   data: null,        // {servers, hostAccess}
@@ -63,12 +64,13 @@ function listen() {
   } catch (_) { channel = null; }
 }
 
-export async function loadMcp() {
+// { background: true }: the poll's read while a login is pending (a timer's, background.js), whose failure keeps what shows
+export async function loadMcp({ background = false } = {}) {
   listen();
   if (S.loading) return;
   S.loading = true;
   try {
-    const r = await fetch('/api/mcp', { cache: 'no-store' });
+    const r = await (background ? backgroundFetch('/api/mcp', { cache: 'no-store' }) : fetch('/api/mcp', { cache: 'no-store' }));
     const data = await r.json().catch(() => ({}));
     if (!r.ok) throw new Error(errorText(data, t('settings.mcp_load_failed')));
     S.data = { servers: Array.isArray(data.servers) ? data.servers : [], hostAccess: data.hostAccess !== false };
@@ -81,7 +83,7 @@ export async function loadMcp() {
       }
     }
   } catch (err) {
-    S.error = err.message || String(err);
+    if (!background || !S.data) S.error = err.message || String(err);
   } finally {
     S.loading = false;
   }
@@ -94,7 +96,7 @@ function schedulePoll() {
   const now = Date.now();
   for (const [n, until] of S.logins) if (until < now) S.logins.delete(n);
   if (S.pollTimer || S.logins.size === 0) return;
-  S.pollTimer = setTimeout(() => { S.pollTimer = null; if (S.logins.size) loadMcp(); }, 2000);
+  S.pollTimer = setTimeout(() => { S.pollTimer = null; if (S.logins.size) loadMcp({ background: true }); }, 2000);
 }
 
 async function post(path, body = {}) {

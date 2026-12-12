@@ -11,6 +11,7 @@
 
 import { el } from './app/dom.js';
 import { applyI18n, t } from './app/i18n.js';
+import { backgroundInit, backgroundUrl } from './app/background.js';
 
 const POLL_MS = 2000;
 const ACTIVITY_MS = 1500;
@@ -129,9 +130,12 @@ function stableOrder(tabs) {
   return [...tabs].sort((a, b) => place.get(a.id) - place.get(b.id));
 }
 
-async function refresh() {
+// bg: a timer's read, a background request (app/background.js); any failure keeps what shows
+const readOpts = (bg) => (bg ? backgroundInit() : {});
+
+async function refresh({ background = false } = {}) {
   let d;
-  try { d = await api('/api/browser'); } catch (_) { return; }
+  try { d = await api('/api/browser', readOpts(background)); } catch (_) { return; }
   S.status = d;
   const listed = Array.isArray(d.tabs) ? d.tabs : [];
   S.tabs = stableOrder(listed);
@@ -328,8 +332,9 @@ async function startCast() {
   if (img.getAttribute('src')) requestAnimationFrame(ready);
 }
 
-// keep: another tab of the same browser (a switch): the last image stays, dimmed under a ring, until the new tab's first sharp one
-function connect(id, { keep = false } = {}) {
+// keep: another tab of the same browser (a switch): the last image stays, dimmed under a ring, until the new tab's first sharp one.
+// background: the reconnect of a timer, after the socket closed (a background request, app/background.js)
+function connect(id, { keep = false, background = false } = {}) {
   closeSocket();
   hideDialog();
   const img = $('b-screen');
@@ -338,9 +343,11 @@ function connect(id, { keep = false } = {}) {
   else view('loading', t('browser.opening'));
   if (document.hidden) return;
   const proto = location.protocol === 'https:' ? 'wss' : 'ws';
-  const ws = new WebSocket(`${proto}://${location.host}/ws/browser/${encodeURIComponent(id)}`);
+  const url = `${proto}://${location.host}/ws/browser/${encodeURIComponent(id)}`;
+  const ws = new WebSocket(background ? backgroundUrl(url) : url);
   S.ws = ws;
   ws.onopen = async () => {
+    S.retryMs = 0;
     paintFoot();
     // sent together, not one after the other: through a tunnel each wait is a round trip
     const enabled = send('Page.enable');
@@ -399,10 +406,13 @@ function connect(id, { keep = false } = {}) {
     S.ws = null;
     paintFoot();
     if (S.view === 'live') view('reconnecting', t('browser.reconnecting'));
+    // 400 ms, then twice as long after each socket that closes without opening, 30 s at most: a box that is away (a VM that sleeps)
+    // is not knocked on every 400 ms
+    S.retryMs = Math.min(S.retryMs ? S.retryMs * 2 : 400, 30000);
     setTimeout(async () => {
-      await refresh();
-      if (!S.ws && S.tab === id && !document.hidden) connect(id, { keep: 'reconnect' });
-    }, 400);
+      await refresh({ background: true });
+      if (!S.ws && S.tab === id && !document.hidden) connect(id, { keep: 'reconnect', background: true });
+    }, S.retryMs);
   };
 }
 
@@ -583,9 +593,9 @@ function bindInput() {
 }
 
 // ---- the agents' steps -----------------------------------------------------------------------------------------------------------
-async function loadNames() {
+async function loadNames({ background = false } = {}) {
   try {
-    const d = await api('/api/tabs');
+    const d = await api('/api/tabs', readOpts(background));
     // a terminal's id is its address (t12), as HC_TERMINAL_ID names it in the journal
     S.names = new Map((d.terminals || []).map((x) => {
       const labels = x.labels || {};
@@ -614,9 +624,9 @@ export function argsText(a) {
   return [mainKey ? a[mainKey] : '', rest].filter(Boolean).join('  ');
 }
 
-async function loadActivity() {
+async function loadActivity({ background = false } = {}) {
   let d;
-  try { d = await api(`/api/browser/activity?since=${S.since}`); } catch (_) { return; }
+  try { d = await api(`/api/browser/activity?since=${S.since}`, readOpts(background)); } catch (_) { return; }
   for (const e of d.entries || []) {
     S.since = Math.max(S.since, Number(e.at) || 0);
     const k = `${e.pid}:${JSON.stringify(e.id)}`;
@@ -753,7 +763,7 @@ paintSteps();
 start();
 loadNames();
 loadActivity();
-setInterval(() => { if (!document.hidden) refresh(); }, POLL_MS);
-setInterval(() => { if (!document.hidden) loadActivity(); }, ACTIVITY_MS);
-setInterval(() => { if (!document.hidden) loadNames(); }, NAMES_MS);
+setInterval(() => { if (!document.hidden) refresh({ background: true }); }, POLL_MS);
+setInterval(() => { if (!document.hidden) loadActivity({ background: true }); }, ACTIVITY_MS);
+setInterval(() => { if (!document.hidden) loadNames({ background: true }); }, NAMES_MS);
 setInterval(tick, 1000);

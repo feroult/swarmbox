@@ -1,5 +1,6 @@
 """The terminal view's own words and timing (public/app/terminal.js): the lines the server's control messages write into xterm,
-in the interface language and reduced to printable text, and the reconnect wait with full jitter, staggered per session.
+in the interface language and reduced to printable text, the reconnect wait with full jitter, staggered per session, its slow pace
+once a session has been down for a minute, and the events socket's doubling wait.
 
 Real programs: the module's pure helpers under node.
 Run with: python3 -W error tests/fast/test_terminal_lines.py
@@ -56,6 +57,19 @@ console.log(JSON.stringify({ first: span(400, 0), active: span(3000, 0), over: s
         self.assertEqual(got["second"], [3250, 5850])
         self.assertEqual(got["third"], [3500, 6100])
         self.assertGreater(got["second"][0], got["active"][1])
+
+
+    def test_a_session_down_for_a_minute_tries_every_30_s_and_the_events_socket_doubles_up_to_a_minute(self):
+        got = run_node(self, r"""
+const at = (r) => () => r;
+const slow = (rank, down) => [term.sessionRetryDelay(3000, rank, down, at(0)), term.sessionRetryDelay(3000, rank, down, at(0.999999))];
+console.log(JSON.stringify({ early: slow(0, 59999), late: slow(0, 60000), lateSecond: slow(1, 600000),
+  events: [0, 1, 2, 3, 5, 6, 40].map((n) => term.eventsRetryDelay(n)) }));
+""")
+        self.assertEqual(got["early"], [400, 3000])
+        self.assertEqual(got["late"], [30000, 35000])
+        self.assertEqual(got["lateSecond"], [30250, 35250])
+        self.assertEqual(got["events"], [1200, 2400, 4800, 9600, 38400, 60000, 60000])
 
 
 if __name__ == "__main__":

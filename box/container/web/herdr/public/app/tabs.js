@@ -89,6 +89,7 @@ import {
   shownPushJob,
   wakePin,
 } from './worktrees.js';
+import { backgroundFetch } from './background.js';
 
 // Never wipe sidebar/tab DOM mid-click: defer background snapshot re-renders while a pointer
 // is pressed on any tab bar so a live status tick between mousedown and mouseup never swallows clicks.
@@ -1010,7 +1011,9 @@ function queueCardsRender() {
   cardsRenderQueued = true;
   setTimeout(() => { cardsRenderQueued = false; renderTabs(); }, 0);
 }
-const cardsFetch = (url, opts) => fetch(url, opts);
+// a card's worktree status is read when a render finds it due (a turn that ended, the minute's timer): never a person's request, so
+// a background one (background.js); a failure keeps the last status (card-status.js)
+const cardsFetch = (url, opts) => backgroundFetch(url, opts);
 const escHtml = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 
 // cardStatus(t, tState, starting) -> the two axes of tab t, its next step and their words; a worktree tab's status is read in the

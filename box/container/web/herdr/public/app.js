@@ -55,6 +55,7 @@ import {
   connectPty,
   openSessionSocket,
   initTerminal,
+  eventsRetryDelay,
 } from './app/terminal.js';
 import { openNewAgentPopover } from './app/new-agent.js';
 import {
@@ -112,6 +113,7 @@ import { composerSender } from './app/composer-send.js';
 import { initPagePanel, openPanel, closePanel, togglePanel, panelEscape } from './app/page-panel.js';
 import { initStudioDock } from './app/studio-dock.js';
 import { initBoxUpdate } from './app/box-update.js';
+import { backgroundUrl } from './app/background.js';
 import { openDialog, closeDialog, initClosedDialog } from './app/dialog-focus.js';
 import { agentLocale, reportBrowserLanguage } from './app/language.js';
 import { openSysopConnect, isSysopConnectOpen } from './app/sysop-connect.js';
@@ -324,16 +326,23 @@ window.addEventListener('keydown', (e) => {
 }, true);
 
 // ---- Gateway Events WebSocket & Core Actions ------------------------------------------------
+// A socket that closes is opened again by a timer: after 1.2 s, then twice as long each time it fails, up to a minute
+// (eventsRetryDelay). That reopen is a background request (app/background.js), so a host's front door does not wake a sleeping VM
+// for it, and its presence says "still here", not "changed now" (a foreground that comes back by itself is not a person). The page
+// loading, the tab showing again, the window's focus, a key or a click open it at once, without the mark.
 let eventsRetryTimer = null;
-function connectEvents() {
+let eventsFailures = 0;
+function connectEvents({ background = false } = {}) {
   if (eventsRetryTimer) { clearTimeout(eventsRetryTimer); eventsRetryTimer = null; }
   if (state.eventsWs && (state.eventsWs.readyState === 0 || state.eventsWs.readyState === 1)) return;
   const proto = location.protocol === 'https:' ? 'wss:' : 'ws:';
-  const ws = new WebSocket(`${proto}//${location.host}/ws/events?clientId=${encodeURIComponent(STUDIO_CLIENT_ID)}`);
+  const url = `${proto}//${location.host}/ws/events?clientId=${encodeURIComponent(STUDIO_CLIENT_ID)}`;
+  const ws = new WebSocket(background ? backgroundUrl(url) : url);
   state.eventsWs = ws;
 
   ws.onopen = () => {
     if (state.eventsWs !== ws) return;
+    eventsFailures = 0;
     state.eventsConnected = true;
     syncConnPill();
     // a goal kept for want of a connection is sent once by itself now that there is one (G62)
@@ -343,6 +352,7 @@ function connectEvents() {
     if (document.visibilityState === 'visible') {
       const payload = { type: 'presence', state: 'foreground' };
       if (state.activeId) payload.agent_id = state.activeId;
+      if (background) payload.quiet = true;
       try { ws.send(JSON.stringify(payload)); } catch (_) {}
     }
   };
@@ -351,7 +361,8 @@ function connectEvents() {
     state.eventsWs = null;
     state.eventsConnected = false;
     syncConnPill();
-    eventsRetryTimer = setTimeout(connectEvents, 1200);
+    eventsRetryTimer = setTimeout(() => connectEvents({ background: true }), eventsRetryDelay(eventsFailures));
+    eventsFailures += 1;
   };
   ws.onmessage = (ev) => {
     if (state.eventsWs !== ws) return;
@@ -1399,6 +1410,7 @@ function retryConnection() {
     state.eventsWs = null;
     try { stale.close(); } catch (_) {}
   }
+  eventsFailures = 0;
   connectEvents();
   const sess = activeSession();
   if (sess && !sess.connected) {
