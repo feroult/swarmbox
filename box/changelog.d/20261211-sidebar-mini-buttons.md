@@ -1,3 +1,0 @@
-- Changed: in the Web Studio's sidebar, the ⋯, +, ✕ and fold buttons of a repository's head and of an agent card are one 22 px button with drawn icons, spaced so ⋯ no longer touches its neighbours and ✕ stands a little apart; a repository's ⋯ is always shown, so no gap opens before + at rest.
-- Changed: a repository's context sign in the sidebar has its color back: green while fresh, cooling with age, the accent while it is written and amber with a dot when it failed or got no answer.
-- Changed: the dock of sleeping agents in the sidebar reads like the rest of the list: a bordered line, whole faces, a legible zZz and count; a face no longer jumps on hover, and "wake N ↑" shows only with the pointer on the sleep sign.
