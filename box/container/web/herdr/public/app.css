@@ -9341,12 +9341,13 @@ body.is-dragging-list, body.is-dragging-list * { cursor: grabbing !important; }
 }
 
 /* ===== The mini buttons of the sidebar (docs/sidebar-order.md) ========================================================================
-   ⋯, + and ✕ of a repository's head and of an agent card are one button: 22×22, a 14px drawing (app/icons.js ICO_MB_*), a
+   ⋯, +, ✕ and the fold of a repository's head and of an agent card are one button: 22×22, a 14px drawing (app/icons.js ICO_MB_*), a
    radius of 6, 2px apart and 6px before the one that ends something. They overflow an 18px row evenly, so no card or head changes
    height; hover, press and an open menu change colour and background only, never the layout. */
 .repo-group-acts .icon-btn,
 .agent-card-more,
-.agent-card-close {
+.agent-card-close,
+.agent-card-fold {
   --mb-c: var(--text-dim);
   position: relative;
   flex: none;
@@ -9368,26 +9369,40 @@ body.is-dragging-list, body.is-dragging-list * { cursor: grabbing !important; }
 .repo-group-acts .icon-btn { --mb-c: color-mix(in srgb, var(--text-dim) 72%, transparent); }
 .repo-group-head:is(:hover, :focus-within, [data-menu-open="1"]) .repo-group-acts .icon-btn { --mb-c: var(--text-dim); }
 @media (hover: hover) {
-  :is(.repo-group-acts .icon-btn, .agent-card-more):hover { color: var(--text); background: color-mix(in srgb, var(--text) 9%, transparent); }
+  :is(.repo-group-acts .icon-btn, .agent-card-more, .agent-card-fold):hover { color: var(--text); background: color-mix(in srgb, var(--text) 9%, transparent); }
   .repo-group-acts .icon-btn:hover { color: var(--rg-accent, var(--accent-bright)); }
   .agent-card-close:hover { color: var(--red); background: rgba(255, 107, 120, 0.15); }
 }
-:is(.repo-group-acts .icon-btn, .agent-card-more, .agent-card-close):active { background: color-mix(in srgb, var(--text) 14%, transparent); }
-:is(.repo-group-acts .icon-btn, .agent-card-more, .agent-card-close):active .mb-ico { transform: scale(0.88); }
-:is(.repo-group-acts .icon-btn, .agent-card-more, .agent-card-close):focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+:is(.repo-group-acts .icon-btn, .agent-card-more, .agent-card-close, .agent-card-fold):active { background: color-mix(in srgb, var(--text) 14%, transparent); }
+:is(.repo-group-acts .icon-btn, .agent-card-more, .agent-card-close, .agent-card-fold):active .mb-ico { transform: scale(0.88); }
+:is(.repo-group-acts .icon-btn, .agent-card-more, .agent-card-close, .agent-card-fold):focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 /* the ⋯ whose menu is open stays marked while the menu is there */
 .agent-card[data-menu-open="1"] .agent-card-more,
 .repo-group-head[data-menu-open="1"] .repo-more-btn { color: var(--accent-bright); background: var(--accent-bg); }
 /* touch: a 32px target, taller only, so two neighbours never share a tap */
 @media (pointer: coarse) {
-  :is(.repo-group-acts .icon-btn, .agent-card-more, .agent-card-close)::after { content: ""; position: absolute; inset: -5px -1px; }
+  :is(.repo-group-acts .icon-btn, .agent-card-more, .agent-card-close, .agent-card-fold)::after { content: ""; position: absolute; inset: -5px -1px; }
 }
-/* the card's corner: the tab hint, or ⋯ ✕ over it (folding is the first item of ⋯). The hint's box is as wide as the two buttons, so
-   they take its place exactly; the state pill keeps the rest of the line */
+/* the card's corner: the tab hint, or ⌄ ✕ over it on hover or focus (⌃ ⋯ ✕ on a folded card). The hint's box is as wide as the
+   buttons, so they take its place exactly and the state pill keeps the rest of the line. The buttons sit 6px into the card's margin
+   (4px on a folded card), so ✕'s drawing is as far from the card's top as from its right edge */
 .agent-card-right { min-width: 0; }
 .agent-card-idx { display: inline-block; min-width: 50px; text-align: right; }
-.agent-card-top-acts { gap: 2px; }
-.agent-card-top-acts .agent-card-close { margin-left: 4px; }
+.agent-card-top-acts { right: -6px; gap: 2px; }
+.agent-card-top-acts .agent-card-close { margin-left: 1px; }
+.agent-card.is-folded .agent-card-idx { min-width: 68px; }
+.agent-card.is-folded .agent-card-top-acts { right: -4px; gap: 1px; }
+.agent-card.is-folded .agent-card-top-acts .agent-card-close { margin-left: 0; }
+/* an open card's ⋯ is in its foot, over the Alt+N hint and in ✕'s column */
+.agent-card-foot-key { position: relative; display: inline-flex; align-items: center; justify-content: flex-end; min-width: 22px; }
+.agent-card-alt { transition: opacity var(--dur) var(--ease); }
+.agent-card-foot-key > .agent-card-more { position: absolute; right: -6px; top: 50%; transform: translateY(-50%); opacity: 0; pointer-events: none; }
+.agent-card:is(:focus-within, [data-menu-open="1"]) .agent-card-foot-key > .agent-card-more { opacity: 1; pointer-events: auto; }
+.agent-card:is(:focus-within, [data-menu-open="1"]) .agent-card-alt { opacity: 0; }
+@media (hover: hover) {
+  .agent-card:hover .agent-card-foot-key > .agent-card-more { opacity: 1; pointer-events: auto; }
+  .agent-card:hover .agent-card-alt { opacity: 0; }
+}
 .agent-card.is-parked .agent-card-top-acts .agent-card-close { margin-left: 0; }
 .agent-card-close.is-armed { width: auto; margin-left: 4px; }
 
