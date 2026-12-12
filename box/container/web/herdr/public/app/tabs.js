@@ -561,7 +561,7 @@ function cardMenuExtras(term, cardEl) {
 
 // unfoldCard(t, cardEl): a one-line card opens: the user's fold is undone, a doze of the tide wakes (it dozes again after the minutes)
 function unfoldCard(t, cardEl) {
-  if (cardEl && cardEl.dataset.tide === 'auto') wake([t.address]);
+  if (cardEl && cardEl.dataset.tide === 'auto') wake([t]);
   else setFolded(t, false, (cardEl && cardEl.dataset.cardName) || '');
 }
 
@@ -611,7 +611,7 @@ function groupTerms(g) {
 // --- the tide (sidebar-order.js tideOf, docs/sidebar-order.md) -------------------------------------------------------------------
 
 function tideInput(t, now) {
-  const w = wokeMs(t.address);
+  const w = wokeMs(t);
   return {
     axis: axisOf(t),
     unseen: unseenDone.has(t.address),
@@ -619,7 +619,7 @@ function tideInput(t, now) {
     override: foldOverride(t),
     density: density(),
     afterMin: foldAfterMin(),
-    sinceMs: Math.max(Number(t.status_ms) || 0, Number(t.created_ms) || 0, lastSeenMs(t.address), w),
+    sinceMs: Math.max(Number(t.status_ms) || 0, Number(t.created_ms) || 0, lastSeenMs(t), w),
     wokeMs: w,
     now,
   };
@@ -636,13 +636,13 @@ function sleepersOf(terms) {
 // wakeGroup(g, name): a repository's sleepers become cards again (they doze again after the minutes); wakeAll(): every repository's
 function wakeGroup(g, name) {
   const list = sleepersOf(groupTerms(g));
-  if (list.length) wake(list.map((t) => t.address), tr('tabs.layout_woke', { n: list.length, repo: name }));
+  if (list.length) wake(list, tr('tabs.layout_woke', { n: list.length, repo: name }));
   keepFocusOnGroup(g);
 }
 export function wakeAll() {
   const list = sleepersOf(state.terminals.filter((t) => tabAgentKind(t)));
   if (!list.length) { showTermToast(tr('tabs.tide_none_asleep')); return; }
-  wake(list.map((t) => t.address), tr('tabs.layout_woke_all', { n: list.length }));
+  wake(list, tr('tabs.layout_woke_all', { n: list.length }));
 }
 
 // updateFuses(): the fuse of each quiet card (how much of its way to a doze is left), on the clock
@@ -1552,7 +1552,7 @@ let lastTideKey = '';
 // A redraw of the session lists. Only a change of the tabs, their order, titles, kinds, states or pins (tabsRenderKey) rebuilds them;
 // a status tick or another active tab (a switch forces a render) patches the rows in place, so they keep their nodes and the focus.
 export function renderTabs(force = false) {
-  noteSeen(state.activeId, new Set(state.terminals.map((t) => t.address)));
+  noteSeen(state.activeId);
   syncUnseenDone();
   if (typeof actions.renderAskBar === 'function') actions.renderAskBar();
   const renderKey = tabsRenderKey();

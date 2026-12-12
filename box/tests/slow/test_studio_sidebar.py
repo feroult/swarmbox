@@ -390,18 +390,26 @@ class TheAgentList(unittest.TestCase):
             self.assertTrue(page.eval("!document.querySelector('.tide-wake-all')"))
         with self.step(page, "a-card-read-starts-its-clock-again"):
             # woken at minute 17 (5 minutes a round); at minute 21 the user reads g1 for a moment; at minute 23 g2 dozes, g1 does not
-            seen = "(JSON.parse(localStorage.getItem('swarmbox-herdr-seen') || '{}')[%s] || 0)" % js(self.tabs["g1"])
+            g1 = self.card_key("g1")
+            seen = lambda: self.api("GET", "/api/layout")["layout"]["seen"].get(g1, 0)  # noqa: E731
             page.eval("window.__shift = 21 * 60000")
             self.settle(page)
             x, y = self.center(page, self.card("g1"))
             self.mouse(page, "mouseMoved", x, y, 0)
-            page.wait_for("%s >= Date.now() - 60000" % seen, 5, "read for a moment: g1 is seen now")
-            self.assertEqual(page.eval("parseFloat(%s.querySelector('.agent-card-fuse > *').style.width)" % self.card("g1")), 100,
-                             "its fuse full again")
+            at = page.eval("Date.now()")
+            self.assertTrue(studio_support.wait_until(lambda: seen() >= at, 5), "read for a moment: g1 is seen now, on the server")
+            page.wait_for("parseFloat(%s.querySelector('.agent-card-fuse > *').style.width) === 100" % self.card("g1"), 5,
+                          "its fuse full again")
             self.away(page)
             page.eval("window.__shift = 23 * 60000")
             page.wait_for("%s === 1" % gamma_doze, 25, "g2 dozes")
             self.assertFalse(page.eval("%s.classList.contains('is-folded')" % self.card("g1")), "g1, read, stays a card")
+        with self.step(page, "another-page-goes-by-the-same-clocks"):
+            other = self.open()
+            other.eval("window.__shift = 23 * 60000")
+            self.away(other)
+            other.wait_for("%s === 1" % gamma_doze, 25, "another page: g2 dozes, g1 read on the first one does not")
+            self.assertFalse(other.eval("%s.classList.contains('is-folded')" % self.card("g1")))
         self.api("PATCH", "/api/layout", {"prefs": {"fold_after_min": 15, "density": "tide"}})
 
     def settle(self, page):

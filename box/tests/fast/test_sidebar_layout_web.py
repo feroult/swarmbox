@@ -1,7 +1,7 @@
 """The order of the Studio's agent list on the server (layout-store.mjs, session-hub.mjs, GET/PATCH /api/layout, docs/sidebar-order.md).
 
-The store keeps the user's order of the repository groups and of the cards of each, what is folded or kept awake, and the tide's
-preferences (after how many quiet minutes a card dozes, the list's density): what is new goes at the end, what is gone leaves without moving anything else, a group that empties keeps its place, and a
+The store keeps the user's order of the repository groups and of the cards of each, what is folded or kept awake, the tide's
+preferences (after how many quiet minutes a card dozes, the list's density) and its clocks (when the user was last on a card, woke it): what is new goes at the end, what is gone leaves without moving anything else, a group that empties keeps its place, and a
 move that names unknown keys or forgets some is mended. The gateway puts the layout and the last answers of the quiet agents in each
 snapshot and sends every page a `layout` message when a page changes it.
 
@@ -55,6 +55,19 @@ s.sync([tab('t3', 3, '/w/a', 'working'), tab('t4', 4, '/w/b'), tab('t5', 5, '/w/
 out.awakeWorks = s.get().folded;
 // the tide's preferences: only the choices the page offers
 out.prefs = [s.patch({ prefs: { fold_after_min: 5, density: 'focus' } }), s.patch({ prefs: { fold_after_min: 7, density: 'x' } }), s.get().prefs];
+// the tide's clocks (a page's Date.now()): seen only goes forward, woke is set or put back (null); unknown cards, bad times and one an
+// hour or more ahead of the server are refused; a closed card's clocks are forgotten
+const T = Date.now(), ago = (m) => Object.fromEntries(Object.entries(m).map(([k, v]) => [k, T - v]));
+out.clocks = [
+  s.patch({ seen: { 't4@4': T - 5000, 'zz@9': T, 't5@5': 'x' }, woke: { 't4@4': T - 9000, 't5@5': T + 2 * 3600000 } }),
+  s.patch({ seen: { 't4@4': T - 9000 } }),
+];
+out.clocks.push(ago(s.get().seen), ago(s.get().woke));
+s.patch({ woke: { 't4@4': null } });
+out.wokeUndone = s.get().woke;
+s.patch({ seen: { 't5@5': T } });
+s.sync([tab('t3', 3, '/w/a', 'working'), tab('t4', 4, '/w/b')]);
+out.closedClock = ago(s.get().seen);
 // past the cap, the earliest groups with no agent go
 const big = createLayoutStore();
 for (let i = 0; i < MAX_GROUPS + 3; i++) big.sync([tab(`t${i}`, i, `/w/g${i}`)]);
@@ -70,7 +83,7 @@ out.mode = (fs.statSync(file).mode & 0o777).toString(8);
 out.reloaded = createLayoutStore({ file }).get();
 fs.writeFileSync(`${dir}/broken.json`, '{not json');
 out.broken = createLayoutStore({ file: `${dir}/broken.json` }).get().groups;
-fs.writeFileSync(`${dir}/odd.json`, JSON.stringify({ groups: ['g', 'g', 7], cards: { g: 'x', h: ['k'] }, collapsed: ['g', 'gone'], folded: { k: 'yes', j: true, i: false }, accents: { g: 2, gone: 1, x: 9 }, prefs: { fold_after_min: 3 } }));
+fs.writeFileSync(`${dir}/odd.json`, JSON.stringify({ groups: ['g', 'g', 7], cards: { g: 'x', h: ['k'] }, collapsed: ['g', 'gone'], folded: { k: 'yes', j: true, i: false }, accents: { g: 2, gone: 1, x: 9 }, prefs: { fold_after_min: 3 }, seen: { k: 5, j: 'x' }, woke: { k: -1 } }));
 out.odd = createLayoutStore({ file: `${dir}/odd.json` }).get();
 // colours: every group on screen its own while there are enough, kept when the groups move and when others come and go
 const c = createLayoutStore();
@@ -215,6 +228,13 @@ class LayoutStoreTest(unittest.TestCase):
     def test_the_tides_preferences_take_only_the_offered_choices(self):
         self.assertEqual(self.out["prefs"], [True, False, {"fold_after_min": 5, "density": "focus"}])
 
+    def test_the_tides_clocks_seen_only_goes_forward_and_woke_is_set_or_put_back(self):
+        self.assertEqual(self.out["clocks"], [True, False, {"t4@4": 5000}, {"t4@4": 9000}])
+        self.assertEqual(self.out["wokeUndone"], {})
+
+    def test_a_closed_cards_clocks_are_forgotten(self):
+        self.assertEqual(self.out["closedClock"], {"t4@4": 5000})
+
     def test_past_the_cap_the_earliest_empty_groups_go(self):
         n, first, last = self.out["cap"]
         self.assertEqual(n, 200)
@@ -227,7 +247,8 @@ class LayoutStoreTest(unittest.TestCase):
         self.assertEqual(self.out["reloaded"]["collapsed"], ["repo:/w/b"])
         self.assertEqual(self.out["broken"], [])
         self.assertEqual(self.out["odd"], {"groups": ["g"], "cards": {"h": ["k"]}, "collapsed": ["g"], "folded": {"j": True, "i": False},
-                                           "accents": {"g": 2}, "prefs": {"fold_after_min": 15, "density": "tide"}})
+                                           "accents": {"g": 2}, "prefs": {"fold_after_min": 15, "density": "tide"},
+                                           "seen": {"k": 5}, "woke": {}})
 
     def test_each_group_on_screen_has_its_own_colour_and_keeps_it(self):
         self.assertEqual(self.out["colours"], {"six": 6, "kept": True, "newTakesTheFreeOne": True, "seventh": 7})
