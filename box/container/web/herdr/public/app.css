@@ -9016,33 +9016,7 @@ a.spop-link-btn { text-decoration: none; }
 .repo-group.is-dragging { border-radius: 10px; background: var(--surface-2); }
 body.is-dragging-list, body.is-dragging-list * { cursor: grabbing !important; }
 
-/* the card's fold: a chevron beside its number; always on the open tab and on a folded card */
 .agent-card-right { gap: 2px; }
-.agent-card-fold {
-  appearance: none;
-  width: 18px;
-  height: 18px;
-  padding: 0;
-  border: none;
-  border-radius: 5px;
-  background: transparent;
-  color: var(--text-dim);
-  display: grid;
-  place-items: center;
-  cursor: pointer;
-  opacity: 0;
-  transition: opacity var(--dur) ease, color var(--dur) ease, background var(--dur) ease;
-}
-.agent-card-fold svg { transition: transform var(--dur-slow) var(--ease); }
-.agent-card.active .agent-card-fold,
-.agent-card.is-folded .agent-card-fold,
-.agent-card:focus-within .agent-card-fold { opacity: 1; }
-.agent-card.is-folded .agent-card-fold svg { transform: rotate(-90deg); }
-@media (hover: hover) {
-  .agent-card:hover .agent-card-fold { opacity: 1; }
-  .agent-card-fold:hover { color: var(--text); background: var(--surface-hover); }
-}
-.agent-card-fold:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 
 /* a folded card: one line in its place (its avatar small, its name, its state) */
 .agent-card.is-folded > .agent-card-foot,
@@ -9060,8 +9034,17 @@ body.is-dragging-list, body.is-dragging-list * { cursor: grabbing !important; }
 .agent-card.is-folded .agent-state-pill .work-chip { display: none; }
 
 /* a quiet agent's last answer: one line; pressed, the whole answer (its card grows, the tab stays where it is) */
-.agent-card-line[data-mode="reply"] > .agent-card-msg,
-.agent-card-line[data-mode="reply"] > .agent-card-step { display: none; }
+/* its next step waits under it, in the same cell: on hover or focus the step takes the line ("Safe to close", "Review and merge"),
+   by visibility only, so the card keeps its height and nothing moves */
+.agent-card-line[data-mode="reply"] > .agent-card-msg { display: none; }
+.agent-card-line[data-mode="reply"] > .agent-card-step { visibility: hidden; }
+.agent-card:focus-within .agent-card-line[data-mode="reply"] > .agent-card-reply { visibility: hidden; }
+.agent-card:focus-within .agent-card-line[data-mode="reply"] > .agent-card-step { visibility: visible; }
+@media (hover: hover) {
+  .agent-card:hover .agent-card-line[data-mode="reply"] > .agent-card-reply { visibility: hidden; }
+  .agent-card:hover .agent-card-line[data-mode="reply"] > .agent-card-step { visibility: visible; }
+}
+.agent-card.is-folded .agent-card-line > .agent-card-step { display: none; }
 .agent-card-reply {
   display: block;
   min-width: 0;
@@ -9358,13 +9341,12 @@ body.is-dragging-list, body.is-dragging-list * { cursor: grabbing !important; }
 }
 
 /* ===== The mini buttons of the sidebar (docs/sidebar-order.md) ========================================================================
-   ⋯, +, ✕ and the fold of a repository's head and of an agent card are one button: 22×22, a 14px drawing (app/icons.js ICO_MB_*), a
+   ⋯, + and ✕ of a repository's head and of an agent card are one button: 22×22, a 14px drawing (app/icons.js ICO_MB_*), a
    radius of 6, 2px apart and 6px before the one that ends something. They overflow an 18px row evenly, so no card or head changes
    height; hover, press and an open menu change colour and background only, never the layout. */
 .repo-group-acts .icon-btn,
 .agent-card-more,
-.agent-card-close,
-.agent-card-fold {
+.agent-card-close {
   --mb-c: var(--text-dim);
   position: relative;
   flex: none;
@@ -9383,25 +9365,25 @@ body.is-dragging-list, body.is-dragging-list * { cursor: grabbing !important; }
   transition: opacity var(--dur) var(--ease), color var(--dur) var(--ease), background var(--dur) var(--ease);
 }
 .mb-ico { display: block; transition: transform var(--dur-fast) var(--ease); }
-.agent-card-fold .mb-ico { transition: transform var(--dur-slow) var(--ease); }
 .repo-group-acts .icon-btn { --mb-c: color-mix(in srgb, var(--text-dim) 72%, transparent); }
 .repo-group-head:is(:hover, :focus-within, [data-menu-open="1"]) .repo-group-acts .icon-btn { --mb-c: var(--text-dim); }
 @media (hover: hover) {
-  :is(.repo-group-acts .icon-btn, .agent-card-more, .agent-card-fold):hover { color: var(--text); background: color-mix(in srgb, var(--text) 9%, transparent); }
+  :is(.repo-group-acts .icon-btn, .agent-card-more):hover { color: var(--text); background: color-mix(in srgb, var(--text) 9%, transparent); }
   .repo-group-acts .icon-btn:hover { color: var(--rg-accent, var(--accent-bright)); }
   .agent-card-close:hover { color: var(--red); background: rgba(255, 107, 120, 0.15); }
 }
-:is(.repo-group-acts .icon-btn, .agent-card-more, .agent-card-close, .agent-card-fold):active { background: color-mix(in srgb, var(--text) 14%, transparent); }
+:is(.repo-group-acts .icon-btn, .agent-card-more, .agent-card-close):active { background: color-mix(in srgb, var(--text) 14%, transparent); }
 :is(.repo-group-acts .icon-btn, .agent-card-more, .agent-card-close):active .mb-ico { transform: scale(0.88); }
-:is(.repo-group-acts .icon-btn, .agent-card-more, .agent-card-close, .agent-card-fold):focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+:is(.repo-group-acts .icon-btn, .agent-card-more, .agent-card-close):focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 /* the ⋯ whose menu is open stays marked while the menu is there */
 .agent-card[data-menu-open="1"] .agent-card-more,
 .repo-group-head[data-menu-open="1"] .repo-more-btn { color: var(--accent-bright); background: var(--accent-bg); }
 /* touch: a 32px target, taller only, so two neighbours never share a tap */
 @media (pointer: coarse) {
-  :is(.repo-group-acts .icon-btn, .agent-card-more, .agent-card-close, .agent-card-fold)::after { content: ""; position: absolute; inset: -5px -1px; }
+  :is(.repo-group-acts .icon-btn, .agent-card-more, .agent-card-close)::after { content: ""; position: absolute; inset: -5px -1px; }
 }
-/* the card's corner: fold · [Alt hint, or ⋯ ✕ over it]. The hint's box is as wide as the two buttons, so they take its place exactly */
+/* the card's corner: the tab hint, or ⋯ ✕ over it (folding is the first item of ⋯). The hint's box is as wide as the two buttons, so
+   they take its place exactly; the state pill keeps the rest of the line */
 .agent-card-right { min-width: 0; }
 .agent-card-idx { display: inline-block; min-width: 50px; text-align: right; }
 .agent-card-top-acts { gap: 2px; }
@@ -9461,3 +9443,48 @@ body.is-dragging-list, body.is-dragging-list * { cursor: grabbing !important; }
 /* the git signs: a 20px target each, a little padding so the hover has room around the text */
 .repo-group-sig { gap: 1px; padding-right: 0; }
 .repo-group-sig :is(.repo-main-pill, .repo-wt-pill) { height: 20px; padding: 0 4px; border-radius: 5px; }
+
+/* ===== The card's state pill, whole (docs/sidebar-order.md) ==========================================================================
+   One box: the state (a dot and a word) on the left, the work (✓ main, ↑2, ●3) on the right past a hairline, tinted by its own colour.
+   The box takes the state's colour in its hairline; with no work it holds the state alone. The stuck badge (a button, not a span)
+   stays its own solid pill. */
+.repo-group-cards .agent-state-pill:has(> span.agent-state-box) {
+  --pc: var(--text-muted);
+  align-items: stretch;
+  height: 17px;
+  border: 1px solid color-mix(in srgb, var(--pc) 32%, transparent);
+  border-radius: 4px;
+  background: color-mix(in srgb, var(--bg) 45%, transparent);
+  overflow: hidden;
+}
+.repo-group-cards .agent-card[data-axis="working"] .agent-state-pill { --pc: var(--ac-accent, var(--accent-bright)); }
+.repo-group-cards .agent-card[data-axis="done"] .agent-state-pill { --pc: var(--green); }
+.repo-group-cards .agent-card[data-axis="blocked"] .agent-state-pill { --pc: var(--amber); }
+.repo-group-cards .agent-card[data-axis="error"] .agent-state-pill { --pc: var(--red); }
+/* the context still being written: the pill takes the accent with its word (preparing context, the line that runs under the card) */
+.repo-group-cards .agent-state-pill:has(> .is-ctx-wait) { --pc: var(--accent); }
+.repo-group-cards .agent-state-pill > span.agent-state-box { flex: none; padding: 0 4px; gap: 3px; }
+/* 2px to the corner: the ⋯ that takes it on hover has its own room around its drawing */
+.repo-group-cards .agent-card-top { gap: 2px; }
+/* a pill wider than its room (a long state with work) gives way in the work's words, never pushing the corner out of the card */
+.repo-group-cards .agent-state-pill { flex: 0 1 auto; min-width: 0; }
+.repo-group-cards .agent-state-pill > .work-chip { min-width: 0; flex-shrink: 1; }
+.repo-group-cards .agent-state-pill > .work-chip {
+  margin-left: 0;
+  gap: 2px;
+  padding: 0 4px;
+  border: none;
+  border-left: 1px solid color-mix(in srgb, var(--pc, var(--text-muted)) 32%, transparent);
+  border-radius: 0;
+  background: color-mix(in srgb, currentColor 10%, transparent);
+  font-size: 9px;
+  letter-spacing: 0.02em;
+  line-height: 1;
+}
+/* the next step's sign: ✓ when it is safe to close, → when something is to do */
+.agent-card-step .next-step[data-step="close"] { color: var(--ok); }
+.agent-card-step .next-step[data-step="close"]::before { content: "✓ " / ""; }
+.agent-card-step .next-step:is([data-step="commit"], [data-step="merge"], [data-step="resolve"], [data-step="pull"], [data-step="base_dirty"], [data-step="read"])::before {
+  content: "→ " / "";
+  color: var(--text-dim);
+}

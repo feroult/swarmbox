@@ -231,8 +231,14 @@ class TheAgentList(unittest.TestCase):
             self.assertLess(page.eval("%s.getBoundingClientRect().height" % self.card("b1")), 48)
             self.press(page, "z", "ctrl")
             page.wait_for("!%s.classList.contains('is-folded')" % self.card("b1"), 5, "Ctrl+Z opens it again")
-            self.click(page, "%s.querySelector('.agent-card-fold')" % self.card("b1"))
-            page.wait_for("%s.classList.contains('is-folded')" % self.card("b1"), 5, "its button folds it")
+            # no fold button: folding is the first item of the card's ⋯ menu
+            self.assertFalse(page.eval("!!%s.querySelector('.agent-card-fold')" % self.card("b1")))
+            self.hover_click(page, "%s.querySelector('.agent-card-more')" % self.card("b1"))
+            first = "document.querySelector('.card-ctx-menu .card-ctx-item')"
+            page.wait_for("!!%s" % first, 5, "the card's menu")
+            self.assertEqual(page.eval("%s.querySelector('.card-ctx-kbd').textContent" % first), "←", "fold is the menu's first item")
+            self.click(page, first)
+            page.wait_for("%s.classList.contains('is-folded')" % self.card("b1"), 5, "the menu's first item folds it")
             self.click(page, "%s.querySelector('.agent-card-name')" % self.card("b1"))
             page.wait_for("%s.classList.contains('active') && !%s.classList.contains('is-folded')" % (self.card("b1"), self.card("b1")),
                           5, "opening its tab opens the card")
@@ -263,18 +269,46 @@ class TheAgentList(unittest.TestCase):
         with self.step(page, "the-card-corner-holds-still-on-hover"):
             card = self.card("b1")
             box = "((e) => { const r = e.getBoundingClientRect(); return [Math.round(r.left), Math.round(r.top), r.width, r.height]; })"
-            corner = "[%s(%s), %s(%s.querySelector('.agent-card-fold')), %s(%s.querySelector('.agent-card-name'))]" % (
+            corner = "[%s(%s), %s(%s.querySelector('.agent-state-pill')), %s(%s.querySelector('.agent-card-name'))]" % (
                 box, card, box, card, box, card)
             self.away(page)
             rest = page.eval(corner)
             x, y = self.center(page, "%s.querySelector('.agent-card-name')" % card)
             self.mouse(page, "mouseMoved", x, y, 0)
             page.wait_for("getComputedStyle(%s.querySelector('.agent-card-top-acts')).opacity === '1'" % card, 5, "⋯ ✕ on hover")
-            self.assertEqual(page.eval(corner), rest, "the card, its fold and its name do not move on hover")
-            btns = page.eval("['.agent-card-fold', '.agent-card-more', '.agent-card-close'].map((q) => %s(%s.querySelector(q)))" % (box, card))
-            self.assertEqual([b[2:] for b in btns], [[22, 22]] * 3, "one size of mini button")
-            self.assertEqual(btns[2][0] - (btns[1][0] + 22), 6, "✕ stands 6px off ⋯")
-            self.assertGreaterEqual(btns[1][0] - (btns[0][0] + 22), 2, "⋯ does not touch the fold")
+            self.assertEqual(page.eval(corner), rest, "the card, its state pill and its name do not move on hover")
+            btns = page.eval("['.agent-card-more', '.agent-card-close'].map((q) => %s(%s.querySelector(q)))" % (box, card))
+            self.assertEqual([b[2:] for b in btns], [[22, 22]] * 2, "one size of mini button")
+            self.assertEqual(btns[1][0] - (btns[0][0] + 22), 6, "✕ stands 6px off ⋯")
+            self.assertGreaterEqual(btns[0][0] - page.eval("%s(%s.querySelector('.agent-state-pill'))" % (box, card))[0]
+                                    - page.eval("%s(%s.querySelector('.agent-state-pill'))" % (box, card))[2], 4, "⋯ does not touch the pill")
+        with self.step(page, "the-pill-is-whole-and-the-step-shows-on-hover"):
+            # a card as one with work and a last answer draws it (this stack has no worktree): the state and the work in one box, the
+            # answer at rest, the next step in its place on hover, with nothing moving
+            card = self.card("a1")
+            page.eval("""(() => { const c = %s; const pill = c.querySelector('.agent-state-pill');
+              const chip = document.createElement('span'); chip.className = 'work-chip'; chip.dataset.work = 'merged'; chip.textContent = '✓ main';
+              pill.appendChild(chip); const line = c.querySelector('.agent-card-line'); line.dataset.mode = 'reply';
+              const r = document.createElement('span'); r.className = 'agent-card-reply'; r.textContent = 'Done.'; line.appendChild(r);
+              const st = document.createElement('div'); st.className = 'agent-card-step';
+              st.innerHTML = '<span class="next-step" data-step="close">Safe to close</span>'; line.appendChild(st); })()""" % card)
+            box = "((e) => { const r = e.getBoundingClientRect(); return [r.left, r.top, r.width, r.height]; })"
+            pill = "%s.querySelector('.agent-state-pill')" % card
+            self.assertEqual(page.eval("getComputedStyle(%s).borderTopWidth" % pill), "1px", "the pill is one box")
+            self.assertEqual(page.eval("getComputedStyle(%s.querySelector('span.agent-state-box')).borderTopWidth" % pill), "0px")
+            self.assertEqual(page.eval("%s(%s.querySelector('.work-chip'))[3] === %s(%s)[3] - 2" % (box, pill, box, pill)), True,
+                             "the work is a half of the same box")
+            vis = "[getComputedStyle(%s.querySelector('.agent-card-reply')).visibility, getComputedStyle(%s.querySelector('.agent-card-step')).visibility]" % (
+                card, card)
+            self.away(page)
+            self.assertEqual(page.eval(vis), ["visible", "hidden"], "the answer at rest")
+            rest = page.eval("[%s(%s), %s(%s.querySelector('.agent-card-line'))]" % (box, card, box, card))
+            x, y = self.center(page, "%s.querySelector('.agent-card-name')" % card)
+            self.mouse(page, "mouseMoved", x, y, 0)
+            page.wait_for("%s[1] === 'visible'" % vis, 5, "Safe to close on hover")
+            self.assertEqual(page.eval(vis), ["hidden", "visible"])
+            self.assertEqual(page.eval("[%s(%s), %s(%s.querySelector('.agent-card-line'))]" % (box, card, box, card)), rest, "nothing moves")
+            self.away(page)
         with self.step(page, "the-context-cools-with-age"):
             colour = ("(async (ago, st) => { const m = await import('/app/sysop-context.js'); const b = m.makeRepoCtxPill({ key: 'k', repo: 'gamma',"
                       " state: st, at: Date.now() - ago }); %s.querySelector('.repo-group-sig').appendChild(b);"
