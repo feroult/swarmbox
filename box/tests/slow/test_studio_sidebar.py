@@ -358,11 +358,11 @@ class TheAgentList(unittest.TestCase):
             self.assertEqual(page.eval(gamma_dock), 0)
             self.away(page)
             page.wait_for("%s === 2" % gamma_dock, 5, "the pointer gone, they go to the dock")
-            # a1's turn ends: its answer is new (the Inbox shows it, at the top); read, it is quiet too
+            # a1's turn ends: its answer is new (the Inbox counts it, at the top); read, it is quiet too
             self.state(self.tabs["a1"], "idle")
-            page.wait_for("!!document.querySelector('.attn-row[data-kind=ready]')", 10, "a1's answer in the Inbox")
+            page.wait_for("!!document.querySelector('.attn-count[data-kind=ready]')", 10, "a1's answer in the Inbox")
             self.hover_click(page, "document.querySelector('.attn-read-all')")
-            page.wait_for("!document.querySelector('.attn-list')", 5, "read: the Inbox goes")
+            page.wait_for("!!document.querySelector('.attn-strip[data-empty]')", 5, "read: nothing waits")
         with self.step(page, "the-dock-wakes-its-repository"):
             wake = "%s.querySelector('.repo-dock-wake')" % self.group("gamma")
             self.settle(page)
@@ -409,15 +409,29 @@ class TheAgentList(unittest.TestCase):
         with self.step(page, "for-you"):
             self.click(page, "%s.querySelector('.agent-card-name')" % self.card("b1"))
             page.wait_for("%s.classList.contains('active')" % self.card("b1"), 5, "b1 open")
+            strip_h = "document.querySelector('.attn-strip').getBoundingClientRect().height"
+            first_card = "document.querySelector('#sidebar-agents .agent-card').getBoundingClientRect().top"
+            calm = page.eval("[%s, %s]" % (strip_h, first_card))
             self.state(self.tabs["g1"], "blocked")
-            page.wait_for("document.querySelector('.attn-row[data-kind=needs]')?.dataset.attnFor === %s" % js(self.tabs["g1"]), 10,
-                          "g1 in the Inbox")
+            page.wait_for("!!document.querySelector('.attn-count[data-kind=needs]')", 10, "g1 asks: the Inbox counts it")
             self.assertEqual(page.eval("document.querySelector('.attn-title').textContent"), "Inbox")
+            self.assertEqual(page.eval("[%s, %s]" % (strip_h, first_card)), calm, "the Inbox is one line: no card moves")
+            # its line opens the list over the cards; a row opens its tab and closes the list
+            self.click(page, "document.querySelector('.attn-toggle')")
+            page.wait_for("document.querySelector('.attn-row[data-kind=needs]')?.dataset.attnFor === %s" % js(self.tabs["g1"]), 5,
+                          "g1 in the Inbox's list")
+            self.assertEqual(page.eval(first_card), calm[1], "the list is over the cards: it pushes none")
+            self.click(page, "document.querySelector('.attn-row[data-kind=needs]')")
+            page.wait_for("%s.classList.contains('active')" % self.card("g1"), 5, "a row opens its tab")
+            self.assertTrue(page.eval("!document.querySelector('.attn-pop')"), "and the list closes")
+            self.click(page, "%s.querySelector('.agent-card-name')" % self.card("b1"))
+            page.wait_for("%s.classList.contains('active')" % self.card("b1"), 5, "b1 open again")
             page.eval("document.querySelector('.term-pane.active .xterm-helper-textarea')?.focus()")
             self.press(page, "j", "alt")
             page.wait_for("%s.classList.contains('active')" % self.card("g1"), 5, "Alt+J opens it")
             self.state(self.tabs["g1"], "working")
-            page.wait_for("!document.querySelector('.attn-list')", 10, "nothing waits")
+            page.wait_for("!!document.querySelector('.attn-strip[data-empty]')", 10, "nothing waits")
+            self.assertEqual(page.eval("[%s, %s]" % (strip_h, first_card)), calm, "the Inbox keeps its line")
         with self.step(page, "last-answer"):
             proj = os.path.join(self.stack.env["HOME"], ".claude", "projects", "-beta")
             os.makedirs(proj, exist_ok=True)
@@ -432,18 +446,24 @@ class TheAgentList(unittest.TestCase):
                 json.dump({"transcript_path": transcript}, f)
             self.state(self.tabs["b1"], "working")
             self.assertTrue(studio_support.wait_until(lambda: self.status_of("b1") == "working", 10), "b1 works")
+            page.wait_for("%s.dataset.axis === 'working'" % self.card("b1"), 10, "b1's card works")
+            card_h = "%s.getBoundingClientRect().height" % self.card("b1")
+            working_h = page.eval(card_h)
             self.state(self.tabs["b1"], "done")
             reply = "%s.querySelector('.agent-card-reply')" % self.card("b1")
             page.wait_for("(%s)?.textContent === %s" % (reply, js(answer.split("\n")[0])), 15, "the answer's first line on b1's card")
+            self.assertEqual(page.eval(card_h), working_h, "the answer takes the message's line: the card keeps its height")
             self.assertEqual(page.eval("getComputedStyle(%s).whiteSpace" % reply), "nowrap")
+            self.click(page, "document.querySelector('.attn-toggle')")
+            page.wait_for("!!document.querySelector('.attn-row')", 5, "the Inbox's list open")
             self.assertIn(self.tabs["b1"], [r.get("attnFor") for r in page.eval(
                 "[...document.querySelectorAll('.attn-row')].map((r) => ({ attnFor: r.dataset.attnFor }))")], "a new answer is listed")
             self.assertEqual(page.eval("document.querySelector('.attn-row[data-kind=ready] .attn-l2')?.textContent"), answer.split("\n")[0],
                              "the Inbox says the answer's first line")
             self.hover_click(page, "document.querySelector('.attn-read-all')")
-            page.wait_for("!document.querySelector('.attn-row[data-kind=ready]')", 5, "✓✓ marks it read")
+            page.wait_for("!document.querySelector('.attn-count[data-kind=ready]')", 5, "✓✓ marks it read")
             self.press(page, "z", "ctrl")
-            page.wait_for("!!document.querySelector('.attn-row[data-kind=ready]')", 5, "Ctrl+Z gives it back")
+            page.wait_for("!!document.querySelector('.attn-count[data-kind=ready]')", 5, "Ctrl+Z gives it back")
             self.click(page, reply)
             page.wait_for("%s.classList.contains('active')" % self.card("b1"), 5, "a press on the answer opens the tab")
 

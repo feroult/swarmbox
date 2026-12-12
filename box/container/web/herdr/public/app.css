@@ -9059,6 +9059,8 @@ body.is-dragging-list, body.is-dragging-list * { cursor: grabbing !important; }
   text-overflow: ellipsis;
 }
 .agent-card-reply::before { content: '↳ '; color: var(--ok); }
+/* in a card, the answer's line is as tall as the message it replaces: an answer that comes does not move the cards below */
+.agent-card-line > .agent-card-reply { line-height: normal; }
 .ms-reply .agent-card-reply { flex: 1; font-size: var(--fs-sm); }
 
 
@@ -9256,29 +9258,82 @@ body.is-dragging-list, body.is-dragging-list * { cursor: grabbing !important; }
 .tide-wake-all:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 @media (hover: hover) { .tide-wake-all:hover { background: var(--surface-hover); color: var(--text); } }
 
-/* the Inbox: what waits on the user, a group like the repositories on a neutral panel; colour only in its dots and bars */
-.attn-list {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  margin: 0 0 12px;
-  padding: 4px 4px 6px;
+/* the Inbox: one line of a fixed height, always there (a new answer or one read moves no card), and its list over the cards when open.
+   A neutral panel; colour only in its dots, faces and bars */
+.attn-strip { position: relative; z-index: 6; margin: 0 0 12px; }
+.attn-bar {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  column-gap: 4px;
+  height: 32px;
+  padding: 0 6px 0 2px;
   border: 1px solid var(--border);
   border-radius: 10px;
   background: color-mix(in srgb, var(--text) 2%, transparent);
+  transition: border-color var(--dur) ease, background var(--dur) ease;
 }
-.attn-list-head { display: grid; grid-template-columns: 16px minmax(0, 1fr) auto auto; align-items: center; column-gap: 6px; height: 24px; padding: 0 2px 0 4px; }
+.attn-strip:not([data-empty]) .attn-bar { border-color: var(--border-strong); }
+.attn-strip.is-open .attn-bar { background: var(--surface-hover); }
+.attn-toggle {
+  appearance: none;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  height: 28px;
+  padding: 0 6px;
+  border: none;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--text);
+  text-align: left;
+  cursor: pointer;
+}
+.attn-toggle:disabled { cursor: default; }
+.attn-toggle:focus-visible { outline: 2px solid var(--accent); outline-offset: -1px; }
+@media (hover: hover) { .attn-toggle:not(:disabled):hover { background: var(--surface-hover); } }
 .attn-ico { display: grid; place-items: center; color: var(--text-muted); }
 .attn-title { font-family: var(--mono); font-size: 12px; font-weight: 600; color: var(--text); }
-.attn-counts { display: inline-flex; gap: 8px; font-family: var(--mono); font-size: var(--fs-xs); color: var(--text-muted); }
-.attn-count { display: inline-flex; align-items: center; gap: 4px; }
+.attn-strip[data-empty] .attn-title { color: var(--text-muted); font-weight: 500; }
+.attn-none { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-family: var(--mono); font-size: var(--fs-xs); color: var(--text-dim); }
+/* a face that does not fit wraps out of sight whole (never half a face) */
+.attn-faces { display: inline-flex; flex-wrap: wrap; flex-shrink: 1; min-width: 20px; height: 20px; overflow: hidden; }
+.attn-faces .attn-face { flex-shrink: 0; width: 20px; height: 20px; margin-left: -8px; border: 1.5px solid var(--surface); border-radius: 6px; background: var(--surface-2); }
+.attn-faces .attn-face:first-child { margin-left: 0; }
+.attn-faces .attn-face[data-kind="needs"] { border-color: color-mix(in srgb, var(--warn) 70%, var(--surface)); }
+.attn-faces .attn-face svg { width: 13px; height: 13px; }
+.attn-counts { display: inline-flex; flex-shrink: 0; gap: 7px; white-space: nowrap; font-family: var(--mono); font-size: var(--fs-xs); color: var(--text-muted); }
+.attn-count { display: inline-flex; align-items: center; gap: 4px; color: var(--text); }
 .attn-count::before { content: ''; width: 5px; height: 5px; border-radius: 50%; background: var(--ok); }
 .attn-count[data-kind="needs"]::before { background: var(--warn); }
+.attn-chev { display: grid; place-items: center; margin-left: auto; flex-shrink: 0; color: var(--text-dim); transition: transform var(--dur) var(--ease); }
+.attn-strip.is-open .attn-chev { transform: rotate(180deg); }
 .attn-acts { display: inline-flex; align-items: center; gap: 4px; }
 .attn-read-all { width: 22px; height: 22px; color: var(--text-dim); opacity: 0; transition: opacity var(--dur) ease; }
-.attn-list-head:hover .attn-read-all, .attn-read-all:focus-visible { opacity: 1; }
+.attn-bar:hover .attn-read-all, .attn-read-all:focus-visible { opacity: 1; }
 @media (hover: none) { .attn-read-all { opacity: 1; } }
 .attn-kbd { font-family: var(--mono); font-size: 9px; color: var(--text-dim); border: 1px solid var(--border); border-radius: 3px; padding: 0 4px; line-height: 14px; }
+.attn-pop {
+  position: absolute;
+  top: calc(100% + 4px);
+  left: 0;
+  right: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  max-height: min(60vh, 420px);
+  overflow-y: auto;
+  padding: 4px;
+  border: 1px solid var(--border-strong);
+  border-radius: 10px;
+  background: var(--sheet);
+  box-shadow: 0 18px 40px -12px rgba(0, 0, 0, 0.65);
+  transform-origin: top;
+}
+.attn-pop.is-entering { animation: attn-pop-in var(--dur) var(--ease); }
+@keyframes attn-pop-in { from { opacity: 0; transform: translateY(-4px) scaleY(0.97); } }
+@media (prefers-reduced-motion: reduce) { .attn-pop.is-entering { animation: none; } }
 .attn-row {
   appearance: none;
   position: relative;
@@ -9317,7 +9372,6 @@ body.is-dragging-list, body.is-dragging-list * { cursor: grabbing !important; }
 .attn-row:hover .attn-tag, .attn-row:focus-visible .attn-tag { opacity: 0; transform: translateX(-4px); }
 .attn-row:hover .attn-go, .attn-row:focus-visible .attn-go { opacity: 1; transform: none; }
 .attn-l2 { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-family: var(--mono); font-size: var(--fs-xs); color: var(--text-dim); }
-.attn-more { padding: 2px 8px 0; font-family: var(--mono); font-size: var(--fs-xs); color: var(--text-dim); }
 
 /* softer cards: the state as a word with a dot (no box), hairline borders, a calmer glow on the open one */
 .repo-group-cards .agent-state-box:not(.stuck-badge) {
