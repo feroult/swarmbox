@@ -1,2 +1,0 @@
-- Changed: the Web Studio's Inbox is one line of a fixed height at the top of the agents, so an answer that comes or is read no longer moves the cards up and down; a press opens its list over the cards, and a row opens its agent's tab and closes the list.
-- Fixed: an agent card's last answer was 2 px taller than its message, so an answer that came nudged every card below it.

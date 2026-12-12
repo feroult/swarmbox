@@ -1,1 +1,0 @@
-- Changed: in the Web Studio's agent list, a quiet card you read (the mouse or the keyboard's focus on it for two seconds) starts its tide clock again, like its open tab: it no longer dozes the moment you move away after reading it.

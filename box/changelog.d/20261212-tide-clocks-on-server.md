@@ -1,1 +1,0 @@
-- Changed: the Web Studio's tide clocks (when you last looked at an agent, when you woke it) are kept by the server instead of each browser, so a phone and a laptop put the same agents to sleep, and waking agents on one wakes them on the other.
