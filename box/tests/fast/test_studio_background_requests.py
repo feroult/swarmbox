@@ -63,6 +63,17 @@ console.log(JSON.stringify({ init, urls: ['ws://b/ws/events?clientId=c1', 'ws://
         self.assertEqual(got["urls"], ["ws://b/ws/events?clientId=c1&swarmbox_background=1", "ws://b/ws/browser/t1?swarmbox_background=1",
                                        "ws://b/x?a=1&swarmbox_background=1#h"])
 
+    def test_an_input_handler_learns_how_long_the_page_was_quiet_before_it(self):
+        got = run_node(self, r"""
+const bg = await import('./background.js');
+bg.noteInput(1000);
+bg.noteInput(61000);
+const gap = bg.inputGap();
+bg.noteInput(62000);
+console.log(JSON.stringify({ gap, next: bg.inputGap(), idle: bg.idleFor(70000) }));
+""")
+        self.assertEqual(got, {"gap": 60000, "next": 1000, "idle": 8000})
+
     def test_a_job_is_followed_with_background_reads(self):
         got = run_node(self, FAKE + r"""
 const { followJob } = await import('./jobs.js');

@@ -11,6 +11,7 @@ import {
   activeSession,
   syncConnPill,
   restartConnClock,
+  setConnProbe,
   dismissBoot,
   refreshAgentRegistry,
 } from './app/state.js';
@@ -113,7 +114,8 @@ import { composerSender } from './app/composer-send.js';
 import { initPagePanel, openPanel, closePanel, togglePanel, panelEscape } from './app/page-panel.js';
 import { initStudioDock } from './app/studio-dock.js';
 import { initBoxUpdate } from './app/box-update.js';
-import { backgroundUrl } from './app/background.js';
+import { backgroundUrl, inputGap, watchInput } from './app/background.js';
+import { createConnProbe, inputWorthAProbe } from './app/conn-probe.js';
 import { openDialog, closeDialog, initClosedDialog } from './app/dialog-focus.js';
 import { agentLocale, reportBrowserLanguage } from './app/language.js';
 import { openSysopConnect, isSysopConnectOpen } from './app/sysop-connect.js';
@@ -332,6 +334,29 @@ window.addEventListener('keydown', (e) => {
 // loading, the tab showing again, the window's focus, a key or a click open it at once, without the mark.
 let eventsRetryTimer = null;
 let eventsFailures = 0;
+
+// Back to the page (shown, focused, or a key or a click after a quiet spell): a ping on the events socket, and "Reconnecting…" if it
+// has no answer in 1.5 s (app/conn-probe.js). No answer in 30 s: that socket is let go, without waiting for its close, and a new one
+// opens.
+const connProbe = createConnProbe({
+  socket: () => state.eventsWs,
+  onStart: (at) => setConnProbe(at),
+  onEnd: () => setConnProbe(null),
+  onGiveUp: (ws) => {
+    if (state.eventsWs !== ws) return;
+    ws.onclose = null;
+    ws.onmessage = null;
+    try { ws.close(); } catch (_) {}
+    state.eventsWs = null;
+    state.eventsConnected = false;
+    syncConnPill();
+    eventsFailures = 0;
+    connectEvents();
+  },
+});
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') connProbe.probe(); });
+window.addEventListener('focus', () => connProbe.probe());
+watchInput(() => { if (inputWorthAProbe(inputGap())) connProbe.probe(); });
 function connectEvents({ background = false } = {}) {
   if (eventsRetryTimer) { clearTimeout(eventsRetryTimer); eventsRetryTimer = null; }
   if (state.eventsWs && (state.eventsWs.readyState === 0 || state.eventsWs.readyState === 1)) return;
@@ -358,6 +383,7 @@ function connectEvents({ background = false } = {}) {
   };
   ws.onclose = () => {
     if (state.eventsWs !== ws) return;
+    connProbe.drop();
     state.eventsWs = null;
     state.eventsConnected = false;
     syncConnPill();
@@ -366,8 +392,10 @@ function connectEvents({ background = false } = {}) {
   };
   ws.onmessage = (ev) => {
     if (state.eventsWs !== ws) return;
+    connProbe.heard();   // any message: the box answers (app/conn-probe.js)
     let msg;
     try { msg = JSON.parse(ev.data); } catch (_) { return; }
+    if (msg && msg.type === 'pong') return;
     if (msg && msg.type === 'sysop_events') { onSysopEvents(msg); return; }
     if (msg && msg.type === 'open_url') { onOpenUrlEvent(msg.url); return; }
     // A notice from the box (the outcome of a Commit & merge, worktree-ops.mjs)
