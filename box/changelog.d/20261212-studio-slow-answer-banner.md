@@ -1,0 +1,1 @@
+- Added: when the Web Studio comes back into view and the box is slow to answer (a host waking its VM, a slow network), the page says "Reconnecting…" after 1.5 s instead of showing nothing; what is typed meanwhile still reaches the terminal, and a socket that never answers is replaced after 30 s.

@@ -1636,6 +1636,14 @@ const base = `http://127.0.0.1:${port}`;
 const evWs = new FakeWs();
 wss.emit('connection', evWs, {}, new URL(`${base}/ws/events`));
 
+// 0. The page's probe as it comes back into view (public/app/conn-probe.js): a ping gets a pong at once, with its id
+{
+  evWs.sent.length = 0;
+  evWs.emit('message', Buffer.from(JSON.stringify({ type: 'ping', id: 'p7' })));
+  evWs.emit('message', Buffer.from(JSON.stringify({ type: 'ping', id: 42 })));
+  assert.deepEqual(evWs.sent.map((m) => JSON.parse(m)), [{ type: 'pong', id: 'p7' }, { type: 'pong' }]);
+}
+
 async function reqJson(method, p, body) {
   const res = await fetch(`${base}${p}`, {
     method,

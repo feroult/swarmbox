@@ -530,6 +530,12 @@ export function createSessionHub({ hc, eventClients = new Set(), worktreeHub, pt
       let msg = null;
       try { msg = JSON.parse(String(raw)); } catch (_) { return; }
       if (!msg || typeof msg !== 'object') return;
+      // the page asks whether the box answers, as it comes back into view (public/app/conn-probe.js): a pong, at once
+      if (msg.type === 'ping') {
+        const id = typeof msg.id === 'string' ? msg.id.slice(0, 32) : null;
+        try { ws.send(JSON.stringify(id ? { type: 'pong', id } : { type: 'pong' })); } catch (_) {}
+        return;
+      }
       if (msg.type === 'presence' && (msg.state === 'foreground' || msg.state === 'background')) {
         if (options.onStudioPresence) {
           try {

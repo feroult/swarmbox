@@ -288,14 +288,16 @@ export function activeSession() {
 
 // The connection as the page shows it, a pure function of what is up and since when (tests/fast/test_conn_state.py):
 //   banner   'none' | 'lost' (the events socket is gone) | 'stuck' (gone for CONN_HINT_AFTER_MS: say what to check, offer Retry)
-//            | 'back' (it returned less than CONN_BACK_MS ago);
+//            | 'back' (it returned less than CONN_BACK_MS ago) | 'waiting' (it is open, but a probe sent CONN_WAIT_MS ago, as the page
+//            came back into view, has no answer yet: the box is slow to answer, for a reason the page cannot know; conn-probe.js);
 //   pill     the desk sidebar's compact pill: 'warn' while only the active terminal reconnects, else 'ok' (the banner speaks);
 //   terminal 'offline' when the active tab's terminal is down (at once with the events, after PTY_GRACE_MS alone, so a tab switch
 //            never flashes it), else 'live'.
-// s: { eventsUp, everUp, ptyUp, hasActive, eventsDownAt, ptyDownAt, backAt } (times in ms, null when not set)
+// s: { eventsUp, everUp, ptyUp, hasActive, eventsDownAt, ptyDownAt, backAt, probeAt } (times in ms, null when not set)
 export const CONN_HINT_AFTER_MS = 10000;
 export const CONN_BACK_MS = 2000;
 export const PTY_GRACE_MS = 1500;
+export const CONN_WAIT_MS = 1500;
 
 export function connView(s, now) {
   const since = (at) => (typeof at === 'number' ? now - at : 0);
@@ -303,6 +305,8 @@ export function connView(s, now) {
   if (!s.eventsUp) {
     // before the first connection the boot screen speaks; the banner comes once it was up, or after the grace of a slow start
     if (s.everUp || since(s.eventsDownAt) >= PTY_GRACE_MS * 2) banner = since(s.eventsDownAt) >= CONN_HINT_AFTER_MS ? 'stuck' : 'lost';
+  } else if (typeof s.probeAt === 'number' && since(s.probeAt) >= CONN_WAIT_MS) {
+    banner = 'waiting';
   } else if (typeof s.backAt === 'number' && since(s.backAt) < CONN_BACK_MS) {
     banner = 'back';
   }
@@ -318,15 +322,23 @@ export function connNextChangeIn(s, now) {
   const waits = [];
   if (!s.eventsUp) {
     for (const at of [PTY_GRACE_MS * 2, CONN_HINT_AFTER_MS]) if (since(s.eventsDownAt) < at) waits.push(at - since(s.eventsDownAt));
-  } else if (typeof s.backAt === 'number' && since(s.backAt) < CONN_BACK_MS) {
-    waits.push(CONN_BACK_MS - since(s.backAt));
+  } else {
+    if (typeof s.probeAt === 'number' && since(s.probeAt) < CONN_WAIT_MS) waits.push(CONN_WAIT_MS - since(s.probeAt));
+    if (typeof s.backAt === 'number' && since(s.backAt) < CONN_BACK_MS) waits.push(CONN_BACK_MS - since(s.backAt));
   }
   if (s.hasActive && !s.ptyUp && since(s.ptyDownAt) < PTY_GRACE_MS) waits.push(PTY_GRACE_MS - since(s.ptyDownAt));
   return waits.length ? Math.max(50, Math.min(...waits)) : null;
 }
 
 // The timestamps connView needs, kept as the sockets go up and down
-const conn = { everUp: false, eventsDownAt: Date.now(), ptyDownAt: null, backAt: null, shown: { banner: '', terminal: '' }, timer: null };
+const conn = { everUp: false, eventsDownAt: Date.now(), ptyDownAt: null, backAt: null, probeAt: null, shown: { banner: '', terminal: '' },
+  timer: null };
+
+// A probe of the events socket started (conn-probe.js; at: when, in ms) or ended (null): its banner, 'waiting', shows CONN_WAIT_MS on
+export function setConnProbe(at) {
+  conn.probeAt = typeof at === 'number' ? at : null;
+  syncConnPill();
+}
 
 // Retry now: the events and the active terminal start again at once (app.js registers actions.retryConnection); the hint waits anew
 export function restartConnClock() {
@@ -343,6 +355,7 @@ export function connSnapshot(now = Date.now()) {
     eventsDownAt: conn.eventsDownAt,
     ptyDownAt: conn.ptyDownAt,
     backAt: conn.backAt,
+    probeAt: conn.probeAt,
     now,
   };
 }
@@ -407,7 +420,7 @@ function renderConnBanner(banner) {
   if (!el || banner === conn.shown.banner) return;
   conn.shown.banner = banner;
   el.dataset.state = banner;
-  const text = { lost: 'chrome.conn_lost', stuck: 'chrome.conn_lost', back: 'chrome.conn_back' }[banner];
+  const text = { lost: 'chrome.conn_lost', stuck: 'chrome.conn_lost', back: 'chrome.conn_back', waiting: 'chrome.conn_waiting' }[banner];
   if (dom.connBannerTextEl) dom.connBannerTextEl.textContent = text ? t(text) : '';
   if (dom.connBannerHintEl) {
     dom.connBannerHintEl.textContent = banner === 'stuck' ? t('chrome.conn_stuck_hint') : '';
