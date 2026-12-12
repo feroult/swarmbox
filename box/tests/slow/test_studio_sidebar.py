@@ -231,14 +231,15 @@ class TheAgentList(unittest.TestCase):
             self.assertLess(page.eval("%s.getBoundingClientRect().height" % self.card("b1")), 48)
             self.press(page, "z", "ctrl")
             page.wait_for("!%s.classList.contains('is-folded')" % self.card("b1"), 5, "Ctrl+Z opens it again")
-            # no fold button: folding is the first item of the card's ⋯ menu
-            self.assertFalse(page.eval("!!%s.querySelector('.agent-card-fold')" % self.card("b1")))
-            self.hover_click(page, "%s.querySelector('.agent-card-more')" % self.card("b1"))
-            first = "document.querySelector('.card-ctx-menu .card-ctx-item')"
-            page.wait_for("!!%s" % first, 5, "the card's menu")
-            self.assertEqual(page.eval("%s.querySelector('.card-ctx-kbd').textContent" % first), "←", "fold is the menu's first item")
-            self.click(page, first)
-            page.wait_for("%s.classList.contains('is-folded')" % self.card("b1"), 5, "the menu's first item folds it")
+            self.hover_click(page, "%s.querySelector('.agent-card-fold')" % self.card("b1"))
+            page.wait_for("%s.classList.contains('is-folded')" % self.card("b1"), 5, "its ⌄ folds it")
+            # folded: ⌃ ⋯ ✕ in its line, ⌃ opens it again
+            self.assertEqual(page.eval("[...%s.querySelector('.agent-card-top-acts').children].map((b) => b.className)" % self.card("b1")),
+                             ["agent-card-fold", "agent-card-more", "agent-card-close"])
+            self.hover_click(page, "%s.querySelector('.agent-card-fold')" % self.card("b1"))
+            page.wait_for("!%s.classList.contains('is-folded')" % self.card("b1"), 5, "its ⌃ opens it")
+            self.hover_click(page, "%s.querySelector('.agent-card-fold')" % self.card("b1"))
+            page.wait_for("%s.classList.contains('is-folded')" % self.card("b1"), 5, "folded again")
             self.click(page, "%s.querySelector('.agent-card-name')" % self.card("b1"))
             page.wait_for("%s.classList.contains('active') && !%s.classList.contains('is-folded')" % (self.card("b1"), self.card("b1")),
                           5, "opening its tab opens the card")
@@ -275,13 +276,19 @@ class TheAgentList(unittest.TestCase):
             rest = page.eval(corner)
             x, y = self.center(page, "%s.querySelector('.agent-card-name')" % card)
             self.mouse(page, "mouseMoved", x, y, 0)
-            page.wait_for("getComputedStyle(%s.querySelector('.agent-card-top-acts')).opacity === '1'" % card, 5, "⋯ ✕ on hover")
+            page.wait_for("getComputedStyle(%s.querySelector('.agent-card-top-acts')).opacity === '1'" % card, 5, "⌄ ✕ on hover")
+            page.wait_for("getComputedStyle(%s.querySelector('.agent-card-foot .agent-card-more')).opacity === '1'" % card, 5, "⋯ in the foot")
             self.assertEqual(page.eval(corner), rest, "the card, its state pill and its name do not move on hover")
-            btns = page.eval("['.agent-card-more', '.agent-card-close'].map((q) => %s(%s.querySelector(q)))" % (box, card))
-            self.assertEqual([b[2:] for b in btns], [[22, 22]] * 2, "one size of mini button")
-            self.assertEqual(btns[1][0] - (btns[0][0] + 22), 6, "✕ stands 6px off ⋯")
-            self.assertGreaterEqual(btns[0][0] - page.eval("%s(%s.querySelector('.agent-state-pill'))" % (box, card))[0]
-                                    - page.eval("%s(%s.querySelector('.agent-state-pill'))" % (box, card))[2], 4, "⋯ does not touch the pill")
+            fold, close, more = page.eval("['.agent-card-fold', '.agent-card-close', '.agent-card-foot .agent-card-more'].map((q) => %s(%s.querySelector(q)))"
+                                          % (box, card))
+            self.assertEqual([b[2:] for b in (fold, close, more)], [[22, 22]] * 3, "one size of mini button")
+            self.assertEqual(close[0] - (fold[0] + 22), 3, "⌄ and ✕ 3px apart")
+            self.assertEqual(more[0], close[0], "⋯ in ✕'s column")
+            self.assertEqual(page.eval("getComputedStyle(%s.querySelector('.agent-card-alt')).opacity" % card), "0", "⋯ in Alt+N's place")
+            edge = page.eval("%s(%s)" % (box, card))
+            self.assertEqual(edge[0] + edge[2] - (close[0] + 22), 5, "✕ 5px off the card's right edge")
+            pill = page.eval("%s(%s.querySelector('.agent-state-pill'))" % (box, card))
+            self.assertGreaterEqual(fold[0] - (pill[0] + pill[2]), 2, "⌄ does not touch the pill")
         with self.step(page, "the-pill-is-whole-and-the-step-shows-on-hover"):
             # a card as one with work and a last answer draws it (this stack has no worktree): the state and the work in one box, the
             # answer at rest, the next step in its place on hover, with nothing moving

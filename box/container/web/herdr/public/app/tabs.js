@@ -9,6 +9,8 @@ import {
   ICO_MB_DOTS_SVG,
   ICO_MB_PLUS_SVG,
   ICO_MB_X_SVG,
+  ICO_MB_CHEVRON_SVG,
+  ICO_MB_CHEVRON_UP_SVG,
   REPO_GROUP_ACCENTS,
   shortDisplayPath,
   tabTitleParts,
@@ -545,13 +547,6 @@ function cardMenuExtras(term, cardEl) {
     if (gi >= 0 && gi < shown.length - 1) items.push({ label: tr('tabs.menu_repo_down', { repo }), onClick: () => moveGroupEl(groupEl, 1) });
     return items.map((it) => ({ ...it, kbd: '' }));
   }
-  const folded = cardEl.classList.contains('is-folded');
-  items.push({
-    lead: true, // the first item of the menu (the card has no fold button)
-    label: folded ? tr('tabs.menu_unfold_card') : tr('tabs.menu_fold_card'),
-    kbd: folded ? '→' : '←',
-    onClick: () => (folded ? unfoldCard(term, cardEl) : setFolded(term, true, cardEl.dataset.cardName || '')),
-  });
   // a quiet card can be kept awake (out of the tide until it works again)
   const ov = foldOverride(term);
   if (ov === false || (ov === null && isQuiet(axisOf(term)))) {
@@ -1725,8 +1720,23 @@ export function renderTabs(force = false) {
       cClose.setAttribute('aria-label', tr('tabs.close_named', { name: label }));
       cClose.innerHTML = ICO_MB_X_SVG;
       wireCloseBtn(cClose, t, label, 'card', card);
-      cTopActs.append(cMore, cClose);
-      // no fold button: folding is the first item of the ⋯ menu (and ←/→), so the corner leaves the state pill its room
+      // the card's fold: ⌄ folds an open card, ⌃ opens a folded one; it shows with ✕ in the tab hint's place
+      const cFold = document.createElement('button');
+      cFold.type = 'button';
+      cFold.className = 'agent-card-fold';
+      cFold.innerHTML = fold.folded ? ICO_MB_CHEVRON_UP_SVG : ICO_MB_CHEVRON_SVG;
+      cFold.title = tr(fold.folded ? 'tabs.card_unfold' : 'tabs.card_fold');
+      cFold.setAttribute('aria-label', tr(fold.folded ? 'tabs.card_unfold_named' : 'tabs.card_fold_named', { name: label }));
+      cFold.setAttribute('aria-expanded', fold.folded ? 'false' : 'true');
+      cFold.addEventListener('click', (e) => {
+        e.stopPropagation();
+        closeCardMenu();
+        if (fold.folded) unfoldCard(t, card);
+        else setFolded(t, true, label);
+      });
+      // an open card's ⋯ lives in its foot, over the Alt+N hint; a folded card has no foot, so its ⋯ sits between ⌃ and ✕
+      if (fold.folded) cTopActs.append(cFold, cMore, cClose);
+      else cTopActs.append(cFold, cClose);
       cRight.append(cIdx, cTopActs);
       // the stuck detector's pill is the state box itself (one name for "stuck"), still a button that explains
       const cStuck = stuckBadge(t);
@@ -1886,7 +1896,15 @@ export function renderTabs(force = false) {
         ask.dataset.place = 'card';
         footR.appendChild(ask);
       }
-      if (idx < 9) footR.append(`Alt+${idx + 1}`);
+      // the Alt+N hint, and the open card's ⋯ over it on hover or focus
+      const footKey = document.createElement('span');
+      footKey.className = 'agent-card-foot-key';
+      const footAlt = document.createElement('span');
+      footAlt.className = 'agent-card-alt';
+      footAlt.textContent = idx < 9 ? `Alt+${idx + 1}` : '';
+      footKey.appendChild(footAlt);
+      if (!fold.folded) footKey.appendChild(cMore);
+      footR.appendChild(footKey);
       foot.append(footL, footR);
       card.appendChild(foot);
 
