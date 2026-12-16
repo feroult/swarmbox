@@ -57,7 +57,8 @@ export function shortAgent(ua) {
   if (!s) return '';
   const os = /iPhone|iPad/.test(s) ? 'iOS' : /Android/.test(s) ? 'Android' : /Mac OS X|Macintosh/.test(s) ? 'macOS'
     : /Windows/.test(s) ? 'Windows' : /Linux/.test(s) ? 'Linux' : '';
-  const b = /Edg\/(\d+)/.exec(s) ? ['Edge', /Edg\/(\d+)/.exec(s)[1]]
+  const b = /Edg(?:iOS|A)?\/(\d+)/.exec(s) ? ['Edge', /Edg(?:iOS|A)?\/(\d+)/.exec(s)[1]]
+    : /CriOS\/(\d+)/.exec(s) ? ['Chrome', /CriOS\/(\d+)/.exec(s)[1]]   // Chrome on an iPhone: WebKit inside, no "Chrome/" in its string
     : /Firefox\/(\d+)/.exec(s) ? ['Firefox', /Firefox\/(\d+)/.exec(s)[1]]
     : /(?:HeadlessChrome|Chrome)\/(\d+)/.exec(s) ? [/HeadlessChrome/.test(s) ? 'HeadlessChrome' : 'Chrome', /(?:HeadlessChrome|Chrome)\/(\d+)/.exec(s)[1]]
     : /Version\/(\d+).*Safari/.exec(s) ? ['Safari', /Version\/(\d+)/.exec(s)[1]]

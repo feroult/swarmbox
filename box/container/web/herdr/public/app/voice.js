@@ -528,7 +528,13 @@ function onTalkEnd(s, rec) {
 
 async function startTalk(kind) {
   const md = navigator.mediaDevices;
-  if (!md || !md.getUserMedia) {
+  // The recognizer takes our microphone track only in the browsers with the new API (SpeechRecognition.available: Chrome and Edge 139+ on
+  // a computer or Android). Elsewhere (Safari, and every browser on an iPhone, Chrome included: they all run WebKit) it opens the
+  // microphone by itself, and a second stream with a level meter held on it made the second Speak of a page hear nothing (audio started,
+  // no sound came). There the recognizer has the microphone alone and the bars move without a level.
+  const R = recognizerClass();
+  const ownMic = !(R && typeof R.available === 'function');
+  if (!ownMic && (!md || !md.getUserMedia)) {
     setVoiceState('idle');
     showVoiceFeedback(t(md ? 'voice.cannot_record' : 'voice.needs_https'), 'error', 6000);
     return;
@@ -536,21 +542,23 @@ async function startTalk(kind) {
   const starting = { cancelled: false };
   talkStarting = starting;
   let stream = null;
-  try {
-    stream = await md.getUserMedia({ audio: { channelCount: 1, echoCancellation: true, noiseSuppression: true } });
-  } catch (err) {
-    if (talkStarting === starting) talkStarting = null;
-    setVoiceState('idle');
-    if (!starting.cancelled) showVoiceFeedback(micErrorText(err), 'error', 6000);
-    return;
+  if (!ownMic) {
+    try {
+      stream = await md.getUserMedia({ audio: { channelCount: 1, echoCancellation: true, noiseSuppression: true } });
+    } catch (err) {
+      if (talkStarting === starting) talkStarting = null;
+      setVoiceState('idle');
+      if (!starting.cancelled) showVoiceFeedback(micErrorText(err), 'error', 6000);
+      return;
+    }
   }
   if (talkStarting === starting) talkStarting = null;
   if (starting.cancelled) {
-    try { stream.getTracks().forEach((tr) => tr.stop()); } catch (_) {}
+    try { if (stream) stream.getTracks().forEach((tr) => tr.stop()); } catch (_) {}
     return;
   }
   const s = {
-    kind, stream, meter: makeMeter(stream), useTrack: true, lang: speechLang(), phrases: speechPhrases(), noPhrases: false,
+    kind, stream, meter: stream ? makeMeter(stream) : null, useTrack: Boolean(stream), lang: speechLang(), phrases: speechPhrases(), noPhrases: false,
     finals: [], interim: '', base: 0, rec: null, ended: false, stopping: false, discarded: false, fatal: false, error: '', quick: 0,
     startedAt: Date.now(), runAt: 0, done: () => {},
   };

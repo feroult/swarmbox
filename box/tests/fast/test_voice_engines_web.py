@@ -357,6 +357,48 @@ console.log(JSON.stringify({ meanwhile, whisper, recs: recs.length, ready: await
 
 
 @unittest.skipUnless(shutil.which("node"), "node not on PATH")
+class TheMicrophoneOfTheBrowsersRecognition(unittest.TestCase):
+    """A browser without the new API (SpeechRecognition.available: Safari, and every browser on an iPhone, Chrome included) opens the
+    microphone by itself. Holding a second stream and a level meter on it made the second Speak of a page hear nothing."""
+
+    def test_where_the_recognizer_opens_the_microphone_itself_the_page_does_not_open_one_beside_it(self):
+        got = _run(self, r"""
+delete FakeRec.available; delete FakeRec.install;   // what WebKit has: webkitSpeechRecognition, no available() or install()
+globalThis.SpeechRecognition = FakeRec;
+speech.setCloudConsent(true);   // the service was agreed to once
+await settle();
+const out = [];
+for (let round = 0; round < 3; round++) {   // Speak again and again: every run listens, with no microphone of the page beside it
+  dom.btnMic.click(); await grant();
+  out.push({ mic: mic.calls, track: rec().started.track, state: dom.appEl.dataset.voiceState });
+  rec().say('hello', true);
+  voice.stopVoiceCapture(true); rec().end(); await tick();
+}
+console.log(JSON.stringify(out));
+""")
+        self.assertEqual([r["mic"] for r in got], [0, 0, 0], "the page opened a microphone beside the recognizer's own")
+        self.assertEqual([r["track"] for r in got], [None, None, None])
+        self.assertEqual([r["state"] for r in got], ["recording"] * 3)
+
+    def test_where_the_recognizer_takes_a_track_the_page_gives_it_its_microphone_and_closes_it_after_each_talk(self):
+        got = _run(self, r"""
+await settle();
+const out = [];
+for (let round = 0; round < 2; round++) {
+  dom.btnMic.click(); await grant();
+  const track = rec().started.track;
+  out.push({ mic: mic.calls, hasTrack: Boolean(track) });
+  rec().say('hello', true);
+  voice.stopVoiceCapture(true); rec().end(); await tick();
+  out[round].stopped = track.stopped;
+}
+console.log(JSON.stringify(out));
+""")
+        self.assertEqual([r["mic"] for r in got], [1, 2])
+        self.assertEqual([(r["hasTrack"], r["stopped"]) for r in got], [(True, True)] * 2)
+
+
+@unittest.skipUnless(shutil.which("node"), "node not on PATH")
 class TheBrowsersService(unittest.TestCase):
     def test_it_is_used_only_after_a_yes_asked_in_the_conversation_once_per_browser(self):
         got = _run(self, r"""
