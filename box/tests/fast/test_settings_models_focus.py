@@ -219,7 +219,8 @@ const live = new Set();
 const si = globalThis.setInterval, ci = globalThis.clearInterval;
 globalThis.setInterval = (fn, ms) => { const h = si(fn, ms); live.add(h); return h; };
 globalThis.clearInterval = (h) => { live.delete(h); ci(h); };
-globalThis.SpeechRecognition = class { start() { throw Object.assign(new Error('raw'), { name: 'InvalidStateError' }); } stop() {} abort() {} };
+// the new API (available()): the page opens the microphone for the recognizer, and must close it when the start is refused
+globalThis.SpeechRecognition = class { static available() { return Promise.resolve('unavailable'); } start() { throw Object.assign(new Error('raw'), { name: 'InvalidStateError' }); } stop() {} abort() {} };
 globalThis.localStorage = { getItem: (k) => (k === 'swarmbox-voice-cloud-ok' ? '1' : null), setItem() {}, removeItem() {} };   // the service was allowed
 voice.startVoiceCapture();
 await grant();
