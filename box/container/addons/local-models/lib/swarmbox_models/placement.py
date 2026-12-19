@@ -19,6 +19,12 @@ def threads():
 
 
 def ram_available_mb():
+    test = os.environ.get("SWARMBOX_TEST_RAM_MB")   # test-only: a fake available RAM, so a test never depends on the machine's
+    if test is not None:
+        try:
+            return int(test)
+        except ValueError:
+            return None
     try:
         with open("/proc/meminfo") as f:
             for line in f:

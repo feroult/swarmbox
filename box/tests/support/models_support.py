@@ -1,7 +1,7 @@
 """Shared bits of the local-models tests: the library import path and a fake llama-server.
 
-No test sees the GPU of the machine or the real Nix: SWARMBOX_TEST_GPU_FREE_MB is `none` unless a test sets it, and the engine is
-FAKE_SERVER (SWARMBOX_TEST_LLAMA_SERVER).
+No test sees the GPU or the RAM of the machine or the real Nix: SWARMBOX_TEST_GPU_FREE_MB is `none` and SWARMBOX_TEST_RAM_MB is 64 GB unless a
+test sets them, and the engine is FAKE_SERVER (SWARMBOX_TEST_LLAMA_SERVER).
 """
 import os
 import sys
@@ -14,6 +14,7 @@ LIB = os.path.join(ADDON, "lib")
 SCRIPTS = os.path.join(ROOT, "container", "scripts")
 sys.path.insert(0, LIB)
 os.environ["SWARMBOX_TEST_GPU_FREE_MB"] = "none"
+os.environ.setdefault("SWARMBOX_TEST_RAM_MB", "65536")   # never the machine's RAM: a small box would make every model "not fit"
 
 # A llama-server: answers /health, and /v1/... with what it was started with (argv, LD_LIBRARY_PATH) and the request it got; a request
 # with "stream": true gets two server-sent events, and a chat stream FAKE_STREAM_TOKENS tokens: at once, at its speed with
