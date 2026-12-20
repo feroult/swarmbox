@@ -283,6 +283,16 @@ class MainFollowsItsUpstream(EdgeCase):
         self.assertEqual((st["ahead"], st["landed"], st["landed_upstream"]), (0, True, False))
         self.assertTrue(wt.pull_repo(self.repo, env=self.env)["up_to_date"])
 
+    def test_a_branch_merged_by_pull_request_is_removed_without_force_while_main_here_is_behind(self):
+        made = wt.create_worktree(self.repo, env=self.env)
+        self.commit(made["path"], "feature.py")
+        git(made["path"], "push", "-q", "origin", "HEAD:refs/heads/" + made["branch"])
+        self.raises("unmerged_commits", wt.remove_worktree, made["path"], env=self.env)
+        self.land_upstream(made["branch"])
+        run_wt(["fetch", self.repo], self.env, check=True)
+        res = wt.remove_worktree(made["path"], env=self.env)
+        self.assertEqual((os.path.isdir(made["path"]), res["branch_deleted"]), (False, True))
+
     def test_pull_refuses_a_main_with_commits_of_its_own_and_a_main_without_upstream(self):
         self.commit(self.other, "theirs.py")
         git(self.other, "push", "-q", "origin", "main")
@@ -399,6 +409,9 @@ for (const [name, extra] of Object.entries({ landed: {}, diverged: { main_ahead_
   const label = (n) => (n.innerHTML || '') + n.textContent;
   out[name] = { buttons: made.filter((n) => n.tag === 'button').map(label).filter((x) => /Pull|merge|Merge/.test(x)),
     note: (made.find((n) => n.attrs.role === 'note') || {}).textContent || '' };
+  const rm = made.find((n) => n.tag === 'button' && label(n).includes('Close & remove worktree'));
+  (out.removable = out.removable || []).push(Boolean(rm));
+  if (name === 'diverged' && rm) { calls.length = 0; await click(rm); out.removed = calls.filter((c) => c.startsWith('POST')); }
   if (name === 'landed') {
     calls.length = 0;
     await click(made.find((n) => n.tag === 'button' && label(n).includes('Pull main from origin/main')));
@@ -413,6 +426,8 @@ console.log(JSON.stringify(out));
         self.assertEqual(got["posted"], ['POST /api/worktrees/main/action {"repo":"/r","action":"pull"}'])
         self.assertEqual(got["diverged"]["buttons"], [], "no merge, which would fork main from origin, and no pull")
         self.assertIn("rebase", got["diverged"]["note"])
+        self.assertEqual(got["removable"], [True, True], "nothing to lose: close & remove is offered, pull or not")
+        self.assertEqual(got["removed"], ['POST /api/worktrees/remove {"path":"/w/a","terminal":"t1"}'], "unforced")
 
     def test_the_repository_status_fetches_in_the_background_at_most_once_a_minute(self):
         got = run_node(self, r"""

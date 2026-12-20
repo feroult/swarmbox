@@ -2213,7 +2213,7 @@ def remove_worktree(target_path, force=False, keep_branch=False, env=None):
         if st["base_missing"]:
             raise WorktreeError("base_missing", "the base branch %s no longer exists, so what is not merged cannot be told "
                                 "(pass --force to discard)" % st["base"], {"base": st["base"]})
-        if st["ahead"] > 0:
+        if st["ahead"] > 0 and not st["landed_upstream"]:     # already in the base's upstream (a pull request): nothing is lost
             raise WorktreeError("unmerged_commits", "worktree has %s ahead of %s (merge first or pass --force)" % (plural(st["ahead"], "unmerged commit"), st["base"]))
 
     repo_root = st["repo_root"]
@@ -2232,7 +2232,8 @@ def remove_worktree(target_path, force=False, keep_branch=False, env=None):
 
     branch_deleted = False
     if branch and not keep_branch and (branch.startswith("sb/") or force):
-        flag = "-D" if force or st["landed"] else "-d"     # a squash-merged branch is in the base, though git's -d cannot see it
+        # a squash-merged branch (in the base, or in its upstream) holds nothing more, though git's -d cannot see it
+        flag = "-D" if force or st["landed"] or st["landed_upstream"] else "-d"
         r = _git(repo_root, "branch", flag, branch, check=False)
         branch_deleted = r.returncode == 0
 

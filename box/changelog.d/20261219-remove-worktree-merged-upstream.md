@@ -1,0 +1,1 @@
+- Fixed: a worktree whose commits are already in origin (merged by a pull request) can now be closed and removed from its popover, even when main here is behind or has uncommitted changes; before, only "Close & keep worktree" was offered.
