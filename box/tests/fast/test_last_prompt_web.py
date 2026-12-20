@@ -133,6 +133,14 @@ const ev2 = new FakeWs();
 wss.emit('connection', ev2, {}, new URL('http://127.0.0.1:7681/ws/events?clientId=late'));
 const snap = msgs(ev2, 'snapshot')[0];
 out.snapshot = Object.fromEntries(Object.entries(snap.prompts).map(([k, v]) => [k, [v.text, v.src, v.n]]));
+const record = (tab, body) => fetch(`${base}/api/tabs/${tab}/prompts`, { method: 'POST', headers: { 'Content-Type': 'application/json' },
+  body: JSON.stringify(body) });
+const rec = await record('t1', { text: 'roda os testes lentos', src: 'sysop' });
+out.sysopRecord = [rec.status, (await rec.json()).recorded];
+out.sysopBadSrc = (await record('t1', { text: 'x y', src: 'studio' })).status;
+out.sysopShell = (await (await record('t2', { text: 'ls -la', src: 'sysop' })).json()).recorded;
+out.sysopList = (await (await fetch(`${base}/api/tabs/t1/prompts`)).json()).prompts.map((p) => [p.text, p.src]).slice(-1);
+out.sysopHcSent = hc.sent.length;
 await new Promise((r) => server.close(r));
 shutdown();
 out.saved = JSON.parse((await import('node:fs')).readFileSync(`${dir}/prompts.json`, 'utf8')).tabs.t1.prompts.map((p) => p.text);
@@ -258,8 +266,16 @@ class GatewayPromptsTest(unittest.TestCase):
     def test_a_page_that_connects_later_gets_the_newest_prompt_in_its_snapshot(self):
         self.assertEqual(self.out["snapshot"], {"t1": ["faz o push e abre o PR", "studio", 2]})
 
+    def test_a_prompt_the_sysop_typed_past_the_studio_is_recorded_for_an_agent_only(self):
+        # swarmbox-tabs types into the terminal itself: the sysop tells the Studio, which types nothing more
+        self.assertEqual(self.out["sysopRecord"], [200, True])
+        self.assertEqual(self.out["sysopList"], [["roda os testes lentos", "sysop"]])
+        self.assertEqual(self.out["sysopHcSent"], 1)
+        self.assertEqual(self.out["sysopBadSrc"], 400)
+        self.assertFalse(self.out["sysopShell"])
+
     def test_the_prompts_are_saved_when_the_server_stops(self):
-        self.assertEqual(self.out["saved"], ["refatora o compositor", "faz o push e abre o PR"])
+        self.assertEqual(self.out["saved"], ["refatora o compositor", "faz o push e abre o PR", "roda os testes lentos"])
 
 
 if __name__ == "__main__":

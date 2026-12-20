@@ -19,6 +19,9 @@ The same for every agent, with nothing asked of it:
   shell line (the agent's RESERVED_PREFIXES) or a one-character answer.
 - **A Studio button** that types a prompt (`typePrompt`, POST `/api/tabs/<t>/send`) and **the phone app** (`/m/v1 … send`,
   `mode: input`, not an answer to a dialog): the server has the exact text.
+- **The sysop** (its `run` into an agent tab): it types through `swarmbox-tabs`, straight into herdr-core, so the Studio sees none of
+  it; after the text is submitted the sysop posts it to POST `/api/tabs/<t>/prompts` (`{text, src: "sysop"}`, loopback only;
+  `tabsclient.record_prompt`), best effort: a Studio that is not running records nothing and the run goes on.
 
 The page sends what it captured as `{type: 'prompt', text}` on the tab's PTY socket, the way its keys go: while that socket
 reconnects, both wait in the same queue and go when it opens (so a prompt the agent gets is never one the server misses), and while

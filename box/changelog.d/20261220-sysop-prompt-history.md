@@ -1,0 +1,1 @@
+- Fixed: a prompt the sysop types into an agent now shows in that agent's last-prompt bar and its prompt history, marked "Sent by the sysop". The sysop types into the terminal directly, past the Web Studio, so its prompts were never recorded and the bar kept saying no prompt was sent.

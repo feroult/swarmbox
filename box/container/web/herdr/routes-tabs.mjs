@@ -27,7 +27,7 @@ import {
   writeSessionPrefs,
 } from './hc-client.mjs';
 import { enrichTerminalsWithRepo, normRealPath } from './repo-discovery.mjs';
-import { readBody, resolveWorktreeTarget, sendJson } from './http-utils.mjs';
+import { isLoopbackAddress, readBody, resolveWorktreeTarget, sendJson } from './http-utils.mjs';
 
 // The older titles of a tab (swarmbox.past_titles, a JSON list, newest first), as swarmbox-tabs keeps them (past_titles there): a rename
 // from the page records the title it replaces, so a name the Sysop's conversation still uses resolves to the renamed tab.
@@ -463,6 +463,25 @@ export async function handleTabAndPinRoutes(req, res, url, pathname, { hc, hub, 
       if (action === 'prompts' && req.method === 'GET') {
         if (!hc.terminals.has(termId)) { sendJson(res, 404, NO_SUCH_TAB); return true; }
         sendJson(res, 200, { prompts: hub && hub.promptList ? hub.promptList(termId) : [] });
+        return true;
+      }
+
+      // A prompt a program of the box typed into the tab itself, past the Studio (the sysop's run, through swarmbox-tabs): it records it
+      // here so the last-prompt bar shows it. Loopback only; only the sources that type past the Studio.
+      if (action === 'prompts' && req.method === 'POST') {
+        if (!isLoopbackAddress(req.socket && req.socket.remoteAddress)) {
+          sendJson(res, 403, { error: 'forbidden', message: 'loopback only' });
+          return true;
+        }
+        const body = await readBody(req);
+        const src = String((body && body.src) || '');
+        if (!['sysop'].includes(src) || typeof body.text !== 'string') {
+          sendJson(res, 400, { error: 'bad_prompt', message: 'text (a string) and src (sysop) are required' });
+          return true;
+        }
+        if (!hc.terminals.has(termId)) { sendJson(res, 404, NO_SUCH_TAB); return true; }
+        const recorded = Boolean(hub && hub.recordPrompt && hub.recordPrompt(termId, body.text, src));
+        sendJson(res, 200, { ok: true, recorded });
         return true;
       }
 

@@ -24,6 +24,7 @@ export const UNWORDED = {
   bad_profile: 'Settings > Browser sends only fresh or kept',
   bad_layout: 'the Studio sends only the moves and folds it builds itself (PATCH /api/layout)',
   no_setting: 'Settings > Browser always sends one setting',
+  bad_prompt: 'only the sysop records a prompt it typed (POST /api/tabs/<t>/prompts), from the box, never a page',
 };
 
 export default {

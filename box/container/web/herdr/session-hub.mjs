@@ -134,7 +134,7 @@ export function createSessionHub({ hc, eventClients = new Set(), worktreeHub, pt
     };
   }
 
-  // A prompt the user sent to a tab (`src`: terminal, studio or mobile): kept for an agent tab only, and the newest of each tab goes to
+  // A prompt the user sent to a tab (`src`: terminal, studio, mobile or sysop): kept for an agent tab only, and the newest of each tab goes to
   // every page at once. False when nothing was kept (no such tab, a shell, the same text again).
   function recordPrompt(termId, text, src = 'terminal') {
     if (!promptStore) return false;

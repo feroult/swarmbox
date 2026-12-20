@@ -2,7 +2,8 @@
 //
 // Who records: the page, for what was typed or pasted in a terminal (it sees the keys and the screen: public/app/prompt-capture.js,
 // sent on the PTY socket as {type: 'prompt'}); the server, for what a Studio button types (typePrompt), what POST /api/tabs/<t>/send
-// sends, and what the phone app sends with /m/v1 ... send {mode: input}. Only agent tabs are recorded, never a shell.
+// sends, and what the phone app sends with /m/v1 ... send {mode: input}; the sysop, for the prompt its run types into an agent (it
+// types past the Studio, so it says so with POST /api/tabs/<t>/prompts). Only agent tabs are recorded, never a shell.
 //
 // A tab is its session's pin (the `swarmbox.pin_id` label) when it has one: the same session parked and woken, or brought back after a
 // restart, is a new terminal that goes on with the same conversation, and keeps its prompts. Else it is its address and its created_ms:
@@ -17,7 +18,7 @@ export const MAX_PER_TAB = 20;
 export const MAX_CHARS = 4000;
 export const MAX_TABS = 80;
 const SAVE_DELAY_MS = 400;
-const SOURCES = new Set(['terminal', 'studio', 'mobile']);
+const SOURCES = new Set(['terminal', 'studio', 'mobile', 'sysop']);
 
 export function clipPrompt(text) {
   let s = String(text ?? '').replace(/\r\n?/g, '\n').replace(/[\x00-\x08\x0b-\x1f\x7f]/g, '');

@@ -367,6 +367,34 @@ class Typing(Rig):
         self.assertTrue(t.startswith("sent. screen now:"))
         self.assertIn("$ make test\nok", t)
 
+    def test_a_run_into_an_agent_tells_the_studio_the_prompt_and_a_shell_run_does_not(self):
+        # swarmbox-tabs types past the Studio: the sysop posts the prompt so the last-prompt bar shows it (docs/last-prompt.md)
+        import http.server
+        import threading
+        got = []
+
+        class H(http.server.BaseHTTPRequestHandler):
+            def do_POST(self):
+                got.append((self.path, json.loads(self.rfile.read(int(self.headers["Content-Length"])))))
+                body = b'{"ok": true, "recorded": true}'
+                self.send_response(200)
+                self.send_header("Content-Length", str(len(body)))
+                self.end_headers()
+                self.wfile.write(body)
+
+            def log_message(self, *a):
+                pass
+
+        httpd = http.server.HTTPServer(("127.0.0.1", 0), H)
+        threading.Thread(target=httpd.serve_forever, daemon=True).start()
+        self.addCleanup(httpd.server_close)
+        self.addCleanup(httpd.shutdown)
+        self.srv.policy.autonomy = "full-auto"
+        self.srv.tabs.env[tabsclient.ENV_STUDIO_URL] = "http://127.0.0.1:%d" % httpd.server_port
+        self.ok("run", tab="@2", command="corrige o teste de voz")
+        self.ok("run", tab="@1", command="git status")
+        self.assertEqual(got, [("/api/tabs/%402/prompts", {"text": "corrige o teste de voz", "src": "sysop"})])
+
     def test_cwd_runs_the_command_in_that_folder_as_one_quoted_line(self):
         self.srv.policy.autonomy = "full-auto"
         d = os.path.join(self.e.dir, "my repo's")

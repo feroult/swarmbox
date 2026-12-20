@@ -690,6 +690,11 @@ class Server:
                 self.policy.commit(tab, kind, text, typed=False)
             raise ToolError(self.tabs_text(e))
         self.policy.commit(tab, kind, text)
+        if kind == "run" and policy.kind_of(tab) == "agent":
+            # a prompt to an agent: the Studio's last-prompt bar shows it, as one the user typed there (it sees no key of it)
+            record = getattr(self.tabs, "record_prompt", None)
+            if record:
+                record(tab["tab"], text)
         if isinstance(sent, dict) and sent.get("verified") is False:
             return UNVERIFIED_NOTE + self.settled(tab)
         return self.settled(tab)

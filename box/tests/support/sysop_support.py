@@ -288,7 +288,9 @@ class FakeTabs:
 
     @property
     def cmd_env(self):
-        return {"SWARMBOX_SYSOP_TABS_CMD": "%s --fake-socket %s" % (os.path.join(FAKE_BIN, "swarmbox-tabs"), self.path)}
+        # the Studio a prompt is told to (tabsclient.record_prompt): a closed port, never the box's own Web Studio
+        return {"SWARMBOX_SYSOP_TABS_CMD": "%s --fake-socket %s" % (os.path.join(FAKE_BIN, "swarmbox-tabs"), self.path),
+                "SWARMBOX_SYSOP_STUDIO_URL": "http://127.0.0.1:9"}
 
     def client(self, **kw):
         from swarmbox_sysop import tabsclient

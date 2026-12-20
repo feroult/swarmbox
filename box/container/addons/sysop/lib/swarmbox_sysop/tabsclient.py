@@ -6,6 +6,7 @@
   screen(tab, lines=None)      -> {"tab", "pane", "text", "cursor", "alternate", "in_mode", "mode", "size", "lines"}
   send(tab, run=T | input=T)   -> {"ok": true, "tab", "pane", "submitted"} (+ "verified" for a text submitted to an agent)
   open_tab(...) / focus_tab / rename_tab / close_tab / wake_pin / worktree
+  record_prompt(tab, text)     -> bool: tells the Web Studio a prompt was typed into an agent tab (its last-prompt bar), over loopback HTTP
 
 A failure is TabsError(code, msg), with the command's {"err", "msg"} or tabs_unavailable / tabs_timeout / tabs_protocol.
 """
@@ -16,6 +17,8 @@ import shutil
 import signal
 import subprocess
 import sys
+import urllib.parse
+import urllib.request
 
 READ_TIMEOUT = 20.0        # list, screen, state: hc calls have a timeout of 5 s each inside the command
 SEND_TIMEOUT = 120.0       # send: the lock wait (30 s), the pauses between keys and the check that the text left the input box
@@ -24,6 +27,8 @@ ENV_CMD = "SWARMBOX_SYSOP_TABS_CMD"
 ENV_STATE_CMD = "SWARMBOX_SYSOP_STATE_CMD"
 ENV_WORKTREE_CMD = "SWARMBOX_SYSOP_WORKTREE_CMD"
 ENV_PINS_CMD = "SWARMBOX_SYSOP_PINS_CMD"
+ENV_STUDIO_URL = "SWARMBOX_SYSOP_STUDIO_URL"     # the Web Studio's base URL (tests); else http://127.0.0.1:<SWARMBOX_WEB_PORT or 7681>
+STUDIO_TIMEOUT = 2.0
 
 # swarmbox-state (it runs swarmbox-tabs list itself) reports what failed under its own words; the sysop's tools speak the tabs' words.
 _STATE_ERR = {"unavailable": "tabs_unavailable", "protocol": "tabs_protocol", "timeout": "tabs_timeout"}
@@ -129,6 +134,26 @@ class Tabs:
         text = run if run is not None else input
         args = ["send", tab, "--run" if run is not None else "--input", "-"] + (["--queue"] if run is not None else [])
         return self.call(args, stdin=text + "\n", timeout=self.send_timeout)
+
+    def studio_url(self):
+        base = self.env.get(ENV_STUDIO_URL)
+        if base:
+            return base.rstrip("/")
+        port = self.env.get("SWARMBOX_WEB_PORT") or "7681"
+        return "http://127.0.0.1:%s" % (port if port.isdigit() else "7681")
+
+    def record_prompt(self, tab, text):
+        """Tell the Web Studio that `text` was submitted to the agent of `tab` (POST /api/tabs/<tab>/prompts), so its last-prompt bar
+        shows it: swarmbox-tabs types past the Studio, which sees no key of it. Best effort: False when the Studio does not answer."""
+        url = "%s/api/tabs/%s/prompts" % (self.studio_url(), urllib.parse.quote(str(tab), safe=""))
+        data = json.dumps({"text": text, "src": "sysop"}).encode("utf-8")
+        req = urllib.request.Request(url, data=data, headers={"Content-Type": "application/json"}, method="POST")
+        try:
+            # no proxy: an http_proxy of the environment must not carry a loopback call away
+            with urllib.request.build_opener(urllib.request.ProxyHandler({})).open(req, timeout=STUDIO_TIMEOUT) as resp:
+                return bool(json.loads(resp.read().decode("utf-8", "replace") or "{}").get("recorded"))
+        except (OSError, ValueError):
+            return False
 
     def open_tab(self, name=None, cwd=None, agent=None, worktree=False, title=None, pin_id=None):
         args = ["open"]
