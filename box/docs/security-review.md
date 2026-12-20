@@ -45,6 +45,21 @@ Tests are in `tests/fast/test_security_review.py`, by class.
 
 ## Addons and limits
 
-- `shellcheck -s sh container/host/swarmbox-host container/scripts/swarmbox-install.sh install.sh` found nothing in the earlier script (shellcheck 0.9.0, 2026-11-08); the installers and `setup` were added later and shellcheck is not installed in the development box, so CI is their first run.
+- `shellcheck -s sh container/host/swarmbox-host container/scripts/swarmbox-install.sh install.sh` found nothing in the earlier script (shellcheck 0.9.0, 2026-11-08). The installers and `setup` were added later; shellcheck now runs on them in CI (below).
 - `tests/fast/test_security_review.py` runs the real helper and script against a fake Podman, on `mktemp` folders only.
 - The real registry, image signing and a real Cloudflare account were not used. The review is of the code at this commit; a change to the script needs these tests run again (`sh tests/run.sh` does).
+
+## Since this review
+
+Facts about the code today (2026-12-20), not findings: nothing below was reviewed.
+
+- `container/host/swarmbox-host` changed in 62 commits since 2026-11-08 and is 4,850 lines. The warden (`warden on|off|serve`, its
+  socket and the image laundering: [warden-design.md](warden-design.md)), `power`, `restart`, `update --local` and
+  `update --latest`, `remote setup --mobile` and the newer parts of `setup` are not covered by this review.
+- The script now has 19 `eval` lines (`grep -c 'eval "'`), not 13; SR-09's claim about them is not re-checked.
+- shellcheck runs in CI on the host script, the installers and the dev scripts (`.github/workflows/ci.yml`, "Shellcheck the new
+  shell files").
+- CI has a `macos` job (macOS 15, `/bin/sh` as bash 3.2, a fake Podman) that runs the shell-level tests of
+  `tests/support/macos.list`, among them `test_security_review.py`, `test_host_config.py` and `test_install.py`, so the BSD
+  `stat` and `find` forms of SR-14 run on a real macOS there. A real Podman machine still does not.
+

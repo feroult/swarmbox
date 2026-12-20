@@ -1,4 +1,4 @@
-"""OpenCode's prompt history for the sysop's tab naming (docs/agents-design.md 3.2): the user's last requests in a folder.
+"""OpenCode's prompt history for the sysop's tab naming (docs/addons.md, "Hooks"): the user's last requests in a folder.
 
 OpenCode 2.3 keeps its sessions in the SQLite `~/.local/share/opencode/opencode.db` (XDG_DATA_HOME): `session_v2.directory` is the cwd,
 `session_message` rows with `type = 'user'` carry `{"text": ...}` in `data`. When two sessions were active in the same folder in the last

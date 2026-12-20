@@ -1,7 +1,7 @@
 // The last answer of each quiet agent, from its own transcript (docs/sidebar-order.md): the Studio's agent card shows it in one line
 // when the turn is over, and the whole of it on a press. Read, never written; nothing is asked of the agent.
 //
-// Which agents have one, and where: the registry (agent.conf REPLY, REPLY_DIR, REPLY_DIR_ENV; docs/addons-design.md). A transcript is
+// Which agents have one, and where: the registry (agent.conf REPLY, REPLY_DIR, REPLY_DIR_ENV; docs/addons.md). A transcript is
 // found through the session binding the statusline writes (<SB_RUN_DIR>/tabs/<tab>.session.json), else, for the `codex-rollout`
 // format, as the newest rollout of REPLY_DIR (YYYY/MM/DD) made in the tab's folder since the tab started (left out when two tabs of that
 // agent share the folder: it could be either). Only files inside an agent's REPLY_DIR are read, and only their last MAX_TAIL bytes.

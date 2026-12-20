@@ -296,7 +296,7 @@ export async function handleSystemRoutes(req, res, url, pathname, { hc, hub, mob
     return true;
   }
 
-  // The agent registry for the page (docs/agents-design.md): /agents.js sets window.SWARMBOX_AGENTS before app.js runs, so the first
+  // The agent registry for the page (docs/addons.md): /agents.js sets window.SWARMBOX_AGENTS before app.js runs, so the first
   // render already knows which tabs are agents; /api/agents refreshes it; /agents/<id>/icon.svg is an agent's icon as a file.
   if (pathname === '/agents.js' && req.method === 'GET') {
     const body = `window.SWARMBOX_AGENTS = ${JSON.stringify(browserRegistry()).replace(/</g, '\\u003c')};\n`;

@@ -1,4 +1,4 @@
-"""OpenCode's usage adapter (docs/agents-design.md 3.2, docs/usage.md): one record per assistant message of its sessions, in the SQLite
+"""OpenCode's usage adapter (docs/addons.md, "Hooks", docs/usage.md): one record per assistant message of its sessions, in the SQLite
 ~/.local/share/opencode/opencode.db (XDG_DATA_HOME), the one source.
 
 OpenCode 2.3 keeps each message in `session_message` (`data`, JSON: `tokens` {input, output, reasoning, cache: {read, write}}, `model`

@@ -1,4 +1,4 @@
-"""The sysop's automations (docs/sysop-automations-design.md 2): goals at a time (schedule) and goals when a tab changes (trigger).
+"""The sysop's automations (docs/sysop-design.md, "Automations"): goals at a time (schedule) and goals when a tab changes (trigger).
 
 THE RECORD is <state>/sysop/automations.json, changed under an flock (automations.lock) by the MCP server (the brain creates one), the CLI
 and the Web Studio (pause, resume, cancel) and the service (it fires them). One writer at a time, whole file replaced (ipc.write_json).
@@ -322,7 +322,7 @@ def one_line(text, n=HISTORY_SUMMARY):
     return s if len(s) <= n else s[:n - 1].rstrip() + "…"
 
 
-# the codes of a run that failed for a reason of the host or the brain, not of its own work (docs/sysop-automations-design.md 2.5): such a
+# the codes of a run that failed for a reason of the host or the brain, not of its own work (docs/sysop-design.md, "Automations"): such a
 # run does not count toward max_runs, so "stop after 6 runs" still gives the user 6 (it is run again at the next time)
 HOST_FAILS = ("lost", "lost_run", "service_stopped", "internal", "disk_full", "queue_full", "incomplete")
 
@@ -662,7 +662,7 @@ def spaced(x, nxt, now):
 
 
 def late_reason(x, started, down_from):
-    """Why a schedule runs late (docs/sysop-automations-design.md 2.4): it was due before this start of the sysop. None when it was not.
+    """Why a schedule runs late (docs/sysop-design.md, "Automations"): it was due before this start of the sysop. None when it was not.
     `down_from` is the sysop's last sign of life before the start (service.ALIVE), None when unknown."""
     due_at = x.get("next")
     if not started or not due_at or due_at >= started:

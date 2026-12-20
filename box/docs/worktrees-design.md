@@ -1,6 +1,6 @@
 # Git Worktrees for Multi-Agent Isolation (Design)
 
-Status: **design agreed, implemented alongside [pins-design.md](pins-design.md)**.
+Status: **built**, beside [pins-design.md](pins-design.md).
 
 ## 1. Purpose & Philosophy
 
@@ -22,7 +22,7 @@ Key principles:
 
 ---
 
-## 3. Collision Detection & Interaction (Option 1 — `Ask` / `Auto` / `Off`)
+## 3. Collision Detection & Interaction (`Ask` / `Auto` / `Off`)
 
 Settings persisted in `$SB_CONFIG_DIR/worktree-prefs.json` (live-editable in Web Studio Settings, no host reset required):
 - `mode`: `"ask"` (default) | `"auto"` | `"off"`
@@ -54,7 +54,7 @@ Tabs running inside a worktree show a branch badge (`⎇ <branch> → <base>`) i
 
 "Dirty" for the main checkout means a change Git tracks (staged, modified, deleted, unmerged): only that blocks a merge, pull, push or undo there. Untracked files stay where they are through all four; one at a path the operation would write is named and refused (`untracked_in_the_way`). Folders holding only worktrees registered in the repository (an agent's own, such as Claude Code's `.claude/worktrees/agent-*`) are not counted at all, in main or in a worktree. `repo-status` reports untracked files apart (`untracked_count`). While a git popover is open, the server fetches the repository's remote in the background at most once a minute (`swarmbox-worktree fetch`: no prompt, no tty, no auto-maintenance), so "behind origin" and "already in origin" are true; whenever main is behind its upstream and can fast-forward, the popovers offer the same pull.
 
-The prompts these buttons type (commit, resolve, the verify hand-off) are in the box's **language for agents** (Settings → Box → Language → Language with Agents: `Same as interface`, `English` or `Português (Brasil)`), kept in `$SB_CONFIG_DIR/language.json` as `{"ui": ..., "agent": "auto" | "en-US" | "pt-BR", "detected": ...}`. `Same as interface` (`auto`) is the interface's choice (`ui`, [web-terminal.md](web-terminal.md)); when that is `Auto` too, it follows `detected`, the first supported language of the browser that opened the Studio last (the page reports `navigator.languages` with `PATCH /api/language` when it loads); with none, the prompts are in English and ask the agent to keep the conversation's language. Every prompt opens with `[UI action]`, so the agent knows a Web Studio button typed it, not the user, and ends by asking the agent to keep the language the user already writes in that session, using the box's language only when the user has not written yet: a session the user leads in English stays in English even when the box's language is Portuguese, the rule the sysop follows for a `[ui-action]`. The sysop reads the same file at each goal (`swarmbox_sysop/language.py`), so it narrates, asks, and writes to agents in that language too, also for a schedule that runs with no browser open. Only the words for people are translated; the prompts say nothing about the language of commits, code, and docs, which belongs to the project and the agent already takes from it. The catalog is in `agent-language.mjs`; a new language adds a table with every key and the same `{placeholders}` (the tests check the parity) and its code in `AGENT_LOCALES`, `UI_LOCALES` and `LANGUAGE_NAMES` (`public/app/i18n.js`), and `language.py`.
+The prompts these buttons type are in the box's language for agents: [web-terminal.md](web-terminal.md#language).
 
 ---
 
@@ -74,10 +74,11 @@ Every agent tab has an automatic pin while it is open (see [pins-design.md](pins
 
 ## 6. Minimal Sysop Integration
 
-Keeping Sysop prompts lean and compliant with [addons-design.md](addons-design.md):
-- **`list_tabs`** adds `"worktree": {"branch", "base", "repo", "path"}` only for tabs inside a worktree.
-- **`open_tab`** gains one optional boolean parameter `worktree`.
-- **One host capability (`swarmbox-worktree`)** exposed via one compact MCP action `worktree(tab, action, clean?)` (`action`: `status` | `merge` | `remove`): `status` is read-only; `merge` and `remove` pass through the Sysop risk policy.
+The sysop's MCP server ([sysop.md](sysop.md)) adds little:
+- **`box_state`** lists each folder with its agents and its `pending_worktrees`.
+- **`tab`** with `action: open` takes an optional boolean `worktree: true`, which opens the agent in a new worktree.
+- **`worktree`** (`action`: `status` | `merge` | `remove`, `target`: a live tab or a pending worktree, `clean` for merge) calls
+  `swarmbox-worktree`: `status` is read-only; `merge` and `remove` pass through the sysop's risk policy.
 
 ---
 
@@ -93,3 +94,22 @@ share one line in `--text`.
 - **Test status** is the last `swarmbox-worktree verify` run in that worktree, kept as `last_verify` (`ok`, `exit_code`, `cmd`, `at`,
   `head`) in its record under `.meta/`; it is flagged `stale` once HEAD moves past the commit it ran on. Tests an agent runs by hand
   are not seen.
+
+---
+
+## 8. The command
+
+`swarmbox-worktree` (JSON on stdout; exit 1 on a failure, 2 on a usage error) is what the Web Studio, the shell guard and the sysop call.
+Besides `create`, `status`, `merge`, `remove`, `cleanup`, `repo-status`, `fetch`, `pull`, `verify`, `recap`, `prefs` and `guard` above:
+
+| Subcommand | What it does |
+| :--- | :--- |
+| `inspect DIR` | whether a folder is in a Git repository and in a worktree, with its paths and `HEAD` |
+| `list [REPO_DIR]` | the managed worktrees |
+| `diff PATH [--base REF] [--file FILE]` | the unified diff of a worktree's branch against its base |
+| `sync PATH [--base REF] [--rebase]` | brings a clean worktree up to its base by merge or rebase; aborts cleanly on a conflict, and refuses while another Git operation is in progress there |
+| `push DIR [--stream]` | pushes the current branch to its upstream (or `origin`); `--stream` passes Git's progress and the pre-push hook's output as they come |
+| `undo-merge DIR` | undoes the last merge SwarmBox made in that repository, only while `HEAD` has not moved and the tree is clean |
+| `scan` | every folder under the worktree root: the worktrees Git knows (one without a record gets one back) and the orphans it does not |
+| `remove-orphan PATH` | deletes one orphan folder found by `scan`, and the pins on it |
+

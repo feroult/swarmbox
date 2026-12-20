@@ -1,11 +1,11 @@
-"""The screen adapter of Claude Code (docs/agents-design.md 3.2): what its screen says when the state it reports (OSC 7501) is not there.
+"""The screen adapter of Claude Code (docs/addons.md, "Hooks"): what its screen says when the state it reports (OSC 7501) is not there.
 
 Loaded by the agent registry (swarmbox_agents.hook) for `swarmbox-tabs` and the sysop. The interface, every function optional but state:
   state(rows)              -> "dialog" | "busy" | "idle" | "unknown"
   detect(rows)             -> True when these rows are this agent's screen (an agent started under another process name)
   input_box(rows, lenient) -> the text in the agent's input box, or None when there is no box on the screen
   submitted(rows, tail)    -> after an Enter: True (the text left the box), False (it is still there), None (cannot tell)
-`rows` are the plain lines of the screen, top to bottom. The rules below were measured on Claude Code 2.1 (tests/support/fixtures/claude-screens, docs/spikes/enter.md).
+`rows` are the plain lines of the screen, top to bottom. The rules below were measured on Claude Code 2.1 (tests/support/fixtures/claude-screens).
 Standard library only.
 """
 import re

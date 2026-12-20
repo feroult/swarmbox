@@ -1,4 +1,4 @@
-"""Codex's usage adapter (docs/agents-design.md 3.2, docs/usage.md): the rollouts of its sessions,
+"""Codex's usage adapter (docs/addons.md, "Hooks", docs/usage.md): the rollouts of its sessions,
 $CODEX_HOME/sessions/**/rollout-*.jsonl (default ~/.codex/sessions). Each rollout is a source.
 
 A rollout carries the session's running total (`token_count` events, `info.total_token_usage`): a record is its growth since the event

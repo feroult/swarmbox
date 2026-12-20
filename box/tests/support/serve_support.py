@@ -2,8 +2,8 @@
 
 Nothing here touches the live box: hc (herdr-core), swarmbox-web, podman, swarmbox-pubkey and swarmbox-addon are fakes in a scratch folder that
 comes first on PATH (the test refuses to run when hc or podman would resolve elsewhere); HOME, the run folder and every XDG folder are mktemp directories;
-`serve` is started by the test and only that PID is ever signalled. The test-only variables SWARMBOX_TEST_* are the ones decided in
-docs/history/decision-log.md ([2.2] test-only switches).
+`serve` is started by the test and only that PID is ever signalled. The test-only variables SWARMBOX_TEST_* are listed in the header
+comment of container/entrypoint.sh; they are never settings.
 """
 import os
 import shutil

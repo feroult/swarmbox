@@ -442,7 +442,7 @@ export function dismissBoot() {
   if (typeof actions.maybeStartTour === 'function') actions.maybeStartTour();
 }
 
-// The agents of the box (the registry, docs/agents-design.md): window.SWARMBOX_AGENTS, set by /agents.js before this script, and
+// The agents of the box (the registry, docs/addons.md): window.SWARMBOX_AGENTS, set by /agents.js before this script, and
 // refreshed from /api/agents. Ids, names, labels, colours and icons come from each agent's addon: nothing in this page names an agent.
 export function setAgentRegistry(data) {
   const list = data && Array.isArray(data.agents) ? data.agents.filter((a) => a && typeof a.id === 'string' && a.id) : [];

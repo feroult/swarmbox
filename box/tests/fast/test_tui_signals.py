@@ -1,5 +1,5 @@
 """Fast tests of how the Web Studio gateway tells a full-screen program (a TUI) from a plain terminal: by the terminal's own signals,
-never by a name (docs/agents-design.md, step 4). createTermModeTracker reads the modes a program sets in its PTY stream, isTuiTerminal
+never by a name (docs/addons.md, "Agent addons"). createTermModeTracker reads the modes a program sets in its PTY stream, isTuiTerminal
 adds the OSC 7501 status an agent reports, and tuiTimings takes the agent's TERM_* keys over the core's TUI profile.
 Run with: python3 -W error tests/fast/test_tui_signals.py
 """

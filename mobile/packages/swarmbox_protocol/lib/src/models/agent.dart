@@ -53,7 +53,7 @@ abstract class Agent with _$Agent {
   factory Agent.fromJson(Map<String, Object?> json) => _$AgentFromJson(json);
 }
 
-/// The sysop's summary of a tab (summary.schema.json, box/docs/sysop-first-design.md): plain text, never instructions.
+/// The sysop's summary of a tab (summary.schema.json, box/docs/sysop-design.md, Tab summaries): plain text, never instructions.
 @freezed
 abstract class AgentSummary with _$AgentSummary {
   const factory AgentSummary({

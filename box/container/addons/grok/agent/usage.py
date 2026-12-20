@@ -1,4 +1,4 @@
-"""Grok's usage adapter (docs/agents-design.md 3.2, docs/usage.md): the usage file of each session,
+"""Grok's usage adapter (docs/addons.md, "Hooks", docs/usage.md): the usage file of each session,
 $GROK_HOME/sessions/<folder>/<session>/usage.json (default ~/.grok/sessions). Each usage file is a source.
 
 grok writes no record per model request to disk: usage.json keeps the session's totals and one row per turn (`turns`), each that turn's

@@ -807,7 +807,7 @@ class Base(unittest.TestCase):
 
 
 class Automations(Base):
-    """docs/sysop-automations-design.md: schedules and triggers become goals of the queue, one goal of an automation at a time; a message
+    """docs/sysop-design.md, "Automations": schedules and triggers become goals of the queue, one goal of an automation at a time; a message
     typed while a goal runs reaches that goal; the notes and the automations come with each goal."""
 
     def setUp(self):
@@ -1937,7 +1937,7 @@ class Stopping(Base):
         self.assertTrue(self.svc.runtime.alive(), "a TTL of 0 keeps the brain")
 
     def test_after_a_stop_the_resumed_session_hears_from_the_host_what_ran(self):
-        """docs/sysop-brain-design.md 7: a stopped CLI can record a call that ran as refused; the next goal of the session starts with the
+        """docs/sysop-design.md, "Streaming": a stopped CLI can record a call that ran as refused; the next goal of the session starts with the
         host's list of the calls that did run, once"""
         os.environ["SWARMBOX_TEST_FAKE_CLAUDE_SESSION"] = "sess-1"
         step, _release = self.gate()

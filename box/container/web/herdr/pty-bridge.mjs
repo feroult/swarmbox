@@ -125,7 +125,7 @@ export function createSyncOutputCoalescer(onEmit, opts = {}) {
   };
 }
 
-// The modes a program set in its PTY stream, which say it is a full-screen TUI (docs/agents-design.md 3.4): the alternate screen
+// The modes a program set in its PTY stream, which say it is a full-screen TUI (docs/addons.md, "Agent addons"): the alternate screen
 // (DECSET 47, 1047, 1049) and mouse reporting (9, 1000, 1001, 1002, 1003; 1005/1006/1015 only pick an encoding). A full reset (ESC c)
 // clears both. A sequence split across two chunks is completed with the next one. The gateway feeds every chunk of a terminal to
 // its tracker, the hydration replay included.
@@ -428,7 +428,7 @@ export function createPtyBridge({ hc, eventClients, writeActiveTab, sizeLog = ()
   // active in the terminal (about 3 s after a mouse report, which xterm emits as the pointer crosses the terminal on its
   // way to the button, and up to `draft_wait`, 60 s, with text in the input box). The click is the person, so it must
   // not wait. The text goes first and the Enter as its own write after a pause: text and Enter in one burst reach a TUI
-  // as a paste and the Enter becomes a line break (docs/spikes/enter.md: 50 ms was the smallest passing pause, 150 ms chosen).
+  // as a paste and the Enter becomes a line break (docs/addons.md, "Typing into a tab": 50 ms was the smallest passing pause, 150 ms chosen).
   async function typePrompt(termId, text) {
     recordPrompt(termId, text, 'studio');
     const room = ptyRooms.get(termId);

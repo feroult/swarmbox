@@ -23,7 +23,7 @@ for _d in (os.path.dirname(os.path.realpath(__file__)), "/usr/local/lib/swarmbox
     if os.path.isfile(os.path.join(_d, "swarmbox_agents.py")):
         sys.path.insert(0, _d)
         break
-import swarmbox_agents  # noqa: E402  - the agent registry: which programs are agents (docs/agents-design.md)
+import swarmbox_agents  # noqa: E402  - the agent registry: which programs are agents (docs/addons.md)
 
 SCHEMA = 2
 SHELL_COMMANDS = ("bash", "sh", "zsh", "dash", "fish", "ksh", "ash", "-bash", "-sh", "-zsh")

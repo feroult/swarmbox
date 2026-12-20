@@ -1,4 +1,4 @@
-"""The sysop's summary of each tab (docs/sysop-first-design.md): two or three plain sentences on what a tab did, where it is and whether
+"""The sysop's summary of each tab (docs/sysop-design.md, "Tab summaries"): two or three plain sentences on what a tab did, where it is and whether
 it needs the person, for the app.
 
 Subscribes to `tab.events` on `swarmbox-bus` (as autoname does, with its own group, so both get every event) and to ASK_TOPIC, where

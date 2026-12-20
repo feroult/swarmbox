@@ -34,6 +34,7 @@ swarmbox-usage --json --timeline     # with each hour's tokens and cost per grou
 swarmbox-usage --since 2026-11-28T00:00:00-03:00 --compare-days 7   # from a moment, against the same days of the week before
 swarmbox-usage --by session --worktree ~/swarmbox                   # the sessions of one folder (as the report names it)
 swarmbox-usage --ingest              # only copy what is new into the ledger
+swarmbox-usage --no-ingest           # report from the ledger as it is, without reading the transcripts (faster)
 swarmbox-usage --check               # whether each agent's adapter still reads its transcripts
 swarmbox-usage --prices prices.json  # more prices, or other ones (also $SWARMBOX_USAGE_PRICES)
 ```
@@ -60,7 +61,7 @@ branch takes the one checked out in its folder, which is gone after). A transcri
 read again. A ledger that cannot be written (a read-only disk) is kept in memory for that run, with a word on stderr.
 
 How to read an agent's transcripts is that agent's own knowledge: the **usage adapter** `usage.py` of its addon, whose contract is
-part of what an agent is ([agents-design.md](agents-design.md), 3.2.1). Every agent addon ships one:
+part of what an agent is ([addons.md](addons.md)). Every agent addon ships one:
 
 | Agent | Transcripts | Counted |
 |-------|-------------|---------|
@@ -77,11 +78,11 @@ and `swarmbox-doctor` (check `usage`) flag an agent whose transcripts changed th
 
 ## The cost is an estimate
 
-The cost uses each vendor's list prices, as of the date in `PRICES_AS_OF` (the report's `prices_as_of`, shown under the Usage panel):
+The cost uses each vendor's list prices on the date in `PRICES_AS_OF` of `container/scripts/swarmbox-usage.py` (the report's
+`prices_as_of`, shown under the Usage panel):
 Claude's [pricing page](https://platform.claude.com/docs/en/about-claude/pricing), OpenAI's
 ([Standard tier](https://developers.openai.com/api/docs/pricing), short context) and Google's
-([Standard paid tier](https://aistudio.google.com/docs/pricing)) and xAI's ([API pricing](https://docs.grok.com/developers/pricing), checked
-2026-12-10). Each request is priced on its own, per kind of token:
+([Standard paid tier](https://aistudio.google.com/docs/pricing)) and xAI's ([API pricing](https://docs.grok.com/developers/pricing)). Each request is priced on its own, per kind of token:
 
 | Kind | Price |
 |------|-------|

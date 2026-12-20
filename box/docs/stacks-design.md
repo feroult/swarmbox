@@ -1,14 +1,15 @@
 # Stacks: a reproducible environment per project (design)
 
-Status: **design, with phase 1 implemented** (2026-11-30). It replaces the idea of one addon per language toolchain with
-one mechanism that any project uses to declare what it needs. The spike that decided it is in section 14.
+Status: built. The `/nix` volume, pinned Nix, `swarmbox-stack`, the hooks, the recipes, packages of the whole box, Settings ›
+Stacks, the parts of a repository in New agent, `swarmbox-worktree scan` with orphans, and `/dev/kvm` ([kvm.md](kvm.md)). One
+mechanism replaces one addon per language toolchain: a project declares what it needs. The user guide is [stacks.md](stacks.md).
 
 ## 1. The problem
 
 The box runs agents in auto-approve mode inside one persistent container. They can install anything with `sudo`, but
 what they install that way is lost at the next `reset`, is the same version for every project, and differs from CI.
 
-The addon model ([addons-design.md](addons-design.md)) works well for what only SwarmBox can do: agents, the sysop, voice.
+The addon model ([addons.md](addons.md)) works well for what only SwarmBox can do: agents, the sysop, voice.
 For language toolchains it does not scale:
 
 - every stack becomes SwarmBox's work (checksums, version bumps, an `install.sh` each);
@@ -53,7 +54,7 @@ Nix (single user)             /nix on the volume <box>-nix, binary cache cache.n
 
 ## 4. Why Nix and devenv, not mise
 
-Both were tried in the box (section 14).
+Both were tried in the box, in nested containers, on a Flutter and Android project.
 
 | | mise | Nix + devenv |
 |---|---|---|
@@ -150,8 +151,8 @@ Agents run their tool calls as `bash -c ...` (non-interactive), where no prompt 
 `BASH_ENV=/usr/local/lib/swarmbox/stack-env.sh` once the stack programs exist, so every such bash loads the environment of
 the folder it starts in. The hook (`container/config/stack-env.sh`) follows these rules, each with a test:
 
-1. **No re-entry.** direnv evaluates `.envrc` with bash, which reads `BASH_ENV`, which would run direnv again. In the
-   spike this recursion became a fork bomb that froze the whole WSL2 VM. A guard variable stops it, and direnv itself
+1. **No re-entry.** direnv evaluates `.envrc` with bash, which reads `BASH_ENV`, which would run direnv again. Unguarded,
+   this recursion is a fork bomb (it froze a whole WSL2 VM once). A guard variable stops it, and direnv itself
    is run with `BASH_ENV` empty.
 2. Interactive shells are left to the prompt hook.
 3. **No `.envrc` up the tree: no process at all**, only shell tests. An environment inherited from a project is
@@ -177,7 +178,7 @@ bash. Agents start a bash per tool call, so this is the rare case; `direnv exec 
 
 An agent started in a folder (Studio tab, cockpit, `yolo`, the sysop) inherits `BASH_ENV` from the shell that starts it
 and finds its programs on the first command. A first activation of a never-built environment can take minutes (downloads);
-section 9 removes that wait from the agent's path.
+section 9 keeps that wait off the agent's path.
 
 ## 8. Trust
 
@@ -200,18 +201,18 @@ section 9 removes that wait from the agent's path.
   and remove), and a folder git does not know as a worktree is an *orphan* (what a removal left). A project in an orphan is
   marked `orphan` and cannot be trusted; *Remove folder* (`POST /api/stacks/orphan`, `swarmbox-worktree remove-orphan`)
   deletes that folder, an orphan one only, and its pins.
-- Phase 2: the sysop rates `swarmbox-stack trust` and `direnv allow` as a risky action (it already rates `BASH_ENV` as
-  a hook variable).
+- The sysop does not rate `swarmbox-stack trust` or `direnv allow` as risky actions; it rates setting `BASH_ENV` (a hook
+  variable).
 
 ## 9. Ready before the agent needs it
 
-`swarmbox-stack build [dir]` realises the environment and prints progress. `init` and `trust` run it. Phase 2 adds:
-publishing `stack.*` events on the bus (`stack.building`, `stack.ready`, `stack.failed`, with the project and the
-progress), a background build when `devenv.lock` changes, and the Studio showing the state on the project.
+`swarmbox-stack build [dir]` realises the environment and prints progress. `init` (unless `--no-build`) and `trust` run it,
+so a project made or allowed by a person is built before an agent enters it. Settings › Stacks has a **Build** button. Nothing
+builds in the background: a `devenv.lock` changed by a pull is rebuilt by the first load in that folder.
 
 ## 10. Disk
 
-The Flutter + Android environment of the spike took 23 GB of store (4.3 GB system image, 0.9 GB emulator, two SDK
+A Flutter + Android environment with the emulator took 23 GB of store (4.3 GB system image, 0.9 GB emulator, two SDK
 compositions), plus 3.4 GB of Gradle cache in the workspace. So:
 
 - the Flutter recipe leaves the emulator and its system image off (`android.emulator.enable` and
@@ -222,8 +223,8 @@ compositions), plus 3.4 GB of Gradle cache in the workspace. So:
 
 ## 11. The Flutter recipe
 
-Spike result (devenv Android module, nested container): `flutter create`, `flutter test` and `flutter build apk --debug`
-(114 s) work with an SDK that is read-only in the store; the Linux desktop toolchain is complete. The recipe:
+`flutter create`, `flutter test`, `flutter build apk --debug`, `build web` and `build linux` work with an SDK that is
+read-only in the store. The recipe (`container/stack/recipes/flutter`):
 
 - Flutter from `flutterPackages.v3_50` of a nixpkgs-unstable input (the default devenv nixpkgs had 3.47), pinned by the lock;
 - Android: platform 36, build-tools 36.0.0, NDK 28.2.13676358, CMake 3.22.1 (what Flutter 3.50's Gradle build asks
@@ -235,24 +236,16 @@ Spike result (devenv Android module, nested container): `flutter create`, `flutt
 - the emulator and a system image only when `android.emulator.enable` and `android.systemImages.enable` are set, and
   useful only when the box has `/dev/kvm` ([kvm.md](kvm.md)).
 
-iOS stays outside the box: a macOS CI job with the same `devenv.lock`, then a remote Mac (phase 4).
+iOS builds stay outside the box, on a Mac.
 
 ## 12. `swarmbox-stack`
 
 A stdlib Python script, like the other `swarmbox-*`. Every subcommand works on the current folder unless given one.
 
-| Command | Does |
-|---|---|
-| `setup` | install Nix (pinned, checked) and the stack programs; idempotent; run by the others when needed |
-| `init [RECIPE] [DIR]` | write the files of section 6, trust, build; refuses to overwrite an existing `devenv.nix` |
-| `recipes` | list the recipes |
-| `add PKG...` / `remove PKG...` | edit the managed block; checks each name exists in nixpkgs before writing |
-| `trust` / `untrust` | allow or deny the project for direnv; `untrust` clears the hook cache |
-| `build [DIR]` | realise the environment, with progress |
-| `info [DIR]` | trusted or not, the declared packages and languages, and whether it is built |
-| `doctor` | Nix, volume, programs, hook, cache, disk, KVM, with one fix per problem; `--json` for agents |
-| `gc` | collect and deduplicate the store |
-| `global search\|list\|add\|remove\|update\|refresh` | the packages of the whole box (below) |
+The subcommands: `setup` (install Nix and the stack programs, pinned and checked; run by the others when needed), `init`,
+`recipes`, `add`/`remove` (edit the managed block; each name is checked in nixpkgs first), `trust`/`untrust`, `adopt` (section 8),
+`build`, `info`, `status` (one JSON for Settings › Stacks), `doctor` (`--json` for agents), `upgrade`, `gc` and `global`. How to
+use them: [stacks.md](stacks.md).
 
 Exit codes: 0 done, 1 failed, 2 usage, 3 not available here (no `/nix` volume, unsupported architecture).
 
@@ -292,59 +285,5 @@ recorded by hand and a version that fell behind. It is now a nixpkgs package of 
   (`google-cloud-sdk.components.gke-gcloud-auth-plugin`): the profile element becomes an expression with `withExtraComponents`,
   built at the revision the gcloud already has, and `global-extras.json` beside the profile keeps its revision and components
   (an expression has no attribute path in the profile). `update` and `remove` keep them.
-
-## 13. Changes, by part
-
-| Part | Change |
-|---|---|
-| Host (`swarmbox-host`) | `-v <name>-nix:/nix` at creation, beside `<name>-containers`; `uninstall.md` names the volume |
-| Image (`Dockerfile`) | `/nix` owned by `agent`; `/etc/nix/nix.conf`; `swarmbox-stack`, `stack-env.sh`, pins and recipes copied |
-| Entrypoint | repair the owner of `/nix` when it is not writable (the same rule as the run folder) |
-| `bashrc.sh` | the profile's `bin` on `PATH`; `direnv hook bash` in interactive shells; `BASH_ENV` exported for the others |
-| Tests | fast: the CLI with fake `nix`, `devenv` and `direnv`; the hook's rules; the host flag. Slow: real Nix in a nested container |
-| Docs | this design; [stacks.md](stacks.md), the user guide; `design.md` volumes |
-
-## 14. The spike (2026-11-29/30)
-
-All in nested Podman containers (`swarmbox-test-nix-*`) on a `swarmbox-test-slow` image (Debian trixie), WSL2 host,
-32 cores. Nix 2.35.6, devenv 2.4.0, direnv 2.38.2, nix-direnv 3.2.0.
-
-| # | Question | Result |
-|---|---|---|
-| S1 | Nix single-user in rootless nested Podman | installs in 3 s; **sandbox impossible** (seccomp, see 5); `sandbox = false` builds and substitutes fine |
-| S2 | `/nix` on a volume survives a new container | yes, no reinstall; devenv + direnv into a profile in 5 s from the cache |
-| S3 | per-folder activation for agents | works; untrusted `.envrc` refused; GC keeps project roots; **recursion trap found** (section 7.2); 130 ms per command uncached → 3.1 ms cached |
-| S4 | devenv + Flutter + Android | SDK 36 + NDK + CMake + emulator + system image in 224 s; `flutter test` ✓; `flutter build apk --debug` ✓ in 114 s; Linux toolchain ✓; 23 GB store |
-| S5 | Flutter version | nixpkgs-unstable has 3.50.1 (`flutterPackages.v3_50`) |
-| E2E | the implemented code, real Nix, nested container | `setup` 16 s; `init flutter` 151 s (Flutter **3.50.1**, the SDK read-only in the store, Chromium set); agent commands: 3 ms each in the project, nothing outside it; `flutter test`, `build web` (25 s), `build apk --debug` (117 s), `build linux` (13 s) ✓; `add jq` ✓; an untrusted clone loads nothing, `trust` loads it, `untrust` stops it; one-line recipes for `node`, `python` (with uv), `go`, `java` (Gradle, Maven), `rust` ✓ (then dropped: section 6) |
-| Slow test | `tests/slow/test_stack_real.py` on a box from the built image | setup, init, `add hello`, an agent's command finds `hello` only inside the project; `gc` after a `remove` deletes the package no project uses and keeps both projects working; doctor passes (69 s) |
-| mise (earlier) | the alternative | Flutter 3.50.0 + Java + cmdline-tools by checksum; APK in 182 s with Gradle fetching the SDK; no system libraries |
-
-The WSL2 VM froze twice during this work. The first time was the hook's recursion (section 7.2). The second came while
-the E2E run collected garbage (`nix store gc`) at the same moment as an image build and a slow test, after about 60 GB written
-in a few hours; the store volume and the box were intact afterwards. The likely cause is WSL2 itself: its VM may take up to
-56 GB here, and page cache and disk growth under heavy I/O starve the Windows host. So heavy stack work (first builds,
-`gc`) runs one at a time, and `docs/stacks.md` tells WSL2 users to cap the VM's memory.
-
-Lesson for every nested test: `--pids-limit` and `--memory` are **ignored** in the nested Podman (no delegated cgroup
-controllers), so a runaway reaches the host. Spike and slow-test containers run with `--ulimit nproc=...`, which holds
-without cgroups, and under `timeout`.
-
-## 15. Roadmap to the gold standard
-
-| Phase | Content | State |
-|---|---|---|
-| 1 · Substrate | volume, Nix pinned and checked, programs profile, `swarmbox-stack` (setup, init, recipes, add, remove, trust, untrust, build, info, doctor, gc), the hooks, recipes, tests, docs | **implemented** |
-| 2 · Visible | **done:** Settings › Stacks (state, store, projects with Review & trust, Build, Upgrade and Untrust; Set up and Free space) and the parts of a repository in New agent. **Next:** `stack.*` bus events; background build on lock change; Studio: environment state on the project, "New project" with a free-text "what will you build?" handed to an agent; sysop: trust as a rated action, "run it and show me" | next |
-| 3 · Platform primitives | **done:** `/dev/kvm` from the host when you can open it ([kvm.md](kvm.md)). **Next:** `DEVICES=` on the host for other devices; `swarmbox-expose` + gateway routing of `<service>.<session>.localhost` (host browser and phone through `remote`); `swarmbox-lease` for scarce resources (emulator slots, a phone over adb Wi-Fi, host browser contexts); sessions = worktree + environment + ports + leases + artifacts | design |
-| 4 · Parity and reach | test images from the same declaration (devenv containers / nix2container) run with nested Podman; CI templates (Linux and macOS) on the same lock; a remote Mac registered as a device host for iOS (`xcodebuild`, simulator); an optional binary cache (attic) on the host shared with CI | design |
-
-## 16. Open questions
-
-1. zsh: the box's default shell is bash; a zsh user needs `direnv hook zsh` (phase 2, with the zsh fragment).
-2. Garbage collection on a schedule (a `prepare` step) or only on demand?
-3. arm64 boxes: Nix and the stack programs are pinned for `aarch64-linux`; the Android emulator is x86_64-only in nixpkgs.
-4. ~~Retire the `go` and `poetry` addons?~~ Done (2026-11-30): one line of `devenv.nix` gives a project its own Go or
-   Python, pinned by its lock.
 
 [Back to the README](../../README.md)

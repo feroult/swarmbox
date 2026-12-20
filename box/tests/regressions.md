@@ -1,16 +1,13 @@
-# Regression ledger: every real bug of version 1 and the test that guards it
+# Regression ledger: every real bug and the test that guards it
 
-A regression is a bug that the old suite would have caught. This table is the audit of the Integrate step: for each fix of version 1
-(`git log --grep fix`, `CHANGELOG.md`, `docs/spikes/`, the findings of the e2e and soak runs, the security review and the notes of the
-three areas of this review) the test that fails when the bug comes back, and its layer. An id is `layer/test_file.py::Class` (every test
-of the class) or `layer/test_file.py::Class::test_name`. `tests/fast/test_layout.py` resolves every id of this file, so a rename or a
-deletion of a guard has to be a decision made here too. Layer `fast` runs in `sh tests/run.sh`; `slow` runs in Podman (`sh dev/test-slow.sh`)
-because it needs a real tmux, a pty, ttyd or Chromium.
+Every real bug that was fixed, and the test that fails when it comes back. An id is `layer/test_file.py::Class` (every test of the
+class) or `layer/test_file.py::Class::test_name`. `fast/test_layout.py` resolves every id of this file, so renaming or deleting a guard
+is a decision made here too. Layer `fast` runs in `sh tests/run.sh`; `slow` runs in Podman (`sh dev/test-slow.sh`) because it needs a pty
+or Chromium. When you fix a bug, add its test and one row.
 
-Since the tmux removal (herdr is the only multiplexer) the rows whose bug lived only in tmux, ttyd, the tmux panel of the sysop or
-the ttyd page are gone, and so are the guards of those rows that tested only that code. The real-stop row of the sysop has no guard now: its only test drove a real tmux.
-
-The three area ledgers in this folder say where each old test went; this file says what each bug is guarded by now.
+The first rows come from the test-suite review of version 1 (its records are in the git history:
+`git show 0a276369:box/docs/history/test-suite-review/summary.md`). Rows whose bug lived only in tmux or ttyd went with them; the
+real-stop row of the sysop has no guard since its only test drove a real tmux.
 
 ## Named in the brief of the review
 

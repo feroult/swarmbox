@@ -8,11 +8,11 @@ browser ── https://swarmbox.example.com ──> Cloudflare Access (email cod
 
 `cloudflared` runs **on the host, not in the box**, so the tunnel credentials never reach the agent.
 It only makes outbound connections: no router port, no public IP. Free plan (Zero Trust, up to 50 users); a card may
-be requested to activate it. Design: section 7 of [design.md](design.md).
+be requested to activate it. Design: [design.md](design.md), "Web terminal and remote access".
 
-`swarmbox remote` is a thin wrapper over `cloudflare-setup.py`, which sits in the support folder of the script (`~/.local/share/swarmbox/host`, under `XDG_DATA_HOME` when set). It is the only part
-of the host side that needs `python3` (3.8+, no other dependency; the helper itself is POSIX `sh`). If `python3` or
-the script is missing, the command exits with status 3 and says so.
+`swarmbox remote` is a thin wrapper over `cloudflare-setup.py`, which sits in the support folder of the script
+(`~/.local/share/swarmbox/host`, under `XDG_DATA_HOME` when set). It is the only part of the host side that needs `python3` (3.8+,
+no other dependency; the helper itself is POSIX `sh`). If `python3` or the script is missing, the command exits with status 3 and says so.
 
 | Command | Runs the script's | What it does |
 |---|---|---|
@@ -179,32 +179,14 @@ options, for a host where the helper is not installed. To run `cloudflared` your
 (for example as a systemd service) use `--no-connector` with `swarmbox remote token`.
 
 Rootless Podman does not restart a `--restart=always` container after a reboot unless `podman-restart.service` is
-enabled for your user (and, on systemd, lingering lets it start without a login). `swarmbox up` brings the connector
-back on the next entry in any case. The reboot behavior was not tried (no systemd in the build sandbox) and is
-`[unverified]`; the checklist below covers it.
+enabled for your user (`systemctl --user enable --now podman-restart.service`; on systemd, lingering lets it start without a
+login). `swarmbox up` brings the connector back on the next entry in any case. Whether it comes back by itself after a reboot is
+not verified yet.
 
-## Owner checklist: the one end-to-end run no fake can replace
+## Checks
 
-No real Cloudflare account was available while this was built. The commands were tested against a fake Cloudflare API
-and a fake `podman` only. Run this once, on a real host with a real domain, and note anything that differs.
-
-1. `swarmbox remote setup --dry-run --domain example.com --email you@example.com`: reads only; it lists what it
-   would create and confirms that the API token has the right scopes. Nothing changes in Cloudflare.
-2. `swarmbox remote setup`: creates the policy, application, tunnel route, DNS record and the connector. Answer the
-   token offer (y to keep the tunnel token at mode 600 in the host config, or n and export it).
-3. `swarmbox remote status`: the report says the login check passes; host lines show the public address, the
-   connector running and the login session. `swarmbox url` prints the same name.
-4. Open the URL from outside your network (a phone on mobile data): Cloudflare asks for your e-mail, mails a
-   one-time code, and the terminal opens after you enter it. A different e-mail must be refused.
-5. Run `swarmbox remote setup` again without `--session`: the session length stays as it was.
-6. Reboot behavior of the connector: reboot the host, do not run `swarmbox`, wait a minute, run
-   `podman ps --filter name=swarmbox-cloudflared` and `swarmbox remote status`. Note whether it came back by itself
-   (needs `podman-restart.service` enabled for your user; `systemctl --user enable --now podman-restart.service`) or
-   only after `swarmbox up`.
-7. `swarmbox remote off --dry-run`, then `swarmbox remote off`: the URL stops answering, the connector container is
-   gone, `swarmbox remote status` reports nothing configured. Delete the API token in the Cloudflare dashboard.
-
-Tests (fake Cloudflare API and fake podman, no network): `python3 tests/fast/test_cloudflare_setup.py`,
-`python3 tests/fast/test_host_remote.py`, `python3 tests/fast/test_host_connector.py`, `python3 tests/fast/test_host_up.py`.
+The tests run against a fake Cloudflare API and a fake `podman`, with no network: `python3 tests/fast/test_cloudflare_setup.py`,
+`test_host_remote.py`, `test_host_connector.py` and `test_host_up.py`. The run against a real account (setup, the e-mail code,
+a refused e-mail, rerun, `remote off`, the reboot) is in the [release checklist](release-checklist.md#21-cloudflare-end-to-end).
 
 [Back to the README](../../README.md)

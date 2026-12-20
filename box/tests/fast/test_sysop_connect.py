@@ -1,4 +1,4 @@
-"""Sysop > Connect (connect.py, docs/sysop-brain-design.md 3.7): the brain gets a login of its own from the agent's BRAIN_CONNECT command.
+"""Sysop > Connect (connect.py, docs/sysop-design.md, "The hermetic brain"): the brain gets a login of its own from the agent's BRAIN_CONNECT command.
 `swarmbox-sysop connect start` runs it detached in a pseudo-terminal with a home of its own, the link it shows is in the session, the code
 the user pastes goes to it (its Enter a moment later, alone), and the token it prints is saved (0600) and given to a hermetic brain only
 when the host gives none. A refused code, a cancel, a dead runner: the session says why and nothing is saved. The Studio reads the login

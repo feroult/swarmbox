@@ -18,7 +18,7 @@ export const DEFAULT_SCOPES = ['read', 'goal', 'approve', 'approve.high', 'termi
 
 const B64U = /^[A-Za-z0-9_-]+$/;
 
-// Signed commands (contracts/README.md, signed commands; box/docs/sysop-first-design.md §11).
+// Signed commands (contracts/README.md, "Signed commands").
 export const SIGNATURE_SKEW_SECONDS = 60;
 export const SIGNATURE_KEY_KEPT_MS = 10 * 60 * 1000;
 export const MAX_SEEN_KEYS = 10_000;

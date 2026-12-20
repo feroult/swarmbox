@@ -476,7 +476,7 @@ serve() {
     run_logged swarmbox-addon link --user; rc=$?
     [ "$rc" = 0 ] || warn "linking the user addons failed (swarmbox-addon link exit $rc); see serve.log"
 
-    # step 6c [W]: the agent registry (docs/agents-design.md 3.3): <run>/agents.json from the agent/ folders of the addons. The readers
+    # step 6c [W]: the agent registry (docs/addons.md, "Which agent runs"): <run>/agents.json from the agent/ folders of the addons. The readers
     # compute it from the manifests themselves when it is missing or stale, so this is a convenience; an AGENT that names no agent is a W line.
     if have swarmbox-agents; then
         log "step 6c: swarmbox-agents generate"

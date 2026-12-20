@@ -137,7 +137,7 @@ checkout (`scripts/dev-box.sh`) with a real sysop, Claude Code and Whisper, driv
 wave: "while you were away", local notifications, the offline home's age, step-up with a hardware key (3.8), a week of use
 on the owner's box (after its image is updated).
 
-**Done (2026-11-30): sysop-first** ([box/docs/sysop-first-design.md](../../box/docs/sysop-first-design.md), B11
+**Done (2026-11-30): sysop-first** ([box/docs/sysop-design.md](../../box/docs/sysop-design.md#tab-summaries), B11
 rewritten): each tab's summary (what it did, whether it needs you), made by the sysop only while the app is open, on the
 tiles, the rows, the conversation and the Lens; the Lens's redacted screen and the keys to answer an agent's own dialog.
 The Web Studio does not change.

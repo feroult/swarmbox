@@ -1,4 +1,4 @@
-"""The resident mode of the fake `claude` (claude -p --input-format stream-json), as Claude Code 2.1.332 behaves (docs/spikes/resident-brain.md):
+"""The resident mode of the fake `claude` (claude -p --input-format stream-json), as Claude Code 2.1.332 behaves (docs/sysop-design.md, "The resident process"):
 
 - it starts the MCP server of --mcp-config ONCE (the sysop's reconnecting proxy) and keeps it;
 - each user message on stdin is one turn: a `system/init`, the steps of SWARMBOX_TEST_FAKE_CLAUDE_SCRIPT (read again at every message), then

@@ -1,5 +1,5 @@
 {
-  "_doc": "Recorded-shape Claude Code screens for the sysop's tab summaries (box/docs/sysop-first-design.md 6). Each: the state the gateway reports, the user's requests, a model answer of the kind haiku gives (checked once by a person), and the expected attention after parsing.",
+  "_doc": "Recorded-shape Claude Code screens for the sysop's tab summaries (box/docs/sysop-design.md, Tab summaries). Each: the state the gateway reports, the user's requests, a model answer of the kind haiku gives (checked once by a person), and the expected attention after parsing.",
   "tests-failing.txt": {
     "state": "done",
     "requests": ["fix the retry logic in the http client so the flaky tests pass"],

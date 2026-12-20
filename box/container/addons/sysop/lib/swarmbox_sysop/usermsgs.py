@@ -1,7 +1,7 @@
 """The last requests the user typed into an agent tab, read from the agent's own session store.
 
 The auto-namer names a tab after what the user asked, which is shorter and more specific than the screen. Where an agent keeps its
-prompts is its addon's knowledge (docs/agents-design.md 3.2), declared in its agent/agent.conf:
+prompts is its addon's knowledge (docs/addons.md, "Hooks"), declared in its agent/agent.conf:
 
 - HISTORY=jsonl: a prompt history with one JSON line per typed prompt (Claude Code's and Antigravity's): HISTORY_FILE
   (under the home; HISTORY_FILE_ENV names a variable that, when set, is the folder of the file instead), HISTORY_FIELDS (the keys of the

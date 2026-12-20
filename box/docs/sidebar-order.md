@@ -170,7 +170,7 @@ in the terminal. A card and a row keep their height.
 
 The server reads it from the agent's own transcript (`last-reply.mjs`) and sends it in each snapshot (`replies`).
 
-The registry says which agents have one, in `agent.conf` (see `docs/addons-design.md`):
+The registry says which agents have one, in `agent.conf` (see [addons.md](addons.md)):
 
 - `REPLY`: the format, `claude-jsonl` or `codex-rollout`;
 - `REPLY_DIR`: the folder under the home;
@@ -187,8 +187,11 @@ How the file is found:
 **The answer:** the last text after the user's last prompt. A turn stopped before any answer has none. Markdown marks are dropped and
 the text is clipped to 4000 characters.
 
-An agent without `REPLY` (OpenCode keeps its conversations in SQLite, others in formats not read yet) shows its status line as before.
+An agent without `REPLY` (OpenCode keeps its conversations in SQLite, others in formats not read yet) shows its status line.
 
 ## Not yet
 
-The native phone app (`/m/v1`) and the Terminal Cockpit still list the tabs in the order they were made.
+The native phone app (`/m/v1`) does not get this order. Its snapshot lists the agents in tab order (the order the terminals were
+made, their `index`), and the folders in the order their first agent comes in that list (`container/web/herdr/mobile-dto.mjs`),
+although the contract describes `folders` as in the Studio's group order (`contracts/m-v1/schemas/snapshot.schema.json`). The
+Terminal Cockpit lists the tabs in the order they were made.

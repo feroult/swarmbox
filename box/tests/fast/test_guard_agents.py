@@ -1,4 +1,4 @@
-"""Guard: no coding agent is named in the generic code of SwarmBox (docs/agents-design.md, step 9).
+"""Guard: no coding agent is named in the generic code of SwarmBox (docs/addons.md, "Agent addons").
 
 An agent is declared once, in its addon (container/addons/<addon>/, with agent/agent.conf), and every other part of the box reads that
 declaration through the registry (swarmbox_agents.py, agents.mjs). So the id, the command and every alias of every agent of the registry
@@ -101,7 +101,7 @@ class TheRepository(unittest.TestCase):
                          + "\n".join("%s:%d: %s  [%s]" % f for f in found))
 
     def test_every_agent_addon_ships_its_usage_adapter(self):
-        # docs/agents-design.md 3.2.1: how to read an agent's tokens is the agent's own knowledge, so each driver brings its adapter
+        # docs/addons.md, "Usage adapters": how to read an agent's tokens is the agent's own knowledge, so each driver brings its adapter
         agents = [d for d in sorted(os.listdir(ADDONS)) if os.path.isfile(os.path.join(ADDONS, d, "agent", "agent.conf"))]
         self.assertTrue(agents)
         self.assertEqual([d for d in agents if not os.path.isfile(os.path.join(ADDONS, d, "agent", "usage.py"))], [])

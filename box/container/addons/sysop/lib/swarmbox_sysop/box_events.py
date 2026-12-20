@@ -3,7 +3,7 @@
 Published directly over a persistent `busclient.Bus` client (Unix domain socket, zero subprocesses per event) so
 `AutoNamer`, `Summarizer`, `AutoContext`, and `TriggerWatch` run headless without Web Studio (`session-hub.mjs`).
 
-The 6 canonical agent turn events (docs/sysop-framework-and-event-design.md §4):
+The 6 canonical agent turn events (docs/sysop-design.md, "Events and stalls"):
   - agent.turn.started
   - agent.activity       (throttled <= 1/s; ephemeral, never journalled)
   - agent.dialog.opened

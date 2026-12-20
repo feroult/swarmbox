@@ -58,10 +58,10 @@ class Layout(unittest.TestCase):
         self.assertNotRegex(recipe, r"(?i)\bttyd\b")
 
     def test_every_test_the_regression_ledger_names_exists(self):
-        # docs/history/test-suite-review/regressions.md: bug -> test id -> layer. An id is `layer/test_file.py::Class` or `::Class::test_name`;
+        # tests/regressions.md: bug -> test id -> layer. An id is `layer/test_file.py::Class` or `::Class::test_name`;
         # renaming or deleting a test that guards a past bug must be a decision, so the ledger has to be changed with it.
         import ast
-        ledger = read("docs", "history", "test-suite-review", "regressions.md")
+        ledger = read("tests", "regressions.md")
         ids = re.findall(r"`((?:fast|slow)/test_\w+\.py(?:::\w+){1,2})`", ledger)
         self.assertGreater(len(ids), 60, "the ledger lists the tests that guard the bugs of version 1")
         tree = {}

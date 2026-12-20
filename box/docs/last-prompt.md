@@ -47,10 +47,9 @@ aside, until they are all there or a line is not theirs (the agent's answer); a 
 There is no way back when the prompt left the terminal's history (Settings › Terminal › Scrollback), and none for an agent that
 draws a full screen (the alternate screen): its history is inside the program, not in the terminal. The button then says so.
 
-## What the PoC measured (2026-12-11)
+## Why the way back needs the normal screen
 
-Each agent in a private herdr-core, driven by a headless xterm through the Studio's own attach code, logged in with the box's
-credentials:
+Measured with each agent in a private herdr-core, driven by a headless xterm through the Studio's own attach code:
 
 | Agent | Screen | Input line at Enter | The prompt printed back |
 |---|---|---|---|

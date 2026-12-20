@@ -1,7 +1,7 @@
 # The shared browser
 
-Status: built on 2026-12-10: the shared Chromium, started lazily and stopped when idle, with the agents' MCP servers attached to it;
-the Browser page that watches and drives it (`/browser`); Settings > Browser.
+The box has one headless Chromium that the agents' MCP servers share, started at its first use and stopped when idle; the Web Studio's
+Browser page (`/browser`) watches and drives it, and Settings > Browser sets it up.
 
 ## Modes
 
@@ -13,8 +13,8 @@ The image's `chrome-devtools` MCP server ([mcp.md](mcp.md)) drives a headless Ch
 | `isolated` | each agent session, at its first browser tool call (`--headless`, a private profile) | nobody: no port is open |
 | remote (`BROWSER_URL` of the box) | you, outside the box | as you set it up; this wins over both modes |
 
-In `shared` mode the agents see each other's tabs: one may select a page another one opened. It is the default since 2026-12-11, so
-the Browser page shows what the agents do; choose `isolated` when parallel agents must not touch each other's pages.
+In `shared` mode the agents see each other's tabs: one may select a page another one opened. It is the default so the Browser page
+shows what the agents do; choose `isolated` when parallel agents must not touch each other's pages.
 
 ```
 swarmbox-browser mode isolated   # saved in ~/.config/swarmbox/browser.json; swarmbox-mcp sync gives the agents the new list
@@ -35,7 +35,8 @@ An agent session that is running keeps the browser it had; the next one gets the
 - The supervisor (`swarmbox-browser serve`, ~5 MB) runs Chromium in its own process group and counts the established connections to
   the DevTools port every 5 s (`/proc/net/tcp`). Each MCP server and each viewer holds one websocket. After `idleMinutes` (default
   10; 0 never) with none, it stops Chromium and removes its profile. The next use starts it again in about half a second.
-- The profile is new at every start: logins do not survive a stop (a "keep logins" setting is planned).
+- The profile is new at every start (`profile: fresh`, the default), so logins do not survive a stop; `profile: kept` keeps cookies and
+  logins between starts (Settings, below).
 - One exception to "nothing before the first use": the very first session after the command line changes has no discovery cache
   yet, so `swarmbox-mcp-lazy` runs the server at once and Chromium starts with it (then stops when idle).
 
@@ -44,7 +45,7 @@ Chromium is started with `--remote-debugging-address=127.0.0.1` and without `--r
 A viewer reaches it through a proxy that drops the `Origin` header.
 
 Its user agent is Chromium's own without "Headless" (`Chrome/<major>.0.0.0`, from `chromium --version`): sites such as x.com
-answer 403 to `HeadlessChrome` (measured 2026-12-10, the same request answered 200 with `Chrome`).
+answer 403 to `HeadlessChrome` and 200 to the same request with `Chrome`.
 
 ## Watching it: the Browser page
 
@@ -112,9 +113,8 @@ Over the live page:
 | `WS /ws/browser/<id>` | the page's DevTools socket, Origin and cookies removed |
 
 The routes reach Chromium's DevTools endpoints with `node:http` (`http-client.mjs`), never `fetch`: the box runs the Studio as
-`node --lite-mode`, which has no WebAssembly, and `fetch` (undici) needs it to parse HTTP. With `fetch`, the first release of this page
-listed no tab and opened none in the box while its tests, run without the flag, passed; `tests/fast/test_browser_web.py` now runs
-with the flag, and `tests/fast/test_http_client.py` keeps `fetch` out of the server's modules.
+`node --lite-mode`, which has no WebAssembly, and `fetch` (undici) needs it to parse HTTP. `tests/fast/test_browser_web.py` runs with the
+flag, and `tests/fast/test_http_client.py` keeps `fetch` out of the server's modules.
 
 ## Settings
 
@@ -156,19 +156,8 @@ and asks for the languages of the person's browser (`detected` in `language.json
 
 ## Measured
 
-On 2026-12-10, Chromium 156 in the box (WSL2), the shared browser on a test port:
-
-- Memory (Pss of the whole group, `swarmbox-browser status`): ~345 MB with one blank tab, ~390 MB with a Wikipedia page and the MCP
-  server attached. In `isolated` mode each agent session that used the browser held its own Chromium.
-- `chrome-devtools-mcp` 1.12 attached with `--browserUrl`, listed the shared tab and navigated it.
-- Screencast (`Page.startScreencast`, JPEG quality 60, 1280x800) through a websocket proxy, a page scrolling all the time: 23 fps,
-  ~46 KB a frame, ~1 MB/s. A still page sends no frames.
-- Seen from a phone through the tunnel, frames at 1x scaled up to the screen made an image captcha hard to read. What the test viewer
-  does about it: the page laid out at the viewer's size and rendered at its pixel density (`Emulation.setDeviceMetricsOverride`
-  with `deviceScaleFactor` = `devicePixelRatio`, 1170x2010 frames on a 3x phone), and, 500 ms after the last frame, a lossless
-  `Page.captureScreenshot` in place of the JPEG. The Browser page does the same, with two findings of its own:
-  - screencast frames come at 1x whatever `deviceScaleFactor` says, so the sharpness of a still page is the screenshot's alone;
-  - a PNG screenshot of a page of photos is 1.7 MB at 2x and 3.2 MB at 3x in one websocket message, which the tunnel dropped (the
-    page reconnected forever); a JPEG of quality 92 is 0.43 and 0.8 MB, faster to take, and as legible.
-- On open, the page shows only a spinner until the first screenshot taken after the page laid out at the viewer's size (frames of
-  the old size and the one Chromium sends as a cast starts are dropped); CSS alone shows the page after 6 s if its script fails.
+- Memory (Pss of the whole group, `swarmbox-browser status`): about 345 MB with one blank tab, 390 MB with a Wikipedia page and the MCP
+  server attached. In `isolated` mode each agent session that used the browser holds its own Chromium.
+- The still frame is a JPEG of quality 92, not a PNG: a PNG screenshot of a page of photos was 1.7 MB at 2x and 3.2 MB at 3x in one
+  websocket message, which the tunnel dropped; the JPEG is 0.43 and 0.8 MB, faster to take, and as legible. Screencast frames come at 1x
+  whatever the pixel ratio, so the sharpness of a still page is the screenshot's alone.

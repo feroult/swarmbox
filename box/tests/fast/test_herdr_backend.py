@@ -707,7 +707,7 @@ assert.equal((fs.statSync(process.env.XDG_STATE_HOME + '/swarmbox/sysop/conversa
 
     def test_the_panel_reads_the_automations_and_the_notes_of_the_sysop(self):
         """sysop-store.mjs: the live schedules and triggers (ended ones for 6 hours, newest first) and the notes, with the line the sysop
-        wrote for each (docs/sysop-automations-design.md)"""
+        wrote for each (docs/sysop-design.md, "Automations")"""
         if not shutil.which("node"):
             self.skipTest("node is not installed")
         state = tempfile.mkdtemp()

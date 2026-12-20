@@ -1,4 +1,4 @@
-"""GitHub Copilot CLI's usage adapter (docs/agents-design.md 3.2, docs/usage.md): the event log of each session,
+"""GitHub Copilot CLI's usage adapter (docs/addons.md, "Hooks", docs/usage.md): the event log of each session,
 $COPILOT_HOME/session-state/<session>/events.jsonl (default ~/.copilot). Each event log is a source.
 
 copilot writes one `session.usage_record` event per model call (measured with 1.0.124): its `usage` has the model, `inputTokens`

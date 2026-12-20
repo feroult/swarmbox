@@ -5,7 +5,7 @@
                   a few seconds), puts each goal in the queue, writes its state `queued`
   main thread     takes the oldest goal, writes the files of the goal (context.json, the MCP config), runs the brain (brain.py), keeps state.json
                   up to date while it runs, and writes the end: done, stopped or failed (with the reason). It also takes the stop requests.
-                  A resident brain (docs/sysop-resident-brain-design.md) is one process kept across goals (brain.Runtime): the goal is one
+                  A resident brain (docs/sysop-design.md, "The resident process") is one process kept across goals (brain.Runtime): the goal is one
                   message to it, Stop an interrupt of its turn; it is started at the first goal, again when it died, and ends with the service
 
 Limits: at most max_goals goals wait; the next is dropped, with its own state `failed` ("queue is full") and an audit line (the bus has no ack in
@@ -1136,7 +1136,7 @@ class Service:
                 parts.append(extra)
             note = history.stop_note(self.paths, session=sid) if resuming else ""
             if note:
-                # the session of a stopped goal may hold a call that ran as refused (docs/sysop-brain-design.md 7): the host's record wins
+                # the session of a stopped goal may hold a call that ran as refused (docs/sysop-design.md, "Streaming"): the host's record wins
                 parts.append("[note from the host: the previous goal was stopped by the user. These actions DID run (or failed) whatever your "
                              "own record of that goal says; do not run them again unless the user asks:\n" + note + "\n]")
             history.save_stop_note(self.paths, "", session=sid)
@@ -1272,7 +1272,7 @@ class Service:
         sl.last_active = self.clock()
         sl.current, sl.stop_current = None, False
 
-    # ---- the brain breaker (docs/sysop-automations-design.md 7.1)
+    # ---- the brain breaker (docs/sysop-design.md, "Automations")
     def brain_breaker(self, goal):
         """Count the goals that fail with one brain error class in a row. At BRAIN_TRIP, pause every active automation with the reason and
         tell the user once: one notify, one system event, and this goal's reply (error_code brain_paused_<class>). A goal that succeeds ends
@@ -1337,7 +1337,7 @@ class Service:
                             **({"until": until} if until else {}))
         self.audit.append("automation", action=phase, ids=ids, why=why)
 
-    # ---- steering (docs/sysop-automations-design.md 6)
+    # ---- steering (docs/sysop-design.md, "Steering")
     def settle_steering(self, goal, final, slot=None):
         """The goals given to `goal` while it ran: one the brain took (steer.delivered.json) ends done; at the end of `goal`, one it never
         took runs as a goal of its own, first in the queue. Into a schedule or trigger run a goal is taken only when the brain answered it
@@ -1439,7 +1439,7 @@ class Service:
             out.append(note)
         return "\n\n".join(out)
 
-    # ---- automations (docs/sysop-automations-design.md 2)
+    # ---- automations (docs/sysop-design.md, "Automations")
     def auto_busy(self, aid):
         """True when the last goal of an automation still waits or runs. A goal that ended and whose run is recorded (run_over) is not
         busy any more, though it is still its slot's current goal for the last lines of its end."""
@@ -1528,7 +1528,7 @@ class Service:
             self.log("alive: %s" % e)
 
     def in_grace(self, now):
-        """The first seconds after a start: no schedule fires while the agent tabs come back (docs/sysop-automations-design.md 2.4)."""
+        """The first seconds after a start: no schedule fires while the agent tabs come back (docs/sysop-design.md, "Automations")."""
         try:
             grace = float(os.environ.get("SWARMBOX_SYSOP_START_GRACE", START_GRACE))
         except ValueError:

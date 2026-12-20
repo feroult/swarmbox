@@ -9,7 +9,7 @@
 # The vendor installer verifies its own download; SwarmBox records no checksum for it (design section 11).
 # Progress goes to stderr only: stdout belongs to the addon being run.
 #
-# The host's addon cache (PREFETCH=verified, docs/addons-design.md "The addon cache"). The vendor installer downloads the release
+# The host's addon cache (PREFETCH=verified, docs/addons.md "The addon cache"). The vendor installer downloads the release
 # manifest and the program from DOWNLOAD_BASE, checks the program against the manifest's SHA-256, and runs `<program> install
 # [VERSION]`, which sets up ~/.local/bin/claude and asks the vendor for the version (a few KiB; it fails offline). With
 # ADDON_FETCH this script does the first two steps itself, into that folder, and installs nothing; with ADDON_CACHE it takes the

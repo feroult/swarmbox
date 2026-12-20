@@ -14,8 +14,7 @@ podman run -d --name mongo --network dev -p 27017:27017 mongo:7   # inside Swarm
   podman -c swarmbox ps
   podman -c swarmbox logs mongo
   ```
-  Tested by the `host-connection` step of `tests/slow/smoke_image.py` (the registration itself: `tests/slow/test_host_socket_real.py`).
-  Linux and WSL2 only: unix sockets do not cross the macOS VM, so no connection is registered on a Mac [unverified: not run on macOS].
+  Linux and WSL2 only: unix sockets do not cross the macOS VM, so no connection is registered on a Mac.
   The service starts on demand: `swarmbox-sockact` holds the socket, the first connection starts `podman system service`, and it ends
   after 120 s without a request (the containers keep running; they belong to conmon), so it holds no memory while nobody uses it.
   To keep it always on (a program that cannot bear the second the first connection takes), choose **Always on** in Settings > Containers >
@@ -28,14 +27,10 @@ podman run -d --name mongo --network dev -p 27017:27017 mongo:7   # inside Swarm
   `swarmbox reset` keeps your workspace and the nested Podman volume). Inside, publish it with `-p 27017:27017`; do not bind it to
   `127.0.0.1` inside, or the outer forwarder cannot reach it. `PORTS` publishes on the host's `127.0.0.1` only; to expose a port on the
   network give the full form (`swarmbox config set PORTS 0.0.0.0:27017:27017`), which prints a warning. `PORTS` takes a comma list.
-  Tested by the `two-hop-publish` step of `tests/slow/smoke_image.py`; the `nested-podman` step publishes a nested port and reaches it
-  from inside the box.
-- **Container-to-container**: create a network (`podman network create dev`) and use the container name as hostname. Tested by the
-  `nested-network` step of `tests/slow/smoke_image.py`.
+- **Container-to-container**: create a network (`podman network create dev`) and use the container name as hostname.
 - **Storage** lives in a named volume (`<box-name>-containers`, `swarmbox-containers` for the default box), not in the workspace
   (its files are owned by sub-UIDs your user cannot delete). `swarmbox reset` keeps it. To wipe it, remove the box first:
-  `podman rm -f swarmbox`, then `podman volume rm swarmbox-containers`. Tested by the `reset-keeps-nested` step of
-  `tests/slow/smoke_image.py` (a nested image made before `swarmbox reset` is still there after).
+  `podman rm -f swarmbox`, then `podman volume rm swarmbox-containers`.
 - **Freeing space**: images, stopped containers and the layers of old builds pile up in that volume, and `swarmbox reset` keeps
   them. Settings > Containers in the Web Studio shows what it holds (the space of the images, containers and volumes, and what can be
   freed) and frees it: the stopped containers (a pod in which nothing runs goes whole, even one only created; a stopped container of a
@@ -49,9 +44,7 @@ podman run -d --name mongo --network dev -p 27017:27017 mongo:7   # inside Swarm
   ```
   Nothing that runs or is in use goes: a prune takes only what Podman calls unused, and `rm` never forces (it refuses a running
   container, and Podman refuses an image or a volume a container uses). A volume no container uses can still hold data (a database
-  whose container was removed): `prune volumes` deletes it, which is why Free all leaves the volumes alone. Tested by
-  `tests/fast/test_containers.py` (over a fake podman) and `tests/fast/test_containers_web.py` (the Web Studio's routes); checked end to
-  end on 2026-12-08 in a throwaway box of the image, with a real nested Podman (each prune and refusal, the routes, Free all in the page).
+  whose container was removed): `prune volumes` deletes it, which is why Free all leaves the volumes alone.
 - **User IDs**: SwarmBox has ~64k user IDs, so an image whose default user has a higher ID (distroless `nonroot` 65532, some `nobody` 65534
   images) can be pulled but not run as that user: run it with `--user root` (inside SwarmBox that is your own user, not host root).
 - **No `/dev/fuse`, and why Podman uses the kernel's overlay**: the box is created without `/dev/fuse` (only `/dev/net/tun`), so the only
@@ -59,7 +52,7 @@ podman run -d --name mongo --network dev -p 27017:27017 mongo:7   # inside Swarm
   in the image asks for `overlay` and does not name `fuse-overlayfs`. The package is on the `PATH` anyway (Debian pulls it in with Podman), and
   Podman falls back to it when its probe of native overlay says "no". That answer is cached in `/tmp/storage-run-<uid>/containers/overlay/overlay-false`,
   a folder shared by **every** graph root of your user, and the fallback leaves `~/.local/share/containers/storage/overlay/.has-mount-program`
-  containing `true`, which Podman never reads again as a question. A fresh box does not hit this (checked on the real image: native overlay,
+  containing `true`, which Podman never reads again as a question. A fresh box does not hit this (native overlay,
   marker `false`), but one `podman --root /tmp/x ...`, or one run with another `HOME`, on a file system that cannot do native overlay (such as
   the box's own `/tmp`) can set it off, and from then on every run fails with `fuse: device not found` and `kernel does not support overlay fs`.
   `swarmbox` removes the marker for you at every start of the box when `/dev/fuse` is not usable (a log line says so in `serve.log`), next to
@@ -69,7 +62,6 @@ podman run -d --name mongo --network dev -p 27017:27017 mongo:7   # inside Swarm
   ```
   Images and containers already in the storage keep working. If you add `--device /dev/fuse` to a box by hand, nothing is touched. A volume on
   a file system or a kernel that cannot do native overlay at all still fails; `podman info` shows `Native Overlay Diff: "true"` when it works.
-  Tested by `tests/slow/test_nested_fuse_real.py` (poison, then the repair at the next start).
 - **Limits**: nested containers share the box's hostname (`utsns=host`). Settings such as `PORTS` only apply when the box is created,
   so use `swarmbox reset` to change them. Running Podman inside a box that is itself inside another container (a third level) needs the
   same `/dev/net/tun` and unmasked `/proc`, which a plain test container does not have, and it needs the 64535 sub-IDs of `/etc/subuid` to exist in the
@@ -90,9 +82,11 @@ python3 tests/slow/test_host_socket_real.py
 Inside a box (the development box), add `SWARMBOX_TEST_SUBID_FIX=1` to the first two: the throwaway box is then the third level (see
 Limits), and the smoke file says in its header what it does differently there. `sh tests/run.sh slow` collects all of them too
 (the smoke as `test_smoke_image.py`; give `--timeout 3600 -j 1` for a full run). The CI jobs `smoke` and `arm64` run the full smoke test
-on every push. The full smoke test ran in the development box on 2026-12-04 (WSL2, Podman 5.4.2): `nested-network` failed there,
-because netavark's nftables rules fail on that kernel (an iptables `firewall_driver` works); `up-lifecycle` and `up-busy-port` failed
-there too, on and before this change; both pass since the tmpfs got an explicit `mode=1777` and the busy-port step stopped counting
-what setup's `warden on` leaves in the state folder (reduced run, 2026-12-04).
+on every push. In a WSL2 development box the `nested-network` step can fail because netavark's nftables rules fail on that kernel (an
+iptables `firewall_driver` works).
+
+Tests: `tests/slow/smoke_image.py` (steps `host-connection`, `two-hop-publish`, `nested-podman`, `nested-network`,
+`reset-keeps-nested`), `tests/slow/test_host_socket_real.py`, `tests/slow/test_nested_fuse_real.py`, and over a fake podman
+`tests/fast/test_containers.py` and `tests/fast/test_containers_web.py`.
 
 [← Back to the README](../../README.md)

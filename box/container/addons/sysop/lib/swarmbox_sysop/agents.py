@@ -1,4 +1,4 @@
-"""The agent registry of the box (swarmbox_agents.py, docs/agents-design.md) for the sysop: which programs are agents, their names, their
+"""The agent registry of the box (swarmbox_agents.py, docs/addons.md) for the sysop: which programs are agents, their names, their
 secrets. The library is the box's own (/usr/local/lib/swarmbox), or the repository's when the sysop runs from a checkout (the tests)."""
 import os
 import sys

@@ -165,7 +165,7 @@ export function mobileSnapshot(s, { seq, now, home = s.home, env = process.env, 
       is_active: address === active,
       state_since: fromMs(t.status_ms),
       pin_id: pinId(labels['swarmbox.pin_id']),
-      summary: mobileSummary(summaries[address]), // the sysop's summary of the tab (box/docs/sysop-first-design.md §3.7)
+      summary: mobileSummary(summaries[address]), // the sysop's summary of the tab (box/docs/sysop-design.md, "Tab summaries")
       dialog,
     });
   }

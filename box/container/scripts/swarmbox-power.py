@@ -43,7 +43,7 @@ THE MODE (--mode, from the host) sets the grace and the three idle times: conser
 aggressive 60/300/600/300 s (grace, terminal input, foreground client, preview visit), and how long the box stays awake for a wait:
 until it ends, 30 min, not at all. A setting of the box (below) wins over it.
 
-THE WAITS (docs/power-waits.md) come from `swarmbox-power wait` (declared), from the agents' hooks (an agent's monitors; its scheduled
+THE WAITS (docs/power.md, "Waits: what an agent waits on") come from `swarmbox-power wait` (declared), from the agents' hooks (an agent's monitors; its scheduled
 prompts, at their exact times) and from the tabs (inferred: an agent that says it awaits background tasks). A wait keeps the box
 awake for as long as the mode says, then puts a wake every WAIT_WAKE_S (or --min-sleep) in next_wake_at, after which the box stays up
 WAIT_WINDOW_S (or the wait's --every plus 30 s) for the poll to run, until the wait ends (an inferred one or a monitor: WAIT_MAX_S at
@@ -353,7 +353,7 @@ def wakes(env, now):
     return sorted(out, key=lambda w: (w["at"], str(w.get("id"))))
 
 
-# ---------------------------------------------------------------- the waits (docs/power-waits.md)
+# ---------------------------------------------------------------- the waits (docs/power.md, "Waits: what an agent waits on")
 # A wait is something an agent waits on that a frozen VM would freeze: it keeps the box awake for a while, then wakes it now and then,
 # so the wait's own poll gets its turn. Three sources, the surest first:
 #   declared  `swarmbox-power wait`: the agent says it waits, how often it polls (--every) and for how long (--max)
@@ -886,7 +886,7 @@ def agent_pid(env, comm):
 
 
 def hook(env, aid, payload, now=None):
-    """One event of an agent's hooks, read by its power adapter (agent/power.py of its addon: `event(payload)`, docs/agents-design.md
+    """One event of an agent's hooks, read by its power adapter (agent/power.py of its addon: `event(payload)`, docs/addons.md
     3.2) and folded into <run>/power/agents/<tab>.<session>.json: the agent's monitors that run, and its scheduled prompts with their
     next time. Only ids, kinds, cron expressions and times are kept. Returns the state written (None when it was removed or skipped)."""
     now = time.time() if now is None else now

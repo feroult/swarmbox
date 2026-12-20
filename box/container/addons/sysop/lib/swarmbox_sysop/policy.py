@@ -374,7 +374,7 @@ class Policy:
             elif "\n" in text:
                 self._agent_start("x\n" + text, v, reserved)
             if state_unknown(tab):
-                # nothing tells whether a dialog is open: the text and its Enter may answer one (docs/agents-design.md, decision 3)
+                # nothing tells whether a dialog is open: the text and its Enter may answer one (docs/addons.md, "Agent addons")
                 v.add("medium", "the state of %s cannot be read (it reports none and no screen adapter reads it): the text may answer a dialog"
                       % (agent_of(tab) or "the agent"))
             if not v.reasons:

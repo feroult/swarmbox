@@ -8,7 +8,7 @@
 # The program keeps its login and data in ~/.gemini/antigravity-cli and ~/.gemini/config (measured with 1.5.13): the folder Gemini CLI uses too.
 # Progress goes to stderr only: stdout belongs to the addon being run.
 #
-# The host's addon cache (PREFETCH=verified, docs/addons-design.md "The addon cache"): with ADDON_FETCH it downloads and verifies the
+# The host's addon cache (PREFETCH=verified, docs/addons.md "The addon cache"): with ADDON_FETCH it downloads and verifies the
 # manifest and the release into that folder and installs nothing; with ADDON_CACHE it takes both from there instead of the vendor, and
 # checks the release against the SHA-512 of the manifest the same way.
 set -euo pipefail

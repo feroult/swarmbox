@@ -2893,7 +2893,7 @@ TEOF
 
 # The box, and the fingerprint of the configuration, for pending.reset. The values of ENV_KEYS are not in the environment of a
 # systemd service: each one that is missing here is taken from the box's own configuration, where Podman keeps it (design.md,
-# "the values are in the container's configuration"), so a reset keeps them and the env-hash does not change.
+# "10. Environment variables": they are in `podman inspect`), so a reset keeps them and the env-hash does not change.
 wd_load_box() {
     find_box
     [ "$BX_FOUND" = 1 ] || return 0
@@ -4664,7 +4664,7 @@ cmd_addon_status() {
 # ---------------------------------------------------------------- the host's addon cache
 
 # addon_cache_dir: sets ADDON_CACHE_DIR, the host's addon cache: $XDG_CACHE_HOME/swarmbox/addons (default ~/.cache/swarmbox/addons).
-# It holds only what is the same for every box (docs/addons-design.md, "The addon cache"); every box of this user sees it read-only.
+# It holds only what is the same for every box (docs/addons.md, "The addon cache"); every box of this user sees it read-only.
 addon_cache_dir() {
     xdg_root "${XDG_CACHE_HOME:-}" "$HOME/.cache"
     ADDON_CACHE_DIR=$XDG_R/swarmbox/addons

@@ -1,4 +1,4 @@
-"""The sysop's time, triggers, memory and channel to the user (docs/sysop-automations-design.md): automations.py (cron, intervals, once, the
+"""The sysop's time, triggers, memory and channel to the user (docs/sysop-design.md, "Automations"): automations.py (cron, intervals, once, the
 firing rules, the trigger watch), notes.py, and the tools schedule, trigger, notify, ask, note and the steering of the real MCP server, with
 a fake clock and the fake swarmbox-tabs. No model, no multiplexer.
 Run with: python3 -W error tests/fast/test_sysop_automations.py

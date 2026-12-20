@@ -13,7 +13,7 @@ def proxy(path, fin=None, fout=None, reconnect=False):
     the socket of the real server, which the service runs outside the brain's sandbox: the server's writes (its files, swarmbox-tabs,
     git) are not limited by the brain's Landlock domain, and the server's environment is not the brain's.
 
-    With reconnect (a resident brain, docs/sysop-resident-brain-design.md 3): the brain lives across goals but each goal has a server of its
+    With reconnect (a resident brain, docs/sysop-design.md, "The resident process"): the brain lives across goals but each goal has a server of its
     own on the same socket path. The proxy connects when a message arrives and it has no connection, keeps its own standard output open when
     the server closes (the goal ended), and answers a request that has no server behind it with an error of its own."""
     import socket

@@ -1,5 +1,5 @@
 #!/bin/bash
-# Whether a newer GitHub Copilot CLI is out (swarmbox-addon refresh, docs/addons-design.md "Who brings a new version"). Prints one line, the
+# Whether a newer GitHub Copilot CLI is out (swarmbox-addon refresh, docs/addons.md "Who brings a new version"). Prints one line, the
 # version installed under $ADDON_PREFIX and the newest one npm's registry tags latest; any failure (offline) exits non-zero, and nothing
 # happens. The package is the one install.sh installs (its PACKAGE line). npm's cache is a scratch folder: the box's one is not touched.
 set -euo pipefail

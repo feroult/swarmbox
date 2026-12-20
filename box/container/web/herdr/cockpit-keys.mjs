@@ -1,4 +1,4 @@
-// Every key of the Terminal Cockpit, in one table: the footer and the help are built from it, docs/herdr-cockpit-design.md lists
+// Every key of the Terminal Cockpit, in one table: the footer and the help are built from it, docs/cockpit.md, "Keys" lists
 // the same, and tests/fast/test_cockpit_words.py feeds each key through cockpit-input.mjs (which handles them) so the two agree.
 //
 //   prefix: the keys after Ctrl+A ('\x01' is Ctrl+A itself);

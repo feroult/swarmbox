@@ -1,4 +1,4 @@
-"""Fast tests of the sysop's live events in the Web Studio gateway (docs/sysop-brain-design.md 4.4): the incremental tail of a goal's
+"""Fast tests of the sysop's live events in the Web Studio gateway (docs/sysop-design.md, "Streaming"): the incremental tail of a goal's
 events.jsonl (GoalEventsTail), the compaction of a replay, the labels an action gets, and the gateway's relay: a line the service appends
 reaches every page as a `sysop_events` message at once (inotify), a page that connects gets the goal's events so far, an event that changes
 the snapshot brings the snapshot, and a slow page gets its events held and coalesced.

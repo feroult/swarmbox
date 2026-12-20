@@ -51,7 +51,7 @@ config.json (image + user) ──► swarmbox-mcp generate ──► mcp-servers
                                                              claude: ~/.claude/mcp-servers.json (--mcp-config)
                                                              codex: a managed block of ~/.codex/config.toml
                                                              opencode: /tmp/swarmbox/opencode.json, .mcp.servers (OPENCODE_CONFIG)
-                                                             agy: an extension of SwarmBox in ~/.gemini/config/ (agent/mcp.sh)
+                                                             agy: SwarmBox's own folder under ~/.gemini/config/, which agy loads
                                                              grok: a plugin of SwarmBox in ~/.grok/plugins/swarmbox, enabled in config.toml
                                                              copilot: a plugin of SwarmBox in ~/.copilot/swarmbox-plugin, given by its function
 ```
@@ -120,7 +120,7 @@ swarmbox-mcp login NAME | logout NAME          OAuth
 swarmbox-mcp test NAME                         start it as an agent would: initialize, its tools, the time it took
 swarmbox-mcp probe --url URL                   before adding: can the box reach it, and how it signs in (oauth, token, none)
 swarmbox-mcp enable|disable|remove NAME        remove only a server of the user (one of the image: disable)
-swarmbox-mcp catalog                           a short list of well-known servers (`add <id>` adds one)
+swarmbox-mcp catalog                           a short list kept in the box (`add <id>` adds one)
 ```
 
 `--json` gives every command's result as JSON (the Web Studio's interface); a refusal is `{"ok": false, "error": <code>, "message"}` with
@@ -164,6 +164,6 @@ argument.
 | M4 | Refresh under a file lock, with the stale token compared | rotating refresh tokens are spent once across every concurrent session |
 | M5 | Codex gets a managed block in its own config.toml | Codex reads MCP servers only there; the block keeps the user's part intact |
 | M6 | Per-agent lists beside the common one | each agent's `agent/mcp.sh` stays a plain format conversion of one file |
-| M7 | Settings searches the MCP Registry, not a list kept in the box | a hand-picked list was arbitrary and went stale; the registry is the ecosystem's own index |
+| M7 | Settings searches the MCP Registry, not a list kept in the box | a hand-picked list was arbitrary and went stale; the registry is the ecosystem's own index. `swarmbox-mcp catalog` keeps a short hand-kept list (`CATALOG` in `swarmbox_mcp.py`: GitHub, Linear, Notion, Sentry, Stripe, Context7, DeepWiki, Cloudflare Docs) for `swarmbox-mcp add <id>` in a terminal |
 | M8 | "Verified" is the publisher's proven domain (or GitHub account), not a curated list | the registry has no popularity or review; the namespace is what it checks |
 | M9 | The search goes through the Studio's server | the browser may be on a phone behind a tunnel; one cache and one timeout for every page |

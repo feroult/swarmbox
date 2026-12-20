@@ -9,7 +9,7 @@ https://3030.example.com/            through the tunnel, behind the same e-mail 
 https://flutter.example.com/         the same port by the name given with --name (and flutter.localhost:7681 at home)
 ```
 
-`port3030.example.com`, the first form, still answers, so a link given before keeps working.
+`port3030.example.com` answers too.
 
 Behind one wildcard certificate (`*.example.com`, many boxes or hosts under one domain), a box can also answer **flat** previews, one
 level below the parent of its Studio (opt-in, see [One wildcard level](#one-wildcard-level-flat-previews)):
@@ -63,8 +63,7 @@ full-screen sheet on a phone, and `/previews` in a tab of its own; `GET /api/pre
   the box's services (Sysop, voice, local models, the Web Studio) or a language or MCP server an agent started. They are read from the
   program and its parents in `/proc`, never from the port number; a dev server an agent starts (`npm run dev`) is listed, and a shared
   port is listed whatever owns it. The stub servers of SwarmBox's own test suite (a process whose environment holds
-  `SWARMBOX_TEST_SUITE=1`, which `tests/run.sh` exports) are left out too, and never probed: a probe's request reached tests that
-  count what their stub receives, and failed them, the pre-push hook's run included.
+  `SWARMBOX_TEST_SUITE=1`, which `tests/run.sh` exports) are left out too, and never probed, so a probe never reaches a test's stub.
 
 **Remove** on a shared preview stops sharing it (`DELETE /api/previews/<port>`): at once when it is down, after a second click
 (**Stop sharing?**) while it still answers. **Remove N offline**, beside the Shared heading when some are down, stops sharing every
@@ -187,5 +186,6 @@ The registry is `$XDG_STATE_HOME/swarmbox/previews.json` (`{"domains": [...], "p
 `previews-host.json` beside it: `{"domains": [...], "studio": ["web.example.com"], "flat": ["mybox.example.com"]}`),
 written under a lock by `swarmbox-preview` and read by the Studio when it changes.
 
-Tests: `python3 tests/fast/test_previews.py` (proxy, wiring, command), `python3 tests/fast/test_previews_gallery.py` (the gallery), `python3 tests/fast/test_cloudflare_setup.py` (the wildcard
-against a fake Cloudflare API).
+Tests: `python3 tests/fast/test_previews.py` (proxy, wiring, command), `python3 tests/fast/test_previews_gallery.py` (the gallery),
+`python3 tests/fast/test_previews_page.py` (the page), `python3 tests/fast/test_cloudflare_setup.py` (the wildcard against a fake
+Cloudflare API).

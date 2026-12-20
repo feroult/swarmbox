@@ -1,4 +1,4 @@
-// The mobile API's commands and the Lens's screen (box/docs/sysop-first-design.md §3.8, §3.9, §11; contracts/m-v1 1.3):
+// The mobile API's commands and the Lens's screen (contracts/README.md; box/docs/sysop-design.md, "Tab summaries"):
 // a goal, stop, an approval, an answer, a summary asked for, a recording, a send straight to a tab, each with the device's
 // token for its scope AND a signature over the command itself (X-SB-Signature, mobile-auth.mjs verifyCommand). They run
 // what the Studio's own routes run (routes-system.mjs: swarmbox-sysop goal|stop|approve|veto|answer), the voice service's

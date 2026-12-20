@@ -47,13 +47,9 @@ file holds two times and nothing about who or what.
 
 An open Web Studio page sends requests that no person caused: a badge it keeps current, the hourly update check, a socket that
 reconnects by itself. A front door that wakes the VM at every request cannot tell them from use, and a page left open keeps the VM
-from ever sleeping. Seen on a hosted box (a VM on GCE whose front door wakes it at any request, 2026-12-11, from the host's access
-logs): a Studio tab left visible on a Mac, with nobody at it, sent `GET /api/previews` every 30 s for about 4 hours, and the host
-never suspended the VM though `swarmbox power state` said `suspendable`. When that tab went quiet for 3 minutes the host suspended
-the VM, and the next poll woke it 11 s later. A tab sent `GET /api/box/update` once an hour, at the same minute (hidden or not),
-which would wake a sleeping VM every hour.
+from ever sleeping (seen on a hosted box: a visible tab nobody used polled `/api/previews` every 30 s and kept its VM up for hours).
 
-Since power-v1 1.2 ([Background requests](../../contracts/power-v1/README.md#background-requests-since-12)) the pages mark them:
+The pages mark them ([power-v1, Background requests](../../contracts/power-v1/README.md#background-requests-since-12)):
 the header `X-SwarmBox-Background: 1` on a fetch, the query parameter `swarmbox_background=1` on a WebSocket (a browser cannot add
 a header to one). A click, a key, a page load or a tab that shows again never sends the mark. `public/app/background.js` holds the
 helpers; what sends the mark:
@@ -76,18 +72,17 @@ own. Its timer asks again at its usual pace, and the badge or the list is only o
 Read from the code, not yet measured on a hosted box: a VM that sleeps under an open socket freezes it; whether the browser then sees
 it close depends on the front door (an idle timeout, a proxy that drops what it cannot reach). When it does close:
 
-- the events socket reconnected every 1.2 s, hidden tab or not, for as long as it failed. It now waits 1.2 s, then twice as long
-  after each failure, a minute at most, and each of these reconnects is marked. So it no longer wakes a sleeping VM, and against a
-  front door that answers `503` it knocks once a minute;
-- a terminal's socket already waited for a hidden tab to show again. In a visible tab it reconnects within 3 s; it now marks those
-  reconnects, and once it has been down for a minute it tries every 30 s;
+- the events socket waits 1.2 s, then twice as long after each failure, a minute at most, and each of these reconnects is marked.
+  Against a front door that answers `503` it knocks once a minute;
+- a terminal's socket waits for a hidden tab to show again. In a visible tab it reconnects within 3 s, marked, and once it has been
+  down for a minute it tries every 30 s;
 - a key, a click, the window's focus or the tab showing again reconnects both at once, without the mark: a person came back, and
   the front door wakes the VM for them.
 
-A reconnected events socket of a visible page also tells the gateway it is in the foreground. That used to count as a change of
-presence and kept the box from sleeping for 30 more minutes (`balanced`), so a page left open renewed the `human` blocker every
-time the VM woke for a schedule. A reconnect the timer sent now says so (`quiet`), and the gateway keeps the page in the foreground
-without moving `active_at` ([power-presence.mjs](../container/web/herdr/power-presence.mjs)).
+A reconnected events socket of a visible page also tells the gateway it is in the foreground. A reconnect the timer sent says so
+(`quiet`), and the gateway keeps the page in the foreground without moving `active_at`
+([power-presence.mjs](../container/web/herdr/power-presence.mjs)): a page left open does not renew the `human` blocker each time
+the VM wakes for a schedule.
 
 **The Previews badge slows down.** It is read when the page loads and when it shows again, then every 30 s while the person used
 the page (a key, a pointer, a wheel) in the last 10 minutes, every 5 minutes after that, and at once on the next input after such a
@@ -130,7 +125,7 @@ automation's. `swarmbox power wakes` lists them and `release ID` cancels one. Th
 
 An agent that waits on a process (a watch on a CI run, a deploy, a download) or on a timer of its own looks idle. A suspend then
 freezes the wait, and a CI run that ends outside is seen only when the VM wakes for something else. The box keeps **waits** for
-these ([power-waits.md](power-waits.md) has the measurements and the reasons). A wait comes from one of three places, the surest
+these ([what was measured](#what-was-measured), and why). A wait comes from one of three places, the surest
 first:
 
 - **declared**: `swarmbox power wait --every 1m --max 2h --pid PID "the CI of PR 12"`. The agent says it waits, how often the
@@ -154,12 +149,87 @@ no longer says it (the task ended, or the user wrote to it).
 
 A wait at a time (an agent's scheduled prompt) wakes the VM at that minute, and keeps it awake from 2 minutes before to 3 minutes
 after, for the agent's own scheduler to fire. That relies on Claude Code checking its crons against the wall clock. It fired on
-the second of the minute when measured, but nobody has yet suspended a VM across one: see power-waits.md, "Still to measure".
+the second of the minute when measured, but nobody has yet suspended a VM across one (see [Still open](#still-open)).
+
+The rules behind this, and why:
+
+- **The policy is the box's, and the facts stay in it.** The host gives its mode and `--min-sleep`; the box decides `suspendable`.
+  A host that decided from a reported wait would have to follow a signal that changes between versions of Claude Code, and would
+  learn every minute what the agents do.
+- **`risk` only with `SWARMBOX_POWER_EXPLAIN=1`**, like `blockers`. It is `wait` only for an inferred wait: a declared wait or one
+  from the hooks has its wakes in `next_wake_at`.
+- **First awake, then wakes.** Most CI runs and deploys end within the first 30 minutes (balanced). After that a wake every 15
+  minutes bounds both costs: a wrong guess (a server Claude Code did not recognize) costs at most 24 wakes in 6 hours, a right one
+  learns its result 15 minutes late at most.
+- **The agent's own words before the box's guesses.** Claude Code's message is its own call on server against wait. The process
+  tree (the foreground and the background look the same) and the transcript (a private format that holds content) are not read.
+- **The adapter is the addon's.** Reading Claude Code's hooks is in `agent/power.py` of the Claude addon; `swarmbox-power hook
+  AGENT` is generic, so another agent with hooks needs only its own adapter.
+- **Codex keeps `STATUS=none`** in its `agent.conf`. It reports OSC 7501 anyway and `swarmbox-tabs` passes that on, so a Codex turn
+  keeps the box awake. Changing `STATUS` would change the sysop's sentinel and transcript reader.
+
+### What was measured
+
+Claude Code 2.1.341 and codex-cli 0.173.0 (2026-12-10), in a private herdr-core, never the live one. The status is the OSC 7501
+status as `hc get` gives it.
+
+| What Claude Code's turn left | Status after the turn | The box reads |
+|---|---|---|
+| nothing, or `python3 -m http.server` in the background | `done`, no `msg` | idle |
+| a background `sleep 90; echo CI-FINISHED` | `working`, `1 shell still running` | idle, an inferred wait |
+| an inline server, a socket that only listens, a process that prints `Serving HTTP on …` | `working`, `1 shell still running` | idle, an inferred wait |
+| a `Monitor` | `working`, `1 monitor still running` | idle; a wait from the hooks |
+| a background shell and a `Monitor` | `working`, `1 shell, 1 monitor still running` | idle; waits |
+| `CronCreate`, or `/loop` with `ScheduleWakeup` | `done` | idle; a wait at its time, from the hooks |
+| a foreground `curl` that never answers | `working`, no `msg` | working, until stuck (10 min) |
+
+The box reads these through the Claude addon's `IDLE_MSG` (`container/addons/claude/agent/agent.conf`):
+`[0-9]+ (shells?|monitors?)(, [0-9]+ (shells?|monitors?))* still running`. A `working` whose `msg` matches it whole is idle, and
+the numbers in it, added up, are the tab's `background` (`effective_status` in `container/scripts/swarmbox_agents.py`).
+
+- **Claude Code tells a server from a wait by its command, not by what it does.** `python3 -m http.server` gave `done` three times
+  out of three; an inline HTTP server that answers the same gave `1 shell still running`. A port or a banner did not matter.
+- **The count covers the background tasks started since the user's last prompt that still run.** A turn a task's notification
+  starts keeps them counted; the user's next prompt resets the count to `done`, though Claude Code still notifies the agent when
+  they end. When a task ends, Claude Code starts a turn by itself (`working`, then `done` or `N … still running` again).
+- herdr-core keeps one record per live background task, servers included (`hc get` → `records`, `app` `claude-code`), gone when
+  the task ends. `~/.claude/sessions/<pid>.json` says `busy` during a turn and `shell` between turns while shells run.
+- Every Bash call, foreground or background, is a `bash` child of the agent in a session of its own: the process tree cannot tell
+  them apart.
+- `CronCreate` is session-only even with `durable: true` (it writes only `.claude/scheduled_tasks.lock`). `ScheduleWakeup` rounds
+  to a minute of the wall clock. Both fired on the second, in a turn of their own, and share one scheduler.
+- Claude Code's Bash tool refuses a foreground `sleep 150`: a long foreground wait is a network call or a build.
+
+What Claude Code's hooks carry (a settings file passed with `--settings`; its hooks are added to the user's):
+
+- `PostToolUse` of a background `Bash`: `tool_response` has `backgroundTaskId`, `backgroundOutputPath`. Of `Monitor`:
+  `taskId`, `timeoutMs`, `persistent`. Of `CronCreate`: `id`, `humanSchedule`, `recurring`, `durable` (false), `nextFireAt` (ms),
+  `maxAgeMs` (30 days); a recurring cron's `nextFireAt` is delayed by a fixed amount (`*/7` made at 01:07 gave 01:16:51). Of
+  `CronDelete`: `id`. Of `ScheduleWakeup`: `scheduledFor` (ms), `clampedDelaySeconds`, `wasClamped`.
+- `Stop` (every turn's end, including those a notification or a cron starts): `background_tasks` (`id`, `type` shell or
+  monitor, `status`, `description`, `command`) and `session_crons` (`id`, `schedule`, `recurring`, `prompt`, `loop`; a
+  `ScheduleWakeup` shows as a one-shot cron with `loop: true`). A server is listed like any shell. A cron that fired or a monitor
+  that ended is no longer listed.
+
+Codex reports OSC 7501 with `app` `codex` (`idle`, `working`, `done`, no `msg`). A foreground wait is `working` throughout. It has
+no background task that wakes it: a process it starts with `nohup … &` is something it will not act on until someone writes to it.
+OpenCode 2.4.3 answers the box's probe with `states=idle,working,done,blocked,error`; its background tasks are not measured.
+
+### Still open
+
+- Suspend a VM across an agent's scheduled prompt and see whether it fires within the 3-minute window. If Claude Code timed its
+  crons on the monotonic clock, it would fire late by the time asleep, and a scheduled prompt would have to become a
+  `swarmbox power wake` instead.
+- OpenCode with a provider: its background tasks, if any, and what it says after them.
+- Events instead of polls: a CI that calls a webhook on the host's front door would wake the VM without periodic wakes (the host's
+  side; it needs authentication).
+- The Web Studio shows a wait as an idle agent with `⟳n` background tasks; it does not show declared waits or scheduled prompts.
+  `swarmbox power` and `swarmbox power waits` show them all.
 
 ## The next wake
 
 `next_wake_at` is the earliest `next` of an active scheduled sysop automation (`cron`, `every` or `at`; see
-[sysop-automations-design.md](sysop-automations-design.md)), of a wake or of a wait, rounded down to the minute. The host wakes the VM before it, allowing
+[sysop-design.md](sysop-design.md)), of a wake or of a wait, rounded down to the minute. The host wakes the VM before it, allowing
 its own resume time. `wake_tolerance_s` is how late the box may still run it. What came due while the box slept runs by the
 automations' own rules: an `every` is not caught up, and an `at` overdue by less than an hour runs.
 
@@ -239,19 +309,17 @@ host's own signal, and for a hypervisor freeze that the guest's clocks do not se
 - **Background requests** (`X-SwarmBox-Background: 1`, or `swarmbox_background=1` in a WebSocket's URL;
   [above](#background-requests-what-an-open-page-sends-by-itself)): for a sleeping VM, answer them without waking it, `503` with a
   `Retry-After` of a minute or so, which the pages take quietly. Do not count them as activity of an awake VM, and do not let them
-  hold off a suspend. Wake the VM for any request without the mark as before: the box still decides, with `state` and `prepare`,
+  hold off a suspend. Wake the VM for any request without the mark: the box still decides, with `state` and `prepare`,
   whether people use it. A host that ignores the mark loses only sleep.
 - Learn when people come back only from what the host's front door already sees (the requests that woke the VM), if at all. The box
   does not report it.
 
 ## What the person sees while the front door holds
 
-Measured on a hosted box (2026-12-11, from the host's access logs): the VM slept with a Studio tab open and not in focus. When the
-person came back to the tab, the read of `/api/previews` the page sends as it shows woke the VM, and the front door held the
-requests for 7.3 s, as this page tells hosts to. The WebSockets were held too, not closed. So the Studio showed nothing for those
-seconds: no "reconnecting", no echo of the keys. Then the whole page loaded again (`GET /`).
+A front door that holds the requests of a waking VM (7.3 s on one hosted box) holds the WebSockets too, so a page with no check of
+its own shows nothing meanwhile: no "reconnecting", no echo of the keys.
 
-Since then the Studio checks, when it comes back into view, gets the focus, or gets its first key or click after a minute without
+The Studio checks, when it comes back into view, gets the focus, or gets its first key or click after a minute without
 input, that the box answers: a ping on the events socket, which the gateway answers at once (`public/app/conn-probe.js`). Any
 message from the socket counts as an answer.
 
@@ -259,16 +327,9 @@ message from the socket counts as an answer.
   VM that wakes, a slow network), so it does not say. The banner goes as the first message arrives.
 - **The terminal stays as it was.** What is typed goes into its open socket, which the browser keeps and sends when the front door
   passes the connection on, so nothing typed is lost. A front door that drops a held socket instead loses what was typed into it.
-  The terminal shows "Reconnecting to the terminal" only when its socket closes, as before.
+  The terminal shows "Reconnecting to the terminal" only when its socket closes.
 - **30 s without one**: the events socket is let go and a new one opens. This catches a connection that is frozen or gone without
   waiting for TCP, which can take minutes. It is longer than a GCP resume (15 to 30 s), so a held socket is normally answered first.
   Until the new one opens, the banner says "Connection lost — reconnecting…".
 - A socket that closed meanwhile says so by itself: "Connection lost — reconnecting…", with the backoff of
   [background requests](#background-requests-what-an-open-page-sends-by-itself).
-
-**The page that loaded again.** It was not the Studio: its code reloads the page only when the person changes the interface's
-language, and nothing in it reloads on a reconnect or a slow answer. Not measured, assumed: the person reloaded a page that had
-shown nothing for 7 s, or the browser discarded the tab while it was hidden and loaded it again on return. A host can tell them
-apart in its logs: a reload a person asks for usually carries `Cache-Control: max-age=0` and `Sec-Fetch-User: ?1`. With the banner,
-a page that waits now says so, which leaves less reason to reload it.
-

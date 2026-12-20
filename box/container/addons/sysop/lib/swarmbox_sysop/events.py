@@ -1,4 +1,4 @@
-"""The live log of a goal (docs/sysop-brain-design.md 4): one JSON line per event in goals/<id>/events.jsonl, written by the service only,
+"""The live log of a goal (docs/sysop-design.md, "Streaming"): one JSON line per event in goals/<id>/events.jsonl, written by the service only,
 with a `seq` that only grows and the time `t`. What the brain is doing reaches every reader from here, in one order: the gateway tails it and
 relays it to the pages, a page that reconnects asks for the events after the last `seq` it has.
 
