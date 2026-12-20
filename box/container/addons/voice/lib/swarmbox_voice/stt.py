@@ -1,11 +1,14 @@
-"""Speech to text: Whisper (whisper.cpp), through ONE function.
+"""Speech to text: Whisper (whisper.cpp) or Parakeet (parakeet.py, `voice.stt.model parakeet-v3`), through ONE function.
 
 transcribe(wav_path, language, model, vocabulary, ..., device=...) -> text   raises SttError
 
 Where it runs: attempts() (the GPU build of gpu.py when device and the GPU allow it, else the CPU build of the install), with the model
 of model_for() (`auto` is a model per place) and, on the CPU, cpu_threads() threads.
 
-This is the only place that knows about the recognizer, so replacing Whisper later is a change of this module. The audio is a
+This is the only place that knows about the recognizers. Parakeet runs on the CPU only, ignores the language (it detects it) and the
+vocabulary. A recording goes to Whisper's CPU model instead (fallback_model) until the service has downloaded it (parakeet_in_background
+in __main__.py), when too little memory is free for it (parakeet.has_room), and again when its run fails (killed for memory, say).
+One Parakeet runs at a time (PARAKEET_ONE): two at once would double its peak; the second waits a second or two. The audio is a
 16 kHz mono 16-bit WAV (check_wav): the browser makes it, so no decoder (ffmpeg) is needed in the box.
 
 whisper-cli is told the language explicitly: its own default is English, so "auto" is passed as `-l auto` (detection).
@@ -22,8 +25,9 @@ import struct
 import subprocess
 import sys
 import tempfile
+import threading
 
-from . import gpu
+from . import gpu, models as wmodels, parakeet
 
 MAX_WAV_BYTES = 8 * 1024 * 1024          # about four minutes of 16 kHz mono
 SAMPLE_RATE = 16000
@@ -165,8 +169,16 @@ def _confidence_from_whisper_json(json_path):
 
 
 CPU_MODEL = "small"      # the model `auto` means on the CPU (gpu.MODEL on the GPU)
+PARAKEET_ONE = threading.Lock()
+# the Whisper model a Parakeet recording falls back to: small (installed beside Parakeet), else the lightest one downloaded, else none
+FALLBACK_ORDER = ("small", "base", "tiny", "large-v3-turbo-q5_0", "medium", "large-v3-turbo", "large-v3")
 GPU_THREADS = 4          # the CPU threads of a GPU run (it only feeds the GPU)
 GPU_TIMEOUT = 60         # a GPU run takes about a second: one that hangs this long goes to the CPU (auto)
+
+
+def fallback_model(models=None):
+    have = set(wmodels.installed(models or models_dir()))
+    return next((m for m in FALLBACK_ORDER if m in have), None)
 
 
 def model_for(model, where):
@@ -190,6 +202,12 @@ def attempts(model, device, models=None, binary=None):
     """Where to run a recording, in order: a list of (where, whisper-cli, model). device is auto, gpu or cpu (config.DEVICES).
     auto uses the GPU only when its build is installed, its model is downloaded and the GPU has the memory free right now (a game may
     hold it), and then keeps the CPU as the next try; gpu has no CPU try. An explicit binary (tests, the old callers) is the CPU."""
+    if model == parakeet.NAME and not binary:
+        back = fallback_model(models)
+        whisper = [("cpu", whisper_bin(), back)] if back else []
+        if parakeet.installed(models or models_dir()) and (parakeet.has_room() or not whisper):
+            return [("cpu", parakeet.program(models or models_dir()), parakeet.NAME)] + whisper
+        return whisper or [("cpu", whisper_bin(), CPU_MODEL)]   # nothing to run yet: the error names the missing model
     cpu = ("cpu", binary or whisper_bin(), model_for(model, "cpu"))
     if binary or device == "cpu":
         return [cpu]
@@ -212,7 +230,28 @@ def runs_on(model, device, models=None):
         return ""
 
 
+def _env():
+    env = {"PATH": os.environ.get("PATH", "/usr/bin:/bin"), "LANG": "C.UTF-8"}
+    env.update({k: v for k, v in os.environ.items() if k.startswith("SWARMBOX_TEST_")})
+    return env
+
+
+def _run_parakeet(wav_path, models, timeout):
+    try:
+        with PARAKEET_ONE:
+            return parakeet.run(models or models_dir(), wav_path, cpu_threads(), timeout, _env())
+    except subprocess.TimeoutExpired:
+        raise SttError("timeout", "the recognizer took longer than %gs" % timeout) from None
+    except OSError as e:
+        raise SttError("no_model", "cannot start Parakeet: %s" % e) from None
+    except parakeet.ParakeetError as e:
+        raise SttError("failed", str(e)) from None
+
+
 def _run(where, exe, model, wav_path, language, vocabulary, models, timeout, json_base):
+    """(raw text, confidence or None) of one attempt."""
+    if model == parakeet.NAME:
+        return _run_parakeet(wav_path, models, timeout)
     mpath = model_path(model, models)
     if not os.access(exe, os.X_OK):
         raise SttError("no_whisper", "whisper-cli is not installed (run `swarmbox addon install voice`)")
@@ -224,11 +263,11 @@ def _run(where, exe, model, wav_path, language, vocabulary, models, timeout, jso
         cmd += ["-ojf", "-of", json_base]
     if vocabulary:
         cmd += ["--prompt", vocabulary]
-    env = {"PATH": os.environ.get("PATH", "/usr/bin:/bin"), "LANG": "C.UTF-8"}
+    env = _env()
     if where == "gpu":
         env.update(gpu.env())
+        env.update({k: v for k, v in os.environ.items() if k.startswith("SWARMBOX_TEST_")})
         timeout = min(timeout, GPU_TIMEOUT)
-    env.update({k: v for k, v in os.environ.items() if k.startswith("SWARMBOX_TEST_")})
     try:
         p = subprocess.run(cmd, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.PIPE, env=env,
                            timeout=timeout)
@@ -238,12 +277,16 @@ def _run(where, exe, model, wav_path, language, vocabulary, models, timeout, jso
         raise SttError("no_whisper", "cannot start whisper-cli: %s" % e) from None
     if p.returncode != 0:
         raise SttError("failed", "whisper-cli exited with %d: %s" % (p.returncode, p.stderr.decode("utf-8", "replace").strip()[-200:]))
-    return p.stdout.decode("utf-8", "replace")
+    return p.stdout.decode("utf-8", "replace"), (_confidence_from_whisper_json(json_base + ".json") if json_base else None)
 
 
 def _recognize(wav_path, language, model, vocabulary, binary, models, timeout, device, log, json_base):
-    """The raw output of the first attempt that runs. A GPU attempt that fails (driver, memory taken meanwhile) passes to the next."""
+    """(raw output, confidence or None) of the first attempt that runs. A GPU attempt that fails (driver, memory taken meanwhile) passes
+    to the next."""
     tries = attempts(model, device, models, binary)
+    if log and model == parakeet.NAME and tries[0][2] != parakeet.NAME and parakeet.installed(models or models_dir()):
+        log("too little memory free for Parakeet (%s MB, it needs %d): Whisper %s takes this recording"
+            % (parakeet.free_mb(), parakeet.NEED_MB, tries[0][2]))
     for n, (where, exe, name) in enumerate(tries):
         try:
             return _run(where, exe, name, wav_path, language, vocabulary, models, timeout, json_base)
@@ -251,25 +294,24 @@ def _recognize(wav_path, language, model, vocabulary, binary, models, timeout, d
             if n + 1 == len(tries) or e.code not in ("failed", "timeout", "no_whisper", "no_model"):
                 raise
             if log:
-                log("the %s recognizer failed (%s): trying the %s" % (where, e.code, tries[n + 1][0]))
+                log("the %s recognizer failed (%s, %s): trying the %s (%s)" % (where, name, e.code, tries[n + 1][0], tries[n + 1][2]))
 
 
 def transcribe_with_confidence(wav_path, language, model, vocabulary="", binary=None, models=None, timeout=180, device="cpu", log=None):
-    """Like transcribe(), but also returns a confidence float in [0.0, 1.0] (from Whisper token probabilities when available)."""
+    """Like transcribe(), but also returns a confidence float in [0.0, 1.0] (from the recognizer's token probabilities when available)."""
     with tempfile.TemporaryDirectory(prefix="swarmbox-whisper-json-") as jdir:
         out_base = os.path.join(jdir, "out")
-        raw = _recognize(wav_path, language, model, vocabulary, binary, models, timeout, device, log, out_base)
+        raw, conf = _recognize(wav_path, language, model, vocabulary, binary, models, timeout, device, log, out_base)
         text = clean(raw)
         if not text:
             raise SttError("no_speech", "no speech was recognized")
-        conf = _confidence_from_whisper_json(out_base + ".json")
         if conf is None:
             conf = estimate_confidence(text, raw)
         return text[:2000], conf
 
 
 def transcribe(wav_path, language, model, vocabulary="", binary=None, models=None, timeout=180, device="cpu", log=None):
-    text = clean(_recognize(wav_path, language, model, vocabulary, binary, models, timeout, device, log, None))
+    text = clean(_recognize(wav_path, language, model, vocabulary, binary, models, timeout, device, log, None)[0])
     if not text:
         raise SttError("no_speech", "no speech was recognized")
     return text[:2000]

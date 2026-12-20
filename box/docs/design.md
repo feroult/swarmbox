@@ -477,7 +477,7 @@ Precedence: environment `SWARMBOX_<KEY>`, then the file, then the default. The f
 | `IMAGE` | `<repo>:<version>` | image reference (letters, digits, `. _ / : @ -`, never starting with `-`); written by `update` |
 | `CLOUDFLARE_TUNNEL_TOKEN` | unset | optional, mode 600 only, host only |
 | `voice.language` | `auto` | Whisper language of the `voice` addon: `auto` or a code such as `pt` (no `pt-br`); passed as `SWARMBOX_VOICE_LANGUAGE` |
-| `voice.stt.model` | `auto` | multilingual Whisper model: `auto` (`large-v3-turbo-q5_0` on the GPU, `small` on the CPU) or `tiny`, `base`, `small`, `medium`, `large-v3`, `large-v3-turbo`, `large-v3-turbo-q5_0`, never `.en`; `SWARMBOX_VOICE_STT_MODEL` |
+| `voice.stt.model` | `auto` | multilingual Whisper model: `auto` (`large-v3-turbo-q5_0` on the GPU, `small` on the CPU) or `tiny`, `base`, `small`, `medium`, `large-v3`, `large-v3-turbo`, `large-v3-turbo-q5_0`, never `.en`; or `parakeet-v3` (Parakeet on the CPU, docs/voice.md); `SWARMBOX_VOICE_STT_MODEL` |
 | `voice.stt.device` | `auto` | where the voice addon transcribes: `auto` (the NVIDIA GPU when the box has one with memory free, else the CPU), `gpu` or `cpu` (docs/voice.md, "The GPU"); `SWARMBOX_VOICE_STT_DEVICE` |
 | `voice.stt.vocabulary` | empty | words given to Whisper as its initial prompt (at most 500 characters); `SWARMBOX_VOICE_STT_VOCABULARY` |
 | `previews.flat` | empty | the Studio's own hosts, a comma list (`mybox.example.com`), whose previews are flat: `3030-mybox.example.com`, `hello-mybox.example.com`, one wildcard certificate for all ([previews.md](previews.md)); `SWARMBOX_PREVIEWS_FLAT` |

@@ -53,7 +53,7 @@ Without a subscriber on the topic (for instance the `sysop` addon is not install
 
 - The addon: `swarmbox addon install voice` builds `whisper.cpp` inside the box (a few minutes, needs the network and the compiler of the image) and downloads one multilingual model (`small`, about 490 MB). Nothing is in the image. It needs no login and no other addon.
 - On a box with an NVIDIA GPU ([gpu.md](gpu.md)), the GPU part too: see "The GPU" below.
-- `swarmbox-voice`, in the box: `serve` (the service), `front` (the web port, below), `model list|fetch NAME`, `gpu status|install|remove`, `say "text"` and `--self-test`.
+- `swarmbox-voice`, in the box: `serve` (the service), `front` (the web port, below), `model list|fetch NAME|remove parakeet-v3`, `gpu status|install|remove`, `say "text"` and `--self-test`.
 - The microphone is part of the Web Studio (`container/web/herdr/public/app/voice.js`, the choice of the way in `speech.js`), not of the addon: when the way is Whisper it records 16 kHz WAV and posts it to `/voice/audio`; `/voice/health` tells it whether Whisper answers and where it would run.
 - The service, on the loopback address of the box, `127.0.0.1:17682`. It is not published: the front starts it.
 - `swarmbox-voice front`: the web terminal port of the box, with the two voice routes in front of the Web Studio.
@@ -109,7 +109,7 @@ swarmbox reset
 | Key | Default | Meaning |
 |---|---|---|
 | `voice.language` | `auto` | `auto` lets Whisper detect the language. A code such as `pt` fixes it, which avoids wrong guesses on short phrases. There is no `pt-br`. |
-| `voice.stt.model` | `auto` | `auto` is `large-v3-turbo-q5_0` on the GPU and `small` on the CPU. Or a multilingual model for both: `tiny`, `base`, `small`, `medium`, `large-v3`, `large-v3-turbo`, `large-v3-turbo-q5_0`. Never an `.en` model: those only know English. |
+| `voice.stt.model` | `auto` | `auto` is `large-v3-turbo-q5_0` on the GPU and `small` on the CPU. Or a multilingual model for both: `tiny`, `base`, `small`, `medium`, `large-v3`, `large-v3-turbo`, `large-v3-turbo-q5_0`. Never an `.en` model: those only know English. Or `parakeet-v3`: Parakeet instead of Whisper, on the CPU (see "Parakeet"). |
 | `voice.stt.device` | `auto` | where a recording is transcribed: `auto` (the GPU when the box has one with enough memory free, else the CPU), `gpu` (the GPU only: a recording fails when it cannot run there) or `cpu` (the CPU only; the GPU part is never downloaded). See "The GPU". |
 | `voice.stt.vocabulary` | empty | words handed to Whisper as its prompt, so it prefers them (`kubectl, Podman`). At most 500 characters. Not an instruction to the agent. |
 | `voice.web` | `1` | `0` turns the front off (see "The front"): the web terminal port goes straight to the Web Studio and its microphone stays inactive. |
@@ -117,7 +117,7 @@ swarmbox reset
 
 Short phrases are where `auto` guesses wrong: in the end-to-end runs of version 1, with the speech of espeak-ng (a synthetic voice, harder than a person's), Whisper small wrote Portuguese as Italian-looking text or as a row of symbols with `auto`, and with `pt` still heard `palavra` as `palestra` in some runs and not in others. English came out right every time. Set `voice.language` when you speak one language, and expect the sysop to be told that a spoken goal can contain errors (it is, see [sysop.md](sysop.md)).
 
-A setting that equals its default is not passed to the box. Inside the box the service reads `SWARMBOX_VOICE_LANGUAGE`, `SWARMBOX_VOICE_STT_MODEL`, `SWARMBOX_VOICE_STT_DEVICE`, `SWARMBOX_VOICE_STT_VOCABULARY` and `SWARMBOX_VOICE_TOPIC`; `swarmbox-web` reads `SWARMBOX_VOICE_WEB` (`voice.web`; passed only when it is `0`). A model other than the one fetched at install is fetched with `swarmbox-voice model fetch medium` (the file is checked against a pinned SHA-256). The planner settings of earlier versions (`voice.planner`, `voice.planner.model`) are gone; what to do with a goal is a setting of the sysop (`sysop.*`).
+A setting that equals its default is not passed to the box. Inside the box the service reads `SWARMBOX_VOICE_LANGUAGE`, `SWARMBOX_VOICE_STT_MODEL`, `SWARMBOX_VOICE_STT_DEVICE`, `SWARMBOX_VOICE_STT_VOCABULARY` and `SWARMBOX_VOICE_TOPIC`; `swarmbox-web` reads `SWARMBOX_VOICE_WEB` (`voice.web`; passed only when it is `0`). A model other than the one fetched at install is fetched with `swarmbox-voice model fetch medium` (the file is checked against a pinned SHA-256); Parakeet is fetched by the service when it starts with `parakeet-v3` (see "Parakeet"). The planner settings of earlier versions (`voice.planner`, `voice.planner.model`) are gone; what to do with a goal is a setting of the sysop (`sysop.*`).
 
 ## The GPU
 
@@ -138,6 +138,22 @@ On a box with an NVIDIA GPU ([gpu.md](gpu.md)), voice transcribes on the GPU unl
 - **The GPU stays yours.** Nothing runs between recordings: whisper-cli starts for a recording and exits with it, and the GPU memory goes back to what it was (within 4 MB in the benchmark). Before a recording, the service reads how much GPU memory is free (a read through NVML, it takes nothing). With too little free (a game holds it), the recording goes to the CPU. While it runs, about a second, the GPU is at most half busy.
 - **When the GPU fails** (driver, memory taken in the meantime, more than 60 s), `auto` runs the recording again on the CPU. `gpu` reports the error.
 - **Check and remove.** `swarmbox-voice gpu status` shows the GPU, its free memory, the GPU build, the model and where a recording would run now. `swarmbox-voice gpu remove` deletes the link that keeps the download (`<install>/gpu/whisper-cpp`, the garbage-collector root): the next `swarmbox-stack gc` frees the disk.
+
+## Parakeet
+
+`voice.stt.model parakeet-v3` (Settings › Voice › Recognizer › Parakeet) transcribes with Parakeet TDT 0.6B v3 (NVIDIA, CC-BY-4.0) instead of Whisper. It is the choice for a box without a GPU: in the benchmark of 2026-12-19 (Ryzen 9 9950X held to 4 threads, 40 people reading Portuguese and 40 reading English from FLEURS, numbers written as digits on both sides), one recording of about 12 s took:
+
+| Recognizer | Time, model loaded each time (as the addon runs it) | Time, decoding only | Wrong words, pt | Wrong words, en | RAM while it runs |
+|---|---|---|---|---|---|
+| Whisper `small` (`auto` on the CPU) | 4.0 to 5.5 s | | 7.8% | 6.5% | 0.75 GB |
+| Parakeet v3, int8 | 2.1 s (1.2 s with 8 threads) | 0.25 s | 6.1% | 6.5% | 1.3 GB |
+| Whisper `large-v3-turbo-q5_0` on the CPU | about 24 s | | | | |
+
+- **What it is.** The int8 export of [sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx) and its prebuilt `sherpa-onnx-offline` (version 2.0.4, the shared build: the program, ONNX Runtime and two sherpa libraries). Nothing is compiled. Both archives are pinned by size and SHA-256 (`parakeet.py`) and checked before they are opened; only the program, its libraries and the four model files are kept, in `<install>/models/parakeet-v3/` (about 700 MB on disk, 530 MB to download), which an update of the addon keeps.
+- **When it is downloaded.** By the service when it starts with `parakeet-v3` and does not find it (a choice made in Settings applies at the next start of the box): recordings use Whisper `small` meanwhile, and a failure is tried again only after six hours. By `swarmbox addon install voice` when the setting is already `parakeet-v3` (it installs Whisper `small` too, the fallback). Or by `swarmbox-voice model fetch parakeet-v3` at once. `swarmbox-voice model remove parakeet-v3` deletes it.
+- **Memory.** Nothing of it stays in memory between recordings, and a recording is given to it only when 1.6 GB are free right now (the room under the box's own memory limit, its cgroup, or the machine's available memory, whichever is less). With less, the recording goes to Whisper (`small`, or the lightest Whisper model downloaded), and so does a recording whose Parakeet run fails (killed for memory, say); the log says which and why. One Parakeet runs at a time, so two recordings at once never double its peak. So a box short of memory gets a slower transcript, never swap or a killed process.
+- **What changes.** It runs on the CPU whatever `voice.stt.device` says, and never makes the service fetch the GPU build of Whisper. It detects the language itself (`voice.language` is not used) and takes no vocabulary (`voice.stt.vocabulary` is Whisper's prompt; Parakeet has no equivalent). Like whisper-cli it is one process per recording, which loads the model and exits with it. The confidence is the mean probability of its tokens.
+- **Not in the browser.** The same model also runs in a page (WebAssembly), but it is a 640 MB download per device, it closed the tab on an iPhone (iOS 26) while loading, as Whisper `small` did, and it made more mistakes in English than on the box. Transcribing on the box costs the device nothing.
 
 ## The service
 
