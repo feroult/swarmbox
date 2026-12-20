@@ -314,6 +314,7 @@ class Server:
         self.effects = []              # what this goal's successful calls did (effect()): a run that acted is never quiet
         self.quiet_refused = []        # why done(quiet) was refused once; a second try is stored loud with this list
         self.call_outcome = None        # a tool that answered but did not get what it waited for sets "timeout" (wait)
+        self.call_prompted = None       # the agent tab a run of this call typed its prompt into (call.end says it)
         self.auto_refused = None        # (kind, reason) of the last schedule/trigger create refused in this goal, until one is created
         self.seq = 0
         self.log = log or (lambda m: None)
@@ -695,6 +696,7 @@ class Server:
             record = getattr(self.tabs, "record_prompt", None)
             if record:
                 record(tab["tab"], text)
+            self.call_prompted = tab["tab"]     # call.end names it: the Studio goes to that agent (sysop-follow.js)
         if isinstance(sent, dict) and sent.get("verified") is False:
             return UNVERIFIED_NOTE + self.settled(tab)
         return self.settled(tab)
@@ -1288,6 +1290,7 @@ class Server:
         verdict = None
         self.last_verdict = None
         self.call_outcome = None
+        self.call_prompted = None
         free = name in FREE
         coded = {}          # the code and fields of a refusal the Studio words in the box language (ToolError.code)
         try:
@@ -1331,7 +1334,8 @@ class Server:
             text = text[:keep // 4] + note + text[len(text) - (keep - keep // 4):]
         self.audit.append("result", tool=name, is_error=err, text=text)
         outcome = "failed" if err else (self.call_outcome or "ok")      # ok | failed | timeout: what the panel marks the step with
-        self.emit("call.end", id=self.call_id, fn=name, ok=not err, outcome=outcome, summary=text[:SUMMARY_MAX], **coded)
+        prompted = {"prompted": self.call_prompted} if self.call_prompted and not err else {}
+        self.emit("call.end", id=self.call_id, fn=name, ok=not err, outcome=outcome, summary=text[:SUMMARY_MAX], **coded, **prompted)
         try:
             ipc.append_jsonl(os.path.join(self.ctx.goal_dir, "calls.jsonl"),
                              {"t": self.clock(), "tool": name, "args": self._small(args), "verdict": verdict, "is_error": err,

@@ -158,6 +158,20 @@ export function syncJumpLive() {
   }
 }
 
+// jumpToLive() -> the active terminal shows its newest lines (Jump to live, and the agent the Sysop just prompted: sysop-follow.js);
+// false when there is no terminal
+export function jumpToLive() {
+  const sess = activeSession();
+  if (!sess) return false;
+  stopTouchCoast('jumpLive');
+  clearTouchOffset(sess);
+  try { sess.term.scrollToBottom(); } catch (_) {}
+  const vp = sess.paneEl.querySelector('.xterm-viewport');
+  if (vp) vp.scrollTop = vp.scrollHeight;
+  syncJumpLive();
+  return true;
+}
+
 export function isSessionAtBottom(sess) {
   if (!sess) return true;
   try {
@@ -1767,15 +1781,7 @@ export function initTerminal() {
 
   if (dom.btnJumpLive) {
     dom.btnJumpLive.addEventListener('click', () => {
-      const sess = activeSession();
-      if (!sess) return;
-      stopTouchCoast('jumpLive');
-      clearTouchOffset(sess);
-      sess.term.scrollToBottom();
-      const vp = sess.paneEl.querySelector('.xterm-viewport');
-      if (vp) vp.scrollTop = vp.scrollHeight;
-      syncJumpLive();
-      focusTerminalIfDesktop();
+      if (jumpToLive()) focusTerminalIfDesktop();
     });
   }
 

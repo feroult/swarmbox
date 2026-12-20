@@ -12,6 +12,7 @@ import { syncSysopConnect } from './sysop-connect.js';
 import { loadBoxConfig } from './settings.js';
 import { autonomyWord, getActiveSessionId, projectSysopSession, renderSysopSessions, sessionDisplayName } from './sysop-sessions.js';
 import { glyph, setExpanded } from './disclosure.js';
+import { promptedTab, followPrompt } from './sysop-follow.js';
 
 const requestFitAndResize = () => {
   requestAnimationFrame(() => {
@@ -584,6 +585,7 @@ export function onSysopEvents(msg) {
   if (msg.replay || !liveGoals.has(gid)) liveGoals.set(gid, Live.goal());
   const g = liveGoals.get(gid);
   const before = g.seq;
+  let prompted = '';
   for (const raw of msg.events) {
     let ev = raw;
     if (ev && ev.act && typeof ev.act === 'object') {
@@ -592,10 +594,36 @@ export function onSysopEvents(msg) {
       ev = { ...ev, label: label || ev.label, live: live || ev.live };
       if (ev.act.fn !== 'say' && ev.act.fn !== 'done') liveActs.set(gid, ev.act);
     }
-    Live.apply(g, ev);
+    if (Live.apply(g, ev) && !msg.replay) prompted = promptedTab(ev) || prompted;
   }
   if (msg.replay) Live.showAll(g);     // what already happened is shown at once
   if (g.seq !== before || msg.replay) scheduleLive(gid);
+  if (prompted) followSysopPrompt(gid, prompted);
+}
+
+// the Sysop typed a prompt into an agent: the Studio goes there (sysop-follow.js says when)
+function followSysopPrompt(gid, address) {
+  const app = dom.appEl;
+  if (!app) return;
+  const act = (name, ...a) => { if (typeof actions[name] === 'function') actions[name](...a); };
+  const active = document.activeElement;
+  followPrompt(address, {
+    source: String((lastTurns.get(gid) || {}).source || ''),
+    hidden: document.visibilityState === 'hidden',
+    mobile: typeof actions.isMobileLayout === 'function' ? actions.isMobileLayout() : window.innerWidth <= 860,
+    sheetOpen: app.dataset.mobileSysop === '1',
+    panelOpen: app.dataset.sysopOpen === '1',
+    terminalFocused: Boolean(active && dom.termWrapEl && dom.termWrapEl.contains(active)),
+    activeId: state.activeId,
+    known: (a) => state.terminals.some((x) => x && x.address === a),
+    closeSheet: () => act('setMobileSysop', false),
+    exitFocus: () => act('exitSysopFocus'),
+    reveal: (a) => act('revealTab', a),
+    connect: (a) => act('connectPty', a),
+    jumpToLive: () => act('jumpToLive'),
+    focusTerminal: () => act('focusTerminalIfDesktop'),
+    frame: (fn) => requestAnimationFrame(fn),
+  });
 }
 
 // Bring `old` to what `fresh` shows, in place: an element of the same tag and class is kept (its text nodes and attributes updated, its

@@ -58,6 +58,7 @@ import {
   initTerminal,
   eventsRetryDelay,
   pasteFromClipboard,
+  jumpToLive,
 } from './app/terminal.js';
 import { attachLongPress, onTabSwitched as termSelectTabSwitched } from './app/term-select.js';
 import { openNewAgentPopover } from './app/new-agent.js';
@@ -867,6 +868,8 @@ registerActions({
   ctxSessionWhy,
   fitAndResize,
   focusTerminalIfDesktop,
+  jumpToLive,
+  revealTab,
   getFileViewer,
   getKnownTab,
   getLastCtxTabsKey,

@@ -104,6 +104,10 @@ happens, in order and resumable, with no polling hop between the model and the s
   arguments smoothly with one model and in bursts with another (a whole reply in 0.1 s), thinking as a hidden block that can last seconds. So
   the page reveals a burst at a steady rate that catches up within a few hundred milliseconds, and shows "thinking" from a thinking block's
   start.
+- **Following a prompt** (`public/app/sysop-follow.js`). A `run` that typed a prompt into an agent ends with `call.end` `prompted` (the
+  tab). A page that gets it live goes to that agent, its newest lines shown: on a phone the Sysop's sheet closes, on a desktop the side
+  panel stays and a Sysop in focus steps aside. It stays put for a replay, a schedule's or trigger's run, a hidden page, a closed Sysop,
+  and a desktop terminal that has the keys (they would go to the other tab).
 - **`done` is final.** The CLI writes one more message after `done`, which costs time and tokens. The prompt says `done` is the last thing of
   a turn and its result says to write nothing more; after it every call is refused and `done.json` keeps the first reply. The runtime stops
   the brain `GRACE_AFTER_DONE` (0.25 s, time for the tool result to reach the CLI) after the first `done` unless its turn ended by itself.

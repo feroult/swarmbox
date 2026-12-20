@@ -395,6 +395,21 @@ class Typing(Rig):
         self.ok("run", tab="@1", command="git status")
         self.assertEqual(got, [("/api/tabs/%402/prompts", {"text": "corrige o teste de voz", "src": "sysop"})])
 
+    def test_the_end_of_a_run_into_an_agent_names_its_tab_and_the_live_event_keeps_it(self):
+        # the Studio goes to the agent the sysop just prompted (public/app/sysop-follow.js): only a prompt that reached an agent says so
+        from swarmbox_sysop import events
+        sent = []
+        self.srv.emit = lambda type_, **f: sent.append(dict(f, type=type_))
+        self.srv.policy.autonomy = "full-auto"
+        self.ok("run", tab="agent", command="fix the voice test")
+        self.ok("run", tab="@1", command="git status")
+        self.ok("read_tab", tab="@2")
+        self.tabs.errors["@2"] = ("send_failed", "the agent's tab went away")
+        self.fail("run", tab="@2", command="again")
+        ends = [x for x in sent if x["type"] == "call.end"]
+        self.assertEqual([x.get("prompted") for x in ends], ["@2", None, None, None])
+        self.assertEqual(events.mcp_event(json.dumps(ends[0]))[1]["prompted"], "@2")
+
     def test_cwd_runs_the_command_in_that_folder_as_one_quoted_line(self):
         self.srv.policy.autonomy = "full-auto"
         d = os.path.join(self.e.dir, "my repo's")
