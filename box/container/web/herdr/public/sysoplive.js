@@ -1,4 +1,4 @@
-/* The running goal of the Sysop, live (docs/sysop-brain-design.md 4.5): a reducer over the goal's events (the `sysop_events` the gateway
+/* The running goal of the Sysop, live (docs/sysop-design.md, "Streaming"): a reducer over the goal's events (the `sysop_events` the gateway
  * relays from goals/<id>/events.jsonl, in seq order) and what the panel draws from it. Pure: no DOM, so tests run it in Node.
  *
  * goal()                    a fresh state

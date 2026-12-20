@@ -1,4 +1,4 @@
-"""swarmbox-power's waits (docs/power-waits.md): what an agent waits on that a frozen VM would freeze. A wait keeps the box awake for as
+"""swarmbox-power's waits (docs/power.md, "Waits: what an agent waits on"): what an agent waits on that a frozen VM would freeze. A wait keeps the box awake for as
 long as the host's mode says, then wakes it now and then for the wait's poll, until it ends; an agent's scheduled prompt wakes it at its
 time. The waits come from `swarmbox-power wait`, from the agents' hooks (`swarmbox-power hook claude`, fed the events Claude Code 2.1.341
 gave, as measured) and from the tabs. Fakes in a temporary folder, the local time zone set to UTC; nothing reads the live box."""

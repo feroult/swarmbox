@@ -1,4 +1,4 @@
-"""The sysop's own notes (docs/sysop-automations-design.md 5): <state>/sysop/notes/<name>.md, kept across goals, sessions and restarts.
+"""The sysop's own notes (docs/sysop.md, "Automations, questions, notifications and notes"): <state>/sysop/notes/<name>.md, kept across goals, sessions and restarts.
 
 A name is a short slug (letters, digits, - and _, at most 40); a note is at most MAX_TEXT characters; at most MAX_NOTES notes. The brain writes
 them with the `note` tool; each goal's message lists them (index()), so the brain knows what it kept. + New does not remove them.

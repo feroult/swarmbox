@@ -1,4 +1,4 @@
-"""The mobile API's commands and the sysop-first parts of the gateway (box/docs/sysop-first-design.md §3, §11; contracts/m-v1
+"""The mobile API's commands and the sysop-first parts of the gateway (box/docs/sysop-design.md, "Tab summaries"; contracts/m-v1
 1.3), through the real gateway: the signed commands (goal, stop, approvals, questions, summary, send, voice) with each
 refusal of the token, the scope, the signature (missing, garbled, stale, replayed, another key's, a changed body) and the
 step-up; the Lens's screen (redacted text from swarmbox-tabs, capped, 304 on the same sig); watching.json while a phone

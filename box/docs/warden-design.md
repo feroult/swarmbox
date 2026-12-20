@@ -1,12 +1,10 @@
 # Restart and rebuild from inside the box: the warden (Design)
 
-Status: **built** for Linux and WSL with systemd (steps 1 to 4 of section 11, 2026-12-03): `swarmbox restart`,
-`swarmbox warden on|off|status|serve`, `swarmbox update --local` (`container/host/swarmbox-host`), `swarmbox-box`
-(`container/scripts/swarmbox-box.py`), `GET/POST /api/box` and the Box card of Settings › System; the check for a newer release
-and the `update` verb (2.1, 2026-12-10). Not yet: the app's contract
-(step 5) and macOS. `swarmbox setup` turns the warden on where it can run, and `load` (the rebuild) is a dev option, off until
-`swarmbox warden on --dev` (4.4). The spikes behind it are in section 9. It replaced
-`dev/local-watch.sh` and `dev/local-up.sh`, which were removed (section 8).
+Status: built for Linux and WSL with systemd: `swarmbox restart`, `swarmbox warden on|off|status|serve`, `swarmbox update --local`
+(`container/host/swarmbox-host`), `swarmbox-box` (`container/scripts/swarmbox-box.py`), the `/api/box` routes and the Box card of
+Settings › System, the check for a newer release and the `update` verb (2.1). The app can restart the box (`POST /m/v1/box/restart`,
+11); it has no status document yet. macOS is not supported (3). `swarmbox setup` turns the warden on where it can run, and `load`
+(the rebuild) is a dev option, off until `swarmbox warden on --dev` (4.4).
 
 From inside the box, the user (in the Web Studio, the app or a shell) can restart the box, apply pending settings (a reset), update
 to the newest release, build the box's image from a checkout and switch to it, and go back to the published image. A small host program, the **warden**, does
@@ -36,7 +34,7 @@ Goals:
 
 Non-goals:
 
-- **No fallback.** Without systemd user services (later: launchd), restart and rebuild from the box are not offered. The Web
+- **No fallback.** Without systemd user services, restart and rebuild from the box are not offered. The Web
   Studio shows the host command to run (`swarmbox restart`, `swarmbox reset`) and how to enable the warden. `swarmbox` never spawns
   a background watcher of its own. Such a watcher ends with the terminal (on WSL in particular), can run twice, keeps old code
   after an update, has no log and no obvious off switch, and would be one more long-lived listener for requests from the box. The
@@ -73,7 +71,7 @@ Non-goals:
 In the box: `swarmbox-box status|check|restart|reset|update|rebuild [--from PATH]|release` (exit codes in 4.4). The sysop may *propose* one as
 a pending action (Allow / Cancel), for example after a creation setting changed. It never runs one without Allow.
 
-The app gets the same card through `contracts/` (a status document and the verbs), as its own step.
+The app can ask for a restart (`POST /m/v1/box/restart`, section 11); the rest of the card is not in its contract yet.
 
 ### 2.1 Knowing there is a newer release, and updating
 
@@ -118,7 +116,7 @@ The app gets the same card through `contracts/` (a status document and the verbs
 | WSL2 with systemd (`[boot] systemd=true` in `/etc/wsl.conf`, the default on recent installs) | same | no | yes |
 | WSL2 without systemd | none. `swarmbox setup` says how to turn systemd on: one `sudo` edit of `/etc/wsl.conf` and `wsl --shutdown`. SwarmBox never does that itself. | once, by the user | no: host commands only |
 | Linux without systemd | none | n/a | no: host commands only |
-| macOS | later: a LaunchAgent (launchd also activates on a socket), but a unix socket does not cross the Podman VM (section 9) | no | not yet |
+| macOS | none: a unix socket does not cross the Podman VM (`warden status` says so; section 9) | n/a | no: host commands only |
 
 ### 3.1 The units (Linux and WSL)
 
@@ -156,14 +154,14 @@ StandardError=journal
   is refused rather than escaped for systemd.
 - The service gets the XDG folders and the `PATH` of the shell that ran `warden on`: a user manager's environment has neither.
 - `KillMode=process`: a box the job starts is born in the instance's cgroup (its `conmon`, and with the cgroupfs manager the box
-  itself). With the default `control-group`, systemd ended the new box when the warden exited, right after `wait_ready` had passed
-  (found on WSL, 2026-12-04; `systemd-socket-activate` has no cgroup, so the socket tests could not see it).
+  itself). With the default `control-group`, systemd ends the new box when the warden exits, right after `wait_ready` passed
+  (`systemd-socket-activate` has no cgroup, so the socket tests do not see this).
 - `<state>` is `STATE_DIR` (`XDG_STATE_HOME`). A socket path longer than `SOCK_LIMIT` is refused (set a shorter
   `XDG_STATE_HOME`).
 - Logs: `journalctl --user -u 'swarmbox-warden-<box>@*'`. Off switch: `swarmbox warden off` disables the socket and removes the
   units.
 - **Linger** (`loginctl enable-linger`) is not turned on by SwarmBox. The warden needs to live as long as the rootless box, which
-  has the same constraint today. `swarmbox warden status` says when linger is off.
+  has the same constraint. `swarmbox warden status` says when linger is off.
 
 `swarmbox warden status` reports `on`, `off` or `unsupported (<reason>)`, and the status file (4.3) carries the same answer, so the
 Web Studio never guesses.
@@ -191,7 +189,7 @@ namespace**: with it, a remount read-write works and writes reach the host (show
 ### 4.2 The protocol
 
 One request per connection. The box sends one line with a verb from a fixed list, with no arguments. The warden reads it with
-`timeout 5 head -n 1 | head -c 17`: one line, at most 16 bytes, within 5 s. A silent client, a long line or an unknown verb is
+`timeout 5 sh -c 'read -r'` and drops a line longer than 16 bytes: one line, at most 16 bytes, within 5 s. A silent client, a long line or an unknown verb is
 refused and logged without its content. **The box is known by the socket it connected to (the unit's box name), never by what it
 sends.**
 
@@ -214,7 +212,7 @@ keeps it so).
 | Verb | The warden runs | Gives the box | Remaining risk |
 |---|---|---|---|
 | `status` | nothing | a fresh `status.json` | none |
-| `restart` | `swarmbox restart` (new: stop and start the same container) | nothing (it can end itself) | denial of service |
+| `restart` | `swarmbox restart` (stop and start the same container) | nothing (it can end itself) | denial of service |
 | `reset` | `swarmbox reset`, with the installed script and the host's config | nothing (the config is the host's) | denial of service |
 | `load` | 5.3, then `swarmbox reset` on that image, with a rollback | an image it built, with the **same** creation flags | disk and CPU on the host |
 | `release` | `IMAGE` back to the published image of the installed version's series (`REGISTRY_REPO` of `DEFAULTS`, tag X.Y), pull, reset | nothing (the user's own release) | denial of service |
@@ -245,7 +243,7 @@ keeps it so).
 - The image built in the box carries `/usr/local/share/swarmbox/ORIGIN`: the checkout's path **in the box** and the commit. The
   build writes it (`swarmbox-box rebuild`), next to the existing `COMMIT`. It is data for the box's own UI. The host never reads it.
 - The host sets the label `swarmbox.origin`: `release` when `IMAGE` is a registry image, `box-build` when it is the tag the warden
-  made (5.3). It is set on every creation, like the six labels the host reads today (5.1, invariant 7).
+  made (5.3). It is set on every creation, like the other labels the host reads (5.1, invariant 7).
 - *Rebuild* is offered when the label is `box-build` and `ORIGIN` names a checkout that still exists in the box.
 
 ## 5. Threat model
@@ -272,10 +270,9 @@ host user and stays editable by the agent. That includes any checkout the box is
    cannot ask for capabilities, devices, mounts or a network. Its `VOLUME` lines give anonymous volumes (disk only), and its
    labels cannot override the host's.
 5. The installed host script and support folder are **never replaced** because of a request from the box.
-6. The warden refuses to run (`unsupported: workspace contains host files`) when the workspace is `$HOME`, or is or contains
-   `~/.config/swarmbox`, `~/.local/share/swarmbox`, `~/.local/state/swarmbox` or `~/.local/bin`. There the box already writes the
-   host's config and programs, and an unattended reset would apply them. (`swarmbox up` should warn about the same case. That is
-   a separate change.)
+6. The warden reports itself unsupported (`the workspace … holds the host's own files`) when the workspace is `$HOME`, or is or
+   contains `~/.config/swarmbox`, `~/.local/share/swarmbox`, `~/.local/state/swarmbox` or `~/.local/bin`. There the box already
+   writes the host's config and programs, and an unattended reset would apply them.
 7. The host **sets every `swarmbox.*` label it reads**, on every creation. An image's labels merge into the container's, and only a
    label the host sets itself wins over them (tested, section 9).
 8. The box never has `CAP_SYS_ADMIN` in its own user namespace (4.1).
@@ -331,9 +328,9 @@ Cost (2 GB image, section 9): about 32 s into the throwaway store plus 9 s into 
 
 ### 5.4 The build in the box
 
-`swarmbox-box rebuild [--from PATH]` builds like `dev/dev-build.sh` today, with the nested Podman. The scratch Containerfile adds
+`swarmbox-box rebuild [--from PATH]` builds like `dev/dev-build.sh`, with the nested Podman. The scratch Containerfile adds
 `APT::Sandbox::User "root"` after the first `FROM` (needed for apt in a nested rootless build), **and removes it in a last step**, so
-the image matches a host build (today's `dev-build.sh` leaves `99swarmbox-dev-sandbox` in the image). It writes `ORIGIN`, then
+the image matches a host build (`dev/dev-build.sh` leaves `99swarmbox-dev-sandbox` in the image). It writes `ORIGIN`, then
 `podman save --format oci-archive` straight into the socket after the `load` line, with no file in between. The build's layer
 cache stays in the box's own store (the `<name>-containers` volume), so the next rebuild is incremental.
 
@@ -361,14 +358,16 @@ design puts the boundary: a box-built image gains nothing on the host (5.1), so 
 
 ## 6. Web Studio
 
-- `GET /api/box` (the status file, the box's own `ORIGIN` and the checkout's `HEAD`) and `POST /api/box/{restart,reset,rebuild,
-  release}`, behind the same login, with an `Origin` check (they change state and are reachable through the tunnel).
+- `GET /api/box` (the status file, the box's own `ORIGIN` and the checkout's `HEAD`), `POST /api/box/{restart,reset,release,update,
+  rebuild}`, and for the release check `GET /api/box/update`, `POST /api/box/check` and `POST /api/box/update-prefs`
+  (`container/web/herdr/routes-box.mjs`). Behind the same login, every POST with an `Origin` check (they change state and are
+  reachable through the tunnel).
 - The card, the overlay and the reconnect with a backoff. The pending state comes from `status.json`, never from a guess in the
   browser.
 
 ## 7. Host CLI
 
-- `swarmbox restart`: new. Stop and start under the lock, then `wait_ready`, the connector and the host connection, like `up`.
+- `swarmbox restart`: stop and start under the lock, then `wait_ready`, the connector and the host connection, like `up`.
 - `swarmbox warden on [--dev|--no-dev]|off|status`, and `swarmbox warden serve <box>` (internal: what the unit runs).
   `status` prints `on (dev)` with the dev option.
 - `swarmbox update --local`: installs the script and support files of the image the box runs, after showing what differs from the
@@ -378,72 +377,46 @@ design puts the boundary: a box-built image gains nothing on the host (5.1), so 
 - `swarmbox setup` runs `warden on` (without `--dev`) and prints one line either way: on, or that the box restarts from the
   host only, with `swarmbox warden status` for the reason. `SWARMBOX_NO_WARDEN=1` skips it.
 
-## 8. Findings in the current dev scripts, and their retirement
+## 8. The dev scripts it replaced
 
-`dev/local-watch.sh` was the first version of this idea: a host loop that watches a trigger file the box can write. All four
-findings were confirmed on 2026-12-03 (WD-01 by reading, the others by running them). Each applies whenever these scripts run
-against a checkout that agents can write.
+`dev/local-watch.sh` and `dev/local-up.sh` were the first version of this idea: a host loop that watched a trigger file the box
+could write, and ran the checkout's `local-up.sh`. Their findings shaped 5.1: the host ran code the agent could edit (WD-01), ran
+`git status` and with it the checkout's `core.fsmonitor` (WD-02), wrote through links in a folder the agent controls (WD-03), and
+installed an image's `swarmbox` script without showing it (WD-04). Both scripts were removed. `swarmbox-box rebuild --from PATH`,
+`swarmbox-box release`, `swarmbox update --local` (with the diff and a question) and the warden do their work.
 
-| ID | Severity | Where | Problem |
-|---|---|---|---|
-| WD-01 | high | `dev/local-watch.sh` (`LOCAL_UP=$ROOT/dev/local-up.sh`) | The host loop runs the **checkout's** `local-up.sh`, which the agent can edit. The allowlist of flags in the trigger does not help, because the code that runs is the agent's. |
-| WD-02 | high | `dev/local-up.sh` (`git -C "$ROOT" status --porcelain`) | On the host it runs `core.fsmonitor` from the checkout's `.git/config`. Shown: the command ran. `rev-parse` alone does not run it. |
-| WD-03 | high | `dev/local-watch.sh` (`.status`, and `.log` through `tee`, under `<checkout>/.work/`) | The host writes through links in a folder the agent controls. Shown: a link from `.work/local-reload.log` to a "bashrc" got the build's output, which the agent controls. |
-| WD-04 | medium | `dev/local-up.sh` (`install_from`) | Installs into `~/.local/bin` the `swarmbox` script of an image built from the checkout, without showing it. |
+## 9. Spikes
 
-**Retirement**: both scripts, and their tests, were removed with the warden. What they did maps as follows:
+Run in a development box with nested rootless Podman 5.4.2 (kernel 6.6, WSL2), so "host" in them is the box's level; the scripts
+are not kept. What they showed, and where it is used:
 
-| Before | After |
-|---|---|
-| `local-up.sh` (build from this checkout, switch) | `swarmbox-box rebuild --from PATH` in the box |
-| `local-up.sh --release` | `swarmbox-box release` |
-| `local-up.sh`'s script install | `swarmbox update --local` on the host, with the diff and a question |
-| `local-watch.sh` / `--trigger` | the warden |
+- A unix socket on a read-only bind mount connects, as uid 1000 and as root; writes, removal and replacement there are refused, and
+  atomic renames are seen. A remount read-write is refused without `CAP_SYS_ADMIN` (locked mounts) and **allowed** with it (4.1,
+  invariant 8).
+- A hostile Containerfile in `podman build`: paths out of the context are refused, but `RUN --network=host` wins over
+  `--network=none`, `bind,from=<image>` reads any local image, and `type=cache` is shared per user (5.2).
+- `podman load` and `pull oci-archive:`/`docker-archive:` apply the names inside the archive; a throwaway store launders them (5.3).
+- `Accept=yes` with a sh handler (`systemd-socket-activate --inetd`): the verb read with a size and time cap, injection, long lines,
+  a 13 GB stream and a silent client refused or cut, and a client that hangs up does not stop the job (3.1, 4.2).
+- Cost with a 2.1 GB image: `podman save` 15 s, the throwaway store 32 s, the main store by ID 9 s, 2.1 GB of temporary disk.
+- Image labels merge into the container's and only labels the host sets win (invariant 7). `STOPSIGNAL` and `VOLUME` apply.
 
-The interim fixes this section once proposed were not needed: the scripts went at once.
-
-## 9. Spikes (2026-12-03)
-
-They ran in the development box with its nested rootless Podman 5.4.2 (kernel 6.6, WSL2), so "host" in them is the box's level.
-The scripts are not kept: each claim below names what was done.
-
-| # | Question | Result |
-|---|---|---|
-| 1 | Connect to a unix socket on a read-only bind mount, `--userns=keep-id:uid=1000,gid=1000`, and as root | Works both ways. Writes, removal and replacement in that folder are refused (`Read-only file system`). Atomic renames of `status.json` are seen. |
-| 1b | Remount read-write | Refused for the box's flags and capabilities (uid 1000, and root with no `CAP_SYS_ADMIN`), and in a nested `unshare -Urm` with full capabilities (locked mounts). **Allowed** with `--cap-add SYS_ADMIN`: the write reached the host folder. Hence invariant 8. |
-| 2 | What a hostile Containerfile reaches in `podman build` | `../`, absolute paths and symlinks out of the context: refused (bind, `COPY`, `ADD`, `cache,src=`). `--mount=type=secret` and `type=ssh` without the flags: empty. `RUN --security` and `RUN --device`: refused. `RUN --network=host`: allowed, **and it wins over `--network=none` and `--network=private`**. `bind,from=<local image>`: reads it. `type=cache`: persists in `/var/tmp/buildah-cache-<uid>`; `TMPDIR` moves it. Hence 5.2. |
-| 3 | Does `podman load` / `pull oci-archive:` / `pull docker-archive:` apply names from the archive? | Yes, all three: a victim tag was moved to the attacker's image, and a docker-archive can carry several names. |
-| 4 | Laundering through a throwaway store | Works. The victim stays. The main store gets only `localhost/sha256:<ID>`. It needs overlay on a real file system (or vfs, slow). |
-| 5 | `Accept=yes` with a sh handler (`systemd-socket-activate --inetd`) | Verb read with a size and time cap. A client that hangs up mid-job does not stop the job. Injection, long lines, a 13 GB stream and a silent client are all refused or cut. |
-| 6 | WD-02 and WD-03 | Both reproduced (8). |
-| 7 | Cost of the load with a 2.1 GB image | `podman save` 15 s. Stream into the throwaway store 32 s. Into the main store by ID 9 s (optimistic: the layers were already there). Temporary disk 2.1 GB. |
-| 8 | Image labels | They merge into the container's. Labels the host sets win. Others (`swarmbox.origin=release:9.9.9`) pass through. Hence invariant 7. `STOPSIGNAL` and `VOLUME` from the image apply. |
-
-Open:
-
-1. macOS: a unix socket does not cross the Podman VM. A host-initiated channel (the warden under launchd keeps a `podman exec`
-   into the box open, and the box writes the verb and the archive on it) would work, but is not tried.
-2. A shorter downtime: the new container cannot start beside the old one (the same ports), so the switch stays remove, then
-   create, with the rollback.
-3. The real host level (rootless Podman on a WSL or Linux host, not nested) for spikes 1 and 4, in the first slow test of step 2.
+Open: macOS (a unix socket does not cross the Podman VM; a host-initiated channel, a `podman exec` the warden keeps open, is not
+tried), and a shorter downtime (the new container cannot start beside the old one: the same ports).
 
 ## 10. Later: the box as a user unit (Quadlet)
 
 Running the box itself as a systemd user unit (a Quadlet `.container` written from the creation flags, Podman 4.4 or later) would
 make the restart native (`systemctl --user restart`). It would also close the known gap that the box does not start again after a
-host reboot ([design.md](design.md), section 16). The warden stays the box's way to *ask*. That step is separate and larger.
+host reboot ([design.md](design.md)). The warden stays the box's way to *ask*. That step is separate and larger.
 
 ## 11. Steps
 
-Steps 1 to 4 are done (`tests/fast/test_host_warden.py`, `test_box_cli.py`, `test_box_web.py`; the socket tests run the real
-`swarmbox-box` against `warden serve` under `systemd-socket-activate`). Not run yet: a real systemd user manager and the real
-Podman of a host (section 9, open item 3).
+Steps 1 to 4 (retire the dev scripts; the host's restart, mount, label, units, verbs and rollback; `swarmbox-box`, the routes and
+the card; the rebuild with the laundering and `swarmbox update --local`) are done. Tests: `tests/fast/test_host_warden.py`,
+`test_box_cli.py`, `test_box_web.py`; the socket tests run the real `swarmbox-box` against `warden serve` under
+`systemd-socket-activate`.
 
-1. Retire `local-watch.sh` and `local-up.sh` (8).
-2. Host: `swarmbox restart`, the warden mount and the `swarmbox.origin` label, `swarmbox warden on|off|status|serve` with the
-   units, the verbs `status`, `restart`, `reset` and `release`, and the rollback. Fast tests with a fake `systemctl` and Podman, as
-   the existing host tests do; a slow test with `systemd-socket-activate` and real Podman.
-3. Box: `swarmbox-box`, `GET/POST /api/box`, the card and the reconnect overlay.
-4. Rebuild: `swarmbox-box rebuild`, the `load` verb with the laundering (5.3), and `swarmbox update --local`. Then delete
-   `local-up.sh`.
-5. `contracts/`: the status document and the verbs for the app.
+Step 5, the app's contract, is partly done: `POST /m/v1/box/restart` (capability `box.admin`,
+`contracts/m-v1/schemas/box-restart-request.schema.json`, served by `container/web/herdr/mobile-admin.mjs`). The status document
+and the other verbs are not in the contract yet.

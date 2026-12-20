@@ -1,4 +1,4 @@
-"""Connect the sysop's brain to the user's account (docs/sysop-brain-design.md 3.7).
+"""Connect the sysop's brain to the user's account (docs/sysop-design.md, "The hermetic brain").
 
 The brain runs hermetic (a home of its own): a login made in a tab (the agent, then its /login) is never seen by it, and is never shared, as an
 OAuth refresh rotates the refresh token and a copy would log the other side out. So the brain logs in with a token of its own: the

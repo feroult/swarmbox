@@ -85,7 +85,7 @@ The **Web Studio** around it ([docs/web-terminal.md](box/docs/web-terminal.md)):
 - **Studio toolbar** at the bottom left — **Usage** (tokens and list-price cost per worktree, agent and model, [docs/usage.md](box/docs/usage.md)), **Previews** (the servers of the box, [docs/previews.md](box/docs/previews.md)) and **Settings** (themes, agents, Sysop, voice, stacks, packages, local models).
 - **Command palette** (`Ctrl/Cmd+K` or `Alt+K`) for every action and tab, and a short **first-run tour** you can replay from it.
 - **Stuck detector** — a `STUCK?` badge on an agent that says it is working but has shown no progress for 10 minutes; it only points, never acts ([docs/stuck-detector.md](box/docs/stuck-detector.md)).
-- Five dark themes, shared with the Terminal Cockpit ([docs/theme.md](box/docs/theme.md)), in English and Brazilian Portuguese.
+- Eight themes (five dark, three light), shared with the Terminal Cockpit ([docs/theme.md](box/docs/theme.md)), in English and Brazilian Portuguese.
 
 <br>
 
@@ -150,7 +150,7 @@ swarmbox stop                         # stop the box without deleting anything
 
 Runs on your machine. Nothing phones home.
 
-SwarmBox runs in a rootless Podman container, which **shares the kernel** with your host and is not a VM boundary. It confines agent mistakes to `~/swarmbox`, keeps host Podman sockets and Cloudflare credentials outside the box, binds the web gateway to `127.0.0.1`, and sends zero telemetry. For untrusted code, run SwarmBox inside a VM ([docs/microvm.md](box/docs/microvm.md)). See [SECURITY.md](SECURITY.md).
+SwarmBox runs in a rootless Podman container, which **shares the kernel** with your host and is not a VM boundary. It confines agent mistakes to `~/swarmbox`, keeps host Podman sockets and Cloudflare credentials outside the box, binds the web gateway to `127.0.0.1`, and sends zero telemetry. For untrusted code, run SwarmBox inside a dedicated VM or on a dedicated machine; WSL2 distros share one kernel, so a second distro isolates nothing ([security model](box/docs/design.md#12-security-model)). See [SECURITY.md](SECURITY.md).
 
 ---
 
@@ -159,8 +159,8 @@ SwarmBox runs in a rootless Podman container, which **shares the kernel** with y
 Full guides live in `box/docs/`:
 
 - **Studio & workflows:** [Web Studio](box/docs/web-terminal.md) · [Worktrees](box/docs/worktrees-design.md) · [Pinned sessions](box/docs/pins-design.md) · [Stuck detector](box/docs/stuck-detector.md) · [Theme](box/docs/theme.md)
-- **Operators & addons:** [Sysop](box/docs/sysop.md) · [Voice](box/docs/voice.md) · [Local models](box/docs/local-models.md) · [Addons & Bus](box/docs/addons-design.md)
-- **Infrastructure:** [Architecture](box/docs/design.md) · [Remote access](box/docs/cloudflare.md) · [Previews](box/docs/previews.md) · [Usage](box/docs/usage.md) · [Nested Podman](box/docs/nested-podman.md) · [GPU](box/docs/gpu.md) · [KVM](box/docs/kvm.md) · [Stacks](box/docs/stacks.md) · [MicroVM](box/docs/microvm.md) · [Uninstall](box/docs/uninstall.md)
+- **Operators & addons:** [Sysop](box/docs/sysop.md) · [Voice](box/docs/voice.md) · [Local models](box/docs/local-models.md) · [MCP servers](box/docs/mcp.md) · [Addons](box/docs/addons.md)
+- **Infrastructure:** [Architecture](box/docs/design.md) · [Remote access](box/docs/cloudflare.md) · [Previews](box/docs/previews.md) · [Usage](box/docs/usage.md) · [Shared browser](box/docs/browser.md) · [Power](box/docs/power.md) · [Nested Podman](box/docs/nested-podman.md) · [GPU](box/docs/gpu.md) · [KVM](box/docs/kvm.md) · [Stacks](box/docs/stacks.md) · [Uninstall](box/docs/uninstall.md)
 
 <div align="center">
 

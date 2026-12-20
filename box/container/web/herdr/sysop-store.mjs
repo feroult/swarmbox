@@ -232,7 +232,7 @@ function liveActionLabel(call) {
 }
 
 // ---------------------------------------------------------------------------
-// The live log of the goal the sysop works on (docs/sysop-brain-design.md 4): goals/<id>/events.jsonl, written by the sysop service only,
+// The live log of the goal the sysop works on (docs/sysop-design.md, "Streaming"): goals/<id>/events.jsonl, written by the sysop service only,
 // one neutral event per line with a seq that only grows (events.py says what each one is). The gateway reads only the bytes added since its
 // last read, keeps the goal's events (compacted for a page that connects in the middle), and relays the new ones as they come. Nothing here
 // knows the output format of any brain.
@@ -1716,7 +1716,7 @@ export function writeSysopConfig(patch, {
   return payload;
 }
 
-// The sysop's summary of each tab (box/docs/sysop-first-design.md §3.6): <state>/sysop/summaries.json, written by the sysop
+// The sysop's summary of each tab (box/docs/sysop-design.md, "Tab summaries"): <state>/sysop/summaries.json, written by the sysop
 // while a phone watches. Read as it is (mobile-dto.mjs checks each entry against the contract), cached by its mtime and size;
 // a missing or broken file is no summaries.
 let summariesCache = { key: '', tabs: {} };

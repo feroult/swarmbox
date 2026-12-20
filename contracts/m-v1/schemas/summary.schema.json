@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://swarmbox.dev/contracts/m-v1/summary.schema.json",
   "title": "A tab summed up by the sysop",
-  "description": "The sysop's summary of a tab (box/docs/sysop-first-design.md §3.1): what it did and whether it needs you, made by the box's small model at a turn's end or a block, only while the app is open. Plain text, never instructions: the raw screen is the truth.",
+  "description": "The sysop's summary of a tab (box/docs/sysop-design.md, Tab summaries): what it did and whether it needs you, made by the box's small model at a turn's end or a block, only while the app is open. Plain text, never instructions: the raw screen is the truth.",
   "type": "object",
   "required": [
     "text",

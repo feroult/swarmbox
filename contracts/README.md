@@ -62,7 +62,7 @@ A change here fails both sides in the same commit when one of them no longer agr
   WebCrypto makes, and what a DER signature is converted to.
 - `vectors/auth-signature.json` is a signature both sides must verify, and a changed message they must refuse.
 
-## Signed commands (1.3; box/docs/sysop-first-design.md §11)
+## Signed commands (1.3)
 
 - A command (a goal, stop, an approval, an answer, a recording, a summary asked for) carries the device's access token
   **and** `X-SB-Signature: v1 ts=<unix seconds> key=<22 base64url characters, random> sig=<signature>`, and with step-up

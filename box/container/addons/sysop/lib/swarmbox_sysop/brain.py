@@ -1,5 +1,5 @@
 """The brain: a command that speaks MCP and runs without interaction. A resident one (Runtime, at the end of this file; Claude Code's preset:
-its words have --input-format stream-json, docs/sysop-resident-brain-design.md) is one process across goals, a goal one message on its
+its words have --input-format stream-json, docs/sysop-design.md, "The resident process") is one process across goals, a goal one message on its
 standard input, Stop an interrupt of its turn; any other template is started once per goal (run()).
 
 THE TEMPLATE (SWARMBOX_SYSOP_BRAIN). `auto` (the default: the BRAIN of the box's default agent, or of the first agent that declares one,
@@ -22,7 +22,7 @@ whole group (TERM, then KILL). The first `done` of the goal ends the run: a shor
 interrupted) unless its turn ended by itself; whatever it writes after `done` is dropped and only counted (Result.after_done).
 Credentials are not handled here: the brain inherits the environment of the service.
 
-CLAUDE CODE'S PRESET (container/addons/claude/agent/agent.conf) is the invocation of docs/spikes/mcp-loop.md: --tools "" (without it 33 built-in tools, Bash among them, stay on), --strict-mcp-config,
+CLAUDE CODE'S PRESET (container/addons/claude/agent/agent.conf) is the invocation of docs/sysop-design.md, "The hermetic brain": --tools "" (without it 33 built-in tools, Bash among them, stay on), --strict-mcp-config,
 --allowedTools 'mcp__sysop__*' with --permission-mode dontAsk (exactly our tools, anything else denied at once), --no-session-persistence,
 --system-prompt (replaces the coding-agent prompt), --output-format stream-json --verbose. Not --bare (it loses the OAuth token login) and not --safe-mode
 (it turns MCP off).
@@ -358,7 +358,7 @@ def brain_agent(text):
 
 
 def options(text):
-    """How the sysop runs the brain of a setting (docs/sysop-brain-design.md 5), from the agent's agent.conf: format (the adapter of its
+    """How the sysop runs the brain of a setting (docs/sysop-design.md, "Why a CLI brain behind MCP"), from the agent's agent.conf: format (the adapter of its
     output), resume (the template that resumes a session, or ""), stop (the polite signal), home_env (the variable that points it at the
     brain home, or ""), login (the regex of its "not logged in" words), secrets (the variables of its login), agent_dir (its folder)."""
     a = brain_agent(text)
@@ -456,7 +456,7 @@ def build(cfg, goal_dir, mcp_config, source, prompt_file=None, session_id=None, 
     return argv, {k: fill(v, values) for k, v in env_t}
 
 
-# What the brain's environment is made of (docs/sysop-brain-design.md 3.3): built, not inherited. Its own login (the agent's SECRET_ENV),
+# What the brain's environment is made of (docs/sysop-design.md, "The hermetic brain"): built, not inherited. Its own login (the agent's SECRET_ENV),
 # what a program needs to run (PATH, the locale, the time zone, proxies and certificates), the variables of its template, its home, and the
 # test hooks of the suite (SWARMBOX_TEST_*). Nothing else of the service: the box's other secrets never reach the brain.
 BASE_ENV = ("PATH", "LANG", "LANGUAGE", "LC_ALL", "LC_CTYPE", "LC_MESSAGES", "TZ", "http_proxy", "https_proxy", "no_proxy", "all_proxy",
@@ -464,7 +464,7 @@ BASE_ENV = ("PATH", "LANG", "LANGUAGE", "LC_ALL", "LC_CTYPE", "LC_MESSAGES", "TZ
 
 
 def prepare_home(path):
-    """The brain home (docs/sysop-brain-design.md 3.1): HOME of the brain, its configuration folder, its TMPDIR and its working directory,
+    """The brain home (docs/sysop-design.md, "The hermetic brain"): HOME of the brain, its configuration folder, its TMPDIR and its working directory,
     all private. Kept across goals: it holds the persistent session."""
     from .paths import private_dir
     home = {"root": private_dir(path)}
@@ -543,7 +543,7 @@ def server_env(ctx_path, paths, libdir, base=None):
 
 
 class McpHost:
-    """The goal's MCP server, run by the service OUTSIDE the brain's sandbox (docs/sysop-brain-design.md 3): it listens on a private socket
+    """The goal's MCP server, run by the service OUTSIDE the brain's sandbox (docs/sysop-design.md, "The hermetic brain"): it listens on a private socket
     for the brain's proxy, and writes its events (events.py) on its standard output, which a thread here passes to the goal's EventLog.
 
     start() returns when the server listens (or raises McpHostError); stop() ends it (TERM, then KILL)."""
@@ -896,7 +896,7 @@ def run(cfg, goal, source, goal_dir, argv, env_extra, stop_check, tick, deadline
         on_start=None, opts=None, home=None, events=None, sandbox=True, log=None):
     """Run the brain for one goal and return a Result. stop_check() is true when the stop key was pressed; tick() is called about every 0.1 s;
     deadline is the epoch at which the brain is killed, or None when unlimited.
-    home (prepare_home): the hermetic run of docs/sysop-brain-design.md 3: the environment by allowlist, the brain home, its working
+    home (prepare_home): the hermetic run of docs/sysop-design.md, "The hermetic brain": the environment by allowlist, the brain home, its working
     directory, and with `sandbox` the Landlock domain. Without it the brain inherits the service's environment and runs in the goal folder.
     events: the goal's EventLog (one is opened on goal_dir/events.jsonl when None)."""
     opts = opts or options(cfg.brain)
@@ -1040,7 +1040,7 @@ def run(cfg, goal, source, goal_dir, argv, env_extra, stop_check, tick, deadline
     return incomplete(assistant_text or res_info["text"], code, turns, cost, sid, adapter, b_adapter=b_adapter)
 
 
-# ---- the resident brain (docs/sysop-resident-brain-design.md): one process across goals, one user message per goal
+# ---- the resident brain (docs/sysop-design.md, "The resident process"): one process across goals, one user message per goal
 
 def refused_tools(adapter):
     """The sysop tools of a turn the CLI refused as unknown: the brain called them by their bare names."""

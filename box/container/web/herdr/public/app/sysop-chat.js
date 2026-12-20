@@ -163,7 +163,7 @@ export function renderApprovalCard(sysop) {
   if (wasVisible) requestFitAndResize();
 }
 
-// ---- A question of the Sysop (its brain's `ask`, docs/sysop-automations-design.md 4): a button per option, or an answer of your own
+// ---- A question of the Sysop (its brain's `ask`, docs/sysop-design.md, "Steering"): a button per option, or an answer of your own
 let shownQuestionId = '';
 let questionTimer = null;
 
@@ -547,7 +547,7 @@ export function renderReplyText(text, streaming = false) {
   return wrap;
 }
 
-// ---- The running goal, live (docs/sysop-brain-design.md 4.5): a reducer over the goal's events (sysop_events from the gateway, in seq
+// ---- The running goal, live (docs/sysop-design.md, "Streaming"): a reducer over the goal's events (sysop_events from the gateway, in seq
 // order), drawn into the running turn only. What the model chose, typed, waits for and wrote shows as it happens; a burst of text is
 // revealed at a steady pace that catches up within a few hundred milliseconds. The snapshot keeps the finished turns.
 const Live = typeof window !== 'undefined' ? window.SbSysopLive : null;          // public/sysoplive.js: the reducer (pure, tested in Node)

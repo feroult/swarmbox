@@ -1,5 +1,5 @@
 """Headless Sentinel, decoupled `box.events` / `tab.events`, 3-signal `agent.stalled` probe,
-and event-driven state triggers (docs/sysop-framework-and-event-design.md §4, §5.2, §9 Onda 2).
+and event-driven state triggers (docs/sysop-design.md, "Events and stalls").
 Run with: python3 -W error tests/fast/test_sysop_sentinel.py
 """
 import os

@@ -1,4 +1,4 @@
-"""The fetch and cache modes of the npm installers (codex, opencode, grok, copilot) for the host's addon cache (docs/addons-design.md, "The addon
+"""The fetch and cache modes of the npm installers (codex, opencode, grok, copilot) for the host's addon cache (docs/addons.md, "The addon
 cache"): ADDON_FETCH makes the folder's npm/ npm's cache and records the version npm installed; ADDON_CACHE installs that version
 --offline from a scratch copy of it, so the read-only cache is never written. A fake npm records how it was called.
 Run: python3 tests/fast/test_addon_npm_cache.py

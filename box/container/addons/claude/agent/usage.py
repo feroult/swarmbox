@@ -1,4 +1,4 @@
-"""Claude Code's usage adapter (docs/agents-design.md 3.2, docs/usage.md): one record per assistant message of its session transcripts,
+"""Claude Code's usage adapter (docs/addons.md, "Hooks", docs/usage.md): one record per assistant message of its session transcripts,
 $CLAUDE_CONFIG_DIR/projects/**/*.jsonl (default ~/.claude/projects). Each transcript is a source.
 
 A message split into several lines (one per content block) repeats its `usage`: it counts once, by message id, which is the record's

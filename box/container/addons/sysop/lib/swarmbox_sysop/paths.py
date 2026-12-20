@@ -85,10 +85,10 @@ class Paths:
     system_events = property(lambda self: os.path.join(self.state, "system_events.jsonl"))
     log = property(lambda self: os.path.join(self.state, "serve.log"))
     summaries = property(lambda self: os.path.join(self.state, "summaries.json"))
-    # the gateway's: {"until": epoch seconds} while a phone has the events socket open (docs/sysop-first-design.md 3.5)
+    # the gateway's: {"until": epoch seconds} while a phone has the events socket open (docs/sysop-design.md, "Tab summaries")
     watching = property(lambda self: os.path.join(run_root(self.env), "mobile", "watching.json"))
 
-    # the brain's own home (docs/sysop-brain-design.md 3.1): its HOME, configuration folder, TMPDIR and working directory; kept across goals
+    # the brain's own home (docs/sysop-design.md, "The hermetic brain"): its HOME, configuration folder, TMPDIR and working directory; kept across goals
     brain_home = property(lambda self: os.path.join(self.state, "brain"))
 
     def goal_dir(self, goal_id):

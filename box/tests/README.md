@@ -105,7 +105,7 @@ A test that passes on a quiet machine and fails on a loaded one is a bug of the 
 
 ## The regression ledger
 
-`docs/history/test-suite-review/regressions.md` lists the real bugs of version 1 and the test that guards each one (`layer/test_file.py::Class::test`).
+[`regressions.md`](regressions.md) lists the real bugs of version 1 and the test that guards each one (`layer/test_file.py::Class::test`).
 `fast/test_layout.py` fails when a test named there no longer exists. When you fix a bug, add the test and one row.
 
 ## Coverage is behaviours, not a percentage
@@ -124,9 +124,9 @@ python3 dev/mutate.py tests container/scripts/swarmbox-tabs.py   # which test fi
 python3 dev/mutate.py run --plan P --results R --layer fast       # only the fast files: cheap, run the survivors again with --layer slow
 ```
 
-A mutant that moved because a comment above it changed length is found again by its line. The plan of the baseline (249 mutants) is
-`docs/history/test-suite-review/mutants-plan.json`; the old suite killed 180 of them and this one kills 217, none lost
-(`mutants-after.md`, the matrix in `mutants-kill-matrix-after.json`).
+A mutant that moved because a comment above it changed length is found again by its line. The plan of the baseline (249 mutants) and
+its kill matrices are in the git history (`git show 0a276369:box/docs/history/test-suite-review/mutants-plan.json`); the old suite killed
+180 of them and this one kills 217, none lost.
 
 Run it in the test image (it starts real processes through the tests): see the head of `dev/mutate.py` for the `podman run` command.
-The baseline of the suite before the reorganisation is in `docs/history/test-suite-review/`.
+The review of the suite before the reorganisation (baseline, ledgers, mutants) is in the git history: `git show 0a276369:box/docs/history/test-suite-review/summary.md`.

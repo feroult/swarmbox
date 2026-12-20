@@ -48,7 +48,7 @@ IMAGE_SHIMS=${SWARMBOX_TEST_IMAGE_SHIMS:-/usr/local/lib/swarmbox/shims}
 # The image-level INSTALLS: what `install NAME --image` writes at build (WITH_ADDONS). Not the manifests (IMAGE_ADDONS).
 IMAGE_STATE=${SWARMBOX_TEST_IMAGE_STATE:-/opt/swarmbox/addons}
 IMAGE_MODE=0
-# The host's addon cache (`swarmbox addon prefetch`), mounted read-only by the host only when it has one (docs/addons-design.md, "The addon cache")
+# The host's addon cache (`swarmbox addon prefetch`), mounted read-only by the host only when it has one (docs/addons.md, "The addon cache")
 ADDON_CACHE_ROOT=${SWARMBOX_TEST_ADDON_CACHE:-/run/swarmbox-addon-cache}
 SB_LIB=${SWARMBOX_TEST_LIB:-/usr/local/lib/swarmbox}
 # dir_of PATH: sets DIR_V to what `dirname PATH` prints, without a process
@@ -222,7 +222,7 @@ agents_lib() {
     return 1
 }
 
-# check_agent_dir DIR: an addon with an agent/ folder is a coding agent (docs/agents-design.md 3.2); its agent.conf, icon and hooks are
+# check_agent_dir DIR: an addon with an agent/ folder is a coding agent (docs/addons.md, "Agent addons"); its agent.conf, icon and hooks are
 # checked by the registry library itself (one reader of the format), each problem appended to ERRS.
 check_agent_dir() {
     local dir=$1 lib line
@@ -528,7 +528,7 @@ user_shims_dir() {
 # "Installed" for UPDATE=self means: the record self/.swarmbox-env exists AND the command resolves to an executable that is not the
 # shim. A stale record with a deleted binary, or a binary with no record, counts as not installed and is installed again.
 
-# The locks (docs/addons-design.md, "Locks and the order of the start's installs"), files of LOCK_DIR held with flock: addon.<name>,
+# The locks (docs/addons.md, "Locks, and the order of the start's installs"), files of LOCK_DIR held with flock: addon.<name>,
 # one per addon, around everything that changes <addons>/<name> (install, update, use, remove); download.<n>, the slots of the installs
 # that download (at most DOWNLOADS at once; an install from the host's addon cache takes none); prepare, around prepare.sh and the
 # agent registry after an install. An addon writes only its own tree (and, UPDATE=self, its own files in ~/.local), so two addons
@@ -785,7 +785,7 @@ installer_once() {
     ) </dev/null >&2 9>&- 8>&- 7>&- 6>&-
 }
 
-# ---- the host's addon cache (docs/addons-design.md, "The addon cache") ----------------------------------------------------------
+# ---- the host's addon cache (docs/addons.md, "The addon cache") ----------------------------------------------------------
 # <cache>/<name>/ holds `meta` (KEY=VALUE lines, read, never sourced), `SHA256SUMS` (of every file below files/) and `files/`, what
 # the installer wrote in fetch mode (ADDON_FETCH), files/version being the version it resolved. Only an addon whose image manifest
 # says PREFETCH takes part. Nothing in it is per box: prefetch runs in a throwaway container, with a scratch HOME and prefix.
@@ -2132,7 +2132,7 @@ cmd_doctor() {
     exit "$needfix"
 }
 
-# ---- the start's installs: startup, status (docs/design.md, "Step 12 and its record"; docs/addons-design.md, "Locks and the order ...") --
+# ---- the start's installs: startup, status (docs/design.md, "Step 12 and its record"; docs/addons.md, "Locks, and the order ...") --
 # PROGRESS_DIR (FILE.d beside the record FILE) holds one folder per addon and `_` for the whole, one small file per field: state,
 # source, started, finished, reason. pset writes a field and renders FILE again, under the lock PROGRESS_DIR/.lock (descriptor 7),
 # so the installs that run side by side never write the record over each other. FILE itself is only ever replaced by a rename.

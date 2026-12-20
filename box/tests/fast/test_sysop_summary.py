@@ -1,4 +1,4 @@
-"""Fast tests of the sysop's summary of each tab (summary.py, docs/sysop-first-design.md 3 and 7): the gates and their log lines, the
+"""Fast tests of the sysop's summary of each tab (summary.py, docs/sysop-design.md, "Tab summaries"): the gates and their log lines, the
 coalescing, the budgets, the catch-up, the answers, summaries.json and `swarmbox-sysop summarize`. A fake reader stands for the model.
 
 Run: python3 tests/fast/test_sysop_summary.py

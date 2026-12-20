@@ -9,7 +9,7 @@ a transcript unchanged since the last time is not read again); `swarmbox-worktre
 Studio every hour. A ledger that cannot be written is kept in memory for the run.
 
 THE ADAPTERS. How to read an agent's transcripts is that agent's own knowledge: the usage adapter `usage.py` of its addon
-(docs/agents-design.md 3.2), found through the agent registry: `sources(home, env)` names its transcripts, `records(source, home, env)`
+(docs/addons.md, "Agent addons"), found through the agent registry: `sources(home, env)` names its transcripts, `records(source, home, env)`
 gives the requests of one, each with an id of its own. An agent without the adapter is not in the report.
 
 A session belongs to the folder it started in; a folder inside a SwarmBox worktree (…/worktrees/<repo>/<name>/…) counts for that

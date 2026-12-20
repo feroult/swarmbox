@@ -1,5 +1,5 @@
-"""Fast tests of the hermetic brain (docs/sysop-brain-design.md 3): what the brain gets and what it does not, run the way the service
-runs it: resident (brain.Runtime, docs/sysop-resident-brain-design.md), the goal's MCP server hosted outside the sandbox (brain.McpHost)
+"""Fast tests of the hermetic brain (docs/sysop-design.md, "The hermetic brain"): what the brain gets and what it does not, run the way the service
+runs it: resident (brain.Runtime, docs/sysop-design.md, "The resident process"), the goal's MCP server hosted outside the sandbox (brain.McpHost)
 behind the reconnecting proxy, the brain home, the environment by allowlist, the Landlock domain (without the suite's extra folder: only
 the brain home and /dev), and the live log of the goal.
 
@@ -263,7 +263,7 @@ class McpHostSocket(unittest.TestCase):
 
 
 class ReconnectingProxy(unittest.TestCase):
-    """mcp-proxy --reconnect (docs/sysop-resident-brain-design.md 3): one brain, a server per goal on the same socket path."""
+    """mcp-proxy --reconnect (docs/sysop-design.md, "The resident process"): one brain, a server per goal on the same socket path."""
 
     def setUp(self):
         self.e = ss.Env()

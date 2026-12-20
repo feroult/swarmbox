@@ -1,4 +1,4 @@
-"""`swarmbox addon prefetch` and `swarmbox addon status` on the host (docs/addons-design.md, "The addon cache"): it fills the host's addon cache in a throwaway
+"""`swarmbox addon prefetch` and `swarmbox addon status` on the host (docs/addons.md, "The addon cache"): it fills the host's addon cache in a throwaway
 container of the image, with no box and no workspace, and never forwards to a box; status reads the record of the start's installs in a
 running box and never starts one. Podman is the fake of tests/support.
 Run: python3 tests/fast/test_host_addon_prefetch.py

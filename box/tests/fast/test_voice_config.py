@@ -194,11 +194,6 @@ class DocsTests(unittest.TestCase):
         self.assertRegex(recent, r"- Added: .*`voice`")
         self.assertIn("swarmbox update", recent)
 
-    def test_the_usage_and_every_key_are_documented_in_the_status_line_of_the_design(self):
-        text = read(os.path.join(ROOT, "docs", "voice-design.md"))
-        self.assertRegex(text.splitlines()[2], r"^Status: ")
-        self.assertNotIn("design only, nothing is implemented", text)
-
 
 if __name__ == "__main__":
     unittest.main()

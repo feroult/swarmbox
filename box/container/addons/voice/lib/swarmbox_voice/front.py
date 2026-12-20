@@ -21,7 +21,7 @@ hand a transcript to the browser.
 
 Rules kept for the two routes: an `Origin`, when there is one, must name the `Host` (else 403), as the web server does for its own routes; a POST
 needs the WAV content type and a Content-Length (a cross-site form cannot send that type), no chunked bodies; the body is capped (8 MiB);
-at most 16 voice requests at a time (a 503 beyond that, never a queue on the terminal); a failure is a JSON error for that request only.
+at most 8 voice requests at a time (MAX_VOICE) (a 503 beyond that, never a queue on the terminal); a failure is a JSON error for that request only.
 Anything that is not /voice/ is piped to the web server byte for byte, both ways (the web server's answer, frame headers included, is its own; the front's own answers get FRAME_GUARD). A request without `Upgrade: websocket` gets `Connection: close` (one connection
 is one request, so the first head is the only one this front ever reads); a websocket upgrade keeps its head untouched, since the server's
 same-origin check needs the original Host and Origin.

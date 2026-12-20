@@ -25,7 +25,7 @@ mv -f "$tmp" "$out" || { echo "claude mcp: cannot write $out" >&2; exit 1; }
 
 # The box's own layer of settings, <workspace>/.claude/swarmbox-settings.json, which MCP_ARGS passes with --settings beside the user's
 # settings (Claude Code adds its hooks to the user's, measured with 2.1.341): the hooks of agent/power-hooks.json, which tell
-# swarmbox-power about the agent's monitors and scheduled prompts (docs/power-waits.md). Rewritten at every prepare, so a new image's
+# swarmbox-power about the agent's monitors and scheduled prompts (docs/power.md, "What was measured"). Rewritten at every prepare, so a new image's
 # hooks reach every workspace. Claude Code refuses a --settings file that is missing, so a copy that fails leaves an empty one.
 layer="$HOME/.claude/swarmbox-settings.json"
 ltmp=$(mktemp "$HOME/.claude/.swarmbox-settings.json.XXXXXX") || { echo "claude mcp: cannot create a temporary file" >&2; exit 1; }

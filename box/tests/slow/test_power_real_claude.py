@@ -1,4 +1,4 @@
-"""The waits of swarmbox-power against a real Claude Code (docs/power-waits.md): what it says after a turn, and what its hooks tell the
+"""The waits of swarmbox-power against a real Claude Code (docs/power.md, "What was measured"): what it says after a turn, and what its hooks tell the
 box, are what the box was built on. A canary for a new version of Claude Code: it fails when the strings or the hook events change.
 
 A private herdr-core in a short temporary folder (never the live one), the real `claude` (its binary, not the box's shim: the shim sets

@@ -1,6 +1,6 @@
 """swarmbox_agents: the agent registry of SwarmBox (installed as /usr/local/lib/swarmbox/swarmbox_agents.py).
 
-An addon is a coding AGENT if and only if it has `agent/agent.conf` (docs/agents-design.md 3.2). This module reads those declarations
+An addon is a coding AGENT if and only if it has `agent/agent.conf` (docs/addons.md, "Agent addons"). This module reads those declarations
 from the two addon levels (the image's manifests and the user's), and is the only place in Python that knows which programs are agents:
 swarmbox-tabs, swarmbox-state, swarmbox-pins, swarmbox-worktree and the sysop ask it, never a list of their own. Its twin in Node is
 container/web/herdr/agents.mjs; both are checked against the same vectors (tests/support/fixtures/agents/cases.json).
@@ -46,7 +46,7 @@ KEY_RE = re.compile(r"^[A-Z][A-Z0-9_]*$")
 BAD_VALUE_RE = re.compile(r'["$\\`]')
 PLACEHOLDER_RE = re.compile(r"\{([a-z_]+)\}")
 
-# The built-in terminal profiles (docs/agents-design.md 3.2). `tui` holds today's agy-tuned numbers; an agent's TERM_* keys override it.
+# The built-in terminal profiles (docs/addons.md, "Agent addons"). `tui` holds today's agy-tuned numbers; an agent's TERM_* keys override it.
 TERM_DEFAULTS = {
     "resize_quiet_ms": 900, "resize_cap_ms": 3500, "resize_client_fallback_ms": 4200,
     "hydrate_gap_ms": 60, "hydrate_min_bytes": 256, "hydrate_flush_ms": 460, "hydrate_cap_ms": 1400,
@@ -298,12 +298,12 @@ def _agent_from(dirpath, level, conf, values, env):
         "reply": {"format": values.get("REPLY", ""), "dir": values.get("REPLY_DIR", ""), "dir_env": values.get("REPLY_DIR_ENV", "")},
         "namer": values.get("NAMER", ""),
         "brain": values.get("BRAIN", ""),
-        # how the sysop runs that brain (docs/sysop-brain-design.md 5): the adapter of its output, how it resumes, how it is stopped
+        # how the sysop runs that brain (docs/sysop-design.md, "Why a CLI brain behind MCP"): the adapter of its output, how it resumes, how it is stopped
         # politely, the variable that points it at a home of its own, the words of its output that mean "not logged in"
         "brain_opts": {"format": values.get("BRAIN_FORMAT") or "text", "resume": values.get("BRAIN_RESUME", ""),
                        "stop": values.get("BRAIN_STOP") or "TERM", "home_env": values.get("BRAIN_HOME_ENV", ""),
                        "login_failure": values.get("BRAIN_LOGIN_FAILURE", "")},
-        # how the Studio connects that brain to the user's account (docs/sysop-brain-design.md 3.7): a command that prints a long-lived
+        # how the Studio connects that brain to the user's account (docs/sysop-design.md, "The hermetic brain"): a command that prints a long-lived
         # token once the user authorized it in a browser, the regex of that token in its output, and the variable it goes in
         "brain_connect": {"cmd": values.get("BRAIN_CONNECT", ""), "token": values.get("BRAIN_CONNECT_TOKEN", ""),
                           "env": values.get("BRAIN_CONNECT_ENV", "")},
@@ -479,7 +479,7 @@ def _bare_shell(argv, fg):
 
 
 def detect(term, env=None, live=False):
-    """The agent a terminal runs, by the one detection order of docs/agents-design.md 3.3: the OSC 7501 `app` it reports, then its
+    """The agent a terminal runs, by the one detection order of docs/addons.md, "Which agent runs": the OSC 7501 `app` it reports, then its
     foreground process, then (not for `live`) the `swarmbox.agent` label, trusted only when the terminal is not a bare login shell (its
     argv is longer than `bash -l`, or its foreground is a program that is not a shell: an agent that runs as `node`).
     Never the tab name. `term` is a herdr-core terminal object or a row of `swarmbox-tabs list` (keys status, foreground/cmd, labels/agent)."""
@@ -507,7 +507,7 @@ def effective_status(status, env=None):
     """The OSC 7501 status as the box reads it: a `working` whose `msg` is all of the IDLE_MSG of the agent that reported it (its `app`)
     is `idle`, its msg kept; the numbers in that msg, added up, are how many background tasks the turn left that the agent awaits
     (`background`). Claude Code says `working` with "1 shell still running" or "1 shell, 1 monitor still running" after a turn that left
-    tasks it will be notified about: the agent waits for the user, and swarmbox-power counts the tasks as a wait (docs/power-waits.md).
+    tasks it will be notified about: the agent waits for the user, and swarmbox-power counts the tasks as a wait (docs/power.md, "What was measured").
     Anything else is returned as it is."""
     if not isinstance(status, dict) or status.get("state") != "working" or not status.get("msg"):
         return status
@@ -887,7 +887,7 @@ FUNC_NAME_RE = re.compile(r"^[A-Za-z_][A-Za-z0-9_-]*$")
 # NAME=0 passed with `swarmbox env add NAME` opts out of one), the words that give it the box's MCP servers (always: they are not a
 # permission) and, for a session started in a Git
 # repository whose commit has a digest (the sysop's autocontext writes $SB_STATE_DIR/sysop/digests/<commit>.md), its CONTEXT_ARGS with
-# the digest in the form the agent takes best (docs/agents-design.md): {context_file} the file (Claude Code:
+# the digest in the form the agent takes best (docs/addons.md): {context_file} the file (Claude Code:
 # --append-system-prompt-file, its system prompt), {context_dir} a folder holding it as AGENTS.md (Antigravity: --add-dir, its rules;
 # digests/dirs/<commit>/), {context_toml} its text as a TOML string (Codex: -c developer_instructions=, a developer message). No file,
 # no words: the agent starts as it would without the sysop. The commit is read after the guard, which may have moved the shell into a
@@ -1143,7 +1143,7 @@ def shell_functions(env=None):
         out.append("%s() {\n    _sb_agent_run %s \"$@\"\n}\n" % (a["cmd"], " ".join(words)))
     if not every:
         return ""
-    return "# generated by swarmbox-agents sh: the shell functions of the agents of the box (docs/agents-design.md)\n" + SHELL_HELPER + "".join(out)
+    return "# generated by swarmbox-agents sh: the shell functions of the agents of the box (docs/addons.md)\n" + SHELL_HELPER + "".join(out)
 
 
 # ---- command line: swarmbox-agents ---------------------------------------------------------------------------------------------------

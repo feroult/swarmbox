@@ -1,4 +1,4 @@
-// Wave 4 Attention Engine, Push Dispatcher, Read-Sync & N4 Briefing (box/docs/sysop-framework-and-event-design.md §6, §9 Onda 4).
+// Wave 4 Attention Engine, Push Dispatcher, Read-Sync & N4 Briefing (box/docs/sysop-design.md, "Attention").
 //
 // Responsibilities:
 //   - Tracks live presence from Mobile (/m/v1/events/ws) and Web Studio (/ws/events), including focused `agent_id`.

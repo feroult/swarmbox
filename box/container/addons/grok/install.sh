@@ -26,7 +26,7 @@ export npm_config_cache=$scratch/npm
 export GROK_HOME=$scratch/grok-home
 unset GROK_INSTALL_COMPLETIONS GROK_NPM_REGISTRY
 
-# The host's addon cache (PREFETCH=verified, docs/addons-design.md "The addon cache"): with ADDON_FETCH npm's cache is that folder's npm/,
+# The host's addon cache (PREFETCH=verified, docs/addons.md "The addon cache"): with ADDON_FETCH npm's cache is that folder's npm/,
 # the install goes to the throwaway prefix swarmbox-addon gives, and nothing else happens; with ADDON_CACHE a copy of its npm/ is the
 # scratch cache and npm installs the version it holds --offline (npm checks every package against the registry's integrity on read).
 spec="$PACKAGE@$ADDON_VERSION"

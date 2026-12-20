@@ -127,7 +127,7 @@ _SESSION_RE = re.compile(r"^[A-Za-z0-9._-]{1,128}$")
 
 
 # Where the brain keeps its sessions: a session id is only good in the home that wrote it. "hermetic-1" is the brain home of
-# docs/sysop-brain-design.md; an id saved before it (in the user's own configuration folder) is not resumed, the next goal starts a session.
+# docs/sysop-design.md, "The resident process"; an id saved before it (in the user's own configuration folder) is not resumed, the next goal starts a session.
 SESSION_HOME = "hermetic-1"
 
 
@@ -179,7 +179,7 @@ def save_session_id(paths, sid, session="default", brain=""):
 
 
 def save_stop_note(paths, note, session="default"):
-    """After a Stop (docs/sysop-brain-design.md 7): the calls that DID run, for the next goal of the session to start with. A stopped CLI can
+    """After a Stop (docs/sysop-design.md, "Streaming"): the calls that DID run, for the next goal of the session to start with. A stopped CLI can
     record a call that ran as refused; the note is the host's word against it. "" clears it."""
     def f(data):
         if note:

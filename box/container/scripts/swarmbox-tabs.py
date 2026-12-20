@@ -48,7 +48,7 @@ timeout.
 
 Typing.  The text goes as literal UTF-8 over `hc connect` (a framed terminal.attach, in pieces of CHUNK bytes, no Enter), then, after
 PAUSE seconds, each key (the Enter of --run too) as its own `hc keys` call: never one burst, because a terminal program that sees text and
-Enter in one burst treats it as a paste and the Enter becomes a line break (docs/spikes/enter.md: 0 of 4 at 600 characters).
+Enter in one burst treats it as a paste and the Enter becomes a line break (docs/addons.md, "Typing into a tab": 0 of 4 at 600 characters).
 When the tab runs an agent (the state it reports with OSC 7501; else what its addon's screen adapter reads on the screen; or the command is
 an agent of the registry) and the message submits text (text followed by Enter): a dialog is refused (dialog_open), a
 busy agent is refused unless --queue, a text that starts with one of the agent's reserved prefixes (its RESERVED_PREFIXES: "/" and "!" by
@@ -87,7 +87,7 @@ for _d in (os.path.dirname(os.path.realpath(__file__)), "/usr/local/lib/swarmbox
     if os.path.isfile(os.path.join(_d, "swarmbox_agents.py")):
         sys.path.insert(0, _d)
         break
-import swarmbox_agents  # noqa: E402  - the agent registry: which programs are agents (docs/agents-design.md)
+import swarmbox_agents  # noqa: E402  - the agent registry: which programs are agents (docs/addons.md)
 
 HIDDEN_HERDR_ROLES = ("sysop",)                   # herdr-core labels["swarmbox.role"] values hidden from normal tab lists
 PAUSE = 0.15

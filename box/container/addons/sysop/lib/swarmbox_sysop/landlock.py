@@ -1,4 +1,4 @@
-"""Landlock for the brain (docs/sysop-brain-design.md 3.4): deny every filesystem write outside a few folders, reads stay open. Standard
+"""Landlock for the brain (docs/sysop-design.md, "The hermetic brain"): deny every filesystem write outside a few folders, reads stay open. Standard
 library only (ctypes), Linux only; applied in the child between fork and exec, so the brain and everything it starts (its MCP proxy) are in
 the domain, and the service is not.
 

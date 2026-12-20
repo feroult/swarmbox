@@ -4,7 +4,11 @@ One look for what SwarmBox draws outside the Web Studio's own theme: near-black,
 
 ## The Web Studio's themes
 
-The Web Studio and the cockpit come with five dark themes: **Catppuccin** (the default, `DEFAULT_THEME`), **Purple Glow**, **Tokyo Night**, **Nord** and **Rosé Pine**. Pick one in Settings › Appearance; the choice is kept in the browser and in `~/.config/swarmbox/herdr-web-theme`, so the cockpit follows it. Each theme carries the colors of the page and the 16 colors, cursor and selection of the browser terminal, so the terminal changes with it. Purple Glow is the palette below.
+The Web Studio and the cockpit come with eight themes, five dark and three light: **Catppuccin** (the default, `DEFAULT_THEME`),
+**Purple Glow**, **Tokyo Night**, **Nord**, **Rosé Pine**, **Catppuccin Latte**, **Rosé Pine Dawn** and **Tokyo Night Day**. Pick one in
+Settings › Appearance or with `Alt+T`; the choice is kept in the browser and in `~/.config/swarmbox/herdr-web-theme`, so the cockpit
+follows it. Each theme carries the colors of the page and the 16 colors, cursor and selection of the browser terminal. Purple Glow is the
+palette below.
 
 ## The palette: Purple Glow
 
@@ -24,7 +28,7 @@ The Web Studio and the cockpit come with five dark themes: **Catppuccin** (the d
 The Starship prompt follows the Web Studio's default theme, Catppuccin Mocha, rather than the purple glow, and speaks in the voice of the Claude Code status line below:
 
 ```
-╭─ …/swarmbox/container/web ─ main !2?1 ─ node 24.22 ─ 4s
+╭─ …/box/container/web ─ main !2?1 ─ node 24.22 ─ 4s
 ╰─ 1 ❯
 ```
 
@@ -75,20 +79,26 @@ palette as the Purple Glow terminal of the Web Studio (`tests/fast/test_theme.py
 
 ## The status line of the agents
 
-`container/scripts/swarmbox-statusline.sh` (installed as `swarmbox-statusline`) is the one status line of every agent that runs a command for it, Claude Code and the Antigravity CLI (`agy`), always on one line:
+`container/scripts/swarmbox-statusline.sh` (`swarmbox-statusline`) is the one status line of the agents that run a command for it,
+Claude Code and the Antigravity CLI (`agy`), always on one line:
 
 ```
 …/swarmbox  main !  Sonnet 5.5  34%  5h 71%
 ```
 
-- **What it shows:** the directory (the last two folders, `~` for the home), the branch with `!` when a tracked file has changes, the model, how full the context is, and a usage limit (Claude Code's 5h and 7d, agy's quotas) only once it reaches 70%. No bar, no tokens, no cost.
-- **It follows the theme:** it uses only the 16 colors of the terminal (blue for the directory, magenta for the branch, yellow from 70% and red from 90% for the context and the limits), never fixed 256-colour numbers, so it changes with the Web Studio's theme and fits any terminal. `NO_COLOR` turns them off.
-- **One line, always:** when the width is known (`COLUMNS`, or agy's `terminal_width`) it drops the limits, then the model, then the branch.
-- **Seeded once:** the `claude` addon seeds `"statusLine": {"type": "command", "command": "swarmbox-statusline"}` in `~/.claude/settings.json`, the `antigravity` addon the same in `~/.gemini/antigravity-cli/settings.json`, keeping every key you already have; remove the key and it stays removed. `container/addons/antigravity/statusline.sh`, the path agy settings were seeded with before, hands its input to the same script.
+- It shows the last two folders, the branch (`!` when a tracked file changed), the model, how full the context is, and a usage limit only
+  from 70%. It uses only the 16 colors of the terminal, so it follows the theme; `NO_COLOR` turns them off. When the width is known
+  (`COLUMNS`, or agy's `terminal_width`) it drops the limits, then the model, then the branch.
+- The `claude` addon seeds `"statusLine": {"type": "command", "command": "swarmbox-statusline"}` in `~/.claude/settings.json`, the
+  `antigravity` addon the same in `~/.gemini/antigravity-cli/settings.json`, once and keeping every key you have; a removed key stays
+  removed. `container/addons/antigravity/statusline.sh`, an older seeded path, hands its input to the same script.
 
 ## Antigravity CLI (`agy`)
 
-The `antigravity` addon seeds its defaults (`container/addons/antigravity/agent/settings.json`, by `swarmbox-addon prepare`) into `~/.gemini/antigravity-cli/settings.json` once, on install or first box start, mode `600`, never overwriting a key you have: the status line above, `altScreenMode: "never"` (agy draws inline, so the whole conversation scrolls, the input with it, instead of a full screen with the input pinned at the bottom), `colorScheme: "tokyo night"`, `showFeedbackSurvey: false` and `allowNonWorkspaceAccess: true`. Change them any time inside `agy` with `/statusline` or `/config`.
+The `antigravity` addon seeds `container/addons/antigravity/agent/settings.json` into `~/.gemini/antigravity-cli/settings.json` once,
+mode `600`, never overwriting a key you have: the status line above, `altScreenMode: "never"` (the conversation scrolls inline),
+`colorScheme: "tokyo night"`, `showFeedbackSurvey: false` and `allowNonWorkspaceAccess: true`. Change them inside `agy` with
+`/statusline` or `/config`.
 
 ## Fonts
 

@@ -1,4 +1,4 @@
-"""The sysop brain adapter of Claude Code (docs/sysop-brain-design.md).
+"""The sysop brain adapter of Claude Code (docs/sysop-design.md, "Adapters").
 
 Loaded by the agent registry (swarmbox_agents.hook("claude", "brain")).
 Self-contained, standard library only, no dependency on swarmbox_sysop.

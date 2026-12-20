@@ -1,4 +1,4 @@
-"""End to end: an agent declared by one folder works in a real box (docs/agents-design.md, step 10's acceptance), offline.
+"""End to end: an agent declared by one folder works in a real box (docs/addons.md, "Agent addons"), offline.
 
 A box from the image (skipped unless SWARMBOX_IMAGE_BUILD=1; SWARMBOX_IMAGE_TAG reuses an image), with a user-level addon `robo` that is
 only an addon folder with agent/agent.conf: a small program that reports its state with OSC 7501 (app=robo-cli), draws on the alternate

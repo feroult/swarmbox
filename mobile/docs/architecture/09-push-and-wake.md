@@ -4,7 +4,7 @@ Two kinds of waking are involved, and they must not be confused:
 
 1. **The box wakes the Sysop.** Something happens in the box (an agent blocks on a dialog, a build prints FAILED, a
    schedule is due, CI goes red) and the Sysop gets a goal to look at it. This exists today for tabs and time
-   (`trigger`, `schedule`, [sysop-automations-design.md](../../../box/docs/sysop-automations-design.md)); the app proposes more sources.
+   (`trigger`, `schedule`, [sysop-design.md](../../../box/docs/sysop-design.md#automations)); the app proposes more sources.
 2. **The Sysop (or the box) wakes you.** A `notify`, an `ask`, or an action waiting for approval reaches your phone even
    when the app is closed. This does not exist today: notifications reach only an open Web Studio.
 

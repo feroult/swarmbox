@@ -2,7 +2,7 @@
 
 The `local-models` addon runs a language model **in the box**, on the NVIDIA GPU when the box has one ([gpu.md](gpu.md)), and serves it
 on `127.0.0.1:17690` with an OpenAI-compatible API. OpenCode uses it with no setting. It is optional: nothing is in the image, and
-nothing is downloaded until you install it. The design and its reasons are in [local-models-design.md](local-models-design.md).
+nothing is downloaded until you install it. Why it is built this way is at the end.
 
 ```sh
 swarmbox addon install local-models     # the engine and one model: several GB, once
@@ -40,7 +40,7 @@ sees the endpoint.
 
 ### Engines
 
-The pinned llama.cpp ships with the box image. **Update llama.cpp** in Settings › Local models (or `swarmbox-models engine update`,
+The box carries only the pin of llama.cpp (`engine.py`); the engine itself is the Nix store path above, fetched at install. **Update llama.cpp** in Settings › Local models (or `swarmbox-models engine update`,
 `--version TAG` for one release) installs a newer official release of llama.cpp from GitHub instead, for the device in use (`--device
 gpu|cpu`), without waiting for a new image: each file is checked by its SHA-256, the engine is tested (`llama-server --version`) before
 the box switches to it, and a failed or cancelled update leaves the engine in use as it was. It is kept in the models folder
@@ -232,6 +232,25 @@ swarmbox-models endpoint          what the endpoint file says
 ```
 
 Logs: `~/.local/state/swarmbox/local-models/serve.log` (loads and unloads) and `llama-server.log` (the engine's own output).
+
+## Why it is built this way
+
+- **Separate from voice.** Voice is an input (a goal on the bus) that holds a model only while a recording is transcribed; this addon
+  is a provider (an endpoint other programs call) whose model stays in memory while in use. Merged, voice would need a multi-gigabyte
+  install to hear a sentence. The two never name each other; they share only the box's `swarmbox_gpu.py` and the GPU's free memory.
+- **llama.cpp, not Ollama.** Ollama manages models more comfortably, but it adds a second daemon with its own registry and storage and
+  a binary outside Nix whose updates are not pinned. llama.cpp is fetched and pinned the way the rest of the box is (a Nix store path,
+  checked models), and it has an OpenAI-compatible server of its own.
+- **The endpoint file is the contract.** The addon writes `local-llm.json` in the run folder; OpenCode's `prepare.sh` reads it when
+  `LOCAL_LLM_URL` is not set. Neither names the other, as a topic name links voice and the sysop: any program can write the file, any
+  agent can read it.
+- **The headroom covers voice.** The default 2048 MB left free on the GPU is more than the GPU Whisper needs (about 1.5 GB), so a
+  recording still runs on the GPU while a model is loaded; when it is not there, voice falls back to the CPU, which costs speed, not a
+  failure.
+- **Estimate, then ask llama.cpp.** The plan (`plan.py`) is an estimate from the file's tensors. The compute buffer is the part it cannot
+  know: a looped model runs some layers several times, and its buffer grows with the batch times the context, beyond what moving experts
+  to RAM gives back. So the service asks `llama-fit-params` (`probe.py`, which adds the CUDA context, `CUDA_CONTEXT_MB`) before a load,
+  and searches the batch, the experts in RAM and the context with it (Tune uses the same search).
 
 ## Security
 

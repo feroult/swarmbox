@@ -6,7 +6,7 @@ small tree of their own (a dict of path to text), so a lint that stopped finding
 1. No old name of the addon concept. The things SwarmBox installs on demand are addons: `swarmbox addon ...`, `swarmbox-addon`, `addon.conf`,
    container/addons, the ADDON_* variables of an installer, SB_ADDONS_DIR. The names this replaced must not come back, in any file or file
    name: not as a compatibility reading, not as a hint, not in a comment. Everything is scanned except .git and the __pycache__ folders,
-   docs/history and docs/spikes (records of what was done and measured), the released part of CHANGELOG.md (everything from the first
+   the released part of CHANGELOG.md (everything from the first
    released version down; the [Unreleased] entry is scanned) and this file (it names the patterns). Two kinds of finding, both failures:
      - an old name (OLD_NAMES): a command, a file, a variable, a manifest key that no longer exists. Allowed only through OLD_NAME_ALLOW,
        which names the file and the reason.
@@ -32,7 +32,6 @@ import repo_scan  # noqa: E402
 from helpers import DEFAULT_NAME, DEFAULT_IMAGE_REPO, REPO, read_defaults  # noqa: E402
 
 SELF = "box/tests/fast/test_guard_names.py"
-SKIP_DIRS = ("box/docs/history", "box/docs/spikes")   # and every .git and __pycache__ folder
 # The vocabulary of this guard is the box's (an addon, never a tool or a plugin). The app's code speaks Flutter's, where a plugin and a tool
 # are real things (GeneratedPluginRegistrant, .flutter-plugins, xmlns:tools, flutter_tools): it is not scanned. What describes SwarmBox in
 # mobile/ (its docs and its AGENTS.md) still is.
@@ -104,8 +103,6 @@ OLD_NAME_ALLOW = [
      "the Antigravity plugin that carries the MCP servers of the box to agy"),
     ("*", r"gke-gcloud-auth-plugin",
      "the name of a gcloud component (Google's authentication plugin for GKE), a package of nixpkgs"),
-    ("box/docs/sysop-brain-design.md", r"(?i)plugins?",
-     "the plugins of the Claude Code program (its built-ins and the user's), which the sysop's brain runs without"),
 ]
 
 # ---- 2. the word "tool" / "tools" ------------------------------------------------------------------------------------------------------
@@ -146,7 +143,6 @@ LEGIT_PHRASES = [
     (r"\b(build|test|browser test|host-side) tools\b", "ordinary English: programs a job needs"),
     (r"\bmcp[-_]tools?(?:-btn)?\b|\{n\} tools?\b|\bTools for every agent\b",
      "Settings > MCP: the tools an MCP server offers the agents' LLMs (CSS class, i18n keys and words: `{n} tools`)"),
-    (r"(coding|orchestration)[- ]tools\b", "titles and URLs of third-party articles cited as sources (docs/positioning.md)"),
 ]
 
 # Files where the word only ever means the tools an LLM calls (or a test that exercises them). The old names above still apply there.
@@ -155,11 +151,7 @@ LEGIT_FILES = [
     ("box/container/addons/*/agent/brain.py", "an agent addon's brain adapter parses LLM tool calls over MCP"),
     ("box/container/addons/sysop/README.md", "the tools of the sysop's brain"),
     ("box/docs/sysop.md", "the tools of the sysop's brain, their table, budget and errors"),
-    ("box/docs/sysop-brain-design.md", "the isolation and the stream of the sysop's brain: the tools it may call and how their calls are seen"),
-    ("box/docs/sysop-resident-brain-design.md", "the resident brain of the sysop: one MCP server of tools per goal behind a reconnecting proxy"),
-    ("box/docs/sysop-automations-design.md", "the sysop's own tools for time, triggers, notes, notifications and questions"),
-    ("box/docs/sysop-first-design.md", "the tab summaries' call has no tools, unlike the sysop's brain, whose tools are an LLM's"),
-    ("box/docs/sysop-framework-and-event-design.md", "the sysop's MCP tools and the BrainAdapter/ObserverAdapter contracts"),
+    ("box/docs/sysop-design.md", "the design of the sysop: the tools of its brain over MCP, their calls and the BrainAdapter/ObserverAdapter contracts"),
     ("box/tests/support/sysop_support.py", "support of the sysop tests"),
     ("box/tests/*/test_sysop_*.py", "tests of the sysop: the tools of its brain, the records of their calls ({\"tool\": ...})"),
     ("box/tests/support/fixtures/sysop/**", "the fake `claude` that calls the sysop's MCP tools from a script"),
@@ -208,7 +200,7 @@ _OLD_NAME_HINTS = [
 
 
 def skipped(rel):
-    if rel == SELF or any(rel == d or rel.startswith(d + "/") for d in SKIP_DIRS):
+    if rel == SELF:
         return True
     if rel.startswith(OTHER_VOCABULARY) and not (rel.startswith(OTHER_VOCABULARY_SCANNED) or rel in OTHER_VOCABULARY_SCANNED):
         return True
@@ -396,7 +388,7 @@ class TheOldNamesScanner(unittest.TestCase):
     def test_file_and_folder_names_are_scanned_and_the_skipped_places_are_skipped(self):
         found = scan_old_names({"container/tools/x/install.sh": "echo hi\n", "tests/test_tool_new.py": "pass\n"})
         self.assertEqual({h[0] for h in found if h[1] == 0}, {"container/tools", "tests/test_tool_new.py"})
-        skipped_places = {rel: "swarmbox-tool and tools\n" for rel in ("box/docs/history/a.md", "box/docs/spikes/b.md", ".git/config", "x/__pycache__/c.py", SELF)}
+        skipped_places = {rel: "swarmbox-tool and tools\n" for rel in (".git/config", "x/__pycache__/c.py", SELF)}
         self.assertEqual(scan_old_names(skipped_places), [])
 
     def test_the_app_code_speaks_flutter_but_its_docs_speak_swarmbox(self):

@@ -1,4 +1,4 @@
-"""The host's addon cache (docs/addons-design.md, "The addon cache"): `swarmbox-addon prefetch` fills it with what an installer fetches
+"""The host's addon cache (docs/addons.md, "The addon cache"): `swarmbox-addon prefetch` fills it with what an installer fetches
 (ADDON_FETCH), and `install` takes it (ADDON_CACHE) only when it matches; a stale, corrupt, partial or mismatched entry, or an install
 from it that fails, falls back to the normal download; no cache behaves as before. A fake installer stands for the vendor's: it fails
 its download when FAKE_OFFLINE is set, so an install that succeeds offline came from the cache.

@@ -185,8 +185,8 @@ export function createSessionHub({ hc, eventClients = new Set(), worktreeHub, pt
       // A tab that starts working is the user who just sent a request: the auto-namer names it a few seconds later
       // (when the request was not cancelled), instead of at the end of a turn that may take minutes.
       const isStart = type === 'status' && st === 'working' && prevSt !== 'working';
-      // A tab that goes to blocked waits on its own dialog: the sysop sums up what it asks (box/docs/sysop-first-design.md
-      // §3.2). Once per transition; autoname takes only start, turn, status and cwd, so it ignores this one.
+      // A tab that goes to blocked waits on its own dialog: the sysop sums up what it asks (box/docs/sysop-design.md,
+      // "Tab summaries"). Once per transition; autoname takes only start, turn, status and cwd, so it ignores this one.
       const isBlocked = st === 'blocked' && prevSt !== 'blocked';
       if (isBlocked) {
         publishTabEvent({
@@ -414,7 +414,7 @@ export function createSessionHub({ hc, eventClients = new Set(), worktreeHub, pt
   }, pollMs);
   if (sysopTimer.unref) sysopTimer.unref();
 
-  // The sysop's live events (docs/sysop-brain-design.md 4.4): the goal's events.jsonl is the broker. inotify (fs.watch) wakes the pump the
+  // The sysop's live events (docs/sysop-design.md, "Streaming"): the goal's events.jsonl is the broker. inotify (fs.watch) wakes the pump the
   // moment the service appends a line; a slow timer is the fallback where inotify does not fire, and notices a new goal. Each new batch
   // goes to every page as one `sysop_events` message; a page that connects gets the goal's events so far (compacted) after its snapshot.
   // An event that changes what the snapshot shows (a state, an approval, the end of a call, a say, done) brings the snapshot at once.

@@ -1,7 +1,7 @@
 // agents.mjs: the agent registry of SwarmBox for Node (the gateway server.mjs, hc-client.mjs, the cockpit). The twin of
 // container/scripts/swarmbox_agents.py: the same reading of the same files, checked against the same vectors
 // (tests/support/fixtures/agents/cases.json). An addon is a coding agent if and only if it has agent/agent.conf
-// (docs/agents-design.md 3.2); this module is the only place in Node that knows which programs are agents.
+// (docs/addons.md, "Agent addons"); this module is the only place in Node that knows which programs are agents.
 //
 // The format of agent.conf, the two addon levels and what "installed" means are described in swarmbox_agents.py.
 
@@ -342,7 +342,7 @@ export function detectAgent(term, { live = false } = {}, env = process.env) {
 // effectiveStatus(status) -> the OSC 7501 status as the box reads it (effective_status in Python): a `working` whose `msg` is all of the
 // IDLE_MSG of the agent that reported it (its `app`) is `idle`, its msg kept; the numbers in that msg, added up, are how many background
 // tasks the turn left that the agent awaits (`background`). Claude Code says `working` with "1 shell still running" or "1 shell, 1 monitor
-// still running" after such a turn: the agent waits for the user (docs/power-waits.md). Anything else is returned as it is.
+// still running" after such a turn: the agent waits for the user (docs/power.md, "What was measured"). Anything else is returned as it is.
 const idleRes = new Map();
 export function effectiveStatus(status, env = process.env) {
   if (!status || typeof status !== 'object' || status.state !== 'working' || !status.msg) return status;

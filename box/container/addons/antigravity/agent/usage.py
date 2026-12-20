@@ -1,4 +1,4 @@
-"""Antigravity CLI's (agy) usage adapter (docs/agents-design.md 3.2, docs/usage.md): one record per model response of its
+"""Antigravity CLI's (agy) usage adapter (docs/addons.md, "Hooks", docs/usage.md): one record per model response of its
 conversations, ~/.gemini/antigravity-cli/conversations/<conversation id>.db (SQLite, one per conversation). Each database is a source.
 
 The format is agy's own and undocumented (protobuf blobs, read here without a schema): measured with agy 1.5 against the `usage` of
