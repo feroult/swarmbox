@@ -139,18 +139,20 @@ def wait_until(fn, seconds, step=0.05):
 
 
 class StudioStack:
-    def __init__(self, tabs=("alpha", "beta"), real_worktree=False, shared_browser=False, hover=False):
+    def __init__(self, tabs=("alpha", "beta"), real_worktree=False, shared_browser=False, hover=False, browser_args=()):
         """real_worktree: run the worktree's own swarmbox-worktree.py (by python3, on the stack's SB_DATA_DIR) in place of the fake, for
         tests that drive real git worktrees; off by default.
         shared_browser: run the worktree's own swarmbox-browser.py, in shared mode on a free port of 127.0.0.1 (self.browser_port),
         with the real Chromium, for the Browser page's tests; stopped with the stack. Off by default: the same script in isolated mode,
         on a free port, with a fake Chromium.
         hover: the stack's Chromium has a mouse that hovers, so that the page's (hover: hover) rules apply (headless Chromium has
-        none)."""
+        none).
+        browser_args: more flags for that Chromium (a fake microphone, for instance)."""
         self.tabs = tuple(tabs)
         self.real_worktree = bool(real_worktree)
         self.shared_browser = bool(shared_browser)
         self.hover = bool(hover)
+        self.browser_args = tuple(browser_args)
         self.browser_port = None
         self.dir = None
         self.env = None
@@ -347,7 +349,7 @@ class StudioStack:
             self.check_isolated(self.env, "the stack environment")
             self._start_core()
             self._start_server()
-            self.browser = Browser(self.env, os.path.join(self.dir, "chromium"), cwd=self.dir, hover=self.hover)
+            self.browser = Browser(self.env, os.path.join(self.dir, "chromium"), cwd=self.dir, hover=self.hover, extra_args=self.browser_args)
         except BaseException:
             try:
                 self.stop()
@@ -406,7 +408,7 @@ class StudioStack:
 class Browser:
     """One headless Chromium, driven over --remote-debugging-pipe. Pages share it; each has its own CDP session."""
 
-    def __init__(self, env, profile, cwd=None, hover=False):
+    def __init__(self, env, profile, cwd=None, hover=False, extra_args=()):
         os.makedirs(profile, exist_ok=True)
         to_chrome_r, self._w = os.pipe()
         self._r, from_chrome_w = os.pipe()
@@ -422,6 +424,7 @@ class Browser:
                 "--no-default-browser-check", "--no-sandbox", "--disable-gpu", "--disable-dev-shm-usage", "--disable-extensions",
                 "--disable-background-networking", "--disable-component-update", "--disable-sync", "--mute-audio",
                 "--host-resolver-rules=MAP * ~NOTFOUND , EXCLUDE 127.0.0.1", "about:blank"]
+        args[-1:-1] = list(extra_args)
         if hover:
             # a fine pointer that hovers (Blink's settings: CDP cannot emulate the hover media feature)
             args.insert(-1, "--blink-settings=primaryHoverType=2,availableHoverTypes=2,primaryPointerType=4,availablePointerTypes=4")

@@ -520,13 +520,15 @@
     <div class="settings-handle mobile-only" id="settings-handle" aria-hidden="true"><span></span></div>
 
     <div class="settings-shell">
-      <!-- Left Navigation Rail (Desktop) / Pill Tab Bar (Mobile) -->
+      <!-- Left Navigation Rail (Desktop) / Grouped Drill-Down Index (Mobile) -->
       <nav class="settings-nav" id="settings-nav" aria-label="Settings sections" data-i18n-aria-label="page.settings_sections">
         <div class="settings-nav-brand desktop-only">
           <span class="brand-mark" aria-hidden="true"></span>
           <span data-i18n="page.preferences">Preferences</span>
         </div>
+        <div class="settings-nav-head mobile-only"><span class="settings-nav-title" data-i18n="page.settings_all">Settings</span><button type="button" class="esc-close" id="btn-settings-nav-close" title="Close settings" data-i18n-title="page.close_settings_title" aria-label="Close settings" data-i18n-aria-label="page.close_settings"><span class="esc-close-x" aria-hidden="true">×</span></button></div>
         <div class="settings-nav-list">
+          <div class="snav-group-label mobile-only" data-i18n="page.settings_group_studio">Studio</div>
           <button type="button" class="snav-item active" data-section="appearance">
             <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="13.5" cy="6.5" r=".5" fill="currentColor"/><circle cx="17.5" cy="10.5" r=".5" fill="currentColor"/><circle cx="8.5" cy="7.5" r=".5" fill="currentColor"/><circle cx="6.5" cy="12.5" r=".5" fill="currentColor"/><path d="M12 2C6.5 2 2 6.5 2 12s4.5 10 10 10c.926 0 1.648-.746 1.648-1.688 0-.437-.18-.835-.437-1.125-.29-.289-.438-.652-.438-1.125a1.64 1.64 0 0 1 1.668-1.668h1.996c3.051 0 5.555-2.503 5.555-5.554C21.965 6.012 17.461 2 12 2Z"/></svg>
             <span data-i18n="page.appearance">Appearance</span>
@@ -536,6 +538,7 @@
             <span>SwarmBox</span>
           </button>
           <div class="snav-sep" role="separator" aria-hidden="true"></div>
+          <div class="snav-group-label mobile-only" data-i18n="page.settings_group_ai">AI &amp; Agents</div>
           <button type="button" class="snav-item" data-section="agents">
             <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
             <span data-i18n="page.agents">Agents</span>
@@ -561,6 +564,7 @@
             <span data-i18n="page.voice">Voice</span>
           </button>
           <div class="snav-sep" role="separator" aria-hidden="true"></div>
+          <div class="snav-group-label mobile-only" data-i18n="page.settings_group_env">Environment</div>
           <button type="button" class="snav-item" data-section="stacks">
             <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="m12 2 9 5-9 5-9-5 9-5Z"/><path d="m3 12 9 5 9-5"/><path d="m3 17 9 5 9-5"/></svg>
             <span data-i18n="page.stacks">Stacks</span>
@@ -586,6 +590,7 @@
       <!-- Main Content Pane -->
       <div class="settings-main">
         <header class="settings-head">
+          <button type="button" class="settings-back mobile-only" id="btn-settings-back" aria-label="All settings" data-i18n-aria-label="page.settings_back"><span aria-hidden="true">‹</span><span data-i18n="page.settings_all">Settings</span></button>
           <div class="settings-head-left">
             <h2 class="settings-title" id="settings-title" data-i18n="page.appearance">Appearance</h2>
             <span class="settings-sub" id="settings-sub" data-i18n="page.appearance_sub">Themes, typography &amp; terminal canvas</span>

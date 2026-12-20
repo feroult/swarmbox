@@ -151,7 +151,9 @@ class InstallTest(unittest.TestCase):
         env = {"PATH": self.fakebin + ":/usr/bin:/bin", "HOME": self.home, "SWARMBOX_TEST_LIB": LIB,
                "SWARMBOX_TEST_IMAGE_ADDONS": image, "SWARMBOX_TEST_USER_ADDONS": os.path.join(self.base, "user"),
                "SWARMBOX_TEST_HOST_DIR": os.path.join(self.base, "host"), "SWARMBOX_TEST_ARCH": "amd64",
-               "SWARMBOX_TEST_LOCK": os.path.join(self.base, "lock"), "FAKE_CALLS": self.calls, "FAKE_BUILDS": ALL_BUILDS,
+               "SWARMBOX_TEST_LOCK": os.path.join(self.base, "lock"),
+               "SWARMBOX_TEST_ADDON_CACHE": os.path.join(self.base, "no-addon-cache"),   # never the box's own /run/swarmbox-addon-cache
+               "FAKE_CALLS": self.calls, "FAKE_BUILDS": ALL_BUILDS,
                "FAKE_LINK": "cli-linux-x64", "SWARMBOX_TEST_RUN_DIR": os.path.join(self.base, "run"), "TMPDIR": self.base}
         r = subprocess.run(["bash", ADDON, "install", "opencode"], env=env, capture_output=True, text=True, timeout=60, cwd=self.base)
         self.assertEqual(r.returncode, 0, r.stderr)

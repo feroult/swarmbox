@@ -793,6 +793,8 @@ export async function openWorktreePopover(termId, opts = {}) {
           : t('worktrees.landed_upstream_diverged', { base: st.base, upstream: st.base_upstream });
       frag.appendChild(note);
     }
+    // its changes are all in the upstream already: the worktree holds nothing to lose, whatever state main is in here
+    if (!st.dirty) frag.appendChild(removeWorktreeButton(termId, st.path, t('worktrees.removed_landed', { upstream: st.base_upstream })));
   } else if (st.ahead > 0 && !st.can_merge) {
     const btn = document.createElement('button');
     btn.type = 'button';
@@ -913,26 +915,7 @@ export async function openWorktreePopover(termId, opts = {}) {
 
     frag.append(optsBox, btnExec);
   } else if (st.ahead === 0 && !st.dirty) {
-    const btnClean = document.createElement('button');
-    btnClean.type = 'button';
-    btnClean.className = 'spop-btn secondary';
-    btnClean.textContent = t('worktrees.close_remove_worktree');
-    btnClean.addEventListener('click', async () => {
-      closePopover();
-      try {
-        const r = await fetch('/api/worktrees/remove', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ path: st.path, terminal: termId }),
-        });
-        const d = await r.json().catch(() => ({}));
-        if (r.ok) showTermToast(t('worktrees.removed_empty'), 'ok');
-        else showTermToast(wtErrorText(d, t('worktrees.remove_failed')), 'error', 8000);
-      } catch (_) {
-        showTermToast(t('worktrees.remove_failed'), 'error');
-      }
-    });
-    frag.appendChild(btnClean);
+    frag.appendChild(removeWorktreeButton(termId, st.path, t('worktrees.removed_empty')));
   }
 
   // main behind its upstream: pull it first (what the worktree is measured, merged and synced against), unless the pull is the
@@ -1036,6 +1019,31 @@ export async function openWorktreePopover(termId, opts = {}) {
   frag.appendChild(links);
   openPopover(frag);
   state.gitPopRefresh = { sig, run: (r) => openWorktreePopover(termId, { refresh: r, closing }) };
+}
+
+// Close the tab and remove its worktree, unforced: the server refuses one that still holds work (uncommitted, or commits that are
+// neither in the base nor in its upstream), and the toast says why.
+function removeWorktreeButton(termId, wtPath, doneText) {
+  const btn = document.createElement('button');
+  btn.type = 'button';
+  btn.className = 'spop-btn secondary';
+  btn.textContent = t('worktrees.close_remove_worktree');
+  btn.addEventListener('click', async () => {
+    closePopover();
+    try {
+      const r = await fetch('/api/worktrees/remove', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ path: wtPath, terminal: termId }),
+      });
+      const d = await r.json().catch(() => ({}));
+      if (r.ok) showTermToast(doneText, 'ok');
+      else showTermToast(wtErrorText(d, t('worktrees.remove_failed')), 'error', 8000);
+    } catch (_) {
+      showTermToast(t('worktrees.remove_failed'), 'error');
+    }
+  });
+  return btn;
 }
 
 export function openPendingWorktreesPopover() {

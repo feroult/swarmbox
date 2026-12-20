@@ -117,6 +117,17 @@ class PtySizeLogTest(unittest.TestCase):
     def test_a_background_pane_never_names_the_active_tab(self):
         self.run_harness(ACTIVE_HARNESS)
 
+    def test_chrome_on_an_iphone_is_named_chrome_not_left_as_the_raw_string(self):
+        # its string has CriOS/ (WebKit inside), no Chrome/ and no Version/: the log must still say which browser it was
+        self.run_harness(r"""
+import assert from 'node:assert/strict';
+import { shortAgent } from './size-log.mjs';
+const iphone = 'Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko)';
+assert.equal(shortAgent(iphone + ' CriOS/120.0.6099.119 Mobile/15E148 Safari/604.1'), 'Chrome 120 iOS');
+assert.equal(shortAgent(iphone + ' Version/17.0 Mobile/15E148 Safari/604.1'), 'Safari 17 iOS');
+console.log('ok');
+""")
+
 
 if __name__ == "__main__":
     unittest.main()

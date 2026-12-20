@@ -11,8 +11,8 @@
 import { state, actions } from './state.js';
 import { t, errorText } from './i18n.js';
 import {
-  el, closeSettings, flashSettingsFeedback, makeBusyBtn, makeGroup, makeHostInputRow, makeSettingRow, makeSkeleton, makeSwitch,
-  renderSettingsBody, segRadios,
+  el, closeSettings, currentHostField, effectiveHostValue, flashSettingsFeedback, makeBusyBtn, makeGroup, makeHostInputRow,
+  makeSettingRow, makeSkeleton, makeSwitch, renderSettingsBody, segRadios,
 } from './settings.js';
 import { backgroundFetch } from './background.js';
 
@@ -33,20 +33,35 @@ async function call(url, body, { background = false } = {}) {
   return data;
 }
 
+const SCOPE_META = {
+  live: { cls: 's-badge s-scope s-scope-live', key: 'settings.scope_live' },
+  host: { cls: 's-badge s-scope s-scope-host', key: 'settings.scope_host' },
+};
+const scopeBadge = (kind) => el('span', { class: SCOPE_META[kind].cls, text: t(SCOPE_META[kind].key) });
+
 // { background: true }: the poll's read (a timer's, background.js), whose failure keeps what shows, without an error
 export async function loadBrowser({ background = false } = {}) {
   clearTimeout(S.timer);
   S.timer = null;
   if (S.loading) return;
   S.loading = true;
+  let changed = !background;
   try {
-    S.data = await call('/api/browser', undefined, { background });
+    const prev = S.data ? JSON.stringify(S.data) : null;
+    const nextData = await call('/api/browser', undefined, { background });
+    if (background && prev === JSON.stringify(nextData) && !S.error) changed = false;
+    else changed = true;
+    S.data = nextData;
     S.error = '';
   } catch (err) {
-    if (!background || !S.data) S.error = err.message || String(err);
+    if (!background || !S.data) {
+      const nextErr = err.message || String(err);
+      if (nextErr !== S.error) changed = true;
+      S.error = nextErr;
+    }
   }
   S.loading = false;
-  rerender();
+  if (changed) rerender();
   if (shown()) S.timer = setTimeout(() => { S.timer = null; if (shown() && !S.busy) loadBrowser({ background: true }); }, POLL_MS);
 }
 
@@ -95,7 +110,7 @@ function renderMode(d) {
     ]),
   ]);
   if (d.remote) card.appendChild(el('div', { class: 's-note', 'data-tone': 'warn', role: 'note', text: t('settings.browser_remote_wins', { url: d.remote }) }));
-  return makeGroup(t('settings.browser_group_mode'), null, card);
+  return makeGroup(t('settings.browser_group_mode'), scopeBadge('live'), card);
 }
 
 function renderShared(d) {
@@ -153,10 +168,14 @@ function renderShared(d) {
     card.appendChild(el('div', { class: 's-note', role: 'note', id: 'browser-restart-note',
       text: t(kept ? 'settings.browser_keep_next_start' : 'settings.browser_fresh_next_start') }));
   }
-  return makeGroup(t('settings.browser_group_shared'), null, card);
+  return makeGroup(t('settings.browser_group_shared'), scopeBadge('live'), card);
 }
 
 function renderRemote() {
+  const staged = Boolean(state.stagedHostConfig && state.stagedHostConfig.has('BROWSER_URL'));
+  const cur = effectiveHostValue('box', 'BROWSER_URL');
+  const field = currentHostField('box', 'BROWSER_URL');
+  const open = Boolean(staged || cur || field.custom || (S.data && S.data.remote));
   const card = el('div', { class: 's-card' }, [
     makeHostInputRow('box', 'BROWSER_URL', {
       title: t('settings.field_box_browser_url_title'),
@@ -165,7 +184,13 @@ function renderRemote() {
       wide: true,
     }),
   ]);
-  return makeGroup(t('settings.browser_group_remote'), null, card);
+  return el('details', { class: 's-adv', open: open ? '' : null }, [
+    el('summary', { class: 's-adv-summary' }, [
+      el('span', { text: t('settings.advanced_host_title') }),
+      scopeBadge('host'),
+    ]),
+    el('div', { class: 's-adv-body' }, [card]),
+  ]);
 }
 
 export function renderBrowserSection() {

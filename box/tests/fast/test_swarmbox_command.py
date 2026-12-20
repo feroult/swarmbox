@@ -76,6 +76,7 @@ class Base(UpBase):
             SWARMBOX_TEST_PROC_VERSION=os.path.join(self._shared_dir, "proc-version"),
             SWARMBOX_TEST_TUN=os.path.join(self._shared_dir, "tun"),
             SWARMBOX_TEST_NAP="0.001",
+            SWARMBOX_TEST_LOCK_TRIES="60000",   # 60 s of waiting at that nap: the ten runs share one lock, and a slow machine takes its turn
         )
         e.update(extra)
         return e
