@@ -632,6 +632,8 @@ export async function openWorktreePopover(termId, opts = {}) {
     sub.textContent = t('worktrees.uncommitted_in_worktree', { n: st.uncommitted_count });
   } else if (st.base_missing) {
     sub.textContent = t('worktrees.base_missing_sub', { base: st.base });
+  } else if (st.ahead === 0 && st.landed_in && st.landed_in !== st.base) {
+    sub.textContent = t('worktrees.already_in', { ref: st.landed_in });
   } else if (st.ahead === 0) {
     sub.textContent = t('worktrees.no_commits_ahead', { base: st.base, behind: behindSuffix });
   } else if (block) {

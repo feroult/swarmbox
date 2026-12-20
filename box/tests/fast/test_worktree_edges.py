@@ -355,6 +355,40 @@ def run_node(test, body, cwd=APP):
 
 
 @unittest.skipUnless(shutil.which("node"), "node not on PATH")
+class StartedFromAnotherWorktree(EdgeCase):
+    """A worktree started from an agent's worktree (a new agent opened from its tab): the source holds its branch, so a base there
+    could never be merged into, and a worktree already in main was held open by it."""
+
+    def test_a_worktree_made_from_a_worktree_merges_where_its_source_does(self):
+        src = wt.create_worktree(self.repo, env=self.env)
+        made = wt.create_worktree(src["path"], env=self.env)
+        self.assertEqual(made["base"], "main")
+        self.commit(made["path"], "f.py")
+        st = wt.status_worktree(made["path"], env=self.env)
+        self.assertEqual((st["base"], st["merge_block"], st["can_merge"]), ("main", None, True))
+
+    def test_a_worktree_already_in_main_is_empty_though_its_base_is_another_worktree(self):
+        src = wt.create_worktree(self.repo, env=self.env)
+        made = wt.create_worktree(self.repo, base=src["branch"], env=self.env)     # a record made before the base was chosen so
+        self.commit(made["path"], "done.py")
+        self.commit(src["path"], "other.py")                                        # the source moved on: one behind it
+        git(self.repo, "merge", "-q", "--no-edit", made["branch"])                  # merged into main elsewhere
+        st = wt.status_worktree(made["path"], env=self.env)
+        self.assertEqual((st["ahead"], st["landed"], st["landed_in"], st["empty"]), (0, True, "main", True))
+        res = wt.remove_worktree(made["path"], env=self.env)
+        self.assertTrue(res["branch_deleted"])
+        self.assertNotIn(made["branch"], self.branches())
+
+    def test_removing_a_worktree_repoints_those_based_on_its_branch(self):
+        src = wt.create_worktree(self.repo, env=self.env)
+        made = wt.create_worktree(self.repo, base=src["branch"], env=self.env)
+        self.commit(src["path"], "src.py")
+        res = wt.merge_worktree(src["path"], clean=True, env=self.env)
+        self.assertTrue(res["cleaned"])
+        st = wt.status_worktree(made["path"], env=self.env)
+        self.assertEqual((st["base"], st["base_missing"]), ("main", False))
+
+
 class StudioSide(unittest.TestCase):
     def test_discard_and_remove_asks_twice_names_the_commits_and_says_a_refusal(self):
         got = run_node(self, NODE_SETUP + r"""

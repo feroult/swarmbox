@@ -655,6 +655,14 @@ def _new_base(repo_root, start_sha):
     return b if b != "HEAD" else start_sha
 
 
+def _mergeable_base(repo_root, candidate, start_sha, skip=()):
+    """candidate when the Studio can merge into it (it exists and no linked worktree, other than those in skip, has it checked out:
+    a merge runs in the main checkout, which git will not switch to a branch held elsewhere), else the repository's branch."""
+    if candidate and _base_exists(repo_root, candidate) and not _checked_out_elsewhere(repo_root, candidate, (repo_root,) + tuple(skip)):
+        return candidate
+    return _new_base(repo_root, start_sha)
+
+
 def _created_from(wt_path, branch):
     """The commit a worktree's branch was made at (the first entry of its reflog), else its fork point: what an old record's literal
     base HEAD meant when the worktree was made."""
@@ -803,8 +811,16 @@ def create_worktree(target_dir, base=None, branch=None, copy_env=None, env=None)
     chk = _git(source_wt, "rev-parse", "--verify", start_point + "^{commit}", check=False)
     if chk.returncode != 0:
         raise WorktreeError("bad_base", "cannot resolve base ref %r" % start_point)
-    # a detached source has no branch to merge back into: the default branch if there is one, else the commit it starts from
-    base_ref = (base or "").strip() or info["branch"] or _new_base(repo_root, chk.stdout.strip())
+    # a detached source has no branch to merge back into: the default branch if there is one, else the commit it starts from.
+    # A source that is itself a linked worktree (an agent's) holds its branch, so a merge into it could never run: the new worktree
+    # merges where the source would (its base), else into the repository's branch.
+    start_sha = chk.stdout.strip()
+    if (base or "").strip():
+        base_ref = base.strip()
+    elif info.get("is_worktree"):
+        base_ref = _mergeable_base(repo_root, info.get("base"), start_sha)
+    else:
+        base_ref = info["branch"] or _new_base(repo_root, start_sha)
 
     root = worktree_root(env)
     repo_dir = os.path.join(root, _slug(repo_name, "repo", 32))
@@ -1025,8 +1041,16 @@ def status_worktree(target_path, base=None, env=None, commits_limit=12, files_li
     base_missing = not _base_exists(wt_path, base_ref)
     ahead, behind = (0, 0) if base_missing else _ahead_behind(wt_path, base_ref, target_ref)
     landed = ahead > 0 and _changes_landed(repo_root, base_ref, target_ref)
+    landed_in = base_ref if landed else ""
     if landed:
         ahead = 0                          # squash-merged (or cherry-picked): its changes are in the base, nothing is left to merge
+    elif ahead > 0 and main_branch and main_branch != base_ref:
+        # based on another branch (an agent's worktree it was started from) but already in the main checkout's branch, or in its
+        # upstream: nothing would be lost, so it closes and is removed like one merged into its base
+        for ref in (main_branch, main_upstream):
+            if ref and _changes_landed(repo_root, ref, target_ref):
+                landed, landed_in, ahead = True, ref, 0
+                break
     # merged upstream (a pull request, or main pushed from elsewhere) while the local base is behind: its changes are all in the
     # base's upstream. Merging into the local base would then fork it from its upstream; pulling the base is what lands it.
     base_upstream = "" if base_missing else _upstream_of(repo_root, base_ref)
@@ -1075,6 +1099,7 @@ def status_worktree(target_path, base=None, env=None, commits_limit=12, files_li
         "merge_block": merge_block,
         "base_missing": base_missing,
         "landed": landed,
+        "landed_in": landed_in,
         "base_upstream": base_upstream,
         "landed_upstream": landed_upstream,
         "conflict_files": conflict_files,
@@ -2236,6 +2261,8 @@ def remove_worktree(target_path, force=False, keep_branch=False, env=None):
         flag = "-D" if force or st["landed"] or st["landed_upstream"] else "-d"
         r = _git(repo_root, "branch", flag, branch, check=False)
         branch_deleted = r.returncode == 0
+    if branch_deleted:
+        _repoint_dependents(root, repo_root, branch, st["base"])
 
     return {
         "ok": True,
@@ -2244,6 +2271,17 @@ def remove_worktree(target_path, force=False, keep_branch=False, env=None):
         "branch": branch,
         "branch_deleted": branch_deleted,
     }
+
+
+def _repoint_dependents(root, repo_root, gone, its_base):
+    """The worktrees whose base was the branch just deleted (started from that worktree) take its base, else the repository's
+    branch: never a base that is gone."""
+    for meta in _load_all_meta(root).values():
+        if meta.get("base") != gone or _real(meta.get("repo_root") or "") != _real(repo_root) or not os.path.isdir(meta["path"]):
+            continue
+        new = _mergeable_base(repo_root, its_base, _full_head_sha(meta["path"]))
+        if new and new != gone:
+            _save_meta(root, {**meta, "base": new})
 
 
 def _tabs_cmd(env=None):

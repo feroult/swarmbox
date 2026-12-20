@@ -1,0 +1,2 @@
+- Fixed: a worktree whose commits are already in main closes and is removed, even when it was started from another agent's worktree; before, it stayed "1 commit ahead" of that worktree's branch and offered no merge.
+- Changed: a new agent opened from an agent's worktree tab merges into that worktree's own base (else the main checkout's branch), not into the source worktree's branch, which git keeps checked out there; removing a worktree moves the worktrees based on its branch to its base.
