@@ -75,7 +75,8 @@ A long press on the terminal opens the selection view (`public/app/term-select.j
 it row for row in its font, as plain text the phone selects natively (handles, magnifier, the system's Copy). What is copied, from that
 menu or the view's Copy button, goes through the same smart copy as a desk's selection (soft wraps and the agents' boxes undone). The view
 is a still of the terminal: Close, Esc, a copy from its button or another tab leaves it, and so does a plain tap on its text, which brings
-the keyboard back up (an accent frame tells the view from the terminal).
+the keyboard back up. Its bar at the top (the hint, Copy, Close) tells the view from the terminal; nothing frames it, since a ring
+around the whole terminal reads as a stray focus outline.
 
 ## Voice
 

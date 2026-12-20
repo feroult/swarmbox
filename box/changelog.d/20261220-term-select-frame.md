@@ -1,0 +1,1 @@
+- Fixed: on a phone, a long press on the terminal no longer draws an accent border around the whole terminal, which read as a stray focus outline. The selection view is still told apart from the terminal by its bar at the top (the hint, Copy, Close).
