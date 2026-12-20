@@ -1,0 +1,1 @@
+- Fixed: after the box updates, the Web Studio no longer shows raw label keys such as `page.settings_all`. A Cloudflare tunnel, or a phone's browser bringing back a dropped tab, could pair the new page with old scripts. Every page of the Studio now names its scripts and styles by their content, so a new version always loads them anew.

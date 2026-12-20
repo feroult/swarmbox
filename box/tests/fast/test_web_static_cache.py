@@ -111,6 +111,32 @@ class StaticCache(unittest.TestCase):
         self.assertEqual(vendor["headers"]["cache-control"], "public, max-age=3600")
         self.assertIn("etag", vendor["headers"])
 
+    def test_a_page_names_its_scripts_by_their_digest_so_a_new_script_is_a_new_address(self):
+        # A tunnel, or a phone restoring a tab, may hand back a no-cache script unchecked: the new page ran the old script.
+        page = '<!DOCTYPE html><link rel="stylesheet" href="/app.css"><script src="/vendor/xterm.js"></script>' \
+               '<script type="module" src="/app.js"></script><script src="/missing.js"></script>' + " " * 2048
+        self.put("public/index.html", page)
+        self.put("public/app.css", "body{}\n")
+        app = os.path.join(self.web, "public", "app.js")
+        first, compressed, again = self.run_steps(
+            {"get": "/"},
+            {"get": "/", "headers": {"Accept-Encoding": "br, gzip"}},
+            {"write": app, "text": BIG_JS + "// changed\n"},
+            {"get": "/index.html"},
+        )
+        html = first["body"].decode()
+        self.assertRegex(html, r'src="/app\.js\?v=[\w-]{12}"')
+        self.assertRegex(html, r'href="/app\.css\?v=[\w-]{12}"')
+        self.assertIn('src="/vendor/xterm.js"', html)
+        self.assertIn('src="/missing.js"', html)
+        self.assertEqual(first["headers"]["cache-control"], "no-store")
+        self.assertIn("content-security-policy", first["headers"])
+        self.assertEqual(compressed["headers"]["content-encoding"], "br")
+        v1 = html.split('/app.js?v=')[1][:12]
+        v2 = again["body"].decode().split('/app.js?v=')[1][:12]
+        self.assertNotEqual(v1, v2)
+        self.assertEqual(html.split('/app.css?v=')[1][:12], again["body"].decode().split('/app.css?v=')[1][:12])
+
     def test_text_is_br_when_accepted_else_gzip_and_tiny_files_are_sent_as_they_are(self):
         br, gz, plain, refused, tiny = self.run_steps(
             {"get": "/app.js", "headers": {"Accept-Encoding": "gzip, deflate, br"}},

@@ -15,8 +15,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { runCommand } from './hc-client.mjs';
 import { httpRequest } from './http-client.mjs';
-import crypto from 'node:crypto';
-import { PUBLIC_DIR, SECURITY_HEADERS, readBody, sendJson, studioPageCsp } from './http-utils.mjs';
+import { PUBLIC_DIR, readBody, sendJson, servePage } from './http-utils.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const STATUS_TTL_MS = 1000;
@@ -111,32 +110,12 @@ function publicStatus(st) {
   };
 }
 
-// The page names its script by the digest of its content (/browser.js?v=…): the page itself is never cached (no-store) and always
-// asked for again, but a tunnel in front of the box may rewrite the script's own `no-cache` into hours of caching (seen through the
-// public preview address: the panel ran a stale script for hours, whose × did nothing). A new script is then a new address.
-const pageCache = { key: '', html: '' };
-function pageHtml() {
-  const page = path.join(PUBLIC_DIR, 'browser.html');
-  const bundled = path.join(PUBLIC_DIR, 'dist', 'browser.js');
-  const script = fs.existsSync(bundled) ? bundled : path.join(PUBLIC_DIR, 'browser.js');
-  const a = fs.statSync(page);
-  const b = fs.statSync(script);
-  const key = `${a.mtimeMs}:${a.size}:${b.mtimeMs}:${b.size}`;
-  if (pageCache.key !== key) {
-    const v = crypto.createHash('sha256').update(fs.readFileSync(script)).digest('base64url').slice(0, 12);
-    pageCache.html = fs.readFileSync(page, 'utf8').replace('src="/browser.js"', `src="/browser.js?v=${v}"`);
-    pageCache.key = key;
-  }
-  return pageCache.html;
-}
-
 export async function handleBrowserRoutes(req, res, url, pathname) {
   if (pathname === '/browser' && (req.method === 'GET' || req.method === 'HEAD')) {
-    let html;
-    try { html = pageHtml(); } catch (_) { return sendJson(res, 500, { error: 'browser_page_missing', message: 'browser.html is missing' }), true; }
-    res.writeHead(200, { ...SECURITY_HEADERS, 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store',
-      'Content-Security-Policy': studioPageCsp(req.headers.host) });
-    res.end(req.method === 'HEAD' ? undefined : html);
+    // Its script is named by its digest, as every page's is (servePage in http-utils.mjs).
+    const page = path.join(PUBLIC_DIR, 'browser.html');
+    if (!fs.existsSync(page)) return sendJson(res, 500, { error: 'browser_page_missing', message: 'browser.html is missing' }), true;
+    servePage(res, page);
     return true;
   }
   if (!pathname.startsWith('/api/browser')) return false;

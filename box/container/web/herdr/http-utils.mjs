@@ -476,9 +476,89 @@ function streamFile(res, filePath, headers, makeCompressor) {
   });
 }
 
+// The entry scripts the image bundles into public/dist/ (npm run build): /app.js and /viewer.js are then one request each instead
+// of one per module; a checkout without a build serves the modular source unchanged.
+export const BUNDLED_ENTRIES = new Set(['/app.js', '/viewer.js', '/previews.js', '/browser.js']);
+
+// The file a URL of public/ is served from: the bundle when there is one, else the file itself.
+export function publicFile(pathname) {
+  if (BUNDLED_ENTRIES.has(pathname)) {
+    const bundled = path.join(PUBLIC_DIR, 'dist', pathname.slice(1));
+    if (fs.existsSync(bundled)) return bundled;
+  }
+  return path.join(PUBLIC_DIR, pathname.replace(/^\/+/, ''));
+}
+
+// Pages name their own scripts and styles by the digest of what is served (src="/app.js?v=…"). The page itself is never cached
+// (no-store) and always asked for again, but its scripts are only no-cache, and two things can hand back an old copy without
+// asking: a tunnel in front of the box that rewrites no-cache into hours of caching, and a phone's browser bringing back a tab it
+// had dropped (a history navigation may reuse cached files unchecked). The page was then new and its scripts old: the new
+// labels showed as their raw keys (page.settings_all). A new script is now a new address.
+const PAGE_ASSET = /\b(src|href)="(\/[\w./-]+\.(?:js|css))"/g;
+const assetDigests = new Map(); // file -> { key, v }
+const pageCache = new Map();    // page file -> { key, html, br, gzip }
+
+function assetVersion(file) {
+  let st;
+  try { st = fs.statSync(file); } catch (_) { return ''; }
+  if (!st.isFile()) return '';
+  const key = `${st.mtimeMs}:${st.size}`;
+  const hit = assetDigests.get(file);
+  if (hit && hit.key === key) return hit.v;
+  const v = crypto.createHash('sha256').update(fs.readFileSync(file)).digest('base64url').slice(0, 12);
+  assetDigests.set(file, { key, v });
+  return v;
+}
+
+// The page's HTML with each script and style of public/ named by its digest (a vendor file, served from elsewhere, is left as it is).
+export function versionedPage(pageFile) {
+  const html = fs.readFileSync(pageFile, 'utf8');
+  const versions = new Map();
+  for (const m of html.matchAll(PAGE_ASSET)) {
+    if (!versions.has(m[2]) && !m[2].startsWith('/vendor/')) versions.set(m[2], assetVersion(publicFile(m[2])));
+  }
+  const key = html.length + ':' + crypto.createHash('sha256').update(html).digest('base64url') + ':' + [...versions.values()].join(',');
+  const hit = pageCache.get(pageFile);
+  if (hit && hit.key === key) return hit;
+  const entry = { key, html: Buffer.from(html.replace(PAGE_ASSET, (all, attr, url) => (versions.get(url) ? `${attr}="${url}?v=${versions.get(url)}"` : all))) };
+  pageCache.set(pageFile, entry);
+  return entry;
+}
+
+// A page (.html): no-store, the Studio's CSP, its assets versioned (versionedPage), compressed as a static file is.
+export function servePage(res, pageFile) {
+  const req = res.req;
+  let entry;
+  try { entry = versionedPage(pageFile); } catch (_) {
+    res.writeHead(404, SECURITY_HEADERS);
+    res.end('Not found');
+    return;
+  }
+  const headers = {
+    ...SECURITY_HEADERS,
+    'Content-Type': MIME['.html'],
+    'Cache-Control': 'no-store',
+    'Content-Security-Policy': studioPageCsp(req && req.headers.host),
+    Vary: 'Accept-Encoding',
+  };
+  const encoding = entry.html.length >= MIN_COMPRESS_BYTES ? pickEncoding(req && req.headers['accept-encoding']) : 'identity';
+  let body = entry.html;
+  if (encoding !== 'identity') {
+    entry[encoding] ||= encoding === 'br'
+      ? zlib.brotliCompressSync(entry.html, { params: { [zlib.constants.BROTLI_PARAM_QUALITY]: 6 } })
+      : zlib.gzipSync(entry.html, { level: 6 });
+    body = entry[encoding];
+    headers['Content-Encoding'] = encoding;
+  }
+  headers['Content-Length'] = body.length;
+  res.writeHead(200, headers);
+  res.end(req && req.method === 'HEAD' ? undefined : body);
+}
+
 export function serveFile(res, filePath, cacheable = false) {
   const req = res.req;
   const ext = path.extname(filePath).toLowerCase();
+  if (ext === '.html') return servePage(res, filePath);
   // Pre-compressed sidecars (.br / .gz) are internal transport variants, never served as direct paths.
   if (ext === '.br' || ext === '.gz') {
     res.writeHead(404, SECURITY_HEADERS);

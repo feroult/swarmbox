@@ -5,12 +5,14 @@ import path from 'node:path';
 import {
   ApiError,
   MIME,
+  BUNDLED_ENTRIES,
   PUBLIC_DIR,
   SECURITY_HEADERS,
   VENDOR_ASSETS,
   checkSameOrigin,
   detectImageFormat,
   isLoopbackAddress,
+  publicFile,
   sendJson,
   sendNotFound,
   serveFile,
@@ -40,8 +42,6 @@ export function internalMessage(err) {
   const first = /^[A-Z][a-z]/.test(line) ? line.charAt(0).toLowerCase() : line.charAt(0); // "Boom", not "ENOENT"
   return first + line.slice(1).replace(/\.$/, '');
 }
-
-const BUNDLED_ENTRIES = new Set(['/app.js', '/viewer.js', '/previews.js', '/browser.js']);
 
 export function createHttpHandler(ctx) {
   return async (req, res) => {
@@ -90,10 +90,9 @@ export function createHttpHandler(ctx) {
 
       // Static frontend assets
       if (pathname === '/favicon.ico') return serveFile(res, path.join(PUBLIC_DIR, 'favicon.svg'), true);
-      // The image bundles each ES module graph into public/dist/ (npm run build), so /app.js and /viewer.js are one
-      // request each instead of one per module; a checkout without a build serves the modular source unchanged.
+      // An entry script the image bundles into public/dist/ is served from there (publicFile).
       if (BUNDLED_ENTRIES.has(pathname)) {
-        const bundled = path.join(PUBLIC_DIR, 'dist', pathname.slice(1));
+        const bundled = publicFile(pathname);
         if (fs.existsSync(bundled)) return serveFile(res, bundled, false);
       }
       const rel = pathname === '/' ? 'index.html' : pathname.replace(/^\/+/, '');
