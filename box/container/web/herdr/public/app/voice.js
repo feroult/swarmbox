@@ -734,7 +734,7 @@ export function stopVoiceCapture(shouldSend) {
 
 const voicePageShown = () => state.settingsOpen && state.settingsSection === 'voice';
 
-// What Whisper on the box can do (/voice/health, asked quietly: no "off" label when it is absent) and what this browser can do on the
+// What the box's recognizer can do (/voice/health, asked quietly: no "off" label when it is absent) and what this browser can do on the
 // device for the language: asked at start, when Settings › Voice opens and after an addon job ends. A failed health probe clears the
 // box, so Speak goes another way. The Voice page, when it shows, is drawn again with the answer.
 export function probeVoiceHealth() {
@@ -744,14 +744,14 @@ export function probeVoiceHealth() {
       const d = r.ok ? await r.json().catch(() => ({})) : {};
       const str = (v) => (typeof v === 'string' ? v : '');
       state.voiceAddonAvailable = Boolean(r.ok);
-      // runs_on '' is a Whisper that cannot run (device gpu without its part); an older box passes only ok through its front (the CPU is
-      // the careful guess there)
+      // runs_on '' is a recognizer that cannot run (device gpu without its part); an older box passes only ok through its front (the CPU
+      // is the careful guess there), or no recognizer (Whisper then)
       const where = 'runs_on' in d ? str(d.runs_on) || 'none' : 'cpu';
-      state.voiceBox = { runsOn: where, language: str(d.language), vocabulary: str(d.vocabulary) };
+      state.voiceBox = { runsOn: where, recognizer: str(d.recognizer), language: str(d.language), vocabulary: str(d.vocabulary) };
     })
     .catch(() => {
       state.voiceAddonAvailable = false;
-      state.voiceBox = { runsOn: '', language: '', vocabulary: '' };
+      state.voiceBox = { runsOn: '', recognizer: '', language: '', vocabulary: '' };
     });
   return health.then(() => probeDevice()).then(() => {
     syncVoiceHint();
@@ -778,7 +778,19 @@ function watchVoicePage() {
       open = now;
     }).observe(dom.settingsOverlayEl, { attributes: true, attributeFilter: ['class'] });
   }
-  if (typeof window.addEventListener === 'function') window.addEventListener('swarmbox:addon-job-end', () => probeVoiceHealth());
+  if (typeof window.addEventListener === 'function') {
+    window.addEventListener('swarmbox:addon-job-end', () => probeVoiceHealth());
+    window.addEventListener('swarmbox:voice-applied', () => followVoiceRestart());
+  }
+}
+
+// A voice setting was applied in the box (settings.js): the front and the service start again with it, so what the box said (which
+// recognizer, where) is old. Asked again as they come back, a few seconds apart; each answer redraws the Voice page only when it changed.
+export const VOICE_RESTART_PROBES_MS = [1500, 4000, 8000, 15000];
+let restartProbes = [];
+export function followVoiceRestart() {
+  for (const id of restartProbes) clearTimeout(id);
+  restartProbes = VOICE_RESTART_PROBES_MS.map((ms) => setTimeout(() => probeVoiceHealth(), ms));
 }
 
 export function initVoice() {

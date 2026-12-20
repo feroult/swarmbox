@@ -175,6 +175,27 @@ process.exit(0);
 
 @unittest.skipUnless(shutil.which("node"), "node not on PATH")
 class VoicePage(unittest.TestCase):
+    def test_the_on_the_box_way_names_the_real_recognizer_and_says_fast_or_slower(self):
+        got = sj.run_node(self, r"""
+state.settingsOpen = true; state.settingsSection = 'voice';
+state.boxConfig = { addons: [{ name: 'voice', installed: true, updatePolicy: 'image' }], voice: { settings: {} } };
+globalThis.answer = () => ({ status: 200, body: {} });
+state.voiceAddonAvailable = true;
+const read = (runsOn, recognizer) => {
+  state.voiceBox = { runsOn, recognizer, language: '', vocabulary: '' };
+  settings.renderSettingsBody();
+  const badge = (id) => { const b = document.getElementById(id).querySelector('.s-badge'); return b ? [b.textContent, b.className] : null; };
+  return { box: badge('voice-engine-box'), auto: badge('voice-engine-auto') };
+};
+console.log(JSON.stringify({ parakeet: read('cpu', 'parakeet'), gpu: read('gpu', 'whisper'), cpu: read('cpu', 'whisper'), old: read('cpu', '') }));
+""")
+        self.assertEqual(got["parakeet"]["box"], ["answers: Parakeet (fast)", "s-badge ok"], "never 'on the CPU (slower)' for Parakeet")
+        self.assertEqual(got["gpu"]["box"], ["answers: Whisper on the GPU (fast)", "s-badge ok"])
+        self.assertEqual(got["cpu"]["box"], ["answers: Whisper on the CPU (slower)", "s-badge warn"])
+        self.assertEqual(got["old"]["box"], got["cpu"]["box"], "an older box that does not name its recognizer: Whisper")
+        self.assertEqual(got["parakeet"]["auto"][0], "Active now: On the box (Parakeet)", "Automatic takes the box first")
+        self.assertEqual(got["gpu"]["auto"][0], "Active now: On the box (Whisper, GPU)")
+
     def test_parakeet_is_the_recognizer_until_whisper_is_chosen_which_is_then_kept_as_auto(self):
         got = sj.run_node(self, r"""
 state.settingsOpen = true; state.settingsSection = 'voice';
@@ -229,6 +250,39 @@ console.log(JSON.stringify({ mid, focused: document.activeElement && document.ac
         self.assertTrue(got["focused"])
         self.assertEqual(got["badge"][1:], ["pip could not reach the index of the Python packages, check the network", "status"])
         self.assertEqual(got["badge"][0], "Update failed")   # on the page the whole word, cut by CSS only
+
+    def test_a_voice_setting_applied_in_the_box_is_announced_and_others_are_not(self):
+        got = sj.run_node(self, r"""
+state.settingsOpen = true; state.settingsSection = 'voice';
+state.boxConfig = { addons: [{ name: 'voice', installed: true, updatePolicy: 'image' }], voice: { settings: {} } };
+const events = [];
+globalThis.CustomEvent = class { constructor(type) { this.type = type; } };
+window.dispatchEvent = (e) => { events.push(e.type); return true; };
+globalThis.answer = (m, url) => (url === '/api/box-settings' ? { status: 200, body: { restart_web: true, applied: [], jobs: [] } } : { status: 200, body: {} });
+await settings.applyBoxSettings({ 'voice.stt.model': 'auto' });
+const voice = events.slice();
+await settings.applyBoxSettings({ 'sysop.max_steps': '9' });
+console.log(JSON.stringify({ voice, after: events }));
+""")
+        self.assertEqual(got["voice"], ["swarmbox:voice-applied"])
+        self.assertEqual(got["after"], ["swarmbox:voice-applied"], "a sysop setting does not make the page ask the voice front again")
+
+    def test_after_a_voice_setting_the_page_asks_the_box_again_and_names_the_new_recognizer(self):
+        got = vw.run_client(self, r"""
+await tick(5);
+let probes = 0;
+globalThis.fetch = async (url) => {
+  if (url !== '/voice/health') return { ok: false, json: async () => ({}) };
+  probes += 1;   // the front is back, now with Whisper
+  return { ok: true, json: async () => ({ ok: true, runs_on: 'cpu', recognizer: probes > 1 ? 'whisper' : '' }) };
+};
+state.voiceBox = { runsOn: 'cpu', recognizer: 'parakeet', language: '', vocabulary: '' };
+voice.VOICE_RESTART_PROBES_MS.splice(0, voice.VOICE_RESTART_PROBES_MS.length, 0, 30);
+voice.followVoiceRestart();
+await tick(120);
+console.log(JSON.stringify({ probes, recognizer: state.voiceBox.recognizer }));
+""")
+        self.assertEqual(got, {"probes": 2, "recognizer": "whisper"})
 
     def test_the_probe_follows_the_front_and_a_refused_start_goes_back_to_idle(self):
         got = vw.run_client(self, r"""

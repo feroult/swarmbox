@@ -89,6 +89,8 @@ class WhereARecordingRuns(Base):
         self.assertFalse(cli.gpu_wanted(default), "the GPU build is not fetched for the default")
         whisper = config.load(WHISPER)   # Settings › Voice › Recognizer › Whisper
         self.assertEqual([(w, m) for w, _, m in stt.attempts(whisper.stt_model, whisper.stt_device)], [("gpu", gpu.MODEL), ("cpu", "small")])
+        self.assertEqual(stt.runs_now(default.stt_model, default.stt_device), ("cpu", "parakeet"), "what the page is told")
+        self.assertEqual(stt.runs_now(whisper.stt_model, whisper.stt_device), ("gpu", "whisper"))
 
     def test_auto_with_a_free_gpu_runs_the_gpu_model_on_the_gpu_with_the_driver_libraries(self):
         self.assertEqual(self.service().transcribe(wav_with("roda os testes")), "roda os testes")

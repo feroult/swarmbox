@@ -23,6 +23,7 @@ import voice_support  # noqa: E402,F401  (no test sees the GPU of the machine)
 
 from swarmbox_voice import __main__ as cli  # noqa: E402
 from swarmbox_voice import config, gpu, parakeet, stt  # noqa: E402
+from swarmbox_voice.server import Service  # noqa: E402
 
 FAKE = """#!/bin/sh
 printf '%s\\n' "$*" >> "$SWARMBOX_TEST_PARAKEET_LOG"
@@ -80,6 +81,16 @@ class WhereAndRun(Base):
         self.assertEqual(stt.runs_on("parakeet-v3", "gpu"), "cpu")
         os.environ["SWARMBOX_TEST_PARAKEET"] = ""   # not downloaded yet
         self.assertEqual(stt.attempts("parakeet-v3", "auto"), [self.WHISPER])
+
+    def test_the_health_names_the_recognizer_that_takes_a_recording_now(self):
+        self.assertEqual(stt.runs_now("parakeet-v3", "auto"), ("cpu", "parakeet"))
+        self.assertEqual(Service(config.load({})).health()["recognizer"], "parakeet", "the default")
+        os.environ["SWARMBOX_TEST_FREE_MB"] = str(parakeet.NEED_MB - 1)   # too little memory: Whisper takes it, and the page is told
+        self.assertEqual(stt.runs_now("parakeet-v3", "auto"), ("cpu", "whisper"))
+        os.environ["SWARMBOX_TEST_FREE_MB"] = "8000"
+        os.environ["SWARMBOX_TEST_PARAKEET"] = ""   # not downloaded yet: Whisper too
+        self.assertEqual(stt.runs_now("parakeet-v3", "auto"), ("cpu", "whisper"))
+        self.assertEqual(stt.runs_now("small", "cpu"), ("cpu", "whisper"))
 
     def test_with_too_little_memory_free_whisper_takes_the_recording_and_the_log_says_why(self):
         os.environ["SWARMBOX_TEST_FREE_MB"] = str(parakeet.NEED_MB - 1)

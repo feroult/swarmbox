@@ -123,6 +123,8 @@ export async function applyBoxSettings(changes) {
     else if ((out.applied || []).some((a) => a.what === 'sysop' && a.restarted)) flashSettingsFeedback(t('settings.applied_sysop'));
     else flashSettingsFeedback(t('settings.applied'));
     for (const job of out.jobs || []) followAppliedJob(job);
+    // the voice front and service start again with a voice.* value: voice.js asks the box's recognizer again (which one, where) as they come back
+    if (out.restart_web && Object.keys(changes).some((k) => k.startsWith('voice.'))) announceVoiceApplied();
   }
   syncHostBar();
   if (state.settingsOpen) renderSettingsBody();
@@ -135,9 +137,15 @@ async function followAppliedJob(job) {
   const addon = /^addon:(.+)$/.exec(job.key || '');
   if (addon) { followAddonJob(addon[1], job); return; }
   const end = await followJob(job);
-  if (end.state === 'ok') flashSettingsFeedback(t('settings.applied_web'));
+  if (end.state === 'ok') { flashSettingsFeedback(t('settings.applied_web')); announceVoiceApplied(); }   // a voice model job ends with the restart
   else flashSettingsFeedback(errorText(end, t('settings.save_failed')), 'warn');
   loadBoxConfig(true);
+}
+
+function announceVoiceApplied() {
+  if (typeof window !== 'undefined' && typeof window.dispatchEvent === 'function' && typeof CustomEvent === 'function') {
+    window.dispatchEvent(new CustomEvent('swarmbox:voice-applied'));
+  }
 }
 
 export function applyHostSetting(group, key, nextVal) {
@@ -1260,18 +1268,17 @@ function renderBrowserVoice() {
   };
 
   // 1. Automatic: inline active badge showing the engine Speak uses right now
-  const activeLabel = now === 'box'
-    ? (box === 'gpu' ? t('settings.voice_active_gpu') : t('settings.voice_active_cpu'))
-    : now ? t(`settings.voice_engine_${now}`) : '';
+  const activeLabel = now === 'box' ? t(`settings.voice_active_${box}`) : now ? t(`settings.voice_engine_${now}`) : '';
   const autoMeta = now
     ? status(t('settings.voice_active_now', { engine: activeLabel }), 'ok')
     : status(t('settings.voice_now_none'), 'warn');
 
-  // 2. Whisper on the box: inline status + Install button directly inside the card when absent
+  // 2. The box's recognizer: what answers now and how fast (Parakeet and Whisper on a GPU are fast, Whisper on the CPU slower), or an
+  // Install button directly inside the card when absent
   const boxMeta = voiceAbsent && !voiceInstalling
     ? status(t('settings.voice_not_installed'), 'muted')
     : box
-      ? status(t(`settings.voice_box_${box}`), box === 'gpu' ? 'ok' : 'warn')
+      ? status(t(`settings.voice_box_${box}`), box === 'cpu' ? 'warn' : 'ok')
       : status(t('settings.voice_box_off'), 'muted');
   const boxAction = voiceAbsent
     ? (voiceInstalling

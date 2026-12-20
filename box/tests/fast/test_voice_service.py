@@ -382,7 +382,8 @@ class HttpTests(Base):
     def test_health(self):
         status, body, resp = self.call("GET", "/voice/health")
         self.assertEqual(status, 200)
-        self.assertEqual(body, {"ok": True, "language": "auto", "model": "parakeet-v3", "device": "auto", "vocabulary": "", "runs_on": "cpu"})
+        self.assertEqual(body, {"ok": True, "language": "auto", "model": "parakeet-v3", "device": "auto", "vocabulary": "", "runs_on": "cpu",
+                                "recognizer": "whisper"})
         self.assertEqual(resp.getheader("Cache-Control"), "no-store")
 
     def test_audio_over_http_publishes_the_goal_and_answers_sent(self):

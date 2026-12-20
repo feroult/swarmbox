@@ -96,11 +96,12 @@ const { planEngines, speechLang, speechPhrases } = await import('./speech.js');
 
 @unittest.skipUnless(shutil.which("node"), "node not on PATH")
 class Choosing(unittest.TestCase):
-    def test_the_plan_puts_whisper_on_a_gpu_first_then_the_device_then_whisper_on_the_cpu_then_the_service(self):
+    def test_the_plan_puts_a_fast_box_first_then_the_device_then_whisper_on_the_cpu_then_the_service(self):
         got = run_client(self, PURE + r"""
 const p = (pref, known) => planEngines(pref, known).map((s) => s.engine + (s.install ? '+install' : '')).join(' ');
 console.log(JSON.stringify({
   gpu: p('auto', { box: 'gpu', device: 'available', cloud: true }),
+  parakeet: p('auto', { box: 'parakeet', device: 'available', cloud: true }),
   cpu: p('auto', { box: 'cpu', device: 'available', cloud: true }),
   pack: p('auto', { box: '', device: 'downloadable', cloud: true }),
   downloading: p('auto', { box: 'cpu', device: 'downloading', cloud: true }),
@@ -113,7 +114,7 @@ console.log(JSON.stringify({
 }));
 """)
         self.assertEqual(got, {
-            "gpu": "box device cloud", "cpu": "device box cloud", "pack": "device+install cloud", "downloading": "box cloud",
+            "gpu": "box device cloud", "parakeet": "box device cloud", "cpu": "device box cloud", "pack": "device+install cloud", "downloading": "box cloud",
             "failed": "box cloud", "nothing": "", "box": ["box", ""], "device": ["device+install", "device+install", "device+install", ""],
             "cloud": ["cloud", ""],
         })
@@ -144,12 +145,16 @@ console.log(JSON.stringify(out));
         self.assertEqual(got, {"start": ["auto", False], "device": ["device", False, "device"], "bad": "device",
                                "cloud": ["cloud", True], "revoked": ["auto", False], "auto": ["auto", False]})
 
-    def test_the_health_of_the_box_says_where_whisper_runs_and_the_plan_follows_it(self):
+    def test_the_health_of_the_box_says_which_recognizer_runs_where_and_the_plan_follows_it(self):
         got = _run(self, r"""
 const out = {};
 const plan = () => [speech.boxWhere(), speech.currentEngine()];
 globalThis.health = { ok: true, runs_on: 'gpu', language: 'pt', vocabulary: 'herdr' };
 await settle(); out.gpu = [...plan(), state.voiceBox.vocabulary];
+globalThis.health = { ok: true, runs_on: 'cpu', recognizer: 'parakeet' };   // the default, on any box
+await settle(); out.parakeet = plan();
+globalThis.health = { ok: true, runs_on: 'cpu', recognizer: 'whisper' };   // Whisper chosen on a box without a GPU, or Parakeet not there yet
+await settle(); out.whisperCpu = plan();
 globalThis.health = { ok: true };   // an older box: its front passes only ok
 await settle(); out.old = plan();
 globalThis.health = { ok: true, runs_on: '' };   // device gpu without its part: Whisper cannot run
@@ -161,6 +166,8 @@ await settle(); out.none = speech.currentEngine();
 console.log(JSON.stringify(out));
 """)
         self.assertEqual(got["gpu"], ["gpu", "box", "herdr"])
+        self.assertEqual(got["parakeet"], ["parakeet", "box"], "Parakeet is fast: before the device")
+        self.assertEqual(got["whisperCpu"], ["cpu", "device"], "Whisper on the CPU is slow: after the device")
         self.assertEqual(got["old"], ["cpu", "device"], "the device goes before Whisper on the CPU")
         self.assertEqual(got["cannot"], ["", "device"])
         self.assertEqual(got["cloud"], "cloud")

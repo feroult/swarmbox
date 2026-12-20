@@ -1,7 +1,8 @@
-// Where the words of Speak are made, for THIS browser: Whisper on the box, the browser's recognition on this device (no audio leaves it), or
+// Where the words of Speak are made, for THIS browser: the box's recognizer (Parakeet or Whisper), the browser's recognition on this device (no audio leaves it), or
 // the browser's recognition service (the audio goes to the browser maker). Two browsers on the same box are two different places (one has
 // the language pack, the other has no recognition at all), so the choice and the consent to the service live here (localStorage), never in
-// the box's configuration. What the box says (Whisper answers, where it runs, the language and the vocabulary) comes from /voice/health.
+// the box's configuration. What the box says (its recognizer answers, which one and where it runs, the language and the vocabulary) comes
+// from /voice/health.
 //
 // Pure where it can be: planEngines() decides from what is known, voice.js runs the plan.
 
@@ -93,12 +94,12 @@ export function speechPhrases(vocabulary = state.voiceBox.vocabulary) {
 }
 
 // What Speak will try, in order, for a choice and what is known now:
-//   box:    '' (no Whisper answers), 'gpu' or 'cpu' (where it would run)
+//   box:    '' (no recognizer answers), 'parakeet' (Parakeet, on the CPU), 'gpu' (Whisper on the GPU) or 'cpu' (Whisper on the CPU)
 //   device: the on-device status for the language: available | downloadable | downloading | failed (refused or broken in this page) |
 //           unavailable
 //   cloud:  whether the browser has a recognizer at all (the service)
-// auto: Whisper on a GPU (the best words, under a second), then this device, then Whisper on the CPU (good words, slow on a small box),
-// then the service. A device that needs its language pack is tried with an install (it may be there already: the browser hides that until
+// auto: the box when it is fast (Parakeet, a few times faster than Whisper on the CPU; Whisper on a GPU, under a second), then this
+// device, then Whisper on the CPU (good words, slow on a small box), then the service. A device that needs its language pack is tried with an install (it may be there already: the browser hides that until
 // the page asks once); one downloading is skipped. Each step is { engine, install? }.
 export function planEngines(pref, { box = '', device = 'unavailable', cloud = false } = {}) {
   const deviceStep = device === 'available' ? { engine: 'device' }
@@ -110,10 +111,11 @@ export function planEngines(pref, { box = '', device = 'unavailable', cloud = fa
     return deviceStep ? [deviceStep] : [];
   }
   if (pref === 'cloud') return cloud ? [{ engine: 'cloud' }] : [];
+  const fast = box === 'parakeet' || box === 'gpu';
   const plan = [];
-  if (box === 'gpu') plan.push({ engine: 'box' });
+  if (fast) plan.push({ engine: 'box' });
   if (deviceStep) plan.push(deviceStep);
-  if (box && box !== 'gpu') plan.push({ engine: 'box' });
+  if (box && !fast) plan.push({ engine: 'box' });
   if (cloud) plan.push({ engine: 'cloud' });
   return plan;
 }
@@ -126,9 +128,11 @@ function deviceStatus(lang = speechLang()) {
   return R && typeof R.install === 'function' && typeof R.available === 'function' ? 'downloadable' : 'unavailable';
 }
 
-// where Whisper would run: gpu, cpu (also when the box did not say), or '' (no Whisper, or it cannot run: runsOn none)
+// what the box's recognizer is right now: parakeet, gpu (Whisper on the GPU), cpu (Whisper on the CPU, also when the box did not say: an
+// older box), or '' (no recognizer answers, or it cannot run: runsOn none)
 export function boxWhere() {
   if (!state.voiceAddonAvailable || state.voiceBox.runsOn === 'none') return '';
+  if (state.voiceBox.recognizer === 'parakeet') return 'parakeet';
   return state.voiceBox.runsOn === 'gpu' ? 'gpu' : 'cpu';
 }
 

@@ -96,7 +96,7 @@ class ManifestTests(unittest.TestCase):
 
     def test_manifest_fields(self):
         text = rd(os.path.join(ADDON, "addon.conf"))
-        for line in ("SCHEMA=1", "NAME=voice", 'DESCRIPTION="Speak goals: microphone, Whisper"', 'COMMANDS="swarmbox-voice"'):
+        for line in ("SCHEMA=1", "NAME=voice", 'DESCRIPTION="Speak goals: microphone, Parakeet or Whisper"', 'COMMANDS="swarmbox-voice"'):
             self.assertIn(line, text.splitlines())
         self.assertNotIn("PORTS=", text, "no published port: the service is loopback only")
         self.assertNotRegex(re.sub(r"(?m)^#.*$", "", text), "SHA256_")

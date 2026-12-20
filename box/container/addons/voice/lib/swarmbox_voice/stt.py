@@ -221,13 +221,21 @@ def attempts(model, device, models=None, binary=None):
     return [cpu]
 
 
-def runs_on(model, device, models=None):
-    """Where a recording would run right now: `gpu` or `cpu` (the first of attempts()), or '' when it cannot run (device gpu without
-    its part). The page asks it through /voice/health to choose between Whisper and the browser's own recognition."""
+def runs_now(model, device, models=None):
+    """(where, recognizer) of a recording right now, the first of attempts(): where is `gpu` or `cpu`, recognizer `parakeet` or `whisper`
+    (Whisper also while Parakeet is not downloaded or has too little memory free); ('', '') when it cannot run (device gpu without its
+    part). The page asks it through /voice/health to choose between the box and the browser's own recognition: Parakeet and Whisper on
+    a GPU are fast, Whisper on the CPU is slow."""
     try:
-        return attempts(model, device, models)[0][0]
+        where, _, name = attempts(model, device, models)[0]
     except SttError:
-        return ""
+        return "", ""
+    return where, ("parakeet" if name == parakeet.NAME else "whisper")
+
+
+def runs_on(model, device, models=None):
+    """Where a recording would run right now: `gpu`, `cpu` or '' (runs_now)."""
+    return runs_now(model, device, models)[0]
 
 
 def _env():
