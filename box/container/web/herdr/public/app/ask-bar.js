@@ -14,7 +14,7 @@ import { state, actions, activeSession } from './state.js';
 import { tabAgentKind } from './icons.js';
 import { showTermToast, scrollWithin } from './ui-chrome.js';
 import { t as tr, locale } from './i18n.js';
-import { scheduleFit, focusTerminalIfDesktop } from './terminal.js';
+import { scheduleFit, focusTerminalIfDesktop, sendPromptRecord } from './terminal.js';
 import {
   createCapture, feedInput, findPromptLine, isPrompt, promptRows, promptText, RESERVED,
 } from './prompt-capture.js';
@@ -87,7 +87,7 @@ export function capturePromptInput(sess, data) {
     const text = promptText(send, sess.term).trim();
     if (!isPrompt(text, reservedOf(kind))) continue;
     keepMark(sess, text);
-    try { if (sess.ws && sess.ws.readyState === 1) sess.ws.send(JSON.stringify({ type: 'prompt', text })); } catch (_) {}
+    try { sendPromptRecord(sess, text); } catch (_) {}
     // shown at once; the server's broadcast follows with the same prompt
     const prev = state.prompts[sess.address];
     state.prompts = { ...state.prompts, [sess.address]: { text, at: Date.now(), src: 'terminal', n: ((prev && prev.n) || 0) + 1 } };

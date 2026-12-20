@@ -622,15 +622,18 @@ export function sendPtyInput(data, targetSession = null) {
   if ((sess.resizing || sess.hydrating || sess.revealPending) && MOUSE_MOTION_INPUT_RE.test(data)) {
     return;
   }
-  // the last-prompt bar keeps what is sent to an agent at Enter (ask-bar.js), reading the screen before the agent answers
-  if (typeof actions.capturePromptInput === 'function') actions.capturePromptInput(sess, data);
-  if (sess.ws && sess.ws.readyState === 1) {
+  const open = Boolean(sess.ws && sess.ws.readyState === 1);
+  // The terminal is shown offline (a real outage, not a blip): typing waits, and the overlay's reason lights up so a keystroke is never
+  // dropped without a word, nor replayed into the shell minutes later
+  const dropped = !open && sess === activeSession() && dom.termWrapEl.classList.contains('term-offline');
+  // the last-prompt bar keeps what is sent to an agent at Enter (ask-bar.js), reading the screen before the agent answers; keys that are
+  // dropped send no prompt, and a prompt goes the way of its keys (sendPromptRecord)
+  if (!dropped && typeof actions.capturePromptInput === 'function') actions.capturePromptInput(sess, data);
+  if (open) {
     sess.ws.send(JSON.stringify({ type: 'input', data }));
     return;
   }
-  // The terminal is shown offline (a real outage, not a blip): typing waits, and the overlay's reason lights up so a keystroke is never
-  // dropped without a word, nor replayed into the shell minutes later
-  if (sess === activeSession() && dom.termWrapEl.classList.contains('term-offline')) {
+  if (dropped) {
     const why = dom.stageLoaderOfflineWhyEl;
     if (why) {
       why.classList.remove('nudge'); void why.offsetWidth; why.classList.add('nudge');
@@ -641,11 +644,24 @@ export function sendPtyInput(data, targetSession = null) {
   }
   // Never silently drop keystrokes when the PTY socket dipped or is reconnecting:
   // buffer the input and immediately re-attach to the active terminal.
-  sess.pendingInput.push(data);
-  if (sess.pendingInput.length > 64) sess.pendingInput = sess.pendingInput.slice(-64);
+  queuePending(sess, { type: 'input', data });
   if (!sess.ws || sess.ws.readyState === 2 || sess.ws.readyState === 3) {
     openSessionSocket(sess, { silent: true, reset: true });
   }
+}
+
+// What waits for the PTY socket to open again, in order: the keys and the prompts they send. The newest 64 are kept.
+function queuePending(sess, msg) {
+  sess.pendingInput.push(msg);
+  if (sess.pendingInput.length > 64) sess.pendingInput = sess.pendingInput.slice(-64);
+}
+
+// A prompt captured at Enter (ask-bar.js) to the server's store: on the socket its keys go by, or, while that socket reconnects, after
+// them, so a prompt the agent gets is never one the store misses (docs/last-prompt.md).
+export function sendPromptRecord(sess, text) {
+  const msg = { type: 'prompt', text };
+  if (sess.ws && sess.ws.readyState === 1) sess.ws.send(JSON.stringify(msg));
+  else queuePending(sess, msg);
 }
 
 // Real user interaction (pointerdown/keydown/wheel/tab click) claims viewport ownership on the server
@@ -1496,9 +1512,7 @@ export function openSessionSocket(sess, opts = {}) {
       if (sess.pendingInput.length > 0) {
         const queued = sess.pendingInput;
         sess.pendingInput = [];
-        for (const chunk of queued) {
-          ws.send(JSON.stringify({ type: 'input', data: chunk }));
-        }
+        for (const msg of queued) ws.send(JSON.stringify(msg));
       }
       if (!sess.hydrating && state.activeId === sess.address) focusTerminalIfDesktop();
     };

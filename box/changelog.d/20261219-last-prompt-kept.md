@@ -1,0 +1,1 @@
+- Fixed: the Web Studio's last-prompt bar no longer loses a prompt typed while the terminal reconnects (the agent got it, but another browser never showed it), no longer shows one typed while the terminal is offline (the agent never got it), and a parked session that is woken, or brought back after a restart, keeps its prompts.

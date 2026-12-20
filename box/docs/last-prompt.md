@@ -20,11 +20,16 @@ The same for every agent, with nothing asked of it:
 - **A Studio button** that types a prompt (`typePrompt`, POST `/api/tabs/<t>/send`) and **the phone app** (`/m/v1 … send`,
   `mode: input`, not an answer to a dialog): the server has the exact text.
 
-The page sends what it captured as `{type: 'prompt', text}` on the tab's PTY socket. The server (`prompt-store.mjs`, through
-`session-hub.mjs recordPrompt`) keeps it for an agent tab only: the newest 20 of each tab, a tab being its address and its
-`created_ms` (herdr-core may give an old address to a new terminal), saved to `$XDG_STATE_HOME/swarmbox/prompts.json`. Every
-snapshot carries the newest of each live tab (`prompts`), a `prompts` message goes to every page at once, and
-GET `/api/tabs/<t>/prompts` lists them.
+The page sends what it captured as `{type: 'prompt', text}` on the tab's PTY socket, the way its keys go: while that socket
+reconnects, both wait in the same queue and go when it opens (so a prompt the agent gets is never one the server misses), and while
+the terminal is shown offline the keys are dropped, so nothing is captured (the bar never shows a prompt the agent did not get). The
+prompts live on the server, never in the browser: a page opened anywhere shows the same ones. The server (`prompt-store.mjs`, through
+`session-hub.mjs recordPrompt`) keeps them for an agent tab only: the newest 20 of each tab, saved to
+`$XDG_STATE_HOME/swarmbox/prompts.json`. A tab is its session's pin (`swarmbox.pin_id`) when it has one: the same session parked and
+woken, or brought back after a restart, is a new terminal that goes on with the same conversation and keeps its prompts. Else it is
+its address and its `created_ms` (herdr-core may give an old address to a new terminal, which starts with none). Every snapshot
+carries the newest of each live tab (`prompts`), a `prompts` message goes to every page at once, and GET `/api/tabs/<t>/prompts`
+lists them.
 
 ## The way back
 
@@ -65,4 +70,6 @@ typed text comes first and the screen only when the keys are unsure.
   keys typed, an Enter cannot be told from the answer to a menu.
 - After an arrow, Esc or Tab, the text comes from the screen at Enter. Keys sent faster than the agent redraws (a script, not a person)
   can leave the last edit out.
+- Only what goes through the box's server is seen: a prompt typed in the Terminal Cockpit (`swarmbox` in a terminal) or in an
+  `hc attach` reaches the agent without passing by a page, and is not recorded.
 - The phone app records its prompts but does not show the bar yet (that is a contract change, `contracts/`).
