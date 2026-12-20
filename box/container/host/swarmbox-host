@@ -163,7 +163,8 @@ default_val() {
         WEB_PORT) DEFAULT_VAL=7681 ;;
         IMAGE) DEFAULT_VAL=$REGISTRY_REPO:$VERSION_STR ;;
         voice.language) DEFAULT_VAL=auto ;;
-        voice.stt.model|voice.stt.device) DEFAULT_VAL=auto ;;
+        voice.stt.model) DEFAULT_VAL=parakeet-v3 ;;   # Parakeet, on the CPU or GPU box alike; auto is Whisper's model of the place
+        voice.stt.device) DEFAULT_VAL=auto ;;
         models.model|models.device|models.context) DEFAULT_VAL=auto ;;
         models.idle) DEFAULT_VAL=600 ;;
         addons.cache_max_age) DEFAULT_VAL=30 ;;

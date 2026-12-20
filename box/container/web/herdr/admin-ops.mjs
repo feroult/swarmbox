@@ -511,8 +511,9 @@ export async function applyBoxSettings(body, { hc, hub }, deps = {}) {
       }
     }
     if (needs.includes('web')) {
-      // a Whisper model the box does not have yet is downloaded first (it would fail every recording), then the Web Studio starts again
-      const model = changed.includes('voice.stt.model') ? (process.env.SWARMBOX_VOICE_STT_MODEL || 'auto') : '';
+      // a Whisper model the box does not have yet is downloaded first (it would fail every recording), then the Web Studio starts again;
+      // Parakeet (parakeet-v3, the default when the variable is empty) is fetched by the voice service itself
+      const model = changed.includes('voice.stt.model') ? (process.env.SWARMBOX_VOICE_STT_MODEL || 'parakeet-v3') : '';
       const fetchJob = model && model !== 'auto' && model !== 'parakeet-v3' ? await (deps.startVoiceModelJob || startVoiceModelJob)(model) : null;
       if (fetchJob) jobs.push(fetchJob);
       else restartWeb = true;

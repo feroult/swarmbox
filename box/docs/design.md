@@ -246,8 +246,8 @@ The `sysop` addon ([sysop.md](sysop.md), [sysop-design.md](sysop-design.md)) tak
 routed by `sysop.autonomy` (default `full-auto`). Its panel is in the Studio and the cockpit; its own terminal is hidden from the tab
 lists ([cockpit.md](cockpit.md)). Its `prepare.sh` starts it under a watcher; the entrypoint knows nothing of it.
 
-The `voice` addon ([voice.md](voice.md)) is an input only: speech becomes text with Whisper (whisper.cpp, on the GPU when there is one) or
-Parakeet, published on `voice.topic`. Its front owns the web port and passes all but `/voice/health` and `/voice/audio` to the Studio.
+The `voice` addon ([voice.md](voice.md)) is an input only: speech becomes text with Parakeet (the default, on the CPU) or Whisper (whisper.cpp,
+on the GPU when there is one), published on `voice.topic`. Its front owns the web port and passes all but `/voice/health` and `/voice/audio` to the Studio.
 
 ## 7. Web terminal and remote access
 
@@ -310,7 +310,7 @@ default. The file is never sourced. `NAME` comes only from `SWARMBOX_NAME`. The 
 | `IMAGE` | `<repo>:<version>` | image reference; written by `update` |
 | `CLOUDFLARE_TUNNEL_TOKEN` | unset | optional, mode 600 only, host only |
 | `voice.language` | `auto` | Whisper language: `auto` or a code such as `pt` (no `pt-br`); `SWARMBOX_VOICE_LANGUAGE` |
-| `voice.stt.model` | `auto` | `auto` (`large-v3-turbo-q5_0` on the GPU, `small` on the CPU), a multilingual Whisper model (never `.en`), or `parakeet-v3` ([voice.md](voice.md)); `SWARMBOX_VOICE_STT_MODEL` |
+| `voice.stt.model` | `parakeet-v3` | `parakeet-v3` (Parakeet, on the CPU with or without a GPU), or Whisper: `auto` (`large-v3-turbo-q5_0` on the GPU, `small` on the CPU) or a multilingual Whisper model (never `.en`) ([voice.md](voice.md)); `SWARMBOX_VOICE_STT_MODEL` |
 | `voice.stt.device` | `auto` | `auto` (the GPU when there is one with memory free), `gpu` or `cpu`; `SWARMBOX_VOICE_STT_DEVICE` |
 | `voice.stt.vocabulary` | empty | words given to Whisper as its initial prompt (at most 500 characters); `SWARMBOX_VOICE_STT_VOCABULARY` |
 | `voice.web` | `1` | `0` keeps the voice front off (no microphone); `SWARMBOX_VOICE_WEB` |

@@ -592,7 +592,7 @@ class ProcessCase(unittest.TestCase):
 
     def start(self, server=None, **env):
         e = isolated_child_env(self.tmp, {"PATH": os.environ["PATH"]}, PYTHONPATH=LIB, FAKE_SERVER_LOG=os.path.join(self.tmp, "t.log"),
-                               FAKE_SERVER_PID=os.path.join(self.tmp, "server.pid"), SWARMBOX_TEST_RESTART_DELAY="0.02", **voice_support.GPU_OFF)
+                               FAKE_SERVER_PID=os.path.join(self.tmp, "server.pid"), SWARMBOX_TEST_RESTART_DELAY="0.02", **voice_support.NO_DOWNLOADS)
         e.update(env)
         p = subprocess.Popen([sys.executable, "-B", "-m", "swarmbox_voice", "front", "--listen", "127.0.0.1:%d" % self.port,
                               "--server-port", str(self.server_port), "--service-listen", "127.0.0.1:%d" % self.service_port,
@@ -705,14 +705,14 @@ class ProcessErrors(ProcessCase):
         s.listen(1)
         self.addCleanup(s.close)
         p = subprocess.Popen([sys.executable, "-B", "-m", "swarmbox_voice", "front", "--listen", "127.0.0.1:%d" % self.port, "--",
-                              FAKE_SERVER], env={"PATH": os.environ["PATH"], "PYTHONPATH": LIB, **voice_support.GPU_OFF}, stderr=subprocess.PIPE)
+                              FAKE_SERVER], env={"PATH": os.environ["PATH"], "PYTHONPATH": LIB, **voice_support.NO_DOWNLOADS}, stderr=subprocess.PIPE)
         err = p.communicate(timeout=15)[1].decode()
         self.assertEqual(p.returncode, 98)
         self.assertIn("cannot listen", err)
 
     def test_bad_arguments(self):
         cases = (["--listen", "nonsense", "--", "server"], ["--service-listen", "0.0.0.0:1", "--", "server"], ["--listen", "127.0.0.1:0"])
-        env = {"PATH": os.environ["PATH"], "PYTHONPATH": LIB, **voice_support.GPU_OFF}
+        env = {"PATH": os.environ["PATH"], "PYTHONPATH": LIB, **voice_support.NO_DOWNLOADS}
         if os.environ.get("SWARMBOX_RUNNER_PARALLEL"):
             res = [(a, subprocess.run([sys.executable, "-B", "-m", "swarmbox_voice", "front"] + a, env=env,
                                       capture_output=True, text=True, timeout=15)) for a in cases]
@@ -725,7 +725,7 @@ class ProcessErrors(ProcessCase):
 
     def test_a_missing_server_is_127(self):
         p = subprocess.run([sys.executable, "-B", "-m", "swarmbox_voice", "front", "--listen", "127.0.0.1:%d" % self.port, "--",
-                            "/nonexistent/server.mjs"], env={"PATH": os.environ["PATH"], "PYTHONPATH": LIB, **voice_support.GPU_OFF}, capture_output=True, text=True, timeout=15)
+                            "/nonexistent/server.mjs"], env={"PATH": os.environ["PATH"], "PYTHONPATH": LIB, **voice_support.NO_DOWNLOADS}, capture_output=True, text=True, timeout=15)
         self.assertEqual(p.returncode, 127)
 
 

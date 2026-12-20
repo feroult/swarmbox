@@ -32,9 +32,9 @@ asks for; until then `swarmbox` says at every entry that a setting changed. The 
 | `box` | the GPU | only those run with `--device nvidia.com/gpu=all` |
 | `off` | no GPU | none |
 
-The [voice addon](voice.md) uses the GPU by itself: it downloads a CUDA build of whisper.cpp from Nix and transcribes there while the GPU has
-the memory free, and only while a recording is transcribed ("The GPU" in voice.md); Parakeet, its other recognizer, runs on the CPU
-only. The [local-models addon](local-models.md) runs language models
+The [voice addon](voice.md) uses the GPU when its recognizer is Whisper: it downloads a CUDA build of whisper.cpp from Nix and transcribes
+there while the GPU has the memory free, and only while a recording is transcribed ("The GPU" in voice.md). Parakeet, its default
+recognizer, runs on the CPU only, so a box that keeps the default does not use the GPU for voice. The [local-models addon](local-models.md) runs language models
 there the same way: a CUDA build of llama.cpp from Nix, a model loaded on the first request and unloaded when idle. Both use the box's
 `swarmbox_gpu.py` (NVML, the driver's libraries, the pinned Nix build).
 

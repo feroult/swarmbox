@@ -85,7 +85,7 @@ export async function readBoxSettings({ env = process.env, now = Date.now(), ver
       version: shortText(version, 64) || 'dev',
       commit: shortText(readBuildCommit(), 80),
       image: slow.image,
-      voice_model: has('voice') ? shortText(env.SWARMBOX_VOICE_STT_MODEL, 128) || 'auto' : null,
+      voice_model: has('voice') ? shortText(env.SWARMBOX_VOICE_STT_MODEL, 128) || 'parakeet-v3' : null,
       packages: slow.packages,
       local_models: has('local-models') ? slow.local_models : null,
       addons: addons.length,

@@ -162,6 +162,7 @@ class InstallTests(unittest.TestCase):
                "ADDON_VERSION": version, "ADDON_ARCH": arch, "FAKE_LOG": self.log, "FAKE_TARBALL": self.tarball,
                "FAKE_MODEL": self.model, "SWARMBOX_TEST_LIB": SCRIPTS}   # the shared GPU code of the repository, not of the image
         env.update(gpu_env or {"SWARMBOX_TEST_GPU_FREE_MB": "none"})   # never the GPU (and the real Nix) of the machine
+        env.setdefault("SWARMBOX_TEST_ARCH", "riscv64")   # never the real Parakeet download: refused for this machine before any network
         if model:
             env["SWARMBOX_VOICE_STT_MODEL"] = model
         if bad:
@@ -176,7 +177,7 @@ class InstallTests(unittest.TestCase):
         nix = os.path.join(self.tmp, "nix-failing")
         write(nix, "#!/bin/sh\necho \"$*\" > %s/nix.args\nexit 1\n" % self.tmp)
         os.chmod(nix, 0o755)
-        p = self.install(gpu_env={"SWARMBOX_TEST_GPU_FREE_MB": "8000", "SWARMBOX_TEST_GPU_NIX": nix, "SWARMBOX_TEST_ARCH": "x86_64"})
+        p = self.install(model="auto", gpu_env={"SWARMBOX_TEST_GPU_FREE_MB": "8000", "SWARMBOX_TEST_GPU_NIX": nix, "SWARMBOX_TEST_ARCH": "x86_64"})
         self.assertEqual(p.returncode, 0, p.stderr)
         self.assertIn("the GPU part is not installed (the CPU is used)", p.stderr)
         self.assertIn("--max-jobs 0", rd(os.path.join(self.tmp, "nix.args")), "the GPU part was tried")
@@ -223,9 +224,10 @@ class InstallTests(unittest.TestCase):
         self.assertTrue(any("-DBUILD_SHARED_LIBS=OFF" in x and "-DCMAKE_BUILD_TYPE=Release" in x for x in cm), cm)
         self.assertTrue(any("--target whisper-cli" in x for x in cm), cm)
 
-    def test_a_parakeet_setting_installs_whisper_small_then_tries_parakeet_and_survives_its_failure(self):
-        # a machine Parakeet does not exist for: its download is refused before any network, and the install still succeeds
-        p = self.install(model="parakeet-v3", gpu_env={"SWARMBOX_TEST_GPU_FREE_MB": "none", "SWARMBOX_TEST_ARCH": "riscv64"})
+    def test_by_default_it_installs_whisper_small_then_tries_parakeet_and_survives_its_failure(self):
+        # no setting is parakeet-v3; a machine Parakeet does not exist for (install()): its download is refused before any network, and
+        # the install still succeeds
+        p = self.install()
         self.assertEqual(p.returncode, 0, p.stderr)
         self.assertTrue(os.path.exists(os.path.join(self.prefix, "models", "ggml-small.bin")), "the fallback of a recording")
         self.assertIn("x86-64 and arm64", p.stderr)

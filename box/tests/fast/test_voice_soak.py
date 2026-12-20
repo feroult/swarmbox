@@ -123,7 +123,8 @@ class TwoSigterms(unittest.TestCase):
         self.addCleanup(subprocess.call, ["rm", "-rf", tmp])
 
         def one(i):
-            env = isolated_child_env(os.path.join(tmp, str(i)), PYTHONPATH=os.path.join(voice_support.VOICE, "lib"), SWARMBOX_VOICE_LANGUAGE="en")
+            env = isolated_child_env(os.path.join(tmp, str(i)), PYTHONPATH=os.path.join(voice_support.VOICE, "lib"), SWARMBOX_VOICE_LANGUAGE="en",
+                                   **voice_support.NO_DOWNLOADS)
             # port 0: the service binds a port of its own (a port picked here and closed could be taken by another test before it bound it)
             p = subprocess.Popen([sys.executable, "-B", "-m", "swarmbox_voice", "serve", "--listen", "127.0.0.1:0"], env=env, stderr=subprocess.PIPE,
                                  stdout=subprocess.DEVNULL, stdin=subprocess.DEVNULL, text=True)

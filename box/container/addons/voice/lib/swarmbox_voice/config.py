@@ -1,14 +1,15 @@
 """Box-side settings of the voice addon: the ONE place of the defaults.
 
 The host passes only the non-default values, as SWARMBOX_VOICE_* variables (language, stt model, stt device, stt vocabulary,
-web, topic). stt_model `auto` is the model of where the recording runs (stt.model_for); stt_device is auto, gpu or cpu (stt.attempts). Missing or empty means the default. Invalid values raise ConfigError.
+web, topic). stt_model is parakeet-v3 by default (Parakeet, on the CPU, wherever the box runs); `auto` is the Whisper model of where the
+recording runs (stt.model_for); stt_device is auto, gpu or cpu (stt.attempts). Missing or empty means the default. Invalid values raise ConfigError.
 """
 import re
 from collections import namedtuple
 
 DEFAULTS = {
     "language": "auto",
-    "stt_model": "auto",
+    "stt_model": "parakeet-v3",
     "stt_device": "auto",
     "stt_vocabulary": "",
     "web": "1",

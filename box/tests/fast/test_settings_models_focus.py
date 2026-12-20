@@ -175,6 +175,31 @@ process.exit(0);
 
 @unittest.skipUnless(shutil.which("node"), "node not on PATH")
 class VoicePage(unittest.TestCase):
+    def test_parakeet_is_the_recognizer_until_whisper_is_chosen_which_is_then_kept_as_auto(self):
+        got = sj.run_node(self, r"""
+state.settingsOpen = true; state.settingsSection = 'voice';
+const field = (value) => ({ value, default: 'parakeet-v3', custom: value !== 'parakeet-v3', box: value !== 'parakeet-v3' });
+state.boxConfig = { addons: [{ name: 'voice', installed: true, updatePolicy: 'image' }],
+  voice: { settings: { 'voice.stt.model': field('parakeet-v3') } } };
+globalThis.answer = () => ({ status: 200, body: {} });
+const seen = () => ({ chosen: document.querySelectorAll('[role="radio"][aria-checked="true"]').map((b) => b.textContent),
+  whisperModel: Boolean(document.getElementById('host-voice-voice-stt-model')) });
+settings.renderSettingsBody();
+const before = seen();
+await document.querySelectorAll('[role="radio"]').find((b) => b.textContent === 'Whisper').click();
+await tick(5);
+const posted = calls.filter((c) => c.method === 'POST').map((c) => [c.url, c.body]);
+state.pendingBoxSettings.clear();
+state.boxConfig.voice.settings['voice.stt.model'] = field('auto');   // the box keeps the choice
+settings.renderSettingsBody();
+console.log(JSON.stringify({ before, posted, after: seen() }));
+""")
+        self.assertIn("Parakeet", got["before"]["chosen"], "the default, on a box with a GPU as without")
+        self.assertFalse(got["before"]["whisperModel"])
+        self.assertEqual(got["posted"], [["/api/box-settings", {"settings": {"voice.stt.model": "auto"}}]], "Whisper chosen: auto, its GPU or CPU model")
+        self.assertIn("Whisper", got["after"]["chosen"])
+        self.assertTrue(got["after"]["whisperModel"])
+
     def test_an_addon_install_does_not_take_the_field_typed_in(self):
         got = sj.run_node(self, r"""
 state.settingsOpen = true; state.settingsSection = 'voice';

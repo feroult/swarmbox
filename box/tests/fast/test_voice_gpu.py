@@ -31,7 +31,9 @@ exec "$SWARMBOX_TEST_WHISPER" "$@"
 """
 
 ENV_KEYS = ("SWARMBOX_TEST_WHISPER", "SWARMBOX_TEST_MODELS", "SWARMBOX_TEST_WHISPER_LOG", "SWARMBOX_TEST_GPU_WHISPER",
-            "SWARMBOX_TEST_GPU_FREE_MB", "SWARMBOX_TEST_GPU_FAIL", "SWARMBOX_TEST_GPU_NIX")
+            "SWARMBOX_TEST_GPU_FREE_MB", "SWARMBOX_TEST_GPU_FAIL", "SWARMBOX_TEST_GPU_NIX", "SWARMBOX_VOICE_STT_MODEL",
+            "SWARMBOX_TEST_PARAKEET", "SWARMBOX_TEST_FREE_MB")
+WHISPER = {"SWARMBOX_VOICE_STT_MODEL": "auto"}   # the GPU is Whisper's: Parakeet, the default, runs on the CPU only (test_voice_parakeet)
 
 
 class Base(unittest.TestCase):
@@ -49,7 +51,7 @@ class Base(unittest.TestCase):
         os.chmod(self.gpu_exe, 0o755)
         os.environ.update({"SWARMBOX_TEST_WHISPER": voice_support.WHISPER_FAKE, "SWARMBOX_TEST_MODELS": self.tmp,
                            "SWARMBOX_TEST_WHISPER_LOG": self.log, "SWARMBOX_TEST_GPU_WHISPER": self.gpu_exe,
-                           "SWARMBOX_TEST_GPU_FREE_MB": "12000"})
+                           "SWARMBOX_TEST_GPU_FREE_MB": "12000"}, **WHISPER)
         os.makedirs(os.path.join(self.tmp, "bin"))
         open(os.path.join(self.tmp, "bin", "swarmbox-voice"), "w").close()   # the test folder is an install (gpu.install checks)
         for name in ("small", "medium", gpu.MODEL):
@@ -61,7 +63,7 @@ class Base(unittest.TestCase):
 
     def service(self, **env):
         self.logged = []
-        return Service(config.load({"SWARMBOX_VOICE_" + k.upper(): v for k, v in env.items()}), publish=lambda text: "sent",
+        return Service(config.load(dict(WHISPER, **{"SWARMBOX_VOICE_" + k.upper(): v for k, v in env.items()})), publish=lambda text: "sent",
                        log=self.logged.append)
 
     def calls(self, which):
@@ -79,6 +81,15 @@ class Base(unittest.TestCase):
 
 
 class WhereARecordingRuns(Base):
+    def test_on_a_gpu_box_the_default_is_parakeet_on_the_cpu_and_whisper_chosen_runs_on_the_gpu(self):
+        os.environ.update({"SWARMBOX_TEST_PARAKEET": self.gpu_exe, "SWARMBOX_TEST_FREE_MB": "8000"})   # Parakeet downloaded, memory free
+        default = config.load({})
+        self.assertEqual(default.stt_model, "parakeet-v3")
+        self.assertEqual([(w, m) for w, _, m in stt.attempts(default.stt_model, default.stt_device)], [("cpu", "parakeet-v3"), ("cpu", "small")])
+        self.assertFalse(cli.gpu_wanted(default), "the GPU build is not fetched for the default")
+        whisper = config.load(WHISPER)   # Settings › Voice › Recognizer › Whisper
+        self.assertEqual([(w, m) for w, _, m in stt.attempts(whisper.stt_model, whisper.stt_device)], [("gpu", gpu.MODEL), ("cpu", "small")])
+
     def test_auto_with_a_free_gpu_runs_the_gpu_model_on_the_gpu_with_the_driver_libraries(self):
         self.assertEqual(self.service().transcribe(wav_with("roda os testes")), "roda os testes")
         [line] = self.calls("gpu")
@@ -216,7 +227,7 @@ class GpuPart(Base):
 
     def test_the_service_installs_in_the_background_once_and_not_again_soon_after_a_failure(self):
         self.fake_nix(ok=False)
-        cfg = config.load({})
+        cfg = config.load(WHISPER)
         logged = []
         t = cli.gpu_in_background(cfg, logged.append)
         t.join(10)
@@ -225,7 +236,7 @@ class GpuPart(Base):
         again = cli.gpu_in_background(cfg, logged.append, now=time.time() + gpu.RETRY_AFTER + 1)
         self.assertIsNotNone(again, "tried again after RETRY_AFTER")
         again.join(10)
-        self.assertIsNone(cli.gpu_in_background(config.load({"SWARMBOX_VOICE_STT_DEVICE": "cpu"}), logged.append, now=time.time() + 10 ** 6))
+        self.assertIsNone(cli.gpu_in_background(config.load(dict(WHISPER, SWARMBOX_VOICE_STT_DEVICE="cpu")), logged.append, now=time.time() + 10 ** 6))
         os.environ["SWARMBOX_TEST_GPU_FREE_MB"] = "none"
         self.assertIsNone(cli.gpu_in_background(cfg, logged.append, now=time.time() + 10 ** 6), "no GPU: nothing to fetch")
 

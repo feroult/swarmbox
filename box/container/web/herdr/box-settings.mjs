@@ -57,7 +57,7 @@ export const BOX_KEYS = {
     def: 'auto', apply: 'web', check: (v) => (v === 'auto' || /^[a-z]{2,3}$/.test(v) ? null : 'auto or a Whisper code such as pt (no pt-br)'),
   },
   'voice.stt.model': {
-    def: 'auto', apply: 'web',
+    def: 'parakeet-v3', apply: 'web',
     check: (v) => (/^[a-z0-9][a-z0-9._-]*$/.test(v) && !v.endsWith('.en') ? null : 'a multilingual model name such as small (never *.en)'),
   },
   'voice.stt.device': { def: 'auto', apply: 'web', check: (v) => (['auto', 'gpu', 'cpu'].includes(v) ? null : 'auto, gpu or cpu') },

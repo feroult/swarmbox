@@ -240,11 +240,11 @@ class Fetch(Base):
             parakeet.fetch(self.models, opener=self.opener)
         self.assertEqual(self.urls, [])
 
-    def test_the_service_fetches_it_in_the_background_only_when_chosen_and_not_again_soon_after_a_failure(self):
+    def test_the_service_fetches_it_in_the_background_by_default_not_for_whisper_and_not_again_soon_after_a_failure(self):
         lines = []
-        self.assertIsNone(cli.parakeet_in_background(config.load({}), lines.append))
+        self.assertIsNone(cli.parakeet_in_background(config.load({"SWARMBOX_VOICE_STT_MODEL": "auto"}), lines.append), "Whisper chosen")
         with mock.patch.object(parakeet, "fetch", side_effect=parakeet.ParakeetError("no network")):
-            cli.parakeet_in_background(config.load({"SWARMBOX_VOICE_STT_MODEL": "parakeet-v3"}), lines.append).join(10)
+            cli.parakeet_in_background(config.load({}), lines.append).join(10)   # no setting: Parakeet, the default
         self.assertEqual(lines, ["parakeet: not installed, Whisper is used: no network"])
         self.assertIsNone(cli.parakeet_in_background(config.load({"SWARMBOX_VOICE_STT_MODEL": "parakeet-v3"}), lines.append))
         real = parakeet.fetch
@@ -284,13 +284,21 @@ class Commands(Base):
         self.assertEqual(rc, 1)
         self.assertIn("the model small is not downloaded", err)
 
-    def test_a_parakeet_setting_never_fetches_the_gpu_build(self):
+    def test_parakeet_never_fetches_the_gpu_build_even_on_a_gpu_box(self):
         os.environ.update({"SWARMBOX_TEST_GPU_FREE_MB": "12000", "SWARMBOX_TEST_GPU_WHISPER": ""})   # a GPU, its part missing
         with mock.patch.object(gpu, "supported", lambda: True):
-            self.assertTrue(cli.gpu_wanted(config.load({})))
+            self.assertTrue(cli.gpu_wanted(config.load({"SWARMBOX_VOICE_STT_MODEL": "auto"})), "Whisper chosen: its GPU part")
+            self.assertFalse(cli.gpu_wanted(config.load({})), "the default is Parakeet")
             self.assertFalse(cli.gpu_wanted(config.load({"SWARMBOX_VOICE_STT_MODEL": "parakeet-v3"})))
             os.environ["SWARMBOX_VOICE_STT_MODEL"] = "parakeet-v3"
             self.assertEqual(self.run_cli("gpu", "install", "--if-present")[0], 0)
+
+    def test_the_gpu_command_names_whisper_s_gpu_model_under_parakeet(self):
+        os.environ.update({"SWARMBOX_TEST_GPU_FREE_MB": "12000", "SWARMBOX_TEST_GPU_WHISPER": ""})
+        os.environ.pop("SWARMBOX_VOICE_STT_MODEL", None)   # the default: Parakeet
+        rc, out, _ = self.run_cli("gpu", "status")
+        self.assertEqual(rc, 0)
+        self.assertIn("GPU model       %s (" % gpu.MODEL, out, "what Whisper would use there, never parakeet-v3")
 
 
 if __name__ == "__main__":

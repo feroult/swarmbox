@@ -322,6 +322,14 @@ statements below are for people who bake them in or want to know the terms.
 - Models: https://huggingface.co/ggerganov/whisper.cpp (converted from https://github.com/openai/whisper)
 - [verified: LICENSE of whisper.cpp v1.9.5, "Copyright (c) 2023-2026 The ggml authors"; LICENSE of openai/whisper, "Copyright (c) 2022 OpenAI"; license:mit tag of the model repository; 2026-11-14]
 
+### Voice: Parakeet (sherpa-onnx and the Parakeet TDT 0.6B v3 model, addon `voice`)
+
+- Version: sherpa-onnx 2.0.4, its prebuilt shared Linux build (`sherpa-onnx-offline`, with ONNX Runtime), and the int8 export of Parakeet TDT 0.6B v3 by sherpa-onnx, both pinned by size and SHA-256 in `lib/swarmbox_voice/parakeet.py`; downloaded by the user's box at install (the default recognizer) or on first use, not shipped in the image
+- License: Apache-2.0 (sherpa-onnx), MIT (ONNX Runtime), CC-BY-4.0 (the Parakeet TDT 0.6B v3 weights, NVIDIA)
+- Source: https://github.com/k2-fsa/sherpa-onnx
+- Model: https://huggingface.co/nvidia/parakeet-tdt-0.6b-v3 (exported by https://github.com/k2-fsa/sherpa-onnx/releases/tag/asr-models)
+- [owner-check: the licenses above were not read from the downloaded archives here; check the LICENSE files of sherpa-onnx 2.0.4 and ONNX Runtime and the model card of nvidia/parakeet-tdt-0.6b-v3, and whether CC-BY-4.0 attribution needs more than this entry]
+
 ### Local models (llama.cpp and the Qwen3 models, addon `local-models`)
 
 - Version: llama.cpp 1.1.0 (build 12774), one pinned store path of nixpkgs 478c8314389e from a Nix binary cache: the CUDA build from cache.nixos-cuda.org on a box with an NVIDIA GPU, else the CPU build from cache.nixos.org; one GGUF model (`qwen3-8b` or `qwen3-4b`, Q4_K_M) from a pinned revision of its repository

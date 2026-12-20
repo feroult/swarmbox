@@ -6,12 +6,12 @@
 # stderr only. Needs network, a C++ compiler (the image has build-essential) and python3 with venv; cmake comes from a pinned
 # PyPI wheel in a scratch venv, because the installer may not use apt. Both downloads are verified with SHA-256 BEFORE use.
 #
-# The model is $SWARMBOX_VOICE_STT_MODEL (default auto, which is small on the CPU; never an `.en` model: those only know English).
-# parakeet-v3 (lib/swarmbox_voice/parakeet.py) installs small too, the recognizer of a recording until Parakeet is there, then Parakeet
-# (`swarmbox-voice model fetch parakeet-v3`); when that download fails the install still succeeds and the service tries it again later.
+# The model is $SWARMBOX_VOICE_STT_MODEL: by default parakeet-v3 (lib/swarmbox_voice/parakeet.py), or a Whisper model (auto is small on
+# the CPU; never an `.en` model: those only know English). parakeet-v3 installs Whisper small too, the recognizer of a recording until
+# Parakeet is there, then Parakeet (`swarmbox-voice model fetch parakeet-v3`); when that download fails the install still succeeds and the service tries it again later.
 # Another model later: `swarmbox-voice model fetch NAME`. Result: bin/swarmbox-voice, libexec/whisper-cli, models/ggml-<model>.bin, lib/.
-# Then, when the box has an NVIDIA GPU and $SWARMBOX_VOICE_STT_DEVICE is not cpu, the GPU part (lib/swarmbox_voice/gpu.py: a CUDA build
-# from Nix in gpu/, and its model); when that fails the install still succeeds, the CPU works and the service tries it again later.
+# Then, when the box has an NVIDIA GPU, the model is Whisper (not parakeet-v3) and $SWARMBOX_VOICE_STT_DEVICE is not cpu, the GPU part
+# (lib/swarmbox_voice/gpu.py: a CUDA build from Nix in gpu/, and its model); when that fails the install still succeeds, the CPU works and the service tries it again later.
 set -euo pipefail
 
 : "${ADDON_PREFIX:?ADDON_PREFIX is not set}"
@@ -40,7 +40,7 @@ if [ "$ADDON_VERSION" != "$WHISPER_VERSION_PINNED" ]; then
     echo "voice: this installer is pinned to whisper.cpp $WHISPER_VERSION_PINNED, not $ADDON_VERSION: update its checksum with the version" >&2
     exit 1
 fi
-model=${SWARMBOX_VOICE_STT_MODEL:-auto}
+model=${SWARMBOX_VOICE_STT_MODEL:-parakeet-v3}
 parakeet=
 [ "$model" != parakeet-v3 ] || { parakeet=1; model=small; }   # Parakeet comes after Whisper, which stays the fallback
 [ "$model" != auto ] || model=small   # the CPU model of auto (stt.CPU_MODEL)

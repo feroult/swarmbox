@@ -79,6 +79,11 @@ def cmd_serve(args):
     return 0
 
 
+def gpu_model(cfg):
+    """The Whisper model of the GPU for this setting: with Parakeet (which runs on the CPU only) the one `auto` would use."""
+    return stt.model_for("auto" if cfg.stt_model == parakeet.NAME else cfg.stt_model, "gpu")
+
+
 def gpu_wanted(cfg):
     """True when the setting asks for the GPU, the box has one and the GPU part (build or model) is missing."""
     if cfg.stt_device == "cpu" or cfg.stt_model == parakeet.NAME or not gpu.supported() or not gpu.present():
@@ -134,7 +139,7 @@ def cmd_gpu(args):
     if args.action == "status":
         free = gpu.free_mb()
         exe = gpu.whisper_bin()
-        model = stt.model_for(cfg.stt_model, "gpu")
+        model = gpu_model(cfg)
         print("device setting  %s" % cfg.stt_device)
         print("GPU             %s" % ("none" if free is None else "NVIDIA, %d MB free" % free))
         print("GPU build       %s" % (exe or "not installed"))
@@ -149,7 +154,7 @@ def cmd_gpu(args):
     if args.if_present and (cfg.stt_device == "cpu" or cfg.stt_model == parakeet.NAME or not gpu.supported() or not gpu.present()):
         return 0
     try:
-        gpu.install(lambda m: print("swarmbox-voice: " + m, file=sys.stderr), stt.models_dir(), stt.model_for(cfg.stt_model, "gpu"))
+        gpu.install(lambda m: print("swarmbox-voice: " + m, file=sys.stderr), stt.models_dir(), gpu_model(cfg))
     except gpu.GpuError as e:
         print("swarmbox-voice: %s" % e, file=sys.stderr)
         return 1

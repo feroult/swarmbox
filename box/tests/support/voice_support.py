@@ -12,10 +12,12 @@ FIXTURES = os.path.join(ROOT, "tests", "support", "fixtures", "voice")
 
 WHISPER_FAKE = os.path.join(FIXTURES, "whisper-fake")
 
-# No voice test sees the GPU of the machine: a `serve` started by a test would fetch the GPU part (gpu.py, real Nix) into the source tree.
-# The children of the tests inherit this; test_voice_gpu.py sets its own values per test.
-GPU_OFF = {"SWARMBOX_TEST_GPU_FREE_MB": "none", "SWARMBOX_TEST_GPU_WHISPER": ""}   # for an environment a test builds from nothing
-os.environ.update(GPU_OFF)
+# No voice test downloads a recognizer: a `serve` started by a test would fetch the GPU part (gpu.py, real Nix) when it sees the GPU of the
+# machine, and Parakeet (parakeet.py, 530 MB from the network) under the default setting, into the source tree. So the GPU is hidden and the
+# recognizer is Whisper (`auto`). The children of the tests inherit this; test_voice_gpu.py and test_voice_parakeet.py set their own values.
+NO_DOWNLOADS = {"SWARMBOX_TEST_GPU_FREE_MB": "none", "SWARMBOX_TEST_GPU_WHISPER": "",
+                "SWARMBOX_VOICE_STT_MODEL": "auto"}   # for an environment a test builds from nothing
+os.environ.update(NO_DOWNLOADS)
 
 
 def wav_with(text):

@@ -27,7 +27,7 @@ class VoiceCli(unittest.TestCase):
         run = os.path.join(self.tmp, "run")
         env = {"PATH": os.environ.get("PATH", "/usr/bin:/bin"), "HOME": self.tmp, "LANG": "C.UTF-8", "SB_RUN_DIR": run,
                "SB_BUS_SOCKET": os.path.join(run, "bus.sock"), "XDG_RUNTIME_DIR": run,
-               "PYTHONPATH": os.path.join(voice_support.VOICE, "lib"), **voice_support.GPU_OFF}
+               "PYTHONPATH": os.path.join(voice_support.VOICE, "lib"), **voice_support.NO_DOWNLOADS}
         return subprocess.run([sys.executable, "-B", "-m", "swarmbox_voice", *args], env=env, cwd=self.tmp, capture_output=True,
                               text=True, stdin=subprocess.DEVNULL, timeout=30)
 
