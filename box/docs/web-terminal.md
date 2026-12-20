@@ -78,6 +78,22 @@ is a still of the terminal: Close, Esc, a copy from its button or another tab le
 the keyboard back up. Its bar at the top (the hint, Copy, Close) tells the view from the terminal; nothing frames it, since a ring
 around the whole terminal reads as a stray focus outline.
 
+## On a phone's Home Screen
+
+The Studio installs as an app (`public/manifest.webmanifest`): Chrome's menu › Install app on Android or a computer, Share › Add to Home
+Screen on an iPhone. It opens at `/` in its own window, with no address bar, and every page of the Studio links the same manifest, so
+the app is the same wherever it was added from. Behind Cloudflare Access ([cloudflare.md](cloudflare.md)) the manifest is fetched with
+the page's cookies (`crossorigin="use-credentials"`), or Access would answer it with its login page and the phone would add a plain
+bookmark. The Studio has no service worker: Chrome installs without one, and one would stand between Access's login redirect and the
+page. On an iPhone the app keeps its own cookies, apart from Safari's, so it asks for the Access code once when first opened.
+
+The microphone in the app: on Android it is Chrome's site permission, the same as in a tab. An iPhone keeps none for a Home Screen app
+(Safari's per-site Allow does not reach it) and asks again for a new stream after a while, so there the box's way keeps the stream of the
+last recording while the app is on the screen and takes it again for the next one: it asks once, then not while you keep using it
+(the system's microphone light stays on meanwhile). The stream goes when the app leaves the screen, a call takes the microphone, or after
+10 minutes without a recording. The browser's own recognition opens the microphone by itself and asks each time; in an iPhone's
+Home Screen app it may not work at all, which is one more reason the box's way comes first when it is fast ([voice.md](voice.md)).
+
 ## Voice
 
 With the `voice` addon installed the page has a microphone button: hold it and speak, and what you said becomes a goal on the bus, which

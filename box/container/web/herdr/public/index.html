@@ -7,7 +7,13 @@
 <title>SwarmBox</title>
 <link rel="icon" type="image/svg+xml" href="/favicon.svg">
 <meta name="description" content="SwarmBox Web Studio: run, watch and steer your coding agents in one box.">
-<link rel="manifest" href="/manifest.webmanifest">
+<!-- The app on a Home Screen: the manifest is fetched with the Studio's cookies (crossorigin="use-credentials"), so behind
+     Cloudflare Access it gets the file and not the login page; the status bar stays opaque and takes the theme's color (theme-color). -->
+<link rel="manifest" href="/manifest.webmanifest" crossorigin="use-credentials">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="SwarmBox">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
 <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png">
 <link rel="preload" href="/vendor/fonts/JetBrainsMono-Regular.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="/vendor/xterm.css">

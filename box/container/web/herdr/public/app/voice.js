@@ -212,11 +212,65 @@ export function encodeWav(samples, rate) {
   return new Blob([buf], { type: 'audio/wav' });
 }
 
+// The app added to an iPhone's Home Screen (navigator.standalone, which only iOS has) keeps no microphone permission: each getUserMedia
+// after a while, or after a stream ended, asks again (WebKit bug 327237; Safari's own per-site Allow does not reach it). There the box's
+// way keeps the stream of the last recording while the app is in front, and the next Speak takes it again without a prompt; it is let go
+// when the app goes to the background or after KEEP_MIC_MS without a recording. Everywhere else a recording's stream ends with it.
+export const KEEP_MIC_MS = 10 * 60 * 1000;
+const MIC_AUDIO = { audio: { channelCount: 1, echoCancellation: true, noiseSuppression: true } };
+let keptMic = null;   // { stream, timer }
+
+export function keepsMic(nav = typeof navigator !== 'undefined' ? navigator : null) {
+  return Boolean(nav && nav.standalone === true);
+}
+
+function stopStream(stream) {
+  try { if (stream) stream.getTracks().forEach((tr) => tr.stop()); } catch (_) {}
+}
+
+// a stream still worth taking again: every track live and not muted (iOS mutes one a call or Siri took over)
+function liveStream(stream) {
+  try {
+    const tracks = stream.getTracks();
+    return tracks.length > 0 && tracks.every((tr) => tr.readyState === 'live' && !tr.muted);
+  } catch (_) {
+    return false;
+  }
+}
+
+export function dropKeptMic() {
+  if (!keptMic) return;
+  clearTimeout(keptMic.timer);
+  stopStream(keptMic.stream);
+  keptMic = null;
+}
+
+// the microphone for a recording of the box's way: the kept stream when it is still live, else a new one (the permission prompt)
+function openMic(md) {
+  if (keptMic) {
+    const { stream } = keptMic;
+    clearTimeout(keptMic.timer);
+    keptMic = null;
+    if (liveStream(stream)) return Promise.resolve(stream);
+    stopStream(stream);
+  }
+  return md.getUserMedia(MIC_AUDIO);
+}
+
+// the end of a recording's stream: kept for the next one in the Home Screen app while it is in front, stopped otherwise
+function closeMic(stream) {
+  if (!stream) return;
+  const hidden = typeof document !== 'undefined' && document.visibilityState === 'hidden';
+  if (!keepsMic() || hidden || !liveStream(stream)) { stopStream(stream); return; }
+  dropKeptMic();
+  keptMic = { stream, timer: setTimeout(dropKeptMic, KEEP_MIC_MS) };
+}
+
 export function releaseWavHandle(rec) {
   if (!rec) return;
   try { rec.src.disconnect(); rec.proc.disconnect(); } catch (_) {}
   rec.proc.onaudioprocess = null;
-  try { rec.stream.getTracks().forEach((t) => t.stop()); } catch (_) {}
+  closeMic(rec.stream);
   try { rec.ctx.close(); } catch (_) {}
 }
 
@@ -241,7 +295,7 @@ export async function startWavRecording() {
   let stream = null;
   let ctx = null;
   try {
-    stream = await md.getUserMedia({ audio: { channelCount: 1, echoCancellation: true, noiseSuppression: true } });
+    stream = await openMic(md);
     if (starting.cancelled) throw Object.assign(new Error('cancelled'), { cancelled: true });
     ctx = new AC();
     if (ctx.state === 'suspended') await ctx.resume();
@@ -278,7 +332,8 @@ export async function startWavRecording() {
     }, 250);
   } catch (err) {
     if (wavStarting === starting) wavStarting = null;
-    try { if (stream) stream.getTracks().forEach((tr) => tr.stop()); } catch (_) {}
+    if (err && err.cancelled) closeMic(stream);   // a discard while the prompt was open: the stream is fine, only not wanted now
+    else stopStream(stream);
     try { if (ctx) ctx.close(); } catch (_) {}
     setVoiceState('idle');
     if (!(err && err.cancelled)) showVoiceFeedback(micErrorText(err), 'error', 6000);
@@ -534,6 +589,7 @@ async function startTalk(kind) {
   // no sound came). There the recognizer has the microphone alone and the bars move without a level.
   const R = recognizerClass();
   const ownMic = !(R && typeof R.available === 'function');
+  if (ownMic) dropKeptMic();   // the recognizer opens the microphone itself: a stream of ours held beside it would leave it deaf
   if (!ownMic && (!md || !md.getUserMedia)) {
     setVoiceState('idle');
     showVoiceFeedback(t(md ? 'voice.cannot_record' : 'voice.needs_https'), 'error', 6000);
@@ -544,7 +600,7 @@ async function startTalk(kind) {
   let stream = null;
   if (!ownMic) {
     try {
-      stream = await md.getUserMedia({ audio: { channelCount: 1, echoCancellation: true, noiseSuppression: true } });
+      stream = await md.getUserMedia(MIC_AUDIO);
     } catch (err) {
       if (talkStarting === starting) talkStarting = null;
       setVoiceState('idle');
@@ -809,4 +865,7 @@ export function initVoice() {
   if (btnDesktopRecSend) btnDesktopRecSend.addEventListener('click', () => stopVoiceCapture(true));
   watchVoicePage();
   probeVoiceHealth();
+  // the Home Screen app's kept microphone (keepsMic) goes with the app: the system's mic light is off while it is in the background
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') dropKeptMic(); });
+  if (typeof window !== 'undefined' && window.addEventListener) window.addEventListener('pagehide', dropKeptMic);
 }

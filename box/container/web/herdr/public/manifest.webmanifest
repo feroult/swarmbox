@@ -1,10 +1,18 @@
 {
+  "id": "/",
   "name": "SwarmBox Web Studio",
   "short_name": "SwarmBox",
   "description": "Run and watch your coding agents in your SwarmBox.",
+  "lang": "en",
+  "dir": "ltr",
   "start_url": "/",
   "scope": "/",
   "display": "standalone",
+  "orientation": "any",
+  "categories": [
+    "developer",
+    "productivity"
+  ],
   "background_color": "#11111b",
   "theme_color": "#11111b",
   "icons": [

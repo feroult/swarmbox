@@ -173,6 +173,30 @@ class StaticCache(unittest.TestCase):
         self.assertEqual([a["headers"]["content-type"] for a in answers], ["application/manifest+json"] + ["image/png"] * len(pngs))
         self.assertTrue(all(a["body"].startswith(b"\x89PNG") for a in answers[1:]))
 
+    def test_every_page_installs_as_one_full_screen_app_whose_manifest_comes_with_the_access_cookie(self):
+        # Behind Cloudflare Access a manifest fetched without credentials gets the login redirect, and the app installs as a bookmark
+        import re
+        real = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "container", "web", "herdr", "public")
+        with open(os.path.join(real, "manifest.webmanifest")) as f:
+            manifest = json.load(f)
+        self.assertEqual((manifest["id"], manifest["start_url"], manifest["scope"], manifest["display"]), ("/", "/", "/", "standalone"))
+        self.assertEqual({i["sizes"] for i in manifest["icons"] if i["type"] == "image/png"}, {"192x192", "512x512"})
+        pages = sorted(n for n in os.listdir(real) if n.endswith(".html"))
+        linking = []
+        for name in pages:
+            with open(os.path.join(real, name)) as f:
+                head = f.read().split("</head>")[0]
+            links = re.findall(r"<link rel=\"manifest\"[^>]*>", head)
+            if not links:
+                continue
+            linking.append(name)
+            self.assertEqual(links, ['<link rel="manifest" href="/manifest.webmanifest" crossorigin="use-credentials">'], name)
+            for meta in ("mobile-web-app-capable", "apple-mobile-web-app-capable"):
+                self.assertIn(f'<meta name="{meta}" content="yes">', head, name)
+            self.assertIn('<meta name="apple-mobile-web-app-title" content="SwarmBox">', head, name)
+            self.assertIn('<link rel="apple-touch-icon" href="/icons/apple-touch-icon.png">', head, name)
+        self.assertIn("index.html", linking)
+
     def test_a_changed_file_answers_200_with_the_new_content_to_the_old_etag(self):
         more = BIG_JS + "export const more = true;\n"
         first, after = self.run_steps(

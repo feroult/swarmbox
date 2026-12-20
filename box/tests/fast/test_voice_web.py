@@ -335,8 +335,10 @@ const el = (id = '') => {
   return e;
 };
 const byId = (id) => { if (!els.has(id)) els.set(id, el(id)); return els.get(id); };
+const docOn = {};
 globalThis.document = { body: el('body'), documentElement: el('html'), activeElement: null, getElementById: byId,
-  createElement: () => el(), querySelector: () => null, querySelectorAll: () => [], addEventListener() {} };
+  createElement: () => el(), querySelector: () => null, querySelectorAll: () => [],
+  addEventListener(type, fn) { (docOn[type] ||= []).push(fn); } };
 document.activeElement = document.body;
 globalThis.window = globalThis;
 globalThis.innerWidth = 1200;
@@ -348,7 +350,7 @@ const media = { getUserMedia() {
   mic.calls += 1;
   return new Promise((resolve, reject) => mic.pending.push(() => {
     if (mic.fail) { reject(Object.assign(new Error('raw'), { name: mic.fail })); return; }
-    const tracks = [{ stopped: false, stop() { this.stopped = true; } }];
+    const tracks = [{ stopped: false, readyState: 'live', muted: false, stop() { this.stopped = true; this.readyState = 'ended'; } }];
     mic.tracks.push(...tracks);
     resolve({ getTracks: () => tracks });
   }));
@@ -437,6 +439,35 @@ await tick(20);
 console.log(JSON.stringify({ calls, tracks: mic.tracks.map((t) => t.stopped), closed: mic.contexts.map((c) => c.closed) }));
 """)
         self.assertEqual(got, {"calls": 1, "tracks": [True], "closed": [True]})
+
+    def test_the_home_screen_app_takes_its_last_stream_again_until_it_ends_or_the_app_leaves_the_screen(self):
+        # iOS asks again on each getUserMedia of a Home Screen app: there one stream serves the next recordings; a browser tab stops it
+        got = run_client(self, r"""
+const record = async () => { dom.btnMic.click(); await grant(); feed(1); voice.stopVoiceCapture(false); await tick(5); };
+const out = {};
+await record(); await record();
+out.tab = { calls: mic.calls, stopped: mic.tracks.map((t) => t.stopped) };
+navigator.standalone = true;
+await record(); await record();
+out.app = { calls: mic.calls, stopped: mic.tracks.map((t) => t.stopped) };
+mic.tracks[2].muted = true;   // a call took the microphone: the stream is not taken again
+await record();
+out.muted = { calls: mic.calls, stopped: mic.tracks.map((t) => t.stopped) };
+document.visibilityState = 'hidden';
+for (const fn of docOn.visibilitychange || []) fn();
+out.hidden = mic.tracks.map((t) => t.stopped);
+document.visibilityState = 'visible';
+dom.btnMic.click(); await grant(); feed(1);
+document.visibilityState = 'hidden';
+voice.stopVoiceCapture(false); await tick(5);   // a recording that ends with the app in the background lets its stream go
+out.endHidden = mic.tracks.map((t) => t.stopped);
+console.log(JSON.stringify(out));
+""")
+        self.assertEqual(got["tab"], {"calls": 2, "stopped": [True, True]})
+        self.assertEqual(got["app"], {"calls": 3, "stopped": [True, True, False]})
+        self.assertEqual(got["muted"], {"calls": 4, "stopped": [True, True, True, False]})
+        self.assertEqual(got["hidden"], [True, True, True, True])
+        self.assertEqual(got["endHidden"], [True] * 5)
 
     def test_microphone_errors_say_what_to_do_in_the_studio_language_and_never_the_exception_name(self):
         got = run_client(self, r"""
