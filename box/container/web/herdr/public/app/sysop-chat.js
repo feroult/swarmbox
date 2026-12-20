@@ -601,27 +601,22 @@ export function onSysopEvents(msg) {
   if (prompted) followSysopPrompt(gid, prompted);
 }
 
-// the Sysop typed a prompt into an agent: the Studio goes there (sysop-follow.js says when)
+// the Sysop typed a prompt into an agent: on a phone the Studio goes there (sysop-follow.js says when; a desktop never moves)
 function followSysopPrompt(gid, address) {
   const app = dom.appEl;
-  if (!app) return;
+  if (!app || typeof actions.isMobileLayout !== 'function') return;
   const act = (name, ...a) => { if (typeof actions[name] === 'function') actions[name](...a); };
-  const active = document.activeElement;
   followPrompt(address, {
     source: String((lastTurns.get(gid) || {}).source || ''),
     hidden: document.visibilityState === 'hidden',
-    mobile: typeof actions.isMobileLayout === 'function' ? actions.isMobileLayout() : window.innerWidth <= 860,
+    mobile: actions.isMobileLayout(),
     sheetOpen: app.dataset.mobileSysop === '1',
-    panelOpen: app.dataset.sysopOpen === '1',
-    terminalFocused: Boolean(active && dom.termWrapEl && dom.termWrapEl.contains(active)),
     activeId: state.activeId,
     known: (a) => state.terminals.some((x) => x && x.address === a),
     closeSheet: () => act('setMobileSysop', false),
-    exitFocus: () => act('exitSysopFocus'),
     reveal: (a) => act('revealTab', a),
     connect: (a) => act('connectPty', a),
     jumpToLive: () => act('jumpToLive'),
-    focusTerminal: () => act('focusTerminalIfDesktop'),
     frame: (fn) => requestAnimationFrame(fn),
   });
 }
