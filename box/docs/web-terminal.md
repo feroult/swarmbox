@@ -128,4 +128,13 @@ and was used last, 2.5 seconds later on a close. When a window shows the wrong n
 `<workspace>/.local/state/swarmbox/pty-size.log` says why: one line per attach, size change, change of owner (with the reason), refused
 resize and detach. It keeps 2 MiB and one older file, `pty-size.log.1`.
 
+## Scrollback
+
+Settings › Terminal sets how many lines each tab keeps to scroll back (1,500 to 10,000; 3,000 by default). The page asks herdr-core
+for that many lines each time it opens a tab's connection, so a reconnect (a phone waking up, a reload) brings the scrollback back in
+full. herdr-core keeps a terminal's history by size, `history_mb` in `~/.config/herdr-core/config.toml`: the box seeds 16 (about 9,500
+lines at 200 columns, more on narrower terminals; herdr-core's own default holds about 2,900), and a change applies at the next
+`hc server restart`. A program that clears the scrollback (`\e[3J`, as some agents do when they redraw) leaves nothing to scroll back
+to, whatever the setting.
+
 [← Back to the README](../../README.md)

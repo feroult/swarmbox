@@ -20,17 +20,28 @@ _herdr_config_root() {
     esac
 }
 
-# Seed clean defaults for herdr-core once, never overwriting an existing user file.
+# The history each terminal keeps, in MB. herdr-core's own default (about 5) holds ~2,900 lines at 200 columns, under the
+# Studio's scrollback setting (3,000 by default, up to 10,000), which a reconnect refills from it; 16 holds ~9,500 lines at
+# 200 columns, more on narrower terminals. It is only taken as the history grows.
+_SB_HERDR_HISTORY_LINE='history_mb = 16'
+
+# Seed clean defaults for herdr-core once, never overwriting an existing user file. A file SwarmBox seeded (its first line)
+# that has no history_mb yet gets that one line added; a line a person wrote is never changed.
 _herdr_seed_config() {
-    local core_dir
+    local core_dir cfg
     core_dir="$(_herdr_config_root)/herdr-core"
-    if [ ! -e "$core_dir/config.toml" ]; then
+    cfg="$core_dir/config.toml"
+    if [ ! -e "$cfg" ]; then
         mkdir -p "$core_dir" 2>/dev/null || true
-        cat > "$core_dir/config.toml" 2>/dev/null <<'EOF' || true
-# SwarmBox herdr-core defaults. Edit freely; SwarmBox never overwrites this file.
+        cat > "$cfg" 2>/dev/null <<EOF || true
+# SwarmBox herdr-core defaults. Edit freely; SwarmBox never changes a line here (it only adds a default this file lacks).
 notes = false
 shell = ["/bin/bash", "-l"]
+$_SB_HERDR_HISTORY_LINE
 EOF
+    elif head -n 1 "$cfg" 2>/dev/null | grep -q '^# SwarmBox herdr-core defaults\.' \
+        && ! grep -q '^[[:space:]]*history_mb[[:space:]]*=' "$cfg" 2>/dev/null; then
+        printf '%s\n' "$_SB_HERDR_HISTORY_LINE" >> "$cfg" 2>/dev/null || true
     fi
 }
 

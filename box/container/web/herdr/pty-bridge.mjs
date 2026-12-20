@@ -189,6 +189,17 @@ const HANDOFF_GRACE_MS = 2500;
 
 // Backpressure: when a browser socket holds more than this unsent (a slow phone), its hc stream gets no more credit until the socket
 // drains below half, checked every WS_DRAIN_POLL_MS. Each socket has its own stream, so one slow reader never slows another.
+// History lines a Studio attach asks herdr-core for: the page's scrollback setting (?history=), at most the largest one it
+// offers. Without it hc-client's default replayed 500 lines, so every reconnect (a phone waking, a reload) cut the scrollback
+// to 500 lines whatever the setting said.
+export const PTY_HISTORY_DEFAULT = 3000;
+export const PTY_HISTORY_MAX = 10000;
+export function clampHistory(h) {
+  const n = Math.floor(Number(h));
+  if (h === null || h === undefined || h === '' || !Number.isFinite(n)) return PTY_HISTORY_DEFAULT;
+  return Math.max(0, Math.min(PTY_HISTORY_MAX, n));
+}
+
 export const WS_HIGH_WATER_BYTES = 2 * 1024 * 1024;
 const WS_DRAIN_POLL_MS = 50;
 // Input a socket sends while its attach is in flight is replayed after it, up to the page's own cap (terminal.js pendingInput).
@@ -654,6 +665,7 @@ export function createPtyBridge({ hc, eventClients, writeActiveTab, sizeLog = ()
     const termId = decodeURIComponent(url.pathname.slice('/ws/pty/'.length));
     const cols = clampCols(url.searchParams.get('cols') || 100);
     const rows = clampRows(url.searchParams.get('rows') || 30);
+    const history = clampHistory(url.searchParams.get('history'));
     const clientId = (url.searchParams.get('clientId') || '').slice(0, 64) || null;
     const isReconnect = url.searchParams.get('reconnect') === '1';
     const isPassiveAttach = isReconnect || url.searchParams.get('focused') === '0';
@@ -935,7 +947,7 @@ export function createPtyBridge({ hc, eventClients, writeActiveTab, sizeLog = ()
             ws.close();
           }
         },
-      });
+      }, history);
       if (closed) { // the socket went while attaching: its stream goes too
         attached.close();
         return;

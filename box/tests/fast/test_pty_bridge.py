@@ -39,9 +39,9 @@ const attaches = [];
 // each attach waits until the test lets it go (go()), so the test can act while it is in flight
 const hc = {
   terminals,
-  attach(termId, cols, rows, handlers) {
+  attach(termId, cols, rows, handlers, history) {
     return new Promise((resolve, reject) => {
-      const s = { termId, handlers, writes: [], resizes: [], closed: false, paused: 0, resumed: 0,
+      const s = { termId, handlers, history, writes: [], resizes: [], closed: false, paused: 0, resumed: 0,
         write(b) { s.writes.push(Buffer.from(b).toString()); }, resize(c, r) { s.resizes.push([c, r]); }, focus() {},
         close() { s.closed = true; }, pause() { s.paused++; }, resume() { s.resumed++; } };
       attaches.push({ s, go: () => (terminals.has(termId) ? resolve(s) : reject(new Error('no such terminal'))) });
@@ -126,6 +126,19 @@ if (mode === 'ghost') {
   E.a.go();
   await E.done;
   assert.equal(bridge.termModeCount(), 0);
+} else if (mode === 'history') {
+  // the attach asks herdr-core for the page's scrollback setting, not hc-client's 500 lines: a reconnect (a phone waking, a
+  // reload) resets the page's terminal and refills it from this replay alone
+  const asked = (q) => {
+    const X = open(`cols=100&rows=30&clientId=h${attaches.length}${q}`);
+    X.ws.close();
+    return X.a.s.history;
+  };
+  assert.equal(asked('&history=6000'), 6000);
+  assert.equal(asked(''), 3000, 'a page that names no setting gets the default one');
+  assert.equal(asked('&history=999999'), 10000, 'at most the largest setting');
+  assert.equal(asked('&history=-5'), 0);
+  assert.equal(asked('&history=junk'), 3000);
 } else if (mode.startsWith('herdr-')) {
   // herdr-core's sizing of a PTY, as measured with hc 0.1.21: an attach, a resize frame, focus(true) and ANY write on a stream that
   // is not focus(false) (a mouse or focus report, a query's reply) apply that stream's size; closing a stream applies a remaining one's
@@ -234,6 +247,9 @@ class PtyBridgeTest(unittest.TestCase):
 
     def test_a_terminals_modes_go_with_it(self):
         self.run_case("modes")
+
+    def test_the_attach_asks_for_the_pages_scrollback(self):
+        self.run_case("history")
 
     def test_a_window_that_does_not_own_the_pty_never_resizes_it(self):
         self.run_case("herdr-stale")

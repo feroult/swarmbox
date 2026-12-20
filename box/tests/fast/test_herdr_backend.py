@@ -569,7 +569,9 @@ class HerdrShellBackendTest(unittest.TestCase):
         # the old herdr TUI is gone, so its config is no longer seeded
         self.assertFalse(os.path.exists(os.path.join(self.home, ".config", "herdr")))
         with open(core_cfg, encoding="utf-8") as f:
-            self.assertIn("notes = false", f.read())
+            seeded = f.read()
+        self.assertIn("notes = false", seeded)
+        self.assertIn("history_mb = 16", seeded)
         with open(self.state_file, encoding="utf-8") as f:
             st = json.load(f)
         self.assertFalse(st["down"])
@@ -583,6 +585,21 @@ class HerdrShellBackendTest(unittest.TestCase):
         self.assertEqual(p2.returncode, 0, p2.stderr)
         with open(core_cfg, encoding="utf-8") as f:
             self.assertEqual(f.read(), "# custom user config\n")
+
+        # A file SwarmBox seeded before history_mb existed gets that one line, once; one that sets it keeps its value
+        old_seed = '# SwarmBox herdr-core defaults. Edit freely; SwarmBox never overwrites this file.\nnotes = false\n'
+        with open(core_cfg, "w", encoding="utf-8") as f:
+            f.write(old_seed)
+        for _ in range(2):
+            p3 = subprocess.run(["bash", "-c", script], env=self.env(), capture_output=True, text=True)
+            self.assertEqual(p3.returncode, 0, p3.stderr)
+        with open(core_cfg, encoding="utf-8") as f:
+            self.assertEqual(f.read(), old_seed + "history_mb = 16\n")
+        with open(core_cfg, "w", encoding="utf-8") as f:
+            f.write(old_seed + "history_mb = 2\n")
+        subprocess.run(["bash", "-c", script], env=self.env(), capture_output=True, text=True)
+        with open(core_cfg, encoding="utf-8") as f:
+            self.assertEqual(f.read(), old_seed + "history_mb = 2\n")
 
     def _run_on_pty(self, argv, env):
         master, slave = pty.openpty()

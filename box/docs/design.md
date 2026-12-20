@@ -151,7 +151,7 @@ synthetic backends; `tests/fast/test_herdr_backend.py` covers `herdr.sh`, `Herdr
 - `swarmbox <command>` with a terminal runs the command through `bash -ic` in a new terminal under a wrapper that writes its status to
   `box:/tmp/swarmbox/herdr-exit.<id>`, attaches, returns that status (128+signal for a signal, 1 when lost) and removes the terminal.
   Arguments are quoted with `printf %q`. Without a terminal, or with `--plain`, it runs through `bash -c`, so standard error stays clean.
-- `~/.config/herdr-core/config.toml` is written once and never overwritten. The theme of the Studio and the cockpit is in
+- `~/.config/herdr-core/config.toml` is written once; a line in it is never changed, and a file SwarmBox seeded only gets a default it lacks (`history_mb`). The theme of the Studio and the cockpit is in
   `~/.config/swarmbox/herdr-web-theme`.
 
 ## 6. Startup of the box

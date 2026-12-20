@@ -1520,7 +1520,7 @@ export function openSessionSocket(sess, opts = {}) {
     const reconnectFlag = isReconnect ? '&reconnect=1' : '';
     const focusedFlag = isActiveFocused ? '' : '&focused=0';
     const clientFlag = `&clientId=${encodeURIComponent(STUDIO_CLIENT_ID)}`;
-    const wsUrl = `${proto}//${location.host}/ws/pty/${encodeURIComponent(sess.address)}?cols=${initCols}&rows=${initRows}${reconnectFlag}${focusedFlag}${clientFlag}&view=${encodeURIComponent(viewTag(sess))}`;
+    const wsUrl = `${proto}//${location.host}/ws/pty/${encodeURIComponent(sess.address)}?cols=${initCols}&rows=${initRows}${reconnectFlag}${focusedFlag}${clientFlag}&history=${state.scrollbackLines}&view=${encodeURIComponent(viewTag(sess))}`;
     // a reconnect the timer sends is a background request; one a person caused (ensureConnectionsAlive) is not
     const ws = new WebSocket(opts.background ? backgroundUrl(wsUrl) : wsUrl);
     ws.binaryType = 'arraybuffer';
