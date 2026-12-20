@@ -3330,14 +3330,15 @@ button.brand:focus-visible { outline: 1px solid var(--accent); outline-offset: 1
 .voice-pending-bubble svg { flex-shrink: 0; opacity: 0.8; }
 .voice-pending-bubble[data-tone="warn"] { color: var(--warn); }
 .voice-pending-bubble[data-tone="error"] { color: var(--error); }
-.turn-voice-pending[data-phase="transcribing"] .voice-pending-text::after { content: '…'; display: inline-block; width: 1.2em; animation: sb-voice-dots var(--dur-pulse) steps(4, end) infinite; overflow: hidden; vertical-align: bottom; white-space: nowrap; }
+/* the dots keep their width and are only uncovered (clip-path), so the bubble, right-aligned, never grows and the words stay still */
+.turn-voice-pending[data-phase="transcribing"] .voice-pending-text::after { content: '…'; display: inline-block; width: 1.2em; animation: sb-voice-dots var(--dur-pulse) steps(4, end) infinite; vertical-align: bottom; white-space: nowrap; }
 .turn-voice-pending[data-phase="transcribing"] .voice-pending-bubble svg { color: var(--warn); animation: sb-pulse var(--dur-pulse) ease-in-out infinite; }
 .turn-voice-pending[data-phase="listening"] .voice-pending-bubble svg { color: var(--error); animation: sb-pulse var(--dur-pulse) ease-in-out infinite; }
 .turn-voice-pending[data-phase="listening"] .voice-pending-bubble,
 .turn-voice-pending[data-phase="sent"] .voice-pending-bubble { color: var(--text); font-family: inherit; font-size: inherit; white-space: pre-wrap; }
 .turn-voice-pending .voice-choices { justify-content: flex-end; margin: 8px 0 0; }
 .voice-choice-primary { border-color: var(--accent); }
-@keyframes sb-voice-dots { from { width: 0; } to { width: 1.2em; } }
+@keyframes sb-voice-dots { from { clip-path: inset(0 100% 0 0); } to { clip-path: inset(0 0 0 0); } }
 .turn-reply { font-size: var(--fs-md); line-height: 1.65; color: var(--text); word-break: break-word; }
 .turn-reply[data-state="failed"] { color: var(--text); }
 .turn-reply[data-state="stopped"] { color: var(--text-muted); }
