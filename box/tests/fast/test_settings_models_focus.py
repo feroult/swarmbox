@@ -251,6 +251,28 @@ console.log(JSON.stringify({ mid, focused: document.activeElement && document.ac
         self.assertEqual(got["badge"][1:], ["pip could not reach the index of the Python packages, check the network", "status"])
         self.assertEqual(got["badge"][0], "Update failed")   # on the page the whole word, cut by CSS only
 
+    def test_the_vocabulary_is_one_field_with_no_box_mark_or_host_value_and_emptying_it_saves_empty(self):
+        got = sj.run_node(self, r"""
+state.settingsOpen = true; state.settingsSection = 'voice';
+state.boxConfig = { addons: [{ name: 'voice', installed: true, updatePolicy: 'image' }], voice: { settings: {
+  'voice.stt.vocabulary': { value: 'herdr, Sysop', default: '', custom: true, box: true },
+  'voice.language': { value: 'pt', default: 'auto', custom: true, box: true } } } };
+globalThis.answer = () => ({ status: 200, body: {} });
+settings.renderSettingsBody();
+const row = (id) => { const f = document.getElementById(id); let r = f; while (r && !(r.className || '').split(' ').includes('s-row')) r = r.parent; return r; };
+const look = (id) => { const r = row(id); return { badge: Boolean(r.querySelector('.s-badge')), useHost: Boolean(r.querySelector('.s-use-host')) }; };
+const out = { vocabulary: look('host-voice-voice-stt-vocabulary'), language: look('host-voice-voice-language') };
+const field = document.getElementById('host-voice-voice-stt-vocabulary');
+field.value = '';
+await field.fire('change');
+await tick(5);
+out.posted = calls.filter((c) => c.method === 'POST').map((c) => c.body);
+console.log(JSON.stringify(out));
+""")
+        self.assertEqual(got["vocabulary"], {"badge": False, "useHost": False}, "one setting: no 'set in the box', no 'Use the host's'")
+        self.assertEqual(got["language"], {"badge": True, "useHost": True}, "the other voice settings keep both layers")
+        self.assertEqual(got["posted"], [{"settings": {"voice.stt.vocabulary": ""}}])
+
     def test_a_voice_setting_applied_in_the_box_is_announced_and_others_are_not(self):
         got = sj.run_node(self, r"""
 state.settingsOpen = true; state.settingsSection = 'voice';

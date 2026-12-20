@@ -351,8 +351,10 @@ read-only at `/run/swarmbox-addon-cache` when it exists and is yours, and `SWARM
 
 The keys whose effect stays inside the box are also set from the Web Studio's Settings, with no host command: `AGENT`, `YOLO`, `TZ`, `WITH`,
 `BROWSER_URL`, `sysop.*` and `voice.*` (and `models.*`, which Settings › Local models keeps in the models' own `params.json`). A value set there wins
-over the host's, which stays the default of a new box; **Use the host's** forgets it. Each change is checked as `config set` would check it
-and applied at once, restarting only what reads it:
+over the host's, which stays the default of a new box; **Use the host's** forgets it. `voice.stt.vocabulary` is the exception: one
+setting, the field Settings shows and changes, with no "set in the box" mark and no way back to the host's (an emptied field stays empty; the
+host's value only starts a new box with it). Each change is checked as `config set` would check it and applied at once, restarting only
+what reads it (a change of what the programs read, the box's value over the host's):
 
 | Keys | Where the box keeps them | Applied by |
 |---|---|---|

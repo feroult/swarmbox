@@ -584,7 +584,8 @@ export function makeHostToggleRow(group, key, { title, desc }) {
 }
 
 // A text setting is applied when it is left or Enter is pressed (the change event), not at each key.
-export function makeHostInputRow(group, key, { title, desc, placeholder = '', type = 'text', wide = false }) {
+// single: the field IS the setting (box-settings.mjs BOX_KEYS single): no "set in the box" mark and no way back to the host's value
+export function makeHostInputRow(group, key, { title, desc, placeholder = '', type = 'text', wide = false, single = false }) {
   if (currentHostField(group, key).hostOnly) return makeHostOnlyRow(group, key, { title, desc });
   const cur = effectiveHostValue(group, key);
   const inp = el('input', {
@@ -602,8 +603,8 @@ export function makeHostInputRow(group, key, { title, desc, placeholder = '', ty
     title,
     keyBadge: key,
     desc,
-    badge: makeHostFieldBadge(group, key),
-    control: withHostReset(group, key, inp),
+    badge: single ? (state.pendingBoxSettings.has(key) ? makeHostFieldBadge(group, key) : null) : makeHostFieldBadge(group, key),
+    control: single ? inp : withHostReset(group, key, inp),
     stacked: wide,
   });
 }
@@ -1478,6 +1479,7 @@ export function renderVoiceSection() {
       desc: t('settings.field_voice_vocabulary_desc'),
       placeholder: 'SwarmBox, herdr, Sysop, Podman',
       wide: true,
+      single: true,
     }),
   );
   frag.appendChild(makeGroup(t('settings.voice_box_title'), makeScopeBadge('live'), el('div', { class: 's-card' }, rows)));

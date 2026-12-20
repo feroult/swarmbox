@@ -5,7 +5,7 @@
 
 import fs from 'node:fs';
 import path from 'node:path';
-import { BOX_KEYS, SYSOP_FILE_KEYS, appliesOf, applyToEnv, readBoxSettings, writeBoxSettings } from './box-settings.mjs';
+import { BOX_KEYS, SYSOP_FILE_KEYS, appliesOf, applyToEnv, writeBoxSettings } from './box-settings.mjs';
 import { SYSOP_FILE_CHECKS, clearSysopConfigKeys, writeSysopConfig } from './sysop-store.mjs';
 import { ADDON_BIN, detectTerminalAgent, readBoxConfigSnapshot, runCommand, runCommandEnv, terminalCwd } from './hc-client.mjs';
 import { startJob } from './jobs.mjs';
@@ -477,14 +477,15 @@ export async function applyBoxSettings(body, { hc, hub }, deps = {}) {
       }
       sysopPatch[file] = val;
     } else if (BOX_KEYS[k]) {
-      boxChanges[k] = v;
+      boxChanges[k] = raw === null || raw === undefined ? null : v;   // null forgets the box's value; '' is held by a single key
       const rule = v === '' ? null : BOX_KEYS[k].check(v);
       if (rule) throw new OpError(400, 'bad_box_settings', `${k}: ${rule}`, { key: k, rule });
     } else {
       throw new OpError(400, 'bad_box_settings', `${k} is set on the host only, not from the box`, { key: k, host_only: true });
     }
   }
-  const before = readBoxSettings();
+  // what the programs read now (the box's value over the host's): a change is what alters it, as clearing a single key the host had set
+  const before = Object.fromEntries(Object.keys(boxChanges).map((k) => [k, process.env[BOX_KEYS[k].env] || '']));
   try {
     if (Object.keys(sysopPatch).length) writeSysopConfig(sysopPatch, { by: 'studio' });
     if (sysopClear.length) clearSysopConfigKeys(sysopClear, { by: 'studio' });
@@ -497,7 +498,7 @@ export async function applyBoxSettings(body, { hc, hub }, deps = {}) {
   if (Object.keys(boxChanges).length) {
     writeBoxSettings(boxChanges);
     applyToEnv(process.env);
-    const changed = Object.keys(boxChanges).filter((k) => (before[k] || '') !== (boxChanges[k] || ''));
+    const changed = Object.keys(boxChanges).filter((k) => before[k] !== (process.env[BOX_KEYS[k].env] || ''));
     const needs = appliesOf(changed);
     if (needs.includes('sysop')) {
       const r = await (deps.restartSysop || restartSysop)();

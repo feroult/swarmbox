@@ -22,7 +22,8 @@ const intIn = (v, lo, hi) => /^(0|[1-9][0-9]{0,4})$/.test(v) && Number(v) >= lo 
 const isPort = (v) => intIn(v, 1, 65535);
 
 // key -> { env: the variable the programs read, def: the default, check(v): null when valid else the rule, apply: what to restart }.
-// The checks are those of `swarmbox config set` (swarmbox-host, validate_value).
+// The checks are those of `swarmbox config set` (swarmbox-host, validate_value). single: ONE setting, the one Settings shows and changes,
+// with no "back to the host's" (the host's value only starts a new box with it): an empty value is held too (an empty vocabulary).
 export const BOX_KEYS = {
   AGENT: {
     env: 'SWARMBOX_AGENT', def: '', apply: 'env',
@@ -61,7 +62,7 @@ export const BOX_KEYS = {
     check: (v) => (/^[a-z0-9][a-z0-9._-]*$/.test(v) && !v.endsWith('.en') ? null : 'a multilingual model name such as small (never *.en)'),
   },
   'voice.stt.device': { def: 'auto', apply: 'web', check: (v) => (['auto', 'gpu', 'cpu'].includes(v) ? null : 'auto, gpu or cpu') },
-  'voice.stt.vocabulary': { def: '', apply: 'web', check: (v) => (v.length <= 500 ? null : 'at most 500 characters') },
+  'voice.stt.vocabulary': { def: '', apply: 'web', single: true, check: (v) => (v.length <= 500 ? null : 'at most 500 characters') },
   'voice.web': { def: '1', apply: 'web', check: (v) => (v === '0' || v === '1' ? null : '0 or 1') },
   'voice.topic': { def: 'goal', apply: 'web', check: (v) => (TOPIC_RE.test(v) ? null : 'a bus topic name: a-z 0-9 . _ -, at most 63') },
 };
@@ -92,7 +93,7 @@ export function readBoxSettings(env = process.env) {
   const src = d && typeof d === 'object' && d.settings && typeof d.settings === 'object' && !Array.isArray(d.settings) ? d.settings : {};
   const out = {};
   for (const [k, v] of Object.entries(src)) {
-    if (BOX_KEYS[k] && typeof v === 'string' && v !== '' && !BOX_KEYS[k].check(v)) out[k] = v;
+    if (BOX_KEYS[k] && typeof v === 'string' && (v !== '' || BOX_KEYS[k].single) && !BOX_KEYS[k].check(v)) out[k] = v;
   }
   return out;
 }
@@ -127,7 +128,7 @@ export function envValue(key, value) {
 const shq = (s) => `'${String(s).replace(/'/g, "'\\''")}'`;
 
 /**
- * Sets the box's values `changes` ({KEY: text, or null / '' to go back to the host's}), after checking every one: throws an Error with
+ * Sets the box's values `changes` ({KEY: text, or null / '' to go back to the host's; for a single key '' is held and only null forgets}), after checking every one: throws an Error with
  * `.key` and `.rule` on the first refused, and writes nothing then. Writes the JSON and the env file, and answers the settings now held.
  */
 export function writeBoxSettings(changes, env = process.env, now = () => Date.now()) {
@@ -137,7 +138,7 @@ export function writeBoxSettings(changes, env = process.env, now = () => Date.no
     if (!spec) throw Object.assign(new Error(`${k} is not a setting of the box`), { key: k, rule: 'unknown' });
     const v = raw === null || raw === undefined ? '' : String(raw).trim();
     if (/[\n\r\0]/.test(v)) throw Object.assign(new Error(`${k}: no line breaks`), { key: k, rule: 'no line breaks' });
-    if (v === '') { delete next[k]; continue; }
+    if (v === '' && !(spec.single && raw === '')) { delete next[k]; continue; }   // a single key holds an empty value; null still forgets it
     const rule = spec.check(v);
     if (rule) throw Object.assign(new Error(`${k}: ${rule}`), { key: k, rule });
     next[k] = v;

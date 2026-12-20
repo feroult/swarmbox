@@ -73,6 +73,19 @@ class BoxSettings(unittest.TestCase):
         self.assertEqual((field(0)["value"], field(0)["box"]), ("mine", True))
         self.assertEqual((field(1)["value"], field(1)["box"]), ("fromhost", False))
 
+    def test_the_vocabulary_is_one_setting_an_emptied_field_stays_empty_and_restarts_the_voice(self):
+        # the host created the box with a vocabulary (the Studio inherits it); Settings empties the field
+        self.host_env({"SWARMBOX_VOICE_STT_VOCABULARY": "kubectl, Podman"})
+        self.env["SWARMBOX_VOICE_STT_VOCABULARY"] = "kubectl, Podman"
+        got = self.apply({"voice.stt.vocabulary": ""}, {"voice.stt.vocabulary": ""}, {"voice.stt.vocabulary": "herdr"},
+                         {"voice.stt.vocabulary": None})
+        field = lambda i: got["out"][i]["config"]["voice"]["settings"]["voice.stt.vocabulary"]
+        self.assertEqual(field(0)["value"], "", "empty is the setting: the host's words do not come back")
+        self.assertEqual([o["restart_web"] for o in got["out"]], [True, False, True, True],
+                         "the voice starts again when what it reads changes (the host's words to none), not for the same value")
+        self.assertEqual(field(2)["value"], "herdr")
+        self.assertEqual(field(3)["value"], "kubectl, Podman", "only null (never sent by Settings for this field) forgets it")
+
     def test_the_creation_settings_are_refused_and_nothing_is_written(self):
         got = self.apply({"WEB_PORT": "1234"}, {"HOST_ACCESS": "1"}, {"HOSTNAME": "x"}, {"WEB": "0"}, {"YOLO": "0", "WEB": "0"})
         self.assertEqual([o.get("refused") for o in got["out"]], ["bad_box_settings"] * 5)
