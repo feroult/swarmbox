@@ -81,6 +81,7 @@ console.log(JSON.stringify({ skipped, posted: posts(), back: Boolean(byId('box-u
     def test_the_menu_says_what_each_action_does_moves_with_the_arrows_and_closes_on_esc(self):
         got = run(self, r"""
 state.box.update = { ...UPDATE, newer: false, latest: '0.4.8', notes: [] };
+state.box.status.dev = true;
 settings.renderSettingsBody();
 await byId('box-more').click();
 const menu = byId('box-menu');
@@ -98,10 +99,10 @@ await byId('box-more').click();
 const esc = [actions.settingsEscape(), Boolean(byId('box-menu')), actions.settingsEscape()];
 console.log(JSON.stringify({ entries, first, second, wrapped, closed, esc }));
 """)
-        self.assertEqual([e[0] for e in got["entries"]], ["box-reset"])
+        self.assertEqual([e[0] for e in got["entries"]], ["box-reset", "box-from-open"])
         self.assertEqual(got["entries"][0][1][0], "Recreate the box")
         self.assertIn("Recreates the container from its image", got["entries"][0][1][1])
-        self.assertEqual((got["first"], got["second"], got["wrapped"]), ("box-reset", "box-auto", "box-reset"))
+        self.assertEqual((got["first"], got["second"], got["wrapped"]), ("box-reset", "box-from-open", "box-reset"))
         self.assertEqual(got["closed"], {"open": False, "focus": "box-more", "expanded": "false"})
         self.assertEqual(got["esc"], [True, False, False])
 
@@ -109,8 +110,7 @@ console.log(JSON.stringify({ entries, first, second, wrapped, closed, esc }));
         got = run(self, r"""
 globalThis.answer = (m, url) => (url === '/api/box/update-prefs' ? { status: 200, body: { ...UPDATE, prefs: { auto: false, skip: null } } } : { status: 200, body: state.box });
 settings.renderSettingsBody();
-await byId('box-more').click();
-const was = byId('box-auto').getAttribute('aria-checked');
+const was = byId('box-auto') && byId('box-auto').getAttribute('aria-checked');
 await byId('box-auto').click(); await tick(5);
 console.log(JSON.stringify({ was, posted: posts(), now: byId('box-auto') && byId('box-auto').getAttribute('aria-checked') }));
 """)

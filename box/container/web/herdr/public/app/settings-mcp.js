@@ -21,6 +21,7 @@ const S = {
   busy: new Map(),   // server name -> action
   draft: null,       // the custom server form (mode add) or the edit form of a server (mode edit)
   open: new Set(),   // the servers whose details are open
+  toolsOpen: new Set(), // servers whose full tool list (>10) is expanded
   filter: 'all',     // Your servers: all, attention or off
   secretValues: {},  // `${name}:${key}` -> what the person typed, until it is saved
   messages: new Map(),
@@ -38,6 +39,7 @@ const HOST = 'host.containers.internal';   // the computer that runs the box, as
 const HOST_CMD = 'swarmbox config set HOST_ACCESS 1 && swarmbox reset';
 const SEARCH_DELAY_MS = 350;
 const RESULTS_SHOWN = 6;
+const TOOLS_SHOWN = 10;
 const shown = () => state.settingsOpen && state.settingsSection === 'mcp';
 const rerender = () => { if (shown()) renderSettingsBody(); };
 
@@ -524,19 +526,40 @@ function chip(on, label, onClick, attrs = {}) {
 
 function renderFind() {
   const card = el('div', { class: 's-card mcp-find' });
+  const hasQ = Boolean(F.q);
+  const clearBtn = el('button', {
+    id: 'mcp-search-clear',
+    type: 'button',
+    class: hasQ ? 'sbtn-ghost' : 'sbtn-ghost hidden',
+    hidden: hasQ ? null : '',
+    text: t('settings.mcp_clear_search'),
+    onClick: () => {
+      clearSearch();
+      focusSoon('mcp-search');
+    },
+  });
   const input = el('input', {
     id: 'mcp-search', class: 's-input wide', type: 'search', value: F.q, autocomplete: 'off', spellcheck: 'false',
     placeholder: t('settings.mcp_search_placeholder'), 'aria-label': t('settings.mcp_search_aria'),
-    onInput: (e) => onSearchInput(e.target.value),
+    onInput: (e) => {
+      const show = Boolean(e.target.value);
+      clearBtn.classList.toggle('hidden', !show);
+      if (show) clearBtn.removeAttribute('hidden');
+      else clearBtn.setAttribute('hidden', '');
+      onSearchInput(e.target.value);
+    },
     onKeydown: (e) => {
       if (e.key === 'Enter') { e.preventDefault(); search(F.q.trim()); }
-      else if (e.key === 'Escape' && (F.q || F.results)) { e.preventDefault(); e.stopPropagation(); clearSearch(); }
+      else if (e.key === 'Escape' && (F.q || F.results)) { e.preventDefault(); e.stopPropagation(); clearSearch(); focusSoon('mcp-search'); }
     },
   });
   card.appendChild(el('div', { class: 's-row mcp-search-row' }, [
     el('div', { class: 's-search-bar' }, [
-      input,
-      F.searching ? el('span', { class: 's-spin mcp-spin', role: 'status', 'aria-label': t('settings.mcp_searching') }) : null,
+      el('div', { style: { position: 'relative', flex: '1 1 180px', minWidth: '0', display: 'flex' } }, [
+        input,
+        F.searching ? el('span', { class: 's-spin mcp-spin', role: 'status', 'aria-label': t('settings.mcp_searching') }) : null,
+      ]),
+      clearBtn,
     ]),
   ]));
   if (F.error) card.appendChild(el('div', { class: 's-row' }, [el('div', { class: 's-row-desc', 'data-tone': 'warn', role: 'alert', text: F.error })]));
@@ -681,6 +704,7 @@ function renderServer(s) {
     onClick: (e) => { e.stopPropagation(); toggleOpen(s.name); },
   }, [glyph(open)]);
   const dotState = attention(s) && s.state !== 'invalid' ? 'stopped' : (DOT[s.state] || 'idle');
+  const quick = quickAction(s);
   const head = el('div', { class: 'mcp-srv-head', onClick: () => toggleOpen(s.name) }, [
     el('span', { class: 'status-dot', 'data-state': dotState, 'aria-hidden': 'true' }),
     el('div', { class: 's-row-info' }, [
@@ -695,7 +719,7 @@ function renderServer(s) {
         el('span', { class: 'mcp-line-meta', text: ` · ${agentsText(s)}` }),   // i18n-ok: a separator
       ]),
     ]),
-    quickAction(s),
+    quick ? el('div', { class: 'mcp-srv-quick', onClick: (e) => e.stopPropagation() }, [quick]) : null,
     sw,
     chev,
   ]);
@@ -712,6 +736,8 @@ function renderServerBody(s, bodyId) {
   const msg = S.messages.get(s.name);
   const where = s.kind === 'stdio' ? [s.command, ...(s.args || [])].join(' ') : s.url || '';
   const tools = s.test && s.test.ok ? s.test.tools || [] : [];
+  const toolsExpanded = S.toolsOpen.has(s.name);
+  const visibleTools = toolsExpanded || tools.length <= TOOLS_SHOWN ? tools : tools.slice(0, TOOLS_SHOWN);
   const dl = el('dl', { class: 'mcp-dl' }, [
     el('dt', { text: s.kind === 'stdio' ? t('settings.mcp_command') : t('settings.mcp_url') }),
     el('dd', { class: 'mcp-where', title: where, text: where }),
@@ -722,7 +748,21 @@ function renderServerBody(s, bodyId) {
     el('dt', { text: t('settings.mcp_d_last_test') }),
     el('dd', { text: testSummary(s) }),
     tools.length ? el('dt', { text: t('settings.mcp_tools', { n: tools.length }) }) : null,
-    tools.length ? el('dd', {}, [el('ul', { class: 'mcp-tools' }, tools.map((tool) => el('li', { title: tool.description || '' }, [el('code', { text: tool.name })])))]) : null,
+    tools.length ? el('dd', {}, [
+      el('ul', { class: 'mcp-tools' }, visibleTools.map((tool) => el('li', { title: tool.description || '' }, [el('code', { text: tool.name })]))),
+      tools.length > TOOLS_SHOWN ? el('button', {
+        type: 'button',
+        class: 'sbtn-ghost s-quiet',
+        style: { marginTop: '6px' },
+        'aria-expanded': String(toolsExpanded),
+        text: toolsExpanded ? t('settings.mcp_show_less') : t('settings.mcp_show_all', { n: tools.length }),
+        onClick: () => {
+          if (toolsExpanded) S.toolsOpen.delete(s.name);
+          else S.toolsOpen.add(s.name);
+          rerender();
+        },
+      }) : null,
+    ]) : null,
   ]);
   const body = el('div', { class: 'mcp-srv-body', id: bodyId }, [dl]);
 
@@ -761,7 +801,7 @@ function renderServerBody(s, bodyId) {
   if (busy) {
     right.push(makeBusyBtn(t(`settings.mcp_busy_${busy}`)));
   } else {
-    if (s.removable) left.push(armedButton(`remove:${s.name}`, t('settings.mcp_remove'), () => { S.open.delete(s.name); act(s.name, 'remove'); }));
+    if (s.removable) left.push(armedButton(`remove:${s.name}`, t('settings.mcp_remove'), () => { S.open.delete(s.name); S.toolsOpen.delete(s.name); act(s.name, 'remove'); }));
     if (s.auth === 'oauth' && s.enabled && s.state !== 'invalid' && s.state !== 'needs_secret') {
       const connected = s.oauth && s.oauth.state === 'connected';
       if (connected) {
@@ -786,14 +826,17 @@ function renderServers() {
   const off = servers.filter((s) => !s.enabled);
   if (S.filter === 'attention' && !attn.length) S.filter = 'all';
   if (S.filter === 'off' && !off.length) S.filter = 'all';
-  const chips = attn.length || off.length ? el('span', { class: 'mcp-chips' }, [
+  const filters = attn.length || off.length ? el('div', { class: 'mcp-group-filters mcp-chips' }, [
     chip(S.filter === 'all', t('settings.mcp_filter_all', { n: servers.length }), () => { S.filter = 'all'; rerender(); }),
     attn.length ? chip(S.filter === 'attention', t('settings.mcp_filter_attention', { n: attn.length }), () => { S.filter = 'attention'; rerender(); }) : null,
     off.length ? chip(S.filter === 'off', t('settings.mcp_filter_off', { n: off.length }), () => { S.filter = 'off'; rerender(); }) : null,
   ]) : null;
-  const head = el('span', { class: 'mcp-head-right' }, [
-    chips,
-    el('span', { class: `s-badge ${ready ? 'ok' : 'muted'}`, text: t('settings.mcp_ready_count', { n: ready, total: servers.length }) }),
+  const head = el('div', { class: 's-group-head mcp-group-head' }, [
+    el('div', { class: 'mcp-group-top' }, [
+      el('span', { class: 's-group-label', text: t('settings.mcp_your_servers') }),
+      el('span', { class: `s-badge ${ready ? 'ok' : 'muted'}`, text: t('settings.mcp_ready_count', { n: ready, total: servers.length }) }),
+    ]),
+    filters,
   ]);
   // the ones that need something first, then the others in the box's order
   let list = [...attn, ...servers.filter((s) => !attention(s))];
@@ -802,7 +845,7 @@ function renderServers() {
   const card = servers.length
     ? el('div', { class: 's-card mcp-list' }, list.map(renderServer))
     : el('div', { class: 's-card' }, [el('div', { class: 's-row' }, [el('div', { class: 's-row-desc', text: t('settings.mcp_empty') })])]);
-  return makeGroup(t('settings.mcp_your_servers'), head, card);
+  return el('section', { class: 's-group' }, [head, card]);
 }
 
 // ---- the custom server and edit form -----------------------------------------------------------------------------------------------
@@ -1167,8 +1210,10 @@ export function renderMcpSection() {
   const frag = document.createDocumentFragment();
   if (!S.data) {
     if (S.error) {
-      frag.appendChild(el('div', { class: 's-note', 'data-tone': 'warn', role: 'alert', text: S.error }));
-      frag.appendChild(el('button', { type: 'button', class: 'sbtn-ghost', text: t('settings.mcp_retry'), onClick: () => loadMcp() }));
+      frag.appendChild(el('div', { class: 's-note', 'data-tone': 'warn', role: 'alert' }, [
+        el('span', { text: S.error }),
+        el('button', { type: 'button', class: 'sbtn-ghost', text: t('settings.mcp_retry'), onClick: () => loadMcp() }),
+      ]));
     } else {
       frag.appendChild(makeSkeleton(t('settings.mcp_loading'), [1, 3]));
       if (!S.loading) loadMcp();

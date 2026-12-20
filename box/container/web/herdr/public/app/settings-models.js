@@ -1,10 +1,10 @@
 // Settings > Local models (the local-models addon, docs/local-models.md): where the model runs (the GPU and its memory, or the CPU), the
 // service, the models of the catalogue (download one, delete one, choose one), a .gguf of Hugging Face added by its address, and the
-// models.* settings. Downloading or deleting is a job
-// of the box (jobs.js), with the download's progress in the row; choosing a model stages the host key models.model like any other
-// setting (the host bar gives the command, then `swarmbox reset`). Each model has its Parameters (context, MoE layers whose experts stay in
-// RAM, batch, KV cache type, MTP: auto, or a value kept in the box, used at the next load, no reset) with the plan they give on this box,
-// and Tune: a job that measures configurations on the GPU and keeps the fastest that leaves the headroom free.
+// models.* settings. Downloading or deleting is a job of the box (jobs.js), with the download's progress in the row; models.* settings
+// apply live in the box via POST /api/models/settings (unloading the loaded model and re-preparing OpenCode's config, no host reset).
+// Each model has its Parameters (context, MoE layers whose experts stay in RAM, batch, KV cache type, MTP: auto, or a value kept in the
+// box, used at the next load, no reset) with the plan they give on this box, and Tune: a job that measures configurations on the GPU and
+// keeps the fastest that leaves the headroom free.
 
 import { state } from './state.js';
 import { t, has, locale, errorText } from './i18n.js';
@@ -91,6 +91,8 @@ const ENGINE_NAME = { llamacpp: 'llama.cpp', basalt: 'Basalt' };
 // back to the pinned build, or Basalt removed): the spinner goes on that button only, with that verb
 let engineOp = null;
 let engineCancelling = false;   // the engine update's Cancel was pressed: it says so, disabled, until the job ends
+let enginesAdvOpen = null;      // user toggle state for Engines & endpoint disclosure (persists across redraws)
+let settingsAdvOpen = null;     // user toggle state for Settings > Advanced disclosure (persists across redraws)
 
 // A download or a delete that failed, in its row: a short badge, and the sentence (what happened, what to do) under the model
 const rowFailMsg = (action, d) => {
@@ -408,9 +410,28 @@ function renderFiles(blocked) {
   return box;
 }
 
+function clearSearchModels() {
+  state.modelsSearchQ = '';
+  state.modelsSearch = null;
+  state.modelsFilesRepo = '';
+  state.modelsFiles = null;
+  state.modelsFilesLoading = false;
+  renderSettingsBody();
+  const box = document.getElementById('models-search');
+  if (box) box.focus();
+}
+
 // Search: the GGUF repositories of the Hub, with the score (relevance, popularity, trust) and what it is made of; one opens its models
 function renderSearch(blocked) {
   const wrap = el('div', {});
+  const showClear = Boolean(state.modelsSearchQ.trim() || state.modelsSearch) && !state.modelsSearching;
+  const clearBtn = el('button', {
+    id: 'models-search-clear', type: 'button',
+    class: showClear ? 'sbtn-ghost' : 'sbtn-ghost hidden',
+    hidden: showClear ? null : '',
+    text: t('settings.models_clear_search'),
+    onClick: () => clearSearchModels(),
+  });
   const go = el('button', {
     id: 'models-search-go', type: 'button', class: 'sbtn-ghost', text: state.modelsSearching ? t('settings.models_searching') : t('settings.models_search'),
     disabled: state.modelsSearching || !state.modelsSearchQ.trim() ? 'disabled' : null, onClick: () => searchModels(),
@@ -418,15 +439,28 @@ function renderSearch(blocked) {
   const input = el('input', {
     id: 'models-search', class: 's-input wide', type: 'search', value: state.modelsSearchQ, placeholder: t('settings.models_search_placeholder'),
     'aria-label': t('settings.models_search_title'),
-    onInput: (e) => { state.modelsSearchQ = e.target.value; go.disabled = state.modelsSearching || !e.target.value.trim(); },
-    onKeydown: (e) => { if (e.key === 'Enter') searchModels(); },
+    onInput: (e) => {
+      state.modelsSearchQ = e.target.value;
+      go.disabled = state.modelsSearching || !e.target.value.trim();
+      const nextClear = Boolean(e.target.value.trim() || state.modelsSearch) && !state.modelsSearching;
+      clearBtn.classList.toggle('hidden', !nextClear);
+      if (nextClear) clearBtn.removeAttribute('hidden');
+      else clearBtn.setAttribute('hidden', '');
+    },
+    onKeydown: (e) => {
+      if (e.key === 'Enter') searchModels();
+      else if (e.key === 'Escape' && (state.modelsSearchQ || state.modelsSearch)) { e.preventDefault(); e.stopPropagation(); clearSearchModels(); }
+    },
   });
   wrap.appendChild(el('div', { class: 's-row s-row-col' }, [
     el('div', { class: 's-row-info' }, [
       el('div', { class: 's-row-title', text: t('settings.models_search_title') }),
       el('div', { class: 's-row-desc', text: t('settings.models_search_desc') }),
     ]),
-    el('div', { class: 'addon-actions' }, [input, go]),
+    el('div', { class: 's-search-bar' }, [
+      input,
+      el('div', { class: 's-search-bar-actions' }, [clearBtn, go]),
+    ]),
   ]));
   const r = state.modelsSearch;
   if (!r) return wrap;
@@ -544,7 +578,9 @@ async function saveParamsNow(name, reset) {
   await loadModels();
 }
 
-async function saveHeadroom() {
+const saveHeadroom = () => keepFocus(saveHeadroomNow);
+async function saveHeadroomNow() {
+  if (state.modelsBusy) return;
   const v = String(state.modelsHeadroom ?? '').trim();
   try {
     await call('/api/models/headroom', { headroom_mb: v === '' ? 'auto' : v });
@@ -795,7 +831,7 @@ async function applySettingsNow(changes) {
   renderSettingsBody();
 }
 
-function boxSettingRow(st, key, { options = null, placeholder = '' }) {
+function boxSettingRow(st, key, { options = null, placeholder = '', extraDesc = '' }) {
   const box = (st.box_settings || {})[key];
   const host = (st.host_settings || {})[key];
   const cur = String((st.settings || {})[key] ?? '');
@@ -836,6 +872,7 @@ function boxSettingRow(st, key, { options = null, placeholder = '' }) {
     el('div', { class: 's-row-info' }, [
       el('div', { class: 's-row-title' }, [el('span', { text: t(`settings.field_models_${key}_title`) }), el('span', { class: 's-row-key', text: `models.${key}` })]),
       el('div', { class: 's-row-desc', text: t(`settings.field_models_${key}_desc`) }),
+      extraDesc ? el('div', { class: 's-row-desc', text: extraDesc }) : null,
     ]),
     el('div', { class: 'addon-actions' }, [hostNote, control]),
   ]);
@@ -858,12 +895,6 @@ function note(dot, text, button = null, tone = null) {
   return el('div', { class: 's-note model-note', 'data-tone': tone }, [el('span', { class: 'status-dot', 'data-state': dot }), el('span', { text }), button]);
 }
 
-// One engine's line: its name and version (or why it is not there) and its actions, which go under the text on a phone
-const engineNote = (text, actions) => el('div', { class: 's-note model-note model-engine' }, [
-  el('span', { text }),
-  el('div', { class: 'addon-actions' }, actions),
-]);
-
 // The install of the addon (renderAddonCard): at the top of the page, installed or not; an install or a remove reads the page again
 const addonCard = () => renderAddonCard('local-models', { after: () => loadModels() });
 
@@ -878,14 +909,15 @@ export function renderModelsSection() {
   }
   const frag = document.createDocumentFragment();
   const card = addonCard();
-  if (card) frag.appendChild(card);
   if (st.available === false) {
-    if (!card) frag.appendChild(note('off', t('settings.addon_card_local_models_absent')));
+    if (card) frag.appendChild(card);
+    else frag.appendChild(note('off', t('settings.addon_card_local_models_absent')));
     return frag;
   }
   const svc = st.service || {};
 
-  // 1. Where it runs and the service
+  // 1. Compact top card: addon status + GPU/CPU & loaded model + armed Unload button
+  const topCard = card || el('div', { class: 's-card' });
   const where = st.device === 'gpu' && st.gpu
     ? t('settings.models_on_gpu', { free: fmtMB(st.gpu.free_mb), total: fmtMB(st.gpu.total_mb) })
     : st.device === 'cpu' ? t('settings.models_on_cpu') : st.problem;
@@ -900,21 +932,39 @@ export function renderModelsSection() {
       text: unloadArmed ? t('settings.models_unload_confirm') : t('settings.models_unload'),
       disabled: state.modelsBusy ? 'disabled' : null, onClick: () => armOrRun('unload', unloadModel),
     }), 'models-unload') : null;
-  frag.appendChild(note(!st.device ? 'error' : svc.running ? 'done' : 'off', [where, service].filter(Boolean).join(' · '), unloadBtn));
-  if (state.modelsUnloadMsg && !unloading) {
-    frag.appendChild(el('div', { class: 's-row-desc model-msg', ...STATUS, 'data-tone': state.modelsUnloadMsg.tone, text: state.modelsUnloadMsg.text }));
-  }
+  topCard.appendChild(el('div', { class: 'addon-row' }, [
+    el('div', { class: 's-row-info' }, [
+      el('div', { class: 's-row-title' }, [
+        el('span', { class: 'status-dot', 'data-state': !st.device ? 'error' : svc.running ? 'done' : 'off' }),
+        el('span', { text: [where, service].filter(Boolean).join(' · ') }),
+      ]),
+      state.modelsUnloadMsg && !unloading
+        ? el('div', { class: 'addon-desc model-msg', ...STATUS, 'data-tone': state.modelsUnloadMsg.tone, text: state.modelsUnloadMsg.text })
+        : null,
+    ]),
+    unloadBtn ? el('div', { class: 'addon-actions' }, [unloadBtn]) : null,
+  ]));
+  frag.appendChild(topCard);
+
+  // Secondary infra details (OpenAI-compatible endpoint, llama.cpp & Basalt engines) in a collapsible disclosure
+  const infraRows = [];
   if (svc.running) {
-    frag.appendChild(el('div', { class: 's-note model-note' }, [
-      el('span', { text: t('settings.models_endpoint') }),
-      el('code', { text: svc.url }),
-      el('button', {
-        id: 'models-copy-endpoint',
-        type: 'button',
-        class: 'sbtn-ghost',
-        text: t('settings.box_copy'),
-        onClick: (e) => copyTextWithFeedback(svc.url, e.currentTarget, t('settings.box_copy')),
-      }),
+    infraRows.push(el('div', { class: 'addon-row' }, [
+      el('div', { class: 's-row-info' }, [
+        el('div', { class: 's-row-title' }, [
+          el('span', { text: t('settings.models_endpoint') }),
+          el('code', { class: 's-row-key', style: { wordBreak: 'break-all', userSelect: 'all' }, text: svc.url }),
+        ]),
+      ]),
+      el('div', { class: 'addon-actions' }, [
+        el('button', {
+          id: 'models-copy-endpoint',
+          type: 'button',
+          class: 'sbtn-ghost',
+          text: t('settings.box_copy'),
+          onClick: (e) => copyTextWithFeedback(svc.url, e.currentTarget, t('settings.box_copy')),
+        }),
+      ]),
     ]));
   }
   const ei = (st.engine_info || {})[st.device || st.plan_device || 'gpu'];
@@ -938,23 +988,37 @@ export function renderModelsSection() {
         }), `models-engine-${backend}-${kind}`);
     };
     const label = t(ei.source === 'custom' ? 'settings.models_engine_custom' : 'settings.models_engine_pinned', { version: ei.version || '' });
-    frag.appendChild(engineNote(t('settings.models_engine', { detail: label }), [
-      ei.source === 'custom' ? action('llamacpp', 'reset', t('settings.models_engine_reset'), () => resetEngine('llamacpp'),
-        { title: t('settings.models_engine_reset_title') }) : null,
-      action('llamacpp', 'update', t('settings.models_engine_update', { engine: ENGINE_NAME.llamacpp }), () => updateEngine('llamacpp')),
+    infraRows.push(el('div', { class: 'addon-row' }, [
+      el('div', { class: 's-row-info' }, [
+        el('div', { class: 's-row-desc', text: t('settings.models_engine', { detail: label }) }),
+      ]),
+      el('div', { class: 'addon-actions' }, [
+        ei.source === 'custom' ? action('llamacpp', 'reset', t('settings.models_engine_reset'), () => resetEngine('llamacpp'),
+          { title: t('settings.models_engine_reset_title') }) : null,
+        action('llamacpp', 'update', t('settings.models_engine_update', { engine: ENGINE_NAME.llamacpp }), () => updateEngine('llamacpp')),
+      ]),
     ]));
     if (basalt && (basalt.supported || basalt.installed)) {
       const bLabel = basalt.installed
         ? t('settings.models_engine', { detail: t('settings.models_basalt_installed', { version: basalt.version || '' }) })
         : t('settings.models_basalt_available');
-      frag.appendChild(engineNote(bLabel, [
-        basalt.installed ? action('basalt', 'reset', t('settings.models_engine_remove'), () => resetEngine('basalt')) : null,
-        action('basalt', 'update', t(basalt.installed ? 'settings.models_engine_update' : 'settings.models_engine_install', { engine: ENGINE_NAME.basalt }),
-          () => updateEngine('basalt')),
+      infraRows.push(el('div', { class: 'addon-row' }, [
+        el('div', { class: 's-row-info' }, [
+          el('div', { class: 's-row-desc', text: bLabel }),
+        ]),
+        el('div', { class: 'addon-actions' }, [
+          basalt.installed ? action('basalt', 'reset', t('settings.models_engine_remove'), () => resetEngine('basalt')) : null,
+          action('basalt', 'update', t(basalt.installed ? 'settings.models_engine_update' : 'settings.models_engine_install', { engine: ENGINE_NAME.basalt }),
+            () => updateEngine('basalt')),
+        ]),
       ]));
     } else if (basalt && st.gpu) {
       // an NVIDIA GPU older than Blackwell: say what Basalt needs and what this box has, instead of an Install that cannot work
-      frag.appendChild(note('off', t('settings.models_basalt_unsupported', { gpu: t('settings.models_gpu_older', { total: fmtMB(st.gpu.total_mb) }) })));
+      infraRows.push(el('div', { class: 'addon-row' }, [
+        el('div', { class: 's-row-info' }, [
+          el('div', { class: 's-row-desc', text: t('settings.models_basalt_unsupported', { gpu: t('settings.models_gpu_older', { total: fmtMB(st.gpu.total_mb) }) }) }),
+        ]),
+      ]));
     }
     if (busy && op.op === 'update') {
       const v = engineView();
@@ -977,10 +1041,34 @@ export function renderModelsSection() {
       box.appendChild(bar);
       box.appendChild(el('div', { id: 'models-engine-now', class: 's-row-desc tune-now', text: v.line }));
       if (state.modelsEngineMsg) box.appendChild(el('div', { class: 's-row-desc model-msg', ...STATUS, 'data-tone': state.modelsEngineMsg.tone, text: state.modelsEngineMsg.text }));
-      frag.appendChild(box);
+      infraRows.push(el('div', { class: 's-row s-row-col' }, [box]));
     } else if (state.modelsEngineMsg && !busy) {
-      frag.appendChild(el('div', { class: 's-row-desc model-msg', ...STATUS, 'data-tone': state.modelsEngineMsg.tone, text: state.modelsEngineMsg.text }));
+      infraRows.push(el('div', { class: 'addon-row' }, [
+        el('div', { class: 's-row-desc model-msg', ...STATUS, 'data-tone': state.modelsEngineMsg.tone, text: state.modelsEngineMsg.text }),
+      ]));
     }
+  }
+  if (infraRows.length) {
+    const engineForceOpen = Boolean(
+      state.modelsBusy === ENGINE
+      || state.modelsEngineJob
+      || state.modelsEngineMsg
+      || armed.has('reset:llamacpp')
+      || armed.has('reset:basalt'),
+    );
+    const openEngines = enginesAdvOpen !== null ? (enginesAdvOpen || engineForceOpen) : engineForceOpen;
+    frag.appendChild(el('details', {
+      class: 's-adv',
+      open: openEngines ? '' : null,
+      onToggle: (e) => { enginesAdvOpen = Boolean(e.currentTarget && e.currentTarget.open); },
+    }, [
+      el('summary', { class: 's-adv-summary' }, [
+        el('span', { text: t('settings.models_engines_endpoint') }),
+      ]),
+      el('div', { class: 's-adv-body' }, [
+        el('div', { class: 's-card' }, infraRows),
+      ]),
+    ]));
   }
 
   // 2. The catalogue: each model, what it takes, downloaded or not; the one of the settings, the one auto chooses
@@ -1060,14 +1148,28 @@ export function renderModelsSection() {
   // 3. The settings, applied in the box at once (over the host keys, which stay the defaults of a new box)
   const names = (st.models || []).filter((m) => m.downloaded || m.name === st.settings.model).map((m) => ({ value: m.name, label: m.name }));
   const auto = { value: 'auto', label: t('settings.models_auto_option', { model: st.auto }) };
-  frag.appendChild(makeGroup(t('settings.models_settings'), null, el('div', { class: 's-card' }, [
+  const primarySettings = el('div', { class: 's-card' }, [
     boxSettingRow(st, 'model', { options: [auto, ...names] }),
     boxSettingRow(st, 'device', {
       options: [{ value: 'auto', label: t('settings.device_auto') }, { value: 'gpu', label: t('settings.device_gpu') }, { value: 'cpu', label: t('settings.device_cpu') }],
     }),
-    boxSettingRow(st, 'context', { placeholder: 'auto' }),
-    boxSettingRow(st, 'idle', { placeholder: '600' }),
+    boxSettingRow(st, 'context', { placeholder: 'auto', extraDesc: t('settings.models_context_override_hint') }),
+  ]);
+  const boxSet = st.box_settings || {};
+  const effSet = st.settings || {};
+  const hasCustomAdv = Boolean(
+    boxSet.idle !== undefined
+    || boxSet.vision !== undefined
+    || (effSet.idle !== undefined && effSet.idle !== '' && String(effSet.idle) !== '600')
+    || (effSet.vision !== undefined && effSet.vision !== '' && String(effSet.vision) !== 'on')
+    || (st.headroom_mb !== undefined && st.headroom_mb !== null && Number(st.headroom_mb) !== 2048)
+    || state.modelsSettingsDraft.idle !== undefined
+    || (state.modelsHeadroom !== null && state.modelsHeadroom !== undefined),
+  );
+  const openSettingsAdv = settingsAdvOpen !== null ? settingsAdvOpen : hasCustomAdv;
+  const advSettingsCard = el('div', { class: 's-card' }, [
     boxSettingRow(st, 'vision', { options: [{ value: 'on', label: t('settings.vision_on') }, { value: 'off', label: t('settings.vision_off') }] }),
+    boxSettingRow(st, 'idle', { placeholder: '600' }),
     el('div', { class: 's-row' }, [
       el('div', { class: 's-row-info' }, [
         el('div', { class: 's-row-title', text: t('settings.models_headroom_title') }),
@@ -1078,15 +1180,32 @@ export function renderModelsSection() {
           id: 'models-headroom', class: 's-input', type: 'number', value: state.modelsHeadroom ?? String(st.headroom_mb ?? ''), placeholder: '2048',
           'aria-label': t('settings.models_headroom_title'), disabled: state.modelsBusy ? 'disabled' : null,
           onInput: (e) => { state.modelsHeadroom = e.target.value; },
+          onKeydown: (e) => { if (e.key === 'Enter') saveHeadroom(); },
         }),
         el('button', {
           id: 'models-headroom-save',
-          type: 'button', class: 'sbtn-ghost', text: t('settings.models_params_save'), disabled: state.modelsBusy ? 'disabled' : null,
+          type: 'button', class: 'sbtn-ghost', text: t('settings.models_apply'), disabled: state.modelsBusy ? 'disabled' : null,
           onClick: () => saveHeadroom(),
         }),
       ]),
     ]),
-  ])));
+  ]);
+  const settingsGroup = makeGroup(
+    t('settings.models_settings'),
+    el('span', { class: 's-badge s-scope s-scope-live', text: t('settings.scope_live') }),
+    primarySettings,
+  );
+  settingsGroup.appendChild(el('details', {
+    class: 's-adv',
+    open: openSettingsAdv ? '' : null,
+    onToggle: (e) => { settingsAdvOpen = Boolean(e.currentTarget && e.currentTarget.open); },
+  }, [
+    el('summary', { class: 's-adv-summary' }, [
+      el('span', { text: t('settings.advanced_title') }),
+    ]),
+    el('div', { class: 's-adv-body' }, [advSettingsCard]),
+  ]));
+  frag.appendChild(settingsGroup);
   if (state.modelsSettingsMsg) frag.appendChild(el('div', { class: 's-note', ...STATUS, 'data-tone': state.modelsSettingsMsg.tone || null, text: state.modelsSettingsMsg.text }));
   frag.appendChild(el('div', { class: 's-note', text: t('settings.models_apply_note') }));
   return frag;

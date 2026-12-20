@@ -8,7 +8,9 @@
 import { state, dom, registerActions } from './state.js';
 import { t, errorText, relativeTime } from './i18n.js';
 import { startJob } from './jobs.js';
-import { copyTextWithFeedback, el, makeBusyBtn, makeGroup, makeSkeleton, renderSettingsBody } from './settings.js';
+import {
+  copyTextWithFeedback, el, flashSettingsFeedback, makeBusyBtn, makeGroup, makeSettingRow, makeSkeleton, makeSwitch, renderSettingsBody,
+} from './settings.js';
 import { applyBoxUpdate, updateShown } from './box-update.js';
 import { scrollWithin } from './ui-chrome.js';
 
@@ -278,22 +280,36 @@ async function checkNow() {
     if (!r.ok) throw new Error(errorText(data, t('settings.box_failed')));
     applyBoxUpdate(data);
     if (state.box) state.box = { ...state.box, update: data, updatePrefs: data.prefs };
+    if (data.error) {
+      flashSettingsFeedback(t('settings.box_check_failed', { error: data.error }), 'warn');
+    } else if (data.newer && data.latest) {
+      flashSettingsFeedback(t('settings.box_update_short', { version: data.latest }));
+    } else {
+      flashSettingsFeedback(data.current && data.latest && data.current !== data.latest
+        ? t('settings.box_newest', { version: data.latest })
+        : t('settings.box_up_to_date'));
+    }
   } catch (err) {
-    state.boxMessage = { tone: 'warn', text: t('settings.box_check_failed', { error: err.message || String(err) }) };
+    const msg = t('settings.box_check_failed', { error: err.message || String(err) });
+    state.boxMessage = { tone: 'warn', text: msg };
+    flashSettingsFeedback(msg, 'warn');
   }
   state.boxChecking = false;
   rerender();
 }
 
-async function setUpdatePrefs(change) {
+async function setUpdatePrefs(change, notify = false) {
   try {
     const r = await fetch('/api/box/update-prefs', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(change) });
     const data = await r.json().catch(() => ({}));
     if (!r.ok) throw new Error(errorText(data, t('settings.save_failed')));
     applyBoxUpdate(data);
     if (state.box) state.box = { ...state.box, update: data, updatePrefs: data.prefs };
+    if (notify) flashSettingsFeedback(t('settings.saved'));
   } catch (err) {
-    state.boxMessage = { tone: 'warn', text: t('settings.save_failed_why', { why: err.message || String(err) }) };
+    const msg = t('settings.save_failed_why', { why: err.message || String(err) });
+    state.boxMessage = { tone: 'warn', text: msg };
+    if (notify) flashSettingsFeedback(msg, 'warn');
   }
   rerender();
 }
@@ -516,7 +532,7 @@ function menuItem(id, title, desc, onClick, { danger = false, disabled = false }
   }, [el('span', { class: 'box-mi-t', text: title }), desc ? el('span', { class: 'box-mi-d', text: desc }) : null]);
 }
 
-function renderMenu(data, verbs, dev, prefs) {
+function renderMenu(data, verbs, dev) {
   const pending = Boolean(((data.status || {}).pending || {}).reset);
   // i18n-keys: restart reset rebuild release update
   const desc = (v) => t(`settings.box_desc_${v === 'reset' && pending ? 'reset_pending' : v}`);
@@ -530,21 +546,7 @@ function renderMenu(data, verbs, dev, prefs) {
       if (input && state.boxFromOpen) input.focus();
     }));
   }
-  const auto = prefs.auto !== false;
-  return el('div', { id: 'box-menu', class: 'box-menu', role: 'menu', 'aria-label': t('settings.box_more'), onKeyDown: menuKeys }, [
-    ...items,
-    el('div', { class: 'box-menu-sep', role: 'separator' }),
-    el('button', {
-      id: 'box-auto', type: 'button', role: 'menuitemcheckbox', class: 'box-mi box-mi-check', 'aria-checked': auto ? 'true' : 'false',
-      onClick: () => setUpdatePrefs({ auto: !auto }),
-    }, [
-      el('span', { class: 'box-mi-tick', 'aria-hidden': 'true', text: auto ? '✓' : '' }),
-      el('span', { class: 'box-mi-body' }, [
-        el('span', { class: 'box-mi-t', text: t('settings.box_auto') }),
-        el('span', { class: 'box-mi-d', text: t('settings.box_auto_desc') }),
-      ]),
-    ]),
-  ]);
+  return el('div', { id: 'box-menu', class: 'box-menu', role: 'menu', 'aria-label': t('settings.box_more'), onKeyDown: menuKeys }, items);
 }
 
 export function renderBoxGroup() {
@@ -590,7 +592,14 @@ export function renderBoxGroup() {
   else if (job && (job.phase === 'failed' || job.phase === 'rolled-back')) {
     notes.push(t(job.phase === 'rolled-back' ? 'settings.box_rolled_back' : 'settings.box_last_failed', { verb: job.verb || '', message: job.message || '' }));
   }
-  for (const n of notes) rows.push(el('div', { class: 's-row' }, [el('div', { class: 's-row-desc' }, richText(n))]));
+  for (const n of notes) {
+    rows.push(el('div', { class: 's-row' }, [
+      el('div', { class: 's-row-desc', 'data-tone': 'warn', style: { display: 'flex', alignItems: 'center', gap: '8px' } }, [
+        el('span', { class: 'status-dot', 'data-state': 'blocked', 'aria-hidden': 'true', style: { flexShrink: '0' } }),
+        el('span', null, richText(n)),
+      ]),
+    ]));
+  }
 
   if (busy) {
     rows.push(el('div', { class: 's-row s-row-col is-working' }, [
@@ -641,7 +650,7 @@ export function renderBoxGroup() {
           },
           onKeyDown: (e) => { if (e.key === 'ArrowDown' && !state.boxMenuOpen) { e.preventDefault(); e.currentTarget.click(); } },
         }),
-        state.boxMenuOpen ? renderMenu(data, others, dev, prefs) : null,
+        state.boxMenuOpen ? renderMenu(data, others, dev) : null,
       ]),
     ];
     rows.push(el('div', { class: 's-row' }, [
@@ -650,6 +659,14 @@ export function renderBoxGroup() {
     ]));
     if (dev && state.boxFromOpen) rows.push(renderFrom());
   }
+  const auto = prefs.auto !== false;
+  const autoSw = makeSwitch(auto, t('settings.box_auto_check_title'), () => setUpdatePrefs({ auto: !auto }, true));
+  autoSw.id = 'box-auto';
+  rows.push(makeSettingRow({
+    title: t('settings.box_auto_check_title'),
+    desc: t('settings.box_auto_check_desc'),
+    control: autoSw,
+  }));
   // how the last action ended is read out (polite) as it shows
   if (state.boxMessage) rows.push(el('div', { class: 's-row' }, [el('div', { class: 's-row-desc', role: 'status', 'aria-live': 'polite', 'data-tone': state.boxMessage.tone, text: state.boxMessage.text })]));
   return makeGroup(t('settings.box_title'), null, el('div', { class: 's-card box-card' }, rows));

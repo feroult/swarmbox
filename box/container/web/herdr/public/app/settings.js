@@ -376,6 +376,38 @@ export async function loadBoxConfig(force = false) {
   }
 }
 
+// Scope badge on a section group header: 'browser' (localStorage), 'live' (applied immediately), or 'host' (staged for box reset).
+const SCOPE_CLASS = { browser: 's-scope-browser', live: 's-scope-live', host: 's-scope-host' };
+export function makeScopeBadge(kind) {
+  return el('span', { class: `s-badge s-scope ${SCOPE_CLASS[kind] || `s-scope-${kind}`}`, text: t(`settings.scope_${kind}`) });
+}
+
+const advOpenState = new Map();
+export function makeAdvanced(label, contentNode, { open = false, badge = null } = {}) {
+  const key = `${state.settingsSection}:${label}`;
+  const isOpen = advOpenState.has(key) ? advOpenState.get(key) : Boolean(open);
+  const badgeNode = typeof badge === 'string'
+    ? el('span', { class: 's-badge s-adv-badge', text: badge })
+    : badge || null;
+  return el('details', {
+    class: 's-adv',
+    open: isOpen ? '' : null,
+    onToggle: (e) => {
+      if (e.currentTarget && typeof e.currentTarget.open === 'boolean') advOpenState.set(key, e.currentTarget.open);
+    },
+  }, [
+    el('summary', { class: 's-adv-summary' }, [
+      el('span', { class: 's-adv-title', text: label }),
+      badgeNode,
+    ]),
+    el('div', { class: 's-adv-body' }, [contentNode]),
+  ]);
+}
+
+function hasCustomOrEdited(group, keys) {
+  return keys.some((k) => state.stagedHostConfig.has(k) || currentHostField(group, k).custom);
+}
+
 export function makeGroup(label, rightNode, contentNode) {
   return el('section', { class: 's-group' }, [
     el('div', { class: 's-group-head' }, [
@@ -642,7 +674,7 @@ export function renderAppearanceSection() {
     ),
   });
 
-  frag.appendChild(makeGroup(t('settings.typography'), null, el('div', { class: 's-card' }, [fontRow, lhRow])));
+  frag.appendChild(makeGroup(t('settings.typography'), makeScopeBadge('browser'), el('div', { class: 's-card' }, [fontRow, lhRow])));
 
   // 3. Terminal Canvas card: Cursor style, cursor blink, scrollback buffer
   const resetBtn = el('button', {
@@ -714,9 +746,9 @@ export function renderAppearanceSection() {
     }),
   ]);
 
-  frag.appendChild(makeGroup(t('settings.terminal_canvas'), resetBtn, canvasCard));
+  frag.appendChild(makeGroup(t('settings.terminal_canvas'), makeScopeBadge('browser'), canvasCard));
 
-  // The first-run tour again (app/tour.js): the settings close first, so the tour can point at the page's controls.
+  // The first-run tour again (app/tour.js) and a clear section-wide reset row at the bottom.
   frag.appendChild(makeGroup(t('settings.tour_group'), null, el('div', { class: 's-card' }, [
     makeSettingRow({
       title: t('settings.tour_title'),
@@ -728,6 +760,11 @@ export function renderAppearanceSection() {
         text: t('settings.tour_replay'),
         onClick: () => { closeSettings(); startTour(); },
       }),
+    }),
+    makeSettingRow({
+      title: t('settings.reset_appearance'),
+      desc: t('settings.section_appearance_sub'),
+      control: resetBtn,
     }),
   ])));
   return frag;
@@ -749,55 +786,33 @@ export function renderBoxSection() {
   const frag = document.createDocumentFragment();
   const healthCount = Array.isArray(state.boxConfig.health) ? state.boxConfig.health.length : 0;
 
-  const stats = el('div', { class: 's-stat-grid' }, [
-    el('div', { class: 's-stat is-link', role: 'button', tabindex: '0', title: t('settings.about_title'), onclick: () => openAboutPopover(),
-      onkeydown: (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); openAboutPopover(); } } }, [
-      el('span', { class: 's-stat-k', text: t('settings.version') }),
-      el('span', { class: 's-stat-v', text: aboutVersionLine(state.boxConfig).replace(/^SwarmBox /, '') }),
+  // Compact single-line environment summary bar (box name, clickable version -> About, health status)
+  const boxName = currentHostField('box', 'NAME').value;
+  const healthBadge = healthCount === 0
+    ? el('span', { class: 's-badge ok' }, [el('span', { class: 's-health-ok', text: '✓' }), el('span', { text: ` ${t('settings.health_ok')}` })])
+    : el('span', { class: 's-badge warn', text: t('settings.health_notices', { n: healthCount }) });
+  frag.appendChild(el('div', { class: 's-compact-bar', 'aria-label': t('settings.environment_summary') }, [
+    el('div', { class: 's-row-meta' }, [
+      el('span', { class: 's-badge muted', text: t('settings.box_name', { name: boxName }) }),
+      el('button', {
+        type: 'button',
+        class: 'sbtn-ghost',
+        title: t('settings.about_title'),
+        text: aboutVersionLine(state.boxConfig),
+        onClick: () => openAboutPopover(),
+      }),
     ]),
-    el('div', { class: 's-stat' }, [
-      el('span', { class: 's-stat-k', text: t('settings.stat_multiplexer') }),
-      el('span', { class: 's-stat-v', text: 'herdr' }),
-    ]),
-    el('div', { class: 's-stat' }, [
-      el('span', { class: 's-stat-k', text: t('settings.stat_health') }),
-      healthCount === 0
-        ? el('span', { class: 's-stat-v' }, [el('span', { class: 's-health-ok', text: '✓' }), el('span', { text: ` ${t('settings.health_ok')}` })])
-        : el('span', { class: 's-stat-v', text: t('settings.health_notices', { n: healthCount }) }),
-    ]),
-  ]);
-  frag.appendChild(makeGroup(t('settings.environment_summary'), el('span', { class: 's-badge muted', text: t('settings.box_name', { name: currentHostField('box', 'NAME').value }) }), stats));
+    healthBadge,
+  ]));
 
   if (healthCount > 0) {
-    frag.appendChild(el('div', { class: 's-note' }, [
+    frag.appendChild(el('div', { class: 's-note', 'data-tone': 'warn' }, [
       el('span', { class: 'status-dot', 'data-state': 'blocked' }),
       el('span', { text: state.boxConfig.health.join(' · ') }),
     ]));
   }
 
-  const coreCard = el('div', { class: 's-card' }, [
-    makeHostSelectRow('box', 'AGENT', {
-      title: t('settings.field_box_agent_title'),
-      desc: t('settings.field_box_agent_desc'),
-      options: [{ value: '', label: t('settings.agent_none') }]
-        .concat(state.agentReg.list.map((a) => ({ value: a.id, label: `${a.label || a.id} (${a.cmd || a.id})` }))),
-    }),
-    makeHostToggleRow('box', 'YOLO', {
-      title: t('settings.field_box_yolo_title'),
-      desc: t('settings.field_box_yolo_desc'),
-    }),
-    makeHostToggleRow('box', 'WEB', {
-      title: t('settings.field_box_web_title'),
-      desc: t('settings.field_box_web_desc'),
-    }),
-    makeHostInputRow('box', 'WEB_PORT', {
-      title: t('settings.field_box_web_port_title'),
-      desc: t('settings.field_box_web_port_desc'),
-      placeholder: '7681',
-    }),
-  ]);
-  frag.appendChild(makeGroup(t('settings.runtime_web'), null, coreCard));
-
+  // 1. Live preferences first: Sessions, Language, Git Worktrees
   const sessPrefs = (state.boxConfig && state.boxConfig.session_prefs) || state.sessionPrefs;
   const saveSessPrefs = async (patch) => {
     const r = await fetch('/api/pins/prefs', {
@@ -831,7 +846,7 @@ export function renderBoxSection() {
     ]),
     foldIdleRow(),
   ]);
-  frag.appendChild(makeGroup(t('settings.sessions'), el('span', { class: 's-badge', text: t('settings.badge_live') }), sessCard));
+  frag.appendChild(makeGroup(t('settings.sessions'), makeScopeBadge('live'), sessCard));
 
   const lang = state.language || {};
   const localeNames = (lang.supported || Object.keys(LANGUAGE_NAMES)).map((id) => ({ id, label: LANGUAGE_NAMES[id] || id }));
@@ -862,7 +877,7 @@ export function renderBoxSection() {
       langSeg('s-seg-agent-language', lang.agent || 'auto', [{ id: 'auto', label: t('settings.language_agent_same') }, ...localeNames],
         saveAgentLanguage)),
   ]);
-  frag.appendChild(makeGroup(t('settings.language_group'), el('span', { class: 's-badge', text: t('settings.badge_live') }), langCard));
+  frag.appendChild(makeGroup(t('settings.language_group'), makeScopeBadge('live'), langCard));
 
   const wtPrefs = (state.boxConfig && state.boxConfig.worktree_prefs) || state.worktreePrefs;
   const saveWtPrefs = async (patch) => {
@@ -903,9 +918,34 @@ export function renderBoxSection() {
       wtEnvSw,
     ]),
   ]);
-  frag.appendChild(makeGroup(t('settings.git_worktrees'), el('span', { class: 's-badge', text: t('settings.badge_live') }), wtCard));
+  frag.appendChild(makeGroup(t('settings.git_worktrees'), makeScopeBadge('live'), wtCard));
 
-  const envCard = el('div', { class: 's-card' }, [
+  // 2. Host-managed runtime settings
+  const coreCard = el('div', { class: 's-card' }, [
+    makeHostSelectRow('box', 'AGENT', {
+      title: t('settings.field_box_agent_title'),
+      desc: t('settings.field_box_agent_desc'),
+      options: [{ value: '', label: t('settings.agent_none') }]
+        .concat(state.agentReg.list.map((a) => ({ value: a.id, label: `${a.label || a.id} (${a.cmd || a.id})` }))),
+    }),
+    makeHostToggleRow('box', 'YOLO', {
+      title: t('settings.field_box_yolo_title'),
+      desc: t('settings.field_box_yolo_desc'),
+    }),
+  ]);
+  frag.appendChild(makeGroup(t('settings.runtime_web'), makeScopeBadge('host'), coreCard));
+
+  // 3. Advanced host-managed settings (WEB, WEB_PORT, TZ, HOSTNAME, WITH)
+  const hostAdvCard = el('div', { class: 's-card' }, [
+    makeHostToggleRow('box', 'WEB', {
+      title: t('settings.field_box_web_title'),
+      desc: t('settings.field_box_web_desc'),
+    }),
+    makeHostInputRow('box', 'WEB_PORT', {
+      title: t('settings.field_box_web_port_title'),
+      desc: t('settings.field_box_web_port_desc'),
+      placeholder: '7681',
+    }),
     makeHostInputRow('box', 'TZ', {
       title: t('settings.field_box_tz_title'),
       desc: t('settings.field_box_tz_desc'),
@@ -922,7 +962,10 @@ export function renderBoxSection() {
       placeholder: ['sysop', 'voice'].concat(state.agentReg.list.slice(0, 1).map((a) => a.addon || a.id)).join(','),
     }),
   ]);
-  frag.appendChild(makeGroup(t('settings.host_integration'), null, envCard));
+  frag.appendChild(makeAdvanced(t('settings.advanced_host_title'), hostAdvCard, {
+    open: hasCustomOrEdited('box', ['WEB', 'WEB_PORT', 'TZ', 'HOSTNAME', 'WITH']),
+    badge: makeScopeBadge('host'),
+  }));
 
   return frag;
 }
@@ -990,18 +1033,15 @@ export function renderSysopSection() {
   const up = Boolean(state.boxConfig.sysop && state.boxConfig.sysop.up);
   const st = (state.boxConfig.sysop && state.boxConfig.sysop.state) || 'off';
 
-  // the install at the top; the service's state once it is installed
-  const card = renderAddonCard('sysop');
+  // The addon card at the top, with live/offline service status merged directly into it (1 block, not 2)
+  const card = renderAddonCard('sysop', addonInstalled('sysop') ? {
+    statusText: up ? t('settings.sysop_live', { state: st }) : t('settings.sysop_offline'),
+    statusDot: up ? (st === 'idle' ? 'done' : st) : 'off',
+  } : {});
   if (card) frag.appendChild(card);
   if (addonAbsent('sysop')) {
     frag.appendChild(renderAddonPreview('settings.sysop_preview'));
     return frag;
-  }
-  if (addonInstalled('sysop')) {
-    frag.appendChild(el('div', { class: 's-note' }, [
-      el('span', { class: 'status-dot', 'data-state': up ? (st === 'idle' ? 'done' : st) : 'off' }),
-      el('span', { text: up ? t('settings.sysop_live', { state: st }) : t('settings.sysop_offline') }),
-    ]));
   }
 
   // How its brain logs in, and Connect / Disconnect (sysop-connect.js)
@@ -1011,10 +1051,10 @@ export function renderSysopSection() {
   // Visual 4-card Autonomy selector (full-auto is the default)
   const curAuto = effectiveHostValue('sysop', 'sysop.autonomy') || 'full-auto';
   const policies = [
-    { value: 'full-auto', title: 'full-auto', desc: t('settings.policy_full_auto_desc') },
-    { value: 'auto', title: 'auto', desc: t('settings.policy_auto_desc') },
-    { value: 'confirm-risky', title: 'confirm-risky', desc: t('settings.policy_confirm_risky_desc') },
-    { value: 'confirm-all', title: 'confirm-all', desc: t('settings.policy_confirm_all_desc') },
+    { value: 'full-auto', title: t('settings.policy_full_auto_title'), desc: t('settings.policy_full_auto_desc') },
+    { value: 'auto', title: t('settings.policy_auto_title'), desc: t('settings.policy_auto_desc') },
+    { value: 'confirm-risky', title: t('settings.policy_confirm_risky_title'), desc: t('settings.policy_confirm_risky_desc') },
+    { value: 'confirm-all', title: t('settings.policy_confirm_all_title'), desc: t('settings.policy_confirm_all_desc') },
   ];
   const policyGrid = el('div', { class: 'policy-grid' }, policies.map((p) => el('button', {
     type: 'button',
@@ -1025,21 +1065,23 @@ export function renderSysopSection() {
     },
   }, [
     el('span', { class: 'policy-card-head' }, [
-      el('span', { class: 'policy-card-title', text: p.title }),
+      el('span', { class: 's-row-meta' }, [
+        el('span', { class: 'policy-card-title', text: p.title }),
+        el('span', { class: 's-row-key', text: p.value }),
+      ]),
       el('span', { class: 'policy-card-check', text: '✓', 'aria-hidden': 'true' }),
     ]),
     el('span', { class: 'policy-card-desc', text: p.desc }),
   ])));
-  frag.appendChild(makeGroup(
-    t('settings.autonomy_policy'),
-    state.stagedHostConfig.has('sysop.autonomy') ? el('span', { class: 's-badge', text: t('settings.badge_edited') }) : null,
-    policyGrid,
-  ));
+  const policyRight = state.stagedHostConfig.has('sysop.autonomy')
+    ? el('span', { class: 's-row-meta' }, [el('span', { class: 's-badge', text: t('settings.badge_edited') }), makeScopeBadge('host')])
+    : makeScopeBadge('host');
+  frag.appendChild(makeGroup(t('settings.autonomy_policy'), policyRight, policyGrid));
 
   // Notifications of the Sysop (its brain's notify): the browser shows them when the page is not in front
   const canNotify = 'Notification' in window;
   const perm = canNotify ? Notification.permission : 'unsupported';
-  frag.appendChild(makeGroup(t('settings.notifications'), null, el('div', { class: 's-card' }, [
+  frag.appendChild(makeGroup(t('settings.notifications'), makeScopeBadge('browser'), el('div', { class: 's-card' }, [
     el('div', { class: 's-row' }, [
       el('div', { class: 's-row-info' }, [
         el('div', { class: 's-row-title', text: t('settings.notify_title') }),
@@ -1060,7 +1102,7 @@ export function renderSysopSection() {
     ]),
   ])));
 
-  // Brain, model & guardrails
+  // Brain & primary behaviors
   const brainAgents = state.agentReg.list.filter((a) => a && (a.brain || (a.hooks && a.hooks.brain)));
   const brainByName = (name) => {
     const id = state.agentReg.byName.get(String(name || '').trim().toLowerCase());
@@ -1088,7 +1130,7 @@ export function renderSysopSection() {
     { value: 'auto', label: activeBrainAgent && activeBrainAgent.model ? `${t('settings.model_auto')} · ${activeBrainAgent.model}` : t('settings.model_auto') },
     ...modelsOf(activeBrainAgent).map((m) => ({ value: m, label: KNOWN_MODEL_LABELS[m] ? t(KNOWN_MODEL_LABELS[m]) : m })),
   ];
-  const guardCard = el('div', { class: 's-card' }, [
+  const brainCard = el('div', { class: 's-card' }, [
     makeHostToggleRow('sysop', 'sysop.autoname', {
       title: t('settings.field_sysop_autoname_title'),
       desc: t('settings.field_sysop_autoname_desc'),
@@ -1114,6 +1156,11 @@ export function renderSysopSection() {
       desc: t('settings.field_sysop_model_desc'),
       options: modelOptions,
     }),
+  ]);
+  frag.appendChild(makeGroup(t('settings.brain_guardrails'), makeScopeBadge('host'), brainCard));
+
+  // Technical guardrails tucked under Advanced (auto-opened if custom or edited)
+  const advGuardCard = el('div', { class: 's-card' }, [
     makeHostInputRow('sysop', 'sysop.countdown', {
       title: t('settings.field_sysop_countdown_title'),
       desc: t('settings.field_sysop_countdown_desc'),
@@ -1143,70 +1190,156 @@ export function renderSysopSection() {
       placeholder: 'sysop',
     }),
   ]);
-  frag.appendChild(makeGroup(t('settings.brain_guardrails'), null, guardCard));
+  frag.appendChild(makeAdvanced(t('settings.advanced_title'), advGuardCard, {
+    open: hasCustomOrEdited('sysop', ['sysop.countdown', 'sysop.max_steps', 'sysop.max_seconds', 'sysop.topic', 'sysop.group']),
+  }));
   return frag;
 }
 
-// Speak in THIS browser (speech.js): which way the words are made, and what each way can do here now. Kept in the browser, not the box:
-// another browser on the same box has its own language pack, recognizer and consent.
+// Speak in THIS browser (speech.js): 4 actionable choice cards showing live status and inline actions (Install / Download / Revoke)
+// right inside each option. Kept in the browser, not the box: another browser on the same box has its own pack, recognizer and consent.
 function renderBrowserVoice() {
   const pref = storedEngine();
   const lang = speechLang();
   const R = recognizerClass();
   const device = state.voiceDevice.lang === lang ? state.voiceDevice.status : 'unavailable';
   const box = boxWhere();
-  const choose = (engine) => {
+  const now = currentEngine();
+  const consented = cloudConsented();
+  const voiceAddon = state.boxConfig && Array.isArray(state.boxConfig.addons)
+    ? state.boxConfig.addons.find((x) => x.name === 'voice') : null;
+  const voiceAbsent = addonAbsent('voice');
+  const voiceInstalling = state.installingAddons.has('voice');
+  const voiceMsg = state.addonMessages.get('voice');
+
+  const status = (text, tone) => el('span', { class: `s-badge ${tone}`, text });
+  const choose = (engine, focusAfter = false) => {
     setStoredEngine(engine);
     syncVoiceHint();
     renderSettingsBody();
+    if (focusAfter) {
+      const card = document.getElementById(`voice-engine-${engine}`);
+      if (card) card.focus({ preventScroll: true });
+    }
   };
-  const sel = el('select', {
-    id: 'voice-engine', class: 's-select', 'aria-label': t('settings.voice_engine_title'),
-    onChange: (e) => choose(e.target.value),
-  }, ENGINES.map((engine) => {
-    const usable = engine === 'auto' || engine === pref || (engine === 'box' && box) || (engine === 'device' && device !== 'unavailable')
-      || (engine === 'cloud' && R);
-    const opt = el('option', { value: engine, text: t(`settings.voice_engine_${engine}`), disabled: !usable });
-    if (engine === pref) opt.selected = true;
-    return opt;
-  }));
-  const now = currentEngine();
-  const status = (text, tone) => el('span', { class: `s-badge ${tone}`, text });
-  const download = () => el('button', {
-    type: 'button', class: 'sbtn-ghost', text: t(device === 'failed' ? 'settings.voice_device_retry' : 'settings.voice_device_download'),
-    onClick: () => {   // inside the tap: the browser downloads only for one
-      installDevice(lang).then(() => { syncVoiceHint(); renderSettingsBody(); });
-      renderSettingsBody();
-    },
-  });
-  const deviceControl = device === 'downloadable' ? download()
-    : device === 'failed' ? el('div', { style: { display: 'flex', gap: '8px', alignItems: 'center' } }, [status(t('settings.voice_device_failed'), 'warn'), download()])
-      : status(t(`settings.voice_device_${device}`), device === 'available' ? 'ok' : device === 'downloading' ? 'warn' : 'muted');
-  const consented = cloudConsented();
-  const cloudControl = !R ? status(t('settings.voice_cloud_unavailable'), 'muted')
-    : consented ? el('button', {
-      type: 'button', class: 'sbtn-ghost', text: t('settings.voice_cloud_revoke'),
-      onClick: () => { setCloudConsent(false); syncVoiceHint(); renderSettingsBody(); },
+
+  // 1. Automatic: inline active badge showing the engine Speak uses right now
+  const activeLabel = now === 'box'
+    ? (box === 'gpu' ? t('settings.voice_active_gpu') : t('settings.voice_active_cpu'))
+    : now ? t(`settings.voice_engine_${now}`) : '';
+  const autoMeta = now
+    ? status(t('settings.voice_active_now', { engine: activeLabel }), 'ok')
+    : status(t('settings.voice_now_none'), 'warn');
+
+  // 2. Whisper on the box: inline status + Install button directly inside the card when absent
+  const boxMeta = voiceAbsent && !voiceInstalling
+    ? status(t('settings.voice_not_installed'), 'muted')
+    : box
+      ? status(t(`settings.voice_box_${box}`), box === 'gpu' ? 'ok' : 'warn')
+      : status(t('settings.voice_box_off'), 'muted');
+  const boxAction = voiceAbsent
+    ? (voiceInstalling
+      ? makeBusyBtn((voiceMsg && voiceMsg.text) || t('settings.addon_install_busy'))
+      : el('button', {
+        type: 'button',
+        class: 'sbtn-primary',
+        text: t('settings.addon_install'),
+        onClick: (e) => { e.stopPropagation(); addonActionLive('voice', 'install'); },
+      }))
+    : null;
+  const boxDesc = voiceAbsent
+    ? t('settings.addon_card_voice_absent')
+    : (state.voiceAddonAvailable ? t('settings.voice_online') : t('settings.voice_offline'));
+  const boxExtra = voiceAbsent && voiceAddon ? addonProgress(voiceAddon) : null;
+
+  // 3. On this device: inline status + Download / Try again button
+  const deviceMeta = device === 'downloadable' ? null
+    : status(t(`settings.voice_device_${device}`), device === 'available' ? 'ok' : (device === 'downloading' || device === 'failed') ? 'warn' : 'muted');
+  const deviceAction = (device === 'downloadable' || device === 'failed')
+    ? el('button', {
+      type: 'button',
+      class: 'sbtn-ghost',
+      text: t(device === 'failed' ? 'settings.voice_device_retry' : 'settings.voice_device_download'),
+      onClick: (e) => {   // inside the tap: the browser downloads only for one
+        e.stopPropagation();
+        installDevice(lang).then(() => { syncVoiceHint(); renderSettingsBody(); });
+        renderSettingsBody();
+      },
     })
-      : status(t('settings.voice_cloud_ask'), 'muted');
-  const card = el('div', { class: 's-card' }, [
-    makeSettingRow({ title: t('settings.voice_engine_title'), desc: t('settings.voice_engine_desc'), control: sel }),
-    makeSettingRow({
-      title: t('settings.voice_now_title'),
-      control: status(now ? t(`settings.voice_engine_${now}`) : t('settings.voice_now_none'), now ? 'ok' : 'warn'),
-    }),
-    makeSettingRow({
-      title: t('settings.voice_box_title'),
-      control: status(t(box ? `settings.voice_box_${box}` : 'settings.voice_box_off'), box === 'gpu' ? 'ok' : box ? 'warn' : 'muted'),
-    }),
-    makeSettingRow({ title: t('settings.voice_device_title', { lang }), desc: t('settings.voice_device_desc'), control: deviceControl }),
-    makeSettingRow({
-      title: t('settings.voice_cloud_title'),
-      desc: t(consented ? 'settings.voice_cloud_allowed' : 'settings.voice_cloud_desc'),
-      control: cloudControl,
-    }),
-  ]);
-  return makeGroup(t('settings.voice_browser_group'), null, card);
+    : null;
+
+  // 4. Browser's service: privacy note + Revoke button when consented, else status badge
+  const cloudMeta = !R
+    ? status(t('settings.voice_cloud_unavailable'), 'muted')
+    : consented ? null : status(t('settings.voice_cloud_ask'), 'muted');
+  const cloudAction = R && consented
+    ? el('button', {
+      type: 'button',
+      class: 'sbtn-ghost',
+      text: t('settings.voice_cloud_revoke'),
+      onClick: (e) => { e.stopPropagation(); setCloudConsent(false); syncVoiceHint(); renderSettingsBody(); },
+    })
+    : null;
+
+  const choices = [
+    { engine: 'auto', usable: true, title: t('settings.voice_engine_auto'), meta: autoMeta, desc: t('settings.voice_engine_desc'), action: null, extra: null },
+    { engine: 'box', usable: Boolean(box) || pref === 'box', title: t('settings.voice_engine_box'), meta: boxMeta, desc: boxDesc, action: boxAction, extra: boxExtra },
+    { engine: 'device', usable: device !== 'unavailable' || pref === 'device', title: t('settings.voice_device_title', { lang }), meta: deviceMeta, desc: t('settings.voice_device_desc'), action: deviceAction, extra: null },
+    { engine: 'cloud', usable: Boolean(R) || pref === 'cloud', title: t('settings.voice_cloud_title'), meta: cloudMeta, desc: t(consented ? 'settings.voice_cloud_allowed' : 'settings.voice_cloud_desc'), action: cloudAction, extra: null },
+  ];
+
+  const cards = choices.map((c) => {
+    const selected = c.engine === pref;
+    return el('div', {
+      id: `voice-engine-${c.engine}`,
+      class: `s-choice-card${selected ? ' active' : ''}${!c.usable ? ' is-disabled' : ''}`,
+      role: 'radio',
+      'data-engine': c.engine,
+      'aria-checked': selected ? 'true' : 'false',
+      'aria-disabled': !c.usable ? 'true' : null,
+      tabindex: selected ? '0' : '-1',
+      onClick: (e) => {
+        if (!c.usable) return;
+        if (e.target && typeof e.target.closest === 'function' && e.target.closest('button')) return;
+        choose(c.engine);
+      },
+      onKeydown: (e) => {
+        if (e.key !== ' ' && e.key !== 'Enter') return;
+        if (e.target && typeof e.target.closest === 'function' && e.target.closest('button')) return;
+        e.preventDefault();
+        if (c.usable) choose(c.engine, true);
+      },
+    }, [
+      el('div', { class: 's-choice-head' }, [
+        el('span', { class: 's-choice-radio', 'aria-hidden': 'true' }),
+        el('span', { class: 's-choice-title', text: c.title }),
+        c.meta ? el('span', { class: 's-choice-meta' }, [c.meta]) : null,
+        c.action ? el('span', { class: 's-choice-action' }, [c.action]) : null,
+      ]),
+      c.desc ? el('div', { class: 's-choice-desc', text: c.desc }) : null,
+      c.extra,
+    ]);
+  });
+
+  const list = el('div', {
+    id: 'voice-engine',
+    class: 's-choice-list',
+    role: 'radiogroup',
+    'aria-label': t('settings.voice_engine_title'),
+    onKeydown: (e) => {
+      const step = { ArrowDown: 1, ArrowRight: 1, ArrowUp: -1, ArrowLeft: -1 }[e.key];
+      if (!step || e.altKey || e.ctrlKey || e.metaKey) return;
+      const usableIdx = choices.map((c, i) => (c.usable ? i : -1)).filter((i) => i >= 0);
+      if (!usableIdx.length) return;
+      e.preventDefault();
+      const curIdx = cards.indexOf(document.activeElement);
+      const pos = usableIdx.indexOf(curIdx);
+      const nextIdx = usableIdx[((pos < 0 ? 0 : pos) + step + usableIdx.length) % usableIdx.length];
+      choose(choices[nextIdx].engine, true);
+    },
+  }, cards);
+
+  return makeGroup(t('settings.voice_browser_group'), makeScopeBadge('browser'), list);
 }
 
 export function renderVoiceSection() {
@@ -1214,30 +1347,49 @@ export function renderVoiceSection() {
   const frag = document.createDocumentFragment();
   frag.appendChild(renderBrowserVoice());
 
-  // the install at the top; whether the page can record (the voice front runs) once it is installed
-  const addonCard = renderAddonCard('voice');
-  if (addonCard) frag.appendChild(addonCard);
+  const voiceAddon = state.boxConfig && Array.isArray(state.boxConfig.addons)
+    ? state.boxConfig.addons.find((x) => x.name === 'voice') : null;
+  const working = state.installingAddons.has('voice');
+  const msg = state.addonMessages.get('voice');
+  const failed = msg && msg.tone === 'warn' && msg.title && !working;
+
   if (addonAbsent('voice')) {
+    if (failed) frag.appendChild(el('pre', { class: 'code-box addon-error', text: msg.title }));
     frag.appendChild(renderAddonPreview('settings.voice_preview'));
     return frag;
   }
-  if (addonInstalled('voice')) {
-    frag.appendChild(el('div', { class: 's-note' }, [
-      el('span', { class: 'status-dot', 'data-state': state.voiceAddonAvailable ? 'done' : 'off' }),
-      el('span', { text: state.voiceAddonAvailable ? t('settings.voice_online') : t('settings.voice_offline') }),
+
+  // Merged Whisper on the box group: compact addon header row (status dot, version, policy, Update/Remove) + 3 primary fields
+  const rows = [];
+  if (voiceAddon) {
+    const dot = working ? 'working' : !voiceAddon.installed ? 'off' : voiceAddon.updateAvailable ? 'blocked' : (state.voiceAddonAvailable ? 'done' : 'off');
+    const parts = addonParts(voiceAddon, { onPage: true });
+    rows.push(el('div', { class: `addon-row${working ? ' is-working' : ''}` }, [
+      el('div', { class: 's-row-info' }, [
+        el('div', { class: 's-row-title' }, [
+          el('span', { class: 'status-dot', 'data-state': dot }),
+          el('span', { class: 'addon-name', text: voiceAddon.name }),
+          parts.meta.length ? el('span', { class: 's-row-meta' }, parts.meta) : null,
+        ]),
+        el('div', { class: 'addon-desc', text: state.voiceAddonAvailable ? t('settings.voice_online') : t('settings.voice_offline') }),
+        addonProgress(voiceAddon),
+      ]),
+      el('div', { class: 'addon-actions' }, parts.actions),
     ]));
+    if (failed) rows.push(el('pre', { class: 'code-box addon-error', text: msg.title }));
   }
 
-  const card = el('div', { class: 's-card' }, [
-    makeHostToggleRow('voice', 'voice.web', {
-      title: t('settings.field_voice_web_title'),
-      desc: t('settings.field_voice_web_desc'),
+  rows.push(
+    makeHostInputRow('voice', 'voice.language', {
+      title: t('settings.field_voice_language_title'),
+      desc: t('settings.field_voice_language_desc'),
+      placeholder: 'auto',
     }),
     makeHostSelectRow('voice', 'voice.stt.model', {
       title: t('settings.field_voice_model_title'),
       desc: t('settings.field_voice_model_desc'),
       options: [
-        { value: 'auto', label: t('settings.whisper_auto') },
+        { value: 'auto', label: t('settings.voice_whisper_auto_short') },
         { value: 'tiny', label: t('settings.whisper_tiny') },
         { value: 'base', label: 'base' },
         { value: 'small', label: t('settings.whisper_small') },
@@ -1247,6 +1399,17 @@ export function renderVoiceSection() {
         { value: 'large-v3', label: t('settings.whisper_large') },
       ],
     }),
+    makeHostInputRow('voice', 'voice.stt.vocabulary', {
+      title: t('settings.field_voice_vocabulary_title'),
+      desc: t('settings.field_voice_vocabulary_desc'),
+      placeholder: 'SwarmBox, herdr, Sysop, Podman',
+      wide: true,
+    }),
+  );
+  frag.appendChild(makeGroup(t('settings.voice_box_title'), makeScopeBadge('host'), el('div', { class: 's-card' }, rows)));
+
+  // Technical Whisper options under Advanced (auto-opened when custom or edited)
+  const advCard = el('div', { class: 's-card' }, [
     makeHostSelectRow('voice', 'voice.stt.device', {
       title: t('settings.field_voice_device_title'),
       desc: t('settings.field_voice_device_desc'),
@@ -1256,24 +1419,19 @@ export function renderVoiceSection() {
         { value: 'cpu', label: t('settings.device_cpu') },
       ],
     }),
-    makeHostInputRow('voice', 'voice.language', {
-      title: t('settings.field_voice_language_title'),
-      desc: t('settings.field_voice_language_desc'),
-      placeholder: 'auto',
+    makeHostToggleRow('voice', 'voice.web', {
+      title: t('settings.voice_web_title_clean'),
+      desc: t('settings.voice_web_desc_clean'),
     }),
     makeHostInputRow('voice', 'voice.topic', {
       title: t('settings.field_voice_topic_title'),
       desc: t('settings.field_voice_topic_desc'),
       placeholder: 'goal',
     }),
-    makeHostInputRow('voice', 'voice.stt.vocabulary', {
-      title: t('settings.field_voice_vocabulary_title'),
-      desc: t('settings.field_voice_vocabulary_desc'),
-      placeholder: 'SwarmBox, herdr, Sysop, Podman',
-      wide: true,
-    }),
   ]);
-  frag.appendChild(makeGroup(t('settings.whisper_stt'), null, card));
+  frag.appendChild(makeAdvanced(t('settings.advanced_title'), advCard, {
+    open: hasCustomOrEdited('voice', ['voice.stt.device', 'voice.web', 'voice.topic']),
+  }));
   return frag;
 }
 
@@ -1391,27 +1549,29 @@ function addonDescription(a) {
   return has(key) ? t(key) : a.description;
 }
 
-// addonControls(a, { onPage, after }): the badges and buttons of the install of addon `a`: its message or progress, its version and how
-// it gets a new one, Install / Update / Remove. onPage: drawn on the addon's own page (no way there); after: runs when an action ends.
-function addonControls(a, { onPage = false, after = null } = {}) {
+// addonParts(a, { onPage, after }): splits metadata badges (placed beside the name in .s-row-meta) from action buttons (kept alone
+// in .addon-actions), with at most one .sbtn-primary per row (Connect when disconnected; Update now only when connected or non-agent).
+function addonParts(a, { onPage = false, after = null } = {}) {
   const busy = state.installingAddons.has(a.name);
   const msg = state.addonMessages.get(a.name);
   const run = async (action) => { await addonActionLive(a.name, action); if (after) after(); };
-  const out = [];
+  const meta = [];
+  const actionsOut = [];
+  if (a.level === 'user') meta.push(el('span', { class: 's-badge muted', text: t('settings.addon_user') }));
   if (msg && msg.text && !busy) {
     // on the page the card shows the installer's last lines under it: the badge only says what failed
-    // the whole text, cut by CSS with an ellipsis when it is long, and read out as it shows
     const text = onPage && msg.failed ? msg.failed : msg.text;
-    out.push(el('span', { class: `s-badge addon-badge ${msg.tone || 'muted'}`.trim(), text, title: msg.title || text, role: 'status', 'aria-live': 'polite' }));
+    meta.push(el('span', { class: `s-badge addon-badge ${msg.tone || 'muted'}`.trim(), text, title: msg.title || text, role: 'status', 'aria-live': 'polite' }));
   }
   if (busy) {
-    out.push(makeBusyBtn((msg && msg.text) || t('settings.working')));
-    return out;
+    actionsOut.push(makeBusyBtn((msg && msg.text) || t('settings.working')));
+    return { meta, actions: actionsOut };
   }
   if (!a.installed) {
-    out.push(el('button', { type: 'button', class: 'sbtn-primary', text: t('settings.addon_install'), onClick: () => run('install') }));
-    return out;
+    actionsOut.push(el('button', { type: 'button', class: 'sbtn-primary', text: t('settings.addon_install'), onClick: () => run('install') }));
+    return { meta, actions: actionsOut };
   }
+  let hasPrimary = false;
   if (a.isAgent && state.agentAuth && Array.isArray(state.agentAuth.agents)) {
     const regAg = (state.agentReg && Array.isArray(state.agentReg.list))
       ? state.agentReg.list.find((x) => x.addon === a.name || x.id === a.name) : null;
@@ -1419,19 +1579,20 @@ function addonControls(a, { onPage = false, after = null } = {}) {
     const auth = state.agentAuth.agents.find((x) => x.id === aid);
     if (auth) {
       if (auth.connected) {
-        out.push(el('span', { class: 's-badge ok', text: t('auth.connected') }));
+        meta.push(el('span', { class: 's-badge ok', text: t('auth.connected') }));
         if (auth.via !== 'env') {
-          out.push(el('button', {
+          actionsOut.push(el('button', {
             type: 'button', class: 'sbtn-ghost', text: t('auth.btn_reconnect'),
             onClick: () => { if (typeof actions.openAgentConnect === 'function') actions.openAgentConnect(aid); },
           }));
-          out.push(el('button', {
+          actionsOut.push(el('button', {
             type: 'button', class: 'sbtn-ghost', text: t('auth.btn_disconnect'),
             onClick: () => { if (typeof actions.disconnectAgentAuth === 'function') actions.disconnectAgentAuth(aid); },
           }));
         }
       } else {
-        out.push(el('button', {
+        hasPrimary = true;
+        actionsOut.push(el('button', {
           type: 'button', class: 'sbtn-primary', text: t('auth.btn_connect'),
           onClick: () => { if (typeof actions.openAgentConnect === 'function') actions.openAgentConnect(aid); },
         }));
@@ -1439,34 +1600,35 @@ function addonControls(a, { onPage = false, after = null } = {}) {
     }
   }
   if (!onPage && ADDON_SECTION[a.name]) {
-    out.push(el('button', {
+    actionsOut.push(el('button', {
       type: 'button', class: 'sbtn-ghost', text: t('settings.addon_settings'), onClick: () => openSettings(ADDON_SECTION[a.name]),
     }));
   }
   if (a.updatePolicy === 'self') {
-    out.push(el('span', { class: 's-badge muted', text: t('settings.addon_auto_update'), title: t('settings.addon_auto_update_title') }));
+    meta.push(el('span', { class: 's-badge muted', text: t('settings.addon_auto_update'), title: t('settings.addon_auto_update_title') }));
   } else if (a.updatePolicy === 'latest' && a.autoUpdate) {
-    out.push(el('span', { class: 's-badge muted', text: t('settings.addon_auto_update'), title: t('settings.addon_auto_update_box_title') }));
+    meta.push(el('span', { class: 's-badge muted', text: t('settings.addon_auto_update'), title: t('settings.addon_auto_update_box_title') }));
   } else if (a.updatePolicy === 'image' && !a.updateAvailable) {
-    out.push(el('span', { class: 's-badge muted', text: t('settings.addon_follows_box'), title: t('settings.addon_follows_box_title') }));
+    meta.push(el('span', { class: 's-badge muted', text: t('settings.addon_follows_box'), title: t('settings.addon_follows_box_title') }));
   }
   if (a.updateAvailable) {
-    out.push(el('span', {
+    meta.push(el('span', {
       class: 's-badge warn',
       text: t('settings.addon_update_pending', { from: a.installedVersion, to: a.manifestVersion }),
       title: t('settings.addon_update_pending_title'),
     }));
   } else {
-    out.push(el('span', {
+    meta.push(el('span', {
       class: 's-badge ok',
       text: a.installedVersion ? t('settings.addon_installed_version', { version: a.installedVersion }) : t('settings.addon_installed'),
       title: a.channel === 'latest' ? t('settings.addon_installed_latest') : (a.location === 'image' ? t('settings.addon_in_image') : null),
     }));
   }
   if (a.canUpdate) {
-    out.push(el('button', {
+    const updatePrimary = Boolean(a.updateAvailable && !hasPrimary);
+    actionsOut.push(el('button', {
       type: 'button',
-      class: a.updateAvailable ? 'sbtn-primary' : 'sbtn-ghost',
+      class: updatePrimary ? 'sbtn-primary' : 'sbtn-ghost',
       text: a.updateAvailable ? t('settings.addon_update_now') : t('settings.addon_update'),
       title: a.updateAvailable ? t('settings.addon_update_to', { version: a.manifestVersion }) : t('settings.addon_update_again'),
       onClick: () => run('update'),
@@ -1474,7 +1636,7 @@ function addonControls(a, { onPage = false, after = null } = {}) {
   }
   if (a.canRemove) {
     const armed = addonRemoveArmed.has(a.name);
-    out.push(el('button', {
+    actionsOut.push(el('button', {
       type: 'button',
       class: armed ? 'sbtn-ghost sbtn-danger' : 'sbtn-ghost',
       text: armed ? t('settings.confirm') : t('settings.addon_remove'),
@@ -1482,7 +1644,7 @@ function addonControls(a, { onPage = false, after = null } = {}) {
       onClick: () => armAddonRemove(a.name, after),
     }));
   }
-  return out;
+  return { meta, actions: actionsOut };
 }
 
 function addonProgress(a) {
@@ -1501,43 +1663,46 @@ function renderAddonListCard(addons, emptyKey) {
   }
   for (const a of addons) {
     const working = state.installingAddons.has(a.name);
+    const parts = addonParts(a);
     addonList.appendChild(el('div', { class: `addon-row${working ? ' is-working' : ''}` }, [
       el('div', { class: 's-row-info' }, [
         el('div', { class: 's-row-title' }, [
           el('span', { class: 'addon-name', text: a.name }),
-          a.level === 'user' ? el('span', { class: 's-badge muted', text: t('settings.addon_user') }) : null,
+          parts.meta.length ? el('span', { class: 's-row-meta' }, parts.meta) : null,
         ]),
         addonDescription(a) ? el('div', { class: 'addon-desc', text: addonDescription(a) }) : null,
         addonProgress(a),
       ]),
-      el('div', { class: 'addon-actions' }, addonControls(a)),
+      el('div', { class: 'addon-actions' }, parts.actions),
     ]));
   }
   return addonList;
 }
 
-// renderAddonCard(name, { after }): the install of the addon of this page, at its top: what it is and its state (not installed; installed,
-// its version and how it updates; an update waiting), with Install / Update / Remove. null before the config of the box is read, or
-// when the image has no such addon.
-export function renderAddonCard(name, { after = null } = {}) {
+// renderAddonCard(name, { after, statusText, statusDot }): the install of the addon of this page, at its top: what it is and its state
+// (not installed; installed, its version and how it updates; an update waiting), with Install / Update / Remove. null before the config
+// of the box is read, or when the image has no such addon.
+export function renderAddonCard(name, { after = null, statusText = null, statusDot = null } = {}) {
   const a = state.boxConfig && Array.isArray(state.boxConfig.addons) ? state.boxConfig.addons.find((x) => x.name === name) : null;
   if (!a) return null;
   const working = state.installingAddons.has(name);
-  const dot = working ? 'working' : !a.installed ? 'off' : a.updateAvailable ? 'blocked' : 'done';
+  const dot = working ? 'working' : !a.installed ? 'off' : a.updateAvailable ? 'blocked' : (statusDot || 'done');
   const msg = state.addonMessages.get(name);
   const failed = msg && msg.tone === 'warn' && msg.title && !working;
+  const parts = addonParts(a, { onPage: true, after });
+  const desc = a.installed ? (statusText || addonDescription(a)) : t(`settings.addon_card_${name.replace('-', '_')}_absent`);
   return el('div', { class: 's-card addon-card' }, [
     el('div', { class: `addon-row${working ? ' is-working' : ''}` }, [
       el('div', { class: 's-row-info' }, [
         el('div', { class: 's-row-title' }, [
           el('span', { class: 'status-dot', 'data-state': dot }),
           el('span', { class: 'addon-name', text: a.name }),
-          a.level === 'user' ? el('span', { class: 's-badge muted', text: t('settings.addon_user') }) : null,
+          parts.meta.length ? el('span', { class: 's-row-meta' }, parts.meta) : null,
         ]),
-        el('div', { class: 'addon-desc', text: a.installed ? addonDescription(a) : t(`settings.addon_card_${name.replace('-', '_')}_absent`) }),
+        el('div', { class: 'addon-desc', text: desc }),
         addonProgress(a),
       ]),
-      el('div', { class: 'addon-actions' }, addonControls(a, { onPage: true, after })),
+      el('div', { class: 'addon-actions' }, parts.actions),
     ]),
     failed ? el('pre', { class: 'code-box addon-error', text: msg.title }) : null,
   ]);
@@ -1566,20 +1731,7 @@ export function renderSystemSection() {
   // 0. The box: restart, apply changes, rebuild (settings-box.js)
   frag.appendChild(renderBoxGroup());
 
-  // 1. MCP servers: their own section (settings-mcp.js); here a way there and how many are ready
-  const mcps = Array.isArray(state.boxConfig.mcp) ? state.boxConfig.mcp : [];
-  const mcpCard = el('div', { class: 's-card' }, [
-    el('div', { class: 's-row' }, [
-      el('div', { class: 's-row-info' }, [
-        el('div', { class: 's-row-title', text: t('settings.mcp_title') }),
-        el('div', { class: 's-row-desc', text: mcps.length ? mcps.join(', ') : t('settings.mcp_none') }),
-      ]),
-      el('button', { type: 'button', class: 'sbtn-ghost', text: t('settings.mcp_open'), onClick: () => openSettings('mcp') }),
-    ]),
-  ]);
-  frag.appendChild(makeGroup(t('settings.mcp_integrations'), null, mcpCard));
-
-  // 2. Addons that have no page of their own (not an agent, not local-models, sysop or voice): one of the user's own (a program for the whole box is a package)
+  // 1. Addons that have no page of their own (not an agent, not local-models, sysop or voice): one of the user's own (a program for the whole box is a package)
   const addons = Array.isArray(state.boxConfig.addons) ? state.boxConfig.addons : [];
   const other = addons.filter((a) => !a.isAgent && !ADDON_SECTION[a.name]);
   if (other.length) {
@@ -1590,7 +1742,7 @@ export function renderSystemSection() {
     ));
   }
 
-  // 3. Git SSH public key
+  // 2. Git SSH public key
   const pubkey = state.boxConfig.pubkey || '';
   const copyKeyBtn = pubkey
     ? el('button', {
@@ -1608,7 +1760,7 @@ export function renderSystemSection() {
   ]);
   frag.appendChild(makeGroup(t('settings.ssh_identity'), copyKeyBtn, keyCard));
 
-  // 4. Keyboard shortcuts cheat sheet: the table of app/shortcuts.js, by group, the keys as this platform prints them
+  // 3. Keyboard shortcuts cheat sheet: open on desktop, collapsed by default on mobile
   const kbdCard = el('div', { class: 's-card' }, SHORTCUT_GROUPS.map(([group, titleKey]) => el('div', { class: 'kbd-group' }, [
     el('div', { class: 'kbd-group-title', text: t(titleKey) }),
     el('div', { class: 'kbd-grid' }, SHORTCUTS.filter((sc) => sc.group === group).map((sc) => el('div', { class: 'kbd-row', 'data-shortcut-id': sc.id }, [
@@ -1616,7 +1768,9 @@ export function renderSystemSection() {
       el('kbd', { text: formatShortcut(sc.id) }),
     ]))),
   ])));
-  frag.appendChild(makeGroup(t('settings.keyboard_shortcuts'), null, kbdCard));
+  frag.appendChild(makeAdvanced(t('settings.keyboard_shortcuts'), kbdCard, {
+    open: typeof window === 'undefined' || window.innerWidth > 860,
+  }));
 
   return frag;
 }
@@ -1893,21 +2047,21 @@ export function renderStacksSection() {
       : t('settings.stack_where_branch', { branch: p.branch || '?', path: homeShort(p.path) });
     const running = state.stacksProjectBusy === p.path;
     const msg = state.stacksProjectMsg.get(p.path);
+    const metaBadges = [];
     const actionsEl = [];
     if (running) {
       actionsEl.push(makeBusyBtn(t('settings.working')));
     } else if (p.orphan) {
       // what a removed worktree left (swarmbox-worktree scan): nothing to trust, only a folder to delete
-      actionsEl.push(el('span', { class: 's-badge warn', text: t('settings.stack_orphan'), title: t('settings.stack_orphan_title', { folder: homeShort(p.orphan) }) }));
+      metaBadges.push(el('span', { class: 's-badge warn', text: t('settings.stack_orphan'), title: t('settings.stack_orphan_title', { folder: homeShort(p.orphan) }) }));
       actionsEl.push(armedButton(p, 'remove-orphan', t('settings.stack_remove_orphan'), t('settings.confirm'), t('settings.stack_orphan_title', { folder: homeShort(p.orphan) })));
     } else if (!p.trusted) {
-      actionsEl.push(el('span', { class: 's-badge warn', text: t('settings.stack_not_trusted') }));
+      metaBadges.push(el('span', { class: 's-badge warn', text: t('settings.stack_not_trusted') }));
       actionsEl.push(el('button', { type: 'button', class: 'sbtn-primary', text: t('settings.stack_review_trust'), onClick: () => openStackReview(p.path) }));
     } else {
-      actionsEl.push(el('span', { class: 's-badge ok', text: t('settings.stack_trusted') }));
-      actionsEl.push(p.built
-        ? el('span', { class: 's-badge ok', text: t('settings.stack_built') })
-        : el('button', { type: 'button', class: 'sbtn-ghost', text: t('settings.stack_build'), title: t('settings.stack_build_title'), onClick: () => stackProjectAction(p, 'build') }));
+      metaBadges.push(el('span', { class: 's-badge ok', text: t('settings.stack_trusted') }));
+      if (p.built) metaBadges.push(el('span', { class: 's-badge ok', text: t('settings.stack_built') }));
+      else actionsEl.push(el('button', { type: 'button', class: 'sbtn-ghost', text: t('settings.stack_build'), title: t('settings.stack_build_title'), onClick: () => stackProjectAction(p, 'build') }));
       // an .envrc of an older swarmbox-stack: replaced in place (only when it is exactly an older template); then it is yours to commit
       if (p.envrc === 'outdated') actionsEl.push(armedButton(p, 'upgrade', t('settings.stack_upgrade_envrc'),
         p.agent_active ? t('settings.stack_confirm_agent_active') : t('settings.confirm'),
@@ -1922,6 +2076,7 @@ export function renderStacksSection() {
         el('div', { class: 's-row-title' }, [
           el('span', { text: label }),
           where ? el('span', { class: 'proj-branch-pill', text: where, title: whereTip, style: { maxWidth: 'none' } }) : null,
+          metaBadges.length ? el('span', { class: 's-row-meta' }, metaBadges) : null,
         ]),
         el('div', {
           class: running && state.stacksProgress ? 's-row-desc job-progress' : 's-row-desc',
@@ -1985,12 +2140,22 @@ function renderSectionInto() {
   else dom.settingsBodyEl.appendChild(renderSystemSection());
 }
 
+let mobileView = 'index';
+function syncMobileView() {
+  const dlg = dom.settingsDialogEl || (typeof document !== 'undefined' ? document.getElementById('settings-dialog') : null);
+  if (dlg && dlg.dataset) dlg.dataset.mobileView = mobileView;
+}
+
 export function openSettings(section = null) {
   if (section && SECTION_META[section]) state.settingsSection = section;
   if (dom.appEl && dom.appEl.dataset.mobileSysop === '1') {
     if (typeof actions.setMobileSysop === 'function') actions.setMobileSysop(false);
   }
   const wasOpen = state.settingsOpen;
+  if (!wasOpen) advOpenState.clear();
+  const isMobile = typeof window !== 'undefined' && window.innerWidth <= 860;
+  mobileView = isMobile && !section ? 'index' : 'section';
+  syncMobileView();
   state.settingsOpen = true;
   dom.settingsOverlayEl.classList.add('open');
   markSettingsButtons(true);
@@ -2006,8 +2171,14 @@ export function openSettings(section = null) {
   if (state.settingsSection === 'mcp') loadMcp();
   if (state.settingsSection === 'browser') loadBrowser();
   resumeJobs();
-  // the focus goes to the section's own entry of the nav (opened again on another section, it follows it there)
-  const current = () => dom.settingsOverlayEl.querySelector(`.snav-item[data-section="${state.settingsSection}"]`);
+  // the focus goes to the section's own entry of the nav (or the mobile Back button when drilling straight into a section)
+  const current = () => {
+    if (isMobile && mobileView === 'section') {
+      const back = typeof document !== 'undefined' && document.getElementById('btn-settings-back');
+      if (back) return back;
+    }
+    return dom.settingsOverlayEl.querySelector(`.snav-item[data-section="${state.settingsSection}"]`);
+  };
   openDialog(dom.settingsOverlayEl, { initial: wasOpen && !section ? null : current });
 }
 
@@ -2076,8 +2247,20 @@ export function initSettings() {
   if (btnAbout) btnAbout.addEventListener('click', () => { openAboutPopover(); });
   if (dom.settingsVersionEl) dom.settingsVersionEl.addEventListener('click', () => { openAboutPopover(); });
   const btnSettingsClose = document.getElementById('btn-settings-close');
+  const btnSettingsNavClose = document.getElementById('btn-settings-nav-close');
+  const btnSettingsBack = document.getElementById('btn-settings-back');
   const settingsHandleEl = document.getElementById('settings-handle');
   if (btnSettingsClose) btnSettingsClose.addEventListener('click', closeSettings);
+  if (btnSettingsNavClose) btnSettingsNavClose.addEventListener('click', closeSettings);
+  if (btnSettingsBack) {
+    btnSettingsBack.addEventListener('click', () => {
+      mobileView = 'index';
+      syncMobileView();
+      const activeNav = dom.settingsNavEl && (dom.settingsNavEl.querySelector('.snav-item.active')
+        || dom.settingsNavEl.querySelector(`.snav-item[data-section="${state.settingsSection}"]`));
+      if (activeNav) activeNav.focus();
+    });
+  }
   if (settingsHandleEl) settingsHandleEl.addEventListener('click', closeSettings);
   if (dom.settingsOverlayEl) {
     dom.settingsOverlayEl.addEventListener('click', (e) => {
@@ -2088,9 +2271,14 @@ export function initSettings() {
     dom.settingsNavEl.addEventListener('click', (e) => {
       const btn = e.target.closest('.snav-item[data-section]');
       if (!btn) return;
+      mobileView = 'section';
+      syncMobileView();
       state.settingsSection = btn.dataset.section;
       dom.settingsBodyEl.scrollTop = 0;
       renderSettingsBody();
+      if (typeof window !== 'undefined' && window.innerWidth <= 860 && btnSettingsBack) {
+        btnSettingsBack.focus({ preventScroll: true });
+      }
       if (state.settingsSection === 'stacks') loadStacks();
       if (state.settingsSection === 'packages') loadPackages();
       if (state.settingsSection === 'containers') loadContainers();

@@ -7,7 +7,7 @@
 import { state } from './state.js';
 import { t, errorText, relativeTime } from './i18n.js';
 import { followJob, startJob } from './jobs.js';
-import { el, makeBusyBtn, makeGroup, makeSkeleton, renderSettingsBody } from './settings.js';
+import { el, flashSettingsFeedback, makeBusyBtn, makeGroup, makeSkeleton, renderSettingsBody } from './settings.js';
 
 export const PACKAGES_TARGET = '@packages';
 const armed = new Map();   // package -> timer: Remove asks for a second click
@@ -82,9 +82,15 @@ export async function followPackagesJob(job) {
     if (j.phase !== phase || !hadLine || !line) { phase = j.phase; rerender(); } else showProgress();
   });
   const ok = end.state === 'ok';
-  state.packagesMessage = ok
-    ? { tone: 'ok', text: t(`settings.packages_done_${job.action}`) }
-    : { tone: 'warn', text: errorText(end, t('settings.packages_failed')) };
+  const msgText = ok
+    ? t(`settings.packages_done_${job.action}`)
+    : errorText(end, t('settings.packages_failed'));
+  flashSettingsFeedback(msgText, ok ? 'ok' : 'warn');
+  if (job.action === 'add') {
+    state.packagesSearchMsg = ok ? '' : msgText;
+  } else {
+    state.packagesMessage = { tone: ok ? 'ok' : 'warn', text: msgText };
+  }
   state.packagesBusy = null;
   state.packagesProgress = '';
   await loadPackages();
@@ -99,21 +105,28 @@ export async function followPackagesJob(job) {
 async function packagesAction(action, names = []) {
   if (state.packagesBusy) return;
   state.packagesBusy = { action, names };
-  state.packagesMessage = null;
+  if (action === 'add') state.packagesSearchMsg = '';
+  else state.packagesMessage = null;
   rerender();
   let job = null;
+  let errText = '';
   try {
     const s = await startJob(`/api/packages/${action}`, { packages: names });
     if (s.job && s.busy && s.job.target !== PACKAGES_TARGET) {
-      state.packagesMessage = { tone: 'warn', text: t('settings.packages_stack_busy') };
+      errText = t('settings.packages_stack_busy');
     } else if (s.job) {
       // one of the packages ran already: the page follows that one (its action and names), not what was just pressed
       job = s.busy ? { ...s.job, names: s.job.names || [] } : { ...s.job, names: s.job.names || names };
     } else {
-      state.packagesMessage = { tone: 'warn', text: errorText(s.error, t('settings.packages_failed')) };
+      errText = errorText(s.error, t('settings.packages_failed'));
     }
   } catch (err) {
-    state.packagesMessage = { tone: 'warn', text: err.message || t('settings.network_error') };
+    errText = err.message || t('settings.network_error');
+  }
+  if (errText) {
+    flashSettingsFeedback(errText, 'warn');
+    if (action === 'add') state.packagesSearchMsg = errText;
+    else state.packagesMessage = { tone: 'warn', text: errText };
   }
   state.packagesBusy = null;
   if (job) await followPackagesJob(job);
@@ -230,9 +243,8 @@ function renderInstalled(data) {
     const running = updating || removing;
     const isArmed = armed.has(p.attr);
     const desc = running && state.packagesProgress ? state.packagesProgress
-      : p.outdated ? t('settings.packages_newer', { version: p.version || '?', available: p.available })
-      : [p.version, p.components && p.components.length ? t('settings.packages_with', { components: p.components.join(', ') }) : '', p.description]
-        .filter(Boolean).join(' · ');
+      : [p.outdated ? '' : p.version, p.components && p.components.length ? t('settings.packages_with', { components: p.components.join(', ') }) : '', p.description]
+        .filter(Boolean).join(' · ') || p.version || '';
     card.appendChild(el('div', { class: `s-row${running ? ' is-working' : ''}` }, [
       el('div', { class: 's-row-info' }, [
         el('div', { class: 's-row-title' }, [
@@ -282,7 +294,7 @@ function renderInstalled(data) {
       'data-tone': !footerBusy && state.packagesMessage ? state.packagesMessage.tone : null,
       text: note,
     }),
-    el('div', { class: 'addon-actions' }, [
+    el('div', { class: 's-row-actions' }, [
       refreshing
         ? makeBusyBtn(t('settings.packages_checking'))
         : el('button', {
@@ -291,9 +303,9 @@ function renderInstalled(data) {
         }),
       outdated.length
         ? (updatingAll
-          ? makeBusyBtn(t('settings.packages_updating'), 'sbtn-primary')
+          ? makeBusyBtn(t('settings.packages_updating'), outdated.length > 1 ? 'sbtn-primary' : 'sbtn-ghost')
           : el('button', {
-            type: 'button', class: 'sbtn-primary', text: t('settings.packages_update_all', { count: outdated.length }),
+            type: 'button', class: outdated.length > 1 ? 'sbtn-primary' : 'sbtn-ghost', text: t('settings.packages_update_all', { count: outdated.length }),
             disabled: blocked ? 'disabled' : null, onClick: () => packagesAction('update'),
           }))
         : null,

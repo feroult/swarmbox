@@ -6,12 +6,16 @@
 import { state } from './state.js';
 import { t, errorText, locale, relativeTime } from './i18n.js';
 import { followJob, startJob } from './jobs.js';
-import { el, makeBusyBtn, makeGroup, makeSegmented, makeSettingRow, makeSkeleton, renderSettingsBody } from './settings.js';
+import {
+  el, flashSettingsFeedback, makeBusyBtn, makeGroup, makeSkeleton, renderSettingsBody, segRadios,
+} from './settings.js';
 
 export const CONTAINERS_JOB = 'containers';
 const PRUNES = ['stopped', 'dangling', 'unused', 'volumes'];
+const LIST_TABS = ['containers', 'images', 'volumes'];
 const LIST_SHOWN = 12;   // rows of a list before "Show all"
 const armed = new Map();   // `prune:<what>` or `<kind>:<name>` -> timer: every removal asks for a second click
+let activeListTab = 'containers';
 const shown = () => state.settingsOpen && state.settingsSection === 'containers';
 const rerender = () => { if (shown()) renderSettingsBody(); };
 const jobLine = (job) => ((job && job.progress) || '').replace(/^swarmbox-podman: /, '');
@@ -46,9 +50,12 @@ export async function followContainersJob(job) {
   state.containersProgress = jobLine(job);
   rerender();
   const end = await followJob(job, (j) => { state.containersProgress = jobLine(j); rerender(); });
-  state.containersMessage = end.state === 'ok'
-    ? { tone: 'ok', text: (end.message || '').split('\n').filter(Boolean).pop() || t('settings.containers_done') }
-    : { tone: 'warn', text: errorText(end, t('settings.containers_failed')) };
+  const ok = end.state === 'ok';
+  const msgText = ok
+    ? (end.message || '').split('\n').filter(Boolean).pop() || t('settings.containers_done')
+    : errorText(end, t('settings.containers_failed'));
+  state.containersMessage = { tone: ok ? 'ok' : 'warn', text: msgText };
+  flashSettingsFeedback(msgText, ok ? 'ok' : 'warn');
   state.containersBusy = null;
   state.containersProgress = '';
   await loadContainers();
@@ -60,12 +67,17 @@ async function run(url, body, target) {
   state.containersMessage = null;
   rerender();
   let job = null;
+  let errText = '';
   try {
     const s = await startJob(url, body);
     if (s.job) job = s.job;
-    else state.containersMessage = { tone: 'warn', text: errorText(s.error, t('settings.containers_failed')) };
+    else errText = errorText(s.error, t('settings.containers_failed'));
   } catch (err) {
-    state.containersMessage = { tone: 'warn', text: err.message || t('settings.network_error') };
+    errText = err.message || t('settings.network_error');
+  }
+  if (errText) {
+    state.containersMessage = { tone: 'warn', text: errText };
+    flashSettingsFeedback(errText, 'warn');
   }
   state.containersBusy = null;
   if (job) await followContainersJob(job);
@@ -76,12 +88,13 @@ const prune = (what) => run('/api/containers/prune', { what }, what);
 const remove = (kind, name) => run('/api/containers/remove', { kind, names: [name] }, `${kind}:${name}`);
 
 // armedButton(key, label, onConfirm, opts): the first click arms it (Confirm, red), the second runs onConfirm; it disarms after 4 s
-function armedButton(key, label, onConfirm, { title = null, quiet = false, disabled = false, id = null } = {}) {
+function armedButton(key, label, onConfirm, { title = null, quiet = false, primary = false, disabled = false, id = null } = {}) {
   const isArmed = armed.has(key);
+  const baseClass = primary ? 'sbtn-primary' : (quiet ? 'sbtn-ghost s-quiet' : 'sbtn-ghost');
   return el('button', {
     type: 'button',
     id,
-    class: isArmed ? 'sbtn-ghost sbtn-danger' : (quiet ? 'sbtn-ghost s-quiet' : 'sbtn-ghost'),
+    class: isArmed ? `${primary ? 'sbtn-primary' : 'sbtn-ghost'} sbtn-danger` : baseClass,
     text: isArmed ? t('settings.confirm') : label,
     title,
     disabled: disabled ? 'disabled' : null,
@@ -104,18 +117,18 @@ const busyOn = (target) => Boolean(state.containersBusy && state.containersBusy.
 
 function renderSpace(data) {
   const sp = data.space || {};
-  const card = el('div', { class: 's-card' });
-  for (const key of ['images', 'containers', 'volumes']) {
+  const grid = el('div', { class: 's-stat-grid' }, ['images', 'containers', 'volumes'].map((key) => {
     const s = sp[key] || { total: 0, active: 0, size: 0, reclaimable: 0 };
-    card.appendChild(el('div', { class: 's-row' }, [
-      el('div', { class: 's-row-info' }, [
-        el('div', { class: 's-row-title', text: t(`settings.containers_space_${key}`, { n: s.total }) }),
-        el('div', { class: 's-row-desc', text: t('settings.containers_space_desc', { size: fmtBytes(s.size), active: s.active }) }),
-      ]),
-      s.reclaimable ? el('span', { class: 's-badge warn', text: t('settings.containers_reclaimable', { size: fmtBytes(s.reclaimable) }) }) : null,
-    ]));
-  }
-  return makeGroup(t('settings.containers_space'), null, card);
+    return el('div', { class: 's-stat' }, [
+      el('span', { class: 's-stat-k', text: t(`settings.containers_list_${key}`) }),
+      el('span', { class: 's-stat-v', text: t(`settings.containers_space_${key}`, { n: s.total }) }),
+      el('span', { class: 's-row-desc', text: t('settings.containers_space_desc', { size: fmtBytes(s.size), active: s.active }) }),
+      s.reclaimable
+        ? el('span', { class: 's-badge warn', style: { alignSelf: 'flex-start', marginTop: '2px' }, text: t('settings.containers_reclaimable', { size: fmtBytes(s.reclaimable) }) })
+        : null,
+    ]);
+  }));
+  return makeGroup(t('settings.containers_space'), null, grid);
 }
 
 function renderPrune(data) {
@@ -155,13 +168,8 @@ function renderPrune(data) {
     el('div', { class: 'addon-actions' }, [
       allBusy
         ? makeBusyBtn(t('settings.containers_freeing'), 'sbtn-primary')
-        : (armed.has('prune:all')
-          ? armedButton('prune:all', t('settings.containers_free_all'), () => prune('all'))
-          : el('button', {
-            type: 'button', class: 'sbtn-primary', id: 'containers-prune-all', text: t('settings.containers_free_all'),
-            disabled: blocked || !anyAll ? 'disabled' : null,
-            onClick: () => { armed.set('prune:all', setTimeout(() => { armed.delete('prune:all'); rerender(); }, 4000)); rerender(); },
-          })),
+        : armedButton('prune:all', t('settings.containers_free_all'), () => prune('all'),
+          { primary: true, disabled: blocked || !anyAll, id: 'containers-prune-all' }),
     ]),
   ]));
   return makeGroup(t('settings.containers_free_space'), null, card);
@@ -181,8 +189,11 @@ async function setApiMode(mode) {
     if (!r.ok) throw new Error(errorText(data, t('errors.containers_api_failed', { detail: '' })));
     if (state.containers) state.containers.api = data.api;
     if (data.api && !data.api.supervised) state.containersApiMessage = { tone: 'ok', text: t('settings.containers_api_saved') };
+    flashSettingsFeedback(t('settings.saved'));
   } catch (err) {
-    state.containersApiMessage = { tone: 'warn', text: err.message || t('settings.network_error') };
+    const msg = err.message || t('settings.network_error');
+    state.containersApiMessage = { tone: 'warn', text: msg };
+    flashSettingsFeedback(msg, 'warn');
   }
   state.containersApiSaving = false;
   rerender();
@@ -191,41 +202,52 @@ async function setApiMode(mode) {
 function renderApi(data) {
   const api = data.api;
   if (!api) return null;
-  const card = el('div', { class: 's-card' });
-  card.appendChild(makeSettingRow({
-    title: t('settings.containers_api_title'),
-    desc: t('settings.containers_api_desc'),
-    badge: { tone: api.running ? 'ok' : 'muted', text: api.running ? t('settings.containers_api_running') : t('settings.containers_api_idle') },
-    stacked: true,
-    control: state.containersApiSaving
-      ? makeBusyBtn(api.mode === 'always' ? t('settings.containers_api_on_demand') : t('settings.containers_api_always'))
-      : makeSegmented([
-        { value: 'on-demand', label: t('settings.containers_api_on_demand') },
-        { value: 'always', label: t('settings.containers_api_always') },
-      ], api.mode, (mode) => { if (mode !== api.mode) setApiMode(mode); }),
-  }));
+  const titleId = 's-seg-containers-api';
+  const card = el('div', { class: 's-card' }, [
+    el('div', { class: 's-row s-row-col' }, [
+      el('div', { class: 's-row-info' }, [
+        el('div', { class: 's-row-title', id: titleId }, [
+          el('span', { text: t('settings.containers_api_title') }),
+          el('span', { class: `s-badge ${api.running ? 'ok' : 'muted'}`, text: api.running ? t('settings.containers_api_running') : t('settings.containers_api_idle') }),
+        ]),
+        el('div', { class: 's-row-desc', text: t('settings.containers_api_desc') }),
+      ]),
+      state.containersApiSaving
+        ? makeBusyBtn(t('settings.containers_api_saving'))
+        : segRadios(titleId, [
+          { id: 'on-demand', label: t('settings.containers_api_on_demand') },
+          { id: 'always', label: t('settings.containers_api_always') },
+        ], api.mode, (mode) => { if (mode !== api.mode) setApiMode(mode); }),
+    ]),
+  ]);
   const msg = state.containersApiMessage;
   if (msg) card.appendChild(el('div', { class: 's-row' }, [el('div', { class: 's-row-desc', role: 'status', 'data-tone': msg.tone, text: msg.text })]));
   return makeGroup(t('settings.containers_api_group'), null, card);
 }
 
-// a list group: its rows, the first LIST_SHOWN unless Show all was pressed
-function renderList(kind, title, items, row) {
-  const card = el('div', { class: 's-card' });
+// a list card: its rows, the first LIST_SHOWN unless Show all was pressed (with Show less once expanded)
+function renderListCard(kind, items, row) {
+  const card = el('div', { class: 's-card', role: 'tabpanel', 'aria-labelledby': `containers-tab-${kind}` });
   if (!items.length) {
     card.appendChild(el('div', { class: 's-row' }, [el('div', { class: 's-row-desc', text: t(`settings.containers_none_${kind}`) })]));
   }
   const all = state.containersShowAll.has(kind);
   for (const it of all ? items : items.slice(0, LIST_SHOWN)) card.appendChild(row(it));
-  if (!all && items.length > LIST_SHOWN) {
+  if (items.length > LIST_SHOWN) {
     card.appendChild(el('div', { class: 's-row' }, [
       el('button', {
-        type: 'button', class: 'sbtn-ghost', text: t('settings.containers_show_all', { n: items.length }),
-        onClick: () => { state.containersShowAll.add(kind); rerender(); },
+        type: 'button',
+        class: 'sbtn-ghost',
+        text: all ? t('settings.containers_show_less') : t('settings.containers_show_all', { n: items.length }),
+        onClick: () => {
+          if (all) state.containersShowAll.delete(kind);
+          else state.containersShowAll.add(kind);
+          rerender();
+        },
       }),
     ]));
   }
-  return makeGroup(title, el('span', { class: 's-badge muted', text: `${items.length}` }), card);
+  return card;
 }
 
 // a row of a list: Remove only for what can go (never a running container, an image or a volume a container uses)
@@ -246,31 +268,70 @@ function itemRow(kind, name, titleText, desc, badge, canRemove) {
   ]);
 }
 
-function renderContainers(data) {
-  // a pod's infra container goes with its pod (Stopped containers): it is not listed on its own
-  const items = (Array.isArray(data.containers) ? data.containers : []).filter((c) => !c.infra);
-  return renderList('containers', t('settings.containers_list_containers'), items, (c) => itemRow('container', c.name, c.name,
-    [shortRef(c.image), c.pod ? t('settings.containers_in_pod', { pod: c.pod }) : '', c.status].filter(Boolean).join(' · '),
-    el('span', { class: `s-badge ${c.running ? 'ok' : 'muted'}`, text: c.running ? t('settings.containers_running') : t('settings.containers_stopped') }),
-    !c.running));
-}
-
-function renderImages(data) {
-  const items = Array.isArray(data.images) ? data.images : [];
-  return renderList('images', t('settings.containers_list_images'), items, (im) => itemRow('image', im.id,
-    im.names.length ? im.names[0] : t('settings.containers_no_name', { id: im.id }),
-    [fmtBytes(im.size), im.created ? relativeTime(im.created) : '',
-      im.containers ? t('settings.containers_used_by', { n: im.containers }) : t('settings.containers_unused')].filter(Boolean).join(' · '),
-    null,
-    !im.containers));
-}
-
-function renderVolumes(data) {
-  const items = Array.isArray(data.volumes) ? data.volumes : [];
-  return renderList('volumes', t('settings.containers_list_volumes'), items, (v) => itemRow('volume', v.name, v.name,
-    v.created ? String(v.created).slice(0, 10) : '',
-    el('span', { class: `s-badge ${v.in_use ? 'ok' : 'muted'}`, text: v.in_use ? t('settings.containers_in_use') : t('settings.containers_unused') }),
-    !v.in_use));
+function renderLists(data) {
+  const lists = {
+    containers: {
+      // a pod's infra container goes with its pod (Stopped containers): it is not listed on its own
+      items: (Array.isArray(data.containers) ? data.containers : []).filter((c) => !c.infra),
+      row: (c) => itemRow('container', c.name, c.name,
+        [shortRef(c.image), c.pod ? t('settings.containers_in_pod', { pod: c.pod }) : '', c.status].filter(Boolean).join(' · '),
+        el('span', { class: `s-badge ${c.running ? 'ok' : 'muted'}`, text: c.running ? t('settings.containers_running') : t('settings.containers_stopped') }),
+        !c.running),
+    },
+    images: {
+      items: Array.isArray(data.images) ? data.images : [],
+      row: (im) => itemRow('image', im.id,
+        im.names.length ? im.names[0] : t('settings.containers_no_name', { id: im.id }),
+        [fmtBytes(im.size), im.created ? relativeTime(im.created) : '',
+          im.containers ? t('settings.containers_used_by', { n: im.containers }) : t('settings.containers_unused')].filter(Boolean).join(' · '),
+        null,
+        !im.containers),
+    },
+    volumes: {
+      items: Array.isArray(data.volumes) ? data.volumes : [],
+      row: (v) => itemRow('volume', v.name, v.name,
+        v.created ? String(v.created).slice(0, 10) : '',
+        el('span', { class: `s-badge ${v.in_use ? 'ok' : 'muted'}`, text: v.in_use ? t('settings.containers_in_use') : t('settings.containers_unused') }),
+        !v.in_use),
+    },
+  };
+  if (!lists[activeListTab]) activeListTab = 'containers';
+  const tabs = LIST_TABS.map((kind) => {
+    const active = activeListTab === kind;
+    return el('button', {
+      type: 'button',
+      id: `containers-tab-${kind}`,
+      role: 'tab',
+      class: active ? 's-subtab active' : 's-subtab',
+      'aria-selected': active ? 'true' : 'false',
+      tabindex: active ? '0' : '-1',
+      text: `${t(`settings.containers_list_${kind}`)} (${lists[kind].items.length})`,
+      onClick: () => { if (activeListTab !== kind) { activeListTab = kind; rerender(); } },
+    });
+  });
+  const tablist = el('div', {
+    class: 's-subtabs',
+    role: 'tablist',
+    'aria-label': t('settings.section_containers_title'),
+    onKeydown: (e) => {
+      if (e.key === 'Home' || e.key === 'End') {
+        e.preventDefault();
+        const target = e.key === 'Home' ? tabs[0] : tabs[tabs.length - 1];
+        target.focus();
+        target.click();
+        return;
+      }
+      const step = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[e.key];
+      if (!step || e.altKey || e.ctrlKey || e.metaKey) return;
+      e.preventDefault();
+      const at = tabs.indexOf(document.activeElement);
+      const next = tabs[((at < 0 ? 0 : at) + step + tabs.length) % tabs.length];
+      next.focus();
+      next.click();
+    },
+  }, tabs);
+  const cur = lists[activeListTab];
+  return el('section', { class: 's-group' }, [tablist, renderListCard(activeListTab, cur.items, cur.row)]);
 }
 
 export function renderContainersSection() {
@@ -291,9 +352,7 @@ export function renderContainersSection() {
   frag.appendChild(renderPrune(data));
   const apiGroup = renderApi(data);
   if (apiGroup) frag.appendChild(apiGroup);
-  frag.appendChild(renderContainers(data));
-  frag.appendChild(renderImages(data));
-  frag.appendChild(renderVolumes(data));
+  frag.appendChild(renderLists(data));
   frag.appendChild(el('div', { class: 's-note', text: t('settings.containers_note') }));
   return frag;
 }
