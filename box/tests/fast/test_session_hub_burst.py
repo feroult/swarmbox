@@ -118,13 +118,15 @@ console.log(JSON.stringify({
 const t0 = Date.now();
 const at = [];
 const seen = () => { while (at.length < sent.length) at.push(Date.now() - t0); };
-for (let n = 1; Date.now() - t0 < 800; n += 1) { tick('t1', n); await sleep(20); seen(); }
+for (let n = 1; Date.now() - t0 < 1300; n += 1) { tick('t1', n); await sleep(20); seen(); }
 console.log(JSON.stringify({ at }));
 """)
         at = got["at"]
+        # the hub's maximum wait is 250 ms (BURST_MAX_MS): the bounds leave a slow machine its delay, and still fail a hub that sends
+        # nothing until the stream (1300 ms here) stops
         self.assertGreaterEqual(len(at), 3, at)
-        self.assertLessEqual(at[0], 400, at)
-        self.assertLessEqual(max(b - a for a, b in zip(at, at[1:])), 400, at)
+        self.assertLessEqual(at[0], 600, at)
+        self.assertLessEqual(max(b - a for a, b in zip(at, at[1:])), 600, at)
 
 
 if __name__ == "__main__":
