@@ -79,13 +79,6 @@ export const SECTION_META = {
 
 export { el };
 
-export function shellQuote(val) {
-  const s = String(val ?? '');
-  if (s === '') return '""';
-  if (/^[A-Za-z0-9_./:@+-]+$/.test(s)) return s;
-  return "'" + s.replace(/'/g, "'\\''") + "'";
-}
-
 export function currentHostField(group, key) {
   if (!state.boxConfig) return { value: '', default: '', custom: false };
   const sub = { sysop: 'sysop', voice: 'voice', models: 'models' }[group];
@@ -94,57 +87,68 @@ export function currentHostField(group, key) {
 }
 
 export function effectiveHostValue(group, key) {
-  if (state.stagedHostConfig.has(key)) return state.stagedHostConfig.get(key);
+  if (state.pendingBoxSettings.has(key)) return state.pendingBoxSettings.get(key);
   return currentHostField(group, key).value;
 }
 
-export function stageHostSetting(group, key, nextVal) {
-  const val = String(nextVal ?? '').trim();
-  const live = currentHostField(group, key).value;
-  if (val === live) state.stagedHostConfig.delete(key);
-  else state.stagedHostConfig.set(key, val);
+// A setting changed on this page is applied at once (POST /api/box-settings, box-settings.mjs): the box keeps it over the host's value
+// and starts again only what reads it (the sysop; the Web Studio, which then reconnects). Until the answer the row shows the new
+// value; a refused one goes back and says why. `null` gives a key back to the host's value. The creation settings (hostOnly) are the
+// host's alone and never sent.
+export async function applyBoxSettings(changes) {
+  for (const [k, v] of Object.entries(changes)) state.pendingBoxSettings.set(k, v === null ? '' : String(v));
   syncHostBar();
+  let out = null;
+  try {
+    const r = await fetch('/api/box-settings', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ settings: changes }),
+    });
+    out = await r.json().catch(() => null);
+    if (!r.ok) {
+      flashSettingsFeedback(errorText(out) || (out && out.message) || t('settings.save_failed'), 'warn');
+      out = null;
+    }
+  } catch (_) {
+    flashSettingsFeedback(t('settings.save_failed'), 'warn');
+  }
+  for (const k of Object.keys(changes)) state.pendingBoxSettings.delete(k);
+  if (out) {
+    if (out.config) state.boxConfig = out.config;
+    const failed = (out.applied || []).find((a) => !a.ok);
+    if (failed) flashSettingsFeedback(t('settings.applied_partly', { what: failed.message || failed.what }), 'warn');
+    else if (out.restart_web) flashSettingsFeedback(t('settings.applied_web'));
+    else if ((out.jobs || []).length) flashSettingsFeedback(t('settings.applied_jobs'));
+    else if ((out.applied || []).some((a) => a.what === 'sysop' && a.restarted)) flashSettingsFeedback(t('settings.applied_sysop'));
+    else flashSettingsFeedback(t('settings.applied'));
+    for (const job of out.jobs || []) followAppliedJob(job);
+  }
+  syncHostBar();
+  if (state.settingsOpen) renderSettingsBody();
+  return Boolean(out);
 }
 
-export function buildHostApplyCommand() {
-  if (state.stagedHostConfig.size === 0) return '';
-  const parts = [];
-  for (const [k, v] of state.stagedHostConfig.entries()) {
-    parts.push(`swarmbox config set ${k} ${shellQuote(v)}`);
-  }
-  parts.push('swarmbox reset');
-  return parts.join(' && \\\n  ');
+// A job a setting started (an addon WITH names, the Whisper model the voice now uses): followed like the page's own, and said when done.
+async function followAppliedJob(job) {
+  if (!job || !job.id) return;
+  const addon = /^addon:(.+)$/.exec(job.key || '');
+  if (addon) { followAddonJob(addon[1], job); return; }
+  const end = await followJob(job);
+  if (end.state === 'ok') flashSettingsFeedback(t('settings.applied_web'));
+  else flashSettingsFeedback(errorText(end, t('settings.save_failed')), 'warn');
+  loadBoxConfig(true);
+}
+
+export function applyHostSetting(group, key, nextVal) {
+  const val = String(nextVal ?? '').trim();
+  if (currentHostField(group, key).hostOnly) return;
+  if (val === currentHostField(group, key).value && !state.pendingBoxSettings.has(key)) return;
+  applyBoxSettings({ [key]: val });
 }
 
 export function syncHostBar() {
   syncNavIndicators();
-  if (!dom.settingsHostBarEl) return;
-  const n = state.stagedHostConfig.size;
-  dom.settingsHostBarEl.classList.toggle('hidden', n === 0);
-  if (n === 0) return;
-  dom.hostBarCountEl.textContent = t('settings.host_pending', { n });
-  dom.hostBarCmdEl.textContent = buildHostApplyCommand();
-  syncHostBarWarning();
-}
-
-// The staged change takes this page away at the next `swarmbox reset`: WEB off ends the Web Studio, a new WEB_PORT moves it.
-function hostBarWarningText() {
-  const staged = state.stagedHostConfig;
-  if (staged.has('WEB') && staged.get('WEB') !== '1') return t('settings.host_bar_web_off');
-  if (staged.has('WEB_PORT')) return t('settings.host_bar_web_port', { port: effectiveHostValue('box', 'WEB_PORT') || '7681' });
-  return '';
-}
-
-function syncHostBarWarning() {
-  const bar = dom.settingsHostBarEl;
-  let note = bar.querySelector('.host-bar-warn');
-  const text = hostBarWarningText();
-  if (!text) { if (note) note.remove(); return; }
-  if (!note) {
-    note = el('div', { class: 's-note host-bar-warn', 'data-tone': 'warn', role: 'status' });
-    bar.insertBefore(note, dom.hostBarCmdEl);
-  }
-  note.textContent = text;
 }
 
 let feedbackTimer = null;
@@ -198,7 +202,7 @@ export function flashSettingsFeedback(text, tone = 'ok') {
   feedbackTimer = setTimeout(() => {
     node.classList.remove('show');
     feedbackTimer = null;
-  }, tone === 'warn' ? 3200 : 1900);
+  }, Math.min(8000, (tone === 'warn' ? 3200 : 1900) + 40 * Math.max(0, String(text).length - 30)));   // a long sentence stays long enough to read
 }
 
 export function makeBusyBtn(label, className = 'sbtn-ghost') {
@@ -226,8 +230,8 @@ function sectionBusy(sec) {
 }
 
 function sectionEdited(sec) {
-  if (!state.stagedHostConfig || state.stagedHostConfig.size === 0) return false;
-  for (const k of state.stagedHostConfig.keys()) {
+  if (!state.pendingBoxSettings || state.pendingBoxSettings.size === 0) return false;
+  for (const k of state.pendingBoxSettings.keys()) {
     if (sec === 'sysop' && k.startsWith('sysop.')) return true;
     if (sec === 'voice' && k.startsWith('voice.')) return true;
     if (sec === 'browser' && k === 'BROWSER_URL') return true;
@@ -405,7 +409,7 @@ export function makeAdvanced(label, contentNode, { open = false, badge = null } 
 }
 
 function hasCustomOrEdited(group, keys) {
-  return keys.some((k) => state.stagedHostConfig.has(k) || currentHostField(group, k).custom);
+  return keys.some((k) => state.pendingBoxSettings.has(k) || currentHostField(group, k).custom);
 }
 
 export function makeGroup(label, rightNode, contentNode) {
@@ -483,16 +487,48 @@ export function makeSwitch(checked, ariaLabel, onToggle) {
 }
 
 export function makeHostFieldBadge(group, key) {
-  if (state.stagedHostConfig.has(key)) return { text: t('settings.badge_edited'), tone: '' };
+  if (state.pendingBoxSettings.has(key)) return { text: t('settings.badge_applying'), tone: '' };
   const f = currentHostField(group, key);
+  if (f.box) return { text: t('settings.badge_box'), tone: 'ok' };
   if (f.custom) return { text: t('settings.badge_custom'), tone: 'ok' };
   return null;
 }
 
-// a host field's control has a stable id: a redraw (a change staged, a job's tick) gives it the focus and caret back
+// a host field's control has a stable id: a redraw (a change applied, a job's tick) gives it the focus and caret back
 const hostFieldId = (group, key) => `host-${group}-${key}`.replace(/[^\w-]/g, '-');
 
+// A creation setting (WEB, WEB_PORT, HOSTNAME, HOST_ACCESS): only the host creates the box, so the page shows its value and says so.
+function makeHostOnlyRow(group, key, { title, desc, display }) {
+  const f = currentHostField(group, key);
+  const shown = display ? display(f.value) : (f.value || f.default || t('settings.option_default'));
+  return makeSettingRow({
+    title,
+    keyBadge: key,
+    desc,
+    control: el('div', { class: 's-host-value' }, [
+      el('code', { class: 's-host-value-text', text: shown }),
+      el('span', { class: 's-badge s-scope s-scope-host', text: t('settings.host_defined') }),
+    ]),
+  });
+}
+
+// The control of a setting the box holds, with a way back to the host's value when the box has its own.
+function withHostReset(group, key, control) {
+  if (!currentHostField(group, key).box || state.pendingBoxSettings.has(key)) return control;
+  return el('div', { class: 's-ctl-wrap' }, [
+    control,
+    el('button', {
+      type: 'button',
+      class: 'sbtn-ghost s-use-host',
+      text: t('settings.box_use_host'),
+      title: t('settings.box_use_host_title'),
+      onClick: () => applyBoxSettings({ [key]: null }),
+    }),
+  ]);
+}
+
 export function makeHostSelectRow(group, key, { title, desc, options, onSelect }) {
+  if (currentHostField(group, key).hostOnly) return makeHostOnlyRow(group, key, { title, desc });
   const cur = effectiveHostValue(group, key);
   const hasCur = options.some((o) => o.value === cur);
   const list = hasCur ? options : [{ value: cur, label: cur || t('settings.option_default') }, ...options];
@@ -502,7 +538,7 @@ export function makeHostSelectRow(group, key, { title, desc, options, onSelect }
     'aria-label': title,
     onChange: (e) => {
       const next = e.target.value;
-      stageHostSetting(group, key, next);
+      applyHostSetting(group, key, next);
       if (onSelect) onSelect(next);
       renderSettingsBody();
     },
@@ -516,14 +552,17 @@ export function makeHostSelectRow(group, key, { title, desc, options, onSelect }
     keyBadge: key,
     desc,
     badge: makeHostFieldBadge(group, key),
-    control: sel,
+    control: withHostReset(group, key, sel),
   });
 }
 
 export function makeHostToggleRow(group, key, { title, desc }) {
+  if (currentHostField(group, key).hostOnly) {
+    return makeHostOnlyRow(group, key, { title, desc, display: (v) => (v === '0' ? t('settings.state_off') : t('settings.state_on')) });
+  }
   const on = effectiveHostValue(group, key) === '1';
   const sw = makeSwitch(on, title, (next) => {
-    stageHostSetting(group, key, next ? '1' : '0');
+    applyHostSetting(group, key, next ? '1' : '0');
     renderSettingsBody();
   });
   sw.id = hostFieldId(group, key);
@@ -532,11 +571,13 @@ export function makeHostToggleRow(group, key, { title, desc }) {
     keyBadge: key,
     desc,
     badge: makeHostFieldBadge(group, key),
-    control: sw,
+    control: withHostReset(group, key, sw),
   });
 }
 
+// A text setting is applied when it is left or Enter is pressed (the change event), not at each key.
 export function makeHostInputRow(group, key, { title, desc, placeholder = '', type = 'text', wide = false }) {
+  if (currentHostField(group, key).hostOnly) return makeHostOnlyRow(group, key, { title, desc });
   const cur = effectiveHostValue(group, key);
   const inp = el('input', {
     id: hostFieldId(group, key),
@@ -544,17 +585,17 @@ export function makeHostInputRow(group, key, { title, desc, placeholder = '', ty
     type,
     value: cur,
     placeholder,
+    enterkeyhint: 'done',
     'aria-label': title,
-    onInput: (e) => {
-      stageHostSetting(group, key, e.target.value);
-    },
+    onChange: (e) => applyHostSetting(group, key, e.target.value),
+    onKeydown: (e) => { if (e.key === 'Enter' && typeof e.target.blur === 'function') e.target.blur(); },
   });
   return makeSettingRow({
     title,
     keyBadge: key,
     desc,
     badge: makeHostFieldBadge(group, key),
-    control: inp,
+    control: withHostReset(group, key, inp),
     stacked: wide,
   });
 }
@@ -920,7 +961,7 @@ export function renderBoxSection() {
   ]);
   frag.appendChild(makeGroup(t('settings.git_worktrees'), makeScopeBadge('live'), wtCard));
 
-  // 2. Host-managed runtime settings
+  // 2. What the box applies by itself (box-settings.mjs): the default agent, auto-approve, the time zone, the addons of every start
   const coreCard = el('div', { class: 's-card' }, [
     makeHostSelectRow('box', 'AGENT', {
       title: t('settings.field_box_agent_title'),
@@ -932,10 +973,20 @@ export function renderBoxSection() {
       title: t('settings.field_box_yolo_title'),
       desc: t('settings.field_box_yolo_desc'),
     }),
+    makeHostInputRow('box', 'TZ', {
+      title: t('settings.field_box_tz_title'),
+      desc: t('settings.field_box_tz_desc'),
+      placeholder: 'local',
+    }),
+    makeHostInputRow('box', 'WITH', {
+      title: t('settings.field_box_with_title'),
+      desc: t('settings.field_box_with_desc'),
+      placeholder: ['sysop', 'voice'].concat(state.agentReg.list.slice(0, 1).map((a) => a.addon || a.id)).join(','),
+    }),
   ]);
-  frag.appendChild(makeGroup(t('settings.runtime_web'), makeScopeBadge('host'), coreCard));
+  frag.appendChild(makeGroup(t('settings.runtime_web'), makeScopeBadge('live'), coreCard));
 
-  // 3. Advanced host-managed settings (WEB, WEB_PORT, TZ, HOSTNAME, WITH)
+  // 3. The creation settings: only the host creates the box, so they are shown, never changed here
   const hostAdvCard = el('div', { class: 's-card' }, [
     makeHostToggleRow('box', 'WEB', {
       title: t('settings.field_box_web_title'),
@@ -944,28 +995,13 @@ export function renderBoxSection() {
     makeHostInputRow('box', 'WEB_PORT', {
       title: t('settings.field_box_web_port_title'),
       desc: t('settings.field_box_web_port_desc'),
-      placeholder: '7681',
-    }),
-    makeHostInputRow('box', 'TZ', {
-      title: t('settings.field_box_tz_title'),
-      desc: t('settings.field_box_tz_desc'),
-      placeholder: 'local',
     }),
     makeHostInputRow('box', 'HOSTNAME', {
       title: t('settings.field_box_hostname_title'),
       desc: t('settings.field_box_hostname_desc'),
-      placeholder: 'swarmbox',
-    }),
-    makeHostInputRow('box', 'WITH', {
-      title: t('settings.field_box_with_title'),
-      desc: t('settings.field_box_with_desc'),
-      placeholder: ['sysop', 'voice'].concat(state.agentReg.list.slice(0, 1).map((a) => a.addon || a.id)).join(','),
     }),
   ]);
-  frag.appendChild(makeAdvanced(t('settings.advanced_host_title'), hostAdvCard, {
-    open: hasCustomOrEdited('box', ['WEB', 'WEB_PORT', 'TZ', 'HOSTNAME', 'WITH']),
-    badge: makeScopeBadge('host'),
-  }));
+  frag.appendChild(makeAdvanced(t('settings.advanced_host_title'), hostAdvCard, { badge: makeScopeBadge('host') }));
 
   return frag;
 }
@@ -1060,7 +1096,7 @@ export function renderSysopSection() {
     type: 'button',
     class: `policy-card${curAuto === p.value ? ' active' : ''}`,
     onClick: () => {
-      stageHostSetting('sysop', 'sysop.autonomy', p.value);
+      applyHostSetting('sysop', 'sysop.autonomy', p.value);
       renderSettingsBody();
     },
   }, [
@@ -1073,9 +1109,9 @@ export function renderSysopSection() {
     ]),
     el('span', { class: 'policy-card-desc', text: p.desc }),
   ])));
-  const policyRight = state.stagedHostConfig.has('sysop.autonomy')
-    ? el('span', { class: 's-row-meta' }, [el('span', { class: 's-badge', text: t('settings.badge_edited') }), makeScopeBadge('host')])
-    : makeScopeBadge('host');
+  const policyRight = state.pendingBoxSettings.has('sysop.autonomy')
+    ? el('span', { class: 's-row-meta' }, [el('span', { class: 's-badge', text: t('settings.badge_applying') }), makeScopeBadge('live')])
+    : makeScopeBadge('live');
   frag.appendChild(makeGroup(t('settings.autonomy_policy'), policyRight, policyGrid));
 
   // Notifications of the Sysop (its brain's notify): the browser shows them when the page is not in front
@@ -1147,7 +1183,7 @@ export function renderSysopSection() {
         const nextAgent = nextBrain === 'auto' ? autoBrainAgent : brainByName(nextBrain);
         const curModel = effectiveHostValue('sysop', 'sysop.model') || 'auto';
         if (curModel !== 'auto' && nextAgent && !modelsOf(nextAgent).includes(curModel)) {
-          stageHostSetting('sysop', 'sysop.model', 'auto');
+          applyHostSetting('sysop', 'sysop.model', 'auto');
         }
       },
     }),
@@ -1157,7 +1193,7 @@ export function renderSysopSection() {
       options: modelOptions,
     }),
   ]);
-  frag.appendChild(makeGroup(t('settings.brain_guardrails'), makeScopeBadge('host'), brainCard));
+  frag.appendChild(makeGroup(t('settings.brain_guardrails'), makeScopeBadge('live'), brainCard));
 
   // Technical guardrails tucked under Advanced (auto-opened if custom or edited)
   const advGuardCard = el('div', { class: 's-card' }, [
@@ -1362,7 +1398,7 @@ function renderVoiceRecognizerRow(parakeet) {
       { id: 'whisper', label: t('settings.voice_recognizer_whisper') },
       { id: 'parakeet', label: t('settings.voice_recognizer_parakeet') },
     ], parakeet ? 'parakeet' : 'whisper', (id) => {
-      stageHostSetting('voice', key, id === 'parakeet' ? PARAKEET : (live && live !== PARAKEET ? live : 'auto'));
+      applyHostSetting('voice', key, id === 'parakeet' ? PARAKEET : (live && live !== PARAKEET ? live : 'auto'));
       renderSettingsBody();
     }),
   ]);
@@ -1437,7 +1473,7 @@ export function renderVoiceSection() {
       wide: true,
     }),
   );
-  frag.appendChild(makeGroup(t('settings.voice_box_title'), makeScopeBadge('host'), el('div', { class: 's-card' }, rows)));
+  frag.appendChild(makeGroup(t('settings.voice_box_title'), makeScopeBadge('live'), el('div', { class: 's-card' }, rows)));
 
   // Technical Whisper options under Advanced (auto-opened when custom or edited)
   const advCard = el('div', { class: 's-card' }, [
@@ -2318,18 +2354,6 @@ export function initSettings() {
       if (state.settingsSection === 'mcp') loadMcp();
       if (state.settingsSection === 'browser') loadBrowser();
       if (!['appearance', 'stacks', 'packages', 'containers'].includes(state.settingsSection) && !state.boxConfig) loadBoxConfig(true);
-    });
-  }
-  if (dom.btnHostCopy) {
-    dom.btnHostCopy.addEventListener('click', () => {
-      copyTextWithFeedback(buildHostApplyCommand(), dom.btnHostCopy, t('settings.host_copy_command'));
-    });
-  }
-  if (dom.btnHostDiscard) {
-    dom.btnHostDiscard.addEventListener('click', () => {
-      state.stagedHostConfig.clear();
-      syncHostBar();
-      renderSettingsBody();
     });
   }
   // /?settings=<section> (the page after an MCP authorization links back so): that section opens, and the address loses the query

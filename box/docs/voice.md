@@ -96,8 +96,9 @@ After `swarmbox update` the addon follows the image: `install.sh` copies `lib/` 
 
 ## Settings
 
-Set them on the host, then recreate the box (the box is told its settings when it is created). Settings › Voice shows the same keys and stages
-them the same way:
+Settings › Voice sets them in the box at once: the Web Studio and the voice front start again with them (the page reconnects by itself),
+after downloading a Whisper model the box does not have yet. A value set there wins over the host's ([design.md](design.md), "Settings
+chosen in the box"). On the host they are the defaults of a new box, applied by recreating it:
 
 ```bash
 swarmbox addon install voice
@@ -206,13 +207,13 @@ What you see in the Web Studio (or from `swarmbox-voice say`, which prints the s
 | "Stopped at 60 s, sending." | a recording stops by itself at one minute and is sent as it is | say the rest in a second recording |
 | "The recording could not reach the box…" / "The box took too long to answer…" | the connection dropped while the audio was being sent, or no answer came within about three minutes | check the connection (the tunnel) and say it again |
 | "Nothing heard." | Whisper found no speech: silence, noise, or you tapped Send too soon | speak a little longer and closer; nothing was published |
-| "Nobody is listening (is Sysop running?)."; `swarmbox-voice: Nobody is listening.` and exit 3 | no subscriber on the topic: the `sysop` addon is not installed or not running, or its `sysop.topic` is not the name of `voice.topic` | `swarmbox bus topics` shows who listens on which topic; `swarmbox addon install sysop`; `swarmbox-sysop status` ([sysop.md](sysop.md)); make the two topic settings the same name and `swarmbox reset` |
+| "Nobody is listening (is Sysop running?)."; `swarmbox-voice: Nobody is listening.` and exit 3 | no subscriber on the topic: the `sysop` addon is not installed or not running, or its `sysop.topic` is not the name of `voice.topic` | `swarmbox bus topics` shows who listens on which topic; `swarmbox addon install sysop`; `swarmbox-sysop status` ([sysop.md](sysop.md)); make the two topic settings the same name (Settings › Voice and Settings › Sysop, under Advanced) |
 | "Voice is busy with other recordings…"; `swarmbox-voice: The listener is busy.` and exit 7 | a subscriber is behind with an earlier message | wait a moment and say it again |
 | "The bus of the box is not answering…"; exit 4 | the bus is away (it is restarted within seconds) | `swarmbox-bus ping`; `swarmbox-bus restart` |
 | "The speech recognizer is not installed…" / "The speech model is missing…" | `whisper-cli` or the model file is not in the install | `swarmbox addon install voice --force`; `swarmbox-voice model list` shows which models are there, `swarmbox-voice model fetch small` gets one |
 | "The GPU speech recognizer is not installed…" | `voice.stt.device` is `gpu` and the GPU part is missing | `swarmbox-voice gpu install` (or `swarmbox-voice gpu status` to see why); `voice.stt.device` `auto` uses the CPU meanwhile |
 | "The speech recognizer is busy…" / "…took too long…" / "…failed…" / "The recording is too long…" | a burst of recordings, a big model on a slow machine, or more than 8 MiB of audio | wait and try again; a smaller `voice.stt.model` (`base`, `small`); say less in one go |
-| the text came out in the wrong language, or as symbols | `voice.language` is `auto` and the phrase is short | `swarmbox config set voice.language pt` (a code, not `pt-br`) and `swarmbox reset` |
+| the text came out in the wrong language, or as symbols | `voice.language` is `auto` and the phrase is short | Settings › Voice › Spoken language `pt` (a code, not `pt-br`) |
 | *Sent*, but nothing happens | voice only publishes; what to do with a goal is for the listener | open its panel (`Alt+S` in the Web Studio), look at `swarmbox bus watch` in a tab, and see [sysop.md](sysop.md) |
 
 The audio is not kept and the transcript is not logged, so a wrong sentence cannot be looked up afterwards: `swarmbox bus watch` in a tab shows what was published, as it passes.

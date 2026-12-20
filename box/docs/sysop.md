@@ -285,7 +285,7 @@ swarmbox-sysop goal --wait "run echo hello in the second tab"
 ```
 
 With the default autonomy the goal runs by itself: `echo hello` is typed at once (in `full-auto` nothing waits), it is typed in the second tab, and the command ends with `done: ...` (exit 0; `--wait` exits 1 when the goal failed or was stopped).
-A setting is learned by the box when it is created, so to be asked about every action: `swarmbox config set sysop.autonomy confirm-all` and `swarmbox reset`: the goal then waits for you, so press Allow (the strip button, a click on the panel, or `Ctrl+A a`). You can also type the goal with `Ctrl+A g`, or speak it ([voice.md](voice.md)).
+To be asked about every action: **Confirm all** in Settings › Sysop › Autonomy Policy (from the next goal; on the host, `swarmbox config set sysop.autonomy confirm-all` and `swarmbox reset`): the goal then waits for you, so press Allow (the strip button, a click on the panel, or `Ctrl+A a`). You can also type the goal with `Ctrl+A g`, or speak it ([voice.md](voice.md)).
 
 Check the service with `swarmbox-sysop status` (it runs from `prepare.sh` at every start of the box); `swarmbox-sysop --self-test` checks the install without a model, and `swarmbox tabs list` shows the tabs the sysop sees (`swarmbox bus topics` shows who listens on which topic). `swarmbox-sysop goal` exits with 3 when nobody listens (the service is not running) and 4 when the bus is not.
 The brain needs a login: a connect (above), or `CLAUDE_CODE_OAUTH_TOKEN` (or `ANTHROPIC_API_KEY`) in the box's environment.
@@ -306,7 +306,7 @@ The brain needs a login: a connect (above), or `CLAUDE_CODE_OAUTH_TOKEN` (or `AN
 | `sysop.topic` | `goal` | the bus topic the sysop listens on (`[a-z0-9][a-z0-9._-]{0,62}`); it hears voice when `voice.topic` is the same name |
 | `sysop.group` | `sysop` | the group the sysop subscribes with (same charset); members of a group share the goals, one each |
 
-A setting that equals its default is not passed to the box. Inside the box the sysop reads `SWARMBOX_SYSOP_BRAIN`, `_MODEL`, `_AUTONOMY`, `_AUTONAME`, `_AUTOCONTEXT`, `_SUMMARIES`, `_COUNTDOWN`, `_MAX_STEPS`, `_MAX_SECONDS`, `_TOPIC`, `_GROUP`, `_APPROVAL_TIMEOUT` and `_MAX_GOALS` (`config.py`). Changing a setting needs `swarmbox reset`; after `swarmbox update` the addon refreshes its code at the next start.
+A setting that equals its default is not passed to the box. Inside the box the sysop reads `SWARMBOX_SYSOP_BRAIN`, `_MODEL`, `_AUTONOMY`, `_AUTONAME`, `_AUTOCONTEXT`, `_SUMMARIES`, `_COUNTDOWN`, `_MAX_STEPS`, `_MAX_SECONDS`, `_TOPIC`, `_GROUP`, `_APPROVAL_TIMEOUT` and `_MAX_GOALS` (`config.py`). A setting changed in Settings › Sysop applies at once and wins over the host's ([design.md](design.md), "Settings chosen in the box"); one changed on the host needs `swarmbox reset`. After `swarmbox update` the addon refreshes its code at the next start.
 
 ## Repository context
 
@@ -380,7 +380,7 @@ sysop           -> records the session (sessions/<tab>: the exact text) and a `s
   `CONTEXT_ARGS` with `{context_file}`, `{context_dir}` or `{context_toml}` in the agent's `agent.conf`; OpenCode's own `shell.sh` calls
   `_sb_context`. What an agent got is fixed when it starts: a digest written later reaches the next session, not this one. It writes
   nothing on the terminal but the one waiting line (an agent's screen would cover it at once).
-- **Off.** `swarmbox config set sysop.autocontext 0` and `swarmbox reset` (or the toggle in **Settings › Sysop**): the sysop writes none and
+- **Off.** The toggle in **Settings › Sysop** (at once), or `swarmbox config set sysop.autocontext 0` and `swarmbox reset` on the host: the sysop writes none and
   removes the folder when it starts, so no agent gets an old one and the marks are gone. A digest is only used for its own commit, so after `swarmbox addon remove
   sysop` the next commit has none.
 - **Agents.** Claude Code, Antigravity, Codex and OpenCode get the digest (above); only Claude Code declares `DIGEST`, the call that writes
@@ -463,7 +463,7 @@ What you see, why, and what to do. Everything here was met in the soak and end-t
 | a tool answers that there is no herdr-core session (`no_session`) | the herdr-core daemon is not answering | open a tab (`swarmbox attach`, or the web terminal): it starts the daemon again, and the sysop goes on with the next goal |
 | the panel is not there | you hid it (`Ctrl+A s` in the cockpit, `Alt+S` or the Sysop button of the Web Studio) | show it again the same way |
 | the panel says *The Sysop isn't running* and Send is off | the service is down | `swarmbox addon doctor`, `swarmbox-sysop status`; `swarmbox-addon prepare` starts it |
-| `failed: the time budget of 300 s is spent: the brain was stopped` | the goal took longer than `sysop.max_seconds` (a slow model, a long `wait`, an approval nobody gave) | send a smaller goal, or `swarmbox config set sysop.max_seconds 600` and `swarmbox reset`; `swarmbox config set sysop.model haiku` is faster than the default (`sonnet` for Claude Code) |
+| `failed: the time budget of 300 s is spent: the brain was stopped` | the goal took longer than `sysop.max_seconds` (a slow model, a long `wait`, an approval nobody gave) | send a smaller goal, or raise Goal Time Budget in Settings › Sysop › Advanced (`sysop.max_seconds`); the model `haiku` (Settings › Sysop) is faster than the default (`sonnet` for Claude Code) |
 | a tool answers `the budget of 20 tool calls is spent` and the goal ends | the goal needs more steps than `sysop.max_steps` allows | raise `sysop.max_steps`, or split the goal |
 | the goal sits at "waiting for approval" and then ends refused | a high-risk action waits for you, and no answer came in 60 seconds | tap Allow (or `Ctrl+A a` in the cockpit); or Cancel (`Ctrl+A v`) to refuse it at once |
 | the goal ends `failed` with "lost" after the service was killed or crashed | a goal in flight is not run again (queued ones are); the next goal hears what it did run | send the goal again if it is still wanted; a lost timer run waits for its next turn |

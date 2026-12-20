@@ -3,7 +3,10 @@
 // (swarmbox-stack, swarmbox-addon, swarmbox-models), the same checks and the same jobs (jobs.mjs), here once. A refusal is an
 // OpError with the Studio's code, which each side puts in its own error body.
 
+import fs from 'node:fs';
 import path from 'node:path';
+import { BOX_KEYS, SYSOP_FILE_KEYS, appliesOf, applyToEnv, readBoxSettings, writeBoxSettings } from './box-settings.mjs';
+import { SYSOP_FILE_CHECKS, clearSysopConfigKeys, writeSysopConfig } from './sysop-store.mjs';
 import { ADDON_BIN, detectTerminalAgent, readBoxConfigSnapshot, runCommand, runCommandEnv, terminalCwd } from './hc-client.mjs';
 import { startJob } from './jobs.mjs';
 import { readPins } from './pins-store.mjs';
@@ -406,4 +409,114 @@ export async function startModelJob(name, action, { then = null, jobAction = act
     if (then) return then(bin, progress, lines);
     return { ok: true, message: lines.slice(-1).join('') };
   }, name, { cancellable: action === 'tune' });
+}
+
+// ---- settings chosen in the box (box-settings.mjs): applied at once, no host command
+
+const RUN_DIR = process.env.SB_RUN_DIR || process.env.SWARMBOX_TEST_RUN_DIR || '/tmp/swarmbox';
+const IMAGE_ADDONS = process.env.SWARMBOX_IMAGE_ADDONS_DIR || '/usr/local/lib/swarmbox/addons';
+const WEB_BIN = process.env.SWARMBOX_TEST_WEB_BIN || 'swarmbox-web';
+const alive = (pid) => { try { process.kill(pid, 0); return true; } catch (e) { return e.code === 'EPERM'; } };
+const readPid = (file) => { try { const n = Number(fs.readFileSync(file, 'utf8').trim()); return Number.isInteger(n) && n > 1 ? n : 0; } catch (_) { return 0; } };
+
+// The sysop again, with the box's values: its watcher ends (it stops the service first), then the addon's prepare.sh starts both, from
+// this server's environment (the box's values laid over it). Nothing when the sysop is not installed or not running.
+export async function restartSysop({ runDir = RUN_DIR, addonsDir = IMAGE_ADDONS } = {}) {
+  const pid = readPid(path.join(runDir, 'sysop', 'watch.pid')) || readPid(path.join(runDir, 'sysop', 'serve.pid'));
+  if (!pid || !alive(pid)) return { ok: true, restarted: false };
+  try { process.kill(pid, 'SIGTERM'); } catch (_) {}
+  for (let i = 0; i < 150 && alive(pid); i += 1) await new Promise((r) => setTimeout(r, 100));
+  const script = path.join(addonsDir, 'sysop', 'prepare.sh');
+  if (!fs.existsSync(script)) return { ok: false, restarted: false, message: `no ${script}` };
+  const r = await runCommandEnv('bash', [script], { ...process.env, SWARMBOX_ADDON_DIR: path.dirname(script) }, 30000);
+  return { ok: r.ok, restarted: r.ok, message: (r.stderr || '').trim().split('\n').slice(-2).join('\n') };
+}
+
+// The Web Studio and the voice front again (`swarmbox-web restart`: the supervisor starts `swarmbox-web run`, which sources the box's
+// values): after the answer is sent, since this server is what restarts; the page reconnects by itself.
+export function restartWebSoon(delayMs = 600) {
+  setTimeout(() => { runCommand(WEB_BIN, ['restart'], null, 10000).catch(() => {}); }, delayMs).unref?.();
+}
+
+// The Whisper model `name` downloaded when the box lacks it (swarmbox-voice model fetch), then the Web Studio and the voice front start
+// again with it: a job (key voice-model) the page follows. Null when the model is there already (or the addon is not installed).
+export async function startVoiceModelJob(name) {
+  const where = await runCommand(ADDON_BIN, ['where', 'voice', 'swarmbox-voice'], null, 10000);
+  const bin = where.ok ? where.stdout.trim() : '';
+  if (!bin) return null;
+  const list = await runCommand(bin, ['model', 'list'], null, 15000);
+  const row = (list.stdout || '').split('\n').find((l) => l.split(/\s+/)[0] === name);
+  if (!row || /\binstalled\s*$/.test(row)) return null;
+  return startJob('voice-model', 'fetch', async (progress) => {
+    const r = await runCommand(bin, ['model', 'fetch', name], null, 60 * 60000, progress);
+    if (!r.ok) return { ok: false, error: 'voice_model_failed', message: lastLines(r) || `swarmbox-voice model fetch ${name} failed` };
+    restartWebSoon(300);
+    return { ok: true, message: `${name}: downloaded` };
+  }, name).job;
+}
+
+/**
+ * POST /api/box-settings {settings: {KEY: value, or null to go back to the host's}}: every value checked before anything is written; the
+ * sysop's keys of its config.json go there, the others to box-settings.json; then what reads them starts again (the sysop now, the Web
+ * Studio just after the answer) and the addons a new WITH names are installed. Answers { config, applied, jobs, restart_web }.
+ */
+export async function applyBoxSettings(body, { hc, hub }, deps = {}) {
+  const given = body && typeof body.settings === 'object' && body.settings && !Array.isArray(body.settings) ? body.settings : null;
+  if (!given || Object.keys(given).length === 0) throw new OpError(400, 'bad_box_settings', 'settings takes at least one key');
+  const sysopPatch = {};
+  const sysopClear = [];
+  const boxChanges = {};
+  for (const [k, raw] of Object.entries(given)) {
+    const v = raw === null || raw === undefined ? '' : String(raw).trim();
+    if (SYSOP_FILE_KEYS[k]) {
+      const { file, to } = SYSOP_FILE_KEYS[k];
+      if (v === '') { sysopClear.push(file); continue; }
+      const val = to(v);
+      if (val === null || Number.isNaN(val) || !SYSOP_FILE_CHECKS[file](val)) {
+        throw new OpError(400, 'bad_box_settings', `${k}: not a value the sysop takes: ${v}`, { key: k });
+      }
+      sysopPatch[file] = val;
+    } else if (BOX_KEYS[k]) {
+      boxChanges[k] = v;
+      const rule = v === '' ? null : BOX_KEYS[k].check(v);
+      if (rule) throw new OpError(400, 'bad_box_settings', `${k}: ${rule}`, { key: k, rule });
+    } else {
+      throw new OpError(400, 'bad_box_settings', `${k} is set on the host only, not from the box`, { key: k, host_only: true });
+    }
+  }
+  const before = readBoxSettings();
+  try {
+    if (Object.keys(sysopPatch).length) writeSysopConfig(sysopPatch, { by: 'studio' });
+    if (sysopClear.length) clearSysopConfigKeys(sysopClear, { by: 'studio' });
+  } catch (e) {
+    throw new OpError(409, 'sysop_config_damaged', `the sysop's config.json could not be updated: ${e.message}`);
+  }
+  const applied = [];
+  const jobs = [];
+  let restartWeb = false;
+  if (Object.keys(boxChanges).length) {
+    writeBoxSettings(boxChanges);
+    applyToEnv(process.env);
+    const changed = Object.keys(boxChanges).filter((k) => (before[k] || '') !== (boxChanges[k] || ''));
+    const needs = appliesOf(changed);
+    if (needs.includes('sysop')) {
+      const r = await (deps.restartSysop || restartSysop)();
+      applied.push({ what: 'sysop', ok: r.ok, restarted: r.restarted, message: r.message || '' });
+    }
+    if (needs.includes('with')) {
+      const installed = new Set(readBoxConfigSnapshot(hc.listSnapshot()).addons.filter((a) => a.installed).map((a) => a.name));
+      for (const name of (process.env.SWARMBOX_WITH || '').split(',').filter(Boolean)) {
+        if (installed.has(name)) continue;
+        try { jobs.push(startAddonJob(name, 'install', { hc, hub }).job); } catch (e) { applied.push({ what: `addon:${name}`, ok: false, message: e.message }); }
+      }
+    }
+    if (needs.includes('web')) {
+      // a Whisper model the box does not have yet is downloaded first (it would fail every recording), then the Web Studio starts again
+      const model = changed.includes('voice.stt.model') ? (process.env.SWARMBOX_VOICE_STT_MODEL || 'auto') : '';
+      const fetchJob = model && model !== 'auto' && model !== 'parakeet-v3' ? await (deps.startVoiceModelJob || startVoiceModelJob)(model) : null;
+      if (fetchJob) jobs.push(fetchJob);
+      else restartWeb = true;
+    }
+  }
+  return { config: readBoxConfigSnapshot(hc.listSnapshot()), applied, jobs, restart_web: restartWeb };
 }

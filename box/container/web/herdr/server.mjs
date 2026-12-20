@@ -51,6 +51,10 @@ import { startUpdateChecks } from './routes-box.mjs';
 import { createPreviewsGallery } from './previews-gallery.mjs';
 import { handleBrowserUpgrade } from './routes-browser.mjs';
 import { STUDIO_FRAME, WS_MAX_PAYLOAD } from './http-utils.mjs';
+import { applyToEnv } from './box-settings.mjs';
+
+// the settings chosen in the box over the host's (swarmbox-web run sources them already; a server started otherwise gets them here)
+try { applyToEnv(process.env); } catch (_) {}
 
 export {
   HerdrClient,

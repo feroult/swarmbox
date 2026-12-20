@@ -145,8 +145,9 @@ Settings > MCP has two groups, the way Packages does:
 
 A failed test of a remote also says why the box could not reach it (`reach`: refused, timeout, unresolved, unreachable), and the page
 explains it; for a server on this computer, too, whether the box knows the name at all: `list --json` gives `hostAccess`, true when
-`/etc/hosts` has `host.containers.internal` (Podman's own entry, or `--add-host` with `HOST_ACCESS=1`). When it is false the page shows
-`swarmbox config set HOST_ACCESS 1 && swarmbox reset` to run on the computer. On Linux such a server must listen on more than
+`/etc/hosts` has `host.containers.internal` (Podman's own entry, or `--add-host` with `HOST_ACCESS=1`). When it is false the page says that host
+access is off and is set on the host only (it gives the box the computer's services): `swarmbox config set HOST_ACCESS 1 && swarmbox reset`
+on the computer. On Linux such a server must listen on more than
 127.0.0.1; a box started on another network may keep the old address of the computer until it restarts.
 
 Routes: `GET /api/mcp`, `GET /api/mcp/registry?q=`, `POST /api/mcp/probe` `{url}`, `POST /api/mcp/servers` (add),

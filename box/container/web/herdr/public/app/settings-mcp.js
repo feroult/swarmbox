@@ -11,7 +11,7 @@ import { state, dom, agentLabel } from './state.js';
 import { scrollWithin } from './ui-chrome.js';
 import { t, errorText, relativeTime } from './i18n.js';
 import { glyph } from './disclosure.js';
-import { el, copyTextWithFeedback, flashSettingsFeedback, makeBusyBtn, makeGroup, makeSkeleton, makeSwitch, renderSettingsBody } from './settings.js';
+import { el, flashSettingsFeedback, makeBusyBtn, makeGroup, makeSkeleton, makeSwitch, renderSettingsBody } from './settings.js';
 import { backgroundFetch } from './background.js';
 
 const S = {
@@ -36,7 +36,6 @@ const armed = new Map();
 const NAME_RE = /^[a-z0-9][a-z0-9_-]{0,47}$/;
 const SECRET_RE = /\$\{secret:([A-Za-z_][A-Za-z0-9_]{0,63})\}/;
 const HOST = 'host.containers.internal';   // the computer that runs the box, as the box names it (docs/mcp.md)
-const HOST_CMD = 'swarmbox config set HOST_ACCESS 1 && swarmbox reset';
 const SEARCH_DELAY_MS = 350;
 const RESULTS_SHOWN = 6;
 const TOOLS_SHOWN = 10;
@@ -206,13 +205,15 @@ export function hostParts(url) {
 
 const isHost = (s) => Boolean(s.url && hostParts(s.url));
 
-// hostAccessNote(): the box has no name for this computer yet: what to run on it, and what that costs
+// hostAccessNote(): the box has no name for this computer yet. HOST_ACCESS is a creation setting that gives the box this computer's
+// services, so only the host turns it on: the page says so and shows the value, with nothing to copy.
 function hostAccessNote() {
-  const copy = el('button', { type: 'button', class: 'sbtn-ghost', text: t('settings.box_copy'),
-    onClick: (e) => { e.stopPropagation(); copyTextWithFeedback(HOST_CMD, e.currentTarget, t('settings.box_copy')); } });
   return el('div', { class: 's-note mcp-host-note', 'data-tone': 'warn', role: 'note' }, [
     el('span', { text: t('settings.mcp_host_off') }),
-    el('div', { class: 'mcp-cmd' }, [el('pre', { class: 'code-box', text: HOST_CMD }), copy]),
+    el('div', { class: 's-host-value' }, [
+      el('code', { class: 's-host-value-text', text: 'HOST_ACCESS = 0' }),
+      el('span', { class: 's-badge s-scope s-scope-host', text: t('settings.host_defined') }),
+    ]),
   ]);
 }
 

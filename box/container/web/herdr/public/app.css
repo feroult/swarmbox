@@ -4970,6 +4970,7 @@ button.settings-ver:hover { color: var(--text); }
   min-height: 0;
 }
 .settings-head {
+  position: relative;
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -4987,18 +4988,28 @@ button.settings-ver:hover { color: var(--text); }
   padding: 3px 9px;
   border-radius: var(--r-pill);
   border: 1px solid rgba(74, 222, 128, 0.35);
-  background: rgba(74, 222, 128, 0.12);
+  background: linear-gradient(rgba(74, 222, 128, 0.12), rgba(74, 222, 128, 0.12)), var(--sheet);
   color: var(--green);
   opacity: 0;
   transform: translateY(-2px);
   pointer-events: none;
   transition: opacity var(--dur-slow) ease, transform var(--dur-slow) ease;
-  white-space: nowrap;
+  /* under the head, over the page: a long sentence (a value refused, why) never squeezes the title */
+  position: absolute;
+  top: calc(100% + 6px);
+  right: 16px;
+  z-index: 5;
+  max-width: min(560px, calc(100% - 32px));
+  white-space: normal;
+  overflow-wrap: anywhere;
+  border-radius: var(--r-lg);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35);
+  backdrop-filter: blur(8px);
 }
 .settings-feedback.show { opacity: 1; transform: translateY(0); }
 .settings-feedback[data-tone="warn"] {
   border-color: rgba(251, 191, 36, 0.4);
-  background: rgba(251, 191, 36, 0.12);
+  background: linear-gradient(rgba(251, 191, 36, 0.12), rgba(251, 191, 36, 0.12)), var(--sheet);
   color: var(--amber);
 }
 .settings-title {
@@ -6123,59 +6134,30 @@ summary.s-adv-summary > .s-badge {
 .sb-all-shortcuts:hover, .sb-all-shortcuts:focus-visible { text-decoration: underline; }
 .sb-all-shortcuts:focus-visible { outline: 1px solid var(--accent); outline-offset: 1px; }
 
-/* Sticky Apply-on-Host Command Bar */
-.settings-host-bar {
-  flex-shrink: 0;
-  padding: 11px 16px 12px;
-  border-top: 1px solid var(--border-strong);
-  background: linear-gradient(180deg, var(--sheet), var(--bg));
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  animation: sbar-in var(--dur) var(--ease);
-}
-@keyframes sbar-in {
-  from { opacity: 0; transform: translateY(8px); }
-  to { opacity: 1; transform: translateY(0); }
-}
-.host-bar-head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 10px;
-  flex-wrap: wrap;
-}
-.host-bar-title {
+/* A setting the host alone sets (a creation setting): its value and who sets it, nothing to edit or copy */
+.s-host-value {
   display: inline-flex;
   align-items: center;
   gap: 8px;
-  font-size: var(--fs);
-  color: var(--text-muted);
+  flex-wrap: wrap;
+  min-width: 0;
 }
-.host-bar-badge {
-  font-family: var(--mono);
-  font-size: var(--fs-xs);
-  font-weight: 700;
-  padding: 2px 7px;
-  border-radius: var(--r-pill);
-  background: var(--accent-bg);
-  border: 1px solid var(--border-strong);
-  color: var(--accent-bright);
-}
-.host-bar-actions { display: flex; align-items: center; gap: 6px; }
-.host-bar-cmd {
-  margin: 0;
-  padding: 8px 10px;
-  border-radius: var(--r);
-  background: rgba(0, 0, 0, 0.35);
-  border: 1px solid var(--border);
+.s-host-value-text {
   font-family: var(--mono);
   font-size: var(--fs-sm);
-  color: var(--accent-bright);
-  overflow-x: auto;
-  white-space: pre;
-  user-select: all;
+  color: var(--text);
+  overflow-wrap: anywhere;
 }
+/* A setting the box holds over the host's: its control, and the way back to the host's value */
+.s-ctl-wrap {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  min-width: 0;
+}
+.s-row-col > .s-ctl-wrap { display: flex; }
+.s-row-col > .s-ctl-wrap > .s-input { flex: 1; min-width: 0; }
 
 @media (max-width: 860px) {
   .settings-overlay {
@@ -6352,7 +6334,6 @@ summary.s-adv-summary > .s-badge {
   .settings-sub { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
   .settings-head .esc-close { min-width: var(--ctl-xl); min-height: var(--ctl-xl); border-radius: var(--r-lg); }
   .settings-body { padding: 14px 14px calc(28px + env(safe-area-inset-bottom, 0px)); }
-  .settings-host-bar { padding-bottom: calc(12px + env(safe-area-inset-bottom, 0px)); }
   .s-stat-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .s-stat-grid .s-stat:first-child { grid-column: 1 / -1; }
   .policy-grid, .kbd-grid { grid-template-columns: 1fr; }
@@ -6385,7 +6366,6 @@ summary.s-adv-summary > .s-badge {
   /* long values (paths, model names, commands) stay inside their card */
   .s-row-info, .s-row-col, .s-row-title, .s-row-desc { min-width: 0; overflow-wrap: anywhere; }
   .s-select { text-overflow: ellipsis; }
-  .host-bar-cmd { max-width: 100%; }
 }
 
 @media (min-width: 861px) {
@@ -9255,8 +9235,6 @@ a.spop-link-btn { text-decoration: none; }
 .mcp-custom { align-items: stretch; border-top: 1px solid var(--border); }
 .mcp-where-box { white-space: pre-wrap; word-break: break-all; font-size: 12px; padding: 7px 10px; }
 .mcp-host-note { flex-direction: column; align-items: stretch; gap: 8px; }
-.mcp-cmd { display: flex; align-items: center; gap: 8px; }
-.mcp-cmd .code-box { flex: 1; min-width: 0; padding: 6px 10px; font-size: 12px; white-space: pre-wrap; word-break: break-all; color: var(--text); }
 
 /* Your servers: one compact row each, its details opened in place */
 .mcp-group-head { flex-wrap: wrap; gap: 8px 12px; }

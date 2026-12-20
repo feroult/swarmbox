@@ -1716,6 +1716,21 @@ export function writeSysopConfig(patch, {
   return payload;
 }
 
+/** The keys of <state>/sysop/config.json given back to the variables (Settings: back to the host's value); the others are kept. */
+export function clearSysopConfigKeys(keys, {
+  by = 'studio',
+  file = path.join(SB_STATE_DIR, 'sysop', 'config.json'),
+  now = () => Date.now(),
+} = {}) {
+  const cur = readForWrite(file);
+  const gone = keys.filter((k) => SYSOP_FILE_CHECKS[k] && k in cur);
+  if (gone.length === 0) return cur;
+  for (const k of gone) delete cur[k];
+  const payload = { ...cur, updated_at: Math.floor(now() / 1000), updated_by: String(by || 'studio') };
+  writeJsonAtomic(file, payload);
+  return payload;
+}
+
 // The sysop's summary of each tab (box/docs/sysop-first-design.md §3.6): <state>/sysop/summaries.json, written by the sysop
 // while a phone watches. Read as it is (mobile-dto.mjs checks each entry against the contract), cached by its mtime and size;
 // a missing or broken file is no summaries.

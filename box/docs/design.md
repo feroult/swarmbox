@@ -518,6 +518,29 @@ Always applied, not configurable: `--userns=keep-id:uid=1000,gid=1000`, `--pids-
 `127.0.0.1:<WEB_PORT>:7681`, `-e TERM -e COLORTERM` on every entry, on Linux and WSL the warden's folder `<state>/warden/<name>` read-only at `/run/swarmbox-host` ([warden-design.md](warden-design.md) 4.1), the host's addon cache read-only at `/run/swarmbox-addon-cache` when it exists and belongs to you (section 8; not in the fingerprint), and `-e SWARMBOX_NAME`, `SWARMBOX_WEB`, `SWARMBOX_YOLO`, `SWARMBOX_WITH`, `SWARMBOX_AGENT`, `SWARMBOX_BROWSER_URL`
 when set. There is no host-network mode.
 
+### Settings chosen in the box
+
+The keys whose effect stays inside the box are also set from the Web Studio's Settings, with no host command: `AGENT`, `YOLO`, `TZ`, `WITH`,
+`BROWSER_URL`, `sysop.*` and `voice.*` (and `models.*`, which Settings › Local models keeps in the models' own `params.json`). A value set there wins
+over the host's, which stays the default of a new box; **Use the host's** forgets it. Each change is checked as `config set` would check it
+and applied at once, restarting only what reads it:
+
+| Keys | Where the box keeps them | Applied by |
+|---|---|---|
+| `sysop.autonomy`, `brain`, `model`, `countdown`, `autoname`, `autocontext` | `<state>/sysop/config.json` (also the phone's) | the sysop itself, from its next goal |
+| `sysop.max_steps`, `max_seconds`, `topic`, `group` | `$XDG_CONFIG_HOME/swarmbox/box-settings.json` | the sysop starting again (its watcher ends, `prepare.sh` starts both) |
+| `voice.*` | the same | `swarmbox-web restart` (the Studio and the voice front; the page reconnects); a Whisper model the box lacks is downloaded first |
+| `AGENT`, `YOLO`, `TZ`, `BROWSER_URL` | the same | the Studio's own environment at once, the shells and agents opened after it |
+| `WITH` | the same | the missing addons installed now; every start installs them |
+
+`box-settings.json` is written with `box-settings.env` beside it (`export NAME='value'` lines), which the entrypoint, `swarmbox-web run` and the
+shell fragment source, so every process started after a change gets the box's values (container/web/herdr/box-settings.mjs). The host's own
+values are read from the environment the box was created with (PID 1's). `swarmbox config list` on the host does not know the box's values.
+
+The creation settings (`WEB`, `WEB_PORT`, `HOSTNAME`, `HOST_ACCESS` and the others) stay the host's alone: only the host creates the container,
+and the box never writes the host's config ([warden-design.md](warden-design.md), non-goals). Settings shows their value, marked "Set on the host",
+with nothing to edit or copy.
+
 ## 10. Environment variables
 
 Keys the agents need (`ANTHROPIC_API_KEY`, `GEMINI_API_KEY`, ...) are passed **only when the box is created**. Their names are in `ENV_KEYS` (`swarmbox env add NAME`); at creation the script emits

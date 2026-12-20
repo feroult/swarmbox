@@ -141,8 +141,8 @@ The Studio's Settings has a Browser section (`public/app/settings-browser.js`):
 - **Shared browser** (shared mode only): Chromium's state (memory, tabs, connections) with Open the Browser (the side panel), Start and
   Stop; **Stop when idle** (5, 10, 30 or 60 minutes, or never; a value set by hand stays among the choices); **Keep logins** (the
   `kept` profile). While the running browser has the other profile, a note says that a stop applies it.
-- **Remote browser**: the host's `BROWSER_URL` (a creation setting, staged in the host bar and applied with `swarmbox reset` like the
-  others). It used to be under Settings > SwarmBox.
+- **Remote browser**: `BROWSER_URL`, set in the box at once (over the host's value; the agents started after it use it), under
+  Advanced.
 
 The section reads `GET /api/browser` again every 5 s while it is on screen: the browser starts and stops on its own.
 

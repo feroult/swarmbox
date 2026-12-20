@@ -123,11 +123,6 @@ export const dom = {
   settingsTitleEl: byId('settings-title'),
   settingsSubEl: byId('settings-sub'),
   settingsBodyEl: byId('settings-body'),
-  settingsHostBarEl: byId('settings-host-bar'),
-  hostBarCountEl: byId('host-bar-count'),
-  hostBarCmdEl: byId('host-bar-cmd'),
-  btnHostCopy: byId('btn-host-copy'),
-  btnHostDiscard: byId('btn-host-discard'),
   terminalHostEl: byId('terminal'),
   stageEmptyEl: byId('stage-empty'),
   fileDrawerBackdropEl: byId('file-drawer-backdrop'),
@@ -187,7 +182,7 @@ export const state = {
   boxConfig: null,
   boxConfigLoading: false,
   boxConfigError: '',
-  stagedHostConfig: new Map(),
+  pendingBoxSettings: new Map(),   // settings sent to the box and not answered yet (settings.js applyBoxSettings)
   installingAddons: new Set(),
   addonMessages: new Map(),
   stacks: null,          // GET /api/stacks: the state, store and projects of Settings > Stacks

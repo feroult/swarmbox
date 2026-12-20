@@ -51,6 +51,8 @@ import {
 import { cancelJob, getJob, listJobs, sendJob } from './jobs.mjs';
 import {
   OpError,
+  applyBoxSettings,
+  restartWebSoon,
   engineReset,
   knownStackProject,
   modelsBin,
@@ -321,6 +323,19 @@ export async function handleSystemRoutes(req, res, url, pathname, { hc, hub, mob
     const cfg = readBoxConfigSnapshot(hc.listSnapshot());
     cfg.theme = theme;
     sendJson(res, 200, cfg);
+    return true;
+  }
+
+  // The settings chosen in the box (box-settings.mjs): checked, kept, applied at once (the sysop and the Web Studio start again with them)
+  if (pathname === '/api/box-settings' && req.method === 'POST') {
+    const body = await readBody(req);
+    try {
+      const out = await applyBoxSettings(body, { hc, hub });
+      sendJson(res, 200, out);
+      if (out.restart_web) restartWebSoon();
+    } catch (e) {
+      return sendOpError(res, e);
+    }
     return true;
   }
 

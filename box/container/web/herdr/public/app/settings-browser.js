@@ -172,7 +172,7 @@ function renderShared(d) {
 }
 
 function renderRemote() {
-  const staged = Boolean(state.stagedHostConfig && state.stagedHostConfig.has('BROWSER_URL'));
+  const staged = Boolean(state.pendingBoxSettings && state.pendingBoxSettings.has('BROWSER_URL'));
   const cur = effectiveHostValue('box', 'BROWSER_URL');
   const field = currentHostField('box', 'BROWSER_URL');
   const open = Boolean(staged || cur || field.custom || (S.data && S.data.remote));
@@ -186,8 +186,8 @@ function renderRemote() {
   ]);
   return el('details', { class: 's-adv', open: open ? '' : null }, [
     el('summary', { class: 's-adv-summary' }, [
-      el('span', { text: t('settings.advanced_host_title') }),
-      scopeBadge('host'),
+      el('span', { text: t('settings.advanced_title') }),
+      scopeBadge('live'),
     ]),
     el('div', { class: 's-adv-body' }, [card]),
   ]);

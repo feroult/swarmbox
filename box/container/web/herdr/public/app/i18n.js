@@ -96,7 +96,7 @@ export function errorText(d, fallback = '') {
   const code = d && typeof d.error === 'string' ? d.error : '';
   // The codes the server and the page send (tests/fast/test_ui_i18n.py checks each is a key):
   // i18n-keys: agent_auth_bad_output agent_auth_unavailable answer_failed approval_expired approve_failed automation_failed bad_action
-  // bad_agent bad_api_mode bad_arg bad_base bad_box_path bad_code bad_engine_backend bad_engine_version bad_env bad_json bad_key
+  // bad_agent bad_api_mode bad_arg bad_base bad_box_path bad_box_settings bad_code bad_engine_backend bad_engine_version bad_env bad_json bad_key
   // bad_language bad_mode bad_model_name bad_model_params bad_model_ref bad_model_search bad_origin bad_packages bad_prefs bad_prune
   // bad_remove bad_search bad_target bad_title bad_update_prefs bad_url bad_usage_query base_missing base_not_checked_out box_status_failed branch_exists
   // browser_mode_failed browser_not_running browser_setting_failed browser_start_failed browser_unavailable connect_failed connect_not_waiting
@@ -107,8 +107,8 @@ export function errorText(d, fallback = '') {
   // no_git no_main_agent no_push_job no_remote no_repo no_such_pin no_such_tab no_verify_cmd not_a_dir not_a_directory not_a_file
   // not_a_git_repo not_a_worktree not_an_orphan not_found note_failed nothing_to_merge orphan_project outside_root packages_list_failed
   // packages_search_failed push_running restricted_path stack_status_failed state_damaged stop_failed sync_conflict sysop_goal_failed
-  // sysop_not_installed tab_close_failed too_large undo_unavailable unknown_action unknown_addon unknown_box_action unknown_model
-  // unknown_project unknown_theme unmerged_commits unsupported_image upload_failed usage_failed veto_failed worktree_collision
+  // sysop_config_damaged sysop_not_installed tab_close_failed too_large undo_unavailable unknown_action unknown_addon unknown_box_action unknown_model
+  // unknown_project unknown_theme unmerged_commits unsupported_image upload_failed usage_failed veto_failed voice_model_failed worktree_collision
   if (code && has(`errors.${code}`)) {
     const msg = d && typeof d.message === 'string' ? d.message : '';
     const cut = msg.lastIndexOf(': ');

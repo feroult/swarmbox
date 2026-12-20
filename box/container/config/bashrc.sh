@@ -23,6 +23,9 @@ case $- in *i*) ;; *) [ -n "${SWARMBOX_CMD:-}" ] || return 0 ;; esac
     SB_SHIMS_DIR=$SB_DATA_DIR/shims
     SB_HEALTH_FILE=$SB_STATE_DIR/health
 }
+# the settings chosen in the box (Settings of the Web Studio) over the host's: AGENT, YOLO, TZ, BROWSER_URL... for this shell and its agents
+# shellcheck source=/dev/null
+[ -r "$SB_CONFIG_DIR/box-settings.env" ] && . "$SB_CONFIG_DIR/box-settings.env"
 _sb_image_addons=${SWARMBOX_IMAGE_ADDONS_DIR:-/usr/local/lib/swarmbox/addons}
 _sb_image_shims=${SWARMBOX_IMAGE_SHIMS_DIR:-/usr/local/lib/swarmbox/shims}
 

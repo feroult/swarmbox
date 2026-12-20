@@ -8,6 +8,8 @@ import { THEME_ORDER, readSavedTheme } from './themes.mjs';
 import { readSysopSnapshot } from './sysop-store.mjs';
 import { languageSnapshot } from './agent-language.mjs';
 import { listInstalledAgents, readSessionPrefs, readWorktreePrefs } from './pins-store.mjs';
+import { boxField, hostEnviron, readBoxSettings } from './box-settings.mjs';
+import { readSysopFileSettings } from './sysop-store.mjs';
 
 const HOME = process.env.HOME || os.homedir() || '/home/agent';
 
@@ -223,39 +225,55 @@ export function readBoxConfigSnapshot(terminals = [], env = process.env) {
   const addons = listAddonsSnapshot(env);
   const installedAgents = listInstalledAgents(env);
 
+  // the settings chosen in the box (box-settings.mjs) over the host's; the creation settings are the host's only (hostOnly)
+  // the host's values are PID 1's environment; an environment given explicitly (a caller's, a test's) stands for them
+  const host = env === process.env ? hostEnviron(env) : env;
+  const chosen = readBoxSettings(env === process.env ? env : { ...process.env, ...env });
+  const field = (key) => boxField(key, env, host, chosen);
+  const hostOnly = (f) => ({ ...f, hostOnly: true });
   const box = {
-    NAME: envField('SWARMBOX_NAME', 'swarmbox', env),
-    AGENT: envField('SWARMBOX_AGENT', '', env),
-    YOLO: envField('SWARMBOX_YOLO', '1', env),
-    WEB: envField('SWARMBOX_WEB', '1', env),
-    WEB_PORT: envField('SWARMBOX_WEB_PORT', '7681', env),
-    TZ: { value: (env.TZ && env.TZ.trim()) || 'local', default: 'local', custom: Boolean(env.TZ && env.TZ.trim() && env.TZ.trim() !== 'local') },
-    HOSTNAME: { value: os.hostname() || 'swarmbox', default: 'swarmbox', custom: Boolean(os.hostname() && os.hostname() !== 'swarmbox') },
-    WITH: envField('SWARMBOX_WITH', '', env),
-    BROWSER_URL: envField('SWARMBOX_BROWSER_URL', '', env),
+    NAME: hostOnly(envField('SWARMBOX_NAME', 'swarmbox', env)),
+    AGENT: field('AGENT'),
+    YOLO: field('YOLO'),
+    WEB: hostOnly(envField('SWARMBOX_WEB', '1', env)),
+    WEB_PORT: hostOnly(envField('SWARMBOX_WEB_PORT', '7681', env)),
+    TZ: field('TZ'),
+    HOSTNAME: hostOnly({ value: os.hostname() || 'swarmbox', default: 'swarmbox', custom: Boolean(os.hostname() && os.hostname() !== 'swarmbox') }),
+    HOST_ACCESS: hostOnly(envField('SWARMBOX_HOST_ACCESS', '0', env)),
+    WITH: field('WITH'),
+    BROWSER_URL: field('BROWSER_URL'),
   };
 
+  // the sysop's settings the phone also sets are in <state>/sysop/config.json, which the service lays over its variables itself
+  const sysopFile = readSysopFileSettings();
+  const fromFile = (envKey, def, fileKey) => {
+    const f = envField(envKey, def, host);
+    if (sysopFile[fileKey] === undefined) return f;
+    const v = sysopFile[fileKey];
+    const value = typeof v === 'boolean' ? (v ? '1' : '0') : String(v);
+    return { value, default: def, custom: value !== def, box: true };
+  };
   const sysopSettings = {
-    'sysop.autonomy': envField('SWARMBOX_SYSOP_AUTONOMY', 'full-auto', env),
-    'sysop.autoname': envField('SWARMBOX_SYSOP_AUTONAME', '1', env),
-    'sysop.autocontext': envField('SWARMBOX_SYSOP_AUTOCONTEXT', '1', env),
-    'sysop.summaries': envField('SWARMBOX_SYSOP_SUMMARIES', 'auto', env),
-    'sysop.brain': envField('SWARMBOX_SYSOP_BRAIN', 'auto', env),
-    'sysop.model': envField('SWARMBOX_SYSOP_MODEL', 'auto', env),
-    'sysop.countdown': envField('SWARMBOX_SYSOP_COUNTDOWN', '4', env),
-    'sysop.max_steps': envField('SWARMBOX_SYSOP_MAX_STEPS', '20', env),
-    'sysop.max_seconds': envField('SWARMBOX_SYSOP_MAX_SECONDS', '300', env),
-    'sysop.topic': envField('SWARMBOX_SYSOP_TOPIC', 'goal', env),
-    'sysop.group': envField('SWARMBOX_SYSOP_GROUP', 'sysop', env),
+    'sysop.autonomy': fromFile('SWARMBOX_SYSOP_AUTONOMY', 'full-auto', 'autonomy'),
+    'sysop.autoname': fromFile('SWARMBOX_SYSOP_AUTONAME', '1', 'autoname'),
+    'sysop.autocontext': fromFile('SWARMBOX_SYSOP_AUTOCONTEXT', '1', 'autocontext'),
+    'sysop.summaries': fromFile('SWARMBOX_SYSOP_SUMMARIES', 'auto', 'summaries'),
+    'sysop.brain': fromFile('SWARMBOX_SYSOP_BRAIN', 'auto', 'brain'),
+    'sysop.model': fromFile('SWARMBOX_SYSOP_MODEL', 'auto', 'model'),
+    'sysop.countdown': fromFile('SWARMBOX_SYSOP_COUNTDOWN', '4', 'countdown'),
+    'sysop.max_steps': field('sysop.max_steps'),
+    'sysop.max_seconds': field('sysop.max_seconds'),
+    'sysop.topic': field('sysop.topic'),
+    'sysop.group': field('sysop.group'),
   };
 
   const voiceSettings = {
-    'voice.language': envField('SWARMBOX_VOICE_LANGUAGE', 'auto', env),
-    'voice.stt.model': envField('SWARMBOX_VOICE_STT_MODEL', 'auto', env),
-    'voice.stt.device': envField('SWARMBOX_VOICE_STT_DEVICE', 'auto', env),
-    'voice.stt.vocabulary': envField('SWARMBOX_VOICE_STT_VOCABULARY', '', env),
-    'voice.web': envField('SWARMBOX_VOICE_WEB', '1', env),
-    'voice.topic': envField('SWARMBOX_VOICE_TOPIC', 'goal', env),
+    'voice.language': field('voice.language'),
+    'voice.stt.model': field('voice.stt.model'),
+    'voice.stt.device': field('voice.stt.device'),
+    'voice.stt.vocabulary': field('voice.stt.vocabulary'),
+    'voice.web': field('voice.web'),
+    'voice.topic': field('voice.topic'),
   };
 
   const modelsSettings = {

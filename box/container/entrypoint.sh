@@ -403,6 +403,9 @@ serve() {
     SB_RUN_DIR=${SWARMBOX_TEST_RUN_DIR:-$SB_RUN_DIR}
     SB_BUS_SOCK=$SB_RUN_DIR/bus.sock   # dirs.sh's value, recomputed because the test switch may have moved the run folder
     SERVE_LOG=$SB_STATE_DIR/serve.log
+    # the settings chosen in the box (Settings of the Web Studio, box-settings.mjs) over the host's, for everything serve starts
+    # shellcheck source=/dev/null
+    [ -r "$SB_CONFIG_DIR/box-settings.env" ] && . "$SB_CONFIG_DIR/box-settings.env"
     local tun=${SWARMBOX_TEST_TUN:-/dev/net/tun}
     local no_nested=${SWARMBOX_TEST_NO_NESTED:-0}
     local rc probe
