@@ -14,6 +14,7 @@ import os
 import subprocess
 import sys
 import tempfile
+import time
 import unittest
 import unittest.mock
 import urllib.request
@@ -411,6 +412,88 @@ class StudioInTheBrowser(unittest.TestCase):
                 page.send("Input.dispatchTouchEvent", {"type": "touchEnd", "touchPoints": []})
             page.eval("document.querySelector('#sessions-sheet button').scrollIntoView(), true")
             self.assertEqual(page.eval("[document.getElementById('app').scrollTop, document.scrollingElement.scrollTop]"), [0, 0])
+            self.assert_no_errors(page)
+
+    # The phone's keyboard, as iOS and Android's Chrome give it: the visual viewport shrinks, the layout does not. The page's
+    # clipboard is a stand-in (a headless browser has none to grant), and every resize the page sends its PTY is counted.
+    PHONE_KB = r"""(() => {
+      const vv = new EventTarget();
+      let kb = 0;
+      const at = (v) => ({ get: () => v() });
+      Object.defineProperties(vv, { height: at(() => window.innerHeight - kb), width: at(() => window.innerWidth), offsetTop: at(() => 0),
+        offsetLeft: at(() => 0), pageTop: at(() => 0), pageLeft: at(() => 0), scale: at(() => 1) });
+      Object.defineProperty(window, 'visualViewport', { get: () => vv, configurable: true });
+      window.__keyboard = (px) => { kb = px; vv.dispatchEvent(new Event('resize')); };
+      window.__resizes = 0;
+      const send = WebSocket.prototype.send;
+      WebSocket.prototype.send = function (d) { if (typeof d === 'string' && d.includes('"type":"resize"')) window.__resizes += 1; return send.call(this, d); };
+      window.__copied = null;
+      const clip = { writeText: async (t) => { window.__copied = t; },
+        read: async () => [{ types: ['text/plain'], getType: async () => new Blob(['echo pasted-ok'], { type: 'text/plain' }) }] };
+      Object.defineProperty(navigator, 'clipboard', { get: () => clip, configurable: true });
+    })()"""
+    SELECT_ROWS = "[...document.querySelectorAll('.term-select .ts-row')].map((r) => r.textContent)"
+
+    def long_press(self, page, x, y):
+        page.send("Input.dispatchTouchEvent", {"type": "touchStart", "touchPoints": [{"x": x, "y": y}]})
+        time.sleep(0.8)
+        page.send("Input.dispatchTouchEvent", {"type": "touchEnd", "touchPoints": []})
+        page.wait_for("!!document.querySelector('.term-select')", 5, "a long press opening the selection view")
+
+    def test_phone_the_keyboard_goes_over_the_terminal_and_paste_and_selection_work(self):
+        page = self.open(PHONE, init=self.PHONE_KB)
+        with self.step(page, "keyboard"):
+            # an earlier test may have left a line half typed in this shell: ^C (the key row's) drops it
+            page.eval("document.querySelector('#touch-keys [data-key=\"ctrl+c\"]').click(), true")
+            time.sleep(0.5)
+            page.eval("document.querySelector('#terminal .term-pane.active .xterm-helper-textarea').focus(), true")
+            page.send("Input.insertText", {"text": "clear; seq 1 200"})
+            page.key("Enter")
+            before = page.eval("window.__resizes")
+            page.eval("window.__keyboard(330), true")
+            page.wait_for("document.getElementById('app').dataset.kbFreeze === '1'", 5, "the terminal keeping its size under the keyboard")
+            # the prompt at the bottom stays in view: the terminal slid up by what the keyboard covers
+            got = page.wait_for("(() => { const r = document.querySelector('#terminal .xterm-screen').getBoundingClientRect();"
+                                " const w = document.getElementById('term-wrap').getBoundingClientRect();"
+                                " return r.top < w.top - 100 && r.bottom <= w.bottom + 2 && r.bottom > w.bottom - 40; })()", 5,
+                                "the terminal sliding up to the room the keyboard leaves")
+            self.assertTrue(got)
+        with self.step(page, "paste"):
+            page.eval("document.querySelector('#touch-keys [data-act=paste]').click(), true")
+            page.key("Enter")
+            page.eval("window.__keyboard(0), true")
+            page.wait_for("document.getElementById('app').dataset.kbFreeze === '0' && !document.getElementById('terminal').style.transform",
+                          5, "the terminal back in place")
+            time.sleep(0.5)
+            # neither the keyboard coming nor going resized the PTY
+            self.assertEqual(page.eval("window.__resizes"), before)
+        with self.step(page, "long press"):
+            x, y = page.eval("(() => { const r = document.getElementById('term-wrap').getBoundingClientRect();"
+                             " return [r.x + r.width / 2, r.y + r.height / 2]; })()")
+            self.long_press(page, x, y)
+            rows = page.eval(self.SELECT_ROWS)
+            self.assertIn("200", rows)
+            self.assertIn("pasted-ok", rows)
+            # the press opened no keyboard
+            self.assertFalse(page.eval("!!document.activeElement?.classList.contains('xterm-helper-textarea')"))
+        with self.step(page, "copy"):
+            got = page.eval("""new Promise((ok) => {
+              const rows = [...document.querySelectorAll('.term-select .ts-row')];
+              const a = rows.find((r) => r.textContent === '198'), b = rows.find((r) => r.textContent === '199');
+              const r = document.createRange(); r.setStart(a.firstChild, 0); r.setEnd(b.firstChild, 3);
+              getSelection().removeAllRanges(); getSelection().addRange(r);
+              setTimeout(() => { document.querySelector('.term-select-copy').click();
+                ok({ copied: window.__copied, open: !!document.querySelector('.term-select') }); }, 100);
+            })""")
+            self.assertEqual(got, {"copied": "198\n199", "open": False})
+        with self.step(page, "tap back"):
+            # the view looks like the terminal: a plain tap on it goes back to the terminal, its keyboard up
+            self.long_press(page, x, y)
+            page.send("Input.dispatchTouchEvent", {"type": "touchStart", "touchPoints": [{"x": x, "y": y}]})
+            page.send("Input.dispatchTouchEvent", {"type": "touchEnd", "touchPoints": []})
+            page.wait_for("!document.querySelector('.term-select')"
+                          " && !!document.activeElement?.classList.contains('xterm-helper-textarea')", 5,
+                          "a tap closing the view and focusing the terminal")
             self.assert_no_errors(page)
 
     # a list made short enough to scroll (two tabs or a few commands would fit): its selected row inside it, the page where it was

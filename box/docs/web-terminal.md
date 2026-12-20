@@ -54,6 +54,18 @@ The choice is kept in `~/.config/swarmbox/herdr-web-theme` and shared with the c
 the browser clipboard with OSC 52; a clipboard *read* request (`OSC 52 ; ... ; ?`) is never answered, so nothing in the terminal can read
 what you copied elsewhere. An image pasted into the page is saved in the box and its path typed into the terminal.
 
+**On a phone.** The terminal keeps one size: the on-screen keyboard goes over it and never resizes the PTY, so an agent's screen is not
+redrawn (and nothing reflows) each time the keyboard comes or goes (`public/app/kb-overlay.js`). While the keyboard is up the terminal
+slides up so the rows by the cursor stay in view above it, the bottom of the screen by default, where a coding agent's prompt is; the
+rows it covers come back when it goes down. A turned phone (another width) is fitted again. The key row under the terminal has, after
+Esc, Tab, ^C, the arrows and Enter, **Paste** (the clipboard's text as a bracketed paste, or its image, saved in the box with its path
+typed; iOS asks with its *Paste* bubble). A long press on the terminal opens the selection view
+(`public/app/term-select.js`): the terminal's text, scrollback included, laid over it row for row in its font, as plain text the phone
+selects natively (handles, magnifier, the system's Copy). What is copied, from that menu or the view's Copy button, goes through the
+same smart copy as a desk's selection (soft wraps and the agents' boxes undone). The view is a still of the terminal: Close, Esc, a
+copy from its button or another tab leaves it, and so does a plain tap on its text, which brings the keyboard back up (an accent frame
+tells the view from the terminal, which it otherwise looks like).
+
 **Voice.** With the `voice` addon installed the page has a microphone button: hold it and speak, and what you said becomes a goal on the
 bus, which the `sysop` addon acts on when it is installed ([voice.md](voice.md)). The addon's front then owns the web port and passes
 everything but `/voice/health` and `/voice/audio` to the Studio.

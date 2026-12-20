@@ -35,7 +35,7 @@ function nowMs() {
   return (typeof window !== 'undefined' && window.performance) ? performance.now() : Date.now();
 }
 
-function sessionRowHeight(sess) {
+export function sessionRowHeight(sess) {
   try {
     const h = sess.term._core?._renderService?.dimensions?.css?.cell?.height;
     if (h && h > 4) return h;
@@ -336,7 +336,7 @@ export function attachTouchScroll() {
   }, { passive: true });
 
   dom.termWrapEl.addEventListener('touchstart', (e) => {
-    if (e.target && e.target.closest && e.target.closest('button, a, input, textarea')) return;
+    if (e.target && e.target.closest && e.target.closest('button, a, input, textarea, .term-select')) return;
     // Block xterm's built-in touchstart/touchmove handler (which otherwise swallows scrolls and kills pinch).
     e.stopPropagation();
     const wasCoasting = Boolean(touchRaf);
@@ -393,7 +393,7 @@ export function attachTouchScroll() {
   }, { capture: true, passive: true });
 
   dom.termWrapEl.addEventListener('touchmove', (e) => {
-    if (e.target && e.target.closest && e.target.closest('button, a, input, textarea')) return;
+    if (e.target && e.target.closest && e.target.closest('button, a, input, textarea, .term-select')) return;
     // Always stop propagation so xterm's built-in handleTouchMove NEVER runs (neither on scroll nor on pinch!).
     e.stopPropagation();
     if (e.touches.length >= 2) {
@@ -462,7 +462,7 @@ export function attachTouchScroll() {
   }, { capture: true, passive: true });
 
   dom.termWrapEl.addEventListener('touchend', (e) => {
-    if (e.target && e.target.closest && e.target.closest('button, a, input, textarea')) return;
+    if (e.target && e.target.closest && e.target.closest('button, a, input, textarea, .term-select')) return;
     if (multiTouchActive) {
       e.stopPropagation();
       if (e.touches.length === 0) multiTouchActive = false;

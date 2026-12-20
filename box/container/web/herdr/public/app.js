@@ -57,7 +57,9 @@ import {
   openSessionSocket,
   initTerminal,
   eventsRetryDelay,
+  pasteFromClipboard,
 } from './app/terminal.js';
+import { attachLongPress, onTabSwitched as termSelectTabSwitched } from './app/term-select.js';
 import { openNewAgentPopover } from './app/new-agent.js';
 import {
   openCollisionPopover,
@@ -912,6 +914,8 @@ for (const id of ['settings-overlay', 'studio-popover-backdrop', 'page-panel-bac
   initClosedDialog(document.getElementById(id));
 }
 attachTouchScroll();
+attachLongPress();
+actions.termTabSwitched = termSelectTabSwitched;
 initTerminal();
 initTabs();
 initAskBar();
@@ -1420,6 +1424,11 @@ if (touchKeysEl) {
   touchKeysEl.addEventListener('pointerdown', (e) => e.preventDefault());
   touchKeysEl.addEventListener('mousedown', (e) => e.preventDefault());
   touchKeysEl.addEventListener('click', async (e) => {
+    // Paste: the clipboard's read starts in the tap itself (iOS refuses one made later)
+    if (e.target.closest('button[data-act=paste]')) {
+      pasteFromClipboard();
+      return;
+    }
     const btn = e.target.closest('button[data-key]');
     if (!btn || !state.activeId) return;
     await fetch(`/api/tabs/${encodeURIComponent(state.activeId)}/keys`, {
