@@ -7,6 +7,8 @@
 # PyPI wheel in a scratch venv, because the installer may not use apt. Both downloads are verified with SHA-256 BEFORE use.
 #
 # The model is $SWARMBOX_VOICE_STT_MODEL (default auto, which is small on the CPU; never an `.en` model: those only know English).
+# parakeet-v3 (lib/swarmbox_voice/parakeet.py) installs small too, the recognizer of a recording until Parakeet is there, then Parakeet
+# (`swarmbox-voice model fetch parakeet-v3`); when that download fails the install still succeeds and the service tries it again later.
 # Another model later: `swarmbox-voice model fetch NAME`. Result: bin/swarmbox-voice, libexec/whisper-cli, models/ggml-<model>.bin, lib/.
 # Then, when the box has an NVIDIA GPU and $SWARMBOX_VOICE_STT_DEVICE is not cpu, the GPU part (lib/swarmbox_voice/gpu.py: a CUDA build
 # from Nix in gpu/, and its model); when that fails the install still succeeds, the CPU works and the service tries it again later.
@@ -39,6 +41,8 @@ if [ "$ADDON_VERSION" != "$WHISPER_VERSION_PINNED" ]; then
     exit 1
 fi
 model=${SWARMBOX_VOICE_STT_MODEL:-auto}
+parakeet=
+[ "$model" != parakeet-v3 ] || { parakeet=1; model=small; }   # Parakeet comes after Whisper, which stays the fallback
 [ "$model" != auto ] || model=small   # the CPU model of auto (stt.CPU_MODEL)
 case "$model" in
     *.en) echo "voice: '$model' is an English-only model; use a multilingual one (small, medium, ...)" >&2; exit 1 ;;
@@ -115,5 +119,9 @@ SWARMBOX_VOICE_STT_MODEL=$model "$ADDON_PREFIX/bin/swarmbox-voice" --self-test >
     exit 1
 }
 echo "voice: installed whisper.cpp $ADDON_VERSION ($ADDON_ARCH) with the $model model" >&2
+if [ -n "$parakeet" ]; then
+    "$ADDON_PREFIX/bin/swarmbox-voice" model fetch parakeet-v3 >&2 \
+        || echo "voice: Parakeet is not installed (Whisper is used); \`swarmbox-voice model fetch parakeet-v3\` tries again" >&2
+fi
 "$ADDON_PREFIX/bin/swarmbox-voice" gpu install --if-present >&2 \
     || echo "voice: the GPU part is not installed (the CPU is used); \`swarmbox-voice gpu install\` tries again" >&2

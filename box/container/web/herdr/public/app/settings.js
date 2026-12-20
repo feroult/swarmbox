@@ -1342,6 +1342,32 @@ function renderBrowserVoice() {
   return makeGroup(t('settings.voice_browser_group'), makeScopeBadge('browser'), list);
 }
 
+// The recognizer of the box: Whisper (its model chosen in the next row) or Parakeet (voice.stt.model parakeet-v3, docs/voice.md). Back
+// from Parakeet, Whisper gets the model the box runs now when that is a Whisper one, else auto.
+const PARAKEET = 'parakeet-v3';
+function renderVoiceRecognizerRow(parakeet) {
+  const key = 'voice.stt.model';
+  const badge = makeHostFieldBadge('voice', key);
+  const live = currentHostField('voice', key).value;
+  return el('div', { class: 's-row' }, [
+    el('div', { class: 's-row-info' }, [
+      el('div', { class: 's-row-title' }, [
+        el('span', { id: 's-seg-voice-recognizer', text: t('settings.voice_recognizer_title') }),
+        el('span', { class: 's-row-key', text: key }),
+        badge ? el('span', { class: `s-badge ${badge.tone || ''}`.trim(), text: badge.text }) : null,
+      ]),
+      el('div', { class: 's-row-desc', text: t(parakeet ? 'settings.voice_recognizer_parakeet_desc' : 'settings.voice_recognizer_whisper_desc') }),
+    ]),
+    segRadios('s-seg-voice-recognizer', [
+      { id: 'whisper', label: t('settings.voice_recognizer_whisper') },
+      { id: 'parakeet', label: t('settings.voice_recognizer_parakeet') },
+    ], parakeet ? 'parakeet' : 'whisper', (id) => {
+      stageHostSetting('voice', key, id === 'parakeet' ? PARAKEET : (live && live !== PARAKEET ? live : 'auto'));
+      renderSettingsBody();
+    }),
+  ]);
+}
+
 export function renderVoiceSection() {
   if (!state.boxConfig) return renderLoadingOrError();
   const frag = document.createDocumentFragment();
@@ -1379,13 +1405,11 @@ export function renderVoiceSection() {
     if (failed) rows.push(el('pre', { class: 'code-box addon-error', text: msg.title }));
   }
 
-  rows.push(
-    makeHostInputRow('voice', 'voice.language', {
-      title: t('settings.field_voice_language_title'),
-      desc: t('settings.field_voice_language_desc'),
-      placeholder: 'auto',
-    }),
-    makeHostSelectRow('voice', 'voice.stt.model', {
+  // The recognizer first (Whisper or Parakeet, both one key: voice.stt.model), then Whisper's model only when it is Whisper
+  const parakeet = effectiveHostValue('voice', 'voice.stt.model') === PARAKEET;
+  rows.push(renderVoiceRecognizerRow(parakeet));
+  if (!parakeet) {
+    rows.push(makeHostSelectRow('voice', 'voice.stt.model', {
       title: t('settings.field_voice_model_title'),
       desc: t('settings.field_voice_model_desc'),
       options: [
@@ -1398,6 +1422,13 @@ export function renderVoiceSection() {
         { value: 'large-v3-turbo', label: 'large-v3-turbo' },
         { value: 'large-v3', label: t('settings.whisper_large') },
       ],
+    }));
+  }
+  rows.push(
+    makeHostInputRow('voice', 'voice.language', {
+      title: t('settings.field_voice_language_title'),
+      desc: t('settings.field_voice_language_desc'),
+      placeholder: 'auto',
     }),
     makeHostInputRow('voice', 'voice.stt.vocabulary', {
       title: t('settings.field_voice_vocabulary_title'),

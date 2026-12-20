@@ -2,7 +2,7 @@
 
   swarmbox-voice serve [--listen 127.0.0.1:17682] [--allow-host NAME ...]   the HTTP service (loopback only)
   swarmbox-voice front [--listen 0.0.0.0:7681] -- SERVER ARGS...            health and audio on the web port, the web server behind
-  swarmbox-voice model list | fetch NAME                                    the multilingual Whisper models
+  swarmbox-voice model list | fetch NAME | remove parakeet-v3              the multilingual Whisper models and Parakeet
   swarmbox-voice gpu status | install [--if-present] | remove               the GPU part (CUDA whisper.cpp from Nix, gpu.py)
   swarmbox-voice say TEXT...                                                publish a goal on the bus, as if it was spoken (no microphone)
   swarmbox-voice --self-test                                                checks the install without a model
@@ -16,7 +16,7 @@ import sys
 import threading
 
 from . import config as vconfig
-from . import front, gpu, models, server, stt
+from . import front, gpu, models, parakeet, server, stt
 
 DEFAULT_LISTEN = "127.0.0.1:17682"
 
@@ -67,6 +67,7 @@ def cmd_serve(args):
         return 2
     signal.signal(signal.SIGTERM, term_handler(httpd))
     gpu_in_background(svc.cfg, svc.log)
+    parakeet_in_background(svc.cfg, svc.log)
     front.log("listening on http://%s:%d/voice/" % httpd.server_address[:2], "voice")
     try:
         httpd.serve_forever(poll_interval=STOP_POLL)
@@ -80,8 +81,8 @@ def cmd_serve(args):
 
 def gpu_wanted(cfg):
     """True when the setting asks for the GPU, the box has one and the GPU part (build or model) is missing."""
-    if cfg.stt_device == "cpu" or not gpu.supported() or not gpu.present():
-        return False
+    if cfg.stt_device == "cpu" or cfg.stt_model == parakeet.NAME or not gpu.supported() or not gpu.present():
+        return False   # Parakeet runs on the CPU: the GPU build of Whisper is not needed for it
     model = stt.model_for(cfg.stt_model, "gpu")
     return gpu.whisper_bin() is None or (model in models.MODELS and model not in models.installed(stt.models_dir()))
 
@@ -106,6 +107,28 @@ def gpu_in_background(cfg, log, now=None):
     return t
 
 
+def parakeet_in_background(cfg, log, now=None):
+    """At the start of the service: download Parakeet when the setting asks for it and it is not here (it is not fetched at install
+    unless the setting was already parakeet-v3). Recordings use Whisper's CPU model meanwhile (stt.attempts). A failure is logged and
+    not tried again by the service for gpu.RETRY_AFTER; `swarmbox-voice model fetch parakeet-v3` tries at once. Returns the thread, or None."""
+    import time
+    folder = stt.models_dir()
+    if cfg.stt_model != parakeet.NAME or parakeet.installed(folder) or parakeet.failed_recently(folder, time.time() if now is None else now):
+        return None
+
+    def work():
+        try:
+            parakeet.fetch(folder, log=lambda m: log("parakeet: " + m))
+            parakeet.mark_failed(folder, False)
+            log("parakeet: installed, the next recording uses it")
+        except (parakeet.ParakeetError, OSError) as e:
+            parakeet.mark_failed(folder, True)
+            log("parakeet: not installed, Whisper is used: %s" % e)
+    t = threading.Thread(target=work, name="swarmbox-voice-parakeet", daemon=True)
+    t.start()
+    return t
+
+
 def cmd_gpu(args):
     cfg = _cfg()
     if args.action == "status":
@@ -123,7 +146,7 @@ def cmd_gpu(args):
         print("swarmbox-voice: %s" % ("the GPU part is removed; `swarmbox-stack gc` frees its disk" if gpu.remove() else "the GPU part was not installed"),
               file=sys.stderr)
         return 0
-    if args.if_present and (cfg.stt_device == "cpu" or not gpu.supported() or not gpu.present()):
+    if args.if_present and (cfg.stt_device == "cpu" or cfg.stt_model == parakeet.NAME or not gpu.supported() or not gpu.present()):
         return 0
     try:
         gpu.install(lambda m: print("swarmbox-voice: " + m, file=sys.stderr), stt.models_dir(), stt.model_for(cfg.stt_model, "gpu"))
@@ -140,10 +163,29 @@ def cmd_model(args):
         have = models.installed(folder)
         for name, (size, _) in models.MODELS.items():
             print("%-15s %5d MB  %s" % (name, size // 1000000, "installed" if name in have else "-"))
+        print("%-15s %5d MB  %s" % (parakeet.NAME, parakeet.DOWNLOAD_MB, "installed" if parakeet.installed(folder) else "-"))
         return 0
     if not args.name:
-        print("swarmbox-voice: model fetch needs a name", file=sys.stderr)
+        print("swarmbox-voice: model %s needs a name" % args.action, file=sys.stderr)
         return 2
+    if args.action == "remove":
+        if args.name != parakeet.NAME:
+            print("swarmbox-voice: only %s can be removed (a Whisper model is one file in %s)" % (parakeet.NAME, folder), file=sys.stderr)
+            return 2
+        print("swarmbox-voice: %s" % ("%s is removed" % parakeet.NAME if parakeet.remove(folder) else "%s was not installed" % parakeet.NAME),
+              file=sys.stderr)
+        return 0
+    if args.name == parakeet.NAME:
+        def progress(label, done, total):
+            print("\r%s %3d%%" % (label, 100 * done // total), end="", file=sys.stderr)
+        try:
+            path = parakeet.fetch(folder, progress=progress, log=lambda m: print("\nswarmbox-voice: " + m, file=sys.stderr))
+        except parakeet.ParakeetError as e:
+            print("\nswarmbox-voice: %s" % e, file=sys.stderr)
+            return 1
+        parakeet.mark_failed(folder, False)
+        print("\n" + path, file=sys.stderr)
+        return 0
     try:
         path = models.fetch(args.name, folder, progress=lambda d, t: print("\r%3d%%" % (100 * d // t), end="", file=sys.stderr))
     except models.ModelError as e:
@@ -172,6 +214,8 @@ def self_test():
     if not os.access(exe, os.X_OK):
         problems.append("whisper-cli is missing: %s" % exe)
     model = stt.model_for(cfg.stt_model, "cpu")
+    if model == parakeet.NAME:
+        model = stt.CPU_MODEL   # what a recording uses until Parakeet is downloaded (the installer fetches it after this test)
     if not os.path.isfile(stt.model_path(model)):
         problems.append("the model %s is not downloaded (swarmbox-voice model fetch %s)" % (model, model))
     for p in problems:
@@ -198,12 +242,13 @@ def main(argv=None):
     s.add_argument("--die-with-parent", action="store_true", help=argparse.SUPPRESS)
     s.set_defaults(fn=cmd_serve)
     m = sub.add_parser("model")
-    m.add_argument("action", choices=("list", "fetch"))
+    m.add_argument("action", choices=("list", "fetch", "remove"))
     m.add_argument("name", nargs="?")
     m.set_defaults(fn=cmd_model)
     g = sub.add_parser("gpu", help="the GPU part: status, install, remove")
     g.add_argument("action", choices=("status", "install", "remove"))
-    g.add_argument("--if-present", action="store_true", help="install only when the box has an NVIDIA GPU and voice.stt.device is not cpu")
+    g.add_argument("--if-present", action="store_true",
+                   help="install only when the box has an NVIDIA GPU, voice.stt.device is not cpu and voice.stt.model is not parakeet-v3")
     g.set_defaults(fn=cmd_gpu)
     f = sub.add_parser("front", help="serve the voice routes on the web port, with the web server command after --")
     front.add_arguments(f)
