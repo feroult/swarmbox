@@ -108,6 +108,7 @@ import {
   saveSysopWidth,
 } from './app/sysop-layout.js';
 import { initVoice } from './app/voice.js';
+import { initSysopZoom } from './app/sysop-zoom.js';
 import { initCommandPalette, isPaletteKey, openCommandPalette, toggleCommandPalette } from './app/palette.js';
 import { matchShortcut } from './app/shortcuts.js';
 import { maybeStartTour } from './app/tour.js';
@@ -922,6 +923,7 @@ initAskBar();
 initSysopContext();
 initSysopEvents();
 initSysopChat();
+initSysopZoom(sysopFeedEl);
 initCommandPalette({ runAltShortcut });
 initPagePanel();
 initStudioDock({ closeSheet: () => setMobileSessions(false) });

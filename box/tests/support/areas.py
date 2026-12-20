@@ -104,6 +104,7 @@ AREAS = {
         "test_sysop_one_time.py",
         "test_sysop_brain_errors.py",
         "test_sysop_live_web.py",
+        "test_sysop_zoom.py",
         "test_studio_quiet_failures.py",
         "test_long_session.py",
         "test_web_css.py",

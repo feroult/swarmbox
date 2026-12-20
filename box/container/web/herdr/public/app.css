@@ -3202,6 +3202,34 @@ button.brand:focus-visible { outline: 1px solid var(--accent); outline-offset: 1
   flex-direction: column;
   gap: var(--feed-gap);
 }
+/* the chat's own text size (a two-finger pinch over it on a touch screen: app/sysop-zoom.js) scales its type steps */
+.sysop-feed {
+  --fs-xs: calc(10px * var(--sysop-text, 1));
+  --fs-sm: calc(11px * var(--sysop-text, 1));
+  --fs: calc(12px * var(--sysop-text, 1));
+  --fs-md: calc(13px * var(--sysop-text, 1));
+  --fs-lg: calc(14px * var(--sysop-text, 1));
+  --fs-xl: calc(16px * var(--sysop-text, 1));
+}
+.sysop-zoom-badge {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  z-index: 30;
+  padding: 4px 12px;
+  border-radius: var(--r-pill);
+  background: var(--surface-3);
+  border: 1px solid var(--border-strong);
+  color: var(--text);
+  font-family: var(--mono);
+  font-size: var(--fs-md);
+  font-variant-numeric: tabular-nums;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity var(--dur) ease;
+}
+.sysop-zoom-badge.is-on { opacity: 1; }
 
 .step {
   display: flex;

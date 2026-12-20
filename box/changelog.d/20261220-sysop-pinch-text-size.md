@@ -1,0 +1,1 @@
+- Added: on a phone, a two-finger pinch over the Sysop chat in the Web Studio makes its words bigger or smaller (85% to 200%), reflowing them instead of zooming the page; a two-finger double tap puts them back to 100%, and the size is kept on that device.
