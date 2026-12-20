@@ -4420,11 +4420,14 @@ button, .topbar, .sidebar, .sessions-sheet, .mobile-dock, .sysop-head, .goal-act
   /* Slim quiet touch-key row: collapsed by default, shown when keyboard toggle is active */
   .touch-keys {
     display: none;
-    grid-template-columns: repeat(3, minmax(0, 1fr)) 5px repeat(5, minmax(0, 1fr));
+    grid-template-columns: repeat(3, minmax(0, 1fr)) 4px repeat(5, minmax(0, 1fr)) 4px minmax(0, 1fr);
     gap: 4px;
     align-items: center;
   }
   .app[data-mobile-keys="1"] .touch-keys { display: grid; }
+  /* The keyboard goes over the terminal (kb-overlay.js): the terminal keeps its size and slides up, the rows it covers clipped */
+  .app[data-kb-freeze="1"] .term-wrap { overflow: hidden; overflow: clip; }
+  .app[data-kb-freeze="1"] #terminal { transition: transform var(--dur-fast) ease-out; }
   .touch-keys .keys-gap { display: block; }
   .touch-keys button {
     appearance: none;
@@ -9948,3 +9951,71 @@ body.is-dragging-list, body.is-dragging-list * { cursor: grabbing !important; }
   content: "→ " / "";
   color: var(--text-dim);
 }
+
+/* Text selection on a touch screen (term-select.js): the terminal's rows as plain text over it, selected by the system */
+.term-select {
+  position: absolute;
+  inset: 0;
+  z-index: 12;
+  background: var(--bg);
+}
+/* it looks like the terminal on purpose (same rows, same place): the accent frame says it is not */
+.term-select::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border: 2px solid var(--accent);
+  border-radius: var(--r);
+  pointer-events: none;
+}
+.term-select-rows {
+  position: absolute;
+  inset: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+  white-space: pre;
+  line-height: var(--ts-row-h, 1.2em);
+  -webkit-user-select: text;
+  user-select: text;
+  -webkit-touch-callout: default;
+  touch-action: pan-x pan-y pinch-zoom;
+  cursor: text;
+}
+.ts-row { height: var(--ts-row-h, 1.2em); }
+.term-select-rows::selection,
+.term-select-rows ::selection { background: var(--accent-bg); }
+.term-select-bar {
+  position: absolute;
+  left: 50%;
+  top: 8px;
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  max-width: calc(100% - 16px);
+  padding: 4px 4px 4px 12px;
+  border-radius: 14px;
+  border: 1px solid var(--border);
+  background: var(--sheet);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35);
+  font-family: var(--sans);
+  font-size: var(--fs);
+  color: var(--text-dim);
+  -webkit-user-select: none;
+  user-select: none;
+}
+.term-select-hint { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+.term-select-bar button {
+  appearance: none;
+  flex: none;
+  min-height: 36px;
+  padding: 0 12px;
+  border-radius: 10px;
+  border: 1px solid var(--border);
+  background: var(--surface-2);
+  color: var(--text);
+  font: inherit;
+  cursor: pointer;
+}
+.term-select-bar .term-select-copy { background: var(--accent); border-color: var(--accent); color: #fff; }
+.term-select-bar .term-select-copy:disabled { display: none; }

@@ -39,6 +39,7 @@ import {
   createTerminalPathLinkProvider,
   createWrappedUrlLinkProvider,
 } from './file-preview.js';
+import { noteRestSize, scheduleKbShift, syncKbOverlay } from './kb-overlay.js';
 
 export const tabSessions = state.tabSessions;
 
@@ -421,6 +422,7 @@ export function fitAndResize() {
     if (sess === active) fitSession(sess, true);
     else sess.needsFit = true;
   }
+  noteRestSize();
 }
 
 export function scheduleFit() {
@@ -528,6 +530,7 @@ export function syncMobileKeys() {
   const showKeys = isMob && !sheetOpen && (state.mobileKeysPinned || (kbTerm && !state.mobileKeysDismissedForKb));
   dom.appEl.dataset.mobileKeys = showKeys ? '1' : '0';
   if (dom.btnMobileKeys) dom.btnMobileKeys.dataset.on = showKeys ? '1' : '0';
+  syncKbOverlay();
 }
 
 let baseMobileH = (typeof document !== 'undefined' && typeof window !== 'undefined')
@@ -1113,7 +1116,7 @@ export function getSmartSelection(termObj) {
   return out.join('\n');
 }
 
-function copyTextSilently(text) {
+export function copyTextSilently(text) {
   if (!text) return;
   if (navigator.clipboard?.writeText) {
     navigator.clipboard.writeText(text).catch(() => {});
@@ -1142,6 +1145,46 @@ async function readClipboardImagesViaApi() {
   } catch (_) {
     return [];
   }
+}
+
+// The Paste key of the phone's key row: the clipboard's image (uploaded, its path pasted) or its text, as a bracketed paste. One
+// read of the clipboard, started in the tap itself: iOS asks once ("Paste" bubble) and refuses a read made after an await.
+export function pasteFromClipboard() {
+  const sess = activeSession();
+  if (!sess) return Promise.resolve('none');
+  const clip = navigator.clipboard;
+  let read;
+  if (clip && typeof clip.read === 'function') {
+    read = clip.read().then(async (items) => {
+      const blobs = [];
+      let text = '';
+      for (const it of items) {
+        const img = it.types.find((ty) => ty.startsWith('image/'));
+        if (img) blobs.push(await it.getType(img));
+        else if (!text && it.types.includes('text/plain')) text = await (await it.getType('text/plain')).text();
+      }
+      return { blobs, text };
+    });
+  } else if (clip && typeof clip.readText === 'function') {
+    read = clip.readText().then((text) => ({ blobs: [], text }));
+  } else {
+    read = Promise.reject(new Error('no clipboard'));
+  }
+  return read.then(async ({ blobs, text }) => {
+    if (blobs.length) {
+      await uploadAndPasteImages(blobs, sess);
+      return 'image';
+    }
+    if (!text) {
+      showTermToast(tr('terminal.paste_empty'), '', 2000);
+      return 'empty';
+    }
+    sess.term.paste(text);
+    return 'text';
+  }, () => {
+    showTermToast(tr('terminal.paste_denied'), 'warn', 3200);
+    return 'denied';
+  });
 }
 
 export function createTabSession(address) {
@@ -1368,8 +1411,8 @@ export function createTabSession(address) {
   }, { passive: true });
   paneEl.addEventListener('mouseleave', () => { if (sbEdge) { sbEdge = false; syncScrollbar(); } });
 
-  term.onScroll((ydisp) => { touchOffsetOnScroll(sess, ydisp); onScrollMaybe(); syncScrollbar(); });
-  term.onRender(() => { touchOffsetOnRender(sess); if (!isTouchActive()) onScrollMaybe(); });
+  term.onScroll((ydisp) => { touchOffsetOnScroll(sess, ydisp); onScrollMaybe(); syncScrollbar(); if (state.activeId === sess.address) scheduleKbShift(); });
+  term.onRender(() => { touchOffsetOnRender(sess); if (!isTouchActive()) onScrollMaybe(); if (state.activeId === sess.address) scheduleKbShift(); });
   term.onResize(() => clearTouchOffset(sess));
   const vp = paneEl.querySelector('.xterm-viewport');
   if (vp) vp.addEventListener('scroll', () => { if (!isTouchActive()) { onScrollMaybe(); syncScrollbar(); } }, { passive: true });
@@ -1655,6 +1698,7 @@ export function connectPty(address, opts = {}) {
   }
 
   state.activeId = address;
+  if (typeof actions.termTabSwitched === 'function') actions.termTabSwitched();
   if (!opts.passive && document.visibilityState !== 'hidden') {
     sendStudioPresence('foreground', address);
   }
