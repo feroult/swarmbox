@@ -460,6 +460,7 @@ class StudioInTheBrowser(unittest.TestCase):
             self.assertTrue(got)
         with self.step(page, "paste"):
             page.eval("document.querySelector('#touch-keys [data-act=paste]').click(), true")
+            time.sleep(0.5)     # the clipboard is read asynchronously: an Enter at once can reach the shell before the text
             page.key("Enter")
             page.eval("window.__keyboard(0), true")
             page.wait_for("document.getElementById('app').dataset.kbFreeze === '0' && !document.getElementById('terminal').style.transform",
@@ -476,16 +477,26 @@ class StudioInTheBrowser(unittest.TestCase):
             self.assertIn("pasted-ok", rows)
             # the press opened no keyboard
             self.assertFalse(page.eval("!!document.activeElement?.classList.contains('xterm-helper-textarea')"))
+            # the bar says the mode and offers the way out; Copy comes with a selection
+            bar = ("(() => { const b = document.querySelector('.term-select-bar'); return { has: b.dataset.has, buttons:"
+                   " [...b.querySelectorAll('button')].filter((x) => x.offsetWidth).map((x) => x.textContent) }; })()")
+            self.assertEqual(page.eval(bar), {"has": "0", "buttons": ["Cancel"]})
+            # the first row can be scrolled out from under the bar
+            self.assertTrue(page.eval("(() => { const v = document.querySelector('.term-select-rows'), was = v.scrollTop; v.scrollTop = 0;"
+                                      " const free = v.firstChild.getBoundingClientRect().top"
+                                      " >= document.querySelector('.term-select-bar').getBoundingClientRect().bottom;"
+                                      " v.scrollTop = was; return free; })()"))
         with self.step(page, "copy"):
             got = page.eval("""new Promise((ok) => {
               const rows = [...document.querySelectorAll('.term-select .ts-row')];
               const a = rows.find((r) => r.textContent === '198'), b = rows.find((r) => r.textContent === '199');
               const r = document.createRange(); r.setStart(a.firstChild, 0); r.setEnd(b.firstChild, 3);
               getSelection().removeAllRanges(); getSelection().addRange(r);
-              setTimeout(() => { document.querySelector('.term-select-copy').click();
-                ok({ copied: window.__copied, open: !!document.querySelector('.term-select') }); }, 100);
+              setTimeout(() => { const title = document.querySelector('.term-select-title').textContent;
+                document.querySelector('.term-select-copy').click();
+                ok({ title, copied: window.__copied, open: !!document.querySelector('.term-select') }); }, 100);
             })""")
-            self.assertEqual(got, {"copied": "198\n199", "open": False})
+            self.assertEqual(got, {"title": "2 lines", "copied": "198\n199", "open": False})
         with self.step(page, "tap back"):
             # the view looks like the terminal: a plain tap on it goes back to the terminal, its keyboard up
             self.long_press(page, x, y)

@@ -76,9 +76,11 @@ its *Paste* bubble).
 A long press on the terminal opens the selection view (`public/app/term-select.js`): the terminal's text, scrollback included, laid over
 it row for row in its font, as plain text the phone selects natively (handles, magnifier, the system's Copy). What is copied, from that
 menu or the view's Copy button, goes through the same smart copy as a desk's selection (soft wraps and the agents' boxes undone). The view
-is a still of the terminal: Close, Esc, a copy from its button or another tab leaves it, and so does a plain tap on its text, which brings
-the keyboard back up. Its bar at the top (the hint, Copy, Close) tells the view from the terminal; nothing frames it, since a ring
-around the whole terminal reads as a stray focus outline.
+is a still of the terminal: Cancel, Esc, a copy from its button or another tab leaves it, and so does a plain tap on its text, which brings
+the keyboard back up. Its bar at the top tells the view from the terminal: filled with the primary button's colours (`--btn-grad-*`,
+`--btn-text`, AA in every theme; never white on `--accent`, which is light in the dark themes), it names the mode and what to do. One
+button is solid at a time: Cancel until something is selected, then Copy, beside how many lines are. The text can be scrolled out from
+under it. Nothing frames the view, since a ring around the whole terminal reads as a stray focus outline.
 
 ## On a phone's Home Screen
 

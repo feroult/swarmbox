@@ -4,10 +4,11 @@
 // lays its text over it, row for row in its font and size, scrolled where the terminal is: plain text the phone selects natively.
 // What is copied, from the system's menu or the Copy button, is the same rows selected in the terminal and copied with its smart copy
 // (soft wraps and the agents' boxes undone, getSmartSelection). The view is a still: it closes with a plain tap on its text (back to
-// the terminal, keyboard up), Close, Esc, a copy from its button, or a tab switch.
+// the terminal, keyboard up), Cancel, Esc, a copy from its button, or a tab switch.
 
 import { state, dom, activeSession } from './state.js';
 import { t } from './i18n.js';
+import { ICO_COPY_SVG, ICO_TEXT_SELECT_SVG } from './icons.js';
 import { sessionRowHeight } from './touch-scroll.js';
 import { getSmartSelection, copyTextSilently } from './terminal.js';
 import { showTermToast } from './ui-chrome.js';
@@ -93,7 +94,17 @@ function syncCopyButton() {
   const sel = window.getSelection ? window.getSelection() : null;
   const has = Boolean(sel && !sel.isCollapsed && sel.rangeCount && view.rowsEl.contains(sel.anchorNode));
   view.copyBtn.disabled = !has;
-  view.hintEl.hidden = has;
+  view.bar.dataset.has = has ? '1' : '0';
+  let title = t('terminal.select_title');
+  if (has) {
+    const a = pointIn(view.rowsEl, sel.anchorNode, sel.anchorOffset);
+    const b = pointIn(view.rowsEl, sel.focusNode, sel.focusOffset);
+    title = t('terminal.select_lines', { n: a && b ? Math.abs(a.y - b.y) + 1 : 1 });
+  }
+  // written only when it changes: it is a live region, and a drag of the handles fires this many times a second
+  if (view.titleEl.textContent !== title) view.titleEl.textContent = title;
+  const hint = t(has ? 'terminal.select_adjust' : 'terminal.select_hint');
+  if (view.hintEl.textContent !== hint) view.hintEl.textContent = hint;
 }
 
 export function isTermSelectOpen() {
@@ -151,19 +162,28 @@ export function openTermSelect() {
 
   const bar = document.createElement('div');
   bar.className = 'term-select-bar';
+  const icoEl = document.createElement('span');
+  icoEl.className = 'term-select-ico';
+  icoEl.innerHTML = ICO_TEXT_SELECT_SVG;
+  const wordsEl = document.createElement('div');
+  wordsEl.className = 'term-select-words';
+  const titleEl = document.createElement('span');
+  titleEl.className = 'term-select-title';
+  titleEl.setAttribute('role', 'status');
   const hintEl = document.createElement('span');
   hintEl.className = 'term-select-hint';
-  hintEl.textContent = t('terminal.select_hint');
+  wordsEl.append(titleEl, hintEl);
   const copyBtn = document.createElement('button');
   copyBtn.type = 'button';
   copyBtn.className = 'term-select-copy';
-  copyBtn.textContent = t('terminal.select_copy');
+  copyBtn.innerHTML = ICO_COPY_SVG;
+  copyBtn.append(t('terminal.select_copy'));
   copyBtn.disabled = true;
   const closeBtn = document.createElement('button');
   closeBtn.type = 'button';
   closeBtn.className = 'term-select-close';
-  closeBtn.textContent = t('terminal.select_close');
-  bar.append(hintEl, copyBtn, closeBtn);
+  closeBtn.textContent = t('terminal.select_cancel');
+  bar.append(icoEl, wordsEl, closeBtn, copyBtn);
   el.append(rowsEl, bar);
 
   // keep the selection: a press on the bar must not clear it before its click
@@ -173,7 +193,7 @@ export function openTermSelect() {
     const text = selectionText();
     if (!text) return;
     copyTextSilently(text);
-    showTermToast(t('terminal.copied'), '', 1600);
+    showTermToast(`✓ ${t('terminal.copied')}`, 'ok', 1600);
     closeTermSelect();
   });
   closeBtn.addEventListener('click', () => closeTermSelect());
@@ -220,13 +240,16 @@ export function openTermSelect() {
       closeTermSelect();
     }
   };
-  view = { el, rowsEl, copyBtn, hintEl, sess, onSel, onKey };
+  view = { el, rowsEl, bar, copyBtn, titleEl, hintEl, sess, onSel, onKey };
   document.addEventListener('selectionchange', onSel);
   document.addEventListener('keydown', onKey, true);
   host.appendChild(el);
   if (dom.appEl) dom.appEl.dataset.termSelect = '1';
-  // the same rows where the terminal shows them
-  rowsEl.scrollTop = Math.round(buf.viewportY * rowH);
+  syncCopyButton();
+  // the same rows where the terminal shows them, with room above the first one: it can be scrolled out from under the bar
+  const room = bar.offsetTop + bar.offsetHeight + 8;
+  rowsEl.style.paddingTop = `${room}px`;
+  rowsEl.scrollTop = Math.round(buf.viewportY * rowH) + room;
   return true;
 }
 

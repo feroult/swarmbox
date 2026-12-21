@@ -4669,7 +4669,7 @@ button, .topbar, .sidebar, .sessions-sheet, .mobile-dock, .sysop-head, .goal-act
     transform: scale(0.94);
     background: var(--accent-bg);
     border-color: var(--border-strong);
-    color: #fff;
+    color: var(--accent-bright);
   }
 
   /* Terminal-mode dock row: clean [Sysop ⌃] capsule + primary [Speak] pill */
@@ -6932,7 +6932,7 @@ summary.s-adv-summary > .s-badge {
 .spop-btn.primary {
   background: linear-gradient(135deg, var(--btn-grad-1), var(--btn-grad-2));
   border-color: rgba(196, 181, 253, 0.45);
-  color: #fff;
+  color: var(--btn-text);
 }
 .spop-btn.green {
   background: linear-gradient(135deg, #16a34a, #15803d);
@@ -10266,42 +10266,70 @@ body.is-dragging-list, body.is-dragging-list * { cursor: grabbing !important; }
 }
 .ts-row { height: var(--ts-row-h, 1.2em); }
 .term-select-rows::selection,
-.term-select-rows ::selection { background: var(--accent-bg); }
+.term-select-rows ::selection { background: color-mix(in srgb, var(--accent) 34%, transparent); }
+/* the mode's bar: filled with the primary button's colours, whose label reads at AA in every theme, so it is seen at once. One solid
+   button at a time, the likely next step: Cancel until something is selected, then Copy. */
 .term-select-bar {
   position: absolute;
-  left: 50%;
   top: 8px;
-  transform: translateX(-50%);
+  left: 8px;
+  right: 8px;
+  max-width: 480px;
+  margin: 0 auto;
   display: flex;
   align-items: center;
   gap: 8px;
-  max-width: calc(100% - 16px);
-  padding: 4px 4px 4px 12px;
-  border-radius: 14px;
-  border: 1px solid var(--border);
-  background: var(--sheet);
-  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35);
+  min-height: 56px;
+  padding: 6px 6px 6px 14px;
+  border-radius: 16px;
+  background: linear-gradient(180deg, var(--btn-grad-1), var(--btn-grad-2));
+  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.32), inset 0 1px 0 rgba(255, 255, 255, 0.18);
   font-family: var(--sans);
-  font-size: var(--fs);
-  color: var(--text-dim);
+  color: var(--btn-text);
   -webkit-user-select: none;
   user-select: none;
+  -webkit-touch-callout: none;
+  animation: term-select-in var(--dur-slow) var(--ease);
 }
-.term-select-hint { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+@keyframes term-select-in { from { opacity: 0; transform: translateY(-12px); } }
+.term-select-ico { flex: none; display: inline-flex; margin-right: 2px; }
+.term-select-ico svg { width: 20px; height: 20px; }
+.term-select-bar[data-has="1"] .term-select-ico { display: none; }
+.term-select-words { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px; line-height: 1.25; }
+.term-select-title { font-size: 15px; font-weight: 650; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.term-select-hint { font-size: var(--fs); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .term-select-bar button {
   appearance: none;
   flex: none;
-  min-height: 36px;
-  padding: 0 12px;
-  border-radius: 10px;
-  border: 1px solid var(--border);
-  background: var(--surface-2);
-  color: var(--text);
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 44px;
+  padding: 0 14px;
+  border-radius: 11px;
+  border: 1px solid var(--btn-text);
+  background: var(--btn-text);
+  color: var(--btn-grad-2);
   font: inherit;
+  font-size: 14px;
+  font-weight: 650;
   cursor: pointer;
+  touch-action: manipulation;
+  transition: transform var(--dur-fast) ease;
 }
-.term-select-bar .term-select-copy { background: var(--accent); border-color: var(--accent); color: #fff; }
+.term-select-bar button:active { transform: scale(0.96); }
+.term-select-bar button:focus-visible { outline: 2px solid var(--btn-text); outline-offset: 2px; }
+.term-select-bar button svg { width: 16px; height: 16px; }
 .term-select-bar .term-select-copy:disabled { display: none; }
+.term-select-bar[data-has="1"] .term-select-close {
+  background: transparent;
+  border-color: color-mix(in srgb, var(--btn-text) 55%, transparent);
+  color: var(--btn-text);
+}
+@media (max-width: 359px) {
+  .term-select-bar button { padding: 0 10px; }
+  .term-select-bar button svg { display: none; }
+}
 
 /* Settings › Voice › Microphone: the level of the microphone test (mic-check.js) */
 .mic-check-meter { height: 4px; margin-top: 8px; border-radius: 2px; background: var(--border); overflow: hidden; max-width: 240px; }
