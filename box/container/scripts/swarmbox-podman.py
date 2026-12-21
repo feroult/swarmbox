@@ -2,7 +2,7 @@
 """swarmbox-podman: what the nested Podman of the box holds, and freeing its space (docs/nested-podman.md, "Freeing space").
 
   swarmbox-podman status [--json]            the space it takes, its images, containers and volumes
-  swarmbox-podman prune WHAT                 free space: stopped, dangling, unused, volumes or all
+  swarmbox-podman prune WHAT [--older-than D] free space: stopped, dangling, unused, volumes or all
   swarmbox-podman rm KIND NAME...            remove an image, a container or a volume (KIND: image, container, volume)
   swarmbox-podman api [--json]               how the API service (podman -c <box> from the host) runs, and whether it runs now
   swarmbox-podman api on-demand|always       choose it; it applies at once (the containers keep running)
@@ -12,6 +12,8 @@ prune dangling   removes the images without a name (what a rebuild left)
 prune unused     removes every image no container uses, named or not
 prune volumes    removes the volumes no container uses: their data goes with them
 prune all        stopped, then unused (never the volumes)
+--older-than D   only images made more than D ago (Podman's until filter, e.g. 24h): the automatic cleanup never takes the image a
+                 pull or a build is making at that moment
 
 api on-demand    the default: the service starts at the first connection and ends after 2 minutes without one (~55 MB less)
 api always       the service runs all the time (a client that cannot bear the second the first connection takes)
@@ -190,7 +192,7 @@ def removed_lines(r):
     return [line for line in r.stdout.splitlines() if line.strip() and not line.startswith(("Deleted", "Total"))]
 
 
-def prune_one(what):
+def prune_one(what, older_than=None):
     if what == "stopped":
         say("swarmbox-podman: removing the stopped containers and the pods with none running")
         cs = containers()
@@ -207,6 +209,8 @@ def prune_one(what):
     elif what in ("dangling", "unused"):
         say("swarmbox-podman: removing the images %s" % ("without a name" if what == "dangling" else "no container uses"))
         args = ["image", "prune", "--force"] + (["--all"] if what == "unused" else [])
+        if older_than:
+            args += ["--filter", "until=%s" % older_than]
         n = len(removed_lines(podman(args)))
         say("swarmbox-podman: %d removed" % n)
     elif what == "volumes":
@@ -216,11 +220,14 @@ def prune_one(what):
 
 
 def cmd_prune(args):
+    older_than = None
+    if len(args) == 3 and args[1] == "--older-than" and re.fullmatch(r"[0-9]+[smh]", args[2]):
+        older_than, args = args[2], args[:1]
     if len(args) != 1 or args[0] not in PRUNE:
-        raise Fail("prune takes one of: %s" % ", ".join(PRUNE), 2)
+        raise Fail("prune takes one of: %s (and --older-than D, e.g. 24h)" % ", ".join(PRUNE), 2)
     before = total_size()
     for what in (("stopped", "unused") if args[0] == "all" else (args[0],)):
-        prune_one(what)
+        prune_one(what, older_than)
     freed = max(0, before - total_size())
     say("swarmbox-podman: freed %s" % human(freed))
     return 0

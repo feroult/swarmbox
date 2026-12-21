@@ -373,7 +373,7 @@ class CleanTest(DiskBase):
         r = self.run_disk("clean", "safe")
         self.assertEqual((r.returncode, r.stdout), (0, ""), r.stderr)
         self.assertEqual(sorted(os.listdir(vdir)), ["2.0.0", "3.0.0", "current-link", "keep-dir"])
-        self.assertIn("podman prune dangling", self.calls())
+        self.assertIn("podman prune dangling --older-than 24h", self.calls())
         self.assertNotIn("podman prune all", self.calls())
         self.assertIn("swarmbox-disk: freed 2.1 kB", r.stderr)
 

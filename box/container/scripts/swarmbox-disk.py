@@ -574,7 +574,8 @@ def clean_safe(home, dhome):
         free_before = disk_usage(home)["free"]
         size_before = bucket_containers()["size"]
         try:
-            r = subprocess.run([prog, "prune", "dangling"], capture_output=True, text=True, timeout=CLEAN_TIMEOUT)
+            # only images left unnamed for a day: one a pull or a build is making right now has no name yet either
+            r = subprocess.run([prog, "prune", "dangling", "--older-than", "24h"], capture_output=True, text=True, timeout=CLEAN_TIMEOUT)
             if r.returncode == 0:
                 free_after = disk_usage(home)["free"]
                 size_after = bucket_containers()["size"]

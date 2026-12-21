@@ -9,8 +9,10 @@ all of `$HOME` or `/nix/store`.
   - **Claude Code old versions** (`addons/claude/prepare.sh` at box start and `swarmbox-disk clean safe` daily): keeps the
     active version pointed to by `~/.local/bin/claude` plus the 1 most recently modified other version in
     `~/.local/share/claude/versions`, and removes older regular files in that folder.
-  - **Dangling nested Podman images** (`swarmbox-disk clean safe` in `entrypoint.sh`'s daily wall-clock loop): removes
-    untagged `<none>` images with zero containers (`swarmbox-podman prune dangling`), never touching named images or volumes.
+  - **Dangling nested Podman images** (`swarmbox-disk clean safe` in `entrypoint.sh`'s daily wall-clock loop, never in its
+    first pass at boot): removes untagged `<none>` images with zero containers made more than a day ago
+    (`swarmbox-podman prune dangling --older-than 24h`), never touching named images or volumes. The age limit keeps it away
+    from an image a pull or a build is making at that moment, which has no name yet either.
   - **Dangling host images** (`swarmbox warden`): after a successful `update` or `load` switch — or on an explicit `prune`
     request — the warden runs `podman image prune --force` (dangling only, never `--all`), keeping the running image,
     `localhost/swarmbox:box-<name>-previous` for rollback, and every other named image on the host.

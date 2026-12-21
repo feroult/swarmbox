@@ -675,8 +675,9 @@ GPUEOF
         log "step 12: done (swarmbox addon status)"
         # the addons that follow the newest release (VERSION=latest, with a newest.sh) are brought to it now and then once a day (addons.auto_update=0:
         # never): `swarmbox-addon refresh` asks each one's newest.sh, installs a newer release beside the one in use and swaps it in;
-        # afterwards, `swarmbox-disk clean safe` runs Tier 1 non-destructive hygiene (old Claude Code versions and dangling nested Podman images)
-        local next what name from to disk_out
+        # afterwards, `swarmbox-disk clean safe` runs Tier 1 non-destructive hygiene (old Claude Code versions and dangling nested Podman images),
+        # never in the first pass: at boot the user's first pulls and builds start, and an agent addon's own prepare.sh already trims its old versions
+        local next what name from to disk_out disk_pass=0
         trap 'kill "$!" 2>/dev/null; exit 0' TERM
         while :; do
             next=$(( $(date +%s) + ${SWARMBOX_TEST_REFRESH_EVERY:-86400} ))
@@ -694,7 +695,8 @@ GPUEOF
                     esac
                 done <<< "$out"
             fi
-            if command -v swarmbox-disk > /dev/null 2>&1; then
+            disk_pass=$((disk_pass + 1))
+            if [ "$disk_pass" -gt 1 ] && command -v swarmbox-disk > /dev/null 2>&1; then
                 disk_out=$(swarmbox-disk clean safe 2>&1 || true)
                 case "$disk_out" in
                     ""|*"freed 0 B"*) ;;

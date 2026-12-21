@@ -175,6 +175,14 @@ class ContainersCli(unittest.TestCase):
         self.assertEqual(self.run_cli("prune", "dangling").returncode, 0)
         self.assertEqual(self.changes(), ["image prune --force"])
 
+    def test_prune_dangling_older_than_passes_the_until_filter(self):
+        self.assertEqual(self.run_cli("prune", "dangling", "--older-than", "24h").returncode, 0)
+        self.assertEqual(self.changes(), ["image prune --force --filter until=24h"])
+
+    def test_prune_older_than_without_a_duration_is_a_usage_error_that_touches_nothing(self):
+        self.assertEqual(self.run_cli("prune", "dangling", "--older-than", "soon").returncode, 2)
+        self.assertEqual(self.calls(), [])
+
     def test_prune_volumes_takes_only_unused_volumes(self):
         self.assertEqual(self.run_cli("prune", "volumes").returncode, 0)
         self.assertEqual(self.changes(), ["volume prune --force"])
