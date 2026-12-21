@@ -2438,11 +2438,11 @@ button.brand:focus-visible { outline: 1px solid var(--accent); outline-offset: 1
   animation: sb-pulse 0.95s ease-in-out infinite;
 }
 
-/* The last prompt sent to the active agent (ask-bar.js): the second row of the stage's header, shown for every agent tab so the
-   terminal keeps its size. The same surface as the topbar and the sidebar, the same inset: its ❯ sits in the column of the agent's icon
+/* The last prompt sent to the active agent (ask-bar.js): the second row of the stage's header, always there so every tab's terminal
+   has one size and a tab switch resizes nothing (a shell's row is blank). The same surface as the topbar and the sidebar, the same inset: its ❯ sits in the column of the agent's icon
    above (12px + 15px) and its text starts where the agent's name does. The agent's colour (--ask-ac) is on the ❯ only. A button that
    cannot work is not shown (never a disabled one); the full text and the earlier prompts open over the terminal, never pushing it. */
-.stage:has(> .ask-bar:not([hidden])) > .topbar { border-bottom-color: color-mix(in srgb, var(--border) 55%, transparent); }
+.stage:has(> .ask-bar) > .topbar { border-bottom-color: color-mix(in srgb, var(--border) 55%, transparent); }
 .ask-bar {
   position: relative;
   flex-shrink: 0;
@@ -2450,7 +2450,7 @@ button.brand:focus-visible { outline: 1px solid var(--accent); outline-offset: 1
   background: var(--surface);
   border-bottom: 1px solid var(--border);
 }
-.ask-bar[hidden] { display: none; }
+.ask-bar[data-blank="1"] > * { visibility: hidden; }
 .ask-row {
   display: flex;
   align-items: center;
@@ -4419,9 +4419,16 @@ button, .topbar, .sidebar, .sessions-sheet, .mobile-dock, .sysop-head, .goal-act
     padding-bottom: 9px;
   }
 
+  /* An approval floats over the bottom of the terminal, above the dock, never in it: a dock that grew would take rows from the
+     terminal, and the agent would redraw for the PTY's new size when it came and again when it went. */
   .mobile-approval {
-    position: relative;
-    overflow: hidden;
+    position: absolute;
+    left: calc(12px + env(safe-area-inset-left, 0px));
+    right: calc(12px + env(safe-area-inset-right, 0px));
+    bottom: calc(100% + 8px);
+    max-height: 60vh;
+    overflow-y: auto;
+    box-shadow: inset 2px 0 0 var(--warn), 0 -12px 32px color-mix(in srgb, var(--bg) 70%, transparent);
     display: flex;
     flex-direction: column;
     gap: 8px;
@@ -4429,7 +4436,6 @@ button, .topbar, .sidebar, .sessions-sheet, .mobile-dock, .sysop-head, .goal-act
     border-radius: var(--r-lg);
     background: var(--surface-2);
     border: 1px solid color-mix(in srgb, var(--warn) 16%, transparent);
-    box-shadow: inset 2px 0 0 var(--warn);
   }
   .approval-info { display: flex; flex-direction: column; gap: 8px; font-size: var(--fs); line-height: 1.4; }
   .approval-info .approval-badge { flex-shrink: 0; }

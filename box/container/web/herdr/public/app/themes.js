@@ -467,6 +467,21 @@ export function computeLineHeight() {
   return LINE_HEIGHT_PRESETS[effectiveLineHeightKey()] || 1.26;
 }
 
+// Whether the phone is upright. Not the window's shape: with the on-screen keyboard up the window is shorter than wide on an upright
+// phone (393x333 on an iPhone), which gave the font of a turned one, more columns and a resize each time the keyboard came.
+// A narrow desktop window has no keyboard over it: its own shape decides there.
+export function isPortrait() {
+  const shape = window.innerWidth < window.innerHeight;
+  const touch = typeof window.matchMedia === 'function' && window.matchMedia('(pointer: coarse)').matches;
+  if (!touch) return shape;
+  try {
+    const o = window.screen && window.screen.orientation && window.screen.orientation.type;
+    if (typeof o === 'string' && o) return o.startsWith('portrait');
+  } catch (_) {}
+  if (typeof window.orientation === 'number') return window.orientation === 0 || window.orientation === 180;
+  return shape;
+}
+
 // Dynamic column-aware font sizing:
 // Desktop defaults to a comfortable 16.5px (adjustable via Settings or Alt+-/=/0).
 // On phones (<= 860px), pick the exact font size so >= 51 columns fit upright (keeping the
@@ -478,7 +493,7 @@ export function computeFontSize() {
     base = 16.5;
   } else {
     const usable = Math.max(240, ((dom.termWrapEl && dom.termWrapEl.clientWidth) || w) - 18);
-    const targetCols = w < window.innerHeight ? 51 : 94;
+    const targetCols = isPortrait() ? 51 : 94;
     const raw = usable / (targetCols * 0.605);
     base = Math.max(10.5, Math.min(15, Math.round(raw * 2) / 2));
   }

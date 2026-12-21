@@ -1,6 +1,7 @@
 """The terminal on a phone, through node: the keyboard that goes over the terminal (public/app/kb-overlay.js: the size kept, how far the
 terminal slides) and the selection view's mapping back to the buffer (public/app/term-select.js: columns of wide characters, the cells
-selected for the smart copy). The browser side (no resize reaches the PTY, Paste, a long press, the system's selection) is in
+selected for the smart copy). The pinned row of terminal keys takes the same freeze. The browser side (no resize reaches the PTY, Paste, a long press, the
+system's selection) is in
 tests/slow/test_studio_browser.py.
 
 One node process answers every case; each test reads its own part.
@@ -65,6 +66,24 @@ state.mobileKbOpen = true;
 kb.syncKbOverlay();
 out.deskSizeIgnored = snap();
 
+// ---- the row of terminal keys pinned without the keyboard: the same freeze, and the size it leaves is never taken as the rest size
+state.mobileKbOpen = false;
+dom.appEl.dataset.mobileKeys = '0';
+kb.syncKbOverlay();
+host.clientHeight = 700;
+kb.noteRestSize();
+dom.appEl.dataset.mobileKeys = '1';
+host.clientHeight = 656;
+kb.syncKbOverlay();
+out.keysPinned = snap();
+kb.noteRestSize();
+dom.appEl.dataset.mobileKeys = '0';
+kb.syncKbOverlay();
+out.keysUnpinned = snap();
+dom.appEl.dataset.mobileKeys = '1';
+kb.syncKbOverlay();
+out.keysAgain = snap();
+
 // ---- columns of a row with a wide character: a, 世 (two cells), b, then blanks
 const cells = [['a', 1], ['世', 2], ['', 0], ['b', 1], ['', 1], ['', 1]];
 const line = { getCell: (x) => (x < cells.length ? { getChars: () => cells[x][0], getWidth: () => cells[x][1] } : undefined) };
@@ -116,6 +135,11 @@ class PhoneTerminal(unittest.TestCase):
 
     def test_a_size_taken_at_a_desk_width_is_not_kept(self):
         self.assertEqual(self.got["deskSizeIgnored"], {"freeze": "1", "height": "700px"})
+
+    def test_the_pinned_row_of_keys_keeps_the_terminal_size_too(self):
+        self.assertEqual(self.got["keysPinned"], {"freeze": "1", "height": "700px"})
+        self.assertEqual(self.got["keysUnpinned"], {"freeze": "0", "height": ""})
+        self.assertEqual(self.got["keysAgain"], {"freeze": "1", "height": "700px"}, "the size with the row is never the rest size")
 
     def test_a_wide_character_takes_two_columns(self):
         self.assertEqual(self.got["cols"], [0, 1, 3, 4, 5])

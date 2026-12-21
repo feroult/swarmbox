@@ -1070,6 +1070,9 @@ if (sysopResizerEl) {
       } else {
         scheduleFit();
       }
+    } else {
+      // the fits held during the drag (scheduleFit) happen now
+      scheduleFit();
     }
   };
   sysopResizerEl.addEventListener('pointerdown', (e) => {

@@ -8,13 +8,14 @@
 // has no marker: its words are looked for in the history. An agent in the alternate screen keeps no history in the terminal, so its
 // bar has no way back (the button says why).
 //
-// The bar is shown for every agent tab, with or without a prompt, so the terminal keeps one size; never for a shell.
+// The bar's row is always there, so every tab's terminal has one size and a tab switch resizes nothing: an agent tab fills it, with or
+// without a prompt; a shell (or no tab) leaves it blank (data-blank, nothing in it to see, read or reach).
 
 import { state, actions, activeSession } from './state.js';
 import { tabAgentKind } from './icons.js';
 import { showTermToast, scrollWithin } from './ui-chrome.js';
 import { t as tr, locale } from './i18n.js';
-import { scheduleFit, focusTerminalIfDesktop, sendPromptRecord } from './terminal.js';
+import { focusTerminalIfDesktop, sendPromptRecord } from './terminal.js';
 import {
   createCapture, feedInput, findPromptLine, isPrompt, promptRows, promptText, RESERVED,
 } from './prompt-capture.js';
@@ -22,7 +23,7 @@ import {
 const MAX_MARKS = 20;
 const FLASH_MS = 1600;
 let els = null;
-let shownFor = null;     // the address the bar shows, or null (hidden)
+let shownFor = null;     // the agent address the bar shows, or null (blank)
 let popMode = '';        // '', 'full' or 'history'
 let history = [];        // the history popover's prompts, newest first
 let kbIdx = -1;
@@ -188,6 +189,16 @@ function current() {
   return shownFor ? state.prompts[shownFor] || null : null;
 }
 
+// blank: the row keeps its height (never display:none, which would resize the terminal) with nothing in it to see, read or focus
+function setBlank(e, blank) {
+  const v = blank ? '1' : '0';
+  if (e.bar.dataset.blank === v) return;
+  e.bar.dataset.blank = v;
+  e.bar.inert = blank;
+  if (blank) e.bar.setAttribute('aria-hidden', 'true');
+  else e.bar.removeAttribute('aria-hidden');
+}
+
 export function renderAskBar() {
   const e = getEls();
   if (!e) return;
@@ -196,12 +207,13 @@ export function renderAskBar() {
   const show = Boolean(kind);
   const wasShown = Boolean(shownFor);
   if (!show) {
-    if (wasShown) { shownFor = null; closePop(); e.bar.hidden = true; scheduleFit(); }
+    if (wasShown) { shownFor = null; closePop(); }
+    setBlank(e, true);
     return;
   }
   if (shownFor !== addr) closePop();
   shownFor = addr;
-  if (!wasShown) { e.bar.hidden = false; scheduleFit(); }
+  setBlank(e, false);
   const a = state.agentReg.byId.get(kind);
   e.bar.style.setProperty('--ask-ac', (a && a.color) || '');
   const p = current();

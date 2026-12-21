@@ -39,7 +39,7 @@ import {
   createTerminalPathLinkProvider,
   createWrappedUrlLinkProvider,
 } from './file-preview.js';
-import { noteRestSize, scheduleKbShift, syncKbOverlay } from './kb-overlay.js';
+import { isKbFrozen, noteRestSize, scheduleKbShift, syncKbOverlay } from './kb-overlay.js';
 
 export const tabSessions = state.tabSessions;
 
@@ -359,14 +359,32 @@ function viewTag(sess) {
   }
 }
 
+// A terminal with no room (the Sysop in focus takes the whole stage, a page laid out at zero width) is not shown: fitting it would
+// size the PTY to the server's floor (20 columns) and the agent would redraw there, then again when it comes back. Its size stays
+// what it was, and the fit waits for it to have room again (docs/web-terminal.md, "Terminal sizes").
+const MIN_PANE_PX = 24;
+export function paneCollapsed(sess) {
+  const el = sess && sess.term && sess.term.element && sess.term.element.parentElement;
+  return Boolean(el) && (el.clientWidth < MIN_PANE_PX || el.clientHeight < MIN_PANE_PX);
+}
+
 export function fitSession(sess, sendResize = true) {
   if (!sess) return;
   if (isTouchPinchOrCooldown()) {
     return;
   }
+  if (paneCollapsed(sess)) {
+    sess.needsFit = true;
+    // a cycle armed for this change (a panel toggle) has nothing to wait for
+    if (sess.resizing && !sess.resizeAwaitingServer) finishResizeCycle(sess);
+    return;
+  }
   try {
-    const nextFont = computeFontSize();
-    const nextLH = computeLineHeight();
+    // While the phone's keyboard is up the terminal keeps its size (kb-overlay.js), its font too: the window it leaves is shorter
+    // than wide, which computeFontSize would read as a turned phone and set a smaller font, so more columns and a resize.
+    const frozen = isKbFrozen();
+    const nextFont = frozen ? sess.term.options.fontSize : computeFontSize();
+    const nextLH = frozen ? sess.term.options.lineHeight : computeLineHeight();
     if (sess.term.options.fontSize !== nextFont) sess.term.options.fontSize = nextFont;
     if (sess.term.options.lineHeight !== nextLH) sess.term.options.lineHeight = nextLH;
     const wasAtBottom = isSessionAtBottom(sess);
@@ -441,6 +459,9 @@ export function fitAndResize() {
 
 export function scheduleFit() {
   if (isTouchPinchOrCooldown()) return;
+  // While the Sysop panel's edge is dragged, its width changes at every move: a pause of the hand would send the PTY a size on
+  // the way. The drag's end fits once (app.js endResize).
+  if (dom.appEl && dom.appEl.dataset.sysopResizing === '1') return;
   if (window.innerWidth <= 860) {
     // Debounce all mobile fit triggers (ResizeObserver, window.resize, keyboard slide animation)
     // so a 250ms iOS keyboard slide sends 1 clean final SIGWINCH instead of 5 intermediate ones.
@@ -457,7 +478,7 @@ export function scheduleFit() {
   // one clean final SIGWINCH to the agents' TUIs instead of 30+ intermediate reflows.
   // Instant panel toggles bypass scheduleFit() and call fitAndResize() synchronously.
   const active = activeSession();
-  if (active && active.isOwner !== false && !active.hydrating && active.ws && active.ws.readyState === 1 && typeof active.fitAddon.proposeDimensions === 'function') {
+  if (active && active.isOwner !== false && !active.hydrating && active.ws && active.ws.readyState === 1 && !paneCollapsed(active) && typeof active.fitAddon.proposeDimensions === 'function') {
     try {
       const prop = active.fitAddon.proposeDimensions();
       if (prop && prop.cols && prop.rows && (prop.cols !== active.lastCols || prop.rows !== active.lastRows)) {
@@ -1743,7 +1764,7 @@ export function connectPty(address, opts = {}) {
     if (sess.needsFit) {
       // Pre-mask before fitAddon.fit() when we are about to resize/claim, then send ONE atomic
       // claim+size message instead of racing a resize packet against a focus(claim) packet.
-      if (shouldClaim && !sess.hydrating && typeof sess.fitAddon.proposeDimensions === 'function') {
+      if (shouldClaim && !sess.hydrating && !paneCollapsed(sess) && typeof sess.fitAddon.proposeDimensions === 'function') {
         try {
           const prop = sess.fitAddon.proposeDimensions();
           if (prop && prop.cols && prop.rows && (prop.cols !== sess.lastCols || prop.rows !== sess.lastRows)) {

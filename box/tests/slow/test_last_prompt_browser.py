@@ -76,7 +76,7 @@ class TheLastPromptKeepsWhatTheAgentGot(unittest.TestCase):
         self.addCleanup(page.close)
         page.add_init_script(INIT)
         page.navigate(self.stack.url + "/")
-        page.wait_for("!!document.querySelector('#ask-bar') && !document.querySelector('#ask-bar').hidden", 15, "the last-prompt bar")
+        page.wait_for("!!document.querySelector('#ask-bar') && document.querySelector('#ask-bar').dataset.blank === '0'", 15, "the last-prompt bar")
         return page
 
     def screen(self, addr=None):

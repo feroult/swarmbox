@@ -65,7 +65,9 @@ saved in the box and its path typed into the terminal.
 The terminal keeps one size: the on-screen keyboard goes over it and never resizes the PTY, so an agent's screen is not redrawn (and
 nothing reflows) each time the keyboard comes or goes (`public/app/kb-overlay.js`). While the keyboard is up the terminal slides up so
 the rows by the cursor stay in view above it, the bottom of the screen by default, where a coding agent's prompt is; the rows it covers
-come back when it goes down. A turned phone (another width) is fitted again. The key row under the terminal has, after Esc, Tab, ^C, the
+come back when it goes down; the font stays too (the short window the keyboard leaves is not a turned phone). The row of terminal keys,
+pinned by its button, goes over the terminal the same way. A Sysop approval floats over the bottom of the terminal, above the dock. A
+turned phone (another width) is fitted again. The key row under the terminal has, after Esc, Tab, ^C, the
 arrows and Enter, **Paste** (the clipboard's text as a bracketed paste, or its image, saved in the box with its path typed; iOS asks with
 its *Paste* bubble).
 
@@ -143,6 +145,11 @@ never changes it. When the owner's window closes (or the phone leaves full scree
 and was used last, 2.5 seconds later on a close. When a window shows the wrong number of columns,
 `<workspace>/.local/state/swarmbox/pty-size.log` says why: one line per attach, size change, change of owner (with the reason), refused
 resize and detach. It keeps 2 MiB and one older file, `pty-size.log.1`.
+
+A resize makes the agent redraw its screen (Claude Code prints its conversation again), so a window sends one only when the room the
+terminal has really changes: the window, the sidebar or the Sysop panel opened or closed, the font. Switching tabs never does: the
+last-prompt bar's row is there for every tab, blank on a shell. The Sysop in focus, which takes the whole stage, leaves the terminal's
+size as it was instead of sizing it to nothing, and dragging the Sysop panel's edge sends one size, at the end of the drag.
 
 ## Scrollback
 

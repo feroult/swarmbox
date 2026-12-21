@@ -4,8 +4,9 @@ The Web Studio shows the last prompt the user sent to an agent as the second row
 the same surface and inset as the row above, its `❯` (in the agent's colour) in the column of the agent's icon, then the text (a click
 shows it all), the time, and the buttons: show it in the terminal, copy it, and the earlier prompts (Alt+H; ↑ ↓ and Enter go back to
 one). A button that cannot work is not shown: there is no way back for an agent that draws a full screen, so that button is not there,
-and in that agent's list Enter copies the prompt, and the list's foot says why. The bar is there for every agent tab, with or without
-a prompt, so the terminal keeps its size; a shell tab has none.
+and in that agent's list Enter copies the prompt, and the list's foot says why. The bar's row is always there, so every tab's terminal has one
+size and switching tabs resizes nothing (a resize makes an agent redraw, and Claude Code print its conversation again): an agent tab
+fills it, with or without a prompt; a shell tab leaves it blank.
 
 ## Where the prompts come from
 

@@ -22,6 +22,12 @@ export function kbShift({ hostH, visibleH, rowH, cursorY, atBottom }) {
   return top < max ? Math.max(0, Math.round(top)) : max;
 }
 
+// The row of terminal keys over the dock (its button pins it) takes room from the terminal like the keyboard does: the same freeze
+// keeps the PTY's size while it shows, instead of a resize each time it is pinned or unpinned.
+function keysRowShown() {
+  return Boolean(dom.appEl) && dom.appEl.dataset.mobileKeys === '1';
+}
+
 export function isKbFrozen() {
   return Boolean(dom.appEl) && dom.appEl.dataset.kbFreeze === '1';
 }
@@ -29,7 +35,7 @@ export function isKbFrozen() {
 // The terminal's size with the keyboard down, taken after each fit made without it: the size kept while it is up.
 export function noteRestSize() {
   const host = dom.terminalHostEl;
-  if (!host || state.mobileKbOpen || isKbFrozen() || window.innerWidth > 860) return;
+  if (!host || state.mobileKbOpen || keysRowShown() || isKbFrozen() || window.innerWidth > 860) return;
   restH = host.clientHeight;
   restW = window.innerWidth;
 }
@@ -39,7 +45,7 @@ export function noteRestSize() {
 export function syncKbOverlay() {
   const host = dom.terminalHostEl;
   if (!host || !dom.appEl) return;
-  const on = window.innerWidth <= 860 && state.mobileKbOpen && restH > 0 && restW === window.innerWidth;
+  const on = window.innerWidth <= 860 && (state.mobileKbOpen || keysRowShown()) && restH > 0 && restW === window.innerWidth;
   if (on) {
     if (!isKbFrozen()) {
       host.style.height = `${restH}px`;
