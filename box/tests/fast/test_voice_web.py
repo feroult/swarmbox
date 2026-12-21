@@ -469,6 +469,28 @@ console.log(JSON.stringify(out));
         self.assertEqual(got["hidden"], [True, True, True, True])
         self.assertEqual(got["endHidden"], [True] * 5)
 
+    def test_the_home_screen_app_keeps_no_stream_where_the_microphone_is_granted_for_good(self):
+        # where the app takes Safari's Allow (the Permissions API says 'granted') a new stream asks nothing: the stream ends with the
+        # recording, so the system's microphone light and the sound of it stopping stay away; 'prompt' keeps it as before
+        got = run_client(self, r"""
+const record = async () => { dom.btnMic.click(); await grant(); feed(1); voice.stopVoiceCapture(false); await tick(5); };
+const out = {};
+navigator.standalone = true;
+const asked = [];
+navigator.permissions = { query: async (d) => { asked.push(d.name); return { state: globalThis.micState }; } };
+globalThis.micState = 'granted';
+await record(); await record();
+out.granted = { calls: mic.calls, stopped: mic.tracks.map((t) => t.stopped) };
+globalThis.micState = 'prompt';
+await record(); await record();
+out.prompt = { calls: mic.calls, stopped: mic.tracks.map((t) => t.stopped) };
+out.asked = [...new Set(asked)];
+console.log(JSON.stringify(out));
+""")
+        self.assertEqual(got["granted"], {"calls": 2, "stopped": [True, True]})
+        self.assertEqual(got["prompt"], {"calls": 3, "stopped": [True, True, False]})
+        self.assertEqual(got["asked"], ["microphone"])
+
     def test_microphone_errors_say_what_to_do_in_the_studio_language_and_never_the_exception_name(self):
         got = run_client(self, r"""
 i18n.setLocale('pt-BR');

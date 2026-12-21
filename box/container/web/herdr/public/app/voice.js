@@ -216,6 +216,8 @@ export function encodeWav(samples, rate) {
 // after a while, or after a stream ended, asks again (WebKit bug 327237; Safari's own per-site Allow does not reach it). There the box's
 // way keeps the stream of the last recording while the app is in front, and the next Speak takes it again without a prompt; it is let go
 // when the app goes to the background or after KEEP_MIC_MS without a recording. Everywhere else a recording's stream ends with it.
+// The bug is not on every iOS: where the app does take Safari's Allow, the Permissions API answers 'granted' and the stream ends with
+// the recording there too, so the system's microphone light and the sound of the microphone stopping stay away (micGranted).
 export const KEEP_MIC_MS = 10 * 60 * 1000;
 const MIC_AUDIO = { audio: { channelCount: 1, echoCancellation: true, noiseSuppression: true } };
 let keptMic = null;   // { stream, timer }
@@ -257,13 +259,29 @@ function openMic(md) {
   return md.getUserMedia(MIC_AUDIO);
 }
 
-// the end of a recording's stream: kept for the next one in the Home Screen app while it is in front, stopped otherwise
+// whether the microphone is granted for good (the Permissions API says 'granted'): then a new stream asks nothing and none is kept.
+// A browser without the API, or without the 'microphone' name, answers false and the stream is kept as before.
+export async function micGranted(nav = typeof navigator !== 'undefined' ? navigator : null) {
+  try {
+    if (!nav || !nav.permissions || typeof nav.permissions.query !== 'function') return false;
+    const status = await nav.permissions.query({ name: 'microphone' });
+    return Boolean(status && status.state === 'granted');
+  } catch (_) {
+    return false;
+  }
+}
+
+// the end of a recording's stream: kept for the next one in the Home Screen app while it is in front and the microphone is not
+// granted for good, stopped otherwise
 function closeMic(stream) {
   if (!stream) return;
-  const hidden = typeof document !== 'undefined' && document.visibilityState === 'hidden';
-  if (!keepsMic() || hidden || !liveStream(stream)) { stopStream(stream); return; }
-  dropKeptMic();
-  keptMic = { stream, timer: setTimeout(dropKeptMic, KEEP_MIC_MS) };
+  const hidden = () => typeof document !== 'undefined' && document.visibilityState === 'hidden';
+  if (!keepsMic() || hidden() || !liveStream(stream)) { stopStream(stream); return; }
+  micGranted().then((granted) => {
+    if (granted || hidden() || !liveStream(stream)) { stopStream(stream); return; }
+    dropKeptMic();
+    keptMic = { stream, timer: setTimeout(dropKeptMic, KEEP_MIC_MS) };
+  });
 }
 
 export function releaseWavHandle(rec) {

@@ -97,7 +97,9 @@ The microphone in the app: on Android it is Chrome's site permission, the same a
 (Safari's per-site Allow does not reach it) and asks again for a new stream after a while, so there the box's way keeps the stream of the
 last recording while the app is on the screen and takes it again for the next one: it asks once, then not while you keep using it
 (the system's microphone light stays on meanwhile). The stream goes when the app leaves the screen, a call takes the microphone, or after
-10 minutes without a recording. The browser's own recognition opens the microphone by itself and asks each time; in an iPhone's
+10 minutes without a recording. Not every iOS has this bug: where the app does take Safari's Allow (Settings for the site, before
+adding it), the browser says the microphone is granted and the stream ends with each recording, as in a tab, with no light left on and
+no sound when the app leaves the screen. The browser's own recognition opens the microphone by itself and asks each time; in an iPhone's
 Home Screen app it may not work at all, which is one more reason the box's way comes first when it is fast ([voice.md](voice.md)).
 
 ## Voice
