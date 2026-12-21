@@ -41,8 +41,7 @@ nothing. It is saved to `$XDG_STATE_HOME/swarmbox/layout.json` and holds:
   Esc cancels.
 - From the keyboard: Alt+↑/↓ on a card, or on a group's chevron, moves it one place; Alt+Shift+↑/↓ moves it to the top or the bottom.
 - From the menus: a card's ⋯ menu or a right click; a group's ⋯ menu or a right click.
-- On a phone, the sessions sheet keeps the same order; a row's ⋯ menu moves the agent and its repository (the sheet has no drag
-  and no folding: every row keeps one height).
+- On a phone, the drawer keeps the same order; a row's ⋯ menu moves the agent and its repository (the drawer has no drag).
 
 Every move shows a toast with *Undo*, and Ctrl+Z in the list undoes the last move or fold. The page applies a move at once, then sends
 it (PATCH `/api/layout`). The server mends a list that names keys it does not know or leaves some out, so a page a step behind never
@@ -120,6 +119,11 @@ Any change of state brings an agent back at once (it works again, asks for the u
 **Nothing changes under the pointer.** While the mouse is on the agent list, the clock of the tide stands still: nothing dozes or
 docks under it. Half a second after the mouse leaves, the list catches up, and what the tide moved slides to its place (the cards
 below it follow). What the user does (a click, a wake, a fold) shows at once.
+
+**On a phone**, the drawer shows the same ladder. An idle agent's two z rise from its avatar, one that works has the beam and the bob of
+the desktop's card, a doze ends its line with `zZz`, and the dock shows `zZz` and *wake N ↑* side by side, since nothing hovers there. A
+row shrinks into its doze and its face slides into the dock. The drawer is closed most of the time, so what the tide moved meanwhile is
+kept and slides once it opens, from the places the rows had. With *reduce motion* on, nothing slides and the z stand still.
 
 **Waking.**
 

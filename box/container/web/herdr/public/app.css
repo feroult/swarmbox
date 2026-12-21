@@ -1187,11 +1187,11 @@ button.brand:focus-visible { outline: 1px solid var(--accent); outline-offset: 1
   image-rendering: pixelated;
 }
 /* Live avatar frame: working agents orbit an accent beam; blocked/error agents carry a glowing alert ring (selected or not) */
-.agent-card:not(.is-parked)[data-axis="working"] .pixel-stage {
+:is(.agent-card, .ms-row):not(.is-parked)[data-axis="working"] .pixel-stage {
   border-color: transparent;
   box-shadow: 0 0 10px -2px color-mix(in srgb, var(--ac-accent, var(--accent)) 45%, transparent);
 }
-.agent-card:not(.is-parked)[data-axis="working"] .pixel-stage::before {
+:is(.agent-card, .ms-row):not(.is-parked)[data-axis="working"] .pixel-stage::before {
   content: "";
   position: absolute;
   z-index: 0;
@@ -1208,7 +1208,7 @@ button.brand:focus-visible { outline: 1px solid var(--accent); outline-offset: 1
   animation: sb-stage-orbit 2.2s linear infinite;
   animation-delay: var(--sb-orbit-delay, 0s); /* set from the clock by the card's render */
 }
-.agent-card:not(.is-parked)[data-axis="working"] .pixel-stage::after {
+:is(.agent-card, .ms-row):not(.is-parked)[data-axis="working"] .pixel-stage::after {
   content: "";
   position: absolute;
   z-index: 1;
@@ -1216,21 +1216,21 @@ button.brand:focus-visible { outline: 1px solid var(--accent); outline-offset: 1
   border-radius: 4px;
   background: var(--ac-scene, var(--bg));
 }
-.agent-card:not(.is-parked)[data-axis="blocked"] .pixel-stage {
+:is(.agent-card, .ms-row):not(.is-parked)[data-axis="blocked"] .pixel-stage {
   border-color: var(--amber);
   box-shadow:
     0 0 0 2px color-mix(in srgb, var(--amber) 32%, transparent),
     0 0 12px color-mix(in srgb, var(--amber) 45%, transparent);
   animation: sb-stage-alert-amber 1.3s ease-in-out infinite;
 }
-.agent-card:not(.is-parked)[data-axis="error"] .pixel-stage {
+:is(.agent-card, .ms-row):not(.is-parked)[data-axis="error"] .pixel-stage {
   border-color: var(--red);
   box-shadow:
     0 0 0 2px color-mix(in srgb, var(--red) 35%, transparent),
     0 0 12px color-mix(in srgb, var(--red) 50%, transparent);
 }
 /* Unseen turn completion: calm, slow green breathing ring and filled check until the user visits the tab */
-.agent-card:not(.is-parked)[data-unseen="1"] .pixel-stage {
+:is(.agent-card, .ms-row):not(.is-parked)[data-unseen="1"] .pixel-stage {
   border-color: var(--green);
   background: radial-gradient(circle at 50% 68%, color-mix(in srgb, var(--green) 26%, transparent), var(--ac-scene, var(--bg)) 78%);
   animation: sb-stage-unseen-green 3.2s ease-in-out infinite;
@@ -1262,10 +1262,10 @@ button.brand:focus-visible { outline: 1px solid var(--accent); outline-offset: 1
       0 0 15px 0px color-mix(in srgb, var(--green) 62%, transparent);
   }
 }
-.agent-card[data-axis="working"] .pixel-stage svg {
+:is(.agent-card, .ms-row)[data-axis="working"] .pixel-stage svg {
   animation: sb-pixel-bob 0.9s steps(2, end) infinite;
 }
-.agent-card[data-axis="blocked"] .pixel-stage svg {
+:is(.agent-card, .ms-row)[data-axis="blocked"] .pixel-stage svg {
   animation: sb-pixel-bob 0.55s steps(2, end) infinite;
 }
 @keyframes sb-pixel-bob {
@@ -4052,8 +4052,8 @@ button, .topbar, .sidebar, .sessions-sheet, .mobile-dock, .sysop-head, .goal-act
     top: 0;
     bottom: 0;
     left: 0;
-    width: 84%;
-    max-width: 320px;
+    width: 90%;
+    max-width: 400px;
     z-index: 62;
     display: flex;
     flex-direction: column;
@@ -4142,6 +4142,9 @@ button, .topbar, .sidebar, .sessions-sheet, .mobile-dock, .sysop-head, .goal-act
   .ms-group-head {
     display: flex;
     align-items: center;
+  .sessions-sheet-body .repo-dock-face { width: 30px; height: 30px; }
+  .sessions-sheet-body .repo-dock-face .px-mini { width: 20px; height: 20px; }
+  .sessions-sheet-body .repo-dock-wake { height: 32px; }
     justify-content: space-between;
     gap: 6px;
     min-height: 24px;
@@ -4269,10 +4272,11 @@ button, .topbar, .sidebar, .sessions-sheet, .mobile-dock, .sysop-head, .goal-act
     opacity: 0.88;
   }
   .ms-ico {
-    width: 30px;
-    height: 30px;
+    width: 34px;
+    height: 34px;
     border-radius: 8px;
     flex-shrink: 0;
+  .ms-row.is-dozing .tide-zzz { flex-shrink: 0; color: var(--text-muted); }
     background: var(--ac-scene, rgba(0, 0, 0, 0.24));
     border: 1px solid var(--ac-border, rgba(255, 255, 255, 0.06));
     display: grid;
@@ -4280,8 +4284,8 @@ button, .topbar, .sidebar, .sessions-sheet, .mobile-dock, .sysop-head, .goal-act
     overflow: hidden;
   }
   .ms-ico svg {
-    width: 19px;
-    height: 19px;
+    width: 24px;
+    height: 24px;
     display: block;
     image-rendering: pixelated;
   }
@@ -4296,6 +4300,8 @@ button, .topbar, .sidebar, .sessions-sheet, .mobile-dock, .sysop-head, .goal-act
     min-width: 0;
     display: flex;
     flex-direction: column;
+  .ms-ico.pixel-stage::after { border-radius: 6px; }
+  .ms-ico .pixel-zz { top: 0; right: -1px; }
     gap: 3px;
   }
   .ms-top {
@@ -5696,12 +5702,12 @@ summary.s-adv-summary > .s-badge {
 :root[data-color-scheme="light"] .agent-card:not(.active):not(.is-parked):hover {
   background: rgba(255, 255, 255, 0.85);
 }
-:root[data-color-scheme="light"] .agent-card:not(.is-parked)[data-axis="working"] .pixel-stage::after {
+:root[data-color-scheme="light"] :is(.agent-card, .ms-row):not(.is-parked)[data-axis="working"] .pixel-stage::after {
   background: var(--sheet);
 }
 /* an agent's scene stays dark in a light theme (its colour mixed into near-black): its z stays light on it */
-:root[data-color-scheme="light"] .agent-card[style*="--ac-scene"] .pixel-zz { color: rgba(255, 255, 255, 0.72); }
-:root[data-color-scheme="light"] .agent-card:not(.is-parked)[data-unseen="1"] .pixel-stage {
+:root[data-color-scheme="light"] :is(.agent-card, .ms-row)[style*="--ac-scene"] .pixel-zz { color: rgba(255, 255, 255, 0.72); }
+:root[data-color-scheme="light"] :is(.agent-card, .ms-row):not(.is-parked)[data-unseen="1"] .pixel-stage {
   background: radial-gradient(circle at 50% 68%, color-mix(in srgb, var(--green) 22%, transparent), var(--sheet) 78%);
 }
 :root[data-color-scheme="light"] .agent-card.active {
@@ -8731,9 +8737,9 @@ a.spop-link-btn { text-decoration: none; }
     outline: 2px solid Highlight;
     outline-offset: -3px;
   }
-  .agent-card[data-axis="working"] .pixel-stage::before,
-  .agent-card[data-axis="working"] .pixel-stage::after { display: none; }
-  .agent-card[data-axis="working"] .pixel-stage { border-color: Highlight; }
+  :is(.agent-card, .ms-row)[data-axis="working"] .pixel-stage::before,
+  :is(.agent-card, .ms-row)[data-axis="working"] .pixel-stage::after { display: none; }
+  :is(.agent-card, .ms-row)[data-axis="working"] .pixel-stage { border-color: Highlight; }
   .theme-card.active .theme-card-check { color: Highlight; }
   /* the chosen option of a segmented control, and a pressed toggle */
   .s-seg button.active, .spop-seg-btn.is-active, .nag-seg-btn.is-on, .u-choice button.on {
@@ -9872,7 +9878,10 @@ body.is-dragging-list, body.is-dragging-list * { cursor: grabbing !important; }
   .repo-dock-wake:hover .repo-dock-wake-txt { opacity: 1; }
 }
 @media (hover: none) {
-  .repo-dock-wake .tide-zzz { opacity: 0; }
+  .repo-dock-wake { display: flex; align-items: center; gap: 8px; width: auto; padding: 0 8px; }
+  .repo-dock-wake > span { position: static; padding: 0; }
+  .repo-dock-wake .tide-zzz, .repo-dock-wake:focus-visible .tide-zzz { opacity: 1; }
+  .repo-dock-wake .tide-zzz b { display: none; }
   .repo-dock-wake-txt { opacity: 1; }
 }
 /* the dock's sleep sign reads: zZz in the muted text, the count in the text's own colour */
@@ -9887,6 +9896,7 @@ body.is-dragging-list, body.is-dragging-list * { cursor: grabbing !important; }
 .tide-zzz i:nth-child(1) { font-size: 8px; }
 .tide-zzz i:nth-child(2) { font-size: 10px; animation-delay: 0.5s; }
 .tide-zzz i:nth-child(3) { font-size: 12px; animation-delay: 1s; }
+/* a touch screen has no hover to swap them: the sleep sign and "wake N ↑" side by side (its N stands for the count) */
 .tide-zzz b { margin-left: 4px; font-weight: 500; font-size: var(--fs-xs); }
 @keyframes tide-drift { 0%, 100% { opacity: 0.25; transform: translateY(1px); } 40% { opacity: 0.85; transform: translateY(-2px); } }
 

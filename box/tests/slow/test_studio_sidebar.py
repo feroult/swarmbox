@@ -8,7 +8,8 @@ the corner, a git sign stays clickable); the tide: the density (All, Tide, Focus
 its repository's dock, nothing changes while the pointer is on the list, the dock wakes its repository (with Undo) and Alt+W wakes every
 one, a card the user reads for a moment starts its clock again; an agent that asks for the user is listed in the Inbox and Alt+J goes
 to it, ✓✓ marks the new answers read; a quiet agent's card shows the first line of its last answer, and a press on it opens the tab;
-Alt+1 opens the first card on screen.
+Alt+1 opens the first card on screen. On a phone, the drawer shows who sleeps (z on an idle agent, zZz on a doze and in the dock) and
+slides what the tide moves, what it moved while closed once it opens.
 
 The tide runs on minutes: the page's clock is moved forward (Date.now plus window.__shift) instead of waiting.
 
@@ -44,12 +45,13 @@ def jsl(value):
     return json.dumps(json.dumps(value, separators=(",", ":")))
 
 
-@unittest.skipUnless(REAL, "starts a real herdr-core and Chromium: set SWARMBOX_TEST_REAL=1 (sh dev/test-slow.sh does)")
-@unittest.skipIf(MISSING, MISSING or "")
-class TheAgentList(unittest.TestCase):
+class AgentListCase(unittest.TestCase):
+    """The stack, its repositories and fake agents, and the ways to drive a page; no test of its own."""
+    HOVER = True
+
     @classmethod
     def setUpClass(cls):
-        cls.stack = studio_support.StudioStack(tabs=("sh",), hover=True)
+        cls.stack = studio_support.StudioStack(tabs=("sh",), hover=cls.HOVER)
         try:
             cls.stack.start()
         except BaseException:
@@ -172,6 +174,33 @@ class TheAgentList(unittest.TestCase):
                 self.settle(page)
             page.screenshot(os.path.join(os.environ["SWARMBOX_TEST_SHOTS"], "sidebar-%s.png" % name))
 
+    def settle(self, page):
+        """the list's slides done (what the tide moved slides into place): a place measured now is where it stays"""
+        page.wait_for("document.getAnimations().filter((a) => !(a instanceof CSSAnimation) && !(a instanceof CSSTransition)"
+                      " && a.playState === 'running' && a.effect && a.effect.target"
+                      " && a.effect.target.closest && a.effect.target.closest('#sidebar-agents') && a.effect.getKeyframes()"
+                      ".some((k) => k.transform)).length === 0", 5, "the list still")
+
+    def away(self, page):
+        """the mouse off the agent list (over the terminal): the tide catches up a moment later"""
+        self.mouse(page, "mouseMoved", 900, 500, 0)
+
+    def card_key(self, key):
+        t = next(t for t in self.api("GET", "/api/tabs")["terminals"] if t["address"] == self.tabs[key])
+        return "%s@%s" % (t["address"], t.get("created_ms") or 0)
+
+    def status_of(self, key):
+        t = next((t for t in self.api("GET", "/api/tabs")["terminals"] if t["address"] == self.tabs[key]), None)
+        return ((t or {}).get("status") or {}).get("state")
+
+    def tearDown(self):
+        for page in self.pages:
+            self.assertEqual([e for e in page.errors if "/voice/health" not in e], [], "the page had no errors")
+
+
+@unittest.skipUnless(REAL, "starts a real herdr-core and Chromium: set SWARMBOX_TEST_REAL=1 (sh dev/test-slow.sh does)")
+@unittest.skipIf(MISSING, MISSING or "")
+class TheAgentList(AgentListCase):
     def test_1_the_order_is_the_users_and_closing_an_agent_moves_nothing(self):
         page = self.open()
         with self.step(page, "first-order"):
@@ -412,21 +441,6 @@ class TheAgentList(unittest.TestCase):
             self.assertFalse(other.eval("%s.classList.contains('is-folded')" % self.card("g1")))
         self.api("PATCH", "/api/layout", {"prefs": {"fold_after_min": 15, "density": "tide"}})
 
-    def settle(self, page):
-        """the list's slides done (what the tide moved slides into place): a place measured now is where it stays"""
-        page.wait_for("document.getAnimations().filter((a) => !(a instanceof CSSAnimation) && !(a instanceof CSSTransition)"
-                      " && a.playState === 'running' && a.effect && a.effect.target"
-                      " && a.effect.target.closest && a.effect.target.closest('#sidebar-agents') && a.effect.getKeyframes()"
-                      ".some((k) => k.transform)).length === 0", 5, "the list still")
-
-    def away(self, page):
-        """the mouse off the agent list (over the terminal): the tide catches up a moment later"""
-        self.mouse(page, "mouseMoved", 900, 500, 0)
-
-    def card_key(self, key):
-        t = next(t for t in self.api("GET", "/api/tabs")["terminals"] if t["address"] == self.tabs[key])
-        return "%s@%s" % (t["address"], t.get("created_ms") or 0)
-
     def test_3_what_waits_on_you_and_the_last_answer(self):
         page = self.open()
         with self.step(page, "for-you"):
@@ -522,13 +536,88 @@ class TheAgentList(unittest.TestCase):
             self.assertTrue(studio_support.wait_until(lambda: page.eval(
                 "!!document.querySelector('.agent-card.active[data-row-for=%s]')" % js(self.tabs["b1"])), 5), "a press on it opens b1")
 
-    def status_of(self, key):
-        t = next((t for t in self.api("GET", "/api/tabs")["terminals"] if t["address"] == self.tabs[key]), None)
-        return ((t or {}).get("status") or {}).get("state")
 
-    def tearDown(self):
-        for page in self.pages:
-            self.assertEqual([e for e in page.errors if "/voice/health" not in e], [], "the page had no errors")
+@unittest.skipUnless(REAL, "starts a real herdr-core and Chromium: set SWARMBOX_TEST_REAL=1 (sh dev/test-slow.sh does)")
+@unittest.skipIf(MISSING, MISSING or "")
+class TheTideOnAPhone(AgentListCase):
+    """The phone's drawer (a touch screen: nothing hovers) shows the tide as the sidebar does: what sleeps, and what moves."""
+    HOVER = False
+    # the clock is moved forward by the test, the tide's 20 s tick comes twice a second, and the slides of the drawer are noted
+    INIT = ("(() => { const now = Date.now.bind(Date), every = window.setInterval.bind(window), go = Element.prototype.animate;"
+            " window.__shift = 0; Date.now = () => now() + window.__shift;"
+            " window.setInterval = (fn, ms, ...a) => every(fn, ms === 20000 ? 500 : ms, ...a);"
+            " window.__slides = []; Element.prototype.animate = function (k, o) {"
+            " if (this.closest('#sessions-sheet')) window.__slides.push({ row: this.dataset.rowFor || '', face: this.dataset.dockFor || '',"
+            " from: k[0] }); return go.call(this, k, o); }; })()")
+
+    def row(self, key):
+        return "document.querySelector('#sessions-sheet .ms-row[data-row-for=%s]')" % js(self.tabs[key])
+
+    def minutes(self, page, n):
+        page.eval("window.__slides = []; window.__shift = %d" % (n * 60000))
+
+    def test_the_drawer_shows_who_sleeps_and_slides_what_the_tide_moves(self):
+        for key in ("a1", "b1", "g2"):
+            self.state(self.tabs[key], "idle")
+        self.state(self.tabs["g1"], "working")
+        page = self.stack.browser.new_page(390, 844, True)
+        self.addCleanup(page.close)
+        self.pages.append(page)
+        page.add_init_script("try { localStorage.setItem('swarmbox-herdr-tour-seen', '1'); } catch (_) {}")
+        page.add_init_script(self.INIT)
+        page.navigate(self.stack.url + "/")
+        page.wait_for("document.querySelectorAll('.ms-group[data-group]').length >= 3", 20, "the drawer's groups")
+        self.assertTrue(page.eval("matchMedia('(hover: none)').matches"), "a touch screen")
+        # the tab on screen never goes down the tide: g2, so that a1 and b1 do
+        page.eval("%s.click()" % self.row("g2"))
+        page.wait_for("%s.classList.contains('active')" % self.row("g2"), 10, "g2 on screen")
+        name = "getComputedStyle(%s).animationName"
+        opened = "document.getElementById('app').dataset.mobileSessions === '1'"
+        toggle = "document.getElementById('btn-mobile-switcher').click()"
+        fuse = "parseFloat((%s).querySelector('.agent-card-fuse > i').style.width)" % self.row("a1")
+        with self.step(page, "phone-awake"):
+            page.eval(toggle)
+            page.wait_for(opened, 5, "the drawer open")
+            page.wait_for("%s.dataset.axis === 'working' && %s.dataset.axis === 'idle'" % (self.row("g1"), self.row("a1")), 10, "their states")
+            self.assertEqual(page.eval(name % ("%s.querySelector('.pixel-zz i')" % self.row("a1"))), "sb-zz", "an idle agent's z rise")
+            self.assertEqual(page.eval(name % ("%s.querySelector('.ms-ico svg')" % self.row("g1"))), "sb-pixel-bob", "one that works bobs")
+            self.assertTrue(page.eval("!%s.querySelector('.pixel-zz')" % self.row("g1")), "and does not sleep")
+            self.minutes(page, 8)
+            page.wait_for("%s < 60" % fuse, 5, "its fuse empties with the clock")
+        with self.step(page, "phone-doze"):
+            whole = page.eval("%s.offsetHeight" % self.row("a1"))
+            self.minutes(page, 16)
+            page.wait_for("%s.classList.contains('is-dozing')" % self.row("a1"), 5, "it dozes, the drawer open")
+            slide = page.eval("window.__slides.find((x) => x.row === %s)" % js(self.tabs["a1"]))
+            self.assertEqual(slide["from"].get("height"), "%dpx" % whole, "it shrinks from a whole row")
+            self.assertEqual(page.eval(name % ("%s.querySelector('.tide-zzz i')" % self.row("a1"))), "tide-drift", "zZz on its line")
+        with self.step(page, "phone-dock"):
+            self.minutes(page, 46)
+            face = "document.querySelector('#sessions-sheet .repo-dock-face[data-dock-for=%s]')" % js(self.tabs["a1"])
+            page.wait_for("!!%s" % face, 5, "it goes to the dock")
+            self.assertTrue(page.eval("window.__slides.some((x) => x.face === %s)" % js(self.tabs["a1"])), "its face slides there")
+            wake = "%s.closest('.repo-dock').querySelector('.repo-dock-wake')" % face
+            self.assertEqual(page.eval("[...%s.children].map((x) => getComputedStyle(x).opacity)" % wake), ["1", "1"],
+                             "the sleep sign and the words that wake it, both there without a hover")
+            page.wait_for("%s.getBoundingClientRect().height > 0" % wake, 5)
+            page.eval("%s.click()" % wake)
+            page.wait_for("!!%s && !%s.classList.contains('is-dozing')" % (self.row("a1"), self.row("a1")), 5, "a press wakes it")
+        with self.step(page, "phone-closed"):
+            # the tide moves with the drawer closed: opened, every row starts from the place it had and then slides
+            page.eval("document.querySelectorAll('.tide-wake-all, #sessions-sheet .repo-dock-wake').forEach((b) => b.click())")
+            page.wait_for("!!%s && !%s.classList.contains('is-dozing')" % (self.row("b1"), self.row("b1")), 5, "b1 awake too")
+            page.eval(toggle)
+            page.wait_for("!(%s)" % opened, 5, "the drawer closed")
+            page.wait_for("document.getElementById('sessions-sheet').getAnimations({ subtree: true })"
+                          ".every((a) => a instanceof CSSAnimation)", 5, "at rest")
+            tops = "[%s].map((r) => Math.round(r.getBoundingClientRect().top))" % ", ".join(self.row(k) for k in ("a1", "b1", "g1", "g2"))
+            before = page.eval(tops)
+            self.minutes(page, 46 + 16)
+            page.wait_for("%s.classList.contains('is-dozing')" % self.row("a1"), 5, "a1 dozes out of sight")
+            self.assertEqual(page.eval("window.__slides.length"), 0, "nothing slides unseen")
+            self.assertNotEqual(page.eval(tops), before)
+            self.assertEqual(page.eval("(() => { %s; return %s; })()" % (toggle, tops)), before, "opened: from the places they had")
+            page.wait_for("JSON.stringify(%s) !== %s" % (tops, jsl(before)), 5, "then the tide goes out in sight")
 
 
 if __name__ == "__main__":

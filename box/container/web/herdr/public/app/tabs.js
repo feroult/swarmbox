@@ -1015,7 +1015,39 @@ function densityBarEl({ id = 'tide-bar-label' } = {}) {
   return bar;
 }
 
-const ZZZ_HTML = '<i>z</i><i>Z</i><i>z</i>';
+// zzzEl() -> the sleep sign, zZz: three letters that breathe in turn, on the clock so a redraw does not restart them
+const ZZZ_MS = 3600;
+function zzzEl() {
+  const el = document.createElement('span');
+  el.className = 'tide-zzz';
+  el.setAttribute('aria-hidden', 'true');
+  el.innerHTML = '<i>z</i><i>Z</i><i>z</i>';
+  [...el.children].forEach((z, i) => { z.style.animationDelay = `-${(Date.now() - i * 500) % ZZZ_MS}ms`; });
+  return el;
+}
+
+// liveAvatar(stage, axis, unseen): an avatar's frame (the unseen ring, the amber alert ring, the working beam drawn by ::before), its
+// bob and an idle agent's sleep, on the clock, so a redraw of the list (a new agent, another card changing state) does not restart
+// them. The sidebar's card and the phone's row share it. The stage has its icon already.
+function liveAvatar(stage, axis, unseen) {
+  if (unseen) phase(stage, 3200);
+  else if (axis === 'blocked') phase(stage, 1300);
+  if (axis === 'working') {
+    stage.style.setProperty('--sb-orbit-delay', `-${Date.now() % 2200}ms`);
+    phase(stage.querySelector('svg'), 900);
+  } else if (axis === 'blocked') phase(stage.querySelector('svg'), 550);
+  // an idle agent sleeps: two z rise from its head (its own expression, not a badge)
+  if (axis === 'idle') {
+    const zz = document.createElement('span');
+    zz.className = 'pixel-zz';
+    zz.innerHTML = '<i>z</i><i>z</i>';
+    // the second z is half a cycle behind the first
+    const [z1, z2] = zz.children;
+    phase(z1, 3600);
+    z2.style.animationDelay = `-${(Date.now() + 1800) % 3600}ms`;
+    stage.appendChild(zz);
+  }
+}
 
 // A repository's dock: the faces of its agents the tide took (a press opens the tab), then the sleep sign, which says "wake N" on
 // hover in the same place (a press wakes them all)
@@ -1048,9 +1080,10 @@ function dockEl(grp, docked, asleep) {
   wk.dataset.groupFocus = grp.key;
   wk.dataset.place = 'card';
   wk.setAttribute('aria-label', tr('tabs.dock_wake_named', { n: asleep, repo: grp.name }));
-  const zzz = document.createElement('span');
-  zzz.className = 'tide-zzz';
-  zzz.innerHTML = `${ZZZ_HTML}<b>${docked.length}</b>`;
+  const zzz = zzzEl();
+  const count = document.createElement('b');
+  count.textContent = String(docked.length);
+  zzz.appendChild(count);
   const txt = document.createElement('span');
   txt.className = 'repo-dock-wake-txt';
   txt.textContent = tr('tabs.dock_wake', { n: asleep });
@@ -1060,12 +1093,15 @@ function dockEl(grp, docked, asleep) {
   return dock;
 }
 
-// FLIP: what the tide moved slides from where it was (a card that dozes, docks or wakes; the cards under it)
-function listRects() {
+// FLIP: what the tide moved slides from where it was (a card that dozes, docks or wakes; the cards under it), in the sidebar and in the
+// phone's drawer. A list that is not laid out (the other layout's) has no places.
+const FLIP_ITEMS = '.agent-card[data-row-for], .ms-row[data-row-for], .repo-dock-face, .repo-group, .ms-group, .repo-dock, .tide-wake-all';
+function listRects(list) {
   const m = new Map();
-  if (!dom.sidebarAgentsEl || typeof dom.sidebarAgentsEl.getBoundingClientRect !== 'function') return m;
-  for (const el of dom.sidebarAgentsEl.querySelectorAll('.agent-card[data-row-for], .repo-dock-face, .repo-group, .repo-dock, .tide-wake-all')) {
-    m.set(flipKey(el), el.getBoundingClientRect());
+  if (!list || typeof list.getBoundingClientRect !== 'function') return m;
+  for (const el of list.querySelectorAll(FLIP_ITEMS)) {
+    const r = el.getBoundingClientRect();
+    if (r.height) m.set(flipKey(el), r);
   }
   return m;
 }
@@ -1076,19 +1112,51 @@ function flipKey(el) {
   if (el.dataset.group) return `g:${el.dataset.group}`;
   return el.className;
 }
-function slideFrom(before) {
-  if (!before || !before.size || !dom.sidebarAgentsEl || typeof window === 'undefined') return;
+function slideFrom(list, before, { delay = 0, duration = 280 } = {}) {
+  if (!before || !before.size || !list || typeof window === 'undefined') return;
   if (window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
-  const ease = 'cubic-bezier(.22,1,.36,1)';
-  for (const el of dom.sidebarAgentsEl.querySelectorAll('.agent-card[data-row-for], .repo-dock-face, .repo-group, .repo-dock, .tide-wake-all')) {
-    if (!el.animate || typeof el.getBoundingClientRect !== 'function') continue;
+  const time = { duration, delay, fill: 'backwards', easing: 'cubic-bezier(.22,1,.36,1)' };
+  const items = [...list.querySelectorAll(FLIP_ITEMS)].filter((el) => el.animate && typeof el.getBoundingClientRect === 'function');
+  const after = new Map(items.map((el) => [el, el.getBoundingClientRect()]));
+  const carried = new Map(); // how far each one starts from its place, what holds it included: a group takes its cards along
+  for (const el of items) {
     const b = before.get(flipKey(el));
-    const a = el.getBoundingClientRect();
-    if (b) {
-      const dy = b.top - a.top;
-      if (Math.abs(dy) > 1) el.animate([{ transform: `translateY(${dy}px)` }, { transform: 'none' }], { duration: 280, easing: ease });
-    } else el.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 220, easing: ease });
+    const a = after.get(el);
+    const host = el.parentElement && el.parentElement.closest(FLIP_ITEMS);
+    const along = carried.get(host) || 0;
+    carried.set(el, along);
+    if (!b) { el.animate([{ opacity: 0 }, { opacity: 1 }], time); continue; }
+    const from = {};
+    const to = {};
+    const dy = b.top - a.top - along;
+    if (Math.abs(dy) > 1) {
+      carried.set(el, along + dy);
+      Object.assign(from, { transform: `translateY(${dy}px)` });
+      Object.assign(to, { transform: 'none' });
+    }
+    // a row of the drawer shrinks to its doze (and grows back); its margin makes up for it, so the rows under it only slide
+    const dh = b.height - a.height;
+    if (Math.abs(dh) > 1 && el.classList.contains('ms-row')) {
+      Object.assign(from, { height: `${b.height}px`, minHeight: `${b.height}px`, marginBottom: `${-dh}px` });
+      Object.assign(to, { height: `${a.height}px`, minHeight: `${a.height}px`, marginBottom: '0px' });
+    }
+    if (Object.keys(from).length) el.animate([from, to], time);
   }
+}
+
+// The phone's drawer is closed most of the time, so the tide moves out of sight: the places of its rows before the first move since
+// it closed are kept, and the moves show once it opens.
+const DRAWER_SLIDE_MS = 240;
+let drawerBefore = null;
+const drawerOpen = () => Boolean(dom.appEl && dom.appEl.dataset.mobileSessions === '1');
+// drawerOpening(): called as the drawer opens, before it is marked open. The list is brought to this moment, then what the tide moved
+// slides once the drawer is in.
+export function drawerOpening() {
+  renderTabs();
+  updateFuses();
+  const before = drawerBefore;
+  drawerBefore = null;
+  slideFrom(dom.sessionsSheetBodyEl, before, { delay: DRAWER_SLIDE_MS, duration: 420 });
 }
 
 const CHEVRON_SVG = '<svg viewBox="0 0 10 10" width="10" height="10" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 3.5l3 3 3-3"/></svg>';
@@ -1259,9 +1327,11 @@ export function buildMobileSessionRow(t, isAgent, { tideAt = 0, isUnseen = false
     applyAgentColor(row, agentKind);
     row.dataset.cardKey = cardKey(t);
     row.dataset.cardName = label;
+    if (isUnseen) row.dataset.unseen = '1';
   }
 
-  // 1-line compact doze row (Tide stage 2): mini face + name + last reply; tapping wakes and opens the tab
+  // 1-line compact doze row (Tide stage 2): mini face + name + last reply + the sleep sign (not on one the user folded: that one does
+  // not sleep); tapping wakes and opens the tab
   if (isAgent && dozing) {
     const cs = cardStatus(t, tState);
     row.dataset.axis = cs.agent;
@@ -1277,6 +1347,7 @@ export function buildMobileSessionRow(t, isAgent, { tideAt = 0, isUnseen = false
     if (rep) sub.appendChild(rep);
     else sub.textContent = tabSubtitle(t) || stateBadgeText(tState, t.status);
     row.append(ico, nm, sub);
+    if (!isFolded(t)) row.append(zzzEl());
     row.addEventListener('click', () => {
       closeCardMenu();
       goToTab(t.address);
@@ -1286,8 +1357,12 @@ export function buildMobileSessionRow(t, isAgent, { tideAt = 0, isUnseen = false
 
   const ico = document.createElement('div');
   ico.className = 'ms-ico';
+  const cs = isAgent ? cardStatus(t, tState) : null;
   if (isAgent) {
+    ico.className = 'pixel-stage ms-ico';
+    ico.setAttribute('aria-hidden', 'true');
     ico.innerHTML = pixelIconHtml(agentKind);
+    liveAvatar(ico, cs.agent, isUnseen);
   } else {
     ico.innerHTML = '<span class="ms-ico-shell">&gt;_</span>';
   }
@@ -1301,7 +1376,6 @@ export function buildMobileSessionRow(t, isAgent, { tideAt = 0, isUnseen = false
   titleEl.className = 'ms-title';
   titleEl.textContent = label;
   top.appendChild(titleEl);
-  const cs = isAgent ? cardStatus(t, tState) : null;
   // a stuck row keeps its name, the STUCK pill, its folder and one action: the agent's kind is named at the head of its ⋯ menu (G47)
   if (isAgent && cs.agent === 'stuck') row.dataset.kindLabel = agentLabel(agentKind);
   else if (isAgent) {
@@ -1410,6 +1484,7 @@ export function buildMobileSessionRow(t, isAgent, { tideAt = 0, isUnseen = false
       const fuse = document.createElement('div');
       fuse.className = 'agent-card-fuse';
       fuse.dataset.fuseFor = t.address;
+      fuse.setAttribute('aria-hidden', 'true');
       const bar = document.createElement('i');
       bar.style.width = `${(left * 100).toFixed(1)}%`;
       fuse.appendChild(bar);
@@ -1554,9 +1629,7 @@ export function renderMobileSessions(repoGroups, shellTerms, parkedPins, { attnI
       all.type = 'button';
       all.className = 'tide-wake-all';
       all.setAttribute('aria-label', tr('tabs.wake_all_named', { n }));
-      const zzz = document.createElement('span');
-      zzz.className = 'tide-zzz';
-      zzz.innerHTML = ZZZ_HTML;
+      const zzz = zzzEl();
       const cnt = document.createElement('span');
       cnt.className = 'tide-wake-all-n';
       cnt.textContent = tr('tabs.wake_all_asleep', { n });
@@ -1922,7 +1995,9 @@ export function renderTabs(force = false) {
   const keepFocus = focusKey(document.activeElement);
   // what the tide changed slides into place (only then: a move or a new agent draws at once)
   const tideNowKey = tideKey();
-  const slide = lastTideKey && tideNowKey !== lastTideKey ? listRects() : null;
+  const tideMoved = Boolean(lastTideKey && tideNowKey !== lastTideKey);
+  const slide = tideMoved ? listRects(dom.sidebarAgentsEl) : null;
+  const drawerSlide = tideMoved && (drawerOpen() || !drawerBefore) ? listRects(dom.sessionsSheetBodyEl) : null;
   lastTideKey = tideNowKey;
   const tideAt = tideNow();
   if (dom.sidebarTabsEl) dom.sidebarTabsEl.innerHTML = '';
@@ -2010,27 +2085,10 @@ export function renderTabs(force = false) {
 
       const stage = document.createElement('div');
       stage.className = 'pixel-stage';
-      // its frame (the unseen ring, the amber alert ring, the working beam drawn by ::before) and its avatar's bob run on the clock,
-      // so a redraw of the list (a new agent, another card changing state) does not restart them
-      if (isUnseen) phase(stage, 3200);
-      else if (cs.agent === 'blocked') phase(stage, 1300);
-      if (cs.agent === 'working') stage.style.setProperty('--sb-orbit-delay', `-${Date.now() % 2200}ms`);
       // the avatar is a picture of what the card's name already says: its frame shows the state, the pill names it
       stage.setAttribute('aria-hidden', 'true');
       stage.innerHTML = pixelIconHtml(agentKind);
-      if (cs.agent === 'working') phase(stage.querySelector('svg'), 900);
-      else if (cs.agent === 'blocked') phase(stage.querySelector('svg'), 550);
-      // an idle agent sleeps: two z rise from its head (its own expression, not a badge)
-      if (cs.agent === 'idle') {
-        const zz = document.createElement('span');
-        zz.className = 'pixel-zz';
-        zz.innerHTML = '<i>z</i><i>z</i>';
-        // the second z is half a cycle behind the first, both on the clock so a redraw does not restart them
-        const [z1, z2] = zz.children;
-        phase(z1, 3600);
-        z2.style.animationDelay = `-${(Date.now() + 1800) % 3600}ms`;
-        stage.appendChild(zz);
-      }
+      liveAvatar(stage, cs.agent, isUnseen);
 
       const cInfo = document.createElement('div');
       cInfo.className = 'agent-card-info';
@@ -2779,9 +2837,7 @@ export function renderTabs(force = false) {
       all.type = 'button';
       all.className = 'tide-wake-all';
       all.setAttribute('aria-label', tr('tabs.wake_all_named', { n }));
-      const zzz = document.createElement('span');
-      zzz.className = 'tide-zzz';
-      zzz.innerHTML = ZZZ_HTML;
+      const zzz = zzzEl();
       const cnt = document.createElement('span');
       cnt.className = 'tide-wake-all-n';
       cnt.textContent = tr('tabs.wake_all_asleep', { n });
@@ -2797,7 +2853,7 @@ export function renderTabs(force = false) {
     }
   }
 
-  slideFrom(slide);
+  slideFrom(dom.sidebarAgentsEl, slide);
   if (focusAfterRender) placeGroupFocus();
   const busyText = busyWords(busy);
   busyPill(dom.agentsBusyCountEl, busy);
@@ -2817,6 +2873,8 @@ export function renderTabs(force = false) {
   renderSwitcherCount();
   busyPill(dom.mobileSessionsBusyEl, busy);
   renderMobileSessions(repoGroups, shellTerms, parkedPins, { attnItems: lastAttention, attnInfo, tideAt });
+  if (drawerOpen()) slideFrom(dom.sessionsSheetBodyEl, drawerSlide);
+  else if (drawerSlide && drawerSlide.size) drawerBefore = drawerSlide;
 
   renderActiveStrip(parkedPins);
 

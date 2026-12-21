@@ -1392,9 +1392,14 @@ state.terminals = [
   agent('t1', 'active-work', 'claude'),
   quiet('t20', 'dozer', 22),
   quiet('t30', 'sleeper', 60),
+  quiet('t40', 'folded', 5),
+  quiet('t50', 'rested', 5, 'idle'),
 ];
+state.layout.folded = { [`t40@${now - 5 * 60000}`]: true };
 state.activeId = 't1';
 tabs.renderTabs(true);
+const asleep = (sel) => dom.sessionsSheetBodyEl.querySelectorAll('.ms-row').filter((r) => r.querySelector(sel)).map((r) => r.dataset.rowFor);
+const signs = { rising: asleep('.pixel-zz'), zzz: asleep('.tide-zzz') };
 const snap = () => ({
   inbox: dom.sessionsSheetBodyEl.querySelectorAll('.attn-strip').length,
   tideBar: dom.sessionsSheetBodyEl.querySelector('.tide-seg').querySelectorAll('button').map((b) => [b.dataset.density, b.getAttribute('aria-pressed')]),
@@ -1409,20 +1414,21 @@ state.layout = { ...state.layout, prefs: { density: 'focus', fold_after_min: 15 
 tabs.renderTabs(true);
 const focus = snap();
 state.layout = { ...state.layout, prefs: { density: 'all', fold_after_min: 15 } };
-state.terminals = state.terminals.map((t) => (t.address === 't30' ? { ...t, status: { state: 'blocked', msg: 'allow?' } } : t));
+state.terminals = state.terminals.map((t) => (t.address === 't30' ? { ...t, status: { ...t.status, state: 'blocked', msg: 'allow?' } } : t));
 tabs.renderTabs(true);
 const allBlocked = snap();
-console.log(JSON.stringify({ tide, focus, allBlocked }));
+console.log(JSON.stringify({ tide, focus, allBlocked, signs }));
 """)
         self.assertEqual(got["tide"]["inbox"], 1)
         self.assertEqual(got["tide"]["tideBar"], [["all", "false"], ["tide", "true"], ["focus", "false"]])
-        self.assertEqual(got["tide"]["cards"], ["t1"])
-        self.assertEqual(got["tide"]["dozes"], ["t20"])
+        self.assertEqual(got["tide"]["cards"], ["t1", "t50"])
+        self.assertEqual(got["tide"]["dozes"], ["t20", "t40"])
+        self.assertEqual(got["signs"], {"rising": ["t50"], "zzz": ["t20"]}, "who sleeps shows it; a row the user folded does not sleep")
         self.assertEqual(got["tide"]["dock"], ["t30"])
         self.assertTrue(got["tide"]["dotHidden"], "calm menu button when nothing waits")
-        self.assertEqual(got["focus"]["dozes"], [], "focus sends quiet agents straight to the dock")
-        self.assertEqual(got["focus"]["dock"], ["t20", "t30"])
-        self.assertEqual(got["allBlocked"]["cards"], ["t1", "t20", "t30"])
+        self.assertEqual(got["focus"]["dozes"], ["t40"], "focus sends quiet agents straight to the dock")
+        self.assertEqual(got["focus"]["dock"], ["t20", "t30", "t50"])
+        self.assertEqual(got["allBlocked"]["cards"], ["t1", "t20", "t30", "t50"])
         self.assertFalse(got["allBlocked"]["dotHidden"])
         self.assertTrue(got["allBlocked"]["dotAttn"])
 

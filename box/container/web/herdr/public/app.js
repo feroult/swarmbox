@@ -68,7 +68,7 @@ import {
   openPendingWorktreesPopover,
   requestCloseTab,
 } from './app/worktrees.js';
-import { initTabs, renderTabs as renderTabCards, goToNextAttention, revealTab, wakeAll, openMobileSessionSheet } from './app/tabs.js';
+import { initTabs, renderTabs as renderTabCards, goToNextAttention, revealTab, wakeAll, openMobileSessionSheet, drawerOpening } from './app/tabs.js';
 import { layoutPending, skippedRemoteLayout } from './app/sidebar-layout.js';
 import { initAskBar, renderAskBar, toggleHistory as toggleAskHistory } from './app/ask-bar.js';
 import { tabState, tabTitleParts, tabAgentKind } from './app/icons.js';
@@ -786,6 +786,7 @@ function setMobileSessions(open) {
   if (open && appEl.dataset.mobileSysop === '1') setMobileSysop(false);
   if (!open) closeCardMenu();
   const was = appEl.dataset.mobileSessions === '1';
+  if (open && !was) drawerOpening();
   appEl.dataset.mobileSessions = val;
   if (mobileSwitcherBtn) mobileSwitcherBtn.setAttribute('aria-expanded', open ? 'true' : 'false');
   // focus on the sheet's title when it opens, back to the switcher when it closes; closed, inert and hidden after its slide
