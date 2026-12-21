@@ -25,7 +25,7 @@ export const TOUR_STEPS = [
   { id: 'welcome', title: 'tour.welcome_title', body: 'tour.welcome_body', phoneBody: 'tour.welcome_body_phone', targets: [] },
   { id: 'tabs', title: 'tour.tabs_title', body: 'tour.tabs_body', targets: ['#sidebar-agents-section', '#sidebar-shells-section', '#btn-mobile-switcher'] },
   { id: 'worktrees', title: 'tour.worktrees_title', body: 'tour.worktrees_body', targets: ['#btn-new-agent'] },
-  { id: 'sysop', title: 'tour.sysop_title', body: 'tour.sysop_body', targets: ['#btn-toggle-sysop', '#mobile-capsule'] },
+  { id: 'sysop', title: 'tour.sysop_title', body: 'tour.sysop_body', targets: ['#sysop-panel', '#btn-toggle-sysop', '#mobile-capsule'] },
   { id: 'toolbar', title: 'tour.toolbar_title', body: 'tour.toolbar_body', targets: ['.studio-dock-side', '.studio-dock-status', '#btn-mobile-switcher'] },
 ];
 
@@ -116,6 +116,9 @@ export function findTarget(step, doc = document) {
     if (r.width < MIN_TARGET_PX || r.height < MIN_TARGET_PX) continue;
     if (typeof r.right === 'number' && r.right <= 0) continue;
     if (typeof r.bottom === 'number' && r.bottom <= 0) continue;
+    // A sheet slid off the screen (the phone's closed Sysop panel sits below the bottom edge) is not on screen either.
+    if (win && typeof win.innerHeight === 'number' && r.top >= win.innerHeight) continue;
+    if (win && typeof win.innerWidth === 'number' && r.left >= win.innerWidth) continue;
     if (clippedByAncestor(node, win)) continue;
     return node;
   }
@@ -176,7 +179,12 @@ export function startTour({ doc = document, storage = defaultStorage(), onClose 
     if (target) {
       const r = target.getBoundingClientRect();
       const pad = 6;
-      rect = { left: r.left - pad, top: r.top - pad, width: r.width + pad * 2, height: r.height + pad * 2 };
+      // Kept inside the viewport, so a target at its edge (the Sysop panel, full height on the right) keeps its whole ring.
+      const left = Math.max(2, r.left - pad);
+      const top = Math.max(2, r.top - pad);
+      const right = Math.min(vw - 2, r.left + r.width + pad);
+      const bottom = Math.min(vh - 2, r.top + r.height + pad);
+      rect = { left, top, width: right - left, height: bottom - top };
       Object.assign(spot.style, { left: `${rect.left}px`, top: `${rect.top}px`, width: `${rect.width}px`, height: `${rect.height}px` });
     }
     layer.dataset.lit = target ? '1' : '0';

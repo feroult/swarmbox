@@ -202,6 +202,36 @@ console.log(JSON.stringify({ deskOpen, deskHidden, phone }));
 """ % json.dumps(TOUR_JS))
         self.assertEqual(out, {"deskOpen": True, "deskHidden": True, "phone": True})
 
+    def test_sysop_step_lights_the_open_panel_else_its_toggle(self):
+        out = run_node(self, """
+const T = await import(%s);
+const step = T.TOUR_STEPS.find((s) => s.id === 'sysop');
+const make = (rect) => Object.assign(new El('div'), { rect });
+win.getComputedStyle = () => ({ overflow: 'visible' });
+win.document = doc;
+const off = { left: 0, top: 0, width: 0, height: 0, right: 0, bottom: 0 };
+
+// Desktop, panel open -> the panel itself
+targets['#sysop-panel'] = make({ left: 964, top: 0, width: 316, height: 800, right: 1280, bottom: 800 });
+targets['#btn-toggle-sysop'] = make({ left: 1200, top: 8, width: 32, height: 28, right: 1232, bottom: 36 });
+targets['#mobile-capsule'] = make(off);
+const open = T.findTarget(step, doc) === targets['#sysop-panel'];
+
+// Desktop, panel closed (grid column 0px) -> its toggle
+targets['#sysop-panel'] = make({ left: 1280, top: 0, width: 0, height: 800, right: 1280, bottom: 800 });
+const closed = T.findTarget(step, doc) === targets['#btn-toggle-sysop'];
+
+// Phone, sheet slid below the screen -> the capsule
+win.innerWidth = 390; win.innerHeight = 844;
+targets['#sysop-panel'] = make({ left: 0, top: 868, width: 390, height: 709, right: 390, bottom: 1577 });
+targets['#btn-toggle-sysop'] = make(off);
+targets['#mobile-capsule'] = make({ left: 12, top: 780, width: 366, height: 48, right: 378, bottom: 828 });
+const phone = T.findTarget(step, doc) === targets['#mobile-capsule'];
+
+console.log(JSON.stringify({ open, closed, phone }));
+""" % json.dumps(TOUR_JS))
+        self.assertEqual(out, {"open": True, "closed": True, "phone": True})
+
     def test_welcome_copy_omits_keyboard_shortcuts_on_phone(self):
         out = run_node(self, """
 const T = await import(%s);

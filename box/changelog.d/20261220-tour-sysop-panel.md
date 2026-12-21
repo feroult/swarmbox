@@ -1,0 +1,1 @@
+- Fixed: the Web Studio tour's Sysop step now lights up the Sysop panel itself when it is open, instead of only its small toggle button.
