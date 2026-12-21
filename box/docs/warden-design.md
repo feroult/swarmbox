@@ -217,6 +217,7 @@ keeps it so).
 | `load` | 5.3, then `swarmbox reset` on that image, with a rollback | an image it built, with the **same** creation flags | disk and CPU on the host |
 | `release` | `IMAGE` back to the published image of the installed version's series (`REGISTRY_REPO` of `DEFAULTS`, tag X.Y), pull, reset | nothing (the user's own release) | denial of service |
 | `update` | `swarmbox update --latest` (the official repository's `latest`, version checked, host script refreshed), then the switch with the rollback; nothing when the newest release is the running image | nothing (the official release) | denial of service, a download |
+| `prune` | `podman image prune --force` (dangling `<none>:<none>` images only, never `--all`; keeps active and `box-<box>-previous`) | nothing (reclaims untagged layers) | none |
 
 - **`load` is a dev option**, off by default: `swarmbox warden on --dev` turns it on, `--no-dev` and `warden off` take it back
   (a host-only file, `<state>/warden-<box>.dev`; `status.json` says `"dev"`). Without it the warden answers `load` with
@@ -314,9 +315,9 @@ So the archive never reaches the main store directly:
 5. Remove the throwaway store: its folder, with `podman unshare rm -rf <tmp>`. No image command runs against it: a `rmi -a` there
    would be one missing `--root` away from the user's own images.
 6. Record the previous `IMAGE`, `swarmbox config set IMAGE localhost/swarmbox:box-<box>`, `swarmbox reset`, rollback on failure
-   (4.4). After a good switch, the image the tag held before is tagged `localhost/swarmbox:box-<box>-previous`. The host script
-   removes no image (a static test forbids `rmi` in it), so the one that held `-previous` before stays untagged for the user to
-   remove.
+   (4.4). After a good switch, the image the tag held before is tagged `localhost/swarmbox:box-<box>-previous`, and
+   `podman image prune --force` (dangling only, never `--all`) cleans up the untagged image that held `-previous` before. A
+   static test forbids `rmi` and any `--all` / `-a` image prune in the host script, so every named image stays untouched.
 7. Compare the image's host script with the installed one and set `host_script` in the status, **without running anything from
    the image**: `podman create` (a container that never starts) and `podman cp` of the helper's files into a private folder, then
    `cmp` against the installed ones, and the version read as text from `VERSION`. `fetch_helper` cannot be reused here. It runs the

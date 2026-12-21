@@ -5,6 +5,7 @@
 
 import fs from 'node:fs';
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { BOX_KEYS, SYSOP_FILE_KEYS, appliesOf, applyToEnv, writeBoxSettings } from './box-settings.mjs';
 import { SYSOP_FILE_CHECKS, clearSysopConfigKeys, writeSysopConfig } from './sysop-store.mjs';
 import { ADDON_BIN, detectTerminalAgent, readBoxConfigSnapshot, runCommand, runCommandEnv, terminalCwd } from './hc-client.mjs';
@@ -225,6 +226,54 @@ export function startContainersRemoveJob(kind, names) {
     throw new OpError(400, 'bad_remove', 'give a kind (image, container or volume) and up to 50 names');
   }
   return startContainersCommand('remove', ['rm', kind, ...names], `${kind}:${names.join(',')}`);
+}
+
+// ---- storage: disk usage (`swarmbox-disk status --json`) and freeing space (`swarmbox-disk clean TARGET`) as THE job of storage
+
+const ADMIN_HERE = path.dirname(fileURLToPath(import.meta.url));
+export const STORAGE_JOB = 'storage';
+export const STORAGE_TARGETS = ['containers', 'nix', 'worktrees', 'caches', 'agents', 'safe'];
+const STORAGE_ACTION_MS = 60 * 60000;
+const STORAGE_OUTPUT_MAX = 4 * 1024 * 1024;
+const storageTail = (r) => {
+  const src = (r.stderr || '').trim() ? r.stderr : r.stdout;
+  return (src || '').split('\n').filter(Boolean).slice(-3).join('\n').replace(/^swarmbox-disk: /gm, '');
+};
+
+export function diskBin() {
+  if (process.env.SWARMBOX_TEST_DISK_BIN) return process.env.SWARMBOX_TEST_DISK_BIN;
+  if (fs.existsSync('/usr/local/bin/swarmbox-disk')) return '/usr/local/bin/swarmbox-disk';
+  const local = path.resolve(ADMIN_HERE, '..', '..', 'scripts', 'swarmbox-disk.py');
+  if (fs.existsSync(local)) return local;
+  return 'swarmbox-disk';
+}
+
+/** `swarmbox-disk status --json`, { available: false } without it; 502 storage_status_failed when it gives no JSON. */
+export async function storageStatus() {
+  const r = await runCommandEnv(diskBin(), ['status', '--json'], process.env, 60000, null, null, null, STORAGE_OUTPUT_MAX);
+  if (r.code === 127) return { available: false };
+  try {
+    const data = JSON.parse(r.stdout);
+    if (!data || typeof data !== 'object') throw new Error('no object');
+    return { available: true, ...data };
+  } catch (_) {
+    throw new OpError(502, 'storage_status_failed', storageTail(r) || 'swarmbox-disk status gave no JSON');
+  }
+}
+
+/** A cleanup target as the job of storage: 400 bad_storage_target for one it does not know. */
+export function startStorageCleanJob(target) {
+  if (!STORAGE_TARGETS.includes(target)) {
+    throw new OpError(400, 'bad_storage_target', `target one of: ${STORAGE_TARGETS.join(', ')}`);
+  }
+  return startJob(STORAGE_JOB, 'clean', async (progress) => {
+    const r = await runCommand(diskBin(), ['clean', target], null, STORAGE_ACTION_MS, progress);
+    const tail = storageTail(r);
+    if (!r.ok) {
+      return { ok: false, error: 'storage_clean_failed', message: tail || `swarmbox-disk clean ${target} failed` };
+    }
+    return { ok: true, message: tail.split('\n').pop() || `swarmbox-disk clean ${target}: done` };
+  }, target);
 }
 
 // ---- addons

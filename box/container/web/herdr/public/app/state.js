@@ -208,6 +208,11 @@ export const state = {
   containersShowAll: new Set(), // the lists (containers, images, volumes) shown whole
   containersApiSaving: false, // a change of the API service's mode is on its way
   containersApiMessage: null, // { tone, text } of the last change
+  storage: null,         // GET /api/storage: disk usage & cleanup targets (Settings > Storage)
+  storageError: '',
+  storageBusy: null,     // { target } while a storage cleanup job runs
+  storageProgress: '',   // the last line it wrote
+  storageMessage: null,  // { tone, text } of the last action
   models: null,          // GET /api/models: Settings > Local models
   modelsError: '',
   modelsBusy: '',        // the model a download or a delete runs on

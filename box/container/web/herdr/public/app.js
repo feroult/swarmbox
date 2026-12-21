@@ -118,6 +118,7 @@ import { composerSender } from './app/composer-send.js';
 import { initPagePanel, openPanel, closePanel, togglePanel, panelEscape } from './app/page-panel.js';
 import { initStudioDock } from './app/studio-dock.js';
 import { initBoxUpdate } from './app/box-update.js';
+import { initStorageNotice } from './app/storage-notice.js';
 import { backgroundUrl, inputGap, watchInput } from './app/background.js';
 import { createConnProbe, inputWorthAProbe } from './app/conn-probe.js';
 import { openDialog, closeDialog, initClosedDialog } from './app/dialog-focus.js';
@@ -933,6 +934,7 @@ initStudioDock({ closeSheet: () => setMobileSessions(false) });
 initVoice();
 initSettings();
 initBoxUpdate();
+initStorageNotice();
 
 syncComposerLayout();
 if (mobileMq.addEventListener) mobileMq.addEventListener('change', () => { syncComposerLayout(); scheduleFit(); });
