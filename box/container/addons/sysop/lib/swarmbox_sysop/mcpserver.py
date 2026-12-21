@@ -313,6 +313,8 @@ class Server:
         self.done_refused = False
         self.effects = []              # what this goal's successful calls did (effect()): a run that acted is never quiet
         self.quiet_refused = []        # why done(quiet) was refused once; a second try is stored loud with this list
+        self.shell_runs = {}           # tab id -> label of each shell this goal typed a command into (t_done: one still running needs a follow-up)
+        self.running_refused = False   # done was refused once for a command left running with nothing to follow it
         self.call_outcome = None        # a tool that answered but did not get what it waited for sets "timeout" (wait)
         self.call_prompted = None       # the agent tab a run of this call typed its prompt into (call.end says it)
         self.auto_refused = None        # (kind, reason) of the last schedule/trigger create refused in this goal, until one is created
@@ -373,7 +375,8 @@ class Server:
                                     "(\"Watches the tests and tells you when they fail\"); plain words, no tool names, no key=value"),
                           "name": ("string", "for create: always give one: a short title for the user, 2 to 4 words in the box language, saying what it watches (\"Test loop\", \"CI watch\"), never the prompt's first words (without it: \"Schedule every 1 min\")")}),
             "trigger": (self.t_trigger, "Run a goal of yours when a tab changes, watched by the host: when the tab becomes blocked, idle, working or done "
-                                        "(the state it reports), when a text (regex) appears on its screen, or when the tab goes away. It fires on the change, at "
+                                        "(the state it reports; a shell is working while a command runs in it and done when it ended), when a text (regex) "
+                                        "appears on its screen, or when the tab goes away. It fires on the change, at "
                                         "most once per cooldown (default 5m). action create: tab, when, prompt (text for when=text), cooldown, expires (default 1d), "
                                         "max_runs, name (short, for the user), about (one line for the user); list, cancel, pause, resume (id); reword (id, about, "
                                         "name: when a run asks for them in the box language).",
@@ -691,6 +694,8 @@ class Server:
                 self.policy.commit(tab, kind, text, typed=False)
             raise ToolError(self.tabs_text(e))
         self.policy.commit(tab, kind, text)
+        if kind == "run" and policy.kind_of(tab) == "shell":
+            self.shell_runs[tab["tab"]] = str(tab.get("label") or tab["tab"])
         if kind == "run" and policy.kind_of(tab) == "agent":
             # a prompt to an agent: the Studio's last-prompt bar shows it, as one the user typed there (it sees no key of it)
             record = getattr(self.tabs, "record_prompt", None)
@@ -969,6 +974,14 @@ class Server:
             self.done_refused = True       # once: the brain summarizes again (a cut sentence is worse), and the next one is taken as it is
             raise ToolError("the summary has %d characters, at most %d: call done again with a shorter, concise reply (no raw command output)" % (len(summary), DONE_MAX))
         summary = summary[:DONE_MAX] if len(summary) > DONE_MAX else summary
+        left = self.left_running() if not self.running_refused else []
+        if left:
+            self.running_refused = True    # once: a command meant to keep running (a server) with no promise about it is then taken as it is
+            raise ToolError(
+                "error: not finished yet: the command you typed in %s still runs, and nothing follows it: once this goal ends, nothing of "
+                "yours will see it end. If your reply says you will tell the user when it ends (or what it gives), first create a trigger "
+                "on that tab (when done, max_runs 1) whose prompt reads the tab and tells the user the result with notify, then call done "
+                "again. If it is meant to keep running and you promise nothing about it, call done again as it is." % ", ".join(left))
         extra = {}
         if quiet:
             did, long_ = list(dict.fromkeys(self.effects)), loud_summary(summary)
@@ -985,6 +998,21 @@ class Server:
         if self.auto_refused:
             return "finished: write nothing more, call no more tools. (The %s you tried to create was not created: %s.)" % self.auto_refused
         return "finished: write nothing more, call no more tools"
+
+    def left_running(self):
+        """The labels of the shells this goal typed a command into that still run one (policy.shell_state) and that nothing follows: no
+        active trigger of theirs and no schedule created by this goal. Nothing when the tabs or the record cannot be read: never a refusal
+        on a guess."""
+        if not self.shell_runs or "schedule create" in self.effects:
+            return []
+        try:
+            rows = {t["tab"]: t for t in self.tabs.list_tabs() if isinstance(t, dict) and t.get("tab")}
+            items = automod.load(self.paths)["items"]
+        except (tabsclient.TabsError, OSError, ValueError):
+            return []
+        watched = {x.get("tab") for x in items if x.get("kind") == "trigger" and x.get("state") == "active"}
+        return [label for tid, label in self.shell_runs.items()
+                if tid in rows and tid not in watched and policy.shell_state(rows[tid]) == "working"]
 
     # ---- automations, notify, ask, note (docs/sysop-design.md, "Automations")
     def automated(self):
@@ -1053,7 +1081,10 @@ class Server:
             if tab is None:
                 raise ToolError("error: bad arguments: tab is required: the tab to watch")
             label = tab.get("label", tab["tab"])
-            make = lambda d: automod.new_trigger(d, now, g("prompt"), tab["tab"], label, (g("when") or "").strip().lower(), g("text"),  # noqa: E731
+            when = (g("when") or "").strip().lower()
+            if when == "idle" and policy.shell_state(tab) is not None:
+                when = "done"       # a shell has no idle to become: its command ends (the sentinel's turn end, as for an agent's turn)
+            make = lambda d: automod.new_trigger(d, now, g("prompt"), tab["tab"], label, when, g("text"),  # noqa: E731
                                                  g("cooldown"), g("expires"), g("max_runs", "int") or 0, self.ctx.goal, self.ctx.source, g("name"),
                                                  g("about"), self.ctx.asked)
         made = make

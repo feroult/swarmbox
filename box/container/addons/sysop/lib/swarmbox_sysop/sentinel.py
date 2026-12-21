@@ -21,7 +21,7 @@ import subprocess
 import threading
 import time
 
-from . import box_events, ipc, tabsclient
+from . import box_events, ipc, policy, tabsclient
 from .agents import registry
 
 try:
@@ -483,6 +483,9 @@ class Sentinel:
         state = normalize_state(status.get("state")) if has_osc else (tr.state or "idle")
         cwd = _tab_cwd(row)
         agent = _agent_kind(row)
+        shell = policy.shell_state(row) if not has_osc and agent == "shell" else None
+        if shell is not None:
+            state = shell
         labels = row.get("labels") if isinstance(row.get("labels"), dict) else {}
         title = str(labels.get("swarmbox.title") or row.get("title") or row.get("name") or "")
         title_source = str(labels.get("swarmbox.title_source") or row.get("title_source") or "")
@@ -522,6 +525,8 @@ class Sentinel:
             self.publisher.emit_tab(
                 box_events.tab_event("cwd", tab, cwd=cwd, agent=agent, state=state, title=title, title_source=title_source, labels=labels)
             )
+        if shell is not None:
+            return self._update_shell_locked(tab, tr, row, shell, prev_state, cwd, agent, now)
 
         # Transition: entering working
         if state == "working" and prev_state != "working":
@@ -629,6 +634,32 @@ class Sentinel:
             if self._probe_tab_locked(tab, tr, row, has_osc, now):
                 dirty = True
 
+        return dirty
+
+    def _update_shell_locked(self, tab, tr, row, state, prev_state, cwd, agent, now):
+        """A shell reports no state: it works while a command runs in it (policy.shell_state). Its start and its end go on `box.events`
+        only, for the sysop's triggers (a trigger `done` on a shell fires when the command it waits for ends); never on `tab.events`, so the
+        namer, the summaries and the digests do not spend on a shell, and never a stall probe or a pulse: a quiet command is not stuck."""
+        dirty = False
+        if tr.dialog is not None:      # what ran in the tab before (an agent that exited to its shell) left it
+            self.publisher.emit_box(box_events.dialog_resolved(tab, tr.dialog["dialog_id"], by="agent", ts=now))
+            tr.dialog = None
+            dirty = True
+        if tr.stalled_since is not None or tr.pulse is not None:
+            tr.stalled_since, tr.pulse = None, None
+            dirty = True
+        tr.probe_idle_since = None
+        if state == "working" and prev_state != "working":
+            tr.turn_id = "turn_%s_%d" % (tab, int(now * 1000))
+            tr.turn_started_at = now
+            self.publisher.emit_box(box_events.turn_started(
+                tab, tr.turn_id, prompt_preview=str(row.get("cmd") or ""), cwd=cwd, branch=_tab_branch(row), agent=agent, ts=now))
+        elif state == "idle" and prev_state == "working":
+            dur = (now - tr.turn_started_at) if tr.turn_started_at is not None else 0.0
+            self.publisher.emit_box(box_events.turn_ended(
+                tab, tr.turn_id or ("turn_%s_%d" % (tab, int(now * 1000))), outcome="done", duration_s=dur, agent=agent, cwd=cwd, ts=now))
+            tr.turn_id, tr.turn_started_at = "", None
+        tr.state = state
         return dirty
 
     def _emit_pulse(self, tr, tab, kind, label, progress, now):

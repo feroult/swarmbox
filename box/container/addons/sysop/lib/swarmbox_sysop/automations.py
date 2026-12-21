@@ -700,6 +700,13 @@ class TriggerWatch:
         was = self.seen.get(key)
         raw_state = ((row or {}).get("status") or {}).get("state") if row else None
         state = raw_state.split(":", 1)[0] if isinstance(raw_state, str) else raw_state
+        if not state and row:
+            from . import policy        # here only: the record's own code needs none of the policy
+            shell = policy.shell_state(row)
+            # a shell reports no state: working while a command runs, done once it ended (until the next one), as the sentinel says it
+            if shell == "idle" and was and was["state"] in ("working", "done"):
+                shell = "done"
+            state = shell or state
         present = None
         if x.get("when") == "text" and screen is not None:
             try:

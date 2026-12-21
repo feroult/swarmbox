@@ -209,6 +209,13 @@ noise:
 - **Triggers are fed by `box.events`.** `blocked`, `idle`, `working`, `done`, `stalled` and `gone` fire from the sentinel's events
   (`service.watch_box_events`, `TriggerWatch.on_event`), with no polling; only `text` triggers (a regex on the screen) read the screen, every
   3 s, and only their tabs. Without the sentinel the thread polls `swarmbox-tabs list` as a fallback.
+- **A shell has a state too.** It reports none, so the sentinel reads it from the foreground program (`policy.shell_state`): working
+  while a command runs, and the command's end is a turn end (`done`). Those go on `box.events` only, never `tab.events` (the namer, the
+  summaries and the digests do not spend on a shell), with no stall probe (a quiet build is not stuck). A trigger `idle` on a shell is
+  made `done`.
+- **A promise needs a trigger.** A goal ends at `done`, so "I will tell you when it ends" holds only with an automation behind it. The
+  prompt says so, and `done` is refused once (`left_running`) while a command the goal typed in a shell still runs with no trigger on
+  that tab and no schedule of the goal; a second `done` is taken, for a command meant to keep running (a server).
 - **Fire on change**, never on a state that goes on; `cooldown` (default 5 min, at least 30 s) is the least time between runs.
 - **One run at a time** per automation: when its last goal still waits or runs, the run is skipped and the Events tab says so.
 - **An automation cannot grow automations**: a goal it started needs your approval to create one, at every autonomy level.

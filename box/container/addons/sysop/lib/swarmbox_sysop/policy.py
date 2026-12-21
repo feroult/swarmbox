@@ -236,6 +236,17 @@ def kind_of(tab):
     return "agent" if agent_of(tab) else tab_kind(tab.get("cmd"))
 
 
+def shell_state(tab):
+    """The state of a shell tab, which reports none: working while a command runs in it (its program now is not the shell: the row's cmd
+    is the foreground program), else idle. None for a tab that reports its state (OSC 7501) or runs an agent."""
+    if not isinstance(tab, dict):
+        return None
+    st = tab.get("status")
+    if (isinstance(st, dict) and st.get("state")) or agent_of(tab):
+        return None
+    return "idle" if tab_kind(tab.get("cmd")) == "shell" else "working"
+
+
 def reserved_of(tab):
     """the reserved prefixes of the agent of a tab (its RESERVED_PREFIXES: a slash command, a shell escape); "/" and "!" when unknown"""
     a = registry.get(agent_of(tab))

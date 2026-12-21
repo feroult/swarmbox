@@ -501,6 +501,38 @@ class Tools(unittest.TestCase):
         self.assertIn("no_such_tab", self.fail(srv, "trigger", action="create", tab="nope", when="idle", prompt="x"))
         self.assertIn("tab is required", self.fail(srv, "trigger", action="create", when="idle", prompt="x"))
 
+    def test_done_is_sent_back_once_when_a_shell_command_it_typed_still_runs_and_nothing_follows_it(self):
+        srv = self.server()
+        self.ok(srv, "run", tab="@1", command="make tune")
+        self.tabs.tabs["@1"]["cmd"] = "make"        # the shell's foreground program: the command still runs
+        t = self.fail(srv, "done", summary="The tune runs; I will tell you when it ends.")
+        self.assertIn("create a trigger on that tab", t)
+        self.assertIn("0:shell", t)
+        self.assertIsNone(ipc.read_json(os.path.join(self.gdir, "done.json")), "the refused done does not end the goal")
+        self.ok(srv, "done", summary="The server runs.")      # asked once: a command meant to keep running is then taken as it is
+
+    def test_done_is_taken_when_a_trigger_follows_the_command_or_it_ended(self):
+        srv = self.server()
+        self.ok(srv, "run", tab="@1", command="make tune")
+        self.tabs.tabs["@1"]["cmd"] = "make"
+        self.assertIn("ok, created", self.ok(srv, "trigger", action="create", tab="@1", when="idle", max_runs=1, prompt="read the tab, notify the result",
+                                             about="Tells you when the tune ends"))
+        self.assertEqual(A.load(self.pth)["items"][0]["when"], "done", "a shell has no idle to become: its command ends")
+        self.ok(srv, "done", summary="The tune runs; I will tell you when it ends.")
+        srv2 = self.server(source="voice")
+        self.ok(srv2, "run", tab="@1", command="make test")
+        self.tabs.tabs["@1"]["cmd"] = "bash"       # back at its prompt: nothing to follow
+        self.ok(srv2, "done", summary="Tests pass.")
+
+    def test_a_trigger_on_a_shell_sees_its_command_start_and_end_without_the_sentinel(self):
+        t = A.new_trigger({"seq": 0, "items": []}, 1000.0, "report", "@1", "0:shell", "done", cooldown="30s")
+        w = A.TriggerWatch()
+        row = lambda cmd: {"tab": "@1", "cmd": cmd}       # noqa: E731
+        self.assertIsNone(w.look(t, row("make"), None, 1000.0))
+        self.assertIsNone(w.look(t, row("make"), None, 1003.0))
+        self.assertIn("became done", w.look(t, row("bash"), None, 1006.0))
+        self.assertIsNone(w.look(t, row("bash"), None, 1009.0), "a shell left at its prompt does not fire again")
+
     def test_notify_reaches_the_events_of_the_panel(self):
         srv = self.server()
         self.ok(srv, "notify", text="agy is back from its quota", level="urgent")

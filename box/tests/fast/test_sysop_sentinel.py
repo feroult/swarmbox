@@ -435,6 +435,32 @@ class EventDrivenTriggerTests(unittest.TestCase):
         self.assertEqual(len(svc.queue), 3)
         self.assertIn("appeared on the screen", svc.queue[2].text)
 
+    def test_a_shell_command_starts_and_ends_on_box_events_only_and_fires_a_done_trigger(self):
+        bus = _RecordingBus()
+        tabs = _FakeTabs(rows=[{"tab": "t4", "name": "shell", "dir": "/work", "cmd": "bash"}], screens={"t4": "$ "})
+        sent = sentinel.Sentinel(bus, self.pth, tabs=tabs, clock=self.clock, use_hc_events=False, probe_interval=0.0)
+        sent.poll_once()
+        tabs.rows[0]["cmd"] = "swarmbox-models"          # the foreground program: a command runs in the shell
+        self.clock.advance(2)
+        sent.poll_once()
+        self.clock.advance(1200)                          # a long, silent command: never a stall
+        sent.poll_once()
+        tabs.rows[0]["cmd"] = "bash"
+        self.clock.advance(2)
+        sent.poll_once()
+        evs = bus.events_on(box_events.TOPIC)
+        self.assertEqual([e["event"] for e in evs], [box_events.TURN_STARTED, box_events.TURN_ENDED])
+        self.assertEqual((evs[1]["agent"], evs[1]["outcome"], round(evs[1]["duration_s"])), ("shell", "done", 1202))
+        self.assertEqual(bus.events_on(box_events.TAB_TOPIC), [], "the namer, summaries and digests never spend on a shell")
+        self.assertEqual(tabs.screen_calls, [], "no stall probe on a shell")
+
+        svc = service.Service(self.cfg, self.pth, bus=_RecordingBus(), clock=self.clock, event_driven=True)
+        automations.update(self.pth, lambda d: automations.new_trigger(d, self.clock(), "report the tune", "t4", "3:shell", "done", max_runs=1))
+        for body in evs:
+            svc.handle_box_event({"body": body})
+        self.assertEqual(len(svc.queue), 1)
+        self.assertIn("the tab became done", svc.queue[0].text)
+
 
 if __name__ == "__main__":
     unittest.main()
