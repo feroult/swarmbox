@@ -23,12 +23,12 @@ the Nix binary cache and are not distributed by SwarmBox either.
 
 ## Full package list
 
-Every Debian package of the built image (594 packages) with its version, its license identifiers and the link to its Debian
+Every Debian package of the built image (598 packages) with its version, its license identifiers and the link to its Debian
 source is in `docs/debian-packages.tsv`, produced by `dev/gen-notices.sh` (read-only: `dpkg-query -W` and the `License:`
-fields of `/usr/share/doc/<package>/copyright`). [verified: dev/gen-notices.sh --image swarmbox-test-img-notices, an image built by dev/dev-build.sh from the repository at commit cdab064 plus the Debian 13 package list change, run in a throwaway container and removed by its exact name; 2026-11-10; Podman 4.3.1 on the build host, image Debian 13 (trixie), amd64]
+fields of `/usr/share/doc/<package>/copyright`). [verified: dev/gen-notices.sh --image swarmbox-test-img-rel061, an image built by dev/dev-build.sh from the repository at commit 07cf0a8, run in a throwaway container and removed by its exact name; 2026-12-21; Podman 5.4.2 on the build host, image Debian 13 (trixie), amd64]
 Run again with `sh dev/dev-build.sh --tag swarmbox-test-<name>` and `sh dev/gen-notices.sh --image swarmbox-test-<name>`.
 How to read the file: the `licenses` column is what the package's own copyright file declares (Debian's machine-readable
-format). The `flags` column is `NO-LICENSE-FIELD` for the old-style copyright files (146 packages, among them glibc, gcc
+format). The `flags` column is `NO-LICENSE-FIELD` for the old-style copyright files (129 packages, among them glibc, gcc
 and its libraries, binutils and avahi): the cell then says "see copyright file" with the license files it names as a
 hint, not as a finding. No package lacked a copyright file in this run (`NO-COPYRIGHT-FILE` is flagged when one does).
 The identifiers are Debian's own spellings, not strictly SPDX. The list is for the amd64 image. [owner-check: the arm64
@@ -40,10 +40,10 @@ identifier. The text of such a file has to be read by hand; the table below reco
 
 ## Debian packages named in the Dockerfile
 
-The packages the `Dockerfile` installs by name (the other 554 are their dependencies and the base image: see the full list).
+The packages the `Dockerfile` installs by name (the other 559 are their dependencies and the base image: see the full list).
 The license column is read from the table of the full list; where it says "read by hand" the old-style copyright file was
 read in the image and the cell is the identifier I took from it. Source links point to the Debian source package.
-[verified: dev/gen-notices.sh --image swarmbox-test-img-notices, an image built by dev/dev-build.sh from the repository at commit cdab064 plus the Debian 13 package list change, run in a throwaway container and removed by its exact name; 2026-11-10; Podman 4.3.1 on the build host, image Debian 13 (trixie), amd64]
+[verified: dev/gen-notices.sh --image swarmbox-test-img-rel061, an image built by dev/dev-build.sh from the repository at commit 07cf0a8, run in a throwaway container and removed by its exact name; 2026-12-21; Podman 5.4.2 on the build host, image Debian 13 (trixie), amd64]
 
 | Package | License identifiers (from the package's copyright file) | Version | Source |
 |---|---|---|---|
@@ -52,7 +52,7 @@ read in the image and the cell is the identifier I took from it. Source links po
 | `build-essential` | GPL-2+ (old-style file, read by hand) | 12.12 | https://sources.debian.org/src/build-essential/ |
 | `bzip2` | BSD-variant, GPL-2 | 1.0.8-6 | https://sources.debian.org/src/bzip2/ |
 | `ca-certificates` | GPL-2+, MPL-2.0 | 20250419+deb13u1 | https://sources.debian.org/src/ca-certificates/ |
-| `chromium` | mixed, 22 identifiers (main part: see the note; complete list in docs/debian-packages.tsv) | 156.0.8078.79-1~deb13u1 | https://sources.debian.org/src/chromium/ |
+| `chromium` | mixed, 22 identifiers (main part: see the note; complete list in docs/debian-packages.tsv) | 156.0.8078.114-1~deb13u1 | https://sources.debian.org/src/chromium/ |
 | `curl` | 12 identifiers, among them BSD-3-Clause, BSD-3-clause, BSD-4-Clause-UC, FSFULLR (complete list in docs/debian-packages.tsv) | 8.14.1-2+deb13u7 | https://sources.debian.org/src/curl/ |
 | `bind9-dnsutils` | 10 identifiers, among them BSD-2-clause, BSD-3-clause, CC0-1.0, FSFAP (complete list in docs/debian-packages.tsv) | 1:9.20.30-1~deb13u1 | https://sources.debian.org/src/bind9/ |
 | `file` | 5 identifiers, among them BSD-2-Clause-alike, BSD-2-Clause-netbsd, BSD-2-Clause-regents, MIT-Old-Style-with-legal-disclaimer-2 (complete list in docs/debian-packages.tsv) | 1:5.46-5 | https://sources.debian.org/src/file/ |
@@ -75,12 +75,12 @@ read in the image and the cell is the identifier I took from it. Source links po
 | `python3` | PSF-2.0 (Python license; old-style file, read by hand) | 3.13.5-1 | https://sources.debian.org/src/python3-defaults/ |
 | `python3-pip` | 8 identifiers, among them Apache-2.0, Apache-2.0 OR BSD-2, BSD-2, BSD-3 (complete list in docs/debian-packages.tsv) | 25.1.1+dfsg-1 | https://sources.debian.org/src/python-pip/ |
 | `python3-venv` | PSF-2.0 (as python3) | 3.13.5-1 | https://sources.debian.org/src/python3-defaults/ |
-| `rsync` | 14 identifiers, among them FSF-unlimited, FSFULLR, GPL-2, GPL-2+ (complete list in docs/debian-packages.tsv) | 3.5.0+ds1-0+deb13u1 | https://sources.debian.org/src/rsync/ |
+| `rsync` | 14 identifiers, among them FSF-unlimited, FSFULLR, GPL-2, GPL-2+ (complete list in docs/debian-packages.tsv) | 3.5.0+ds1-0+deb13u2 | https://sources.debian.org/src/rsync/ |
 | `sqlite3` | GPL-2+, public-domain | 3.46.1-7+deb13u2 | https://sources.debian.org/src/sqlite3/ |
-| `sudo` | 7 identifiers, among them BSD-2-Clause, BSD-3-Clause, GPL-2+, ISC (complete list in docs/debian-packages.tsv) | 1.9.16p2-3+deb13u2 | https://sources.debian.org/src/sudo/ |
+| `sudo` | 7 identifiers, among them BSD-2-Clause, BSD-3-Clause, GPL-2+, ISC (complete list in docs/debian-packages.tsv) | 1.9.16p2-3+deb13u5 | https://sources.debian.org/src/sudo/ |
 | `tar` | GPL-2+, GPL-3+, GPL-3+ with Bison exception, LGPL-2.1+, LGPL-3+ | 1.35+dfsg-3.1 | https://sources.debian.org/src/tar/ |
 | `tree` | GPL-2+, LGPL-2.1+ | 2.2.1-1 | https://sources.debian.org/src/tree/ |
-| `uidmap` | BSD-3-clause, GPL-1, GPL-2+ | 1:4.17.4-2 | https://sources.debian.org/src/shadow/ |
+| `uidmap` | BSD-3-clause, GPL-1, GPL-2+ | 1:4.17.4-2+deb13u1 | https://sources.debian.org/src/shadow/ |
 | `unzip` | Info-ZIP license (BSD-style; old-style file, read by hand) | 6.0-29+deb13u1 | https://sources.debian.org/src/unzip/ |
 | `vim` | 24 identifiers, among them Apache, Apache or Expat, Artistic-1, BSD-2-clause (complete list in docs/debian-packages.tsv) | 2:9.1.1230-2+deb13u2 | https://sources.debian.org/src/vim/ |
 | `wget` | GPL-3 with the OpenSSL linking exception (old-style file, read by hand) | 1.25.0-2 | https://sources.debian.org/src/wget/ |
@@ -98,7 +98,7 @@ lacked.
 - Version: the Debian 13 packages (Podman 5.4.2, netavark 1.14.0, aardvark-dns 1.14.0)
 - License: Apache-2.0 (netavark, aardvark-dns); Apache-2.0 for Podman with parts under BSD-3-clause, Expat and LGPL-2.1+ (the `podman` row of `docs/debian-packages.tsv`); `iptables` GPL-2+ (with Artistic for some scripts); `uidmap` (shadow) GPL-2+ and BSD-3-clause; `libcap2-bin` BSD-3-clause or GPL-2
 - Source: https://github.com/containers/podman, https://github.com/containers/netavark, https://github.com/containers/aardvark-dns, https://sources.debian.org/src/iptables/, https://sources.debian.org/src/shadow/, https://sources.debian.org/src/libcap2/
-- [verified: dev/gen-notices.sh --image swarmbox-test-img-notices, an image built by dev/dev-build.sh from the repository at commit cdab064 plus the Debian 13 package list change, run in a throwaway container and removed by its exact name; 2026-11-10; Podman 4.3.1 on the build host, image Debian 13 (trixie), amd64]
+- [verified: dev/gen-notices.sh --image swarmbox-test-img-rel061, an image built by dev/dev-build.sh from the repository at commit 07cf0a8, run in a throwaway container and removed by its exact name; 2026-12-21; Podman 5.4.2 on the build host, image Debian 13 (trixie), amd64]
 
 ### Chromium
 
@@ -108,7 +108,7 @@ lacked.
   to LGPL-2.1+, MIT, MPL-1.1 and MPL-2.0 (with the GPL and LGPL alternatives of the MPL-1.1 files), Ms-PL, Unicode,
   zlib, public domain and a license of Apple's; the exact list of 22 identifiers is the `chromium` row of `docs/debian-packages.tsv`.
 - Source: https://www.chromium.org/ and https://sources.debian.org/src/chromium/
-- [verified: dev/gen-notices.sh --image swarmbox-test-img-notices, an image built by dev/dev-build.sh from the repository at commit cdab064 plus the Debian 13 package list change, run in a throwaway container and removed by its exact name; 2026-11-10; Podman 4.3.1 on the build host, image Debian 13 (trixie), amd64]
+- [verified: dev/gen-notices.sh --image swarmbox-test-img-rel061, an image built by dev/dev-build.sh from the repository at commit 07cf0a8, run in a throwaway container and removed by its exact name; 2026-12-21; Podman 5.4.2 on the build host, image Debian 13 (trixie), amd64]
 - [owner-check: the Debian copyright file is Debian's summary of the bundled components, written for the source package. The
   texts that Chromium shows in its own about:credits page (the licenses of the code compiled into the binary, including
   components Debian does not bundle but links from the system, such as the libraries listed as the package's dependencies) were not

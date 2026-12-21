@@ -9,7 +9,7 @@ at-spi2-common	2.56.2-1+deb13u2	AFL-2.1, AFL-2.1 or GPL-2+, GPL-2, GPL-2+, LGPL-
 at-spi2-core	2.56.2-1+deb13u2	AFL-2.1, AFL-2.1 or GPL-2+, GPL-2, GPL-2+, LGPL-2+, LGPL-2.1+, public-domain	https://sources.debian.org/src/at-spi2-core/	
 avahi-daemon	0.8-16	see copyright file (mentions: GPL, GPL-2, LGPL-2.1)	https://sources.debian.org/src/avahi/	NO-LICENSE-FIELD
 avahi-utils	0.8-16	see copyright file (mentions: GPL, GPL-2, LGPL-2.1)	https://sources.debian.org/src/avahi/	NO-LICENSE-FIELD
-base-files	13.8+deb13u7	GPL-2+, verbatim	https://sources.debian.org/src/base-files/	
+base-files	13.8+deb13u8	GPL-2+, verbatim	https://sources.debian.org/src/base-files/	
 base-passwd	3.6.7	GPL-2, public-domain	https://sources.debian.org/src/base-passwd/	
 bash	5.2.37-2+b10	BSD-4-clause-UC, BSD-4-clause-UC and MIT-like, GFDL-NIV-1.3, GPL-2+, GPL-3+, GPL-3+ with Bison exception, Latex2e, MIT-like, permissive	https://sources.debian.org/src/bash/	
 bash-completion	1:2.16.0-7	GPL-2+	https://sources.debian.org/src/bash-completion/	
@@ -26,8 +26,8 @@ buildah	1.39.3+ds1-1+b7	Apache-2.0	https://sources.debian.org/src/golang-github-
 bzip2	1.0.8-6	BSD-variant, GPL-2	https://sources.debian.org/src/bzip2/	
 ca-certificates	20250419+deb13u1	GPL-2+, MPL-2.0	https://sources.debian.org/src/ca-certificates/	
 catatonit	0.2.1-2+b14	GPL-2+, MPL-2.0	https://sources.debian.org/src/catatonit/	
-chromium	156.0.8078.79-1~deb13u1	Apache-2.0, Apple-license, BSD-2-clause, BSD-3-clause, BSL-1, GPL-2+, GPL-2.0, GPL-3+, ICU, ISC, LGPL-2, LGPL-2+, LGPL-2.0+, LGPL-2.1, LGPL-2.1+, MIT, MPL-1.1, MPL-1.1 or GPL-2+ or LGPL-2.1+, MPL-1.1 or GPL-2.0 or LGPL-2.1, MPL-2.0, Ms-PL, Public-domain, Unicode, zlib	https://sources.debian.org/src/chromium/	
-chromium-common	156.0.8078.79-1~deb13u1	Apache-2.0, Apple-license, BSD-2-clause, BSD-3-clause, BSL-1, GPL-2+, GPL-2.0, GPL-3+, ICU, ISC, LGPL-2, LGPL-2+, LGPL-2.0+, LGPL-2.1, LGPL-2.1+, MIT, MPL-1.1, MPL-1.1 or GPL-2+ or LGPL-2.1+, MPL-1.1 or GPL-2.0 or LGPL-2.1, MPL-2.0, Ms-PL, Public-domain, Unicode, zlib	https://sources.debian.org/src/chromium/	
+chromium	156.0.8078.114-1~deb13u1	Apache-2.0, Apple-license, BSD-2-clause, BSD-3-clause, BSL-1, GPL-2+, GPL-2.0, GPL-3+, ICU, ISC, LGPL-2, LGPL-2+, LGPL-2.0+, LGPL-2.1, LGPL-2.1+, MIT, MPL-1.1, MPL-1.1 or GPL-2+ or LGPL-2.1+, MPL-1.1 or GPL-2.0 or LGPL-2.1, MPL-2.0, Ms-PL, Public-domain, Unicode, zlib	https://sources.debian.org/src/chromium/	
+chromium-common	156.0.8078.114-1~deb13u1	Apache-2.0, Apple-license, BSD-2-clause, BSD-3-clause, BSL-1, GPL-2+, GPL-2.0, GPL-3+, ICU, ISC, LGPL-2, LGPL-2+, LGPL-2.0+, LGPL-2.1, LGPL-2.1+, MIT, MPL-1.1, MPL-1.1 or GPL-2+ or LGPL-2.1+, MPL-1.1 or GPL-2.0 or LGPL-2.1, MPL-2.0, Ms-PL, Public-domain, Unicode, zlib	https://sources.debian.org/src/chromium/	
 conmon	2.1.12-4	Apache-2.0	https://sources.debian.org/src/conmon/	
 containers-storage	1.57.2+ds1-1+b2	Apache-2.0, BSD-3-clause	https://sources.debian.org/src/golang-github-containers-storage/	
 coreutils	9.7-3	BSD-4-clause-UC, FSFULLR, GFDL-NIV-1.3, GPL-3+, GPL-3+ and BSD-4-clause-UC, GPL-3+ and ISC, ISC	https://sources.debian.org/src/coreutils/	
@@ -115,7 +115,7 @@ iptables	1.8.11-2	Artistic, GPL-2, GPL-2+, custom	https://sources.debian.org/src
 iputils-ping	3:20240905-3	BSD-3-clause, GPL-2+, public-domain	https://sources.debian.org/src/iputils/	
 javascript-common	12+nmu1	GPL-2+	https://sources.debian.org/src/javascript-common/	
 jq	1.7.1-6+deb13u4	CC-BY-3.0, Expat, GPL-2.0+, MIT	https://sources.debian.org/src/jq/	
-krb5-locales	1.21.3-5+deb13u1	see copyright file (mentions: GPL-2)	https://sources.debian.org/src/krb5/	NO-LICENSE-FIELD
+krb5-locales	1.21.3-5+deb13u2	see copyright file (mentions: GPL-2)	https://sources.debian.org/src/krb5/	NO-LICENSE-FIELD
 less	668-1	GPL-3+, GPL-3+ or Less, GPL-3+ or Less, and X11, Less, Spencer-86, X11, public-domain	https://sources.debian.org/src/less/	
 libacl1	2.3.2-2+b1	GPL-2+, LGPL-2+	https://sources.debian.org/src/acl/	
 libalgorithm-diff-perl	1.201-1	Artistic, Artistic or GPL-1+, GPL-1+	https://sources.debian.org/src/libalgorithm-diff-perl/	
@@ -146,10 +146,10 @@ libbpf1	1:1.5.0-3	BSD-2-Clause, BSD-3-Clause, GPL-2 with Linux-syscall-note exce
 libbrotli1	1.1.0-2+deb13u1	MIT	https://sources.debian.org/src/brotli/	
 libbsd0	0.12.2-2	BSD-2-clause, BSD-2-clause-NetBSD, BSD-2-clause-author, BSD-2-clause-verbatim, BSD-3-clause, BSD-3-clause-John-Birrell, BSD-3-clause-Regents, BSD-3-clause-Regents and BSD-2-clause-NetBSD, BSD-3-clause-author, BSD-5-clause-Peter-Wemm, Beerware, Expat, ISC, ISC-Original, public-domain	https://sources.debian.org/src/libbsd/	
 libbz2-1.0	1.0.8-6	BSD-variant, GPL-2	https://sources.debian.org/src/bzip2/	
-libc-bin	2.41-12+deb13u4	BSD-2-clause, BSD-2-clause or GPL-2, BSD-3-clause-Berkeley, BSD-3-clause-Berkeley and BSD-3-clause-WIDE, BSD-3-clause-Berkeley and DEC, BSD-3-clause-Berkeley and DEC and IBM and ISC, BSD-3-clause-Berkeley and DEC and ISC, BSD-3-clause-Berkeley and DEC and ISC and LGPL-2.1+, BSD-3-clause-Berkeley and DEC and LGPL-2.1+, BSD-3-clause-Berkeley and ISC, BSD-3-clause-Berkeley and LGPL-2.1+, BSD-3-clause-Berkeley and LGPL-2.1+ and Univ-Coimbra, BSD-3-clause-Carnegie, BSD-3-clause-Oracle, BSD-3-clause-WIDE, BSD-like-Spencer, BSL-1.0, CORE-MATH, Carnegie, Carnegie and LGPL-2.1+, DEC, FSFAP, GPL-2, GPL-2+, GPL-2+-with-link-exception, GPL-3+, IBM, IBM and ISC, ISC, ISC and LGPL-2.1+, Inner-Net, Inner-Net and LGPL-2.1+, LGPL-2+, LGPL-2.1+, LGPL-2.1+ and GPL-2, LGPL-2.1+ and SunPro, LGPL-2.1+-with-link-exception, LGPL-3+, MIT-like-Lord, PCRE, SunPro, Unicode-DFS-2016, Univ-Coimbra, public-domain	https://sources.debian.org/src/glibc/	
-libc-dev-bin	2.41-12+deb13u4	BSD-2-clause, BSD-2-clause or GPL-2, BSD-3-clause-Berkeley, BSD-3-clause-Berkeley and BSD-3-clause-WIDE, BSD-3-clause-Berkeley and DEC, BSD-3-clause-Berkeley and DEC and IBM and ISC, BSD-3-clause-Berkeley and DEC and ISC, BSD-3-clause-Berkeley and DEC and ISC and LGPL-2.1+, BSD-3-clause-Berkeley and DEC and LGPL-2.1+, BSD-3-clause-Berkeley and ISC, BSD-3-clause-Berkeley and LGPL-2.1+, BSD-3-clause-Berkeley and LGPL-2.1+ and Univ-Coimbra, BSD-3-clause-Carnegie, BSD-3-clause-Oracle, BSD-3-clause-WIDE, BSD-like-Spencer, BSL-1.0, CORE-MATH, Carnegie, Carnegie and LGPL-2.1+, DEC, FSFAP, GPL-2, GPL-2+, GPL-2+-with-link-exception, GPL-3+, IBM, IBM and ISC, ISC, ISC and LGPL-2.1+, Inner-Net, Inner-Net and LGPL-2.1+, LGPL-2+, LGPL-2.1+, LGPL-2.1+ and GPL-2, LGPL-2.1+ and SunPro, LGPL-2.1+-with-link-exception, LGPL-3+, MIT-like-Lord, PCRE, SunPro, Unicode-DFS-2016, Univ-Coimbra, public-domain	https://sources.debian.org/src/glibc/	
-libc6	2.41-12+deb13u4	BSD-2-clause, BSD-2-clause or GPL-2, BSD-3-clause-Berkeley, BSD-3-clause-Berkeley and BSD-3-clause-WIDE, BSD-3-clause-Berkeley and DEC, BSD-3-clause-Berkeley and DEC and IBM and ISC, BSD-3-clause-Berkeley and DEC and ISC, BSD-3-clause-Berkeley and DEC and ISC and LGPL-2.1+, BSD-3-clause-Berkeley and DEC and LGPL-2.1+, BSD-3-clause-Berkeley and ISC, BSD-3-clause-Berkeley and LGPL-2.1+, BSD-3-clause-Berkeley and LGPL-2.1+ and Univ-Coimbra, BSD-3-clause-Carnegie, BSD-3-clause-Oracle, BSD-3-clause-WIDE, BSD-like-Spencer, BSL-1.0, CORE-MATH, Carnegie, Carnegie and LGPL-2.1+, DEC, FSFAP, GPL-2, GPL-2+, GPL-2+-with-link-exception, GPL-3+, IBM, IBM and ISC, ISC, ISC and LGPL-2.1+, Inner-Net, Inner-Net and LGPL-2.1+, LGPL-2+, LGPL-2.1+, LGPL-2.1+ and GPL-2, LGPL-2.1+ and SunPro, LGPL-2.1+-with-link-exception, LGPL-3+, MIT-like-Lord, PCRE, SunPro, Unicode-DFS-2016, Univ-Coimbra, public-domain	https://sources.debian.org/src/glibc/	
-libc6-dev	2.41-12+deb13u4	BSD-2-clause, BSD-2-clause or GPL-2, BSD-3-clause-Berkeley, BSD-3-clause-Berkeley and BSD-3-clause-WIDE, BSD-3-clause-Berkeley and DEC, BSD-3-clause-Berkeley and DEC and IBM and ISC, BSD-3-clause-Berkeley and DEC and ISC, BSD-3-clause-Berkeley and DEC and ISC and LGPL-2.1+, BSD-3-clause-Berkeley and DEC and LGPL-2.1+, BSD-3-clause-Berkeley and ISC, BSD-3-clause-Berkeley and LGPL-2.1+, BSD-3-clause-Berkeley and LGPL-2.1+ and Univ-Coimbra, BSD-3-clause-Carnegie, BSD-3-clause-Oracle, BSD-3-clause-WIDE, BSD-like-Spencer, BSL-1.0, CORE-MATH, Carnegie, Carnegie and LGPL-2.1+, DEC, FSFAP, GPL-2, GPL-2+, GPL-2+-with-link-exception, GPL-3+, IBM, IBM and ISC, ISC, ISC and LGPL-2.1+, Inner-Net, Inner-Net and LGPL-2.1+, LGPL-2+, LGPL-2.1+, LGPL-2.1+ and GPL-2, LGPL-2.1+ and SunPro, LGPL-2.1+-with-link-exception, LGPL-3+, MIT-like-Lord, PCRE, SunPro, Unicode-DFS-2016, Univ-Coimbra, public-domain	https://sources.debian.org/src/glibc/	
+libc-bin	2.41-12+deb13u5	BSD-2-clause, BSD-2-clause or GPL-2, BSD-3-clause-Berkeley, BSD-3-clause-Berkeley and BSD-3-clause-WIDE, BSD-3-clause-Berkeley and DEC, BSD-3-clause-Berkeley and DEC and IBM and ISC, BSD-3-clause-Berkeley and DEC and ISC, BSD-3-clause-Berkeley and DEC and ISC and LGPL-2.1+, BSD-3-clause-Berkeley and DEC and LGPL-2.1+, BSD-3-clause-Berkeley and ISC, BSD-3-clause-Berkeley and LGPL-2.1+, BSD-3-clause-Berkeley and LGPL-2.1+ and Univ-Coimbra, BSD-3-clause-Carnegie, BSD-3-clause-Oracle, BSD-3-clause-WIDE, BSD-like-Spencer, BSL-1.0, CORE-MATH, Carnegie, Carnegie and LGPL-2.1+, DEC, FSFAP, GPL-2, GPL-2+, GPL-2+-with-link-exception, GPL-3+, IBM, IBM and ISC, ISC, ISC and LGPL-2.1+, Inner-Net, Inner-Net and LGPL-2.1+, LGPL-2+, LGPL-2.1+, LGPL-2.1+ and GPL-2, LGPL-2.1+ and SunPro, LGPL-2.1+-with-link-exception, LGPL-3+, MIT-like-Lord, PCRE, SunPro, Unicode-DFS-2016, Univ-Coimbra, public-domain	https://sources.debian.org/src/glibc/	
+libc-dev-bin	2.41-12+deb13u5	BSD-2-clause, BSD-2-clause or GPL-2, BSD-3-clause-Berkeley, BSD-3-clause-Berkeley and BSD-3-clause-WIDE, BSD-3-clause-Berkeley and DEC, BSD-3-clause-Berkeley and DEC and IBM and ISC, BSD-3-clause-Berkeley and DEC and ISC, BSD-3-clause-Berkeley and DEC and ISC and LGPL-2.1+, BSD-3-clause-Berkeley and DEC and LGPL-2.1+, BSD-3-clause-Berkeley and ISC, BSD-3-clause-Berkeley and LGPL-2.1+, BSD-3-clause-Berkeley and LGPL-2.1+ and Univ-Coimbra, BSD-3-clause-Carnegie, BSD-3-clause-Oracle, BSD-3-clause-WIDE, BSD-like-Spencer, BSL-1.0, CORE-MATH, Carnegie, Carnegie and LGPL-2.1+, DEC, FSFAP, GPL-2, GPL-2+, GPL-2+-with-link-exception, GPL-3+, IBM, IBM and ISC, ISC, ISC and LGPL-2.1+, Inner-Net, Inner-Net and LGPL-2.1+, LGPL-2+, LGPL-2.1+, LGPL-2.1+ and GPL-2, LGPL-2.1+ and SunPro, LGPL-2.1+-with-link-exception, LGPL-3+, MIT-like-Lord, PCRE, SunPro, Unicode-DFS-2016, Univ-Coimbra, public-domain	https://sources.debian.org/src/glibc/	
+libc6	2.41-12+deb13u5	BSD-2-clause, BSD-2-clause or GPL-2, BSD-3-clause-Berkeley, BSD-3-clause-Berkeley and BSD-3-clause-WIDE, BSD-3-clause-Berkeley and DEC, BSD-3-clause-Berkeley and DEC and IBM and ISC, BSD-3-clause-Berkeley and DEC and ISC, BSD-3-clause-Berkeley and DEC and ISC and LGPL-2.1+, BSD-3-clause-Berkeley and DEC and LGPL-2.1+, BSD-3-clause-Berkeley and ISC, BSD-3-clause-Berkeley and LGPL-2.1+, BSD-3-clause-Berkeley and LGPL-2.1+ and Univ-Coimbra, BSD-3-clause-Carnegie, BSD-3-clause-Oracle, BSD-3-clause-WIDE, BSD-like-Spencer, BSL-1.0, CORE-MATH, Carnegie, Carnegie and LGPL-2.1+, DEC, FSFAP, GPL-2, GPL-2+, GPL-2+-with-link-exception, GPL-3+, IBM, IBM and ISC, ISC, ISC and LGPL-2.1+, Inner-Net, Inner-Net and LGPL-2.1+, LGPL-2+, LGPL-2.1+, LGPL-2.1+ and GPL-2, LGPL-2.1+ and SunPro, LGPL-2.1+-with-link-exception, LGPL-3+, MIT-like-Lord, PCRE, SunPro, Unicode-DFS-2016, Univ-Coimbra, public-domain	https://sources.debian.org/src/glibc/	
+libc6-dev	2.41-12+deb13u5	BSD-2-clause, BSD-2-clause or GPL-2, BSD-3-clause-Berkeley, BSD-3-clause-Berkeley and BSD-3-clause-WIDE, BSD-3-clause-Berkeley and DEC, BSD-3-clause-Berkeley and DEC and IBM and ISC, BSD-3-clause-Berkeley and DEC and ISC, BSD-3-clause-Berkeley and DEC and ISC and LGPL-2.1+, BSD-3-clause-Berkeley and DEC and LGPL-2.1+, BSD-3-clause-Berkeley and ISC, BSD-3-clause-Berkeley and LGPL-2.1+, BSD-3-clause-Berkeley and LGPL-2.1+ and Univ-Coimbra, BSD-3-clause-Carnegie, BSD-3-clause-Oracle, BSD-3-clause-WIDE, BSD-like-Spencer, BSL-1.0, CORE-MATH, Carnegie, Carnegie and LGPL-2.1+, DEC, FSFAP, GPL-2, GPL-2+, GPL-2+-with-link-exception, GPL-3+, IBM, IBM and ISC, ISC, ISC and LGPL-2.1+, Inner-Net, Inner-Net and LGPL-2.1+, LGPL-2+, LGPL-2.1+, LGPL-2.1+ and GPL-2, LGPL-2.1+ and SunPro, LGPL-2.1+-with-link-exception, LGPL-3+, MIT-like-Lord, PCRE, SunPro, Unicode-DFS-2016, Univ-Coimbra, public-domain	https://sources.debian.org/src/glibc/	
 libcairo-gobject2	1.18.4-1+b1	see copyright file (mentions: LGPL-2.1)	https://sources.debian.org/src/cairo/	NO-LICENSE-FIELD
 libcairo2	1.18.4-1+b1	see copyright file (mentions: LGPL-2.1)	https://sources.debian.org/src/cairo/	NO-LICENSE-FIELD
 libcap-ng0	0.8.5-4+b1	GPL-2+, GPL-3, LGPL-2.1+	https://sources.debian.org/src/libcap-ng/	
@@ -194,7 +194,6 @@ libelf1t64	0.192-4	BSD-2-clause, GFDL-NIV-1.3, GPL-3+, GPL-3+ with Bison excepti
 libencode-locale-perl	1.05-3	Artistic, Artistic or GPL-1+, GPL-1+	https://sources.debian.org/src/libencode-locale-perl/	
 libepoxy0	1.5.10-2	Expat	https://sources.debian.org/src/libepoxy/	
 liberror-perl	0.17030-1	Artistic, Artistic or GPL-1+, GPL-1+, MIT/X11	https://sources.debian.org/src/liberror-perl/	
-libevent-core-2.1-7t64	2.1.13-stable-1~deb13u1	BSD-2-clause, BSD-3-clause, BSL, Expat, FSFUL, FSFULLR, FSFULLR-No-Warranty, GPL-2+, GPL-3+, ISC, curl	https://sources.debian.org/src/libevent/	
 libexpat1	2.9.0-1~deb13u1	MIT	https://sources.debian.org/src/expat/	
 libexpat1-dev	2.9.0-1~deb13u1	MIT	https://sources.debian.org/src/expat/	
 libfakeroot	1.37.1.1-1	see copyright file (mentions: Artistic, GPL-3)	https://sources.debian.org/src/fakeroot/	NO-LICENSE-FIELD
@@ -208,7 +207,7 @@ libfile-mimeinfo-perl	0.35-1	Artistic, Artistic or GPL-1+, GPL-1+	https://source
 libflac14	1.5.0+ds-2	BSD-3-clause, GFDL-1.1+, GPL-2+, GPL-2+ or LGPL-2.1+, ISC, LGPL-2+, LGPL-2.1+, Public-domain	https://sources.debian.org/src/flac/	
 libfont-afm-perl	1.20-4	Artistic, Artistic or GPL-1+, GPL-1+	https://sources.debian.org/src/libfont-afm-perl/	
 libfontconfig1	2.15.0-2.3	see copyright file	https://sources.debian.org/src/fontconfig/	NO-LICENSE-FIELD
-libfreetype6	2.13.3+dfsg-1+deb13u1	BSD-3-Clause, BSL-1.0, Expat, FSFAP, FTL, FTL and Expat, GPL-2+, GPL-3+, MIT-Modern-Variant, MIT-SMC, OpenGroup-MIT, Public-Domain, Zlib	https://sources.debian.org/src/freetype/	
+libfreetype6	2.13.3+dfsg-1+deb13u2	BSD-3-Clause, BSL-1.0, Expat, FSFAP, FTL, FTL and Expat, GPL-2+, GPL-3+, MIT-Modern-Variant, MIT-SMC, OpenGroup-MIT, Public-Domain, Zlib	https://sources.debian.org/src/freetype/	
 libfribidi0	1.0.16-1	LGPL-2.1+	https://sources.debian.org/src/fribidi/	
 libfstrm0	0.6.1-1+b3	Gray-Watson, MIT	https://sources.debian.org/src/fstrm/	
 libfuse3-4	3.17.2-3	GPL-2, GPL-2+, LGPL-2.1	https://sources.debian.org/src/fuse3/	
@@ -235,11 +234,11 @@ libgnutls30t64	3.8.9-3+deb13u4	Apache-2.0, BSD-3-Clause, CC0 license, Expat, FSF
 libgomp1	14.2.0-19	see copyright file (mentions: Artistic, GFDL-1.2, GPL, GPL-3, GPL., LGPL.)	https://sources.debian.org/src/gcc-14/	NO-LICENSE-FIELD
 libgpg-error-l10n	1.51-4	BSD-3-clause, GPL-3+, LGPL-2.1+, LGPL-2.1+ or BSD-3-clause, g10-permissive	https://sources.debian.org/src/libgpg-error/	
 libgpg-error0	1.51-4	BSD-3-clause, GPL-3+, LGPL-2.1+, LGPL-2.1+ or BSD-3-clause, g10-permissive	https://sources.debian.org/src/libgpg-error/	
-libgpgme11t64	1.24.2-3	GPL-2+, GPL-3+, LGPL-2+, LGPL-2.1+, LGPL-3+, LGPL-3+ or GPL-2+	https://sources.debian.org/src/gpgme1.0/	
+libgpgme11t64	1.24.2-3+deb13u1	GPL-2+, GPL-3+, LGPL-2+, LGPL-2.1+, LGPL-3+, LGPL-3+ or GPL-2+	https://sources.debian.org/src/gpgme1.0/	
 libgpm2	1.20.7-11+b2	GPL-2.0+, GPL-3.0+	https://sources.debian.org/src/gpm/	
 libgprofng0	2.44-3	see copyright file (mentions: GFDL, GPL, LGPL)	https://sources.debian.org/src/binutils/	NO-LICENSE-FIELD
 libgraphite2-3	1.3.14-2+deb13u1	Artistic, Artistic or GPL-1+, GPL-1+, GPL-2+, LGPL-2.1+, LGPL-2.1+ or GPL-2+ or MPL-1.1, LGPL-2.1+ or MPL-1.1 or GPL-2+, MPL-1.1, custom-sil-open-font-license, public-domain	https://sources.debian.org/src/graphite2/	
-libgssapi-krb5-2	1.21.3-5+deb13u1	see copyright file (mentions: GPL-2)	https://sources.debian.org/src/krb5/	NO-LICENSE-FIELD
+libgssapi-krb5-2	1.21.3-5+deb13u2	see copyright file (mentions: GPL-2)	https://sources.debian.org/src/krb5/	NO-LICENSE-FIELD
 libgtk-3-0t64	3.24.49-3	Apache-2.0, CC-BY-SA-4.0, Expat, GPL-3+, LGPL-2+, LGPL-2+ and LGPL-2.1+ and Expat, LGPL-2+ and ZPL-2.1, LGPL-2+ or SWL, LGPL-2.1+, SWL, X11R5-permissive, ZPL-2.1, check-gdk-cairo-permissive, other, unencumbered	https://sources.debian.org/src/gtk+3.0/	
 libgtk-3-bin	3.24.49-3	Apache-2.0, CC-BY-SA-4.0, Expat, GPL-3+, LGPL-2+, LGPL-2+ and LGPL-2.1+ and Expat, LGPL-2+ and ZPL-2.1, LGPL-2+ or SWL, LGPL-2.1+, SWL, X11R5-permissive, ZPL-2.1, check-gdk-cairo-permissive, other, unencumbered	https://sources.debian.org/src/gtk+3.0/	
 libgtk-3-common	3.24.49-3	Apache-2.0, CC-BY-SA-4.0, Expat, GPL-3+, LGPL-2+, LGPL-2+ and LGPL-2.1+ and Expat, LGPL-2+ and ZPL-2.1, LGPL-2+ or SWL, LGPL-2.1+, SWL, X11R5-permissive, ZPL-2.1, check-gdk-cairo-permissive, other, unencumbered	https://sources.debian.org/src/gtk+3.0/	
@@ -283,11 +282,11 @@ libjs-jquery	3.6.1+dfsg+~3.5.14-1	Expat	https://sources.debian.org/src/node-jque
 libjs-sphinxdoc	8.1.3-5	BSD-2-clause, BSD-3-clause, Expat, Expat and BSD-2-clause	https://sources.debian.org/src/sphinx/	
 libjs-underscore	1.13.4~dfsg+~1.11.4-3	BSD-3-clause, Expat, GPL-3+	https://sources.debian.org/src/underscore/	
 libjson-c5	0.18+ds-1	Expat	https://sources.debian.org/src/json-c/	
-libk5crypto3	1.21.3-5+deb13u1	see copyright file (mentions: GPL-2)	https://sources.debian.org/src/krb5/	NO-LICENSE-FIELD
+libk5crypto3	1.21.3-5+deb13u2	see copyright file (mentions: GPL-2)	https://sources.debian.org/src/krb5/	NO-LICENSE-FIELD
 libkeyutils1	1.6.3-6	GPL-2+, LGPL-2+	https://sources.debian.org/src/keyutils/	
 libkmod2	34.2-2	GPL-2+, LGPL-2.1+	https://sources.debian.org/src/kmod/	
-libkrb5-3	1.21.3-5+deb13u1	see copyright file (mentions: GPL-2)	https://sources.debian.org/src/krb5/	NO-LICENSE-FIELD
-libkrb5support0	1.21.3-5+deb13u1	see copyright file (mentions: GPL-2)	https://sources.debian.org/src/krb5/	NO-LICENSE-FIELD
+libkrb5-3	1.21.3-5+deb13u2	see copyright file (mentions: GPL-2)	https://sources.debian.org/src/krb5/	NO-LICENSE-FIELD
+libkrb5support0	1.21.3-5+deb13u2	see copyright file (mentions: GPL-2)	https://sources.debian.org/src/krb5/	NO-LICENSE-FIELD
 libksba8	1.6.7-2+b1	FSFUL, LGPL-2.1-or-later	https://sources.debian.org/src/libksba/	
 liblastlog2-2	2.41.5-0+deb13u1	BSD-2-clause, BSD-3-clause, BSD-4-clause, BSLA, Expat, GPL-2, GPL-2+, GPL-3+, ISC, LGPL, LGPL-2+, LGPL-2.1+, LGPL-3+, public-domain	https://sources.debian.org/src/util-linux/	
 liblcms2-2	2.16-2+deb13u2	GPL-2+, GPL-3, IJG, MIT	https://sources.debian.org/src/lcms2/	
@@ -326,7 +325,7 @@ libnettle8t64	3.10.1-1	Expat, GAP, GPL-2, GPL-2+, GPL-3+ with Autoconf exception
 libnfnetlink0	1.0.2-3	GPL-2.0+	https://sources.debian.org/src/libnfnetlink/	
 libnftables1	1.1.3-1	CC-BY-SA-4.0, GPL-2, GPL-2+	https://sources.debian.org/src/nftables/	
 libnftnl11	1.2.9-1	GPL-2, GPL-2+	https://sources.debian.org/src/libnftnl/	
-libnghttp2-14	1.64.0-1.1+deb13u1	BSD-2-clause, Expat, GPL-3+ with autoconf exception, MIT, all-permissive	https://sources.debian.org/src/nghttp2/	
+libnghttp2-14	1.64.0-1.1+deb13u2	BSD-2-clause, Expat, GPL-3+ with autoconf exception, MIT, all-permissive	https://sources.debian.org/src/nghttp2/	
 libnghttp3-9	1.8.0-1	FSFAP, FSFUL, FSFULLR, FSFULLR and MIT, GPL-2+ with Autoconf generic exception, GPL-2+ with Libtool Exception, GPL-3+, GPL-3+ with Autoconf generic exception, MIT	https://sources.debian.org/src/nghttp3/	
 libngtcp2-16	1.11.0-1+deb13u1	FSFAP, FSFUL, FSFULLR, FSFULLR and MIT, GPL-2+ with Autoconf generic exception, GPL-2+ with Libtool Exception, GPL-3+, GPL-3+ with Autoconf generic exception, MIT	https://sources.debian.org/src/ngtcp2/	
 libngtcp2-crypto-gnutls8	1.11.0-1+deb13u1	FSFAP, FSFUL, FSFULLR, FSFULLR and MIT, GPL-2+ with Autoconf generic exception, GPL-2+ with Libtool Exception, GPL-3+, GPL-3+ with Autoconf generic exception, MIT	https://sources.debian.org/src/ngtcp2/	
@@ -402,10 +401,10 @@ libsndfile1	1.2.2-2+deb13u1	Apache-2.0, BSD-2-clause, BSD-3-clause, BSD-3-clause
 libsodium23	1.0.18-1+deb13u1	BSD-2-clause, CC0, GPL-2+, ISC, MIT, public-domain	https://sources.debian.org/src/libsodium/	
 libsqlite3-0	3.46.1-7+deb13u2	GPL-2+, public-domain	https://sources.debian.org/src/sqlite3/	
 libssh2-1t64	1.11.1-1+deb13u2	BSD3, ISC	https://sources.debian.org/src/libssh2/	
-libssl3t64	3.5.7-1~deb13u3	Apache-2.0, Artistic, Artistic or GPL-1+, GPL-1+	https://sources.debian.org/src/openssl/	
+libssl3t64	3.5.9-1~deb13u1	Apache-2.0, Artistic, Artistic or GPL-1+, GPL-1+	https://sources.debian.org/src/openssl/	
 libstdc++-14-dev	14.2.0-19	see copyright file (mentions: Artistic, GFDL-1.2, GPL, GPL-3, GPL., LGPL.)	https://sources.debian.org/src/gcc-14/	NO-LICENSE-FIELD
 libstdc++6	14.2.0-19	see copyright file (mentions: Artistic, GFDL-1.2, GPL, GPL-3, GPL., LGPL.)	https://sources.debian.org/src/gcc-14/	NO-LICENSE-FIELD
-libsubid5	1:4.17.4-2	BSD-3-clause, GPL-1, GPL-2+	https://sources.debian.org/src/shadow/	
+libsubid5	1:4.17.4-2+deb13u1	BSD-3-clause, GPL-1, GPL-2+	https://sources.debian.org/src/shadow/	
 libsystemd-shared	257.13-1~deb13u1	CC0-1.0, Expat, GPL-2 with Linux-syscall-note exception, GPL-2+, LGPL-2.1+, public-domain	https://sources.debian.org/src/systemd/	
 libsystemd0	257.13-1~deb13u1	CC0-1.0, Expat, GPL-2 with Linux-syscall-note exception, GPL-2+, LGPL-2.1+, public-domain	https://sources.debian.org/src/systemd/	
 libtalloc2	2:2.4.3+samba4.22.11+dfsg-0+deb13u1	BSD-3, GPL-3, GPL-3.0+, ISC, LGPL-3.0+, MS-ADSL, PostgreSQL	https://sources.debian.org/src/samba/	
@@ -443,7 +442,7 @@ libwayland-egl1	1.23.1-3	X11	https://sources.debian.org/src/wayland/
 libwayland-server0	1.23.1-3	X11	https://sources.debian.org/src/wayland/	
 libwbclient0	2:4.22.11+dfsg-0+deb13u1	BSD-3, GPL-3, GPL-3.0+, ISC, LGPL-3.0+, MS-ADSL, PostgreSQL	https://sources.debian.org/src/samba/	
 libwebp7	1.5.0-0.1	Apache-2.0, BSD-3-Clause	https://sources.debian.org/src/libwebp/	
-libwww-perl	6.78-1	Artistic, Artistic or GPL-1+, GPL-1+	https://sources.debian.org/src/libwww-perl/	
+libwww-perl	6.78-1+deb13u1	Artistic, Artistic or GPL-1+, GPL-1+	https://sources.debian.org/src/libwww-perl/	
 libwww-robotrules-perl	6.02-1	Artistic, Artistic or GPL-1+, GPL-1+	https://sources.debian.org/src/libwww-robotrules-perl/	
 libx11-6	2:1.8.12-1	see copyright file (mentions: MIT, mit)	https://sources.debian.org/src/libx11/	NO-LICENSE-FIELD
 libx11-data	2:1.8.12-1	see copyright file (mentions: MIT, mit)	https://sources.debian.org/src/libx11/	NO-LICENSE-FIELD
@@ -493,10 +492,10 @@ libxxhash0	0.8.3-2	BSD-2-clause, BSD-2-clause or GPL-2+, GPL-2+	https://sources.
 libyajl2	2.1.0-5+b2	ISC	https://sources.debian.org/src/yajl/	
 libz3-4	4.13.3-1	Expat, GPL-2+	https://sources.debian.org/src/z3/	
 libzstd1	1.5.7+dfsg-1	BSD-3-clause, BSD-3-clause or GPL-2, Expat, GPL-2, zlib	https://sources.debian.org/src/libzstd/	
-linux-libc-dev	6.12.116-1	BSD-2-clause, GPL-2, GPL-2 or BSD-2-clause, GPL-2+-or-X11, LGPL-2.1, LGPL-2.1 or BSD-2-clause, Unicode-data, Xen-interface	https://sources.debian.org/src/linux/	
+linux-libc-dev	6.12.118-1	BSD-2-clause, GPL-2, GPL-2 or BSD-2-clause, GPL-2+-or-X11, LGPL-2.1, LGPL-2.1 or BSD-2-clause, Unicode-data, Xen-interface	https://sources.debian.org/src/linux/	
 linux-sysctl-defaults	4.12.1	GPL-2, LGPL-2.1+	https://sources.debian.org/src/linux-base/	
 login	1:4.16.0-2+really2.41.5-0+deb13u1	BSD-2-clause, BSD-3-clause, BSD-4-clause, BSLA, Expat, GPL-2, GPL-2+, GPL-3+, ISC, LGPL, LGPL-2+, LGPL-2.1+, LGPL-3+, public-domain	https://sources.debian.org/src/util-linux/	
-login.defs	1:4.17.4-2	BSD-3-clause, GPL-1, GPL-2+	https://sources.debian.org/src/shadow/	
+login.defs	1:4.17.4-2+deb13u1	BSD-3-clause, GPL-1, GPL-2+	https://sources.debian.org/src/shadow/	
 luit	2.0.20240910-1	GPL-3, MIT	https://sources.debian.org/src/luit/	
 make	4.4.1-2	GPL-3+	https://sources.debian.org/src/make-dfsg/	
 man-db	2.13.1-1	GPL-2+, GPL-3+	https://sources.debian.org/src/man-db/	
@@ -517,11 +516,11 @@ netcat-openbsd	1.229-1	BSD-2-Clause, BSD-3-Clause	https://sources.debian.org/src
 nftables	1.1.3-1	CC-BY-SA-4.0, GPL-2, GPL-2+	https://sources.debian.org/src/nftables/	
 notification-daemon	3.20.0-5	GPL-2+	https://sources.debian.org/src/notification-daemon/	
 openssh-client	1:10.0p1-7+deb13u4	BSD-2-clause, BSD-3-clause, Expat-with-advertising-restriction, Mazieres-BSD-style, OpenSSH, Powell-BSD-style, public-domain	https://sources.debian.org/src/openssh/	
-openssl	3.5.7-1~deb13u3	Apache-2.0, Artistic, Artistic or GPL-1+, GPL-1+	https://sources.debian.org/src/openssl/	
-openssl-provider-legacy	3.5.7-1~deb13u3	Apache-2.0, Artistic, Artistic or GPL-1+, GPL-1+	https://sources.debian.org/src/openssl/	
+openssl	3.5.9-1~deb13u1	Apache-2.0, Artistic, Artistic or GPL-1+, GPL-1+	https://sources.debian.org/src/openssl/	
+openssl-provider-legacy	3.5.9-1~deb13u1	Apache-2.0, Artistic, Artistic or GPL-1+, GPL-1+	https://sources.debian.org/src/openssl/	
 passt	0.0~git20250503.587980c-2+deb13u1	BSD-3-Clause, GPL-2+, GPL-2+ and BSD-3-Clause	https://sources.debian.org/src/passt/	
-passwd	1:4.17.4-2	BSD-3-clause, GPL-1, GPL-2+	https://sources.debian.org/src/shadow/	
-patch	2.8-2	GPL-3+	https://sources.debian.org/src/patch/	
+passwd	1:4.17.4-2+deb13u1	BSD-3-clause, GPL-1, GPL-2+	https://sources.debian.org/src/shadow/	
+patch	2.8-2+deb13u1	GPL-3+	https://sources.debian.org/src/patch/	
 perl	5.40.1-6+deb13u1	Artistic, Artistic or GPL-1+, Artistic or GPL-1+ or Artistic-dist, Artistic-2, Artistic-dist, BSD-3-clause, BSD-3-clause-GENERIC, BSD-3-clause-with-weird-numbering, BSD-4-clause-POWERDOG, BZIP, CC0-1.0, DONT-CHANGE-THE-GPL, Expat, Expat or GPL-1+ or Artistic, FSFAP, GPL-1+, GPL-1+ or Artistic, GPL-1+ or Artistic or Artistic-dist, GPL-1+ or Artistic, and BSD-3-clause-GENERIC, GPL-1+ or Artistic, and BSD-4-clause-POWERDOG, GPL-1+ or Artistic, and Expat, GPL-1+ or Artistic, and Unicode, GPL-2+, GPL-2+ or Artistic, GPL-3+-WITH-BISON-EXCEPTION, LGPL-2.1, REGCOMP, REGCOMP, and GPL-1+ or Artistic, SDBM-PUBLIC-DOMAIN, TEXT-TABS, Unicode, ZLIB	https://sources.debian.org/src/perl/	
 perl-base	5.40.1-6+deb13u1	Artistic, Artistic or GPL-1+, Artistic or GPL-1+ or Artistic-dist, Artistic-2, Artistic-dist, BSD-3-clause, BSD-3-clause-GENERIC, BSD-3-clause-with-weird-numbering, BSD-4-clause-POWERDOG, BZIP, CC0-1.0, DONT-CHANGE-THE-GPL, Expat, Expat or GPL-1+ or Artistic, FSFAP, GPL-1+, GPL-1+ or Artistic, GPL-1+ or Artistic or Artistic-dist, GPL-1+ or Artistic, and BSD-3-clause-GENERIC, GPL-1+ or Artistic, and BSD-4-clause-POWERDOG, GPL-1+ or Artistic, and Expat, GPL-1+ or Artistic, and Unicode, GPL-2+, GPL-2+ or Artistic, GPL-3+-WITH-BISON-EXCEPTION, LGPL-2.1, REGCOMP, REGCOMP, and GPL-1+ or Artistic, SDBM-PUBLIC-DOMAIN, TEXT-TABS, Unicode, ZLIB	https://sources.debian.org/src/perl/	
 perl-modules-5.40	5.40.1-6+deb13u1	Artistic, Artistic or GPL-1+, Artistic or GPL-1+ or Artistic-dist, Artistic-2, Artistic-dist, BSD-3-clause, BSD-3-clause-GENERIC, BSD-3-clause-with-weird-numbering, BSD-4-clause-POWERDOG, BZIP, CC0-1.0, DONT-CHANGE-THE-GPL, Expat, Expat or GPL-1+ or Artistic, FSFAP, GPL-1+, GPL-1+ or Artistic, GPL-1+ or Artistic or Artistic-dist, GPL-1+ or Artistic, and BSD-3-clause-GENERIC, GPL-1+ or Artistic, and BSD-4-clause-POWERDOG, GPL-1+ or Artistic, and Expat, GPL-1+ or Artistic, and Unicode, GPL-2+, GPL-2+ or Artistic, GPL-3+-WITH-BISON-EXCEPTION, LGPL-2.1, REGCOMP, REGCOMP, and GPL-1+ or Artistic, SDBM-PUBLIC-DOMAIN, TEXT-TABS, Unicode, ZLIB	https://sources.debian.org/src/perl/	
@@ -553,7 +552,7 @@ python3.13-minimal	3.13.5-2+deb13u5	* Permission to use this software in any way
 python3.13-venv	3.13.5-2+deb13u5	* Permission to use this software in any way is granted without, By obtaining, using, and/or copying this software and/or its, Permission  is  hereby granted,  free  of charge,  to  any person, Permission is hereby granted, free of charge, to any person obtaining, Permission to use, copy, modify, and distribute this software and, Permission to use, copy, modify, and distribute this software and its, Permission to use, copy, modify, and distribute this software for any, Redistribution and use in source and binary forms, with or without, This software is provided 'as-is', without any express or implied, This software is provided as-is, without express or implied	https://sources.debian.org/src/python3.13/	
 readline-common	8.2-6	GFDL-NIV-1.3+, GPL-2+, GPL-3, GPL-3+, ISC-no-attribution	https://sources.debian.org/src/readline/	
 rpcsvc-proto	1.4.3-1	BSD-3-clause, GPL-2+-autoconf-exception, GPL-3+-autoconf-exception, MIT, permissive-autoconf-m4, permissive-autoconf-m4-no-warranty, permissive-configure, permissive-fsf, permissive-makefile-in	https://sources.debian.org/src/rpcsvc-proto/	
-rsync	3.5.0+ds1-0+deb13u1	FSF-unlimited, FSFULLR, GPL-2, GPL-2+, GPL-3, GPL-3 with Autoconf-data exception, GPL-3 with OpenSSL-xxhash exception, GPL-3+, GPL-3+ and public-domain, GPL-3+ with OpenSSL-xxhash exception, ISC, PostgreSQL, public-domain, snprintf	https://sources.debian.org/src/rsync/	
+rsync	3.5.0+ds1-0+deb13u2	FSF-unlimited, FSFULLR, GPL-2, GPL-2+, GPL-3, GPL-3 with Autoconf-data exception, GPL-3 with OpenSSL-xxhash exception, GPL-3+, GPL-3+ and public-domain, GPL-3+ with OpenSSL-xxhash exception, ISC, PostgreSQL, public-domain, snprintf	https://sources.debian.org/src/rsync/	
 samba-libs	2:4.22.11+dfsg-0+deb13u1	BSD-3, GPL-3, GPL-3.0+, ISC, LGPL-3.0+, MS-ADSL, PostgreSQL	https://sources.debian.org/src/samba/	
 sed	4.9-2+deb13u1	BSD-4-clause-UC, BSL-1, GFDL-NIV-1.3+, GPL-3+, GPL-3+ and ISC, ISC, X11, pcre	https://sources.debian.org/src/sed/	
 sgml-base	1.31+nmu1	GPL-2+	https://sources.debian.org/src/sgml-base/	
@@ -562,7 +561,7 @@ slirp4netns	1.2.1-1.1	Expat, Expat or MIT, GPL-2, GPL-2+, LGPL-2.1, MIT	https://
 sq	1.3.1-2+b2	GPL-2.0-or-later, LGPL-2.0-or-later	https://sources.debian.org/src/rust-sequoia-sq/	
 sqlite3	3.46.1-7+deb13u2	GPL-2+, public-domain	https://sources.debian.org/src/sqlite3/	
 sqv	1.3.0-3+b2	LGPL-2.0-or-later	https://sources.debian.org/src/rust-sequoia-sqv/	
-sudo	1.9.16p2-3+deb13u2	BSD-2-Clause, BSD-3-Clause, GPL-2+, ISC, Zlib, other, public-domain	https://sources.debian.org/src/sudo/	
+sudo	1.9.16p2-3+deb13u5	BSD-2-Clause, BSD-3-Clause, GPL-2+, ISC, Zlib, other, public-domain	https://sources.debian.org/src/sudo/	
 system-config-printer	1.5.18-4	GPL-2+	https://sources.debian.org/src/system-config-printer/	
 system-config-printer-common	1.5.18-4	GPL-2+	https://sources.debian.org/src/system-config-printer/	
 system-config-printer-udev	1.5.18-4	GPL-2+	https://sources.debian.org/src/system-config-printer/	
@@ -575,7 +574,7 @@ tar	1.35+dfsg-3.1	GPL-2+, GPL-3+, GPL-3+ with Bison exception, LGPL-2.1+, LGPL-3
 tree	2.2.1-1	GPL-2+, LGPL-2.1+	https://sources.debian.org/src/tree/	
 tzdata	2026f-0+deb13u1	public-domain	https://sources.debian.org/src/tzdata/	
 udev	257.13-1~deb13u1	CC0-1.0, Expat, GPL-2 with Linux-syscall-note exception, GPL-2+, LGPL-2.1+, public-domain	https://sources.debian.org/src/systemd/	
-uidmap	1:4.17.4-2	BSD-3-clause, GPL-1, GPL-2+	https://sources.debian.org/src/shadow/	
+uidmap	1:4.17.4-2+deb13u1	BSD-3-clause, GPL-1, GPL-2+	https://sources.debian.org/src/shadow/	
 unzip	6.0-29+deb13u1	see copyright file	https://sources.debian.org/src/unzip/	NO-LICENSE-FIELD
 upower	1.90.9-1	GFDL-1.1+, GPL-2+	https://sources.debian.org/src/upower/	
 usbmuxd	1.1.1-6+deb13u1	GPL-2+, GPL-3+, LGPL-2+, LGPL-2.1+	https://sources.debian.org/src/usbmuxd/	
