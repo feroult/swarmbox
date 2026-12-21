@@ -32,10 +32,12 @@
 
   function isLikelyPath(cand, fullText, matchStart) {
     if (!cand || cand.length < 2) return false;
-    // Skip if preceded immediately by :// or @ (part of URL or email)
+    // Skip if preceded immediately by :// or @ (part of URL or email). The URL test reads back to the start of the word, however
+    // long its host (`5173/docs.html` of http://localhost:5173/docs.html is the URL's, not a file of the box).
     if (matchStart > 0) {
+      const word = (fullText.slice(Math.max(0, matchStart - 2048), matchStart).match(/\S*$/) || [''])[0];
+      if (/(?:https?|wss?):\/\//i.test(word)) return false;
       const before = fullText.slice(Math.max(0, matchStart - 12), matchStart);
-      if (/https?:\/\/\S*$/i.test(before) || /wss?:\/\/\S*$/i.test(before)) return false;
       if (/[A-Za-z0-9._%+-]@$/.test(before)) return false;
       if (/[A-Za-z0-9_~/-]$/.test(before)) return false;
     }

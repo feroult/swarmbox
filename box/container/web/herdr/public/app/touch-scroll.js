@@ -315,6 +315,22 @@ function touchFlickVelocity() {
   return Math.abs(peakVel) > Math.abs(winVel) ? (winVel * 0.45 + peakVel * 0.55) : winVel;
 }
 
+// xterm keeps the links of the row under the pointer, asked for when the pointer comes to that row; on a phone the pointer stays
+// where the last tap was. Once the screen changed, a tap on that row found no link, or the one printed there before (a URL echoed
+// since opened the old one). And the tap's own mouse events come all at once when the finger lifts, before a link that takes a
+// moment (a path the box is asked about) is known, so the tap did nothing. A finger that comes down first moves the pointer to
+// another row, then to itself (mousemoves with no button, outside a program's mouse mode): its row's links are asked afresh while
+// the finger is down, and the tap finds them.
+export function refreshLinkRow(sess, clientX, clientY) {
+  if (!sess || !sess.paneEl || sessionMouseMode(sess) !== 'NONE' || typeof MouseEvent !== 'function') return;
+  const screenEl = sess.paneEl.querySelector && sess.paneEl.querySelector('.xterm-screen');
+  const r = screenEl && screenEl.getBoundingClientRect();
+  if (!r || !r.height) return;
+  const away = clientY - r.top < r.height / 2 ? r.bottom - 2 : r.top + 2;
+  screenEl.dispatchEvent(new MouseEvent('mousemove', { clientX: r.left + 2, clientY: away, bubbles: true }));
+  screenEl.dispatchEvent(new MouseEvent('mousemove', { clientX, clientY, bubbles: true }));
+}
+
 // Capture-phase touch interception on dom.termWrapEl:
 // xterm.js registers its own bubble-phase touchstart/touchmove handlers on `.xterm` that call
 // stopPropagation() (swallowing 1-finger momentum scrolls in the middle of scrollback) and
@@ -374,6 +390,7 @@ export function attachTouchScroll() {
       touchVel = 0;
       touchAltAccum = 0;
       touchSamples = [{ t: touchLastT, y: t.clientY }];
+      refreshLinkRow(sess, t.clientX, t.clientY);
       touchDbgGesture = {
         startT: touchLastT,
         startY: t.clientY,

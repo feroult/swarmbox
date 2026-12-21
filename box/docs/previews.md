@@ -78,7 +78,17 @@ port is read from `/proc` (`net/tcp`, `net/tcp6` and the processes' `fd` links),
 
 In the panel, **Open** shows the preview in the panel itself, one level down: `‹` (or `Esc`) goes back to the list, the bar shows its
 address with a reload button and a **Desktop** / **Phone** width (390 px), and `↗` opens it in a browser tab, as a Ctrl/Cmd click on
-Open does. The preview's frame is sandboxed and of its own origin, so it can never reach the Studio.
+Open does. The preview's frame is sandboxed and of its own origin, so it can never reach the Studio. Each address loads in a new frame, so the
+system's Back does not step through blank pages after the panel closes; a page the preview opens inside its frame still adds its
+own steps, as in a browser.
+
+In the installed app (the Studio added to a phone's Home Screen, or installed from Chrome), a link to a preview opens in the same
+frame without going through the list: the **link sheet**, full screen on a phone and the wide side panel on a desk, under one slim
+bar with the preview's name and address, reload, `↗` (the system browser) and `×`. That covers a preview address clicked in a
+terminal, opened by an agent (`swarmbox-open`, `$BROWSER`) or linked from a Markdown file in the viewer, and a loopback address of a
+shared port (`http://localhost:5173/docs`, as a dev server prints it) opens as that port's preview. The system's Back, `Esc` and `×`
+close it; a Ctrl/Cmd or middle click keeps the browser tab. In a browser tab nothing changes: links open a new tab, as before. Where
+the link goes is `public/app/link-router.js`.
 
 Who may frame what is decided by the web server, for every answer it gives (nothing in front of it, the voice front included,
 changes it):
@@ -89,7 +99,9 @@ changes it):
   the app's own policy, which stays (a browser applies each one). The Studio's origins are, at home, `http://localhost:<web port>` and
   `http://127.0.0.1:<web port>`; through the tunnel, the Studio's hosts that `swarmbox remote setup` wrote into `previews-host.json`.
   With none told, no other origin.
-- A page of the proxy itself (a port not shared, nothing answering): the Studio's rule.
+- A page of the proxy itself: for an address it refuses (a port or a name not shared, an unknown domain), the Studio's rule; for a
+  shared port with nothing answering, or answering too slowly, the preview's rule, so its sentence (start the server, then reload)
+  shows in the panel instead of the browser's broken-frame page.
 
 `GET /api/previews` says in `in_panel` whether the Studio, at the address it was reached at, is one of those origins. When it is not
 (the Studio through a tunnel host not in `previews-host.json`), Open opens a browser tab instead of a blank panel. A preview whose own

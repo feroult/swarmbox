@@ -163,6 +163,17 @@ class FilePreviewTests(unittest.TestCase):
         )
         self.assertEqual(res["dir"], "~/.gemini/antigravity-cli/brain/abc/scratch/pixel-perfect-audit")
 
+    def test_the_path_of_a_url_with_a_long_host_is_not_a_file_of_the_box(self):
+        """The URL test read only 12 characters back: `5173/docs.html` of http://localhost:5173/docs.html became a path, each hover of
+        it asked the box for a stat, and on a phone the tap ended before that answer, so the link did nothing"""
+        sample = ("http://localhost:5173/docs.html https://app.example.dev:8443/a/b.md (ws://127.0.0.1:9/x/y.json) "
+                  "then docs/a.md and /home/agent/x.md")
+        res = run_node_json(f"""
+            import './public/pathlinks.js';
+            console.log(JSON.stringify(globalThis.PathLinks.extractPathMatches({json.dumps(sample)}).map(m => m.text)));
+        """)
+        self.assertEqual(res, ["docs/a.md", "/home/agent/x.md"])
+
     def test_markdown_renderer_and_xss_safety(self):
         md = (
             "# Title\n\n"

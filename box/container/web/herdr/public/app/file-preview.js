@@ -2,6 +2,7 @@
 
 import { state, dom } from './state.js';
 import { showTermToast } from './ui-chrome.js';
+import { openLink } from './link-router.js';
 import { t, errorText } from './i18n.js';
 import { openDialog, closeDialog, isDialogOpen } from './dialog-focus.js';
 import { findWrappedUrlLinks, buildWrappedPathRun } from './terminal-links.js';
@@ -246,7 +247,7 @@ export function createWrappedUrlLinkProvider(term) {
         activate(event) {
           if (term.hasSelection && term.hasSelection()) return;
           if (event) event.preventDefault();
-          window.open(text, '_blank', 'noopener,noreferrer');
+          openLink(text, event);
         },
       }));
       callback(links);

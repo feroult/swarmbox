@@ -5,6 +5,7 @@ import { ICO_BRANCH_SVG, ICO_PENCIL_SVG, tabDisplayName, shortDisplayPath } from
 import { t, errorText } from './i18n.js';
 import { formatShortcut } from './shortcuts.js';
 import { openDialog, closeDialog } from './dialog-focus.js';
+import { openLink } from './link-router.js';
 
 // Bring el into view by scrolling only container, the nearest edge on each axis (scrollIntoView's 'nearest'). scrollIntoView
 // scrolls every scrollable ancestor too: from a list inside the phone's sheet that moved #app and left a black band (G67, G70).
@@ -244,10 +245,9 @@ export function onOpenUrlEvent(url) {
   lastOpenUrl = url;
   lastOpenUrlMs = now;
   if (document.visibilityState === 'hidden') return;
-  let opened = null;
-  try {
-    opened = window.open(url, '_blank', 'noopener,noreferrer');
-  } catch (_) {}
+  // in the installed app a preview of the box opens in its link sheet (link-router.js), else in a new browser tab
+  const opened = openLink(url);
+  if (opened === 'app') return;
   if (opened) {
     let host = url;
     try { host = new URL(url).host; } catch (_) {}

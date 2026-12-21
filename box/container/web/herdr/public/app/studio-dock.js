@@ -11,6 +11,7 @@
 import { openSettings } from './settings.js';
 import { t } from './i18n.js';
 import { backgroundFetch, idleFor, watchInput } from './background.js';
+import { rememberPreviews } from './link-router.js';
 
 export const POLL_MS = 30000;
 export const SLOW_AFTER_MS = 600000;
@@ -50,7 +51,11 @@ async function pollPreviews({ background = false } = {}) {
   try {
     const opts = { cache: 'no-store' };
     const r = await (background ? backgroundFetch('/api/previews', opts) : fetch('/api/previews', opts));
-    if (r.ok) paintPreviewsBadge(previewsUp(await r.json()));
+    if (r.ok) {
+      const data = await r.json();
+      rememberPreviews(data);   // what a link to a preview is, for the installed app's link sheet (link-router.js)
+      paintPreviewsBadge(previewsUp(data));
+    }
   } catch (_) { /* keep the last count */ }
 }
 

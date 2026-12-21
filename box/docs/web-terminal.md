@@ -89,6 +89,10 @@ the page's cookies (`crossorigin="use-credentials"`), or Access would answer it 
 bookmark. The Studio has no service worker: Chrome installs without one, and one would stand between Access's login redirect and the
 page. On an iPhone the app keeps its own cookies, apart from Safari's, so it asks for the Access code once when first opened.
 
+Links stay in the app: a new browser tab would leave it for the system browser. A preview of the box opens in the link sheet
+([previews.md](previews.md)), a file or a `/view` address in the file viewer, and the Studio's own pages (Usage, Previews, Browser) in
+their panel; any other site still opens in the system browser, as does the sheet's `↗`. In a browser tab links open a new tab, as before.
+
 The microphone in the app: on Android it is Chrome's site permission, the same as in a tab. An iPhone keeps none for a Home Screen app
 (Safari's per-site Allow does not reach it) and asks again for a new stream after a while, so there the box's way keeps the stream of the
 last recording while the app is on the screen and takes it again for the next one: it asks once, then not while you keep using it

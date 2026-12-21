@@ -1,6 +1,7 @@
 """The Studio's pages in a side panel (public/app/page-panel.js): the toolbar's buttons and the palette open /usage or /previews with
 ?embed=1 in a side panel (a sheet on a phone) instead of a new browser tab, and the page closes it. A preview opened from /previews
-shows in the panel one level down, and the toolbar's badge counts the shared previews that answer (public/app/studio-dock.js). A frame
+shows in the panel one level down, and a link to a preview in the installed app opens the link sheet (the same frame with no gallery,
+a slim head, one history entry the system's Back takes), and the toolbar's badge counts the shared previews that answer (public/app/studio-dock.js). A frame
 that fails to load says so, with Retry.
 
 Real programs: the page modules under node, over a fake document of the few elements the panel touches.
@@ -27,6 +28,8 @@ const usageBtns = [btn(), btn()];
 const els = {
   'page-panel': { classList: cls([]), insertBefore(n) { els[n.id] = n; } },
   'page-panel-backdrop': { classList: cls(['hidden']), addEventListener() {} },
+  'page-panel-host': { textContent: '', title: '', classList: cls(['hidden']) },
+  'btn-panel-site-reload': { classList: cls(['hidden']) },
   'page-panel-frame': { src: 'about:blank', contentWindow: frameWin, classList: cls([]) },
   'page-panel-title': { textContent: '' },
   'page-panel-crumb': { textContent: '', classList: cls(['hidden']) },
@@ -35,7 +38,7 @@ const els = {
   'page-panel-site': { src: 'about:blank' },
   'page-panel-url': { href: '', textContent: '' },
   'btn-panel-back': { classList: cls(['hidden']), addEventListener() {} },
-  'btn-panel-newtab': { href: '' },
+  'btn-panel-newtab': { href: '', title: '', attrs: {}, setAttribute(k, v) { this.attrs[k] = v; } },
   'btn-panel-close': { focus() {}, addEventListener() {} },
 };
 const badges = [{ textContent: '', classList: cls(['hidden']) }];
@@ -43,7 +46,7 @@ globalThis.document = { getElementById: (id) => els[id] || null,
   querySelectorAll: (sel) => (sel === '[data-panel="usage"]' ? usageBtns : sel === '[data-previews-up]' ? badges : []) };
 globalThis.document.createElement = () => ({ id: '', hidden: false, textContent: '', classList: cls([]), setAttribute() {},
   addEventListener(type, fn) { this.onclick = fn; }, append(...kids) { for (const k of kids) if (k.id) els[k.id] = k; } });
-// the panel's 10 s load timeout is collected, never waited for; a preview's reachability probe never answers
+// the panel's 10 s load timeout is collected, never waited for; no request of the page answers
 const timers = [];
 const realSetTimeout = globalThis.setTimeout;
 const realClearTimeout = globalThis.clearTimeout;
@@ -53,6 +56,10 @@ globalThis.fetch = () => new Promise(() => {});
 globalThis.location = { origin: 'http://studio' };
 const opened = [];
 globalThis.window = { open: (url) => opened.push(url), addEventListener() {} };
+// the history the link sheet adds an entry to: back() is counted, the popstate it causes is the test's to send
+const hist = { pushed: 0, backs: 0, state: null };
+globalThis.history = { get state() { return hist.state; }, pushState(st) { hist.pushed += 1; hist.state = st; },
+  back() { hist.backs += 1; hist.state = null; } };
 const { state, registerActions } = await import('./state.js');
 const panel = await import('./page-panel.js');
 registerActions({ openPanel: panel.openPanel });
@@ -181,6 +188,85 @@ for (const fire of timers) fire();
 console.log(JSON.stringify({ load: panel.frameLoad().page, retry: !els['btn-panel-retry'].hidden }))
 """)
         self.assertEqual(got, {"load": "failed", "retry": True})
+
+    def test_a_link_opens_the_site_sheet_with_no_gallery_and_close_takes_back_its_history_entry(self):
+        got = run_node(self, r"""
+const ok = panel.openSite('https://5173-app.example.dev/docs/', 'app');
+const look = { ...sub(), page: state.pagePanel, hidden: els['page-panel-backdrop'].classList.contains('hidden'),
+  site: els['page-panel-site'].src, sheet: els['page-panel-backdrop'].classList.contains('site') && els['page-panel'].classList.contains('site'),
+  bar: !els['page-panel-bar'].classList.contains('hidden'), crumb: !els['page-panel-crumb'].classList.contains('hidden'),
+  host: els['page-panel-host'].textContent, reload: !els['btn-panel-site-reload'].classList.contains('hidden'),
+  newtabTitle: els['btn-panel-newtab'].title, pushed: hist.pushed };
+panel.closePanel();
+const closed = { page: state.pagePanel, hidden: els['page-panel-backdrop'].classList.contains('hidden'), site: els['page-panel-site'].src,
+  sheet: els['page-panel-backdrop'].classList.contains('site'), backs: hist.backs };
+hist.state = null;
+panel.onHistoryBack();  // the popstate of that back(): nothing more closes, nothing goes back again
+console.log(JSON.stringify({ ok, look, closed, backs: hist.backs }));
+""")
+        self.assertTrue(got["ok"])
+        self.assertEqual(got["look"], {"preview": {"url": "https://5173-app.example.dev/docs/", "title": "app"},
+                                       "site": "https://5173-app.example.dev/docs/", "newtab": "https://5173-app.example.dev/docs/",
+                                       "gallery": False, "back": False, "title": "app", "page": "site", "hidden": False, "sheet": True,
+                                       "bar": False, "crumb": False, "host": "5173-app.example.dev/docs", "reload": True,
+                                       "newtabTitle": "Open in the browser", "pushed": 1})
+        self.assertEqual(got["closed"], {"page": "", "hidden": True, "site": "about:blank", "sheet": False, "backs": 1})
+        self.assertEqual(got["backs"], 1)
+
+    def test_the_system_back_closes_the_sheet_but_not_a_step_back_inside_it_and_esc_closes_it(self):
+        got = run_node(self, r"""
+panel.openSite('https://5173-app.example.dev/', 'app');
+panel.onHistoryBack();  // a step back inside the preview's frame: the sheet's entry is still the window's
+const inFrame = state.pagePanel;
+hist.state = null;      // the system's Back left the sheet's entry
+panel.onHistoryBack();
+const back = { page: state.pagePanel, hidden: els['page-panel-backdrop'].classList.contains('hidden'), backs: hist.backs, inFrame };
+panel.openSite('https://5173-app.example.dev/', 'app');
+panel.panelEscape();
+console.log(JSON.stringify({ back, esc: { page: state.pagePanel, site: els['page-panel-site'].src, backs: hist.backs } }));
+""")
+        self.assertEqual(got["back"], {"page": "", "hidden": True, "backs": 0, "inFrame": "site"})
+        self.assertEqual(got["esc"], {"page": "", "site": "about:blank", "backs": 1})
+
+    def test_over_the_previews_panel_a_link_is_its_preview_and_over_another_page_the_sheet_takes_its_place(self):
+        got = run_node(self, r"""
+panel.openPanel('previews');
+panel.openSite('https://5173-app.example.dev/', 'app');
+const overGallery = { page: state.pagePanel, back: sub().back, pushed: hist.pushed };
+panel.closePanel();
+panel.openPanel('usage');
+panel.openSite('https://5173-app.example.dev/', 'app');
+const overUsage = { page: state.pagePanel, frame: els['page-panel-frame'].src, usageOn: view().usageOn, pushed: hist.pushed };
+panel.openPanel('usage');
+const backToUsage = { page: state.pagePanel, site: els['page-panel-site'].src, sheet: els['page-panel'].classList.contains('site'),
+  newtabTitle: els['btn-panel-newtab'].title };
+console.log(JSON.stringify({ overGallery, overUsage, backToUsage }));
+""")
+        self.assertEqual(got["overGallery"], {"page": "previews", "back": True, "pushed": 0})
+        self.assertEqual(got["overUsage"], {"page": "site", "frame": "about:blank", "usageOn": False, "pushed": 1})
+        self.assertEqual(got["backToUsage"], {"page": "usage", "site": "about:blank", "sheet": False,
+                                              "newtabTitle": "Open in a new browser tab"})
+
+    def test_the_sheet_shows_only_a_web_address_of_another_origin_and_never_opens_as_a_page(self):
+        got = run_node(self, r"""
+const refused = ['http://studio/view?path=/x', 'javascript:alert(1)'].map((u) => panel.openSite(u, 'x'));
+console.log(JSON.stringify({ refused, asPage: panel.openPanel('site'), page: state.pagePanel }));
+""")
+        self.assertEqual(got, {"refused": [False, False], "asPage": False, "page": ""})
+
+    def test_a_preview_the_page_may_not_fetch_still_loads_in_its_frame(self):
+        """The Studio's CSP (connect-src 'self') refuses any request of the page to a preview's origin: a probe of its server failed
+        every preview at once, the gallery's and the link sheet's, and blanked the frame under its failure line"""
+        got = run_node(self, r"""
+globalThis.fetch = () => Promise.reject(new TypeError('Failed to fetch'));
+panel.openPanel('previews');
+panel.openPreview('https://5173-app.example.dev/', 'app');
+await new Promise((r) => setTimeout(r, 20));
+const loading = { load: panel.frameLoad().site, site: els['page-panel-site'].src };
+panel.frameLoaded('site');
+console.log(JSON.stringify({ loading, after: panel.frameLoad().site }));
+""")
+        self.assertEqual(got, {"loading": {"load": "loading", "site": "https://5173-app.example.dev/"}, "after": "ok"})
 
 
 if __name__ == "__main__":

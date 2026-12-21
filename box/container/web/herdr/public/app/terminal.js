@@ -19,6 +19,7 @@ import {
 } from './themes.js';
 import { tabAgentKind, tabTitleParts } from './icons.js';
 import { showTermToast } from './ui-chrome.js';
+import { openLink } from './link-router.js';
 import { t as tr } from './i18n.js';
 import { backgroundUrl, watchInput } from './background.js';
 import {
@@ -1255,9 +1256,7 @@ export function createTabSession(address) {
           openFilePreview(uri, { cwd: terminalCwdFor(address), newTab });
           return;
         }
-        if (/^https?:\/\//i.test(uri)) {
-          window.open(uri, '_blank', 'noopener,noreferrer');
-        }
+        if (/^https?:\/\//i.test(uri)) openLink(uri, event);
       },
     },
   });
@@ -1273,7 +1272,7 @@ export function createTabSession(address) {
     term.registerLinkProvider(createTerminalPathLinkProvider(term, address));
   }
   if (window.WebLinksAddon) {
-    term.loadAddon(new window.WebLinksAddon.WebLinksAddon());
+    term.loadAddon(new window.WebLinksAddon.WebLinksAddon((event, uri) => openLink(uri, event)));
   }
   if (window.Unicode11Addon) {
     try {

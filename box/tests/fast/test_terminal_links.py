@@ -451,7 +451,7 @@ class TerminalLinksTests(unittest.TestCase):
             src = f.read()
         wrapped = src.index("createWrappedUrlLinkProvider(term)")
         paths = src.index("createTerminalPathLinkProvider(term, address)")
-        weblinks = src.index("new window.WebLinksAddon.WebLinksAddon()")
+        weblinks = src.index("new window.WebLinksAddon.WebLinksAddon(")
         self.assertLess(wrapped, paths)
         self.assertLess(paths, weblinks)
 

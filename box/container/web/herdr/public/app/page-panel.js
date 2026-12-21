@@ -6,12 +6,17 @@
 // A preview opened from the previews page shows in the panel too, one level down: its own frame (the gallery's stays loaded
 // behind it), ‹ back to the gallery, its address, reload, and a desktop or phone width. ↗ then opens the preview itself.
 //
+// In the installed app a link to a preview of the box opens here without the gallery: the link sheet (`site`, link-router.js),
+// the preview full screen under a slim bar of its name and address, reload, ↗ (the system browser) and ×. It stands above the file
+// drawer (a link of a Markdown file opens over it), and the system's Back (Android's button, a swipe) closes it: it adds one
+// history entry while it is open.
+//
 // The embedded page talks back with postMessage: { type: 'panel:close' }, { type: 'panel:newtab' }, and from /previews
 // { type: 'panel:preview', url, title }. A `bare` page (the browser) draws its own ↗ and × in its own top bar, so the panel's head
 // is hidden for it: one bar, not two.
 //
-// While a frame loads, a line says so; when it fails (an error page instead of the Studio's own page, a preview whose server does
-// not answer, or no `load` within FRAME_TIMEOUT_MS), a sentence and Retry show instead of a blank frame.
+// While a frame loads, a line says so; when it fails (an error page instead of the Studio's own page, or no `load` within
+// FRAME_TIMEOUT_MS), a sentence and Retry show instead of a blank frame.
 
 import { state } from './state.js';
 import { t } from './i18n.js';
@@ -21,6 +26,7 @@ export const PAGES = {
   usage: { url: '/usage', title: 'page.usage_panel', wide: true },
   previews: { url: '/previews', title: 'page.previews', wide: true },
   browser: { url: '/browser', title: 'page.browser_panel', wide: true, bare: true },
+  site: { url: '', title: 'page.link_panel', wide: true, site: true },
 };
 
 let bound = false;
@@ -40,6 +46,23 @@ export const FRAME_TIMEOUT_MS = 10000;
 const load = { page: '', site: '', timer: { page: null, site: null }, seq: { page: 0, site: 0 } };
 export const frameLoad = () => ({ page: load.page, site: load.site });
 const frameOf = (which) => byId(which === 'site' ? 'page-panel-site' : 'page-panel-frame');
+
+// setFrame(which, url): the frame shows `url` in a new iframe element. A change of an iframe's src adds an entry to the window's
+// history, so the system's Back (Android's button) stepped through blank pages after a panel closed; a new iframe's first page
+// adds none. The page's own navigation inside the frame still adds its entries, as in a browser.
+function setFrame(which, url) {
+  const old = frameOf(which);
+  if (!old) return null;
+  if (typeof old.cloneNode !== 'function' || typeof old.replaceWith !== 'function') {
+    old.src = url;
+    return old;
+  }
+  const next = old.cloneNode(false);
+  next.src = url;
+  next.addEventListener('load', () => frameLoaded(which));
+  old.replaceWith(next);
+  return next;
+}
 
 // The line under the panel's head: a status, so its words are announced; built once, shown with `hidden`.
 function loadNote() {
@@ -87,8 +110,7 @@ function settle(which, status) {
   load.timer[which] = null;
   load[which] = status;
   // a failed frame goes blank (not the browser's error page, nor half a page) under the sentence; Retry loads it again
-  const frame = status === 'failed' ? frameOf(which) : null;
-  if (frame) frame.src = 'about:blank';
+  if (status === 'failed') setFrame(which, 'about:blank');
   paintLoad();
 }
 
@@ -97,13 +119,10 @@ function watchLoad(which, url) {
   const seq = ++load.seq[which];
   settle(which, url ? 'loading' : '');
   if (!url) return;
+  // A preview is of another origin, which the Studio's page may not fetch (its CSP has connect-src 'self'): no probe of its
+  // server. A shared port with no server behind it answers the preview proxy's own page, which says so in the frame.
   load.timer[which] = setTimeout(() => { if (load.seq[which] === seq && load[which] === 'loading') settle(which, 'failed'); },
     FRAME_TIMEOUT_MS);
-  // A preview is of another origin, whose error page cannot be told from its own: ask its server whether it answers at all.
-  if (which === 'site' && typeof fetch === 'function') {
-    fetch(url, { method: 'HEAD', mode: 'no-cors', cache: 'no-store', credentials: 'omit' })
-      .catch(() => { if (load.seq[which] === seq) settle(which, 'failed'); });
-  }
 }
 
 // The panel's own page is of this origin: an error page (the Studio's server down) leaves no document of ours to read, and an
@@ -132,10 +151,9 @@ export function retryFrame() {
     return;
   }
   const page = PAGES[state.pagePanel];
-  const frame = byId('page-panel-frame');
-  if (!page || !frame) return;
-  frame.src = `${page.url}?embed=1`;
-  watchLoad('page', frame.src);
+  if (!page || !byId('page-panel-frame')) return;
+  setFrame('page', `${page.url}?embed=1`);
+  watchLoad('page', `${page.url}?embed=1`);
 }
 
 // The panel's head and new-tab link for what it shows: the page, or the preview opened in it.
@@ -146,46 +164,66 @@ function paintHead() {
   const title = byId('page-panel-title');
   if (title) title.textContent = sub ? sub.title : t(page.title);
   const crumb = byId('page-panel-crumb');
-  if (crumb) crumb.textContent = sub ? `${t(page.title)} ›` : '';
-  show('page-panel-crumb', Boolean(sub));
-  show('btn-panel-back', Boolean(sub));
+  if (crumb) crumb.textContent = sub && !page.site ? `${t(page.title)} ›` : '';
+  show('page-panel-crumb', Boolean(sub) && !page.site);
+  show('btn-panel-back', Boolean(sub) && !page.site);
+  // the link sheet's head says where the frame is (its host, beside the name) and has the reload the gallery's bar has
+  const host = byId('page-panel-host');
+  const where = sub ? shortAddress(sub.url) : '';
+  if (host) {
+    host.textContent = page.site && where !== sub?.title ? where : '';
+    host.title = page.site && sub ? sub.url : '';
+  }
+  show('page-panel-host', Boolean(page.site && host?.textContent));
+  show('btn-panel-site-reload', Boolean(page.site));
   const newtab = byId('btn-panel-newtab');
-  if (newtab) newtab.href = sub ? sub.url : page.url;
+  if (newtab) {
+    newtab.href = sub ? sub.url : page.url;
+    // in the link sheet ↗ leaves the app for the system browser, and says so
+    const key = page.site ? 'page.panel_browser' : 'page.panel_newtab';
+    newtab.setAttribute?.('data-i18n-title', key);
+    newtab.setAttribute?.('data-i18n-aria-label', key);
+    newtab.title = t(key);
+    newtab.setAttribute?.('aria-label', t(key));
+  }
 }
+
+const shortAddress = (url) => String(url || '').replace(/^https?:\/\//, '').replace(/\/$/, '');
 
 export function openPanel(name) {
   const page = PAGES[name];
+  if (page && page.site) return false;   // the link sheet opens with its address (openSite)
   const backdrop = byId('page-panel-backdrop');
   const frame = byId('page-panel-frame');
   if (!page || !backdrop || !frame) return false;
   if (state.pagePanel === name && !state.pagePanelPreview) return true;
   if (state.pagePanel && state.pagePanel !== name) mark(state.pagePanel, false);
   if (state.pagePanelPreview) closePreview();
-  if (state.pagePanel !== name) {
-    frame.src = `${page.url}?embed=1`;
-    watchLoad('page', frame.src);
-  }
+  const shown = state.pagePanel !== name ? setFrame('page', `${page.url}?embed=1`) : byId('page-panel-frame');
+  if (state.pagePanel !== name) watchLoad('page', `${page.url}?embed=1`);
   state.pagePanel = name;
-  frame.title = t(page.title);
+  shown.title = t(page.title);
   paintHead();
   byId('page-panel')?.classList.toggle('wide', page.wide);
   byId('page-panel')?.classList.toggle('bare', Boolean(page.bare));
+  siteLook(false);
   backdrop.classList.remove('hidden');
   mark(name, true);
-  openDialog(backdrop, { initial: page.bare ? frame : byId('btn-panel-close') });
+  openDialog(backdrop, { initial: page.bare ? shown : byId('btn-panel-close') });
   return true;
 }
 
 export function closePanel() {
   if (!state.pagePanel) return;
   mark(state.pagePanel, false);
-  if (state.pagePanelPreview) closePreview();
+  if (state.pagePanelPreview) dropPreview();
   state.pagePanel = '';
   const backdrop = byId('page-panel-backdrop');
   closeDialog(backdrop);
   backdrop?.classList.add('hidden');
-  const frame = byId('page-panel-frame');
-  if (frame) frame.src = 'about:blank';
+  siteLook(false);
+  leaveHistory();
+  setFrame('page', 'about:blank');
   watchLoad('page', '');
 }
 
@@ -212,8 +250,12 @@ export function previewUrlOk(url) {
 export function openPreview(url, title) {
   const site = byId('page-panel-site');
   if (state.pagePanel !== 'previews' || !site || !previewUrlOk(url)) return false;
+  return showSite(url, title);
+}
+
+function showSite(url, title) {
   state.pagePanelPreview = { url, title: String(title || '').slice(0, 120) || url };
-  site.src = url;
+  const site = setFrame('site', url);
   watchLoad('site', url);
   site.title = state.pagePanelPreview.title;
   const link = byId('page-panel-url');
@@ -221,33 +263,113 @@ export function openPreview(url, title) {
     link.href = url;
     link.textContent = url.replace(/^https?:\/\//, '').replace(/\/$/, '');
   }
-  setPreviewSize(state.pagePanelPreviewSize || 'desktop');
+  // the link sheet shows the page at the width it has (no desktop/phone choice: that is the gallery bar's)
+  const sheet = state.pagePanel === 'site';
+  if (sheet) byId('page-panel-site-wrap')?.classList.toggle('phone', false);
+  else setPreviewSize(state.pagePanelPreviewSize || 'desktop');
   byId('page-panel-frame')?.classList.add('hidden');
   show('page-panel-site-wrap', true);
-  show('page-panel-bar', true);
+  show('page-panel-bar', !sheet);
   paintHead();
   return true;
 }
 
-// Back to the gallery, which stayed loaded behind the preview.
-export function closePreview() {
-  if (!state.pagePanelPreview) return;
-  state.pagePanelPreview = null;
+// openSite(url, title): a preview in the link sheet, full screen on a phone. From the previews panel it is that panel's preview
+// (‹ goes back to the gallery); else whatever panel is open gives way to the sheet.
+export function openSite(url, title) {
   const site = byId('page-panel-site');
-  if (site) site.src = 'about:blank';
+  const backdrop = byId('page-panel-backdrop');
+  const frame = byId('page-panel-frame');
+  if (!site || !backdrop || !frame || !previewUrlOk(url)) return false;
+  if (state.pagePanel === 'previews') return openPreview(url, title);
+  const reopen = state.pagePanel === 'site';
+  if (state.pagePanel && !reopen) {
+    mark(state.pagePanel, false);
+    if (state.pagePanelPreview) dropPreview();
+    setFrame('page', 'about:blank');
+    watchLoad('page', '');
+  }
+  state.pagePanel = 'site';
+  byId('page-panel-frame').title = '';
+  byId('page-panel')?.classList.add('wide');
+  byId('page-panel')?.classList.remove('bare');
+  siteLook(true);
+  showSite(url, title);
+  backdrop.classList.remove('hidden');
+  if (!reopen) {
+    // the focus starts on its name (a heading out of the Tab order): no ring on × after a tap, where the terminal's text field
+    // had the focus; Tab goes on to reload, ↗ and ×, and Esc closes from anywhere
+    openDialog(backdrop, { initial: byId('page-panel-title') });
+    enterHistory();
+  }
+  return true;
+}
+
+// The link sheet's look: no gallery bar (its name, address and reload are in the head), above the file drawer.
+function siteLook(on) {
+  byId('page-panel')?.classList.toggle('site', on);
+  byId('page-panel-backdrop')?.classList.toggle('site', on);
+}
+
+// One history entry while the link sheet is open, so the system's Back closes it instead of leaving the app; × takes it back.
+// A page the preview opened inside its frame adds entries after it (Back steps back in the preview first, as in a browser), so ×
+// goes back to the entry before the sheet's with the Navigation API where there is one (Chrome, Android), else one step.
+let historyEntry = false;
+let entryBefore = '';
+const navApi = () => (typeof navigation !== 'undefined' && navigation && typeof navigation.traverseTo === 'function' ? navigation : null);
+const onSheetEntry = () => Boolean(typeof history !== 'undefined' && history.state && history.state.sbLinkSheet);
+function enterHistory() {
+  if (historyEntry || typeof history === 'undefined' || typeof history.pushState !== 'function') return;
+  try {
+    entryBefore = navApi()?.currentEntry?.key || '';
+    history.pushState({ ...(history.state || {}), sbLinkSheet: true }, '');
+    historyEntry = true;
+  } catch (_) { /* no history: Back leaves as before */ }
+}
+function leaveHistory() {
+  if (!historyEntry) return;
+  historyEntry = false;
+  try {
+    const nav = navApi();
+    if (nav && entryBefore && nav.entries().some((e) => e.key === entryBefore)) {
+      nav.traverseTo(entryBefore).finished?.catch?.(() => {});
+    } else if (onSheetEntry()) {
+      history.back();
+    }
+  } catch (_) {}
+}
+// popstate: the system's Back left the sheet's entry (a step back inside the preview's frame stays on it)
+export function onHistoryBack() {
+  if (!historyEntry || onSheetEntry()) return;
+  historyEntry = false;   // the entry is behind us already: closing must not go back once more
+  if (state.pagePanel === 'site') closePanel();
+}
+
+function dropPreview() {
+  state.pagePanelPreview = null;
+  setFrame('site', 'about:blank');
   watchLoad('site', '');
   show('page-panel-site-wrap', false);
   show('page-panel-bar', false);
+}
+
+// Back to the gallery, which stayed loaded behind the preview; the link sheet has no gallery: it closes.
+export function closePreview() {
+  if (!state.pagePanelPreview) return;
+  if (state.pagePanel === 'site') {
+    closePanel();
+    return;
+  }
+  dropPreview();
   byId('page-panel-frame')?.classList.remove('hidden');
   paintHead();
 }
 
 export function reloadPreview() {
-  const site = byId('page-panel-site');
-  if (!state.pagePanelPreview || !site) return;
-  site.src = 'about:blank';
-  watchLoad('site', state.pagePanelPreview.url);
-  setTimeout(() => { if (state.pagePanelPreview) site.src = state.pagePanelPreview.url; }, 0);
+  if (!state.pagePanelPreview || !byId('page-panel-site')) return;
+  const { url, title } = state.pagePanelPreview;
+  setFrame('site', url).title = title;
+  watchLoad('site', url);
 }
 
 export function setPreviewSize(size) {
@@ -297,6 +419,7 @@ export function initPagePanel() {
   byId('btn-panel-close')?.addEventListener('click', closePanel);
   byId('btn-panel-back')?.addEventListener('click', closePreview);
   byId('btn-panel-reload')?.addEventListener('click', reloadPreview);
+  byId('btn-panel-site-reload')?.addEventListener('click', reloadPreview);
   byId('page-panel-frame')?.addEventListener('load', () => frameLoaded('page'));
   byId('page-panel-site')?.addEventListener('load', () => frameLoaded('site'));
   byId('btn-panel-newtab')?.addEventListener('click', (ev) => {
@@ -309,4 +432,5 @@ export function initPagePanel() {
     }
   }
   window.addEventListener('message', handlePanelMessage);
+  window.addEventListener('popstate', onHistoryBack);
 }

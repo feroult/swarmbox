@@ -276,12 +276,20 @@ function escapeHtml(s) {
   return String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 }
 
-function sendPage(res, status, title, text) {
+// sendPage(res, status, title, text, frameOrigins): a page of the proxy's own. A refused address may be framed by nothing else; the
+// page of a shared preview whose server is down or slow (frameOrigins: the Studios that may frame that preview) shows in the
+// Studio's frame as the preview would, instead of the browser's broken-frame page.
+function sendPage(res, status, title, text, frameOrigins = null) {
   const body = `<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">`
     + `<title>${escapeHtml(title)}</title><body style="font:15px/1.5 system-ui,sans-serif;max-width:40rem;margin:3rem auto;padding:0 16px">`
     + `<h1 style="font-size:1.2rem">${escapeHtml(title)}</h1><p>${text}</p></body>`;
+  const frame = { ...STUDIO_FRAME };
+  if (frameOrigins) {
+    frame['Content-Security-Policy'] = ["frame-ancestors 'self'"].concat(frameOrigins).join(' ');
+    delete frame['X-Frame-Options'];
+  }
   res.writeHead(status, {
-    ...STUDIO_FRAME,
+    ...frame,
     'Content-Type': 'text/html; charset=utf-8',
     'Content-Length': Buffer.byteLength(body),
     'Cache-Control': 'no-store',
@@ -388,12 +396,13 @@ export function createPreviewProxy(options = {}) {
     up.on('error', () => {
       clearTimeout(timer);
       if (answered || res.headersSent) { res.destroy(); return; }
+      const origins = studioFrameOrigins(req.headers.host, m, readRegistry());
       if (slow) {
         return sendPage(res, 504, `Port ${m.port} answers too slowly`,
-          `A server is listening on ${code(`127.0.0.1:${m.port}`)} inside the box, but it sent no answer within ${Math.round(headerTimeoutMs / 1000)} seconds. If it is still starting, wait for it and reload.`);
+          `A server is listening on ${code(`127.0.0.1:${m.port}`)} inside the box, but it sent no answer within ${Math.round(headerTimeoutMs / 1000)} seconds. If it is still starting, wait for it and reload.`, origins);
       }
       sendPage(res, 502, `Nothing answers on port ${m.port}`,
-        `Port ${m.port} is shared, but no server answers on ${code(`127.0.0.1:${m.port}`)} inside the box. Start it (bound to 127.0.0.1 or 0.0.0.0) and reload.`);
+        `Port ${m.port} is shared, but no server answers on ${code(`127.0.0.1:${m.port}`)} inside the box. Start it (bound to 127.0.0.1 or 0.0.0.0) and reload.`, origins);
     });
     req.on('aborted', () => up.destroy());
     req.pipe(up);

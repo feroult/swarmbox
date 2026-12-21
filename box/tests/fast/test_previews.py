@@ -258,6 +258,14 @@ class TestProxy(Harness):
         self.assertIn("127.0.0.1:%d" % port, body)
         self.assertLess(time.monotonic() - started, self.HEADER_MS / 1000, "a refused connection is told before the header wait ends")
 
+    def test_the_page_of_a_shared_port_with_no_server_may_be_framed_by_the_studio_as_its_preview(self):
+        """The proxy's own 502 page said frame-ancestors 'self' and SAMEORIGIN: in the Studio's panel and link sheet a preview whose
+        server was down showed the browser's broken-frame page instead of the sentence that says to start it"""
+        port = dead_port(self)
+        self.cli(str(port))
+        self.assertEqual(self.frame_policies("%d.localhost:7681" % port, "/"),
+                         ["frame-ancestors 'self' http://localhost:7681 http://127.0.0.1:7681"])
+
     def test_an_app_slower_than_the_connect_wait_still_answers(self):
         self.cli(str(self.app))
         self.assertEqual(self.get("%d.localhost" % self.app, "/late")[::2], (200, "late"))
