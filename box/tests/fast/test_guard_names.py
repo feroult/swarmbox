@@ -141,6 +141,7 @@ LEGIT_PHRASES = [
     (r"\.dart-tool\b", "the folder of Dart's own settings, ~/.dart-tool (where its telemetry opt-out lives): a third-party name"),
     (r"build-?[Tt]ools|cmdline-tools|platform-tools", "Android SDK package names (build-tools, cmdline-tools, platform-tools) and devenv's option android.buildTools: third-party names"),
     (r"\b(build|test|browser test|host-side) tools\b", "ordinary English: programs a job needs"),
+    (r"test_sysop_\w+\.py::Tools::", "a test id in tests/regressions.md: the class of the sysop's tests of its brain's MCP tools"),
     (r"\bmcp[-_]tools?(?:-btn)?\b|\{n\} tools?\b|\bTools for every agent\b",
      "Settings > MCP: the tools an MCP server offers the agents' LLMs (CSS class, i18n keys and words: `{n} tools`)"),
 ]
