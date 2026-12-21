@@ -451,5 +451,30 @@ console.log(JSON.stringify({ out, mic: mic.calls, want: { auto: i18n.t('voice.en
         self.assertEqual(got["mic"], 0)
 
 
+@unittest.skipUnless(shutil.which("node"), "node not on PATH")
+class TheHomeScreenApp(unittest.TestCase):
+    # an iPhone's Home Screen app: its browser recognition starts and then hears nothing (WebKit 321436), so Speak never takes it there
+    def test_the_box_is_the_only_way_and_without_it_speak_says_so_and_listens_to_nothing(self):
+        got = _run(self, r"""
+navigator.standalone = true;
+const out = {};
+globalThis.health = { ok: true, runs_on: 'cpu', recognizer: 'whisper' };   // slow Whisper: a tab would take the device first
+await settle(); out.whisper = speech.currentPlan().map((s) => s.engine);
+globalThis.health = null;
+await settle(); out.none = speech.currentPlan().map((s) => s.engine);
+for (const pref of ['auto', 'cloud']) {
+  speech.setStoredEngine(pref);
+  dom.btnMic.click();
+  out[pref] = await said();
+}
+console.log(JSON.stringify({ out, recs: recs.length, mic: mic.calls, want: i18n.t('voice.engine_app_needs_box') }));
+""")
+        self.assertEqual(got["out"]["whisper"], ["box"])
+        self.assertEqual(got["out"]["none"], [])
+        self.assertTrue(got["out"]["auto"].endswith(got["want"]), got["out"]["auto"])
+        self.assertTrue(got["out"]["cloud"].endswith(got["want"]), got["out"]["cloud"])
+        self.assertEqual((got["recs"], got["mic"]), (0, 0))
+
+
 if __name__ == "__main__":
     unittest.main()

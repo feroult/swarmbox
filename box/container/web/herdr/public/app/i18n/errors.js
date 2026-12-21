@@ -9,6 +9,7 @@
 // Codes no person sees, so they need no words.
 export const UNWORDED = {
   no_icon: 'an agent icon an <img> asks for: a missing one shows no icon, not a message',
+  bad_event: 'the trace of Speak (voice.js reportVoice) is sent without waiting for the answer: nobody reads it',
   // Settings > MCP (routes-mcp.mjs): swarmbox-mcp's own message says what is wrong (which field, which value) and shows as it is
   bad_name: 'swarmbox-mcp names what is wrong with the server name',
   bad_config: "swarmbox-mcp names the field of the server's settings it refuses",

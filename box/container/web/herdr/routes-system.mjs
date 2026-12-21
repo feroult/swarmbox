@@ -18,6 +18,7 @@ import {
   HERDR_THEMES,
   HOME,
   SB_RUN_DIR,
+  SB_STATE_DIR,
   SYSOP_BIN,
   contextRepoTop,
   readBoxConfigSnapshot,
@@ -49,6 +50,7 @@ import {
 } from './http-utils.mjs';
 
 import { cancelJob, getJob, listJobs, sendJob } from './jobs.mjs';
+import { voiceEventLine, voiceEventLog } from './voice-events.mjs';
 import {
   OpError,
   applyBoxSettings,
@@ -220,6 +222,15 @@ export async function handleSystemRoutes(req, res, url, pathname, { hc, hub, mob
     } catch (err) {
       sendJson(res, 400, { error: 'bad_language', message: err.message });
     }
+    return true;
+  }
+
+  // POST { event, engine?, error?, permission?, app?, health? }: one line of the page's Speak in voice-client.log (voice-events.mjs)
+  if (pathname === '/api/voice/event' && req.method === 'POST') {
+    const line = voiceEventLine(await readBody(req, 4 * 1024));
+    if (!line) { sendJson(res, 400, { error: 'bad_event' }); return true; }
+    voiceEventLog(SB_STATE_DIR)(req, line);
+    sendJson(res, 200, { ok: true });
     return true;
   }
 

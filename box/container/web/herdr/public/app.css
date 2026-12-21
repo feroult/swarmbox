@@ -10276,3 +10276,7 @@ body.is-dragging-list, body.is-dragging-list * { cursor: grabbing !important; }
 }
 .term-select-bar .term-select-copy { background: var(--accent); border-color: var(--accent); color: #fff; }
 .term-select-bar .term-select-copy:disabled { display: none; }
+
+/* Settings › Voice › Microphone: the level of the microphone test (mic-check.js) */
+.mic-check-meter { height: 4px; margin-top: 8px; border-radius: 2px; background: var(--border); overflow: hidden; max-width: 240px; }
+.mic-check-level { display: block; height: 100%; width: 0; background: var(--green); transition: width 80ms linear; }

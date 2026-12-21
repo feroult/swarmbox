@@ -67,6 +67,18 @@ export function recognizerClass() {
   return window.SpeechRecognition || window.webkitSpeechRecognition || null;
 }
 
+// An iPhone's Home Screen app (navigator.standalone, which only iOS has). Its browser recognition starts, lights the microphone and then
+// hears nothing until the app is closed and opened again (WebKit bugs 321436 and 225298), so there Speak never takes it: the box's
+// recognizer is the only way in the app.
+export function iosHomeScreenApp(nav = typeof navigator !== 'undefined' ? navigator : null) {
+  return Boolean(nav && nav.standalone === true);
+}
+
+// the browser recognition Speak may use here: none in an iPhone's Home Screen app (iosHomeScreenApp)
+export function usableRecognizer() {
+  return iosHomeScreenApp() ? null : recognizerClass();
+}
+
 // the language tag the browser's recognition listens for: the box's voice.language when it names one (its region from the Studio's
 // language when they share the base: `pt` and a pt-BR Studio is pt-BR), else the Studio's language. The recognizer needs a real tag:
 // `auto` is not one.
@@ -123,8 +135,9 @@ export function planEngines(pref, { box = '', device = 'unavailable', cloud = fa
 // what the on-device recognition is for the language Speak listens in now: what was asked, or, for a language not asked yet (the Studio's
 // language changed), worth an install in the tap when the browser has one (it answers at once when the pack is there)
 function deviceStatus(lang = speechLang()) {
+  const R = usableRecognizer();
+  if (!R) return 'unavailable';
   if (state.voiceDevice.lang === lang) return state.voiceDevice.status;
-  const R = recognizerClass();
   return R && typeof R.install === 'function' && typeof R.available === 'function' ? 'downloadable' : 'unavailable';
 }
 
@@ -141,7 +154,7 @@ export function currentPlan() {
   return planEngines(storedEngine(), {
     box: boxWhere(),
     device: deviceStatus(),
-    cloud: Boolean(recognizerClass()),
+    cloud: Boolean(usableRecognizer()),
   });
 }
 

@@ -364,14 +364,20 @@ globalThis.AudioContext = class {
 };
 const feed = (seconds) => {
   const ctx = mic.contexts[mic.contexts.length - 1];
-  for (let i = 0; i < seconds && ctx.proc.onaudioprocess; i++) ctx.proc.onaudioprocess({ inputBuffer: { getChannelData: () => new Float32Array(48000) } });
+  for (let i = 0; i < seconds && ctx.proc.onaudioprocess; i++) ctx.proc.onaudioprocess({ inputBuffer: { getChannelData: () => new Float32Array(48000).fill(globalThis.level) } });
 };
 const grant = async () => { for (const go of mic.pending.splice(0)) go(); await tick(); };
 const tick = (ms = 0) => new Promise((r) => realTimeout(r, ms));
+globalThis.level = 0.05;   // what the microphone hears: 0 is a microphone that gives no sound at all
 globalThis.answer = { ok: true, state: 'sent' };
 globalThis.voiceUp = true;   // what /voice/health answers: the voice front runs (a failed probe clears voiceAddonAvailable)
+globalThis.events = [];   // what the trace of Speak posted (voice.js reportVoice)
 globalThis.fetch = async (url, opts = {}) => {
-  if (url === '/voice/health') return { ok: globalThis.voiceUp, json: async () => ({}) };
+  if (url === '/voice/health') {
+    if (globalThis.healthGate) await globalThis.healthGate;   // a box that has not answered yet (a test sets it before the page loads)
+    return { ok: globalThis.voiceUp, json: async () => ({}) };
+  }
+  if (url === '/api/voice/event') { globalThis.events.push(JSON.parse(opts.body)); return { ok: true, json: async () => ({ ok: true }) }; }
   if (url !== '/voice/audio') return { ok: false, json: async () => ({}) };
   const a = globalThis.answer;
   if (typeof a === 'function') return a();
@@ -387,11 +393,12 @@ const said = async () => { await tick(80); return region() ? region().textConten
 dom.sysopFeedEl = null;   // the Sysop's conversation is not drawn: the words are read from the status region
 state.voiceAddonAvailable = true;
 voice.initVoice();
+await tick(5);   // a page that has loaded: the box answered /voice/health
 """
 
 
-def run_client(test, body):
-    script = CLIENT_SETUP + body + "\nprocess.exit(0);\n"
+def run_client(test, body, before=""):
+    script = before + CLIENT_SETUP + body + "\nprocess.exit(0);\n"
     r = subprocess.run(["node", "--input-type=module", "-e", script], cwd=APP, capture_output=True, text=True, timeout=30)
     test.assertEqual(r.returncode, 0, r.stderr)
     return json.loads(r.stdout.strip().splitlines()[-1])
@@ -567,6 +574,150 @@ console.log(JSON.stringify({ out, regions: document.body.children.filter((c) => 
         self.assertEqual(out["auto"], want[1])
         self.assertEqual(out["end"], {"pressed": "false", "focus": True, "said": want[2]})
         self.assertEqual(got["regions"], ["sr-only"], "one visually hidden region, made by voice.js")
+
+
+
+# a page that remembers (localStorage) and an iPhone's Home Screen app whose Permissions API says globalThis.micState
+APP_PAGE = r"""
+const store = new Map();
+globalThis.localStorage = { getItem: (k) => (store.has(k) ? store.get(k) : null), setItem: (k, v) => store.set(k, String(v)),
+  removeItem: (k) => store.delete(k) };
+navigator.standalone = true;
+globalThis.micState = 'prompt';
+navigator.permissions = { query: async () => ({ state: globalThis.micState }) };
+"""
+HEALTH_PENDING = "globalThis.healthGate = new Promise((r) => { globalThis.openHealth = r; });\n"
+
+
+@unittest.skipUnless(shutil.which("node"), "node not on PATH")
+class FirstUse(unittest.TestCase):
+    """The first Speak of a page or of an iPhone's Home Screen app: the box's answer waited for, the system's prompt explained first,
+    a microphone that gives nothing caught, and a trace of each start and failure for the box's voice-client.log."""
+
+    def test_a_tap_before_the_box_answered_waits_for_it_and_then_records_the_box_s_way(self):
+        # an app just opened through a slow tunnel: the plan would leave the box out and take the browser's service
+        got = run_client(self, r"""
+state.voiceAddonAvailable = false;
+globalThis.webkitSpeechRecognition = class { start() {} };
+dom.btnMic.click();
+await tick(20);
+const waiting = { state: dom.appEl.dataset.voiceState, calls: mic.calls };
+dom.btnMic.click();   // a second tap while it waits starts nothing more
+globalThis.openHealth();
+await tick(20);
+await grant();
+console.log(JSON.stringify({ waiting, calls: mic.calls, state: dom.appEl.dataset.voiceState }));
+""", before=HEALTH_PENDING)
+        self.assertEqual(got["waiting"], {"state": "starting", "calls": 0})
+        self.assertEqual((got["calls"], got["state"]), (1, "recording"))
+
+    def test_a_box_that_never_answers_is_said_after_the_wait_and_discard_ends_the_wait(self):
+        got = run_client(self, r"""
+globalThis.setTimeout = ((st) => (fn, ms, ...a) => st(fn, ms === voice.HEALTH_WAIT_MS ? 20 : ms, ...a))(globalThis.setTimeout);
+state.voiceAddonAvailable = false;
+dom.btnMic.click();
+voice.stopVoiceCapture(false);   // Discard while it waits: nothing follows the wait
+const discarded = dom.appEl.dataset.voiceState;
+await tick(60);
+const quiet = events.length;
+dom.btnMic.click();
+await tick(40);   // the wait, then the words
+const words = await said();
+console.log(JSON.stringify({ discarded, quiet, words, calls: mic.calls, events: events.map((e) => [e.event, e.error, e.health]) }));
+""", before=HEALTH_PENDING)
+        self.assertEqual((got["discarded"], got["quiet"]), ("idle", 0))
+        self.assertIn("has not answered about the voice yet", got["words"])
+        self.assertEqual(got["calls"], 0)
+        self.assertEqual(got["events"], [["no_engine", "box_not_answering", "pending"]])
+
+    def test_the_home_screen_app_explains_the_prompt_once_and_again_after_a_refusal(self):
+        got = run_client(self, APP_PAGE_BODY_ASK)
+        self.assertIn("this app needs the microphone", got["ask"]["words"])
+        self.assertEqual((got["ask"]["calls"], got["ask"]["state"]), (0, "idle"))
+        self.assertEqual(got["second"], 2)
+        self.assertIn("refused the microphone to this app", got["refused"])
+        self.assertIn("this app needs the microphone", got["again"]["words"])
+        self.assertEqual(got["again"]["calls"], 2)
+        self.assertEqual(got["events"], [["mic_ask", True, "prompt", ""], ["start", True, "prompt", ""],
+                                         ["mic_error", True, "prompt", "NotAllowedError"], ["mic_ask", True, "prompt", ""]])
+
+    def test_a_granted_microphone_or_a_browser_tab_is_never_asked_first(self):
+        got = run_client(self, APP_PAGE + r"""
+globalThis.micState = 'granted';
+dom.btnMic.click(); await tick(5);
+const app = mic.calls;
+console.log(JSON.stringify({ app }));
+""")
+        self.assertEqual(got["app"], 1)
+        got = run_client(self, r"""
+dom.btnMic.click(); await tick(5);
+console.log(JSON.stringify({ tab: mic.calls }));
+""")
+        self.assertEqual(got["tab"], 1)
+
+    def test_a_recording_with_no_sound_at_all_is_not_sent_says_so_and_is_traced(self):
+        got = run_client(self, r"""
+const uploads = [];
+const f0 = globalThis.fetch;
+globalThis.fetch = (url, opts) => { if (url === '/voice/audio') uploads.push(url); return f0(url, opts); };
+globalThis.level = 0;
+dom.btnMic.click(); await grant(); feed(2);
+voice.stopVoiceCapture(true);
+const words = await said();
+globalThis.level = 0.05;
+dom.btnMic.click(); await grant(); feed(2);
+voice.stopVoiceCapture(true); await tick(20);
+console.log(JSON.stringify({ words, uploads, events: events.map((e) => [e.event, e.engine]) }));
+""")
+        self.assertIn("sent no sound at all", got["words"])
+        self.assertEqual(got["uploads"], ["/voice/audio"])   # only the second one, which had sound
+        self.assertEqual(got["events"], [["start", "box"], ["mic_silent", "box"], ["start", "box"]])
+
+    def test_the_microphone_test_shows_the_level_and_says_whether_sound_came(self):
+        got = run_client(self, r"""
+const levels = [];
+const run = voice.testMicrophone((l) => levels.push(l), 30);
+await grant(); feed(1);
+const ok = await run;
+globalThis.level = 0;
+const run2 = voice.testMicrophone(() => {}, 30);
+await grant(); feed(1);
+const silent = await run2;
+mic.fail = 'NotAllowedError';
+const run3 = voice.testMicrophone(() => {}, 30);
+await grant();
+const refused = await run3;
+console.log(JSON.stringify({ ok, silent, refused, moved: levels.some((l) => l > 0), last: levels[levels.length - 1],
+  stopped: mic.tracks.map((t) => t.stopped), closed: mic.contexts.map((c) => c.closed),
+  events: events.map((e) => [e.event, e.error || '']) }));
+""")
+        self.assertEqual((got["ok"]["ok"], got["ok"]["tone"]), (True, "ok"))
+        self.assertTrue(got["moved"])
+        self.assertEqual(got["last"], 0)
+        self.assertIn("sent no sound at all", got["silent"]["text"])
+        self.assertIn("Microphone access is blocked", got["refused"]["text"])
+        self.assertEqual(got["stopped"], [True, True])
+        self.assertTrue(all(got["closed"]))
+        self.assertEqual(got["events"], [["mic_check", ""], ["mic_check", "silent"], ["mic_check", "NotAllowedError"]])
+
+
+APP_PAGE_BODY_ASK = APP_PAGE + r"""
+const out = {};
+dom.btnMic.click();
+out.ask = { words: await said(), calls: mic.calls, state: dom.appEl.dataset.voiceState };
+voice.acceptMicAsk();   // its button: the microphone opens inside that tap
+await grant(); feed(1); voice.stopVoiceCapture(false); await tick(5);
+voice.dropKeptMic();    // the app left the screen: the next Speak opens a new stream
+mic.fail = 'NotAllowedError';
+dom.btnMic.click(); await tick(5);
+out.second = mic.calls;  // answered once: no question, straight to the system's prompt (refused this time)
+await grant();
+out.refused = await said();
+mic.fail = null;
+dom.btnMic.click();
+out.again = { words: await said(), calls: mic.calls };
+console.log(JSON.stringify({ ...out, events: events.map((e) => [e.event, e.app, e.permission, e.error || '']) }));
+"""
 
 
 if __name__ == "__main__":

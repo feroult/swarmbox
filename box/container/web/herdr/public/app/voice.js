@@ -8,8 +8,8 @@ import {
 } from './sysop-chat.js';
 import { t, errorText, has } from './i18n.js';
 import {
-  currentPlan, storedEngine, cloudConsented, setCloudConsent, recognizerClass, speechLang, speechPhrases, PHRASE_BOOST, probeDevice,
-  installDevice, markDeviceFailed, syncVoiceHint,
+  currentPlan, storedEngine, cloudConsented, setCloudConsent, recognizerClass, usableRecognizer, speechLang, speechPhrases, PHRASE_BOOST,
+  probeDevice, installDevice, markDeviceFailed, syncVoiceHint,
 } from './speech.js';
 
 const VOICE_RATE = 16000;
@@ -78,9 +78,10 @@ export function announce(msg) {
 }
 
 // a getUserMedia failure in words that say what to do; the DOMException's name is never shown
-export function micErrorText(err) {
+const micRefused = (err) => ['NotAllowedError', 'SecurityError', 'PermissionDeniedError'].includes((err && err.name) || '');
+export function micErrorText(err, app = keepsMic()) {
   const name = (err && err.name) || '';
-  if (name === 'NotAllowedError' || name === 'SecurityError' || name === 'PermissionDeniedError') return t('voice.mic_denied');
+  if (micRefused(err)) return t(app ? 'voice.mic_denied_app' : 'voice.mic_denied');
   if (name === 'NotFoundError' || name === 'DevicesNotFoundError' || name === 'OverconstrainedError') return t('voice.mic_not_found');
   if (name === 'NotReadableError' || name === 'TrackStartError' || name === 'AbortError') return t('voice.mic_in_use');
   return t('voice.mic_error');
@@ -262,13 +263,36 @@ function openMic(md) {
 // whether the microphone is granted for good (the Permissions API says 'granted'): then a new stream asks nothing and none is kept.
 // A browser without the API, or without the 'microphone' name, answers false and the stream is kept as before.
 export async function micGranted(nav = typeof navigator !== 'undefined' ? navigator : null) {
+  return (await micPermission(nav)) === 'granted';
+}
+
+// what the Permissions API says of the microphone: granted, denied or prompt; '' when the browser cannot tell
+export async function micPermission(nav = typeof navigator !== 'undefined' ? navigator : null) {
   try {
-    if (!nav || !nav.permissions || typeof nav.permissions.query !== 'function') return false;
+    if (!nav || !nav.permissions || typeof nav.permissions.query !== 'function') return '';
     const status = await nav.permissions.query({ name: 'microphone' });
-    return Boolean(status && status.state === 'granted');
+    const v = status && status.state;
+    return v === 'granted' || v === 'denied' || v === 'prompt' ? v : '';
   } catch (_) {
-    return false;
+    return '';
   }
+}
+
+// The trace of Speak: one line per start and per failure in the box's voice-client.log (POST /api/voice/event, routes-system.mjs), so a
+// Speak that failed on a phone says afterwards which way it went and why: the event, the engine, the error's name, what the Permissions
+// API said, whether it was an iPhone's Home Screen app and whether the box had answered /voice/health yet. Never the words or the audio.
+export function reportVoice(event, fields = {}) {
+  if (typeof fetch !== 'function') return;
+  const app = keepsMic();
+  const health = healthAnswered ? 'answered' : 'pending';
+  micPermission().then((permission) => fetch('/api/voice/event', {
+    method: 'POST',
+    credentials: 'same-origin',
+    cache: 'no-store',
+    keepalive: true,
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ event, ...fields, permission, app, health }),
+  })).catch(() => {});
 }
 
 // the end of a recording's stream: kept for the next one in the Home Screen app while it is in front and the microphone is not
@@ -282,6 +306,95 @@ function closeMic(stream) {
     dropKeptMic();
     keptMic = { stream, timer: setTimeout(dropKeptMic, KEEP_MIC_MS) };
   });
+}
+
+// The first Speak of an iPhone's Home Screen app, or the first after a refusal: one question in the conversation says what comes (the
+// system's prompt for the microphone) before it comes, and its button opens the microphone inside that tap. Once answered yes it is not
+// asked again in this app (localStorage); a browser tab, a granted microphone or a page that cannot remember goes straight on.
+const MIC_ASKED_KEY = 'swarmbox-voice-mic-asked';
+function micAsked() {
+  try { return typeof localStorage === 'undefined' || localStorage.getItem(MIC_ASKED_KEY) === '1'; } catch (_) { return true; }
+}
+function setMicAsked(yes) {
+  try { if (yes) localStorage.setItem(MIC_ASKED_KEY, '1'); else localStorage.removeItem(MIC_ASKED_KEY); } catch (_) {}
+}
+
+export function acceptMicAsk() {
+  setMicAsked(true);
+  startWavRecording();
+}
+
+export function declineMicAsk() {
+  showVoiceFeedback(t('voice.mic_ask_later'), '', 6000);
+  focusGoalInput();
+}
+
+function startBoxWay() {
+  if (!keepsMic() || keptMic || micAsked()) { startWavRecording(); return; }
+  micGranted().then((granted) => {
+    if (granted) { setMicAsked(true); startWavRecording(); return; }
+    setVoiceState('idle');
+    revealSysop();
+    showVoiceChoice(t('voice.mic_ask_app'), [
+      { label: t('voice.mic_ask_yes'), primary: true, onPick: acceptMicAsk },
+      { label: t('voice.mic_ask_no'), onPick: declineMicAsk },
+    ]);
+    announce(t('voice.mic_ask_app'));
+    reportVoice('mic_ask', { engine: 'box' });
+  });
+}
+
+// Settings › Voice › Test the microphone (mic-check.js): the microphone for MIC_TEST_MS, its level to onLevel(0..1) as it comes, then
+// { ok, tone, text }. Opened as Speak opens it (the kept stream of the Home Screen app, closed the same way), so a test that works says
+// Speak will; nothing is recorded or sent. Its outcome goes to the trace too.
+export const MIC_TEST_MS = 4000;
+export async function testMicrophone(onLevel = () => {}, ms = MIC_TEST_MS) {
+  const md = typeof navigator !== 'undefined' ? navigator.mediaDevices : null;
+  const AC = typeof window !== 'undefined' ? (window.AudioContext || window.webkitAudioContext) : null;
+  if (!md) return { ok: false, tone: 'error', text: t('voice.needs_https') };
+  if (!md.getUserMedia || !AC) return { ok: false, tone: 'error', text: t('voice.cannot_record') };
+  if (wavRec || wavStarting || talk || talkStarting) return { ok: false, tone: 'warn', text: t('voice.mic_check_busy') };
+  let stream = null;
+  let ctx = null;
+  try {
+    stream = await openMic(md);
+    ctx = new AC();
+    if (ctx.state === 'suspended') await ctx.resume();
+    const src = ctx.createMediaStreamSource(stream);
+    const proc = ctx.createScriptProcessor(4096, 1, 1);
+    let heard = false;
+    proc.onaudioprocess = (e) => {
+      const ch = e.inputBuffer.getChannelData(0);
+      if (!heard) heard = hasSound(ch);
+      let sumSq = 0;
+      for (let i = 0; i < ch.length; i += 4) sumSq += ch[i] * ch[i];
+      onLevel(Math.min(1, Math.sqrt(sumSq / Math.max(1, ch.length / 4)) * 5.2));
+    };
+    src.connect(proc);
+    proc.connect(ctx.destination);
+    await new Promise((resolve) => setTimeout(resolve, ms));
+    proc.onaudioprocess = null;
+    try { src.disconnect(); proc.disconnect(); } catch (_) {}
+    if (!heard) {
+      stopStream(stream);
+      stream = null;
+      reportVoice('mic_check', { engine: 'box', error: 'silent' });
+      return { ok: false, tone: 'error', text: t(keepsMic() ? 'voice.mic_silent_app' : 'voice.mic_silent') };
+    }
+    reportVoice('mic_check', { engine: 'box' });
+    if (keepsMic()) setMicAsked(true);
+    return { ok: true, tone: 'ok', text: t('voice.mic_check_ok') };
+  } catch (err) {
+    stopStream(stream);
+    stream = null;
+    if (keepsMic() && micRefused(err)) setMicAsked(false);
+    reportVoice('mic_check', { engine: 'box', error: (err && err.name) || 'Error' });
+    return { ok: false, tone: 'error', text: micErrorText(err) };
+  } finally {
+    onLevel(0);
+    if (stream) closeMic(stream);
+    try { if (ctx) ctx.close(); } catch (_) {}
+  }
 }
 
 export function releaseWavHandle(rec) {
@@ -320,11 +433,12 @@ export async function startWavRecording() {
     if (starting.cancelled) throw Object.assign(new Error('cancelled'), { cancelled: true });
     const src = ctx.createMediaStreamSource(stream);
     const proc = ctx.createScriptProcessor(4096, 1, 1);
-    const rec = { stream, ctx, src, proc, chunks: [], samples: 0, lastPaint: 0 };
+    const rec = { stream, ctx, src, proc, chunks: [], samples: 0, lastPaint: 0, heard: false };
     proc.onaudioprocess = (e) => {
       const ch = e.inputBuffer.getChannelData(0);
       rec.chunks.push(new Float32Array(ch));
       rec.samples += ch.length;
+      if (!rec.heard) rec.heard = hasSound(ch);
       const now = performance.now();
       if (now - rec.lastPaint >= 55) {
         rec.lastPaint = now;
@@ -348,14 +462,27 @@ export async function startWavRecording() {
     recTimerHandle = setInterval(() => {
       updateVoiceTimers(formatRecTime(Date.now() - recStartMs));
     }, 250);
+    reportVoice('start', { engine: 'box' });
   } catch (err) {
     if (wavStarting === starting) wavStarting = null;
     if (err && err.cancelled) closeMic(stream);   // a discard while the prompt was open: the stream is fine, only not wanted now
     else stopStream(stream);
     try { if (ctx) ctx.close(); } catch (_) {}
     setVoiceState('idle');
-    if (!(err && err.cancelled)) showVoiceFeedback(micErrorText(err), 'error', 6000);
+    if (!(err && err.cancelled)) {
+      if (keepsMic() && micRefused(err)) setMicAsked(false);   // refused: the next Speak explains again
+      showVoiceFeedback(micErrorText(err), 'error', 6000);
+      reportVoice('mic_error', { engine: 'box', error: (err && err.name) || 'Error' });
+    }
   }
+}
+
+// A recording with no sound at all (every sample about zero, under -80 dBFS) is a microphone that gave nothing: the iPhone's Home Screen
+// app does it at times until it is opened again. It is never sent, and says so.
+const SILENT_LEVEL = 1e-4;
+function hasSound(ch) {
+  for (let i = 0; i < ch.length; i += 8) if (ch[i] > SILENT_LEVEL || ch[i] < -SILENT_LEVEL) return true;
+  return false;
 }
 
 export async function finishWavRecording(shouldSend = true) {
@@ -371,6 +498,13 @@ export async function finishWavRecording(shouldSend = true) {
   if (rec.samples / rate < 0.25) {
     setVoiceState('idle');
     showVoiceFeedback(t('voice.too_short'), 'warn', 3200);
+    return;
+  }
+  if (!rec.heard) {
+    dropKeptMic();   // a stream that gave nothing is not taken again
+    setVoiceState('idle');
+    showVoiceFeedback(t(keepsMic() ? 'voice.mic_silent_app' : 'voice.mic_silent'), 'error', 8000);
+    reportVoice('mic_silent', { engine: 'box' });
     return;
   }
   setVoiceState('sending');
@@ -396,12 +530,16 @@ export async function finishWavRecording(shouldSend = true) {
       announce(t('sysop.voice_sent'));
     } else if (d.state === 'nothing_heard') showVoiceFeedback(t('voice.nothing_heard'), 'warn', 3500);
     else if (d.state === 'no_listener') showVoiceFeedback(t('voice.no_listener'), 'warn', 6000);
-    else showVoiceFeedback(answerText(d), 'error', 6000);
+    else {
+      showVoiceFeedback(answerText(d), 'error', 6000);
+      reportVoice('upload_error', { engine: 'box', error: String(d.error || d.state || r.status || 'error') });
+    }
   } catch (e) {
     setVoiceState('idle');
     // the browser's own words ("Failed to fetch", "Load failed") never reach the user
     const timedOut = abort && abort.signal.aborted;
     showVoiceFeedback(t(timedOut ? 'voice.upload_timeout' : 'voice.request_failed'), 'error', 6000);
+    reportVoice('upload_error', { engine: 'box', error: timedOut ? 'timeout' : 'request_failed' });
   } finally {
     clearTimeout(timer);
   }
@@ -582,6 +720,7 @@ function onTalkEnd(s, rec) {
     endTalk(s);
     setVoiceState('idle');
     clearVoiceItem();
+    reportVoice('speech_error', { engine: s.kind, error: s.error || 'error' });
     if (s.kind === 'device' && (s.error === 'language-not-supported' || s.error === 'service-not-allowed')) {
       // the device cannot do it after all: the next tap goes another way (auto), or the choice must change (device)
       markDeviceFailed(s.lang);
@@ -622,7 +761,10 @@ async function startTalk(kind) {
     } catch (err) {
       if (talkStarting === starting) talkStarting = null;
       setVoiceState('idle');
-      if (!starting.cancelled) showVoiceFeedback(micErrorText(err), 'error', 6000);
+      if (!starting.cancelled) {
+        showVoiceFeedback(micErrorText(err), 'error', 6000);
+        reportVoice('mic_error', { engine: kind, error: (err && err.name) || 'Error' });
+      }
       return;
     }
   }
@@ -638,6 +780,7 @@ async function startTalk(kind) {
   };
   talk = s;
   if (!listen(s)) return;
+  reportVoice('start', { engine: kind });
   recStartMs = Date.now();
   updateVoiceTimers('0:00');
   setVoiceState('recording');
@@ -706,11 +849,17 @@ function focusGoalInput() {
 }
 
 // nothing can turn speech into words here: say why, in the words of this browser's choice
+// (the box not answered yet after the wait: say that, not that it has no recognizer; an iPhone's Home Screen app, whose browser
+// recognition is not used: say that the box's is the only way there)
 function noEngine(pref) {
-  const key = { box: 'voice.engine_box_missing', device: 'voice.engine_device_missing', cloud: 'voice.engine_cloud_missing' }[pref]
-    || 'voice.engine_none';
+  const appWithout = !usableRecognizer() && Boolean(recognizerClass()) && pref !== 'box';
+  const key = !healthAnswered ? 'voice.box_not_answering'
+    : appWithout ? 'voice.engine_app_needs_box'
+      : { box: 'voice.engine_box_missing', device: 'voice.engine_device_missing', cloud: 'voice.engine_cloud_missing' }[pref]
+        || 'voice.engine_none';
   setVoiceState('idle');
   showVoiceFeedback(t(key), 'warn', 7000);
+  reportVoice('no_engine', { engine: pref, error: key.replace(/^voice\./, '') });
   focusGoalInput();
 }
 
@@ -739,7 +888,7 @@ function askCloud() {
 function runPlan(plan, pref) {
   const step = plan[0];
   if (!step) { noEngine(pref); return; }
-  if (step.engine === 'box') { startWavRecording(); return; }
+  if (step.engine === 'box') { startBoxWay(); return; }
   if (step.engine === 'cloud') {
     if (pref === 'cloud' || cloudConsented()) startTalk('cloud');
     else askCloud();
@@ -793,12 +942,29 @@ export function startVoiceCapture(mic = null) {
     showVoiceFeedback(t('voice.still_sending'), 'warn', 3000);
     return;
   }
-  if (wavRec || wavStarting || talk || talkStarting || state0 === 'starting') return;
+  if (wavRec || wavStarting || talk || talkStarting || planWait || state0 === 'starting') return;
   if (mic) originMic = mic;
+  // a tap before the box answered /voice/health (an app just opened, through a slow tunnel): the plan would leave the box out and take
+  // another way (in an iPhone's Home Screen app, none that works). Wait for that answer, HEALTH_WAIT_MS at most, then plan.
+  if (!healthAnswered && firstHealth) {
+    const wait = { cancelled: false };
+    planWait = wait;
+    setVoiceState('starting');
+    let timer = null;
+    Promise.race([firstHealth, new Promise((resolve) => { timer = setTimeout(resolve, HEALTH_WAIT_MS); })]).then(() => {
+      clearTimeout(timer);
+      if (planWait !== wait) return;
+      planWait = null;
+      setVoiceState('idle');
+      runPlan(currentPlan(), storedEngine());
+    });
+    return;
+  }
   runPlan(currentPlan(), storedEngine());
 }
 
 export function stopVoiceCapture(shouldSend) {
+  if (planWait) { planWait.cancelled = true; planWait = null; setVoiceState('idle'); return; }
   if (wavRec) finishWavRecording(shouldSend);
   else if (wavStarting) { wavStarting.cancelled = true; wavStarting = null; setVoiceState('idle'); }
   else if (talkStarting) { talkStarting.cancelled = true; talkStarting = null; setVoiceState('idle'); }
@@ -811,6 +977,10 @@ const voicePageShown = () => state.settingsOpen && state.settingsSection === 'vo
 // What the box's recognizer can do (/voice/health, asked quietly: no "off" label when it is absent) and what this browser can do on the
 // device for the language: asked at start, when Settings › Voice opens and after an addon job ends. A failed health probe clears the
 // box, so Speak goes another way. The Voice page, when it shows, is drawn again with the answer.
+export const HEALTH_WAIT_MS = 4000;   // under the 5 s a tap lets a page act for it (Chrome's install() of a language pack)
+let healthAnswered = false;   // the box answered /voice/health once (ok or not) in this page
+let firstHealth = null;       // the first probe, while it has not answered: a Speak waits for it (startVoiceCapture)
+let planWait = null;          // { cancelled }: a Speak waiting for it
 export function probeVoiceHealth() {
   const before = JSON.stringify([state.voiceAddonAvailable, state.voiceBox, state.voiceDevice]);
   const health = fetch('/voice/health', { credentials: 'same-origin', cache: 'no-store' })
@@ -826,7 +996,9 @@ export function probeVoiceHealth() {
     .catch(() => {
       state.voiceAddonAvailable = false;
       state.voiceBox = { runsOn: '', recognizer: '', language: '', vocabulary: '' };
-    });
+    })
+    .then(() => { healthAnswered = true; });
+  if (!healthAnswered && !firstHealth) firstHealth = health;
   return health.then(() => probeDevice()).then(() => {
     syncVoiceHint();
     // through actions, never import('./settings.js'): esbuild makes a dynamically imported module and all it reaches lazy async

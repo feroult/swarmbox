@@ -179,6 +179,12 @@ Whisper is called through one function (`stt.transcribe`), with `-l` from `voice
 
 ## Troubleshooting
 
+Each start of Speak and each failure of the microphone or the recognition is also one line of `<workspace>/.local/state/swarmbox/voice-client.log`
+(`voice.js` posts it to `/api/voice/event`): the event (`start`, `mic_ask`, `mic_error`, `mic_silent`, `mic_check`, `speech_error`, `no_engine`,
+`upload_error`), the engine, the error's name, what the browser's Permissions API said (`permission=`), whether it was an iPhone's Home
+Screen app (`app=yes`), whether the box had answered `/voice/health` yet (`health=`), and the device (`ua=`). Never the words or the audio.
+When Speak failed on a phone, read the last lines there. It moves to `voice-client.log.1` at 256 KB.
+
 What you see in the Web Studio (or from `swarmbox-voice say`, which prints the sentences of the service with a full stop), why, and what to do. The Studio says each of these in its own language (Settings › Box › Language), and a screen reader hears them, with *Listening*, *Transcribing* and *Sent*.
 
 | What you see | Why | What to do |
@@ -186,6 +192,11 @@ What you see in the Web Studio (or from `swarmbox-voice say`, which prints the s
 | Settings › Voice says *Active now: On this device* (or the browser's service) where you expected the box | the browser's choice is not the box (Settings › Voice › This browser), or Automatic prefers this device because the box answers with Whisper on the CPU (Whisper chosen without a GPU, or Parakeet not downloaded yet or short of memory), or the box does not answer: the addon is not installed, `voice.web` is `0`, the page is cached from an older box, or the voice service is down | choose **On the box** in Settings › Voice › This browser; otherwise `swarmbox addon install voice`; `swarmbox config get voice.web`; reload the page after `swarmbox reset`; `swarmbox-voice --self-test` in a tab; `curl -s http://127.0.0.1:7681/voice/health` should answer `{"ok": true, ...}` |
 | "The microphone needs a secure page: open the Studio with https:// or on localhost." | the page was opened over plain `http` on an address that is not `localhost` (for example the IP of the box on your network, or a tunnel without https): such a page has no microphone at all | open `http://localhost:7681` (`swarmbox url`), or reach the box through the https address of `swarmbox remote setup` |
 | "Microphone access is blocked: allow it for this site…" | the browser was told no, or the permission is blocked for this site (also what the browser's own speech recognition says when it is refused) | allow the microphone for this address in the site settings of the browser (the lock icon), reload, tap Speak again |
+| "Microphone access is blocked…" in an iPhone's Home Screen app ("The iPhone refused the microphone to this app…") | the app was told no; iOS keeps that refusal until the app is opened again, and keeps no Allow of its own for long | close the app (swipe it up), open it, tap Speak and **Allow**; if it does not ask, set Microphone to Ask or Allow in Settings › Apps › Safari |
+| "To speak, this app needs the microphone. The iPhone will ask now…" with two buttons | the first Speak of an iPhone's Home Screen app (or the first after a refusal): the question says what the system's prompt is before it comes | **Allow the microphone**, then Allow in the system's prompt; recording starts at once. Asked once per app; a microphone already granted is not asked |
+| "The microphone sent no sound at all…" | the stream came but every sample was silence: another app holds the microphone, or the iPhone's Home Screen app gave a dead stream (it does at times until it is opened again). Nothing was sent | close the other app, or close the Home Screen app and open it again; Settings › Voice › Microphone › Test shows the level |
+| "The box has not answered about the voice yet…" | Speak was tapped right after the page opened and the box had not answered `/voice/health` within 4 s (a slow tunnel) | tap Speak again in a few seconds |
+| "In the iPhone's Home Screen app the browser's speech recognition does not work…" | the app's browser recognition starts and hears nothing (WebKit bugs 321436, 225298), so there Speak only uses the box's recognizer, and it does not answer | install the voice addon, or open the Studio in Safari |
 | "No microphone found…" / "The microphone is in use by another app…" | no input device, or another program holds it | plug one in, or close the program that uses it, then tap Speak again |
 | "This browser cannot record audio…" | no `getUserMedia` or Web Audio in this browser | use a current Chrome, Edge, Safari or Firefox |
 | "Speech recognition needs the internet…" | the way is the browser's service, which sends the audio to the browser maker and failed to reach it | check the connection; or choose **On this device** (Chrome, Edge 139+) or install the voice addon |

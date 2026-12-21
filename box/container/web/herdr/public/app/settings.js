@@ -32,9 +32,10 @@ import { browserBusy, loadBrowser, renderBrowserSection } from './settings-brows
 import { startTour } from './tour.js';
 import { openDialog, closeDialog } from './dialog-focus.js';
 import {
-  ENGINES, storedEngine, setStoredEngine, cloudConsented, setCloudConsent, recognizerClass, speechLang, currentEngine, boxWhere,
-  installDevice, syncVoiceHint,
+  ENGINES, storedEngine, setStoredEngine, cloudConsented, setCloudConsent, usableRecognizer, iosHomeScreenApp, speechLang, currentEngine,
+  boxWhere, installDevice, syncVoiceHint,
 } from './speech.js';
+import { renderMicCheck } from './mic-check.js';
 
 // "Quiet agents doze after": after how many minutes an agent with nothing for the user dozes to one line in the sidebar's Tide (the
 // layout's preference, PATCH /api/layout; sidebar-order.js TIDE_CHOICES)
@@ -1249,8 +1250,8 @@ export function renderSysopSection() {
 function renderBrowserVoice() {
   const pref = storedEngine();
   const lang = speechLang();
-  const R = recognizerClass();
-  const device = state.voiceDevice.lang === lang ? state.voiceDevice.status : 'unavailable';
+  const R = usableRecognizer();   // none in an iPhone's Home Screen app: its browser recognition hears nothing there
+  const device = R && state.voiceDevice.lang === lang ? state.voiceDevice.status : 'unavailable';
   const box = boxWhere();
   const now = currentEngine();
   const consented = cloudConsented();
@@ -1317,7 +1318,7 @@ function renderBrowserVoice() {
 
   // 4. Browser's service: privacy note + Revoke button when consented, else status badge
   const cloudMeta = !R
-    ? status(t('settings.voice_cloud_unavailable'), 'muted')
+    ? status(t(iosHomeScreenApp() ? 'settings.voice_cloud_not_in_app' : 'settings.voice_cloud_unavailable'), 'muted')
     : consented ? null : status(t('settings.voice_cloud_ask'), 'muted');
   const cloudAction = R && consented
     ? el('button', {
@@ -1419,6 +1420,7 @@ export function renderVoiceSection() {
   if (!state.boxConfig) return renderLoadingOrError();
   const frag = document.createDocumentFragment();
   frag.appendChild(renderBrowserVoice());
+  frag.appendChild(makeGroup(t('settings.mic_check_group'), makeScopeBadge('browser'), renderMicCheck()));
 
   const voiceAddon = state.boxConfig && Array.isArray(state.boxConfig.addons)
     ? state.boxConfig.addons.find((x) => x.name === 'voice') : null;

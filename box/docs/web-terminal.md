@@ -100,7 +100,12 @@ last recording while the app is on the screen and takes it again for the next on
 10 minutes without a recording. Not every iOS has this bug: where the app does take Safari's Allow (Settings for the site, before
 adding it), the browser says the microphone is granted and the stream ends with each recording, as in a tab, with no light left on and
 no sound when the app leaves the screen. The browser's own recognition opens the microphone by itself and asks each time; in an iPhone's
-Home Screen app it may not work at all, which is one more reason the box's way comes first when it is fast ([voice.md](voice.md)).
+Home Screen app it starts and then hears nothing (WebKit bug 321436), so there Speak never takes it: the box's recognizer is the only way,
+and without it Speak says so ([voice.md](voice.md)). The first Speak of the Home Screen app (or the first after a refusal) asks in the
+conversation before the system's prompt comes, and its button opens the microphone inside that tap; a tap before the box answered
+`/voice/health` waits for it (4 s at most) instead of going another way; a recording in which the microphone gave no sound at all is not
+sent and says to open the app again. Settings › Voice › Microphone › Test opens the microphone for a few seconds and shows its level.
+Each start and failure of Speak is a line of `voice-client.log` ([voice.md](voice.md#troubleshooting)).
 
 ## Voice
 
