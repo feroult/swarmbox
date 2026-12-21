@@ -29,12 +29,14 @@ REAL = os.environ.get("SWARMBOX_TEST_REAL") == "1"
 MISSING = studio_support.missing()
 SHOTS = os.environ.get("SWARMBOX_TEST_SHOTS", "")
 
+# the dialog waits 1.5 s: one that opens before the watching page is attached cannot be answered there (its 'blocked' card), and 300 ms was
+# less than a slow machine takes to load the page
 DIALOG = """<!doctype html><title>dialog</title><body style="font:32px sans-serif">dialog page<script>
 setTimeout(() => { const kind = %s; let r;
   if (kind === 'alert') { alert('Hello from the test'); r = 'done'; }
   else if (kind === 'confirm') r = String(confirm('Proceed?'));
   else r = prompt('Your name?', 'Ada');
-  document.title = 'answer:' + r; }, 300);
+  document.title = 'answer:' + r; }, 1500);
 </script>"""
 
 
