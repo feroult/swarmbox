@@ -1263,11 +1263,14 @@ export function createTabSession(address) {
   });
   const fitAddon = new window.FitAddon.FitAddon();
   term.loadAddon(fitAddon);
-  if (typeof term.registerLinkProvider === 'function' && window.PathLinks) {
-    term.registerLinkProvider(createTerminalPathLinkProvider(term, address));
-  }
+  // Register multi-line HTTP/HTTPS URLs before path links and WebLinksAddon so a
+  // wrapped URL activates synchronously and is never cut in half or hijacked by a
+  // matching filename (e.g. `index.html`) on its continuation row.
   if (typeof term.registerLinkProvider === 'function') {
     term.registerLinkProvider(createWrappedUrlLinkProvider(term));
+  }
+  if (typeof term.registerLinkProvider === 'function' && window.PathLinks) {
+    term.registerLinkProvider(createTerminalPathLinkProvider(term, address));
   }
   if (window.WebLinksAddon) {
     term.loadAddon(new window.WebLinksAddon.WebLinksAddon());

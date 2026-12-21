@@ -4,6 +4,7 @@ import { state, dom } from './state.js';
 import { showTermToast } from './ui-chrome.js';
 import { t, errorText } from './i18n.js';
 import { openDialog, closeDialog, isDialogOpen } from './dialog-focus.js';
+import { findWrappedUrlLinks, buildWrappedPathRun } from './terminal-links.js';
 
 const fileStatCache = new Map(); // key -> { ts, stat }
 const FILE_STAT_TTL_MS = 10000;
@@ -164,95 +165,53 @@ export function createTerminalPathLinkProvider(term, address) {
 
       // 0-based index of the hovered row in xterm's buffer
       const row0 = bufferLineNumber - 1;
-      const hoveredLine = buf.getLine(row0);
-      if (!hoveredLine) return callback(undefined);
-
-      // Expand upward/downward across soft-wrapped rows AND hard-wrapped rows from
-      // herdr-core attach hydration (where a long path hits col N and continues at col 0).
       const cols = term.cols || 80;
-      const isHardPathContinuation = (upperIdx, lowerIdx) => {
-        const upper = buf.getLine(upperIdx);
-        const lower = buf.getLine(lowerIdx);
-        if (!upper || !lower) return false;
-        if (lower.isWrapped) return true;
-        const uText = upper.translateToString(true);
-        const lText = lower.translateToString(true);
-        if (!uText || !lText) return false;
-        // Upper row reaches the right edge (within 2 cols) with no trailing space,
-        // and lower row starts immediately with non-whitespace path characters.
-        if (uText.length >= cols - 2 && !/\s$/.test(uText) && /^\S/.test(lText)) {
-          const tailTok = uText.split(/\s+/).pop() || '';
-          if (tailTok.includes('/') || tailTok.startsWith('~') || tailTok.startsWith('file:')) {
-            return true;
-          }
-        }
-        return false;
+      const run = buildWrappedPathRun(buf, row0, cols);
+      if (!run) return callback(undefined);
+
+      const matches = window.PathLinks.extractPathMatches(run.logical);
+      if (!matches.length) return callback(undefined);
+
+      // Ignore path-like fragments (e.g. `index.html` on line 2) that belong to a wrapped http(s):// URL.
+      const wrappedUrls = findWrappedUrlLinks(term, bufferLineNumber);
+      const overlapsWrappedUrl = (startPos, endPos) => {
+        const s = startPos.y * cols + startPos.x;
+        const e = endPos.y * cols + endPos.x;
+        return wrappedUrls.some((u) => {
+          const us = u.range.start.y * cols + u.range.start.x;
+          const ue = u.range.end.y * cols + u.range.end.x;
+          return s <= ue && us <= e;
+        });
       };
 
-      let startRow = row0;
-      while (startRow > 0 && isHardPathContinuation(startRow - 1, startRow)) {
-        startRow--;
+      const candidates = [];
+      for (const m of matches) {
+        const startPos = run.posForOffset(m.start, false);
+        const endPos = run.posForOffset(m.end, true);
+        if (bufferLineNumber < startPos.y || bufferLineNumber > endPos.y) continue;
+        if (overlapsWrappedUrl(startPos, endPos)) continue;
+        candidates.push({ m, startPos, endPos });
       }
-      let endRow = row0;
-      while (endRow + 1 < buf.length && isHardPathContinuation(endRow, endRow + 1)) {
-        endRow++;
-      }
-
-      // Build logical string and map each character offset to (row, col)
-      const rows = [];
-      let logical = '';
-      for (let r = startRow; r <= endRow; r++) {
-        const ln = buf.getLine(r);
-        if (!ln) continue;
-        const trimRight = (r === endRow) || !buf.getLine(r + 1)?.isWrapped;
-        const text = ln.translateToString(trimRight);
-        rows.push({ row1: r + 1, start: logical.length, end: logical.length + text.length });
-        logical += text;
-      }
-
-      const matches = window.PathLinks.extractPathMatches(logical);
-      if (!matches.length) return callback(undefined);
+      if (!candidates.length) return callback(undefined);
 
       // Look back up to 25 lines for the most recent absolute path dir (resolves e.g. `shots/`)
       let fallbackDir = '';
-      const lookbackStart = Math.max(0, startRow - 25);
-      for (let r = startRow; r >= lookbackStart && !fallbackDir; r--) {
-        let sr = r;
-        while (sr > lookbackStart && isHardPathContinuation(sr - 1, sr)) sr--;
-        let er = r;
-        while (er + 1 < buf.length && isHardPathContinuation(er, er + 1)) er++;
-        let prevLogical = '';
-        for (let k = sr; k <= er; k++) {
-          const ln = buf.getLine(k);
-          if (!ln) continue;
-          const tr = (k === er) || !buf.getLine(k + 1)?.isWrapped;
-          prevLogical += ln.translateToString(tr);
-        }
-        const prevMatches = window.PathLinks.extractPathMatches(prevLogical);
+      const lookbackStart = Math.max(0, run.startRow - 25);
+      for (let r = run.startRow; r >= lookbackStart && !fallbackDir; r--) {
+        const prevRun = r === run.startRow ? run : buildWrappedPathRun(buf, r, cols);
+        if (!prevRun) continue;
+        const prevMatches = window.PathLinks.extractPathMatches(prevRun.logical);
         for (let mi = prevMatches.length - 1; mi >= 0; mi--) {
           const d = window.PathLinks.dirnameOfAbsolute(prevMatches[mi].text);
           if (d) { fallbackDir = d; break; }
         }
-        r = sr;
+        r = prevRun.startRow;
       }
 
       const cwd = terminalCwdFor(address);
-      const posForOffset = (offset, isEnd) => {
-        const idx = isEnd ? Math.max(0, offset - 1) : offset;
-        for (const seg of rows) {
-          if (idx >= seg.start && idx < seg.end) {
-            return { x: (idx - seg.start) + 1, y: seg.row1 };
-          }
-        }
-        const last = rows[rows.length - 1];
-        return { x: Math.max(1, (last ? (last.end - last.start) : 1)), y: last ? last.row1 : bufferLineNumber };
-      };
-
-      Promise.all(matches.map(async (m) => {
+      Promise.all(candidates.map(async ({ m, startPos, endPos }) => {
         const stat = await statBoxPathCached(m.text, cwd, fallbackDir);
         if (!stat) return null;
-        const startPos = posForOffset(m.start, false);
-        const endPos = posForOffset(m.end, true);
         return {
           text: m.text,
           range: { start: startPos, end: endPos },
@@ -272,62 +231,25 @@ export function createTerminalPathLinkProvider(term, address) {
   };
 }
 
-// WebLinksAddon sees one buffer row at a time, so a URL that xterm soft-wraps
-// gets split into unrelated links. Join each soft-wrapped run and expose only
-// URLs that cross a row boundary; the addon continues to handle single-row URLs.
+// WebLinksAddon only joins xterm soft-wrapped rows, so URLs split by coding-agent
+// TUIs (explicit newlines, margins, indentation, boxes) or attach hydration get cut
+// in half. Reassemble multi-row http(s):// URLs here; WebLinksAddon handles single-row URLs.
 export function createWrappedUrlLinkProvider(term) {
   return {
     provideLinks(bufferLineNumber, callback) {
-      const buf = term.buffer && term.buffer.active;
-      if (!buf) return callback(undefined);
-      const row0 = bufferLineNumber - 1;
-      let startRow = row0;
-      while (startRow > 0 && buf.getLine(startRow)?.isWrapped) startRow--;
-      let endRow = row0;
-      while (endRow + 1 < buf.length && buf.getLine(endRow + 1)?.isWrapped) endRow++;
-
-      const rows = [];
-      let logical = '';
-      for (let r = startRow; r <= endRow; r++) {
-        const line = buf.getLine(r);
-        if (!line) continue;
-        const value = line.translateToString(r === endRow);
-        rows.push({ row1: r + 1, start: logical.length, end: logical.length + value.length });
-        logical += value;
-      }
-
-      const posForOffset = (offset) => {
-        for (const row of rows) {
-          if (offset >= row.start && offset < row.end) {
-            return { x: offset - row.start + 1, y: row.row1 };
-          }
-        }
-        const last = rows[rows.length - 1];
-        return { x: Math.max(1, last ? last.end - last.start : 1), y: last ? last.row1 : bufferLineNumber };
-      };
-      const links = [];
-      const urlRe = /https?:\/\/[^\s"'<>`()[\]{}]+/gi;
-      let match;
-      while ((match = urlRe.exec(logical))) {
-        let url = match[0];
-        while (/[.,;:!?]+$/.test(url)) url = url.slice(0, -1);
-        if (!url) continue;
-        const start = match.index;
-        const end = start + url.length;
-        const firstRow = rows.find((row) => start >= row.start && start < row.end);
-        const lastRow = rows.find((row) => end - 1 >= row.start && end - 1 < row.end);
-        if (!firstRow || !lastRow || firstRow.row1 === lastRow.row1) continue;
-        links.push({
-          text: url,
-          range: { start: posForOffset(start), end: posForOffset(end - 1) },
-          decorations: { pointerCursor: true, underline: true },
-          activate(event) {
-            if (event) event.preventDefault();
-            window.open(url, '_blank', 'noopener,noreferrer');
-          },
-        });
-      }
-      callback(links.length ? links : undefined);
+      const found = findWrappedUrlLinks(term, bufferLineNumber);
+      if (!found.length) return callback(undefined);
+      const links = found.map(({ text, range }) => ({
+        text,
+        range,
+        decorations: { pointerCursor: true, underline: true },
+        activate(event) {
+          if (term.hasSelection && term.hasSelection()) return;
+          if (event) event.preventDefault();
+          window.open(text, '_blank', 'noopener,noreferrer');
+        },
+      }));
+      callback(links);
     },
   };
 }

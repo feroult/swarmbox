@@ -1,0 +1,1 @@
+- Fixed: links in the Web Studio terminal that wrap across multiple lines inside agent TUIs (such as Antigravity) or after attach hydration now open the complete URL or file path regardless of which line is clicked.
