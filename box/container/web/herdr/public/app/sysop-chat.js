@@ -12,7 +12,7 @@ import { syncSysopConnect } from './sysop-connect.js';
 import { loadBoxConfig } from './settings.js';
 import { autonomyWord, getActiveSessionId, projectSysopSession, renderSysopSessions, sessionDisplayName } from './sysop-sessions.js';
 import { glyph, setExpanded } from './disclosure.js';
-import { promptedTab, followPrompt } from './sysop-follow.js';
+import { typingTab, followPrompt } from './sysop-follow.js';
 
 const requestFitAndResize = () => {
   requestAnimationFrame(() => {
@@ -585,7 +585,7 @@ export function onSysopEvents(msg) {
   if (msg.replay || !liveGoals.has(gid)) liveGoals.set(gid, Live.goal());
   const g = liveGoals.get(gid);
   const before = g.seq;
-  let prompted = '';
+  let typing = '';
   for (const raw of msg.events) {
     let ev = raw;
     if (ev && ev.act && typeof ev.act === 'object') {
@@ -594,14 +594,22 @@ export function onSysopEvents(msg) {
       ev = { ...ev, label: label || ev.label, live: live || ev.live };
       if (ev.act.fn !== 'say' && ev.act.fn !== 'done') liveActs.set(gid, ev.act);
     }
-    if (Live.apply(g, ev) && !msg.replay) prompted = promptedTab(ev) || prompted;
+    if (!Live.apply(g, ev) || msg.replay) continue;
+    typing = typingTab(ev) || typing;
+    // a tab opened a moment ago may not be listed yet when its run starts: tried once more when that run ends
+    if (ev.type === 'call.end' && followLater && followLater.id === ev.id) {
+      if (ev.ok !== false) typing = typing || followLater.address;
+      followLater = null;
+    } else if (typingTab(ev) && !tabListed(ev.tab)) followLater = { id: ev.id, address: ev.tab };
   }
   if (msg.replay) Live.showAll(g);     // what already happened is shown at once
   if (g.seq !== before || msg.replay) scheduleLive(gid);
-  if (prompted) followSysopPrompt(gid, prompted);
+  if (typing) followSysopPrompt(gid, typing);
 }
 
-// the Sysop typed a prompt into an agent: on a phone the Studio goes there (sysop-follow.js says when; a desktop never moves)
+// the Sysop types into an agent or a shell: on a phone the Studio goes there (sysop-follow.js says when; a desktop never moves)
+let followLater = null;      // {id, address}: the run whose tab the page did not list yet
+const tabListed = (a) => state.terminals.some((x) => x && x.address === a);
 function followSysopPrompt(gid, address) {
   const app = dom.appEl;
   if (!app || typeof actions.isMobileLayout !== 'function') return;
@@ -612,7 +620,7 @@ function followSysopPrompt(gid, address) {
     mobile: actions.isMobileLayout(),
     sheetOpen: app.dataset.mobileSysop === '1',
     activeId: state.activeId,
-    known: (a) => state.terminals.some((x) => x && x.address === a),
+    known: tabListed,
     closeSheet: () => act('setMobileSysop', false),
     reveal: (a) => act('revealTab', a),
     connect: (a) => act('connectPty', a),

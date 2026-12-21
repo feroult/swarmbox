@@ -395,20 +395,33 @@ class Typing(Rig):
         self.ok("run", tab="@1", command="git status")
         self.assertEqual(got, [("/api/tabs/%402/prompts", {"text": "corrige o teste de voz", "src": "sysop"})])
 
-    def test_the_end_of_a_run_into_an_agent_names_its_tab_and_the_live_event_keeps_it(self):
-        # the Studio goes to the agent the sysop just prompted (public/app/sysop-follow.js): only a prompt that reached an agent says so
+    def test_a_run_names_its_tab_before_it_types_into_an_agent_or_a_shell(self):
+        # a phone goes to the tab the sysop types into (public/app/sysop-follow.js), without the wait for the settled screen
         from swarmbox_sysop import events
         sent = []
         self.srv.emit = lambda type_, **f: sent.append(dict(f, type=type_))
         self.srv.policy.autonomy = "full-auto"
+        typed = []
+        self.tabs.on_send = lambda bus, tab, body: typed.append(sum(x["type"] == "typing" for x in sent))
         self.ok("run", tab="agent", command="fix the voice test")
         self.ok("run", tab="@1", command="git status")
         self.ok("read_tab", tab="@2")
-        self.tabs.errors["@2"] = ("send_failed", "the agent's tab went away")
-        self.fail("run", tab="@2", command="again")
-        ends = [x for x in sent if x["type"] == "call.end"]
-        self.assertEqual([x.get("prompted") for x in ends], ["@2", None, None, None])
-        self.assertEqual(events.mcp_event(json.dumps(ends[0]))[1]["prompted"], "@2")
+        typing = [x for x in sent if x["type"] == "typing"]
+        self.assertEqual([x["tab"] for x in typing], ["@2", "@1"])
+        self.assertEqual(typed, [1, 2], "each is said before its text is typed")
+        self.assertEqual(events.mcp_event(json.dumps(typing[0])), ("typing", {"id": typing[0]["id"], "tab": "@2"}))
+
+    def test_a_run_that_is_refused_or_of_a_schedule_names_no_tab(self):
+        sent = []
+        self.srv.emit = lambda type_, **f: sent.append(type_)
+        self.fail("run", tab="@1", cwd=os.path.join(self.e.dir, "nope"), command="ls")
+        self.build(source="schedule")
+        self.srv.emit = lambda type_, **f: sent.append(type_)
+        self.srv.timer_may_type = lambda tab, kind: None      # the schedule's own tab
+        self.srv.policy.autonomy = "full-auto"
+        self.ok("run", tab="@1", command="ls")
+        self.assertIn("call.end", sent)
+        self.assertNotIn("typing", sent)
 
     def test_cwd_runs_the_command_in_that_folder_as_one_quoted_line(self):
         self.srv.policy.autonomy = "full-auto"

@@ -1,5 +1,5 @@
-"""The Studio goes to the agent the Sysop just prompted (public/app/sysop-follow.js, wired in sysop-chat.js onSysopEvents): a live
-call.end that names the tab it typed into (`prompted`) closes the phone's Sysop sheet, shows that agent and its newest lines. A desktop
+"""The Studio goes to the tab the Sysop types into (public/app/sysop-follow.js, wired in sysop-chat.js onSysopEvents): a live `typing`,
+sent just before the text, closes the phone's Sysop sheet, shows that agent or shell and its newest lines. A desktop
 never moves, whatever its panel and focus. Nor does a phone for a timer's run, a replay, a hidden page, a closed sheet or a tab the page
 does not list.
 
@@ -21,7 +21,7 @@ import test_sysop_labels as labels  # noqa: E402
 APP = os.path.join(ROOT, "container", "web", "herdr", "public", "app")
 
 PURE = r"""
-const { promptedTab, followPrompt } = await import('./sysop-follow.js');
+const { typingTab, followPrompt } = await import('./sysop-follow.js');
 // what followPrompt did, in order; frame() runs its callback at once
 function run(over = {}) {
   const did = [];
@@ -48,12 +48,10 @@ const out = {
   hidden: run({ hidden: true }),
   unknown: run({ address: 't9' }),
   tabs: [
-    { type: 'call.end', fn: 'run', ok: true, prompted: 't2' },
-    { type: 'call.end', fn: 'run', ok: false, prompted: 't2' },
-    { type: 'call.end', fn: 'run', ok: true },
-    { type: 'call', fn: 'run', prompted: 't2' },
-    { type: 'call.end', fn: 'run', ok: true, prompted: 2 },
-  ].map(promptedTab),
+    { type: 'typing', id: 'c1', tab: 't2' },
+    { type: 'call', fn: 'run', tab: 't2' },
+    { type: 'typing', id: 'c1', tab: 2 },
+  ].map(typingTab),
 };
 console.log(JSON.stringify(out));
 """
@@ -79,29 +77,43 @@ registerActions({
 state.terminals = [{ address: 't1' }, { address: 't2' }];
 state.activeId = 't1';
 dom.appEl.dataset.sysopOpen = '1';
-const end = (seq, prompted) => ({ seq, type: 'call.end', id: 'c' + seq, fn: 'run', ok: true, summary: 'sent.', prompted });
+const typing = (seq, tab) => ({ seq, type: 'typing', id: 'c' + tab, tab });
+const end = (seq, tab) => ({ seq, type: 'call.end', id: 'c' + tab, fn: 'run', ok: true, summary: 'sent.' });
 const steps = {};
 // a desktop page with its Sysop panel open, the composer in hand: a live prompt leaves it as it was
 document.getElementById('goal-input').focus();
-chat.onSysopEvents({ gid: 'g0', events: [end(1, 't2')] });
+chat.onSysopEvents({ gid: 'g0', events: [typing(1, 't2')] });
 await settle();
 steps.desktop = { did: did.splice(0), active: state.activeId, panel: dom.appEl.dataset.sysopOpen };
 mobile = true;
 dom.appEl.dataset.mobileSysop = '1';
 // a page that connects in the middle of the goal gets what happened so far as a replay: it does not move
-chat.onSysopEvents({ gid: 'g1', replay: true, events: [end(1, 't2')] });
+chat.onSysopEvents({ gid: 'g1', replay: true, events: [typing(1, 't2')] });
 await settle();
 steps.replay = did.splice(0);
 // live: the sheet closes, the agent shows, its newest lines; the same event again (a push that overlaps) does nothing more
-chat.onSysopEvents({ gid: 'g1', events: [{ seq: 2, type: 'call', id: 'c2', fn: 'run', args: { tab: 't2', command: 'fix it' } }, end(3, 't2')] });
+chat.onSysopEvents({ gid: 'g1', events: [{ seq: 2, type: 'call', id: 'c2', fn: 'run', args: { tab: 't2', command: 'fix it' } }, typing(3, 't2')] });
 await settle();
-chat.onSysopEvents({ gid: 'g1', events: [end(3, 't2')] });
+chat.onSysopEvents({ gid: 'g1', events: [typing(3, 't2')] });
 await settle();
 steps.live = did.splice(0);
 // the sheet is closed now: the next prompt of the goal leaves the page where the user is
-chat.onSysopEvents({ gid: 'g1', events: [end(4, 't1')] });
+chat.onSysopEvents({ gid: 'g1', events: [typing(4, 't1')] });
 await settle();
 steps.closed = did.splice(0);
+// the sheet opened again while the run settles: its end does not close it
+dom.appEl.dataset.mobileSysop = '1';
+chat.onSysopEvents({ gid: 'g1', events: [end(5, 't1')] });
+await settle();
+steps.reopened = did.splice(0);
+// a tab opened a moment ago, not listed yet: the page goes there when its run ends
+chat.onSysopEvents({ gid: 'g1', events: [typing(6, 't3')] });
+await settle();
+steps.unlisted = did.splice(0);
+state.terminals = [...state.terminals, { address: 't3' }];
+chat.onSysopEvents({ gid: 'g1', events: [end(7, 't3')] });
+await settle();
+steps.listed = did.splice(0);
 console.log(JSON.stringify(steps));
 process.exit(0);
 """
@@ -133,8 +145,8 @@ class Follow(unittest.TestCase):
             self.assertEqual(self.got[case], {"went": False, "did": []}, case)
         self.assertTrue(self.got["voice"]["went"], "a spoken goal is the user's")
 
-    def test_only_a_successful_end_that_names_a_tab_is_a_prompt(self):
-        self.assertEqual(self.got["tabs"], ["t2", "", "", "", ""])
+    def test_only_a_typing_event_names_a_tab(self):
+        self.assertEqual(self.got["tabs"], ["t2", "", ""])
 
     def test_a_phone_follows_a_live_prompt_once_never_a_replay_and_a_desktop_never(self):
         steps = labels.run_node(self, WIRED, dom_extra=labels.LIVE_DOM + WIRED_DOM)
@@ -142,6 +154,9 @@ class Follow(unittest.TestCase):
         self.assertEqual(steps["replay"], [])
         self.assertEqual(steps["live"], ["sheet false", "reveal t2", "connect t2", "jump", "jump"])
         self.assertEqual(steps["closed"], [])
+        self.assertEqual(steps["reopened"], [])
+        self.assertEqual(steps["unlisted"], [])
+        self.assertEqual(steps["listed"], ["sheet false", "reveal t3", "connect t3", "jump", "jump"])
 
 
 if __name__ == "__main__":

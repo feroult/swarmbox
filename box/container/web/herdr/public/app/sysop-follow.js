@@ -1,6 +1,7 @@
-// On a phone, the Sysop typed a prompt into an agent (its `run`): its sheet closes (it covers the terminal) and the Studio shows that
-// agent, its newest lines, where the message just sent is. The MCP server names the tab in the call's end (call.end `prompted`,
-// events.py). The desktop never moves: its side panel and the terminal beside it stay as the user left them.
+// On a phone, the Sysop types a command or a prompt into a tab (its `run`, in a shell or an agent): its sheet closes (it covers the
+// terminal) and the Studio shows that tab, its newest lines, where the text lands. The MCP server names the tab just before it types
+// (`typing`, events.py), so the page is there while the text arrives. The desktop never moves: its side panel and the terminal beside it
+// stay as the user left them.
 //
 // It goes only where it does not take the page from the user: a goal the user asked for (a schedule or a trigger types in its own
 // tabs), live (not a replay), on a visible page whose Sysop sheet is up. Pure: the page's state and actions come in `env`, so tests
@@ -8,10 +9,9 @@
 
 const TIMER_SOURCES = new Set(['schedule', 'trigger']);
 
-// promptedTab(ev) -> the address of the agent a successful run typed its prompt into, or ''
-export function promptedTab(ev) {
-  if (!ev || ev.type !== 'call.end' || ev.ok === false) return '';
-  return typeof ev.prompted === 'string' ? ev.prompted : '';
+// typingTab(ev) -> the address of the tab a run is about to type into, or ''
+export function typingTab(ev) {
+  return ev && ev.type === 'typing' && typeof ev.tab === 'string' ? ev.tab : '';
 }
 
 // followPrompt(address, env) -> whether the Studio went to it. env:

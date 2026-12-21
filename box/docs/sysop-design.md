@@ -86,7 +86,7 @@ happens, in order and resumable, with no polling hop between the model and the s
 ```
 
 - **Neutral events.** An adapter turns one CLI's output into events (`session`, `thinking`, `text.delta`/`text`, `action.start`,
-  `action.args`, `say.delta`, `reply.delta`, `usage`, `denied`); the MCP server adds `call`, `approval`, `call.end`, `say`, `done`; the
+  `action.args`, `say.delta`, `reply.delta`, `usage`, `denied`); the MCP server adds `call`, `approval`, `typing`, `call.end`, `say`, `done`; the
   service adds `state`. The adapters live in `events.py` (the plain `text` one), `brain_adapter.py` (the protocol and the shared runner) and
   each agent's `agent/brain.py` (`ClaudeStreamAdapter`, `AgyStreamAdapter`). An adapter tolerates unknown events; `stream.jsonl` keeps the raw
   bytes for the audit.
@@ -104,9 +104,10 @@ happens, in order and resumable, with no polling hop between the model and the s
   arguments smoothly with one model and in bursts with another (a whole reply in 0.1 s), thinking as a hidden block that can last seconds. So
   the page reveals a burst at a steady rate that catches up within a few hundred milliseconds, and shows "thinking" from a thinking block's
   start.
-- **Following a prompt** (`public/app/sysop-follow.js`). A `run` that typed a prompt into an agent ends with `call.end` `prompted` (the
-  tab). On a phone, a page that gets it live with the Sysop's sheet up closes the sheet and shows that agent, its newest lines. A desktop
-  never moves (its panel sits beside the terminal), nor does a replay, a schedule's or trigger's run, or a hidden page.
+- **Following a run** (`public/app/sysop-follow.js`). A `run` that is allowed sends `typing` (the tab, an agent or a shell) just before it
+  types: the send's check and the settled screen that `call.end` waits for take up to several seconds. On a phone, a page that gets it live
+  with the Sysop's sheet up closes the sheet and shows that tab, its newest lines. A desktop never moves (its panel sits beside the
+  terminal), nor does a replay, a schedule's or trigger's run, or a hidden page.
 - **`done` is final.** The CLI writes one more message after `done`, which costs time and tokens. The prompt says `done` is the last thing of
   a turn and its result says to write nothing more; after it every call is refused and `done.json` keeps the first reply. The runtime stops
   the brain `GRACE_AFTER_DONE` (0.25 s, time for the tool result to reach the CLI) after the first `done` unless its turn ended by itself.

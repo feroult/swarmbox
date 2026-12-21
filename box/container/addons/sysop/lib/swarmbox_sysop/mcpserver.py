@@ -316,7 +316,6 @@ class Server:
         self.shell_runs = {}           # tab id -> label of each shell this goal typed a command into (t_done: one still running needs a follow-up)
         self.running_refused = False   # done was refused once for a command left running with nothing to follow it
         self.call_outcome = None        # a tool that answered but did not get what it waited for sets "timeout" (wait)
-        self.call_prompted = None       # the agent tab a run of this call typed its prompt into (call.end says it)
         self.auto_refused = None        # (kind, reason) of the last schedule/trigger create refused in this goal, until one is created
         self.seq = 0
         self.log = log or (lambda m: None)
@@ -687,6 +686,9 @@ class Server:
                                   text=text, verdict=now.as_dict())
                 raise ToolError("error: the screen of the tab changed while the action waited (%s), so it was not sent. Nothing was typed. "
                                 "Read the tab again and decide." % "; ".join(now.reasons[:2]))
+        if kind == "run" and not self.automated():
+            # allowed, about to be typed: the phone goes to that tab now (sysop-follow.js), not after the send is checked and the screen settled
+            self.emit("typing", id=self.call_id, tab=tab["tab"])
         try:
             sent = self.tabs.send(tab["tab"], **{kind: text})
         except tabsclient.TabsError as e:
@@ -701,7 +703,6 @@ class Server:
             record = getattr(self.tabs, "record_prompt", None)
             if record:
                 record(tab["tab"], text)
-            self.call_prompted = tab["tab"]     # call.end names it: the Studio goes to that agent (sysop-follow.js)
         if isinstance(sent, dict) and sent.get("verified") is False:
             return UNVERIFIED_NOTE + self.settled(tab)
         return self.settled(tab)
@@ -1321,7 +1322,6 @@ class Server:
         verdict = None
         self.last_verdict = None
         self.call_outcome = None
-        self.call_prompted = None
         free = name in FREE
         coded = {}          # the code and fields of a refusal the Studio words in the box language (ToolError.code)
         try:
@@ -1365,8 +1365,7 @@ class Server:
             text = text[:keep // 4] + note + text[len(text) - (keep - keep // 4):]
         self.audit.append("result", tool=name, is_error=err, text=text)
         outcome = "failed" if err else (self.call_outcome or "ok")      # ok | failed | timeout: what the panel marks the step with
-        prompted = {"prompted": self.call_prompted} if self.call_prompted and not err else {}
-        self.emit("call.end", id=self.call_id, fn=name, ok=not err, outcome=outcome, summary=text[:SUMMARY_MAX], **coded, **prompted)
+        self.emit("call.end", id=self.call_id, fn=name, ok=not err, outcome=outcome, summary=text[:SUMMARY_MAX], **coded)
         try:
             ipc.append_jsonl(os.path.join(self.ctx.goal_dir, "calls.jsonl"),
                              {"t": self.clock(), "tool": name, "args": self._small(args), "verdict": verdict, "is_error": err,

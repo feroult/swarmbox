@@ -159,7 +159,7 @@ export function syncJumpLive() {
   }
 }
 
-// jumpToLive() -> the active terminal shows its newest lines (Jump to live, and the agent the Sysop just prompted: sysop-follow.js);
+// jumpToLive() -> the active terminal shows its newest lines (Jump to live, and the tab the Sysop types into: sysop-follow.js);
 // false when there is no terminal
 export function jumpToLive() {
   const sess = activeSession();
