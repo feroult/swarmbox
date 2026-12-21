@@ -3211,7 +3211,12 @@ wd_update() {
     wd_say load "switching to $WI_target"
     wd_switch "$wd_new" || wd_sw=$?
     # a box back on the previous image gets the host files that went with it: the script and the support folder of before
-    if [ "$wd_sw" = 0 ]; then wd_host_drop; else wd_host_restore; fi
+    if [ "$wd_sw" = 0 ]; then
+        wd_host_drop
+        wd_prune_dangling
+    else
+        wd_host_restore
+    fi
 }
 
 # The host files an update replaces (this script and the support folder), kept aside until the box runs on the new release; a
@@ -3264,12 +3269,17 @@ wd_host_restore() {
     wd_host_drop
 }
 
-# After a good switch, the image the box-built tag pointed to before keeps one name, localhost/swarmbox:box-<box>-previous. The
-# host script removes no image (tests/fast/test_host_up.py, StaticTest): the one that held that name before stays untagged, for
-# the user to remove (it shows in `podman images --filter dangling=true`).
+# After a good switch, the image the box-built tag pointed to before keeps one name, localhost/swarmbox:box-<box>-previous.
+# Only dangling (<none>:<none>) images are pruned afterwards (wd_prune_dangling), never tagged or active images.
 wd_keep_old() {
     [ -n "${WD_OLD_ID:-}" ] && [ "$WD_OLD_ID" != "${WD_NEW_ID:-}" ] || return 0
     podman tag "$WD_OLD_ID" "$WARDEN_TAG_PREFIX$BOX-previous" > /dev/null 2>&1 || true
+}
+
+# Remove dangling (<none>:<none>) images on the host after a good switch or on an explicit `prune` request. Never passes
+# `--all` / `-a`, so the running image, localhost/swarmbox:box-<box>-previous, and every other named image stay untouched.
+wd_prune_dangling() {
+    podman image prune --force >> "$WD_LOG" 2>&1 || true
 }
 
 # `swarmbox warden serve BOX`: what the unit runs for one connection (Accept=yes: the connection is standard input and output).
@@ -3291,8 +3301,8 @@ cmd_warden_serve() {
     wd_verb=$(timeout "${SWARMBOX_TEST_WARDEN_READ_SECONDS:-5}" sh -c 'IFS= read -r l || [ -n "$l" ] || exit 1; printf "%s" "$l"' 2> /dev/null) || wd_verb=
     if [ "${#wd_verb}" -gt 16 ]; then wd_verb=; fi
     case $wd_verb in
-        status|restart|reset|release|update|load) ;;
-        *) wd_refuse unknown-verb "the request is not one of: status restart reset release update load"; return 0 ;;
+        status|restart|reset|release|update|load|prune) ;;
+        *) wd_refuse unknown-verb "the request is not one of: status restart reset release update load prune"; return 0 ;;
     esac
     need_podman
     need_sha256
@@ -3369,7 +3379,17 @@ cmd_warden_serve() {
             wd_prev_image
             if wd_load; then
                 wd_switch "$WARDEN_TAG_PREFIX$BOX" || wd_sw=$?
-                [ "$wd_sw" != 0 ] || wd_keep_old
+                if [ "$wd_sw" = 0 ]; then
+                    wd_keep_old
+                    wd_prune_dangling
+                fi
+            else
+                wd_out=failed
+            fi
+            ;;
+        prune)
+            if wd_run podman image prune --force; then
+                WI_message="pruned dangling host images"
             else
                 wd_out=failed
             fi

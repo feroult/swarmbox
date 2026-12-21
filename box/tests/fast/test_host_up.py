@@ -581,9 +581,16 @@ class StaticTest(unittest.TestCase):
     def test_no_destructive_podman_verbs_and_no_bashisms_in_the_new_code(self):
         with open(HELPER_SRC) as f:
             src = f.read()
-        for bad in ("system prune", "system reset", "volume prune", "volume rm", "image prune", "rm -a", "stop -a", "kill -a",
-                    "rmi "):
+        for bad in ("system prune", "system reset", "volume prune", "volume rm", "image prune --all", "image prune -a",
+                    "image prune -af", "image prune -fa", "rm -a", "stop -a", "kill -a", "rmi "):
             self.assertNotIn(bad, src, bad)
+        # Only dangling-image pruning (`podman image prune --force`, no --all/-a) is permitted in the host script.
+        for line in src.splitlines():
+            stripped = line.strip()
+            if "image prune" in stripped and not stripped.startswith("#"):
+                self.assertIn("podman image prune --force", stripped, stripped)
+                self.assertNotIn("--all", stripped, stripped)
+                self.assertNotIn(" -a", stripped, stripped)
 
 if __name__ == "__main__":
     unittest.main()

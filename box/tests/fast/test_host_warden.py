@@ -593,6 +593,32 @@ class JobTest(Base):
         self.assertIsNone(self.config_image(), "the previous IMAGE (unset) is back")
         self.assertEqual(len([c for c in self.subs("run") if "--cidfile" in c]), 2, "one reset forward, one back")
 
+    def test_load_tags_previous_before_pruning_dangling_images_and_rollback_never_prunes(self):
+        self.podman()
+        r, rep = self.serve(b"load\nx")
+        self.assertEqual(rep[-1]["phase"], "done", r.stderr)
+        calls = self.calls()
+        prev_tag = ["tag", OLD_ID, BOX_TAG + "-previous"]
+        prune = ["image", "prune", "--force"]
+        self.assertIn(prev_tag, calls)
+        self.assertIn(prune, calls)
+        self.assertLess(calls.index(prev_tag), calls.index(prune), "previous must be tagged before pruning dangling images")
+        for c in calls:
+            if c[:2] == ["image", "prune"]:
+                self.assertNotIn("--all", c)
+                self.assertNotIn("-a", c)
+
+    def test_prune_verb_prunes_only_dangling_images(self):
+        self.podman()
+        r, rep = self.serve("prune\n")
+        self.assertEqual([x["phase"] for x in rep], ["accepted", "done"], r.stderr)
+        self.assertIn(["image", "prune", "--force"], self.calls())
+        for c in self.calls():
+            if c[:2] == ["image", "prune"]:
+                self.assertEqual(c, ["image", "prune", "--force"])
+        job = self.status()["job"]
+        self.assertEqual((job["verb"], job["phase"], job["exit"]), ("prune", "done", 0))
+
 
 class UpdateVerbTest(Base):
     """`update`: `swarmbox update --latest` (the official repository's `latest`, whatever IMAGE names), then the switch with its
@@ -622,6 +648,7 @@ class UpdateVerbTest(Base):
         self.assertEqual(len([c for c in self.subs("run") if "--cidfile" in c]), 1)
         self.assertTrue(os.path.exists(os.path.join(self.support, "from-the-newest")), "the newest's host files stay")
         self.assertFalse(os.path.exists(os.path.join(self.state, "warden-%s.hostprev" % NAME)), "the copy of the old ones is gone")
+        self.assertIn(["image", "prune", "--force"], self.calls(), "dangling host images are pruned after a good update")
 
     def test_when_the_newest_is_the_image_the_box_runs_nothing_is_reset_and_image_stays(self):
         self.set_config("IMAGE=%s\n" % self.DIGEST)
@@ -634,6 +661,7 @@ class UpdateVerbTest(Base):
         self.assertEqual(self.subs("rm"), [])
         self.assertEqual(self.config_image(), self.DIGEST, "IMAGE is as it was")
         self.assertEqual(self.status()["image"]["previous"], BOX_TAG, "and so is the previous image")
+        self.assertNotIn(["image", "prune", "--force"], self.calls(), "no prune when nothing switched")
 
     def test_a_pull_that_fails_changes_nothing(self):
         self.set_config("IMAGE=%s\n" % self.DIGEST)
@@ -663,6 +691,7 @@ class UpdateVerbTest(Base):
         with open(self.helper, "rb") as f:
             self.assertEqual(f.read(), script, "and so is the script")
         self.assertFalse(os.path.exists(os.path.join(self.state, "warden-%s.hostprev" % NAME)))
+        self.assertNotIn(["image", "prune", "--force"], self.calls(), "no prune on rollback")
 
 
 # ============================================================================ the host files of the image: compared, and update --local

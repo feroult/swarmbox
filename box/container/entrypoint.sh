@@ -17,6 +17,7 @@
 #   usage     forwards to swarmbox-usage (the tokens the agents spent, and their cost at API prices)
 #   power     forwards to swarmbox-power (may the box sleep now: what a host that suspends its VM asks)
 #   mcp       forwards to swarmbox-mcp (the MCP servers every agent gets: list, add, login, test; docs/mcp.md)
+#   disk      forwards to swarmbox-disk (disk usage summary and safe storage cleanups; docs/storage.md)
 #   host-helper
 #             writes the helper archive (box:/usr/local/share/swarmbox/host/) as a tar archive on stdout
 #   (none)    exit 64
@@ -673,24 +674,33 @@ GPUEOF
         done <<< "$out"
         log "step 12: done (swarmbox addon status)"
         # the addons that follow the newest release (VERSION=latest, with a newest.sh) are brought to it now and then once a day (addons.auto_update=0:
-        # never): `swarmbox-addon refresh` asks each one's newest.sh, installs a newer release beside the one in use and swaps it in
-        [ "${SWARMBOX_ADDONS_AUTO_UPDATE:-1}" != 0 ] || exit 0
-        local next what name from to
+        # never): `swarmbox-addon refresh` asks each one's newest.sh, installs a newer release beside the one in use and swaps it in;
+        # afterwards, `swarmbox-disk clean safe` runs Tier 1 non-destructive hygiene (old Claude Code versions and dangling nested Podman images)
+        local next what name from to disk_out
         trap 'kill "$!" 2>/dev/null; exit 0' TERM
         while :; do
             next=$(( $(date +%s) + ${SWARMBOX_TEST_REFRESH_EVERY:-86400} ))
-            out=$(swarmbox-addon refresh 2>> "$SERVE_LOG")
-            while read -r what name from to; do
-                [ -n "$name" ] || continue
-                # one health line per addon, gone again after an update that works
-                health_remove "updating $name to its newest release failed (it keeps the version it has); see serve.log"
-                case "$what" in
-                    updated) log "addons: $name updated from $from to $to, its newest release" ;;
-                    failed)
-                        health_add "updating $name to its newest release failed (it keeps the version it has); see serve.log"
-                        log "WARNING: updating $name to its newest release failed" ;;
+            if [ "${SWARMBOX_ADDONS_AUTO_UPDATE:-1}" != 0 ]; then
+                out=$(swarmbox-addon refresh 2>> "$SERVE_LOG")
+                while read -r what name from to; do
+                    [ -n "$name" ] || continue
+                    # one health line per addon, gone again after an update that works
+                    health_remove "updating $name to its newest release failed (it keeps the version it has); see serve.log"
+                    case "$what" in
+                        updated) log "addons: $name updated from $from to $to, its newest release" ;;
+                        failed)
+                            health_add "updating $name to its newest release failed (it keeps the version it has); see serve.log"
+                            log "WARNING: updating $name to its newest release failed" ;;
+                    esac
+                done <<< "$out"
+            fi
+            if command -v swarmbox-disk > /dev/null 2>&1; then
+                disk_out=$(swarmbox-disk clean safe 2>&1 || true)
+                case "$disk_out" in
+                    ""|*"freed 0 B"*) ;;
+                    *) log "disk: $disk_out" ;;
                 esac
-            done <<< "$out"
+            fi
             # by the wall clock, an hour at a time: a box suspended for a night refreshes soon after it wakes
             while [ "$(date +%s)" -lt "$next" ]; do
                 sleep "${SWARMBOX_TEST_REFRESH_TICK:-3600}" &
@@ -740,7 +750,7 @@ case "${1:-}" in
     serve)
         serve
         ;;
-    attach|install|pubkey|addon|bus|tabs|pins|worktree|state|mobile|doctor|usage|power|mcp)
+    attach|install|pubkey|addon|bus|tabs|pins|worktree|state|mobile|doctor|usage|power|mcp|disk)
         sub=$1
         shift
         case "$sub" in
@@ -758,6 +768,7 @@ case "${1:-}" in
             usage) forward swarmbox-usage "$@" ;;
             mcp) forward swarmbox-mcp "$@" ;;
             power) forward swarmbox-power "$@" ;;
+            disk) forward swarmbox-disk "$@" ;;
         esac
         ;;
     host-helper)

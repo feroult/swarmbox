@@ -75,7 +75,9 @@ import {
   startPackagesJob,
   startStackJob,
   startStackProjectJob,
+  startStorageCleanJob,
   stackStatus,
+  storageStatus,
 } from './admin-ops.mjs';
 import { languageSnapshot, resolveAgentLocale, writeLanguagePrefs } from './agent-language.mjs';
 import { writeFileAtomic } from './state-file.mjs';
@@ -427,6 +429,26 @@ export async function handleSystemRoutes(req, res, url, pathname, { hc, hub, mob
       sendJob(res, sendJson, pathname.endsWith('/prune')
         ? startContainersPruneJob(String(body.what || ''))
         : startContainersRemoveJob(String(body.kind || ''), body.names));
+    } catch (e) {
+      return sendOpError(res, e);
+    }
+    return true;
+  }
+
+  // Settings > Storage: disk usage breakdown (`swarmbox-disk status --json`) and cleanup (`swarmbox-disk clean TARGET`) as THE job
+  // of storage (jobs.mjs key `storage`).
+  if (pathname === '/api/storage' && req.method === 'GET') {
+    try {
+      sendJson(res, 200, await storageStatus());
+    } catch (e) {
+      return sendOpError(res, e);
+    }
+    return true;
+  }
+  if (pathname === '/api/storage/clean' && req.method === 'POST') {
+    const body = await readBody(req);
+    try {
+      sendJob(res, sendJson, startStorageCleanJob(String((body && body.target) || '')));
     } catch (e) {
       return sendOpError(res, e);
     }

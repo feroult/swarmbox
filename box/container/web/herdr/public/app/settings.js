@@ -26,6 +26,7 @@ import { followModelJob, loadModels, renderModelsSection } from './settings-mode
 import { PACKAGES_TARGET, followPackagesJob, loadPackages, renderPackagesSection } from './settings-packages.js';
 import { followBoxJob, loadBox, renderBoxGroup } from './settings-box.js';
 import { CONTAINERS_JOB, followContainersJob, loadContainers, renderContainersSection } from './settings-containers.js';
+import { STORAGE_JOB, followStorageJob, loadStorage, renderStorageSection } from './settings-storage.js';
 import { loadMcp, mcpBusy, renderMcpSection } from './settings-mcp.js';
 import { browserBusy, loadBrowser, renderBrowserSection } from './settings-browser.js';
 import { startTour } from './tour.js';
@@ -74,6 +75,7 @@ export const SECTION_META = {
   stacks: { title: t('settings.section_stacks_title'), sub: t('settings.section_stacks_sub') },
   packages: { title: t('settings.section_packages_title'), sub: t('settings.section_packages_sub') },
   containers: { title: t('settings.section_containers_title'), sub: t('settings.section_containers_sub') },
+  storage: { title: t('settings.section_storage_title'), sub: t('settings.section_storage_sub') },
   system: { title: t('settings.section_system_title'), sub: t('settings.section_system_sub') },
 };
 
@@ -227,6 +229,7 @@ function sectionBusy(sec) {
   if (sec === 'stacks') return Boolean(state.stacksBusy || state.stacksProjectBusy);
   if (sec === 'packages') return Boolean(state.packagesBusy || state.packagesSearching);
   if (sec === 'containers') return Boolean(state.containersBusy);
+  if (sec === 'storage') return Boolean(state.storageBusy);
   if (sec === 'system') return Boolean(state.boxBusy);
   if (sec === 'mcp') return mcpBusy();
   if (sec === 'browser') return browserBusy();
@@ -1586,6 +1589,7 @@ async function resumeJobs() {
     else if (job.key === 'stacks' && !state.stacksBusy && !state.stacksProjectBusy) followStackJob(job);
     else if (job.key === 'models') followModelJob(job);
     else if (job.key === CONTAINERS_JOB) followContainersJob(job);
+    else if (job.key === STORAGE_JOB) followStorageJob(job);
     else if (job.key === 'box' && !state.boxBusy) followBoxJob(job);
   }
 }
@@ -2212,6 +2216,7 @@ function renderSectionInto() {
   else if (state.settingsSection === 'stacks') dom.settingsBodyEl.appendChild(renderStacksSection());
   else if (state.settingsSection === 'packages') dom.settingsBodyEl.appendChild(renderPackagesSection());
   else if (state.settingsSection === 'containers') dom.settingsBodyEl.appendChild(renderContainersSection());
+  else if (state.settingsSection === 'storage') dom.settingsBodyEl.appendChild(renderStorageSection());
   else if (state.settingsSection === 'models') dom.settingsBodyEl.appendChild(renderModelsSection());
   else dom.settingsBodyEl.appendChild(renderSystemSection());
 }
@@ -2242,6 +2247,7 @@ export function openSettings(section = null) {
   if (state.settingsSection === 'stacks') loadStacks();
   if (state.settingsSection === 'packages') loadPackages();
   if (state.settingsSection === 'containers') loadContainers();
+  if (state.settingsSection === 'storage') loadStorage();
   if (state.settingsSection === 'models') loadModels();
   if (state.settingsSection === 'system') loadBox(true);
   if (state.settingsSection === 'mcp') loadMcp();
@@ -2358,11 +2364,12 @@ export function initSettings() {
       if (state.settingsSection === 'stacks') loadStacks();
       if (state.settingsSection === 'packages') loadPackages();
       if (state.settingsSection === 'containers') loadContainers();
+      if (state.settingsSection === 'storage') loadStorage();
       if (state.settingsSection === 'models') loadModels();
       if (state.settingsSection === 'system') loadBox(true);
       if (state.settingsSection === 'mcp') loadMcp();
       if (state.settingsSection === 'browser') loadBrowser();
-      if (!['appearance', 'stacks', 'packages', 'containers'].includes(state.settingsSection) && !state.boxConfig) loadBoxConfig(true);
+      if (!['appearance', 'stacks', 'packages', 'containers', 'storage'].includes(state.settingsSection) && !state.boxConfig) loadBoxConfig(true);
     });
   }
   // /?settings=<section> (the page after an MCP authorization links back so): that section opens, and the address loses the query
