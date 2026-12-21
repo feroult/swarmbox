@@ -1,2 +1,0 @@
-- Fixed: Speak with the browser's own recognition no longer hears nothing from the second tap on, on an iPhone (Safari, and Chrome there, which runs the same engine). The page no longer opens a second microphone beside the recognizer's own there, so the level bars only move without showing the volume on those browsers.
-- Fixed: the box's logs now name Chrome on an iPhone as "Chrome" instead of printing the raw browser string.

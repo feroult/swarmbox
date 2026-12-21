@@ -1,4 +1,0 @@
-- Fixed: switching between a shell and an agent in the Web Studio no longer resizes the agent's terminal and makes it redraw: the last-prompt bar's row now stays, blank on a shell, so every tab keeps one size.
-- Fixed: putting the Sysop in focus no longer shrinks the agent's terminal to 20 columns and back (two redraws of the agent each time); the terminal keeps its size while the Sysop covers it.
-- Fixed: dragging the Sysop panel's edge resizes the terminal once, at the end of the drag, instead of at each pause of the hand.
-- Fixed: on a phone, the on-screen keyboard no longer changes the terminal's font and columns (an upright phone with its keyboard up was taken for a turned one); pinning the row of terminal keys and a Sysop approval no longer resize the terminal either: they go over it.

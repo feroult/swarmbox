@@ -1,1 +1,0 @@
-- Added: on a phone, when the Sysop sends a message to an agent, the Web Studio closes the Sysop's sheet and shows that agent with its terminal scrolled to the end, where the message just sent is. The desktop stays as it was; a schedule's or a trigger's run and a closed sheet do not move the page either.

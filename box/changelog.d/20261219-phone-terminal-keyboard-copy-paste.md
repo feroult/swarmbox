@@ -1,2 +1,0 @@
-- Changed: on a phone, the Web Studio's on-screen keyboard now goes over the terminal instead of shrinking it: no resize reaches the agent, so its screen is no longer redrawn and reflowed each time the keyboard opens or closes; the terminal slides up to keep the prompt in view.
-- Added: on a phone, a Paste key in the terminal's key row (text or an image from the clipboard) and a text selection view, opened by a long press on the terminal, where the phone's own handles and Copy work, with the Studio's smart copy.

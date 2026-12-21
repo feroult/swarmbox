@@ -1,1 +1,0 @@
-- Fixed: while the sysop transcribes your voice, the animated dots after "Transcribing" no longer push the words to the left on each beat: they keep their width and are only uncovered.
