@@ -1,0 +1,1 @@
+- Fixed: after a rebuild, the Box card in Settings says "Switching to the new image…" while the box moves to it, instead of showing the raw text `settings.box_busy_load`.

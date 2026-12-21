@@ -74,6 +74,11 @@ async function followWarden(job) {
   loadBox(true);
 }
 
+// The card's sentence for a running job; a verb with no sentence of its own (a new one of the warden) says it generically
+// rather than showing the key.
+const BUSY_VERBS = ['restart', 'reset', 'release', 'rebuild', 'load', 'prune'];
+const busyText = (verb) => t(BUSY_VERBS.includes(verb) ? `settings.box_busy_${verb}` : 'settings.box_busy_other');
+
 function overlay(text) {
   let node = document.getElementById('box-switching');
   if (!text) { if (node) node.remove(); return; }
@@ -606,7 +611,7 @@ export function renderBoxGroup() {
       el('div', { class: 's-row-info' }, [
         el('div', { class: 's-row-title' }, [
           el('span', { class: 's-spin', 'aria-hidden': 'true' }),
-          el('span', { text: busy.verb === 'update' ? t('settings.box_busy_update', { version: up.latest || '' }) : t(`settings.box_busy_${busy.verb}`) }),
+          el('span', { text: busy.verb === 'update' ? t('settings.box_busy_update', { version: up.latest || '' }) : busyText(busy.verb) }),
         ]),
         busy.verb === 'update' ? renderSteps() : null,
         el('div', { id: PROGRESS_ID, class: 's-row-desc job-progress', text: progressText() }),
