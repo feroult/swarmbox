@@ -44,6 +44,9 @@ import { t as tr } from './i18n.js';
 import {
   closeCardMenu,
   openCardMenu,
+  openPopover,
+  closePopover,
+  openRenamePopover,
   startInlineRename,
   commitInlineRename,
   unpinById,
@@ -541,7 +544,7 @@ function cardMenuExtras(term, cardEl) {
     items.push({ label: tr('tabs.menu_move_top'), kbd: 'Alt+Shift+↑', onClick: () => moveCardEl(cardEl, 'top') });
   }
   if (i >= 0 && i < keys.length - 1) items.push({ label: tr('tabs.menu_move_down'), kbd: 'Alt+↓', onClick: () => moveCardEl(cardEl, 1) });
-  // the phone's sheet has no drag and no fold: its row's menu also moves the repository
+  // the phone's drawer keeps card and repo moves, plus Keep awake when quiet
   if (cardEl.classList.contains('ms-row')) {
     const groupEl = cardEl.parentElement;
     const shown = groupKeysShown(groupEl);
@@ -552,6 +555,13 @@ function cardMenuExtras(term, cardEl) {
       items.push({ label: tr('tabs.menu_repo_top', { repo }), onClick: () => moveGroupEl(groupEl, 'top') });
     }
     if (gi >= 0 && gi < shown.length - 1) items.push({ label: tr('tabs.menu_repo_down', { repo }), onClick: () => moveGroupEl(groupEl, 1) });
+    const ov = foldOverride(term);
+    if (ov === false || (ov === null && isQuiet(axisOf(term)))) {
+      items.push({
+        label: ov === false ? tr('tabs.menu_back_to_tide') : tr('tabs.menu_keep_awake'),
+        onClick: () => setAwake(term, ov !== false, cardEl.dataset.cardName || ''),
+      });
+    }
     return items.map((it) => ({ ...it, kbd: '' }));
   }
   // a quiet card can be kept awake (out of the tide until it works again)
@@ -653,13 +663,15 @@ export function wakeAll() {
 
 // updateFuses(): the fuse of each quiet card (how much of its way to a doze is left), on the clock
 function updateFuses() {
-  if (!dom.sidebarAgentsEl) return;
   const now = tideNow();
-  for (const el of dom.sidebarAgentsEl.querySelectorAll('.agent-card-fuse')) {
-    const t = state.terminals.find((x) => x.address === el.dataset.fuseFor);
-    const left = t ? fuseOf(tideInput(t, now)) : null;
-    if (left === null) el.hidden = true;
-    else el.firstChild.style.width = `${(left * 100).toFixed(1)}%`;
+  for (const root of [dom.sidebarAgentsEl, dom.sessionsSheetBodyEl]) {
+    if (!root) continue;
+    for (const el of root.querySelectorAll('.agent-card-fuse')) {
+      const t = state.terminals.find((x) => x.address === el.dataset.fuseFor);
+      const left = t ? fuseOf(tideInput(t, now)) : null;
+      if (left === null) el.hidden = true;
+      else el.firstChild.style.width = `${(left * 100).toFixed(1)}%`;
+    }
   }
 }
 
@@ -729,6 +741,9 @@ function goToTab(address) {
   revealTab(address);
   if (typeof actions.exitSysopFocus === 'function') actions.exitSysopFocus();
   if (state.activeId !== address && typeof actions.connectPty === 'function') actions.connectPty(address);
+  if (typeof actions.setMobileSessions === 'function' && dom.appEl && dom.appEl.dataset.mobileSessions === '1') {
+    actions.setMobileSessions(false);
+  }
   if (typeof actions.focusTerminalIfDesktop === 'function') actions.focusTerminalIfDesktop({ user: true });
   requestAnimationFrame(() => {
     const card = dom.sidebarAgentsEl && dom.sidebarAgentsEl.querySelector(`.agent-card[data-row-for="${CSS.escape(address)}"]`);
@@ -831,12 +846,12 @@ function attnRowEl(it, info, next) {
 }
 
 // attnPopEl(): the list of what waits, over the cards
-function attnPopEl() {
+function attnPopEl(idPrefix = '') {
   const pop = document.createElement('div');
   pop.className = 'attn-pop';
-  pop.id = 'attn-pop';
+  pop.id = `${idPrefix}attn-pop`;
   pop.setAttribute('role', 'group');
-  pop.setAttribute('aria-labelledby', 'attn-title');
+  pop.setAttribute('aria-labelledby', `${idPrefix}attn-title`);
   const next = nextAttention(attnItems, state.activeId);
   for (const it of attnItems) pop.appendChild(attnRowEl(it, attnMeta, next));
   pop.addEventListener('keydown', (e) => {
@@ -849,29 +864,34 @@ function attnPopEl() {
   return pop;
 }
 
-// setAttnOpen(open, { focus }): the list opens over the cards or closes, in the line drawn now (no redraw); focus: 'row' puts the focus
+// setAttnOpen(open, { focus, host }): the list opens over the cards or closes, in the line drawn now (no redraw); focus: 'row' puts the focus
 // on its first row, 'toggle' back on the line
-function setAttnOpen(open, { focus = '' } = {}) {
+function setAttnOpen(open, { focus = '', host = null } = {}) {
   const want = Boolean(open) && attnItems.length > 0;
-  const wrap = dom.sidebarAgentsEl && dom.sidebarAgentsEl.querySelector('.attn-strip');
   attnOpen = want;
-  if (!wrap) return;
-  const toggle = wrap.querySelector('.attn-toggle');
-  const had = wrap.querySelector('.attn-pop');
-  if (had && !want) had.remove();
-  if (!had && want) { const pop = attnPopEl(); pop.classList.add('is-entering'); wrap.appendChild(pop); } // a redraw draws it still
-  wrap.classList.toggle('is-open', want);
-  if (toggle) toggle.setAttribute('aria-expanded', want ? 'true' : 'false');
-  if (focus === 'row' && want) { const r = wrap.querySelector('.attn-row'); if (r) r.focus({ preventScroll: true }); }
-  if (focus === 'toggle' && toggle) toggle.focus({ preventScroll: true });
+  const roots = host ? [host] : [dom.sidebarAgentsEl, dom.sessionsSheetBodyEl];
+  for (const root of roots) {
+    const wrap = root && root.querySelector('.attn-strip');
+    if (!wrap) continue;
+    const prefix = wrap.dataset.idPrefix || '';
+    const toggle = wrap.querySelector('.attn-toggle');
+    const had = wrap.querySelector('.attn-pop');
+    if (had && !want) had.remove();
+    if (!had && want) { const pop = attnPopEl(prefix); pop.classList.add('is-entering'); wrap.appendChild(pop); }
+    wrap.classList.toggle('is-open', want);
+    if (toggle) toggle.setAttribute('aria-expanded', want ? 'true' : 'false');
+    if (focus === 'row' && want && (!host || root === host)) { const r = wrap.querySelector('.attn-row'); if (r) r.focus({ preventScroll: true }); }
+    if (focus === 'toggle' && toggle && (!host || root === host)) toggle.focus({ preventScroll: true });
+  }
 }
 
-function attentionStripEl(items, info) {
+function attentionStripEl(items, info, { idPrefix = '', compact = false, host = null } = {}) {
   attnItems = items;
   attnMeta = info;
   if (!items.length) attnOpen = false;
   const wrap = document.createElement('div');
-  wrap.className = `attn-strip${attnOpen ? ' is-open' : ''}`;
+  wrap.className = `attn-strip${attnOpen ? ' is-open' : ''}${compact ? ' is-compact' : ''}`;
+  if (idPrefix) wrap.dataset.idPrefix = idPrefix;
   if (!items.length) wrap.dataset.empty = '1';
   const bar = document.createElement('div');
   bar.className = 'attn-bar';
@@ -881,13 +901,13 @@ function attentionStripEl(items, info) {
   toggle.dataset.place = 'attn';
   toggle.dataset.attnToggle = '1';
   toggle.setAttribute('aria-expanded', attnOpen ? 'true' : 'false');
-  toggle.setAttribute('aria-controls', 'attn-pop');
+  toggle.setAttribute('aria-controls', `${idPrefix}attn-pop`);
   const ico = document.createElement('span');
   ico.className = 'attn-ico';
   ico.innerHTML = TRAY_SVG;
   const title = document.createElement('span');
   title.className = 'attn-title';
-  title.id = 'attn-title';
+  title.id = `${idPrefix}attn-title`;
   title.textContent = tr('tabs.attn_title');
   toggle.append(ico, title);
   const asks = items.filter((it) => it.kind === 'needs').length;
@@ -936,7 +956,7 @@ function attentionStripEl(items, info) {
     toggle.append(faces, counts, chev);
     toggle.title = said.join(' · ');
     toggle.setAttribute('aria-label', `${tr('tabs.attn_title')}: ${said.join(', ')}`);
-    toggle.addEventListener('click', () => setAttnOpen(!attnOpen, { focus: attnOpen ? 'toggle' : 'row' }));
+    toggle.addEventListener('click', () => setAttnOpen(!attnOpen, { focus: attnOpen ? 'toggle' : 'row', host }));
   }
   const acts = document.createElement('span');
   acts.className = 'attn-acts';
@@ -950,29 +970,31 @@ function attentionStripEl(items, info) {
     ra.addEventListener('click', (e) => { e.stopPropagation(); markAllRead(); });
     acts.appendChild(ra);
   }
-  const kbd = document.createElement('kbd');
-  kbd.className = 'attn-kbd';
-  kbd.dataset.shortcut = 'attention';
-  kbd.textContent = 'Alt+J';
-  kbd.title = tr('tabs.kbd_attention');
-  acts.appendChild(kbd);
+  if (!compact) {
+    const kbd = document.createElement('kbd');
+    kbd.className = 'attn-kbd';
+    kbd.dataset.shortcut = 'attention';
+    kbd.textContent = 'Alt+J';
+    kbd.title = tr('tabs.kbd_attention');
+    acts.appendChild(kbd);
+  }
   bar.append(toggle, acts);
   wrap.appendChild(bar);
-  if (attnOpen) wrap.appendChild(attnPopEl());
+  if (attnOpen) wrap.appendChild(attnPopEl(idPrefix));
   wrap.addEventListener('keydown', (e) => {
-    if (e.key === 'Escape' && attnOpen) { e.preventDefault(); e.stopPropagation(); setAttnOpen(false, { focus: 'toggle' }); }
+    if (e.key === 'Escape' && attnOpen) { e.preventDefault(); e.stopPropagation(); setAttnOpen(false, { focus: 'toggle', host }); }
   });
   return wrap;
 }
 
 // The list's density, at its top: All (every card whole), Tide (quiet cards doze, then go to the dock), Focus (only what works or
 // waits on you stays a card)
-function densityBarEl() {
+function densityBarEl({ id = 'tide-bar-label' } = {}) {
   const bar = document.createElement('div');
   bar.className = 'tide-bar';
   const lbl = document.createElement('span');
   lbl.className = 'tide-bar-label';
-  lbl.id = 'tide-bar-label';
+  lbl.id = id;
   lbl.textContent = tr('tabs.tide_label');
   const seg = document.createElement('div');
   seg.className = 'tide-seg';
@@ -1219,7 +1241,7 @@ function refreshWorktreeStatuses() {
   }
 }
 
-export function buildMobileSessionRow(t, isAgent) {
+export function buildMobileSessionRow(t, isAgent, { tideAt = 0, isUnseen = false, dozing = false } = {}) {
   const tState = tabState(t);
   const { title: label } = tabTitleParts(t);
   const agentKind = isAgent ? (tabAgentKind(t) || 'shell') : 'shell';
@@ -1229,11 +1251,38 @@ export function buildMobileSessionRow(t, isAgent) {
   const repoBranch = (!wtBranch && t.repo && t.repo.branch) ? t.repo.branch : '';
 
   const row = document.createElement('div');
-  row.className = `ms-row${isActive ? ' active' : ''}${tState === 'blocked' ? ' is-blocked' : ''}`;
+  row.className = `ms-row${isActive ? ' active' : ''}${tState === 'blocked' ? ' is-blocked' : ''}${isUnseen ? ' is-unseen' : ''}${dozing ? ' is-dozing' : ''}`;
   row.setAttribute('role', 'option');
   row.setAttribute('aria-selected', isActive ? 'true' : 'false');
   markRow(row, t.address, 'sheet');
-  if (isAgent) applyAgentColor(row, agentKind);
+  if (isAgent) {
+    applyAgentColor(row, agentKind);
+    row.dataset.cardKey = cardKey(t);
+    row.dataset.cardName = label;
+  }
+
+  // 1-line compact doze row (Tide stage 2): mini face + name + last reply; tapping wakes and opens the tab
+  if (isAgent && dozing) {
+    const cs = cardStatus(t, tState);
+    row.dataset.axis = cs.agent;
+    const ico = document.createElement('div');
+    ico.className = 'ms-doze-ico';
+    ico.appendChild(makeMiniPixelIcon(agentKind));
+    const nm = document.createElement('span');
+    nm.className = 'ms-doze-name';
+    nm.textContent = label;
+    const rep = replyLine(t, cs.agent);
+    const sub = document.createElement('span');
+    sub.className = 'ms-doze-reply';
+    if (rep) sub.appendChild(rep);
+    else sub.textContent = tabSubtitle(t) || stateBadgeText(tState, t.status);
+    row.append(ico, nm, sub);
+    row.addEventListener('click', () => {
+      closeCardMenu();
+      goToTab(t.address);
+    });
+    return row;
+  }
 
   const ico = document.createElement('div');
   ico.className = 'ms-ico';
@@ -1310,10 +1359,6 @@ export function buildMobileSessionRow(t, isAgent) {
   }
 
   info.prepend(top, sub);
-  if (isAgent) {
-    row.dataset.cardKey = cardKey(t);
-    row.dataset.cardName = label;
-  }
   // a quiet agent's last answer takes the place of "Read its answer"
   const msReply = cs ? replyLine(t, cs.agent) : null;
   if (msReply) {
@@ -1358,6 +1403,20 @@ export function buildMobileSessionRow(t, isAgent) {
   else acts.append(moreBtn, closeBtn);
   row.append(ico, info, acts);
 
+  // thin tide fuse at the foot of a quiet awake card
+  if (isAgent && tideAt) {
+    const left = fuseOf({ ...tideInput(t, tideAt), axis: cs.agent, unseen: isUnseen });
+    if (left !== null) {
+      const fuse = document.createElement('div');
+      fuse.className = 'agent-card-fuse';
+      fuse.dataset.fuseFor = t.address;
+      const bar = document.createElement('i');
+      bar.style.width = `${(left * 100).toFixed(1)}%`;
+      fuse.appendChild(bar);
+      row.appendChild(fuse);
+    }
+  }
+
   row.addEventListener('click', (e) => {
     if (e.target && e.target.closest('button')) return;
     closeCardMenu();
@@ -1369,29 +1428,40 @@ export function buildMobileSessionRow(t, isAgent) {
   return row;
 }
 
-export function renderMobileSessions(repoGroups, shellTerms, parkedPins) {
+export function renderMobileSessions(repoGroups, shellTerms, parkedPins, { attnItems: mAttn = [], attnInfo: mInfo = new Map(), tideAt = tideNow() } = {}) {
   if (!dom.sessionsSheetBodyEl) return;
   dom.sessionsSheetBodyEl.innerHTML = '';
 
-  const showAgents = state.mobileSessionsFilter === 'all' || state.mobileSessionsFilter === 'agents';
-  const showShells = state.mobileSessionsFilter === 'all' || state.mobileSessionsFilter === 'shells';
   let renderedCount = 0;
 
-  if (showAgents && repoGroups.length > 0) {
+  if (repoGroups.length > 0) {
+    dom.sessionsSheetBodyEl.appendChild(attentionStripEl(mAttn, mInfo, { idPrefix: 'm-', compact: true, host: dom.sessionsSheetBodyEl }));
+    dom.sessionsSheetBodyEl.appendChild(densityBarEl({ id: 'm-tide-bar-label' }));
+
     for (const grp of repoGroups) {
+      const collapsed = isCollapsed(grp.key);
       const groupEl = document.createElement('div');
-      groupEl.className = 'ms-group';
+      groupEl.className = `ms-group${collapsed ? ' is-collapsed' : ''}`;
       groupEl.dataset.group = grp.key;
       groupEl.dataset.groupName = grp.name;
+      groupEl.style.setProperty('--rg-accent', grp.accent);
 
       const headEl = document.createElement('div');
       headEl.className = 'ms-group-head';
       headEl.style.setProperty('--rg-accent', grp.accent);
 
-      const titleEl = document.createElement('div');
-      titleEl.className = 'ms-group-title';
-      titleEl.innerHTML = `${grp.isGit ? ICO_BRANCH_SVG : ''}<span></span>`;
-      titleEl.querySelector('span').textContent = grp.name;
+      const toggleBtn = document.createElement('button');
+      toggleBtn.type = 'button';
+      toggleBtn.className = 'ms-group-title ms-group-toggle';
+      toggleBtn.setAttribute('aria-expanded', collapsed ? 'false' : 'true');
+      toggleBtn.setAttribute('aria-label', tr(collapsed ? 'tabs.group_expand' : 'tabs.group_collapse', { repo: grp.name }));
+      toggleBtn.innerHTML = `<span class="ms-group-chev" aria-hidden="true">${CHEVRON_SVG}</span><span></span>`;
+      toggleBtn.querySelector('span:last-child').textContent = grp.name;
+      toggleBtn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        closeCardMenu();
+        setCollapsed(grp.key, !collapsed);
+      });
 
       const actsEl = document.createElement('div');
       actsEl.className = 'ms-group-acts';
@@ -1427,37 +1497,79 @@ export function renderMobileSessions(repoGroups, shellTerms, parkedPins) {
       });
       actsEl.appendChild(addBtn);
 
-      headEl.append(titleEl, actsEl);
+      headEl.append(toggleBtn, actsEl);
       groupEl.appendChild(headEl);
 
-      for (const t of grp.terms) {
-        groupEl.appendChild(buildMobileSessionRow(t, true));
-        renderedCount += 1;
+      if (collapsed) {
+        const needs = grp.terms.filter((x) => tabState(x) === 'blocked').length;
+        const working = grp.terms.filter((x) => tabState(x) === 'working').length;
+        const sum = document.createElement('button');
+        sum.type = 'button';
+        sum.className = 'repo-group-sum';
+        const faces = document.createElement('span');
+        faces.className = 'repo-group-faces';
+        faces.setAttribute('aria-hidden', 'true');
+        for (const x of grp.terms.slice(0, 6)) {
+          const f = makeMiniPixelIcon(tabAgentKind(x) || 'agent');
+          f.dataset.state = tabState(x);
+          faces.appendChild(f);
+        }
+        const words = [tr('tabs.group_summary', { n: grp.terms.length })];
+        if (needs) words.push(tr('tabs.group_summary_needs', { n: needs }));
+        if (working) words.push(tr('tabs.group_summary_working', { n: working }));
+        const txt = document.createElement('span');
+        txt.className = 'repo-group-sum-text';
+        txt.textContent = words.join(' · ');
+        sum.append(faces, txt);
+        sum.addEventListener('click', () => setCollapsed(grp.key, false));
+        groupEl.appendChild(sum);
+        renderedCount += grp.terms.length;
+      } else {
+        const docked = [];
+        let asleep = 0;
+        for (const t of grp.terms) {
+          const tState = tabState(t);
+          const ctxSess = typeof actions.ctxSessionFor === 'function' ? actions.ctxSessionFor(t) : null;
+          const stackLoad = (state.stackLoading && state.stackLoading[t.address]) || null;
+          const cs = cardStatus(t, tState, Boolean(stackLoad || (ctxSess && ctxSess.waiting)));
+          const isUnseen = unseenDone.has(t.address);
+          const tide = tideOf({ ...tideInput(t, tideAt), axis: cs.agent, unseen: isUnseen });
+          if (tide !== 'card' && !isFolded(t)) asleep += 1;
+          if (tide === 'dock') {
+            docked.push(t);
+          } else {
+            groupEl.appendChild(buildMobileSessionRow(t, true, { tideAt, isUnseen, dozing: tide === 'doze' }));
+          }
+          renderedCount += 1;
+        }
+        if (docked.length > 0) groupEl.appendChild(dockEl(grp, docked, asleep));
       }
       dom.sessionsSheetBodyEl.appendChild(groupEl);
     }
+
+    const sleepy = repoGroups.filter((g) => g.asleep && !isCollapsed(g.key));
+    if (sleepy.length >= 2) {
+      const n = sleepy.reduce((a, g) => a + g.asleep, 0);
+      const all = document.createElement('button');
+      all.type = 'button';
+      all.className = 'tide-wake-all';
+      all.setAttribute('aria-label', tr('tabs.wake_all_named', { n }));
+      const zzz = document.createElement('span');
+      zzz.className = 'tide-zzz';
+      zzz.innerHTML = ZZZ_HTML;
+      const cnt = document.createElement('span');
+      cnt.className = 'tide-wake-all-n';
+      cnt.textContent = tr('tabs.wake_all_asleep', { n });
+      const go = document.createElement('span');
+      go.className = 'tide-wake-all-go';
+      go.textContent = tr('tabs.wake_all');
+      all.append(zzz, cnt, go);
+      all.addEventListener('click', () => wakeAll());
+      dom.sessionsSheetBodyEl.appendChild(all);
+    }
   }
 
-  if (showShells && shellTerms.length > 0) {
-    const groupEl = document.createElement('div');
-    groupEl.className = 'ms-group';
-    if (state.mobileSessionsFilter === 'all' && repoGroups.length > 0) {
-      const headEl = document.createElement('div');
-      headEl.className = 'ms-group-head';
-      const titleEl = document.createElement('div');
-      titleEl.className = 'ms-group-title';
-      titleEl.textContent = tr('page.shells');
-      headEl.appendChild(titleEl);
-      groupEl.appendChild(headEl);
-    }
-    for (const t of shellTerms) {
-      groupEl.appendChild(buildMobileSessionRow(t, false));
-      renderedCount += 1;
-    }
-    dom.sessionsSheetBodyEl.appendChild(groupEl);
-  }
-
-  if (showAgents && parkedPins.length > 0) {
+  if (parkedPins.length > 0) {
     const groupEl = document.createElement('div');
     groupEl.className = 'ms-group';
     const headEl = document.createElement('div');
@@ -1527,13 +1639,56 @@ export function renderMobileSessions(repoGroups, shellTerms, parkedPins) {
     dom.sessionsSheetBodyEl.appendChild(groupEl);
   }
 
+  // Shells section (desktop parity: always offers a quiet '+' next to Shells when sessions exist)
+  if (shellTerms.length > 0 || repoGroups.length > 0) {
+    const groupEl = document.createElement('div');
+    groupEl.className = 'ms-group ms-shells-group';
+    const headEl = document.createElement('div');
+    headEl.className = 'ms-group-head';
+    const titleEl = document.createElement('div');
+    titleEl.className = 'ms-group-title ms-shells-title';
+    titleEl.textContent = shellTerms.length > 0 ? `${tr('page.shells')} · ${shellTerms.length}` : tr('page.shells');
+    const addShellBtn = document.createElement('button');
+    addShellBtn.type = 'button';
+    addShellBtn.className = 'ms-group-add';
+    addShellBtn.id = 'btn-mobile-new-shell';
+    addShellBtn.title = tr('page.new_shell');
+    addShellBtn.setAttribute('aria-label', tr('page.new_shell'));
+    addShellBtn.innerHTML = ICO_PLUS_SM_SVG;
+    addShellBtn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      if (typeof actions.setMobileSessions === 'function') actions.setMobileSessions(false);
+      if (typeof actions.spawnTab === 'function') actions.spawnTab('shell');
+    });
+    headEl.append(titleEl, addShellBtn);
+    groupEl.appendChild(headEl);
+    for (const t of shellTerms) {
+      groupEl.appendChild(buildMobileSessionRow(t, false));
+      renderedCount += 1;
+    }
+    dom.sessionsSheetBodyEl.appendChild(groupEl);
+  }
+
+  const pCount = Array.isArray(state.pendingWorktrees) ? state.pendingWorktrees.length : 0;
+  if (pCount > 0) {
+    const pBtn = document.createElement('button');
+    pBtn.type = 'button';
+    pBtn.className = 'pending-wt-pill ms-pending-wt';
+    pBtn.title = tr('page.pending_wt_title');
+    pBtn.innerHTML = `<span class="pending-wt-left">${ICO_BRANCH_SVG}<span></span></span><span class="pending-wt-count">${pCount}</span>`;
+    pBtn.querySelector('.pending-wt-left > span').textContent = tr('page.pending_wt');
+    pBtn.addEventListener('click', () => {
+      if (typeof actions.setMobileSessions === 'function') actions.setMobileSessions(false);
+      if (typeof actions.openPendingWorktreesPopover === 'function') actions.openPendingWorktreesPopover();
+    });
+    dom.sessionsSheetBodyEl.appendChild(pBtn);
+  }
+
   if (renderedCount === 0) {
-    // the empty sheet says so and offers what starts one (an agent, a shell, or both when no filter is on), as the empty stage does
-    const filter = state.mobileSessionsFilter;
     const empty = document.createElement('div');
     empty.className = 'ms-empty';
     const msg = document.createElement('div');
-    msg.textContent = filter === 'agents' ? tr('tabs.empty_agents') : filter === 'shells' ? tr('tabs.empty_shells') : tr('tabs.empty_sessions');
+    msg.textContent = tr('tabs.empty_sessions');
     const acts = document.createElement('div');
     acts.className = 'stage-empty-actions';
     const start = (label, run) => {
@@ -1547,11 +1702,117 @@ export function renderMobileSessions(repoGroups, shellTerms, parkedPins) {
       });
       acts.appendChild(b);
     };
-    if (filter !== 'shells') start(tr('page.new_agent'), () => openNewAgentPopover());
-    if (filter !== 'agents') start(tr('tabs.new_shell'), () => { if (typeof actions.spawnTab === 'function') actions.spawnTab('shell'); });
+    start(tr('page.new_agent'), () => openNewAgentPopover(false, '', { showProjectPicker: true }));
+    start(tr('tabs.new_shell'), () => { if (typeof actions.spawnTab === 'function') actions.spawnTab('shell'); });
     empty.append(msg, acts);
     dom.sessionsSheetBodyEl.appendChild(empty);
   }
+}
+
+// Active session action sheet (opens when tapping the center 2-line session title on mobile)
+export function openMobileSessionSheet() {
+  const active = state.terminals.find((t) => t.address === state.activeId);
+  if (!active) {
+    if (typeof actions.setMobileSessions === 'function') actions.setMobileSessions(true);
+    return;
+  }
+  const { title: label } = tabTitleParts(active);
+  const aKind = tabAgentKind(active) || 'shell';
+  const isAgent = Boolean(tabAgentKind(active));
+  const aState = tabState(active);
+  const isLiveWt = Boolean(active.labels && active.labels['swarmbox.worktree'] && (!active.repo || active.repo.is_worktree));
+  const wtBranch = isLiveWt ? (active.labels['swarmbox.branch'] || 'worktree') : '';
+  const wtBase = (active.labels && active.labels['swarmbox.base']) || 'main';
+  const ctxSess = typeof actions.ctxSessionFor === 'function' ? actions.ctxSessionFor(active) : null;
+
+  const wrap = document.createElement('div');
+  wrap.className = 'ms-action-sheet';
+
+  const head = document.createElement('div');
+  head.className = 'spop-head';
+  const hLeft = document.createElement('span');
+  hLeft.className = 'ms-as-head-l';
+  const ico = document.createElement('span');
+  ico.className = 'ms-as-ico';
+  ico.innerHTML = pixelIconHtml(aKind);
+  const meta = document.createElement('span');
+  meta.className = 'ms-as-meta';
+  const tEl = document.createElement('span');
+  tEl.className = 'ms-as-title';
+  tEl.textContent = label;
+  const sEl = document.createElement('span');
+  sEl.className = 'ms-as-sub';
+  const cwd = shortDisplayPath((active.foreground && active.foreground.cwd) || active.cwd || '');
+  sEl.textContent = [cwd, isAgent ? agentLabel(aKind) : 'shell', stateWord(aState)].filter(Boolean).join(' · ');
+  meta.append(tEl, sEl);
+  hLeft.append(ico, meta);
+  head.appendChild(hLeft);
+  wrap.appendChild(head);
+
+  if (wtBranch) {
+    const wtCard = document.createElement('div');
+    wtCard.className = 'ms-as-wt';
+    const wtInfo = document.createElement('div');
+    wtInfo.className = 'ms-as-wt-branch';
+    wtInfo.innerHTML = `${ICO_BRANCH_SVG}<span></span>`;
+    wtInfo.querySelector('span').textContent = `${wtBranch} → ${wtBase}`;
+    const wtBtn = document.createElement('button');
+    wtBtn.type = 'button';
+    wtBtn.className = 'spop-btn primary';
+    wtBtn.textContent = tr('chrome.menu_merge_status');
+    wtBtn.addEventListener('click', () => {
+      closePopover();
+      openWorktreePopover(active.address);
+    });
+    wtCard.append(wtInfo, wtBtn);
+    wrap.appendChild(wtCard);
+  }
+
+  const list = document.createElement('div');
+  list.className = 'ms-as-list';
+  const addItem = (text, onClick, { danger = false, hint = '' } = {}) => {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.className = `ms-as-item${danger ? ' is-danger' : ''}`;
+    const l = document.createElement('span');
+    l.textContent = text;
+    b.appendChild(l);
+    if (hint) {
+      const h = document.createElement('span');
+      h.className = 'ms-as-hint';
+      h.textContent = hint;
+      b.appendChild(h);
+    }
+    b.addEventListener('click', () => {
+      closePopover();
+      onClick();
+    });
+    list.appendChild(b);
+  };
+
+  if (ctxSess && typeof actions.openSessionContextPopover === 'function') {
+    addItem(tr('sysop.ctx_repo_context'), () => actions.openSessionContextPopover(active.address));
+  }
+  if (isAgent) {
+    const ov = foldOverride(active);
+    addItem(
+      ov === false ? tr('tabs.menu_back_to_tide') : tr('tabs.menu_keep_awake'),
+      () => setAwake(active, ov !== false, label),
+      { hint: ov === false ? 'on' : 'auto' },
+    );
+  }
+  addItem(tr('chrome.menu_rename'), () => openRenamePopover(active.address));
+  if (typeof actions.parkTab === 'function') {
+    addItem(tr('palette.park', { title: label }), () => actions.parkTab(active.address));
+  }
+  addItem(tr('chrome.menu_close_tab'), () => requestCloseTab(active.address), { danger: true });
+
+  wrap.appendChild(list);
+  if (dom.mobileSessionBtn) dom.mobileSessionBtn.setAttribute('aria-expanded', 'true');
+  openPopover(wrap, null, {
+    label,
+    onClose: () => { if (dom.mobileSessionBtn) dom.mobileSessionBtn.setAttribute('aria-expanded', 'false'); },
+  });
 }
 
 // a looping animation keeps its phase across redraws (sidebar cards and the running sysop turn are drawn again on events): start it where the clock is
@@ -2552,13 +2813,10 @@ export function renderTabs(force = false) {
     dom.sidebarShellsSectionEl.classList.toggle('hidden', shellCount === 0 && agentCount === 0);
   }
 
-  // Mobile Switcher Pill counter + Thumb-Zone Sessions Bottom Sheet
+  // Mobile Drawer (Tide/Focus/All + Inbox) + Menu Button Attention Dot
   renderSwitcherCount();
   busyPill(dom.mobileSessionsBusyEl, busy);
-  if (dom.sfilterCountAllEl) dom.sfilterCountAllEl.textContent = String(state.terminals.length + parkedPins.length);
-  if (dom.sfilterCountAgentsEl) dom.sfilterCountAgentsEl.textContent = String(agentCount);
-  if (dom.sfilterCountShellsEl) dom.sfilterCountShellsEl.textContent = String(shellCount);
-  renderMobileSessions(repoGroups, shellTerms, parkedPins);
+  renderMobileSessions(repoGroups, shellTerms, parkedPins, { attnItems: lastAttention, attnInfo, tideAt });
 
   renderActiveStrip(parkedPins);
 
@@ -2657,21 +2915,27 @@ export function renderTabs(force = false) {
   announceSwitch();
 }
 
-// The mobile switcher's count, marked when a tab other than the active one waits on a dialog
+// The mobile menu button's attention dot: shown quietly only when another tab asks or has a new unread answer
 function renderSwitcherCount() {
   if (!dom.mobileSwitcherCountEl) return;
   const hasBgAttention = state.terminals.some((t) => t.address !== state.activeId && tabState(t) === 'blocked');
-  dom.mobileSwitcherCountEl.textContent = String(state.terminals.length);
+  const hasBgUnseen = !hasBgAttention && lastAttention.some((it) => it.kind === 'ready');
+  dom.mobileSwitcherCountEl.textContent = '';
+  dom.mobileSwitcherCountEl.classList.toggle('hidden', !hasBgAttention && !hasBgUnseen);
   dom.mobileSwitcherCountEl.classList.toggle('has-attention', hasBgAttention);
+  dom.mobileSwitcherCountEl.classList.toggle('is-ready', hasBgUnseen);
 }
 
-// The bar above the terminal (and the mobile switcher's icon): the active tab's name, agent, subtitle, state and worktree button
+// The bar above the terminal (and the mobile 2-line session header): the active tab's name, agent, subtitle, state and worktree
 function renderActiveStrip(parkedPins) {
   const active = state.terminals.find((t) => t.address === state.activeId);
   const termCtxSepEl = document.querySelector('.term-ctx-sep');
   if (dom.btnInterruptEl) {
+    const aSt = active ? tabState(active) : 'idle';
     dom.btnInterruptEl.disabled = !active;
     dom.btnInterruptEl.classList.toggle('is-disabled', !active);
+    dom.btnInterruptEl.classList.toggle('is-hot', Boolean(active) && aSt === 'working');
+    dom.btnInterruptEl.classList.toggle('is-muted', !active || aSt !== 'working');
   }
   if (active) {
     const aParts = tabTitleParts(active);
@@ -2699,6 +2963,17 @@ function renderActiveStrip(parkedPins) {
     const aWtBranch = isLiveWt ? (active.labels['swarmbox.branch'] || 'worktree') : '';
     const aWtBase = (active.labels && active.labels['swarmbox.base']) || 'main';
     const aCs = tabAgentKind(active) ? cardStatus(active, aState) : null;
+    if (dom.mobileActiveStateEl) {
+      dom.mobileActiveStateEl.dataset.state = aState;
+      dom.mobileActiveStateEl.textContent = tabAgentKind(active) ? stateWord(aState) : 'shell';
+    }
+    const mobileDetail = aWtBranch ? `⎇ ${aWtBranch.replace(/^sb\//, '')}` : (active.repo && active.repo.branch ? active.repo.branch : '');
+    if (dom.mobileSessionSepEl) dom.mobileSessionSepEl.classList.toggle('hidden', !mobileDetail);
+    if (dom.mobileActiveWtEl) {
+      dom.mobileActiveWtEl.textContent = mobileDetail;
+      dom.mobileActiveWtEl.classList.toggle('hidden', !mobileDetail);
+      dom.mobileActiveWtEl.classList.toggle('is-wt', Boolean(aWtBranch));
+    }
     // the worktree button carries its work's glyph and count; its title says it in words
     const aWork = aWtBranch && aCs && aCs.work ? aCs.work : null;
     const aWorkHtml = aWork
@@ -2731,6 +3006,12 @@ function renderActiveStrip(parkedPins) {
     const hasParked = parkedPins.length > 0;
     if (dom.activeDotEl) dom.activeDotEl.dataset.state = 'idle';
     if (dom.activeNameEl) dom.activeNameEl.textContent = hasParked ? tr('tabs.sessions_parked') : tr('tabs.no_active_tab');
+    if (dom.mobileActiveStateEl) {
+      dom.mobileActiveStateEl.dataset.state = 'idle';
+      dom.mobileActiveStateEl.textContent = hasParked ? tr('tabs.parked', { n: parkedPins.length }) : tr('chrome.st_idle');
+    }
+    if (dom.mobileSessionSepEl) dom.mobileSessionSepEl.classList.add('hidden');
+    if (dom.mobileActiveWtEl) dom.mobileActiveWtEl.classList.add('hidden');
     if (dom.mobileSwitcherIcoEl) dom.mobileSwitcherIcoEl.innerHTML = '';
     if (dom.activeAgentEl) dom.activeAgentEl.classList.add('hidden');
     if (dom.topbarWtBtnEl) dom.topbarWtBtnEl.classList.add('hidden');

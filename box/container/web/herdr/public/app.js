@@ -68,7 +68,7 @@ import {
   openPendingWorktreesPopover,
   requestCloseTab,
 } from './app/worktrees.js';
-import { initTabs, renderTabs as renderTabCards, goToNextAttention, revealTab, wakeAll } from './app/tabs.js';
+import { initTabs, renderTabs as renderTabCards, goToNextAttention, revealTab, wakeAll, openMobileSessionSheet } from './app/tabs.js';
 import { layoutPending, skippedRemoteLayout } from './app/sidebar-layout.js';
 import { initAskBar, renderAskBar, toggleHistory as toggleAskHistory } from './app/ask-bar.js';
 import { tabState, tabTitleParts, tabAgentKind } from './app/icons.js';
@@ -80,6 +80,7 @@ import {
   makeNewAgentCtxRow,
   ctxSessionWhy,
   makeCtxChip,
+  openSessionContextPopover,
   renderTopbarCtx,
   makeRepoCtxPill,
   initSysopContext,
@@ -110,7 +111,7 @@ import {
 } from './app/sysop-layout.js';
 import { initVoice } from './app/voice.js';
 import { initSysopZoom } from './app/sysop-zoom.js';
-import { initCommandPalette, isPaletteKey, openCommandPalette, toggleCommandPalette } from './app/palette.js';
+import { initCommandPalette, isPaletteKey, openCommandPalette, toggleCommandPalette, parkTab } from './app/palette.js';
 import { matchShortcut } from './app/shortcuts.js';
 import { maybeStartTour } from './app/tour.js';
 import { fetchAgentAuth, openAgentAuthSheet, openAgentConnect, disconnectAgentAuth, maybeOpenAgentAuth, isAgentAuthOpen } from './app/agent-auth.js';
@@ -153,10 +154,10 @@ const {
   popoverBackdropEl,
   popoverEl,
   mobileSwitcherBtn,
+  mobileSessionBtn,
   sessionsSheetEl,
   sessionsSheetHandleEl,
   sessionsSheetHeadEl,
-  sessionsFilterBarEl,
   btnSessionsClose,
   btnMobileNewAgent,
   btnMobileNewShell,
@@ -885,8 +886,11 @@ registerActions({
   openFileDrawerInline,
   openFilePreview,
   openLogInDrawer,
+  openPendingWorktreesPopover,
+  openSessionContextPopover,
   openSettings,
   openWorktreePopover,
+  parkTab,
   renderSettingsBody,
   renderTabs,
   renderTopbarCtx,
@@ -1122,15 +1126,22 @@ if (sheetBackdropEl) {
   });
 }
 
-// Mobile Switcher Pill: tap opens thumb-zone Sessions sheet; horizontal swipe switches adjacent tabs!
+// Mobile Menu Button (☰): opens the Left Slide-Over Drawer (Tide/Focus/All + Inbox + Compact Studio Dock).
 if (mobileSwitcherBtn) {
+  mobileSwitcherBtn.addEventListener('click', () => {
+    setMobileSessions(appEl.dataset.mobileSessions !== '1');
+  });
+}
+
+// Mobile Center Session Trigger: tap opens active session actions; horizontal swipe switches adjacent tabs.
+if (mobileSessionBtn) {
   let pillSwipe = null;
   let suppressPillClick = false;
-  mobileSwitcherBtn.addEventListener('pointerdown', (e) => {
+  mobileSessionBtn.addEventListener('pointerdown', (e) => {
     if (!isMobileLayout() || (e.button !== undefined && e.button !== 0)) return;
     pillSwipe = { id: e.pointerId, startX: e.clientX, startY: e.clientY, handled: false };
   });
-  mobileSwitcherBtn.addEventListener('pointermove', (e) => {
+  mobileSessionBtn.addEventListener('pointermove', (e) => {
     if (!pillSwipe || e.pointerId !== pillSwipe.id || pillSwipe.handled) return;
     const dx = e.clientX - pillSwipe.startX;
     const dy = e.clientY - pillSwipe.startY;
@@ -1145,40 +1156,28 @@ if (mobileSwitcherBtn) {
         : (base - 1 + state.terminals.length) % state.terminals.length;
       const target = state.terminals[nextIdx];
       if (target && target.address !== state.activeId) {
+        mobileSessionBtn.classList.remove('swipe-left', 'swipe-right');
+        void mobileSessionBtn.offsetWidth;
+        mobileSessionBtn.classList.add(dx < 0 ? 'swipe-left' : 'swipe-right');
         connectPty(target.address);
       }
     }
   });
   const clearPillSwipe = () => { pillSwipe = null; };
-  mobileSwitcherBtn.addEventListener('pointerup', clearPillSwipe);
-  mobileSwitcherBtn.addEventListener('pointercancel', clearPillSwipe);
-  mobileSwitcherBtn.addEventListener('click', () => {
+  mobileSessionBtn.addEventListener('pointerup', clearPillSwipe);
+  mobileSessionBtn.addEventListener('pointercancel', clearPillSwipe);
+  mobileSessionBtn.addEventListener('click', () => {
     if (suppressPillClick) return;
-    setMobileSessions(appEl.dataset.mobileSessions !== '1');
+    openMobileSessionSheet();
   });
 }
 if (btnSessionsClose) {
   btnSessionsClose.addEventListener('click', () => setMobileSessions(false));
 }
-if (sessionsFilterBarEl) {
-  sessionsFilterBarEl.addEventListener('click', (e) => {
-    const btn = e.target && e.target.closest('.sfilter-pill[data-filter]');
-    if (!btn) return;
-    const next = btn.dataset.filter;
-    if (!next || next === state.mobileSessionsFilter) return;
-    state.mobileSessionsFilter = next;
-    for (const p of sessionsFilterBarEl.querySelectorAll('.sfilter-pill')) {
-      const on = p.dataset.filter === next;
-      p.classList.toggle('is-on', on);
-      p.setAttribute('aria-selected', on ? 'true' : 'false');
-    }
-    renderTabs(true);
-  });
-}
 if (btnMobileNewAgent) {
   btnMobileNewAgent.addEventListener('click', () => {
     setMobileSessions(false);
-    openNewAgentPopover(false);
+    openNewAgentPopover(false, '', { showProjectPicker: true });
   });
 }
 if (btnMobileNewShell) {
@@ -1196,16 +1195,13 @@ document.addEventListener('keydown', (e) => {
   }
 });
 
-// Native-feeling swipe-to-dismiss on mobile Sessions sheet (from top drag handle or header bar).
-if (sessionsSheetEl && sessionsSheetHandleEl) {
-  let sDrag = null;
-  let suppressSHandleClick = false;
-  const sGrabZones = [sessionsSheetHandleEl, sessionsSheetHeadEl].filter(Boolean);
-
-  const endSDrag = (cancel) => {
-    if (!sDrag) return;
-    const d = sDrag;
-    sDrag = null;
+// Native-feeling horizontal swipe-to-dismiss on the mobile Left Drawer (and left-edge swipe to open).
+if (sessionsSheetEl) {
+  let dDrag = null;
+  const endDDrag = (cancel) => {
+    if (!dDrag) return;
+    const d = dDrag;
+    dDrag = null;
     sessionsSheetEl.classList.remove('is-dragging');
     if (sheetBackdropEl) {
       sheetBackdropEl.classList.remove('is-dragging');
@@ -1213,71 +1209,82 @@ if (sessionsSheetEl && sessionsSheetHandleEl) {
     }
     sessionsSheetEl.style.transform = '';
     if (!d.moved) return;
-    suppressSHandleClick = true;
-    setTimeout(() => { suppressSHandleClick = false; }, 220);
-    const dismissDist = Math.min(120, d.sheetH * 0.26);
-    const freshVy = (performance.now() - d.lastT) < 90 ? d.vy : 0;
-    const shouldClose = !cancel && (d.offset > dismissDist || (freshVy > 0.45 && d.offset > 30));
+    const dismissDist = Math.min(110, d.drawerW * 0.30);
+    const freshVx = (performance.now() - d.lastT) < 90 ? d.vx : 0;
+    const shouldClose = !cancel && (d.offset < -dismissDist || (freshVx < -0.45 && d.offset < -24));
     if (shouldClose) setMobileSessions(false);
   };
 
-  const onSDown = (e) => {
+  sessionsSheetEl.addEventListener('pointerdown', (e) => {
     if (!isMobileLayout() || appEl.dataset.mobileSessions !== '1') return;
     if (e.button !== undefined && e.button !== 0) return;
-    if (e.target && e.target.closest('button')) return;
+    if (e.target && e.target.closest('button, a, input')) return;
     const now = performance.now();
-    sDrag = {
+    dDrag = {
       id: e.pointerId,
-      target: e.currentTarget,
+      startX: e.clientX,
       startY: e.clientY,
-      lastY: e.clientY,
+      lastX: e.clientX,
       lastT: now,
       offset: 0,
-      vy: 0,
+      vx: 0,
       moved: false,
-      sheetH: sessionsSheetEl.getBoundingClientRect().height || 460,
+      locked: false,
+      drawerW: sessionsSheetEl.getBoundingClientRect().width || 320,
     };
-    try { e.currentTarget.setPointerCapture(e.pointerId); } catch (_) {}
-  };
-
-  const onSMove = (e) => {
-    if (!sDrag || e.pointerId !== sDrag.id) return;
-    const dy = e.clientY - sDrag.startY;
-    if (!sDrag.moved) {
-      if (Math.abs(dy) < 6) return;
-      sDrag.moved = true;
+  });
+  sessionsSheetEl.addEventListener('pointermove', (e) => {
+    if (!dDrag || e.pointerId !== dDrag.id) return;
+    const dx = e.clientX - dDrag.startX;
+    const dy = e.clientY - dDrag.startY;
+    if (!dDrag.locked) {
+      if (Math.abs(dx) < 8 && Math.abs(dy) < 8) return;
+      if (Math.abs(dy) > Math.abs(dx) * 1.1 || dx > 0) { dDrag = null; return; }
+      dDrag.locked = true;
+      dDrag.moved = true;
       sessionsSheetEl.classList.add('is-dragging');
       if (sheetBackdropEl) sheetBackdropEl.classList.add('is-dragging');
+      try { sessionsSheetEl.setPointerCapture(e.pointerId); } catch (_) {}
     }
     const now = performance.now();
-    const dt = Math.max(1, now - sDrag.lastT);
-    sDrag.vy = (e.clientY - sDrag.lastY) / dt;
-    sDrag.lastY = e.clientY;
-    sDrag.lastT = now;
-    sDrag.offset = dy >= 0 ? dy : dy * 0.18;
-    sessionsSheetEl.style.transform = `translateY(${Math.round(sDrag.offset)}px)`;
+    const dt = Math.max(1, now - dDrag.lastT);
+    dDrag.vx = (e.clientX - dDrag.lastX) / dt;
+    dDrag.lastX = e.clientX;
+    dDrag.lastT = now;
+    dDrag.offset = Math.min(0, dx);
+    sessionsSheetEl.style.transform = `translateX(${Math.round(dDrag.offset)}px)`;
     if (sheetBackdropEl) {
-      const p = Math.max(0, Math.min(1, sDrag.offset / Math.max(160, sDrag.sheetH)));
+      const p = Math.max(0, Math.min(1, Math.abs(dDrag.offset) / Math.max(160, dDrag.drawerW)));
       sheetBackdropEl.style.opacity = String(1 - p * 0.85);
     }
-  };
-
-  const onSUp = (e) => {
-    if (!sDrag || e.pointerId !== sDrag.id) return;
-    try { sDrag.target.releasePointerCapture(e.pointerId); } catch (_) {}
-    endSDrag(e.type === 'pointercancel');
-  };
-
-  for (const zone of sGrabZones) {
-    zone.addEventListener('pointerdown', onSDown);
-    zone.addEventListener('pointermove', onSMove);
-    zone.addEventListener('pointerup', onSUp);
-    zone.addEventListener('pointercancel', onSUp);
-  }
-  sessionsSheetHandleEl.addEventListener('click', () => {
-    if (suppressSHandleClick) return;
-    setMobileSessions(false);
   });
+  const onDUp = (e) => {
+    if (!dDrag || e.pointerId !== dDrag.id) return;
+    try { sessionsSheetEl.releasePointerCapture(e.pointerId); } catch (_) {}
+    endDDrag(e.type === 'pointercancel');
+  };
+  sessionsSheetEl.addEventListener('pointerup', onDUp);
+  sessionsSheetEl.addEventListener('pointercancel', onDUp);
+}
+if (termWrapEl) {
+  let edgeSwipe = null;
+  termWrapEl.addEventListener('pointerdown', (e) => {
+    if (!isMobileLayout() || appEl.dataset.mobileSessions === '1' || appEl.dataset.mobileSysop === '1') return;
+    if (e.clientX <= 18) edgeSwipe = { id: e.pointerId, x: e.clientX, y: e.clientY };
+  }, { passive: true });
+  termWrapEl.addEventListener('pointermove', (e) => {
+    if (!edgeSwipe || e.pointerId !== edgeSwipe.id) return;
+    const dx = e.clientX - edgeSwipe.x;
+    const dy = e.clientY - edgeSwipe.y;
+    if (Math.abs(dy) > 24 && Math.abs(dy) > Math.abs(dx)) { edgeSwipe = null; return; }
+    if (dx > 32 && dx > Math.abs(dy) * 1.4) {
+      edgeSwipe = null;
+      setMobileSessions(true);
+    }
+  }, { passive: true });
+  const clearEdge = () => { edgeSwipe = null; };
+  termWrapEl.addEventListener('pointerup', clearEdge, { passive: true });
+  termWrapEl.addEventListener('pointercancel', clearEdge, { passive: true });
 }
 
 // Native-feeling swipe-to-dismiss on mobile Sysop sheet (from top drag handle or header bar).

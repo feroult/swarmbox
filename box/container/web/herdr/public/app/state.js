@@ -31,17 +31,19 @@ export const dom = {
   agentsBusyCountEl: byId('agents-busy-count'),
   topbarTabsEl: byId('topbar-tabs'),
   mobileSwitcherBtn: byId('btn-mobile-switcher'),
+  mobileSessionBtn: byId('btn-mobile-session'),
   mobileSwitcherIcoEl: byId('mobile-switcher-ico'),
   mobileSwitcherCountEl: byId('mobile-switcher-count'),
+  mobileActiveStateEl: byId('mobile-active-state'),
+  mobileSessionSepEl: byId('mobile-session-sep'),
+  mobileActiveWtEl: byId('mobile-active-wt'),
+  mobileConnPillEl: byId('mobile-conn-pill'),
+  mobileConnTextEl: byId('mobile-conn-text'),
   sessionsSheetEl: byId('sessions-sheet'),
   sessionsSheetHandleEl: byId('sessions-sheet-handle'),
   sessionsSheetHeadEl: byId('sessions-sheet-head'),
   sessionsSheetBodyEl: byId('sessions-sheet-body'),
-  sessionsFilterBarEl: byId('sessions-filter-bar'),
   mobileSessionsBusyEl: byId('mobile-sessions-busy'),
-  sfilterCountAllEl: byId('sfilter-count-all'),
-  sfilterCountAgentsEl: byId('sfilter-count-agents'),
-  sfilterCountShellsEl: byId('sfilter-count-shells'),
   btnSessionsClose: byId('btn-sessions-close'),
   btnMobileNewAgent: byId('btn-mobile-new-agent'),
   btnMobileNewShell: byId('btn-mobile-new-shell'),
@@ -377,9 +379,15 @@ export function syncConnPill() {
   }
   const snap = connSnapshot(now);
   const view = connView(snap, now);
+  const pillClass = `conn-pill ${view.pill}`;
+  const pillText = t(view.pill === 'warn' ? 'chrome.conn_reconnecting_terminal' : 'chrome.conn_live');
   if (dom.connPillEl && dom.connTextEl) {
-    dom.connPillEl.className = `conn-pill ${view.pill}`;
-    dom.connTextEl.textContent = t(view.pill === 'warn' ? 'chrome.conn_reconnecting_terminal' : 'chrome.conn_live');
+    dom.connPillEl.className = pillClass;
+    dom.connTextEl.textContent = pillText;
+  }
+  if (dom.mobileConnPillEl && dom.mobileConnTextEl) {
+    dom.mobileConnPillEl.className = pillClass;
+    dom.mobileConnTextEl.textContent = pillText;
   }
   renderConnBanner(view.banner);
   renderSysopDotConn(state.eventsConnected);
