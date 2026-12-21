@@ -1,3 +1,0 @@
-- Added: in the installed app (Home Screen or installed from Chrome), a link to a preview of the box, from a terminal, an agent or a Markdown file, opens full screen inside the app under a slim bar (reload, open in the browser, close) instead of leaving for the system browser; `localhost:<port>` of a shared port opens as its preview, and the system's Back closes it.
-- Fixed: a preview opened in the Studio's Previews panel no longer says "did not load" at once; a shared preview whose server is down shows the sentence to start it instead of a broken frame.
-- Fixed: tapping a URL in the terminal on a phone opens it on the first tap, and the URL under the finger, not one printed there before; a URL with a port and a path is no longer read as a file of the box.

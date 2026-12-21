@@ -1,2 +1,0 @@
-- Changed: on a phone, holding the terminal to select text now shows a clear, colored bar that names the mode, says what to do and has a large Cancel button; once text is selected it says how many lines and Copy stands out.
-- Fixed: Copy in the phone's text selection was white on a light color in Catppuccin and other dark themes; it now reads well in every theme, as does a pressed terminal key.

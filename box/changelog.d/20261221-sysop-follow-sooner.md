@@ -1,2 +1,0 @@
-- Changed: on a phone, the Sysop's sheet closes as soon as the Sysop starts typing into an agent, not seconds later when the agent's screen has settled.
-- Fixed: on a phone, a command the Sysop runs in a shell now also closes its sheet and shows that shell; before, only a message to an agent did.

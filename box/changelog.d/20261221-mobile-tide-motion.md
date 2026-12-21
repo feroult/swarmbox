@@ -1,2 +1,0 @@
-- Changed: on a phone, the Web Studio's drawer now shows the tide move: an idle agent sleeps with its z, a working one has its beam and bob, dozing rows and the docks show `zZz`, a row shrinks into its doze and slides into the dock, and what moved while the drawer was closed slides when it opens.
-- Changed: on a phone, the Web Studio's drawer is wider (90% of the screen, up to 400 px; it stopped at 320 px), so names and answers are cut less.

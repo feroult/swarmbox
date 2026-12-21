@@ -1,1 +1,0 @@
-- Changed: on a phone, the Web Studio top bar now separates the left menu button from the two-line active session header (with swipe-to-switch and a tap action sheet), and the menu opens a left slide-over drawer with the Inbox, All/Tide/Focus density, sleeping agent dock, and the compact Studio toolbar.
