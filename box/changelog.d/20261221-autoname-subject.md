@@ -1,0 +1,1 @@
+- Fixed: the automatic tab names follow the subject of the work, not the step of the moment: a request to commit, merge, test or release no longer renames a tab ("Commit e merge" replaced "Microfone no PWA"), and an already named tab is renamed only when two requests in a row move to another subject.

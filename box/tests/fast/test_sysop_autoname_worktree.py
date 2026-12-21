@@ -135,7 +135,10 @@ class AutoNamerTest(unittest.TestCase):
         self.now += 30.0
         self.assertIsNone(namer.handle_event(self._turn()))
 
-        # Past it, an auto-named tab is renamed again when the goal changed: names are not frozen
+        # Past it, an auto-named tab is renamed again when the subject changed, confirmed by the next call: names are not frozen
+        self.now += 200.0
+        self.assertIsNone(namer.handle_event(self._turn()))
+        tabs.screens["t1"] += "\nthe redirect after login still loops"
         self.now += 200.0
         self.assertEqual(namer.handle_event(self._turn()), "Login Redirect")
         self.assertEqual(tabs.tabs[0]["title"], "Login Redirect")
@@ -254,6 +257,28 @@ class AutoNamerTest(unittest.TestCase):
         self.assertIsNone(namer.handle_event(self._turn(event="status")))
         self.assertEqual(len(calls), 1)
 
+    def test_a_named_tab_changes_subject_only_when_two_calls_in_a_row_say_so(self):
+        # December 2026: a tab about the microphone of the PWA was renamed "Commit e merge" by a request to commit and merge.
+        tabs = FakeTabs([{"tab": "t1", "name": "api", "cmd": "claude", "title": "Microfone no PWA", "title_source": "auto"}], {})
+        reqs = [["o microfone nao grava no PWA do iphone", "pode fazer commit e merge na main local entao"]]
+        suggested = ["Mic Commit"]
+        logs = []
+        namer = self._namer(tabs, suggested, requests=lambda a, c: list(reqs[0]), recheck=0.0, log=logs.append)
+        self.assertIsNone(namer.handle_event(self._turn()))                   # one call off the subject: kept
+        self.assertIn("proposed 1/2", logs[-1])
+        reqs[0].append("agora o botao de gravar no iphone ainda falha")
+        suggested[0] = "KEEP"                                                  # back on the subject: the proposal is forgotten
+        self.now += 1.0
+        self.assertIsNone(namer.handle_event(self._turn()))
+        reqs[0].append("vamos mudar de assunto: o cache do checkout expira cedo")
+        suggested[0] = "Cache do Checkout"
+        self.now += 1.0
+        self.assertIsNone(namer.handle_event(self._turn()))
+        reqs[0].append("aumente o TTL do cache do checkout para 1h")
+        self.now += 1.0
+        self.assertEqual(namer.handle_event(self._turn()), "Cache do Checkout")
+        self.assertEqual(tabs.renames, [("t1", "Cache do Checkout", "auto")])
+
     def test_a_failed_naming_call_is_logged_and_retried(self):
         tabs = FakeTabs([{"tab": "t1", "name": "api", "cmd": "claude"}], {})
         logs = []
@@ -290,6 +315,10 @@ class AutoNamerTest(unittest.TestCase):
         # December 2026: the kind of message is no subject ("Pergunta sobre GPU/CPU..." had been cut to "Pergunta").
         self.assertEqual(autoname.clean_suggested_title("Pergunta sobre GPU/CPU no voice addon"), "GPU/CPU no voice")
         self.assertEqual(autoname.clean_suggested_title("Pergunta"), "")
+        # December 2026: a step of the workflow is no subject ("Commit e merge" renamed a tab about the PWA microphone).
+        for raw in ("Commit e merge", "Commit + Merge", "Merge na main", "Testes", "Fix tests", "Release e deploy"):
+            self.assertEqual(autoname.clean_suggested_title(raw), "", raw)
+        self.assertEqual(autoname.clean_suggested_title("Merge Button"), "Merge Button")
         for raw in ("Mobile Sysop Sheet Redesign", "Fix the OAuth login flow", "Cmd+C macOS"):
             self.assertLessEqual(len(autoname.clean_suggested_title(raw)), autoname.MAX_TITLE_CHARS)
 
