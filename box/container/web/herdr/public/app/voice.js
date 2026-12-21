@@ -153,6 +153,8 @@ export function showVoiceFeedback(msg, tone = '', ms = 3500) {
   }
 }
 
+// idle, starting (the tap is taken, the microphone is not open yet: an iPhone takes up to a second), recording, sending. The recording bar
+// shows from starting on, so a tap answers at once; it says the microphone opens, and counts only once it is heard.
 export function setVoiceState(nextState) {
   dom.appEl.dataset.voiceState = nextState;
   const isRec = nextState === 'recording';
@@ -331,7 +333,12 @@ export function declineMicAsk() {
 
 function startBoxWay() {
   if (!keepsMic() || keptMic || micAsked()) { startWavRecording(); return; }
+  setVoiceState('starting');
+  const wait = { cancelled: false };
+  planWait = wait;
   micGranted().then((granted) => {
+    if (planWait !== wait) return;   // discarded meanwhile
+    planWait = null;
     if (granted) { setMicAsked(true); startWavRecording(); return; }
     setVoiceState('idle');
     revealSysop();
@@ -414,19 +421,24 @@ export async function startWavRecording() {
   const md = navigator.mediaDevices;
   const AC = window.AudioContext || window.webkitAudioContext;
   if (!md) {   // an insecure context (plain http through a tunnel) has no mediaDevices at all
+    setVoiceState('idle');
     showVoiceFeedback(t('voice.needs_https'), 'error', 6000);
     return;
   }
   if (!md.getUserMedia || !AC) {
+    setVoiceState('idle');
     showVoiceFeedback(t('voice.cannot_record'), 'error', 6000);
     return;
   }
   const starting = { cancelled: false };
   wavStarting = starting;
+  setVoiceState('starting');
+  const askedAt = performance.now();
   let stream = null;
   let ctx = null;
   try {
     stream = await openMic(md);
+    const openAt = performance.now();
     if (starting.cancelled) throw Object.assign(new Error('cancelled'), { cancelled: true });
     ctx = new AC();
     if (ctx.state === 'suspended') await ctx.resume();
@@ -462,12 +474,15 @@ export async function startWavRecording() {
     recTimerHandle = setInterval(() => {
       updateVoiceTimers(formatRecTime(Date.now() - recStartMs));
     }, 250);
-    reportVoice('start', { engine: 'box' });
+    // where a slow start went: the microphone (the system's), then the audio context
+    reportVoice('start', { engine: 'box', mic_ms: Math.round(openAt - askedAt), audio_ms: Math.round(performance.now() - openAt) });
   } catch (err) {
-    if (wavStarting === starting) wavStarting = null;
+    const mine = wavStarting === starting;
+    if (mine) wavStarting = null;
     if (err && err.cancelled) closeMic(stream);   // a discard while the prompt was open: the stream is fine, only not wanted now
     else stopStream(stream);
     try { if (ctx) ctx.close(); } catch (_) {}
+    if (!mine) return;   // discarded while it opened (the page is idle since), and maybe tapped again: that one has the bar
     setVoiceState('idle');
     if (!(err && err.cancelled)) {
       if (keepsMic() && micRefused(err)) setMicAsked(false);   // refused: the next Speak explains again
@@ -754,14 +769,15 @@ async function startTalk(kind) {
   }
   const starting = { cancelled: false };
   talkStarting = starting;
+  setVoiceState('starting');
   let stream = null;
   if (!ownMic) {
     try {
       stream = await md.getUserMedia(MIC_AUDIO);
     } catch (err) {
       if (talkStarting === starting) talkStarting = null;
-      setVoiceState('idle');
       if (!starting.cancelled) {
+        setVoiceState('idle');
         showVoiceFeedback(micErrorText(err), 'error', 6000);
         reportVoice('mic_error', { engine: kind, error: (err && err.name) || 'Error' });
       }
@@ -904,10 +920,15 @@ function installThenTalk(rest, pref) {
   const lang = speechLang();
   let settled = false;
   setVoiceState('starting');
+  const wait = { cancelled: false };
+  planWait = wait;
+  // the bar's discard ends the wait; the language pack goes on installing for the next Speak
+  const discarded = () => { if (planWait === wait) { planWait = null; return false; } return true; };
   const timer = setTimeout(() => {
     if (settled) return;
     settled = true;
     syncVoiceHint();
+    if (discarded()) return;
     if (rest.length) {
       showVoiceFeedback(t('voice.device_downloading_meanwhile', { lang }), '', 6000);
       runPlan(rest, pref);
@@ -922,6 +943,7 @@ function installThenTalk(rest, pref) {
     if (!settled) {
       settled = true;
       clearTimeout(timer);
+      if (discarded()) return;
       if (ok) startTalk('device');
       else if (rest.length) runPlan(rest, pref);
       else {
@@ -955,7 +977,6 @@ export function startVoiceCapture(mic = null) {
       clearTimeout(timer);
       if (planWait !== wait) return;
       planWait = null;
-      setVoiceState('idle');
       runPlan(currentPlan(), storedEngine());
     });
     return;
@@ -980,7 +1001,7 @@ const voicePageShown = () => state.settingsOpen && state.settingsSection === 'vo
 export const HEALTH_WAIT_MS = 4000;   // under the 5 s a tap lets a page act for it (Chrome's install() of a language pack)
 let healthAnswered = false;   // the box answered /voice/health once (ok or not) in this page
 let firstHealth = null;       // the first probe, while it has not answered: a Speak waits for it (startVoiceCapture)
-let planWait = null;          // { cancelled }: a Speak waiting for it
+let planWait = null;          // { cancelled }: a Speak waiting for it, or for what comes before its microphone (a discard takes it away)
 export function probeVoiceHealth() {
   const before = JSON.stringify([state.voiceAddonAvailable, state.voiceBox, state.voiceDevice]);
   const health = fetch('/voice/health', { credentials: 'same-origin', cache: 'no-store' })

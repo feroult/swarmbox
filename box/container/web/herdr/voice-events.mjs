@@ -9,6 +9,7 @@ import { clientOrigin, createSizeLog } from './size-log.mjs';
 
 export const VOICE_EVENTS = new Set(['start', 'mic_error', 'mic_silent', 'mic_ask', 'mic_check', 'speech_error', 'no_engine', 'upload_error']);
 const FIELDS = ['engine', 'error', 'permission', 'health'];
+const TIMES = ['mic_ms', 'audio_ms'];   // whole milliseconds a start took, a minute at most
 const VALUE = /^[A-Za-z0-9_.:-]{1,48}$/;
 
 // { event, fields } of a posted body, or null when it is not an event of Speak
@@ -19,6 +20,7 @@ export function voiceEventLine(body) {
     const v = body[k];
     if (typeof v === 'string' && VALUE.test(v)) fields[k] = v;
   }
+  for (const k of TIMES) if (Number.isInteger(body[k]) && body[k] >= 0 && body[k] <= 60000) fields[k] = String(body[k]);
   if (typeof body.app === 'boolean') fields.app = body.app ? 'yes' : 'no';
   return { event: body.event, fields };
 }

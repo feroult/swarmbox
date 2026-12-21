@@ -447,6 +447,25 @@ console.log(JSON.stringify({ calls, tracks: mic.tracks.map((t) => t.stopped), cl
 """)
         self.assertEqual(got, {"calls": 1, "tracks": [True], "closed": [True]})
 
+    def test_a_tap_shows_the_bar_before_the_microphone_opens_and_a_discard_meanwhile_leaves_the_next_tap_alone(self):
+        # an iPhone takes up to a second to open the microphone: the page said nothing until then
+        got = run_client(self, r"""
+const at = () => dom.appEl.dataset.voiceState;
+dom.btnMic.click();
+const tapped = at();
+voice.stopVoiceCapture(false);
+const discarded = at();
+dom.btnMic.click();   // again, while the first microphone still opens
+mic.pending.shift()(); await tick();
+const second = at();   // the first one came: it is let go, and the second's bar stays
+await grant();
+await tick(5);
+const start = events.filter((e) => e.event === 'start');
+console.log(JSON.stringify({ states: [tapped, discarded, second, at()], first: mic.tracks[0].stopped, starts: start.length,
+  timed: Number.isInteger(start[0].mic_ms) && Number.isInteger(start[0].audio_ms) }));
+""")
+        self.assertEqual(got, {"states": ["starting", "idle", "starting", "recording"], "first": True, "starts": 1, "timed": True})
+
     def test_the_home_screen_app_takes_its_last_stream_again_until_it_ends_or_the_app_leaves_the_screen(self):
         # iOS asks again on each getUserMedia of a Home Screen app: there one stream serves the next recordings; a browser tab stops it
         got = run_client(self, r"""

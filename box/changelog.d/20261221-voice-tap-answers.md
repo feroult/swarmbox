@@ -1,0 +1,1 @@
+- Fixed: tapping Speak now shows the recording bar at once, with "Opening the microphone…" until it is heard, instead of nothing for up to a second on an iPhone; discarding meanwhile works, and voice-client.log says how long each start took.

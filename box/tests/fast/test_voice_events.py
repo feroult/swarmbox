@@ -37,7 +37,7 @@ const post = async (body, raw = null) => {
 };
 const out = [];
 out.push(await post({ event: 'mic_error', engine: 'box', error: 'NotAllowedError', permission: 'prompt', app: true, health: 'answered' }));
-out.push(await post({ event: 'start', engine: 'box', error: 'two words', words: 'what I said', app: 'yes' }));
+out.push(await post({ event: 'start', engine: 'box', error: 'two words', words: 'what I said', app: 'yes', mic_ms: 840, audio_ms: 'long' }));
 out.push(await post({ event: 'rm -rf' }));
 out.push(await post(null, '{not json'));
 out.push(await post({ event: 'start', engine: 'x'.repeat(100) }));
@@ -88,7 +88,7 @@ class VoiceEvents(unittest.TestCase):
         self.assertEqual(lines[0], 'mic_error engine=box error=NotAllowedError permission=prompt health=answered app=yes via=direct '
                                    'ip=127.0.0.1 ua="Safari 26 iOS"')
         # a value that is not one plain word, a field it does not know, a long one: left out, never written
-        self.assertEqual(lines[1], 'start engine=box via=direct ip=127.0.0.1 ua="Safari 26 iOS"')
+        self.assertEqual(lines[1], 'start engine=box mic_ms=840 via=direct ip=127.0.0.1 ua="Safari 26 iOS"')
         self.assertEqual(lines[2], 'start via=direct ip=127.0.0.1 ua="Safari 26 iOS"')
         self.assertEqual(len(lines), 3)
 

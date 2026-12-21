@@ -177,12 +177,16 @@ What the service guarantees:
 
 Whisper is called through one function (`stt.transcribe`), with `-l` from `voice.language` (`-l auto` for detection: the default of `whisper-cli` is English), the multilingual model, `-t` (half the CPUs, at most 8, on the CPU), and `--prompt` only when a vocabulary is set.
 
+A tap on Speak answers at once: the recording bar opens with *Opening the microphone…* (Discard works already) and turns into the
+recording, red dot and clock, when the microphone is really heard. An iPhone can take up to a second to open it.
+
 ## Troubleshooting
 
 Each start of Speak and each failure of the microphone or the recognition is also one line of `<workspace>/.local/state/swarmbox/voice-client.log`
 (`voice.js` posts it to `/api/voice/event`): the event (`start`, `mic_ask`, `mic_error`, `mic_silent`, `mic_check`, `speech_error`, `no_engine`,
 `upload_error`), the engine, the error's name, what the browser's Permissions API said (`permission=`), whether it was an iPhone's Home
-Screen app (`app=yes`), whether the box had answered `/voice/health` yet (`health=`), and the device (`ua=`). Never the words or the audio.
+Screen app (`app=yes`), how long a start of the box's way took (`mic_ms=` until the system gave the microphone, `audio_ms=` for the
+page's audio after it), whether the box had answered `/voice/health` yet (`health=`), and the device (`ua=`). Never the words or the audio.
 When Speak failed on a phone, read the last lines there. It moves to `voice-client.log.1` at 256 KB.
 
 What you see in the Web Studio (or from `swarmbox-voice say`, which prints the sentences of the service with a full stop), why, and what to do. The Studio says each of these in its own language (Settings › Box › Language), and a screen reader hears them, with *Listening*, *Transcribing* and *Sent*.

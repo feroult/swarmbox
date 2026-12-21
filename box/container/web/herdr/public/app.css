@@ -3522,6 +3522,7 @@ button, .topbar, .sidebar, .sessions-sheet, .mobile-dock, .sysop-head, .goal-act
   align-items: center;
   gap: 8px;
 }
+.app[data-voice-state="starting"] .goal-actions,
 .app[data-voice-state="recording"] .goal-actions,
 .app[data-voice-state="sending"] .goal-actions { display: none; }
 
@@ -3532,6 +3533,7 @@ button, .topbar, .sidebar, .sessions-sheet, .mobile-dock, .sysop-head, .goal-act
   gap: 8px;
   min-width: 0;
 }
+.app[data-voice-state="starting"] .desktop-voice-bar,
 .app[data-voice-state="recording"] .desktop-voice-bar,
 .app[data-voice-state="sending"] .desktop-voice-bar { display: flex; }
 
@@ -3595,6 +3597,15 @@ button, .topbar, .sidebar, .sessions-sheet, .mobile-dock, .sysop-head, .goal-act
 .app[data-voice-state="sending"] .voice-timer,
 .app[data-voice-state="sending"] .voice-bars { display: none; }
 .app[data-voice-state="sending"] .voice-sending-label { display: inline; }
+/* the tap is taken, the microphone still opens: the bar without a clock, a dim dot; the words come only when it takes a moment, so a
+   microphone that opens at once shows no flash of them */
+.voice-starting-label { display: none; font-size: 13px; color: var(--text-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.app[data-voice-state="starting"] .voice-starting-label { display: inline; animation: voice-starting-in var(--dur-slow) ease-out 150ms backwards; }
+@keyframes voice-starting-in { from { opacity: 0; } }
+.app[data-voice-state="starting"] .voice-timer,
+.app[data-voice-state="starting"] .voice-bars { display: none; }
+.app[data-voice-state="starting"] .voice-rec-dot { background: var(--text-muted); box-shadow: none; }
+.app[data-voice-state="starting"] .voice-send-btn { opacity: 0.45; pointer-events: none; }
 /* the browser's own recognition: the words heard so far take the place of the level bars, held to the right so the newest word always
    shows and the oldest fade out on the left */
 .voice-live-words {
@@ -4131,6 +4142,9 @@ button, .topbar, .sidebar, .sessions-sheet, .mobile-dock, .sysop-head, .goal-act
   .sessions-sheet-body .tide-bar { padding: 2px 2px 0; }
   .sessions-sheet-body .tide-seg button { height: 24px; padding: 0 9px; }
   .sessions-sheet-body .tide-wake-all { margin-top: 2px; }
+  .sessions-sheet-body .repo-dock-face { width: 30px; height: 30px; }
+  .sessions-sheet-body .repo-dock-face .px-mini { width: 20px; height: 20px; }
+  .sessions-sheet-body .repo-dock-wake { height: 32px; }
   .ms-group {
     display: flex;
     flex-direction: column;
@@ -4142,9 +4156,6 @@ button, .topbar, .sidebar, .sessions-sheet, .mobile-dock, .sysop-head, .goal-act
   .ms-group-head {
     display: flex;
     align-items: center;
-  .sessions-sheet-body .repo-dock-face { width: 30px; height: 30px; }
-  .sessions-sheet-body .repo-dock-face .px-mini { width: 20px; height: 20px; }
-  .sessions-sheet-body .repo-dock-wake { height: 32px; }
     justify-content: space-between;
     gap: 6px;
     min-height: 24px;
@@ -4265,6 +4276,7 @@ button, .topbar, .sidebar, .sessions-sheet, .mobile-dock, .sysop-head, .goal-act
     overflow: hidden;
     text-overflow: ellipsis;
   }
+  .ms-row.is-dozing .tide-zzz { flex-shrink: 0; color: var(--text-muted); }
   .ms-doze-reply .agent-card-reply { font-size: 11px; color: var(--text-dim); }
   .ms-row.is-parked {
     border-style: dashed;
@@ -4276,7 +4288,6 @@ button, .topbar, .sidebar, .sessions-sheet, .mobile-dock, .sysop-head, .goal-act
     height: 34px;
     border-radius: 8px;
     flex-shrink: 0;
-  .ms-row.is-dozing .tide-zzz { flex-shrink: 0; color: var(--text-muted); }
     background: var(--ac-scene, rgba(0, 0, 0, 0.24));
     border: 1px solid var(--ac-border, rgba(255, 255, 255, 0.06));
     display: grid;
@@ -4289,6 +4300,8 @@ button, .topbar, .sidebar, .sessions-sheet, .mobile-dock, .sysop-head, .goal-act
     display: block;
     image-rendering: pixelated;
   }
+  .ms-ico.pixel-stage::after { border-radius: 6px; }
+  .ms-ico .pixel-zz { top: 0; right: -1px; }
   .ms-ico-shell {
     font-family: var(--mono);
     font-size: 13px;
@@ -4300,8 +4313,6 @@ button, .topbar, .sidebar, .sessions-sheet, .mobile-dock, .sysop-head, .goal-act
     min-width: 0;
     display: flex;
     flex-direction: column;
-  .ms-ico.pixel-stage::after { border-radius: 6px; }
-  .ms-ico .pixel-zz { top: 0; right: -1px; }
     gap: 3px;
   }
   .ms-top {
@@ -4667,6 +4678,7 @@ button, .topbar, .sidebar, .sessions-sheet, .mobile-dock, .sysop-head, .goal-act
     align-items: center;
     gap: 9px;
   }
+  .app[data-voice-state="starting"] .mobile-capsule,
   .app[data-voice-state="recording"] .mobile-capsule,
   .app[data-voice-state="sending"] .mobile-capsule { display: none; }
   .app[data-kb-term="1"][data-voice-state="idle"] .mobile-capsule { display: none; }
@@ -4756,6 +4768,7 @@ button, .topbar, .sidebar, .sessions-sheet, .mobile-dock, .sysop-head, .goal-act
     transition: transform var(--dur-fast) ease, filter var(--dur) ease;
   }
 
+  .app[data-voice-state="starting"] .mobile-voice-bar,
   .app[data-voice-state="recording"] .mobile-voice-bar,
   .app[data-voice-state="sending"] .mobile-voice-bar {
     display: flex;
@@ -4963,10 +4976,13 @@ button, .topbar, .sidebar, .sessions-sheet, .mobile-dock, .sysop-head, .goal-act
   .sysop-composer[data-ready="1"] .wa-fab-mic { display: none !important; }
 
   .sheet-voice-bar { display: none !important; }
+  .app[data-voice-state="starting"] .sysop-composer .goal-box,
   .app[data-voice-state="recording"] .sysop-composer .goal-box,
   .app[data-voice-state="sending"] .sysop-composer .goal-box,
+  .app[data-voice-state="starting"] .sysop-composer .wa-fab,
   .app[data-voice-state="recording"] .sysop-composer .wa-fab,
   .app[data-voice-state="sending"] .sysop-composer .wa-fab { display: none !important; }
+  .app[data-voice-state="starting"] .sheet-voice-bar,
   .app[data-voice-state="recording"] .sheet-voice-bar,
   .app[data-voice-state="sending"] .sheet-voice-bar {
     display: flex !important;
@@ -9877,6 +9893,7 @@ body.is-dragging-list, body.is-dragging-list * { cursor: grabbing !important; }
   .repo-dock-wake:hover .tide-zzz { opacity: 0; }
   .repo-dock-wake:hover .repo-dock-wake-txt { opacity: 1; }
 }
+/* a touch screen has no hover to swap them: the sleep sign and "wake N ↑" side by side (its N stands for the count) */
 @media (hover: none) {
   .repo-dock-wake { display: flex; align-items: center; gap: 8px; width: auto; padding: 0 8px; }
   .repo-dock-wake > span { position: static; padding: 0; }
@@ -9896,7 +9913,6 @@ body.is-dragging-list, body.is-dragging-list * { cursor: grabbing !important; }
 .tide-zzz i:nth-child(1) { font-size: 8px; }
 .tide-zzz i:nth-child(2) { font-size: 10px; animation-delay: 0.5s; }
 .tide-zzz i:nth-child(3) { font-size: 12px; animation-delay: 1s; }
-/* a touch screen has no hover to swap them: the sleep sign and "wake N ↑" side by side (its N stands for the count) */
 .tide-zzz b { margin-left: 4px; font-weight: 500; font-size: var(--fs-xs); }
 @keyframes tide-drift { 0%, 100% { opacity: 0.25; transform: translateY(1px); } 40% { opacity: 0.85; transform: translateY(-2px); } }
 
