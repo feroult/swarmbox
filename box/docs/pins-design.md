@@ -149,6 +149,13 @@ It runs inside `swarmbox-sysop` (`sysop.autoname`, default `1`; `autoname.py` an
 - After a call on a named tab that answered `KEEP`, no new call for 2 minutes (`RECHECK`).
 - No call when the input is the same as on the last call.
 
+**A wrong name is fixed, not waited for.** The gates above are for a new subject. When the current title names something the user never
+asked for (the example a request began with, a misreading) or the user says it is wrong, the model answers `FIX: <title>`, which applies
+at once: no backoff, no confirmation, also while a goal of the sysop runs. A named tab is therefore looked at on each new request (one call
+per request, only when the requests can be read), and once at the end of the turn after an automatic name, with the screen beside the
+requests. In that review, when no request came since the name, any title other than `KEEP` counts as a fix, marked or not. In the other calls the
+gates would have skipped, only a `FIX` changes the name.
+
 The gates and the call run on a worker thread, never on the one that reads the bus: the bus drops an event for a subscriber that is not
 reading, and a lost `start` leaves a tab unnamed until its turn ends. After the call the tab is listed once more, and a name the user or
 a goal gave it meanwhile stays.

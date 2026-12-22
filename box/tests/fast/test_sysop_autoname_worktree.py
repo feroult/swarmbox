@@ -251,10 +251,11 @@ class AutoNamerTest(unittest.TestCase):
         self.assertEqual(namer.run_due(), ["Login OAuth"])
         self.assertEqual(tabs.renames, [("t1", "Login OAuth", "auto")])
         self.assertIn("-> 'Login OAuth' on start", logs[-1])
-        # The end of that turn, with the same requests, makes no second call
-        self.now += 60.0
-        self.assertIsNone(namer.handle_event(self._turn(event="status")))
-        self.assertEqual(len(calls), 1)
+        # The end of that turn reviews the new name once; the same requests make no call after that
+        for _ in range(2):
+            self.now += 60.0
+            self.assertIsNone(namer.handle_event(self._turn(event="status")))
+            self.assertEqual(len(calls), 2)
 
     def test_a_request_the_sysop_typed_names_the_tab_while_its_goal_still_runs(self):
         # December 2026: a prompt sent by voice is typed by a sysop goal that runs some 10 s; its tab got a name only when the turn ended
@@ -263,6 +264,59 @@ class AutoNamerTest(unittest.TestCase):
         namer.handle_event(self._turn(event="start"))
         self.now += 3.0
         self.assertEqual(namer.run_due(), ["Login OAuth"])
+
+    def _named(self, answers, busy=None):
+        """a tab just named after the example its request began with; (tabs, requests, calls, namer), the turn still running"""
+        tabs = FakeTabs([{"tab": "t1", "name": "api", "cmd": "claude"}], {"t1": "Lendo autoname.py e usermsgs.py para a nomeacao das abas"})
+        reqs, calls = [["o popover, por exemplo; mas veja a nomeacao das abas"]], []
+        namer = self._namer(tabs, answers, busy=busy, requests=lambda a, c: list(reqs[0]), calls=calls)
+        namer.handle_event(self._turn(event="start"))
+        self.now += 3.0
+        self.assertEqual(namer.run_due(), ["Popover"])
+        return tabs, reqs, calls, namer
+
+    def test_a_correction_from_the_user_fixes_a_wrong_name_at_once(self):
+        busy, answers = [False], ["Popover"]
+        tabs, reqs, calls, namer = self._named(answers, busy)
+        reqs[0].append("nao e sobre o popover, e sobre a nomeacao das abas")
+        busy[0], answers[0] = True, "FIX: Nomear Abas"         # inside the backoff, and typed by a sysop goal that still runs
+        namer.handle_event(self._turn(event="start"))
+        self.now += 3.0
+        self.assertEqual(namer.run_due(), ["Nomear Abas"])
+        self.assertEqual(tabs.tabs[0]["title"], "Nomear Abas")
+        self.now += 5.0
+        self.assertIsNone(namer.handle_event(self._turn()))     # a fix is not reviewed again
+        self.assertEqual(len(calls), 2)
+
+    def test_the_end_of_the_turn_reviews_a_new_name_once_with_the_screen(self):
+        answers = ["Popover"]
+        tabs, _, calls, namer = self._named(answers)
+        answers[0] = "Nomear Abas"                              # no FIX mark: with no newer request it can only be a correction
+        self.now += 20.0
+        self.assertEqual(namer.handle_event(self._turn()), "Nomear Abas")
+        self.assertIn("autoname.py", calls[-1]["screen"])
+        self.assertEqual(calls[-1]["title"], "Popover")
+
+        answers = ["Popover"]
+        tabs, reqs, calls, namer = self._named(answers)
+        reqs[0].append("agora mude o cache do checkout")
+        answers[0] = "Cache do Checkout"                        # a request came meanwhile: a new subject, and its backoff holds
+        for event in ("turn", "status"):
+            self.now += 1.0
+            self.assertIsNone(namer.handle_event(self._turn(event=event)))
+        self.assertEqual((len(calls), tabs.tabs[0]["title"]), (2, "Popover"))
+
+    def test_a_new_subject_seen_in_the_backoff_is_still_judged_after_it(self):
+        answers = ["Popover"]
+        tabs, reqs, calls, namer = self._named(answers)
+        reqs[0].append("agora mude o cache do checkout para uma hora")
+        answers[0] = "Cache do Checkout"
+        self.now += 10.0
+        self.assertIsNone(namer.handle_event(self._turn()))     # looked at for a mistake only
+        self.assertEqual(namer._tab_state["t1"]["votes"], 0)
+        self.now += 200.0
+        self.assertIsNone(namer.handle_event(self._turn()))     # past the backoff: the first of its two confirmations
+        self.assertEqual(namer._tab_state["t1"]["votes"], 1)
 
     def test_a_name_given_during_the_call_stays(self):
         tabs = FakeTabs([{"tab": "t1", "name": "api", "cmd": "claude"}], {})
@@ -359,6 +413,8 @@ class AutoNamerTest(unittest.TestCase):
 
     def test_titles_fit_the_sidebar(self):
         self.assertEqual(autoname.clean_suggested_title("KEEP"), "")
+        self.assertEqual(autoname.split_fix("FIX: Cache do Checkout"), ("Cache do Checkout", True))
+        self.assertEqual(autoname.split_fix("Fix OAuth Login"), ("Fix OAuth Login", False))
         self.assertEqual(autoname.clean_suggested_title("shell"), "")
         self.assertEqual(autoname.clean_suggested_title('"Fix Cache TTL."'), "Fix Cache TTL")
         self.assertEqual(autoname.clean_suggested_title("Checkout Cache Tests Suite"), "Checkout Cache")
@@ -394,7 +450,9 @@ class AutoNamerTest(unittest.TestCase):
         p = autoname.build_prompt("/home/a/api", "claude", "", "SCREEN", ["fix login", "add tests"])
         self.assertIn("Current title: (none)", p)
         self.assertIn("- fix login\n- add tests\n", p)
-        self.assertNotIn("SCREEN", p)
+        self.assertIn("--- SCREEN START ---\nSCREEN\n", p)     # both: the review at the end of a turn
+        self.assertTrue(p.endswith(autoname.REVIEW))
+        self.assertNotIn(autoname.REVIEW, autoname.build_prompt("/home/a/api", "claude", "", "", ["fix login"]))
         p2 = autoname.build_prompt("/home/a/api", "agy", "Fix Login", "z" * 5000)
         self.assertIn("Current title: Fix Login", p2)
         self.assertIn("SCREEN START", p2)

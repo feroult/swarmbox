@@ -1,0 +1,1 @@
+- Added: an automatic tab name that got the subject wrong is corrected at once, when you say so in the tab or when the turn that follows the name ends, instead of waiting minutes and two more prompts as a change of subject does.
