@@ -305,6 +305,25 @@ done({ out, before, ran });
         self.assertEqual({k: got["out"][k] for k in ("up", "late", "away")}, {"up": 200, "late": 499, "away": 499})
         self.assertEqual((got["before"], got["ran"]), (0, ["up", "a"]))
 
+    def test_a_clock_the_page_tells_by_itself_is_not_named_as_something_asked_for(self):
+        got = self.page(r"""
+const { noteSeen, patchLayout } = await import('./sidebar-layout.js');
+state.terminals = [{ id: 't1', address: 't1', name: 'one', labels: {} }];
+state.layout = { groups: [], cards: {}, collapsed: [], folded: {}, seen: {}, woke: {}, accents: {}, prefs: {} };
+mode = 'down';
+state.eventsConnected = false;
+conn.syncConnection();
+await run(3000);
+noteSeen('t1', Date.now());
+await run(3000);
+const own = dom.connHintEl.textContent;
+patchLayout({ collapsed: ['x'] }, { draw: false });
+await run(3000);
+done({ own, asked: dom.connHintEl.textContent });
+""")
+        self.assertEqual(got["own"], "")
+        self.assertIn("the change in the sidebar", got["asked"])
+
     def test_an_upload_waits_for_the_box_and_cancel_ends_the_wait(self):
         got = self.page(r"""
 mode = 'down';

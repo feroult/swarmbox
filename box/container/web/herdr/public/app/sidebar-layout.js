@@ -7,7 +7,7 @@
 // A change shows at once (the page's copy of the layout changes first), then goes to the server; its answer, or the `layout` message
 // every page gets, is the order from then on.
 
-import { boxFetch } from './box-call.js';
+import { boxFetch, boxNow } from './box-call.js';
 import { state, dom } from './state.js';
 import { t as tr } from './i18n.js';
 import { showActionToast, showTermToast } from './ui-chrome.js';
@@ -101,9 +101,9 @@ async function catchUp() {
   } catch (_) {}
 }
 
-async function send(p) {
+async function send(p, now) {
   try {
-    const r = await boxFetch('/api/layout', { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(p) });
+    const r = await (now ? boxNow : boxFetch)('/api/layout', { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(p) });
     const d = r.ok ? await r.json().catch(() => null) : null;
     return d && d.layout ? d.layout : null;
   } catch (_) {
@@ -113,8 +113,9 @@ async function send(p) {
 
 // patchLayout(p, { undo, toast, draw, quiet }): change the layout here and on the server. undo: the patch that puts it back (kept for
 // Ctrl+Z and the toast's Undo); toast: what the toast says; draw: false when the caller draws the list itself (a clock, told from a
-// redraw); quiet: no warning when the server could not keep it (a clock told again a minute later)
-export function patchLayout(p, { undo = null, toast = '', draw = true, quiet = false } = {}) {
+// redraw); quiet: no warning when the server could not keep it; now: not kept for a box that is away (a clock, told again a minute
+// later: nobody asked for it, so the connection card does not name it)
+export function patchLayout(p, { undo = null, toast = '', draw = true, quiet = false, now = false } = {}) {
   if (!state.layout) return Promise.resolve();
   applyLocal(p);
   if (draw) render(true);
@@ -124,7 +125,7 @@ export function patchLayout(p, { undo = null, toast = '', draw = true, quiet = f
   }
   if (toast) showActionToast(toast, undo ? [{ label: tr('tabs.layout_undo'), onClick: undoLast }] : [], 6000);
   inFlight += 1;
-  queue = queue.then(() => send(p)).then((layout) => {
+  queue = queue.then(() => send(p, now)).then((layout) => {
     inFlight -= 1;
     if (!layout && !quiet) showTermToast(tr('tabs.layout_save_failed'), 'warn', 5000);
     if (inFlight > 0 || !layout) return;
@@ -267,7 +268,7 @@ function sendSeen(stamps) {
     const t = termOf(a);
     if (t) { seen[cardKey(t)] = ms; beats.set(a, ms); }
   }
-  if (Object.keys(seen).length) patchLayout({ seen }, { draw: false, quiet: true });
+  if (Object.keys(seen).length) patchLayout({ seen }, { draw: false, quiet: true, now: true });
 }
 
 // The clocks this browser kept before the layout had them (localStorage, by address): given to the server once, then dropped
