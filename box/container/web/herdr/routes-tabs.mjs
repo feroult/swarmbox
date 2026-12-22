@@ -55,6 +55,9 @@ export function nextPastTitles(raw, oldTitle, newTitle) {
   return out.slice(0, MAX_PAST_TITLES);
 }
 
+// The names of the tabs being created, not in the list yet: two launches at once must not take the same one
+const namesOnTheirWay = new Set();
+
 /** Shared deterministic tab/agent creation handler used by both POST /api/tabs and POST /m/v1/agents. */
 export async function createTabSession(body, { hc, hub, worktreeHub, runWt }) {
   const preset = String(body.preset || 'shell');
@@ -157,7 +160,9 @@ export async function createTabSession(body, { hc, hub, worktreeHub, runWt }) {
     writePins(curPins);
   }
 
-  const name = uniqueTabName(body.name || customTitle, prefix, Array.from(hc.terminals.values()));
+  const name = uniqueTabName(body.name || customTitle, prefix, [...hc.terminals.values(), ...namesOnTheirWay]);
+  const reserved = { name };
+  namesOnTheirWay.add(reserved);
   const runParams = {
     argv,
     name,
@@ -166,12 +171,18 @@ export async function createTabSession(body, { hc, hub, worktreeHub, runWt }) {
     no_parent: true,
   };
   if (Object.keys(labels).length > 0) runParams.labels = labels;
-  const created = await hc.call('terminal.run', runParams);
-  const createdTerm = (created && created.terminal) || created;
-  const addr = createdTerm && createdTerm.address;
-  if (addr) {
-    writeActiveTab(addr);
-    hc.terminals.set(addr, createdTerm);
+  let createdTerm;
+  let addr;
+  try {
+    const created = await hc.call('terminal.run', runParams);
+    createdTerm = (created && created.terminal) || created;
+    addr = createdTerm && createdTerm.address;
+    if (addr) {
+      writeActiveTab(addr);
+      hc.terminals.set(addr, createdTerm);
+    }
+  } finally {
+    namesOnTheirWay.delete(reserved);
   }
   if (body.cwd) noteRecentDir(requestedCwd);
   if (createdWorktree) worktreeHub.refreshPendingWorktrees();

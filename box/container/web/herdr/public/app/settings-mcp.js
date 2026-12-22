@@ -7,6 +7,7 @@
 // it is set). Connect runs OAuth in a new window: the authorization server sends the browser back to /api/mcp/oauth/callback, whose page
 // tells this one on the `swarmbox-mcp` BroadcastChannel; meanwhile this page polls the list, for a browser without the channel.
 
+import { boxFetch } from './box-call.js';
 import { state, dom, agentLabel } from './state.js';
 import { scrollWithin } from './ui-chrome.js';
 import { t, errorText, relativeTime } from './i18n.js';
@@ -71,7 +72,7 @@ export async function loadMcp({ background = false } = {}) {
   if (S.loading) return;
   S.loading = true;
   try {
-    const r = await (background ? backgroundFetch('/api/mcp', { cache: 'no-store' }) : fetch('/api/mcp', { cache: 'no-store' }));
+    const r = await (background ? backgroundFetch('/api/mcp', { cache: 'no-store' }) : boxFetch('/api/mcp', { cache: 'no-store' }));
     const data = await r.json().catch(() => ({}));
     if (!r.ok) throw new Error(errorText(data, t('settings.mcp_load_failed')));
     S.data = { servers: Array.isArray(data.servers) ? data.servers : [], hostAccess: data.hostAccess !== false };
@@ -101,7 +102,7 @@ function schedulePoll() {
 }
 
 async function post(path, body = {}) {
-  const r = await fetch(path, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+  const r = await boxFetch(path, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
   const data = await r.json().catch(() => ({}));
   return { ok: r.ok, status: r.status, data };
 }
@@ -242,7 +243,7 @@ async function search(q) {
   F.searching = true;
   rerender();
   try {
-    const r = await fetch(`/api/mcp/registry?q=${encodeURIComponent(q)}`, { cache: 'no-store' });
+    const r = await boxFetch(`/api/mcp/registry?q=${encodeURIComponent(q)}`, { cache: 'no-store' });
     const data = await r.json().catch(() => ({}));
     if (seq !== F.seq) return;
     if (!r.ok) throw new Error(errorText(data, t('settings.mcp_find_failed')));

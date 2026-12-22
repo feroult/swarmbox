@@ -602,8 +602,12 @@ export function syncViewport(fromScroll = false) {
   const layoutH = document.documentElement.clientHeight || window.innerHeight || 0;
   const vvH = layoutH > 0 ? Math.min(layoutH, Math.round(vv.height)) : Math.round(vv.height);
   const vvTop = Math.max(0, Math.round(vv.offsetTop || 0));
-  dom.appEl.style.setProperty('--vv-h', `${vvH}px`);
-  dom.appEl.style.setProperty('--vv-top', `${vvTop}px`);
+  // the connection card stands outside #app, and keeps to the middle of what the keyboard leaves in view
+  for (const el of [dom.appEl, dom.connCardEl]) {
+    if (!el) continue;
+    el.style.setProperty('--vv-h', `${vvH}px`);
+    el.style.setProperty('--vv-top', `${vvTop}px`);
+  }
   dom.appEl.style.height = `${vvH}px`;
   if (window.innerWidth <= 860) {
     if (layoutH > 0 && vvH >= layoutH - 20) baseMobileH = layoutH;

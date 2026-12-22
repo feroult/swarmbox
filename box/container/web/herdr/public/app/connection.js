@@ -3,8 +3,8 @@
 // its own for a lost connection.
 //
 // The page cannot know why the box does not answer (a network, a tunnel, a proxy, a machine that sleeps or starts), and it depends on
-// none of them: it looks only at whether an answer came. Two signals feed it: the events socket (up or down), and a probe of that
-// socket while it is open but silent (conn-probe.js). From the moment the box stopped answering, whichever saw it first:
+// none of them: it looks only at whether an answer came. Three signals feed it: the events socket (up or down), a probe of that
+// socket while it is open but silent (conn-probe.js), and an action or a read that waits for an answer (box-call.js), which the card names. From the moment the box stopped answering, whichever saw it first:
 //
 //   CONN_GRACE_MS   nothing shows: a blip is not news
 //   then 'waiting'  "No answer from the box. Waiting for the connection…"
@@ -30,16 +30,16 @@ export const BOOT_GRACE_MS = 3000;
 
 const num = (v) => typeof v === 'number';
 
-// since when the box has not answered: the first of the two signals, or null while it answers
+// since when the box has not answered: the first of the three signals, or null while it answers
 function silentSince(s) {
-  if (!s.eventsUp) return num(s.eventsDownAt) ? s.eventsDownAt : null;
-  return num(s.probeAt) ? s.probeAt : null;
+  const since = [s.eventsUp ? null : s.eventsDownAt, s.probeAt, s.callAt].filter(num);
+  return since.length ? Math.min(...since) : null;
 }
 
 // connView(s, now): what shows, a pure function of what is up and since when (tests/fast/test_conn_state.py):
 //   card      'none' | 'waiting' | 'retry' | 'lost' | 'back' | 'restart'
 //   terminal  'live' | 'offline' (its socket is down: dimmed, and typing waits) | 'alone' (the same, with the box up: it says so itself)
-// s: { eventsUp, everUp, ptyUp, hasActive, restarting, eventsDownAt, eventsUpAt, ptyDownAt, backAt, probeAt, retryAt } (times in ms,
+// s: { eventsUp, everUp, ptyUp, hasActive, restarting, eventsDownAt, eventsUpAt, ptyDownAt, backAt, probeAt, callAt, retryAt } (times in ms,
 // null when not set)
 export function connView(s, now) {
   const at = silentSince(s);
@@ -79,10 +79,12 @@ export function connNextChangeIn(s, now) {
 }
 
 const conn = {
-  everUp: false, restarting: false, eventsDownAt: Date.now(), eventsUpAt: null, ptyDownAt: null, backAt: null, probeAt: null, retryAt: null,
+  everUp: false, restarting: false, eventsDownAt: Date.now(), eventsUpAt: null, ptyDownAt: null, backAt: null, probeAt: null, callAt: null,
+  retryAt: null,
 };
 const shown = { card: 'none', terminal: 'live' };
 let typingHeld = false;   // a key was pressed on the dimmed terminal since it went down
+let onHold = '';          // the action that waits for the box, in words
 let timer = null;
 
 const snapshot = () => ({ ...conn, eventsUp: state.eventsConnected, ptyUp: state.ptyConnected, hasActive: Boolean(state.activeId) });
@@ -101,7 +103,7 @@ export function syncConnection() {
   if (state.activeId && !state.ptyConnected) {
     if (conn.ptyDownAt === null) conn.ptyDownAt = now;
   } else conn.ptyDownAt = null;
-  const answers = state.eventsConnected && conn.probeAt === null;
+  const answers = state.eventsConnected && conn.probeAt === null && conn.callAt === null;
   if (answers) {
     conn.retryAt = null;
     if (!conn.restarting && ['waiting', 'retry', 'lost'].includes(shown.card)) conn.backAt = now;
@@ -131,6 +133,15 @@ export const terminalDownAlone = () => shown.terminal === 'alone';
 export function setConnProbe(at) {
   conn.probeAt = num(at) ? at : null;
   syncConnection();
+}
+
+// box-call.js waits for an answer since `at` (null: nothing waits); `what` names the action on hold, '' when only a read waits
+export function setCallsWaiting(at, what = '') {
+  const news = what !== onHold;
+  onHold = what;
+  conn.callAt = num(at) ? at : null;
+  syncConnection();
+  if (news) renderCard(shown.card, true);
 }
 
 // Retry now: the steps start over (app.js retryConnection connects again)
@@ -165,9 +176,11 @@ function renderCard(card, again = false) {
   if (!el) return;
   const text = WORDS[card] ? t(WORDS[card]) : '';
   if (dom.connTextEl && dom.connTextEl.textContent !== text) dom.connTextEl.textContent = text;
+  const away = ['waiting', 'retry', 'lost', 'restart'].includes(card);
   const hint = [
     card === 'lost' ? t('chrome.conn_lost_hint') : '',
-    typingHeld && ['waiting', 'retry', 'lost', 'restart'].includes(card) ? t('chrome.conn_typing_held') : '',
+    onHold && away ? t('chrome.call_on_hold', { what: onHold }) : '',
+    typingHeld && away ? t('chrome.conn_typing_held') : '',
   ].filter(Boolean).join(' ');
   if (dom.connHintEl) {
     if (dom.connHintEl.textContent !== hint) dom.connHintEl.textContent = hint;
@@ -177,7 +190,8 @@ function renderCard(card, again = false) {
   el.dataset.state = card;
   if (dom.connRetryEl) dom.connRetryEl.hidden = card !== 'retry' && card !== 'lost';
   if (dom.connReloadEl) dom.connReloadEl.hidden = card !== 'lost';
-  if (hadFocus && changed) giveFocusBack();
+  if (dom.connCancelEl) dom.connCancelEl.hidden = !(onHold && away);
+  if (hadFocus && (!document.activeElement || document.activeElement === document.body || document.activeElement.hidden)) giveFocusBack();
 }
 
 // The focus was on a button of the card that is now gone: it returns to where it came from, or (that was drawn again meanwhile) to the
@@ -192,11 +206,12 @@ function giveFocusBack() {
   else if (!focusTopDialog() && typeof actions.focusTerminalIfDesktop === 'function') actions.focusTerminalIfDesktop();
 }
 
-export function initConnectionCard({ retry, reload = () => window.location.reload() }) {
+export function initConnectionCard({ retry, cancel = () => {}, reload = () => window.location.reload() }) {
   const el = dom.connCardEl;
   if (!el) return;
   el.addEventListener('focusin', (e) => { if (!el.contains(e.relatedTarget)) focusCameFrom = e.relatedTarget; });
   if (dom.connRetryEl) dom.connRetryEl.addEventListener('click', retry);
+  if (dom.connCancelEl) dom.connCancelEl.addEventListener('click', () => cancel());
   if (dom.connReloadEl) dom.connReloadEl.addEventListener('click', () => reload());
 }
 

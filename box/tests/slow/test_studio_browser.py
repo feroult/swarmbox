@@ -291,6 +291,9 @@ class StudioInTheBrowser(unittest.TestCase):
                         page.eval("window.__ahead += 10000; import('/app/connection.js').then((m) => m.syncConnection()).then(() => true)")
                         page.wait_for("document.getElementById('conn-card').dataset.state === 'retry'", 5, "Retry now")
                         self.assertTrue(page.eval(top), "the card is under the dialog, or cut")
+                        self.assertLess(page.eval("(() => { const r = document.getElementById('conn-card').getBoundingClientRect();"
+                                                  " return Math.abs(r.x + r.width / 2 - innerWidth / 2) + Math.abs(r.y + r.height / 2 - innerHeight / 2); })()"), 4,
+                                        "the card is not in the middle")
                         close = "[...document.querySelectorAll('.settings-dialog button')].filter((b) => /close|back/.test(b.id) && b.offsetParent)"
                         self.assertEqual(page.eval("%s.map((b) => { const r = b.getBoundingClientRect(); return b.contains("
                                                    "document.elementFromPoint(r.x + r.width / 2, r.bottom - 3)); })" % close), [True],
@@ -306,6 +309,47 @@ class StudioInTheBrowser(unittest.TestCase):
                 with self.step(page, "back"):
                     page.wait_for("['back', 'none'].includes(document.getElementById('conn-card').dataset.state)", 10, "the box answering")
                     page.wait_for("!!document.activeElement.closest('.settings-overlay')", 5, "the focus back in Settings")
+                    self.assert_no_errors(page)
+
+    def test_a_change_made_while_the_box_is_away_waits_and_is_saved_once(self):
+        # the quiet-agents choice of Settings, clicked with the server frozen: the card names what waits; Cancel leaves the box as it was;
+        # the same click left alone is saved when the box answers, and Settings says so
+        fold = "document.querySelector('[role=radiogroup][aria-labelledby=s-seg-fold-idle]')"
+        chosen = fold + ".querySelector('[aria-checked=true]').textContent"
+        saved = "fetch('/api/layout').then((r) => r.json()).then((d) => d.layout.prefs.fold_after_min ?? null)"
+        for size in (DESK, PHONE):
+            with self.subTest(size=size):
+                page = self.open(size, init="{ const f = window.fetch; window.__patches = 0; window.fetch = (u, i) => {"
+                                            " if (i && i.method === 'PATCH' && u === '/api/layout' && i.body.includes('fold_after_min')) window.__patches += 1; return f(u, i); }; }")
+                page.eval("document.getElementById('btn-sidebar-settings').click(), true")
+                page.wait_for("!!document.querySelector('.settings-overlay.open')", 5, "Settings")
+                page.eval("document.querySelector('.snav-item[data-section=box]').click(), true")
+                page.wait_for("!!%s" % fold, 5, "the choice")
+                before = page.eval(saved)
+                other = "[...%s.querySelectorAll('[role=radio]')].find((b) => b.getAttribute('aria-checked') === 'false')" % fold
+                page.eval("new Promise((ok) => setTimeout(() => ok(true), 5200))")
+                os.kill(self.stack.server.pid, signal.SIGSTOP)
+                try:
+                    with self.step(page, "wait"):
+                        page.eval("%s.click(), true" % other)
+                        page.wait_for("!document.getElementById('conn-cancel').hidden", 5, "Cancel on the card")
+                        self.assertIn("Settings", page.eval("document.getElementById('conn-hint').textContent"))
+                        self.assertEqual(page.eval("document.getElementById('settings-feedback').dataset.tone"), "busy")
+                        self.assertTrue(page.eval("%s.querySelector('.is-pending') !== null" % fold), "the choice pressed does not show")
+                        self.assertGreater(page.eval("document.querySelector('#conn-card .conn-words').getBoundingClientRect().width"), 200, "the words squeezed")
+                    with self.step(page, "cancel"):
+                        page.eval("document.getElementById('conn-cancel').click(), true")
+                        page.wait_for("document.getElementById('settings-feedback').dataset.tone === 'warn'", 5, "the cancelled change told")
+                        page.eval("%s.click(), true" % other)
+                        page.wait_for("!document.getElementById('conn-cancel').hidden", 5, "the second change on hold")
+                        self.assertEqual(page.eval("window.__patches"), 0, "sent to a box that does not answer")
+                finally:
+                    os.kill(self.stack.server.pid, signal.SIGCONT)
+                with self.step(page, "saved"):
+                    page.wait_for("window.__patches === 1 && document.getElementById('settings-feedback').dataset.tone === 'ok'", 15, "the change saved")
+                    self.assertNotEqual(page.eval(saved), before)
+                    self.assertTrue(page.eval(chosen))
+                    page.wait_for("document.getElementById('conn-card').dataset.state === 'none'", 5, "the card gone")
                     self.assert_no_errors(page)
 
     def test_phone_sessions_sheet_and_settings(self):

@@ -95,7 +95,7 @@ export function t(key, vars = {}) {
 export function errorText(d, fallback = '') {
   const code = d && typeof d.error === 'string' ? d.error : '';
   // The codes the server and the page send (tests/fast/test_ui_i18n.py checks each is a key):
-  // i18n-keys: agent_auth_bad_output agent_auth_unavailable answer_failed approval_expired approve_failed automation_failed bad_action
+  // i18n-keys: action_cancelled action_cancelled_sent action_unknown agent_auth_bad_output agent_auth_unavailable answer_failed approval_expired approve_failed automation_failed bad_action
   // bad_agent bad_api_mode bad_arg bad_base bad_box_path bad_box_settings bad_code bad_engine_backend bad_engine_version bad_env bad_json bad_key
   // bad_language bad_mode bad_model_name bad_model_params bad_model_ref bad_model_search bad_origin bad_packages bad_prefs bad_prune
   // bad_remove bad_search bad_storage_target bad_target bad_title bad_update_prefs bad_url bad_usage_query base_missing base_not_checked_out box_status_failed branch_exists

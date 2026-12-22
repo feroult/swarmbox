@@ -127,7 +127,8 @@ language of the prompts the Studio's buttons type and of the Sysop; its default,
 
 ## When the box does not answer
 
-One card, at the top centre of the page and over every panel, says so, on the desk and on the phone. The page cannot know the cause (the
+One card, in the middle of the page and over every panel, says so, on the desk and on the phone. What is behind it is a little blurred, and
+stays in reach. The page cannot know the cause (the
 network, a tunnel, a proxy, a machine that sleeps), so the card depends on none: it follows only whether the box answers.
 
 | Without an answer for | The card |
@@ -139,6 +140,19 @@ network, a tunnel, a proxy, a machine that sleeps), so the card depends on none:
 
 The page goes on trying by itself all along. "Back online" shows for 2 s when the box answers. A restart asked for in Settings uses the
 same card, with its own words.
+
+**What you asked for is kept.** A click in Settings or on a tab (a new one, its name, closing it, its worktree) made while the box is
+away waits, and goes when the box answers. The card names it and offers **Cancel**; Settings shows "Saving…". A reload of the page
+drops what waits.
+
+- After 5 s without news from the box, the page first asks `GET /api/health`, and sends the action only once it is answered.
+- Each action has a random id. When its answer is lost, the page asks again with the same id, and the box, which remembers its last 256
+  actions, gives the first answer instead of doing it twice.
+- A box that restarted in between has no record of it. It refuses the repeat, and the page asks you to look before you try again.
+- Every answer under `/api/` carries `X-SwarmBox-Instance`, a random id of that Web Studio process. An answer without it (a proxy's error, a
+  sign-in page) is not the box's, so the page goes on waiting. Nothing that stands before the box needs to know of any of this.
+
+The code is `public/app/box-call.js` in the page and `box-actions.mjs` in the server.
 
 The terminal dims while its connection is down, and typing waits: a key pressed then is not kept, and the card says so. When only one
 terminal is down and the box answers, the notice is over that terminal instead. The code is `public/app/connection.js`: a part of the

@@ -2,6 +2,7 @@
 // THE job of storage (jobs.mjs key `storage`). Every cleanup button asks for a second click (armed 4 s); Docker/Podman volumes are
 // never deleted here (Settings > Containers handles individual volumes).
 
+import { boxFetch } from './box-call.js';
 import { state } from './state.js';
 import { t, errorText } from './i18n.js';
 import { followJob, startJob } from './jobs.js';
@@ -22,7 +23,7 @@ const busyOn = (target) => Boolean(state.storageBusy && state.storageBusy.target
 
 export async function loadStorage() {
   try {
-    const r = await fetch('/api/storage', { cache: 'no-store' });
+    const r = await boxFetch('/api/storage', { cache: 'no-store' });
     const data = await r.json();
     if (!r.ok) throw new Error(errorText(data, t('errors.storage_status_failed')));
     state.storageError = '';

@@ -1,6 +1,7 @@
 // First-class Settings panel (Appearance + SwarmBox / Sysop / Voice / Addons & System configs),
 // staged host config bar, live addon actions, and About popover.
 
+import { boxFetch } from './box-call.js';
 import { state, dom, actions, refreshAgentRegistry } from './state.js';
 import {
   DEFAULT_THEME,
@@ -44,7 +45,7 @@ function foldIdleRow() {
   const current = state.layout && state.layout.prefs && typeof state.layout.prefs.fold_after_min === 'number'
     ? state.layout.prefs.fold_after_min : TIDE_DEFAULT;
   const seg = segRadios('s-seg-fold-idle', TIDE_CHOICES.map((n) => ({ id: String(n), label: label(n) })), String(current), async (id) => {
-    const r = await fetch('/api/layout', {
+    const r = await boxFetch('/api/layout', {
       method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ prefs: { fold_after_min: Number(id) } }),
     }).catch(() => null);
     const d = r && r.ok ? await r.json().catch(() => null) : null;
@@ -52,7 +53,7 @@ function foldIdleRow() {
       state.layout = d.layout;
       if (typeof actions.renderTabs === 'function') actions.renderTabs(true);
       flashSettingsFeedback(t('settings.saved'));
-    } else flashSettingsFeedback(t('settings.save_failed'), 'warn');
+    } else flashSettingsFeedback(errorText(r && !r.ok ? await r.json().catch(() => null) : null, t('settings.save_failed')), 'warn');
     renderSettingsBody();
   });
   return el('div', { class: 's-row' }, [
@@ -103,7 +104,7 @@ export async function applyBoxSettings(changes) {
   syncHostBar();
   let out = null;
   try {
-    const r = await fetch('/api/box-settings', {
+    const r = await boxFetch('/api/box-settings', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ settings: changes }),
@@ -169,7 +170,13 @@ let feedbackTimer = null;
 export function segRadios(labelId, options, current, choose) {
   const pick = async (id) => {
     const hadFocus = Boolean(group.contains(document.activeElement));
-    await choose(id);
+    const picked = buttons[options.findIndex((o) => o.id === id)];
+    buttons.forEach((b) => b.classList.toggle('is-pending', b === picked));   // it may wait for the box (box-call.js)
+    try {
+      await choose(id);
+    } finally {
+      picked.classList.remove('is-pending');
+    }
     if (!hadFocus) return;
     const now = document.querySelector(`[role="radiogroup"][aria-labelledby="${labelId}"]`);
     const on = now && now.querySelector('[aria-checked="true"]');
@@ -214,6 +221,24 @@ export function flashSettingsFeedback(text, tone = 'ok') {
     node.classList.remove('show');
     feedbackTimer = null;
   }, Math.min(8000, (tone === 'warn' ? 3200 : 1900) + 40 * Math.max(0, String(text).length - 30)));   // a long sentence stays long enough to read
+}
+
+// A setting without an answer yet (n > 0): "Saving…" stays in the head until the answer's own words replace it
+let savingTimer = null;
+export function showSaving(n) {
+  const node = document.getElementById('settings-feedback');
+  if (!node) return;
+  clearTimeout(savingTimer);
+  if (!n) {
+    if (node.dataset.tone === 'busy') { node.classList.remove('show'); node.dataset.tone = 'ok'; }
+    return;
+  }
+  savingTimer = setTimeout(() => {
+    if (feedbackTimer) { clearTimeout(feedbackTimer); feedbackTimer = null; }
+    node.textContent = t('settings.saving');
+    node.dataset.tone = 'busy';
+    node.classList.add('show');
+  }, 400);
 }
 
 export function makeBusyBtn(label, className = 'sbtn-ghost') {
@@ -374,7 +399,7 @@ export async function loadBoxConfig(force = false) {
   state.boxConfigLoading = true;
   state.boxConfigError = '';
   try {
-    const r = await fetch('/api/config', { cache: 'no-store' });
+    const r = await boxFetch('/api/config', { cache: 'no-store' });
     if (!r.ok) throw new Error(`HTTP ${r.status}`);
     state.boxConfig = await r.json();
     await refreshAgentRegistry();   // the Default Agent choices and the placeholders come from it
@@ -869,7 +894,7 @@ export function renderBoxSection() {
   // 1. Live preferences first: Sessions, Language, Git Worktrees
   const sessPrefs = (state.boxConfig && state.boxConfig.session_prefs) || state.sessionPrefs;
   const saveSessPrefs = async (patch) => {
-    const r = await fetch('/api/pins/prefs', {
+    const r = await boxFetch('/api/pins/prefs', {
       method: 'PATCH',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(patch),
@@ -883,7 +908,7 @@ export function renderBoxSection() {
         flashSettingsFeedback(t('settings.saved'));
       }
     } else {
-      flashSettingsFeedback(t('settings.save_failed'), 'warn');
+      flashSettingsFeedback(errorText(r ? await r.json().catch(() => null) : null, t('settings.save_failed')), 'warn');
     }
   };
   const bootModeSeg = segRadios('s-seg-boot-mode', [
@@ -935,7 +960,7 @@ export function renderBoxSection() {
 
   const wtPrefs = (state.boxConfig && state.boxConfig.worktree_prefs) || state.worktreePrefs;
   const saveWtPrefs = async (patch) => {
-    const r = await fetch('/api/worktrees/prefs', {
+    const r = await boxFetch('/api/worktrees/prefs', {
       method: 'PATCH',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(patch),
@@ -949,7 +974,7 @@ export function renderBoxSection() {
         flashSettingsFeedback(t('settings.saved'));
       }
     } else {
-      flashSettingsFeedback(t('settings.save_failed'), 'warn');
+      flashSettingsFeedback(errorText(r ? await r.json().catch(() => null) : null, t('settings.save_failed')), 'warn');
     }
   };
   const wtModeLabels = { ask: t('settings.worktree_mode_ask'), auto: t('settings.worktree_mode_auto'), off: t('settings.worktree_mode_off') };
@@ -1064,7 +1089,7 @@ function renderSysopLogin() {
 async function disconnectSysop() {
   let login = null;
   try {
-    const r = await fetch('/api/sysop/connect', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action: 'disconnect' }) });
+    const r = await boxFetch('/api/sysop/connect', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action: 'disconnect' }) });
     const j = await r.json().catch(() => ({}));
     login = j && j.login;
   } catch (_) { login = null; }
@@ -1870,7 +1895,7 @@ let stacksGcArmed = null;   // a timer: Free space asks for a second click befor
 
 export async function loadStacks() {
   try {
-    const r = await fetch('/api/stacks', { cache: 'no-store' });
+    const r = await boxFetch('/api/stacks', { cache: 'no-store' });
     const data = await r.json();
     if (!r.ok) throw new Error(errorText(data, `HTTP ${r.status}`));
     state.stacks = data;
@@ -1966,7 +1991,7 @@ async function removeOrphanFolder(p) {
   state.stacksProjectMsg.delete(p.path);
   renderSettingsBody();
   try {
-    const r = await fetch('/api/stacks/orphan', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ path: p.orphan }) });
+    const r = await boxFetch('/api/stacks/orphan', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ path: p.orphan }) });
     const data = await r.json().catch(() => ({}));
     if (!r.ok) throw new Error(data.message || `HTTP ${r.status}`);
     state.stacksMessage = { tone: 'ok', text: t('settings.stack_orphan_removed') };
@@ -1991,7 +2016,7 @@ async function stackProjectAction(p, action) {
 
 async function openStackReview(projectPath) {
   try {
-    const r = await fetch(`/api/stacks/review?path=${encodeURIComponent(projectPath)}`, { cache: 'no-store' });
+    const r = await boxFetch(`/api/stacks/review?path=${encodeURIComponent(projectPath)}`, { cache: 'no-store' });
     const data = await r.json();
     if (!r.ok) throw new Error(errorText(data, `HTTP ${r.status}`));
     state.stacksReview = data;

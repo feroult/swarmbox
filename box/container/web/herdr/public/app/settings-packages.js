@@ -4,6 +4,7 @@
 // all), remove (a second click), and downloading a newer index (Check for updates). Those run as THE job of the stacks, since they share
 // the Nix store with the projects' environments; the job's target is PACKAGES_TARGET.
 
+import { boxFetch } from './box-call.js';
 import { state } from './state.js';
 import { t, errorText, relativeTime } from './i18n.js';
 import { followJob, startJob } from './jobs.js';
@@ -24,7 +25,7 @@ function showProgress() {
 
 export async function loadPackages() {
   try {
-    const r = await fetch('/api/packages', { cache: 'no-store' });
+    const r = await boxFetch('/api/packages', { cache: 'no-store' });
     const data = await r.json();
     if (!r.ok) throw new Error(errorText(data, t('errors.packages_list_failed')));
     state.packages = data;
@@ -43,7 +44,7 @@ async function search() {
   state.packagesSearchMsg = '';
   rerender();
   try {
-    const r = await fetch(`/api/packages/search?q=${encodeURIComponent(q)}`, { cache: 'no-store' });
+    const r = await boxFetch(`/api/packages/search?q=${encodeURIComponent(q)}`, { cache: 'no-store' });
     const data = await r.json();
     if (!r.ok) throw new Error(errorText(data, t('errors.packages_search_failed')));
     state.packagesResults = data;

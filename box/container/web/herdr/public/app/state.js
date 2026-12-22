@@ -57,6 +57,7 @@ export const dom = {
   connHintEl: byId('conn-hint'),
   connRetryEl: byId('conn-retry'),
   connReloadEl: byId('conn-reload'),
+  connCancelEl: byId('conn-cancel'),
   sysopDotEl: byId('sysop-dot'),
   mobileSysopBtn: byId('btn-mobile-sysop'),
   mobileSysopTextEl: byId('mobile-sysop-text'),

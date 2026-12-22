@@ -5,6 +5,7 @@
 // the connection card says it restarts, the page asks /api/box with a backoff, and reloads when a new gateway answers (its `instance` changed). Without
 // the warden, the card says what to run on the host.
 
+import { boxFetch } from './box-call.js';
 import { state, dom, registerActions } from './state.js';
 import { setBoxRestarting } from './connection.js';
 import { t, errorText, relativeTime } from './i18n.js';
@@ -36,7 +37,7 @@ function showProgress() {
 
 export async function loadBox(fresh = false) {
   try {
-    const r = await fetch(`/api/box${fresh ? '?fresh=1' : ''}`, { cache: 'no-store' });
+    const r = await boxFetch(`/api/box${fresh ? '?fresh=1' : ''}`, { cache: 'no-store' });
     const data = await r.json();
     if (!r.ok) throw new Error(errorText(data, t('errors.box_status_failed')));
     state.box = data;
@@ -268,7 +269,7 @@ async function checkNow() {
   state.boxChecking = true;
   rerender();
   try {
-    const r = await fetch('/api/box/check', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' });
+    const r = await boxFetch('/api/box/check', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' });
     const data = await r.json().catch(() => ({}));
     if (!r.ok) throw new Error(errorText(data, t('settings.box_failed')));
     applyBoxUpdate(data);
@@ -293,7 +294,7 @@ async function checkNow() {
 
 async function setUpdatePrefs(change, notify = false) {
   try {
-    const r = await fetch('/api/box/update-prefs', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(change) });
+    const r = await boxFetch('/api/box/update-prefs', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(change) });
     const data = await r.json().catch(() => ({}));
     if (!r.ok) throw new Error(errorText(data, t('settings.save_failed')));
     applyBoxUpdate(data);

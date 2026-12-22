@@ -3,6 +3,7 @@
 // image, container or volume. Each runs as THE job of the containers (jobs.mjs key `containers`). Nothing that runs or is in use is
 // offered, and the box refuses it too: swarmbox-podman prunes only what Podman calls unused and never forces a removal.
 
+import { boxFetch } from './box-call.js';
 import { state } from './state.js';
 import { t, errorText, locale, relativeTime } from './i18n.js';
 import { followJob, startJob } from './jobs.js';
@@ -32,7 +33,7 @@ export function fmtBytes(b) {
 
 export async function loadContainers() {
   try {
-    const r = await fetch('/api/containers', { cache: 'no-store' });
+    const r = await boxFetch('/api/containers', { cache: 'no-store' });
     const data = await r.json();
     if (!r.ok) throw new Error(errorText(data, t('errors.containers_status_failed')));
     state.containers = data;
@@ -182,7 +183,7 @@ async function setApiMode(mode) {
   state.containersApiMessage = null;
   rerender();
   try {
-    const r = await fetch('/api/containers/api', {
+    const r = await boxFetch('/api/containers/api', {
       method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ mode }),
     });
     const data = await r.json();

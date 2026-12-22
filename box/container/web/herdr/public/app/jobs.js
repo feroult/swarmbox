@@ -4,6 +4,7 @@
 // as soon as it shows. A read that fails (the network, a tunnel that blinks) is tried again: the job runs on in the box whatever the
 // page does.
 
+import { boxFetch } from './box-call.js';
 import { t } from './i18n.js';
 import { backgroundFetch } from './background.js';
 
@@ -24,7 +25,7 @@ const whenVisible = () => new Promise((resolve) => {
 
 // startJob(url, body): { job } when it runs (started now, or busy: one ran already), else { error: the answer's JSON, status }
 export async function startJob(url, body = {}) {
-  const r = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+  const r = await boxFetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
   const data = await r.json().catch(() => ({}));
   if ((r.status === 202 || r.status === 409) && data.job) return { job: data.job, busy: r.status === 409 };
   return { error: data, status: r.status };
@@ -59,7 +60,7 @@ export async function followJob(job, onUpdate = () => {}) {
 
 // cancelJob(id): asks the box to stop a job that can be (a tuning); the job as it is then, or throws with a sentence
 export async function cancelJob(id) {
-  const r = await fetch(`/api/jobs/${encodeURIComponent(id)}/cancel`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' });
+  const r = await boxFetch(`/api/jobs/${encodeURIComponent(id)}/cancel`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' });
   const data = await r.json().catch(() => ({}));
   if (!r.ok) throw new Error(data.message || `HTTP ${r.status}`);
   return data;
@@ -68,7 +69,7 @@ export async function cancelJob(id) {
 // runningJobs(): the jobs that still run in the box (Settings opened again, or the page reloaded during an install)
 export async function runningJobs() {
   try {
-    const r = await fetch('/api/jobs', { cache: 'no-store' });
+    const r = await boxFetch('/api/jobs', { cache: 'no-store' });
     const data = await r.json();
     return Array.isArray(data.jobs) ? data.jobs.filter((j) => j.state === 'running') : [];
   } catch (_) {

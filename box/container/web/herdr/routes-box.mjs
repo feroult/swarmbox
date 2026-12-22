@@ -14,16 +14,15 @@
 // The Origin check of every POST is the dispatcher's (http-routes.mjs). The prefs are $XDG_CONFIG_HOME/swarmbox/update-prefs.json;
 // the check itself, its cache and the registry are swarmbox-box's (docs/warden-design.md, "Knowing there is a newer release").
 
-import crypto from 'node:crypto';
 import path from 'node:path';
 import { runCommand, SB_CONFIG_DIR } from './hc-client.mjs';
+import { INSTANCE } from './box-actions.mjs';
 import { readBody, sendJson } from './http-utils.mjs';
 import { runningJob, sendJob, startJob } from './jobs.mjs';
 import { readForWrite, readStateJson, writeJsonAtomic } from './state-file.mjs';
 
 export const BOX_BIN = process.env.SWARMBOX_TEST_BOX_BIN || 'swarmbox-box';
 export const BOX_JOB = 'box';
-const INSTANCE = crypto.randomUUID();
 const STATUS_MS = 40000;
 const CHECK_MS = 60000;
 const VERB_MS = 10 * 60000;

@@ -13,6 +13,7 @@ import {
   refreshAgentRegistry,
 } from './app/state.js';
 import { initConnectionCard, restartConnClock, setConnProbe, syncConnection } from './app/connection.js';
+import { cancelBoxCalls, initBoxCalls, noteBoxHeard, retryBoxCalls } from './app/box-call.js';
 import {
   THEMES,
   THEME_KEYS,
@@ -130,6 +131,7 @@ import {
   toggleSettings,
   initSettings,
   renderSettingsBody,
+  showSaving,
 } from './app/settings.js';
 
 // The page title follows the active tab and the agents that need you (app/doc-title.js): every redraw of the tabs asks for it, and
@@ -404,6 +406,7 @@ function connectEvents({ background = false } = {}) {
   };
   ws.onmessage = (ev) => {
     if (state.eventsWs !== ws) return;
+    noteBoxHeard();
     connProbe.heard();   // any message: the box answers (app/conn-probe.js)
     let msg;
     try { msg = JSON.parse(ev.data); } catch (_) { return; }
@@ -1467,6 +1470,7 @@ if (touchKeysEl) {
 // Retry now (the connection card): drop an attempt that hangs, or an open socket that a probe found silent (a tunnel can hold one
 // open), connect the events and the active terminal at once, and start the terminal's back-off over
 function retryConnection() {
+  retryBoxCalls();
   if (connProbe.pending() || (state.eventsWs && state.eventsWs.readyState === 0)) {
     letEventsGo();
     connProbe.drop();
@@ -1480,7 +1484,8 @@ function retryConnection() {
   }
   restartConnClock();
 }
-initConnectionCard({ retry: retryConnection });
+initConnectionCard({ retry: retryConnection, cancel: cancelBoxCalls });
+initBoxCalls({ onPending: showSaving });
 
 connectEvents();
 reportBrowserLanguage();

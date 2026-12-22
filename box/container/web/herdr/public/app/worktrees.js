@@ -1,5 +1,6 @@
 // Git worktree status, repo grouping, collision/worktree/pending/repo popovers, merge/verify/push actions, and pin wake.
 
+import { boxFetch } from './box-call.js';
 import { state, dom, actions } from './state.js';
 import { ICO_BRANCH_SVG, tabDisplayName } from './icons.js';
 import { openPopover, closePopover, showTermToast, gitPopSig, refreshGitPopover } from './ui-chrome.js';
@@ -257,7 +258,7 @@ function pullMainButton(repoRoot, base, upstream, n, cls) {
 }
 
 export async function runMainRepoAction(repoRoot, action, okMsg) {
-  const r = await fetch('/api/worktrees/main/action', {
+  const r = await boxFetch('/api/worktrees/main/action', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ repo: repoRoot, action }),
@@ -324,7 +325,7 @@ export function followPush(root, { toast = false } = {}) {
     let job = null;
     try {
       const url = `/api/worktrees/push-job?repo=${encodeURIComponent(root)}`;
-      const r = await (timed ? backgroundFetch(url, { cache: 'no-store' }) : fetch(url, { cache: 'no-store' }));
+      const r = await (timed ? backgroundFetch(url, { cache: 'no-store' }) : boxFetch(url, { cache: 'no-store' }));
       if (r.ok) job = await r.json();
     } catch (_) {}
     if (job) { job._seenAt = Date.now(); w.job = job; }
@@ -479,7 +480,7 @@ function renderPushSection(job, rs, group) {
 }
 
 function deleteTab(termId) {
-  return fetch(`/api/tabs/${encodeURIComponent(termId)}`, { method: 'DELETE' });
+  return boxFetch(`/api/tabs/${encodeURIComponent(termId)}`, { method: 'DELETE' });
 }
 
 // Every close button goes through here: an agent in a worktree that still holds work (uncommitted changes or
@@ -494,7 +495,7 @@ export async function requestCloseTab(termId, opts = {}) {
   if (pin && !pin.auto) return close(); // a manual pin parks and keeps its worktree
   let st = null;
   try {
-    const r = await fetch(`/api/tabs/${encodeURIComponent(termId)}/worktree`);
+    const r = await boxFetch(`/api/tabs/${encodeURIComponent(termId)}/worktree`);
     if (r.ok) st = await r.json();
   } catch (_) {}
   if (!st || (!st.dirty && !(st.ahead > 0))) return close();
@@ -567,7 +568,7 @@ export async function openWorktreePopover(termId, opts = {}) {
   if (!st) try {
     // the 4-s refresh of an open popover is a timer's: a background request (background.js); a failure of it keeps what shows
     const url = `/api/tabs/${encodeURIComponent(termId)}/worktree`;
-    const r = await (refresh ? backgroundFetch(url) : fetch(url));
+    const r = await (refresh ? backgroundFetch(url) : boxFetch(url));
     st = await r.json();
     if (!r.ok) throw new Error(errorText(st, t('worktrees.not_a_worktree')));
   } catch (err) {
@@ -593,7 +594,7 @@ export async function openWorktreePopover(termId, opts = {}) {
   let repoSt = (st.repo_root && state.repoStatuses[st.repo_root]) || null;
   if (st.repo_root) {
     try {
-      const rr = await fetch(`/api/worktrees/repo-status?repo=${encodeURIComponent(st.repo_root)}`, { cache: 'no-store' });
+      const rr = await boxFetch(`/api/worktrees/repo-status?repo=${encodeURIComponent(st.repo_root)}`, { cache: 'no-store' });
       if (rr.ok) repoSt = await rr.json();
     } catch (_) {}
   }
@@ -727,7 +728,7 @@ export async function openWorktreePopover(termId, opts = {}) {
     cancelQ.textContent = t('worktrees.cancel_merge');
     cancelQ.addEventListener('click', async () => {
       closePopover();
-      await fetch(`/api/worktrees/queued-merge?terminal=${encodeURIComponent(termId)}`, { method: 'DELETE' }).catch(() => {});
+      await boxFetch(`/api/worktrees/queued-merge?terminal=${encodeURIComponent(termId)}`, { method: 'DELETE' }).catch(() => {});
       showTermToast(t('worktrees.queued_cancelled'));
     });
     queued.append(' ', cancelQ);
@@ -737,7 +738,7 @@ export async function openWorktreePopover(termId, opts = {}) {
   if (st.dirty) {
     const askCommit = async (thenMerge) => {
       closePopover();
-      const r = await fetch('/api/worktrees/commit', {
+      const r = await boxFetch('/api/worktrees/commit', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(thenMerge ? { terminal: termId, then_merge: thenMerge } : { terminal: termId }),
@@ -804,7 +805,7 @@ export async function openWorktreePopover(termId, opts = {}) {
     btn.innerHTML = `<span>${esc(t('worktrees.resolve_with_agent'))}</span><span class="spop-hint">${esc(t('worktrees.hint_in_worktree'))}</span>`;
     btn.addEventListener('click', async () => {
       closePopover();
-      await fetch('/api/worktrees/resolve-conflict', {
+      await boxFetch('/api/worktrees/resolve-conflict', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ terminal: termId, base: st.base }),
@@ -889,7 +890,7 @@ export async function openWorktreePopover(termId, opts = {}) {
     btnExec.addEventListener('click', async () => {
       const cardOrder = [...document.querySelectorAll('[data-row-for][data-place="card"]')].map((c) => c.dataset.rowFor);
       closePopover();
-      const r = await fetch('/api/worktrees/merge', {
+      const r = await boxFetch('/api/worktrees/merge', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ terminal: termId, path: st.path, ...mergeRequestOpts(mPrefs, closing) }),
@@ -939,7 +940,7 @@ export async function openWorktreePopover(termId, opts = {}) {
       btnSync.disabled = true;
       btnSync.querySelector('.spop-hint').textContent = t('worktrees.syncing');
       try {
-        const r = await fetch('/api/worktrees/sync', {
+        const r = await boxFetch('/api/worktrees/sync', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ path: st.path, terminal: termId }),
@@ -955,7 +956,7 @@ export async function openWorktreePopover(termId, opts = {}) {
           btnRes.innerHTML = `<span>${esc(t('worktrees.resolve_with_agent'))}</span><span class="spop-hint">${esc(t('worktrees.hint_in_worktree'))}</span>`;
           btnRes.addEventListener('click', async () => {
             closePopover();
-            await fetch('/api/worktrees/resolve-conflict', {
+            await boxFetch('/api/worktrees/resolve-conflict', {
               method: 'POST',
               headers: { 'Content-Type': 'application/json' },
               body: JSON.stringify({ terminal: termId, base: st.base }),
@@ -994,7 +995,7 @@ export async function openWorktreePopover(termId, opts = {}) {
   prBtn.textContent = t('worktrees.push_pr');
   prBtn.addEventListener('click', async () => {
     closePopover();
-    await fetch(`/api/tabs/${encodeURIComponent(termId)}/send`, {
+    await boxFetch(`/api/tabs/${encodeURIComponent(termId)}/send`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ text: buildPushPrPrompt(st.branch, st.base), force: true }),
@@ -1033,7 +1034,7 @@ function removeWorktreeButton(termId, wtPath, doneText) {
   btn.addEventListener('click', async () => {
     closePopover();
     try {
-      const r = await fetch('/api/worktrees/remove', {
+      const r = await boxFetch('/api/worktrees/remove', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ path: wtPath, terminal: termId }),
@@ -1072,7 +1073,7 @@ export function openPendingWorktreesPopover() {
     bOpen.textContent = t('worktrees.reopen');
     bOpen.addEventListener('click', async () => {
       closePopover();
-      const r = await fetch('/api/worktrees/open', {
+      const r = await boxFetch('/api/worktrees/open', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ path: w.path }),
@@ -1092,7 +1093,7 @@ export function openPendingWorktreesPopover() {
       let r = null;
       let d = {};
       try {
-        r = await fetch('/api/worktrees/remove', {
+        r = await boxFetch('/api/worktrees/remove', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ path: w.path, force: true }),
@@ -1218,7 +1219,7 @@ export async function openRepoWorktreesPopover(group, opts = {}) {
   if (!refresh) openPopover(loading);
 
   // the 4-s refresh of an open popover is a timer's: background requests (background.js), and one that fails keeps what shows
-  const get = (url) => (refresh ? backgroundFetch(url, { cache: 'no-store' }) : fetch(url, { cache: 'no-store' }));
+  const get = (url) => (refresh ? backgroundFetch(url, { cache: 'no-store' }) : boxFetch(url, { cache: 'no-store' }));
   let failed = false;
   const [fetchedRs, statuses] = await Promise.all([
     group.root
@@ -1482,7 +1483,7 @@ export async function openRepoWorktreesPopover(group, opts = {}) {
         const doVerify = repoMergePrefs.afterMerge === 'verify' || repoMergePrefs.afterMerge === 'verify_push';
         const doPush = repoMergePrefs.afterMerge === 'verify_push';
         closePopover();
-        const r = await fetch('/api/worktrees/merge-all', {
+        const r = await boxFetch('/api/worktrees/merge-all', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ repo: group.root, clean: true, verify: doVerify, push: doPush }),
@@ -1602,7 +1603,7 @@ export async function openRepoWorktreesPopover(group, opts = {}) {
         actBtn.textContent = t('worktrees.ask_to_commit');
         actBtn.addEventListener('click', async () => {
           closePopover();
-          await fetch('/api/worktrees/commit', {
+          await boxFetch('/api/worktrees/commit', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({ terminal: term.address }),
@@ -1626,7 +1627,7 @@ export async function openRepoWorktreesPopover(group, opts = {}) {
         actBtn.textContent = t('worktrees.resolve');
         actBtn.addEventListener('click', async () => {
           closePopover();
-          await fetch('/api/worktrees/resolve-conflict', {
+          await boxFetch('/api/worktrees/resolve-conflict', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({ terminal: term.address, base }),
@@ -1644,7 +1645,7 @@ export async function openRepoWorktreesPopover(group, opts = {}) {
           const doVerify = repoMergePrefs.afterMerge === 'verify' || repoMergePrefs.afterMerge === 'verify_push';
           const doPush = repoMergePrefs.afterMerge === 'verify_push';
           closePopover();
-          const r = await fetch('/api/worktrees/merge', {
+          const r = await boxFetch('/api/worktrees/merge', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({ terminal: term.address, path: st.path, clean: true, verify: doVerify, push: doPush }),
@@ -1671,7 +1672,7 @@ export async function openRepoWorktreesPopover(group, opts = {}) {
         actBtn.title = t('worktrees.close_clean_title', { branch: shortBr });
         actBtn.addEventListener('click', async () => {
           closePopover();
-          const r = await fetch('/api/worktrees/remove', {
+          const r = await boxFetch('/api/worktrees/remove', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({ path: st.path, terminal: term.address }),
@@ -1718,7 +1719,7 @@ export async function openRepoWorktreesPopover(group, opts = {}) {
       reopenBtn.textContent = t('worktrees.reopen');
       reopenBtn.addEventListener('click', async () => {
         closePopover();
-        const r = await fetch('/api/worktrees/open', {
+        const r = await boxFetch('/api/worktrees/open', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ path: w.path }),
@@ -1750,7 +1751,7 @@ export async function openRepoWorktreesPopover(group, opts = {}) {
 
 export async function wakePin(pinId, worktreeChoice = '') {
   const body = worktreeChoice ? { worktree_choice: worktreeChoice } : {};
-  const r = await fetch(`/api/pins/${encodeURIComponent(pinId)}/wake`, {
+  const r = await boxFetch(`/api/pins/${encodeURIComponent(pinId)}/wake`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(body),

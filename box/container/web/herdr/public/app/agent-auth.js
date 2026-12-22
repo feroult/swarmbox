@@ -1,6 +1,7 @@
 // Unified agent login sheet ("Connect your agents") and per-agent connect dialog.
 // One login per agent serves both interactive agent tabs and Sysop (when the agent is brain-capable).
 
+import { boxFetch } from './box-call.js';
 import { state, actions } from './state.js';
 import { t, errorText } from './i18n.js';
 import { openDialog, closeDialog, isDialogOpen } from './dialog-focus.js';
@@ -96,7 +97,7 @@ export function updateAuthPill() {
 export async function fetchAgentAuth({ background = false } = {}) {
   try {
     const opts = { cache: 'no-store' };
-    const r = await (background ? backgroundFetch('/api/agents/auth', opts) : fetch('/api/agents/auth', opts));
+    const r = await (background ? backgroundFetch('/api/agents/auth', opts) : boxFetch('/api/agents/auth', opts));
     if (!r.ok) return state.agentAuth || null;
     const data = await r.json();
     if (data && Array.isArray(data.agents)) {
@@ -112,7 +113,7 @@ export async function fetchAgentAuth({ background = false } = {}) {
 }
 
 async function postAuth(body) {
-  const r = await fetch('/api/agents/auth', {
+  const r = await boxFetch('/api/agents/auth', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(body),

@@ -1,6 +1,7 @@
 // The box's two languages (agent-language.mjs on the server): the interface's (i18n.js applies it) and the agents'. The page reports
 // its browser's languages at load, so `auto` follows the browser that opened the Studio last, and Settings → Box changes the choices.
 
+import { boxFetch } from './box-call.js';
 import { state } from './state.js';
 import { LANGUAGE_NAMES, bootLanguage, browserLanguages, locale, rememberChoice, resolveUiLocale } from './i18n.js';
 
@@ -18,8 +19,8 @@ export class LanguageSaveError extends Error {
   }
 }
 
-async function patchLanguage(patch) {
-  const r = await fetch('/api/language', {
+async function patchLanguage(patch, send = boxFetch) {
+  const r = await send('/api/language', {
     method: 'PATCH',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(patch),
@@ -33,7 +34,7 @@ async function patchLanguage(patch) {
 
 // At load: the browser's languages, best effort (a box that does not answer keeps what it knew).
 export function reportBrowserLanguage() {
-  return patchLanguage({ detected: browserLanguages() }).catch(() => null);
+  return patchLanguage({ detected: browserLanguages() }, fetch).catch(() => null);
 }
 
 export function saveAgentLanguage(choice) {

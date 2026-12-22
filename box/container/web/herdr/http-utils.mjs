@@ -230,6 +230,14 @@ export function worktreeErrorBody(err, fallbackCode) {
 // A JSON body of at most `limit` bytes ({} when empty). Malformed JSON is 400 bad_json; a larger body is 413 too_large, and the
 // rest of it is read and dropped, so the client gets that answer instead of a reset connection.
 export function readBody(req, limit = 256 * 1024) {
+  if (req.rawBody) {   // read already (box-actions.mjs)
+    if (req.rawBody.length > limit) return Promise.reject(new ApiError(413, 'too_large', 'the body is too large'));
+    try {
+      return Promise.resolve(req.rawBody.length ? JSON.parse(req.rawBody.toString('utf8')) : {});
+    } catch (_) {
+      return Promise.reject(new ApiError(400, 'bad_json', 'invalid JSON body'));
+    }
+  }
   return new Promise((resolve, reject) => {
     const chunks = [];
     let size = 0;

@@ -8,6 +8,7 @@
 // typing pauses, and the focus goes back where it was on close. The search words of each command are in the catalogs (kw_*):
 // those of the interface language and the English ones both match.
 
+import { boxFetch } from './box-call.js';
 import { state, actions, agentLabel } from './state.js';
 import { t, errorText } from './i18n.js';
 import WORDS from './i18n/palette.js';
@@ -57,7 +58,7 @@ export async function parkTab(address) {
   if (!term) return false;
   const pinId = term.labels && term.labels['swarmbox.pin_id'];
   if (!pinId) {
-    const r = await fetch('/api/pins', {
+    const r = await boxFetch('/api/pins', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ terminal: address }),
@@ -68,7 +69,7 @@ export async function parkTab(address) {
       return false;
     }
   }
-  const r = await fetch(`/api/tabs/${encodeURIComponent(address)}?park=1`, { method: 'DELETE' }).catch(() => null);
+  const r = await boxFetch(`/api/tabs/${encodeURIComponent(address)}?park=1`, { method: 'DELETE' }).catch(() => null);
   if (!r || !r.ok) {
     showTermToast(t('palette.park_failed'), 'error');
     return false;
@@ -406,7 +407,7 @@ export function openCommandPalette() {
   requestAnimationFrame(() => input.focus());
 
   // The repositories come from the box; the rows grow when they arrive, keeping what was typed and selected.
-  fetch('/api/projects', { cache: 'no-store' })
+  boxFetch('/api/projects', { cache: 'no-store' })
     .then((r) => (r.ok ? r.json() : null))
     .then((d) => {
       if (!d || !Array.isArray(d.projects)) return;

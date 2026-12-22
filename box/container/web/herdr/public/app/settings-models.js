@@ -6,6 +6,7 @@
 // box, used at the next load, no reset) with the plan they give on this box, and Tune: a job that measures configurations on the GPU and
 // keeps the fastest that leaves the headroom free.
 
+import { boxFetch } from './box-call.js';
 import { state } from './state.js';
 import { t, has, locale, errorText } from './i18n.js';
 import { followJob, startJob } from './jobs.js';
@@ -60,7 +61,7 @@ export function failText(key, d, vars = {}) {
 async function call(url, body = undefined) {
   let r;
   try {
-    r = await fetch(url, body === undefined ? { cache: 'no-store' }
+    r = await boxFetch(url, body === undefined ? { cache: 'no-store' }
       : { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
   } catch {
     throw Object.assign(new Error(t('settings.models_unreachable')), { data: { message: t('settings.models_unreachable') } });

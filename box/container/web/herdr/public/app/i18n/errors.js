@@ -114,6 +114,9 @@ export default {
 
     // Calls the page makes on its own: a refusal means the page is out of date or was not opened from the box
     bad_arg: 'The request was incomplete: reload the page and try again.',
+    action_cancelled: 'Cancelled: nothing was sent to the box.',
+    action_cancelled_sent: 'Stopped waiting. The box may have done it: look before you try again.',
+    action_unknown: 'The box restarted before it said whether this was done: look before you try again.',
     bad_json: 'The request could not be read: reload the page and try again.',
     too_large: 'That is too large to send in one go.',
     bad_action: 'That action is not known: reload the page and try again.',
@@ -269,6 +272,9 @@ export default {
 
     // Calls the page makes on its own: a refusal means the page is out of date or was not opened from the box
     bad_arg: 'O pedido veio incompleto: recarregue a página e tente de novo.',
+    action_cancelled: 'Cancelado: nada foi enviado à box.',
+    action_cancelled_sent: 'A espera acabou. A box pode ter feito: confira antes de tentar de novo.',
+    action_unknown: 'A box reiniciou antes de dizer se isto foi feito: confira antes de tentar de novo.',
     bad_json: 'Não deu para ler o pedido: recarregue a página e tente de novo.',
     too_large: 'Isso é grande demais para enviar de uma vez.',
     bad_action: 'Essa ação não é conhecida: recarregue a página e tente de novo.',

@@ -10,6 +10,7 @@
 // openSysopConnect({ retry }) opens it; `retry` is a failed goal to offer once it is connected ("Try … again").
 // syncSysopConnect(login) is called with each snapshot (sysop-chat.js renderSysop).
 
+import { boxFetch } from './box-call.js';
 import { state, actions } from './state.js';
 import { t, errorText } from './i18n.js';
 import { openDialog, closeDialog, isDialogOpen } from './dialog-focus.js';
@@ -28,7 +29,7 @@ let localError = '';  // an error of the request itself (the Studio did not answ
 let lastSession = null;
 
 async function post(body) {
-  const r = await fetch('/api/sysop/connect', {
+  const r = await boxFetch('/api/sysop/connect', {
     method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body),
   });
   let j = null;

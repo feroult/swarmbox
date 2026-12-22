@@ -1,5 +1,6 @@
 // Shared UI chrome: terminal toasts, open-url toast, popovers, inline/popover rename, and card context menu.
 
+import { boxFetch } from './box-call.js';
 import { state, dom, actions } from './state.js';
 import { ICO_BRANCH_SVG, ICO_PENCIL_SVG, tabDisplayName, shortDisplayPath } from './icons.js';
 import { t, errorText } from './i18n.js';
@@ -148,7 +149,7 @@ export async function requestTab(payload) {
   let r;
   let data = {};
   try {
-    r = await fetch('/api/tabs', {
+    r = await boxFetch('/api/tabs', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(payload),
@@ -339,7 +340,7 @@ export async function commitInlineRename(address, nextTitle) {
     return;
   }
   // the list still shows the old title (it follows the server), so a refused rename only needs to say why
-  const r = await fetch(`/api/tabs/${encodeURIComponent(address)}`, {
+  const r = await boxFetch(`/api/tabs/${encodeURIComponent(address)}`, {
     method: 'PATCH',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ title: clean, title_source: 'user' }),
@@ -355,7 +356,7 @@ async function toastFailure(r, fallbackKey) {
 }
 
 export async function unpinById(pinId) {
-  const r = await fetch(`/api/pins/${encodeURIComponent(pinId)}`, { method: 'DELETE' }).catch(() => null);
+  const r = await boxFetch(`/api/pins/${encodeURIComponent(pinId)}`, { method: 'DELETE' }).catch(() => null);
   if (r && r.ok) showTermToast(t('chrome.removed_pin'));
   else await toastFailure(r, 'chrome.unpin_failed');
 }
@@ -507,7 +508,7 @@ export function openCardMenu(term, anchor, cardEl = null) {
     closeCardMenu();
     if (typeof actions.requestCloseTab === 'function') await actions.requestCloseTab(term.address);
     else {
-      const r = await fetch(`/api/tabs/${encodeURIComponent(term.address)}`, { method: 'DELETE' }).catch(() => null);
+      const r = await boxFetch(`/api/tabs/${encodeURIComponent(term.address)}`, { method: 'DELETE' }).catch(() => null);
       if (!r || !r.ok) await toastFailure(r, 'chrome.close_failed');
     }
   });

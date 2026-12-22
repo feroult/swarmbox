@@ -7,6 +7,7 @@
 // A change shows at once (the page's copy of the layout changes first), then goes to the server; its answer, or the `layout` message
 // every page gets, is the order from then on.
 
+import { boxFetch } from './box-call.js';
 import { state, dom } from './state.js';
 import { t as tr } from './i18n.js';
 import { showActionToast, showTermToast } from './ui-chrome.js';
@@ -90,7 +91,7 @@ export function skippedRemoteLayout() {
 
 async function catchUp() {
   try {
-    const r = await fetch('/api/layout');
+    const r = await boxFetch('/api/layout');
     const d = r.ok ? await r.json().catch(() => null) : null;
     if (!d || !d.layout || inFlight > 0) return;
     if (JSON.stringify(d.layout) !== JSON.stringify(state.layout)) {
@@ -102,7 +103,7 @@ async function catchUp() {
 
 async function send(p) {
   try {
-    const r = await fetch('/api/layout', { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(p) });
+    const r = await boxFetch('/api/layout', { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(p) });
     const d = r.ok ? await r.json().catch(() => null) : null;
     return d && d.layout ? d.layout : null;
   } catch (_) {

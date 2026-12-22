@@ -8,6 +8,7 @@
 // State and changes: GET /api/browser, POST /api/browser/{mode,start,stop,settings} (routes-browser.mjs). While the section is on
 // screen the state is read again every few seconds: the browser starts and stops on its own (an agent's first call, the idle stop).
 
+import { boxFetch } from './box-call.js';
 import { state, actions } from './state.js';
 import { t, errorText } from './i18n.js';
 import {
@@ -27,7 +28,7 @@ export const browserBusy = () => Boolean(S.busy);
 async function call(url, body, { background = false } = {}) {
   const init = body === undefined ? { cache: 'no-store' }
     : { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) };
-  const r = await (background ? backgroundFetch(url, init) : fetch(url, init));
+  const r = await (background ? backgroundFetch(url, init) : boxFetch(url, init));
   const data = await r.json().catch(() => ({}));
   if (!r.ok) throw new Error(errorText(data, t('settings.browser_failed')));
   return data;

@@ -18,6 +18,7 @@ import {
   serveFile,
   validateOpenUrl,
 } from './http-utils.mjs';
+import { withActions } from './box-actions.mjs';
 import { handleBoxRoutes } from './routes-box.mjs';
 import { handleBrowserRoutes } from './routes-browser.mjs';
 import { handleMcpRoutes } from './routes-mcp.mjs';
@@ -44,7 +45,7 @@ export function internalMessage(err) {
 }
 
 export function createHttpHandler(ctx) {
-  return async (req, res) => {
+  return withActions(async (req, res) => {
     const url = new URL(req.url, `http://${req.headers.host || 'localhost'}`);
     const pathname = url.pathname;
 
@@ -111,5 +112,5 @@ export function createHttpHandler(ctx) {
       console.error(`web: ${req.method} ${pathname} failed:`, (err && err.stack) || err);
       return sendJson(res, 500, { error: 'internal', message: internalMessage(err) });
     }
-  };
+  });
 }

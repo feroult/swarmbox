@@ -1,5 +1,6 @@
 // Web Studio themes (synchronized with cockpit via /api/theme) and live terminal appearance preferences.
 
+import { boxFetch } from './box-call.js';
 import { state, dom, actions } from './state.js';
 
 // Curated dark and light themes synchronized with the cockpit via /api/theme (~/.config/swarmbox/herdr-web-theme).
@@ -564,7 +565,7 @@ export function applyTheme(name, persist = false) {
   try { localStorage.setItem('swarmbox-herdr-theme', key); } catch (_) {}
   syncAppearanceControls();
   if (persist) {
-    fetch('/api/theme', {
+    boxFetch('/api/theme', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ theme: key }),
