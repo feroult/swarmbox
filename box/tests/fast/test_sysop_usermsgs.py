@@ -57,12 +57,22 @@ class UserMsgsTest(unittest.TestCase):
             h("entenda o repo agora", "s", 35),
             h("entenda o repo agora", "s", 34),
             h("fix the login\nredirect please", "s", 30),
-            h("z " * 600, "s", 20),
+            h("z " * 900, "s", 20),
         ])
         got = usermsgs.recent("claude", CWD + "/", home=self.home, now=NOW)
         self.assertEqual(got[:2], ["entenda o repo agora", "fix the login redirect please"])
-        self.assertEqual(len(got[2]), usermsgs.MAX_MESSAGE_CHARS)
-        self.assertTrue(got[2].endswith("…"))
+        self.assertLessEqual(len(got[2]), usermsgs.MAX_MESSAGE_CHARS)
+        self.assertIn(" … ", got[2])
+
+    def test_a_long_request_keeps_its_start_and_its_end(self):
+        # December 2026: a tab was named "Popover de Cópia", the example its request began with; what it asked for came after the cut
+        ask = "verifique a nomeação automática dos agentes"
+        got = []
+        for middle in (90, 900):
+            self._claude([{"display": "o popover, por exemplo. " + "bla " * middle + ask, "project": CWD, "sessionId": "s",
+                           "timestamp": int((NOW - 5) * 1000)}])
+            got += usermsgs.recent("claude", CWD, home=self.home, now=NOW)
+        self.assertEqual([(m.startswith("o popover"), m.endswith(ask), "…" in m) for m in got], [(True, True, False), (True, True, True)])
 
     def test_claude_keeps_the_last_requests_and_short_ones_only_alone(self):
         ms = lambda t: int((NOW - t) * 1000)  # noqa: E731

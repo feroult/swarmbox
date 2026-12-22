@@ -22,7 +22,7 @@ import time
 from .agents import registry
 
 MAX_MESSAGES = 4
-MAX_MESSAGE_CHARS = 280
+MAX_MESSAGE_CHARS = 1200   # a dictated request often gives the context first and asks at the end: 280 cut the subject off
 TAIL_BYTES = 512 * 1024   # the newest prompts of every folder; a history line is a few hundred bytes
 AMBIGUOUS_WINDOW = 600.0
 
@@ -33,7 +33,8 @@ def _clip(text):
     s = re.sub(r"[\x00-\x08\x0b-\x1f\x7f]+", " ", str(text or ""))
     s = re.sub(r"\s+", " ", s).strip()
     if len(s) > MAX_MESSAGE_CHARS:
-        s = s[:MAX_MESSAGE_CHARS - 1].rstrip() + "…"
+        half = (MAX_MESSAGE_CHARS - 3) // 2      # its start and its end: what is asked is often the last thing said
+        s = s[:half].rstrip() + " … " + s[-half:].lstrip()
     return s
 
 

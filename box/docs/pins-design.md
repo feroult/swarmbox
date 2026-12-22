@@ -137,7 +137,8 @@ It runs inside `swarmbox-sysop` (`sysop.autoname`, default `1`; `autoname.py` an
 **Local gates, before any model call, in order:**
 
 - Skip when `title_source` is `user` (on the event, and again on `swarmbox-tabs list` just before the call).
-- Skip while an interactive goal of the user runs in the sysop.
+- Skip a tab that has a name while an interactive goal of the user runs in the sysop. A tab without one is named even then: the goal is
+  often the one that typed the request (a prompt sent by voice), and still runs when the 3 seconds pass.
 - **When:** 3 seconds after the user sends a request (`start`, `SUBMIT_GRACE`), if the tab is still working then; a tab that stopped inside
   that window (an Esc) is not named from it. The end of a turn and a `cwd` change are evaluated too, for a missed `start` or a tab that only
   has a screen to read.
@@ -148,9 +149,13 @@ It runs inside `swarmbox-sysop` (`sysop.autoname`, default `1`; `autoname.py` an
 - After a call on a named tab that answered `KEEP`, no new call for 2 minutes (`RECHECK`).
 - No call when the input is the same as on the last call.
 
+The gates and the call run on a worker thread, never on the one that reads the bus: the bus drops an event for a subscriber that is not
+reading, and a lost `start` leaves a tab unnamed until its turn ends. After the call the tab is listed once more, and a name the user or
+a goal gave it meanwhile stays.
+
 **Input: the user's requests first, the screen as the fallback.** `usermsgs.recent(agent, cwd)` reads the last 4 requests the user typed in
 that folder from the agent's own store (declared by its addon: `HISTORY*` in `agent.conf`, or `agent/history.py`; [addons.md](addons.md)),
-each cut to 280 characters; slash commands, `!` lines and short replies (fewer than 3 words, while longer ones exist) are left out. `claude`
+each cut to 1200 characters (its start and its end, since what is asked often comes last); slash commands, `!` lines and short replies (fewer than 3 words, while longer ones exist) are left out. `claude`
 and `agy` keep a JSONL prompt history, `opencode` an SQLite database read read-only; an agent with neither is named from its screen. An event
 names the folder, not the session: when two sessions of the same agent were active in one folder in the last 10 minutes, the reader returns
 nothing and the redacted screen is used (`swarmbox-tabs screen <tab> --lines 40`, its last 1500 characters).

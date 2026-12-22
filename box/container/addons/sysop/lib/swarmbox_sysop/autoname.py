@@ -13,7 +13,9 @@ no confirmation: each new request is tried until one names it.
 
 Invariants:
 - Never overwrites a user-renamed tab (`title_source == "user"`).
-- Never competes with an active user goal in the Sysop service.
+- Never changes a name while a user goal runs in the Sysop service. A tab without a name is named even then: the goal is often the one
+  that typed the request (a prompt sent by voice), and waiting for it left the tab unnamed until its turn ended, minutes later.
+- Never calls the model on the thread that reads the bus: the bus drops what comes for a subscriber that is not reading.
 - Titles are at most MAX_TITLE_CHARS, cut on a word boundary.
 - Never pollutes `history.py`'s 8-goal LLM conversation memory: renames are appended to
   `system_events.jsonl` (rendered as compact inline rows in the Web Studio feed) and `events.jsonl`.
@@ -74,6 +76,8 @@ SYSTEM_PROMPT = (
     "explore, review, evaluate, compare (entender, avaliar, comparar, verificar), and never name the kind of message: no "
     "question, doubt, request, help, problem, idea (pergunta, dúvida, pedido, ajuda, problema, ideia). A question about "
     "the GPU of the voice addon is 'GPU do Voice', never 'Pergunta sobre GPU'.\n"
+    "Read each request to its end: people often begin with an example, a past case or context and ask for something else after "
+    "it. Name what they finally ask for, never the example. When the user says the subject is not X but Y, it is Y.\n"
     "When the subject needs more words than fit, keep its most specific ones (the component and the thing), not the "
     "first ones.\n"
     "Write the title in the language the user's requests are written in: Portuguese requests get a Portuguese title. "
@@ -328,9 +332,9 @@ class AutoNamer:
         self.stopping = False
         self.sub = None
         self.thread = None
-        self.timer = None
+        self.worker = None
         self._cond = threading.Condition()
-        self._eval_lock = threading.Lock()   # the bus thread and the timer thread never evaluate at the same time
+        self._queue = {}      # (tab_id, event) -> body, in order: what the bus thread leaves for the worker (the newest of each)
         self._pending = {}    # tab_id -> (due, body): a request sent, named at `due` unless the tab stops working first
         self._tab_state = {}  # tab_id -> {renames, last_named_at, last_checked_at, last_cwd, last_sig, votes}
 
@@ -339,8 +343,8 @@ class AutoNamer:
             return
         self.thread = threading.Thread(target=self._run, name="sysop-autoname", daemon=True)
         self.thread.start()
-        self.timer = threading.Thread(target=self._timer_loop, name="sysop-autoname-timer", daemon=True)
-        self.timer.start()
+        self.worker = threading.Thread(target=self._work_loop, name="sysop-autoname-worker", daemon=True)
+        self.worker.start()
 
     def stop(self):
         self.stopping = True
@@ -373,7 +377,7 @@ class AutoNamer:
                         if self.stopping:
                             break
                         try:
-                            self.handle_event(env)
+                            self._enqueue(self._accept(env))
                         except Exception as e:
                             self.log("autoname event error: %r" % (e,))
                 except busclient.BusError:
@@ -389,22 +393,39 @@ class AutoNamer:
                 self._cond.wait(wait)
             wait = min(hi, wait * 2)
 
-    def _timer_loop(self):
+    def _enqueue(self, jobs):
+        with self._cond:
+            for tab, event, body in jobs:
+                self._queue[(tab, event)] = body
+            self._cond.notify_all()
+
+    def _work_loop(self):
+        """The one thread that evaluates in the service: the requests whose grace has passed first, then what the bus thread queued."""
         while not self.stopping:
             with self._cond:
-                if self._pending:
-                    nxt = min(due for due, _ in self._pending.values())
-                    timeout = max(0.0, nxt - float(self.clock()))
-                else:
-                    timeout = None
+                timeout = None
+                if self._queue:
+                    timeout = 0.0
+                elif self._pending:
+                    timeout = max(0.0, min(due for due, _ in self._pending.values()) - float(self.clock()))
                 if timeout is None or timeout > 0:
                     self._cond.wait(timeout)
             if self.stopping:
                 return
             try:
                 self.run_due()
+                self._run_queued()
             except Exception as e:
-                self.log("autoname timer error: %r" % (e,))
+                self.log("autoname worker error: %r" % (e,))
+
+    def _run_queued(self):
+        """Evaluate the oldest queued event, if any (one at a time: a request whose grace passes meanwhile goes before the next)."""
+        with self._cond:
+            if not self._queue:
+                return None
+            tab, event = next(iter(self._queue))
+            body = self._queue.pop((tab, event))
+        return self._evaluate(tab, event, body)
 
     def run_due(self):
         """Evaluate the requests whose grace has passed with the tab still working. Returns the new titles (or None each)."""
@@ -422,51 +443,57 @@ class AutoNamer:
         return float(self.cooldowns[min(renames, len(self.cooldowns)) - 1])
 
     def handle_event(self, env):
-        """Process one bus envelope on `tab.events`. Returns new title if renamed, else None.
+        """Process one bus envelope on `tab.events`, its evaluation included. Returns new title if renamed, else None."""
+        title = None
+        for tab, event, body in self._accept(env):
+            title = self._evaluate(tab, event, body)
+        return title
+
+    def _accept(self, env):
+        """What one bus envelope asks to evaluate now, as (tab, event, body); makes no call and never blocks.
 
         `start` (the user sent a request) only schedules an evaluation SUBMIT_GRACE seconds later; the end of the work
         inside that window cancels it (an Esc, or an answer too quick to matter). The other events are evaluated now.
         """
         if not isinstance(env, dict):
-            return None
+            return []
         body = env.get("body")
         if not isinstance(body, dict):
-            return None
+            return []
         event = str(body.get("event") or "")
         tab = str(body.get("tab") or "")
         if not tab or event not in ("start", "turn", "status", "cwd"):
-            return None
+            return []
         if str(body.get("title_source") or "") == "user":
-            return None
+            return []
         now = float(self.clock())
         if event == "start":
             with self._cond:
                 self._pending[tab] = (now + self.grace, body)   # a newer request in the window starts the grace again
                 self._cond.notify_all()
-            return None
+            return []
+        jobs = [(tab, event, body)]
         if event in ("turn", "status"):
             with self._cond:
                 pend = self._pending.pop(tab, None)
             if pend is not None:
                 if now < pend[0]:
                     self.log("autoname %s: skip, the request ended within %.0fs (cancelled)" % (tab, self.grace))
-                    return None
-                self._evaluate(tab, "start", pend[1])   # the timer was late: the request counts, then this event
-        return self._evaluate(tab, event, body)
+                    return []
+                jobs.insert(0, (tab, "start", pend[1]))   # the worker was late: the request counts, then this event
+        return jobs
+
+    def _listed(self, tab):
+        """(every tab, the row of `tab` or None) from list_tabs; raises TabsError."""
+        listed = self.tabs.list_tabs()
+        return listed, next((item for item in listed if item.get("tab") == tab), None)
 
     def _evaluate(self, tab, event, body):
-        with self._eval_lock:
-            return self._evaluate_locked(tab, event, body)
-
-    def _evaluate_locked(self, tab, event, body):
-        """Gates, cheapest first: user lock, busy Sysop, the backoff of a named tab since its last rename (reset by a new
-        folder), the recheck interval of a named tab after a KEEP, and an unchanged input (same requests or screen tail)."""
+        """Gates, cheapest first: user lock, busy Sysop (a named tab), the backoff of a named tab since its last rename (reset by a
+        new folder), the recheck interval of a named tab after a KEEP, and an unchanged input (same requests or screen tail)."""
         def skip(why):
             self.log("autoname %s: skip on %s, %s" % (tab, event, why))
             return None
-
-        if self.is_busy():
-            return skip("a sysop goal is running")
 
         now = float(self.clock())
         cwd = str(body.get("cwd") or "")
@@ -478,23 +505,23 @@ class AutoNamer:
         cur_source = str(body.get("title_source") or "")
         agent_kind = _agent_kind(body.get("agent") or "shell")
         try:
-            listed = self.tabs.list_tabs()
+            listed, item = self._listed(tab)
             # A tab the list no longer shows was closed: what was kept of it goes (a long session opens and closes many).
             live = {str(item.get("tab") or "") for item in listed}
             for gone in [t for t in self._tab_state if t not in live and t != tab]:
                 del self._tab_state[gone]
-            for item in listed:
-                if item.get("tab") == tab:
-                    cur_source = str(item.get("title_source") or cur_source)
-                    if cur_source == "user":
-                        return None
-                    cur_title = str(item.get("title") or item.get("name") or cur_title)
-                    if item.get("cmd") and agent_kind == "shell":
-                        agent_kind = _agent_kind(item.get("cmd"))
-                    break
+            if item is not None:
+                cur_source = str(item.get("title_source") or cur_source)
+                if cur_source == "user":
+                    return None
+                cur_title = str(item.get("title") or item.get("name") or cur_title)
+                if item.get("cmd") and agent_kind == "shell":
+                    agent_kind = _agent_kind(item.get("cmd"))
         except tabsclient.TabsError:
             pass
         unnamed = cur_source != "auto" and _is_placeholder_title(cur_title, cwd)
+        if not unnamed and self.is_busy():
+            return skip("a sysop goal is running")
 
         cwd_changed = bool(cwd and st["last_cwd"] and cwd != st["last_cwd"])
         if cwd:
@@ -555,7 +582,11 @@ class AutoNamer:
                 return None
         st["votes"] = 0
 
+        # The call took seconds: a name given meanwhile (by the user, or by the goal that runs) stays.
         try:
+            item = self._listed(tab)[1]
+            if item is not None and item.get("title_source") == "user":
+                return skip("named by the user during the call")
             res = self.tabs.rename_tab(tab, new_title, source="auto")
         except tabsclient.TabsError as e:
             self.log("autoname rename %s failed: %s" % (tab, e))

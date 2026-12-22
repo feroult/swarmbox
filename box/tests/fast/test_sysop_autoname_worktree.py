@@ -7,6 +7,7 @@ import os
 import shutil
 import sys
 import tempfile
+import threading
 import unittest
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -113,13 +114,7 @@ class AutoNamerTest(unittest.TestCase):
         suggested = ["Fix OAuth Login"]
         namer = self._namer(tabs, suggested, busy=busy, cooldowns=(180.0, 600.0), recheck=60.0)
 
-        # Busy sysop skips auto-naming
-        busy[0] = True
-        self.assertIsNone(namer.handle_event(self._turn()))
-        self.assertEqual(tabs.renames, [])
-
-        # Idle sysop renames on turn and writes system_events.jsonl
-        busy[0] = False
+        # A tab without a name is named on turn, and system_events.jsonl says so
         self.assertEqual(namer.handle_event(self._turn()), "Fix OAuth Login")
         self.assertEqual(tabs.renames, [("t1", "Fix OAuth Login", "auto")])
         with open(self.paths.system_events, encoding="utf-8") as f:
@@ -137,6 +132,10 @@ class AutoNamerTest(unittest.TestCase):
 
         # Past it, an auto-named tab is renamed again when the subject changed, confirmed by the next call: names are not frozen
         self.now += 200.0
+        busy[0] = True                       # not while a sysop goal runs: this tab has a name
+        self.assertIsNone(namer.handle_event(self._turn()))
+        self.assertEqual(namer._tab_state["t1"]["votes"], 0)
+        busy[0] = False
         self.assertIsNone(namer.handle_event(self._turn()))
         tabs.screens["t1"] += "\nthe redirect after login still loops"
         self.now += 200.0
@@ -256,6 +255,67 @@ class AutoNamerTest(unittest.TestCase):
         self.now += 60.0
         self.assertIsNone(namer.handle_event(self._turn(event="status")))
         self.assertEqual(len(calls), 1)
+
+    def test_a_request_the_sysop_typed_names_the_tab_while_its_goal_still_runs(self):
+        # December 2026: a prompt sent by voice is typed by a sysop goal that runs some 10 s; its tab got a name only when the turn ended
+        tabs = FakeTabs([{"tab": "t1", "name": "sb-wt-09f6", "cmd": "claude"}], {})
+        namer = self._namer(tabs, ["Login OAuth"], busy=[True], requests=lambda a, c: ["corrija o redirect do login oauth"])
+        namer.handle_event(self._turn(event="start"))
+        self.now += 3.0
+        self.assertEqual(namer.run_due(), ["Login OAuth"])
+
+    def test_a_name_given_during_the_call_stays(self):
+        tabs = FakeTabs([{"tab": "t1", "name": "api", "cmd": "claude"}], {})
+
+        def namer_fn(cwd, ag, title, scr, requests=None):
+            tabs.tabs[0].update(title="Meu Nome", title_source="user")
+            return "Login OAuth"
+
+        namer = autoname.AutoNamer(bus=None, paths=self.paths, tabs=tabs, namer=namer_fn, clock=lambda: self.now,
+                                   requests=lambda a, c: ["corrija o login oauth agora"])
+        self.assertIsNone(namer.handle_event(self._turn()))
+        self.assertEqual((tabs.tabs[0]["title"], tabs.renames), ("Meu Nome", []))
+
+    def test_the_bus_is_read_while_a_naming_call_runs(self):
+        # the bus drops what comes for a subscriber that is not reading: a `start` lost during another tab's call left its tab unnamed
+        tabs = FakeTabs([{"tab": "t1", "name": "api", "cmd": "claude"}, {"tab": "t2", "name": "web", "cmd": "claude"}], {})
+        calling, release, read, named = (threading.Event() for _ in range(4))
+        self.addCleanup(release.set)
+
+        def namer_fn(cwd, ag, title, scr, requests=None):
+            if cwd.endswith("/api"):
+                calling.set()
+                release.wait(10)
+                return "Login OAuth"
+            named.set()
+            return "Cache do Checkout"
+
+        class Sub:
+            def __iter__(self):
+                yield {"body": {"event": "turn", "tab": "t1", "cwd": "/home/a/api", "agent": "claude"}}
+                calling.wait(10)
+                yield {"body": {"event": "start", "tab": "t2", "cwd": "/home/a/web", "agent": "claude"}}
+                read.set()                   # asked for the next one: the start was taken
+                release.wait(10)
+                named.wait(10)
+
+            def close(self):
+                pass
+
+        class Bus:
+            def subscribe(self, topic, group):
+                return Sub()
+
+        namer = autoname.AutoNamer(bus=Bus(), paths=self.paths, tabs=tabs, namer=namer_fn, grace=0.0,
+                                   requests=lambda a, c: ["corrija o assunto da pasta %s" % c])
+        namer.start()
+        self.addCleanup(namer.worker.join, 10)
+        self.addCleanup(namer.stop)
+        self.assertTrue(calling.wait(10))
+        self.assertTrue(read.wait(5), "the bus was not read during the call")
+        self.assertFalse(named.is_set())
+        release.set()
+        self.assertTrue(named.wait(10), "the request that came during the call was not evaluated")
 
     def test_a_named_tab_changes_subject_only_when_two_calls_in_a_row_say_so(self):
         # December 2026: a tab about the microphone of the PWA was renamed "Commit e merge" by a request to commit and merge.
