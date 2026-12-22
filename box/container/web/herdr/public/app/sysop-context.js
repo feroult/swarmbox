@@ -4,6 +4,7 @@ import { state, dom, actions, activeSession, agentLabel } from './state.js';
 import { ICO_BOOK_SVG, ICO_CHECK_SVG, ICO_CLOCK_SVG, ICO_REFRESH_SVG, tabDisplayName, tabAgentKind } from './icons.js';
 import { closeCardMenu, openPopover, closePopover, showTermToast } from './ui-chrome.js';
 import { t, locale, errorText } from './i18n.js';
+import { boxFetch } from './box-call.js';
 
 // A sysop digest call that started more than this long ago and never ended (the service was killed) is shown as without answer
 export const AUTOCONTEXT_STALE_MS = 5 * 60 * 1000;
@@ -166,7 +167,7 @@ export function makeNewAgentCtxRow(cwd, get, set) {
   row.addEventListener('click', () => { set(!get()); update(); });
   update();
   if (cwd) {
-    fetch(`/api/sysop/context/check?cwd=${encodeURIComponent(cwd)}`, { cache: 'no-store' })
+    boxFetch(`/api/sysop/context/check?cwd=${encodeURIComponent(cwd)}`, { cache: 'no-store' })
       .then((r) => (r.ok ? r.json() : null))
       .then((d) => { if (d && d.ok) { check = d; update(); } })
       .catch(() => {});
@@ -439,7 +440,7 @@ export async function rewriteContext(key, tab = '', { stay = true } = {}) {
   ctxJustDone.delete(key);
   syncCtxSurfaces();
   try {
-    const r = await fetch('/api/sysop/context/rewrite', {
+    const r = await boxFetch('/api/sysop/context/rewrite', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ key, tab }),
@@ -499,7 +500,7 @@ export async function openContextViewer({ tab = '', key = '' } = {}) {
   else qs.set('key', key);
   let d = null;
   try {
-    const r = await fetch(`/api/sysop/context?${qs.toString()}`, { cache: 'no-store' });
+    const r = await boxFetch(`/api/sysop/context?${qs.toString()}`, { cache: 'no-store' });
     d = await r.json().catch(() => null);
     if (!r.ok) d = null;
   } catch (_) { d = null; }

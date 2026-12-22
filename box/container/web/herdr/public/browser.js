@@ -11,7 +11,8 @@
 
 import { el } from './app/dom.js';
 import { applyI18n, t } from './app/i18n.js';
-import { backgroundInit, backgroundUrl } from './app/background.js';
+import { backgroundUrl } from './app/background.js';
+import { initPageBox, pageRead } from './app/page-box.js';
 
 const POLL_MS = 2000;
 const ACTIVITY_MS = 1500;
@@ -27,12 +28,14 @@ const S = {
   status: null, tabs: [], tab: '', ws: null, seq: 0, pending: new Map(), size: null,
   frames: 0, lastAt: performance.now(), stillTimer: 0, stillSeq: 0, castSeq: 0, settling: false, castQuietUntil: 0,
   steps: new Map(), since: 0, names: new Map(), started: false, view: 'loading', known: null, popup: null, mainFrame: '',
-  loading: false, dialog: null,
+  loading: false, dialog: null, answers: true,
 };
 
 // ---- helpers ---------------------------------------------------------------------------------------------------------------------
-async function api(path, opts = {}) {
-  const r = await fetch(path, { cache: 'no-store', ...opts, headers: { 'Content-Type': 'application/json', ...(opts.headers || {}) } });
+// background: a timer's read (app/background.js); without it the call waits for a box that is away, and the connection card says so
+async function api(path, { background = false, ...opts } = {}) {
+  const init = { cache: 'no-store', ...opts, headers: { 'Content-Type': 'application/json', ...(opts.headers || {}) } };
+  const r = await pageRead(path, init, { background });
   let d = null;
   try { d = await r.json(); } catch (_) {}
   if (!r.ok) throw Object.assign(new Error((d && d.message) || `HTTP ${r.status}`), { data: d });
@@ -51,7 +54,7 @@ setTimeout(ready, BOOT_MAX_MS);
 //   live          the page
 //   loading       no image yet: a small ring and a line (starting the browser, opening a tab)
 //   switching     the last image, dimmed, under the ring, while another tab (or the same one, again) gets ready
-//   reconnecting  the same, with a line: the socket dropped and comes back by itself
+//   reconnecting  the same: the socket dropped and comes back by itself; with a line once the box is known to answer
 //   empty | failed | crashed | blocked   a card: what happened, what to do, one button that does it
 const ART = {
   empty: '<svg viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="6" y="9" width="36" height="30" rx="4"/><path d="M6 17h36"/><circle cx="11" cy="13" r=".6" fill="currentColor"/><circle cx="15" cy="13" r=".6" fill="currentColor"/><path d="M24 23v10M19 28h10"/></svg>',
@@ -130,12 +133,10 @@ function stableOrder(tabs) {
   return [...tabs].sort((a, b) => place.get(a.id) - place.get(b.id));
 }
 
-// bg: a timer's read, a background request (app/background.js); any failure keeps what shows
-const readOpts = (bg) => (bg ? backgroundInit() : {});
-
 async function refresh({ background = false } = {}) {
   let d;
-  try { d = await api('/api/browser', readOpts(background)); } catch (_) { return; }
+  try { d = await api('/api/browser', { background }); } catch (_) { S.answers = false; return; }
+  S.answers = true;
   S.status = d;
   const listed = Array.isArray(d.tabs) ? d.tabs : [];
   S.tabs = stableOrder(listed);
@@ -339,7 +340,7 @@ function connect(id, { keep = false, background = false } = {}) {
   hideDialog();
   const img = $('b-screen');
   if (!id) return;
-  if (keep && img.getAttribute('src')) view(keep === 'reconnect' ? 'reconnecting' : 'switching', keep === 'reconnect' ? t('browser.reconnecting') : '');
+  if (keep && img.getAttribute('src')) view(keep === 'reconnect' ? 'reconnecting' : 'switching', keep === 'reconnect' && S.answers ? t('browser.reconnecting') : '');
   else view('loading', t('browser.opening'));
   if (document.hidden) return;
   const proto = location.protocol === 'https:' ? 'wss' : 'ws';
@@ -405,7 +406,7 @@ function connect(id, { keep = false, background = false } = {}) {
     if (S.ws !== ws) return;
     S.ws = null;
     paintFoot();
-    if (S.view === 'live') view('reconnecting', t('browser.reconnecting'));
+    if (S.view === 'live') view('reconnecting');   // with no words yet: the box may be away, which the connection card says
     // 400 ms, then twice as long after each socket that closes without opening, 30 s at most: a box that is away (a VM that sleeps)
     // is not knocked on every 400 ms
     S.retryMs = Math.min(S.retryMs ? S.retryMs * 2 : 400, 30000);
@@ -595,7 +596,7 @@ function bindInput() {
 // ---- the agents' steps -----------------------------------------------------------------------------------------------------------
 async function loadNames({ background = false } = {}) {
   try {
-    const d = await api('/api/tabs', readOpts(background));
+    const d = await api('/api/tabs', { background });
     // a terminal's id is its address (t12), as HC_TERMINAL_ID names it in the journal
     S.names = new Map((d.terminals || []).map((x) => {
       const labels = x.labels || {};
@@ -626,7 +627,7 @@ export function argsText(a) {
 
 async function loadActivity({ background = false } = {}) {
   let d;
-  try { d = await api(`/api/browser/activity?since=${S.since}`, readOpts(background)); } catch (_) { return; }
+  try { d = await api(`/api/browser/activity?since=${S.since}`, { background }); } catch (_) { return; }
   for (const e of d.entries || []) {
     S.since = Math.max(S.since, Number(e.at) || 0);
     const k = `${e.pid}:${JSON.stringify(e.id)}`;
@@ -757,6 +758,7 @@ function bindPanel() {
 
 bindPanel();
 applyI18n(document);
+initPageBox({ retry: () => refresh() });
 syncTheme();
 bind();
 paintSteps();

@@ -5,6 +5,7 @@ import { highlightLines } from './highlight.js';
 import { renderMarkdown } from './markdown.js';
 import { renderMermaidBlocks } from './mermaid.js';
 import { t, has, locale } from '../app/i18n.js';
+import { hostFetch } from '../app/box-host.js';
 
 const ICONS = {
   refresh: '<path d="M21 12a9 9 0 1 1-2.64-6.36L21 8"/><path d="M21 3v5h-5"/>',
@@ -591,7 +592,7 @@ export async function renderHtmlView(ctx, info) {
     let data = null;
     let failed = ''; // '' | 'refused' (the server said no) | 'unreachable' (no answer, or not JSON)
     try {
-      const res = await fetch('/api/files/read?path=' + encodeURIComponent(info.path));
+      const res = await hostFetch('/api/files/read?path=' + encodeURIComponent(info.path));
       data = await res.json();
       if (!res.ok || !data || data.ok === false) failed = 'refused';
     } catch (_) {

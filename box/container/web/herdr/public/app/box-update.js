@@ -12,6 +12,7 @@ import { el } from './dom.js';
 import { showActionToast } from './ui-chrome.js';
 import { openSettings } from './settings.js';
 import { backgroundFetch } from './background.js';
+import { boxNow } from './box-call.js';
 
 const FIRST_MS = 4000;
 const EVERY_MS = 3600000;
@@ -100,7 +101,7 @@ export async function loadBoxUpdate({ background = false } = {}) {
   lastReadAt = Date.now();
   try {
     const opts = { cache: 'no-store' };
-    const r = await (background ? backgroundFetch('/api/box/update', opts) : fetch('/api/box/update', opts));
+    const r = await (background ? backgroundFetch('/api/box/update', opts) : boxNow('/api/box/update', opts));
     if (!r.ok) return;
     applyBoxUpdate(await r.json());
   } catch (_) {}

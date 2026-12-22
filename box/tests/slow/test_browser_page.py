@@ -387,7 +387,8 @@ class BrowserPage(unittest.TestCase):
         self.reset("A")
         fail = """(() => { window.__fail = true; const real = window.fetch.bind(window);
           window.fetch = (url, opts = {}) => (window.__fail && String(url) === '/api/browser/start'
-            ? Promise.resolve(new Response(JSON.stringify({ error: 'browser_start_failed', message: 'Chromium did not start' }), { status: 502 }))
+            ? Promise.resolve(new Response(JSON.stringify({ error: 'browser_start_failed', message: 'Chromium did not start' }),
+                { status: 502, headers: { 'X-SwarmBox-Instance': 'fake' } }))
             : real(url, opts)); })()"""
         page = self.open_page(init=fail)
         s = self.until("the failed card", lambda s: s["view"] == "failed" and not s["booting"])

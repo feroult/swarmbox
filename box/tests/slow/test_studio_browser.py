@@ -352,6 +352,48 @@ class StudioInTheBrowser(unittest.TestCase):
                     page.wait_for("document.getElementById('conn-card').dataset.state === 'none'", 5, "the card gone")
                     self.assert_no_errors(page)
 
+    def test_the_studios_other_pages_have_the_one_card_in_the_panel_and_in_a_tab_of_their_own(self):
+        # in the panel the Studio around the page speaks, over it; alone, the page has the same card; both end when the box answers
+        for where in ("panel", "tab"):
+            with self.subTest(where=where):
+                page = self.open(DESK)
+                frame = "document.getElementById('page-panel-frame')"
+                if where == "panel":
+                    page.eval("document.querySelector('[data-panel=previews]').click(), true")
+                    page.wait_for("!!%s.contentDocument?.querySelector('#meta')?.textContent" % frame, 10, "the previews in the panel")
+                else:
+                    page.navigate(self.stack.url + "/previews")
+                    page.wait_for("!!document.querySelector('#meta')?.textContent && !!document.getElementById('conn-card')", 10, "the previews")
+                os.kill(self.stack.server.pid, signal.SIGSTOP)
+                try:
+                    with self.step(page, where):
+                        page.eval(("%s.contentDocument" % frame if where == "panel" else "document") + ".dispatchEvent(new Event('visibilitychange')), true")
+                        page.wait_for("document.getElementById('conn-card').dataset.state === 'waiting'", 10, "the card")
+                        self.assertEqual(page.eval("(() => { const r = document.getElementById('conn-card').getBoundingClientRect();"
+                                                   " return document.elementFromPoint(r.x + 20, r.y + r.height / 2).closest('.conn-card')?.id; })()"), "conn-card")
+                        if where == "panel":
+                            self.assertEqual(page.eval("%s.contentDocument.querySelectorAll('.conn-card').length" % frame), 0, "a second card in the panel")
+                finally:
+                    os.kill(self.stack.server.pid, signal.SIGCONT)
+                with self.step(page, where + "-back"):
+                    page.wait_for("document.getElementById('conn-card').dataset.state === 'none'", 15, "the card gone")
+                    self.assert_no_errors(page)
+
+    def test_phone_a_key_of_the_row_is_not_kept_for_a_box_that_is_away(self):
+        page = self.open(PHONE, init="{ const f = window.fetch; window.__keys = 0; window.fetch = (u, i) => {"
+                                     " if (String(u).endsWith('/keys')) window.__keys += 1; return f(u, i); }; }")
+        os.kill(self.stack.server.pid, signal.SIGSTOP)
+        try:
+            with self.step(page, "away"):
+                page.eval("window.dispatchEvent(new Event('focus')), true")
+                page.wait_for("document.getElementById('conn-card').dataset.state === 'waiting'", 5, "the card")
+                page.eval("document.querySelector('button[data-key]').click(), true")
+                page.wait_for("/typing|digita/i.test(document.getElementById('conn-hint').textContent)", 3, "the card says that the key waits for nothing")
+        finally:
+            os.kill(self.stack.server.pid, signal.SIGCONT)
+        page.wait_for("document.getElementById('conn-card').dataset.state === 'none'", 15, "the card gone")
+        self.assertEqual(page.eval("window.__keys"), 0)
+
     def test_phone_sessions_sheet_and_settings(self):
         page = self.open(PHONE)
         with self.step(page, "sessions-sheet"):

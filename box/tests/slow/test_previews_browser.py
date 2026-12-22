@@ -20,6 +20,7 @@ FAKE_API = r"""
 (() => {
   window.__deleted = [];
   let calls = 0;
+  const OK = { status: 200, headers: { 'X-SwarmBox-Instance': 'fake' } };   // the box's own answer (box-call.js)
   const share = (port, name) => ({ port, name, title: name, status: 'up', http_status: 200, latency_ms: 1, shared: true,
     urls: { local: ['http://' + name + '.localhost/'], public: [] }, repo: null, command: '' });
   const real = window.fetch.bind(window);
@@ -30,12 +31,12 @@ FAKE_API = r"""
       window.__polls = calls;
       const list = [share(5173, 'web'), share(8000, 'api'), share(9000, 'docs')].filter((p) => !window.__deleted.includes(p.port));
       list.forEach((p) => { p.latency_ms = calls; });
-      return new Response(JSON.stringify({ in_panel: false, previews: list }), { status: 200 });
+      return new Response(JSON.stringify({ in_panel: false, previews: list }), OK);
     }
     const m = /^\/api\/previews\/(\d+)$/.exec(u);
     if (m && opts.method === 'DELETE') {
       window.__deleted.push(Number(m[1]));
-      return new Response(JSON.stringify({ ok: true, removed: [Number(m[1])] }), { status: 200 });
+      return new Response(JSON.stringify({ ok: true, removed: [Number(m[1])] }), OK);
     }
     return real(url, opts);
   };

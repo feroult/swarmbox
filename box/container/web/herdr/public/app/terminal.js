@@ -10,6 +10,7 @@ import {
   dismissBoot,
 } from './state.js';
 import { noteTypingHeld, syncConnection, terminalDownAlone } from './connection.js';
+import { boxReady } from './box-call.js';
 import {
   DEFAULT_THEME,
   THEMES,
@@ -20,7 +21,7 @@ import {
 import { tabAgentKind, tabTitleParts } from './icons.js';
 import { showTermToast } from './ui-chrome.js';
 import { openLink } from './link-router.js';
-import { t as tr } from './i18n.js';
+import { t as tr, errorText } from './i18n.js';
 import { backgroundUrl, watchInput } from './background.js';
 import {
   clearTouchOffset,
@@ -798,6 +799,7 @@ export async function uploadAndPasteImages(blobs, targetSession = null) {
   const paths = [];
   const names = [];
   try {
+    if (!(await boxReady(tr('chrome.call_image')))) throw new Error(tr('errors.action_cancelled'));
     for (const blob of blobs) {
       const r = await fetch('/api/paste-image', {
         method: 'POST',
@@ -807,11 +809,13 @@ export async function uploadAndPasteImages(blobs, targetSession = null) {
       });
       const d = await r.json().catch(() => ({}));
       if (!r.ok || !d.path) {
-        throw new Error(d.message || d.error || `HTTP ${r.status}`);
+        throw new Error(errorText(d, `HTTP ${r.status}`));
       }
       paths.push(d.path);
       names.push(d.name || d.path);
     }
+    // after a wait the terminal's own socket comes back a moment later than the box: typed before, the path would be dropped
+    for (let n = 0; n < 50 && !sess.connected; n += 1) await new Promise((ok) => { setTimeout(ok, 200); });
     if (paths.length > 0) {
       sess.term.paste(paths.join(' ') + ' ');
       focusTerminalIfDesktop();

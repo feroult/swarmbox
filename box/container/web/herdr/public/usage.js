@@ -12,7 +12,7 @@
 import { copyText, el } from './app/dom.js';
 import { applyI18n, t, relativeTime, locale } from './app/i18n.js';
 import { THEMES, DEFAULT_THEME } from './app/themes.js';
-import { backgroundInit } from './app/background.js';
+import { initPageBox, pageRead } from './app/page-box.js';
 
 export const PERIODS = ['24h', '7d', '30d', ''];
 export const MEASURES = ['cost', 'tokens'];
@@ -384,7 +384,7 @@ function savePrefs() {
 async function fetchReport(extra, { background = false } = {}) {
   const q = new URLSearchParams({ ...periodQuery(view.prefs.since, Date.now()), ...extra });
   const opts = { cache: 'no-store' };
-  const r = await fetch(`/api/usage?${q}`, background ? backgroundInit(opts) : opts);
+  const r = await pageRead(`/api/usage?${q}`, opts, { background, limit: 50000 });   // a long ledger takes its time
   const data = await r.json().catch(() => null);
   if (!r.ok) throw new Error((data && (data.message || data.error)) || `HTTP ${r.status}`);
   return data;
@@ -1125,6 +1125,7 @@ if (typeof document !== 'undefined' && document.getElementById('u-main')) {
   fetch('/api/theme').then((r) => (r.ok ? r.json() : null)).then((d) => { if (d && d.theme) applyTheme(d.theme); }).catch(() => {});
   window.addEventListener('storage', (e) => { if (e.key === THEME_KEY && e.newValue) applyTheme(e.newValue); });
   applyI18n(document);
+  initPageBox({ retry: () => load() });
   loadPrefs();
   const EMBED = document.body.classList.contains('embed');
   if (EMBED) window.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !e.target.closest('input')) window.parent.postMessage({ type: 'panel:close' }, location.origin); });

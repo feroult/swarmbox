@@ -12,8 +12,8 @@ import {
   dismissBoot,
   refreshAgentRegistry,
 } from './app/state.js';
-import { initConnectionCard, restartConnClock, setConnProbe, syncConnection } from './app/connection.js';
-import { cancelBoxCalls, initBoxCalls, noteBoxHeard, retryBoxCalls } from './app/box-call.js';
+import { initConnectionCard, noteTypingHeld, restartConnClock, setConnProbe, syncConnection } from './app/connection.js';
+import { boxFetch, boxNow, cancelBoxCalls, initBoxCalls, noteBoxHeard, retryBoxCalls } from './app/box-call.js';
 import {
   THEMES,
   THEME_KEYS,
@@ -384,10 +384,6 @@ function connectEvents({ background = false } = {}) {
     eventsFailures = 0;
     state.eventsConnected = true;
     syncConnection();
-    // a goal kept for want of a connection is sent once by itself now that there is one (G62)
-    if (!state.sysopPanel || state.sysopPanel.canSend) {
-      composerSend.online().then((sent) => { if (sent) { syncSendReady(); autosizeGoalInput(); } });
-    }
     if (document.visibilityState === 'visible') {
       const payload = { type: 'presence', state: 'foreground' };
       if (state.activeId) payload.agent_id = state.activeId;
@@ -540,16 +536,11 @@ async function postGoal(goal, opts = {}) {
   // a goal sent again from its lost turn (sysop-chat.js) goes to that turn's session, even if another one is open now
   const sid = opts && opts.session ? String(opts.session) : getActiveSessionId();
   if (sid && sid !== 'default') payload.session = sid;
-  let r;
-  try {
-    r = await fetch('/api/sysop/goal', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(payload),
-    });
-  } catch (_) {
-    return { ok: false, offline: true, reason: t('chrome.goal_unsent_offline') };
-  }
+  const r = await boxFetch('/api/sysop/goal', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(payload),
+  });
   if (!r.ok) {
     const data = await r.json().catch(() => ({}));
     return { ok: false, reason: errorText(data, t('chrome.goal_unsent_status', { status: r.status })) };
@@ -588,7 +579,7 @@ async function sendGoal(text, opts = {}) {
   setSysopView('chat');
   showSysopReplyOnMobile();
   const r = await postGoal(goal, opts);
-  if (!r.ok) showVoiceNote(r.offline ? t('chrome.goal_send_failed') : r.reason, 'error', 6000);
+  if (!r.ok) showVoiceNote(r.reason, 'error', 6000);
   return r.ok;
 }
 
@@ -607,7 +598,9 @@ async function handleApproval(decision) {
   const payload = state.currentApproval.id ? { id: state.currentApproval.id } : {};
   const sid = getActiveSessionId();
   if (sid && sid !== 'default') payload.session = sid;
-  await fetch(route, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) });
+  // without its id a late answer could go to another question: now or not at all
+  const r = await (payload.id ? boxFetch : boxNow)(route, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) });
+  if (!r.ok) showTermToast(errorText(await r.json().catch(() => ({})), t('sysop.answer_not_waiting')), 'error', 4000);
 }
 
 // ---- Layout Controls ----------------------------------------------------------------------
@@ -1383,7 +1376,7 @@ if (sysopPanelEl && sheetHandleEl) {
 initActiveSessionId();
 btnSysopNew.addEventListener('click', async () => {
   clearOpenTurnActions();
-  await fetch('/api/sysop/new', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ session: getActiveSessionId() }) }).catch(() => {});
+  await boxFetch('/api/sysop/new', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ session: getActiveSessionId() }) }).catch(() => {});
 });
 window.addEventListener('keydown', (e) => {
   if (e.altKey && !e.ctrlKey && !e.metaKey && (e.key === '[' || e.key === ']')) {
@@ -1398,7 +1391,8 @@ if (btnMobileDockStop) btnMobileDockStop.addEventListener('click', () => stopSys
 
 document.getElementById('btn-interrupt').addEventListener('click', async () => {
   if (!state.activeId) return;
-  await fetch(`/api/tabs/${encodeURIComponent(state.activeId)}/interrupt`, { method: 'POST' });
+  const r = await boxNow(`/api/tabs/${encodeURIComponent(state.activeId)}/interrupt`, { method: 'POST' });
+  if (r.status === 499) noteTypingHeld();
   focusTerminalIfDesktop();
 });
 
@@ -1459,11 +1453,12 @@ if (touchKeysEl) {
     }
     const btn = e.target.closest('button[data-key]');
     if (!btn || !state.activeId) return;
-    await fetch(`/api/tabs/${encodeURIComponent(state.activeId)}/keys`, {
+    const r = await boxNow(`/api/tabs/${encodeURIComponent(state.activeId)}/keys`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ keys: [btn.dataset.key] }),
     });
+    if (r.status === 499) noteTypingHeld();   // as a key typed on the keyboard: not kept, and the card says so
   });
 }
 

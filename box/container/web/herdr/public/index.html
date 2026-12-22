@@ -18,6 +18,7 @@
 <link rel="preload" href="/vendor/fonts/JetBrainsMono-Regular.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="/vendor/xterm.css">
 <link rel="stylesheet" href="/app.css">
+<link rel="stylesheet" href="/conn-card.css">
 <link rel="stylesheet" href="/viewer.css">
 <!-- The two page modules, fetched (and parsed) while the classic scripts at the end of the body still load. Only the entries:
      the image serves each as one esbuild bundle (public/dist), so preloading their imports would download files it never runs. -->
@@ -655,18 +656,6 @@
 <div class="file-drawer-backdrop hidden" id="file-drawer-backdrop" role="dialog" aria-modal="true" aria-label="File viewer" data-i18n-aria-label="page.file_preview">
   <div class="file-drawer" id="file-drawer"></div>
 </div>
-
-<!-- The connection to the box, over everything (app/connection.js): the only words of the page about it, in one polite live region -->
-<div class="conn-card" id="conn-card" data-state="none">
-  <span class="conn-dot" aria-hidden="true"></span>
-  <span class="conn-words" role="status"><span id="conn-text"></span> <span class="conn-hint" id="conn-hint" hidden></span></span>
-  <span class="conn-acts">
-    <button type="button" class="conn-retry" id="conn-retry" data-i18n="chrome.conn_retry" hidden>Retry now</button>
-    <button type="button" class="conn-retry" id="conn-reload" data-i18n="chrome.conn_reload" hidden>Reload page</button>
-    <button type="button" class="conn-retry" id="conn-cancel" data-i18n="chrome.call_cancel" hidden>Cancel</button>
-  </span>
-</div>
-<div class="conn-veil" aria-hidden="true"></div>
 
 <script src="/vendor/xterm.js"></script>
 <script src="/vendor/addon-fit.js"></script>

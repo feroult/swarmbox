@@ -15,6 +15,7 @@ import { state, actions, activeSession } from './state.js';
 import { tabAgentKind } from './icons.js';
 import { showTermToast, scrollWithin } from './ui-chrome.js';
 import { t as tr, locale } from './i18n.js';
+import { boxFetch } from './box-call.js';
 import { focusTerminalIfDesktop, sendPromptRecord } from './terminal.js';
 import {
   createCapture, feedInput, findPromptLine, isPrompt, promptRows, promptText, RESERVED,
@@ -356,7 +357,7 @@ export async function toggleHistory() {
   drawHistory();
   e.pop.hidden = false;
   try {
-    const r = await fetch(`/api/tabs/${encodeURIComponent(addr)}/prompts`);
+    const r = await boxFetch(`/api/tabs/${encodeURIComponent(addr)}/prompts`);
     const body = r.ok ? await r.json() : null;
     if (popMode !== 'history' || shownFor !== addr) return;
     if (body && Array.isArray(body.prompts) && body.prompts.length) {

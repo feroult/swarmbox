@@ -129,6 +129,9 @@ export function syncConnection() {
 // The active terminal is down while the box answers: its own notice speaks (terminal.js syncStageLoader)
 export const terminalDownAlone = () => shown.terminal === 'alone';
 
+// The box is not known to answer now: a socket is down, a probe or a call waits
+export const boxInDoubt = () => silentSince(snapshot()) !== null;
+
 // A probe of the open events socket started (at: when, in ms) or ended (null)
 export function setConnProbe(at) {
   conn.probeAt = num(at) ? at : null;
@@ -206,7 +209,44 @@ function giveFocusBack() {
   else if (!focusTopDialog() && typeof actions.focusTerminalIfDesktop === 'function') actions.focusTerminalIfDesktop();
 }
 
+// The card's elements: one build for the Studio and for its pages open in a tab of their own (page-box.js)
+function buildCard() {
+  if (dom.connCardEl || typeof document === 'undefined' || !document.body) return;
+  const make = (tag, id, cls, ...kids) => {
+    const n = document.createElement(tag);
+    if (id) n.id = id;
+    if (cls) n.className = cls;
+    n.append(...kids);
+    return n;
+  };
+  const button = (id, key) => {
+    const b = make('button', id, 'conn-retry');
+    b.type = 'button';
+    b.hidden = true;
+    b.setAttribute('data-i18n', key);   // follows a change of language
+    b.textContent = t(key);
+    return b;
+  };
+  const dot = make('span', '', 'conn-dot');
+  dot.setAttribute('aria-hidden', 'true');
+  dom.connTextEl = make('span', 'conn-text', '');
+  dom.connHintEl = make('span', 'conn-hint', 'conn-hint');
+  dom.connHintEl.hidden = true;
+  const words = make('span', '', 'conn-words', dom.connTextEl, ' ', dom.connHintEl);
+  words.setAttribute('role', 'status');
+  dom.connRetryEl = button('conn-retry', 'chrome.conn_retry');
+  dom.connReloadEl = button('conn-reload', 'chrome.conn_reload');
+  dom.connCancelEl = button('conn-cancel', 'chrome.call_cancel');
+  dom.connCardEl = make('div', 'conn-card', 'conn-card', dot, words,
+    make('span', '', 'conn-acts', dom.connRetryEl, dom.connReloadEl, dom.connCancelEl));
+  dom.connCardEl.dataset.state = 'none';
+  const veil = make('div', '', 'conn-veil');
+  veil.setAttribute('aria-hidden', 'true');
+  document.body.append(dom.connCardEl, veil);
+}
+
 export function initConnectionCard({ retry, cancel = () => {}, reload = () => window.location.reload() }) {
+  buildCard();
   const el = dom.connCardEl;
   if (!el) return;
   el.addEventListener('focusin', (e) => { if (!el.contains(e.relatedTarget)) focusCameFrom = e.relatedTarget; });

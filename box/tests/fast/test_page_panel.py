@@ -167,7 +167,9 @@ const note = () => ({ load: panel.frameLoad().page, shown: !els['page-panel-load
 panel.openPanel('usage');
 const loading = note();
 els['page-panel-frame'].contentDocument = null;  // the browser's error page: no document of the Studio's origin
+globalThis.fetch = async () => ({ ok: true });   // the box answers: the fault is the page's own
 panel.frameLoaded('page');
+await new Promise((r) => setImmediate(r));
 const failed = note();
 els['btn-panel-retry'].onclick();
 const retried = note();
@@ -184,10 +186,30 @@ console.log(JSON.stringify({ loading, failed, retried, ok: note() }));
     def test_a_frame_with_no_load_within_the_timeout_has_failed(self):
         got = run_node(self, r"""
 panel.openPanel('usage');
+globalThis.fetch = async () => ({ ok: true });
 for (const fire of timers) fire();
+await new Promise((r) => setImmediate(r));
 console.log(JSON.stringify({ load: panel.frameLoad().page, retry: !els['btn-panel-retry'].hidden }))
 """)
         self.assertEqual(got, {"load": "failed", "retry": True})
+
+    def test_a_page_opened_while_the_box_is_away_loads_by_itself_when_it_answers(self):
+        got = run_node(self, r"""
+let answer;
+globalThis.fetch = () => new Promise((r) => { answer = r; });
+let now = 1000;
+Date.now = () => now;
+panel.openPanel('usage');
+els['page-panel-frame'].contentDocument = null;
+panel.frameLoaded('page');
+const src = () => els['page-panel-frame'].src;
+const away = { src: src(), retry: !els['btn-panel-retry'].hidden };
+now += 60000;
+answer({ ok: true });
+await new Promise((r) => setImmediate(r));
+console.log(JSON.stringify({ away, back: { src: src(), load: panel.frameLoad().page } }));
+""")
+        self.assertEqual(got, {"away": {"src": "about:blank", "retry": False}, "back": {"src": "/usage?embed=1", "load": "loading"}})
 
     def test_a_link_opens_the_site_sheet_with_no_gallery_and_close_takes_back_its_history_entry(self):
         got = run_node(self, r"""

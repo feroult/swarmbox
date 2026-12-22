@@ -20,6 +20,7 @@
 
 import { state } from './state.js';
 import { t } from './i18n.js';
+import { boxFetch } from './box-call.js';
 import { openDialog, closeDialog } from './dialog-focus.js';
 
 export const PAGES = {
@@ -121,8 +122,20 @@ function watchLoad(which, url) {
   if (!url) return;
   // A preview is of another origin, which the Studio's page may not fetch (its CSP has connect-src 'self'): no probe of its
   // server. A shared port with no server behind it answers the preview proxy's own page, which says so in the frame.
-  load.timer[which] = setTimeout(() => { if (load.seq[which] === seq && load[which] === 'loading') settle(which, 'failed'); },
-    FRAME_TIMEOUT_MS);
+  load.timer[which] = setTimeout(() => { if (load.seq[which] === seq && load[which] === 'loading') frameFailed(which); }, FRAME_TIMEOUT_MS);
+}
+
+// A frame did not load: for want of the box (then the connection card speaks, and the frame loads again once it answers), or for a reason
+// of its own, which the sentence and Retry tell.
+const AWAY_MS = 1000;
+async function frameFailed(which) {
+  const seq = load.seq[which];
+  const asked = Date.now();
+  setFrame(which, 'about:blank');   // not the browser's error page, while the box is asked
+  try { await boxFetch('/api/health', { cache: 'no-store' }); } catch (_) { /* no card on this page: the sentence says it */ }
+  if (load.seq[which] !== seq || load[which] !== 'loading') return;
+  if (Date.now() - asked >= AWAY_MS) retryFrame();
+  else settle(which, 'failed');
 }
 
 // The panel's own page is of this origin: an error page (the Studio's server down) leaves no document of ours to read, and an
@@ -142,7 +155,8 @@ export function pageLoadFailed(frame) {
 export function frameLoaded(which) {
   const frame = frameOf(which);
   if (!frame || load[which] !== 'loading' || String(frame.src).startsWith('about:')) return;
-  settle(which, which === 'page' && pageLoadFailed(frame) ? 'failed' : 'ok');
+  if (which === 'page' && pageLoadFailed(frame)) frameFailed(which);
+  else settle(which, 'ok');
 }
 
 export function retryFrame() {

@@ -228,7 +228,7 @@ RUN cd /usr/local/share/swarmbox/herdr-web && \
         fs.writeFileSync(f + ".br", zlib.brotliCompressSync(b, { params: { [zlib.constants.BROTLI_PARAM_QUALITY]: 9, [zlib.constants.BROTLI_PARAM_SIZE_HINT]: b.length } })); \
         fs.writeFileSync(f + ".gz", zlib.gzipSync(b, { level: 9 })); \
       }' \
-      public/dist/*.js public/app.css public/viewer.css public/index.html public/usage.html public/previews.html \
+      public/dist/*.js public/app.css public/conn-card.css public/viewer.css public/index.html public/usage.html public/previews.html \
       vendor/mermaid.min.js \
       node_modules/@xterm/xterm/lib/xterm.js \
       node_modules/@xterm/xterm/css/xterm.css \

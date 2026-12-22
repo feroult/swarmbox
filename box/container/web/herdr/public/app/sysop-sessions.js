@@ -2,6 +2,7 @@
 
 import { state, dom, actions } from './state.js';
 import { t, has, errorText } from './i18n.js';
+import { boxFetch } from './box-call.js';
 import { showTermToast, openPopover, closePopover } from './ui-chrome.js';
 import { glyph, setExpanded } from './disclosure.js';
 import { DOWN_PANELS } from './sysop-layout.js';
@@ -280,11 +281,15 @@ function buildOptionsDropdown(cur) {
     openMenuKind = null;
     lastBarKey = '';
     if (state.lastRawSysop && typeof actions.renderSysop === 'function') actions.renderSysop(state.lastRawSysop);
-    await fetch('/api/sysop/new', {
+    const r = await boxFetch('/api/sysop/new', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ session: cur.id }),
-    }).catch(() => {});
+    }).catch(() => null);
+    if (!r || !r.ok) {
+      showTermToast(errorText(r ? await r.json().catch(() => ({})) : {}, t('errors.session_update_failed')), 'error', 4000);
+      return;
+    }
     showTermToast(t('sysop.sess_cleared_toast', { name: sessionDisplayName(cur) }));
   });
   menu.appendChild(clearRow);
@@ -560,7 +565,7 @@ export function openNewSessionPopover() {
     if (!name) { nameIn.focus(); return; }
     btnOk.disabled = true;
     try {
-      const r = await fetch('/api/sysop/sessions', {
+      const r = await boxFetch('/api/sysop/sessions', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ name, scope: scopeIn.value.trim() || 'all', autonomy: autSel.value }),
@@ -589,7 +594,7 @@ export function openNewSessionPopover() {
 
 async function archiveSessionApi(id, archived, displayName) {
   try {
-    const r = await fetch(`/api/sysop/sessions/${encodeURIComponent(id)}/archive`, {
+    const r = await boxFetch(`/api/sysop/sessions/${encodeURIComponent(id)}/archive`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ archived }),

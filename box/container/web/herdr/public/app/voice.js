@@ -7,6 +7,7 @@ import {
   showVoiceNote, showVoiceTranscribing, voiceGoalSent, showVoiceListening, voiceWordsSent, showVoiceChoice, clearVoiceItem,
 } from './sysop-chat.js';
 import { t, errorText, has } from './i18n.js';
+import { boxReady } from './box-call.js';
 import {
   currentPlan, storedEngine, cloudConsented, setCloudConsent, recognizerClass, usableRecognizer, speechLang, speechPhrases, PHRASE_BOOST,
   probeDevice, installDevice, markDeviceFailed, syncVoiceHint,
@@ -526,6 +527,12 @@ export async function finishWavRecording(shouldSend = true) {
   if (typeof actions.showSysopReplyOnMobile === 'function') actions.showSysopReplyOnMobile();
   showVoiceTranscribing();
   announce(t('sysop.voice_transcribing'));
+  // the recording is not lost to a box that is away: it waits, then goes once
+  if (!(await boxReady(t('chrome.call_voice')))) {
+    setVoiceState('idle');
+    showVoiceFeedback(t('errors.action_cancelled'), 'warn', 6000);
+    return;
+  }
   const wav = encodeWav(downsample(rec.chunks, rec.samples, rate, VOICE_RATE), VOICE_RATE);
   const abort = typeof AbortController === 'function' ? new AbortController() : null;
   const timer = setTimeout(() => { if (abort) abort.abort(); }, UPLOAD_TIMEOUT_MS);

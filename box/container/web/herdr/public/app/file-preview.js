@@ -4,6 +4,7 @@ import { state, dom } from './state.js';
 import { showTermToast } from './ui-chrome.js';
 import { openLink } from './link-router.js';
 import { t, errorText } from './i18n.js';
+import { boxFetch, boxNow } from './box-call.js';
 import { openDialog, closeDialog, isDialogOpen } from './dialog-focus.js';
 import { findWrappedUrlLinks, buildWrappedPathRun } from './terminal-links.js';
 
@@ -63,7 +64,8 @@ export async function statBoxPathCached(rawPath, cwd, fallbackDir) {
     qs.set('path', rawPath);
     if (cwd) qs.set('cwd', cwd);
     if (fallbackDir) qs.set('fallbackDir', fallbackDir);
-    const res = await fetch('/api/files/stat?' + qs.toString());
+    const res = await boxNow('/api/files/stat?' + qs.toString());
+    if (res.status === 499) return null;   // no answer now: asked again at the next look
     const data = await res.json();
     const stat = (res.ok && data && data.ok) ? data : null;
     fileStatCache.set(key, { ts: now, stat });
@@ -126,7 +128,7 @@ export async function openDiffInDrawer(wtPath, title, file) {
     const qs = new URLSearchParams();
     qs.set('path', wtPath);
     if (file) qs.set('file', file);
-    const r = await fetch(`/api/worktrees/diff?${qs.toString()}`, { cache: 'no-store' });
+    const r = await boxFetch(`/api/worktrees/diff?${qs.toString()}`, { cache: 'no-store' });
     const d = (await r.json().catch(() => null)) || {};
     if (!r.ok || !d.ok) {
       openFileDrawerInline({

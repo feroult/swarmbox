@@ -5,7 +5,8 @@
 
 import { copyText, el } from './app/dom.js';
 import { applyI18n, errorText, has, t } from './app/i18n.js';
-import { backgroundInit } from './app/background.js';
+import { hostFetch } from './app/box-host.js';
+import { initPageBox, pageRead } from './app/page-box.js';
 
 const POLL_MS = 5000;
 const EMBED = typeof document !== 'undefined' && document.body?.classList.contains('embed');
@@ -110,11 +111,11 @@ async function change(url, method, failed, vars = {}) {
   busy = true;
   actionError = '';
   try {
-    const r = await fetch(url, { method, cache: 'no-store' });
+    const r = await hostFetch(url, { method, cache: 'no-store' });
     const d = await r.json().catch(() => ({}));
     if (!r.ok || !d.ok) actionError = failureText(d, t(failed, vars));
   } catch (_) {
-    actionError = t('previews.action_unreachable');
+    actionError = t(failed, vars);
   }
   busy = false;
   armed = { port: 0, until: 0 };
@@ -306,10 +307,8 @@ async function poll({ background = false } = {}) {
   const was = lastErr;
   let r = null;
   try {
-    r = await fetch('/api/previews', background ? backgroundInit({ cache: 'no-store' }) : { cache: 'no-store' });
-  } catch (_) {
-    lastErr = t('previews.unreachable');
-  }
+    r = await pageRead('/api/previews', { cache: 'no-store' }, { background });
+  } catch (_) { /* no answer: the connection card says so (page-box.js), and the list stays as it was */ }
   if (r && r.status === 503 && background) return;
   if (r && !r.ok) {
     lastErr = failureText(await r.json().catch(() => ({})), t('previews.list_failed'));
@@ -328,6 +327,7 @@ async function poll({ background = false } = {}) {
 
 if (typeof document !== 'undefined' && document.getElementById?.('prune')) {
   applyI18n(document);
+  initPageBox({ retry: () => poll() });
   syncTheme();
   window.addEventListener('storage', (ev) => {
     if (ev.key === 'swarmbox-herdr-theme' && ev.newValue) applyTheme(ev.newValue);

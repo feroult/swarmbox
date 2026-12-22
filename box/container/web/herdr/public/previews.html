@@ -14,8 +14,12 @@
 <meta name="apple-mobile-web-app-title" content="SwarmBox">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
 <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png">
+<link rel="stylesheet" href="/conn-card.css">
 <style>
   :root {
+    /* the names of the Studio's theme that the connection card reads */
+    --sheet: var(--surface); --surface-2: var(--hover); --text-muted: var(--muted);
+    --border-strong: color-mix(in srgb, var(--text) 20%, transparent);
     --bg: #11111b; --surface: #181825; --hover: #2a2b3d; --border: rgba(203, 166, 247, 0.14);
     --text: #cdd6f4; --muted: #a6adc8; --dim: #6c7086; --accent: #cba6f7; --accent-glow: rgba(203, 166, 247, 0.38);
     --green: #4ade80; --amber: #fbbf24; --red: #ff6b78;

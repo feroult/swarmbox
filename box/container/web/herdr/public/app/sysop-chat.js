@@ -3,6 +3,7 @@
 import { state, dom, actions, applyAgentColor } from './state.js';
 import { ICO_CLOCK_SVG, ICO_BOLT_SVG, ICO_BELL_SVG, tabDisplayName, tabAgentKind, pixelIconHtml, makeMiniPixelIcon } from './icons.js';
 import { showTermToast } from './ui-chrome.js';
+import { boxFetch } from './box-call.js';
 import { phase, fmtAgo, fmtClock, syncContext } from './sysop-context.js';
 import { showSysopEvents, renderEvents, stoppedWords, resumeButton, refusalWords, notifyWords } from './sysop-events.js';
 import { aboutLine, failCause as causeOf, failSentence as causeSentence, failShort } from './sysop-mission.js';
@@ -226,7 +227,7 @@ export function renderQuestionCard(sysop) {
 export async function sendAnswer(id, text) {
   const answer = String(text || '').trim();
   if (!answer) return;
-  const r = await fetch('/api/sysop/answer', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id, answer, session: getActiveSessionId() }) });
+  const r = await boxFetch('/api/sysop/answer', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id, answer, session: getActiveSessionId() }) });
   if (!r.ok) {
     const data = await r.json().catch(() => ({}));
     showTermToast(errorText(data, t('sysop.answer_not_waiting')), 'error', 4000);
@@ -2337,7 +2338,7 @@ export function stopSysop(goalId = null) {
   const id = goalId || state.sysopRunningId;
   if (!id) return Promise.resolve();
   const payload = { goal_id: String(id), session: getActiveSessionId() };
-  return fetch('/api/sysop/stop', {
+  return boxFetch('/api/sysop/stop', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(payload),

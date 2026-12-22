@@ -1,4 +1,7 @@
 // The standalone viewer's boot (/view, view.html), a file so the CSP of http-utils.mjs needs no inline script.
+import { initPageBox } from './app/page-box.js';
+
+initPageBox();   // before the viewer asks for its file
 (async function () {
   'use strict';
   // Sync accent palette with active SwarmBox theme if available

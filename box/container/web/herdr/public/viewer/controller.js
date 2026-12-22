@@ -2,6 +2,7 @@
 
 import { escHtml, fmtBytes } from './utils.js';
 import { t, errorText, locale } from '../app/i18n.js';
+import { hostFetch } from '../app/box-host.js';
 import { followThemeChanges } from './mermaid.js';
 import {
   buildShellHtml,
@@ -88,7 +89,7 @@ class ApiError extends Error {
 }
 
 async function getJson(url) {
-  const res = await fetch(url);
+  const res = await hostFetch(url);
   const data = await res.json();
   if (!res.ok || !data || data.ok === false) throw new ApiError(data || {});
   return data;
@@ -159,7 +160,7 @@ export function createViewer(opts) {
     state.siblingImages = [];
     state.siblingIdx = -1;
     try {
-      const res = await fetch('/api/files/list?path=' + encodeURIComponent(info.dir));
+      const res = await hostFetch('/api/files/list?path=' + encodeURIComponent(info.dir));
       if (!res.ok) return;
       const data = await res.json();
       const imgs = (data.items || []).filter((it) => it.category === 'image');

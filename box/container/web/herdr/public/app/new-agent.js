@@ -16,12 +16,13 @@ import {
 } from './icons.js';
 import { openPopover, closePopover, scrollWithin } from './ui-chrome.js';
 import { t as tr, errorText } from './i18n.js';
+import { boxFetch } from './box-call.js';
 
 const MAX_TAGS = 3;
 const MAX_RECENT = 5;
 
 // { ok, status, data } of a GET: status 0 and data null when the network failed, so a failure is never taken for an empty answer
-const fetchJson = (url) => fetch(url, { cache: 'no-store' })
+const fetchJson = (url) => boxFetch(url, { cache: 'no-store' })
   .then(async (r) => ({ ok: r.ok, status: r.status, data: await r.json().catch(() => null) }))
   .catch(() => ({ ok: false, status: 0, data: null }));
 const getJson = (url) => fetchJson(url).then((a) => (a.ok ? a.data : null));
@@ -1112,7 +1113,7 @@ export async function openNewAgentPopover(includeShell = false, targetCwd = '', 
     root.setAttribute('aria-busy', 'true');
     let a;
     try {
-      const r = await fetch('/api/dirs', {
+      const r = await boxFetch('/api/dirs', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ path: dir, git_init: gitInit }),

@@ -10,18 +10,26 @@
 //   - A cancelled action gets an answer too, made here ({ error: 'action_cancelled' }), so each caller words it as any refusal.
 //   - Changes to the same address go one after the other, in the order they were made: the last value chosen is the one that stays.
 //
-// A timer's request is backgroundFetch's (background.js): it never waits here. Before initBoxCalls (a page with no card to tell of the
-// wait) boxFetch is fetch.
+// Three requests do not fit it, and each has its own way:
+//   - boxNow(url, init): what means something only now (a key, an interrupt, a look at a link under the pointer). It goes at once or not
+//     at all: a Ctrl+C kept for a box that sleeps would stop whatever runs when it wakes.
+//   - boxReady(what): an upload that a route or another server reads by itself (an image, a recording) waits for the box first, and is
+//     then sent once by its caller.
+//   - A timer's request is backgroundFetch's (background.js): it never waits here.
+//
+// The Studio's other pages and the file viewer reach these through box-host.js.
+// Before initBoxCalls (a page with no card to tell of the wait) boxFetch and boxNow are fetch.
 
 import { t } from './i18n.js';
 import { state } from './state.js';
-import { setCallsWaiting } from './connection.js';
+import { boxInDoubt, setCallsWaiting } from './connection.js';
 
 const FRESH_MS = 5000;       // heard from the box this recently: the action goes at once
 const WATCH_MS = 3000;       // an action without an answer for this long: is the box still there?
 const LATE_MS = 2000;        // the box is back: how long the first request may still bring its answer
 const HEALTH_MS = 20000;     // one sign of life may take this long: a front door may hold it while a machine wakes
 const STALE_MS = 1000;       // the box is heard while a sign of life has hung for this long: ask again, on a new connection
+const NOW_MS = 5000;         // boxNow: later than this is not now
 const PAUSES = [500, 1000, 2000, 3000, 5000];
 
 let on = false;
@@ -99,6 +107,9 @@ function whatOf(method, url) {
   if (path === '/api/tabs' && method === 'POST') return t('chrome.call_new_tab');
   if (/^\/api\/tabs\/[^/]+$/.test(path)) return method === 'DELETE' ? t('chrome.call_close_tab') : t('chrome.call_rename');
   if (isSetting(path)) return t('chrome.call_setting');
+  if (path === '/api/sysop/goal') return t('chrome.call_goal');
+  if (/^\/api\/sysop\/(answer|approve|veto)$/.test(path)) return t('chrome.call_answer');
+  if (path.startsWith('/api/browser/')) return t('chrome.call_browser');
   if (path === '/api/layout') return t('chrome.call_layout');
   return t('chrome.call_action');
 }
@@ -201,8 +212,39 @@ export async function boxFetch(url, init = {}) {
   }
 }
 
+/** fetch, now or not at all: with the box in doubt, or no answer in time, it is a made 499 (action_cancelled) and nothing is kept. */
+export async function boxNow(url, init = {}) {
+  if (!on) return fetch(url, init);
+  const refused = () => cancelled({ sent: false });
+  if (life || boxInDoubt()) return refused();
+  const ctl = new AbortController();
+  const limit = setTimeout(() => ctl.abort(), NOW_MS);
+  try {
+    return await fetch(url, { ...init, signal: ctl.signal });
+  } catch (_) {
+    return refused();
+  } finally {
+    clearTimeout(limit);
+  }
+}
+
+/** Resolves true once the box answers, or false when Cancel ended the wait; `what` names on the card what waits. */
+export async function boxReady(what = t('chrome.call_action')) {
+  if (!on || sure()) return true;
+  const call = { what, sent: false, waiting: true, stopped: false };
+  call.cancelled = new Promise((resolve) => { call.cancel = () => { call.stopped = true; resolve(); }; });
+  pending.add(call);
+  const alive = boxAnswers(call);
+  tell();
+  await Promise.race([alive, call.cancelled]);
+  pending.delete(call);
+  tell();
+  return !call.stopped;
+}
+
 /** The page has the card: from here on boxFetch waits. onPending(n): how many settings are being saved, at each change. */
 export function initBoxCalls({ onPending = () => {} } = {}) {
   on = true;
+  if (typeof window !== 'undefined') window.SwarmBoxCalls = { boxFetch };   // box-host.js
   onChange = onPending;
 }

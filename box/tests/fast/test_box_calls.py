@@ -7,6 +7,7 @@ Run with: python3 -W error tests/fast/test_box_calls.py
 """
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -95,7 +96,7 @@ globalThis.fetch = (url, init = {}) => new Promise((resolve, reject) => {
 });
 const { state, dom } = await import('./state.js');
 const conn = await import('./connection.js');
-const { boxFetch, initBoxCalls, cancelBoxCalls } = await import('./box-call.js');
+const { boxFetch, boxNow, boxReady, initBoxCalls, cancelBoxCalls } = await import('./box-call.js');
 state.eventsConnected = true;
 const card = { dataset: {} };
 dom.connCardEl = card;
@@ -282,6 +283,76 @@ for (let i = 0; i < 95; i += 1) { await run(1000); if ((card.dataset.state || 'n
 done({ sent, shown, out });
 """)
         self.assertEqual((got["sent"], got["shown"], got["out"]["slow"][0]), (["slow"], 0, 200))
+
+    def test_a_key_is_not_kept_for_a_box_that_is_away(self):
+        got = self.page(r"""
+const key = (name) => boxNow('/api/tabs/t1/keys', { method: 'POST', body: name, headers: {} }).then((r) => { out[name] = r.status; });
+key('up');
+await run(100);
+mode = 'held';
+key('late');                         // the box stops with it on its way: let go, not left to arrive at any time
+await run(6000);
+mode = 'down';
+post('a');                           // a call waits: the box is known to be away
+await run(3000);
+key('away');
+await run(0);
+const before = sent.filter((s) => s.includes('away')).length;
+mode = 'up';
+await run(60000);
+done({ out, before, ran });
+""")
+        self.assertEqual({k: got["out"][k] for k in ("up", "late", "away")}, {"up": 200, "late": 499, "away": 499})
+        self.assertEqual((got["before"], got["ran"]), (0, ["up", "a"]))
+
+    def test_an_upload_waits_for_the_box_and_cancel_ends_the_wait(self):
+        got = self.page(r"""
+mode = 'down';
+boxReady('your recording').then((ok) => { out.first = ok; });
+await run(3000);
+const told = [out.first === undefined, dom.connHintEl.textContent.includes('your recording')];
+cancelBoxCalls();
+await run(0);
+boxReady('your recording').then((ok) => { out.second = ok; });
+mode = 'up';
+await run(10000);
+done({ told, out, card: card.dataset.state });
+""")
+        self.assertEqual(got, {"told": [True, True], "out": {"first": False, "second": True}, "card": "none"})
+
+
+PUBLIC = os.path.join(SERVER, "public")
+# The requests that go straight to fetch, and why each may. Anything else a person asks for goes through box-call.js (or box-host.js), so
+# that a box that is away is told by the one card and the action is kept; a timer's goes through background.js.
+DIRECT = {
+    "app/background.js": 1,       # backgroundFetch itself
+    "app/box-call.js": 5,         # boxFetch, boxNow and the sign of life
+    "app/box-host.js": 1,         # no card anywhere
+    "app/i18n.js": 1,             # the boot's language, under the splash
+    "app/state.js": 1,            # the agents' registry read again: the page keeps the one it has
+    "app/settings-box.js": 3,     # a box that restarts because the person asked: the card says so already
+    "app/terminal.js": 1,         # an image, after boxReady
+    "app/voice.js": 3,            # a recording, after boxReady; the voice addon's own health; the trace of Speak
+    "app/touch-scroll.js": 1,     # a debug trace
+    "usage.js": 1, "view-boot.js": 1, "viewer/controller.js": 1,   # the theme of a page that has one already
+}
+
+
+class NoRequestAroundTheCard(unittest.TestCase):
+    def test_every_other_request_of_the_page_goes_through_the_calls_that_wait(self):
+        found = {}
+        for folder, dirs, names in os.walk(PUBLIC):
+            dirs[:] = [d for d in dirs if d != "dist"]
+            for name in names:
+                if not name.endswith(".js"):
+                    continue
+                path = os.path.join(folder, name)
+                with open(path, encoding="utf-8") as f:
+                    code = [line for line in f if not line.lstrip().startswith(("//", "*", "/*"))]
+                n = sum(len(re.findall(r"(?<![\w.])fetch\(", line.split(" // ")[0])) for line in code)
+                if n:
+                    found[os.path.relpath(path, PUBLIC).replace(os.sep, "/")] = n
+        self.assertEqual(found, DIRECT, "use boxFetch, boxNow, hostFetch or backgroundFetch (docs/web-terminal.md)")
 
 
 if __name__ == "__main__":
