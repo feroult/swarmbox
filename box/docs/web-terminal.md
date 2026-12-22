@@ -71,6 +71,10 @@ turned phone (another width) is fitted again. The key row under the terminal has
 arrows and Enter, **Paste** (the clipboard's text as a bracketed paste, or its image, saved in the box with its path typed; iOS asks with
 its *Paste* bubble).
 
+Backspace held on the phone's keyboard keeps deleting until it is let go, one character at a time and, after a second, faster and faster
+(`public/app/hold-backspace.js`). iOS repeats the key only in a field with text before the caret, so there the terminal's hidden textarea
+keeps a filler of zero-width spaces: the system deletes from it, and each deletion goes to the terminal. Single taps always take one.
+
 ## Selecting text on a phone
 
 A long press on the terminal opens the selection view (`public/app/term-select.js`): the terminal's text, scrollback included, laid over

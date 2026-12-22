@@ -42,6 +42,7 @@ import {
   createWrappedUrlLinkProvider,
 } from './file-preview.js';
 import { isKbFrozen, noteRestSize, scheduleKbShift, syncKbOverlay } from './kb-overlay.js';
+import { attachHoldBackspace } from './hold-backspace.js';
 
 export const tabSessions = state.tabSessions;
 
@@ -1359,8 +1360,10 @@ export function createTabSession(address) {
   // - Ctrl+Shift+V checks Clipboard API for images first, otherwise pastes text via term.paste().
   // - Cmd (macOS) works exactly like Ctrl for all of the above; Cmd+C without a selection does nothing
   //   (it never sends ^C), and Ctrl+C without a selection stays ^C.
+  const holdBackspace = attachHoldBackspace(term);
   term.attachCustomKeyEventHandler((ev) => {
     if (ev.type !== 'keydown') return true;
+    if (holdBackspace(ev)) return false;
     // An Alt chord of the shortcut table is the Studio's (app.js runs it); every other one, and those the table leaves to the shell in
     // a terminal (Alt+B), goes on to xterm.js, which sends it as ESC + key (macOptionIsMeta): Alt+B, Alt+F, Alt+D… reach readline.
     if (ev.altKey && !ev.ctrlKey && !ev.metaKey) {
