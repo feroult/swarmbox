@@ -1,6 +1,6 @@
 """The terminal on a phone, through node: the keyboard that goes over the terminal (public/app/kb-overlay.js: the size kept, how far the
 terminal slides) and the selection view's mapping back to the buffer (public/app/term-select.js: columns of wide characters, the cells
-selected for the smart copy). The pinned row of terminal keys takes the same freeze. The browser side (no resize reaches the PTY, Paste, a long press, the
+selected for the smart copy), and Backspace held on its keyboard (public/app/hold-backspace.js). The pinned row of terminal keys takes the same freeze. The browser side (no resize reaches the PTY, Paste, a long press, the
 system's selection) is in
 tests/slow/test_studio_browser.py.
 
@@ -104,6 +104,55 @@ out.forward = sel.smartTextOf(term, { x: 2, y: 3 }, { x: 5, y: 4 });
 out.backward = sel.smartTextOf(term, { x: 5, y: 4 }, { x: 2, y: 3 });
 out.empty = sel.smartTextOf(term, { x: 5, y: 4 }, { x: 5, y: 4 });
 out.calls = calls;
+
+// ---- Backspace held: characters taken by each repeat
+const hb = await import('./app/hold-backspace.js');
+const run = (gaps, repeat) => { const h = hb.createHold(); let t = 5000; return gaps.map((g) => { t += g; return h.step(t, repeat); }); };
+const every = (ms, n) => Array(n).fill(ms);
+out.held = run([0, 500, ...every(100, 60)]);
+out.byWord = run([0, 500, ...every(100, 20), ...every(300, 10)]);
+out.taps = run(every(200, 40));
+out.slowRepeatFlag = run([0, 500, ...every(200, 30)], true);
+out.again = run([0, 500, ...every(100, 60), 700, 100]).slice(-2);
+
+// ---- the terminal's textarea: on iOS a filler the system deletes from; elsewhere only the extra characters
+class Area extends EventTarget {
+  value = ''; selectionStart = 0;
+  setSelectionRange(a) { this.selectionStart = a; }
+  fire(type, props = {}) { this.dispatchEvent(Object.assign(new Event(type), props)); }
+}
+const bs = { key: 'Backspace', keyCode: 8 };
+function area(opts) {
+  const a = { t: 5000, sent: [], ta: new Area() };
+  a.key = hb.attachHoldBackspace({ textarea: a.ta, input: (d) => a.sent.push(d.length) }, { now: () => a.t, ...opts });
+  a.del = (inputType) => a.ta.fire('beforeinput', { inputType });
+  return a;
+}
+const ios = area({ ios: true, touch: true });
+ios.ta.fire('focus');
+out.ios = { filled: ios.ta.value.length > 0 && !/[^\u200b]/.test(ios.ta.value) };
+ios.del('deleteContentBackward');
+out.ios.noKey = [...ios.sent];
+out.ios.taken = ios.key(bs);
+ios.del('deleteContentBackward');
+ios.t += 500; ios.del('deleteWordBackward');
+ios.ta.value = ''; ios.ta.fire('input');
+out.ios.refilled = ios.ta.value.length > 0;
+out.ios.sent = [...ios.sent];
+ios.t += 3000; ios.del('deleteContentBackward');
+ios.key(bs); ios.key({ key: 'a', keyCode: 65 }); ios.del('deleteContentBackward');
+out.ios.later = ios.sent.length;
+out.ios.chord = ios.key({ ...bs, altKey: true });
+ios.ta.value = ''; ios.ta.fire('keyup');
+out.ios.afterEnter = ios.ta.value.length > 0;
+const android = area({ ios: false, touch: true });
+out.android = { taken: false, filler: '' };
+for (let i = 0; i < 40; i += 1) { out.android.taken ||= android.key({ ...bs, repeat: i > 0 }); android.t += 100; }
+out.android.filler = android.ta.value;
+out.android.extra = android.sent.length > 0;
+const desk = area({ ios: false, touch: false });
+for (let i = 0; i < 40; i += 1) { desk.key({ ...bs, repeat: i > 0 }); desk.t += 100; }
+out.desk = desk.sent;
 console.log(JSON.stringify(out));
 """
 
@@ -140,6 +189,26 @@ class PhoneTerminal(unittest.TestCase):
         self.assertEqual(self.got["keysPinned"], {"freeze": "1", "height": "700px"})
         self.assertEqual(self.got["keysUnpinned"], {"freeze": "0", "height": ""})
         self.assertEqual(self.got["keysAgain"], {"freeze": "1", "height": "700px"}, "the size with the row is never the rest size")
+
+    def test_a_held_backspace_takes_one_character_then_more_and_more(self):
+        held = self.got["held"]
+        self.assertEqual(set(held[:12]), {1}, "the first second is one at a time")
+        self.assertEqual(held, sorted(held))
+        self.assertEqual(held[-1], 7)
+        self.assertGreater(self.got["byWord"][-1], held[21], "the slower repeat by word keeps the hold and its speed")
+        self.assertGreater(self.got["slowRepeatFlag"][-1], 1)
+
+    def test_taps_and_a_new_press_take_one_character_each(self):
+        self.assertEqual(set(self.got["taps"]), {1})
+        self.assertEqual(self.got["again"], [1, 1])
+
+    def test_on_ios_the_textarea_has_text_to_delete_and_only_the_key_s_deletions_are_sent(self):
+        self.assertEqual(self.got["ios"], {"filled": True, "noKey": [], "taken": True, "refilled": True, "sent": [1, 1], "later": 2,
+                                           "chord": False, "afterEnter": True})
+
+    def test_elsewhere_the_key_stays_xterm_s_and_a_touch_device_adds_speed(self):
+        self.assertEqual(self.got["android"], {"taken": False, "filler": "", "extra": True})
+        self.assertEqual(self.got["desk"], [])
 
     def test_a_wide_character_takes_two_columns(self):
         self.assertEqual(self.got["cols"], [0, 1, 3, 4, 5])

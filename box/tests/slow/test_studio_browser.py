@@ -507,6 +507,34 @@ class StudioInTheBrowser(unittest.TestCase):
                           "a tap closing the view and focusing the terminal")
             self.assert_no_errors(page)
 
+    def test_phone_a_held_backspace_deletes_from_the_terminal_s_line_on_ios(self):
+        # the real textarea and xterm.js, told it is an iPhone: every repeat deletes a character of the filler and one of the line
+        ios = ("Object.defineProperty(navigator, 'userAgent', { get: () => 'Mozilla/5.0 (iPhone; CPU iPhone OS 19_0 like Mac OS X)' });"
+               " window.__dels = 0; const send = WebSocket.prototype.send; WebSocket.prototype.send = function (d) {"
+               " try { const m = JSON.parse(d); if (m.type === 'input') window.__dels += m.data.split('\\x7f').length - 1; } catch (_) {}"
+               " return send.call(this, d); };")
+        page = self.open(PHONE, init=ios)
+        area = "document.querySelector('#terminal .term-pane.active .xterm-helper-textarea')"
+        with self.step(page, "hold backspace"):
+            page.eval("document.querySelector('#touch-keys [data-key=\"ctrl+c\"]').click(), true")
+            time.sleep(0.5)
+            page.eval(area + ".focus(), true")
+            page.send("Input.insertText", {"text": "echo held-okXXXXX"})
+            back = {"key": "Backspace", "code": "Backspace", "windowsVirtualKeyCode": 8, "nativeVirtualKeyCode": 8}
+            for i in range(5):
+                page.send("Input.dispatchKeyEvent", dict(back, type="rawKeyDown", autoRepeat=i > 0))
+            page.send("Input.dispatchKeyEvent", dict(back, type="keyUp"))
+            self.assertEqual(page.eval("window.__dels"), 5)
+            self.assertGreater(page.eval(area + ".value.length"), 0)
+            page.key("Enter")
+            time.sleep(0.5)
+            self.assertGreater(page.eval(area + ".value.length"), 0, "filled again after Enter emptied it")
+            x, y = page.eval("(() => { const r = document.getElementById('term-wrap').getBoundingClientRect();"
+                             " return [r.x + r.width / 2, r.y + r.height / 2]; })()")
+            self.long_press(page, x, y)
+            self.assertIn("held-ok", page.eval(self.SELECT_ROWS))
+            self.assert_no_errors(page)
+
     # The selection view against the room the terminal has: its bar whole inside it and on top of everything, the view no taller than
     # it, and its last row over the terminal's last row (off: by how much it is not, in steps of 3 px).
     SELECT_FRAME = """(() => {
