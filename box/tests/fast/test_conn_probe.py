@@ -72,7 +72,7 @@ const again = probe.probe();           // after a give-up a new probe may start 
 console.log(JSON.stringify({ before, log, again, pings: sock.sent.length }));
 """)
         self.assertEqual(got["before"], 1)
-        self.assertEqual(got["log"][:3], [["start", 1000], ["end"], ["give-up", True]])
+        self.assertEqual(got["log"][:3], [["start", 1000], ["give-up", True], ["end"]])
         self.assertEqual(got["again"], True)
         self.assertEqual(got["pings"], 2)
 

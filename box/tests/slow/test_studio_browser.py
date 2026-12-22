@@ -11,6 +11,7 @@ into $SWARMBOX_TEST_SHOTS or a kept temporary folder named in the failure.
 import contextlib
 import json
 import os
+import signal
 import subprocess
 import sys
 import tempfile
@@ -249,8 +250,8 @@ class StudioInTheBrowser(unittest.TestCase):
             self.assert_no_errors(page)
 
     def test_desk_a_dropped_terminal_is_a_polite_status_in_the_accessibility_tree(self):
-        # the server's terminal socket drops and stays down (every new one closes at once, without reaching the server): the overlay
-        # over the terminal is a status named by its words, which a screen reader announces; its spinner stays out of the tree
+        # the server's terminal socket drops and stays down (every new one closes at once, without reaching the server) while the box
+        # answers: that terminal's own notice is a status named by its words, and the connection card stays out of it
         drop = ("(() => { const Real = window.WebSocket; window.__sockets = [];"
                 " window.WebSocket = class extends Real { constructor(url, p) {"
                 "  if (window.__ptyDown && String(url).includes('/ws/pty/')) {"
@@ -261,13 +262,51 @@ class StudioInTheBrowser(unittest.TestCase):
         with self.step(page, "offline-status"):
             page.eval("window.__ptyDown = true; for (const s of window.__sockets) if (s.url.includes('/ws/pty/')) s.close(); true")
             page.wait_for("document.getElementById('term-wrap').classList.contains('term-offline')"
-                          " && !document.getElementById('stage-loader-offline').hidden", 10, "the terminal shown offline")
+                          " && !document.getElementById('conn-alone').hidden", 10, "the terminal's own notice")
+            self.assertRegex(page.eval("document.getElementById('conn-alone').innerText"), "(Reconnecting to|Reconectando a) (alpha|beta)")
+            self.assertEqual(page.eval("document.getElementById('conn-card').dataset.state"), "none")
             nodes = page.send("Accessibility.getFullAXTree")["nodes"]
-            statuses = [(n.get("name") or {}).get("value") for n in nodes if (n.get("role") or {}).get("value") == "status"]
-            self.assertTrue({"Reconnecting to the terminal…", "Reconectando ao terminal…"} & set(statuses), statuses)
+            self.assertTrue([n for n in nodes if (n.get("role") or {}).get("value") == "status"])
             self.assertIsNone(page.eval("document.getElementById('term-stage-loader').getAttribute('aria-hidden')"))
         with self.step(page, "errors"):
             self.assert_no_errors(page)
+
+    def test_a_box_that_does_not_answer_is_told_once_over_the_open_settings(self):
+        # the server is frozen (its sockets stay open and silent), as behind a proxy that holds them: whatever the size, one card over the
+        # dialog, whole on the screen, its button in the reach of the pointer and of Tab; it ends when the box answers
+        top = ("(() => { const c = document.getElementById('conn-card'), r = c.getBoundingClientRect(), b = document.getElementById('conn-retry')"
+               ".getBoundingClientRect(); const at = (x, y) => c.contains(document.elementFromPoint(x, y));"
+               " return r.left >= 0 && r.right <= innerWidth && at(r.x + 20, r.y + r.height / 2) && at(b.x + b.width / 2, b.y + b.height / 2); })()")
+        for size in (DESK, PHONE):
+            with self.subTest(size=size):
+                # __ahead moves the page's clock, for the steps that come after 10 s
+                page = self.open(size, init="{ const n = Date.now.bind(Date); window.__ahead = 0; Date.now = () => n() + window.__ahead; }")
+                page.eval("document.getElementById('btn-sidebar-settings').click(), true")
+                page.wait_for("!!document.querySelector('.settings-overlay.open')", 5, "Settings")
+                os.kill(self.stack.server.pid, signal.SIGSTOP)
+                try:
+                    with self.step(page, "card"):
+                        page.eval("window.dispatchEvent(new Event('focus')), true")
+                        page.wait_for("document.getElementById('conn-card').dataset.state === 'waiting'", 5, "the card")
+                        page.eval("window.__ahead += 10000; import('/app/connection.js').then((m) => m.syncConnection()).then(() => true)")
+                        page.wait_for("document.getElementById('conn-card').dataset.state === 'retry'", 5, "Retry now")
+                        self.assertTrue(page.eval(top), "the card is under the dialog, or cut")
+                        close = "[...document.querySelectorAll('.settings-dialog button')].filter((b) => /close|back/.test(b.id) && b.offsetParent)"
+                        self.assertEqual(page.eval("%s.map((b) => { const r = b.getBoundingClientRect(); return b.contains("
+                                                   "document.elementFromPoint(r.x + r.width / 2, r.bottom - 3)); })" % close), [True],
+                                         "the card covers the way out of Settings")
+                        self.assertTrue(page.eval("document.getElementById('conn-alone').hidden"), "a second notice in the terminal")
+                        for _ in range(80):
+                            page.key("Tab")
+                            if page.eval("document.activeElement.id") == "conn-retry":
+                                break
+                        self.assertEqual(page.eval("document.activeElement.id"), "conn-retry")
+                finally:
+                    os.kill(self.stack.server.pid, signal.SIGCONT)
+                with self.step(page, "back"):
+                    page.wait_for("['back', 'none'].includes(document.getElementById('conn-card').dataset.state)", 10, "the box answering")
+                    page.wait_for("!!document.activeElement.closest('.settings-overlay')", 5, "the focus back in Settings")
+                    self.assert_no_errors(page)
 
     def test_phone_sessions_sheet_and_settings(self):
         page = self.open(PHONE)

@@ -9,12 +9,10 @@ import {
   registerActions,
   actions,
   activeSession,
-  syncConnPill,
-  restartConnClock,
-  setConnProbe,
   dismissBoot,
   refreshAgentRegistry,
 } from './app/state.js';
+import { initConnectionCard, restartConnClock, setConnProbe, syncConnection } from './app/connection.js';
 import {
   THEMES,
   THEME_KEYS,
@@ -342,25 +340,32 @@ window.addEventListener('keydown', (e) => {
 let eventsRetryTimer = null;
 let eventsFailures = 0;
 
-// Back to the page (shown, focused, or a key or a click after a quiet spell): a ping on the events socket, and "Reconnecting…" if it
-// has no answer in 1.5 s (app/conn-probe.js). No answer in 30 s: that socket is let go, without waiting for its close, and a new one
-// opens.
+// Back to the page (shown, focused, or a key or a click after a quiet spell): a ping on the events socket, and the connection
+// card if it has no answer in a second (app/conn-probe.js, app/connection.js). No answer in 30 s: that socket is let go, without waiting
+// for its close, and a new one opens.
 const connProbe = createConnProbe({
   socket: () => state.eventsWs,
   onStart: (at) => setConnProbe(at),
   onEnd: () => setConnProbe(null),
   onGiveUp: (ws) => {
     if (state.eventsWs !== ws) return;
-    ws.onclose = null;
-    ws.onmessage = null;
-    try { ws.close(); } catch (_) {}
-    state.eventsWs = null;
-    state.eventsConnected = false;
-    syncConnPill();
+    letEventsGo();
     eventsFailures = 0;
     connectEvents();
   },
 });
+// Lets the events socket go without waiting for its close (one that hangs may take minutes to say it)
+function letEventsGo() {
+  const ws = state.eventsWs;
+  if (!ws) return;
+  ws.onopen = null;
+  ws.onclose = null;
+  ws.onmessage = null;
+  try { ws.close(); } catch (_) {}
+  state.eventsWs = null;
+  state.eventsConnected = false;
+  syncConnection();
+}
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') connProbe.probe(); });
 window.addEventListener('focus', () => connProbe.probe());
 watchInput(() => { if (inputWorthAProbe(inputGap())) connProbe.probe(); });
@@ -376,7 +381,7 @@ function connectEvents({ background = false } = {}) {
     if (state.eventsWs !== ws) return;
     eventsFailures = 0;
     state.eventsConnected = true;
-    syncConnPill();
+    syncConnection();
     // a goal kept for want of a connection is sent once by itself now that there is one (G62)
     if (!state.sysopPanel || state.sysopPanel.canSend) {
       composerSend.online().then((sent) => { if (sent) { syncSendReady(); autosizeGoalInput(); } });
@@ -393,7 +398,7 @@ function connectEvents({ background = false } = {}) {
     connProbe.drop();
     state.eventsWs = null;
     state.eventsConnected = false;
-    syncConnPill();
+    syncConnection();
     eventsRetryTimer = setTimeout(() => connectEvents({ background: true }), eventsRetryDelay(eventsFailures));
     eventsFailures += 1;
   };
@@ -458,7 +463,7 @@ function connectEvents({ background = false } = {}) {
           ? msg.active
           : (state.terminals[0] && state.terminals[0].address);
         if (preferred) connectPty(preferred, { passive: document.visibilityState === 'hidden' });
-        else { state.activeId = null; state.ptyConnected = false; syncConnPill(); renderTabs(); dismissBoot(); }
+        else { state.activeId = null; state.ptyConnected = false; syncConnection(); renderTabs(); dismissBoot(); }
       } else {
         // If events reconnected after a brief blip and the active PTY socket died, heal it automatically
         const sess = activeSession();
@@ -1459,13 +1464,12 @@ if (touchKeysEl) {
   });
 }
 
-// Retry now (the connection banner): drop an attempt that hangs (a tunnel can hold one open), connect the events and the active
-// terminal at once, and start the terminal's back-off over
+// Retry now (the connection card): drop an attempt that hangs, or an open socket that a probe found silent (a tunnel can hold one
+// open), connect the events and the active terminal at once, and start the terminal's back-off over
 function retryConnection() {
-  if (state.eventsWs && state.eventsWs.readyState === 0) {
-    const stale = state.eventsWs;
-    state.eventsWs = null;
-    try { stale.close(); } catch (_) {}
+  if (connProbe.pending() || (state.eventsWs && state.eventsWs.readyState === 0)) {
+    letEventsGo();
+    connProbe.drop();
   }
   eventsFailures = 0;
   connectEvents();
@@ -1476,7 +1480,7 @@ function retryConnection() {
   }
   restartConnClock();
 }
-if (dom.connRetryEl) dom.connRetryEl.addEventListener('click', retryConnection);
+initConnectionCard({ retry: retryConnection });
 
 connectEvents();
 reportBrowserLanguage();

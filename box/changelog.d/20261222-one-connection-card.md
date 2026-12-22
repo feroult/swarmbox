@@ -1,0 +1,2 @@
+- Changed: the Web Studio says that the box does not answer in one place, the same card on the desk and the phone, over every panel: it waits a second before it shows, offers Retry now after 10 seconds and Reload page after 2 minutes, and goes on trying by itself. It replaces the banner, the notice inside the terminal, the sidebar's pill and the full-screen cover of a box that restarts.
+- Fixed: with Settings open, the notice of a lost connection was hidden behind it.

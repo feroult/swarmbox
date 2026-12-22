@@ -148,7 +148,7 @@ globalThis.answer = (m, url) => (url.startsWith('/api/jobs/')
 settings.renderSettingsBody();
 const follow = box.followBoxJob({ id: 'u1', state: 'running', action: 'update', progress: '' });
 await step(); await follow; await tick(5);
-console.log(JSON.stringify({ msg: state.boxMessage, busy: state.boxBusy, overlay: Boolean(byId('box-switching')), reloaded: Boolean(globalThis.reloaded) }));
+console.log(JSON.stringify({ msg: state.boxMessage, busy: state.boxBusy, overlay: byId('conn-card')?.dataset.state === 'restart', reloaded: Boolean(globalThis.reloaded) }));
 """)
         self.assertEqual(got["msg"], {"tone": "ok", "text": "The box already runs the newest release (0.4.8): nothing changed."})
         self.assertEqual((got["busy"], got["overlay"], got["reloaded"]), (None, False, False))

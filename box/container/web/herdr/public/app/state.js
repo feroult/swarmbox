@@ -1,6 +1,4 @@
-// Shared reactive state, DOM element cache, late-bound action registry, boot/connection helpers, and agent registry.
-
-import { t } from './i18n.js';
+// Shared reactive state, DOM element cache, late-bound action registry, boot helpers, and agent registry.
 
 export const STUDIO_CLIENT_ID = (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function')
   ? crypto.randomUUID()
@@ -37,8 +35,6 @@ export const dom = {
   mobileActiveStateEl: byId('mobile-active-state'),
   mobileSessionSepEl: byId('mobile-session-sep'),
   mobileActiveWtEl: byId('mobile-active-wt'),
-  mobileConnPillEl: byId('mobile-conn-pill'),
-  mobileConnTextEl: byId('mobile-conn-text'),
   sessionsSheetEl: byId('sessions-sheet'),
   sessionsSheetHandleEl: byId('sessions-sheet-handle'),
   sessionsSheetHeadEl: byId('sessions-sheet-head'),
@@ -56,12 +52,11 @@ export const dom = {
   termCtxTitleEl: byId('term-ctx-title'),
   termCtxStateEl: byId('term-ctx-state'),
   statusbarSummaryEl: byId('statusbar-summary'),
-  connPillEl: byId('conn-pill'),
   connTextEl: byId('conn-text'),
-  connBannerEl: byId('conn-banner'),
-  connBannerTextEl: byId('conn-banner-text'),
-  connBannerHintEl: byId('conn-banner-hint'),
+  connCardEl: byId('conn-card'),
+  connHintEl: byId('conn-hint'),
   connRetryEl: byId('conn-retry'),
+  connReloadEl: byId('conn-reload'),
   sysopDotEl: byId('sysop-dot'),
   mobileSysopBtn: byId('btn-mobile-sysop'),
   mobileSysopTextEl: byId('mobile-sysop-text'),
@@ -113,9 +108,9 @@ export const dom = {
   stageLoaderCtxTitleEl: byId('stage-loader-ctx-title'),
   stageLoaderCtxSubEl: byId('stage-loader-ctx-sub'),
   stageLoaderCtxSkipEl: byId('stage-loader-ctx-skip'),
-  stageLoaderOfflineEl: byId('stage-loader-offline'),
-  stageLoaderOfflineTabEl: byId('stage-loader-offline-tab'),
-  stageLoaderOfflineWhyEl: byId('stage-loader-offline-why'),
+  connAloneEl: byId('conn-alone'),
+  connAloneTextEl: byId('conn-alone-text'),
+  connAloneWhyEl: byId('conn-alone-why'),
   termDropOverlayEl: byId('term-drop-overlay'),
   termToastEl: byId('term-toast'),
   btnJumpLive: byId('btn-jump-live'),
@@ -286,155 +281,6 @@ export function registerActions(map) {
 
 export function activeSession() {
   return state.activeId ? (state.tabSessions.get(state.activeId) || null) : null;
-}
-
-// The connection as the page shows it, a pure function of what is up and since when (tests/fast/test_conn_state.py):
-//   banner   'none' | 'lost' (the events socket is gone) | 'stuck' (gone for CONN_HINT_AFTER_MS: say what to check, offer Retry)
-//            | 'back' (it returned less than CONN_BACK_MS ago) | 'waiting' (it is open, but a probe sent CONN_WAIT_MS ago, as the page
-//            came back into view, has no answer yet: the box is slow to answer, for a reason the page cannot know; conn-probe.js);
-//   pill     the desk sidebar's compact pill: 'warn' while only the active terminal reconnects, else 'ok' (the banner speaks);
-//   terminal 'offline' when the active tab's terminal is down (at once with the events, after PTY_GRACE_MS alone, so a tab switch
-//            never flashes it), else 'live'.
-// s: { eventsUp, everUp, ptyUp, hasActive, eventsDownAt, ptyDownAt, backAt, probeAt } (times in ms, null when not set)
-export const CONN_HINT_AFTER_MS = 10000;
-export const CONN_BACK_MS = 2000;
-export const PTY_GRACE_MS = 1500;
-export const CONN_WAIT_MS = 1500;
-
-export function connView(s, now) {
-  const since = (at) => (typeof at === 'number' ? now - at : 0);
-  let banner = 'none';
-  if (!s.eventsUp) {
-    // before the first connection the boot screen speaks; the banner comes once it was up, or after the grace of a slow start
-    if (s.everUp || since(s.eventsDownAt) >= PTY_GRACE_MS * 2) banner = since(s.eventsDownAt) >= CONN_HINT_AFTER_MS ? 'stuck' : 'lost';
-  } else if (typeof s.probeAt === 'number' && since(s.probeAt) >= CONN_WAIT_MS) {
-    banner = 'waiting';
-  } else if (typeof s.backAt === 'number' && since(s.backAt) < CONN_BACK_MS) {
-    banner = 'back';
-  }
-  const ptyDown = Boolean(s.hasActive && !s.ptyUp);
-  const terminal = ptyDown && ((!s.eventsUp && s.everUp) || since(s.ptyDownAt) >= PTY_GRACE_MS) ? 'offline' : 'live';
-  const pill = ptyDown && s.eventsUp ? 'warn' : 'ok';
-  return { banner, pill, terminal };
-}
-
-// When connView's answer can next change on its own (a hint, the end of "Back online", the PTY grace), or null when it is steady
-export function connNextChangeIn(s, now) {
-  const since = (at) => (typeof at === 'number' ? now - at : 0);
-  const waits = [];
-  if (!s.eventsUp) {
-    for (const at of [PTY_GRACE_MS * 2, CONN_HINT_AFTER_MS]) if (since(s.eventsDownAt) < at) waits.push(at - since(s.eventsDownAt));
-  } else {
-    if (typeof s.probeAt === 'number' && since(s.probeAt) < CONN_WAIT_MS) waits.push(CONN_WAIT_MS - since(s.probeAt));
-    if (typeof s.backAt === 'number' && since(s.backAt) < CONN_BACK_MS) waits.push(CONN_BACK_MS - since(s.backAt));
-  }
-  if (s.hasActive && !s.ptyUp && since(s.ptyDownAt) < PTY_GRACE_MS) waits.push(PTY_GRACE_MS - since(s.ptyDownAt));
-  return waits.length ? Math.max(50, Math.min(...waits)) : null;
-}
-
-// The timestamps connView needs, kept as the sockets go up and down
-const conn = { everUp: false, eventsDownAt: Date.now(), ptyDownAt: null, backAt: null, probeAt: null, shown: { banner: '', terminal: '' },
-  timer: null };
-
-// A probe of the events socket started (conn-probe.js; at: when, in ms) or ended (null): its banner, 'waiting', shows CONN_WAIT_MS on
-export function setConnProbe(at) {
-  conn.probeAt = typeof at === 'number' ? at : null;
-  syncConnPill();
-}
-
-// Retry now: the events and the active terminal start again at once (app.js registers actions.retryConnection); the hint waits anew
-export function restartConnClock() {
-  if (!state.eventsConnected) conn.eventsDownAt = Date.now();
-  syncConnPill();
-}
-
-export function connSnapshot(now = Date.now()) {
-  return {
-    eventsUp: state.eventsConnected,
-    everUp: conn.everUp,
-    ptyUp: state.ptyConnected,
-    hasActive: Boolean(state.activeId),
-    eventsDownAt: conn.eventsDownAt,
-    ptyDownAt: conn.ptyDownAt,
-    backAt: conn.backAt,
-    probeAt: conn.probeAt,
-    now,
-  };
-}
-
-export function syncConnPill() {
-  const now = Date.now();
-  if (state.eventsConnected) {
-    if (conn.eventsDownAt !== null && conn.everUp) conn.backAt = now;
-    conn.eventsDownAt = null;
-    conn.everUp = true;
-  } else if (conn.eventsDownAt === null) {
-    conn.eventsDownAt = now;
-    conn.backAt = null;
-  }
-  if (state.activeId && !state.ptyConnected) {
-    if (conn.ptyDownAt === null) conn.ptyDownAt = now;
-  } else {
-    conn.ptyDownAt = null;
-  }
-  const snap = connSnapshot(now);
-  const view = connView(snap, now);
-  const pillClass = `conn-pill ${view.pill}`;
-  const pillText = t(view.pill === 'warn' ? 'chrome.conn_reconnecting_terminal' : 'chrome.conn_live');
-  if (dom.connPillEl && dom.connTextEl) {
-    dom.connPillEl.className = pillClass;
-    dom.connTextEl.textContent = pillText;
-  }
-  if (dom.mobileConnPillEl && dom.mobileConnTextEl) {
-    dom.mobileConnPillEl.className = pillClass;
-    dom.mobileConnTextEl.textContent = pillText;
-  }
-  renderConnBanner(view.banner);
-  renderSysopDotConn(state.eventsConnected);
-  if (view.terminal !== conn.shown.terminal) {
-    conn.shown.terminal = view.terminal;
-    if (dom.termWrapEl) dom.termWrapEl.classList.toggle('term-offline', view.terminal === 'offline');
-    if (typeof actions.syncStageLoader === 'function') actions.syncStageLoader();
-  }
-  if (conn.timer) { clearTimeout(conn.timer); conn.timer = null; }
-  const wait = connNextChangeIn(snap, now);
-  if (wait !== null && typeof setTimeout === 'function') conn.timer = setTimeout(() => { conn.timer = null; syncConnPill(); }, wait);
-}
-
-// The Sysop's header dot while the events socket is down: --warn, titled Offline (no snapshot reaches the page, so the dot's last
-// state would claim a ready Sysop); back up, the dot gets its own title again until the next snapshot redraws it
-function renderSysopDotConn(up) {
-  const el = dom.sysopDotEl;
-  if (!el || !el.dataset) return;
-  const down = !up;
-  if (down === (el.dataset.conn === 'down')) return;
-  if (down) {
-    el.dataset.conn = 'down';
-    el.dataset.titleUp = el.title || '';
-    el.title = t('chrome.sysop_offline');
-  } else {
-    delete el.dataset.conn;
-    // a snapshot that came first already said the Sysop's state: keep its words
-    if (el.title === t('chrome.sysop_offline')) el.title = el.dataset.titleUp || '';
-    delete el.dataset.titleUp;
-  }
-  el.setAttribute('aria-label', el.title);
-}
-
-// The banner under the top bar (desk and phone): one polite live region whose words change only when its state does, so a screen
-// reader hears each state once
-function renderConnBanner(banner) {
-  const el = dom.connBannerEl;
-  if (!el || banner === conn.shown.banner) return;
-  conn.shown.banner = banner;
-  el.dataset.state = banner;
-  const text = { lost: 'chrome.conn_lost', stuck: 'chrome.conn_lost', back: 'chrome.conn_back', waiting: 'chrome.conn_waiting' }[banner];
-  if (dom.connBannerTextEl) dom.connBannerTextEl.textContent = text ? t(text) : '';
-  if (dom.connBannerHintEl) {
-    dom.connBannerHintEl.textContent = banner === 'stuck' ? t('chrome.conn_stuck_hint') : '';
-    dom.connBannerHintEl.hidden = banner !== 'stuck';
-  }
-  if (dom.connRetryEl) dom.connRetryEl.hidden = banner !== 'stuck';
 }
 
 export function dismissBoot() {

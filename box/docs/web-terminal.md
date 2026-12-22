@@ -125,6 +125,25 @@ language of the prompts the Studio's buttons type and of the Sysop; its default,
 `Auto` the browser that opened the Studio last. The words are in `public/app/i18n/<namespace>.js`, both languages side by side
 (`tests/fast/test_ui_i18n.py` checks that they have the same keys).
 
+## When the box does not answer
+
+One card, at the top centre of the page and over every panel, says so, on the desk and on the phone. The page cannot know the cause (the
+network, a tunnel, a proxy, a machine that sleeps), so the card depends on none: it follows only whether the box answers.
+
+| Without an answer for | The card |
+|---|---|
+| under a second | nothing |
+| 1 s | "No answer from the box. Waiting for the connection…" |
+| 10 s | the same, with **Retry now** |
+| 2 min | "No connection to the box", with **Retry now** and **Reload page** (a reload also shows a sign-in page that stands before the box) |
+
+The page goes on trying by itself all along. "Back online" shows for 2 s when the box answers. A restart asked for in Settings uses the
+same card, with its own words.
+
+The terminal dims while its connection is down, and typing waits: a key pressed then is not kept, and the card says so. When only one
+terminal is down and the box answers, the notice is over that terminal instead. The code is `public/app/connection.js`: a part of the
+page that needs to say that the box is away uses it, not words of its own.
+
 ## Restart and rebuild
 
 Settings › System › Box shows the image the box runs, where it came from, and what is pending. Its button restarts the box, applies

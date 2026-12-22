@@ -7,9 +7,9 @@ import {
   dom,
   actions,
   activeSession,
-  syncConnPill,
   dismissBoot,
 } from './state.js';
+import { noteTypingHeld, syncConnection, terminalDownAlone } from './connection.js';
 import {
   DEFAULT_THEME,
   THEMES,
@@ -99,10 +99,6 @@ export function syncPaneLabels() {
     if (sess.paneEl.getAttribute('aria-label') !== label) sess.paneEl.setAttribute('aria-label', label);
   }
 }
-
-// The offline overlay is a polite status: it is announced when it shows, and the typing nudge once per outage, not per key.
-let offlineShown = false;
-let nudgeSpoken = false;
 
 function isRealFormField(el) {
   if (!el || !el.tagName) return false;
@@ -227,22 +223,16 @@ export function syncStageLoader() {
     }
   }
   dom.termStageLoaderEl.classList.toggle('is-ctx', waiting);
-  // The terminal's connection is down (syncConnPill's 'offline'): the tab's name, that it reconnects, and why typing waits, over
-  // the last screen dimmed, instead of the bare logo
+  // The terminal's socket is down (connection.js): the last screen stays, dimmed. With the box up only this terminal is down, and its
+  // own notice says so; else the connection card speaks for the whole page
   const offline = state.bootDismissed && dom.termWrapEl.classList.contains('term-offline');
   dom.termStageLoaderEl.classList.toggle('is-offline', offline);
-  if (dom.stageLoaderOfflineEl) {
-    dom.stageLoaderOfflineEl.hidden = !offline;
-    if (offline && dom.stageLoaderOfflineTabEl) dom.stageLoaderOfflineTabEl.textContent = t ? tabTitleParts(t).title : '';
+  const alone = offline && terminalDownAlone();
+  if (dom.connAloneEl && dom.connAloneEl.hidden === alone) {
+    dom.connAloneEl.hidden = !alone;
     // its words written again once it shows, so the live region has a change to announce
-    const sub = dom.stageLoaderOfflineEl.querySelector?.('.stage-loader-offline-sub');
-    if (offline && !offlineShown && sub) sub.textContent = tr('chrome.conn_term_reconnecting');
-    if (!offline && dom.stageLoaderOfflineWhyEl) {
-      dom.stageLoaderOfflineWhyEl.classList.remove('nudge');
-      if (nudgeSpoken) dom.stageLoaderOfflineWhyEl.textContent = tr('chrome.conn_term_blocked');
-      nudgeSpoken = false;
-    }
-    offlineShown = offline;
+    if (dom.connAloneTextEl) dom.connAloneTextEl.textContent = alone ? tr('chrome.conn_term_alone', { title: t ? tabTitleParts(t).title : '' }) : '';
+    if (dom.connAloneWhyEl) dom.connAloneWhyEl.classList.remove('nudge');
   }
   if (dom.stageLoaderCtxEl && offline) dom.stageLoaderCtxEl.hidden = true;
   // During initial page load, #sb-boot already covers the viewport; once dismissed,
@@ -662,7 +652,7 @@ export function sendPtyInput(data, targetSession = null) {
     return;
   }
   const open = Boolean(sess.ws && sess.ws.readyState === 1);
-  // The terminal is shown offline (a real outage, not a blip): typing waits, and the overlay's reason lights up so a keystroke is never
+  // The terminal is shown offline (a real outage, not a blip): typing waits, and the card (or the terminal's own notice) says so: a key is never
   // dropped without a word, nor replayed into the shell minutes later
   const dropped = !open && sess === activeSession() && dom.termWrapEl.classList.contains('term-offline');
   // the last-prompt bar keeps what is sent to an agent at Enter (ask-bar.js), reading the screen before the agent answers; keys that are
@@ -673,12 +663,8 @@ export function sendPtyInput(data, targetSession = null) {
     return;
   }
   if (dropped) {
-    const why = dom.stageLoaderOfflineWhyEl;
-    if (why) {
-      why.classList.remove('nudge'); void why.offsetWidth; why.classList.add('nudge');
-      // the same words with a no-break space: a change the status announces, once until the terminal is back
-      if (!nudgeSpoken) { nudgeSpoken = true; why.textContent = `${tr('chrome.conn_term_blocked')}\u00a0`; }
-    }
+    if (terminalDownAlone()) dom.connAloneWhyEl?.classList.add('nudge');
+    else noteTypingHeld();
     return;
   }
   // Never silently drop keystrokes when the PTY socket dipped or is reconnecting:
@@ -1520,7 +1506,7 @@ export function openSessionSocket(sess, opts = {}) {
   sess.connected = false;
   if (state.activeId === sess.address) {
     state.ptyConnected = false;
-    syncConnPill();
+    syncConnection();
   }
 
   // Keep pane invisible while server-coalesced initial history burst hydrates so users never
@@ -1576,7 +1562,7 @@ export function openSessionSocket(sess, opts = {}) {
       sess.downSince = 0;
       if (state.activeId === sess.address) {
         state.ptyConnected = true;
-        syncConnPill();
+        syncConnection();
         if (isActiveFocused && !isReconnect) {
           ws.send(JSON.stringify({
             type: 'focus',
@@ -1678,7 +1664,7 @@ export function openSessionSocket(sess, opts = {}) {
       sess.connected = false;
       if (state.activeId === sess.address) {
         state.ptyConnected = false;
-        syncConnPill();
+        syncConnection();
       }
       if (ws._terminalClosed) return;
       // Skip background reconnects while the browser tab is hidden; visibilitychange will heal on return.
@@ -1756,7 +1742,7 @@ export function connectPty(address, opts = {}) {
   } else {
     // Instant 0ms tab switch: live terminal & exact scroll position preserved!
     state.ptyConnected = sess.connected;
-    syncConnPill();
+    syncConnection();
     if (!sess.hydrating) {
       dom.termWrapEl.classList.remove('term-loading');
     } else {

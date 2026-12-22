@@ -126,10 +126,10 @@ class StudioMemory(unittest.TestCase):
         server.terminate()
         server.wait(5)
         page.wait_for("document.getElementById('term-wrap').classList.contains('term-loading')"
-                      " || document.getElementById('conn-pill').classList.contains('warn')", 10, "the page seeing the server gone")
+                      " || document.getElementById('term-wrap').classList.contains('term-offline')", 10, "the page seeing the server gone")
         self.stack.server = subprocess.Popen(server.args, env=self.stack.env, cwd=os.path.join(self.stack.dir, "web"),
                                              stdin=subprocess.DEVNULL, stdout=self.stack._server_log, stderr=subprocess.STDOUT)
-        page.wait_for(SETTLED + " && document.getElementById('conn-pill').classList.contains('ok')", 20, "the terminal reconnecting")
+        page.wait_for(SETTLED + " && !document.getElementById('term-wrap').classList.contains('term-offline')", 20, "the terminal reconnecting")
         # the background panes reattach too: none of them takes the selection
         selected = page.eval("%s.filter((r) => r.getAttribute('aria-selected') === 'true').map((r) => r.textContent)" % ROWS)
         self.assertTrue(len(selected) == 1 and TABS[0] in selected[0], "the server restart moved the selection: %r" % selected)

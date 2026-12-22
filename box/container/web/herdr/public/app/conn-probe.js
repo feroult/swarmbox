@@ -4,7 +4,7 @@
 // (7.3 s measured on a hosted box), and a frozen or dropped connection is open to the page until TCP gives up, minutes later. The
 // page then showed nothing: no banner, no echo of the keys. So when the page comes back into view, gets the focus, or gets its first
 // key or click after QUIET_MS without input, it sends a ping on the events socket. The gateway answers it with a pong (session-hub.mjs);
-// any message from the socket ends the probe. Without one after CONN_WAIT_MS (state.js) the banner says "Reconnecting…", neutral:
+// any message from the socket ends the probe. Without one after a second the connection card shows (connection.js), neutral:
 // the page cannot know why the box is slow. After GIVE_UP_MS the socket is closed and opened again (app.js's reconnect).
 //
 // The terminal is not marked offline meanwhile: what is typed goes on into its open socket, which the browser keeps and sends when
@@ -15,9 +15,9 @@ export const GIVE_UP_MS = 30000;
 
 // createConnProbe({ socket, onStart, onEnd, onGiveUp, now, setTimer, clearTimer }):
 //   socket()       the events socket, or null
-//   onStart(at)    a probe started at `at` (ms): state.js setConnProbe(at)
+//   onStart(at)    a probe started at `at` (ms): connection.js setConnProbe(at)
 //   onEnd()        it ended (an answer came, or it gave up): setConnProbe(null)
-//   onGiveUp(ws)   no answer in GIVE_UP_MS: close that socket
+//   onGiveUp(ws)   no answer in GIVE_UP_MS: close that socket (before onEnd, so the silence is one, from the probe on)
 // -> { probe(), heard(), drop(), pending() }
 export function createConnProbe({
   socket,
@@ -51,8 +51,8 @@ export function createConnProbe({
       }
       const timer = setTimer(() => {
         if (!current || current.ws !== ws) return;
-        end();
         onGiveUp(ws);
+        end();
       }, GIVE_UP_MS);
       current = { ws, timer };
       onStart(now());

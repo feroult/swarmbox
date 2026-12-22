@@ -89,6 +89,13 @@ function focusInto(rec, initial) {
   focusDialogItself(rec.el);
 }
 
+// The focus into the top dialog, where it last was: false when none is open
+export function focusTopDialog() {
+  const top = stack[stack.length - 1];
+  if (top) focusInto(top, null);
+  return Boolean(top);
+}
+
 export function isDialogOpen(el) {
   return stack.some((r) => r.el === el);
 }
@@ -148,16 +155,35 @@ export function initClosedDialog(el) {
   if (el && !isDialogOpen(el)) closeDialog(el);
 }
 
-// A surface that keeps its own focus (the tour's card, a tab's context menu) may take it from under a dialog.
-const OWN_FOCUS = '[role="dialog"], [role="menu"]';
+// A surface that keeps its own focus (the tour's card, a tab's context menu) may take it from under a dialog; so may the connection
+// card, which is over every dialog: its buttons come after the dialog's last control in the Tab cycle.
+const OWN_FOCUS = '[role="dialog"], [role="menu"], .conn-card';
 
 const ownFocus = (a) => Boolean(a.closest && a.closest(OWN_FOCUS)) && !stack.some((r) => r.el.contains(a));
+
+// withCard(items, card, active, back): the next control in the cycle dialog -> card -> dialog when the move enters, leaves or walks the
+// card, or null: inside the dialog, trapTarget and the browser move
+export function withCard(items, card, active, back) {
+  if (!card.length || !items.length) return null;
+  const ring = [...items, ...card];
+  const i = ring.indexOf(active);
+  if (i < 0) return null;
+  const next = ring[(i + (back ? -1 : 1) + ring.length) % ring.length];
+  return card.includes(active) || card.includes(next) ? next : null;
+}
 
 function onKeyDown(e) {
   modality = 'keyboard';
   const top = stack[stack.length - 1];
-  if (e.key !== 'Tab' || !top || e.ctrlKey || e.metaKey || e.altKey || ownFocus(doc().activeElement || {})) return;
+  if (e.key !== 'Tab' || !top || e.ctrlKey || e.metaKey || e.altKey) return;
   const items = focusableIn(top.el);
+  const viaCard = withCard(items, focusableIn(doc().getElementById?.('conn-card')), doc().activeElement, e.shiftKey);
+  if (viaCard) {
+    e.preventDefault();
+    focusEl(viaCard);
+    return;
+  }
+  if (ownFocus(doc().activeElement || {})) return;
   if (!items.length) {
     e.preventDefault();
     focusDialogItself(top.el);

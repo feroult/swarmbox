@@ -2,10 +2,11 @@
 // (and what it brings), what is pending, and update, restart, recreate (reset), rebuild from a checkout in the box and back to the
 // release, through the host's warden (`swarmbox-box`, as a job of the gateway: routes-box.mjs). One primary button fits the moment;
 // the others are in the ⋯ menu, each with a line that says what it does. An action that takes the box down ends the Web Studio too:
-// the page shows "Switching…", asks /api/box with a backoff, and reloads when a new gateway answers (its `instance` changed). Without
+// the connection card says it restarts, the page asks /api/box with a backoff, and reloads when a new gateway answers (its `instance` changed). Without
 // the warden, the card says what to run on the host.
 
 import { state, dom, registerActions } from './state.js';
+import { setBoxRestarting } from './connection.js';
 import { t, errorText, relativeTime } from './i18n.js';
 import { startJob } from './jobs.js';
 import {
@@ -79,18 +80,6 @@ async function followWarden(job) {
 const BUSY_VERBS = ['restart', 'reset', 'release', 'rebuild', 'load', 'prune'];
 const busyText = (verb) => t(BUSY_VERBS.includes(verb) ? `settings.box_busy_${verb}` : 'settings.box_busy_other');
 
-function overlay(text) {
-  let node = document.getElementById('box-switching');
-  if (!text) { if (node) node.remove(); return; }
-  if (!node) {
-    node = el('div', { id: 'box-switching', class: 'box-switching', role: 'status', 'aria-live': 'polite' }, [
-      el('div', { class: 'box-switching-card' }, [el('span', { class: 'box-switching-spin', 'aria-hidden': 'true' }), el('span', { class: 'box-switching-text' })]),
-    ]);
-    document.body.appendChild(node);
-  }
-  node.querySelector('.box-switching-text').textContent = text;
-}
-
 // waitForBox(instance): the box is going down; reload when a gateway other than `instance` answers
 // The box is back with a new Web Studio: the page loads again, on Settings › System when it was open, so the card tells what became
 // of the switch (updated, rolled back) without a search for it
@@ -103,7 +92,7 @@ function comeBack() {
 }
 
 async function waitForBox(instance) {
-  overlay(t('settings.box_switching'));
+  setBoxRestarting(true);
   const start = Date.now();
   let wait = 1000;
   while (Date.now() - start < COME_BACK_MS) {
@@ -115,11 +104,10 @@ async function waitForBox(instance) {
       if (data.instance === instance && Date.now() - start > SAME_GATEWAY_MS) break;
       wait = 1000;
     } catch (_) {
-      overlay(t('settings.box_reconnecting'));
       wait = Math.min(wait * 2, BACK_MAX_MS);
     }
   }
-  overlay(null);
+  setBoxRestarting(false);
   state.boxMessage = { tone: 'warn', text: t('settings.box_not_back') };
   state.boxBusy = null;
   loadBox(true);

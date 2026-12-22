@@ -112,10 +112,6 @@
     </div>
 
     <div class="sidebar-foot">
-      <div class="conn-pill ok" id="conn-pill" aria-hidden="true">
-        <span class="dot"></span>
-        <span id="conn-text" data-i18n="page.connecting">connecting…</span>
-      </div>
       <nav class="studio-dock studio-dock-side" aria-label="Studio" data-i18n-aria-label="page.dock">
         <a class="dock-btn" data-panel="browser" href="/browser" target="_blank" rel="noopener" title="Browser" data-i18n-title="page.browser_dock_title"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18"/></svg><span class="dock-label" data-i18n="page.browser_panel">Browser</span></a>
         <a class="dock-btn" data-panel="previews" id="btn-previews" href="/previews" target="_blank" rel="noopener" title="Previews (Alt+P)" data-i18n-title="page.previews_dock_title"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="14" rx="2"/><path d="M3 8h18M8 21h8"/></svg><span class="dock-label" data-i18n="page.previews">Previews</span><span class="dock-badge hidden" data-previews-up></span></a>
@@ -183,15 +179,6 @@
         </button>
       </div>
     </header>
-    <!-- The connection: lost, still trying (with what to check and Retry now), back online; one polite live region, desk and phone -->
-    <div class="conn-banner" id="conn-banner" data-state="none" role="status">
-      <div class="conn-banner-card">
-        <span class="conn-banner-dot" aria-hidden="true"></span>
-        <span class="conn-banner-words"><span id="conn-banner-text"></span> <span class="conn-banner-hint" id="conn-banner-hint" hidden></span></span>
-        <button type="button" class="conn-retry" id="conn-retry" data-i18n="chrome.conn_retry" hidden>Retry now</button>
-      </div>
-    </div>
-
     <!-- The last prompt sent to the active agent, with the way back to it in the terminal (ask-bar.js, docs/last-prompt.md) -->
     <div class="ask-bar" id="ask-bar" role="region" aria-label="Last prompt" data-i18n-aria-label="terminal.prompt_bar" data-blank="1" aria-hidden="true" inert>
       <div class="ask-row">
@@ -227,10 +214,9 @@
             </svg>
           </div>
           <div class="boot-track stage-loader-track" aria-hidden="true"><i></i></div>
-          <div class="stage-loader-offline" id="stage-loader-offline" role="status" aria-live="polite" aria-labelledby="stage-loader-offline-sub" hidden>
-            <div class="stage-loader-offline-tab" id="stage-loader-offline-tab"></div>
-            <div class="stage-loader-offline-sub" id="stage-loader-offline-sub" data-i18n="chrome.conn_term_reconnecting">Reconnecting to the terminal…</div>
-            <div class="stage-loader-offline-why" id="stage-loader-offline-why" data-i18n="chrome.conn_term_blocked">Typing is paused until it is back.</div>
+          <div class="conn-alone" id="conn-alone" role="status" hidden>
+            <span class="conn-dot" aria-hidden="true"></span>
+            <span class="conn-words"><span id="conn-alone-text"></span> <span class="conn-hint" id="conn-alone-why" data-i18n="chrome.conn_typing_held">Typing is paused until it is back.</span></span>
           </div>
           <div class="stage-loader-ctx" id="stage-loader-ctx" hidden>
             <div class="stage-loader-ctx-title" id="stage-loader-ctx-title" data-i18n="page.ctx_preparing">Preparing the context</div>
@@ -356,10 +342,6 @@
     </div>
     <div class="sessions-sheet-body" id="sessions-sheet-body"></div>
     <div class="sessions-drawer-foot">
-      <div class="conn-pill ok" id="mobile-conn-pill" aria-hidden="true">
-        <span class="dot"></span>
-        <span id="mobile-conn-text" data-i18n="page.connecting">connecting…</span>
-      </div>
       <nav class="studio-dock studio-dock-sheet" aria-label="Studio" data-i18n-aria-label="page.dock">
       <a class="dock-btn" data-panel="browser" href="/browser" target="_blank" rel="noopener" title="Browser" data-i18n-title="page.browser_dock_title"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18"/></svg><span class="dock-label" data-i18n="page.browser_panel">Browser</span></a>
       <a class="dock-btn" data-panel="previews" href="/previews" target="_blank" rel="noopener" title="Previews (Alt+P)" data-i18n-title="page.previews_dock_title"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="14" rx="2"/><path d="M3 8h18M8 21h8"/></svg><span class="dock-label" data-i18n="page.previews">Previews</span><span class="dock-badge hidden" data-previews-up></span></a>
@@ -672,6 +654,16 @@
 <!-- Local File Preview Drawer -->
 <div class="file-drawer-backdrop hidden" id="file-drawer-backdrop" role="dialog" aria-modal="true" aria-label="File viewer" data-i18n-aria-label="page.file_preview">
   <div class="file-drawer" id="file-drawer"></div>
+</div>
+
+<!-- The connection to the box, over everything (app/connection.js): the only words of the page about it, in one polite live region -->
+<div class="conn-card" id="conn-card" data-state="none">
+  <span class="conn-dot" aria-hidden="true"></span>
+  <span class="conn-words" role="status"><span id="conn-text"></span> <span class="conn-hint" id="conn-hint" hidden></span></span>
+  <span class="conn-acts">
+    <button type="button" class="conn-retry" id="conn-retry" data-i18n="chrome.conn_retry" hidden>Retry now</button>
+    <button type="button" class="conn-retry" id="conn-reload" data-i18n="chrome.conn_reload" hidden>Reload page</button>
+  </span>
 </div>
 
 <script src="/vendor/xterm.js"></script>

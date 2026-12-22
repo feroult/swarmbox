@@ -323,13 +323,13 @@ The Studio checks, when it comes back into view, gets the focus, or gets its fir
 input, that the box answers: a ping on the events socket, which the gateway answers at once (`public/app/conn-probe.js`). Any
 message from the socket counts as an answer.
 
-- **1.5 s without one**: the banner under the top bar says "Reconnecting…", neutral. The page cannot know why the box is slow (a
-  VM that wakes, a slow network), so it does not say. The banner goes as the first message arrives.
+- **A second without one**: the [connection card](web-terminal.md#when-the-box-does-not-answer) shows, neutral. The page cannot know why
+  the box is slow (a VM that wakes, a slow network), so it does not say. It goes as the first message arrives.
 - **The terminal stays as it was.** What is typed goes into its open socket, which the browser keeps and sends when the front door
   passes the connection on, so nothing typed is lost. A front door that drops a held socket instead loses what was typed into it.
-  The terminal shows "Reconnecting to the terminal" only when its socket closes.
+  The terminal dims, and typing waits, only when its socket closes.
 - **30 s without one**: the events socket is let go and a new one opens. This catches a connection that is frozen or gone without
   waiting for TCP, which can take minutes. It is longer than a GCP resume (15 to 30 s), so a held socket is normally answered first.
-  Until the new one opens, the banner says "Connection lost — reconnecting…".
-- A socket that closed meanwhile says so by itself: "Connection lost — reconnecting…", with the backoff of
+  To the card it is the same outage, counted from the ping.
+- A socket that closes meanwhile starts the same card, with the backoff of
   [background requests](#background-requests-what-an-open-page-sends-by-itself).

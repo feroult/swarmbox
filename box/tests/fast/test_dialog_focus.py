@@ -79,6 +79,19 @@ console.log(JSON.stringify([D.trapTarget([a, b, c], c, false), D.trapTarget([a, 
 """)
         self.assertEqual(got, ["a", "c", None, "a", "c", None])
 
+    def test_the_connection_cards_buttons_are_in_the_cycle_after_the_dialogs_last_control(self):
+        got = run_node(self, r"""
+const { withCard } = await import('./dialog-focus.js');
+const items = ['a', 'b', 'c'], card = ['retry', 'reload'];
+console.log(JSON.stringify({
+  forward: ['a', 'c', 'retry', 'reload'].map((x) => withCard(items, card, x, false)),
+  back: ['a', 'c', 'retry', 'reload'].map((x) => withCard(items, card, x, true)),
+  none: withCard(items, [], 'c', false),
+}));
+""")
+        # null: the dialog's own cycle goes on
+        self.assertEqual(got, {"forward": [None, "retry", "reload", "a"], "back": ["reload", None, "c", "retry"], "none": None})
+
     def test_the_focus_goes_in_stays_in_and_returns_to_the_opener_and_a_closed_dialog_is_inert_and_hidden(self):
         got = run_node(self, r"""
 const dlg = make('dlg', btn('first'), btn('last'));

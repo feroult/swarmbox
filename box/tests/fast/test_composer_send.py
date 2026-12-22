@@ -1,7 +1,7 @@
 """A failed send keeps what the user typed (public/app/composer-send.js composerSender, G52): the composer is cleared only after the
 Sysop took the goal; a failure keeps the text with the cursor at its end and shows "Not sent · <reason>" with Retry until a send works
 or the text changes; one request at a time. And the Sysop's header dot turns --warn, titled Offline, while the events socket is down
-(public/app/state.js syncConnPill).
+(public/app/connection.js syncConnection).
 
 Real programs: the page modules under node, with plain objects for the elements and a fetch-like stub.
 Run with: python3 -W error tests/fast/test_composer_send.py
@@ -142,7 +142,8 @@ console.log(JSON.stringify({ after503, afterEdit, posts }));
 DOT_SETUP = r"""
 const dot = { dataset: { state: 'idle' }, title: 'Sysop: ready', attrs: {}, setAttribute(k, v) { this.attrs[k] = v; } };
 globalThis.document = { getElementById: (id) => (id === 'sysop-dot' ? dot : null), documentElement: { classList: { add() {} } } };
-const { state, syncConnPill } = await import('./state.js');
+const { state } = await import('./state.js');
+const { syncConnection } = await import('./connection.js');
 """
 
 
@@ -151,12 +152,12 @@ class SysopDotWhileOffline(unittest.TestCase):
     def test_the_dot_warns_offline_while_the_events_socket_is_down_and_gets_its_title_back(self):
         got = run_node(self, r"""
 state.eventsConnected = true;
-syncConnPill();
+syncConnection();
 state.eventsConnected = false;
-syncConnPill();
+syncConnection();
 const down = { conn: dot.dataset.conn || '', title: dot.title, label: dot.attrs['aria-label'] };
 state.eventsConnected = true;
-syncConnPill();
+syncConnection();
 console.log(JSON.stringify({ down, up: { conn: dot.dataset.conn || '', title: dot.title, label: dot.attrs['aria-label'] } }));
 """, setup=DOT_SETUP)
         self.assertEqual(got["down"]["conn"], "down")
