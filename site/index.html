@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>SwarmBox — the agentic box for coding swarms</title>
-<meta name="description" content="Run Claude Code, Codex, OpenCode and Antigravity in one persistent rootless Podman box, with a built-in Sysop agent to supervise the swarm from your desk or phone.">
+<meta name="description" content="Run your coding agents — as many parallel instances as you need — in one persistent rootless Podman box, with a built-in Sysop agent to supervise the swarm from your desk or phone.">
 <meta name="theme-color" content="#11111b">
 <link rel="canonical" href="https://swarmbox.dev/">
 <meta property="og:type" content="website">
@@ -20,7 +20,7 @@
 <meta property="og:locale" content="en_US">
 <meta name="twitter:card" content="summary_large_image">
 <meta name="twitter:title" content="SwarmBox — the agentic box for coding swarms">
-<meta name="twitter:description" content="Run Claude Code, Codex, OpenCode and Antigravity in one persistent rootless Podman box, with a built-in Sysop agent to supervise the swarm.">
+<meta name="twitter:description" content="Run your coding agents — as many parallel instances as you need — in one persistent rootless Podman box, with a built-in Sysop agent to supervise the swarm.">
 <meta name="twitter:image" content="https://swarmbox.dev/images/og.png">
 <link rel="icon" href="favicon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="images/apple-touch-icon.png">
@@ -68,6 +68,7 @@
     <span>swarmbox</span>
   </a>
   <nav class="nav-links" aria-label="Sections">
+    <a href="#tour">Tour</a>
     <a href="#run">Run</a>
     <a href="#worktrees">Worktrees</a>
     <a href="#sysop">Sysop</a>
@@ -83,6 +84,7 @@
 <!-- Section dots -->
 <nav class="dots" aria-label="Section navigation">
   <a href="#top" data-for="top" aria-label="Intro"></a>
+  <a href="#tour" data-for="tour" aria-label="Watch tour"></a>
   <a href="#run" data-for="run" aria-label="Run"></a>
   <a href="#worktrees" data-for="worktrees" aria-label="Worktrees"></a>
   <a href="#sysop" data-for="sysop" aria-label="Sysop"></a>
@@ -115,10 +117,12 @@
       </div>
 
       <div class="install" data-install>
-        <div class="install-tabs" role="group" aria-label="Agent to install">
+        <div class="install-tabs" role="group" aria-label="Default agent to install">
           <button type="button" aria-pressed="true" data-agent="claude"><i class="px" data-px="claude"></i>claude</button>
           <button type="button" aria-pressed="false" data-agent="codex"><i class="px" data-px="codex"></i>codex</button>
+          <button type="button" aria-pressed="false" data-agent="copilot"><i class="px" data-px="copilot"></i>copilot</button>
           <button type="button" aria-pressed="false" data-agent="opencode"><i class="px" data-px="opencode"></i>opencode</button>
+          <button type="button" aria-pressed="false" data-agent="grok"><i class="px" data-px="grok"></i>grok</button>
           <button type="button" aria-pressed="false" data-agent="antigravity"><i class="px" data-px="agy"></i>agy</button>
         </div>
         <div class="install-cmd">
@@ -129,14 +133,65 @@
           </button>
         </div>
       </div>
-      <p class="hero-note">Linux, macOS or Windows with WSL2, with Podman 4.3+.</p>
+      <div class="hero-meta">
+        <a class="watch-cta" href="#tour" id="hero-watch">
+          <span class="watch-ico" aria-hidden="true"><svg viewBox="0 0 16 16"><path fill="currentColor" d="M4.5 3.2v9.6L12.6 8 4.5 3.2z"/></svg></span>
+          <span>Watch the tour</span>
+        </a>
+        <p class="hero-note">Linux, macOS or Windows with WSL2, with Podman 4.3+.</p>
+      </div>
     </div>
 
     <div class="hero-art">
       <canvas id="swarm" aria-label="A swarm of pixels assembling into the SwarmBox cockpit logo" role="img"></canvas>
     </div>
   </div>
-  <a class="scroll-cue" href="#run" aria-label="Scroll to the next section"><span></span></a>
+  <a class="scroll-cue" href="#tour" aria-label="Scroll to the video tour"><span></span></a>
+</section>
+
+<!-- ========== Tour · Overview Video ========== -->
+<section class="screen tour" id="tour">
+  <div class="bg-glow bg-glow-tour" aria-hidden="true"></div>
+  <div class="wrap">
+    <div class="center-copy reveal">
+      <p class="eyebrow"><b>watch</b> · overview</p>
+      <h2>See the whole box in under a minute.</h2>
+      <p class="body tour-lede">A real Linux dev box, parallel coding agents in isolated worktrees, Sysop supervision, and one-tap approval from your phone.</p>
+    </div>
+
+    <div class="tour-stage reveal" style="--d:.1s">
+      <div class="tour-frame" id="tour-frame">
+        <video
+          id="tour-video"
+          playsinline
+          preload="none"
+          poster="images/tour-poster.webp"
+          aria-label="Meet SwarmBox — product tour video"
+        >
+          <source src="https://storage.googleapis.com/swarmbox-media/videos/meet-swarmbox-oss-web.mp4" type="video/mp4">
+        </video>
+        <button class="tour-cover" type="button" id="tour-play" aria-label="Play SwarmBox product tour video">
+          <span class="tour-play-pill">
+            <span class="tour-play-btn" aria-hidden="true">
+              <svg viewBox="0 0 24 24"><path fill="currentColor" d="M8 5.2v13.6L19.2 12 8 5.2z"/></svg>
+            </span>
+            <span class="tour-play-txt">
+              <b>Watch the tour</b>
+              <span>0:52 · with audio</span>
+            </span>
+          </span>
+        </button>
+      </div>
+
+      <div class="tour-chapters" role="group" aria-label="Jump to video chapter">
+        <button type="button" data-seek="3.1" data-end="11.3"><span>01</span>Dev Box</button>
+        <button type="button" data-seek="11.4" data-end="20.4"><span>02</span>Agents</button>
+        <button type="button" data-seek="20.5" data-end="30.6"><span>03</span>Sysop</button>
+        <button type="button" data-seek="30.7" data-end="37.4"><span>04</span>Control</button>
+        <button type="button" data-seek="37.5" data-end="45.6"><span>05</span>Mobile</button>
+      </div>
+    </div>
+  </div>
 </section>
 
 <!-- ========== 01 · Run ========== -->
@@ -145,7 +200,7 @@
     <div class="prose reveal">
       <p class="eyebrow"><b>01</b> · run</p>
       <h2>All an agent<br>needs to work.</h2>
-      <p class="body">Claude Code, Codex, OpenCode and Antigravity, ready in one persistent rootless box. Your computer stays clean.</p>
+      <p class="body">Bring the coding agents you prefer and run as many parallel instances as you need — all inside one persistent rootless box. Your computer stays clean.</p>
       <ul class="facts">
         <li><span class="fact-k">Nested Podman</span><span class="fact-v">Agents spin up containers, databases and test services inside the box.</span></li>
         <li><span class="fact-k">Nix stacks</span><span class="fact-v">Each repo brings its own pinned toolchain — Go, Node, Python, Flutter.</span></li>
@@ -155,11 +210,17 @@
     </div>
 
     <div class="reveal" style="--d:.1s">
-      <div class="agents" role="group" aria-label="Supported agents">
+      <div class="agents" role="group" aria-label="Built-in coding agents">
         <div class="agent"><i class="px px-lg" data-px="claude"></i><b>Claude Code</b><span>claude</span></div>
         <div class="agent"><i class="px px-lg" data-px="codex"></i><b>Codex</b><span>codex</span></div>
+        <div class="agent"><i class="px px-lg" data-px="copilot"></i><b>GitHub Copilot</b><span>copilot</span></div>
         <div class="agent"><i class="px px-lg" data-px="opencode"></i><b>OpenCode</b><span>opencode</span></div>
+        <div class="agent"><i class="px px-lg" data-px="grok"></i><b>Grok</b><span>grok</span></div>
         <div class="agent"><i class="px px-lg" data-px="agy"></i><b>Antigravity</b><span>agy</span></div>
+      </div>
+      <div class="agents-more">
+        <span>+ local models · multiple parallel instances · extensible via</span>
+        <a href="https://github.com/feroult/swarmbox/blob/main/box/docs/addons.md">addons →</a>
       </div>
       <div class="term" role="group" aria-label="Terminal session starting SwarmBox">
         <div class="term-bar"><i></i><i></i><i></i><span>~ — swarmbox</span></div>
