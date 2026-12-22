@@ -319,7 +319,9 @@ class StudioInTheBrowser(unittest.TestCase):
         saved = "fetch('/api/layout').then((r) => r.json()).then((d) => d.layout.prefs.fold_after_min ?? null)"
         for size in (DESK, PHONE):
             with self.subTest(size=size):
-                page = self.open(size, init="{ const f = window.fetch; window.__patches = 0; window.fetch = (u, i) => {"
+                # __ahead moves the page's clock: a box heard from in the last 5 s is asked at once, with no wait
+                page = self.open(size, init="{ const n = Date.now.bind(Date); window.__ahead = 0; Date.now = () => n() + window.__ahead;"
+                                            " const f = window.fetch; window.__patches = 0; window.fetch = (u, i) => {"
                                             " if (i && i.method === 'PATCH' && u === '/api/layout' && i.body.includes('fold_after_min')) window.__patches += 1; return f(u, i); }; }")
                 page.eval("document.getElementById('btn-sidebar-settings').click(), true")
                 page.wait_for("!!document.querySelector('.settings-overlay.open')", 5, "Settings")
@@ -327,8 +329,8 @@ class StudioInTheBrowser(unittest.TestCase):
                 page.wait_for("!!%s" % fold, 5, "the choice")
                 before = page.eval(saved)
                 other = "[...%s.querySelectorAll('[role=radio]')].find((b) => b.getAttribute('aria-checked') === 'false')" % fold
-                page.eval("new Promise((ok) => setTimeout(() => ok(true), 5200))")
                 os.kill(self.stack.server.pid, signal.SIGSTOP)
+                page.eval("new Promise((ok) => setTimeout(() => { window.__ahead += 6000; ok(true); }, 300))")   # what was on its way is in
                 try:
                     with self.step(page, "wait"):
                         page.eval("%s.click(), true" % other)
@@ -360,10 +362,10 @@ class StudioInTheBrowser(unittest.TestCase):
                 frame = "document.getElementById('page-panel-frame')"
                 if where == "panel":
                     page.eval("document.querySelector('[data-panel=previews]').click(), true")
-                    page.wait_for("!!%s.contentDocument?.querySelector('#meta')?.textContent" % frame, 10, "the previews in the panel")
+                    page.wait_for("/checked/.test(%s.contentDocument?.querySelector('#meta')?.textContent)" % frame, 10, "the previews in the panel")
                 else:
                     page.navigate(self.stack.url + "/previews")
-                    page.wait_for("!!document.querySelector('#meta')?.textContent && !!document.getElementById('conn-card')", 10, "the previews")
+                    page.wait_for("/checked/.test(document.querySelector('#meta')?.textContent) && !!document.getElementById('conn-card')", 10, "the previews")
                 os.kill(self.stack.server.pid, signal.SIGSTOP)
                 try:
                     with self.step(page, where):

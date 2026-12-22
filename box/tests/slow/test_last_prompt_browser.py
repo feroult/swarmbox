@@ -29,9 +29,11 @@ try { localStorage.setItem('swarmbox-herdr-tour-seen', '1'); localStorage.setIte
   window.__blockPty = false;
   window.WebSocket = function (url, p) {
     let u = String(url);
-    if (u.includes('/ws/pty/') && window.__blockPty) u = 'ws://127.0.0.1:9/ws/pty/blocked';
+    const pty = u.includes('/ws/pty/');
+    // refused by the server, as in an outage: an address the page's CSP refuses gives an error and no close, so nothing would try again
+    if (pty && window.__blockPty) u = 'ws://' + location.host + '/ws/no-such';
     const ws = p === undefined ? new Real(u) : new Real(u, p);
-    if (u.includes('/ws/pty/')) window.__pty.push(ws);
+    if (pty) window.__pty.push(ws);
     return ws;
   };
   window.WebSocket.prototype = Real.prototype;
