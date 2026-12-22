@@ -507,6 +507,53 @@ class StudioInTheBrowser(unittest.TestCase):
                           "a tap closing the view and focusing the terminal")
             self.assert_no_errors(page)
 
+    # The selection view against the room the terminal has: its bar whole inside it and on top of everything, the view no taller than
+    # it, and its last row over the terminal's last row (off: by how much it is not, in steps of 3 px).
+    SELECT_FRAME = """(() => {
+      const box = (s) => document.querySelector(s).getBoundingClientRect();
+      const w = box('#term-wrap'), b = box('.term-select-bar'), v = box('.term-select');
+      const rows = document.querySelectorAll('.term-select .ts-row'), last = rows[rows.length - 1].getBoundingClientRect();
+      const hit = (x, y) => !!document.elementFromPoint(x, y)?.closest('.term-select-bar');
+      return { slid: !!document.getElementById('terminal').style.transform,
+        whole: b.top >= w.top && b.bottom <= w.bottom && b.left >= w.left && b.right <= w.right,
+        shown: hit(b.left + b.width / 2, b.top + 2) && hit(b.left + b.width / 2, b.bottom - 2),
+        fits: v.top >= w.top - 1 && v.bottom <= w.bottom + 1,
+        off: Math.round((last.bottom - box('#terminal .term-pane.active .xterm-screen').bottom) / 3) }; })()"""
+
+    def check_selection_over_a_slid_terminal(self, up, down):
+        page = self.open(PHONE, init=self.PHONE_KB)
+        want = {"slid": True, "whole": True, "shown": True, "fits": True, "off": 0}
+        with self.step(page, "slid"):
+            page.eval("document.querySelector('#touch-keys [data-key=\"ctrl+c\"]').click(), true")
+            time.sleep(0.5)
+            page.eval("document.querySelector('#terminal .term-pane.active .xterm-helper-textarea').focus(), true")
+            page.send("Input.insertText", {"text": "clear; seq 1 200"})
+            page.key("Enter")
+            time.sleep(0.5)
+            page.eval(up + ", true")
+            page.wait_for("document.getElementById('app').dataset.kbFreeze === '1'"
+                          " && !!document.getElementById('terminal').style.transform", 5, "the terminal slid up")
+            time.sleep(0.4)     # the slide's transition
+            x, y = page.eval("(() => { const r = document.getElementById('term-wrap').getBoundingClientRect();"
+                             " return [r.x + r.width / 2, r.y + r.height / 2]; })()")
+            self.long_press(page, x, y)
+            time.sleep(0.5)     # the bar's entrance
+            self.assertEqual(page.eval(self.SELECT_FRAME), want)
+        with self.step(page, "back"):
+            # the terminal goes back down under the open view (a phone lowers its keyboard after the press): the bar stays whole
+            page.eval(down + ", true")
+            page.wait_for("document.getElementById('app').dataset.kbFreeze === '0'", 5, "the terminal back in place")
+            time.sleep(0.4)
+            self.assertEqual(page.eval(self.SELECT_FRAME), dict(want, slid=False))
+            self.assert_no_errors(page)
+
+    def test_phone_the_selection_bar_is_whole_over_the_pinned_row_of_keys(self):
+        pin = "document.getElementById('btn-mobile-keys').click()"
+        self.check_selection_over_a_slid_terminal(pin, pin)
+
+    def test_phone_the_selection_bar_is_whole_with_the_keyboard_up(self):
+        self.check_selection_over_a_slid_terminal("window.__keyboard(330)", "window.__keyboard(0)")
+
     # a list made short enough to scroll (two tabs or a few commands would fit): its selected row inside it, the page where it was
     IN_VIEW = """((r, list) => { const l = document.querySelector(list); if (!l || !r) return null;
       const a = l.getBoundingClientRect(), b = r.getBoundingClientRect();

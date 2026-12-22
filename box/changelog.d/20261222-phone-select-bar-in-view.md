@@ -1,0 +1,1 @@
+- Fixed: on a phone, the bar of the text selection (Cancel, Copy) is always whole on the screen; with the keyboard up or the row of terminal keys pinned it could open under the header.

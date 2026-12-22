@@ -10247,13 +10247,14 @@ body.is-dragging-list, body.is-dragging-list * { cursor: grabbing !important; }
   position: absolute;
   inset: 0;
   z-index: 12;
+  padding: inherit; /* .term-wrap's: the rows start where the terminal's do */
   background: var(--bg);
 }
 /* it looks like the terminal on purpose (same rows, same place): its bar at the top says it is not. No frame around it: a ring
    around the whole terminal read as a stray focus outline. */
 .term-select-rows {
-  position: absolute;
-  inset: 0;
+  width: 100%;
+  height: 100%;
   overflow: auto;
   overscroll-behavior: contain;
   white-space: pre;

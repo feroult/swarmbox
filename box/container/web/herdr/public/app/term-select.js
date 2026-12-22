@@ -2,6 +2,8 @@
 //
 // xterm.js draws on a canvas and selects with a mouse: a finger gets no handles, no magnifier, no Copy. A long press on the terminal
 // lays its text over it, row for row in its font and size, scrolled where the terminal is: plain text the phone selects natively.
+// The view fills the terminal's room (#term-wrap), not the terminal: that one slides up under the keyboard or the row of keys
+// (kb-overlay.js), and would take the view's bar with it, under the page's header.
 // What is copied, from the system's menu or the Copy button, is the same rows selected in the terminal and copied with its smart copy
 // (soft wraps and the agents' boxes undone, getSmartSelection). The view is a still: it closes with a plain tap on its text (back to
 // the terminal, keyboard up), Cancel, Esc, a copy from its button, or a tab switch.
@@ -125,7 +127,8 @@ export function closeTermSelect() {
 export function openTermSelect() {
   const sess = activeSession();
   const host = dom.terminalHostEl;
-  if (!sess || !sess.term || !host) return false;
+  const wrap = dom.termWrapEl;
+  if (!sess || !sess.term || !host || !wrap) return false;
   closeTermSelect();
   // the keyboard goes down: the view is for reading and selecting
   const ae = document.activeElement;
@@ -243,13 +246,16 @@ export function openTermSelect() {
   view = { el, rowsEl, bar, copyBtn, titleEl, hintEl, sess, onSel, onKey };
   document.addEventListener('selectionchange', onSel);
   document.addEventListener('keydown', onKey, true);
-  host.appendChild(el);
+  wrap.appendChild(el);
   if (dom.appEl) dom.appEl.dataset.termSelect = '1';
   syncCopyButton();
-  // the same rows where the terminal shows them, with room above the first one: it can be scrolled out from under the bar
+  // the same rows where the terminal shows them (slid: how far its top is above the view's), with room above the first one, so it
+  // can be scrolled out from under the bar, and below the last one what the terminal has there (less than a row)
   const room = bar.offsetTop + bar.offsetHeight + 8;
   rowsEl.style.paddingTop = `${room}px`;
-  rowsEl.scrollTop = Math.round(buf.viewportY * rowH) + room;
+  rowsEl.style.paddingBottom = `${Math.max(0, host.offsetHeight - term.rows * rowH)}px`;
+  const slid = rowsEl.getBoundingClientRect().top - host.getBoundingClientRect().top;
+  rowsEl.scrollTop = Math.round(buf.viewportY * rowH + slid) + room;
   return true;
 }
 
