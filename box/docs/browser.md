@@ -66,6 +66,27 @@ or "Browser" in the command palette). The page:
 While someone watches, the page sets the viewport to the size of the viewer (`Emulation.setDeviceMetricsOverride`, at the screen's
 pixel ratio when HiDPI is on), and agents see that viewport too; the override goes when the viewer leaves.
 
+### When the page shows at the wrong size
+
+A tab has one size for everybody who watches it, and the last viewer to connect sets it. "Fit to this screen", in the page's options
+menu (⋯), takes the size again for this window.
+
+`<workspace>/.local/state/swarmbox/browser-size.log` says what happened, one line per change (2 MiB and one older file, as
+`pty-size.log`). `fit` is a size set by the page, `change` one that nobody asked this viewer for, `refit` a press of "Fit to this
+screen" (so the line, and those before it, show what was wrong) and `refitted` the result. The fields:
+
+| Field | What it is |
+|---|---|
+| `want`, `mobile` | the size and pixel ratio asked for the page, and whether as a phone |
+| `page` | what the page has: its size, `@` its pixel ratio, `_z` its zoom |
+| `cast`, `still` | the pixels of the last moving and still images |
+| `box`, `stage` | where the image shows, and the room it has |
+| `window`, `outer`, `dpr`, `pinch` | the viewer's window, its pixel ratio (the browser's own zoom changes it) and its trackpad or touch zoom |
+| `viewer`, `panel`, `conns`, `ua`, `via` | which page wrote the line, whether in the Studio's panel, how many connections Chromium had, the browser, tunnel or direct |
+| `ago` | milliseconds between the change and the line's time |
+
+It holds sizes only, never an address or a text of a site.
+
 ### The Browser page's states
 
 The stage under the address bar shows one of these at a time (`tests/slow/test_browser_page.py` drives each one with a real

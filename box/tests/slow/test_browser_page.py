@@ -356,6 +356,46 @@ class BrowserPage(unittest.TestCase):
             self.assertEqual(self.state()["focus"], "b-screen", "the page keeps the keys after a paste")
         self.no_errors()
 
+    def test_fit_to_this_screen_takes_the_size_back_from_another_viewer_and_the_log_says_so(self):
+        target = self.reset("A")[0]
+        self.open_page()
+        self.live("A")
+
+        def size():
+            r = self.agent(target, ("Runtime.evaluate", {"expression": "innerWidth + 'x' + innerHeight", "returnByValue": True}))
+            return r[0]["result"]["result"]["value"]
+        mine = size()
+        log = os.path.join(self.stack.env["XDG_STATE_HOME"], "swarmbox", "browser-size.log")
+
+        def lines(event):
+            try:
+                with open(log) as f:
+                    return [x for x in f if " %s " % event in x and "tab=" + target[:8] in x]
+            except OSError:
+                return []
+        self.assertTrue(studio_support.wait_until(lambda: lines("fit"), 10), "the first size is logged")
+        # a screenshot of the watching page that is under way sets its own size again as it ends: the other viewer insists until it holds
+        # (another width each time, since Chromium ignores a size sent twice)
+        widths = iter(range(500, 600))
+
+        def taken():
+            if not size().startswith("5"):
+                self.agent(target, ("Emulation.setDeviceMetricsOverride",
+                                    {"width": next(widths), "height": 400, "deviceScaleFactor": 1, "mobile": False}))
+            return any("x400@1" in x for x in lines("change") + lines("fit"))   # fit: it came while the page was being sized
+        self.assertTrue(studio_support.wait_until(taken, 15, 0.3), "the change is logged")
+        self.click("#b-opts")
+        self.shot("options")
+        self.click("#b-refit")
+        self.assertTrue(self.page.eval("document.getElementById('b-pop').hidden"), "the menu closes")
+        self.assertTrue(studio_support.wait_until(lambda: size() == mine, 10), "the size came back")
+        self.live("A")
+        self.assertTrue(studio_support.wait_until(lambda: lines("refitted"), 10))
+        self.assertIn("x400@1", lines("refit")[-1])
+        self.assertIn("page=%s@1" % mine, lines("refitted")[-1])
+        self.assertNotIn("127.0.0.1", lines("refit")[-1])
+        self.no_errors()
+
     def test_the_address_bar_draws_no_outline_when_focused(self):
         self.reset("A")
         self.open_page()

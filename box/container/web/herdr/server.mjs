@@ -49,7 +49,7 @@ import { createPowerPresence } from './power-presence.mjs';
 import { createPowerWakes } from './power-wakes.mjs';
 import { startUpdateChecks } from './routes-box.mjs';
 import { createPreviewsGallery } from './previews-gallery.mjs';
-import { handleBrowserUpgrade } from './routes-browser.mjs';
+import { handleBrowserUpgrade, setBrowserSizeLog } from './routes-browser.mjs';
 import { STUDIO_FRAME, WS_MAX_PAYLOAD } from './http-utils.mjs';
 import { applyToEnv } from './box-settings.mjs';
 
@@ -389,6 +389,7 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
   const xdgState = process.env.XDG_STATE_HOME;
   const stateDir = path.join(xdgState && xdgState.startsWith('/') ? xdgState : path.join(process.env.HOME || os.homedir(), '.local', 'state'), 'swarmbox');
   const gw = createGateway({ reservedPorts: [port], sizeLogFile: path.join(stateDir, 'pty-size.log') });
+  setBrowserSizeLog(path.join(stateDir, 'browser-size.log'));
 
   const onSignal = () => {
     gw.shutdown();

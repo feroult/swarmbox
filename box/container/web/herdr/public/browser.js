@@ -29,7 +29,7 @@ const S = {
   status: null, tabs: [], tab: '', ws: null, seq: 0, pending: new Map(), size: null,
   frames: 0, lastAt: performance.now(), stillTimer: 0, stillSeq: 0, castSeq: 0, settling: false, castQuietUntil: 0,
   steps: new Map(), since: 0, names: new Map(), started: false, view: 'loading', known: null, popup: null, mainFrame: '',
-  loading: false, dialog: null, answers: true,
+  loading: false, dialog: null, answers: true, page: '', probing: null, cast: '', still: '', imageOf: 'still', refit: false, fitting: 0,
 };
 
 // ---- helpers ---------------------------------------------------------------------------------------------------------------------
@@ -280,13 +280,95 @@ function viewport() {
   return { width, height, deviceScaleFactor: dpr, mobile: width < 700 };
 }
 
+// ---- the size log ----------------------------------------------------------------------------------------------------------------
+// What this viewer sees of the sizes (docs/browser.md, "When the page shows at the wrong size"), written by the box one line per
+// change: what was asked of the page (want), what the page has (page: its size, pixel ratio and zoom, read every PROBE_MS), what the
+// images are (cast, still), where they show (box) and this window. Sizes only: no address, no text.
+const PROBE_MS = 2000;
+const VIEWER = Math.random().toString(36).slice(2, 8);
+const sizes = { last: '', queue: [] };
+const wh = (w, h) => `${Math.round(w)}x${Math.round(h)}`;
+
+function sizeFields() {
+  const r = $('b-screen').getBoundingClientRect();
+  const stage = $('b-stage').getBoundingClientRect();
+  let top = window;
+  try { if (window.top.innerWidth) top = window.top; } catch (_) {}   // the panel's frame has no zoom of its own: the Studio's window has
+  const v = S.size;
+  return {
+    want: v ? `${wh(v.width, v.height)}@${v.deviceScaleFactor}` : '', mobile: v && v.mobile ? 'yes' : 'no', page: S.page, cast: S.cast, still: S.still,
+    box: wh(r.width, r.height), stage: wh(stage.width, stage.height), window: wh(top.innerWidth, top.innerHeight), outer: wh(top.outerWidth, top.outerHeight),
+    dpr: Number(window.devicePixelRatio.toFixed(3)), pinch: Number((top.visualViewport ? top.visualViewport.scale : 1).toFixed(3)),
+  };
+}
+
+function logSize(event) {
+  const f = sizeFields();
+  const now = JSON.stringify(f);
+  if (event === 'change' && (S.fitting || S.view !== 'live' || now === sizes.last)) return;
+  sizes.last = now;
+  sizes.queue.push({ event, at: Date.now(), fields: { viewer: VIEWER, tab: S.tab.slice(0, 8), panel: EMBED ? 'yes' : 'no', ...f, conns: (S.status && S.status.connections) || 0 } });
+  if (sizes.queue.length > 60) sizes.queue.shift();
+}
+
+function flushSizes() {
+  if (!sizes.queue.length) return;
+  const now = Date.now();
+  const entries = sizes.queue.splice(0).map((e) => ({ event: e.event, fields: { ...e.fields, ago: now - e.at } }));   // ago: ms before the line's time
+  api('/api/browser/size-log', { method: 'POST', body: JSON.stringify({ entries }), background: true }).catch(() => {});
+}
+
+const PAGE_SIZE_JS = '`${innerWidth}x${innerHeight}@${+devicePixelRatio.toFixed(3)}_z${+(window.visualViewport ? visualViewport.scale : 1).toFixed(3)}`';
+async function readPageSize() {
+  const ws = S.ws;
+  const r = await send('Runtime.evaluate', { expression: PAGE_SIZE_JS, returnByValue: true, silent: true });
+  const got = r.result && r.result.result && r.result.result.value;
+  if (S.ws === ws && typeof got === 'string') S.page = got;
+}
+
+async function probeSize() {
+  const ws = S.ws;
+  if (S.view !== 'live' || !ws || S.probing === ws) return;   // one question at a time: a page held by a dialog answers none
+  S.probing = ws;
+  await readPageSize();
+  if (S.ws !== ws) return;
+  S.probing = null;
+  logSize('change');
+}
+
+// The page's own size right after one was set, in one line; a page held by a dialog does not answer, and the line goes without it
+async function logFit() {
+  const mine = S.castSeq;
+  S.page = '';
+  S.fitting = mine;
+  await Promise.race([readPageSize(), new Promise((r) => setTimeout(r, 1500))]);
+  if (mine !== S.castSeq) return;   // sized again meanwhile: that one writes the line
+  S.fitting = 0;
+  logSize(S.refit ? 'refitted' : 'fit');
+  S.refit = false;
+}
+
+// Fit to this screen: the tab on a new socket, whose size wins over any other viewer's (Chromium ignores a size sent twice on one)
+function refit() {
+  if (!S.tab) return;
+  logSize('refit');
+  S.refit = true;
+  connect(S.tab, { keep: true });
+  $('b-screen').focus();
+}
+
 function showImage(format, data) {
   $('b-screen').src = `data:image/${format};base64,${data}`;
 }
 
 async function still() {
   const r = await send('Page.captureScreenshot', STILL_SHOT);
-  if (r.result && r.result.data) showImage('jpeg', r.result.data);
+  if (r.result && r.result.data) showStill(r.result.data);
+}
+
+function showStill(data) {
+  S.imageOf = 'still';
+  showImage('jpeg', data);
 }
 
 function scheduleStill() {
@@ -295,7 +377,7 @@ function scheduleStill() {
   const mine = ++S.stillSeq;
   S.stillTimer = setTimeout(async () => {
     const r = await send('Page.captureScreenshot', STILL_SHOT);
-    if (mine === S.stillSeq && r.result && r.result.data) showImage('jpeg', r.result.data);
+    if (mine === S.stillSeq && r.result && r.result.data) showStill(r.result.data);
   }, STILL_MS);
 }
 
@@ -328,6 +410,7 @@ async function startCast() {
   if (mine !== S.castSeq) return;
   S.settling = false;
   if (S.view !== 'crashed') view('live');
+  logFit();
   S.castQuietUntil = Date.now() + CAST_QUIET_MS;
   await send('Page.startScreencast', { format: 'jpeg', quality: 80, maxWidth: Math.round(v.width * v.deviceScaleFactor),
     maxHeight: Math.round(v.height * v.deviceScaleFactor), everyNthFrame: 1 });
@@ -377,6 +460,7 @@ function connect(id, { keep = false, background = false } = {}) {
       // 1x (its frames always are), it would blur the sharp screenshot just shown
       if (S.settling || Date.now() < S.castQuietUntil) return;
       S.frames++;
+      S.imageOf = 'cast';
       scheduleStill();
       showImage('jpeg', m.params.data);
     } else if (m.method === 'Inspector.targetCrashed') {
@@ -556,6 +640,11 @@ async function paste(text) {
 
 function bindInput() {
   const img = $('b-screen');
+  // each kind of image has a size that stays the same while nothing is wrong: a new one is a line of the size log
+  img.addEventListener('load', () => {
+    S[S.imageOf === 'cast' ? 'cast' : 'still'] = wh(img.naturalWidth, img.naturalHeight);
+    if (!S.settling) logSize('change');
+  });
   img.addEventListener('contextmenu', (e) => e.preventDefault());
   img.addEventListener('pointerdown', (e) => {
     if (e.pointerType === 'touch') return;   // a touch is a tap or a scroll, decided at its end
@@ -728,10 +817,16 @@ function bind() {
   $('b-opts').addEventListener('click', () => {
     const pop = $('b-pop');
     pop.hidden = !pop.hidden;
+    $('b-refit').disabled = !S.tab;
     $('b-opts').setAttribute('aria-expanded', pop.hidden ? 'false' : 'true');
   });
   document.addEventListener('click', (e) => {
     if (!e.target.closest('.b-menu')) { $('b-pop').hidden = true; $('b-opts').setAttribute('aria-expanded', 'false'); }
+  });
+  $('b-refit').addEventListener('click', () => {
+    $('b-pop').hidden = true;
+    $('b-opts').setAttribute('aria-expanded', 'false');
+    refit();
   });
   $('b-hidpi').addEventListener('change', startCast);
   $('b-still').addEventListener('change', () => { if ($('b-still').checked) still(); });
@@ -803,3 +898,4 @@ setInterval(() => { if (!document.hidden) refresh({ background: true }); }, POLL
 setInterval(() => { if (!document.hidden) loadActivity({ background: true }); }, ACTIVITY_MS);
 setInterval(() => { if (!document.hidden) loadNames({ background: true }); }, NAMES_MS);
 setInterval(tick, 1000);
+setInterval(() => { if (!document.hidden) { probeSize(); flushSizes(); } }, PROBE_MS);

@@ -1,0 +1,1 @@
+- Added: "Fit to this screen" in the Browser page's options menu gives the page this window's size again, and the box keeps a log of size changes (`browser-size.log`, sizes only) to find out why a page showed at the wrong size.

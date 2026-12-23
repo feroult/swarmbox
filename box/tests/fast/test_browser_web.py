@@ -61,6 +61,7 @@ import net from 'node:net';
 import { EventEmitter } from 'node:events';
 import { createGateway } from SERVER_PATH;
 import { httpRequest } from './http-client.mjs';
+import { setBrowserSizeLog } from './routes-browser.mjs';
 
 class FakeHc extends EventEmitter {
   constructor() { super(); this.proc = {}; }
@@ -161,6 +162,16 @@ try {
   assert.equal(await upgrade('/ws/browser/AAAA1111BBBB2222', 'https://evil.example'), 'HTTP/1.1 403 Forbidden');
   assert.equal(await upgrade('/ws/browser/..%2F..', base), 'HTTP/1.1 400 Bad Request');
   assert.ok(!fs.existsSync(process.env.RECORD));
+
+  // the size log: known events with short plain values, nothing that could name a site
+  setBrowserSizeLog(process.env.JOURNAL + '.size');
+  r = await api('POST', '/api/browser/size-log', { entries: [
+    { event: 'refit', fields: { want: '1172x749@2', page: '390x700@3_z1', url: 'https://secret.example/', 'Bad Key': 1 } }, { event: 'other', fields: {} }, null] });
+  assert.equal(r.status, 200);
+  const sized = fs.readFileSync(process.env.JOURNAL + '.size', 'utf8').trim().split('\n');
+  assert.equal(sized.length, 1);
+  assert.match(sized[0], / refit want=1172x749@2 page=390x700@3_z1 via=direct/);
+  assert.ok(!/secret|Bad/.test(sized[0]), sized[0]);
 
   // the mode is shared or isolated
   r = await api('POST', '/api/browser/mode', { mode: 'everything' });

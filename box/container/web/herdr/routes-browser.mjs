@@ -16,6 +16,7 @@ import { fileURLToPath } from 'node:url';
 import { runCommand } from './hc-client.mjs';
 import { httpRequest } from './http-client.mjs';
 import { PUBLIC_DIR, readBody, sendJson, servePage } from './http-utils.mjs';
+import { clientOrigin, createSizeLog } from './size-log.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const STATUS_TTL_MS = 1000;
@@ -29,6 +30,23 @@ export function browserBin() {
   if (process.env.SWARMBOX_BROWSER_BIN) return process.env.SWARMBOX_BROWSER_BIN;
   if (fs.existsSync('/usr/local/bin/swarmbox-browser')) return '/usr/local/bin/swarmbox-browser';
   return path.resolve(HERE, '..', '..', 'scripts', 'swarmbox-browser.py');
+}
+
+// The size log of the Browser page (docs/browser.md, "When the page shows at the wrong size"): what each viewer saw change. server.mjs
+// names its file; without one (the tests) nothing is written.
+let sizeLog = () => {};
+export function setBrowserSizeLog(file) { sizeLog = createSizeLog(file); }
+const SIZE_EVENTS = new Set(['fit', 'change', 'refit', 'refitted']);
+const SIZE_BATCH = 60;
+
+// One entry of the page as the log keeps it: known events, short plain values (sizes, numbers), never an address or a text of a site.
+export function sizeFields(entry) {
+  if (!entry || !SIZE_EVENTS.has(entry.event) || !entry.fields || typeof entry.fields !== 'object') return null;
+  const out = {};
+  for (const [k, v] of Object.entries(entry.fields).slice(0, 24)) {
+    if (/^[a-z]{1,12}$/.test(k) && /^[\w.@-]{1,40}$/.test(String(v))) out[k] = v;
+  }
+  return out;
 }
 
 let cached = null;   // { at, value }
@@ -177,6 +195,16 @@ export async function handleBrowserRoutes(req, res, url, pathname) {
     }
     const st = await status(true);
     sendJson(res, 200, st ? publicStatus(st) : {});
+    return true;
+  }
+  if (pathname === '/api/browser/size-log' && req.method === 'POST') {
+    const body = await readBody(req);
+    const { via, ua } = clientOrigin(req);
+    for (const e of (Array.isArray(body.entries) ? body.entries : []).slice(0, SIZE_BATCH)) {
+      const fields = sizeFields(e);
+      if (fields) sizeLog(e.event, { ...fields, via, ua });
+    }
+    sendJson(res, 200, { ok: true });
     return true;
   }
   if (pathname === '/api/browser/activity' && req.method === 'GET') {

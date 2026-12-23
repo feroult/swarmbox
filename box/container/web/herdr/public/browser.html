@@ -67,7 +67,12 @@
     border: 1px solid var(--border-strong); border-radius: var(--r-lg); box-shadow: 0 12px 32px rgba(0,0,0,.45); display: flex; flex-direction: column; gap: 2px; }
   .b-pop[hidden] { display: none; }
   .b-pop label { display: flex; align-items: center; gap: 8px; padding: 7px 8px; border-radius: var(--r); cursor: pointer; }
-  .b-pop label:hover { background: var(--surface-hover); }
+  .b-pop label:hover, .b-pop button:hover:not(:disabled) { background: var(--surface-hover); }
+  .b-pop hr { height: 1px; margin: 6px 2px; border: 0; background: var(--border); }
+  .b-pop button { display: flex; align-items: center; gap: 8px; width: 100%; padding: 7px 8px; border: 0; border-radius: var(--r);
+    background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+  .b-pop button:disabled { opacity: .45; cursor: default; }
+  .b-pop button svg { width: 14px; height: 14px; flex: none; margin: 0 3px; color: var(--text-muted); }
 
   /* the notes over the page: an agent at work, the mode */
   .b-note { display: flex; align-items: center; gap: 10px; padding: 7px 12px; border-bottom: 1px solid var(--border); font-size: var(--fs); }
@@ -234,6 +239,11 @@
     <div class="b-pop" id="b-pop" hidden>
       <label><input type="checkbox" id="b-hidpi" checked> <span data-i18n="browser.hidpi">Sharp (HiDPI)</span></label>
       <label><input type="checkbox" id="b-still" checked> <span data-i18n="browser.still_png">Sharp when still</span></label>
+      <hr>
+      <button type="button" id="b-refit">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg>
+        <span data-i18n="browser.refit">Fit to this screen</span>
+      </button>
     </div>
   </div>
   <div class="b-progress" id="b-progress" hidden></div>
