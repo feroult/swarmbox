@@ -70,9 +70,11 @@ RUN case "$(dpkg --print-architecture)" in \
     install -m 755 root/usr/bin/nvidia-ctk root/usr/bin/nvidia-cdi-hook /usr/bin/ && \
     cd / && rm -rf /tmp/nct && nvidia-ctk --version
 
-# Chromium, for the chrome-devtools MCP
+# Chromium, for the chrome-devtools MCP. chromium-l10n: without it Chromium's own locale (Intl) is en-US whatever the person's language;
+# its *.pak.info files (68 MB) are build metadata that Chromium never reads
 RUN apt-get update && \
-    apt-get install -y chromium && \
+    apt-get install -y chromium chromium-l10n && \
+    rm -f /usr/lib/chromium/locales/*.pak.info && \
     rm -rf /var/lib/apt/lists/*
 
 # The fixed user. The base image already has user and group "node" with UID and GID 1000:

@@ -133,6 +133,8 @@ class Browser(unittest.TestCase):
             argv = f.read().split()
         self.assertIn("--remote-debugging-address=127.0.0.1", argv)
         self.assertNotIn("--remote-allow-origins=*", " ".join(argv))   # a page Chromium opens must not drive it over CDP
+        # --headless says HeadlessChrome, and a --user-agent over it empties the client hints
+        self.assertEqual([a for a in argv if a == "--headless" or a.startswith("--user-agent")], [])
         st = self.status()
         self.assertTrue(st["running"])
         self.assertTrue(st["supervised"])

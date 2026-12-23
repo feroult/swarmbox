@@ -274,18 +274,6 @@ class Stop(Exception):
     pass
 
 
-def user_agent():
-    """Chromium's own user agent without "Headless": sites such as x.com answer 403 to HeadlessChrome; None if the version is unknown"""
-    try:
-        out = subprocess.run([chromium(), "--version"], capture_output=True, text=True, timeout=10).stdout
-    except (OSError, subprocess.TimeoutExpired):
-        return None
-    major = next((w.split(".")[0] for w in out.split() if w[:1].isdigit() and "." in w), "")
-    if not major.isdigit():
-        return None
-    return "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/%s.0.0.0 Safari/537.36" % major
-
-
 def serve():
     """Chromium in its own process group, watched: it ends when Chromium ends, on SIGTERM, or after idleMinutes without a client"""
     cfg = settings()
@@ -314,17 +302,19 @@ def serve():
             f.write("%d\n" % os.getpid())
         with open(marker, "w") as f:
             f.write(cfg["profile"] + "\n")
-        # what a page's scripts see should look like a desktop: a 1920x1080 screen (headless reports 800x600, smaller than its own
-        # window), WebGL by software (SwiftShader; none at all is rare in a person's browser) and the person's languages
-        argv = [chromium(), "--headless", "--no-sandbox", "--disable-setuid-sandbox", "--disable-dev-shm-usage",
-                "--enable-unsafe-swiftshader", "--window-size=1920,1080", "--screen-info={0,0 1920x1080}",
+        # The ordinary Chromium on the platform with no display, not --headless: that one calls itself HeadlessChrome (x.com answers it
+        # 403), and --user-agent over it empties the client hints (architecture, full version). What a page's scripts see should look
+        # like a desktop: a 1920x1080 screen, WebGL by software (SwiftShader) and the person's languages. password-store: never a
+        # keyring of the box, so a kept profile's cookies stay readable. keep-alive: closing the last tab must not end the browser
+        argv = [chromium(), "--ozone-platform=headless", "--ozone-override-screen-size=1920,1080", "--password-store=basic",
+                "--keep-alive-for-test", "--no-sandbox", "--disable-setuid-sandbox", "--disable-dev-shm-usage",
+                "--enable-unsafe-swiftshader", "--window-size=1920,1080",
                 "--accept-lang=" + languages(), "--no-first-run", "--no-default-browser-check", "--remote-debugging-address=127.0.0.1",
                 "--remote-debugging-port=%d" % port, "--user-data-dir=" + profile]
-        ua = user_agent()
-        if ua:
-            argv.append("--user-agent=" + ua)
         argv.append("about:blank")
-        proc = subprocess.Popen(argv, stdin=subprocess.DEVNULL, start_new_session=True)
+        # Chromium's own locale (Intl, number and date formats) comes from LANGUAGE; the image's chromium-l10n has the translations
+        env = dict(os.environ, LANGUAGE=languages().split(",")[0].replace("-", "_"))
+        proc = subprocess.Popen(argv, stdin=subprocess.DEVNULL, start_new_session=True, env=env)
         with open(os.path.join(d, "chromium.pid"), "w") as f:
             f.write("%d\n" % proc.pid)
         say("started Chromium (pid %d) on %s, idle stop after %s min" % (proc.pid, url(port), cfg["idleMinutes"]))

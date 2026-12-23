@@ -1,0 +1,1 @@
+- Fixed: the shared browser now tells sites its real architecture and full version (these client hints were empty), and its own locale follows your language instead of always being en-US, so pages format dates and numbers as you expect.
