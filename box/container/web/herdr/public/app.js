@@ -115,7 +115,7 @@ import { matchShortcut } from './app/shortcuts.js';
 import { maybeStartTour } from './app/tour.js';
 import { fetchAgentAuth, openAgentAuthSheet, openAgentConnect, disconnectAgentAuth, maybeOpenAgentAuth, isAgentAuthOpen } from './app/agent-auth.js';
 import { composerSender } from './app/composer-send.js';
-import { initPagePanel, openPanel, closePanel, togglePanel, panelEscape } from './app/page-panel.js';
+import { initPagePanel, resumePreview, openPanel, closePanel, togglePanel, panelEscape } from './app/page-panel.js';
 import { bindLinkClicks } from './app/link-router.js';
 import { initStudioDock } from './app/studio-dock.js';
 import { initBoxUpdate } from './app/box-update.js';
@@ -943,6 +943,7 @@ initVoice();
 initSettings();
 initBoxUpdate();
 initStorageNotice();
+resumePreview();
 
 syncComposerLayout();
 if (mobileMq.addEventListener) mobileMq.addEventListener('change', () => { syncComposerLayout(); scheduleFit(); });

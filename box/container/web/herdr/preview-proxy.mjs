@@ -13,6 +13,11 @@
 // the Studio's own hosts (the "studio" list of previews-host.json) and the box's name, which no preview can take. A preview is
 // another origin than the Studio, so its scripts cannot call /api/* with the Studio's origin, nor open its websockets.
 //
+// Two paths of a served preview are the box's, not its app's, for the login that may stand in front of the box (Cloudflare Access, a
+// cloud's own), which is kept per address and which no frame can show (public/app/preview-signin.js):
+//   /__swarmbox/frame                 a page that tells the Studio framing it that this address answers in a frame
+//   /__swarmbox/return?studio=<host>  back to the Studio at <host>, one that may frame this preview: the window came here to sign in
+//
 // The registry is $XDG_STATE_HOME/swarmbox/previews.json, written by swarmbox-preview and read here on change:
 //   {"domains": ["example.com"], "ports": {"3030": {"name": "hello", "added": 1764500000}}}
 // and, beside it, previews-host.json ({"domains": [...], "studio": ["web.example.com"]}), which `swarmbox remote setup` writes
@@ -24,6 +29,7 @@
 // the last -<label>; the parent and the label are compared exactly. A flat host is a Studio host too (never a preview, and it may
 // frame its previews). A host of that shape whose preview part is not a registered port or name is refused, never the Studio's.
 
+import crypto from 'node:crypto';
 import fs from 'node:fs';
 import http from 'node:http';
 import net from 'node:net';
@@ -298,6 +304,45 @@ function sendPage(res, status, title, text, frameOrigins = null) {
   res.end(body);
 }
 
+export const FRAME_PATH = '/__swarmbox/frame';
+export const RETURN_PATH = '/__swarmbox/return';
+// It says nothing but that it is there, and only the Studio may frame it (frame-ancestors): any parent may hear it.
+const FRAME_SCRIPT = "parent.postMessage({ type: 'swarmbox:preview-frame' }, '*')";
+const FRAME_BODY = `<!doctype html><meta charset="utf-8"><title>SwarmBox</title><script>${FRAME_SCRIPT}</script>`;
+const FRAME_SCRIPT_HASH = crypto.createHash('sha256').update(FRAME_SCRIPT).digest('base64');
+
+// answerOwnPath(req, res, origins): whether the request was one of the box's two paths of a preview, now answered. `origins` are the
+// Studios that may frame it, and the only places the return goes to.
+function answerOwnPath(req, res, origins) {
+  if (req.method !== 'GET' && req.method !== 'HEAD') return false;
+  const q = req.url.indexOf('?');
+  const pathname = q < 0 ? req.url : req.url.slice(0, q);
+  if (pathname === FRAME_PATH) {
+    res.writeHead(200, {
+      'Content-Type': 'text/html; charset=utf-8',
+      'Content-Length': Buffer.byteLength(FRAME_BODY),
+      'Content-Security-Policy': [`default-src 'none'; script-src 'sha256-${FRAME_SCRIPT_HASH}'; base-uri 'none'; form-action 'none'; frame-ancestors 'self'`]
+        .concat(origins).join(' '),
+      'Cache-Control': 'no-store',
+      'X-Content-Type-Options': 'nosniff',
+    });
+    res.end(req.method === 'HEAD' ? undefined : FRAME_BODY);
+    return true;
+  }
+  if (pathname === RETURN_PATH) {
+    const host = new URLSearchParams(q < 0 ? '' : req.url.slice(q)).get('studio') || '';
+    const studio = origins.find((o) => new URL(o).host === host.toLowerCase());
+    if (!studio) {
+      sendPage(res, 404, 'Unknown Studio', 'This address goes back to the Web Studio of this box only. Open the Studio again and choose the preview there.');
+      return true;
+    }
+    res.writeHead(302, { Location: `${studio}/?preview=signed-in`, 'Cache-Control': 'no-store', 'Referrer-Policy': 'no-referrer', 'Content-Length': 0 });
+    res.end();
+    return true;
+  }
+  return false;
+}
+
 function code(s) {
   return `<code>${escapeHtml(s)}</code>`;
 }
@@ -362,6 +407,7 @@ export function createPreviewProxy(options = {}) {
 
   function handleRequest(req, res, m) {
     if (!m.ok) return refuse(res, m);
+    if (req.url.startsWith('/__swarmbox/') && answerOwnPath(req, res, studioFrameOrigins(req.headers.host, m, readRegistry()))) return;
     const up = http.request({
       host: '127.0.0.1',
       port: m.port,

@@ -15,6 +15,9 @@
 // { type: 'panel:preview', url, title }. A `bare` page (the browser) draws its own ↗ and × in its own top bar, so the panel's head
 // is hidden for it: one bar, not two.
 //
+// Behind a login (a tunnel, a cloud) a preview's address has a sign-in of its own, which no frame can show: the panel then shows a card
+// that takes the window to it and back (preview-signin.js), instead of a blank frame.
+//
 // While a frame loads, a line says so; when it fails (an error page instead of the Studio's own page, or no `load` within
 // FRAME_TIMEOUT_MS), a sentence and Retry show instead of a blank frame.
 
@@ -22,6 +25,7 @@ import { state } from './state.js';
 import { t } from './i18n.js';
 import { boxFetch } from './box-call.js';
 import { openDialog, closeDialog } from './dialog-focus.js';
+import { checkFrame, mayNeedSignIn, startSignIn, takeReturn } from './preview-signin.js';
 
 export const PAGES = {
   usage: { url: '/usage', title: 'page.usage_panel', wide: true },
@@ -43,7 +47,7 @@ const mark = (name, on) => {
 const show = (id, on) => byId(id)?.classList.toggle('hidden', !on);
 
 export const FRAME_TIMEOUT_MS = 10000;
-// The load of each frame: '' (none shown), 'loading', 'ok' or 'failed'; `page` is the panel's own page, `site` a preview in it.
+// The load of each frame: '' (none shown), 'loading', 'ok', 'failed' or (a preview) 'signin'; `page` is the panel's own page, `site` a preview in it.
 const load = { page: '', site: '', timer: { page: null, site: null }, seq: { page: 0, site: 0 } };
 export const frameLoad = () => ({ page: load.page, site: load.site });
 const frameOf = (which) => byId(which === 'site' ? 'page-panel-site' : 'page-panel-frame');
@@ -125,6 +129,118 @@ function watchLoad(which, url) {
   load.timer[which] = setTimeout(() => { if (load.seq[which] === seq && load[which] === 'loading') frameFailed(which); }, FRAME_TIMEOUT_MS);
 }
 
+// The preview's sign-in check: '' (none), 'pending', or its answer; `loaded` is the frame's own `load`, `tried` the address whose
+// sign-in just ended, so a card that comes again says that it did not help.
+const signIn = { check: '', loaded: false, stop: null, tried: '' };
+
+function loadSite(url) {
+  const frame = setFrame('site', url || 'about:blank');
+  watchLoad('site', url);
+  signIn.stop?.();
+  signIn.stop = null;
+  signIn.loaded = false;
+  signIn.check = url && mayNeedSignIn(url) ? 'pending' : '';
+  paintSignIn();
+  if (signIn.check) signIn.stop = checkSite(url);
+  return frame;
+}
+
+function checkSite(url) {
+  const seq = load.seq.site;
+  return checkFrame(url, byId('page-panel-site-wrap'), (word) => { if (load.seq.site === seq) siteChecked(word); });
+}
+
+async function siteChecked(word) {
+  signIn.stop = null;
+  if (load.site !== 'loading') return;
+  if (word === 'out') {
+    // the box may be away, which is the connection card's to say: the preview then loads again once it answers
+    const seq = load.seq.site;
+    const asked = Date.now();
+    try { await boxFetch('/api/health', { cache: 'no-store' }); } catch (_) { /* the card below says enough */ }
+    if (load.seq.site !== seq || load.site !== 'loading') return;
+    if (Date.now() - asked >= AWAY_MS) {
+      reloadPreview();
+      return;
+    }
+    signIn.check = word;
+    setFrame('site', 'about:blank');
+    settle('site', 'signin');
+    paintSignIn();
+    return;
+  }
+  signIn.check = word;
+  if (word === 'in') signIn.tried = '';
+  paintSignIn();
+  if (signIn.loaded) settle('site', 'ok');
+}
+
+const originOf = (url) => { try { return new URL(url).origin; } catch (_) { return ''; } };
+
+// The sign-in card over the preview's place, and the frame out of sight until the box has answered in it (no white flash before the card).
+function paintSignIn() {
+  const wrap = byId('page-panel-site-wrap');
+  const on = load.site === 'signin';
+  wrap?.classList.toggle('checking', signIn.check === 'pending');
+  wrap?.classList.toggle('signin', on);
+  const card = byId('panel-signin');
+  if (!card) return;
+  const had = !card.hidden;
+  card.hidden = !on;
+  const go = byId('btn-panel-signin');
+  go?.classList.remove('is-busy');
+  go?.removeAttribute('aria-busy');
+  if (!on) return;
+  const { url } = state.pagePanelPreview;
+  const again = signIn.tried === originOf(url);
+  const word = (id, key) => {
+    const el = byId(id);
+    el.setAttribute('data-i18n', key);
+    el.textContent = t(key);
+  };
+  word('panel-signin-title', again ? 'page.signin_failed_title' : 'page.signin_title');
+  word('panel-signin-text', again ? 'page.signin_failed_text' : 'page.signin_text');
+  word('btn-panel-signin', again ? 'page.signin_again' : 'page.signin_go');
+  const out = byId('btn-panel-signin-browser');
+  out.href = url;
+  // after a sign-in that did not help, the browser is the way that works: it takes the first place
+  card.classList.toggle('again', again);
+  go.className = again ? 'sbtn-ghost' : 'sbtn-primary';
+  out.className = again ? 'sbtn-primary' : 'sbtn-ghost';
+  if (!had) byId('panel-signin-title').focus?.({ preventScroll: true });
+}
+
+function goSignIn() {
+  if (!state.pagePanelPreview || load.site !== 'signin') return;
+  const go = byId('btn-panel-signin');
+  if (go?.classList.contains('is-busy')) return;
+  go?.classList.add('is-busy');
+  go?.setAttribute('aria-busy', 'true');
+  startSignIn({ ...state.pagePanelPreview, panel: state.pagePanel });
+}
+
+// Back at the Studio with the card on show (signed in elsewhere, or the window came back by its own Back): the preview shows by itself
+// when its address answers now, and nothing moves when it does not.
+function recheckSignIn() {
+  if (load.site !== 'signin' || !state.pagePanelPreview || document.visibilityState === 'hidden') return;
+  paintSignIn();
+  signIn.stop?.();
+  const seq = load.seq.site;
+  signIn.stop = checkFrame(state.pagePanelPreview.url, byId('page-panel-site-wrap'), (word) => {
+    signIn.stop = null;
+    if (word === 'in' && load.seq.site === seq && load.site === 'signin') reloadPreview();
+  });
+}
+
+// On the Studio's start: the preview whose sign-in just ended opens where it was asked for.
+export function resumePreview() {
+  const back = takeReturn();
+  if (!back || !previewUrlOk(back.url)) return false;
+  signIn.tried = originOf(back.url);
+  if (back.panel === 'previews') openPanel('previews');
+  return openSite(back.url, back.title);
+}
+
 // A frame did not load: for want of the box (then the connection card speaks, and the frame loads again once it answers), or for a reason
 // of its own, which the sentence and Retry tell.
 const AWAY_MS = 1000;
@@ -155,6 +271,8 @@ export function pageLoadFailed(frame) {
 export function frameLoaded(which) {
   const frame = frameOf(which);
   if (!frame || load[which] !== 'loading' || String(frame.src).startsWith('about:')) return;
+  if (which === 'site') signIn.loaded = true;
+  if (which === 'site' && signIn.check === 'pending') return;   // the check says whether this is the preview (siteChecked)
   if (which === 'page' && pageLoadFailed(frame)) frameFailed(which);
   else settle(which, 'ok');
 }
@@ -269,8 +387,7 @@ export function openPreview(url, title) {
 
 function showSite(url, title) {
   state.pagePanelPreview = { url, title: String(title || '').slice(0, 120) || url };
-  const site = setFrame('site', url);
-  watchLoad('site', url);
+  const site = loadSite(url);
   site.title = state.pagePanelPreview.title;
   const link = byId('page-panel-url');
   if (link) {
@@ -361,8 +478,7 @@ export function onHistoryBack() {
 
 function dropPreview() {
   state.pagePanelPreview = null;
-  setFrame('site', 'about:blank');
-  watchLoad('site', '');
+  loadSite('');
   show('page-panel-site-wrap', false);
   show('page-panel-bar', false);
 }
@@ -382,8 +498,7 @@ export function closePreview() {
 export function reloadPreview() {
   if (!state.pagePanelPreview || !byId('page-panel-site')) return;
   const { url, title } = state.pagePanelPreview;
-  setFrame('site', url).title = title;
-  watchLoad('site', url);
+  loadSite(url).title = title;
 }
 
 export function setPreviewSize(size) {
@@ -447,4 +562,7 @@ export function initPagePanel() {
   }
   window.addEventListener('message', handlePanelMessage);
   window.addEventListener('popstate', onHistoryBack);
+  byId('btn-panel-signin')?.addEventListener('click', goSignIn);
+  document.addEventListener('visibilitychange', recheckSignIn);
+  window.addEventListener('pageshow', (ev) => { if (ev.persisted) recheckSignIn(); });
 }

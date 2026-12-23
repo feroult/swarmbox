@@ -105,8 +105,31 @@ changes it):
 
 `GET /api/previews` says in `in_panel` whether the Studio, at the address it was reached at, is one of those origins. When it is not
 (the Studio through a tunnel host not in `previews-host.json`), Open opens a browser tab instead of a blank panel. A preview whose own
-policy refuses every frame, or a login page of Cloudflare Access, still stays blank in the panel: `↗` opens it. The toolbar's Previews
+policy refuses every frame still stays blank in the panel: `↗` opens it. The toolbar's Previews
 button shows how many shared previews answer (polled every 30 s while the page is visible), also in its name for a screen reader.
+
+## Signing in to a preview
+
+The login in front of the box (Cloudflare Access, a cloud's own) is kept per address: signed in at the Studio is not signed in at
+`3030.example.com`. A browser tab goes through it by itself; a frame cannot, because a login page refuses every frame and Safari
+keeps its cookies from it. So when a preview opens in the panel or in the link sheet, the Studio also asks the preview's address, in
+a hidden frame, whether the box answers there. When something else does, a card takes the place of the frame:
+
+- **Sign in** takes the window to the preview's address, where the login can be done (at once when you are still signed in to it), and
+  then back to the Studio, which opens the same preview again. It is asked again when that login expires.
+- **Open in the browser** opens the preview outside, as `↗` does. It comes first when a sign-in ended and the preview still does not
+  open in the frame.
+
+At home (`*.localhost`) no login stands in front of the box, and nothing is asked. Two paths of a shared preview are the box's own, never
+its app's, whether or not its server is up (`preview-proxy.mjs`; the page's side is `public/app/preview-signin.js`):
+
+- `/__swarmbox/frame`: a page that only tells the Studio framing it that this address answers. The same `frame-ancestors` as the preview.
+- `/__swarmbox/return?studio=<host>`: a redirect to `https://<host>/?preview=signed-in`, for a Studio that may frame this preview; 404
+  for any other host.
+
+A login in front of the box must therefore end at the address that was asked for (Cloudflare Access does). One that always ends at
+`/` still signs in: go back to the Studio, and the preview shows by itself. The preview's frame sends the Studio's origin as its
+`Referer`, never its path: a proxy in front may refuse a frame that does not say where it comes from.
 
 ## Through the tunnel: once per domain
 
@@ -189,6 +212,7 @@ port the same way; any other name, the Studio's own hosts and the box's name are
 - The app sees `Host`, `Origin` and `Referer` as `127.0.0.1:<N>` (what Vite's `allowedHosts` and similar checks accept), the
   public name in `X-Forwarded-Host`, and `X-Forwarded-Proto` / `-For`. A redirect to `http://127.0.0.1:<N>/...` comes back relative.
 - The login of the box stays with the box: the `CF_Authorization` cookie and `Cf-Access-Jwt-Assertion` are not forwarded.
+- `/__swarmbox/frame` and `/__swarmbox/return` are answered by the Studio's server ([Signing in to a preview](#signing-in-to-a-preview)).
 - A preview is a different origin from the Studio: its scripts cannot call the Studio's `/api/*` or open its terminals.
 - Websockets (hot reload, HMR) are piped both ways after the same-origin check of the Studio.
 - With the voice addon, its front sits on the web port and handles `/voice/*` itself, for every name: an app's own `/voice/...`
