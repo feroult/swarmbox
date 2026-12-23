@@ -1,0 +1,2 @@
+- Fixed: the Web Studio no longer jumps to another tab while you type. A phone or a second window that reconnected, or a terminal that answered its agent's queries (Antigravity asks many), could make its tab the active one on every device.
+- Changed: a Studio you are typing in stays on its tab when another device switches tabs; it still follows the Sysop. `pty-size.log` now says who moved the active tab and why.

@@ -142,6 +142,34 @@ if (mode === 'ghost') {
   assert.equal(asked('&history=999999'), 10000, 'at most the largest setting');
   assert.equal(asked('&history=-5'), 0);
   assert.equal(asked('&history=junk'), 3000);
+} else if (mode === 'replies') {
+  // every page attached to a terminal answers its program's queries: an answer from a page that does not own the PTY is not typing
+  const named = [];
+  const b = createPtyBridge({ hc, eventClients: new Set(), writeActiveTab(a, how) { named.push([a, how.by, how.reason]); } });
+  const join = async (q) => {
+    const ws = new FakeWs();
+    const done = b.handlePtyConnection(ws, new URL(`http://x/ws/pty/t1?cols=100&rows=30&${q}`));
+    attaches.at(-1).go();
+    await done;
+    return ws;
+  };
+  const owner = await join('clientId=busy');
+  const idle = await join('clientId=idle&focused=0');
+  named.length = 0;
+  const replies = ['\x1b[?1;2c', '\x1b[>0;276;0c', '\x1b[0n', '\x1b[4;7R', '\x1b[?4;7R', '\x1b[?2026;2$y', '\x1b[4;1$y', '\x1b[?1u', '\x1b[8;30;100t',
+    '\x1b]11;rgb:1e1e/1e1e/2e2e\x1b\\', '\x1b]4;1;rgb:ff/00/00\x07', '\x1bP1$r0m\x1b\\', '\x1bP>|xterm.js\x1b\\', '\x1b[?2026;2$y\x1b[>0;276;0c'];
+  for (const data of replies) {
+    msg(idle, { type: 'input', data });
+    idle.emit('message', Buffer.from(data), true);
+    assert.deepEqual(named, [], JSON.stringify(data));
+  }
+  // keys are typing: a letter, an arrow, Shift+Enter of the kitty keyboard
+  for (const data of ['a', '\x1b[A', '\x1b[13;2u']) {
+    msg(owner, { type: 'focus', focused: true, claim: true });
+    named.length = 0;
+    msg(idle, { type: 'input', data });
+    assert.deepEqual(named, [['t1', 'idle', 'input']], JSON.stringify(data));
+  }
 } else if (mode.startsWith('herdr-')) {
   // herdr-core's sizing of a PTY, as measured with hc 0.1.21: an attach, a resize frame, focus(true) and ANY write on a stream that
   // is not focus(false) (a mouse or focus report, a query's reply) apply that stream's size; closing a stream applies a remaining one's
@@ -253,6 +281,9 @@ class PtyBridgeTest(unittest.TestCase):
 
     def test_the_attach_asks_for_the_pages_scrollback(self):
         self.run_case("history")
+
+    def test_a_terminals_own_replies_never_name_the_active_tab(self):
+        self.run_case("replies")
 
     def test_a_window_that_does_not_own_the_pty_never_resizes_it(self):
         self.run_case("herdr-stale")

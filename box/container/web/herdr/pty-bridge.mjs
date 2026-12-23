@@ -6,8 +6,11 @@ import { detectTerminalAgent } from './hc-client.mjs';
 import { clientOrigin } from './size-log.mjs';
 
 // Terminal protocol replies & mouse-tracking motion/hover reports that xterm.js emits
-// automatically (not user keystrokes) — these must never abort an active resize mask.
-const NON_TYPING_INPUT_RE = /^(?:\x1b\[<[0-9;]+[Mm]|\x1b\[M[\s\S]{3}|\x1b\[[IO]|\x1b\[[0-9;]*R|\x1b\[\?[0-9;]*c|\x1b\](?:10|11);[^\x07\x1b]*(?:\x07|\x1b\\))+$/;
+// automatically (not user keystrokes) — these must never abort an active resize mask, nor claim the PTY or the active tab: every
+// page attached to a terminal answers its program's queries, the background panes too. In order: the mouse, focus, cursor position
+// (CPR), device attributes (DA1-3), status (DSR), modes (DECRPM), the kitty keyboard's flags (its keys, `ESC [ 13 ; 2 u`, have no
+// `?`), window reports, colours (OSC 4, 10-19), and DCS strings (DECRQSS, XTVERSION, XTGETTCAP).
+const NON_TYPING_INPUT_RE = /^(?:\x1b\[<[0-9;]+[Mm]|\x1b\[M[\s\S]{3}|\x1b\[[IO]|\x1b\[\??[0-9;]*R|\x1b\[[?>=][0-9;]*c|\x1b\[\??[0-9;]*n|\x1b\[\??[0-9;]*\$y|\x1b\[\?[0-9;]*u|\x1b\[[0-9;]*t|\x1b\](?:4|1[0-9]);[^\x07\x1b]*(?:\x07|\x1b\\)|\x1bP[^\x1b]*\x1b\\)+$/;
 
 // DEC Mode 2026 Synchronized Output markers (\x1b[?2026h begin, \x1b[?2026l end).
 // xterm.js 5.5.0 ignores DEC 2026, so TUIs (Antigravity was measured) that clear and redraw inside
@@ -293,6 +296,11 @@ export function createPtyBridge({ hc, eventClients, writeActiveTab, sizeLog = ()
       if (room.loggedOwner !== undefined) sizeLog('owner', { term: termId, from: room.loggedOwner, to: owner, reason, size });
       room.loggedOwner = owner;
     }
+  }
+
+  // this page's tab becomes the box's active one, by a person's act there
+  function nameActive(rec, reason) {
+    writeActiveTab(rec.termId, { by: rec.clientId || 'studio', client: rec.tag, reason });
   }
 
   function clampCols(c) {
@@ -707,9 +715,9 @@ export function createPtyBridge({ hc, eventClients, writeActiveTab, sizeLog = ()
       if (clientId) lastActiveClientId = clientId;
       room.ptyCols = cols;
       room.ptyRows = rows;
-      // A background pane (focused=0) may size a room nobody owns, as after a server restart when every cached pane reattaches,
-      // but it never names itself the active tab: the page would take that for another client's switch and follow it
-      if (url.searchParams.get('focused') !== '0') writeActiveTab(termId);
+      // A background pane (focused=0) or a reconnect may size a room nobody owns, as after a server restart when every cached pane
+      // reattaches, but it never names itself the active tab: nobody chose it, and the other pages would follow it
+      if (!isPassiveAttach) nameActive(clientRec, 'attach');
     } else {
       // A passive attach (a background window, a reconnect) must never change the PTY: join at its current size.
       attachCols = ptyNow.cols;
@@ -1013,7 +1021,7 @@ export function createPtyBridge({ hc, eventClients, writeActiveTab, sizeLog = ()
         if (!NON_TYPING_INPUT_RE.test(buf.toString('utf8'))) {
           if (room.owner !== clientRec) {
             claimPtyOwnership(room, clientRec, { reason: 'input' });
-            writeActiveTab(termId);
+            nameActive(clientRec, 'input');
             stream.focus(true);
           } else {
             claimPtyOwnership(room, clientRec, { reason: 'input' });
@@ -1099,7 +1107,7 @@ export function createPtyBridge({ hc, eventClients, writeActiveTab, sizeLog = ()
                 claimPtyOwnership(room, clientRec, { cols: msg.cols, rows: msg.rows, reason: msg.claim ? 'focus-claim' : 'focus' });
                 clientRec.focused = true;
                 if (!wasOwner || !wasFocused) {
-                  writeActiveTab(termId);
+                  nameActive(clientRec, msg.claim ? 'focus-claim' : 'focus');
                   stream.focus(true);
                 }
                 if (!willResize && !hydrating && !resizing && ws.readyState === 1) {
@@ -1129,7 +1137,7 @@ export function createPtyBridge({ hc, eventClients, writeActiveTab, sizeLog = ()
               const wasOwner = room.owner === clientRec;
               claimPtyOwnership(room, clientRec, { reason: 'input' });
               if (!wasOwner) {
-                writeActiveTab(termId);
+                nameActive(clientRec, 'input');
                 stream.focus(true);
               }
             }
@@ -1143,7 +1151,7 @@ export function createPtyBridge({ hc, eventClients, writeActiveTab, sizeLog = ()
         const wasOwner = room.owner === clientRec;
         claimPtyOwnership(room, clientRec, { reason: 'input' });
         if (!wasOwner) {
-          writeActiveTab(termId);
+          nameActive(clientRec, 'input');
           stream.focus(true);
         }
       }

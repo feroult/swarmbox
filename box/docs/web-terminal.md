@@ -199,6 +199,13 @@ box). The log is `<workspace>/.local/state/swarmbox/web-terminal.log`: every lin
 with its first frame; and each exit leaves a supervisor line (`supervisor[pid]: web exited (code 1, signal -) after 42 s; restart 3 in the
 last hour; last error: ...`). `swarmbox doctor` warns when the web server (or the bus) restarted three times or more in the last hour.
 
+## The active tab
+
+The box has one active tab for every window and device: opening a tab on one shows it on the others. Only an act of the person moves it (a
+click, a key, a new tab, the Sysop asked to go there); a page that reconnects, or a terminal that answers its program's queries, does not.
+A page whose terminal had a key in the last 30 seconds stays on its tab when another device switches; it still follows the Sysop and
+`swarmbox-tabs open --focus`.
+
 ## Terminal sizes
 
 An agent's terminal has one size for every window and device that shows it: the last one to type, take focus or open it full screen on
@@ -206,7 +213,7 @@ the phone sets it, and the others show that size; a mouse move, a focus change o
 never changes it. When the owner's window closes (or the phone leaves full screen), the size goes to the window that shows the terminal
 and was used last, 2.5 seconds later on a close. When a window shows the wrong number of columns,
 `<workspace>/.local/state/swarmbox/pty-size.log` says why: one line per attach, size change, change of owner (with the reason), refused
-resize and detach. It keeps 2 MiB and one older file, `pty-size.log.1`.
+resize and detach, and each change of the active tab (`active`, with who moved it and why). It keeps 2 MiB and one older file, `pty-size.log.1`.
 
 A resize makes the agent redraw its screen (Claude Code prints its conversation again), so a window sends one only when the room the
 terminal has really changes: the window, the sidebar or the Sysop panel opened or closed, the font. Switching tabs never does: the

@@ -27,6 +27,7 @@ AREAS = {
     ),
     "herdr": (
         "test_herdr_backend.py",
+        "test_follow_tab.py",
         "test_herdr_file_preview.py",
         "test_terminal_links.py",
         "test_box_web.py",
