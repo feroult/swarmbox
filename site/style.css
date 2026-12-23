@@ -149,7 +149,8 @@ h2 { font-size: clamp(34px, 4.6vw, 58px); line-height: 1.06; }
 h3 { font-size: 17px; letter-spacing: -.01em; }
 .h1-flow { color: var(--accent); }
 .h1-cur {
-  display: inline-block; width: .14em; height: .86em; margin-left: .08em; vertical-align: -.08em;
+  display: inline-block; width: .14em; height: .86em; margin: 0 -.22em 0 .08em;   /* no width of its own: it must not wrap to a line of its own on a phone */
+  vertical-align: -.08em;
   border-radius: 3px; background: #fff;
   box-shadow: 0 0 8px #fff, 0 0 18px var(--accent-bright), 0 0 32px var(--accent);
   animation: pulse .7s steps(2, start) infinite;
@@ -352,7 +353,7 @@ h3 { font-size: 17px; letter-spacing: -.01em; }
 
 /* ---------- Install ---------- */
 .install { margin-top: 26px; max-width: 640px; }
-.install-tabs { display: flex; gap: 4px; margin-bottom: 8px; }
+.install-tabs { overflow-x: auto; scrollbar-width: none; display: flex; gap: 4px; margin-bottom: 8px; }
 .install-tabs button {
   display: inline-flex; align-items: center; gap: 7px; height: 30px; padding: 0 11px;
   border: 1px solid transparent; border-radius: 8px; background: none; cursor: pointer;
@@ -690,8 +691,9 @@ h3 { font-size: 17px; letter-spacing: -.01em; }
 .install-solo { width: 100%; margin-top: 44px; }
 .ctas { display: flex; gap: 12px; margin-top: 26px; flex-wrap: wrap; justify-content: center; }
 .safe { margin: 30px 0 0; font-size: 13.5px; color: var(--text-dim); }
-.safe a { color: var(--text-muted); transition: color .2s; }
+.safe a { color: var(--text-muted); white-space: nowrap; transition: color .2s; }
 .safe a:hover { color: var(--accent); }
+.safe.cloud { margin-top: 10px; }
 .btn { display: inline-flex; align-items: center; height: 46px; padding: 0 22px; border-radius: 11px; font-size: 15px; font-weight: 600; transition: filter .2s, border-color .2s, background .2s, transform .2s; }
 .btn:hover { transform: translateY(-1px); }
 .btn-primary { background: linear-gradient(var(--btn-grad-1), var(--btn-grad-2)); color: #fff; box-shadow: 0 12px 30px -10px rgba(136, 57, 239, .8), inset 0 1px 0 rgba(255, 255, 255, .18); }
@@ -734,7 +736,6 @@ h3 { font-size: 17px; letter-spacing: -.01em; }
   .body { font-size: 16.5px; }
   .install-cmd { height: 50px; padding-left: 14px; }
   .install-cmd code { font-size: 12.5px; }
-  .install-tabs { overflow-x: auto; scrollbar-width: none; }
   .install-tabs button { padding: 0 9px; }
   .agents { grid-template-columns: repeat(2, 1fr); }
   .tour-play-pill { padding: 10px 18px 10px 12px; gap: 12px; }
