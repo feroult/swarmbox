@@ -1,6 +1,6 @@
 """The Web Studio's probe as it comes back into view (public/app/conn-probe.js, docs/power.md "What the person sees while the front
 door holds"): a ping on the open events socket, ended by any message; none on a socket that is not open, nor two at once; no answer
-in 30 s lets that socket go; an input is worth a probe only after a minute without input. Keys typed meanwhile go into the
+in GIVE_UP_MS lets that socket go, and when a terminal's is let go (socketStalled); an input is worth a probe only after a minute without input. Keys typed meanwhile go into the
 terminal's open socket, which the browser keeps (terminal.js sendPtyInput).
 
 Real programs: the modules under node, with a fake socket, clock and timers.
@@ -19,7 +19,7 @@ from helpers import ROOT  # noqa: E402
 APP = os.path.join(ROOT, "container", "web", "herdr", "public", "app")
 
 SETUP = r"""
-const { createConnProbe, inputWorthAProbe, GIVE_UP_MS, QUIET_MS } = await import('./conn-probe.js');
+const { createConnProbe, inputWorthAProbe, socketStalled, GIVE_UP_MS, QUIET_MS } = await import('./conn-probe.js');
 let now = 1000;
 const timers = [];
 const log = [];
@@ -62,7 +62,7 @@ console.log(JSON.stringify({ first, second, sent: sock.sent, log, after }));
         self.assertEqual(got["log"], [["start", 1000], ["end"]])
         self.assertEqual(got["after"], False)
 
-    def test_no_answer_in_30_s_lets_the_socket_go(self):
+    def test_no_answer_in_time_lets_the_socket_go(self):
         got = run_node(self, r"""
 probe.probe();
 run(GIVE_UP_MS - 1);
@@ -95,6 +95,20 @@ console.log(JSON.stringify({ connecting, none, log }));
 console.log(JSON.stringify([inputWorthAProbe(QUIET_MS - 1), inputWorthAProbe(QUIET_MS), inputWorthAProbe(3600000)]));
 """)
         self.assertEqual(got, [False, True, True])
+
+    def test_a_terminals_socket_goes_early_only_when_the_box_is_heard_elsewhere(self):
+        got = run_node(self, r"""
+const s = (w, at) => socketStalled({ since: 0, ...w }, at);
+console.log(JSON.stringify({
+  elsewhere: [s({ boxAt: 100 }, 3999), s({ boxAt: 100 }, 4000)],
+  justHeard: [s({ boxAt: 9000 }, 10400), s({ boxAt: 9000 }, 10500)],   // a VM that woke: what it held is on its way
+  silent: [s({}, 29999), s({}, 30000)],                                // the keys typed into it are kept
+  opening: [s({ opening: true }, 11999), s({ opening: true }, 12000)],
+  history: [s({ fresh: true, boxAt: 100 }, 20000)],                    // a long history over a slow network
+}));
+""")
+        self.assertEqual(got, {"elsewhere": [False, True], "justHeard": [False, True], "silent": [False, True], "opening": [False, True],
+                               "history": [False]})
 
     def test_keys_typed_while_the_box_is_slow_go_into_the_open_terminal_socket(self):
         r = subprocess.run(["node", "--input-type=module", "-e", r"""

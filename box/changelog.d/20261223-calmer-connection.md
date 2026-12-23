@@ -1,0 +1,2 @@
+- Changed: the Web Studio's connection card waits 3 s before it shows, and 6 s after you open the page again on a phone; the time the page was hidden no longer counts, so it does not say "reconnecting" each time you come back.
+- Fixed: switching to another agent over a bad network could leave its terminal, or the whole page, waiting for a connection that hung until a reload. A connection that hangs is now replaced by itself, also a terminal that looked connected and was dead, and Retry now reconnects the terminal too.

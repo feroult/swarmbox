@@ -323,13 +323,15 @@ The Studio checks, when it comes back into view, gets the focus, or gets its fir
 input, that the box answers: a ping on the events socket, which the gateway answers at once (`public/app/conn-probe.js`). Any
 message from the socket counts as an answer.
 
-- **A second without one**: the [connection card](web-terminal.md#when-the-box-does-not-answer) shows, neutral. The page cannot know why
+- **3 s without one** (6 s just after the page comes back into view): the [connection card](web-terminal.md#when-the-box-does-not-answer) shows, neutral. The page cannot know why
   the box is slow (a VM that wakes, a slow network), so it does not say. It goes as the first message arrives.
 - **The terminal stays as it was.** What is typed goes into its open socket, which the browser keeps and sends when the front door
   passes the connection on, so nothing typed is lost. A front door that drops a held socket instead loses what was typed into it.
   The terminal dims, and typing waits, only when its socket closes.
-- **30 s without one**: the events socket is let go and a new one opens. This catches a connection that is frozen or gone without
-  waiting for TCP, which can take minutes. It is longer than a GCP resume (15 to 30 s), so a held socket is normally answered first.
-  To the card it is the same outage, counted from the ping.
+- **4 s without one**: the events socket is let go and a new one opens; nothing is lost with it. This catches a connection that is
+  frozen or gone without waiting for TCP, which can take minutes. To the card it is the same outage, counted from the ping. A socket
+  that does not open in 12 s is let go too, and tried again.
+- **The terminal's socket gets a ping too**, and is replaced after 4 s only when the box is heard on another connection, so that one is
+  dead. With the whole box silent it is kept 30 s, longer than a GCP resume (15 to 30 s), for what was typed into it.
 - A socket that closes meanwhile starts the same card, with the backoff of
   [background requests](#background-requests-what-an-open-page-sends-by-itself).

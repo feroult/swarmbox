@@ -25,24 +25,29 @@ PROBE = dict(UP, probeAt=1000)
 # name -> (snapshot, now, (card, terminal), ms to the next change): times in ms, the outage or recovery started at 1000
 CASES = {
     "healthy": (UP, 5000, ("none", "live"), None),
-    "booting": (BOOT, 3999, ("none", "live"), 50),              # the boot screen speaks before the first connection
-    "slow_start": (BOOT, 4000, ("waiting", "live"), 7000),
-    "blip": (DOWN, 1999, ("none", "live"), 50),                 # under a second: nothing flashes
-    "waiting": (DOWN, 2000, ("waiting", "offline"), 9000),
+    "booting": (BOOT, 4999, ("none", "live"), 50),              # the boot screen speaks before the first connection
+    "slow_start": (BOOT, 5000, ("waiting", "live"), 6000),
+    "blip": (DOWN, 3999, ("none", "live"), 50),                 # under three seconds: nothing flashes
+    "waiting": (DOWN, 4000, ("waiting", "offline"), 7000),
     "retry": (DOWN, 11000, ("retry", "offline"), 110000),
     "lost": (DOWN, 121000, ("lost", "offline"), None),
     "retried": (dict(DOWN, retryAt=121000), 121001, ("waiting", "offline"), 9999),   # the steps start over, the card stays
-    "events_only_down": (dict(UP, eventsUp=False, eventsDownAt=1000), 2200, ("waiting", "live"), 8800),
-    "terminal_blip": (ALONE, 1400, ("none", "live"), 600),      # a tab switch never flashes the dimmed terminal
-    "terminal_alone": (ALONE, 2000, ("none", "alone"), None),   # the box answers: that terminal's own notice, no card
-    "terminal_after_events": (dict(ALONE, eventsUpAt=60000, backAt=60000), 60400, ("back", "offline"), 600),
+    "events_only_down": (dict(UP, eventsUp=False, eventsDownAt=1000), 4200, ("waiting", "live"), 6800),
+    "terminal_blip": (ALONE, 3400, ("none", "live"), 600),      # a tab switch never flashes the dimmed terminal
+    "terminal_alone": (ALONE, 4000, ("none", "alone"), None),   # the box answers: that terminal's own notice, no card
+    "terminal_after_events": (dict(ALONE, eventsUpAt=60000, backAt=60000), 60400, ("back", "offline"), 1600),
     "no_tab": (dict(UP, ptyUp=False, hasActive=False), 5000, ("none", "live"), None),
     "back": (dict(UP, backAt=1000), 1100, ("back", "live"), 1900),
     "back_over": (dict(UP, backAt=1000), 3000, ("none", "live"), None),
     # a probe of the open events socket (conn-probe.js): the same steps, and the terminal stays live: keys go on into its socket
-    "probe_early": (PROBE, 1900, ("none", "live"), 100),
-    "probe_waiting": (PROBE, 2000, ("waiting", "live"), 9000),
+    "probe_early": (PROBE, 3900, ("none", "live"), 100),
+    "probe_waiting": (PROBE, 4000, ("waiting", "live"), 7000),
     "probe_retry": (PROBE, 20000, ("retry", "live"), 101000),
+    # a phone cut the sockets of the page it hid: nothing is said to nobody, and the silence counts from the return, with more patience
+    "hidden": (dict(DOWN, hidden=True), 500000, ("none", "live"), None),
+    "returned": (dict(DOWN, shownAt=500000), 505999, ("none", "live"), 50),
+    "returned_and_still_down": (dict(DOWN, shownAt=500000), 506000, ("waiting", "offline"), 4000),
+    "down_long_after_the_return": (dict(DOWN, shownAt=1000, eventsDownAt=9000, ptyDownAt=9000), 12000, ("waiting", "offline"), 7000),
     "restarting": (dict(DOWN, restarting=True), 500000, ("restart", "offline"), None),
 }
 
@@ -106,9 +111,9 @@ class ConnCard(unittest.TestCase):
     def test_an_outage_goes_through_its_steps_by_itself_and_ends_with_a_word(self):
         got = run_node(self, CARD + r"""
 const seen = [];
-net(false); run(900); seen.push(card());
+net(false); run(2900); seen.push(card());
 run(200); seen.push(card());
-run(9000); seen.push(card());
+run(7000); seen.push(card());
 run(110000); seen.push(card());
 net(true); seen.push(card());
 run(2000); seen.push(card());
@@ -126,10 +131,18 @@ console.log(JSON.stringify({ seen, writes: els['conn-text'].writes }));
 
     def test_a_blip_shows_nothing_at_all(self):
         got = run_node(self, CARD + r"""
-net(false); run(900); net(true); const after = card(); run(5000);
+net(false); run(2900); net(true); const after = card(); run(5000);
 console.log(JSON.stringify({ after, writes: els['conn-text'].writes }));
 """)
         self.assertEqual(got, {"after": ["none", "", "", ""], "writes": 0})
+
+    def test_a_phone_opened_again_that_reconnects_in_time_shows_nothing(self):
+        got = run_node(self, CARD + r"""
+document.visibilityState = 'hidden'; c.syncConnection(); net(false); run(600000);
+document.visibilityState = 'visible'; c.syncConnection(); const atOnce = card()[0]; run(5000); net(true); run(5000);
+console.log(JSON.stringify({ atOnce, writes: els['conn-text'].writes }));
+""")
+        self.assertEqual(got, {"atOnce": "none", "writes": 0})
 
     def test_a_silent_socket_let_go_is_one_outage_from_its_probe_on(self):
         got = run_node(self, CARD + r"""
@@ -155,7 +168,7 @@ console.log(JSON.stringify({ pressed, state: now1[0], buttons: now1[3], focused:
 
     def test_keys_held_back_are_told_in_the_card(self):
         got = run_node(self, CARD + r"""
-net(false); run(1000); c.noteTypingHeld(); const held = card(); net(true); const back = card(); run(3000); net(false); run(1000);
+net(false); run(3000); c.noteTypingHeld(); const held = card(); net(true); const back = card(); run(3000); net(false); run(3000);
 console.log(JSON.stringify([held[2], back[2], card()[2]]));
 """)
         self.assertEqual(got, ["Typing is paused until it is back.", "", ""])

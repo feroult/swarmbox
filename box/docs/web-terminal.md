@@ -137,12 +137,16 @@ network, a tunnel, a proxy, a machine that sleeps), so the card depends on none:
 
 | Without an answer for | The card |
 |---|---|
-| under a second | nothing |
-| 1 s | "No answer from the box. Waiting for the connection…" |
+| under 3 s | nothing |
+| 3 s | "No answer from the box. Waiting for the connection…" |
 | 10 s | the same, with **Retry now** |
 | 2 min | "No connection to the box", with **Retry now** and **Reload page** (a reload also shows a sign-in page that stands before the box) |
 
-The page goes on trying by itself all along. "Back online" shows for 2 s when the box answers. A restart asked for in Settings uses the
+The time a page is hidden does not count: a phone cuts the connections of a page it hides, so when you open it again the page has 6 s to
+connect before it says anything.
+
+The page goes on trying by itself all along, and a connection that hangs is replaced: one that does not open in 12 s, and an open one that
+no longer answers while the box does (about 4 s). "Back online" shows for 2 s when the box answers. A restart asked for in Settings uses the
 same card, with its own words.
 
 **What you asked for is kept.** A click in Settings, on a tab (a new one, its name, closing it, its worktree) or in the browser, a message

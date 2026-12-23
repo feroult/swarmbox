@@ -6,7 +6,8 @@
 // none of them: it looks only at whether an answer came. Three signals feed it: the events socket (up or down), a probe of that
 // socket while it is open but silent (conn-probe.js), and an action or a read that waits for an answer (box-call.js), which the card names. From the moment the box stopped answering, whichever saw it first:
 //
-//   CONN_GRACE_MS   nothing shows: a blip is not news
+//   CONN_GRACE_MS   nothing shows: a blip is not news. Back in view (a phone unlocked, the app opened again) it is RETURN_GRACE_MS, counted
+//                   from the return: a phone cuts the sockets of a page it hides, and that is no outage
 //   then 'waiting'  "No answer from the box. Waiting for the connection…"
 //   CONN_RETRY_MS   'retry': the same words, with Retry now
 //   CONN_LOST_MS    'lost': "No connection to the box", what to check, Retry now and Reload page (a reload also goes through whatever
@@ -22,41 +23,52 @@ import { t } from './i18n.js';
 import { focusTopDialog } from './dialog-focus.js';
 import { actions, dom, state } from './state.js';
 
-export const CONN_GRACE_MS = 1000;
+export const CONN_GRACE_MS = 3000;
+export const RETURN_GRACE_MS = 6000;
 export const CONN_RETRY_MS = 10000;
 export const CONN_LOST_MS = 120000;
 export const CONN_BACK_MS = 2000;
-export const BOOT_GRACE_MS = 3000;
+export const BOOT_GRACE_MS = 4000;
 
 const num = (v) => typeof v === 'number';
 
 // since when the box has not answered: the first of the three signals, or null while it answers
 function silentSince(s) {
   const since = [s.eventsUp ? null : s.eventsDownAt, s.probeAt, s.callAt].filter(num);
-  return since.length ? Math.min(...since) : null;
+  return since.length ? sinceShown(s, Math.min(...since)) : null;
+}
+
+// The time the page was hidden does not count: nobody waited, and the page itself may have been stopped
+const sinceShown = (s, at) => (num(s.shownAt) ? Math.max(at, s.shownAt) : at);
+
+// How long a silence that began at `at` stays unsaid
+function graceFor(s, at) {
+  if (!s.everUp) return BOOT_GRACE_MS;   // before the first connection the boot screen speaks, for a while
+  return num(s.shownAt) && at - s.shownAt < RETURN_GRACE_MS ? RETURN_GRACE_MS : CONN_GRACE_MS;
 }
 
 // connView(s, now): what shows, a pure function of what is up and since when (tests/fast/test_conn_state.py):
 //   card      'none' | 'waiting' | 'retry' | 'lost' | 'back' | 'restart'
 //   terminal  'live' | 'offline' (its socket is down: dimmed, and typing waits) | 'alone' (the same, with the box up: it says so itself)
-// s: { eventsUp, everUp, ptyUp, hasActive, restarting, eventsDownAt, eventsUpAt, ptyDownAt, backAt, probeAt, callAt, retryAt } (times in ms,
-// null when not set)
+// s: { eventsUp, everUp, ptyUp, hasActive, restarting, hidden, shownAt, eventsDownAt, eventsUpAt, ptyDownAt, backAt, probeAt, callAt,
+// retryAt } (times in ms, null when not set; shownAt: when the page last came back into view)
 export function connView(s, now) {
+  // nobody looks: nothing is said, and so nothing old is there at the return
+  if (s.hidden) return { card: s.restarting ? 'restart' : 'none', terminal: 'live' };
   const at = silentSince(s);
-  // before the first connection the boot screen speaks, for a while
-  const grace = s.everUp ? CONN_GRACE_MS : BOOT_GRACE_MS;
   let card = 'none';
   if (s.restarting) card = 'restart';
-  else if (at !== null && now - at >= grace) {
+  else if (at !== null && now - at >= graceFor(s, at)) {
     // Retry now starts the steps over, with the card still up
     const waited = now - (num(s.retryAt) ? Math.max(at, s.retryAt) : at);
     card = waited >= CONN_LOST_MS ? 'lost' : waited >= CONN_RETRY_MS ? 'retry' : 'waiting';
   } else if (at === null && num(s.backAt) && now - s.backAt < CONN_BACK_MS) card = 'back';
 
   let terminal = 'live';
-  if (s.hasActive && !s.ptyUp && num(s.ptyDownAt) && now - s.ptyDownAt >= CONN_GRACE_MS) {
+  const down = s.hasActive && !s.ptyUp && num(s.ptyDownAt) ? sinceShown(s, s.ptyDownAt) : null;
+  if (down !== null && now - down >= graceFor(s, down)) {
     // the terminals come back just after the events do: only one still down a while later is down alone
-    const alone = at === null && !s.restarting && now - Math.max(s.ptyDownAt, num(s.eventsUpAt) ? s.eventsUpAt : 0) >= CONN_GRACE_MS;
+    const alone = at === null && !s.restarting && now - Math.max(down, num(s.eventsUpAt) ? s.eventsUpAt : 0) >= CONN_GRACE_MS;
     terminal = alone ? 'alone' : 'offline';
   }
   return { card, terminal };
@@ -64,14 +76,16 @@ export function connView(s, now) {
 
 // When connView's answer can next change on its own, in ms, or null when it is steady
 export function connNextChangeIn(s, now) {
+  if (s.hidden) return null;
   const at = silentSince(s);
   const steps = [];
   if (at !== null) {
     const from = num(s.retryAt) ? Math.max(at, s.retryAt) : at;
-    steps.push(at + (s.everUp ? CONN_GRACE_MS : BOOT_GRACE_MS), from + CONN_RETRY_MS, from + CONN_LOST_MS);
+    steps.push(at + graceFor(s, at), from + CONN_RETRY_MS, from + CONN_LOST_MS);
   } else if (num(s.backAt)) steps.push(s.backAt + CONN_BACK_MS);
   if (s.hasActive && !s.ptyUp && num(s.ptyDownAt)) {
-    steps.push(s.ptyDownAt + CONN_GRACE_MS);
+    const down = sinceShown(s, s.ptyDownAt);
+    steps.push(down + graceFor(s, down));
     if (at === null && num(s.eventsUpAt)) steps.push(s.eventsUpAt + CONN_GRACE_MS);
   }
   const waits = steps.map((step) => step - now).filter((ms) => ms > 0);
@@ -80,7 +94,7 @@ export function connNextChangeIn(s, now) {
 
 const conn = {
   everUp: false, restarting: false, eventsDownAt: Date.now(), eventsUpAt: null, ptyDownAt: null, backAt: null, probeAt: null, callAt: null,
-  retryAt: null,
+  retryAt: null, hidden: false, shownAt: null,
 };
 const shown = { card: 'none', terminal: 'live' };
 let typingHeld = false;   // a key was pressed on the dimmed terminal since it went down
@@ -92,6 +106,9 @@ const snapshot = () => ({ ...conn, eventsUp: state.eventsConnected, ptyUp: state
 // Reads the sockets' state again and shows what it means: called at each change of one, and by its own timer for the steps
 export function syncConnection() {
   const now = Date.now();
+  const hidden = typeof document !== 'undefined' && document.visibilityState === 'hidden';
+  if (conn.hidden && !hidden) conn.shownAt = now;
+  conn.hidden = hidden;
   if (state.eventsConnected) {
     if (conn.eventsDownAt !== null) conn.eventsUpAt = now;
     conn.eventsDownAt = null;
@@ -247,6 +264,7 @@ function buildCard() {
 
 export function initConnectionCard({ retry, cancel = () => {}, reload = () => window.location.reload() }) {
   buildCard();
+  if (typeof document !== 'undefined' && document.addEventListener) document.addEventListener('visibilitychange', () => syncConnection());
   const el = dom.connCardEl;
   if (!el) return;
   el.addEventListener('focusin', (e) => { if (!el.contains(e.relatedTarget)) focusCameFrom = e.relatedTarget; });

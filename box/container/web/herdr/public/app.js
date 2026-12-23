@@ -54,6 +54,7 @@ import {
   disposeSession,
   connectPty,
   openSessionSocket,
+  probeTerminal,
   initTerminal,
   eventsRetryDelay,
   pasteFromClipboard,
@@ -121,7 +122,7 @@ import { initStudioDock } from './app/studio-dock.js';
 import { initBoxUpdate } from './app/box-update.js';
 import { initStorageNotice } from './app/storage-notice.js';
 import { backgroundUrl, inputGap, watchInput } from './app/background.js';
-import { createConnProbe, inputWorthAProbe } from './app/conn-probe.js';
+import { CONNECT_MS, createConnProbe, inputWorthAProbe } from './app/conn-probe.js';
 import { openDialog, closeDialog, initClosedDialog } from './app/dialog-focus.js';
 import { agentLocale, reportBrowserLanguage } from './app/language.js';
 import { openSysopConnect, isSysopConnectOpen } from './app/sysop-connect.js';
@@ -343,8 +344,8 @@ let eventsRetryTimer = null;
 let eventsFailures = 0;
 
 // Back to the page (shown, focused, or a key or a click after a quiet spell): a ping on the events socket, and the connection
-// card if it has no answer in a second (app/conn-probe.js, app/connection.js). No answer in 30 s: that socket is let go, without waiting
-// for its close, and a new one opens.
+// card if none comes (app/conn-probe.js, app/connection.js). No answer in GIVE_UP_MS: that socket is let go, without waiting for its
+// close, and a new one opens. The active terminal's socket is asked too (terminal.js probeTerminal).
 const connProbe = createConnProbe({
   socket: () => state.eventsWs,
   onStart: (at) => setConnProbe(at),
@@ -368,9 +369,13 @@ function letEventsGo() {
   state.eventsConnected = false;
   syncConnection();
 }
-document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') connProbe.probe(); });
-window.addEventListener('focus', () => connProbe.probe());
-watchInput(() => { if (inputWorthAProbe(inputGap())) connProbe.probe(); });
+function probeConnection() {
+  connProbe.probe();
+  probeTerminal();
+}
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') probeConnection(); });
+window.addEventListener('focus', probeConnection);
+watchInput(() => { if (inputWorthAProbe(inputGap())) probeConnection(); });
 function connectEvents({ background = false } = {}) {
   if (eventsRetryTimer) { clearTimeout(eventsRetryTimer); eventsRetryTimer = null; }
   if (state.eventsWs && (state.eventsWs.readyState === 0 || state.eventsWs.readyState === 1)) return;
@@ -378,9 +383,19 @@ function connectEvents({ background = false } = {}) {
   const url = `${proto}//${location.host}/ws/events?clientId=${encodeURIComponent(STUDIO_CLIENT_ID)}`;
   const ws = new WebSocket(background ? backgroundUrl(url) : url);
   state.eventsWs = ws;
+  // one that never opens is taken as closed: the browser alone would wait for minutes
+  const opening = setTimeout(() => {
+    if (state.eventsWs !== ws || ws.readyState !== 0) return;
+    const lost = ws.onclose;
+    ws.onclose = null;
+    try { ws.close(); } catch (_) {}
+    lost.call(ws);
+  }, CONNECT_MS);
 
   ws.onopen = () => {
+    clearTimeout(opening);
     if (state.eventsWs !== ws) return;
+    probeTerminal();   // what cut the events socket may have cut the terminal's too, without a word
     eventsFailures = 0;
     state.eventsConnected = true;
     syncConnection();
@@ -392,6 +407,7 @@ function connectEvents({ background = false } = {}) {
     }
   };
   ws.onclose = () => {
+    clearTimeout(opening);
     if (state.eventsWs !== ws) return;
     connProbe.drop();
     state.eventsWs = null;
@@ -867,6 +883,7 @@ registerActions({
     if (!started) maybeOpenAgentAuth({ afterTour: false });
   },
   connectEvents,
+  probeConnection,
   connectPty,
   ctxRepoForGroup,
   ctxSessionFor,
@@ -1463,7 +1480,7 @@ if (touchKeysEl) {
 }
 
 // Retry now (the connection card): drop an attempt that hangs, or an open socket that a probe found silent (a tunnel can hold one
-// open), connect the events and the active terminal at once, and start the terminal's back-off over
+// open), connect the events and the active terminal at once, also one that looks connected, and start the terminal's back-off over
 function retryConnection() {
   retryBoxCalls();
   if (connProbe.pending() || (state.eventsWs && state.eventsWs.readyState === 0)) {
@@ -1473,7 +1490,7 @@ function retryConnection() {
   eventsFailures = 0;
   connectEvents();
   const sess = activeSession();
-  if (sess && !sess.connected) {
+  if (sess) {
     sess.reconnectDelay = 400;
     openSessionSocket(sess, { silent: true, reset: true, reconnect: true });
   }

@@ -10,7 +10,8 @@ import {
   dismissBoot,
 } from './state.js';
 import { noteTypingHeld, syncConnection, terminalDownAlone } from './connection.js';
-import { boxReady } from './box-call.js';
+import { boxHeardAt, boxReady } from './box-call.js';
+import { socketStalled } from './conn-probe.js';
 import {
   DEFAULT_THEME,
   THEMES,
@@ -848,11 +849,44 @@ export function ensureConnectionsAlive() {
   }
 }
 
+// Watches a session's socket until it opens (opening) or, once open, until any message comes: one that hangs is taken as closed
+// (its own onclose: the notice, and the reconnect with its back-off). `heard` ends it.
+const WATCH_STEP_MS = 1000;
+function watchSocket(sess, ws, opening) {
+  if (sess.watch) clearInterval(sess.watch.timer);
+  const w = { ws, opening, since: Date.now(), boxAt: null, timer: null };
+  sess.watch = w;
+  w.timer = setInterval(() => {
+    if (sess.watch !== w || sess.ws !== ws) { endWatch(sess, ws); return; }
+    const now = Date.now();
+    if (w.boxAt === null && boxHeardAt() > w.since) w.boxAt = now;
+    if (!socketStalled({ since: w.since, boxAt: w.boxAt, opening, fresh: !opening && !ws._heard }, now)) return;
+    endWatch(sess, ws);
+    const lost = ws.onclose;
+    ws.onclose = null;
+    try { ws.close(); } catch (_) {}   // its own close event may take minutes
+    if (lost) lost.call(ws);
+  }, WATCH_STEP_MS);
+}
+function endWatch(sess, ws) {
+  if (!sess.watch || sess.watch.ws !== ws) return;
+  clearInterval(sess.watch.timer);
+  sess.watch = null;
+}
+
+/** Asks the active terminal's open socket for a sign of life: an open socket may be dead without the page being told. */
+export function probeTerminal(sess = activeSession()) {
+  if (!sess || !sess.ws || sess.ws.readyState !== 1 || sess.watch) return;
+  try { sess.ws.send(JSON.stringify({ type: 'ping' })); } catch (_) { return; }
+  watchSocket(sess, sess.ws, false);
+}
+
 export function disposeSession(address) {
   const sess = state.tabSessions.get(address);
   if (!sess) return;
   state.tabSessions.delete(address);
   if (sess.reconnectTimer) { clearTimeout(sess.reconnectTimer); sess.reconnectTimer = null; }
+  if (sess.watch) endWatch(sess, sess.watch.ws);
   if (sess.fallbackTimer) { clearTimeout(sess.fallbackTimer); sess.fallbackTimer = null; }
   if (sess.resizeFallbackTimer) { clearTimeout(sess.resizeFallbackTimer); sess.resizeFallbackTimer = null; }
   if (sess.ws) {
@@ -1559,6 +1593,7 @@ export function openSessionSocket(sess, opts = {}) {
     const ws = new WebSocket(opts.background ? backgroundUrl(wsUrl) : wsUrl);
     ws.binaryType = 'arraybuffer';
     sess.ws = ws;
+    watchSocket(sess, ws, true);
 
     const finishThisHydration = () => finishHydration(sess, ws);
 
@@ -1567,6 +1602,7 @@ export function openSessionSocket(sess, opts = {}) {
 
     ws.onopen = () => {
       if (sess.ws !== ws) return;
+      endWatch(sess, ws);
       if (resetPending) { resetPending = false; sess.term.reset(); }
       sess.connected = true;
       sess.reconnectDelay = RECONNECT_FLOOR_MS;
@@ -1596,6 +1632,8 @@ export function openSessionSocket(sess, opts = {}) {
 
     ws.onmessage = (ev) => {
       if (sess.ws !== ws) return;
+      ws._heard = true;
+      endWatch(sess, ws);
       if (ev.data instanceof ArrayBuffer) {
         const bytes = new Uint8Array(ev.data);
         if (sess.hydrating) {
@@ -1610,6 +1648,7 @@ export function openSessionSocket(sess, opts = {}) {
       } else if (typeof ev.data === 'string') {
         try {
           const msg = JSON.parse(ev.data);
+          if (msg.type === 'pong') return;
           if (typeof msg.tui === 'boolean') {
             sess.serverTui = msg.tui;
             sess.serverFallbackMs = Number(msg.fallback_ms) || 0;
@@ -1789,6 +1828,8 @@ export function connectPty(address, opts = {}) {
     focusTerminalIfDesktop();
   }
 
+  // this tab's socket, or the box's, may be dead without a word; and a box that answers tells a new socket that hangs (watchSocket)
+  if (!opts.passive && typeof actions.probeConnection === 'function') actions.probeConnection();
   syncPaneLabels();
   if (typeof actions.renderTabs === 'function') actions.renderTabs(true);
 }

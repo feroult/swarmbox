@@ -781,6 +781,11 @@ export function createPtyBridge({ hc, eventClients, writeActiveTab, sizeLog = ()
     };
     ws.on('message', (data, isBinary) => {
       if (closed) return;
+      // the page asks whether this socket is alive (public/app/terminal.js probeTerminal): at once, also while attaching
+      if (!isBinary && data.length < 64 && String(data) === '{"type":"ping"}') {
+        if (ws.readyState === 1) ws.send('{"type":"pong"}');
+        return;
+      }
       if (stream) {
         onMessage(data, isBinary);
         return;

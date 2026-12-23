@@ -4,14 +4,27 @@
 // (7.3 s measured on a hosted box), and a frozen or dropped connection is open to the page until TCP gives up, minutes later. The
 // page then showed nothing: no banner, no echo of the keys. So when the page comes back into view, gets the focus, or gets its first
 // key or click after QUIET_MS without input, it sends a ping on the events socket. The gateway answers it with a pong (session-hub.mjs);
-// any message from the socket ends the probe. Without one after a second the connection card shows (connection.js), neutral:
-// the page cannot know why the box is slow. After GIVE_UP_MS the socket is closed and opened again (app.js's reconnect).
+// any message from the socket ends the probe. Without one the connection card shows after a while (connection.js), neutral: the page
+// cannot know why the box is slow. After GIVE_UP_MS the socket is closed and opened again (app.js's reconnect): nothing is lost with it.
 //
-// The terminal is not marked offline meanwhile: what is typed goes on into its open socket, which the browser keeps and sends when
-// the connection moves again (terminal.js sendPtyInput), so no key is lost.
+// A terminal's socket is another matter: what is typed goes on into it while it is open, and the browser keeps and sends it when the
+// connection moves again (terminal.js sendPtyInput). So it is let go early only when the box is heard elsewhere and this one stays
+// silent (socketStalled): with the whole box silent (a VM that wakes, 15 to 30 s) it waits, and no key is lost.
 
 export const QUIET_MS = 60000;
-export const GIVE_UP_MS = 30000;
+export const GIVE_UP_MS = 4000;
+export const CONNECT_MS = 12000;   // a socket that does not open: the browser alone would wait for minutes
+export const HOLD_MS = 30000;      // an open terminal socket, with the whole box silent
+const ELSEWHERE_MS = 1500;         // the box heard elsewhere: what it held for this socket is given this long to come
+
+// socketStalled(w, now): is this socket to be let go and opened again? w: { since, boxAt, opening, fresh }: waited for since `since`;
+// boxAt: when the box was first heard on another connection meanwhile, or null; opening: it is not open yet; fresh: open, and nothing
+// came on it so far (its first message may be a long history over a slow network)
+export function socketStalled({ since, boxAt = null, opening = false, fresh = false }, now) {
+  const waited = now - since;
+  if (waited >= (opening ? CONNECT_MS : HOLD_MS)) return true;
+  return !fresh && boxAt !== null && waited >= GIVE_UP_MS && now - boxAt >= ELSEWHERE_MS;
+}
 
 // createConnProbe({ socket, onStart, onEnd, onGiveUp, now, setTimer, clearTimer }):
 //   socket()       the events socket, or null

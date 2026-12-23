@@ -23,6 +23,7 @@ import urllib.request
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "support"))
 import studio_support  # noqa: E402
+from holding_proxy import HoldingProxy  # noqa: E402
 
 REAL = os.environ.get("SWARMBOX_TEST_REAL") == "1"
 MISSING = studio_support.missing()
@@ -50,7 +51,7 @@ class StudioInTheBrowser(unittest.TestCase):
             raise
         cls.addClassCleanup(cls.stack.stop)
 
-    def open(self, size, path="/", init=None):
+    def open(self, size, path="/", init=None, base=None):
         width, height, mobile = size
         page = self.stack.browser.new_page(width, height, mobile)
         self.addCleanup(page.close)
@@ -58,7 +59,7 @@ class StudioInTheBrowser(unittest.TestCase):
         page.add_init_script("try { localStorage.setItem('swarmbox-herdr-tour-seen', '1'); } catch (_) {}")
         if init:
             page.add_init_script(init)
-        page.navigate(self.stack.url + path)
+        page.navigate((base or self.stack.url) + path)
         if path == "/":
             # settled: the tab list came over /ws/events and the active tab's terminal is mounted (a tap before that can be undone)
             page.wait_for("(() => { const t = document.getElementById('sidebar-tabs')?.textContent || '';"
@@ -310,6 +311,56 @@ class StudioInTheBrowser(unittest.TestCase):
                     page.wait_for("['back', 'none'].includes(document.getElementById('conn-card').dataset.state)", 10, "the box answering")
                     page.wait_for("!!document.activeElement.closest('.settings-overlay')", 5, "the focus back in Settings")
                     self.assert_no_errors(page)
+
+    def open_held(self, size):
+        """The Studio behind a proxy that can keep connections open and silent: (page, proxy)."""
+        proxy = HoldingProxy(int(self.stack.url.rsplit(":", 1)[1]))
+        self.addCleanup(proxy.close)
+        init = ("{ const R = WebSocket; window.__ws = []; window.WebSocket = class extends R { constructor(u, p) { super(u, p); window.__ws.push(this); } };"
+                " window.__cards = []; window.__hidden = false;"
+                " Object.defineProperty(document, 'visibilityState', { get: () => (window.__hidden ? 'hidden' : 'visible') });"
+                " document.addEventListener('DOMContentLoaded', () => new MutationObserver(() => {"
+                "  const c = document.getElementById('conn-card')?.dataset.state, a = document.getElementById('conn-alone');"
+                "  for (const w of [c, a && !a.hidden ? 'alone' : 'none']) if (w && w !== 'none' && window.__cards.at(-1) !== w) window.__cards.push(w);"
+                " }).observe(document.body, { subtree: true, attributes: true, childList: true })); }")
+        page = self.open(size, init=init, base=proxy.url)
+        page.wait_for("window.__ws.filter((w) => w.readyState === 1).length >= 2 && !document.querySelector('.term-pane.active.hydrating')", 10, "the sockets")
+        return page, proxy
+
+    LIVE = ("window.__ws.some((w) => w.url.includes('/ws/pty/') && w.readyState === 1 && w !== window.__dead)"
+            " && !document.querySelector('.term-pane.active.hydrating')"
+            " && !document.getElementById('term-wrap').classList.contains('term-offline')")
+
+    def test_a_switch_whose_new_terminal_socket_hangs_connects_by_itself(self):
+        page, proxy = self.open_held(PHONE)
+        with self.step(page, "hung-switch"):
+            proxy.hold = "/ws/pty/"
+            page.eval("window.__dead = window.__ws.find((w) => w.url.includes('/ws/pty/')); document.querySelector('#sidebar-tabs .tab-item:not(.active)').click(), true")
+            page.wait_for("window.__ws.at(-1).url.includes('/ws/pty/') && window.__ws.at(-1) !== window.__dead", 5, "the switch")
+            proxy.hold = None
+            page.wait_for(self.LIVE, 10, "the terminal, on another socket")
+            self.assertNotIn("waiting", page.eval("window.__cards"), "the box answered all along")
+
+    def test_open_sockets_that_died_in_silence_are_both_replaced(self):
+        page, proxy = self.open_held(DESK)
+        with self.step(page, "dead-sockets"):
+            before = proxy.opened("/ws/pty/")
+            page.eval("window.__dead = window.__ws.find((w) => w.url.includes('/ws/pty/')), true")
+            proxy.freeze("/ws/")
+            page.eval("window.dispatchEvent(new Event('focus')), true")
+            page.wait_for(self.LIVE, 15, "the terminal, on another socket")
+            self.assertEqual(proxy.opened("/ws/pty/"), before + 1)
+            page.wait_for("document.getElementById('conn-card').dataset.state === 'none'", 8, "the card gone")
+
+    def test_phone_opened_again_after_its_sockets_were_cut_says_nothing(self):
+        page, _ = self.open_held(PHONE)
+        with self.step(page, "return"):
+            page.eval("window.__hidden = true; document.dispatchEvent(new Event('visibilitychange'));"
+                      " window.__dead = window.__ws.find((w) => w.url.includes('/ws/pty/')); for (const w of window.__ws) w.close(); true")
+            time.sleep(4)   # past the grace of a page in view
+            page.eval("window.__hidden = false; document.dispatchEvent(new Event('visibilitychange')), true")
+            page.wait_for(self.LIVE, 6, "the terminal back")
+            self.assertEqual(page.eval("window.__cards"), [])
 
     def test_a_change_made_while_the_box_is_away_waits_and_is_saved_once(self):
         # the quiet-agents choice of Settings, clicked with the server frozen: the card names what waits; Cancel leaves the box as it was;

@@ -82,6 +82,9 @@ if (mode === 'ghost') {
   for (let i = 0; i < 70; i++) msg(C.ws, { type: 'input', data: '.' });
   const refused = C.ws.json().filter((m) => m.type === 'error');
   assert.equal(refused.length, 1, JSON.stringify(refused));
+  // the page's ping is answered at once, also while attaching, and never typed into the terminal
+  msg(C.ws, { type: 'ping' });
+  assert.equal(C.ws.sent.at(-1), '{"type":"pong"}');
   C.a.go();
   await C.done;
   assert.equal(C.a.s.writes.join(''), 'ls' + '.'.repeat(62));

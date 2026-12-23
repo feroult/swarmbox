@@ -28,6 +28,7 @@ const FRESH_MS = 5000;       // heard from the box this recently: the action goe
 const WATCH_MS = 3000;       // an action without an answer for this long: is the box still there?
 const LATE_MS = 2000;        // the box is back: how long the first request may still bring its answer
 const HEALTH_MS = 20000;     // one sign of life may take this long: a front door may hold it while a machine wakes
+const HEDGE_MS = 2000;       // no answer yet: a second request beside it, as the first may be stuck on a dead connection
 const STALE_MS = 1000;       // the box is heard while a sign of life has hung for this long: ask again, on a new connection
 const NOW_MS = 5000;         // boxNow: later than this is not now
 const PAUSES = [500, 1000, 2000, 3000, 5000];
@@ -63,9 +64,10 @@ function boxAnswers(call) {
       const started = Date.now();
       const limit = setTimeout(() => ctl.abort(), HEALTH_MS);
       me.wake = (force) => { if (force || Date.now() - started >= STALE_MS) ctl.abort(); };
-      const r = await fetch('/api/health', { cache: 'no-store', signal: ctl.signal }).catch(() => null);
+      const own = await askLife(ctl.signal);
       clearTimeout(limit);
-      if (r && fromBox(r)) return Date.now() - me.since;
+      ctl.abort();   // the one that hangs, when the other answered
+      if (own) return Date.now() - me.since;
       await new Promise((resolve) => {
         const pause = setTimeout(resolve, PAUSES[Math.min(n, PAUSES.length - 1)]);
         me.wake = () => { clearTimeout(pause); resolve(); };
@@ -77,6 +79,28 @@ function boxAnswers(call) {
   tell();
   return me.promise;
 }
+
+// Asks once, and once more beside it when the answer is late; true with the first one that is the box's
+function askLife(signal) {
+  return new Promise((resolve) => {
+    let open = 0;
+    let hedge = null;
+    const ask = async () => {
+      open += 1;
+      const r = await fetch('/api/health', { cache: 'no-store', signal }).catch(() => null);
+      open -= 1;
+      const own = Boolean(r) && fromBox(r);
+      if (!own && open) return;
+      clearTimeout(hedge);
+      resolve(own);
+    };
+    hedge = setTimeout(ask, HEDGE_MS);
+    ask();
+  });
+}
+
+/** When the box was last heard, by any way (ms), 0 before the first. */
+export const boxHeardAt = () => heardAt;
 
 // The box was heard by another way (a message of the events socket): what waits asks again now
 export function noteBoxHeard() {

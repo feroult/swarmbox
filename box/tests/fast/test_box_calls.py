@@ -273,6 +273,17 @@ done({ ran });
 """)
         self.assertEqual(got["ran"], ["dark", "light"])
 
+    def test_a_sign_of_life_stuck_on_a_dead_connection_does_not_hold_the_action(self):
+        got = self.page(r"""
+mode = 'held';
+post('a');
+await run(100);
+mode = 'up';                         // the first request never ends; a new one is answered
+await run(2500);
+done({ ran, out, card: card.dataset.state || 'none' });
+""")
+        self.assertEqual((got["ran"], got["out"]["a"][0], got["card"]), (["a"], 200, "none"))
+
     def test_a_slow_action_of_a_box_that_answers_is_left_alone(self):
         got = self.page(r"""
 const real = fetch;
