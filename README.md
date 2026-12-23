@@ -63,6 +63,8 @@ The installer verifies the checksum, pulls the image, and **starts the box autom
 - **Terminal Cockpit:** run `swarmbox` (shortcut `sx`) to attach in your terminal — both the Web Studio and the 24-bit Terminal Cockpit share the same live `herdr-core` sessions, with zero CDN dependencies.
 - **Other agents & keys:** `--default` picks the agent the box starts first — pass `--default codex`, `--default opencode`, `--default antigravity`, `--default grok`, or `--default copilot` instead, add more any time from **Settings › Agents** or `swarmbox addon install NAME`, or forward a host key with `swarmbox env add ANTHROPIC_API_KEY && swarmbox reset`.
 
+**Don't want to run it yourself?** [SwarmBox Cloud](https://swarmbox.cloud/?ref=github-readme), the hosted service, is in private beta — join the waitlist.
+
 ---
 
 ## Worktrees
