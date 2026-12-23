@@ -15,7 +15,7 @@ import path from 'node:path';
 import util from 'node:util';
 import { fileURLToPath } from 'node:url';
 import { WebSocketServer } from 'ws';
-import { HC_BIN, HerdrClient, SB_STATE_DIR, runWorktreeCmd, writeActiveTab } from './hc-client.mjs';
+import { HC_BIN, HerdrClient, SB_STATE_DIR, runWorktreeCmd, setActiveTabLog, writeActiveTab } from './hc-client.mjs';
 import { createPromptStore } from './prompt-store.mjs';
 import { createLayoutStore } from './layout-store.mjs';
 import { createReplyReader } from './last-reply.mjs';
@@ -112,7 +112,9 @@ export function createGateway(options = {}) {
     file: options.layoutFile !== undefined ? options.layoutFile : path.join(SB_STATE_DIR, 'layout.json'),
   });
   const replyReader = options.replyReader || createReplyReader({ agentOf: (name) => getAgent(resolveAgent(name)) });
-  const ptyBridge = createPtyBridge({ hc, eventClients, writeActiveTab, sizeLog: createSizeLog(options.sizeLogFile), recordPrompt });
+  const sizeLog = createSizeLog(options.sizeLogFile);
+  setActiveTabLog(sizeLog);
+  const ptyBridge = createPtyBridge({ hc, eventClients, writeActiveTab, sizeLog, recordPrompt });
 
   const worktreeHub = createWorktreeHub({
     hc,

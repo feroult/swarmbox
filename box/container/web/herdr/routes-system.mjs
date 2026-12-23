@@ -143,7 +143,7 @@ function sendOpError(res, e) {
 
 /** A goal for the sysop, as the Studio sends it (also the mobile API's): `terminal` first becomes the active tab. */
 export function runSysopGoal(text, source, terminal = '', clientId = '', session = '') {
-  if (terminal) writeActiveTab(terminal);
+  if (terminal) writeActiveTab(terminal, { by: 'studio', reason: 'goal' });
   const args = ['goal', '--source', source];
   if (clientId) args.push('--client-id', clientId);
   if (session && session !== 'default' && /^[a-z0-9][a-z0-9_-]{0,31}$/.test(session)) args.push('--session', session);

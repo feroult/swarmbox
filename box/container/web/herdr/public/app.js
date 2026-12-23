@@ -53,6 +53,7 @@ import {
   sendPtyInput,
   disposeSession,
   connectPty,
+  ensureConnectionsAlive,
   openSessionSocket,
   probeTerminal,
   initTerminal,
@@ -121,6 +122,7 @@ import { bindLinkClicks } from './app/link-router.js';
 import { initStudioDock } from './app/studio-dock.js';
 import { initBoxUpdate } from './app/box-update.js';
 import { initStorageNotice } from './app/storage-notice.js';
+import { followsActive } from './app/follow-tab.js';
 import { backgroundUrl, inputGap, watchInput } from './app/background.js';
 import { CONNECT_MS, createConnProbe, inputWorthAProbe } from './app/conn-probe.js';
 import { openDialog, closeDialog, initClosedDialog } from './app/dialog-focus.js';
@@ -483,21 +485,29 @@ function connectEvents({ background = false } = {}) {
         // If events reconnected after a brief blip and the active PTY socket died, heal it automatically
         const sess = activeSession();
         if (!sess || !sess.ws || sess.ws.readyState === 2 || sess.ws.readyState === 3) {
-          connectPty(state.activeId, { silent: true, forceReconnect: true });
+          // as a reconnect, not a switch (connectPty): nobody chose this tab now, so it takes neither the size nor the active tab
+          // from the page in use (a phone that wakes pulled every other page to its tab)
+          if (sess) ensureConnectionsAlive();
+          else connectPty(state.activeId, { silent: true, passive: true });
+          renderTabs();
         } else {
           renderTabs();
         }
       }
     }
-    // The active tab moved elsewhere (the Sysop's focus_tab, the cockpit, another browser): follow it. Only a CHANGE of the server's
-    // active tab counts, so a snapshot sent before this browser's own click (still naming the old tab) never pulls it back.
+    // The active tab moved elsewhere: the page follows it, unless another page moved it while the person types here (app/follow-tab.js)
     if (typeof msg.active === 'string' && msg.active) {
-      const changed = state.lastServerActive !== null && msg.active !== state.lastServerActive;
+      const follow = followsActive({
+        active: msg.active,
+        by: typeof msg.active_by === 'string' ? msg.active_by : '',
+        last: state.lastServerActive,
+        activeId: state.activeId,
+        known: state.terminals.some((t) => t.address === msg.active),
+        switchedMs: state.lastLocalTabSwitchMs,
+        typedMs: state.lastTerminalKeyMs,
+      });
       state.lastServerActive = msg.active;
-      const recentlySwitchedLocally = (Date.now() - state.lastLocalTabSwitchMs) < 1200;
-      if (changed && !recentlySwitchedLocally && msg.active !== state.activeId && state.terminals.some((t) => t.address === msg.active)) {
-        connectPty(msg.active, { passive: true });
-      }
+      if (follow) connectPty(msg.active, { passive: true });
     }
     if (msg.sysop) renderSysop(msg.sysop);
   };

@@ -368,7 +368,7 @@ export async function handleWorktreeRoutes(req, res, url, pathname, { hc, hub, w
     const createdTerm = (created && created.terminal) || created;
     const addr = createdTerm && createdTerm.address;
     if (addr) {
-      writeActiveTab(addr);
+      writeActiveTab(addr, { by: 'studio', reason: 'open' });
       hc.terminals.set(addr, createdTerm);
     }
     worktreeHub.refreshPendingWorktrees();

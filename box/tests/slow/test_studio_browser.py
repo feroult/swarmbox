@@ -554,6 +554,60 @@ class StudioInTheBrowser(unittest.TestCase):
         for kind in ("mousePressed", "mouseReleased"):
             page.send("Input.dispatchMouseEvent", {"type": kind, "x": x, "y": y, "button": "left", "clickCount": 1})
 
+    def test_a_page_typed_in_keeps_its_tab_when_another_page_wakes_or_switches(self):
+        # __cut: the page's new sockets fail, the terminal's until the events socket has spoken (the order that a phone's wake can have)
+        init = ("{ const R = WebSocket; window.__ws = []; window.__cut = false; window.WebSocket = class extends R { constructor(u, p) {"
+                " super(window.__cut === true || (window.__cut && String(u).includes('/ws/pty/')) ? 'ws://127.0.0.1:9/' : u, p); window.__ws.push(this);"
+                " if (String(u).includes('/ws/events')) this.addEventListener('message', () => { if (window.__cut === 'pty') window.__cut = false; }); } }; }")
+        shown = "document.getElementById('term-ctx-title').textContent"
+        row = "[...document.querySelectorAll('#sidebar-tabs .tab-item')].find((r) => r.textContent.startsWith(%s))"
+        other = self.open(DESK, init=init)
+        desk = self.open(DESK)
+
+        def go(page, name):
+            page.eval("%s.click(), true" % (row % js(name)))
+            page.wait_for("%s === %s" % (shown, js(name)), 5, "the switch to %s" % name)
+
+        def type_key():
+            desk.send("Input.dispatchKeyEvent", {"type": "keyDown", "key": "1", "text": "1"})
+            desk.send("Input.dispatchKeyEvent", {"type": "keyUp", "key": "1"})
+
+        def marker():
+            with open(os.path.join(self.stack.env["SB_RUN_DIR"], "herdr-active-tab"), encoding="utf-8") as fh:
+                return fh.read().strip()
+
+        with self.step(desk, "wake"):
+            time.sleep(1.5)   # past the grace after a page's own first tab
+            go(other, "beta")
+            desk.wait_for("%s === 'beta'" % shown, 5, "an idle page following")
+            other.eval("window.__cut = true; for (const w of window.__ws) w.close(); true")
+            go(desk, "alpha")
+            time.sleep(1.5)   # past the grace after this page's own switch
+            alpha = marker()
+            # the events socket comes back first, now, not when its retry timer (slow in a page behind another) says so
+            other.eval("window.__cut = 'pty'; import('/app/state.js').then(({ actions }) => actions.connectEvents()).then(() => true)")
+            other.wait_for("window.__cut === false && window.__ws.some((w) => w.url.includes('/ws/pty/') && w.readyState === 1)", 20, "the other page back")
+            time.sleep(1)
+            self.assertEqual(marker(), alpha, "a page that woke made its tab the active one")
+            self.assertEqual(desk.eval(shown), "alpha")
+        with self.step(desk, "typing"):
+            desk.eval("document.querySelector('.term-pane.active .xterm-helper-textarea').focus(), true")
+            type_key()
+            go(other, "alpha")
+            go(other, "beta")
+            time.sleep(1.5)
+            self.assertNotEqual(marker(), alpha)
+            self.assertEqual(desk.eval(shown), "alpha", "another page's switch took the terminal from under the keys")
+            beta = marker()
+            go(other, "alpha")
+            time.sleep(1.5)
+            # a program of the box (swarmbox-tabs focus) is followed, typing or not
+            with open(os.path.join(self.stack.env["SB_RUN_DIR"], "herdr-active-tab"), "w", encoding="utf-8") as fh:
+                fh.write(beta)
+            desk.wait_for("%s === 'beta'" % shown, 15, "the page following a program of the box")
+            go(desk, "alpha")
+            self.assert_no_errors(desk)
+
     def test_desk_a_press_on_a_tab_from_a_text_field_gives_its_terminal_the_keys(self):
         page = self.open(DESK)
         beta = "[...document.querySelectorAll('#sidebar-tabs .tab-item')].find((r) => r.textContent.startsWith('beta'))"

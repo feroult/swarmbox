@@ -1787,7 +1787,7 @@ export function connectPty(address, opts = {}) {
   sess.paneEl.classList.add('active');
   sess.paneEl.inert = false;
 
-  if (isNew || opts.forceReconnect || !sess.ws || sess.ws.readyState === 2 || sess.ws.readyState === 3) {
+  if (isNew || !sess.ws || sess.ws.readyState === 2 || sess.ws.readyState === 3) {
     openSessionSocket(sess, { silent: Boolean(opts.silent), reset: !isNew, passive: Boolean(opts.passive) });
   } else {
     // Instant 0ms tab switch: live terminal & exact scroll position preserved!
@@ -1871,6 +1871,12 @@ export function initTerminal() {
 
   document.addEventListener('pointerdown', onUserChannelActivity, { capture: true, passive: true });
   document.addEventListener('keydown', onUserChannelActivity, { capture: true, passive: true });
+  // a key, or the text of a phone's keyboard or an input method, in a terminal: another page's tab switch waits (follow-tab.js)
+  const noteTyping = (e) => {
+    if (e.target && e.target.classList && e.target.classList.contains('xterm-helper-textarea')) state.lastTerminalKeyMs = Date.now();
+  };
+  document.addEventListener('keydown', noteTyping, { capture: true, passive: true });
+  document.addEventListener('input', noteTyping, { capture: true, passive: true });
   document.addEventListener('wheel', onUserChannelActivity, { capture: true, passive: true });
 
   // Clicking anywhere on the terminal canvas (without a drag selection) restores keyboard focus

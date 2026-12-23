@@ -92,7 +92,9 @@ const bridge = createPtyBridge({ hc, eventClients: new Set(), writeActiveTab(a) 
 const req = { headers: {}, socket: { remoteAddress: '127.0.0.1' } };
 await bridge.handlePtyConnection(new FakeWs(), new URL('http://x/ws/pty/t1?cols=100&rows=30&reconnect=1&clientId=c1'), req);
 await bridge.handlePtyConnection(new FakeWs(), new URL('http://x/ws/pty/t2?cols=100&rows=30&reconnect=1&focused=0&clientId=c1'), req);
-assert.deepEqual(written, ['t1'], 'a background pane named itself the active tab');
+assert.deepEqual(written, [], 'a reconnect or a background pane named itself the active tab');
+await bridge.handlePtyConnection(new FakeWs(), new URL('http://x/ws/pty/t2?cols=100&rows=30&clientId=c1'), req);
+assert.deepEqual(written, ['t2']);
 console.log('ok');
 """
 
@@ -114,7 +116,7 @@ class PtySizeLogTest(unittest.TestCase):
     def test_the_log_says_who_attached_and_who_changed_the_size(self):
         self.run_harness(HARNESS, os.path.join(self.tmp, "state", "pty-size.log"))
 
-    def test_a_background_pane_never_names_the_active_tab(self):
+    def test_a_reconnect_or_a_background_pane_never_names_the_active_tab(self):
         self.run_harness(ACTIVE_HARNESS)
 
     def test_chrome_on_an_iphone_is_named_chrome_not_left_as_the_raw_string(self):

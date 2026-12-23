@@ -77,11 +77,34 @@ export function uniqueTabName(raw, prefix = 'tab', existing = []) {
 // ---------------------------------------------------------------------------
 // Active tab tracking (consumed by swarmbox-tabs active and swarmbox-sysop)
 // ---------------------------------------------------------------------------
-export function writeActiveTab(addr) {
+// The last tab this server named or saw named, and who did it: a page's id, 'studio' or 'mobile' for their requests, '' for a
+// program of the box (it writes the file itself: swarmbox-tabs, the cockpit). The pages decide by it whether to follow
+// (public/app/follow-tab.js), and the size log says every change (`active`).
+const activeSeen = { addr: null, by: '' };
+let activeLog = () => {};
+export function setActiveTabLog(log) { activeLog = log || (() => {}); }
+
+export function writeActiveTab(addr, { by = '', client = '', reason = '' } = {}) {
   if (!addr || typeof addr !== 'string') return;
+  const from = activeTab().active;
   try {
     writeFileAtomic(path.join(SB_RUN_DIR, 'herdr-active-tab'), addr + '\n', { mode: 0o644, dirMode: 0o755 });
-  } catch (_) {}
+  } catch (_) { return; }
+  if (from === addr) return;
+  activeSeen.addr = addr;
+  activeSeen.by = by;
+  activeLog('active', { from: from || '-', to: addr, by: client || by, reason });
+}
+
+/** The active tab and who made it so: { active, active_by }. */
+export function activeTab() {
+  const addr = readActiveTab();
+  if (addr !== activeSeen.addr) {
+    if (activeSeen.addr !== null) activeLog('active', { from: activeSeen.addr, to: addr || '-', by: 'box', reason: 'file' });
+    activeSeen.addr = addr;
+    activeSeen.by = '';
+  }
+  return { active: addr, active_by: activeSeen.by };
 }
 
 export function readActiveTab() {

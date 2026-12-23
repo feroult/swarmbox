@@ -162,6 +162,7 @@ export const state = {
   activeId: null,
   lastServerActive: null,
   lastLocalTabSwitchMs: 0,
+  lastTerminalKeyMs: 0,   // the last key in a terminal of this page (follow-tab.js)
   currentThemeKey: 'catppuccin',
   tabSessions: new Map(),
   eventsWs: null,

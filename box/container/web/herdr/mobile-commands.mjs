@@ -287,7 +287,7 @@ export async function handleMobileCommand(req, res, url, route, { m, ctx, send, 
   const agentOf = (snap, id) => (AGENT_ID.test(id) ? snap.agents.find((a) => a.agent_id === id) : null);
   const hint = (snap, id) => {
     // the pointed agent becomes the active tab (what "this one" means for the sysop), only when it is one of the box's
-    if (typeof id === 'string' && agentOf(snap, id)) writeActiveTab(id);
+    if (typeof id === 'string' && agentOf(snap, id)) writeActiveTab(id, { by: 'mobile', reason: 'pointed' });
   };
   /** Fail-closed audit write: refuses the mutation if the audit log cannot be written. */
   const auditOrFail = (event, fields) => {

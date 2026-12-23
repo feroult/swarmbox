@@ -178,7 +178,7 @@ export async function createTabSession(body, { hc, hub, worktreeHub, runWt }) {
     createdTerm = (created && created.terminal) || created;
     addr = createdTerm && createdTerm.address;
     if (addr) {
-      writeActiveTab(addr);
+      writeActiveTab(addr, { by: 'studio', reason: 'open' });
       hc.terminals.set(addr, createdTerm);
     }
   } finally {
@@ -285,7 +285,7 @@ export async function wakePinSession(pinId, body, { hc, hub, worktreeHub, runWt 
   const liveTerms = hc.listSnapshot();
   const already = liveTerms.find((t) => t.labels && t.labels['swarmbox.pin_id'] === pinId);
   if (already) {
-    writeActiveTab(already.address);
+    writeActiveTab(already.address, { by: 'studio', reason: 'wake' });
     return { status: 200, body: { ok: true, terminal: already, already_live: true } };
   }
   let cwd = pin.cwd || HOME;
@@ -355,7 +355,7 @@ export async function wakePinSession(pinId, body, { hc, hub, worktreeHub, runWt 
   const createdTerm = (created && created.terminal) || created;
   const addr = createdTerm && createdTerm.address;
   if (addr) {
-    writeActiveTab(addr);
+    writeActiveTab(addr, { by: 'studio', reason: 'wake' });
     hc.terminals.set(addr, createdTerm);
   }
   if (createdWorktree) worktreeHub.refreshPendingWorktrees();
@@ -453,7 +453,7 @@ export async function handleTabAndPinRoutes(req, res, url, pathname, { hc, hub, 
 
       if (action === 'focus' && req.method === 'POST') {
         if (!hc.terminals.has(termId)) { sendJson(res, 404, NO_SUCH_TAB); return true; }
-        writeActiveTab(termId);
+        writeActiveTab(termId, { reason: 'focus-request' });
         sendJson(res, 200, { ok: true, active: termId });
         return true;
       }
