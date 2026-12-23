@@ -53,6 +53,7 @@ read in the image and the cell is the identifier I took from it. Source links po
 | `bzip2` | BSD-variant, GPL-2 | 1.0.8-6 | https://sources.debian.org/src/bzip2/ |
 | `ca-certificates` | GPL-2+, MPL-2.0 | 20250419+deb13u1 | https://sources.debian.org/src/ca-certificates/ |
 | `chromium` | mixed, 22 identifiers (main part: see the note; complete list in docs/debian-packages.tsv) | 156.0.8078.114-1~deb13u1 | https://sources.debian.org/src/chromium/ |
+| `chromium-l10n` | mixed, 22 identifiers (main part: see the note; complete list in docs/debian-packages.tsv) | 156.0.8078.114-1~deb13u1 | https://sources.debian.org/src/chromium/ |
 | `curl` | 12 identifiers, among them BSD-3-Clause, BSD-3-clause, BSD-4-Clause-UC, FSFULLR (complete list in docs/debian-packages.tsv) | 8.14.1-2+deb13u7 | https://sources.debian.org/src/curl/ |
 | `bind9-dnsutils` | 10 identifiers, among them BSD-2-clause, BSD-3-clause, CC0-1.0, FSFAP (complete list in docs/debian-packages.tsv) | 1:9.20.30-1~deb13u1 | https://sources.debian.org/src/bind9/ |
 | `file` | 5 identifiers, among them BSD-2-Clause-alike, BSD-2-Clause-netbsd, BSD-2-Clause-regents, MIT-Old-Style-with-legal-disclaimer-2 (complete list in docs/debian-packages.tsv) | 1:5.46-5 | https://sources.debian.org/src/file/ |

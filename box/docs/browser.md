@@ -36,7 +36,8 @@ An agent session that is running keeps the browser it had; the next one gets the
   the DevTools port every 5 s (`/proc/net/tcp`). Each MCP server and each viewer holds one websocket. After `idleMinutes` (default
   10; 0 never) with none, it stops Chromium and removes its profile. The next use starts it again in about half a second.
 - The profile is new at every start (`profile: fresh`, the default), so logins do not survive a stop; `profile: kept` keeps cookies and
-  logins between starts (Settings, below).
+  logins between starts (Settings, below). Chromium writes new cookies to disk within about 30 s: a stop sooner than that after a
+  sign-in loses it.
 - One exception to "nothing before the first use": the very first session after the command line changes has no discovery cache
   yet, so `swarmbox-mcp-lazy` runs the server at once and Chromium starts with it (then stops when idle).
 
@@ -44,8 +45,10 @@ Chromium is started with `--remote-debugging-address=127.0.0.1` and without `--r
 `Origin` (a web page, including one Chromium itself opened) is refused, so a page an agent visits cannot drive the browser over CDP.
 A viewer reaches it through a proxy that drops the `Origin` header.
 
-Its user agent is Chromium's own without "Headless" (`Chrome/<major>.0.0.0`, from `chromium --version`): sites such as x.com
-answer 403 to `HeadlessChrome` and 200 to the same request with `Chrome`.
+It is the ordinary Chromium on the platform with no display (`--ozone-platform=headless`), not `--headless`: that one calls itself
+`HeadlessChrome`, to which sites such as x.com answer 403, and a `--user-agent` over it empties the client hints (architecture,
+bitness, full version list). This way the user agent and the hints are Chromium's own and agree. `--keep-alive-for-test` keeps it
+running when its last tab closes, as `--headless` does.
 
 ## Watching it: the Browser page
 
@@ -148,10 +151,11 @@ The section reads `GET /api/browser` again every 5 s while it is on screen: the 
 
 ## Looking like a person's browser
 
-Sites that fight bots read more than the user agent. Besides dropping "Headless" from it, the shared Chromium reports a 1920x1080
-screen (headless says 800x600, smaller than its own window), has WebGL by software (`--enable-unsafe-swiftshader`; a browser with
+Sites that fight bots read more than the user agent. Besides its own user agent and client hints, the shared Chromium reports a
+1920x1080 screen, has WebGL by software (`--enable-unsafe-swiftshader`; a browser with
 none is rare; it costs no memory until a page draws with WebGL: 278 MB PSS at about:blank with it or with `--disable-gpu`)
-and asks for the languages of the person's browser (`detected` in `language.json`, else the Studio's language, then English). What it cannot hide: its address is the box's, it has no history, and the WebGL renderer says SwiftShader. A kept profile
+and asks for the languages of the person's browser (`detected` in `language.json`, else the Studio's language, then English); the first one is also its own locale (`Intl`), through
+`LANGUAGE` and the image's `chromium-l10n`. What it cannot hide: its address is the box's, it has no history, and the WebGL renderer says SwiftShader. A kept profile
 (`"profile": "kept"`) with a site's login in it is what makes challenges rare: sign in once on the Browser page.
 
 ## Measured

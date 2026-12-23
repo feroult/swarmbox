@@ -28,6 +28,7 @@ ca-certificates	20250419+deb13u1	GPL-2+, MPL-2.0	https://sources.debian.org/src/
 catatonit	0.2.1-2+b14	GPL-2+, MPL-2.0	https://sources.debian.org/src/catatonit/	
 chromium	156.0.8078.114-1~deb13u1	Apache-2.0, Apple-license, BSD-2-clause, BSD-3-clause, BSL-1, GPL-2+, GPL-2.0, GPL-3+, ICU, ISC, LGPL-2, LGPL-2+, LGPL-2.0+, LGPL-2.1, LGPL-2.1+, MIT, MPL-1.1, MPL-1.1 or GPL-2+ or LGPL-2.1+, MPL-1.1 or GPL-2.0 or LGPL-2.1, MPL-2.0, Ms-PL, Public-domain, Unicode, zlib	https://sources.debian.org/src/chromium/	
 chromium-common	156.0.8078.114-1~deb13u1	Apache-2.0, Apple-license, BSD-2-clause, BSD-3-clause, BSL-1, GPL-2+, GPL-2.0, GPL-3+, ICU, ISC, LGPL-2, LGPL-2+, LGPL-2.0+, LGPL-2.1, LGPL-2.1+, MIT, MPL-1.1, MPL-1.1 or GPL-2+ or LGPL-2.1+, MPL-1.1 or GPL-2.0 or LGPL-2.1, MPL-2.0, Ms-PL, Public-domain, Unicode, zlib	https://sources.debian.org/src/chromium/	
+chromium-l10n	156.0.8078.114-1~deb13u1	Apache-2.0, Apple-license, BSD-2-clause, BSD-3-clause, BSL-1, GPL-2+, GPL-2.0, GPL-3+, ICU, ISC, LGPL-2, LGPL-2+, LGPL-2.0+, LGPL-2.1, LGPL-2.1+, MIT, MPL-1.1, MPL-1.1 or GPL-2+ or LGPL-2.1+, MPL-1.1 or GPL-2.0 or LGPL-2.1, MPL-2.0, Ms-PL, Public-domain, Unicode, zlib	https://sources.debian.org/src/chromium/	
 conmon	2.1.12-4	Apache-2.0	https://sources.debian.org/src/conmon/	
 containers-storage	1.57.2+ds1-1+b2	Apache-2.0, BSD-3-clause	https://sources.debian.org/src/golang-github-containers-storage/	
 coreutils	9.7-3	BSD-4-clause-UC, FSFULLR, GFDL-NIV-1.3, GPL-3+, GPL-3+ and BSD-4-clause-UC, GPL-3+ and ISC, ISC	https://sources.debian.org/src/coreutils/	
