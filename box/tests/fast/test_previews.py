@@ -243,6 +243,25 @@ class TestProxy(Harness):
     def test_a_refused_preview_page_may_be_framed_by_nothing_else(self):
         self.assertEqual(self.frame_policies("%d.localhost" % self.app, "/"), ["frame-ancestors 'self'", "SAMEORIGIN"])
 
+    def test_the_box_answers_its_own_two_paths_of_a_preview_and_returns_only_to_its_studio(self):
+        """A preview behind a login was a blank frame: the Studio asks /__swarmbox/frame, and signs in through /__swarmbox/return"""
+        port = dead_port(self)   # the box answers, whatever the app does
+        self.cli(str(port), "--name", "hello")
+        with open(os.path.join(os.path.dirname(self.registry), "previews-host.json"), "w") as f:
+            json.dump({"domains": ["example.org"], "studio": ["web.example.org"]}, f)
+        status, headers, body = self.get("hello.example.org", "/__swarmbox/frame")
+        self.assertEqual(status, 200)
+        self.assertIn("swarmbox:preview-frame", body)
+        self.assertTrue(headers["content-security-policy"].endswith("frame-ancestors 'self' https://web.example.org"))
+        self.assertNotIn("x-frame-options", headers)
+        back = "/__swarmbox/return?studio="
+        status, headers, _ = self.get("hello.example.org", back + "web.example.org")
+        self.assertEqual((status, headers.get("location")), (302, "https://web.example.org/?preview=signed-in"))
+        for other in ("evil.example", "web.example.org.evil.example", "web.example.org@evil.example", ""):
+            status, headers, _ = self.get("hello.example.org", back + other)
+            self.assertEqual((status, headers.get("location")), (404, None), other)
+        self.assertEqual(self.get("9.example.org", "/__swarmbox/frame")[0], 404, "a port not shared has no path of the box")
+
     def test_a_redirect_to_the_loopback_stays_on_the_public_name(self):
         self.cli(str(self.app))
         status, headers, _ = self.get("%d.localhost" % self.app, "/redir")

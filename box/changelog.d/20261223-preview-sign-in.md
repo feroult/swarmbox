@@ -1,0 +1,1 @@
+- Fixed: a preview opened inside the installed app, or in the Previews panel, was a blank page when the login in front of the box (Cloudflare Access, SwarmBox Cloud) had not been done for the preview's own address. A card now says so: **Sign in** goes through the login and comes back to the same preview, and **Open in the browser** opens it outside.

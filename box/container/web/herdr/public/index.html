@@ -645,9 +645,20 @@
     </div>
     <iframe class="page-panel-frame" id="page-panel-frame" src="about:blank"></iframe>
     <div class="page-panel-site hidden" id="page-panel-site-wrap">
-      <iframe class="page-panel-site-frame" id="page-panel-site" src="about:blank" referrerpolicy="no-referrer"
+      <iframe class="page-panel-site-frame" id="page-panel-site" src="about:blank" referrerpolicy="strict-origin"
         sandbox="allow-scripts allow-same-origin allow-forms allow-popups allow-popups-to-escape-sandbox allow-modals allow-downloads"
         allow="clipboard-read; clipboard-write; fullscreen"></iframe>
+      <section class="panel-signin" id="panel-signin" aria-labelledby="panel-signin-title" aria-describedby="panel-signin-text" hidden>
+        <span class="panel-signin-mark" aria-hidden="true">
+          <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="4.5" y="10.5" width="15" height="10" rx="2.5"/><path d="M8 10.5V7.5a4 4 0 0 1 8 0v3"/><path d="M12 14.5v2"/></svg>
+        </span>
+        <h3 id="panel-signin-title" tabindex="-1" data-i18n="page.signin_title">Sign in to see this preview</h3>
+        <p id="panel-signin-text" data-i18n="page.signin_text">This preview has a sign-in of its own. When it is done, you come back to this screen.</p>
+        <div class="panel-signin-acts">
+          <button type="button" class="sbtn-primary" id="btn-panel-signin" data-i18n="page.signin_go">Sign in</button>
+          <a class="sbtn-ghost" id="btn-panel-signin-browser" href="about:blank" target="_blank" rel="noopener" data-i18n="page.panel_browser">Open in the browser</a>
+        </div>
+      </section>
     </div>
   </aside>
 </div>

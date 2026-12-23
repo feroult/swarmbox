@@ -290,6 +290,62 @@ console.log(JSON.stringify({ loading, after: panel.frameLoad().site }));
 """)
         self.assertEqual(got, {"loading": {"load": "loading", "site": "https://5173-app.example.dev/"}, "after": "ok"})
 
+    def test_a_preview_whose_address_needs_a_sign_in_shows_the_card_and_opens_again_after_it(self):
+        """Behind a login (a tunnel, a cloud) the login page refuses the frame, whose `load` fires all the same: a blank page"""
+        got = run_node(self, r"""
+const el = (id) => (els[id] = { hidden: true, attrs: {}, classList: cls([]), textContent: '', focus() {}, addEventListener(t, fn) { this.click = fn; },
+  setAttribute(k, v) { this.attrs[k] = v; }, removeAttribute(k) { delete this.attrs[k]; } });
+['panel-signin', 'panel-signin-title', 'panel-signin-text', 'btn-panel-signin', 'btn-panel-signin-browser'].forEach(el);
+for (const e of Object.values(els)) e.addEventListener ??= () => {};
+const listeners = new Set();
+window.addEventListener = (type, fn) => { if (type === 'message') listeners.add(fn); };
+window.removeEventListener = (type, fn) => listeners.delete(fn);
+document.addEventListener = () => {};
+const word = (frame) => [...listeners].forEach((fn) => fn({ source: frame.contentWindow, origin: 'null', data: { type: 'swarmbox:preview-frame' } }));
+let check = null;
+const plain = document.createElement;
+document.createElement = (tag) => (tag !== 'iframe' ? plain(tag) : { attrs: {}, contentWindow: {}, setAttribute(k, v) { this.attrs[k] = v; },
+  addEventListener(type, fn) { this.loaded = fn; }, remove() { this.gone = true; } });
+els['page-panel-site-wrap'].append = (f) => { check = f; };
+const store = {};
+globalThis.localStorage = { getItem: (k) => store[k] ?? null, setItem: (k, v) => { store[k] = v; }, removeItem: (k) => { delete store[k]; } };
+globalThis.fetch = async () => new Response('{}', { status: 200, headers: { 'X-SwarmBox-Instance': 'x' } });
+const went = [];
+Object.assign(location, { host: 'studio', href: 'https://studio/', assign: (u) => went.push(u) });
+history.replaceState = (st, _, u) => { location.href = 'https://studio' + u; };
+const URL_ = 'https://demo.example.dev/docs?a=1';
+const look = () => ({ load: panel.frameLoad().site, card: !els['panel-signin'].hidden, title: els['panel-signin-title'].textContent });
+panel.initPagePanel();
+
+panel.openSite(URL_, 'demo');
+const asked = { src: check.src, sandbox: check.attrs.sandbox };
+panel.frameLoaded('site');
+const waiting = { ...look(), checking: els['page-panel-site-wrap'].classList.contains('checking') };
+word(check);
+const signedIn = { ...look(), gone: check.gone };
+
+const refused = async () => { panel.frameLoaded('site'); check.loaded(); await new Promise((r) => realSetTimeout(r, 900)); };
+panel.reloadPreview();
+await refused();
+const out = look();
+els['btn-panel-signin'].click();
+panel.closePanel();
+location.href = 'https://studio/?preview=signed-in&x=1';
+const resumed = panel.resumePreview();
+const back = { resumed, preview: state.pagePanelPreview, href: location.href, again: panel.resumePreview() };
+await refused();
+console.log(JSON.stringify({ asked, waiting, signedIn, out, went, back, failed: look(), left: Object.keys(store) }));
+""")
+        self.assertEqual(got["asked"], {"src": "https://demo.example.dev/__swarmbox/frame", "sandbox": "allow-scripts"})
+        self.assertEqual(got["waiting"], {"load": "loading", "card": False, "title": "", "checking": True})
+        self.assertEqual(got["signedIn"], {"load": "ok", "card": False, "title": "", "gone": True})
+        self.assertEqual(got["out"], {"load": "signin", "card": True, "title": "Sign in to see this preview"})
+        self.assertEqual(got["went"], ["https://demo.example.dev/__swarmbox/return?studio=studio"])
+        self.assertEqual(got["back"], {"resumed": True, "preview": {"url": "https://demo.example.dev/docs?a=1", "title": "demo"},
+                                       "href": "https://studio/?x=1", "again": False})
+        self.assertEqual(got["failed"], {"load": "signin", "card": True, "title": "The preview does not open here"})
+        self.assertEqual(got["left"], [])
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)
