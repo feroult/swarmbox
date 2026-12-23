@@ -1,2 +1,0 @@
-- Changed: the browser, the previews, the usage, the file viewer and the Sysop panel tell of a box that does not answer with the same connection card as the rest of the Web Studio, in its panel and in a tab of their own; a message, an answer, a recording or a pasted image waits for the box instead of being lost.
-- Changed: a key of the phone's row and an interrupt are never kept for a box that is away: they go at once or not at all, and the card says so.

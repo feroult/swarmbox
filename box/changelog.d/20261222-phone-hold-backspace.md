@@ -1,1 +1,0 @@
-- Fixed: on an iPhone or iPad, holding Backspace in the terminal keeps deleting instead of stopping after one character; on any touch device it goes faster the longer it is held.

@@ -1,1 +1,0 @@
-- Fixed: the automatic tab name comes from the whole prompt, not its first 280 characters, so a long prompt that starts with an example or some context is named after what it asks for.

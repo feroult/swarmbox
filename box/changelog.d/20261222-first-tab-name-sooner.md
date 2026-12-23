@@ -1,1 +1,0 @@
-- Fixed: a tab whose first prompt was sent through the Sysop (by voice, for example) gets its automatic name a few seconds later, as one typed by hand does, instead of when the agent's turn ends; with several agents at work, a prompt sent while another tab was being named is no longer missed.

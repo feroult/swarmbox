@@ -1,2 +1,0 @@
-- Changed: in the Web Studio, a change in Settings or an action on a tab made while the box does not answer now waits for it instead of failing: the connection card names what waits, with Cancel, and it runs once when the box is back.
-- Fixed: two shells or agents launched at the same moment no longer fail with "a live terminal is already named".
