@@ -7,6 +7,7 @@
 //   and its pixel density (Emulation.setDeviceMetricsOverride), JPEG while it moves, a lossless screenshot once it is still; the
 //   screencast sends frames only on a repaint, so a screenshot is taken at once too. Pointer, wheel, touch and keys go back as
 //   Input.dispatch* events; on a phone the Keyboard button focuses a hidden text area whose input is sent as Input.insertText.
+//   A paste (Cmd+V, Ctrl+V) carries this device's clipboard: the page gets a paste event, then the text unless it took the event.
 // - The agents' steps come from GET /api/browser/activity (the journal of `swarmbox-browser mcp`), named by their tab (GET /api/tabs).
 
 import { el } from './app/dom.js';
@@ -530,6 +531,29 @@ function askCursor(p) {
     .then((r) => done(r.result && r.result.result && r.result.result.value));
 }
 
+// Paste this device's text where the page's focus is. The page first gets a paste event of its own (an editor, or a code split over
+// several boxes, takes it itself: then it answers true); else the text is typed there. A frame of another site cannot be reached by
+// the event and gets the text alone.
+const PASTE_JS = `((text) => {
+  let el = document.activeElement;
+  for (;;) {
+    let inner = null;
+    try { inner = (el.shadowRoot && el.shadowRoot.activeElement) || (el.contentDocument && el.contentDocument.activeElement); } catch (_) {}
+    if (!inner) break;
+    el = inner;
+  }
+  if (!el) return false;
+  const data = new DataTransfer();
+  data.setData('text/plain', text);
+  return !el.dispatchEvent(new ClipboardEvent('paste', { clipboardData: data, bubbles: true, cancelable: true, composed: true }));
+})`;
+async function paste(text) {
+  const ws = S.ws;
+  const r = await send('Runtime.evaluate', { expression: `${PASTE_JS}(${JSON.stringify(text)})`, returnByValue: true, silent: true, userGesture: true });
+  const taken = r && r.result && r.result.result && r.result.result.value === true;
+  if (!taken && S.ws === ws) send('Input.insertText', { text });   // not in another tab, when the switch came first
+}
+
 function bindInput() {
   const img = $('b-screen');
   img.addEventListener('contextmenu', (e) => e.preventDefault());
@@ -578,19 +602,29 @@ function bindInput() {
     }
     touch = null;
   }, { passive: true });
+  const kbd = $('b-kbd');
   img.addEventListener('keydown', (e) => {
+    // the browser pastes for sure only where text can go: the hidden text area takes the focus for the paste, which gives it back
+    if ((e.metaKey || e.ctrlKey) && !e.altKey && e.key.toLowerCase() === 'v') kbd.focus({ preventScroll: true });
     if (e.metaKey || e.ctrlKey) return;
     if (key(e)) e.preventDefault();
     else if (e.key.length === 1) { e.preventDefault(); send('Input.insertText', { text: e.key }); }
   });
   // the phone's keyboard: what is typed in the hidden text area goes to the page, the area stays empty
-  const kbd = $('b-kbd');
   kbd.addEventListener('keydown', (e) => { if (key(e)) e.preventDefault(); });
   kbd.addEventListener('input', () => {
     if (kbd.value) send('Input.insertText', { text: kbd.value });
     kbd.value = '';
   });
   $('b-kbd-btn').addEventListener('click', () => kbd.focus());
+  for (const target of [img, kbd]) {
+    target.addEventListener('paste', (e) => {
+      const text = (e.clipboardData && e.clipboardData.getData('text/plain')) || '';
+      e.preventDefault();
+      if (text) paste(text);
+      if (!matchMedia('(pointer: coarse)').matches) img.focus();   // on a phone the text area keeps its keyboard up
+    });
+  }
 }
 
 // ---- the agents' steps -----------------------------------------------------------------------------------------------------------

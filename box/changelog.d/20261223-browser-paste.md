@@ -1,0 +1,1 @@
+- Fixed: Cmd+V and Ctrl+V on the Browser page now paste this device's text into the page on show; before, the shortcut did nothing, on any system.

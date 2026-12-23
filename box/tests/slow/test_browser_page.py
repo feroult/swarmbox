@@ -52,6 +52,12 @@ class Site(http.server.BaseHTTPRequestHandler):
                     "<a href='/page/x' style='position:absolute;left:0;top:0;width:200px;height:100px;display:block'>link</a>"
                     "<input style='position:absolute;left:0;top:200px;width:200px;height:60px'>"
                     "<div style='position:absolute;left:0;top:400px;width:200px;height:60px;cursor:grab'>drag</div>")
+        elif self.path.startswith("/paste"):
+            # the title is what the two fields hold; the second one takes the paste itself, as an editor does
+            body = ("<!doctype html><title>paste</title><body><input id=a><input id=b><script>"
+                    "const show = () => { document.title = a.value + '|' + b.value; };"
+                    "a.oninput = show; b.onpaste = (e) => { e.preventDefault();"
+                    " b.value = 'own:' + e.clipboardData.getData('text/plain'); show(); };</script>")
         elif self.path.startswith("/dialog/"):
             body = DIALOG % json.dumps(self.path.rsplit("/", 1)[1])
         else:
@@ -325,6 +331,29 @@ class BrowserPage(unittest.TestCase):
             got = self.page.wait_for("(() => { const c = document.getElementById('b-screen').style.cursor;"
                                      " return c === %s ? c : ''; })()" % json.dumps(want), 5, "the %s cursor" % want)
             self.assertEqual(got, want)
+        self.no_errors()
+
+    def test_cmd_v_and_ctrl_v_paste_this_devices_text_into_the_page(self):
+        self.reset()
+        target = self.api("POST", "/api/browser/tabs", {"url": self.base + "/paste"})["id"]
+        self.open_page()
+        self.live("paste")
+
+        def press(key, command, mod):
+            k = {"key": key, "code": "Key" + key.upper(), "windowsVirtualKeyCode": ord(key.upper()), "modifiers": mod}
+            self.page.send("Input.dispatchKeyEvent", dict(k, type="rawKeyDown", commands=[command]))
+            self.page.send("Input.dispatchKeyEvent", dict(k, type="keyUp"))
+
+        # the clipboard of the watching device, filled from its own address bar
+        self.page.eval("(() => { const u = document.getElementById('b-url'); u.focus(); u.value = 'ol\u00e1 1+1'; u.select(); return true; })()")
+        press("c", "copy", 2)
+        for field, mod, want in (("a", 4, 'ol\u00e1 1+1|'), ("b", 2, 'ol\u00e1 1+1|own:ol\u00e1 1+1')):   # 4 is Cmd, 2 is Ctrl
+            self.agent(target, ("Runtime.evaluate", {"expression": "document.getElementById('%s').focus()" % field}))
+            self.page.eval("document.getElementById('b-screen').focus(), true")
+            press("v", "paste", mod)
+            ok = studio_support.wait_until(lambda: any(t["title"] == want for t in self.tabs()), 10)
+            self.assertTrue(ok, "wanted %r, the tabs are %r" % (want, self.tabs()))
+            self.assertEqual(self.state()["focus"], "b-screen", "the page keeps the keys after a paste")
         self.no_errors()
 
     def test_the_address_bar_draws_no_outline_when_focused(self):

@@ -57,6 +57,7 @@ or "Browser" in the command palette). The page:
   still, replaces the last frame with a screenshot at the viewer's full pixel ratio (a JPEG of quality 92), so small text and
   captchas stay legible;
 - sends mouse, wheel, touch and keys back (`Input.*`), with a text field for a phone's keyboard;
+- pastes this device's text into the page with Cmd+V or Ctrl+V;
 - lists the agents' steps beside the page: each browser tool call an agent made, who made it (its tab), its arguments and its answer.
 
 While someone watches, the page sets the viewport to the size of the viewer (`Emulation.setDeviceMetricsOverride`, at the screen's
