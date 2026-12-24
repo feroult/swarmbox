@@ -418,11 +418,17 @@ export async function handleTabAndPinRoutes(req, res, url, pathname, { hc, hub, 
     return true;
   }
 
-  const tabMatch = pathname.match(/^\/api\/tabs\/([^/]+)(?:\/(focus|send|keys|interrupt|answer|worktree|prompts))?$/);
+  const tabMatch = pathname.match(/^\/api\/tabs\/([^/]+)(?:\/(focus|send|keys|interrupt|answer|worktree|prompts|links))?$/);
   if (tabMatch) {
     try {
       const termId = decodeURIComponent(tabMatch[1]);
       const action = tabMatch[2];
+
+      // where the links of the agent's answers go: a replayed terminal has only their words (public/app/answer-links.js)
+      if (action === 'links' && req.method === 'GET') {
+        sendJson(res, 200, { links: hub.answerLinks ? hub.answerLinks(termId) : [] });
+        return true;
+      }
 
       if (!action && req.method === 'PATCH') {
         const body = await readBody(req);

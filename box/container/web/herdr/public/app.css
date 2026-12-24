@@ -2802,6 +2802,8 @@ button.brand:focus-visible { outline: 1px solid var(--accent); outline-offset: 1
 /* Allow native optical browser pinch-zoom without letting the compositor hijack 1-finger scroll;
    manipulation is the WebKit/iOS fallback (iOS ignores standalone pinch-zoom).
    When zoomed in (data-zoomed="1"), allow native 1-finger pan across the zoomed viewport. */
+/* what can be opened on an agent's screen (link-marks.js): the pointer and the finger go through to the terminal */
+.xterm .term-link-mark { pointer-events: none; box-sizing: border-box; border-bottom: 1px solid var(--link, currentColor); }
 .term-pane, .xterm, .xterm-viewport, .xterm-screen {
   touch-action: manipulation;
   touch-action: pinch-zoom;

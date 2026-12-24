@@ -75,6 +75,26 @@ Backspace held on the phone's keyboard keeps deleting until it is let go, one ch
 (`public/app/hold-backspace.js`). iOS repeats the key only in a field with text before the caret, so there the terminal's hidden textarea
 keeps a filler of zero-width spaces: the system deletes from it, and each deletion goes to the terminal. Single taps always take one.
 
+A tap on the terminal (`public/app/terminal-tap.js`) opens the link it is on, and never brings the keyboard then. In an agent's tab the
+keyboard comes only for a tap on its input box: from the top of the box the cursor is in to the foot of the screen, the last four rows
+always; on the rest of the screen, or scrolled further up, a tap does nothing. In a shell a tap anywhere brings it.
+
+## Links
+
+A tap or a click opens an `http(s)` address, a file path the box has, and a hyperlink a program prints (OSC 8, how the agents print a
+Markdown link). Whether a path exists is asked of the box: when the answer comes after the finger lifted, as over a tunnel, the link
+opens then (within 3 seconds, unless something else was touched).
+
+herdr-core's replay, which a page gets when it is loaded or reconnects, keeps a hyperlink's words and colour and drops where it goes. The
+page takes it from the agent's transcript (`GET /api/tabs/<tab>/links`, `last-reply.mjs`; Claude Code and Codex): coloured words that are
+the label of a link in its answers go where that link goes (`public/app/answer-links.js`). A label written with several targets is told
+apart by its order on the screen.
+
+What opens looks like a link (`public/app/link-marks.js`): in an agent's tab the addresses, the absolute paths the box has and the links of
+the answers are underlined, and take the theme's bright blue where the program left them in the default colour. No icon: it would cover a
+character or push the columns of the line. A relative name (`server.mjs`) opens with a tap but is not marked, or half of a coding
+agent's screen would be underlined. A full-screen program gets the colour and no underline (xterm.js hides it there).
+
 ## Selecting text on a phone
 
 A long press on the terminal opens the selection view (`public/app/term-select.js`): the terminal's text, scrollback included, laid over

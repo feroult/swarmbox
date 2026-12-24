@@ -42,6 +42,9 @@ import {
   createTerminalPathLinkProvider,
   createWrappedUrlLinkProvider,
 } from './file-preview.js';
+import { createAnswerLinkProvider } from './answer-links.js';
+import { attachLinkMarks } from './link-marks.js';
+import { guardTapFocus } from './terminal-tap.js';
 import { isKbFrozen, noteRestSize, scheduleKbShift, syncKbOverlay } from './kb-overlay.js';
 import { attachHoldBackspace } from './hold-backspace.js';
 
@@ -896,6 +899,7 @@ export function disposeSession(address) {
     sess.ws = null;
   }
   if (sess.stopScrollbar) sess.stopScrollbar();
+  if (sess.stopLinkMarks) sess.stopLinkMarks();
   // xterm 5.5 never disposes the DPR monitor of its browser service: each disposed terminal would keep a window `resize` listener
   // and, through it, its own service graph. Disposing it first ends both; Terminal.dispose() then disposes the addons it loaded.
   try { sess.term._core._coreBrowserService._screenDprMonitor.dispose(); } catch (_) {}
@@ -1262,6 +1266,16 @@ export function createTabSession(address) {
   paneEl.inert = true;
   dom.terminalHostEl.appendChild(paneEl);
 
+  const openTerminalLink = (event, uri) => {
+    if (/^file:\/\//i.test(uri) || /^\/(?!\/)/.test(uri) || /^~\//.test(uri)) {
+      if (event) event.preventDefault();
+      const newTab = Boolean(event && (event.button === 1 || event.ctrlKey || event.metaKey));
+      openFilePreview(uri, { cwd: terminalCwdFor(address), newTab });
+      return;
+    }
+    if (/^https?:\/\//i.test(uri)) openLink(uri, event);
+  };
+
   const term = new window.Terminal({
     fontFamily: "'JetBrains Mono', 'SwarmBox Symbols', 'PureNerdFont', ui-monospace, SFMono-Regular, Menlo, Consolas, monospace",
     fontSize: computeFontSize(),
@@ -1278,15 +1292,7 @@ export function createTabSession(address) {
     minimumContrastRatio: (THEMES[state.currentThemeKey] || THEMES[DEFAULT_THEME]).css['color-scheme'] === 'light' ? 4.5 : 1,
     linkHandler: {
       allowNonHttpProtocols: true,
-      activate: (event, uri) => {
-        if (/^file:\/\//i.test(uri) || /^\/(?!\/)/.test(uri) || /^~\//.test(uri)) {
-          if (event) event.preventDefault();
-          const newTab = Boolean(event && (event.button === 1 || event.ctrlKey || event.metaKey));
-          openFilePreview(uri, { cwd: terminalCwdFor(address), newTab });
-          return;
-        }
-        if (/^https?:\/\//i.test(uri)) openLink(uri, event);
-      },
+      activate: openTerminalLink,
     },
   });
   const fitAddon = new window.FitAddon.FitAddon();
@@ -1296,6 +1302,10 @@ export function createTabSession(address) {
   // matching filename (e.g. `index.html`) on its continuation row.
   if (typeof term.registerLinkProvider === 'function') {
     term.registerLinkProvider(createWrappedUrlLinkProvider(term));
+  }
+  // Before the paths: a link's words can be a file name (`README.md`) that the tab's own folder has too
+  if (typeof term.registerLinkProvider === 'function') {
+    term.registerLinkProvider(createAnswerLinkProvider(term, address, openTerminalLink));
   }
   if (typeof term.registerLinkProvider === 'function' && window.PathLinks) {
     term.registerLinkProvider(createTerminalPathLinkProvider(term, address));
@@ -1310,6 +1320,7 @@ export function createTabSession(address) {
     } catch (_) {}
   }
   term.open(paneEl);
+  guardTapFocus(term);
   const canvasAddon = attachCanvasRenderer(term);
 
   const sess = {
@@ -1338,6 +1349,7 @@ export function createTabSession(address) {
     needsFit: false,
     lastUsed: Date.now(),
   };
+  sess.stopLinkMarks = attachLinkMarks(term, address);
   // the last-prompt bar shows the way back only while the agent draws on the normal screen (ask-bar.js)
   try {
     term.buffer.onBufferChange(() => {

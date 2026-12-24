@@ -1,6 +1,7 @@
 // Responsive mobile touch drag, iOS-like momentum coasting, and optical-zoom / pinch guards.
 
 import { state, dom, actions, activeSession } from './state.js';
+import { noteTap, cancelTap } from './terminal-tap.js';
 
 // Responsive mobile touch drag + iOS-like momentum scroll.
 // Uses a sub-row pixel accumulator feeding relative term.scrollLines() (zero translate3d/onRender
@@ -339,7 +340,7 @@ export function refreshLinkRow(sess, clientX, clientY) {
 // primitive touch handler so:
 //   - 2-finger pinch-zoom & zoomed 1-finger pans go 100% natively to the browser compositor
 //   - 1-finger scrolls run our sub-row GPU + iOS momentum engine everywhere in the buffer
-//   - single taps still open the keyboard (except tapping to stop an active coast!)
+//   - single taps still reach xterm (except tapping to stop an active coast!): terminal-tap.js decides what one does
 export function attachTouchScroll() {
   if (touchScrollBound || typeof window === 'undefined' || !dom.termWrapEl) return;
   touchScrollBound = true;
@@ -353,6 +354,7 @@ export function attachTouchScroll() {
 
   dom.termWrapEl.addEventListener('touchstart', (e) => {
     if (e.target && e.target.closest && e.target.closest('button, a, input, textarea, .term-select')) return;
+    cancelTap();
     // Block xterm's built-in touchstart/touchmove handler (which otherwise swallows scrolls and kills pinch).
     e.stopPropagation();
     const wasCoasting = Boolean(touchRaf);
@@ -493,6 +495,7 @@ export function attachTouchScroll() {
     }
     const moved = touchMoved;
     const now = nowMs();
+    if (!moved && !stoppedCoast && touchId !== null) noteTap(activeSession());
     const rawVel = moved ? touchFlickVelocity() : 0;
     const flick = moved && Math.abs(rawVel) >= TOUCH_FLICK_MIN && (now - touchLastT) < 110;
     const g = touchDbgGesture;

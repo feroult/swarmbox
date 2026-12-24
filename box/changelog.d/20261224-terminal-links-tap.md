@@ -1,0 +1,5 @@
+- Fixed: a link in an agent's answer still opens after the page reloads or the phone wakes; before, its words stayed blue but a tap did nothing.
+- Fixed: on a phone, a tap on a file path in the terminal opens it even when the box answers late, as over a tunnel; before, such a tap was lost.
+- Changed: on a phone, a tap on an agent's screen brings the keyboard only on its input box, and never on a link; in a shell a tap anywhere still does.
+- Added: in an agent's tab, web addresses, file paths and the links of its answers are underlined and in the theme's link color, so a path the agent wrote as plain text also looks like something you can open.
+- Changed: the agents are told to give files as Markdown links, which read better than long bare paths.

@@ -51,6 +51,8 @@ export function stuckTerminals(terms, now = Date.now(), env = process.env, mtime
   return out;
 }
 
+const withAgent = (t) => ({ ...t, agent: detectTerminalAgent(t) || (t.labels && t.labels['swarmbox.agent']) || '' });
+
 export function createSessionHub({ hc, eventClients = new Set(), worktreeHub, ptyBridge, options = {} }) {
   let currentTheme = readSavedTheme();
   let lastBroadcastHash = '';
@@ -109,7 +111,7 @@ export function createSessionHub({ hc, eventClients = new Set(), worktreeHub, pt
     if (layoutStore) layoutStore.sync(agentTabs);
     const quietTabs = agentTabs
       .filter((t) => t.status && (t.status.state === 'done' || t.status.state === 'idle'))
-      .map((t) => ({ ...t, agent: detectTerminalAgent(t) || t.labels['swarmbox.agent'] }));
+      .map(withAgent);
     return {
       ...extra,
       terminals,
@@ -132,6 +134,12 @@ export function createSessionHub({ hc, eventClients = new Set(), worktreeHub, pt
       replies: replyReader ? replyReader.replies(quietTabs) : {},
       home: HOME,
     };
+  }
+
+  // The links of a tab's answers (last-reply.mjs), for the page to give back to a terminal whose replay lost them
+  function answerLinks(address) {
+    if (!replyReader || !replyReader.links) return [];
+    return replyReader.links(address, hc.listSnapshot().filter((t) => t.state === 'live').map(withAgent).filter((t) => t.agent));
   }
 
   // A prompt the user sent to a tab (`src`: terminal, studio, mobile or sysop): kept for an agent tab only, and the newest of each tab goes to
@@ -595,6 +603,7 @@ export function createSessionHub({ hc, eventClients = new Set(), worktreeHub, pt
     buildSnapshot,
     broadcast,
     recordPrompt,
+    answerLinks,
     promptList,
     patchLayout,
     handleEventsConnection,

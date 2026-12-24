@@ -96,6 +96,15 @@ out.reader = Object.fromEntries(Object.entries(got).map(([k, v]) => [k, v.text])
 // a transcript that changes is read again
 fs.appendFileSync(path.join(proj, 's.jsonl'), J([userP('e agora?'), asst('Agora também.')]).join('\n') + '\n');
 out.changed = reader.replies(tabs).c1.text;
+// the links of the answers, for a terminal whose replay lost them
+out.linksOf = m.linksOf(J([
+  userP('[prompt](file:///no.md)'),
+  asst('**Ver:** [a.md](file:///h/a.md) e [**o** `site`](https://x.dev/p_(1)?q=1 "t"), ![img](file:///h/i.png) [rel](docs/x.md)'),
+  asst('`[code](file:///h/c.md)`\n```\n[fence](file:///h/f.md)\n```\n[a.md](file:///h/b/a.md)'),
+  asst('[sub](file:///h/s.md)', { isSidechain: true }), amsg('[cx](/h/cx.md)'),
+]));
+fs.appendFileSync(path.join(proj, 's.jsonl'), J([asst('[z](file:///h/z.md)')]).join('\n') + '\n');
+out.links = [reader.links('c1', tabs), reader.links('c2', tabs), reader.links('gone', tabs)];
 console.log(JSON.stringify(out));
 """
 
@@ -129,6 +138,13 @@ class LastReplyTest(unittest.TestCase):
         self.assertEqual(c[0]["text"], "Corrigido e testado.")
         self.assertEqual(c[1]["text"], "Corrigi o bug.", "the context Codex sends as the user is no prompt")
         self.assertIsNone(c[2])
+
+    def test_the_links_of_the_answers_in_order_code_and_images_left_out(self):
+        self.assertEqual([(x["label"], x["target"]) for x in self.out["linksOf"]],
+                         [("a.md", "file:///h/a.md"), ("o site", "https://x.dev/p_(1)?q=1"), ("a.md", "file:///h/b/a.md"), ("cx", "/h/cx.md")])
+
+    def test_a_tabs_links_come_from_its_own_transcript_inside_the_agents_folder(self):
+        self.assertEqual(self.out["links"], [[{"label": "z", "target": "file:///h/z.md"}], [], []])
 
     def test_markdown_marks_and_blank_lines_go_and_a_long_answer_is_clipped(self):
         self.assertEqual(self.out["clean"][0], "Título\nnegrito e código e link\n• um\n• dois\nconst a = 1;")

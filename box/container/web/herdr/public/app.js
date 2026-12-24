@@ -41,6 +41,7 @@ import {
   openDiffInDrawer,
 } from './app/file-preview.js';
 import { attachTouchScroll } from './app/touch-scroll.js';
+import { attachTerminalTap } from './app/terminal-tap.js';
 import {
   syncJumpLive,
   syncStageLoader,
@@ -953,6 +954,7 @@ for (const id of ['settings-overlay', 'studio-popover-backdrop', 'page-panel-bac
   initClosedDialog(document.getElementById(id));
 }
 attachTouchScroll();
+attachTerminalTap();
 attachLongPress();
 actions.termTabSwitched = termSelectTabSwitched;
 initTerminal();

@@ -13,6 +13,8 @@ import path from 'node:path';
 
 export const MAX_TAIL = 512 * 1024;
 export const MAX_CHARS = 4000; // enough for the answer read whole (a card shows one line of it)
+export const LINKS_TAIL = 4 * 1024 * 1024; // the links reach further back than the last answer: the scrollback shows many answers
+const MAX_LINKS = 500;
 const RESOLVE_MS = 20000;
 const TAB_ID_RE = /^[A-Za-z0-9_.:@-]{1,64}$/;
 
@@ -73,6 +75,33 @@ export function lastReply(lines) {
     }
   }
   return null;
+}
+
+const LINK_RE = /(!?)\[([^\[\]\n]+)\]\(<?((?:[^()\s<>]|\([^()\s]*\))+)>?(?:\s+"[^"\n]*")?\)/g;
+const TARGET_RE = /^(?:https?:\/\/|file:\/\/\/|~\/|\/(?!\/))/i;
+
+// linksOf(lines) -> [{ label, target }], the Markdown links of the answers in a transcript's lines, oldest first, a repeated one each time
+// it was written. The Studio's page gives them back to a terminal: herdr-core's replay (a reload, a phone waking) keeps a link's words and
+// their colour and drops where it goes (public/app/answer-links.js). Code is no link, nor is an image.
+export function linksOf(lines) {
+  const out = [];
+  for (const ln of lines || []) {
+    if (!ln || ln[0] !== '{' || !ln.includes('](')) continue;
+    let rec;
+    try { rec = JSON.parse(ln); } catch (_) { continue; }
+    if (!rec || typeof rec !== 'object' || rec.isSidechain) continue;
+    let text = '';
+    if (rec.type === 'assistant' && rec.message) text = textOf(rec.message.content, ['text']);
+    else if (rec.type === 'response_item' && rec.payload && rec.payload.type === 'message' && rec.payload.role === 'assistant') {
+      text = textOf(rec.payload.content, ['output_text', 'text']);
+    }
+    text = text.replace(/^[ \t]*```[\s\S]*?^[ \t]*```/gm, '').replace(/`[^`\n]*\]\([^`\n]*`/g, '');
+    for (const m of text.matchAll(LINK_RE)) {
+      const label = m[2].replace(/\*\*|__|`/g, '').trim();
+      if (!m[1] && label && TARGET_RE.test(m[3])) out.push({ label, target: m[3] });
+    }
+  }
+  return out.slice(-MAX_LINKS);
 }
 
 function readTail(file, max = MAX_TAIL) {
@@ -149,13 +178,15 @@ function rolloutCwd(file) {
   }
 }
 
-// createReplyReader({ env, home, now, agentOf }) -> { replies(tabs) }: tabs are the quiet agent tabs ({ address, created_ms, cwd,
+// createReplyReader({ env, home, now, agentOf }) -> { replies(tabs), links(address, tabs) }: tabs are the quiet agent tabs ({ address, created_ms, cwd,
 // agent }); agentOf(id) is the agent's registry entry. The answer of each one whose transcript is found, by address. A transcript is
-// found again at most every RESOLVE_MS, and read again only when it changed.
+// found again at most every RESOLVE_MS, and read again only when it changed. links: the links of one tab's answers (linksOf), [] when its
+// transcript is not found; `tabs` are all the agent tabs.
 export function createReplyReader({ env = process.env, home = os.homedir(), now = () => Date.now(), agentOf = () => null } = {}) {
   const runDir = env.SB_RUN_DIR || '/tmp/swarmbox';
   const found = new Map(); // address -> { created, file, at }
   const read = new Map(); // file -> { mtime, size, reply }
+  let lastLinks = null; // { file, mtime, size, links } of the tab last asked about
 
   function bound(addr, root) {
     if (!TAB_ID_RE.test(String(addr))) return '';
@@ -213,16 +244,33 @@ export function createReplyReader({ env = process.env, home = os.homedir(), now 
     return reply;
   }
 
-  function replies(tabs) {
-    const out = {};
-    const list = (tabs || []).filter((t) => t && t.address);
-    // a folder two tabs of one agent share: which rollout is whose cannot be told
+  // the folders two tabs of one agent share: which rollout is whose cannot be told
+  function sharedOf(list) {
     const per = new Map();
     for (const t of list) {
       const k = `${t.agent}\0${tabCwd(t)}`;
       per.set(k, (per.get(k) || 0) + 1);
     }
-    const shared = new Set([...per].filter(([, n]) => n > 1).map(([k]) => k));
+    return new Set([...per].filter(([, n]) => n > 1).map(([k]) => k));
+  }
+
+  function links(address, tabs) {
+    const list = (tabs || []).filter((t) => t && t.address);
+    const tab = list.find((t) => t.address === address);
+    const file = tab ? resolve(tab, sharedOf(list)) : '';
+    if (!file) return [];
+    let st;
+    try { st = fs.statSync(file); } catch (_) { return []; }
+    if (!lastLinks || lastLinks.file !== file || lastLinks.mtime !== st.mtimeMs || lastLinks.size !== st.size) {
+      lastLinks = { file, mtime: st.mtimeMs, size: st.size, links: linksOf(readTail(file, LINKS_TAIL)) };
+    }
+    return lastLinks.links;
+  }
+
+  function replies(tabs) {
+    const out = {};
+    const list = (tabs || []).filter((t) => t && t.address);
+    const shared = sharedOf(list);
     const files = new Set();
     for (const t of list) {
       const file = resolve(t, shared);
@@ -237,5 +285,5 @@ export function createReplyReader({ env = process.env, home = os.homedir(), now 
     return out;
   }
 
-  return { replies };
+  return { replies, links };
 }

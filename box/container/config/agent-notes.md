@@ -5,11 +5,11 @@ through a tunnel (a phone, a laptop elsewhere), so `localhost` and `127.0.0.1` o
 
 **Showing the user something**
 - A file or folder (Markdown, images, standalone HTML, PDF, code, logs, directories): the Web Studio has a built-in viewer
-  for files under `$HOME` or `/tmp` (no HTTP server needed for a single HTML, report or screenshot). To make it a clickable
-  link in the terminal, print either the literal absolute path (e.g. `/home/agent/work/report.md`, no spaces) or a Markdown
-  link with `file:///` (e.g. `[report.md](file:///home/agent/work/report.md)`); never hide a path behind `[label](/abs/path)`
-  without `file:///` or rely on a bare filename outside the current directory. Run `swarmbox-open <path>` to open it directly
-  in their viewer.
+  for files under `$HOME` or `/tmp` (no HTTP server needed for a single HTML, report or screenshot). Give it as a Markdown link
+  with `file:///` and the absolute path (e.g. `[report.md](file:///home/agent/work/report.md)`): a short name that
+  opens with a tap. The bare absolute path (`/home/agent/work/report.md`, no spaces) opens too, but a long one wraps: use it
+  where Markdown is not rendered. Never hide a path behind `[label](/abs/path)` without `file:///` or rely on a bare filename
+  outside the current directory. Run `swarmbox-open <path>` to open it directly in their viewer.
 - A server: bind it to `127.0.0.1` on a free port, run `swarmbox-preview <port>` and give the address it prints (`--name <name>`
   adds one that survives a port change); `swarmbox-preview rm <port>` when you stop it. A static build:
   `python3 -m http.server <port> --bind 127.0.0.1 -d <dir>`.
