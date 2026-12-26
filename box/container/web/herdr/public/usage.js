@@ -487,6 +487,12 @@ function pickPeriod(v) {
   load();
 }
 
+function pickMeasure(v) {
+  view.prefs.measure = v;
+  savePrefs();
+  render();
+}
+
 // Drawn again on every render (a pick, a poll, a resize): a group that had the focus gives it to its checked radio again.
 function renderFilters(measure) {
   const p = view.prefs;
@@ -495,7 +501,7 @@ function renderFilters(measure) {
   const group = had ? had.dataset.group : '';
   put(box,
     choice(PERIODS, p.since, t('usage.period'), 'since', pickPeriod),
-    view.data ? choice(MEASURES, measure, t('usage.measure'), 'measure', (v) => { p.measure = v; savePrefs(); render(); }) : null);
+    view.data ? choice(MEASURES, measure, t('usage.measure'), 'measure', pickMeasure) : null);
   if (group) {
     const n = box.querySelector(`[data-group="${group}"] [aria-checked="true"]`);
     if (n) n.focus({ preventScroll: true });
@@ -712,6 +718,14 @@ function tokenCards(ctx, total, prev) {
 
 const shortDate = (iso) => new Date(iso).toLocaleDateString(locale(), { day: 'numeric', month: 'short', year: 'numeric' });
 
+// What a chart without columns says: nothing was used, or (in dollars) what was used has no price, with its tokens one press away.
+function noColumns(data, measure) {
+  const n = totalOf(data.rows, view.agent).unpriced_tokens;
+  if (measure !== 'cost' || !n) return el('div', { class: 'u-empty', text: t('usage.no_time') });
+  return el('div', { class: 'u-empty' }, el('div', { text: t('usage.no_time_price', { n: formatTokens(n) }) }),
+    el('button', { type: 'button', class: 'u-link', text: t('usage.show_tokens'), onclick: () => pickMeasure('tokens') }));
+}
+
 // Per day (hour, week), stacked per agent, the same buckets before as an outline.
 function spendChart(data, ctx, colors, measure, agents) {
   const valuesOf = agentValues(measure);
@@ -738,7 +752,7 @@ function spendChart(data, ctx, colors, measure, agents) {
     }
     return rows;
   };
-  if (!cols.some((c) => c.total > 0)) return { node: section(t(`usage.over_time_${ctx.bucket}`), null, el('div', { class: 'u-empty', text: t('usage.no_time') })), cols };
+  if (!cols.some((c) => c.total > 0)) return { node: section(t(`usage.over_time_${ctx.bucket}`), null, noColumns(data, measure)), cols };
   const head = el('section', { class: 'u-card' },
     el('div', { class: 'u-card-head' }, el('h2', { text: t(`usage.over_time_${ctx.bucket}`) }), agents.length > 1 || prev ? legend(items) : null,
       el('span', { class: 'u-aside', text: t('usage.avg_peak', { avg: fmt(avg), peak: fmt(peak.total) }) })),
@@ -789,7 +803,7 @@ function modelList(data, measure, colors) {
   return section(t('usage.per_model'), null,
     el('div', { class: 'u-model-list' }, models.slice(0, 8).map((m) => el('div', { class: 'u-model-row' },
       el('span', { class: 'u-model-name' }, swatch(colors[m.agent] || OTHER_COLOR, 'sw dot'), el('span', { class: 'mono', text: m.model || '?' })),
-      el('span', { class: 'u-sub', text: priceText(m.price) }),
+      el('span', { class: 'u-sub', text: (m.price_like ? '≈ ' : '') + priceText(m.price), title: m.price_like ? t('usage.price_like', { model: m.price_like }) : null }),
       el('b', { class: 'u-num', text: formatValue(measure, m) })))),
     el('p', { class: 'u-hint', text: t('usage.price_hint') }));
 }
@@ -1110,8 +1124,10 @@ function render() {
     : [t('usage.updated', { time: clockTime(view.nowMs) }), first ? t('usage.kept_since', { date: first }) : ''].filter(Boolean).join(' · ');
   main.hidden = false;
   const unpriced = (data.models || []).filter((m) => !m.price).map((m) => m.model);
+  const like = (data.models || []).filter((m) => m.price_like).map((m) => `${m.model} ≈ ${m.price_like}`);
   $('u-note').textContent = [t('usage.note', { date: data.prices_as_of || '—' }),
-    data.total && data.total.unpriced_tokens ? t('usage.unpriced', { n: formatTokens(data.total.unpriced_tokens), models: unpriced.join(', ') }) : '']
+    data.total && data.total.unpriced_tokens ? t('usage.unpriced', { n: formatTokens(data.total.unpriced_tokens), models: unpriced.join(', ') }) : '',
+    like.length ? t('usage.estimated', { models: like.join(', ') }) : '']
     .filter(Boolean).join(' ');
   const detail = Boolean(view.detail.path);
   $('u-overview').hidden = detail;

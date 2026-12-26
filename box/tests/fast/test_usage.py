@@ -9,6 +9,7 @@ fake HerdrClient and SWARMBOX_TEST_USAGE_BIN pointing at the real script. Nothin
 
 Run: python3 tests/fast/test_usage.py
 """
+import http.server
 import json
 import os
 import shutil
@@ -16,6 +17,7 @@ import sqlite3
 import subprocess
 import sys
 import tempfile
+import threading
 import unittest
 import urllib.parse
 from datetime import datetime, timedelta, timezone
@@ -95,8 +97,8 @@ class UsageCli(unittest.TestCase):
         with open(path, "w") as f:
             f.write("\n".join(lines) + "\n")
 
-    def run_cli(self, *args, code=0):
-        env = {"PATH": os.environ.get("PATH", "/usr/bin:/bin"), "HOME": self.home}
+    def run_cli(self, *args, code=0, env=None):
+        env = {"PATH": os.environ.get("PATH", "/usr/bin:/bin"), "HOME": self.home, "SWARMBOX_USAGE_CATALOG": "off", **(env or {})}
         p = subprocess.run([sys.executable, CLI, *args], env=env, capture_output=True, text=True, timeout=30)
         self.assertEqual(p.returncode, code, p.stderr)
         return json.loads(p.stdout) if "--json" in args else p
@@ -124,16 +126,78 @@ class UsageCli(unittest.TestCase):
         self.write(".claude/projects/p/s1.jsonl", lines)
         return {r["model"]: r for r in self.run_cli("--json", "--by", "model")["rows"]}
 
-    def test_a_model_id_is_priced_exactly_with_a_date_or_context_tag_but_never_as_an_older_model_it_starts_like(self):
+    def test_a_model_id_is_priced_exactly_with_a_date_or_context_tag_and_a_newer_version_is_an_estimate(self):
         u = {"input_tokens": 1_000_000, "output_tokens": 0, "cache_read_input_tokens": 1_000_000, "cache_creation_input_tokens": 0}
         rows = self.by_model([claude_line("a", "2026-12-01T00:00:00Z", self.wt, model="claude-sonnet-4-5-20250929", usage=u),
                               claude_line("b", "2026-12-01T00:00:00Z", self.wt, model="claude-opus-4-6[1m]", usage=u),
                               claude_line("c", "2026-12-01T00:00:00Z", self.wt, model="claude-fable-5-1", usage=u),
-                              claude_line("d", "2026-12-01T00:00:00Z", self.wt, model="claude-opus-5-6", usage=u)])
+                              claude_line("d", "2026-12-01T00:00:00Z", self.wt, model="claude-opus-5-6", usage=u),
+                              claude_line("e", "2026-12-01T00:00:00Z", self.wt, model="claude-opus-5-9[1m]", usage=u),
+                              claude_line("f", "2026-12-01T00:00:00Z", self.wt, model="claude-novel-1", usage=u)])
         self.assertAlmostEqual(rows["claude-sonnet-4-5-20250929"]["cost"], 3 + 0.30, places=6)
         self.assertAlmostEqual(rows["claude-opus-4-6[1m]"]["cost"], 5 + 0.50, places=6)
         self.assertAlmostEqual(rows["claude-fable-5-1"]["cost"], 10 + 0.25, places=6)       # cache reads at 0.025x
-        self.assertEqual((rows["claude-opus-5-6"]["cost"], rows["claude-opus-5-6"]["unpriced_tokens"]), (0, 2_000_000))
+        self.assertAlmostEqual(rows["claude-opus-5-6"]["cost"], 4 + 0.20, places=6)
+        self.assertAlmostEqual(rows["claude-opus-5-9[1m]"]["cost"], 4 + 0.20, places=6)     # the nearest version of its family
+        self.assertEqual((rows["claude-novel-1"]["cost"], rows["claude-novel-1"]["unpriced_tokens"]), (0, 2_000_000))   # no family
+        self.assertEqual({m["model"]: m["price_like"] for m in self.run_cli("--json")["models"] if m["price_like"]},
+                         {"claude-opus-5-9[1m]": "claude-opus-5-6"})
+        self.assertIn("claude-opus-5-9[1m] as claude-opus-5-6", self.run_cli().stdout)
+
+    def catalog(self, body):
+        """A catalog server on 127.0.0.1: (its address, the list of the requests it got)."""
+        seen = []
+
+        class Handler(http.server.BaseHTTPRequestHandler):
+            def do_GET(self):
+                seen.append(self.path)
+                self.send_response(200)
+                self.end_headers()
+                self.wfile.write(body[0].encode())
+
+            def log_message(self, *_a):
+                pass
+        srv = http.server.HTTPServer(("127.0.0.1", 0), Handler)
+        t = threading.Thread(target=srv.serve_forever, daemon=True)
+        t.start()
+        self.addCleanup(t.join, 5)
+        self.addCleanup(srv.server_close)
+        self.addCleanup(srv.shutdown)
+        return "http://127.0.0.1:%d/api.json" % srv.server_address[1], seen
+
+    def test_an_ingest_asks_the_catalog_only_for_a_model_in_use_without_a_price_and_its_price_replaces_the_estimate(self):
+        cost = {"input": 7, "output": 30, "cache_read": 0.5,
+                "tiers": [{"input": 14, "output": 60, "cache_read": 1, "tier": {"type": "context", "size": 500_000}}]}
+        good = json.dumps({"anthropic": {"models": {"claude-opus-5-9": {"cost": cost}, "claude-novel-1": {"cost": {"input": 0, "output": 0}},
+                                                    "claude-opus-5-5": {"cost": {"input": 99, "output": 99}}}},
+                           "reseller": {"models": {"claude-novel-1": {"cost": {"input": 1, "output": 1}}}}})
+        body = ["not json"]
+        url, seen = self.catalog(body)
+        env = {"SWARMBOX_USAGE_CATALOG": url}
+        now = datetime.now(timezone.utc).isoformat()
+        priced, new = (claude_line(i, now, self.wt, model=m) for i, m in (("a", "claude-opus-5-5"), ("b", "claude-opus-5-9")))
+        long = claude_line("c", now, self.wt, model="claude-opus-5-9", usage={"input_tokens": 1_000_000, "output_tokens": 0})
+        cost_now = lambda: {r["model"]: r["cost"] for r in self.run_cli("--json", "--by", "model", env=env)["rows"]}  # noqa: E731
+
+        self.write(".claude/projects/p/s1.jsonl", [priced])
+        self.run_cli("--ingest", env=env)
+        self.assertEqual(seen, [])                                       # every model has its price: nothing is asked
+        self.write(".claude/projects/p/s1.jsonl", [priced, new])
+        self.assertAlmostEqual(cost_now()["claude-opus-5-9"], 0.004 + 0.02, places=6)
+        self.assertEqual(seen, [])                                       # a report never asks
+        self.run_cli("--ingest", env={"SWARMBOX_USAGE_CATALOG": "off"})
+        self.assertEqual(seen, [])
+        self.assertIn("catalog", self.run_cli("--ingest", env=env).stderr)   # a broken one: the estimate stays, and it is asked again
+        self.assertAlmostEqual(cost_now()["claude-opus-5-9"], 0.004 + 0.02, places=6)
+        body[0] = good
+        self.run_cli("--ingest", env=env)
+        self.assertAlmostEqual(cost_now()["claude-opus-5-9"], 0.007 + 0.03, places=6)
+        self.assertAlmostEqual(cost_now()["claude-opus-5-5"], 0.004 + 0.02, places=6)      # a built-in price stays
+        self.write(".claude/projects/p/s1.jsonl", [priced, long, claude_line("d", now, self.wt, model="claude-novel-1")])
+        self.run_cli("--ingest", env=env)
+        self.assertEqual(len(seen), 2)                                   # still one without a price: not asked twice in a day
+        self.assertEqual(cost_now()["claude-novel-1"], 0)                # neither free nor at a reseller's price
+        self.assertAlmostEqual(cost_now()["claude-opus-5-9"], 0.037 + 14, places=6)        # over the threshold: the long prompt's
 
     def test_fast_mode_us_inference_a_long_haiku_prompt_and_web_searches_change_the_price(self):
         def line(i, model="claude-opus-5-5", session="s1", **extra):

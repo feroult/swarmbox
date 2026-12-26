@@ -1,0 +1,3 @@
+- Fixed: Usage counts Claude Opus 5.6 and Sonnet 5.6 in dollars, the days already spent too. They had no price, so in dollars the last 24 hours looked empty.
+- Changed: a model newer than the box no longer drops out of Usage's cost: the box looks its price up in a public list (models.dev) when it has none, and until then counts it at that of the nearest version of the same family, marked `≈`. `SWARMBOX_USAGE_CATALOG=off` turns the lookup off.
+- Changed: when all the use of a period is of models without a price, Usage says so and offers the tokens, instead of "Nothing in this period".

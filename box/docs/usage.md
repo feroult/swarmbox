@@ -88,7 +88,7 @@ Claude's [pricing page](https://platform.claude.com/docs/en/about-claude/pricing
 |------|-------|
 | Input | the model's input price |
 | Output | the model's output price (thinking and reasoning included) |
-| Cache read | the model's cache-hit price: 0.025x the input price on Fable / Mythos 5.1 and 5.2, 0.05x on Opus 5.5 and Sonnet 5.5 and Gemini 4 Neon, 0.25x on Grok 4.7 and 4.6, 0.15x on Grok 4.5, 0.16x on Grok 4.3 and 4.20, 0.1x on the others |
+| Cache read | the model's cache-hit price: 0.025x the input price on Fable / Mythos 5.1 and 5.2, 0.05x on Opus 5.6 and 5.5, Sonnet 5.6 and 5.5 and Gemini 4 Neon, 0.25x on Grok 4.7 and 4.6, 0.15x on Grok 4.5, 0.16x on Grok 4.3 and 4.20, 0.1x on the others |
 | Cache write | 1.25x the input price for a 5-minute write, 2x for a 1-hour one (the transcript says which) |
 | Web search | $10 per 1,000 searches |
 
@@ -100,12 +100,23 @@ model's list price (`models`), the period before per kind (`previous`) and, with
 (`previous_timeline`), each hour's tokens per group and kind (`group_kinds`) and per worktree (`worktrees`: tokens and dollars).
 
 A built-in price matches the model's id exactly, or with a date or a context tag after it (`claude-sonnet-4-5-20250929`,
-`claude-opus-4-6[1m]`): a newer model that only starts like an older one (`claude-opus-5-6`) shows no price rather than the older one's.
+`claude-opus-4-6[1m]`), never a newer model that only starts like an older one. A model that has none there is priced by the first of:
+
+1. **The catalog**: the vendors' own prices from [models.dev](https://models.dev), a public list. `swarmbox-usage --ingest` (the Web
+   Studio runs it every hour) downloads it only when a model of the last 30 days has no price of its own, at most once a day, and again
+   after a week while one of its prices is in use. The request is a plain GET that says nothing of the box or its models; the prices are
+   kept in `usage-prices.json` beside the ledger. A report never waits for the network. `$SWARMBOX_USAGE_CATALOG` names another address
+   with the same format, or `off`.
+2. **The nearest version of its family** (`claude-opus-5-9` at the price of `claude-opus-5-6`): an estimate, marked `≈` in the panel,
+   named under the report, and in the JSON as the model's `price_like`. It gives way to the real price when the catalog has it.
+
+Prices are applied when the report is made, so a price that arrives later also corrects the days before it.
+
 Not counted: Batch API and Priority Tier prices (the agents run neither), long-context surcharges other than Haiku 5.5's (Grok's, for a prompt of 200,000 tokens or more, cannot be seen: grok records each turn, not each request), code execution
 container time, and a partner cloud's own prices.
 
 A subscription (Claude Max, ChatGPT Pro, Google AI Ultra) is billed differently, so read the cost as what the work would cost on the
-API, not as a bill. A model without a price shows its tokens and `—`, and a total that leaves such tokens out ends with `+` (the panel
+API, not as a bill. A model without any of these prices (a local one) shows its tokens and `—`, and a total that leaves such tokens out ends with `+` (the panel
 says how many tokens have no price). A prices file adds or replaces prices; its ids are prefixes (the longest one that starts the
 model's id wins):
 

@@ -16,8 +16,10 @@ A session belongs to the folder it started in; a folder inside a SwarmBox worktr
 worktree. The cost is an estimate at each vendor's list prices (PRICES_AS_OF, docs/usage.md), priced per request and per kind of token:
 input; output; cache reads at the model's own rate; cache writes at 1.25x input for 5 minutes and 2x for 1 hour; then fast mode at 2x,
 US-only inference (`inference_geo: us`) at 1.1x, Claude Haiku 5.5's higher prices for a prompt over 100,000 tokens, and $10 per 1,000
-web searches. A subscription bills differently, and a model without a price shows its tokens and no cost. More prices, or other ones: a
-JSON file `{"<model prefix>": {"input": 3, "output": 15, "cache_read": 0.3}}` (dollars per million tokens; a prefix of the file matches
+web searches. A subscription bills differently, and a model without a price shows its tokens and no cost. A model newer than this script
+takes its price from a public catalog (models.dev, only the vendors' own prices), which --ingest downloads when a model in use has none
+here (a plain GET that says nothing of the box; $SWARMBOX_USAGE_CATALOG: another address, or `off`), and until the catalog has it, that of
+the nearest version of its family (claude-opus-5-9 as claude-opus-5-6), said to be an estimate. More prices, or other ones: a JSON file `{"<model prefix>": {"input": 3, "output": 15, "cache_read": 0.3}}` (dollars per million tokens; a prefix of the file matches
 any model id that starts with it) given with --prices or $SWARMBOX_USAGE_PRICES.
 
 Usage:
@@ -32,6 +34,7 @@ Usage:
   swarmbox-usage --check             whether each agent's adapter still reads its transcripts (swarmbox-doctor)
 """
 import argparse
+import collections
 import json
 import os
 import re
@@ -47,14 +50,15 @@ for _d in (os.path.dirname(os.path.realpath(__file__)), "/usr/local/lib/swarmbox
 
 import swarmbox_agents  # noqa: E402  - the agent registry: which agents there are, and their usage hooks
 
-# Dollars per million tokens: input, output, cache read (cache hits and refreshes), from each vendor's pricing page on PRICES_AS_OF:
+# Dollars per million tokens: input, output, cache read (cache hits and refreshes), from each vendor's pricing page (on PRICES_AS_OF
+# Claude's were read there, the others checked against the catalog below):
 # Claude (platform.claude.com/docs/en/about-claude/pricing), OpenAI (developers.openai.com/api/docs/pricing, the Standard tier, short
 # context), Google (aistudio.google.com/docs/pricing, the Standard paid tier; thinking is billed as output), xAI (docs.grok.com/developers/pricing,
 # checked 2026-12-10, the short-context rates: Grok Build writes its usage per turn, not per request, so its long-context rates, for a request whose
 # prompt reaches 200,000 tokens, cannot be told apart and are not applied). A built-in id matches the model itself, or the model with a date
 # (-20250929, @20250929) or a context tag ([1m]) after it: never a newer model that only starts the same way (claude-opus-5 is not
-# claude-opus-5-6), which shows no price rather than a wrong one.
-PRICES_AS_OF = "2026-12-04"
+# claude-opus-5-6), whose price comes from the catalog, or as an estimate from its family (Prices.of).
+PRICES_AS_OF = "2026-12-26"
 PRICES = {
     "claude-fable-5-2": (8.0, 40.0, 0.20),
     "claude-mythos-5-2": (8.0, 40.0, 0.20),
@@ -62,6 +66,7 @@ PRICES = {
     "claude-mythos-5-1": (10.0, 50.0, 0.25),
     "claude-fable-5": (10.0, 50.0, 1.0),
     "claude-mythos-5": (10.0, 50.0, 1.0),
+    "claude-opus-5-6": (4.0, 20.0, 0.20),
     "claude-opus-5-5": (4.0, 20.0, 0.20),
     "claude-opus-5": (5.0, 25.0, 0.50),
     "claude-opus-4-8": (5.0, 25.0, 0.50),
@@ -70,6 +75,7 @@ PRICES = {
     "claude-opus-4-5": (5.0, 25.0, 0.50),
     "claude-opus-4-1": (15.0, 75.0, 1.50),
     "claude-opus-4": (15.0, 75.0, 1.50),
+    "claude-sonnet-5-6": (2.0, 10.0, 0.10),
     "claude-sonnet-5-5": (2.0, 10.0, 0.10),
     "claude-sonnet-5": (2.0, 10.0, 0.20),
     "claude-sonnet-4-6": (3.0, 15.0, 0.30),
@@ -91,7 +97,7 @@ PRICES = {
 LONG_PROMPT = {"claude-haiku-5-5": (100_000, (0.50, 2.50, 0.05))}
 CACHE_WRITE_5M = 1.25
 CACHE_WRITE_1H = 2.0
-FAST_FACTOR = 2.0          # fast mode: 2x every kind of token (Claude Opus 5.5, Opus 5, Fable 5.2, Mythos 5.2)
+FAST_FACTOR = 2.0          # fast mode: 2x every kind of token (Claude Opus 5.6, Opus 5.5, Opus 5, Fable 5.2, Mythos 5.2)
 US_GEO_FACTOR = 1.1        # inference_geo "us": 1.1x every kind of token
 WEB_SEARCH_DOLLARS = 0.01  # $10 per 1,000 searches
 TOKEN_FIELDS = ("input", "output", "cache_read", "cache_write")
@@ -101,44 +107,179 @@ WORKTREE_RE = re.compile(r"^(.*/worktrees/[^/]+/[^/]+)(?:/|$)")
 BUILTIN_TAIL_RE = re.compile(r"(?:[-@]\d{8})?(?:\[[^\]]*\])?")
 
 
-def load_prices(path):
-    """The prices: {id or prefix: ((input, output, cache_read), loose)}, the built-in ones exact (BUILTIN_TAIL_RE), those of the JSON
-    file at path (if any) over them, loose: they match any model id that starts with them."""
-    prices = {k: (v, False) for k, v in PRICES.items()}
+# The catalog of prices: {vendor: {"models": {id: {"cost": {"input", "output", "cache_read", "tiers"}}}}}, dollars per million tokens.
+# Only the vendors' own entries, of the ids their models have. Kept beside the ledger, only the prices.
+CATALOG_URL = "https://models.dev/api.json"
+CATALOG_VENDORS = {"anthropic": "claude-", "openai": "gpt-", "google": "gemini-", "xai": "grok-"}
+CATALOG_MAX = 64 * 1024 * 1024
+CATALOG_RETRY = 86400          # a model still without a price: ask again after a day
+CATALOG_REFRESH = 7 * 86400    # a price in use that came from the catalog: read it again after a week
+CATALOG_USED = 30 * 86400      # a model in use: one with a request in the last 30 days
+MODEL_TAIL_RE = re.compile(r"(?:[-@]\d{8})?(?:\[[^\]]*\])?$")
+VERSION_RE = re.compile(r"(\D*-)(\d{1,3}(?:[-.]\d{1,3})*)(?!\d)(.*)")
+
+# id: the price's own id (or prefix); long: (tokens, rates) of a longer prompt or None; source: file, built-in, catalog or similar (the
+# price of the nearest version of the model's family: an estimate)
+Price = collections.namedtuple("Price", "id rates long source")
+
+
+def family_of(model):
+    """((what is before the version, what is after it), the version as numbers): claude-opus-5-6 -> (("claude-opus-", ""), (5, 6)),
+    gpt-6.1-sol -> (("gpt-", "-sol"), (6, 1)); None for an id without a version."""
+    m = VERSION_RE.fullmatch(MODEL_TAIL_RE.sub("", model))
+    return ((m.group(1), m.group(3)), tuple(int(n) for n in re.split(r"[-.]", m.group(2)))) if m else None
+
+
+class Prices:
+    """The price of any model: the prices file's and the built-in ones, then the catalog's, then a relative's."""
+
+    def __init__(self, extra=None, catalog=None):
+        self.known = {k: Price(k, v, LONG_PROMPT.get(k), "built-in") for k, v in PRICES.items()}
+        self.known.update((k, Price(k, v, None, "file")) for k, v in (extra or {}).items())
+        self.catalog = {k: Price(k, rates, long, "catalog") for k, (rates, long) in (catalog or {}).items()}
+        self.found = {}
+
+    def of(self, model):
+        """The Price of a model, or None."""
+        if model not in self.found:
+            self.found[model] = self._match(model, self.known) or self._match(model, self.catalog) or self._similar(model)
+        return self.found[model]
+
+    @staticmethod
+    def _match(model, prices):
+        """The longest id that matches: one of the file any model id that starts with it, the others as BUILTIN_TAIL_RE says."""
+        hits = [p for k, p in prices.items() if model.startswith(k) and (p.source == "file" or BUILTIN_TAIL_RE.fullmatch(model[len(k):]))]
+        return max(hits, key=lambda p: len(p.id)) if hits else None
+
+    def _similar(self, model):
+        """The newest version of the same family before this one, else the oldest after it."""
+        mine = family_of(model)
+        if not mine:
+            return None
+        relatives = [(fam[1], p) for p in {**self.catalog, **self.known}.values() for fam in [family_of(p.id)] if fam and fam[0] == mine[0]]
+        older = [r for r in relatives if r[0] <= mine[1]]
+        if not relatives:
+            return None
+        _version, p = max(older, key=lambda r: r[0]) if older else min(relatives, key=lambda r: r[0])
+        return p._replace(source="similar")
+
+
+def load_prices(path, catalog=None):
+    """The Prices, with those of the JSON file at path (if any)."""
     if not path:
-        return prices
+        return Prices(catalog=catalog)
     with open(path, encoding="utf-8") as f:
         extra = json.load(f)
     if not isinstance(extra, dict):
         raise ValueError(f"{path}: expected an object of model prefixes")
+    rates = {}
     for prefix, p in extra.items():
         if not isinstance(p, dict) or not all(isinstance(p.get(k), (int, float)) for k in ("input", "output")):
             raise ValueError(f"{path}: {prefix}: needs numbers for input and output")
-        prices[prefix] = ((float(p["input"]), float(p["output"]), float(p.get("cache_read", p["input"] * 0.1))), True)
-    return prices
+        rates[prefix] = (float(p["input"]), float(p["output"]), float(p.get("cache_read", p["input"] * 0.1)))
+    return Prices(rates, catalog)
 
 
-def price_for(model, prices):
-    """(id, (input, output, cache_read)) of the longest price id that matches the model, or (None, None)."""
-    best = None
-    for key, (p, loose) in prices.items():
-        if not model.startswith(key) or (best and len(key) <= len(best)):
-            continue
-        if loose or BUILTIN_TAIL_RE.fullmatch(model[len(key):]):
-            best = key
-    return (best, prices[best][0]) if best else (None, None)
+def catalog_rates(cost):
+    """(input, output, cache read) of a catalog's cost, or None when it is not one: a free or absurd price is no price."""
+    if not isinstance(cost, dict):
+        return None
+    v = [cost.get("input"), cost.get("output"), cost.get("cache_read")]
+    if v[2] is None and isinstance(v[0], (int, float)):
+        v[2] = v[0] * 0.1
+    if not all(isinstance(x, (int, float)) and not isinstance(x, bool) and 0 < x <= 1000 for x in v):
+        return None
+    return tuple(float(x) for x in v)
+
+
+def catalog_prices(doc):
+    """{id: [rates, [tokens, rates] or None]} of a catalog's document. The prices of a long prompt only for Claude: the other agents'
+    records are not one per request (see PRICES)."""
+    out = {}
+    for vendor, prefix in CATALOG_VENDORS.items():
+        models = (doc.get(vendor) or {}).get("models") or {}
+        for mid, m in models.items():
+            cost = m.get("cost") if isinstance(m, dict) else None
+            rates = catalog_rates(cost)
+            if not mid.startswith(prefix) or not rates:
+                continue
+            long = None
+            for t in (cost.get("tiers") or []) if vendor == "anthropic" else []:
+                tier, more = t.get("tier") or {}, catalog_rates(t)
+                if tier.get("type") == "context" and isinstance(tier.get("size"), int) and more:
+                    long = [tier["size"], more]
+                    break
+            out[mid] = [rates, long]
+    return out
+
+
+def catalog_path(ledger):
+    return os.path.join(os.path.dirname(ledger), "usage-prices.json")
+
+
+def read_catalog(path):
+    """(when it was downloaded, {id: (rates, long)}) of the kept catalog; (0, {}) without one that can be read."""
+    try:
+        with open(path, encoding="utf-8") as f:
+            d = json.load(f)
+        return float(d["fetched"]), {k: (tuple(r), (long[0], tuple(long[1])) if long else None) for k, (r, long) in d["prices"].items()}
+    except (OSError, ValueError, KeyError, TypeError, AttributeError, IndexError):
+        return 0.0, {}
+
+
+def update_catalog(con, path, prices_file, env):
+    """Download the catalog when a model in use needs it: one of its vendors' without a price of its own, or one priced by a catalog a
+    week old. Whatever fails leaves the kept one, and the next --ingest tries again."""
+    url = env.get("SWARMBOX_USAGE_CATALOG") or CATALOG_URL
+    if url == "off":
+        return
+    fetched, kept = read_catalog(path)
+    age = time.time() - fetched
+    if 0 <= age < CATALOG_RETRY:
+        return
+    prices = load_prices(prices_file, kept)
+    used = [m for (m,) in con.execute("SELECT DISTINCT model FROM records WHERE ts >= ?", (time.time() - CATALOG_USED,))
+            if m and m.startswith(tuple(CATALOG_VENDORS.values()))]
+    sources = {p.source if p else "" for p in map(prices.of, used)}
+    if not sources & {"", "similar"} and not ("catalog" in sources and not 0 <= age < CATALOG_REFRESH):
+        return
+    import http.client      # only here: a report never goes to the network, and starts faster without them
+    import urllib.request
+    try:
+        if not url.startswith(("https://", "http://")):
+            raise ValueError("not an http address")
+        with urllib.request.urlopen(urllib.request.Request(url, headers={"User-Agent": "swarmbox-usage"}), timeout=30) as r:
+            body = r.read(CATALOG_MAX + 1)
+        if len(body) > CATALOG_MAX:
+            raise ValueError("too long")
+        new = catalog_prices(json.loads(body))
+        if not new:
+            raise ValueError("no prices in it")
+        # a model the catalog no longer has keeps the price it had: its old requests are still in the ledger
+        tmp = "%s.%d.tmp" % (path, os.getpid())
+        with open(tmp, "w", encoding="utf-8") as f:
+            json.dump({"fetched": time.time(), "url": url, "prices": {**kept, **new}}, f)
+        os.replace(tmp, path)
+    except (OSError, ValueError, AttributeError, TypeError, http.client.HTTPException) as e:
+        sys.stderr.write("swarmbox-usage: the price catalog %s was not read: %s\n" % (url, e))
+
+
+def rates_of(rec, prices):
+    """((input, output, cache read), factor) of one usage record (one request), or None when its model has no price."""
+    p = prices.of(rec["model"])
+    if p is None:
+        return None
+    prompt = rec["input"] + rec["cache_read"] + rec["cache_write_5m"] + rec["cache_write_1h"]
+    rates = p.long[1] if p.long and prompt > p.long[0] else p.rates
+    return rates, (FAST_FACTOR if rec.get("speed") == "fast" else 1.0) * (US_GEO_FACTOR if rec.get("geo") == "us" else 1.0)
 
 
 def cost_of(rec, prices):
     """Dollars of one usage record (one request) per kind of token (COST_KINDS), or None when its model has no price."""
-    key, p = price_for(rec["model"], prices)
-    if p is None:
+    found = rates_of(rec, prices)
+    if found is None:
         return None
-    long = LONG_PROMPT.get(key)
-    if long and rec["input"] + rec["cache_read"] + rec["cache_write_5m"] + rec["cache_write_1h"] > long[0]:
-        p = long[1]
-    inp, out, cread = p
-    factor = (FAST_FACTOR if rec.get("speed") == "fast" else 1.0) * (US_GEO_FACTOR if rec.get("geo") == "us" else 1.0)
+    (inp, out, cread), factor = found
     return {
         "input": rec["input"] * inp / 1e6 * factor,
         "output": rec["output"] * out / 1e6 * factor,
@@ -151,14 +292,10 @@ def cost_of(rec, prices):
 def cache_saved(rec, prices):
     """What the cache saved this request, in dollars: its reads at the input price less what they cost, less the writes' premium over
     the input price. None when the model has no price."""
-    key, p = price_for(rec["model"], prices)
-    if p is None:
+    found = rates_of(rec, prices)
+    if found is None:
         return None
-    long = LONG_PROMPT.get(key)
-    if long and rec["input"] + rec["cache_read"] + rec["cache_write_5m"] + rec["cache_write_1h"] > long[0]:
-        p = long[1]
-    inp, _out, cread = p
-    factor = (FAST_FACTOR if rec.get("speed") == "fast" else 1.0) * (US_GEO_FACTOR if rec.get("geo") == "us" else 1.0)
+    (inp, _out, cread), factor = found
     return (rec["cache_read"] * (inp - cread) - rec["cache_write_5m"] * inp * (CACHE_WRITE_5M - 1)
             - rec["cache_write_1h"] * inp * (CACHE_WRITE_1H - 1)) / 1e6 * factor
 
@@ -524,7 +661,7 @@ def money(row):
     return f"${row['cost']:,.2f}" + ("+" if row["unpriced_tokens"] else "")
 
 
-def render_table(rows, total, by):
+def render_table(rows, total, by, prices):
     label = {"worktree": "WORKTREE", "agent": "AGENT", "model": "MODEL", "session": "SESSION"}[by]
     head = [label] + (["AGENT", "BRANCH"] if by == "worktree" else ["AGENT"] if by in ("model", "session") else []) + \
         ["SESS", "INPUT", "OUTPUT", "CACHE RD", "CACHE WR", "HIT", "COST"]
@@ -546,6 +683,10 @@ def render_table(rows, total, by):
     out = [fmt(head)] + [fmt(row) for row in lines] + [fmt(foot)]
     if total["unpriced_tokens"]:
         out.append(f"+ {human(total['unpriced_tokens'])} tokens of models without a price are not in the cost (--prices adds them)")
+    like = {m: prices.of(m) for r in rows for m in r["models"]}
+    like = ["%s as %s" % (m, p.id) for m, p in sorted(like.items()) if p and p.source == "similar"]
+    if like:
+        out.append("Priced as the nearest version until their own price is known: " + ", ".join(like))
     ck = total["cost_kinds"]
     if total["cost"]:
         parts = [(k.replace("_", " "), ck[k]) for k in COST_KINDS if ck[k]]
@@ -582,11 +723,13 @@ def period_total(records, prices, start, end):
 
 
 def model_rows(records, prices, home, since):
-    """The report's rows per model, each with its list price (dollars per million tokens: input, output, cache read) or None."""
+    """The report's rows per model, each with its list price (dollars per million tokens: input, output, cache read) or None, and
+    in price_like the model whose price it is when that is only an estimate."""
     rows, _total = summarize(records, "model", prices, home, since)
     for r in rows:
-        _key, p = price_for(r["model"], prices)
-        r["price"] = dict(zip(("input", "output", "cache_read"), p)) if p else None
+        p = prices.of(r["model"])
+        r["price"] = dict(zip(("input", "output", "cache_read"), p.rates)) if p else None
+        r["price_like"] = p.id if p and p.source == "similar" else None
     return rows
 
 
@@ -617,9 +760,10 @@ def main(argv=None):
     home = os.path.expanduser("~")
     env = os.environ
     now = datetime.now(timezone.utc)
+    path = ledger_path(home, env)
     try:
         since = parse_since(args.since, now)
-        prices = load_prices(args.prices)
+        prices = load_prices(args.prices, read_catalog(catalog_path(path))[1])
     except FileNotFoundError:
         print(f"swarmbox-usage: --prices {args.prices}: no such file", file=sys.stderr)
         return 2
@@ -631,10 +775,10 @@ def main(argv=None):
         print("swarmbox-usage: --compare-days needs --since and a number of days from 1", file=sys.stderr)
         return 2
 
-    path = ledger_path(home, env)
     con = open_ledger(path)
     stats = {} if args.no_ingest else ingest(con, home, env)
     if args.ingest:
+        update_catalog(con, catalog_path(path), args.prices, env)
         if args.json:
             json.dump({"ledger": path, "agents": stats}, sys.stdout)
             sys.stdout.write("\n")
@@ -681,7 +825,7 @@ def main(argv=None):
     if not rows:
         print("No agent usage found" + (" in that period." if since else " (agents read: %s)." % (", ".join(readers) or "none")))
         return 0
-    print(render_table(rows, total, args.by))
+    print(render_table(rows, total, args.by, prices))
     return 0
 
 
