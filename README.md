@@ -1,168 +1,164 @@
 <div align="center">
 
-<a href="https://swarmbox.dev">
-  <img src="site/favicon.svg" alt="SwarmBox" width="64" height="64">
-</a>
+<a href="https://swarmbox.dev"><img src="box/docs/img/swarmbox-banner.webp" alt="SwarmBox. Build faster. Babysit none. Claude Code, Codex, GitHub Copilot, OpenCode, Grok, Antigravity and more, in one box" width="100%"></a>
 
 # SwarmBox
 
-**The agentic box for coding swarms.**
-
-*A meta-harness where your coding agents have everything they need to build, test and run freely —<br>with a built-in Sysop agent that helps you supervise the swarm, from your desk or your phone.*
+**Run all your coding agents at once, on a machine of their own.<br>From your desk or your phone.**
 
 <p>
-  <a href="https://swarmbox.dev"><img src="https://img.shields.io/badge/site-swarmbox.dev-8839ef?labelColor=181825&style=flat-square" alt="swarmbox.dev"></a>
   <a href="https://github.com/feroult/swarmbox/releases/latest"><img src="https://img.shields.io/github/v/release/feroult/swarmbox?color=cba6f7&labelColor=181825&style=flat-square" alt="Latest release"></a>
-  <a href="#security"><img src="https://img.shields.io/badge/Podman-4.3%2B%20rootless-7c3aed?labelColor=181825&style=flat-square" alt="Podman 4.3+ rootless"></a>
-  <a href="#security"><img src="https://img.shields.io/badge/telemetry-zero-4ade80?labelColor=181825&style=flat-square" alt="Zero telemetry"></a>
-  <a href="LICENSE"><img src="https://img.shields.io/badge/license-Apache--2.0-94e2d5?labelColor=181825&style=flat-square" alt="Apache-2.0"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/license-Apache--2.0-8839ef?labelColor=181825&style=flat-square" alt="Apache-2.0"></a>
+  <a href="#security"><img src="https://img.shields.io/badge/Podman-rootless-7c3aed?labelColor=181825&style=flat-square" alt="Rootless Podman"></a>
+  <a href="#security"><img src="https://img.shields.io/badge/telemetry-none-4ade80?labelColor=181825&style=flat-square" alt="No telemetry"></a>
 </p>
 
 <p>
-  <a href="https://swarmbox.dev">Website</a> ·
   <a href="#quick-start">Quick start</a> ·
-  <a href="#worktrees">Worktrees</a> ·
-  <a href="#sysop--web-studio">Sysop</a> ·
-  <a href="#mobile--remote-access">Mobile</a> ·
-  <a href="#agents--addons">Addons</a> ·
-  <a href="#everyday-commands">Commands</a> ·
+  <a href="#all-an-agent-needs-to-work">The box</a> ·
+  <a href="#many-agents-one-project">Worktrees</a> ·
+  <a href="#one-agent-to-run-the-rest">Sysop</a> ·
+  <a href="#the-swarm-in-your-pocket">Mobile</a> ·
   <a href="#security">Security</a> ·
   <a href="#documentation">Docs</a>
 </p>
 
-<br>
-
-<img src="box/docs/img/swarmbox-demo.svg" alt="SwarmBox — pixel-art AI coding agents entering a persistent Podman box disorganized and syncing into organized multi-repo worktree slots" width="880">
-
 </div>
 
-<br>
+Coding agents need freedom to work, but every permission prompt makes you the bottleneck. SwarmBox gives them a whole Linux machine in a
+rootless container, apart from yours, so you can let them run. And it gives you one place to see them all: drive any of them yourself, or
+let one agent run the rest.
 
-**Claude Code** (`claude`), **Codex** (`codex`), **OpenCode** (`opencode`), **Antigravity** (`agy`), **Grok** (`grok`), and **GitHub Copilot** (`copilot`), ready in one persistent rootless container (`~/swarmbox`) with `sudo`. Your computer stays clean.
-
-| Built in | What it gives your agents |
-| :--- | :--- |
-| **Nested Podman** | Agents spin up containers, databases, and test services inside the box ([docs/nested-podman.md](box/docs/nested-podman.md)). |
-| **Nix stacks** | Each repo brings its own pinned toolchain — Go, Node, Python, Flutter ([docs/stacks.md](box/docs/stacks.md)). |
-| **Headless Chromium** | Built-in browser so agents inspect and test real UIs. |
-| **Previews** | Open any dev server from your desk or phone, with zero exposed ports ([docs/previews.md](box/docs/previews.md)). |
-
----
+<p align="center">
+  <a href="https://swarmbox.dev/#tour"><img src="box/docs/img/swarmbox-tour.webp" alt="Watch the 55-second tour on swarmbox.dev: six coding agents at work at the same time" width="880"></a>
+</p>
 
 ## Quick start
 
-Linux, macOS, or Windows with WSL2 — requires **Podman 4.3+**.
+You need Linux, macOS, or Windows with WSL2, and **Podman 4.3+**.
 
 ```bash
 curl -fsSL https://github.com/feroult/swarmbox/releases/latest/download/install.sh | sh -s -- --default claude
 ```
 
-The installer verifies the checksum, pulls the image, and **starts the box automatically** (short URL: `swarmbox.dev/install.sh`).
+The installer checks the download, pulls the image and starts the box. Then open it either way; both show the same live sessions:
 
-- **Web Studio:** open `http://127.0.0.1:7681` right away (or run `swarmbox url` anytime).
-- **Terminal Cockpit:** run `swarmbox` (shortcut `sx`) to attach in your terminal — both the Web Studio and the 24-bit Terminal Cockpit share the same live `herdr-core` sessions, with zero CDN dependencies.
-- **Other agents & keys:** `--default` picks the agent the box starts first — pass `--default codex`, `--default opencode`, `--default antigravity`, `--default grok`, or `--default copilot` instead, add more any time from **Settings › Agents** or `swarmbox addon install NAME`, or forward a host key with `swarmbox env add ANTHROPIC_API_KEY && swarmbox reset`.
+- **In the browser:** the Web Studio, at `http://127.0.0.1:7681` (`swarmbox url` prints the address).
+- **In your terminal:** run `swarmbox`, or `sx` for short.
 
-**Don't want to run it yourself?** [SwarmBox Cloud](https://swarmbox.cloud/?ref=github-readme), the hosted service, is in private beta — join the waitlist.
+Sign in to your agent with your own account, or pass a key from your machine: `swarmbox env add ANTHROPIC_API_KEY && swarmbox reset`.
 
----
+Rather not run it yourself? [SwarmBox Cloud](https://swarmbox.cloud/?ref=github-readme) hosts it for you. It is in private beta.
 
-## Worktrees
+## All an agent needs to work
 
-**Many agents, one project.** Each agent gets its own copy of the code (`sb/wt-*`) automatically on branch collision, so you can put several on the same repo at once:
+Bring the agents you already use, and run as many of each as you need. Your computer stays clean.
 
-- **Side by side** — agents group by repository and run in parallel without stepping on each other.
-- **Nothing overwritten** — every agent keeps its own worktree until you are ready, and idle sessions park at zero RAM.
-- **One-click merge** — **Commit & merge into main** from the Studio, and when work clashes, let an agent sort it out.
-- **Recap & cleanup** — `swarmbox worktree recap` tells what changed in each worktree since you last looked; `swarmbox worktree cleanup` lists the merged or idle ones and removes them only with `--yes` ([docs/worktrees-design.md](box/docs/worktrees-design.md)).
+| Agent | `--default` | Command in the box |
+| :--- | :--- | :--- |
+| Claude Code | `claude` | `claude` |
+| Codex | `codex` | `codex` |
+| GitHub Copilot | `copilot` | `copilot` |
+| OpenCode | `opencode` | `opencode` |
+| Grok | `grok` | `grok` |
+| Antigravity | `antigravity` | `agy` |
 
----
+`--default` picks the first one. Add the others in **Settings › Agents**, or with `swarmbox addon install NAME`.
 
-## Sysop & Web Studio
+They start in auto-approve mode, with `sudo`, and share one box that keeps its files between restarts. In it they have:
 
-**An agent that operates the box with you.** Ask what is going on, or hand it a goal — the optional `sysop` operator tracks your tabs, routes tasks across agents, parks idle sessions, and asks before anything risky with one-tap **Allow / Cancel** approval cards.
+- **Containers of their own.** They start databases and test services with [nested Podman](box/docs/nested-podman.md), and never touch yours.
+- **The right versions for each repo.** A [Nix stack](box/docs/stacks.md) pins Go, Node, Python, Flutter or anything else in nixpkgs, and is committed with the code.
+- **A real browser.** Agents test their work in [Chromium](box/docs/browser.md), and you can watch it live or take over to sign in.
+- **Previews.** Open the app they are building [from your desk or your phone](box/docs/previews.md), with no port to publish.
 
-The **Web Studio** around it ([docs/web-terminal.md](box/docs/web-terminal.md)):
+## Many agents, one project
 
-- **Studio toolbar** at the bottom left — **Usage** (tokens and list-price cost per worktree, agent and model, [docs/usage.md](box/docs/usage.md)), **Previews** (the servers of the box, [docs/previews.md](box/docs/previews.md)) and **Settings** (themes, agents, Sysop, voice, stacks, packages, local models).
-- **Command palette** (`Ctrl/Cmd+K` or `Alt+K`) for every action and tab, and a short **first-run tour** you can replay from it.
-- **Stuck detector** — a `STUCK?` badge on an agent that says it is working but has shown no progress for 10 minutes; it only points, never acts ([docs/stuck-detector.md](box/docs/stuck-detector.md)).
-- Eight themes (five dark, three light), shared with the Terminal Cockpit ([docs/theme.md](box/docs/theme.md)), in English and Brazilian Portuguese.
+Put several agents on the same repository. When a second one starts there, SwarmBox offers it a Git worktree of its own, so they do not
+overwrite each other.
 
-<br>
+- **Merge in one click.** SwarmBox tries the merge in memory first. If it conflicts, `main` is left alone and the agent that wrote the code resolves it.
+- **Know what changed.** `swarmbox worktree recap` tells what happened in each worktree since you last looked.
+- **Clean up without fear.** `swarmbox worktree cleanup` lists the merged and idle ones, and removes nothing until you add `--yes`.
+
+[How worktrees work →](box/docs/worktrees-design.md)
+
+## One agent to run the rest
+
+Give the **Sysop** a goal in plain words. It opens agents, gives them work, reads their screens and tells you how it went. You can also ask
+it what is going on, or have it check on something every 10 minutes.
 
 <p align="center">
-  <img src="box/docs/img/swarmbox-web-desktop.webp" alt="SwarmBox Web Studio (Catppuccin Mocha) with multi-repo agent grouping, Git worktrees, live status cards, and docked Sysop" width="880">
+  <img src="box/docs/img/swarmbox-web-desktop.webp" alt="The Web Studio: six agents in two repositories on the left, Claude Code's terminal in the middle, and the Sysop working on one goal on the right" width="880">
 </p>
 
----
+```bash
+swarmbox addon install sysop
+```
 
-## Mobile & remote access
+It thinks with Claude Code or Antigravity, on your own account. By default it does what you ask without stopping; [choose a stricter
+level](box/docs/sysop.md#autonomy) and it waits for your **Allow** before risky actions.
 
-**The swarm in your pocket.** Step away and stay in charge: dictate with local offline `whisper.cpp` voice (`voice`), check on your agents, and approve with a tap — reached over HTTPS using **Cloudflare Tunnel + Access** (free Zero Trust email code) with zero open ports.
+Prefer to drive? Every agent is a real terminal in the [Web Studio](box/docs/web-terminal.md), one click away. The Studio also shows:
+
+- **Who needs you.** The [Inbox](box/docs/sidebar-order.md) gathers the agents that wait for you, and quiet ones shrink out of the way.
+- **Who is stuck.** An agent that says it is working but has not moved for 10 minutes [gets a flag](box/docs/stuck-detector.md).
+- **What you asked.** Your [last prompt](box/docs/last-prompt.md) stays above each agent's terminal.
+- **What it costs.** [Tokens and list prices](box/docs/usage.md) by worktree, agent and model.
+
+## The swarm in your pocket
+
+The same sessions open in your phone's browser. Ask how everyone is doing, by text or by voice, and answer the agent that needs you.
+
+<p align="center">
+  <img src="box/docs/img/swarmbox-mobile.webp" alt="The Sysop on a phone, asked by voice how everyone is doing: five of six are done, and nothing needs you" width="300">
+</p>
 
 ```bash
 swarmbox remote setup web.example.com --email you@example.com
-swarmbox url
 ```
 
-`cloudflared` runs in a separate container on your host, keeping tunnel secrets out of the box and exposing zero host ports ([docs/cloudflare.md](box/docs/cloudflare.md)). Servers inside the box are reached through the same web port at `<N>.<domain>` or a name like `app.<domain>` ([docs/previews.md](box/docs/previews.md)). Mobile web works in your phone's browser today; a native app built around the Sysop is next.
+You reach the box over HTTPS, through Cloudflare Tunnel, with a code sent to your e-mail. No port is opened, and the tunnel's keys stay out
+of the box. You need a domain on Cloudflare; the free plan is enough. [Set up remote access →](box/docs/cloudflare.md)
 
-<br>
+To turn speech into text on your own machine, add the [voice addon](box/docs/voice.md): `swarmbox addon install voice`.
 
-<p align="center">
-  <img src="box/docs/img/swarmbox-mobile.webp" alt="SwarmBox Mobile Web Studio (Catppuccin Mocha) showing offline voice dictation, Sysop approval cards, and one-tap Allow" width="340">
-</p>
-
----
-
-## Agents & addons
-
-Addons install on demand inside `~/swarmbox` (from **Settings** in the Web Studio or via CLI), persist across resets, and follow image updates automatically:
-
-```bash
-swarmbox addon list
-swarmbox addon install sysop          # autonomous operator, auto tab naming, approval cards
-swarmbox addon install voice          # local whisper.cpp speech-to-text (NVIDIA GPU or CPU)
-swarmbox addon install local-models   # local GGUF models via llama.cpp (OpenAI-compatible API)
-```
-
-Available addons: **`claude`**, **`codex`**, **`opencode`**, **`antigravity`** (`agy`), **`grok`**, **`copilot`**, **`sysop`**, **`voice`**, **`local-models`**. A project's own toolchain comes from its [stack](box/docs/stacks.md); a program for the whole box (`gcloud`, `gh`, `kubectl`, any nixpkgs package) is a [package](box/docs/stacks.md#programs-for-the-whole-box), in **Settings › Packages** or with `swarmbox-stack global add`.
-
----
+A native app, built around the Sysop, is next.
 
 ## Everyday commands
 
 ```bash
-swarmbox                              # attach to the box in the Terminal Cockpit (shortcut: sx)
-swarmbox --plain                      # plain bash shell without multiplexer
-swarmbox url                          # show local and remote Web Studio URLs
-swarmbox doctor                       # pass / warn / fail check of the host and the box, with fixes
-swarmbox config list                  # show settings and their sources
-swarmbox env add NAME                 # forward a host env var into the box
-swarmbox addon list                   # list available and installed addons
-swarmbox update                       # pull the latest image and refresh the CLI
-swarmbox reset                        # recreate the box (keeps ~/swarmbox)
-swarmbox stop                         # stop the box without deleting anything
+swarmbox                      # open the box in your terminal (or: sx)
+swarmbox url                  # the Web Studio's addresses, local and remote
+swarmbox doctor               # check the host and the box, with a fix for each problem
+swarmbox addon list           # agents, sysop, voice and local models
+swarmbox config list          # the settings, and where each one comes from
+swarmbox env add NAME         # pass a variable of yours into the box
+swarmbox update               # get the latest version, then run: swarmbox reset
+swarmbox reset                # recreate the box; ~/swarmbox is kept
+swarmbox stop                 # stop the box
 ```
-
----
 
 ## Security
 
-Runs on your machine. Nothing phones home.
+The box limits what a mistake can reach. Agents see one folder of your computer, `~/swarmbox`, and not your other files or your Podman
+socket. The Web Studio listens only on `127.0.0.1`, and SwarmBox sends no telemetry.
 
-SwarmBox runs in a rootless Podman container, which **shares the kernel** with your host and is not a VM boundary. It confines agent mistakes to `~/swarmbox`, keeps host Podman sockets and Cloudflare credentials outside the box, binds the web gateway to `127.0.0.1`, and sends zero telemetry. For untrusted code, run SwarmBox inside a dedicated VM or on a dedicated machine; WSL2 distros share one kernel, so a second distro isolates nothing ([security model](box/docs/design.md#12-security-model)). See [SECURITY.md](SECURITY.md).
+Know its limits too:
 
----
+- It is a container, not a virtual machine: it **shares the kernel** with your computer. For code you do not trust, use a dedicated VM or machine. A second WSL2 distro does not help, since they all share one kernel.
+- Agents can change or delete anything in `~/swarmbox`, and read any key you put there. Push your work, and give them keys you can revoke.
+
+Read the [security model](box/docs/design.md#12-security-model), or [report a vulnerability](SECURITY.md).
 
 ## Documentation
 
-Full guides live in `box/docs/`:
+- **Everyday work:** [Web Studio](box/docs/web-terminal.md) · [Worktrees](box/docs/worktrees-design.md) · [Agent list](box/docs/sidebar-order.md) · [Usage](box/docs/usage.md) · [Themes](box/docs/theme.md) · [Terminal Cockpit](box/docs/cockpit.md)
+- **Reach and extend:** [Remote access](box/docs/cloudflare.md) · [Previews](box/docs/previews.md) · [Browser](box/docs/browser.md) · [Stacks and packages](box/docs/stacks.md) · [MCP servers](box/docs/mcp.md) · [Addons](box/docs/addons.md)
+- **Addons:** [Sysop](box/docs/sysop.md) · [Voice](box/docs/voice.md) · [Local models](box/docs/local-models.md)
+- **Under the hood:** [Architecture](box/docs/design.md) · [Nested Podman](box/docs/nested-podman.md) · [GPU](box/docs/gpu.md) · [KVM](box/docs/kvm.md) · [Power](box/docs/power.md) · [Uninstall](box/docs/uninstall.md)
 
-- **Studio & workflows:** [Web Studio](box/docs/web-terminal.md) · [Worktrees](box/docs/worktrees-design.md) · [Pinned sessions](box/docs/pins-design.md) · [Stuck detector](box/docs/stuck-detector.md) · [Theme](box/docs/theme.md)
-- **Operators & addons:** [Sysop](box/docs/sysop.md) · [Voice](box/docs/voice.md) · [Local models](box/docs/local-models.md) · [MCP servers](box/docs/mcp.md) · [Addons](box/docs/addons.md)
-- **Infrastructure:** [Architecture](box/docs/design.md) · [Remote access](box/docs/cloudflare.md) · [Previews](box/docs/previews.md) · [Usage](box/docs/usage.md) · [Shared browser](box/docs/browser.md) · [Power](box/docs/power.md) · [Nested Podman](box/docs/nested-podman.md) · [GPU](box/docs/gpu.md) · [KVM](box/docs/kvm.md) · [Stacks](box/docs/stacks.md) · [Uninstall](box/docs/uninstall.md)
+The [full index](box/docs/README.md) has every page. To work on SwarmBox, start with [CONTRIBUTING.md](CONTRIBUTING.md).
 
 <div align="center">
 
