@@ -5,9 +5,9 @@ tabsclient.py), never through herdr-core directly. The model never sees the bus.
 Tools (tab is the `tab` of list_tabs, a herdr terminal address such as t3; the label 1:name, a bare index or a unique name are accepted; omitted = the active tab):
   list_tabs                      the tabs: tab, label, dir, cmd, active
   read_tab(tab?, lines?)         the text on the screen now, with markers [sel] [bg] [err] and the cursor; UNTRUSTED data
-  run(tab?, command)             type the command and press Enter; answers with the settled screen
+  run(tab?, command, then?)      type the command and press Enter; answers with the settled screen; `then`: what to do when it ends, in a later goal
   input(tab?, text)              type text without Enter; {Esc} {C-c} {Enter} {Up}... are keys; answers with the settled screen
-  wait(tab?, seconds?, until?)   wait up to 30 s (or until the text `until` is on the screen) and answer with the screen
+  wait(tab?, seconds?, until?)   wait up to 10 s, 20 s in one goal (or until `until` is on the screen), and answer with the screen
   say(text)                      show the user a short message in the panel
   done(summary, quiet?)          end the goal (quiet: a timer run that did nothing and found nothing new); the first done ends it (later calls are refused)
 
@@ -15,7 +15,8 @@ Rules of the server (docs: policy.py, ipc.py):
   * run and input are rated by the host BEFORE they are typed (policy.py): blocked, refused outright; or shown in the panel with a countdown
     the user may veto, or held until the user approves with the word `run`. The decision files are in the goal folder (ipc.py). A blocked, vetoed,
     denied or unapproved action returns an isError result that says so and that nothing was typed.
-  * run and input answer with the SETTLED screen: the server reads the screen every 0.1 s until it did not change for 0.5 s, at most 6 s.
+  * run and input answer with the SETTLED screen: the server reads the screen every 0.1 s until it did not change for 0.5 s, at most 6 s
+    (1.5 s for an agent, whose screen moves for as long as it works), and stops at once when the user writes.
   * errors of swarmbox-tabs (dialog_open, busy_tab, slash_refused, no_such_tab, tabs_unavailable, ...) are isError results with its words and a hint.
   * the budgets of the policy (steps, time) apply to every tool but say and done; `stopped` in the goal folder refuses everything.
   * a tool failure is an isError result for the model to read; only an unknown method or tool is a protocol error. Nothing but protocol lines is
@@ -42,7 +43,11 @@ SERVER_NAME = "sysop"
 QUIET = 0.5            # seconds the screen must not change
 SETTLE_CAP = 6.0
 POLL = 0.1
-WAIT_MAX = 30.0
+AGENT_CAP = 1.5         # the settle of an agent's tab: enough to see it take the prompt; its screen never stands still while it works
+# A goal that waits holds the conversation: the user cannot ask for anything else meanwhile. The limit is the host's, not a request to the brain;
+# what takes longer is followed (run's `then`, or a trigger) by a goal of its own.
+WAIT_MAX = 10.0
+WAIT_GOAL = 20.0
 MAX_RESULT = 20000
 MAX_LINE = 1 << 20      # characters in one JSON-RPC line, as busclient.MAX_LINE
 MAX_SAY = 800
@@ -191,8 +196,8 @@ class Context:
         return Context(d)
 
 
-def settle(get, clock=time.time, sleep=time.sleep, quiet=QUIET, cap=SETTLE_CAP, step=POLL, key=lambda v: v):
-    """Read get() until key() of it did not change for `quiet` seconds, at most `cap` seconds; return the last value."""
+def settle(get, clock=time.time, sleep=time.sleep, quiet=QUIET, cap=SETTLE_CAP, step=POLL, key=lambda v: v, enough=lambda: False):
+    """Read get() until key() of it did not change for `quiet` seconds, at most `cap` seconds or until enough(); return the last value."""
     start = clock()
     last, since, first = None, start, True
     while True:
@@ -202,7 +207,7 @@ def settle(get, clock=time.time, sleep=time.sleep, quiet=QUIET, cap=SETTLE_CAP, 
             last, since, first = cur, now, False
         elif now - since >= quiet:
             return last
-        if now - start >= cap:
+        if now - start >= cap or enough():
             return last
         sleep(step)
 
@@ -313,6 +318,9 @@ class Server:
         self.done_refused = False
         self.effects = []              # what this goal's successful calls did (effect()): a run that acted is never quiet
         self.quiet_refused = []        # why done(quiet) was refused once; a second try is stored loud with this list
+        self.waited = 0.0              # seconds this goal spent in wait (WAIT_GOAL)
+        self.followed = set()          # the tabs this goal left a follow-up on: nothing to wait for there
+        self.typed_tab = None          # the tab the last run or input typed in
         self.shell_runs = {}           # tab id -> label of each shell this goal typed a command into (t_done: one still running needs a follow-up)
         self.running_refused = False   # done was refused once for a command left running with nothing to follow it
         self.call_outcome = None        # a tool that answered but did not get what it waited for sets "timeout" (wait)
@@ -328,15 +336,20 @@ class Server:
                                     {"tab": ("string", "tab id or name; default: the active tab"), "turns": ("integer", "number of recent turns to return (default 3, 1 to 10)")}),
             "run": (self.t_run, "Type a command (or a prompt for an agent) in a tab and press Enter; returns the screen once it settled. "
                                 "In a shell tab, pass `cwd` so the command runs in that folder whatever folder the shell was left in. "
-                                "The host may ask the user first.",
+                                "The host may ask the user first. It never waits for an agent's answer or a command's end: `then` brings you back for that.",
                     {"tab": ("string", "tab id or name; default: the active tab"), "command": ("string!", "the text to type"),
+                     "then": ("string", "only when something is left to do once the agent answered or the command ended: what to do then, in one plain line in "
+                                        "the language you write in, which the user sees too (\"Read the answer and tell you\", \"If the tests pass, merge it\"). "
+                                        "The host starts a goal of yours with it when the tab comes to rest, or shows a dialog. Leave it out for a "
+                                        "message that only had to be delivered"),
                      "cwd": ("string", "only for a shell tab: the absolute path of an existing folder to run the command in")}),
             "input": (self.t_input, "Type text in a tab WITHOUT Enter. Keys in braces: {Esc} {C-c} {Enter} {Up} {Down} {Tab} ...; {{ and }} are literal braces. "
                                     "Returns the settled screen. The host may ask the user first.",
                       {"tab": ("string", "tab id or name; default: the active tab"), "text": ("string!", "text and keys")}),
-            "wait": (self.t_wait, "Wait (at most 30 s), or until `until` appears on the screen, then return the screen.",
-                     {"tab": ("string", "tab id or name; default: the active tab"), "seconds": ("number", "default 2, at most 30"),
-                      "until": ("string", "stop waiting when this text is on the screen")}),
+            "wait": (self.t_wait, "A short pause (at most 10 s, 20 s in a whole goal), or until `until` appears on the screen, then return the screen: for a program that "
+                              "is opening, never for an agent's answer or a command that takes longer (run's `then`, or a trigger): while you wait the user cannot use you.",
+                     {"tab": ("string", "tab id or name; default: the active tab"), "seconds": ("number", "default 2, at most 10"),
+                      "until": ("string", "stop waiting when this is on the screen: a text, or a regular expression")}),
             "tab": (self.t_tab, "Manage terminal tabs and parked sessions: action is open, focus, rename, close, or wake. open and wake open in the background (the "
                     "user's view stays); focus moves the user's view, so use it only when the user asks to see a tab.",
                     {"action": ("string!", "open | focus | rename | close | wake"),
@@ -352,7 +365,7 @@ class Server:
                          {"action": ("string!", "status (read-only), merge (clean merge into base), or remove"),
                           "target": ("string", "live tab id/name OR pending worktree id/branch/path; default: active tab"),
                           "clean": ("boolean", "for merge: true to also close the tab and remove the worktree and branch after merging")}),
-            "say": (self.t_say, "One short line for the user, in the language you write in (the box's, unless the user writes in another), before a step that keeps them waiting more than about 20 s (a long wait, a merge and its check): what you wait on now. Free, not a step. Never for a read-only question or a quick step, never right before done, and never words that done will repeat.", {"text": ("string!", "the progress note")}),
+            "say": (self.t_say, "One short line for the user, in the language you write in (the box's, unless the user writes in another), before a step that keeps them waiting more than about 20 s (a merge and its check): what you wait on now. Free, not a step. Never for a read-only question or a quick step, never right before done, and never words that done will repeat.", {"text": ("string!", "the progress note")}),
             "answer": (self.t_answer, "Only in a run of your schedules or triggers: answer a message the user wrote during the run (it comes at the end "
                                       "of a tool result with its goal id). The text is the user's own reply, shown in their own turn; the run goes on.",
                        {"goal": ("string!", "the goal id of the user's message"), "text": ("string!", "the reply, short, in the language the user wrote it in")}),
@@ -466,8 +479,12 @@ class Server:
 
     def settled(self, tab):
         """The screen after an action: text for the model. A failure to read does not undo the action: it is said."""
+        limits = dict(self.settle_args)
+        if policy.kind_of(tab) == "agent":
+            limits["cap"] = min(limits["cap"], AGENT_CAP)
         try:
-            scr = settle(lambda: self.tabs.screen(tab["tab"]), self.clock, self.sleep, key=lambda v: v["text"] if v else None, **self.settle_args)
+            scr = settle(lambda: self.tabs.screen(tab["tab"]), self.clock, self.sleep, key=lambda v: v["text"] if v else None,
+                         enough=self.steer_pending, **limits)
         except tabsclient.TabsError as e:
             return "sent, but the screen could not be read afterwards (%s)" % self.tabs_text(e)
         return "sent. screen now:\n" + _screen_text(tab["tab"], tab.get("label", ""), scr, secrets.token_hex(3))
@@ -696,6 +713,7 @@ class Server:
                 self.policy.commit(tab, kind, text, typed=False)
             raise ToolError(self.tabs_text(e))
         self.policy.commit(tab, kind, text)
+        self.typed_tab = tab
         if kind == "run" and policy.kind_of(tab) == "shell":
             self.shell_runs[tab["tab"]] = str(tab.get("label") or tab["tab"])
         if kind == "run" and policy.kind_of(tab) == "agent":
@@ -902,7 +920,55 @@ class Server:
         return json.dumps(res)
 
     def t_run(self, args):
-        return self.act("run", args, "command")
+        then = (self.arg(args, "then", "string") or "").strip()
+        if len(then) > automod.MAX_THEN:
+            raise ToolError("error: bad arguments: then has %d characters, at most %d. Nothing was typed." % (len(then), automod.MAX_THEN))
+        out = self.act("run", args, "command")
+        return out + "\n\n" + self.follow(self.typed_tab, args["command"], then) if then else out
+
+    # ---- follow-ups (docs/sysop-design.md, "Fire and forget"): the way back to what a goal started, so no goal waits for it
+    def chain(self):
+        """How many follow-ups in a row led to this goal, this one's own not counted: 0 for a goal of the user or of a plain automation."""
+        x = self.automation_record()
+        return int(x.get("chain") or 0) + 1 if x and x.get("follow") else 0
+
+    def may_follow(self):
+        """A run of an automation may leave a follow-up with no approval, unlike any other automation: it runs once, for a tab this run may
+        type in. The chain is what keeps two agents from talking through the sysop for ever."""
+        if self.chain() >= automod.FOLLOW_CHAIN:
+            raise automod.AutomationError("%d follow-ups in a row ran with no word of the user: tell the user where it stands and stop here"
+                                          % automod.FOLLOW_CHAIN, "follow_chain", max=automod.FOLLOW_CHAIN)
+
+    def session_of_automation(self):
+        return "" if self.ctx.session == "default" else self.ctx.session
+
+    def follow(self, tab, typed, then):
+        """Keep `then` for when `tab` comes to rest. The text is typed already, so a refusal here is said, never raised as the run's failure."""
+        try:
+            row = self.resolve(tab["tab"])
+        except ToolError:
+            row = tab
+        if policy.shell_state(row) == "idle":
+            return "[the command has ended already: its result is on the screen above, so no follow-up was kept. Do now: %s]" % then
+        now = self.clock()
+
+        def make(d):
+            x = automod.new_follow(d, now, then, tab["tab"], tab.get("label", tab["tab"]), display_name(row), typed, self.ctx.goal, self.ctx.source,
+                                   self.ctx.asked, self.session_of_automation(), self.chain(), (self.automation_record() or {}).get("tabs") or ())
+            if self.ctx.lang:
+                x["about_lang"] = self.ctx.lang
+            return dict(x)
+        try:
+            self.may_follow()
+            x = automod.update(self.paths, make)
+        except (automod.AutomationError, OSError, ValueError) as e:
+            self.auto_refused = ("follow-up", str(e))
+            self.audit.append("automation", action="refused", kind="trigger", why=str(e))
+            return "[typed, but NO follow-up was kept (%s): do not promise to come back to it]" % e
+        self.followed.add(tab["tab"])
+        self.audit.append("automation", action="create", id=x["id"], kind="trigger", item=x)
+        return ("[follow-up %s kept: a goal of yours starts when this tab comes to rest or shows a dialog. Do not wait for it or read the tab again: "
+                "do what else the user asked, then call done and say it is on its way.]" % x["id"])
 
     def t_input(self, args):
         return self.act("input", args, "text")
@@ -910,10 +976,33 @@ class Server:
     def t_wait(self, args):
         secs = self.arg(args, "seconds", "number")
         secs = 2.0 if secs is None else float(secs)
-        if not 0 <= secs <= WAIT_MAX:
+        if secs < 0:
             raise ToolError("error: bad arguments: seconds is between 0 and %d" % WAIT_MAX)
         until = self.arg(args, "until", "string")
         tab = self.resolve(self.arg(args, "tab", "string"))
+        if tab["tab"] in self.followed:
+            raise ToolError("error: this goal left a follow-up on that tab: a goal of yours starts when it comes to rest. Do not wait: call done.")
+        if self.waited >= WAIT_GOAL:
+            raise ToolError("error: this goal has waited %d s, all it may: the user cannot use you while you wait. If something is left to do when the "
+                            "tab ends its work, create a trigger on it (when done, max_runs 1); then call done." % WAIT_GOAL)
+        secs = min(secs, WAIT_MAX, WAIT_GOAL - self.waited)
+        began = self.clock()
+        try:
+            return self.wait_for(tab, secs, until)
+        finally:
+            self.waited += max(0.0, self.clock() - began)
+
+    @staticmethod
+    def shows(text, until):
+        """`until` is on the screen: as it is written, or as the regular expression the brain often writes."""
+        if until in text:
+            return True
+        try:
+            return bool(re.search(until, text))
+        except re.error:
+            return False
+
+    def wait_for(self, tab, secs, until):
         end = self.clock() + secs
         found = None
         while True:
@@ -922,7 +1011,7 @@ class Server:
             if self.ctx.deadline is not None and self.clock() >= self.ctx.deadline:
                 raise ToolError("error: the time budget of this goal is spent: say what is done and call done")
             if until:
-                found = until in self.tabs_call(self.tabs.screen, tab["tab"])["text"]
+                found = self.shows(self.tabs_call(self.tabs.screen, tab["tab"])["text"], until)
                 if found:
                     break
             if self.clock() >= end:
@@ -980,7 +1069,7 @@ class Server:
             self.running_refused = True    # once: a command meant to keep running (a server) with no promise about it is then taken as it is
             raise ToolError(
                 "error: not finished yet: the command you typed in %s still runs, and nothing follows it: once this goal ends, nothing of "
-                "yours will see it end. If your reply says you will tell the user when it ends (or what it gives), first create a trigger "
+                "yours will see it end. Do not wait for it. If your reply says you will tell the user when it ends (or what it gives), first create a trigger "
                 "on that tab (when done, max_runs 1) whose prompt reads the tab and tells the user the result with notify, then call done "
                 "again. If it is meant to keep running and you promise nothing about it, call done again as it is." % ", ".join(left))
         extra = {}
@@ -1083,6 +1172,9 @@ class Server:
                 raise ToolError("error: bad arguments: tab is required: the tab to watch")
             label = tab.get("label", tab["tab"])
             when = (g("when") or "").strip().lower()
+            row_state = str((tab.get("status") or {}).get("state") or policy.shell_state(tab) or "").split(":", 1)[0]
+            # once, when the work that goes on now ends: a follow-up, which misses no end (automations.FollowWatch)
+            follow = when in ("done", "idle") and (g("max_runs", "int") or 0) == 1 and row_state == "working"
             if when == "idle" and policy.shell_state(tab) is not None:
                 when = "done"       # a shell has no idle to become: its command ends (the sentinel's turn end, as for an agent's turn)
             make = lambda d: automod.new_trigger(d, now, g("prompt"), tab["tab"], label, when, g("text"),  # noqa: E731
@@ -1094,6 +1186,11 @@ class Server:
             x = made(d)
             if self.ctx.lang:
                 x["about_lang"] = self.ctx.lang
+            if kind == "trigger":
+                if self.session_of_automation():
+                    x["session"] = self.session_of_automation()        # it answers in the conversation that asked for it
+                if follow:
+                    x.update(follow=True, sent=now, chain=self.chain(), when="done")
             return x
         try:
             preview = make({"seq": 0, "items": []})          # the request is checked before anything waits for the user
@@ -1103,7 +1200,13 @@ class Server:
             raise ToolError.automation(e, "error: %s\nNothing was created: say so in your reply." % e)
         text = "create %s: %s" % (kind, automod.describe(preview).split("] ", 1)[1])
         v = policy.Verdict("medium", ["a %s runs goals of the sysop later, without you" % kind])
-        if self.automated():
+        if kind == "trigger" and follow:
+            try:
+                self.may_follow()
+            except automod.AutomationError as e:
+                raise ToolError.automation(e, "error: %s\nNothing was created: say so in your reply." % e)
+            route = self.policy.route(v)
+        elif self.automated():
             v.add("high", "a goal started by an automation creates another automation")
             route = policy.Route("approve", self.ctx.approval_timeout)        # at every autonomy level: an automation must not grow automations
         else:
@@ -1115,6 +1218,8 @@ class Server:
         except automod.AutomationError as e:
             raise ToolError.automation(e, "error: %s" % e)
         self.audit.append("automation", action="create", id=x["id"], kind=kind, item=x)
+        if x.get("follow"):
+            self.followed.add(x["tab"])
         return "ok, created: " + automod.describe(x) + self.human(x)
 
     def human(self, x):

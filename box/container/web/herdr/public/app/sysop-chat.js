@@ -888,7 +888,9 @@ const isRepeat = (turn) => Boolean(turn.same_as_prev && !turn.quiet && !notified
 const isHostFail = (turn) => Boolean(isTimer(turn) && turn.state === 'failed' && turn.error_code);
 // a run its schedule's row takes: one that goes or waits, one that ended with only its words (quiet, a repeat, news, or a notify), or one
 // that failed for a host or brain reason. A run that failed in its own work, was stopped, asked or waited for an approval has a turn of its own
-const isRowRun = (turn) => Boolean(isTimer(turn) && (isHostFail(turn) || (turn.automation && (isLiveRun(turn) || plainRun(turn)))));
+// (a follow-up that ended with an answer has a turn of its own too: the user asked for those words and waits for them)
+const isAnswer = (turn) => Boolean(turn && turn.follow && !turn.quiet && !isLiveRun(turn));
+const isRowRun = (turn) => Boolean(isTimer(turn) && (isHostFail(turn) || (turn.automation && !isAnswer(turn) && (isLiveRun(turn) || plainRun(turn)))));
 // how many runs a turn stands for: the store sends a long range of quiet (or repeated) runs as its first and last, the last with `folded`
 // (sysop-store.mjs foldRunChains), so counts stay true
 const runCount = (turns) => turns.reduce((n, r) => n + 1 + (Number(r.folded) || 0), 0);

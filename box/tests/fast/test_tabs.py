@@ -227,6 +227,12 @@ class TestSend(Base):
         self.ft.term(addr, name, **kw)
         self.ft.save()
 
+    def test_the_text_is_sent_as_automatic_input_not_as_the_user_s_keys(self):
+        """herdr-core holds an Enter for about 3 s after the user's own keys: as DATA, our text counted as theirs"""
+        self.assertEqual(self.ft.cli("send", "t1", "--run", "ls")[0], 0)
+        with open(self.ft.state_path) as f:
+            self.assertEqual(json.load(f)["kinds"], [6])
+
     def test_run_is_text_then_a_separate_enter_after_the_pause(self):
         d = self.ft.driver(pause=0.04)
         d.send_body("t1", {"run": "ls -la"})

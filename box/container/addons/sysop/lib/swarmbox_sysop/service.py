@@ -75,7 +75,7 @@ START_GRACE = 60.0        # seconds after a start before a schedule fires: the a
 ALIVE_EVERY = 30.0        # seconds between two writes of <state>/sysop/alive.json, the sysop's last sign of life (how long it was down)
 TRIGGER_EVERY = 3.0       # seconds between two turns of the automations' thread: the schedules that are due, a look at the tabs for the triggers
 LOST = "lost: the sysop restarted while this goal was in flight (goals in flight are not kept)"
-AUTO_FIELDS = tuple(automod.run_fields({}, "", 0))   # a timer run's data (automations.run_fields), kept when a run that never started is queued again
+AUTO_FIELDS = tuple(automod.run_fields({}, "", 0)) + ("follow", "interim")   # a timer run's data (automations.run_fields), kept when a run that never started is queued again
 INTERNAL = "internal error of the sysop (the details are in serve.log)"
 # the stable codes of a failed goal (state.json and the `state` event: error_code), which the Studio translates; goal.error keeps the
 # English sentence for the CLI. A failure with no code here (the brain's own, a goal with no text) has error_code "".
@@ -309,6 +309,7 @@ class Service:
         self.brain_fails = ("", 0)     # (the error class of the last failed goals, how many in a row): the brain breaker
         self.auto_goal = {}            # automation id -> the id of its last goal (one goal of an automation at a time)
         self.watch = automod.TriggerWatch()
+        self.follows = automod.FollowWatch()
         self._watch_lock = threading.Lock()
         self.watcher = None
         self.event_watcher = None
@@ -629,7 +630,7 @@ class Service:
     def lose_run(self, name, st, due=None):
         """The `lost` line of a timer run in its automation's history; with `due`, the schedule is due again by then (at the latest)."""
         entry = {"run": st.get("run"), "goal": st.get("id") or name, "t": st["ended"], "state": "lost", "quiet": False,
-                 "summary": "cut short by a restart", "error_code": "lost_run"}
+                 "summary": "cut short by a restart", "error_code": "lost_run", **({"interim": True} if st.get("interim") else {})}
 
         def fn(d):
             automod.record_run(d, st["automation"], entry)
@@ -1458,6 +1459,8 @@ class Service:
         """The run's outcome in its automation's history (automations.json): the panel, the CLI and the brain read it there, not in the chat."""
         entry = {"run": goal.auto.get("run"), "goal": goal.id, "t": goal.ended or self.clock(), "state": goal.state, "quiet": goal.quiet,
                  "summary": automod.one_line(goal.summary or goal.error)}
+        if goal.auto.get("interim"):
+            entry["interim"] = True
         if goal.state == "failed" and goal.error_code:
             entry["error_code"] = goal.error_code     # the Studio words a failed run's reason from it (sysop.fail_<cause>)
             if goal.error_until:
@@ -1581,6 +1584,7 @@ class Service:
         for x in ended:
             self.auto_event(x, "ended", why=x.get("why", ""))
             self.watch.forget(x["id"])
+            self.follows.forget(x["id"])
 
     def watch_box_events(self):
         """Subscribe to `box.events` on the bus so state/gone/stalled triggers fire immediately with zero polling."""
@@ -1663,9 +1667,14 @@ class Service:
             and x.get("tab") == tab
             and x.get("when") != "text"
         ]
+        now = self.clock()
+        with self._watch_lock:
+            for x in live:
+                if x.get("follow"):
+                    self.follows.note(x, ev_state, gone, now)      # it runs at the next turn of the timers, once the tab stayed at rest
+        live = [x for x in live if not x.get("follow")]
         if not live:
             return
-        now = self.clock()
         hits = []
         with self._watch_lock:
             for x in live:
@@ -1692,6 +1701,10 @@ class Service:
             except Exception as e:
                 self.log("schedules: %r" % e)
             try:
+                self.look_follows(tabs)
+            except Exception as e:
+                self.log("follow-ups: %r" % e)
+            try:
                 self.look_triggers(tabs)
             except Exception as e:      # a look that fails (herdr-core away) is tried again at the next turn
                 self.log("triggers: %r" % e)
@@ -1699,12 +1712,40 @@ class Service:
                 if not self.stopping:
                     self.cond.wait(TRIGGER_EVERY)
 
+    def look_follows(self, tabs):
+        """The follow-ups (automations.FollowWatch) whose tab came to rest run now. The tabs are listed only when one is due a look."""
+        try:
+            live = [x for x in automod.load(self.paths)["items"] if x.get("follow") and x.get("state") == "active" and not x.get("fired")]
+        except (OSError, ValueError):
+            return
+        now = self.clock()
+        with self._watch_lock:
+            due = [x for x in live if self.follows.wants_look(x, now)]
+        if due:
+            try:
+                rows = {t["tab"]: t for t in tabs.list_tabs() if isinstance(t, dict) and t.get("tab")}
+            except tabsclient.TabsError:
+                rows = None          # herdr-core is away: nothing is known, least of all that a tab is gone
+
+            def screen_of(tab):
+                try:
+                    return (tabs.screen(tab) or {}).get("text")
+                except tabsclient.TabsError:
+                    return None
+            for x in due if rows is not None else ():
+                with self._watch_lock:
+                    self.follows.look(x, rows.get(x["tab"]), lambda tab=x["tab"]: screen_of(tab), now)
+        with self._watch_lock:
+            hits = [(x["id"], reason) for x in live for reason in [self.follows.ready(x, now)] if reason]
+        if hits:
+            self._apply_trigger_hits(hits, now)
+
     def look_triggers(self, tabs):
         try:
             d = automod.load(self.paths)
         except (OSError, ValueError):
             return
-        live = [x for x in d["items"] if x.get("kind") == "trigger" and x.get("state") == "active"]
+        live = [x for x in d["items"] if x.get("kind") == "trigger" and x.get("state") == "active" and not x.get("follow")]
         if not live:
             return
         now = self.clock()
@@ -1766,11 +1807,22 @@ class Service:
                     automod.end(x, now, "its tab is gone")
                     ended.append(dict(x))
                     continue
+                if x.get("follow"):
+                    with self._watch_lock:
+                        if self.follows.ready(x, now) != reason:
+                            continue         # another message joined it since the look: its answer is still to come
                 if self.auto_busy(aid) or not self.enqueue_auto(x, reason):
+                    if x.get("follow"):
+                        continue             # its tab is still at rest at the next turn: it runs then
                     x["last"] = now          # the cooldown starts again: a busy automation does not pile up goals
                     skipped.append(dict(x))
                     continue
                 automod.ran(x, now)
+                if x.get("follow"):
+                    with self._watch_lock:
+                        self.follows.ran(x, reason)
+                    if reason != automod.BLOCKED_REASON:
+                        x["fired"] = True
                 fired.append(dict(x, reason=reason))
                 if x.get("state") == "ended":
                     ended.append(dict(x))

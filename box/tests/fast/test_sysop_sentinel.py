@@ -474,5 +474,135 @@ class EventDrivenTriggerTests(unittest.TestCase):
         self.assertIn("the tab became done", svc.queue[0].text)
 
 
+class FollowUpTests(unittest.TestCase):
+    """automations.FollowWatch through the service: a follow-up runs once its tab is at rest, whatever was seen or missed of it"""
+
+    def setUp(self):
+        self.e = ss.Env()
+        self.addCleanup(self.e.cleanup)
+        self.pth = self.e.paths.make()
+        self.clock = _Clock()
+        self.tabs = _FakeTabs(rows=[{"tab": "t2", "cmd": "claude", "agent": "claude", "status": {"state": "working"}}], screens={"t2": "x"})
+        self.svc = self.service()
+        self.keep()
+
+    def service(self):
+        return service.Service(config.load(self.e.env), self.pth, bus=_RecordingBus(), clock=self.clock, event_driven=True)
+
+    def keep(self):
+        automations.update(self.pth, lambda d: automations.new_follow(d, self.clock(), "Tell the user", "t2", "1:claude", "api", "why?"))
+
+    def item(self):
+        return automations.load(self.pth)["items"][0]
+
+    def event(self, body):
+        self.svc.handle_box_event({"body": body})
+
+    def turn_started(self):
+        self.tabs.rows[0]["status"] = {"state": "working"}
+        self.event(box_events.turn_started("t2", "turn_2", ts=self.clock()))
+
+    def turn_ended(self):
+        self.tabs.rows[0]["status"] = {"state": "done"}
+        self.event(box_events.turn_ended("t2", "turn_1", ts=self.clock()))
+
+    def look(self, seconds=0.0):
+        self.clock.advance(seconds)
+        self.svc.look_follows(self.tabs)
+        return len(self.svc.queue)
+
+    def finish(self, **entry):
+        """the run in the queue ends"""
+        goal = self.svc.queue.popleft()
+        goal.state, goal.ended = entry.pop("state", "done"), self.clock()
+        for k, v in entry.items():
+            setattr(goal, k, v)
+        self.svc.record_run(goal)
+        automations.update(self.pth, lambda d: automations.expire(d, self.clock()))
+        return goal
+
+    def test_it_runs_once_after_the_turn_ended_and_stayed_ended(self):
+        self.turn_ended()
+        self.assertEqual(self.look(1), 0)
+        self.assertEqual(self.look(4), 1)
+        self.assertEqual(self.look(60), 1, "once")
+        goal = self.finish()
+        self.assertIn("then: Tell the user", goal.text)
+        self.assertIs(goal.as_dict()["follow"], True)
+        self.assertEqual(self.item()["state"], "ended")
+
+    def test_the_end_of_the_turn_before_a_queued_message_is_not_its_answer(self):
+        self.turn_ended()
+        self.clock.advance(1)
+        self.turn_started()
+        self.assertEqual(self.look(10), 0)
+        self.turn_ended()
+        self.assertEqual(self.look(5), 1)
+
+    def test_an_end_nobody_saw_is_found_by_a_look_also_after_a_restart(self):
+        self.look(6)
+        self.svc = self.service()
+        self.tabs.rows[0]["status"] = {"state": "done"}
+        self.look(15)
+        self.assertEqual(self.look(5), 1)
+
+    def test_the_tabs_are_listed_only_while_one_is_pending_and_not_at_every_turn(self):
+        for _ in range(10):
+            self.look(3)
+        self.assertLessEqual(self.tabs.list_calls, 3)
+        self.turn_ended()
+        self.look(5)
+        calls = self.tabs.list_calls
+        self.look(60)
+        self.assertEqual(self.tabs.list_calls, calls)
+
+    def test_a_dialog_is_told_once_and_the_end_still_comes(self):
+        self.event(box_events.dialog_opened("t2", {"dialog_id": "d", "kind": "permission", "title": "Push", "risk": "medium", "options": [],
+                                                   "fallback": "raw_lens"}, ts=self.clock()))
+        self.tabs.rows[0]["status"] = {"state": "blocked"}
+        self.assertEqual(self.look(5), 1)
+        self.assertEqual(self.look(20), 1, "one run for one dialog")
+        self.assertIn("waits on a dialog", self.finish().text)
+        self.assertEqual(self.item()["state"], "active")
+        self.turn_started()
+        self.turn_ended()
+        self.assertEqual(self.look(5), 1)
+        self.finish()
+        self.assertEqual(self.item()["state"], "ended")
+
+    def test_a_full_queue_delays_it_and_a_run_the_brain_failed_is_made_again_a_few_times(self):
+        self.turn_ended()
+        real, self.svc.enqueue_auto = self.svc.enqueue_auto, lambda x, reason: False
+        self.assertEqual(self.look(5), 0)
+        self.svc.enqueue_auto = real
+        self.assertEqual(self.look(3), 1)
+        for n in range(automations.FOLLOW_TRIES):
+            self.assertEqual(self.item()["state"], "active")
+            self.finish(state="failed", error_code="brain_overloaded")
+            self.assertEqual(self.look(3), 0, "not at once")
+            self.look(automations.FOLLOW_RETRY)
+        self.assertEqual((self.item()["state"], len(self.svc.queue)), ("ended", 0))
+
+    def test_a_tab_that_closed_is_told_and_a_core_that_is_away_is_not_a_closed_tab(self):
+        def away():
+            raise tabsclient.TabsError("no_session", "herdr-core is away")
+        rows, self.tabs.list_tabs = self.tabs.list_tabs, away
+        self.look(6)
+        self.assertEqual(self.look(20), 0)
+        self.tabs.list_tabs = rows
+        self.tabs.rows = []
+        self.assertEqual(self.look(20), 1)
+        self.assertIn("the tab went away", self.svc.queue[0].text)
+
+    def test_an_agent_that_reports_no_state_is_at_rest_when_its_screen_stands_still(self):
+        self.tabs.rows[0]["status"] = None
+        self.look(6)
+        self.tabs.screens["t2"] = "y"
+        self.look(15)
+        self.assertEqual(self.look(5), 0)
+        self.look(15)
+        self.assertEqual(self.look(5), 1)
+
+
 if __name__ == "__main__":
     unittest.main()

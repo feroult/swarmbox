@@ -637,6 +637,8 @@ function buildGoalTurn(gdir, gid, goal, isCurrent) {
     // a timer run that ended with done(quiet: true): nothing new (only a schedule or trigger goal can be quiet)
     quiet: goal.quiet === true && Boolean(goal.automation),
     // a timer run that ran late, after the sysop was down past its time (its reason starts "late:")
+    // the sysop's way back to something it started (run's `then`): its reply is an answer the user waits for, not a line of a loop
+    follow: goal.follow === true && Boolean(goal.automation),
     late: Boolean(goal.automation) && (goal.late === true || /^late\b/.test(String(goal.reason || ''))),
     auto_head: autoHead,
     ui_label: uiLabel,

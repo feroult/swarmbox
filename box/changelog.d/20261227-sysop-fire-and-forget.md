@@ -1,0 +1,3 @@
+- Changed: the Sysop no longer holds the conversation while an agent or a command works. It sends the message, answers at once, and comes back by itself with the result when that tab finishes or asks something. A message that only had to be delivered leaves nothing pending.
+- Fixed: the Sysop took about 9 seconds to hand a message to an agent; it now takes about 2.
+- Fixed: a "tell me when it finishes" is no longer lost when the agent finishes first, when the message was queued behind another turn, or when a second step had to be followed.

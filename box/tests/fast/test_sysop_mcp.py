@@ -15,7 +15,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "support"))
 import sysop_support as ss  # noqa: E402
 
-from swarmbox_sysop import audit, ipc, mcpserver, paths, tabsclient  # noqa: E402
+from swarmbox_sysop import audit, automations, ipc, mcpserver, paths, tabsclient  # noqa: E402
 
 
 class Clock:
@@ -610,9 +610,21 @@ class Wait(Rig):
         self.fail("wait", seconds=-1)
         self.assertEqual([c["outcome"] for c in ipc.read_jsonl(os.path.join(self.gdir, "calls.jsonl"))], ["timeout", "ok", "failed"])
 
-    def test_wait_limits(self):
-        for bad in (-1, 31, 1e9):
-            self.assertIn("seconds", self.fail("wait", seconds=bad))
+    def test_a_goal_waits_a_short_time_in_all_then_wait_is_refused(self):
+        """the sysop waited minutes for an agent, 30 s at a time, and the user could not use it meanwhile"""
+        t0 = self.clock()
+        self.assertIn("waited 10 s", self.ok("wait", seconds=30), "one call is cut to its limit")
+        self.ok("wait", seconds=6)
+        self.assertIn("waited 4 s", self.ok("wait", seconds=10), "what is left of the goal's")
+        self.assertIn("create a trigger", self.fail("wait", seconds=1))
+        self.assertAlmostEqual(self.clock() - t0, mcpserver.WAIT_GOAL, delta=0.5)
+
+    def test_until_is_a_text_or_a_regular_expression(self):
+        """the brain writes `\\w+ for \\d+s`: compared as a text it never matched, and every such wait ran to its end"""
+        self.tabs.screens["@1"] = "* Baked for 42s [ok"
+        for until in (r"\w+ for [\dms ]+", "for 42s [ok"):
+            self.assertIn("the text appeared", self.ok("wait", seconds=5, until=until))
+        self.assertIn("timeout", self.ok("wait", seconds=0.3, until="[never"), "not an expression: a text")
 
     def test_wait_ends_at_the_deadline_and_at_the_stop(self):
         self.build(deadline=self.clock() + 0.3)
@@ -632,6 +644,79 @@ class Wait(Rig):
         self.assertLess(self.clock() - t0, 3)
         self.assertIn("a message of the user arrived", t)
         self.assertIn('"how many tabs?"', t, "and the same result carries it")
+
+
+class FollowUp(Rig):
+    """run's `then`: the goal ends, and one of the sysop's own takes what comes back (docs/sysop-design.md, "Fire and forget")"""
+    autonomy = "full-auto"
+
+    def items(self):
+        return automations.load(self.srv.paths)["items"]
+
+    def test_then_keeps_a_follow_up_in_the_session_that_asked_and_the_goal_cannot_wait_for_it(self):
+        self.build(session="work", asked="ask the agent why it fails")
+        self.assertIn("follow-up a1 kept", self.ok("run", tab="@2", command="why does it fail?", then="Read the answer and tell you"))
+        x = self.items()[0]
+        self.assertEqual((x["tab"], x["follow"], x["max_runs"], x["session"], x["about"], x["asked"]),
+                         ("@2", True, 1, "work", "Read the answer and tell you", "ask the agent why it fails"))
+        self.assertIn("why does it fail?", x["prompt"])
+        self.assertIn("call done", self.fail("wait", tab="@2", seconds=5))
+
+    def test_a_message_that_only_had_to_be_delivered_keeps_nothing(self):
+        self.ok("run", tab="@2", command="fix the test")
+        self.assertEqual(self.items(), [])
+
+    def test_a_command_that_ended_at_once_keeps_nothing_and_one_that_runs_lets_done_pass(self):
+        self.assertIn("has ended already", self.ok("run", tab="@1", command="true", then="Say it"))
+        self.assertEqual(self.items(), [])
+        self.tabs.on_send = lambda fake, tab, body: fake.tabs[tab].update(cmd="make")
+        self.ok("run", tab="@1", command="make", then="Tell the result")
+        self.ok("done", summary="It runs; I will tell you.")
+        self.assertEqual([x["tab"] for x in self.items()], ["@1"])
+
+    def test_two_on_one_tab_join_and_nothing_is_kept_when_nothing_was_typed(self):
+        self.ok("run", tab="@2", command="first question", then="Tell the first")
+        self.ok("run", tab="@2", command="second question", then="Tell the second")
+        x, = self.items()
+        for words in ("first question", "Tell the first", "second question", "Tell the second"):
+            self.assertIn(words, x["prompt"])
+        self.tabs.errors["@1"] = ("no_such_tab", "gone")
+        self.fail("run", tab="@1", command="make", then="Tell it")
+        self.assertEqual(len(self.items()), 1)
+
+    def test_a_follow_up_may_leave_the_next_one_without_approval_until_the_chain_is_too_long(self):
+        for chain, kept in ((automations.FOLLOW_CHAIN - 1, False), (0, True)):
+            made = automations.update(self.srv.paths, lambda d: dict(automations.new_follow(
+                d, self.clock(), "Merge it", "@2", "1:agent", "agent", "commit", chain=chain)))
+            automations.update(self.srv.paths, lambda d: automations.ran(automations.find(d, made["id"]), self.clock()))
+            self.build(source="trigger", automation=made["id"])
+            t = self.ok("run", tab="@2", command="now merge", then="Tell the result")
+            self.assertEqual("NO follow-up" not in t, kept, t)
+            new = [x for x in self.items() if x["id"] != made["id"] and x["goal"] == "g1"]
+            self.assertEqual([x["chain"] for x in new], [1] if kept else [])
+            self.assertEqual(self.events("decision")[-1]["decision"], "allowed", "no approval was asked for")
+
+    def test_a_one_shot_done_trigger_on_a_tab_that_works_is_a_follow_up_and_on_a_quiet_one_is_not(self):
+        args = dict(action="create", when="done", max_runs=1, prompt="read it and tell", name="Watch", about="Tells you when it ends")
+        self.tabs.tabs["@2"]["status"] = {"state": "working"}
+        self.ok("trigger", tab="@2", **args)
+        self.tabs.tabs["@2"]["status"] = {"state": "idle"}
+        self.ok("trigger", tab="@2", **args)
+        self.assertEqual([bool(x.get("follow")) for x in self.items()], [True, False])
+
+    def test_the_screen_of_an_agent_that_moves_for_ever_and_a_message_of_the_user_end_the_settle(self):
+        """each message to an agent cost the 6 s cap: its spinner never stands still"""
+        self.srv.settle_args = {"quiet": 0.5, "cap": 6.0, "step": 0.1}
+        n = iter(range(10 ** 6))
+        for tab in ("@1", "@2"):
+            self.tabs.screens[tab] = lambda fake, t: "spin %d" % next(n)
+        t0 = self.clock()
+        self.ok("run", tab="@2", command="hello")
+        self.assertLessEqual(self.clock() - t0, mcpserver.AGENT_CAP + 0.3)
+        ipc.append_jsonl(os.path.join(self.gdir, "steer.jsonl"), {"id": "g2", "text": "open another agent", "source": "web"})
+        t0 = self.clock()
+        self.assertIn("open another agent", self.ok("run", tab="@1", command="make"))
+        self.assertLess(self.clock() - t0, 1.0)
 
 
 class AnswerDuringARun(Rig):

@@ -179,7 +179,7 @@ elif cmd == "connect":
     hello = json.loads(inp.readline().decode())
     out.write((json.dumps({"jsonrpc": "2.0", "id": hello["id"], "result": {"framed": True}}) + "\n").encode())
     out.flush()
-    addr, data, frames = None, b"", []
+    addr, data, frames, kinds = None, b"", [], []
     while True:
         hdr = inp.read(9)
         if len(hdr) < 9:
@@ -192,13 +192,14 @@ elif cmd == "connect":
             with open(ST) as f:
                 live = any(t["address"] == addr and t.get("state", "live") == "live" for t in json.load(f)["terminals"])
             if live:
-                msg = {"jsonrpc": "2.0", "id": req["id"], "result": {"channel": 7}}
+                msg = {"jsonrpc": "2.0", "id": req["id"], "result": {"channel": 7, "automatic_input": True}}
             else:
                 msg = {"jsonrpc": "2.0", "id": req["id"], "error": {"code": -32000, "message": 'no terminal "%s"' % addr, "data": {"kind": "not_found"}}}
             b = json.dumps(msg).encode()
             out.write(struct.pack("<IBI", 0, 0, len(b)) + b)
             out.flush()
-        elif ch == 7 and kind == 0:
+        elif ch == 7 and kind in (0, 6):
+            kinds.append(kind)
             data += payload
             frames.append(len(payload))
         elif ch == 7 and kind == 2:
@@ -208,6 +209,7 @@ elif cmd == "connect":
         st = json.load(f)
     if data:
         st.setdefault("frames", []).extend(frames)
+        st.setdefault("kinds", []).extend(kinds)
         type_text(find(addr), data.decode("utf-8"))
     answer({"ok": True})
 else:

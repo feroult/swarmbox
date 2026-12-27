@@ -119,6 +119,29 @@ class OneRunOneTime(unittest.TestCase):
         self.assertTrue(got["nowLast"].endswith(words), got["nowLast"])
         self.assertFalse(got["goalIds"], "the snapshot's events carry no goal id")
 
+    def test_the_answer_of_a_follow_up_is_a_turn_and_its_quiet_or_running_one_a_row(self):
+        """the sysop comes back with what the user asked for: folded in a row like a loop's run, the answer was not on the page"""
+        env = state_folder(self)
+        for n, extra in ((1, {"summary": "It fails on the clock."}), (2, {"summary": "Said already.", "quiet": True})):
+            p = os.path.join(env["XDG_STATE_HOME"], "swarmbox", "sysop", "goals", "r%d" % n, "state.json")
+            with open(p, encoding="utf-8") as f:
+                g = json.load(f)
+            g.update({"source": "trigger", "automation": "a%d" % (n + 1), "automation_kind": "trigger", "follow": True, "quiet": False}, **extra)
+            with open(p, "w", encoding="utf-8") as f:
+                json.dump(g, f)
+        body = """
+const { readSysopSnapshot } = await import(%s);
+const turns = readSysopSnapshot([]).turns;
+const shape = (list) => chat.foldRuns(list).map((x) => (x.row ? `row ${x.runs.map((r) => r.id)}` : `turn ${x.id}`));
+console.log(JSON.stringify([shape(turns), shape([{ ...turns[0], running: true, state: 'running' }])]));
+""" % json.dumps(STORE)
+        r = subprocess.run(["node", "--input-type=module", "-e", DOM + body], cwd=APP, env=env, capture_output=True, text=True, timeout=60)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        ended, live = json.loads(r.stdout.strip().splitlines()[-1])
+        self.assertIn("turn r1", ended)
+        self.assertNotIn("turn r2", ended)
+        self.assertEqual(live, ["row r1"])
+
 
 if __name__ == "__main__":
     unittest.main()

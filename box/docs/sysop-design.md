@@ -201,6 +201,28 @@ noise:
 - **The step-up lease** (`mobile-auth.mjs`): 30 s, scoped to one device and one agent, for typing into a terminal or answering a dialog. It is
   never accepted for `approve.high`: a high-risk approval always needs a fresh step-up.
 
+## Fire and forget
+
+A goal that waits holds the conversation: what the user asks meanwhile only reaches the goal that waits. So a goal starts work, ends, and a
+later goal takes the result.
+
+- **`run` has `then`**: one line saying what to do when the tab comes to rest. It is one call, so there is no moment between the typing and the
+  promise, and the brain need not choose names, states and limits. The record is a trigger (`follow`, `max_runs` 1) in `automations.json`,
+  listed, paused and cancelled like any other. A one-shot `done` trigger on a tab that works becomes one too.
+- **A state, not a change** (`FollowWatch`). A trigger that fires on a change misses a turn that ended before it was kept, and takes the end of
+  the turn that went on for the answer to a message queued behind it. A follow-up asks whether the tab is at rest, and stayed so for
+  `FOLLOW_QUIET` (4 s). Events of `box.events` say it at once; a look at the tab list every `FOLLOW_CHECK` (15 s), only while a follow-up is
+  pending, covers a missed event and a restart. An agent that reports no state is at rest when two looks show the same screen.
+- **A dialog on the way** starts a run that says what the agent asks, once per dialog, and the follow-up stays for the end.
+- **Delivered, not dropped**: a follow-up whose turn comes while its last run still goes, or the queue is full, runs later; one whose run was
+  lost or failed for the brain's reasons is made again (`FOLLOW_TRIES`). Two on one tab, in one conversation, join into one run.
+- **It may be chained without approval**, unlike any automation made by an automation: it runs once and only answers for what its run typed.
+  `FOLLOW_CHAIN` (10 in a row) ends two agents talking through the sysop for ever.
+- **The host limits the waiting**, because a prompt alone did not: `wait` gives at most 10 s a call and 20 s a goal, and is refused on a tab
+  with a follow-up of that goal. `run` stops reading an agent's tab after 1.5 s (its screen moves for as long as it works), and at once when the
+  user writes.
+- **Its reply is a turn of the chat**, not a line folded in its trigger's row, in the session that asked.
+
 ## Automations
 
 - **Host-owned, not the CLI's scheduler.** An agent's own timer (Claude Code's `CronCreate`) lives in that process and acts through no
@@ -219,7 +241,8 @@ noise:
   that tab and no schedule of the goal; a second `done` is taken, for a command meant to keep running (a server).
 - **Fire on change**, never on a state that goes on; `cooldown` (default 5 min, at least 30 s) is the least time between runs.
 - **One run at a time** per automation: when its last goal still waits or runs, the run is skipped and the Events tab says so.
-- **An automation cannot grow automations**: a goal it started needs your approval to create one, at every autonomy level.
+- **An automation cannot grow automations**: a goal it started needs your approval to create one, at every autonomy level (a follow-up is the
+  exception, see "Fire and forget").
 - **Its tabs:** a run types only into a tab its prompt names, the tab it watches, or one it opened (kept in its record and reused), so a
   timer never types into the user's work.
 - **Quiet is earned, checked twice.** A run that found nothing new may end `done(quiet: true)`, drawn as a line instead of a reply. Quiet is
@@ -287,7 +310,7 @@ audit); what is split is what mixes contexts or serialises work.
 | Per session | Global |
 |---|---|
 | conversation (`conversation.json`), CLI session id, stop and restart notes | notes (`notes/`): every goal of every session lists them |
-| resident brain, brain home, MCP socket | automations (`automations.json`); a run goes to `default` |
+| resident brain, brain home, MCP socket | automations (`automations.json`); a trigger's run goes to the session that made it, a schedule's to `default` |
 | queue (`max_goals` each), current goal, stop | audit file, system events |
 | optional scope and autonomy override (`sessions.json`) | tab names, tab summaries, digests, the sentinel |
 
@@ -298,8 +321,7 @@ audit); what is split is what mixes contexts or serialises work.
   `<state>/sysop/tab-locks/`); the other session's call is refused at once and names the holder. There is no ceiling on how many sessions
   run goals at once beyond `MAX_SESSIONS` (24 active).
 - **Automations:** `enqueue_auto` sends a run to the session its record names when that session exists and is not archived, else to
-  `default`. No code writes a session into a record today, so every run goes to `default`, and archiving a session (which pauses the
-  automations bound to it) finds none.
+  `default`. A trigger and a follow-up name the session that made them; a schedule names none, so its runs go to `default`.
 - **Hibernation** keeps many sessions cheap (see "The resident process").
 - **The default session keeps the historical paths** (`<state>/sysop/conversation.json`, `<state>/sysop/brain/`, the socket key `brain`), so
   clients and scripts that know nothing of sessions (the cockpit, the CLI without `--session`, the phone) keep working; other sessions live

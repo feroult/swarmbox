@@ -31,6 +31,10 @@ real-stop row of the sysop has no guard since its only test drove a real tmux.
 
 | Bug | Test | Layer |
 |---|---|---|
+| the sysop waited for an agent up to minutes, 30 s at a time, and the user could not use it | `fast/test_sysop_mcp.py::Wait::test_a_goal_waits_a_short_time_in_all_then_wait_is_refused`, `fast/test_sysop_mcp.py::FollowUp` | fast |
+| `wait` compared a regular expression as a text, so it always ran to its end | `fast/test_sysop_mcp.py::Wait::test_until_is_a_text_or_a_regular_expression` | fast |
+| "tell me when it ends" was lost when the turn ended first, or took the end of the turn before for the answer | `fast/test_sysop_sentinel.py::FollowUpTests` | fast |
+| the Enter of every message waited 3 s: herdr-core took the text of swarmbox-tabs for the user's keys | `fast/test_tabs.py::TestSend::test_the_text_is_sent_as_automatic_input_not_as_the_user_s_keys` | fast |
 | a goal with a byte that is not UTF-8 killed the service | `fast/test_sysop_service.py::Surrogates` | fast |
 | a flood of rejected goals filled the folders | `fast/test_sysop_service.py::Flood::test_rejected_goals_keep_little_and_the_folders_are_pruned_while_it_runs` | fast |
 | a goal entered the queue before its files: the main loop could start it in between, and the audit said `queued` after `running` (state.json written by two threads) | `fast/test_sysop_service.py::QueueOrder::test_a_goal_the_main_loop_takes_at_once_is_not_written_back_to_queued` | fast |

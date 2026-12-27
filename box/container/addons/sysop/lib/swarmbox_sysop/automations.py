@@ -8,6 +8,9 @@ Sunday; when both day and weekday are restricted either one matches, as in cron)
 `next` is the next time it is due. A trigger has a tab and `when`: blocked | idle | working | done (the state the tab reports, OSC 7501),
 text (a regular expression on its screen) or gone (the tab closes); it fires on a change, at most once per `cooldown` seconds.
 
+A trigger with `follow` is the sysop's way back to something it started (run's `then`, or a one-shot `done` trigger on a tab that works): it waits for
+the tab to be at rest, a state and not a change (FollowWatch), so no turn that ended too soon is missed.
+
 Every automation ends by itself: at `expires`, after `max_runs` runs, after its one run (`at`), or (a trigger) when its tab is gone.
 """
 import datetime
@@ -23,6 +26,13 @@ LATE_SLACK = 10           # seconds past its time a run may fire and keep its gr
 MIN_COOLDOWN = 30
 DEFAULT_COOLDOWN = 300
 MAX_ACTIVE = 20
+FOLLOW_QUIET = 4          # seconds a followed tab must stay at rest: an agent that takes its queued message right after a turn is not done yet
+FOLLOW_FIRST = 5          # seconds from the typing to the first look at the tab (its events come at once, with no look)
+FOLLOW_CHECK = 15         # seconds between two looks after that
+FOLLOW_CHAIN = 10         # follow-ups in a row, each started by the run of the one before, with no word of the user between them
+FOLLOW_TRIES = 3          # runs the host or the brain may fail before a follow-up is given up
+FOLLOW_RETRY = 60         # seconds before such a run is made again
+MAX_THEN = 600
 MAX_PROMPT = 2000
 DAY = 86400
 DEFAULT_EXPIRES = {"schedule": 7 * DAY, "trigger": DAY}
@@ -352,8 +362,12 @@ def record_run(d, aid, entry):
                 x["counted"] = max(0, int(x.get("runs") or 0) - 1)
                 x.setdefault("ok_runs", x["counted"])
             x["ok_runs" if not failed else "failed_runs"] = int(x.get("ok_runs" if not failed else "failed_runs") or 0) + 1
-            if not excused(entry):
+            if entry.get("interim"):
+                return x                           # a follow-up told of a dialog on the way: what it waits for is still to come
+            if not excused(entry) or (x.get("follow") and x["failed_runs"] >= FOLLOW_TRIES):
                 x["counted"] += 1
+            else:
+                x.pop("fired", None)               # a follow-up whose run was lost is made again (FollowWatch.ready, after FOLLOW_RETRY)
             return x
     return None
 
@@ -417,6 +431,31 @@ def new_trigger(d, now, prompt, tab, label, when, text=None, cooldown=None, expi
         raise AutomationError("cooldown must be at least %d seconds" % MIN_COOLDOWN, "cooldown_too_short", min=MIN_COOLDOWN)
     x["cooldown"] = cd
     return _add(d, now, x, expires, max_runs, goal, source)
+
+
+def new_follow(d, now, then, tab, label, name, typed, goal="", source="", asked="", session="", chain=0, tabs=()):
+    """The follow-up of what the sysop typed in `tab`: one run of it, with `then` as what to do, when the tab is at rest. A second one of the
+    same conversation on the same tab, before the first ran, joins it: one run answers for both."""
+    then = one_line(then, MAX_THEN)
+    if not then:
+        raise AutomationError("then is empty: say what to do when it ends", "prompt_needed")
+    said = '- you typed: "%s"\n  then: %s' % (one_line(typed, 200), then)
+    for x in active(d):
+        if x.get("follow") and x.get("then") and not x.get("runs") and x.get("tab") == tab and x.get("session", "") == session:
+            prompt = x["prompt"] + "\n" + said
+            if len(prompt) <= MAX_PROMPT:
+                x.update({"prompt": prompt, "sent": now, "chain": min(chain, x.get("chain") or 0), "expires": now + DEFAULT_EXPIRES["trigger"], "about": one_line(x["about"] + " · " + then, MAX_ABOUT)})
+                return x
+    x = {"kind": "trigger", "follow": True, "then": True, "sent": now, "chain": chain, "tab": tab, "label": label or tab, "when": "done",
+         "prompt": _prompt("What you typed in the tab `%s` (%s) came to rest. What you typed there, and what to do now:\n%s" % (clean_name(name) or tab, tab, said)),
+         "name": clean_name(name) or tab, "about": one_line(then, MAX_ABOUT), "cooldown": MIN_COOLDOWN}
+    if asked:
+        x["asked"] = one_line(asked, MAX_ASKED)
+    if session:
+        x["session"] = session
+    if tabs:
+        x["tabs"] = list(tabs)[-4:]
+    return _add(d, now, x, None, 1, goal, source)
 
 
 def _words(about, asked):
@@ -755,6 +794,76 @@ class TriggerWatch:
         self.seen.pop(aid, None)
 
 
+class FollowWatch:
+    """What the follow-ups know of their tabs (in the service's memory). An event of the tab is taken at once; a look every FOLLOW_CHECK
+    seconds covers an event that never came (the turn ended before the follow-up was kept, the service was down). Both only say what the tab is
+    now, so nothing here depends on having seen a change."""
+
+    def __init__(self):
+        self.seen = {}
+
+    def entry(self, x):
+        e = self.seen.get(x["id"])
+        if e is None or e["sent"] != x.get("sent"):
+            e = self.seen[x["id"]] = {"sent": x.get("sent"), "rest": None, "blocked": None, "told": False, "gone": False, "screen": None,
+                                      "looked": float(x.get("sent") or 0) + FOLLOW_FIRST - FOLLOW_CHECK}
+        return e
+
+    def note(self, x, state, gone, now):
+        e = self.entry(x)
+        state = str(state or "").split(":", 1)[0]
+        if gone:
+            e["gone"] = True
+        elif state == "working":
+            e.update(rest=None, blocked=None, told=False)
+        elif state == "blocked":
+            e.update(rest=None, blocked=e["blocked"] or now)
+        elif state in ("done", "idle", "error"):
+            e.update(rest=e["rest"] or now, blocked=None, told=False)
+
+    def wants_look(self, x, now):
+        return now - self.entry(x)["looked"] >= FOLLOW_CHECK
+
+    def look(self, x, row, screen, now):
+        """`row`: the tab's row, None when it is gone. `screen()` reads its text: asked only for an agent that reports no state, which is at rest
+        when two looks in a row show the same screen."""
+        from . import policy
+        e = self.entry(x)
+        e["looked"] = now
+        if row is None:
+            return self.note(x, None, True, now)
+        state = ((row.get("status") or {}).get("state")) or policy.shell_state(row)
+        if not state:
+            text = screen()
+            if text is not None:
+                state = "idle" if text == e["screen"] else "working"
+                e["screen"] = text
+        return self.note(x, state, False, now)
+
+    def ready(self, x, now):
+        """Why the follow-up runs now, or None."""
+        e = self.entry(x)
+        if x.get("fired") or (x.get("failed_runs") and now - (x.get("last") or 0) < FOLLOW_RETRY):
+            return None
+        if e["gone"]:
+            return "the tab went away"
+        if e["blocked"] is not None and not e["told"] and now - e["blocked"] >= FOLLOW_QUIET:
+            return BLOCKED_REASON
+        if e["rest"] is not None and now - e["rest"] >= FOLLOW_QUIET:
+            return "the tab came to rest"
+        return None
+
+    def ran(self, x, reason):
+        if reason == BLOCKED_REASON:
+            self.entry(x)["told"] = True
+
+    def forget(self, aid):
+        self.seen.pop(aid, None)
+
+
+BLOCKED_REASON = "the tab waits on a dialog: say what it asks (the answer is the user's); you run again when it is done"
+
+
 def ordinal(n):
     return "th" if 10 <= n % 100 <= 20 else {1: "st", 2: "nd", 3: "rd"}.get(n % 10, "th")
 
@@ -824,5 +933,6 @@ def run_fields(x, reason, now):
     return {"automation_name": name_of(x), "automation_kind": x.get("kind") or "schedule", "run": x.get("runs", 0) + 1,
             "run_of": int(x.get("max_runs") or 0), "every": float(x.get("every") or 0), "cron": x.get("cron") or "",
             "at": float(x.get("at") or 0), "until": float(x.get("expires") or 0), "reason": str(reason or "")[:300],
-            "late": str(reason or "").startswith("late:")}
+            "late": str(reason or "").startswith("late:"),
+            **({"follow": True} if x.get("follow") else {}), **({"interim": True} if reason == BLOCKED_REASON else {})}
 

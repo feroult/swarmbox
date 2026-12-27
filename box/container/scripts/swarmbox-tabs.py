@@ -96,6 +96,7 @@ LOCK_TIMEOUT = 30.0      # seconds a send waits for an earlier send to the same 
 LOCK_KEEP = 64           # lock files of tabs that are gone are deleted past this many (see Tabs._sweep_locks)
 MAX_STDIN = 1 << 20      # bytes of a text read from stdin
 CHUNK = 1024             # bytes of one DATA frame of `hc connect` when text is typed
+INPUT_DATA, INPUT_AUTOMATIC = 0, 6      # the frame kinds of `hc connect` that carry input
 TIMEOUT = 5.0            # seconds of one hc call
 MAX_LINE = 1000          # characters of one line of a screen, cut after the secrets filter (see _render)
 VERIFY_TIMEOUT = 5.0     # seconds to see the text leave the input box after an Enter
@@ -942,9 +943,12 @@ class HerdrBackend(TabsBackend):
                             kind = str((e.get("data") or {}).get("kind", "")) if isinstance(e.get("data"), dict) else ""
                             self._raise_hc_error(kind, str(e.get("message", "")))
                         channel = int(msg["result"]["channel"])
+                        # Text no person typed goes as AUTOMATIC_INPUT where the core takes it: as DATA it counts as the user's keys, and the
+                        # Enter that follows (`hc keys`) then waits for about 3 s of quiet. The user's own typing still holds it back.
+                        input_kind = INPUT_AUTOMATIC if msg["result"].get("automatic_input") is True else INPUT_DATA
 
             for i in range(0, len(payload_bytes), CHUNK):
-                write_frame(channel, 0, payload_bytes[i:i + CHUNK])
+                write_frame(channel, input_kind, payload_bytes[i:i + CHUNK])
             time.sleep(0.02)
             write_frame(channel, 2, b"")
             proc.stdin.close()

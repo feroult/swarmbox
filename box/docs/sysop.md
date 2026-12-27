@@ -36,9 +36,9 @@ brain -> tool calls (MCP) -> host policy -> swarmbox-tabs -> herdr-core tab     
 | `box_state` | read-only world model (`swarmbox-state`): `section="workspace"` (default: active tab, `folders` with running agents, live OSC 7501 states, branch and pending worktrees for a repo, `was` (older names of a renamed tab), shells, parked sessions, installed agents), `"system"` (disk, memory, health, addons, MCP, nested containers), or `"all"`. A working agent also has `last_activity_s` (seconds since the newest of its status change, its transcript write and what the sentinel saw move, from `<SB_RUN_DIR>/sysop/activity.json`; left out when unknown) and `stalled` (true when the [stuck detector](stuck-detector.md) or the sentinel flags it and nothing newer moved, unless its status says it waits on a command it started). A shell has `state`: `working` while a program other than the shell runs in its foreground, else `idle` |
 | `read_tab` | the text on a tab's screen now, with secrets removed and the highlighted parts marked `[sel]`, `[bg]`, `[err]` |
 | `read_agent_activity` | the last turns of a coding agent's tab (1 to 10, default 3) from its own session transcript: the requests, a summary of its calls, the files it changed; the redacted screen when no transcript can be bound to the tab. Read-only, secrets removed (refused when the filter fails), framed as untrusted data |
-| `run` | types text in a tab and presses Enter (a shell command, or a prompt for an agent; an agent that is working queues it); returns the settled screen. In a shell tab, `cwd` (an absolute path of an existing folder) runs the command there: the host types `cd -- '<cwd>' && <command>`, safely quoted; refused for an agent tab and for a missing folder |
+| `run` | types text in a tab and presses Enter (a shell command, or a prompt for an agent; an agent that is working queues it); returns the settled screen. In a shell tab, `cwd` (an absolute path of an existing folder) runs the command there: the host types `cd -- '<cwd>' && <command>`, safely quoted; refused for an agent tab and for a missing folder. `then` (one line) is what the sysop does when the answer or the end comes, in a goal of its own ("It does not wait, it comes back", below) |
 | `input` | types text or keys written in braces (`{Esc}`, `{C-c}`, `{Enter}`, `{Up}`) without Enter, to answer a program or interrupt it |
-| `wait` | waits some seconds (at most 30), or until a text shows on a tab |
+| `wait` | a short pause (at most 10 s, 20 s in one goal), or until a text or a regex shows on a tab: for a program that is opening, never for an answer |
 | `tab` | tab and parked-session lifecycle (`action`: `open` with `agent`/`repo`/`cwd`/`name`/`worktree`, `focus`, `rename`, `close`, or `wake` a parked session); `open`/`wake` are low risk, `close` is high risk. Only the user moves their view: `open` and `wake` open the tab in the background, and `focus` is refused (`focus_refused`) unless a person typed the goal (a `schedule`, `trigger`, `cli` or `agent` goal never moves the view) |
 | `worktree` | `action`: `status` (read-only), `merge` (medium) or `remove` (high); `target` is a live tab or a `pending_worktrees` id, branch or path |
 | `say` | one line before a step that keeps you waiting more than about 20 s; it is the turn's live line while the goal runs; free (not a step) |
@@ -85,12 +85,16 @@ FAILED", "remind me at 18:00 to push". The sysop creates a **schedule** or a **t
 run whose last goal still runs is skipped). An automation also keeps what you read instead of its prompt: `about`, one plain line in the
 box's language saying what it does (required on create), and `asked`, your own words from the goal that created it.
 
+- **It does not wait, it comes back.** When you ask for something whose result matters ("ask `api` why the test fails", "run the tests and tell
+  me", "when it finishes, merge it"), the sysop types it, says so and is free for your next request. The host starts a goal of the sysop when
+  that tab comes to rest, and the answer arrives as its own reply; a dialog on the way is told too. A message that only had to be delivered
+  leaves nothing behind. The pending ones are in **Now**, where you can cancel them.
 - **It ends by itself:** at `expires` (default 7 days for a schedule, 1 day for a trigger, at most 30 days), after `max_runs` (a run the host
   or the brain failed, lost in a restart or out of quota, does not count), after its one run (`at`), or when the tab of a trigger goes away.
   A trigger fires on a change, not on a state that goes on. At most 20 active automations; `every` is at least 1 minute, `cooldown` at least
   30 s (default 5 min).
 - **Policy.** Creating one is a medium-risk action (at `full-auto` it goes at once). A goal started by an automation cannot create another
-  one without your approval, at every autonomy level.
+  one without your approval, at every autonomy level, except the follow-up of what it typed itself (at most 10 in a row).
 - **Your tabs stay yours.** A run types (`run`, `input`) only into a tab its prompt names, the tab a trigger watches, or a tab the sysop
   opened for that automation (kept as `tabs` in its record and reused by the next runs). Any other tab is refused before anything is typed
   (`not_your_tab`). A goal you typed is not limited.
