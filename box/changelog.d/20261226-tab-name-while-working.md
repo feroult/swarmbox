@@ -1,0 +1,3 @@
+- Fixed: a tab whose first request does not say its subject ("read and follow /tmp/x.md") gets its automatic name while the agent works, from what the screen shows, instead of only when the turn ends.
+- Fixed: the automatic tab names read your request as soon as you send it. In Antigravity the first one was not found, and in every agent most new requests were judged by the screen alone.
+- Fixed: a tab that was just named automatically keeps its name for a while, as intended; it could be renamed again seconds later.

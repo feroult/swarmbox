@@ -265,6 +265,40 @@ class AutoNamerTest(unittest.TestCase):
         self.now += 3.0
         self.assertEqual(namer.run_due(), ["Login OAuth"])
 
+    def test_a_request_that_tells_no_subject_is_looked_at_again_while_its_turn_runs(self):
+        # December 2026: "leia e siga as instruções em /tmp/x.md" got KEEP 3 s after it was sent, and no other call in a turn of many minutes
+        screens = {"t1": ""}
+        tabs = FakeTabs([{"tab": "t1", "name": "sb-wt-8faa", "cmd": "agy"}], screens)
+        calls, answers = [], ["KEEP"]
+        namer = self._namer(tabs, answers, requests=lambda a, c: ["leia e siga as instruções em /tmp/x.md"], calls=calls)
+        namer.handle_event(self._turn(event="start"))
+        self.now += 3.0
+        self.assertEqual(namer.run_due(), [None])
+        self.assertEqual(namer.run_due(), [])                   # not before its wait
+        screens["t1"], answers[0] = "Pesquisando canais para o plano de conteúdo do SwarmBox", "Plano de Conteúdo"
+        self.now += autoname.LOOKS[0]
+        self.assertEqual(namer.run_due(), ["Plano de Conteúdo"])
+        self.assertIn("plano de conteúdo", calls[-1]["screen"])
+        self.assertEqual(calls[-1]["requests"], ["leia e siga as instruções em /tmp/x.md"])
+        self.now += 1000.0
+        self.assertEqual(namer.run_due(), [])                   # named: no more looks
+
+    def test_the_looks_at_a_tab_without_a_name_end_with_the_turn_and_are_few(self):
+        for ends in (True, False):
+            tabs = FakeTabs([{"tab": "t1", "name": "api", "cmd": "claude"}], {})
+            calls = []
+            namer = self._namer(tabs, ["KEEP"], requests=lambda a, c: ["leia e siga /tmp/x.md"], calls=calls)
+            tabs.screen = lambda tab, lines=None: {"text": "the screen moves on, now at %d" % self.now}
+            namer.handle_event(self._turn(event="start"))
+            self.now += 3.0
+            namer.run_due()
+            if ends:
+                namer.handle_event(self._turn())
+            for _ in range(10):
+                self.now += 1000.0
+                namer.run_due()
+            self.assertEqual(len(calls), 2 if ends else 1 + len(autoname.LOOKS))
+
     def _named(self, answers, busy=None):
         """a tab just named after the example its request began with; (tabs, requests, calls, namer), the turn still running"""
         tabs = FakeTabs([{"tab": "t1", "name": "api", "cmd": "claude"}], {"t1": "Lendo autoname.py e usermsgs.py para a nomeacao das abas"})
@@ -449,9 +483,11 @@ class AutoNamerTest(unittest.TestCase):
     def test_prompt_carries_requests_or_screen(self):
         p = autoname.build_prompt("/home/a/api", "claude", "", "SCREEN", ["fix login", "add tests"])
         self.assertIn("Current title: (none)", p)
+        self.assertTrue(p.endswith(autoname.UNNAMED))          # no name to review yet
         self.assertIn("- fix login\n- add tests\n", p)
-        self.assertIn("--- SCREEN START ---\nSCREEN\n", p)     # both: the review at the end of a turn
-        self.assertTrue(p.endswith(autoname.REVIEW))
+        self.assertIn("--- SCREEN START ---\nSCREEN\n", p)
+        p = autoname.build_prompt("/home/a/api", "claude", "Login", "SCREEN", ["fix login"])
+        self.assertTrue(p.endswith(autoname.REVIEW))           # the review at the end of a turn
         self.assertNotIn(autoname.REVIEW, autoname.build_prompt("/home/a/api", "claude", "", "", ["fix login"]))
         p2 = autoname.build_prompt("/home/a/api", "agy", "Fix Login", "z" * 5000)
         self.assertIn("Current title: Fix Login", p2)

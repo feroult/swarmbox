@@ -9,7 +9,8 @@ A tab is named after its subject (the thing being built, fixed or studied), not 
 the tests or a "go on" never rename it. It is not frozen either: it is renamed when the user moves to another subject (the
 model answers KEEP otherwise), and only when two calls in a row on new requests say so (CONFIRMATIONS), with a backoff per tab
 (COOLDOWNS: 3, 10, 30, then 60 minutes between automatic renames), so names settle. A tab without a name has no backoff and
-no confirmation: each new request is tried until one names it.
+no confirmation: each new request is tried until one names it. A request may say no subject itself ("follow /tmp/x.md"): while its turn
+runs, the tab is looked at again (LOOKS), with the request and the screen, where the work has begun to show.
 
 A wrong name is not a new subject: when the current title names something the user never asked for (the example a request began
 with, a misreading), the model answers `FIX: <title>`, applied at once: no backoff, no confirmation. It is asked on each new request,
@@ -41,6 +42,7 @@ COOLDOWNS = (180.0, 600.0, 1800.0, 3600.0)  # after the 1st, 2nd, 3rd and every 
 RECHECK = 120.0                            # a named tab, after a call that answered KEEP, before its next call
 CONFIRMATIONS = 2                          # calls in a row that must propose another title before a named tab is renamed
 SUBMIT_GRACE = 3.0                         # after the user sends a request: still working then, it was not cancelled
+LOOKS = (30.0, 60.0, 120.0)                # a tab still without a name while its turn runs: the wait before each new look
 MIN_SCREEN_CHARS = 40
 SCREEN_CHARS = 1500
 MAX_SYSTEM_EVENTS = 200
@@ -108,6 +110,11 @@ REVIEW = ("This is a check of the current title. Reply KEEP when it names what t
           "right title. No other answer.\n")
 
 
+# The last line for a tab without a name, read with both its requests and its screen.
+UNNAMED = ("The tab has no title yet. When the requests only point to the work (a file with the instructions, a link), name the subject the "
+           "screen shows. Reply with the title only, or KEEP when neither tells the subject.\n")
+
+
 def build_prompt(cwd, agent, title, screen_text="", requests=None):
     """The data part of the naming call (stdin); the rules are SYSTEM_PROMPT."""
     head = "Folder: %s\nAgent: %s\nCurrent title: %s\n" % (
@@ -115,7 +122,7 @@ def build_prompt(cwd, agent, title, screen_text="", requests=None):
     if requests:
         body = "".join("- %s\n" % r for r in requests)
         return head + "User requests, oldest first (the last one is the latest):\n" + body + (
-            "--- SCREEN START ---\n%s\n--- SCREEN END ---\n" % str(screen_text)[-SCREEN_CHARS:] + REVIEW
+            "--- SCREEN START ---\n%s\n--- SCREEN END ---\n" % str(screen_text)[-SCREEN_CHARS:] + (REVIEW if title else UNNAMED)
             if screen_text else "")
     return head + "--- SCREEN START ---\n%s\n--- SCREEN END ---\n" % str(screen_text or "")[-SCREEN_CHARS:]
 
@@ -328,6 +335,7 @@ class AutoNamer:
     - A tab without a name yet is named about SUBMIT_GRACE seconds after the user sends a request (the `start` event: the
       tab began working), unless the request is cancelled in that window (the tab stops working). Every new request of an
       unnamed tab is a new chance: a KEEP ("understand the repo") costs no wait, only the same input is never sent twice.
+      While the turn runs on and the tab has no name, it is looked at again after each of LOOKS.
     - A named tab (auto) is revised on the same signal, but rarely: COOLDOWNS after each rename, RECHECK after a KEEP.
     - The end of a turn (`turn`, `status` working -> done/idle) and a `cwd` change are evaluated too, so a tab whose
       `start` was missed, or that only has a screen to read, still gets a name.
@@ -360,7 +368,8 @@ class AutoNamer:
         self._cond = threading.Condition()
         self._queue = {}      # (tab_id, event) -> body, in order: what the bus thread leaves for the worker (the newest of each)
         self._pending = {}    # tab_id -> (due, body): a request sent, named at `due` unless the tab stops working first
-        self._tab_state = {}  # tab_id -> {renames, last_named_at, last_checked_at, last_cwd, last_sig, votes, looked_sig, review}
+        self._looks = {}      # tab_id -> (due, body, n): the n-th new look at a tab without a name while its turn runs
+        self._tab_state = {}  # tab_id -> {renames, last_named_at, last_checked_at, last_cwd, last_sig, votes, looked_sig, review, unnamed}
 
     def start(self):
         if self.thread is not None:
@@ -430,8 +439,9 @@ class AutoNamer:
                 timeout = None
                 if self._queue:
                     timeout = 0.0
-                elif self._pending:
-                    timeout = max(0.0, min(due for due, _ in self._pending.values()) - float(self.clock()))
+                elif self._pending or self._looks:
+                    dues = [p[0] for p in self._pending.values()] + [p[0] for p in self._looks.values()]
+                    timeout = max(0.0, min(dues) - float(self.clock()))
                 if timeout is None or timeout > 0:
                     self._cond.wait(timeout)
             if self.stopping:
@@ -452,13 +462,22 @@ class AutoNamer:
         return self._evaluate(tab, event, body)
 
     def run_due(self):
-        """Evaluate the requests whose grace has passed with the tab still working. Returns the new titles (or None each)."""
+        """Evaluate the requests whose grace has passed with the tab still working, then the looks that are due. Returns the new titles
+        (or None each)."""
         now = float(self.clock())
         with self._cond:
-            due = [(tab, body) for tab, (t, body) in self._pending.items() if t <= now]
-            for tab, _ in due:
-                del self._pending[tab]
-        return [self._evaluate(tab, "start", body) for tab, body in due]
+            due = [(tab, "start", body, 0) for tab, (t, body) in self._pending.items() if t <= now]
+            due += [(tab, "look", body, n) for tab, (t, body, n) in self._looks.items() if t <= now]
+            for tab, event, _, _ in due:
+                del (self._pending if event == "start" else self._looks)[tab]
+        titles = []
+        for tab, event, body, n in due:
+            titles.append(self._evaluate(tab, event, body))
+            if titles[-1] is None and n < len(LOOKS) and self._tab_state.get(tab, {}).get("unnamed"):
+                with self._cond:
+                    if tab not in self._pending:         # a newer request starts its own looks
+                        self._looks[tab] = (float(self.clock()) + LOOKS[n], body, n + 1)
+        return titles
 
     def cooldown_for(self, renames):
         """Seconds a tab keeps its auto title after its `renames`-th automatic rename (1-based); grows to the last step."""
@@ -493,6 +512,7 @@ class AutoNamer:
         now = float(self.clock())
         if event == "start":
             with self._cond:
+                self._looks.pop(tab, None)
                 self._pending[tab] = (now + self.grace, body)   # a newer request in the window starts the grace again
                 self._cond.notify_all()
             return []
@@ -500,6 +520,7 @@ class AutoNamer:
         if event in ("turn", "status"):
             with self._cond:
                 pend = self._pending.pop(tab, None)
+                self._looks.pop(tab, None)                # the end of the turn is a look itself
             if pend is not None:
                 if now < pend[0]:
                     self.log("autoname %s: skip, the request ended within %.0fs (cancelled)" % (tab, self.grace))
@@ -523,7 +544,9 @@ class AutoNamer:
         cwd = str(body.get("cwd") or "")
         st = self._tab_state.setdefault(
             tab, {"renames": 0, "last_named_at": 0.0, "last_checked_at": 0.0, "last_cwd": "", "last_sig": "", "votes": 0,
-                  "looked_sig": "", "review": False})
+                  "looked_sig": "", "review": False, "unnamed": False})
+        st["unnamed"] = False
+        item = None
 
         # Current metadata from list_tabs: never race a manual rename, and learn the agent of a tab the event called a shell.
         cur_title = str(body.get("title") or "")
@@ -545,6 +568,7 @@ class AutoNamer:
         except tabsclient.TabsError:
             pass
         unnamed = cur_source != "auto" and _is_placeholder_title(cur_title, cwd)
+        st["unnamed"] = unnamed and item is not None     # still open and without a name: worth another look while it works
         # Why this tab keeps its subject for now. A wrong name is fixed all the same.
         held = "a sysop goal is running" if not unnamed and self.is_busy() else ""
 
@@ -569,7 +593,14 @@ class AutoNamer:
             return skip(held)                    # a screen always changes: only a new request is worth a look
         text = ""
         if requests:
-            sig = "r|%s|%s" % (cwd, "\n".join(requests))
+            sig = named_sig = "r|%s|%s" % (cwd, "\n".join(requests))
+            if unnamed and event != "start":             # the requests alone did not name it: read them with the screen
+                try:
+                    text = str(self.tabs.screen(tab, lines=40).get("text") or "").strip()
+                except tabsclient.TabsError:
+                    pass
+                if text:
+                    sig += "|%d|%s" % (len(text), text[-400:])
         else:
             try:
                 scr = self.tabs.screen(tab, lines=40)
@@ -578,7 +609,7 @@ class AutoNamer:
             text = str(scr.get("text") or "").strip()
             if len(text) < MIN_SCREEN_CHARS:
                 return skip("no requests and only %d characters on screen" % len(text))
-            sig = "s|%s|%d|%s" % (cwd, len(text), text[-400:])
+            sig = named_sig = "s|%s|%d|%s" % (cwd, len(text), text[-400:])
         same = sig == st["last_sig"] and not cwd_changed
         if not review and (same or (held and sig == st["looked_sig"])):
             return skip(held or "same input as the last call")
@@ -646,7 +677,8 @@ class AutoNamer:
         old_title = str(res.get("old_title") or cur_title or tab)
         st["renames"] += 1
         st["last_named_at"] = now
-        st["last_sig"] = sig
+        st["last_sig"] = named_sig
+        st["unnamed"] = False
         st["review"] = not fix                   # looked at once more when the turn ends; a fix is final until the next request
         self.log("autoname %s: %r -> %r on %s (%s, %d request(s), %.1fs, answer %r)" % (
             tab, old_title, new_title, event, source, len(requests), took, str(raw_suggestion or "")[:60]))

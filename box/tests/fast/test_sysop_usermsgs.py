@@ -117,6 +117,16 @@ class UserMsgsTest(unittest.TestCase):
         ])
         self.assertEqual(usermsgs.recent("agy", CWD, home=self.home, now=NOW), [])
 
+    def test_agy_writes_the_first_prompt_twice_and_it_is_one_conversation(self):
+        # December 2026: a line before the conversation has an id, then the same with it; read as two live sessions they gave nothing
+        ms = lambda t: int((NOW - t) * 1000)  # noqa: E731
+        first = {"display": "leia e siga /tmp/x.md", "workspace": CWD, "timestamp": ms(5)}
+        for recs in ([first], [first, dict(first, conversationId="a")]):
+            self._agy(recs)
+            self.assertEqual(usermsgs.recent("agy", CWD, home=self.home, now=NOW), ["leia e siga /tmp/x.md"])
+        self._agy([first, dict(first, conversationId="a"), dict(first, display="the prompt of another tab", timestamp=ms(2))])
+        self.assertEqual(usermsgs.recent("agy", CWD, home=self.home, now=NOW), [])
+
     # -- opencode
     def _opencode(self, sessions, messages):
         d = os.path.join(self.home, "data", "opencode")

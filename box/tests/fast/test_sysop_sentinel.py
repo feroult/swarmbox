@@ -202,6 +202,18 @@ class HeadlessSentinelTests(unittest.TestCase):
         self.assertIn("done", queued_triggers)
         self.assertIn("cwd", queued_triggers)
 
+    def test_the_folder_of_an_event_is_the_full_path(self):
+        # swarmbox-tabs says "~/repo": no prompt history has that folder, and next to the Web Studio's full path it read as a new project
+        bus = _RecordingBus()
+        tabs = _FakeTabs(rows=[{"tab": "t1", "name": "claude", "dir": "~/repo", "cmd": "claude", "status": {"state": "idle"}}])
+        sent = sentinel.Sentinel(bus, self.pth, tabs=tabs, clock=self.clock, use_hc_events=False)
+        sent.poll_once()
+        tabs.rows[0]["status"] = {"state": "working"}
+        self.clock.advance(2)
+        sent.poll_once()
+        self.assertEqual([(e["event"], e["cwd"]) for e in bus.events_on(box_events.TAB_TOPIC)],
+                         [("start", os.path.join(os.path.expanduser("~"), "repo"))])
+
     def test_activity_pulse_throttled_and_omits_null_progress(self):
         bus = _RecordingBus()
         tabs = _FakeTabs(

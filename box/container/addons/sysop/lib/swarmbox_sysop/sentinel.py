@@ -123,7 +123,8 @@ def _tab_cwd(row):
     if not isinstance(row, dict):
         return ""
     fg = row.get("foreground") if isinstance(row.get("foreground"), dict) else {}
-    return str(row.get("dir") or row.get("cwd") or fg.get("cwd") or "")
+    # swarmbox-tabs shortens the home to "~"; the other publisher of tab.events (session-hub.mjs) and the agents' own stores have the full path
+    return os.path.expanduser(str(row.get("dir") or row.get("cwd") or fg.get("cwd") or ""))
 
 
 def _tab_branch(row):

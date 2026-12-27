@@ -59,7 +59,6 @@ def _history_messages(path, cwd, now, folder_key, session_key, text_key="display
     except OSError:
         return []
     by_session = {}
-    last_ts = {}
     for ln in lines:
         try:
             rec = json.loads(ln)
@@ -75,14 +74,20 @@ def _history_messages(path, cwd, now, folder_key, session_key, text_key="display
             ts = float(rec.get(ts_key) or 0) / 1000.0
         except (TypeError, ValueError):
             ts = 0.0
-        by_session.setdefault(sid, []).append(text)
-        last_ts[sid] = max(last_ts.get(sid, 0.0), ts)
+        by_session.setdefault(sid, []).append((ts, text))
+    if "" in by_session and len(by_session) > 1:
+        # an agent may write the first prompt of a conversation twice: before it has an id, then again with it (same text and time)
+        twins = {p for sid, prompts in by_session.items() if sid for p in prompts}
+        by_session[""] = [p for p in by_session[""] if p not in twins]
+        if not by_session[""]:
+            del by_session[""]
     if not by_session:
         return []
-    ranked = sorted(last_ts.items(), key=lambda kv: kv[1], reverse=True)
+    newest = {sid: max(ts for ts, _ in prompts) for sid, prompts in by_session.items()}
+    ranked = sorted(newest.items(), key=lambda kv: kv[1], reverse=True)
     if len(ranked) > 1 and now - ranked[1][1] < AMBIGUOUS_WINDOW:
         return []
-    return by_session[ranked[0][0]]
+    return [text for _, text in by_session[ranked[0][0]]]
 
 
 def _jsonl_messages(a, cwd, home, now):
