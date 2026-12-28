@@ -1,0 +1,1 @@
+- Fixed: a Markdown file with an empty heading (`## ` and no words), or with a stray line separator inside a heading or a list item, no longer freezes the Web Studio's viewer.

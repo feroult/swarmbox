@@ -263,8 +263,8 @@ export function renderMarkdown(mdText, baseDir) {
       continue;
     }
 
-    // Headings
-    const h = line.match(/^(#{1,6})\s+(.+?)\s*#*$/);
+    // Headings (one with no words yet, as while an answer is being written, is an empty heading)
+    const h = line.match(/^(#{1,6})\s+(.*?)\s*#*$/);
     if (h) {
       const lvl = h[1].length;
       const slug = h[2].toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
@@ -373,8 +373,9 @@ export function renderMarkdown(mdText, baseDir) {
       continue;
     }
 
-    // Paragraph
-    const pLines = [];
+    // Paragraph. No rule above took this line, so it is taken here whatever it looks like: the loop must always move on.
+    const pLines = [line];
+    i++;
     while (
       i < lines.length &&
       !/^\s*$/.test(lines[i]) &&

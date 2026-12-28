@@ -191,6 +191,19 @@ class ViewerRenderTests(unittest.TestCase):
         self.assertFalse(res["table"])
         self.assertEqual(res["badge"], "BINARY")
 
+    def test_markdown_ends_for_a_text_cut_anywhere_and_for_a_line_no_rule_takes(self):
+        # An answer is drawn while it is written, so the reader sees every cut of it; a loop that does not move on freezes the page.
+        res = run_node(self, r"""
+            const { renderMarkdown } = await import('./viewer/markdown.js');
+            const doc = '# One\n\n## Two ##\ntext **bold** `code`\n\n- a\n  more\n- [x] b\n\n1. c\n2. d\n\n> ## quoted\n> - e\n\n> [!NOTE]\n> f\n\n'
+              + '| a | b |\n|---|---|\n| 1 | 2 |\n\n---\n\n```js\nlet x = 1;\n```\n\n<details>\n<summary>s</summary>\n</details>\n\n<!-- c -->\n[l](http://x.y) end';
+            for (let n = 0; n <= doc.length; n++) renderMarkdown(doc.slice(0, n), '/h');
+            out.empty = renderMarkdown('## \nafter', '/h');
+            out.odd = ['# a\rb', '# a\u2028b', '- a\u2028b', '1. a\rb'].map((s) => renderMarkdown(s + '\nafter', '/h').includes('after'));
+        """)
+        self.assertEqual(res["empty"], '<h2 id=""></h2>\n<p>after</p>')
+        self.assertEqual(res["odd"], [True] * 4)
+
     def test_the_code_table_paints_its_first_rows_at_once_and_the_rest_in_later_frames(self):
         res = run_node(self, r"""
             addFile('/h/long.txt', 'code', { content: Array.from({ length: 3000 }, (_, i) => 'line ' + i).join('\n') });

@@ -112,6 +112,7 @@ real-stop row of the sysop has no guard since its only test drove a real tmux.
 | A URL with a long host (`http://localhost:5173/docs.html`) was read as a path too, so a tap on it on a phone waited for a stat of the box and did nothing | `fast/test_herdr_file_preview.py::FilePreviewTests::test_the_path_of_a_url_with_a_long_host_is_not_a_file_of_the_box` | fast |
 | A shared preview whose server was down showed the browser's broken-frame page in the Studio's frame: the proxy's own 502/504 page refused any framer | `fast/test_previews.py::TestProxy::test_the_page_of_a_shared_port_with_no_server_may_be_framed_by_the_studio_as_its_preview` | fast |
 | A preview behind a login was a blank page in the installed app and the Previews panel: the login page refuses the frame, whose `load` fires all the same | `fast/test_page_panel.py::PagePanel::test_a_preview_whose_address_needs_a_sign_in_shows_the_card_and_opens_again_after_it`, `fast/test_previews.py::TestProxy::test_the_box_answers_its_own_two_paths_of_a_preview_and_returns_only_to_its_studio` | fast |
+| `renderMarkdown('## ')` never ended and froze the page: a line that its own rule and the paragraph rule both refused (an empty heading, a stray `\r` or U+2028 in a heading or a list item) | `fast/test_viewer_render.py::ViewerRenderTests::test_markdown_ends_for_a_text_cut_anywhere_and_for_a_line_no_rule_takes` | fast |
 
 ## Repository machinery, CI and release
 
