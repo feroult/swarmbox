@@ -234,6 +234,14 @@ jobs:
           set -o pipefail
           python3 tests/slow/test_addon_real.py 2>&1 | tee real.out
           if grep -q 'skipped' real.out; then echo "real tests were skipped"; exit 1; fi
+      - name: The Chat against the newest agents (in the image, scripted models, no login)
+        shell: bash
+        run: |
+          set -o pipefail
+          podman run --rm --entrypoint bash -v "$PWD:/box:ro" "$SWARMBOX_IMAGE_TAG" -c '
+            swarmbox-addon install claude && swarmbox-addon install antigravity &&
+            PYTHONDONTWRITEBYTECODE=1 SWARMBOX_TEST_REAL_AGENTS=1 python3 /box/tests/slow/test_chat_real.py' 2>&1 | tee chat.out
+          if grep -q 'skipped' chat.out; then echo "the real chat tests were skipped"; exit 1; fi
       - name: Remove the image
         if: always()
         run: podman rmi "$SWARMBOX_IMAGE_TAG" || true

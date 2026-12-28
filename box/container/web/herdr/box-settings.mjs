@@ -64,6 +64,8 @@ export const BOX_KEYS = {
   'voice.stt.device': { def: 'auto', apply: 'web', check: (v) => (['auto', 'gpu', 'cpu'].includes(v) ? null : 'auto, gpu or cpu') },
   'voice.stt.vocabulary': { def: '', apply: 'web', single: true, check: (v) => (v.length <= 500 ? null : 'at most 500 characters') },
   'voice.web': { def: '1', apply: 'web', check: (v) => (v === '0' || v === '1' ? null : '0 or 1') },
+  'chat.enabled': { def: '0', apply: 'chat', check: (v) => (v === '0' || v === '1' ? null : '0 or 1') },
+  'chat.keep_days': { def: '30', apply: 'chat', check: (v) => (intIn(v, 0, 3650) ? null : 'whole days from 0 (deleted when closed) to 3650') },
   'voice.topic': { def: 'goal', apply: 'web', check: (v) => (TOPIC_RE.test(v) ? null : 'a bus topic name: a-z 0-9 . _ -, at most 63') },
 };
 for (const [k, spec] of Object.entries(BOX_KEYS)) if (!spec.env) spec.env = `SWARMBOX_${k.toUpperCase().replace(/\./g, '_')}`;
@@ -174,7 +176,7 @@ export function boxField(key, env = process.env, host = hostEnviron(env), box = 
   return { value, default: spec.def, custom: value !== spec.def, box: box[key] !== undefined };
 }
 
-/** What a change of these keys needs: 'sysop' (the service starts again), 'web' (the Web Studio and the voice front), 'with'. */
+/** What a change of these keys needs: 'sysop' (the service starts again), 'web' (the Web Studio and the voice front), 'chat' (its engine), 'with'. */
 export function appliesOf(keys) {
   return [...new Set(keys.map((k) => BOX_KEYS[k] && BOX_KEYS[k].apply).filter((a) => a && a !== 'env'))];
 }

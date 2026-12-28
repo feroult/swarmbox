@@ -212,6 +212,7 @@ COPY container/config/bashrc.sh /etc/swarmbox/bashrc.sh
 COPY container/config/ssh-swarmbox.conf /etc/ssh/ssh_config.d/swarmbox.conf
 COPY container/config/nix.conf /etc/nix/nix.conf
 COPY container/web/herdr/*.mjs /usr/local/share/swarmbox/herdr-web/
+COPY container/web/herdr/chat/ /usr/local/share/swarmbox/herdr-web/chat/
 COPY container/web/herdr/public/ /usr/local/share/swarmbox/herdr-web/public/
 # One HTTP request per page script: esbuild (a devDependency) bundles /app.js and /viewer.js into public/dist/, which the
 # server prefers over the modular source. Installed, run and pruned in this one layer, so esbuild is not in the image.
@@ -268,6 +269,8 @@ COPY container/scripts/swarmbox-mcp-lazy.py /usr/local/bin/swarmbox-mcp-lazy
 COPY container/scripts/swarmbox-browser.py /usr/local/bin/swarmbox-browser
 # The tabs of the box (list, active, screen, send): a capability of the host with its own command, separate from the bus.
 COPY container/scripts/swarmbox-tabs.py /usr/local/bin/swarmbox-tabs
+# The engine of the Chat: the conversations whose agents run in program mode (docs/chat-mode.md).
+COPY container/scripts/swarmbox-chat.sh /usr/local/bin/swarmbox-chat
 COPY container/scripts/swarmbox-pins.py /usr/local/bin/swarmbox-pins
 # Restart, reset or rebuild the box from inside it, through the host's warden (docs/warden-design.md).
 COPY container/scripts/swarmbox-box.py /usr/local/bin/swarmbox-box
@@ -307,7 +310,7 @@ COPY container/entrypoint.sh /usr/local/bin/swarmbox-entrypoint
 RUN chmod 644 /etc/swarmbox/starship.toml /etc/swarmbox/bashrc.sh /etc/ssh/ssh_config.d/swarmbox.conf /etc/nix/nix.conf /usr/local/lib/swarmbox/stack-env.sh \
         /usr/local/lib/swarmbox/dirs.sh /usr/local/lib/swarmbox/swarmbox_agents.py /usr/local/lib/swarmbox/swarmbox_agent_auth.py /usr/local/lib/swarmbox/swarmbox_gpu.py /usr/local/lib/swarmbox/swarmbox_mcp.py /usr/local/lib/swarmbox/swarmbox_mcp_remote.py /etc/swarmbox/scripts/starship-init.sh /etc/swarmbox/scripts/messages.sh && \
     chmod 755 /usr/local/bin/swarmbox-statusline /usr/local/bin/swarmbox-pubkey \
-        /usr/local/bin/swarmbox-attach /usr/local/bin/swarmbox-open /usr/local/bin/swarmbox-preview /usr/local/bin/swarmbox-usage /usr/local/bin/swarmbox-podman /usr/local/bin/swarmbox-disk /usr/local/bin/swarmbox-web /usr/local/bin/swarmbox-addon /usr/local/bin/swarmbox-bus /usr/local/bin/swarmbox-sockact /usr/local/bin/swarmbox-mcp-lazy /usr/local/bin/swarmbox-browser /usr/local/bin/swarmbox-tabs /usr/local/bin/swarmbox-mobile /usr/local/bin/swarmbox-pins /usr/local/bin/swarmbox-box /usr/local/bin/swarmbox-worktree /usr/local/bin/swarmbox-doctor /usr/local/bin/swarmbox-state /usr/local/bin/swarmbox-power /usr/local/bin/swarmbox-agents /usr/local/bin/swarmbox-agent-auth /usr/local/bin/swarmbox-shim /usr/local/bin/swarmbox-gpu /usr/local/bin/swarmbox-stack /usr/local/bin/swarmbox-mcp /usr/local/bin/swarmbox-install /usr/local/bin/swarmbox-entrypoint && \
+        /usr/local/bin/swarmbox-attach /usr/local/bin/swarmbox-open /usr/local/bin/swarmbox-preview /usr/local/bin/swarmbox-usage /usr/local/bin/swarmbox-podman /usr/local/bin/swarmbox-disk /usr/local/bin/swarmbox-web /usr/local/bin/swarmbox-addon /usr/local/bin/swarmbox-bus /usr/local/bin/swarmbox-sockact /usr/local/bin/swarmbox-mcp-lazy /usr/local/bin/swarmbox-browser /usr/local/bin/swarmbox-tabs /usr/local/bin/swarmbox-mobile /usr/local/bin/swarmbox-pins /usr/local/bin/swarmbox-chat /usr/local/bin/swarmbox-box /usr/local/bin/swarmbox-worktree /usr/local/bin/swarmbox-doctor /usr/local/bin/swarmbox-state /usr/local/bin/swarmbox-power /usr/local/bin/swarmbox-agents /usr/local/bin/swarmbox-agent-auth /usr/local/bin/swarmbox-shim /usr/local/bin/swarmbox-gpu /usr/local/bin/swarmbox-stack /usr/local/bin/swarmbox-mcp /usr/local/bin/swarmbox-install /usr/local/bin/swarmbox-entrypoint && \
     ln -sf /usr/local/bin/swarmbox-open /usr/local/bin/xdg-open && \
     chmod 755 /usr/local/share/swarmbox/host/swarmbox-host /usr/local/share/swarmbox/herdr-web/server.mjs /usr/local/share/swarmbox/herdr-web/cockpit.mjs && \
     chmod 644 /usr/local/share/swarmbox/agent-notes.md /usr/local/share/swarmbox/host/cloudflare-setup.py /usr/local/share/swarmbox/host/VERSION /usr/local/share/swarmbox/host/DEFAULTS && \

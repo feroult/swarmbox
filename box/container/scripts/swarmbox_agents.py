@@ -126,7 +126,7 @@ PLACEHOLDERS = {"NAMER": ("prompt", "system_prompt", "model"),
 # {context_file} in CONTEXT_ARGS: the repository digest of the commit the agent starts on ($SB_STATE_DIR/sysop/digests/<commit>.md, written by the
 # sysop's autocontext, digest.py); {context_dir}: a folder holding it as AGENTS.md (digests/dirs/<commit>); {context_toml}: its text as a TOML
 # basic string. The words are passed only when that file exists
-HOOKS = {"screen": "screen.py", "history": "history.py", "usage": "usage.py", "brain": "brain.py", "shell": "shell.sh", "mcp": "mcp.sh", "statusline": "statusline.sh",
+HOOKS = {"screen": "screen.py", "history": "history.py", "usage": "usage.py", "brain": "brain.py", "shell": "shell.sh", "mcp": "mcp.sh", "statusline": "statusline.sh", "chat": "chat.mjs",
          "terminal": "terminal.mjs", "icon": "icon.svg", "settings": "settings.json", "trust": "trust.sh", "power": "power.py"}
 HOOK_FUNCS = {"screen.py": ("state",), "history.py": ("messages",), "usage.py": ("sources", "records"), "brain.py": ("adapter",),
               "power.py": ("event",)}
@@ -902,6 +902,8 @@ FUNC_NAME_RE = re.compile(r"^[A-Za-z_][A-Za-z0-9_-]*$")
 # for the panel and the mark on the tab. SWARMBOX_CONTEXT=0 (the Web Studio's New agent box, unticked) starts without the context and
 # says so (`off`). No folder, no bus: nothing is published and nothing waits. It sets _sb_context_file (empty: no context).
 # `command CMD` reaches the program (or its shim), not the function. Written for bash and zsh.
+# SWARMBOX_LAUNCH_WORDS=1 (the Chat, chat/launch.mjs): everything above happens, then instead of running the program its words are printed,
+# each ended by a NUL: CMD, then NENV ENV... NYOLO YOLO... NMCP MCP... NCTX CTX..., so a chat and a tab start an agent by the same rules.
 SHELL_HELPER = r"""_sb_wait() (
     # _sb_wait DIR COMMIT: after a `prepare`, wait for DIR/COMMIT.md. Up to 2 s for a carry-forward or a mark of the sysop; while the mark
     # is COMMIT.wait (the model is writing the first digest of the repository, or a new one: the carried COMMIT.md beside it is far behind)
@@ -1099,6 +1101,15 @@ _sb_agent_run() {
     fi
     if [ "${SWARMBOX_YOLO:-1}" != 0 ]; then
         for _sb_a in "${_sb_trust[@]}"; do command bash "$_sb_a" "$PWD" </dev/null >/dev/null 2>&1; done
+    fi
+    if [ "${SWARMBOX_LAUNCH_WORDS:-0}" = 1 ]; then
+        if [ "${SWARMBOX_YOLO:-1}" = 0 ]; then
+            _sb_yolo=()
+            _sb_env=()
+        fi
+        printf '%s\0' "$_sb_cmd" "$((${#_sb_auth[@]} + ${#_sb_env[@]}))" "${_sb_auth[@]}" "${_sb_env[@]}" "${#_sb_yolo[@]}" "${_sb_yolo[@]}" \
+            "${#_sb_mcp[@]}" "${_sb_mcp[@]}" "${#_sb_ctx_on[@]}" "${_sb_ctx_on[@]}"
+        return 0
     fi
     if [ "${SWARMBOX_YOLO:-1}" = 0 ]; then
         if [ "${#_sb_auth[@]}" -gt 0 ]; then

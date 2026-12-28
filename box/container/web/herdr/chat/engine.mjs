@@ -1,0 +1,597 @@
+// The engine of the Chat (docs/chat-mode.md): the conversations of the box whose agents run in program mode. It keeps the rules:
+//   - one process per conversation: a conversation is in one chat, or in one tab, never in two places
+//   - the state is a fold of the log, and what is owed to the agent follows from the state, never from "I already sent it"
+//   - a person's message is written down before it is sent, and is sent once
+//   - one answer per request
+// It knows no agent by name: what differs is in the adapter of each addon (agent/chat.mjs).
+import { spawn } from 'node:child_process';
+import { randomUUID } from 'node:crypto';
+import fs from 'node:fs';
+import net from 'node:net';
+import path from 'node:path';
+import { fileURLToPath, pathToFileURL } from 'node:url';
+import { getAgent, listAgents, resolveAgent } from '../agents.mjs';
+import { writeJsonAtomic } from '../state-file.mjs';
+import { acp } from './acp.mjs';
+import { hunks } from './diff.mjs';
+import { launchOf } from './launch.mjs';
+import { lineReader, parseJson } from './lines.mjs';
+import { MAX_OUTPUT, Session } from './session.mjs';
+import { createTabs } from './tabs.mjs';
+
+const HOLDER = path.join(path.dirname(fileURLToPath(import.meta.url)), 'holder.mjs');
+const DAY = 86400000;
+const START_MS = 15000;
+const TRIM_BYTES = Number(process.env.SWARMBOX_TEST_CHAT_TRIM_BYTES || 256 * 1024); // a log is trimmed when it grew by this much since the last time
+const FORCE_STOP_MS = 3000;            // a second Stop this long after the first ends the process
+export const DEFAULT_KEEP_DAYS = 30;
+export const DEFAULT_SLEEP_MIN = 30;
+
+export class ChatError extends Error {
+  constructor(code, message, status = 409, more = {}) {
+    super(message);
+    Object.assign(this, { code, status, more });
+  }
+}
+
+const number = (raw, def) => {
+  const s = String(raw ?? '').trim();
+  const v = Number(s);
+  return s !== '' && Number.isFinite(v) && v >= 0 ? v : def;
+};
+const sizeOf = (f) => { try { return fs.statSync(f).size; } catch (_) { return 0; } };
+
+export function createEngine(options = {}) {
+  const env = options.env || process.env;
+  const home = env.HOME || '/';
+  const xdg = env.XDG_STATE_HOME && env.XDG_STATE_HOME.startsWith('/') ? env.XDG_STATE_HOME : path.join(home, '.local', 'state');
+  const stateDir = options.stateDir || path.join(xdg, 'swarmbox', 'chat');
+  const runDir = options.runDir || path.join(env.SB_RUN_DIR || '/tmp/swarmbox', 'chat');
+  const closedDir = path.join(stateDir, 'closed');
+  const keepDays = number(env.SWARMBOX_CHAT_KEEP_DAYS, DEFAULT_KEEP_DAYS);
+  const sleepMs = number(env.SWARMBOX_CHAT_SLEEP_MINUTES, DEFAULT_SLEEP_MIN) * 60000;
+  const launch = options.launch || launchOf;
+  const tabs = options.tabs || createTabs({ env });
+  const log = options.log || (() => {});
+  const boot = randomUUID().slice(0, 8);
+  const chats = new Map();
+  const adapters = new Map();
+  const watchers = new Set(); // of every chat's summary
+  const timers = [];
+  let stopped = false;
+
+  // ---- the agents
+
+  async function adapterOf(id) {
+    const agent = getAgent(id, env);
+    if (!agent || !agent.hooks.chat) throw new ChatError('no_chat', `${id || 'this agent'} has no chat`, 400);
+    if (!adapters.has(agent.id)) {
+      const { default: make } = await import(pathToFileURL(path.join(agent.dir, 'chat.mjs')).href);
+      adapters.set(agent.id, make({ acp, hunks, env, maxOutput: MAX_OUTPUT }));
+    }
+    return { agent, adapter: adapters.get(agent.id) };
+  }
+
+  async function agents() {
+    const out = [];
+    for (const a of listAgents(env, { installedOnly: true })) {
+      if (!a.hooks.chat) continue;
+      try {
+        const { adapter } = await adapterOf(a.id);
+        out.push({ id: a.id, label: a.label, modes: adapter.modes, ask: adapter.ask, bypass: adapter.bypass, can: adapter.can });
+      } catch (err) { log(`the chat adapter of ${a.id} does not load: ${err.message}`); }
+    }
+    return out;
+  }
+
+  // ---- the state on disk
+
+  const fileOf = (S, name) => path.join(stateDir, S.id, name);
+  const logOf = (S) => fileOf(S, 'log.jsonl');
+  const sockOf = (S) => path.join(runDir, `${S.id}.sock`);
+  const saveMeta = (S) => writeJsonAtomic(fileOf(S, 'meta.json'), S.meta);
+
+  // Addresses are never used twice: a tab list, a prompt history or a layout may still name an old one.
+  function nextId() {
+    const file = path.join(stateDir, 'next.json');
+    let n = 1;
+    try { n = JSON.parse(fs.readFileSync(file, 'utf8')).next || 1; } catch (_) {}
+    for (const f of fs.readdirSync(stateDir)) if (/^c\d+$/.test(f)) n = Math.max(n, Number(f.slice(1)) + 1);
+    writeJsonAtomic(file, { next: n + 1 });
+    return `c${n}`;
+  }
+
+  // The agent's process writes nothing while it sleeps: then the engine writes the log itself. With a holder alive only the holder writes.
+  async function write(S, d, v) {
+    if (S.starting) await S.starting.catch(() => {});
+    if (S.sock) {
+      const written = await new Promise((resolve) => {
+        S.echoes.push({ d, v: JSON.stringify(v), resolve });
+        S.sock.write(`${JSON.stringify({ log: [{ d, v }] })}\n`);
+      });
+      if (written) return; // else the holder ended first: the line is ours to write
+    }
+    const line = { t: Date.now(), d, v };
+    fs.appendFileSync(logOf(S), `${JSON.stringify(line)}\n`, { mode: 0o600 });
+    S.offset = sizeOf(logOf(S));
+    S.feed(line);
+  }
+
+  function readLog(S) {
+    let buf;
+    try { buf = fs.readFileSync(logOf(S)); } catch (_) { return; }
+    const end = buf.lastIndexOf(10) + 1;
+    if (end < buf.length) fs.truncateSync(logOf(S), end); // a line cut by a crash: the next one must not continue it
+    lineReader((line) => {
+      const m = parseJson(line);
+      if (!m) return;
+      try { S.feed(m); } catch (err) { log(`${S.id}: a line of the log was not understood: ${err.message}`); }
+    })(buf.subarray(0, end));
+    S.offset = end;
+  }
+
+  function trimLog(S) {
+    const file = logOf(S);
+    if (S.sock || S.starting || !S.adapter.trim || sizeOf(file) - (S.meta.trimmed || 0) < TRIM_BYTES) return;
+    const lines = fs.readFileSync(file, 'utf8').split('\n').map(parseJson).filter(Boolean);
+    const text = S.adapter.trim(lines).map((l) => `${JSON.stringify(l)}\n`).join('');
+    const tmp = `${file}.tmp`;
+    fs.writeFileSync(tmp, text, { mode: 0o600 });
+    fs.renameSync(tmp, file);
+    S.offset = Buffer.byteLength(text);
+    S.meta.trimmed = S.offset;
+    saveMeta(S);
+  }
+
+  function sweepClosed() {
+    let names = [];
+    try { names = fs.readdirSync(closedDir); } catch (_) { return; }
+    for (const n of names) {
+      const dir = path.join(closedDir, n);
+      let closed = { at: 0 };
+      try { closed = JSON.parse(fs.readFileSync(path.join(dir, 'closed.json'), 'utf8')); } catch (_) { closed.at = fs.statSync(dir).mtimeMs; }
+      // with 0 days only the logs that are the last copy of a conversation are here: they get the default time
+      const days = closed.only_copy ? Math.max(keepDays, DEFAULT_KEEP_DAYS) : keepDays;
+      if (Date.now() - closed.at >= days * DAY) fs.rmSync(dir, { recursive: true, force: true });
+    }
+  }
+
+  // ---- the process
+
+  function attach(S) {
+    return new Promise((resolve) => {
+      const c = net.connect(sockOf(S));
+      let live = false;
+      c.on('error', () => resolve(false));
+      c.on('connect', () => {
+        S.sock = c;
+        S.inflight = new Set();
+        c.write(`${JSON.stringify({ from: S.offset })}\n`);
+      });
+      c.on('close', () => {
+        if (S.sock !== c) return;
+        S.sock = null;
+        for (const e of S.echoes.splice(0)) e.resolve(false);
+        for (const f of S.onEnd.splice(0)) f();
+        // the holder itself was killed: its agent lost its input and ends, and nobody wrote that down
+        if (S.info.proc && !stopped) write(S, 'end', { code: null, signal: 'SIGKILL' }).catch(() => {});
+        resolve(false);
+      });
+      c.on('data', lineReader((line, bytes) => {
+        const m = parseJson(line);
+        if (!m) return;
+        if (m.d === 'live') { live = true; pump(S); resolve(true); return; }
+        S.offset += bytes;
+        try { S.feed(m); } catch (err) { log(`${S.id}: a message was not understood: ${err.message}`); }
+        const e = S.echoes.findIndex((x) => x.d === m.d && x.v === JSON.stringify(m.v));
+        if (e >= 0) S.echoes.splice(e, 1)[0].resolve(true);
+        if (live) pump(S);
+      }));
+    });
+  }
+
+  function send(S, list) {
+    if (!S.sock || !list.length) return;
+    S.sock.write(`${JSON.stringify({ send: list })}\n`);
+  }
+
+  // What the state owes the agent now. The holder drops a message it already sent, whichever engine asks; `inflight` only spares the asking.
+  function pump(S) {
+    if (!S.sock) return;
+    const owed = S.adapter.next(S);
+    if (S.adapter.ready(S)) for (const w of S.wants.values()) owed.push(S.adapter.prompt(S, w));
+    const fresh = owed.filter((m) => !S.inflight.has(m.w));
+    for (const m of fresh) S.inflight.add(m.w);
+    send(S, fresh);
+  }
+
+  async function elsewhere(nativeId, self = null) {
+    if (!nativeId) return;
+    for (const S of chats.values()) {
+      if (S !== self && S.info.nativeId === nativeId) throw new ChatError('in_use', `this conversation is already open in ${S.id}`, 409, { chat: S.id });
+    }
+    const tab = await tabs.holding(nativeId);
+    if (tab && !(self && self.info.tab === tab)) throw new ChatError('in_use_tab', `this conversation is open in the tab ${tab}: close it there first`, 409, { tab });
+  }
+
+  async function up(S, { load = false } = {}) {
+    if (S.sock) return;
+    if (S.starting) { await S.starting; return; }
+    if (S.info.place === 'terminal') throw new ChatError('in_terminal', 'this conversation is open in the terminal');
+    S.starting = (async () => {
+      const { agent } = await adapterOf(S.info.agent);
+      if (!fs.existsSync(S.info.cwd)) throw new ChatError('no_folder', `the folder is gone: ${S.info.cwd}`);
+      const id = S.info.nativeId;
+      await elsewhere(id, S);
+      const yolo = S.info.mode === S.adapter.bypass;
+      const given = await launch(agent, { cwd: S.info.cwd, yolo, env, chat: S.id, context: S.meta.context !== false });
+      const resume = id ? { id, load: load || Boolean(S.meta.load) } : null;
+      const own = S.adapter.command(S, given, resume);
+      const sock = sockOf(S);
+      try { fs.unlinkSync(sock); } catch (_) {}
+      fs.writeFileSync(fileOf(S, 'start.json'), JSON.stringify({
+        cmd: given.cmd, args: own.args, cwd: S.info.cwd, env: { ...given.env, ...own.env }, unset: given.unset || [], resume, sock,
+      }), { mode: 0o600 });
+      S.offset = sizeOf(logOf(S));
+      const run = S.info.run;
+      const child = spawn(process.execPath, [HOLDER, path.join(stateDir, S.id)], { detached: true, stdio: 'ignore', env });
+      child.unref();
+      let gone = false;
+      child.on('exit', () => { gone = true; });
+      for (const end = Date.now() + START_MS; Date.now() < end;) {
+        await new Promise((r) => setTimeout(r, 15));
+        if (fs.existsSync(sock) && await attach(S)) {
+          if (S.meta.load) { delete S.meta.load; saveMeta(S); }
+          return;
+        }
+        if (gone) break;
+      }
+      // it ended before anybody could listen: its log says why
+      if (gone) readTail(S);
+      if (S.info.run === run || S.info.error) throw new ChatError('no_start', S.info.error || 'the agent did not start', 502);
+    })();
+    try { await S.starting; } finally { S.starting = null; }
+  }
+
+  function readTail(S) {
+    const file = logOf(S);
+    const size = sizeOf(file);
+    if (size <= S.offset) return;
+    const fd = fs.openSync(file, 'r');
+    const buf = Buffer.alloc(size - S.offset);
+    try { fs.readSync(fd, buf, 0, buf.length, S.offset); } finally { fs.closeSync(fd); }
+    lineReader((line) => { const m = parseJson(line); if (m) S.feed(m); })(buf);
+    S.offset = size;
+  }
+
+  async function down(S) {
+    if (S.starting) await S.starting.catch(() => {});
+    if (S.sock) {
+      await new Promise((resolve) => {
+        S.onEnd.push(resolve);
+        S.sock.write('{"stop":true}\n');
+      });
+    }
+    try { trimLog(S); } catch (err) { log(`${S.id}: the log was not trimmed: ${err.message}`); }
+  }
+
+  // Do something to a running agent: wake it, wait until it can listen, send.
+  async function act(S, make) {
+    await up(S);
+    await until(S, () => S.adapter.ready(S) || S.info.login || S.info.error || !S.sock, START_MS);
+    if (!S.sock || !S.adapter.ready(S)) throw new ChatError(S.info.login ? 'login' : 'not_ready', S.info.error || 'the agent is not ready');
+    send(S, make());
+  }
+
+  function until(S, test, ms) {
+    return new Promise((resolve) => {
+      if (test()) { resolve(true); return; }
+      let timer = null;
+      const look = () => { if (test()) { S.subs.delete(look); clearTimeout(timer); resolve(true); } };
+      timer = setTimeout(() => { S.subs.delete(look); resolve(false); }, ms);
+      S.subs.add(look);
+    });
+  }
+
+  // ---- the conversations
+
+  function add(id, meta, adapter) {
+    const S = new Session(id, meta, adapter);
+    Object.assign(S, { offset: 0, sock: null, starting: null, inflight: new Set(), echoes: [], onEnd: [], answered: new Set(), used: Date.now(), tail: null });
+    chats.set(id, S);
+    let due = null;
+    S.subs.add(() => {
+      S.used = Date.now();
+      due ??= setTimeout(() => { due = null; if (chats.has(id)) tell(S); }, options.summaryMs ?? 60);
+    });
+    return S;
+  }
+  const tell = (S) => { const o = { op: 'chat', chat: S.summary() }; for (const f of watchers) f(o); };
+
+  function get(id) {
+    const S = chats.get(id);
+    if (!S) throw new ChatError('no_such_chat', `no chat ${id}`, 404);
+    return S;
+  }
+
+  // What the terminal wrote in the agent's own transcript since we last looked.
+  async function follow(S) {
+    if (!S.tail) return;
+    const size = sizeOf(S.tail.file);
+    if (size <= S.tail.at) return;
+    const buf = Buffer.alloc(size - S.tail.at);
+    const fd = fs.openSync(S.tail.file, 'r');
+    try { fs.readSync(fd, buf, 0, buf.length, S.tail.at); } finally { fs.closeSync(fd); }
+    const end = buf.lastIndexOf(10) + 1;
+    S.tail.at += end;
+    const lines = [];
+    lineReader((line) => { const v = parseJson(line); if (v && S.adapter.wanted(v)) lines.push(v); })(buf.subarray(0, end));
+    for (const v of lines) await write(S, 'hist', v);
+  }
+  const tailOf = (S, at = null) => {
+    const file = S.adapter.record ? S.adapter.record(S) : null;
+    return file ? { file, at: at === null ? sizeOf(file) : at } : null;
+  };
+
+  async function create({ agent, cwd, mode, model, effort, resume, title, title_source: source, labels, context, text, images }) {
+    const { agent: a, adapter } = await adapterOf(resolveAgent(agent, env) || agent);
+    const dir = path.resolve(String(cwd || home).replace(/^~(?=\/|$)/, home));
+    let real = '';
+    try { real = fs.realpathSync(dir); } catch (_) {}
+    if (!real || !fs.statSync(real).isDirectory()) throw new ChatError('no_folder', `not a folder: ${dir}`, 400);
+    if (resume) await elsewhere(String(resume));
+    const known = adapter.modes.map((m) => m.id);
+    const chosen = mode || (env.SWARMBOX_YOLO === '0' ? adapter.ask : adapter.bypass);
+    if (mode && known.length > 1 && !known.includes(mode)) throw new ChatError('bad_mode', `unknown mode ${mode}`, 400);
+    const id = nextId();
+    const meta = {
+      agent: a.id, cwd: real, mode: chosen, model: model || null, created: Date.now(), labels: { ...labels },
+      ...(context === false ? { context: false } : {}),
+    };
+    if (title) Object.assign(meta.labels, { 'swarmbox.title': String(title).slice(0, 60), 'swarmbox.title_source': source === 'auto' ? 'auto' : 'user' });
+    fs.mkdirSync(path.join(stateDir, id), { recursive: true, mode: 0o700 });
+    const S = add(id, meta, adapter);
+    if (effort) S.info.effort = effort;
+    if (resume) {
+      await write(S, 'place', { place: 'chat', nativeId: String(resume) });
+      if (adapter.record) {
+        S.tail = tailOf(S, 0);
+        await follow(S);
+        S.tail = null;
+      } else meta.load = true; // its history comes from the agent, at the next start
+    }
+    if (effort) await write(S, 'settings', { effort });
+    saveMeta(S);
+    tell(S);
+    if (text || (images && images.length)) await prompt(S, { text, images });
+    else up(S).catch((err) => failed(S, err));
+    return { id };
+  }
+
+  function failed(S, err) {
+    log(`${S.id}: ${err.message}`);
+    if (chats.has(S.id) && !S.info.error) S.patch({ error: err.message });
+  }
+
+  async function prompt(S, { text, images = [], id }) {
+    const clean = String(text || '');
+    if (!clean.trim() && !images.length) throw new ChatError('empty', 'nothing to send', 400);
+    if (S.info.place === 'terminal') throw new ChatError('in_terminal', 'this conversation is open in the terminal');
+    for (const i of images) if (!/^image\/(png|jpeg|gif|webp)$/.test(i.mime) || typeof i.data !== 'string') throw new ChatError('bad_image', 'not a picture', 400);
+    // the window may name its message, so that asking again after a lost answer sends nothing twice
+    const want = { id: /^[0-9a-f-]{36}$/.test(id || '') ? id : randomUUID(), text: clean, ...(images.length ? { images } : {}) };
+    if (S.has(want.id) || S.wants.has(want.id)) return { id: want.id, again: true };
+    if (S.info.error || S.info.login) S.patch({ error: null, login: false });
+    await write(S, 'want', want);
+    if (S.sock && S.adapter.stuck && S.adapter.stuck(S)) await down(S); // it could not start: try it afresh
+    try { await up(S); } catch (err) {
+      await write(S, 'unwant', { id: want.id });
+      if (!S.info.error) S.patch({ error: err.message });
+      throw err;
+    }
+    pump(S);
+    return { id: want.id };
+  }
+
+  const needsPause = (S) => { if (S.info.turn || S.asks.size) throw new ChatError('busy', 'it is working: stop it or wait'); };
+
+  async function settings(S, patch, make) {
+    if (S.info.place === 'terminal') throw new ChatError('in_terminal', 'this conversation is open in the terminal');
+    if (!S.sock && !S.starting) await write(S, 'settings', patch); // it starts with them the next time
+    else await act(S, make);
+    for (const k of ['mode', 'model']) if (patch[k]) S.meta[k] = patch[k];
+    saveMeta(S);
+    return {};
+  }
+
+  const calls = {
+    prompt,
+    async unwant(S, { id }) {
+      if (!S.wants.has(id) || S.inflight.has(id)) throw new ChatError('sent', 'it was already sent');
+      await write(S, 'unwant', { id });
+      return {};
+    },
+    async stop(S) {
+      for (const w of [...S.wants.keys()]) if (!S.inflight.has(w)) await write(S, 'unwant', { id: w });
+      if (!S.sock || !S.info.turn) return {};
+      if (S.info.activity === 'stopping' && Date.now() - S.stopAt > FORCE_STOP_MS) { await down(S); return { forced: true }; }
+      if (S.info.activity !== 'stopping') S.stopAt = Date.now();
+      send(S, S.adapter.stop(S));
+      return {};
+    },
+    async answer(S, r) {
+      const a = S.asks.get(r.ask);
+      if (!a || S.answered.has(r.ask)) throw new ChatError('answered', 'it was already answered');
+      const choice = r.option;
+      if (choice !== undefined && choice !== 'cancel' && !(a.options || []).some((o) => o.id === choice) && !(a.kind === 'question' && choice === 'deny')) {
+        throw new ChatError('bad_option', 'not one of the options', 400);
+      }
+      if (choice === undefined && a.kind !== 'question') throw new ChatError('bad_option', 'choose one of the options', 400);
+      if (choice === undefined && !a.questions.every((q) => [].concat((r.answers || {})[q.id] ?? []).join(''))) throw new ChatError('bad_option', 'a question has no answer', 400);
+      S.answered.add(r.ask);
+      send(S, [S.adapter.answer(S, a, r)]);
+      return {};
+    },
+    model: (S, { model }) => settings(S, { model }, () => S.adapter.setModel(S, model)),
+    effort: (S, { effort }) => settings(S, { effort }, () => S.adapter.setEffort(S, effort)),
+    async mode(S, { mode }) {
+      if (!S.info.modes.some((m) => m.id === mode)) throw new ChatError('bad_mode', `unknown mode ${mode}`, 400);
+      if (mode === S.info.mode) return {};
+      if ((S.sock || S.starting) && S.adapter.restartFor && S.adapter.restartFor(S, mode)) {
+        needsPause(S);
+        await down(S);
+        await settings(S, { mode });
+        await up(S);
+        return { restarted: true };
+      }
+      return settings(S, { mode }, () => S.adapter.setMode(S, mode));
+    },
+    async task(S, { task }) { if (S.adapter.stopTask) send(S, S.adapter.stopTask(S, task)); return {}; },
+    async labels(S, { labels }) {
+      for (const [k, v] of Object.entries(labels || {})) {
+        if (!/^[a-zA-Z0-9._-]{1,64}$/.test(k)) throw new ChatError('bad_label', `invalid label ${k}`, 400);
+        if (v === '' || v === null) delete S.meta.labels[k]; else S.meta.labels[k] = String(v).slice(0, 512);
+      }
+      saveMeta(S);
+      tell(S);
+      return { labels: S.meta.labels };
+    },
+    async sleep(S) { needsPause(S); await down(S); return {}; },
+    async terminal(S) { return moving(S, () => toTerminal(S)); },
+    async chat(S) { return moving(S, () => toChat(S, { gone: false })); },
+    async close(S) {
+      if (S.info.place === 'terminal' && S.info.tab) await tabs.close(S.info.tab).catch(() => {});
+      await down(S);
+      chats.delete(S.id);
+      const dir = path.join(stateDir, S.id);
+      const onlyCopy = Boolean(S.items.length && !(S.info.nativeId && S.adapter.kept(S)));
+      if (keepDays > 0 || onlyCopy) {
+        fs.mkdirSync(closedDir, { recursive: true, mode: 0o700 });
+        writeJsonAtomic(path.join(dir, 'closed.json'), { at: Date.now(), native_id: S.info.nativeId, ...(onlyCopy ? { only_copy: true } : {}) });
+        fs.renameSync(dir, path.join(closedDir, S.id));
+      } else fs.rmSync(dir, { recursive: true, force: true });
+      for (const f of watchers) f({ op: 'gone', id: S.id });
+      for (const f of S.subs) f({ op: 'gone' });
+      return { kept: keepDays > 0 || onlyCopy };
+    },
+  };
+
+  // ---- the terminal: the same conversation in the agent's own screen, a tab of the box
+
+  async function moving(S, f) {
+    if (S.moving) throw new ChatError('moving', 'it is already moving');
+    S.moving = true;
+    try { return await f(); } finally { S.moving = false; }
+  }
+
+  async function toTerminal(S) {
+    if (S.info.place === 'terminal') return { tab: S.info.tab };
+    needsPause(S);
+    // an agent that never started has no conversation to open, unless it is there to sign in
+    if (!S.info.nativeId && !S.info.login) {
+      await up(S);
+      await until(S, () => S.info.nativeId || S.info.login || S.adapter.ready(S) || !S.sock, START_MS);
+    }
+    await down(S);
+    const { agent } = await adapterOf(S.info.agent);
+    const own = S.adapter.terminal(S);
+    S.tail = tailOf(S);
+    const tab = await tabs.open({ agent: agent.id, cwd: S.info.cwd, title: S.title(), args: own.args, yolo: own.yolo, chat: S.id, labels: S.meta.labels });
+    await write(S, 'place', { place: 'terminal', tab });
+    return { tab };
+  }
+
+  async function toChat(S, { gone }) {
+    if (S.info.place !== 'terminal') return {};
+    const { tab } = S.info;
+    if (!gone) needsQuietTab(await tabs.find(tab));
+    const now = tabs.sessionOf(tab);
+    if (!gone) await tabs.close(tab);
+    const known = S.info.nativeId;
+    if (now && now !== known) { // a /clear or a /resume there: another conversation
+      await write(S, 'wipe', null);
+      S.info.nativeId = now;
+      S.tail = tailOf(S, 0);
+    }
+    await follow(S);
+    S.tail = null;
+    await write(S, 'place', { place: 'chat', nativeId: now || known, back: true });
+    if (!S.adapter.record && S.info.nativeId) await up(S, { load: true });
+    return {};
+  }
+  function needsQuietTab(row) {
+    const state = row && row.status && row.status.state;
+    if (state === 'working' || state === 'blocked') throw new ChatError('busy', 'it is working in the terminal: stop it or wait');
+  }
+
+  let looking = false;
+  async function watchTerminals() {
+    const there = [...chats.values()].filter((S) => S.info.place === 'terminal' && !S.moving);
+    if (!there.length || looking) return;
+    looking = true;
+    try {
+      for (const S of there) {
+        S.tail ??= tailOf(S);
+        await follow(S);
+      }
+      const live = await tabs.list();
+      if (!live) return; // the multiplexer does not answer: nothing is known
+      for (const S of there) {
+        if (S.info.place === 'terminal' && !S.moving && !live.some((t) => t.tab === S.info.tab)) await moving(S, () => toChat(S, { gone: true }));
+      }
+    } catch (err) { log(`the terminals: ${err.message}`); } finally { looking = false; }
+  }
+
+  function putToSleep() {
+    for (const S of chats.values()) {
+      if (S.sock && !S.moving && !S.starting && !S.info.turn && !S.asks.size && !S.wants.size && !S.info.tasks.length && Date.now() - S.used > sleepMs) down(S);
+    }
+  }
+
+  // ---- the life of the engine
+
+  async function start() {
+    for (const d of [stateDir, runDir]) fs.mkdirSync(d, { recursive: true, mode: 0o700 });
+    fs.chmodSync(stateDir, 0o700);
+    for (const id of fs.readdirSync(stateDir).filter((d) => /^c\d+$/.test(d))) {
+      try {
+        const meta = JSON.parse(fs.readFileSync(path.join(stateDir, id, 'meta.json'), 'utf8'));
+        const { adapter } = await adapterOf(meta.agent);
+        const S = add(id, meta, adapter);
+        readLog(S);
+        if (fs.existsSync(sockOf(S)) && await attach(S)) continue;
+        if (S.info.proc) await write(S, 'end', { code: null, signal: 'the box stopped' });
+        if (S.wants.size) up(S).catch((err) => failed(S, err)); // written down, never sent
+      } catch (err) { log(`${id} was not read: ${err.message}`); }
+    }
+    sweepClosed();
+    const every = (f, ms) => timers.push(setInterval(f, ms));
+    every(watchTerminals, options.terminalMs || 1500);
+    every(putToSleep, Math.min(20000, Math.max(200, sleepMs / 4)));
+    every(sweepClosed, DAY / 4);
+  }
+
+  // The agents go on: the next engine reads their logs.
+  function stop() {
+    stopped = true;
+    for (const t of timers) clearInterval(t);
+    for (const S of chats.values()) if (S.sock) S.sock.destroy();
+  }
+
+  async function past(agent, cwd) {
+    const { agent: a, adapter } = await adapterOf(agent);
+    const open = new Set([...chats.values()].map((S) => S.info.nativeId));
+    let real = cwd;
+    try { real = fs.realpathSync(cwd); } catch (_) {}
+    return adapter.past(real, a.cmd).sort((x, y) => y.at - x.at).slice(0, 40).map((c) => ({ ...c, open: open.has(c.id) }));
+  }
+
+  return {
+    boot, env, stateDir, runDir, chats, agents, get, create, past, start, stop,
+    call: (id, what, body = {}) => {
+      if (!Object.hasOwn(calls, what)) throw new ChatError('no_such_call', `no call ${what}`, 404);
+      return calls[what](get(id), body);
+    },
+    watch(f) { watchers.add(f); return () => watchers.delete(f); },
+  };
+}

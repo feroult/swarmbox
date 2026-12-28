@@ -1,0 +1,1 @@
+- Added: `chat.enabled` (off by default) and `chat.keep_days` (30): the engine of the Chat, where Claude Code and Antigravity run as structured conversations instead of screens. See `docs/chat-mode.md`.

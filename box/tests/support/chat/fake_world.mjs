@@ -1,0 +1,86 @@
+// The chat engine in a temporary world with the fake agent (fake_agent.mjs) as an addon called `demo`, for the fast tests.
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { createApi } from '../../../container/web/herdr/chat/api.mjs';
+import { createEngine } from '../../../container/web/herdr/chat/engine.mjs';
+import { Window, api, need, sleep, textOf, toolOf } from './client.mjs';
+
+const HERE = path.dirname(fileURLToPath(import.meta.url));
+const T = process.env.WORLD;
+const CONF = `SCHEMA=1
+NAME=demo
+DESCRIPTION="A demo agent"
+COMMANDS="demo"
+VERSION=1.2.3
+`;
+const ADAPTER = `import fs from 'node:fs';
+export default ({ acp, env }) => acp({
+  bypass: 'default',
+  processMode: { id: 'free', name: 'Free', role: 'bypass' },
+  command: (S) => ({ args: S.info.mode === 'free' ? ['--free'] : [] }),
+  terminal: (S) => ({ yolo: S.info.mode === 'free', args: ['--resume', S.info.nativeId] }),
+  authMethod: () => null,
+  kept: (S) => fs.existsSync(env.FAKE_AGENT_DIR + '/' + S.info.nativeId + '.json'),
+});
+`;
+
+export function world(extra = {}) {
+  const env = { ...process.env, HOME: `${T}/home`, SB_RUN_DIR: `${T}/run`, XDG_STATE_HOME: `${T}/state`, XDG_DATA_HOME: `${T}/data`, XDG_CONFIG_HOME: `${T}/config`,
+    SWARMBOX_TEST_IMAGE_ADDONS: `${T}/addons`, SWARMBOX_TEST_USER_ADDONS: `${T}/none`, SWARMBOX_TEST_IMAGE_STATE: `${T}/opt`, FAKE_AGENT_DIR: `${T}/agent`, ...extra };
+  const addon = `${T}/addons/demo`;
+  if (!fs.existsSync(addon)) {
+    for (const d of [`${addon}/agent`, `${T}/home`, `${T}/run`, `${T}/agent`, `${T}/work`, `${T}/opt/demo/current`]) fs.mkdirSync(d, { recursive: true });
+    fs.writeFileSync(`${T}/opt/demo/current/.swarmbox-env`, '');
+    fs.writeFileSync(`${addon}/addon.conf`, CONF);
+    fs.writeFileSync(`${addon}/agent/agent.conf`, `SCHEMA=1\nID=demo\nLABEL="Demo"\nCMD=${path.join(HERE, 'fake_agent.mjs')}\n`);
+    fs.writeFileSync(`${addon}/agent/chat.mjs`, ADAPTER);
+    fs.chmodSync(path.join(HERE, 'fake_agent.mjs'), 0o755);
+  }
+  return env;
+}
+
+// Tabs of the box, as the engine uses them
+export function fakeTabs() {
+  const t = { rows: [], opened: [], closed: [], sessions: {}, held: {} };
+  return Object.assign(t, {
+    list: async () => t.rows,
+    find: async (tab) => t.rows.find((r) => r.tab === tab) || null,
+    sessionOf: (tab) => t.sessions[tab] || '',
+    holding: async (id) => t.held[id] || '',
+    open: async (o) => { t.opened.push(o); const tab = `t${t.opened.length}`; t.rows.push({ tab }); return tab; },
+    close: async (tab) => { t.closed.push(tab); t.rows = t.rows.filter((r) => r.tab !== tab); },
+  });
+}
+
+let live = null;
+export async function boot(options = {}) {
+  const env = world(options.env);
+  const engine = createEngine({ log: () => {}, summaryMs: 1, terminalMs: 30, launch: async (a) => ({ cmd: a.cmd, yolo: [], mcp: [], context: [], env: {} }), ...options, env });
+  await engine.start();
+  const sock = `${T}/run/e${Date.now()}.sock`;
+  const server = createApi(engine);
+  await new Promise((ok) => { server.listen(sock, ok); });
+  live = { engine, server };
+  const a = api(sock);
+  return {
+    engine,
+    a,
+    open: (id) => new Window(a, id).open(),
+    fresh: async (o = {}) => {
+      const c = await new Window(a, (await a.post('/v1/chats', { agent: 'demo', cwd: `${T}/work`, mode: 'default', ...o })).id).open();
+      if (!o.sleepy) await c.until((x) => x.info.models.length, 8000, 'the agent');
+      return c;
+    },
+    // what a crash of the engine leaves: its sockets closed, nothing said
+    crash: () => { engine.stop(); server.closeAllConnections(); server.close(); },
+  };
+}
+export const heard = () => { try { return fs.readFileSync(`${T}/agent/heard.txt`, 'utf8').trim().split('\n'); } catch (_) { return []; } };
+export const logOf = (id) => fs.readFileSync(`${T}/state/swarmbox/chat/${id}/log.jsonl`, 'utf8').trim().split('\n').map((l) => JSON.parse(l));
+export async function finish() {
+  if (live) for (const id of [...live.engine.chats.keys()]) await live.engine.call(id, 'close').catch(() => {});
+  await sleep(200); // a holder leaves just after its last word
+  process.exit(0);
+}
+export { T, fs, need, sleep, textOf, toolOf };

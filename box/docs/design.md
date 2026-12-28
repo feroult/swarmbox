@@ -62,7 +62,7 @@ host:~/swarmbox/                       # the workspace = /home/agent in the box 
 ├── .ssh/, .claude/, my-project/ ...   # the box's SSH key, Claude Code's login, your projects
 ├── .config/swarmbox/                  # you edit: user-level addon manifests, mcp/<name>/config.json, herdr-web-theme, pins.json
 ├── .local/share/swarmbox/             # installed: addons/<name>/..., shims/, index, worktrees/
-├── .local/state/swarmbox/             # logs (serve.log, bus.log, podman-service.log, web-terminal.log), health, podman.sock
+├── .local/state/swarmbox/             # logs (serve.log, bus.log, podman-service.log, web-terminal.log, chat.log), health, podman.sock
 └── .local/share/containers/           # empty here: the nested Podman storage is a volume
 host:~/.config/swarmbox/config                 # host configuration (second box: <name>/config); cloudflare.json
 host:~/.local/bin/swarmbox                     # the script ($SWARMBOX_BIN_DIR to change the folder)
@@ -317,6 +317,8 @@ default. The file is never sourced. `NAME` comes only from `SWARMBOX_NAME`. The 
 | `voice.topic` | `goal` | the bus topic the voice addon publishes to; `SWARMBOX_VOICE_TOPIC` |
 | `previews.flat` | empty | the Studio's own hosts whose previews are flat (`3030-mybox.example.com`, [previews.md](previews.md)); `SWARMBOX_PREVIEWS_FLAT` |
 | `mobile.enabled` | `1` | `0` turns the mobile API `/m/v1` off; `SWARMBOX_MOBILE_ENABLED` |
+| `chat.enabled` | `0` | `1` turns on the Chat of the Web Studio ([chat-mode.md](chat-mode.md)); `SWARMBOX_CHAT_ENABLED` |
+| `chat.keep_days` | `30` | days the box keeps its log of a closed chat, 0 (deleted when closed) to 3650; the agent's own history is not touched; `SWARMBOX_CHAT_KEEP_DAYS` |
 | `sysop.brain` | `auto` | the sysop's brain: `auto`, an agent's name or a command template ([sysop.md](sysop.md)); `SWARMBOX_SYSOP_BRAIN` |
 | `sysop.model` | `auto` | the brain's model (`auto`: its agent's `MODEL`); `SWARMBOX_SYSOP_MODEL` |
 | `sysop.autonomy` | `full-auto` | `full-auto`, `auto`, `confirm-risky` or `confirm-all`; `SWARMBOX_SYSOP_AUTONOMY` |

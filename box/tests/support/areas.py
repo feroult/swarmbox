@@ -210,6 +210,12 @@ AREAS = {
         "test_addon_copilot.py",
         "test_addon_prepare.py",
     ),
+    # The Chat (docs/chat-mode.md): the engine, the agents' adapters, how it starts them.
+    "chat": (
+        "test_chat_engine.py",
+        "test_chat_adapters.py",
+        "test_chat_launch.py",
+    ),
     "release": (
         "test_dev_build.py",
         "test_dev_check.py",
@@ -266,7 +272,10 @@ PATH_RULES = (
     ("container/addons/sysop/", "areas", ("sysop",)),
     ("container/addons/voice/", "areas", ("voice",)),
     ("container/addons/local-models/", "areas", ("models",)),
+    ("container/addons/claude/agent/chat.mjs", "areas", ("chat",)),
+    ("container/addons/antigravity/agent/chat.mjs", "areas", ("chat",)),
     ("container/addons/", "areas", ("addons",)),
+    ("container/web/herdr/chat/", "areas", ("chat",)),
     ("container/web/herdr/worktree-ops.mjs", "areas", ("herdr", "worktree")),
     ("container/web/herdr/routes-worktrees.mjs", "areas", ("herdr", "worktree")),
     ("container/web/herdr/sysop-store.mjs", "areas", ("herdr", "sysop")),
@@ -313,6 +322,7 @@ PATH_RULES = (
     ("container/addons/copilot/", "tests", ("test_addon_copilot.py", "test_addon_agent_shell.py", "test_addon_npm_cache.py")),
     ("container/mcp/", "areas", ("mcp",)),
     ("container/scripts/swarmbox-web.sh", "areas", ("herdr",)),
+    ("container/scripts/swarmbox-chat.sh", "areas", ("chat",)),
     ("container/scripts/swarmbox-attach.sh", "areas", ("herdr",)),
     ("container/scripts/swarmbox-pins.py", "areas", ("herdr",)),
     ("container/scripts/swarmbox-box.py", "tests", ("test_box_cli.py", "test_box_web.py")),

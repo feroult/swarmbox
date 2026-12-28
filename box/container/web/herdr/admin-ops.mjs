@@ -481,6 +481,12 @@ export async function restartSysop({ runDir = RUN_DIR, addonsDir = IMAGE_ADDONS 
   return { ok: r.ok, restarted: r.ok, message: (r.stderr || '').trim().split('\n').slice(-2).join('\n') };
 }
 
+// The engine of the Chat with the settings of now: on, off, or other days (scripts/swarmbox-chat.sh). Its agents go on working.
+export async function restartChat() {
+  const r = await runCommand('swarmbox-chat', ['restart'], null, 10000);
+  return { ok: r.ok, message: r.ok ? '' : (r.stderr || r.message || '').trim() };
+}
+
 // The Web Studio and the voice front again (`swarmbox-web restart`: the supervisor starts `swarmbox-web run`, which sources the box's
 // values): after the answer is sent, since this server is what restarts; the page reconnects by itself.
 export function restartWebSoon(delayMs = 600) {
@@ -552,6 +558,10 @@ export async function applyBoxSettings(body, { hc, hub }, deps = {}) {
     if (needs.includes('sysop')) {
       const r = await (deps.restartSysop || restartSysop)();
       applied.push({ what: 'sysop', ok: r.ok, restarted: r.restarted, message: r.message || '' });
+    }
+    if (needs.includes('chat')) {
+      const r = await (deps.restartChat || restartChat)();
+      applied.push({ what: 'chat', ok: r.ok, restarted: r.ok, message: r.message || '' });
     }
     if (needs.includes('with')) {
       const installed = new Set(readBoxConfigSnapshot(hc.listSnapshot()).addons.filter((a) => a.installed).map((a) => a.name));

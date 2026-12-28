@@ -272,6 +272,7 @@ one that fails to import is treated as absent and logged.
 | `screen.py` | `state(rows)` -> `dialog`, `busy`, `idle` or `unknown`; optional `detect(rows)` (is this its screen), `input_box(rows, lenient=False)` -> the text in its input box or `None`, `submitted(rows, tail)` -> `True`, `False` or `None` | `swarmbox-tabs`, the sysop, when no OSC 7501 state | state `unknown`, submit unverified |
 | `history.py` | `messages(cwd, home, now)` -> the texts of the user's prompts of the latest session in `cwd`, oldest first | the sysop's tab namer | `HISTORY*`, else the redacted screen |
 | `usage.py` | `sources(home, env)`, `records(source, home, env)` (below) | `swarmbox-usage` | the agent is not counted |
+| `chat.mjs` | the agent in the Chat: a function that takes the kit and returns its adapter ([chat-mode.md](chat-mode.md)) | the chat engine | terminal only |
 | `power.py` | `event(payload)` -> `{"session", ...what changed: "end", "monitor", "cron", "uncron", "wakeup", "monitors", "crons"}` or `None`, from one event of the agent's own hooks; ids, kinds, cron expressions and times only | `swarmbox-power hook ID` | only the inferred wait of `background` |
 | `brain.py` | `adapter(opts)` -> the brain adapter (command, input, stream parsing), with `FORMAT` and `MODELS` | the sysop | the `BRAIN` template read as text |
 
