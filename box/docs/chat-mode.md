@@ -140,6 +140,7 @@ The rules that keep it calm:
   in view. Edits show their change, in the colors of the language; a command that failed keeps its line and says so.
 - The top bar's **Chat** over a terminal of an agent that has one closes the terminal and goes on with its conversation here
   (`POST /v1/chats/adopt`). It waits for a terminal that works or asks, and a terminal that asks before it acts gives a chat that asks.
+  A conversation that cannot be found from the terminal's folder is refused, with its terminal left open.
 - The end holds a reader who is there, and lets go at the first pixel up. Page Up and Page Down move the conversation from the composer too.
 - On a phone Enter is a new line and the button sends; the keys of the terminal and its Sysop bar make room, with the Sysop in the top bar.
 
@@ -155,6 +156,7 @@ The default export of `agent/chat.mjs` is a function that takes the kit (`acp`, 
 | `prompt`, `stop`, `answer`, `setModel`, `setMode`, `setEffort`, `stopTask` | a person's action, as the agent's messages |
 | `sent(S, m)`, `got(S, m)` | one logged message, folded into the state |
 | `record(S)`, `wanted(line)`, `history(S, line)`, `past(cwd)`, `kept(S)` | the agent's own transcript and older conversations |
+| `begun(file)` | whether anything was said in a transcript (an agent with a `record`): what a terminal needs to go on as a chat |
 | `restartFor(S, mode)` | a setting this agent only takes at start |
 | `trim(lines)` | the log without what it repeats |
 

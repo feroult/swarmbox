@@ -225,6 +225,22 @@ class Chat(unittest.TestCase):
         need(await code(go()) === 'no_such_tab', 'a tab that is gone');
         """)
 
+    def test_a_terminal_whose_conversation_is_not_found_stays_open(self):
+        self.run_js("""
+        const { world } = await import(%s); world();
+        const adapter = `${T}/addons/demo/agent/chat.mjs`; // an agent with a transcript of its own
+        fs.writeFileSync(adapter, `${fs.readFileSync(adapter, 'utf8').replace('export default', 'const make =')}
+          export default (kit) => ({ ...make(kit), record: (S) => S.info.cwd + '/' + S.info.nativeId + '.jsonl', begun: (f) => fs.existsSync(f), wanted: () => true, history() {} });`);
+        const tabs = fakeTabs(); const w = await boot({ tabs });
+        const go = () => w.a.post('/v1/chats/adopt', { tab: 't5', argv: [] });
+        tabs.rows = [{ tab: 't5', agent: 'demo', dir: `${T}/work`, status: { state: 'idle' } }]; tabs.sessions.t5 = 'n1'; tabs.records.t5 = `${T}/home/n1.jsonl`;
+        fs.writeFileSync(tabs.records.t5, '{}\\n');
+        need(await code(go()) === 'not_carried' && !tabs.closed.length && !w.engine.chats.size, 'an empty chat in its place');
+        fs.renameSync(tabs.records.t5, `${T}/work/n1.jsonl`);
+        const { id } = await go();
+        need(tabs.closed.join() === 't5' && logOf(id)[0].v.nativeId === 'n1', logOf(id)[0]);
+        """ % json.dumps(WORLD))
+
     def test_a_terminal_closed_by_hand_brings_the_conversation_back(self):
         self.run_js("""
         const tabs = fakeTabs(); const w = await boot({ tabs }); const c = await w.fresh();

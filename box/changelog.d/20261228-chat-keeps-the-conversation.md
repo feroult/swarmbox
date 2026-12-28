@@ -1,0 +1,1 @@
+- Fixed: a Claude Code terminal whose conversation began with pasted text or a picture goes on in the Chat with its history, instead of an empty chat, and such conversations are in the list of past ones. A conversation the Chat cannot find is refused and its terminal stays open.

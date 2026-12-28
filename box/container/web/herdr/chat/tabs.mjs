@@ -15,13 +15,15 @@ export function createTabs({ env = process.env, bin = env.SWARMBOX_CHAT_TABS_CMD
   });
   const list = async () => { try { const l = await call('list'); return Array.isArray(l) ? l : null; } catch (_) { return null; } };
   // The conversation an agent shows in a tab, as the status line of the box wrote it down
-  const sessionOf = (tab) => {
-    if (!/^[A-Za-z0-9_.:@-]{1,64}$/.test(tab || '')) return '';
-    try { return String(JSON.parse(fs.readFileSync(path.join(bindings, `${tab}.session.json`), 'utf8')).session_id || ''); } catch (_) { return ''; }
+  const bindingOf = (tab) => {
+    if (!/^[A-Za-z0-9_.:@-]{1,64}$/.test(tab || '')) return {};
+    try { return JSON.parse(fs.readFileSync(path.join(bindings, `${tab}.session.json`), 'utf8')) || {}; } catch (_) { return {}; }
   };
+  const sessionOf = (tab) => String(bindingOf(tab).session_id || '');
   return {
     list,
     sessionOf,
+    recordOf: (tab) => String(bindingOf(tab).transcript_path || ''), // the agent's own transcript of it
     async find(tab) { return ((await list()) || []).find((t) => t.tab === tab) || null; },
     // the tab that has this conversation open, or ''
     async holding(nativeId) {

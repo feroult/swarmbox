@@ -355,11 +355,17 @@ export function createEngine(options = {}) {
     if (!row) throw new ChatError('no_such_tab', `no tab ${tab}`, 404);
     const { agent, adapter } = await adapterOf(row.agent);
     needsQuietTab(row);
-    const cwd = path.resolve(String(row.dir || home).replace(/^~(?=\/|$)/, home));
+    let cwd = path.resolve(String(row.dir || home).replace(/^~(?=\/|$)/, home));
+    try { cwd = fs.realpathSync(cwd); } catch (_) { throw new ChatError('no_folder', `the folder is gone: ${cwd}`, 400); }
     const nativeId = tabs.sessionOf(row.tab);
-    // a terminal nobody wrote in yet has nothing to go on with: the chat starts new
+    // A terminal nobody wrote in yet has nothing to go on with: the chat starts new. One whose conversation is not where the chat would look
+    // for it stays open: an empty chat in its place looks like a conversation that was lost.
     let kept = false;
-    try { kept = Boolean(nativeId) && (await adapter.past(cwd, agent.cmd)).some((c) => c.id === nativeId); } catch (err) { if (err.code !== 'ENOENT') throw err; }
+    if (nativeId && adapter.begun) {
+      kept = adapter.begun(adapter.record({ info: { cwd, nativeId } }));
+      const said = tabs.recordOf(row.tab);
+      if (!kept && said && adapter.begun(said)) throw new ChatError('not_carried', `the conversation ${nativeId} is not one of ${cwd}`);
+    } else if (nativeId) kept = (await adapter.past(cwd, agent.cmd)).some((c) => c.id === nativeId);
     const { yolo } = await launch(agent, { cwd, yolo: true, env, chat: '', context: false });
     const auto = yolo.length > 0 && Array.isArray(argv) && yolo.every((w) => argv.includes(w));
     await tabs.close(row.tab);

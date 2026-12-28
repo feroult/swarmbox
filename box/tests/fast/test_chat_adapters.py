@@ -112,6 +112,29 @@ class Adapters(unittest.TestCase):
         need(notices().join() === 'Count,Build', notices()); // its name, never its report; and nothing for one that was waited for
         """)
 
+    def test_claude_a_conversation_that_begins_with_a_paste_or_a_picture_is_one_to_go_on_with(self):
+        self.run_js("""
+        const home = fs.mkdtempSync('/tmp/swarmbox-test-past-');
+        try {
+          const a = claude({ ...kit, env: { HOME: home } });
+          const dir = `${home}/.claude/projects/-w`; fs.mkdirSync(dir, { recursive: true });
+          const user = (content, more = {}) => ({ type: 'user', uuid: 'u', message: { content }, ...more });
+          const put = (id, ...lines) => fs.writeFileSync(`${dir}/${id}.jsonl`, lines.map((l) => `${JSON.stringify(l)}\\n`).join(''));
+          const paste = user('\\n<pasted_content id="a1">\\nBuild the thing\\n</pasted_content id="a1">');
+          const command = user('<command-name>/clear</command-name>');
+          put('paste', { type: 'mode' }, paste);
+          put('picture', user([{ type: 'image', source: {} }]), { type: 'assistant', message: { content: [] } });
+          put('late', { type: 'attachment', x: 'x'.repeat(200000) }, user('after much'));
+          put('command', command, { type: 'assistant', message: { content: [] } });
+          put('unused', { type: 'mode' }, user('a note', { isMeta: true }), command);
+          const got = Object.fromEntries(a.past('/w').map((c) => [c.id, c.title]));
+          need(JSON.stringify(Object.entries(got).sort()) === JSON.stringify([['command', ''], ['late', 'after much'], ['paste', 'Build the thing'], ['picture', '']]), got);
+          need(a.begun(`${dir}/paste.jsonl`) && !a.begun(`${dir}/unused.jsonl`) && !a.begun(`${dir}/none.jsonl`), 'begun');
+          const S = session('claude'); S.feed({ t: 1, d: 'hist', v: paste });
+          need(S.items[0].text === 'Build the thing', S.items);
+        } finally { fs.rmSync(home, { recursive: true }); }
+        """)
+
     def test_a_request_shows_what_it_would_do(self):
         self.run_js("""
         for (const agent of ['claude', 'agy']) {

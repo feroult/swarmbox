@@ -23,6 +23,7 @@ const TRANSCRIPT = /^(user|assistant|system|ai-title)$/;
 const REFUSED = /doesn't want to proceed|user refused|user closed|wants to keep planning/i;
 const NOT_A_PROMPT = /^<(system-reminder|task-notification|local-command-caveat)/;
 const HEAD = 1 << 16; // bytes read of an older transcript to find its first prompt
+const unpasted = (text) => text.replace(/<\/?pasted_content\b[^>]*>/g, '').trim(); // the marks it puts around what a person pasted
 
 // A tool's result as a person reads it: without the marks and the words that are for the model alone.
 const FRAME = /\[Subagent hand-back\][\s\S]*?The report follows:\n/;
@@ -57,6 +58,32 @@ const control = (request, key = randomUUID()) => ({
 export default ({ hunks, env, maxOutput }) => {
   const root = () => path.join(env.CLAUDE_CONFIG_DIR || path.join(env.HOME, '.claude'), 'projects');
   const folder = (cwd) => path.join(root(), cwd.replace(/[^a-zA-Z0-9]/g, '-'));
+
+  // How a transcript begins: whether anything was said in it, and its first prompt ('' when that has no words: a picture, a command). It
+  // reads on while nothing was said, for what stands before the first prompt can be long.
+  function opening(file) {
+    const fd = fs.openSync(file, 'r');
+    try {
+      const { size } = fs.fstatSync(fd);
+      for (let want = HEAD; ; want *= 4) {
+        const buf = Buffer.alloc(Math.min(want, size));
+        const lines = buf.toString('utf8', 0, fs.readSync(fd, buf, 0, buf.length, 0)).split('\n');
+        let begun = false;
+        for (const l of lines) {
+          let m;
+          try { m = JSON.parse(l); } catch (_) { continue; }
+          if (!m || m.isMeta || m.isSidechain || !m.message) continue;
+          if (m.type === 'assistant') begun = true;
+          if (m.type !== 'user') continue;
+          const text = unpasted(flat(m.message.content));
+          if (text.startsWith('<')) continue; // a command or a note of its own
+          begun = true;
+          if (text) return { begun, title: text.replace(/\s+/g, ' ').slice(0, 80) };
+        }
+        if (begun || want >= size) return { begun, title: '' };
+      }
+    } finally { fs.closeSync(fd); }
+  }
 
   // A piece of a file has no line numbers until the edit is done.
   const loose = (list) => list.map((h) => ({ ...h, oldStart: 0, newStart: 0 }));
@@ -107,24 +134,11 @@ export default ({ hunks, env, maxOutput }) => {
       const dir = folder(cwd);
       let files = [];
       try { files = fs.readdirSync(dir).filter((f) => f.endsWith('.jsonl')); } catch (_) { return []; }
-      const buf = Buffer.alloc(HEAD);
-      const firstPrompt = (file) => {
-        const fd = fs.openSync(file, 'r');
-        let head;
-        try { head = buf.toString('utf8', 0, fs.readSync(fd, buf, 0, HEAD, 0)); } finally { fs.closeSync(fd); }
-        for (const l of head.split('\n')) {
-          let m;
-          try { m = JSON.parse(l); } catch (_) { continue; }
-          if (m.type !== 'user' || m.isMeta || m.isSidechain || !m.message) continue;
-          const text = flat(m.message.content).trim();
-          if (text && !text.startsWith('<')) return text.replace(/\s+/g, ' ').slice(0, 80);
-        }
-        return '';
-      };
       return files.map((f) => ({ id: f.slice(0, -6), at: fs.statSync(path.join(dir, f)).mtimeMs, file: path.join(dir, f) }))
         .sort((a, b) => b.at - a.at).slice(0, 40)
-        .map(({ id, at, file }) => ({ id, at, title: firstPrompt(file) })).filter((c) => c.title);
+        .map(({ id, at, file }) => ({ id, at, ...opening(file) })).filter((c) => c.begun).map(({ id, at, title }) => ({ id, at, title }));
     },
+    begun: (file) => { try { return opening(file).begun; } catch (err) { if (err.code === 'ENOENT') return false; throw err; } },
 
     // ---- to the agent
     begin(S) {
@@ -410,7 +424,7 @@ export default ({ hunks, env, maxOutput }) => {
         S.notice('stopped', 'Stopped.');
       } else if (!NOT_A_PROMPT.test(text)) {
         const cmd = text.match(/<command-name>(.*?)<\/command-name>[\s\S]*?<command-args>([\s\S]*?)<\/command-args>/);
-        S.set(m.uuid, { type: 'user', text: cmd ? `${cmd[1]} ${cmd[2]}`.trim() : text, waiting: false });
+        S.set(m.uuid, { type: 'user', text: cmd ? `${cmd[1]} ${cmd[2]}`.trim() : unpasted(text), waiting: false });
       }
     },
 

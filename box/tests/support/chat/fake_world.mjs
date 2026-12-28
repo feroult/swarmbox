@@ -42,11 +42,12 @@ export function world(extra = {}) {
 
 // Tabs of the box, as the engine uses them
 export function fakeTabs() {
-  const t = { rows: [], opened: [], closed: [], sessions: {}, held: {} };
+  const t = { rows: [], opened: [], closed: [], sessions: {}, records: {}, held: {} };
   return Object.assign(t, {
     list: async () => t.rows,
     find: async (tab) => t.rows.find((r) => r.tab === tab) || null,
     sessionOf: (tab) => t.sessions[tab] || '',
+    recordOf: (tab) => t.records[tab] || '',
     holding: async (id) => t.held[id] || '',
     open: async (o) => { t.opened.push(o); const tab = `t${t.opened.length}`; t.rows.push({ tab }); return tab; },
     close: async (tab) => { t.closed.push(tab); t.rows = t.rows.filter((r) => r.tab !== tab); },
