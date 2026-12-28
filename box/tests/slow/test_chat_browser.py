@@ -278,6 +278,11 @@ class TheChatPage(unittest.TestCase):
             if size is not PHONE:
                 self.assertAlmostEqual(page.eval(text), 14 * scale, delta=0.1)
             self.overflow(page)
+            # the column takes its part of a wide pane, and the composer is as wide as the messages
+            col, box, pane = page.eval("['.c-feed', '.c-foot-in', '.c-scroll'].map((c) => %s.querySelector(c).getBoundingClientRect().width)" % PANE)
+            if size is not PHONE:
+                self.assertAlmostEqual(col, min(max(780 * scale, pane * 0.6), 1240 * scale, pane - 48), delta=16, msg=size)
+                self.assertAlmostEqual(col, box, delta=2)
         page = self.open()
         self.ready(page, a)
         self.says(page, "You said: hello")

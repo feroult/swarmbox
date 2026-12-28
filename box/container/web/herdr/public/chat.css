@@ -8,10 +8,12 @@
 
 .chat-pane {
   --c-fs: calc(14px * var(--ui, 1));
-  --c-w: calc(780px * var(--ui, 1));
+  --c-w: clamp(780px * var(--ui, 1), 60cqw, 1240px * var(--ui, 1)); /* a wide pane gives code, diffs and tables more room */
+  --c-line: calc(860px * var(--ui, 1));  /* the longest line of plain words */
   position: absolute; inset: 0; display: flex; flex-direction: column; min-width: 0;
   color: var(--text); font-family: var(--sans); font-size: var(--c-fs); line-height: 1.55;
 }
+.chat-view { container-type: inline-size; }
 .c-scroll { flex: 1; min-height: 0; overflow-y: auto; overflow-x: hidden; overscroll-behavior: contain; outline: none; scrollbar-gutter: stable; }
 .c-inner { max-width: calc(var(--c-w) + 48px); margin: 0 auto; padding: 24px 24px 20px; box-sizing: border-box; }
 .c-feed { display: flex; flex-direction: column; gap: 14px; }
@@ -44,6 +46,7 @@
 /* ---- what the agent said */
 .c-answer { min-width: 0; }
 .c-md.sbv-md { padding: 0; max-width: none; margin: 0; font-size: var(--c-fs); line-height: 1.6; color: var(--text); background: none; overflow: visible; }
+.c-md.sbv-md > :is(p, ul, ol, blockquote, h1, h2, h3, h4, h5, h6) { max-width: var(--c-line); box-sizing: border-box; }
 .c-md > .c-md-piece:first-child > :first-child { margin-top: 0; }
 .c-md > .c-md-piece:last-child > :last-child { margin-bottom: 0; }
 .c-md :is(h1, h2, h3, h4) { margin: 1.25em 0 0.45em; border: 0; padding: 0; letter-spacing: -0.01em; }
