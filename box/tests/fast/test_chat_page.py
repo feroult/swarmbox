@@ -17,7 +17,7 @@ from helpers import ROOT  # noqa: E402
 PUBLIC = os.path.join(ROOT, "container", "web", "herdr", "public")
 PRELUDE = """
 import assert from 'node:assert/strict';
-import { createModel, blocksOf, childrenOf, askedMenu, matchCommands, shortPath, typedOf } from './app/chat-model.js';
+import { createModel, blocksOf, childrenOf, askedMenu, matchCommands, shortPath, typedOf, promptHistory, stepHistory } from './app/chat-model.js';
 import { whole, piecesOf } from './app/chat-text.js';
 import { renderMarkdown } from './viewer/markdown.js';
 const user = (id) => ({ id, type: 'user', text: id });
@@ -123,6 +123,84 @@ class ChatPage(unittest.TestCase):
         const list = [{ name: 'preview' }, { name: 'review' }, { name: 'init' }];
         assert.deepEqual(matchCommands(list, 're').map((c) => c.name), ['review', 'preview']);
         assert.deepEqual([shortPath('/h/w/a.py', '/h/w', '/h'), shortPath('/h/x', '/h/w', '/h'), shortPath('/etc/x', '/h/w', '/h')], ['a.py', '~/x', '/etc/x']);
+        """)
+
+    def test_prompt_history_keeps_order_commands_and_stopped_turns(self):
+        self.run_js(r"""
+        const items = [
+          { id: 'u1', type: 'user', text: 'first' },
+          { id: 't1', type: 'text', text: 'reply' },
+          { id: 'u2', type: 'user', text: '   ' },
+          { id: 'u3', type: 'user', text: '/usage', aside: true },
+          { id: 'u4', type: 'user', text: '/usage', aside: true },
+          { id: 'sub', type: 'user', text: 'helper prompt', parent: 'agent1' },
+          { id: 'u5', type: 'user', text: 'after stop' },
+        ];
+        const wants = new Map([['w1', { id: 'w1', text: 'queued' }]]);
+        const sending = new Map([['w1', { id: 'w1', text: 'queued' }], ['s1', { id: 's1', text: 'in flight' }]]);
+        // u_stopped was sent before u5 and stopped before the server echoed it; u_tail was stopped at the end
+        const sent = [
+          { id: 'u_stopped', text: 'stopped before echo' },
+          { id: 'u5', text: 'after stop' },
+          { id: 'w1', text: 'queued' },
+          { id: 's1', text: 'in flight' },
+          { id: 'u_tail', text: 'stopped last' },
+        ];
+        assert.deepEqual(
+          promptHistory({ items, wants, sending, sent }),
+          ['first', '/usage', 'stopped before echo', 'after stop', 'queued', 'in flight', 'stopped last'],
+        );
+        // consecutive duplicates collapse, non-consecutive duplicates stay
+        assert.deepEqual(
+          promptHistory({ items: [
+            { id: '1', type: 'user', text: 'a' },
+            { id: '2', type: 'user', text: 'a' },
+            { id: '3', type: 'user', text: 'b' },
+            { id: '4', type: 'user', text: 'a' },
+          ] }),
+          ['a', 'b', 'a'],
+        );
+        """)
+
+    def test_history_stepping_preserves_draft_and_handles_multiline(self):
+        self.run_js(r"""
+        const entries = ['first', 'line 1\nline 2\nline 3', '/usage'];
+        const list = () => entries;
+        let st = { list: [], at: -1, draft: '', cycling: false };
+        // ArrowDown outside history does nothing; ArrowUp on line 2 of a draft does nothing
+        assert.equal(stepHistory(st, 1, { value: 'hi', start: 2, end: 2, list }).handled, false);
+        assert.equal(stepHistory(st, -1, { value: 'd1\nd2', start: 5, end: 5, list }).handled, false);
+        assert.equal(stepHistory(st, -1, { value: 'hi', start: 0, end: 2, list }).handled, false);
+        // ArrowUp from line 1 enters history and saves draft; single-line caret lands at end
+        let r = stepHistory(st, -1, { value: 'my draft', start: 8, end: 8, list });
+        assert.deepEqual([r.handled, r.value, r.caret], [true, '/usage', 6]);
+        st = r.st;
+        // ArrowUp into a multiline item lands caret at 0 so further ArrowUp/ArrowDown never trap
+        r = stepHistory(st, -1, { value: r.value, start: r.caret, end: r.caret, list });
+        assert.deepEqual([r.handled, r.value, r.caret], [true, 'line 1\nline 2\nline 3', 0]);
+        st = r.st;
+        // Immediate ArrowDown while cycling steps back out even though caret is on line 1
+        r = stepHistory(st, 1, { value: r.value, start: r.caret, end: r.caret, list });
+        assert.deepEqual([r.handled, r.value, r.caret], [true, '/usage', 6]);
+        st = r.st;
+        // Step all the way to oldest and stay clamped at oldest
+        r = stepHistory(st, -1, { value: r.value, start: r.caret, end: r.caret, list }); st = r.st;
+        r = stepHistory(st, -1, { value: r.value, start: r.caret, end: r.caret, list }); st = r.st;
+        assert.deepEqual([r.value, r.caret], ['first', 5]);
+        r = stepHistory(st, -1, { value: r.value, start: r.caret, end: r.caret, list }); st = r.st;
+        assert.deepEqual([r.handled, r.value], [true, 'first']);
+        // Stepping forward through multiline places caret at end; past newest restores draft
+        r = stepHistory(st, 1, { value: r.value, start: r.caret, end: r.caret, list }); st = r.st;
+        assert.deepEqual([r.value, r.caret], ['line 1\nline 2\nline 3', 20]);
+        // If user moves cursor into line 2 (cycling = false), ArrowUp and ArrowDown let the textarea move
+        st = { ...st, cycling: false };
+        assert.equal(stepHistory(st, -1, { value: r.value, start: 10, end: 10, list }).handled, false);
+        assert.equal(stepHistory(st, 1, { value: r.value, start: 10, end: 10, list }).handled, false);
+        // Once cursor reaches last line, ArrowDown steps forward again, then restores draft
+        r = stepHistory(st, 1, { value: r.value, start: 20, end: 20, list }); st = r.st;
+        assert.equal(r.value, '/usage');
+        r = stepHistory(st, 1, { value: r.value, start: r.caret, end: r.caret, list }); st = r.st;
+        assert.deepEqual([r.handled, r.value, r.caret, st.at], [true, 'my draft', 8, -1]);
         """)
 
     def test_a_text_cut_anywhere_never_shows_its_signs(self):
