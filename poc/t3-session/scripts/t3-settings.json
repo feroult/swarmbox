@@ -1,0 +1,18 @@
+{
+  "providerInstances": {
+    "swarmbox": {
+      "driver": "acpRegistry",
+      "displayName": "SwarmBox tab",
+      "enabled": true,
+      "config": { "source": "local", "commandPath": "/home/agent/poc/bridge/acp-stdio.mjs", "commandArgs": [] }
+    },
+    "sysop": {
+      "driver": "acpRegistry",
+      "displayName": "Sysop",
+      "enabled": true,
+      "config": { "source": "local", "commandPath": "/home/agent/poc/bridge/acp-stdio.mjs", "commandArgs": ["/home/agent/poc/sysop.sock"] }
+    },
+    "claudeAgent": { "driver": "claudeAgent", "enabled": true, "config": { "binaryPath": "/home/agent/poc/bridge/claude-shim.mjs" } },
+    "codex": { "driver": "codex", "enabled": false }
+  }
+}
