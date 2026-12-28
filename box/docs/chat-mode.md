@@ -67,7 +67,7 @@ Rich, with optional parts: the lowest common denominator would lose Claude Code'
 |---|---|
 | `user` | text, pictures, `waiting` (given during a turn) |
 | `text`, `thought` | Markdown, `live` while it grows |
-| `tool` | name, kind (`read`, `edit`, `execute`, `search`, `fetch`, `agent`, `mcp`, `question`, `plan`, `other`), title, input, output, diffs, pictures, status (`writing`, `pending`, `running`, `done`, `failed`, `denied`, `stopped`), `parent` (the helper it belongs to) |
+| `tool` | name, kind (`read`, `edit`, `execute`, `search`, `fetch`, `agent`, `mcp`, `question`, `plan`, `other`), title, input, output, diffs, pictures, status (`writing`, `pending`, `running`, `done`, `failed`, `denied`, `stopped`), `parent` (the helper it belongs to), and when they apply: `exit` (a command's code), `created` (a file that did not exist), `links` (what a search found), `back` (it went on in the background), `hidden` (the agent's own housekeeping) |
 | `plan` | steps, each with a status |
 | `notice` | the box's words, with a `code` the page translates |
 

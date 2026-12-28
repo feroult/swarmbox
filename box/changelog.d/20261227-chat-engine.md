@@ -3,3 +3,5 @@
 - Added: the Chat in the Web Studio, on a computer and a phone: New agent opens Claude Code or Antigravity as messages and cards (Settings › Box › Chat), with changes shown as diffs, requests answered by a button, pictures, `/` commands, `@` files, permissions, model and effort. A conversation goes to its terminal and back, a terminal that already runs goes on in the Chat (the button of the top bar), and past ones can be continued.
 - Fixed: Markdown in the viewer keeps nested lists, and code blocks and paragraphs inside a list item.
 - Changed: Markdown tables follow the side their columns ask for (`---:`).
+- Fixed: a Markdown table keeps a cell with an escaped bar (`\|`) whole, and `__` inside a word is no longer bold.
+- Fixed: the last answer on an agent's card is shown as plain words, without its Markdown marks.

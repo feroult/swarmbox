@@ -7,7 +7,7 @@ import path from 'node:path';
 
 const KIND = {
   Read: 'read', Edit: 'edit', Write: 'edit', NotebookEdit: 'edit', Bash: 'execute', Grep: 'search', Glob: 'search', WebFetch: 'fetch',
-  WebSearch: 'fetch', Task: 'agent', Agent: 'agent', AskUserQuestion: 'question', ExitPlanMode: 'plan',
+  WebSearch: 'search', Task: 'agent', Agent: 'agent', AskUserQuestion: 'question', ExitPlanMode: 'plan',
 };
 const MODES = [
   { id: 'default', name: 'Ask', about: 'Asks before edits and commands', role: 'ask' },
@@ -23,6 +23,26 @@ const TRANSCRIPT = /^(user|assistant|system|ai-title)$/;
 const REFUSED = /doesn't want to proceed|user refused|user closed|wants to keep planning/i;
 const NOT_A_PROMPT = /^<(system-reminder|task-notification|local-command-caveat)/;
 const HEAD = 1 << 16; // bytes read of an older transcript to find its first prompt
+
+// A tool's result as a person reads it: without the marks and the words that are for the model alone.
+const FRAME = /\[Subagent hand-back\][\s\S]*?The report follows:\n/;
+function readable(name, raw) {
+  let out = raw.replace(/<\/?tool_use_error>/g, '').replace(/\n?Shell cwd was reset to [^\n]*\s*$/, '');
+  if (kindOf(name) === 'agent') {
+    const framed = FRAME.exec(out);
+    if (framed) out = out.slice(framed.index + framed[0].length).replace(/^ {2}/gm, '');
+    out = out.replace(/\n?agentId: \S+ \([\s\S]*$/, '').replace(/\n?<usage>[\s\S]*?<\/usage>\s*$/, '').trim();
+  }
+  // too long for the model: where it went, without what the model must do about it
+  if (/^Error: result \([\d,]+ characters/.test(out)) out = out.split('\n')[0];
+  const code = name === 'Bash' ? /^Exit code (\d+)\n?/.exec(out) : null;
+  if (code) return { output: out.slice(code[0].length), exit: Number(code[1]) };
+  const found = name === 'WebSearch' ? /^Links: (\[.*\])$/m.exec(out) : null;
+  if (found) {
+    try { return { output: '', links: JSON.parse(found[1]).filter((l) => /^https?:/.test(l.url)).map((l) => ({ title: String(l.title || l.url), url: l.url })) }; } catch (_) { /* as it came */ }
+  }
+  return { output: out };
+}
 
 const kindOf = (name) => KIND[name] || (name.startsWith('mcp__') ? 'mcp' : 'other');
 const flat = (c) => (typeof c === 'string' ? c : (c || []).map((b) => (b.type === 'text' ? b.text : '')).filter(Boolean).join('\n'));
@@ -44,6 +64,7 @@ export default ({ hunks, env, maxOutput }) => {
     const done = r && r.structuredPatch && r.structuredPatch.length ? r.structuredPatch : null;
     if (name === 'Edit') return [{ path: i.file_path, hunks: done || loose(hunks(i.old_string, i.new_string)) }];
     if (name === 'Write') return [{ path: i.file_path, hunks: done || hunks((r && r.originalFile) || '', i.content) }];
+    if (name === 'NotebookEdit' && i.new_source) return [{ path: i.notebook_path, hunks: loose(hunks('', i.new_source)) }]; // the cell as it is now
     return undefined;
   };
   const questionsOf = (input) => (input.questions || []).map((q) => ({
@@ -107,7 +128,7 @@ export default ({ hunks, env, maxOutput }) => {
 
     // ---- to the agent
     begin(S) {
-      S.x = { calls: {}, refuse: {}, message: {}, tools: {}, turns: 0 };
+      S.x = { calls: {}, refuse: {}, message: {}, tools: {}, turns: 0, jobs: {} };
       S.patch({ mode: S.info.mode || 'default' });
     },
     next(S) {
@@ -278,11 +299,25 @@ export default ({ hunks, env, maxOutput }) => {
         case 'compact_boundary': S.notice('compacted', 'Context compacted.', { before: m.compact_metadata && m.compact_metadata.pre_tokens }); break;
         case 'api_retry': S.patch({ activity: `retry:${m.attempt}` }); break;
         case 'background_tasks_changed': S.patch({ tasks: m.tasks.filter((t) => !t.ambient).map((t) => ({ id: t.task_id, name: t.description, kind: t.task_type })) }); break;
-        case 'task_notification': S.notice('task', `Background task ${m.status}: ${m.summary}`, { status: m.status, what: m.summary }); break;
+        case 'task_started': x.jobs[m.task_id] = { name: m.description || '', back: Boolean(m.is_backgrounded) }; break;
+        // The end of what ran in the background. A helper's words belong in its card; one the agent waited for needs no line at all.
+        case 'task_notification': {
+          const job = x.jobs[m.task_id];
+          delete x.jobs[m.task_id];
+          const it = S.get(m.tool_use_id);
+          if (it && it.back) {
+            const code = /\(exit code (\d+)\)/.exec(m.summary || '');
+            S.set(it.id, { back: false, status: { completed: 'done', failed: 'failed' }[m.status] || 'stopped', ...(code && Number(code[1]) ? { exit: Number(code[1]) } : {}), ...(it.kind === 'agent' && m.summary ? { output: m.summary.slice(0, maxOutput) } : {}) });
+          }
+          if (job && !job.back && it && it.kind === 'agent') break;
+          const what = (job && job.name) || (it && it.about) || String(m.summary || '').split('\n')[0].slice(0, 120);
+          S.notice('task', `Background task ${m.status}: ${what}`, { status: m.status, what });
+          break;
+        }
         case 'commands_changed':
           if (m.commands) S.patch({ commands: m.commands.map((c) => (typeof c === 'string' ? { name: c } : { name: c.name, about: c.description })).filter((c) => !TERMINAL_ONLY.has(c.name)) });
           break;
-        case 'local_command_output': if (m.content) S.notice('said', m.content); break;
+        case 'local_command_output': if (m.content && m.content.trim() !== 'Compacted') S.notice('said', m.content); break;
         case 'permission_denied': S.set(m.tool_use_id, { status: 'denied', output: m.message }); break;
         case 'informational': case 'notification': if (m.content || m.text) S.notice('said', m.content || m.text); break;
         default:
@@ -300,7 +335,7 @@ export default ({ hunks, env, maxOutput }) => {
         if (b.type === 'text' || b.type === 'thinking') S.set(id, { type: b.type === 'text' ? 'text' : 'thought', text: '', live: true, parent });
         else if (b.type === 'tool_use') {
           x.tools[id] = b.id;
-          S.set(b.id, { type: 'tool', name: b.name, kind: kindOf(b.name), title: b.name, status: 'writing', typing: '', parent });
+          S.set(b.id, { type: 'tool', name: b.name, kind: kindOf(b.name), title: b.name, status: 'writing', typing: '', ...(b.name === 'ToolSearch' ? { hidden: true } : {}), parent });
         }
         if (!parent) S.patch({ activity: b.type === 'thinking' ? 'thinking' : b.type === 'text' ? 'writing' : `tool:${b.name}` });
       } else if (e.type === 'content_block_delta') {
@@ -308,6 +343,9 @@ export default ({ hunks, env, maxOutput }) => {
         if (d.type === 'text_delta') S.append(id, 'text', d.text);
         else if (d.type === 'thinking_delta') S.append(id, 'text', d.thinking);
         else if (d.type === 'input_json_delta') S.append(x.tools[id], 'typing', d.partial_json);
+      } else if (e.type === 'content_block_stop') {
+        const it = S.get(id); // a thought may come with no words, and then nothing else says that it is over
+        if (it && it.type === 'thought' && it.live) S.set(id, { live: false });
       }
     },
 
@@ -319,7 +357,7 @@ export default ({ hunks, env, maxOutput }) => {
           S.set(b.id, {
             type: 'tool', name: b.name, kind: kindOf(b.name), title: titleOf(b.name, b.input), about: b.input && b.input.description, input: b.input,
             status: was && was.status !== 'writing' ? was.status : 'running', typing: undefined, diffs: diffsOf(b.name, b.input),
-            ...(b.name === 'AskUserQuestion' ? { questions: questionsOf(b.input) } : {}), ...(b.name === 'ExitPlanMode' ? { plan: b.input.plan } : {}), ...(/\/\.claude\/plans\//.test((b.input && b.input.file_path) || '') ? { minor: true } : {}), parent,
+            ...(b.name === 'AskUserQuestion' ? { questions: questionsOf(b.input) } : {}), ...(b.name === 'ExitPlanMode' ? { plan: b.input.plan } : {}), ...(/\/\.claude\/plans\//.test((b.input && b.input.file_path) || '') ? { hidden: true } : {}), ...(b.name === 'ToolSearch' ? { hidden: true } : {}), parent,
           });
           continue;
         }
@@ -350,11 +388,14 @@ export default ({ hunks, env, maxOutput }) => {
       if (!it) return;
       const r = m.tool_use_result ?? m.toolUseResult;
       // a helper sent to the background answers with words meant for the model alone: its own end is told later (task_notification)
-      const out = r && r.isAsync ? '' : flat(b.content);
+      const back = Boolean(r && (r.isAsync || r.backgroundTaskId));
+      const waits = back && !('toolUseResult' in m); // its end is told later, but never in a transcript
+      const raw = back ? '' : flat(b.content);
+      const { output: out, ...more } = readable(it.name, raw);
       const pictures = Array.isArray(b.content) ? b.content.filter((p) => p.type === 'image' && p.source && p.source.data) : [];
       const failed = it.status === 'denied' || REFUSED.test(out) ? 'denied' : 'failed';
       S.set(it.id, {
-        status: b.is_error ? failed : 'done', output: out.slice(0, maxOutput), diffs: diffsOf(it.name, it.input || {}, r) || it.diffs,
+        status: b.is_error ? failed : waits ? 'running' : 'done', output: out.slice(0, maxOutput), ...more, ...(waits ? { back: true } : {}), ...(it.name === 'Write' && r && r.type === 'create' ? { created: true } : {}), diffs: diffsOf(it.name, it.input || {}, r) || it.diffs,
         ...(r && r.answers ? { answers: r.answers } : {}),
         ...(pictures.length ? { images: pictures.map((p) => S.image(p.source.media_type, p.source.data)) } : {}),
       });
@@ -363,7 +404,7 @@ export default ({ hunks, env, maxOutput }) => {
       const out = text.match(/^<local-command-std(?:out|err)>([\s\S]*?)<\/local-command-std/);
       if (out) {
         const clean = out[1].replace(/\x1b\[[0-9;]*m/g, '').trim();
-        if (clean) S.notice('said', clean);
+        if (clean && clean !== 'Compacted') S.notice('said', clean); // that one has its own line
       } else if (/^\[Request interrupted/.test(text)) {
         S.settle();
         S.notice('stopped', 'Stopped.');

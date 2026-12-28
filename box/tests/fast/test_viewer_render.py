@@ -211,11 +211,18 @@ class ViewerRenderTests(unittest.TestCase):
             out.nested = flat('- a\n  - b\n    - c\n- d');
             out.start = flat('3. c\n4. d');
             out.loose = (flat('1. a\n\n2. b\n\n3. c').match(/<ol/g) || []).length;
+            const { firstLine } = await import('./app/first-line.js');
+            out.first = ['# An `index`\nx', '```sh\nls', '\n---\n- [x] Made [a.txt](file:///a.txt) and **b**', 'keep snake_case_name', ''].map(firstLine);
+            out.bar = flat('| a | b |\n|---|---|\n| x \\| y | `p \\| q` |').match(/<td[^>]*>.*?<\/td>/g).map((c) => c.replace(/<[^>]+>/g, ''));
+            out.names = flat('__b__ and mcp__web__look');
             out.fence = flat('1. run\n\n   ```sh\n   make\n   ```\n2. look');
         """)
         self.assertEqual(res["nested"], "<ul><li>a<ul><li>b<ul><li>c</li></ul></li></ul></li><li>d</li></ul>")
         self.assertRegex(res["start"], r'^<ol start="3">')
         self.assertEqual(res["loose"], 1)
+        self.assertEqual(res["bar"], ["x | y", "p | q"])
+        self.assertEqual(res["first"], ["An index", "ls", "Made a.txt and b", "keep snake_case_name", ""])
+        self.assertEqual(res["names"], "<p><strong>b</strong> and mcp__web__look</p>")
         self.assertRegex(res["fence"], r"^<ol><li>run.*<pre>.*make.*</pre>.*</li><li>look</li></ol>$")
 
     def test_the_code_table_paints_its_first_rows_at_once_and_the_rest_in_later_frames(self):

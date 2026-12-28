@@ -56,13 +56,25 @@
 .c-md pre { tab-size: 2; }
 .c-md li > :is(ul, ol) { margin: 0.2em 0; }
 .c-md code[data-path="1"] { cursor: pointer; text-decoration: underline; text-decoration-color: var(--text-dim); text-underline-offset: 3px; }
+/* the boxes of a list of tasks, as the agent's own list has them */
+.c-md.sbv-md li.sbv-task { position: relative; margin-left: 0; }
+.c-md .sbv-task input { position: absolute; left: calc(-20px * var(--ui, 1)); top: 0.3em; appearance: none; width: calc(14px * var(--ui, 1)); height: calc(14px * var(--ui, 1)); margin: 0; border: 1.5px solid var(--border-strong); border-radius: 4px; box-sizing: border-box; background: none; opacity: 1; }
+.c-md .sbv-task input:checked { display: inline-grid; place-items: center; border-color: transparent; background: color-mix(in srgb, var(--green) 22%, transparent); }
+.c-md .sbv-task input:checked::after { content: "✓"; font-size: calc(10px * var(--ui, 1)); line-height: 1; color: var(--green); }
+/* output with no language named: no bar over it, the copy button in its corner */
+.c-md .sbv-md-codeblock { position: relative; }
+.c-md .sbv-md-codehead:has(> .is-plain) { position: absolute; z-index: 1; top: 0; right: 0; padding: 5px 6px; border: 0; background: none; }
+.c-md .sbv-md-codehead > .is-plain { display: none; }
+.c-md .sbv-md-codehead:has(> .is-plain) .sbv-copy-code { background: var(--bg); }
+.c-md .sbv-md-mermaid svg :is(rect, polygon, path, circle, g) { filter: none !important; }
 .c-md .sbv-md-table-wrap { margin: 0.9em 0; }
 /* a table is as wide as what it holds, with lines between its rows only */
 .c-md.sbv-md table { width: auto; max-width: 100%; font-size: var(--fs-md); }
 .c-md.sbv-md :is(th, td) { border: 0; border-bottom: 1px solid var(--border); padding: 6px 28px 6px 0; }
+.c-md.sbv-md td { min-width: 7ch; }
 .c-md.sbv-md :is(th, td):last-child { padding-right: 0; }
 .c-md.sbv-md th { background: none; color: var(--text-muted); font-weight: 550; border-bottom-color: var(--border-strong); }
-.c-md.sbv-md :not(pre) > code { border: 0; padding: 0.12em 0.36em; background: color-mix(in srgb, var(--text) 8%, transparent); }
+.c-md.sbv-md :not(pre) > code { border: 0; -webkit-box-decoration-break: clone; box-decoration-break: clone; padding: 0.12em 0.36em; background: color-mix(in srgb, var(--text) 8%, transparent); }
 .c-md.sbv-md blockquote { margin: 0.8em 0; padding: 0 0 0 14px; border-left: 2px solid var(--border-strong); border-radius: 0; background: none; }
 /* the mark at the end of an answer being written (chat-text.js says which line) */
 .c-answer .is-writing::after { content: ""; display: inline-block; width: 7px; height: 1em; margin-left: 3px; vertical-align: -0.15em; border-radius: 2px; background: var(--accent); animation: sb-pulse var(--dur-pulse) ease-in-out infinite; }
@@ -86,6 +98,10 @@
 .c-verb { flex: none; color: var(--text-muted); }
 .c-step[data-kind="edit"] > .c-step-head .c-verb, .c-step:is([data-status="running"], [data-status="writing"], [data-status="pending"]) > .c-step-head .c-verb { color: var(--text); }
 .c-fold .c-verb { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; flex: 0 1 auto; }
+.c-target.is-more { color: var(--text-dim); flex: 0 100 auto; }
+.c-step-head > .c-verb { flex: 0 0 auto; max-width: 100%; }
+.c-step-head:not(:has(> .c-target)) > .c-verb { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.c-step[data-kind="agent"] > .c-step-head .c-target { font-family: inherit; font-size: inherit; }
 .c-peek { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text-dim); }
 .c-target { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-family: var(--mono); font-size: calc(12px * var(--ui, 1)); color: var(--text-muted); background: none; padding: 0; }
 .c-meta { flex: none; display: inline-flex; align-items: center; gap: 7px; font-size: var(--fs-sm); color: var(--text-dim); font-variant-numeric: tabular-nums; }
@@ -116,6 +132,11 @@
 .c-input dt { color: var(--text-dim); }
 .c-input dd { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; color: var(--text-muted); }
 
+.c-links { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 3px; font-size: var(--fs-md); }
+.c-links li { display: flex; gap: 8px; min-width: 0; }
+.c-links a { color: var(--accent-bright); text-decoration: none; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.c-links span { flex: none; color: var(--text-dim); font-size: var(--fs-sm); align-self: center; }
+
 /* ---- a change of a file */
 .c-diff { border: 1px solid var(--border); border-radius: var(--r); overflow: hidden; background: var(--bg); min-width: 0; }
 .c-diff-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 5px 10px; border-bottom: 1px solid var(--border); background: color-mix(in srgb, var(--surface-2) 60%, transparent); }
@@ -135,6 +156,9 @@
 .c-ln-same .c-code { opacity: 0.8; }
 .c-ln-add { background: color-mix(in srgb, var(--green) 11%, transparent); }
 .c-ln-del { background: color-mix(in srgb, var(--red) 11%, transparent); }
+.c-diff.is-new .c-ln-add { background: none; }
+.c-diff.is-new .c-sign { display: none; }
+.c-diff.is-new .c-no { padding-right: 12px; }
 .c-ln-add .c-sign { color: var(--green); }
 .c-ln-del .c-sign { color: var(--red); }
 .c-gap { padding: 2px 12px; color: var(--text-dim); }
@@ -151,6 +175,8 @@
 .c-q { color: var(--text-muted); }
 .c-a { font-weight: 550; overflow-wrap: anywhere; }
 .c-plan > .c-md { margin-top: 8px; }
+.c-plan > .c-md.is-cut { max-height: calc(230px * var(--ui, 1)); overflow: hidden; mask-image: linear-gradient(#000 70%, transparent); }
+.c-plan > .c-more { border: 0; padding: 4px 0 0; text-align: left; color: var(--accent-bright); }
 .c-todo-list { list-style: none; margin: 8px 0 0; padding: 0; display: flex; flex-direction: column; gap: 4px; font-size: var(--fs-md); }
 .c-todo-list li { display: flex; gap: 9px; align-items: baseline; }
 .c-tick { flex: none; display: inline-grid; place-items: center; width: calc(14px * var(--ui, 1)); height: calc(14px * var(--ui, 1)); border-radius: 4px; border: 1.5px solid var(--border-strong); font-size: calc(10px * var(--ui, 1)); line-height: 1; box-sizing: border-box; align-self: flex-start; margin-top: 3px; }
@@ -193,6 +219,8 @@
 .c-ask-body h4 { margin: 6px 0 0; font-size: var(--fs-md); font-weight: 600; }
 .c-ask.is-plan .c-ask-body { max-height: 34vh; overflow: auto; border: 1px solid var(--border); border-radius: var(--r); padding: 10px 14px; background: var(--bg); }
 .c-ask-opts { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+/* a form longer than its place keeps its buttons in view */
+.c-ask.is-question > .c-ask-opts { position: sticky; bottom: 0; margin: 12px -14px -14px; padding: 10px 14px 14px; background: linear-gradient(transparent, var(--surface) 10px); border-radius: 0 0 14px 14px; }
 .c-btn { min-height: calc(32px * var(--ui, 1)); padding: 5px 14px; border-radius: 8px; border: 1px solid var(--border-strong); background: transparent; color: var(--text); font-size: var(--fs-md); font-weight: 550; cursor: pointer; max-width: 100%; overflow-wrap: anywhere; transition: background var(--dur) ease, transform var(--dur-fast) ease; }
 .c-btn.is-yes { background: var(--text); border-color: var(--text); color: var(--bg); }
 .c-btn.is-also { background: var(--surface-2); }
@@ -203,6 +231,7 @@
 .c-choices { display: flex; flex-direction: column; gap: 6px; }
 .c-choice { display: flex; gap: 10px; align-items: flex-start; width: 100%; padding: 8px 12px; border-radius: 9px; border: 1px solid var(--border); background: transparent; color: var(--text); font-size: var(--fs-md); line-height: 1.45; text-align: left; cursor: pointer; }
 .c-choice-text { display: flex; flex-direction: column; min-width: 0; flex: 1; overflow-wrap: anywhere; }
+.c-choice small code { font-family: var(--mono); font-size: 0.92em; }
 .c-choice small { color: var(--text-muted); font-size: var(--fs); }
 .c-choice-preview { margin: 6px 0 2px; padding: 8px 10px; border-radius: var(--r); background: var(--bg); border: 1px solid var(--border); font-family: var(--mono); font-size: calc(11.5px * var(--ui, 1)); line-height: 1.4; overflow: auto; max-height: 180px; white-space: pre; }
 .c-mark { flex: none; width: calc(14px * var(--ui, 1)); height: calc(14px * var(--ui, 1)); margin-top: 2px; box-sizing: border-box; border: 1.5px solid var(--border-strong); border-radius: 50%; }
@@ -306,6 +335,9 @@
   .c-input-box, .c-ask-words { font-size: calc(16px * var(--ui, 1)); } /* iOS zooms into a smaller one */
   .c-ask-words { min-height: 44px; }
   .c-chip, .c-ctx, .c-attach { height: 40px; }
+  .c-ctx > span { display: none; }
+  .c-target.is-more { display: none; }
+  .c-step-head > .c-verb { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .c-attach { width: 38px; }
   .c-send, .c-stop { width: 40px; height: 40px; border-radius: 12px; }
   .c-box { padding: 9px 6px 6px; border-radius: 18px; }

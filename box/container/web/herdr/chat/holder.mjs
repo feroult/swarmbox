@@ -24,6 +24,7 @@ const MAX_STRAY = 2000; // characters kept of a line that is not a message
 process.umask(0o077);
 const dir = process.argv[2];
 const start = JSON.parse(fs.readFileSync(path.join(dir, 'start.json'), 'utf8'));
+fs.rmSync(path.join(dir, 'start.json'), { force: true }); // its env may hold a sign-in: it stays in the process alone
 const logFile = path.join(dir, 'log.jsonl');
 const sockFile = start.sock; // in the run folder: the state folder may be on a drive of the host that holds no socket
 const fd = fs.openSync(logFile, 'a+', 0o600);

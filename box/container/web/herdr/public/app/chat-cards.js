@@ -3,9 +3,9 @@
 // execute, search, fetch, agent, mcp, other), its status and what it holds. /chat-catalog shows every card in every state.
 import { el, copyText } from './dom.js';
 import { t, has, locale } from './i18n.js';
-import { childrenOf, countDiff, isBusy, shortPath } from './chat-model.js';
+import { childrenOf, countDiff, isBusy, shortPath, typedOf } from './chat-model.js';
 import { drawText } from './chat-text.js';
-import { highlightLines } from '../viewer/highlight.js';
+import { highlightCode, highlightLines } from '../viewer/highlight.js';
 
 const svg = (d, size = 14) => `<svg viewBox="0 0 16 16" width="${size}" height="${size}" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
 export const ICONS = {
@@ -32,7 +32,9 @@ export const icon = (name, cls = 'c-ico') => { const s = el('span', { class: cls
 const ANSI = /\u001b(?:\[[0-9;?]*[ -/]*[@-~]|\][^\u0007]*(?:\u0007|\u001b\\))/g;
 const plain = (s) => String(s || '').replace(ANSI, '').replace(/\r\n?/g, '\n').replace(/\s+$/, '');
 const DIFF_LINES = 16;       // of a diff before "Show all"
+const NEW_LINES = 10;        // of a file that did not exist: all of it is new
 const MAX_DIFF_LINES = 1500; // drawn at all
+const SHORT_COMMAND = 64;    // characters of a command that has its place beside what it is for
 const MAX_TEXT = 40000;      // characters of a tool's output drawn at once
 
 // The words of a code the engine or an agent sent, else its own English
@@ -40,6 +42,9 @@ const worded = (key, vars, fallback) => (has(key) ? t(key, vars) : fallback);
 
 export const verbOf = (it) => {
   const kind = ICONS[it.kind] ? it.kind : 'other';
+  if (it.created) return t('chat.created_file');
+  if (it.status === 'writing' && kind === 'execute') return t('chat.writing_command');
+  if (it.status === 'writing' && kind === 'edit') return t('chat.writing_file');
   if (it.status === 'done' || (it.status === 'failed' && kind === 'execute')) return t(`chat.did_${kind}`); // a command that failed did run
   return isBusy(it) && it.status !== 'pending' ? t(`chat.doing_${kind}`) : t(`chat.to_${kind}`); // it did not happen, or not yet
 };
@@ -53,7 +58,7 @@ export function targetOf(it, ctx) {
   if (it.diffs && it.diffs.length) return it.diffs.map((d) => shortPath(d.path, ctx.cwd, ctx.home)).join(', ');
   if (it.kind === 'execute' && input.command) return input.command;
   const title = it.title && it.title !== it.name ? it.title : '';
-  if (!title && it.status === 'writing') return '';
+  if (!title && it.status === 'writing') { const w = typedOf(it.typing); return it.kind === 'agent' ? w.about : shortPath(w.path, ctx.cwd, ctx.home); }
   if (it.kind === 'other' || !it.kind) return title ? `${nameOf(it)} · ${title}` : nameOf(it);
   return shortPath(title, ctx.cwd, ctx.home) || nameOf(it);
 }
@@ -79,16 +84,41 @@ function copyButton(text, label = t('chat.copy')) {
 }
 
 // A block of plain text that scrolls inside itself, with its copy button
-function outputEl(text, { cls = '', label = '' } = {}) {
+function outputEl(text, { cls = '', label = '', lang = '' } = {}) {
   const all = plain(text);
   const pre = el('pre', { class: 'c-pre', tabindex: '0', ...(label ? { 'aria-label': label } : {}) });
-  pre.textContent = all.length > MAX_TEXT ? `${all.slice(0, MAX_TEXT)}\n…` : all;
+  const cut = all.length > MAX_TEXT ? `${all.slice(0, MAX_TEXT)}\n…` : all;
+  if (lang) pre.innerHTML = highlightCode(cut, lang); else pre.textContent = cut; // escaped by it
   return el('div', { class: `c-out ${cls}` }, pre, copyButton(all));
 }
 
+const codeEl = (html, text) => { const c = el('span', { class: 'c-code' }); if (html) c.innerHTML = html; else c.textContent = text || ' '; return c; };
+
+// A file as the agent read it, with the numbers of its lines beside them; null when the text is not that
+const NUMBERED = /^\s*(\d+)[\t→](.*)$/;
+function readEl(text, path) {
+  const rows = plain(text).slice(0, MAX_TEXT).split('\n').map((l) => NUMBERED.exec(l));
+  while (rows.length && !rows[rows.length - 1]) rows.pop();
+  if (!rows.length || rows.some((x) => !x)) return null;
+  const code = highlightLines(rows.map((x) => x[2]).join('\n'), path);
+  return el('div', { class: 'c-diff' }, el('div', { class: 'c-diff-lines', tabindex: '0', role: 'group', 'aria-label': t('chat.output') },
+    el('div', { class: 'c-diff-in' }, rows.map((x, i) => el('div', { class: 'c-ln' }, el('span', { class: 'c-no', 'aria-hidden': 'true', text: x[1] }), codeEl(code[i], x[2]))))));
+}
+
+// What an option would look like: code in its fence is shown as that code
+function previewEl(text) {
+  const fence = /^\s*```([\w+-]*)[^\n]*\n([\s\S]*?)\n?```\s*$/.exec(text);
+  const pre = el('pre', { class: 'c-choice-preview' });
+  if (fence && fence[1]) pre.innerHTML = highlightCode(fence[2], fence[1]); else pre.textContent = fence ? fence[2] : text; // escaped by it
+  return pre;
+}
+
+// Words with `code` in them, where a whole Markdown is too much
+const wordsEl = (tag, text) => el(tag, {}, String(text).split(/(`[^`\n]+`)/).filter(Boolean).map((x) => (/^`.+`$/.test(x) ? el('code', { text: x.slice(1, -1) }) : document.createTextNode(x))));
+
 // The change of one file: its lines with their numbers and signs. ctx.open: a click on its name opens the file.
 // bare: without a head, where the row over it has the name already.
-export function diffEl(d, ctx, bare = false) {
+export function diffEl(d, ctx, bare = false, created = false) {
   const name = el('button', { type: 'button', class: 'c-link c-diff-name', text: shortPath(d.path, ctx.cwd, ctx.home), title: d.path, onClick: () => ctx.open(d.path) });
   const body = el('div', { class: 'c-diff-lines', tabindex: '0', role: 'group', 'aria-label': t('chat.diff_of', { path: shortPath(d.path, ctx.cwd, ctx.home) }) });
   const inner = el('div', { class: 'c-diff-in' });
@@ -106,14 +136,14 @@ export function diffEl(d, ctx, bare = false) {
       if (sign !== '-') now++;
     });
   });
-  const codeEl = (html, text) => { const c = el('span', { class: 'c-code' }); if (html) c.innerHTML = html; else c.textContent = text || ' '; return c; };
   const rowEl = ([kind, n, html, numbered, text]) => (kind === 'gap' ? el('div', { class: 'c-ln c-gap', text: '⋯' })
     : el('div', { class: `c-ln c-ln-${kind}` }, el('span', { class: 'c-no', 'aria-hidden': 'true', text: numbered ? n : '' }),
       el('span', { class: 'c-sign', text: kind === 'add' ? '+' : kind === 'del' ? '−' : ' ' }), codeEl(html, text)));
   const draw = (n) => inner.replaceChildren(...rows.slice(0, n).map(rowEl));
-  const box = el('div', { class: 'c-diff' }, bare ? openButton(d.path, ctx) : el('div', { class: 'c-diff-head' }, name, countEl([d])), body);
-  if (rows.length > DIFF_LINES + 4) {
-    draw(DIFF_LINES);
+  const box = el('div', { class: `c-diff${created ? ' is-new' : ''}` }, bare ? openButton(d.path, ctx) : el('div', { class: 'c-diff-head' }, name, countEl([d])), body);
+  const first = created ? NEW_LINES : DIFF_LINES;
+  if (rows.length > first + 4) {
+    draw(first);
     const more = el('button', { type: 'button', class: 'c-more', text: t('chat.show_all_lines', { n: rows.length }) });
     more.addEventListener('click', () => {
       draw(MAX_DIFF_LINES);
@@ -145,13 +175,16 @@ const picturesEl = (images, ctx) => el('div', { class: 'c-pics' }, images.map((i
 
 // ---- a step: one line, and what it did under it when it is open
 
+// How far a long file is, while it is written
+const linesOf = (it) => { const n = it.kind === 'edit' ? typedOf(it.typing).text.split('\n').length : 0; return n > 3 ? t('chat.n_lines', { n }) : null; };
+
 function stepMeta(it) {
   if (it.type === 'thought') return it.live ? el('span', { class: 'c-spin', 'aria-hidden': 'true' }) : null;
   switch (it.status) {
     case 'writing': case 'running':
-      return el('span', { class: 'c-meta' }, it.seconds ? seconds(it.seconds) : null, el('span', { class: 'c-spin', 'aria-hidden': 'true' }));
+      return el('span', { class: 'c-meta' }, it.back ? t('chat.in_background') : null, it.status === 'writing' ? linesOf(it) : null, it.seconds ? seconds(it.seconds) : null, el('span', { class: 'c-spin', 'aria-hidden': 'true' }));
     case 'pending': return el('span', { class: 'c-meta is-ask', text: t('chat.status_pending') });
-    case 'failed': return el('span', { class: 'c-meta is-bad', text: t('chat.status_failed') });
+    case 'failed': return el('span', { class: 'c-meta is-bad', text: it.exit ? t('chat.exit_code', { n: it.exit }) : t('chat.status_failed') });
     case 'denied': return el('span', { class: 'c-meta is-off', text: t('chat.status_denied') });
     case 'stopped': return el('span', { class: 'c-meta is-off', text: t('chat.status_stopped') });
     default: return it.diffs ? countEl(it.diffs) : null;
@@ -166,29 +199,34 @@ function stepBody(it, ctx) {
   }
   const out = [];
   const input = it.input || {};
-  if (it.status === 'writing' && it.typing) return [outputEl(it.typing.slice(-4000), { cls: 'is-typing' })];
-  if (it.about && it.about !== it.title) out.push(el('p', { class: 'c-about', text: it.about }));
+  if (it.status === 'writing') {
+    const w = typedOf(it.typing);
+    return w.text ? [outputEl(w.text.slice(-4000), { cls: 'is-typing', lang: w.lang })] : [];
+  }
+  if (it.about && it.about !== it.title && it.kind !== 'execute') out.push(el('p', { class: 'c-about', text: it.about }));
   const command = it.kind === 'execute' ? input.command || input.CommandLine || it.title || '' : '';
-  // the line over it says a short command whole
-  if (it.kind === 'execute') { if (command.length > 140 || command.includes('\n')) out.push(outputEl(command, { cls: 'is-command', label: t('chat.command') })); }
-  else if (it.diffs) out.push(...it.diffs.map((d) => diffEl(d, ctx, it.diffs.length === 1)));
+  // the line over it says a short command whole, unless it has the agent's own words for it
+  if (it.kind === 'execute') { if ((it.about && command.length > SHORT_COMMAND) || command.length > 90 || command.includes('\n')) out.push(outputEl(command, { cls: 'is-command', lang: 'bash', label: t('chat.command') })); }
+  else if (it.diffs) out.push(...it.diffs.map((d) => diffEl(d, ctx, it.diffs.length === 1, it.created)));
   else if (it.kind === 'agent') { if (input.prompt) out.push(el('p', { class: 'c-about', text: input.prompt })); }
   else if (!['read', 'search', 'fetch'].includes(it.kind)) { const box = inputEl(it.input); if (box) out.push(box); }
+  if (it.links) out.push(el('ul', { class: 'c-links' }, it.links.map((l) => el('li', {}, el('a', { href: l.url, target: '_blank', rel: 'noopener noreferrer', text: l.title }), el('span', { text: hostOf(l.url) })))));
   if (it.output && !(it.diffs && it.status === 'done')) {
     if (it.kind === 'agent') {
       const md = el('div', { class: 'sbv-md c-md' });
       drawText(md, it.output, { cwd: ctx.cwd });
       out.push(md);
-    } else out.push(outputEl(it.output, { cls: it.status === 'failed' ? 'is-bad' : '', label: t('chat.output') }));
-  } else if (it.kind === 'execute' && it.status === 'done') out.push(el('p', { class: 'c-about', text: t('chat.no_output') }));
+    } else out.push((it.kind === 'read' && it.status === 'done' && readEl(it.output, it.title || '')) || outputEl(it.output, { cls: it.status === 'failed' ? 'is-bad' : '', label: t('chat.output') }));
+  } else if (it.kind === 'execute' && it.status === 'done' && !it.back) out.push(el('p', { class: 'c-about', text: t('chat.no_output') }));
   if (it.images) out.push(picturesEl(it.images, ctx));
   return out;
 }
 
+const hostOf = (u) => { try { return new URL(u).hostname.replace(/^www\./, ''); } catch (_) { return ''; } };
 const hasBody = (it) => (it.type === 'thought' ? Boolean((it.text || '').trim())
-  : Boolean(it.output || it.diffs || it.images || it.typing || it.kind === 'execute' || it.kind === 'agent' || (it.input && Object.keys(it.input).length && !['read', 'search', 'fetch'].includes(it.kind))));
+  : it.status === 'writing' ? Boolean(typedOf(it.typing).text) : Boolean(it.output || it.links || it.diffs || it.images || it.kind === 'execute' || it.kind === 'agent' || (it.input && Object.keys(it.input).length && !['read', 'search', 'fetch'].includes(it.kind))));
 // Open without being asked: what the person will want to see. Closed by hand, it stays closed.
-const opensItself = (it) => it.type === 'tool' && !it.minor && it.kind === 'edit' && Boolean(it.diffs) && ['running', 'done', 'failed'].includes(it.status);
+const opensItself = (it) => it.type === 'tool' && it.kind === 'edit' && Boolean(it.diffs) && ['running', 'done', 'failed'].includes(it.status);
 
 function drawStep(e, it, ctx) {
   const kids = e.__kids; // a helper's own steps, kept through the redraws
@@ -198,9 +236,12 @@ function drawStep(e, it, ctx) {
   e.dataset.status = it.type === 'thought' ? (it.live ? 'running' : 'done') : it.status;
   e.dataset.kind = it.type === 'thought' ? 'thought' : it.kind || 'other';
   e.dataset.open = open && can ? '1' : '0';
-  const target = it.type === 'thought' ? '' : targetOf(it, ctx);
+  let target = it.type === 'thought' ? '' : targetOf(it, ctx);
   const peek = it.type === 'thought' && !it.live && !(open && can) ? (it.text || '').trim().split('\n')[0].replace(/[*_`#]/g, '') : '';
-  const verb = it.type === 'thought' ? t(it.live ? 'chat.thinking' : 'chat.thought') : verbOf(it);
+  // a command that comes with what it is for is told by that, with the command itself after it
+  const about = it.kind === 'execute' ? it.about || '' : '';
+  if (about && (target.length > SHORT_COMMAND || (it.input && String(it.input.command || '').includes('\n')))) target = ''; // a script says little in one line: it is under the row
+  const verb = it.type === 'thought' ? t(it.live ? 'chat.thinking' : 'chat.thought') : about || verbOf(it);
   let head = e.__head;
   if (!head) {
     head = e.__head = el('button', { type: 'button', class: 'c-step-head' });
@@ -215,13 +256,13 @@ function drawStep(e, it, ctx) {
   }
   // the line keeps its nodes when only its words changed: a finger may be on it
   const n = kids ? kids.children.length : 0;
-  head.replaceChildren(...[icon(e.dataset.kind), el('span', { class: 'c-verb', text: verb }), target ? el('code', { class: 'c-target', text: target.split('\n')[0], title: target }) : null, peek ? el('span', { class: 'c-peek', text: peek }) : null,
+  head.replaceChildren(...[icon(e.dataset.kind), el('span', { class: 'c-verb', text: verb }), target ? el('code', { class: `c-target${about ? ' is-more' : ''}`, text: target.split('\n')[0], title: target }) : null, peek ? el('span', { class: 'c-peek', text: peek }) : null,
     n ? el('span', { class: 'c-meta', text: t('chat.steps', { n }) }) : null, stepMeta(it), can ? icon('chevron', 'c-chev') : null].filter(Boolean));
   if (can) { head.removeAttribute('aria-disabled'); head.setAttribute('aria-expanded', open ? 'true' : 'false'); } else { head.setAttribute('aria-disabled', 'true'); head.removeAttribute('aria-expanded'); }
   if (!(open && can)) { e.__body.replaceChildren(); e.__sig = ''; return; }
   if (it.type === 'thought' && e.__body.firstChild) { drawText(e.__body.firstChild, it.text || '', { cwd: ctx.cwd, live: it.live }); return; }
   // the same body is not made twice: it may be scrolled, or have text selected
-  const sig = JSON.stringify([it.status, it.typing, it.output, it.diffs, it.input, it.about, (it.images || []).length, Boolean(kids)]);
+  const sig = JSON.stringify([it.status, it.typing, it.output, it.links, it.created, it.diffs, it.input, it.about, (it.images || []).length, Boolean(kids)]);
   if (e.__sig === sig) return;
   e.__sig = sig;
   const body = stepBody(it, ctx);
@@ -238,16 +279,17 @@ export function foldEl(toggle) {
 const FOLDED = ['read', 'search', 'execute', 'fetch', 'used', 'edit']; // i18n-keys: n_read n_search n_execute n_fetch n_used n_edit
 export function drawFold(b, items, open) {
   const by = {};
+  const failed = items.filter((it) => it.status === 'failed').length;
   for (const it of items) if (it.type !== 'thought') { const k = FOLDED.includes(it.kind) ? it.kind : 'used'; by[k] = (by[k] || 0) + 1; }
   const words = FOLDED.filter((k) => by[k]).map((k) => t(`chat.n_${k}`, { n: by[k] })).join(' · ') || t('chat.thought');
   b.setAttribute('aria-expanded', open ? 'true' : 'false');
-  b.replaceChildren(icon('steps'), el('span', { class: 'c-verb', text: words }), icon('chevron', 'c-chev'));
+  b.replaceChildren(icon('steps'), el('span', { class: 'c-verb', text: words }), ...(failed ? [el('span', { class: 'c-meta is-bad', text: t('chat.n_failed', { n: failed }) })] : []), icon('chevron', 'c-chev'));
 }
 
 // ---- the other items
 
-const longText = (e, box) => { // a long message of the person shows its beginning
-  if (box.scrollHeight <= 330 || e.dataset.whole) return;
+const longText = (e, box, max = 330) => { // a long message of the person, or a plan that was answered, shows its beginning
+  if (box.scrollHeight <= max || e.dataset.whole) return;
   box.classList.add('is-cut');
   box.after(el('button', { type: 'button', class: 'c-more', text: t('chat.show_all'), onClick: (ev) => { e.dataset.whole = '1'; box.classList.remove('is-cut'); ev.target.remove(); } }));
 };
@@ -289,7 +331,7 @@ const DRAW = {
       el('ul', { class: 'c-todo-list' }, steps.map((s) => el('li', { 'data-status': s.status }, el('span', { class: 'c-tick', 'aria-hidden': 'true', text: s.status === 'completed' ? '✓' : '' }),
         el('span', { text: s.text }), el('span', { class: 'sr-only', text: worded(`chat.todo_${s.status}`, {}, s.status) })))));
   },
-  notice(e, it) {
+  notice(e, it, ctx) {
     const bad = it.level === 'error';
     e.className = `c-notice${bad ? ' is-bad' : ''}`;
     const args = it.args || {};
@@ -297,6 +339,13 @@ const DRAW = {
     const text = worded(key, args, it.text);
     // an agent's own words stay whole under ours
     const why = bad && args.why && has(key) && !t(key, { why: '' }).includes(args.why) && !text.includes(args.why) ? el('div', { class: 'c-why', text: args.why }) : null;
+    if (!bad && !has(key) && (text.length > 160 || text.includes('\n'))) { // the answer of a command, as long as it likes
+      const md = el('div', { class: 'sbv-md c-md' });
+      drawText(md, text, { cwd: ctx.cwd });
+      e.className = 'c-card c-said';
+      e.replaceChildren(md);
+      return;
+    }
     e.replaceChildren(el('span', { text }), ...(why ? [why] : []));
   },
 };
@@ -320,6 +369,7 @@ function drawPlan(e, it, ctx) {
   const md = el('div', { class: 'sbv-md c-md' });
   drawText(md, text, { cwd: ctx.cwd });
   e.replaceChildren(el('div', { class: 'c-card-head' }, icon('plan'), el('span', { text: t('chat.plan') }), st ? el('span', { class: 'c-meta', text: t(`chat.${st}`) }) : null), ...(text ? [md] : []));
+  if (st) requestAnimationFrame(() => longText(e, md, 300));
 }
 
 // ctx: { cwd, home, open(path), picture(id) -> url, redraw(id), settled(element of an answer that is whole) }
@@ -340,7 +390,7 @@ export { childrenOf };
 
 // ---- what waits for the person
 
-const optionWords = (o) => worded(`chat.opt_${o.role}`, { what: o.what || '' }, o.label);
+const optionWords = (o) => worded(`chat.opt_${o.role}`, { what: (o.what || '').split(', ').map((name) => nameOf({ name })).join(', ') }, o.label);
 const isNo = (o) => o.role === 'deny' || o.role === 'plan_keep';
 
 // askEl(ask, ctx, answer): a card with its buttons. answer(body) -> a promise of whether the box took it; the buttons wait for it.
@@ -361,7 +411,7 @@ export function askEl(ask, ctx, answer) {
   if (ask.kind === 'question') questionBody(e, ask, opts, head, give);
   else {
     const command = ask.command || '';
-    const kind = ask.kind === 'plan' ? 'plan' : command ? 'execute' : ask.diffs ? 'edit' : 'other';
+    const kind = ask.kind === 'plan' ? 'plan' : command ? 'execute' : ask.diffs ? 'edit' : /^mcp__/.test(ask.name || '') ? 'mcp' : 'other';
     e.append(head(kind, t(ask.kind === 'plan' ? 'chat.ask_plan' : command ? 'chat.ask_run' : ask.diffs ? 'chat.ask_edit' : 'chat.ask_use', { name: nameOf(ask) })));
     if (ask.about || ask.why) e.append(el('p', { class: 'c-about', text: ask.about || ask.why }));
     const body = el('div', { class: 'c-ask-body' });
@@ -369,9 +419,12 @@ export function askEl(ask, ctx, answer) {
       const md = el('div', { class: 'sbv-md c-md' });
       drawText(md, ask.text || '', { cwd: ctx.cwd });
       body.append(md);
-    } else if (command) body.append(outputEl(command, { cls: 'is-command', label: t('chat.command') }));
+    } else if (command) body.append(outputEl(command, { cls: 'is-command', lang: 'bash', label: t('chat.command') }));
     else if (ask.diffs) body.append(...ask.diffs.map((d) => diffEl(d, ctx)));
-    else body.append(inputEl(ask.input) || el('p', { class: 'c-about', text: ask.title || '' }));
+    else { // its name is in the question already
+      const said = inputEl(ask.input) || (ask.title && ask.title !== ask.name ? el('p', { class: 'c-about', text: ask.title }) : null);
+      if (said) body.append(said);
+    }
     e.append(body);
     let words = null;
     if (ctx.denyWords) {
@@ -413,7 +466,7 @@ function questionBody(e, ask, opts, head, give) {
     };
     for (const o of q.options) {
       const b = el('button', { type: 'button', class: 'c-choice', role: q.multi ? 'checkbox' : 'radio', 'aria-checked': 'false' }, el('span', { class: 'c-mark', 'aria-hidden': 'true' }),
-        el('span', { class: 'c-choice-text' }, el('span', { text: o.label }), o.about ? el('small', { text: o.about }) : null, o.preview ? el('pre', { class: 'c-choice-preview', text: o.preview }) : null));
+        el('span', { class: 'c-choice-text' }, el('span', { text: o.label }), o.about ? wordsEl('small', o.about) : null, o.preview ? previewEl(o.preview) : null));
       b.addEventListener('click', () => {
         const on = picked[q.id].includes(o.id);
         if (q.multi) picked[q.id] = on ? picked[q.id].filter((x) => x !== o.id) : [...picked[q.id], o.id];

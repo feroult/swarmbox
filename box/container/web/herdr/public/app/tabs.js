@@ -1,5 +1,6 @@
 // Sidebar, topbar, mobile sessions sheet, and active tab status bar rendering.
 
+import { firstLine } from './first-line.js';
 import { state, dom, actions, isAgentId, agentLabel, applyAgentColor } from './state.js';
 import {
   ICO_BRANCH_SVG,
@@ -835,7 +836,7 @@ function attnRowEl(it, info, next) {
   const l2 = document.createElement('span');
   l2.className = 'attn-l2';
   const reply = !needs && state.replies && state.replies[it.address];
-  const said = reply && reply.text ? (reply.text.split('\n').find((l) => l.trim()) || '') : (t ? tabSubtitle(t) : '');
+  const said = reply && reply.text ? firstLine(reply.text) : (t ? tabSubtitle(t) : '');
   l2.textContent = said || why;
   inf.append(l1, l2);
   row.append(face, inf);
@@ -1067,7 +1068,7 @@ function dockEl(grp, docked, asleep) {
     applyAgentColor(f, kind);
     f.appendChild(makeMiniPixelIcon(kind));
     const reply = state.replies && state.replies[t.address];
-    const first = reply && reply.text ? (reply.text.split('\n').find((l) => l.trim()) || '') : '';
+    const first = reply ? firstLine(reply.text) : '';
     f.title = first ? `${label}\n↳ ${first}` : label;
     f.setAttribute('aria-label', tr('tabs.dock_open', { name: label }));
     f.addEventListener('click', (e) => { e.stopPropagation(); closeCardMenu(); goToTab(t.address); });
@@ -1173,7 +1174,7 @@ function axisOf(t) {
 function replyLine(t, axis) {
   const reply = isQuiet(axis) && state.replies ? state.replies[t.address] : null;
   if (!reply || !reply.text) return null;
-  const first = reply.text.split('\n').find((l) => l.trim()) || '';
+  const first = firstLine(reply.text);
   const el = document.createElement('span');
   el.className = 'agent-card-reply';
   el.textContent = first;
@@ -3000,7 +3001,7 @@ function renderActiveStrip(parkedPins) {
     const aState = tabState(active);
     const aKind = tabAgentKind(active) || 'shell';
     // a chat at rest has its state in the badge beside it and nothing else to tell
-    const aSub = active.kind === 'chat' && ['done', 'idle'].includes(aState) ? '' : tabSubtitle(active);
+    const aSub = active.kind === 'chat' && ['done', 'idle', 'blocked'].includes(aState) ? '' : tabSubtitle(active);
     if (dom.activeDotEl) dom.activeDotEl.dataset.state = aState;
     if (dom.activeNameEl) dom.activeNameEl.textContent = aParts.title;
     if (dom.mobileSwitcherIcoEl) {

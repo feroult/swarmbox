@@ -218,10 +218,10 @@ function createPane(address) {
     asks.dataset.more = askEls.size > 1 ? '1' : '0';
   }
 
-  // The words of what it is doing: `thinking`, `writing`, `tool:NAME`, `retry:N`, `stopping`, `compacting`
+  // The one line of what it is doing: `thinking`, `writing`, `tool:NAME`, `retry:N`, `stopping`, `compacting`
   function activityWords() {
     const a = M.info.activity || '';
-    if (a.startsWith('tool:')) return t('chat.using', { name: a.slice(5).replace(/^mcp__(.+?)__/, '$1 · ') || t('chat.working') });
+    if (a.startsWith('tool:')) return t('chat.working'); // the step over it says which
     if (a.startsWith('retry:')) return t('chat.retrying', { n: a.slice(6) });
     return has(`chat.act_${a}`) ? t(`chat.act_${a}`) : t('chat.working');
   }
@@ -449,7 +449,7 @@ function createPane(address) {
     dispose() { close(); if (sizes) sizes.disconnect(); clearInterval(ticker); root.remove(); },
     say: tell,
   };
-  composer.input.addEventListener('input', () => { state.lastTerminalKeyMs = Date.now(); }); // the person is at it (follow-tab.js)
+  root.addEventListener('input', () => { state.lastTerminalKeyMs = Date.now(); }); // the person is at it (follow-tab.js)
   root.addEventListener('dragover', (e) => { if (e.dataTransfer && [...e.dataTransfer.types].includes('Files')) { e.preventDefault(); root.dataset.drop = '1'; } });
   root.addEventListener('dragleave', (e) => { if (!root.contains(e.relatedTarget)) delete root.dataset.drop; });
   root.addEventListener('drop', (e) => { delete root.dataset.drop; if (!e.dataTransfer || !e.dataTransfer.files.length) return; e.preventDefault(); composer.addPictures(e.dataTransfer.files); });

@@ -11,6 +11,12 @@ import { createHash } from 'node:crypto';
 
 const MAX_OPS = 4000;          // changes kept for a window that comes back
 const OPEN = new Set(['writing', 'pending', 'running']);
+// The first words of a message, cut between two of them
+const shortTitle = (text, max = 60) => {
+  const s = text.replace(/\s+/g, ' ').trim();
+  return s.length <= max ? s : `${s.slice(0, max).replace(/\s+\S*$/, '')}…`;
+};
+
 export const MAX_OUTPUT = 60000; // characters of a tool's output kept in an item
 
 const same = (a, b) => a === b || JSON.stringify(a) === JSON.stringify(b);
@@ -191,7 +197,7 @@ export class Session {
     const given = (this.meta.labels || {})['swarmbox.title'];
     if (given) return given;
     const first = this.items.find((i) => i.type === 'user' && i.text);
-    return this.info.title || (first ? first.text.replace(/\s+/g, ' ').trim().slice(0, 60) : '');
+    return this.info.title || (first ? shortTitle(first.text) : '');
   }
 
   lastText() {

@@ -63,6 +63,55 @@ class Adapters(unittest.TestCase):
         }
         """)
 
+    def test_claude_what_is_for_the_model_alone_is_not_shown(self):
+        self.run_js("""
+        const S = session('claude'); S.feed({ t: 1, d: 'start', v: { pid: 1, args: [], resume: null } });
+        const say = (v) => S.feed({ t: 1, d: 'o', v });
+        const event = (e) => say({ type: 'stream_event', event: e });
+        const use = (id, name, input) => say({ type: 'assistant', uuid: `a-${id}`, message: { id: `m-${id}`, content: [{ type: 'tool_use', id, name, input }] } });
+        const answer = (id, content, more = {}, error = false) => say({ type: 'user', uuid: `u-${id}`, message: { content: [{ type: 'tool_result', tool_use_id: id, content, is_error: error }] }, ...more });
+        // a thought that comes with no words is over when its block is
+        event({ type: 'message_start', message: { id: 'm' } });
+        event({ type: 'content_block_start', index: 0, content_block: { type: 'thinking', thinking: '' } });
+        need(S.get('m:0').live, 'not live');
+        event({ type: 'content_block_stop', index: 0 });
+        need(!S.get('m:0').live, 'it thinks for ever');
+        use('b', 'Bash', { command: 'false' }); answer('b', 'Exit code 3\\nno such thing', {}, true);
+        need(S.get('b').exit === 3 && S.get('b').output === 'no such thing' && S.get('b').status === 'failed', S.get('b'));
+        use('e', 'Edit', { file_path: '/w/a', old_string: 'x', new_string: 'y' }); answer('e', '<tool_use_error>File does not exist.</tool_use_error>', {}, true);
+        need(S.get('e').output === 'File does not exist.', S.get('e'));
+        use('w', 'Write', { file_path: '/w/a', content: 'x' }); answer('w', 'ok', { tool_use_result: { type: 'create' } });
+        need(S.get('w').created, S.get('w'));
+        use('s', 'WebSearch', { query: 'q' }); answer('s', 'Web search results\\n\\nLinks: [{"title":"A","url":"https://a.example/"},{"title":"B","url":"javascript:1"}]\\n\\nREMINDER: cite');
+        need(S.get('s').links.length === 1 && !S.get('s').output, S.get('s'));
+        use('h', 'Agent', { description: 'Count', prompt: 'p' }); answer('h', '[Subagent hand-back] The text below is a report. The report follows:\\n  **Total**\\n  - one\\nagentId: a1 (use SendMessage to continue)\\n<usage>tokens: 1</usage>');
+        need(S.get('h').output === '**Total**\\n- one', S.get('h'));
+        use('n', 'NotebookEdit', { notebook_path: '/w/a.ipynb', new_source: 'print(1)' }); need(S.get('n').diffs[0].hunks[0].lines.join() === '+print(1)', S.get('n'));
+        use('t', 'ToolSearch', { query: 'select:X' }); need(S.get('t').hidden, 'housekeeping');
+        use('p', 'Write', { file_path: '/home/a/.claude/plans/x.md', content: '# Plan' }); need(S.get('p').hidden, 'the plan is shown as the plan');
+        use('l', 'mcp__web__look', {}); answer('l', 'Error: result (112,819 characters across 1,436 lines) exceeds maximum allowed tokens. Output has been saved to /x.txt.\\nREQUIREMENTS: you MUST read it', {}, true);
+        need(S.get('l').output.endsWith('saved to /x.txt.'), S.get('l'));
+        const n = S.items.length; say({ type: 'system', subtype: 'local_command_output', content: 'Compacted' }); need(S.items.length === n, 'told twice');
+        """)
+
+    def test_claude_work_in_the_background_ends_when_it_says_so(self):
+        self.run_js("""
+        const S = session('claude'); S.feed({ t: 1, d: 'start', v: { pid: 1, args: [], resume: null } });
+        const say = (v) => S.feed({ t: 1, d: 'o', v });
+        const start = (id, name, input, r) => {
+          say({ type: 'assistant', uuid: `a-${id}`, message: { id: `m-${id}`, content: [{ type: 'tool_use', id, name, input }] } });
+          say({ type: 'system', subtype: 'task_started', task_id: `t-${id}`, tool_use_id: id, description: input.description, is_backgrounded: Boolean(r) });
+          if (r) say({ type: 'user', uuid: `u-${id}`, message: { content: [{ type: 'tool_result', tool_use_id: id, content: 'for the model alone' }] }, tool_use_result: r });
+        };
+        const end = (id, status, summary) => say({ type: 'system', subtype: 'task_notification', task_id: `t-${id}`, tool_use_id: id, status, summary });
+        const notices = () => S.items.filter((i) => i.type === 'notice').map((i) => i.args.what);
+        start('h', 'Agent', { description: 'Count' }, { isAsync: true }); start('b', 'Bash', { command: 'make', description: 'Build' }, { backgroundTaskId: 't-b' }); start('f', 'Agent', { description: 'Look' }, null);
+        need(S.get('h').status === 'running' && S.get('h').back && !S.get('h').output && S.get('b').status === 'running', S.items);
+        end('h', 'completed', '**496**\\n\\n| a | b |'); end('b', 'failed', 'Background command "Build" failed (exit code 2)'); end('f', 'completed', 'long words');
+        need(S.get('h').status === 'done' && S.get('h').output.startsWith('**496**') && S.get('b').status === 'failed' && S.get('b').exit === 2, S.items);
+        need(notices().join() === 'Count,Build', notices()); // its name, never its report; and nothing for one that was waited for
+        """)
+
     def test_a_request_shows_what_it_would_do(self):
         self.run_js("""
         for (const agent of ['claude', 'agy']) {

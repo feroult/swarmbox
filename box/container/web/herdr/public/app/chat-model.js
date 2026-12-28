@@ -96,9 +96,11 @@ export function createModel() {
 
 export const isStep = (it) => it.type === 'thought' || (it.type === 'tool' && it.kind !== 'question' && it.kind !== 'plan');
 export const isBusy = (it) => it.type === 'tool' && BUSY.has(it.status);
-// A step nobody needs to see once it is over: it worked and changed nothing.
-const isQuiet = (it) => (it.type === 'thought' ? !it.live : it.minor || (it.status === 'done' && it.kind !== 'edit' && it.kind !== 'agent'));
-const isShown = (it) => (it.type === 'thought' ? Boolean((it.text || '').trim()) || it.live : it.type !== 'text' || Boolean((it.text || '').trim()));
+// A step nobody needs to see once it is over: it changed nothing. One that failed is as common as one that worked while an agent looks
+// around; the line that stands for them says how many did.
+const isQuiet = (it) => (it.type === 'thought' ? !it.live : (['done', 'failed'].includes(it.status) && it.kind !== 'edit' && it.kind !== 'agent'));
+// A thought with no words is nothing to read: the line under the conversation says that it thinks
+const isShown = (it) => !it.hidden && (it.type === 'thought' ? Boolean((it.text || '').trim()) : it.type !== 'text' || Boolean((it.text || '').trim()));
 
 // The blocks of the conversation, in order: { key, items, steps, end, rows }. Steps (tools and thoughts) that follow each other are one
 // block. `rows` is how it is read: a step by itself ({ it }), or quiet ones in a row as one line that says what they were ({ fold, items }).
@@ -157,6 +159,20 @@ export function countDiff(diffs) {
   let removed = 0;
   for (const d of diffs || []) for (const h of d.hunks) for (const l of h.lines) { if (l[0] === '+') added++; else if (l[0] === '-') removed++; }
   return { added, removed };
+}
+
+// What an agent wrote of a tool's input so far, a JSON that is not closed yet: { about, path, text, lang }. Never the JSON itself.
+export function typedOf(raw) {
+  const got = {};
+  for (const m of String(raw || '').matchAll(/"(\w+)"\s*:\s*"((?:[^"\\]|\\.)*)("?)/g)) {
+    let v = m[2].replace(/\\u[0-9a-fA-F]{0,3}$/, '');
+    try { v = JSON.parse(`"${v}"`); } catch (_) { v = v.replace(/\\n/g, '\n').replace(/\\(.)/g, '$1'); }
+    if (got[m[1]] === undefined) got[m[1]] = v;
+    if (m[3]) got[`${m[1]}!`] = true; // it is whole
+  }
+  const path = got['file_path!'] ? got.file_path : '';
+  const text = got.command ?? got.content ?? got.new_string ?? got.prompt ?? '';
+  return { about: got['description!'] ? got.description : '', path, text, lang: got.command !== undefined ? 'bash' : path };
 }
 
 // A path as it is read: inside the folder of the chat without it, else with ~ for the home

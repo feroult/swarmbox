@@ -16,7 +16,7 @@ from helpers import ROOT  # noqa: E402
 PUBLIC = os.path.join(ROOT, "container", "web", "herdr", "public")
 PRELUDE = """
 import assert from 'node:assert/strict';
-import { createModel, blocksOf, childrenOf, askedMenu, matchCommands, shortPath } from './app/chat-model.js';
+import { createModel, blocksOf, childrenOf, askedMenu, matchCommands, shortPath, typedOf } from './app/chat-model.js';
 import { whole, piecesOf } from './app/chat-text.js';
 import { renderMarkdown } from './viewer/markdown.js';
 const user = (id) => ({ id, type: 'user', text: id });
@@ -65,16 +65,31 @@ class ChatPage(unittest.TestCase):
         const blocks = blocksOf([user('u'), text('a'), ...steps, { id: 'empty', type: 'text', text: ' ' }, text('b')]);
         assert.deepEqual(blocks.map((b) => b.items.length), [1, 1, 11, 1]);
         const rows = (b) => b.rows.map((r) => (r.it ? r.it.id : `${r.items.length}`)).join();
-        assert.equal(rows(blocks[2]), 'e,8,bad,now');                                 // a change, a failure and a live one stay
+        assert.equal(rows(blocks[2]), 'e,9,now');                                     // a change and a live one stay
         assert.equal(rows(blocksOf([user('u'), step('a'), step('b')])[1]), 'a,b');     // two are not worth a line
         const live = blocksOf([user('u'), ...Array.from({ length: 6 }, (_, i) => step(`r${i}`))], { turn: true });
         assert.equal(rows(live[1]), '2,r2,r3,r4,r5');                                 // at work, the newest are in view
-        assert.equal(rows(blocksOf([step('p', { kind: 'edit', minor: true }), step('q'), step('r')])[0]), '3');
         assert.deepEqual(blocks.map((b) => b.end), [false, false, false, true]);      // only the last words of a turn
         assert.equal(blocksOf([user('u'), text('a')], { turn: true })[1].end, false);   // and not while it goes on
         const helped = [step('h', { kind: 'agent' }), step('k', { parent: 'h' })];
         assert.equal(blocksOf(helped)[0].items.length, 1);
         assert.deepEqual(childrenOf(helped).get('h').map((x) => x.id), ['k']);
+        """)
+
+    def test_a_thought_with_no_words_and_housekeeping_are_not_in_the_conversation(self):
+        self.run_js(r"""
+        const thought = (id, o) => ({ id, type: 'thought', text: '', ...o });
+        const blocks = blocksOf([user('u'), thought('a', { live: true }), step('r'), thought('b', { live: false }), step('find', { hidden: true }), thought('c', { live: true, text: 'Hm' })], { turn: true });
+        assert.deepEqual(blocks.map((b) => b.items.map((i) => i.id).join()), ['u', 'r,c']);
+        """)
+
+    def test_what_is_being_typed_is_read_out_of_a_json_that_is_not_closed(self):
+        self.run_js(r"""
+        const raw = JSON.stringify({ file_path: '/w/a.py', content: 'x = "é"\n\ty\\n = 1' });
+        assert.deepEqual(typedOf(raw), { about: '', path: '/w/a.py', text: 'x = "é"\n\ty\\n = 1', lang: '/w/a.py' });
+        for (let i = 0; i < raw.length; i++) assert.ok(!/file_path|^\{/.test(typedOf(raw.slice(0, i)).text));
+        assert.equal(typedOf('{"file_path": "/w/a').path, '');                          // half a name is not one
+        assert.deepEqual(typedOf('{"command": "ls -la').text, 'ls -la');
         """)
 
     def test_the_letters_before_the_cursor_open_a_menu(self):

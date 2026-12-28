@@ -180,7 +180,7 @@ export function renderInlineMd(text, baseDir) {
 
   // Bold, italic, strikethrough
   s = s.replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>');
-  s = s.replace(/__([^_]+)__/g, '<strong>$1</strong>');
+  s = s.replace(/(?<!\w)__([^_]+)__(?!\w)/g, /* not inside a word: mcp__a__b */ '<strong>$1</strong>');
   s = s.replace(/~~([^~]+)~~/g, '<del>$1</del>');
   s = s.replace(/(^|[\s(])\*([^*\n]+)\*(?=[\s).,;:!?]|$)/g, '$1<em>$2</em>');
 
@@ -266,7 +266,7 @@ export function renderMarkdown(mdText, baseDir) {
     let t = line.trim();
     if (t.startsWith('|')) t = t.slice(1);
     if (t.endsWith('|')) t = t.slice(0, -1);
-    return t.split('|').map((c) => c.trim());
+    return t.split(/(?<!\\)\|/).map((c) => c.replace(/\\\|/g, '|').trim()); // `\|` is a bar of the text
   };
 
   while (i < lines.length) {
@@ -309,7 +309,7 @@ export function renderMarkdown(mdText, baseDir) {
       out.push(
         '<div class="sbv-md-codeblock">' +
         '<div class="sbv-md-codehead">' +
-        '<span>' + escHtml(lang || 'code') + '</span>' +
+        '<span' + (lang ? '' : ' class="is-plain"') + '>' + escHtml(lang || 'code') + '</span>' +
         '<button type="button" class="sbv-mini-btn sbv-copy-code">' + escHtml(t('viewer.copy')) + '</button>' +
         '</div>' +
         '<pre><code' + langAttr + '>' + highlighted + '</code></pre>' +
