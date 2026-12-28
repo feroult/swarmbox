@@ -226,6 +226,23 @@ class AutoNamerTest(unittest.TestCase):
         self.assertIsNone(namer.handle_event(self._turn()))
         self.assertEqual(calls[-1]["title"], "Renomear Tabs")
 
+    def test_a_chat_is_named_from_its_own_messages_and_its_first_words_are_no_name(self):
+        said = "the checkout cache is stale after a deploy"
+        tabs = FakeTabs([{"tab": "t1", "kind": "chat", "title": said, "cmd": "claude", "agent": "claude"}], {"t1": "> " + said * 3})
+        tabs.requests = lambda tab: ["/model opus", said]
+        calls = []
+        namer = self._namer(tabs, ["Checkout Cache"], calls=calls, requests=lambda agent, cwd: ["another session of this folder"])
+        self.assertEqual(namer.handle_event(self._turn()), "Checkout Cache")
+        self.assertEqual([calls[0]["title"], calls[0]["requests"]], ["", [said]])
+        # once named, it is a tab with a name; and one the user named is left alone
+        tabs.requests = lambda tab: [said, "now look at the login page"]
+        self.now += 30
+        self.assertIsNone(namer.handle_event(self._turn()))
+        tabs.tabs[0]["title_source"] = "user"
+        self.now += 9000
+        self.assertIsNone(namer.handle_event(self._turn()))
+        self.assertEqual(len(tabs.renames), 1)
+
     def test_a_sent_request_names_the_tab_after_the_grace_unless_cancelled(self):
         tabs = FakeTabs([{"tab": "t1", "name": "api", "cmd": "claude"}], {})
         reqs = [["corrija o redirect do login oauth"]]

@@ -120,6 +120,13 @@ class Tabs:
             raise TabsError("tabs_protocol", "screen did not give a screen")
         return res
 
+    def requests(self, tab):
+        """The user's last messages in a chat, oldest first."""
+        res = self.call(["requests", tab])
+        if not isinstance(res, dict) or not isinstance(res.get("requests"), list):
+            raise TabsError("tabs_protocol", "requests did not give a list")
+        return [str(r) for r in res["requests"]]
+
     def redact(self, text):
         """The text with the secrets removed, by the one filter of the box (`swarmbox-tabs redact`, the one every screen passes)."""
         res = self.call(["redact"], stdin=text + "\n")

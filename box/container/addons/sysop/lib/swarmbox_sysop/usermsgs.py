@@ -8,6 +8,8 @@ prompts is its addon's knowledge (docs/addons.md, "Hooks"), declared in its agen
   folder, the session, the text and the time in ms). Read here.
 - else its agent/history.py, `messages(cwd, home, now)`, for any other store (OpenCode's SQLite database).
 
+A conversation of the Chat keeps its messages itself: `of_chat`.
+
 A tab event carries only the cwd, not the agent's session id. When two sessions of the same agent were active in the same folder in
 the last AMBIGUOUS_WINDOW seconds, the store cannot tell which one is this tab: the result is empty and the caller falls back to the
 screen. The agent's reserved prefixes (slash commands, `!` shell lines) are not requests, and short replies ("ok", "pode sim") are
@@ -19,6 +21,7 @@ import os
 import re
 import time
 
+from . import tabsclient
 from .agents import registry
 
 MAX_MESSAGES = 4
@@ -124,6 +127,23 @@ def recent(agent, cwd, home=None, now=None, limit=MAX_MESSAGES):
         msgs = reader(str(cwd).rstrip("/") or "/", home, now)
     except Exception:
         return []
+    return _worth(msgs, limit)
+
+
+def of_chat(tabs, tab, agent, limit=MAX_MESSAGES):
+    """`recent` for a conversation of the Chat, which keeps its own messages: the agent's prompt history does not have them, and what it has
+    for the folder is another session's. [] when the chat does not answer."""
+    try:
+        msgs = tabs.requests(tab)
+    except tabsclient.TabsError:
+        return []
+    a = registry.get(registry.resolve(agent)) or {}
+    reserved = tuple(p for p in a.get("reserved_prefixes") or ("/", "!") if p)
+    return _worth([m for m in msgs if not m.lstrip().startswith(reserved)], limit)
+
+
+def _worth(msgs, limit):
+    """The last `limit` messages that say something, each clipped."""
     clipped = [c for c in (_clip(m) for m in msgs) if c]
     kept = [c for c in clipped if len(c.split()) >= MIN_WORDS] or clipped
     out = []

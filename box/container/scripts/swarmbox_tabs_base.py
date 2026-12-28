@@ -68,6 +68,10 @@ class TabsBackend:
         """Optional labels dict for `tab` (e.g. swarmbox.title, swarmbox.pin_id, swarmbox.worktree)."""
         return {}
 
+    def tab_requests(self, tab):
+        """The user's last messages in `tab`, oldest first (a chat keeps them; of a terminal only the agent's own store knows)."""
+        raise TabsError("unsupported", "%s is a terminal: it keeps no messages" % tab.id)
+
     def tab_status_ms(self, tab):
         """Optional: when the status of `tab` last changed (ms since the epoch), or None (the stuck detector, docs/stuck-detector.md)."""
         return None

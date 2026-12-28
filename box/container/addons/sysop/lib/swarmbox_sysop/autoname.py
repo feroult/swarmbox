@@ -567,7 +567,9 @@ class AutoNamer:
                     agent_kind = _agent_kind(item.get("cmd"))
         except tabsclient.TabsError:
             pass
-        unnamed = cur_source != "auto" and _is_placeholder_title(cur_title, cwd)
+        # A chat that nobody named shows the first words of its first message, or the agent's own title: no name yet.
+        chat = item is not None and item.get("kind") == "chat"
+        unnamed = cur_source != "auto" and (chat or _is_placeholder_title(cur_title, cwd))
         st["unnamed"] = unnamed and item is not None     # still open and without a name: worth another look while it works
         # Why this tab keeps its subject for now. A wrong name is fixed all the same.
         held = "a sysop goal is running" if not unnamed and self.is_busy() else ""
@@ -587,7 +589,7 @@ class AutoNamer:
                 held = "checked %.0fs ago (recheck %.0fs)" % (now - st["last_checked_at"], self.recheck)
 
         # What the user typed is the best signal (short and specific); the screen is the fallback.
-        requests = self.requests(agent_kind, cwd)
+        requests = usermsgs.of_chat(self.tabs, tab, agent_kind) if chat else self.requests(agent_kind, cwd)
         review = bool(st["review"] and not unnamed and event in ("turn", "status"))
         if held and not requests and not review:
             return skip(held)                    # a screen always changes: only a new request is worth a look
@@ -627,7 +629,7 @@ class AutoNamer:
             st["last_sig"] = sig
             st["last_checked_at"] = now
 
-        shown_title = "" if _is_placeholder_title(cur_title, cwd) else cur_title
+        shown_title = "" if unnamed or _is_placeholder_title(cur_title, cwd) else cur_title
         source = "requests" if requests else "screen"
         t0 = time.monotonic()
         try:

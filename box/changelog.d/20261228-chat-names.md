@@ -1,0 +1,1 @@
+- Fixed: a chat gets a short automatic name from what you ask in it, like a terminal tab, instead of keeping the words of its first message. The name comes from the chat's own messages, never from another session in the same folder, and a name given automatically can still change after the conversation moves between the Chat and the terminal.

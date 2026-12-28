@@ -518,7 +518,10 @@ class Summarizer:
             return self._skip(tab, trigger, "%d summaries of this tab in the last hour (at most %d)" % (len(st["calls"]), self.tab_per_hour))
         if self._within_hour(self._box_calls, now) >= self.box_per_hour:
             return self._skip(tab, trigger, "%d summaries in the box in the last hour (at most %d)" % (len(self._box_calls), self.box_per_hour))
-        requests = list(self.requests(agent_kind, cwd) or [])[-MAX_REQUESTS:] if cwd else []
+        if item.get("kind") == "chat":
+            requests = usermsgs.of_chat(self.tabs, tab, agent_kind)[-MAX_REQUESTS:]
+        else:
+            requests = list(self.requests(agent_kind, cwd) or [])[-MAX_REQUESTS:] if cwd else []
         try:
             screen = str(self.tabs.screen(tab, lines=SCREEN_LINES).get("text") or "").rstrip()[-SCREEN_CHARS:]
         except tabsclient.TabsError as e:

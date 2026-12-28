@@ -215,13 +215,15 @@ class Chat(unittest.TestCase):
         const launch = async (a) => ({ cmd: a.cmd, yolo: ['--all'], mcp: [], context: [], env: {} });
         const tabs = fakeTabs(); const w = await boot({ tabs, launch }); const old = await w.fresh();
         await old.say('alpha'); await old.done(); const native = old.info.nativeId; await w.a.post(`/v1/chats/${old.id}/close`, {});
-        const row = { tab: 't5', agent: 'demo', dir: `${T}/work`, title: 'Fix it', status: { state: 'working' } };
+        const row = { tab: 't5', agent: 'demo', dir: `${T}/work`, title: 'Fix it', title_source: 'auto', status: { state: 'working' } };
         tabs.rows = [row]; tabs.sessions.t5 = native;
         const go = (o) => w.a.post('/v1/chats/adopt', { tab: 't5', argv: ['demo', '--all'], ...o });
         need(await code(go()) === 'busy' && !tabs.closed.length, 'cut its work');
         row.status = { state: 'idle' };
         const c = await w.open((await go()).id); await c.until((x) => x.info.proc);
         need(tabs.closed.join() === 't5' && c.info.nativeId === native && /alpha/.test(said(c)), 'not the same conversation');
+        const { labels } = await w.a.get(`/v1/chats/${c.id}`);
+        need(labels['swarmbox.title'] === 'Fix it' && labels['swarmbox.title_source'] === 'auto', labels);
         need(await code(go()) === 'no_such_tab', 'a tab that is gone');
         """)
 

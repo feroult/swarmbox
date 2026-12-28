@@ -64,6 +64,10 @@ class Chats(unittest.TestCase):
         self.tabs("send", tab, "--run", "the key is sk-" + "a1B2c3D4e5F6g7H8i9J0")
         self.until(lambda: "the key" in self.tabs("screen", tab)["text"], "the message")
         self.assertNotIn("a1B2c3D4e5F6g7H8i9J0", self.tabs("screen", tab)["text"])
+        asked = self.tabs("requests", tab)["requests"]
+        self.assertEqual([len(asked), asked[0]], [2, "hello there"])
+        self.assertNotIn("a1B2c3D4e5F6g7H8i9J0", asked[1])
+        self.assertEqual(self.tabs("requests", "t1")["err"], "unsupported")
 
         self.assertEqual(self.tabs("rename", tab, "Backend")["old_title"], "The api")
         self.assertEqual(self.row(tab)["past_titles"], ["The api"])
@@ -115,6 +119,7 @@ class Chats(unittest.TestCase):
         tab = self.open()
         self.tabs("send", tab, "--run", "alpha")
         self.state(tab, "done")
+        self.tabs("rename", tab, "Alpha", "--source", "auto")
         import http.client
         import socket
         c = http.client.HTTPConnection("chat")
@@ -125,6 +130,8 @@ class Chats(unittest.TestCase):
         c.close()
         term = self.ft.t(res["tab"])
         self.assertEqual([term["labels"]["swarmbox.chat"], term["labels"]["swarmbox.persist"], term["cwd"]], [tab, "off", self.dir + "/work"])
+        # a name the namer gave is still one it may change
+        self.assertEqual([term["labels"]["swarmbox.title"], term["labels"]["swarmbox.title_source"]], ["Alpha", "auto"])
         self.assertRegex(term["argv"][-1], r"^SWARMBOX_WORKTREE_GUARD=0 \S+fake_agent\.mjs --resume s-\d+; exec /bin/bash -l$")
         self.assertEqual([t["tab"] for t in self.tabs("list")], ["t1", res["tab"]])
         self.assertEqual(self.tabs("focus", tab)["tab"], res["tab"])

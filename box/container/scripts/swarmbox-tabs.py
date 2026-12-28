@@ -8,6 +8,7 @@ command line and, at the same time, the library the addons can import by path. N
                                                          status nor its transcript moved for N minutes (default SWARMBOX_STUCK_MINUTES,
                                                          else 10). Read only: nothing is done to them (docs/stuck-detector.md)
   swarmbox-tabs screen TAB [--lines N]                   the text on the tab now (JSON object, see below)
+  swarmbox-tabs requests TAB                             the user's last messages in a chat, oldest first, the secrets removed
   swarmbox-tabs send TAB (--run TEXT | --input TEXT) [--queue] [--slash]
                                                          type into the tab. --run types TEXT and presses Enter; --input types TEXT as it is
                                                          ({Esc} {C-c} {Enter} {Up} ... are keys, see KEYS). TEXT "-" reads stdin (long or
@@ -1322,6 +1323,10 @@ class Tabs:
         return {"tab": t.id, "pane": t.pane, "text": text, "cursor": list(cap.cursor), "alternate": bool(cap.alternate),
                 "in_mode": bool(cap.in_mode), "mode": cap.mode, "size": list(cap.size), "lines": n}
 
+    def requests(self, tab):
+        t = self.resolve(tab)
+        return {"tab": t.id, "requests": [redact(r) for r in self.backend.tab_requests(t)]}
+
     # ---- typing
     @contextlib.contextmanager
     def _lock(self, wid):
@@ -1660,6 +1665,11 @@ def run(argv, tabs=None):
             if not 0 < lines <= 100000:
                 raise usage_error("--lines takes a number from 1 to 100000")
         return tabs.screen(rest[0], lines)
+    if cmd == "requests":
+        _, rest = parse_args(a, (), ())
+        if len(rest) != 1:
+            raise usage_error("usage: requests TAB")
+        return tabs.requests(rest[0])
     if cmd == "send":
         opts, rest = parse_args(a, ("--run", "--input"), ("--queue", "--slash"))
         if len(rest) != 1 or ("--run" in opts) == ("--input" in opts):

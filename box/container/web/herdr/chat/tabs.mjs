@@ -37,8 +37,9 @@ export function createTabs({ env = process.env, bin = env.SWARMBOX_CHAT_TABS_CMD
       return row ? row.tab : '';
     },
     async open({ agent, cwd, title, args, yolo, chat, labels = {} }) {
-      const more = Object.entries({ ...labels, 'swarmbox.chat': chat, 'swarmbox.persist': 'off' }).filter(([k]) => k !== 'swarmbox.title');
-      const o = await call('open', '--agent', agent, '--cwd', cwd, ...(title ? ['--title', title] : []), '--agent-args', JSON.stringify(args), ...(yolo ? [] : ['--ask']),
+      // the title goes as a label, with the source it has: --title would make every name one the user gave, which is never renamed
+      const more = Object.entries({ ...labels, ...(title ? { 'swarmbox.title': title } : {}), 'swarmbox.chat': chat, 'swarmbox.persist': 'off' });
+      const o = await call('open', '--agent', agent, '--cwd', cwd, '--agent-args', JSON.stringify(args), ...(yolo ? [] : ['--ask']),
         ...more.flatMap(([k, v]) => ['--label', `${k}=${v}`])); // in the background: the page that asked goes there by itself, and another device stays where it is
       return o.tab;
     },

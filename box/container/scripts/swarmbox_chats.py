@@ -122,6 +122,9 @@ class ChatBackend(TabsBackend):
             out["swarmbox.title"] = str(c["title"])[:60]
         return out
 
+    def tab_requests(self, tab):
+        return [str(r) for r in self.call("GET", "chats/%s/requests" % tab.id)["requests"]]
+
     def tab_status_ms(self, tab):
         return (self.rows.get(tab.id) or {}).get("last_ms") or None
 
@@ -262,7 +265,7 @@ def _by_tab(name):
 
 
 # focus_tab is not here: the box has one active tab, of either kind, and the terminals' backend keeps it
-for _name in ("kind", "capture_screen", "capture_plain_rows", "tab_app", "tab_state", "tab_status", "tab_status_ms", "tab_labels", "tab_foreground",
+for _name in ("kind", "capture_screen", "capture_plain_rows", "tab_app", "tab_state", "tab_status", "tab_status_ms", "tab_labels", "tab_requests", "tab_foreground",
               "set_labels", "rename_tab", "close_tab", "deliver", "answer"):
     setattr(Beside, _name, _by_tab(_name))
 

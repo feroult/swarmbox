@@ -210,6 +210,11 @@ export class Session {
     return it ? { text: it.text, at: it.at } : null;
   }
 
+  // The last messages of the person, oldest first: what the conversation is named after.
+  requests(limit = 20) {
+    return this.items.filter((i) => i.type === 'user' && i.text && !i.parent).slice(-limit).map((i) => i.text);
+  }
+
   summary() {
     const i = this.info;
     return {

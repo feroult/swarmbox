@@ -369,7 +369,7 @@ export function createEngine(options = {}) {
     const { yolo } = await launch(agent, { cwd, yolo: true, env, chat: '', context: false });
     const auto = yolo.length > 0 && Array.isArray(argv) && yolo.every((w) => argv.includes(w));
     await tabs.close(row.tab);
-    return create({ agent: agent.id, cwd, mode: auto ? adapter.bypass : adapter.ask, ...(kept ? { resume: nativeId } : {}), title: row.title && row.title !== path.basename(cwd) ? row.title : '' });
+    return create({ agent: agent.id, cwd, mode: auto ? adapter.bypass : adapter.ask, ...(kept ? { resume: nativeId } : {}), title: row.title && row.title !== path.basename(cwd) ? row.title : '', title_source: row.title_source === 'user' ? 'user' : 'auto' });
   }
 
   async function create({ agent, cwd, mode, model, effort, resume, title, title_source: source, labels, context, text, images }) {

@@ -167,6 +167,9 @@ and `agy` keep a JSONL prompt history, `opencode` an SQLite database read read-o
 names the folder, not the session: when two sessions of the same agent were active in one folder in the last 10 minutes, the reader returns
 nothing and the redacted screen is used (`swarmbox-tabs screen <tab> --lines 40`, its last 1500 characters).
 
+A conversation of the Chat keeps its own messages, so they are read from it (`swarmbox-tabs requests <tab>`), never from the folder's history.
+Until it has a name it shows the first words of its first message (or the agent's own title): the namer takes that as a tab without a name.
+
 **The naming call** is the `NAMER` template an agent declares (`claude` and `agy` declare one): a one-shot call with its own short system
 prompt and nothing it may run. The rules ask for 1 to 3 short words in the language of the requests, the concrete subject rather than the
 activity, and `KEEP` when there is no clear goal yet or the current title still fits; the current auto title is sent so the model can keep
