@@ -108,7 +108,7 @@ What differs, on purpose:
 ## The page
 
 Plain JavaScript, like the rest of the Studio. New agent asks **Open as: Terminal or Chat** for an agent that has both (Terminal until somebody
-chooses, then the last choice), and offers the past conversations of the folder. The top bar moves an open conversation from one to the other.
+chooses, then the last choice), and always starts a new conversation. The top bar moves an open conversation from one to the other.
 
 | File (`public/`) | What it does |
 |---|---|

@@ -541,7 +541,6 @@ async function spawnTab(preset, opts = {}) {
   if (opts.worktree_choice) payload.worktree_choice = opts.worktree_choice;
   if (opts.context === false) payload.context = false;
   if (opts.view === 'chat') payload.view = 'chat';
-  if (opts.resume_id) payload.resume_id = opts.resume_id;
 
   const res = await requestTab(payload);
   if (!res) return;

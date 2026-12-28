@@ -324,16 +324,7 @@
 .chat-place[data-to="terminal"] .is-chat, .chat-place[data-to="chat"] .is-terminal { display: none; }
 
 /* ---- New agent: the Chat or the terminal (new-agent.js) */
-.nag-opts [hidden], .nag-opts[hidden] { display: none; }
-.nag-views { margin-top: 4px; display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
-.nag-view-btn { appearance: none; display: flex; align-items: flex-start; gap: 9px; padding: 10px 12px; border: 1px solid var(--border); border-radius: var(--r-lg); background: var(--surface-2); color: var(--text); font: inherit; text-align: left; cursor: pointer; min-width: 0; }
-.nag-view-btn.is-on { border-color: var(--accent); background: var(--accent-bg); box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 12%, transparent); }
-.nag-view-ico { flex: none; display: inline-grid; margin-top: 1px; color: var(--text-muted); }
-.nag-view-btn.is-on .nag-view-ico { color: var(--accent-bright); }
-.nag-view-words { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
-.nag-view-name { font-size: var(--fs-md); font-weight: 600; }
-.nag-view-sub { font-size: var(--fs-sm); line-height: 1.35; color: var(--text-muted); }
-.nag-past { flex: 0 1 auto; min-width: 0; max-width: 62%; height: calc(28px * var(--ui, 1)); padding: 0 8px; border-radius: var(--r); border: 1px solid var(--border-strong); background: var(--surface-2); color: var(--text); font: inherit; font-size: var(--fs); }
+.nag-opt[hidden], .nag-opts:not(:has(> :not([hidden]))) { display: none; }
 
 @media (max-width: 860px) {
   .chat-pane { --c-fs: 15px; }

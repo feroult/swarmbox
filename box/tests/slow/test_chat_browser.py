@@ -417,13 +417,14 @@ class TheChatPage(unittest.TestCase):
 
     # ---- how one is opened
 
-    def test_new_agent_offers_the_chat_and_goes_on_with_a_past_conversation(self):
+    def test_new_agent_offers_the_chat(self):
         page = self.open()
         page.wait_for("document.documentElement.classList.contains('swarmbox-ready')")
         page.eval("import('/app/state.js').then((m) => { m.state.installedAgents = [{ id: 'demo', name: 'Demo' }]; return import('/app/new-agent.js'); }).then((m) => { m.openNewAgentPopover(false, %s); })" % js(self.work))
         page.wait_for("!!document.querySelector('.nag-views [data-choice=chat]')")
         self.assertEqual(page.eval("document.querySelector('.nag-views [data-choice=terminal]').getAttribute('aria-checked')"), "true")   # as today, unless asked
-        page.eval("document.querySelector('.nag-views [data-choice=chat]').click()")
+        page.key("v")
+        self.assertEqual(page.eval("document.querySelector('.nag-views [data-choice=chat]').getAttribute('aria-checked')"), "true")
         self.shot(page, "new-agent")
         page.eval("document.querySelector('.nag-cta').click()")
         page.wait_for(PANE + " && " + one("textarea"), 15)

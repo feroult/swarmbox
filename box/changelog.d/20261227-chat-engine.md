@@ -1,6 +1,6 @@
 - Added: `chat.enabled` (off by default) and `chat.keep_days` (30): the engine of the Chat, where Claude Code and Antigravity run as structured conversations instead of screens. See `docs/chat-mode.md`.
 - Added: a chat is a tab for the rest of the box: `swarmbox-tabs` lists, reads, prompts and answers it (`open --chat`, `answer`), and the Sysop uses it like any agent.
-- Added: the Chat in the Web Studio, on a computer and a phone: New agent opens Claude Code or Antigravity as messages and cards (Settings › Box › Chat), with changes shown as diffs, requests answered by a button, pictures, `/` commands, `@` files, permissions, model and effort. A conversation goes to its terminal and back, a terminal that already runs goes on in the Chat (the button of the top bar), and past ones can be continued.
+- Added: the Chat in the Web Studio, on a computer and a phone: New agent opens Claude Code or Antigravity as messages and cards (Settings › Box › Chat), with changes shown as diffs, requests answered by a button, pictures, `/` commands, `@` files, permissions, model and effort. A conversation goes to its terminal and back, a terminal that already runs goes on in the Chat (the button of the top bar).
 - Fixed: Markdown in the viewer keeps nested lists, and code blocks and paragraphs inside a list item.
 - Changed: Markdown tables follow the side their columns ask for (`---:`).
 - Fixed: a Markdown table keeps a cell with an escaped bar (`\|`) whole, and `__` inside a word is no longer bold.
