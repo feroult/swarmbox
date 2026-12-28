@@ -2,7 +2,7 @@
 // (chat/session.mjs), and what they are drawn as. Pure: no DOM and no words, so tests/fast/test_chat_page.py runs it under Node.
 
 export const KEEP_ITEMS = 240;     // what stays in the page when a reader at the end lets it grow past twice this
-export const STEPS_SHOWN = 4;      // the newest quiet steps that stay in view while the agent works
+export const STEPS_SHOWN = 4;      // the newest steps that stay in view while the agent works, the one that runs included
 const FOLD_FROM = 3;               // quiet steps in a row that become one line once the work went on
 const BUSY = new Set(['writing', 'pending', 'running']);
 
@@ -124,22 +124,31 @@ export function blocksOf(items, { turn = false } = {}) {
   return out;
 }
 
+// One that is still at it and will be quiet once it is over
+const isSettling = (it) => (it.type === 'thought' ? Boolean(it.live) : isBusy(it) && it.kind !== 'edit' && it.kind !== 'agent');
+
+// At work, the quiet steps at the end and the one that runs after them are one run: were it apart, its start would fold all the others
+// and its end would bring the newest back, at every step. So a step that went behind the line stays there.
 function rowsOf(items, working) {
   const rows = [];
-  let run = [];
-  const flush = (live) => {
-    const fold = live ? run.length - STEPS_SHOWN : run.length;
-    const n = fold >= (live ? 2 : FOLD_FROM) ? fold : 0;
+  const add = (run, n) => {
     if (n) rows.push({ fold: `f:${run[0].id}`, items: run.slice(0, n) });
     for (const it of run.slice(n)) rows.push({ it });
-    run = [];
   };
-  for (const it of items) {
+  let tail = items.length;
+  while (working && tail > 0 && (isQuiet(items[tail - 1]) || isSettling(items[tail - 1]))) tail--;
+  let run = [];
+  const flush = () => { add(run, run.length >= FOLD_FROM ? run.length : 0); run = []; };
+  for (const it of items.slice(0, tail)) {
     if (isQuiet(it)) { run.push(it); continue; }
-    flush(false);
+    flush();
     rows.push({ it });
   }
-  flush(working);
+  flush();
+  const last = items.slice(tail);
+  const busy = last.findIndex((it) => !isQuiet(it)); // one that runs is never behind the line
+  const n = Math.min(last.length - STEPS_SHOWN, busy < 0 ? last.length : busy);
+  add(last, n >= 2 ? n : 0);
   return rows;
 }
 

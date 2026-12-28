@@ -1,0 +1,1 @@
+- Fixed: in the Chat, the steps of an agent at work no longer fold when a command starts and open again when it ends; older ones go behind the summary line and stay there.

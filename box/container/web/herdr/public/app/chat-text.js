@@ -5,7 +5,7 @@
 import { renderMarkdown } from '../viewer/markdown.js';
 
 const FENCE = /^\s*(`{3,}|~{3,})(.*)$/;
-const TABLE_SEP = /^\s*\|?\s*:?-{3,}:?\s*(?:\|\s*:?-{3,}:?\s*)*\|?\s*$/;
+const TABLE_SEP = /^\s*\|?\s*:?-+:?\s*(?:\|\s*:?-+:?\s*)*\|?\s*$/;
 
 // Closes what is open at the end of a paragraph, so that its words are drawn as they will be and not first with their signs
 function closeInline(p) {
