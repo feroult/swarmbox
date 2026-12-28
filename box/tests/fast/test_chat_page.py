@@ -77,6 +77,28 @@ class ChatPage(unittest.TestCase):
         assert.deepEqual(childrenOf(helped).get('h').map((x) => x.id), ['k']);
         """)
 
+    def test_a_step_behind_the_line_never_comes_back_while_the_agent_works(self):
+        self.run_js(r"""
+        const seen = [];
+        let before = new Set();
+        const look = (items) => {
+          const rows = blocksOf([user('u'), ...items], { turn: true })[1].rows;
+          const now = new Set(rows.flatMap((r) => (r.fold ? r.items.map((i) => i.id) : [])));
+          for (const id of before) assert.ok(now.has(id), `${id} came back`);
+          for (const i of items) assert.ok(i.status !== 'running' || !now.has(i.id), `${i.id} runs behind the line`);
+          before = now;
+          seen.push(rows.filter((r) => r.it).length);
+        };
+        for (let n = 1; n <= 9; n++) for (const status of ['pending', 'running', 'done']) look([...Array.from({ length: n - 1 }, (_, i) => step(`r${i}`)), step(`r${n - 1}`, { status })]);
+        assert.deepEqual(seen.slice(-12), Array(12).fill(4));
+        before = new Set(); // two at once, and the first one ends last
+        const five = Array.from({ length: 5 }, (_, i) => step(`r${i}`));
+        look([...five, step('x', { status: 'running' }), step('y', { status: 'running' })]);
+        look([...five, step('x', { status: 'running' }), step('y')]);
+        look([...five, step('x'), step('y')]);
+        look([...five, step('x'), step('y'), step('e', { kind: 'edit', status: 'running' })]);
+        """)
+
     def test_a_thought_with_no_words_and_housekeeping_are_not_in_the_conversation(self):
         self.run_js(r"""
         const thought = (id, o) => ({ id, type: 'thought', text: '', ...o });
