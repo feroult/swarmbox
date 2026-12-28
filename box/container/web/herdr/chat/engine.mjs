@@ -3,6 +3,7 @@
 //   - the state is a fold of the log, and what is owed to the agent follows from the state, never from "I already sent it"
 //   - a person's message is written down before it is sent, and is sent once
 //   - one answer per request
+//   - a command the adapter answers itself waits for no turn, and the agent never hears of it
 // It knows no agent by name: what differs is in the adapter of each addon (agent/chat.mjs).
 import { spawn } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
@@ -18,12 +19,14 @@ import { launchOf } from './launch.mjs';
 import { lineReader, parseJson } from './lines.mjs';
 import { MAX_OUTPUT, Session } from './session.mjs';
 import { createTabs } from './tabs.mjs';
+import { usageText } from './usage.mjs';
 
 const HOLDER = path.join(path.dirname(fileURLToPath(import.meta.url)), 'holder.mjs');
 const DAY = 86400000;
 const START_MS = 15000;
 const TRIM_BYTES = Number(process.env.SWARMBOX_TEST_CHAT_TRIM_BYTES || 256 * 1024); // a log is trimmed when it grew by this much since the last time
 const FORCE_STOP_MS = 3000;            // a second Stop this long after the first ends the process
+const ASIDE_MS = 20000;                // a command of the adapter with no answer by then has failed
 export const DEFAULT_KEEP_DAYS = 30;
 export const DEFAULT_SLEEP_MIN = 30;
 
@@ -67,7 +70,7 @@ export function createEngine(options = {}) {
     if (!agent || !agent.hooks.chat) throw new ChatError('no_chat', `${id || 'this agent'} has no chat`, 400);
     if (!adapters.has(agent.id)) {
       const { default: make } = await import(pathToFileURL(path.join(agent.dir, 'chat.mjs')).href);
-      adapters.set(agent.id, make({ acp, hunks, env, maxOutput: MAX_OUTPUT }));
+      adapters.set(agent.id, make({ acp, hunks, usageText, env, maxOutput: MAX_OUTPUT }));
     }
     return { agent, adapter: adapters.get(agent.id) };
   }
@@ -173,6 +176,8 @@ export function createEngine(options = {}) {
         S.sock = null;
         for (const e of S.echoes.splice(0)) e.resolve(false);
         for (const f of S.onEnd.splice(0)) f();
+        for (const x of S.calls.values()) x.reject(new Error('the agent ended before it answered'));
+        S.calls.clear();
         // the holder itself was killed: its agent lost its input and ends, and nobody wrote that down
         if (S.info.proc && !stopped) write(S, 'end', { code: null, signal: 'SIGKILL' }).catch(() => {});
         resolve(false);
@@ -281,6 +286,40 @@ export function createEngine(options = {}) {
     await until(S, () => S.adapter.ready(S) || S.info.login || S.info.error || !S.sock, START_MS);
     if (!S.sock || !S.adapter.ready(S)) throw new ChatError(S.info.login ? 'login' : 'not_ready', S.info.error || 'the agent is not ready');
     send(S, make());
+  }
+
+  // One message to the running agent, and its answer: for the commands of an adapter. A turn goes on beside it.
+  async function ask(S, m) {
+    let answer = null;
+    await act(S, () => {
+      answer = new Promise((resolve, reject) => { S.calls.set(m.w, { resolve, reject }); });
+      return [m];
+    });
+    return answer;
+  }
+
+  // The adapter's own command in what the person wrote: { run, args }, or null when it is a message like any other. The longest name wins.
+  function commandIn(S, text) {
+    const said = text.trim();
+    if (said[0] !== '/') return null;
+    const names = Object.keys(S.adapter.commands || {}).sort((a, b) => b.length - a.length);
+    const name = names.find((c) => said === `/${c}` || (said.startsWith(`/${c}`) && /\s/.test(said[c.length + 1])));
+    return name ? { run: S.adapter.commands[name], args: said.slice(name.length + 1).trim() } : null;
+  }
+
+  // `run` gives Markdown, or null: then it goes to the agent as a message.
+  async function answerAside(S, { id, text }, { run, args }) {
+    let timer = null;
+    const late = new Promise((_, reject) => { timer = setTimeout(() => reject(new Error('it did not answer in time')), options.asideMs ?? ASIDE_MS); });
+    let said;
+    try {
+      const { agent } = await adapterOf(S.info.agent);
+      said = await Promise.race([run(S, args, { cmd: agent.cmd, ask: (m) => ask(S, m) }), late]);
+      said = said === null ? null : { text: String(said).slice(0, MAX_OUTPUT) };
+    } catch (err) { said = { error: err.message }; } finally { clearTimeout(timer); }
+    if (!chats.has(S.id) || stopped) return;
+    if (said) await write(S, 'answer', { id, ...said });
+    else await give(S, { id, text });
   }
 
   function until(S, test, ms) {
@@ -423,6 +462,17 @@ export function createEngine(options = {}) {
     const want = { id: /^[0-9a-f-]{36}$/.test(id || '') ? id : randomUUID(), text: clean, ...(images.length ? { images } : {}) };
     if (S.has(want.id) || S.wants.has(want.id)) return { id: want.id, again: true };
     if (S.info.error || S.info.login) S.patch({ error: null, login: false });
+    const own = images.length ? null : commandIn(S, clean);
+    if (own) {
+      await write(S, 'aside', { id: want.id, text: clean });
+      answerAside(S, want, own).catch((err) => log(`${S.id}: ${err.message}`));
+      return { id: want.id };
+    }
+    return give(S, want);
+  }
+
+  // A message for the agent: written down, then sent when it can listen.
+  async function give(S, want) {
     await write(S, 'want', want);
     if (S.sock && S.adapter.stuck && S.adapter.stuck(S)) await down(S); // it could not start: try it afresh
     try { await up(S); } catch (err) {
@@ -600,7 +650,7 @@ export function createEngine(options = {}) {
 
   function putToSleep() {
     for (const S of chats.values()) {
-      if (S.sock && !S.moving && !S.starting && !S.info.turn && !S.asks.size && !S.wants.size && !S.info.tasks.length && Date.now() - S.used > sleepMs && !awaits(S)) down(S);
+      if (S.sock && !S.moving && !S.starting && !S.info.turn && !S.asks.size && !S.wants.size && !S.asides.size && !S.info.tasks.length && Date.now() - S.used > sleepMs && !awaits(S)) down(S);
     }
   }
 
@@ -615,7 +665,9 @@ export function createEngine(options = {}) {
         const { adapter } = await adapterOf(meta.agent);
         const S = add(id, meta, adapter);
         readLog(S);
-        if (fs.existsSync(sockOf(S)) && await attach(S)) continue;
+        const live = fs.existsSync(sockOf(S)) && await attach(S);
+        for (const w of [...S.asides.keys()]) await write(S, 'answer', { id: w, error: 'the box restarted before the answer came' });
+        if (live) continue;
         if (S.info.proc) await write(S, 'end', { code: null, signal: 'the box stopped' });
         if (S.wants.size) up(S).catch((err) => failed(S, err)); // written down, never sent
       } catch (err) { log(`${id} was not read: ${err.message}`); }

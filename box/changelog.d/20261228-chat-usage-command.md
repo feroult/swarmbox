@@ -1,0 +1,2 @@
+- Fixed: in the Chat, `/usage` answers at once while Claude Code or Antigravity works, instead of waiting for the turn to end, and costs no tokens.
+- Fixed: in the Chat, Antigravity's answer to a command is no longer glued to the end of the answer before it.

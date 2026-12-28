@@ -19,12 +19,13 @@ import fs from 'node:fs';
 import { acp } from '%(chat)s/acp.mjs';
 import { hunks } from '%(chat)s/diff.mjs';
 import { lineReader } from '%(chat)s/lines.mjs';
+import { usageText } from '%(chat)s/usage.mjs';
 import { MAX_OUTPUT, Session } from '%(chat)s/session.mjs';
 import { transcript } from '%(chat)s/transcript.mjs';
 import claude from '%(root)s/container/addons/claude/agent/chat.mjs';
 import agy from '%(root)s/container/addons/antigravity/agent/chat.mjs';
 const need = (v, why) => { if (!v) throw new Error(JSON.stringify(why ?? 'no').slice(0, 1500)); };
-const kit = { acp, hunks, env: { HOME: '/nowhere' }, maxOutput: MAX_OUTPUT };
+const kit = { acp, hunks, usageText, env: { HOME: '/nowhere' }, maxOutput: MAX_OUTPUT };
 const adapters = { claude: claude(kit), agy: agy(kit) };
 const read = (name) => fs.readFileSync(`%(root)s/tests/support/fixtures/chat/${name}.jsonl`, 'utf8').trim().split('\\n').map((l) => JSON.parse(l));
 const session = (agent) => new Session('c1', { agent, cwd: '/world/lab/g1', mode: adapters[agent].ask }, adapters[agent]);
@@ -200,6 +201,39 @@ class Adapters(unittest.TestCase):
         need(S.items.map((i) => i.text).join('|') === 'one|Here it is.|two' && S.info.turn && S.get('two').waiting && S.items[1].live, S.items);
         chunk('m2', 'And two.'); need(!S.get('two').waiting && !S.items[1].live && S.items[3].live, S.items);
         o({ id: 'session/prompt#two', result: { stopReason: 'end_turn' } }); need(!S.info.turn && !S.items[3].live, S.items);
+        """)
+
+    def test_the_answer_to_a_command_is_not_glued_to_the_answer_before_it(self):
+        self.run_js("""
+        const S = session('agy'); S.feed({ t: 1, d: 'start', v: { pid: 1, args: [], resume: null } });
+        const piece = (text, messageId) => S.feed({ t: 1, d: 'o', v: { method: 'session/update', params: { update: { sessionUpdate: 'agent_message_chunk', messageId, content: { type: 'text', text } } } } });
+        piece('It is ', 'step-3'); piece('done.', 'step-3'); piece('### Session'); piece(' of now');
+        need(JSON.stringify(S.items.map((i) => i.text)) === '["It is done.","### Session of now"]', S.items);
+        """)
+
+    def test_usage_is_told_from_the_numbers_of_each_agent(self):
+        self.run_js("""
+        const S = session('claude'); S.info.context = { used: 50000, size: 200000 };
+        S.info.limit = { unifiedWindows: { five_hour: { utilization: 0.4, resetsAt: Date.now() / 1000 + 7230 } } };
+        const r = { session: { total_cost_usd: 1.5, model_usage: { 'claude-x': { inputTokens: 1200, outputTokens: 30, cacheReadInputTokens: 0, costUSD: 1.5 } } }, rate_limits: null };
+        const { commands } = adapters.claude;
+        const said = await commands.usage(S, '', { ask: async () => r });
+        need(/50,000 of 200,000 tokens \\(25%\\)/.test(said) && /\\| 5 hours \\| 40% \\| 2 h/.test(said) && /claude-x \\| 1,200 \\| 30/.test(said) && /[$]1.50/.test(said), said);
+        const plan = await commands.usage(S, '', { ask: async () => ({ ...r, rate_limits: { seven_day: { utilization: 7, resets_at: null }, extra_usage: { utilization: 1 } } }) });
+        need(/\\| 7 days \\| 7% \\| –/.test(plan) && !/5 hours|extra/.test(plan), plan);
+        const refuse = (code) => async () => { throw Object.assign(new Error('no'), { code }); };
+        need(await commands.usage(S, '', { ask: refuse('refused') }) === null, 'an older one answers its own command');
+        need(await commands.usage(S, '', { ask: refuse('login') }).catch((e) => e.code) === 'login', 'hidden');
+        fs.mkdirSync('/tmp', { recursive: true });
+        const dir = fs.mkdtempSync('/tmp/swarmbox-test-usage-'); const A = session('agy'); A.info.cwd = dir;
+        const program = (name, body) => { fs.writeFileSync(`${dir}/${name}`, `#!/bin/sh\\n${body}\\n`, { mode: 0o755 }); return { cmd: `${dir}/${name}` }; };
+        const group = JSON.stringify({ command: { data: { groups: [{ name: 'Gemini Models', buckets: [{ window: '5h', name: 'x', remaining_fraction: 0.45 }] }] } } });
+        try {
+          const quota = await adapters.agy.commands.usage(A, '', program('one', `echo '${group}'`));
+          need(/Gemini Models, 5 hours \\| 55% /.test(quota), quota);
+          const key = await adapters.agy.commands.usage(A, '', program('two', 'echo "error: not with a key" >&2; exit 2'));
+          need(key === 'not with a key', key);
+        } finally { fs.rmSync(dir, { recursive: true }); }
         """)
 
     def test_antigravity_tells_an_error_of_the_provider_and_its_old_questions_in_words_of_its_own(self):

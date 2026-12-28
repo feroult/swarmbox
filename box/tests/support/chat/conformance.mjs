@@ -169,6 +169,20 @@ const groups = [
       need(/You said: second one/.test(textOf(l)) && /Step 4/.test(textOf(l)), textOf(l));
       need(!l.some((i) => i.waiting), 'still waiting');
     });
+    await run('a command of the adapter during a turn', async () => {
+      await mode(c, about.bypass);
+      await c.say('run sleep 2; echo slept');
+      await c.until((x) => x.items.at(-1).status === 'running');
+      const t = Date.now();
+      const id = await c.say('/usage');
+      await c.until((x) => x.items.some((i) => i.id === `${id}:answer`), 6000, 'the usage');
+      const ms = Date.now() - t;
+      need(c.info.turn, 'it waited for the turn');
+      need(/Context/.test(c.items.find((i) => i.id === `${id}:answer`).text), c.items.at(-1));
+      const l = await c.done();
+      need(/slept/.test(textOf(l) + JSON.stringify(c.items.slice(-6))), 'the turn was cut');
+      return `${ms} ms`;
+    });
     await run('an error of the model', async () => {
       await c.say('fail now');
       const l = await c.done(20000);

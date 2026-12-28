@@ -76,6 +76,53 @@ class Chat(unittest.TestCase):
         need(!c.info.error && !heard().includes('beta'), heard());
         """)
 
+    # ---- the commands an adapter answers itself
+
+    def test_a_command_of_the_adapter_is_answered_during_a_turn_and_the_agent_never_hears_of_it(self):
+        self.run_js("""
+        const w = await boot(); const c = await w.fresh();
+        await c.say('slow one'); await c.until((x) => x.items.at(-1).type === 'text');
+        const id = await c.say('/clock');
+        await c.until((x) => x.items.some((i) => i.id === `${id}:answer`));
+        need(c.info.turn && !c.items.find((i) => i.id === id).waiting, 'it waited for the turn');
+        await c.say('/clock wind'); await c.until((x) => /Wound/.test(said(x)));
+        await c.done();
+        need(/39 40 the end/.test(c.items.find((i) => i.type === 'text').text), 'the answer that was written is cut');
+        need(JSON.stringify(heard()) === '["slow one"]', heard());
+        const S = w.engine.get(c.id);
+        need(S.title() === 'slow one' && /the end/.test(S.lastText()) && S.requests().length === 1, [S.title(), S.lastText()]);
+        """)
+
+    def test_a_command_of_the_adapter_leaves_an_agent_that_sleeps_asleep_unless_it_asks_it(self):
+        self.run_js("""
+        const w = await boot(); const c = await w.fresh();
+        await c.say('alpha'); await c.done(); await c.call('sleep'); await c.until((x) => !x.info.proc);
+        await c.say('/clock'); await c.until((x) => /noon/.test(said(x)));
+        need(!c.info.proc, 'it woke for nothing');
+        await c.say('/settle'); await c.until((x) => /\\{\\}/.test(said(x)));
+        need(c.info.proc && c.info.model === 'm2', c.info.model);
+        """)
+
+    def test_a_command_of_the_adapter_that_fails_says_why_and_one_it_passes_on_is_a_message(self):
+        self.run_js("""
+        const w = await boot({ asideMs: 300 }); const c = await w.fresh();
+        await c.say('/broken'); await c.until((x) => x.items.some((i) => i.code === 'agent_error' && /no clock/.test(i.text)));
+        await c.say('/clock 5000'); await c.until((x) => x.items.some((i) => /in time/.test(i.text)));
+        const id = await c.say('/pass on'); await c.until((x) => /You said: .pass on/.test(said(x))); await c.done();
+        need(c.items.filter((i) => i.id === id).length === 1 && !c.items.find((i) => i.id === id).aside, c.items);
+        await c.say('/clockwork'); await c.done();
+        need(JSON.stringify(heard()) === '["/pass on","/clockwork"]', heard());
+        """)
+
+    def test_a_command_with_no_answer_when_the_engine_ended_says_so(self):
+        self.run_js("""
+        const w = await boot(); const c = await w.fresh();
+        await c.say('/clock 9000');
+        w.engine.stop(); w.server?.close?.();
+        const v = await boot(); const S = v.engine.get(c.id);
+        need(S.items.some((i) => /restarted/.test(i.text)) && !S.asides.size, S.items);
+        """)
+
     def test_text_with_unicode_line_separators_arrives_whole(self):
         self.run_js("""
         const w = await boot(); const c = await w.fresh();

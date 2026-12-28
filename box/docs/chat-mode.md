@@ -34,7 +34,8 @@ browsers and applies its own checks.
 ### Files
 
 - `<state>/chat/cN/log.jsonl`: every message, `{t, d, v[, w]}`. `d` is `start`, `i` (to the agent), `o` (from it), `e` (stderr), `end`, or a
-  line of the engine: `want` and `unwant` (a person's message, and its end without being sent), `place`, `hist` (a line of the agent's own transcript),
+  line of the engine: `want` and `unwant` (a person's message, and its end without being sent), `aside` and `answer` (a command the adapter answers
+  itself), `place`, `hist` (a line of the agent's own transcript),
   `settings`, `wipe`.
 - `<state>/chat/cN/meta.json`: agent, folder, mode, model, labels. `start.json`: what the holder starts.
 - `<state>/chat/closed/cN/`: a closed chat, for `chat.keep_days` days (30). With 0 it is deleted when it is closed, unless the agent's own history of
@@ -48,9 +49,10 @@ browsers and applies its own checks.
 2. **What the engine owes the agent follows from the state**, never from "I already sent it". `next(S)` is asked after every line; each message to the
    agent has a name (`w`), and the holder drops a name it already sent. A restart repeats nothing and forgets nothing.
 3. **A person's message is written down before it is sent**, and sent once. A window names its message, so asking again after a lost answer is safe.
-4. **One answer per request.** Two windows can answer at once; the second gets `answered`.
-5. **The agent's own history stays the source for the agent.** The log is ours, for the page and for recovery.
-6. **A message ends at the byte `\n` only.** Node's `readline` also cuts at U+2028, which JSON text may hold.
+4. **A command the adapter answers itself is not a message**: it waits for no turn and the agent never hears of it (below).
+5. **One answer per request.** Two windows can answer at once; the second gets `answered`.
+6. **The agent's own history stays the source for the agent.** The log is ours, for the page and for recovery.
+7. **A message ends at the byte `\n` only.** Node's `readline` also cuts at U+2028, which JSON text may hold.
 
 The log is made smaller only while the agent sleeps (nobody writes it then): each adapter's `trim` drops what the agent said again (the pieces of a
 message that came whole, its set-up at every turn). A trimmed log gives the same state.
@@ -160,6 +162,26 @@ The default export of `agent/chat.mjs` is a function that takes the kit (`acp`, 
 | `begun(file)` | whether anything was said in a transcript (an agent with a `record`): what a terminal needs to go on as a chat |
 | `restartFor(S, mode)` | a setting this agent only takes at start |
 | `trim(lines)` | the log without what it repeats |
+| `commands` | the `/` commands it answers itself (optional) |
+
+### Commands of its own
+
+An agent holds every `/` command until its turn ends, also one that only reads, as `/usage`. An adapter may answer such a command itself:
+
+```js
+commands: { usage: async (S, args, { ask, cmd }) => 'Markdown' }
+```
+
+- The names are commands the agent already has, typed with `/`; a name may have two words (`swarm board`), and the longest that fits wins. **Only
+  for what reads**: a command that changes the conversation (`/compact`, `/clear`, a skill) is not declared, goes to the agent and waits its turn.
+- `ask(message)` sends the running agent one message beside its turn and gives its answer (it wakes one that sleeps); the adapter gives the answer
+  up with `S.reply(name, value, error)` in `got`. `cmd` is the agent's program, for a subcommand of it.
+- `null` means "not here": the words go to the agent as a message. An error, or 20 s without an answer, is told in the conversation.
+- The answer is Markdown, drawn as any text. It is not in the agent's history, nor in the title or the last answer of the chat.
+- `usageText` (`usage.mjs`) writes the numbers of `/usage` the same way for every agent.
+
+Claude Code answers `get_usage` on its control channel in about 1 ms. Antigravity's comes from `agy usage --json`, about 2 s: a `/usage` in a copy of
+the conversation (`session/fork`) is faster, but the copy stays in its history and cannot be deleted through ACP.
 
 **No pass, no Chat:** `tests/support/chat/real.sh AGENT` runs the same cases for every agent, against its real program and a scripted model.
 CI runs it every week with the newest agents (`tests/slow/test_chat_real.py`); the fast tests fold recordings of it.

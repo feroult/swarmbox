@@ -57,7 +57,12 @@ const control = (request, key = randomUUID()) => ({
   v: { type: 'control_request', request_id: `${request.subtype}#${key}`, request }, w: `${request.subtype}#${key}`,
 });
 
-export default ({ hunks, env, maxOutput }) => {
+// The windows of a plan, as it names them. It tells them with /usage (percent, a date) and beside each answer (a fraction, seconds).
+const WINDOWS = { five_hour: '5 hours', seven_day: '7 days', seven_day_opus: '7 days, Opus', seven_day_sonnet: '7 days, Sonnet' };
+const limitsOf = (list, whole) => Object.entries(list || {}).filter(([k, l]) => WINDOWS[k] && l && typeof l.utilization === 'number')
+  .map(([k, l]) => ({ name: WINDOWS[k], used: l.utilization / whole, resets: whole === 1 ? l.resetsAt * 1000 : Date.parse(l.resets_at) || null }));
+
+export default ({ hunks, usageText, env, maxOutput }) => {
   const root = () => path.join(env.CLAUDE_CONFIG_DIR || path.join(env.HOME, '.claude'), 'projects');
   const folder = (cwd) => path.join(root(), cwd.replace(/[^a-zA-Z0-9]/g, '-'));
 
@@ -108,7 +113,24 @@ export default ({ hunks, env, maxOutput }) => {
   };
   const effortsOf = (models, id) => (models.find((m) => m.id === (id || 'default')) || {}).efforts || [];
 
+  // Its /usage waits for the turn to end; the same numbers by its control channel do not.
+  async function usage(S, args, { ask }) {
+    let r;
+    try { r = await ask(control({ subtype: 'get_usage' })); } catch (err) {
+      if (err.code === 'refused') return null; // one that does not know the request: its own command
+      throw err;
+    }
+    const { session = {} } = r;
+    const told = limitsOf(r.rate_limits, 100);
+    return usageText({
+      context: S.info.context, cost: session.total_cost_usd ?? null,
+      limits: told.length ? told : limitsOf(S.info.limit && S.info.limit.unifiedWindows, 1),
+      models: Object.entries(session.model_usage || {}).map(([name, m]) => ({ name, input: m.inputTokens, output: m.outputTokens, cached: m.cacheReadInputTokens, cost: m.costUSD })),
+    });
+  }
+
   return {
+    commands: { usage, cost: usage, stats: usage },
     can: { images: true, cost: true, plan: true, helpers: true, tasks: true, deny_words: true },
     modes: MODES,
     ask: 'default',
@@ -251,9 +273,10 @@ export default ({ hunks, env, maxOutput }) => {
       const q = x.calls[id];
       if (!q) return;
       delete x.calls[id];
+      S.reply(id, r, error);
       if (error) {
         if (q.subtype === 'initialize') { x.known = true; S.patch({ error }); }
-        if (q.subtype !== 'get_context_usage') S.notice('agent_error', error, { level: 'error', why: error });
+        if (!/^get_/.test(q.subtype)) S.notice('agent_error', error, { level: 'error', why: error });
         return;
       }
       if (q.subtype === 'initialize') {

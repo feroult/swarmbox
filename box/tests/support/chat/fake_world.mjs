@@ -21,6 +21,13 @@ export default ({ acp, env }) => acp({
   command: (S) => ({ args: S.info.mode === 'free' ? ['--free'] : [] }),
   terminal: (S) => ({ yolo: S.info.mode === 'free', args: ['--resume', S.info.nativeId] }),
   authMethod: () => null,
+  commands: {
+    clock: async (S, args) => { await new Promise((r) => setTimeout(r, Number(args) || 0)); return 'It is **noon**.'; },
+    'clock wind': async () => 'Wound.',
+    broken: async () => { throw new Error('no clock here'); },
+    pass: async () => null,
+    settle: async (S, args, { ask }) => JSON.stringify(await ask({ w: 'session/set_model#x', v: { jsonrpc: '2.0', id: 'session/set_model#x', method: 'session/set_model', params: { sessionId: S.info.nativeId, modelId: 'm2' } } })),
+  },
   kept: (S) => fs.existsSync(env.FAKE_AGENT_DIR + '/' + S.info.nativeId + '.json'),
 });
 `;
