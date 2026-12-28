@@ -33,6 +33,7 @@ import {
 } from './hc-client.mjs';
 import { enrichTerminalsWithRepo } from './repo-discovery.mjs';
 import { statusSeen, stuckOf, stuckThresholdMs, transcriptMtimeMs } from './agents.mjs';
+import { chatsOf } from './chat-link.mjs';
 import { readStackLoading } from './stack-loading.mjs';
 
 // stuckTerminals(terms, now, env) -> { address: { since_ms } } for the agents that say `working` and whose status (state, progress or
@@ -71,7 +72,7 @@ export function createSessionHub({ hc, eventClients = new Set(), worktreeHub, pt
   const mtimeCache = new Map();
   const seenCache = new Map();
   function cachedTranscriptMtime(address, env) {
-    const chat = hc.chats && hc.chats.chat(address);
+    const chat = chatsOf(hc).chat(address);
     if (chat) return chat.last_ms || 0;
     const now = Date.now();
     const hit = mtimeCache.get(address);
@@ -88,6 +89,9 @@ export function createSessionHub({ hc, eventClients = new Set(), worktreeHub, pt
       for (const k of map.keys()) if (!live.has(k)) map.delete(k);
     }
   }
+
+  // the newest message of every tab: a terminal's from its store, a chat's from the chat
+  const lastPrompts = (terms) => ({ ...(promptStore ? promptStore.lastByTab(terms) : {}), ...chatsOf(hc).prompts() });
 
   function buildSnapshot(extra = {}) {
     const rawTerminals = hc.listSnapshot();
@@ -126,15 +130,15 @@ export function createSessionHub({ hc, eventClients = new Set(), worktreeHub, pt
       worktree_prefs,
       session_prefs,
       installed_agents,
-      chat: Boolean(hc.chats && hc.chats.up),
+      chat: chatsOf(hc).up,
       summaries,
       sentinel,
       stack_loading,
       stuck,
       stuck_minutes,
-      prompts: { ...(promptStore ? promptStore.lastByTab(rawTerminals) : {}), ...(hc.chats ? hc.chats.prompts() : {}) },
+      prompts: lastPrompts(rawTerminals),
       layout: layoutStore ? layoutStore.get() : null,
-      replies: { ...(replyReader ? replyReader.replies(quietTabs) : {}), ...(hc.chats ? hc.chats.replies() : {}) },
+      replies: { ...(replyReader ? replyReader.replies(quietTabs) : {}), ...chatsOf(hc).replies() },
       home: HOME,
     };
   }
@@ -153,7 +157,7 @@ export function createSessionHub({ hc, eventClients = new Set(), worktreeHub, pt
     // a chat keeps its own messages
     if (!t || t.kind === 'chat' || t.state !== 'live' || !detectTerminalAgent(t)) return false;
     if (!promptStore.add(t, text, src)) return false;
-    broadcast({ type: 'prompts', prompts: { ...promptStore.lastByTab(hc.listSnapshot()), ...(hc.chats ? hc.chats.prompts() : {}) } });
+    broadcast({ type: 'prompts', prompts: lastPrompts(hc.listSnapshot()) });
     return true;
   }
 

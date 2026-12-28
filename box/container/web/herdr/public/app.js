@@ -13,7 +13,8 @@ import {
   refreshAgentRegistry,
 } from './app/state.js';
 import { uiScale } from './app/ui-scale.js';
-import { activeChat, chatRowsChanged, focusChat, initChat, isChatAddress, otherView } from './app/chat.js';
+import { initChat } from './app/chat.js';
+import { viewFollowing, viewOf, viewUp, viewsRowsChanged } from './app/tab-views.js';
 import { initConnectionCard, noteTypingHeld, restartConnClock, setConnProbe, syncConnection } from './app/connection.js';
 import { boxFetch, boxNow, cancelBoxCalls, initBoxCalls, noteBoxHeard, retryBoxCalls } from './app/box-call.js';
 import {
@@ -336,7 +337,8 @@ window.addEventListener('keydown', (e) => {
     if (e.ctrlKey && (e.key.toLowerCase() === 'c' || e.key.toLowerCase() === 'v')) return;
     if (e.key.length === 1 || e.key === 'Enter' || e.key === 'Backspace') {
       const sess = activeSession();
-      if (!focusChat() && sess) sess.term.focus();
+      const view = viewUp();
+      if (view) view.focus(); else if (sess) sess.term.focus();
     }
   }
 }, true);
@@ -480,12 +482,13 @@ function connectEvents({ background = false } = {}) {
       for (const addr of Array.from(state.tabSessions.keys())) {
         if (!liveAddrs.has(addr)) disposeSession(addr);
       }
-      chatRowsChanged();
-      if (!state.chatOn && activeChat()) {
-        renderTabs(); // the chat engine is away: the conversation stays on the screen until it is back
+      viewsRowsChanged();
+      const view = viewUp();
+      if (view && view.away()) {
+        renderTabs(); // its tabs are not gone: it stays on the screen until they are back
       } else if (!state.activeId || !liveAddrs.has(state.activeId)) {
         // a conversation that went from the Chat to a terminal, or back, stays on the screen
-        const preferred = otherView(state.activeId) || (msg.active && liveAddrs.has(msg.active)
+        const preferred = viewFollowing(state.activeId) || (msg.active && liveAddrs.has(msg.active)
           ? msg.active
           : state.terminals[0] && state.terminals[0].address);
         if (preferred) connectPty(preferred, { passive: document.visibilityState === 'hidden' });
@@ -493,8 +496,8 @@ function connectEvents({ background = false } = {}) {
       } else {
         // If events reconnected after a brief blip and the active PTY socket died, heal it automatically
         const sess = activeSession();
-        if (isChatAddress(state.activeId)) {
-          if (!activeChat()) connectPty(state.activeId, { silent: true, passive: true }); // a chat heals its own connection (app/chat.js)
+        if (viewOf(state.activeId)) {
+          if (!view) connectPty(state.activeId, { silent: true, passive: true }); // a view heals its own connection
           renderTabs();
         } else if (!sess || !sess.ws || sess.ws.readyState === 2 || sess.ws.readyState === 3) {
           // as a reconnect, not a switch (connectPty): nobody chose this tab now, so it takes neither the size nor the active tab

@@ -26,8 +26,10 @@ import {
   writePins,
   writeSessionPrefs,
 } from './hc-client.mjs';
+import { chatsOf } from './chat-link.mjs';
+import { createChat } from './routes-chat.mjs';
 import { enrichTerminalsWithRepo, normRealPath } from './repo-discovery.mjs';
-import { ApiError, isLoopbackAddress, readBody, resolveWorktreeTarget, sendJson } from './http-utils.mjs';
+import { isLoopbackAddress, readBody, resolveWorktreeTarget, sendJson } from './http-utils.mjs';
 
 // The older titles of a tab (swarmbox.past_titles, a JSON list, newest first), as swarmbox-tabs keeps them (past_titles there): a rename
 // from the page records the title it replaces, so a name the Sysop's conversation still uses resolves to the renamed tab.
@@ -193,27 +195,6 @@ export async function createTabSession(body, { hc, hub, worktreeHub, runWt }) {
   if (createdWorktree) resp.worktree = createdWorktree;
   if (autoPin) resp.pin = autoPin;
   return { status: 201, body: resp };
-}
-
-/** The agent in a chat instead of a terminal (docs/chat-mode.md): the folder and the worktree were chosen as for a tab. */
-async function createChat(body, { agent, cwd, requestedCwd, labels, createdWorktree }, { hc, worktreeHub, runWt }) {
-  delete labels['swarmbox.persist'];
-  const own = Object.fromEntries(['mode', 'model', 'effort', 'resume_id', 'context', 'text', 'images'].filter((k) => body[k] !== undefined).map((k) => [k, body[k]]));
-  if (own.resume_id) own.resume = own.resume_id;
-  delete own.resume_id;
-  let made;
-  try {
-    if (!hc.chats) throw new ApiError(409, 'chat_off', 'the Chat is off in this box');
-    made = await hc.chats.request('POST', 'chats', { agent, cwd, labels, ...own });
-  } catch (err) {
-    if (createdWorktree) await runWt(['remove', createdWorktree.path]).catch(() => {}); // made for this chat, nothing in it
-    throw err;
-  }
-  writeActiveTab(made.id, { by: 'studio', reason: 'open' });
-  if (body.cwd) noteRecentDir(requestedCwd);
-  if (createdWorktree) worktreeHub.refreshPendingWorktrees();
-  const row = { address: made.id, kind: 'chat', cwd, labels };
-  return { status: 201, body: { ...row, terminal: row, ...(made.refused ? { refused: made.refused } : {}), ...(createdWorktree ? { worktree: createdWorktree } : {}) } };
 }
 
 /** Shared deterministic tab rename handler used by both PATCH /api/tabs/:id and POST /m/v1/agents/:id/rename. */
@@ -399,7 +380,7 @@ function isNoSuchTerminal(err) {
 export async function handleTabAndPinRoutes(req, res, url, pathname, { hc, hub, worktreeHub, runWt }) {
   if (pathname === '/api/tabs' && req.method === 'GET') {
     const resList = await hc.call('terminal.list', { all: false });
-    const rawTerminals = [...(resList.terminals || []).filter((t) => t.state === 'live' && !isHiddenTerminal(t)), ...(hc.chats ? hc.chats.rows() : [])];
+    const rawTerminals = [...(resList.terminals || []).filter((t) => t.state === 'live' && !isHiddenTerminal(t)), ...chatsOf(hc).rows()];
     const terminals = enrichTerminalsWithRepo(rawTerminals);
     const pins = buildPinsSnapshot(rawTerminals);
     sendJson(res, 200, {
@@ -539,7 +520,7 @@ export async function handleTabAndPinRoutes(req, res, url, pathname, { hc, hub, 
         }
         const term = hc.terminals.get(termId);
         if (term && term.kind === 'chat') {
-          await hc.chats.answer(termId, body.decision === 'allow' ? 'allow' : 'deny');
+          await chatsOf(hc).answer(termId, body.decision === 'allow' ? 'allow' : 'deny');
           sendJson(res, 200, { ok: true });
           return true;
         }

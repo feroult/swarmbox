@@ -88,7 +88,7 @@ The format is not in `contracts/` yet: two agents are too few to freeze it.
 
 A chat is a tab with the address `cN`. Nothing that uses tabs learned what a chat is; two places translate:
 
-- **`swarmbox-tabs`** (`Chats`, `WithChats`) lists the chats after the terminals (`"kind": "chat"`). `screen` gives the conversation as text
+- **`swarmbox-tabs`** (`swarmbox_chats.py`, a `TabsBackend` beside the one of the terminals: `swarmbox_tabs_base.py`) lists the chats after the terminals (`"kind": "chat"`). `screen` gives the conversation as text
   (`transcript.mjs`), the open request last with its options numbered, through the secrets filter. `send --run` gives it a message under the guards of
   an agent's tab (`dialog_open`, `busy_tab`, `slash_refused`), `send --input` takes `{Esc}` or an answer, `answer` only an answer, `open --chat`
   makes one. So the Sysop, the sentinel, `swarmbox-state`, the worktree checks and the wakes of `swarmbox power` work on it unchanged.
@@ -116,7 +116,12 @@ chooses, then the last choice), and offers the past conversations of the folder.
 | `app/chat-text.js` | Markdown that is still being written |
 | `app/chat-cards.js` | one element per item, and the requests. A card follows the item's kind and status, never the agent |
 | `app/chat-composer.js` | the box to write in: drafts, pictures, `/`, `@`, permissions, model, effort, context |
-| `app/chat.js` | the pane of each open chat: its socket, its scroll, and its place in the Studio |
+| `app/chat-pane.js` | one conversation on the page: what is drawn, the requests that wait, what a person does in it |
+| `app/chat-socket.js` | its connection: it goes on from a number, comes back, and notices one that died without a word (the gateway says every 8 s that it lives) |
+| `app/chat-scroll.js` | its scroll: it follows the end, or stays with the reader |
+| `app/chat.js` | its place in the Studio: which chat is shown, and the way to the terminal and back |
+| `app/chat-agents.js` | the agents that have a Chat, for New agent |
+| `app/tab-views.js` | what stands in the place of the terminal. `terminal.js` and `app.js` ask it and know no Chat: another kind of tab is one more view |
 | `chat-catalog.html`, `.js` | **`/chat-catalog`: every card in every state**, drawn by the same code. Look at it, on a computer and a phone, before and after a change |
 
 The rules that keep it calm:

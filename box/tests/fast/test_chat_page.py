@@ -5,6 +5,7 @@ every card there is. What needs a browser is in tests/slow/test_chat_browser.py.
 Run: python3 tests/fast/test_chat_page.py
 """
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -131,6 +132,18 @@ class ChatPage(unittest.TestCase):
         assert.deepEqual(uniq(ASKS.flatMap((a) => (a.options || []).map((o) => o.role))), keys('opt_'));
         assert.deepEqual(uniq(items.map((i) => i.type)), ['notice', 'plan', 'text', 'thought', 'tool', 'user']);
         """)
+
+    def test_what_shows_terminals_knows_no_chat(self):
+        """The terminal and the Chat meet at a contract each side of the box (app/tab-views.js, swarmbox_tabs_base.py), never at each other."""
+        scripts = os.path.join(ROOT, "container", "scripts")
+        for path, may in ((os.path.join(PUBLIC, "app", "terminal.js"), ()), (os.path.join(PUBLIC, "app.js"), ("initChat",)),
+                          (os.path.join(PUBLIC, "app", "tab-views.js"), ()), (os.path.join(scripts, "swarmbox_tabs_base.py"), ())):
+            with open(path) as f:
+                found = re.findall(r"^\s*(?:import|from)\b[^\n]*chat[^\n]*", f.read(), re.M)
+            found = [x for x in found if "/sysop-chat.js" not in x and not any("{ %s }" % m in x for m in may)]
+            self.assertEqual(found, [], path)
+        with open(os.path.join(scripts, "swarmbox-tabs.py")) as f:
+            self.assertEqual(sorted(set(re.findall(r"swarmbox_chats\.(\w+)\(", f.read()))), ["beside"])
 
 
 if __name__ == "__main__":

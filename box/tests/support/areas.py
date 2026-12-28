@@ -310,6 +310,8 @@ PATH_RULES = (
     ("install.sh", "areas", ("host",)),
     ("cloudflare-setup.py", "areas", ("host",)),
     ("container/scripts/swarmbox-tabs.py", "areas", ("tabs", "chat")),
+    ("container/scripts/swarmbox_tabs_base.py", "areas", ("tabs", "chat")),
+    ("container/scripts/swarmbox_chats.py", "areas", ("tabs", "chat")),
     ("container/scripts/swarmbox-state.py", "areas", ("tabs",)),
     ("container/scripts/swarmbox-bus.py", "areas", ("bus",)),
     ("container/scripts/swarmbox-worktree.py", "areas", ("worktree",)),

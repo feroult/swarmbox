@@ -9,7 +9,7 @@ import {
   activeSession,
   dismissBoot,
 } from './state.js';
-import { activeChat, focusChat, hideChat, isChatAddress, showChat } from './chat.js';
+import { showViewOf, viewUp } from './tab-views.js';
 import { noteTypingHeld, syncConnection, terminalDownAlone } from './connection.js';
 import { boxHeardAt, boxNow, boxReady } from './box-call.js';
 import { socketStalled } from './conn-probe.js';
@@ -560,7 +560,7 @@ export function syncMobileKeys() {
   const kbSysop = isMob && state.mobileKbOpen && (sheetOpen || focusSysop);
   dom.appEl.dataset.kbTerm = kbTerm ? '1' : '0';
   dom.appEl.dataset.kbSysop = kbSysop ? '1' : '0';
-  const showKeys = isMob && !sheetOpen && dom.appEl.dataset.view !== 'chat' && (state.mobileKeysPinned || (kbTerm && !state.mobileKeysDismissedForKb));
+  const showKeys = isMob && !sheetOpen && !viewUp() && (state.mobileKeysPinned || (kbTerm && !state.mobileKeysDismissedForKb));
   dom.appEl.dataset.mobileKeys = showKeys ? '1' : '0';
   if (dom.btnMobileKeys) dom.btnMobileKeys.dataset.on = showKeys ? '1' : '0';
   syncKbOverlay();
@@ -648,14 +648,10 @@ function typingElsewhere() {
 // { user: true }: the user just picked this tab (a card, a row, Answer), so the composer lets go of the keys (G67)
 export function focusTerminalIfDesktop({ user = false } = {}) {
   if (state.settingsOpen) return;
-  if (activeChat()) {
-    if (window.innerWidth > 860 && (user || (document.activeElement !== dom.goalInputEl && !typingElsewhere()))) focusChat();
-    return;
-  }
+  if (window.innerWidth <= 860 || (!user && (document.activeElement === dom.goalInputEl || typingElsewhere()))) return;
+  const view = viewUp();
   const sess = activeSession();
-  if (sess && window.innerWidth > 860 && (user || (document.activeElement !== dom.goalInputEl && !typingElsewhere()))) {
-    sess.term.focus();
-  }
+  if (view) view.focus(); else if (sess) sess.term.focus();
 }
 
 const MOUSE_MOTION_INPUT_RE = /^(?:\x1b\[<[0-9;]+[Mm]|\x1b\[M[\s\S]{3})+$/;
@@ -1792,8 +1788,7 @@ export function connectPty(address, opts = {}) {
   if (!opts.passive && document.visibilityState !== 'hidden') {
     sendStudioPresence('foreground', address);
   }
-  if (isChatAddress(address)) {
-    showChat(address);
+  if (showViewOf(address)) {
     if (!opts.passive) boxNow(`/api/tabs/${address}/focus?by=${encodeURIComponent(STUDIO_CLIENT_ID)}`, { method: 'POST' }).catch(() => {}); // the box's active tab
     syncConnection();
     if (dom.termWrapEl) dom.termWrapEl.classList.remove('term-loading');
@@ -1802,7 +1797,6 @@ export function connectPty(address, opts = {}) {
     if (typeof actions.renderTabs === 'function') actions.renderTabs(true);
     return;
   }
-  hideChat();
   let sess = state.tabSessions.get(address);
   const isNew = !sess;
   if (!sess) {
@@ -1954,8 +1948,8 @@ export function initTerminal() {
   document.addEventListener('paste', (e) => {
     lastNativePasteTs = Date.now();
     if (state.settingsOpen || isRealFormField(e.target)) return;
-    const chat = activeChat();
-    if (chat) { chat.composer.addPictures(e.clipboardData && e.clipboardData.files); return; }
+    const view = viewUp();
+    if (view) { view.paste(e.clipboardData); return; }
     const imgs = extractClipboardImages(e.clipboardData);
     if (imgs.length === 0) return;
     e.preventDefault();

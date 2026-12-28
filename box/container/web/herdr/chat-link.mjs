@@ -204,3 +204,8 @@ export class ChatLink {
     }
   }
 }
+
+// A Studio with no way to the engine (a test's, or a client of its own): no chats, and every question about them has an answer.
+const NONE = { up: false, socketPath: '', rows: () => [], get: () => undefined, chat: () => undefined, prompts: () => ({}), replies: () => ({}), close() {}, request: async () => { throw new ChatRefusal(409, { error: 'chat_off', message: 'the Chat is off in this box' }); } };
+/** The chats beside the terminals of a client (hc-client.mjs setChats). */
+export const chatsOf = (hc) => hc.chats || NONE;

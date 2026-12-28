@@ -17,7 +17,7 @@ import {
 import { openPopover, closePopover, scrollWithin } from './ui-chrome.js';
 import { t as tr, errorText, relativeTime } from './i18n.js';
 import { boxFetch } from './box-call.js';
-import { chatAgents, pastChats, preferredView, rememberView } from './chat.js';
+import { chatAgents, pastChats, preferredView, rememberView } from './chat-agents.js';
 
 const MAX_TAGS = 3;
 const MAX_RECENT = 5;

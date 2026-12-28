@@ -1,8 +1,10 @@
 // The page's way to the chat engine (chat/api.mjs), which listens on a unix socket no page can reach: `/api/chat/<path>` is the engine's
 // `/v1/<path>`, and `/ws/chat/<id>` its stream of one conversation, a message per change. The gateway has checked the origin of both.
-// A conversation is made and closed as a tab (POST and DELETE /api/tabs, routes-tabs.mjs), with the same questions about worktrees.
+// A conversation is made and closed as a tab (POST and DELETE /api/tabs): routes-tabs.mjs asks the same questions about worktrees, then
+// createChat here makes it.
 import http from 'node:http';
-import { CHAT_ID_RE } from './chat-link.mjs';
+import { CHAT_ID_RE, chatsOf } from './chat-link.mjs';
+import { noteRecentDir, writeActiveTab } from './hc-client.mjs';
 import { SECURITY_HEADERS, sendJson } from './http-utils.mjs';
 
 const READS = /^(agents|past|files|chats\/c\d+(\/(items|text|images\/[0-9a-f]{16}))?)$/;
@@ -33,6 +35,26 @@ export function handleChatRoutes(req, res, url, pathname, { hc }) {
   res.on('close', () => up.destroy());
   if (req.rawBody) up.end(req.rawBody); else req.pipe(up); // the page's own calls are read already (box-actions.mjs)
   return true;
+}
+
+/** The agent in a chat instead of a terminal (docs/chat-mode.md): the folder and the worktree were chosen as for a tab. */
+export async function createChat(body, { agent, cwd, requestedCwd, labels, createdWorktree }, { hc, worktreeHub, runWt }) {
+  delete labels['swarmbox.persist'];
+  const own = Object.fromEntries(['mode', 'model', 'effort', 'resume_id', 'context', 'text', 'images'].filter((k) => body[k] !== undefined).map((k) => [k, body[k]]));
+  if (own.resume_id) own.resume = own.resume_id;
+  delete own.resume_id;
+  let made;
+  try {
+    made = await chatsOf(hc).request('POST', 'chats', { agent, cwd, labels, ...own });
+  } catch (err) {
+    if (createdWorktree) await runWt(['remove', createdWorktree.path]).catch(() => {}); // made for this chat, nothing in it
+    throw err;
+  }
+  writeActiveTab(made.id, { by: 'studio', reason: 'open' });
+  if (body.cwd) noteRecentDir(requestedCwd);
+  if (createdWorktree) worktreeHub.refreshPendingWorktrees();
+  const row = { address: made.id, kind: 'chat', cwd, labels };
+  return { status: 201, body: { ...row, terminal: row, ...(made.refused ? { refused: made.refused } : {}), ...(createdWorktree ? { worktree: createdWorktree } : {}) } };
 }
 
 export const chatOfSocket = (pathname) => {
