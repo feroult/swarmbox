@@ -86,7 +86,7 @@ class Chat(unittest.TestCase):
     def test_stop_ends_the_turn_and_the_next_message_works(self):
         self.run_js("""
         const w = await boot(); const c = await w.fresh();
-        await c.say('slow'); await c.until((x) => /3 /.test(said(x)));
+        await c.say('slower'); await c.until((x) => /3 /.test(said(x)));
         await c.call('stop'); await c.done();
         need(c.items.some((i) => i.code === 'stopped') && !c.items.some((i) => i.live) && !/the end/.test(said(c)), c.items);
         await c.say('after'); await c.done(); need(/You said: after/.test(said(c)), said(c));

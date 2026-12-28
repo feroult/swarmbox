@@ -15,6 +15,7 @@ export const RETURNING_KEYS = [
   'swarmbox-herdr-sidebar-open',
   'swarmbox-herdr-sysop-open',
   'swarmbox-herdr-font-offset',
+  'swarmbox-herdr-ui-size',
   'swarmbox-herdr-lh',
   'swarmbox-herdr-cursor-style',
   'swarmbox-herdr-cursor-blink',

@@ -12,6 +12,7 @@ import {
   dismissBoot,
   refreshAgentRegistry,
 } from './app/state.js';
+import { uiScale } from './app/ui-scale.js';
 import { activeChat, chatRowsChanged, focusChat, initChat, isChatAddress, otherView } from './app/chat.js';
 import { initConnectionCard, noteTypingHeld, restartConnClock, setConnProbe, syncConnection } from './app/connection.js';
 import { boxFetch, boxNow, cancelBoxCalls, initBoxCalls, noteBoxHeard, retryBoxCalls } from './app/box-call.js';
@@ -654,7 +655,9 @@ let sysopUserToggled = false;
 let sysopPreferredWidth = SYSOP_DEFAULT_WIDTH;
 
 function applySysopWidthCss(width) {
-  const clamped = clampSysopWidth(width, window.innerWidth, appEl.dataset.sidebarOpen === '1');
+  // the panel grows with the interface until a person drags it to a width of their own
+  const scale = uiScale();
+  const clamped = clampSysopWidth(width === SYSOP_DEFAULT_WIDTH ? width * scale : width, window.innerWidth, appEl.dataset.sidebarOpen === '1', scale);
   appEl.style.setProperty('--sysop-w', `${clamped}px`);
   if (sysopResizerReadoutEl) sysopResizerReadoutEl.textContent = `${clamped}px`;
   return clamped;

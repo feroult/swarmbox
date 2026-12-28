@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // A tiny agent that speaks ACP, for the fast tests of the chat engine: no model, no network. What it is told picks what it does:
-//   slow (writes until told to stop), ask (a permission), form (a question), odd (a request no client knows), tour (one step of each kind),
+//   slow (a second of writing), slower (writes until told to stop), ask (a permission), form (a question), odd (a request no client knows), tour (one step of each kind),
 //   many N (N answers), die, bye; anything else is said back
 // FAKE_AGENT_DIR: it keeps its conversations there, and appends each prompt it hears to heard.txt.
 import fs from 'node:fs';
@@ -34,7 +34,7 @@ async function prompt(id, p) {
   let stopReason = 'end_turn';
   stop = false;
   if (/^slow/.test(said)) {
-    for (let i = 1; i <= 40 && !stop; i++) { text(`${i} `, m); await sleep(25); }
+    for (let i = 1; i <= (/^slower/.test(said) ? 1200 : 40) && !stop; i++) { text(`${i} `, m); await sleep(25); }
     if (stop) stopReason = 'cancelled'; else text('the end', m);
   } else if (/^ask/.test(said)) {
     const toolCall = { toolCallId: `t${m}`, name: 'run', kind: 'execute', title: 'make it', status: 'pending' };

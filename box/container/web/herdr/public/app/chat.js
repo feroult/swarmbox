@@ -308,7 +308,17 @@ function createPane(address) {
     syncScroll();
   }, { passive: true });
   // the wheel says it before the scroll does, so a line that comes at that moment does not pull the reader back
-  scroll.addEventListener('wheel', (e) => { if (e.deltaY < 0 && scroll.scrollHeight > scroll.clientHeight) stuck = false; }, { passive: true });
+  const readsBack = (e) => { if (e.deltaY < 0 && scroll.scrollHeight > scroll.clientHeight) stuck = false; };
+  scroll.addEventListener('wheel', readsBack, { passive: true });
+  // over the composer or a request it moves the conversation too, unless what is under the pointer has further to go itself
+  const canScroll = (n, dy) => n.scrollHeight > n.clientHeight + 1 && /auto|scroll/.test(getComputedStyle(n).overflowY)
+    && (dy < 0 ? n.scrollTop > 0 : n.scrollTop + n.clientHeight < n.scrollHeight - 1);
+  foot.addEventListener('wheel', (e) => {
+    if (!e.deltaY || e.ctrlKey || e.shiftKey) return;
+    for (let n = e.target; n && n !== foot; n = n.parentElement) if (canScroll(n, e.deltaY)) return;
+    readsBack(e);
+    scroll.scrollTop += e.deltaY * (e.deltaMode === 1 ? 20 : e.deltaMode === 2 ? scroll.clientHeight : 1);
+  }, { passive: true });
   down.addEventListener('click', () => { toEnd(); if (!matchMedia('(pointer: coarse)').matches) composer.focus(); });
   const sizes = typeof ResizeObserver === 'function' ? new ResizeObserver(() => { if (stuck) syncScroll(); }) : null;
   if (sizes) { sizes.observe(scroll); sizes.observe(inner); }

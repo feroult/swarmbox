@@ -1,0 +1,1 @@
+- Added: the Web Studio's text, buttons and panels grow by themselves on a big monitor (2200 px wide and more), and Settings › Appearance › Interface size sets them by hand, per browser. The terminal's text keeps its own setting.

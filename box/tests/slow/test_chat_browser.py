@@ -242,6 +242,52 @@ class TheChatPage(unittest.TestCase):
             page.wait_for(AT_END)
             page.wait_for("%s.querySelector('.c-down').hidden" % PANE)
 
+    def test_the_wheel_over_the_composer_moves_the_conversation(self):
+        a = self.chat("many 60")
+        page = self.open()
+        self.ready(page, a)
+        self.says(page, "Answer 60:")
+        page.wait_for(AT_END)
+        x, y = page.eval("(() => { const r = %s.getBoundingClientRect(); return [r.x + 60, r.y + 10]; })()" % INPUT)
+
+        def wheel(dy):
+            was = page.eval("%s.scrollTop" % SCROLL)
+            page.send("Input.dispatchMouseEvent", {"type": "mouseWheel", "x": x, "y": y, "deltaX": 0, "deltaY": dy})
+            page.wait_for("%s.scrollTop !== %s" % (SCROLL, was), 5, "the conversation to move")
+            return page.eval("%s.scrollTop" % SCROLL) - was
+        self.assertLess(wheel(-300), -200)
+        self.assertGreater(wheel(100), 50)
+        # a long draft moves first, for as long as it has more to show
+        self.write(page, "line\n" * 60)
+        top = page.eval("%s.scrollTop" % SCROLL)
+        page.eval("%s.scrollTop = 200" % INPUT)
+        x, y = page.eval("(() => { const r = %s.getBoundingClientRect(); return [r.x + 60, r.y + 40]; })()" % INPUT)
+        page.send("Input.dispatchMouseEvent", {"type": "mouseWheel", "x": x, "y": y, "deltaX": 0, "deltaY": -60})
+        page.wait_for("%s.scrollTop < 200" % INPUT, 5, "the draft to move")
+        self.assertEqual(page.eval("%s.scrollTop" % SCROLL), top)
+
+    def test_the_interface_grows_on_a_big_monitor_and_by_the_setting(self):
+        a = self.chat("hello")
+        text = "parseFloat(getComputedStyle(%s.querySelector('.c-md')).fontSize)" % PANE
+        for size, scale in (((1280, 860, False), 1), ((1920, 1080, False), 1), ((2560, 1300, False), 1.15), ((3440, 1300, False), 1.25), ((3440, 700, False), 1), (PHONE, 1)):
+            page = self.open(size)
+            self.ready(page, a)
+            self.says(page, "You said: hello")
+            got = page.eval("Number(getComputedStyle(document.documentElement).getPropertyValue('--ui'))")
+            self.assertEqual(got, scale, size)
+            if size is not PHONE:
+                self.assertAlmostEqual(page.eval(text), 14 * scale, delta=0.1)
+            self.overflow(page)
+        page = self.open()
+        self.ready(page, a)
+        self.says(page, "You said: hello")
+        page.eval("import('/app/ui-scale.js').then((m) => m.setUiSize('125'))")
+        page.wait_for("%s === 17.5" % text, 5, "the chosen size")
+        page.navigate(self.stack.url + "/")
+        self.ready(page, a)
+        self.says(page, "You said: hello")
+        page.wait_for("%s === 17.5" % text, 5, "the chosen size after a reload")
+
     def test_another_tab_and_back_keeps_the_place_and_the_draft(self):
         a = self.chat("many 60")
         page = self.open()

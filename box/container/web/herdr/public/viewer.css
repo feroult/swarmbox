@@ -72,7 +72,7 @@
 
 .sbv-kind-badge {
   font-family: var(--mono);
-  font-size: 10px;
+  font-size: calc(10px * var(--ui, 1));
   font-weight: 700;
   letter-spacing: 0.06em;
   padding: 2px 7px;
@@ -91,7 +91,7 @@
   overflow-x: auto;
   scrollbar-width: none;
   font-family: var(--mono);
-  font-size: 12px;
+  font-size: calc(12px * var(--ui, 1));
   white-space: nowrap;
 }
 .sbv-crumbs::-webkit-scrollbar { display: none; }
@@ -128,7 +128,7 @@
 
 .sbv-meta {
   font-family: var(--mono);
-  font-size: 11px;
+  font-size: calc(11px * var(--ui, 1));
   color: var(--text-dim);
   margin-right: 6px;
   white-space: nowrap;
@@ -193,7 +193,7 @@
 .sbv-subbar-spacer { flex: 1; }
 .sbv-subbar-label {
   font-family: var(--mono);
-  font-size: 11px;
+  font-size: calc(11px * var(--ui, 1));
   color: var(--text-dim);
 }
 
@@ -202,7 +202,7 @@
   border: 1px solid var(--border);
   color: var(--text-muted);
   font-family: var(--sans);
-  font-size: 11.5px;
+  font-size: calc(11.5px * var(--ui, 1));
   font-weight: 500;
   padding: 3px 10px;
   border-radius: 6px;
@@ -262,7 +262,7 @@ a.sbv-pill-btn { display: inline-flex; align-items: center; text-decoration: non
   padding: 36px 20px;
   text-align: center;
   color: var(--text-muted);
-  font-size: 13px;
+  font-size: calc(13px * var(--ui, 1));
 }
 
 /* A path that does not open: what happened, what to do, and the buttons for it */
@@ -275,9 +275,9 @@ a.sbv-pill-btn { display: inline-flex; align-items: center; text-decoration: non
   border-radius: 10px;
   background: var(--sheet);
   color: var(--text);
-  font-size: 13px;
+  font-size: calc(13px * var(--ui, 1));
 }
-.sbv-error-title { color: var(--red); font-weight: 600; font-size: 14px; }
+.sbv-error-title { color: var(--red); font-weight: 600; font-size: calc(14px * var(--ui, 1)); }
 .sbv-error-hint { margin-top: 6px; color: var(--text-muted); line-height: 1.5; }
 .sbv-error-path {
   display: block;
@@ -286,7 +286,7 @@ a.sbv-pill-btn { display: inline-flex; align-items: center; text-decoration: non
   border-radius: 6px;
   background: var(--surface-2);
   font-family: var(--mono);
-  font-size: 12px;
+  font-size: calc(12px * var(--ui, 1));
   color: var(--text-dim);
   overflow-wrap: anywhere;
 }
@@ -301,7 +301,7 @@ a.sbv-pill-btn { display: inline-flex; align-items: center; text-decoration: non
   background: rgba(251, 191, 36, 0.1);
   border-bottom: 1px solid rgba(251, 191, 36, 0.28);
   color: var(--amber);
-  font-size: 12px;
+  font-size: calc(12px * var(--ui, 1));
 }
 
 /* Markdown document */
@@ -309,7 +309,7 @@ a.sbv-pill-btn { display: inline-flex; align-items: center; text-decoration: non
   max-width: 880px;
   margin: 0 auto;
   padding: 24px 28px 48px;
-  font-size: 14.5px;
+  font-size: calc(14.5px * var(--ui, 1));
   line-height: 1.65;
   color: var(--text);
 }
@@ -360,7 +360,7 @@ a.sbv-pill-btn { display: inline-flex; align-items: center; text-decoration: non
 .sbv-md-alert-tip { border-left-color: var(--green); }
 .sbv-md-alert-title {
   font-family: var(--mono);
-  font-size: 11px;
+  font-size: calc(11px * var(--ui, 1));
   font-weight: 700;
   letter-spacing: 0.05em;
   margin-bottom: 4px;
@@ -382,7 +382,7 @@ a.sbv-pill-btn { display: inline-flex; align-items: center; text-decoration: non
   background: var(--surface-2);
   border-bottom: 1px solid var(--border);
   font-family: var(--mono);
-  font-size: 11px;
+  font-size: calc(11px * var(--ui, 1));
   color: var(--text-dim);
 }
 .sbv-md-codeblock pre {
@@ -390,7 +390,7 @@ a.sbv-pill-btn { display: inline-flex; align-items: center; text-decoration: non
   padding: 12px 14px;
   overflow-x: auto;
   font-family: var(--mono);
-  font-size: 12.5px;
+  font-size: calc(12.5px * var(--ui, 1));
   line-height: 1.5;
 }
 .sbv-md-codeblock pre code {
@@ -411,14 +411,14 @@ a.sbv-pill-btn { display: inline-flex; align-items: center; text-decoration: non
 .sbv-md-mermaid-error {
   padding: 6px 14px 10px;
   font-family: var(--mono);
-  font-size: 11.5px;
+  font-size: calc(11.5px * var(--ui, 1));
   color: var(--red);
 }
 .sbv-mini-btn {
   background: transparent;
   border: 1px solid var(--border);
   color: var(--text-muted);
-  font-size: 11px;
+  font-size: calc(11px * var(--ui, 1));
   padding: 2px 8px;
   border-radius: 5px;
   cursor: pointer;
@@ -426,7 +426,7 @@ a.sbv-pill-btn { display: inline-flex; align-items: center; text-decoration: non
 .sbv-mini-btn:hover { color: var(--text); background: var(--surface-hover); }
 
 .sbv-md-table-wrap { overflow-x: auto; margin: 1em 0; }
-.sbv-md table { width: 100%; border-collapse: collapse; font-size: 13px; }
+.sbv-md table { width: 100%; border-collapse: collapse; font-size: calc(13px * var(--ui, 1)); }
 .sbv-md th, .sbv-md td {
   border: 1px solid var(--border);
   padding: 7px 10px;
@@ -450,7 +450,7 @@ a.sbv-pill-btn { display: inline-flex; align-items: center; text-decoration: non
   background: var(--bg);
 }
 .sbv-md-img-cap {
-  font-size: 11.5px;
+  font-size: calc(11.5px * var(--ui, 1));
   color: var(--text-dim);
 }
 
@@ -476,7 +476,7 @@ a.sbv-pill-btn { display: inline-flex; align-items: center; text-decoration: non
 }
 .sbv-sec-title {
   font-family: var(--mono);
-  font-size: 11px;
+  font-size: calc(11px * var(--ui, 1));
   text-transform: uppercase;
   letter-spacing: 0.06em;
   color: var(--text-dim);
@@ -527,7 +527,7 @@ a.sbv-pill-btn { display: inline-flex; align-items: center; text-decoration: non
   gap: 6px;
   padding: 7px 9px;
   font-family: var(--mono);
-  font-size: 11px;
+  font-size: calc(11px * var(--ui, 1));
 }
 .sbv-thumb-name {
   overflow: hidden;
@@ -543,11 +543,11 @@ a.sbv-pill-btn { display: inline-flex; align-items: center; text-decoration: non
   color: var(--text-dim);
   border-bottom: 1px dashed var(--border);
 }
-.sbv-thumb-broken-ico { font-size: 22px; opacity: 0.7; }
+.sbv-thumb-broken-ico { font-size: calc(22px * var(--ui, 1)); opacity: 0.7; }
 .sbv-thumb-broken-name {
   max-width: 100%;
   font-family: var(--mono);
-  font-size: 11px;
+  font-size: calc(11px * var(--ui, 1));
   color: var(--text-muted);
   overflow: hidden;
   text-overflow: ellipsis;
@@ -575,7 +575,7 @@ a.sbv-pill-btn { display: inline-flex; align-items: center; text-decoration: non
   cursor: pointer;
   text-align: left;
   font-family: var(--mono);
-  font-size: 12.5px;
+  font-size: calc(12.5px * var(--ui, 1));
 }
 .sbv-file-row:hover {
   background: var(--surface-hover);
@@ -587,7 +587,7 @@ a.sbv-pill-btn { display: inline-flex; align-items: center; text-decoration: non
   white-space: nowrap;
 }
 .sbv-file-cat, .sbv-file-size {
-  font-size: 11px;
+  font-size: calc(11px * var(--ui, 1));
   color: var(--text-dim);
 }
 
@@ -636,7 +636,7 @@ a.sbv-pill-btn { display: inline-flex; align-items: center; text-decoration: non
 /* Code viewer */
 .sbv-code-view {
   font-family: var(--mono);
-  font-size: 12.5px;
+  font-size: calc(12.5px * var(--ui, 1));
   line-height: 1.55;
   padding: 10px 0 28px;
 }
@@ -690,7 +690,7 @@ a.sbv-pill-btn { display: inline-flex; align-items: center; text-decoration: non
 /* Inline Diff & Log views */
 .sbv-diff-view {
   font-family: var(--mono);
-  font-size: 12px;
+  font-size: calc(12px * var(--ui, 1));
   line-height: 1.55;
   padding: 8px 0 28px;
 }
@@ -764,7 +764,7 @@ a.sbv-pill-btn { display: inline-flex; align-items: center; text-decoration: non
   margin: 0;
   padding: 14px 16px 28px;
   font-family: var(--mono);
-  font-size: 12px;
+  font-size: calc(12px * var(--ui, 1));
   line-height: 1.55;
   color: var(--text);
   white-space: pre;
@@ -797,13 +797,13 @@ a.sbv-pill-btn { display: inline-flex; align-items: center; text-decoration: non
 }
 .sbv-binary-name {
   font-family: var(--mono);
-  font-size: 14px;
+  font-size: calc(14px * var(--ui, 1));
   font-weight: 600;
   word-break: break-all;
 }
 .sbv-binary-meta {
   margin: 8px 0 18px;
-  font-size: 12px;
+  font-size: calc(12px * var(--ui, 1));
   color: var(--text-dim);
 }
 .sbv-binary-acts {
@@ -813,7 +813,7 @@ a.sbv-pill-btn { display: inline-flex; align-items: center; text-decoration: non
   justify-content: center;
   gap: 10px;
 }
-.sbv-binary-acts .sbv-pill-btn { padding: 7px 14px; font-size: 13px; }
+.sbv-binary-acts .sbv-pill-btn { padding: 7px 14px; font-size: calc(13px * var(--ui, 1)); }
 .sbv-primary-btn {
   display: inline-flex;
   align-items: center;
@@ -823,7 +823,7 @@ a.sbv-pill-btn { display: inline-flex; align-items: center; text-decoration: non
   background: linear-gradient(135deg, var(--btn-grad-1), var(--btn-grad-2));
   color: var(--btn-text);
   font-weight: 600;
-  font-size: 13px;
+  font-size: calc(13px * var(--ui, 1));
   text-decoration: none;
 }
 
@@ -869,7 +869,7 @@ a.sbv-pill-btn { display: inline-flex; align-items: center; text-decoration: non
   border: 1px solid var(--border, rgba(255, 255, 255, 0.08));
   border-left: 3px solid var(--accent, #7aa2f7);
   border-radius: 8px;
-  font-size: 12px;
+  font-size: calc(12px * var(--ui, 1));
   line-height: 1.5;
   color: var(--text-dim);
   background: rgba(127, 127, 127, 0.06);
@@ -909,7 +909,7 @@ a.sbv-pill-btn { display: inline-flex; align-items: center; text-decoration: non
   }
   .sbv-head-menu.open { display: flex; }
   .sbv-head-menu .sbv-icon-btn { width: auto; height: 44px; justify-content: flex-start; gap: 12px; padding: 0 12px; }
-  .sbv-menu-label { display: inline; font-size: 14px; color: var(--text); }
+  .sbv-menu-label { display: inline; font-size: calc(14px * var(--ui, 1)); color: var(--text); }
   .sbv-crumb-mid { flex-shrink: 0; max-width: 10ch; overflow: hidden; text-overflow: ellipsis; }
   .sbv-subbar { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; padding: 6px 10px; }
   .sbv-subbar::-webkit-scrollbar { display: none; }
@@ -970,7 +970,7 @@ a.sbv-pill-btn { display: inline-flex; align-items: center; text-decoration: non
   .sbv-standalone-root .sbv-head { background: none; border-bottom: 1px solid var(--border); padding: 0 0 8px; margin-bottom: 12px; }
   .sbv-standalone-root :is(.sbv-kind-badge, .sbv-head-actions, .sbv-subbar, .sbv-crumbs > :not(.sbv-crumb-cur)),
   .sbv-standalone-root .sbv-body :is(button, .sbv-mini-btn) { display: none !important; }
-  .sbv-standalone-root .sbv-crumb-cur { font-size: 15px; white-space: normal; overflow: visible; color: var(--text); }
+  .sbv-standalone-root .sbv-crumb-cur { font-size: calc(15px * var(--ui, 1)); white-space: normal; overflow: visible; color: var(--text); }
   /* code and tables: whole on paper */
   .sbv-standalone-root :is(.sbv-md-codeblock pre, .sbv-md-table-wrap, .sbv-code-view) { overflow: visible; }
   .sbv-standalone-root :is(.sbv-md-codeblock pre, .sbv-lc) { white-space: pre-wrap; overflow-wrap: anywhere; }

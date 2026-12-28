@@ -5,6 +5,7 @@
  */
 
 import './app/i18n.js';
+import './app/ui-scale.js';
 import { encodeRawUrl, resolveRelativePath } from './viewer/utils.js';
 import { detectLanguage, highlightCode, highlightLines } from './viewer/highlight.js';
 import { renderMarkdown } from './viewer/markdown.js';

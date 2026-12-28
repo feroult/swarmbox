@@ -1,6 +1,7 @@
 // First-class Settings panel (Appearance + SwarmBox / Sysop / Voice / Addons & System configs),
 // staged host config bar, live addon actions, and About popover.
 
+import { UI_SIZES, setUiSize, uiSize } from './ui-scale.js';
 import { boxFetch } from './box-call.js';
 import { state, dom, actions, refreshAgentRegistry } from './state.js';
 import {
@@ -734,6 +735,12 @@ export function renderAppearanceSection() {
     preview,
   ]);
 
+  const sizeRow = window.innerWidth <= 860 ? null : makeSettingRow({
+    title: t('settings.ui_size_title'),
+    desc: t('settings.ui_size_desc'),
+    control: makeSegmented(UI_SIZES.map((v) => ({ value: v, label: v === 'auto' ? t('settings.ui_size_auto') : `${v}%` })), uiSize(), (val) => { setUiSize(val); renderSettingsBody(); }),
+  });
+
   const lhRow = makeSettingRow({
     title: t('settings.line_height_title'),
     desc: t('settings.line_height_desc'),
@@ -753,7 +760,7 @@ export function renderAppearanceSection() {
     ),
   });
 
-  frag.appendChild(makeGroup(t('settings.typography'), makeScopeBadge('browser'), el('div', { class: 's-card' }, [fontRow, lhRow])));
+  frag.appendChild(makeGroup(t('settings.typography'), makeScopeBadge('browser'), el('div', { class: 's-card' }, [sizeRow, fontRow, lhRow].filter(Boolean))));
 
   // 3. Terminal Canvas card: Cursor style, cursor blink, scrollback buffer
   const resetBtn = el('button', {
@@ -773,6 +780,7 @@ export function renderAppearanceSection() {
         localStorage.removeItem('swarmbox-herdr-cursor-blink');
         localStorage.removeItem('swarmbox-herdr-scrollback');
       } catch (_) {}
+      setUiSize('auto');
       applyTheme(DEFAULT_THEME, true);
       applyTerminalPrefs();
       renderSettingsBody();

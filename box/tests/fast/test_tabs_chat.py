@@ -75,7 +75,7 @@ class Chats(unittest.TestCase):
         tab = self.open()
         self.assertEqual(self.tabs("send", tab, "--run", "/clear")["err"], "slash_refused")
         self.assertEqual(self.tabs("send", tab, "--input", "half a word")["err"], "unsupported")
-        self.tabs("send", tab, "--run", "slow")
+        self.tabs("send", tab, "--run", "slower")
         self.state(tab, "working")
         self.assertEqual(self.tabs("send", tab, "--run", "and this")["err"], "busy_tab")
         self.assertFalse(self.tabs("send", tab, "--input", "{Esc}")["submitted"])
