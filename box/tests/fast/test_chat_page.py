@@ -109,6 +109,8 @@ class ChatPage(unittest.TestCase):
           '```js', 'const a = `x`;', '```', '', '| a | b |', '| --- | --- |', '| 1 | 2 |', '', '1. first', '2. second', '', 'The end.'].join('\n');
         const shown = (s) => piecesOf(s).map((p) => renderMarkdown(p, '/w')).join('').replace(/<pre[\s\S]*?<\/pre>/g, '').replace(/<code[\s\S]*?<\/code>/g, '').replace(/<[^>]*>/g, '');
         for (let i = 1; i <= doc.length; i++) assert.doesNotMatch(shown(whole(doc.slice(0, i))), /\*\*|~~|```|\]\(|\| ?-|^\s*#/m, JSON.stringify(doc.slice(0, i).slice(-40)));
+        const short = '| a | b |\n|:--|-:|\n| 1 | 2 |';
+        assert.equal(whole(short), short); // a separator of one or two dashes is one
         // and what is drawn never goes back: the pieces before the last one stay as they were
         let before = [];
         for (let i = 1; i <= doc.length; i++) {

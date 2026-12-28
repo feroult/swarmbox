@@ -1,0 +1,1 @@
+- Fixed: in the Chat and the file viewer, a Markdown table whose separator row has only one or two dashes (`|:--|-:|`) is drawn as a table, as on GitHub, and no longer as plain text.

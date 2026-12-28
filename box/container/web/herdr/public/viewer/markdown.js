@@ -262,7 +262,7 @@ export function renderMarkdown(mdText, baseDir) {
   const out = [];
   let i = 0;
 
-  const isTableSep = (line) => /^\s*\|?\s*:?-{3,}:?\s*(?:\|\s*:?-{3,}:?\s*)+\|?\s*$/.test(line);
+  const isTableSep = (line) => /^\s*\|?\s*:?-+:?\s*(?:\|\s*:?-+:?\s*)+\|?\s*$/.test(line);
   const splitRow = (line) => {
     let t = line.trim();
     if (t.startsWith('|')) t = t.slice(1);
