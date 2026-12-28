@@ -68,7 +68,7 @@ Rich, with optional parts: the lowest common denominator would lose Claude Code'
 | Type | Carries |
 |---|---|
 | `user` | text, pictures, `waiting` (given during a turn) |
-| `text`, `thought` | Markdown, `live` while it grows |
+| `text`, `thought` | Markdown, `live` while it grows, `looking` while the answer to a command is on its way |
 | `tool` | name, kind (`read`, `edit`, `execute`, `search`, `fetch`, `agent`, `mcp`, `question`, `plan`, `other`), title, input, output, diffs, pictures, status (`writing`, `pending`, `running`, `done`, `failed`, `denied`, `stopped`), `parent` (the helper it belongs to), and when they apply: `exit` (a command's code), `created` (a file that did not exist), `links` (what a search found), `back` (it went on in the background), `hidden` (the agent's own housekeeping) |
 | `plan` | steps, each with a status |
 | `notice` | the box's words, with a `code` the page translates |
@@ -177,6 +177,7 @@ commands: { usage: async (S, args, { ask, cmd }) => 'Markdown' }
 - `ask(message)` sends the running agent one message beside its turn and gives its answer (it wakes one that sleeps); the adapter gives the answer
   up with `S.reply(name, value, error)` in `got`. `cmd` is the agent's program, for a subcommand of it.
 - `null` means "not here": the words go to the agent as a message. An error, or 20 s without an answer, is told in the conversation.
+- Its place is taken at once (`looking`), and the page says there that the answer is on its way.
 - The answer is Markdown, drawn as any text. It is not in the agent's history, nor in the title or the last answer of the chat.
 - `usageText` (`usage.mjs`) writes the numbers of `/usage` the same way for every agent.
 

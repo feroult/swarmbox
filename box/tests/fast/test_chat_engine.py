@@ -82,8 +82,11 @@ class Chat(unittest.TestCase):
         self.run_js("""
         const w = await boot(); const c = await w.fresh();
         await c.say('slow one'); await c.until((x) => x.items.at(-1).type === 'text');
-        const id = await c.say('/clock');
-        await c.until((x) => x.items.some((i) => i.id === `${id}:answer`));
+        const id = await c.say('/clock 200');
+        const answer = () => c.items.find((i) => i.id === `${id}:answer`);
+        need(answer().looking && !answer().text, 'nothing says that it is on its way');
+        await c.until(() => /noon/.test(answer().text));
+        need(!answer().looking, 'it still says that it is on its way');
         need(c.info.turn && !c.items.find((i) => i.id === id).waiting, 'it waited for the turn');
         await c.say('/clock wind'); await c.until((x) => /Wound/.test(said(x)));
         await c.done();
@@ -109,6 +112,7 @@ class Chat(unittest.TestCase):
         await c.say('/broken'); await c.until((x) => x.items.some((i) => i.code === 'agent_error' && /no clock/.test(i.text)));
         await c.say('/clock 5000'); await c.until((x) => x.items.some((i) => /in time/.test(i.text)));
         const id = await c.say('/pass on'); await c.until((x) => /You said: .pass on/.test(said(x))); await c.done();
+        need(c.items.find((i) => i.id === `${id}:answer`).hidden && !c.items.some((i) => i.looking), c.items);
         need(c.items.filter((i) => i.id === id).length === 1 && !c.items.find((i) => i.id === id).aside, c.items);
         await c.say('/clockwork'); await c.done();
         need(JSON.stringify(heard()) === '["/pass on","/clockwork"]', heard());
