@@ -68,6 +68,7 @@ export function acp(agent) {
     terminal: agent.terminal,
     past: agent.past || (() => []),
     kept: agent.kept || (() => true),
+    commands: agent.commands || {},
 
     begin(S, start) {
       S.x = { step: 'initialize', resume: (start.resume && start.resume.id) || null, load: Boolean(start.resume && start.resume.load), prompts: [], calls: {}, owed: {} };
@@ -199,6 +200,7 @@ export function acp(agent) {
     reply(S, m) {
       const x = S.x;
       const method = methodOf(m.id);
+      S.reply(m.id, m.result, m.error && (m.error.message || `error ${m.error.code}`));
       if (HANDSHAKE.test(method)) x.waits = false;
       if (m.error) { this.failed(S, method, m); return; }
       const r = m.result || {};
@@ -303,11 +305,12 @@ export function acp(agent) {
       if (S.x.prompts.length) S.set(keyOf(S.x.prompts[0]), { waiting: false });
     },
 
-    // A piece of a message. Pieces of one message share its id; an agent that gives none has them one after the other.
+    // A piece of a message. Pieces of one message share its id; an agent that gives none has them one after the other. One with no id
+    // after one that had it is another message: the agent's own words, as the answer to a command.
     chunk(S, u, type, extra) {
       const x = S.x;
       const last = x.chunk;
-      const goesOn = last && last.type === type && (type === 'user' || !u.messageId || last.message === u.messageId);
+      const goesOn = last && last.type === type && (type === 'user' || last.message === u.messageId);
       if (!goesOn) {
         let id = `${S.info.run}:${type}:${u.messageId || S.items.length}`;
         if (S.has(id)) id = `${id}:${S.items.length}`;

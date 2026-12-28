@@ -4,6 +4,7 @@
 //   items   user, text, thought, tool, plan, notice: what the page draws, in order
 //   asks    permission, question, plan: what waits for the person
 //   wants   the person's messages the agent has not been given yet
+//   asides  the commands the adapter answers itself that have no answer yet: never a message to the agent
 //   info    the settings and the state of the agent
 //
 // A window gets numbered changes (`ops`): all, set, append, info, ask, unask, want, unwant, wipe.
@@ -36,6 +37,8 @@ export class Session {
     this.byId = new Map();
     this.asks = new Map();
     this.wants = new Map();
+    this.asides = new Map();
+    this.calls = new Map(); // what the engine asked the running agent and waits for: { resolve, reject } by the message's name
     this.images = new Map();
     this.x = {}; // the adapter's own notes on the running process
     this.info = {
@@ -103,6 +106,14 @@ export class Session {
 
   unask(id) { if (this.asks.delete(id)) this.op({ op: 'unask', id }); }
 
+  // The adapter read the agent's answer to a message: whoever waits for it gets it. A log read again has nobody waiting.
+  reply(w, value, error = '') {
+    const c = this.calls.get(w);
+    if (!c) return;
+    this.calls.delete(w);
+    if (error) c.reject(Object.assign(new Error(error), { code: 'refused' })); else c.resolve(value);
+  }
+
   // The box's own words. `code` is what the page translates, `text` what everything else reads.
   notice(code, text, { level = 'info', ...args } = {}) {
     this.set(`n${this.info.run}.${this.items.length}.${this.now}`, { type: 'notice', level, code, text, args });
@@ -163,7 +174,17 @@ export class Session {
         break;
       case 'o': this.adapter.got(this, v); break;
       case 'e': this.stderr = String(v); break;
+      case 'aside':
+        this.asides.set(v.id, v);
+        this.set(v.id, { type: 'user', text: v.text, aside: true });
+        break;
+      case 'answer':
+        if (!this.asides.delete(v.id)) break;
+        if (v.error) this.notice('agent_error', v.error, { level: 'error', why: v.error });
+        else this.set(`${v.id}:answer`, { type: 'text', text: v.text, aside: true });
+        break;
       case 'want':
+        if (this.asides.delete(v.id)) this.set(v.id, { aside: undefined }); // it is one for the agent after all
         this.wants.set(v.id, v);
         this.op({ op: 'want', want: publicWant(this, v) });
         break;
@@ -203,12 +224,12 @@ export class Session {
   title() {
     const given = (this.meta.labels || {})['swarmbox.title'];
     if (given) return given;
-    const first = this.items.find((i) => i.type === 'user' && i.text);
+    const first = this.items.find((i) => i.type === 'user' && i.text && !i.aside);
     return this.info.title || (first ? shortTitle(first.text) : '');
   }
 
   lastText() {
-    const it = this.items.findLast((i) => i.type === 'text' && i.text && !i.parent);
+    const it = this.items.findLast((i) => i.type === 'text' && i.text && !i.parent && !i.aside);
     return it ? it.text : '';
   }
 
@@ -224,7 +245,7 @@ export class Session {
   }
 
   // Their words alone: what the conversation is named after.
-  requests(limit = 20) { return this.prompts(limit).map((p) => p.text); }
+  requests(limit = 20) { return this.prompts(limit).filter((p) => !this.get(p.id).aside).map((p) => p.text); }
 
   summary() {
     const i = this.info;
