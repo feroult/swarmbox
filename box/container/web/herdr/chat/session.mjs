@@ -177,14 +177,17 @@ export class Session {
       case 'aside':
         this.asides.set(v.id, v);
         this.set(v.id, { type: 'user', text: v.text, aside: true });
+        this.set(`${v.id}:answer`, { type: 'text', text: '', aside: true, looking: true }); // its answer comes here, whatever is written meanwhile
         break;
       case 'answer':
         if (!this.asides.delete(v.id)) break;
-        if (v.error) this.notice('agent_error', v.error, { level: 'error', why: v.error });
-        else this.set(`${v.id}:answer`, { type: 'text', text: v.text, aside: true });
+        this.set(`${v.id}:answer`, { looking: undefined, ...(v.error ? { type: 'notice', level: 'error', code: 'agent_error', text: v.error, args: { why: v.error } } : { text: v.text }) });
         break;
       case 'want':
-        if (this.asides.delete(v.id)) this.set(v.id, { aside: undefined }); // it is one for the agent after all
+        if (this.asides.delete(v.id)) { // it is one for the agent after all
+          this.set(v.id, { aside: undefined });
+          this.set(`${v.id}:answer`, { looking: undefined, hidden: true });
+        }
         this.wants.set(v.id, v);
         this.op({ op: 'want', want: publicWant(this, v) });
         break;

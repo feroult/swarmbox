@@ -439,6 +439,10 @@ const DRAW = {
   },
   text(e, it, ctx) {
     e.className = 'c-answer';
+    if (it.looking) { // the answer to a command, on its way
+      e.replaceChildren(el('div', { class: 'c-looking', role: 'status' }, el('span', { class: 'c-spin', 'aria-hidden': 'true' }), el('span', { text: t('chat.looking') })));
+      return;
+    }
     if (!e.__md) {
       e.__md = el('div', { class: 'sbv-md c-md' });
       e.replaceChildren(e.__md, el('div', { class: 'c-foot' }, copyButton(() => e.__text), timeEl(it.at)));

@@ -123,7 +123,8 @@ class TheChatPage(unittest.TestCase):
         self.click(page, ".c-step[data-kind=execute] .c-step-head")
         page.wait_for(one(".c-step[data-kind=execute] .c-out"))
         self.overflow(page)
-        self.assertTrue(page.eval(AT_END))
+        page.eval("%s.scrollTop = 1e6" % SCROLL)   # the press may have gone up to reach the step: the reader comes back down
+        page.wait_for(AT_END)
         self.shot(page, "answer")
         self.write(page, "ask first")
         self.click(page, ".c-send")
@@ -291,6 +292,20 @@ class TheChatPage(unittest.TestCase):
             self.shot(page, "there")
             self.click(page, "#ask-jump")
             page.wait_for(lit + " === 'the last words'", 10, "the last message, lit")
+
+    def test_a_command_the_adapter_answers_says_that_it_is_on_its_way(self):
+        for size in (DESK, PHONE):
+            a = self.chat("slow one")
+            page = self.open(size)
+            self.ready(page, a)
+            self.write(page, "/clock 1500")
+            self.click(page, ".c-send")
+            page.wait_for(one(".c-looking"))
+            page.wait_for("getComputedStyle(%s.querySelector('.c-looking')).opacity === '1'" % PANE)
+            self.shot(page, "looking")
+            self.says(page, "It is noon.")
+            self.assertFalse(page.eval(one(".c-looking")))
+            self.shot(page, "answered")
 
     def test_a_slow_wheel_leaves_the_end_and_the_keys_move_the_conversation(self):
         a = self.chat("many 40")
