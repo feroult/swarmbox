@@ -100,7 +100,7 @@ export const isBusy = (it) => it.type === 'tool' && BUSY.has(it.status);
 // around; the line that stands for them says how many did.
 const isQuiet = (it) => (it.type === 'thought' ? !it.live : (['done', 'failed'].includes(it.status) && it.kind !== 'edit' && it.kind !== 'agent'));
 // A thought with no words is nothing to read: the line under the conversation says that it thinks
-const isShown = (it) => !it.hidden && (it.type === 'thought' ? Boolean((it.text || '').trim()) : it.type !== 'text' || Boolean((it.text || '').trim()));
+const isShown = (it) => !it.hidden && (Boolean(it.looking) || !['thought', 'text'].includes(it.type) || Boolean((it.text || '').trim()));
 
 // The blocks of the conversation, in order: { key, items, steps, end, rows }. Steps (tools and thoughts) that follow each other are one
 // block. `rows` is how it is read: a step by itself ({ it }), or quiet ones in a row as one line that says what they were ({ fold, items }).

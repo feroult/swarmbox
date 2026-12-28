@@ -175,7 +175,7 @@ const groups = [
       await c.until((x) => x.items.at(-1).status === 'running');
       const t = Date.now();
       const id = await c.say('/usage');
-      await c.until((x) => x.items.some((i) => i.id === `${id}:answer`), 6000, 'the usage');
+      await c.until((x) => x.items.some((i) => i.id === `${id}:answer` && i.text), 6000, 'the usage');
       const ms = Date.now() - t;
       need(c.info.turn, 'it waited for the turn');
       need(/Context/.test(c.items.find((i) => i.id === `${id}:answer`).text), c.items.at(-1));

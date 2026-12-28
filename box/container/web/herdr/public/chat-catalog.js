@@ -37,7 +37,7 @@ const run = (status, o = {}) => step('execute', status, { name: 'Bash', input: {
 export const ITEMS = {
   user: [item('user', { text: 'The api in @src/api.py answers 500 for a key that does not exist. Fix it, and add a test.' }), item('user', { text: 'Like in this picture', images: [{ id: 'x', src: PIXEL }] }),
     item('user', { text: 'And then update the changelog', waiting: true }), item('user', { text: Array.from({ length: 30 }, (_, i) => `line ${i + 1} of a long message`).join('\n') })],
-  text: [item('text', { text: MD }), item('text', { text: 'It is being written, and **the bold is not clo', live: true })],
+  text: [item('text', { text: MD }), item('text', { text: 'It is being written, and **the bold is not clo', live: true }), item('text', { text: '', looking: true })],
   thought: [item('thought', { text: 'The handler lets a KeyError out. A lookup with a default is not enough: the caller must know.' }), item('thought', { text: 'Looking at', live: true })],
   read: ['writing', 'pending', 'running', 'done', 'failed', 'denied', 'stopped'].map((s) => step('read', s, { name: 'Read', title: '/home/agent/work/src/api.py', output: s === 'done' ? '1\timport json\n2\tfrom store import rows' : s === 'failed' ? 'No such file' : '' })),
   edit: [step('edit', 'writing', { name: 'Edit', typing: '{"file_path": "/home/agent/work/src/api.py", "old_string": "return self' }), step('edit', 'pending', { diffs: DIFF }), step('edit', 'running', { diffs: DIFF }), step('edit', 'done', { diffs: DIFF }),
