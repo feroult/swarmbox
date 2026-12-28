@@ -1,0 +1,1 @@
+- Fixed: the Chat no longer says "Finished in the background", with the whole text of the command, of a plain Claude Code command that took some seconds. A job that did run in the background is named by one line.

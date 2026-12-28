@@ -51,6 +51,8 @@ const titleOf = (name, i = {}) => {
   const s = i.file_path || i.notebook_path || i.command || i.pattern || i.url || i.query || i.description || i.skill || '';
   return s ? String(s).split('\n')[0].slice(0, 200) : name;
 };
+// A job goes by its description, and one with none by its whole command: its first line, cut, is its name.
+const jobName = (s) => String(s || '').trim().split('\n')[0].slice(0, 120);
 const control = (request, key = randomUUID()) => ({
   v: { type: 'control_request', request_id: `${request.subtype}#${key}`, request }, w: `${request.subtype}#${key}`,
 });
@@ -312,19 +314,21 @@ export default ({ hunks, env, maxOutput }) => {
           break;
         case 'compact_boundary': S.notice('compacted', 'Context compacted.', { before: m.compact_metadata && m.compact_metadata.pre_tokens }); break;
         case 'api_retry': S.patch({ activity: `retry:${m.attempt}` }); break;
-        case 'background_tasks_changed': S.patch({ tasks: m.tasks.filter((t) => !t.ambient).map((t) => ({ id: t.task_id, name: t.description, kind: t.task_type })) }); break;
-        case 'task_started': x.jobs[m.task_id] = { name: m.description || '', back: Boolean(m.is_backgrounded) }; break;
-        // The end of what ran in the background. A helper's words belong in its card; one the agent waited for needs no line at all.
+        case 'background_tasks_changed': S.patch({ tasks: m.tasks.filter((t) => !t.ambient).map((t) => ({ id: t.task_id, name: jobName(t.description), kind: t.task_type })) }); break;
+        case 'task_started': x.jobs[m.task_id] = { name: jobName(m.description), back: Boolean(m.is_backgrounded) }; break;
+        // The end of what ran in the background. A helper's words belong in its card. What the agent waited for
+        // needs no line at all: a plain command that takes some seconds is told of here too, just before its result.
         case 'task_notification': {
           const job = x.jobs[m.task_id];
           delete x.jobs[m.task_id];
           const it = S.get(m.tool_use_id);
+          const waited = job && !job.back && it && !it.back && (it.kind === 'agent' || it.status === 'running');
           if (it && it.back) {
             const code = /\(exit code (\d+)\)/.exec(m.summary || '');
             S.set(it.id, { back: false, status: { completed: 'done', failed: 'failed' }[m.status] || 'stopped', ...(code && Number(code[1]) ? { exit: Number(code[1]) } : {}), ...(it.kind === 'agent' && m.summary ? { output: m.summary.slice(0, maxOutput) } : {}) });
           }
-          if (job && !job.back && it && it.kind === 'agent') break;
-          const what = (job && job.name) || (it && it.about) || String(m.summary || '').split('\n')[0].slice(0, 120);
+          if (waited) break;
+          const what = (job && job.name) || jobName((it && it.about) || m.summary);
           S.notice('task', `Background task ${m.status}: ${what}`, { status: m.status, what });
           break;
         }

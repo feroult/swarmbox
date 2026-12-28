@@ -110,6 +110,16 @@ class Adapters(unittest.TestCase):
         end('h', 'completed', '**496**\\n\\n| a | b |'); end('b', 'failed', 'Background command "Build" failed (exit code 2)'); end('f', 'completed', 'long words');
         need(S.get('h').status === 'done' && S.get('h').output.startsWith('**496**') && S.get('b').status === 'failed' && S.get('b').exit === 2, S.items);
         need(notices().join() === 'Count,Build', notices()); // its name, never its report; and nothing for one that was waited for
+        // a plain command that takes some seconds is told of too, by its whole text when it has no description
+        const long = `python3 - <<'EOF'\\n${'x = 1\\n'.repeat(99)}EOF`;
+        start('c', 'Bash', { command: long, description: long }, null); end('c', 'completed', long);
+        need(notices().length === 2, notices());
+        // one that was sent to the background half way is one to tell of, by one line
+        start('d', 'Bash', { command: long, description: long }, null);
+        say({ type: 'user', uuid: 'u-d', message: { content: [{ type: 'tool_result', tool_use_id: 'd', content: 'x' }] }, tool_use_result: { backgroundTaskId: 't-d' } });
+        say({ type: 'system', subtype: 'background_tasks_changed', tasks: [{ task_id: 't-d', description: long, task_type: 'local_bash' }] });
+        end('d', 'completed', long);
+        need(notices()[2] === "python3 - <<'EOF'" && notices().length === 3 && S.info.tasks[0].name === notices()[2], notices());
         """)
 
     def test_claude_a_conversation_that_begins_with_a_paste_or_a_picture_is_one_to_go_on_with(self):
