@@ -279,9 +279,10 @@ const DRAW = {
 const timeEl = (at) => { const d = new Date(at || Date.now()); return el('time', { datetime: d.toISOString(), title: d.toLocaleString(locale()), text: d.toLocaleTimeString(locale(), { hour: '2-digit', minute: '2-digit' }) }); };
 
 function drawQuestion(e, it) {
+  e.hidden = it.status === 'pending'; // the request itself is on the page, with its options
   e.className = 'c-card c-qa';
   const rows = it.answers ? Object.entries(it.answers) : (it.questions || []).map((q) => [q.text, '']);
-  const none = it.status === 'denied' || it.status === 'stopped' ? t('chat.not_answered') : it.status === 'pending' ? t('chat.status_pending') : '';
+  const none = it.status === 'denied' || it.status === 'stopped' ? t('chat.not_answered') : '';
   e.replaceChildren(el('div', { class: 'c-card-head' }, icon('question'), el('span', { text: verbOf(it) }), !it.answers && none ? el('span', { class: 'c-meta', text: none }) : null),
     ...rows.map(([q, a]) => el('div', { class: 'c-qa-row' }, el('div', { class: 'c-q', text: q }), a ? el('div', { class: 'c-a', text: a }) : null)));
 }
@@ -289,11 +290,12 @@ function drawQuestion(e, it) {
 function drawPlan(e, it, ctx) {
   const text = it.plan || (it.input && it.input.plan) || '';
   e.className = 'c-card c-plan';
-  const st = it.status === 'done' ? 'plan_approved' : it.status === 'denied' ? 'plan_refused' : it.status === 'pending' ? 'status_pending' : '';
-  // i18n-keys: plan_approved plan_refused status_pending
+  e.hidden = it.status === 'pending'; // as a question
+  const st = it.status === 'done' ? 'plan_approved' : it.status === 'denied' ? 'plan_refused' : '';
+  // i18n-keys: plan_approved plan_refused
   const md = el('div', { class: 'sbv-md c-md' });
-  if (it.status !== 'pending') drawText(md, text, { cwd: ctx.cwd });
-  e.replaceChildren(el('div', { class: 'c-card-head' }, icon('plan'), el('span', { text: t('chat.plan') }), st ? el('span', { class: 'c-meta', text: t(`chat.${st}`) }) : null), ...(text && it.status !== 'pending' ? [md] : []));
+  drawText(md, text, { cwd: ctx.cwd });
+  e.replaceChildren(el('div', { class: 'c-card-head' }, icon('plan'), el('span', { text: t('chat.plan') }), st ? el('span', { class: 'c-meta', text: t(`chat.${st}`) }) : null), ...(text ? [md] : []));
 }
 
 // ctx: { cwd, home, open(path), picture(id) -> url, redraw(id), settled(element of an answer that is whole) }

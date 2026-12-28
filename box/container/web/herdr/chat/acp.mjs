@@ -162,7 +162,7 @@ export function acp(agent) {
         const c = m.result.content;
         const words = (q) => [].concat(c[q.id] ?? []).map((v) => (q.options.find((o) => o.id === String(v)) || { label: String(v) }).label)
           .concat(c[q.other] || []).join(', ');
-        S.set(a.tool, { answers: c ? Object.fromEntries(a.questions.map((q) => [q.text, words(q)])) : null });
+        S.set(a.tool, { answers: c ? Object.fromEntries(a.questions.map((q) => [q.text, words(q)])) : null, status: 'running' });
       }
       if (a.kind === 'permission' && S.has(a.tool)) {
         const o = a.options.find((y) => y.id === m.result.outcome.optionId);
@@ -175,6 +175,7 @@ export function acp(agent) {
       if (m.method === 'session/update') this.update(S, m.params.update);
       else if (m.method === 'session/request_permission') this.permission(S, m);
       else if (m.method === 'elicitation/create') {
+        if (S.has(m.params.toolCallId)) S.set(m.params.toolCallId, { status: 'pending' });
         S.ask({
           id: `a${m.id}`, raw: m.id, kind: 'question', tool: m.params.toolCallId, title: m.params.message || '', questions: questionsOf(m.params.requestedSchema),
         });
@@ -283,14 +284,23 @@ export function acp(agent) {
       }
       if (u.title) p.title = (u.kind === 'execute' && u.rawInput && u.rawInput.CommandLine) || (u.locations && u.locations[0] && u.locations[0].path) || u.title;
       if (u.rawInput) p.input = u.rawInput;
+      const asked = agent.askedIn && agent.askedIn(u);
+      if (asked) p.questions = asked;
       const out = textOf(u.content) || (typeof u.rawOutput === 'string' ? u.rawOutput : u.rawOutput && u.rawOutput.output);
       if (out) p.output = String(out).slice(0, MAX_OUTPUT);
       const diffs = diffsOf(u.content);
       if (diffs) p.diffs = diffs;
       if (was && was.status === 'denied') p.status = 'denied'; // the agent only says "failed"
+      S.quiet(); // what it was writing is whole
       S.set(id, p);
       S.x.chunk = null;
       if (p.status === 'running' && !S.x.replay) S.patch({ activity: `tool:${p.name || (was && was.name) || ''}` });
+    },
+
+    // Something new comes: what was being written is whole, and the prompt it answers was read.
+    goesOn(S) {
+      S.quiet();
+      if (S.x.prompts.length) S.set(keyOf(S.x.prompts[0]), { waiting: false });
     },
 
     // A piece of a message. Pieces of one message share its id; an agent that gives none has them one after the other.
@@ -301,10 +311,7 @@ export function acp(agent) {
       if (!goesOn) {
         let id = `${S.info.run}:${type}:${u.messageId || S.items.length}`;
         if (S.has(id)) id = `${id}:${S.items.length}`;
-        if (extra.live) {
-          S.quiet();
-          if (x.prompts.length) S.set(keyOf(x.prompts[0]), { waiting: false });
-        }
+        if (extra.live) this.goesOn(S);
         S.set(id, { type, text: '', ...extra });
         x.chunk = { type, id, message: u.messageId };
       }
@@ -318,10 +325,20 @@ export function acp(agent) {
       const { x } = S;
       const live = !x.replay;
       switch (u.sessionUpdate) {
-        case 'agent_message_chunk':
+        case 'agent_message_chunk': {
+          // an agent that tells the provider's error as words of its answer
+          const why = agent.errorIn && u.content && agent.errorIn(u.content.text || '');
+          if (why) {
+            if (live) { this.goesOn(S); S.patch({ error: why }); }
+            S.notice('agent_error', why, { level: 'error', why });
+            x.chunk = null;
+            break;
+          }
+          if (live && S.info.error) S.patch({ error: null }); // it tried again by itself
           this.chunk(S, u, 'text', { live });
           if (live) S.patch({ activity: 'writing' });
           break;
+        }
         case 'agent_thought_chunk':
           this.chunk(S, u, 'thought', { live });
           if (live) S.patch({ activity: 'thinking' });

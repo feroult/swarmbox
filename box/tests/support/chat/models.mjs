@@ -1,7 +1,7 @@
 // Scripted stand-ins for the models' APIs, so the real agents run with no login and always the same way. The last thing the person said
 // picks the answer: story, think, run COMMAND, edit, create, ask, fail, recall, long, markdown; and for Claude Code also plan, helper,
 // background, both. Anything else is said back.
-//   node models.mjs DIR     listens on two free ports of 127.0.0.1 and writes DIR/ports.json {claude, gemini}
+//   node models.mjs DIR [PORT PORT]   listens on two ports of 127.0.0.1 (free ones, unless named) and writes DIR/ports.json {claude, gemini}
 import fs from 'node:fs';
 import http from 'node:http';
 import path from 'node:path';
@@ -152,19 +152,19 @@ async function geminiAnswer(req, body, res) {
   res.end();
 }
 
-const serve = (answer) => new Promise((ok) => {
+const serve = (port, answer) => new Promise((ok) => {
   const s = http.createServer(async (req, res) => {
     let raw = '';
     for await (const c of req) raw += c;
     if (process.env.MODELS_DUMP) fs.appendFileSync(process.env.MODELS_DUMP, `${req.method} ${req.url} ${raw}\n`);
     await answer(req, raw, res);
-  }).listen(0, '127.0.0.1', () => ok(s.address().port));
+  }).listen(Number(port) || 0, '127.0.0.1', () => ok(s.address().port));
 });
-const claude = await serve(async (req, raw, res) => {
+const claude = await serve(process.argv[3], async (req, raw, res) => {
   if (!/\/v1\/messages(\?|$)/.test(req.url)) { res.writeHead(200, { 'content-type': 'application/json' }); res.end('{"input_tokens":10}'); return; }
   await claudeAnswer(JSON.parse(raw), res);
 });
-const gemini = await serve(async (req, raw, res) => {
+const gemini = await serve(process.argv[4], async (req, raw, res) => {
   if (!/enerateContent/.test(req.url)) { res.writeHead(200, { 'content-type': 'application/json' }); res.end(/countTokens/.test(req.url) ? '{"totalTokens":10}' : '{"models":[]}'); return; }
   await geminiAnswer(req, JSON.parse(raw), res);
 });

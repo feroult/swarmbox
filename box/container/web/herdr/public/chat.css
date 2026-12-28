@@ -214,6 +214,7 @@
 .c-chips { display: flex; gap: 2px; min-width: 0; overflow-x: auto; scrollbar-width: none; }
 .c-chips::-webkit-scrollbar { display: none; }
 .c-chip { flex: none; display: inline-flex; align-items: center; gap: 3px; height: 30px; padding: 0 8px; border: 0; border-radius: 9px; background: transparent; color: var(--text-muted); font-size: var(--fs); white-space: nowrap; cursor: pointer; max-width: 190px; }
+.c-chip[data-chip="model"] { flex: 0 1 auto; min-width: 64px; } /* the long name gives way, not the chip after it */
 .c-chip > span { overflow: hidden; text-overflow: ellipsis; }
 .c-chip svg { color: var(--text-dim); flex: none; }
 .c-chip[data-tone="bypass"] { color: var(--warn); }

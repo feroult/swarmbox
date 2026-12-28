@@ -204,6 +204,7 @@ class Chat(unittest.TestCase):
         need(await code(c.call('prompt', { text: 'x' })) === 'in_terminal' && await code(c.call('mode', { mode: 'edits' })) === 'in_terminal', 'two places');
         fs.writeFileSync(`${T}/agent/${native}.json`, '["alpha","beta in the terminal"]');
         tabs.rows[0].status = { state: 'working' }; need(await code(c.call('chat')) === 'busy', 'cut its work');
+        tabs.rows[0].status = { state: 'blocked' }; need(await code(c.call('chat')) === 'terminal_asks', 'dropped its question');
         tabs.rows[0].status = { state: 'idle' }; await c.call('chat');
         await c.until((x) => /beta in the terminal/.test(said(x)) && x.info.proc);
         need(tabs.closed.join() === 't1' && c.info.nativeId === native, tabs.closed);

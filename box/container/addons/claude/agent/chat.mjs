@@ -244,7 +244,7 @@ export default ({ hunks, env, maxOutput }) => {
       if (r.tool_name === 'AskUserQuestion') S.ask({ ...base, kind: 'question', questions: questionsOf(r.input) });
       else if (r.tool_name === 'ExitPlanMode') {
         S.ask({
-          ...base, kind: 'plan', text: r.input.plan || '',
+          ...base, title: 'The plan is ready', kind: 'plan', text: r.input.plan || '',
           options: [
             { id: 'acceptEdits', label: 'Approve, accept edits', role: 'plan_edits' },
             { id: 'default', label: 'Approve, ask for edits', role: 'plan_ask' },
@@ -349,7 +349,8 @@ export default ({ hunks, env, maxOutput }) => {
       const it = S.get(b.tool_use_id);
       if (!it) return;
       const r = m.tool_use_result ?? m.toolUseResult;
-      const out = flat(b.content);
+      // a helper sent to the background answers with words meant for the model alone: its own end is told later (task_notification)
+      const out = r && r.isAsync ? '' : flat(b.content);
       const pictures = Array.isArray(b.content) ? b.content.filter((p) => p.type === 'image' && p.source && p.source.data) : [];
       const failed = it.status === 'denied' || REFUSED.test(out) ? 'denied' : 'failed';
       S.set(it.id, {

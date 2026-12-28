@@ -539,7 +539,8 @@ export function createEngine(options = {}) {
   }
   function needsQuietTab(row) {
     const state = row && row.status && row.status.state;
-    if (state === 'working' || state === 'blocked') throw new ChatError('busy', 'it is working in the terminal: stop it or wait');
+    if (state === 'working') throw new ChatError('busy', 'it is working in the terminal: stop it or wait');
+    if (state === 'blocked') throw new ChatError('terminal_asks', 'it waits for an answer in the terminal: answer it there first');
   }
 
   let looking = false;

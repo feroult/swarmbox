@@ -37,7 +37,7 @@ export function createTabs({ env = process.env, bin = env.SWARMBOX_CHAT_TABS_CMD
     async open({ agent, cwd, title, args, yolo, chat, labels = {} }) {
       const more = Object.entries({ ...labels, 'swarmbox.chat': chat, 'swarmbox.persist': 'off' }).filter(([k]) => k !== 'swarmbox.title');
       const o = await call('open', '--agent', agent, '--cwd', cwd, ...(title ? ['--title', title] : []), '--agent-args', JSON.stringify(args), ...(yolo ? [] : ['--ask']),
-        ...more.flatMap(([k, v]) => ['--label', `${k}=${v}`]), '--focus');
+        ...more.flatMap(([k, v]) => ['--label', `${k}=${v}`])); // in the background: the page that asked goes there by itself, and another device stays where it is
       return o.tab;
     },
     close: (tab) => call('close', tab),

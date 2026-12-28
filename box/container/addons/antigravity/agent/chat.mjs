@@ -25,6 +25,8 @@ export default ({ acp, env }) => {
       if (u.name === 'call_mcp_tool') return 'mcp';
       return /subagent/.test(u.name || '') ? 'agent' : u.kind;
     },
+    askedIn: (u) => (u.name === 'ask_question' && u.rawInput && Array.isArray(u.rawInput.questions) ? u.rawInput.questions.map((q) => ({ text: String(q.question || '') })) : null),
+    errorIn: (text) => (text.match(/^\s*⚠ agent executor error: (?:generating and executing: )?([\s\S]*)/) || [])[1]?.trim() || '',
     past(cwd, cmd) {
       let out = '';
       try { out = execFileSync(cmd, ['conversations', 'list'], { cwd, encoding: 'utf8', timeout: 8000, stdio: ['ignore', 'pipe', 'ignore'] }); } catch (_) { return []; }

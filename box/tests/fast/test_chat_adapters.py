@@ -95,9 +95,12 @@ class Adapters(unittest.TestCase):
         self.run_js("""
         const plans = [];
         const tasks = new Set();
-        const S = fold('claude-modes', undefined, (s) => { for (const a of s.asks.values()) if (a.kind === 'plan' && !plans.includes(a)) plans.push(a); s.info.tasks.forEach((t) => tasks.add(t.name)); });
+        const helpers = new Set();
+        const S = fold('claude-modes', undefined, (s) => { for (const x of s.items) if (x.kind === 'agent' && x.status === 'done') helpers.add(x.output); for (const a of s.asks.values()) if (a.kind === 'plan' && !plans.includes(a)) plans.push(a); s.info.tasks.forEach((t) => tasks.add(t.name)); });
         need(/The plan/.test(plans[0].text) && plans[0].options.map((o) => o.role).join() === 'plan_edits,plan_ask,plan_keep', plans);
         need(tasks.has('A slow job') && !S.info.tasks.length, [...tasks]);
+        // what a helper in the background answers at once is for the model alone
+        need(helpers.size && ![...helpers].some((x) => /internal metadata/.test(x)), [...helpers]);
         need(S.items[0].code === 'cleared' && S.info.cost > 0 && S.info.effort === 'low', S.items[0]);
         """)
 
@@ -113,6 +116,25 @@ class Adapters(unittest.TestCase):
         need(S.items.map((i) => i.text).join('|') === 'one|Here it is.|two' && S.info.turn && S.get('two').waiting && S.items[1].live, S.items);
         chunk('m2', 'And two.'); need(!S.get('two').waiting && !S.items[1].live && S.items[3].live, S.items);
         o({ id: 'session/prompt#two', result: { stopReason: 'end_turn' } }); need(!S.info.turn && !S.items[3].live, S.items);
+        """)
+
+    def test_antigravity_tells_an_error_of_the_provider_and_its_old_questions_in_words_of_its_own(self):
+        self.run_js("""
+        const S = session('agy');
+        const o = (v) => S.feed({ t: 1, d: 'o', v });
+        const update = (u) => o({ method: 'session/update', params: { update: u } });
+        const words = (messageId, text) => update({ sessionUpdate: 'agent_message_chunk', messageId, content: { type: 'text', text } });
+        S.feed({ t: 1, d: 'start', v: {} });
+        S.feed({ t: 1, d: 'i', ...adapters.agy.prompt(S, { id: 'one', text: 'one' }) });
+        words('m1', 'I will look.');
+        update({ sessionUpdate: 'tool_call', toolCallId: 'q', name: 'ask_question', status: 'in_progress', kind: 'other', title: 'Run ask_question', rawInput: { questions: [{ question: 'Which color?', options: ['Blue'] }] } });
+        need(!S.items.some((i) => i.live) && S.get('q').questions[0].text === 'Which color?', S.items); // it writes no more: it waits
+        words('m2', '\\n⚠ agent executor error: generating and executing: Error 400, Message: refused\\n');
+        o({ id: 'session/prompt#one', result: { stopReason: 'end_turn' } });
+        const last = S.items.at(-1);
+        need(last.type === 'notice' && last.level === 'error' && last.text === 'Error 400, Message: refused' && S.info.error === last.text, last);
+        S.feed({ t: 1, d: 'i', ...adapters.agy.prompt(S, { id: 'two', text: 'two' }) }); words('m3', 'Better now.');
+        need(!S.info.error && S.items.at(-1).type === 'text', S.items);
         """)
 
     def test_auto_approve_is_only_given_when_it_was_chosen(self):
