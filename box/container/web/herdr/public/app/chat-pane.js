@@ -6,7 +6,7 @@ import { t, has, errorText } from './i18n.js';
 import { boxFetch, boxNow } from './box-call.js';
 import { statBoxPathCached, openFilePreview } from './file-preview.js';
 import { renderMermaidBlocks, followThemeChanges } from '../viewer/mermaid.js';
-import { KEEP_ITEMS, blocksOf, childrenOf, createModel } from './chat-model.js';
+import { KEEP_ITEMS, blocksOf, childrenOf, createModel, promptHistory } from './chat-model.js';
 import { ICONS, askEl, drawFold, drawItem, foldEl, seconds, setKids } from './chat-cards.js';
 import { createComposer } from './chat-composer.js';
 import { createChatScroll } from './chat-scroll.js';
@@ -21,6 +21,7 @@ export function createPane(address, { openTerminal }) {
   const boxes = new Map();      // the key of a run of steps, or of a line of folded ones -> its element
   const unfolded = new Set();   // runs whose older steps the reader asked for
   const sending = new Map();    // messages of this page the box has not answered yet
+  const sentHistory = [];       // prompts sent from this pane, so one stopped before echo stays recallable
   const askEls = new Map();
   let frame = 0;
   let loading = false;          // older items were asked for
@@ -76,6 +77,7 @@ export function createPane(address, { openTerminal }) {
     call: ask,
     send,
     notice: (text) => tell(text),
+    history: () => promptHistory({ items: M.items, wants: M.wants, sending, sent: sentHistory }),
     files: async (word) => {
       const r = await boxNow(`/api/chat/files?cwd=${encodeURIComponent(cwd())}&q=${encodeURIComponent(word)}`).catch(() => null);
       const d = r && r.ok ? await r.json().catch(() => null) : null;
@@ -99,6 +101,7 @@ export function createPane(address, { openTerminal }) {
   // The message shows in the conversation at once, by the name it will have there; the box may be away for a while (box-call.js waits)
   async function send(msg) {
     const id = crypto.randomUUID();
+    if (msg.text && msg.text.trim()) sentHistory.push({ id, text: msg.text });
     sending.set(id, { id, text: msg.text, images: msg.images });
     M.dirty.wants = true;
     reader.toEnd();
@@ -106,6 +109,8 @@ export function createPane(address, { openTerminal }) {
     const r = await call('prompt', { id, text: msg.text, ...(msg.images.length ? { images: msg.images.map(({ mime, data }) => ({ mime, data })) } : {}) });
     if (r.ok) { if (!socket.lost) tell(''); return; }
     sending.delete(id);
+    const idx = sentHistory.findIndex((x) => x.id === id);
+    if (idx >= 0) sentHistory.splice(idx, 1);
     M.dirty.wants = true;
     composer.restore(msg);
     tell(`${t('chat.not_sent')} · ${r.reason}`);

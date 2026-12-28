@@ -1,0 +1,1 @@
+- Added: in the Chat composer, press ArrowUp and ArrowDown to step through earlier prompts, slash commands, and stopped turns while keeping any unsent draft.

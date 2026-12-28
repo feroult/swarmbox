@@ -6,7 +6,7 @@
 import { el } from './dom.js';
 import { t, has } from './i18n.js';
 import { scrollWithin } from './ui-chrome.js';
-import { askedMenu, matchCommands } from './chat-model.js';
+import { askedMenu, matchCommands, stepHistory } from './chat-model.js';
 
 const DRAFT = 'swarmbox-chat-draft:';
 const MAX_SIDE = 2000;            // pixels of a picture's longer side: more is only slower to send
@@ -82,9 +82,9 @@ function formatSize(bytes) {
   return `${(n / (1024 * 1024)).toFixed(1)} MB`;
 }
 
-// createComposer({ id, info(), call(what, body), send({ text, images }), files(word), notice(text) })
+// createComposer({ id, info(), call(what, body), send({ text, images }), files(word), notice(text), history() })
 // -> { el, input, focus, sync, restore(text, images), isEmpty }
-export function createComposer({ id, info, call, send, files, notice }) {
+export function createComposer({ id, info, call, send, files, notice, history = () => [] }) {
   const input = el('textarea', { class: 'c-input-box', rows: '2', 'data-chat-input': '1', 'aria-label': t('chat.message'), autocomplete: 'off', enterkeyhint: 'enter' });
   const shots = el('div', { class: 'c-shots', hidden: '' });
   const pick = el('input', { type: 'file', accept: 'image/*', multiple: '', hidden: '', tabindex: '-1', 'aria-hidden': 'true' });
@@ -349,10 +349,13 @@ export function createComposer({ id, info, call, send, files, notice }) {
   if (typeof window !== 'undefined') window.addEventListener('resize', onWindowResize, { passive: true });
 
   const isEmpty = () => !input.value.trim() && !pictures.length;
+  let hist = { list: [], at: -1, draft: '', cycling: false };
+  const resetHistory = () => { hist = { list: [], at: -1, draft: '', cycling: false }; };
   function edited() { store.set(id, input.value); grow(); sync(); }
   function submit() {
     if (isEmpty() || input.disabled) return;
     const msg = { text: input.value, images: pictures };
+    resetHistory();
     input.value = '';
     pictures = [];
     if (box.classList.contains('is-expanded')) setExpanded(false);
@@ -361,12 +364,29 @@ export function createComposer({ id, info, call, send, files, notice }) {
     edited();
     send(msg);
   }
-  input.addEventListener('input', () => { edited(); lookForMenu(); });
+  input.addEventListener('input', () => { resetHistory(); edited(); lookForMenu(); });
+  input.addEventListener('pointerdown', () => { hist.cycling = false; });
   input.addEventListener('blur', () => setTimeout(() => { if (menu && !menu.from && document.activeElement !== input) closeMenu(); }, 120));
   const touch = typeof matchMedia === 'function' ? matchMedia('(pointer: coarse)') : { matches: false };
   input.addEventListener('keydown', (e) => {
     if (e.isComposing || e.keyCode === 229) return;
     if (menu && !menu.from && menuKey(e)) return;
+    if ((e.key === 'ArrowUp' || e.key === 'ArrowDown') && !e.altKey && !e.ctrlKey && !e.metaKey && !e.shiftKey) {
+      const res = stepHistory(hist, e.key === 'ArrowUp' ? -1 : 1, {
+        value: input.value, start: input.selectionStart, end: input.selectionEnd, list: history,
+      });
+      if (res.handled) {
+        e.preventDefault();
+        hist = res.st;
+        input.value = res.value;
+        closeMenu();
+        edited();
+        input.setSelectionRange(res.caret, res.caret);
+        input.scrollTop = res.caret === 0 ? 0 : input.scrollHeight;
+        return;
+      }
+    }
+    hist.cycling = false;
     // on a phone's keyboard Enter is a new line, and the button sends
     if (e.key === 'Enter' && !e.shiftKey && !e.altKey && (!touch.matches || e.ctrlKey || e.metaKey)) { e.preventDefault(); submit(); return; }
     if (e.key === 'Escape' && info().turn) { e.preventDefault(); call('stop'); }
@@ -412,6 +432,7 @@ export function createComposer({ id, info, call, send, files, notice }) {
     closeMenu,
     // a message that did not leave, or one taken back from the queue; never over what was written since
     restore({ text, images = [] }) {
+      resetHistory();
       input.value = input.value.trim() ? `${text}\n\n${input.value}` : text;
       pictures = [...images.filter((i) => i && i.data), ...pictures];
       drawPictures();

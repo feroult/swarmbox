@@ -208,3 +208,89 @@ export function matchCommands(commands, word, max = 40) {
   const rank = (c) => { const n = c.name.toLowerCase(); return n.startsWith(w) ? 0 : n.includes(w) ? 1 : 2; };
   return (commands || []).map((c) => ({ c, r: rank(c) })).filter((x) => x.r < 2).sort((a, b) => a.r - b.r).slice(0, max).map((x) => x.c);
 }
+
+// Chronological list of non-empty user prompts for composer ArrowUp/ArrowDown recall:
+// merges server items, queued wants, in-flight sends, and per-pane sent history (so even
+// a prompt stopped before the engine echoes it stays recallable), collapsing consecutive duplicates.
+export function promptHistory({ items = [], wants = [], sending = [], sent = [] } = {}) {
+  const iter = (xs) => (xs && typeof xs.values === 'function' ? [...xs.values()] : [...(xs || [])]);
+  const live = [];
+  const liveIds = new Set();
+  const addLive = (it) => {
+    if (!it) return;
+    if (it.id && liveIds.has(it.id)) return;
+    if (it.id) liveIds.add(it.id);
+    live.push(it);
+  };
+  for (const it of items) if (it && it.type === 'user' && !it.parent) addLive(it);
+  for (const w of iter(wants)) addLive(w);
+  for (const s of iter(sending)) addLive(s);
+
+  const sentList = iter(sent);
+  const sentIndex = new Map();
+  sentList.forEach((s, i) => { if (s && s.id && !sentIndex.has(s.id)) sentIndex.set(s.id, i); });
+
+  const out = [];
+  const emittedIds = new Set();
+  const pushText = (raw, id) => {
+    if (id) emittedIds.add(id);
+    const text = typeof raw === 'string' ? raw : '';
+    if (!text.trim()) return;
+    if (!out.length || out[out.length - 1] !== text) out.push(text);
+  };
+  let si = 0;
+  const flushSentUntil = (end) => {
+    for (; si < end; si++) {
+      const s = sentList[si];
+      if (!s) continue;
+      if (s.id && (emittedIds.has(s.id) || liveIds.has(s.id))) continue;
+      pushText(s.text, s.id);
+    }
+  };
+
+  for (const it of live) {
+    if (it.id && sentIndex.has(it.id)) {
+      const pos = sentIndex.get(it.id);
+      if (pos >= si) {
+        flushSentUntil(pos);
+        si = pos + 1;
+      }
+    }
+    pushText(it.text, it.id);
+  }
+  flushSentUntil(sentList.length);
+  return out;
+}
+
+// Pure shell-style ArrowUp (-1) / ArrowDown (+1) step for composer prompt history.
+// st: { list: string[], at: number, draft: string, cycling: boolean }
+export function stepHistory(st, dir, { value, start, end, list }) {
+  if (start !== end) return { handled: false, st };
+  const onFirst = !value.slice(0, start).includes('\n');
+  const onLast = !value.slice(end).includes('\n');
+  if (dir < 0) {
+    if (st.at < 0) {
+      if (!onFirst) return { handled: false, st };
+      const entries = list();
+      if (!entries.length) return { handled: false, st };
+      const nextAt = entries.length - 1;
+      const nextVal = entries[nextAt];
+      return { handled: true, value: nextVal, caret: nextVal.includes('\n') ? 0 : nextVal.length, st: { list: entries, at: nextAt, draft: value, cycling: true } };
+    }
+    if (!st.cycling && !onFirst) return { handled: false, st };
+    const nextAt = Math.max(0, st.at - 1);
+    const nextVal = st.list[nextAt];
+    return { handled: true, value: nextVal, caret: nextVal.includes('\n') ? 0 : nextVal.length, st: { ...st, at: nextAt, cycling: true } };
+  }
+  if (dir > 0) {
+    if (st.at < 0) return { handled: false, st };
+    if (!st.cycling && !onLast) return { handled: false, st };
+    const nextAt = st.at + 1;
+    if (nextAt >= st.list.length) {
+      return { handled: true, value: st.draft, caret: st.draft.length, st: { list: [], at: -1, draft: '', cycling: false } };
+    }
+    const nextVal = st.list[nextAt];
+    return { handled: true, value: nextVal, caret: nextVal.length, st: { ...st, at: nextAt, cycling: true } };
+  }
+  return { handled: false, st };
+}
