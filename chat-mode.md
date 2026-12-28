@@ -198,8 +198,9 @@ Lessons already paid for:
      (e.g., via agent client protocol)".
    - *Claude Code* ([legal and compliance](https://code.claude.com/docs/en/legal-and-compliance)): a person may sign in to the unmodified binary with
      their own plan. A product that runs it needs the Commercial Terms, and developers may not offer that login or route requests through plan
-     credentials. Whether a third-party screen over the program mode is ordinary use of a plan is **not written**. Ask Anthropic before Chat becomes the
-     default.
+     credentials. Whether a third-party screen over the program mode is ordinary use of a plan is **not written**.
+     *Precedent:* T3 Code already does it: it starts the installed `claude` in the same program mode, with the person's own login. That lowers the
+     risk; it is not a permission. So this does not block the work: follow the rules as they change, and keep the Terminal as the way out.
    - *Limits:* third-party reports say program mode counts like the terminal today, and that a separate credit for it was announced and
      then paused in June 2026. Not confirmed on an Anthropic page.
 2. **The size of moving the rest of the box** (above).
@@ -211,9 +212,13 @@ Lessons already paid for:
 
 ## Order of work
 
+**The first round is steps 1 to 4, for Claude Code and Antigravity only.** Codex is step 5, the other agents step 6; until then they stay in the
+Terminal, as today. T3 is not part of this work.
+
 Each step is useful alone and leaves the Terminal as it is. Chat stays behind a setting until step 6.
 
-0. **Real models first.** Use the PoC, or step 1, with real logins for some days. Scripted answers are short and polite. Fix the Markdown bug.
+0. **Fix the Markdown bug. Real models early:** the owner signs in and uses the PoC, or step 1 as soon as it runs, for some days. Scripted answers are
+   short and polite. The code of steps 1 to 3 does not wait for it; the end of step 4 does.
 1. **Engine, holder, format, two adapters**, rewritten as product code with tests, and the conformance suite with scripted models in CI. *Done when*
    the 59 cases and the resistance cases pass there.
 2. **Launch as the box does:** guard, auto-approve, MCP, context, trust. *Done when* a chat and a tab of the same agent have the same tools and rules.
@@ -224,7 +229,7 @@ Each step is useful alone and leaves the Terminal as it is. Chat stays behind a 
 
 ## Open choices
 
-- Ask Anthropic about the program mode in a third-party screen. *Needed before Chat is the default.*
+- Whether to ask Anthropic about the program mode in a third-party screen. *Worth asking; it blocks nothing.*
 - Which view opens by default, and when to swap. *Recommended: Terminal first.*
 - Whether chats join `swarmbox-tabs` or get a command of their own. *Recommended: join, since every consumer already uses it.*
 - The Studio's own Markdown reader, repaired, or a proven library.
