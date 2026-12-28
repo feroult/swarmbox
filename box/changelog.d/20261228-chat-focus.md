@@ -1,0 +1,3 @@
+- Fixed: while you write in a chat, the page stays on it: another window or program that changes the active tab no longer takes you to another agent in the middle of a message.
+- Fixed: a Studio window left open since before an update no longer pulls every other window to a chat it cannot show.
+- Fixed: pictures dropped on a chat are attached to the message.

@@ -70,6 +70,19 @@ class Studio(unittest.TestCase):
                            stderr=subprocess.PIPE, universal_newlines=True, timeout=60)
         self.assertEqual(p.returncode, 0, p.stdout + p.stderr)
 
+    def test_a_page_that_takes_a_chat_for_a_terminal_does_not_make_it_the_active_tab(self):
+        self.run_js("""
+        const a = await make(); const b = await make();
+        await until(() => row(a) && row(b));
+        await api('POST', `/api/tabs/${b}/focus?by=page`, {});
+        const { readActiveTab } = await import('./hc-client.mjs');
+        assert.equal(readActiveTab(), b);
+        const s = ws(`/ws/pty/${a}?cols=100&rows=30&clientId=old`);
+        await until(() => s.code);
+        assert.deepEqual(s.got.map((m) => m.type), ['closed']);
+        assert.equal(readActiveTab(), b);
+        """)
+
     def test_a_message_of_the_page_arrives_and_a_repeat_of_its_request_sends_it_once(self):
         # box-call.js names each action (X-SwarmBox-Action), so the gateway reads the body before the route passes it on
         self.run_js(r"""

@@ -518,6 +518,7 @@ function connectEvents({ background = false } = {}) {
         last: state.lastServerActive,
         activeId: state.activeId,
         known: state.terminals.some((t) => t.address === msg.active),
+        writing: Boolean(document.activeElement?.matches('[data-chat-input]') && document.activeElement.value.trim()),
         switchedMs: state.lastLocalTabSwitchMs,
         typedMs: state.lastTerminalKeyMs,
       });

@@ -671,6 +671,13 @@ export function createPtyBridge({ hc, eventClients, writeActiveTab, sizeLog = ()
 
   async function handlePtyConnection(ws, url, req = null) {
     const termId = decodeURIComponent(url.pathname.slice('/ws/pty/'.length));
+    // A page loaded before the Chat was there takes a chat for a terminal, and tries again without end: refused before it can name it the
+    // box's active tab, which pulled every other page to it. `closed`: that page's own word for a terminal not to try again.
+    if (hc.chats && hc.chats.get(termId)) {
+      ws.send(JSON.stringify({ type: 'closed', reason: 'chat' }));
+      ws.close();
+      return;
+    }
     const cols = clampCols(url.searchParams.get('cols') || 100);
     const rows = clampRows(url.searchParams.get('rows') || 30);
     const history = clampHistory(url.searchParams.get('history'));

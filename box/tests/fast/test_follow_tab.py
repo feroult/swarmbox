@@ -42,6 +42,10 @@ console.log(JSON.stringify(followsActive(%s, 1000000)));""" % json.dumps(case))
     def test_a_page_typed_in_still_follows_a_program_of_the_box(self):
         self.assertTrue(self.follows(typedMs=999999, by=""))
 
+    def test_a_page_with_a_message_half_written_stays_whoever_switches(self):
+        self.assertFalse(self.follows(writing=True, by=""))
+        self.assertFalse(self.follows(writing=True, typedMs=0))
+
     def test_an_old_snapshot_never_pulls_the_page_back(self):
         self.assertFalse(self.follows(last="t2"))
         self.assertFalse(self.follows(switchedMs=999000))

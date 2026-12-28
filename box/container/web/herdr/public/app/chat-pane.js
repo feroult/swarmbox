@@ -349,6 +349,11 @@ export function createPane(address, { openTerminal }) {
     if (m && await statBoxPathCached(m[1], cwd(), '')) { code.dataset.path = '1'; code.title = t('chat.open_file'); }
   });
 
+  root.addEventListener('input', () => { state.lastTerminalKeyMs = Date.now(); }); // the person is at it (follow-tab.js)
+  root.addEventListener('dragover', (e) => { if (e.dataTransfer && [...e.dataTransfer.types].includes('Files')) { e.preventDefault(); root.dataset.drop = '1'; } });
+  root.addEventListener('dragleave', (e) => { if (!root.contains(e.relatedTarget)) delete root.dataset.drop; });
+  root.addEventListener('drop', (e) => { delete root.dataset.drop; if (!e.dataTransfer || !e.dataTransfer.files.length) return; e.preventDefault(); composer.addPictures(e.dataTransfer.files); });
+
   return {
     address, root, composer, model: M,
     show() {
@@ -364,8 +369,4 @@ export function createPane(address, { openTerminal }) {
     dispose() { socket.close(); reader.dispose(); clearInterval(ticker); root.remove(); },
     say: tell,
   };
-  root.addEventListener('input', () => { state.lastTerminalKeyMs = Date.now(); }); // the person is at it (follow-tab.js)
-  root.addEventListener('dragover', (e) => { if (e.dataTransfer && [...e.dataTransfer.types].includes('Files')) { e.preventDefault(); root.dataset.drop = '1'; } });
-  root.addEventListener('dragleave', (e) => { if (!root.contains(e.relatedTarget)) delete root.dataset.drop; });
-  root.addEventListener('drop', (e) => { delete root.dataset.drop; if (!e.dataTransfer || !e.dataTransfer.files.length) return; e.preventDefault(); composer.addPictures(e.dataTransfer.files); });
 }

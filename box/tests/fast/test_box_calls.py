@@ -114,7 +114,7 @@ def node(test, cwd, script):
     home = tempfile.mkdtemp(prefix="sb-box-calls-")
     test.addCleanup(shutil.rmtree, home, True)
     r = subprocess.run(["node", "--input-type=module", "-e", script], cwd=cwd, capture_output=True, text=True, timeout=30,
-                       env={"PATH": os.environ["PATH"], "HOME": home, "XDG_RUNTIME_DIR": home})
+                       env={"PATH": os.environ["PATH"], "HOME": home, "XDG_RUNTIME_DIR": home, "SB_RUN_DIR": os.path.join(home, "run")})
     test.assertEqual(r.returncode, 0, r.stderr)
     return json.loads(r.stdout.strip().splitlines()[-1])
 
