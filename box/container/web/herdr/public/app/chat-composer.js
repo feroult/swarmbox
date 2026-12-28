@@ -11,11 +11,22 @@ import { askedMenu, matchCommands } from './chat-model.js';
 const DRAFT = 'swarmbox-chat-draft:';
 const MAX_SIDE = 2000;            // pixels of a picture's longer side: more is only slower to send
 const MAX_PICTURES = 10;
+const CTX_COLORS = [
+  'var(--info, #89b4fa)',
+  'var(--accent, #cba6f7)',
+  'var(--warn, #f9e2af)',
+  'var(--ok, #7ee09b)',
+  'var(--error, #f57c96)',
+  'var(--accent-bright, #e5c8ff)',
+];
 const svg = (d, size = 16) => `<svg viewBox="0 0 16 16" width="${size}" height="${size}" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
 const ICO = {
   attach: svg('<path d="M8 3.2v9.6M3.2 8h9.6"/>'), send: svg('<path d="M8 13V3.3M3.8 7.3L8 3l4.2 4.3"/>'),
   stop: '<svg viewBox="0 0 16 16" width="14" height="14" fill="currentColor" aria-hidden="true"><rect x="3.5" y="3.5" width="9" height="9" rx="2"/></svg>',
   chev: svg('<path d="M4.5 6.3L8 9.7l3.5-3.4"/>', 11), close: svg('<path d="M4.5 4.5l7 7M11.5 4.5l-7 7"/>', 12),
+  file: svg('<path d="M4 1.8h5.2L12.5 5v9.2H4z"/><path d="M9 2v3.2h3.4"/>', 13),
+  expand: svg('<path d="M9.5 2.5h4v4M6.5 13.5h-4v-4M13.5 2.5L9 7M2.5 13.5L7 9"/>', 13),
+  collapse: svg('<path d="M9.5 6.5h4M9.5 6.5v-4M9.5 6.5l4-4M6.5 9.5h-4M6.5 9.5v4M6.5 9.5l-4 4"/>', 13),
 };
 const store = {
   get(id) { try { return localStorage.getItem(DRAFT + id) || ''; } catch (_) { return ''; } },
@@ -54,43 +65,68 @@ async function readPicture(file) {
     c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
     out = c.toDataURL(file.type === 'image/png' ? 'image/png' : 'image/jpeg', 0.9);
   }
-  return { mime: /^data:([^;]+)/.exec(out)[1], data: out.slice(out.indexOf(',') + 1), src: out };
+  return {
+    mime: /^data:([^;]+)/.exec(out)[1],
+    data: out.slice(out.indexOf(',') + 1),
+    src: out,
+    name: file.name || 'image.png',
+    size: file.size || 0,
+  };
+}
+
+function formatSize(bytes) {
+  const n = Number(bytes);
+  if (!Number.isFinite(n) || n <= 0) return '';
+  if (n < 1024) return `${n} B`;
+  if (n < 1024 * 1024) return `${Math.max(1, Math.round(n / 1024))} KB`;
+  return `${(n / (1024 * 1024)).toFixed(1)} MB`;
 }
 
 // createComposer({ id, info(), call(what, body), send({ text, images }), files(word), notice(text) })
 // -> { el, input, focus, sync, restore(text, images), isEmpty }
 export function createComposer({ id, info, call, send, files, notice }) {
-  const input = el('textarea', { class: 'c-input-box', rows: '1', 'data-chat-input': '1', 'aria-label': t('chat.message'), autocomplete: 'off', enterkeyhint: 'enter' });
+  const input = el('textarea', { class: 'c-input-box', rows: '2', 'data-chat-input': '1', 'aria-label': t('chat.message'), autocomplete: 'off', enterkeyhint: 'enter' });
   const shots = el('div', { class: 'c-shots', hidden: '' });
   const pick = el('input', { type: 'file', accept: 'image/*', multiple: '', hidden: '', tabindex: '-1', 'aria-hidden': 'true' });
   const button = (cls, html, label) => { const b = el('button', { type: 'button', class: cls, title: label, 'aria-label': label }); b.innerHTML = html; return b; };
+  const expandLabel = (expanded) => (expanded ? words('chat.collapse', 'Collapse') : words('chat.expand', 'Expand'));
+  const expandBtn = button('c-expand', ICO.expand, expandLabel(false));
+  expandBtn.setAttribute('aria-pressed', 'false');
+  const taWrap = el('div', { class: 'c-ta-wrap' }, input, expandBtn);
   const attach = button('c-icon-btn c-attach', ICO.attach, t('chat.attach'));
   const sendBtn = button('c-send', ICO.send, t('chat.send'));
   const stopBtn = button('c-stop', ICO.stop, t('chat.stop'));
   const chips = el('div', { class: 'c-chips' });
   const context = el('button', { type: 'button', class: 'c-ctx', hidden: '' });
   const pop = el('div', { class: 'c-pop', hidden: '' });
-  const box = el('div', { class: 'c-box' }, shots, input, el('div', { class: 'c-bar' }, attach, chips, el('span', { class: 'c-gap' }), context, stopBtn, sendBtn), pick);
+  const box = el('div', { class: 'c-box' }, shots, taWrap, el('div', { class: 'c-bar' }, attach, chips, el('span', { class: 'c-gap' }), context, stopBtn, sendBtn), pick);
   const root = el('div', { class: 'c-composer' }, pop, box);
   let pictures = [];
 
   // ---- the menu over the composer: commands, files, or the choices of a setting
 
-  let menu = null; // { items: [{ label, about, on, run }], at, from: the control that opened it or null }
+  let menu = null; // { items: [{ label, about, ico, on, run }], at, from: the control that opened it or null, kind?: 'command' | 'file' }
   function closeMenu(back = false) {
     if (!menu) return;
     const { from } = menu;
     menu = null;
     pop.hidden = true;
+    delete pop.dataset.align;
+    delete pop.dataset.menu;
     pop.replaceChildren();
     input.removeAttribute('aria-activedescendant');
     if (from) { from.setAttribute('aria-expanded', 'false'); if (back) from.focus(); }
   }
   function drawMenu() {
     if (!menu || !menu.items.length) { closeMenu(); return; }
+    pop.dataset.align = 'left';
+    if (menu.kind) pop.dataset.menu = menu.kind;
+    else delete pop.dataset.menu;
     const list = el('div', { class: 'c-menu', role: 'listbox', 'aria-label': menu.label }, menu.items.map((m, i) => {
+      const ico = m.ico ? el('span', { class: 'c-menu-ico', 'aria-hidden': 'true' }) : null;
+      if (ico) ico.innerHTML = m.ico;
       const o = el('div', { class: 'c-menu-item', role: 'option', id: `c-opt-${id}-${i}`, 'aria-selected': i === menu.at ? 'true' : 'false', 'data-on': m.on ? '1' : null },
-        el('span', { class: 'c-menu-l', text: m.label }), m.about ? el('span', { class: 'c-menu-a', text: m.about }) : null);
+        ico, el('span', { class: 'c-menu-l', text: m.label }), m.about ? el('span', { class: 'c-menu-a', text: m.about }) : null);
       o.addEventListener('pointerdown', (e) => { if (e.pointerType === 'mouse') e.preventDefault(); }); // the focus stays where it is
       o.addEventListener('click', () => m.run());
       return o;
@@ -133,10 +169,11 @@ export function createComposer({ id, info, call, send, files, notice }) {
     } else {
       const found = await files(want.word);
       if (mine !== asked || document.activeElement !== input) return;
-      items = found.map((f) => ({ label: f.split('/').pop(), about: f, run: () => take(want.from, `@${f}`) }));
+      items = found.map((f) => ({ ico: ICO.file, label: f.split('/').pop(), about: f, run: () => take(want.from, `@${f}`) }));
     }
     if (!items.length) { closeMenu(); return; }
-    menu = { items, at: 0, from: null, label: t(want.kind === 'command' ? 'chat.commands' : 'chat.files') };
+    const label = t(want.kind === 'command' ? 'chat.commands' : 'chat.files');
+    menu = { items, at: 0, from: null, kind: want.kind, label, head: label };
     drawMenu();
   }
 
@@ -175,9 +212,26 @@ export function createComposer({ id, info, call, send, files, notice }) {
     const c = info().context;
     if (!c) return;
     const n = (x) => Number(x || 0).toLocaleString();
+    const parts = (c.parts || []).filter((p) => Number(p.tokens) > 0);
+    const partTotal = parts.reduce((sum, p) => sum + Number(p.tokens), 0);
+    const usedPct = c.size ? Math.min(100, Math.round((c.used / c.size) * 100)) : 0;
+    const bar = parts.length
+      ? el('div', { class: 'c-ctx-bar', 'aria-hidden': 'true' },
+          parts.map((p, idx) => el('i', { style: { width: `${((Number(p.tokens) / partTotal) * 100).toFixed(2)}%`, background: CTX_COLORS[idx % CTX_COLORS.length] } })))
+      : (c.size > 0
+        ? el('div', { class: 'c-ctx-bar', 'aria-hidden': 'true' },
+            el('i', { style: { width: `${usedPct}%`, background: CTX_COLORS[1] } }))
+        : null);
+    pop.dataset.align = 'right';
+    delete pop.dataset.menu;
     pop.replaceChildren(el('div', { class: 'c-menu-head', text: t('chat.context') }), el('div', { class: 'c-ctx-card' },
       el('p', { text: t('chat.context_of', { used: n(c.used), size: n(c.size) }) }),
-      ...(c.parts || []).filter((p) => p.tokens).map((p) => el('div', { class: 'c-ctx-row' }, el('span', { text: p.name }), el('span', { text: n(p.tokens) }))),
+      bar,
+      ...parts.map((p, idx) => el('div', { class: 'c-ctx-row' },
+        el('span', { class: 'c-ctx-label' },
+          el('i', { class: 'c-ctx-dot', style: { background: CTX_COLORS[idx % CTX_COLORS.length] }, 'aria-hidden': 'true' }),
+          p.name),
+        el('span', { text: n(p.tokens) }))),
       info().cost ? el('div', { class: 'c-ctx-row is-cost' }, el('span', { text: t('chat.cost') }), el('span', { text: `$${info().cost.toFixed(2)}` })) : null));
     pop.hidden = false;
     menu = { items: [], at: 0, from: context };
@@ -191,8 +245,21 @@ export function createComposer({ id, info, call, send, files, notice }) {
     shots.hidden = !pictures.length;
     shots.replaceChildren(...pictures.map((p) => {
       const b = button('c-shot-x', ICO.close, t('chat.remove_picture'));
-      b.addEventListener('click', () => { pictures = pictures.filter((x) => x !== p); drawPictures(); sync(); input.focus(); });
-      return el('span', { class: 'c-shot' }, el('img', { src: p.src, alt: t('chat.picture') }), b);
+      b.addEventListener('click', () => {
+        pictures = pictures.filter((x) => x !== p);
+        drawPictures();
+        grow();
+        sync();
+        requestAnimationFrame(grow);
+        input.focus();
+      });
+      const name = p.name || t('chat.picture');
+      const sizeText = formatSize(p.size);
+      const src = p.src || (p.mime && p.data ? `data:${p.mime};base64,${p.data}` : '');
+      return el('span', { class: 'c-shot' },
+        el('img', { src, alt: name, width: '32', height: '32' }),
+        el('span', { class: 'c-shot-meta' }, el('b', { text: name, title: name }), sizeText ? el('s', { text: sizeText }) : null),
+        b);
     }));
   }
   async function addPictures(list) {
@@ -203,7 +270,9 @@ export function createComposer({ id, info, call, send, files, notice }) {
       try { pictures.push(await readPicture(f)); } catch (_) { notice(t('chat.bad_picture', { name: f.name || '' })); }
     }
     drawPictures();
+    grow();
     sync();
+    requestAnimationFrame(grow);
     return true;
   }
   attach.addEventListener('click', () => pick.click());
@@ -212,7 +281,73 @@ export function createComposer({ id, info, call, send, files, notice }) {
 
   // ---- typing and sending
 
-  const grow = () => { input.style.height = 'auto'; input.style.height = `${input.scrollHeight}px`; };
+  function grow() {
+    if (!input.isConnected) return;
+    const prevTop = input.scrollTop;
+    const cs = getComputedStyle(input);
+    const narrow = typeof window !== 'undefined' && window.innerWidth <= 860;
+    const expanded = box.classList.contains('is-expanded');
+    const vh = typeof window !== 'undefined' ? window.innerHeight : 860;
+    const parsedMin = parseFloat(cs.minHeight);
+    const parsedMax = parseFloat(cs.maxHeight);
+    const minH = Number.isFinite(parsedMin) && parsedMin > 0 ? parsedMin : (expanded ? 180 : (narrow ? 44 : 50));
+    const maxH = Number.isFinite(parsedMax) && parsedMax > 0 ? parsedMax : (expanded ? Math.min(vh * 0.62, 520) : (narrow ? Math.min(vh * 0.32, 180) : Math.min(vh * 0.44, 340)));
+    input.style.overflowY = 'hidden';
+    input.style.height = 'auto';
+    const needed = Math.max(minH, input.scrollHeight);
+    const clamped = Math.min(needed, maxH);
+    input.style.height = `${Math.ceil(clamped)}px`;
+    const scrolling = needed > maxH + 2;
+    input.style.overflowY = scrolling ? 'auto' : 'hidden';
+    if (scrolling && prevTop) input.scrollTop = prevTop;
+  }
+  function setExpanded(on) {
+    box.classList.toggle('is-expanded', on);
+    expandBtn.setAttribute('aria-pressed', on ? 'true' : 'false');
+    const label = expandLabel(on);
+    expandBtn.title = label;
+    expandBtn.setAttribute('aria-label', label);
+    expandBtn.innerHTML = on ? ICO.collapse : ICO.expand;
+  }
+  expandBtn.addEventListener('click', () => {
+    setExpanded(!box.classList.contains('is-expanded'));
+    grow();
+    input.focus({ preventScroll: true });
+  });
+  let mounted = false;
+  let lastBoxW = 0;
+  let lastWinH = typeof window !== 'undefined' ? window.innerHeight : 0;
+  let growFrame = 0;
+  function cleanupResize() {
+    if (boxObserver) boxObserver.disconnect();
+    if (typeof window !== 'undefined') window.removeEventListener('resize', onWindowResize);
+  }
+  const scheduleGrow = () => {
+    if (growFrame) return;
+    growFrame = requestAnimationFrame(() => {
+      growFrame = 0;
+      if (mounted && !root.isConnected) { cleanupResize(); return; }
+      grow();
+    });
+  };
+  const onWindowResize = () => {
+    if (mounted && !root.isConnected) { cleanupResize(); return; }
+    scheduleGrow();
+  };
+  const boxObserver = typeof ResizeObserver === 'function' ? new ResizeObserver((entries) => {
+    if (root.isConnected) mounted = true;
+    else if (mounted) { cleanupResize(); return; }
+    const w = entries[0] ? Math.round(entries[0].contentRect.width) : 0;
+    const vh = typeof window !== 'undefined' ? window.innerHeight : 0;
+    if (w > 0 && (w !== lastBoxW || vh !== lastWinH)) {
+      lastBoxW = w;
+      lastWinH = vh;
+      scheduleGrow();
+    }
+  }) : null;
+  if (boxObserver) boxObserver.observe(box);
+  if (typeof window !== 'undefined') window.addEventListener('resize', onWindowResize, { passive: true });
+
   const isEmpty = () => !input.value.trim() && !pictures.length;
   function edited() { store.set(id, input.value); grow(); sync(); }
   function submit() {
@@ -220,6 +355,7 @@ export function createComposer({ id, info, call, send, files, notice }) {
     const msg = { text: input.value, images: pictures };
     input.value = '';
     pictures = [];
+    if (box.classList.contains('is-expanded')) setExpanded(false);
     drawPictures();
     closeMenu();
     edited();
@@ -238,7 +374,7 @@ export function createComposer({ id, info, call, send, files, notice }) {
   sendBtn.addEventListener('click', () => { submit(); if (!touch.matches) input.focus(); });
   stopBtn.addEventListener('click', () => call('stop'));
   // a tap on the box is a tap on its text
-  box.addEventListener('click', (e) => { if (e.target === box || e.target.classList.contains('c-bar') || e.target.classList.contains('c-gap')) input.focus(); });
+  box.addEventListener('click', (e) => { if (e.target === box || e.target === taWrap || e.target.classList.contains('c-bar') || e.target.classList.contains('c-gap')) input.focus(); });
   root.addEventListener('focusout', () => setTimeout(() => { if (menu && menu.from && !root.contains(document.activeElement)) closeMenu(); }, 120));
 
   // What the agent's state changes here
@@ -277,9 +413,10 @@ export function createComposer({ id, info, call, send, files, notice }) {
     // a message that did not leave, or one taken back from the queue; never over what was written since
     restore({ text, images = [] }) {
       input.value = input.value.trim() ? `${text}\n\n${input.value}` : text;
-      pictures = [...images.filter((i) => i.data), ...pictures];
+      pictures = [...images.filter((i) => i && i.data), ...pictures];
       drawPictures();
       edited();
+      requestAnimationFrame(grow);
     },
   };
 }

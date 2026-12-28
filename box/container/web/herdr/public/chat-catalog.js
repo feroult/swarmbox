@@ -35,11 +35,11 @@ const step = (kind, status, o = {}) => item('tool', { kind, status, name: kind, 
 const run = (status, o = {}) => step('execute', status, { name: 'Bash', input: { command: 'python3 -m pytest tests/ -q' }, title: 'python3 -m pytest tests/ -q', about: 'Run the tests', ...o });
 
 export const ITEMS = {
-  user: [item('user', { text: 'The api answers 500 for a key that does not exist. Fix it, and add a test.' }), item('user', { text: 'Like in this picture', images: [{ id: 'x', src: PIXEL }] }),
+  user: [item('user', { text: 'The api in @src/api.py answers 500 for a key that does not exist. Fix it, and add a test.' }), item('user', { text: 'Like in this picture', images: [{ id: 'x', src: PIXEL }] }),
     item('user', { text: 'And then update the changelog', waiting: true }), item('user', { text: Array.from({ length: 30 }, (_, i) => `line ${i + 1} of a long message`).join('\n') })],
   text: [item('text', { text: MD }), item('text', { text: 'It is being written, and **the bold is not clo', live: true })],
   thought: [item('thought', { text: 'The handler lets a KeyError out. A lookup with a default is not enough: the caller must know.' }), item('thought', { text: 'Looking at', live: true })],
-  read: ['writing', 'pending', 'running', 'done', 'failed', 'denied', 'stopped'].map((s) => step('read', s, { name: 'Read', title: '/home/agent/work/src/api.py', output: s === 'done' ? '1  import json\n2  from store import rows' : s === 'failed' ? 'No such file' : '' })),
+  read: ['writing', 'pending', 'running', 'done', 'failed', 'denied', 'stopped'].map((s) => step('read', s, { name: 'Read', title: '/home/agent/work/src/api.py', output: s === 'done' ? '1\timport json\n2\tfrom store import rows' : s === 'failed' ? 'No such file' : '' })),
   edit: [step('edit', 'writing', { name: 'Edit', typing: '{"file_path": "/home/agent/work/src/api.py", "old_string": "return self' }), step('edit', 'pending', { diffs: DIFF }), step('edit', 'running', { diffs: DIFF }), step('edit', 'done', { diffs: DIFF }),
     step('edit', 'done', { diffs: LONG }), step('edit', 'failed', { diffs: DIFF, output: 'The file changed since it was read' }), step('edit', 'denied', { diffs: DIFF }), step('edit', 'stopped', { diffs: DIFF })],
   execute: [run('writing', { input: undefined, typing: '{"command": "python3 -m py' }), run('pending'), run('running', { seconds: 74 }), run('done', { output: '\u001b[32m14 passed\u001b[0m in 0.42s' }), run('done'), run('failed', { output: 'E   KeyError: 7\n1 failed, 13 passed in 0.51s' }), run('denied'), run('stopped')],
@@ -98,9 +98,26 @@ function show(root) {
 }
 
 if (typeof document !== 'undefined') {
-  let theme = null;
-  try { theme = THEMES[localStorage.getItem('swarmbox-herdr-theme')]; } catch (_) { /* a private window */ }
-  for (const [k, v] of Object.entries((theme || THEMES[DEFAULT_THEME]).css || {})) document.documentElement.style.setProperty(k, v);
+  const setTheme = (name) => {
+    const key = THEMES[name] ? name : DEFAULT_THEME;
+    const theme = THEMES[key];
+    for (const [k, v] of Object.entries(theme.css || {})) document.documentElement.style.setProperty(k, v);
+    document.documentElement.dataset.theme = key;
+    document.documentElement.dataset.colorScheme = (theme.css && theme.css['color-scheme']) || 'dark';
+    return key;
+  };
+  let initial = DEFAULT_THEME;
+  try {
+    const q = new URLSearchParams(location.search).get('theme');
+    initial = (q && THEMES[q]) ? q : (localStorage.getItem('swarmbox-herdr-theme') || DEFAULT_THEME);
+  } catch (_) { /* a private window */ }
+  const activeKey = setTheme(initial);
+  const picker = document.getElementById('cat-theme');
+  if (picker) {
+    picker.replaceChildren(...Object.entries(THEMES).map(([k, t]) => el('option', { value: k, text: t.label })));
+    picker.value = activeKey;
+    picker.addEventListener('change', () => setTheme(picker.value));
+  }
   applyI18n(document);
   show(document.getElementById('catalog'));
 }

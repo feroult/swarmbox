@@ -23,6 +23,10 @@ const diffsOf = (content) => {
   const d = (content || []).filter((c) => c.type === 'diff');
   return d.length ? d.map((c) => ({ path: c.path, hunks: hunks(c.oldText || '', c.newText || '') })) : undefined;
 };
+const isCreated = (content) => {
+  const d = (content || []).filter((c) => c.type === 'diff');
+  return d.length > 0 && d.every((c) => !c.oldText);
+};
 const textOf = (content) => (content || []).filter((c) => c.type === 'content' && c.content.type === 'text').map((c) => c.content.text).join('\n');
 
 // The questions of an elicitation form: one property each; `<name>_other` is the free words of `<name>`.
@@ -289,7 +293,10 @@ export function acp(agent) {
       const out = textOf(u.content) || (typeof u.rawOutput === 'string' ? u.rawOutput : u.rawOutput && u.rawOutput.output);
       if (out) p.output = String(out).slice(0, MAX_OUTPUT);
       const diffs = diffsOf(u.content);
-      if (diffs) p.diffs = diffs;
+      if (diffs) {
+        p.diffs = diffs;
+        if (isCreated(u.content)) p.created = true;
+      }
       if (was && was.status === 'denied') p.status = 'denied'; // the agent only says "failed"
       S.quiet(); // what it was writing is whole
       S.set(id, p);

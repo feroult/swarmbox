@@ -383,22 +383,54 @@ class TheChatPage(unittest.TestCase):
             got = page.eval("Number(getComputedStyle(document.documentElement).getPropertyValue('--ui'))")
             self.assertEqual(got, scale, size)
             if size is not PHONE:
-                self.assertAlmostEqual(page.eval(text), 14 * scale, delta=0.1)
+                self.assertAlmostEqual(page.eval(text), 15.5 * scale, delta=0.1)
             self.overflow(page)
             # the column takes its part of a wide pane, and the composer is as wide as the messages
             col, box, pane = page.eval("['.c-feed', '.c-foot-in', '.c-scroll'].map((c) => %s.querySelector(c).getBoundingClientRect().width)" % PANE)
             if size is not PHONE:
-                self.assertAlmostEqual(col, min(max(780 * scale, pane * 0.6), 1240 * scale, pane - 48), delta=16, msg=size)
+                self.assertAlmostEqual(col, min(max(760 * scale, pane * 0.86), 1060 * scale, pane - 48), delta=16, msg=size)
                 self.assertAlmostEqual(col, box, delta=2)
         page = self.open()
         self.ready(page, a)
         self.says(page, "You said: hello")
         page.eval("import('/app/ui-scale.js').then((m) => m.setUiSize('125'))")
-        page.wait_for("%s === 17.5" % text, 5, "the chosen size")
+        page.wait_for("Math.abs(%s - 19.375) < 0.05" % text, 5, "the chosen size")
         page.navigate(self.stack.url + "/")
         self.ready(page, a)
         self.says(page, "You said: hello")
-        page.wait_for("%s === 17.5" % text, 5, "the chosen size after a reload")
+        page.wait_for("Math.abs(%s - 19.375) < 0.05" % text, 5, "the chosen size after a reload")
+
+    def test_the_composer_grows_upward_with_images_and_no_early_scrollbar(self):
+        a = self.chat()
+        page = self.open()
+        self.ready(page, a)
+        paste = """(async (n) => { const d = new DataTransfer();
+          for (let i = 0; i < n; i++) { const c = document.createElement('canvas'); c.width = 200; c.height = 120; c.getContext('2d').fillRect(0, 0, 200, 120);
+            const b = await new Promise((r) => c.toBlob(r)); d.items.add(new File([b], 'shot-' + i + '.png', { type: 'image/png' })); }
+          %s.dispatchEvent(new ClipboardEvent('paste', { clipboardData: d, bubbles: true, cancelable: true })); })""" % INPUT
+        measure = """(() => { const t = %s, r = t.getBoundingClientRect();
+          return { sh: t.scrollHeight, ch: t.clientHeight, oy: getComputedStyle(t).overflowY, top: r.top, bottom: r.bottom }; })()""" % INPUT
+        base = page.eval(measure)
+        self.assertEqual(base["oy"], "hidden")
+        page.eval("(%s)(1)" % paste)
+        page.wait_for("%s.querySelectorAll('.c-shot').length === 1" % PANE, 10, "1 attached image")
+        self.write(page, "First line of a note\nSecond line of a note")
+        page.eval("new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)))")
+        m1 = page.eval(measure)
+        self.assertLessEqual(m1["sh"], m1["ch"] + 2)
+        self.assertEqual(m1["oy"], "hidden")
+        self.assertAlmostEqual(m1["bottom"], base["bottom"], delta=2)
+        page.eval("(%s)(3)" % paste)
+        page.wait_for("%s.querySelectorAll('.c-shot').length === 4" % PANE, 10, "4 attached images")
+        self.write(page, "\nThird line\nFourth line\nFifth line\nSixth line")
+        page.eval("new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)))")
+        m2 = page.eval(measure)
+        self.assertLessEqual(m2["sh"], m2["ch"] + 2)
+        self.assertEqual(m2["oy"], "hidden")
+        self.assertGreater(m2["ch"], m1["ch"] + 40)
+        self.assertLess(m2["top"], m1["top"] - 40)
+        self.assertAlmostEqual(m2["bottom"], base["bottom"], delta=2)
+        self.overflow(page)
 
     def test_another_tab_and_back_keeps_the_place_and_the_draft(self):
         a = self.chat("many 60")
