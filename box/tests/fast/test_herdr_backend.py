@@ -548,6 +548,7 @@ class HerdrShellBackendTest(unittest.TestCase):
             "SWARMBOX_TEST_HERDR_WEB": self.fake_web,
             "SWARMBOX_TEST_LIB": os.path.join(ROOT, "container", "scripts"),
             "SWARMBOX_TEST_RUN_DIR": self.run_dir,
+            "SB_RUN_DIR": self.run_dir,
             "FAKE_HC_STATE": self.state_file,
             "FAKE_HC_LOG": self.log_file,
         }

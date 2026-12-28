@@ -291,6 +291,27 @@ class TheChatPage(unittest.TestCase):
         page.eval("(document.activeElement.blur(), window.dispatchEvent(new Event('focus')))")
         self.assertTrue(page.eval("document.activeElement === %s" % INPUT))
 
+    def test_nothing_takes_the_page_from_who_writes(self):
+        a, b = self.chat("alpha", title="A"), self.chat("beta", title="B")
+        page = self.open()
+        self.ready(page, b)
+        writes = "document.activeElement === %s && %s.dataset.chat" % (INPUT, PANE)
+        self.click(page, '.agent-card[data-row-for="%s"]' % a)
+        page.wait_for("(%s) === %s" % (writes, js(a)), 3, "the focus in the chat that was picked")
+        pause = "new Promise((r) => setTimeout(r, 1400))"   # past the time a page's own switch counts (follow-tab.js)
+        self.write(page, "half a")
+        page.eval(pause)
+        self.api("POST", "/api/tabs/%s/focus?by=another-page" % b)
+        page.eval(pause)
+        self.assertEqual(page.eval(writes), a)
+        # typed a moment ago, nothing left in the box: it stays too
+        page.eval("(%s.select(), document.execCommand('delete'))" % INPUT)
+        self.api("POST", "/api/tabs/%s/focus?by=another-page" % a)
+        page.eval("new Promise((r) => setTimeout(r, 300))")
+        self.api("POST", "/api/tabs/%s/focus?by=another-page" % b)
+        page.eval(pause)
+        self.assertEqual(page.eval(writes), a)
+
     def test_a_slow_finger_leaves_the_end(self):
         a = self.chat("many 40")
         page = self.open(PHONE)
