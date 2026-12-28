@@ -1,0 +1,1 @@
+- Fixed: in the Chat, the title of a table's column stands on the same side as its numbers.

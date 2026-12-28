@@ -137,7 +137,8 @@
 .c-md.sbv-md :is(th, td) { border: 0; border-bottom: 1px solid var(--border); padding: 8px 14px; }
 .c-md.sbv-md td { min-width: 7ch; vertical-align: middle; }
 .c-md.sbv-md tr:last-child td { border-bottom: 0; }
-.c-md.sbv-md th { background: var(--code-head); color: var(--text-dim); font-size: calc(11.5px * var(--ui, 1)); font-weight: 600; text-transform: uppercase; letter-spacing: 0.04em; border-bottom: 1px solid var(--border-strong); text-align: left; }
+.c-md.sbv-md th { background: var(--code-head); color: var(--text-dim); font-size: calc(11.5px * var(--ui, 1)); font-weight: 600; text-transform: uppercase; letter-spacing: 0.04em; border-bottom: 1px solid var(--border-strong); }
+.c-md.sbv-md th:not([align]) { text-align: left; } /* one with a side of its own stands over its numbers */
 .c-md.sbv-md :not(pre) > code { border: 1px solid var(--border); border-radius: 5px; -webkit-box-decoration-break: clone; box-decoration-break: clone; padding: 0.1em 0.38em; background: var(--surface-2); font-size: 0.86em; }
 .c-md.sbv-md blockquote { margin: 0.9em 0; padding: 8px 14px; border-left: 3px solid var(--accent); border-radius: 0 8px 8px 0; background: var(--surface); color: var(--text-muted); font-size: calc(14px * var(--ui, 1)); }
 /* the mark at the end of an answer being written (chat-text.js says which line) */

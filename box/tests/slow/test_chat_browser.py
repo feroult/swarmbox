@@ -305,6 +305,8 @@ class TheChatPage(unittest.TestCase):
             self.shot(page, "looking")
             self.says(page, "It is noon.")
             self.assertFalse(page.eval(one(".c-looking")))
+            self.assertEqual(page.eval("[...%s.querySelectorAll('.c-md th, .c-md td')].map((e) => getComputedStyle(e).textAlign.replace('start', 'left'))" % PANE),
+                             ["left", "right"] * 2)   # a title stands on the side of its column
             self.shot(page, "answered")
 
     def test_a_slow_wheel_leaves_the_end_and_the_keys_move_the_conversation(self):
