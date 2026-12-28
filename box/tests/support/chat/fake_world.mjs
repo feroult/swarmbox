@@ -22,7 +22,7 @@ export default ({ acp, env }) => acp({
   terminal: (S) => ({ yolo: S.info.mode === 'free', args: ['--resume', S.info.nativeId] }),
   authMethod: () => null,
   commands: {
-    clock: async (S, args) => { await new Promise((r) => setTimeout(r, Number(args) || 0)); return 'It is **noon**.'; },
+    clock: async (S, args) => { await new Promise((r) => setTimeout(r, Number(args) || 0)); return 'It is **noon**.\\n\\n| City | Hour |\\n|---|---:|\\n| Rio | 12 |'; },
     'clock wind': async () => 'Wound.',
     broken: async () => { throw new Error('no clock here'); },
     pass: async () => null,
