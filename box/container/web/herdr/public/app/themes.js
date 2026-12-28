@@ -12,6 +12,8 @@ export const THEMES = {
     label: 'Catppuccin',
     css: {
       '--bg': '#11111b',
+      '--code-bg': '#151523',
+      '--code-head': '#1c1c2c',
       '--surface': '#181825',
       '--sheet': '#1a1a28',
       '--band': '#29293e',
@@ -57,6 +59,8 @@ export const THEMES = {
     label: 'Purple Glow',
     css: {
       '--bg': '#0c0b10',
+      '--code-bg': '#100e17',
+      '--code-head': '#171422',
       '--surface': '#12101a',
       '--sheet': '#15121d',
       '--band': '#27222f',
@@ -112,6 +116,8 @@ export const THEMES = {
     label: 'Tokyo Night',
     css: {
       '--bg': '#16161e',
+      '--code-bg': '#191a24',
+      '--code-head': '#202333',
       '--surface': '#1a1b26',
       '--sheet': '#1d1f2c',
       '--band': '#282d42',
@@ -157,6 +163,8 @@ export const THEMES = {
     label: 'Nord',
     css: {
       '--bg': '#242933',
+      '--code-bg': '#292f3b',
+      '--code-head': '#333a49',
       '--surface': '#2e3440',
       '--sheet': '#313846',
       '--band': '#3e4759',
@@ -202,6 +210,8 @@ export const THEMES = {
     label: 'Rosé Pine',
     css: {
       '--bg': '#191724',
+      '--code-bg': '#1d1a2b',
+      '--code-head': '#242036',
       '--surface': '#1f1d2e',
       '--sheet': '#221f32',
       '--band': '#2e2a45',
@@ -247,6 +257,8 @@ export const THEMES = {
     label: 'Catppuccin Latte',
     css: {
       '--bg': '#eff1f5',
+      '--code-bg': '#f8f9fc',
+      '--code-head': '#e6e9f1',
       '--surface': '#e6e9ef',
       '--sheet': '#f4f6fa',
       '--band': '#d4d8e2',
@@ -301,6 +313,8 @@ export const THEMES = {
     label: 'Rosé Pine Dawn',
     css: {
       '--bg': '#faf4ed',
+      '--code-bg': '#fffbf6',
+      '--code-head': '#efe5dc',
       '--surface': '#f2e9e1',
       '--sheet': '#fffaf3',
       '--band': '#e2d7cc',
@@ -355,6 +369,8 @@ export const THEMES = {
     label: 'Tokyo Night Day',
     css: {
       '--bg': '#e6e7ed',
+      '--code-bg': '#f3f4f8',
+      '--code-head': '#dde0ea',
       '--surface': '#dcdfe8',
       '--sheet': '#f1f2f6',
       '--band': '#cbd1df',
@@ -378,7 +394,7 @@ export const THEMES = {
       '--surface-3': '#ced4e2',
       '--ok': '#316112',
       '--warn': '#784b08',
-      '--error': '#ab1b38',
+      '--error': '#a01633',
       'color-scheme': 'light',
     },
     xterm: {

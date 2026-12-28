@@ -26,6 +26,9 @@ export function createPane(address, { openTerminal }) {
   let loading = false;          // older items were asked for
   let turnAt = 0;
   let ticker = null;
+  let litEl = null;
+  let litTimer = 0;
+  const clearLit = () => { clearTimeout(litTimer); litTimer = 0; if (litEl) { delete litEl.dataset.lit; litEl = null; } };
 
   const feed = el('div', { class: 'c-feed' });
   const older = el('div', { class: 'c-older', hidden: '' }, el('span', { class: 'c-spin', 'aria-hidden': 'true' }), el('span', { text: t('chat.loading_older') }));
@@ -168,7 +171,10 @@ export function createPane(address, { openTerminal }) {
         }));
         const open = unfolded.has(r.fold);
         drawFold(line, r.items, open);
-        return [line, ...(open ? r.items.map(nodeOf) : [])];
+        if (!open) return [line];
+        const wrap = boxOf(`${r.fold}:kids`, () => el('div', { class: 'c-fold-kids' }));
+        order(wrap, r.items.map(nodeOf));
+        return [line, wrap];
       }));
       return list;
     }));
@@ -211,6 +217,7 @@ export function createPane(address, { openTerminal }) {
     }
     asks.hidden = !askEls.size;
     asks.dataset.more = askEls.size > 1 ? '1' : '0';
+    root.dataset.asking = askEls.size ? '1' : '0';
   }
 
   // The one line of what it is doing: `thinking`, `writing`, `tool:NAME`, `retry:N`, `stopping`, `compacting`
@@ -303,6 +310,7 @@ export function createPane(address, { openTerminal }) {
 
   // To a message of the person (the last-prompt bar), through the older ones when the page let it go or never had it
   async function reveal(id) {
+    clearLit();
     while (id && !root.hidden && !M.byId.has(id) && M.before > 0) {
       if (loading) await new Promise((r) => { setTimeout(r, 50); });
       else if (!await loadOlder(500)) break;
@@ -312,8 +320,10 @@ export function createPane(address, { openTerminal }) {
     const e = nodes.get(id);
     if (!e || !e.isConnected) { tell(t('chat.failed')); return false; }
     reader.goTo(e);
+    clearLit();
+    litEl = e;
     e.dataset.lit = '1';
-    setTimeout(() => { delete e.dataset.lit; }, 1600);
+    litTimer = setTimeout(clearLit, 1600);
     return true;
   }
 
@@ -366,7 +376,7 @@ export function createPane(address, { openTerminal }) {
     hide() { root.hidden = true; composer.closeMenu(); socket.close(); },
     reveal,
     revive: socket.revive,
-    dispose() { socket.close(); reader.dispose(); clearInterval(ticker); root.remove(); },
+    dispose() { socket.close(); reader.dispose(); clearInterval(ticker); clearLit(); root.remove(); },
     say: tell,
   };
 }
