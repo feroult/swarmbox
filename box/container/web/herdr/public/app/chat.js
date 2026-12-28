@@ -124,6 +124,7 @@ export function initChat() {
     up: () => Boolean(shown),
     focus: () => { if (shown) shown.composer.focus(); },
     paste: (data) => { if (shown) shown.composer.addPictures(data && data.files); },
+    reveal: (prompt) => (shown ? shown.reveal(prompt.id) : false),
     away: () => !state.chatOn,
     rowsChanged,
     follows: otherView,

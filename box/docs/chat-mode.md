@@ -142,6 +142,7 @@ The rules that keep it calm:
   (`POST /v1/chats/adopt`). It waits for a terminal that works or asks, and a terminal that asks before it acts gives a chat that asks.
   A conversation that cannot be found from the terminal's folder is refused, with its terminal left open.
 - The end holds a reader who is there, and lets go at the first pixel up. Page Up and Page Down move the conversation from the composer too.
+- The last-prompt bar (`docs/last-prompt.md`) is over a chat as over a terminal: the person's messages, and the way to each.
 - On a phone Enter is a new line and the button sends; the keys of the terminal and its Sysop bar make room, with the Sysop in the top bar.
 
 ## The adapter

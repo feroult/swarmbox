@@ -280,14 +280,14 @@ export function createPane(address, { openTerminal }) {
 
   // ---- older messages
 
-  async function loadOlder() {
+  async function loadOlder(limit = PAGE) {
     const first = M.items[0];
-    if (!first) return;
+    if (!first) return false;
     loading = true;
     older.hidden = false;
     let page = null;
     try {
-      const r = await boxNow(url(`items?before=${encodeURIComponent(first.id)}&limit=${PAGE}`));
+      const r = await boxNow(url(`items?before=${encodeURIComponent(first.id)}&limit=${limit}`));
       page = r.ok ? await r.json() : null;
     } catch (_) { /* asked again at the next scroll */ }
     if (page && M.items[0] === first) {
@@ -295,7 +295,26 @@ export function createPane(address, { openTerminal }) {
       reader.keep(feed.firstElementChild, paint);
       loading = false; // only now: the page before this one is asked for from where the reader is
       older.hidden = true;
-    } else setTimeout(() => { loading = false; older.hidden = true; reader.sync(); }, 3000);
+      return true;
+    }
+    setTimeout(() => { loading = false; older.hidden = true; reader.sync(); }, 3000);
+    return false;
+  }
+
+  // To a message of the person (the last-prompt bar), through the older ones when the page let it go or never had it
+  async function reveal(id) {
+    while (id && !root.hidden && !M.byId.has(id) && M.before > 0) {
+      if (loading) await new Promise((r) => { setTimeout(r, 50); });
+      else if (!await loadOlder(500)) break;
+    }
+    if (root.hidden) return false; // another tab was opened meanwhile
+    paint();
+    const e = nodes.get(id);
+    if (!e || !e.isConnected) { tell(t('chat.failed')); return false; }
+    reader.goTo(e);
+    e.dataset.lit = '1';
+    setTimeout(() => { delete e.dataset.lit; }, 1600);
+    return true;
   }
 
   // ---- clicks on what an answer holds
@@ -340,6 +359,7 @@ export function createPane(address, { openTerminal }) {
       reader.sync();
     },
     hide() { root.hidden = true; composer.closeMenu(); socket.close(); },
+    reveal,
     revive: socket.revive,
     dispose() { socket.close(); reader.dispose(); clearInterval(ticker); root.remove(); },
     say: tell,

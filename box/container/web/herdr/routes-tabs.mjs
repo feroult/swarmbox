@@ -485,7 +485,7 @@ export async function handleTabAndPinRoutes(req, res, url, pathname, { hc, hub, 
       // The prompts the user sent to this tab, oldest first (the history of the Studio's last-prompt bar; prompt-store.mjs)
       if (action === 'prompts' && req.method === 'GET') {
         if (!hc.terminals.has(termId)) { sendJson(res, 404, NO_SUCH_TAB); return true; }
-        sendJson(res, 200, { prompts: hub && hub.promptList ? hub.promptList(termId) : [] });
+        sendJson(res, 200, { prompts: hub && hub.promptList ? await hub.promptList(termId) : [] });
         return true;
       }
 

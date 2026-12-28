@@ -17,6 +17,7 @@ const shortTitle = (text, max = 60) => {
   return s.length <= max ? s : `${s.slice(0, max).replace(/\s+\S*$/, '')}…`;
 };
 
+const MAX_PROMPTS = 50;         // messages of the person the last-prompt bar goes back to
 export const MAX_OUTPUT = 60000; // characters of a tool's output kept in an item
 
 const same = (a, b) => a === b || JSON.stringify(a) === JSON.stringify(b);
@@ -172,7 +173,13 @@ export class Session {
         if (v.place === 'terminal') this.notice('to_terminal', 'Opened in the terminal.');
         else if (v.back) this.notice('to_chat', 'Back in the chat.');
         break;
-      case 'hist': this.adapter.history(this, v); break; // a line of the agent's own transcript
+      case 'hist': { // a line of the agent's own transcript: what it holds was said when the line says so
+        const read = this.now;
+        this.now = Date.parse(v.timestamp) || read;
+        this.adapter.history(this, v);
+        this.now = read;
+        break;
+      }
       case 'wipe': this.wipe(); break;
       case 'note': this.notice(v.code, v.text, v.args); break;
       case 'title': this.patch({ title: v }); break;
@@ -205,15 +212,19 @@ export class Session {
     return it ? it.text : '';
   }
 
-  lastPrompt() {
-    const it = this.items.findLast((i) => i.type === 'user' && i.text);
-    return it ? { text: it.text, at: it.at } : null;
+  // The last messages of the person, oldest first: the history of the last-prompt bar (docs/last-prompt.md).
+  prompts(limit = MAX_PROMPTS) {
+    return this.items.filter((i) => i.type === 'user' && i.text && !i.parent).slice(-limit).map(({ id, text, at }) => ({ id, text, at }));
   }
 
-  // The last messages of the person, oldest first: what the conversation is named after.
-  requests(limit = 20) {
-    return this.items.filter((i) => i.type === 'user' && i.text && !i.parent).slice(-limit).map((i) => i.text);
+  // The newest of them, and how many the history has
+  lastPrompt() {
+    const all = this.prompts();
+    return all.length ? { ...all[all.length - 1], n: all.length } : null;
   }
+
+  // Their words alone: what the conversation is named after.
+  requests(limit = 20) { return this.prompts(limit).map((p) => p.text); }
 
   summary() {
     const i = this.info;

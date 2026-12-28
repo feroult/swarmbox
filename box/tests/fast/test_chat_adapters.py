@@ -142,6 +142,8 @@ class Adapters(unittest.TestCase):
           need(a.begun(`${dir}/paste.jsonl`) && !a.begun(`${dir}/unused.jsonl`) && !a.begun(`${dir}/none.jsonl`), 'begun');
           const S = session('claude'); S.feed({ t: 1, d: 'hist', v: paste });
           need(S.items[0].text === 'Build the thing', S.items);
+          S.feed({ t: 5, d: 'hist', v: user('said before', { uuid: 'b', timestamp: '2026-12-01T10:00:00.000Z' }) });
+          need(S.get('b').at === Date.parse('2026-12-01T10:00:00Z') && S.now === 5, 'the time of the import, not of the message');
         } finally { fs.rmSync(home, { recursive: true }); }
         """)
 

@@ -271,6 +271,27 @@ class TheChatPage(unittest.TestCase):
             page.wait_for(AT_END)
             page.wait_for("%s.querySelector('.c-down').hidden" % PANE)
 
+    def test_the_last_prompt_bar_leads_to_a_message_the_page_does_not_have(self):
+        a = self.chat("the first words")
+        for text in ("many 400", "the last words"):
+            self.api("POST", "/api/chat/chats/%s/prompt" % a, {"text": text})
+        lit = "(() => { const e = %s.querySelector('.c-user[data-lit]'); if (!e) return ''; const r = e.getBoundingClientRect(), s = %s.getBoundingClientRect();" \
+              " return r.top >= s.top && r.bottom <= s.bottom ? e.querySelector('.c-bubble').textContent : ''; })()" % (PANE, SCROLL)
+        for size in (DESK, PHONE):
+            page = self.open(size)
+            self.ready(page, a)
+            self.says(page, "You said: the last words", 20)
+            page.wait_for("document.getElementById('ask-text').textContent === 'the last words'")
+            self.assertFalse(page.eval("%s.innerText.includes('You said: the first words')" % PANE))
+            self.click(page, "#ask-history")
+            page.wait_for("document.querySelectorAll('.ask-hist-row').length === 3")
+            self.shot(page, "history")
+            self.click(page, ".ask-hist-row:last-child")
+            page.wait_for(lit + " === 'the first words'", 10, "the first message, lit")
+            self.shot(page, "there")
+            self.click(page, "#ask-jump")
+            page.wait_for(lit + " === 'the last words'", 10, "the last message, lit")
+
     def test_a_slow_wheel_leaves_the_end_and_the_keys_move_the_conversation(self):
         a = self.chat("many 40")
         page = self.open()

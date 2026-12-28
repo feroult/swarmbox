@@ -2,7 +2,7 @@
 
 The Web Studio shows the last prompt the user sent to an agent as the second row of the agent's header, under its name and worktree:
 the same surface and inset as the row above, its `❯` (in the agent's colour) in the column of the agent's icon, then the text (a click
-shows it all), the time, and the buttons: show it in the terminal, copy it, and the earlier prompts (Alt+H; ↑ ↓ and Enter go back to
+shows it all), the time, and the buttons: show it in the conversation, copy it, and the earlier prompts (Alt+H; ↑ ↓ and Enter go back to
 one). A button that cannot work is not shown: there is no way back for an agent that draws a full screen, so that button is not there,
 and in that agent's list Enter copies the prompt, and the list's foot says why. The bar's row is always there, so every tab's terminal has one
 size and switching tabs resizes nothing (a resize makes an agent redraw, and Claude Code print its conversation again): an agent tab
@@ -50,6 +50,13 @@ aside, until they are all there or a line is not theirs (the agent's answer); a 
 
 There is no way back when the prompt left the terminal's history (Settings › Terminal › Scrollback), and none for an agent that
 draws a full screen (the alternate screen): its history is inside the program, not in the terminal. The button then says so.
+
+## Over a chat
+
+The bar is the same over a conversation of the Chat (`docs/chat-mode.md`), and nothing is captured: the chat has its own messages. The
+engine gives the newest one, with its id and how many there are, in the chat's summary, and the newest 50 at
+GET `/api/tabs/<cN>/prompts`. The way back goes by the id (`reveal` of `tab-views.js`), so it always leads to the message itself: the page
+asks for the older ones when it does not have it, puts it at the top and lights it for a moment.
 
 ## Why the way back needs the normal screen
 

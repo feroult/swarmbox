@@ -168,9 +168,10 @@ export function createSessionHub({ hc, eventClients = new Set(), worktreeHub, pt
     return layoutStore.get();
   }
 
-  function promptList(termId) {
-    const t = promptStore ? hc.terminals.get(termId) : null;
-    return t ? promptStore.list(t) : [];
+  async function promptList(termId) {
+    const t = hc.terminals.get(termId);
+    if (t && t.kind === 'chat') return chatsOf(hc).promptList(termId);
+    return t && promptStore ? promptStore.list(t) : [];
   }
 
   function broadcast(payload) {

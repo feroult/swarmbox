@@ -154,10 +154,13 @@ export class ChatLink {
     return Object.fromEntries(quiet.map((c) => [c.id, { text: c.last, at: c.last_ms }]));
   }
 
-  /** The newest message of each chat, as prompt-store.mjs gives a terminal's. */
+  /** The newest message of each chat, as prompt-store.mjs gives a terminal's; its `id` is its place in the conversation. */
   prompts() {
-    return Object.fromEntries(this.rows().map((r) => this.chats.get(r.address)).filter((c) => c.prompt).map((c) => [c.id, { ...c.prompt, src: 'studio', n: 1 }]));
+    return Object.fromEntries(this.rows().map((r) => this.chats.get(r.address)).filter((c) => c.prompt).map((c) => [c.id, { src: 'terminal', ...c.prompt }]));
   }
+
+  /** The messages the person sent to a chat, oldest first. */
+  async promptList(id) { return (await this.request('GET', `chats/${id}/prompts`)).prompts; }
 
   request(method, where, body) {
     return new Promise((resolve, reject) => {

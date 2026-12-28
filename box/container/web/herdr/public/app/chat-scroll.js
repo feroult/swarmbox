@@ -62,6 +62,13 @@ export function createChatScroll({ scroll, inner, root, foot, down }, { nearStar
     sync,
     toEnd,
     get stuck() { return stuck; },
+    /** To the top of a message, and there it stays. */
+    goTo(node) {
+      stuck = false;
+      scroll.scrollTop += node.getBoundingClientRect().top - scroll.getBoundingClientRect().top - 20;
+      lastTop = scroll.scrollTop;
+      sync();
+    },
     /** Something was added at the end. */
     grew() { if (!stuck) unseen = true; },
     /** Draw older messages over the line the reader is on (`mine`), which stays where it is. */

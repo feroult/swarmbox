@@ -107,6 +107,18 @@ class Studio(unittest.TestCase):
         assert.equal((await api('POST', `/api/tabs/${id}/focus`)).status, 404);
         """)
 
+    def test_its_messages_are_the_history_of_the_last_prompt_bar(self):
+        self.run_js(r"""
+        const page = ws('/ws/events');
+        const id = await make({ text: 'the first' });
+        await until(() => row(id).status.state === 'done');
+        assert.equal((await api('POST', `/api/tabs/${id}/send`, { text: 'the second' })).status, 200);
+        const p = await until(() => page.got.filter((m) => m.prompts).map((m) => m.prompts[id]).find((x) => x && x.text === 'the second'));
+        const { prompts } = await (await fetch(`${base}/api/tabs/${id}/prompts`)).json();
+        assert.deepEqual(prompts.map((x) => x.text), ['the first', 'the second']);
+        assert.deepEqual([p.n, p.id], [2, prompts[1].id]);
+        """)
+
     def test_it_is_prompted_answered_and_stopped_as_a_tab(self):
         self.run_js(r"""
         const id = await make({ title_source: 'auto' });

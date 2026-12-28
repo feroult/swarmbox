@@ -1,0 +1,2 @@
+- Fixed: the bar with your last prompt and the earlier ones (Alt+H) is over a chat too, not only over a terminal. Choosing a prompt goes to that message in the conversation, however old it is.
+- Fixed: a conversation that goes from the terminal to the Chat shows each message with the time it was sent, not the time it was brought over.

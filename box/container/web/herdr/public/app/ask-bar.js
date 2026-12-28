@@ -6,7 +6,7 @@
 // GET /api/tabs/<t>/prompts. This page records what is typed in its own terminals (capturePromptInput, prompt-capture.js) and keeps,
 // for each, a marker on the line of the cursor at Enter: the way back. A prompt sent elsewhere (another page, the phone, a button)
 // has no marker: its words are looked for in the history. An agent in the alternate screen keeps no history in the terminal, so its
-// bar has no way back (the button says why).
+// bar has no way back (the button says why). A chat has its messages and the way to each itself (chat-link.mjs, tab-views.js reveal).
 //
 // The bar's row is always there, so every tab's terminal has one size and a tab switch resizes nothing: an agent tab fills it, with or
 // without a prompt; a shell (or no tab) leaves it blank (data-blank, nothing in it to see, read or reach).
@@ -15,6 +15,7 @@ import { state, actions, activeSession } from './state.js';
 import { tabAgentKind } from './icons.js';
 import { showTermToast, scrollWithin } from './ui-chrome.js';
 import { t as tr, locale } from './i18n.js';
+import { viewUp } from './tab-views.js';
 import { boxFetch } from './box-call.js';
 import { focusTerminalIfDesktop, sendPromptRecord } from './terminal.js';
 import {
@@ -160,8 +161,11 @@ function flashLine(sess, y, text) {
   }, FLASH_MS);
 }
 
-// Scroll the active terminal to a prompt; false (and a word on the toast) when there is no way back to it.
-export function jumpToPrompt(text) {
+// Lead to a prompt, in the terminal or in what stands in its place (tab-views.js); false, and a word on it, when there is no way back.
+export async function jumpToPrompt(prompt) {
+  const view = viewUp();
+  if (view) return view.reveal(prompt);
+  const { text } = prompt;
   const sess = activeSession();
   if (!sess || !text) return false;
   if (fullScreen(sess)) { showTermToast(tr('terminal.prompt_jump_tui')); return false; }
@@ -338,7 +342,7 @@ function pickHistory(i) {
   const tui = activeTui();
   closePop();
   if (tui) copyText(p.text);
-  else jumpToPrompt(p.text);
+  else jumpToPrompt(p);
   focusTerminalIfDesktop();
 }
 
@@ -405,7 +409,7 @@ export function initAskBar() {
   actions.renderAskBar = renderAskBar;
   actions.togglePromptHistory = toggleHistory;
   e.text.addEventListener('click', toggleFull);
-  e.jump.addEventListener('click', () => { const p = current(); if (p && jumpToPrompt(p.text)) focusTerminalIfDesktop(); });
+  e.jump.addEventListener('click', async () => { const p = current(); if (p && await jumpToPrompt(p)) focusTerminalIfDesktop(); });
   e.copy.addEventListener('click', copyPrompt);
   e.hist.addEventListener('click', toggleHistory);
   document.addEventListener('keydown', onKey, true);
