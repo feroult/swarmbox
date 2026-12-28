@@ -319,7 +319,7 @@ export default ({ hunks, env, maxOutput }) => {
           S.set(b.id, {
             type: 'tool', name: b.name, kind: kindOf(b.name), title: titleOf(b.name, b.input), about: b.input && b.input.description, input: b.input,
             status: was && was.status !== 'writing' ? was.status : 'running', typing: undefined, diffs: diffsOf(b.name, b.input),
-            ...(b.name === 'AskUserQuestion' ? { questions: questionsOf(b.input) } : {}), ...(b.name === 'ExitPlanMode' ? { plan: b.input.plan } : {}), parent,
+            ...(b.name === 'AskUserQuestion' ? { questions: questionsOf(b.input) } : {}), ...(b.name === 'ExitPlanMode' ? { plan: b.input.plan } : {}), ...(/\/\.claude\/plans\//.test((b.input && b.input.file_path) || '') ? { minor: true } : {}), parent,
           });
           continue;
         }

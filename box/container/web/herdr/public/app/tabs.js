@@ -2999,7 +2999,8 @@ function renderActiveStrip(parkedPins) {
     const aParts = tabTitleParts(active);
     const aState = tabState(active);
     const aKind = tabAgentKind(active) || 'shell';
-    const aSub = tabSubtitle(active);
+    // a chat at rest has its state in the badge beside it and nothing else to tell
+    const aSub = active.kind === 'chat' && ['done', 'idle'].includes(aState) ? '' : tabSubtitle(active);
     if (dom.activeDotEl) dom.activeDotEl.dataset.state = aState;
     if (dom.activeNameEl) dom.activeNameEl.textContent = aParts.title;
     if (dom.mobileSwitcherIcoEl) {

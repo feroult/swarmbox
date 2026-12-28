@@ -11,7 +11,7 @@ import { showTermToast } from './ui-chrome.js';
 import { statBoxPathCached, openFilePreview } from './file-preview.js';
 import { renderMermaidBlocks, followThemeChanges } from '../viewer/mermaid.js';
 import { KEEP_ITEMS, blocksOf, childrenOf, createModel } from './chat-model.js';
-import { ICONS, askEl, drawItem, icon, seconds, setKids } from './chat-cards.js';
+import { ICONS, askEl, drawFold, drawItem, foldEl, icon, seconds, setKids } from './chat-cards.js';
 import { createComposer, sweepDrafts } from './chat-composer.js';
 
 const PAGE = 120;               // items a window starts with, and asks for each time a reader goes up
@@ -31,7 +31,7 @@ export const activeChat = () => (shown && !dom.chatViewEl.hidden ? shown : null)
 function createPane(address) {
   const M = createModel();
   const nodes = new Map();      // item id -> its element
-  const boxes = new Map();      // block key -> { el, list, more } of a run of steps
+  const boxes = new Map();      // the key of a run of steps, or of a line of folded ones -> its element
   const unfolded = new Set();   // runs whose older steps the reader asked for
   const sending = new Map();    // messages of this page the box has not answered yet
   const askEls = new Map();
@@ -156,32 +156,26 @@ function createPane(address) {
     const keep = new Set(M.byId.keys());
     for (const id of [...nodes.keys()]) if (!keep.has(id)) nodes.delete(id);
     const seen = new Set();
+    const boxOf = (key, make) => { seen.add(key); if (!boxes.has(key)) boxes.set(key, make()); return boxes.get(key); };
     order(feed, blocks.map((b) => {
       if (!b.steps) {
         const e = nodeOf(b.items[0]);
         e.dataset.end = b.end ? '1' : '0';
         return e;
       }
-      seen.add(b.key);
-      let box = boxes.get(b.key);
-      if (!box) {
-        const list = el('div', { class: 'c-steps-list' });
-        const more = el('button', { type: 'button', class: 'c-steps-more' });
-        more.addEventListener('click', () => {
-          if (unfolded.has(b.key)) unfolded.delete(b.key); else unfolded.add(b.key);
+      const list = boxOf(b.key, () => el('div', { class: 'c-steps' }));
+      order(list, b.rows.flatMap((r) => {
+        if (r.it) return [nodeOf(r.it)];
+        const line = boxOf(r.fold, () => foldEl(() => {
+          if (unfolded.has(r.fold)) unfolded.delete(r.fold); else unfolded.add(r.fold);
           M.dirty.list = true;
           paint();
-        });
-        box = { el: el('div', { class: 'c-steps' }, more, list), list, more };
-        boxes.set(b.key, box);
-      }
-      const open = unfolded.has(b.key);
-      const hide = open ? new Set() : new Set(b.hidden);
-      box.more.hidden = !b.hidden.length;
-      box.more.setAttribute('aria-expanded', open ? 'true' : 'false');
-      box.more.replaceChildren(icon('chevron', 'c-chev'), el('span', { text: open ? t('chat.hide_steps') : t('chat.earlier_steps', { n: b.hidden.length }) }));
-      order(box.list, b.items.filter((it) => !hide.has(it.id)).map(nodeOf));
-      return box.el;
+        }));
+        const open = unfolded.has(r.fold);
+        drawFold(line, r.items, open);
+        return [line, ...(open ? r.items.map(nodeOf) : [])];
+      }));
+      return list;
     }));
     for (const k of [...boxes.keys()]) if (!seen.has(k)) boxes.delete(k);
   }
@@ -302,13 +296,21 @@ function createPane(address) {
   const toEnd = () => { stuck = true; syncScroll(); };
   scroll.addEventListener('scroll', () => {
     const top = scroll.scrollTop;
-    if (atEnd()) stuck = true;
-    else if (top < lastTop - 1) stuck = false; // the page never goes up by itself
+    const left = scroll.scrollHeight - top - scroll.clientHeight;
+    // A smooth wheel or a touchpad starts with a few pixels, still "at the end": the end holds the reader again only when they come back
+    // down to it, or when the page grew shorter under them.
+    if (Date.now() - wentUp < 400 && left > 0) stuck = false;
+    else if (left <= 1 || (top > lastTop && atEnd())) stuck = true;
+    else if (top < lastTop) stuck = false;
     lastTop = top;
     syncScroll();
   }, { passive: true });
   // the wheel says it before the scroll does, so a line that comes at that moment does not pull the reader back
-  const readsBack = (e) => { if (e.deltaY < 0 && scroll.scrollHeight > scroll.clientHeight) stuck = false; };
+  let wentUp = 0;
+  const readsBack = (e) => {
+    wentUp = e.deltaY < 0 && scroll.scrollHeight > scroll.clientHeight ? Date.now() : 0;
+    if (wentUp) stuck = false;
+  };
   scroll.addEventListener('wheel', readsBack, { passive: true });
   // over the composer or a request it moves the conversation too, unless what is under the pointer has further to go itself
   const canScroll = (n, dy) => n.scrollHeight > n.clientHeight + 1 && /auto|scroll/.test(getComputedStyle(n).overflowY)
@@ -319,6 +321,15 @@ function createPane(address) {
     readsBack(e);
     scroll.scrollTop += e.deltaY * (e.deltaMode === 1 ? 20 : e.deltaMode === 2 ? scroll.clientHeight : 1);
   }, { passive: true });
+  // the writing box has the focus nearly always, and a page up in it would move nothing
+  root.addEventListener('keydown', (e) => {
+    const dir = e.key === 'PageUp' ? -1 : e.key === 'PageDown' ? 1 : 0;
+    if (!dir || e.defaultPrevented || e.ctrlKey || e.altKey || e.metaKey || e.shiftKey) return;
+    if (e.target !== scroll && canScroll(e.target, dir)) return;
+    e.preventDefault();
+    readsBack({ deltaY: dir });
+    scroll.scrollTop += dir * scroll.clientHeight * 0.85;
+  });
   down.addEventListener('click', () => { toEnd(); if (!matchMedia('(pointer: coarse)').matches) composer.focus(); });
   const sizes = typeof ResizeObserver === 'function' ? new ResizeObserver(() => { if (stuck) syncScroll(); }) : null;
   if (sizes) { sizes.observe(scroll); sizes.observe(inner); }
@@ -501,6 +512,21 @@ export function otherView(address) {
 }
 const lastOf = new Map(); // a terminal's address -> the chat it is
 
+// A terminal of an agent with a Chat goes on in it, with its conversation
+async function adopt(row) {
+  dom.btnChatPlace.disabled = true;
+  try {
+    const argv = (row.foreground && row.foreground.argv) || [];
+    const r = await boxFetch('/api/chat/chats/adopt', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ tab: row.address, argv }) });
+    const d = await r.json().catch(() => ({}));
+    if (!r.ok) { showTermToast(errorText(d, t('chat.failed')), 'error', 6000); return; }
+    lastOf.set(row.address, d.id); // the Studio goes there when the list has it (app.js, otherView)
+    if (state.terminals.some((x) => x.address === d.id)) actions.connectPty(d.id);
+  } catch (_) {
+    showTermToast(t('chat.failed'), 'error', 6000);
+  } finally { dom.btnChatPlace.disabled = false; }
+}
+
 async function move(address, what) {
   dom.btnChatPlace.disabled = true;
   try {
@@ -524,7 +550,10 @@ export function syncChatButton() {
   const row = state.terminals.find((x) => x.address === state.activeId);
   const chat = row && row.labels && row.labels['swarmbox.chat'];
   const here = isChatAddress(state.activeId);
-  b.hidden = !(here || (chat && !isChatAddress(row.address)));
+  // any terminal of an agent that has a Chat can go there
+  const kind = row && !here && row.labels && row.labels['swarmbox.agent'];
+  if (kind && !known) chatAgents().then((l) => { if (l.length) syncChatButton(); });
+  b.hidden = !(here || chat || (state.chatOn && kind && (known || []).some((a) => a.id === kind)));
   if (b.hidden) return;
   const words = t(here ? 'chat.open_terminal' : 'chat.back_to_chat');
   b.dataset.to = here ? 'terminal' : 'chat';
@@ -538,11 +567,17 @@ export function initChat() {
   dom.btnChatPlace.addEventListener('click', () => {
     if (isChatAddress(state.activeId)) { openTerminal(state.activeId); return; }
     const chat = lastOf.get(state.activeId);
-    if (chat) move(chat, 'chat');
+    if (chat && state.terminals.some((x) => x.address === state.activeId && x.labels && x.labels['swarmbox.chat'])) { move(chat, 'chat'); return; }
+    const row = state.terminals.find((x) => x.address === state.activeId);
+    if (row) adopt(row);
   });
   let hiddenAt = 0;
   const back = () => { if (shown && hiddenAt && Date.now() - hiddenAt > 4000) shown.revive(); hiddenAt = 0; };
   document.addEventListener('visibilitychange', () => { if (document.hidden) hiddenAt = Date.now(); else back(); });
+  // back in the window with nothing focused (an Alt+Tab, a panel that closed): the keys are the chat's
+  window.addEventListener('focus', () => {
+    if (shown && !dom.chatViewEl.hidden && (!document.activeElement || document.activeElement === document.body) && !matchMedia('(pointer: coarse)').matches) shown.composer.focus();
+  });
   window.addEventListener('online', () => { if (shown) shown.revive(); });
 }
 

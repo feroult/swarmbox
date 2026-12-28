@@ -348,6 +348,24 @@ export function createEngine(options = {}) {
     return file ? { file, at: at === null ? sizeOf(file) : at } : null;
   };
 
+  // A conversation that began in a terminal of the box goes on here. `argv`: the words its program runs with, when the caller knows them; a
+  // terminal that asks before it acts gives a chat that asks.
+  async function adopt({ tab, argv }) {
+    const row = await tabs.find(String(tab));
+    if (!row) throw new ChatError('no_such_tab', `no tab ${tab}`, 404);
+    const { agent, adapter } = await adapterOf(row.agent);
+    needsQuietTab(row);
+    const cwd = path.resolve(String(row.dir || home).replace(/^~(?=\/|$)/, home));
+    const nativeId = tabs.sessionOf(row.tab);
+    // a terminal nobody wrote in yet has nothing to go on with: the chat starts new
+    let kept = false;
+    try { kept = Boolean(nativeId) && (await adapter.past(cwd, agent.cmd)).some((c) => c.id === nativeId); } catch (err) { if (err.code !== 'ENOENT') throw err; }
+    const { yolo } = await launch(agent, { cwd, yolo: true, env, chat: '', context: false });
+    const auto = yolo.length > 0 && Array.isArray(argv) && yolo.every((w) => argv.includes(w));
+    await tabs.close(row.tab);
+    return create({ agent: agent.id, cwd, mode: auto ? adapter.bypass : adapter.ask, ...(kept ? { resume: nativeId } : {}), title: row.title && row.title !== path.basename(cwd) ? row.title : '' });
+  }
+
   async function create({ agent, cwd, mode, model, effort, resume, title, title_source: source, labels, context, text, images }) {
     const { agent: a, adapter } = await adapterOf(resolveAgent(agent, env) || agent);
     const dir = path.resolve(String(cwd || home).replace(/^~(?=\/|$)/, home));
@@ -619,7 +637,7 @@ export function createEngine(options = {}) {
   }
 
   return {
-    boot, env, stateDir, runDir, chats, agents, get, create, past, start, stop,
+    boot, env, stateDir, runDir, chats, agents, get, create, adopt, past, start, stop,
     call: (id, what, body = {}) => {
       if (!Object.hasOwn(calls, what)) throw new ChatError('no_such_call', `no call ${what}`, 404);
       return calls[what](get(id), body);

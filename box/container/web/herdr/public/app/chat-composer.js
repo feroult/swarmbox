@@ -246,7 +246,7 @@ export function createComposer({ id, info, call, send, files, notice }) {
     const i = info();
     mode.set(modeName((i.modes || []).find((m) => m.id === i.mode)) || i.mode || '', ((i.modes || []).find((m) => m.id === i.mode) || {}).role || '');
     const m = (i.models || []).find((x) => x.id === (i.model || 'default'));
-    model.set((i.models || []).length ? (m ? m.name || m.id : i.model || '') : '');
+    model.set((i.models || []).length ? (m ? (/^default\b/i.test(m.name || m.id) ? t('chat.model_default') : m.name || m.id) : i.model || '') : '');
     effort.set((i.efforts || []).length ? (i.effort ? effortName(i.effort) : t('chat.effort')) : '');
     const c = i.context;
     context.hidden = !(c && c.size);

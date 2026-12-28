@@ -2,7 +2,8 @@
 // (chat/session.mjs), and what they are drawn as. Pure: no DOM and no words, so tests/fast/test_chat_page.py runs it under Node.
 
 export const KEEP_ITEMS = 240;     // what stays in the page when a reader at the end lets it grow past twice this
-export const STEPS_SHOWN = 4;      // the newest quiet steps of a run that stay in view
+export const STEPS_SHOWN = 4;      // the newest quiet steps that stay in view while the agent works
+const FOLD_FROM = 3;               // quiet steps in a row that become one line once the work went on
 const BUSY = new Set(['writing', 'pending', 'running']);
 
 export function createModel() {
@@ -96,12 +97,12 @@ export function createModel() {
 export const isStep = (it) => it.type === 'thought' || (it.type === 'tool' && it.kind !== 'question' && it.kind !== 'plan');
 export const isBusy = (it) => it.type === 'tool' && BUSY.has(it.status);
 // A step nobody needs to see once it is over: it worked and changed nothing.
-const isQuiet = (it) => it.type === 'thought' || (it.status === 'done' && it.kind !== 'edit' && it.kind !== 'agent');
+const isQuiet = (it) => (it.type === 'thought' ? !it.live : it.minor || (it.status === 'done' && it.kind !== 'edit' && it.kind !== 'agent'));
 const isShown = (it) => (it.type === 'thought' ? Boolean((it.text || '').trim()) || it.live : it.type !== 'text' || Boolean((it.text || '').trim()));
 
-// The blocks of the conversation, in order: { key, items, steps, end, hidden }. Steps (tools and thoughts) that follow each other are one
-// block, so the page keeps them in one box and never moves a row from place to place; `hidden` are the ids of the older quiet ones, which
-// wait behind a line that says how many. `end` marks the last words of a turn. A helper's own steps are not here: childrenOf has them.
+// The blocks of the conversation, in order: { key, items, steps, end, rows }. Steps (tools and thoughts) that follow each other are one
+// block. `rows` is how it is read: a step by itself ({ it }), or quiet ones in a row as one line that says what they were ({ fold, items }).
+// While the agent is at it the newest ones stay in view. `end` marks the last words of a turn. A helper's own steps: childrenOf.
 export function blocksOf(items, { turn = false } = {}) {
   const out = [];
   for (const it of items) {
@@ -109,18 +110,35 @@ export function blocksOf(items, { turn = false } = {}) {
     const steps = isStep(it);
     const last = out[out.length - 1];
     if (steps && last && last.steps) last.items.push(it);
-    else out.push({ key: `${steps ? 's' : 'i'}:${it.id}`, items: [it], steps, end: false, hidden: [] });
+    else out.push({ key: `${steps ? 's' : 'i'}:${it.id}`, items: [it], steps, end: false, rows: [] });
   }
   let end = !turn; // is what comes after this block a new turn, or the end of the conversation at rest?
   for (let i = out.length - 1; i >= 0; i--) {
     const it = out[i].items[0];
     if (it.type === 'user') end = true;
     else if (it.type === 'text' && end) { out[i].end = true; end = false; }
-    if (!out[i].steps) continue;
-    const quiet = out[i].items.filter(isQuiet);
-    if (quiet.length > STEPS_SHOWN + 1) out[i].hidden = quiet.slice(0, quiet.length - STEPS_SHOWN).map((x) => x.id);
+    if (out[i].steps) out[i].rows = rowsOf(out[i].items, turn && i === out.length - 1);
   }
   return out;
+}
+
+function rowsOf(items, working) {
+  const rows = [];
+  let run = [];
+  const flush = (live) => {
+    const fold = live ? run.length - STEPS_SHOWN : run.length;
+    const n = fold >= (live ? 2 : FOLD_FROM) ? fold : 0;
+    if (n) rows.push({ fold: `f:${run[0].id}`, items: run.slice(0, n) });
+    for (const it of run.slice(n)) rows.push({ it });
+    run = [];
+  };
+  for (const it of items) {
+    if (isQuiet(it)) { run.push(it); continue; }
+    flush(false);
+    rows.push({ it });
+  }
+  flush(working);
+  return rows;
 }
 
 // parent id -> its helper's items, in order

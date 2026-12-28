@@ -6,7 +6,7 @@ import { CHAT_ID_RE } from './chat-link.mjs';
 import { SECURITY_HEADERS, sendJson } from './http-utils.mjs';
 
 const READS = /^(agents|past|files|chats\/c\d+(\/(items|text|images\/[0-9a-f]{16}))?)$/;
-const CALLS = /^chats\/c\d+\/(prompt|unwant|stop|answer|model|effort|mode|task|sleep|terminal|chat)$/;
+const CALLS = /^chats\/(adopt|c\d+\/(prompt|unwant|stop|answer|model|effort|mode|task|sleep|terminal|chat))$/;
 const MAX_QUEUED = 8 << 20;    // what a slow page may have waiting before the engine is told to wait too
 const NO_ENGINE = { error: 'chat_off', message: 'the chat engine does not answer' };
 

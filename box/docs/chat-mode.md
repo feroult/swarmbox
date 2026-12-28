@@ -107,7 +107,7 @@ What differs, on purpose:
 
 ## The page
 
-Plain JavaScript, like the rest of the Studio. New agent asks **View: Terminal or Chat** for an agent that has both (Terminal until somebody
+Plain JavaScript, like the rest of the Studio. New agent asks **Open as: Terminal or Chat** for an agent that has both (Terminal until somebody
 chooses, then the last choice), and offers the past conversations of the folder. The top bar moves an open conversation from one to the other.
 
 | File (`public/`) | What it does |
@@ -130,7 +130,12 @@ The rules that keep it calm:
 - **A request is one card**, over the composer, never drawn again under a finger, and gone when it is answered in any window.
 - **A lost connection** is told after 1.5 s, and the page goes on from the last change it saw. When the engine itself is away the conversation stays on
   the screen.
-- Steps that worked and changed nothing go behind "N earlier steps"; edits show their change, and a command that failed its output.
+- A step is one line without a frame; only what it shows (a change, an output) has one. Three or more in a row that worked and changed
+  nothing become one line that counts them ("5 files read · 1 search") once the work went on; while the agent is at it the newest four stay
+  in view. Edits show their change, in the colors of the language; a command that failed keeps its line and says so.
+- The top bar's **Chat** over a terminal of an agent that has one closes the terminal and goes on with its conversation here
+  (`POST /v1/chats/adopt`). It waits for a terminal that works or asks, and a terminal that asks before it acts gives a chat that asks.
+- The end holds a reader who is there, and lets go at the first pixel up. Page Up and Page Down move the conversation from the composer too.
 - On a phone Enter is a new line and the button sends; the keys of the terminal and its Sysop bar make room, with the Sysop in the top bar.
 
 ## The adapter

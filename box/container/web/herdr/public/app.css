@@ -389,7 +389,7 @@ html.swarmbox-ready #sb-boot {
 .app[data-sysop-open="1"] #btn-toggle-sysop { display: none; }
 
 .sidebar-head {
-  height: 42px;
+  height: calc(42px * var(--ui, 1));
   flex-shrink: 0;
   display: flex;
   align-items: center;
@@ -1659,6 +1659,7 @@ button.brand:focus-visible { outline: 1px solid var(--accent); outline-offset: 1
   color: var(--text-dim);
   min-width: 0;
 }
+:root[data-color-scheme="light"] .agent-card-foot { background: color-mix(in srgb, var(--text) 5%, transparent); }
 .agent-card-foot-l {
   display: inline-flex;
   align-items: center;
@@ -1923,15 +1924,17 @@ button.brand:focus-visible { outline: 1px solid var(--accent); outline-offset: 1
   font-size: calc(11.5px * var(--ui, 1));
 }
 .term-ctx-icon {
-  width: 15px;
-  height: 15px;
+  width: calc(15px * var(--ui, 1));
+  height: calc(15px * var(--ui, 1));
   flex-shrink: 0;
   display: inline-grid;
   place-items: center;
   image-rendering: pixelated;
 }
 .term-ctx-icon svg { width: 15px; height: 15px; display: block; image-rendering: pixelated; }
-.term-ctx-title { font-weight: 600; color: var(--text); white-space: nowrap; }
+.term-ctx-title { font-weight: 600; color: var(--text); white-space: nowrap; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+/* the drawings have their size in the markup: they grow with the words beside them */
+@media (min-width: 861px) { :is(.topbar, .sidebar, .chat-view, .nag-opts) svg { zoom: var(--ui, 1); } }
 .term-ctx-sep { color: var(--text-dim); opacity: 0.45; }
 .term-ctx-sub { color: var(--text-dim); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 460px; }
 .term-ctx-state {
@@ -2148,7 +2151,7 @@ button.brand:focus-visible { outline: 1px solid var(--accent); outline-offset: 1
 .dock-btn {
   appearance: none;
   position: relative;
-  flex: 1 1 0;
+  flex: 1 1 auto; /* as wide as its word: they differ much in some languages */
   min-width: 0;
   display: flex;
   flex-direction: column;
@@ -2250,7 +2253,7 @@ button.brand:focus-visible { outline: 1px solid var(--accent); outline-offset: 1
 }
 
 .topbar {
-  height: 42px;
+  height: calc(42px * var(--ui, 1));
   flex-shrink: 0;
   display: flex;
   align-items: center;
@@ -2298,8 +2301,8 @@ button.brand:focus-visible { outline: 1px solid var(--accent); outline-offset: 1
   border: 1px solid transparent;
   background: transparent;
   color: var(--text-muted);
-  width: 28px;
-  height: 28px;
+  width: calc(28px * var(--ui, 1));
+  height: calc(28px * var(--ui, 1));
   border-radius: 7px;
   display: grid;
   place-items: center;
@@ -2935,7 +2938,7 @@ button.brand:focus-visible { outline: 1px solid var(--accent); outline-offset: 1
 .app[data-sysop-focus="1"] .sysop-focus-btn .ico-restore { display: block; }
 
 .sysop-head {
-  height: 42px;
+  height: calc(42px * var(--ui, 1));
   flex-shrink: 0;
   display: flex;
   align-items: center;
@@ -9312,6 +9315,7 @@ a.spop-link-btn { text-decoration: none; }
 
 /* ---- Unified Agent Auth Sheet & Modal (app/agent-auth.js) ---------------------------------- */
 .auth-connect-pill {
+  white-space: nowrap;
   border-color: color-mix(in srgb, var(--warn) 44%, transparent);
   background: color-mix(in srgb, var(--warn) 10%, transparent);
   color: var(--warn);

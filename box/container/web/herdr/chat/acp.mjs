@@ -246,7 +246,7 @@ export function acp(agent) {
       Object.assign(x, { replay: false, chunk: null, step: 'settings', mode: r.modes && r.modes.currentModeId, model: r.models && r.models.currentModelId });
       S.quiet();
       const chosen = S.info.effort;
-      const modes = ((r.modes && r.modes.availableModes) || []).map((o) => ({ id: o.id, name: o.name, about: o.description }));
+      const modes = ((r.modes && r.modes.availableModes) || []).map((o) => ({ id: o.id, name: o.name, about: o.description, ...(o.id === 'default' ? { role: 'ask' } : {}) }));
       S.patch({
         nativeId: r.sessionId || x.resume, login: false, error: null,
         models: ((r.models && r.models.availableModels) || []).map((o) => ({ id: o.modelId, name: o.name, about: o.description })),

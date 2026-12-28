@@ -59,12 +59,17 @@ class ChatPage(unittest.TestCase):
         assert.equal(M.shed(100), false);
         """)
 
-    def test_steps_are_one_block_whose_older_quiet_ones_wait_behind_a_line(self):
+    def test_quiet_steps_become_one_line_once_the_work_went_on(self):
         self.run_js(r"""
         const steps = [step('e', { kind: 'edit' }), ...Array.from({ length: 8 }, (_, i) => step(`r${i}`)), step('bad', { status: 'failed' }), step('now', { status: 'running' })];
         const blocks = blocksOf([user('u'), text('a'), ...steps, { id: 'empty', type: 'text', text: ' ' }, text('b')]);
         assert.deepEqual(blocks.map((b) => b.items.length), [1, 1, 11, 1]);
-        assert.deepEqual(blocks[2].hidden, ['r0', 'r1', 'r2', 'r3']);
+        const rows = (b) => b.rows.map((r) => (r.it ? r.it.id : `${r.items.length}`)).join();
+        assert.equal(rows(blocks[2]), 'e,8,bad,now');                                 // a change, a failure and a live one stay
+        assert.equal(rows(blocksOf([user('u'), step('a'), step('b')])[1]), 'a,b');     // two are not worth a line
+        const live = blocksOf([user('u'), ...Array.from({ length: 6 }, (_, i) => step(`r${i}`))], { turn: true });
+        assert.equal(rows(live[1]), '2,r2,r3,r4,r5');                                 // at work, the newest are in view
+        assert.equal(rows(blocksOf([step('p', { kind: 'edit', minor: true }), step('q'), step('r')])[0]), '3');
         assert.deepEqual(blocks.map((b) => b.end), [false, false, false, true]);      // only the last words of a turn
         assert.equal(blocksOf([user('u'), text('a')], { turn: true })[1].end, false);   // and not while it goes on
         const helped = [step('h', { kind: 'agent' }), step('k', { parent: 'h' })];

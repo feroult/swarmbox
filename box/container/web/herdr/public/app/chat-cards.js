@@ -5,6 +5,7 @@ import { el, copyText } from './dom.js';
 import { t, has, locale } from './i18n.js';
 import { childrenOf, countDiff, isBusy, shortPath } from './chat-model.js';
 import { drawText } from './chat-text.js';
+import { highlightLines } from '../viewer/highlight.js';
 
 const svg = (d, size = 14) => `<svg viewBox="0 0 16 16" width="${size}" height="${size}" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
 export const ICONS = {
@@ -19,6 +20,7 @@ export const ICONS = {
   thought: svg('<path d="M8 2.2a4.3 4.3 0 0 0-2.4 7.8c.5.4.7.8.7 1.4h3.4c0-.6.2-1 .7-1.4A4.3 4.3 0 0 0 8 2.2zM6.6 13.6h2.8"/>'),
   question: svg('<circle cx="8" cy="8" r="5.8"/><path d="M6.3 6.5a1.75 1.75 0 1 1 2.4 1.65c-.5.25-.7.6-.7 1.15M8 11.3v.01"/>'),
   plan: svg('<path d="M6.2 4.2h7M6.2 8h7M6.2 11.8h7M2.6 4.2l.7.7 1.2-1.4M2.6 8l.7.7 1.2-1.4M2.6 11.8l.7.7 1.2-1.4"/>'),
+  steps: svg('<path d="M3 4.2h10M3 8h10M3 11.8h6"/>'),
   open: svg('<path d="M6.5 3.5H4A1.5 1.5 0 0 0 2.5 5v7A1.5 1.5 0 0 0 4 13.5h7a1.5 1.5 0 0 0 1.5-1.5V9.5M9.5 2.5h4v4M13.2 2.8L7.5 8.5"/>', 13),
   chevron: svg('<path d="M6 4l4 4-4 4"/>', 12),
   copy: svg('<rect x="5.5" y="5.5" width="8" height="8" rx="1.6"/><path d="M10.5 3.2A1.3 1.3 0 0 0 9.2 2.5H4A1.5 1.5 0 0 0 2.5 4v5.2c0 .6.3 1 .7 1.3"/>', 13),
@@ -38,7 +40,7 @@ const worded = (key, vars, fallback) => (has(key) ? t(key, vars) : fallback);
 
 export const verbOf = (it) => {
   const kind = ICONS[it.kind] ? it.kind : 'other';
-  if (it.status === 'done') return t(`chat.did_${kind}`);
+  if (it.status === 'done' || (it.status === 'failed' && kind === 'execute')) return t(`chat.did_${kind}`); // a command that failed did run
   return isBusy(it) && it.status !== 'pending' ? t(`chat.doing_${kind}`) : t(`chat.to_${kind}`); // it did not happen, or not yet
 };
 
@@ -96,16 +98,18 @@ export function diffEl(d, ctx, bare = false) {
     if (i) rows.push(['gap']);
     let old = h.oldStart || 0;
     let now = h.newStart || 0;
-    for (const l of h.lines) {
+    const code = highlightLines(h.lines.map((l) => l.slice(1)).join('\n'), d.path); // escaped by it
+    h.lines.forEach((l, k) => {
       const sign = l[0];
-      rows.push([sign === '+' ? 'add' : sign === '-' ? 'del' : 'same', sign === '-' ? old : now, l.slice(1), Boolean(h.oldStart || h.newStart)]);
+      rows.push([sign === '+' ? 'add' : sign === '-' ? 'del' : 'same', sign === '-' ? old : now, h.lines.length === code.length ? code[k] : null, Boolean(h.oldStart || h.newStart), l.slice(1)]);
       if (sign !== '+') old++;
       if (sign !== '-') now++;
-    }
+    });
   });
-  const rowEl = ([kind, n, text, numbered]) => (kind === 'gap' ? el('div', { class: 'c-ln c-gap', text: '⋯' })
+  const codeEl = (html, text) => { const c = el('span', { class: 'c-code' }); if (html) c.innerHTML = html; else c.textContent = text || ' '; return c; };
+  const rowEl = ([kind, n, html, numbered, text]) => (kind === 'gap' ? el('div', { class: 'c-ln c-gap', text: '⋯' })
     : el('div', { class: `c-ln c-ln-${kind}` }, el('span', { class: 'c-no', 'aria-hidden': 'true', text: numbered ? n : '' }),
-      el('span', { class: 'c-sign', text: kind === 'add' ? '+' : kind === 'del' ? '−' : ' ' }), el('span', { class: 'c-code', text: text || ' ' })));
+      el('span', { class: 'c-sign', text: kind === 'add' ? '+' : kind === 'del' ? '−' : ' ' }), codeEl(html, text)));
   const draw = (n) => inner.replaceChildren(...rows.slice(0, n).map(rowEl));
   const box = el('div', { class: 'c-diff' }, bare ? openButton(d.path, ctx) : el('div', { class: 'c-diff-head' }, name, countEl([d])), body);
   if (rows.length > DIFF_LINES + 4) {
@@ -164,7 +168,9 @@ function stepBody(it, ctx) {
   const input = it.input || {};
   if (it.status === 'writing' && it.typing) return [outputEl(it.typing.slice(-4000), { cls: 'is-typing' })];
   if (it.about && it.about !== it.title) out.push(el('p', { class: 'c-about', text: it.about }));
-  if (it.kind === 'execute') out.push(outputEl(input.command || input.CommandLine || it.title, { cls: 'is-command', label: t('chat.command') }));
+  const command = it.kind === 'execute' ? input.command || input.CommandLine || it.title || '' : '';
+  // the line over it says a short command whole
+  if (it.kind === 'execute') { if (command.length > 140 || command.includes('\n')) out.push(outputEl(command, { cls: 'is-command', label: t('chat.command') })); }
   else if (it.diffs) out.push(...it.diffs.map((d) => diffEl(d, ctx, it.diffs.length === 1)));
   else if (it.kind === 'agent') { if (input.prompt) out.push(el('p', { class: 'c-about', text: input.prompt })); }
   else if (!['read', 'search', 'fetch'].includes(it.kind)) { const box = inputEl(it.input); if (box) out.push(box); }
@@ -182,7 +188,7 @@ function stepBody(it, ctx) {
 const hasBody = (it) => (it.type === 'thought' ? Boolean((it.text || '').trim())
   : Boolean(it.output || it.diffs || it.images || it.typing || it.kind === 'execute' || it.kind === 'agent' || (it.input && Object.keys(it.input).length && !['read', 'search', 'fetch'].includes(it.kind))));
 // Open without being asked: what the person will want to see. Closed by hand, it stays closed.
-const opensItself = (it) => it.type === 'tool' && ((it.kind === 'edit' && it.diffs && ['running', 'done', 'failed'].includes(it.status)) || (it.status === 'failed' && it.kind === 'execute'));
+const opensItself = (it) => it.type === 'tool' && !it.minor && it.kind === 'edit' && Boolean(it.diffs) && ['running', 'done', 'failed'].includes(it.status);
 
 function drawStep(e, it, ctx) {
   const kids = e.__kids; // a helper's own steps, kept through the redraws
@@ -193,6 +199,7 @@ function drawStep(e, it, ctx) {
   e.dataset.kind = it.type === 'thought' ? 'thought' : it.kind || 'other';
   e.dataset.open = open && can ? '1' : '0';
   const target = it.type === 'thought' ? '' : targetOf(it, ctx);
+  const peek = it.type === 'thought' && !it.live && !(open && can) ? (it.text || '').trim().split('\n')[0].replace(/[*_`#]/g, '') : '';
   const verb = it.type === 'thought' ? t(it.live ? 'chat.thinking' : 'chat.thought') : verbOf(it);
   let head = e.__head;
   if (!head) {
@@ -208,7 +215,7 @@ function drawStep(e, it, ctx) {
   }
   // the line keeps its nodes when only its words changed: a finger may be on it
   const n = kids ? kids.children.length : 0;
-  head.replaceChildren(...[icon(e.dataset.kind), el('span', { class: 'c-verb', text: verb }), target ? el('code', { class: 'c-target', text: target.split('\n')[0], title: target }) : null,
+  head.replaceChildren(...[icon(e.dataset.kind), el('span', { class: 'c-verb', text: verb }), target ? el('code', { class: 'c-target', text: target.split('\n')[0], title: target }) : null, peek ? el('span', { class: 'c-peek', text: peek }) : null,
     n ? el('span', { class: 'c-meta', text: t('chat.steps', { n }) }) : null, stepMeta(it), can ? icon('chevron', 'c-chev') : null].filter(Boolean));
   if (can) { head.removeAttribute('aria-disabled'); head.setAttribute('aria-expanded', open ? 'true' : 'false'); } else { head.setAttribute('aria-disabled', 'true'); head.removeAttribute('aria-expanded'); }
   if (!(open && can)) { e.__body.replaceChildren(); e.__sig = ''; return; }
@@ -220,6 +227,21 @@ function drawStep(e, it, ctx) {
   const body = stepBody(it, ctx);
   if (kids) body.splice(it.kind === 'agent' && it.output ? body.length - 1 : body.length, 0, kids);
   e.__body.replaceChildren(...body);
+}
+
+// Quiet steps as one line: what they were, counted
+export function foldEl(toggle) {
+  const b = el('button', { type: 'button', class: 'c-step-head c-fold' });
+  b.addEventListener('click', toggle);
+  return b;
+}
+const FOLDED = ['read', 'search', 'execute', 'fetch', 'used', 'edit']; // i18n-keys: n_read n_search n_execute n_fetch n_used n_edit
+export function drawFold(b, items, open) {
+  const by = {};
+  for (const it of items) if (it.type !== 'thought') { const k = FOLDED.includes(it.kind) ? it.kind : 'used'; by[k] = (by[k] || 0) + 1; }
+  const words = FOLDED.filter((k) => by[k]).map((k) => t(`chat.n_${k}`, { n: by[k] })).join(' · ') || t('chat.thought');
+  b.setAttribute('aria-expanded', open ? 'true' : 'false');
+  b.replaceChildren(icon('steps'), el('span', { class: 'c-verb', text: words }), icon('chevron', 'c-chev'));
 }
 
 // ---- the other items
@@ -244,9 +266,11 @@ const DRAW = {
       e.__md = el('div', { class: 'sbv-md c-md' });
       e.replaceChildren(e.__md, el('div', { class: 'c-foot' }, copyButton(() => e.__text), timeEl(it.at)));
     }
-    e.__text = it.text || '';
+    // stopped in the middle of a list: a number with nothing after it
+    const text = it.live ? it.text || '' : (it.text || '').replace(/\n\s*(?:[-*+]|\d+[.)])\s*$/, '');
+    e.__text = text;
     e.dataset.live = it.live ? '1' : '0';
-    drawText(e.__md, it.text || '', { cwd: ctx.cwd, live: it.live });
+    drawText(e.__md, text, { cwd: ctx.cwd, live: it.live });
     if (it.images && !e.__pics) { e.__pics = picturesEl(it.images, ctx); e.__md.after(e.__pics); }
     if (!it.live) ctx.settled(e.__md);
   },

@@ -432,6 +432,8 @@ a.sbv-pill-btn { display: inline-flex; align-items: center; text-decoration: non
   padding: 7px 10px;
   text-align: left;
 }
+.sbv-md :is(th, td)[align="right"] { text-align: right; font-variant-numeric: tabular-nums; }
+.sbv-md :is(th, td)[align="center"] { text-align: center; }
 .sbv-md th { background: var(--surface-2); font-weight: 600; }
 
 .sbv-md-img-wrap {

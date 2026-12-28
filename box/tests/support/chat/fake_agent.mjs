@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // A tiny agent that speaks ACP, for the fast tests of the chat engine: no model, no network. What it is told picks what it does:
-//   slow (a second of writing), slower (writes until told to stop), ask (a permission), form (a question), odd (a request no client knows), tour (one step of each kind),
+//   slow (a second of writing), slower (writes until told to stop), ask (a permission), form (a question), odd (a request no client knows), tour (one step of each kind), work (a long job),
 //   many N (N answers), die, bye; anything else is said back
 // FAKE_AGENT_DIR: it keeps its conversations there, and appends each prompt it hears to heard.txt.
 import fs from 'node:fs';
@@ -24,6 +24,56 @@ const settings = () => ({
   modes: { currentModeId: 'default', availableModes: [{ id: 'default', name: 'Default' }, { id: 'edits', name: 'Edits' }] },
   models: { currentModelId: 'm1', availableModels: [{ modelId: 'm1', name: 'One' }, { modelId: 'm2', name: 'Two' }] },
 });
+
+// work: a job as long as a real one: a look around, a wrong try, a test that fails, the fix, and an answer with a bit of everything
+async function work({ step, said1, m }) {
+  const at = (f) => `${process.cwd()}/${f}`;
+  const think = (n, t) => update({ sessionUpdate: 'agent_thought_chunk', messageId: `h${n}-${m}`, content: { type: 'text', text: t } });
+  const read = (f) => step({ name: 'read', kind: 'read', title: at(f) }, said1('1  import json\n2  import logging\n3  \n4  from store import rows'));
+  const edit = (f, oldText, newText) => step({ name: 'edit', kind: 'edit', title: at(f) }, { type: 'diff', path: at(f), oldText, newText });
+  const run = (command, out, bad) => step({ name: 'run', kind: 'execute', title: command, rawInput: { command }, bad }, said1(out));
+  think(1, 'The person says the export times out for big accounts. The query runs once per row, so I should look at how the rows are read before I touch the timeout.');
+  text('I will look at how the export reads its rows before changing the timeout.', `a1-${m}`);
+  for (const f of ['src/export/service.py', 'src/export/writer.py', 'src/store/accounts.py', 'src/store/session.py']) await read(f);
+  await step({ name: 'grep', kind: 'search', title: 'fetch_rows\\(' }, said1('src/export/service.py:41\nsrc/store/accounts.py:88\ntests/test_export.py:12'));
+  await read('tests/test_export.py');
+  await run('git log --oneline -5 -- src/export', '9b16b91 export: a header per sheet\n1c0de42 export: stream the file');
+  text('The export asks the database once **per row** (`src/export/service.py:41`), so 20,000 rows are 20,000 queries. I will read them in batches.', `a2-${m}`);
+  await edit('src/store/accounts.py', 'def fetch_rows(session, account_id):\n    ids = session.scalars(row_ids(account_id))\n    return [session.get(Row, i) for i in ids]\n', 'def fetch_rows(session, account_id, batch=1000):\n    query = select(Row).where(Row.account_id == account_id).order_by(Row.id)\n    for rows in session.scalars(query).partitions(batch):\n        yield from rows\n');
+  await edit('src/export/service.py', '    rows = fetch_rows(session, account.id)\n    writer.write(rows)\n    log.info("exported %d rows", len(rows))\n', '    count = 0\n    for row in fetch_rows(session, account.id):\n        writer.write_row(row)\n        count += 1\n    log.info("exported %d rows for the account %s in %.1f seconds", count, account.id, time.monotonic() - started)\n');
+  await run('python3 -m pytest tests/test_export.py -q', "E   AttributeError: 'Writer' object has no attribute 'write_row'\n\ntests/test_export.py:31: AttributeError\n1 failed, 6 passed in 0.84s", true);
+  think(2, 'The writer only takes a list. It needs a method for one row.');
+  text('The writer only takes a whole list. It needs a way to take one row.', `a3-${m}`);
+  await edit('src/export/writer.py', '    def write(self, rows):\n        for row in rows:\n            self.csv.writerow(row.cells())\n', '    def write(self, rows):\n        for row in rows:\n            self.write_row(row)\n\n    def write_row(self, row):\n        self.csv.writerow(row.cells())\n');
+  await run('python3 -m pytest tests/test_export.py -q', '7 passed in 0.79s');
+  await run('python3 scripts/bench_export.py --rows 20000', 'before: 61.8 s, 20001 queries\nafter:   1.9 s, 20 queries');
+  update({ sessionUpdate: 'plan', entries: [{ content: 'Read the rows in batches', status: 'completed', priority: 'high' }, { content: 'Write one row at a time', status: 'completed', priority: 'high' }, { content: 'Add a test for a big account', status: 'in_progress', priority: 'low' }, { content: 'Update the changelog', status: 'pending', priority: 'low' }] });
+  text(`The export no longer times out: an account with 20,000 rows takes **1.9 seconds** instead of 62.
+
+## What was wrong
+
+\`fetch_rows\` asked the database for the ids and then for each row by itself. The timeout was only the symptom, so I left it as it is.
+
+## What changed
+
+- \`src/store/accounts.py\` reads the rows in batches of 1,000 and gives them one by one, so the memory stays flat too
+- \`src/export/service.py\` writes each row as it comes
+- \`src/export/writer.py\` has a \`write_row\` for that
+
+| Rows | Before | After | Queries |
+| --- | ---: | ---: | ---: |
+| 1,000 | 3.1 s | 0.2 s | 1,001 → 1 |
+| 20,000 | 61.8 s | 1.9 s | 20,001 → 20 |
+
+\`\`\`python
+for rows in session.scalars(query).partitions(batch):
+    yield from rows
+\`\`\`
+
+> One thing to decide: the old code gave a list, so \`len(rows)\` worked. Nothing else in the repository uses it, but a script outside it could.
+
+The 7 tests of the export pass. Do you want me to add one with a big account?`, `a4-${m}`);
+}
 
 async function prompt(id, p) {
   const said = p.filter((b) => b.type === 'text').map((b) => b.text).join('');
@@ -49,22 +99,26 @@ async function prompt(id, p) {
   } else if (/^odd/.test(said)) {
     const r = await ask('fs/read_text_file', { path: '/x' });
     text(`refused: ${r.error.code}`, m);
-  } else if (/^tour/.test(said)) {
-    const step = async (k, o, out) => {
-      const id = `${k}-${m}`;
+  } else if (/^(tour|work)/.test(said)) {
+    let k = 0;
+    const step = async (o, out) => {
+      const id = `s${k += 1}-${m}`;
       update({ sessionUpdate: 'tool_call', toolCallId: id, status: 'in_progress', ...o });
-      await sleep(30);
+      await sleep(/^work/.test(said) ? 5 : 30);
       update({ sessionUpdate: 'tool_call_update', toolCallId: id, status: o.bad ? 'failed' : 'completed', content: [].concat(out) });
     };
     const said1 = (t) => ({ type: 'content', content: { type: 'text', text: t } });
+    if (/^work/.test(said)) await work({ step, said1, m });
+    else {
     update({ sessionUpdate: 'agent_thought_chunk', messageId: `h${m}`, content: { type: 'text', text: 'The handler lets a KeyError out. I will look at it first.' } });
     text('I will look at the handler and its tests first.', `a${m}`);
-    await step('r', { name: 'read', kind: 'read', title: `${process.cwd()}/src/api.py` }, said1('1  import json\n2  from store import rows'));
-    await step('s', { name: 'grep', kind: 'search', title: 'NotFound' }, said1('src/api.py:15\nsrc/errors.py:3'));
-    await step('e', { name: 'edit', kind: 'edit', title: 'src/api.py' }, { type: 'diff', path: `${process.cwd()}/src/api.py`, oldText: 'def get(self, key):\n    return self.rows[key]\n', newText: 'def get(self, key):\n    row = self.rows.get(key)\n    if row is None:\n        raise NotFound(key)\n    return row\n' });
-    await step('x', { name: 'run', kind: 'execute', title: 'python3 -m pytest -q', rawInput: { command: 'python3 -m pytest -q' } }, said1('14 passed in 0.42s'));
+    await step({ name: 'read', kind: 'read', title: `${process.cwd()}/src/api.py` }, said1('1  import json\n2  from store import rows'));
+    await step({ name: 'grep', kind: 'search', title: 'NotFound' }, said1('src/api.py:15\nsrc/errors.py:3'));
+    await step({ name: 'edit', kind: 'edit', title: 'src/api.py' }, { type: 'diff', path: `${process.cwd()}/src/api.py`, oldText: 'def get(self, key):\n    return self.rows[key]\n', newText: 'def get(self, key):\n    row = self.rows.get(key)\n    if row is None:\n        raise NotFound(key)\n    return row\n' });
+    await step({ name: 'run', kind: 'execute', title: 'python3 -m pytest -q', rawInput: { command: 'python3 -m pytest -q' } }, said1('14 passed in 0.42s'));
     update({ sessionUpdate: 'plan', entries: [{ content: 'Fix the lookup', status: 'completed', priority: 'high' }, { content: 'Update the changelog', status: 'in_progress', priority: 'low' }] });
     for (const w of 'The endpoint now answers **404** for a key that is not there.\n\n- `src/api.py` raises `NotFound`\n- the handler turns it into a response\n  - with the key in the message\n\n```python\ndef get(self, key):\n    return self.rows.get(key)\n```\n\n| case | before | after |\n| --- | --- | --- |\n| known key | 200 | 200 |\n| unknown key | 500 | 404 |\n\nAll **14 tests** pass.'.match(/\S+\s*/g)) { text(w, m); await sleep(8); }
+    }
   } else if (/^many/.test(said)) {
     for (let i = 1; i <= Number(said.slice(5)); i++) text(`Answer ${i}: ${'some words of it '.repeat(6)}`, `${m}-${i}`);
   } else if (/^die/.test(said)) process.kill(process.pid, 'SIGKILL');

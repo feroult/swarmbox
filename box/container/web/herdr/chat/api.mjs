@@ -116,7 +116,7 @@ export function createApi(engine) {
         }
       } else if (req.method === 'POST' && kind === 'chats') {
         const body = await bodyOf(req);
-        json(res, 200, { ok: true, ...(id ? await engine.call(id, what, body) : await engine.create(body)) });
+        json(res, 200, { ok: true, ...(id === 'adopt' ? await engine.adopt(body) : id ? await engine.call(id, what, body) : await engine.create(body)) });
         return;
       }
       throw new ChatError('not_found', 'not here', 404);

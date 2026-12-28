@@ -210,6 +210,21 @@ class Chat(unittest.TestCase):
         need(tabs.closed.join() === 't1' && c.info.nativeId === native, tabs.closed);
         """)
 
+    def test_a_terminal_of_the_box_goes_on_as_a_chat(self):
+        self.run_js("""
+        const launch = async (a) => ({ cmd: a.cmd, yolo: ['--all'], mcp: [], context: [], env: {} });
+        const tabs = fakeTabs(); const w = await boot({ tabs, launch }); const old = await w.fresh();
+        await old.say('alpha'); await old.done(); const native = old.info.nativeId; await w.a.post(`/v1/chats/${old.id}/close`, {});
+        const row = { tab: 't5', agent: 'demo', dir: `${T}/work`, title: 'Fix it', status: { state: 'working' } };
+        tabs.rows = [row]; tabs.sessions.t5 = native;
+        const go = (o) => w.a.post('/v1/chats/adopt', { tab: 't5', argv: ['demo', '--all'], ...o });
+        need(await code(go()) === 'busy' && !tabs.closed.length, 'cut its work');
+        row.status = { state: 'idle' };
+        const c = await w.open((await go()).id); await c.until((x) => x.info.proc);
+        need(tabs.closed.join() === 't5' && c.info.nativeId === native && /alpha/.test(said(c)), 'not the same conversation');
+        need(await code(go()) === 'no_such_tab', 'a tab that is gone');
+        """)
+
     def test_a_terminal_closed_by_hand_brings_the_conversation_back(self):
         self.run_js("""
         const tabs = fakeTabs(); const w = await boot({ tabs }); const c = await w.fresh();

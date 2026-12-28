@@ -361,6 +361,7 @@ export function renderMarkdown(mdText, baseDir) {
     // GFM Table
     if (line.includes('|') && i + 1 < lines.length && isTableSep(lines[i + 1])) {
       const headers = splitRow(line);
+      const sides = splitRow(lines[i + 1]).map((c) => (/^:-*:$/.test(c.trim()) ? ' align="center"' : /-:$/.test(c.trim()) ? ' align="right"' : ''));
       i += 2;
       const rows = [];
       while (i < lines.length && lines[i].includes('|') && !/^\s*$/.test(lines[i])) {
@@ -368,12 +369,12 @@ export function renderMarkdown(mdText, baseDir) {
         i++;
       }
       let html = '<div class="sbv-md-table-wrap"><table><thead><tr>';
-      for (const c of headers) html += '<th>' + renderInlineMd(c, baseDir) + '</th>';
+      headers.forEach((c, ci) => { html += `<th${sides[ci] || ''}>` + renderInlineMd(c, baseDir) + '</th>'; });
       html += '</tr></thead><tbody>';
       for (const r of rows) {
         html += '<tr>';
         for (let ci = 0; ci < headers.length; ci++) {
-          html += '<td>' + renderInlineMd(r[ci] || '', baseDir) + '</td>';
+          html += `<td${sides[ci] || ''}>` + renderInlineMd(r[ci] || '', baseDir) + '</td>';
         }
         html += '</tr>';
       }

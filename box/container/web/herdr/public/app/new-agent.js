@@ -1051,26 +1051,28 @@ export async function openNewAgentPopover(includeShell = false, targetCwd = '', 
     // the agents with a Chat: talk to it there or in its terminal, and a conversation of this folder to go on with
     let viewRow = null;
     let viewSeg = null;
-    let viewSub = null;
     let pastRow = null;
     let pastSel = null;
     if (chats.length && agents.length) {
       const optsBox = el('div', 'nag-opts');
       viewRow = optsBox;
-      const row = el('div', 'nag-opt');
-      row.appendChild(el('span', 'nag-opt-name', tr('chat.view')));
-      viewSeg = el('span', 'nag-seg');
+      const name = el('div', 'nag-opt-name', tr('chat.view'));
+      viewSeg = el('div', 'nag-views');
       viewSeg.setAttribute('role', 'radiogroup');
       viewSeg.setAttribute('aria-label', tr('chat.view'));
-      for (const [val, label] of [['terminal', tr('chat.view_terminal')], ['chat', tr('chat.view_chat')]]) {
-        const b = button('nag-seg-btn', label);
+      for (const [val, label, about, d] of [['terminal', tr('chat.view_terminal'), tr('chat.view_terminal_sub'), '<rect x="1.8" y="2.8" width="12.4" height="10.4" rx="2"/><path d="M4.6 6.2L6.6 8l-2 1.8M8.4 10h3"/>'],
+        ['chat', tr('chat.view_chat'), tr('chat.view_chat_sub'), '<path d="M13.8 7.6c0 2.7-2.6 4.8-5.8 4.8-.7 0-1.4-.1-2-.3L2.8 13.4l.8-2.6C2.7 10 2.2 8.9 2.2 7.6c0-2.7 2.6-4.8 5.8-4.8s5.8 2.1 5.8 4.8z"/>']]) {
+        const b = button('nag-view-btn');
         b.dataset.choice = val;
         b.setAttribute('role', 'radio');
+        const ico = el('span', 'nag-view-ico');
+        ico.innerHTML = `<svg viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
+        const words = el('span', 'nag-view-words');
+        words.append(el('span', 'nag-view-name', label), el('span', 'nag-view-sub', about));
+        b.append(ico, words);
         b.addEventListener('click', () => { view = val; rememberView(val); updateLaunch(); });
         viewSeg.appendChild(b);
       }
-      row.append(el('span', 'nag-row-gap'), viewSeg);
-      viewSub = el('div', 'nag-opt-sub');
       pastRow = el('div', 'nag-opt');
       pastRow.appendChild(el('span', 'nag-opt-name', tr('chat.past')));
       pastSel = el('select', 'nag-past');
@@ -1078,7 +1080,7 @@ export async function openNewAgentPopover(includeShell = false, targetCwd = '', 
       pastSel.addEventListener('change', () => { resume = pastSel.value; updateLaunch(); });
       pastRow.append(el('span', 'nag-row-gap'), pastSel);
       pastRow.hidden = true;
-      optsBox.append(row, viewSub, pastRow);
+      optsBox.append(name, viewSeg, pastRow);
       body.appendChild(optsBox);
     }
     let pastOf = '';
@@ -1153,7 +1155,6 @@ export async function openNewAgentPopover(includeShell = false, targetCwd = '', 
           b.classList.toggle('is-on', on);
           b.setAttribute('aria-checked', on ? 'true' : 'false');
         }
-        viewSub.textContent = tr(view === 'chat' ? 'chat.view_chat_sub' : 'chat.view_terminal_sub');
         if (can && view === 'chat') { pastRow.hidden = pastSel.options.length < 2 || pastOf !== `${ag.id} ${selectedCwd}`; loadPast(ag.id); } else pastRow.hidden = true;
       }
       let ctaKey = 'newagent.start';

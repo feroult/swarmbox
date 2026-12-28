@@ -242,6 +242,26 @@ class TheChatPage(unittest.TestCase):
             page.wait_for(AT_END)
             page.wait_for("%s.querySelector('.c-down').hidden" % PANE)
 
+    def test_a_slow_wheel_leaves_the_end_and_the_keys_move_the_conversation(self):
+        a = self.chat("many 40")
+        page = self.open()
+        self.ready(page, a)
+        self.says(page, "Answer 40:")
+        page.wait_for(AT_END)
+        x, y = page.eval("(() => { const r = %s.getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; })()" % SCROLL)
+        top = page.eval(SCROLL + ".scrollTop")
+        for _ in range(8):   # a touchpad, or the first frames of a smooth wheel: a few pixels each
+            page.send("Input.dispatchMouseEvent", {"type": "mouseWheel", "x": x, "y": y, "deltaX": 0, "deltaY": -6})
+            page.eval("new Promise((r) => setTimeout(r, 60))")
+        self.assertLess(page.eval(SCROLL + ".scrollTop"), top - 30)
+        top = page.eval(SCROLL + ".scrollTop")
+        page.eval(INPUT + ".focus()")
+        page.key("PageUp")
+        page.wait_for("%s.scrollTop < %s - 100" % (SCROLL, top), 3, "PageUp from the composer")
+        # back in the window with nothing focused: the letters go to the chat again
+        page.eval("(document.activeElement.blur(), window.dispatchEvent(new Event('focus')))")
+        self.assertTrue(page.eval("document.activeElement === %s" % INPUT))
+
     def test_the_wheel_over_the_composer_moves_the_conversation(self):
         a = self.chat("many 60")
         page = self.open()
@@ -335,9 +355,9 @@ class TheChatPage(unittest.TestCase):
         page = self.open()
         page.wait_for("document.documentElement.classList.contains('swarmbox-ready')")
         page.eval("import('/app/state.js').then((m) => { m.state.installedAgents = [{ id: 'demo', name: 'Demo' }]; return import('/app/new-agent.js'); }).then((m) => { m.openNewAgentPopover(false, %s); })" % js(self.work))
-        page.wait_for("!!document.querySelector('.nag-seg [data-choice=chat]')")
-        self.assertEqual(page.eval("document.querySelector('.nag-seg [data-choice=terminal]').getAttribute('aria-checked')"), "true")   # as today, unless asked
-        page.eval("document.querySelector('.nag-seg [data-choice=chat]').click()")
+        page.wait_for("!!document.querySelector('.nag-views [data-choice=chat]')")
+        self.assertEqual(page.eval("document.querySelector('.nag-views [data-choice=terminal]').getAttribute('aria-checked')"), "true")   # as today, unless asked
+        page.eval("document.querySelector('.nag-views [data-choice=chat]').click()")
         self.shot(page, "new-agent")
         page.eval("document.querySelector('.nag-cta').click()")
         page.wait_for(PANE + " && " + one("textarea"), 15)
