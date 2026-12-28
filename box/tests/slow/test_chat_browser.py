@@ -213,6 +213,35 @@ class TheChatPage(unittest.TestCase):
         page.key("Enter")
         self.says(page, "You said: look")
         page.wait_for("%s.querySelector('.c-feed .c-pic img')?.naturalWidth === 2000" % PANE, 10, "the picture, made smaller")
+        # seen large in the page itself, at its real size after a click, and gone with Esc
+        page.eval("%s.querySelector('.c-pic').click()" % PANE)
+        page.wait_for("document.querySelector('.c-view[open] img')?.clientWidth > 600")
+        page.eval("document.querySelector('.c-view img').click()")
+        page.wait_for("document.querySelector('.c-view img').clientWidth === 2000")
+        page.key("Escape")
+        page.wait_for("!document.querySelector('.c-view')")
+
+    # ---- the connection
+
+    def test_a_connection_that_died_without_a_word_is_opened_again(self):
+        a = self.chat("hello")
+        page = self.open()
+        page.add_init_script("""window.beats = Array.from({ length: 80 }, () => { const b = { n: 0 }; setInterval(() => { b.n++; }, 100); return b; });
+          const Real = WebSocket; window.WebSocket = class extends Real { set onmessage(f) { super.onmessage = f && ((e) => { if (this !== window.deaf) f(e); }); }
+            constructor(u) { super(u); if (u.includes('/ws/chat/')) window.last = this; } };""")
+        page.navigate(self.stack.url + "/")
+        self.ready(page, a)
+        self.says(page, "You said: hello")
+        page.eval("window.deaf = window.last")          # open, and nothing comes on it any more
+        self.write(page, "still there?")
+        page.key("Enter")
+        page.eval("(() => { const now = Date.now; Date.now = () => now() + 30000; })()")
+        self.says(page, "You said: still there?")
+        self.assertTrue(page.eval("window.last !== window.deaf"))
+        # what the page draws ends no timer but its own
+        was = page.eval("window.beats.map((b) => b.n)")
+        page.eval("new Promise((r) => setTimeout(r, 400))")
+        self.assertEqual([i for i, n in enumerate(page.eval("window.beats.map((b) => b.n)")) if n == was[i]], [])
 
     # ---- the scroll
 
@@ -261,6 +290,22 @@ class TheChatPage(unittest.TestCase):
         # back in the window with nothing focused: the letters go to the chat again
         page.eval("(document.activeElement.blur(), window.dispatchEvent(new Event('focus')))")
         self.assertTrue(page.eval("document.activeElement === %s" % INPUT))
+
+    def test_a_slow_finger_leaves_the_end(self):
+        a = self.chat("many 40")
+        page = self.open(PHONE)
+        self.ready(page, a)
+        self.says(page, "Answer 40:")
+        page.wait_for(AT_END)
+        # lines go on coming while the finger moves a pixel at a time
+        page.eval("(() => { const s = %s; window.grow = setInterval(() => { const p = document.createElement('p'); p.textContent = 'more'; s.querySelector('.c-inner').append(p); }, 30); })()" % SCROLL)
+        page.send("Input.dispatchTouchEvent", {"type": "touchStart", "touchPoints": [{"x": 195, "y": 300}]})
+        for i in range(1, 70):
+            page.send("Input.dispatchTouchEvent", {"type": "touchMove", "touchPoints": [{"x": 195, "y": 300 + i}]})
+            page.eval("new Promise(requestAnimationFrame)")
+        page.send("Input.dispatchTouchEvent", {"type": "touchEnd", "touchPoints": []})
+        page.eval("new Promise((r) => setTimeout(() => { clearInterval(window.grow); r(); }, 300))")
+        self.assertFalse(page.eval(AT_END))
 
     def test_the_wheel_over_the_composer_moves_the_conversation(self):
         a = self.chat("many 60")

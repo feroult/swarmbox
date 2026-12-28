@@ -38,10 +38,17 @@
 .c-user.is-want > .c-user { max-width: 100%; margin: 0; }
 .c-user.is-want .c-bubble { background: transparent; border-style: dashed; border-color: var(--border-strong); color: var(--text-muted); }
 .c-user.is-want .c-foot { display: none; }
-.c-pics { display: flex; flex-wrap: wrap; gap: 6px; justify-content: inherit; }
+.c-pics { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 6px; justify-content: inherit; }
 .c-user .c-pics { justify-content: flex-end; }
 .c-pic { display: block; border-radius: var(--r-lg); overflow: hidden; border: 1px solid var(--border); background: var(--surface); }
 .c-pic img { display: block; max-width: min(260px, 60vw); max-height: calc(200px * var(--ui, 1)); object-fit: contain; }
+.c-pic:not(:only-child) img { width: calc(100px * var(--ui, 1)); height: calc(100px * var(--ui, 1)); object-fit: cover; } /* several are tiles */
+.c-view { width: 100vw; height: 100dvh; max-width: none; max-height: none; margin: 0; padding: 0; border: 0; background: rgba(8, 8, 12, 0.94); }
+.c-view::backdrop { background: none; }
+.c-view-in { width: 100%; height: 100%; box-sizing: border-box; overflow: auto; display: flex; padding: 56px 16px 24px; }
+.c-view img { display: block; margin: auto; max-width: 100%; max-height: 100%; border-radius: var(--r); cursor: zoom-in; }
+.c-view.is-real img { max-width: none; max-height: none; cursor: zoom-out; }
+.c-view-x { position: absolute; top: calc(8px + env(safe-area-inset-top, 0px)); right: 14px; width: 40px; height: 40px; display: grid; place-items: center; padding: 0; border: 0; border-radius: 50%; background: rgba(255, 255, 255, 0.14); color: #fff; cursor: pointer; }
 
 /* ---- what the agent said */
 .c-answer { min-width: 0; }
@@ -71,7 +78,7 @@
 /* a table is as wide as what it holds, with lines between its rows only */
 .c-md.sbv-md table { width: auto; max-width: 100%; font-size: var(--fs-md); }
 .c-md.sbv-md :is(th, td) { border: 0; border-bottom: 1px solid var(--border); padding: 6px 28px 6px 0; }
-.c-md.sbv-md td { min-width: 7ch; }
+.c-md.sbv-md td { min-width: 7ch; vertical-align: baseline; }
 .c-md.sbv-md :is(th, td):last-child { padding-right: 0; }
 .c-md.sbv-md th { background: none; color: var(--text-muted); font-weight: 550; border-bottom-color: var(--border-strong); }
 .c-md.sbv-md :not(pre) > code { border: 0; -webkit-box-decoration-break: clone; box-decoration-break: clone; padding: 0.12em 0.36em; background: color-mix(in srgb, var(--text) 8%, transparent); }
@@ -81,7 +88,7 @@
 .c-foot { display: flex; align-items: center; gap: 6px; height: calc(22px * var(--ui, 1)); color: var(--text-dim); font-size: var(--fs-sm); opacity: 0; transition: opacity var(--dur) ease; }
 .c-answer .c-foot { margin: 4px 0 0 -5px; }
 .c-answer:not([data-end="1"]) .c-foot, .c-answer[data-live="1"] .c-foot { display: none; }
-.c-answer[data-end="1"] .c-foot { opacity: 0.75; }
+.c-answer[data-end="1"] .c-foot { opacity: 1; }
 .c-user .c-foot { flex-direction: row-reverse; margin-bottom: -10px; }
 :is(.c-user, .c-answer):is(:hover, :focus-within) .c-foot { opacity: 1; }
 .c-icon-btn { display: inline-grid; place-items: center; width: calc(24px * var(--ui, 1)); height: calc(24px * var(--ui, 1)); padding: 0; border: 0; border-radius: var(--r); background: transparent; color: var(--text-dim); cursor: pointer; }
@@ -100,7 +107,7 @@
 .c-fold .c-verb { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; flex: 0 1 auto; }
 .c-target.is-more { color: var(--text-dim); flex: 0 100 auto; }
 .c-step-head > .c-verb { flex: 0 0 auto; max-width: 100%; }
-.c-step-head:not(:has(> .c-target)) > .c-verb { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.c-step-head:not(:has(> :is(.c-target, .c-peek))) > .c-verb { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .c-step[data-kind="agent"] > .c-step-head .c-target { font-family: inherit; font-size: inherit; }
 .c-peek { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text-dim); }
 .c-target { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-family: var(--mono); font-size: calc(12px * var(--ui, 1)); color: var(--text-muted); background: none; padding: 0; }
@@ -144,9 +151,9 @@
 .c-count { flex: none; display: inline-flex; gap: 6px; font-family: var(--mono); font-size: var(--fs-sm); font-variant-numeric: tabular-nums; }
 .c-add { color: var(--green); }
 .c-del { color: var(--red); }
-.c-diff { position: relative; }
+.c-change { position: relative; min-width: 0; }
 .c-open { position: absolute; z-index: 1; top: 4px; right: 6px; background: var(--surface); opacity: 0; transition: opacity var(--dur) ease; }
-.c-diff:is(:hover, :focus-within) .c-open { opacity: 1; }
+.c-change:is(:hover, :focus-within) .c-open { opacity: 1; }
 .c-diff-lines { overflow: auto; max-height: calc(420px * var(--ui, 1)); }
 .c-diff-in { min-width: max-content; font-family: var(--mono); font-size: calc(12px * var(--ui, 1)); line-height: 1.55; }
 .c-ln { display: flex; padding-right: 12px; }
@@ -154,6 +161,12 @@
 .c-sign { flex: none; width: 2ch; user-select: none; color: var(--text-dim); }
 .c-code { white-space: pre; tab-size: 4; color: var(--text); }
 .c-ln-same .c-code { opacity: 0.8; }
+/* on a light theme the tints of a change take contrast from the code's colours */
+:root[data-color-scheme="light"] .c-ln-same .c-code { opacity: 1; }
+:root[data-color-scheme="light"] .c-diff :is(.sbv-tok-num, .sbv-tok-bool) { color: #963d00; }
+:root[data-color-scheme="light"] .c-diff .sbv-tok-str { color: color-mix(in srgb, var(--ok) 82%, #000); }
+:root[data-color-scheme="light"] .c-diff :is(.sbv-tok-type, .sbv-tok-attr) { color: color-mix(in srgb, var(--warn) 82%, #000); }
+:root[data-color-scheme="light"] .c-diff .sbv-tok-fn { color: #174fb0; }
 .c-ln-add { background: color-mix(in srgb, var(--green) 11%, transparent); }
 .c-ln-del { background: color-mix(in srgb, var(--red) 11%, transparent); }
 .c-diff.is-new .c-ln-add { background: none; }
@@ -220,12 +233,14 @@
 .c-ask.is-plan .c-ask-body { max-height: 34vh; overflow: auto; border: 1px solid var(--border); border-radius: var(--r); padding: 10px 14px; background: var(--bg); }
 .c-ask-opts { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
 /* a form longer than its place keeps its buttons in view */
-.c-ask.is-question > .c-ask-opts { position: sticky; bottom: 0; margin: 12px -14px -14px; padding: 10px 14px 14px; background: linear-gradient(transparent, var(--surface) 10px); border-radius: 0 0 14px 14px; }
+.c-ask > .c-ask-opts { position: sticky; z-index: 1; bottom: 0; margin: 2px -14px 0; padding: 10px 14px 8px; background: linear-gradient(transparent, var(--surface) 10px); }
+.c-ask > .c-ask-opts:last-child { margin-bottom: -14px; padding-bottom: 14px; border-radius: 0 0 14px 14px; }
 .c-btn { min-height: calc(32px * var(--ui, 1)); padding: 5px 14px; border-radius: 8px; border: 1px solid var(--border-strong); background: transparent; color: var(--text); font-size: var(--fs-md); font-weight: 550; cursor: pointer; max-width: 100%; overflow-wrap: anywhere; transition: background var(--dur) ease, transform var(--dur-fast) ease; }
 .c-btn.is-yes { background: var(--text); border-color: var(--text); color: var(--bg); }
 .c-btn.is-also { background: var(--surface-2); }
 .c-btn:active { transform: scale(0.98); }
 .c-btn:disabled { opacity: var(--ctl-disabled); cursor: default; transform: none; }
+.c-ask > .c-ask-words { margin-top: 0; }
 .c-ask-words { width: 100%; box-sizing: border-box; min-height: calc(34px * var(--ui, 1)); margin-top: 8px; padding: 6px 11px; border-radius: 8px; border: 1px solid var(--border); background: var(--bg); color: var(--text); font: inherit; font-size: var(--fs-md); }
 .c-ask-body .c-ask-words { margin-top: 0; }
 .c-choices { display: flex; flex-direction: column; gap: 6px; }
@@ -297,7 +312,7 @@
 }
 @media (hover: none) {
   .c-out .c-copy, .c-open { opacity: 0.8; }
-  .c-user .c-foot { opacity: 0.75; }
+  .c-user .c-foot { opacity: 1; }
 }
 
 /* ---- the top bar's way to the other view, and the Sysop of a phone (its capsule is under the terminal only) */
@@ -337,17 +352,33 @@
   .c-chip, .c-ctx, .c-attach { height: 40px; }
   .c-ctx > span { display: none; }
   .c-target.is-more { display: none; }
-  .c-step-head > .c-verb { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .c-step-head:not(:has(> :is(.c-target:not(.is-more), .c-peek))) > .c-verb { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .c-attach { width: 38px; }
   .c-send, .c-stop { width: 40px; height: 40px; border-radius: 12px; }
   .c-box { padding: 9px 6px 6px; border-radius: 18px; }
   .c-bar { margin-top: 4px; gap: 0; }
+  .c-chips { padding-right: 12px; mask-image: linear-gradient(90deg, #000 calc(100% - 16px), transparent); }
+  .c-chip { flex: none !important; padding: 0 7px; }
+  .c-down { left: auto; right: 14px; margin: 0; width: 40px; height: 40px; }
   .c-copy, .c-line .c-icon-btn { width: 34px; height: 34px; }
+  /* a finger reaches a little past what is drawn */
+  .c-icon-btn, .c-md .sbv-copy-code, .c-diff-name { position: relative; }
+  .c-out .c-copy { position: absolute; }
+  :is(.c-copy, .c-line .c-icon-btn, .c-md .sbv-copy-code, .c-diff-name, .c-shot-x)::after { content: ""; position: absolute; inset: -5px; }
+  .c-diff-head .c-diff-name { overflow: visible; line-height: 30px; }
+  /* what a change's file opens with stands in the row over it, not on the code */
+  .c-change > .c-open { position: absolute; top: -44px; right: -4px; width: 40px; height: 40px; background: none; opacity: 1; }
+  .c-step:has(> .c-step-body > .c-change) > .c-step-head { padding-right: 44px; }
+  .c-md .sbv-md-codehead:has(> .is-plain) { position: static; justify-content: flex-end; padding: 4px 6px 0; }
+  .c-md .sbv-md-codehead:has(> .is-plain) + pre { padding-top: 0; }
+  /* one place that scrolls, not one in another */
+  .c-ask.is-plan .c-ask-body { max-height: none; padding: 4px 0 0; border: 0; background: none; }
   .c-out .c-copy { top: 2px; right: 2px; background: none; }
   .c-shot-x { width: 26px; height: 26px; }
   .c-task { min-height: 36px; }
   .c-task .c-link, .c-tag .c-link { padding: 8px 4px; }
   .c-foot { height: 30px; }
+  .c-user .c-foot { margin-bottom: -4px; }
   .app[data-view="chat"] .mobile-dock { padding: 0; border: 0; min-height: 0; background: none; }
   .app[data-view="chat"] .mobile-dock > :not(.mobile-approval) { display: none !important; }
   .app[data-view="chat"] .mobile-approval { bottom: 8px; }

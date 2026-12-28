@@ -1,6 +1,7 @@
 // What a conversation of the Chat is drawn with (docs/chat-mode.md, "The page"): one element per item, drawn again only when its item
 // changed, and the same cards for every agent. The page never asks which agent it is: a card follows the kind of the item (read, edit,
 // execute, search, fetch, agent, mcp, other), its status and what it holds. /chat-catalog shows every card in every state.
+import { showPicture } from './chat-picture.js';
 import { el, copyText } from './dom.js';
 import { t, has, locale } from './i18n.js';
 import { childrenOf, countDiff, isBusy, shortPath, typedOf } from './chat-model.js';
@@ -140,7 +141,7 @@ export function diffEl(d, ctx, bare = false, created = false) {
     : el('div', { class: `c-ln c-ln-${kind}` }, el('span', { class: 'c-no', 'aria-hidden': 'true', text: numbered ? n : '' }),
       el('span', { class: 'c-sign', text: kind === 'add' ? '+' : kind === 'del' ? '−' : ' ' }), codeEl(html, text)));
   const draw = (n) => inner.replaceChildren(...rows.slice(0, n).map(rowEl));
-  const box = el('div', { class: `c-diff${created ? ' is-new' : ''}` }, bare ? openButton(d.path, ctx) : el('div', { class: 'c-diff-head' }, name, countEl([d])), body);
+  const box = el('div', { class: `c-diff${created ? ' is-new' : ''}` }, bare ? null : el('div', { class: 'c-diff-head' }, name, countEl([d])), body);
   const first = created ? NEW_LINES : DIFF_LINES;
   if (rows.length > first + 4) {
     draw(first);
@@ -152,7 +153,7 @@ export function diffEl(d, ctx, bare = false, created = false) {
     });
     box.append(more);
   } else draw(rows.length);
-  return box;
+  return bare ? el('div', { class: 'c-change' }, openButton(d.path, ctx), box) : box;
 }
 
 function openButton(path, ctx) {
@@ -170,7 +171,13 @@ function inputEl(input) {
 
 const picturesEl = (images, ctx) => el('div', { class: 'c-pics' }, images.map((i) => {
   const img = el('img', { src: i.src || ctx.picture(i.id), alt: t('chat.picture'), loading: 'lazy' });
-  return el('a', { class: 'c-pic', href: img.getAttribute('src'), target: '_blank', rel: 'noopener' }, img);
+  const a = el('a', { class: 'c-pic', href: img.getAttribute('src'), target: '_blank', rel: 'noopener' }, img);
+  a.addEventListener('click', (e) => {
+    if (e.ctrlKey || e.metaKey || e.shiftKey) return; // asked for a window of its own
+    e.preventDefault();
+    showPicture(img.src, ICONS.close);
+  });
+  return a;
 }));
 
 // ---- a step: one line, and what it did under it when it is open

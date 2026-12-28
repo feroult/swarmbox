@@ -8,6 +8,7 @@ import { SECURITY_HEADERS, sendJson } from './http-utils.mjs';
 const READS = /^(agents|past|files|chats\/c\d+(\/(items|text|images\/[0-9a-f]{16}))?)$/;
 const CALLS = /^chats\/(adopt|c\d+\/(prompt|unwant|stop|answer|model|effort|mode|task|sleep|terminal|chat))$/;
 const MAX_QUEUED = 8 << 20;    // what a slow page may have waiting before the engine is told to wait too
+const BEAT_MS = 8000;          // a connection says it is alive this often, so the page can tell a dead one from a quiet agent (app/chat.js)
 const NO_ENGINE = { error: 'chat_off', message: 'the chat engine does not answer' };
 
 export function handleChatRoutes(req, res, url, pathname, { hc }) {
@@ -40,12 +41,13 @@ export const chatOfSocket = (pathname) => {
 };
 
 // Closes: 4404 the chat is gone, 1013 the engine is away (try again).
-export function handleChatSocket(ws, id, url, { hc }) {
+export function handleChatSocket(ws, id, url, { hc, beatMs = BEAT_MS }) {
   if (!hc.chats) { ws.close(1013); return; }
   const q = new URLSearchParams();
   for (const k of ['after', 'boot', 'limit']) if (url.searchParams.has(k)) q.set(k, url.searchParams.get(k));
   const up = http.get({ socketPath: hc.chats.socketPath, path: `/v1/chats/${id}/stream?${q}` });
   let timer = null;
+  const beat = setInterval(() => { if (ws.readyState === 1) ws.send('{"op":"beat"}'); }, beatMs);
   up.on('error', () => ws.close(1013));
   up.on('response', (r) => {
     if (r.statusCode !== 200) { r.resume(); ws.close(r.statusCode === 404 ? 4404 : 1013); return; }
@@ -70,5 +72,5 @@ export function handleChatSocket(ws, id, url, { hc }) {
     r.on('error', () => {});
     r.on('close', () => ws.close(1013));
   });
-  ws.on('close', () => { clearInterval(timer); up.destroy(); });
+  ws.on('close', () => { clearInterval(timer); clearInterval(beat); up.destroy(); });
 }

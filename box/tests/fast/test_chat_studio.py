@@ -147,7 +147,7 @@ class Studio(unittest.TestCase):
         await until(() => s.got.some((m) => m.op === 'info' && m.patch.turn === false));
         // back after a cut: only what it missed
         const { boot } = s.got[0];
-        const n = s.got.at(-1).n;
+        const n = s.got.findLast((m) => m.n).n;
         s.close();
         await api('POST', `/api/chat/chats/${id}/prompt`, { text: 'again' });
         const b = ws(`/ws/chat/${id}?after=${n}&boot=${boot}`);
@@ -157,6 +157,8 @@ class Studio(unittest.TestCase):
         assert.equal((await api('GET', `/api/chat/chats/${id}/items?before=${want}`)).status, 200);
         // a refusal comes with its code; what is not the page's is not there
         assert.deepEqual([(await api('POST', `/api/chat/chats/${id}/prompt`, { text: ' ' })).body.error, (await api('POST', `/api/chat/chats/${id}/close`, {})).status, (await api('POST', '/api/chat/chats', {})).status], ['empty', 404, 404]);
+        // a quiet conversation still says that its connection lives
+        await until(() => b.got.some((m) => m.op === 'beat'));
         await api('DELETE', `/api/tabs/${id}`);
         await until(() => b.code);
         const gone = ws(`/ws/chat/${id}`);

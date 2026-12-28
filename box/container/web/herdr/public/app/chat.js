@@ -18,6 +18,7 @@ const PAGE = 120;               // items a window starts with, and asks for each
 const PANES = 6;                // chats kept as they were left
 const NEAR_END = 32;            // pixels from the end that count as being there
 const RETRY_MS = [500, 1000, 2000, 4000, 8000, 15000];
+const SILENT_MS = 20000;        // the gateway says something every 8 s (routes-chat.mjs): a connection silent for this long is dead
 const SAY_LOST_MS = 1500;       // a connection lost for less than this is not told
 
 const panes = new Map();        // address -> its pane
@@ -121,7 +122,12 @@ function createPane(address) {
 
   // ---- drawing, once a frame
 
-  const mark = () => { frame ||= document.hidden ? setTimeout(paint, 200) : requestAnimationFrame(paint); };
+  // A frame and a timer have numbers of their own: one given to the other's cancel ends somebody else's timer
+  let late = 0;
+  const mark = () => {
+    if (frame || late) return;
+    if (document.hidden) late = setTimeout(paint, 200); else frame = requestAnimationFrame(paint);
+  };
   const ctx = {
     get cwd() { return cwd(); },
     get home() { return state.serverHomeDir || ''; },
@@ -265,8 +271,8 @@ function createPane(address) {
 
   function paint() {
     cancelAnimationFrame(frame);
-    clearTimeout(frame);
-    frame = 0;
+    clearTimeout(late);
+    frame = late = 0;
     if (!M.ready) return;
     const before = feed.lastElementChild;
     if (M.dirty.info || M.dirty.asks) drawInfo(); // it may ask for the list
@@ -364,16 +370,22 @@ function createPane(address) {
 
   // ---- the connection
 
+  let heardAt = 0;
+  let watch = null;
   function open() {
     clearTimeout(retryTimer);
     if (ws || M.gone) return;
     const q = new URLSearchParams({ limit: String(PAGE), ...(M.n >= 0 ? { after: String(M.n), boot: M.boot } : {}) });
     const s = new WebSocket(`${location.protocol === 'https:' ? 'wss:' : 'ws:'}//${location.host}/ws/chat/${address}?${q}`);
     ws = s;
+    heardAt = Date.now();
+    watch ||= setInterval(notHeard, 2000);
     s.onmessage = (e) => {
       if (ws !== s) return;
+      heardAt = Date.now();
       let o;
       try { o = JSON.parse(e.data); } catch (_) { return; }
+      if (o.op === 'beat') return;
       M.apply(o);
       if (o.op === 'hello') { tries = 0; found(); }
       mark();
@@ -382,10 +394,21 @@ function createPane(address) {
       if (ws !== s) return;
       ws = null;
       if (e.code === 4404) { M.gone = true; return; } // its row leaves the list, and the Studio shows another
-      if (shown !== pane) return;
-      lostTimer ||= setTimeout(() => { lost = true; tell(t('chat.reconnecting'), el('span', { class: 'c-spin', 'aria-hidden': 'true' })); }, SAY_LOST_MS);
-      retryTimer = setTimeout(open, RETRY_MS[Math.min(tries++, RETRY_MS.length - 1)]);
+      if (shown === pane) again();
     };
+  }
+  function again() {
+    lostTimer ||= setTimeout(() => { lost = true; tell(t('chat.reconnecting'), el('span', { class: 'c-spin', 'aria-hidden': 'true' })); }, SAY_LOST_MS);
+    retryTimer = setTimeout(open, RETRY_MS[Math.min(tries++, RETRY_MS.length - 1)]);
+  }
+  // A phone that changes network leaves a connection open that carries nothing, and the browser may not say so for minutes
+  function notHeard() {
+    if (!ws || document.hidden || Date.now() - heardAt < SILENT_MS) return;
+    const s = ws;
+    ws = null;
+    s.onmessage = s.onclose = null;
+    s.close();
+    again();
   }
   function found() {
     clearTimeout(lostTimer);
@@ -394,6 +417,8 @@ function createPane(address) {
   }
   function close() {
     clearTimeout(retryTimer);
+    clearInterval(watch);
+    watch = null;
     found();
     if (!ws) return;
     const s = ws;

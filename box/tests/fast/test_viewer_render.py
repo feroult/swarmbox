@@ -214,6 +214,7 @@ class ViewerRenderTests(unittest.TestCase):
             const { firstLine } = await import('./app/first-line.js');
             out.first = ['# An `index`\nx', '```sh\nls', '\n---\n- [x] Made [a.txt](file:///a.txt) and **b**', 'keep snake_case_name', ''].map(firstLine);
             out.bar = flat('| a | b |\n|---|---|\n| x \\| y | `p \\| q` |').match(/<td[^>]*>.*?<\/td>/g).map((c) => c.replace(/<[^>]+>/g, ''));
+            out.links = flat('**http://a.example:80/** see https://b.example/x?y=1.');
             out.names = flat('__b__ and mcp__web__look');
             out.fence = flat('1. run\n\n   ```sh\n   make\n   ```\n2. look');
         """)
@@ -222,6 +223,7 @@ class ViewerRenderTests(unittest.TestCase):
         self.assertEqual(res["loose"], 1)
         self.assertEqual(res["bar"], ["x | y", "p | q"])
         self.assertEqual(res["first"], ["An index", "ls", "Made a.txt and b", "keep snake_case_name", ""])
+        self.assertRegex(res["links"], r'<strong><a href="http://a.example:80/".*</a></strong> see <a href="https://b.example/x\?y=1".*</a>\.</p>')
         self.assertEqual(res["names"], "<p><strong>b</strong> and mcp__web__look</p>")
         self.assertRegex(res["fence"], r"^<ol><li>run.*<pre>.*make.*</pre>.*</li><li>look</li></ol>$")
 

@@ -185,7 +185,8 @@ export function renderInlineMd(text, baseDir) {
   s = s.replace(/(^|[\s(])\*([^*\n]+)\*(?=[\s).,;:!?]|$)/g, '$1<em>$2</em>');
 
   // Bare https:// autolinks
-  s = s.replace(/(^|[\s(])(https?:\/\/[^\s<)]+)/g, '$1<a href="$2" target="_blank" rel="noopener noreferrer">$2</a>');
+  // (in bold too; the full stop of the sentence is not part of the address)
+  s = s.replace(/(^|[\s(>])(https?:\/\/[^\s<)\u0000]*[^\s<)\u0000.,:!?])/g, '$1<a href="$2" target="_blank" rel="noopener noreferrer">$2</a>');
 
   let prev;
   do {

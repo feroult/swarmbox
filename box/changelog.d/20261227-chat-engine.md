@@ -5,3 +5,4 @@
 - Changed: Markdown tables follow the side their columns ask for (`---:`).
 - Fixed: a Markdown table keeps a cell with an escaped bar (`\|`) whole, and `__` inside a word is no longer bold.
 - Fixed: the last answer on an agent's card is shown as plain words, without its Markdown marks.
+- Fixed: an address in bold in a Markdown text is a link, and the full stop after an address is not part of it.
