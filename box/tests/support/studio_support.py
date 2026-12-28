@@ -139,7 +139,7 @@ def wait_until(fn, seconds, step=0.05):
 
 
 class StudioStack:
-    def __init__(self, tabs=("alpha", "beta"), real_worktree=False, shared_browser=False, hover=False, browser_args=()):
+    def __init__(self, tabs=("alpha", "beta"), real_worktree=False, shared_browser=False, hover=False, browser_args=(), chat=False):
         """real_worktree: run the worktree's own swarmbox-worktree.py (by python3, on the stack's SB_DATA_DIR) in place of the fake, for
         tests that drive real git worktrees; off by default.
         shared_browser: run the worktree's own swarmbox-browser.py, in shared mode on a free port of 127.0.0.1 (self.browser_port),
@@ -147,12 +147,15 @@ class StudioStack:
         on a free port, with a fake Chromium.
         hover: the stack's Chromium has a mouse that hovers, so that the page's (hover: hover) rules apply (headless Chromium has
         none).
+        chat: the engine of the Chat runs in the stack, with the fake agent `demo` of tests/support/chat (off by default, as in a box).
         browser_args: more flags for that Chromium (a fake microphone, for instance)."""
         self.tabs = tuple(tabs)
         self.real_worktree = bool(real_worktree)
         self.shared_browser = bool(shared_browser)
         self.hover = bool(hover)
         self.browser_args = tuple(browser_args)
+        self.chat = bool(chat)
+        self.engine = None
         self.browser_port = None
         self.dir = None
         self.env = None
@@ -293,7 +296,7 @@ class StudioStack:
         web = os.path.join(self.dir, "web")
         os.makedirs(web)
         for name in os.listdir(WEB_SRC):
-            if name.endswith(".mjs") or name in ("public", "package.json"):
+            if name.endswith(".mjs") or name in ("public", "package.json", "chat"):
                 os.symlink(os.path.join(WEB_SRC, name), os.path.join(web, name))
         mods = web_modules_dir()
         for name in ("node_modules", "fonts", "vendor"):
@@ -333,6 +336,28 @@ class StudioStack:
         if not wait_until(up, 20, 0.1):
             raise StackError("the Web Studio did not answer on %s: %s" % (self.url, self.server_log()[-2000:]))
 
+    def start_engine(self):
+        """The worktree's chat engine on the stack's folders: `demo` beside the worktree's own addons, so the page knows it."""
+        addons = os.path.join(self.dir, "addons")
+        if not os.path.isdir(addons):
+            os.makedirs(addons)
+            for name in os.listdir(os.path.join(ROOT, "container", "addons")):
+                os.symlink(os.path.join(ROOT, "container", "addons", name), os.path.join(addons, name))
+        self.env.update(WORLD=self.dir, SWARMBOX_TEST_IMAGE_ADDONS=addons, SWARMBOX_TEST_IMAGE_STATE=os.path.join(self.dir, "opt"),
+                        SWARMBOX_TEST_USER_ADDONS=os.path.join(self.dir, "none"), SWARMBOX_TEST_CHAT_TERM_MS="50", SWARMBOX_TEST_CHAT_KILL_MS="1000")
+        self.engine = subprocess.Popen(["node", os.path.join(ROOT, "tests", "support", "chat", "serve.mjs")], env=self.env, cwd=self.dir,
+                                       stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+        if self.engine.stdout.readline().strip() != b"ready":
+            raise StackError("the chat engine did not start: %s" % self.engine.stdout.read()[-2000:])
+
+    def kill_engine(self):
+        """The chat engine dies as in a crash; start_engine() is what the box's supervisor does next."""
+        self.engine.kill()
+        self.engine.wait(5)
+        self.engine.stdin.close()
+        self.engine.stdout.close()
+        self.engine = None
+
     def server_log(self):
         try:
             with open(os.path.join(self.dir, "server.log"), "rb") as f:
@@ -348,6 +373,8 @@ class StudioStack:
             self.env = self._make_env()
             self.check_isolated(self.env, "the stack environment")
             self._start_core()
+            if self.chat:
+                self.start_engine()
             self._start_server()
             self.browser = Browser(self.env, os.path.join(self.dir, "chromium"), cwd=self.dir, hover=self.hover, extra_args=self.browser_args)
         except BaseException:
@@ -383,6 +410,15 @@ class StudioStack:
                     self.server.wait(5)
             self._server_log.close()
             self.server = None
+        if self.engine is not None:
+            self.engine.stdin.close()
+            try:
+                self.engine.wait(5)
+            except subprocess.TimeoutExpired:
+                self.engine.kill()
+                self.engine.wait(5)
+            self.engine.stdout.close()
+            self.engine = None
         if self._hc_started:
             try:
                 self._hc("server", "stop", timeout=15)

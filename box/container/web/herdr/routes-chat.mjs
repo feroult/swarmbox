@@ -18,7 +18,7 @@ export function handleChatRoutes(req, res, url, pathname, { hc }) {
   if (!hc.chats) { sendJson(res, 503, NO_ENGINE); return true; }
   const up = http.request({
     socketPath: hc.chats.socketPath, method: req.method, path: `/v1/${where}${url.search}`,
-    headers: { 'Content-Type': 'application/json', ...(req.headers['content-length'] ? { 'Content-Length': req.headers['content-length'] } : {}) },
+    headers: { 'Content-Type': 'application/json', ...(req.rawBody ? { 'Content-Length': req.rawBody.length } : req.headers['content-length'] ? { 'Content-Length': req.headers['content-length'] } : {}) },
   }, (r) => {
     const picture = r.statusCode === 200 && /^image\/(png|jpeg|gif|webp)$/.test(r.headers['content-type'] || '');
     res.writeHead(r.statusCode, {
@@ -30,7 +30,7 @@ export function handleChatRoutes(req, res, url, pathname, { hc }) {
   });
   up.on('error', () => { if (!res.headersSent) sendJson(res, 503, NO_ENGINE); else res.destroy(); });
   res.on('close', () => up.destroy());
-  req.pipe(up);
+  if (req.rawBody) up.end(req.rawBody); else req.pipe(up); // the page's own calls are read already (box-actions.mjs)
   return true;
 }
 

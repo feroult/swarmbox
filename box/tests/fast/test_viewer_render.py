@@ -204,6 +204,20 @@ class ViewerRenderTests(unittest.TestCase):
         self.assertEqual(res["empty"], '<h2 id=""></h2>\n<p>after</p>')
         self.assertEqual(res["odd"], [True] * 4)
 
+    def test_markdown_lists_nest_and_hold_blocks(self):
+        res = run_node(self, r"""
+            const { renderMarkdown } = await import('./viewer/markdown.js');
+            const flat = (s) => renderMarkdown(s, '/h').replace(/\n\s*/g, '');
+            out.nested = flat('- a\n  - b\n    - c\n- d');
+            out.start = flat('3. c\n4. d');
+            out.loose = (flat('1. a\n\n2. b\n\n3. c').match(/<ol/g) || []).length;
+            out.fence = flat('1. run\n\n   ```sh\n   make\n   ```\n2. look');
+        """)
+        self.assertEqual(res["nested"], "<ul><li>a<ul><li>b<ul><li>c</li></ul></li></ul></li><li>d</li></ul>")
+        self.assertRegex(res["start"], r'^<ol start="3">')
+        self.assertEqual(res["loose"], 1)
+        self.assertRegex(res["fence"], r"^<ol><li>run.*<pre>.*make.*</pre>.*</li><li>look</li></ol>$")
+
     def test_the_code_table_paints_its_first_rows_at_once_and_the_rest_in_later_frames(self):
         res = run_node(self, r"""
             addFile('/h/long.txt', 'code', { content: Array.from({ length: 3000 }, (_, i) => 'line ' + i).join('\n') });

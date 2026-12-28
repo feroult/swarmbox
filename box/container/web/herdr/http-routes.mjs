@@ -86,6 +86,11 @@ export function createHttpHandler(ctx) {
         return serveFile(res, path.join(PUBLIC_DIR, 'usage.html'), false);
       }
 
+      // Every card of the Chat in every state (public/chat-catalog.js), for whoever changes one
+      if (pathname === '/chat-catalog' && (req.method === 'GET' || req.method === 'HEAD')) {
+        return serveFile(res, path.join(PUBLIC_DIR, 'chat-catalog.html'), false);
+      }
+
       // Standalone fullscreen viewer route (/view?path=...)
       if (pathname === '/view' && (req.method === 'GET' || req.method === 'HEAD')) {
         return serveFile(res, path.join(PUBLIC_DIR, 'view.html'), false);

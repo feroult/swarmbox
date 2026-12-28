@@ -1875,7 +1875,7 @@ export function openMobileSessionSheet() {
     );
   }
   addItem(tr('chrome.menu_rename'), () => openRenamePopover(active.address));
-  if (typeof actions.parkTab === 'function') {
+  if (typeof actions.parkTab === 'function' && active.kind !== 'chat') { // a chat is kept without a pin
     addItem(tr('palette.park', { title: label }), () => actions.parkTab(active.address));
   }
   addItem(tr('chrome.menu_close_tab'), () => requestCloseTab(active.address), { danger: true });

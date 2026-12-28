@@ -12,6 +12,7 @@ import {
   dismissBoot,
   refreshAgentRegistry,
 } from './app/state.js';
+import { activeChat, chatRowsChanged, focusChat, initChat, isChatAddress, otherView } from './app/chat.js';
 import { initConnectionCard, noteTypingHeld, restartConnClock, setConnProbe, syncConnection } from './app/connection.js';
 import { boxFetch, boxNow, cancelBoxCalls, initBoxCalls, noteBoxHeard, retryBoxCalls } from './app/box-call.js';
 import {
@@ -242,6 +243,7 @@ function runAltShortcut(sc) {
 
 function isRealFormField(el) {
   if (!el || !el.tagName) return false;
+  if (el.dataset && el.dataset.chatInput) return false; // the composer of a chat is to its tab what the terminal is: Alt+keys work in it
   if (el.tagName === 'TEXTAREA') return !el.classList?.contains('xterm-helper-textarea');
   return el.tagName === 'INPUT' || el.tagName === 'SELECT';
 }
@@ -333,7 +335,7 @@ window.addEventListener('keydown', (e) => {
     if (e.ctrlKey && (e.key.toLowerCase() === 'c' || e.key.toLowerCase() === 'v')) return;
     if (e.key.length === 1 || e.key === 'Enter' || e.key === 'Backspace') {
       const sess = activeSession();
-      if (sess) sess.term.focus();
+      if (!focusChat() && sess) sess.term.focus();
     }
   }
 }, true);
@@ -469,6 +471,7 @@ function connectEvents({ background = false } = {}) {
       }
     }
     if (typeof msg.home === 'string' && msg.home) state.serverHomeDir = msg.home;
+    if (typeof msg.chat === 'boolean') state.chatOn = msg.chat;
     if (Array.isArray(msg.terminals)) {
       state.terminals = msg.terminals;
       rememberTabs();
@@ -476,16 +479,23 @@ function connectEvents({ background = false } = {}) {
       for (const addr of Array.from(state.tabSessions.keys())) {
         if (!liveAddrs.has(addr)) disposeSession(addr);
       }
-      if (!state.activeId || !liveAddrs.has(state.activeId)) {
-        const preferred = msg.active && liveAddrs.has(msg.active)
+      chatRowsChanged();
+      if (!state.chatOn && activeChat()) {
+        renderTabs(); // the chat engine is away: the conversation stays on the screen until it is back
+      } else if (!state.activeId || !liveAddrs.has(state.activeId)) {
+        // a conversation that went from the Chat to a terminal, or back, stays on the screen
+        const preferred = otherView(state.activeId) || (msg.active && liveAddrs.has(msg.active)
           ? msg.active
-          : (state.terminals[0] && state.terminals[0].address);
+          : state.terminals[0] && state.terminals[0].address);
         if (preferred) connectPty(preferred, { passive: document.visibilityState === 'hidden' });
         else { state.activeId = null; state.ptyConnected = false; syncConnection(); renderTabs(); dismissBoot(); }
       } else {
         // If events reconnected after a brief blip and the active PTY socket died, heal it automatically
         const sess = activeSession();
-        if (!sess || !sess.ws || sess.ws.readyState === 2 || sess.ws.readyState === 3) {
+        if (isChatAddress(state.activeId)) {
+          if (!activeChat()) connectPty(state.activeId, { silent: true, passive: true }); // a chat heals its own connection (app/chat.js)
+          renderTabs();
+        } else if (!sess || !sess.ws || sess.ws.readyState === 2 || sess.ws.readyState === 3) {
           // as a reconnect, not a switch (connectPty): nobody chose this tab now, so it takes neither the size nor the active tab
           // from the page in use (a phone that wakes pulled every other page to its tab)
           if (sess) ensureConnectionsAlive();
@@ -526,6 +536,8 @@ async function spawnTab(preset, opts = {}) {
   if (opts.agent) payload.agent = opts.agent;
   if (opts.worktree_choice) payload.worktree_choice = opts.worktree_choice;
   if (opts.context === false) payload.context = false;
+  if (opts.view === 'chat') payload.view = 'chat';
+  if (opts.resume_id) payload.resume_id = opts.resume_id;
 
   const res = await requestTab(payload);
   if (!res) return;
@@ -538,6 +550,7 @@ async function spawnTab(preset, opts = {}) {
       cwd: data.cwd || payload.cwd,
       collision: data.collision,
       context: payload.context,
+      view: payload.view,
     });
     return;
   }
@@ -999,6 +1012,8 @@ if (btnMobileKeys) {
 }
 
 const btnNewShell = document.getElementById('btn-new-shell');
+initChat();
+if (dom.btnChatSysop) dom.btnChatSysop.addEventListener('click', () => { if (dom.mobileSysopBtn) dom.mobileSysopBtn.click(); });
 if (btnNewShell) btnNewShell.addEventListener('click', () => { spawnTab('shell'); focusTerminalIfDesktop(); });
 if (btnNewAgent) btnNewAgent.addEventListener('click', () => { openNewAgentPopover(false, '', { showProjectPicker: true }); });
 if (sidebarPendingWtEl) sidebarPendingWtEl.addEventListener('click', openPendingWorktreesPopover);

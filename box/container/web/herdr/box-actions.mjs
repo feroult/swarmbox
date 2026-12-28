@@ -14,15 +14,16 @@ import { checkSameOrigin, sendJson } from './http-utils.mjs';
 export const INSTANCE = crypto.randomUUID();
 const KEEP = 256;                      // actions remembered; by count, not by age: a machine that slept has a clock that jumps
 const MAX_BODY = 4 * 1024 * 1024;      // above any route's own limit, which readBody still applies
+const MAX_CHAT = 40 * 1024 * 1024;     // a message with pictures (chat/api.mjs has the same limit)
 const ID = /^[\w-]{8,64}$/;
 
 // The request's whole body, or null when it did not all arrive (the action never started: a repeat starts it) or is too large
-function wholeBody(req) {
+function wholeBody(req, max) {
   return new Promise((resolve) => {
     const chunks = [];
     let size = 0;
-    req.on('data', (c) => { size += c.length; if (size <= MAX_BODY) chunks.push(c); });
-    req.on('end', () => resolve(size > MAX_BODY ? { tooLarge: true } : { raw: Buffer.concat(chunks) }));
+    req.on('data', (c) => { size += c.length; if (size <= max) chunks.push(c); });
+    req.on('end', () => resolve(size > max ? { tooLarge: true } : { raw: Buffer.concat(chunks) }));
     req.on('error', () => resolve(null));
     req.on('close', () => resolve(null));   // after 'end' it changes nothing
   });
@@ -59,7 +60,7 @@ export function withActions(handler, { keep = KEEP } = {}) {
     const id = String(req.headers['x-swarmbox-action'] || '');
     if (!ID.test(id) || req.method === 'GET' || req.method === 'HEAD' || !checkSameOrigin(req)) return handler(req, res);
 
-    const body = await wholeBody(req);
+    const body = await wholeBody(req, pathname.startsWith('/api/chat/') ? MAX_CHAT : MAX_BODY);
     if (!body) return undefined;
     if (body.tooLarge) return sendJson(res, 413, { error: 'too_large', message: 'the body is too large' });
     const key = `${id} ${req.method} ${req.url}`;

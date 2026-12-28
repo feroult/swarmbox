@@ -25,6 +25,20 @@ async function bodyOf(req) {
   return o;
 }
 
+// The files under a folder Git does not know, the nearest first, up to a number that is read in a moment
+async function walk(root, max = 5000) {
+  const out = [];
+  for (const queue = ['']; queue.length && out.length < max;) {
+    const dir = queue.shift();
+    const list = await fs.promises.readdir(path.join(root, dir), { withFileTypes: true }).catch(() => []);
+    for (const f of list) {
+      if (f.name.startsWith('.') || f.name === 'node_modules') continue;
+      if (f.isDirectory()) queue.push(path.join(dir, f.name)); else out.push(path.join(dir, f.name));
+    }
+  }
+  return out;
+}
+
 // The files of a folder that match some letters, the shortest paths first.
 function filesOf(cwd, query) {
   const words = query.toLowerCase();
@@ -32,7 +46,7 @@ function filesOf(cwd, query) {
   return new Promise((resolve) => {
     execFile('git', ['-C', cwd, 'ls-files', '-co', '--exclude-standard'], { maxBuffer: 64 << 20, timeout: 5000 }, (err, out) => {
       if (!err) { resolve(pick(out.split('\n'))); return; }
-      fs.readdir(cwd, (e, names) => resolve(e ? [] : pick(names)));
+      walk(cwd).then((list) => resolve(pick(list)));
     });
   });
 }

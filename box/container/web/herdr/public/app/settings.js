@@ -1011,6 +1011,10 @@ export function renderBoxSection() {
       title: t('settings.field_box_yolo_title'),
       desc: t('settings.field_box_yolo_desc'),
     }),
+    makeHostToggleRow('box', 'chat.enabled', {
+      title: t('settings.field_box_chat_title'),
+      desc: t('settings.field_box_chat_desc'),
+    }),
     makeHostInputRow('box', 'TZ', {
       title: t('settings.field_box_tz_title'),
       desc: t('settings.field_box_tz_desc'),

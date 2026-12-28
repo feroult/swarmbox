@@ -14,6 +14,7 @@
 // - A path into Settings uses "›": "Configurações › Sysop".
 import auth from './auth.js';
 import browser from './browser.js';
+import chat from './chat.js';
 import chrome from './chrome.js';
 import common from './common.js';
 import errors from './errors.js';
@@ -33,4 +34,4 @@ import viewer from './viewer.js';
 import voice from './voice.js';
 import worktrees from './worktrees.js';
 
-export default { auth, browser, chrome, common, errors, newagent, page, palette, preview, previews, settings, sysop, tabs, terminal, themes, tour, usage, viewer, voice, worktrees };
+export default { auth, browser, chat, chrome, common, errors, newagent, page, palette, preview, previews, settings, sysop, tabs, terminal, themes, tour, usage, viewer, voice, worktrees };

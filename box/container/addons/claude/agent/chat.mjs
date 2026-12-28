@@ -59,7 +59,7 @@ export default ({ hunks, env, maxOutput }) => {
   const effortsOf = (models, id) => (models.find((m) => m.id === (id || 'default')) || {}).efforts || [];
 
   return {
-    can: { images: true, cost: true, plan: true, helpers: true, tasks: true },
+    can: { images: true, cost: true, plan: true, helpers: true, tasks: true, deny_words: true },
     modes: MODES,
     ask: 'default',
     bypass: 'bypassPermissions',

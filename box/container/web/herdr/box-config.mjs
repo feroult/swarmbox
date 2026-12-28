@@ -241,6 +241,8 @@ export function readBoxConfigSnapshot(terminals = [], env = process.env) {
     HOSTNAME: hostOnly({ value: os.hostname() || 'swarmbox', default: 'swarmbox', custom: Boolean(os.hostname() && os.hostname() !== 'swarmbox') }),
     HOST_ACCESS: hostOnly(envField('SWARMBOX_HOST_ACCESS', '0', env)),
     WITH: field('WITH'),
+    'chat.enabled': field('chat.enabled'),
+    'chat.keep_days': field('chat.keep_days'),
     BROWSER_URL: field('BROWSER_URL'),
   };
 

@@ -105,6 +105,34 @@ What differs, on purpose:
 - A chat whose agent has a monitor or a scheduled prompt of its own (docs/power.md) is not put to sleep: they end with the process.
 - The cockpit and the phone app's API do not show chats.
 
+## The page
+
+Plain JavaScript, like the rest of the Studio. New agent asks **View: Terminal or Chat** for an agent that has both (Terminal until somebody
+chooses, then the last choice), and offers the past conversations of the folder. The top bar moves an open conversation from one to the other.
+
+| File (`public/`) | What it does |
+|---|---|
+| `app/chat-model.js` | one conversation as the page knows it: a fold of the numbered changes, what must be drawn again, the blocks it is drawn in. No DOM |
+| `app/chat-text.js` | Markdown that is still being written |
+| `app/chat-cards.js` | one element per item, and the requests. A card follows the item's kind and status, never the agent |
+| `app/chat-composer.js` | the box to write in: drafts, pictures, `/`, `@`, permissions, model, effort, context |
+| `app/chat.js` | the pane of each open chat: its socket, its scroll, and its place in the Studio |
+| `chat-catalog.html`, `.js` | **`/chat-catalog`: every card in every state**, drawn by the same code. Look at it, on a computer and a phone, before and after a change |
+
+The rules that keep it calm:
+
+- **Only what changed is drawn**, once a frame. An answer is cut at its blank lines and its last piece is changed node by node, so a selection or a
+  scrolled block stays. What cannot be drawn yet (half a table, an open `**`) waits or is closed for the moment: no sign of Markdown is ever seen.
+- **The page follows the end while the reader is there, and never moves a reader who went up.** Older messages come 120 at a time, with the line being
+  read kept in its place; a long conversation left at its end lets the oldest go.
+- **What is written is never lost.** The draft is in the browser at each key. A message shows at once under the name it will have in the log, so sending
+  it again is safe; one that was refused returns to the box with the reason. While the agent works, messages wait in the engine, not in the page.
+- **A request is one card**, over the composer, never drawn again under a finger, and gone when it is answered in any window.
+- **A lost connection** is told after 1.5 s, and the page goes on from the last change it saw. When the engine itself is away the conversation stays on
+  the screen.
+- Steps that worked and changed nothing go behind "N earlier steps"; edits show their change, and a command that failed its output.
+- On a phone Enter is a new line and the button sends; the keys of the terminal and its Sysop bar make room, with the Sysop in the top bar.
+
 ## The adapter
 
 The default export of `agent/chat.mjs` is a function that takes the kit (`acp`, `hunks`, `env`, `maxOutput`) and returns:

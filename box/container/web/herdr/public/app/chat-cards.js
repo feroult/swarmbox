@@ -1,0 +1,431 @@
+// What a conversation of the Chat is drawn with (docs/chat-mode.md, "The page"): one element per item, drawn again only when its item
+// changed, and the same cards for every agent. The page never asks which agent it is: a card follows the kind of the item (read, edit,
+// execute, search, fetch, agent, mcp, other), its status and what it holds. /chat-catalog shows every card in every state.
+import { el, copyText } from './dom.js';
+import { t, has, locale } from './i18n.js';
+import { childrenOf, countDiff, isBusy, shortPath } from './chat-model.js';
+import { drawText } from './chat-text.js';
+
+const svg = (d, size = 14) => `<svg viewBox="0 0 16 16" width="${size}" height="${size}" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
+export const ICONS = {
+  read: svg('<path d="M4 1.8h5.2L12.5 5v9.2H4z"/><path d="M9 2v3.2h3.4M6.3 8.2h4M6.3 10.8h4"/>'),
+  edit: svg('<path d="M10.8 2.6l2.6 2.6-7.7 7.7-3.2.6.6-3.2z"/><path d="M9.3 4.1l2.6 2.6"/>'),
+  execute: svg('<path d="M2.8 4.2L6.6 8l-3.8 3.8M8.4 12h4.8"/>'),
+  search: svg('<circle cx="7" cy="7" r="4.2"/><path d="M10.2 10.2l3.3 3.3"/>'),
+  fetch: svg('<circle cx="8" cy="8" r="5.8"/><path d="M2.3 8h11.4M8 2.2c2 1.8 2.8 3.7 2.8 5.8S10 12 8 13.8C6 12 5.2 10.1 5.2 8S6 4 8 2.2z"/>'),
+  agent: svg('<rect x="3" y="5.2" width="10" height="7.6" rx="2.2"/><path d="M8 5.2V2.6M6 8.6v1M10 8.6v1"/>'),
+  mcp: svg('<path d="M6 2.5v3M10 2.5v3M4 5.5h8v2.2a4 4 0 0 1-8 0zM8 11.7v2.1"/>'),
+  other: svg('<circle cx="8" cy="8" r="2.2"/><path d="M8 2.2v2M8 11.8v2M2.2 8h2M11.8 8h2M3.9 3.9l1.4 1.4M10.7 10.7l1.4 1.4M12.1 3.9l-1.4 1.4M5.3 10.7l-1.4 1.4"/>'),
+  thought: svg('<path d="M8 2.2a4.3 4.3 0 0 0-2.4 7.8c.5.4.7.8.7 1.4h3.4c0-.6.2-1 .7-1.4A4.3 4.3 0 0 0 8 2.2zM6.6 13.6h2.8"/>'),
+  question: svg('<circle cx="8" cy="8" r="5.8"/><path d="M6.3 6.5a1.75 1.75 0 1 1 2.4 1.65c-.5.25-.7.6-.7 1.15M8 11.3v.01"/>'),
+  plan: svg('<path d="M6.2 4.2h7M6.2 8h7M6.2 11.8h7M2.6 4.2l.7.7 1.2-1.4M2.6 8l.7.7 1.2-1.4M2.6 11.8l.7.7 1.2-1.4"/>'),
+  open: svg('<path d="M6.5 3.5H4A1.5 1.5 0 0 0 2.5 5v7A1.5 1.5 0 0 0 4 13.5h7a1.5 1.5 0 0 0 1.5-1.5V9.5M9.5 2.5h4v4M13.2 2.8L7.5 8.5"/>', 13),
+  chevron: svg('<path d="M6 4l4 4-4 4"/>', 12),
+  copy: svg('<rect x="5.5" y="5.5" width="8" height="8" rx="1.6"/><path d="M10.5 3.2A1.3 1.3 0 0 0 9.2 2.5H4A1.5 1.5 0 0 0 2.5 4v5.2c0 .6.3 1 .7 1.3"/>', 13),
+  check: svg('<path d="M3.5 8.5l3 3 6-7"/>', 13),
+  close: svg('<path d="M4.2 4.2l7.6 7.6M11.8 4.2l-7.6 7.6"/>', 12),
+};
+export const icon = (name, cls = 'c-ico') => { const s = el('span', { class: cls, 'aria-hidden': 'true' }); s.innerHTML = ICONS[name] || ICONS.other; return s; };
+
+const ANSI = /\u001b(?:\[[0-9;?]*[ -/]*[@-~]|\][^\u0007]*(?:\u0007|\u001b\\))/g;
+const plain = (s) => String(s || '').replace(ANSI, '').replace(/\r\n?/g, '\n').replace(/\s+$/, '');
+const DIFF_LINES = 16;       // of a diff before "Show all"
+const MAX_DIFF_LINES = 1500; // drawn at all
+const MAX_TEXT = 40000;      // characters of a tool's output drawn at once
+
+// The words of a code the engine or an agent sent, else its own English
+const worded = (key, vars, fallback) => (has(key) ? t(key, vars) : fallback);
+
+export const verbOf = (it) => {
+  const kind = ICONS[it.kind] ? it.kind : 'other';
+  if (it.status === 'done') return t(`chat.did_${kind}`);
+  return isBusy(it) && it.status !== 'pending' ? t(`chat.doing_${kind}`) : t(`chat.to_${kind}`); // it did not happen, or not yet
+};
+
+// "mcp__notes__add" is `notes · add`
+const nameOf = (it) => { const m = /^mcp__(.+?)__(.+)$/.exec(it.name || ''); return m ? `${m[1].replace(/^claude_ai_/, '')} · ${m[2]}` : it.name || ''; };
+
+export function targetOf(it, ctx) {
+  const input = it.input || {};
+  if (it.kind === 'mcp') return nameOf(it);
+  if (it.diffs && it.diffs.length) return it.diffs.map((d) => shortPath(d.path, ctx.cwd, ctx.home)).join(', ');
+  if (it.kind === 'execute' && input.command) return input.command;
+  const title = it.title && it.title !== it.name ? it.title : '';
+  if (!title && it.status === 'writing') return '';
+  if (it.kind === 'other' || !it.kind) return title ? `${nameOf(it)} · ${title}` : nameOf(it);
+  return shortPath(title, ctx.cwd, ctx.home) || nameOf(it);
+}
+
+export const seconds = (s) => (s < 60 ? t('chat.secs', { n: s }) : t('chat.mins', { m: Math.floor(s / 60), s: String(s % 60).padStart(2, '0') }));
+
+function countEl(diffs) {
+  const { added, removed } = countDiff(diffs);
+  return el('span', { class: 'c-count', 'aria-label': t('chat.diff_count', { added, removed }) },
+    added ? el('span', { class: 'c-add', text: `+${added}` }) : null, removed ? el('span', { class: 'c-del', text: `−${removed}` }) : null);
+}
+
+function copyButton(text, label = t('chat.copy')) {
+  const b = el('button', { type: 'button', class: 'c-icon-btn c-copy', title: label, 'aria-label': label });
+  b.innerHTML = ICONS.copy;
+  b.addEventListener('click', async (e) => {
+    e.stopPropagation();
+    if (!await copyText(typeof text === 'function' ? text() : text)) return;
+    b.innerHTML = ICONS.check;
+    setTimeout(() => { b.innerHTML = ICONS.copy; }, 1400);
+  });
+  return b;
+}
+
+// A block of plain text that scrolls inside itself, with its copy button
+function outputEl(text, { cls = '', label = '' } = {}) {
+  const all = plain(text);
+  const pre = el('pre', { class: 'c-pre', tabindex: '0', ...(label ? { 'aria-label': label } : {}) });
+  pre.textContent = all.length > MAX_TEXT ? `${all.slice(0, MAX_TEXT)}\n…` : all;
+  return el('div', { class: `c-out ${cls}` }, pre, copyButton(all));
+}
+
+// The change of one file: its lines with their numbers and signs. ctx.open: a click on its name opens the file.
+// bare: without a head, where the row over it has the name already.
+export function diffEl(d, ctx, bare = false) {
+  const name = el('button', { type: 'button', class: 'c-link c-diff-name', text: shortPath(d.path, ctx.cwd, ctx.home), title: d.path, onClick: () => ctx.open(d.path) });
+  const body = el('div', { class: 'c-diff-lines', tabindex: '0', role: 'group', 'aria-label': t('chat.diff_of', { path: shortPath(d.path, ctx.cwd, ctx.home) }) });
+  const inner = el('div', { class: 'c-diff-in' });
+  body.append(inner);
+  const rows = [];
+  d.hunks.forEach((h, i) => {
+    if (i) rows.push(['gap']);
+    let old = h.oldStart || 0;
+    let now = h.newStart || 0;
+    for (const l of h.lines) {
+      const sign = l[0];
+      rows.push([sign === '+' ? 'add' : sign === '-' ? 'del' : 'same', sign === '-' ? old : now, l.slice(1), Boolean(h.oldStart || h.newStart)]);
+      if (sign !== '+') old++;
+      if (sign !== '-') now++;
+    }
+  });
+  const rowEl = ([kind, n, text, numbered]) => (kind === 'gap' ? el('div', { class: 'c-ln c-gap', text: '⋯' })
+    : el('div', { class: `c-ln c-ln-${kind}` }, el('span', { class: 'c-no', 'aria-hidden': 'true', text: numbered ? n : '' }),
+      el('span', { class: 'c-sign', text: kind === 'add' ? '+' : kind === 'del' ? '−' : ' ' }), el('span', { class: 'c-code', text: text || ' ' })));
+  const draw = (n) => inner.replaceChildren(...rows.slice(0, n).map(rowEl));
+  const box = el('div', { class: 'c-diff' }, bare ? openButton(d.path, ctx) : el('div', { class: 'c-diff-head' }, name, countEl([d])), body);
+  if (rows.length > DIFF_LINES + 4) {
+    draw(DIFF_LINES);
+    const more = el('button', { type: 'button', class: 'c-more', text: t('chat.show_all_lines', { n: rows.length }) });
+    more.addEventListener('click', () => {
+      draw(MAX_DIFF_LINES);
+      if (rows.length > MAX_DIFF_LINES) inner.append(el('div', { class: 'c-ln c-gap', text: t('chat.more_lines', { n: rows.length - MAX_DIFF_LINES }) }));
+      more.remove();
+    });
+    box.append(more);
+  } else draw(rows.length);
+  return box;
+}
+
+function openButton(path, ctx) {
+  const b = el('button', { type: 'button', class: 'c-icon-btn c-open', title: t('chat.open_file'), 'aria-label': t('chat.open_file'), onClick: () => ctx.open(path) });
+  b.innerHTML = ICONS.open;
+  return b;
+}
+
+// The words given to a tool that has no card of its own: a line for each
+function inputEl(input) {
+  const rows = Object.entries(input || {}).filter(([, v]) => v !== undefined && v !== null && v !== '');
+  if (!rows.length) return null;
+  return el('dl', { class: 'c-input' }, rows.map(([k, v]) => [el('dt', { text: k }), el('dd', { text: typeof v === 'string' ? v : JSON.stringify(v, null, 1) })]));
+}
+
+const picturesEl = (images, ctx) => el('div', { class: 'c-pics' }, images.map((i) => {
+  const img = el('img', { src: i.src || ctx.picture(i.id), alt: t('chat.picture'), loading: 'lazy' });
+  return el('a', { class: 'c-pic', href: img.getAttribute('src'), target: '_blank', rel: 'noopener' }, img);
+}));
+
+// ---- a step: one line, and what it did under it when it is open
+
+function stepMeta(it) {
+  if (it.type === 'thought') return it.live ? el('span', { class: 'c-spin', 'aria-hidden': 'true' }) : null;
+  switch (it.status) {
+    case 'writing': case 'running':
+      return el('span', { class: 'c-meta' }, it.seconds ? seconds(it.seconds) : null, el('span', { class: 'c-spin', 'aria-hidden': 'true' }));
+    case 'pending': return el('span', { class: 'c-meta is-ask', text: t('chat.status_pending') });
+    case 'failed': return el('span', { class: 'c-meta is-bad', text: t('chat.status_failed') });
+    case 'denied': return el('span', { class: 'c-meta is-off', text: t('chat.status_denied') });
+    case 'stopped': return el('span', { class: 'c-meta is-off', text: t('chat.status_stopped') });
+    default: return it.diffs ? countEl(it.diffs) : null;
+  }
+}
+
+function stepBody(it, ctx) {
+  if (it.type === 'thought') {
+    const md = el('div', { class: 'sbv-md c-md c-thought' });
+    drawText(md, it.text || '', { cwd: ctx.cwd, live: it.live });
+    return [md];
+  }
+  const out = [];
+  const input = it.input || {};
+  if (it.status === 'writing' && it.typing) return [outputEl(it.typing.slice(-4000), { cls: 'is-typing' })];
+  if (it.about && it.about !== it.title) out.push(el('p', { class: 'c-about', text: it.about }));
+  if (it.kind === 'execute') out.push(outputEl(input.command || input.CommandLine || it.title, { cls: 'is-command', label: t('chat.command') }));
+  else if (it.diffs) out.push(...it.diffs.map((d) => diffEl(d, ctx, it.diffs.length === 1)));
+  else if (it.kind === 'agent') { if (input.prompt) out.push(el('p', { class: 'c-about', text: input.prompt })); }
+  else if (!['read', 'search', 'fetch'].includes(it.kind)) { const box = inputEl(it.input); if (box) out.push(box); }
+  if (it.output && !(it.diffs && it.status === 'done')) {
+    if (it.kind === 'agent') {
+      const md = el('div', { class: 'sbv-md c-md' });
+      drawText(md, it.output, { cwd: ctx.cwd });
+      out.push(md);
+    } else out.push(outputEl(it.output, { cls: it.status === 'failed' ? 'is-bad' : '', label: t('chat.output') }));
+  } else if (it.kind === 'execute' && it.status === 'done') out.push(el('p', { class: 'c-about', text: t('chat.no_output') }));
+  if (it.images) out.push(picturesEl(it.images, ctx));
+  return out;
+}
+
+const hasBody = (it) => (it.type === 'thought' ? Boolean((it.text || '').trim())
+  : Boolean(it.output || it.diffs || it.images || it.typing || it.kind === 'execute' || it.kind === 'agent' || (it.input && Object.keys(it.input).length && !['read', 'search', 'fetch'].includes(it.kind))));
+// Open without being asked: what the person will want to see. Closed by hand, it stays closed.
+const opensItself = (it) => it.type === 'tool' && ((it.kind === 'edit' && it.diffs && ['running', 'done', 'failed'].includes(it.status)) || (it.status === 'failed' && it.kind === 'execute'));
+
+function drawStep(e, it, ctx) {
+  const kids = e.__kids; // a helper's own steps, kept through the redraws
+  const open = e.dataset.by === 'hand' ? e.dataset.open === '1' : opensItself(it);
+  const can = hasBody(it) || Boolean(kids);
+  e.className = 'c-step';
+  e.dataset.status = it.type === 'thought' ? (it.live ? 'running' : 'done') : it.status;
+  e.dataset.kind = it.type === 'thought' ? 'thought' : it.kind || 'other';
+  e.dataset.open = open && can ? '1' : '0';
+  const target = it.type === 'thought' ? '' : targetOf(it, ctx);
+  const verb = it.type === 'thought' ? t(it.live ? 'chat.thinking' : 'chat.thought') : verbOf(it);
+  let head = e.__head;
+  if (!head) {
+    head = e.__head = el('button', { type: 'button', class: 'c-step-head' });
+    head.addEventListener('click', () => {
+      if (head.getAttribute('aria-disabled') === 'true') return;
+      e.dataset.by = 'hand';
+      e.dataset.open = e.dataset.open === '1' ? '0' : '1';
+      ctx.redraw(it.id);
+    });
+    e.__body = el('div', { class: 'c-step-body' });
+    e.replaceChildren(head, e.__body);
+  }
+  // the line keeps its nodes when only its words changed: a finger may be on it
+  const n = kids ? kids.children.length : 0;
+  head.replaceChildren(...[icon(e.dataset.kind), el('span', { class: 'c-verb', text: verb }), target ? el('code', { class: 'c-target', text: target.split('\n')[0], title: target }) : null,
+    n ? el('span', { class: 'c-meta', text: t('chat.steps', { n }) }) : null, stepMeta(it), can ? icon('chevron', 'c-chev') : null].filter(Boolean));
+  if (can) { head.removeAttribute('aria-disabled'); head.setAttribute('aria-expanded', open ? 'true' : 'false'); } else { head.setAttribute('aria-disabled', 'true'); head.removeAttribute('aria-expanded'); }
+  if (!(open && can)) { e.__body.replaceChildren(); e.__sig = ''; return; }
+  if (it.type === 'thought' && e.__body.firstChild) { drawText(e.__body.firstChild, it.text || '', { cwd: ctx.cwd, live: it.live }); return; }
+  // the same body is not made twice: it may be scrolled, or have text selected
+  const sig = JSON.stringify([it.status, it.typing, it.output, it.diffs, it.input, it.about, (it.images || []).length, Boolean(kids)]);
+  if (e.__sig === sig) return;
+  e.__sig = sig;
+  const body = stepBody(it, ctx);
+  if (kids) body.splice(it.kind === 'agent' && it.output ? body.length - 1 : body.length, 0, kids);
+  e.__body.replaceChildren(...body);
+}
+
+// ---- the other items
+
+const longText = (e, box) => { // a long message of the person shows its beginning
+  if (box.scrollHeight <= 330 || e.dataset.whole) return;
+  box.classList.add('is-cut');
+  box.after(el('button', { type: 'button', class: 'c-more', text: t('chat.show_all'), onClick: (ev) => { e.dataset.whole = '1'; box.classList.remove('is-cut'); ev.target.remove(); } }));
+};
+
+const DRAW = {
+  user(e, it, ctx) {
+    e.className = 'c-user';
+    const box = el('div', { class: 'c-bubble', text: it.text || '' });
+    e.replaceChildren(...[it.images ? picturesEl(it.images, ctx) : null, it.text ? box : null,
+      it.waiting ? el('span', { class: 'c-tag', text: t('chat.queued'), title: t('chat.queued_title') }) : null].filter(Boolean));
+    if (it.text && !it.waiting) { e.append(el('div', { class: 'c-foot' }, copyButton(it.text), timeEl(it.at))); requestAnimationFrame(() => longText(e, box)); }
+  },
+  text(e, it, ctx) {
+    e.className = 'c-answer';
+    if (!e.__md) {
+      e.__md = el('div', { class: 'sbv-md c-md' });
+      e.replaceChildren(e.__md, el('div', { class: 'c-foot' }, copyButton(() => e.__text), timeEl(it.at)));
+    }
+    e.__text = it.text || '';
+    e.dataset.live = it.live ? '1' : '0';
+    drawText(e.__md, it.text || '', { cwd: ctx.cwd, live: it.live });
+    if (it.images && !e.__pics) { e.__pics = picturesEl(it.images, ctx); e.__md.after(e.__pics); }
+    if (!it.live) ctx.settled(e.__md);
+  },
+  thought: drawStep,
+  tool(e, it, ctx) {
+    if (it.kind === 'question') drawQuestion(e, it);
+    else if (it.kind === 'plan') drawPlan(e, it, ctx);
+    else drawStep(e, it, ctx);
+  },
+  // the agent's own list of what it is doing
+  plan(e, it) {
+    e.className = 'c-card c-todo';
+    const steps = it.steps || [];
+    const done = steps.filter((s) => s.status === 'completed').length;
+    e.replaceChildren(el('div', { class: 'c-card-head' }, icon('plan'), el('span', { text: t('chat.todo') }), el('span', { class: 'c-meta', text: `${done}/${steps.length}` })),
+      el('ul', { class: 'c-todo-list' }, steps.map((s) => el('li', { 'data-status': s.status }, el('span', { class: 'c-tick', 'aria-hidden': 'true', text: s.status === 'completed' ? '✓' : '' }),
+        el('span', { text: s.text }), el('span', { class: 'sr-only', text: worded(`chat.todo_${s.status}`, {}, s.status) })))));
+  },
+  notice(e, it) {
+    const bad = it.level === 'error';
+    e.className = `c-notice${bad ? ' is-bad' : ''}`;
+    const args = it.args || {};
+    const key = it.code === 'task' ? `chat.notice_task_${args.status}` : `chat.notice_${it.code}`;
+    const text = worded(key, args, it.text);
+    // an agent's own words stay whole under ours
+    const why = bad && args.why && has(key) && !t(key, { why: '' }).includes(args.why) && !text.includes(args.why) ? el('div', { class: 'c-why', text: args.why }) : null;
+    e.replaceChildren(el('span', { text }), ...(why ? [why] : []));
+  },
+};
+const timeEl = (at) => { const d = new Date(at || Date.now()); return el('time', { datetime: d.toISOString(), title: d.toLocaleString(locale()), text: d.toLocaleTimeString(locale(), { hour: '2-digit', minute: '2-digit' }) }); };
+
+function drawQuestion(e, it) {
+  e.className = 'c-card c-qa';
+  const rows = it.answers ? Object.entries(it.answers) : (it.questions || []).map((q) => [q.text, '']);
+  const none = it.status === 'denied' || it.status === 'stopped' ? t('chat.not_answered') : it.status === 'pending' ? t('chat.status_pending') : '';
+  e.replaceChildren(el('div', { class: 'c-card-head' }, icon('question'), el('span', { text: verbOf(it) }), !it.answers && none ? el('span', { class: 'c-meta', text: none }) : null),
+    ...rows.map(([q, a]) => el('div', { class: 'c-qa-row' }, el('div', { class: 'c-q', text: q }), a ? el('div', { class: 'c-a', text: a }) : null)));
+}
+
+function drawPlan(e, it, ctx) {
+  const text = it.plan || (it.input && it.input.plan) || '';
+  e.className = 'c-card c-plan';
+  const st = it.status === 'done' ? 'plan_approved' : it.status === 'denied' ? 'plan_refused' : it.status === 'pending' ? 'status_pending' : '';
+  // i18n-keys: plan_approved plan_refused status_pending
+  const md = el('div', { class: 'sbv-md c-md' });
+  if (it.status !== 'pending') drawText(md, text, { cwd: ctx.cwd });
+  e.replaceChildren(el('div', { class: 'c-card-head' }, icon('plan'), el('span', { text: t('chat.plan') }), st ? el('span', { class: 'c-meta', text: t(`chat.${st}`) }) : null), ...(text && it.status !== 'pending' ? [md] : []));
+}
+
+// ctx: { cwd, home, open(path), picture(id) -> url, redraw(id), settled(element of an answer that is whole) }
+export function drawItem(e, it, ctx) {
+  e.dataset.id = it.id;
+  (DRAW[it.type] || DRAW.notice)(e, it, ctx);
+}
+
+// The steps of a helper, under its card
+export function setKids(e, nodes) {
+  if (!nodes.length) { e.__kids = null; return; }
+  if (!e.__kids) { e.__kids = el('div', { class: 'c-kids' }); e.__sig = ''; }
+  const box = e.__kids;
+  nodes.forEach((x, i) => { if (box.children[i] !== x) box.insertBefore(x, box.children[i] || null); });
+  while (box.children.length > nodes.length) box.lastChild.remove();
+}
+export { childrenOf };
+
+// ---- what waits for the person
+
+const optionWords = (o) => worded(`chat.opt_${o.role}`, { what: o.what || '' }, o.label);
+const isNo = (o) => o.role === 'deny' || o.role === 'plan_keep';
+
+// askEl(ask, ctx, answer): a card with its buttons. answer(body) -> a promise of whether the box took it; the buttons wait for it.
+export function askEl(ask, ctx, answer) {
+  const e = el('section', { class: `c-ask is-${ask.kind}`, 'data-id': ask.id, tabindex: '-1' });
+  const opts = el('div', { class: 'c-ask-opts' });
+  const give = async (body) => {
+    const all = [...e.querySelectorAll('button, input')];
+    const were = all.map((b) => b.disabled);
+    for (const b of all) b.disabled = true;
+    e.dataset.sent = '1';
+    if (await answer({ ask: ask.id, ...body })) return;
+    delete e.dataset.sent;
+    all.forEach((b, i) => { b.disabled = were[i]; });
+  };
+  const head = (kind, title) => el('div', { class: 'c-ask-head' }, icon(kind), el('h3', { id: `ask-${ask.id}`, text: title }));
+  e.setAttribute('aria-labelledby', `ask-${ask.id}`);
+  if (ask.kind === 'question') questionBody(e, ask, opts, head, give);
+  else {
+    const command = ask.command || '';
+    const kind = ask.kind === 'plan' ? 'plan' : command ? 'execute' : ask.diffs ? 'edit' : 'other';
+    e.append(head(kind, t(ask.kind === 'plan' ? 'chat.ask_plan' : command ? 'chat.ask_run' : ask.diffs ? 'chat.ask_edit' : 'chat.ask_use', { name: nameOf(ask) })));
+    if (ask.about || ask.why) e.append(el('p', { class: 'c-about', text: ask.about || ask.why }));
+    const body = el('div', { class: 'c-ask-body' });
+    if (ask.kind === 'plan') {
+      const md = el('div', { class: 'sbv-md c-md' });
+      drawText(md, ask.text || '', { cwd: ctx.cwd });
+      body.append(md);
+    } else if (command) body.append(outputEl(command, { cls: 'is-command', label: t('chat.command') }));
+    else if (ask.diffs) body.append(...ask.diffs.map((d) => diffEl(d, ctx)));
+    else body.append(inputEl(ask.input) || el('p', { class: 'c-about', text: ask.title || '' }));
+    e.append(body);
+    let words = null;
+    if (ctx.denyWords) {
+      words = el('input', { type: 'text', class: 'c-ask-words', placeholder: t(ask.kind === 'plan' ? 'chat.what_to_change' : 'chat.what_instead'), 'aria-label': t(ask.kind === 'plan' ? 'chat.what_to_change' : 'chat.what_instead'), maxlength: '4000' });
+      words.addEventListener('keydown', (k) => {
+        if (k.key !== 'Enter' || k.isComposing || !words.value.trim()) return;
+        k.preventDefault();
+        const no = ask.options.find(isNo);
+        if (no) give({ option: no.id, text: words.value.trim() });
+      });
+    }
+    ask.options.forEach((o, i) => opts.append(el('button', {
+      type: 'button', class: `c-btn${isNo(o) ? '' : i === 0 ? ' is-yes' : ' is-also'}`, 'data-role': o.role || '', text: optionWords(o),
+      onClick: () => give({ option: o.id, ...(isNo(o) && words && words.value.trim() ? { text: words.value.trim() } : {}) }),
+    })));
+    e.append(opts);
+    if (words) e.append(words);
+    return e;
+  }
+  e.append(opts);
+  return e;
+}
+
+function questionBody(e, ask, opts, head, give) {
+  const picked = {};
+  const free = {};
+  const ok = el('button', { type: 'button', class: 'c-btn is-yes', text: t('chat.answer'), disabled: '' });
+  const ready = () => { ok.disabled = !ask.questions.every((q) => (picked[q.id] || []).length || (free[q.id] && free[q.id].value.trim())); };
+  e.append(head('question', ask.questions.length > 1 ? t('chat.ask_questions', { n: ask.questions.length }) : ask.questions[0].text));
+  const body = el('div', { class: 'c-ask-body' });
+  ask.questions.forEach((q, qi) => {
+    picked[q.id] = [];
+    const title = `ask-${ask.id}-${qi}`;
+    if (ask.questions.length > 1) body.append(el('h4', { id: title, text: q.text }));
+    const list = el('div', { class: 'c-choices', role: q.multi ? 'group' : 'radiogroup', 'aria-labelledby': ask.questions.length > 1 ? title : `ask-${ask.id}` });
+    const sync = () => {
+      [...list.children].forEach((b, i) => b.setAttribute('aria-checked', picked[q.id].includes(q.options[i].id) ? 'true' : 'false'));
+      ready();
+    };
+    for (const o of q.options) {
+      const b = el('button', { type: 'button', class: 'c-choice', role: q.multi ? 'checkbox' : 'radio', 'aria-checked': 'false' }, el('span', { class: 'c-mark', 'aria-hidden': 'true' }),
+        el('span', { class: 'c-choice-text' }, el('span', { text: o.label }), o.about ? el('small', { text: o.about }) : null, o.preview ? el('pre', { class: 'c-choice-preview', text: o.preview }) : null));
+      b.addEventListener('click', () => {
+        const on = picked[q.id].includes(o.id);
+        if (q.multi) picked[q.id] = on ? picked[q.id].filter((x) => x !== o.id) : [...picked[q.id], o.id];
+        else {
+          picked[q.id] = [o.id];
+          if (free[q.id]) free[q.id].value = ''; // one answer: the choice, or your own words
+        }
+        sync();
+      });
+      list.append(b);
+    }
+    if (!q.multi) list.addEventListener('keydown', (k) => {
+      const d = { ArrowDown: 1, ArrowRight: 1, ArrowUp: -1, ArrowLeft: -1 }[k.key];
+      const at = [...list.children].indexOf(document.activeElement);
+      if (!d || at < 0) return;
+      k.preventDefault();
+      const next = list.children[(at + d + list.children.length) % list.children.length];
+      next.focus();
+      next.click();
+    });
+    body.append(list);
+    if (q.multi && q.options.length) body.append(el('p', { class: 'c-about', text: t('chat.more_than_one') }));
+    if (q.free) {
+      const words = t(q.options.length ? 'chat.own_words' : 'chat.your_answer');
+      const f = el('input', { type: 'text', class: 'c-ask-words', placeholder: words, 'aria-label': words, maxlength: '4000' });
+      f.addEventListener('input', () => { if (!q.multi && f.value.trim()) picked[q.id] = []; sync(); });
+      f.addEventListener('keydown', (k) => { if (k.key === 'Enter' && !k.isComposing) { k.preventDefault(); if (!ok.disabled) ok.click(); } });
+      free[q.id] = f;
+      body.append(f);
+    }
+  });
+  e.append(body);
+  ok.addEventListener('click', () => give({
+    answers: Object.fromEntries(ask.questions.map((q) => {
+      const own = free[q.id] ? free[q.id].value.trim() : '';
+      if (q.multi) return [q.id, [...picked[q.id], ...(own ? [own] : [])]];
+      return [q.id, own || picked[q.id][0]];
+    })),
+  }));
+  opts.append(ok, el('button', { type: 'button', class: 'c-btn', text: t('chat.skip'), onClick: () => give({ option: 'cancel' }) }));
+}

@@ -109,7 +109,7 @@ export function openCollisionPopover(ctx) {
   btnWt.addEventListener('click', () => {
     closePopover();
     if (ctx.kind === 'pin') wakePin(ctx.pinId, 'new');
-    else if (typeof actions.spawnTab === 'function') actions.spawnTab(ctx.preset || 'agent', { cwd: ctx.cwd, agent: ctx.agent, worktree_choice: 'new', context: ctx.context });
+    else if (typeof actions.spawnTab === 'function') actions.spawnTab(ctx.preset || 'agent', { cwd: ctx.cwd, agent: ctx.agent, worktree_choice: 'new', context: ctx.context, view: ctx.view });
   });
 
   const meta = document.createElement('div');
@@ -126,7 +126,7 @@ export function openCollisionPopover(ctx) {
   btnSame.addEventListener('click', () => {
     closePopover();
     if (ctx.kind === 'pin') wakePin(ctx.pinId, 'same');
-    else if (typeof actions.spawnTab === 'function') actions.spawnTab(ctx.preset || 'agent', { cwd: ctx.cwd, agent: ctx.agent, worktree_choice: 'same', context: ctx.context });
+    else if (typeof actions.spawnTab === 'function') actions.spawnTab(ctx.preset || 'agent', { cwd: ctx.cwd, agent: ctx.agent, worktree_choice: 'same', context: ctx.context, view: ctx.view });
   });
 
   const links = document.createElement('div');

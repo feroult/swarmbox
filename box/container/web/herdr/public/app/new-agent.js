@@ -15,8 +15,9 @@ import {
   pixelIconHtml,
 } from './icons.js';
 import { openPopover, closePopover, scrollWithin } from './ui-chrome.js';
-import { t as tr, errorText } from './i18n.js';
+import { t as tr, errorText, relativeTime } from './i18n.js';
 import { boxFetch } from './box-call.js';
+import { chatAgents, pastChats, preferredView, rememberView } from './chat.js';
 
 const MAX_TAGS = 3;
 const MAX_RECENT = 5;
@@ -97,10 +98,11 @@ export async function openNewAgentPopover(includeShell = false, targetCwd = '', 
   if (startWhere) openBusy(); else busyTimer = setTimeout(openBusy, 150);
 
   let agents = Array.isArray(state.installedAgents) ? state.installedAgents : [];
-  const [cfgData, firstInfo, projData] = await Promise.all([
+  const [cfgData, firstInfo, projData, chats] = await Promise.all([
     agents.length === 0 ? getJson('/api/config') : Promise.resolve(null),
     checkCwd(selectedCwd),
     startWhere ? getJson('/api/projects') : Promise.resolve(null),
+    chatAgents(),
   ]);
   clearTimeout(busyTimer);
   // closed (Esc) while it loaded, or opened again since
@@ -127,7 +129,8 @@ export async function openNewAgentPopover(includeShell = false, targetCwd = '', 
     }
     // agents in the repository's other checkouts: in auto it starts in a worktree of its own, in ask the dialog offers one
     const parallel = !collision && repoBusy(wtInfo);
-    if (agents.length === 1 && !includeShell && !hasParts && !((collision || parallel) && mode === 'ask')) {
+    // an agent with a Chat has something to choose: how to talk to it
+    if (agents.length === 1 && !chats.length && !includeShell && !hasParts && !((collision || parallel) && mode === 'ask')) {
       if (opened) closePopover();
       if (typeof actions.spawnTab === 'function') {
         actions.spawnTab('agent', {
@@ -139,6 +142,10 @@ export async function openNewAgentPopover(includeShell = false, targetCwd = '', 
       return;
     }
   }
+
+  // how the agent opens, for the ones that have a Chat (chat.js), and the past conversation to go on with ('': a new one)
+  let view = preferredView();
+  let resume = '';
 
   // ---- shared state ----------------------------------------------------------------------------------------------
   let projects = (projData && Array.isArray(projData.projects)) ? projData.projects : [];
@@ -1041,6 +1048,53 @@ export async function openNewAgentPopover(includeShell = false, targetCwd = '', 
       body.appendChild(optsBox);
     }
 
+    // the agents with a Chat: talk to it there or in its terminal, and a conversation of this folder to go on with
+    let viewRow = null;
+    let viewSeg = null;
+    let viewSub = null;
+    let pastRow = null;
+    let pastSel = null;
+    if (chats.length && agents.length) {
+      const optsBox = el('div', 'nag-opts');
+      viewRow = optsBox;
+      const row = el('div', 'nag-opt');
+      row.appendChild(el('span', 'nag-opt-name', tr('chat.view')));
+      viewSeg = el('span', 'nag-seg');
+      viewSeg.setAttribute('role', 'radiogroup');
+      viewSeg.setAttribute('aria-label', tr('chat.view'));
+      for (const [val, label] of [['terminal', tr('chat.view_terminal')], ['chat', tr('chat.view_chat')]]) {
+        const b = button('nag-seg-btn', label);
+        b.dataset.choice = val;
+        b.setAttribute('role', 'radio');
+        b.addEventListener('click', () => { view = val; rememberView(val); updateLaunch(); });
+        viewSeg.appendChild(b);
+      }
+      row.append(el('span', 'nag-row-gap'), viewSeg);
+      viewSub = el('div', 'nag-opt-sub');
+      pastRow = el('div', 'nag-opt');
+      pastRow.appendChild(el('span', 'nag-opt-name', tr('chat.past')));
+      pastSel = el('select', 'nag-past');
+      pastSel.setAttribute('aria-label', tr('chat.past'));
+      pastSel.addEventListener('change', () => { resume = pastSel.value; updateLaunch(); });
+      pastRow.append(el('span', 'nag-row-gap'), pastSel);
+      pastRow.hidden = true;
+      optsBox.append(row, viewSub, pastRow);
+      body.appendChild(optsBox);
+    }
+    let pastOf = '';
+    const loadPast = async (id) => {
+      const key = `${id} ${selectedCwd}`;
+      if (pastOf === key) return;
+      pastOf = key;
+      resume = '';
+      pastRow.hidden = true;
+      const list = isNew ? [] : await pastChats(id, selectedCwd);
+      if (!alive() || pastOf !== key || !list.length) return;
+      const opt = (value, text, off = false) => { const o = el('option', '', text); o.value = value; o.disabled = off; return o; };
+      pastSel.replaceChildren(opt('', tr('chat.past_new')), ...list.slice(0, 40).map((p) => opt(p.id, `${(p.title || tr('chat.past_untitled')).slice(0, 80)} · ${p.open ? tr('chat.past_open') : relativeTime(p.at / 1000)}`, Boolean(p.open))));
+      pastRow.hidden = view !== 'chat';
+    };
+
     const cta = button('nag-cta');
     const ctaText = el('span');
     cta.append(ctaText, el('kbd', 'desktop-only', '↵'));
@@ -1091,6 +1145,17 @@ export async function openNewAgentPopover(includeShell = false, targetCwd = '', 
         gitSub.textContent = tr(gitInit ? 'newagent.git_init_sub' : 'newagent.plain_sub');
       }
       const ag = agents[agentIdx];
+      if (viewRow) {
+        const can = Boolean(ag) && chats.some((c) => c.id === ag.id);
+        viewRow.hidden = !can;
+        for (const b of viewSeg.children) {
+          const on = b.dataset.choice === view;
+          b.classList.toggle('is-on', on);
+          b.setAttribute('aria-checked', on ? 'true' : 'false');
+        }
+        viewSub.textContent = tr(view === 'chat' ? 'chat.view_chat_sub' : 'chat.view_terminal_sub');
+        if (can && view === 'chat') { pastRow.hidden = pastSel.options.length < 2 || pastOf !== `${ag.id} ${selectedCwd}`; loadPast(ag.id); } else pastRow.hidden = true;
+      }
       let ctaKey = 'newagent.start';
       if (isNew) ctaKey = 'newagent.create_and_start';
       else if (isGit && wtChoice === 'new') ctaKey = 'newagent.start_in_worktree';
@@ -1144,10 +1209,15 @@ export async function openNewAgentPopover(includeShell = false, targetCwd = '', 
     closePopover();
     if (typeof actions.spawnTab !== 'function') return;
     if (!ag) { actions.spawnTab('shell', { cwd: selectedCwd || undefined }); return; }
+    const chat = view === 'chat' && chats.some((c) => c.id === ag.id);
+    const past = chat ? resume : '';
     actions.spawnTab('agent', {
       agent: ag.id,
       cwd: selectedCwd || undefined,
-      worktree_choice: isGit ? wtChoice : undefined,
+      // a conversation goes on where it was: another folder would not have it
+      worktree_choice: isGit ? (past ? 'same' : wtChoice) : undefined,
+      view: chat ? 'chat' : undefined,
+      resume_id: past || undefined,
       context: noCtx ? false : undefined,
     });
   }

@@ -2541,6 +2541,7 @@ export function renderSysop(rawSysop) {
     dom.mobileSysopBtn.dataset.state = markSt;
     dom.mobileSysopBtn.dataset.panel = panel.name;
   }
+  if (dom.btnChatSysop) dom.btnChatSysop.dataset.state = markSt;
   if (dom.mobileSysopTextEl) {
     const baseName = t('sysop.sysop_name');
     const curSess = sysop.active_session;

@@ -1,0 +1,27 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title data-i18n="chat.cat_title">Chat cards</title>
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="/app.css">
+<link rel="stylesheet" href="/viewer.css">
+<link rel="stylesheet" href="/chat.css">
+<style>
+  body.catalog { margin: 0; height: auto; min-height: 100vh; overflow: auto; background: var(--bg); color: var(--text); font-family: var(--sans); }
+  .catalog .chat-pane { position: static; display: block; max-width: 780px; margin: 0 auto; padding: 24px 16px 60px; }
+  .catalog h1 { margin: 0 0 4px; font-size: 20px; }
+  .catalog header p { margin: 0 0 24px; color: var(--text-muted); }
+  .cat-group { margin: 0 0 34px; display: flex; flex-direction: column; gap: 12px; }
+  .cat-group > h2 { margin: 0; font-size: 11px; font-weight: 600; letter-spacing: 0.02em; color: var(--text-dim); font-family: var(--mono); }
+</style>
+</head>
+<body class="catalog">
+<div class="chat-pane">
+  <header><h1 data-i18n="chat.cat_title">Chat cards</h1><p data-i18n="chat.cat_sub">Every card of the Chat, in every state. For whoever changes it.</p></header>
+  <main id="catalog"></main>
+</div>
+<script type="module" src="/chat-catalog.js"></script>
+</body>
+</html>

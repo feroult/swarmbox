@@ -1,0 +1,167 @@
+// One conversation of the Chat as the page knows it (docs/chat-mode.md, "The page"): a fold of the numbered changes the engine sends
+// (chat/session.mjs), and what they are drawn as. Pure: no DOM and no words, so tests/fast/test_chat_page.py runs it under Node.
+
+export const KEEP_ITEMS = 240;     // what stays in the page when a reader at the end lets it grow past twice this
+export const STEPS_SHOWN = 4;      // the newest quiet steps of a run that stay in view
+const BUSY = new Set(['writing', 'pending', 'running']);
+
+export function createModel() {
+  const M = {
+    items: [], byId: new Map(), asks: new Map(), wants: new Map(), info: {}, boot: '', n: -1, before: 0, ready: false, gone: false,
+    // what changed since the page last drew: the items to draw again, whether the list itself moved, and the other parts
+    dirty: { all: false, items: new Set(), list: false, info: false, asks: false, wants: false },
+  };
+
+  const put = (it) => { M.items.push(it); M.byId.set(it.id, it); };
+
+  // What the page did not hear of is asked again by number; a snapshot (`all`) starts it over.
+  M.apply = (o) => {
+    const d = M.dirty;
+    if (o.n !== undefined) M.n = o.n;
+    switch (o.op) {
+      case 'hello': M.boot = o.boot; break;
+      case 'all':
+        M.items = [];
+        M.byId = new Map();
+        for (const it of o.items) put(it);
+        M.before = o.before;
+        M.asks = new Map(o.asks.map((a) => [a.id, a]));
+        M.wants = new Map(o.wants.map((w) => [w.id, w]));
+        M.info = o.info;
+        M.ready = true;
+        d.all = d.list = d.info = d.asks = d.wants = true;
+        break;
+      case 'set': {
+        const it = M.byId.get(o.id);
+        if (it) {
+          if ('parent' in o.patch) d.list = true;
+          Object.assign(it, o.patch);
+        } else if (o.add) { put({ id: o.id, ...o.patch }); d.list = true; } else break; // of an item before the ones in the page
+        d.items.add(o.id);
+        break;
+      }
+      case 'append': {
+        const it = M.byId.get(o.id);
+        if (!it) break;
+        it[o.field] = (it[o.field] || '') + o.text;
+        d.items.add(o.id);
+        break;
+      }
+      case 'info': Object.assign(M.info, o.patch); d.info = true; break;
+      case 'ask': M.asks.set(o.ask.id, o.ask); d.asks = true; break;
+      case 'unask': M.asks.delete(o.id); d.asks = true; break;
+      case 'want': M.wants.set(o.want.id, o.want); d.wants = true; break;
+      case 'unwant': M.wants.delete(o.id); d.wants = true; break;
+      case 'wipe':
+        M.items = [];
+        M.byId = new Map();
+        M.before = 0;
+        d.all = d.list = true;
+        break;
+      case 'gone': M.gone = true; break;
+      default:
+    }
+  };
+
+  M.take = () => {
+    const d = M.dirty;
+    M.dirty = { all: false, items: new Set(), list: false, info: false, asks: false, wants: false };
+    return d;
+  };
+
+  // The page of items before the first one, asked by a reader who goes up
+  M.prepend = ({ items, before }) => {
+    const fresh = items.filter((it) => !M.byId.has(it.id));
+    for (const it of fresh) M.byId.set(it.id, it);
+    M.items = [...fresh, ...M.items];
+    M.before = before;
+    M.dirty.list = true;
+    for (const it of fresh) M.dirty.items.add(it.id);
+  };
+
+  // Lets the oldest items go: they are asked for again when somebody goes up
+  M.shed = (keep = KEEP_ITEMS) => {
+    let cut = M.items.length - keep;
+    while (cut > 0 && cut < M.items.length && M.items[cut].type !== 'user') cut++; // a cut at the start of a turn
+    if (cut <= 0 || cut >= M.items.length) return false;
+    for (const it of M.items.slice(0, cut)) M.byId.delete(it.id);
+    M.items = M.items.slice(cut);
+    M.before += cut;
+    M.dirty.list = true;
+    return true;
+  };
+  return M;
+}
+
+export const isStep = (it) => it.type === 'thought' || (it.type === 'tool' && it.kind !== 'question' && it.kind !== 'plan');
+export const isBusy = (it) => it.type === 'tool' && BUSY.has(it.status);
+// A step nobody needs to see once it is over: it worked and changed nothing.
+const isQuiet = (it) => it.type === 'thought' || (it.status === 'done' && it.kind !== 'edit' && it.kind !== 'agent');
+const isShown = (it) => (it.type === 'thought' ? Boolean((it.text || '').trim()) || it.live : it.type !== 'text' || Boolean((it.text || '').trim()));
+
+// The blocks of the conversation, in order: { key, items, steps, end, hidden }. Steps (tools and thoughts) that follow each other are one
+// block, so the page keeps them in one box and never moves a row from place to place; `hidden` are the ids of the older quiet ones, which
+// wait behind a line that says how many. `end` marks the last words of a turn. A helper's own steps are not here: childrenOf has them.
+export function blocksOf(items, { turn = false } = {}) {
+  const out = [];
+  for (const it of items) {
+    if (it.parent || !isShown(it)) continue;
+    const steps = isStep(it);
+    const last = out[out.length - 1];
+    if (steps && last && last.steps) last.items.push(it);
+    else out.push({ key: `${steps ? 's' : 'i'}:${it.id}`, items: [it], steps, end: false, hidden: [] });
+  }
+  let end = !turn; // is what comes after this block a new turn, or the end of the conversation at rest?
+  for (let i = out.length - 1; i >= 0; i--) {
+    const it = out[i].items[0];
+    if (it.type === 'user') end = true;
+    else if (it.type === 'text' && end) { out[i].end = true; end = false; }
+    if (!out[i].steps) continue;
+    const quiet = out[i].items.filter(isQuiet);
+    if (quiet.length > STEPS_SHOWN + 1) out[i].hidden = quiet.slice(0, quiet.length - STEPS_SHOWN).map((x) => x.id);
+  }
+  return out;
+}
+
+// parent id -> its helper's items, in order
+export function childrenOf(items) {
+  const by = new Map();
+  for (const it of items) {
+    if (!it.parent || !isShown(it)) continue;
+    if (!by.has(it.parent)) by.set(it.parent, []);
+    by.get(it.parent).push(it);
+  }
+  return by;
+}
+
+export function countDiff(diffs) {
+  let added = 0;
+  let removed = 0;
+  for (const d of diffs || []) for (const h of d.hunks) for (const l of h.lines) { if (l[0] === '+') added++; else if (l[0] === '-') removed++; }
+  return { added, removed };
+}
+
+// A path as it is read: inside the folder of the chat without it, else with ~ for the home
+export function shortPath(p, cwd = '', home = '') {
+  const s = String(p || '');
+  if (cwd && s === cwd) return '.';
+  if (cwd && s.startsWith(`${cwd}/`)) return s.slice(cwd.length + 1);
+  if (home && s.startsWith(`${home}/`)) return `~${s.slice(home.length)}`;
+  return s;
+}
+
+// What the letters before the cursor ask for: { kind: 'command' | 'file', word, from } or null
+export function askedMenu(text, at) {
+  const before = text.slice(0, at);
+  const cmd = /^\/(\S*)$/.exec(before);
+  if (cmd) return { kind: 'command', word: cmd[1], from: 0 };
+  const file = /(^|[\s(])@([^\s@]*)$/.exec(before);
+  return file ? { kind: 'file', word: file[2], from: at - file[2].length - 1 } : null;
+}
+
+// The commands that match, the ones that start with the letters first
+export function matchCommands(commands, word, max = 40) {
+  const w = word.toLowerCase();
+  const rank = (c) => { const n = c.name.toLowerCase(); return n.startsWith(w) ? 0 : n.includes(w) ? 1 : 2; };
+  return (commands || []).map((c) => ({ c, r: rank(c) })).filter((x) => x.r < 2).sort((a, b) => a.r - b.r).slice(0, max).map((x) => x.c);
+}

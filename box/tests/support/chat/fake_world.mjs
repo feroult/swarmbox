@@ -60,6 +60,7 @@ export async function boot(options = {}) {
   await engine.start();
   const sock = options.sock || `${T}/run/e${Date.now()}.sock`;
   const server = createApi(engine);
+  fs.rmSync(sock, { force: true }); // of an engine that was killed
   await new Promise((ok) => { server.listen(sock, ok); });
   live = { engine, server };
   const a = api(sock);

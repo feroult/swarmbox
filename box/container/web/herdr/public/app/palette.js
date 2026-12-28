@@ -155,12 +155,14 @@ export function buildCommands(projects = []) {
       run: () => openWorktreePopover(active.address),
     });
   }
-  if (active) {
+  if (active && active.kind !== 'chat') {
     action('park', t('palette.park', { title: tabDisplayName(active) }), {
       sub: t('palette.park_sub'),
       keywords: keywords('kw_park'),
       run: () => parkTab(active.address),
     });
+  }
+  if (active) {
     action('rename', t('palette.rename'), { hint: formatShortcut('rename'), keywords: keywords('kw_rename'), run: () => runShortcut({ action: 'rename' }) });
   }
   action('new-agent', t('palette.new_agent'), { hint: formatShortcut('new_agent'), keywords: keywords('kw_new_agent'), run: () => runShortcut({ action: 'new-agent' }) });

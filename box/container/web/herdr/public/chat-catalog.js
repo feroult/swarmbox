@@ -1,0 +1,104 @@
+// The catalogue of the Chat's cards (/chat-catalog): every kind of item, notice and request, in every state it can be in, drawn by the
+// code the Chat uses (app/chat-cards.js), so a change to a card is seen in all of them at once, on a computer and on a phone.
+// tests/fast/test_chat_page.py checks that nothing the page can draw is missing here. The samples are data, not words of the page.
+import { el } from './app/dom.js';
+import { applyI18n } from './app/i18n.js';
+import { askEl, drawItem, setKids } from './app/chat-cards.js';
+import { DEFAULT_THEME, THEMES } from './app/themes.js';
+
+const PIXEL = 'data:image/svg+xml,%3Csvg xmlns="http://www.w3.org/2000/svg" width="320" height="180"%3E%3Crect width="320" height="180" fill="%23394867"/%3E%3Ccircle cx="90" cy="80" r="34" fill="%23f1c27d"/%3E%3Cpath d="M0 180l110-70 70 40 60-50 80 80z" fill="%2314274e"/%3E%3C/svg%3E';
+const DIFF = [{ path: '/home/agent/work/src/api.py', hunks: [{ oldStart: 12, newStart: 12, lines: [' def get(self, key):', '-    return self.rows[key]', '+    row = self.rows.get(key)', '+    if row is None:', '+        raise NotFound(key)', '+    return row', ' ', ' def put(self, key, row):'] }] }];
+const LONG = [{ path: '/home/agent/work/src/table.py', hunks: [{ oldStart: 0, newStart: 1, lines: Array.from({ length: 48 }, (_, i) => `+row_${i + 1} = compute(${i + 1}, scale=${(i * 7) % 13})`) }] }];
+const MD = `The endpoint now answers **404** for a key that is not there, and the tests cover it.
+
+- \`src/api.py:12\` raises \`NotFound\`
+- the handler turns it into a response
+  - with the key in the message
+1. Run \`make test\`
+2. Look at [the docs](https://example.com)
+
+\`\`\`python
+def get(self, key):
+    return self.rows.get(key)
+\`\`\`
+
+| case | before | after |
+| --- | --- | --- |
+| known key | 200 | 200 |
+| unknown key | 500 | 404 |
+
+> The old behaviour was a bug, not a contract.`;
+
+let n = 0;
+const item = (type, o = {}) => ({ id: `s${++n}`, type, at: Date.parse('2026-01-05T14:32:00'), ...o });
+const step = (kind, status, o = {}) => item('tool', { kind, status, name: kind, ...o });
+const run = (status, o = {}) => step('execute', status, { name: 'Bash', input: { command: 'python3 -m pytest tests/ -q' }, title: 'python3 -m pytest tests/ -q', about: 'Run the tests', ...o });
+
+export const ITEMS = {
+  user: [item('user', { text: 'The api answers 500 for a key that does not exist. Fix it, and add a test.' }), item('user', { text: 'Like in this picture', images: [{ id: 'x', src: PIXEL }] }),
+    item('user', { text: 'And then update the changelog', waiting: true }), item('user', { text: Array.from({ length: 30 }, (_, i) => `line ${i + 1} of a long message`).join('\n') })],
+  text: [item('text', { text: MD }), item('text', { text: 'It is being written, and **the bold is not clo', live: true })],
+  thought: [item('thought', { text: 'The handler lets a KeyError out. A lookup with a default is not enough: the caller must know.' }), item('thought', { text: 'Looking at', live: true })],
+  read: ['writing', 'pending', 'running', 'done', 'failed', 'denied', 'stopped'].map((s) => step('read', s, { name: 'Read', title: '/home/agent/work/src/api.py', output: s === 'done' ? '1  import json\n2  from store import rows' : s === 'failed' ? 'No such file' : '' })),
+  edit: [step('edit', 'writing', { name: 'Edit', typing: '{"file_path": "/home/agent/work/src/api.py", "old_string": "return self' }), step('edit', 'pending', { diffs: DIFF }), step('edit', 'running', { diffs: DIFF }), step('edit', 'done', { diffs: DIFF }),
+    step('edit', 'done', { diffs: LONG }), step('edit', 'failed', { diffs: DIFF, output: 'The file changed since it was read' }), step('edit', 'denied', { diffs: DIFF }), step('edit', 'stopped', { diffs: DIFF })],
+  execute: [run('writing', { input: undefined, typing: '{"command": "python3 -m py' }), run('pending'), run('running', { seconds: 74 }), run('done', { output: '\u001b[32m14 passed\u001b[0m in 0.42s' }), run('done'), run('failed', { output: 'E   KeyError: 7\n1 failed, 13 passed in 0.51s' }), run('denied'), run('stopped')],
+  search: [step('search', 'running', { name: 'Grep', title: 'NotFound' }), step('search', 'done', { name: 'Grep', title: 'NotFound', output: 'src/api.py:15\nsrc/errors.py:3' }), step('search', 'failed', { name: 'Grep', title: '(', output: 'bad pattern' })],
+  fetch: [step('fetch', 'running', { name: 'WebFetch', title: 'https://example.com/spec' }), step('fetch', 'done', { name: 'WebFetch', title: 'https://example.com/spec', output: 'The spec says 404.' }), step('fetch', 'failed', { name: 'WebFetch', title: 'https://example.com/spec', output: 'timed out' })],
+  mcp: [step('mcp', 'running', { name: 'mcp__notes__add', input: { title: 'Release', tags: ['a', 'b'] } }), step('mcp', 'done', { name: 'mcp__notes__add', input: { title: 'Release' }, output: 'added', images: [{ id: 'x', src: PIXEL }] }), step('mcp', 'failed', { name: 'mcp__notes__add', input: { title: 'Release' }, output: 'the server is away' })],
+  other: [step('other', 'done', { name: 'Sleep', input: { seconds: 5 }, output: 'ok' })],
+  agent: [step('agent', 'running', { name: 'Task', title: 'Look at the tests', input: { prompt: 'Find the tests of the api' } }), step('agent', 'done', { name: 'Task', title: 'Look at the tests', input: { prompt: 'Find the tests of the api' }, output: 'They are in `tests/test_api.py`.' })],
+  question: [step('question', 'pending', { questions: [{ id: 'q', text: 'Which database?' }] }), step('question', 'done', { answers: { 'Which database?': 'SQLite', 'Which tests?': 'unit, slow' } }), step('question', 'denied', { questions: [{ id: 'q', text: 'Which database?' }] })],
+  planned: [step('plan', 'pending', { plan: '# Plan' }), step('plan', 'done', { plan: '## The plan\n\n1. Read the handler\n2. Fix it' }), step('plan', 'denied', { plan: '## The plan\n\n1. Rewrite it all' })],
+  plan: [item('plan', { steps: [{ text: 'Read the handler', status: 'completed' }, { text: 'Fix the lookup', status: 'in_progress' }, { text: 'Add a test', status: 'pending' }] })],
+  notice: [['died', 'error', { why: 'exit 137' }], ['no_start', 'error', { why: 'it is broken today' }], ['agent_error', 'error', {}, 'API Error: 529 overloaded'], ['login', 'error'], ['ended', 'error', { why: 'max_turns' }], ['said', 'info', {}, 'Set the output style to Concise'],
+    ['to_terminal', 'info'], ['to_chat', 'info'], ['cleared', 'info'], ['compacted', 'info', { before: 150000 }], ['stopped', 'info'], ['task', 'info', { status: 'completed', what: 'npm run dev' }], ['task', 'info', { status: 'failed', what: 'npm run dev' }], ['task', 'info', { status: 'stopped', what: 'npm run dev' }]]
+    .map(([code, level, args = {}, text = code]) => item('notice', { code, level, args, text })),
+};
+
+const opts = (...roles) => roles.map((role) => ({ id: role, role, label: role, ...(role === 'always' ? { what: 'python3 -m pytest' } : {}) }));
+export const ASKS = [
+  { kind: 'permission', name: 'Bash', command: 'rm -r build && python3 -m build', about: 'Build the package again', options: opts('allow', 'always', 'deny') },
+  { kind: 'permission', name: 'Edit', title: 'api.py', diffs: DIFF, options: opts('allow', 'edits', 'deny') },
+  { kind: 'permission', name: 'mcp__notes__add', input: { title: 'Release' }, options: opts('allow', 'folder', 'deny') },
+  { kind: 'plan', text: '## The plan\n\n1. Read the handler\n2. Fix the lookup\n3. Add a test', options: opts('plan_edits', 'plan_ask', 'plan_keep') },
+  { kind: 'question', questions: [{ id: 'a', text: 'Which database should it use?', free: true, options: [{ id: 'SQLite', label: 'SQLite', about: 'One file, nothing to run' }, { id: 'Postgres', label: 'Postgres', about: 'For more than one server', preview: 'postgres://db:5432/app' }] }] },
+  { kind: 'question', questions: [{ id: 'a', text: 'What to cover?', multi: true, options: [{ id: 'unit', label: 'Unit' }, { id: 'slow', label: 'Slow' }] }, { id: 'b', text: 'Anything else?', free: true, options: [] }] },
+].map((a, i) => ({ id: `ask${i}`, ...a }));
+
+const nodes = new Map();
+const byId = new Map(Object.values(ITEMS).flat().map((it) => [it.id, it]));
+const ctx = {
+  cwd: '/home/agent/work', home: '/home/agent', denyWords: true, open() {}, picture: () => PIXEL, settled() {},
+  redraw: (id) => drawItem(nodes.get(id), byId.get(id), ctx),
+};
+const drawn = (it) => {
+  const e = document.createElement('div');
+  nodes.set(it.id, e);
+  drawItem(e, it, ctx);
+  if (it.type === 'text' && !it.live) e.dataset.end = '1';
+  return e;
+};
+const isRow = (it) => it.type === 'thought' || (it.type === 'tool' && !['question', 'plan'].includes(it.kind));
+
+function show(root) {
+  for (const [name, items] of Object.entries(ITEMS)) {
+    const group = el('section', { class: 'cat-group', 'data-group': name }, el('h2', { text: name }));
+    if (items.every(isRow)) group.append(el('div', { class: 'c-steps' }, el('div', { class: 'c-steps-list' }, items.map(drawn))));
+    else group.append(...items.map(drawn));
+    root.append(group);
+  }
+  // a helper with steps of its own
+  const helper = ITEMS.agent[1];
+  setKids(nodes.get(helper.id), [step('search', 'done', { name: 'Grep', title: 'def test_', output: '14 lines' }), step('read', 'done', { name: 'Read', title: '/home/agent/work/tests/test_api.py', output: 'x' })].map((it) => { byId.set(it.id, it); return drawn(it); }));
+  drawItem(nodes.get(helper.id), helper, ctx);
+  root.append(el('section', { class: 'cat-group', 'data-group': 'asks' }, el('h2', { text: 'asks' }), ASKS.map((a) => askEl(a, ctx, async () => false))));
+}
+
+if (typeof document !== 'undefined') {
+  let theme = null;
+  try { theme = THEMES[localStorage.getItem('swarmbox-herdr-theme')]; } catch (_) { /* a private window */ }
+  for (const [k, v] of Object.entries((theme || THEMES[DEFAULT_THEME]).css || {})) document.documentElement.style.setProperty(k, v);
+  applyI18n(document);
+  show(document.getElementById('catalog'));
+}

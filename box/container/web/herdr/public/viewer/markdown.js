@@ -201,6 +201,61 @@ function isHtmlBlockStart(line) {
   return !!m && HTML_BLOCK_TAGS.has(m[1].toLowerCase());
 }
 
+// A line that opens an item of a list: { ul, indent, body (the column its words start at), number, text }, or null
+function listMark(line) {
+  const m = /^(\s*)(?:([-*+•])|(\d{1,9})[.)])(\s+)(.*)$/.exec(line);
+  if (!m) return null;
+  const indent = m[1].length;
+  const mark = line.length - indent - m[4].length - m[5].length;
+  return { ul: Boolean(m[2]), indent, body: indent + mark + (m[4].length > 4 ? 1 : m[4].length), number: Number(m[3] || 0), text: m[5] };
+}
+const indentOf = (line) => /^\s*/.exec(line)[0].length;
+
+// The list that starts at line `at`. What is indented under an item belongs to it: more of its words, another list, a code block, a
+// second paragraph. Blank lines between items do not end the list. Returns { html, next: the line after it }.
+function readList(lines, at, baseDir) {
+  const first = listMark(lines[at]);
+  const items = [];
+  let i = at;
+  while (i < lines.length) {
+    const m = listMark(lines[i]);
+    if (!m || m.ul !== first.ul || m.indent > first.indent + 1 || m.indent < first.indent) break;
+    i++;
+    const under = [];
+    while (i < lines.length) {
+      let k = i;
+      while (k < lines.length && /^\s*$/.test(lines[k])) k++;
+      if (k >= lines.length || indentOf(lines[k]) < first.indent + 2) break;
+      while (i <= k) { under.push(lines[i].slice(Math.min(indentOf(lines[i]), m.body))); i++; }
+    }
+    // its own words end at a blank line or at the start of another block
+    let words = m.text;
+    let n = 0;
+    if (!/^(?:`{3,}|~{3,})/.test(words)) {
+      while (n < under.length && !/^\s*(?:$|`{3,}|~{3,}|#{1,6}\s|>|\|)/.test(under[n]) && !listMark(under[n])) words += ' ' + under[n++].trim();
+    } else {
+      under.unshift(words);
+      words = '';
+    }
+    const rest = under.slice(n).join('\n');
+    const inner = rest.trim() ? renderMarkdown(rest, baseDir) : '';
+    const task = words.match(/^\[([ xX])\]\s+(.*)$/);
+    if (task) {
+      const checked = task[1].toLowerCase() === 'x';
+      items.push('<li class="sbv-task"><input type="checkbox" disabled' + (checked ? ' checked' : '') + '> <span>' + renderInlineMd(task[2], baseDir) + '</span>' + inner + '</li>');
+    } else {
+      items.push('<li>' + renderInlineMd(words, baseDir) + inner + '</li>');
+    }
+    let k = i;
+    while (k < lines.length && /^\s*$/.test(lines[k])) k++;
+    const more = k < lines.length ? listMark(lines[k]) : null;
+    if (more && more.ul === first.ul && more.indent >= first.indent && more.indent <= first.indent + 1) i = k;
+  }
+  const tag = first.ul ? 'ul' : 'ol';
+  const start = !first.ul && first.number !== 1 ? ' start="' + first.number + '"' : '';
+  return { html: '<' + tag + start + '>' + items.join('') + '</' + tag + '>', next: i };
+}
+
 export function renderMarkdown(mdText, baseDir) {
   const lines = String(mdText || '').replace(/\r\n/g, '\n').split('\n');
   const out = [];
@@ -328,29 +383,10 @@ export function renderMarkdown(mdText, baseDir) {
     }
 
     // Lists (unordered & ordered)
-    const ulMatch = line.match(/^(\s*)[-*+•]\s+(.*)$/);
-    const olMatch = !ulMatch && line.match(/^(\s*)\d+[.)]\s+(.*)$/);
-    if (ulMatch || olMatch) {
-      const tag = ulMatch ? 'ul' : 'ol';
-      const items = [];
-      while (i < lines.length) {
-        const m = tag === 'ul' ? lines[i].match(/^(\s*)[-*+•]\s+(.*)$/) : lines[i].match(/^(\s*)\d+[.)]\s+(.*)$/);
-        if (!m) break;
-        let itemText = m[2];
-        i++;
-        while (i < lines.length && /^\s{2,}\S/.test(lines[i]) && !/^\s*(?:[-*+•]|\d+[.)])\s+/.test(lines[i])) {
-          itemText += ' ' + lines[i].trim();
-          i++;
-        }
-        const task = itemText.match(/^\[([ xX])\]\s+(.*)$/);
-        if (task) {
-          const checked = task[1].toLowerCase() === 'x';
-          items.push('<li class="sbv-task"><input type="checkbox" disabled' + (checked ? ' checked' : '') + '> <span>' + renderInlineMd(task[2], baseDir) + '</span></li>');
-        } else {
-          items.push('<li>' + renderInlineMd(itemText, baseDir) + '</li>');
-        }
-      }
-      out.push('<' + tag + '>' + items.join('') + '</' + tag + '>');
+    if (listMark(line)) {
+      const list = readList(lines, i, baseDir);
+      out.push(list.html);
+      i = list.next;
       continue;
     }
 

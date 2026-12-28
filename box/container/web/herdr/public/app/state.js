@@ -136,6 +136,9 @@ export const dom = {
   btnSendGoal: byId('btn-send-goal'),
   touchKeysEl: byId('touch-keys'),
   btnInterruptEl: byId('btn-interrupt'),
+  chatViewEl: byId('chat-view'),
+  btnChatPlace: byId('btn-chat-place'),
+  btnChatSysop: byId('btn-chat-sysop'),
 };
 
 export const state = {
@@ -145,6 +148,7 @@ export const state = {
   sysopRunningId: '',     // the goal that runs now in the shown session (a timer run's Stop is on its row)
   sysopOwnRunning: false, // the goal that runs is the user's own, not a timer run: the composer's Stop and Esc follow only this
   terminals: [],
+  chatOn: false,          // the box's Chat is on and its engine answers (docs/chat-mode.md)
   pins: [],
   pendingWorktrees: [],
   repoStatuses: {},

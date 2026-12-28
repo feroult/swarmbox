@@ -482,7 +482,9 @@ export async function handleTabAndPinRoutes(req, res, url, pathname, { hc, hub, 
 
       if (action === 'focus' && req.method === 'POST') {
         if (!hc.terminals.has(termId)) { sendJson(res, 404, NO_SUCH_TAB); return true; }
-        writeActiveTab(termId, { reason: 'focus-request' });
+        // a page that shows a chat says so here, as it has no terminal socket to say it (public/app/chat.js); a program names nobody
+        const by = url.searchParams.get('by') || '';
+        writeActiveTab(termId, { by: /^[\w-]{1,64}$/.test(by) ? by : '', reason: 'focus-request' });
         sendJson(res, 200, { ok: true, active: termId });
         return true;
       }

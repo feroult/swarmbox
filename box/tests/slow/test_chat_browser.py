@@ -1,0 +1,309 @@
+"""The page of the Chat in a real browser, on a computer and in the size of a phone (docs/chat-mode.md, "The page"): a person writes, reads,
+answers, stops, goes up and comes back, and the page keeps its place, its draft and its words.
+
+The stack of tests/support/studio_support.py with chat=True: the worktree's Studio and chat engine, and the fake agent `demo` of
+tests/support/chat (no model, no network). The real programs are in tests/slow/test_chat_real.py. Needs SWARMBOX_TEST_REAL=1
+(sh dev/test-slow.sh sets it); skips when hc, node, chromium or node_modules are missing. SWARMBOX_TEST_SHOTS=FOLDER keeps a picture of each
+scene, and of a step that failed.
+"""
+import json
+import os
+import sys
+import tempfile
+import unittest
+import urllib.request
+
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "support"))
+import studio_support  # noqa: E402
+
+REAL = os.environ.get("SWARMBOX_TEST_REAL") == "1"
+MISSING = studio_support.missing()
+DESK = (1280, 860, False)
+PHONE = (390, 844, True)
+SHOTS = os.environ.get("SWARMBOX_TEST_SHOTS")
+EXPECTED = ("/voice/health",)   # the stack runs no voice addon
+PANE = "document.querySelector('.chat-pane:not([hidden])')"
+SCROLL = PANE + ".querySelector('.c-scroll')"
+INPUT = PANE + ".querySelector('textarea')"
+AT_END = "(() => { const s = %s; return s.scrollHeight - s.scrollTop - s.clientHeight < 3; })()" % SCROLL
+
+
+def js(v):
+    return json.dumps(v)
+
+
+def one(css):
+    return "!!%s.querySelector(%s)" % (PANE, js(css))
+
+
+@unittest.skipUnless(REAL, "starts a real herdr-core and Chromium: set SWARMBOX_TEST_REAL=1 (sh dev/test-slow.sh does)")
+@unittest.skipIf(MISSING, MISSING or "")
+class TheChatPage(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.stack = studio_support.StudioStack(tabs=("shell",), chat=True, hover=True).start()
+        cls.addClassCleanup(cls.stack.stop)
+        cls.work = os.path.join(cls.stack.dir, "work")
+        os.makedirs(os.path.join(cls.work, "src"))
+        with open(os.path.join(cls.work, "src", "api.py"), "w") as f:
+            f.write("def get(key):\n    return key\n")
+
+    def api(self, method, path, body=None):
+        req = urllib.request.Request(self.stack.url + path, method=method, data=json.dumps(body).encode() if body is not None else None,
+                                     headers={"Content-Type": "application/json"})
+        with urllib.request.urlopen(req, timeout=30) as r:
+            return json.loads(r.read().decode() or "null")
+
+    def chat(self, text="", **more):
+        a = self.api("POST", "/api/tabs", dict({"preset": "agent", "agent": "demo", "view": "chat", "cwd": self.work, "worktree_choice": "same", "text": text}, **more))["address"]
+        self.addCleanup(self.api, "DELETE", "/api/tabs/" + a)
+        return a
+
+    def open(self, size=DESK, errors=EXPECTED):
+        page = self.stack.browser.new_page(*size)
+        page.add_init_script("try { localStorage.setItem('swarmbox-herdr-tour-seen', '1'); localStorage.setItem('swarmbox-herdr-auth-dismissed', '1'); } catch (_) {}")
+        page.send("Page.bringToFront")
+        page.navigate(self.stack.url + "/")
+
+        def end():
+            if self._outcome.success:
+                self.assertEqual([e for e in page.errors if not any(x in e for x in errors)], [])
+            else:
+                self.shot(page, "failed", tempfile.gettempdir())
+            page.close()
+        self.addCleanup(end)
+        return page
+
+    def shot(self, page, name, folder=SHOTS):
+        if folder:
+            size = "phone" if page.eval("innerWidth") < 861 else "desk"
+            print("picture: %s" % page.screenshot(os.path.join(folder, "chat-%s-%s-%s.png" % (self.id().rsplit(".", 1)[-1][5:], name, size))), file=sys.stderr)
+
+    def ready(self, page, address):
+        page.wait_for("%s && %s && %s.dataset.chat === %s" % (PANE, one(".c-composer"), PANE, js(address)), 15, "the chat")
+
+    def write(self, page, text):
+        page.eval("%s.focus()" % INPUT)
+        page.send("Input.insertText", {"text": text})
+
+    def says(self, page, text, seconds=10):
+        page.wait_for("%s.innerText.includes(%s)" % (PANE, js(text)), seconds, "the words %r" % text)
+
+    def click(self, page, css):
+        """A real press at the middle of an element, so what covers it is found out."""
+        at = page.wait_for("(() => { const e = %s.querySelector(%s) || document.querySelector(%s); if (!e) return null; e.scrollIntoView({ block: 'nearest' });"
+                           " const r = e.getBoundingClientRect(); const x = r.x + r.width / 2, y = r.y + r.height / 2; const top = document.elementFromPoint(x, y);"
+                           " return r.width && (e === top || e.contains(top)) ? [x, y] : null; })()" % (PANE, js(css), js(css)), 5, "a press on " + css)
+        for kind in ("mousePressed", "mouseReleased"):
+            page.send("Input.dispatchMouseEvent", {"type": kind, "x": at[0], "y": at[1], "button": "left", "clickCount": 1})
+
+    def overflow(self, page):
+        self.assertEqual(page.eval("[document.documentElement.scrollWidth <= innerWidth, %s.scrollWidth <= %s.clientWidth]" % (SCROLL, SCROLL)), [True, True])
+
+    # ---- a conversation, at both sizes
+
+    def talk(self, size):
+        a = self.chat(title="Fix the api")
+        page = self.open(size)
+        self.ready(page, a)
+        self.shot(page, "empty")
+        self.write(page, "tour of it")
+        if size is PHONE:
+            page.key("Enter")   # the phone's keyboard: a new line, not a message
+            self.assertEqual(page.eval(INPUT + ".value"), "tour of it\n")
+            self.click(page, ".c-send")
+        else:
+            page.key("Enter")
+        self.says(page, "All 14 tests pass.")
+        page.wait_for("%s.querySelectorAll('.c-answer[data-end=\"1\"]').length === 1" % PANE)
+        self.assertEqual(page.eval(INPUT + ".value"), "")
+        self.assertEqual(page.eval("[...%s.querySelectorAll('.c-feed > .c-steps')].length" % PANE), 2)
+        self.assertTrue(page.eval(one(".c-diff .c-ln-add")))         # a change is open by itself
+        self.assertFalse(page.eval(one(".c-step[data-kind=read] .c-out")))
+        self.click(page, ".c-step[data-kind=execute] .c-step-head")
+        page.wait_for(one(".c-step[data-kind=execute] .c-out"))
+        self.overflow(page)
+        self.assertTrue(page.eval(AT_END))
+        self.shot(page, "answer")
+        self.write(page, "ask first")
+        self.click(page, ".c-send")
+        page.wait_for(one(".c-ask"))
+        self.shot(page, "ask")
+        self.click(page, ".c-ask .is-yes")
+        self.says(page, "It is made.")
+        page.wait_for("!" + one(".c-ask"))
+        self.write(page, "form")
+        self.click(page, ".c-send")
+        page.wait_for(one(".c-ask.is-question"))
+        self.assertTrue(page.eval("%s.querySelector('.c-ask .is-yes').disabled" % PANE))
+        self.click(page, ".c-choice:nth-child(2)")
+        self.shot(page, "question")
+        self.click(page, ".c-ask .is-yes")
+        self.says(page, '"color":"green"')
+        self.overflow(page)
+        self.assertTrue(page.eval(AT_END))
+        return page
+
+    def test_desk_a_conversation(self):
+        page = self.talk(DESK)
+        self.assertEqual(page.eval("document.activeElement === %s" % INPUT), True)
+
+    def test_phone_a_conversation(self):
+        page = self.talk(PHONE)
+        # the touch keys and the capsule are the terminal's; the Sysop is in the top bar
+        self.assertEqual(page.eval("['touch-keys', 'mobile-capsule'].map((i) => document.getElementById(i).offsetHeight)"), [0, 0])
+        self.click(page, "#btn-chat-sysop")
+        page.wait_for("document.querySelector('.app').dataset.mobileSysop === '1'")
+
+    # ---- the composer
+
+    def test_a_draft_survives_a_reload_and_the_queue_gives_a_message_back(self):
+        a = self.chat()
+        page = self.open()
+        self.ready(page, a)
+        self.write(page, "half a thought")
+        page.navigate(self.stack.url + "/")
+        self.ready(page, a)
+        self.assertEqual(page.eval(INPUT + ".value"), "half a thought")
+        page.eval("%s.value = ''; %s.dispatchEvent(new Event('input'))" % (INPUT, INPUT))
+        self.write(page, "slow work")
+        page.key("Enter")
+        page.wait_for(one(".c-stop:not([hidden])"))
+        self.assertFalse(page.eval(one(".c-send:not([hidden])")))      # nothing written: the one button is Stop
+        self.write(page, "and then this")
+        page.key("Enter")
+        self.says(page, "and then this")
+        page.key("Escape")                                               # stops the turn
+        page.wait_for("!" + one(".c-stop:not([hidden])"), 10)
+        self.says(page, "You said: and then this")                       # what waited goes next
+
+    def test_the_menus_of_commands_files_and_settings_by_the_keyboard(self):
+        a = self.chat("hello")
+        page = self.open()
+        self.ready(page, a)
+        self.says(page, "You said: hello")
+        self.write(page, "/re")
+        page.wait_for(one(".c-menu-item"))
+        self.assertEqual(page.eval("[...%s.querySelectorAll('.c-menu-l')].map((e) => e.textContent)" % PANE), ["/review"])
+        self.shot(page, "commands")
+        page.key("Enter")
+        self.assertEqual(page.eval(INPUT + ".value"), "/review ")
+        self.write(page, "@api")
+        page.wait_for(one(".c-menu-item"))
+        page.key("Tab")
+        self.assertEqual(page.eval(INPUT + ".value"), "/review @src/api.py ")
+        page.eval("%s.querySelector('[data-chip=model]').focus()" % PANE)
+        page.key("Enter")
+        page.wait_for(one(".c-menu-item"))
+        page.key("ArrowDown")
+        page.key("Enter")
+        page.wait_for("%s.querySelector('[data-chip=model]').textContent === 'Two'" % PANE)
+        self.assertTrue(page.eval("document.activeElement === %s.querySelector('[data-chip=model]')" % PANE))
+
+    def test_a_picture_goes_with_the_message_and_shows_in_it(self):
+        a = self.chat()
+        page = self.open()
+        self.ready(page, a)
+        page.eval("""(async () => { const c = document.createElement('canvas'); c.width = 3000; c.height = 1500; c.getContext('2d').fillRect(9, 9, 900, 900);
+          const b = await new Promise((r) => c.toBlob(r)); const d = new DataTransfer(); d.items.add(new File([b], 'a.png', { type: 'image/png' }));
+          %s.dispatchEvent(new ClipboardEvent('paste', { clipboardData: d, bubbles: true, cancelable: true })); })()""" % INPUT)
+        page.wait_for(one(".c-shot img"))
+        self.write(page, "look")
+        self.shot(page, "attached")
+        page.key("Enter")
+        self.says(page, "You said: look")
+        page.wait_for("%s.querySelector('.c-feed .c-pic img')?.naturalWidth === 2000" % PANE, 10, "the picture, made smaller")
+
+    # ---- the scroll
+
+    def test_a_long_conversation_stays_still_for_a_reader_who_went_up(self):
+        a = self.chat("many 400")
+        for size in (DESK, PHONE):
+            page = self.open(size)
+            self.ready(page, a)
+            self.says(page, "Answer 400:", 20)
+            self.assertTrue(page.eval(AT_END))
+            self.assertLess(page.eval("%s.querySelectorAll('.c-answer').length" % PANE), 200)  # only the end of it
+            # going up brings the older ones, and the line being read stays where it is
+            for _ in range(3):
+                first = page.eval("(() => { const s = %s; s.scrollTop = 60; s.dispatchEvent(new Event('scroll')); const e = s.querySelector('.c-feed').firstElementChild; window.E = e; return e.getBoundingClientRect().top; })()" % SCROLL)
+                page.wait_for("E !== %s.querySelector('.c-feed').firstElementChild" % PANE, 10, "older messages")
+                page.eval("new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)))")
+                self.assertAlmostEqual(page.eval("E.getBoundingClientRect().top"), first, delta=2)
+            page.eval("%s.scrollTop -= 200" % SCROLL)
+            page.eval("new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)))")
+            top = page.eval("E.getBoundingClientRect().top")
+            self.api("POST", "/api/chat/chats/%s/prompt" % a, {"text": "news for %s" % size[0]})
+            page.wait_for("%s.innerText.includes('You said: news for %s')" % (PANE, size[0]))
+            self.assertAlmostEqual(page.eval("E.getBoundingClientRect().top"), top, delta=2)
+            self.assertEqual(page.eval("%s.querySelector('.c-down').dataset.unseen" % PANE), "1")
+            self.shot(page, "up")
+            self.click(page, ".c-down")
+            page.wait_for(AT_END)
+            page.wait_for("%s.querySelector('.c-down').hidden" % PANE)
+
+    def test_another_tab_and_back_keeps_the_place_and_the_draft(self):
+        a = self.chat("many 60")
+        page = self.open()
+        self.ready(page, a)
+        self.says(page, "Answer 60:")
+        self.write(page, "not sent")
+        page.eval("%s.scrollTop = 900" % SCROLL)
+        page.eval("new Promise((r) => setTimeout(r, 200))")
+        top = page.eval(SCROLL + ".scrollTop")
+        shell = next(t["address"] for t in self.api("GET", "/api/tabs")["terminals"] if t.get("kind") != "chat")
+        page.eval("document.querySelector('[data-row-for=%s]').click()" % js(shell))
+        page.wait_for("!!document.querySelector('.term-pane.active:not(.hydrating)') && !document.getElementById('term-wrap').hidden && document.getElementById('chat-view').hidden", 15, "the terminal")
+        page.eval("document.querySelector('[data-row-for=%s]').click()" % js(a))
+        self.ready(page, a)
+        self.assertAlmostEqual(page.eval(SCROLL + ".scrollTop"), top, delta=2)
+        self.assertEqual(page.eval(INPUT + ".value"), "not sent")
+        page.navigate(self.stack.url + "/")      # the box remembers the tab that was open
+        self.ready(page, a)
+
+    # ---- the engine goes away
+
+    def test_an_engine_that_dies_is_told_and_the_conversation_goes_on(self):
+        a = self.chat("hello")
+        page = self.open(errors=EXPECTED + ("/ws/chat/", "503", "/api/chat/"))
+        self.ready(page, a)
+        self.says(page, "You said: hello")
+        self.stack.kill_engine()
+        page.wait_for("!!document.querySelector('.c-line:not([hidden]) .c-spin') || !document.querySelector('.chat-pane')", 10, "the line, or the tab gone from the list")
+        self.shot(page, "lost")
+        self.stack.start_engine()
+        self.ready(page, a)
+        page.wait_for("!%s.querySelector('.c-line:not([hidden])')" % PANE, 20, "the line gone")
+        self.write(page, "again")
+        page.key("Enter")
+        self.says(page, "You said: again", 15)
+
+    # ---- how one is opened
+
+    def test_new_agent_offers_the_chat_and_goes_on_with_a_past_conversation(self):
+        page = self.open()
+        page.wait_for("document.documentElement.classList.contains('swarmbox-ready')")
+        page.eval("import('/app/state.js').then((m) => { m.state.installedAgents = [{ id: 'demo', name: 'Demo' }]; return import('/app/new-agent.js'); }).then((m) => { m.openNewAgentPopover(false, %s); })" % js(self.work))
+        page.wait_for("!!document.querySelector('.nag-seg [data-choice=chat]')")
+        self.assertEqual(page.eval("document.querySelector('.nag-seg [data-choice=terminal]').getAttribute('aria-checked')"), "true")   # as today, unless asked
+        page.eval("document.querySelector('.nag-seg [data-choice=chat]').click()")
+        self.shot(page, "new-agent")
+        page.eval("document.querySelector('.nag-cta').click()")
+        page.wait_for(PANE + " && " + one("textarea"), 15)
+        page.wait_for("document.activeElement === %s" % INPUT)
+        a = page.eval(PANE + ".dataset.chat")
+        self.api("DELETE", "/api/tabs/" + a)
+        page.wait_for("!document.querySelector('.chat-pane[data-chat=%s]')" % js(a))
+
+    def test_the_catalogue_draws_every_card_at_both_sizes(self):
+        for size in (DESK, PHONE):
+            page = self.open(size)
+            page.navigate(self.stack.url + "/chat-catalog")
+            page.wait_for("document.querySelectorAll('.cat-group').length > 15 && document.querySelectorAll('.c-ask').length > 4")
+            self.assertTrue(page.eval("document.documentElement.scrollWidth <= innerWidth"))
+            small = page.eval("innerWidth < 861 ? [...document.querySelectorAll('.c-btn, .c-choice, .c-step-head')].filter((b) => b.offsetHeight < 40).map((b) => b.className) : []")
+            self.assertEqual(small, [])
+
+
+if __name__ == "__main__":
+    unittest.main()

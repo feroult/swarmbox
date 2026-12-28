@@ -70,6 +70,21 @@ class Studio(unittest.TestCase):
                            stderr=subprocess.PIPE, universal_newlines=True, timeout=60)
         self.assertEqual(p.returncode, 0, p.stdout + p.stderr)
 
+    def test_a_message_of_the_page_arrives_and_a_repeat_of_its_request_sends_it_once(self):
+        # box-call.js names each action (X-SwarmBox-Action), so the gateway reads the body before the route passes it on
+        self.run_js(r"""
+        const id = await make();
+        const post = () => fetch(`${base}/api/chat/chats/${id}/prompt`, { method: 'POST', signal: AbortSignal.timeout(5000), body: JSON.stringify({ text: 'x'.repeat(5 << 20) }),
+          headers: { 'Content-Type': 'application/json', Origin: base, 'X-SwarmBox-Action': 'action-0001' } });
+        assert.equal((await post()).status, 200);
+        assert.equal((await post()).status, 200);
+        const page = ws(`/ws/chat/${id}`);
+        const seen = () => page.got.flatMap((m) => (m.op === 'all' ? m.items : m.op === 'set' && m.add ? [{ id: m.id, ...m.patch }] : []));
+        await until(() => seen().some((i) => i.type === 'text'));
+        const items = seen();
+        assert.equal(items.filter((i) => i.type === 'user').length, 1);
+        """)
+
     def test_a_chat_lives_in_the_tab_list(self):
         self.run_js(r"""
         const page = ws('/ws/events');

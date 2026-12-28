@@ -20,6 +20,7 @@
 <link rel="stylesheet" href="/app.css">
 <link rel="stylesheet" href="/conn-card.css">
 <link rel="stylesheet" href="/viewer.css">
+<link rel="stylesheet" href="/chat.css">
 <!-- The two page modules, fetched (and parsed) while the classic scripts at the end of the body still load. Only the entries:
      the image serves each as one esbuild bundle (public/dist), so preloading their imports would download files it never runs. -->
 <link rel="modulepreload" href="/app.js">
@@ -168,6 +169,12 @@
           <span class="auth-pill-dot" aria-hidden="true"></span>
           <span data-i18n="auth.pill_connect">Connect agents</span>
         </button>
+        <button type="button" class="chip-btn chat-place" id="btn-chat-place" hidden>
+          <svg class="is-terminal" viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="1.8" y="2.8" width="12.4" height="10.4" rx="2"/><path d="M4.6 6.2l2 1.8-2 1.8M8.4 10h2.8"/></svg>
+          <svg class="is-chat" viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3.6 2.8h8.8a1.6 1.6 0 0 1 1.6 1.6v5a1.6 1.6 0 0 1-1.6 1.6H7.2L4.2 13.5V11h-.6A1.6 1.6 0 0 1 2 9.4v-5a1.6 1.6 0 0 1 1.6-1.6z"/></svg>
+          <span></span>
+        </button>
+        <button type="button" class="icon-btn mobile-only chat-sysop chip-toggle" id="btn-chat-sysop" data-state="idle" title="Sysop" aria-label="Sysop"><span class="toggle-dot" aria-hidden="true"></span><span>Sysop</span></button>
         <button type="button" class="icon-btn mobile-only mobile-topbar-keys" id="btn-mobile-keys" data-on="0" title="Toggle terminal keys (Esc, Tab, Ctrl+C, arrows)" data-i18n-title="page.keys_title" aria-label="Toggle terminal keys" data-i18n-aria-label="page.keys">
           <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="5" width="20" height="14" rx="2.5"/><path d="M6 9h.01M10 9h.01M14 9h.01M18 9h.01M7 13h10"/></svg>
         </button>
@@ -196,6 +203,8 @@
       <div class="ask-pop" id="ask-pop" hidden></div>
     </div>
 
+    <!-- The stage: the terminal, or the Chat in its place (app/chat.js) -->
+    <div class="stage-body">
     <!-- Terminal Canvas -->
     <div class="term-wrap" id="term-wrap">
       <div id="terminal"></div>
@@ -232,11 +241,13 @@
           <span data-i18n="page.drop_image">Drop image to attach to active terminal</span>
         </div>
       </div>
-      <div class="term-toast" id="term-toast" role="status" aria-live="polite"></div>
       <button class="jump-live-btn" id="btn-jump-live" type="button" title="Jump to bottom" data-i18n-title="page.jump_bottom">
         <svg viewBox="0 0 16 16" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M8 3v10m0 0l-4-4m4 4l4-4"/></svg>
         <span data-i18n="page.jump_live">Jump to live</span>
       </button>
+    </div>
+    <div class="chat-view" id="chat-view" hidden></div>
+      <div class="term-toast" id="term-toast" role="status" aria-live="polite"></div>
     </div>
 
     <!-- Slim Bottom Status Bar (Desktop) -->

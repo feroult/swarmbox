@@ -323,7 +323,7 @@ class NoLiteralWords(unittest.TestCase):
     def test_the_page_shows_no_words_outside_the_catalogs(self):
         found = []
         for path, text in sources().items():
-            if path == os.path.join("app", "i18n.js"):
+            if path in (os.path.join("app", "i18n.js"), "chat-catalog.js"):   # the catalogue's samples are what people and agents write
                 continue
             for n, line in enumerate(text.splitlines(), 1):
                 if "i18n-ok" in line:

@@ -112,7 +112,7 @@ export function tabTitleParts(t) {
   if (!t) return { title: 'shell', pill: '' };
   const customTitle = String((t.labels && t.labels['swarmbox.title']) || '').trim();
   const rawName = String(t.name || '').trim();
-  const isGenericShell = !rawName || /^shell(?:-\d+)?$/i.test(rawName);
+  const isGenericShell = !rawName || /^shell(?:-\d+)?$/i.test(rawName) || (t.kind === 'chat' && rawName === t.address); // a chat with no words yet
   const badge = tabAgentBadge(t);
   if (customTitle) {
     const pill = badge && !customTitle.toLowerCase().includes(badge) ? badge : '';

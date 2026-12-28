@@ -1,0 +1,117 @@
+"""The page of the Chat without a browser (docs/chat-mode.md, "The page"): the fold of a conversation and the blocks it is drawn in
+(public/app/chat-model.js), the text that is still being written (chat-text.js), and the catalogue (public/chat-catalog.js), which must have
+every card there is. What needs a browser is in tests/slow/test_chat_browser.py.
+
+Run: python3 tests/fast/test_chat_page.py
+"""
+import os
+import shutil
+import subprocess
+import sys
+import unittest
+
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "support"))
+from helpers import ROOT  # noqa: E402
+
+PUBLIC = os.path.join(ROOT, "container", "web", "herdr", "public")
+PRELUDE = """
+import assert from 'node:assert/strict';
+import { createModel, blocksOf, childrenOf, askedMenu, matchCommands, shortPath } from './app/chat-model.js';
+import { whole, piecesOf } from './app/chat-text.js';
+import { renderMarkdown } from './viewer/markdown.js';
+const user = (id) => ({ id, type: 'user', text: id });
+const text = (id, o = {}) => ({ id, type: 'text', text: id, ...o });
+const step = (id, o = {}) => ({ id, type: 'tool', kind: 'read', status: 'done', ...o });
+const loaded = (items, o = {}) => { const M = createModel(); M.apply({ op: 'all', n: 10, before: 0, items, asks: [], wants: [], info: {}, ...o }); M.take(); return M; };
+"""
+
+
+@unittest.skipUnless(shutil.which("node"), "node not on PATH")
+class ChatPage(unittest.TestCase):
+    def run_js(self, body):
+        p = subprocess.run(["node", "--input-type=module", "-e", PRELUDE + body], cwd=PUBLIC, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                           universal_newlines=True, timeout=60)
+        self.assertEqual(p.returncode, 0, p.stderr)
+
+    def test_a_change_names_only_the_items_to_draw_again(self):
+        self.run_js(r"""
+        const M = loaded([user('u'), text('t', { text: 'He' })]);
+        M.apply({ op: 'append', n: 11, id: 't', field: 'text', text: 'llo' });
+        let d = M.take();
+        assert.deepEqual([[...d.items], d.list, d.all, M.n, M.byId.get('t').text], [['t'], false, false, 11, 'Hello']);
+        M.apply({ op: 'set', n: 12, id: 's', add: true, patch: { type: 'tool', kind: 'read', status: 'running' } });
+        assert.equal(M.take().list, true);
+        // a change of an item from before the ones in the page is not a new item
+        M.apply({ op: 'set', n: 13, id: 'old', patch: { status: 'done' } });
+        assert.deepEqual([M.byId.has('old'), M.take().items.size], [false, 0]);
+        """)
+
+    def test_older_items_come_before_and_the_oldest_go_at_the_start_of_a_turn(self):
+        self.run_js(r"""
+        const items = Array.from({ length: 300 }, (_, i) => (i % 3 ? text(`t${i}`) : user(`u${i}`)));
+        const M = loaded(items.slice(100), { before: 100 });
+        M.prepend({ items: items.slice(40, 102), before: 40 });
+        assert.deepEqual([M.items.length, M.items[0].id, M.before], [260, items[40].id, 40]);
+        assert.equal(M.shed(100), true);
+        assert.equal(M.items[0].type, 'user');
+        assert.equal(M.before + M.items.length, 300);
+        assert.equal(M.byId.size, M.items.length);
+        assert.equal(M.shed(100), false);
+        """)
+
+    def test_steps_are_one_block_whose_older_quiet_ones_wait_behind_a_line(self):
+        self.run_js(r"""
+        const steps = [step('e', { kind: 'edit' }), ...Array.from({ length: 8 }, (_, i) => step(`r${i}`)), step('bad', { status: 'failed' }), step('now', { status: 'running' })];
+        const blocks = blocksOf([user('u'), text('a'), ...steps, { id: 'empty', type: 'text', text: ' ' }, text('b')]);
+        assert.deepEqual(blocks.map((b) => b.items.length), [1, 1, 11, 1]);
+        assert.deepEqual(blocks[2].hidden, ['r0', 'r1', 'r2', 'r3']);
+        assert.deepEqual(blocks.map((b) => b.end), [false, false, false, true]);      // only the last words of a turn
+        assert.equal(blocksOf([user('u'), text('a')], { turn: true })[1].end, false);   // and not while it goes on
+        const helped = [step('h', { kind: 'agent' }), step('k', { parent: 'h' })];
+        assert.equal(blocksOf(helped)[0].items.length, 1);
+        assert.deepEqual(childrenOf(helped).get('h').map((x) => x.id), ['k']);
+        """)
+
+    def test_the_letters_before_the_cursor_open_a_menu(self):
+        self.run_js(r"""
+        assert.deepEqual(askedMenu('/re', 3), { kind: 'command', word: 're', from: 0 });
+        assert.deepEqual(askedMenu('look at @src/a', 14), { kind: 'file', word: 'src/a', from: 8 });
+        for (const s of ['a /re', 'me@host', '/re x', 'plain']) assert.equal(askedMenu(s, s.length), null, s);
+        const list = [{ name: 'preview' }, { name: 'review' }, { name: 'init' }];
+        assert.deepEqual(matchCommands(list, 're').map((c) => c.name), ['review', 'preview']);
+        assert.deepEqual([shortPath('/h/w/a.py', '/h/w', '/h'), shortPath('/h/x', '/h/w', '/h'), shortPath('/etc/x', '/h/w', '/h')], ['a.py', '~/x', '/etc/x']);
+        """)
+
+    def test_a_text_cut_anywhere_never_shows_its_signs(self):
+        self.run_js(r"""
+        const doc = ['## The fix', '', 'It is **done** in `src/api.py`, see [the docs](https://example.com/a) and ~~not~~ *this*.', '', '- one', '- two', '  - **deep**', '',
+          '```js', 'const a = `x`;', '```', '', '| a | b |', '| --- | --- |', '| 1 | 2 |', '', '1. first', '2. second', '', 'The end.'].join('\n');
+        const shown = (s) => piecesOf(s).map((p) => renderMarkdown(p, '/w')).join('').replace(/<pre[\s\S]*?<\/pre>/g, '').replace(/<code[\s\S]*?<\/code>/g, '').replace(/<[^>]*>/g, '');
+        for (let i = 1; i <= doc.length; i++) assert.doesNotMatch(shown(whole(doc.slice(0, i))), /\*\*|~~|```|\]\(|\| ?-|^\s*#/m, JSON.stringify(doc.slice(0, i).slice(-40)));
+        // and what is drawn never goes back: the pieces before the last one stay as they were
+        let before = [];
+        for (let i = 1; i <= doc.length; i++) {
+          const now = piecesOf(whole(doc.slice(0, i)));
+          assert.deepEqual(now.slice(0, Math.max(0, before.length - 1)), before.slice(0, -1), doc.slice(0, i).slice(-30));
+          if (now.length >= before.length) before = now;
+        }
+        """)
+
+    def test_the_catalogue_has_every_card_in_every_state(self):
+        self.run_js(r"""
+        import words from './app/i18n/chat.js';
+        import { ITEMS, ASKS } from './chat-catalog.js';
+        const keys = (prefix) => Object.keys(words['en-US']).filter((k) => k.startsWith(prefix)).map((k) => k.slice(prefix.length)).sort();
+        const items = Object.values(ITEMS).flat();
+        const uniq = (list) => [...new Set(list)].sort();
+        const cards = items.filter((i) => i.type === 'tool');
+        assert.deepEqual(uniq(cards.map((i) => i.kind)), keys('did_'));
+        for (const k of ['read', 'edit', 'execute']) assert.deepEqual(uniq(cards.filter((i) => i.kind === k).map((i) => i.status)), ['denied', 'done', 'failed', 'pending', 'running', 'stopped', 'writing']);
+        assert.deepEqual(uniq(items.filter((i) => i.type === 'notice' && !['said', 'agent_error'].includes(i.code)).map((i) => (i.code === 'task' ? `task_${i.args.status}` : i.code))), keys('notice_'));
+        assert.deepEqual(uniq(ASKS.flatMap((a) => (a.options || []).map((o) => o.role))), keys('opt_'));
+        assert.deepEqual(uniq(items.map((i) => i.type)), ['notice', 'plan', 'text', 'thought', 'tool', 'user']);
+        """)
+
+
+if __name__ == "__main__":
+    unittest.main()
