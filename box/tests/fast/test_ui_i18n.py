@@ -280,6 +280,10 @@ class ServerErrors(unittest.TestCase):
             if name.endswith(".mjs"):
                 with open(os.path.join(SERVER_DIR, name), encoding="utf-8") as f:
                     sent.update(re.findall(r"\berror:\s*'([a-z_]+)'", f.read()))
+        chat = os.path.join(SERVER_DIR, "chat")
+        for name in os.listdir(chat):
+            with open(os.path.join(chat, name), encoding="utf-8") as f:
+                sent.update(re.findall(r"new ChatError\((?:[^,']*\? )?'([a-z_]+)'", f.read()))
         out = run_node(self, "import C, { UNWORDED } from %s; console.log(JSON.stringify({ C, U: UNWORDED }));"
                        % json.dumps("file://" + os.path.join(CATALOG_DIR, "errors.js")))
         worded = set(out["C"]["en-US"])

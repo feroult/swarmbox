@@ -58,7 +58,7 @@ export async function boot(options = {}) {
   const env = world(options.env);
   const engine = createEngine({ log: () => {}, summaryMs: 1, terminalMs: 30, launch: async (a) => ({ cmd: a.cmd, yolo: [], mcp: [], context: [], env: {} }), ...options, env });
   await engine.start();
-  const sock = `${T}/run/e${Date.now()}.sock`;
+  const sock = options.sock || `${T}/run/e${Date.now()}.sock`;
   const server = createApi(engine);
   await new Promise((ok) => { server.listen(sock, ok); });
   live = { engine, server };

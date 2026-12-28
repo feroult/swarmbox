@@ -15,6 +15,8 @@ import path from 'node:path';
 import util from 'node:util';
 import { fileURLToPath } from 'node:url';
 import { WebSocketServer } from 'ws';
+import { ChatLink } from './chat-link.mjs';
+import { chatOfSocket, handleChatSocket } from './routes-chat.mjs';
 import { HC_BIN, HerdrClient, SB_STATE_DIR, runWorktreeCmd, setActiveTabLog, writeActiveTab } from './hc-client.mjs';
 import { createPromptStore } from './prompt-store.mjs';
 import { createLayoutStore } from './layout-store.mjs';
@@ -95,6 +97,9 @@ export function parseCliArgs(argv) {
 // ---------------------------------------------------------------------------
 export function createGateway(options = {}) {
   const hc = options.hc || new HerdrClient(options.hcBin || HC_BIN);
+  // The conversations of the Chat, beside the terminals (chat-link.mjs, docs/chat-mode.md)
+  const chats = options.chats || (options.hc ? null : new ChatLink());
+  if (chats && hc.setChats) { hc.setChats(chats); chats.start(); }
   const runWt = options.runWorktreeCmd || runWorktreeCmd;
   const eventClients = new Set();
 
@@ -314,7 +319,7 @@ export function createGateway(options = {}) {
     const url = new URL(req.url, `http://${req.headers.host || 'localhost'}`);
     // The Browser page's screencast and input: piped to the box's Chromium (routes-browser.mjs)
     if (handleBrowserUpgrade(req, socket, head, url)) return;
-    if (url.pathname === '/ws/events' || url.pathname.startsWith('/ws/pty/')) {
+    if (url.pathname === '/ws/events' || url.pathname.startsWith('/ws/pty/') || chatOfSocket(url.pathname)) {
       wss.handleUpgrade(req, socket, head, (ws) => {
         wss.emit('connection', ws, req, url);
       });
@@ -334,6 +339,8 @@ export function createGateway(options = {}) {
       hub.handleEventsConnection(ws, url);
       return;
     }
+    const chat = chatOfSocket(url.pathname);
+    if (chat) { handleChatSocket(ws, chat, url, { hc }); return; }
     await ptyBridge.handlePtyConnection(ws, url, req);
   });
 

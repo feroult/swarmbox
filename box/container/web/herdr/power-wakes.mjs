@@ -19,7 +19,7 @@ import { execFile } from 'node:child_process';
 export const EVERY_MS = 10_000;
 export const MISS_AFTER_MS = 3_600_000;
 const ID_RE = /^w[0-9a-f]{8}$/;
-const TAB_RE = /^t[0-9a-z]+$/;
+const TAB_RE = /^(?:t[0-9a-z]+|c[0-9]+)$/;
 
 /** Runs `swarmbox-tabs ARGS`; resolves {ok: true} or {err: code}. */
 export function runTabsSend(args, { env = process.env, timeoutMs = 30_000 } = {}) {

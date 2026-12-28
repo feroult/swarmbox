@@ -71,6 +71,8 @@ export function createSessionHub({ hc, eventClients = new Set(), worktreeHub, pt
   const mtimeCache = new Map();
   const seenCache = new Map();
   function cachedTranscriptMtime(address, env) {
+    const chat = hc.chats && hc.chats.chat(address);
+    if (chat) return chat.last_ms || 0;
     const now = Date.now();
     const hit = mtimeCache.get(address);
     if (hit && now - hit.at < pollMs) return hit.value;
@@ -110,7 +112,7 @@ export function createSessionHub({ hc, eventClients = new Set(), worktreeHub, pt
     const agentTabs = terminals.filter((t) => detectTerminalAgent(t) || (t.labels && t.labels['swarmbox.agent']));
     if (layoutStore) layoutStore.sync(agentTabs);
     const quietTabs = agentTabs
-      .filter((t) => t.status && (t.status.state === 'done' || t.status.state === 'idle'))
+      .filter((t) => t.kind !== 'chat' && t.status && (t.status.state === 'done' || t.status.state === 'idle'))
       .map(withAgent);
     return {
       ...extra,
@@ -124,14 +126,15 @@ export function createSessionHub({ hc, eventClients = new Set(), worktreeHub, pt
       worktree_prefs,
       session_prefs,
       installed_agents,
+      chat: Boolean(hc.chats && hc.chats.up),
       summaries,
       sentinel,
       stack_loading,
       stuck,
       stuck_minutes,
-      prompts: promptStore ? promptStore.lastByTab(rawTerminals) : {},
+      prompts: { ...(promptStore ? promptStore.lastByTab(rawTerminals) : {}), ...(hc.chats ? hc.chats.prompts() : {}) },
       layout: layoutStore ? layoutStore.get() : null,
-      replies: replyReader ? replyReader.replies(quietTabs) : {},
+      replies: { ...(replyReader ? replyReader.replies(quietTabs) : {}), ...(hc.chats ? hc.chats.replies() : {}) },
       home: HOME,
     };
   }
@@ -147,9 +150,10 @@ export function createSessionHub({ hc, eventClients = new Set(), worktreeHub, pt
   function recordPrompt(termId, text, src = 'terminal') {
     if (!promptStore) return false;
     const t = hc.terminals.get(termId);
-    if (!t || t.state !== 'live' || !detectTerminalAgent(t)) return false;
+    // a chat keeps its own messages
+    if (!t || t.kind === 'chat' || t.state !== 'live' || !detectTerminalAgent(t)) return false;
     if (!promptStore.add(t, text, src)) return false;
-    broadcast({ type: 'prompts', prompts: promptStore.lastByTab(hc.listSnapshot()) });
+    broadcast({ type: 'prompts', prompts: { ...promptStore.lastByTab(hc.listSnapshot()), ...(hc.chats ? hc.chats.prompts() : {}) } });
     return true;
   }
 
@@ -250,7 +254,8 @@ export function createSessionHub({ hc, eventClients = new Set(), worktreeHub, pt
   const autoPinPending = new Set();
   // the agent terminal t would be pinned as, or '' (pinned, opted out, a pin on its way, not an agent)
   function autoPinAgentOf(t) {
-    if (!t || !t.address || (t.state && t.state !== 'live') || isHiddenTerminal(t)) return '';
+    // a chat needs no pin: its engine keeps it until it is closed
+    if (!t || !t.address || t.kind === 'chat' || (t.state && t.state !== 'live') || isHiddenTerminal(t)) return '';
     const lbls = t.labels || {};
     if (lbls['swarmbox.pin_id'] || lbls['swarmbox.persist'] === 'off' || autoPinPending.has(t.address)) return '';
     return detectLiveAgent(t) || '';
@@ -319,6 +324,7 @@ export function createSessionHub({ hc, eventClients = new Set(), worktreeHub, pt
       worktrees: snap.worktrees,
       repo_statuses: snap.repo_statuses,
       session_prefs: snap.session_prefs,
+      chat: snap.chat,
       summaries: snap.summaries,
       stack_loading: snap.stack_loading,
       stuck: snap.stuck,

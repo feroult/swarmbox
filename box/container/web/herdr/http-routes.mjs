@@ -25,6 +25,7 @@ import { handleMcpRoutes } from './routes-mcp.mjs';
 import { isMobilePath } from './studio-watching.mjs';
 import { handlePreviewsRoutes } from './previews-gallery.mjs';
 import { handleSystemRoutes } from './routes-system.mjs';
+import { handleChatRoutes } from './routes-chat.mjs';
 import { handleTabAndPinRoutes } from './routes-tabs.mjs';
 import { handleWorktreeRoutes } from './routes-worktrees.mjs';
 
@@ -77,6 +78,7 @@ export function createHttpHandler(ctx) {
       if (await handlePreviewsRoutes(req, res, pathname, ctx)) return;
       if (await handleSystemRoutes(req, res, url, pathname, ctx)) return;
       if (await handleTabAndPinRoutes(req, res, url, pathname, ctx)) return;
+      if (handleChatRoutes(req, res, url, pathname, ctx)) return;
       if (await handleWorktreeRoutes(req, res, url, pathname, ctx)) return;
 
       // The usage page (/usage): the agents' tokens over time and per worktree, agent or model, from GET /api/usage
@@ -108,7 +110,7 @@ export function createHttpHandler(ctx) {
       if (!isFile) return sendNotFound(req, res);
       return serveFile(res, safePath, false);
     } catch (err) {
-      if (err instanceof ApiError) return sendJson(res, err.status, { error: err.code, message: err.message });
+      if (err instanceof ApiError) return sendJson(res, err.status, { ...err.more, error: err.code, message: err.message });
       console.error(`web: ${req.method} ${pathname} failed:`, (err && err.stack) || err);
       return sendJson(res, 500, { error: 'internal', message: internalMessage(err) });
     }

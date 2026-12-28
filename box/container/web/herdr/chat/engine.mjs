@@ -306,7 +306,22 @@ export function createEngine(options = {}) {
     });
     return S;
   }
-  const tell = (S) => { const o = { op: 'chat', chat: S.summary() }; for (const f of watchers) f(o); };
+  const tell = (S) => { bind(S); const o = { op: 'chat', chat: S.summary() }; for (const f of watchers) f(o); };
+
+  // Which conversation this address shows, where the status line writes it for a tab: what reads an agent's transcript (the Sysop, the
+  // stuck detector) finds a chat's the same way.
+  const bindingOf = (S) => path.join(env.SB_RUN_DIR || '/tmp/swarmbox', 'tabs', `${S.id}.session.json`);
+  function bind(S) {
+    const { nativeId, cwd, agent } = S.info;
+    const file = (nativeId && S.adapter.record && S.adapter.record(S)) || '';
+    const key = `${nativeId}\0${file}`;
+    if (!nativeId || S.bound === key) return;
+    S.bound = key;
+    try {
+      fs.mkdirSync(path.dirname(bindingOf(S)), { recursive: true, mode: 0o700 });
+      writeJsonAtomic(bindingOf(S), { tab: S.id, session_id: nativeId, transcript_path: file, cwd, agent, updated_at: Math.floor(Date.now() / 1000) });
+    } catch (err) { log(`${S.id}: its session was not written down: ${err.message}`); }
+  }
 
   function get(id) {
     const S = chats.get(id);
@@ -363,8 +378,10 @@ export function createEngine(options = {}) {
     if (effort) await write(S, 'settings', { effort });
     saveMeta(S);
     tell(S);
-    if (text || (images && images.length)) await prompt(S, { text, images });
-    else up(S).catch((err) => failed(S, err));
+    if (text || (images && images.length)) {
+      // the chat is there and says why; the page gets the message back
+      try { await prompt(S, { text, images }); } catch (err) { return { id, refused: { error: err.code || 'internal', message: err.message } }; }
+    } else up(S).catch((err) => failed(S, err));
     return { id };
   }
 
@@ -463,6 +480,7 @@ export function createEngine(options = {}) {
       if (S.info.place === 'terminal' && S.info.tab) await tabs.close(S.info.tab).catch(() => {});
       await down(S);
       chats.delete(S.id);
+      fs.rmSync(bindingOf(S), { force: true });
       const dir = path.join(stateDir, S.id);
       const onlyCopy = Boolean(S.items.length && !(S.info.nativeId && S.adapter.kept(S)));
       if (keepDays > 0 || onlyCopy) {
@@ -542,9 +560,22 @@ export function createEngine(options = {}) {
     } catch (err) { log(`the terminals: ${err.message}`); } finally { looking = false; }
   }
 
+  // What the agent's own hooks say it set for later (swarmbox power, docs/power.md): a monitor or a scheduled prompt ends with its process.
+  function awaits(S) {
+    const dir = path.join(env.SB_RUN_DIR || '/tmp/swarmbox', 'power', 'agents');
+    let names = [];
+    try { names = fs.readdirSync(dir).filter((f) => f.startsWith(`${S.id}.`)); } catch (_) { return false; }
+    return names.some((f) => {
+      try {
+        const st = JSON.parse(fs.readFileSync(path.join(dir, f), 'utf8'));
+        return st.session === S.info.nativeId && Object.keys({ ...st.monitors, ...st.crons }).length > 0;
+      } catch (_) { return false; }
+    });
+  }
+
   function putToSleep() {
     for (const S of chats.values()) {
-      if (S.sock && !S.moving && !S.starting && !S.info.turn && !S.asks.size && !S.wants.size && !S.info.tasks.length && Date.now() - S.used > sleepMs) down(S);
+      if (S.sock && !S.moving && !S.starting && !S.info.turn && !S.asks.size && !S.wants.size && !S.info.tasks.length && Date.now() - S.used > sleepMs && !awaits(S)) down(S);
     }
   }
 

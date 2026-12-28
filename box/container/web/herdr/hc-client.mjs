@@ -127,7 +127,10 @@ export const MAX_LINE_BYTES = 1024 * 1024;
 const DOWN_LOG_EVERY_MS = 60_000;
 
 // The terminals by address; `dirty` says the set or an order key (created_ms, by _put) changed since listSnapshot last sorted.
+// A chat (chat-link.mjs) is found by its address like a terminal, and is not in the map: what lists the map lists herdr-core's own.
 class TerminalMap extends Map {
+  get(k) { return super.get(k) || (this.chats ? this.chats.get(k) : undefined); }
+  has(k) { return super.has(k) || Boolean(this.chats && this.chats.get(k)); }
   set(k, v) { this.dirty = true; return super.set(k, v); }
   delete(k) { this.dirty = true; return super.delete(k); }
   clear() { this.dirty = true; super.clear(); }
@@ -157,6 +160,17 @@ export class HerdrClient extends EventEmitter {
     this.reconnectTimer = null;
   }
 
+  // The conversations of the Chat, beside the terminals: in the snapshot, by address, and in call() (chat-link.mjs).
+  setChats(chats) {
+    this.chats = chats;
+    this.terminals.chats = chats;
+    chats.changed = (event) => {
+      const terminals = this.listSnapshot();
+      if (event) this.emit('hc-event', { event, terminals });
+      else this.emit('snapshot', terminals);
+    };
+  }
+
   async start() {
     if (this.readyPromise) return this.readyPromise;
     this.readyPromise = this._connect();
@@ -165,6 +179,7 @@ export class HerdrClient extends EventEmitter {
 
   close() {
     this.closing = true;
+    if (this.chats) this.chats.close();
     if (this.reconnectTimer) {
       clearTimeout(this.reconnectTimer);
       this.reconnectTimer = null;
@@ -516,7 +531,9 @@ export class HerdrClient extends EventEmitter {
       this.sorted = Array.from(this.terminals.values()).sort((a, b) => (a.created_ms || 0) - (b.created_ms || 0));
       this.terminals.dirty = false;
     }
-    return this.sorted.filter((t) => t.state === 'live' && !isHiddenTerminal(t));
+    const live = this.sorted.filter((t) => t.state === 'live' && !isHiddenTerminal(t));
+    const chats = this.chats ? this.chats.rows() : [];
+    return chats.length ? [...live, ...chats].sort((a, b) => (a.created_ms || 0) - (b.created_ms || 0)) : live;
   }
 
   _snapshotFingerprint(list) {
@@ -575,6 +592,7 @@ export class HerdrClient extends EventEmitter {
   }
 
   call(method, params = {}) {
+    if (this.chats && this.chats.get(params.terminal)) return this.chats.call(method, params);
     return new Promise((resolve, reject) => {
       // before hello is answered hc reads lines: a call written then (a reconnect in progress) would wedge its framing
       if (!this.proc || !this.proc.stdin.writable || !this.framed) {
@@ -589,6 +607,7 @@ export class HerdrClient extends EventEmitter {
   }
 
   attach(terminal, cols, rows, handlers, history = 500) {
+    if (this.chats && this.chats.get(terminal)) return Promise.reject(new Error(`${terminal} is a chat, not a terminal`));
     return new Promise((resolve, reject) => {
       if (!this.proc || !this.proc.stdin.writable) {
         reject(new Error('herdr-core is not connected'));

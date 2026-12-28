@@ -369,7 +369,7 @@ def wakes(env, now):
 
 CRON_RANGES = ((0, 59), (0, 23), (1, 31), (1, 12), (0, 7))
 SESSION_RE = re.compile(r"^[A-Za-z0-9_.-]{1,80}$")
-TAB_RE = re.compile(r"^t[0-9a-z]+$")
+TAB_RE = re.compile(r"^(?:t[0-9a-z]+|c[0-9]+)$")
 
 
 def cron_fields(expr):
@@ -838,7 +838,7 @@ def make_wake(env, text, at=None, within=None, tab=None, now=None):
     if not now < when <= now + MAX_WAKE_S:
         raise usage_error("a wake comes from 1 second to 30 days ahead")
     tab = tab or env.get("HC_TERMINAL_ID") or ""
-    if not re.match(r"^t[0-9a-z]+$", tab):
+    if not TAB_RE.match(tab):
         raise usage_error("run wake in the tab to type into, or give --tab TAB (swarmbox-tabs list)")
     clean = re.sub(r"\s+", " ", "".join(c if c.isprintable() else " " for c in str(text or ""))).strip()
     if not clean:

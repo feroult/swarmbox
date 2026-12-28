@@ -656,11 +656,12 @@ def launch_script(aid, resume=True, env=None, context=True):
     return "SWARMBOX_WORKTREE_GUARD=0 %s; exec /bin/bash -l" % cmd
 
 
-def build_argv(agent, resume="continue", env=None, context=True):
+def build_argv(agent, resume="continue", env=None, context=True, args=None, ask=False):
     """The argv of a terminal that runs `agent` (an id, an alias, `shell` or `yolo`): a login shell for `shell` and for a name that is no
     agent; `yolo` is the default agent of the box (when there is none, the `yolo` function runs and says so in the tab). An agent starts
     through an interactive shell (-i), so that its shell function applies (auto-approve, the box MCP servers); the worktree guard is off,
-    the caller chose the folder. `resume` is "continue" (resume the last conversation when the agent can) or "fresh"."""
+    the caller chose the folder. `resume` is "continue" (resume the last conversation when the agent can) or "fresh". `args` (a list) are
+    words for the agent instead (the conversation the Chat opens in a terminal), and `ask` starts it without auto-approve."""
     name = str(agent or "shell").strip().lower()
     if name == "yolo":
         aid = default_agent(env)
@@ -670,6 +671,9 @@ def build_argv(agent, resume="continue", env=None, context=True):
         aid = resolve(name, env)
     if not aid:
         return ["/bin/bash", "-l"]
+    if args is not None or ask:
+        words = " ".join([get(aid, env)["cmd"]] + [shlex.quote(str(w)) for w in args or []])
+        return ["/bin/bash", "-lic", "SWARMBOX_WORKTREE_GUARD=0 %s%s; exec /bin/bash -l" % ("SWARMBOX_YOLO=0 " if ask else "", words)]
     return ["/bin/bash", "-lic", launch_script(aid, resume == "continue", env, context)]
 
 

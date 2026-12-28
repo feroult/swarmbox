@@ -103,6 +103,7 @@ export function errorText(d, fallback = '') {
   // containers_api_failed containers_status_failed detached_head dirty_base dirty_worktree empty_answer empty_goal empty_image
   // engine_reset_failed engine_update_failed folder_exists folder_failed forbidden git_init_failed internal invalid_path invalid_url
   // job_busy job_cancelled job_lost job_not_cancellable mcp_registry_unavailable merge_conflict missing_cwd missing_path model_add_failed model_in_use
+  // answered bad_image busy chat_off empty in_terminal in_use in_use_tab login moving no_chat no_folder no_start no_such_chat not_ready sent too_big
   // model_search_failed model_unload_failed models_not_installed models_status_failed no_answer_keys no_commits no_context no_failed_push
   // no_git no_main_agent no_push_job no_remote no_repo no_such_pin no_such_tab no_verify_cmd not_a_dir not_a_directory not_a_file
   // not_a_git_repo not_a_worktree not_an_orphan not_found note_failed nothing_to_merge orphan_project outside_root packages_list_failed

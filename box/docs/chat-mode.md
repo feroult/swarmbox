@@ -84,6 +84,27 @@ A window gets a snapshot (the newest 200 items; the older ones by page) and then
 
 The format is not in `contracts/` yet: two agents are too few to freeze it.
 
+## One layer for the rest of the box
+
+A chat is a tab with the address `cN`. Nothing that uses tabs learned what a chat is; two places translate:
+
+- **`swarmbox-tabs`** (`Chats`, `WithChats`) lists the chats after the terminals (`"kind": "chat"`). `screen` gives the conversation as text
+  (`transcript.mjs`), the open request last with its options numbered, through the secrets filter. `send --run` gives it a message under the guards of
+  an agent's tab (`dialog_open`, `busy_tab`, `slash_refused`), `send --input` takes `{Esc}` or an answer, `answer` only an answer, `open --chat`
+  makes one. So the Sysop, the sentinel, `swarmbox-state`, the worktree checks and the wakes of `swarmbox power` work on it unchanged.
+- **The Studio's `HerdrClient`** (`chat-link.mjs`) follows the engine and gives each chat the shape of a terminal: in the snapshot, by address, and in
+  `call()`. So the list, its order, the last message and answer, the worktrees and `tab.events` work on it unchanged.
+
+What differs, on purpose:
+
+- **No pin.** The engine keeps a chat until it is closed, through a restart and a reset of the box.
+- **A chat in a terminal is its tab.** The chat leaves the list, its tab carries `swarmbox.chat=cN` and is not pinned (`swarmbox.persist=off`), and the
+  chat's address leads to the tab.
+- **An engine that does not answer hides the chats, never the terminals.**
+- `<run>/tabs/cN.session.json` names its conversation, where the status line writes it for a tab. The stuck detector uses the time of its last message.
+- A chat whose agent has a monitor or a scheduled prompt of its own (docs/power.md) is not put to sleep: they end with the process.
+- The cockpit and the phone app's API do not show chats.
+
 ## The adapter
 
 The default export of `agent/chat.mjs` is a function that takes the kit (`acp`, `hunks`, `env`, `maxOutput`) and returns:

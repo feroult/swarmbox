@@ -13,9 +13,12 @@ command line and, at the same time, the library the addons can import by path. N
                                                          ({Esc} {C-c} {Enter} {Up} ... are keys, see KEYS). TEXT "-" reads stdin (long or
                                                          multi-line text: one trailing newline is dropped). --queue types although the agent in
                                                          the tab is busy; --slash allows a first character "/" or "!" for an agent.
-  swarmbox-tabs open [--name NAME] [--cwd DIR] [--agent AGENT] [--focus]
+  swarmbox-tabs answer TAB TEXT                          answer the request that is open in a chat: the number of an option, its words, or
+                                                         (a question) words of your own; one line per question, several numbers as 1,3
+  swarmbox-tabs open [--name NAME] [--cwd DIR] [--agent AGENT] [--chat] [--focus]
                                                          open a tab: a login shell, or an agent (or yolo: the default one). It opens in the
-                                                         background (the active tab stays); --focus makes it the active tab, for a user action
+                                                         background (the active tab stays); --focus makes it the active tab, for a user action.
+                                                         --chat opens the agent in a chat instead of a terminal (docs/chat-mode.md)
   swarmbox-tabs focus TAB                                make TAB the active tab
   swarmbox-tabs close TAB                                end the program of TAB and remove the tab
   swarmbox-tabs redact                                   the text on stdin with the secrets removed, as a screen is: {"text": ...}
@@ -41,6 +44,11 @@ studio, the cockpit, `open --focus` and `focus` here), or the first tab when tha
   screen:  {"tab", "pane", "text", "cursor", "alternate", "in_mode", "mode", "size", "lines"}; text is made from the text of the terminal:
            the last `lines` lines, the secrets removed (on whole lines, whatever the colours), then the markers written and a line longer
            than 1000 characters cut. Text of the terminal that looks like a marker has one more `[` (see to_marked)
+
+Chats.  A conversation of the Chat (docs/chat-mode.md) is a tab too: address "c3", "kind": "chat" in its row, after the terminals. The commands
+are the same: `screen` gives the conversation as text, with the request that waits and its options numbered; `send --run` gives it a message
+under the same guards; `send --input` takes {Esc} (stop, or refuse the open request) and, with a request open, an answer. A chat that is open
+in a terminal is not listed: its tab is, and the chat's address leads to it.
 
 Environment.  SB_TABS_HC_BIN or SB_TABS_BIN (the hc program, default hc), SB_RUN_DIR (the run folder: the locks are in its subfolder tabs/
 and the active tab in herdr-active-tab, default /tmp/swarmbox), SB_TABS_BACKEND (herdr, the only backend; a test seam). Every hc call has a
@@ -74,9 +82,11 @@ take the addon's process down); the library is for tests and for this file's own
 # One file, standard library only.
 import contextlib
 import fcntl
+import http.client
 import json
 import os
 import re
+import socket
 import struct
 import subprocess
 import sys
@@ -1055,25 +1065,25 @@ class HerdrBackend(TabsBackend):
         except OSError:
             pass
 
-    def open_tab(self, name=None, cwd=None, agent=None, labels=None, focus=False):
+    def open_tab(self, name=None, cwd=None, agent=None, labels=None, focus=False, args=None, ask=False):
         # --keep like every other terminal the box opens (mux/herdr.sh): an agent that exits leaves a shell in its place
-        args = ["run", "--bg", "--keep", "--no-parent", "--json"]
+        words = ["run", "--bg", "--keep", "--no-parent", "--json"]
         if name:
-            args += ["--name", name]
+            words += ["--name", name]
         if cwd:
-            args += ["--cwd", cwd]
+            words += ["--cwd", cwd]
         if isinstance(labels, dict):
             for k, v in sorted(labels.items()):
                 if k and v is not None and str(v) != "":
-                    args += ["--label", "%s=%s" % (k, v)]
+                    words += ["--label", "%s=%s" % (k, v)]
         if agent and agent != "shell":
             # An interactive shell (-i), as the Web Studio and the pins start an agent: `exec` and a non-interactive shell would run the
             # program itself and skip the agent's shell function (auto-approve, the box MCP servers). The worktree guard is off, as there:
             # the caller chose the folder. When the agent exits, a login shell takes its place.
-            args += ["--"] + swarmbox_agents.build_argv(agent, "fresh")
+            words += ["--"] + swarmbox_agents.build_argv(agent, "fresh", args=args, ask=ask)
         else:
-            args += ["--", "bash", "-l"]
-        res = self.hc(*args)
+            words += ["--", "bash", "-l"]
+        res = self.hc(*words)
         addr = ""
         if isinstance(res, dict):
             addr = str(res.get("address") or (res.get("terminal") or {}).get("address") or "")
@@ -1113,6 +1123,223 @@ class HerdrBackend(TabsBackend):
         return None
 
 
+class _ChatConnection(http.client.HTTPConnection):
+    """HTTP on the unix socket of the chat engine (container/web/herdr/chat/api.mjs)."""
+
+    def __init__(self, path, timeout):
+        http.client.HTTPConnection.__init__(self, "chat", timeout=timeout)
+        self.path = path
+
+    def connect(self):
+        self.sock = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+        self.sock.settimeout(self.timeout)
+        self.sock.connect(self.path)
+
+
+CHAT_ID = re.compile(r"c[0-9]+")
+CHAT_START_TIMEOUT = 60.0     # a message may have to start the agent, and the first context of a repository takes some seconds
+# the engine's one word for a chat -> the state a terminal reports (OSC 7501), which every reader of the tabs knows
+CHAT_STATES = {"needs": "blocked", "login": "blocked", "working": "working", "error": "error", "idle": "done"}
+# the engine's refusals in the words of this command
+CHAT_ERRORS = {"no_such_chat": "no_such_tab", "busy": "busy_tab", "bad_option": "bad_body", "empty": "bad_body", "no_folder": "bad_body", "no_chat": "bad_body"}
+
+
+class Chats:
+    """The conversations of the Chat, as tabs. No engine (the Chat is off): no chats, and nothing else changes."""
+
+    def __init__(self, run_dir, timeout=TIMEOUT):
+        self.path = os.path.join(run_dir, "chat", "engine.sock")
+        self.timeout = timeout
+        self.rows, self.failed = {}, None
+
+    def call(self, method, path, body=None, timeout=None):
+        conn = _ChatConnection(self.path, timeout or self.timeout)
+        try:
+            data = None if body is None else json.dumps(body).encode("utf-8")
+            conn.request(method, "/v1/" + path, body=data, headers={"Content-Type": "application/json"} if data else {})
+            res = conn.getresponse()
+            obj = json.loads(res.read().decode("utf-8", "replace"))
+        except socket.timeout:
+            raise TabsError("timeout", "the chat engine did not answer in %g s" % (timeout or self.timeout))
+        except (OSError, http.client.HTTPException, ValueError) as e:
+            raise TabsError("backend_error", "the chat engine does not answer: %s" % e)
+        finally:
+            conn.close()
+        if res.status >= 300:
+            code = str(obj.get("error") or "backend_error")
+            raise TabsError(CHAT_ERRORS.get(code, code), str(obj.get("message") or code))
+        return obj
+
+    def load(self):
+        """Every chat by its address; {} without an engine. One that does not answer hides its chats, never the terminals: `failed` says why."""
+        self.rows, self.failed = {}, None
+        if os.path.exists(self.path):
+            try:
+                self.rows = {str(c["id"]): c for c in self.call("GET", "chats")["chats"]}
+            except TabsError as e:
+                self.failed = e
+        return self.rows
+
+    def tabs(self, first):
+        """The chats as rows of the tab list, numbered from `first`; one that is open in a terminal is its tab's."""
+        home, out = os.path.expanduser("~"), []
+        for c in self.load().values():
+            if c.get("place") == "terminal":
+                continue
+            cwd = str(c.get("cwd") or "")
+            if home != "/" and (cwd == home or cwd.startswith(home + "/")):
+                cwd = "~" + cwd[len(home):]
+            n = first + len(out)
+            a = swarmbox_agents.get(str(c.get("agent") or "")) or {}
+            out.append(Tab(c["id"], n, c["id"], cwd, a.get("cmd") or str(c.get("agent") or ""), c["id"], [c["id"]], False, "%d:%s" % (n, c["id"])))
+        return out
+
+    def tab_of(self, cid):
+        """The terminal a chat is open in, or an empty string."""
+        c = self.rows.get(cid) or {}
+        return str(c.get("tab") or "") if c.get("place") == "terminal" else ""
+
+    def post(self, cid, what, body=None, timeout=None):
+        return self.call("POST", "chats/%s/%s" % (cid, what), body or {}, timeout=timeout)
+
+    def status(self, cid):
+        c = self.rows.get(cid)
+        if not c:
+            return None
+        ask = (c.get("asks") or [None])[0]
+        said = "sign in needed: open it in the terminal" if c.get("status") == "login" else str(c.get("error") or "")
+        if ask:
+            said = str(ask.get("title") or "") if ask.get("kind") != "question" else str(((ask.get("questions") or [{}])[0]).get("text") or "")
+        elif c.get("status") == "working":
+            said = str(c.get("activity") or "")
+        out = {"state": CHAT_STATES.get(c.get("status"), "idle"), "app": str(c.get("agent") or "")[:32]}
+        if out["state"] == "done" and not c.get("prompt"):
+            out["state"] = "idle"
+        if said:
+            out["msg"] = redact(said)[:160]
+        if c.get("tasks"):
+            out["background"] = int(c["tasks"])
+        return out
+
+    def labels(self, cid):
+        c = self.rows.get(cid) or {}
+        out = dict(c.get("labels") or {})
+        out["swarmbox.agent"] = str(c.get("agent") or "")
+        if c.get("title") and not out.get("swarmbox.title"):
+            out["swarmbox.title"] = str(c["title"])[:60]
+        return out
+
+    def answer(self, cid, text):
+        """Answer the oldest open request with the number of an option, its words, or words of one's own."""
+        c = self.load().get(cid) or {}
+        ask = (c.get("asks") or [None])[0]
+        if not ask:
+            raise TabsError("bad_body", "no request is open in %s" % cid)
+
+        def pick(options, said):
+            low = said.strip().lower()
+            if low.isdigit() and 1 <= int(low) <= len(options):
+                return options[int(low) - 1]
+            return next((o for o in options if low and low in (str(o.get("label") or "").lower(), str(o.get("id") or "").lower(), str(o.get("role") or "").lower())), None)
+
+        if ask.get("kind") != "question":
+            options = ask.get("options") or []
+            hit = pick(options, {"yes": "allow", "y": "allow", "no": "deny", "n": "deny"}.get(text.strip().lower(), text))
+            if not hit:
+                raise TabsError("bad_body", "not one of the options: %s" % ", ".join("%d. %s" % (i + 1, o.get("label")) for i, o in enumerate(options)))
+            self.post(cid, "answer", {"ask": ask["id"], "option": hit["id"]})
+            return
+        questions = ask.get("questions") or []
+        said = [x for x in text.split("\n") if x.strip()] if len(questions) > 1 else [text.strip()]
+        if len(said) != len(questions):
+            raise TabsError("bad_body", "%d questions are open: give one line for each" % len(questions))
+        answers = {}
+        for q, line in zip(questions, said):
+            options = q.get("options") or []
+            parts = [p.strip() for p in line.split(",")] if q.get("multi") else [line]
+            got = [pick(options, p) for p in parts]
+            if all(got):
+                answers[q["id"]] = [o["id"] for o in got]
+            elif q.get("free"):
+                answers[q["id"]] = line.strip()
+            else:
+                raise TabsError("bad_body", "not one of the options: %s" % ", ".join("%d. %s" % (i + 1, o.get("label")) for i, o in enumerate(options)))
+        self.post(cid, "answer", {"ask": ask["id"], "answers": answers})
+
+
+class WithChats:
+    """A multiplexer's backend, and the chats beside its terminals: a call about a chat's address goes to the chat engine."""
+
+    def __init__(self, inner, chats):
+        self.inner, self.chats = inner, chats
+
+    def __getattr__(self, name):
+        return getattr(self.inner, name)
+
+    def list_tabs_raw(self):
+        tabs = self.inner.list_tabs_raw()
+        return tabs + self.chats.tabs(len(tabs) + 1)
+
+    def live_tab_ids(self):
+        return self.inner.live_tab_ids() | {t.id for t in self.chats.tabs(1)}
+
+    def capture_plain_rows(self, tab):
+        if not is_chat(tab):
+            return self.inner.capture_plain_rows(tab)
+        return self.chats.call("GET", "chats/%s/text?lines=200" % tab.id)["text"].split("\n")
+
+    def capture_screen(self, tab, lines):
+        if not is_chat(tab):
+            return self.inner.capture_screen(tab, lines)
+        n = int(lines) if lines else 200
+        text = self.chats.call("GET", "chats/%s/text?lines=%d" % (tab.id, n))["text"]
+        # a conversation has no colours: an ESC in it is text a program wrote
+        return ScreenCapture(text.replace("\x1b", ""), [0, 0], False, False, "", [100, min(n, text.count("\n") + 1)], n)
+
+    def tab_status(self, tab):
+        return self.chats.status(tab.id) if is_chat(tab) else self.inner.tab_status(tab)
+
+    def tab_status_ms(self, tab):
+        return (self.chats.rows.get(tab.id) or {}).get("last_ms") or None if is_chat(tab) else self.inner.tab_status_ms(tab)
+
+    def tab_foreground(self, tab):
+        return None if is_chat(tab) else self.inner.tab_foreground(tab)
+
+    def tab_labels(self, tab):
+        return self.chats.labels(tab.id) if is_chat(tab) else self.inner.tab_labels(tab)
+
+    def tab_app(self, tab):
+        return (self.chats.rows.get(tab.id) or {}).get("agent") if is_chat(tab) else self.inner.tab_app(tab)
+
+    def tab_state(self, tab):
+        if not is_chat(tab):
+            return self.inner.tab_state(tab)
+        self.chats.load()
+        return True, {"blocked": "dialog", "working": "busy"}.get((self.chats.status(tab.id) or {}).get("state"), "idle")
+
+    def set_labels(self, tab, labels):
+        if is_chat(tab):
+            self.chats.post(tab.id, "labels", {"labels": labels})
+        else:
+            self.inner.set_labels(tab, labels)
+
+    def rename_tab(self, tab, title, source="user"):
+        if is_chat(tab):
+            self.set_labels(tab, {"swarmbox.title": title, "swarmbox.title_source": source})
+        else:
+            self.inner.rename_tab(tab, title, source=source)
+
+    def close_tab(self, tab):
+        if is_chat(tab):
+            self.chats.post(tab.id, "close", timeout=CHAT_START_TIMEOUT)
+        else:
+            self.inner.close_tab(tab)
+
+
+def is_chat(tab):
+    return bool(CHAT_ID.fullmatch(tab.id))
+
+
 def _read_status(term):
     """A herdr-core terminal with the status the box reads (swarmbox_agents.effective_status: an agent whose turn is over but that left a
     shell running says `working`; it is idle, so a send is typed at once and the sysop sees it waiting)."""
@@ -1133,7 +1360,7 @@ def make_backend(name=None, binary=None, timeout=TIMEOUT, run_dir=None):
     cls = BACKENDS.get(chosen)
     if cls is None:
         raise TabsError("no_backend", "unknown tabs backend %r (known: %s)" % (chosen, ", ".join(sorted(BACKENDS))))
-    return cls(binary=binary, timeout=timeout, run_dir=run_dir)
+    return WithChats(cls(binary=binary, timeout=timeout, run_dir=run_dir), Chats(run_dir or "/tmp/swarmbox"))
 
 
 class Tabs:
@@ -1165,6 +1392,8 @@ class Tabs:
         for t in self.tabs():
             row = {"tab": t.id, "label": t.label, "index": t.index, "name": t.name, "dir": t.cwd, "cmd": t.command, "pane": t.pane,
                    "panes": t.panes, "active": t.active}
+            if is_chat(t):
+                row["kind"] = "chat"
             # the labels first: they come from `hc get`, which also has the status and the foreground that `hc ls` leaves out
             lbls = self.backend.tab_labels(t) or {}
             st = self.backend.tab_status(t)
@@ -1252,7 +1481,8 @@ class Tabs:
         self.backend.set_labels(t, clean)
         return {"ok": True, "tab": t.id, "labels": clean}
 
-    def open_tab(self, name=None, cwd=None, agent=None, worktree=False, title=None, pin_id=None, focus=False):
+    def open_tab(self, name=None, cwd=None, agent=None, worktree=False, title=None, pin_id=None, focus=False, chat=False, args=None, ask=False,
+                 more_labels=None):
         """Only a user action changes the active tab: the tab opens in the background unless focus is asked."""
         ag = (agent or "shell").strip().lower()
         if ag == "yolo":
@@ -1307,7 +1537,21 @@ class Tabs:
             clean_pid = str(pin_id).strip()[:64]
             if clean_pid:
                 labels["swarmbox.pin_id"] = clean_pid
-        if ag != "shell" or labels:
+        labels.update({k: v for k, v in (more_labels or {}).items() if k not in labels})
+        if chat:
+            if ag == "shell" or args is not None or ask:
+                raise usage_error("--chat takes an agent, without --agent-args or --ask")
+            chats = getattr(self.backend, "chats", None)
+            if chats is None or not os.path.exists(chats.path):
+                raise TabsError("unsupported", "the Chat is off in this box (chat.enabled)")
+            body = {"agent": ag, "cwd": clean_cwd or os.path.expanduser("~"), "labels": labels}
+            tid = str(chats.call("POST", "chats", body, timeout=CHAT_START_TIMEOUT)["id"])
+            if focus:
+                self.backend.focus_tab(Tab(tid, 0, tid, "", "", tid, [tid], False, tid))
+        elif args is not None or ask:
+            labels["swarmbox.agent"] = ag
+            tid = self.backend.open_tab(name=clean_name, cwd=clean_cwd, agent=ag, labels=labels, focus=focus, args=args, ask=ask)
+        elif ag != "shell" or labels:
             labels["swarmbox.agent"] = ag
             tid = self.backend.open_tab(name=clean_name, cwd=clean_cwd, agent=ag, labels=labels, focus=focus)
         else:
@@ -1355,6 +1599,11 @@ class Tabs:
         """Tab for "t3" (the address), "1:name" (the label), "1" (the index) or "name". no_such_tab, or ambiguous_tab with the candidates."""
         tabs = self._windows()
         s = str(tab)
+        chats = getattr(self.backend, "chats", None)
+        if chats is not None and CHAT_ID.fullmatch(s):
+            if chats.failed:
+                raise chats.failed
+            s = chats.tab_of(s) or s         # a chat that is open in a terminal is its tab
         hit = [t for t in tabs if t.id == s] or [t for t in tabs if t.label == s] or [t for t in tabs if s.isdigit() and t.index == int(s)] \
             or [t for t in tabs if t.name == s]
         if not hit:
@@ -1510,6 +1759,8 @@ class Tabs:
         for anything else"""
         steps, submit, queue, slash = self._body(body)
         t = self.resolve(tab)
+        if is_chat(t):
+            return self._send_chat(t, steps, submit, queue, slash, "input" in body)
         self._sweep_locks()
         with self._lock(t.id):
             self.backend.prepare_send(t)
@@ -1546,6 +1797,46 @@ class Tabs:
         if verified is not None:
             out["verified"] = verified
         return out
+
+    def _send_chat(self, t, steps, submit, queue, slash, typed):
+        """A send to a chat: a message under the guards of an agent's tab, {Esc}, or an answer to its open request."""
+        chats = self.backend.chats
+        texts = [v for k, v in steps if k == "text"]
+        keys = [v for k, v in steps if k == "key" and v != "Enter"]
+        state = self.backend.tab_state(t)[1]
+        out = {"ok": True, "tab": t.id, "pane": t.pane, "submitted": False}
+        if not texts:
+            if keys and all(k in ("Escape", "C-c") for k in keys):
+                chats.post(t.id, "stop")
+                return out
+            raise TabsError("unsupported", "a chat takes no keys but {Esc}: send it a message, or answer its open request with the number of an option")
+        if len(texts) > 1 or keys:
+            raise TabsError("bad_body", "one text per message for a chat, without keys")
+        text = texts[0]
+        if state == "dialog":
+            if not typed:
+                raise TabsError("dialog_open", "a request is open in the chat; answer it with input or `answer` (the number of an option), nothing was sent")
+            chats.answer(t.id, text)
+            return dict(out, submitted=True, verified=True)
+        if not submit:
+            raise TabsError("unsupported", "a chat has no input box to type into: send the text with --run")
+        if state == "busy" and not queue:
+            raise TabsError("busy_tab", "the agent in the chat is busy; nothing was sent (use --queue to queue the message, or stop it with --input {Esc})")
+        a = swarmbox_agents.get(self.backend.tab_app(t) or "") or {}
+        reserved = tuple(p for p in a.get("reserved_prefixes") or ["/", "!"] if p)
+        if not slash and text.startswith(reserved):
+            raise TabsError("slash_refused", "text that starts with %s is a command for the agent, not a prompt; nothing was sent (--slash allows it)"
+                            % " or ".join('"%s"' % p for p in reserved))
+        chats.post(t.id, "prompt", {"text": text}, timeout=CHAT_START_TIMEOUT)
+        return dict(out, submitted=True, verified=True)
+
+    def answer(self, tab, text):
+        """Answer the open request of a chat."""
+        t = self.resolve(tab)
+        if not is_chat(t):
+            raise TabsError("unsupported", "%s is a terminal: answer its dialog with send --input" % t.id)
+        self.backend.chats.answer(t.id, text)
+        return {"ok": True, "tab": t.id}
 
     @staticmethod
     def _submitted(steps):
@@ -1655,6 +1946,22 @@ def parse_args(a, takes, flags):
     return opts, rest
 
 
+def _take_labels(a):
+    """({KEY: VALUE} of the --label words of a, the other words)"""
+    labels, rest, i = {}, [], 0
+    while i < len(a):
+        if a[i] == "--label" and i + 1 < len(a):
+            k, eq, v = a[i + 1].partition("=")
+            if not eq or not re.fullmatch(r"[a-zA-Z0-9._-]{1,64}", k):
+                raise usage_error("--label takes KEY=VALUE")
+            labels[k] = v[:512]
+            i += 2
+        else:
+            rest.append(a[i])
+            i += 1
+    return labels, rest
+
+
 def run(argv, tabs=None):
     """the command: a JSON-able result, or TabsError"""
     if not argv:
@@ -1711,11 +2018,25 @@ def run(argv, tabs=None):
         return tabs.send(rest[0], run=text if key == "--run" else None, input=text if key == "--input" else None,
                          queue="--queue" in opts, slash="--slash" in opts)
     if cmd == "open":
-        opts, rest = parse_args(a, ("--name", "--cwd", "--agent", "--title", "--pin-id"), ("--worktree", "--focus"))
+        # --agent-args, --ask and --label are the chat engine's: the terminal of a conversation (chat/tabs.mjs)
+        more, a = _take_labels(a)
+        opts, rest = parse_args(a, ("--name", "--cwd", "--agent", "--title", "--pin-id", "--agent-args"), ("--worktree", "--focus", "--chat", "--ask"))
+        try:
+            args = json.loads(opts["--agent-args"]) if "--agent-args" in opts else None
+        except ValueError:
+            args = False
+        if args is not None and not (isinstance(args, list) and all(isinstance(x, str) for x in args)):
+            raise usage_error("--agent-args takes a JSON list of words")
         if rest:
-            raise usage_error("usage: open [--name NAME] [--cwd DIR] [--agent AGENT] [--title TITLE] [--pin-id ID] [--worktree] [--focus]")
+            raise usage_error("usage: open [--name NAME] [--cwd DIR] [--agent AGENT] [--title TITLE] [--pin-id ID] [--worktree] [--chat] [--focus]")
         return tabs.open_tab(name=opts.get("--name"), cwd=opts.get("--cwd"), agent=opts.get("--agent"),
-                             worktree="--worktree" in opts, title=opts.get("--title"), pin_id=opts.get("--pin-id"), focus="--focus" in opts)
+                             worktree="--worktree" in opts, title=opts.get("--title"), pin_id=opts.get("--pin-id"), focus="--focus" in opts,
+                             chat="--chat" in opts, args=args, ask="--ask" in opts, more_labels=more)
+    if cmd == "answer":
+        _, rest = parse_args(a, (), ())
+        if len(rest) != 2 or not rest[1].strip():
+            raise usage_error("usage: answer TAB TEXT")
+        return tabs.answer(rest[0], read_stdin() if rest[1] == "-" else rest[1])
     if cmd == "rename":
         opts, rest = parse_args(a, ("--source",), ())
         if len(rest) != 2:

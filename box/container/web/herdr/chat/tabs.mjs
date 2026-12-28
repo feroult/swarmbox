@@ -26,7 +26,7 @@ export function createTabs({ env = process.env, bin = env.SWARMBOX_CHAT_TABS_CMD
     // the tab that has this conversation open, or ''
     async holding(nativeId) {
       let names = [];
-      try { names = fs.readdirSync(bindings).filter((f) => f.endsWith('.session.json')); } catch (_) { return ''; }
+      try { names = fs.readdirSync(bindings).filter((f) => f.endsWith('.session.json') && !/^c\d+\./.test(f)); } catch (_) { return ''; }
       const said = names.map((f) => f.slice(0, -'.session.json'.length)).filter((t) => sessionOf(t) === nativeId);
       if (!said.length) return '';
       // the file stays after the agent ended in its tab: only a tab whose program is the agent counts

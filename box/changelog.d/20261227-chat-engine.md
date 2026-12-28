@@ -1,1 +1,2 @@
 - Added: `chat.enabled` (off by default) and `chat.keep_days` (30): the engine of the Chat, where Claude Code and Antigravity run as structured conversations instead of screens. See `docs/chat-mode.md`.
+- Added: a chat is a tab for the rest of the box: `swarmbox-tabs` lists, reads, prompts and answers it (`open --chat`, `answer`), and the Sysop uses it like any agent.

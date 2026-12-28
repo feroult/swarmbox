@@ -163,7 +163,8 @@ elif cmd == "run":
     argv = args[cut + 1:]
     n = max([int(t["address"][1:]) for t in st["terminals"]] + [0]) + 1
     t = {"address": "t%d" % n, "name": opt("--name") or "term-%d" % n, "cwd": opt("--cwd") or "/work", "argv": argv, "state": "live",
-         "cols": 100, "rows": 30, "created_ms": n * 1000, "reported": False, "status": None, "labels": {}, "screen": "$ "}
+         "cols": 100, "rows": 30, "created_ms": n * 1000, "reported": False, "status": None, "screen": "$ ",
+         "labels": dict(args[i + 1].split("=", 1) for i in range(cut) if args[i] == "--label")}
     st["terminals"].append(t)
     answer(public(t, True))
 elif cmd == "kill":
