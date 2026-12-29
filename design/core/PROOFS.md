@@ -378,7 +378,7 @@ Everything on one image, built from `ac99ef0c`, with the logins of the real agen
 |---|---|---|
 | `core_agents.sh`, six agents | 60 | 59 passed; one failed in the harness, see below |
 | `restart.sh`, six agents, two restarts | 22 | all passed |
-| `power.sh`, six agents, a box frozen for 100 s | all | all passed |
+| `power.sh`, six agents, a box frozen for 100 s | 18 | all passed |
 | `t3.sh` | 43 | all passed |
 | `bots_sysop.sh` | 13 | all passed |
 | `box_admin.sh` | 13 | all passed |
@@ -405,7 +405,7 @@ Mutation (a change is made in the code, and a test has to notice):
 
 After the new tests mostly the survivors were run again, not all of them. `core/power.mjs`, `core/groups` and `core/terminals` were not in this run.
 
-What these last rounds found, each fixed and with a test that fails without the fix (`tests/regressions.md`, or the file of its block):
+What these last rounds found, each fixed and with a test (`tests/regressions.md`, or the file of its block):
 
 - A long message to Codex or Antigravity, and the first one to OpenCode, stayed in the box unsent, or was lost behind a notice or the list of providers.
 - Codex asked whether it trusts each new repository.
