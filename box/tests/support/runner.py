@@ -4,7 +4,7 @@
     sh tests/run.sh [fast|commit|loop|slow|smoke|all|e2e|macos] [-j N] [--area NAME] [--only a.py,b.py] [--fail-fast] [options]
 
 Selectors (see tests/README.md):
-    fast    tests/fast/test_*.py   no real multiplexer, browser, podman or network; run in parallel; the default
+    fast    tests/fast/test_*      (.py, and .mjs run by node:test) no real multiplexer, browser, podman or network; run in parallel; the default
     commit  alias for fast (the full local suite)
     loop    tests mapped from git changes + static guards; implies --fail-fast unless --no-fail-fast is given
     slow    tests/slow/test_*.py   pty, Chromium, Podman, the image; they skip with a message when a program they need is missing
@@ -48,6 +48,7 @@ import random
 import re
 import runpy
 import selectors
+import shutil
 import signal
 import subprocess
 import sys
@@ -63,6 +64,12 @@ import reap_run  # noqa: E402
 
 TESTS = os.environ.get("SWARMBOX_TESTS_DIR") or os.path.dirname(HERE)
 REAP = os.path.join(HERE, "reap_run.py")
+JS_REPORTER = os.path.join(HERE, "js_reporter.mjs")
+# A fast file has this long. Over it is said at the end; over OVER_BUDGET times it, which no loaded machine explains, the run fails. The files that
+# were slow when the budget came are in support/slow_fast.list, which may only get shorter.
+BUDGET_S = float(os.environ.get("SWARMBOX_TEST_BUDGET") or 2)
+OVER_BUDGET = 4
+BUDGET_LIST = os.path.join(HERE, "slow_fast.list")
 LAYERS = ("fast", "slow", "e2e")
 SELECTORS = ("fast", "commit", "loop", "slow", "smoke", "all", "e2e", "macos")
 SELECTOR_ALIASES = {"commit": "fast", "smoke": "slow"}
@@ -191,7 +198,19 @@ def folder_files(layer):
         return []
     if layer == "e2e":
         return sorted(os.path.join(layer, f) for f in os.listdir(d) if f.endswith(".sh"))
-    return sorted(os.path.join(layer, f) for f in os.listdir(d) if re.match(r"test_.*\.py$", f))
+    return sorted(os.path.join(layer, f) for f in os.listdir(d) if re.match(r"test_.*\.(py|mjs)$", f))
+
+
+def over_budget(results):
+    """[(file, seconds)] of the fast files that took longer than they may, the slowest first."""
+    with open(BUDGET_LIST) as f:
+        known = {ln.strip() for ln in f if ln.strip() and not ln.startswith("#")}
+    slow = {}
+    for r in results:
+        name = os.path.basename(r["file"])
+        if r["file"].startswith("fast/") and name not in known and r["secs"] > BUDGET_S:
+            slow[name] = min(r["secs"], slow.get(name, r["secs"]))
+    return sorted(slow.items(), key=lambda x: -x[1])
 
 
 def macos_names():
@@ -585,7 +604,7 @@ def _start_task(unit, o, timeout, open_fds):
     abs_path = os.path.join(TESTS, rel)
     t0 = time.monotonic()
     deadline = (t0 + timeout) if timeout is not None else None
-    if USE_FORK and not rel.endswith(".sh"):
+    if USE_FORK and rel.endswith(".py"):
         sys.stdout.flush()
         sys.stderr.flush()
         r_fd, w_fd = os.pipe()
@@ -595,13 +614,20 @@ def _start_task(unit, o, timeout, open_fds):
         os.close(w_fd)
         os.set_blocking(r_fd, False)
         return {"unit": unit, "pid": pid, "popen": None, "r_fd": r_fd, "chunks": [], "t0": t0, "deadline": deadline, "timed_out": False}
-    # e2e (.sh) or non-Linux (macOS): run via reap_run.py subprocess
-    interpreter = ["bash"] if rel.endswith(".sh") else [sys.executable]
+    # e2e (.sh), JavaScript (node:test) or non-Linux (macOS): run via reap_run.py subprocess
+    if rel.endswith(".sh"):
+        interpreter = ["bash"]
+    elif rel.endswith(".mjs"):
+        interpreter = ["node", "--test-reporter=" + JS_REPORTER, "--test-reporter-destination=stdout"]
+        if not shutil.which("node"):
+            interpreter = [sys.executable, "-c", "print('Ran 1 test in 0s\\n\\nOK (skipped=1)')"]
+    else:
+        interpreter = [sys.executable]
     cmd = [sys.executable, REAP] + interpreter
-    if o["werror"] and not rel.endswith(".sh"):
+    if o["werror"] and rel.endswith(".py"):
         cmd += ["-W", "error"]
     cmd.append(abs_path)
-    if o["durations"] is not None:
+    if o["durations"] is not None and rel.endswith(".py"):
         cmd += ["--durations", str(o["durations"])]
     if unit["classes"]:
         cmd += list(unit["classes"])
@@ -1074,6 +1100,11 @@ def main(argv):
     if skipped and not os.environ.get("SWARMBOX_TEST_REAL"):
         sys.stdout.write("note: %d slow tests were skipped here (a program they need is missing, or SWARMBOX_TEST_REAL=1 is not set): "
                          "sh dev/test-slow.sh runs them in Podman, where the programs are\n" % skipped)
+    for name, secs in over_budget(results):
+        far = secs > BUDGET_S * OVER_BUDGET
+        if far:
+            bad.append(name)
+        sys.stdout.write("over budget%s: %s took %.1f s, a fast file has %g s\n" % (" (FAIL)" if far else "", name, secs, BUDGET_S))
     if o["timing"] and results:
         sys.stdout.write("slowest files:\n")
         for r in sorted(results, key=lambda r: -r["secs"])[:o["timing"]]:

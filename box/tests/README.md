@@ -31,7 +31,7 @@ sh dev/test-slow.sh fast                # fast in the same offline, read-only co
 sh dev/check.sh                         # shellcheck + the fast tests in a clean environment (also run by the pre-push hook)
 ```
 
-`loop` maps uncommitted changes (or `--since <ref>`) through `support/areas.py` to matching `fast/` tests plus the static guards; edits to shared infrastructure or unmapped files fall back to the full `fast` suite, and a clean tree runs only the guards. Pass `--no-fail-fast` to keep running after a failure. `--area` accepts `guards`, `herdr`, `sysop`, `studio-sysop` (the Studio's sysop chat, CSS and words), `voice`, `host`, `tabs`, `bus`, `worktree`, `addons`, `chat`, `stack`, `release`, and `runner`. `--fail-fast` stops scheduling and terminates running jobs on the first failing file.
+`loop` maps uncommitted changes (or `--since <ref>`) through `support/areas.py` to matching `fast/` tests plus the static guards; edits to shared infrastructure or unmapped files fall back to the full `fast` suite, and a clean tree runs only the guards. Pass `--no-fail-fast` to keep running after a failure. `--area` accepts `guards`, `herdr`, `sysop`, `studio-sysop` (the Studio's sysop chat, CSS and words), `voice`, `host`, `tabs`, `bus`, `worktree`, `addons`, `chat`, `core`, `stack`, `release`, and `runner`. `--fail-fast` stops scheduling and terminates running jobs on the first failing file.
 
 On Linux the runner splits the fast files into units (a file, a group of its classes, or the methods of one long class) and starts the longest first. It plans them from the
 durations of the last runs, which every forked file reports per class and per test: they are kept in `$XDG_CACHE_HOME/swarmbox-tests/timings.json`
@@ -47,6 +47,12 @@ A test that leaks a process is a bug in that test: end children in `addCleanup`.
 Targets and what they measure today (32 cores, Podman): `fast` under 60 seconds in parallel, offline, with a read-only root file system:
 80 files, 1352 tests, 22 s wall (157 s of file time at `-j 8`). A loaded machine (every core busy, or two cores for the
 whole run) takes 2 to 9 times longer (40 s, 80 s and 178 s in the three runs of the review) and still passes: the tests wait for the effect they check, never for a fixed time.
+
+**Time is a budget.** A fast file has 2 seconds. The runner names the ones over it at the end, and fails when one takes 4 times that. The files that were slower
+when the rule came are in `support/slow_fast.list`, which may only get shorter. The aim for the whole fast suite is 30 seconds with 8 processes.
+
+**JavaScript.** A block written in JavaScript has its fast tests in JavaScript: `tests/fast/test_*.mjs`, with `node:test`, collected by the same runner
+(`node tests/fast/test_core_rules.mjs` runs one).
 
 ## Which folder
 

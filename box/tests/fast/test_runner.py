@@ -72,7 +72,7 @@ def run_inproc(*args, env=None):
 
 
 def on_disk(layer):
-    return sorted("%s/%s" % (layer, f) for f in os.listdir(os.path.join(TESTS, layer)) if re.match(r"test_.*\.py$", f))
+    return sorted("%s/%s" % (layer, f) for f in os.listdir(os.path.join(TESTS, layer)) if re.match(r"test_.*\.(py|mjs)$", f))
 
 
 def fake_tests(files):
@@ -262,6 +262,16 @@ class Runner(unittest.TestCase):
         self.assertRegex(p.stdout, r"(?m)^SKIPPED 4 of 6 tests$")
         self.assertEqual(re.findall(r"(?m)^ran nothing: .*$", p.stdout), ["ran nothing: test_none.py (1 skipped)"])
         self.assertNotIn("reap_run: skips", p.stdout)
+
+    def test_a_fast_file_over_its_time_is_named_and_far_over_it_fails(self):
+        nap = "import time, unittest\nclass T(unittest.TestCase):\n    def test_x(self):\n        time.sleep(0.3)\nunittest.main()\n"
+        folder, env = fake_tests({"test_nap.py": nap, "test_chat_engine.py": nap})
+        self.addCleanup(shutil.rmtree, folder, True)
+        for budget, code in ((60, 0), (0.2, 0), (0.02, 1)):
+            with mock.patch.object(runner_mod, "BUDGET_S", budget), mock.patch.object(runner_mod, "OVER_BUDGET", 10):
+                p = run_inproc(env=env)
+            self.assertEqual([p.returncode, "test_nap.py took" in p.stdout], [code, budget < 1], p.stdout)
+            self.assertNotIn("test_chat_engine.py took", p.stdout, "it is in the list of today's slow files")
 
     @unittest.skipUnless(sys.platform.startswith("linux"), "reap_run adopts orphans with a Linux child subreaper (prctl)")
     def test_orphans_left_by_a_file_are_killed_and_counted(self):
