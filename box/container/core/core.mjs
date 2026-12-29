@@ -162,7 +162,7 @@ export function createCore({ env = { ...process.env }, stateDir = stateDirOf(env
   const isChat = (r) => /^c\d+$/.test(r.address);
   const isParked = (r) => r.session.state === 'parked';
   const tabOf = (r) => (isChat(r) ? r.told && r.told.place === 'terminal' && r.told.tab : isParked(r) ? null : r.address.split('@')[0]);
-  const ctxOf = (r) => ({ home, folder: pathOf(r.session.folder, { home }), author: (m) => (requests.author(m) || {}).by || null });
+  const ctxOf = (r) => ({ home, folder: pathOf(r.session.folder, { home }), sent: (m) => requests.author(m) });
 
   // ---- the agents
 
@@ -303,12 +303,12 @@ export function createCore({ env = { ...process.env }, stateDir = stateDirOf(env
       return {};
     },
 
-    async action(r, { action, message_id: message, request }, asked) {
+    async action(r, { action, message_id: message, task_id: task, request }, asked) {
       const tab = tabOf(r);
       if (isParked(r)) {
         if (action === 'close') await sessions.then(() => sessions.close(r));
         else if (action === 'resume') await kept.bring(r);
-        else if (action === 'to_chat' || action === 'to_terminal' || action === 'unqueue') throw parked();
+        else if (action === 'to_chat' || action === 'to_terminal' || action === 'unqueue' || action === 'stop_task') throw parked();
         return {};
       }
       switch (action) {
@@ -340,6 +340,10 @@ export function createCore({ env = { ...process.env }, stateDir = stateDirOf(env
           } finally { r.moving = false; }
           return {};
         }
+        case 'stop_task':
+          if (tab || !((await agents()).chat.get(r.session.agent) || { can: {} }).can.tasks) throw unsupported('what this one left running is stopped where it runs');
+          await chats.post(`chats/${r.address}/task`, { task });
+          return {};
         default: {
           if (tab) throw unsupported('a terminal keeps no messages');
           const uuid = uuidOf(message);

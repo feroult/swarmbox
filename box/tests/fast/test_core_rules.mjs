@@ -11,7 +11,7 @@ import { checker } from '../../container/api/schema.mjs';
 import { CONTRACT, CORE, assert, fs, path, sameSchemas, tempDir, valid } from '../support/core/kit.mjs';
 
 const home = '/home/me';
-const ctx = { home, folder: '/home/me/work', author: () => null };
+const ctx = { home, folder: '/home/me/work', sent: (m) => (m === messageOf('0123abcd-4567-89ab-cdef-0123456789ab') ? { by: { client: 'cli', device: null, actor: null }, request: `req_${'A'.repeat(26)}` } : null) };
 const T = 1767000000000;
 
 test('a message has one name in two spellings, and a name is of its words', () => {
@@ -158,15 +158,22 @@ test('an item of any adapter is one of the contract, or is not shown', () => {
   ].map((i, n) => valid('item', itemOf({ id: `i${n}`, at: T, ...i }, ctx)));
   assert.deepEqual([items[5].output, items[6].output_cut, items[6].input, items[6].exit_code, items[7].output], ['5', true, 'ls', 2, 'Color: blue\nSize: a, b']);
   assert.deepEqual([items[5].diffs[0].file.root, items[5].diffs[0].hunks[0].lines.length, items[8].steps.map((s) => s.status), items[9].args], ['box', 3, ['done', 'running'], { a: 1 }]);
+  assert.deepEqual([items[0].request_id, items[0].by.client, items[1].by, items[2].looking], [`req_${'A'.repeat(26)}`, 'cli', null, true]);
+  assert.deepEqual(items[7].answers, [{ question: 'Color', answer: 'blue' }, { question: 'Size', answer: 'a, b' }]);
+  const more = valid('item', itemOf({ id: 'm', at: T, type: 'tool', kind: 'question', questions: [{ text: 'Color' }], about: 'why', seconds: 2.6, created: true, links: [{ url: 'https://a.b', title: '' }, { url: 'javascript:x', title: 'x' }] }, ctx));
+  assert.deepEqual([more.answers, more.about, more.seconds, more.created, more.links], [[{ question: 'Color', answer: null }], 'why', 3, true, [{ title: 'https://a.b', url: 'https://a.b' }]]);
   for (const i of [{ type: 'text', hidden: true }, { type: 'plan', steps: [] }, { type: 'odd' }]) assert.equal(itemOf({ id: 'x', at: T, ...i }, ctx), null);
 });
 
 test('an ask and the live state of any adapter are those of the contract', () => {
   const a = valid('ask', askOf({ id: 'a1', at: T, kind: 'plan', title: undefined, text: '# Plan', options: [{ id: 'x', role: 'plan_edits' }, { id: 'y', label: 'No', role: 'plan_keep' }, { id: 'z', role: 'odd' }] }, ctx));
-  assert.deepEqual(a.options.map((o) => o.role), ['approve', 'keep_planning', 'choice']);
-  assert.deepEqual(valid('ask', askOf({ id: 'a1', at: T, kind: 'permission', input: { q: 1 }, why: 'because', options: [{ id: 'allow', label: 'Allow', role: 'allow' }] }, ctx)).command, '{\n  "q": 1\n}');
-  const live = liveOf({ turn: 1, activity: 'x'.repeat(300), model: 'm', efforts: ['low'], models: [{ id: 'm' }, { id: 'n', efforts: ['high'] }], commands: [{ name: '' }, { name: 'go' }], context: { used: 1.5, size: 0 }, cost: 'x', tasks: [{ id: 1 }] });
-  assert.deepEqual([live.activity.length, live.models.map((m) => m.efforts), live.commands, live.context, live.cost_usd, live.tasks], [200, [['low'], ['high']], [{ name: 'go', about: null }], null, null, [{ id: '1', name: '' }]]);
+  assert.deepEqual(a.options.map((o) => [o.role, o.code]), [['approve', 'plan_edits'], ['keep_planning', 'plan_keep'], ['choice', 'odd']]);
+  const asked = (more) => { const o = valid('ask', askOf({ id: 'a1', at: T, kind: 'permission', name: 'Tool', options: [{ id: 'always', label: 'Always', role: 'always', what: 'ls' }], ...more }, ctx)); return [o.name, o.command, o.input, o.text, o.options[0].what]; };
+  assert.deepEqual([asked({ input: { q: 1 }, why: 'because' }), asked({ command: 'ls', input: { command: 'ls' }, about: 'List', why: 'no rule' })], [['Tool', null, '{\n  "q": 1\n}', 'because', 'ls'], ['Tool', 'ls', null, 'List', 'ls']]);
+  const live = liveOf({ turn: 1, since: T, activity: 'x'.repeat(300), model: 'm', efforts: ['low'], models: [{ id: 'm' }, { id: 'n', efforts: ['high'] }], commands: [{ name: '' }, { name: 'go', hint: 'where' }], context: { used: 1.5, size: 0 }, cost: 'x', tasks: [{ id: 1 }] });
+  assert.deepEqual([live.activity.length, live.models.map((m) => m.efforts), live.commands, live.context, live.cost_usd, live.tasks], [200, [['low'], ['high']], [{ name: 'go', about: 'where' }], null, null, [{ id: '1', name: '' }]]);
+  valid('conversation', { session_id: `ses_${'0'.repeat(26)}`, cursor: 'a:1', items: [], older: 0, asks: [], queue: [], live });
+  assert.deepEqual([live.since, live.efforts], [new Date(T).toISOString(), ['low']]);
 });
 
 test('a refusal of a neighbour is told in the words of the contract', () => {

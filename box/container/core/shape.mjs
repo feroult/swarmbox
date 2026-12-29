@@ -7,6 +7,7 @@ const KINDS = new Set(['read', 'edit', 'execute', 'search', 'fetch', 'agent', 'm
 const STATUS = new Set(['writing', 'pending', 'running', 'done', 'failed', 'denied', 'stopped']);
 const ROLES = { allow: 'allow', always: 'always', edits: 'always', folder: 'always', deny: 'deny', plan_edits: 'approve', plan_ask: 'approve', plan_keep: 'keep_planning' };
 const STEPS = { completed: 'done', done: 'done', in_progress: 'running', running: 'running' };
+const WORD = /^[a-z][a-z0-9_]*$/;
 const MODES = new Set(['ask', 'edits', 'plan', 'auto', 'bypass']);
 
 const words = (v) => (v === undefined || v === null || v === '' ? null : text(v));
@@ -63,12 +64,12 @@ export function agentOf(a, chat) {
   const can = (chat && chat.can) || {};
   return {
     id: a.id, name: text(a.label) || a.id, installed: Boolean(a.installed), views: chat ? ['chat', 'terminal'] : ['terminal'],
-    modes: ((chat && chat.modes) || []).map((m) => ({ id: m.id, name: text(m.name) || m.id, role: MODES.has(m.role) ? m.role : m.id === chat.bypass ? 'bypass' : 'ask' })),
+    modes: ((chat && chat.modes) || []).map((m) => ({ id: m.id, name: text(m.name) || m.id, role: MODES.has(m.role) ? m.role : m.id === chat.bypass ? 'bypass' : 'ask', about: words(m.about) })),
     can: Object.keys(can).filter((k) => can[k] === true && /^[a-z_]+$/.test(k)),
   };
 }
 
-// ---- a conversation. `ctx`: { home, folder, author(message) }
+// ---- a conversation. `ctx`: { home, folder, sent(message): { by, request } or null }
 
 const diffsOf = (list, ctx) => (Array.isArray(list) ? list : []).map((d) => ({
   file: placeOf(d.path, ctx),
@@ -90,6 +91,13 @@ function outputOf(it) {
   return it.output === undefined || it.output === null ? null : '';
 }
 
+function answersOf(it) {
+  const given = it.answers ? Object.entries(it.answers) : (it.kind === 'question' ? it.questions || [] : []).map((q) => [q.text, null]);
+  return given.filter(([q]) => q).map(([q, a]) => ({ question: text(q), answer: a === null || a === undefined ? null : text([].concat(a).join(', ')) }));
+}
+
+const sentBy = (message, ctx) => { const o = (message && ctx.sent(message)) || {}; return { by: o.by || null, request_id: o.request || null }; };
+
 /** An item as every client draws it, or null when it is not shown. */
 export function itemOf(it, ctx) {
   if (it.hidden) return null;
@@ -97,9 +105,9 @@ export function itemOf(it, ctx) {
   switch (it.type) {
     case 'user': {
       const message = messageOf(it.id);
-      return { ...base, text: text(it.text), images: imagesOf(it.images), by: message ? ctx.author(message) : null, message_id: message };
+      return { ...base, text: text(it.text), images: imagesOf(it.images), ...sentBy(message, ctx), message_id: message };
     }
-    case 'text': return { ...base, text: text(it.text), live: Boolean(it.live || it.looking) };
+    case 'text': return { ...base, text: text(it.text), images: imagesOf(it.images), live: Boolean(it.live || it.looking), looking: Boolean(it.looking) };
     case 'thought': return { ...base, text: text(it.text), live: Boolean(it.live) };
     case 'tool': {
       const output = outputOf(it);
@@ -107,6 +115,8 @@ export function itemOf(it, ctx) {
         ...base, name: text(it.name) || text(it.kind) || 'other', kind: KINDS.has(it.kind) ? it.kind : 'other', title: text(it.title),
         status: STATUS.has(it.status) ? it.status : 'running', input: it.status === 'writing' ? start(it.typing || '', MAX_TEXT) || null : inputOf(it.input, it.kind === 'mcp'), output, output_cut: Boolean(output && output.length >= MAX_TEXT),
         exit_code: Number.isInteger(it.exit) ? it.exit : null, diffs: diffsOf(it.diffs, ctx), images: imagesOf(it.images), background: Boolean(it.back),
+        about: words(it.about), seconds: Number.isFinite(it.seconds) && it.seconds >= 0 ? Math.round(it.seconds) : null, created: Boolean(it.created),
+        links: (it.links || []).filter((l) => /^https?:\/\//.test(l.url || '')).map((l) => ({ title: text(l.title) || l.url, url: l.url })), answers: answersOf(it),
       };
     }
     case 'plan': {
@@ -128,23 +138,24 @@ export function askOf(a, ctx) {
   const question = a.kind === 'question';
   return {
     id: askId(a), at: time(a.at), kind: ['question', 'plan'].includes(a.kind) ? a.kind : 'permission', title: text(a.title), item_id: a.tool || null,
-    command: words(a.command) ?? (a.input ? inputOf(a.input) : null), diffs: diffsOf(a.diffs, ctx), text: words(a.text ?? a.why ?? a.about),
-    options: question ? [] : (a.options || []).map((o) => ({ id: text(o.id), label: text(o.label) || text(o.id), role: ROLES[o.role] || 'choice' })),
+    name: words(a.name), command: words(a.command), input: a.command || (a.diffs || []).length || !a.input ? null : inputOf(a.input), diffs: diffsOf(a.diffs, ctx), text: words(a.text ?? a.about ?? a.why),
+    options: question ? [] : (a.options || []).map((o) => ({ id: text(o.id), label: text(o.label) || text(o.id), role: ROLES[o.role] || 'choice', code: WORD.test(o.role || '') ? o.role : null, what: words(o.what) })),
     questions: question ? (a.questions || []).map((q) => ({
       id: text(q.id), text: text(q.text) || text(q.id), many: Boolean(q.multi), free: Boolean(q.free),
-      options: (q.options || []).map((o) => ({ label: text(o.label) || text(o.id), about: words(o.about) })),
+      options: (q.options || []).map((o) => ({ label: text(o.label) || text(o.id), about: words(o.about), preview: words(o.preview) })),
     })) : [],
   };
 }
 
-export const queuedOf = (w, ctx) => ({ message_id: messageOf(w.id), text: text(w.text), by: ctx.author(messageOf(w.id)), at: time(w.at) });
+export const queuedOf = (w, ctx) => ({ message_id: messageOf(w.id), text: text(w.text), images: imagesOf(w.images), ...sentBy(messageOf(w.id), ctx), at: time(w.at) });
 
 export function liveOf(i) {
   const c = i.context;
   return {
-    turn: Boolean(i.turn), activity: start(text(i.activity), 200) || null, mode: words(i.mode), model: words(i.model), effort: words(i.effort),
-    models: (i.models || []).map((m) => ({ id: text(m.id), name: text(m.name) || text(m.id), efforts: m.efforts || (m.id === i.model ? i.efforts : null) || [] })),
-    commands: (i.commands || []).map((x) => ({ name: text(x.name), about: words(x.about) })).filter((x) => x.name),
+    turn: Boolean(i.turn), since: i.since ? time(i.since) : null, activity: start(text(i.activity), 200) || null, mode: words(i.mode), model: words(i.model), effort: words(i.effort),
+    models: (i.models || []).map((m) => ({ id: text(m.id), name: text(m.name) || text(m.id), about: words(m.about), efforts: m.efforts || (m.id === i.model ? i.efforts : null) || [] })),
+    efforts: (i.efforts || []).map(text),
+    commands: (i.commands || []).map((x) => ({ name: text(x.name), about: words(x.about) ?? words(x.hint) })).filter((x) => x.name),
     context: c && c.size > 0 ? { used: Math.max(0, Math.round(c.used || 0)), size: Math.round(c.size) } : null,
     cost_usd: typeof i.cost === 'number' && i.cost >= 0 ? i.cost : null,
     tasks: (i.tasks || []).map((t) => ({ id: text(t.id), name: text(t.name) })),

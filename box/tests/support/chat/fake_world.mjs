@@ -15,7 +15,8 @@ COMMANDS="demo"
 VERSION=1.2.3
 `;
 const ADAPTER = `import fs from 'node:fs';
-export default ({ acp, env }) => acp({
+export default ({ acp, env }) => Object.assign(acp({
+  can: { tasks: true },
   bypass: 'default',
   processMode: { id: 'free', name: 'Free', role: 'bypass' },
   command: (S) => ({ args: S.info.mode === 'free' ? ['--free'] : [] }),
@@ -35,7 +36,7 @@ export default ({ acp, env }) => acp({
     return { args: ['--closed'], env: { FAKE_AGENT_DIR: home.config } };
   },
   kept: (S) => fs.existsSync(env.FAKE_AGENT_DIR + '/' + S.info.nativeId + '.json'),
-});
+}), { stopTask: (S, id) => { fs.appendFileSync(env.FAKE_AGENT_DIR + '/stopped.txt', id + '\\n'); return []; } });
 `;
 
 export function world(extra = {}) {

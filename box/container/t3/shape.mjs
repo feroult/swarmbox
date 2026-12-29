@@ -90,7 +90,7 @@ export function formsOf(ask) {
       return form(q.id, q.text, { title: ask.title || 'Question', ...field });
     });
   }
-  const text = [ask.title, ask.command, ask.text, ask.more].filter(Boolean).join('\n');
+  const text = [ask.title, ask.command, ask.input, ask.text, ask.more].filter(Boolean).join('\n');
   const options = ask.options.map((o) => (typeof o === 'string' ? { value: o, label: o } : { value: o.id, label: o.label }));
   return [form('choice', text || 'It waits for you', { title: ask.kind === 'question' ? 'Question' : 'Approval', type: 'string', ...(options.length ? ONE(options) : {}) })];
 }

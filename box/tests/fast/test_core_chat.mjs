@@ -92,7 +92,7 @@ test('a question is answered by the words of an option', async () => {
   const s = await open();
   await api.act(s.id, 'messages', say('form'));
   const a = await until(async () => (await api.get(`/v1/sessions/${s.id}/conversation`)).asks[0], 'the question');
-  assert.deepEqual(a.questions, [{ id: 'color', text: 'Which color?', many: false, free: true, options: [{ label: 'blue', about: null }, { label: 'green', about: null }] }]);
+  assert.deepEqual(a.questions, [{ id: 'color', text: 'Which color?', many: false, free: true, options: [{ label: 'blue', about: null, preview: null }, { label: 'green', about: null, preview: null }] }]);
   assert.equal((await api.bad('POST', `/v1/sessions/${s.id}/answers`, ask({ ask_id: a.id, option: null, answers: { size: ['1'] }, note: null }))).code, 'bad_request');
   await api.act(s.id, 'answers', ask({ ask_id: a.id, option: null, answers: { color: ['green'] }, note: null }));
   assert.match((await idle(s.id)).last_reply, /"color":"green"/);
@@ -115,6 +115,15 @@ test('stop ends the turn as stopped; a message for later waits for the end, and 
   const ended = await until(async () => (await since(c, s.id)).find((e) => e.type === 'session.turn_ended'), 'the end');
   assert.deepEqual([ended.data.outcome, ended.request_id], ['stopped', stop.request.id]);
   assert.ok(!E.heard().includes('never'));
+});
+
+test('a thing it left running is stopped by its name, and only where its agent can', async () => {
+  const s = await open();
+  await api.act(s.id, 'messages', say('hello'));
+  await idle(s.id);
+  await api.act(s.id, 'actions', doing('stop_task', { task_id: 'b1' }));
+  assert.equal(fs.readFileSync(`${dir}/agent/stopped.txt`, 'utf8'), 'b1\n');
+  assert.equal((await api.bad('POST', `/v1/sessions/${s.id}/actions`, doing('stop_task'))).code, 'bad_request');
 });
 
 test('messages for later go one by one, each in a turn of its own', async () => {
