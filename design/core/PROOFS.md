@@ -493,8 +493,8 @@ It takes 3.5 s, so it was asked whether it would notice. In two throwaway copies
 | The limit on where it writes (Landlock) | The worst it can do, shut in, still shut in after the kills: the files outside were written |
 | The environment that is built and not inherited | Shut in: the box's variables were there |
 
-The walls hold writes, calls and secrets of the environment. They do not hold reads or the network of the program itself: what keeps the model from those is that it has
-no tool for them (`swarmbox_enclose.py` says so).
+The walls hold writes, calls and secrets of the environment. They do not hold reads or the network of the program itself: what keeps the model from those is that it is
+given nothing to do them with (`swarmbox_enclose.py` says so).
 
 ### Mutation
 
