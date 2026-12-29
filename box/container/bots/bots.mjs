@@ -48,6 +48,7 @@ export function createBots({
 
   const cardOf = ({ def, engine: { now: s } }) => ({
     id: def.id, name: def.name, about: def.about || '', blocks: def.blocks, installed: !(s.problem && s.problem.code === 'not_installed'), state: s.state, problem: s.problem, asks: s.asks.length,
+    main: mainBot() === def.id, log: s.log,
   });
 
   function changed(b) {
@@ -85,6 +86,7 @@ export function createBots({
     setMain: (body) => once.do(body.request, ['main', body.main_bot], () => null, async () => {
       if (body.main_bot !== null && !bots.has(body.main_bot)) throw badRequest(`no bot ${body.main_bot}`);
       writeJson(mainFile, { main_bot: body.main_bot });
+      for (const b of bots.values()) changed(b);
       return { thread_id: null, turn_id: null, cursor: null };
     }),
     /** Every request that changes something of a bot comes by here. `block`: what it must have. */

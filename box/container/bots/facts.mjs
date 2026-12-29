@@ -31,7 +31,7 @@ export class Facts {
   tell({ card, asks, facts }) {
     const now = this.now();
     // the words of a bot that is doing something change all the time; an event is for what stays
-    const is = JSON.stringify([card.name, card.installed, card.state === 'off', card.problem && card.problem.code]);
+    const is = JSON.stringify([card.name, card.installed, card.main, card.state === 'off', card.problem && card.problem.code]);
     if (this.is !== is) {
       const known = this.is === undefined ? this.journal.entries.findLast((e) => e.event.bot_id === this.bot && e.event.type === 'bot.changed') : null;
       if (!known || known.own.is !== is) this.journal.add({ type: 'bot.changed', at: time(now), bot_id: this.bot, thread_id: null, turn_id: null, request_id: null, data: { bot: card } }, { key: '', is });

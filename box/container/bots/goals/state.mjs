@@ -25,18 +25,18 @@ export function reader({ run, state, home, files, settings, installed, now = Dat
   const ran = (name) => path.join(run, name);
   const place = (p) => (path.isAbsolute(text(p)) ? placeOf(p, { home }) : null);
 
+  /** A person began again: what was asked before this is not in the thread any more. */
+  const since = (id) => Number((files.json(id === 'default' ? at('conversation.json') : at('sessions', id, 'conversation.json')) || {}).since) || 0;
+
   function threads() {
-    const out = [{ id: 'default', name: 'default', scope: null, autonomy: null, created_at: null, archived: false }];
+    const out = [{ id: 'default', name: 'default', scope: null, autonomy: null, created_at: null, began_at: when(since('default')), archived: false }];
     for (const x of items(files.json(at('sessions.json')))) {
       const id = text(x.id);
       if (!THREAD.test(id) || out.some((t) => t.id === id)) continue;
-      out.push({ id, name: short(x.name, 40) || id, scope: x.scope && x.scope !== 'all' ? short(x.scope, 240) : null, autonomy: x.autonomy ? word(x.autonomy) : null, created_at: when(x.created), archived: Boolean(x.archived) });
+      out.push({ id, name: short(x.name, 40) || id, scope: x.scope && x.scope !== 'all' ? short(x.scope, 240) : null, autonomy: x.autonomy ? word(x.autonomy) : null, created_at: when(x.created), began_at: when(since(id)), archived: Boolean(x.archived) });
     }
     return out;
   }
-
-  /** A person began again: what was asked before this is not in the thread any more. */
-  const since = (id) => Number((files.json(id === 'default' ? at('conversation.json') : at('sessions', id, 'conversation.json')) || {}).since) || 0;
 
   /** Every goal there is, in the order they were asked. */
   function goals() {
@@ -149,7 +149,7 @@ export function reader({ run, state, home, files, settings, installed, now = Dat
     return out;
   }
 
-  /** { state, problem, threads, turns, asks, blocks, facts, running }: `facts` are for the events, `running` for who watches a turn being written. */
+  /** { state, problem, log, threads, turns, asks, blocks, facts, running }: `facts` are for the events, `running` for who watches a turn being written. */
   return function read() {
     const seconds = now() / 1000;
     const status = files.json(ran('status.json'));
@@ -188,7 +188,7 @@ export function reader({ run, state, home, files, settings, installed, now = Dat
     const asks = list.flatMap((t) => t.asks);
     const busiest = up && ['waiting', 'working', 'queued', 'sleeping', 'idle'].find((s) => (s === 'sleeping' ? list.every((t) => t.state === s) : list.some((t) => t.state === s)));
     return {
-      state: busiest || 'off', problem: up ? null : { ...down(), until: null, fields: {} }, threads: list, turns: shown, asks, running,
+      state: busiest || 'off', problem: up ? null : { ...down(), until: null, fields: {} }, log: files.has(at('serve.log')) ? place(at('serve.log')) : null, threads: list, turns: shown, asks, running,
       blocks: {
         routines: automations.filter((x) => /^[a-z0-9][a-z0-9_-]{0,31}$/.test(text(x.id)) && (x.state !== 'ended' || seconds - (x.ended || 0) <= ROUTINE_SHOWN_FOR)).map((x) => routineOf(x, said, sayKey))
           .sort((a, b) => rank[a.state] - rank[b.state] || text(b.ended_at).localeCompare(text(a.ended_at)) || a.id.localeCompare(b.id, 'en', { numeric: true })).slice(0, 30),
