@@ -345,7 +345,12 @@ Sysop: [sysop.md](sysop.md)).
 Text and its Enter are sent as **separate steps with a 150 ms pause**: a terminal program such as Claude Code takes a fast burst for a
 paste, and an Enter in the same burst becomes a line break. Measured with Claude Code: text and Enter in one burst submitted 0 of 4
 prompts of 600 characters (short prompts hide it); 50 ms was the smallest pause that passed, and 150 ms is three times that.
-There is one place that types, `swarmbox-tabs` (`PAUSE`), and everything goes through it: `swarmbox session send`, a button of a page, the Sysop.
+An agent may still take in the text after those 150 ms: Codex 0.180 left every message of more than about a hundred characters in its box, with a
+line break at its end. So the Enter to an agent also waits until its screen has stood still for 0.3 s (2 s at most), and a text of more than 400
+characters goes to it as one paste (mode 2004), when its program asked for pastes and the text is not a command of it. Measured with Claude Code,
+Codex, grok, Copilot and Antigravity, texts of 6 to 6000 characters, one line and thirteen: 100 of 100 sent, each in less than 4 s.
+
+There is one place that types, `swarmbox-tabs` (`PAUSE`, `DRAWN_S`, `PASTE_OVER`), and everything goes through it: `swarmbox session send`, a button of a page, the Sysop.
 
 A tab is **read as filtered text**: the text of the terminal with the secrets removed, then markers for what it shows highlighted
 (`[sel]` reverse video, `[bg]` a coloured background, `[err]` red), each line cut at 1000 characters. Text comes first because it is exact
@@ -353,10 +358,8 @@ A tab is **read as filtered text**: the text of the terminal with the secrets re
 
 ## Why voice is an input only
 
-`voice` only hears: it turns audio into text and publishes it on its topic; it never acts on a tab and does not know who listens. One place
-decides what is allowed (the sysop and its policy), voice has no code that touches a tab (so nothing in the path from the tunnel to a tab
-but a goal on a topic), and anything else that can write a line of text (the sysop's panel, `swarmbox bot ask`, a script) is an input
-too. The price is that the microphone page cannot show a plan; it shows a state, and the sysop's panel shows the rest.
+`voice` only hears: it turns audio into text and gives it back to who sent the audio. It never acts on a tab and does not know where the text goes:
+the page or the phone does, and the person sees the text before it is sent. One place decides what a bot may do with it (the bot and its policy).
 
 **No image of a tab.** A model that sees an image can read layout and colour, but the text stays the interface: an image read can get a
 character wrong, the secrets filter cannot work on pixels, an image costs more tokens and time per step, returning one over MCP depends on

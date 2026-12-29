@@ -216,6 +216,9 @@ if cmd == "connect":
                 ok = json.dumps({"jsonrpc": "2.0", "id": req["id"], "result": {"channel": 7, "terminal": tid}}).encode()
                 sys.stdout.buffer.write(struct.pack("<IBI", 0, 0, len(ok)) + ok)
                 sys.stdout.buffer.flush()
+                screen = b"\x1b[?2004l" + st.get("modes", "").encode()
+                sys.stdout.buffer.write(struct.pack("<IBI", 7, 0, len(screen)) + screen)
+                sys.stdout.buffer.flush()
                 for _ in range(st.get("draws", 0)):      # what the terminal draws goes to whoever is attached, read or not
                     sys.stdout.buffer.write(struct.pack("<IBI", 7, 0, 65536) + b"x" * 65536)
         elif ch == 7 and kind == 0:
@@ -414,6 +417,18 @@ class HerdrTabsTest(unittest.TestCase):
         self.assertTrue(tabs_mod.Tabs(backend="herdr", binary=self.hc_bin, run_dir=self.run_dir, pause=0.0, verify_timeout=0.0, timeout=2).send("t1", run="hi")["submitted"])
         entries = self.read_log()
         self.assertEqual([e["framed_data"]["text"] for e in entries if "framed_data" in e] + [e["keys"]["keys"][0] for e in entries if "keys" in e], ["hi", "enter"])
+
+    def test_a_long_text_is_one_paste_for_an_agent_that_takes_pastes(self):
+        """Codex and Antigravity take in a long typed text so slowly that the Enter after it was a line break, and the message was never sent."""
+        long, on = "x" * 401, "\x1b[?2004h"
+        for text, modes, reported, want in ((long, on, True, "\x1b[200~%s\x1b[201~" % long), ("x" * 400, on, True, "x" * 400), (long, "", True, long), ("/" + long, on, True, "/" + long), (long, on, False, long)):
+            with self.subTest(length=len(text), modes=modes, reported=reported):
+                status = {"status": {"state": "idle", "app": "codex"}} if reported else {}
+                self.write_state({"terminals": [{"address": "t1", "name": "a", "agent": "bash", "cwd": "/tmp", "state": "live", "cols": 100, "rows": 30, "created_ms": 1, "reported": reported, **status}],
+                                  "screens": {"t1": "$ "}, "modes": modes})
+                n = len(self.read_log())
+                self.tabs().send("t1", run=text, slash=True)
+                self.assertEqual([e["framed_data"]["text"] for e in self.read_log()[n:] if "framed_data" in e], [want])
 
     def test_native_osc7501_blocked_and_busy_and_idle(self):
         # 1. OSC 7501 blocked -> dialog_open

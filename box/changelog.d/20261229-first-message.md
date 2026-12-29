@@ -1,1 +1,2 @@
 - Fixed: a message sent to Codex, grok or OpenCode right after it opens is sent, not left written in its box.
+- Fixed: a long message to Codex or Antigravity in a terminal is sent, not left written in its box.

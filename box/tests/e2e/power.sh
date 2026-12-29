@@ -12,8 +12,12 @@ rc=0
 e2e_in node /repo/box/tests/e2e/power.mjs before "$@" || rc=1
 echo "== frozen for 100 s"
 # Every process of this container's own namespace but its first and this shell. A shell that saw its agent stopped would take the terminal back, as after
-# ctrl-z, which no machine that sleeps does: so parents stop before their children and wake after them.
-podman exec -u 0 -e E2E_BOX="$E2E_BOX" "$E2E_BOX" bash -c '[ "$SWARMBOX_NAME" = "$E2E_BOX" ] || exit 1; 
-all=$(ps -eo pid= --sort=start_time | grep -vxE " *(1|$$)"); for p in $all; do kill -STOP $p 2> /dev/null; done; sleep 100; for p in $(echo $all | tr " " "\n" | tac); do kill -CONT $p 2> /dev/null; done; true'
+# ctrl-z, which no machine that sleeps does: so the shells stop a second before the others, and wake a second after them.
+podman exec -u 0 -e E2E_BOX="$E2E_BOX" "$E2E_BOX" bash -c '[ "$SWARMBOX_NAME" = "$E2E_BOX" ] || exit 1
+shells="" others=""
+while read -r p name; do
+    case "$p $name" in "1 "* | "$$ "*) ;; *" bash" | *" sh") shells="$shells $p" ;; *) others="$others $p" ;; esac
+done < <(ps -eo pid=,comm=)
+kill -STOP $shells; sleep 1; kill -STOP $others 2> /dev/null; sleep 100; kill -CONT $others 2> /dev/null; sleep 1; kill -CONT $shells; true'
 e2e_in node /repo/box/tests/e2e/power.mjs after "$@" || rc=1
 exit $rc

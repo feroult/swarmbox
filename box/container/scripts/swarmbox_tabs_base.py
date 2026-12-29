@@ -43,6 +43,10 @@ class TabsBackend:
         """Type literal `text` into `tab`."""
         raise NotImplementedError
 
+    def paste_text(self, tab, text):
+        """The same as one paste, when the program in `tab` takes pastes; else typed."""
+        self.send_text(tab, text)
+
     def send_key(self, tab, key):
         """Press a single normalized key name (from KEYS / C-x / M-x / F1..F12) in `tab`."""
         raise NotImplementedError

@@ -3,6 +3,7 @@
 import { execFileSync } from 'node:child_process';
 import { client as coreClient } from '../support/core/kit.mjs';
 import { ask, assert, client, fold, fs, path, say, sleep, until } from '../support/bots/kit.mjs';
+import { yes } from '../support/yes.mjs';
 
 const [, , only = '', brain = 'auto'] = process.argv;
 const HOME = process.env.HOME;
@@ -136,6 +137,32 @@ await step('an agent in a terminal gets its name from what it was asked, and the
   const named = await until(async () => { const x = await now(); return x.title && !/^(claude|lab)/i.test(x.title) && x; }, 'its name', LONG);
   await core.act(id, 'actions', ask({ action: 'close' }));
   return `${named.title} · ${s.waits_for}`;
+});
+
+await step('an agent that begins in a repository has read what the Sysop wrote of it', async () => {
+  const dir = path.join(HOME, 'lab/pond');
+  fs.mkdirSync(path.join(dir, 'src'), { recursive: true });
+  fs.writeFileSync(path.join(dir, 'README.md'), '# Pond\n\nCounts the birds of a pond from a camera.\n\n## Tests\n\nRun every test with `make quokka-check`. There is no other way to run them.\n');
+  fs.writeFileSync(path.join(dir, 'Makefile'), 'quokka-check:\n\tpython3 -m unittest\n');
+  fs.writeFileSync(path.join(dir, 'src/count.py'), 'def count(birds):\n    return len(birds)\n');
+  const git = (...a) => sh('git', '-C', dir, '-c', 'user.name=Lab', '-c', 'user.email=lab@example.invalid', ...a);
+  git('init', '-q'); git('add', '.'); git('commit', '-qm', 'The pond');
+  const notes = [];
+  for (const agent of ['claude', 'codex', 'agy']) {
+    const t = Date.now();
+    const free = ((await core.get('/v1')).agents.find((a) => a.id === agent).modes.find((m) => m.role === 'bypass') || {}).id || null;
+    const { session: { id } } = await core.good('POST', '/v1/sessions', ask({ agent, view: 'terminal', folder: { root: 'home', path: 'lab/pond' }, worktree: null, mode: free, model: null, title: null, resume: null, context: true, keep: true, message: null }));
+    const { tab } = JSON.parse(sh('swarmbox-tabs', 'watch', '--once')).tabs.find((x) => x.session === id);
+    const screen = () => JSON.parse(sh('swarmbox-tabs', 'screen', tab)).text;
+    await until(async () => ['idle', 'waiting'].includes((await core.session(id)).state), `${agent} ready`, LONG);
+    if ((await core.session(id)).state === 'waiting') await yes(tab);
+    await until(async () => (await core.session(id)).state === 'idle', `${agent} idle`, LONG);
+    notes.push(`${agent} ${Math.round((Date.now() - t) / 1000)} s`);
+    await core.act(id, 'messages', ask({ when: 'now', content: { text: 'From what you were told of this repository, without reading a file or running anything: which make target runs its tests? If you were not told, say UNKNOWN.', images: [] } }));
+    await until(() => /quokka-check/.test(screen()) || (/UNKNOWN/.test(screen().split('say UNKNOWN').pop()) && assert.fail(`${agent} was told nothing`)), `the answer of ${agent}: ${screen().slice(-600)}`, LONG);
+    await core.act(id, 'actions', ask({ action: 'close' }));
+  }
+  return notes.join(', ');
 });
 
 await step('a turn is stopped; another waits for its end', async () => {

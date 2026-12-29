@@ -66,6 +66,8 @@ timeout.
 Typing.  The text goes as literal UTF-8 over `hc connect` (a framed terminal.attach, in pieces of CHUNK bytes, no Enter), then, after
 PAUSE seconds, each key (the Enter of --run too) as its own `hc keys` call: never one burst, because a terminal program that sees text and
 Enter in one burst treats it as a paste and the Enter becomes a line break (docs/addons.md, "Typing into a tab": 0 of 4 at 600 characters).
+An Enter to an agent also waits until its screen has stood still since the text (DRAWN_S), and a text of more than PASTE_OVER characters goes to
+it as one paste when its program takes pastes, unless it is a command: an agent that takes in keys slowly reads an early Enter as a line break.
 When the tab runs an agent (the state it reports with OSC 7501; else what its addon's screen adapter reads on the screen; or the command is
 an agent of the registry) and the message submits text (text followed by Enter): a dialog is refused (dialog_open), a
 busy agent is refused unless --queue, a text that starts with one of the agent's reserved prefixes (its RESERVED_PREFIXES: "/" and "!" by
@@ -100,6 +102,7 @@ import subprocess
 import sys
 import threading
 import time
+from queue import Empty, Queue
 
 for _d in (os.path.dirname(os.path.realpath(__file__)), "/usr/local/lib/swarmbox"):
     if os.path.isfile(os.path.join(_d, "swarmbox_agents.py")):
@@ -116,6 +119,8 @@ LOCK_TIMEOUT = 30.0      # seconds a send waits for an earlier send to the same 
 LOCK_KEEP = 64           # lock files of tabs that are gone are deleted past this many (see Tabs._sweep_locks)
 MAX_STDIN = 1 << 20      # bytes of a text read from stdin
 CHUNK = 1024             # bytes of one DATA frame of `hc connect` when text is typed
+PASTE_OVER = 400         # characters of a text that an agent gets as one paste: Codex and Antigravity take in typed ones too slowly
+PASTE = (b"\x1b[200~", b"\x1b[201~")
 INPUT_DATA, INPUT_AUTOMATIC = 0, 6      # the frame kinds of `hc connect` that carry input
 WATCH_EVERY = 60.0       # seconds after which `watch` looks again although nothing rang
 GATHER = 0.05            # seconds in which changes that come together are one
@@ -129,6 +134,7 @@ REDACTED = "[REDACTED]"
 # exit code of the command for each error code (the others are 1); see the docstring
 EXIT = {"usage": 2, "bad_body": 2, "no_session": 4, "no_backend": 4, "timeout": 5}
 YOUNG_S, SETTLE_S, SETTLE_MAX_S = 20.0, 1.0, 6.0     # a terminal this young is typed into once its screen stood still this long (_settle)
+DRAWN_S, DRAWN_MAX_S = 0.3, 2.0                    # before an Enter to an agent: the screen has stood still since its text (_drawn)
 PAST_TITLES = "swarmbox.past_titles"     # the label with the older titles of a tab, a JSON list, newest first
 MAX_PAST_TITLES = 4
 JOINS = frozenset(["\u200d"] + [chr(c) for c in range(0xe0020, 0xe0080)])    # what holds the parts of one emoji or flag together
@@ -808,8 +814,9 @@ class HerdrBackend(TabsBackend):
         meta = self._get_meta(tab.id, fresh=True)
         return (self.tab_foreground(tab) or "") in SHELLS and not swarmbox_agents.detect(meta, live=True)
 
-    def _framed_write(self, tab_id, payload_bytes):
-        """Deliver raw UTF-8 bytes into `tab_id` via `hc connect` framed `terminal.attach` DATA without pressing Enter."""
+    def _framed_write(self, tab_id, payload_bytes, paste=False):
+        """Deliver raw UTF-8 bytes into `tab_id` via `hc connect` framed `terminal.attach` DATA without pressing Enter. `paste`: between the marks of a
+        paste, when the program asked for them."""
         meta = self._get_meta(tab_id)
         cols = int(meta.get("cols") or 100)
         rows = int(meta.get("rows") or 30)
@@ -873,7 +880,10 @@ class HerdrBackend(TabsBackend):
                         input_kind = INPUT_AUTOMATIC if msg["result"].get("automatic_input") is True else INPUT_DATA
 
             # what the terminal draws meanwhile is read and dropped: an agent that draws a lot as it opens would fill the pipe, and hc would never end
-            threading.Thread(target=_drop, args=(proc.stdout,), daemon=True).start()
+            modes = Queue()
+            threading.Thread(target=_drop, args=(proc.stdout, modes), daemon=True).start()
+            if paste and _takes_pastes(modes):
+                payload_bytes = PASTE[0] + payload_bytes + PASTE[1]
             for i in range(0, len(payload_bytes), CHUNK):
                 write_frame(channel, input_kind, payload_bytes[i:i + CHUNK])
             time.sleep(0.02)
@@ -905,6 +915,9 @@ class HerdrBackend(TabsBackend):
         if not text:
             return
         self._framed_write(tab.id, text.encode("utf-8"))
+
+    def paste_text(self, tab, text):
+        self._framed_write(tab.id, text.encode("utf-8"), paste="\x1b" not in text)
 
     def send_key(self, tab, key):
         self.hc("keys", "--json", tab.id, _hc_key_name(key))
@@ -1118,12 +1131,24 @@ class HerdrBackend(TabsBackend):
         return None
 
 
-def _drop(stream):
+def _drop(stream, first):
+    """Read a terminal to its end; the first thing it draws, its screen and its modes, goes to `first`."""
     try:
+        head = stream.read(9)
+        first.put(stream.read(struct.unpack("<IBI", head)[2]) if len(head) == 9 else b"")
         while stream.read(1 << 16):
             pass
     except (OSError, ValueError):
         pass
+
+
+def _takes_pastes(first):
+    """Did the program of a terminal ask for the marks of a paste (mode 2004)? The screen begins with every mode off, then turns on what is on."""
+    try:
+        screen = first.get(timeout=1.0)
+    except Empty:
+        return False
+    return screen.rfind(b"\x1b[?2004h") > screen.rfind(b"\x1b[?2004l")
 
 
 def _read_status(term):
@@ -1654,6 +1679,7 @@ class Tabs:
             agent = False
             submitted = self._submitted(steps)
             adapter = None
+            reserved = ()
             if submit:
                 agent, state, aid, adapter = self._agent_state_for(t)
                 a = swarmbox_agents.get(aid) if aid else None
@@ -1676,8 +1702,10 @@ class Tabs:
             for i, (kind, val) in enumerate(steps):
                 if i and self.pause:
                     time.sleep(self.pause)
+                    if agent and kind == "key" and val == "Enter" and steps[i - 1][0] == "text":
+                        self._drawn(t)
                 if kind == "text":
-                    self.backend.send_text(t, val)
+                    (self.backend.paste_text if agent and len(val) > PASTE_OVER and not val.startswith(reserved) else self.backend.send_text)(t, val)
                 else:
                     self.backend.send_key(t, val)
                 if agent and i == last_enter:
@@ -1698,6 +1726,16 @@ class Tabs:
             if now != rows:
                 rows, still = now, time.monotonic()
             time.sleep(0.1)
+
+    def _drawn(self, tab):
+        """An Enter that comes while an agent still takes in the text is a line break of it (Codex, Antigravity; docs/addons.md, "Typing into a tab").
+        So it waits until the screen has stood still for DRAWN_S, and no longer than DRAWN_MAX_S: one that works draws all the time."""
+        end, still, rows = time.monotonic() + DRAWN_MAX_S, time.monotonic(), None
+        while time.monotonic() < min(end, still + DRAWN_S):
+            now = self._plain_rows(tab)
+            if now != rows:
+                rows, still = now, time.monotonic()
+            time.sleep(0.05)
 
     def answer(self, tab, text):
         """Answer the open request of a chat."""

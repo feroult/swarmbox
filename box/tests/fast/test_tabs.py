@@ -771,6 +771,38 @@ class TestApi(Base):
         self.assertIs(out["verified"], False, "no box to read and no busy state: unverified, not a success")
         self.assertEqual(stays.typed, ["fix the build", "Enter"], "never a second Enter when nothing says the text is still there")
 
+    def test_the_enter_waits_until_an_agent_has_drawn_the_text(self):
+        """Codex takes the Enter that comes while it still takes in the text for a line break: the message stayed in its box"""
+        class Slow(mod.TabsBackend):
+            name = "mem"
+
+            def __init__(self, looks):
+                self.looks, self.drawn = looks, 0
+
+            def list_tabs_raw(self):
+                return [mod.Tab("m1", 1, "codex", "/", "codex", "m1", ["m1"], False, "1:codex")]
+
+            def active_tab_id(self, ids):
+                return ids[0]
+
+            def capture_plain_rows(self, tab):
+                self.drawn = min(self.drawn + 1, self.looks)
+                return ["› " + "x" * self.drawn]
+
+            def tab_state(self, tab):
+                return True, "idle"
+
+            def send_text(self, tab, text):
+                self.drawn = 0
+
+            def send_key(self, tab, key):
+                self.at_enter = self.drawn
+        with mock.patch.multiple(mod, DRAWN_S=0.12, DRAWN_MAX_S=0.4):
+            for looks, want in ((4, lambda n: n == 4), (1000, lambda n: 0 < n < 1000)):    # one that works never stands still: not for ever
+                be = Slow(looks)
+                mod.Tabs(backend=be, pause=0.001, verify_timeout=0, run_dir=self.ft.dir).send_body("codex", {"run": "fix the build"})
+                self.assertTrue(want(be.at_enter), be.at_enter)
+
     def test_any_tabs_backend_can_be_given(self):
         """Tabs(backend=...) is the contract between the facade and the multiplexer: a backend in memory gets the same rules"""
         class Mem(mod.TabsBackend):

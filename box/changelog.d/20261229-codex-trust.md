@@ -1,0 +1,1 @@
+- Fixed: Codex 0.180 asks "Trust this folder?" in every new repository, also in auto-approve mode, and a session waited there unseen. The box trusts the repository for it, as it does for Claude Code and Antigravity.

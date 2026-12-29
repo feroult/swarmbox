@@ -1,4 +1,4 @@
-"""container/addons/codex/agent/mcp.sh: the box's MCP servers as a managed block of ${CODEX_HOME:-~/.codex}/config.toml (docs/mcp.md).
+"""container/addons/codex/agent: mcp.sh, the box's MCP servers as a managed block of ${CODEX_HOME:-~/.codex}/config.toml (docs/mcp.md), and trust.sh.
 
 Runs in a mktemp HOME; the TOML written is read back with tomllib. Run with: python3 -W error tests/fast/test_addon_codex.py
 """
@@ -16,6 +16,7 @@ sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."
 from helpers import ROOT  # noqa: E402
 
 MCP_SH = os.path.join(ROOT, "container", "addons", "codex", "agent", "mcp.sh")
+TRUST_SH = os.path.join(ROOT, "container", "addons", "codex", "agent", "trust.sh")
 USER_PART = '''model = "gpt-5"
 
 [projects."/home/x"]
@@ -85,6 +86,63 @@ class CodexMcp(unittest.TestCase):
         alt = os.path.join(self.home, "alt")
         self.run_sh({"a": {"command": "x"}}, CODEX_HOME=alt)
         self.assertTrue(os.path.exists(os.path.join(alt, "config.toml")))
+
+
+class CodexTrust(unittest.TestCase):
+    """agent/trust.sh: Codex asks "Trust this folder?" in each repository its config.toml does not name, also in auto-approve mode."""
+
+    def setUp(self):
+        self.home = os.path.realpath(tempfile.mkdtemp(prefix="codex-trust-"))
+        self.addCleanup(shutil.rmtree, self.home, ignore_errors=True)
+        self.conf = os.path.join(self.home, ".codex", "config.toml")
+        self.repo = os.path.join(self.home, 'my "pond"')
+        os.makedirs(os.path.join(self.repo, "src"))
+        self.git("init", "-q")
+
+    def git(self, *args):
+        subprocess.run(["git", "-C", self.repo, "-c", "user.name=t", "-c", "user.email=t@example.invalid", *args], check=True, capture_output=True, timeout=30)
+
+    def trust(self, folder):
+        r = subprocess.run(["bash", TRUST_SH, folder], cwd=folder, env={"PATH": os.environ["PATH"], "HOME": self.home}, capture_output=True, text=True, timeout=30)
+        self.assertEqual((r.returncode, r.stdout, r.stderr), (0, "", ""))
+
+    def write(self, text):
+        os.makedirs(os.path.dirname(self.conf), exist_ok=True)
+        with open(self.conf, "w", encoding="utf-8") as f:
+            f.write(text)
+
+    def read(self):
+        with open(self.conf, encoding="utf-8") as f:
+            return f.read()
+
+    def test_a_repository_is_trusted_once_for_its_folders_and_its_worktrees(self):
+        self.write(USER_PART)
+        with open(os.path.join(self.repo, "json.py"), "w") as f:
+            f.write("raise SystemExit(3)")  # what a project brings is not run
+        self.trust(self.repo)
+        once = self.read()
+        self.assertTrue(once.startswith(USER_PART))
+        self.assertEqual(tomllib.loads(once)["projects"], {"/home/x": {"trust_level": "trusted"}, self.repo: {"trust_level": "trusted"}})
+        self.git("commit", "-q", "--allow-empty", "-m", "one")
+        tree = os.path.join(self.home, "tree")
+        self.git("worktree", "add", "-q", tree)
+        for folder in (self.repo, os.path.join(self.repo, "src"), tree):
+            self.trust(folder)
+        self.assertEqual(self.read(), once)
+
+    def test_without_a_file_it_makes_a_private_one_and_outside_git_none(self):
+        self.trust(self.home)
+        self.assertFalse(os.path.exists(self.conf))
+        self.trust(self.repo)
+        self.assertEqual(os.stat(self.conf).st_mode & 0o777, 0o600)
+
+    def test_what_the_person_wrote_is_kept_even_when_codex_then_asks(self):
+        name = json.dumps(self.repo)
+        for text in ('[projects.%s]\ntrust_level = "untrusted"\n' % name, '[projects]\n%s = { trust_level = "untrusted" }\n' % name, 'projects = {}\n', "[broken\n"):
+            with self.subTest(text=text):
+                self.write(text)
+                self.trust(self.repo)
+                self.assertEqual(self.read(), text)
 
 
 if __name__ == "__main__":

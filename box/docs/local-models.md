@@ -238,7 +238,7 @@ Logs: `~/.local/state/swarmbox/local-models/serve.log` (loads and unloads) and `
   a binary outside Nix whose updates are not pinned. llama.cpp is fetched and pinned the way the rest of the box is (a Nix store path,
   checked models), and it has an OpenAI-compatible server of its own.
 - **The endpoint file is the contract.** The addon writes `local-llm.json` in the run folder; OpenCode's `prepare.sh` reads it when
-  `LOCAL_LLM_URL` is not set. Neither names the other, as a topic name links voice and the sysop: any program can write the file, any
+  `LOCAL_LLM_URL` is not set. Neither names the other: any program can write the file, any
   agent can read it.
 - **The headroom covers voice.** The default 2048 MB left free on the GPU is more than the GPU Whisper needs (about 1.5 GB), so a
   recording still runs on the GPU while a model is loaded; when it is not there, voice falls back to the CPU, which costs speed, not a
