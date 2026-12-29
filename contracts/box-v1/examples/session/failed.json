@@ -7,6 +7,7 @@
   "state": "failed",
   "problem": { "code": "no_start", "message": "codex: command not found" },
   "stuck_since": null,
+  "waits_for": null,
   "title": "Update the README",
   "folder": { "root": "home", "path": "shop-api" },
   "worktree": null,

@@ -7,6 +7,7 @@
   "state": "working",
   "problem": null,
   "stuck_since": "2026-12-28T22:08:10Z",
+  "waits_for": null,
   "title": "Refuse empty totals in calc.py",
   "folder": { "root": "home", "path": "shop-api" },
   "worktree": { "id": "wt_01JG8Z4K80", "branch": "sb/wt-41c0", "base": "main" },

@@ -7,6 +7,7 @@
   "state": "waiting",
   "problem": null,
   "stuck_since": null,
+  "waits_for": "Run `npm test`",
   "title": "Refuse empty totals in calc.py",
   "folder": { "root": "home", "path": "shop-api" },
   "worktree": { "id": "wt_01JG8Z4K80", "branch": "sb/wt-41c0", "base": "main" },

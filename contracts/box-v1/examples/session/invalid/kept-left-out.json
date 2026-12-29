@@ -7,6 +7,7 @@
   "state": "parked",
   "problem": null,
   "stuck_since": null,
+  "waits_for": null,
   "title": "shop-api",
   "folder": { "root": "home", "path": "shop-api" },
   "worktree": null,

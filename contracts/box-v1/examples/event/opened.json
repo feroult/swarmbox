@@ -14,6 +14,7 @@
       "state": "starting",
       "problem": null,
       "stuck_since": null,
+      "waits_for": null,
       "title": "",
       "folder": { "root": "home", "path": "shop-api" },
       "worktree": { "id": "wt_01JG8Z4K80", "branch": "sb/wt-41c0", "base": "main" },

@@ -28,7 +28,7 @@ path and the login differ, the messages never do.
 | `GET /v1/jobs` | | `job-list` |
 | `GET /v1/jobs/ID` | | `job` |
 | `POST /v1/jobs/ID/actions` | `job-action` | `group-done` |
-| `GET /v1/events` | `?after=CURSOR&limit=N` | `event-page` |
+| `GET /v1/events` | `?after=CURSOR&limit=N&wait_s=S` | `event-page`; with nothing new, `wait_s` holds the answer for that long at most (60) |
 | `GET /v1/listen` (WebSocket) | `listen` | `told` |
 
 Anything that is not 2xx carries `error`.

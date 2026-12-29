@@ -13,6 +13,7 @@
     "state",
     "problem",
     "stuck_since",
+    "waits_for",
     "title",
     "folder",
     "worktree",
@@ -36,7 +37,7 @@
     "agent": { "description": "null for a plain shell.", "anyOf": [{ "$ref": "common.schema.json#/$defs/agent_id" }, { "type": "null" }] },
     "view": { "description": "Where the conversation is now. A session is never in both.", "enum": ["chat", "terminal"] },
     "state": {
-      "description": "idle: it waits for the next message. waiting: it cannot go on without an answer (asks). failed: it cannot go on; problem says why. An agent whose process sleeps is idle. parked: nothing of it runs, and its place, its name and its conversation are kept until `resume` or `close`.",
+      "description": "idle: it waits for the next message. waiting: it cannot go on without an answer (asks). failed: it cannot go on; problem says why. An agent whose process sleeps is idle. parked: nothing of it runs, and its place, its name and its conversation are kept until `resume` or `close`. A shell is working while a command runs in it.",
       "enum": ["starting", "idle", "working", "waiting", "login_needed", "failed", "parked", "closed"]
     },
     "problem": {
@@ -54,6 +55,10 @@
     "stuck_since": {
       "description": "Since when a working agent gives no sign of life; an observation of the box, not a state of the agent.",
       "anyOf": [{ "$ref": "common.schema.json#/$defs/timestamp" }, { "type": "null" }]
+    },
+    "waits_for": {
+      "description": "What it waits for, in one line, for a list: the title of what it asks. Null when it does not wait, and when the box cannot tell.",
+      "anyOf": [{ "type": "string", "minLength": 1, "maxLength": 200 }, { "type": "null" }]
     },
     "title": { "type": "string" },
     "folder": { "$ref": "common.schema.json#/$defs/place" },
