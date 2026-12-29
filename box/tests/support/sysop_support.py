@@ -11,6 +11,7 @@ import time
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from helpers import ROOT, close_listener  # noqa: E402
+from sysop_model import FakeModel  # noqa: E402
 from waiting import wait_until  # noqa: E402
 
 SYSOP = os.path.join(ROOT, "container", "addons", "sysop")
@@ -83,8 +84,8 @@ class Env:
                     # never the herdr-core of whoever runs the suite: a service started here with --dock runs headless, and an hc it might
                     # still call does not exist
                     "SWARMBOX_MUX": "none", "SWARMBOX_TEST_HC_BIN": os.path.join(self.dir, "no-hc"), "TMPDIR": os.path.join(self.dir, "sb-tmp"),
-                    # the brain runs in its Landlock domain in the tests too; the fake claude writes its records in this scratch folder
-                    "SWARMBOX_TEST_SANDBOX_DIRS": self.dir,
+                    # a closed agent is shut in in the tests too; the fake claude writes its records in this scratch folder
+                    "SWARMBOX_TEST_ENCLOSE_DIRS": self.dir,
                     # the box's default agent is the one FAKE_BIN stands in for: without it, `auto` (brain, namer, digest) would take
                     # whichever agent is installed or on PATH where the suite runs (another agent that declares a brain comes first by id)
                     "SWARMBOX_AGENT": "claude"}
@@ -270,6 +271,7 @@ class FakeTabs:
     errors      {tab: (code, msg)}: a send to that tab fails; `ls_error` and `get_error` do the same for list and screen
     on_send     callback(fake, tab, body) after an accepted send (change a screen, ...)
     send_delay  seconds a send takes (the pauses of the real command)
+    model       the sessions with a closed agent (sysop_model.FakeModel)
     send_extra  fields added to the answer of an accepted send (e.g. {"verified": False})
     """
 
@@ -283,6 +285,7 @@ class FakeTabs:
         self.on_send, self.send_delay, self.send_extra = None, 0.0, {}
         self.sessions, self.worktrees, self.state_env = [], [], {}     # what the core has besides; the environment of the overview
         self.ops = []           # [("open", {opt: value}) | ("focus", tab) | ("close", tab)] of every accepted tab operation
+        self.model = FakeModel()
         self.up = False
         self.srv = None
         self.start()
@@ -316,6 +319,9 @@ class FakeTabs:
         args = body.get("args") or {}
         target = body.get("target")
         at = u.path[len("/v1/"):]
+        of_model = self.model.answer(method, at, q, body)
+        if of_model is not None:
+            return of_model
         session = lambda tab: {"id": "ses_" + tab, "agent": (self.tabs.get(tab) or {}).get("agent")}    # noqa: E731
 
         def did(argv, stdin="", give=lambda o: {"job": None, "result": {}}):
@@ -345,7 +351,7 @@ class FakeTabs:
             rows, rc = self.call(["list"], "")
             return (200, state(mod.build_workspace(env=env, tabs_list=rows))) if isinstance(rows, list) else did(["list"])
         if at == "sessions" and method == "GET":
-            return 200, {"sessions": self.sessions, "cursor": "fake:0", "next": None}
+            return 200, {"sessions": self.sessions + self.model.shapes(), "cursor": "fake:0", "next": None}
         if at == "sessions":
             place = body["folder"]
             wt = ["--worktree"] if body["worktree"] else []
@@ -379,13 +385,14 @@ class FakeTabs:
         self.srv = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
         self.srv.bind(self.path)
         self.srv.listen(16)
-        self.up = True
+        self.up = self.model.up = True
         self.thread = threading.Thread(target=self._accept, args=(self.srv,), daemon=True)
         self.thread.start()
 
     def stop(self):
         """the command cannot reach the fake any more: it answers no_backend, as the real one does when herdr-core is gone"""
         self.up = False
+        self.model.stop()
         close_listener(self.srv, self.thread)
         try:
             os.unlink(self.path)

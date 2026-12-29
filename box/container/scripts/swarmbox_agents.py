@@ -90,13 +90,9 @@ KEYS = {
     "REPLY_DIR": "path",
     "REPLY_DIR_ENV": "word",
     "NAMER": "template",
-    "BRAIN": "template",
-    "BRAIN_FORMAT": "word",
-    "BRAIN_RESUME": "template",
-    "BRAIN_STOP": "enum:INT|TERM",
-    "BRAIN_HOME_ENV": "word",
     "BRAIN_LOGIN_FAILURE": "str",
     "BRAIN_MODELS": "words",
+    "BRAIN_SIGN_IN": "path",
     "BRAIN_CONNECT": "template",
     "BRAIN_CONNECT_TOKEN": "regex",
     "BRAIN_CONNECT_ENV": "word",
@@ -123,16 +119,14 @@ KEYS["TERM_IMAGE_PASTE"] = "enum:path|none"
 PLACEHOLDERS = {"NAMER": ("prompt", "system_prompt", "model"),
                 "DIGEST": ("prompt", "system_prompt", "model"),
                 "CONTEXT_ARGS": ("context_file", "context_dir", "context_toml"),
-                "BRAIN": ("mcp_config", "model", "system_prompt", "system_prompt_file", "max_turns", "goal_dir", "agent_dir"),
-                "BRAIN_RESUME": ("session_id",),
                 "MCP_ARGS": ("mcp_file", "home")}
 # {mcp_file} in MCP_ARGS: the box's list of MCP servers, $SB_DATA_DIR/mcp-servers.json (swarmbox-mcp)
 # {context_file} in CONTEXT_ARGS: the repository digest of the commit the agent starts on ($SB_STATE_DIR/sysop/digests/<commit>.md, written by the
 # sysop's autocontext, digest.py); {context_dir}: a folder holding it as AGENTS.md (digests/dirs/<commit>); {context_toml}: its text as a TOML
 # basic string. The words are passed only when that file exists
-HOOKS = {"screen": "screen.py", "history": "history.py", "usage": "usage.py", "brain": "brain.py", "shell": "shell.sh", "mcp": "mcp.sh", "statusline": "statusline.sh", "chat": "chat.mjs",
+HOOKS = {"screen": "screen.py", "history": "history.py", "usage": "usage.py", "shell": "shell.sh", "mcp": "mcp.sh", "statusline": "statusline.sh", "chat": "chat.mjs",
          "terminal": "terminal.mjs", "icon": "icon.svg", "settings": "settings.json", "trust": "trust.sh", "power": "power.py"}
-HOOK_FUNCS = {"screen.py": ("state",), "history.py": ("messages",), "usage.py": ("sources", "records"), "brain.py": ("adapter",),
+HOOK_FUNCS = {"screen.py": ("state",), "history.py": ("messages",), "usage.py": ("sources", "records"),
               "power.py": ("event",)}
 
 
@@ -300,12 +294,10 @@ def _agent_from(dirpath, level, conf, values, env):
         # (dir_env: a variable that, when set, is the folder that stands for the first one of dir)
         "reply": {"format": values.get("REPLY", ""), "dir": values.get("REPLY_DIR", ""), "dir_env": values.get("REPLY_DIR_ENV", "")},
         "namer": values.get("NAMER", ""),
-        "brain": values.get("BRAIN", ""),
-        # how the sysop runs that brain (docs/sysop-design.md, "Why a CLI brain behind MCP"): the adapter of its output, how it resumes, how it is stopped
-        # politely, the variable that points it at a home of its own, the words of its output that mean "not logged in"
-        "brain_opts": {"format": values.get("BRAIN_FORMAT") or "text", "resume": values.get("BRAIN_RESUME", ""),
-                       "stop": values.get("BRAIN_STOP") or "TERM", "home_env": values.get("BRAIN_HOME_ENV", ""),
-                       "login_failure": values.get("BRAIN_LOGIN_FAILURE", "")},
+        # the Sysop can think with this agent (BRAIN_MODELS: its adapter knows how to close it, docs/chat-mode.md): the words that mean "not logged in"
+        "brain_login_failure": values.get("BRAIN_LOGIN_FAILURE", ""),
+        # the file of the person's sign-in (under the home) that it is given a copy of when the box has no key for it
+        "brain_sign_in": values.get("BRAIN_SIGN_IN", ""),
         # how the Studio connects that brain to the user's account (docs/sysop-design.md, "The hermetic brain"): a command that prints a long-lived
         # token once the user authorized it in a browser, the regex of that token in its output, and the variable it goes in
         "brain_connect": {"cmd": values.get("BRAIN_CONNECT", ""), "token": values.get("BRAIN_CONNECT_TOKEN", ""),

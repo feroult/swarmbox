@@ -1,58 +1,14 @@
 """The brain's side of the MCP server: `swarmbox-sysop mcp-proxy SOCKET`. It lives as long as the brain does, so it imports nothing but the
 standard library (__main__ runs it without the rest of the package; mcpserver.py re-exports it).
 """
+import io
 import json
+import socket
 import sys
+import threading
 
 
 NO_GOAL = "no goal is running: the sysop's tools answer only while a goal runs"
-
-
-def proxy(path, fin=None, fout=None, reconnect=False):
-    """`swarmbox-sysop mcp-proxy SOCKET`: what the brain starts as its MCP server. It only carries bytes between its standard streams and
-    the socket of the real server, which the service runs outside the brain's sandbox: the server's writes (its files, the core,
-    git) are not limited by the brain's Landlock domain, and the server's environment is not the brain's.
-
-    With reconnect (a resident brain, docs/sysop-design.md, "The resident process"): the brain lives across goals but each goal has a server of its
-    own on the same socket path. The proxy connects when a message arrives and it has no connection, keeps its own standard output open when
-    the server closes (the goal ended), and answers a request that has no server behind it with an error of its own."""
-    import socket
-    import threading
-    fin = fin if fin is not None else open(sys.stdin.fileno(), "rb", buffering=0, closefd=False)
-    fout = fout if fout is not None else open(sys.stdout.fileno(), "wb", buffering=0, closefd=False)
-    if reconnect:
-        return _reconnecting_proxy(path, fin, fout)
-    s = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
-    try:
-        s.connect(path)
-    except OSError as e:
-        sys.stderr.write("swarmbox-sysop mcp-proxy: cannot reach the MCP server at %s: %s\n" % (path, e.strerror or e))
-        return 1
-
-    def up():
-        try:
-            while True:
-                b = fin.read(65536)
-                if not b:
-                    break
-                s.sendall(b)
-        except OSError:
-            pass
-        try:
-            s.shutdown(socket.SHUT_WR)
-        except OSError:
-            pass
-    t = threading.Thread(target=up, daemon=True)
-    t.start()
-    try:
-        while True:
-            b = s.recv(65536)
-            if not b:
-                break
-            fout.write(b)
-    except OSError:
-        pass
-    return 0
 
 
 def _request_id(line):
@@ -64,10 +20,16 @@ def _request_id(line):
     return m.get("id") if isinstance(m, dict) and m.get("method") and m.get("id") is not None else None
 
 
-def _reconnecting_proxy(path, fin, fout):
-    import io
-    import socket
-    import threading
+def proxy(path, fin=None, fout=None):
+    """`swarmbox-sysop mcp-proxy SOCKET`: what the model starts as its MCP server. It only carries lines between its standard streams and the socket of the
+    real server, which the service runs outside what shuts the model in: the server's writes (its files, the core, git) are not limited by the model's
+    Landlock domain, and the server's environment is not the model's.
+
+    The model lives across goals, but each goal has a server of its own on the same socket path. The proxy connects when a message arrives and it has no
+    connection, keeps its own standard output open when the server closes (the goal ended), and answers a request that has no server behind it with an
+    error of its own."""
+    fin = fin if fin is not None else open(sys.stdin.fileno(), "rb", buffering=0, closefd=False)
+    fout = fout if fout is not None else open(sys.stdout.fileno(), "wb", buffering=0, closefd=False)
     if isinstance(fin, io.RawIOBase):
         fin = io.BufferedReader(fin)       # whole lines, not one byte per read
     lock = threading.Lock()

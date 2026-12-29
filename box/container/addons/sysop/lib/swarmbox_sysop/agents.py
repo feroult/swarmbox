@@ -15,10 +15,7 @@ import swarmbox_core as core  # noqa: E402,F401  - box-v1, for a program in Pyth
 
 
 def _has_role(a, role):
-    if role == "brain":
-        return bool(a.get("brain") or (a.get("hooks") or {}).get("brain"))
-    field = {"namer": "namer", "digest": "digest"}[role]
-    return bool(a.get(field))
+    return bool(a.get({"brain": "brain_models", "namer": "namer", "digest": "digest"}[role]))
 
 
 def _has_login(a, env):
@@ -33,7 +30,7 @@ def _has_login(a, env):
 
 
 def pick(role, env=None):
-    """The agent that serves the sysop as `role` ("brain": its BRAIN or brain.py hook, "namer": its NAMER, "digest": its DIGEST):
+    """The agent that serves the sysop as `role` ("brain": it can be closed, as its BRAIN_MODELS says, "namer": its NAMER, "digest": its DIGEST):
     the default agent of the box (when it has a login, or no other candidate does), else the first agent in SWARMBOX_WITH, else
     any installed candidate that already has a login, else the first installed agent, else the first on PATH."""
     env = os.environ if env is None else env

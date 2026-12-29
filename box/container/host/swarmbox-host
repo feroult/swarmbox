@@ -790,12 +790,9 @@ validate_value() {
             [ "${#V_OUT}" -le 500 ] || { _bad "it must be at most 500 characters."; return 1; }
             ;;
         sysop.brain)
-            [ "${#V_OUT}" -le 2000 ] || { _bad "it must be at most 2000 characters."; return 1; }
-            # the service refuses a command without {mcp_config} and the box would start with no sysop and no word about it; a plain
-            # word is auto or the name of an agent whose addon declares a brain (the box checks which agents it has)
+            # auto, or the name of an agent whose addon says it can be the brain (the box checks which agents it has)
             case $V_OUT in
-                *'{mcp_config}'*) ;;
-                *[!a-z0-9_-]*|[!a-z0-9]*) _bad "it must be auto, the name of an agent (claude) or a command that contains {mcp_config} (the file that tells the brain where the tools are)."; return 1 ;;
+                ''|*[!a-z0-9_-]*|[!a-z0-9]*) _bad "it must be auto or the name of an agent (claude)."; return 1 ;;
             esac
             ;;
         sysop.model)

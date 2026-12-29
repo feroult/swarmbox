@@ -31,7 +31,7 @@ export const TERM_DEFAULTS = Object.freeze({
 });
 const TERM_INT_KEYS = ['resize_quiet_ms', 'resize_cap_ms', 'resize_client_fallback_ms', 'hydrate_gap_ms', 'hydrate_min_bytes',
   'hydrate_flush_ms', 'hydrate_cap_ms', 'late_redraw_ms', 'settle_ms'];
-const HOOKS = { screen: 'screen.py', history: 'history.py', usage: 'usage.py', brain: 'brain.py', shell: 'shell.sh', mcp: 'mcp.sh', statusline: 'statusline.sh', chat: 'chat.mjs',
+const HOOKS = { screen: 'screen.py', history: 'history.py', usage: 'usage.py', shell: 'shell.sh', mcp: 'mcp.sh', statusline: 'statusline.sh', chat: 'chat.mjs',
   terminal: 'terminal.mjs', icon: 'icon.svg', settings: 'settings.json', trust: 'trust.sh', power: 'power.py' };
 
 // parseConf(text) -> { values, problems }: the KEY=value pairs of an agent.conf text (same rules as parse_conf in Python).
@@ -172,9 +172,8 @@ function agentFrom(dir, level, conf, values, env) {
     history: { kind: values.HISTORY || '', file: values.HISTORY_FILE || '', file_env: values.HISTORY_FILE_ENV || '', fields: words(values.HISTORY_FIELDS) },
     reply: { format: values.REPLY || '', dir: values.REPLY_DIR || '', dir_env: values.REPLY_DIR_ENV || '' },
     namer: values.NAMER || '',
-    brain: values.BRAIN || '',
-    brain_opts: { format: values.BRAIN_FORMAT || 'text', resume: values.BRAIN_RESUME || '', stop: values.BRAIN_STOP || 'TERM',
-      home_env: values.BRAIN_HOME_ENV || '', login_failure: values.BRAIN_LOGIN_FAILURE || '' },
+    brain_login_failure: values.BRAIN_LOGIN_FAILURE || '',
+    brain_sign_in: values.BRAIN_SIGN_IN || '',
     brain_connect: { cmd: values.BRAIN_CONNECT || '', token: values.BRAIN_CONNECT_TOKEN || '', env: values.BRAIN_CONNECT_ENV || '' },
     auth_device_cmd: values.AUTH_DEVICE_CMD || '',
     auth_oauth_cmd: values.AUTH_OAUTH_CMD || '',

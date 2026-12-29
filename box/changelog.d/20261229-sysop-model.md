@@ -1,0 +1,4 @@
+- Changed: the Sysop's model runs in the engine of the Chat, as a closed session of the box; a box whose kernel has no Landlock starts none unless `SWARMBOX_SYSOP_SANDBOX=0`
+- Changed: the Sysop with Antigravity needs no key: it uses a copy of the sign-in you made in a tab
+- Removed: `sysop.brain` as a command template; it is `auto` or an agent that can be closed (Claude Code, Antigravity)
+- Removed: `SWARMBOX_SYSOP_SESSION_TTL`; an idle model sleeps as any chat does (`SWARMBOX_CHAT_SLEEP_MINUTES`, 30)

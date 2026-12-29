@@ -102,7 +102,7 @@ function sessionOf(thread, turnsById, now) {
   const pending = pendingOf(thread.asks.find((a) => a.kind === 'approval'));
   const [state, sentence, code = ''] = doing(thread, turn, pending, now);
   return {
-    id: thread.id, name: thread.name, scope: thread.scope || 'all', autonomy: thread.autonomy, archived: thread.archived, created: ms(thread.created_at), state, sleeping: thread.state === 'sleeping',
+    id: thread.id, name: thread.name, scope: thread.scope || 'all', autonomy: thread.autonomy, archived: thread.archived, created: ms(thread.created_at), state,
     sentence: sentence.slice(0, 160), error_code: code, goal_id: thread.turn_id || '', pending, question: questionOf(thread.asks.find((a) => a.kind === 'question')),
     queue: thread.queue.map((q) => ({ id: q.turn_id, source: q.source, text: q.text, queued: ms(q.queued_at), automation_name: q.run ? q.run.name : '', run: q.run ? q.run.number : 0 })),
     queue_len: thread.queue.length, preview: thread.preview, turns: turns.map((t) => turnOf(t, thread)),
@@ -182,7 +182,7 @@ export function panelOf(view, { terminals = [], home = '', now = Date.now() } = 
   const began = threads.length ? ms(threads[0].began_at) : 0;
   return {
     bot: { id: bot.id, name: bot.name, about: bot.about, blocks: bot.blocks, installed: bot.installed },
-    up, down: up ? '' : DOWN[bot.problem && bot.problem.code] || 'stopped', log: up ? '' : pathOf(bot.log, home), state: first.state === 'sleeping' ? 'idle' : first.state,
+    up, down: up ? '' : DOWN[bot.problem && bot.problem.code] || 'stopped', log: up ? '' : pathOf(bot.log, home), state: first.state,
     ...Object.fromEntries(['sentence', 'error_code', 'goal_id', 'pending', 'question', 'queue', 'queue_len', 'turns'].map((k) => [k, first[k]])),
     // a turn is sent once: the first thread's are `turns` above, and an archived one, which nobody draws, only says when they change
     sessions: sessions.map(({ turns: mine, ...s }, i) => ({ ...s, ...(!i ? {} : s.archived ? { turns_hash: createHash('sha1').update(s.preview).digest('hex').slice(0, 12) } : { turns: mine }) })),

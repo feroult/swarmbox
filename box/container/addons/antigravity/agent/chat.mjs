@@ -58,12 +58,10 @@ export default ({ acp, usageText, env }) => {
     command: (S, launch) => ({ args: ['acp', ...(isBypass(S) ? launch.yolo : []), ...launch.mcp, ...launch.context] }),
     // Closed (chat/closed.mjs): its settings deny it a shell, the web and any write, and what they leave to be asked (a file outside its folder) the engine
     // refuses. It reads what its servers offer from its own folder, so reading itself is not denied. Measured with 1.6.4.
-    closed(S, { profile, home, write, env: given, owner }) {
+    closed(S, { profile, write, env: given }) {
       const calls = profile.servers.flatMap((s) => s.calls.map((c) => `\`${c}\` of \`${s.name}\``));
       const how = calls.length ? `\n\nWhat you can call, each with \`call_mcp_tool\` (\`ServerName\`, \`ToolName\`, \`Arguments\`): ${calls.join(', ')}. Never call a file, shell or browser function of your own: they are refused.` : '';
-      const token = path.join('.gemini', 'antigravity-cli', 'antigravity-oauth-token');
       const key = given.GEMINI_API_KEY || given.GOOGLE_API_KEY;
-      if (!key) { try { write(token, fs.readFileSync(path.join(owner, token), 'utf8')); } catch (_) { /* not signed in: it says so */ } }
       write(path.join('.gemini', 'antigravity-cli', 'settings.json'), JSON.stringify({
         toolPermission: 'request-review', allowNonWorkspaceAccess: false, showFeedbackSurvey: false, ...(key ? { modelProvider: 'gemini' } : {}),
         permissions: { allow: profile.servers.map((s) => `mcp(${s.name}/*)`), deny: ['write_file(*)', 'command(*)', 'read_url(*)', 'execute_url(*)', 'download_url(*)'] },

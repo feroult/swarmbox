@@ -98,11 +98,11 @@ def build_prompt(inp):
     return head + body + "--- SCREEN START ---\n%s\n--- SCREEN END ---\n" % str(inp.get("screen") or "")[-SCREEN_CHARS:]
 
 
-def default_reader(inp, env=None, timeout=TIMEOUT, brain_home=None, log=None):
+def default_reader(inp, env=None, timeout=TIMEOUT, home=None, log=None):
     """A one-shot call of the namer an agent declares, with SUMMARIZER as its system prompt. The raw answer; SummaryError when it fails."""
     try:
         cmd, stdin = autoname.namer_argv(build_prompt(inp), env=env, system_prompt=SUMMARIZER)
-        return autoname.run_oneshot(cmd, stdin, env, timeout, brain_home=brain_home, log=log, task="summary")
+        return autoname.run_oneshot(cmd, stdin, env, timeout, home=home, log=log)
     except autoname.NamerError as e:
         raise SummaryError(str(e))
 
@@ -191,8 +191,8 @@ class Summarizer:
         self.tabs = tabs or tabsclient.Tabs()
         self.env = os.environ if env is None else env
         self.log = log or (lambda m: None)
-        bhome = getattr(paths, "brain_home", None)
-        self.reader = reader or (lambda inp: default_reader(inp, env=env, brain_home=bhome, log=self.log))
+        home = getattr(paths, "oneshot_home", None)
+        self.reader = reader or (lambda inp: default_reader(inp, env=env, home=home, log=self.log))
         self.clock = clock
         self.requests = requests or (lambda agent, cwd: usermsgs.recent(agent, cwd, now=self.clock()))
         self.backoff = backoff

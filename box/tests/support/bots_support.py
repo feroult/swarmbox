@@ -37,6 +37,7 @@ class BotsWorld(unittest.TestCase):
         self.env.update(PATH=bin_dir + ":" + self.env["PATH"], XDG_STATE_HOME=self.env["SB_STATE_DIR"], SB_STATE_DIR=os.path.join(self.env["SB_STATE_DIR"], "swarmbox"),
                         SWARMBOX_TEST_LIB=SCRIPTS, SWARMBOX_TEST_BLOCKS_DIR=os.path.join(ROOT, "container"), SWARMBOX_TEST_RUN_DIR=self.env["SB_RUN_DIR"],
                         SWARMBOX_TEST_FAKE_CLAUDE_SCRIPT=self.script_file, SWARMBOX_SYSOP_PRESEED="0", SWARMBOX_SYSOP_AUTONOMY="confirm-risky", SWARMBOX_SYSOP_COUNTDOWN="0")
+        self.tabs.model._env = self.env      # the script of the model is told by the environment of the box
         self.bots = self.start(["bash", launcher(self, "bots"), "run"], "bots.log")
         self.sock = os.path.join(self.env["SB_RUN_DIR"], "bots", "bots.sock")
         self.assertTrue(wait_until(lambda: os.path.exists(self.sock), 10), "the service did not start")

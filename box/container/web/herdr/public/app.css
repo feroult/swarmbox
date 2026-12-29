@@ -9031,10 +9031,6 @@ a.spop-link-btn { text-decoration: none; }
 .sysop-sess-dot[data-state="waiting"] {
   background: var(--warn);
 }
-.sysop-sess-dot[data-state="sleeping"] {
-  background: transparent;
-  border: 1.5px solid var(--text-dim);
-}
 .sysop-sess-chip {
   font-family: var(--mono);
   font-size: var(--fs-sm);

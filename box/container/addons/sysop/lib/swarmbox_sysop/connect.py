@@ -1,14 +1,15 @@
 """Connect the sysop's brain to the user's account (docs/sysop-design.md, "The hermetic brain").
 
-The brain runs hermetic (a home of its own): a login made in a tab (the agent, then its /login) is never seen by it, and is never shared, as an
-OAuth refresh rotates the refresh token and a copy would log the other side out. So the brain logs in with a token of its own: the
+The model runs closed, in a home of its own (docs/chat-mode.md, "A closed agent"): a login made in a tab is not seen by it. An agent whose sign-in can be
+used from two homes says where it is (BRAIN_SIGN_IN), and a copy is given. The others' is never shared, as an OAuth refresh rotates the refresh token and
+a copy would log the other side out: their brain logs in with a token of its own. The
 agent's BRAIN_CONNECT command (Claude Code's setup-token) shows a link, the user authorizes it in a browser and pastes the code
 back, and the command prints a long-lived token. This module runs that command for the Web Studio, keeps the token, and gives it to the
 brain.
 
   <state>/sysop/login.json   {"agent", "env", "token", "saved"}, mode 0600: the token the brain gets as `env` when the service's
                              environment has none of the agent's SECRET_ENV (a token of the host always wins). Outside every brain
-                             home: the brain may read it (it gets the token anyway), never write it (Landlock).
+                             home: the model may read it (it gets the token anyway), never write it (Landlock).
   <run>/sysop/connect.json   the connect session, written by its runner only: {"id", "state", "url", "error", "started", "updated",
                              "pid"}. state is starting | waiting (url is the link to open) | checking (the code was sent) | done |
                              failed (error: no_program, not_supported, code_rejected, expired, cancelled, failed). Never the code
@@ -97,7 +98,8 @@ def login_env(opts, base):
 
 
 def login_state(opts, base):
-    """How the brain logs in, for status.json and the Studio: {"via": "env" (the host's variable) | "saved" (a connect) | "none",
+    """How the brain logs in, for status.json and the Studio: {"via": "env" (the host's variable) | "saved" (a connect) | "agent" (the
+    person's sign-in to the agent, in a tab) | "none",
     "connect": whether its agent can be connected from the Studio, "oauth": whether it has a browser BRAIN_CONNECT command,
     "saved": when it was connected}."""
     has_oauth = bool((opts.get("connect") or {}).get("cmd"))
@@ -110,6 +112,8 @@ def login_state(opts, base):
     elif login_env(opts, base):
         out["via"] = "saved"
         out["saved"] = (saved(base, agent=opts.get("agent")) or {}).get("saved")
+    elif opts.get("sign_in") and os.path.exists(os.path.join(base.get("HOME") or "/", opts["sign_in"])):
+        out["via"] = "agent"
     return out
 
 
@@ -320,18 +324,18 @@ def run(pth, sid, opts, env, clock=time.time, log=None):
     var = c.get("env") or ""
     if not argv or pattern is None or not c.get("token") or not ENV_NAME.fullmatch(var):
         return end("failed", "not_supported")
-    from . import brain
+    from . import oneshot
     prog = shutil.which(argv[0], path=env.get("PATH"))
     if prog is None:
         return end("failed", "no_program")
-    prog = brain.real_program(prog, opts, log=log)
+    prog = oneshot.real_program(prog, opts, log=log)
     home_root = os.path.join(pth.run, "connect-home")
     shutil.rmtree(home_root, ignore_errors=True)
     home = {"root": pathsmod.private_dir(home_root)}
-    for k in ("config", "tmp"):
+    for k in ("tmp",):
         home[k] = pathsmod.private_dir(os.path.join(home_root, k))
     # the command's environment: what a program needs, a home of its own, and no login at all (the user's or the host's)
-    cenv = brain.environment({}, dict(opts, secrets=[]), home, base=env)
+    cenv = oneshot.environment(dict(opts, secrets=[], agent=""), home, base=env)
     cenv["PATH"] = os.path.dirname(prog) + os.pathsep + cenv.get("PATH", "")
     cenv["TERM"] = "xterm-256color"
     cenv["BROWSER"] = "true"          # nothing to open in the box: the command prints the link, which the Studio shows

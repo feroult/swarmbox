@@ -182,7 +182,7 @@ def saved(agent_id, env=None):
 def _agent_shares_brain(agent):
     if not agent:
         return False
-    return bool(agent.get("brain") or (agent.get("hooks") or {}).get("brain"))
+    return bool(agent.get("brain_models"))
 
 
 def save(agent_id, var, token, via="apikey", env=None, clock=time.time, sync_sysop=True):

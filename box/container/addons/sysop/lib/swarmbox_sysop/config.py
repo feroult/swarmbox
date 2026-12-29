@@ -5,10 +5,7 @@ default. A wrong value raises ConfigError with a line that names the variable: t
 The ranges below are the ones `swarmbox config set` enforces (swarmbox-host, validate_value); where load() takes a wider range, it is said
 in brackets. APPROVAL_TIMEOUT and MAX_GOALS are not `swarmbox config` keys: only load() checks them.
 
-  SWARMBOX_SYSOP_BRAIN             `auto` (default: the brain an agent of the box declares), an agent's name (its preset) or a command
-                                   template, see brain.py: split into words like a shell would, but never run
-                                   by a shell. {mcp_config} is required; {model}, {system_prompt_file}, {system_prompt}, {max_turns} and {goal_dir}
-                                   are known; leading NAME=value words are environment; {{ and }} are literal braces
+  SWARMBOX_SYSOP_BRAIN             the agent the sysop thinks with: `auto` (default: agents.pick) or the name of one that can be closed (model.py)
   SWARMBOX_SYSOP_TOPIC             the bus topic the sysop listens on for goals (default goal); voice publishes on its own voice.topic: they meet by
                                    the same name. 1 to 63 characters of a-z 0-9 . _ - (a digit or a letter first)
   SWARMBOX_SYSOP_GROUP             the group the sysop subscribes with (default sysop; same characters): sysops of one group share the goals, one gets each
@@ -53,7 +50,6 @@ DEFAULTS = {
 ENV = {k: "SWARMBOX_SYSOP_" + k.upper() for k in DEFAULTS}
 AUTONOMY = ("confirm-all", "confirm-risky", "auto", "full-auto")
 SUMMARIES = ("auto", "on", "off")
-MAX_BRAIN = 2000
 
 Config = namedtuple("Config", sorted(DEFAULTS))
 
@@ -90,7 +86,7 @@ def load(env):
     for key, default in DEFAULTS.items():
         v = env.get(ENV[key], "")
         raw[key] = v if v.strip() != "" else default
-        if "\0" in raw[key] or (key != "brain" and ("\n" in raw[key] or "\r" in raw[key])):
+        if any(c in raw[key] for c in "\0\n\r"):
             raise ConfigError("%s: no line breaks or NUL allowed" % ENV[key])
     v = {}
     for key in ("topic", "group"):
@@ -98,14 +94,8 @@ def load(env):
             raise ConfigError("%s: a name of 1 to 63 characters (a-z 0-9 . _ -, a letter or a digit first)" % ENV[key])
         v[key] = raw[key]
     brain = raw["brain"].strip()
-    if len(brain) > MAX_BRAIN:
-        raise ConfigError("%s: at most %d characters" % (ENV["brain"], MAX_BRAIN))
-    from . import brain as brainmod            # the template is checked where it is understood
-    if brain != brainmod.AUTO:                 # auto is resolved for each goal: the agents of the box may change
-        try:
-            brainmod.parse_template(brain)
-        except brainmod.TemplateError as e:
-            raise ConfigError("%s: %s" % (ENV["brain"], e))
+    if not BRAIN_NAME_RE.fullmatch(brain):     # whether that agent can be it is asked at each goal: the agents of the box may change
+        raise ConfigError("%s: auto or the name of an agent" % ENV["brain"])
     v["brain"] = brain
     if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._:/-]{0,99}", raw["model"]):
         raise ConfigError("%s: a model name (letters, digits and . _ : / -, no blanks or quotes)" % ENV["model"])
@@ -145,7 +135,7 @@ def _whole(v):
 
 def file_settings(path):
     """The settings of <state>/sysop/config.json that win over SWARMBOX_SYSOP_*: ({key: value}, why). Each key of FILE_KEYS is taken when it is
-    valid (brain auto or an agent's name, never a command template; countdown a number from 0 to 60; autoname and autocontext booleans) and
+    valid (brain auto or an agent's name; countdown a number from 0 to 60; autoname and autocontext booleans) and
     left out otherwise, with why naming the first one left out; no file is ({}, None), a damaged one ({}, why)."""
     import json
     try:
@@ -164,7 +154,7 @@ def file_settings(path):
     out, why = {}, None
     checks = {
         "autonomy": lambda v: v in AUTONOMY,
-        "brain": lambda v: isinstance(v, str) and BRAIN_NAME_RE.fullmatch(v) is not None and v != "custom",
+        "brain": lambda v: isinstance(v, str) and BRAIN_NAME_RE.fullmatch(v) is not None,
         "model": lambda v: isinstance(v, str) and MODEL_RE.fullmatch(v) is not None,
         "countdown": lambda v: isinstance(v, (int, float)) and not isinstance(v, bool) and v == v and 0 <= v <= 60,
         "autoname": lambda v: isinstance(v, bool),

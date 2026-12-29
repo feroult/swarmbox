@@ -1,4 +1,4 @@
-"""Sysop > Connect (connect.py, docs/sysop-design.md, "The hermetic brain"): the brain gets a login of its own from the agent's BRAIN_CONNECT command.
+"""Sysop > Connect (connect.py, docs/sysop-design.md, "The model"): the brain gets a login of its own from the agent's BRAIN_CONNECT command.
 `swarmbox-sysop connect start` runs it detached in a pseudo-terminal with a home of its own, the link it shows is in the session, the code
 the user pastes goes to it (its Enter a moment later, alone), and the token it prints is saved (0600) and given to a hermetic brain only
 when the host gives none. A refused code, a cancel, a dead runner: the session says why and nothing is saved. The Studio reads the login
@@ -22,7 +22,7 @@ sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."
 import sysop_support as ss  # noqa: E402
 from helpers import ROOT  # noqa: E402
 
-from swarmbox_sysop import brain, connect  # noqa: E402
+from swarmbox_sysop import connect, model  # noqa: E402
 
 TOKEN = "sk-ant-oat01-" + "Ab3_-" * 19
 URL = "https://claude.ai/oauth/authorize?code=true&state=xyz"
@@ -78,9 +78,9 @@ class Connect(unittest.TestCase):
         return self.session()
 
     def opts(self):
-        return brain.options("claude")
+        return model.options("claude")
 
-    def test_the_token_the_command_prints_is_saved_and_a_hermetic_brain_logs_in_with_it(self):
+    def test_the_token_the_command_prints_is_saved_and_the_model_logs_in_with_it(self):
         code, out, _ = self.sysop("connect", "status")
         self.assertEqual(json.loads(out), {"login": {"via": "none", "connect": True}, "session": None})
         code, out, err = self.sysop("connect", "start")
@@ -106,18 +106,14 @@ class Connect(unittest.TestCase):
         self.assertEqual((saved["agent"], saved["env"], saved["token"]), ("claude", "CLAUDE_CODE_OAUTH_TOKEN", TOKEN))
 
         opts = self.opts()
-        home = brain.prepare_home(os.path.join(self.pth.state, "brain"))
-        self.assertEqual(brain.environment({}, opts, home, base=self.env).get("CLAUDE_CODE_OAUTH_TOKEN"), TOKEN)
-        self.assertNotIn("CLAUDE_CODE_OAUTH_TOKEN", brain.environment({}, opts, None, base=self.env), "a brain that is not hermetic: its own env")
+        given = lambda base: model.profile(ss.Env().cfg(), model.agent_of("claude"), "/x.sock", "/lib", base=base)["env"]      # noqa: E731
+        self.assertEqual(given(self.env), {"CLAUDE_CODE_OAUTH_TOKEN": TOKEN})
         host = dict(self.env, CLAUDE_CODE_OAUTH_TOKEN="host-token")
-        self.assertEqual(brain.environment({}, opts, home, base=host)["CLAUDE_CODE_OAUTH_TOKEN"], "host-token", "the host's token wins")
+        self.assertEqual(given(host), {}, "the host's token wins: the engine gives it")
         self.assertEqual(connect.login_state(opts, host)["via"], "env")
         self.assertEqual(connect.login_state(opts, self.env)["via"], "saved")
-        # a resident brain started before the connect is started again (its environment is fixed at its start)
-        connected = brain.login_key(opts, self.env)
         self.assertEqual(self.sysop("disconnect")[0], 0)
-        self.assertNotEqual(brain.login_key(opts, self.env), connected)
-        self.assertNotIn("CLAUDE_CODE_OAUTH_TOKEN", brain.environment({}, opts, home, base=self.env))
+        self.assertEqual(given(self.env), {})
         self.assertEqual(self.sysop("disconnect")[0], 1, "nothing left to forget")
 
     def test_a_refused_code_saves_nothing_and_the_session_says_so(self):
@@ -144,7 +140,7 @@ class Connect(unittest.TestCase):
     def test_a_code_is_one_printable_line_and_a_brain_without_connect_is_refused(self):
         self.assertEqual(self.sysop("connect", "code", stdin="x\x1b[2Jy\n")[0], 2)
         self.assertEqual(self.sysop("connect", "code", stdin="good#state\n")[0], 1, "no session")
-        code, _, err = self.sysop("connect", "start", env=dict(self.env, SWARMBOX_SYSOP_BRAIN="sh -c 'exit 1' {mcp_config}"))
+        code, _, err = self.sysop("connect", "start", env=dict(self.env, SWARMBOX_SYSOP_BRAIN="codex"))
         self.assertEqual(code, 2, err)
         self.assertIsNone(connect.session(self.pth))
 

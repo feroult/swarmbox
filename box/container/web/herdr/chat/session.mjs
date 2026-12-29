@@ -191,6 +191,7 @@ export class Session {
     if (d === 'i' || d === 'o' || d === 'hist') this.last = this.now;
     switch (d) {
       case 'start':
+        this.stderr = '';
         this.x = {};
         this.patch({ proc: true, run: this.info.run + 1, place: 'chat', tab: null, error: null, turn: false, activity: '' });
         this.adapter.begin(this, v);
@@ -200,7 +201,7 @@ export class Session {
         if (lost) this.outcome = 'failed';
         this.settle();
         this.patch({ proc: false, turn: false, activity: '', tasks: [] });
-        if (lost) this.notice('died', `The agent's process ended in the middle of a turn (${v.signal || `code ${v.code}`}).`, { level: 'error', why: String(v.signal || v.code) });
+        if (lost) this.notice('died', `The agent's process ended in the middle of a turn (${v.signal || `code ${v.code}`}).`, { level: 'error', why: String(v.signal || v.code), ...(this.stderr ? { said: this.stderr.slice(-500) } : {}) });
         else if (v.code && !v.asked && !this.info.login && !(this.info.nativeId && this.adapter.ready(this))) { // it never came to listen
           const why = this.stderr || `code ${v.code}`;
           this.patch({ error: why });

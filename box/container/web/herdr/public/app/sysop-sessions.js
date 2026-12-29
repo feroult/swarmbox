@@ -50,7 +50,7 @@ export function activeSessionsOf(rawSysop) {
   if (!all.length) {
     return [{
       id: 'default', name: 'default', scope: 'all', autonomy: null, archived: false,
-      state: (rawSysop && rawSysop.state) || 'off', sleeping: false,
+      state: (rawSysop && rawSysop.state) || 'off',
       sentence: (rawSysop && rawSysop.sentence) || '',
       error_code: (rawSysop && rawSysop.error_code) || '',
       goal_id: (rawSysop && rawSysop.goal_id) || '',
@@ -88,8 +88,7 @@ export function projectSysopSession(rawSysop) {
   }
   return {
     ...rawSysop,
-    state: cur.state === 'sleeping' ? 'idle' : cur.state,
-    sleeping: Boolean(cur.sleeping),
+    state: cur.state,
     sentence: cur.sentence || '',
     error_code: cur.error_code || '',
     goal_id: cur.goal_id || '',
@@ -116,7 +115,6 @@ function dotStateOf(s) {
   if (state.sysopPanel && DOWN_PANELS.has(state.sysopPanel.name)) return 'down';
   if (s.state === 'working' || s.state === 'queued') return 'working';
   if (s.state === 'allow?' || s.state === 'sending') return 'waiting';
-  if (s.sleeping || s.state === 'sleeping') return 'sleeping';
   return 'idle';
 }
 

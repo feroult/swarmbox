@@ -85,7 +85,7 @@ export function reader({ run, state, home, files, settings, installed, now = Dat
     if (!l || typeof l !== 'object') return null;
     const seconds = now() / 1000;
     const saved = files.changed(at('login.json')) / 1000;
-    const via = l.via === 'env' ? 'host' : saved && (l.via === 'saved' || saved > (status.updated || 0)) ? 'saved' : 'none'; // a login just made is there before the engine says so
+    const via = l.via === 'env' ? 'host' : saved && (l.via === 'saved' || saved > (status.updated || 0)) ? 'saved' : l.via === 'agent' ? 'agent' : 'none'; // a login just made is there before the engine says so
     const s = files.json(ran('connect.json'));
     let attempt = null;
     if (s && s.id) {
@@ -180,14 +180,14 @@ export function reader({ run, state, home, files, settings, installed, now = Dat
         turn_id: q.id, source: word(q.source, 'web'), text: text(q.text), queued_at: when(q.queued), run: q.automation_name ? { name: short(q.automation_name, 80), number: Math.floor(Number(q.run)) || 0 } : null,
       }));
       return {
-        ...t, state: !up ? 'off' : asks.length || (busy && goal.state === 'waiting_approval') ? 'waiting' : busy ? 'working' : queue.length ? 'queued' : slot.sleeping ? 'sleeping' : 'idle',
+        ...t, state: !up ? 'off' : asks.length || (busy && goal.state === 'waiting_approval') ? 'waiting' : busy ? 'working' : queue.length ? 'queued' : 'idle',
         turn_id: current || (turns.length ? turns.at(-1).id : null), asks, queue, preview: previewOf(turns.at(-1)), turns: t.archived ? [] : turns.map((x) => x.id),
       };
     });
 
     const rank = { active: 0, paused: 1, ended: 2 };
     const asks = list.flatMap((t) => t.asks);
-    const busiest = up && ['waiting', 'working', 'queued', 'sleeping', 'idle'].find((s) => (s === 'sleeping' ? list.every((t) => t.state === s) : list.some((t) => t.state === s)));
+    const busiest = up && ['waiting', 'working', 'queued', 'idle'].find((s) => list.some((t) => t.state === s));
     return {
       state: busiest || 'off', problem: up ? null : { ...down(), until: null, fields: {} }, log: files.has(at('serve.log')) ? place(at('serve.log')) : null, threads: list, turns: shown, asks, running,
       blocks: {

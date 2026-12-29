@@ -234,12 +234,9 @@ Every key but `ID` is optional. The keys (`KEYS` in `swarmbox_agents.py`):
 | `REPLY`, `REPLY_DIR`, `REPLY_DIR_ENV` | the format of its transcript (`claude-jsonl` or `codex-rollout`), its folder under the home, and the variable that stands for that folder: the last answer on the Studio's agent card ([sidebar-order.md](sidebar-order.md)) | none: the card shows the status line |
 | `NAMER`, `NAMER_MODEL` | the sysop's tab namer, a one-shot call (`{prompt}`, `{system_prompt}`, `{model}`), and its model | not a namer |
 | `DIGEST`, `DIGEST_MODEL` | the one-shot call that writes the repository digest (same placeholders), and its model | not a digest writer |
-| `BRAIN`, `MODEL`, `BRAIN_MODELS` | the sysop's brain as a command template (`{mcp_config}`, `{model}`, `{system_prompt}`, `{system_prompt_file}`, `{max_turns}`, `{goal_dir}`, `{agent_dir}`), its default model, the models offered | not a brain (unless `agent/brain.py`) |
-| `BRAIN_FORMAT` | the adapter that reads the brain's output (`claude-stream-json`, `agy-stream-json`) | `text` |
-| `BRAIN_RESUME` | the words that resume a brain session (`{session_id}`) | none |
-| `BRAIN_STOP` | the signal sent first when the brain must stop (`INT` or `TERM`) | `TERM` |
-| `BRAIN_HOME_ENV` | the variable that points the brain at a home of its own | none |
-| `BRAIN_LOGIN_FAILURE` | a regular expression of its output that means "not logged in" | none |
+| `BRAIN_MODELS`, `MODEL` | the models offered when the sysop thinks with it, and the default one. Declared only by an agent whose `chat.mjs` has `closed` ([chat-mode.md](chat-mode.md), "A closed agent") | cannot be the sysop's brain |
+| `BRAIN_LOGIN_FAILURE` | a regular expression of what it says that means "not logged in" | Claude's words |
+| `BRAIN_SIGN_IN` | the file of its own sign-in (under the home) that a closed one gets a copy of when it has no key. Only for a login that a second copy does not break (no refresh token that rotates) | none is copied |
 | `BRAIN_CONNECT`, `BRAIN_CONNECT_TOKEN`, `BRAIN_CONNECT_ENV` | the browser login of Sysop > Connect: a command that prints a long-lived token once the user authorized it, the regular expression of that token, and the variable it goes in | none |
 | `LOGIN_HINT` | what to tell the user when it is not logged in | none |
 | `AUTH_DEVICE_CMD` | a device-code login command (prints a URL and a code, waits for the browser) | none |
@@ -253,7 +250,7 @@ The logins of the `AUTH_*` and `BRAIN_CONNECT*` keys are one store per agent (`s
 and, when that agent is the sysop's brain, the brain.
 
 Who declares what among the six: every agent declares `RESUME_ARGS` (`--continue`, Codex `resume --last`). `claude` and `agy` are the
-sysop's namers, digest writers and brains (`claude` with a `BRAIN` template and `brain.py`, `agy` with `brain.py`). All six report their state
+sysop's namers, digest writers and brains. All six report their state
 (OSC 7501), which `swarmbox-tabs` passes on. Only `claude` declares `ANSWER_*` keys. Every agent gets the box's MCP servers from its `agent/mcp.sh` ([mcp.md](mcp.md)).
 
 ### Hooks
@@ -272,7 +269,6 @@ one that fails to import is treated as absent and logged.
 | `usage.py` | `sources(home, env)`, `records(source, home, env)` (below) | `swarmbox usage` | the agent is not counted |
 | `chat.mjs` | the agent in the Chat: a function that takes the kit and returns its adapter ([chat-mode.md](chat-mode.md)) | the chat engine | terminal only |
 | `power.py` | `event(payload)` -> `{"session", ...what changed: "end", "monitor", "cron", "uncron", "wakeup", "monitors", "crons"}` or `None`, from one event of the agent's own hooks; ids, kinds, cron expressions and times only | `swarmbox power hook ID` | only the inferred wait of `background` |
-| `brain.py` | `adapter(opts)` -> the brain adapter (command, input, stream parsing), with `FORMAT` and `MODELS` | the sysop | the `BRAIN` template read as text |
 
 `statusline.sh`, `terminal.mjs` and an `agent/shell.sh` are recognised names in the registry's `hooks` flags; no shipped agent has
 them, and nothing runs them (the status line is `swarmbox-statusline` for every agent; an addon's root `shell.sh` is the shell function).

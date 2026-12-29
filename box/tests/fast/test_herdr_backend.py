@@ -5,7 +5,7 @@
     + heuristic fallback, error codes)
   - container/scripts/mux/herdr.sh (serve init + config seeding, attach interactive,
     attach command + exit code + detach; the `swarmbox-web` dispatch is in test_voice_web.py)
-  - Sysop integration (brain.write_mcp_config forwarding mux env, risk.py guarding hc/herdr)
+  - Sysop integration (the sources of a goal, risk.py guarding hc/herdr)
   - container/web/herdr/server.mjs (CLI arg parsing and Origin security check via Node)
 
 Zero real `hc` daemon, zero network.
@@ -43,7 +43,7 @@ _spec.loader.exec_module(tabs_mod)
 if SYSOP_LIB not in sys.path:
     sys.path.insert(0, SYSOP_LIB)
 from swarmbox_sysop import agent as sysop_agent  # noqa: E402
-from swarmbox_sysop import brain as sysop_brain  # noqa: E402
+from swarmbox_sysop import prompt as sysop_prompt  # noqa: E402
 from swarmbox_sysop import ipc as sysop_ipc  # noqa: E402
 from swarmbox_sysop import paths as sysop_paths  # noqa: E402
 from swarmbox_sysop import risk as sysop_risk  # noqa: E402
@@ -1093,8 +1093,8 @@ class HerdrSysopAgentTest(unittest.TestCase):
         self.assertEqual(len(st["terminals"]), 1)
         self.assertEqual(st["terminals"][0]["name"], "sysop")
         self.assertEqual(st["terminals"][0]["labels"].get("swarmbox.role"), "sysop")
-        self.assertIn("cockpit", sysop_brain.SOURCE_NOTES)
-        self.assertIn("agent", sysop_brain.SOURCE_NOTES)
+        self.assertIn("cockpit", sysop_prompt.SOURCE_NOTES)
+        self.assertIn("agent", sysop_prompt.SOURCE_NOTES)
 
 
 class PtyViewportOwnershipTest(unittest.TestCase):

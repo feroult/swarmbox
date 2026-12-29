@@ -17,7 +17,7 @@
   swarmbox-sysop automation pause|resume|cancel|restore ID [--by phone]   pause, resume or cancel one of them; restore undoes a
                  cancel within 10 minutes
   swarmbox-sysop notes [list | show NAME | rm NAME]  the sysop's notes (notes.py)
-  swarmbox-sysop mcp                           the MCP server of a goal (the brain's MCP config runs this; SWARMBOX_SYSOP_CONTEXT names the goal)
+  swarmbox-sysop mcp                           the MCP server of a goal (the service runs this; SWARMBOX_SYSOP_CONTEXT names the goal)
   swarmbox-sysop context [DIR] [--force] [--check]   write the repository digest of the commit of DIR (default: here) now, and print its file
                                                (what the service does by itself with sysop.autocontext 1; --force makes it again, as the
                                                Rewrite button of the Web Studio does; the panel shows the call; --check writes nothing)
@@ -63,7 +63,7 @@ import signal
 import sys
 import time
 
-from . import actions, agentwatch, autoname, brain, busclient, config, connect, control, digest, feed, ipc, mcpserver, paths, policy, service, sessions, state, summary, ui_host, watch
+from . import actions, agentwatch, autoname, busclient, config, connect, control, digest, feed, ipc, mcpserver, model, paths, policy, service, sessions, state, summary, ui_host, watch
 
 GOAL_WAIT_POLL = 0.2     # seconds between two looks of `goal --wait` at the state of its goal (the tests make it shorter)
 EXIT = {"no_subscriber": 3, "bus_down": 4, "bus_closed": 4, "too_large": 5, "bad_topic": 6, "bad_request": 6, "bad_body": 6, "busy": 7}
@@ -261,7 +261,7 @@ CONNECT_WORDS = {"no_program": "the brain's program is not installed", "not_supp
 
 def cmd_connect(args):
     pth = paths.Paths()
-    opts = brain.options(_cfg().brain)
+    opts = model.options(_cfg().brain)
     word = args.word or ""
     if word == "run":
         if not args.id:
@@ -273,8 +273,11 @@ def cmd_connect(args):
         print(connect.as_json(pth, opts, os.environ))
         return 0
     if word in ("start", "") and not (opts.get("connect") or {}).get("cmd"):
-        print("swarmbox-sysop: connect: the brain %s cannot be connected from here; %s" % (
-            state.clean(_cfg().brain.split()[0]), brain.login_hint(_cfg().brain.split()[0], opts, True)), file=sys.stderr)
+        try:
+            hint = model.login_hint(model.agent_of(_cfg().brain))
+        except model.NoAgent as e:
+            hint = str(e)
+        print("swarmbox-sysop: connect: the brain %s cannot be connected from here; %s" % (state.clean(_cfg().brain), state.clean(hint)), file=sys.stderr)
         return 2
     if word == "start":
         print(json.dumps(connect.public(connect.start(pth))))
@@ -574,9 +577,9 @@ def self_test():
     problems = []
     try:
         cfg = config.load(os.environ)
-        if cfg.brain != brain.AUTO:       # auto is resolved for each goal: a box without an agent that declares a brain is no broken install
-            brain.parse_template(cfg.brain)
-    except (config.ConfigError, brain.TemplateError) as e:
+        if cfg.brain != model.AUTO:       # auto is resolved for each goal: a box without an agent that can be the brain is no broken install
+            model.agent_of(cfg.brain)
+    except (config.ConfigError, model.NoAgent) as e:
         problems.append(str(e))
     gated = policy.Policy(autonomy="auto")
     verdict = gated.assess_run({"tab": "@1", "cmd": "bash"}, "rm -rf ~")
@@ -675,13 +678,12 @@ def parser():
     no.add_argument("action", nargs="?", choices=("list", "show", "rm"), default="list")
     no.add_argument("name", nargs="?")
     no.set_defaults(fn=cmd_notes)
-    m = sub.add_parser("mcp", help="the MCP server of a goal (the brain's MCP config runs it)")
+    m = sub.add_parser("mcp", help="the MCP server of a goal (the service runs it)")
     m.add_argument("--socket", default=None, help=argparse.SUPPRESS)
     m.set_defaults(fn=lambda a: mcpserver.main(socket_path=a.socket))
-    mp = sub.add_parser("mcp-proxy")         # internal: the brain's MCP config runs it; no help line, so it is not listed
+    mp = sub.add_parser("mcp-proxy")         # internal: the brain's agent runs it; no help line, so it is not listed
     mp.add_argument("socket")
-    mp.add_argument("--reconnect", action="store_true", help=argparse.SUPPRESS)
-    mp.set_defaults(fn=lambda a: mcpserver.proxy(a.socket, reconnect=a.reconnect))
+    mp.set_defaults(fn=lambda a: mcpserver.proxy(a.socket))
     c = sub.add_parser("context", help="write the repository digest of DIR's commit now and print its file")
     c.add_argument("dir", nargs="?", default=".", metavar="DIR", help="a folder of the repository (default: here)")
     c.add_argument("--force", action="store_true", help="make it again even when it is there")

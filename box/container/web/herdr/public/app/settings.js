@@ -1029,6 +1029,9 @@ function renderSysopLogin() {
           if (yes) yes.focus({ preventScroll: true });
         } }));
     }
+  } else if (login.via === 'agent') {
+    desc = t('settings.sysop_login_agent');
+    if (login.connect) buttons.push(el('button', { type: 'button', class: 'sbtn-ghost', text: t('settings.sysop_login_connect'), onClick: connect }));
   } else if (login.connect) {
     desc = t('settings.sysop_login_none');
     buttons.push(el('button', { type: 'button', class: 'sbtn-primary', text: t('settings.sysop_login_connect'), onClick: connect }));
@@ -1137,7 +1140,7 @@ export function renderSysopSection() {
   ])));
 
   // Brain & primary behaviors
-  const brainAgents = state.agentReg.list.filter((a) => a && (a.brain || (a.hooks && a.hooks.brain)));
+  const brainAgents = state.agentReg.list.filter((a) => a && (a.brain_models || []).length);
   const brainByName = (name) => {
     const id = state.agentReg.byName.get(String(name || '').trim().toLowerCase());
     return id ? brainAgents.find((a) => a.id === id) || null : null;

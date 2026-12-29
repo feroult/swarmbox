@@ -88,8 +88,8 @@ class Paths:
     # {"until": epoch seconds} while somebody looks at the box (docs/sysop-design.md, "Tab summaries")
     watching = property(lambda self: os.path.join(self.run, "watching.json"))
 
-    # the brain's own home (docs/sysop-design.md, "The hermetic brain"): its HOME, configuration folder, TMPDIR and working directory; kept across goals
-    brain_home = property(lambda self: os.path.join(self.state, "brain"))
+    # the home of the one-shot calls (oneshot.py)
+    oneshot_home = property(lambda self: os.path.join(self.state, "oneshot"))
 
     def goal_dir(self, goal_id):
         return os.path.join(self.goals, goal_id)

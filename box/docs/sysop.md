@@ -9,7 +9,7 @@ This page says what is there and how to use it. The decisions behind it and thei
 ## The path
 
 ```
-goal (typed, spoken, or from a program) -> bus topic (sysop.topic, default `goal`) -> swarmbox-sysop serve -> the session's brain (resident)
+goal (typed, spoken, or from a program) -> bus topic (sysop.topic, default `goal`) -> swarmbox-sysop serve -> the session's brain
 brain -> tool calls (MCP) -> host policy -> swarmbox-tabs -> herdr-core tab        the panel shows each step
 ```
 
@@ -57,7 +57,7 @@ listed or targeted.
 ## Sessions
 
 The sysop keeps several conversations in parallel, called **sessions**: one per project, say, beside a general one. Each session has its own
-conversation, its own resident brain (its own brain home and CLI session) and its own queue, so a long goal in one session does not hold up
+conversation, its own closed session of the brain and its own queue, so a long goal in one session does not hold up
 another. The `default` session always exists and cannot be archived; the CLI and the cockpit use it unless told otherwise.
 
 - **Create and pick.** In the Web Studio the Sysop panel has a session picker with **+ New session**, and an **Options** menu (scope,
@@ -72,10 +72,10 @@ another. The `default` session always exists and cannot be archived; the CLI and
 - **Global, not per session:** the notes, the automations, the audit file, tab names, tab summaries, repository digests.
   An automation run always goes to the `default` session: its record names no session (the code would honour one that names a live,
   unarchived session, and falls back to `default` otherwise).
-- **Archive** hides a session and keeps its files; **unarchive** brings it back. A session whose brain had no goal for 15 minutes
-  hibernates (`SWARMBOX_SYSOP_SESSION_TTL`, seconds; `0` never); its next goal resumes the same CLI session.
-- At most 24 active sessions. Non-default sessions keep their state under `<state>/sysop/sessions/<id>/`; the `default` session keeps the
-  historical paths (`<state>/sysop/conversation.json`, `<state>/sysop/brain/`).
+- **Archive** hides a session and keeps its files; **unarchive** brings it back. The brain of a session
+  that had no goal for 30 minutes sleeps; its next goal goes on in the same conversation.
+- At most 24 active sessions. Non-default sessions keep their state under `<state>/sysop/sessions/<id>/`; those of the
+  `default` session are in `<state>/sysop/` itself.
 
 ## Automations, questions, notifications and notes
 
@@ -162,7 +162,7 @@ A **blocked** action is refused at once at every level, `full-auto` included, an
 
 ## Stop and budgets
 
-- **Stop.** Press **Stop** in the Sysop composer (or `Esc` in its empty field), or run `swarmbox bot stop` (`Ctrl+A X`). Stop interrupts the brain's turn: the turn ends at once, the process and its CLI session stay for the next goal. A
+- **Stop.** Press **Stop** in the Sysop composer (or `Esc` in its empty field), or run `swarmbox bot stop` (`Ctrl+A X`). Stop interrupts the brain's turn: the turn ends at once, the process and its conversation stay for the next goal. A
   brain that does not end its turn within 3 seconds is killed; the next goal starts a new process on the same session. Stop ends that goal
   only: the goals queued behind it keep their place. The Studio names the goal it stops (`POST /api/bot/stop` with `{"goal_id": ...}`), so
   a stop that arrives after it ended does not end the next one; `swarmbox bot stop --all` also drops the queue, `--session ID` stops only
@@ -190,7 +190,7 @@ as `swarmbox-tabs` on PATH, or as `SWARMBOX_SYSOP_TABS_CMD` says (tests).
 Everything is written to `<state>/sysop/events.jsonl` (the workspace state folder, so it survives a restart): append-only, one JSON object per
 line, mode 0600, in a private folder. It has every goal, each call of the brain with its arguments and session, the result, each decision
 (sent, vetoed, refused, approved, blocked) with the risk and the reasons, the `say` texts and the way the goal ended. Next to it,
-`goals/<id>/` keeps what the brain printed (`stream.jsonl`), its error output and its live events. `swarmbox bot show` shows the service,
+`goals/<id>/` keeps what the brain did and said, as its live events. `swarmbox bot show` shows the service,
 its sessions and its goals.
 
 **The limit.** Past **8 MiB** the audit file is renamed to `events.jsonl.1` (older ones move up to `.2` and `.3`, the oldest is deleted), so
@@ -225,7 +225,7 @@ hour past its time does not run: it ends as missed.
 A crash costs no record: every record file is synced before it replaces the old one, an append file left with NUL bytes at its end is
 repaired at its next write, and readers skip NULs. A damaged record (`automations.json`, `sessions.json`, `conversation.json`) is set aside as
 `<name>.damaged-<time>`, one `damaged_file` line goes to Events, and a new one starts; automation ids are never reused. A damaged
-`conversation.json` means the brain's CLI session is lost: the next goal starts a new one.
+`conversation.json` means the brain's conversation is lost: the next goal starts a new one.
 Five abnormal exits within a minute make the watcher give up: it writes `crashloop` in the run folder, `swarmbox bot show` and the panel
 say so, and `swarmbox-addon prepare` (what the box runs at its start) starts the service again.
 While the bus is away the service retries every 1 to 5 seconds. A goal published in that gap is not delivered: the publisher is told
@@ -233,72 +233,46 @@ While the bus is away the service retries every 1 to 5 seconds. A goal published
 
 ## The brain
 
-`sysop.brain` is `auto` (the default), the name of an agent, or a **command template**. An agent's addon declares a brain with `BRAIN` in its
-`agent/agent.conf` and/or an adapter in `agent/brain.py`, with its default `MODEL`. `auto` takes the brain of the box's default agent when it
-has a login, else of an agent that has a login, else of the default or the first installed agent that declares one. Two agents declare one:
+`sysop.brain` is `auto` (the default) or the name of an agent that can be **closed** ([chat-mode.md](chat-mode.md), "A closed agent"): one that
+can be started with no call of its own. Its addon says so with `BRAIN_MODELS` in `agent/agent.conf`, and which model is the default with `MODEL`.
+`auto` takes the box's default agent when it can be the brain and has a login, else an agent that can and has one, else the default or the first
+installed one that can. Two agents can:
 
-| Agent | Brain | Default model | Login |
-|---|---|---|---|
-| Claude Code (`claude`) | `claude -p` with `--input-format stream-json`: built-in tools off (`--tools ""`), only the sysop's MCP tools allowed, no user or project settings, no hooks, no slash commands | `sonnet` (`haiku`, `opus`) | `CLAUDE_CODE_OAUTH_TOKEN` or `ANTHROPIC_API_KEY`, or **Connect** (below) |
-| Antigravity (`agy`) | `agy` in stream-json mode, its MCP config and rules written in the brain home, every built-in file, shell and web action denied by its settings | `gemini-4-neon-medium` | `GEMINI_API_KEY` or `GOOGLE_API_KEY` |
+| Agent | Default model | Login |
+|---|---|---|
+| Claude Code (`claude`) | `sonnet` (`haiku`, `opus`) | `CLAUDE_CODE_OAUTH_TOKEN` or `ANTHROPIC_API_KEY`, or **Connect** (below) |
+| Antigravity (`agy`) | `gemini-4-neon-medium` | `GEMINI_API_KEY` or `GOOGLE_API_KEY`, else the sign-in you made in a tab |
 
-Both are **resident**: one process per session takes goal after goal, each a message on its standard input, so a goal does not pay a start.
-It is started at the first goal, again (resuming its CLI session) when it died, and hibernates after 15 idle minutes. **+ New** (or
-clearing a session) starts a new CLI session. A box with no agent that declares a brain still runs the service, and a goal fails with that
-reason. `sysop.model` overrides the model (`auto`: the agent's `MODEL`).
+The brain is a session of the box like any other, kept by the engine of the Chat: one for each session of the Sysop, which takes goal after goal. It
+is started at the first goal, again when it died, and sleeps after 30 idle minutes (`SWARMBOX_CHAT_SLEEP_MINUTES`); the conversation goes on each time. **+ New** (or clearing a
+session) starts another. It is not in the lists of the Chat (`swarmbox session list --all` shows it). A box with no agent that can be the brain
+still runs the service, and a goal fails with that reason. `sysop.model` overrides the model (`auto`: the agent's `MODEL`).
 
 The same agents declare the one-shot calls the sysop makes besides the brain: the tab namer (`NAMER`, `NAMER_MODEL`: `haiku` for Claude
 Code, `gemini-4-hydrogen-low` for Antigravity) and the repository digest (`DIGEST`, `DIGEST_MODEL`, same models). Without an agent that
 declares one, tabs keep their names and no digest is written.
-
-**A template** is split into words like a shell would, but **no shell runs it**: a quote, `$(...)` or `;` in it is a character of an
-argument. Placeholders are replaced inside each word:
-
-| Placeholder | Value |
-|---|---|
-| `{mcp_config}` | path of the MCP config file of the goal (required: the brain must reach the tools) |
-| `{model}` | `sysop.model` (`auto`: the `MODEL` of the brain's agent; a template of no agent then needs `sysop.model` set) |
-| `{system_prompt}`, `{system_prompt_file}` | the system prompt as a word, or in a file |
-| `{max_turns}` | steps + 3 |
-| `{goal_dir}` | the folder of the goal |
-| `{agent_dir}` | the read-only folder of the brain's agent (`agent/` of its addon), for a file it ships (Claude Code: `brain-settings.json`) |
-
-Words at the front written `NAME=value` are environment variables of the brain. The goal arrives on standard input, never on the command
-line. A `{name}` that does not exist is an error; an option whose value is an empty placeholder (`--max-turns {max_turns}` with
-`sysop.max_steps` 0) is left out whole. A template whose words have `--input-format stream-json` is resident; any other runs once per goal.
-A template whose program is an agent of the box takes that agent's `BRAIN_FORMAT`, `BRAIN_RESUME`, `BRAIN_STOP`, `BRAIN_HOME_ENV` and
-`BRAIN_LOGIN_FAILURE`; any other program is read as text, with no session. For example:
-
-```bash
-swarmbox config set sysop.brain 'OPENCODE_CONFIG={mcp_config} opencode run'
-swarmbox reset
-```
-
-The command you name must run without interaction, speak MCP over stdio, and exist in the box.
 
 **Connect.** The brain has a home of its own, so a login made in a tab (`claude` then `/login`) serves the tabs and the tab names, not the
 brain. Connect it once from the Web Studio (the Sysop panel says so and has a **Connect** button; also Settings › Sysop › Account): open the
 link it shows, authorize, paste the code back. The box keeps the brain's own long-lived token (`<state>/sysop/login.json`, 0600) and the
 login of your tabs stays as it is. From a terminal, `swarmbox bot login` does the same and `swarmbox bot login forget` forgets it. A
 token in the box's environment (`swarmbox env add CLAUDE_CODE_OAUTH_TOKEN`, then `swarmbox reset`) wins over a connect. Connect exists for
-Claude Code (its `BRAIN_CONNECT`).
+Claude Code (its `BRAIN_CONNECT`). Antigravity needs none: with no key, the brain gets a copy of your own sign-in (its `BRAIN_SIGN_IN`).
 
-**Hermetic.** Whatever the agent, the brain runs:
+**Closed.** Whatever the agent, the brain runs:
 
-- in **its own home**, `<state>/sysop/brain/` (`<state>/sysop/sessions/<id>/brain/` for a non-default session; HOME, configuration
-  folder, TMPDIR and working directory, mode 0700, kept across goals). Nothing of your `~/.claude` or `~/.gemini` reaches it.
-- with **an environment that is built, not inherited**: `PATH`, the locale, the time zone, proxies and certificates, the agent's own login
-  (`SECRET_ENV`), the variables of its template, its home. No other secret of the box.
-- under **a filesystem sandbox** (Landlock, when the kernel has it: `swarmbox bot show` says `sandbox: landlock`, `unavailable` or
-  `off`): a resident brain writes only under its home and `/dev`, a once-per-goal brain also under the goal's folder.
-  `SWARMBOX_SYSOP_SANDBOX=0` turns it off. The one-shot calls (namer, summaries, digests) run in the same sandbox.
+- in **a home of its own**, inside the folder of its session (mode 0700, gone with the session). Nothing of your `~/.claude` or `~/.gemini`
+  reaches it: no settings, no hooks, no skills, no memory, no MCP server but the sysop's.
+- with **an environment that is built, not inherited**: `PATH`, the locale, the time zone, proxies and certificates, and the agent's own login
+  (`SECRET_ENV`). No other secret of the box.
+- **shut in** by the kernel (Landlock): it writes in its home and nowhere else. A kernel without Landlock starts no brain and the goal says so;
+  `SWARMBOX_SYSOP_SANDBOX=0` is your choice to do without it (`swarmbox bot show` says `sandbox: landlock`, `unavailable` or `off`). The
+  one-shot calls (namer, summaries, digests) are shut in the same way.
 - with **the MCP server outside it**: the service runs the goal's MCP server and the brain starts only a proxy (`swarmbox-sysop mcp-proxy`)
   that reaches its private socket. The server never sees the brain's login.
-- from **the real program**: an agent's command in the box is a shim that installs on first use, which cannot work inside the sandbox, so
-  the service resolves the real program first (`swarmbox-addon where`, installing the addon when needed).
 
 The CLI must call the tools by the names it gives them (`mcp__sysop__schedule` for Claude Code). A call by the bare name is refused by the
-CLI before any server sees it; a resident brain then gets the goal once more with the host's note of the full names. A turn that still ends
+CLI before any server sees it; the brain then gets the goal once more with the host's note of the full names. A turn that still ends
 without an accepted `done` is **not finished**: the goal ends `failed` with `error_code: incomplete`, never as Done.
 
 **How the brain talks.** Every goal begins with the line `[language of this box: …]` (`language.py`, from the Studio's language setting).
@@ -307,7 +281,7 @@ messages to agents). When you write in another language, yours wins from that me
 latest message in the conversation, else the box's. It never names its tools to you. "How is it going?" gets at most four short lines (done,
 doing, blocked, next).
 
-**The conversation, and which agent.** A new CLI session (the first goal, or the first after + New when goals of the last 12 hours remain)
+**The conversation, and which agent.** A new conversation of the brain (the first goal, or the first after + New when goals of the last 12 hours remain)
 starts with the last 8 finished goals of the last 12 hours of its session (`history.py`): your words, the texts the sysop typed and where,
 and the sentence it ended with. With it "and the other one?", "do it again" or "no, the second" mean what they meant. By default what you say
 is a message for an agent, passed on in your words: the agent is the one in the active tab, else the tab the conversation was with, else
@@ -327,7 +301,7 @@ the only agent; only a clear operation on the box ("open a new tab", "run the te
 - **It is not a sandbox.** The risk analysis is best effort: an alias, a script or a Makefile can do anything, and a prompt typed into an
   agent tab is judged by that agent. The dangerous shapes cost a deliberate approval, and you can stop it at any moment. Run it with
   `confirm-all` when in doubt.
-- The brain gets its own login and nothing else of the service's environment, writes only under its home (Landlock), and reads no
+- The brain gets its own login and nothing else of the box's environment, writes only under its home (Landlock), and reads no
   configuration of yours. It still reads the box's files: the boundary is the MCP server's policy, not the sandbox.
 
 ## Repository context
@@ -441,8 +415,8 @@ shows the tabs the sysop sees. `swarmbox bot ask` exits 3 when nobody listens (t
 
 | Key | Default | Meaning |
 |---|---|---|
-| `sysop.brain` | `auto` | `auto`, an agent's name (its brain) or a command template (no line break) |
-| `sysop.model` | `auto` | the model of the brain, `{model}` (`auto`: the `MODEL` its agent declares) |
+| `sysop.brain` | `auto` | `auto` or an agent's name |
+| `sysop.model` | `auto` | the model of the brain (`auto`: the `MODEL` its agent declares) |
 | `sysop.autonomy` | `full-auto` | `full-auto`, `auto`, `confirm-risky` or `confirm-all` |
 | `sysop.autoname` | `1` | `1` names the tabs from what you ask in them (the namer an agent declares; never a tab you renamed); `0` leaves the names alone |
 | `sysop.autocontext` | `1` | `1` writes a digest of each repository an agent works in (above); `0` writes none and removes them |
@@ -470,7 +444,6 @@ Besides the settings, the service reads these from the box's environment (`swarm
 | Variable | Default | What it does |
 |---|---|---|
 | `SWARMBOX_SYSOP_SANDBOX` | `1` | `0` runs the brain and the one-shot calls without Landlock |
-| `SWARMBOX_SYSOP_SESSION_TTL` | `900` | seconds an idle resident brain stays alive before it hibernates; `0` never |
 | `SWARMBOX_SYSOP_START_GRACE` | `60` | seconds after a start before a schedule fires |
 | `SWARMBOX_SYSOP_AGENTS_SETTLE` | `60` | seconds after a start before the agents a restart stopped are named |
 | `SWARMBOX_SYSOP_NO_AGENTWATCH` | unset | `1` turns that check off |
@@ -486,9 +459,10 @@ Besides the settings, the service reads these from the box's environment (`swarm
 | `swarmbox-sysop: no_subscriber (is the sysop service running? swarmbox bot show)` (exit 3), or "Nobody is listening." on the microphone | nobody listens on the goal topic: the addon is not installed, the service is down, or the topics differ (`voice.topic` is not `sysop.topic`) | `swarmbox bot show`; `swarmbox-bus topics`; `swarmbox-addon prepare` starts the service; `swarmbox addon install sysop` when the command is missing |
 | `sysop: not running (...)` | the service is down | `swarmbox-addon prepare`. When it keeps crashing (five abnormal exits in a minute), the cause is in `serve.log` of the sysop in the state folder; `swarmbox-sysop --self-test` checks the install |
 | `swarmbox-sysop: ...` with exit 4, or "The bus of the box is not answering" on the microphone | the bus is away | `swarmbox-bus ping`; `swarmbox-bus restart` |
-| `failed: no agent of this box declares a brain` | `sysop.brain` is `auto` and no agent addon of the box declares one | install one (`swarmbox addon install claude`), or set `sysop.brain` to a command |
-| `failed: the brain program '...' was not found: ...` | the brain command is not in the box | install its addon, or point `sysop.brain` to a command that exists |
-| `failed: the brain is not logged in ...` | the brain has no login (a login made in a tab is in your own home, which the hermetic brain does not read) | **Connect** in the Sysop panel (`swarmbox bot login`), or a token in the box's environment and `swarmbox reset`; then send the goal again |
+| `failed: the brain has no agent: install one that can be it (...)` | `sysop.brain` is `auto` and no installed agent can be closed | install one it names (`swarmbox addon install claude`) |
+| `failed: the brain cannot be ...: it cannot be closed ...` | `sysop.brain` names an agent that has calls of its own nobody can take away | choose one of those it names |
+| `failed: the brain cannot start: ...` | its program is not there, or the kernel has no Landlock | the words say which: install its addon, or see `SWARMBOX_SYSOP_SANDBOX` above |
+| `failed: the brain is not logged in ...` | the brain has no login (a login made in a tab is in your own home, which the closed brain does not read) | **Connect** in the Sysop panel (`swarmbox bot login`), or a token in the box's environment and `swarmbox reset`; then send the goal again |
 | `failed: the MCP server of the goal could not start: ...` | the service could not start the goal's MCP server or its socket (a run folder whose path is too long for a unix socket) | `serve.log` says why; a shorter `SB_RUN_DIR` |
 | a tool answers `no_backend` | no `hc` on the PATH of the service | check what changed the PATH (`swarmbox session list` in a tab shows the error) |
 | a tool answers `no_session` | the herdr-core daemon is not answering | open a tab (`swarmbox attach`, or the web terminal): it starts the daemon again |

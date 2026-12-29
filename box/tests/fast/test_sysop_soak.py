@@ -20,7 +20,7 @@ import sysop_support as ss  # noqa: E402
 import test_sysop_mcp as tm  # noqa: E402
 import test_sysop_service as tss  # noqa: E402
 
-from swarmbox_sysop import audit, brain, busclient, cli, ipc, mcpserver, service, watch  # noqa: E402
+from swarmbox_sysop import audit, busclient, cli, ipc, mcpserver, model, service, watch  # noqa: E402
 
 WRITER = r"""
 import sys
@@ -279,25 +279,17 @@ class ClockJumps(unittest.TestCase):
             self.assertAlmostEqual(clock(), t0, delta=1.0)
 
 
-class BrainClock(unittest.TestCase):
+class GoalClock(tss.Base):
     def test_the_time_budget_of_a_goal_is_not_stretched_by_a_wall_clock_that_jumps_back(self):
-        e = ss.Env()
-        self.addCleanup(e.cleanup)
-        gdir = e.paths.make().goal_dir("g1")
-        os.makedirs(gdir)
+        self.script([{"sleep": 30}])
         real, offset = time.time, [0.0]
-        clock = lambda: real() + offset[0]
-        # the clock jumps back at the first tick of the supervision, once its budget is counted: a timer could fire before that on a loaded machine
-        jump = lambda: offset.__setitem__(0, -3600.0)  # noqa: E731
-        which = brain.shutil.which
-        with mock.patch.object(brain.shutil, "which", lambda n, path=None: None if n == "timeout" else which(n, path=path)), \
-                mock.patch.object(brain, "RUN_POLL", 0.01):        # without the `timeout` wrapper, which counts by itself; the same loop, sooner
-            t0 = time.monotonic()
-            res = brain.run(e.cfg(max_seconds=5), "goal", "cli", gdir, ["sleep", "30"], {}, lambda: False, jump, clock() - 0.85,
-                            clock=clock, sleep=lambda s: time.sleep(min(s, 0.01)))
-        self.assertLess(time.monotonic() - t0, 8, "the brain ran on after its budget because the clock went back")
-        self.assertEqual(res.outcome, "failed")
-        self.assertIn("time budget", res.error)
+        self.start(max_seconds=0.5, clock=lambda: real() + offset[0])
+        gid = self.goal("long")
+        self.assertTrue(ss.wait_for(lambda: os.path.exists(self.logf), 10))
+        offset[0] = -3600.0
+        t0 = time.monotonic()
+        self.assertIn("time budget", self.wait_state(gid)["error"])
+        self.assertLess(time.monotonic() - t0, 8, "it ran on after its budget because the clock went back")
 
 
 class Words(unittest.TestCase):
@@ -495,41 +487,14 @@ class Backoff(unittest.TestCase):
         self.assertLessEqual(service.BACKOFF[1], 5.0, "the bus is on a unix socket of the same box, and a supervisor that gave up is restarted by hand")
 
 
-class Limits(unittest.TestCase):
-    def test_what_a_brain_may_write_is_bounded_by_the_folders_kept(self):
-        self.assertLessEqual(brain.MAX_OUTPUT * 2 * service.KEEP_GOALS, 4 << 30, "50 folders of goals, two files each: a few GB at the very worst")
-
-
 class BrainWords(unittest.TestCase):
     def test_a_killed_brain_is_said_as_killed_not_as_status_minus_nine(self):
-        for code in (-9, 137):
-            w = brain.exit_words(code)
-            self.assertIn("killed (signal 9, KILL", w)
-            self.assertNotIn("-9", w)
-        self.assertEqual(brain.exit_words(-15), "was killed (signal 15, TERM)")
-        self.assertIn("may be out of memory", brain.exit_words(-9))
-        self.assertEqual(brain.exit_words(1), "exited with status 1")
-        self.assertEqual(brain.exit_words(3), "exited with status 3")
-        self.assertEqual(brain.exit_words(255), "exited with status 255")
-
-
-class KilledBrainGoal(tss.Base):
-    fast_loop = True
-    real_brain = True
-
-    def test_the_goal_of_a_killed_brain_fails_with_a_message_a_person_can_read(self):
-        self.script([{"tool": "box_state"}, {"sleep": 30}, {"tool": "done", "args": {"summary": "x"}}])
-        self.start()
-        gid = self.goal("long")
-        pid = ss.wait_for(lambda: (self.state(gid) or {}).get("brain", {}).get("pid"), 15, 0.01)
-        self.assertTrue(pid)
-        ss.wait_for(lambda: os.path.exists(os.path.join(self.e.paths.goals, gid, "calls.jsonl")), 15, 0.01)
-        os.kill(pid, 9)
-        st = self.wait_state(gid, seconds=30)
-        self.assertEqual(st["state"], "failed")
-        self.assertIn("killed (signal 9, KILL", st["error"], st["error"])
-        self.assertIn("it left no message", st["error"])
-        self.assertNotIn("status -9", st["error"])
+        w = model.died_words({"why": "SIGKILL", "said": ""})
+        self.assertIn("killed (signal 9, KILL", w)
+        self.assertIn("may be out of memory", w)
+        self.assertEqual(model.died_words({"why": "SIGTERM"}), "the brain was killed (signal 15, TERM)")
+        self.assertEqual(model.died_words({"why": "255"}), "the brain exited with status 255")
+        self.assertEqual(model.error_fields(w), {"code": "brain_exit", "status": 137})
 
 
 if __name__ == "__main__":

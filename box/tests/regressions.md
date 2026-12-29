@@ -48,7 +48,7 @@ real-stop row of the sysop has no guard since its only test drove a real tmux.
 | a burst of recordings: at most N recognizers, a fixed busy answer, the places come back | `fast/test_voice_soak.py::Burst` | fast |
 | the body that trickles in held a slot of the voice front for ever | `fast/test_voice_front.py::VoicePath::test_a_body_that_trickles_in_has_a_total_deadline` | fast |
 | a framed page must not get the voice controls (frame-ancestors, X-Frame-Options) | `fast/test_voice_front.py::VoicePath` | fast |
-| a brain left running after an error of the supervisor | `fast/test_sysop_brain.py::BrainSupervision` | fast |
+| a turn of the model left running after an error of the service, or its death | `fast/test_sysop_model.py::OnTheFake`, `fast/test_sysop_service.py::OwnProcess` | fast |
 | a bus supervisor kill or restart in a burst; the stale socket | `fast/test_bus_serve.py`, `fast/test_bus_cli.py::NotRunning` | fast |
 | the bus: a group whose members are all stuck is busy, a busy group does not stop the others, `--allow-none` does not hide it | `fast/test_bus.py::Groups`, `fast/test_bus.py::Receivers::test_allow_none_does_not_hide_a_busy_group` | fast |
 | `pub` with invalid UTF-8 or NaN/Infinity reached a subscriber as bare JSON | `fast/test_bus_cli.py::Pub::test_invalid_utf8_on_stdin_is_6`, `fast/test_bus_cli.py::Pub::test_nan_and_infinity_are_text_and_never_reach_a_subscriber_as_bare_json` | fast |

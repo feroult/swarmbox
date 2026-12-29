@@ -64,10 +64,10 @@ class Manifest(unittest.TestCase):
         for name in os.listdir(os.path.join(ss.LIB, "swarmbox_sysop")):
             if name.endswith(".py"):
                 for m in re.finditer(r"(?m)^\s*(?:from|import)\s+([A-Za-z_][A-Za-z0-9_]*)", rd(os.path.join(ss.LIB, "swarmbox_sysop", name))):
-                    # the box's own agent registry and its client of the core (container/scripts), themselves stdlib only (checked below)
-                    if m.group(1) not in std and m.group(1) not in ("swarmbox_sysop", "swarmbox_agents", "swarmbox_core"):
+                    # the box's own agent registry, its client of the core and what shuts a program in (container/scripts), themselves stdlib only (checked below)
+                    if m.group(1) not in std and m.group(1) not in ("swarmbox_sysop", "swarmbox_agents", "swarmbox_core", "swarmbox_enclose"):
                         bad.append((name, m.group(1)))
-        for name in ("swarmbox_agents.py", "swarmbox_settings.py", "swarmbox_core.py"):
+        for name in ("swarmbox_agents.py", "swarmbox_settings.py", "swarmbox_core.py", "swarmbox_enclose.py"):
             for node in ast.walk(ast.parse(rd(os.path.join(ROOT, "container", "scripts", name)))):
                 names = [a.name for a in node.names] if isinstance(node, ast.Import) else [node.module or ""] if isinstance(node, ast.ImportFrom) else []
                 bad += [(name, n) for n in names if n.split(".")[0] not in std | {"swarmbox_settings"}]
@@ -189,7 +189,7 @@ class Install(Tree):
         written = {os.path.relpath(os.path.join(d, n), self.home) for d, ds, fs in os.walk(self.home) for n in fs + ds}
         top = ".local/share/swarmbox/addons/sysop"
         self.assertTrue(all(x.startswith(top) or top.startswith(x) for x in written), sorted(written)[:10])
-        for rel in ("bin/swarmbox-sysop", "lib/swarmbox_sysop/__init__.py", "lib/swarmbox_sysop/cli.py", "lib/swarmbox_sysop/mcpserver.py", "lib/swarmbox_sysop/brain.py"):
+        for rel in ("bin/swarmbox-sysop", "lib/swarmbox_sysop/__init__.py", "lib/swarmbox_sysop/cli.py", "lib/swarmbox_sysop/mcpserver.py", "lib/swarmbox_sysop/model.py"):
             self.assertTrue(os.path.exists(os.path.join(self.prefix, rel)), rel)
         self.assertTrue(os.access(os.path.join(self.prefix, "bin", "swarmbox-sysop"), os.X_OK))
         self.assertEqual([p for d, ds, fs in os.walk(self.prefix) for p in ds if p == "__pycache__"], [], "no bytecode copied or written")
@@ -384,7 +384,7 @@ class PrepareRefused(unittest.TestCase):
         log = os.path.join(e.dir, "state", "sysop", "serve.log")
         self.assertTrue(os.path.exists(log), "no serve.log: nobody can read why the service is not there")
         with open(log) as f:
-            self.assertIn("{mcp_config}", f.read())
+            self.assertIn("auto or the name of an agent", f.read())
 
     def test_prepare_fails_when_the_service_does_not_come_up(self):
         with open(os.path.join(ss.SYSOP, "prepare.sh")) as f:

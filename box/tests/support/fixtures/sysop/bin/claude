@@ -1,190 +1,236 @@
-#!/usr/bin/python3
-"""Fake `claude -p` for the sysop tests. It never talks to a model: it plays a scripted brain over the REAL MCP server of the goal.
+#!/usr/bin/python3 -B
+"""Fake Claude Code for the tests of the Sysop: the program the Chat engine starts closed (docs/chat-mode.md), with a script in the place of a model. It speaks
+the words the adapter reads (`claude -p --input-format stream-json`), starts the MCP server of --mcp-config ONCE, as the real one does, and calls it for true.
+FakeModel (tests/support/sysop_model.py) plays the same scripts with no process; test_sysop_model.py runs the same scenarios on both.
 
-It reads the flags the sysop passes, the goal on stdin, starts the MCP server named in --mcp-config (a child in the same process group, as
-the real claude does), and calls tools from a script, writing stream-json lines on stdout like the real one (system init, assistant tool_use,
-user tool_result, result).
-
-SWARMBOX_TEST_FAKE_CLAUDE_LOG     file that receives {"argv", "stdin", "cwd", "pid", "pgid", "env"} as JSON
-SWARMBOX_TEST_FAKE_CLAUDE_OUT     file that receives one JSON line per tool result {"tool", "args", "is_error", "text"}
+Read again at each message:
 SWARMBOX_TEST_FAKE_CLAUDE_SCRIPT  JSON file: a list of steps {"tool": name, "args": {...}} | {"sleep": seconds} | {"touch": path} |
-                                  {"waitfile": path} (wait until the file exists, up to 60 s: a goal held running until the test lets it go) |
-                                  {"write": path} (try to create the file; the outcome goes to the OUT file as {"write", "ok", "error"}: the sandbox) |
-                                  {"text": words} (free text, as partial messages) |
-                                  {"bare": name, "args": {...}} (a tool called by its bare name: refused as the CLI does, "No such tool available")
+                                  {"waitfile": path} (up to 60 s: a goal held running until the test lets it go) | {"text": words} |
+                                  {"write": path} (try to create the file; the outcome goes to the OUT file as {"write", "ok", "error"}) |
+                                  {"bare": name, "args": {...}} (a call by its bare name: refused as the CLI does, the server never sees it)
                                   A step with "if_goal": text runs only when the goal holds the text, one with "unless_goal" only when it does not.
-Like the real CLI with --include-partial-messages, every tool call is also streamed as partial messages (content_block_start, input_json_delta
-in two chunks, content_block_stop) before the complete assistant message, and the call carries `_meta.claudecode/toolUseId` = the block id.
-SWARMBOX_TEST_FAKE_CLAUDE_SESSION the session id to report (init and result events); none when unset
-With --input-format stream-json it is resident, as the real CLI (resident_claude.py beside it): one turn per user message on stdin, an
-interrupt (control_request) ends the turn, a closed stdin ends the process; the LOG is written again at each message ("goals" counts them).
-SWARMBOX_TEST_FAKE_CLAUDE_MODE    script (default) | notloggedin (what the real CLI does: the line on stdout, exit 1) | notloggedin-json |
-                                  crash (exit 3, a line on stderr) | hang (sleeps) | hang-ignore-term (sleeps, ignores SIGTERM) |
-                                  quiet (a result event, exit 0, no done) | maxturns | badjson
-"""
+SWARMBOX_TEST_FAKE_CLAUDE_OUT     gets one JSON line per call {"tool", "args", "is_error", "text"}
+SWARMBOX_TEST_FAKE_CLAUDE_LOG     gets {"argv", "stdin", "cwd", "pid", "goals", "env_names", "home", "tmpdir", "claude_config_dir"} at each message
+SWARMBOX_TEST_FAKE_CLAUDE_MODE    a word, or @FILE that has it: script (default) | notloggedin | quota | crash (exit 3, a line on stderr) | crash-after (in its second turn) |
+                                  hang (never ends a turn, does not hear the interrupt) | quiet (words, no call) | badresume (a --resume is refused: exit 1)
+Without --input-format it is a one-shot call, which has no answer here."""
 import json
 import os
-import signal
+import queue
 import subprocess
 import sys
+import threading
 import time
 
+COST = 0.0012
+T = os.environ
 argv = sys.argv[1:]
-RESIDENT = "--input-format" in argv and argv[argv.index("--input-format") + 1:argv.index("--input-format") + 2] == ["stream-json"]
-log = os.environ.get("SWARMBOX_TEST_FAKE_CLAUDE_LOG")
-GOALS = [0]
-
-
-def write_log(stdin):
-    if log:
-        with open(log + ".tmp", "w") as f:            # written whole and renamed: a test that waits for the file never reads half of it
-            json.dump({"argv": argv, "stdin": stdin, "cwd": os.getcwd(), "pid": os.getpid(), "pgid": os.getpgid(0), "goals": GOALS[0],
-                       "env": {k: v for k, v in os.environ.items() if k.startswith(("SWARMBOX_", "FOO", "SB_", "PATH"))},
-                       "env_names": sorted(os.environ), "home": os.environ.get("HOME", ""), "tmpdir": os.environ.get("TMPDIR", ""),
-                       "claude_config_dir": os.environ.get("CLAUDE_CONFIG_DIR", "")}, f)
-        os.replace(log + ".tmp", log)
-
-
-if RESIDENT:
-    sys.dont_write_bytecode = True      # no __pycache__ in the repository (a worktree may live in the folders the host tests watch)
-    import resident_claude      # tests/support/fixtures/sysop/bin/resident_claude.py: the same steps, one turn per user message
-    sys.exit(resident_claude.main(argv, write_log, GOALS))
-stdin = sys.stdin.read()
-write_log(stdin)
-mode = os.environ.get("SWARMBOX_TEST_FAKE_CLAUDE_MODE") or "script"
-# SWARMBOX_TEST_FAKE_CLAUDE_SESSION: the session id the fake reports (as the real CLI does in its init and result events); none when unset
-SESSION = {"session_id": os.environ["SWARMBOX_TEST_FAKE_CLAUDE_SESSION"]} if os.environ.get("SWARMBOX_TEST_FAKE_CLAUDE_SESSION") else {}
+opt = lambda name: argv[argv.index(name) + 1] if name in argv else None      # noqa: E731
+if opt("--input-format") != "stream-json":
+    sys.exit("the fake claude answers no one-shot call")
+resumed = opt("--resume")
+session = resumed or "session-%d" % os.getpid()
+lock = threading.Lock()
+count = [0]
 
 
 def emit(obj):
-    sys.stdout.write(json.dumps(obj) + "\n")
-    sys.stdout.flush()
+    with lock:
+        count[0] += 1
+        sys.stdout.write(json.dumps(dict(obj, uuid=obj.get("uuid") or "%s-%d" % (session, count[0]), session_id=session)) + "\n")
+        sys.stdout.flush()
 
 
-def result(sub="success", err=False, text="", turns=1):
-    emit({"type": "result", "subtype": sub, "is_error": err, "num_turns": turns, "total_cost_usd": 0.0012, "result": text, **SESSION})
+def state(now):
+    emit({"type": "system", "subtype": "session_state_changed", "state": now})
 
 
-if mode == "notloggedin":
-    print("Not logged in · Please run /login")
-    sys.exit(1)
-if mode == "notloggedin-json":
-    emit({"type": "result", "subtype": "success", "is_error": True, "result": "Not logged in · Please run /login", "num_turns": 1})
-    sys.exit(1)
-if mode == "crash":
-    print("boom: the brain crashed", file=sys.stderr)
-    sys.exit(3)
-if mode == "badjson":
-    print("{not json")
-    print("garbage")
-    sys.exit(0)
-if mode == "hang":
-    time.sleep(600)
-if mode == "hang-ignore-term":
-    signal.signal(signal.SIGTERM, signal.SIG_IGN)
-    while True:
-        time.sleep(1)
-if mode == "quiet":
-    result(text="nothing to do")
-    sys.exit(0)
-if mode == "maxturns":
-    result(sub="error_max_turns", err=True)
+def mode():
+    said = T.get("SWARMBOX_TEST_FAKE_CLAUDE_MODE") or "script"
+    if not said.startswith("@"):
+        return said
+    with open(said[1:]) as f:
+        return f.read()
+
+
+if resumed and mode() == "badresume":
+    print("No conversation found with session ID: %s" % resumed, file=sys.stderr, flush=True)
+    emit({"type": "result", "subtype": "error_during_execution", "is_error": True, "num_turns": 0, "total_cost_usd": 0, "errors": ["No conversation found with session ID: " + resumed]})
     sys.exit(1)
 
-cfg = json.load(open(argv[argv.index("--mcp-config") + 1]))
-srv = cfg["mcpServers"]["sysop"]
-env = dict(os.environ)
-env.update(srv.get("env", {}))
-p = subprocess.Popen([srv["command"]] + srv.get("args", []), stdin=subprocess.PIPE, stdout=subprocess.PIPE, env=env, text=True, bufsize=1)
+messages, interrupted = queue.Queue(), threading.Event()
+
+
+def reader():
+    for line in sys.stdin:
+        try:
+            m = json.loads(line)
+        except ValueError:
+            continue
+        if m.get("type") == "control_request":
+            what, answer = m["request"]["subtype"], {}
+            if what == "interrupt":
+                if mode() == "hang":
+                    continue
+                interrupted.set()
+            elif what == "initialize":
+                answer = {"models": [{"value": n, "displayName": n.title(), "description": ""} for n in ("default", "haiku", "sonnet", "opus")], "commands": []}
+            elif what == "get_context_usage":
+                answer = {"totalTokens": 1000, "maxTokens": 200000, "categories": []}
+            emit({"type": "control_response", "response": {"subtype": "success", "request_id": m["request_id"], "response": answer}})
+        elif m.get("type") == "user":
+            messages.put(m)
+    messages.put(None)
+
+
+threading.Thread(target=reader, daemon=True).start()
+
+# the MCP server: started once, as the real CLI does
+srv = json.load(open(opt("--mcp-config")))["mcpServers"]["sysop"]
+server = subprocess.Popen([srv["command"]] + srv.get("args", []), stdin=subprocess.PIPE, stdout=subprocess.PIPE, env=dict(T, **srv.get("env", {})), text=True, bufsize=1)
 mid = [0]
 
 
 def rpc(method, params=None, notify=False):
-    msg = {"jsonrpc": "2.0", "method": method}
-    if params is not None:
-        msg["params"] = params
+    msg = {"jsonrpc": "2.0", "method": method, **({} if params is None else {"params": params})}
     if not notify:
         mid[0] += 1
         msg["id"] = mid[0]
-    p.stdin.write(json.dumps(msg) + "\n")
-    p.stdin.flush()
+    server.stdin.write(json.dumps(msg) + "\n")
+    server.stdin.flush()
     if notify:
         return None
-    line = p.stdout.readline()
+    line = server.stdout.readline()
     if not line:
         raise SystemExit("the MCP server went away")
     return json.loads(line)
 
 
-init = rpc("initialize", {"protocolVersion": "2025-11-25", "capabilities": {}, "clientInfo": {"name": "claude-code", "version": "0"}})
-rpc("notifications/initialized", notify=True)
-tools = rpc("tools/list")["result"]["tools"]
-emit({"type": "system", "subtype": "init", **SESSION, "tools": ["mcp__sysop__" + t["name"] for t in tools], "mcp_servers": [{"name": "sysop", "status": "connected"}]})
-steps = json.load(open(os.environ["SWARMBOX_TEST_FAKE_CLAUDE_SCRIPT"])) if os.environ.get("SWARMBOX_TEST_FAKE_CLAUDE_SCRIPT") else []
-out = os.environ.get("SWARMBOX_TEST_FAKE_CLAUDE_OUT")
-n = 0
-for st in steps:
-    if ("if_goal" in st and st["if_goal"] not in stdin) or ("unless_goal" in st and st["unless_goal"] in stdin):
-        continue
-    if "bare" in st:        # a sysop tool called by its bare name: the real CLI refuses it itself, the server never sees it
-        n += 1
-        tid = "toolu_bare%d" % n
-        emit({"type": "stream_event", "event": {"type": "message_start", "message": {}}})
-        emit({"type": "stream_event", "event": {"type": "content_block_start", "index": 0, "content_block": {"type": "tool_use", "id": tid, "name": st["bare"], "input": {}}}})
-        emit({"type": "stream_event", "event": {"type": "content_block_stop", "index": 0}})
-        emit({"type": "assistant", "message": {"content": [{"type": "tool_use", "id": tid, "name": st["bare"], "input": st.get("args", {})}]}})
-        emit({"type": "user", "message": {"content": [{"type": "tool_result", "tool_use_id": tid, "is_error": True,
-              "content": "<tool_use_error>Error: No such tool available: %s</tool_use_error>" % st["bare"]}]}})
-        continue
-    if "sleep" in st:
-        time.sleep(st["sleep"])
-        continue
-    if "touch" in st:
-        open(st["touch"], "w").close()
-        continue
-    if "waitfile" in st:
-        end = time.time() + 60
-        while not os.path.exists(st["waitfile"]) and time.time() < end:
-            time.sleep(0.02)
-        continue
-    if "write" in st:
+def record(rec):
+    if T.get("SWARMBOX_TEST_FAKE_CLAUDE_OUT"):
+        with open(T["SWARMBOX_TEST_FAKE_CLAUDE_OUT"], "a") as f:
+            f.write(json.dumps(rec) + "\n")
+
+
+def log(text, goals):
+    where = T.get("SWARMBOX_TEST_FAKE_CLAUDE_LOG")
+    if where:
+        with open(where + ".tmp", "w") as f:            # written whole and renamed: a test that waits for the file never reads half of it
+            json.dump({"argv": argv, "stdin": text, "cwd": os.getcwd(), "pid": os.getpid(), "goals": goals, "env_names": sorted(T), "home": T.get("HOME", ""),
+                       "tmpdir": T.get("TMPDIR", ""), "claude_config_dir": T.get("CLAUDE_CONFIG_DIR", "")}, f)
+        os.replace(where + ".tmp", where)
+
+
+def pieces(mid_, block, kind, parts):
+    """The parts of a block, as they are written."""
+    ev = lambda type_, **k: emit({"type": "stream_event", "event": dict({"type": type_}, **k), "parent_tool_use_id": None})      # noqa: E731
+    ev("message_start", message={"id": mid_})
+    ev("content_block_start", index=0, content_block=block)
+    for p in parts:
+        ev("content_block_delta", index=0, delta={"type": kind, "text" if kind == "text_delta" else "partial_json": p})
+    ev("content_block_stop", index=0)
+
+
+def whole(mid_, block, **more):
+    emit({"type": "assistant", "message": {"id": mid_, "role": "assistant", "content": [block]}, "parent_tool_use_id": None, **more})
+
+
+def answered(tid, text, wrong):
+    emit({"type": "user", "message": {"role": "user", "content": [{"type": "tool_result", "tool_use_id": tid, "is_error": wrong, "content": [{"type": "text", "text": text}]}]},
+          "parent_tool_use_id": None})
+
+
+class Cut(Exception):
+    """The turn was interrupted."""
+
+
+def rest(seconds):
+    if interrupted.wait(seconds):
+        raise Cut()
+
+
+def play(text, turn):
+    steps = json.load(open(T["SWARMBOX_TEST_FAKE_CLAUDE_SCRIPT"])) if T.get("SWARMBOX_TEST_FAKE_CLAUDE_SCRIPT") else []
+    for n, st in enumerate(steps):
+        rest(0)
+        key = "%d_%d_%d" % (os.getpid(), turn, n)
+        msg, tid, args = "msg_" + key, "toolu_" + key, st.get("args", {})
+        if ("if_goal" in st and st["if_goal"] not in text) or ("unless_goal" in st and st["unless_goal"] in text):
+            continue
+        if "sleep" in st:
+            rest(st["sleep"])
+        elif "touch" in st:
+            open(st["touch"], "w").close()
+        elif "waitfile" in st:
+            end = time.monotonic() + 60
+            while not os.path.exists(st["waitfile"]) and time.monotonic() < end:
+                rest(0.01)
+        elif "write" in st:
+            try:
+                with open(st["write"], "w") as f:
+                    f.write("x")
+                record({"write": st["write"], "ok": True, "error": ""})
+            except OSError as e:
+                record({"write": st["write"], "ok": False, "error": e.strerror or str(e)})
+        elif "text" in st:
+            pieces(msg, {"type": "text", "text": ""}, "text_delta", [w + " " for w in st["text"].split(" ")])
+            whole(msg, {"type": "text", "text": st["text"]})
+        elif "bare" in st:
+            pieces(msg, {"type": "tool_use", "id": tid, "name": st["bare"], "input": {}}, "input_json_delta", [json.dumps(args)])
+            whole(msg, {"type": "tool_use", "id": tid, "name": st["bare"], "input": args})
+            answered(tid, "<tool_use_error>Error: No such tool available: %s</tool_use_error>" % st["bare"], True)
+        else:
+            name, body = "mcp__sysop__" + st["tool"], json.dumps(args)
+            pieces(msg, {"type": "tool_use", "id": tid, "name": name, "input": {}}, "input_json_delta", [body[:len(body) // 2], body[len(body) // 2:]])
+            whole(msg, {"type": "tool_use", "id": tid, "name": name, "input": args})
+            rep = rpc("tools/call", {"name": st["tool"], "arguments": args, "_meta": {"claudecode/toolUseId": tid, "progressToken": n}})
+            r = rep.get("result") or {}
+            said = "".join(c.get("text", "") for c in r.get("content", [])) if r else json.dumps(rep.get("error"))
+            wrong = bool(r.get("isError")) or not r
+            answered(tid, said, wrong)
+            record({"tool": st["tool"], "args": args, "is_error": wrong, "text": said})
+
+
+turns, offered = 0, None
+while True:
+    m = messages.get()
+    if m is None:
+        break
+    content = m["message"]["content"]
+    goal = content if isinstance(content, str) else "".join(c.get("text", "") for c in content)
+    turns += 1
+    log(goal, turns)
+    interrupted.clear()
+    emit({"type": "user", "uuid": m["uuid"], "message": m["message"], "isReplay": True, "parent_tool_use_id": None})
+    state("running")
+    if offered is None and mode() not in ("crash", "hang"):
+        rpc("initialize", {"protocolVersion": "2025-11-25", "capabilities": {}, "clientInfo": {"name": "claude-code", "version": "0"}})
+        rpc("notifications/initialized", notify=True)
+        offered = [t["name"] for t in (rpc("tools/list").get("result") or {}).get("tools") or []]
+    emit({"type": "system", "subtype": "init", "model": opt("--model") or "sonnet", "permissionMode": "dontAsk", "tools": ["mcp__sysop__" + t for t in offered or []],
+          "mcp_servers": [{"name": "sysop", "status": "connected"}]})
+    end = {"subtype": "success", "is_error": False, "result": "finished"}
+    if mode() == "crash" or (mode() == "crash-after" and turns >= 2):
+        print("boom: the brain crashed", file=sys.stderr, flush=True)
+        os._exit(3)
+    if mode() == "hang":
+        time.sleep(600)
+    if mode() in ("notloggedin", "quota"):         # it says so itself, as an answer that no model wrote
+        words, error = ("Not logged in \u00b7 Please run /login", "authentication_failed") if mode() == "notloggedin" else ("Claude AI usage limit reached|1796700000", "rate_limit")
+        whole("msg_%d" % turns, {"type": "text", "text": words}, error=error, isApiErrorMessage=True)
+        end = {"subtype": "success", "is_error": True, "result": words}
+    elif mode() == "quiet":
+        whole("msg_%d" % turns, {"type": "text", "text": "nothing to do"})
+    else:
         try:
-            with open(st["write"], "w") as f:
-                f.write("x")
-            rec = {"write": st["write"], "ok": True, "error": ""}
-        except OSError as e:
-            rec = {"write": st["write"], "ok": False, "error": e.strerror or str(e)}
-        if out:
-            with open(out, "a") as f:
-                f.write(json.dumps(rec) + "\n")
-        continue
-    if "text" in st:
-        emit({"type": "stream_event", "event": {"type": "message_start", "message": {}}})
-        emit({"type": "stream_event", "event": {"type": "content_block_start", "index": 0, "content_block": {"type": "text", "text": ""}}})
-        for w in st["text"].split(" "):
-            emit({"type": "stream_event", "event": {"type": "content_block_delta", "index": 0, "delta": {"type": "text_delta", "text": w + " "}}})
-        emit({"type": "stream_event", "event": {"type": "content_block_stop", "index": 0}})
-        emit({"type": "assistant", "message": {"content": [{"type": "text", "text": st["text"]}]}})
-        continue
-    n += 1
-    tid = "toolu_fake%d" % n
-    body = json.dumps(st.get("args", {}))
-    emit({"type": "stream_event", "event": {"type": "message_start", "message": {}}})
-    emit({"type": "stream_event", "event": {"type": "content_block_start", "index": 0, "content_block": {"type": "tool_use", "id": tid, "name": "mcp__sysop__" + st["tool"], "input": {}}}})
-    for part in (body[:len(body) // 2], body[len(body) // 2:]):
-        emit({"type": "stream_event", "event": {"type": "content_block_delta", "index": 0, "delta": {"type": "input_json_delta", "partial_json": part}}})
-    emit({"type": "stream_event", "event": {"type": "content_block_stop", "index": 0}})
-    emit({"type": "assistant", "message": {"content": [{"type": "tool_use", "id": tid, "name": "mcp__sysop__" + st["tool"], "input": st.get("args", {})}]}})
-    rep = rpc("tools/call", {"name": st["tool"], "arguments": st.get("args", {}), "_meta": {"claudecode/toolUseId": tid, "progressToken": n}})
-    r = rep.get("result") or {}
-    text = "".join(c.get("text", "") for c in r.get("content", [])) if r else json.dumps(rep.get("error"))
-    emit({"type": "user", "message": {"content": [{"type": "tool_result", "tool_use_id": tid, "is_error": bool(r.get("isError")), "content": [{"type": "text", "text": text}]}]}})
-    if out:
-        with open(out, "a") as f:
-            f.write(json.dumps({"tool": st["tool"], "args": st.get("args", {}), "is_error": bool(r.get("isError")), "text": text}) + "\n")
-result(text="finished", turns=n + 1)
+            play(goal, turns)
+        except Cut:
+            emit({"type": "user", "message": {"role": "user", "content": [{"type": "text", "text": "[Request interrupted by user]"}]}, "parent_tool_use_id": None})
+            end = {"subtype": "error_during_execution", "is_error": True, "terminal_reason": "aborted_streaming", "errors": []}
+    emit(dict(end, type="result", num_turns=1, total_cost_usd=round(COST * turns, 6)))
+    state("idle")
 try:
-    p.stdin.close()
-    p.wait(5)
+    server.stdin.close()
+    server.wait(5)
 except Exception:
-    p.kill()
+    server.kill()

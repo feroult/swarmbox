@@ -2,8 +2,8 @@
 
 Status: implemented; this page keeps the decisions that hold in the code today and why. How to use the sysop: [sysop.md](sysop.md).
 
-The code is `container/addons/sysop/lib/swarmbox_sysop/` (the service, the MCP server, the brain runtime, automations, sessions, the
-feed of the sessions, summaries), the agents' `agent/brain.py` and `agent/agent.conf` (what each CLI needs), and the Web Studio's
+The code is `container/addons/sysop/lib/swarmbox_sysop/` (the service, the MCP server, the model, automations, sessions, the
+feed of the sessions, summaries), the agents' `agent/chat.mjs` (how each one is closed and read) and `agent/agent.conf`, and the Web Studio's
 `container/web/herdr/` (`bots-link.mjs`, `bots-view.mjs`, `public/app/sysop-chat.js`), which knows it only by the bots service ([bots.md](bots.md)).
 
 ## Why a CLI brain behind MCP
@@ -15,60 +15,50 @@ Its only way to act is the sysop's MCP server. The brain must *ask* for every ac
 for approval, count the budget and audit it (`policy.py`, `risk.py`, `audit.py`). A ready-made agent CLI accepts custom tools only through
 MCP; letting it use its own shell would skip all of that, and parsing actions out of its text would be a fragile protocol of our own. So
 the server does not trust the brain: policy, risk, approval and budget live in the server and the service, never in the prompt. A tool the
-CLI tried and refused (`permission_denials` in its result) is a security event in the goal's log.
+agent tried by itself and was refused is a security event in the goal's log (`denied`).
 
-Everything specific to one CLI (its output format, how it resumes a session, how it is stopped, how it says it is not logged in, where its
-configuration lives) is declared by its addon (`agent.conf` keys `BRAIN`, `BRAIN_FORMAT`, `BRAIN_RESUME`, `BRAIN_STOP`, `BRAIN_HOME_ENV`,
-`BRAIN_LOGIN_FAILURE`, `BRAIN_CONNECT*`, and its `agent/brain.py` adapter), never written in the sysop. A brain is a command line, not code
-inside SwarmBox: with a template there is one rule, the brain gets tools and the host policy sits in front of them whatever the brain is.
+## The model
 
-## The hermetic brain
+The brain is a **session of the core with a closed agent** ([chat-mode.md](chat-mode.md), "A closed agent"; `contracts/box-v1`, `profile`). The Sysop
+asks for it as any client asks (`model.py`), so it holds no process, reads no agent's output and knows no agent from another: which ones can be
+closed, how each is started, resumed, stopped and read is its adapter's, one for the Chat and for the Sysop.
 
-The brain is a least-privilege worker: it sees exactly the sysop's tools, no configuration of the user, no secret but its own login, and
-nothing it does reaches the box outside the MCP server.
+- **One session per conversation**, not listed, owned by `bots`/`sysop-<id>`. Its name and what it was opened with are in `model.json` in the folder of
+  the conversation. New instructions, a new login or another model are told to the same session, which goes on; another agent, or a conversation begun
+  again, is another session, and the one before is closed with all it kept.
+- **What closes it** (`model.profile`): the instructions, one MCP server (the proxy, below), the login a connect saved. The rest is the engine's and the
+  adapter's: a home of its own, an environment built from an allowlist, no call of its own, writes shut in by Landlock.
+- **It fails closed.** Any part of the profile that cannot be had is a session that does not start, and the goal says why. A kernel without Landlock
+  starts none, unless a person says so (`SWARMBOX_SYSOP_SANDBOX=0`). Landlock is defence in depth, not the boundary: the boundary is that the agent has no
+  shell and no file calls, and that the policy is in the server.
+- **A goal is one message.** `Model.run_goal` follows the changes of the conversation (`GET /v1/sessions/ID/changes`, held), sends the message once it
+  knows what was there before, and tells what comes to the goal's `EventLog`. The message has a name of its own, so it is asked again while the core is
+  away and goes to the agent once.
+- **Stop is the session's stop.** The turn ends in about 0.01 s and the process stays. A turn that does not end within `STOP_WAIT` (3.5 s) is stopped
+  again, which ends its process; the next goal goes on in the same conversation.
+- **After a restart of the service** the session is still there: a turn cut short is stopped (`Model.settled`) before the next goal. Sessions of
+  conversations that ended while nobody looked are closed when the service tidies (`model.ours`).
+- **One MCP server per goal behind a reconnecting proxy** (`mcphost.py`, `mcpproxy.py`). The agent starts its MCP server once and keeps the connection,
+  but the sysop's server must stay per goal: it holds the goal's context (folder, audit binding, time budget) and the policy's memory of what was typed.
+  So the profile names only the proxy, which connects to the conversation's socket when a request arrives and it has none; when the server closes (the
+  goal ended) the proxy stays; a request with no server behind it gets a JSON-RPC error from the proxy.
+- **The MCP server is outside the walls.** Landlock is inherited by children, and the server legitimately writes far outside the brain's home (the
+  audit, `swarmbox-tabs` and herdr-core's locks, `git` for a merge). So the service runs it, with its own environment, and it never sees the brain's
+  login. Connecting to a unix socket that exists is not a filesystem write, so the proxy works inside. The socket is in the private run folder, mode
+  0600, and takes one connection.
+- **`sysop.max_steps` is the policy's** and `sysop.max_seconds` the service's: no limit is asked of the agent, whose own would count across goals.
+- **Connect: a token of its own, never a copied `.credentials.json`.** A refresh rotates Claude's refresh token, so a copy of its login file would log
+  the other side out. A user who logged in only in a tab gets a token of the brain's own from the agent's `BRAIN_CONNECT` (Claude Code: `claude
+  setup-token`, a one-year token). `connect.py` runs it in a pseudo-terminal with a home of its own under the run folder (removed at the end; the
+  user's `~/.claude` is never touched), reads the link and the token from the screen, and passes the pasted code through a 0600 file, never an
+  argument. The token goes to `<state>/sysop/login.json` (0600). A token in the box's environment always wins.
+- **A copied sign-in where it does no harm** (`BRAIN_SIGN_IN`, Antigravity): Google's refresh token does not rotate, so the brain's home gets a copy of
+  that one file when there is no key. The Studio is told `via: agent`: there is nothing to connect.
 
-- **Claude Code's three switches**, each needed for its own reason (measured with hooks on five events and a CLAUDE.md canary in a fake user
-  home and a project):
-  - `--setting-sources ''` stops the hooks of the user's **and the project's** settings (a `.claude/settings.json` in the working folder).
-    Without it every hook ran, a door around `--tools ''` and the MCP policy.
-  - `CLAUDE_CONFIG_DIR` (`BRAIN_HOME_ENV`) set to the brain home moves the session, the user's skills and memory out of `~/.claude`.
-    `--setting-sources ''` alone kept the user's skills and session folder.
-  - `--settings {agent_dir}/brain-settings.json` (`{"disableAllHooks": true}`, a read-only file of the addon) stops hooks on its own: belt
-    and braces. `agent.conf` takes no double quotes in a value, hence a file and the `{agent_dir}` placeholder.
-  - `--disable-slash-commands` takes the CLI's built-in skills and slash commands out (19 and 53 without it). The token count was the same
-    in every variant: the isolation is about what runs and where the session lives, not about tokens. With `--system-prompt` in print mode
-    no CLAUDE.md is loaded.
-- **Antigravity** gets the same result its own way (`agent/brain.py`): HOME is the brain home, its MCP config and its rules (`AGENTS.md`,
-  the system prompt) are written there, and its `--settings` file allows `mcp(sysop/*)` and denies every built-in file, shell and web action.
-- **A fixed working folder**, the brain home's `work/`, so the CLI session is one folder of the sysop and `--resume` does not depend on a path
-  that changes every goal.
-- **The environment by allowlist** (`brain.environment`, `BASE_ENV`): `PATH`, `HOME` (the brain home), the locale, time zone, proxies and
-  certificates, the agent's `SECRET_ENV`, the variables of its template, its home variable and a private `TMPDIR`. The CLI works with nothing
-  else. Claude Code passes its environment to its MCP servers except its own `CLAUDE_CODE_OAUTH_TOKEN`: what the brain does not get, the MCP
-  server does not get either, and the server never sees the login.
-- **Limits:** its own process group, a death signal tied to the service, `RLIMIT_FSIZE` (a brain writing in a loop cannot fill the disk).
-  Not `RLIMIT_NPROC`: it counts every process of the user, and the whole box runs as one user, so a cap low enough to matter (the brain peaks
-  at 3 processes) would refuse its first fork. Not `RLIMIT_AS`: the CLI maps 5.6 to 7 GB of address space for 240 to 250 MB resident.
-- **Landlock** (`landlock.py`, ctypes, applied in the child before `exec`): writes only under the brain home and `/dev` (a once-per-goal brain
-  also the goal folder); reads stay open. A kernel that has Landlock but refuses a step fails the start (fail closed); a kernel without it
-  runs the brain unsandboxed and the service says so (`sandbox: landlock | unavailable | off`). `/tmp` is never allowed: it holds the box's
-  run folder. It is defence in depth, not the boundary.
-- **The MCP server outside the sandbox.** Landlock is inherited by children, and the server legitimately writes far outside the brain's
-  folders (the audit, `swarmbox-tabs` and herdr-core's locks, `git` for a merge). So the service runs it (`brain.McpHost`: `swarmbox-sysop mcp
-  --socket PATH`, its own environment) and the brain's MCP config names only a proxy (`swarmbox-sysop mcp-proxy`) that carries bytes between
-  the CLI's stdio and the socket. Connecting to an existing unix socket is not a filesystem write, so the proxy works inside the domain. The
-  socket is in the private run folder, mode 0600, and takes one connection.
-- **The real program, not the shim.** An agent's command in the box is a shim (install on first use, then exec through `swarmbox-addon run`).
-  Inside the sandbox and with HOME the brain home it can neither take the addon lock nor find the user's install. So the service resolves
-  the program first, outside both (`brain.real_program`: `swarmbox-addon where`, after `swarmbox addon install` when needed), and puts its
-  folder first in the brain's PATH.
-- **Connect: a token of its own, never a copied `.credentials.json`.** An OAuth refresh rotates the refresh token, so a copy of a login file
-  would log the other side out. A user who logged in only in a tab gets a token of the brain's own from the agent's `BRAIN_CONNECT` (Claude
-  Code: `claude setup-token`, a one-year token). `connect.py` runs it in a pseudo-terminal with a home of its own under the run folder (removed
-  at the end; the user's `~/.claude` is never touched), reads the link and the token from the screen, and passes the pasted code through a
-  0600 file, never an argument. The token goes to `<state>/sysop/login.json` (0600, outside every brain home: the brain may read it, never
-  write it). A token in the service's environment always wins; the resident brain is restarted when its login changes (`brain.login_key`, a
-  fingerprint, never the token).
+**The one-shot calls** (`oneshot.py`): the tab namer (`autoname.py`), the tab summaries (`summary.py`) and the digests (`digest.py`) ask one question
+and get one answer, with no conversation and nothing to call, so they are no session: the agent's `NAMER` or `DIGEST` command, in a home of its own, with
+the same built environment and shut in by the same `swarmbox_enclose.py`. With no token they do not read the user's login, unless
+`SWARMBOX_SYSOP_FAST_USE_TAB_LOGIN=1`.
 
 ## Streaming
 
@@ -76,28 +66,25 @@ What the model is doing (its text, the action it chose, the arguments it is typi
 happens, in order and resumable, with no polling hop between the model and the screen.
 
 ```
- brain CLI --stdio-- mcp-proxy --unix socket--> MCP server (hosted by the service)
-     | stdout pipe                                   | events on its stdout
- service: reader --> stream.jsonl (raw)              |
-                 --> adapter --> EventLog <----------+  (one writer, one seq)  --> goals/<id>/events.jsonl
-                                    gateway: inotify tail + compacted replay --> WebSocket --> page: reducer, paced reveal
+ agent --stdio-- mcp-proxy --unix socket--> MCP server (hosted by the service)
+     | adapter, Chat engine, core                    | events on its stdout
+ service: changes of the conversation --> EventLog <-+  (one writer, one seq)  --> goals/<id>/events.jsonl
+                                             bots service: inotify tail + compacted replay --> WebSocket --> page: reducer, paced reveal
 ```
 
-- **Neutral events.** An adapter turns one CLI's output into events (`session`, `thinking`, `text.delta`/`text`, `action.start`,
-  `action.args`, `say.delta`, `reply.delta`, `usage`, `denied`); the MCP server adds `call`, `approval`, `typing`, `call.end`, `say`, `done`; the
-  service adds `state`. The adapters live in `events.py` (the plain `text` one), `brain_adapter.py` (the protocol and the shared runner) and
-  each agent's `agent/brain.py` (`ClaudeStreamAdapter`, `AgyStreamAdapter`). An adapter tolerates unknown events; `stream.jsonl` keeps the raw
-  bytes for the audit.
-- **One writer.** The service is the only writer of a goal's `events.jsonl` (`events.EventLog`, one lock across the brain's reader, the
-  server's reader and the main thread), so the log has one order. The reader thread only reads, writes and queues: a stalled reader would
-  block the brain on its standard output. Deltas past 32 MB are dropped; blocks, actions and states are still written.
+- **Neutral events.** `model.py` turns the items of the conversation, the same for every agent, into the events of a goal (`thinking`,
+  `text.delta`/`text`, `action.start`, `action.args`, `say.delta`, `reply.delta`, `usage`, `denied`); the MCP server adds `call`, `approval`, `typing`,
+  `call.end`, `say`, `done`; the service adds `state`.
+- **One writer.** The service is the only writer of a goal's `events.jsonl` (`events.EventLog`, one lock across the thread that follows the
+  conversation, the server's reader and the main thread), so the log has one order. Deltas past 32 MB are dropped; blocks, actions and states are
+  still written.
 - **Correlation by tool-use id.** Claude Code passes the model's tool-use id with every `tools/call` (`_meta.claudecode/toolUseId`); the
   server puts it in its `call` and `call.end` events, so they join the adapter's `action.start`/`action.args` of the same block exactly, also
-  for parallel calls. The extraction is the adapter's (`supports_tool_use_id`); Antigravity passes no id.
+  for parallel calls. The item of the call has the same id. Antigravity passes no id.
 - **inotify and replay.** `events.jsonl` is the broker: the bots service watches it with inotify (a slow poll is the fallback) and tells whoever listens, and a page that
   connects gets the goal's events so far, compacted (consecutive deltas of one block merged, which loses nothing), then the live ones. A
-  reloaded page, a phone, a restarted gateway or service lose nothing. The bus is not the transport: one connection per publish, no replay.
-  Under backpressure the gateway coalesces a block's deltas for that client; it never blocks or buffers without bound.
+  reloaded page, a phone, a restarted service lose nothing. The bus is not the transport: one connection per publish, no replay.
+  Under backpressure a block's deltas are joined for that client; nobody blocks or buffers without bound.
 - **Pacing** (`paceLive` in `public/app/sysop-chat.js`). The deltas come unevenly: free text in a steady ~30 chunks a second, a call's
   arguments smoothly with one model and in bursts with another (a whole reply in 0.1 s), thinking as a hidden block that can last seconds. So
   the page reveals a burst at a steady rate that catches up within a few hundred milliseconds, and shows "thinking" from a thinking block's
@@ -107,49 +94,14 @@ happens, in order and resumable, with no polling hop between the model and the s
   with the Sysop's sheet up closes the sheet and shows that tab, its newest lines. A desktop never moves (its panel sits beside the
   terminal), nor does a replay, a schedule's or trigger's run, or a hidden page.
 - **`done` is final.** The CLI writes one more message after `done`, which costs time and tokens. The prompt says `done` is the last thing of
-  a turn and its result says to write nothing more; after it every call is refused and `done.json` keeps the first reply. The runtime stops
-  the brain `GRACE_AFTER_DONE` (0.25 s, time for the tool result to reach the CLI) after the first `done` unless its turn ended by itself.
+  a turn and its result says to write nothing more; after it every call is refused and `done.json` keeps the first reply. The model is
+  stopped `AFTER_DONE` (0.25 s, time for the answer to reach it) after the first `done` unless its turn ended by itself.
   What the brain writes after `done` is dropped from the goal's events (`brain.after_done` counts it).
 - **The stop note.** A call the server had run when a stop arrived can be recorded in the CLI's transcript as rejected, and the resumed
   model then says it never ran. So the next goal of the session starts with the host's short list of the calls that did run (from the goal's
   `call.end` events, `history.save_stop_note`). A restart of the service leaves the same kind of note for the goal it cut short.
 
-## The resident process
-
-One brain process per session lives across goals (`brain.Runtime`), so a goal does not pay a start.
-
-- **A goal is one user message** on its standard input; its end is that turn's result. The system prompt is fixed for the life of the
-  process, so the source note of each goal travels with the message.
-- **Stop is an interrupt, not a signal**: the CLI's own interrupt on its input ends the turn in about 0.01 s, the process and its session
-  stay, and the model's record of what ran is true. A turn that does not end within `INTERRUPT_WAIT` (3 s) gets its process group killed;
-  the next goal starts a new process on the same session.
-- **One MCP server per goal behind a reconnecting proxy.** The CLI starts its MCP server once and keeps the connection, but the sysop's server
-  must stay per goal: it holds the goal's context (folder, audit binding, time budget) and the policy's memory of what was typed. So the proxy
-  (`mcp-proxy --reconnect`) connects to the session's stable socket when a request arrives and it has none; when the server closes (the goal
-  ended) the proxy keeps its stdout open; a request with no server behind it gets a JSON-RPC error from the proxy. Each McpHost takes one
-  connection and is stopped before the session's next goal starts.
-- **Hibernation.** A resident brain with no goal for `SESSION_IDLE_TTL` (900 s, `SWARMBOX_SYSOP_SESSION_TTL`) is ended: an idle Claude Code
-  holds about 150 MB. The next goal starts it with `--resume`, so the conversation goes on.
-- **Session-id rules.** The id the service keeps is the one of a turn's init line (when a session really runs), tagged with the home that
-  wrote it (`session_home`) and the brain (`session_brain`): an id is only resumed by the same brain in the same home. A `--resume` the CLI
-  refuses fails that goal with the CLI's words, the id is cleared and the next goal starts a new session. **+ New** clears the id.
-- **Which brains are resident** is the adapter's (`adapter.is_resident(words)`, else `supports_resident`, else a template with
-  `--input-format stream-json`; `brain.is_resident`). Claude Code and Antigravity are resident; any other template runs once per goal.
-- `--max-turns` is not in the resident preset (it would count across goals): `sysop.max_steps` is enforced by the server's policy and
-  `sysop.max_seconds` by the service. Lines the CLI writes between goals go to the brain home's `idle.log` (at most 1 MiB).
-
-## Adapters
-
-**`BrainAdapter`** (`brain_adapter.py`, implemented by each agent's `agent/brain.py` and loaded through the agent registry) holds what differs
-between CLIs: `supports_resident`, `supports_tool_use_id`, `is_resident`, how the goal and the interrupt are encoded, `is_turn_end`,
-`extract_session_id`, `extract_result`, the stream adapter, `prepare_home` and `prepare_mcp_config` (Antigravity writes its MCP config and
-rules into the brain home), and how its tools are named to it. `supports_live_steer` is declared but unused: steering always goes through the
-next tool result (see "Steering"). The plain `BrainAdapter` is the fallback for a template whose program is not an agent.
-
-**`run_fast`** is the one runner of the one-shot calls: the tab namer (`autoname.py`), the tab summaries (`summary.py`) and the digests
-(`digest.py`). It gives them the brain's isolation: the real program, the environment by allowlist in the brain home, Landlock on the brain
-home and `/dev`, `RLIMIT_FSIZE` and the death signal. With no token in the environment it does not read the user's login, unless
-`SWARMBOX_SYSOP_FAST_USE_TAB_LOGIN=1`.
+## The agents in the tabs
 
 **`observer_adapter.py`** reads the agents in the tabs, most structured first:
 - L0, native signals: the OSC 7501 status herdr-core reports ;
@@ -259,7 +211,7 @@ A summary (`summary.py`) is two or three sentences per tab, with an `attention`,
 folder. It is shown as the tooltip of the Studio's tab card.
 
 - **It decides nothing**: it never feeds an approval, the autonomy level, the brain or an automation, and the raw screen is a tap away.
-- **No tools**: the call is the agent's `NAMER` with the summary's own system prompt, no MCP and no settings, through `run_fast`. The screen is
+- **No tools**: the call is the agent's `NAMER` with the summary's own system prompt, no MCP and no settings (`oneshot.py`). The screen is
   untrusted (it can carry words aimed at a model), so a call with nothing to call is the safe shape; the answer is capped and shown as plain
   text.
 - **The JSON answer**: one object `{"text", "attention"}`; anything else becomes plain text (its first 300 characters, `attention: none`). A
@@ -284,8 +236,8 @@ audit); what is split is what mixes contexts or serialises work.
 
 | Per session | Global |
 |---|---|
-| conversation (`conversation.json`), CLI session id, stop and restart notes | notes (`notes/`): every goal of every session lists them |
-| resident brain, brain home, MCP socket | automations (`automations.json`); a trigger's run goes to the session that made it, a schedule's to `default` |
+| conversation (`conversation.json`), the session of its model (`model.json`), stop and restart notes | notes (`notes/`): every goal of every session lists them |
+| the model's process and home, MCP socket | automations (`automations.json`); a trigger's run goes to the session that made it, a schedule's to `default` |
 | queue (`max_goals` each), current goal, stop | audit file, system events |
 | optional scope and autonomy override (`sessions.json`) | tab names, tab summaries, digests |
 
@@ -297,7 +249,8 @@ audit); what is split is what mixes contexts or serialises work.
   run goals at once beyond `MAX_SESSIONS` (24 active).
 - **Automations:** `enqueue_auto` sends a run to the session its record names when that session exists and is not archived, else to
   `default`. A trigger and a follow-up name the session that made them; a schedule names none, so its runs go to `default`.
-- **Hibernation** keeps many sessions cheap (see "The resident process").
-- **The default session keeps the historical paths** (`<state>/sysop/conversation.json`, `<state>/sysop/brain/`, the socket key `brain`), so
-  clients and scripts that know nothing of sessions (the cockpit, the CLI without `--session`) keep working; other sessions live
+- **Many sessions are cheap**: the engine of the Chat ends an agent with nothing to do for 30 minutes (an idle Claude Code holds about 150 MB) and
+  starts it again, in the same conversation, with the next message.
+- **The default session is in `<state>/sysop/` itself**, so clients that know nothing of sessions (the cockpit, the CLI without `--session`) work; others
+  live
   under `<state>/sysop/sessions/<id>/` (0700, files 0600).

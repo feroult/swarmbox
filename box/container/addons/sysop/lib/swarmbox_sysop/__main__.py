@@ -3,12 +3,11 @@ import sys
 
 def _light(argv):
     """The two resident processes run without the rest of the package (each would hold ~12 MB more for the life of the box): the watcher
-    (`serve --watch`, with --log and --dock in any order), the agent bridge (`agent`) and the brain's MCP proxy (`mcp-proxy SOCKET [--reconnect]`). Anything else, or anything unusual, goes to cli.main."""
+    (`serve --watch`, with --log and --dock in any order), the agent bridge (`agent`) and the brain's MCP proxy (`mcp-proxy SOCKET`). Anything else, or anything unusual, goes to cli.main."""
     rest = argv[1:]
-    sockets = [a for a in rest if not a.startswith("-")]
-    if argv[:1] == ["mcp-proxy"] and len(sockets) == 1 and sorted(set(rest) - set(sockets)) in ([], ["--reconnect"]) and len(rest) <= 2:
+    if argv[:1] == ["mcp-proxy"] and len(rest) == 1 and not rest[0].startswith("-"):
         from .mcpproxy import proxy
-        return lambda: proxy(sockets[0], reconnect="--reconnect" in rest)
+        return lambda: proxy(rest[0])
     if argv == ["agent"]:
         from .agent import run_agent
         return run_agent

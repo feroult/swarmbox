@@ -142,3 +142,12 @@ Not in the owner's request: each one can be changed. To be shown at the end, wit
 | 136 | A call of an MCP server is `mcp__SERVER__NAME` for every agent, and its input is told as it is written | each agent's own name | a client reads one name; the Sysop speaks a sentence while the model is still writing it |
 | 137 | A session that is not listed is hidden unless asked for (`?all=1`) | shown to all with a mark | a client that does not know the mark would show it |
 | 138 | The cost of a conversation adds up over the starts of its agent | the cost of the last start | that is what the word says on the screen |
+| 139 | The Sysop asks the core for its model as any client does (HTTP on the socket, held requests) | the WebSocket; a call into the Chat engine | one way in for every service; the Sysop knows no agent; a Python WebSocket client would be code of our own |
+| 140 | `sysop.brain` as a command template leaves | keep it beside the closed session | a template cannot be shut in nor read; the owner asked for no backward compatibility |
+| 141 | The model's folder goes with its session; the raw output of each goal (`stream.jsonl`) leaves | keep a copy per goal | the conversation of the engine already keeps what was said; two records drift |
+| 142 | When a conversation begins again, its old session is closed at the next goal or tidy, not at that instant | close it inside the request | the request must not wait for the core |
+| 143 | An idle model sleeps after the engine's 30 minutes | a time of the Sysop's own (it was 15) | one rule for every session; a setting less |
+| 144 | One-shot calls (names, digests, summaries) stay outside the core, shut in by the same program, and fail closed too | make each one a session | one question and one answer has no conversation; a session per tab name would fill the journal |
+| 145 | An agent says where its sign-in is when a copy of it does no harm (`BRAIN_SIGN_IN`); the Studio is told `via: agent` | ask for a key; copy every login | Claude's refresh token rotates, so a copy would log the person out; Google's does not |
+| 146 | The bot state `sleeping` leaves the contract | keep it for later | nobody produces it, and a client would have to draw it |
+| 147 | The words Claude Code uses today for "out of quota" are recognised | only the older ones | found in the real program: the pause of the automations would not have worked |

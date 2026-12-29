@@ -62,7 +62,7 @@ class CrashFiles(unittest.TestCase):
         self.assertEqual([(x["file"], x["kept"]) for x in evs], [("automations.json", aside[0])])
 
     def test_a_damaged_sessions_or_conversation_file_is_set_aside_once_with_an_event(self):
-        for name, read in (("sessions.json", lambda: sessions.load(self.pth)), ("conversation.json", lambda: history.session_id(self.pth))):
+        for name, read in (("sessions.json", lambda: sessions.load(self.pth)), ("conversation.json", lambda: history.since(self.pth))):
             with open(os.path.join(self.dir, name), "w") as f:
                 f.write("\0\0\0")
             read()

@@ -22,14 +22,14 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "support"))
 import sysop_support as ss  # noqa: E402
 
-from swarmbox_sysop import audit, automations, brain, cli, events, ipc, mcpserver, paths, service, tabsclient  # noqa: E402
+from sysop_model import InProcess  # noqa: E402
+from swarmbox_sysop import audit, automations, cli, events, ipc, mcphost, mcpserver, model, paths, service, tabsclient  # noqa: E402
 
 DONE = [{"tool": "say", "args": {"text": "working"}}, {"tool": "done", "args": {"summary": "finished it"}}]
-# for a goal of the real fake claude (resident_claude.py waits 0.05 s before each tool call) when the test only needs a goal that ends well
+# for a goal of the real fake claude () when the test only needs a goal that ends well
 DONE_ONLY = DONE[1:]
 TERMINAL = ("done", "stopped", "failed")
 _REAL_SLEEP = time.sleep
-_FAKE_PID_SEQ = 2_000_000_000
 
 
 def _wait_for(fn, seconds=10.0, step=0.002):
@@ -101,7 +101,7 @@ def _make_inprocess_mcphost(fake_tabs):
 
         def start(self, timeout=10.0):
             if len(self.socket_path.encode()) > 100:
-                raise brain.McpHostError("the socket path is too long for a unix socket")
+                raise mcphost.McpHostError("the socket path is too long for a unix socket")
             # not mcpserver.listen: it sets the umask of the process (0177) around its bind, which is right in the mcp process of its own but
             # here a thread of the test process; a folder made at that instant by another thread (mkdtemp in the setUp of a test, a goal
             # folder) would come out 0600, with no x, and nothing could be made inside it. The same socket, private by a chmod
@@ -187,484 +187,6 @@ def _make_inprocess_mcphost(fake_tabs):
     return InProcessMcpHost
 
 
-def _peer_open(sock):
-    """True while the other end of a connection has not closed it (the goal's MCP server is still there)."""
-    try:
-        return sock.recv(1, socket.MSG_PEEK | socket.MSG_DONTWAIT) != b""
-    except BlockingIOError:
-        return True
-    except OSError:
-        return False
-
-
-class _FakeBrainProc:
-    """In-process equivalent of tests/support/fixtures/sysop/bin/claude: speaks real JSON-RPC to McpHost and writes real stream-json to stdout pipe."""
-
-    def __init__(self, argv, env, stderr_file, cwd):
-        global _FAKE_PID_SEQ
-        _FAKE_PID_SEQ += 1
-        self.pid = _FAKE_PID_SEQ
-        self.returncode = None
-        self._done = threading.Event()
-        self._stop = threading.Event()
-        self._sock = None
-        in_r, in_w = os.pipe()
-        out_r, out_w = os.pipe()
-        self.stdin = open(in_w, "wb", buffering=0)
-        self.stdout = open(out_r, "rb", buffering=0)
-        self._in_r = open(in_r, "rb")
-        self._out_w = open(out_w, "w", encoding="utf-8", buffering=1)
-        self.stderr = None
-        if stderr_file == subprocess.PIPE:          # a resident brain: its error output is read by the service
-            err_r, err_w = os.pipe()
-            self.stderr = open(err_r, "rb", buffering=0)
-            self._err_fd = err_w
-        else:
-            self._err_fd = os.dup(stderr_file.fileno()) if stderr_file is not None else None
-        # strip optional `timeout -k 5 N` wrapper
-        if len(argv) >= 4 and argv[0] == "timeout":
-            argv = argv[4:]
-        self._argv = argv[1:]
-        self._env = dict(env or {})
-        self._cwd = cwd or os.getcwd()
-        self._thread = threading.Thread(target=self._run, name="fake-brain", daemon=True)
-        self._thread.start()
-
-    def poll(self):
-        return self.returncode
-
-    def wait(self, timeout=None):
-        if self._done.is_set():
-            return self.returncode
-        if timeout is None:
-            self._done.wait()
-            return self.returncode
-        if self._done.wait(min(timeout, 0.005)):
-            return self.returncode
-        raise subprocess.TimeoutExpired(self._argv, timeout)
-
-    def terminate(self):
-        self._stop.set()
-        try:
-            self.stdin.close()
-        except OSError:
-            pass
-        s = self._sock
-        if s is not None:
-            try:
-                s.shutdown(socket.SHUT_RDWR)
-            except OSError:
-                pass
-            try:
-                s.close()
-            except OSError:
-                pass
-        self._done.wait(2.0)
-
-    def _emit(self, obj):
-        try:
-            self._out_w.write(json.dumps(obj) + "\n")
-            self._out_w.flush()
-        except (OSError, ValueError):
-            pass
-
-    def _run(self):
-        if "--input-format" in self._argv:
-            return self._run_resident()
-        rc = 0
-        sock = None
-        try:
-            stdin_text = self._in_r.read().decode("utf-8", "replace")
-            self._in_r.close()
-            env = self._env
-            log = env.get("SWARMBOX_TEST_FAKE_CLAUDE_LOG")
-            if log:
-                with open(log + ".tmp", "w") as f:
-                    json.dump({"argv": self._argv, "stdin": stdin_text, "cwd": self._cwd, "pid": self.pid, "pgid": self.pid,
-                               "env": {k: v for k, v in env.items() if k.startswith(("SWARMBOX_", "FOO", "SB_", "PATH"))},
-                               "env_names": sorted(env), "home": env.get("HOME", ""), "tmpdir": env.get("TMPDIR", ""),
-                               "claude_config_dir": env.get("CLAUDE_CONFIG_DIR", "")}, f)
-                os.replace(log + ".tmp", log)
-            mode = env.get("SWARMBOX_TEST_FAKE_CLAUDE_MODE") or "script"
-            session = {"session_id": env["SWARMBOX_TEST_FAKE_CLAUDE_SESSION"]} if env.get("SWARMBOX_TEST_FAKE_CLAUDE_SESSION") else {}
-
-            def result(sub="success", err=False, text="", turns=1):
-                self._emit({"type": "result", "subtype": sub, "is_error": err, "num_turns": turns, "total_cost_usd": 0.0012, "result": text, **session})
-
-            if mode == "notloggedin":
-                self._out_w.write("Not logged in \u00b7 Please run /login\n")
-                self._out_w.flush()
-                rc = 1
-                return
-            if mode == "quota":                 # the CLI at its usage limit: its error result, exit 1
-                self._emit({"type": "result", "subtype": "success", "is_error": True, "result": "Claude AI usage limit reached|1796700000", "num_turns": 1})
-                rc = 1
-                return
-            if mode == "notloggedin-json":
-                self._emit({"type": "result", "subtype": "success", "is_error": True, "result": "Not logged in \u00b7 Please run /login", "num_turns": 1})
-                rc = 1
-                return
-            if mode == "crash":
-                if self._err_fd is not None:
-                    os.write(self._err_fd, b"boom: the brain crashed\n")
-                rc = 3
-                return
-            if mode == "badjson":
-                self._out_w.write("{not json\ngarbage\n")
-                self._out_w.flush()
-                return
-            if mode in ("hang", "hang-ignore-term"):
-                self._stop.wait(600)
-                rc = -signal.SIGTERM
-                return
-            if mode == "quiet":
-                result(text="nothing to do")
-                return
-            if mode == "maxturns":
-                result(sub="error_max_turns", err=True)
-                rc = 1
-                return
-
-            with open(self._argv[self._argv.index("--mcp-config") + 1]) as f:
-                cfg = json.load(f)
-            srv = cfg["mcpServers"]["sysop"]
-            sock_path = srv["args"][-1]
-            sock = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
-            sock.connect(sock_path)
-            self._sock = sock
-            rf = sock.makefile("r", encoding="utf-8", errors="replace")
-            wf = sock.makefile("w", encoding="utf-8")
-            mid = [0]
-
-            def rpc(method, params=None, notify=False):
-                msg = {"jsonrpc": "2.0", "method": method}
-                if params is not None:
-                    msg["params"] = params
-                if not notify:
-                    mid[0] += 1
-                    msg["id"] = mid[0]
-                wf.write(json.dumps(msg) + "\n")
-                wf.flush()
-                if notify:
-                    return None
-                line = rf.readline()
-                if not line:
-                    raise EOFError("the MCP server went away")
-                return json.loads(line)
-
-            rpc("initialize", {"protocolVersion": "2025-11-25", "capabilities": {}, "clientInfo": {"name": "claude-code", "version": "0"}})
-            rpc("notifications/initialized", notify=True)
-            tools = rpc("tools/list")["result"]["tools"]
-            self._emit({"type": "system", "subtype": "init", **session, "tools": ["mcp__sysop__" + t["name"] for t in tools],
-                        "mcp_servers": [{"name": "sysop", "status": "connected"}]})
-            steps = []
-            if env.get("SWARMBOX_TEST_FAKE_CLAUDE_SCRIPT"):
-                with open(env["SWARMBOX_TEST_FAKE_CLAUDE_SCRIPT"]) as f:
-                    steps = json.load(f)
-            out = env.get("SWARMBOX_TEST_FAKE_CLAUDE_OUT")
-            n = 0
-            for st in steps:
-                if self._stop.is_set():
-                    rc = -signal.SIGTERM
-                    return
-                if "sleep" in st:
-                    if self._stop.wait(st["sleep"]):
-                        rc = -signal.SIGTERM
-                        return
-                    continue
-                if "touch" in st:
-                    open(st["touch"], "w").close()
-                    continue
-                if "waitfile" in st:
-                    end = time.monotonic() + 60
-                    while not os.path.exists(st["waitfile"]) and time.monotonic() < end:
-                        if self._stop.wait(0.005):
-                            rc = -signal.SIGTERM
-                            return
-                    continue
-                if ("if_goal" in st and st["if_goal"] not in stdin_text) or ("unless_goal" in st and st["unless_goal"] in stdin_text):
-                    continue
-                if "bare" in st:        # a call by a bare name: refused by the CLI itself (the fake claude's step)
-                    n += 1
-                    tid = "toolu_bare%d" % n
-                    self._emit({"type": "assistant", "message": {"content": [{"type": "tool_use", "id": tid, "name": st["bare"], "input": st.get("args", {})}]}})
-                    self._emit({"type": "user", "message": {"content": [{"type": "tool_result", "tool_use_id": tid, "is_error": True,
-                                                                         "content": "<tool_use_error>Error: No such tool available: %s</tool_use_error>" % st["bare"]}]}})
-                    continue
-                if "text" in st:
-                    self._emit({"type": "assistant", "message": {"content": [{"type": "text", "text": st["text"]}]}})
-                    continue
-                n += 1
-                tid = "toolu_fake%d" % n
-                body = json.dumps(st.get("args", {}))
-                self._emit({"type": "stream_event", "event": {"type": "message_start", "message": {}}})
-                self._emit({"type": "stream_event", "event": {"type": "content_block_start", "index": 0,
-                                                              "content_block": {"type": "tool_use", "id": tid, "name": "mcp__sysop__" + st["tool"], "input": {}}}})
-                for part in (body[:len(body) // 2], body[len(body) // 2:]):
-                    self._emit({"type": "stream_event", "event": {"type": "content_block_delta", "index": 0,
-                                                                  "delta": {"type": "input_json_delta", "partial_json": part}}})
-                self._emit({"type": "stream_event", "event": {"type": "content_block_stop", "index": 0}})
-                self._emit({"type": "assistant", "message": {"content": [{"type": "tool_use", "id": tid, "name": "mcp__sysop__" + st["tool"], "input": st.get("args", {})}]}})
-                rep = rpc("tools/call", {"name": st["tool"], "arguments": st.get("args", {}), "_meta": {"claudecode/toolUseId": tid, "progressToken": n}})
-                r = rep.get("result") or {}
-                text = "".join(c.get("text", "") for c in r.get("content", [])) if r else json.dumps(rep.get("error"))
-                self._emit({"type": "user", "message": {"content": [{"type": "tool_result", "tool_use_id": tid, "is_error": bool(r.get("isError")),
-                                                                     "content": [{"type": "text", "text": text}]}]}})
-                if out:
-                    with open(out, "a") as f:
-                        f.write(json.dumps({"tool": st["tool"], "args": st.get("args", {}), "is_error": bool(r.get("isError")), "text": text}) + "\n")
-            result(text="finished", turns=n + 1)
-            try:
-                rf.close()
-                wf.close()
-            except OSError:
-                pass
-        except (OSError, EOFError, ValueError):
-            rc = -signal.SIGTERM if self._stop.is_set() else 1
-        finally:
-            if sock is not None:
-                try:
-                    sock.close()
-                except OSError:
-                    pass
-            try:
-                self._out_w.close()
-            except OSError:
-                pass
-            if self._err_fd is not None:
-                try:
-                    os.close(self._err_fd)
-                except OSError:
-                    pass
-            self.returncode = rc
-            self._done.set()
-
-
-    def _run_resident(self):
-        """--input-format stream-json: one turn per user message (tests/support/fixtures/sysop/bin/resident_claude.py says what the real CLI does)."""
-        rc = 0
-        env = self._env
-        mode = env.get("SWARMBOX_TEST_FAKE_CLAUDE_MODE") or "script"
-        session = {"session_id": env["SWARMBOX_TEST_FAKE_CLAUDE_SESSION"]} if env.get("SWARMBOX_TEST_FAKE_CLAUDE_SESSION") else {}
-        if "--resume" in self._argv:
-            session = {"session_id": self._argv[self._argv.index("--resume") + 1]}
-        sock_path = None
-        kept = None
-        with open(self._argv[self._argv.index("--mcp-config") + 1]) as f:
-            sock_path = json.load(f)["mcpServers"]["sysop"]["args"][-1]
-        interrupted = threading.Event()
-        msgs = []
-        msg_ready = threading.Condition()
-        total = [0.0]
-        goals = [0]
-
-        def reader():
-            for line in self._in_r:
-                try:
-                    m = json.loads(line)
-                except ValueError:
-                    continue
-                if m.get("type") == "control_request":
-                    if mode in ("hang", "hang-ignore-term"):
-                        continue
-                    interrupted.set()
-                    self._emit({"type": "control_response", "response": {"subtype": "success", "request_id": m.get("request_id"), "response": {}}})
-                elif m.get("type") == "user":
-                    with msg_ready:
-                        msgs.append("".join(c.get("text", "") for c in (m.get("message") or {}).get("content") or []))
-                        msg_ready.notify_all()
-            self._in_r.close()          # the end of its input, as a process's own exit closes it
-            with msg_ready:
-                msgs.append(None)
-                msg_ready.notify_all()
-        threading.Thread(target=reader, daemon=True).start()
-
-        def result(sub="success", err=False, text="", turns=1):
-            total[0] += 0.0012
-            self._emit({"duration_api_ms": 1, "type": "result", "subtype": sub, "is_error": err, "num_turns": turns, "total_cost_usd": round(total[0], 6),
-                        "result": text, **session})
-
-        def interrupted_or_stopped(seconds):
-            end = time.monotonic() + seconds
-            while time.monotonic() < end:
-                if interrupted.is_set() or self._stop.is_set():
-                    return True
-                _REAL_SLEEP(0.002)
-            return interrupted.is_set() or self._stop.is_set()
-
-        try:
-            if mode == "badresume":         # resident_claude.py: the line on stderr, a result that carries the refused id, exit 1
-                with msg_ready:             # (that process starts slower than the goal is sent: the line belongs to the goal)
-                    msg_ready.wait_for(lambda: msgs or self._stop.is_set(), 10)
-                if self._err_fd is not None:
-                    os.write(self._err_fd, ("No conversation found with session ID: %s\n" % session.get("session_id", "")).encode())
-                self._emit({"type": "result", "subtype": "error_during_execution", "duration_ms": 0, "is_error": True, "num_turns": 0,
-                            "stop_reason": None, **session, "total_cost_usd": 0})
-                rc = 1
-                return
-            while not self._stop.is_set():
-                with msg_ready:
-                    while not msgs and not self._stop.is_set():
-                        msg_ready.wait(0.01)
-                    if self._stop.is_set():
-                        break
-                    text = msgs.pop(0)
-                if text is None:
-                    break
-                goals[0] += 1
-                interrupted.clear()
-                log = env.get("SWARMBOX_TEST_FAKE_CLAUDE_LOG")
-                if log:
-                    with open(log + ".tmp", "w") as f:
-                        json.dump({"argv": self._argv, "stdin": text, "cwd": self._cwd, "pid": self.pid, "pgid": self.pid, "goals": goals[0],
-                                   "env": {k: v for k, v in env.items() if k.startswith(("SWARMBOX_", "FOO", "SB_", "PATH"))},
-                                   "env_names": sorted(env), "home": env.get("HOME", ""), "tmpdir": env.get("TMPDIR", ""),
-                                   "claude_config_dir": env.get("CLAUDE_CONFIG_DIR", "")}, f)
-                    os.replace(log + ".tmp", log)
-                if mode == "notloggedin":
-                    self._out_w.write("Not logged in \u00b7 Please run /login\n")
-                    self._out_w.flush()
-                    rc = 1
-                    return
-                if mode == "quota":
-                    self._emit({"type": "result", "subtype": "success", "is_error": True, "result": "Claude AI usage limit reached|1796700000", "num_turns": 1})
-                    rc = 1
-                    return
-                if mode == "crash" or (mode == "crash-after" and goals[0] >= 2):
-                    if self._err_fd is not None:
-                        os.write(self._err_fd, b"boom: the brain crashed\n")
-                    rc = 3
-                    return
-                if mode in ("hang", "hang-ignore-term"):
-                    self._stop.wait(600)
-                    rc = -signal.SIGTERM
-                    return
-                # the MCP server of this goal (the real CLI keeps one connection through the sysop's reconnecting proxy): a second turn
-                # of one goal (the retry of G73) goes on on the same connection, the next goal's server gets a new one
-                if kept is not None and _peer_open(kept[0]):
-                    sock, rf, wf = kept
-                else:
-                    if kept is not None:
-                        kept[0].close()
-                    sock = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
-                    sock.connect(sock_path)
-                    rf = sock.makefile("r", encoding="utf-8", errors="replace")
-                    wf = sock.makefile("w", encoding="utf-8")
-                kept = (sock, rf, wf)
-                self._sock = sock
-                mid = [0]
-
-                def rpc(method, params=None, notify=False):
-                    msg = {"jsonrpc": "2.0", "method": method}
-                    if params is not None:
-                        msg["params"] = params
-                    if not notify:
-                        mid[0] += 1
-                        msg["id"] = mid[0]
-                    wf.write(json.dumps(msg) + "\n")
-                    wf.flush()
-                    if notify:
-                        return None
-                    line = rf.readline()
-                    if not line:
-                        raise EOFError("the MCP server went away")
-                    return json.loads(line)
-                tools = rpc("tools/list")["result"]["tools"]
-                self._emit({"type": "system", "subtype": "init", **session, "tools": ["mcp__sysop__" + t["name"] for t in tools],
-                            "mcp_servers": [{"name": "sysop", "status": "connected"}]})
-                if mode == "quiet":
-                    result(text="nothing to do")
-                    continue
-                steps = []
-                if env.get("SWARMBOX_TEST_FAKE_CLAUDE_SCRIPT"):
-                    with open(env["SWARMBOX_TEST_FAKE_CLAUDE_SCRIPT"]) as f:
-                        steps = json.load(f)
-                out = env.get("SWARMBOX_TEST_FAKE_CLAUDE_OUT")
-                n, cut = 0, False
-                for st in steps:
-                    if interrupted.is_set() or self._stop.is_set():
-                        cut = True
-                        break
-                    if "sleep" in st:
-                        if interrupted_or_stopped(st["sleep"]):
-                            cut = True
-                            break
-                        continue
-                    if "touch" in st:
-                        open(st["touch"], "w").close()
-                        continue
-                    if "waitfile" in st:
-                        end = time.monotonic() + 60
-                        while not os.path.exists(st["waitfile"]) and time.monotonic() < end:
-                            if interrupted_or_stopped(0.005):
-                                cut = True
-                                break
-                        if cut:
-                            break
-                        continue
-                    if ("if_goal" in st and st["if_goal"] not in text) or ("unless_goal" in st and st["unless_goal"] in text):
-                        continue
-                    if "bare" in st:        # a call by a bare name: refused by the CLI itself (the fake claude's step)
-                        n += 1
-                        tid = "toolu_bare%d_%d" % (goals[0], n)
-                        self._emit({"type": "assistant", "message": {"content": [{"type": "tool_use", "id": tid, "name": st["bare"], "input": st.get("args", {})}]}})
-                        self._emit({"type": "user", "message": {"content": [{"type": "tool_result", "tool_use_id": tid, "is_error": True,
-                                                                             "content": "<tool_use_error>Error: No such tool available: %s</tool_use_error>" % st["bare"]}]}})
-                        continue
-                    if "text" in st:
-                        self._emit({"type": "assistant", "message": {"content": [{"type": "text", "text": st["text"]}]}})
-                        continue
-                    n += 1
-                    tid = "toolu_fake%d_%d" % (goals[0], n)
-                    body = json.dumps(st.get("args", {}))
-                    self._emit({"type": "stream_event", "event": {"type": "message_start", "message": {}}})
-                    self._emit({"type": "stream_event", "event": {"type": "content_block_start", "index": 0,
-                                                                  "content_block": {"type": "tool_use", "id": tid, "name": "mcp__sysop__" + st["tool"], "input": {}}}})
-                    for part in (body[:len(body) // 2], body[len(body) // 2:]):
-                        self._emit({"type": "stream_event", "event": {"type": "content_block_delta", "index": 0,
-                                                                      "delta": {"type": "input_json_delta", "partial_json": part}}})
-                    self._emit({"type": "stream_event", "event": {"type": "content_block_stop", "index": 0}})
-                    self._emit({"type": "assistant", "message": {"content": [{"type": "tool_use", "id": tid, "name": "mcp__sysop__" + st["tool"], "input": st.get("args", {})}]}})
-                    rep = rpc("tools/call", {"name": st["tool"], "arguments": st.get("args", {}), "_meta": {"claudecode/toolUseId": tid, "progressToken": n}})
-                    r = rep.get("result") or {}
-                    text_out = "".join(c.get("text", "") for c in r.get("content", [])) if r else json.dumps(rep.get("error"))
-                    self._emit({"type": "user", "message": {"content": [{"type": "tool_result", "tool_use_id": tid, "is_error": bool(r.get("isError")),
-                                                                         "content": [{"type": "text", "text": text_out}]}]}})
-                    if out:
-                        with open(out, "a") as f:
-                            f.write(json.dumps({"tool": st["tool"], "args": st.get("args", {}), "is_error": bool(r.get("isError")), "text": text_out}) + "\n")
-                if cut or interrupted.is_set():
-                    result(sub="error_during_execution", err=True, turns=n + 1)
-                else:
-                    result(text="finished", turns=n + 1)
-            if self._stop.is_set():
-                rc = -signal.SIGTERM
-        except (OSError, EOFError, ValueError):
-            rc = -signal.SIGTERM if self._stop.is_set() else 1
-        finally:
-            s = self._sock
-            if s is not None:
-                try:
-                    s.close()
-                except OSError:
-                    pass
-            try:
-                self._out_w.close()
-            except OSError:
-                pass
-            if self._err_fd is not None:
-                try:
-                    os.close(self._err_fd)
-                except OSError:
-                    pass
-            self.returncode = rc
-            self._done.set()
-
-
-def _fake_popen(argv, stdin=None, stdout=None, stderr=None, cwd=None, env=None, **_kw):
-    return _FakeBrainProc(argv, env, stderr, cwd)
-
-
 def alive(pid):
     try:
         os.kill(pid, 0)
@@ -688,7 +210,6 @@ def read(path):
 class Base(unittest.TestCase):
     cfg_over = {}
     fast_loop = True           # cut main loop waits (ss.fast_cond) so tests don't sit idle in next_goal(0.2)
-    real_brain = False         # True: spawn the real fake_claude subprocess (e.g. when testing alive(brain_pid) / real killpg)
     read = staticmethod(read)
 
     def setUp(self):
@@ -711,36 +232,11 @@ class Base(unittest.TestCase):
         self.script(DONE)
         self.svc = None
         self.thread = None
-        orig_host = brain.McpHost
-        orig_kill = brain.kill_group
-        orig_box = tabsclient.Tabs.box_state
         fake_tabs = self.tabs
-        self._fake_procs = []
-
-        def fast_kill(pgid, grace=brain.KILL_GRACE, proc=None, first_sig=signal.SIGTERM):
-            if isinstance(proc, _FakeBrainProc):
-                proc.terminate()
-                return
-            return orig_kill(pgid, grace=grace, proc=proc, first_sig=first_sig)
-
-        def close_fake_procs():
-            for p in self._fake_procs:
-                for f in (p.stdin, p.stdout, p._in_r):
-                    try:
-                        f.close()
-                    except OSError:
-                        pass
-
-        brain.McpHost = _make_inprocess_mcphost(fake_tabs)
-        brain.kill_group = fast_kill
-        orig_poll = brain.TURN_POLL
-        brain.TURN_POLL = 0.005        # run_goal looks at the brain, the stop and the deadline every 0.05 s: the same code, sooner
-        self.addCleanup(setattr, brain, "TURN_POLL", orig_poll)
-        tabsclient.Tabs.box_state = lambda _self, section="workspace": _InProcessTabs(fake_tabs).box_state(section)
-        self.addCleanup(close_fake_procs)
-        self.addCleanup(setattr, brain, "McpHost", orig_host)
-        self.addCleanup(setattr, brain, "kill_group", orig_kill)
-        self.addCleanup(setattr, tabsclient.Tabs, "box_state", orig_box)
+        for where, name, value in ((mcphost, "McpHost", _make_inprocess_mcphost(fake_tabs)), (model, "POLL", 0.005), (model, "SETTLED", 0.02),
+                                   (tabsclient.Tabs, "box_state", lambda _self, section="workspace": _InProcessTabs(fake_tabs).box_state(section))):
+            self.addCleanup(setattr, where, name, getattr(where, name))        # the same code, sooner
+            setattr(where, name, value)
 
     def restore_env(self):
         os.environ.clear()
@@ -757,17 +253,11 @@ class Base(unittest.TestCase):
         path = os.path.join(self.e.dir, "gate-%d" % len(os.listdir(self.e.dir)))
         return {"waitfile": path}, lambda: open(path, "w").close()
 
-    def _tracked_popen(self, argv, **kw):
-        p = _fake_popen(argv, **kw)
-        self._fake_procs.append(p)
-        return p
-
-    def start(self, clock=time.time, popen=None, **over):
+    def start(self, clock=time.time, core=None, **over):
         replace = {k: over.pop(k) for k in ("max_seconds", "approval_timeout") if isinstance(over.get(k), float) and over[k] < 5}   # below what a setting may be
         kw = dict(dict(self.cfg_over, countdown=0), **over)
-        use_popen = popen if popen is not None else (None if self.real_brain else self._tracked_popen)
         self.svc = service.Service(self.e.cfg(**kw)._replace(**replace), self.e.paths, clock=clock, backoff=(0.01, 0.05),
-                                   log=(lambda m: print("sysop:", m, file=sys.stderr)) if os.environ.get("SBDBG") else (lambda m: None), popen=use_popen)
+                                   log=(lambda m: print("sysop:", m, file=sys.stderr)) if os.environ.get("SBDBG") else (lambda m: None), core=core or InProcess(self.tabs))
         if self.fast_loop:
             ss.fast_cond(self.svc, cap=0.005)
         self.thread = threading.Thread(target=self.svc.run, daemon=True)
@@ -788,6 +278,10 @@ class Base(unittest.TestCase):
         r = self.bus.publish_goal(text, source, **kw)
         self.assertTrue(r.get("ok"), r)
         return r["id"]
+
+    def heard(self):
+        """What the model was given last."""
+        return json.loads(read(self.logf))
 
     def state(self, gid):
         return ipc.read_json(os.path.join(self.e.paths.goals, gid, "state.json"))
@@ -916,9 +410,8 @@ class Automations(Base):
         self.assertGreater(rec["next"], time.time() + 500)
         self.assertEqual(self.sysevents(), [], "a run is in the automation's history, not one Events row each (G13)")
 
-    def test_the_box_s_language_comes_with_a_schedule_run_and_with_the_first_goal_of_a_restarted_brain(self):
-        """the language line is on every goal (G09): a run nobody typed, and a resident brain started again (the closest stand-in for a
-        compaction) both hear it"""
+    def test_the_box_s_language_comes_with_a_schedule_run_and_with_every_goal_of_the_conversation(self):
+        """the language line is on every goal (G09): a run nobody typed, and one of the same session (whose model may have forgotten the first)"""
         from swarmbox_sysop import language
         lp = language.path(self.e.paths.env)
         os.makedirs(os.path.dirname(lp), exist_ok=True)
@@ -940,12 +433,11 @@ class Automations(Base):
         g = self.auto_goals("schedule")[0]
         self.assertIn("schedule action=reword id=%s" % x["id"], g["text"])
         self.assertEqual(ipc.read_json(os.path.join(self.e.paths.goal_dir(g["id"]), "context.json"))["lang"], "pt-BR")
-        self.svc.runtime.proc.terminate()
         os.unlink(self.logf)
         self.assertEqual(self.wait_state(self.goal("how is it going?", "web"))["state"], "done")
         with open(self.logf) as f:
             second = json.load(f)
-        self.assertNotEqual(second["pid"], first["pid"], "a new brain process")
+        self.assertEqual(second["session"], first["session"])
         self.assertIn(line, second["stdin"])
 
     def test_a_quiet_run_is_stored_evented_and_kept_in_the_automations_history(self):
@@ -1402,8 +894,9 @@ class StatusFile(Base):
 
 
 class Flow(Base):
-    def test_the_next_goal_starts_with_the_conversation_so_far_and_the_first_one_has_none(self):
-        """a brain has no memory of its own: the goals before it (the words of the user and what the sysop said) go in front of the goal on its stdin"""
+    def test_the_conversation_is_told_to_a_session_that_does_not_have_it(self):
+        """the model remembers the goals of its session; one that begins with goals behind it (its session is gone, or another agent was chosen) gets them in
+        front of the goal: the words of the user and what the sysop said"""
         self.start()
         first = self.goal("list the tabs", "voice")
         self.assertEqual(self.wait_state(first)["state"], "done")
@@ -1412,7 +905,10 @@ class Flow(Base):
         self.assertIn("[box state (workspace)", first_in)
         self.assertNotIn("[conversation so far", first_in, "no conversation before the first goal")
         self.assertTrue(first_in.endswith("The goal now (voice):\nlist the tabs"), first_in)
-        self.assertTrue(first_in.startswith("[The goal was SPOKEN"), "the source of the goal comes first: the system prompt of a resident brain is fixed")
+        self.assertTrue(first_in.startswith("[The goal was SPOKEN"), "the source of the goal comes first: the instructions of a session are the same for all of them")
+        self.assertEqual(self.wait_state(self.goal("go on", "panel"))["state"], "done")
+        self.assertNotIn("[conversation so far", self.heard()["stdin"], "it remembers")
+        self.tabs.model.answer("POST", "sessions/%s/actions" % self.heard()["session"], {}, {"action": "close"})
         second = self.goal("and the other one?", "panel")
         self.assertEqual(self.wait_state(second)["state"], "done")
         with open(self.logf) as f:
@@ -1432,7 +928,7 @@ class Flow(Base):
         self.assertEqual([s["text"] for s in st["say"]], ["working"])
         self.assertEqual([c["tool"] for c in st["calls"]], ["say", "done"])
         self.assertEqual(st["steps"], 0)
-        self.assertEqual((st["brain"]["exit"], st["brain"]["turns"]), (None, 3), "the resident brain does not exit at the end of a goal")
+        self.assertEqual((st["brain"]["agent"], st["brain"]["session"], st["brain"]["cost"]), ("claude", self.heard()["session"], 0.0012))
         self.assertTrue(st["created"] <= st["started"] <= st["ended"])
         with open(self.logf) as f:
             got_in = json.load(f)["stdin"]
@@ -1505,8 +1001,7 @@ class Flow(Base):
         self.assertEqual(end["calls"][0]["verdict"]["level"], "high")
         self.assertFalse(end["calls"][0]["is_error"])
         self.assertTrue(self.tabs.sent, "typed without an approval")
-        with open(os.path.join(self.e.paths.brain_home, "system-prompt.txt"), encoding="utf-8") as f:
-            self.assertIn("autonomy full-auto", f.read())
+        self.assertIn("autonomy full-auto", self.heard()["instructions"])
 
     def test_a_high_risk_goal_with_a_panel_that_approves(self):
         self.script([{"tool": "run", "args": {"tab": "@1", "command": "rm -rf build"}}, {"tool": "done", "args": {"summary": "removed"}}])
@@ -1579,7 +1074,7 @@ class Flow(Base):
 class BareToolNames(Base):
     """G73: a call the brain made by a bare name is refused by the CLI and did nothing: the goal is given once more with the full
     names; a turn that never calls done ends incomplete, not done."""
-    NOTE = "No such tool available"
+    NOTE = "note from the host: your calls to"
 
     def bare_then_full(self):
         make = {"action": "create", "every": "10m", "prompt": "look at the tabs", "about": "Looks at the tabs", "name": "Watch"}
@@ -1596,11 +1091,9 @@ class BareToolNames(Base):
         self.assertEqual(st["brain"]["retried"], ["schedule", "done"])
         with open(self.logf) as f:
             log = json.load(f)
-        self.assertEqual(log["goals"], 2, "one goal, one retry: the resident brain got a second message")
+        self.assertEqual(log["goals"], 2, "one goal, one retry: its session got a second message")
         self.assertIn("mcp__sysop__schedule", log["stdin"])
         self.assertEqual(len(automations.load(self.e.paths)["items"]), 1, "the refused call did nothing: one schedule, made by the retry")
-        gdir = os.path.join(self.e.paths.goals, gid)
-        self.assertTrue(os.path.exists(os.path.join(gdir, "stream.1.jsonl")), "the refused attempt's stream stays on disk")
         audit = self.read(self.e.paths.audit)
         self.assertEqual(audit.count('"retry"'), 1, audit)
 
@@ -1700,7 +1193,7 @@ class TopicAndGroup(Base):
         e2 = ss.Env()
         self.addCleanup(e2.cleanup)
         e2.env["SB_BUS_SOCKET"] = self.e.env["SB_BUS_SOCKET"]
-        svc2 = service.Service(e2.cfg(countdown=0), e2.paths, backoff=(0.01, 0.05), log=lambda m: None, popen=_fake_popen)
+        svc2 = service.Service(e2.cfg(countdown=0), e2.paths, backoff=(0.01, 0.05), log=lambda m: None, core=InProcess(self.tabs))
         ss.fast_cond(svc2, cap=0.01)
         t2 = threading.Thread(target=svc2.run, daemon=True)
         t2.start()
@@ -1737,21 +1230,29 @@ class Survival(Base):
         self.assertIn("not logged in", st["error"])
         self.assertIn("/login", st["error"])
 
-    def test_a_missing_brain(self):
-        self.start(brain="no-such-brain-q --c {mcp_config}")
+    def test_an_agent_that_is_not_there(self):
+        self.start(brain="no-such-agent")
         st = self.wait_state(self.goal("x"))
-        self.assertEqual(st["state"], "failed")
-        self.assertIn("'no-such-brain-q' was not found", st["error"])
+        self.assertEqual((st["state"], st["error_code"]), ("failed", "brain_error"))
+        self.assertIn("'no-such-agent' is no agent of the box", st["error"])
+
+    def test_a_session_the_core_refuses_fails_that_goal_only(self):
+        self.start()
+        self.tabs.model.refuse = ("unsupported", "claude cannot be closed")
+        st = self.wait_state(self.goal("y"))
+        self.assertEqual((st["state"], st["error"]), ("failed", "the brain cannot start: claude cannot be closed"))
+        self.tabs.model.refuse = None
+        self.assertEqual(self.wait_state(self.goal("z"))["state"], "done")
 
     def test_a_bug_inside_a_goal_fails_that_goal_only(self):
         self.start()
-        orig = service.brain.build
+        orig = model.profile
 
         def boom(*a, **k):
-            service.brain.build = orig
+            model.profile = orig
             raise RuntimeError("bug")
-        service.brain.build = boom
-        self.addCleanup(setattr, service.brain, "build", orig)
+        model.profile = boom
+        self.addCleanup(setattr, model, "profile", orig)
         a = self.goal("a")
         st = self.wait_state(a)
         self.assertEqual(st["state"], "failed")
@@ -1772,7 +1273,7 @@ class Survival(Base):
 
     def test_the_bus_is_not_there_at_the_start(self):
         self.bus.stop()
-        self.svc = service.Service(self.e.cfg(countdown=0), self.e.paths, backoff=(0.01, 0.05), log=lambda m: None, popen=_fake_popen)
+        self.svc = service.Service(self.e.cfg(countdown=0), self.e.paths, backoff=(0.01, 0.05), log=lambda m: None, core=InProcess(self.tabs))
         ss.fast_cond(self.svc, cap=0.01)
         self.thread = threading.Thread(target=self.svc.run, daemon=True)
         self.thread.start()
@@ -1821,32 +1322,26 @@ class Survival(Base):
 
 
 class Stopping(Base):
-    def test_stop_interrupts_the_running_goal_keeps_the_brain_and_the_queue(self):
+    def test_stop_ends_the_running_goal_and_keeps_its_session_and_the_queue(self):
         """G28: Stop (Esc) ends the goal that runs now; the two queued behind it keep their place and run after it"""
         hold, release = self.gate()
         self.script([{"tool": "box_state"}, hold] + DONE)
-        # the in-process brain: alive while its process object has not ended (a real process killed for good is
-        # test_a_brain_that_ignores_the_interrupt_is_killed_and_the_next_goal_resumes_its_session's subject)
-        alive = lambda pid: any(p.pid == pid and p.poll() is None for p in self._fake_procs)  # noqa: E731
         self.start()
         a, b, c = self.goal("a"), self.goal("b"), self.goal("c")
         self.wait_state(a, ("running",))
         _wait_for(lambda: os.path.exists(self.logf), 10)
-        with open(self.logf) as f:
-            brain_pid = json.load(f)["pid"]
+        session = self.heard()["session"]
         t0 = time.time()
         ipc.request_stop(self.e.paths)
         self.assertEqual(self.wait_state(a)["state"], "stopped")
         self.assertLess(time.time() - t0, 8)
-        self.assertTrue(alive(brain_pid), "an interrupt ends the turn, not the brain")
         self.assertFalse(os.path.exists(self.e.paths.stop_request), "the request was taken")
         self.assertTrue(os.path.exists(os.path.join(self.e.paths.goals, a, "stopped")))
         self.assertEqual(self.state(c)["state"], "queued", "the queue keeps its place")
         release()
         for g in (b, c):
             self.assertEqual(self.wait_state(g)["state"], "done")
-        with open(self.logf) as f:
-            self.assertEqual(json.load(f)["pid"], brain_pid, "the same brain takes the next goal")
+        self.assertEqual((self.heard()["session"], self.heard()["goals"]), (session, 3), "the same session takes the next goals")
         self.assertIn("stop", [e.get("decision") for e in self.events("decision", a)])
 
     def test_stop_all_also_drops_the_queue(self):
@@ -1863,76 +1358,34 @@ class Stopping(Base):
         self.assertIn("before it started", st["error"])
         self.addCleanup(release)
 
-    def test_a_session_the_brain_cannot_resume_is_cleared_and_the_next_goal_starts_a_new_one(self):
-        from swarmbox_sysop import history
-        self.e.paths.make()
-        history.save_session_id(self.e.paths, "gone-1")
+    def test_a_session_whose_agent_cannot_go_on_is_closed_and_the_next_goal_begins_another(self):
         os.environ["SWARMBOX_TEST_FAKE_CLAUDE_MODE"] = "badresume"
         self.start()
         st = self.wait_state(self.goal("a"))
         self.assertEqual(st["state"], "failed")
         self.assertIn("No conversation found", st["error"])
-        self.assertEqual(history.session_id(self.e.paths), "", "cleared: it would fail every goal")
+        self.assertEqual(self.tabs.model.sessions, {}, "it would fail every goal")
         os.environ.pop("SWARMBOX_TEST_FAKE_CLAUDE_MODE")
         self.assertEqual(self.wait_state(self.goal("b"))["state"], "done")
-        with open(self.logf) as f:
-            self.assertNotIn("--resume", json.load(f)["argv"])
+        self.assertEqual(self.heard()["session"], "ses_model2")
 
-    def short_interrupt_wait(self):
-        """a brain that ignores the interrupt is killed INTERRUPT_WAIT (3 s) later: the same code with a shorter wait"""
-        orig = brain.INTERRUPT_WAIT
-        brain.INTERRUPT_WAIT = 0.05
-        self.addCleanup(setattr, brain, "INTERRUPT_WAIT", orig)
+    def short_stop_wait(self):
+        """a turn that goes on STOP_WAIT (3.5 s) after it was stopped is stopped again: the same code with a shorter wait"""
+        self.addCleanup(setattr, model, "STOP_WAIT", model.STOP_WAIT)
+        model.STOP_WAIT = 0.05
 
-    def test_a_brain_that_ignores_the_interrupt_is_killed_and_the_next_goal_resumes_its_session(self):
-        self.short_interrupt_wait()
+    def test_a_turn_that_does_not_end_is_stopped_again_and_the_next_goal_goes_on_in_its_session(self):
+        self.short_stop_wait()
         os.environ["SWARMBOX_TEST_FAKE_CLAUDE_MODE"] = "hang"
-        os.environ["SWARMBOX_TEST_FAKE_CLAUDE_SESSION"] = "sess-h"
-        self.start(popen=subprocess.Popen)
+        self.start()
         a = self.goal("a")
-        self.wait_state(a, ("running",))
         self.assertTrue(_wait_for(lambda: os.path.exists(self.logf), 10))
-        with open(self.logf) as f:
-            first = json.load(f)
-        history_sid = lambda: ipc.read_json(os.path.join(self.e.paths.state, "conversation.json"))  # noqa: E731
+        first = self.heard()
         ipc.request_stop(self.e.paths)
-        t0 = time.time()
         self.assertEqual(self.wait_state(a)["state"], "stopped")
-        self.assertLess(time.time() - t0, brain.INTERRUPT_WAIT + 5)
-        self.assertTrue(_wait_for(lambda: not alive(first["pid"]), 5), "killed after INTERRUPT_WAIT")
-        self.assertIsNotNone(history_sid())
         os.environ.pop("SWARMBOX_TEST_FAKE_CLAUDE_MODE")
-        os.unlink(self.logf)
-        self.svc.runtime.popen = self._tracked_popen        # the next brain needs no real process: the in-process one logs its argv the same way
         self.assertEqual(self.wait_state(self.goal("b"))["state"], "done")
-        with open(self.logf) as f:
-            second = json.load(f)
-        self.assertNotEqual(second["pid"], first["pid"])
-        self.assertEqual(second["argv"][second["argv"].index("--resume") + 1], "sess-h", "a new brain on the same session")
-
-    def test_an_idle_brain_hibernates_and_the_next_goal_resumes_its_session(self):
-        """the resident brain of the default session ends after SWARMBOX_SYSOP_SESSION_TTL seconds without a goal (an idle Claude Code
-        holds ~150 MB); the next goal starts a new one on the same session"""
-        os.environ["SWARMBOX_SYSOP_SESSION_TTL"] = "0.2"
-        os.environ["SWARMBOX_TEST_FAKE_CLAUDE_SESSION"] = "sess-idle"
-        self.start()
-        self.assertEqual(self.wait_state(self.goal("a"))["state"], "done")
-        with open(self.logf) as f:
-            first = json.load(f)
-        self.assertTrue(_wait_for(lambda: not self.svc.runtime.alive(), 10), "the idle brain hibernates")
-        os.unlink(self.logf)
-        self.assertEqual(self.wait_state(self.goal("b"))["state"], "done")
-        with open(self.logf) as f:
-            second = json.load(f)
-        self.assertNotEqual(second["pid"], first["pid"], "a new brain process")
-        self.assertEqual(second["argv"][second["argv"].index("--resume") + 1], "sess-idle", "the conversation goes on")
-
-    def test_a_brain_is_kept_while_it_has_goals_and_with_a_ttl_of_zero(self):
-        os.environ["SWARMBOX_SYSOP_SESSION_TTL"] = "0"
-        self.start()
-        self.assertEqual(self.wait_state(self.goal("a"))["state"], "done")
-        time.sleep(0.3)
-        self.assertTrue(self.svc.runtime.alive(), "a TTL of 0 keeps the brain")
+        self.assertEqual((self.heard()["session"], self.heard()["goals"]), (first["session"], 2))
 
     def test_after_a_stop_the_resumed_session_hears_from_the_host_what_ran(self):
         """docs/sysop-design.md, "Streaming": a stopped CLI can record a call that ran as refused; the next goal of the session starts with the
@@ -1960,7 +1413,7 @@ class Stopping(Base):
         self.assertEqual(self.wait_state(b)["state"], "done")
         with open(self.logf) as f:
             got = json.load(f)
-        self.assertEqual(got["goals"], 2, "the same process: a stop interrupts the turn, the brain stays")
+        self.assertEqual(got["goals"], 2, "the same session")
         self.assertIn("[note from the host: the previous goal was stopped", got["stdin"])
         self.assertIn("`box_state`: workspace (ran)", got["stdin"])
         os.unlink(self.logf)
@@ -2048,7 +1501,6 @@ class Stopping(Base):
         self.assertEqual(self.tabs.sent, [])
 
     def test_the_deadline_ends_a_goal(self):
-        self.short_interrupt_wait()      # the sleeping brain ignores the interrupt of the deadline: killed after INTERRUPT_WAIT
         self.script([{"sleep": 60}])
         offset = [0.0]
         self.start(max_seconds=0.3, clock=lambda: time.time() + offset[0])  # below what the setting allows (5): the budget is the same code
@@ -2069,8 +1521,7 @@ class Folders(Base):
         for d in (pth.run, pth.state, pth.goals, os.path.join(pth.goals, gid)):
             self.assertEqual(stat.S_IMODE(os.stat(d).st_mode), 0o700, d)
         for f in (pth.audit, pth.status, pth.pidfile, pth.lock, os.path.join(pth.goals, gid, "state.json"), os.path.join(pth.goals, gid, "context.json"),
-                  os.path.join(pth.brain_home, "mcp.json"), os.path.join(pth.brain_home, "system-prompt.txt"),
-                  os.path.join(pth.goals, gid, "stream.jsonl"), os.path.join(pth.goals, gid, "brain.err"), os.path.join(pth.goals, gid, "calls.jsonl"),
+                  os.path.join(pth.state, "model.json"), os.path.join(pth.goals, gid, "calls.jsonl"),
                   os.path.join(pth.goals, gid, "say.jsonl"), os.path.join(pth.goals, gid, "done.json")):
             self.assertEqual(stat.S_IMODE(os.stat(f).st_mode), 0o600, f)
 
@@ -2118,14 +1569,14 @@ class Folders(Base):
 class _ServiceProcess(Base):
     """the service as a real process (OwnProcess, OwnProcessEnd: two classes, so that the runner can run them side by side)"""
 
-    def spawn(self, extra_env=None, log=True, lock_wait=None, interrupt_wait=None):
+    def spawn(self, extra_env=None, log=True, lock_wait=None, stop_wait=None):
         env = dict(dict(os.environ, PYTHONPATH=ss.LIB, SWARMBOX_SYSOP_COUNTDOWN="0", SWARMBOX_SYSOP_PRESEED="0"), **(extra_env or {}))
         # `swarmbox-sysop serve` (cli.main), with the waits of the service shorter: the same code, sooner
-        code = "import swarmbox_sysop.service as s, swarmbox_sysop.brain as b, swarmbox_sysop.cli as c; b.TURN_POLL = 0.005; "
+        code = "import swarmbox_sysop.service as s, swarmbox_sysop.model as m, swarmbox_sysop.cli as c; m.POLL, m.SETTLED = 0.005, 0.02; "
         if lock_wait is not None:
             code += "s.Service.LOCK_WAIT = %r; " % lock_wait
-        if interrupt_wait is not None:
-            code += "b.INTERRUPT_WAIT = %r; " % interrupt_wait
+        if stop_wait is not None:
+            code += "m.STOP_WAIT = %r; " % stop_wait
         code += "raise SystemExit(c.main(%r))" % (["serve"] + (["--log"] if log else []))
         args = [sys.executable, "-B", "-c", code]
         p = subprocess.Popen(args, env=env, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE if not log else subprocess.DEVNULL,
@@ -2153,8 +1604,8 @@ class _ServiceProcess(Base):
 
     @classmethod
     def reap(cls, p):
-        """the service and everything it started (a brain, its mcp-proxy): stopped first, so that nothing new starts while the tree is read,
-        then killed, and awaited until gone; a killed service's brain and proxy otherwise die on their own a moment after the test ended"""
+        """the service and everything it started (the MCP server of a goal): stopped first, so that nothing new starts while the tree is read,
+        then killed, and awaited until gone; what a killed service started otherwise dies on its own a moment after the test ended"""
         family = []
         if p.poll() is None:
             seen = set()
@@ -2193,14 +1644,12 @@ class OwnProcess(_ServiceProcess):
         gid = self.goal("this one will be lost", "voice")
         self.wait_state(gid, ("running",))
         _wait_for(lambda: os.path.exists(self.logf), 10)
-        with open(self.logf) as f:
-            brain_pid = json.load(f)["pid"]
+        session = self.heard()["session"]
         queued = [self.goal("this one waits"), self.goal("and this one after it")]
         _wait_for(lambda: all(self.state(g) for g in queued), 5)
         family = self.tree(p.pid)
         os.kill(p.pid, signal.SIGKILL)
         p.wait()
-        self.assertTrue(_wait_for(lambda: not alive(brain_pid), 10), "the brain of a dead service gets a signal from the kernel and goes")
         self.assertTrue(_wait_for(lambda: not any(alive(x) for x in family), 10), "what the dead service started goes too")
         self.assertEqual(self.state(gid)["state"], "running", "nobody ended it yet")
         self.assertFalse(service.running(self.e.paths), "the lock of a dead service is gone")
@@ -2211,12 +1660,13 @@ class OwnProcess(_ServiceProcess):
         self.script([step] + DONE_ONLY)
         self.bus.stop()
         self.bus.start()
-        p2 = self.spawn()
+        p2 = self.spawn(stop_wait=0.05)      # the turn it had left is stopped, and stopped again when it goes on
         self.up(p2)
         st = self.state(gid)
         self.assertEqual((st["state"], st["error_code"]), ("failed", "lost"), st)
         self.assertTrue(_wait_for(lambda: os.path.exists(self.logf) and "this one waits" in self.read(self.logf), 10))
-        heard = json.loads(self.read(self.logf))["stdin"]
+        self.assertEqual(self.heard()["session"], session, "the conversation goes on")
+        heard = self.heard()["stdin"]
         self.assertIn('the sysop restarted at', heard)
         self.assertIn('while the goal "this one will be lost" ran', heard)
         self.assertIn("`run` in t1: pytest -q (ran)", heard)
@@ -2250,19 +1700,17 @@ class OwnProcessEnd(_ServiceProcess):
 
     def test_sigterm_ends_the_goal_in_flight_and_the_service_cleanly(self):
         os.environ["SWARMBOX_TEST_FAKE_CLAUDE_MODE"] = "hang"
-        p = self.spawn(interrupt_wait=0.05)      # the hanging brain ignores the interrupt: killed after INTERRUPT_WAIT (3 s), the same code shorter
+        p = self.spawn(stop_wait=0.05)      # the turn goes on when it is stopped: stopped again after STOP_WAIT, the same code shorter
         self.up(p)
         gid = self.goal("x")
         self.wait_state(gid, ("running",))
         _wait_for(lambda: os.path.exists(self.logf), 10)
-        with open(self.logf) as f:
-            brain_pid = json.load(f)["pid"]
         p.send_signal(signal.SIGTERM)
         self.assertEqual(p.wait(20), 0)
         st = self.state(gid)
         self.assertEqual(st["state"], "stopped")
         self.assertIn("service was stopped", st["error"])
-        self.assertFalse(alive(brain_pid))
+        self.assertEqual([s.state for s in self.tabs.model.sessions.values()], ["idle"], "nothing of it goes on")
         self.assertFalse(os.path.exists(self.e.paths.pidfile))
         self.assertFalse(service.running(self.e.paths))
         self.assertEqual(ipc.read_json(self.e.paths.status)["bus"], "stopped")
@@ -2332,7 +1780,7 @@ class Settings(unittest.TestCase):
 
     def test_a_line_break_or_a_nul_in_any_setting_is_refused_by_name(self):
         from swarmbox_sysop import config
-        for key, bad in (("model", "haiku\nx"), ("model", "haiku\rx"), ("model", "a\0b"), ("autonomy", "auto\n"), ("brain", "a\0b {mcp_config}")):
+        for key, bad in (("model", "haiku\nx"), ("model", "haiku\rx"), ("model", "a\0b"), ("autonomy", "auto\n"), ("brain", "a\0b")):
             with self.subTest(key=key, bad=bad), self.assertRaises(config.ConfigError) as cm:
                 config.load({config.ENV[key]: bad})
             self.assertIn("%s: no line breaks" % config.ENV[key], str(cm.exception))
@@ -2474,7 +1922,6 @@ class Cli(Base):
         self.assertEqual(p.returncode, 0, p.stderr)
         lines = p.stdout.splitlines()
         self.assertEqual(lines[1:], ["say: working", "done: finished it"])
-        self.svc.runtime.close()                    # the next goal starts a brain that crashes
         os.environ["SWARMBOX_TEST_FAKE_CLAUDE_MODE"] = "crash"
         p = self.run_cli("goal", "--wait", "go", env={"SWARMBOX_TEST_FAKE_CLAUDE_MODE": "crash"})
         self.assertEqual(p.returncode, 1)

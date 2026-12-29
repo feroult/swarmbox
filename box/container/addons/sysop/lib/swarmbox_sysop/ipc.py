@@ -10,12 +10,12 @@ In the run folder (paths.Paths.run):
 In the goal folder (state/goals/<id>/):
   state.json         written by the service only: {"id", "source", "client_id", "text", "state", "created", "started", "ended", "say": [{"t", "text"}],
                      "calls": the last 12 [{"t", "tool", "args", "verdict", "is_error", "summary"}], "pending": the pending action or null,
-                     "summary", "error", "error_code", "note", "steps", "brain": {"pid", "exit", "turns", "cost"}}.
+                     "summary", "error", "error_code", "note", "steps", "brain": {"agent", "session", "cost"}}.
                      state is queued | running | waiting_approval | done | stopped | failed. error is a short English sentence (for the CLI;
                      no exception name, no traceback: those are in serve.log); error_code is the stable code the Studio translates:
                      lost | queue_full | service_stopped | disk_full | internal | brain_paused_login | brain_paused_quota (the brain breaker
                      paused the automations), brain_login | brain_quota | brain_overloaded | brain_timeout | brain_exit | brain_error (the
-                     brain's own failure, brain.error_fields; brain_quota with "error_until", epoch seconds, brain_exit with
+                     brain's own failure, model.error_fields; brain_quota with "error_until", epoch seconds, brain_exit with
                      "error_status"), or "" for a failure without one. The last `state` event of events.jsonl carries the same error and error_code.
   context.json       what the MCP server needs (settings of the policy, the budgets, the deadline); written before the brain starts
   calls.jsonl, say.jsonl, done.json   appended by the MCP server (calls and says as they happen; done once)
@@ -31,12 +31,12 @@ In the goal folder (state/goals/<id>/):
   approvals.jsonl    appended by the MCP server (before removing pending_action.json):
                      {"approval_id": "<goal>:p1", "outcome": "allowed"|"cancelled"|"expired", "decided_by": actor|null, "mode": "approve"|"veto", "decided_at"}
   stopped            created by the service when the goal is stopped; the MCP server refuses every call once it exists
-  events.jsonl       the live log of the goal (events.py): one event per line with a growing `seq`, written by the service only (the brain's
-                     output through its adapter, the MCP server's events, the states). The Web Studio tails it.
-  stream.jsonl, brain.err   the brain's raw standard output (the audit stream, read by the service through a pipe) and its error output
-In the run folder, per goal: mcp-<hash>.sock, the socket of the goal's MCP server (run by the service, outside the brain's sandbox), for the
-one connection of the brain's proxy; removed once it connected.
-In the state folder: brain/, the brain's own home (HOME, its configuration folder, TMPDIR, its working directory), kept across goals.
+  events.jsonl       the live log of the goal (events.py): one event per line with a growing `seq`, written by the service only (what the
+                     model writes, the MCP server's events, the states). The Web Studio tails it.
+In the run folder: mcp-<hash>.sock, the socket of the MCP server of a conversation's goal (run by the service), for the one connection of the model's proxy;
+removed once it connected.
+In the state folder: model.json (one beside each conversation.json), the name of the conversation's session with the model and what it was opened with
+(model.py); oneshot/, the home of the one-shot calls (oneshot.py).
 
 A CRASH (the box or the host going down) must not cost a record. write_json syncs the file before the rename and the folder after it, so the
 rename never lands on an empty file. An append file can still end in a run of NUL bytes (blocks the file system allotted but never wrote):

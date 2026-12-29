@@ -49,7 +49,7 @@ they are in the git history.
 - [core.md](core.md): the core, one service and one API for every client.
 - [bots.md](bots.md): the bots service, one API for the Sysop and the bots to come.
 - [addons.md](addons.md): the addon model and the contract of an addon, an agent addon included (`agent.conf`, hooks, usage adapters).
-- [sysop-design.md](sysop-design.md): the sysop's brain, its isolation and stream, the resident process, events, automations,
+- [sysop-design.md](sysop-design.md): the sysop's brain, its isolation and stream, events, automations,
   summaries and sessions.
 - [stacks-design.md](stacks-design.md): why stacks are Nix, how they load, trust and updates.
 - [warden-design.md](warden-design.md): restart, update and rebuild from inside the box, through the warden on the host.

@@ -272,7 +272,7 @@ class LightEntry(unittest.TestCase):
     """the resident processes of the sysop (the watcher, the agent bridge, the brain's MCP proxy) run without the heavy modules: each lives as
     long as the box, and the whole package would cost each one ~12 MB"""
 
-    HEAVY = {"swarmbox_sysop.service", "swarmbox_sysop.brain", "swarmbox_sysop.mcpserver", "swarmbox_sysop.cli"}
+    HEAVY = {"swarmbox_sysop.service", "swarmbox_sysop.model", "swarmbox_sysop.mcpserver", "swarmbox_sysop.cli"}
 
     def light(self, argv):
         import json
@@ -281,7 +281,7 @@ class LightEntry(unittest.TestCase):
         return json.loads(r.stdout)
 
     def test_the_resident_commands_load_no_heavy_module(self):
-        for argv in (["serve", "--log", "--dock", "--watch"], ["agent"], ["mcp-proxy", "--reconnect", "/x.sock"]):
+        for argv in (["serve", "--log", "--dock", "--watch"], ["agent"], ["mcp-proxy", "/x.sock"]):
             found, mods = self.light(argv)
             self.assertTrue(found, argv)
             self.assertFalse(self.HEAVY & set(mods), (argv, sorted(self.HEAVY & set(mods))))

@@ -54,7 +54,7 @@ import subprocess
 import threading
 import time
 
-from . import brain_adapter, busclient
+from . import busclient, oneshot
 from .agents import core, pick, registry
 from .autoname import append_system_event
 
@@ -197,21 +197,12 @@ def digest_argv(prompt, model=None, env=None):
     return argv, (None if "{prompt}" in a["digest"] else prompt)
 
 
-def default_generator(prompt, env=None, timeout=CALL_TIMEOUT, brain_home=None, log=None):
-    """One digest call via unified `brain_adapter.run_fast`; the raw answer. DigestError when it fails."""
+def default_generator(prompt, env=None, timeout=CALL_TIMEOUT, home=None, log=None):
+    """One digest call (oneshot.py); the raw answer. DigestError when it fails."""
     cmd, stdin = digest_argv(prompt, env=env)
     try:
-        return brain_adapter.run_fast(
-            cmd,
-            stdin,
-            task="autocontext",
-            env=env,
-            timeout=timeout,
-            cwd="/",
-            brain_home=brain_home,
-            log=log,
-        )
-    except brain_adapter.FastRunError as e:
+        return oneshot.ask(cmd, stdin, env=env, timeout=timeout, cwd="/", home=home, log=log)
+    except oneshot.OneShotError as e:
         raise DigestError(str(e))
 
 
@@ -564,8 +555,8 @@ class AutoContext:
         self.store = Store(digests_dir(paths))
         self.events_file = paths.system_events
         self.log = log or (lambda m: None)
-        bhome = getattr(paths, "brain_home", None)
-        self.generator = generator or (lambda prompt: default_generator(prompt, env=env, brain_home=bhome, log=self.log))
+        home = getattr(paths, "oneshot_home", None)
+        self.generator = generator or (lambda prompt: default_generator(prompt, env=env, home=home, log=self.log))
         self.clock = clock
         self.backoff = backoff
         self.stopping = False

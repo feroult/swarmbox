@@ -13,7 +13,7 @@ const number = (id, value, min, max, also = null) => ({ id, type: 'number', defa
 const words = (id, takes) => ({ id, type: 'text', default: 'auto', takes });
 
 const ALL = [
-  choice('autonomy', 'full-auto', ['confirm-all', 'confirm-risky', 'auto', 'full-auto']), number('countdown', 4, 0, 30), words('brain', (v) => NAME.test(v) && v !== 'custom'), words('model', (v) => MODEL.test(v)),
+  choice('autonomy', 'full-auto', ['confirm-all', 'confirm-risky', 'auto', 'full-auto']), number('countdown', 4, 0, 30), words('brain', (v) => NAME.test(v)), words('model', (v) => MODEL.test(v)),
   number('max_steps', 0, 0, 500), number('max_seconds', 0, 10, 3600, 0), toggle('autoname'), toggle('autocontext'), choice('summaries', 'auto', ['auto', 'on', 'off']),
 ];
 
@@ -26,13 +26,13 @@ function takes(s, v) {
   }
 }
 
-/** The value of the host's variable as the setting takes it; undefined when there is none. A brain may be a whole command there: its first word says which. */
+/** The value of the host's variable as the setting takes it; undefined when there is none. */
 function ofHost(s, env) {
   const raw = (env[`SWARMBOX_SYSOP_${s.id.toUpperCase()}`] || '').trim();
   if (!raw) return undefined;
   if (s.type === 'number') return Number.isFinite(Number(raw)) ? Number(raw) : undefined;
   if (s.type === 'toggle') return ['1', 'true'].includes(raw.toLowerCase());
-  return s.id === 'brain' ? raw.split(/\s+/)[0] : raw;
+  return raw;
 }
 
 export class Settings {

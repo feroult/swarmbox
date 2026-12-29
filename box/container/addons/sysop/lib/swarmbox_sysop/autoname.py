@@ -33,7 +33,7 @@ import subprocess
 import threading
 import time
 
-from . import brain_adapter, ipc, tabsclient, usermsgs
+from . import ipc, oneshot, tabsclient, usermsgs
 from .agents import pick, registry
 
 MAX_TITLE_CHARS = 18                       # what the sidebar shows without cutting
@@ -298,27 +298,19 @@ def namer_argv(prompt, model=None, env=None, system_prompt=SYSTEM_PROMPT):
     return argv, stdin
 
 
-def default_namer(cwd, agent, title, screen_text, requests=None, model=None, env=None, timeout=20.0, brain_home=None, log=None):
+def default_namer(cwd, agent, title, screen_text, requests=None, model=None, env=None, timeout=20.0, home=None, log=None):
     """A 1-shot call of the namer an agent declares (Claude Code's: its print mode with its own small system prompt, no tools, no MCP, no
     settings or hooks). Returns the raw answer (a title or KEEP); raises NamerError when the call fails, so the caller can say why."""
     prompt = build_prompt(cwd, agent, title, screen_text, requests)
     cmd, stdin = namer_argv(prompt, model, env)
-    return run_oneshot(cmd, stdin, env, timeout, brain_home=brain_home, log=log)
+    return run_oneshot(cmd, stdin, env, timeout, home=home, log=log)
 
 
-def run_oneshot(cmd, stdin, env=None, timeout=20.0, brain_home=None, log=None, task="autoname"):
-    """Run a one-shot call made by namer_argv via unified `brain_adapter.run_fast`: its standard output, stripped; NamerError on failure."""
+def run_oneshot(cmd, stdin, env=None, timeout=20.0, home=None, log=None):
+    """The answer to a call made by namer_argv (oneshot.py); NamerError when it fails."""
     try:
-        return brain_adapter.run_fast(
-            cmd,
-            stdin,
-            task=task,
-            env=env,
-            timeout=timeout,
-            brain_home=brain_home,
-            log=log,
-        )
-    except brain_adapter.FastRunError as e:
+        return oneshot.ask(cmd, stdin, env=env, timeout=timeout, home=home, log=log)
+    except oneshot.OneShotError as e:
         raise NamerError(str(e))
 
 
@@ -350,9 +342,9 @@ class AutoNamer:
         self.tabs = tabs or tabsclient.Tabs()
         self.is_busy = is_busy or (lambda: False)
         self.log = log or (lambda m: None)
-        bhome = getattr(paths, "brain_home", None)
+        home = getattr(paths, "oneshot_home", None)
         self.namer = namer or (lambda cwd, agent, title, text, requests=None: default_namer(
-            cwd, agent, title, text, requests=requests, brain_home=bhome, log=self.log))
+            cwd, agent, title, text, requests=requests, home=home, log=self.log))
         self.clock = clock
         self.cooldowns = tuple(float(c) for c in cooldowns) or (0.0,)
         self.recheck = float(recheck)

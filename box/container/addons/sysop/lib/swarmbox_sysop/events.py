@@ -3,13 +3,11 @@ with a `seq` that only grows and the time `t`. What the brain is doing reaches e
 relays it to the pages, a page that reconnects asks for the events after the last `seq` it has.
 
 Two sources feed it:
-  * an ADAPTER turns the brain's standard output into neutral events, so nothing past this file knows one CLI's format. `claude-stream-json`
-    reads Claude Code's stream-json with partial messages; `text` takes every line of a CLI that prints only its reply.
+  * the conversation with the model, as the core tells its changes (model.py): what it thinks, writes and is about to call.
   * the MCP server of the goal sends its own events (what it was asked, what it decided, what it answered) as JSON lines on its standard
     output; `mcp_event` keeps only the known types and fields.
 
 Events (every one also has seq, t, type):
-  session        id                         the brain's session, to resume it
   thinking       block, state               started | ended: the model is thinking (its text is not given)
   text.delta     block, text                free text being written (text is the new part)
   text           block, text                the whole block
@@ -17,7 +15,7 @@ Events (every one also has seq, t, type):
   action.args    block, fn, args            the arguments, once complete
   say.delta      block, text                the text of a `say` being written
   reply.delta    block, text                the summary of a `done` being written
-  call           id, fn, args               the MCP server received the call (id = the tool-use id when the CLI passes it)
+  call           id, fn, args               the MCP server received the call (id = the tool-use id when the agent passes it)
   approval       id, state, ...             waiting (mode, risk, text, tab, deadline) | approved | allowed | vetoed | denied | timed_out | stopped
   call.end       id, fn, ok, summary, code? the MCP server answered (code, fields: a coded refusal, e.g. every_too_short {min})
   typing         id, tab                    a run is allowed and is about to be typed into that tab (an agent or a shell): a phone goes to
@@ -27,8 +25,8 @@ Events (every one also has seq, t, type):
   notify         text, level                a notification for the user (info | warn | urgent)
   question       id, state, ...             waiting (text, options, deadline) | answered (answer) | timeout | stopped: an `ask` of the brain
   steer          text                       a message the user wrote while the goal ran, given to the brain with a tool result
-  usage          turns, cost                the brain's own account at its end
-  denied         fn                         the CLI refused a tool the model asked for (a security event)
+  usage          cost                       what the goal cost, when the agent tells it
+  denied         fn                         the model asked for something it was not given (a security event)
   state          state, error?              running | done | failed | stopped (written by the service)
 """
 import json
@@ -149,56 +147,15 @@ def partial_json_string(text, field):
     return "".join(out)
 
 
-def _cut(s):
+def cut(s):
     s = s if isinstance(s, str) else ""
     return s if len(s) <= MAX_TEXT else s[:MAX_TEXT]
 
 
-class Adapter:
-    """Base of the adapters: feed(line) -> [(type, fields)]; what the run needs at the end (session, result, the reply, the text to look for a
-    login failure in)."""
-    def __init__(self):
-        self.session_id = ""
-        self.result = {}
-        self.assistant_text = ""
-        self.tail = []          # the last lines that were not events (where a CLI writes "Not logged in")
-        self.refused = []       # tools the CLI refused as unknown (ClaudeStreamAdapter)
-
-    def feed(self, line):
-        raise NotImplementedError
-
-    def _keep(self, line):
-        self.tail.append(line[:500])
-        del self.tail[:-20]
-
-
-class TextAdapter(Adapter):
-    """A CLI that prints its reply as text: every line is free text."""
-    def __init__(self):
-        Adapter.__init__(self)
-        self.lines = []
-
-    def feed(self, line):
-        self._keep(line)
-        self.lines.append(line[:MAX_TEXT])
-        if len(self.lines) > 400:
-            del self.lines[:-400]
-        self.assistant_text = "\n".join(self.lines).strip()[-MAX_TEXT:]
-        return [("text.delta", {"block": "out", "text": line + "\n"})]
-
-
-def adapter(fmt):
-    """Return the stream adapter for `fmt` (delegated to the agent's `agent/brain.py` hook, or TextAdapter)."""
-    if not fmt or fmt == "text":
-        return TextAdapter()
-    from . import brain_adapter
-    return brain_adapter.adapter_for(fmt).stream_adapter()
-
-
-def _small(args):
+def small(args):
     if not isinstance(args, dict):
         return {}
-    return {str(k)[:40]: (_cut(v)[:2000] if isinstance(v, str) else v if isinstance(v, (int, float, bool)) or v is None else str(v)[:300])
+    return {str(k)[:40]: (cut(v)[:2000] if isinstance(v, str) else v if isinstance(v, (int, float, bool)) or v is None else str(v)[:300])
             for k, v in list(args.items())[:8]}
 
 
@@ -228,5 +185,5 @@ def mcp_event(line):
     for k in MCP_EVENTS[ev["type"]]:
         if k in ev:
             v = ev[k]
-            keep[k] = _small(v) if isinstance(v, dict) else (_cut(v) if isinstance(v, str) else v)
+            keep[k] = small(v) if isinstance(v, dict) else (cut(v) if isinstance(v, str) else v)
     return ev["type"], keep

@@ -3,18 +3,17 @@
   reader thread   subscribes to the topic of `sysop.topic` (default `goal`) as a member of the group `sysop.group` (default `sysop`: sysops of one group share
                   the goals, one gets each), with reconnect and backoff (1, 2, 4, 5, 5 ... s; the bus is restarted by its supervisor within
                   a few seconds), puts each goal in the queue, writes its state `queued`
-  main thread     takes the oldest goal, writes the files of the goal (context.json, the MCP config), runs the brain (brain.py), keeps state.json
-                  up to date while it runs, and writes the end: done, stopped or failed (with the reason). It also takes the stop requests.
-                  A resident brain (docs/sysop-design.md, "The resident process") is one process kept across goals (brain.Runtime): the goal is one
-                  message to it, Stop an interrupt of its turn; it is started at the first goal, again when it died, and ends with the service
+  main thread     takes the oldest goal, writes the files of the goal (context.json), starts its MCP server (mcphost.py), gives it to the model
+                  (model.py) and keeps state.json up to date while it runs; then writes the end: done, stopped or failed (with the reason). It also
+                  takes the stop requests. The model is a session of the core with a closed agent, one for each conversation: it outlives a goal, and
+                  this service too
 
 Limits: at most max_goals goals wait; the next is dropped, with its own state `failed` ("queue is full") and an audit line (the bus has no ack in
 v1, so the sender cannot be told). A goal is at most MAX_GOAL_TEXT characters.
-Survival: a brain that crashes, hangs or is not logged in ends ITS goal as failed with the reason, and the service takes the next goal; a bus that
+Survival: a model that crashes, hangs or is not logged in ends ITS goal as failed with the reason, and the service takes the next goal; a bus that
 goes away makes the reader reconnect, and a run in progress goes on (its tools act on the tabs, not through the bus);
 when the service itself dies, the next start (the single-instance lock is a flock, so a dead one never blocks it) marks every goal that was
-queued, running or waiting as `failed` with the note that goals in flight are LOST (they are not kept, and no one is told). The brain of a dead
-service gets SIGTERM from the kernel (brain.pdeathsig).
+queued, running or waiting as `failed` with the note that goals in flight are LOST (they are not kept, and no one is told), and stops the turn it had left going (end_orphans).
 Files: ipc.py has the contract; status.json (run folder) is the state of the whole service, state.json (goal folder) the state of one goal.
 """
 import collections
@@ -30,13 +29,14 @@ import threading
 import time
 import traceback
 
-from . import __version__, brain, busclient, connect, history, ipc, landlock, language, mcpserver, notes, sessions, tabsclient
+from . import __version__, busclient, connect, history, ipc, language, mcphost, mcpserver, model, notes, prompt, sessions, tabsclient
 from . import automations as automod
 from . import events as eventsmod
 from . import paths as pathsmod
 from . import audit as auditmod
 from . import config
 from . import humantime
+from .clocks import steady
 
 MAX_GOAL_TEXT = ipc.MAX_GOAL_TEXT
 KEEP_GOALS = 50            # the newest timer runs (schedule, trigger) kept whole, and the newest goals of the user kept at any age
@@ -46,7 +46,6 @@ KEEP_RANGE_MAX = 300       # older timer runs the chat still draws (a range's en
 RECENT_CALLS = ipc.RECENT_CALLS
 INTERIM_KEEP, INTERIM_MAX = 12, 1200   # the free text a goal wrote before its reply, kept in its state for the panel's fold
 HOUSEKEEPING = 60.0
-SESSION_IDLE_TTL = 900.0   # seconds an idle resident brain (of any session) stays alive before hibernating (resumes via --resume)
 RETRY_WRITES = 2.0       # seconds between two tries to write the end of a goal that the disk refused
 BACKOFF = (1.0, 5.0)       # the bus is on a unix socket of the same box (a try costs nothing), and its supervisor can give up and be restarted by hand: the wait is short
 FREE_TOOLS = mcpserver.FREE
@@ -79,11 +78,11 @@ INTERNAL = "internal error of the sysop (the details are in serve.log)"
 # the stable codes of a failed goal (state.json and the `state` event: error_code), which the Studio translates; goal.error keeps the
 # English sentence for the CLI. A failure with no code here (the brain's own, a goal with no text) has error_code "".
 ERROR_CODES = ("lost", "queue_full", "service_stopped", "disk_full", "internal", "brain_paused_login", "brain_paused_quota",
-               # the brain's own failures (brain.error_fields), with error_until when its quota comes back
+               # the brain's own failures (model.error_fields), with error_until when its quota comes back
                "brain_login", "brain_quota", "brain_overloaded", "brain_timeout", "brain_exit", "brain_error",
-               # a turn that ended without an accepted `done` (brain.INCOMPLETE): it did not finish, whatever it wrote
+               # a turn that ended without an accepted `done` (model.INCOMPLETE): it did not finish, whatever it wrote
                "incomplete")
-# the brain breaker: after this many goals in a row fail with one brain error class (brain.error_class: not logged in, out of quota), the
+# the brain breaker: after this many goals in a row fail with one brain error class (model.error_class: not logged in, out of quota), the
 # automations pause, as every run would fail the same way; the next goal that succeeds resumes them
 BRAIN_TRIP = 3
 BRAIN_WHY = {"login": "brain: not logged in", "quota": "brain: out of quota"}
@@ -233,16 +232,16 @@ class Goal:
 
 
 class SessionSlot:
-    """Per-session execution state: isolated queue, current goal, steering buffer, stop flag and resident brain runtime."""
+    """Per-session execution state: isolated queue, current goal, steering buffer, stop flag and the model of its conversation (model.py)."""
 
-    def __init__(self, sid, runtime, cond=None, clock=time.time):
+    def __init__(self, sid, model, cond=None, clock=time.time):
         self.sid = sid
         self.cond = cond or threading.Condition()
         self.queue = collections.deque()
         self.current = None
         self.steering = []
         self.stop_current = False
-        self.runtime = runtime
+        self.model = model
         self.last_active = clock()
         self.worker = None
 
@@ -266,7 +265,7 @@ def recent_goals(paths, n=5):
 
 
 class Service:
-    def __init__(self, cfg, paths, bus=None, clock=time.time, log=None, backoff=BACKOFF, popen=None, feed=None):
+    def __init__(self, cfg, paths, bus=None, clock=time.time, log=None, backoff=BACKOFF, core=None, feed=None):
         self.cfg, self.paths, self.clock = cfg, paths, clock
         self.env_autonomy, self._config_error = cfg.autonomy, None    # the default level; config.json's wins (refresh_autonomy)
         self.env_cfg, self._settings_error = cfg, None                 # the variables' settings; config.json's valid ones win (refresh_autonomy)
@@ -291,16 +290,12 @@ class Service:
         self.started = clock()
         self.lock_fd = None
         self.reader = None
-        self.popen = popen
-        try:
-            self.session_idle_ttl = max(0.0, float(os.environ.get("SWARMBOX_SYSOP_SESSION_TTL", SESSION_IDLE_TTL)))
-        except ValueError:
-            self.session_idle_ttl = SESSION_IDLE_TTL
+        self.core = core                # who the model is asked of; None: the core of the box (the tests give their own)
         self._slots_lock = threading.Lock()
         self._slots = {
             sessions.DEFAULT_SESSION: SessionSlot(
                 sessions.DEFAULT_SESSION,
-                brain.Runtime(log=self.log, popen=popen or subprocess.Popen, clock=clock),
+                self.new_model(sessions.DEFAULT_SESSION),
                 cond=self.cond,
                 clock=clock,
             )
@@ -362,13 +357,8 @@ class Service:
     def stop_current(self, value):
         self._default_slot.stop_current = value
 
-    @property
-    def runtime(self):
-        return self._default_slot.runtime
-
-    @runtime.setter
-    def runtime(self, value):
-        self._default_slot.runtime = value
+    def new_model(self, sid):
+        return model.Model(sessions.model_path(self.paths, sid), sid, log=self.log, core=self.core, clock=self.clock)
 
     def any_busy(self):
         with self._slots_lock:
@@ -380,8 +370,7 @@ class Service:
         with self._slots_lock:
             slot = self._slots.get(sid)
             if slot is None:
-                rt = brain.Runtime(log=self.log, popen=self.popen or subprocess.Popen, clock=self.clock)
-                slot = SessionSlot(sid, rt, clock=self.clock)
+                slot = SessionSlot(sid, self.new_model(sid), clock=self.clock)
                 self._slots[sid] = slot
             if sid != sessions.DEFAULT_SESSION and (slot.worker is None or not slot.worker.is_alive()) and not self.stopping:
                 t = threading.Thread(target=self._session_worker, args=(slot,), name="sysop-sess-%s" % sid, daemon=True)
@@ -403,8 +392,6 @@ class Service:
                     self.execute(goal, slot=slot)
                     self.prune()
                     self.status()
-                else:
-                    self.hibernate_idle(slot)
                 fails = 0
             except Exception as e:
                 fails += 1
@@ -412,18 +399,6 @@ class Service:
                     self.log("session %s: internal error (%d in a row): %s: %s" % (slot.sid, fails, type(e).__name__, e))
                 with slot.cond:
                     slot.cond.wait(min(5.0, 0.5 * fails))
-
-    def hibernate_idle(self, slot):
-        """End the resident brain of a session that has had no goal for session_idle_ttl seconds: an idle Claude Code holds ~150 MB for
-        nothing. Its next goal starts it again with --resume (the conversation is kept), a few seconds later than a live one would answer."""
-        if (self.session_idle_ttl > 0 and slot.current is None and not slot.queue
-                and slot.runtime.alive() and self.clock() - slot.last_active >= self.session_idle_ttl):
-            try:
-                slot.runtime.close()
-                self.log("session %s: hibernated idle resident brain" % slot.sid)
-            except Exception as e:
-                self.log("session %s: cannot hibernate brain: %r" % (slot.sid, e))
-            self.status()
 
     @staticmethod
     def stderr_log(m):
@@ -471,7 +446,9 @@ class Service:
             self.started_at = self.clock()
             last = ipc.read_json(self.alive_path())
             self.down_from = last.get("at") if isinstance(last, dict) and isinstance(last.get("at"), (int, float)) else None
+            self.end_orphans()
             self.recover()
+            self.tidy_models()
             self.prune()
             self.reader = threading.Thread(target=self.read_goals, name="sysop-reader", daemon=True)
             self.reader.start()
@@ -485,13 +462,14 @@ class Service:
             if self.on_ready is not None:
                 self.on_ready()
             self._ready.set()
-            self.log("serving: autonomy %s, brain %s, topic %s, group %s, bus %s" % (self.cfg.autonomy, self.cfg.brain.split()[0], self.cfg.topic, self.cfg.group, self.paths.socket))
+            self.log("serving: autonomy %s, brain %s, topic %s, group %s, bus %s" % (self.cfg.autonomy, self.cfg.brain, self.cfg.topic, self.cfg.group, self.paths.socket))
             fails, tidied = 0, self.clock()
             while not self.stopping:
                 try:
                     if self.housekeeping is not None and self.clock() - tidied >= HOUSEKEEPING:
                         tidied = self.clock()
                         self.housekeeping()
+                        self.tidy_models()
                     self.retry_writes()
                     self.watch_settings()
                     self.poll_stop()
@@ -500,8 +478,6 @@ class Service:
                         self.execute(goal)
                         self.prune()
                         self.status()
-                    else:
-                        self.hibernate_idle(self._default_slot)
                     fails = 0
                 except Exception as e:      # a disk that is full, a folder that went away: one turn of the loop fails, the service does not end (and does not spin)
                     fails += 1
@@ -512,13 +488,6 @@ class Service:
         finally:
             self.shutdown()
             self.alive(force=True)
-            with self._slots_lock:
-                all_slots = list(self._slots.values())
-            for slot in all_slots:
-                try:
-                    slot.runtime.close()
-                except Exception as e:
-                    self.log("cannot end the brain (%s): %r" % (slot.sid, e))
             self.status(final=True)
             for p in (self.paths.pidfile,):
                 ipc.remove(p)
@@ -526,6 +495,30 @@ class Service:
                 os.close(self.lock_fd)
                 self.lock_fd = None
         return 0
+
+    def end_orphans(self):
+        """A turn that a killed service left going could act with nobody to see it: it is stopped before anything else. With no core to ask, the next goal of
+        the conversation does it (Model.ensure)."""
+        for x in sessions.list_sessions(self.paths, include_archived=True):
+            self.new_model(x["id"]).act("stop")
+
+    def tidy_models(self):
+        """Close the sessions no conversation has any more: of one that was begun again, or deleted. In a thread of its own: the core may be away. While a goal
+        runs nothing is closed, since one that is being opened is in the core before it is in its file."""
+        def work():
+            try:
+                there = model.ours(self.core or model.corelib.Core(client="bots"))
+                keep = set()
+                for x in sessions.list_sessions(self.paths, include_archived=True):
+                    st = self.new_model(x["id"]).state()
+                    if st and st.get("since") == history.since(self.paths, session=x["id"]):
+                        keep.add(st["session"])
+                for session in there:
+                    if session not in keep and not self.any_busy():
+                        self._default_slot.model.act("close", session)
+            except Exception as e:
+                self.log("the sessions of conversations that ended were not looked at: %s" % e)
+        threading.Thread(target=work, name="sysop-tidy", daemon=True).start()
 
     def retry_writes(self):
         """The end of a goal that could not be written (the disk was full) is written when there is room again: without this its state.json says `running`
@@ -919,7 +912,7 @@ class Service:
 
     def login_state(self):
         try:
-            return connect.login_state(brain.options(self.cfg.brain), os.environ)
+            return connect.login_state(model.options(self.cfg.brain), os.environ)
         except Exception:        # a broken agent.conf: no login to say
             return {"via": "none", "connect": False}
 
@@ -940,14 +933,13 @@ class Service:
                     "current": scur,
                     "queue": sq,
                     "busy": scur is not None,
-                    "sleeping": bool(sid != sessions.DEFAULT_SESSION and scur is None and not sq and not slot.runtime.alive() and bool(history.session_id(self.paths, session=sid))),
                 }
             def_s = sess_map.get(sessions.DEFAULT_SESSION, {"current": None, "queue": []})
             st = {"pid": os.getpid(), "version": __version__, "started": self.started, "updated": self.clock(),
                   "bus": "stopped" if final else self.bus_state, "current": def_s["current"], "queue": def_s["queue"],
                   "sessions": sess_map,
                   "rejected": self.rejected,
-                  "settings": {"topic": self.cfg.topic, "group": self.cfg.group, "autonomy": self.cfg.autonomy, "countdown": self.cfg.countdown, "brain": self.cfg.brain.split()[0], "model": self.cfg.model,
+                  "settings": {"topic": self.cfg.topic, "group": self.cfg.group, "autonomy": self.cfg.autonomy, "countdown": self.cfg.countdown, "brain": self.cfg.brain, "model": self.cfg.model,
                                "max_steps": self.cfg.max_steps, "max_seconds": self.cfg.max_seconds, "max_goals": self.cfg.max_goals,
                                "autoname": bool(getattr(self.cfg, "autoname", True)), "autocontext": bool(getattr(self.cfg, "autocontext", True)),
                                "summaries": getattr(self.cfg, "summaries", "auto"), "sandbox": self.sandbox_state},
@@ -1038,17 +1030,18 @@ class Service:
                 self.audit.bind(goal.id, goal.source).append("state", state=goal.state)
 
     def sandbox(self):
-        """landlock | off (SWARMBOX_SYSOP_SANDBOX=0) | unavailable (no Landlock in this kernel or container)"""
+        """landlock | off (SWARMBOX_SYSOP_SANDBOX=0) | unavailable (no Landlock in this kernel or container: no goal can run)"""
         if os.environ.get("SWARMBOX_SYSOP_SANDBOX", "1") == "0":
             return "off"
-        return "landlock" if landlock.abi() else "unavailable"
+        return "landlock" if model.can_enclose() else "unavailable"
 
     def execute(self, goal, slot=None):
         sl = slot or self._default_slot
         sid = sl.sid
         aud = self.audit.bind(goal.id, goal.source)
         sl.current, sl.stop_current = goal, False
-        goal.state, goal.started = "running", self.clock()
+        clock = steady(self.clock)          # its time budget counts from here, whatever happens to the clock of the wall
+        goal.state, goal.started = "running", clock()
         gdir = self.paths.goal_dir(goal.id)
         events = eventsmod.EventLog(os.path.join(gdir, "events.jsonl"), self.clock, self.log)
         events.emit("state", state="running", source=goal.source, session=sid, text=goal.text[:4000],
@@ -1065,43 +1058,19 @@ class Service:
             self.write_goal(goal)
             aud.append("state", state="running", session=sid)
             deadline = (goal.started + eff_cfg.max_seconds) if (eff_cfg.max_seconds and eff_cfg.max_seconds > 0) else None
-            opts = brain.options(eff_cfg.brain)
-            b_adapter = brain.brain_adapter.adapter_for(opts)
-            brain_key = opts.get("agent") or eff_cfg.brain
+            agent = model.agent_of(eff_cfg.brain)
             ctx = os.path.join(gdir, "context.json")
             ipc.write_json(ctx, {"goal": goal.id, "source": goal.source, "session": sid, "scope": eff_scope, "goal_dir": gdir, "audit": self.paths.audit,
                                  "autonomy": eff_cfg.autonomy, "countdown": eff_cfg.countdown, "approval_timeout": eff_cfg.approval_timeout,
                                  "max_steps": eff_cfg.max_steps, "deadline": deadline, "automation": goal.automation or "",
-                                 "asked": goal.text[:1000] if goal.source in ASKED_FROM else "", "lang": self.box_lang(),
-                                 "brain_format": opts.get("format") or ""})
-            resident = brain.is_resident(eff_cfg.brain)
-            # the MCP server runs here, outside the brain's sandbox; the brain starts only the proxy that reaches its socket. One server
-            # per goal, also for a resident brain: its proxy reconnects to the stable socket of the brain at each goal
-            sock = self.paths.mcp_socket(sessions.mcp_socket_key(sid) if resident else goal.id)
-            host = brain.McpHost(sock, brain.server_env(ctx, self.paths, self.libdir), events, self.log)
+                                 "asked": goal.text[:1000] if goal.source in ASKED_FROM else "", "lang": self.box_lang()})
+            # one MCP server per goal, here; what the model has is a proxy that comes back to the same socket at each one
+            sock = self.paths.mcp_socket(sessions.mcp_socket_key(sid))
+            host = mcphost.McpHost(sock, mcphost.server_env(ctx, self.paths, self.libdir), events, self.log)
             host.start()
-            prev_sid = history.session_id(self.paths, session=sid, brain=brain_key)
-            resuming = bool(prev_sid and opts["resume"])
-            home = brain.prepare_home(sessions.brain_home(self.paths, sid))
-            if resident:
-                start_error = self.ensure_runtime(prev_sid, opts, home, sock, slot=sl, cfg=eff_cfg)
-            else:
-                start_error = None
-                mcp = os.path.join(gdir, "mcp.json")
-                prep_mcp = getattr(b_adapter, "prepare_mcp_config", None)
-                if callable(prep_mcp):
-                    mcp = prep_mcp(mcp, ctx, self.paths, self.libdir, socket_path=sock, home=home)
-                else:
-                    brain.write_mcp_config(mcp, ctx, self.paths, self.libdir, socket_path=sock)
-                prompt_text = brain.system_prompt(goal.source, eff_cfg.max_steps, eff_cfg.max_seconds, eff_cfg.autonomy, adapter=b_adapter)
-                pfile = os.path.join(gdir, "system-prompt.txt")
-                with open(pfile, "w", encoding="utf-8") as f:
-                    f.write(prompt_text)
-                os.chmod(pfile, 0o600)
-                prep_home = getattr(b_adapter, "prepare_home", None)
-                extra_values = prep_home(home, prompt_text, {"socket": sock, "reconnect": False}, cfg=eff_cfg) if callable(prep_home) else {}
-                argv, env = brain.build(eff_cfg, gdir, mcp, goal.source, pfile, session_id=prev_sid, adapter=b_adapter, extra_values=extra_values)
-            kw = {"popen": self.popen} if self.popen else {}
+            start_error = sl.model.ensure(agent, model.model_of(eff_cfg.model, agent), model.profile(eff_cfg, agent, sock, self.libdir),
+                                          since=history.since(self.paths, session=sid))
+            goal.brain.update(agent=agent["id"], session=sl.model.session)
 
             def stop_check():
                 if self.stopping:
@@ -1113,12 +1082,9 @@ class Service:
                     return True
                 return False
 
-            def on_start(pid):
-                goal.brain["pid"] = pid
-                self.refresh(goal, slot=sl)
             # Pre-seed a fresh, nonce-framed workspace snapshot + conversation history so the brain has immediate awareness
-            # without spending Turn 1 calling box_state. When resuming a persistent Claude Code session, skip the lossy
-            # text history block since the session already holds the full conversation and prompt cache.
+            # without spending Turn 1 calling box_state. A session that goes on has no need of the
+            # (lossy) history as text: it holds the whole conversation.
             parts = []
             if eff_scope != "all":
                 parts.append("[sysop session %s — scope: %s; focus on tabs in this scope]" % (sid, eff_scope))
@@ -1129,7 +1095,7 @@ class Service:
                         parts.append(mcpserver.format_box_state(ws, "workspace"))
                 except Exception:
                     pass
-            if not resuming:
+            if sl.model.fresh:
                 try:
                     before = history.conversation(history.load(self.paths), goal.id, self.clock(), since=history.since(self.paths, session=sid), session=sid)
                 except Exception as e:      # a damaged folder of an old goal must not stop this one
@@ -1140,7 +1106,7 @@ class Service:
             extra = self.memory_block()
             if extra:
                 parts.append(extra)
-            note = history.stop_note(self.paths, session=sid) if resuming else ""
+            note = history.stop_note(self.paths, session=sid) if not sl.model.fresh else ""
             if note:
                 # the session of a stopped goal may hold a call that ran as refused (docs/sysop-design.md, "Streaming"): the host's record wins
                 parts.append("[note from the host: the previous goal was stopped by the user. These actions DID run (or failed) whatever your "
@@ -1151,66 +1117,44 @@ class Service:
                 # a goal cut short by a restart ran tools the brain may not know of (a new process, or a session with half a turn)
                 parts.append("[note from the host: " + lost + "\n]")
                 history.add_restart_note(self.paths, "", session=sid)
-            if resident:
-                # the system prompt of a resident brain is fixed for the life of its process: the source of each goal comes with it,
-                # first, so a message never starts with a slash command either
-                heard = "[" + brain.source_note(goal.source) + "]\n\n" + "\n\n".join(parts + ["The goal now (" + goal.source + "):\n" + goal.text])
-            elif parts:
-                heard = "\n\n".join(parts) + "\n\nThe goal now (" + goal.source + "):\n" + goal.text
-            else:
-                heard = goal.text
+            # the instructions are of the whole conversation: the source of each goal comes with it, first, so no message starts with a slash command either
+            heard = "[" + prompt.source_note(goal.source) + "]\n\n" + "\n\n".join(parts + ["The goal now (" + goal.source + "):\n" + goal.text])
 
             def think(text):
-                if resident:
-                    on_start(sl.runtime.proc.pid)
-                    return sl.runtime.run_goal(eff_cfg, text, gdir, stop_check, lambda: self.refresh(goal, slot=sl), deadline, events, opts,
-                                               clock=self.clock, log=self.log)
-                return brain.run(eff_cfg, text, goal.source, gdir, argv, env, stop_check, lambda: self.refresh(goal, slot=sl), deadline,
-                                 clock=self.clock, on_start=on_start, opts=opts, home=home, events=events, sandbox=self.sandbox() != "off",
-                                 log=self.log, **kw)
-            if resident and start_error:
-                res = brain.Result("failed", start_error)
+                return sl.model.run_goal(agent, text, gdir, stop_check, lambda: self.refresh(goal, slot=sl), deadline, eff_cfg.max_seconds, events, clock=clock)
+            if start_error:
+                res = model.Result("failed", start_error)
             else:
                 res = think(heard)
-                if (resident and res.refused and res.outcome == "failed" and brain.error_fields(res.error)["code"] == "incomplete"
-                        and not sl.stop_current and sl.runtime.alive()):
-                    # the CLI refused a call the brain made by a bare name, before any server saw it: that call did nothing, so
-                    # the brain gets the goal once more, in its session and on the same server, with the full names (a one-shot brain does
-                    # not: the server of the goal takes one connection)
-                    first = os.path.join(gdir, "stream.jsonl")
-                    if os.path.exists(first):
-                        os.replace(first, os.path.join(gdir, "stream.1.jsonl"))      # the refused attempt stays on disk, beside the retry's
+                if res.refused and res.outcome == "failed" and model.error_fields(res.error)["code"] == "incomplete" and not sl.stop_current:
+                    # a call by a bare name is refused before any server sees it: it did nothing, so the model gets the goal once more, in its session
+                    # and on the same server, with the full names
                     goal.brain["retried"] = res.refused
                     aud.append("retry", session=sid, refused=res.refused)
                     self.log("goal %s: the brain called %s by bare names: retried once with the full names" % (goal.id, ", ".join(res.refused)))
                     before = res
-                    note = brain.retry_note(before.refused, b_adapter=b_adapter)
-                    if note:
-                        res = think(note)
+                    res = think(model.retry_note(before.refused))
                     res.refused = list(dict.fromkeys(before.refused + res.refused))
-                    if isinstance(before.cost, (int, float)):
+                    if before.cost is not None:
                         res.cost = round(before.cost + (res.cost or 0), 6)      # the goal's cost: both turns
-            if res.session_id:
-                history.save_session_id(self.paths, res.session_id, session=sid, brain=brain_key)
-            elif resuming and res.outcome == "failed" and re.search(r"session|resume|conversation", res.error or "", re.I):
-                # Stale/missing persistent session: clear it so the next turn starts cleanly.
-                history.save_session_id(self.paths, "", session=sid, brain=brain_key)
-        except brain.McpHostError as e:
+        except model.NoAgent as e:
+            res = model.Result("failed", str(e))
+        except mcphost.McpHostError as e:
             self.log("goal %s: %s" % (goal.id, e))
-            res = brain.Result("failed", "the MCP server of the goal could not start: %s" % e)
+            res = model.Result("failed", "the MCP server of the goal could not start: %s" % e)
         except Exception as e:             # a bug here must not kill the service: this goal fails, the next one runs
             self.log("goal %s: internal error: %r\n%s" % (goal.id, e, traceback.format_exc().rstrip()))
-            res = brain.Result("failed", explain(e))
+            res = model.Result("failed", explain(e))
             code = explain_code(e)
         finally:
             if host is not None:
                 host.stop()
-        goal.state, goal.ended, goal.error, goal.note = res.outcome, self.clock(), res.error, res.note
+        goal.state, goal.ended, goal.error = res.outcome, self.clock(), res.error
         self.settle_steering(goal, final=True, slot=sl)
         goal.error_code = code if res.outcome == "failed" else ""
         if res.outcome == "failed" and not code:
             # the brain's own failure as a code and its fields: the Studio words it; goal.error keeps the raw sentence (log, CLI, steps)
-            f = brain.error_fields(res.error)
+            f = model.error_fields(res.error)
             goal.error_code, goal.error_until, goal.error_status = f["code"], f.get("until"), f.get("status")
         if self.stopping and res.outcome == "stopped":
             goal.error, goal.error_code = "the sysop service was stopped", "service_stopped"
@@ -1221,13 +1165,11 @@ class Service:
         goal.quiet = res.outcome == "done" and quiet_of(goal, done, calls)
         if isinstance(done, dict) and done.get("quiet") is True and not goal.quiet and res.outcome == "done":
             goal.brain["quiet_cleared"] = loud_because(done, calls) or [goal.source]     # diagnosis: the brain asked quiet, the host said no
-        goal.brain.update({"exit": res.exit_code, "turns": res.turns, "cost": res.cost})
+        goal.brain["cost"] = res.cost
         if getattr(res, "refused", None):
             goal.brain["refused_tools"] = res.refused       # the sysop tools the CLI refused for their bare names (the steps say them)
         if getattr(res, "after_done", 0):
             goal.brain["after_done"] = res.after_done      # characters written after `done` and dropped (diagnosis)
-        if res.session_id:
-            goal.brain["session_id"] = res.session_id
         goal.pending = None
         leftover = ipc.read_json(os.path.join(gdir, "pending_action.json"))
         if isinstance(leftover, dict) and leftover.get("id"):
@@ -1272,7 +1214,7 @@ class Service:
                 history.save_stop_note(self.paths, history.describe_calls(ipc.read_jsonl(os.path.join(gdir, "calls.jsonl"))), session=sid)
             except Exception as e:
                 self.log("goal %s: cannot keep the stop note: %r" % (goal.id, e))
-        aud.append("brain", **res.as_dict(), session=sid, note=res.note)
+        aud.append("brain", outcome=res.outcome, error=res.error, cost=res.cost, session=sid)
         aud.append("state", state=goal.state, session=sid, summary=goal.summary, error=goal.error, **({"quiet": True} if goal.quiet else {}))
         self.log("goal %s: %s%s" % (goal.id, goal.state, (" (%s)" % goal.error) if goal.error else ""))
         sl.last_active = self.clock()
@@ -1284,7 +1226,7 @@ class Service:
         tell the user once: one notify, one system event, and this goal's reply (error_code brain_paused_<class>). A goal that succeeds ends
         the count and resumes what the breaker paused, with one system event. Automations made later and failing the same way are paused
         too; with nothing left to pause, nothing is said again."""
-        cls = brain.error_class(goal.error) if goal.state == "failed" else ""
+        cls = model.error_class(goal.error) if goal.state == "failed" else ""
         with self._brain_lock:
             if goal.state == "done":
                 self.brain_fails = ("", 0)
@@ -1772,11 +1714,6 @@ class Service:
             self.auto_event(x, "ended", why=x.get("why", ""))
             with self._watch_lock:
                 self.watch.forget(x["id"])
-
-    def ensure_runtime(self, sid, opts, home, sock, slot=None, cfg=None):
-        """The resident brain on the conversation's session (brain.Runtime.ensure). None, or why it cannot start."""
-        sl = slot or self._default_slot
-        return sl.runtime.ensure(cfg or self.cfg, opts, home, sock, self.paths, self.libdir, sid, sandbox=self.sandbox() != "off")
 
     def refresh_final(self, goal):
         gdir = self.paths.goal_dir(goal.id)

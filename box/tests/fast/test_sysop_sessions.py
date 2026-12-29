@@ -9,6 +9,7 @@ import tempfile
 import threading
 import time
 import unittest
+from unittest import mock
 
 BOX_DIR = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 sys.path.insert(0, os.path.join(BOX_DIR, "container", "addons", "sysop", "lib"))
@@ -16,6 +17,7 @@ sys.path.insert(0, os.path.join(BOX_DIR, "tests", "support"))
 
 from swarmbox_sysop import actions, automations, cli, config, history, ipc, paths, service, sessions
 import sysop_support as sup
+from sysop_model import InProcess
 
 
 def _wait_for(pred, timeout=5.0, step=0.02):
@@ -83,12 +85,17 @@ class TestSessionsRegistry(unittest.TestCase):
 
     def test_clear_conversation_isolated_per_session(self):
         s = sessions.create(self.pth, "mobile")
-        history.save_session_id(self.pth, "sid-default", session="default")
-        history.save_session_id(self.pth, "sid-mobile", session=s["id"])
+        for sid in ("default", s["id"]):
+            history.save_stop_note(self.pth, "- `run` in t1: ls (ran)", session=sid)
         sessions.clear_conversation(self.pth, s["id"], clock=lambda: 1234.5)
-        self.assertEqual(history.session_id(self.pth, session="default"), "sid-default")
-        self.assertEqual(history.session_id(self.pth, session=s["id"]), "")
+        self.assertIn("ls (ran)", history.stop_note(self.pth, session="default"))
+        self.assertEqual(history.stop_note(self.pth, session=s["id"]), "")
         self.assertEqual(history.since(self.pth, session=s["id"]), 1234.5)
+
+    def test_the_note_of_a_stop_names_the_calls_that_ran(self):
+        note = history.describe_calls([{"tool": "say", "args": {"text": "x"}}, {"tool": "run", "args": {"tab": "t1", "command": "pytest -q"}},
+                                       {"tool": "input", "args": {"text": "{Esc}"}, "is_error": True}])
+        self.assertEqual(note, "- `run` in t1: pytest -q (ran)\n- `input`: {Esc} (error)")
 
 
 class TestParallelSessionsExecution(unittest.TestCase):
@@ -101,28 +108,17 @@ class TestParallelSessionsExecution(unittest.TestCase):
         self.gate_a = os.path.join(self.e.dir, "gate_a")
         self.started_a = os.path.join(self.e.dir, "started_a")
         self.started_b = os.path.join(self.e.dir, "started_b")
-        # Fake brain script: if goal text contains HOLD_A, touch started_a and wait for gate_a
-        self.brain_py = os.path.join(self.e.dir, "fake_brain.py")
-        with open(self.brain_py, "w", encoding="utf-8") as f:
-            f.write(
-                "import json, os, sys, time\n"
-                "text = sys.stdin.read()\n"
-                "if 'HOLD_A' in text:\n"
-                "    open(%r, 'w').close()\n"
-                "    end = time.time() + 10\n"
-                "    while time.time() < end and not os.path.exists(%r):\n"
-                "        time.sleep(0.02)\n"
-                "if 'RUN_B' in text:\n"
-                "    open(%r, 'w').close()\n"
-                "print(json.dumps({'type': 'result', 'result': 'ok:' + ('A' if 'HOLD_A' in text else 'B')}))\n"
-                % (self.started_a, self.gate_a, self.started_b)
-            )
-        os.chmod(self.brain_py, 0o700)
-        old_sb = os.environ.get("SWARMBOX_SYSOP_SANDBOX")
-        os.environ["SWARMBOX_SYSOP_SANDBOX"] = "0"
-        self.addCleanup(lambda: os.environ.__setitem__("SWARMBOX_SYSOP_SANDBOX", old_sb) if old_sb is not None else os.environ.pop("SWARMBOX_SYSOP_SANDBOX", None))
-        cfg = self.e.cfg(brain="%s %s {mcp_config}" % (sys.executable, self.brain_py), autonomy="confirm-risky")
-        self.svc = service.Service(cfg, self.e.paths, backoff=(0.02, 0.05), log=lambda m: None)
+        script = os.path.join(self.e.dir, "script.json")
+        with open(script, "w") as f:
+            json.dump([{"touch": self.started_a, "if_goal": "HOLD_A"}, {"waitfile": self.gate_a, "if_goal": "HOLD_A"}, {"touch": self.started_b, "if_goal": "RUN_B"},
+                       {"tool": "done", "args": {"summary": "ok"}}], f)
+        self.tabs = sup.FakeTabs(os.path.join(self.e.dir, "tabs.sock"))
+        self.addCleanup(self.tabs.stop)
+        env = mock.patch.dict(os.environ, dict(self.e.env, **self.tabs.cmd_env, SWARMBOX_TEST_FAKE_CLAUDE_SCRIPT=script))
+        env.start()
+        self.addCleanup(env.stop)
+        cfg = self.e.cfg(autonomy="confirm-risky")
+        self.svc = service.Service(cfg, self.e.paths, backoff=(0.02, 0.05), log=lambda m: None, core=InProcess(self.tabs))
         self.thr = threading.Thread(target=self.svc.run, daemon=True)
         self.thr.start()
         self.addCleanup(self._stop_svc)
@@ -190,8 +186,8 @@ class TestHerdrSysopSessionsSnapshot(unittest.TestCase):
             "pid": os.getpid(), "version": "1.0.0", "started": time.time(), "updated": time.time(),
             "bus": "connected", "current": None, "queue": [],
             "sessions": {
-                "default": {"current": None, "queue": [], "busy": False, "sleeping": False},
-                "billing": {"current": None, "queue": [], "busy": False, "sleeping": True},
+                "default": {"current": None, "queue": [], "busy": False},
+                "billing": {"current": None, "queue": [], "busy": False},
             },
             "settings": {"autonomy": "confirm-risky"},
         })
@@ -218,7 +214,6 @@ class TestHerdrSysopSessionsSnapshot(unittest.TestCase):
         by_id = {s["id"]: s for s in snap["sessions"]}
         self.assertNotIn("turns", by_id["default"])     # its turns are the top-level ones, sent once
         self.assertEqual([t["prompt"] for t in by_id["billing"]["turns"]], ["check webhooks"])
-        self.assertTrue(by_id["billing"]["sleeping"])
         self.assertEqual(by_id["billing"]["scope"], "repo/billing")
         self.assertEqual(by_id["billing"]["autonomy"], "full-auto")
         # The default session's turns are the top-level ones

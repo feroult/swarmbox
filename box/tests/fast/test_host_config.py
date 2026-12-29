@@ -53,7 +53,7 @@ KEYS = {
     "voice.topic": ("goal", "speech", "voice.goals", ["Goal", "-x", "a b", "a/b", "x" * 64, "a\nb"]),
     "sysop.topic": ("goal", "ops", "a-b_c.d", ["Goal", "-x", "a b", "a/b", "x" * 64, ".x"]),
     "sysop.group": ("sysop", "ops2", "g-1", ["Sysop", "-x", "a b", "a/b", "x" * 64, "_x"]),
-    "sysop.brain": ("auto", "claude", "gemini -p {mcp_config}", ["a\nb", "foo bar", "gemini -p", "-x", "Claude"]),
+    "sysop.brain": ("auto", "claude", "antigravity", ["a\nb", "foo bar", "gemini -p {mcp_config}", "-x", "Claude"]),
     "sysop.model": ("auto", "haiku", "claude-sonnet-4-5", ["a b", "-x", "a;b", "$(x)"]),
     "sysop.autonomy": ("full-auto", "auto", "confirm-all", ["yes", "Auto", "confirm", "full", "fullauto"]),
     "sysop.autoname": ("1", "0", "1", ["yes", "2", "true"]),
@@ -719,7 +719,7 @@ class SysopFlagsTest(CreateFlagsBase):
 
     def test_other_values_pass_and_change_the_fingerprint(self):
         os.makedirs(self.ws, exist_ok=True)
-        cfg = ("sysop.brain=gemini -p {mcp_config} 'x'\nsysop.model=haiku\nsysop.autonomy=confirm-risky\nsysop.countdown=0\n"
+        cfg = ("sysop.brain=antigravity\nsysop.model=haiku\nsysop.autonomy=confirm-risky\nsysop.countdown=0\n"
                "sysop.max_steps=5\nsysop.max_seconds=60\n")
         h2 = os.path.join(self.tmp, "h-oth")
         cf2 = os.path.join(h2, ".config", "swarmbox", "config")
@@ -734,7 +734,7 @@ class SysopFlagsTest(CreateFlagsBase):
             with concurrent.futures.ThreadPoolExecutor(max_workers=3) as pool:
                 base, oflags, ofp = list(pool.map(lambda fn: fn(), fns))
         self.assertEqual(self.sysop(oflags), [
-            "SWARMBOX_SYSOP_BRAIN=gemini -p {mcp_config} 'x'", "SWARMBOX_SYSOP_MODEL=haiku", "SWARMBOX_SYSOP_AUTONOMY=confirm-risky",
+            "SWARMBOX_SYSOP_BRAIN=antigravity", "SWARMBOX_SYSOP_MODEL=haiku", "SWARMBOX_SYSOP_AUTONOMY=confirm-risky",
             "SWARMBOX_SYSOP_COUNTDOWN=0", "SWARMBOX_SYSOP_MAX_STEPS=5", "SWARMBOX_SYSOP_MAX_SECONDS=60"])
         self.assertNotEqual(ofp, base)
 

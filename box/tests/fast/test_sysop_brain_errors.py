@@ -1,9 +1,9 @@
-"""A failure of the brain is worded in the box language (G64): brain.error_fields gives it a code and fields (quota with the time it
+"""A failure of the brain is worded in the box language (G64): model.error_fields gives it a code and fields (quota with the time it
 comes back, parsed from the CLI's "limit reached|<epoch>"), the store passes them on (and reads them from the sentence of a goal written
 before), and the chat says one sentence, with the raw text behind the steps; failed runs of one schedule with one cause are its row's line, the
 reason said once and short, ending with the breaker's pause (G79), their sentences in the opened list.
 
-Real programs: brain.py; the bots service over a state folder; the panel's modules under Node, over test_sysop_labels.py's fake document.
+Real programs: model.py; the bots service over a state folder; the panel's modules under Node, over test_sysop_labels.py's fake document.
 Run with: python3 -W error tests/fast/test_sysop_brain_errors.py
 """
 import os
@@ -15,7 +15,7 @@ import unittest
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 sys.path.insert(0, os.path.join(HERE, "..", "..", "container", "addons", "sysop", "lib"))
-from swarmbox_sysop import brain  # noqa: E402
+from swarmbox_sysop import model  # noqa: E402
 from test_sysop_labels import run_node, store_turns, RUNS  # noqa: E402
 
 QUOTA = "the brain exited with status 1: Claude AI usage limit reached|%d"
@@ -27,12 +27,12 @@ class ErrorFields(unittest.TestCase):
             QUOTA % 1796700000: {"code": "brain_quota", "until": 1796700000},
             "the brain is not logged in (claude). log in": {"code": "brain_login"},
             "the brain exited with status 1: overloaded_error": {"code": "brain_overloaded"},
-            "the time budget of 600 s is spent: the brain was killed": {"code": "brain_timeout"},
+            "the time budget of 600 s is spent: the brain was stopped": {"code": "brain_timeout"},
             "the brain exited with status 2; it left no message": {"code": "brain_exit", "status": 2},
             "the brain reported an error: boom": {"code": "brain_error"},
             "the MCP server of the goal could not start: x": {"code": ""},
         }
-        self.assertEqual({e: brain.error_fields(e) for e in cases}, cases)
+        self.assertEqual({e: model.error_fields(e) for e in cases}, cases)
 
 
 @unittest.skipUnless(shutil.which("node"), "node not on PATH")

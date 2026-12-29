@@ -96,16 +96,14 @@ def conversation_path(paths, sid=DEFAULT_SESSION):
     return os.path.join(paths.state, "sessions", sid, "conversation.json")
 
 
-def brain_home(paths, sid=DEFAULT_SESSION):
-    sid = normalize_id(sid)
-    if sid == DEFAULT_SESSION:
-        return os.path.join(paths.state, "brain")
-    return os.path.join(paths.state, "sessions", sid, "brain")
+def model_path(paths, sid=DEFAULT_SESSION):
+    """Where a conversation keeps the name of its session with the model (model.py)."""
+    return os.path.join(os.path.dirname(conversation_path(paths, sid)), "model.json")
 
 
 def mcp_socket_key(sid=DEFAULT_SESSION):
-    sid = normalize_id(sid)
-    return "brain" if sid == DEFAULT_SESSION else ("brain-" + sid)
+    """What names the socket its MCP servers listen on, one goal after the other."""
+    return "session-" + normalize_id(sid)
 
 
 def default_entry():
@@ -277,7 +275,7 @@ def archive(paths, sid, archived=True, clock=time.time):
 
 
 def clear_conversation(paths, sid=DEFAULT_SESSION, clock=time.time):
-    """Start a fresh conversation in `sid` (writes `{"since": now}`, dropping `session_id` and `stop_note`)."""
+    """Start a fresh conversation in `sid` (writes `{"since": now}`, dropping the notes; the session of the model is closed by the service, that sees another `since`)."""
     sid = normalize_id(sid)
     if sid != DEFAULT_SESSION:
         if get(paths, sid) is None:

@@ -108,7 +108,7 @@ def _conv_path(paths, session="default"):
 
 
 def _conv(paths, session="default"):
-    """conversation.json, or None. A damaged one is set aside with a system event (ipc.read_record): the brain's session is lost, and the
+    """conversation.json, or None. A damaged one is set aside with a system event (ipc.read_record): the conversation begins again, and the
     user is told so in the Events, instead of losing it with no word."""
     import os
     return ipc.read_record(_conv_path(paths, session), events=os.path.join(paths.state, "system_events.jsonl"))
@@ -121,27 +121,6 @@ def since(paths, session="default"):
         return float(d.get("since") or 0) if isinstance(d, dict) else 0.0
     except (TypeError, ValueError):
         return 0.0
-
-
-_SESSION_RE = re.compile(r"^[A-Za-z0-9._-]{1,128}$")
-
-
-# Where the brain keeps its sessions: a session id is only good in the home that wrote it. "hermetic-1" is the brain home of
-# docs/sysop-design.md, "The resident process"; an id saved before it (in the user's own configuration folder) is not resumed, the next goal starts a session.
-SESSION_HOME = "hermetic-1"
-
-
-def session_id(paths, session="default", brain=""):
-    """Active persistent brain session_id for the current conversation (conversation.json), or ''.
-    When `brain` is given and a saved `session_brain` differs, returns '' (never resume another brain's session)."""
-    d = _conv(paths, session)
-    if not isinstance(d, dict) or d.get("session_home") != SESSION_HOME:
-        return ""
-    saved_brain = str(d.get("session_brain") or "").strip()
-    if brain and saved_brain and saved_brain != str(brain).strip():
-        return ""
-    sid = str(d.get("session_id") or "").strip()
-    return sid if _SESSION_RE.match(sid) else ""
 
 
 def _update(paths, fn, session="default"):
@@ -157,25 +136,6 @@ def _update(paths, fn, session="default"):
         ipc.write_json(p, data)
     except OSError:
         pass
-
-
-def save_session_id(paths, sid, session="default", brain=""):
-    """Persist (or clear) the active conversation's brain session_id while preserving `since`."""
-    sid = str(sid or "").strip()
-    brain = str(brain or "").strip()
-
-    def f(data):
-        if sid and _SESSION_RE.match(sid):
-            data["session_id"], data["session_home"] = sid, SESSION_HOME
-            if brain:
-                data["session_brain"] = brain
-            else:
-                data.pop("session_brain", None)
-        else:
-            data.pop("session_id", None)
-            data.pop("session_home", None)
-            data.pop("session_brain", None)
-    _update(paths, f, session=session)
 
 
 def save_stop_note(paths, note, session="default"):

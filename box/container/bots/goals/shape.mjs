@@ -204,7 +204,7 @@ export function entryOf(ev, goals, home) {
 
 const LIVE = {
   thinking: ['block', 'state'], 'text.delta': ['block', 'text'], text: ['block', 'text'], 'say.delta': ['block', 'text'], 'reply.delta': ['block', 'text'],
-  typing: ['id', 'tab'], approval: ['id', 'state'], question: ['id', 'state'], say: ['text'], steer: ['text'], notify: ['text', 'level'], usage: ['turns', 'cost'],
+  typing: ['id', 'tab'], approval: ['id', 'state'], question: ['id', 'state'], say: ['text'], steer: ['text'], notify: ['text', 'level'], usage: ['cost'],
 };
 export function liveOf(ev) {
   const { seq: n, t, type } = ev;

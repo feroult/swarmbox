@@ -399,7 +399,7 @@ class StudioStack:
         fakes = os.path.join(ROOT, "tests", "support", "fixtures", "sysop", "bin")
         self.brain_script = os.path.join(self.dir, "brain.json")
         env = dict(self.env, PATH=fakes + ":" + self.env["PATH"], PYTHONPATH=lib + ":" + SCRIPTS, PYTHONDONTWRITEBYTECODE="1", SWARMBOX_AGENT="claude", CLAUDE_CODE_OAUTH_TOKEN="fake",
-                   SWARMBOX_MUX="none", SWARMBOX_TEST_SANDBOX_DIRS=self.dir, SWARMBOX_TEST_FAKE_CLAUDE_SCRIPT=self.brain_script,
+                   SWARMBOX_MUX="none", SWARMBOX_TEST_ENCLOSE_DIRS=self.dir, SWARMBOX_TEST_FAKE_CLAUDE_SCRIPT=self.brain_script,
                    SWARMBOX_SYSOP_PRESEED="0", SWARMBOX_SYSOP_COUNTDOWN="0", SWARMBOX_SYSOP_AUTOCONTEXT="0", SWARMBOX_SYSOP_AUTONAME="0", **env)
         record = os.path.join(self.env["XDG_DATA_HOME"], "swarmbox", "addons", "sysop", "current")
         os.makedirs(record, exist_ok=True)

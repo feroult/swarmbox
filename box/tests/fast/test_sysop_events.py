@@ -1,6 +1,6 @@
-"""Fast tests of the live log of a goal (events.py): the adapter of Claude Code's stream-json (partial messages, the text of say and done
-decoded while it is typed, actions, thinking, usage, denials, the session), the text adapter, the partial-JSON reader, the single writer
-(seq, order across threads, the cap on deltas) and the filter of the MCP server's events. No brain, no model.
+"""Fast tests of the live log of a goal: what of the pages of a conversation is told to it (model._Turn: the text of say and done decoded while it is typed,
+actions, thinking, denials), the partial-JSON reader, the single writer (seq, order across threads, the cap on deltas) and the filter of the MCP server's
+events (events.py). No model.
 
 Run: python3 tests/fast/test_sysop_events.py
 """
@@ -15,30 +15,37 @@ import unittest
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "support"))
 import sysop_support as ss  # noqa: E402,F401  (puts the sysop library on the path)
 
-from swarmbox_sysop import events  # noqa: E402
+from swarmbox_sysop import events, model  # noqa: E402
 
 
-def se(event):
-    return json.dumps({"type": "stream_event", "event": event})
+def item(iid, type_, **k):
+    return {"op": "item", "item": dict({"id": iid, "type": type_}, **k)}
 
 
-def start(i, block):
-    return se({"type": "content_block_start", "index": i, "content_block": block})
+def call(iid, name, status, given, output=None):
+    return item(iid, "tool", name=name, status=status, input=given, output=output)
 
 
-def delta(i, d):
-    return se({"type": "content_block_delta", "index": i, "delta": d})
+def more(iid, field, text):
+    return {"op": "append", "item_id": iid, "field": field, "text": text}
 
 
-def stop(i):
-    return se({"type": "content_block_stop", "index": i})
+class Told:
+    """What a goal's log gets of the pages of a conversation (model._Turn)."""
 
+    def __init__(self, *before):
+        self.out, self.listeners = [], []
+        self.turn = model._Turn(self, "/nowhere/done.json")
+        self.turn.page({"conversation": {"items": list(before), "live": {"turn": False, "cost_usd": 0.5}}, "changes": []})
+        self.turn.sent = True
+        self.feed(item("u", "user", text="go"), {"op": "live", "live": {"turn": True, "cost_usd": 0.5}})
 
-def feed(adapter, lines):
-    out = []
-    for line in lines:
-        out += adapter.feed(line)
-    return out
+    def emit(self, type_, **fields):
+        self.out.append((type_, fields))
+
+    def feed(self, *changes):
+        self.turn.page({"conversation": None, "changes": list(changes)})
+        return self.out
 
 
 class PartialJson(unittest.TestCase):
@@ -55,95 +62,45 @@ class PartialJson(unittest.TestCase):
         self.assertEqual(p('{"summary":"fim","text":"n"}', "summary"), "fim")
 
 
-class ClaudeAdapter(unittest.TestCase):
+class Turn(unittest.TestCase):
     def test_a_say_streams_its_text_and_an_action_its_choice_then_its_arguments(self):
-        a = events.adapter("claude-stream-json")
-        out = feed(a, [
-            json.dumps({"type": "system", "subtype": "init", "session_id": "s-1"}),
-            se({"type": "message_start", "message": {}}),
-            start(0, {"type": "tool_use", "id": "toolu_A", "name": "mcp__sysop__say", "input": {}}),
-            delta(0, {"type": "input_json_delta", "partial_json": '{"text": "Olhando'}),
-            delta(0, {"type": "input_json_delta", "partial_json": ' as abas\\'}),
-            delta(0, {"type": "input_json_delta", "partial_json": 'n- t2"}'}),
-            stop(0),
-            se({"type": "message_start", "message": {}}),
-            start(0, {"type": "tool_use", "id": "toolu_B", "name": "mcp__sysop__run", "input": {}}),
-            delta(0, {"type": "input_json_delta", "partial_json": '{"tab": "t1", "comm'}),
-            delta(0, {"type": "input_json_delta", "partial_json": 'and": "pytest -q"}'}),
-            stop(0),
-            start(1, {"type": "tool_use", "id": "toolu_X", "name": "Bash", "input": {}}),
-            stop(1),
-        ])
+        t = Told(call("old", "mcp__sysop__say", "done", "{}")["item"])
+        out = t.feed(call("A", "mcp__sysop__say", "writing", ""), more("A", "input", '{"text": "Olhando'), more("A", "input", ' as abas\\'), more("A", "input", 'n- t2"}'),
+                     call("A", "mcp__sysop__say", "running", '{"text": "Olhando as abas\\n- t2"}'), call("A", "mcp__sysop__say", "done", '{"text": "Olhando as abas\\n- t2"}', "ok"),
+                     call("B", "mcp__sysop__run", "writing", ""), more("B", "input", '{"tab": "t1", "comm'), call("B", "mcp__sysop__run", "running", '{"tab": "t1", "command": "pytest -q"}'),
+                     call("X", "Bash", "running", "{}"))
         self.assertEqual(out, [
-            ("session", {"id": "s-1"}),
-            ("action.start", {"block": "toolu_A", "fn": "say"}),
-            ("say.delta", {"block": "toolu_A", "text": "Olhando"}),
-            ("say.delta", {"block": "toolu_A", "text": " as abas"}),
-            ("say.delta", {"block": "toolu_A", "text": "\n- t2"}),
-            ("action.args", {"block": "toolu_A", "fn": "say", "args": {"text": "Olhando as abas\n- t2"}}),
-            ("action.start", {"block": "toolu_B", "fn": "run"}),
-            ("action.args", {"block": "toolu_B", "fn": "run", "args": {"tab": "t1", "command": "pytest -q"}}),
-        ], "a tool that is not the sysop's is not shown")
+            ("action.start", {"block": "A", "fn": "say"}), ("say.delta", {"block": "A", "text": "Olhando"}), ("say.delta", {"block": "A", "text": " as abas"}),
+            ("say.delta", {"block": "A", "text": "\n- t2"}), ("action.args", {"block": "A", "fn": "say", "args": {"text": "Olhando as abas\n- t2"}}),
+            ("action.start", {"block": "B", "fn": "run"}), ("action.args", {"block": "B", "fn": "run", "args": {"tab": "t1", "command": "pytest -q"}}),
+        ], "a tool that is not the sysop's is not shown, nor what was there before")
 
     def test_free_text_thinking_and_a_done_summary(self):
-        a = events.adapter("claude-stream-json")
-        out = feed(a, [
-            se({"type": "message_start", "message": {}}),
-            start(0, {"type": "thinking", "thinking": ""}),
-            delta(0, {"type": "signature_delta", "signature": "abc"}),
-            stop(0),
-            start(1, {"type": "text", "text": ""}),
-            delta(1, {"type": "text_delta", "text": "Vou "}),
-            delta(1, {"type": "text_delta", "text": "ver."}),
-            stop(1),
-            json.dumps({"type": "assistant", "message": {"content": [{"type": "text", "text": "Vou ver."}]}}),
-            start(2, {"type": "tool_use", "id": "toolu_D", "name": "mcp__sysop__done", "input": {}}),
-            delta(2, {"type": "input_json_delta", "partial_json": '{"summary": "Pron'}),
-            delta(2, {"type": "input_json_delta", "partial_json": 'to"}'}),
-            stop(2),
-        ])
+        t = Told()
+        out = t.feed(item("h", "thought", text="", live=True), item("h", "thought", text="x", live=False), item("v", "text", text="", live=True), more("v", "text", "Vou "),
+                     more("v", "text", "ver."), item("v", "text", text="Vou ver.", live=False), call("D", "mcp__sysop__done", "writing", ""),
+                     more("D", "input", '{"summary": "Pron'), more("D", "input", 'to"}'), call("D", "mcp__sysop__done", "running", '{"summary": "Pronto"}'))
         self.assertEqual(out, [
-            ("thinking", {"block": "m1.0", "state": "started"}),
-            ("thinking", {"block": "m1.0", "state": "ended"}),
-            ("text.delta", {"block": "m1.1", "text": "Vou "}),
-            ("text.delta", {"block": "m1.1", "text": "ver."}),
-            ("text", {"block": "m1.1", "text": "Vou ver."}),
-            ("action.start", {"block": "toolu_D", "fn": "done"}),
-            ("reply.delta", {"block": "toolu_D", "text": "Pron"}),
-            ("reply.delta", {"block": "toolu_D", "text": "to"}),
-            ("action.args", {"block": "toolu_D", "fn": "done", "args": {"summary": "Pronto"}}),
-        ], "the complete message repeats what the partial messages showed: it adds nothing")
-        self.assertEqual(a.assistant_text, "Vou ver.")
+            ("thinking", {"block": "h", "state": "started"}), ("thinking", {"block": "h", "state": "ended"}), ("text.delta", {"block": "v", "text": "Vou "}),
+            ("text.delta", {"block": "v", "text": "ver."}), ("text", {"block": "v", "text": "Vou ver."}), ("action.start", {"block": "D", "fn": "done"}),
+            ("reply.delta", {"block": "D", "text": "Pron"}), ("reply.delta", {"block": "D", "text": "to"}), ("action.args", {"block": "D", "fn": "done", "args": {"summary": "Pronto"}}),
+        ])
+        self.assertEqual(t.turn.last_text, "Vou ver.")
 
-    def test_a_stream_without_partial_messages_still_shows_actions_and_text(self):
-        a = events.adapter("claude-stream-json")
-        out = feed(a, [json.dumps({"type": "assistant", "message": {"content": [
-            {"type": "text", "text": "ok"}, {"type": "tool_use", "id": "t1", "name": "mcp__sysop__box_state", "input": {"section": "system"}}]}})])
-        self.assertEqual(out, [("action.start", {"block": "t1", "fn": "box_state"}),
-                               ("action.args", {"block": "t1", "fn": "box_state", "args": {"section": "system"}}),
-                               ("text", {"block": "m0.full", "text": "ok"})])
+    def test_a_whole_conversation_told_again_repeats_nothing(self):
+        """the core was away and came back: its journal began again"""
+        t = Told()
+        t.feed(item("v", "text", text="Vou ", live=True))
+        t.turn.page({"conversation": {"items": [item("u", "user", text="go")["item"], item("v", "text", text="Vou ver.", live=False)["item"]], "live": {"turn": True, "cost_usd": 0.5}}, "changes": []})
+        self.assertEqual(t.out, [("text.delta", {"block": "v", "text": "Vou "}), ("text.delta", {"block": "v", "text": "ver."}), ("text", {"block": "v", "text": "Vou ver."})])
 
-    def test_the_result_gives_usage_denials_and_the_reply(self):
-        a = events.adapter("claude-stream-json")
-        out = feed(a, ["Not logged in · Please run /login", json.dumps(
-            {"type": "result", "subtype": "success", "is_error": False, "num_turns": 3, "total_cost_usd": 0.01, "result": "feito",
-             "session_id": "s-2", "permission_denials": [{"tool_name": "Bash", "tool_use_id": "x"}]})])
-        self.assertEqual(out, [("session", {"id": "s-2"}), ("usage", {"turns": 3, "cost": 0.01}), ("denied", {"fn": "Bash"})])
-        self.assertEqual((a.assistant_text, a.session_id, a.result["num_turns"]), ("feito", "s-2", 3))
-        self.assertIn("Not logged in", "\n".join(a.tail), "a line that is not an event is kept for the login check")
-
-    def test_garbage_is_kept_never_raised(self):
-        a = events.adapter("claude-stream-json")
-        self.assertEqual(feed(a, ["{not json", "[1,2]", "", se({"type": "content_block_delta", "index": 9, "delta": {}})]), [])
-
-
-class TextAdapter(unittest.TestCase):
-    def test_every_line_is_text_and_the_reply_is_the_whole_output(self):
-        a = events.adapter("text")
-        self.assertEqual(feed(a, ["hello", "world"]), [("text.delta", {"block": "out", "text": "hello\n"}),
-                                                       ("text.delta", {"block": "out", "text": "world\n"})])
-        self.assertEqual(a.assistant_text, "hello\nworld")
-        self.assertIsInstance(events.adapter("no-such-format"), events.TextAdapter)
+    def test_a_refusal_an_error_and_the_cost_of_the_goal_alone(self):
+        t = Told()
+        out = t.feed(call("X", "Bash", "denied", "{}", "no"), call("Y", "schedule", "failed", "{}", "Error: No such tool available: schedule"),
+                     item("n", "notice", level="error", code="agent_error", text="boom", args={}), item("m", "notice", level="info", code="said", text="well", args={}),
+                     {"op": "live", "live": {"turn": False, "cost_usd": 0.51}})
+        self.assertEqual(out, [("denied", {"fn": "Bash"})])
+        self.assertEqual((t.turn.refused, t.turn.error, t.turn.cost(), t.turn.taken, t.turn.began), (["schedule"], "boom", 0.01, True, True))
 
 
 class Log(unittest.TestCase):

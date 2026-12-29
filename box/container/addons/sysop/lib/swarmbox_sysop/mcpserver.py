@@ -36,7 +36,7 @@ import types
 from . import audit as auditmod
 from . import automations as automod
 from .clocks import slept, steady_clock
-from . import brain_adapter, humantime, ipc, notes, observer_adapter, paths, policy, tabsclient
+from . import humantime, ipc, notes, observer_adapter, paths, policy, tabsclient
 from .agents import registry
 
 SUPPORTED = ["2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05"]
@@ -188,7 +188,6 @@ class Context:
         self.approval_timeout = float(d.get("approval_timeout", 60))
         self.max_steps = int(d.get("max_steps", 0))
         self.deadline = d.get("deadline")
-        self.brain_format = str(d.get("brain_format") or "")
 
     @staticmethod
     def load(path):
@@ -1524,7 +1523,7 @@ class Server:
             if not isinstance(name, str) or name not in self.tools:
                 return bad(-32602, "unknown tool")
             meta = params.get("_meta") if isinstance(params.get("_meta"), dict) else {}
-            text, err = self.call(name, params.get("arguments") or {}, brain_adapter.extract_tool_use_id(meta, fmt=getattr(self.ctx, "brain_format", None) or None))
+            text, err = self.call(name, params.get("arguments") or {}, call_id(meta))
             return ok({"content": [{"type": "text", "text": text}], "isError": err})
         return bad(-32601, "method not found")
 
@@ -1578,8 +1577,13 @@ def emitter(stream):
     return emit
 
 
+def call_id(meta):
+    """The name the agent gives its own call, when it sends it along (`claudecode/toolUseId`): what ties the call to the block of the conversation."""
+    return next((v for k, v in meta.items() if k.endswith("toolUseId") and isinstance(v, str) and v), None)
+
+
 def listen(path):
-    """The socket the brain's proxy connects to (docs/sysop-design.md, "The hermetic brain"): private (0600 in a private folder), for ONE connection."""
+    """The socket the model's proxy connects to (mcphost.py): private (0600 in a private folder), for ONE connection."""
     import socket
     try:
         os.unlink(path)
@@ -1595,7 +1599,7 @@ def listen(path):
     return srv
 
 
-from .mcpproxy import NO_GOAL, _reconnecting_proxy, _request_id, proxy  # noqa: E402,F401  (the light part: __main__ runs it alone)
+from .mcpproxy import NO_GOAL, _request_id, proxy  # noqa: E402,F401  (the light part: __main__ runs it alone)
 
 
 def settle_from_env(server, env):

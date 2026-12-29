@@ -243,7 +243,7 @@ the input box. A send holds an `flock` per tab. An addon runs the command rather
 ### The sysop and the voice addon
 
 The `sysop` addon ([sysop.md](sysop.md), [sysop-design.md](sysop-design.md)) takes goals from the bus topic `sysop.topic` and runs a
-**brain** (an agent's CLI that speaks MCP) with a few tools served by `swarmbox-sysop mcp`. The tools call `swarmbox-tabs` as a child process, so everything it does is typed in a tab you can see; each action is
+**brain** (a closed agent, in the engine of the Chat) with a few tools served by `swarmbox-sysop mcp`. The tools call `swarmbox-tabs` as a child process, so everything it does is typed in a tab you can see; each action is
 routed by `sysop.autonomy` (default `full-auto`). Its panel is in the Studio and the cockpit; its own terminal is hidden from the tab
 lists ([cockpit.md](cockpit.md)). Its `prepare.sh` starts it under a watcher; the entrypoint knows nothing of it.
 
@@ -319,7 +319,7 @@ default. The file is never sourced. `NAME` comes only from `SWARMBOX_NAME`. The 
 | `previews.flat` | empty | the Studio's own hosts whose previews are flat (`3030-mybox.example.com`, [previews.md](previews.md)); `SWARMBOX_PREVIEWS_FLAT` |
 | `chat.enabled` | `0` | `1` shows the Chat in the Web Studio ([chat-mode.md](chat-mode.md)); its engine runs always; `SWARMBOX_CHAT_ENABLED` |
 | `chat.keep_days` | `30` | days the box keeps its log of a closed chat, 0 (deleted when closed) to 3650; the agent's own history is not touched; `SWARMBOX_CHAT_KEEP_DAYS` |
-| `sysop.brain` | `auto` | the sysop's brain: `auto`, an agent's name or a command template ([sysop.md](sysop.md)); `SWARMBOX_SYSOP_BRAIN` |
+| `sysop.brain` | `auto` | the sysop's brain: `auto` or an agent's name ([sysop.md](sysop.md)); `SWARMBOX_SYSOP_BRAIN` |
 | `sysop.model` | `auto` | the brain's model (`auto`: its agent's `MODEL`); `SWARMBOX_SYSOP_MODEL` |
 | `sysop.autonomy` | `full-auto` | `full-auto`, `auto`, `confirm-risky` or `confirm-all`; `SWARMBOX_SYSOP_AUTONOMY` |
 | `sysop.autoname` | `1` | name the tabs from the user's requests, never over a manual rename; `SWARMBOX_SYSOP_AUTONAME` |

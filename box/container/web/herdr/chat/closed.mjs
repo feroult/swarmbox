@@ -59,7 +59,11 @@ export async function closedLaunch(agent, adapter, S, resume, { env, dir }) {
     fs.renameSync(`${file}.new`, file);
     return file;
   };
-  const own = adapter.closed(S, { profile, home, write, env: clean, owner: env.HOME || '/' }, resume);
+  // with no key, a copy of the person's own sign-in, for an agent that says where it is
+  if (agent.brain_sign_in && !secrets.some((k) => clean[k])) {
+    try { write(agent.brain_sign_in, fs.readFileSync(path.join(env.HOME || '/', agent.brain_sign_in), 'utf8')); } catch (_) { /* not signed in: the agent says so */ }
+  }
+  const own = adapter.closed(S, { profile, home, write, env: clean }, resume);
   const writes = profile.disk === 'open' ? ['--open'] : [home.root, '/dev', ...(env.SWARMBOX_TEST_ENCLOSE_DIRS || '').split(':').filter(Boolean)];
   return { cmd: '/usr/bin/python3', args: ['-I', ENCLOSE, ...writes, '--', program, ...own.args], env: { ...clean, ...own.env }, clean: true };
 }

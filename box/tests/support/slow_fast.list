@@ -26,7 +26,6 @@ test_studio_quiet_failures.py
 test_sysop_addon.py
 test_sysop_chat.py
 test_sysop_connect.py
-test_sysop_hermetic.py
 test_sysop_incomplete.py
 test_sysop_labels.py
 test_sysop_mission.py

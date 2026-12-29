@@ -219,7 +219,7 @@ test('no code knows a bot by its name: another name, another folder, two of them
 });
 
 test('settings: chosen here over the host over the default, by who read the last ones', async (t) => {
-  const { E, api } = await world(t, null, tempDir(t), { env: { SWARMBOX_SYSOP_COUNTDOWN: '9', SWARMBOX_SYSOP_BRAIN: 'codex --fast' } });
+  const { E, api } = await world(t, null, tempDir(t), { env: { SWARMBOX_SYSOP_COUNTDOWN: '9', SWARMBOX_SYSOP_BRAIN: 'codex' } });
   const read = async () => { const { revision, items } = (await api.view()).blocks.settings; return { revision, of: (id) => { const i = items.find((x) => x.id === id); return [i.value, i.from]; } }; };
   const change = (revision, values) => api.patch('/v1/bots/sysop/settings', ask({ revision, values }));
   const wrong = async (revision, values) => (await api.bad('PATCH', '/v1/bots/sysop/settings', ask({ revision, values }))).code;

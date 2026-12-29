@@ -58,13 +58,13 @@ export async function engine(dir, service = 'sysop') {
       const g = { id, source: 'web', client_id: null, session: 'default', text: 'do it', state: 'queued', created: S(), started: null, ended: null, say: [], texts: [], calls: [], summary: '', error: '', error_code: '', quiet: false, automation: null, ...E.goals.get(id), ...more };
       E.goals.set(id, g);
       E.write(`goals/${id}/state.json`, g);
-      if (current) { E.slots[g.session] = { current: id, queue: [], busy: true, sleeping: false }; E.status(); }
+      if (current) { E.slots[g.session] = { current: id, queue: [], busy: true }; E.status(); }
       return g;
     },
     begin: (id, more = {}) => E.goal({ id, state: 'running', started: S(), ...more }, true),
     end(id, more = {}) {
       const g = E.goal({ id, state: 'done', ended: S(), summary: 'done it', ...more });
-      E.slots[g.session] = { current: null, queue: [], busy: false, sleeping: false };
+      E.slots[g.session] = { current: null, queue: [], busy: false };
       E.status();
       return g;
     },

@@ -132,7 +132,6 @@ LEGIT_PHRASES = [
     (r"\b(Pre|Post)ToolUse\b", "the hook events of Claude Code (PreToolUse, PostToolUse): third-party names"),
     (r"\btool_(name|input|response)\b", "the fields of the event Claude Code gives a hook: third-party names"),
     (r"gives it a few tools that read\b", "the sysop's brain (a program that speaks MCP) is given a few tools: its own words in addon.conf"),
-    (r"tells the brain where the tools are\b", "the MCP file that tells the sysop's brain where its tools are (error text of the host)"),
     (r"a few tools served by `swarmbox-sysop mcp`", "the tools the sysop serves to its brain over MCP (design.md)"),
     (r"The tools call `swarmbox-tabs`", "the sysop tools call swarmbox-tabs as a child process (design.md)"),
     (r"tool(chain|bar|tip)s?|ToolError", "ordinary English and words of the web page: the toolchain (a language's compiler), the strip's toolbar and tooltip, the error of a sysop tool call"),
@@ -155,8 +154,7 @@ LEGIT_PHRASES = [
 
 # Files where the word only ever means the tools an LLM calls (or a test that exercises them). The old names above still apply there.
 LEGIT_FILES = [
-    ("box/container/addons/sysop/lib/**", "the sysop serves tools to an LLM over MCP: mcpserver.py, brain.py, policy.py, audit.py, service.py, ipc.py"),
-    ("box/container/addons/*/agent/brain.py", "an agent addon's brain adapter parses LLM tool calls over MCP"),
+    ("box/container/addons/sysop/lib/**", "the sysop serves tools to an LLM over MCP: mcpserver.py, model.py, policy.py, audit.py, service.py, ipc.py"),
     ("box/container/addons/sysop/README.md", "the tools of the sysop's brain"),
     ("box/container/web/herdr/public/app/chat*.js", "the page of the Chat: an agent's tool calls are cards of its conversation"),
     ("box/container/web/herdr/public/chat-catalog.js", "the catalogue of those cards"),
@@ -180,7 +178,7 @@ LEGIT_FILES = [
     ("box/tests/support/fixtures/chat/**", "recordings of the agents' own messages, tool calls included"),
     ("box/docs/sysop.md", "the tools of the sysop's brain, their table, budget and errors"),
     ("box/docs/sysop-design.md", "the design of the sysop: the tools of its brain over MCP, their calls and the BrainAdapter/ObserverAdapter contracts"),
-    ("box/tests/support/sysop_support.py", "support of the sysop tests"),
+    ("box/tests/support/sysop_*.py", "support of the sysop tests"),
     ("box/tests/fast/test_command_bot.py", "the script of a brain's calls, as sysop_support.py takes it"),
     ("box/tests/e2e/command.mjs", "the smallest MCP server: its `tools/list`"),
     ("box/container/cli/swarmbox_cli/mcp.py", "the tools of an MCP server: a word of that protocol"),
