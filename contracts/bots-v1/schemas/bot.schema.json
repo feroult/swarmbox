@@ -4,7 +4,7 @@
   "title": "A bot, as a list shows it",
   "description": "What it is and whether it can be talked to. blocks says what it has: a client draws the blocks it knows, and never asks which bot it is.",
   "type": "object",
-  "required": ["id", "name", "about", "blocks", "installed", "state", "problem", "asks"],
+  "required": ["id", "name", "about", "blocks", "installed", "state", "problem", "asks", "main", "log"],
   "properties": {
     "id": { "$ref": "common.schema.json#/$defs/bot_id" },
     "name": { "type": "string", "minLength": 1, "maxLength": 60 },
@@ -21,7 +21,12 @@
       "enum": ["off", "idle", "sleeping", "queued", "working", "waiting"]
     },
     "problem": { "description": "Set in off.", "anyOf": [{ "$ref": "common.schema.json#/$defs/problem" }, { "type": "null" }] },
-    "asks": { "description": "How many things wait for a person, in all its threads.", "type": "integer", "minimum": 0 }
+    "asks": { "description": "How many things wait for a person, in all its threads.", "type": "integer", "minimum": 0 },
+    "main": { "description": "It is the main bot (hello).", "type": "boolean" },
+    "log": {
+      "description": "What it wrote down of its own running, to read when it is off for no known reason.",
+      "anyOf": [{ "$ref": "common.schema.json#/$defs/place" }, { "type": "null" }]
+    }
   },
   "additionalProperties": false
 }

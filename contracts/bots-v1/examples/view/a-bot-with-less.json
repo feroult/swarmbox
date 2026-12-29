@@ -7,7 +7,9 @@
     "installed": true,
     "state": "idle",
     "problem": null,
-    "asks": 0
+    "asks": 0,
+    "main": false,
+    "log": null
   },
   "threads": [
     {
@@ -16,6 +18,7 @@
       "scope": null,
       "autonomy": null,
       "created_at": null,
+      "began_at": "2026-12-29T01:30:00Z",
       "archived": false,
       "state": "idle",
       "turn_id": null,

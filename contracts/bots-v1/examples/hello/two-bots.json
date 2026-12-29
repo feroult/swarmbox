@@ -12,7 +12,9 @@
       "installed": true,
       "state": "working",
       "problem": null,
-      "asks": 1
+      "asks": 1,
+      "main": true,
+      "log": { "root": "home", "path": ".local/state/swarmbox/sysop/serve.log" }
     },
     {
       "id": "reviewer",
@@ -22,7 +24,9 @@
       "installed": false,
       "state": "off",
       "problem": { "code": "not_installed", "message": "what runs it is not installed", "until": null, "fields": {} },
-      "asks": 0
+      "asks": 0,
+      "main": false,
+      "log": null
     }
   ],
   "journal": { "head": "k3f9a2:7", "oldest": "k3f9a2:0" },

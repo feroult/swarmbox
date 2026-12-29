@@ -14,7 +14,9 @@
         "installed": true,
         "state": "working",
         "problem": null,
-        "asks": 1
+        "asks": 1,
+        "main": true,
+        "log": { "root": "home", "path": ".local/state/swarmbox/sysop/serve.log" }
       }
     }
   ]

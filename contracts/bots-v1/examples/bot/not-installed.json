@@ -6,5 +6,7 @@
   "installed": false,
   "state": "off",
   "problem": { "code": "not_installed", "message": "what runs it is not installed", "until": null, "fields": {} },
-  "asks": 0
+  "asks": 0,
+  "main": false,
+  "log": null
 }
