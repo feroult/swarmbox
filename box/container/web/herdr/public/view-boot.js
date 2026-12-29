@@ -1,18 +1,9 @@
-// The standalone viewer's boot (/view, view.html), a file so the CSP of http-utils.mjs needs no inline script.
+// The standalone viewer's boot (/view, view.html), a file so the page's CSP needs no inline script.
 import { initPageBox } from './app/page-box.js';
 
 initPageBox();   // before the viewer asks for its file
-(async function () {
+(function () {
   'use strict';
-  // Sync accent palette with active SwarmBox theme if available
-  try {
-    const res = await fetch('/api/theme');
-    if (res.ok) {
-      const data = await res.json();
-      if (data && data.theme) document.documentElement.dataset.theme = data.theme;
-    }
-  } catch (_) {}
-
   const rootEl = document.getElementById('standalone-viewer');
   const viewer = window.SwarmBoxViewer.createViewer({
     container: rootEl,

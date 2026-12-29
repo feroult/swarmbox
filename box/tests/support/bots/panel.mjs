@@ -1,12 +1,12 @@
 // What the pages and the cockpit show of the Sysop, from what its engine left on disk: the real bots service over the folders the environment
-// names (or those given), then the real adapter of the Studio (bots-view.mjs). For tests that write those files by hand.
+// names (or those given), then what the Studio's page makes of it (app/bot-view.js). For tests that write those files by hand.
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { createBots } from '../../../container/bots/bots.mjs';
 import { compare, lastRows } from '../../../container/bots/goals/runs.mjs';
 import { actionOf, entryOf, hostError } from '../../../container/bots/goals/shape.mjs';
-import { eventOf, panelOf, summariesOf } from '../../../container/web/herdr/bots-view.mjs';
+import { eventOf, panelOf, summariesOf } from '../../../container/web/herdr/public/app/bot-view.js';
 
 const DATA = fs.mkdtempSync(path.join(os.tmpdir(), 'sbdata-'));
 fs.mkdirSync(path.join(DATA, 'swarmbox/addons/sysop/current'), { recursive: true });

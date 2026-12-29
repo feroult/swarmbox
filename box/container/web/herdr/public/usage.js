@@ -13,7 +13,7 @@ import { copyText, el } from './app/dom.js';
 import { applyI18n, t, relativeTime, locale } from './app/i18n.js';
 import { THEMES, DEFAULT_THEME } from './app/themes.js';
 import { initPageBox, pageRead } from './app/page-box.js';
-import { readGroup } from './app/box-api.js';
+import { readGroup, readSetting } from './app/box-api.js';
 
 export const PERIODS = ['24h', '7d', '30d', ''];
 export const MEASURES = ['cost', 'tokens'];
@@ -1135,7 +1135,7 @@ function render() {
 if (typeof document !== 'undefined' && document.getElementById('u-main')) {
   // the theme this browser's Studio last used (no flash of another one), then the box's; a change in the Studio follows at once
   try { applyTheme(localStorage.getItem(THEME_KEY) || DEFAULT_THEME); } catch (_) { applyTheme(DEFAULT_THEME); }
-  fetch('/api/theme').then((r) => (r.ok ? r.json() : null)).then((d) => { if (d && d.theme) applyTheme(d.theme); }).catch(() => {});
+  readSetting('theme').then((theme) => { if (theme) applyTheme(theme); }).catch(() => {});
   window.addEventListener('storage', (e) => { if (e.key === THEME_KEY && e.newValue) applyTheme(e.newValue); });
   applyI18n(document);
   initPageBox({ retry: () => load() });

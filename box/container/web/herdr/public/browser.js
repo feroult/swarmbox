@@ -2,18 +2,18 @@
 // agents asked of it. Alone in a browser tab, or in the Studio's side panel (?embed=1, page-panel.js).
 //
 // - The browser starts when the page opens (the core's group `browser`) and the state and tabs are polled while the page is visible. Hidden, the page closes its websocket, so the supervisor can stop Chromium when nobody else uses it.
-// - The page shows one tab through /ws/browser/<target> (routes-browser.mjs): CDP's Page.startScreencast, at the size of this screen
+// - The page shows one tab through /box/v1/browser/picture/<target>: CDP's Page.startScreencast, at the size of this screen
 //   and its pixel density (Emulation.setDeviceMetricsOverride), JPEG while it moves, a lossless screenshot once it is still; the
 //   screencast sends frames only on a repaint, so a screenshot is taken at once too. Pointer, wheel, touch and keys go back as
 //   Input.dispatch* events; on a phone the Keyboard button focuses a hidden text area whose input is sent as Input.insertText.
 //   A paste (Cmd+V, Ctrl+V) carries this device's clipboard: the page gets a paste event, then the text unless it took the event.
-// - The agents' steps come from the group's view `activity` (the journal of `swarmbox-browser mcp`), named by their tab (GET /api/tabs).
+// - The agents' steps come from the group's view `activity` (the journal of `swarmbox-browser mcp`), named by their session.
 
 import { el } from './app/dom.js';
 import { applyI18n, t } from './app/i18n.js';
 import { backgroundUrl } from './app/background.js';
 import { initPageBox, pageRead } from './app/page-box.js';
-import { actGroup, readGroup } from './app/box-api.js';
+import { actGroup, readGroup, readSetting, trace } from './app/box-api.js';
 
 const POLL_MS = 2000;
 const ACTIVITY_MS = 1500;
@@ -23,7 +23,6 @@ const RECENT_MS = 20000;
 const POPUP_MS = 6000;   // a tab that shows up this soon after the tab on show asked for a new window is that window   // a step this recent (or still running) shows the "is using the browser" note
 const EMBED = document.body.classList.contains('embed');
 const $ = (id) => document.getElementById(id);
-const SHELLS = new Set(['bash', 'sh', 'zsh', 'fish', 'dash', 'login']);
 
 const S = {
   status: null, tabs: [], tab: '', ws: null, seq: 0, pending: new Map(), size: null,
@@ -34,15 +33,6 @@ const S = {
 
 // ---- helpers ---------------------------------------------------------------------------------------------------------------------
 // background: a timer's read (app/background.js); without it the call waits for a box that is away, and the connection card says so
-async function api(path, { background = false, ...opts } = {}) {
-  const init = { cache: 'no-store', ...opts, headers: { 'Content-Type': 'application/json', ...(opts.headers || {}) } };
-  const r = await pageRead(path, init, { background });
-  let d = null;
-  try { d = await r.json(); } catch (_) {}
-  if (!r.ok) throw Object.assign(new Error((d && d.message) || `HTTP ${r.status}`), { data: d });
-  return d;
-}
-
 const by = (background) => (url, init) => pageRead(url, init, { background });
 const readBrowser = ({ background = false, ...options } = {}) => readGroup('browser', { ...options, background, by: by(background) });
 const act = async (action, target) => (await actGroup('browser', action, target, {}, { by: by(false) })).result;
@@ -100,11 +90,10 @@ function view(kind, line = '') {
 
 async function syncTheme() {
   try {
-    const d = await api('/api/theme');
-    if (d && d.theme) {
-      document.documentElement.dataset.theme = d.theme;
-      try { localStorage.setItem('swarmbox-herdr-theme', d.theme); } catch (_) {}
-    }
+    const theme = await readSetting('theme');
+    if (!theme) return;
+    document.documentElement.dataset.theme = theme;
+    try { localStorage.setItem('swarmbox-herdr-theme', theme); } catch (_) {}
   } catch (_) {}
 }
 
@@ -318,8 +307,7 @@ function logSize(event) {
 function flushSizes() {
   if (!sizes.queue.length) return;
   const now = Date.now();
-  const entries = sizes.queue.splice(0).map((e) => ({ event: e.event, fields: { ...e.fields, ago: now - e.at } }));   // ago: ms before the line's time
-  api('/api/browser/size-log', { method: 'POST', body: JSON.stringify({ entries }), background: true }).catch(() => {});
+  trace('browser', sizes.queue.splice(0).map((e) => ({ event: e.event, ...e.fields, ago: now - e.at })));   // ago: ms before the line's time
 }
 
 const PAGE_SIZE_JS = '`${innerWidth}x${innerHeight}@${+devicePixelRatio.toFixed(3)}_z${+(window.visualViewport ? visualViewport.scale : 1).toFixed(3)}`';
@@ -432,7 +420,7 @@ function connect(id, { keep = false, background = false } = {}) {
   else view('loading', t('browser.opening'));
   if (document.hidden) return;
   const proto = location.protocol === 'https:' ? 'wss' : 'ws';
-  const url = `${proto}://${location.host}/ws/browser/${encodeURIComponent(id)}`;
+  const url = `${proto}://${location.host}/box/v1/browser/picture/${encodeURIComponent(id)}`;
   const ws = new WebSocket(background ? backgroundUrl(url) : url);
   S.ws = ws;
   ws.onopen = async () => {
@@ -723,14 +711,8 @@ function bindInput() {
 // ---- the agents' steps -----------------------------------------------------------------------------------------------------------
 async function loadNames({ background = false } = {}) {
   try {
-    const d = await api('/api/tabs', { background });
-    // a terminal's id is its address (t12), as HC_TERMINAL_ID names it in the journal
-    S.names = new Map((d.terminals || []).map((x) => {
-      const labels = x.labels || {};
-      const fg = String((x.foreground && x.foreground.name) || '');
-      const agent = labels['swarmbox.agent'] || (x.status && x.status.app) || (SHELLS.has(fg) ? '' : fg);
-      return [x.address || x.id, { agent: String(agent || ''), title: String(labels['swarmbox.title'] || x.name || '') }];
-    }));
+    const { screens } = await readGroup('screens', { background, by: by(background) });
+    S.names = new Map(screens.map((s) => [s.tab, { agent: s.agent || '', title: s.title || s.name || '' }]));
   } catch (_) {}
 }
 

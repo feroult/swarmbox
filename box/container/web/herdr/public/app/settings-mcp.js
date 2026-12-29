@@ -4,8 +4,8 @@
 // compact row each, the ones that need something first, its details (address, tools, test, actions) opened in place.
 // The list, its state and last test come from the core's group `mcp`; every change is an action of that group,
 // which gives the new list to the agents. A secret is typed here, sent once to the box and never shown again (the list says only whether
-// it is set). Connect runs OAuth in a new window: the authorization server sends the browser back to /api/mcp/oauth/callback, whose page
-// tells this one on the `swarmbox-mcp` BroadcastChannel; meanwhile this page polls the list, for a browser without the channel.
+// it is set). Connect runs OAuth in a new window: the authorization server sends the browser back to /mcp-login, a page that
+// ends the sign-in and tells this one on the `swarmbox-mcp` BroadcastChannel; meanwhile this page polls the list, for a browser without the channel.
 
 import { actGroup, readGroup } from './box-api.js';
 import { state, dom, agentLabel } from './state.js';
@@ -120,7 +120,7 @@ async function act(name, action, body = {}, { done = null, keepMessage = false }
 // connect(name, win): OAuth in a window opened by the click itself (no popup blocker stops it); its address comes when the box has it
 async function connect(name, win = null) {
   if (!win) { try { win = window.open('', '_blank'); } catch (_) { win = null; } }
-  const res = await act(name, 'login', { return_to: `${window.location.origin}/api/mcp/oauth/callback` });
+  const res = await act(name, 'login', { return_to: `${window.location.origin}/mcp-login` });
   if (!res || !res.ok || !res.data.url) {
     if (win) win.close();
     return;

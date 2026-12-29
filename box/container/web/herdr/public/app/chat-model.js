@@ -1,5 +1,5 @@
-// One conversation of the Chat as the page knows it (docs/chat-mode.md, "The page"): a fold of the numbered changes the engine sends
-// (chat/session.mjs), and what they are drawn as. Pure: no DOM and no words, so tests/fast/test_chat_page.py runs it under Node.
+// One conversation of the Chat as the page knows it (docs/chat-mode.md, "The page"): a fold of its conversation and of the numbered
+// changes of it (contracts/box-v1: conversation, change), and what they are drawn as. Pure: no DOM and no words, so tests/fast/test_chat_page.py runs it under Node.
 
 export const KEEP_ITEMS = 240;     // what stays in the page when a reader at the end lets it grow past twice this
 export const STEPS_SHOWN = 4;      // the newest steps that stay in view while the agent works, the one that runs included
@@ -8,70 +8,83 @@ const BUSY = new Set(['writing', 'pending', 'running']);
 
 export function createModel() {
   const M = {
-    items: [], byId: new Map(), asks: new Map(), wants: new Map(), info: {}, boot: '', n: -1, before: 0, ready: false, gone: false,
+    items: [], byId: new Map(), asks: new Map(), queue: new Map(), live: {}, cursor: null, before: 0, ready: false, gone: false,
     // what changed since the page last drew: the items to draw again, whether the list itself moved, and the other parts
-    dirty: { all: false, items: new Set(), list: false, info: false, asks: false, wants: false },
+    dirty: { all: false, items: new Set(), list: false, live: false, asks: false, queue: false },
   };
 
   const put = (it) => { M.items.push(it); M.byId.set(it.id, it); };
 
-  // What the page did not hear of is asked again by number; a snapshot (`all`) starts it over.
-  M.apply = (o) => {
+  const whole = (c) => {
     const d = M.dirty;
-    if (o.n !== undefined) M.n = o.n;
+    M.items = [];
+    M.byId = new Map();
+    for (const it of c.items) put(it);
+    Object.assign(M, { cursor: c.cursor, before: c.older, live: c.live, ready: true });
+    M.asks = new Map(c.asks.map((a) => [a.id, a]));
+    M.queue = new Map(c.queue.map((w) => [w.message_id, w]));
+    d.all = d.list = d.live = d.asks = d.queue = true;
+  };
+
+  function item(it) {
+    const was = M.byId.get(it.id);
+    if (was) {
+      if (was.parent !== it.parent) M.dirty.list = true;
+      Object.assign(was, it);
+    } else if (M.before > 0 && M.items.length && it.at < M.items[0].at) return; // one from before those in the page
+    else { put(it); M.dirty.list = true; }
+    M.dirty.items.add(it.id);
+  }
+
+  function change(o) {
+    const d = M.dirty;
     switch (o.op) {
-      case 'hello': M.boot = o.boot; break;
-      case 'all':
-        M.items = [];
-        M.byId = new Map();
-        for (const it of o.items) put(it);
-        M.before = o.before;
-        M.asks = new Map(o.asks.map((a) => [a.id, a]));
-        M.wants = new Map(o.wants.map((w) => [w.id, w]));
-        M.info = o.info;
-        M.ready = true;
-        d.all = d.list = d.info = d.asks = d.wants = true;
+      case 'item': item(o.item); break;
+      case 'item_gone':
+        if (!M.byId.delete(o.item_id)) break;
+        M.items = M.items.filter((it) => it.id !== o.item_id);
+        d.list = true;
         break;
-      case 'set': {
-        const it = M.byId.get(o.id);
-        if (it) {
-          if ('parent' in o.patch) d.list = true;
-          Object.assign(it, o.patch);
-        } else if (o.add) { put({ id: o.id, ...o.patch }); d.list = true; } else break; // of an item before the ones in the page
-        d.items.add(o.id);
-        break;
-      }
       case 'append': {
-        const it = M.byId.get(o.id);
+        const it = M.byId.get(o.item_id);
         if (!it) break;
         it[o.field] = (it[o.field] || '') + o.text;
-        d.items.add(o.id);
+        d.items.add(o.item_id);
         break;
       }
-      case 'info': Object.assign(M.info, o.patch); d.info = true; break;
+      case 'live': M.live = o.live; d.live = true; break;
       case 'ask': M.asks.set(o.ask.id, o.ask); d.asks = true; break;
-      case 'unask': M.asks.delete(o.id); d.asks = true; break;
-      case 'want': M.wants.set(o.want.id, o.want); d.wants = true; break;
-      case 'unwant': M.wants.delete(o.id); d.wants = true; break;
-      case 'wipe':
+      case 'ask_gone': M.asks.delete(o.ask_id); d.asks = true; break;
+      case 'queued': M.queue.set(o.queued.message_id, o.queued); d.queue = true; break;
+      case 'unqueued': M.queue.delete(o.message_id); d.queue = true; break;
+      case 'cleared':
         M.items = [];
         M.byId = new Map();
         M.before = 0;
         d.all = d.list = true;
         break;
-      case 'gone': M.gone = true; break;
-      default:
+      default: // a change this page does not know changes nothing in it
     }
+    M.cursor = `${M.cursor.split(':')[0]}:${o.n}`;
+  }
+
+  /** What the box says on the channel: the whole conversation, or changes of it. */
+  M.apply = (o) => {
+    if (o.op === 'conversation') whole(o.conversation);
+    if (o.op === 'changes' && M.ready) for (const c of o.changes) change(c);
   };
+
+  /** Whether a message this page sent is there: in the conversation, or waiting its turn. */
+  M.has = (request) => [...M.queue.values(), ...M.items].some((x) => x.request_id === request);
 
   M.take = () => {
     const d = M.dirty;
-    M.dirty = { all: false, items: new Set(), list: false, info: false, asks: false, wants: false };
+    M.dirty = { all: false, items: new Set(), list: false, live: false, asks: false, queue: false };
     return d;
   };
 
   // The page of items before the first one, asked by a reader who goes up
-  M.prepend = ({ items, before }) => {
+  M.prepend = ({ items, older: before }) => {
     const fresh = items.filter((it) => !M.byId.has(it.id));
     for (const it of fresh) M.byId.set(it.id, it);
     M.items = [...fresh, ...M.items];
@@ -100,7 +113,14 @@ export const isBusy = (it) => it.type === 'tool' && BUSY.has(it.status);
 // around; the line that stands for them says how many did.
 const isQuiet = (it) => (it.type === 'thought' ? !it.live : (['done', 'failed'].includes(it.status) && it.kind !== 'edit' && it.kind !== 'agent'));
 // A thought with no words is nothing to read: the line under the conversation says that it thinks
-const isShown = (it) => !it.hidden && (Boolean(it.looking) || !['thought', 'text'].includes(it.type) || Boolean((it.text || '').trim()));
+const isShown = (it) => (Boolean(it.looking) || !['thought', 'text'].includes(it.type) || Boolean((it.text || '').trim()));
+
+/** What was given to a tool: { name: value }. The box says a command as itself, and the rest as JSON. */
+export function inputOf(it) {
+  const s = String(it.input || '');
+  if (s[0] === '{') { try { return JSON.parse(s); } catch (_) { /* a command may begin so */ } }
+  return s ? { command: s } : {};
+}
 
 // The blocks of the conversation, in order: { key, items, steps, end, rows }. Steps (tools and thoughts) that follow each other are one
 // block. `rows` is how it is read: a step by itself ({ it }), or quiet ones in a row as one line that says what they were ({ fold, items }).
@@ -210,9 +230,9 @@ export function matchCommands(commands, word, max = 40) {
 }
 
 // Chronological list of non-empty user prompts for composer ArrowUp/ArrowDown recall:
-// merges server items, queued wants, in-flight sends, and per-pane sent history (so even
+// merges the conversation's items, those that wait their turn, in-flight sends, and per-pane sent history (so even
 // a prompt stopped before the engine echoes it stays recallable), collapsing consecutive duplicates.
-export function promptHistory({ items = [], wants = [], sending = [], sent = [] } = {}) {
+export function promptHistory({ items = [], queue = [], sending = [], sent = [] } = {}) {
   const iter = (xs) => (xs && typeof xs.values === 'function' ? [...xs.values()] : [...(xs || [])]);
   const live = [];
   const liveIds = new Set();
@@ -222,8 +242,10 @@ export function promptHistory({ items = [], wants = [], sending = [], sent = [] 
     if (it.id) liveIds.add(it.id);
     live.push(it);
   };
-  for (const it of items) if (it && it.type === 'user' && !it.parent) addLive(it);
-  for (const w of iter(wants)) addLive(w);
+  // a message this page sent has the name of its request here, there and in the queue
+  const own = (x) => (x && x.request_id ? { ...x, id: x.request_id } : x);
+  for (const it of items) if (it && it.type === 'user' && !it.parent) addLive(own(it));
+  for (const w of iter(queue)) addLive(own(w));
   for (const s of iter(sending)) addLive(s);
 
   const sentList = iter(sent);

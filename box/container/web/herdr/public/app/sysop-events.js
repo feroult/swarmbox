@@ -3,10 +3,10 @@
 
 import { state, dom, actions, isAgentId } from './state.js';
 import { ICO_BOOK_SVG, ICO_CLOCK_SVG, ICO_BOLT_SVG, ICO_BELL_SVG, ICO_PENCIL_SVG, tabDisplayName, tabAgentKind } from './icons.js';
-import { showTermToast, startInlineRename } from './ui-chrome.js';
-import { boxFetch } from './box-call.js';
+import { showTermToast, startInlineRename, tried } from './ui-chrome.js';
+import { forgetNote } from './bot-ask.js';
 import { AUTOCONTEXT_STALE_MS, CTX_REASONS, fmtAgo, fmtClock, ctxRepoByKey, openContextViewer, openRepoContextPopover, rewriteContext } from './sysop-context.js';
-import { t, has, errorText, locale } from './i18n.js';
+import { t, has, locale } from './i18n.js';
 import { linkTabs } from './sysop-chat.js';
 import { renderMission, resetMission, tickTimes, cadence, autoWhy, runsMade, failedWord, automationAction, keepPanelToast, RESTORE_MS, failSentence } from './sysop-mission.js';
 
@@ -355,9 +355,7 @@ export function renderSysopNotes(list, items) {
     const meta = document.createElement('div');
     meta.className = 'sysop-sysev-meta';
     meta.appendChild(evButton(t('sysop.ev_note_delete'), t('sysop.ev_note_delete_title'), async () => {
-      const r = await boxFetch('/api/bot/note', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name: n.name, action: 'delete' }) });
-      const data = await r.json().catch(() => ({}));
-      showTermToast(r.ok ? t('sysop.ev_note_forgot', { name: noteTitle(n.name) }) : errorText(data, t('sysop.ev_note_not_deleted')), r.ok ? 'ok' : 'error', 2200);
+      if (await tried(() => forgetNote(n.name), 'sysop.ev_note_not_deleted', 2200)) showTermToast(t('sysop.ev_note_forgot', { name: noteTitle(n.name) }), 'ok', 2200);
     }));
     const ago = fmtAgo(n.at);
     if (ago) {

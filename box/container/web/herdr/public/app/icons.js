@@ -160,7 +160,7 @@ export function stuckText(t) {
   if (!s) return '';
   const since = new Date(s.since_ms);
   const hhmm = `${String(since.getHours()).padStart(2, '0')}:${String(since.getMinutes()).padStart(2, '0')}`;
-  return tr('tabs.stuck_title', { since: hhmm, n: state.stuckMinutes || 0 });
+  return tr('tabs.stuck_title', { since: hhmm });
 }
 
 // stuckBadge(t) -> the "Stuck" state pill (a button) for tab t, or null. Its explanation is its title on a pointer; tabs.js makes

@@ -1,10 +1,9 @@
 // Shared UI chrome: terminal toasts, open-url toast, popovers, inline/popover rename, and card context menu.
 
-import { api } from './box-api.js';
-import { boxFetch } from './box-call.js';
+import { forgetParked, renameTab } from './box-tabs.js';
 import { state, dom, actions } from './state.js';
 import { ICO_BRANCH_SVG, ICO_PENCIL_SVG, tabDisplayName, shortDisplayPath } from './icons.js';
-import { t, errorText } from './i18n.js';
+import { t } from './i18n.js';
 import { formatShortcut } from './shortcuts.js';
 import { openDialog, closeDialog } from './dialog-focus.js';
 import { openLink } from './link-router.js';
@@ -144,28 +143,12 @@ export function showTermToast(msg, tone = '', ms = 2600) {
   runToastTimer(ms);
 }
 
-// POST /api/tabs for spawnTab: { status, data } of a launch or of a worktree collision (409, the caller's to ask about), or null
-// when it failed, after an error toast with the server's words (errors.*) or chrome.spawn_failed, a network error included.
-export async function requestTab(payload) {
-  let r;
-  let data = {};
-  try {
-    r = await boxFetch('/api/tabs', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(payload),
-    });
-    data = (await r.json().catch(() => null)) || {};
-  } catch (_) {
-    showTermToast(t('chrome.spawn_failed'), 'error', 8000);
+/** What a person asked of the box, with a word when it was refused: what it gave, or null. */
+export async function tried(does, fallbackKey, ms = 6000) {
+  try { return (await does()) ?? true; } catch (err) {
+    showTermToast((err?.data?.error && err.message) || t(fallbackKey), 'error', ms);
     return null;
   }
-  if (r.status === 409 && data.error === 'worktree_collision') return { status: r.status, data };
-  if (!r.ok) {
-    showTermToast(errorText(data, t('chrome.spawn_failed')), 'error', 8000);
-    return null;
-  }
-  return { status: r.status, data };
 }
 
 let lastOpenUrl = '';
@@ -341,24 +324,13 @@ export async function commitInlineRename(address, nextTitle) {
     return;
   }
   // the list still shows the old title (it follows the server), so a refused rename only needs to say why
-  const r = await boxFetch(`/api/tabs/${encodeURIComponent(address)}`, {
-    method: 'PATCH',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ title: clean, title_source: 'user' }),
-  }).catch(() => null);
-  if (!r || !r.ok) await toastFailure(r, 'chrome.rename_failed');
+  await tried(() => renameTab(address, clean), 'chrome.rename_failed');
   if (typeof actions.focusTerminalIfDesktop === 'function') actions.focusTerminalIfDesktop();
-}
-
-// a request that failed (r: the response, or null when the network did): its error in the locale's words, as a warning toast
-async function toastFailure(r, fallbackKey) {
-  const d = r ? await r.json().catch(() => null) : null;
-  showTermToast(errorText(d, t(fallbackKey)), 'error', 6000);
 }
 
 /** A parked session is let go. */
 export async function forgetSession(id) {
-  try { await api('POST', `/box/v1/sessions/${id}/actions`, { action: 'close' }); showTermToast(t('chrome.session_forgotten')); } catch (err) { showTermToast(err.message || t('chrome.forget_failed'), 'error', 6000); }
+  if (await tried(() => forgetParked(id), 'chrome.forget_failed')) showTermToast(t('chrome.session_forgotten'));
 }
 
 let openCardMenuEl = null;
@@ -506,11 +478,7 @@ export function openCardMenu(term, anchor, cardEl = null) {
   cItem.addEventListener('click', async (e) => {
     e.stopPropagation();
     closeCardMenu();
-    if (typeof actions.requestCloseTab === 'function') await actions.requestCloseTab(term.address);
-    else {
-      const r = await boxFetch(`/api/tabs/${encodeURIComponent(term.address)}`, { method: 'DELETE' }).catch(() => null);
-      if (!r || !r.ok) await toastFailure(r, 'chrome.close_failed');
-    }
+    await actions.requestCloseTab(term.address);
   });
   menu.appendChild(cItem);
 

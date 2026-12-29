@@ -11,7 +11,9 @@ import {
 } from './state.js';
 import { showViewOf, viewUp } from './tab-views.js';
 import { noteTypingHeld, syncConnection, terminalDownAlone } from './connection.js';
-import { boxHeardAt, boxNow, boxReady } from './box-call.js';
+import { boxHeardAt, boxReady } from './box-call.js';
+import { keepImage } from './box-files.js';
+import { bringForward, sessionAt, sessionOf } from './box-tabs.js';
 import { socketStalled } from './conn-probe.js';
 import {
   DEFAULT_THEME,
@@ -23,7 +25,7 @@ import {
 import { tabAgentKind, tabTitleParts } from './icons.js';
 import { showTermToast } from './ui-chrome.js';
 import { openLink } from './link-router.js';
-import { t as tr, errorText } from './i18n.js';
+import { t as tr } from './i18n.js';
 import { backgroundUrl, watchInput } from './background.js';
 import {
   clearTouchOffset,
@@ -670,7 +672,7 @@ export function sendPtyInput(data, targetSession = null) {
   // dropped send no prompt, and a prompt goes the way of its keys (sendPromptRecord)
   if (!dropped && typeof actions.capturePromptInput === 'function') actions.capturePromptInput(sess, data);
   if (open) {
-    sess.ws.send(JSON.stringify({ type: 'input', data }));
+    sess.ws.send(keysOf(data));
     return;
   }
   if (dropped) {
@@ -680,13 +682,16 @@ export function sendPtyInput(data, targetSession = null) {
   }
   // Never silently drop keystrokes when the PTY socket dipped or is reconnecting:
   // buffer the input and immediately re-attach to the active terminal.
-  queuePending(sess, { type: 'input', data });
+  queuePending(sess, keysOf(data));
   if (!sess.ws || sess.ws.readyState === 2 || sess.ws.readyState === 3) {
     openSessionSocket(sess, { silent: true, reset: true });
   }
 }
 
 // What waits for the PTY socket to open again, in order: the keys and the prompts they send. The newest 64 are kept.
+const encoder = new TextEncoder();
+const keysOf = (data) => encoder.encode(data);      // what is typed goes as the bytes it is
+const sayOf = (msg) => (msg instanceof Uint8Array ? msg : JSON.stringify(msg));
 function queuePending(sess, msg) {
   sess.pendingInput.push(msg);
   if (sess.pendingInput.length > 64) sess.pendingInput = sess.pendingInput.slice(-64);
@@ -695,7 +700,7 @@ function queuePending(sess, msg) {
 // A prompt captured at Enter (ask-bar.js) to the server's store: on the socket its keys go by, or, while that socket reconnects, after
 // them, so a prompt the agent gets is never one the store misses (docs/last-prompt.md).
 export function sendPromptRecord(sess, text) {
-  const msg = { type: 'prompt', text };
+  const msg = { type: 'asked', text };
   if (sess.ws && sess.ws.readyState === 1) sess.ws.send(JSON.stringify(msg));
   else queuePending(sess, msg);
 }
@@ -807,18 +812,9 @@ export async function uploadAndPasteImages(blobs, targetSession = null) {
   try {
     if (!(await boxReady(tr('chrome.call_image')))) throw new Error(tr('errors.action_cancelled'));
     for (const blob of blobs) {
-      const r = await fetch('/api/paste-image', {
-        method: 'POST',
-        credentials: 'same-origin',
-        headers: { 'Content-Type': blob.type || 'application/octet-stream' },
-        body: blob,
-      });
-      const d = await r.json().catch(() => ({}));
-      if (!r.ok || !d.path) {
-        throw new Error(errorText(d, `HTTP ${r.status}`));
-      }
-      paths.push(d.path);
-      names.push(d.name || d.path);
+      const path = await keepImage(blob);
+      paths.push(path);
+      names.push(path.slice(path.lastIndexOf('/') + 1));
     }
     // after a wait the terminal's own socket comes back a moment later than the box: typed before, the path would be dropped
     for (let n = 0; n < 50 && !sess.connected; n += 1) await new Promise((ok) => { setTimeout(ok, 200); });
@@ -1584,6 +1580,8 @@ export function openSessionSocket(sess, opts = {}) {
 
   const startAttach = () => {
     if (sess.socketGen !== gen || state.tabSessions.get(sess.address) !== sess) return;
+    const id = sessionAt(sess.address);
+    if (!id) { sessionOf(sess.address).then(startAttach, () => {}); return; } // a terminal the box has not named yet
     clearSessionAtlas(sess);
     fitSession(sess, false);
     const initCols = sess.term.cols || 100;
@@ -1598,10 +1596,8 @@ export function openSessionSocket(sess, opts = {}) {
     sess.passiveAttach = isReconnect || !isActiveFocused;
     sess.isOwner = isActiveFocused && !isReconnect;
     sess.resyncCount = 0;
-    const reconnectFlag = isReconnect ? '&reconnect=1' : '';
-    const focusedFlag = isActiveFocused ? '' : '&focused=0';
-    const clientFlag = `&clientId=${encodeURIComponent(STUDIO_CLIENT_ID)}`;
-    const wsUrl = `${proto}//${location.host}/ws/pty/${encodeURIComponent(sess.address)}?cols=${initCols}&rows=${initRows}${reconnectFlag}${focusedFlag}${clientFlag}&history=${state.scrollbackLines}&view=${encodeURIComponent(viewTag(sess))}`;
+    const mode = isReconnect ? 'again' : isActiveFocused ? 'active' : 'background';
+    const wsUrl = `${proto}//${location.host}/box/v1/sessions/${id}/terminal?${new URLSearchParams({ cols: initCols, rows: initRows, history: state.scrollbackLines, client: STUDIO_CLIENT_ID, mode, view: viewTag(sess) })}`;
     // a reconnect the timer sends is a background request; one a person caused (ensureConnectionsAlive) is not
     const ws = new WebSocket(opts.background ? backgroundUrl(wsUrl) : wsUrl);
     ws.binaryType = 'arraybuffer';
@@ -1638,7 +1634,7 @@ export function openSessionSocket(sess, opts = {}) {
       if (sess.pendingInput.length > 0) {
         const queued = sess.pendingInput;
         sess.pendingInput = [];
-        for (const msg of queued) ws.send(JSON.stringify(msg));
+        for (const msg of queued) ws.send(sayOf(msg));
       }
       if (!sess.hydrating && state.activeId === sess.address) focusTerminalIfDesktop();
     };
@@ -1757,16 +1753,8 @@ export function openSessionSocket(sess, opts = {}) {
   }
 }
 
-function sendStudioPresence(presenceState, agentId = null) {
-  if (!state.eventsWs || state.eventsWs.readyState !== 1) return;
-  const payload = { type: 'presence', state: presenceState };
-  if (presenceState === 'foreground' && typeof agentId === 'string' && agentId) {
-    payload.agent_id = agentId;
-  }
-  try {
-    state.eventsWs.send(JSON.stringify(payload));
-  } catch (_) {}
-}
+/** The box knows whether a person has the page before them, and what may wait for one. */
+function tellPresence(here) { if (state.eventsWs && state.eventsWs.readyState === 1) state.eventsWs.here(here); }
 
 export function connectPty(address, opts = {}) {
   if (!address) return;
@@ -1786,10 +1774,10 @@ export function connectPty(address, opts = {}) {
   state.activeId = address;
   if (typeof actions.termTabSwitched === 'function') actions.termTabSwitched();
   if (!opts.passive && document.visibilityState !== 'hidden') {
-    sendStudioPresence('foreground', address);
+    tellPresence(true);
   }
   if (showViewOf(address)) {
-    if (!opts.passive) boxNow(`/api/tabs/${address}/focus?by=${encodeURIComponent(STUDIO_CLIENT_ID)}`, { method: 'POST' }).catch(() => {}); // the box's active tab
+    if (!opts.passive) bringForward(address).catch(() => {}); // the box's active tab
     syncConnection();
     if (dom.termWrapEl) dom.termWrapEl.classList.remove('term-loading');
     syncStageLoader();
@@ -1968,10 +1956,10 @@ export function initTerminal() {
     if (document.visibilityState === 'visible') {
       ensureConnectionsAlive();
       repaintSession(activeSession());
-      sendStudioPresence('foreground', state.activeId);
+      tellPresence(true);
       if (typeof actions.renderTabs === 'function') actions.renderTabs();
     } else {
-      sendStudioPresence('background');
+      tellPresence(false);
       const sess = activeSession();
       if (sess && sess.ws && sess.ws.readyState === 1) {
         sess.ws.send(JSON.stringify({ type: 'focus', focused: false }));
@@ -1981,10 +1969,10 @@ export function initTerminal() {
   window.addEventListener('focus', () => {
     ensureConnectionsAlive();
     repaintSession(activeSession());
-    sendStudioPresence('foreground', state.activeId);
+    tellPresence(true);
   });
   window.addEventListener('blur', () => {
-    sendStudioPresence('background');
+    tellPresence(false);
     const sess = activeSession();
     if (sess && sess.ws && sess.ws.readyState === 1) {
       sess.ws.send(JSON.stringify({ type: 'focus', focused: false }));

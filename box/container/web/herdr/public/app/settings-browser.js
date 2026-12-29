@@ -61,7 +61,7 @@ async function act(what, action, target, args, okText) {
   S.busy = what;
   rerender();
   try {
-    S.data = (await actGroup('browser', action, target, args, { fallback: t('settings.browser_failed') })).result;
+    S.data = (await actGroup('browser', action, target, args, { fallback: t('settings.browser_failed'), what: t('chrome.call_browser') })).result;
     if (okText) flashSettingsFeedback(okText);
   } catch (err) {
     flashSettingsFeedback(err.message || t('settings.browser_failed'), 'warn');

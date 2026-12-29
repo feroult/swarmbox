@@ -82,9 +82,9 @@ function formatSize(bytes) {
   return `${(n / (1024 * 1024)).toFixed(1)} MB`;
 }
 
-// createComposer({ id, info(), call(what, body), send({ text, images }), files(word), notice(text), history() })
+// createComposer({ id, info(), set({ mode | model | effort }), stop(), send({ text, images }), files(word), notice(text), history() })
 // -> { el, input, focus, sync, restore(text, images), isEmpty }
-export function createComposer({ id, info, call, send, files, notice, history = () => [] }) {
+export function createComposer({ id, info, set, stop, send, files, notice, history = () => [] }) {
   const input = el('textarea', { class: 'c-input-box', rows: '2', 'data-chat-input': '1', 'aria-label': t('chat.message'), autocomplete: 'off', enterkeyhint: 'enter' });
   const shots = el('div', { class: 'c-shots', hidden: '' });
   const pick = el('input', { type: 'file', accept: 'image/*', multiple: '', hidden: '', tabindex: '-1', 'aria-hidden': 'true' });
@@ -165,7 +165,7 @@ export function createComposer({ id, info, call, send, files, notice, history = 
     if (!want) { if (menu && !menu.from) closeMenu(); return; }
     let items;
     if (want.kind === 'command') {
-      items = matchCommands(info().commands, want.word).map((c) => ({ label: `/${c.name}`, about: c.about || c.hint || '', run: () => take(0, `/${c.name}`) }));
+      items = matchCommands(info().commands, want.word).map((c) => ({ label: `/${c.name}`, about: c.about || '', run: () => take(0, `/${c.name}`) }));
     } else {
       const found = await files(want.word);
       if (mine !== asked || document.activeElement !== input) return;
@@ -202,9 +202,9 @@ export function createComposer({ id, info, call, send, files, notice, history = 
       b.firstChild.textContent = text;
     } };
   };
-  const mode = chip('mode', t('chat.permissions'), () => choose(mode.b, t('chat.permissions'), (info().modes || []).map((m) => ({ id: m.id, label: modeName(m), about: modeAbout(m) })), info().mode, (v) => call('mode', { mode: v })));
-  const model = chip('model', t('chat.model'), () => choose(model.b, t('chat.model'), (info().models || []).map((m) => ({ id: m.id, label: m.name || m.id, about: m.about })), info().model, (v) => call('model', { model: v })));
-  const effort = chip('effort', t('chat.effort'), () => choose(effort.b, t('chat.effort'), (info().efforts || []).map((e) => ({ id: e, label: effortName(e) })), info().effort, (v) => call('effort', { effort: v })));
+  const mode = chip('mode', t('chat.permissions'), () => choose(mode.b, t('chat.permissions'), (info().modes || []).map((m) => ({ id: m.id, label: modeName(m), about: modeAbout(m) })), info().mode, (v) => set({ mode: v })));
+  const model = chip('model', t('chat.model'), () => choose(model.b, t('chat.model'), (info().models || []).map((m) => ({ id: m.id, label: m.name || m.id, about: m.about })), info().model, (v) => set({ model: v })));
+  const effort = chip('effort', t('chat.effort'), () => choose(effort.b, t('chat.effort'), (info().efforts || []).map((e) => ({ id: e, label: effortName(e) })), info().effort, (v) => set({ effort: v })));
 
   context.addEventListener('click', () => {
     if (menu && menu.from === context) { closeMenu(true); return; }
@@ -212,7 +212,7 @@ export function createComposer({ id, info, call, send, files, notice, history = 
     const c = info().context;
     if (!c) return;
     const n = (x) => Number(x || 0).toLocaleString();
-    const parts = (c.parts || []).filter((p) => Number(p.tokens) > 0);
+    const { parts } = c;
     const partTotal = parts.reduce((sum, p) => sum + Number(p.tokens), 0);
     const usedPct = c.size ? Math.min(100, Math.round((c.used / c.size) * 100)) : 0;
     const bar = parts.length
@@ -232,7 +232,7 @@ export function createComposer({ id, info, call, send, files, notice, history = 
           el('i', { class: 'c-ctx-dot', style: { background: CTX_COLORS[idx % CTX_COLORS.length] }, 'aria-hidden': 'true' }),
           p.name),
         el('span', { text: n(p.tokens) }))),
-      info().cost ? el('div', { class: 'c-ctx-row is-cost' }, el('span', { text: t('chat.cost') }), el('span', { text: `$${info().cost.toFixed(2)}` })) : null));
+      info().cost_usd ? el('div', { class: 'c-ctx-row is-cost' }, el('span', { text: t('chat.cost') }), el('span', { text: `$${info().cost_usd.toFixed(2)}` })) : null));
     pop.hidden = false;
     menu = { items: [], at: 0, from: context };
     context.setAttribute('aria-expanded', 'true');
@@ -394,10 +394,10 @@ export function createComposer({ id, info, call, send, files, notice, history = 
     hist.cycling = false;
     // on a phone's keyboard Enter is a new line, and the button sends
     if (e.key === 'Enter' && !e.shiftKey && !e.altKey && (!touch.matches || e.ctrlKey || e.metaKey)) { e.preventDefault(); submit(); return; }
-    if (e.key === 'Escape' && info().turn) { e.preventDefault(); call('stop'); }
+    if (e.key === 'Escape' && info().turn) { e.preventDefault(); stop(); }
   });
   sendBtn.addEventListener('click', () => { submit(); if (!touch.matches) input.focus(); });
-  stopBtn.addEventListener('click', () => call('stop'));
+  stopBtn.addEventListener('click', () => stop());
   // a tap on the box is a tap on its text
   box.addEventListener('click', (e) => { if (e.target === box || e.target === taWrap || e.target.classList.contains('c-bar') || e.target.classList.contains('c-gap')) input.focus(); });
   root.addEventListener('focusout', () => setTimeout(() => { if (menu && menu.from && !root.contains(document.activeElement)) closeMenu(); }, 120));
@@ -419,7 +419,7 @@ export function createComposer({ id, info, call, send, files, notice, history = 
       context.title = t('chat.context_used', { pct });
       if (context.dataset.pct !== String(pct)) { context.dataset.pct = String(pct); context.innerHTML = '<i></i><span></span>'; context.lastChild.textContent = `${pct}%`; }
     }
-    attach.hidden = !(i.can && i.can.images);
+    attach.hidden = !i.can.has('images');
     stopBtn.hidden = !i.turn;
     stopBtn.classList.toggle('is-stopping', i.activity === 'stopping');
     // with the agent at work and nothing written, the one button is Stop

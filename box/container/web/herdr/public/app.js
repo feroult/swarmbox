@@ -1,22 +1,24 @@
 // Web Studio composition root: wires all ES modules under ./app/, layout controls, shortcuts, gestures, and events WebSocket.
 
-import { t, errorText } from './app/i18n.js';
+import { t } from './app/i18n.js';
 import { getActiveSessionId, initActiveSessionId, cycleSysopSession } from './app/sysop-sessions.js';
 import {
-  STUDIO_CLIENT_ID,
   dom,
   state,
   registerActions,
   actions,
   activeSession,
   dismissBoot,
-  refreshAgentRegistry,
+  setAgentRegistry,
 } from './app/state.js';
 import { uiScale } from './app/ui-scale.js';
 import { initChat } from './app/chat.js';
 import { viewFollowing, viewOf, viewUp, viewsRowsChanged } from './app/tab-views.js';
 import { initConnectionCard, noteTypingHeld, restartConnClock, setConnProbe, syncConnection } from './app/connection.js';
-import { boxFetch, boxNow, cancelBoxCalls, initBoxCalls, noteBoxHeard, retryBoxCalls } from './app/box-call.js';
+import { decideForBot, clearThread, sayToBot } from './app/bot-ask.js';
+import { openTab, pressKey } from './app/box-tabs.js';
+import { theFeed } from './app/feed.js';
+import { cancelBoxCalls, initBoxCalls, noteBoxHeard, retryBoxCalls } from './app/box-call.js';
 import {
   THEMES,
   THEME_KEYS,
@@ -26,12 +28,12 @@ import {
 } from './app/themes.js';
 import {
   showTermToast,
-  requestTab,
   onOpenUrlEvent,
   startInlineRename,
   closeCardMenu,
   initUiChrome,
   closePopover,
+  tried,
 } from './app/ui-chrome.js';
 import {
   getFileViewer,
@@ -75,7 +77,6 @@ import {
   tellMerge,
 } from './app/worktrees.js';
 import { initTabs, renderTabs as renderTabCards, goToNextAttention, revealTab, wakeAll, openMobileSessionSheet, drawerOpening } from './app/tabs.js';
-import { layoutPending, skippedRemoteLayout } from './app/sidebar-layout.js';
 import { initAskBar, renderAskBar, toggleHistory as toggleAskHistory } from './app/ask-bar.js';
 import { tabState, tabTitleParts, tabAgentKind } from './app/icons.js';
 import { createDocTitle } from './app/doc-title.js';
@@ -128,7 +129,7 @@ import { initStudioDock } from './app/studio-dock.js';
 import { initBoxUpdate } from './app/box-update.js';
 import { initStorageNotice } from './app/storage-notice.js';
 import { followsActive } from './app/follow-tab.js';
-import { backgroundUrl, inputGap, watchInput } from './app/background.js';
+import { inputGap, watchInput } from './app/background.js';
 import { CONNECT_MS, createConnProbe, inputWorthAProbe } from './app/conn-probe.js';
 import { openDialog, closeDialog, initClosedDialog } from './app/dialog-focus.js';
 import { agentLocale, reportBrowserLanguage } from './app/language.js';
@@ -342,7 +343,7 @@ window.addEventListener('keydown', (e) => {
   }
 }, true);
 
-// ---- Gateway Events WebSocket & Core Actions ------------------------------------------------
+// ---- What the box tells the page (app/feed.js) & Core Actions ------------------------------------------------
 // A socket that closes is opened again by a timer: after 1.2 s, then twice as long each time it fails, up to a minute
 // (eventsRetryDelay). That reopen is a background request (app/background.js), so a host's front door does not wake a sleeping VM
 // for it, and its presence says "still here", not "changed now" (a foreground that comes back by itself is not a person). The page
@@ -386,9 +387,7 @@ watchInput(() => { if (inputWorthAProbe(inputGap())) probeConnection(); });
 function connectEvents({ background = false } = {}) {
   if (eventsRetryTimer) { clearTimeout(eventsRetryTimer); eventsRetryTimer = null; }
   if (state.eventsWs && (state.eventsWs.readyState === 0 || state.eventsWs.readyState === 1)) return;
-  const proto = location.protocol === 'https:' ? 'wss:' : 'ws:';
-  const url = `${proto}//${location.host}/ws/events?clientId=${encodeURIComponent(STUDIO_CLIENT_ID)}`;
-  const ws = new WebSocket(background ? backgroundUrl(url) : url);
+  const ws = theFeed().open({ background });
   state.eventsWs = ws;
   // one that never opens is taken as closed: the browser alone would wait for minutes
   const opening = setTimeout(() => {
@@ -406,12 +405,7 @@ function connectEvents({ background = false } = {}) {
     eventsFailures = 0;
     state.eventsConnected = true;
     syncConnection();
-    if (document.visibilityState === 'visible') {
-      const payload = { type: 'presence', state: 'foreground' };
-      if (state.activeId) payload.agent_id = state.activeId;
-      if (background) payload.quiet = true;
-      try { ws.send(JSON.stringify(payload)); } catch (_) {}
-    }
+    if (document.visibilityState === 'visible') ws.here(true, background);
   };
   ws.onclose = () => {
     clearTimeout(opening);
@@ -423,55 +417,38 @@ function connectEvents({ background = false } = {}) {
     eventsRetryTimer = setTimeout(() => connectEvents({ background: true }), eventsRetryDelay(eventsFailures));
     eventsFailures += 1;
   };
-  ws.onmessage = (ev) => {
+  let begun = false;
+  ws.onmessage = (msg) => {
     if (state.eventsWs !== ws) return;
     noteBoxHeard();
     connProbe.heard();   // any message: the box answers (app/conn-probe.js)
-    let msg;
-    try { msg = JSON.parse(ev.data); } catch (_) { return; }
-    if (msg && msg.type === 'pong') return;
-    if (msg && msg.type === 'sysop_events') { onSysopEvents(msg); return; }
-    if (msg && msg.type === 'open_url') { onOpenUrlEvent(msg.url); return; }
-    if (msg && msg.type === 'merge') { tellMerge(msg.event); return; } // how a Commit & merge that waited for its agent ended
+    if (msg.type === 'beat') return;
+    if (msg.type === 'live') { onSysopEvents(msg); return; }
+    if (msg.type === 'open_url') { onOpenUrlEvent(msg.url); return; }
+    if (msg.type === 'merge') { tellMerge(msg.event); return; } // how a Commit & merge that waited for its agent ended
     // swarmbox-open <file>: the file in the drawer of the Studio (the same viewer a click on a path opens)
-    if (msg && msg.type === 'open_file') { if (typeof msg.path === 'string' && msg.path.startsWith('/') && document.visibilityState !== 'hidden') openFilePreview(msg.path, {}); return; }
+    if (msg.type === 'open_file') { if (document.visibilityState !== 'hidden') openFilePreview(msg.path, {}); return; }
     if (msg.theme && THEMES[msg.theme] && msg.theme !== state.currentThemeKey) {
       applyTheme(msg.theme, false);
     }
-    if (Array.isArray(msg.parked)) state.parked = msg.parked;
-    if (Array.isArray(msg.worktrees)) state.pendingWorktrees = msg.worktrees;
-    if (msg.repo_statuses && typeof msg.repo_statuses === 'object') state.repoStatuses = msg.repo_statuses;
-    if (msg.worktree_prefs && typeof msg.worktree_prefs === 'object') state.worktreePrefs = msg.worktree_prefs;
-    if (msg.summaries && typeof msg.summaries === 'object') state.summaries = msg.summaries;
-    if (msg.asks && typeof msg.asks === 'object') state.asks = msg.asks;
-    if (msg.stuck && typeof msg.stuck === 'object') state.stuck = msg.stuck;
-    if (msg.prompts && typeof msg.prompts === 'object') { state.prompts = msg.prompts; renderAskBar(); }
-    // the agent list's order (a move on another page comes as a `layout` message) and the quiet agents' last answers
-    // (not while a change of this page is on its way: its answer is newer than this)
-    if (msg.layout && typeof msg.layout === 'object' && !layoutPending()) {
-      const changed = JSON.stringify(msg.layout) !== JSON.stringify(state.layout);
-      state.layout = msg.layout;
-      if (changed && msg.type === 'layout') renderTabs();
-    } else if (msg.layout && msg.type === 'layout') skippedRemoteLayout();
-    if (msg.replies && typeof msg.replies === 'object') state.replies = msg.replies;
-    if (typeof msg.stuck_minutes === 'number') state.stuckMinutes = msg.stuck_minutes;
-    if (msg.stack_loading && typeof msg.stack_loading === 'object') {
-      const k = JSON.stringify(msg.stack_loading);
-      if (k !== JSON.stringify(state.stackLoading)) {
-        state.stackLoading = msg.stack_loading;
-        syncStageLoader();
-        renderTabs();
-      }
-    }
-    if (Array.isArray(msg.installed_agents)) {
-      state.installedAgents = msg.installed_agents;
-      // an agent addon installed since the page loaded: fetch the registry again (its name, colour, icon)
-      if (state.installedAgents.some((a) => a && a.id && !state.agentReg.byId.has(a.id))) {
-        refreshAgentRegistry().then(() => renderTabs(true));
-      }
-    }
-    if (typeof msg.home === 'string' && msg.home) state.serverHomeDir = msg.home;
-    if (typeof msg.chat === 'boolean') state.chatOn = msg.chat;
+    setAgentRegistry(msg.registry);
+    state.parked = msg.parked;
+    state.pendingWorktrees = msg.worktrees;
+    state.repoStatuses = msg.repo_statuses;
+    state.worktreePrefs = msg.worktree_prefs;
+    state.summaries = msg.summaries;
+    state.asks = msg.asks;
+    state.stuck = msg.stuck;
+    state.prompts = msg.prompts;
+    renderAskBar();
+    if (msg.layout) state.layout = msg.layout; // the page's own moves are in it (app/layout.js)
+    state.replies = msg.replies;
+    const loading = JSON.stringify(msg.stack_loading) !== JSON.stringify(state.stackLoading);
+    state.stackLoading = msg.stack_loading;
+    if (loading) syncStageLoader();
+    state.installedAgents = msg.installed_agents;
+    state.serverHomeDir = msg.home;
+    state.chatOn = msg.chat;
     if (Array.isArray(msg.terminals)) {
       state.terminals = msg.terminals;
       rememberTabs();
@@ -481,9 +458,7 @@ function connectEvents({ background = false } = {}) {
       }
       viewsRowsChanged();
       const view = viewUp();
-      if (view && view.away()) {
-        renderTabs(); // its tabs are not gone: it stays on the screen until they are back
-      } else if (!state.activeId || !liveAddrs.has(state.activeId)) {
+      if (!state.activeId || !liveAddrs.has(state.activeId)) {
         // a conversation that went from the Chat to a terminal, or back, stays on the screen
         const preferred = viewFollowing(state.activeId) || (msg.active && liveAddrs.has(msg.active)
           ? msg.active
@@ -523,70 +498,40 @@ function connectEvents({ background = false } = {}) {
       if (follow) connectPty(msg.active, { passive: true });
     }
     if (msg.sysop) renderSysop(msg.sysop);
+    if (!begun) { begun = true; for (const live of theFeed().begun()) onSysopEvents(live); } // the turns that are being written already
   };
 }
 
-async function spawnTab(preset, opts = {}) {
-  const payload = { preset };
-  if (opts.cwd) {
-    payload.cwd = opts.cwd;
-  } else if (preset === 'agent') {
-    const cur = state.terminals.find((t) => t.address === state.activeId);
-    const curCwd = (cur && cur.foreground && cur.foreground.cwd) || (cur && cur.cwd) || '';
-    if (curCwd && curCwd.startsWith('/')) payload.cwd = curCwd;
+async function spawnTab(kind, opts = {}) {
+  let { cwd } = opts;
+  if (!cwd && kind === 'agent') {
+    const cur = state.terminals.find((x) => x.address === state.activeId);
+    cwd = (cur && cur.foreground && cur.foreground.cwd) || (cur && cur.cwd) || '';
   }
-  if (opts.agent) payload.agent = opts.agent;
-  if (opts.worktree_choice) payload.worktree_choice = opts.worktree_choice;
-  if (opts.context === false) payload.context = false;
-  if (opts.view === 'chat') payload.view = 'chat';
-
-  const res = await requestTab(payload);
-  if (!res) return;
-  const { data } = res;
-  if (res.status === 409) {
-    openCollisionPopover({
-      kind: 'tab',
-      preset,
-      agent: data.agent || opts.agent,
-      cwd: data.cwd || payload.cwd,
-      collision: data.collision,
-      context: payload.context,
-      view: payload.view,
-    });
+  const tab = await tried(() => openTab({ kind, agent: opts.agent, cwd, where: opts.worktree_choice, context: opts.context, view: opts.view }), 'chrome.spawn_failed', 8000);
+  if (!tab) return;
+  if (tab.collision) {
+    openCollisionPopover({ kind: 'tab', preset: kind, agent: tab.agent, cwd: tab.cwd, collision: tab.collision, context: opts.context, view: opts.view });
     return;
   }
-  const addr = (data.terminal && data.terminal.address) || data.address;
-  if (addr) setTimeout(() => connectPty(addr), 100);
-  if (data.worktree) {
-    const dirty = Boolean(data.worktree.uncommitted_in_source);
-    showTermToast(t(dirty ? 'chrome.isolated_worktree_dirty' : 'chrome.isolated_worktree', { branch: data.worktree.branch }), dirty ? 'warn' : 'ok', 5000);
+  if (tab.address) connectPty(tab.address);
+  if (tab.worktree) {
+    const from = state.terminals.find((x) => x.address === tab.address)?.labels['swarmbox.repo'];
+    const dirty = Boolean((state.repoStatuses[from] || {}).dirty);
+    showTermToast(t(dirty ? 'chrome.isolated_worktree_dirty' : 'chrome.isolated_worktree', { branch: tab.worktree.branch }), dirty ? 'warn' : 'ok', 5000);
   }
 }
 
-// POST the goal: { ok } when the Sysop took it, else { ok: false, reason } in the page's words
-async function postGoal(goal, opts = {}) {
-  const payload = { goal, terminal: state.activeId };
-  if (opts && typeof opts === 'object') {
-    if (opts.source) payload.source = String(opts.source);
-    if (opts.label) payload.label = String(opts.label);
-    const lang = opts.lang !== undefined
-      ? opts.lang
-      : (payload.source === 'ui' ? (agentLocale() || (typeof navigator !== 'undefined' ? navigator.language || '' : '')) : '');
-    if (lang) payload.lang = String(lang);
+// The goal: { ok } when the Sysop took it, else { ok: false, reason } in the page's words
+async function postGoal(goal, { source = '', label = '', lang, session } = {}) {
+  const ui = source === 'ui';
+  try {
+    // a goal sent again from its lost turn (sysop-chat.js) goes to that turn's session, even if another one is open now
+    await sayToBot(goal, { session: session || getActiveSessionId(), spoken: source === 'voice', label: ui ? label : '', language: agentLocale() || lang || (ui ? navigator.language : '') });
+    return { ok: true };
+  } catch (err) {
+    return { ok: false, reason: (err.data && err.message) || t('chrome.goal_unsent_status', { status: err.status || 0 }) };
   }
-  // a goal sent again from its lost turn (sysop-chat.js) goes to that turn's session, even if another one is open now
-  const sid = opts && opts.session ? String(opts.session) : getActiveSessionId();
-  if (sid && sid !== 'default') payload.session = sid;
-  const r = await boxFetch('/api/bot/goal', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(payload),
-  });
-  if (!r.ok) {
-    const data = await r.json().catch(() => ({}));
-    return { ok: false, reason: errorText(data, t('chrome.goal_unsent_status', { status: r.status })) };
-  }
-  return { ok: true };
 }
 
 // The composer's own send (app/composer-send.js): the text stays until the Sysop took it; a failure says why inline, with Retry
@@ -634,14 +579,8 @@ function composerFilled() {
 }
 
 async function handleApproval(decision) {
-  if (!state.currentApproval) return;
-  const route = decision === 'allow' ? '/api/bot/approve' : '/api/bot/veto';
-  const payload = state.currentApproval.id ? { id: state.currentApproval.id } : {};
-  const sid = getActiveSessionId();
-  if (sid && sid !== 'default') payload.session = sid;
-  // without its id a late answer could go to another question: now or not at all
-  const r = await (payload.id ? boxFetch : boxNow)(route, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) });
-  if (!r.ok) showTermToast(errorText(await r.json().catch(() => ({})), t('sysop.answer_not_waiting')), 'error', 4000);
+  const id = state.currentApproval && state.currentApproval.id;
+  if (id) await tried(() => decideForBot(id, decision === 'allow'), 'sysop.answer_not_waiting', 4000);
 }
 
 // ---- Layout Controls ----------------------------------------------------------------------
@@ -1424,7 +1363,7 @@ if (sysopPanelEl && sheetHandleEl) {
 initActiveSessionId();
 btnSysopNew.addEventListener('click', async () => {
   clearOpenTurnActions();
-  await boxFetch('/api/bot/new', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ session: getActiveSessionId() }) }).catch(() => {});
+  await clearThread(getActiveSessionId()).catch(() => {});
 });
 window.addEventListener('keydown', (e) => {
   if (e.altKey && !e.ctrlKey && !e.metaKey && (e.key === '[' || e.key === ']')) {
@@ -1437,10 +1376,11 @@ if (btnSysopStop) btnSysopStop.addEventListener('click', () => stopSysop());
 if (btnMobileLiveStop) btnMobileLiveStop.addEventListener('click', () => stopSysop());
 if (btnMobileDockStop) btnMobileDockStop.addEventListener('click', () => stopSysop());
 
+// a key of the page's own buttons, as one typed on the keyboard: not kept for a box that is away, and the card says so
+const keyFor = (address, key) => pressKey(address, key).catch((err) => { if (err.status === 499) noteTypingHeld(); });
+
 document.getElementById('btn-interrupt').addEventListener('click', async () => {
-  if (!state.activeId) return;
-  const r = await boxNow(`/api/tabs/${encodeURIComponent(state.activeId)}/interrupt`, { method: 'POST' });
-  if (r.status === 499) noteTypingHeld();
+  if (state.activeId) await keyFor(state.activeId, 'ctrl+c');
   focusTerminalIfDesktop();
 });
 
@@ -1501,12 +1441,7 @@ if (touchKeysEl) {
     }
     const btn = e.target.closest('button[data-key]');
     if (!btn || !state.activeId) return;
-    const r = await boxNow(`/api/tabs/${encodeURIComponent(state.activeId)}/keys`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ keys: [btn.dataset.key] }),
-    });
-    if (r.status === 499) noteTypingHeld();   // as a key typed on the keyboard: not kept, and the card says so
+    keyFor(state.activeId, btn.dataset.key);
   });
 }
 

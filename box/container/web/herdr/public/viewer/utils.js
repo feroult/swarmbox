@@ -21,10 +21,6 @@ export function fmtBytes(n) {
   return num(v / (1024 * 1024 * 1024), 2) + ' GB';
 }
 
-export function encodeRawUrl(absPath) {
-  return '/api/files/raw/' + String(absPath || '').replace(/^\/+/, '').split('/').map(encodeURIComponent).join('/');
-}
-
 export function resolveRelativePath(baseDir, rel) {
   const s = String(rel || '').trim();
   if (!s) return baseDir;

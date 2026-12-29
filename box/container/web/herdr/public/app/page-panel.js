@@ -157,7 +157,7 @@ async function siteChecked(word) {
     // the box may be away, which is the connection card's to say: the preview then loads again once it answers
     const seq = load.seq.site;
     const asked = Date.now();
-    try { await boxFetch('/api/health', { cache: 'no-store' }); } catch (_) { /* the card below says enough */ }
+    try { await boxFetch('/gateway/v1', { cache: 'no-store' }); } catch (_) { /* the card below says enough */ }
     if (load.seq.site !== seq || load.site !== 'loading') return;
     if (Date.now() - asked >= AWAY_MS) {
       reloadPreview();
@@ -248,7 +248,7 @@ async function frameFailed(which) {
   const seq = load.seq[which];
   const asked = Date.now();
   setFrame(which, 'about:blank');   // not the browser's error page, while the box is asked
-  try { await boxFetch('/api/health', { cache: 'no-store' }); } catch (_) { /* no card on this page: the sentence says it */ }
+  try { await boxFetch('/gateway/v1', { cache: 'no-store' }); } catch (_) { /* no card on this page: the sentence says it */ }
   if (load.seq[which] !== seq || load[which] !== 'loading') return;
   if (Date.now() - asked >= AWAY_MS) retryFrame();
   else settle(which, 'failed');

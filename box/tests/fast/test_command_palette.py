@@ -210,15 +210,17 @@ class Park(unittest.TestCase):
         return run_node(self, STATE + r"""
 const calls = [];
 globalThis.fetch = async (url, opts = {}) => { calls.push([opts.method || 'GET', url, opts.body || '']); return { ok: true, json: async () => ({}) }; };
+const { theFeed } = await import('./feed.js');
+for (const x of state.terminals) theFeed().facts.screens.set(x.address, { tab: x.address, session: `ses_${x.address}`, worktree: x.labels['swarmbox.worktree'] ? { path: x.labels['swarmbox.worktree'] } : null });
 const { parkTab } = await import('./palette.js');
 const ok = await parkTab(process.env.ADDR);
-console.log(JSON.stringify({ ok, calls }));
+console.log(JSON.stringify({ ok, calls: calls.map(([m, u, b]) => [m, u, JSON.parse(b).action]) }));
 """.replace("process.env.ADDR", json.dumps(address)))
 
     def test_a_tab_is_parked_by_its_close(self):
         got = self.park("t1")
         self.assertTrue(got["ok"])
-        self.assertEqual(got["calls"], [["DELETE", "/api/tabs/t1?park=1", ""]])
+        self.assertEqual(got["calls"], [["POST", "/box/v1/sessions/ses_t1/actions", "park"]])
 
 
 if __name__ == "__main__":

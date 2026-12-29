@@ -100,7 +100,7 @@ console.log(JSON.stringify(out));
     def test_a_timer_run_leaves_the_composer_as_it_is_and_its_stop_is_on_its_row(self):
         got = run_node(self, r"""
 const posts = [];
-globalThis.fetch = (url, opts) => { posts.push([url, JSON.parse(opts.body)]); return Promise.resolve({ ok: true, json: async () => ({}) }); };
+(await import('./feed.js')).theFeed().bots.ask = async (...a) => { posts.push(a.slice(0, 3)); return {}; };
 const run = { id: 'r1', source: 'schedule', automation: 'a2', automation_name: 'Vigia', run: 4, every: 60, prompt: 'p', state: 'running',
   running: true, started: now - 2000, ended: 0, actions: [], notes: [], reply: '', live_action: 'Thinking…' };
 const ended = { ...run, state: 'done', running: false, ended: now, quiet: true };
@@ -143,7 +143,7 @@ console.log(JSON.stringify({ before, during, after, stopOnRow, esc, own, ownEsc,
         self.assertEqual((got["own"]["send"], got["own"]["stop"], got["own"]["running"]), ("Queue", True, "1"))
         self.assertTrue(got["own"]["ph"].startswith("Redirect or queue"), got["own"]["ph"])
         self.assertEqual((got["ownEsc"], got["typedEsc"]), (True, False))
-        self.assertEqual([p["goal_id"] for _, p in got["posts"]], ["r1", "g1"], "the row's Stop stops that run; Esc the user's own goal")
+        self.assertEqual([p["turn_id"] for _, _, p in got["posts"]], ["r1", "g1"], "the row's Stop stops that run; Esc the user's own goal")
         self.assertEqual(got["pt"]["text"], "Parar")
         self.assertEqual(got["policy"], "Autonomia · Confirma o arriscado")
 

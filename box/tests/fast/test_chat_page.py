@@ -23,7 +23,8 @@ import { renderMarkdown } from './viewer/markdown.js';
 const user = (id) => ({ id, type: 'user', text: id });
 const text = (id, o = {}) => ({ id, type: 'text', text: id, ...o });
 const step = (id, o = {}) => ({ id, type: 'tool', kind: 'read', status: 'done', ...o });
-const loaded = (items, o = {}) => { const M = createModel(); M.apply({ op: 'all', n: 10, before: 0, items, asks: [], wants: [], info: {}, ...o }); M.take(); return M; };
+const loaded = (items, older = 0) => { const M = createModel(); M.apply({ op: 'conversation', conversation: { cursor: 'c1:10', older, items, asks: [], queue: [], live: {} } }); M.take(); return M; };
+const told = (M, ...changes) => { M.apply({ op: 'changes', changes }); return M.take(); };
 """
 
 
@@ -36,22 +37,23 @@ class ChatPage(unittest.TestCase):
 
     def test_a_change_names_only_the_items_to_draw_again(self):
         self.run_js(r"""
-        const M = loaded([user('u'), text('t', { text: 'He' })]);
-        M.apply({ op: 'append', n: 11, id: 't', field: 'text', text: 'llo' });
-        let d = M.take();
-        assert.deepEqual([[...d.items], d.list, d.all, M.n, M.byId.get('t').text], [['t'], false, false, 11, 'Hello']);
-        M.apply({ op: 'set', n: 12, id: 's', add: true, patch: { type: 'tool', kind: 'read', status: 'running' } });
-        assert.equal(M.take().list, true);
+        const M = loaded([{ ...user('u'), at: '2026-01-05T10:00:00Z' }, text('t', { text: 'He' })], 5);
+        const d = told(M, { op: 'append', n: 11, item_id: 't', field: 'text', text: 'llo' });
+        assert.deepEqual([[...d.items], d.list, d.all, M.cursor, M.byId.get('t').text], [['t'], false, false, 'c1:11', 'Hello']);
+        assert.equal(told(M, { op: 'item', n: 12, item: step('s', { status: 'running', at: '2026-01-05T10:01:00Z' }) }).list, true);
         // a change of an item from before the ones in the page is not a new item
-        M.apply({ op: 'set', n: 13, id: 'old', patch: { status: 'done' } });
-        assert.deepEqual([M.byId.has('old'), M.take().items.size], [false, 0]);
+        const old = told(M, { op: 'item', n: 13, item: step('old', { at: '2026-01-05T09:00:00Z' }) });
+        assert.deepEqual([M.byId.has('old'), old.items.size], [false, 0]);
+        // and one this page does not know changes nothing but where it is
+        told(M, { op: 'someday', n: 14 });
+        assert.deepEqual([M.items.length, M.cursor], [3, 'c1:14']);
         """)
 
     def test_older_items_come_before_and_the_oldest_go_at_the_start_of_a_turn(self):
         self.run_js(r"""
         const items = Array.from({ length: 300 }, (_, i) => (i % 3 ? text(`t${i}`) : user(`u${i}`)));
-        const M = loaded(items.slice(100), { before: 100 });
-        M.prepend({ items: items.slice(40, 102), before: 40 });
+        const M = loaded(items.slice(100), 100);
+        M.prepend({ items: items.slice(40, 102), older: 40 });
         assert.deepEqual([M.items.length, M.items[0].id, M.before], [260, items[40].id, 40]);
         assert.equal(M.shed(100), true);
         assert.equal(M.items[0].type, 'user');
@@ -99,10 +101,10 @@ class ChatPage(unittest.TestCase):
         look([...five, step('x'), step('y'), step('e', { kind: 'edit', status: 'running' })]);
         """)
 
-    def test_a_thought_with_no_words_and_housekeeping_are_not_in_the_conversation(self):
+    def test_a_thought_with_no_words_is_not_in_the_conversation(self):
         self.run_js(r"""
         const thought = (id, o) => ({ id, type: 'thought', text: '', ...o });
-        const blocks = blocksOf([user('u'), thought('a', { live: true }), step('r'), thought('b', { live: false }), step('find', { hidden: true }), thought('c', { live: true, text: 'Hm' })], { turn: true });
+        const blocks = blocksOf([user('u'), thought('a', { live: true }), step('r'), thought('b', { live: false }), thought('c', { live: true, text: 'Hm' })], { turn: true });
         assert.deepEqual(blocks.map((b) => b.items.map((i) => i.id).join()), ['u', 'r,c']);
         """)
 
@@ -131,12 +133,12 @@ class ChatPage(unittest.TestCase):
           { id: 'u1', type: 'user', text: 'first' },
           { id: 't1', type: 'text', text: 'reply' },
           { id: 'u2', type: 'user', text: '   ' },
-          { id: 'u3', type: 'user', text: '/usage', aside: true },
-          { id: 'u4', type: 'user', text: '/usage', aside: true },
+          { id: 'u3', type: 'user', text: '/usage' },
+          { id: 'u4', type: 'user', text: '/usage' },
           { id: 'sub', type: 'user', text: 'helper prompt', parent: 'agent1' },
-          { id: 'u5', type: 'user', text: 'after stop' },
+          { id: 'i5', type: 'user', text: 'after stop', request_id: 'u5' },
         ];
-        const wants = new Map([['w1', { id: 'w1', text: 'queued' }]]);
+        const queue = new Map([['msg_1', { message_id: 'msg_1', request_id: 'w1', text: 'queued' }]]);
         const sending = new Map([['w1', { id: 'w1', text: 'queued' }], ['s1', { id: 's1', text: 'in flight' }]]);
         // u_stopped was sent before u5 and stopped before the server echoed it; u_tail was stopped at the end
         const sent = [
@@ -147,7 +149,7 @@ class ChatPage(unittest.TestCase):
           { id: 'u_tail', text: 'stopped last' },
         ];
         assert.deepEqual(
-          promptHistory({ items, wants, sending, sent }),
+          promptHistory({ items, queue, sending, sent }),
           ['first', '/usage', 'stopped before echo', 'after stop', 'queued', 'in flight', 'stopped last'],
         );
         // consecutive duplicates collapse, non-consecutive duplicates stay
@@ -231,9 +233,13 @@ class ChatPage(unittest.TestCase):
         assert.deepEqual(uniq(cards.map((i) => i.kind)), keys('did_'));
         for (const k of ['read', 'edit', 'execute']) assert.deepEqual(uniq(cards.filter((i) => i.kind === k).map((i) => i.status)), ['denied', 'done', 'failed', 'pending', 'running', 'stopped', 'writing']);
         assert.deepEqual(uniq(items.filter((i) => i.type === 'notice' && !['said', 'agent_error'].includes(i.code)).map((i) => (i.code === 'task' ? `task_${i.args.status}` : i.code))), keys('notice_'));
-        assert.deepEqual(uniq(ASKS.flatMap((a) => (a.options || []).map((o) => o.role))), keys('opt_'));
+        assert.deepEqual(uniq(ASKS.flatMap((a) => (a.options || []).map((o) => o.code))), keys('opt_'));
         assert.deepEqual(uniq(items.map((i) => i.type)), ['notice', 'plan', 'text', 'thought', 'tool', 'user']);
-        """)
+        const { checker } = await import('%s');
+        const wrong = checker('%s');
+        for (const i of items) assert.equal(wrong('item', i), '', i.id);
+        for (const a of ASKS) assert.equal(wrong('ask', a), '', a.id);
+        """ % (os.path.join(ROOT, "container", "api", "schema.mjs"), os.path.join(os.path.dirname(ROOT), "contracts", "box-v1", "schemas")))
 
     def test_what_shows_terminals_knows_no_chat(self):
         """The terminal and the Chat meet at a contract each side of the box (app/tab-views.js, swarmbox_tabs_base.py), never at each other."""

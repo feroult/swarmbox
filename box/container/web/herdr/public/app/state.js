@@ -261,17 +261,16 @@ export const state = {
   lastSysopSnap: null,
   summaries: {},
   asks: {},             // what each agent that waits asks, in one line: { <address>: text }
-  // the tabs whose shell is loading a project's environment (devenv): { <address>: { project, at } } (stack-loading.mjs)
+  // the tabs whose shell is loading a project's environment (devenv): { <address>: { project, at } } (box-rows.js)
   stackLoading: {},
-  // the working agents silent for too long: { <address>: { since_ms } } and the threshold in minutes (docs/stuck-detector.md)
+  // the working agents silent for too long: { <address>: { since_ms } } (docs/stuck-detector.md)
   stuck: {},
-  stuckMinutes: 0,
-  // the newest prompt the user sent to each agent tab: { <address>: { text, at, src, n } } (prompt-store.mjs, ask-bar.js)
+  // the newest prompt the user sent to each agent tab: { <address>: { text, at, src, n } } (ask-bar.js)
   prompts: {},
-  // the order of the agent list, kept by the server: { groups, cards, collapsed, folded, prefs } (layout-store.mjs, sidebar-order.js);
+  // the order of the agent list, kept by the box: { groups, cards, collapsed, folded, prefs } (layout.js, sidebar-order.js);
   // null until the first snapshot
   layout: null,
-  // the last answer of each quiet agent: { <address>: { text, at } } (last-reply.mjs)
+  // the last answer of each quiet agent: { <address>: { text, at } } (box-rows.js)
   replies: {},
   // the tabs in the order the sidebar shows them (addresses): Alt+1..9 and the top tabs follow it (renderTabs keeps it)
   visualOrder: [],
@@ -306,8 +305,7 @@ export function dismissBoot() {
   if (typeof actions.maybeStartTour === 'function') actions.maybeStartTour();
 }
 
-// The agents of the box (the registry, docs/addons.md): window.SWARMBOX_AGENTS, set by /agents.js before this script, and
-// refreshed from /api/agents. Ids, names, labels, colours and icons come from each agent's addon: nothing in this page names an agent.
+// The agents of the box (the registry, docs/addons.md), as the feed's picture brings them (box-rows.js agentsOf). Ids, names, labels, colours and icons come from each agent's addon: nothing in this page names an agent.
 export function setAgentRegistry(data) {
   const list = data && Array.isArray(data.agents) ? data.agents.filter((a) => a && typeof a.id === 'string' && a.id) : [];
   const byId = new Map();
@@ -317,18 +315,10 @@ export function setAgentRegistry(data) {
   const shellNames = new Set(data && Array.isArray(data.shell_names) ? data.shell_names : ['bash', 'sh', 'zsh', 'dash', 'fish', '-bash', '-sh', '-zsh']);
   const defaultAgent = (data && typeof data.default === 'string') ? data.default : '';
   state.agentReg = { list, byId, byName, shellNames, defaultAgent };
+  if (typeof window !== 'undefined') window.SWARMBOX_AGENTS = data; // tabrefs.js, which is no module
 }
 
-if (typeof window !== 'undefined') {
-  setAgentRegistry(window.SWARMBOX_AGENTS);
-}
-
-export function refreshAgentRegistry() {
-  return fetch('/api/agents', { cache: 'no-store' })
-    .then((r) => (r.ok ? r.json() : null))
-    .then((d) => { if (d) { window.SWARMBOX_AGENTS = d; setAgentRegistry(d); } })
-    .catch(() => {});
-}
+setAgentRegistry(null);
 
 // The agent id of a name (an id, a command, an alias such as the OSC 7501 app it reports), or ''
 export function resolveAgentName(raw) {

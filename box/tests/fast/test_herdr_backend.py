@@ -682,7 +682,6 @@ assert.equal(b.reply, '');
 assert.equal(b.live_action, 'Running → t1');
 assert.equal(s.state, 'working');
 assert.equal(s.sentence, 'Running → t1');
-assert.ok(s.steps.some((x) => x.kind === 'goal' && x.text === 'roda os testes'), 'the flat steps of the current goal stay for the cockpit');
 // New: the goals before it leave the panel, the running one stays
 const fs = await import('node:fs');
 fs.writeFileSync(process.env.XDG_STATE_HOME + '/swarmbox/sysop/conversation.json', JSON.stringify({ since: Date.now() / 1000 - 30 }));
@@ -1479,7 +1478,7 @@ assert.deepEqual(last, { run: 4, t: last.t, state: 'done', quiet: true, summary:
         p = subprocess.run(["node", "--input-type=module", "-e", js], capture_output=True, text=True, env=env, timeout=15)
         self.assertEqual(p.returncode, 0, p.stderr)
 
-    def test_sysop_snapshot_sends_each_turn_once_and_an_archived_session_only_a_hash(self):
+    def test_the_panel_has_each_turn_once_and_none_of_an_archived_session(self):
         run_dir = os.path.join(self.tmp, "run")
         sysop = os.path.join(self.tmp, "state", "swarmbox", "sysop")
         now = time.time()
@@ -1506,7 +1505,7 @@ assert.deepEqual(ids.sort(), ['g1', 'g2', 'g3'], 'every turn once; the archived 
 const [def, ops, old] = s.sessions;
 assert.equal(def.preview, 'Done g2');
 assert.deepEqual(ops.turns.map((t) => t.id), ['g3']);
-assert.match(old.turns_hash, /^[0-9a-f]{12}$/);
+assert.equal(old.turns, undefined);
 """ % json.dumps(os.path.join(ROOT, "tests", "support", "bots", "panel.mjs"))
         env = dict(os.environ, SB_RUN_DIR=run_dir, XDG_STATE_HOME=os.path.join(self.tmp, "state"))
         p = subprocess.run(["node", "--input-type=module", "-e", js], capture_output=True, text=True, env=env, timeout=15)
@@ -1688,43 +1687,46 @@ dom.popoverBackdropEl = { classList: { add() {}, remove() {} }, setAttribute() {
 let wt = {};
 let calls = [];
 globalThis.fetch = async (url, init = {}) => {
-  calls.push(`${init.method || 'GET'} ${url}`);
-  if (url.startsWith('/box/')) return { ok: true, json: async () => ({ state: wt }) };
-  return { ok: true, json: async () => ({}) };
+  const { action } = JSON.parse(init.body || '{}');
+  if (!action && !url.startsWith('/box/v1/worktrees/status')) return { ok: true, json: async () => ({ state: { worktrees: [] } }) };
+  calls.push(action ? `${action} ${url.replace('/box/v1/', '').replace('/actions', '')}` : url.replace('/box/v1/', ''));
+  return { ok: true, json: async () => (action ? { result: {} } : { state: wt }) };
 };
 const wtTab = (address) => ({ address, labels: { 'swarmbox.worktree': '/w', 'swarmbox.branch': 'sb/wt-1' } });
 state.terminals = [{ address: 'plain', labels: {} }, wtTab('wt')];
+const { theFeed } = await import(%(feed)s);
+for (const x of state.terminals) theFeed().facts.screens.set(x.address, { tab: x.address, session: `ses_${x.address}`, worktree: x.address === 'wt' ? { path: '/w' } : null });
 const base = { path: '/w', branch: 'sb/wt-1', base: 'main', ahead: 0, behind: 0, dirty: false, can_merge: true };
 
 // Not a worktree: closes at once
 await requestCloseTab('plain');
-assert.deepEqual(calls, ['DELETE /api/tabs/plain']);
+assert.deepEqual(calls, ['close sessions/ses_plain']);
 assert.equal(shown, null);
 
 // Empty clean worktree: closes at once (the server removes it)
 wt = { ...base }; calls = []; shown = null;
 await requestCloseTab('wt');
-assert.deepEqual(calls, ['GET /box/v1/worktrees/status?worktree=%%2Fw', 'DELETE /api/tabs/wt']);
+assert.deepEqual(calls, ['worktrees/status?worktree=%%2Fw', 'close sessions/ses_wt', 'tidy worktrees']);
 assert.equal(shown, null);
 
 // Dirty worktree: the popover asks, and nothing closes until a choice
 wt = { ...base, dirty: true, uncommitted_count: 2 }; calls = []; shown = null;
 await requestCloseTab('wt');
-assert.ok(!calls.some((c) => c.startsWith('DELETE')), calls.join());
+assert.ok(!calls.some((c) => c.startsWith('close')), calls.join());
 assert.ok(shown && shown.find((e) => e.className === 'spop-sub spop-closing-note'));
 const keep = shown.find((e) => e.textContent === 'Close & keep worktree');
 assert.ok(keep);
 calls = [];
 await keep.listeners.click[0]();
-assert.deepEqual(calls, ['DELETE /api/tabs/wt']);
+assert.deepEqual(calls, ['close sessions/ses_wt', 'tidy worktrees']);
 
 // Commits ahead also asks, and its merge always cleans up
 wt = { ...base, ahead: 1, commits: [], repo_root: '' }; calls = []; shown = null;
 await requestCloseTab('wt');
-assert.ok(!calls.some((c) => c.startsWith('DELETE')), calls.join());
+assert.ok(!calls.some((c) => c.startsWith('close')), calls.join());
 assert.ok(shown.find((e) => e.textContent === 'Close & keep worktree'));
 assert.equal(shown.find((e) => e.textContent === 'Close & remove'), null);
-""" % {"state": json.dumps(os.path.join(app_dir, "state.js")), "wt": json.dumps(os.path.join(app_dir, "worktrees.js"))}
+""" % {"state": json.dumps(os.path.join(app_dir, "state.js")), "feed": json.dumps(os.path.join(app_dir, "feed.js")), "wt": json.dumps(os.path.join(app_dir, "worktrees.js"))}
         p = subprocess.run(["node", "--input-type=module", "-e", js], capture_output=True, text=True, timeout=15)
         self.assertEqual(p.returncode, 0, p.stderr)
 

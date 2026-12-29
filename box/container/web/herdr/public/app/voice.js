@@ -7,6 +7,7 @@ import {
   showVoiceNote, showVoiceTranscribing, showVoiceListening, voiceWordsSent, showVoiceChoice, clearVoiceItem,
 } from './sysop-chat.js';
 import { t, has } from './i18n.js';
+import { trace } from './box-api.js';
 import { boxReady } from './box-call.js';
 import {
   currentPlan, storedEngine, cloudConsented, setCloudConsent, recognizerClass, usableRecognizer, speechLang, speechPhrases, PHRASE_BOOST,
@@ -280,21 +281,14 @@ export async function micPermission(nav = typeof navigator !== 'undefined' ? nav
   }
 }
 
-// The trace of Speak: one line per start and per failure in the box's voice-client.log (POST /api/voice/event, routes-system.mjs), so a
+// The trace of Speak: one line per start and per failure in the box's log of Speak (box-api.js trace), so a
 // Speak that failed on a phone says afterwards which way it went and why: the event, the engine, the error's name, what the Permissions
 // API said, whether it was an iPhone's Home Screen app and whether the box had answered /voice/v1 yet. Never the words or the audio.
 export function reportVoice(event, fields = {}) {
   if (typeof fetch !== 'function') return;
   const app = keepsMic();
   const health = healthAnswered ? 'answered' : 'pending';
-  micPermission().then((permission) => fetch('/api/voice/event', {
-    method: 'POST',
-    credentials: 'same-origin',
-    cache: 'no-store',
-    keepalive: true,
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ event, ...fields, permission, app, health }),
-  })).catch(() => {});
+  micPermission().then((permission) => trace('voice', [{ event, ...fields, permission, app, health }])).catch(() => {});
 }
 
 // the end of a recording's stream: kept for the next one in the Home Screen app while it is in front and the microphone is not

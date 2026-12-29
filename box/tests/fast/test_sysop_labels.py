@@ -165,7 +165,7 @@ const settle = () => new Promise((r) => setTimeout(r, 120));
 
 def run_node(test, body, cwd=APP, dom_extra=""):
     dom = DOM.replace("const { state } = await import('./state.js');", dom_extra + "const { state } = await import('./state.js');")
-    r = subprocess.run(["node", "--input-type=module", "-e", dom + body], cwd=cwd, capture_output=True, text=True, timeout=60)
+    r = subprocess.run(["node", "--input-type=module", "-e", dom + body + "\nprocess.exit(0);"], cwd=cwd, capture_output=True, text=True, timeout=60)
     test.assertEqual(r.returncode, 0, r.stderr)
     return json.loads(r.stdout.strip().splitlines()[-1])
 
@@ -1240,7 +1240,7 @@ console.log(JSON.stringify({ warn: card('warn'), info: card('info'), urgent: car
                  "(() => { const el = new El0('div'); el.id = id; el.classList.add('hidden'); panel.appendChild(el); return el; })();\n")
         got = run_node(self, r"""
 const sent = [];
-globalThis.fetch = (url, opts) => { sent.push([url, JSON.parse(opts.body)]); return Promise.resolve({ ok: true, json: async () => ({}) }); };
+(await import('./feed.js')).theFeed().bots.ask = async (...a) => { sent.push(a.slice(0, 3)); return {}; };
 const q = { id: 'g2', source: 'schedule', automation: 'a1', prompt: 'loop', state: 'queued', running: false, started: now, ended: 0,
   actions: [], notes: [], reply: '' };
 chat.renderSysop({ up: true, state: 'working', settings: {}, turns: [%s, q], queue: [{ id: 'g2', text: 'loop' }] });
@@ -1254,7 +1254,7 @@ chat.renderSysopFeed({ up: true, settings: {}, turns: [{ ...stopped, id: 'g3' }]
 const pt = feed.querySelectorAll('.turn-foot-text');
 console.log(JSON.stringify({ sent, en, pt: pt[pt.length - 1].textContent, said: feed.textContent.includes('I looked at t1') }));
 """ % (TURN, TURN), dom_extra=extra)
-        self.assertEqual(got["sent"], [["/api/bot/stop", {"goal_id": "g1", "session": "default"}]])
+        self.assertEqual(got["sent"], [["POST", "/threads/default/actions", {"action": "stop", "turn_id": "g1"}]])
         self.assertEqual((got["en"], got["pt"]), ("Stopped by you", "Parado por você"))
         self.assertTrue(got["said"], "what it said before the stop stays")
 

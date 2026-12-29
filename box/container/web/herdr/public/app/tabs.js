@@ -1926,7 +1926,6 @@ export function tabsRenderKey() {
     summaries: state.summaries,
     stackLoading: state.stackLoading,
     stuck: state.stuck,
-    stuckMinutes: state.stuckMinutes,
     closeArmed: closeArmedId(),
     worktreeStatuses: wtStatusVersion(),
     unseenDone: unseenDone.list(),

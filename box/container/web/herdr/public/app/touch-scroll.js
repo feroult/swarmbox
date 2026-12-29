@@ -1,6 +1,7 @@
 // Responsive mobile touch drag, iOS-like momentum coasting, and optical-zoom / pinch guards.
 
 import { state, dom, actions, activeSession } from './state.js';
+import { trace } from './box-api.js';
 import { noteTap, cancelTap } from './terminal-tap.js';
 
 // Responsive mobile touch drag + iOS-like momentum scroll.
@@ -127,14 +128,8 @@ export function logTouchDebug(kind, data) {
     dockH: dockEl ? Math.round(dockEl.getBoundingClientRect().height) : 0,
     ...data,
   };
-  try {
-    fetch('/api/debug/touch', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(payload),
-      keepalive: true,
-    }).catch(() => {});
-  } catch (_) {}
+  const { kind: event, ...fields } = payload;
+  trace('touch', [{ event, ...fields }]);
 }
 
 function applyTouchScrollPx(deltaPx) {

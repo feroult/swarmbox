@@ -2,8 +2,12 @@
 // it. Its connection is chat-socket.js, its scroll chat-scroll.js, what it knows chat-model.js; its place in the Studio is chat.js.
 import { el, copyText } from './dom.js';
 import { state, agentLabel, dismissBoot } from './state.js';
-import { t, has, errorText } from './i18n.js';
-import { boxFetch, boxNow } from './box-call.js';
+import { t, has } from './i18n.js';
+import { api, newRequest } from './box-api.js';
+import { findFiles } from './box-files.js';
+import { pathOf } from './box-rows.js';
+import { change } from './box-tabs.js';
+import { theFeed } from './feed.js';
 import { statBoxPathCached, openFilePreview } from './file-preview.js';
 import { renderMermaidBlocks, followThemeChanges } from '../viewer/mermaid.js';
 import { KEEP_ITEMS, blocksOf, childrenOf, createModel, promptHistory } from './chat-model.js';
@@ -12,10 +16,10 @@ import { createComposer } from './chat-composer.js';
 import { createChatScroll } from './chat-scroll.js';
 import { createChatSocket } from './chat-socket.js';
 
-const PAGE = 120;               // items a window starts with, and asks for each time a reader goes up
 const PATH = /^((?:~?\/|\.{0,2}\/)?[\w.@+-]+(?:\/[\w.@+ -]+)*(?:\.\w{1,10}|\/)?)(?::(\d+)(?::\d+)?)?$/;
 
-export function createPane(address, { openTerminal }) {
+/** `session`: its id; openTerminal(): the person wants it in its terminal. */
+export function createPane(session, { openTerminal }) {
   const M = createModel();
   const nodes = new Map();      // item id -> its element
   const boxes = new Map();      // the key of a run of steps, or of a line of folded ones -> its element
@@ -45,73 +49,74 @@ export function createPane(address, { openTerminal }) {
   const line = el('div', { class: 'c-line', role: 'status', hidden: '' });
   const live = el('div', { class: 'sr-only', role: 'status', 'aria-live': 'polite' });
 
-  const cwd = () => M.info.cwd || '';
-  const url = (what) => `/api/chat/chats/${address}/${what}`;
+  const about = () => theFeed().facts.sessions.get(session) || {};
+  const cwd = () => (about().folder ? pathOf(about().folder, state.serverHomeDir) : '');
+  // what the composer and the lines read: the live state of the conversation, and what its agent can do
+  const info = () => {
+    const { agent = '', state: st = '' } = about();
+    const { can = [], modes = [] } = state.agentReg.byId.get(agent) || {};
+    return { ...M.live, agent, modes, can: new Set(can), login: st === 'login_needed' };
+  };
 
-  // One call to the engine: whether it took it. A refusal is told in the line over the composer.
-  async function call(what, body = {}) {
-    let r;
-    let data = {};
-    try {
-      r = await boxFetch(url(what), { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
-      data = await r.json().catch(() => ({}));
-    } catch (_) { return { ok: false, error: '', reason: t('chat.failed') }; }
-    if (r.ok) return { ok: true, data };
-    return { ok: false, error: data.error || '', reason: errorText(data, t('chat.failed')) };
+  // One call to the box: whether it took it. A refusal is told in the line over the composer.
+  async function call(method, where, body) {
+    try { return { ok: true, data: await change(method, `/${session}${where}`, body) }; } catch (err) {
+      const { error = '' } = err.data || {};
+      return { ok: false, error, reason: (error && err.message) || t('chat.failed') };
+    }
   }
   const tell = (text, act = null) => {
     line.hidden = !text;
     line.replaceChildren(...(text ? [el('span', { text }), act, act ? null : closeOf()].filter(Boolean) : []));
   };
   const closeOf = () => { const b = el('button', { type: 'button', class: 'c-icon-btn', title: t('chat.dismiss'), 'aria-label': t('chat.dismiss'), onClick: () => tell('') }); b.innerHTML = ICONS.close; return b; };
-  async function ask(what, body) {
-    const r = await call(what, body);
-    if (!r.ok && !['answered', 'sent'].includes(r.error)) tell(r.reason);
+  async function ask(method, where, body) {
+    const r = await call(method, where, body);
+    if (!r.ok && !['already_answered', 'sent'].includes(r.error)) tell(r.reason);
     else if (r.ok && !socket.lost) tell('');
-    return r.ok || r.error === 'answered'; // answered from another window: its card is going
+    return r.ok || r.error === 'already_answered'; // answered from another window: its card is going
   }
+  const act = (action, more = {}) => ask('POST', '/actions', { action, ...more });
 
   const composer = createComposer({
-    id: address,
-    info: () => M.info,
-    call: ask,
+    id: session,
+    info,
+    set: (values) => ask('PATCH', '', values),
+    stop: () => act('stop'),
     send,
     notice: (text) => tell(text),
-    history: () => promptHistory({ items: M.items, wants: M.wants, sending, sent: sentHistory }),
-    files: async (word) => {
-      const r = await boxNow(`/api/chat/files?cwd=${encodeURIComponent(cwd())}&q=${encodeURIComponent(word)}`).catch(() => null);
-      const d = r && r.ok ? await r.json().catch(() => null) : null;
-      return (d && d.files) || [];
-    },
+    history: () => promptHistory({ items: M.items, queue: M.queue, sending, sent: sentHistory }),
+    files: (word) => findFiles(cwd(), word).catch(() => []),
   });
   const foot = el('div', { class: 'c-foot-area' }, down, el('div', { class: 'c-foot-in' }, asks, tasks, line, composer.el), live);
-  const root = el('div', { class: 'chat-pane', 'data-chat': address }, scroll, older, foot);
+  const root = el('div', { class: 'chat-pane', 'data-chat': session }, scroll, older, foot);
   const reader = createChatScroll({ scroll, inner, root, foot, down }, {
     nearStart: () => { if (M.ready && M.before > 0 && !loading) loadOlder(); },
     toldEnd: () => { if (!matchMedia('(pointer: coarse)').matches) composer.focus(); },
   });
-  const socket = createChatSocket(address, {
-    query: () => ({ limit: String(PAGE), ...(M.n >= 0 ? { after: String(M.n), boot: M.boot } : {}) }),
+  const socket = createChatSocket(session, {
+    after: () => M.cursor,
     take: (o) => { M.apply(o); mark(); },
     lost: () => tell(t('chat.reconnecting'), spinEl()),
-    found: () => { tell(''); if (M.info.login) M.dirty.info = true; },
+    found: () => { tell(''); M.dirty.live = true; mark(); },
     gone: () => { M.gone = true; }, // its row leaves the list, and the Studio shows another
   });
 
   // The message shows in the conversation at once, by the name it will have there; the box may be away for a while (box-call.js waits)
   async function send(msg) {
-    const id = crypto.randomUUID();
+    const request = newRequest();
+    const { id } = request;
     if (msg.text && msg.text.trim()) sentHistory.push({ id, text: msg.text });
     sending.set(id, { id, text: msg.text, images: msg.images });
-    M.dirty.wants = true;
+    M.dirty.queue = true;
     reader.toEnd();
     paint();
-    const r = await call('prompt', { id, text: msg.text, ...(msg.images.length ? { images: msg.images.map(({ mime, data }) => ({ mime, data })) } : {}) });
+    const r = await call('POST', '/messages', { request, content: { text: msg.text, images: msg.images.map(({ mime, data }) => ({ mime, data })) }, when: 'now' });
     if (r.ok) { if (!socket.lost) tell(''); return; }
     sending.delete(id);
     const idx = sentHistory.findIndex((x) => x.id === id);
     if (idx >= 0) sentHistory.splice(idx, 1);
-    M.dirty.wants = true;
+    M.dirty.queue = true;
     composer.restore(msg);
     tell(`${t('chat.not_sent')} · ${r.reason}`);
     mark();
@@ -128,8 +133,8 @@ export function createPane(address, { openTerminal }) {
   const ctx = {
     get cwd() { return cwd(); },
     get home() { return state.serverHomeDir || ''; },
-    get denyWords() { return Boolean(M.info.can && M.info.can.deny_words); },
-    picture: (id) => url(`images/${id}`),
+    get denyWords() { return info().can.has('deny_words'); },
+    picture: (id) => `/box/v1/sessions/${session}/images/${id}`,
     open: (path, extra = {}) => openFilePreview(path, { cwd: cwd(), ...extra }),
     redraw: (id) => { M.dirty.items.add(id); paint(); },
     settled: (md) => { if (md.querySelector('.sbv-md-mermaid[data-mermaid-state="pending"]')) { followThemeChanges(); renderMermaidBlocks(md).then(reader.sync); } },
@@ -155,7 +160,7 @@ export function createPane(address, { openTerminal }) {
       setKids(e, list.map(nodeOf));
       if (n !== list.length) drawItem(e, it, ctx);
     }
-    const blocks = blocksOf(M.items, { turn: Boolean(M.info.turn) });
+    const blocks = blocksOf(M.items, { turn: Boolean(M.live.turn) });
     const keep = new Set(M.byId.keys());
     for (const id of [...nodes.keys()]) if (!keep.has(id)) nodes.delete(id);
     const seen = new Set();
@@ -187,20 +192,20 @@ export function createPane(address, { openTerminal }) {
   }
 
   function drawWants() {
-    for (const id of [...sending.keys()]) if (M.wants.has(id) || M.byId.has(id)) sending.delete(id);
+    for (const id of [...sending.keys()]) if (M.has(id)) sending.delete(id);
     const row = (w, kept) => {
       const e = el('div', { class: 'c-user is-want' });
-      drawItem(e, { id: w.id, type: 'user', text: w.text, images: w.images && w.images.length ? w.images : undefined, waiting: false }, ctx);
+      drawItem(e, { id: w.message_id || w.id, type: 'user', text: w.text, images: w.images }, ctx);
       const tag = el('span', { class: 'c-tag', text: t(kept ? 'chat.queued' : 'chat.sending') });
       if (kept) {
         tag.append(el('button', {
-          type: 'button', class: 'c-link', text: t('chat.take_back'), onClick: async () => { if (await ask('unwant', { id: w.id })) { composer.restore({ text: w.text }); composer.focus(); } },
+          type: 'button', class: 'c-link', text: t('chat.take_back'), onClick: async () => { if (await act('unqueue', { message_id: w.message_id })) { composer.restore({ text: w.text }); composer.focus(); } },
         }));
       }
       e.append(tag);
       return e;
     };
-    wants.replaceChildren(...[...M.wants.values()].map((w) => row(w, true)), ...[...sending.values()].map((w) => row(w, false)));
+    wants.replaceChildren(...[...M.queue.values()].map((w) => row(w, true)), ...[...sending.values()].map((w) => row(w, false)));
   }
 
   function drawAsks() {
@@ -215,7 +220,7 @@ export function createPane(address, { openTerminal }) {
     }
     for (const a of M.asks.values()) {
       if (askEls.has(a.id)) continue; // one card per request, never made again: a finger may be on it
-      const e = askEl(a, ctx, (body) => ask('answer', body));
+      const e = askEl(a, ctx, (body) => ask('POST', '/answers', body));
       askEls.set(a.id, e);
       asks.append(e);
       live.textContent = `${t('chat.status_pending')}: ${e.querySelector('h3').textContent}`;
@@ -227,7 +232,7 @@ export function createPane(address, { openTerminal }) {
 
   // The one line of what it is doing: `thinking`, `writing`, `tool:NAME`, `retry:N`, `stopping`, `compacting`
   function activityWords() {
-    const a = M.info.activity || '';
+    const a = M.live.activity || '';
     if (a.startsWith('tool:')) return t('chat.working'); // the step over it says which
     if (a.startsWith('retry:')) return t('chat.retrying', { n: a.slice(6) });
     return has(`chat.act_${a}`) ? t(`chat.act_${a}`) : t('chat.working');
@@ -236,9 +241,10 @@ export function createPane(address, { openTerminal }) {
 
   let wasTurn = false;
   function drawInfo() {
-    const i = M.info;
+    const i = info();
     const turn = Boolean(i.turn) && !M.asks.size;
-    if (i.turn && !wasTurn) turnAt = i.since && Date.now() - i.since > 0 && Date.now() - i.since < 86400000 ? i.since : Date.now();
+    const since = Date.now() - Date.parse(i.since || '');
+    if (i.turn && !wasTurn) turnAt = since > 0 && since < 86400000 ? Date.now() - since : Date.now();
     if (wasTurn && !i.turn) {
       live.textContent = t('chat.turn_over');
       if (reader.stuck && M.items.length > KEEP_ITEMS * 2 && M.shed()) mark();
@@ -247,13 +253,12 @@ export function createPane(address, { openTerminal }) {
     wasTurn = Boolean(i.turn);
     working.hidden = !turn;
     if (turn) { working.children[1].textContent = activityWords(); tick(); ticker ||= setInterval(tick, 1000); } else if (ticker) { clearInterval(ticker); ticker = null; }
-    root.dataset.place = i.place || 'chat';
     tasks.hidden = !(i.tasks || []).length;
     const key = JSON.stringify(i.tasks || []);
     if (tasks.dataset.key !== key) {
       tasks.dataset.key = key;
       tasks.replaceChildren(...(i.tasks || []).map((x) => el('div', { class: 'c-task' }, spinEl(), el('span', { class: 'c-task-name', text: t('chat.background', { name: x.name }), title: x.name }),
-        i.can && i.can.tasks ? el('button', { type: 'button', class: 'c-link', text: t('chat.stop'), onClick: () => ask('task', { task: x.id }) }) : null)));
+        i.can.has('tasks') ? el('button', { type: 'button', class: 'c-link', text: t('chat.stop'), onClick: () => act('stop_task', { task_id: x.id }) }) : null)));
     }
     if (i.login) {
       tell(t('chat.sign_in', { name: agentLabel(i.agent) }), el('button', { type: 'button', class: 'c-btn is-also', text: t('chat.open_terminal'), onClick: openTerminal }));
@@ -263,10 +268,10 @@ export function createPane(address, { openTerminal }) {
   }
 
   function drawEmpty() {
-    const bare = M.ready && !M.items.length && !M.wants.size && !sending.size && !M.info.turn;
+    const bare = M.ready && !M.items.length && !M.queue.size && !sending.size && !M.live.turn;
     empty.hidden = !bare;
     if (bare && !empty.firstChild) {
-      empty.append(el('h2', { text: t('chat.empty_title', { name: agentLabel(M.info.agent) }) }), el('p', { text: t('chat.empty_text') }));
+      empty.append(el('h2', { text: t('chat.empty_title', { name: agentLabel(about().agent) }) }), el('p', { text: t('chat.empty_text') }));
     }
   }
 
@@ -276,13 +281,13 @@ export function createPane(address, { openTerminal }) {
     frame = late = 0;
     if (!M.ready) return;
     const before = feed.lastElementChild;
-    if (M.dirty.info || M.dirty.asks) drawInfo(); // it may ask for the list
+    if (M.dirty.live || M.dirty.asks) drawInfo(); // it may ask for the list
     const d = M.take();
     if (d.all) { nodes.clear(); boxes.clear(); feed.replaceChildren(); }
     for (const id of d.items) { const e = nodes.get(id); const it = M.byId.get(id); if (e && it) drawItem(e, it, ctx); }
     // an item with no words yet has no place until its first ones; a step that ended may go behind "earlier steps"
     if (d.all || d.list || [...d.items].some((id) => { const it = M.byId.get(id); return it && (!nodes.has(id) || it.type === 'tool'); })) layList();
-    if (d.wants || d.list || d.all) drawWants();
+    if (d.queue || d.list || d.all) drawWants();
     if (d.asks || d.all) drawAsks();
     drawEmpty();
     if (d.all) dismissBoot();
@@ -292,16 +297,13 @@ export function createPane(address, { openTerminal }) {
 
   // ---- older messages
 
-  async function loadOlder(limit = PAGE) {
+  async function loadOlder() {
     const first = M.items[0];
     if (!first) return false;
     loading = true;
     older.hidden = false;
     let page = null;
-    try {
-      const r = await boxNow(url(`items?before=${encodeURIComponent(first.id)}&limit=${limit}`));
-      page = r.ok ? await r.json() : null;
-    } catch (_) { /* asked again at the next scroll */ }
+    try { page = await api('GET', `/box/v1/sessions/${session}/conversation?before=${encodeURIComponent(first.id)}`, undefined, { now: true }); } catch (_) { /* asked again at the next scroll */ }
     if (page && M.items[0] === first) {
       M.prepend(page);
       reader.keep(feed.firstElementChild, paint);
@@ -318,7 +320,7 @@ export function createPane(address, { openTerminal }) {
     clearLit();
     while (id && !root.hidden && !M.byId.has(id) && M.before > 0) {
       if (loading) await new Promise((r) => { setTimeout(r, 50); });
-      else if (!await loadOlder(500)) break;
+      else if (!await loadOlder()) break;
     }
     if (root.hidden) return false; // another tab was opened meanwhile
     paint();
@@ -370,7 +372,9 @@ export function createPane(address, { openTerminal }) {
   root.addEventListener('drop', (e) => { delete root.dataset.drop; if (!e.dataTransfer || !e.dataTransfer.files.length) return; e.preventDefault(); composer.addPictures(e.dataTransfer.files); });
 
   return {
-    address, root, composer, model: M,
+    session, root, composer, model: M,
+    /** The box says something new of the session: its folder, or that its agent has to log in. */
+    renew() { M.dirty.live = true; mark(); },
     show() {
       root.hidden = false;
       socket.open();

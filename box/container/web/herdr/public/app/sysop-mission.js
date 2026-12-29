@@ -20,7 +20,7 @@ import { ICO_CLOCK_SVG, ICO_BOLT_SVG, tabState, tabStuck, tabDisplayName, tabAge
 import { agentAxis, AGENT_GLYPH } from './card-status.js';
 import { fmtAgo, fmtClock } from './sysop-context.js';
 import { t, locale, errorText } from './i18n.js';
-import { boxFetch } from './box-call.js';
+import { changeRoutine } from './bot-ask.js';
 
 const RANGES_SHOWN = 5;          // an open row lists its last runs as this many ranges, then "Show all"
 const ENDED_FOR = 24 * 3600000;  // an ended schedule stays in the Ended group this long
@@ -161,13 +161,7 @@ function button(label, title, onClick, extra = '') {
 
 // automationAction(id, action, name): pause, resume, cancel or restore; each answers with the panel toast (G55), a cancel's with its Undo
 export async function automationAction(id, action, name = '') {
-  let r = null;
-  let data = {};
-  try {
-    r = await boxFetch('/api/bot/automation', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id, action }) });
-    data = await r.json().catch(() => ({}));
-  } catch (_) { r = null; }
-  if (!r || !r.ok) { showPanelToast(errorText(data, t('sysop.ev_auto_not_changed')), { id, error: true, ms: ERROR_TOAST_MS }); return false; }
+  try { await changeRoutine(id, action); } catch (err) { showPanelToast(errorText(err.data, t('sysop.ev_auto_not_changed')), { id, error: true, ms: ERROR_TOAST_MS }); return false; }
   const named = { name: name || autoName(id) };
   if (action === 'cancel') showUndo(id, named.name);
   else showPanelToast({ pause: t('sysop.ev_auto_paused_toast', named), resume: t('sysop.ev_auto_resumed_toast', named), restore: t('sysop.ev_auto_restored_toast', named) }[action] || t('sysop.end_done'), { id });

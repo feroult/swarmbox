@@ -4,7 +4,7 @@
 //
 // The locale is the box's `ui` choice (Settings -> Box -> Language, kept by agent-language.mjs): a locale makes every device show
 // it, `auto` lets each browser show its first supported language, else English. It is settled once, before any module that imports
-// this one runs (a top-level await of GET /api/language), so module-level words are already translated; changing it reloads the
+// this one runs (a top-level await of the box's settings), so module-level words are already translated; changing it reloads the
 // page. Off a page (node tests), the locale stays en-US and nothing is fetched.
 
 import CATALOGS from './i18n/index.js';
@@ -14,6 +14,7 @@ export const UI_LOCALES = ['en-US', 'pt-BR'];
 export const DEFAULT_LOCALE = 'en-US';
 export const LANGUAGE_NAMES = { 'en-US': 'English', 'pt-BR': 'Português (Brasil)' };
 const CACHE_KEY = 'swarmbox.ui-language';
+const BOT_KEY = 'swarmbox-bot-name';
 
 let current = DEFAULT_LOCALE;
 // {keys_<id>}: a shortcut's keys as this platform prints them (app/shortcuts.js), in any entry that names one
@@ -68,6 +69,7 @@ export const botName = () => NAMES.bot;
 export function setBotName(name) {
   if (!name || name === NAMES.bot) return false;
   NAMES.bot = name;
+  try { localStorage.setItem(BOT_KEY, name); } catch (_) {}
   if (typeof document !== 'undefined') applyI18n(document);
   return true;
 }
@@ -107,7 +109,7 @@ export function t(key, vars = {}) {
 export function errorText(d, fallback = '') {
   const code = d && typeof d.error === 'string' ? d.error : '';
   // The codes the server and the page send (tests/fast/test_ui_i18n.py checks each is a key):
-  // i18n-keys: action_cancelled action_cancelled_sent action_unknown agent_auth_unavailable answer_failed answered approval_expired approve_failed
+  // i18n-keys: action_cancelled action_cancelled_sent agent_auth_unavailable answer_failed answered approval_expired approve_failed
   // automation_failed bad_action bad_agent bad_api_mode bad_arg bad_base bad_box_path bad_code bad_engine_backend bad_engine_version bad_env bad_image
   // bad_json bad_key bad_mode bad_model_name bad_model_params bad_model_ref bad_model_search bad_origin bad_packages bad_path bad_prune bad_remove bad_search
   // bad_storage_target bad_target bad_title bad_update_prefs bad_url bad_usage_query base_missing base_not_checked_out bot_goal_failed
@@ -118,10 +120,10 @@ export function errorText(d, fallback = '') {
   // git_init_failed in_terminal in_use in_use_tab internal interrupted invalid_path invalid_url job_busy job_lost login mcp_registry_unavailable
   // merge_conflict missing_cwd missing_path model_add_failed model_in_use model_search_failed model_unload_failed models_not_installed
   // no_notices notice_failed
-  // models_status_failed moving no_agent_here no_answer_keys no_chat no_commits no_context no_failed_push no_folder no_git no_main_agent no_remote
+  // models_status_failed moving no_agent no_agent_here no_answer_keys no_chat no_commits no_context no_failed_push no_folder no_git no_main_agent no_remote
   // no_repo no_start no_such_chat no_such_session no_such_tab no_verify_cmd not_a_directory not_a_file not_a_folder not_a_git_repo not_a_worktree
-  // not_an_orphan not_carried not_found not_ready not_told note_failed nothing_to_merge orphan_project outcome_unknown outside_root packages_list_failed
-  // packages_search_failed parked restricted_path sent set_on_the_host stack_status_failed stop_failed storage_clean_failed
+  // not_an_orphan not_carried not_found not_ready not_told note_failed nothing_to_merge orphan_project outcome_unknown outside packages_list_failed
+  // packages_search_failed parked secret sent set_on_the_host stack_status_failed stop_failed storage_clean_failed
   // storage_status_failed sync_conflict tab_close_failed tab_open_failed terminal_asks too_big too_large unavailable undo_unavailable 
   // unknown_addon unknown_model unknown_project unmerged_commits unsupported_image upload_failed usage_failed veto_failed voice_model_failed
   // worktree_collision worktree_failed
@@ -153,7 +155,7 @@ export function applyI18n(root) {
   }
 }
 
-// What the server said at boot (GET /api/language), for language.js; null off a page or when the call failed.
+// The box's languages at boot (its settings language.*), for language.js; null off a page or when the call failed.
 export let bootLanguage = null;
 
 function cachedChoice() {
@@ -164,23 +166,29 @@ export function rememberChoice(choice) {
   try { localStorage.setItem(CACHE_KEY, choice); } catch (_) {}
 }
 
+/** { ui, agent, detected } as chosen, and `resolved`: the one the box writes to agents in. */
+function languagesOf(items) {
+  const [ui, agent, detected] = ['language.people', 'language.agents', 'language.seen'].map((id) => (items.find((i) => i.id === id) || {}).value || '');
+  return { ui, agent, detected, resolved: [agent, ui, detected].find((l) => l && l !== 'auto' && l !== 'none') || null };
+}
+
 async function boot() {
   let snap = null;
   let timer = null;
   try {
     const ctl = typeof AbortController === 'function' ? new AbortController() : null;
     timer = ctl ? setTimeout(() => ctl.abort(), 2500) : null;
-    const r = await fetch('/api/language', ctl ? { signal: ctl.signal } : undefined);
-    if (r.ok) snap = await r.json();
+    const r = await fetch('/box/v1/settings', ctl ? { signal: ctl.signal } : undefined);
+    if (r.ok) snap = languagesOf((await r.json()).state.items);
   } catch (_) {
   } finally {
     if (timer) clearTimeout(timer); // a failed fetch too: no abort left pending
   }
-  bootLanguage = snap && snap.supported ? snap : null;
+  bootLanguage = snap;
   const choice = bootLanguage ? bootLanguage.ui || 'auto' : cachedChoice();
   if (bootLanguage) rememberChoice(choice);
   setLocale(resolveUiLocale(choice));
-  NAMES.bot = (bootLanguage && bootLanguage.bot) || NAMES.bot;
+  try { NAMES.bot = localStorage.getItem(BOT_KEY) || NAMES.bot; } catch (_) {} // until the panel says it
   if (typeof document !== 'undefined') applyI18n(document);
 }
 

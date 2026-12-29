@@ -78,19 +78,13 @@ const seen = new Map();
 const reply = (status, body, own = true) => new Response(JSON.stringify(body), { status, headers: own ? { 'X-SwarmBox-Instance': instance } : {} });
 globalThis.fetch = (url, init = {}) => new Promise((resolve, reject) => {
   if (init.signal) init.signal.addEventListener('abort', () => reject(new Error('aborted')));
-  if (url !== '/api/health') sent.push(`${mode} ${init.body || url}`);
+  if (url !== '/gateway/v1') sent.push(`${mode} ${init.body || url}`);
   if (mode === 'down') { reject(new TypeError('network')); return; }
   if (mode === 'held') return;
   if (mode === 'proxy') { resolve(reply(503, { error: 'waking' }, false)); return; }
-  if (url === '/api/health' || !init.method) { resolve(reply(200, { ok: true })); return; }
-  const h = init.headers;
-  const id = h['X-SwarmBox-Action'];
-  const repeat = h['X-SwarmBox-Action-Repeat'];
-  if (!seen.has(id)) {
-    if (repeat && repeat !== instance) { resolve(reply(409, { error: 'action_unknown' })); return; }
-    ran.push(init.body);
-    seen.set(id, { ok: init.body });
-  }
+  if (url === '/gateway/v1' || !init.method) { resolve(reply(200, { ok: true })); return; }
+  const id = init.id || `one-${seen.size}`; // the block asked keeps the name on disk: an action that comes again is not done again
+  if (!seen.has(id)) { ran.push(init.body); seen.set(id, { ok: init.body }); }
   if (loseAnswer) { mode = loseAnswer; loseAnswer = ''; reject(new TypeError('cut')); return; }
   resolve(reply(200, seen.get(id)));
 });
@@ -104,8 +98,9 @@ dom.connHintEl = {};
 initBoxCalls();
 const out = {};
 state.settingsOpen = true; // what goes to the layout from Settings is a setting (box-call.js)
-const post = (name, url = '/api/layout') => {
-  boxFetch(url, { method: 'POST', body: name }).then(async (r) => { out[name] = [r.status, await r.json()]; }, (e) => { out[name] = String(e); });
+let posts = 0;
+const post = (name, url = '/box/v1/settings/actions') => {
+  boxFetch(url, { method: 'POST', body: name, id: `req_${posts += 1}` }).then(async (r) => { out[name] = [r.status, await r.json()]; }, (e) => { out[name] = String(e); });
 };
 const done = (v) => { console.log(JSON.stringify(v)); process.exit(0); };
 """
@@ -251,17 +246,6 @@ done({ marks, told, out });
 """)
         self.assertEqual(got, {"marks": [["one", 0], ["one", 0], ["two", 0]], "told": True, "out": {"one": 200, "two": 200}})
 
-    def test_a_box_that_restarted_with_the_answer_is_not_asked_to_do_it_again(self):
-        got = self.page(r"""
-loseAnswer = 'down';
-post('a');
-await run(2000);
-mode = 'up'; instance = 'two'; seen.clear();
-await run(10000);
-done({ ran, out });
-""")
-        self.assertEqual((got["ran"], got["out"]["a"]), (["a"], [409, {"error": "action_unknown"}]))
-
     def test_cancel_drops_what_waits_and_says_what_became_of_it(self):
         got = self.page(r"""
 mode = 'down';
@@ -310,8 +294,8 @@ done({ ran, out, card: card.dataset.state || 'none' });
     def test_a_slow_action_of_a_box_that_answers_is_left_alone(self):
         got = self.page(r"""
 const real = fetch;
-globalThis.fetch = (url, init) => (url === '/api/slow' ? new Promise((ok) => { sent.push('slow'); setTimeout(() => ok(reply(200, {})), 90000); }) : real(url, init));
-post('slow', '/api/slow');
+globalThis.fetch = (url, init) => (url === '/slow' ? new Promise((ok) => { sent.push('slow'); setTimeout(() => ok(reply(200, {})), 90000); }) : real(url, init));
+post('slow', '/slow');
 let shown = 0;
 for (let i = 0; i < 95; i += 1) { await run(1000); if ((card.dataset.state || 'none') !== 'none') shown += 1; }
 done({ sent, shown, out });
@@ -320,7 +304,7 @@ done({ sent, shown, out });
 
     def test_a_key_is_not_kept_for_a_box_that_is_away(self):
         got = self.page(r"""
-const key = (name) => boxNow('/api/tabs/t1/keys', { method: 'POST', body: name, headers: {} }).then((r) => { out[name] = r.status; });
+const key = (name) => boxNow('/box/v1/screens/actions', { method: 'POST', body: name, id: name }).then((r) => { out[name] = r.status; });
 key('up');
 await run(100);
 mode = 'held';
@@ -352,7 +336,7 @@ await run(3000);
 noteSeen('t1', Date.now());
 await run(3000);
 const own = dom.connHintEl.textContent;
-patchLayout({ collapsed: ['x'] }, { draw: false });
+patchLayout({ prefs: { fold_after_min: 5, density: 'focus' } }, { draw: false });
 await run(3000);
 done({ own, asked: dom.connHintEl.textContent });
 """)
@@ -383,11 +367,7 @@ DIRECT = {
     "app/box-call.js": 5,         # boxFetch, boxNow and the sign of life
     "app/box-host.js": 1,         # no card anywhere
     "app/i18n.js": 1,             # the boot's language, under the splash
-    "app/state.js": 1,            # the agents' registry read again: the page keeps the one it has
-    "app/terminal.js": 1,         # an image, after boxReady
-    "app/voice.js": 3,            # a recording, after boxReady; the voice addon's own health; the trace of Speak
-    "app/touch-scroll.js": 1,     # a debug trace
-    "usage.js": 1, "view-boot.js": 1, "viewer/controller.js": 1,   # the theme of a page that has one already
+    "app/voice.js": 2,            # a recording, after boxReady; what the voice of the box can do
 }
 
 

@@ -5,6 +5,7 @@ import { highlightLines } from './highlight.js';
 import { renderMarkdown } from './markdown.js';
 import { renderMermaidBlocks } from './mermaid.js';
 import { t, has, locale } from '../app/i18n.js';
+import { readText } from '../app/box-files.js';
 import { hostFetch } from '../app/box-host.js';
 
 const ICONS = {
@@ -377,9 +378,7 @@ export function dirSummary(data) {
   const n = (data.items || []).length;
   const shown = t('viewer.dir_items', { n });
   if (!data.truncated) return shown;
-  const omitted = Number(data.omitted) || 0;
-  const count = new Intl.NumberFormat(locale()).format(omitted);
-  return shown + ' · ' + t(data.omittedAtLeast ? 'viewer.dir_cut_more' : 'viewer.dir_cut', { count });
+  return shown + ' · ' + t('viewer.dir_cut_more');
 }
 
 // A thumbnail whose image does not load: a tile with the file's name instead of a broken image
@@ -590,17 +589,12 @@ export async function renderHtmlView(ctx, info) {
     const seq = ctx.seq ? ctx.seq() : 0;
     const stale = () => (ctx.seq && ctx.seq() !== seq) || !state.htmlSource || state.info !== info;
     let data = null;
-    let failed = ''; // '' | 'refused' (the server said no) | 'unreachable' (no answer, or not JSON)
-    try {
-      const res = await hostFetch('/api/files/read?path=' + encodeURIComponent(info.path));
-      data = await res.json();
-      if (!res.ok || !data || data.ok === false) failed = 'refused';
-    } catch (_) {
-      failed = 'unreachable';
-    }
+    let failed = null;
+    try { data = await readText(info.path, { by: hostFetch }); } catch (err) { failed = err; }
     if (stale()) return;
     if (failed) {
-      if (ctx.failSource) ctx.failSource(failed === 'refused' ? data || {} : null, failed === 'unreachable');
+      const unreached = !(failed.data && failed.data.error);
+      if (ctx.failSource) ctx.failSource(unreached ? null : failed.data, unreached);
       return;
     }
     if (data.binary) {

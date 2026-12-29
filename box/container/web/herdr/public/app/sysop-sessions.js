@@ -1,9 +1,9 @@
 // Parallel Sysop sessions UI (Option A: Cursor/Claude-style session dropdown + explicit Options menu; Focus Mode 2-pane rail).
 
 import { state, dom, actions } from './state.js';
-import { t, has, errorText } from './i18n.js';
-import { boxFetch } from './box-call.js';
-import { showTermToast, openPopover, closePopover } from './ui-chrome.js';
+import { t, has } from './i18n.js';
+import { archiveThread, clearThread, newThread, panelNow } from './bot-ask.js';
+import { showTermToast, openPopover, closePopover, tried } from './ui-chrome.js';
 import { glyph, setExpanded } from './disclosure.js';
 import { DOWN_PANELS } from './sysop-layout.js';
 
@@ -279,15 +279,7 @@ function buildOptionsDropdown(cur) {
     openMenuKind = null;
     lastBarKey = '';
     if (state.lastRawSysop && typeof actions.renderSysop === 'function') actions.renderSysop(state.lastRawSysop);
-    const r = await boxFetch('/api/bot/new', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ session: cur.id }),
-    }).catch(() => null);
-    if (!r || !r.ok) {
-      showTermToast(errorText(r ? await r.json().catch(() => ({})) : {}, t('errors.session_update_failed')), 'error', 4000);
-      return;
-    }
+    if (!(await tried(() => clearThread(cur.id), 'errors.session_update_failed', 4000))) return;
     showTermToast(t('sysop.sess_cleared_toast', { name: sessionDisplayName(cur) }));
   });
   menu.appendChild(clearRow);
@@ -562,25 +554,13 @@ export function openNewSessionPopover() {
     const name = nameIn.value.trim();
     if (!name) { nameIn.focus(); return; }
     btnOk.disabled = true;
-    try {
-      const r = await boxFetch('/api/bot/sessions', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ name, scope: scopeIn.value.trim() || 'all', autonomy: autSel.value }),
-      });
-      const data = await r.json().catch(() => ({}));
-      if (!r.ok) {
-        showTermToast(errorText(data, t('errors.session_create_failed')));
-        btnOk.disabled = false;
-        return;
-      }
-      closePopover();
-      if (data.sysop) state.lastRawSysop = data.sysop;
-      if (data.session && data.session.id) setActiveSessionId(data.session.id);
-      showTermToast(t('sysop.sess_created', { name }));
-    } catch (_) {
-      btnOk.disabled = false;
-    }
+    const id = await tried(() => newThread(name, scopeIn.value.trim(), autSel.value), 'errors.session_create_failed', 2600);
+    btnOk.disabled = false;
+    if (!id) return;
+    closePopover();
+    state.lastRawSysop = panelNow();
+    setActiveSessionId(id);
+    showTermToast(t('sysop.sess_created', { name }));
   };
   btnCancel.addEventListener('click', closePopover);
   btnOk.addEventListener('click', submit);
@@ -591,20 +571,9 @@ export function openNewSessionPopover() {
 }
 
 async function archiveSessionApi(id, archived, displayName) {
-  try {
-    const r = await boxFetch(`/api/bot/sessions/${encodeURIComponent(id)}/archive`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ archived }),
-    });
-    const data = await r.json().catch(() => ({}));
-    if (!r.ok) {
-      showTermToast(errorText(data, t('errors.session_update_failed')));
-      return;
-    }
-    if (data.sysop) state.lastRawSysop = data.sysop;
-    if (archived && getActiveSessionId() === id) setActiveSessionId('default');
-    else if (!archived) setActiveSessionId(id);
-    showTermToast(t(archived ? 'sysop.sess_archived_toast' : 'sysop.sess_restored_toast', { name: displayName }));
-  } catch (_) {}
+  if (!(await tried(() => archiveThread(id, archived), 'errors.session_update_failed', 2600))) return;
+  state.lastRawSysop = panelNow();
+  if (archived && getActiveSessionId() === id) setActiveSessionId('default');
+  else if (!archived) setActiveSessionId(id);
+  showTermToast(t(archived ? 'sysop.sess_archived_toast' : 'sysop.sess_restored_toast', { name: displayName }));
 }

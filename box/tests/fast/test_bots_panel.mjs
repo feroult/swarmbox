@@ -1,34 +1,38 @@
-// The bot of the panel, from the bots service to a page and the cockpit: the link that follows it (bots-link.mjs), what a page asks (/api/bot/*). The service is the real one, over the engine written by hand of the kit.
-import { after, test as nodeTest } from 'node:test';
-import http from 'node:http';
-import os from 'node:os';
-import { assert, definition, engine, fs, path, serve, sleep, tempDir, until } from '../support/bots/kit.mjs';
-import { absent } from '../support/studio_modules.mjs';
+// The bot of the panel, from the bots service to the page: the link that follows it (app/bot-link.js), what the page makes of it (bot-view.js) and what a
+// person asks there (bot-ask.js). The service is the real one, over the engine written by hand of the kit.
+import { test } from 'node:test';
+import { ask, assert, definition, engine, fs, path, serve, sleep, tempDir, until } from '../support/bots/kit.mjs';
+import { joinPage } from '../support/page_net.mjs';
 
+const sockets = {};
+joinPage(sockets);
+const APP = '../../container/web/herdr/public/app';
+const { createBotLink } = await import(`${APP}/bot-link.js`);
+const { api } = await import(`${APP}/box-api.js`);
+const { theFeed } = await import(`${APP}/feed.js`);
+const { state } = await import(`${APP}/state.js`);
+const page = await import(`${APP}/bot-ask.js`);
 const S = () => Date.now() / 1000;
-const WEB = '../../container/web/herdr';
-// the modules of the Studio read where they are when they load
-const HOME = fs.mkdtempSync(path.join(os.tmpdir(), 'sbp-'));
-after(() => fs.rmSync(HOME, { recursive: true, force: true }));
-for (const k of ['XDG_CONFIG_HOME', 'XDG_STATE_HOME', 'SB_STATE_DIR', 'SB_RUN_DIR']) delete process.env[k];
-Object.assign(process.env, { HOME, SB_RUN_DIR: path.join(HOME, 'run') });
-const { BotsLink } = absent ? {} : await import(`${WEB}/bots-link.mjs`);
-const test = (name, does) => nodeTest(name, { skip: absent }, does);
+state.serverHomeDir = '/home/me';
+const HOME = '/home/me';
 
-/** The service and a link that follows it. */
-async function followed(t, { make, link: more, ...options } = {}) {
-  const dir = tempDir(t);
-  const E = await engine(dir);
+/** The service and a page that follows it: tests go one after the other, so there is one page at a time. */
+async function followed(t, { make, ...options } = {}) {
+  const E = await engine(tempDir(t));
   t.after(E.close);
   if (make) await make(E);
   const world = await serve(t, E, options);
-  const link = await linked(t, world.sock, more);
-  return { E, link, ...world };
+  return { E, link: await linked(t, world.sock), ...world };
 }
-async function linked(t, socketPath, more) {
-  const link = new BotsLink({ socketPath, home: '/home/me', retryMs: 20, ...more });
+async function linked(t, sock) {
+  sockets.bots = sock;
+  const link = createBotLink({ call: api, socket: () => new WebSocket('ws://box/bots/v1/listen'), retryMs: 20 });
+  const panel = link.panel;
+  link.panel = (rows = [], home = HOME) => panel(rows, home);
   t.after(() => link.close());
-  await link.start();
+  theFeed().bots = link;
+  link.start();
+  if (fs.existsSync(sock)) await until(() => link.up && link.panel().bot.name !== '');
   return link;
 }
 
@@ -44,7 +48,7 @@ test('the panel follows the main bot, and what is asked is on it when the answer
   await until(() => link.panel().state === 'working');
   E.end(id, { summary: 'It builds.' });
   await until(() => link.panel().turns[0].reply === 'It builds.');
-  await assert.rejects(link.ask('POST', '/routines/a9', { action: 'pause' }), { code: 'not_found', status: 404 });
+  await assert.rejects(link.ask('POST', '/routines/a9', { action: 'pause' }), (err) => err.data.error === 'not_found' && err.status === 404);
 });
 
 test('while the service is away the last view stays, as off; then it is followed again', async (t) => {
@@ -54,7 +58,7 @@ test('while the service is away the last view stays, as off; then it is followed
   await until(() => !w.link.panel().up);
   const { down, state, turns, bot } = w.link.panel();
   assert.deepEqual([down, state, turns[0].prompt, turns[0].running, bot.name], ['restarting', 'off', 'long work', false, 'Sysop']);
-  await assert.rejects(w.link.ask('POST', '/threads/default/messages', { text: 'x', spoken: false, command: null }), { code: 'unavailable', status: 503 });
+  await assert.rejects(w.link.ask('POST', '/threads/default/messages', { text: 'x', spoken: false, command: null }), (err) => err.data.error === 'unavailable' && err.status === 503);
   const again = await serve(t, w.E, {});
   fs.symlinkSync(again.sock, w.sock);
   await until(() => w.link.panel().state === 'working');
@@ -65,19 +69,19 @@ test('with no service there is nobody, and the link finds it when it comes', asy
   t.after(E.close);
   const sock = path.join(E.dir, 'late.sock');
   const link = await linked(t, sock);
-  assert.deepEqual([link.panel().up, link.panel().bot.id, link.panel().turns, link.summaries(), link.settings()], [false, '', [], {}, null]);
+  assert.deepEqual([link.panel().up, link.panel().bot.id, link.panel().turns, link.summaries()], [false, '', [], {}]);
   const { sock: real } = await serve(t, E, {});
   fs.symlinkSync(real, sock);
   await until(() => link.panel().up);
 });
 
 test('another main bot takes the panel, and with nobody chosen it is the first that talks', async (t) => {
-  const { link } = await followed(t, { definitions: [definition('sysop', 'Sysop'), definition('quiet', 'Quiet', { blocks: ['history'] }), definition('ana', 'Ana', { blocks: ['conversation'] })] });
+  const { link, api: service } = await followed(t, { definitions: [definition('sysop', 'Sysop'), definition('quiet', 'Quiet', { blocks: ['history'] }), definition('ana', 'Ana', { blocks: ['conversation'] })] });
   assert.equal(link.panel().bot.name, 'Sysop');
-  await link.setMain('ana');
+  await service.call('PATCH', '/v1', { ...ask(), main_bot: 'ana' });
   await until(() => link.panel().bot.name === 'Ana');
   assert.deepEqual(link.panel().bot.blocks, ['conversation']);
-  await link.setMain(null);
+  await service.call('PATCH', '/v1', { ...ask(), main_bot: null });
   await until(() => link.panel().bot.name === 'Sysop');
 });
 
@@ -92,35 +96,14 @@ test('a turn being written comes only while somebody watches, and whole to who c
   await until(() => got.length);
   E.live('g1', { type: 'text.delta', block: 1, text: ' at it' });
   await until(() => (link.begun()[0] || { events: [] }).events.map((e) => e.text).join('') === 'Looking at it');
-  assert.deepEqual([link.begun().length, link.begun()[0].turn, link.begun()[0].events.length, got[0].whole], [1, 'g1', 1, true]);
+  assert.deepEqual([link.begun().length, link.begun()[0].gid, link.begun()[0].events.length, got[0].replay], [1, 'g1', 1, true]);
   assert.equal(fs.existsSync(path.join(E.run, 'watching.json')), true);
   link.watch(false);
   await until(() => !fs.existsSync(path.join(E.run, 'watching.json')));
 });
 
-/** A Studio of its own, with the routes of the bot and of the settings: `post(where, body)` gives [status, body]. */
-async function studio(t, options) {
-  const w = await followed(t, options);
-  const { handleBotRoutes } = await import(`${WEB}/routes-bot.mjs`);
-  const { ApiError, sendJson } = await import(`${WEB}/http-utils.mjs`);
-  const shown = [];
-  const hc = { bots: w.link, listSnapshot: () => [] };
-  const hub = { buildSnapshot: (o) => o, broadcast: (o) => shown.push(o.type) };
-  const server = http.createServer(async (req, res) => {
-    const url = new URL(req.url, 'http://x');
-    try { if (!await handleBotRoutes(req, res, url, url.pathname, { hc, hub })) sendJson(res, 404, { error: 'none' }); } catch (err) {
-      if (err instanceof ApiError) sendJson(res, err.status, { ...err.more, error: err.code, message: err.message }); else sendJson(res, 500, { error: String(err.stack) });
-    }
-  });
-  await new Promise((ok) => { server.listen(0, '127.0.0.1', ok); });
-  t.after(() => { server.closeAllConnections(); server.close(); });
-  const at = `http://127.0.0.1:${server.address().port}/api/bot/`;
-  const took = async (r) => [r.status, await r.json()];
-  return { ...w, hc, hub, shown, post: async (where, body = {}) => took(await fetch(at + where, { method: 'POST', body: JSON.stringify(body) })), get: async (where) => took(await fetch(at + where)) };
-}
-
-test('what a page asks becomes a request of the bot', async (t) => {
-  const { E, post, get, shown } = await studio(t, { make(e) {
+test('what a person asks on the page becomes a request of the bot', async (t) => {
+  const { E } = await followed(t, { make(e) {
     e.write('sessions.json', { items: [{ id: 'default' }, { id: 'api', name: 'The API' }] });
     e.write('automations.json', { items: [{ id: 'a1', kind: 'schedule', state: 'active', name: 'Watch', every: 600, next: S() + 60 }] });
     e.write('notes/build.md', '# Build\n');
@@ -129,58 +112,64 @@ test('what a page asks becomes a request of the bot', async (t) => {
     e.does = (q) => (q.op === 'session_new' ? { session: 'new' } : q.op === 'context_check' ? { need: 'behind', wait: true, changes: 4, at: S() } : {});
   } });
   const last = () => { const { client_id, again, by, ...q } = E.asked.at(-1); return q; };
-  const does = async (where, body) => { const [status, o] = await post(where, body); assert.equal(status, 200, JSON.stringify(o)); return [last(), o]; };
 
-  const [goal, { goal_id: id }] = await does('goal', { goal: ' build it ' });
-  assert.deepEqual([goal, id], [{ op: 'goal', text: 'build it', source: 'web', session: 'default' }, 'g1']);
-  assert.deepEqual((await does('goal', { goal: 'why?', source: 'ui', label: 'Explain\nthis', lang: 'pt-BR', session: 'api' }))[0], { op: 'goal', text: '[ui-action lang=pt-BR: Explain this]\nwhy?', source: 'ui', session: 'api' });
-  assert.equal((await does('goal', { goal: 'said', source: 'voice' }))[0].source, 'voice');
-  assert.deepEqual((await does('stop', { goal_id: id }))[0], { op: 'stop', session: 'default', goal: id, all: false });
-  assert.equal((await does('new'))[0].op, 'session_clear');
-  assert.deepEqual((await does('automation', { id: 'a1', action: 'pause' }))[0], { op: 'automation', id: 'a1', action: 'pause' });
-  assert.deepEqual((await does('note', { name: 'build', action: 'delete' }))[0], { op: 'note_remove', name: 'build' });
-  const [made, { session }] = await does('sessions', { name: 'Docs', scope: 'all', autonomy: 'inherit' });
-  assert.deepEqual([made.name, made.autonomy, session.id], ['Docs', null, 'new']);
-  assert.equal((await does('sessions/api/archive', { archived: true }))[0].archived, true);
-  assert.deepEqual((await does('sessions/api/update', { scope: 'repo/x' }))[0], { op: 'session_set', session: 'api', scope: 'repo/x' });
-  assert.deepEqual((await does('connect', { action: 'code', code: 'abc#def' }))[0], { op: 'connect', action: 'code', code: 'abc#def' });
-  assert.equal((await does('connect', { action: 'disconnect' }))[0].action, 'forget');
-  assert.equal((await does('context/rewrite', { key: 'a'.repeat(16), tab: 't1' }))[0].tab, 't1');
-  assert.deepEqual(await get(`context?key=${'a'.repeat(16)}`).then(([s, o]) => [s, o.kind, o.text]), [200, 'repository', 'What app is.']);
-  const [, check] = await get(`context/check?cwd=${encodeURIComponent(E.env.HOME)}`);
+  const { turn_id: id } = await page.sayToBot(' build it ');
+  assert.deepEqual([last(), id], [{ op: 'goal', text: 'build it', source: 'web', session: 'default' }, 'g1']);
+  await page.sayToBot('why?', { label: 'Explain\nthis', language: 'pt-BR', session: 'api' });
+  assert.deepEqual(last(), { op: 'goal', text: '[ui-action lang=pt-BR: Explain this]\nwhy?', source: 'ui', session: 'api' });
+  await page.sayToBot('said', { spoken: true });
+  assert.equal(last().source, 'voice');
+  await page.stopTurn(id);
+  assert.deepEqual(last(), { op: 'stop', session: 'default', goal: id, all: false });
+  await page.clearThread();
+  assert.equal(last().op, 'session_clear');
+  await page.changeRoutine('a1', 'pause');
+  assert.deepEqual(last(), { op: 'automation', id: 'a1', action: 'pause' });
+  await page.forgetNote('build');
+  assert.deepEqual(last(), { op: 'note_remove', name: 'build' });
+  assert.equal(await page.newThread('Docs', 'all', 'inherit'), 'new');
+  assert.deepEqual([last().name, last().autonomy], ['Docs', null]);
+  await page.archiveThread('api', true);
+  assert.equal(last().archived, true);
+  await page.botLogin('code', 'abc#def');
+  assert.deepEqual(last(), { op: 'connect', action: 'code', code: 'abc#def' });
+  await page.botLogin('forget');
+  assert.equal(last().action, 'forget');
+  await page.rewriteRepository('a'.repeat(16), 't1');
+  assert.equal(last().tab, 't1');
+  assert.deepEqual(await page.repositoryText('', 'a'.repeat(16)).then((o) => [o.kind, o.text]), ['repository', 'What app is.']);
+  state.serverHomeDir = E.env.HOME;
+  const check = await page.repositoryCheck(E.env.HOME);
+  state.serverHomeDir = HOME;
   assert.deepEqual([check.need, check.wait, check.changes, check.at > 1e12], ['behind', true, 4, true]);
-  assert.equal(shown.includes('sysop'), true);
 });
 
 test('an approval and a question are answered once, and a refusal has a code the page words', async (t) => {
-  const { E, link, post, stop } = await studio(t, { make(e) { e.begin('g1'); e.asks('g1', { id: 'p1' }); } });
+  const { E, link, stop } = await followed(t, { make(e) { e.begin('g1'); e.asks('g1', { id: 'p1' }); } });
   assert.equal(link.panel().pending.id, 'p1');
-  assert.equal((await post('approve', { id: 'p1' }))[0], 200);
+  await page.decideForBot('p1', true);
   assert.deepEqual([E.asked[0].op, E.asked[0].id, E.asked[0].allow, E.asked[0].by], ['decide', 'p1', true, 'web']);
-  const refused = async (where, body) => { const [status, o] = await post(where, body); return [status, o.error]; };
-  assert.deepEqual(await refused('veto', { id: 'p7' }), [409, 'approval_expired']);
-  assert.deepEqual(await refused('answer', { id: 'q1', answer: 'yes' }), [409, 'answer_failed']);
-  assert.deepEqual(await refused('goal', { goal: '  ' }), [400, 'empty_goal']);
-  assert.deepEqual(await refused('note', { name: '../x', action: 'delete' }), [400, 'bad_arg']);
-  assert.deepEqual(await refused('connect', { action: 'code', code: 'a\nb' }), [400, 'bad_code']);
+  const refused = (does) => does.then(() => 'taken', (err) => err.data.error);
+  assert.equal(await refused(page.decideForBot('p7', false)), 'approval_expired');
+  assert.equal(await refused(page.answerBot('q1', 'yes')), 'answer_failed');
+  assert.equal(await refused(page.sayToBot('  ')), 'empty_goal');
+  assert.equal(await refused(page.forgetNote('../x')), 'note_failed');
   E.refuses = { ok: false, code: 'not_waiting', message: 'nothing runs' };
-  assert.deepEqual(await refused('stop', {}), [409, 'stop_failed']);
-  assert.deepEqual(await refused('connect', { action: 'code', code: 'abc' }), [409, 'connect_not_waiting']);
-  assert.equal((await post('connect', { action: 'cancel' }))[0], 200);
+  assert.equal(await refused(page.stopTurn('g1')), 'stop_failed');
+  assert.equal(await refused(page.botLogin('code', 'abc')), 'connect_not_waiting');
+  assert.equal((await page.botLogin('cancel')) !== undefined, true); // it is over, which is what was asked
   E.refuses = { ok: false, code: 'queue_full', message: 'too many' };
-  assert.deepEqual(await refused('goal', { goal: 'x' }), [429, 'bot_goal_failed']);
+  assert.equal(await refused(page.sayToBot('x')), 'bot_goal_failed');
   stop();
   await until(() => !link.panel().up);
-  assert.deepEqual(await refused('goal', { goal: 'x' }), [503, 'bot_unavailable']);
+  assert.equal(await refused(page.sayToBot('x')), 'bot_unavailable');
 });
 
-test('a button of the page names what it asks, on one line; the box\'s language wins over the browser\'s', async () => {
-  const { messageOf } = await import(`${WEB}/routes-bot.mjs`);
-  assert.deepEqual(messageOf({ goal: ' look ' }), { text: 'look', spoken: false, command: null });
-  assert.deepEqual(messageOf({ goal: 'x', source: 'ui', label: 'One\nTwo\r\n  Three', lang: 'bad lang!' }).command, { label: 'One Two Three', language: null });
-  assert.equal(messageOf({ goal: 'x', source: 'ui', label: 'a'.repeat(260) }).command.label.length, 200);
-  assert.equal(messageOf({ goal: 'x', source: 'ui', label: 'L', lang: 'en' }, 'pt-BR').command.language, 'pt-BR');
-  assert.deepEqual(messageOf({ goal: 'x', source: 'BAD SOURCE!', label: 'L' }), { text: 'x', spoken: false, command: null });
+test('a button of the page names what it asks, on one line, and a language that is none is left out', async (t) => {
+  const { E } = await followed(t);
+  const text = async (words, o) => { await page.sayToBot(words, o); return E.asked.at(-1).text; };
+  assert.equal(await text('x', { label: 'One\nTwo\r\n  Three', language: 'bad lang!' }), '[ui-action: One Two Three]\nx');
+  assert.equal((await text('x', { label: 'a'.repeat(260) })).match(/a+(?=\])/)[0].length, 200);
 });
 
 test('the history has all it did by itself, without what is empty; the stops the chat draws are those since the conversation began', async (t) => {
@@ -201,7 +190,7 @@ test('the history has all it did by itself, without what is empty; the stops the
 
 test('what it knows of the repositories: each one with how its text is, and the sessions of the open tabs only', async (t) => {
   const [A, B, C, D] = ['a', 'b', 'c', 'd'].map((x) => x.repeat(16));
-  const { E, link, get, post } = await studio(t, { make(e) {
+  const { E, link } = await followed(t, { make(e) {
     const call = (key, phase, ago, more = {}) => e.add('system_events.jsonl', { kind: 'autocontext', phase, key, repo: 'shop', commit: 'c'.repeat(12), ts: S() - ago, ...more });
     e.write(`digests/repos/${A}.json`, { base: 'a'.repeat(40), at: S() - 60, repo: 'calc', top: e.env.HOME });
     e.write('digests/sessions/t1.json', { agent: 'claude', cwd: e.env.HOME, repo: 'calc', key: A, commit: 'b'.repeat(12), context: true, base: 'a'.repeat(12), base_at: S() - 60, changes: 3, at: S() - 5 });
@@ -224,11 +213,10 @@ test('what it knows of the repositories: each one with how its text is, and the 
   assert.deepEqual([t1.context, t1.changes, t1.base, t2.waiting, t2.context, t2.reason, t2.changes], [true, 3, 'a'.repeat(12), true, false, 'behind', 120]);
   assert.equal(events.some((e) => e.phase === 'session'), false);
   // the text a session began with, and nothing for a name that is none
-  assert.deepEqual(await get('context?tab=t1').then(([s, o]) => [s, o.kind, o.text]), [200, 'session', 'exactly this\n']);
-  for (const q of ['tab=..%2Fsecret', 'tab=t5', 'key=nothex', `key=${B}`, '']) assert.equal((await get(`context?${q}`))[0], 404, q);
-  assert.equal((await get('context/check?cwd=calc'))[0], 400);
-  // written again where its folder is known, also when there was never a text; a tab that is no name is left out
-  assert.equal((await post('context/rewrite', { key: D, tab: 't1; rm -rf ~' }))[0], 200);
+  assert.deepEqual(await page.repositoryText('t1').then((o) => [o.kind, o.text]), ['session', 'exactly this\n']);
+  for (const [tab, key] of [['../secret'], ['t5'], ['', 'nothex'], ['', B]]) assert.equal(await page.repositoryText(tab, key), null, tab || key);
+  // written again where its folder is known, also when there was never a text
+  await page.rewriteRepository(D);
   assert.deepEqual([E.asked.at(-1).op, E.asked.at(-1).tab, E.asked.at(-1).folder || E.asked.at(-1).dir || E.asked.at(-1).top], ['context_write', null, E.env.HOME]);
-  assert.equal((await post('context/rewrite', { key: B }))[0], 404);
+  await assert.rejects(page.rewriteRepository(B), (err) => err.data.error === 'no_repo');
 });

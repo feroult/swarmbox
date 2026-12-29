@@ -286,7 +286,7 @@ globalThis.fetch = async (url, opts = {}) => {
     if (globalThis.healthGate) await globalThis.healthGate;   // a box that has not answered yet (a test sets it before the page loads)
     return { ok: globalThis.voiceUp, json: async () => ({ ready: true, runs_on: 'cpu' }) };
   }
-  if (url === '/api/voice/event') { globalThis.events.push(JSON.parse(opts.body)); return { ok: true, json: async () => ({ ok: true }) }; }
+  if (url === '/box/v1/traces/actions') { const o = JSON.parse(opts.body); if (o.target === 'voice') globalThis.events.push(...o.args.entries); return { ok: true, json: async () => ({ result: {} }) }; }
   if (url !== '/voice/v1/transcriptions') return { ok: false, json: async () => ({}) };
   const a = globalThis.answer;
   if (typeof a === 'function') return a();

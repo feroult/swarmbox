@@ -5,7 +5,7 @@ import { showTermToast } from './ui-chrome.js';
 import { openLink } from './link-router.js';
 import { t } from './i18n.js';
 import { readGroup } from './box-api.js';
-import { boxNow } from './box-call.js';
+import { statFile } from './box-files.js';
 import { openDialog, closeDialog, isDialogOpen } from './dialog-focus.js';
 import { findWrappedUrlLinks, buildWrappedPathRun } from './terminal-links.js';
 
@@ -61,14 +61,7 @@ export async function statBoxPathCached(rawPath, cwd, fallbackDir) {
   const now = Date.now();
   if (cached && (now - cached.ts) < FILE_STAT_TTL_MS) return cached.stat;
   try {
-    const qs = new URLSearchParams();
-    qs.set('path', rawPath);
-    if (cwd) qs.set('cwd', cwd);
-    if (fallbackDir) qs.set('fallbackDir', fallbackDir);
-    const res = await boxNow('/api/files/stat?' + qs.toString());
-    if (res.status === 499) return null;   // no answer now: asked again at the next look
-    const data = await res.json();
-    const stat = (res.ok && data && data.ok) ? data : null;
+    const stat = await statFile(rawPath, { cwd, fallbackDir, now: true }).catch((err) => { if (!err.data || !err.data.error || err.data.error.startsWith('action_')) throw err; return null; });
     fileStatCache.set(key, { ts: now, stat });
     if (fileStatCache.size > 400) {
       const firstKey = fileStatCache.keys().next().value;

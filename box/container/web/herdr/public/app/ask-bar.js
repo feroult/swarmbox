@@ -2,11 +2,11 @@
 // buttons: show it in the terminal (only where the terminal keeps a history), copy it, and the earlier ones (Alt+H). A button that
 // cannot work is not shown.
 //
-// Prompts come from the server (prompt-store.mjs): the newest of each tab in every snapshot (state.prompts), the list from
-// GET /api/tabs/<t>/prompts. This page records what is typed in its own terminals (capturePromptInput, prompt-capture.js) and keeps,
+// Prompts come from the core (view `asked` of the group `screens`): the newest of each tab in every picture (state.prompts), the list
+// when it is opened. This page records what is typed in its own terminals (capturePromptInput, prompt-capture.js) and keeps,
 // for each, a marker on the line of the cursor at Enter: the way back. A prompt sent elsewhere (another page, the phone, a button)
 // has no marker: its words are looked for in the history. An agent in the alternate screen keeps no history in the terminal, so its
-// bar has no way back (the button says why). A chat has its messages and the way to each itself (chat-link.mjs, tab-views.js reveal).
+// bar has no way back (the button says why). A chat has its messages and the way to each itself (tab-views.js reveal).
 //
 // The bar's row is always there, so every tab's terminal has one size and a tab switch resizes nothing: an agent tab fills it, with or
 // without a prompt; a shell (or no tab) leaves it blank (data-blank, nothing in it to see, read or reach).
@@ -17,7 +17,7 @@ import { tabAgentKind } from './icons.js';
 import { showTermToast, scrollWithin } from './ui-chrome.js';
 import { t as tr, locale } from './i18n.js';
 import { viewUp } from './tab-views.js';
-import { boxFetch } from './box-call.js';
+import { askedAt } from './box-tabs.js';
 import { focusTerminalIfDesktop, sendPromptRecord } from './terminal.js';
 import {
   createCapture, feedInput, findPromptLine, isPrompt, promptRows, promptText, RESERVED,
@@ -352,11 +352,10 @@ export async function toggleHistory() {
   drawHistory();
   e.pop.hidden = false;
   try {
-    const r = await boxFetch(`/api/tabs/${encodeURIComponent(addr)}/prompts`);
-    const body = r.ok ? await r.json() : null;
+    const asked = await askedAt(addr);
     if (popMode !== 'history' || shownFor !== addr) return;
-    if (body && Array.isArray(body.prompts) && body.prompts.length) {
-      history = body.prompts.slice().reverse();
+    if (asked.length) {
+      history = asked.reverse();
       kbIdx = Math.min(Math.max(kbIdx, 0), history.length - 1);
       drawHistory();
     }

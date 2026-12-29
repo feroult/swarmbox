@@ -100,11 +100,11 @@ export async function openNewAgentPopover(includeShell = false, targetCwd = '', 
   if (startWhere) openBusy(); else busyTimer = setTimeout(openBusy, 150);
 
   const agents = Array.isArray(state.installedAgents) ? state.installedAgents : [];
-  const [firstInfo, projData, chats] = await Promise.all([
+  const [firstInfo, projData] = await Promise.all([
     checkCwd(selectedCwd),
     startWhere ? places() : Promise.resolve(null),
-    chatAgents(),
   ]);
+  const chats = chatAgents();
   clearTimeout(busyTimer);
   // closed (Esc) while it loaded, or opened again since
   if (my !== openGen || (opened && !alive())) return;

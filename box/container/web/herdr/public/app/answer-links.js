@@ -2,11 +2,11 @@
 //
 // An agent prints a Markdown link as an OSC 8 hyperlink: its words in a colour, where it goes kept beside them. herdr-core's replay (a
 // reload, a phone waking, a tab opened again) keeps the words and the colour and drops where it goes, so a link that worked no longer
-// did. The box still knows it, from the agent's own transcript (GET /api/tabs/<tab>/links): coloured words that are a link's label get
+// did. The box still knows it, from the agent's own transcript (the core's view `links`): coloured words that are a link's label get
 // its target back. When xterm still has the hyperlink it goes first.
 
 import { state } from './state.js';
-import { boxNow } from './box-call.js';
+import { linksAt } from './box-tabs.js';
 
 const LINKS_TTL_MS = 3000;
 const MAX_RUN_ROWS = 8;
@@ -108,8 +108,7 @@ let cached = null;      // { address, at, links: Promise } of the tab last asked
 
 export function linksOfTab(address, maxAge = LINKS_TTL_MS) {
   if (!cached || cached.address !== address || Date.now() - cached.at > maxAge) {
-    const links = boxNow(`/api/tabs/${encodeURIComponent(address)}/links`)
-      .then((r) => (r.ok ? r.json() : null)).then((d) => (d && Array.isArray(d.links) ? d.links : [])).catch(() => []);
+    const links = linksAt(address).catch(() => []);
     cached = { address, at: Date.now(), links };
   }
   return cached.links;

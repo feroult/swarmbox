@@ -109,6 +109,7 @@ globalThis.document = {
   documentElement: { lang: 'en-US' },
   activeElement: null,
   addEventListener() {},
+  getElementById: () => null, querySelector: () => null, querySelectorAll: () => [],
 };
 globalThis.window = { location: { pathname: '/', search: '' }, history: { replaceState() {} } };
 let rafQueue = [];
@@ -126,7 +127,7 @@ async function frames(n = Infinity) {
 }
 let unhandled = [];
 process.on('unhandledRejection', (e) => { unhandled.push(String(e)); });
-// fetch answers from FILES (path -> { stat, read, list }) or ROUTES (url prefix -> fn(url) -> { status, body } | throws | promise)
+// fetch answers from FILES (path -> { stat, text, list }) or ROUTES (url prefix -> fn(url) -> { status, body } | throws | promise)
 const FILES = {};
 const ROUTES = {};
 const calls = [];
@@ -138,17 +139,18 @@ globalThis.fetch = async (url) => {
   }
   const u = new URL(url, 'http://x');
   const p = u.searchParams.get('path');
+  if (u.pathname === '/box/v1/files') return { ok: true, status: 200, json: async () => ({ state: { roots: ['/h'] } }) };
   const f = FILES[p];
   const kind = u.pathname.split('/').pop();
-  if (!f || !f[kind]) return { ok: false, status: 404, json: async () => ({ ok: false, error: 'not_found', message: 'gone' }) };
-  return { ok: true, status: 200, json: async () => f[kind] };
+  if (!f || !f[kind]) return { ok: false, status: 404, json: async () => ({ error: { code: 'not_found', message: 'gone' } }) };
+  return { ok: true, status: 200, json: async () => ({ state: f[kind] }) };
 };
 function addFile(path, category, read, extra = {}) {
   const name = path.split('/').pop();
   FILES[path] = {
-    stat: { ok: true, kind: 'file', path, displayPath: path, name, category, mime: 'text/plain', size: 10, rawUrl: '/api/files/raw' + path, dir: '/h', ...extra },
-    read: read && { ok: true, content: '', truncated: false, size: 10, binary: false, ...read },
-    list: { ok: true, items: [] },
+    stat: { kind: 'file', path, name, category: category === 'code' ? 'text' : category, mime: 'text/plain', size: 10, ...extra },
+    text: read && { path, name, kind: 'file', category: category === 'code' ? 'text' : category, content: '', truncated: false, size: 10, binary: false, ...read },
+    list: { entries: [], truncated: false },
   };
 }
 const i18n = await import('./app/i18n.js');
@@ -187,7 +189,7 @@ class ViewerRenderTests(unittest.TestCase):
             out.badge = badge.textContent;
         """)
         self.assertTrue(res["card"])
-        self.assertEqual(res["links"], ["/api/files/raw/h/data.json?download=1", "/api/files/raw/h/data.json"])
+        self.assertEqual(res["links"], ["/box/v1/files/raw/box/h/data.json?download=1", "/box/v1/files/raw/box/h/data.json"])
         self.assertFalse(res["table"])
         self.assertEqual(res["badge"], "BINARY")
 
@@ -254,7 +256,7 @@ class ViewerRenderTests(unittest.TestCase):
         """)
         self.assertEqual(res["rows"], res["limit"])
         self.assertIn("20,000", res["note"])
-        self.assertEqual(res["raw"], "/api/files/raw/h/huge.txt")
+        self.assertEqual(res["raw"], "/box/v1/files/raw/box/h/huge.txt")
 
     def test_wrap_toggles_a_class_on_the_table_and_formatted_redraws_at_the_same_scroll(self):
         res = run_node(self, r"""
@@ -278,10 +280,10 @@ class ViewerRenderTests(unittest.TestCase):
         res = run_node(self, r"""
             addFile('/h/page.html', 'html', { content: '<h1>hi</h1>' });
             let answer = 'refused';
-            ROUTES['/api/files/read'] = async (url) => {
-              if (answer === 'refused') return { status: 500, body: { ok: false, error: 'read_failed', message: 'disk error' } };
+            ROUTES['/box/v1/files/text'] = async (url) => {
+              if (answer === 'refused') return { status: 500, body: { error: { code: 'read_failed', message: 'disk error' } } };
               if (answer === 'down') throw new TypeError('Failed to fetch');
-              return { status: 200, body: FILES['/h/page.html'].read };
+              return { status: 200, body: { state: FILES['/h/page.html'].text } };
             };
             await viewer.open('/h/page.html');
             pill('Source').click();
@@ -308,7 +310,7 @@ class ViewerRenderTests(unittest.TestCase):
             addFile('/h/page.html', 'html', { content: '<h1>hi</h1>' });
             addFile('/h/b.txt', 'code', { content: 'bee' });
             let release;
-            ROUTES['/api/files/read?path=%2Fh%2Fpage.html'] = () => new Promise((r) => { release = () => r({ status: 500, body: { ok: false, error: 'read_failed', message: 'late' } }); });
+            ROUTES['/box/v1/files/text?path=%2Fh%2Fpage.html'] = () => new Promise((r) => { release = () => r({ status: 500, body: { error: { code: 'read_failed', message: 'late' } } }); });
             await viewer.open('/h/page.html');
             pill('Source').click();
             await viewer.open('/h/b.txt');
@@ -330,7 +332,7 @@ class ViewerRenderTests(unittest.TestCase):
             out.raw = err?.querySelector('a')?.href;
             out.zoomBar = subbar.querySelectorAll('.sbv-pill-btn').length;
         """)
-        self.assertEqual(res, {"title": "This image could not be shown.", "raw": "/api/files/raw/h/shot.png", "zoomBar": 0})
+        self.assertEqual(res, {"title": "This image could not be shown.", "raw": "/box/v1/files/raw/box/h/shot.png", "zoomBar": 0})
 
     def test_a_pdf_video_or_audio_error_says_so_and_offers_the_raw_file(self):
         res = run_node(self, r"""
@@ -342,7 +344,7 @@ class ViewerRenderTests(unittest.TestCase):
             }
         """)
         for cat, name in (("pdf", "doc.pdf"), ("video", "clip.mp4"), ("audio", "song.mp3")):
-            self.assertEqual(res[cat], ["This file could not be played or shown here.", "/api/files/raw/h/" + name], cat)
+            self.assertEqual(res[cat], ["This file could not be played or shown here.", "/box/v1/files/raw/box/h/" + name], cat)
 
     def test_zoom_keeps_the_image_and_its_url_and_only_refresh_adds_a_cache_buster(self):
         res = run_node(self, r"""
@@ -358,20 +360,20 @@ class ViewerRenderTests(unittest.TestCase):
             await frames();
             out.reloaded = body.querySelector('img').src;
         """)
-        self.assertEqual(res["src"], "/api/files/raw/h/shot.png")
+        self.assertEqual(res["src"], "/box/v1/files/raw/box/h/shot.png")
         self.assertTrue(res["same"])
         self.assertEqual(res["after"], res["src"])
         self.assertEqual(res["transform"], "scale(1.25)")
-        self.assertRegex(res["reloaded"], r"^/api/files/raw/h/shot\.png\?t=\d+$")
+        self.assertRegex(res["reloaded"], r"^/box/v1/files/raw/box/h/shot\.png\?t=\d+$")
 
     def test_badges_crumbs_and_categories_are_worded_in_the_page_language_and_icons_are_hidden(self):
         res = run_node(self, r"""
             i18n.setLocale('pt-BR');
             FILES['/h'] = {
-              stat: { ok: true, kind: 'dir', path: '/h', displayPath: '/h', name: 'h', category: 'dir', size: 0, rawUrl: '' },
-              list: { ok: true, items: [
+              stat: { kind: 'dir', path: '/h', name: 'h', category: 'dir', size: 0 },
+              list: { truncated: false, entries: [
                 { kind: 'dir', name: 'src', path: '/h/src', category: 'dir', size: 0 },
-                { kind: 'file', name: 'a.py', path: '/h/a.py', category: 'code', size: 3 },
+                { kind: 'file', name: 'a.py', path: '/h/a.py', category: 'text', size: 3 },
               ] },
             };
             await viewer.open('/h');
@@ -409,8 +411,8 @@ class ViewerRenderTests(unittest.TestCase):
             setLoc();
             const go = async (d) => { at += d; setLoc(); listeners.popstate({ state: entries[at].state }); await frames(); };
             FILES['/h'] = {
-              stat: { ok: true, kind: 'dir', path: '/h', displayPath: '/h', name: 'h', category: 'dir', size: 0, rawUrl: '' },
-              list: { ok: true, items: [{ kind: 'file', name: 'a.py', path: '/h/a.py', category: 'code', size: 3 }] },
+              stat: { kind: 'dir', path: '/h', name: 'h', category: 'dir', size: 0 },
+              list: { truncated: false, entries: [{ kind: 'file', name: 'a.py', path: '/h/a.py', category: 'text', size: 3 }] },
             };
             addFile('/h/a.py', 'code', { content: 'x = 1' });
             const page = new El('div');

@@ -1,10 +1,10 @@
 // Git worktree status, repo grouping, collision/worktree/pending/repo popovers, merge/verify/push actions, and a parked session at work again.
 
 import { actGroup, api, readGroup } from './box-api.js';
-import { boxFetch } from './box-call.js';
+import { closeTab, openWorktree, resumeParked, sendTo } from './box-tabs.js';
 import { state, dom, actions } from './state.js';
 import { ICO_BRANCH_SVG, tabDisplayName } from './icons.js';
-import { openPopover, closePopover, showTermToast, gitPopSig, refreshGitPopover } from './ui-chrome.js';
+import { openPopover, closePopover, showTermToast, gitPopSig, refreshGitPopover, tried } from './ui-chrome.js';
 import { agentLocale } from './language.js';
 import { t, has, errorText, relativeTime } from './i18n.js';
 import { noteWtStatus, expireWtStatus } from './card-status.js';
@@ -477,9 +477,7 @@ function renderPushSection(job, rs, group) {
   return sec;
 }
 
-function deleteTab(termId) {
-  return boxFetch(`/api/tabs/${encodeURIComponent(termId)}`, { method: 'DELETE' });
-}
+const deleteTab = (termId) => tried(() => closeTab(termId), 'chrome.close_failed');
 
 // Every close button goes through here: an agent in a worktree that still holds work (uncommitted changes or
 // commits ahead) opens the worktree popover to decide what to do with it; anything else closes at once, unless opts.arm, asked
@@ -942,11 +940,7 @@ export async function openWorktreePopover(termId, opts = {}) {
   prBtn.textContent = t('worktrees.push_pr');
   prBtn.addEventListener('click', async () => {
     closePopover();
-    await boxFetch(`/api/tabs/${encodeURIComponent(termId)}/send`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ text: buildPushPrPrompt(st.branch, st.base), force: true }),
-    });
+    if (!(await tried(() => sendTo(termId, buildPushPrPrompt(st.branch, st.base)), 'worktrees.ask_failed'))) return;
     showTermToast(t('worktrees.asked_push_pr'));
   });
   leftLinks.appendChild(prBtn);
@@ -958,8 +952,7 @@ export async function openWorktreePopover(termId, opts = {}) {
     closeLink.textContent = t('worktrees.close_keep');
     closeLink.addEventListener('click', async () => {
       closePopover();
-      await deleteTab(termId);
-      showTermToast(t('worktrees.closed_kept', { branch: st.branch }));
+      if (await deleteTab(termId)) showTermToast(t('worktrees.closed_kept', { branch: st.branch }));
     });
   } else {
     closeLink.textContent = t('worktrees.keep_worktree');
@@ -1009,14 +1002,7 @@ export function openPendingWorktreesPopover() {
     bOpen.textContent = t('worktrees.reopen');
     bOpen.addEventListener('click', async () => {
       closePopover();
-      const r = await boxFetch('/api/worktrees/open', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ path: w.path }),
-      });
-      const d = await r.json().catch(() => ({}));
-      const addr = (d && d.terminal && d.terminal.address) || (d && d.address);
-      if (addr) setTimeout(() => { if (typeof actions.connectPty === 'function') actions.connectPty(addr); }, 100);
+      show(await tried(() => openWorktree(w.path), 'worktrees.reopen_failed'));
     });
     const bRm = document.createElement('button');
     bRm.type = 'button';
@@ -1601,14 +1587,7 @@ export async function openRepoWorktreesPopover(group, opts = {}) {
       reopenBtn.textContent = t('worktrees.reopen');
       reopenBtn.addEventListener('click', async () => {
         closePopover();
-        const r = await boxFetch('/api/worktrees/open', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ path: w.path }),
-        });
-        const d = await r.json().catch(() => ({}));
-        const addr = (d && d.terminal && d.terminal.address) || (d && d.address);
-        if (addr) setTimeout(() => { if (typeof actions.connectPty === 'function') actions.connectPty(addr); }, 100);
+        show(await tried(() => openWorktree(w.path), 'worktrees.reopen_failed'));
       });
       info.append(brEl, meta);
       row.append(info, reopenBtn);
@@ -1631,28 +1610,16 @@ export async function openRepoWorktreesPopover(group, opts = {}) {
   state.gitPopRefresh = { sig, run: (r) => openRepoWorktreesPopover(group, { refresh: r }) };
 }
 
+/** The tab that was opened comes to the front. */
+function show(opened) { if (opened && opened.address && typeof actions.connectPty === 'function') actions.connectPty(opened.address); }
+
 /** A parked session at work again. */
-export async function resumeSession(id, worktreeChoice = '') {
-  const body = worktreeChoice ? { worktree_choice: worktreeChoice } : {};
-  const r = await boxFetch(`/api/sessions/${id}/resume`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(body),
-  });
-  const data = await r.json().catch(() => ({}));
-  if (r.status === 409 && data.error === 'worktree_collision') {
-    openCollisionPopover({ kind: 'parked', session: id, collision: data.collision });
-    return;
-  }
-  if (!r.ok) {
-    showTermToast(errorText(data, t('worktrees.wake_failed')));
-    return;
-  }
-  const addr = (data && data.terminal && data.terminal.address) || (data && data.address);
-  if (addr) setTimeout(() => { if (typeof actions.connectPty === 'function') actions.connectPty(addr); }, 100);
-  if (data.worktree) {
-    showTermToast(t('worktrees.opened_in_worktree', { branch: data.worktree.branch }));
-  }
+export async function resumeSession(id, where = '') {
+  const o = await tried(() => resumeParked(id, where), 'worktrees.wake_failed');
+  if (!o) return;
+  if (o.collision) { openCollisionPopover({ kind: 'parked', session: id, collision: o.collision }); return; }
+  show(o);
+  if (o.worktree) showTermToast(t('worktrees.opened_in_worktree', { branch: o.worktree.branch }));
 }
 
 // an agent tab's repository group (the key the sidebar's layout keeps): sidebar-order.js, shared with the server

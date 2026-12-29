@@ -6,7 +6,8 @@
 
 import './app/i18n.js';
 import './app/ui-scale.js';
-import { encodeRawUrl, resolveRelativePath } from './viewer/utils.js';
+import { rawUrl } from './app/box-files.js';
+import { resolveRelativePath } from './viewer/utils.js';
 import { detectLanguage, highlightCode, highlightLines } from './viewer/highlight.js';
 import { renderMarkdown } from './viewer/markdown.js';
 import { createViewer } from './viewer/controller.js';
@@ -15,7 +16,7 @@ export {
   createViewer,
   renderMarkdown,
   resolveRelativePath,
-  encodeRawUrl,
+  rawUrl,
   detectLanguage,
   highlightCode,
   highlightLines,
@@ -25,7 +26,7 @@ const api = {
   createViewer,
   renderMarkdown,
   resolveRelativePath,
-  encodeRawUrl,
+  rawUrl,
   detectLanguage,
   highlightCode,
   highlightLines,

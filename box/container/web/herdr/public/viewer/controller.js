@@ -2,6 +2,8 @@
 
 import { escHtml, fmtBytes } from './utils.js';
 import { t, errorText, locale } from '../app/i18n.js';
+import { listFolder, readText, statFile } from '../app/box-files.js';
+import { readSetting } from '../app/box-api.js';
 import { hostFetch } from '../app/box-host.js';
 import { followThemeChanges } from './mermaid.js';
 import {
@@ -33,8 +35,8 @@ export function parentFolder(target) {
 }
 
 // describeOpenError(data, target, unreachable): what the viewer says when a path does not open, and the next steps it offers
-// (`actions`: 'retry', 'copy' the path, 'folder' to open `folder`). `data` is the server's answer ({ error, message }); with
-// `unreachable` the server could not be reached at all.
+// (`actions`: 'retry', 'copy' the path, 'folder' to open `folder`). `data` is the box's answer ({ error, message }); with
+// `unreachable` it could not be reached at all.
 export function describeOpenError(data, target, unreachable = false) {
   if (unreachable) {
     return { title: t('viewer.server_unreachable'), hint: t('viewer.hint_unreachable'), actions: ['retry'], folder: '' };
@@ -52,13 +54,13 @@ export function describeOpenError(data, target, unreachable = false) {
       actions: folder ? ['copy', 'folder'] : ['copy'], folder,
     };
   }
-  if (code === 'outside_root') return { title, hint: t('viewer.hint_outside_root'), actions: ['copy'], folder: '' };
-  if (code === 'restricted_path') return { title, hint: t('viewer.hint_restricted'), actions: ['copy'], folder: '' };
+  if (code === 'outside') return { title, hint: t('viewer.hint_outside_root'), actions: ['copy'], folder: '' };
+  if (code === 'secret') return { title, hint: t('viewer.hint_restricted'), actions: ['copy'], folder: '' };
   return { title, hint: t('viewer.hint_other'), actions: ['retry'], folder: '' };
 }
 
 // The standalone /view takes the Studio's theme as previews and usage do: the one this browser's Studio last used (no flash of
-// another), then the box's (/api/theme); a switch in the Studio (the `storage` event) follows at once. In the drawer the Studio
+// another), then the box's (its setting `theme`); a switch in the Studio (the `storage` event) follows at once. In the drawer the Studio
 // itself sets the theme, so themes.js (whose state.js reads the Studio's page) is loaded only here.
 const THEME_KEY = 'swarmbox-herdr-theme';
 async function followStudioTheme() {
@@ -72,28 +74,15 @@ async function followStudioTheme() {
     document.querySelector('meta[name="theme-color"]')?.setAttribute('content', THEMES[key].css['--bg']);
   };
   try { apply(localStorage.getItem(THEME_KEY) || DEFAULT_THEME); } catch (_) { apply(DEFAULT_THEME); }
-  fetch('/api/theme', { cache: 'no-store' }).then((r) => (r.ok ? r.json() : null))
-    .then((d) => { if (d && d.theme) apply(d.theme); }).catch(() => {});
+  readSetting('theme').then((name) => { if (name) apply(name); }).catch(() => {});
   window.addEventListener('storage', (e) => { if (e.key === THEME_KEY && e.newValue) apply(e.newValue); });
 }
 
 if (typeof document !== 'undefined' && document.querySelector?.('.sbv-standalone-root')) followStudioTheme();
 
-// An answer of the file API that says no ({ ok: false, error }); a fetch that fails or a body that is not JSON (a proxy's page
-// when the tunnel is down) is the server out of reach instead.
-class ApiError extends Error {
-  constructor(data) {
-    super('api');
-    this.data = data;
-  }
-}
-
-async function getJson(url) {
-  const res = await hostFetch(url);
-  const data = await res.json();
-  if (!res.ok || !data || data.ok === false) throw new ApiError(data || {});
-  return data;
-}
+const asked = { by: hostFetch };
+/** Whether a call failed with no answer of the box (the network, or a proxy's page when the tunnel is down), and not with its no. */
+export const unreached = (err) => !(err && err.data && err.data.error);
 
 function isTypingTarget(el) {
   if (!el || !el.tagName) return false;
@@ -160,10 +149,8 @@ export function createViewer(opts) {
     state.siblingImages = [];
     state.siblingIdx = -1;
     try {
-      const res = await hostFetch('/api/files/list?path=' + encodeURIComponent(info.dir));
-      if (!res.ok) return;
-      const data = await res.json();
-      const imgs = (data.items || []).filter((it) => it.category === 'image');
+      const data = await listFolder(info.dir, asked);
+      const imgs = data.items.filter((it) => it.category === 'image');
       state.siblingImages = imgs;
       state.siblingIdx = imgs.findIndex((it) => it.path === info.path);
     } catch (_) {}
@@ -325,11 +312,6 @@ export function createViewer(opts) {
   async function open(targetPath, openOpts = {}) {
     const seq = ++openSeq;
     const stale = () => seq !== openSeq;
-    const qs = new URLSearchParams();
-    qs.set('path', targetPath);
-    if (openOpts.cwd) qs.set('cwd', openOpts.cwd);
-    if (openOpts.fallbackDir) qs.set('fallbackDir', openOpts.fallbackDir);
-
     state.inline = null;
     state.lastOpen = { target: targetPath, opts: { ...openOpts } };
     if (newTabLink) newTabLink.classList.remove('hidden');
@@ -350,15 +332,14 @@ export function createViewer(opts) {
     takeFocus();
 
     try {
-      const stat = await getJson('/api/files/stat?' + qs.toString());
+      const stat = await statFile(targetPath, { cwd: openOpts.cwd, fallbackDir: openOpts.fallbackDir, ...asked });
       if (stale()) return false;
       const drawn = await render(stat, openOpts, stale);
       if (drawn && openOpts.scroll && !stale()) bodyEl.scrollTop = openOpts.scroll;
       return drawn;
     } catch (err) {
       if (stale()) return false;
-      if (err instanceof ApiError) showOpenError(targetPath, err.data, false);
-      else showOpenError(targetPath, null, true);
+      showOpenError(targetPath, unreached(err) ? null : err.data, unreached(err));
       return false;
     }
   }
@@ -404,7 +385,7 @@ export function createViewer(opts) {
     }
 
     if (stat.kind === 'dir') {
-      const data = await getJson('/api/files/list?path=' + encodeURIComponent(stat.path));
+      const data = await listFolder(stat.path, asked);
       if (stale()) return false;
       renderDirView(ctx, data);
       return true;
@@ -428,7 +409,7 @@ export function createViewer(opts) {
     }
 
     if (stat.category === 'markdown' || stat.category === 'json' || stat.category === 'code') {
-      const data = await getJson('/api/files/read?path=' + encodeURIComponent(stat.path));
+      const data = await readText(stat.path, asked);
       if (stale()) return false;
       // the server read NUL bytes: a binary file, whatever its name says
       if (data.binary) {

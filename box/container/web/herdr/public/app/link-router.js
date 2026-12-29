@@ -4,7 +4,7 @@
 //   - a preview of the box (a shared server of the box) opens in the link sheet, a full-screen frame with a slim bar
 //     (reload, ↗ to the system browser, ×): page-panel.js openSite;
 //   - a box address on loopback (http://localhost:5173/, as a dev server prints it) is that port's preview when the port is shared;
-//   - a page of the Studio itself: /view?path= and /api/files/raw/… in the file viewer, /previews, /usage and /browser in their panel;
+//   - a page of the Studio itself: /view?path= and the bytes of a file (box-files.js) in the file viewer, /previews, /usage and /browser in their panel;
 //   - any other address (a site on the web, which would refuse a frame anyway) still opens outside.
 // A Ctrl/Cmd/Shift or middle click always keeps the browser's new tab.
 //
@@ -16,6 +16,7 @@
 // What a preview is comes from the group `previews` of the core, which studio-dock.js polls for its badge and hands to rememberPreviews.
 
 import { actions } from './state.js';
+import { pathOfRaw } from './box-files.js';
 import { openSite, openPanel, PAGES } from './page-panel.js';
 import { addressHere, isHome, isLoopback, previewsHere } from './previews-here.js';
 
@@ -58,9 +59,7 @@ export function routeLink(raw, { loc = location, data = known, installed = isIns
       const line = Number(u.searchParams.get('line')) || undefined;
       return { to: 'file', path: u.searchParams.get('path'), line };
     }
-    if (u.pathname.startsWith('/api/files/raw/')) {
-      try { return { to: 'file', path: decodeURIComponent(u.pathname.slice('/api/files/raw'.length)) }; } catch (_) { return { to: 'tab', url }; }
-    }
+    try { const file = pathOfRaw(u.pathname); if (file) return { to: 'file', path: file }; } catch (_) { return { to: 'tab', url }; }
     const page = Object.keys(PAGES).find((n) => PAGES[n].url && PAGES[n].url === u.pathname.replace(/\/$/, ''));
     return page ? { to: 'panel', name: page } : { to: 'tab', url };
   }

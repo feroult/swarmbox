@@ -4,7 +4,7 @@
 
 import { copyText, el } from './app/dom.js';
 import { applyI18n, errorText, has, t } from './app/i18n.js';
-import { actGroup, readGroup } from './app/box-api.js';
+import { actGroup, readGroup, readSetting } from './app/box-api.js';
 import { initPageBox, pageRead } from './app/page-box.js';
 import { addressHere, previewsHere } from './app/previews-here.js';
 
@@ -32,14 +32,11 @@ export function applyTheme(name, doc = typeof document !== 'undefined' ? documen
 
 export async function syncTheme(
   doc = typeof document !== 'undefined' ? document : null,
-  fetchImpl = typeof fetch === 'function' ? fetch : null,
+  read = () => readSetting('theme'),
 ) {
-  if (!fetchImpl) return null;
   try {
-    const r = await fetchImpl('/api/theme', { cache: 'no-store' });
-    if (!r.ok) return null;
-    const d = await r.json();
-    if (d && d.theme) return applyTheme(d.theme, doc);
+    const theme = await read();
+    if (theme) return applyTheme(theme, doc);
   } catch (_) {}
   return null;
 }

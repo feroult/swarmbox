@@ -1,5 +1,5 @@
 """The Web Studio's words in the interface language: public/app/i18n.js (t(), plurals, errorText, data-i18n, the boot that settles the
-locale from GET /api/language) and the catalogs in public/app/i18n/<ns>.js.
+locale from the box's settings) and the catalogs in public/app/i18n/<ns>.js.
 
 Real programs: the page modules under node, with a stub page (location, fetch, document) where the boot needs one. The catalog checks
 read the sources: every locale has the same keys and placeholders, every key the code names exists, and every key is
@@ -223,7 +223,7 @@ console.log(JSON.stringify(out));
     }
 
     def boot(self, name):
-        """i18n.js loaded on a stub page (a fresh module per case): GET /api/language answers the case's snapshot (None: the call
+        """i18n.js loaded on a stub page (a fresh module per case): the box's settings answers the case's snapshot (None: the call
         fails), the browser says its languages, and localStorage holds this browser's last choice. One node for every case."""
         if not hasattr(Words, "_boots"):
             Words._boots = run_node(self, """
@@ -240,8 +240,8 @@ for (const [name, [server, languages, cache]] of Object.entries(cases)) {
   Object.defineProperty(globalThis, 'navigator', { value: { languages }, configurable: true });
   globalThis.document = { documentElement: { lang: 'en' }, querySelectorAll: () => nodes };
   globalThis.fetch = async (url) => {
-    if (url !== '/api/language' || !server) throw new Error('offline');
-    return { ok: true, json: async () => server };
+    if (url !== '/box/v1/settings' || !server) throw new Error('offline');
+    return { ok: true, json: async () => ({ state: { items: [{ id: 'language.people', value: server.ui }, { id: 'language.agents', value: server.agent }, { id: 'language.seen', value: server.detected }] } }) };
   };
   const I = await import(%s + '?case=' + name);
   out[name] = { locale: I.locale(), lang: document.documentElement.lang, text: nodes[0].textContent, title: nodes[1].attrs.title,
@@ -257,7 +257,7 @@ console.log(JSON.stringify(out));
         self.assertEqual(out["text"], "Idioma")
         self.assertEqual(out["title"], "Interface")
         self.assertEqual(out["cache"], "pt-BR")
-        self.assertEqual(out["boot"], self.CASES["chosen"][0])
+        self.assertEqual(out["boot"], {k: v for k, v in self.CASES["chosen"][0].items() if k != "supported"})
 
     def test_auto_shows_each_browser_its_own_language(self):
         self.assertEqual(self.boot("auto_pt")["locale"], "pt-BR")
@@ -269,7 +269,7 @@ console.log(JSON.stringify(out));
         self.assertEqual(self.boot("offline")["locale"], "pt-BR")
 
 
-SERVER_DIR = os.path.join(ROOT, "container", "web", "herdr")
+SERVER_DIR = os.path.join(ROOT, "container", "gateway")
 
 
 @unittest.skipUnless(shutil.which("node"), "node not on PATH")

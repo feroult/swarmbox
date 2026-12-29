@@ -36,9 +36,9 @@ export function repoGroupInfo(t) {
   return { key: 'dir:~', isGit: false, root: '', name: '~', cwd: rawCwd || '/home/agent' };
 }
 
-// cardKey(t) -> a card's key in the layout: its address and when it was made (herdr-core may give an old address to a new terminal,
-// which then starts at the end of its group, not in the place of the old one)
-export const cardKey = (t) => `${(t && t.address) || ''}@${Number(t && t.created_ms) || 0}`;
+// cardKey(t) -> a card's key in the layout: its session, which stays the same when it goes from the Chat to a terminal or is parked; for
+// the moment before the box has named it, its address and when it was made
+export const cardKey = (t) => (t && t.session) || `${(t && t.address) || ''}@${Number(t && t.created_ms) || 0}`;
 
 // How many colours the groups take them from (icons.js REPO_GROUP_ACCENTS has as many)
 export const ACCENT_COUNT = 6;

@@ -23,7 +23,7 @@ import { Sessions } from './sessions.mjs';
 import { Settings } from './settings.mjs';
 import { agentOf, askId, itemOf, parkedView } from './shape.mjs';
 import { joinPicture } from './picture.mjs';
-import { partsOf, projectsOf } from './repos.mjs';
+import { partsOf, projectsOf, repoOf } from './repos.mjs';
 import { pathOf, time } from '../api/words.mjs';
 import { Tabs } from './tabs.mjs';
 import { Rooms } from './terminals/rooms.mjs';
@@ -179,16 +179,27 @@ export function createCore({ env = { ...process.env }, stateDir = stateDirOf(env
 
   const label = (session) => ({ 'swarmbox.session': session });
 
-  async function worktree(folder, base) {
-    const run = (args) => new Promise((resolve, reject) => {
+  const ofWorktree = (w) => ({ 'swarmbox.worktree': w.path, 'swarmbox.branch': w.branch, 'swarmbox.base': w.base, 'swarmbox.repo': w.repo_root });
+  function onWorktrees(args) {
+    return new Promise((resolve, reject) => {
       execFile(env.SWARMBOX_CORE_WORKTREE_CMD || 'swarmbox-worktree', args, { env, timeout: 60000, maxBuffer: 1 << 24 }, (err, out) => {
         let o = null;
         try { o = JSON.parse(out); } catch (_) {}
         if (o && !o.err && !err) resolve(o); else reject(new Refusal(o && o.err === 'not_a_repo' ? 'bad_request' : 'worktree_failed', (o && o.msg) || (err && err.message) || 'the worktree was not made', o ? 409 : 500));
       });
     });
-    const w = await run(['create', folder, ...(base ? ['--base', base] : [])]);
-    return { path: w.path, labels: { 'swarmbox.worktree': w.path, 'swarmbox.branch': w.branch, 'swarmbox.base': w.base, 'swarmbox.repo': w.repo_root }, undo: () => run(['remove', w.path]).catch(() => {}) };
+  }
+  /** A new one: the session begins in the same folder of it. */
+  async function worktree(folder, base) {
+    const w = await onWorktrees(['create', folder, ...(base ? ['--base', base] : [])]);
+    return { path: w.start_path || w.path, labels: ofWorktree(w), undo: () => onWorktrees(['remove', w.path]).catch(() => {}) };
+  }
+  /** One of the box that stood empty, when the session is opened in it. */
+  async function standing(folder) {
+    const repo = repoOf(folder);
+    if (!repo || !repo.worktree) return null;
+    const w = await onWorktrees(['inspect', folder]).catch(() => null);
+    return w && w.managed && w.branch && w.base ? { path: folder, labels: ofWorktree({ ...w, path: w.worktree_path }), undo: () => {} } : null;
   }
 
   const parked = () => new Refusal('parked', 'it is parked: resume it first', 409);
@@ -218,7 +229,7 @@ export function createCore({ env = { ...process.env }, stateDir = stateDirOf(env
       const role = mode && (((chat.get(agent) || {}).modes || []).find((m) => m.id === mode) || {}).role;
       if (view === 'terminal' && mode && role !== 'ask' && role !== 'bypass') throw unsupported('a terminal opens in the mode that asks or in the one that never does');
       if (role === 'ask' && view === 'terminal' && body.resume) throw unsupported('an agent that goes on opens in the mode of the box');
-      const w = body.worktree ? await worktree(folder, body.worktree.base) : null;
+      const w = body.worktree ? await worktree(folder, body.worktree.base) : await standing(folder);
       if (w) folder = w.path;
       const labels = { ...label(asked.session), ...(w ? w.labels : {}), ...(body.keep ? {} : { 'swarmbox.keep': 'off' }) };
       sessions.coming.set(asked.session, { by: body.request.author, request: body.request.id });

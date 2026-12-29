@@ -27,8 +27,10 @@ globalThis.document = { activeElement: null, getElementById: () => null, createE
 const calls = [];
 globalThis.wt = { dirty: false, ahead: 0 };
 globalThis.fetch = async (url, opts = {}) => {
-  calls.push(`${opts.method || 'GET'} ${url}`);
-  return { ok: true, json: async () => (url.startsWith('/box/') ? { state: globalThis.wt } : {}) };
+  const { action } = JSON.parse(opts.body || '{}');
+  if (opts.method !== 'POST' && !url.startsWith('/box/v1/worktrees/status')) return { ok: true, json: async () => ({ state: { worktrees: [] } }) };
+  calls.push(action ? `${action} ${url.replace('/box/v1/', '').replace('/actions', '')}` : url.replace('/box/v1/', ''));
+  return { ok: true, json: async () => (action ? { result: {} } : { state: globalThis.wt }) };
 };
 const { state } = await import('./state.js');
 const tabs = await import('./tabs.js');
@@ -39,6 +41,8 @@ state.terminals = [
   { address: 'sh', name: 'shell-1', labels: {} },
   { address: 'wt', name: 'shop', status: { state: 'working' }, labels: { 'swarmbox.worktree': '/w/shop-x', 'swarmbox.branch': 'sb/wt-x' } },
 ];
+const { theFeed } = await import('./feed.js');
+for (const x of state.terminals) theFeed().facts.screens.set(x.address, { tab: x.address, session: `ses_${x.address}`, worktree: x.labels['swarmbox.worktree'] ? { path: x.labels['swarmbox.worktree'] } : null });
 const term = (id) => state.terminals.find((x) => x.address === id);
 const press = (id) => tabs.closeTab(term(id));
 const take = () => calls.splice(0);
@@ -83,9 +87,9 @@ await press('dlg');
 const disarmed = { calls: take(), armed: tabs.closeArmedId() };
 console.log(JSON.stringify({ idle, first, second, disarmed }));
 """)
-        self.assertEqual(got["idle"], ["DELETE /api/tabs/idle"])
+        self.assertEqual(got["idle"], ["close sessions/ses_idle"])
         self.assertEqual(got["first"], {"calls": [], "armed": "busy"})
-        self.assertEqual(got["second"], {"calls": ["DELETE /api/tabs/busy"], "armed": ""})
+        self.assertEqual(got["second"], {"calls": ["close sessions/ses_busy"], "armed": ""})
         self.assertEqual(got["disarmed"], {"calls": [], "armed": "dlg"})
 
     def test_a_worktree_with_work_opens_its_popover_before_any_arming(self):
@@ -100,9 +104,9 @@ await press('wt');
 const confirmed = take();
 console.log(JSON.stringify({ dirty, clean, confirmed }));
 """)
-        self.assertEqual(got["dirty"], {"calls": ["GET /box/v1/worktrees/status?worktree=%2Fw%2Fshop-x"], "armed": ""})
-        self.assertEqual(got["clean"], {"calls": ["GET /box/v1/worktrees/status?worktree=%2Fw%2Fshop-x"], "armed": "wt"})
-        self.assertEqual(got["confirmed"], ["GET /box/v1/worktrees/status?worktree=%2Fw%2Fshop-x", "DELETE /api/tabs/wt"])
+        self.assertEqual(got["dirty"], {"calls": ["worktrees/status?worktree=%2Fw%2Fshop-x"], "armed": ""})
+        self.assertEqual(got["clean"], {"calls": ["worktrees/status?worktree=%2Fw%2Fshop-x"], "armed": "wt"})
+        self.assertEqual(got["confirmed"], ["worktrees/status?worktree=%2Fw%2Fshop-x", "close sessions/ses_wt", "tidy worktrees"])
 
 
 if __name__ == "__main__":

@@ -85,6 +85,9 @@ function inputOf(input, whole = false) {
   return s === '{}' ? null : start(s, MAX_TEXT) || null;
 }
 
+/** The plan an agent asks to begin is in the input of its tool, whatever its adapter calls it. */
+const planOf = (it) => (it.kind === 'plan' && it.plan ? { ...(it.input && typeof it.input === 'object' ? it.input : {}), plan: text(it.plan) } : it.input);
+
 function outputOf(it) {
   if (it.output) return text(it.output);
   if (it.answers) return Object.entries(it.answers).map(([q, a]) => `${q}: ${[].concat(a ?? []).join(', ')}`).join('\n') || null;
@@ -113,7 +116,7 @@ export function itemOf(it, ctx) {
       const output = outputOf(it);
       return {
         ...base, name: text(it.name) || text(it.kind) || 'other', kind: KINDS.has(it.kind) ? it.kind : 'other', title: text(it.title),
-        status: STATUS.has(it.status) ? it.status : 'running', input: it.status === 'writing' ? start(it.typing || '', MAX_TEXT) || null : inputOf(it.input, it.kind === 'mcp'), output, output_cut: Boolean(output && output.length >= MAX_TEXT),
+        status: STATUS.has(it.status) ? it.status : 'running', input: it.status === 'writing' ? start(it.typing || '', MAX_TEXT) || null : inputOf(planOf(it), it.kind === 'mcp'), output, output_cut: Boolean(output && output.length >= MAX_TEXT),
         exit_code: Number.isInteger(it.exit) ? it.exit : null, diffs: diffsOf(it.diffs, ctx), images: imagesOf(it.images), background: Boolean(it.back),
         about: words(it.about), seconds: Number.isFinite(it.seconds) && it.seconds >= 0 ? Math.round(it.seconds) : null, created: Boolean(it.created),
         links: (it.links || []).filter((l) => /^https?:\/\//.test(l.url || '')).map((l) => ({ title: text(l.title) || l.url, url: l.url })), answers: answersOf(it),
@@ -156,7 +159,7 @@ export function liveOf(i) {
     models: (i.models || []).map((m) => ({ id: text(m.id), name: text(m.name) || text(m.id), about: words(m.about), efforts: m.efforts || (m.id === i.model ? i.efforts : null) || [] })),
     efforts: (i.efforts || []).map(text),
     commands: (i.commands || []).map((x) => ({ name: text(x.name), about: words(x.about) ?? words(x.hint) })).filter((x) => x.name),
-    context: c && c.size > 0 ? { used: Math.max(0, Math.round(c.used || 0)), size: Math.round(c.size) } : null,
+    context: c && c.size > 0 ? { used: Math.max(0, Math.round(c.used || 0)), size: Math.round(c.size), parts: (c.parts || []).filter((p) => p.name && p.tokens >= 1).map((p) => ({ name: text(p.name), tokens: Math.round(p.tokens) })) } : null,
     cost_usd: typeof i.cost === 'number' && i.cost >= 0 ? i.cost : null,
     tasks: (i.tasks || []).map((t) => ({ id: text(t.id), name: text(t.name) })),
   };

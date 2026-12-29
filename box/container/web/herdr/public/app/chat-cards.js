@@ -4,7 +4,8 @@
 import { showPicture } from './chat-picture.js';
 import { el, copyText } from './dom.js';
 import { t, has, locale } from './i18n.js';
-import { childrenOf, countDiff, isBusy, shortPath, typedOf } from './chat-model.js';
+import { pathOf } from './box-rows.js';
+import { childrenOf, countDiff, inputOf, isBusy, shortPath, typedOf } from './chat-model.js';
 import { drawText } from './chat-text.js';
 import { highlightCode, highlightLines } from '../viewer/highlight.js';
 import { escHtml } from '../viewer/utils.js';
@@ -54,13 +55,15 @@ export const verbOf = (it) => {
 // "mcp__notes__add" is `notes · add`
 const nameOf = (it) => { const m = /^mcp__(.+?)__(.+)$/.exec(it.name || ''); return m ? `${m[1].replace(/^claude_ai_/, '')} · ${m[2]}` : it.name || ''; };
 
+const fileOf = (d, ctx) => pathOf(d.file, ctx.home);
+
 export function targetOf(it, ctx) {
-  const input = it.input || {};
+  const input = inputOf(it);
   if (it.kind === 'mcp') return nameOf(it);
-  if (it.diffs && it.diffs.length) return it.diffs.map((d) => shortPath(d.path, ctx.cwd, ctx.home)).join(', ');
+  if (it.diffs.length) return it.diffs.map((d) => shortPath(fileOf(d, ctx), ctx.cwd, ctx.home)).join(', ');
   if (it.kind === 'execute' && input.command) return input.command;
   const title = it.title && it.title !== it.name ? it.title : '';
-  if (!title && it.status === 'writing') { const w = typedOf(it.typing); return it.kind === 'agent' ? w.about : shortPath(w.path, ctx.cwd, ctx.home); }
+  if (!title && it.status === 'writing') { const w = typedOf(it.input); return it.kind === 'agent' ? w.about : shortPath(w.path, ctx.cwd, ctx.home); }
   if (it.kind === 'other' || !it.kind) return title ? `${nameOf(it)} · ${title}` : nameOf(it);
   return shortPath(title, ctx.cwd, ctx.home) || nameOf(it);
 }
@@ -205,21 +208,23 @@ const wordsEl = (tag, text) => el(tag, {}, String(text).split(/(`[^`\n]+`)/).fil
 // The change of one file: its lines with their numbers and signs. ctx.open: a click on its name opens the file.
 // bare: without a head, where the row over it has the name already.
 export function diffEl(d, ctx, bare = false, created = false) {
-  const name = el('button', { type: 'button', class: 'c-link c-diff-name', text: shortPath(d.path, ctx.cwd, ctx.home), title: d.path, onClick: () => ctx.open(d.path) });
-  const body = el('div', { class: 'c-diff-lines', tabindex: '0', role: 'group', 'aria-label': t('chat.diff_of', { path: shortPath(d.path, ctx.cwd, ctx.home) }) });
+  const path = fileOf(d, ctx);
+  const shown = shortPath(path, ctx.cwd, ctx.home);
+  const name = el('button', { type: 'button', class: 'c-link c-diff-name', text: shown, title: path, onClick: () => ctx.open(path) });
+  const body = el('div', { class: 'c-diff-lines', tabindex: '0', role: 'group', 'aria-label': t('chat.diff_of', { path: shown }) });
   const inner = el('div', { class: 'c-diff-in' });
   body.append(inner);
   const rows = [];
-  const unnumbered = !d.hunks.some((h) => h.oldStart || h.newStart);
+  const unnumbered = !d.hunks.some((h) => h.old_start || h.new_start);
   d.hunks.forEach((h, i) => {
     if (i) rows.push(['gap']);
-    let old = h.oldStart || 0;
-    let now = h.newStart || 0;
-    const code = highlightLines(h.lines.map((l) => l.slice(1)).join('\n'), d.path); // escaped by it
+    let old = h.old_start || 0;
+    let now = h.new_start || 0;
+    const code = highlightLines(h.lines.map((l) => l.slice(1)).join('\n'), path); // escaped by it
     const hunkRows = [];
     h.lines.forEach((l, k) => {
       const sign = l[0];
-      hunkRows.push([sign === '+' ? 'add' : sign === '-' ? 'del' : 'same', sign === '-' ? old : now, h.lines.length === code.length ? code[k] : null, Boolean(h.oldStart || h.newStart), l.slice(1)]);
+      hunkRows.push([sign === '+' ? 'add' : sign === '-' ? 'del' : 'same', sign === '-' ? old : now, h.lines.length === code.length ? code[k] : null, Boolean(h.old_start || h.new_start), l.slice(1)]);
       if (sign !== '+') old++;
       if (sign !== '-') now++;
     });
@@ -264,7 +269,7 @@ export function diffEl(d, ctx, bare = false, created = false) {
     });
     box.append(more);
   } else draw(rows.length);
-  return bare ? el('div', { class: 'c-change' }, openButton(d.path, ctx), box) : box;
+  return bare ? el('div', { class: 'c-change' }, openButton(path, ctx), box) : box;
 }
 
 function openButton(path, ctx) {
@@ -294,7 +299,7 @@ const picturesEl = (images, ctx) => el('div', { class: 'c-pics' }, images.map((i
 // ---- a step: one line, and what it did under it when it is open
 
 // How far a long file is, while it is written
-const linesOf = (it) => { const n = it.kind === 'edit' ? typedOf(it.typing).text.split('\n').length : 0; return n > 3 ? t('chat.n_lines', { n }) : null; };
+const linesOf = (it) => { const n = it.kind === 'edit' ? typedOf(it.input).text.split('\n').length : 0; return n > 3 ? t('chat.n_lines', { n }) : null; };
 
 // A step is redrawn at each piece of its output, faster than the spinner turns: a new one goes on from the angle of the one it replaces
 export const spinEl = () => el('span', { class: 'c-spin', 'aria-hidden': 'true', style: { animationDelay: `${-Math.round(performance.now())}ms` } });
@@ -303,13 +308,13 @@ function stepMeta(it) {
   if (it.type === 'thought') return it.live ? spinEl() : null;
   switch (it.status) {
     case 'writing': case 'running':
-      return el('span', { class: 'c-meta' }, it.back ? t('chat.in_background') : null, it.status === 'writing' ? linesOf(it) : null, it.seconds ? seconds(it.seconds) : null, spinEl());
+      return el('span', { class: 'c-meta' }, it.background ? t('chat.in_background') : null, it.status === 'writing' ? linesOf(it) : null, it.seconds ? seconds(it.seconds) : null, spinEl());
     case 'pending': return el('span', { class: 'c-meta is-ask', text: t('chat.status_pending') });
-    case 'failed': return el('span', { class: 'c-meta is-bad', text: it.exit ? t('chat.exit_code', { n: it.exit }) : t('chat.status_failed') });
+    case 'failed': return el('span', { class: 'c-meta is-bad', text: it.exit_code ? t('chat.exit_code', { n: it.exit_code }) : t('chat.status_failed') });
     case 'denied': return el('span', { class: 'c-meta is-off', text: t('chat.status_denied') });
     case 'stopped': return el('span', { class: 'c-meta is-off', text: t('chat.status_stopped') });
     default:
-      if (it.diffs) return countEl(it.diffs);
+      if (it.diffs.length) return countEl(it.diffs);
       if (it.kind === 'execute' && it.status === 'done') return el('span', { class: 'c-meta is-ok', text: it.seconds ? `${t('chat.status_ok')} · ${seconds(it.seconds)}` : t('chat.status_ok') });
       return null;
   }
@@ -322,18 +327,18 @@ function stepBody(it, ctx) {
     return [md];
   }
   const out = [];
-  const input = it.input || {};
+  const input = inputOf(it);
   if (it.about && it.about !== it.title && it.kind !== 'execute') out.push(el('p', { class: 'c-about', text: it.about }));
   const command = it.kind === 'execute' ? input.command || input.CommandLine || it.title || '' : '';
   if (it.kind === 'execute') {
     const hasOut = Boolean(it.output);
-    const noOut = !hasOut && it.status === 'done' && !it.back;
+    const noOut = !hasOut && it.status === 'done' && !it.background;
     if (command || hasOut || noOut) out.push(termEl(command, hasOut ? it.output : '', { bad: it.status === 'failed', noOutput: noOut }));
-  } else if (it.diffs) out.push(...it.diffs.map((d) => diffEl(d, ctx, it.diffs.length === 1, it.created)));
+  } else if (it.diffs.length) out.push(...it.diffs.map((d) => diffEl(d, ctx, it.diffs.length === 1, it.created)));
   else if (it.kind === 'agent') { if (input.prompt) out.push(el('p', { class: 'c-about', text: input.prompt })); }
-  else if (!['read', 'search', 'fetch'].includes(it.kind)) { const box = inputEl(it.input); if (box) out.push(box); }
-  if (it.links) out.push(el('ul', { class: 'c-links' }, it.links.map((l) => el('li', {}, el('a', { href: l.url, target: '_blank', rel: 'noopener noreferrer', text: l.title }), el('span', { text: hostOf(l.url) })))));
-  if (it.kind !== 'execute' && it.output && !(it.diffs && it.status === 'done')) {
+  else if (!['read', 'search', 'fetch'].includes(it.kind)) { const box = inputEl(input); if (box) out.push(box); }
+  if (it.links.length) out.push(el('ul', { class: 'c-links' }, it.links.map((l) => el('li', {}, el('a', { href: l.url, target: '_blank', rel: 'noopener noreferrer', text: l.title }), el('span', { text: hostOf(l.url) })))));
+  if (it.kind !== 'execute' && it.output && !(it.diffs.length && it.status === 'done')) {
     if (it.kind === 'agent') {
       const md = el('div', { class: 'sbv-md c-md' });
       drawText(md, it.output, { cwd: ctx.cwd });
@@ -343,15 +348,15 @@ function stepBody(it, ctx) {
       out.push((it.kind === 'read' && it.status === 'done' && readEl(it.output, readPath, ctx)) || outputEl(it.output, { cls: it.status === 'failed' ? 'is-bad' : '', label: t('chat.output') }));
     }
   }
-  if (it.images) out.push(picturesEl(it.images, ctx));
+  if (it.images.length) out.push(picturesEl(it.images, ctx));
   return out;
 }
 
 const hostOf = (u) => { try { return new URL(u).hostname.replace(/^www\./, ''); } catch (_) { return ''; } };
 const hasBody = (it) => (it.type === 'thought' ? Boolean((it.text || '').trim())
-  : it.status === 'writing' ? Boolean(typedOf(it.typing).text) : Boolean(it.output || it.links || it.diffs || it.images || it.kind === 'execute' || it.kind === 'agent' || (it.input && Object.keys(it.input).length && !['read', 'search', 'fetch'].includes(it.kind))));
+  : it.status === 'writing' ? Boolean(typedOf(it.input).text) : Boolean(it.output || it.links.length || it.diffs.length || it.images.length || it.kind === 'execute' || it.kind === 'agent' || (it.input && !['read', 'search', 'fetch'].includes(it.kind))));
 // Open without being asked: what the person will want to see. Closed by hand, it stays closed.
-const opensItself = (it) => it.type === 'tool' && it.kind === 'edit' && Boolean(it.diffs) && ['running', 'done', 'failed'].includes(it.status);
+const opensItself = (it) => it.type === 'tool' && it.kind === 'edit' && it.diffs.length > 0 && ['running', 'done', 'failed'].includes(it.status);
 
 function drawStep(e, it, ctx) {
   const kids = e.__kids; // a helper's own steps, kept through the redraws
@@ -365,7 +370,7 @@ function drawStep(e, it, ctx) {
   const peek = it.type === 'thought' && !it.live && !(open && can) ? (it.text || '').trim().split('\n')[0].replace(/[*_`#]/g, '') : '';
   // a command that comes with what it is for is told by that, with the command itself after it
   const about = it.kind === 'execute' ? it.about || '' : '';
-  if (about && (target.length > SHORT_COMMAND || (it.input && String(it.input.command || '').includes('\n')))) target = ''; // a script says little in one line: it is under the row
+  if (about && (target.length > SHORT_COMMAND || String(it.input || '').includes('\n'))) target = ''; // a script says little in one line: it is under the row
   const verb = it.type === 'thought' ? t(it.live ? 'chat.thinking' : 'chat.thought') : about || verbOf(it);
   let head = e.__head;
   if (!head) {
@@ -389,12 +394,12 @@ function drawStep(e, it, ctx) {
   if (it.type === 'thought' && e.__body.firstChild) { drawText(e.__body.firstChild, it.text || '', { cwd: ctx.cwd, live: it.live }); return; }
   if (it.status === 'writing') {
     if (!e.__typing) { e.__typing = typingEl(); e.__body.replaceChildren(e.__typing.el); }
-    e.__typing.draw(typedOf(it.typing));
+    e.__typing.draw(typedOf(it.input));
     return;
   }
   e.__typing = null;
   // the same body is not made twice: it may be scrolled, or have text selected
-  const sig = JSON.stringify([it.status, it.output, it.links, it.created, it.diffs, it.input, it.about, (it.images || []).length, Boolean(kids)]);
+  const sig = JSON.stringify([it.status, it.output, it.links, it.created, it.diffs, it.input, it.about, it.images.length, Boolean(kids)]);
   if (e.__sig === sig) return;
   e.__sig = sig;
   const body = stepBody(it, ctx);
@@ -461,9 +466,8 @@ const DRAW = {
   user(e, it, ctx) {
     e.className = 'c-user';
     const box = it.text ? el('div', { class: 'c-bubble' }, bubbleNodes(it.text, ctx)) : null;
-    e.replaceChildren(...[it.images ? picturesEl(it.images, ctx) : null, box,
-      it.waiting ? el('span', { class: 'c-tag', text: t('chat.queued'), title: t('chat.queued_title') }) : null].filter(Boolean));
-    if (box && !it.waiting) { e.append(el('div', { class: 'c-foot' }, copyButton(it.text), timeEl(it.at))); requestAnimationFrame(() => longText(e, box)); }
+    e.replaceChildren(...[it.images.length ? picturesEl(it.images, ctx) : null, box].filter(Boolean));
+    if (box && it.at) { e.append(el('div', { class: 'c-foot' }, copyButton(it.text), timeEl(it.at))); requestAnimationFrame(() => longText(e, box)); }
   },
   text(e, it, ctx) {
     e.className = 'c-answer';
@@ -480,7 +484,7 @@ const DRAW = {
     e.__text = text;
     e.dataset.live = it.live ? '1' : '0';
     drawText(e.__md, text, { cwd: ctx.cwd, live: it.live });
-    if (it.images && !e.__pics) { e.__pics = picturesEl(it.images, ctx); e.__md.after(e.__pics); }
+    if (it.images.length && !e.__pics) { e.__pics = picturesEl(it.images, ctx); e.__md.after(e.__pics); }
     if (!it.live) ctx.settled(e.__md);
   },
   thought: drawStep,
@@ -492,10 +496,10 @@ const DRAW = {
   // the agent's own list of what it is doing
   plan(e, it) {
     e.className = 'c-card c-todo';
-    const steps = it.steps || [];
-    const done = steps.filter((s) => s.status === 'completed').length;
+    const { steps } = it;
+    const done = steps.filter((s) => s.status === 'done').length;
     e.replaceChildren(el('div', { class: 'c-card-head' }, icon('plan'), el('span', { text: t('chat.todo') }), el('span', { class: 'c-meta', text: `${done}/${steps.length}` })),
-      el('ul', { class: 'c-todo-list' }, steps.map((s) => el('li', { 'data-status': s.status }, el('span', { class: 'c-tick', 'aria-hidden': 'true', text: s.status === 'completed' ? '✓' : '' }),
+      el('ul', { class: 'c-todo-list' }, steps.map((s) => el('li', { 'data-status': s.status }, el('span', { class: 'c-tick', 'aria-hidden': 'true', text: s.status === 'done' ? '✓' : '' }),
         el('span', { text: s.text }), el('span', { class: 'sr-only', text: worded(`chat.todo_${s.status}`, {}, s.status) })))));
   },
   notice(e, it, ctx) {
@@ -516,19 +520,18 @@ const DRAW = {
     e.replaceChildren(el('span', { text }), ...(why ? [why] : []));
   },
 };
-const timeEl = (at) => { const d = new Date(at || Date.now()); return el('time', { datetime: d.toISOString(), title: d.toLocaleString(locale()), text: d.toLocaleTimeString(locale(), { hour: '2-digit', minute: '2-digit' }) }); };
+const timeEl = (at) => { const d = new Date(at); return el('time', { datetime: d.toISOString(), title: d.toLocaleString(locale()), text: d.toLocaleTimeString(locale(), { hour: '2-digit', minute: '2-digit' }) }); };
 
 function drawQuestion(e, it) {
   e.hidden = it.status === 'pending'; // the request itself is on the page, with its options
   e.className = 'c-card c-qa';
-  const rows = it.answers ? Object.entries(it.answers) : (it.questions || []).map((q) => [q.text, '']);
   const none = it.status === 'denied' || it.status === 'stopped' ? t('chat.not_answered') : '';
-  e.replaceChildren(el('div', { class: 'c-card-head' }, icon('question'), el('span', { text: verbOf(it) }), !it.answers && none ? el('span', { class: 'c-meta', text: none }) : null),
-    ...rows.map(([q, a]) => el('div', { class: 'c-qa-row' }, el('div', { class: 'c-q', text: q }), a ? el('div', { class: 'c-a', text: a }) : null)));
+  e.replaceChildren(el('div', { class: 'c-card-head' }, icon('question'), el('span', { text: verbOf(it) }), none ? el('span', { class: 'c-meta', text: none }) : null),
+    ...it.answers.map(({ question: q, answer: a }) => el('div', { class: 'c-qa-row' }, el('div', { class: 'c-q', text: q }), a ? el('div', { class: 'c-a', text: a }) : null)));
 }
 
 function drawPlan(e, it, ctx) {
-  const text = it.plan || (it.input && it.input.plan) || '';
+  const text = String(inputOf(it).plan || '');
   e.className = 'c-card c-plan';
   e.hidden = it.status === 'pending'; // as a question
   const st = it.status === 'done' ? 'plan_approved' : it.status === 'denied' ? 'plan_refused' : '';
@@ -557,8 +560,8 @@ export { childrenOf };
 
 // ---- what waits for the person
 
-const optionWords = (o) => worded(`chat.opt_${o.role}`, { what: (o.what || '').split(', ').map((name) => nameOf({ name })).join(', ') }, o.label);
-const isNo = (o) => o.role === 'deny' || o.role === 'plan_keep';
+const optionWords = (o) => worded(`chat.opt_${o.code}`, { what: (o.what || '').split(', ').map((name) => nameOf({ name })).join(', ') }, o.label);
+const isNo = (o) => o.role === 'deny' || o.role === 'keep_planning';
 
 // askEl(ask, ctx, answer): a card with its buttons. answer(body) -> a promise of whether the box took it; the buttons wait for it.
 export function askEl(ask, ctx, answer) {
@@ -569,7 +572,7 @@ export function askEl(ask, ctx, answer) {
     const were = all.map((b) => b.disabled);
     for (const b of all) b.disabled = true;
     e.dataset.sent = '1';
-    if (await answer({ ask: ask.id, ...body })) return;
+    if (await answer({ ask_id: ask.id, option: null, answers: null, note: null, ...body })) return;
     delete e.dataset.sent;
     all.forEach((b, i) => { b.disabled = were[i]; });
   };
@@ -578,18 +581,18 @@ export function askEl(ask, ctx, answer) {
   if (ask.kind === 'question') questionBody(e, ask, opts, head, give);
   else {
     const command = ask.command || '';
-    const kind = ask.kind === 'plan' ? 'plan' : command ? 'execute' : ask.diffs ? 'edit' : /^mcp__/.test(ask.name || '') ? 'mcp' : 'other';
-    e.append(head(kind, t(ask.kind === 'plan' ? 'chat.ask_plan' : command ? 'chat.ask_run' : ask.diffs ? 'chat.ask_edit' : 'chat.ask_use', { name: nameOf(ask) })));
-    if (ask.about || ask.why) e.append(el('p', { class: 'c-about', text: ask.about || ask.why }));
+    const kind = ask.kind === 'plan' ? 'plan' : command ? 'execute' : ask.diffs.length ? 'edit' : /^mcp__/.test(ask.name || '') ? 'mcp' : 'other';
+    e.append(head(kind, t(ask.kind === 'plan' ? 'chat.ask_plan' : command ? 'chat.ask_run' : ask.diffs.length ? 'chat.ask_edit' : 'chat.ask_use', { name: nameOf(ask) })));
+    if (ask.text && ask.kind !== 'plan') e.append(el('p', { class: 'c-about', text: ask.text }));
     const body = el('div', { class: 'c-ask-body' });
     if (ask.kind === 'plan') {
       const md = el('div', { class: 'sbv-md c-md' });
       drawText(md, ask.text || '', { cwd: ctx.cwd });
       body.append(md);
     } else if (command) body.append(termEl(command, ''));
-    else if (ask.diffs) body.append(...ask.diffs.map((d) => diffEl(d, ctx)));
+    else if (ask.diffs.length) body.append(...ask.diffs.map((d) => diffEl(d, ctx)));
     else { // its name is in the question already
-      const said = inputEl(ask.input) || (ask.title && ask.title !== ask.name ? el('p', { class: 'c-about', text: ask.title }) : null);
+      const said = inputEl(inputOf(ask)) || (ask.title && ask.title !== ask.name ? el('p', { class: 'c-about', text: ask.title }) : null);
       if (said) body.append(said);
     }
     e.append(body);
@@ -600,12 +603,12 @@ export function askEl(ask, ctx, answer) {
         if (k.key !== 'Enter' || k.isComposing || !words.value.trim()) return;
         k.preventDefault();
         const no = ask.options.find(isNo);
-        if (no) give({ option: no.id, text: words.value.trim() });
+        if (no) give({ option: no.id, note: words.value.trim() });
       });
     }
     ask.options.forEach((o, i) => opts.append(el('button', {
-      type: 'button', class: `c-btn${isNo(o) ? '' : i === 0 ? ' is-yes' : ' is-also'}`, 'data-role': o.role || '', text: optionWords(o),
-      onClick: () => give({ option: o.id, ...(isNo(o) && words && words.value.trim() ? { text: words.value.trim() } : {}) }),
+      type: 'button', class: `c-btn${isNo(o) ? '' : i === 0 ? ' is-yes' : ' is-also'}`, 'data-role': o.code || o.role, text: optionWords(o),
+      onClick: () => give({ option: o.id, ...(isNo(o) && words && words.value.trim() ? { note: words.value.trim() } : {}) }),
     })));
     e.append(opts);
     if (words) e.append(el('div', { class: 'c-deny-row' }, words, el('span', { class: 'c-deny-hint', 'aria-hidden': 'true', text: 'Enter ↵' })));
@@ -626,26 +629,26 @@ function questionBody(e, ask, opts, head, give) {
     picked[q.id] = [];
     const title = `ask-${ask.id}-${qi}`;
     if (ask.questions.length > 1) body.append(el('h4', { id: title, text: q.text }));
-    const list = el('div', { class: 'c-choices', role: q.multi ? 'group' : 'radiogroup', 'aria-labelledby': ask.questions.length > 1 ? title : `ask-${ask.id}` });
+    const list = el('div', { class: 'c-choices', role: q.many ? 'group' : 'radiogroup', 'aria-labelledby': ask.questions.length > 1 ? title : `ask-${ask.id}` });
     const sync = () => {
-      [...list.children].forEach((b, i) => b.setAttribute('aria-checked', picked[q.id].includes(q.options[i].id) ? 'true' : 'false'));
+      [...list.children].forEach((b, i) => b.setAttribute('aria-checked', picked[q.id].includes(q.options[i].label) ? 'true' : 'false'));
       ready();
     };
     for (const o of q.options) {
-      const b = el('button', { type: 'button', class: 'c-choice', role: q.multi ? 'checkbox' : 'radio', 'aria-checked': 'false' }, el('span', { class: 'c-mark', 'aria-hidden': 'true' }),
+      const b = el('button', { type: 'button', class: 'c-choice', role: q.many ? 'checkbox' : 'radio', 'aria-checked': 'false' }, el('span', { class: 'c-mark', 'aria-hidden': 'true' }),
         el('span', { class: 'c-choice-text' }, el('span', { text: o.label }), o.about ? wordsEl('small', o.about) : null, o.preview ? previewEl(o.preview) : null));
       b.addEventListener('click', () => {
-        const on = picked[q.id].includes(o.id);
-        if (q.multi) picked[q.id] = on ? picked[q.id].filter((x) => x !== o.id) : [...picked[q.id], o.id];
+        const on = picked[q.id].includes(o.label);
+        if (q.many) picked[q.id] = on ? picked[q.id].filter((x) => x !== o.label) : [...picked[q.id], o.label];
         else {
-          picked[q.id] = [o.id];
+          picked[q.id] = [o.label];
           if (free[q.id]) free[q.id].value = ''; // one answer: the choice, or your own words
         }
         sync();
       });
       list.append(b);
     }
-    if (!q.multi) list.addEventListener('keydown', (k) => {
+    if (!q.many) list.addEventListener('keydown', (k) => {
       const d = { ArrowDown: 1, ArrowRight: 1, ArrowUp: -1, ArrowLeft: -1 }[k.key];
       const at = [...list.children].indexOf(document.activeElement);
       if (!d || at < 0) return;
@@ -655,11 +658,11 @@ function questionBody(e, ask, opts, head, give) {
       next.click();
     });
     body.append(list);
-    if (q.multi && q.options.length) body.append(el('p', { class: 'c-about', text: t('chat.more_than_one') }));
+    if (q.many && q.options.length) body.append(el('p', { class: 'c-about', text: t('chat.more_than_one') }));
     if (q.free) {
       const words = t(q.options.length ? 'chat.own_words' : 'chat.your_answer');
       const f = el('input', { type: 'text', class: 'c-ask-words', placeholder: words, 'aria-label': words, maxlength: '4000' });
-      f.addEventListener('input', () => { if (!q.multi && f.value.trim()) picked[q.id] = []; sync(); });
+      f.addEventListener('input', () => { if (!q.many && f.value.trim()) picked[q.id] = []; sync(); });
       f.addEventListener('keydown', (k) => { if (k.key === 'Enter' && !k.isComposing) { k.preventDefault(); if (!ok.disabled) ok.click(); } });
       free[q.id] = f;
       body.append(f);
@@ -669,8 +672,8 @@ function questionBody(e, ask, opts, head, give) {
   ok.addEventListener('click', () => give({
     answers: Object.fromEntries(ask.questions.map((q) => {
       const own = free[q.id] ? free[q.id].value.trim() : '';
-      if (q.multi) return [q.id, [...picked[q.id], ...(own ? [own] : [])]];
-      return [q.id, own || picked[q.id][0]];
+      if (q.many) return [q.id, [...picked[q.id], ...(own ? [own] : [])]];
+      return [q.id, own ? [own] : picked[q.id]];
     })),
   }));
   opts.append(ok, el('button', { type: 'button', class: 'c-btn', text: t('chat.skip'), onClick: () => give({ option: 'cancel' }) }));

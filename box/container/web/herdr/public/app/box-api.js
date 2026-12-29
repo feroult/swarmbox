@@ -15,7 +15,8 @@ const AWAY_MS = 1000;
 const PATIENCE = 12;
 
 const LETTERS = '0123456789ABCDEFGHJKMNPQRSTVWXYZ';
-const newRequest = () => ({ id: `req_${[...crypto.getRandomValues(new Uint8Array(26))].map((b) => LETTERS[b & 31]).join('')}`, author: { client: 'studio', device: null, actor: null } });
+/** The name of one thing a person asked: it is done once, however often it is sent. */
+export const newRequest = () => ({ id: `req_${[...crypto.getRandomValues(new Uint8Array(26))].map((b) => LETTERS[b & 31]).join('')}`, author: { client: 'studio', device: null, actor: null } });
 
 export class BoxRefusal extends Error {
   constructor(status, data, fallback) {
@@ -26,12 +27,13 @@ export class BoxRefusal extends Error {
 const problemOf = (body) => (body && body.error && body.error.code ? { error: body.error.code, message: body.error.message || '', ...(body.error.fields || {}) } : {});
 
 /** One call of a block's API: the body of its answer. `background`: a timer asks; `now`: at once or not at all (box-call.js); `direct`: whatever is known of the connection; `by`:
- *  the page's own way to ask, for one that is not the Studio (page-box.js). */
-export async function api(method, url, body, { background = false, now = false, direct = false, fallback = '', lane, by } = {}) {
+ *  the page's own way to ask, for one that is not the Studio (page-box.js); `patience`: how many times a block that is starting is asked again; `what`: its words on
+ *  the connection card, and `setting`: it is saved in Settings (box-call.js). */
+export async function api(method, url, body, { background = false, now = false, direct = false, fallback = '', lane, what, setting, keepalive, by, patience = PATIENCE } = {}) {
   const init = body === undefined ? { cache: 'no-store' }
-    : { method, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ request: newRequest(), ...body }), ...(lane ? { lane } : {}) };
+    : { method, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ request: newRequest(), ...body }), lane, what, setting, keepalive };
   const send = by || (background ? backgroundFetch : now ? boxNow : direct ? fetch : boxFetch);
-  for (let left = background || now || direct ? 0 : PATIENCE; ; left -= 1) {
+  for (let left = background || now || direct ? 0 : patience; ; left -= 1) {
     let r;
     try { r = await send(url, init); } catch (_) { throw new BoxRefusal(0, { message: t('settings.network_error') }); }
     const o = await r.json().catch(() => null);
@@ -64,3 +66,8 @@ export async function startJob(group, action, target = '', args = {}) {
     throw err;
   }
 }
+
+/** What a setting of the box is now. */
+export const readSetting = async (id) => ((await readGroup('settings', { background: true })).items.find((i) => i.id === id) || {}).value;
+/** A line of the page in the box's own log, for who looks for what went wrong on a device that is far away. It is not waited for. */
+export const trace = (kind, entries) => { actGroup('traces', 'write', kind, { entries }, { background: true, keepalive: true }).catch(() => {}); };

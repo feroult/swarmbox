@@ -138,6 +138,7 @@ LEGIT_PHRASES = [
     (r"itertools|imagetools|setuptools|libtool|autotools|mailtools|fonttools",
      "names of third-party software: Python itertools, setuptools and fonttools (the website's font subsetter), docker buildx imagetools, GNU libtool, Debian libmailtools-perl"),
     (r"\btools?\b(?=[^`.]{0,6}`(list_tabs|read_tab|look_tab|box_info|focus_tab|open_tab|close_tab|run|input|wait|say|done)`)", "the tools of the sysop's brain, named right after (`list_tabs`, `look_tab`...)"),
+    (r"why a tool was called|what another tool was given", "a call of an agent's LLM to one of its tools (the design notes of the conversation)"),
     (r"T3 Tools Inc\.", "the company of T3 Code: a third-party name"),
     (r"\*\*Its tools\*\*", "the tools of the sysop's brain (heading of a list in the design page of the addons)"),
     (r"dev-?tools", "Chrome DevTools (the protocol, the MCP server chrome-devtools-mcp): a third-party name"),

@@ -1,13 +1,12 @@
 // The user's hand on the agent list (docs/sidebar-order.md): moving a card or a group (drag, Alt+↑/↓, the menus), folding a card,
 // keeping one awake, collapsing a group, the tide's preferences, waking the quiet ones, undoing the last of these; and the clocks of
 // the tide: when the user last looked at each tab or woke it, and the time the list is drawn at (it stands still while the pointer is
-// on the list, so nothing changes height under it). The rules are in sidebar-order.js; the order itself is the server's (PATCH
-// /api/layout), which every page follows.
+// on the list, so nothing changes height under it). The rules are in sidebar-order.js; the order itself is kept by the box
+// (layout.js), and every page follows it.
 //
-// A change shows at once (the page's copy of the layout changes first), then goes to the server; its answer, or the `layout` message
-// every page gets, is the order from then on.
+// A change shows at once: the page's own copy changes first, and the box has it a moment later (layout.js says what is done when another page changed it too).
 
-import { boxFetch, boxNow } from './box-call.js';
+import { theFeed } from './feed.js';
 import { state, dom } from './state.js';
 import { t as tr } from './i18n.js';
 import { showActionToast, showTermToast } from './ui-chrome.js';
@@ -43,99 +42,22 @@ export function density() {
   return typeof v === 'string' ? v : DENSITY_DEFAULT;
 }
 
-// The page's copy of the layout, changed as the server will change it (the lists sent are whole lists)
-function applyLocal(p) {
-  const l = state.layout;
-  if (!l) return;
-  const next = {
-    groups: Array.isArray(p.groups) ? p.groups.slice() : l.groups.slice(),
-    cards: { ...l.cards },
-    collapsed: l.collapsed.slice(),
-    folded: { ...l.folded },
-    accents: { ...(l.accents || {}) },
-    prefs: { ...(l.prefs || {}), ...(p.prefs || {}) },
-    seen: { ...(l.seen || {}) },
-    woke: { ...(l.woke || {}) },
-  };
-  for (const [g, list] of Object.entries(p.cards || {})) if (next.cards[g]) next.cards[g] = list.slice();
-  for (const [g, v] of Object.entries(p.collapsed || {})) {
-    next.collapsed = next.collapsed.filter((x) => x !== g);
-    if (v) next.collapsed.push(g);
-  }
-  for (const [k, v] of Object.entries(p.folded || {})) {
-    if (v === null) delete next.folded[k];
-    else next.folded[k] = v;
-  }
-  // seen only goes forward (as on the server); woke is set or, by an undo, put back
-  for (const [k, v] of Object.entries(p.seen || {})) if (!(next.seen[k] >= v)) next.seen[k] = v;
-  for (const [k, v] of Object.entries(p.woke || {})) {
-    if (v === null) delete next.woke[k];
-    else next.woke[k] = v;
-  }
-  state.layout = next;
-}
-
-// The changes go to the server one after the other, in the order they were made (two quick ones, a fold then an open, must not
-// arrive the other way round), and the layout the server answers is taken only once none is still on its way: until then the
-// page's own copy, with every change in it, is the one drawn (a snapshot or a `layout` message meanwhile is older than it).
-let queue = Promise.resolve();
-let inFlight = 0;
-let missedRemote = false;
-export const layoutPending = () => inFlight > 0;
-
-// skippedRemoteLayout(): a `layout` message (another page's change) came while a change of this page was on its way, so the page did
-// not take it; the answer to its own change may be older than that one, so once none is on its way the page reads the layout again
-export function skippedRemoteLayout() {
-  missedRemote = true;
-}
-
-async function catchUp() {
-  try {
-    const r = await boxFetch('/api/layout');
-    const d = r.ok ? await r.json().catch(() => null) : null;
-    if (!d || !d.layout || inFlight > 0) return;
-    if (JSON.stringify(d.layout) !== JSON.stringify(state.layout)) {
-      state.layout = d.layout;
-      render();
-    }
-  } catch (_) {}
-}
-
-async function send(p, now) {
-  try {
-    const r = await (now ? boxNow : boxFetch)('/api/layout', { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(p) });
-    const d = r.ok ? await r.json().catch(() => null) : null;
-    return d && d.layout ? d.layout : null;
-  } catch (_) {
-    return null;
-  }
-}
-
-// patchLayout(p, { undo, toast, draw, quiet }): change the layout here and on the server. undo: the patch that puts it back (kept for
+// patchLayout(p, { undo, toast, draw, quiet }): change the layout here and in the box. undo: the patch that puts it back (kept for
 // Ctrl+Z and the toast's Undo); toast: what the toast says; draw: false when the caller draws the list itself (a clock, told from a
-// redraw); quiet: no warning when the server could not keep it; now: not kept for a box that is away (a clock, told again a minute
-// later: nobody asked for it, so the connection card does not name it)
-export function patchLayout(p, { undo = null, toast = '', draw = true, quiet = false, now = false } = {}) {
-  if (!state.layout) return Promise.resolve();
-  applyLocal(p);
+// redraw); quiet: no warning when the box could not keep it
+export async function patchLayout(p, { undo = null, toast = '', draw = true, quiet = false } = {}) {
+  if (!state.layout) return false;
+  const kept = theFeed().patchLayout(p);
+  state.layout = theFeed().layout();
   if (draw) render(true);
   if (undo) {
     undoStack.push(undo);
     if (undoStack.length > UNDO_MAX) undoStack.shift();
   }
   if (toast) showActionToast(toast, undo ? [{ label: tr('tabs.layout_undo'), onClick: undoLast }] : [], 6000);
-  inFlight += 1;
-  queue = queue.then(() => send(p, now)).then((layout) => {
-    inFlight -= 1;
-    if (!layout && !quiet) showTermToast(tr('tabs.layout_save_failed'), 'warn', 5000);
-    if (inFlight > 0 || !layout) return;
-    if (missedRemote) { missedRemote = false; catchUp(); return; }
-    if (JSON.stringify(layout) !== JSON.stringify(state.layout)) {
-      state.layout = layout;
-      render();
-    }
-  });
-  return queue;
+  const ok = await kept;
+  if (!ok && !quiet) showTermToast(tr('tabs.layout_save_failed'), 'warn', 5000);
+  return ok;
 }
 
 // Undo the last move or fold (Ctrl+Z in the list, or the toast's Undo)
@@ -268,7 +190,7 @@ function sendSeen(stamps) {
     const t = termOf(a);
     if (t) { seen[cardKey(t)] = ms; beats.set(a, ms); }
   }
-  if (Object.keys(seen).length) patchLayout({ seen }, { draw: false, quiet: true, now: true });
+  if (Object.keys(seen).length) patchLayout({ seen }, { draw: false, quiet: true });
 }
 
 // The clocks this browser kept before the layout had them (localStorage, by address): given to the server once, then dropped

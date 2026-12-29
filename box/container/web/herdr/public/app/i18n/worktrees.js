@@ -224,6 +224,8 @@ export default {
     parked_branch: '{branch} · parked',
 
     // Parked sessions
+    reopen_failed: 'Could not open this worktree again',
+    ask_failed: 'The agent could not be asked',
     wake_failed: 'Could not wake the parked session',
     opened_in_worktree: 'Opened in worktree {branch}',
 
@@ -482,6 +484,8 @@ export default {
     parked_branch: '{branch} · pausada',
 
     // Parked sessions
+    reopen_failed: 'Não deu para reabrir esta worktree',
+    ask_failed: 'Não deu para pedir ao agente',
     wake_failed: 'Não deu para retomar a sessão pausada',
     opened_in_worktree: 'Aberto na worktree {branch}',
 

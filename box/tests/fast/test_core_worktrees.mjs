@@ -3,7 +3,7 @@
 import { execFileSync } from 'node:child_process';
 import { describe, test } from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { ask, assert, fakeTabs, fs, path, programs, serve, tempDir, until } from '../support/core/kit.mjs';
+import { agentsIn, ask, assert, fakeTabs, fs, path, programs, serve, tempDir, until, opening } from '../support/core/kit.mjs';
 
 const PROGRAM = fileURLToPath(new URL('../../container/scripts/swarmbox-worktree.py', import.meta.url));
 const WHO = { GIT_AUTHOR_NAME: 't', GIT_AUTHOR_EMAIL: 't@t', GIT_COMMITTER_NAME: 't', GIT_COMMITTER_EMAIL: 't@t', GIT_CONFIG_GLOBAL: '/dev/null', GIT_CONFIG_NOSYSTEM: '1' };
@@ -20,7 +20,7 @@ async function world(t, { options } = {}) {
   git(repo, 'commit', '-qm', 'first');
   const p = programs(dir, { 'swarmbox-worktree': `exec python3 ${PROGRAM} "$@"` });
   const tabs = fakeTabs();
-  const env = { ...WHO, ...p.env, SB_DATA_DIR: path.join(dir, 'data'), XDG_CONFIG_HOME: path.join(home, '.config') };
+  const env = { ...WHO, ...p.env, SWARMBOX_AGENTS_CMD: agentsIn(dir), SB_DATA_DIR: path.join(dir, 'data'), XDG_CONFIG_HOME: path.join(home, '.config') };
   const again = () => serve(t, dir, { env, tabs, ...options });
   const s = await again();
   const w = { ...s, dir, home, repo, tabs, p, again, env };
@@ -55,6 +55,21 @@ describe('worktrees', { concurrency: 8 }, () => {
     assert.equal((await w.api.bad('GET', '/v1/worktrees/status?worktree=wt_0000000000')).code, 'not_a_worktree');
     assert.equal((await w.api.bad('GET', '/v1/worktrees/status?worktree=relative')).code, 'bad_path');
     assert.match((await w.api.group(`worktrees/diff?worktree=${one.worktree}`)).diff, /^$|a\.txt/);
+  });
+
+  test('a session opened in a worktree nobody is in is of that worktree, and a part of a repository begins in the same part of a new one', async (t) => {
+    const w = await world(t);
+    const wt = w.made('calc');
+    const { session: s } = await w.api.post('/v1/sessions', opening({ agent: 'demo', view: 'terminal', folder: { root: 'box', path: wt.path.slice(1) } }));
+    assert.deepEqual([s.worktree.branch, s.worktree.base], ['calc', 'main']);
+    fs.mkdirSync(path.join(w.repo, 'mobile'));
+    fs.writeFileSync(path.join(w.repo, 'mobile', 'b.txt'), 'x');
+    git(w.repo, 'add', '.');
+    git(w.repo, 'commit', '-qm', 'a part');
+    const { session: p } = await w.api.post('/v1/sessions', opening({ agent: 'demo', view: 'terminal', folder: { root: 'home', path: 'shop/mobile' }, worktree: { base: null } }));
+    assert.match(p.folder.path, /\/mobile$/);
+    const { session: main } = await w.api.post('/v1/sessions', opening({ agent: 'demo', view: 'terminal', folder: { root: 'home', path: 'shop' } }));
+    assert.equal(main.worktree, null);
   });
 
   test('merging tells the world, and with clean the worktree, its branch and its agent go', async (t) => {

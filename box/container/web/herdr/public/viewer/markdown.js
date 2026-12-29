@@ -1,12 +1,12 @@
 /* Lightweight, XSS-safe GitHub Flavored Markdown renderer, with GitHub's allowlist of raw HTML. */
 
 import {
-  encodeRawUrl,
   escHtml,
   isExternalUrl,
   resolveRelativePath,
 } from './utils.js';
 import { highlightCode } from './highlight.js';
+import { rawUrl } from '../app/box-files.js';
 import { t } from '../app/i18n.js';
 
 // Raw HTML, as GitHub allows it in Markdown: these tags and attributes only, with every URL checked.
@@ -71,13 +71,13 @@ function sanitizeTag(close, name, rawAttrs, baseDir) {
     } else if (key === 'src' && (tag === 'img' || tag === 'source')) {
       const u = safeUrl(val, true);
       if (!u || u.kind === 'anchor') continue;
-      attrs += ' src="' + escHtml(u.kind === 'external' ? u.url : encodeRawUrl(resolveRelativePath(baseDir, u.url))) + '"';
+      attrs += ' src="' + escHtml(u.kind === 'external' ? u.url : rawUrl(resolveRelativePath(baseDir, u.url))) + '"';
     } else if (key === 'srcset' && (tag === 'img' || tag === 'source')) {
       const parts = val.split(',').map((c) => c.trim()).filter(Boolean).map((c) => {
         const [url, ...desc] = c.split(/\s+/);
         const u = safeUrl(url, true);
         if (!u || u.kind === 'anchor') return null;
-        return [u.kind === 'external' ? u.url : encodeRawUrl(resolveRelativePath(baseDir, u.url))].concat(desc).join(' ');
+        return [u.kind === 'external' ? u.url : rawUrl(resolveRelativePath(baseDir, u.url))].concat(desc).join(' ');
       });
       if (parts.length && parts.every(Boolean)) attrs += ' srcset="' + escHtml(parts.join(', ')) + '"';
     } else if (HTML_ATTRS.has(key)) {
@@ -149,7 +149,7 @@ export function renderInlineMd(text, baseDir) {
       imgUrl = rawSrc;
     } else {
       resolvedPath = resolveRelativePath(baseDir, rawSrc);
-      imgUrl = encodeRawUrl(resolvedPath);
+      imgUrl = rawUrl(resolvedPath);
     }
     const attrs = resolvedPath ? ' data-preview-path="' + escHtml(resolvedPath) + '"' : '';
     const titleAttr = title ? ' title="' + escHtml(title) + '"' : '';

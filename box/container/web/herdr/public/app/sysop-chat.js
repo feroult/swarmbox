@@ -2,12 +2,12 @@
 
 import { state, dom, actions, applyAgentColor } from './state.js';
 import { ICO_CLOCK_SVG, ICO_BOLT_SVG, ICO_BELL_SVG, tabDisplayName, tabAgentKind, pixelIconHtml, makeMiniPixelIcon } from './icons.js';
-import { showTermToast } from './ui-chrome.js';
-import { boxFetch } from './box-call.js';
+import { showTermToast, tried } from './ui-chrome.js';
+import { answerBot, stopTurn } from './bot-ask.js';
 import { phase, fmtAgo, fmtClock, syncContext } from './sysop-context.js';
 import { showSysopEvents, syncSysopViews, renderEvents, stoppedWords, resumeButton, refusalWords, notifyWords } from './sysop-events.js';
 import { aboutLine, failCause as causeOf, failSentence as causeSentence, failShort } from './sysop-mission.js';
-import { t, has, errorText, locale, setBotName } from './i18n.js';
+import { t, has, locale, setBotName } from './i18n.js';
 import { sysopPanelState, pickPlaceholder, fitsOneLine, fitWhole, DOWN_PANELS } from './sysop-layout.js';
 import { syncSysopConnect } from './sysop-connect.js';
 import { autonomyWord, getActiveSessionId, projectSysopSession, renderSysopSessions, sessionDisplayName } from './sysop-sessions.js';
@@ -226,12 +226,7 @@ export function renderQuestionCard(sysop) {
 export async function sendAnswer(id, text) {
   const answer = String(text || '').trim();
   if (!answer) return;
-  const r = await boxFetch('/api/bot/answer', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id, answer, session: getActiveSessionId() }) });
-  if (!r.ok) {
-    const data = await r.json().catch(() => ({}));
-    showTermToast(errorText(data, t('sysop.answer_not_waiting')), 'error', 4000);
-    return;
-  }
+  if (!(await tried(() => answerBot(id, answer), 'sysop.answer_not_waiting', 4000))) return;
   dom.questionCardEl.classList.add('hidden');
   shownQuestionId = id;      // hidden until the snapshot drops it (or a new question comes)
   clearInterval(questionTimer);
@@ -2333,12 +2328,7 @@ function announceTurnEnds(turns) {
 export function stopSysop(goalId = null) {
   const id = goalId || state.sysopRunningId;
   if (!id) return Promise.resolve();
-  const payload = { goal_id: String(id), session: getActiveSessionId() };
-  return boxFetch('/api/bot/stop', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(payload),
-  }).catch(() => {});
+  return stopTurn(String(id), getActiveSessionId()).catch(() => {});
 }
 
 // the queue strip, rebuilt only when what it shows changed (a live region: each rebuild is read); the × you are on keeps the focus

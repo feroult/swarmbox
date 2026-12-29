@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """The Previews page (public/previews.js) and the Studio toolbar's Previews badge (public/app/studio-dock.js).
 
-Tests theme syncing from /api/theme, status dot accessible names and command titles, and the dock button's accessible name.
+Tests theme syncing from the box's settings, status dot accessible names and command titles, and the dock button's accessible name.
 Run with: python3 -W error tests/fast/test_previews_page.py
 """
 import json
@@ -33,15 +33,12 @@ const doc = {
   querySelector: (sel) => (sel === 'meta[name="theme-color"]' ? meta : null),
 };
 const { syncTheme, applyTheme } = await import('./previews.js');
-const fakeFetch = (theme) => async (url) => {
-  if (url !== '/api/theme') throw new Error('unexpected ' + url);
-  return { ok: true, async json() { return { theme }; } };
-};
-await syncTheme(doc, fakeFetch('nord'));
+const fakeRead = (theme) => async () => theme;
+await syncTheme(doc, fakeRead('nord'));
 const nord = { theme: doc.documentElement.dataset.theme, color: meta.content };
-await syncTheme(doc, fakeFetch('catppuccin'));
+await syncTheme(doc, fakeRead('catppuccin'));
 const cat = { theme: doc.documentElement.dataset.theme, color: meta.content };
-await syncTheme(doc, fakeFetch('catppuccin-latte'));
+await syncTheme(doc, fakeRead('catppuccin-latte'));
 const latte = { theme: doc.documentElement.dataset.theme, color: meta.content };
 applyTheme('not-a-theme', doc);
 const fallback = { theme: doc.documentElement.dataset.theme, color: meta.content };

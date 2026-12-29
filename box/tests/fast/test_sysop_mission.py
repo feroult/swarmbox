@@ -82,7 +82,7 @@ class NowView(unittest.TestCase):
     def test_a_schedule_row_says_when_it_runs_its_last_run_and_the_next_and_opens_to_its_runs_as_ranges(self):
         got = self.run_now(r"""
 const calls = [];
-globalThis.fetch = async (url, o) => { calls.push([url, JSON.parse(o.body)]); return { ok: true, json: async () => ({}) }; };
+(await import('./feed.js')).theFeed().bots.ask = async (...a) => { calls.push(a.slice(0, 3)); return {}; };
 state.terminals = [];
 show(snap([auto]));
 const row = box.querySelector('.sysop-now-auto');
@@ -127,7 +127,7 @@ process.exit(0);   // the undo toast's timer
         self.assertEqual(got["focus"], "sysop-now-toggle")
         # the run's clock time, as the chat's row and Events say it (G75), never "now"
         self.assertRegex(got["head"], r"^run 38 · [A-Z][a-z]{2} \d+ \d\d:\d\d [AP]M · nothing new$")
-        self.assertEqual(got["calls"], [["/api/bot/automation", {"id": "a2", "action": "pause"}]])
+        self.assertEqual(got["calls"], [["POST", "/routines/a2", {"action": "pause"}]])
         self.assertTrue(got["pt"][0].startswith("a cada 2 min · próxima "), got["pt"])
         self.assertRegex(got["pt"][1], r"^execução 38 · \d+ de [a-z]{3}\.? \d\d:\d\d · nada de novo$")
 
@@ -242,7 +242,7 @@ console.log(JSON.stringify(evBox.querySelectorAll('.sysop-sysev').map((r) => ({ 
     def test_cancel_shows_an_undo_toast_and_leaves_the_row_dim_and_undo_calls_restore(self):
         got = self.run_now(r"""
 const calls = [];
-globalThis.fetch = async (url, o) => { calls.push(JSON.parse(o.body).action); return { ok: true, json: async () => ({}) }; };
+(await import('./feed.js')).theFeed().bots.ask = async (m, where, body) => { calls.push(body.action); return {}; };
 state.terminals = [];
 show(snap([auto]));
 box.querySelector('.sysop-now-menu-btn').click();

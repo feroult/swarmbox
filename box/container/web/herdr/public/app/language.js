@@ -13,7 +13,7 @@ const IDS = { ui: 'language.people', agent: 'language.agents', detected: 'langua
 async function save(field, choice) {
   await applySettings({ [IDS[field]]: choice }, { settings: {} });
   const now = { ...state.language, [field]: choice };
-  state.language = { ...now, resolved: [now.agent, now.ui, now.detected].find((l) => l && l !== 'auto') || null };
+  state.language = { ...now, resolved: [now.agent, now.ui, now.detected].find((l) => l && l !== 'auto' && l !== 'none') || null };
 }
 
 // At load: the language of the browser, best effort (a box that does not answer keeps what it knew).

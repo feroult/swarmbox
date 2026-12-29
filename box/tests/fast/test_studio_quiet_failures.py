@@ -150,6 +150,7 @@ class CardMenu(unittest.TestCase):
         got = run_node(self, r"""
 const chrome = await import('./ui-chrome.js');
 state.terminals = [{ address: 'a1', name: 'api', labels: {} }];
+(await import('./feed.js')).theFeed().facts.screens.set('a1', { tab: 'a1', session: 'ses_a1' });
 globalThis.answer = () => (""" + REFUSED + r""");
 await chrome.commitInlineRename('a1', 'new name');
 const refused = toast();
@@ -160,7 +161,7 @@ console.log(JSON.stringify({ refused, offline: toast(), calls }));
         self.assertEqual(got["refused"]["tone"], "error")
         self.assertIn("disk full", got["refused"]["text"])
         self.assertEqual(got["offline"], {"text": "Could not rename the session.", "tone": "error"})
-        self.assertEqual(got["calls"], ["PATCH /api/tabs/a1", "PATCH /api/tabs/a1"])
+        self.assertEqual(got["calls"], ["PATCH /box/v1/sessions/ses_a1", "PATCH /box/v1/sessions/ses_a1"])
 
     def test_a_parked_session_is_said_forgotten_only_after_the_core_closed_it(self):
         got = run_node(self, r"""
@@ -177,10 +178,11 @@ console.log(JSON.stringify({ refused, removed: toast() }));
         self.assertIn("disk full", got["refused"]["text"])
         self.assertEqual(got["removed"]["text"], "Session dismissed")
 
-    def test_the_fallback_close_shows_a_failed_delete(self):
+    def test_a_tab_that_does_not_close_says_so(self):
         got = run_node(self, r"""
 const chrome = await import('./ui-chrome.js');
-actions.requestCloseTab = undefined;
+actions.requestCloseTab = (await import('./worktrees.js')).requestCloseTab;
+(await import('./feed.js')).theFeed().facts.screens.set('a1', { tab: 'a1', session: 'ses_a1' });
 globalThis.answer = () => null;
 chrome.openCardMenu({ address: 'a1', name: 'api', labels: {} }, null);
 const close = document.body.querySelector('.is-danger');
@@ -188,7 +190,7 @@ await close.click(); await tick();
 console.log(JSON.stringify({ toast: toast(), calls }));
 """)
         self.assertEqual(got["toast"], {"text": "Could not close the tab.", "tone": "error"})
-        self.assertEqual(got["calls"], ["DELETE /api/tabs/a1"])
+        self.assertEqual(got["calls"], ["POST /box/v1/sessions/ses_a1/actions"])
 
 
 @unittest.skipUnless(shutil.which("node"), "node not on PATH")

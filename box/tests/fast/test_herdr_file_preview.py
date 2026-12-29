@@ -39,104 +39,8 @@ def run_node_json(script, env=None):
     return json.loads(p.stdout)
 
 
-# A gateway (server.mjs) on 127.0.0.1 at a random port, with a fake hc and no websocket package; `base` and getJson() are in scope.
-GATEWAY_PRELUDE = """
-import { registerHooks } from 'node:module';
-if (typeof registerHooks === 'function') {
-  registerHooks({
-    resolve(specifier, context, next) {
-      if (specifier === 'ws') return { shortCircuit: true, url: 'data:text/javascript,export class WebSocketServer { constructor(){ this.clients = new Set(); } on(){} handleUpgrade(){} }' };
-      return next(specifier, context);
-    },
-  });
-}
-const { createGateway } = await import('./server.mjs');
-const fakeHc = { terminals: new Map(), on() {}, proc: null, close() {} };
-const { server } = createGateway({ hc: fakeHc });
-await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
-const base = `http://127.0.0.1:${server.address().port}`;
-const getJson = async (u) => {
-  const r = await fetch(base + u, { signal: AbortSignal.timeout(5000) });
-  const text = await r.text();
-  let body = null;
-  try { body = JSON.parse(text); } catch (_) {}
-  return { status: r.status, body, text };
-};
-const q = (p) => encodeURIComponent(p);
-const rawUrl = (abs) => '/api/files/raw' + abs.split('/').map(encodeURIComponent).join('/');
-"""
-
-
 @unittest.skipUnless(NODE, "node not installed")
 class FilePreviewTests(unittest.TestCase):
-    def setUp(self):
-        self.tmp = tempfile.mkdtemp(prefix="sb-preview-test-")
-        self.home = os.path.join(self.tmp, "home")
-        os.makedirs(os.path.join(self.home, "report", "shots"), exist_ok=True)
-        os.makedirs(os.path.join(self.home, ".ssh"), exist_ok=True)
-        os.makedirs(os.path.join(self.home, ".swarmbox"), exist_ok=True)
-
-        with open(os.path.join(self.home, "report", "PROPOSALS.md"), "w", encoding="utf-8") as f:
-            f.write("# Audit Report\n\n![Hero](shots/01.png)\n\nSee [metrics](metrics.json).\n")
-        with open(os.path.join(self.home, "report", "metrics.json"), "w", encoding="utf-8") as f:
-            f.write('{"checks": 16, "passed": true}\n')
-        with open(os.path.join(self.home, "report", "index.html"), "w", encoding="utf-8") as f:
-            f.write("<!doctype html><h1>Interactive</h1><img src='shots/01.png'>\n")
-        # Minimal valid 1x1 PNG
-        png_bytes = (
-            b"\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR\x00\x00\x00\x01\x00\x00\x00\x01"
-            b"\x08\x06\x00\x00\x00\x1f\x15\xc4\x89\x00\x00\x00\nIDATx\x9cc\x00\x01"
-            b"\x00\x00\x05\x00\x01\r\n-\xb4\x00\x00\x00\x00IEND\xaeB`\x82"
-        )
-        with open(os.path.join(self.home, "report", "shots", "01.png"), "wb") as f:
-            f.write(png_bytes)
-        with open(os.path.join(self.home, ".ssh", "id_rsa"), "w", encoding="utf-8") as f:
-            f.write("PRIVATE KEY\n")
-        with open(os.path.join(self.home, ".swarmbox", "env"), "w", encoding="utf-8") as f:
-            f.write("ANTHROPIC_API_KEY=secret\n")
-
-    def tearDown(self):
-        shutil.rmtree(self.tmp, ignore_errors=True)
-
-    def test_resolve_and_security_guards(self):
-        res = run_node_json(f"""
-            import * as fp from './file-preview.mjs';
-            const home = {json.dumps(self.home)};
-            const md = fp.resolveAndStat('~/report/PROPOSALS.md#L2-L5', {{ homeDir: home }});
-            const relDir = fp.resolveAndStat('shots/', {{ cwd: home, fallbackDir: home + '/report', homeDir: home }});
-            const fileUri = fp.resolveAndStat('file://' + home + '/report/metrics.json:1:5', {{ homeDir: home }});
-            const outside = fp.resolveAndStat('/etc/passwd', {{ homeDir: home }});
-            const ssh = fp.resolveAndStat('~/.ssh/id_rsa', {{ homeDir: home }});
-            const envFile = fp.resolveAndStat('~/.swarmbox/env', {{ homeDir: home }});
-            const htmlHdr = fp.sandboxHeadersForRaw('html', 'index.html', false);
-            const dlHdr = fp.sandboxHeadersForRaw('code', 'metrics.json', true);
-            console.log(JSON.stringify({{ md, relDir, fileUri, outside, ssh, envFile, htmlHdr, dlHdr }}));
-        """)
-        self.assertTrue(res["md"]["ok"])
-        self.assertEqual(res["md"]["category"], "markdown")
-        self.assertEqual(res["md"]["line"], 2)
-        self.assertEqual(res["md"]["endLine"], 5)
-
-        self.assertTrue(res["relDir"]["ok"])
-        self.assertEqual(res["relDir"]["kind"], "dir")
-        self.assertTrue(res["relDir"]["path"].endswith("/report/shots"))
-
-        self.assertTrue(res["fileUri"]["ok"])
-        self.assertEqual(res["fileUri"]["category"], "json")
-        self.assertEqual(res["fileUri"]["line"], 1)
-
-        self.assertFalse(res["outside"]["ok"])
-        self.assertEqual(res["outside"]["status"], 403)
-        self.assertFalse(res["ssh"]["ok"])
-        self.assertEqual(res["ssh"]["status"], 403)
-        self.assertFalse(res["envFile"]["ok"])
-        self.assertEqual(res["envFile"]["status"], 403)
-
-        csp = res["htmlHdr"]["Content-Security-Policy"]
-        self.assertIn("sandbox allow-scripts", csp)
-        self.assertNotIn("allow-same-origin", csp)
-        self.assertIn("attachment;", res["dlHdr"]["Content-Disposition"])
-
     def test_pathlinks_extraction(self):
         sample = (
             "• Relatório ilustrado completo: ~/.gemini/antigravity-cli/brain/abc/scratch/pixel-perfect-audit/PROPOSALS.md\n"
@@ -189,7 +93,7 @@ class FilePreviewTests(unittest.TestCase):
             console.log(JSON.stringify({{ html }}));
         """)
         html = res["html"]
-        self.assertIn("/api/files/raw/home/agent/report/shots/01.png", html)
+        self.assertIn("/box/v1/files/raw/box/home/agent/report/shots/01.png", html)
         self.assertIn('data-local-path="/home/agent/report/metrics.json"', html)
         self.assertIn("sbv-md-alert-tip", html)
         self.assertIn("<table>", html)
@@ -211,7 +115,7 @@ class FilePreviewTests(unittest.TestCase):
         html = res["html"]
         self.assertIn('<div align="center">\n<h1 id="title">Title</h1>\n</div>', html)
         self.assertIn('<a href="#" class="sbv-md-local-link" data-local-path="/home/agent/report/LICENSE">'
-                      '<img src="/api/files/raw/home/agent/report/shots/01.png" width="64" loading="lazy"></a> &nbsp;', html)
+                      '<img src="/box/v1/files/raw/box/home/agent/report/shots/01.png" width="64" loading="lazy"></a> &nbsp;', html)
         self.assertIn("<kbd>Ctrl</kbd> <b>b</b> <a>j</a> &lt;iframe", html)
         self.assertIn('data-local-path="/home/agent/report/x.md"><code>k</code></a>', html)
         self.assertNotIn("onerror", html)
@@ -241,8 +145,8 @@ class FilePreviewTests(unittest.TestCase):
               bare: pick({ error: 'not_found' }, 'notes.md'),
               top: pick({ error: 'not_found' }, '/gone'),
               home: pick({ error: 'not_found' }, '~'),
-              outside: pick({ error: 'outside_root' }, '/etc/hostname'),
-              restricted: pick({ error: 'restricted_path' }, '~/.ssh'),
+              outside: pick({ error: 'outside' }, '/etc/hostname'),
+              restricted: pick({ error: 'secret' }, '~/.ssh'),
               other: pick({ error: 'not_a_file' }, '~/x'),
               down: pick(null, '~/x', true),
             }));
@@ -317,148 +221,11 @@ class FilePreviewTests(unittest.TestCase):
         self.assertIn('<span class="sbv-tok-add">+new</span>', res["diffHtml"])
         self.assertTrue(res["bigFallbackPlain"])
 
-    def test_http_endpoints(self):
-        res = run_node_json(
-            f"""
-            import {{ registerHooks }} from 'node:module';
-            if (typeof registerHooks === 'function') {{
-              registerHooks({{
-                resolve(specifier, context, next) {{
-                  if (specifier === 'ws') return {{ shortCircuit: true, url: 'data:text/javascript,export class WebSocketServer {{ constructor(){{ this.clients = new Set(); }} on(){{}} handleUpgrade(){{}} }}' }};
-                  return next(specifier, context);
-                }},
-              }});
-            }}
-            const {{ createGateway }} = await import('./server.mjs');
-            const fakeHc = {{ terminals: new Map(), on() {{}}, proc: null, close() {{}} }};
-            const {{ server }} = createGateway({{ hc: fakeHc }});
-            await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
-            const port = server.address().port;
-            const base = `http://127.0.0.1:${{port}}`;
-            const getJson = async (u) => {{
-              const r = await fetch(base + u);
-              return {{ status: r.status, body: await r.json() }};
-            }};
-            const statMd = await getJson('/api/files/stat?path=' + encodeURIComponent('~/report/PROPOSALS.md'));
-            const listDir = await getJson('/api/files/list?path=' + encodeURIComponent('~/report/shots'));
-            const readJson = await getJson('/api/files/read?path=' + encodeURIComponent('~/report/metrics.json'));
-            const blocked = await getJson('/api/files/stat?path=' + encodeURIComponent('/etc/passwd'));
-            const rawHtmlRes = await fetch(base + '/api/files/raw' + {json.dumps(self.home)} + '/report/index.html');
-            const rawHtmlCsp = rawHtmlRes.headers.get('content-security-policy') || '';
-            const rawPngRes = await fetch(base + '/api/files/raw' + {json.dumps(self.home)} + '/report/shots/01.png');
-            const viewRes = await fetch(base + '/view?path=' + encodeURIComponent('~/report/PROPOSALS.md'));
-            const viewText = await viewRes.text();
-            server.close();
-            console.log(JSON.stringify({{
-              statMd, listDir, readJson, blocked,
-              rawHtmlStatus: rawHtmlRes.status, rawHtmlCsp,
-              rawPngStatus: rawPngRes.status, rawPngType: rawPngRes.headers.get('content-type'),
-              viewStatus: viewRes.status, hasViewerRoot: viewText.includes('standalone-viewer'),
-            }}));
-            """,
-            env=self.gateway_env(),
-        )
-        self.assertEqual(res["statMd"]["status"], 200)
-        self.assertEqual(res["statMd"]["body"]["category"], "markdown")
-        self.assertEqual(res["listDir"]["status"], 200)
-        self.assertEqual(len(res["listDir"]["body"]["items"]), 1)
-        self.assertEqual(res["listDir"]["body"]["items"][0]["name"], "01.png")
-        self.assertEqual(res["readJson"]["status"], 200)
-        self.assertIn('"checks": 16', res["readJson"]["body"]["content"])
-        self.assertEqual(res["blocked"]["status"], 403)
-        self.assertEqual(res["rawHtmlStatus"], 200)
-        self.assertIn("sandbox allow-scripts", res["rawHtmlCsp"])
-        self.assertNotIn("allow-same-origin", res["rawHtmlCsp"])
-        self.assertEqual(res["rawPngStatus"], 200)
-        self.assertEqual(res["rawPngType"], "image/png")
-        self.assertEqual(res["viewStatus"], 200)
-        self.assertTrue(res["hasViewerRoot"])
-
     def gateway_env(self):
         run = os.path.join(self.tmp, "run")
         return {"HOME": self.home, "SWARMBOX_HC_AUTOSTART": "0", "SB_RUN_DIR": run,
                 "SB_BUS_SOCKET": os.path.join(run, "bus.sock")}
 
-    def test_the_agents_credentials_are_refused_everywhere(self):
-        paths = (".claude/.credentials.json", ".codex/auth.json", ".grok/auth.json", ".copilot/config.json", ".local/share/opencode/auth.json", ".config/gh/hosts.yml",
-                 ".git-credentials", ".docker/config.json", ".kube/config")
-        for rel in paths:
-            full = os.path.join(self.home, rel)
-            os.makedirs(os.path.dirname(full), exist_ok=True)
-            with open(full, "w", encoding="utf-8") as f:
-                f.write("token\n")
-        res = run_node_json(GATEWAY_PRELUDE + f"""
-            const home = {json.dumps(self.home)};
-            const out = {{}};
-            for (const rel of {json.dumps(paths)}) {{
-              const abs = home + '/' + rel;
-              const dir = abs.slice(0, abs.lastIndexOf('/'));
-              const listed = (await getJson('/api/files/list?path=' + q(dir))).body.items.map((i) => i.name);
-              out[rel] = {{
-                stat: await getJson('/api/files/stat?path=' + q(abs)),
-                read: await getJson('/api/files/read?path=' + q(abs)),
-                raw: (await getJson(rawUrl(abs))).status,
-                listed,
-              }};
-            }}
-            server.close();
-            console.log(JSON.stringify(out));
-            """, env=self.gateway_env())
-        for rel in paths:
-            with self.subTest(rel):
-                got = res[rel]
-                self.assertEqual((got["stat"]["status"], got["stat"]["body"]["error"]), (403, "restricted_path"))
-                self.assertEqual((got["read"]["status"], got["read"]["body"]["error"]), (403, "restricted_path"))
-                self.assertEqual(got["raw"], 403)
-                self.assertNotIn(os.path.basename(rel), got["listed"])
-
-    @unittest.skipIf(hasattr(os, "geteuid") and os.geteuid() == 0, "root reads a chmod 000 file")
-    def test_a_file_that_cannot_be_read_gets_a_reply_and_the_server_stays_up(self):
-        locked = os.path.join(self.home, "report", "locked.txt")
-        with open(locked, "w", encoding="utf-8") as f:
-            f.write("x")
-        os.chmod(locked, 0)
-        gone = os.path.join(self.home, "report", "gone.txt")
-        res = run_node_json(GATEWAY_PRELUDE + f"""
-            const http = await import('node:http');
-            const {{ streamFile }} = await import('./routes-system.mjs');
-            const locked = {json.dumps(locked)};
-            const raw = await getJson(rawUrl(locked));
-            const read = await getJson('/api/files/read?path=' + q(locked));
-            const next = await getJson('/api/files/stat?path=' + q({json.dumps(self.home + "/report/metrics.json")}));
-            // A file deleted between the route's stat and its read: the stream finds nothing to open.
-            const one = http.createServer((req, res) => streamFile(res, {json.dumps(gone)}, 200, {{ 'Content-Type': 'text/plain' }}));
-            await new Promise((resolve) => one.listen(0, '127.0.0.1', resolve));
-            const r = await fetch(`http://127.0.0.1:${{one.address().port}}/`, {{ signal: AbortSignal.timeout(5000) }});
-            const deleted = {{ status: r.status, text: await r.text() }};
-            one.close();
-            server.close();
-            console.log(JSON.stringify({{ raw, read, next: next.status, deleted }}));
-            """, env=self.gateway_env())
-        self.assertEqual((res["raw"]["status"], res["raw"]["body"]["error"]), (403, "forbidden"))
-        self.assertEqual((res["read"]["status"], res["read"]["body"]["error"]), (403, "forbidden"))
-        self.assertEqual(res["next"], 200)
-        self.assertEqual((res["deleted"]["status"], json.loads(res["deleted"]["text"])["error"]), (404, "not_found"))
-        for text in (res["raw"]["text"], res["read"]["text"], res["deleted"]["text"]):
-            self.assertNotIn(self.tmp, text)
-
-    def test_a_fifo_is_not_a_file_and_is_never_opened(self):
-        fifo = os.path.join(self.home, "report", "pipe")
-        os.mkfifo(fifo)
-        res = run_node_json(GATEWAY_PRELUDE + f"""
-            const fifo = {json.dumps(fifo)};
-            const started = Date.now();
-            const stat = await getJson('/api/files/stat?path=' + q(fifo));
-            const read = await getJson('/api/files/read?path=' + q(fifo));
-            const raw = await getJson(rawUrl(fifo));
-            const ms = Date.now() - started;
-            server.close();
-            console.log(JSON.stringify({{ stat, read, raw, ms }}));
-            """, env=self.gateway_env())
-        self.assertEqual((res["stat"]["status"], res["stat"]["body"]["kind"]), (200, "other"))
-        self.assertEqual((res["read"]["status"], res["read"]["body"]["error"]), (400, "not_a_file"))
-        self.assertEqual((res["raw"]["status"], res["raw"]["body"]["error"]), (400, "not_a_file"))
-        self.assertLess(res["ms"], 1000)
 
 
 if __name__ == "__main__":

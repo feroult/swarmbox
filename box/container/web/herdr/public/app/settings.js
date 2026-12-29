@@ -2,8 +2,8 @@
 // staged host config bar, live addon actions, and About popover.
 
 import { UI_SIZES, setUiSize, uiSize } from './ui-scale.js';
-import { boxFetch } from './box-call.js';
-import { state, dom, actions, refreshAgentRegistry } from './state.js';
+import { botLogin } from './bot-ask.js';
+import { state, dom, actions } from './state.js';
 import {
   DEFAULT_THEME,
   THEMES,
@@ -22,6 +22,7 @@ import { LANGUAGE_NAMES, browserUiLocale, saveAgentLanguage, saveUiLanguage } fr
 import { t, has, locale, errorText } from './i18n.js';
 import { copyText, el } from './dom.js';
 import { SHORTCUTS, SHORTCUT_GROUPS, formatShortcut } from './shortcuts.js';
+import { patchLayout } from './sidebar-layout.js';
 import { TIDE_CHOICES, TIDE_DEFAULT } from './sidebar-order.js';
 import { followJob, kindOf, lineOf, problemOf, runningJobs, startJob } from './jobs.js';
 import { actGroup, readGroup } from './box-api.js';
@@ -43,21 +44,14 @@ import {
 import { renderMicCheck } from './mic-check.js';
 
 // "Quiet agents doze after": after how many minutes an agent with nothing for the user dozes to one line in the sidebar's Tide (the
-// layout's preference, PATCH /api/layout; sidebar-order.js TIDE_CHOICES)
+// layout's preference; sidebar-order.js TIDE_CHOICES)
 function foldIdleRow() {
   const label = (n) => (n === 0 ? t('settings.fold_idle_never') : n === 60 ? t('settings.fold_idle_hour') : t('settings.fold_idle_min', { n }));
   const current = state.layout && state.layout.prefs && typeof state.layout.prefs.fold_after_min === 'number'
     ? state.layout.prefs.fold_after_min : TIDE_DEFAULT;
   const seg = segRadios('s-seg-fold-idle', TIDE_CHOICES.map((n) => ({ id: String(n), label: label(n) })), String(current), async (id) => {
-    const r = await boxFetch('/api/layout', {
-      method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ prefs: { fold_after_min: Number(id) } }),
-    }).catch(() => null);
-    const d = r && r.ok ? await r.json().catch(() => null) : null;
-    if (d && d.layout) {
-      state.layout = d.layout;
-      if (typeof actions.renderTabs === 'function') actions.renderTabs(true);
-      flashSettingsFeedback(t('settings.saved'));
-    } else flashSettingsFeedback(errorText(r && !r.ok ? await r.json().catch(() => null) : null, t('settings.save_failed')), 'warn');
+    if (await patchLayout({ prefs: { fold_after_min: Number(id) } }, { quiet: true })) flashSettingsFeedback(t('settings.saved'));
+    else flashSettingsFeedback(t('settings.save_failed'), 'warn');
     renderSettingsBody();
   });
   return el('div', { class: 's-row' }, [
@@ -390,7 +384,6 @@ export async function loadBoxConfig(force = false) {
   state.boxConfigError = '';
   try {
     state.boxConfig = await readBoxConfig();
-    await refreshAgentRegistry();   // the Default Agent choices and the placeholders come from it
     if (dom.settingsVersionEl && state.boxConfig.version) {
       dom.settingsVersionEl.textContent = aboutVersionLine(state.boxConfig);
     }
@@ -1050,11 +1043,7 @@ function renderSysopLogin() {
 
 async function disconnectSysop() {
   let login = null;
-  try {
-    const r = await boxFetch('/api/bot/connect', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action: 'disconnect' }) });
-    const j = await r.json().catch(() => ({}));
-    login = j && j.login;
-  } catch (_) { login = null; }
+  try { login = await botLogin('forget'); } catch (_) { login = null; }
   askDisconnect = false;
   if (login && state.lastRawSysop) {
     state.lastRawSysop = { ...state.lastRawSysop, login };

@@ -3,7 +3,7 @@
 //
 // A view: owns(address), show(address), hide() (at every terminal shown, hidden already or not), up() (one of its tabs is on the screen), focus() (the keys are its), paste(clipboardData),
 // reveal(prompt) (leads to a prompt of the last-prompt bar; whether it did, maybe as a promise),
-// away() (what feeds it does not answer: it stays on the screen as it is), rowsChanged() (the list of tabs is new), and
+// rowsChanged() (the list of tabs is new), and
 // follows(address) (where a tab that left the list goes on, or '').
 const views = [];
 

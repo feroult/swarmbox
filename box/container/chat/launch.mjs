@@ -5,7 +5,6 @@ import { execFile } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { outside } from '../api/run.mjs';
 
 const SCRIPT = 'eval "$(swarmbox-agents sh)" && "$1"';
 const SHELL_SCRIPT = 'eval "$(swarmbox-agents sh)" && source "$2" && "$1"';

@@ -162,6 +162,7 @@ test('an item of any adapter is one of the contract, or is not shown', () => {
   assert.deepEqual(items[7].answers, [{ question: 'Color', answer: 'blue' }, { question: 'Size', answer: 'a, b' }]);
   const more = valid('item', itemOf({ id: 'm', at: T, type: 'tool', kind: 'question', questions: [{ text: 'Color' }], about: 'why', seconds: 2.6, created: true, links: [{ url: 'https://a.b', title: '' }, { url: 'javascript:x', title: 'x' }] }, ctx));
   assert.deepEqual([more.answers, more.about, more.seconds, more.created, more.links], [[{ question: 'Color', answer: null }], 'why', 3, true, [{ title: 'https://a.b', url: 'https://a.b' }]]);
+  assert.equal(JSON.parse(itemOf({ id: 'p', at: T, type: 'tool', kind: 'plan', status: 'pending', plan: '# Plan' }, ctx).input).plan, '# Plan');
   for (const i of [{ type: 'text', hidden: true }, { type: 'plan', steps: [] }, { type: 'odd' }]) assert.equal(itemOf({ id: 'x', at: T, ...i }, ctx), null);
 });
 
@@ -174,6 +175,8 @@ test('an ask and the live state of any adapter are those of the contract', () =>
   assert.deepEqual([live.activity.length, live.models.map((m) => m.efforts), live.commands, live.context, live.cost_usd, live.tasks], [200, [['low'], ['high']], [{ name: 'go', about: 'where' }], null, null, [{ id: '1', name: '' }]]);
   valid('conversation', { session_id: `ses_${'0'.repeat(26)}`, cursor: 'a:1', items: [], older: 0, asks: [], queue: [], live });
   assert.deepEqual([live.since, live.efforts], [new Date(T).toISOString(), ['low']]);
+  const filled = liveOf({ context: { used: 10, size: 20, parts: [{ name: 'Messages', tokens: 7.6 }, { name: 'Free', tokens: 0 }, { tokens: 3 }] } });
+  assert.deepEqual([filled.context.parts, liveOf({ context: { used: 1, size: 2 } }).context.parts], [[{ name: 'Messages', tokens: 8 }], []]);
 });
 
 test('a refusal of a neighbour is told in the words of the contract', () => {

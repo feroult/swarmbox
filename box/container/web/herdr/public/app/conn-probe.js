@@ -3,7 +3,7 @@
 // A socket can be open and still carry nothing: a host's front door may hold the connections of a VM that sleeps while it wakes it
 // (7.3 s measured on a hosted box), and a frozen or dropped connection is open to the page until TCP gives up, minutes later. The
 // page then showed nothing: no banner, no echo of the keys. So when the page comes back into view, gets the focus, or gets its first
-// key or click after QUIET_MS without input, it sends a ping on the events socket. The gateway answers it with a pong (session-hub.mjs);
+// key or click after QUIET_MS without input, it sends a ping on the events socket, which the box answers at once;
 // any message from the socket ends the probe. Without one the connection card shows after a while (connection.js), neutral: the page
 // cannot know why the box is slow. After GIVE_UP_MS the socket is closed and opened again (app.js's reconnect): nothing is lost with it.
 //
@@ -42,7 +42,6 @@ export function createConnProbe({
   clearTimer = (t) => clearTimeout(t),
 } = {}) {
   let current = null;   // { ws, timer }
-  let seq = 0;
 
   function end() {
     if (!current) return;
@@ -56,9 +55,8 @@ export function createConnProbe({
     probe() {
       const ws = socket();
       if (!ws || ws.readyState !== 1 || current) return false;
-      seq += 1;
       try {
-        ws.send(JSON.stringify({ type: 'ping', id: `p${seq}` }));
+        ws.ping();
       } catch (_) {
         return false;
       }

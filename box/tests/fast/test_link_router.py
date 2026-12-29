@@ -88,7 +88,7 @@ console.log(JSON.stringify([route('http://localhost:5173/docs?x=1'), route('http
 
     def test_a_studio_page_opens_in_its_viewer_or_panel_and_another_site_outside(self):
         got = run(self, r"""
-console.log(JSON.stringify([route('/view?path=%2Fhome%2Fagent%2Fa%20b.md&line=3'), route('/api/files/raw/home/agent/out%20put.html'),
+console.log(JSON.stringify([route('/view?path=%2Fhome%2Fagent%2Fa%20b.md&line=3'), route('/box/v1/files/raw/box/home/agent/out%20put.html'),
   route('https://box.example.dev/usage'), route('https://box.example.dev/settings'), route('https://github.com/x/y'),
   route('mailto:a@b.c')]));
 """)

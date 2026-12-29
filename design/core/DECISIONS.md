@@ -208,3 +208,18 @@ Not in the owner's request: each one can be changed. To be shown at the end, wit
 | 202 | `role` of an option stays small and closed; `code` says it closer (`edits`, `folder`, `plan_edits`) | More values in `role` | A client that knows only the small list still colours and translates every choice |
 | 203 | `ask.command` is only a command; what another tool was given is in `ask.input` | Keep both in `command` | The page says "may it run this?" for one and "may it use X?" for the other |
 | 204 | `stop_task` is an action of the session | A group `tasks` | It is one more thing done to a session, and it belongs to its conversation |
+| 205 | The page builds its own picture from the API's pieces, in one module (`box-rows.js`), and the rest of the page keeps reading rows | A picture made by the core for the Studio; change every module of the page to the API's words | A picture for one client would be a shortcut of that client. One module is easy to test, and 40 others did not have to change |
+| 206 | In the list a card is known by its session, not by its tab | Keep the tab as the name | A session that is parked and comes back keeps its place, its fold and its colour |
+| 207 | Closing a tab closes its session, in a terminal or in the Chat | Only take the tab away | The person asked for it to end; parking is the other button |
+| 208 | The page reads the repositories again after each event that may change them, and every 15 s (60 s with nobody at it) | The server's old look every 4.8 s; a watcher of files in the core | What is done by hand in a terminal tells nobody. The slower look costs a third, and what the box itself does shows at once |
+| 209 | When two devices change the list's order at once, the page puts its own moves again on top of the other's | The last one wins; refuse and say so | Neither person loses a move |
+| 210 | What the page notes by itself in the list (when a tab was seen) waits for no box and is not named on the connection card | Treat it as any change | The card names only what the person asked for |
+| 211 | The page's sign of life is `GET /gateway/v1` | A health address of the core | It answers while the core starts, and it is the door that the page has to reach |
+| 212 | With no default agent, a new tab says so (`no_agent`) | Open a shell; pick the first agent | It does not guess what the person wants to run |
+| 213 | The Chat draws the contract's own shapes, with no layer between | Translate them to the engine's old shapes | One set of names from the contract to the card, and the catalogue of cards is checked against the schemas |
+| 214 | The parts of an agent's memory (`context.parts`) are in the contract | Only the total | The page drew them already, and the app can too |
+| 215 | The browser remembers the bot's name for the first paint | Show 'Bot' until the panel is read | No word changes under the eyes of the person |
+| 216 | The page asks a silent Chat connection by `unlisten` of nothing, which is answered at once | A ping in the contract | Nothing new to keep in the contract |
+| 217 | A folder with too many files says there are more, not how many | Count them all | Counting reads the whole folder |
+| 218 | The traces of the page are sent and not waited for | Wait and try again | A trace is for finding a fault, and must never cause one |
+| 219 | The page a person comes back to after signing in to an MCP server is a static page of the Studio (`/mcp-login`) that asks the core to end it | A page written by a server | The Studio is a folder. The code leaves the address at once, and is used once |

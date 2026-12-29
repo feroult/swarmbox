@@ -116,35 +116,23 @@ def run_node(test, body):
 
 @unittest.skipUnless(shutil.which("node"), "node not on PATH")
 class LaunchFailure(unittest.TestCase):
-    def test_a_refused_or_unreachable_launch_says_why_and_a_collision_is_left_to_the_caller(self):
+    def test_what_is_refused_or_unreachable_is_said_in_words(self):
         got = run_node(self, r"""
+const { change } = await import('./box-tabs.js');
 const out = {};
-globalThis.answer = () => ({ status: 404, body: { error: 'missing_cwd', message: 'cwd does not exist: /home/agent/gone' } });
-out.refused = [await ui.requestTab({ preset: 'agent' }), toast()];
-ui.showTermToast('');
-globalThis.answer = () => ({ status: 500, body: null });
-out.bare = [await ui.requestTab({ preset: 'agent' }), toast()];
-ui.showTermToast('');
-globalThis.answer = () => null;
-out.network = [await ui.requestTab({ preset: 'shell' }), toast()];
-ui.showTermToast('');
-globalThis.answer = () => ({ status: 409, body: { error: 'worktree_collision', collision: { branch: 'main' } } });
-const col = await ui.requestTab({ preset: 'agent' });
-out.collision = [col && col.status, toast().visible];
-globalThis.answer = () => ({ status: 200, body: { terminal: { address: 't9' } } });
-const ok = await ui.requestTab({ preset: 'agent' });
-out.ok = ok && ok.data.terminal.address;
+const go = async (a) => { ui.showTermToast(''); globalThis.answer = a; const v = await ui.tried(() => change('POST', '', {}), 'chrome.spawn_failed'); return [v, toast()]; };
+out.refused = await go(() => ({ status: 404, body: { error: { code: 'folder_gone', message: 'no such folder' } } }));
+out.bare = await go(() => ({ status: 500, body: null }));
+out.network = await go(() => null);
+out.ok = await go(() => ({ status: 200, body: { done: true } }));
 await tick();
 out.unhandled = unhandled;
 console.log(JSON.stringify(out));
 """)
-        self.assertEqual(got["refused"], [None, {"text": "The folder of this session no longer exists: /home/agent/gone",
-                                                 "tone": "error", "visible": True}])
-        self.assertEqual(got["bare"][1]["text"], "Could not start the tab.")
-        self.assertEqual(got["network"], [None, {"text": "Could not start the tab.", "tone": "error", "visible": True}])
-        self.assertEqual(got["collision"], [409, False])
-        self.assertEqual(got["ok"], "t9")
-        self.assertEqual(got["unhandled"], 0)
+        self.assertEqual(got["refused"], [None, {"text": "Its folder is gone.", "tone": "error", "visible": True}])
+        self.assertEqual(got["bare"], [None, {"text": "Could not start the tab.", "tone": "error", "visible": True}])
+        self.assertEqual(got["network"], got["bare"])
+        self.assertEqual((got["ok"][0], got["ok"][1]["visible"], got["unhandled"]), ({"done": True}, False, 0))
 
 
 @unittest.skipUnless(shutil.which("node"), "node not on PATH")
