@@ -2,7 +2,7 @@
 row's line, its news sub-line, its opened list), in Now (the last run, the opened runs) and in Events (the notify's run line), never the
 time it started; and the sentence it sent the user with notify reads the same in the chat, in Now and in Events.
 
-Real programs: the gateway's store (sysop-store.mjs readSysopSnapshot) over a sysop state folder, then the panel's three modules under Node,
+Real programs: the gateway's store (the bots service and bots-view.mjs) over a sysop state folder, then the panel's three modules under Node,
 over the small fake document of test_sysop_labels.py, fed that one snapshot.
 Run with: python3 -W error tests/fast/test_sysop_one_time.py
 """
@@ -15,7 +15,7 @@ import tempfile
 import unittest
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from test_sysop_labels import DOM, APP, STORE  # noqa: E402
+from test_sysop_labels import DOM, APP, PANEL  # noqa: E402
 from test_sysop_mission import EXTRA  # noqa: E402
 
 NOW = 1_800_000_000          # the fake document's clock (Date.now), on a minute
@@ -51,7 +51,7 @@ def state_folder(test):
                             "source": "schedule"}) + "\n")
     os.makedirs(os.path.join(tmp, "run", "sysop"))
     with open(os.path.join(tmp, "run", "sysop", "status.json"), "w", encoding="utf-8") as f:
-        json.dump({"pid": os.getpid(), "bus": "connected", "current": "", "queue": []}, f)
+        json.dump({"pid": os.getpid(), "current": "", "queue": []}, f)
     return dict(os.environ, SB_RUN_DIR=os.path.join(tmp, "run"), XDG_STATE_HOME=os.path.join(tmp, "state"), HOME=tmp)
 
 
@@ -86,7 +86,7 @@ const ev = document.getElementById('sysop-events').querySelector('.sysop-auto-ev
 const sub = ev.querySelector('.sysop-sysev-sub');
 const evOut = { sub: sub.textContent, text: ev.querySelector('.sysop-sysev-text').textContent.slice(0, -sub.textContent.length),
   title: ev.querySelector('.sysop-sysev-time').title };
-console.log(JSON.stringify({ ended, started, chat: chatOut, nowLast, nowRuns, ev: evOut, goalIds: JSON.stringify(snap.events).includes('"goal"') }));
+console.log(JSON.stringify({ ended, started, chat: chatOut, nowLast, nowRuns, ev: evOut }));
 """
 
 
@@ -95,7 +95,7 @@ class OneRunOneTime(unittest.TestCase):
     def test_the_chat_now_and_events_show_a_run_at_the_time_it_ended_and_its_news_in_the_same_words(self):
         env = state_folder(self)
         dom = DOM.replace("const { state } = await import('./state.js');", EXTRA + "const { state } = await import('./state.js');")
-        body = BODY % {"store": json.dumps(STORE), "runs": json.dumps(RUNS)}
+        body = BODY % {"store": json.dumps(PANEL), "runs": json.dumps(RUNS)}
         r = subprocess.run(["node", "--input-type=module", "-e", dom + body], cwd=APP, env=env, capture_output=True, text=True, timeout=60)
         self.assertEqual(r.returncode, 0, r.stderr)
         got = json.loads(r.stdout.strip().splitlines()[-1])
@@ -117,7 +117,6 @@ class OneRunOneTime(unittest.TestCase):
         self.assertEqual(got["ev"]["text"], words)
         self.assertEqual(got["nowRuns"][0]["w"], words)
         self.assertTrue(got["nowLast"].endswith(words), got["nowLast"])
-        self.assertFalse(got["goalIds"], "the snapshot's events carry no goal id")
 
     def test_the_answer_of_a_follow_up_is_a_turn_and_its_quiet_or_running_one_a_row(self):
         """the sysop comes back with what the user asked for: folded in a row like a loop's run, the answer was not on the page"""
@@ -134,7 +133,7 @@ const { readSysopSnapshot } = await import(%s);
 const turns = readSysopSnapshot([]).turns;
 const shape = (list) => chat.foldRuns(list).map((x) => (x.row ? `row ${x.runs.map((r) => r.id)}` : `turn ${x.id}`));
 console.log(JSON.stringify([shape(turns), shape([{ ...turns[0], running: true, state: 'running' }])]));
-""" % json.dumps(STORE)
+""" % json.dumps(PANEL)
         r = subprocess.run(["node", "--input-type=module", "-e", DOM + body], cwd=APP, env=env, capture_output=True, text=True, timeout=60)
         self.assertEqual(r.returncode, 0, r.stderr)
         ended, live = json.loads(r.stdout.strip().splitlines()[-1])

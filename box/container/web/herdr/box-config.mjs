@@ -5,11 +5,9 @@ import os from 'node:os';
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { THEME_ORDER, readSavedTheme } from './themes.mjs';
-import { readSysopSnapshot } from './sysop-store.mjs';
 import { languageSnapshot } from './agent-language.mjs';
 import { listInstalledAgents, readSessionPrefs, readWorktreePrefs } from './pins-store.mjs';
 import { boxField, hostEnviron, readBoxSettings } from './box-settings.mjs';
-import { readSysopFileSettings } from './sysop-store.mjs';
 
 const HOME = process.env.HOME || os.homedir() || '/home/agent';
 
@@ -214,9 +212,10 @@ function envField(envKey, defVal, env = process.env) {
   return { value, default: defVal, custom: has && value !== defVal };
 }
 
-export function readBoxConfigSnapshot(terminals = [], env = process.env) {
+/** `bots`: the bot of the panel (bots-link.mjs), whose settings are its own. */
+export function readBoxConfigSnapshot(bots, env = process.env) {
   const version = readTextSafe('/usr/local/share/swarmbox/host/VERSION') || 'dev';
-  const sysopSnap = readSysopSnapshot(terminals);
+  const bot = bots.panel();
   const pubkey = readTextSafe(path.join(HOME, '.ssh', 'id_ed25519.pub'))
     || readTextSafe(path.join(HOME, '.ssh', 'id_rsa.pub'))
     || '';
@@ -246,28 +245,11 @@ export function readBoxConfigSnapshot(terminals = [], env = process.env) {
     BROWSER_URL: field('BROWSER_URL'),
   };
 
-  // the sysop's settings the phone also sets are in <state>/sysop/config.json, which the service lays over its variables itself
-  const sysopFile = readSysopFileSettings();
-  const fromFile = (envKey, def, fileKey) => {
-    const f = envField(envKey, def, host);
-    if (sysopFile[fileKey] === undefined) return f;
-    const v = sysopFile[fileKey];
-    const value = typeof v === 'boolean' ? (v ? '1' : '0') : String(v);
-    return { value, default: def, custom: value !== def, box: true };
-  };
-  const sysopSettings = {
-    'sysop.autonomy': fromFile('SWARMBOX_SYSOP_AUTONOMY', 'full-auto', 'autonomy'),
-    'sysop.autoname': fromFile('SWARMBOX_SYSOP_AUTONAME', '1', 'autoname'),
-    'sysop.autocontext': fromFile('SWARMBOX_SYSOP_AUTOCONTEXT', '1', 'autocontext'),
-    'sysop.summaries': fromFile('SWARMBOX_SYSOP_SUMMARIES', 'auto', 'summaries'),
-    'sysop.brain': fromFile('SWARMBOX_SYSOP_BRAIN', 'auto', 'brain'),
-    'sysop.model': fromFile('SWARMBOX_SYSOP_MODEL', 'auto', 'model'),
-    'sysop.countdown': fromFile('SWARMBOX_SYSOP_COUNTDOWN', '4', 'countdown'),
-    'sysop.max_steps': field('sysop.max_steps'),
-    'sysop.max_seconds': field('sysop.max_seconds'),
-    'sysop.topic': field('sysop.topic'),
-    'sysop.group': field('sysop.group'),
-  };
+  // the bot's settings, as text like the others: each says itself what it takes (`takes`), so one the page has no words for shows too
+  const text = (v) => (typeof v === 'boolean' ? (v ? '1' : '0') : String(v));
+  const botSettings = Object.fromEntries((bots.settings() || { items: [] }).items.map((i) => [`bot.${i.id}`, {
+    value: text(i.value), default: text(i.default), custom: i.value !== i.default, box: i.from === 'box', takes: { type: i.type, choices: i.choices, min: i.min, max: i.max },
+  }]));
 
   const voiceSettings = {
     'voice.language': field('voice.language'),
@@ -292,10 +274,13 @@ export function readBoxConfigSnapshot(terminals = [], env = process.env) {
     theme: readSavedTheme(),
     themes: THEME_ORDER,
     box,
-    sysop: {
-      up: sysopSnap.up,
-      state: sysopSnap.state,
-      settings: sysopSettings,
+    bot: {
+      id: bot.bot.id,
+      up: bot.up,
+      state: bot.state,
+      main: (bots.bots.find((b) => b.main) || { id: '' }).id,
+      bots: bots.bots.map((b) => ({ id: b.id, name: b.name })),
+      settings: botSettings,
     },
     voice: {
       settings: voiceSettings,

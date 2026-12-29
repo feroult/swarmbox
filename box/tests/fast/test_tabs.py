@@ -1254,8 +1254,8 @@ console.log(JSON.stringify({
             self.assertNotIn("?", got[k], k)
         self.assertEqual(got["avatarMarks"], 0, "the pill is the card's one warn signal: nothing drawn on the avatar")
         self.assertEqual(got["pill"].lower(), "stuck")
-        self.assertEqual(got["cardAsk"], [["BUTTON", "Ask sysop"]])
-        self.assertEqual(got["sheetAsk"], [["BUTTON", "Ask sysop"]])
+        self.assertEqual(got["cardAsk"], [["BUTTON", "Ask"]])
+        self.assertEqual(got["sheetAsk"], [["BUTTON", "Ask Bot"]])
         self.assertEqual(got["otherAsk"], 0, "only a stuck card has the action")
 
     def test_the_busy_pills_say_who_needs_you_first_and_the_rest_as_a_count_with_the_full_words_as_their_name(self):
@@ -1305,8 +1305,8 @@ console.log(JSON.stringify({
   sheet: ask(r['sheet:t1']).textContent,
 }));
 """)
-        self.assertEqual(got["card"], ["Perguntar", "Perguntar ao sysop"], "short on the card, the full words its name")
-        self.assertEqual(got["sheet"], "Perguntar ao sysop", "the phone's full-width row keeps the full words")
+        self.assertEqual(got["card"], ["Perguntar", "Perguntar a Bot"], "short on the card, the full words its name")
+        self.assertEqual(got["sheet"], "Perguntar a Bot", "the phone's full-width row keeps the full words")
 
     def test_a_stuck_row_on_the_phone_holds_the_pill_the_name_its_folder_cut_in_the_middle_and_one_action_and_no_kind_pill(self):
         got = run_studio(self, r"""

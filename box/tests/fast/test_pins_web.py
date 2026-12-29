@@ -48,7 +48,7 @@ import path from 'node:path';
 import { EventEmitter } from 'node:events';
 import { execFileSync } from 'node:child_process';
 import { createGateway } from SERVER_PATH;
-import { syncPinsFromTerminals, readPins, readSysopSnapshot, startNewConversation } from CLIENT_PATH;
+import { syncPinsFromTerminals, readPins } from CLIENT_PATH;
 
 class FakeHc extends EventEmitter {
   constructor() {
@@ -325,32 +325,6 @@ try {
   assert.equal(dbgGet.data.events.length, 1);
   assert.equal(dbgGet.data.events[0].agent, 'agy');
 
-  // 7. System events surfaced in the Sysop snapshot: the Events tab gets them all, the chat's inline rows (the agents a restart
-  //    stopped) are cut by New conversation, and an empty field is not sent (sysop-store.mjs compactRow)
-  const runSysop = path.join(process.env.SB_RUN_DIR, 'sysop');
-  const stateSysop = path.join(process.env.XDG_STATE_HOME, 'swarmbox', 'sysop');
-  fs.mkdirSync(runSysop, { recursive: true });
-  fs.mkdirSync(stateSysop, { recursive: true });
-  fs.writeFileSync(path.join(runSysop, 'status.json'), JSON.stringify({ pid: process.pid, bus: 'connected' }));
-  const nowSec = Date.now() / 1000;
-  fs.writeFileSync(
-    path.join(stateSysop, 'system_events.jsonl'),
-    JSON.stringify({ id: 'ev1', kind: 'autoname', ts: nowSec - 5, tab: 't1', old_title: 'shop-api', new_title: 'Fix Cache' }) + '\n'
-      + JSON.stringify({ id: 'ev2', kind: 'autocontext', ts: nowSec - 4, phase: 'failed', repo: 'shop', key: 'k1', commit: 'abc123',
-        tab: 't1', agent: 'claude', error: 'not logged in', retry_min: 10 }) + '\n'
-      + JSON.stringify({ id: 'ev3', kind: 'interrupted', ts: nowSec - 3, agents: [{ tab: 't1', name: 'api', agent: 'claude' }] }) + '\n',
-  );
-  const snap1 = readSysopSnapshot([]);
-  assert.deepEqual(snap1.events.map((e) => e.id), ['ev1', 'ev2', 'ev3']);
-  assert.equal(snap1.events[0].new_title, 'Fix Cache');
-  assert.equal(snap1.events[0].error, undefined);
-  const ctx = snap1.events[1];
-  assert.deepEqual([ctx.phase, ctx.repo, ctx.commit, ctx.error, ctx.retry_min], ['failed', 'shop', 'abc123', 'not logged in', 10]);
-  assert.deepEqual(snap1.system_events.map((e) => e.id), ['ev3']);
-  startNewConversation(nowSec);
-  const snap2 = readSysopSnapshot([]);
-  assert.equal(snap2.system_events.length, 0);
-
   // 8. Unpin removes the pin and unbinds its live tab (the woken one); that tab still runs an agent, so the next snapshot pins it
   //    again as an auto pin (docs/pins-design.md). Any hc event's burst can do that at any time, so the check is by id, not a count.
   const wokenTerm = hc.terminals.get(woken.data.terminal.address);
@@ -564,7 +538,7 @@ class FirstAgentTab(PinsWebCase):
 
 
 class ManualPinAndWorktrees(PinsWebCase):
-    def test_pins_rename_worktree_collision_merge_and_sysop_events(self):
+    def test_pins_rename_worktree_collision_and_merge(self):
         self.run_part("manual_pin")
 
 

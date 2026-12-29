@@ -62,13 +62,14 @@ while True:
 HARNESS = r"""
 import fs from 'node:fs';
 import { Cockpit } from './cockpit.mjs';
-import { TABLES, LOCALES, missingKeys, resolveLocale, setLocale, t } from './cockpit-i18n.mjs';
+import { TABLES, LOCALES, missingKeys, resolveLocale, setBotName, setLocale, t } from './cockpit-i18n.mjs';
 import { KEYS, helpEntries } from './cockpit-keys.mjs';
 import { handleAltKey, handlePrefixKey, handleStdin } from './cockpit-input.mjs';
 import { getRunDir, wordFailure } from './cockpit-session.mjs';
 import { HerdrClient } from './hc-client.mjs';
 import xt from '@xterm/headless';
 
+setBotName('Ana');   // the name the bots service gives
 const out = {};
 const tick = (ms) => new Promise((r) => setTimeout(r, ms));
 const until = async (fn, ms = 8000) => {
@@ -145,19 +146,24 @@ out.fail = {
   daemon: wordFailure('fail.attach', new Error('herdr-core is not connected')),
   tab: wordFailure('fail.close', new Error('no such terminal: t9')),
   tabs: wordFailure('fail.goal', 'swarmbox-sysop: swarmbox-tabs exited 3'),
-  missing: wordFailure('fail.goal', 'spawn swarmbox-sysop ENOENT', 127),
-  unknown: wordFailure('fail.sysop', 'swarmbox-sysop: ' + 'a strange thing went wrong in a deep place, '.repeat(4) + 'END'),
+  unknown: wordFailure('fail.sysop', 'a strange thing went wrong in a deep place, '.repeat(4) + 'END'),
 };
 setLocale('pt-BR');
 out.fail.pt = wordFailure('fail.attach', new Error('hc disconnected'));
 setLocale('en-US');
 {
   const { c } = cockpit(100, 30);
-  c.sysopBin = `${home}/fake-sysop`;
-  fs.writeFileSync(c.sysopBin, '#!/bin/sh\necho "swarmbox-sysop: nothing is waiting for you" >&2\nexit 1\n', { mode: 0o755 });
+  const bot = { id: 'ana', name: 'Ana', blocks: ['conversation'], installed: true };
+  c.bots.panel = () => ({ ...SYSOPS.ready, bot, sessions: [] });
+  c.sysop = { ...c.bots.panel(), pending: { id: 'p1' } };
+  const refuses = (code) => { c.bots.ask = async () => { throw Object.assign(new Error('no'), { code }); }; };
+  refuses('already_answered');
   await c._sysopAction('approve');
+  out.fail.late = c.toast;
+  await c._sysopAction('approve');   // nothing waits any more
   out.fail.action = c.toast;
-  c.sysopBin = `${home}/no-such-sysop`;
+  refuses('unavailable');
+  bot.installed = false;
   c.goalDraft = 'run the tests';
   await c._submitGoal();
   out.fail.goal = c.toast;
@@ -258,7 +264,7 @@ out.runDir = getRunDir();
   const down = process.env.FAKE_HC_DOWN;
   const hc = new HerdrClient(process.env.FAKE_HC_BIN, { quiet: true, reconnectMs: 30 });
   const stdout = fakeOut(100, 30);
-  const c = new Cockpit({ stdin: stdin(), stdout, hc, sysopBin: `${home}/no-such-sysop` });
+  const c = new Cockpit({ stdin: stdin(), stdout, hc });
   const toasts = [];
   const setToast = c.setToast.bind(c);
   c.setToast = (msg, ...rest) => { toasts.push(msg); return setToast(msg, ...rest); };
@@ -330,13 +336,13 @@ class CockpitWordsTest(unittest.TestCase):
         self.assertEqual(f["daemon"], "Could not show this tab. The terminals are not reachable; the cockpit is reconnecting, try again in a moment.")
         self.assertEqual(f["tab"], "Could not close the tab. That tab is gone; pick another one in the tab list.")
         self.assertIn("swarmbox-tabs failed", f["tabs"])
-        self.assertEqual(f["missing"], "The goal was not sent. The Sysop is not installed: swarmbox addon install sysop.")
-        self.assertTrue(f["unknown"].startswith("The Sysop did not take it. Error: …"), f["unknown"])
+        self.assertTrue(f["unknown"].startswith("Ana did not take it. Error: …"), f["unknown"])
         self.assertTrue(f["unknown"].endswith("END"))
-        self.assertLessEqual(len(f["unknown"]) - len("The Sysop did not take it. Error: "), 48)
+        self.assertLessEqual(len(f["unknown"]) - len("Ana did not take it. Error: "), 48)
         self.assertTrue(f["pt"].startswith("Não deu para mostrar esta aba. Os terminais não respondem"), f["pt"])
-        self.assertEqual(f["action"], "The Sysop did not take it. Nothing is waiting for a decision.")
-        self.assertEqual(f["goal"], "The goal was not sent. The Sysop is not installed: swarmbox addon install sysop.")
+        self.assertEqual(f["action"], "Ana did not take it. Nothing is waiting for a decision.")
+        self.assertEqual(f["goal"], "The goal was not sent. Ana is not installed; swarmbox addon list says what is.")
+        self.assertTrue(f["late"].startswith("Ana did not take it. "), f["late"])
 
     def test_every_listed_key_does_something_and_no_handled_key_is_unlisted(self):
         self.assertEqual(self.out["keys"], {"prefixListed": [], "prefixUnlisted": [], "altListed": [], "altUnlisted": [], "seqListed": []})
@@ -345,7 +351,7 @@ class CockpitWordsTest(unittest.TestCase):
         self.assertEqual(self.out["helpTall"], [])
         self.assertIn("… 14 more: make the terminal taller", self.out["helpShort"])
         self.assertEqual(self.out["helpWide"], {"missing": 0, "more": False})   # two columns at 120×20
-        self.assertEqual(self.out["footer"].strip(), "^A prefix · ^A ? help · Alt+1-9 tab · Alt+N shell · Alt+B tabs · Alt+S sysop · Alt+G goal · Alt+T theme · ^A d/q detach")
+        self.assertEqual(self.out["footer"].strip(), "^A prefix · ^A ? help · Alt+1-9 tab · Alt+N shell · Alt+B tabs · Alt+S bot · Alt+G goal · Alt+T theme · ^A d/q detach")
         for word in ("X stop", "v veto", "q detach", "C agent"):
             self.assertIn(word.split()[0], self.out["prefixFooter"])
         self.assertIn("X stop", self.out["prefixFooter"])

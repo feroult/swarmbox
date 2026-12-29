@@ -1,0 +1,3 @@
+- Changed: the Web Studio and the terminal cockpit show the Sysop through the bots service of the box, and no longer read or write its files. The panel says the name the bot has, shows only what that bot can do, and keeps the last conversation on the screen while the service starts again.
+- Changed: with more than one bot in the box, Settings has a choice of the main one, which is who the panel shows.
+- Removed: `sysop.topic` and `sysop.group` from the Settings of the Web Studio; `swarmbox config` still has them.

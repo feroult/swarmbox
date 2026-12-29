@@ -131,7 +131,7 @@ function whatOf(method, url) {
   if (path === '/api/tabs' && method === 'POST') return t('chrome.call_new_tab');
   if (/^\/api\/tabs\/[^/]+$/.test(path)) return method === 'DELETE' ? t('chrome.call_close_tab') : t('chrome.call_rename');
   if (isSetting(path)) return t('chrome.call_setting');
-  if (path === '/api/sysop/goal') return t('chrome.call_goal');
+  if (path === '/api/bot/goal') return t('chrome.call_goal');
   if (/^\/api\/sysop\/(answer|approve|veto)$/.test(path)) return t('chrome.call_answer');
   if (path.startsWith('/api/browser/')) return t('chrome.call_browser');
   if (path === '/api/layout') return t('chrome.call_layout');

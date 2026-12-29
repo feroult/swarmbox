@@ -5,12 +5,11 @@ import { ICO_CLOCK_SVG, ICO_BOLT_SVG, ICO_BELL_SVG, tabDisplayName, tabAgentKind
 import { showTermToast } from './ui-chrome.js';
 import { boxFetch } from './box-call.js';
 import { phase, fmtAgo, fmtClock, syncContext } from './sysop-context.js';
-import { showSysopEvents, renderEvents, stoppedWords, resumeButton, refusalWords, notifyWords } from './sysop-events.js';
+import { showSysopEvents, syncSysopViews, renderEvents, stoppedWords, resumeButton, refusalWords, notifyWords } from './sysop-events.js';
 import { aboutLine, failCause as causeOf, failSentence as causeSentence, failShort } from './sysop-mission.js';
-import { t, has, errorText, locale } from './i18n.js';
+import { t, has, errorText, locale, setBotName } from './i18n.js';
 import { sysopPanelState, pickPlaceholder, fitsOneLine, fitWhole, DOWN_PANELS } from './sysop-layout.js';
 import { syncSysopConnect } from './sysop-connect.js';
-import { loadBoxConfig } from './settings.js';
 import { autonomyWord, getActiveSessionId, projectSysopSession, renderSysopSessions, sessionDisplayName } from './sysop-sessions.js';
 import { glyph, setExpanded } from './disclosure.js';
 import { typingTab, followPrompt } from './sysop-follow.js';
@@ -57,7 +56,7 @@ export function restoreFocus(root, spot) {
   if (found) found.focus({ preventScroll: true });
 }
 
-// ---- The words of a step: `act` ({fn, args}, callAct of sysop-store.mjs) in the interface's language, what it did (the list of a turn)
+// ---- The words of a step: `act` ({fn, args}, bots-view.mjs) in the interface's language, what it did (the list of a turn)
 // or, with `live`, what it is doing. Empty for a step the page has no words for (the server's English label is shown then).
 export function actWords(act, live = false) {
   if (!act || typeof act.fn !== 'string' || !act.fn) return '';
@@ -227,7 +226,7 @@ export function renderQuestionCard(sysop) {
 export async function sendAnswer(id, text) {
   const answer = String(text || '').trim();
   if (!answer) return;
-  const r = await boxFetch('/api/sysop/answer', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id, answer, session: getActiveSessionId() }) });
+  const r = await boxFetch('/api/bot/answer', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id, answer, session: getActiveSessionId() }) });
   if (!r.ok) {
     const data = await r.json().catch(() => ({}));
     showTermToast(errorText(data, t('sysop.answer_not_waiting')), 'error', 4000);
@@ -770,11 +769,10 @@ function syncFeedClock() {
 // ---- Timer runs (schedules and triggers): one dim line each, built from the run's fields in the page's language
 const openRuns = new Set();   // runs and folded groups whose detail the user opened (by the id of their first goal)
 
-// the automation's name: its own, else the live automation's (a goal written before runs had fields names only its id, "a3"), else
-// "Schedule" or "Trigger": never a bare id
+// the automation's name: its own, else the live automation's, else "Schedule" or "Trigger": never a bare id
 export function runName(turn) {
   if (turn.automation_name) return turn.automation_name;
-  const id = turn.automation || (/^(a\d+)\b/.exec(turn.auto_head || '') || [])[1] || '';
+  const id = turn.automation || '';
   const autos = state.lastSysopSnap && Array.isArray(state.lastSysopSnap.automations) ? state.lastSysopSnap.automations : [];
   const a = id ? autos.find((x) => x.id === id) : null;
   if (a && a.name) return a.name;
@@ -860,11 +858,7 @@ function instructionsDisclosure(key, turn) {
   return open ? [btn, instructionsBox(key)] : [btn];
 }
 
-function runNumber(turn) {
-  if (turn.run) return turn.run;
-  const m = /\brun (\d+)/.exec(turn.auto_head || '');
-  return m ? Number(m[1]) : 0;
-}
+const runNumber = (turn) => turn.run || 0;
 const isTimer = (turn) => Boolean(turn && (turn.source === 'schedule' || turn.source === 'trigger'));
 const isLiveRun = (turn) => Boolean(turn && (turn.running || turn.state === 'queued'));
 // a run its schedule's row keeps: it ended done, with no ask and no approval. Only a failure (the run failed or did not finish), a stop,
@@ -878,7 +872,7 @@ const notifyText = (turn) => {
   const a = (turn.actions || []).filter((x) => x && x.fn === 'notify').pop();
   return String((a && a.act && a.act.args && a.act.args.text) || '').trim();
 };
-// a run that says again what the run before it said ("pulse ok" every minute: sysop-store.mjs same_as_prev)
+// a run that says again what the run before it said ("pulse ok" every minute: same_as_prev)
 const isRepeat = (turn) => Boolean(turn.same_as_prev && !turn.quiet && !notified(turn) && plainRun(turn));
 // a run that failed for a host or brain reason (G79): its code is the box's, not its own work's: cut short by a restart (lost), the brain
 // out of quota, not logged in, overloaded or out of time (brain_*, the breaker's brain_paused_*), a turn that did not finish (incomplete),
@@ -892,12 +886,12 @@ const isHostFail = (turn) => Boolean(isTimer(turn) && turn.state === 'failed' &&
 const isAnswer = (turn) => Boolean(turn && turn.follow && !turn.quiet && !isLiveRun(turn));
 const isRowRun = (turn) => Boolean(isTimer(turn) && (isHostFail(turn) || (turn.automation && !isAnswer(turn) && (isLiveRun(turn) || plainRun(turn)))));
 // how many runs a turn stands for: the store sends a long range of quiet (or repeated) runs as its first and last, the last with `folded`
-// (sysop-store.mjs foldRunChains), so counts stay true
+// (the bots service), so counts stay true
 const runCount = (turns) => turns.reduce((n, r) => n + 1 + (Number(r.folded) || 0), 0);
 // a run with news: it notified the user (G72). Nothing else makes a news sub-line: a run that ended with words and no notify (a first
 // run's "Baseline saved…", "pulse ok", a reply unlike the last one) is a plain run of its row, which reads its words
 const isNews = (turn) => Boolean(turn && plainRun(turn) && notified(turn));
-// a run's one time (G75): when it ended (sysop-store.mjs `t`, the time Now and Events show for it), while it goes when it started
+// a run's one time (G75): when it ended (bots-view.mjs `t`, the time Now and Events show for it), while it goes when it started
 const runAt = (turn) => Number(turn && (turn.t || turn.ended || turn.started)) || 0;
 
 // The run numbers of these runs, as the row says them: "run 4", "runs 1–5", "runs 2–3, 5" (never a range across a run that is not
@@ -1943,7 +1937,7 @@ function markResent(id) {
 // one request per turn: a second tap while the first is out does nothing (as the composer's own send, G52)
 const resending = new Set();
 
-// The sysop's login as the last snapshot said it (sysop-store.mjs readSysopLogin), and the newest goal of the user that failed for want
+// The sysop's login as the last snapshot said it (bots-view.mjs), and the newest goal of the user that failed for want
 // of one: Connect offers it again once connected (sysop-connect.js)
 let currentLogin = null;
 const LOGIN_CODES = new Set(['brain_login', 'brain_paused_login']);
@@ -2340,7 +2334,7 @@ export function stopSysop(goalId = null) {
   const id = goalId || state.sysopRunningId;
   if (!id) return Promise.resolve();
   const payload = { goal_id: String(id), session: getActiveSessionId() };
-  return boxFetch('/api/sysop/stop', {
+  return boxFetch('/api/bot/stop', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(payload),
@@ -2394,10 +2388,7 @@ export function renderSysopQueue(queue) {
 // what a queued goal is, in the strip: your words, or a timer run by its name and number (never its frame, "[automation a2 (every …")
 export function queuedWords(q) {
   if (q.source === 'schedule' || q.source === 'trigger') {
-    const id = (/^\[automation (a\d+)\b/.exec(String(q.text || '')) || [])[1] || '';
-    const name = runName({ automation_name: q.automation_name, automation: id, source: q.source });
-    const n = q.run || runNumber({ auto_head: String(q.text || '').split('\n')[0] });
-    return [name, n ? t('sysop.run_n', { n }) : ''].filter(Boolean).join(' · ');
+    return [runName(q), q.run ? t('sysop.run_n', { n: q.run }) : ''].filter(Boolean).join(' · ');
   }
   return String(q.text || '').trim();
 }
@@ -2458,20 +2449,8 @@ export function syncLiveStrip(running, turns, liveAction, elapsed) {
   stripWasRunning = running;
 }
 
-// Whether the Sysop addon is installed, as the box config says: null until the page has the config. The config is asked for when
-// the Sysop is seen down (once each time it goes down: it may have been removed or installed since), so the panel can tell
-// "not installed" from "not running".
-let configAskedWhileDown = false;
-function sysopInstalled(up) {
-  if (up) {
-    configAskedWhileDown = false;
-  } else if (!configAskedWhileDown) {
-    configAskedWhileDown = true;
-    loadBoxConfig().then(() => { if (state.lastSysopSnap) renderSysop(state.lastSysopSnap); });
-  }
-  const addons = state.boxConfig && Array.isArray(state.boxConfig.addons) ? state.boxConfig.addons : null;
-  return addons ? addons.some((a) => a.name === 'sysop' && a.installed) : null;
-}
+// Whether what runs the bot is in the box; null while nobody says (the service of the bots does not answer yet).
+const botInstalled = (sysop) => (sysop.bot && sysop.bot.id ? sysop.bot.installed : null);
 
 // The composer follows the panel: when the Sysop can't take a goal, the textarea, Send and Speak are disabled and say why
 // (the placeholder, and the accessible description of the buttons); typed text stays for when it is back.
@@ -2504,9 +2483,13 @@ function syncComposer(panel) {
 export function renderSysop(rawSysop) {
   if (!rawSysop) return;
   state.lastRawSysop = rawSysop;
+  if (rawSysop.bot) {
+    setBotName(rawSysop.bot.name);
+    syncSysopViews(rawSysop.bot.blocks);
+  }
   const sysop = projectSysopSession(rawSysop);
   // the panel's situation first: the session dots read it (sysop-sessions.js)
-  const panel = sysopPanelState(sysop, sysopInstalled(Boolean(sysop.up)));
+  const panel = sysopPanelState(sysop, botInstalled(rawSysop));
   state.sysopPanel = panel;
   syncSysopConnect(rawSysop.login || null);
   renderSysopSessions(rawSysop, sysop);

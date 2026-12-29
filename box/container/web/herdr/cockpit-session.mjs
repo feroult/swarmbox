@@ -10,15 +10,13 @@ import {
   THEME_ORDER,
   buildAgentArgv,
   readSavedTheme,
-  readSysopSnapshot,
   resolveDefaultAgent,
-  runCommand,
   saveTheme,
   uniqueTabName,
   writeActiveTab,
 } from './hc-client.mjs';
 import { ESC, RESET } from './cockpit-ansi.mjs';
-import { t } from './cockpit-i18n.mjs';
+import { setBotName, t } from './cockpit-i18n.mjs';
 
 const HeadlessTerminal = xtermHeadless.Terminal || xtermHeadless.default?.Terminal;
 
@@ -29,20 +27,19 @@ export function getRunDir() {
 // A failure as a sentence: what happened (`what`, an i18n key), then why and what to do. A known cause gets its own words; anything
 // else keeps a short tail of the raw text, so it can still be searched for.
 const CAUSES = [
-  ['cause.sysop_missing', (s, code) => code === 127 || /\bENOENT\b.*swarmbox-sysop|swarmbox-sysop.*\bENOENT\b/.test(s)],
   ['cause.tabs_cmd', (s) => /swarmbox-tabs|\bno_backend\b|\bno_session\b/.test(s)],
   ['cause.daemon', (s) => /not connected|hc disconnected|hc connect|core_disconnected|herdr-core/i.test(s)],
   ['cause.tab_gone', (s) => /\bnot_found\b|no such (terminal|tab)|no_such_tab|\bno terminal\b|has finished|\bfinished\b/i.test(s)],
-  ['cause.sysop_down', (s) => /sysop is not running|not running/i.test(s)],
-  ['cause.nothing_waiting', (s) => /nothing is waiting/i.test(s)],
-  ['cause.expired', (s) => /approval_expired|no longer waiting/i.test(s)],
-  ['cause.timeout', (s, code) => code === 124 || /timed out/i.test(s)],
+  ['cause.timeout', (s) => /timed out/i.test(s)],
 ];
+// what the bot refuses says its code (bots-link.mjs)
+const REFUSALS = { not_installed: 'cause.sysop_missing', unavailable: 'cause.sysop_down', not_waiting: 'cause.nothing_waiting', already_answered: 'cause.expired' };
 const TAIL = 48;
 
-export function wordFailure(what, raw, code = null) {
-  const text = String((raw && raw.message) || raw || '').replace(/^swarmbox-sysop:\s*/gm, '').replace(/\s+/g, ' ').trim();
-  const hit = CAUSES.find(([, test]) => test(text, code));
+export function wordFailure(what, raw) {
+  const text = String((raw && raw.message) || raw || '').replace(/\s+/g, ' ').trim();
+  const refused = raw && REFUSALS[raw.code];
+  const hit = refused ? [refused] : CAUSES.find(([, test]) => test(text));
   if (hit) return `${t(what)} ${t(hit[0])}`;
   if (!text) return t(what);
   const tail = text.length > TAIL ? `…${text.slice(-TAIL + 1)}` : text;
@@ -122,10 +119,18 @@ export function pollOpenUrl(ctx) {
   return true;
 }
 
+/** What the bot of the panel is doing now, and its name in every text. */
+export function lookAtBot(ctx) {
+  ctx.sysop = ctx.bots.panel(ctx.terminals);
+  setBotName(ctx.sysop.bot.name);
+}
+
 export async function startCockpit(ctx) {
   ctx.hc.on('snapshot', (list) => ctx._onTerminals(list));
   ctx.hc.on('hc-event', ({ terminals }) => ctx._onTerminals(terminals));
 
+  ctx.bots.changed = () => { lookAtBot(ctx); ctx.scheduleRender(); };
+  ctx.bots.start();
   await ctx.hc.start();
 
   if (ctx.stdin.isTTY && typeof ctx.stdin.setRawMode === 'function') {
@@ -153,7 +158,7 @@ export async function startCockpit(ctx) {
   const existingOpen = ctx._readOpenUrlEvent();
   if (existingOpen) ctx.lastOpenUrlId = existingOpen.id;
 
-  // Poll real swarmbox-sysop state + shared theme file (stays synced with Web UI)
+  // The shared theme file (stays synced with the Web UI), the clock, and what only time changes of the bot: a countdown, a turn that ended
   let pollTick = 0;
   let lastClockMin = new Date().getMinutes();
   ctx.pollTimer = setInterval(() => {
@@ -175,29 +180,9 @@ export async function startCockpit(ctx) {
     if (pollTick === 0 && typeof ctx.hc.refreshTerminals === 'function') {
       ctx.hc.refreshTerminals();
     }
-    const nextSysop = readSysopSnapshot(ctx.terminals);
-    const prevKey = JSON.stringify({
-      up: ctx.sysop.up,
-      state: ctx.sysop.state,
-      sentence: ctx.sysop.sentence,
-      pending: ctx.sysop.pending,
-      stepsLen: ctx.sysop.steps.length,
-      lastStep: ctx.sysop.steps[ctx.sysop.steps.length - 1]?.text,
-      blocked: ctx.sysop.blocked,
-    });
-    const nextKey = JSON.stringify({
-      up: nextSysop.up,
-      state: nextSysop.state,
-      sentence: nextSysop.sentence,
-      pending: nextSysop.pending,
-      stepsLen: nextSysop.steps.length,
-      lastStep: nextSysop.steps[nextSysop.steps.length - 1]?.text,
-      blocked: nextSysop.blocked,
-    });
-    if (prevKey !== nextKey || Boolean(nextSysop.pending?.deadline)) {
-      ctx.sysop = nextSysop;
-      dirty = true;
-    }
+    const { state: was, pending } = ctx.sysop;
+    lookAtBot(ctx);
+    if ((pending && pending.deadline) || ctx.sysop.state !== was) dirty = true;
     if (ctx._pollOpenUrl()) dirty = true;
     if (dirty) ctx.scheduleRender();
   }, 500);
@@ -226,6 +211,7 @@ export function shutdownCockpit(ctx, code = 0) {
     try { ctx.xterm.dispose(); } catch (_) {}
     ctx.xterm = null;
   }
+  ctx.bots.close();
   ctx.hc.close();
   if (ctx.stdin.isTTY && typeof ctx.stdin.setRawMode === 'function') {
     try { ctx.stdin.setRawMode(false); } catch (_) {}
@@ -254,7 +240,7 @@ export function onTerminals(ctx, list) {
   // a snapshot comes only from a live connection: after a drop, it is the reconnect
   if (ctx.hcDown && !hcIsDown(ctx.hc)) connectionBack(ctx);
   ctx.terminals = Array.isArray(list) ? list : [];
-  ctx.sysop = readSysopSnapshot(ctx.terminals);
+  lookAtBot(ctx);
   const hasActive = ctx.terminals.some((t) => t.address === ctx.activeAddr);
   if (!hasActive) {
     ctx.activeAddr = ctx.terminals[0]?.address || null;
@@ -470,15 +456,19 @@ export async function submitGoal(ctx) {
   if (!goal) return;
   if (ctx.activeAddr) writeActiveTab(ctx.activeAddr);
   ctx.setToast(t('toast.goal_sending'));
-  const r = await runCommand(ctx.sysopBin, ['goal', '--source', 'cockpit', '--', '-'], goal + '\n');
-  if (r.ok) {
+  try {
+    await ctx.bots.ask('POST', `/threads/${threadOf(ctx)}/messages`, { text: goal, spoken: false, command: null });
     ctx.setToast(t('toast.goal_queued'));
-  } else {
-    ctx.setToast(wordFailure('fail.goal', r.stderr || r.stdout, r.code), 6000);
+  } catch (err) {
+    ctx.setToast(refused(ctx, 'fail.goal', err), 6000);
   }
-  ctx.sysop = readSysopSnapshot(ctx.terminals);
+  lookAtBot(ctx);
   ctx.scheduleRender();
 }
+
+const threadOf = (ctx) => (ctx.sysop.sessions[0] || { id: 'default' }).id;
+// "is not running" says nothing to who never installed it
+const refused = (ctx, what, err) => wordFailure(what, err.code === 'unavailable' && ctx.sysop.bot.id && !ctx.sysop.bot.installed ? { code: 'not_installed' } : err);
 
 export async function sysopAction(ctx, action) {
   if (action === 'approve' && !ctx.sysop.pending && ctx.sysop.blocked.length > 0) {
@@ -493,14 +483,17 @@ export async function sysopAction(ctx, action) {
     ctx.setToast(t('toast.denied', { name: b.name }));
     return;
   }
-  const r = await runCommand(ctx.sysopBin, [action]);
-  if (r.ok) {
-    // veto with nothing live waiting stops the running goal instead (swarmbox-sysop veto): say which one happened
-    const stopped = action === 'stop' || /\bstop\b/i.test(`${r.stdout} ${r.stderr}`);
-    ctx.setToast(t(stopped ? 'toast.sysop_stop' : action === 'approve' ? 'toast.sysop_approve' : 'toast.sysop_veto'));
-  } else {
-    ctx.setToast(wordFailure('fail.sysop', r.stderr || r.stdout, r.code), 6000);
+  const { pending } = ctx.sysop;
+  // a veto with nothing waiting stops what runs
+  const stops = action === 'stop' || (action === 'veto' && !pending);
+  try {
+    if (stops) await ctx.bots.ask('POST', `/threads/${threadOf(ctx)}/actions`, { action: 'stop', turn_id: null });
+    else if (!pending) throw Object.assign(new Error('nothing is waiting'), { code: 'not_waiting' });
+    else await ctx.bots.ask('POST', '/answers', { ask_id: pending.id, decision: action === 'approve' ? 'allow' : 'deny' });
+    ctx.setToast(t(stops ? 'toast.sysop_stop' : action === 'approve' ? 'toast.sysop_approve' : 'toast.sysop_veto'));
+  } catch (err) {
+    ctx.setToast(refused(ctx, 'fail.sysop', err), 6000);
   }
-  ctx.sysop = readSysopSnapshot(ctx.terminals);
+  lookAtBot(ctx);
   ctx.scheduleRender();
 }

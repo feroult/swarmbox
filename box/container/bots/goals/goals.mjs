@@ -143,7 +143,7 @@ export function createGoals({ definition, env, stateDir, runDir, now = Date.now,
       if (presence) { clearInterval(presence); fs.rmSync(path.join(dirs.run, 'watching.json'), { force: true }); }
       for (const w of watches.values()) w.close();
     },
-    async do(name, id, body, kept) { const o = await does[name](id, body, kept); look(); return o || {}; },
+    async do(name, id, body, kept) { try { return (await does[name](id, body, kept)) || {}; } finally { look(); } },   // also after a refusal: what it knew was old
     note(name) {
       const body = text.note(name);
       if (body === null) throw notFound('note');

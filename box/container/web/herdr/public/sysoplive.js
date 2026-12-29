@@ -52,7 +52,7 @@
     b.final = true;
   }
   // the first line of a note, without its Markdown marks: what the live line shows of it
-  // a note the reply already says: its words inside the reply, or most of them in it (sysop-store.mjs `repeats`, the same rule: the fold
+  // a note the reply already says: its words inside the reply, or most of them in it (bots-view.mjs `repeats`, the same rule: the fold
   // of a finished turn is the same live and after a reload)
   const wordsOf = (s) => String(s || '').toLowerCase().replace(/[`*_#>\[\]()]/g, ' ').split(/[^\p{L}\p{N}]+/u).filter((w) => w.length > 2);
   function repeats(reply, note) {

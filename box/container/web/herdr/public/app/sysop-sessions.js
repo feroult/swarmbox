@@ -69,7 +69,7 @@ export function archivedSessionsOf(rawSysop) {
   return all.filter((s) => s && s.archived && s.id !== 'default');
 }
 
-// a session's turns: the snapshot sends each turn once (sysop-store.mjs, G36), the default session's as the top-level `turns`
+// a session's turns: the snapshot sends each turn once (bots-view.mjs, G36), the default session's as the top-level `turns`
 export function turnsOf(rawSysop, s) {
   if (s && Array.isArray(s.turns)) return s.turns;
   return s && s.id === 'default' && rawSysop && Array.isArray(rawSysop.turns) ? rawSysop.turns : [];
@@ -281,7 +281,7 @@ function buildOptionsDropdown(cur) {
     openMenuKind = null;
     lastBarKey = '';
     if (state.lastRawSysop && typeof actions.renderSysop === 'function') actions.renderSysop(state.lastRawSysop);
-    const r = await boxFetch('/api/sysop/new', {
+    const r = await boxFetch('/api/bot/new', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ session: cur.id }),
@@ -565,7 +565,7 @@ export function openNewSessionPopover() {
     if (!name) { nameIn.focus(); return; }
     btnOk.disabled = true;
     try {
-      const r = await boxFetch('/api/sysop/sessions', {
+      const r = await boxFetch('/api/bot/sessions', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ name, scope: scopeIn.value.trim() || 'all', autonomy: autSel.value }),
@@ -594,7 +594,7 @@ export function openNewSessionPopover() {
 
 async function archiveSessionApi(id, archived, displayName) {
   try {
-    const r = await boxFetch(`/api/sysop/sessions/${encodeURIComponent(id)}/archive`, {
+    const r = await boxFetch(`/api/bot/sessions/${encodeURIComponent(id)}/archive`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ archived }),

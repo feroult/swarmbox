@@ -4,7 +4,7 @@ Status: implemented; this page keeps the decisions that hold in the code today a
 
 The code is `container/addons/sysop/lib/swarmbox_sysop/` (the service, the MCP server, the brain runtime, automations, sessions, the
 sentinel, summaries), the agents' `agent/brain.py` and `agent/agent.conf` (what each CLI needs), and the Web Studio's
-`container/web/herdr/` (`sysop-store.mjs`, `session-hub.mjs`, `public/app/sysop-chat.js`).
+`container/web/herdr/` (`bots-link.mjs`, `bots-view.mjs`, `public/app/sysop-chat.js`), which knows it only by the bots service ([bots.md](bots.md)).
 
 ## Why a CLI brain behind MCP
 
@@ -94,7 +94,7 @@ happens, in order and resumable, with no polling hop between the model and the s
 - **Correlation by tool-use id.** Claude Code passes the model's tool-use id with every `tools/call` (`_meta.claudecode/toolUseId`); the
   server puts it in its `call` and `call.end` events, so they join the adapter's `action.start`/`action.args` of the same block exactly, also
   for parallel calls. The extraction is the adapter's (`supports_tool_use_id`); Antigravity passes no id.
-- **inotify and replay.** `events.jsonl` is the broker: the gateway watches it with inotify (a slow poll is the fallback), and a page that
+- **inotify and replay.** `events.jsonl` is the broker: the bots service watches it with inotify (a slow poll is the fallback) and tells whoever listens, and a page that
   connects gets the goal's events so far, compacted (consecutive deltas of one block merged, which loses nothing), then the live ones. A
   reloaded page, a phone, a restarted gateway or service lose nothing. The bus is not the transport: one connection per publish, no replay.
   Under backpressure the gateway coalesces a block's deltas for that client; it never blocks or buffers without bound.

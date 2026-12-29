@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Fast tests for parallel Sysop sessions (sessions.py, service.py, cli.py, sysop-store.mjs)."""
+"""Fast tests for parallel Sysop sessions (sessions.py, service.py, cli.py, the bots service)."""
 import json
 import os
 import stat
@@ -204,7 +204,7 @@ class TestHerdrSysopSessionsSnapshot(unittest.TestCase):
                 "say": [], "calls": [],
             })
 
-        store = os.path.join(BOX_DIR, "container", "web", "herdr", "sysop-store.mjs")
+        store = os.path.join(BOX_DIR, "tests", "support", "bots", "panel.mjs")
         script = (
             "import { readSysopSnapshot } from %r;\n"
             "const snap = readSysopSnapshot([]);\n"
@@ -237,7 +237,7 @@ class TestHerdrSysopSessionsSnapshot(unittest.TestCase):
                            ("g2", {"source": "schedule", "automation": "a1", "text": "test loop", "created": now - 40, "started": now - 40})):
             ipc.write_json(os.path.join(paths.private_dir(pth.goal_dir(gid)), "state.json"),
                            dict(extra, id=gid, session="default", state="done", ended=now - 5, summary="ok", say=[], calls=[]))
-        store = os.path.join(BOX_DIR, "container", "web", "herdr", "sysop-store.mjs")
+        store = os.path.join(BOX_DIR, "tests", "support", "bots", "panel.mjs")
         script = ("import { readSysopSnapshot } from %r;\n"
                   "console.log(JSON.stringify(readSysopSnapshot([]).turns.map((t) => t.id)));\n") % ("file://" + store)
         out = subprocess.check_output(["node", "--input-type=module", "-e", script], text=True,

@@ -48,13 +48,11 @@ KNOWN = {
     ("container/scripts/swarmbox-pins.py", "speaks to the multiplexer"),
     ("container/scripts/swarmbox-power.py", "opens the files of bots"),
     ("container/scripts/swarmbox-state.py", "opens the files of bots"),
-    ("container/web/herdr/admin-ops.mjs", "opens the files of bots"),
     ("container/web/herdr/chat/engine.mjs", "imports studio"),
     ("container/web/herdr/cockpit.mjs", "speaks to the multiplexer"),
     ("container/web/herdr/hc-client.mjs", "speaks to the multiplexer"),
     ("container/web/herdr/server.mjs", "speaks to the multiplexer"),
-    ("container/web/herdr/studio-watching.mjs", "opens the files of bots"),
-    ("container/web/herdr/sysop-store.mjs", "opens the files of bots"),
+    ("container/web/herdr/sentinel-file.mjs", "opens the files of bots"),
 }
 
 

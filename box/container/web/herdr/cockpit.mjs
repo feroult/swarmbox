@@ -15,11 +15,10 @@ import {
   HC_BIN,
   HERDR_THEMES,
   HerdrClient,
-  SYSOP_BIN,
   readActiveTab,
   readSavedTheme,
-  readSysopSnapshot,
 } from './hc-client.mjs';
+import { BotsLink } from './bots-link.mjs';
 import { computeLayout } from './cockpit-ansi.mjs';
 import {
   clearPrefix,
@@ -84,12 +83,12 @@ export class Cockpit {
     this.stdin = options.stdin || process.stdin;
     this.stdout = options.stdout || process.stdout;
     this.hc = options.hc || new HerdrClient(options.hcBin || HC_BIN, { quiet: true });
-    this.sysopBin = options.sysopBin || SYSOP_BIN;
+    this.bots = options.bots || new BotsLink({ client: 'cockpit' });
 
     this.themeName = readSavedTheme();
     this.terminals = [];
     this.activeAddr = readActiveTab();
-    this.sysop = readSysopSnapshot([]);
+    this.sysop = this.bots.panel([]);
 
     this.sidebarPref = null; // null = auto by width
     this.sysopPref = null;   // null = auto by width

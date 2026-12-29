@@ -43,6 +43,14 @@ The door (HTTP and one WebSocket on a unix socket), the journal, and the rule th
 `goals/` and `addons/sysop` are two sides of one block, one in Node and one in Python. The engine writes what it does to its files, as always: they outlive
 it, so the last conversation is there when it is off. What changes something goes by `<run>/sysop/control.sock` (`control.py`), one line in and one out.
 
+## The Web Studio and the cockpit
+
+They know a bot only by this service. `bots-link.mjs` (in `container/web/herdr/`) follows the main bot, or the first one that talks when nobody was chosen, and
+asks for things; an answer to a page waits until the view shows what was done. `bots-view.mjs` turns the view into what the panel draws, and
+`routes-bot.mjs` is what a page asks (`/api/bot/*`). A page draws only the blocks the bot has, calls it by its name, and gets a turn being written only while
+it is open. While the service starts again the last view stays, as off. Settings has a row for each setting the bot has, also for one the page has no words
+for, and the choice of the main bot when there is more than one.
+
 ## The rules that keep it correct
 
 Those of [the core](core.md), and:

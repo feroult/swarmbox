@@ -15,8 +15,10 @@ same herdr-core daemon and see the same terminals.
   `FRAME_FOCUS`), with `CREDIT` flow control and a reconnect backoff.
 - `isHiddenTerminal(term)`: true for a terminal labelled `swarmbox.role=sysop`, so neither client lists it as a tab.
 - `readActiveTab()` / `writeActiveTab()`: `$SB_RUN_DIR/herdr-active-tab`.
-- It re-exports the themes (`HERDR_THEMES`, `THEME_ORDER`, `DEFAULT_THEME`, `readSavedTheme`, `saveTheme` from `themes.mjs`) and the
-  sysop store (`sysop-store.mjs`, whose `readSysopSnapshot()` reads the sysop's state files and the OSC 7501 `blocked` terminals).
+- It re-exports the themes (`HERDR_THEMES`, `THEME_ORDER`, `DEFAULT_THEME`, `readSavedTheme`, `saveTheme` from `themes.mjs`).
+
+The panel of the bot is shared too: `bots-link.mjs` follows the main bot on the socket of the bots service ([bots.md](bots.md)) and `bots-view.mjs`
+turns what it says into what both of them draw, with the terminals that wait for an answer (OSC 7501 `blocked`). Its name comes from the service.
 
 The eight themes (five dark, three light; [theme.md](theme.md)) are kept in `~/.config/swarmbox/herdr-web-theme`, so the Studio and the
 cockpit show the same one.

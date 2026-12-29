@@ -94,7 +94,7 @@ import { readSysopSnapshot } from %s;
 const s = readSysopSnapshot([]);
 console.log(JSON.stringify({ bytes: Buffer.byteLength(JSON.stringify(s)),
   turns: s.turns.map((t) => [t.id, t.run || t.reply, t.folded || 0]) }));
-""" % json.dumps(os.path.join(HERDR, "sysop-store.mjs")))
+""" % json.dumps(os.path.join(ROOT, "tests", "support", "bots", "panel.mjs")))
         self.assertEqual(got["turns"], [
             ["a1-001", 1, 0], ["a1-060", 60, 58], ["u060", "Answer to: how is alpha?", 0],
             ["a1-061", 61, 0], ["a1-240", 240, 178], ["u240", "Answer to: is beta done?", 0],

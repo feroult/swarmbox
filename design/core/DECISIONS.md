@@ -17,3 +17,21 @@ Not in the owner's request: each one can be changed. To be shown at the end, wit
 | 11 | The Chat engine always runs; `chat.enabled` only says whether the Web Studio shows its Chat | drop the setting; the core refuses chats while it is off | every client needs the engine, and the Studio stays as you left it |
 | 12 | An agent in a terminal that has said nothing yet is `starting`, and takes no message (`busy`, try again) | call it idle; hold the request until it is ready | the first words were typed into a screen of its first run and lost |
 | 13 | A terminal closed while it waited tells only that it closed | also `answered` | nobody answered |
+| 14 | The time budget of a fast test fails only at 4 times its value | fail at the value itself | the same file takes twice as long on a loaded machine: a warning finds the slow ones, a failure is for a broken one |
+| 15 | The bots service is a Node process beside the Python engine | write it in Python inside the engine; rewrite the engine first | it shares the door, the journal and the once-only rule with the core, and stays up when the engine is off |
+| 16 | What changes something in the engine goes by a control socket, one line in and one out | run its command line for each request | a process for each click is slow, and its error is text for people |
+| 17 | The core and the bots service share one library, `container/api` | each has its own copy; one process serves both contracts | one place for what is hard (numbering, once only, listening), and one of them can fall without the other |
+| 18 | One launcher file with two names, `swarmbox-core` and `swarmbox-bots` | a script for each | they differ in one word |
+| 19 | The old app and `m-v1` left before the new app exists | keep them until it does | nothing had to stay compatible, and every stage would have carried them |
+| 20 | The view of a bot is made of numbered parts, and only a part that changed is sent | the whole view each time; an event for each kind of change | small on a phone, and no client has to rebuild a state from events |
+| 21 | Who watches a turn being written is who listens to the channel `live` | a separate notice of presence | it cannot be forgotten or left behind |
+| 22 | What a turn being written says, and the data of a history entry, are open words in the contract | a closed list of each | an engine can say something new without a new contract; a client shows what it knows |
+| 23 | All settings of a bot are read and changed at the bots service, by who read the last ones | leave them in the box's settings | the box does not have to know what each bot takes |
+| 24 | The panel shows the main bot, or the first one that talks when there is none | an empty panel; a list to choose from in the panel | with one bot nobody notices the setting |
+| 25 | Texts say the bot's name without an article (`Sysop is out of quota`, `Pedir a Sysop`); `Bot` until the name is known | keep the article, which is wrong for most names; a sentence for each gender | any name reads right in both languages |
+| 26 | The panel keeps the last view, as off, while the service starts again | clear it | the conversation does not vanish for two seconds |
+| 27 | The Studio's own addresses for the panel became `/api/bot/*`, and their errors `bot_*` | keep `/api/sysop/*` | no code outside the bot's block names the Sysop |
+| 28 | The bus topic and group of the Sysop left Settings | keep them until the bus leaves | the bus leaves in stage 4, and a setting that disappears later is worse |
+| 29 | The choice of the main bot appears only with more than one bot | always show it | a choice of one is noise |
+| 30 | A setting of a bot the page has no words for is drawn from what it takes, with its own id as label | hide it | a new bot works with no change in the Studio |
+| 31 | An ended routine stays in the panel for a day | 6 hours, as before | the contract gives all clients the same list, and a day covers who looks in the morning |

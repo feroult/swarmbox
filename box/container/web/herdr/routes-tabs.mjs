@@ -17,7 +17,6 @@ import {
   readActiveTab,
   readPins,
   readSessionPrefs,
-  readSysopSnapshot,
   readWorktreePrefs,
   resolveDefaultAgent,
   terminalCwd,
@@ -26,6 +25,7 @@ import {
   writePins,
   writeSessionPrefs,
 } from './hc-client.mjs';
+import { botsOf } from './bots-link.mjs';
 import { chatsOf } from './chat-link.mjs';
 import { createChat } from './routes-chat.mjs';
 import { enrichTerminalsWithRepo, normRealPath } from './repo-discovery.mjs';
@@ -386,7 +386,7 @@ export async function handleTabAndPinRoutes(req, res, url, pathname, { hc, hub, 
     sendJson(res, 200, {
       terminals,
       active: readActiveTab(),
-      sysop: readSysopSnapshot(rawTerminals),
+      sysop: botsOf(hc).panel(rawTerminals),
       theme: hub.getTheme(),
       pins,
       worktrees: worktreeHub.pendingWorktreesFor(rawTerminals, pins),

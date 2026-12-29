@@ -190,6 +190,6 @@ changed format gives no requests, so the screen is used).
 
 ### 4.4 In the sysop's history, without filling its memory
 
-An automatic rename is written to the sysop's audit (`events.jsonl`) and to `system_events.jsonl`, which the Web Studio's server reads
-(`sysop-store.mjs`) into the sysop's feed: a compact row "Renamed <old> → <title>", with a Rename button on the latest row of a live tab. It is left out of the brain's window of
+An automatic rename is written to the sysop's audit (`events.jsonl`) and to `system_events.jsonl`, which the bots service
+tells its clients ([bots.md](bots.md)); the Web Studio draws it in the feed: a compact row "Renamed <old> → <title>", with a Rename button on the latest row of a live tab. It is left out of the brain's window of
 recent goals (`HISTORY_GOALS = 8` in `history.py`), so automatic renames never push out the user's own instructions.

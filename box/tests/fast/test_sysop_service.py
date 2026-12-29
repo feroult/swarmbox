@@ -1114,7 +1114,7 @@ class Automations(Base):
     @unittest.skipUnless(shutil.which("node"), "needs node")
     def test_a_brain_out_of_quota_pauses_the_automations_and_the_studio_s_snapshot_says_why(self):
         """G37, G61: 3 runs that fail on the CLI's usage limit trip the breaker as quota (brain.error_class), and the snapshot the Studio
-        reads (sysop-store.mjs) has the schedule paused with the reason, the 3rd run's code and one notify"""
+        reads (the bots service) has the schedule paused with the reason, the 3rd run's code and one notify"""
         os.environ["SWARMBOX_TEST_FAKE_CLAUDE_MODE"] = "quota"
         self.start()
         x = self.add(lambda d: self.A.new_schedule(d, time.time(), "look at the tabs", every="1m"))
@@ -1126,7 +1126,7 @@ class Automations(Base):
             ok = _wait_for(lambda: len(self.auto_goals("schedule")) == n and self.auto_goals("schedule")[-1]["state"] in TERMINAL, 10)
             self.assertTrue(ok, self.auto_goals("schedule"))
         self.assertIn("usage limit", self.auto_goals("schedule")[0]["error"])
-        store = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "container", "web", "herdr", "sysop-store.mjs")
+        store = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "support", "bots", "panel.mjs")
         js = ("import { readSysopSnapshot } from %s; const s = readSysopSnapshot([]); console.log(JSON.stringify({"
               "autos: s.automations.map((a) => [a.state, a.why]), codes: s.turns.map((t) => t.error_code),"
               "until: s.turns.map((t) => t.error_until),"

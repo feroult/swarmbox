@@ -580,7 +580,7 @@ async function postGoal(goal, opts = {}) {
   // a goal sent again from its lost turn (sysop-chat.js) goes to that turn's session, even if another one is open now
   const sid = opts && opts.session ? String(opts.session) : getActiveSessionId();
   if (sid && sid !== 'default') payload.session = sid;
-  const r = await boxFetch('/api/sysop/goal', {
+  const r = await boxFetch('/api/bot/goal', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(payload),
@@ -638,7 +638,7 @@ function composerFilled() {
 
 async function handleApproval(decision) {
   if (!state.currentApproval) return;
-  const route = decision === 'allow' ? '/api/sysop/approve' : '/api/sysop/veto';
+  const route = decision === 'allow' ? '/api/bot/approve' : '/api/bot/veto';
   const payload = state.currentApproval.id ? { id: state.currentApproval.id } : {};
   const sid = getActiveSessionId();
   if (sid && sid !== 'default') payload.session = sid;
@@ -1427,7 +1427,7 @@ if (sysopPanelEl && sheetHandleEl) {
 initActiveSessionId();
 btnSysopNew.addEventListener('click', async () => {
   clearOpenTurnActions();
-  await boxFetch('/api/sysop/new', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ session: getActiveSessionId() }) }).catch(() => {});
+  await boxFetch('/api/bot/new', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ session: getActiveSessionId() }) }).catch(() => {});
 });
 window.addEventListener('keydown', (e) => {
   if (e.altKey && !e.ctrlKey && !e.metaKey && (e.key === '[' || e.key === ']')) {

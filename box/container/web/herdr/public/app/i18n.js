@@ -18,6 +18,8 @@ const CACHE_KEY = 'swarmbox.ui-language';
 let current = DEFAULT_LOCALE;
 // {keys_<id>}: a shortcut's keys as this platform prints them (app/shortcuts.js), in any entry that names one
 const KEY_VARS = shortcutVars();
+// {bot}: the name of the bot of the panel, as its definition says it (the snapshots' sysop.bot.name)
+const NAMES = { bot: 'Bot' };
 const pluralRules = new Map();
 
 // matchLocale('pt-PT') -> 'pt-BR', 'en-GB' -> 'en-US', 'es' -> null: a supported language by its primary subtag.
@@ -60,6 +62,16 @@ export function setLocale(loc) {
   return current;
 }
 
+export const botName = () => NAMES.bot;
+
+/** The bot of the panel has another name: what is written in the page's markup says it. true when it changed. */
+export function setBotName(name) {
+  if (!name || name === NAMES.bot) return false;
+  NAMES.bot = name;
+  if (typeof document !== 'undefined') applyI18n(document);
+  return true;
+}
+
 function entry(loc, key) {
   const dot = key.indexOf('.');
   if (dot < 1) return undefined;
@@ -86,7 +98,7 @@ export function t(key, vars = {}) {
   if (value === undefined) { loc = DEFAULT_LOCALE; value = entry(loc, key); }
   if (value === undefined) return key;
   if (typeof value === 'object' && value) value = pluralForm(loc, value, vars.n);
-  return String(value).replace(/\{(\w+)\}/g, (m, k) => (vars[k] !== undefined && vars[k] !== null ? String(vars[k]) : KEY_VARS[k] !== undefined ? KEY_VARS[k] : m));
+  return String(value).replace(/\{(\w+)\}/g, (m, k) => (vars[k] !== undefined && vars[k] !== null ? String(vars[k]) : KEY_VARS[k] !== undefined ? KEY_VARS[k] : NAMES[k] !== undefined ? NAMES[k] : m));
 }
 
 // A failed call's words: the translation of its `error` code (errors.<code>) when there is one, else the server's message, else
@@ -107,8 +119,8 @@ export function errorText(d, fallback = '') {
   // model_search_failed model_unload_failed models_not_installed models_status_failed no_answer_keys no_commits no_context no_failed_push
   // no_git no_main_agent no_push_job no_remote no_repo no_such_pin no_such_tab no_verify_cmd not_a_dir not_a_directory not_a_file
   // not_a_git_repo not_a_worktree not_an_orphan not_found note_failed nothing_to_merge orphan_project outside_root packages_list_failed
-  // packages_search_failed push_running restricted_path stack_status_failed state_damaged stop_failed storage_clean_failed storage_status_failed sync_conflict sysop_goal_failed
-  // sysop_config_damaged sysop_not_installed tab_close_failed too_large undo_unavailable unknown_action unknown_addon unknown_box_action unknown_model
+  // packages_search_failed push_running restricted_path stack_status_failed state_damaged stop_failed storage_clean_failed storage_status_failed sync_conflict bot_goal_failed
+  // bot_settings_damaged bot_not_installed bot_unavailable tab_close_failed too_large undo_unavailable unknown_action unknown_addon unknown_box_action unknown_model
   // unknown_project unknown_theme unmerged_commits unsupported_image upload_failed usage_failed veto_failed voice_model_failed worktree_collision
   if (code && has(`errors.${code}`)) {
     const msg = d && typeof d.message === 'string' ? d.message : '';
@@ -165,6 +177,7 @@ async function boot() {
   const choice = bootLanguage ? bootLanguage.ui || 'auto' : cachedChoice();
   if (bootLanguage) rememberChoice(choice);
   setLocale(resolveUiLocale(choice));
+  NAMES.bot = (bootLanguage && bootLanguage.bot) || NAMES.bot;
   if (typeof document !== 'undefined') applyI18n(document);
 }
 

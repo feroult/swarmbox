@@ -3,7 +3,7 @@ comes back, parsed from the CLI's "limit reached|<epoch>"), the store passes the
 before), and the chat says one sentence, with the raw text behind the steps; failed runs of one schedule with one cause are its row's line, the
 reason said once and short, ending with the breaker's pause (G79), their sentences in the opened list.
 
-Real programs: brain.py; sysop-store.mjs over a state folder; the panel's modules under Node, over test_sysop_labels.py's fake document.
+Real programs: brain.py; the bots service over a state folder; the panel's modules under Node, over test_sysop_labels.py's fake document.
 Run with: python3 -W error tests/fast/test_sysop_brain_errors.py
 """
 import os
@@ -37,12 +37,12 @@ class ErrorFields(unittest.TestCase):
 
 @unittest.skipUnless(shutil.which("node"), "node not on PATH")
 class StoreAndChat(unittest.TestCase):
-    def test_the_store_passes_the_code_and_until_and_reads_them_from_an_older_goal_s_sentence(self):
+    def test_the_code_the_time_and_the_status_of_a_failure_reach_the_page(self):
         until = int(time.time()) + 3600
         got = store_turns(self, {"items": []}, {
             "g1": {"state": "failed", "summary": "", "error": QUOTA % until, "error_code": "brain_quota", "error_until": until},
-            "g2": {"state": "failed", "summary": "", "error": "the brain exited with code 1: overloaded"},
-            "g3": {"state": "failed", "summary": "", "error": "the brain exited with status 3; it left no message"}})
+            "g2": {"state": "failed", "summary": "", "error": "the brain exited with code 1: overloaded", "error_code": "brain_overloaded"},
+            "g3": {"state": "failed", "summary": "", "error": "the brain exited with status 3; it left no message", "error_code": "brain_exit", "error_status": 3}})
         self.assertEqual([(t["error_code"], t.get("error_until"), t.get("error_status"), t["error_raw"][:9]) for t in got],
                          [("brain_quota", until * 1000, None, "the brain"), ("brain_overloaded", None, None, "the brain"),
                           ("brain_exit", None, 3, "the brain")])
@@ -60,7 +60,7 @@ const seen = (n) => n.nodeType === 3 ? n.data : (n.hidden ? '' : n.childNodes.ma
 const out = {};
 for (loc of ['en-US', 'pt-BR']) {
   I.setLocale(loc);
-  chat.renderSysopFeed({ up: true, bus: 'connected', settings: {}, turns: [fail(1, 'brain_quota'), fail(2, 'brain_quota'),
+  chat.renderSysopFeed({ up: true, settings: {}, turns: [fail(1, 'brain_quota'), fail(2, 'brain_quota'),
     fail(3, 'brain_paused_quota'), { ...over, id: loc === 'en-US' ? 'u0' : 'u0pt' }] });   // a goal's words, once shown, are kept (G85)
   const visible = seen(feed);
   const shut = lines();
@@ -79,10 +79,10 @@ console.log(JSON.stringify(out));
         self.assertRegex(en["fail"], r"^failed: out of quota until \d\d:\d\d [AP]M · schedules paused$")
         self.assertRegex(pt["fail"], r"^falhou: sem cota até \d\d:\d\d · agendamentos pausados$")
         self.assertEqual((en["visible"].count("out of quota"), pt["visible"].count("sem cota")), (1, 1))     # said once, not per run
-        self.assertIn("The Sysop is overloaded.", en["visible"])
-        self.assertIn("O Sysop está sobrecarregado.", pt["visible"])
-        self.assertRegex(en["opened"], r"The Sysop is out of quota until [^.]*\d\d:\d\d [AP]M\. Schedules are paused\.")
-        self.assertRegex(pt["opened"], r"O Sysop está sem cota até [^:]*\d\d:\d\d\. Os agendamentos estão pausados\.")
+        self.assertIn("Sysop is overloaded.", en["visible"])
+        self.assertIn("Sysop está sobrecarregado.", pt["visible"])
+        self.assertRegex(en["opened"], r"Sysop is out of quota until [^.]*\d\d:\d\d [AP]M\. Schedules are paused\.")
+        self.assertRegex(pt["opened"], r"Sysop está sem cota até [^:]*\d\d:\d\d\. Os agendamentos estão pausados\.")
         for g in (en, pt):
             self.assertNotRegex(g["visible"] + g["opened"], r"\d{9}|exited with|usage limit")    # never the raw text, even opened (G84)
 

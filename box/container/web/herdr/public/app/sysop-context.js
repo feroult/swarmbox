@@ -167,7 +167,7 @@ export function makeNewAgentCtxRow(cwd, get, set) {
   row.addEventListener('click', () => { set(!get()); update(); });
   update();
   if (cwd) {
-    boxFetch(`/api/sysop/context/check?cwd=${encodeURIComponent(cwd)}`, { cache: 'no-store' })
+    boxFetch(`/api/bot/context/check?cwd=${encodeURIComponent(cwd)}`, { cache: 'no-store' })
       .then((r) => (r.ok ? r.json() : null))
       .then((d) => { if (d && d.ok) { check = d; update(); } })
       .catch(() => {});
@@ -440,7 +440,7 @@ export async function rewriteContext(key, tab = '', { stay = true } = {}) {
   ctxJustDone.delete(key);
   syncCtxSurfaces();
   try {
-    const r = await boxFetch('/api/sysop/context/rewrite', {
+    const r = await boxFetch('/api/bot/context/rewrite', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ key, tab }),
@@ -500,7 +500,7 @@ export async function openContextViewer({ tab = '', key = '' } = {}) {
   else qs.set('key', key);
   let d = null;
   try {
-    const r = await boxFetch(`/api/sysop/context?${qs.toString()}`, { cache: 'no-store' });
+    const r = await boxFetch(`/api/bot/context?${qs.toString()}`, { cache: 'no-store' });
     d = await r.json().catch(() => null);
     if (!r.ok) d = null;
   } catch (_) { d = null; }

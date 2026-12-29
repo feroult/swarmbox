@@ -17,7 +17,7 @@ import fs from 'node:fs';
 import http from 'node:http';
 import path from 'node:path';
 import { PUBLIC_DIR, sendJson, serveFile } from './http-utils.mjs';
-import { runCommand } from './sysop-store.mjs';
+import { runCommand } from './commands.mjs';
 import { resolveGitRepoInfo } from './repo-discovery.mjs';
 import { isAgent } from './agents.mjs';
 import { NAME_LABEL_RE, createRegistryReader, studioMayFramePreviews } from './preview-proxy.mjs';

@@ -73,7 +73,7 @@ export const SECTION_META = {
   mcp: { title: t('settings.section_mcp_title'), sub: t('settings.section_mcp_sub') },
   browser: { title: t('settings.section_browser_title'), sub: t('settings.section_browser_sub') },
   models: { title: t('settings.section_models_title'), sub: t('settings.section_models_sub') },
-  sysop: { title: 'Sysop', sub: t('settings.section_sysop_sub') },
+  sysop: { title: t('chrome.landmark_sysop'), sub: t('settings.section_sysop_sub') },
   voice: { title: t('settings.section_voice_title'), sub: t('settings.section_voice_sub') },
   stacks: { title: t('settings.section_stacks_title'), sub: t('settings.section_stacks_sub') },
   packages: { title: t('settings.section_packages_title'), sub: t('settings.section_packages_sub') },
@@ -86,7 +86,7 @@ export { el };
 
 export function currentHostField(group, key) {
   if (!state.boxConfig) return { value: '', default: '', custom: false };
-  const sub = { sysop: 'sysop', voice: 'voice', models: 'models' }[group];
+  const sub = { bot: 'bot', voice: 'voice', models: 'models' }[group];
   const src = group === 'box' ? state.boxConfig.box : (sub && state.boxConfig[sub] && state.boxConfig[sub].settings);
   return (src && src[key]) || { value: '', default: '', custom: false };
 }
@@ -97,7 +97,7 @@ export function effectiveHostValue(group, key) {
 }
 
 // A setting changed on this page is applied at once (POST /api/box-settings, box-settings.mjs): the box keeps it over the host's value
-// and starts again only what reads it (the sysop; the Web Studio, which then reconnects). Until the answer the row shows the new
+// and starts again only what reads it (the Web Studio, which then reconnects). Until the answer the row shows the new
 // value; a refused one goes back and says why. `null` gives a key back to the host's value. The creation settings (hostOnly) are the
 // host's alone and never sent.
 export async function applyBoxSettings(changes) {
@@ -125,7 +125,6 @@ export async function applyBoxSettings(changes) {
     if (failed) flashSettingsFeedback(t('settings.applied_partly', { what: failed.message || failed.what }), 'warn');
     else if (out.restart_web) flashSettingsFeedback(t('settings.applied_web'));
     else if ((out.jobs || []).length) flashSettingsFeedback(t('settings.applied_jobs'));
-    else if ((out.applied || []).some((a) => a.what === 'sysop' && a.restarted)) flashSettingsFeedback(t('settings.applied_sysop'));
     else flashSettingsFeedback(t('settings.applied'));
     for (const job of out.jobs || []) followAppliedJob(job);
     // the voice front and service start again with a voice.* value: voice.js asks the box's recognizer again (which one, where) as they come back
@@ -270,7 +269,7 @@ function sectionBusy(sec) {
 function sectionEdited(sec) {
   if (!state.pendingBoxSettings || state.pendingBoxSettings.size === 0) return false;
   for (const k of state.pendingBoxSettings.keys()) {
-    if (sec === 'sysop' && k.startsWith('sysop.')) return true;
+    if (sec === 'sysop' && /^bots?\./.test(k)) return true;
     if (sec === 'voice' && k.startsWith('voice.')) return true;
     if (sec === 'browser' && k === 'BROWSER_URL') return true;
     if (sec === 'box' && !k.includes('.') && k !== 'BROWSER_URL') return true;
@@ -1056,7 +1055,7 @@ export function renderBoxSection() {
   return frag;
 }
 
-// The brain's login, from the last sysop snapshot (sysop-store.mjs readSysopLogin): a host token (nothing to do here), a saved one
+// The brain's login, from the last sysop snapshot (bots-view.mjs): a host token (nothing to do here), a saved one
 // (Connect again, Disconnect after one more word), or none (Connect). Nothing while the service does not say.
 let askDisconnect = false;
 function renderSysopLogin() {
@@ -1101,7 +1100,7 @@ function renderSysopLogin() {
 async function disconnectSysop() {
   let login = null;
   try {
-    const r = await boxFetch('/api/sysop/connect', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action: 'disconnect' }) });
+    const r = await boxFetch('/api/bot/connect', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action: 'disconnect' }) });
     const j = await r.json().catch(() => ({}));
     login = j && j.login;
   } catch (_) { login = null; }
@@ -1116,16 +1115,18 @@ async function disconnectSysop() {
 export function renderSysopSection() {
   if (!state.boxConfig) return renderLoadingOrError();
   const frag = document.createDocumentFragment();
-  const up = Boolean(state.boxConfig.sysop && state.boxConfig.sysop.up);
-  const st = (state.boxConfig.sysop && state.boxConfig.sysop.state) || 'off';
+  const { id: botId, up, state: st, settings } = state.boxConfig.bot;
+  const has = (id) => Boolean(settings[`bot.${id}`]);
 
   // The addon card at the top, with live/offline service status merged directly into it (1 block, not 2)
-  const card = renderAddonCard('sysop', addonInstalled('sysop') ? {
+  const card = renderAddonCard(botId, addonInstalled(botId) ? {
     statusText: up ? t('settings.sysop_live', { state: st }) : t('settings.sysop_offline'),
     statusDot: up ? (st === 'idle' ? 'done' : st) : 'off',
   } : {});
   if (card) frag.appendChild(card);
-  if (addonAbsent('sysop')) {
+  const main = renderMainBot();
+  if (main) frag.appendChild(main);
+  if (addonAbsent(botId)) {
     frag.appendChild(renderAddonPreview('settings.sysop_preview'));
     return frag;
   }
@@ -1135,7 +1136,7 @@ export function renderSysopSection() {
   if (loginGroup) frag.appendChild(loginGroup);
 
   // Visual 4-card Autonomy selector (full-auto is the default)
-  const curAuto = effectiveHostValue('sysop', 'sysop.autonomy') || 'full-auto';
+  const curAuto = effectiveHostValue('bot', 'bot.autonomy') || 'full-auto';
   const policies = [
     { value: 'full-auto', title: t('settings.policy_full_auto_title'), desc: t('settings.policy_full_auto_desc') },
     { value: 'auto', title: t('settings.policy_auto_title'), desc: t('settings.policy_auto_desc') },
@@ -1146,7 +1147,7 @@ export function renderSysopSection() {
     type: 'button',
     class: `policy-card${curAuto === p.value ? ' active' : ''}`,
     onClick: () => {
-      applyHostSetting('sysop', 'sysop.autonomy', p.value);
+      applyHostSetting('bot', 'bot.autonomy', p.value);
       renderSettingsBody();
     },
   }, [
@@ -1159,10 +1160,10 @@ export function renderSysopSection() {
     ]),
     el('span', { class: 'policy-card-desc', text: p.desc }),
   ])));
-  const policyRight = state.pendingBoxSettings.has('sysop.autonomy')
+  const policyRight = state.pendingBoxSettings.has('bot.autonomy')
     ? el('span', { class: 's-row-meta' }, [el('span', { class: 's-badge', text: t('settings.badge_applying') }), makeScopeBadge('live')])
     : makeScopeBadge('live');
-  frag.appendChild(makeGroup(t('settings.autonomy_policy'), policyRight, policyGrid));
+  if (has('autonomy')) frag.appendChild(makeGroup(t('settings.autonomy_policy'), policyRight, policyGrid));
 
   // Notifications of the Sysop (its brain's notify): the browser shows them when the page is not in front
   const canNotify = 'Notification' in window;
@@ -1200,7 +1201,7 @@ export function renderSysopSection() {
     || brainAgents.find((a) => a.installed)
     || brainAgents[0]
     || null;
-  const curBrain = effectiveHostValue('sysop', 'sysop.brain') || 'auto';
+  const curBrain = effectiveHostValue('bot', 'bot.brain') || 'auto';
   const activeBrainAgent = curBrain === 'auto' ? autoBrainAgent : brainByName(curBrain);
   const modelsOf = (agent) => {
     if (!agent) return [];
@@ -1216,70 +1217,63 @@ export function renderSysopSection() {
     { value: 'auto', label: activeBrainAgent && activeBrainAgent.model ? `${t('settings.model_auto')} · ${activeBrainAgent.model}` : t('settings.model_auto') },
     ...modelsOf(activeBrainAgent).map((m) => ({ value: m, label: KNOWN_MODEL_LABELS[m] ? t(KNOWN_MODEL_LABELS[m]) : m })),
   ];
-  const brainCard = el('div', { class: 's-card' }, [
-    makeHostToggleRow('sysop', 'sysop.autoname', {
-      title: t('settings.field_sysop_autoname_title'),
-      desc: t('settings.field_sysop_autoname_desc'),
-    }),
-    makeHostToggleRow('sysop', 'sysop.autocontext', {
-      title: t('settings.field_sysop_autocontext_title'),
-      desc: t('settings.field_sysop_autocontext_desc'),
-    }),
-    makeHostSelectRow('sysop', 'sysop.brain', {
-      title: t('settings.field_sysop_brain_title'),
-      desc: t('settings.field_sysop_brain_desc'),
+  const words = (id) => ({ title: t(`settings.field_sysop_${id}_title`), desc: t(`settings.field_sysop_${id}_desc`) });
+  const rows = (list) => list.filter(([id]) => has(id)).map(([, make]) => make());
+  const brainRows = rows([
+    ['autoname', () => makeHostToggleRow('bot', 'bot.autoname', words('autoname'))],
+    ['autocontext', () => makeHostToggleRow('bot', 'bot.autocontext', words('autocontext'))],
+    ['summaries', () => makeHostSelectRow('bot', 'bot.summaries', {
+      ...words('summaries'), options: ['auto', 'on', 'off'].map((value) => ({ value, label: t(`settings.summaries_${value}`) })),
+    })],
+    ['brain', () => makeHostSelectRow('bot', 'bot.brain', {
+      ...words('brain'),
       options: brainOptions,
       onSelect: (nextBrain) => {
         const nextAgent = nextBrain === 'auto' ? autoBrainAgent : brainByName(nextBrain);
-        const curModel = effectiveHostValue('sysop', 'sysop.model') || 'auto';
-        if (curModel !== 'auto' && nextAgent && !modelsOf(nextAgent).includes(curModel)) {
-          applyHostSetting('sysop', 'sysop.model', 'auto');
-        }
+        const curModel = effectiveHostValue('bot', 'bot.model') || 'auto';
+        if (curModel !== 'auto' && nextAgent && !modelsOf(nextAgent).includes(curModel)) applyHostSetting('bot', 'bot.model', 'auto');
       },
-    }),
-    makeHostSelectRow('sysop', 'sysop.model', {
-      title: t('settings.field_sysop_model_title'),
-      desc: t('settings.field_sysop_model_desc'),
-      options: modelOptions,
-    }),
+    })],
+    ['model', () => makeHostSelectRow('bot', 'bot.model', { ...words('model'), options: modelOptions })],
   ]);
-  frag.appendChild(makeGroup(t('settings.brain_guardrails'), makeScopeBadge('live'), brainCard));
+  if (brainRows.length) frag.appendChild(makeGroup(t('settings.brain_guardrails'), makeScopeBadge('live'), el('div', { class: 's-card' }, brainRows)));
 
   // Technical guardrails tucked under Advanced (auto-opened if custom or edited)
-  const advGuardCard = el('div', { class: 's-card' }, [
-    makeHostInputRow('sysop', 'sysop.countdown', {
-      title: t('settings.field_sysop_countdown_title'),
-      desc: t('settings.field_sysop_countdown_desc'),
-      type: 'number',
-      placeholder: '4',
-    }),
-    makeHostInputRow('sysop', 'sysop.max_steps', {
-      title: t('settings.field_sysop_max_steps_title'),
-      desc: t('settings.field_sysop_max_steps_desc'),
-      type: 'number',
-      placeholder: '0',
-    }),
-    makeHostInputRow('sysop', 'sysop.max_seconds', {
-      title: t('settings.field_sysop_max_seconds_title'),
-      desc: t('settings.field_sysop_max_seconds_desc'),
-      type: 'number',
-      placeholder: '0',
-    }),
-    makeHostInputRow('sysop', 'sysop.topic', {
-      title: t('settings.field_sysop_topic_title'),
-      desc: t('settings.field_sysop_topic_desc'),
-      placeholder: 'goal',
-    }),
-    makeHostInputRow('sysop', 'sysop.group', {
-      title: t('settings.field_sysop_group_title'),
-      desc: t('settings.field_sysop_group_desc'),
-      placeholder: 'sysop',
-    }),
-  ]);
-  frag.appendChild(makeAdvanced(t('settings.advanced_title'), advGuardCard, {
-    open: hasCustomOrEdited('sysop', ['sysop.countdown', 'sysop.max_steps', 'sysop.max_seconds', 'sysop.topic', 'sysop.group']),
-  }));
+  const LIMITS = [['countdown', '4'], ['max_steps', '0'], ['max_seconds', '0']];
+  const limitRows = rows(LIMITS.map(([id, placeholder]) => [id, () => makeHostInputRow('bot', `bot.${id}`, { ...words(id), type: 'number', placeholder })]));
+  if (limitRows.length) {
+    frag.appendChild(makeAdvanced(t('settings.advanced_title'), el('div', { class: 's-card' }, limitRows), { open: hasCustomOrEdited('bot', LIMITS.map(([id]) => `bot.${id}`)) }));
+  }
+
+  // What the bot can be set to and this page has no words for: each setting says itself what it takes
+  const others = Object.keys(settings).filter((k) => !WORDED.has(k.slice(4)));
+  if (others.length) frag.appendChild(makeGroup(t('settings.bot_more'), makeScopeBadge('live'), el('div', { class: 's-card' }, others.map(plainBotRow))));
   return frag;
+}
+
+const WORDED = new Set(['autonomy', 'autoname', 'autocontext', 'summaries', 'brain', 'model', 'countdown', 'max_steps', 'max_seconds']);
+function plainBotRow(key) {
+  const { takes } = currentHostField('bot', key);
+  const title = key.slice(4).replace(/[_.-]+/g, ' ');
+  if (takes.type === 'toggle') return makeHostToggleRow('bot', key, { title, desc: '' });
+  if (takes.type === 'choice') return makeHostSelectRow('bot', key, { title, desc: '', options: takes.choices.map((value) => ({ value, label: value })) });
+  return makeHostInputRow('bot', key, { title, desc: '', type: takes.type === 'number' ? 'number' : 'text' });
+}
+
+// Who takes what is said when no conversation is open, and whom the panel shows; there is a choice only among more than one
+function renderMainBot() {
+  const { bots, main } = state.boxConfig.bot;
+  if (bots.length < 2) return null;
+  const pending = state.pendingBoxSettings.get('bots.main');
+  const sel = el('select', { id: 'main-bot', class: 's-select', 'aria-label': t('settings.main_bot_title'), onChange: (e) => applyBoxSettings({ 'bots.main': e.target.value || null }) },
+    [...bots, { id: '', name: t('settings.main_bot_none') }].map((b) => {
+      const opt = el('option', { value: b.id, text: b.name });
+      if (b.id === (pending ?? main)) opt.selected = true;
+      return opt;
+    }));
+  return makeGroup(t('settings.main_bot_group'), makeScopeBadge('live'), el('div', { class: 's-card' }, [
+    makeSettingRow({ title: t('settings.main_bot_title'), keyBadge: 'bots.main', desc: t('settings.main_bot_desc'), control: sel }),
+  ]));
 }
 
 // Speak in THIS browser (speech.js): 4 actionable choice cards showing live status and inline actions (Install / Download / Revoke)

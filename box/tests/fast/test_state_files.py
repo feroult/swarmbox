@@ -240,20 +240,5 @@ class AtomicWrites(Base):
         self.assertEqual(sorted(os.listdir(self.config)), ["pins.json"])
 
 
-class StudioAuditLines(Base):
-    def test_they_rotate_under_the_lock_and_keep_three_old_files(self):
-        sysop = os.path.join(self.state, "sysop")
-        f = os.path.join(sysop, "events.jsonl")
-        self.node("""
-          import { requireAudit } from %s;
-          for (let i = 0; i < 8; i++) requireAudit('mobile.test', { i }, { file: %s, maxFile: 10 });""" % (mod("sysop-store.mjs"), json.dumps(f)))
-        self.assertEqual(sorted(os.listdir(sysop)), ["events.jsonl", "events.jsonl.1", "events.jsonl.2", "events.jsonl.3", "events.jsonl.lock"])
-        with open(f) as fh:
-            self.assertEqual([json.loads(x)["i"] for x in fh], [7])
-        with open(f + ".1") as fh:
-            self.assertEqual([json.loads(x)["i"] for x in fh], [6])
-        self.assertEqual(stat.S_IMODE(os.stat(f).st_mode), 0o600)
-
-
 if __name__ == "__main__":
     unittest.main()

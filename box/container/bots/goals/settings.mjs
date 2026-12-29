@@ -59,9 +59,9 @@ export class Settings {
   }
 
   change(revision, values, now) {
-    if (revision !== this.read().revision) throw new Refusal('changed_meanwhile', 'somebody changed the settings since they were read', 409);
     const chosen = this.chosen();
     if (!chosen) throw new Refusal('damaged_file', 'the file of its settings is damaged: look at it, or move it away', 409);
+    if (revision !== this.read().revision) throw new Refusal('changed_meanwhile', 'somebody changed the settings since they were read', 409);
     for (const [id, v] of Object.entries(values)) {
       const s = ALL.find((x) => x.id === id);
       if (!s) throw badRequest(`no setting ${id}`);

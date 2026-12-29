@@ -14,7 +14,8 @@ import {
   listAgents,
   resolveAgent,
 } from './agents.mjs';
-import { readJsonSafe, runCommandEnv } from './sysop-store.mjs';
+import { runCommandEnv } from './commands.mjs';
+import { readJsonSafe } from './state-file.mjs';
 import { readStateJson, withFlock, writeJsonAtomic } from './state-file.mjs';
 import { installStates } from './addons-status.mjs';
 

@@ -51,6 +51,11 @@ export function readStateJson(file, { knownSchema = null, check = null } = {}) {
   return { state: 'ok', data, error: null };
 }
 
+/** The JSON of a file; null for one that is missing or cannot be read. */
+export function readJsonSafe(file) {
+  try { return JSON.parse(fs.readFileSync(file, 'utf8')); } catch (_) { return null; }
+}
+
 /** The object a writer starts from: {} for a missing file, the file's own for a good one; throws DamagedStateFile otherwise. */
 export function readForWrite(file, opts = {}) {
   const r = readStateJson(file, opts);

@@ -41,7 +41,7 @@ from . import sentinel as sentinelmod
 
 MAX_GOAL_TEXT = ipc.MAX_GOAL_TEXT
 KEEP_GOALS = 50            # the newest timer runs (schedule, trigger) kept whole, and the newest goals of the user kept at any age
-KEEP_USER_FOR = 12 * 3600  # a goal of the user is kept this long beyond them (the chat's 12 h: sysop-store.mjs), at most KEEP_USER_MAX
+KEEP_USER_FOR = 12 * 3600  # a goal of the user is kept this long beyond them (the chat's 12 h: container/bots/goals), at most KEEP_USER_MAX
 KEEP_USER_MAX = 300
 KEEP_RANGE_MAX = 300       # older timer runs the chat still draws (a range's ends, a run with news) in those 12 h
 RECENT_CALLS = ipc.RECENT_CALLS
@@ -94,7 +94,7 @@ LOW_DISK = 2 << 20      # bytes free below which a failed goal says that the dis
 
 
 def _reply_key(text):
-    """A run's reply without times, counts, case and end punctuation (sysop-store.mjs runReplyKey): two runs with the same key said the same."""
+    """A run's reply without times, counts, case and end punctuation (container/bots/goals/runs.mjs): two runs with the same key said the same."""
     s = re.sub(r"[`*_]", "", str(text or "").lower())
     s = re.sub(r"\b\d{1,2}:\d{2}(?::\d{2})?(?:\s*[ap]\.?m\.?)?", "#t", s)
     s = re.sub(r"\d+(?:[.,]\d+)?", "#", s)
@@ -121,7 +121,7 @@ def prune_plan(entries, now):
       KEEP_USER_FOR (at most KEEP_USER_MAX);
     - timer runs: the newest KEEP_GOALS, and in the last KEEP_USER_FOR the ones the chat still draws: between two goals of the user, a
       schedule's runs that said nothing new (quiet) or the same reply again keep only the first and the last of each range (the chat counts
-      the range by run numbers: sysop-store.mjs foldRunChains), and every other run (news, a failure, a question) is kept (at most
+      the range by run numbers: container/bots/goals/runs.mjs), and every other run (news, a failure, a question) is kept (at most
       KEEP_RANGE_MAX)."""
     timer = lambda g: bool(g and g.get("source") in ("schedule", "trigger") and g.get("automation"))  # noqa: E731
     users = [e for e in entries if not timer(e[2])]

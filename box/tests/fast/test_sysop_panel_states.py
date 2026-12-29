@@ -1,7 +1,7 @@
 """The Sysop panel's situations (public/app/sysop-layout.js sysopPanelState): from the sysop snapshot's `up`/`bus`/`down` and the box
 config's install state of the addon, which situation the panel is in and what it shows (title, body, whether the composer takes a goal,
 the suggestion chips, the capsule word, the Events tab's empty state). The Sysop down (G30): the store still reads the conversation
-(sysop-store.mjs) and says why it is down, and the panel keeps the turns, says so after them, and keeps the composer's text and focus.
+(the bots service) and says why it is down, and the panel keeps the turns, says so after them, and keeps the composer's text and focus.
 
 Real programs: the ES modules run directly under Node (the panel over the fake document of test_sysop_labels.py).
 Run with: python3 -W error tests/fast/test_sysop_panel_states.py
@@ -17,7 +17,7 @@ import unittest
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "support"))
 from helpers import ROOT  # noqa: E402
-from test_sysop_labels import run_node, STORE  # noqa: E402
+from test_sysop_labels import run_node, PANEL  # noqa: E402
 
 APP = os.path.join(ROOT, "container", "web", "herdr", "public", "app")
 
@@ -40,21 +40,13 @@ def shown(p):
 class SysopPanelStates(unittest.TestCase):
     def test_each_situation_has_its_own_words_and_only_a_running_sysop_takes_goals(self):
         got = panel_states([
-            [{"up": True, "bus": "connected"}, True],
-            [{"up": True, "bus": ""}, None],            # an older service that does not say: running
-            [{"up": True, "bus": "down"}, True],
-            [{"up": True, "bus": "stopped"}, None],     # the service ending: installed, whatever the config says yet
-            [{"up": False, "bus": ""}, True],
-            [{"up": False, "bus": ""}, False],
+            [{"up": True}, True],
+            [{"up": False}, True],
+            [{"up": False}, False],
             [None, False],                              # no snapshot yet
         ])
         self.assertEqual([shown(p) for p in got], [
             ("running", "", "", True, True, "", ""),
-            ("running", "", "", True, True, "", ""),
-            ("reconnecting", "sysop.panel_reconnecting_title", "sysop.panel_reconnecting_body", False, False,
-             "sysop.word_reconnecting", ""),
-            ("stopped", "sysop.panel_stopped_title", "sysop.panel_stopped_body", False, False, "sysop.word_offline",
-             "sysop.ev_empty_offline"),
             ("stopped", "sysop.panel_stopped_title", "sysop.panel_stopped_body", False, False, "sysop.word_offline",
              "sysop.ev_empty_offline"),
             ("absent", "sysop.panel_absent_title", "sysop.empty_install", False, False, "sysop.word_absent",
@@ -82,7 +74,7 @@ class SysopPanelStates(unittest.TestCase):
                                                                    "sysop.ev_empty_offline"), "log")})
 
     def test_back_up_a_stale_down_word_is_ignored(self):
-        p, = panel_states([[{"up": True, "bus": "connected", "down": "crashloop"}, True]])
+        p, = panel_states([[{"up": True, "down": "crashloop"}, True]])
         self.assertEqual(p["name"], "running")
 
 
@@ -98,7 +90,7 @@ def sysop_dirs(test):
         with open(os.path.join(sysop, "goals", gid, "state.json"), "w", encoding="utf-8") as f:
             json.dump({"text": "what runs " + gid, "source": "web", "created": now - 60, "started": now - 60, **g}, f)
     with open(os.path.join(sysop, "goals", "g2", "calls.jsonl"), "w", encoding="utf-8") as f:
-        f.write(json.dumps({"t": now - 30, "fn": "read_tab", "args": {"tab": "t1"}, "ok": True}) + "\n")
+        f.write(json.dumps({"t": now - 30, "tool": "read_tab", "args": {"tab": "t1"}, "ok": True}) + "\n")
     with open(os.path.join(sysop, "automations.json"), "w", encoding="utf-8") as f:
         json.dump({"items": [{"id": "a1", "name": "PING", "kind": "schedule", "every": 60, "prompt": "ping", "state": "active",
                               "created": now - 300}]}, f)
@@ -113,7 +105,7 @@ def sysop_dirs(test):
 def snapshot(test, tmp):
     js = ("import { readSysopSnapshot } from %s;\nconst s = readSysopSnapshot([]);\n"
           "console.log(JSON.stringify({ up: s.up, down: s.down, log: s.log, turns: s.turns.map((t) => [t.id, t.state, t.running, "
-          "t.actions.length]), automations: s.automations.map((a) => a.id), notes: s.notes.length }));" % json.dumps(STORE))
+          "t.actions.length]), automations: s.automations.map((a) => a.id), notes: s.notes.length }));" % json.dumps(PANEL))
     env = dict(os.environ, SB_RUN_DIR=os.path.join(tmp, "run"), XDG_STATE_HOME=os.path.join(tmp, "state"), HOME=tmp)
     env.pop("SB_STATE_DIR", None)
     r = subprocess.run(["node", "--input-type=module", "-e", js], capture_output=True, text=True, env=env, timeout=30)
@@ -156,7 +148,7 @@ const turn = (id, st, reply) => ({ id, source: 'web', prompt: 'what runs ' + id,
 const input = document.getElementById('goal-input');
 input.value = 'half a goal';
 input.focus();
-const snap = (down) => ({ up: false, bus: '', down, log: '/s/serve.log', state: 'off', settings: {},
+const snap = (down) => ({ up: false, down, log: '/s/serve.log', state: 'off', settings: {},
   turns: [turn('g1', 'done', 'two agents run'), turn('g2', 'running', '')] });
 const feed = document.getElementById('sysop-feed');
 const seen = (down) => {
@@ -170,7 +162,7 @@ const seen = (down) => {
 };
 const restarting = seen('restarting');
 const crashloop = seen('crashloop');
-chat.renderSysop({ ...snap(''), up: true, bus: 'connected', down: '', state: 'idle' });
+chat.renderSysop({ ...snap(''), up: true, down: '', state: 'idle' });
 console.log(JSON.stringify({ restarting, crashloop, back: feed.querySelectorAll('.sysop-down-note').length }));
 """, dom_extra=extra)
         r, c = got["restarting"], got["crashloop"]

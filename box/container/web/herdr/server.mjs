@@ -15,6 +15,7 @@ import path from 'node:path';
 import util from 'node:util';
 import { fileURLToPath } from 'node:url';
 import { WebSocketServer } from 'ws';
+import { BotsLink } from './bots-link.mjs';
 import { ChatLink } from './chat-link.mjs';
 import { chatOfSocket, handleChatSocket } from './routes-chat.mjs';
 import { HC_BIN, HerdrClient, SB_STATE_DIR, runWorktreeCmd, setActiveTabLog, writeActiveTab } from './hc-client.mjs';
@@ -22,7 +23,6 @@ import { createPromptStore } from './prompt-store.mjs';
 import { createLayoutStore } from './layout-store.mjs';
 import { createReplyReader } from './last-reply.mjs';
 import { getAgent, resolveAgent } from './agents.mjs';
-import { createStudioWatching } from './studio-watching.mjs';
 import {
   checkSameOrigin,
   createHttpHandler,
@@ -43,7 +43,7 @@ import {
 } from './pty-bridge.mjs';
 import { createSizeLog } from './size-log.mjs';
 import { USAGE_BIN, USAGE_SWEEP_MS } from './routes-system.mjs';
-import { runCommand } from './sysop-store.mjs';
+import { runCommand } from './commands.mjs';
 import { createWorktreeHub } from './worktree-ops.mjs';
 import { createSessionHub } from './session-hub.mjs';
 import { createPreviewProxy } from './preview-proxy.mjs';
@@ -100,6 +100,9 @@ export function createGateway(options = {}) {
   // The conversations of the Chat, beside the terminals (chat-link.mjs, docs/chat-mode.md)
   const chats = options.chats || (options.hc ? null : new ChatLink({ shown: () => process.env.SWARMBOX_CHAT_ENABLED === '1' }));
   if (chats && hc.setChats) { hc.setChats(chats); chats.start(); }
+  // The bot of the panel (bots-link.mjs, docs/bots.md)
+  const bots = options.bots || (options.hc ? null : new BotsLink());
+  if (bots) hc.bots = bots;
   const runWt = options.runWorktreeCmd || runWorktreeCmd;
   const eventClients = new Set();
 
@@ -129,7 +132,6 @@ export function createGateway(options = {}) {
     buildSnapshot: (extra) => hub.buildSnapshot(extra),
     typePrompt: ptyBridge.typePrompt,
   });
-  const studioWatching = createStudioWatching();
   // What swarmbox-power reads: a client in the foreground, a preview visited (power-presence.mjs, docs/power.md)
   const power = options.power || createPowerPresence();
 
@@ -143,11 +145,11 @@ export function createGateway(options = {}) {
       promptStore,
       layoutStore,
       replyReader,
-      onStudioConnect: (ws) => studioWatching.watch(ws),
       onStudioPresence: (ws, info) => power.set(ws, info),
-      onStudioDisconnect: (ws) => { power.remove(ws); studioWatching.unwatch(ws); },
+      onStudioDisconnect: (ws) => power.remove(ws),
     },
   });
+  if (bots) bots.start();
   // Web UI HTTP gateway (/api/*, /agents*, /view, static & vendor assets)
   const reservedPorts = [7681, ...(options.reservedPorts || [])];
   // The previews gallery (/previews, /api/previews: previews-gallery.mjs)
@@ -222,7 +224,7 @@ export function createGateway(options = {}) {
   });
 
   function shutdown() {
-    studioWatching.stop();
+    if (bots) bots.close();
     power.stop();
     hub.stop();
     promptStore.flush();

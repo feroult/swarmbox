@@ -18,7 +18,7 @@ import sys
 import unittest
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from test_sysop_labels import DOM, APP, STORE  # noqa: E402
+from test_sysop_labels import DOM, APP, PANEL  # noqa: E402
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 sys.path.insert(0, os.path.join(ROOT, "container", "addons", "sysop", "lib"))
@@ -65,7 +65,7 @@ const evs = [ev('skipped', { name: 'Vigia dos testes', of: 'schedule', every: 72
   ev('ended', { name: 'Porta da beta', of: 'trigger', when: 'idle', label: 'beta', why: 'expired', why_code: 'expired' }),
   // written before events had names: the live automation's name
   ev('skipped', { why: 'its last goal still runs' })];
-const snap = { up: true, bus: 'connected', settings: { autonomy: 'full-auto' }, events: evs, notes: [], automations: [auto],
+const snap = { up: true, settings: { autonomy: 'full-auto' }, events: evs, notes: [], automations: [auto],
   turns: [{ id: 'r1', source: 'schedule', automation: 'a2', automation_name: 'Vigia dos testes', automation_kind: 'schedule', run: 3,
     every: 7200, prompt: 'olhe os testes', state: 'done', running: false, quiet: false, started: now - MIN, ended: now - MIN + 4000,
     actions: [], notes: [], reply: 'Dois testes falharam.' }] };
@@ -80,10 +80,10 @@ out.trigger = cadence({ kind: 'trigger', when: 'idle', label: '2:beta' });      
 chat.renderSysopFeed(snap);
 out.line = document.getElementById('sysop-feed').querySelector('.run-line').textContent;
 chat.renderSysopQueue([{ id: 'g9', source: 'schedule', text: '[automation a2 (every 2 h, run 4, until 2026-12-14 10:00)]\nolhe os testes',
-  automation_name: 'Vigia dos testes', run: 4 }, { id: 'g10', source: 'trigger', text: '[automation a7 (on tab beta, run 2)]\nx' }]);
+  automation_name: 'Vigia dos testes', run: 4 }, { id: 'g10', source: 'trigger', text: 'x', run: 2 }]);
 out.queue = document.getElementById('sysop-queue-bar').querySelectorAll('.sysop-queue-text').map((x) => x.textContent);
 console.log(JSON.stringify(out));
-''' % json.dumps(STORE))
+''' % json.dumps(PANEL))
         ev = got["events"]
         self.assertEqual(ev[0], "Pulou uma execução de Vigia dos testesa execução anterior ainda rodava · a cada 2 h")
         self.assertEqual(ev[1], "Encerrou Vigia dos testes3 execuções", "an end says its runs (G44), once: not \"depois de 3\" again")
@@ -106,7 +106,7 @@ const run = { id: 'r1', source: 'schedule', automation: 'a2', automation_name: '
 const ended = { ...run, state: 'done', running: false, ended: now, quiet: true };
 const mine = { ...run, id: 'g1', source: 'web', automation: '', automation_name: '', prompt: 'list the tabs' };
 const prior = { ...mine, id: 'g0', state: 'done', running: false, ended: now - 5000, reply: 'ok' };
-const snap = (turns, st) => ({ up: true, bus: 'connected', state: st, settings: { autonomy: 'confirm-risky' }, turns, events: [] });
+const snap = (turns, st) => ({ up: true, state: st, settings: { autonomy: 'confirm-risky' }, turns, events: [] });
 const input = document.getElementById('goal-input');
 const look = () => { const b = document.getElementById('btn-sysop-stop');
   return { ph: input.placeholder, send: document.getElementById('send-label').textContent, stop: !b.classList.contains('hidden'),
@@ -129,7 +129,7 @@ const typedEsc = chat.composerEscape('half a question');
 I.setLocale('pt-BR');
 chat.renderSysop(snap([prior, run], 'working'));
 const pt = rowStop();
-chat.renderSysop({ up: true, bus: 'connected', state: 'idle', settings: { autonomy: 'confirm-risky' }, turns: [], events: [] });
+chat.renderSysop({ up: true, state: 'idle', settings: { autonomy: 'confirm-risky' }, turns: [], events: [] });
 console.log(JSON.stringify({ before, during, after, stopOnRow, esc, own, ownEsc, typedEsc, pt, posts,
   policy: document.getElementById('sysop-feed').querySelector('.sysop-empty-policy').textContent }));
 """)

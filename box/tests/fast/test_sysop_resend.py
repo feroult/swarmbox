@@ -48,7 +48,7 @@ console.log(JSON.stringify({ ...before, out, posts, row, redrawn: [feed.querySel
   buttons: btns().length }));
 """)
         self.assertEqual(got["words"], ["Send again", "Edit"])                     # only the user's turn: the run has none
-        self.assertEqual(got["reply"], "Cut short by a restart of the Sysop.")
+        self.assertEqual(got["reply"], "Cut short by a restart of Sysop.")
         self.assertEqual(got["runNews"], [])                                       # the run: a dim line of its row, no paragraph (G79)
         self.assertEqual(got["runFail"], ["cut short by a restart"])
         self.assertEqual((got["out"], got["posts"]), (1, [["merge g07 when green", "default"]]))
@@ -108,8 +108,8 @@ await settle();
 console.log(JSON.stringify({ ...out, posts, after: turnOf(quota.id) }));
 """)
         en, pt = got["en-US"], got["pt-BR"]
-        self.assertRegex(en["reply"], r"^The Sysop is out of quota until .*\d\d:\d\d [AP]M\.$")   # when quota comes back
-        self.assertRegex(pt["reply"], r"^O Sysop está sem cota até .*\d\d:\d\d\.$")
+        self.assertRegex(en["reply"], r"^Sysop is out of quota until .*\d\d:\d\d [AP]M\.$")   # when quota comes back
+        self.assertRegex(pt["reply"], r"^Sysop está sem cota até .*\d\d:\d\d\.$")
         self.assertEqual((en["foot"], pt["foot"]), ("Failed<1s", "Falhou<1s"))     # a failure at once still says how long
         self.assertEqual((en["buttons"], pt["buttons"]), (["Try again"], ["Tentar de novo"]))   # its words were fine: no Edit
         self.assertEqual(en["steps"], 0)                                       # no step ran: no "▸ 1 step"

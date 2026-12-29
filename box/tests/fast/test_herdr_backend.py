@@ -33,6 +33,7 @@ from helpers import ROOT, stage_herdr_web  # noqa: E402
 TABS_PATH = os.path.join(ROOT, "container", "scripts", "swarmbox-tabs.py")
 ATTACH_PATH = os.path.join(ROOT, "container", "scripts", "swarmbox-attach.sh")
 HERDR_CLIENT = os.path.join(ROOT, "container", "web", "herdr", "hc-client.mjs")
+BOTS_LINK = os.path.join(os.path.dirname(HERDR_CLIENT), "bots-link.mjs")
 HERDR_SERVER = os.path.join(ROOT, "container", "web", "herdr", "server.mjs")
 SYSOP_LIB = os.path.join(ROOT, "container", "addons", "sysop", "lib")
 
@@ -669,7 +670,7 @@ class HerdrSysopAndAssetsTest(unittest.TestCase):
         goals = os.path.join(state, "swarmbox", "sysop", "goals")
         now = __import__("time").time()
 
-        FN = "too" + "l"     # the key of a call in calls.jsonl, as hc-client.mjs spells it (FN_KEY)
+        FN = "too" + "l"     # the key of a call in calls.jsonl
 
         def goal(gid, **st):
             d = os.path.join(goals, gid)
@@ -680,7 +681,7 @@ class HerdrSysopAndAssetsTest(unittest.TestCase):
 
         goal("old", text="ancient", state="done", started=now - 14 * 3600, ended=now - 13 * 3600, summary="old reply")
         goal("g1", text="o que esta rodando?", state="done", started=now - 60, ended=now - 50,
-             calls=[{FN: "list_tabs", "args": {}, "t": now - 58}, {FN: "say", "args": {"text": "x"}, "t": now - 57},
+             calls=[{FN: "box_state", "args": {}, "t": now - 58}, {FN: "say", "args": {"text": "x"}, "t": now - 57},
                     {FN: "read_tab", "args": {"tab": "t2"}, "t": now - 55, "is_error": True}, {FN: "done", "args": {}, "t": now - 50}],
              say=[{"text": "olhando as abas", "t": now - 57}, {"text": "- t2: claude idle", "t": now - 51}], summary="- t2: claude idle",
              texts=[{"text": "Agora leio t2.", "t": now - 56}, {"text": "t2: claude idle", "t": now - 52}])
@@ -689,10 +690,10 @@ class HerdrSysopAndAssetsTest(unittest.TestCase):
             f.write(json.dumps({FN: "run", "args": {"tab": "t1", "command": "pytest -q"}, "t": now - 2}) + "\n")
         os.makedirs(os.path.join(run_dir, "sysop"))
         with open(os.path.join(run_dir, "sysop", "status.json"), "w", encoding="utf-8") as f:
-            json.dump({"pid": os.getpid(), "current": "g2", "queue": []}, f)
+            json.dump({"pid": os.getpid(), "sessions": {"default": {"current": "g2", "queue": [], "busy": True}}}, f)
         js = r"""
 import assert from 'node:assert/strict';
-import { readSysopSnapshot, startNewConversation } from %s;
+import { readSysopSnapshot } from %s;
 const s = readSysopSnapshot([]);
 assert.equal(s.up, true);
 assert.deepEqual(s.turns.map((t) => t.id), ['g1', 'g2'], 'oldest first, a goal older than 12 h is left out');
@@ -702,29 +703,26 @@ assert.equal(a.reply, '- t2: claude idle');
 assert.deepEqual(a.notes, ['olhando as abas'], 'a say that repeats the reply is not shown twice');
 assert.deepEqual(a.asides.map((x) => [x.kind, x.text]), [['say', 'olhando as abas'], ['text', 'Agora leio t2.']],
   'the says and the free text before the reply, in the order written, for the fold; none the reply repeats');
-assert.deepEqual(a.actions.map((x) => x.fn), ['list_tabs', 'read_tab'], 'say and done are not actions');
+assert.deepEqual(a.actions.map((x) => x.fn), ['box_state', 'read_tab'], 'say and done are not actions');
 assert.equal(a.actions[1].ok, false);
 assert.equal(a.running, false);
 assert.equal(b.running, true);
 assert.equal(b.reply, '');
-assert.equal(b.live_action, 'run → t1');
+assert.equal(b.live_action, 'Running → t1');
 assert.equal(s.state, 'working');
-assert.equal(s.sentence, 'run → t1');
+assert.equal(s.sentence, 'Running → t1');
 assert.ok(s.steps.some((x) => x.kind === 'goal' && x.text === 'roda os testes'), 'the flat steps of the current goal stay for the cockpit');
-// New: the goals before it leave the panel (the running one stays), and history.py reads the same file
-startNewConversation(Date.now() / 1000 - 30);
-assert.deepEqual(readSysopSnapshot([]).turns.map((t) => t.id), ['g2']);
+// New: the goals before it leave the panel, the running one stays
 const fs = await import('node:fs');
-const saved = JSON.parse(fs.readFileSync(process.env.XDG_STATE_HOME + '/swarmbox/sysop/conversation.json', 'utf8'));
-assert.ok(saved.since > 0);
-assert.equal((fs.statSync(process.env.XDG_STATE_HOME + '/swarmbox/sysop/conversation.json').mode & 0o777), 0o600);
-""" % json.dumps(HERDR_CLIENT)
+fs.writeFileSync(process.env.XDG_STATE_HOME + '/swarmbox/sysop/conversation.json', JSON.stringify({ since: Date.now() / 1000 - 30 }));
+assert.deepEqual(readSysopSnapshot([]).turns.map((t) => t.id), ['g2']);
+""" % json.dumps(os.path.join(ROOT, "tests", "support", "bots", "panel.mjs"))
         env = dict(os.environ, SB_RUN_DIR=run_dir, XDG_STATE_HOME=state)
         p = subprocess.run(["node", "--input-type=module", "-e", js], capture_output=True, text=True, env=env)
         self.assertEqual(p.returncode, 0, p.stderr)
 
     def test_the_panel_reads_the_automations_and_the_notes_of_the_sysop(self):
-        """sysop-store.mjs: the live schedules and triggers (ended ones for 6 hours, newest first) and the notes, with the line the sysop
+        """the bots service: the live schedules and triggers (ended ones for a day, newest first) and the notes, with the line the sysop
         wrote for each (docs/sysop-design.md, "Automations")"""
         if not shutil.which("node"):
             self.skipTest("node is not installed")
@@ -737,7 +735,7 @@ assert.equal((fs.statSync(process.env.XDG_STATE_HOME + '/swarmbox/sysop/conversa
             json.dump({"seq": 4, "items": [
                 {"id": "a1", "kind": "schedule", "state": "active", "desc": "a1 [active] every 10 min, 2 runs", "prompt": "look at agy", "runs": 2, "next": now + 60,
                  "about": "Olha o agy a cada 10 min", "asked": "fica de olho no agy"},
-                {"id": "a2", "kind": "trigger", "state": "ended", "desc": "a2 [ended] when 1:api becomes blocked", "prompt": "p", "ended": now - 8 * 3600},
+                {"id": "a2", "kind": "trigger", "state": "ended", "desc": "a2 [ended] when 1:api becomes blocked", "prompt": "p", "ended": now - 25 * 3600},
                 {"id": "a3", "kind": "trigger", "state": "paused", "desc": "a3 [paused] when 1:api shows /FAILED/", "prompt": "p"},
                 {"id": "../x", "kind": "schedule", "state": "active"}]}, f)
         with open(os.path.join(sysop, "notes", "agy-quota.md"), "w", encoding="utf-8") as f:
@@ -748,14 +746,14 @@ assert.equal((fs.statSync(process.env.XDG_STATE_HOME + '/swarmbox/sysop/conversa
 import assert from 'node:assert/strict';
 import { readAutomations, readNotes } from %s;
 const a = readAutomations(%s);
-assert.deepEqual(a.map((x) => [x.id, x.state]), [['a1', 'active'], ['a3', 'paused']], 'an automation ended 8 h ago and a bad id are left out');
+assert.deepEqual(a.map((x) => [x.id, x.state]), [['a1', 'active'], ['a3', 'paused']], 'an automation ended 25 h ago and a bad id are left out');
 assert.equal(a[0].desc, 'a1 [active] every 10 min, 2 runs');
 assert.deepEqual([a[0].about, a[0].asked, a[1].about], ['Olha o agy a cada 10 min', 'fica de olho no agy', ''], 'what the user reads; none for an old one');
 assert.ok(a[0].next > Date.now(), 'times in milliseconds for the page');
 const n = readNotes(%s);
 assert.deepEqual(n.map((x) => x.name), ['agy-quota'], 'only the names the sysop writes');
 assert.equal(n[0].preview, 'quota resets at 14:00 / then tell it to go on');
-""" % (json.dumps(os.path.join(ROOT, "container", "web", "herdr", "sysop-store.mjs")), json.dumps(sysop), json.dumps(sysop))
+""" % (json.dumps(os.path.join(ROOT, "tests", "support", "bots", "panel.mjs")), json.dumps(sysop), json.dumps(sysop))
         p = subprocess.run(["node", "--input-type=module", "-e", js], capture_output=True, text=True)
         self.assertEqual(p.returncode, 0, p.stderr)
 
@@ -858,7 +856,8 @@ assert.equal(show('**Resumo:** **swarmbox** e **`sabrina`** ok'), '<bold:Resumo:
         js = """
 import fs from 'node:fs';
 import { readBoxConfigSnapshot } from %r;
-const show = () => Object.fromEntries(readBoxConfigSnapshot([], process.env).addons
+import { botsOf } from %r;
+const show = () => Object.fromEntries(readBoxConfigSnapshot(botsOf({}), process.env).addons
   .map((a) => [a.name, [a.installed, a.installedVersion, a.selfUpdate]]));
 console.log(JSON.stringify(show()));
 // an update of itself replaces the program: the version shown follows
@@ -866,7 +865,7 @@ const p = process.env.HOME + '/.local/bin/selfup';
 fs.writeFileSync(p + '.new', "#!/bin/sh\\necho 2.1.400\\n", { mode: 0o755 });
 fs.renameSync(p + '.new', p);
 console.log(JSON.stringify(show()));
-""" % (HERDR_CLIENT,)
+""" % (HERDR_CLIENT, BOTS_LINK)
         env = dict(os.environ, HOME=os.path.join(tmp, "home"), XDG_DATA_HOME=os.path.join(tmp, "data"),
                    XDG_CONFIG_HOME=os.path.join(tmp, "config"), SWARMBOX_IMAGE_ADDONS_DIR=image,
                    SWARMBOX_TEST_IMAGE_STATE=os.path.join(tmp, "baked"))
@@ -930,6 +929,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import vm from 'node:vm';
 import { isHiddenTerminal, sanitizeTabName, uniqueTabName, DEFAULT_THEME, THEME_ORDER, readBoxConfigSnapshot } from %s;
+import { botsOf } from %s;
 for (const p of %s) {
   new vm.SourceTextModule(fs.readFileSync(p, 'utf8'), { identifier: p });
 }
@@ -944,14 +944,14 @@ assert.equal(uniqueTabName('shell', 'shell', [{ name: 'shell' }, { name: 'shell-
 assert.equal(DEFAULT_THEME, 'catppuccin');
 assert.equal(THEME_ORDER.length, 8);
 assert.equal(THEME_ORDER[0], 'catppuccin');
-const cfg = readBoxConfigSnapshot([], { SWARMBOX_WEB_PORT: '7699', SWARMBOX_SYSOP_AUTONOMY: 'confirm-all', SWARMBOX_VOICE_LANGUAGE: 'pt' });
+const cfg = readBoxConfigSnapshot(botsOf({}), { SWARMBOX_WEB_PORT: '7699', SWARMBOX_VOICE_LANGUAGE: 'pt' });
 assert.equal(cfg.box.WEB_PORT.value, '7699');
 assert.equal(cfg.box.WEB_PORT.custom, true);
-assert.equal(cfg.sysop.settings['sysop.autonomy'].value, 'confirm-all');
+assert.deepEqual([cfg.bot.id, cfg.bot.up, cfg.bot.settings], ['', false, {}]);
 assert.equal(cfg.voice.settings['voice.language'].value, 'pt');
 assert.ok(Array.isArray(cfg.addons));
 assert.ok(Array.isArray(cfg.mcp));
-""" % (json.dumps(HERDR_CLIENT), json.dumps(herdr_modules), json.dumps(app_modules))
+""" % (json.dumps(HERDR_CLIENT), json.dumps(BOTS_LINK), json.dumps(herdr_modules), json.dumps(app_modules))
         # a mktemp HOME and XDG folders: readBoxConfigSnapshot must not read (and run the --version of) the addons of whoever runs the tests
         cfg_home = tempfile.mkdtemp(prefix="swarmbox-test-herdr-cfg.")
         self.addCleanup(shutil.rmtree, cfg_home, True)
@@ -1939,101 +1939,6 @@ class HerdrSysopUiActionTest(unittest.TestCase):
         self.tmp = tempfile.mkdtemp(prefix="swarmbox-test-ui-action.")
         self.addCleanup(shutil.rmtree, self.tmp, True)
 
-    def test_routes_system_sysop_goal_ui_action_contract(self):
-        run_dir = os.path.join(self.tmp, "run")
-        state_dir = os.path.join(self.tmp, "state")
-        os.makedirs(run_dir)
-        os.makedirs(state_dir)
-        log_file = os.path.join(self.tmp, "sysop-calls.jsonl")
-        fake_sysop = os.path.join(self.tmp, "fake-sysop")
-        make_exec(
-            fake_sysop,
-            "#!/usr/bin/env python3\n"
-            "import json, os, sys\n"
-            "rec = {'argv': sys.argv[1:], 'stdin': sys.stdin.read()}\n"
-            "with open(%r, 'a', encoding='utf-8') as f:\n"
-            "    f.write(json.dumps(rec) + '\\n')\n"
-            "print('g-ui-1')\n" % (log_file,),
-        )
-        routes_path = os.path.join(ROOT, "container", "web", "herdr", "routes-system.mjs")
-        js = r"""
-import assert from 'node:assert/strict';
-import http from 'node:http';
-import fs from 'node:fs';
-import { formatSysopGoalPayload, handleSystemRoutes } from %s;
-
-// 1. Pure payload formatting & sanitization
-assert.deepEqual(formatSysopGoalPayload({ goal: 'check tabs' }), {
-  goal: 'check tabs', source: 'web', text: 'check tabs',
-});
-assert.deepEqual(formatSysopGoalPayload({ goal: 'merge all', source: 'ui', label: 'Merge 2 worktrees · app → main', lang: 'pt-BR' }), {
-  goal: 'merge all',
-  source: 'ui',
-  text: '[ui-action lang=pt-BR: Merge 2 worktrees · app → main]\nmerge all',
-});
-assert.deepEqual(formatSysopGoalPayload({ goal: 'merge all', source: 'ui', label: 'Line1\nLine2\r\n  Line3', lang: 'bad lang!' }), {
-  goal: 'merge all',
-  source: 'ui',
-  text: '[ui-action: Line1 Line2 Line3]\nmerge all',
-});
-assert.equal(
-  formatSysopGoalPayload({ goal: 'x', source: 'ui', label: 'a'.repeat(260) }).text.split('\n')[0].length,
-  '[ui-action: ]'.length + 200,
-);
-assert.equal(formatSysopGoalPayload({ goal: 'x', source: 'BAD SOURCE!' }).source, 'web');
-
-// 2. End-to-end POST /api/sysop/goal through handleSystemRoutes
-const hub = { buildSnapshot: () => ({}), broadcast: () => {} };
-const hc = { listSnapshot: () => [] };
-const server = http.createServer(async (req, res) => {
-  const url = new URL(req.url, 'http://127.0.0.1');
-  const handled = await handleSystemRoutes(req, res, url, url.pathname, { hc, hub });
-  if (!handled) { res.writeHead(404); res.end(); }
-});
-await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
-const port = server.address().port;
-try {
-  const post = async (payload) => {
-    const r = await fetch(`http://127.0.0.1:${port}/api/sysop/goal`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(payload),
-    });
-    return { status: r.status, data: await r.json() };
-  };
-  const r1 = await post({
-    goal: 'Consolidate all worktrees\nStep 1...',
-    source: 'ui',
-    label: 'Merge 3 worktrees · swarmbox → main → Verify',
-    lang: 'pt-BR',
-  });
-  assert.equal(r1.status, 200);
-  assert.equal(r1.data.ok, true);
-
-  const r2 = await post({ goal: 'oi sysop' });
-  assert.equal(r2.status, 200);
-
-  const calls = fs.readFileSync(%s, 'utf8').trim().split('\n').map((l) => JSON.parse(l));
-  assert.equal(calls.length, 2);
-  assert.deepEqual(calls[0].argv, ['goal', '--source', 'ui', '--', '-']);
-  assert.equal(calls[0].stdin, '[ui-action lang=pt-BR: Merge 3 worktrees · swarmbox → main → Verify]\nConsolidate all worktrees\nStep 1...\n');
-  assert.deepEqual(calls[1].argv, ['goal', '--source', 'web', '--', '-']);
-  assert.equal(calls[1].stdin, 'oi sysop\n');
-} finally {
-  server.close();
-}
-""" % (json.dumps(routes_path), json.dumps(log_file))
-        env = dict(
-            os.environ,
-            HOME=self.tmp,
-            SB_RUN_DIR=run_dir,
-            XDG_STATE_HOME=state_dir,
-            SWARMBOX_TEST_SYSOP_BIN=fake_sysop,
-            SWARMBOX_IMAGE_ADDONS_DIR=os.path.join(ROOT, "container", "addons"),
-        )
-        p = subprocess.run(["node", "--input-type=module", "-e", js], capture_output=True, text=True, env=env, timeout=15)
-        self.assertEqual(p.returncode, 0, p.stderr)
-
     def test_sysop_store_parses_ui_action_turn_label_and_prompt(self):
         run_dir = os.path.join(self.tmp, "run")
         state_dir = os.path.join(self.tmp, "state")
@@ -2091,18 +1996,18 @@ assert.equal(s.turns[1].prompt, 'Body only.');
 assert.equal(s.turns[2].source, 'web');
 assert.equal(s.turns[2].ui_label, '');
 assert.equal(s.turns[2].prompt, 'Oi sysop');
-""" % json.dumps(HERDR_CLIENT)
+""" % json.dumps(os.path.join(ROOT, "tests", "support", "bots", "panel.mjs"))
         env = dict(os.environ, SB_RUN_DIR=run_dir, XDG_STATE_HOME=state_dir)
         p = subprocess.run(["node", "--input-type=module", "-e", js], capture_output=True, text=True, env=env, timeout=15)
         self.assertEqual(p.returncode, 0, p.stderr)
 
-    def test_sysop_store_gives_a_timer_run_as_fields_and_keeps_auto_head_for_old_goals(self):
+    def test_a_run_of_a_routine_is_told_in_fields(self):
         run_dir = os.path.join(self.tmp, "run")
         goals = os.path.join(self.tmp, "state", "swarmbox", "sysop", "goals")
         now = time.time()
-        frame = "[automation a2 (every 2 min, run 3, until 2026-12-07 00:55)]\nlook at the tabs"
-        for gid, extra in (("g1", {}), ("g2", {"automation": "a2", "automation_name": "TEST LOOP", "automation_kind": "schedule", "run": 3, "run_of": 0,
-                                                "every": 120.0, "cron": "", "at": 0, "until": 1765065300.0, "reason": ""})):
+        frame = "look at the tabs"
+        for gid, extra in (("g2", {"automation": "a2", "automation_name": "TEST LOOP", "automation_kind": "schedule", "run": 3, "run_of": 0,
+                                                "every": 120.0, "cron": "", "at": 0, "until": 1765065300.0, "reason": ""}),):
             os.makedirs(os.path.join(goals, gid))
             with open(os.path.join(goals, gid, "state.json"), "w", encoding="utf-8") as f:
                 json.dump(dict({"id": gid, "source": "schedule", "text": frame, "state": "done", "started": now - 9, "ended": now - 5,
@@ -2113,36 +2018,26 @@ assert.equal(s.turns[2].prompt, 'Oi sysop');
         js = r"""
 import assert from 'node:assert/strict';
 import { readSysopSnapshot } from %s;
-const [old, run] = readSysopSnapshot([]).turns;
-assert.equal(old.auto_head, 'a2 (every 2 min, run 3, until 2026-12-07 00:55)');
-assert.equal(old.prompt, 'look at the tabs');
-assert.deepEqual([old.automation_name, old.run, old.every], ['', 0, 0]);
+const [run] = readSysopSnapshot([]).turns;
+assert.equal(run.prompt, 'look at the tabs');
 assert.deepEqual([run.automation, run.automation_name, run.automation_kind, run.run, run.every, run.until],
                  ['a2', 'TEST LOOP', 'schedule', 3, 120, 1765065300000]);
-assert.equal(run.auto_head, old.auto_head);
-""" % json.dumps(HERDR_CLIENT)
+""" % json.dumps(os.path.join(ROOT, "tests", "support", "bots", "panel.mjs"))
         env = dict(os.environ, SB_RUN_DIR=run_dir, XDG_STATE_HOME=os.path.join(self.tmp, "state"))
         p = subprocess.run(["node", "--input-type=module", "-e", js], capture_output=True, text=True, env=env, timeout=15)
         self.assertEqual(p.returncode, 0, p.stderr)
 
-    def test_sysop_store_reads_sb_state_dir_skips_nuls_a_crash_left_and_repairs_the_audit_tail(self):
+    def test_the_events_are_read_past_the_nuls_a_crash_left(self):
         state = os.path.join(self.tmp, "sb-state")
         sysop = os.path.join(state, "sysop")
         os.makedirs(sysop)
         with open(os.path.join(sysop, "system_events.jsonl"), "wb") as f:
-            f.write(b"\0" * 200 + b'{"id":"e1","kind":"notify","ts":1,"text":"after the crash"}\n')
-        with open(os.path.join(sysop, "events.jsonl"), "wb") as f:
-            f.write(b'{"event":"a"}' + b"\0" * 300)
+            f.write(b"\0" * 200 + b'{"id":"e1","kind":"notify","ts":%d,"text":"after the crash"}\n' % time.time())
         js = r"""
 import assert from 'node:assert/strict';
-import fs from 'node:fs';
-import { SYSOP_STATE_DIR, readSystemEvents, requireAudit } from %s;
-assert.equal(SYSOP_STATE_DIR, %s);
-assert.deepEqual(readSystemEvents(SYSOP_STATE_DIR).map((e) => e.text), ['after the crash']);
-requireAudit('b');
-const lines = fs.readFileSync(SYSOP_STATE_DIR + '/events.jsonl', 'utf8').split('\n');
-assert.deepEqual([lines[0], JSON.parse(lines[1]).event, lines[2]], ['{"event":"a"}', 'b', '']);
-""" % (json.dumps(os.path.join(ROOT, "container", "web", "herdr", "sysop-store.mjs")), json.dumps(sysop))
+import { readSysopSnapshot } from %s;
+assert.deepEqual(readSysopSnapshot([]).events.map((e) => e.text), ['after the crash']);
+""" % json.dumps(os.path.join(ROOT, "tests", "support", "bots", "panel.mjs"))
         env = dict(os.environ, SB_STATE_DIR=state, XDG_STATE_HOME=os.path.join(self.tmp, "xdg-state"))
         p = subprocess.run(["node", "--input-type=module", "-e", js], capture_output=True, text=True, env=env, timeout=15)
         self.assertEqual(p.returncode, 0, p.stderr)
@@ -2172,7 +2067,7 @@ assert.deepEqual(turns.map((t) => [t.id, t.quiet]), [['g1', false], ['g2', true]
 const [a] = readAutomations(%s);
 const last = a.history[a.history.length - 1];
 assert.deepEqual(last, { run: 4, t: last.t, state: 'done', quiet: true, summary: 'Nothing changed.' });
-""" % (json.dumps(HERDR_CLIENT), json.dumps(os.path.join(ROOT, "container", "web", "herdr", "sysop-store.mjs")), json.dumps(sysop))
+""" % (json.dumps(os.path.join(ROOT, "tests", "support", "bots", "panel.mjs")), json.dumps(os.path.join(ROOT, "tests", "support", "bots", "panel.mjs")), json.dumps(sysop))
         env = dict(os.environ, SB_RUN_DIR=run_dir, XDG_STATE_HOME=os.path.join(self.tmp, "state"))
         p = subprocess.run(["node", "--input-type=module", "-e", js], capture_output=True, text=True, env=env, timeout=15)
         self.assertEqual(p.returncode, 0, p.stderr)
@@ -2205,31 +2100,8 @@ const [def, ops, old] = s.sessions;
 assert.equal(def.preview, 'Done g2');
 assert.deepEqual(ops.turns.map((t) => t.id), ['g3']);
 assert.match(old.turns_hash, /^[0-9a-f]{12}$/);
-""" % json.dumps(HERDR_CLIENT)
+""" % json.dumps(os.path.join(ROOT, "tests", "support", "bots", "panel.mjs"))
         env = dict(os.environ, SB_RUN_DIR=run_dir, XDG_STATE_HOME=os.path.join(self.tmp, "state"))
-        p = subprocess.run(["node", "--input-type=module", "-e", js], capture_output=True, text=True, env=env, timeout=15)
-        self.assertEqual(p.returncode, 0, p.stderr)
-
-    def test_sysop_notes_are_read_again_only_when_their_mtime_changes(self):
-        notes = os.path.join(self.tmp, "sysop", "notes")
-        os.makedirs(notes)
-        note = os.path.join(notes, "loop.md")
-        with open(note, "w", encoding="utf-8") as f:
-            f.write("- first\n")
-        js = r"""
-import assert from 'node:assert/strict';
-import fs from 'node:fs';
-import { readNotes } from %s;
-const [dir, note] = [%s, %s];
-fs.utimesSync(note, 1700000000, 1700000000);
-assert.equal(readNotes(dir)[0].preview, 'first');
-fs.writeFileSync(note, '- other\n');
-fs.utimesSync(note, 1700000000, 1700000000);
-assert.equal(readNotes(dir)[0].preview, 'first', 'same mtime and size: the cached note');
-fs.utimesSync(note, 1700000000, 1700000005);
-assert.equal(readNotes(dir)[0].preview, 'other');
-""" % (json.dumps(os.path.join(ROOT, "container", "web", "herdr", "sysop-store.mjs")), json.dumps(os.path.join(self.tmp, "sysop")), json.dumps(note))
-        env = dict(os.environ, SB_RUN_DIR=os.path.join(self.tmp, "run"), XDG_STATE_HOME=os.path.join(self.tmp, "state"))
         p = subprocess.run(["node", "--input-type=module", "-e", js], capture_output=True, text=True, env=env, timeout=15)
         self.assertEqual(p.returncode, 0, p.stderr)
 
@@ -2251,7 +2123,7 @@ assert.equal(readNotes(dir)[0].preview, 'other');
 import assert from 'node:assert/strict';
 import { readSysopSnapshot } from %s;
 assert.deepEqual(readSysopSnapshot([]).turns.map((t) => t.same_as_prev), [false, true, false, false]);
-""" % json.dumps(HERDR_CLIENT)
+""" % json.dumps(os.path.join(ROOT, "tests", "support", "bots", "panel.mjs"))
         env = dict(os.environ, SB_RUN_DIR=run_dir, XDG_STATE_HOME=os.path.join(self.tmp, "state"))
         p = subprocess.run(["node", "--input-type=module", "-e", js], capture_output=True, text=True, env=env, timeout=15)
         self.assertEqual(p.returncode, 0, p.stderr)

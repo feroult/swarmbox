@@ -290,20 +290,6 @@ class ServerErrors(unittest.TestCase):
         self.assertEqual(sorted(sent - worded - set(out["U"])), [], "error codes with no words in errors.js (nor a reason in UNWORDED)")
         self.assertEqual(sorted(set(out["U"]) & worded), [], "a code both worded and unworded")
 
-    def test_a_refused_goal_shows_one_line_without_secrets_not_the_whole_stderr(self):
-        out = run_node(self, """
-const { sysopFailureReason: f } = await import(%s);
-console.log(JSON.stringify([
-  f({ stderr: 'swarmbox-sysop: error: the bus is not answering\\nhint: start the box\\n' }),
-  f({ stderr: 'Traceback (most recent call last):\\n  File "x.py", line 1\\nOSError: no space left' }),
-  f({ stderr: '', stdout: '', code: 3 }),
-  f({ stderr: 'refused: token=abc123def Authorization: Bearer xyz' }),
-]));
-""" % json.dumps("file://" + os.path.join(SERVER_DIR, "routes-system.mjs")))
-        self.assertEqual(out[:3], ["the bus is not answering", "OSError: no space left", "swarmbox-sysop exited 3"])
-        self.assertNotIn("abc123def", out[3])
-        self.assertNotIn("xyz", out[3])
-
 
 # Words for people written straight into the page instead of through t(): a literal that starts like English prose, given to a property
 # or call that shows it. Names and keys are not words to translate; a line may say why it is an exception with an `i18n-ok` comment

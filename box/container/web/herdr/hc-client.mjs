@@ -19,7 +19,6 @@ export const FRAME_FOCUS = 4;
 
 export const HOME = process.env.HOME || os.homedir() || '/home/agent';
 export const HC_BIN = process.env.SWARMBOX_TEST_HC_BIN || 'hc';
-export const SYSOP_BIN = process.env.SWARMBOX_TEST_SYSOP_BIN || 'swarmbox-sysop';
 export const SB_RUN_DIR = process.env.SB_RUN_DIR || process.env.SWARMBOX_TEST_RUN_DIR || '/tmp/swarmbox';
 export const SB_STATE_DIR = resolveXdg(process.env.XDG_STATE_HOME, path.join(HOME, '.local', 'state'), 'swarmbox');
 export const SB_DATA_DIR = resolveXdg(process.env.XDG_DATA_HOME, path.join(HOME, '.local', 'share'), 'swarmbox');
@@ -690,25 +689,8 @@ export {
   saveTheme,
 } from './themes.mjs';
 
-export {
-  compactEvents,
-  GoalEventsTail,
-  releaseSysopLiveTail,
-  sysopLiveTail,
-  startNewConversation,
-  readContextRepos,
-  readContextState,
-  readContextText,
-  contextRepoTop,
-  readSysopSnapshot,
-  readSummaries,
-  readSentinel,
-  requireAudit,
-  writeSysopConfig,
-  AUTONOMY_LEVELS,
-  runCommand,
-  runCommandEnv,
-} from './sysop-store.mjs';
+export { readSentinel } from './sentinel-file.mjs';
+export { runCommand, runCommandEnv } from './commands.mjs';
 
 export { readBoxConfigSnapshot } from './box-config.mjs';
 

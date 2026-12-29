@@ -164,7 +164,7 @@ A **blocked** action is refused at once at every level, `full-auto` included, an
 
 - **Stop.** Press **Stop** in the Sysop composer (or `Esc` in its empty field), or run `swarmbox-sysop stop` (`Ctrl+A X`). Stop interrupts the brain's turn: the turn ends at once, the process and its CLI session stay for the next goal. A
   brain that does not end its turn within 3 seconds is killed; the next goal starts a new process on the same session. Stop ends that goal
-  only: the goals queued behind it keep their place. The Studio names the goal it stops (`POST /api/sysop/stop` with `{"goal_id": ...}`), so
+  only: the goals queued behind it keep their place. The Studio names the goal it stops (`POST /api/bot/stop` with `{"goal_id": ...}`), so
   a stop that arrives after it ended does not end the next one; `swarmbox-sysop stop --all` also drops the queue, `--session ID` stops only
   that session. A schedule or trigger run is stopped by the **Stop** beside its row in the chat, which ends that run only; **Pause** or
   **Cancel** stops the schedule.
@@ -395,10 +395,10 @@ trigger with `when: stalled` can act on it. The stuck detector of the tabs is a 
 
 ## The panel
 
-The panel is the Sysop panel of the Herdr Web Studio and of the terminal cockpit (`swarmbox attach`), both drawn from the same files of the
-service (`state.py`, `actions.py`). It shows the conversation of the last 12 hours of the session, what the brain did and said under each goal
+The panel is the Sysop panel of the Herdr Web Studio and of the terminal cockpit (`swarmbox attach`), both drawn from what the
+bots service says ([bots.md](bots.md)). It shows the conversation of the last 12 hours of the session, what the brain did and said under each goal
 (the steps fold; the reply is the only paragraph), and, when an action waits for you, a confirmation card with the whole text of the action
-and **Allow** and **Cancel**. **New** starts a new conversation (`POST /api/sysop/new`).
+and **Allow** and **Cancel**. **New** starts a new conversation (`POST /api/bot/new`).
 
 In the Web Studio the panel sits at the right of the desk: `Alt+S` (or the Sysop button of the top bar) shows or hides it, `Alt+Shift+S`
 puts it in the middle of the screen (with a rail of sessions), `Alt+G` puts the cursor in its composer, and its edge drags. It has three

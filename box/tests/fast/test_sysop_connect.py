@@ -2,7 +2,7 @@
 `swarmbox-sysop connect start` runs it detached in a pseudo-terminal with a home of its own, the link it shows is in the session, the code
 the user pastes goes to it (its Enter a moment later, alone), and the token it prints is saved (0600) and given to a hermetic brain only
 when the host gives none. A refused code, a cancel, a dead runner: the session says why and nothing is saved. The Studio reads the login
-and the session (sysop-store.mjs readSysopLogin) and the panel offers Connect (sysop-layout.js, sysop-chat.js).
+and the session (bots-view.mjs) and the panel offers Connect (sysop-layout.js, sysop-chat.js).
 
 Real programs: the sysop's command and its runner, the claude addon's agent.conf from the tree, and a fake `claude setup-token` that
 prints the way Claude Code 2.1.337 does (an OSC 8 link, words placed by cursor moves, the token between colour codes) and records what it
@@ -15,6 +15,7 @@ import shutil
 import stat
 import subprocess
 import sys
+import time
 import unittest
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "support"))
@@ -154,7 +155,7 @@ class Connect(unittest.TestCase):
         self.assertEqual(connect.find_link("see http://plain.test and https://ok.test/p\r\n"), "https://ok.test/p", "https only")
 
 
-STORE = os.path.join(ROOT, "container", "web", "herdr", "sysop-store.mjs")
+PANEL = os.path.join(ROOT, "tests", "support", "bots", "panel.mjs")
 APP = os.path.join(ROOT, "container", "web", "herdr", "public", "app")
 
 
@@ -170,14 +171,15 @@ class StudioReadsTheLogin(unittest.TestCase):
     def setUp(self):
         self.e = ss.Env()
         self.addCleanup(self.e.cleanup)
-        self.state = os.path.join(self.e.dir, "state")
-        self.run_ = os.path.join(self.e.dir, "run")
+        self.state = os.path.join(self.e.dir, "state", "sysop")
+        self.run_ = os.path.join(self.e.dir, "run", "sysop")
         os.makedirs(self.state)
         os.makedirs(self.run_)
 
     def read(self, status, up=True):
-        return node("import { readSysopLogin } from %s;\nconsole.log(JSON.stringify(readSysopLogin(%s, %s, %s, %s) ?? 'null'));" % (
-            json.dumps("file://" + STORE), json.dumps(status), json.dumps(up), json.dumps(self.state), json.dumps(self.run_)))
+        self.write("status.json", {"pid": os.getpid() if up else 0, "updated": time.time() - 60, **status})
+        return node("import { readSysopSnapshot } from %s;\nconsole.log(JSON.stringify(readSysopSnapshot([], { state: %s, run: %s }).login ?? 'null'));" % (
+            json.dumps("file://" + PANEL), json.dumps(os.path.dirname(self.state)), json.dumps(os.path.dirname(self.run_))))
 
     def write(self, name, obj, where=None):
         with open(os.path.join(where or self.run_, name), "w") as f:
@@ -186,14 +188,13 @@ class StudioReadsTheLogin(unittest.TestCase):
     def test_the_login_and_the_session_as_the_page_may_see_them(self):
         none = {"login": {"via": "none", "connect": True}}
         self.assertEqual(self.read(none, up=False), "null", "a service that is down says nothing")
-        self.assertEqual(self.read({}), "null", "an older one neither")
+        self.assertEqual(self.read({}), "null", "one that says nothing of its login neither")
         self.assertEqual(self.read(none), {"via": "none", "connect": True})
         self.assertEqual(self.read({"login": {"via": "env", "connect": True}})["via"], "env")
         self.write("login.json", {"env": "X", "token": "secret"}, where=self.state)
         got = self.read(none)
         self.assertEqual(got["via"], "saved", "the file, before the service writes its status again")
         self.assertNotIn("secret", json.dumps(got))
-        import time
         now = time.time()
         # a runner that died while it waited; a link that is not https is not a link
         self.write("connect.json", {"id": "abc123", "state": "waiting", "url": "javascript:alert(1)", "pid": 2 ** 22 + 7, "updated": now})
@@ -214,9 +215,9 @@ actions.openSysopConnect = (o) => opened.push(o || {});
 const failed = { id: 'g1', source: 'web', prompt: 'list my tabs', state: 'failed', running: false, error_code: 'brain_login',
   reply: '', started: now - 60000, ended: now - 50000, actions: [], notes: [] };
 const panels = [['none', true], ['none', false], ['env', true], ['saved', true]].map(([via, can]) =>
-  sysopPanelState({ up: true, bus: 'connected', login: { via, connect: can } }, true).name);
+  sysopPanelState({ up: true, login: { via, connect: can } }, true).name);
 const draw = (login) => {
-  const sysop = { up: true, bus: 'connected', settings: {}, turns: [failed], login };
+  const sysop = { up: true, settings: {}, turns: [failed], login };
   chat.renderSysopFeed(sysop, sysopPanelState(sysop, true));
 };
 draw({ via: 'none', connect: true });
@@ -233,13 +234,13 @@ const savedSince = feed.querySelectorAll('.turn-resend-btn').map((b) => b.textCo
 console.log(JSON.stringify({ panels, words, note, opened, withHost, afterOld, savedSince }));
 """)
         self.assertEqual(got["panels"], ["connect", "running", "running", "running"])
-        self.assertEqual(got["words"], ["Connect the Sysop", "Try again"])
+        self.assertEqual(got["words"], ["Connect Sysop", "Try again"])
         self.assertEqual(len(got["note"]), 1)
-        self.assertIn("Connect the Sysop to your account", got["note"][0])
+        self.assertIn("Connect Sysop to your account", got["note"][0])
         self.assertEqual(got["opened"], [{"retry": {"prompt": "list my tabs", "session": "default"}},
                                          {"retry": {"prompt": "list my tabs", "session": "default"}}])
         self.assertEqual(got["withHost"], ["Try again"], "a host token is not Connect's to fix")
-        self.assertEqual(got["afterOld"], ["Connect the Sysop", "Try again"], "it failed with the saved login: that one was refused")
+        self.assertEqual(got["afterOld"], ["Connect Sysop", "Try again"], "it failed with the saved login: that one was refused")
         self.assertEqual(got["savedSince"], ["Try again"], "connected since it failed: only Try again")
 
 

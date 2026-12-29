@@ -2,8 +2,8 @@
 per schedule with its cadence in words, its last run and its next one, opening to what it does and its last runs folded into ranges (its
 prompt behind a closed Instructions disclosure), with
 one quiet action (Pause or Resume) and Cancel in its ⋯ menu; a failed last run with its mark and reason; the ended schedules in a dim
-Ended group; a row per agent that needs you (Answer), is stuck (Ask sysop), works or is done (the ones that need you first), only the
-ones that ask for something where the sidebar lists them; "Nothing running" when there is nothing. The store gives the page an automation's name, cadence and last runs (sysop-store.mjs readAutomations). The Events list is not
+Ended group; a row per agent that needs you (Answer), is stuck (Ask Sysop), works or is done (the ones that need you first), only the
+ones that ask for something where the sidebar lists them; "Nothing running" when there is nothing. The store gives the page an automation's name, cadence and last runs (bots-view.mjs). The Events list is not
 drawn again on the clock: its times move in place and it keeps its scroll.
 
 Real programs: the panel's modules and the gateway's store under Node, over the small fake document of test_sysop_labels.py.
@@ -19,7 +19,7 @@ import tempfile
 import unittest
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from test_sysop_labels import DOM, APP, STORE  # noqa: E402
+from test_sysop_labels import DOM, APP, PANEL  # noqa: E402
 
 # the Now view's elements, and an agent registry that knows Claude Code's OSC 7501 name
 EXTRA = r"""
@@ -39,7 +39,7 @@ const hist = Array.from({ length: 12 }, (_, i) => ({ run: i + 26, t: now - (12 -
 const auto = { id: 'a2', kind: 'schedule', state: 'active', name: 'Test watch', every: 120, cron: '', at: 0, runs: 37, next: now + 90 * 1000,
   prompt: 'Check the tests tab and say one line about it.', history: hist, last_run: hist[11] };
 const agent = (address, name, status, extra = {}) => ({ address, name, labels: { 'swarmbox.title': name }, status, status_ms: now - 2 * MIN, ...extra });
-const snap = (automations) => ({ up: true, bus: 'connected', settings: {}, events: [], notes: [], automations });
+const snap = (automations) => ({ up: true, settings: {}, events: [], notes: [], automations });
 const show = (s) => { state.sysopView = 'now'; events.setSysopView('now'); events.renderEvents(s); };
 // a line's separators read as " · " here, whether one may break beside it or it holds to its words ("\u00a0·\u00a0")
 const flat = (s) => s.replace(/\u00a0·\u00a0/g, ' · ');
@@ -66,6 +66,13 @@ class QuietWord(unittest.TestCase):
 
 @unittest.skipUnless(shutil.which("node"), "node not on PATH")
 class NowView(unittest.TestCase):
+    def state_folder(self):
+        """the engine's state folder, empty"""
+        tmp = tempfile.mkdtemp(prefix="swarmbox-test-now-")
+        self.addCleanup(shutil.rmtree, tmp, True)
+        os.mkdir(os.path.join(tmp, "sysop"))
+        return os.path.join(tmp, "sysop")
+
     def run_now(self, body):
         dom = DOM.replace("const { state } = await import('./state.js');", EXTRA + "const { state } = await import('./state.js');")
         r = subprocess.run(["node", "--input-type=module", "-e", dom + SETUP + body], cwd=APP, capture_output=True, text=True, timeout=60)
@@ -120,7 +127,7 @@ process.exit(0);   // the undo toast's timer
         self.assertEqual(got["focus"], "sysop-now-toggle")
         # the run's clock time, as the chat's row and Events say it (G75), never "now"
         self.assertRegex(got["head"], r"^run 38 · [A-Z][a-z]{2} \d+ \d\d:\d\d [AP]M · nothing new$")
-        self.assertEqual(got["calls"], [["/api/sysop/automation", {"id": "a2", "action": "pause"}]])
+        self.assertEqual(got["calls"], [["/api/bot/automation", {"id": "a2", "action": "pause"}]])
         self.assertTrue(got["pt"][0].startswith("a cada 2 min · próxima "), got["pt"])
         self.assertRegex(got["pt"][1], r"^execução 38 · \d+ de [a-z]{3}\.? \d\d:\d\d · nada de novo$")
 
@@ -373,14 +380,14 @@ for (const l of ['en-US', 'pt-BR']) {
 console.log(JSON.stringify(out));
 """)
         en, pt = got["en-US"], got["pt-BR"]
-        self.assertEqual(en["lines"], ["Paused Pulse, WatchThe Sysop is out of quota until %s." % en["time"]],
+        self.assertEqual(en["lines"], ["Paused Pulse, WatchSysop is out of quota until %s." % en["time"]],
                          "one line for the pause and its notify, the failure's one sentence (G84)")
-        self.assertEqual(pt["lines"], ["Pausou Pulse, WatchO Sysop está sem cota até %s." % pt["time"]])
+        self.assertEqual(pt["lines"], ["Pausou Pulse, WatchSysop está sem cota até %s." % pt["time"]])
         self.assertEqual((en["head"], pt["head"]), ("2 schedules paused · see Now", "2 agendamentos pausados · veja em Agora"))
         self.assertEqual(en["heads"], ["1 schedule running · see Now", "1 running, 1 paused · see Now", "2 schedules running · see Now"])
         self.assertEqual(pt["heads"], ["1 agendamento rodando · veja em Agora", "1 rodando, 1 pausado · veja em Agora",
                                        "2 agendamentos rodando · veja em Agora"])
-        self.assertEqual(pt["toast"], "Sysop: O Sysop está sem cota até %s. Os agendamentos estão pausados." % pt["time"])
+        self.assertEqual(pt["toast"], "Sysop: Sysop está sem cota até %s. Os agendamentos estão pausados." % pt["time"])
         self.assertNotIn("automations paused", en["toast"])
 
     def test_now_says_who_paused_each_row_shows_the_brain_banner_and_after_resume_no_stale_breaker_error(self):
@@ -414,12 +421,12 @@ console.log(JSON.stringify(out));
 """)
         en, pt = got["en"], got["pt"]
         self.assertEqual([w.split(" · ", 1)[1] for w in en["why"]],
-                         ["paused · out of quota", "paused by you", "paused by the Sysop", "paused from the phone"])
+                         ["paused · out of quota", "paused by you", "paused by Sysop", "paused from the phone"])
         self.assertEqual([w.split(" · ", 1)[1] for w in pt["why"]],
-                         ["pausado · sem cota", "pausado por você", "pausado pelo Sysop", "pausado pelo celular"])
-        self.assertEqual(en["banner"], "!The Sysop is out of quota until %s.schedules paused" % got["time"])     # the one sentence (G84)
+                         ["pausado · sem cota", "pausado por você", "pausado por Sysop", "pausado pelo celular"])
+        self.assertEqual(en["banner"], "!Sysop is out of quota until %s.schedules paused" % got["time"])     # the one sentence (G84)
         self.assertTrue(en["first"], "the banner is the first line of Now")
-        self.assertEqual(pt["banner"], "!O Sysop está sem cota até %s.agendamentos pausados" % pt["time"])
+        self.assertEqual(pt["banner"], "!Sysop está sem cota até %s.agendamentos pausados" % pt["time"])
         self.assertEqual(pt["held"], "sem cota", "while held, the run says only its cause's short form: the brain line says the rest")
         r = got["resumed"]
         self.assertIsNone(r["banner"], "the banner goes on resume")
@@ -477,7 +484,7 @@ console.log(JSON.stringify(out));
 """)
         self.assertEqual([c.split()[-1] for c in got["classes"]], ["is-blocked", "is-stuck", "is-working", "is-done"])
         self.assertEqual(got["rows"][0], "!docsneeds you2m agoAnswer")
-        self.assertEqual(got["rows"][1], "◷testsstuckNo progress for 12 minAsk sysop")
+        self.assertEqual(got["rows"][1], "◷testsstuckNo progress for 12 minAsk Sysop")
         self.assertEqual(got["rows"][2], "⚡apiworking2m ago · refactoring the router")
         self.assertEqual(got["count"], "4")
         self.assertEqual(got["later"], "No progress for 14 min")
@@ -624,9 +631,8 @@ console.log(JSON.stringify({ parts, last: texts(box.querySelector('.sysop-now-la
             self.assertIn(rule, css, "the separator that starts a line is clipped, a part never breaks")
 
     def test_the_store_gives_the_page_an_automation_s_name_cadence_and_its_last_thirty_runs(self):
-        d = tempfile.mkdtemp()
-        self.addCleanup(shutil.rmtree, d, True)
-        items = [{"id": "a2", "kind": "schedule", "state": "active", "name": "Test watch", "prompt": "p", "every": 120, "runs": 12,
+        d = self.state_folder()
+        items = [{"id": "a2", "kind": "schedule", "state": "active", "name": "Test watch", "prompt": "p", "every": 120, "runs": 12, "ok_runs": 12, "counted": 12,
                   "next": 2e9, "expires": 2e9, "history": [{"run": i, "t": 1.8e9 + i, "state": "done", "quiet": True, "summary": ""}
                                                             for i in range(1, 41)]},
                  {"id": "a3", "kind": "trigger", "state": "active", "name": "Docs", "prompt": "q", "tab": "t2", "label": "docs",
@@ -636,12 +642,12 @@ console.log(JSON.stringify({ parts, last: texts(box.querySelector('.sysop-now-la
         with open(os.path.join(d, "automations.json"), "w") as f:
             json.dump({"items": items}, f)
         js = "const { readAutomations } = await import(%s); console.log(JSON.stringify(readAutomations(%s)));" % (
-            json.dumps("file://" + STORE), json.dumps(d))
+            json.dumps("file://" + PANEL), json.dumps(d))
         r = subprocess.run(["node", "--input-type=module", "-e", js], capture_output=True, text=True, timeout=30)
         self.assertEqual(r.returncode, 0, r.stderr)
         a2, a3, a4 = json.loads(r.stdout)
         self.assertEqual([(a["counted"], a["ok_runs"], a["failed_runs"]) for a in (a2, a4)], [(12, 12, 0), (5, 5, 2)],
-                         "G82: the counts, and a record kept before them counts its fired runs")
+                         "G82: the counts")
         self.assertEqual((a2["name"], a2["every"], len(a2["history"]), a2["history"][0]["run"], a2["history"][-1]["t"]),
                          ("Test watch", 120, 30, 11, 1.8e12 + 40000))
         self.assertEqual((a3["when"], a3["label"], a3["history"]), ("blocked", "docs", []))
@@ -673,8 +679,7 @@ console.log(JSON.stringify({ first, label, every: items(), older: box.querySelec
     def test_a_schedule_with_300_runs_opens_to_its_last_runs_as_ranges_each_run_once_capped_until_show_all_and_says_the_older_exist(self):
         """G61: the record keeps 50 of 300 runs (automations.HISTORY); the store sends the last 30 and the open row folds them into ranges,
         at most 5 before Show all, then every run from 271 to 300 exactly once, newest first"""
-        d = tempfile.mkdtemp()
-        self.addCleanup(shutil.rmtree, d, True)
+        d = self.state_folder()
         news = {275: "beta finished: 214 tests passed", 296: "alpha merged g07"}
 
         def run(n):
@@ -702,7 +707,7 @@ I.setLocale('pt-BR');
 show(snap(autos));                                // the row stays open across a redraw
 out.olderPt = older();
 console.log(JSON.stringify(out));
-""" % (json.dumps("file://" + STORE), json.dumps(d)))
+""" % (json.dumps("file://" + PANEL), json.dumps(d)))
         self.assertEqual((got["olderEn"], got["olderAll"], got["olderPt"]), ("Last 30 of 300 runs",) * 2 + ("Últimas 30 de 300 execuções",),
                          "the 270 older runs are said under the list, Show all or not")
         self.assertEqual(got["sent"], 30)
@@ -739,7 +744,7 @@ console.log(JSON.stringify({ before, went, asked, labels, keys }));
         self.assertEqual(got["keys"], [{"user": True}], "Answer hands the keys to the agent's terminal, even from the composer (G67)")
         self.assertEqual(len(got["asked"]), 1)
         self.assertIn("tests", got["asked"][0])
-        self.assertEqual(got["labels"], ["Answer · docs", "Ask sysop · tests"])
+        self.assertEqual(got["labels"], ["Answer · docs", "Ask Sysop · tests"])
 
     def test_where_the_sidebar_lists_the_agents_now_keeps_the_ones_that_ask_for_something_and_counts_the_rest(self):
         got = self.run_now(r"""
@@ -789,8 +794,8 @@ I.setLocale('pt-BR');
 events.setSysopView('now');
 console.log(JSON.stringify({ en, pt: lines() }));
 """)
-        self.assertEqual(got["en"], [[1, "the Sysop was stopped"], [1, "cut short by a restart"]])     # the short form (G84)
-        self.assertEqual(got["pt"][0], [1, "o Sysop foi parado"])
+        self.assertEqual(got["en"], [[1, "Sysop was stopped"], [1, "cut short by a restart"]])     # the short form (G84)
+        self.assertEqual(got["pt"][0], [1, "Sysop foi parado"])
 
     def test_the_menu_closes_with_escape_and_gives_the_focus_back_to_its_button(self):
         got = self.run_now(r"""
@@ -805,8 +810,7 @@ console.log(JSON.stringify({ opened, menu: Boolean(box.querySelector('.sysop-now
         self.assertEqual(got, {"opened": True, "menu": False, "focus": "sysop-now-menu-btn", "expanded": "false"})
 
     def test_the_store_marks_a_run_that_repeats_the_last_reply_and_keeps_a_failed_run_s_code(self):
-        d = tempfile.mkdtemp()
-        self.addCleanup(shutil.rmtree, d, True)
+        d = self.state_folder()
         h = [{"run": 1, "t": 1.8e9, "state": "done", "summary": "Pulse ok at 03:06."},
              {"run": 2, "t": 1.8e9 + 60, "state": "done", "summary": "pulse ok at 03:07"},
              {"run": 3, "t": 1.8e9 + 120, "state": "done", "summary": "pulse late"},
@@ -814,7 +818,7 @@ console.log(JSON.stringify({ opened, menu: Boolean(box.querySelector('.sysop-now
         with open(os.path.join(d, "automations.json"), "w") as f:
             json.dump({"items": [{"id": "a2", "kind": "schedule", "state": "active", "name": "Pulse", "every": 60, "runs": 4, "history": h}]}, f)
         js = "const { readAutomations } = await import(%s); console.log(JSON.stringify(readAutomations(%s)[0].history));" % (
-            json.dumps("file://" + STORE), json.dumps(d))
+            json.dumps("file://" + PANEL), json.dumps(d))
         r = subprocess.run(["node", "--input-type=module", "-e", js], capture_output=True, text=True, timeout=30)
         self.assertEqual(r.returncode, 0, r.stderr)
         runs = json.loads(r.stdout)

@@ -1,14 +1,11 @@
 // Resident event hub & session keeper: auto-pinning agent sessions, bus tab events,
-// snapshot broadcasting, sysop/theme polling, and live goal event streaming (/ws/events).
+// snapshot broadcasting, and the turns of the bot as they are written (/ws/events).
 
 import { createHash } from 'node:crypto';
-import fs from 'node:fs';
-import path from 'node:path';
 import {
   HOME,
   buildPinsSnapshot,
   cleanSessionTitle,
-  compactEvents,
   defaultTitleForPath,
   detectLiveAgent,
   activeTab,
@@ -22,17 +19,14 @@ import {
   readSavedTheme,
   readSentinel,
   readSessionPrefs,
-  readSummaries,
-  readSysopSnapshot,
   readWorktreePrefs,
-  releaseSysopLiveTail,
   syncPinsFromTerminals,
-  sysopLiveTail,
   terminalCwd,
   writePins,
 } from './hc-client.mjs';
 import { enrichTerminalsWithRepo } from './repo-discovery.mjs';
 import { statusSeen, stuckOf, stuckThresholdMs, transcriptMtimeMs } from './agents.mjs';
+import { botsOf, joined } from './bots-link.mjs';
 import { chatsOf } from './chat-link.mjs';
 import { readStackLoading } from './stack-loading.mjs';
 
@@ -96,15 +90,15 @@ export function createSessionHub({ hc, eventClients = new Set(), worktreeHub, pt
   function buildSnapshot(extra = {}) {
     const rawTerminals = hc.listSnapshot();
     const terminals = enrichTerminalsWithRepo(rawTerminals);
-    const sysop = readSysopSnapshot(rawTerminals);
+    const sysop = botsOf(hc).panel(rawTerminals);
     const pins = buildPinsSnapshot(rawTerminals);
     const worktrees = worktreeHub.pendingWorktreesFor(rawTerminals, pins);
     const worktree_prefs = readWorktreePrefs();
     const session_prefs = readSessionPrefs();
     const installed_agents = listInstalledAgents();
     const repo_statuses = worktreeHub.buildRepoStatusesSnapshot(rawTerminals);
-    // The sysop's summary of each tab (N2) and sentinel state (dialogs, stalled, pulses).
-    const summaries = readSummaries();
+    // The bot's line about each tab and the sentinel's state (dialogs, stalled, pulses).
+    const summaries = botsOf(hc).summaries();
     const sentinel = readSentinel();
     // the tabs whose shell is loading a project's environment (bashrc.sh's marks): the Studio's loader covers them
     const stack_loading = readStackLoading(rawTerminals);
@@ -403,7 +397,7 @@ export function createSessionHub({ hc, eventClients = new Set(), worktreeHub, pt
     queueBurst(event);
   });
 
-  // Poll real swarmbox-sysop state files & shared theme file; broadcast only on actual changes.
+  // The shared theme file, the sentinel's state and what only time changes; broadcast only on actual changes.
   // Every 4th tick (~2.4s) when a browser is open, also refresh live foreground cwd/metadata.
   let pollTick = 0;
   const sysopTimer = setInterval(() => {
@@ -425,117 +419,57 @@ export function createSessionHub({ hc, eventClients = new Set(), worktreeHub, pt
   }, pollMs);
   if (sysopTimer.unref) sysopTimer.unref();
 
-  // The sysop's live events (docs/sysop-design.md, "Streaming"): the goal's events.jsonl is the broker. inotify (fs.watch) wakes the pump the
-  // moment the service appends a line; a slow timer is the fallback where inotify does not fire, and notices a new goal. Each new batch
-  // goes to every page as one `sysop_events` message; a page that connects gets the goal's events so far (compacted) after its snapshot.
-  // An event that changes what the snapshot shows (a state, an approval, the end of a call, a say, done) brings the snapshot at once.
-  const LIVE_BACKLOG = 1 << 20;          // bytes a page may have queued before its events are held and coalesced
-  let liveWatcher = null;
-  let liveWatchGid = '';
-  let liveSnapTimer = null;
-  const SNAP_TYPES = new Set(['state', 'approval', 'call.end', 'say', 'done', 'call']);
+  // What the bot does comes by itself (bots-link.mjs): a change of its view brings a snapshot, one for a burst of them; a turn being written goes to
+  // every page as `sysop_events`, piece by piece, and a page that connects gets the turn so far (`replay`) after its snapshot.
+  const LIVE_BACKLOG = 1 << 20;          // bytes a page may have queued before its events are held and joined
+  const LIVE_HELD = 5000;
+  const bots = botsOf(hc);
+  let botTimer = null;
 
-  function sendLive(ws, msg) {
+  bots.changed = () => {
+    if (eventClients.size === 0 || botTimer) return;
+    botTimer = setTimeout(() => {
+      botTimer = null;
+      const snap = buildSnapshot({ type: 'sysop' });
+      if (snapshotHash(snap) !== lastBroadcastHash) sendSnapshot(snap);
+    }, options.botBurstMs ?? 25);
+  };
+  bots.live = ({ turn, events, whole }) => { for (const ws of eventClients) sendLive(ws, turn, events, whole); };
+
+  const sendTurn = (ws, gid, { events, replay }) => ws.send(JSON.stringify({ type: 'sysop_events', gid, events, ...(replay ? { replay } : {}) }));
+
+  function sendLive(ws, gid, events, replay) {
     if (ws.readyState !== 1) return;
-    if (ws.bufferedAmount > LIVE_BACKLOG || (ws._livePending && ws._livePending.length)) {
-      // a slow page: hold its events and send them coalesced when its buffer drains (never block, never grow without bound)
-      ws._livePending = compactEvents([...(ws._livePending || []), ...msg.events]).slice(-5000);
-      ws._liveGid = msg.gid;
-      if (!ws._liveRetry) {
-        ws._liveRetry = setInterval(() => {
-          if (ws.readyState !== 1) { clearInterval(ws._liveRetry); ws._liveRetry = null; return; }
-          if (ws.bufferedAmount > LIVE_BACKLOG) return;
-          const events = ws._livePending;
-          ws._livePending = null;
-          clearInterval(ws._liveRetry);
-          ws._liveRetry = null;
-          if (events && events.length) ws.send(JSON.stringify({ type: 'sysop_events', gid: ws._liveGid, events }));
-        }, 100);
-        if (ws._liveRetry.unref) ws._liveRetry.unref();
-      }
-      return;
-    }
-    ws.send(JSON.stringify(msg));
+    if (!ws._held && ws.bufferedAmount <= LIVE_BACKLOG) { sendTurn(ws, gid, { events, replay }); return; }
+    // a slow page: its events wait, joined, until its buffer drains (never block, never grow without bound)
+    ws._held ||= new Map();
+    const had = replay ? null : ws._held.get(gid);
+    ws._held.set(gid, { events: joined([...(had ? had.events : []), ...events]).slice(-LIVE_HELD), replay: replay || Boolean(had && had.replay) });
+    if (ws._drain) return;
+    ws._drain = setInterval(() => {
+      if (ws.readyState === 1 && ws.bufferedAmount > LIVE_BACKLOG) return;
+      const held = ws._held;
+      dropHeld(ws);
+      if (ws.readyState === 1) for (const [id, turn] of held) sendTurn(ws, id, turn);
+    }, 100);
+    ws._drain.unref();
   }
 
-  function unwatchLive() {
-    if (liveWatcher) { try { liveWatcher.close(); } catch (_) {} liveWatcher = null; }
-    liveWatchGid = '';
+  function dropHeld(ws) {
+    clearInterval(ws._drain);
+    ws._drain = null;
+    ws._held = null;
   }
-
-  function pumpLive(force = false) {
-    if (eventClients.size === 0 && !force) {
-      // No clients connected: still release an idle tail/watcher once its goal finishes.
-      if (liveWatchGid) {
-        let tail = null;
-        try { tail = sysopLiveTail(); } catch (_) { tail = null; }
-        if (!tail || tail.idle) {
-          unwatchLive();
-          releaseSysopLiveTail();
-        }
-      }
-      return;
-    }
-    let tail = null;
-    try { tail = sysopLiveTail(); } catch (_) { tail = null; }
-    if (!tail) {
-      unwatchLive();
-      return;
-    }
-    if (tail.gid !== liveWatchGid) watchLive(tail);
-    const fresh = tail.poll();
-    if (!fresh.length) {
-      // Sysop is idle and the trailing poll returned no new events: release tail & watcher.
-      if (tail.idle) {
-        unwatchLive();
-        releaseSysopLiveTail();
-      }
-      return;
-    }
-    const msg = { type: 'sysop_events', gid: tail.gid, events: fresh };
-    for (const ws of eventClients) sendLive(ws, msg);
-    if (fresh.some((e) => SNAP_TYPES.has(e.type)) && !liveSnapTimer) {
-      liveSnapTimer = setTimeout(() => {
-        liveSnapTimer = null;
-        const snap = buildSnapshot({ type: 'sysop' });
-        if (snapshotHash(snap) !== lastBroadcastHash) sendSnapshot(snap);
-      }, 25);
-    }
-  }
-
-  function watchLive(tail) {
-    if (liveWatcher) { try { liveWatcher.close(); } catch (_) {} liveWatcher = null; }
-    liveWatchGid = tail.gid;
-    const dir = path.dirname(tail.file);
-    try {
-      // the folder, not the file: the file may not exist yet when the goal starts
-      liveWatcher = fs.watch(dir, { persistent: false }, (_ev, name) => {
-        if (!name || name === 'events.jsonl') setImmediate(pumpLive);
-      });
-      liveWatcher.on('error', () => { try { liveWatcher.close(); } catch (_) {} liveWatcher = null; });
-    } catch (_) {
-      liveWatcher = null;
-    }
-  }
-
-  const liveTimer = setInterval(pumpLive, options.liveFallbackMs || 1000);
-  if (liveTimer.unref) liveTimer.unref();
 
   function handleEventsConnection(ws, url) {
     ws._clientId = (url.searchParams.get('clientId') || '').slice(0, 64) || null;
-    try { pumpLive(true); } catch (_) {}     // what arrived since the last pump goes to the other pages; this one gets it in its replay
     eventClients.add(ws);
+    bots.watch(true);
     if (options.onStudioConnect) {
       try { options.onStudioConnect(ws); } catch (_) {}
     }
     ws.send(JSON.stringify(buildSnapshot({ type: 'snapshot' })));
-    try {
-      const tail = sysopLiveTail();
-      if (tail) {
-        const events = tail.replay(0);
-        if (events.length) ws.send(JSON.stringify({ type: 'sysop_events', gid: tail.gid, events, replay: true }));
-      }
-    } catch (_) {}
+    for (const { turn, events } of bots.begun()) sendTurn(ws, turn, { events, replay: true });
     if (typeof hc.refreshTerminals === 'function') hc.refreshTerminals();
     ws.on('message', (raw) => {
       let msg = null;
@@ -573,9 +507,9 @@ export function createSessionHub({ hc, eventClients = new Set(), worktreeHub, pt
       }
     });
     ws.on('close', () => {
-      if (ws._liveRetry) { clearInterval(ws._liveRetry); ws._liveRetry = null; }
-      ws._livePending = null;
+      dropHeld(ws);
       eventClients.delete(ws);
+      if (eventClients.size === 0) bots.watch(false);
       if (options.onStudioDisconnect) {
         try { options.onStudioDisconnect(ws); } catch (_) {}
       }
@@ -584,13 +518,11 @@ export function createSessionHub({ hc, eventClients = new Set(), worktreeHub, pt
 
   function stop() {
     clearInterval(sysopTimer);
-    clearInterval(liveTimer);
     if (burstTimer) { clearTimeout(burstTimer); burstTimer = null; }
-    if (liveSnapTimer) { clearTimeout(liveSnapTimer); liveSnapTimer = null; }
-    unwatchLive();
+    clearTimeout(botTimer);
+    bots.changed = () => {};
     for (const ws of eventClients) {
-      if (ws._liveRetry) { clearInterval(ws._liveRetry); ws._liveRetry = null; }
-      ws._livePending = null;
+      dropHeld(ws);
       if (options.onStudioDisconnect) {
         try { options.onStudioDisconnect(ws); } catch (_) {}
       }

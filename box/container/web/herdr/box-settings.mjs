@@ -8,9 +8,8 @@
 //                                                 the shells (bashrc), so a restart of any of them takes the box's values
 //
 // The creation settings (WEB, WEB_PORT, HOSTNAME, HOST_ACCESS and the others) are not here: only the host creates the container, and
-// the box never writes the host's config (docs/warden-design.md, non-goals). The sysop's settings the phone also sets (autonomy, brain,
-// model, countdown, autoname, autocontext) live in <state>/sysop/config.json (sysop-store.mjs writeSysopConfig), which the service
-// reads by itself; the rest of sysop.* comes through here.
+// the box never writes the host's config (docs/warden-design.md, non-goals). A bot's settings are its own and change by the API of the bots
+// (admin-ops.mjs applyBoxSettings, docs/bots.md).
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -48,12 +47,6 @@ export const BOX_KEYS = {
       return i > 0 && isPort(v.slice(i + 1)) ? null : 'a port number, HOST:PORT or an http(s) URL';
     },
   },
-  'sysop.max_steps': { def: '0', apply: 'sysop', check: (v) => (intIn(v, 0, 500) ? null : '0 (unlimited) or a whole number from 1 to 500') },
-  'sysop.max_seconds': {
-    def: '0', apply: 'sysop', check: (v) => (v === '0' || intIn(v, 10, 3600) ? null : '0 (unlimited) or whole seconds from 10 to 3600'),
-  },
-  'sysop.topic': { def: 'goal', apply: 'sysop', check: (v) => (TOPIC_RE.test(v) ? null : 'a bus topic name: a-z 0-9 . _ -, at most 63') },
-  'sysop.group': { def: 'sysop', apply: 'sysop', check: (v) => (TOPIC_RE.test(v) ? null : 'a group name: a-z 0-9 . _ -, at most 63') },
   'voice.language': {
     def: 'auto', apply: 'web', check: (v) => (v === 'auto' || /^[a-z]{2,3}$/.test(v) ? null : 'auto or a Whisper code such as pt (no pt-br)'),
   },
@@ -69,16 +62,6 @@ export const BOX_KEYS = {
   'voice.topic': { def: 'goal', apply: 'web', check: (v) => (TOPIC_RE.test(v) ? null : 'a bus topic name: a-z 0-9 . _ -, at most 63') },
 };
 for (const [k, spec] of Object.entries(BOX_KEYS)) if (!spec.env) spec.env = `SWARMBOX_${k.toUpperCase().replace(/\./g, '_')}`;
-
-// The sysop's keys kept in <state>/sysop/config.json (sysop-store.mjs SYSOP_FILE_CHECKS): the form that file holds them in.
-export const SYSOP_FILE_KEYS = {
-  'sysop.autonomy': { file: 'autonomy', to: (v) => v },
-  'sysop.brain': { file: 'brain', to: (v) => v },
-  'sysop.model': { file: 'model', to: (v) => v },
-  'sysop.countdown': { file: 'countdown', to: (v) => (/^(0|[1-9][0-9]?)$/.test(v) && Number(v) <= 30 ? Number(v) : NaN) },
-  'sysop.autoname': { file: 'autoname', to: (v) => (v === '1' ? true : v === '0' ? false : null) },
-  'sysop.autocontext': { file: 'autocontext', to: (v) => (v === '1' ? true : v === '0' ? false : null) },
-};
 
 function configDir(env = process.env) {
   const xdg = env.XDG_CONFIG_HOME;
@@ -176,7 +159,7 @@ export function boxField(key, env = process.env, host = hostEnviron(env), box = 
   return { value, default: spec.def, custom: value !== spec.def, box: box[key] !== undefined };
 }
 
-/** What a change of these keys needs: 'sysop' (the service starts again), 'web' (the Web Studio and the voice front), 'chat' (its engine), 'chat-view' (what the Web Studio shows), 'with'. */
+/** What a change of these keys needs: 'web' (the Web Studio and the voice front), 'chat' (its engine), 'chat-view' (what the Web Studio shows), 'with'. */
 export function appliesOf(keys) {
   return [...new Set(keys.map((k) => BOX_KEYS[k] && BOX_KEYS[k].apply).filter((a) => a && a !== 'env'))];
 }

@@ -17,7 +17,7 @@ export const TABLES = {
     'tiny.short': 'Needs {need}, now {now}',
 
     // top bar and sidebar
-    'top.sysop': 'SYSOP',
+    'top.sysop': '{BOT}',
     'side.terminals': 'TERMINALS',
     'side.new_tab': '+ New tab',
     'side.working': 'working…',
@@ -31,7 +31,7 @@ export const TABLES = {
     'status.idle_bg': 'idle ⟳{n}',
     'status.shell': 'shell',
 
-    // the Sysop's state pill
+    // the bot's state pill
     'pill.working': 'WORKING',
     'pill.queued': 'QUEUED',
     'pill.allow': 'ALLOW?',
@@ -44,7 +44,7 @@ export const TABLES = {
 
     // footer
     'foot.prefix_mode': 'Ctrl+A',
-    'foot.goal_mode': 'SYSOP GOAL',
+    'foot.goal_mode': '{BOT} GOAL',
     'foot.goal_hints': 'Enter send · Esc back to the terminal · ←/→ move · Ctrl+U clear',
     'foot.scroll': 'History +{n} lines · Shift+PgUp/PgDn or the wheel · any key goes back to live',
     'foot.prefix': 'prefix',
@@ -62,15 +62,15 @@ export const TABLES = {
     'key.close_short': 'close',
     'key.sidebar': 'Show or hide the tab list',
     'key.sidebar_short': 'tabs',
-    'key.sysop': 'Show or hide the Sysop panel',
-    'key.sysop_short': 'sysop',
-    'key.goal': 'Ask the Sysop (goal box)',
+    'key.sysop': 'Show or hide the {bot} panel',
+    'key.sysop_short': 'bot',
+    'key.goal': 'Ask {bot} (goal box)',
     'key.goal_short': 'goal',
-    'key.allow': 'Allow what the Sysop waits on',
+    'key.allow': 'Allow what {bot} waits on',
     'key.allow_short': 'allow',
     'key.veto': 'Veto (or deny) what is waiting',
     'key.veto_short': 'veto',
-    'key.stop': "Stop the Sysop's running goal",
+    'key.stop': "Stop the running goal of {bot}",
     'key.stop_short': 'stop',
     'key.theme': 'Next theme (shared with the Studio)',
     'key.theme_short': 'theme',
@@ -89,8 +89,8 @@ export const TABLES = {
     'help.close': 'Any key closes this help',
     'help.more': '… {n} more: make the terminal taller',
 
-    // Sysop panel
-    'panel.title': 'SYSOP',
+    // the bot's panel
+    'panel.title': '{BOT}',
     'panel.allow_q': 'ALLOW?',
     'panel.sending': 'SENDING',
     'panel.secs': '{n}s',
@@ -99,12 +99,12 @@ export const TABLES = {
     'panel.allow': 'Allow',
     'panel.veto': 'Veto',
     'panel.deny': 'Deny',
-    'panel.offline': 'The Sysop is not running.',
+    'panel.offline': '{bot} is not running.',
     'panel.offline_install': 'Install it with:',
     'panel.ready': 'Ready for goals.',
-    'panel.ready_hint': 'Press {keys} to ask the Sysop to work on the active tab or hand it to your agent.',
+    'panel.ready_hint': 'Press {keys} to ask {bot} to work on the active tab or hand it to your agent.',
     'goal.label_focus': 'Goal',
-    'goal.label': 'Ask the Sysop',
+    'goal.label': 'Ask {bot}',
     'goal.placeholder': 'Type a goal…',
     'goal.hint_focus': '↵ send · Esc',
 
@@ -114,13 +114,13 @@ export const TABLES = {
     'toast.closed': 'Closed {name}',
     'toast.last_tab': 'This is the last tab: Ctrl+A d detaches instead',
     'toast.theme': 'Theme: {name}',
-    'toast.goal_sending': 'Sending the goal to the Sysop…',
-    'toast.goal_queued': 'Goal queued for the Sysop',
+    'toast.goal_sending': 'Sending the goal to {bot}…',
+    'toast.goal_queued': 'Goal queued for {bot}',
     'toast.allowed': 'Allowed {name}',
     'toast.denied': 'Denied {name}',
-    'toast.sysop_approve': 'Sysop: allowed',
-    'toast.sysop_veto': 'Sysop: vetoed, it will not be sent',
-    'toast.sysop_stop': 'Sysop: stop taken',
+    'toast.sysop_approve': '{bot}: allowed',
+    'toast.sysop_veto': '{bot}: vetoed, it will not be sent',
+    'toast.sysop_stop': '{bot}: stop taken',
     'toast.reconnected': 'Reconnected to the terminals',
     'toast.refused': 'Not sent: the terminals are reconnecting. Type again once they are back.',
 
@@ -130,12 +130,12 @@ export const TABLES = {
     'fail.new_tab': 'Could not open the new tab.',
     'fail.close': 'Could not close the tab.',
     'fail.goal': 'The goal was not sent.',
-    'fail.sysop': 'The Sysop did not take it.',
+    'fail.sysop': '{bot} did not take it.',
     'cause.daemon': 'The terminals are not reachable; the cockpit is reconnecting, try again in a moment.',
     'cause.tab_gone': 'That tab is gone; pick another one in the tab list.',
     'cause.tabs_cmd': 'swarmbox-tabs failed; swarmbox doctor says why.',
-    'cause.sysop_missing': 'The Sysop is not installed: swarmbox addon install sysop.',
-    'cause.sysop_down': 'The Sysop is not running; swarmbox-sysop status says why.',
+    'cause.sysop_missing': '{bot} is not installed; swarmbox addon list says what is.',
+    'cause.sysop_down': '{bot} is not running now; try again in a moment.',
     'cause.nothing_waiting': 'Nothing is waiting for a decision.',
     'cause.expired': 'That action is no longer waiting.',
     'cause.timeout': 'It did not answer in time; try again.',
@@ -148,7 +148,7 @@ export const TABLES = {
     'tiny.full': 'Terminal pequeno demais: precisa de {need}, tem {now}',
     'tiny.short': 'Precisa de {need}, tem {now}',
 
-    'top.sysop': 'SYSOP',
+    'top.sysop': '{BOT}',
     'side.terminals': 'TERMINAIS',
     'side.new_tab': '+ Nova aba',
     'side.working': 'trabalhando…',
@@ -172,7 +172,7 @@ export const TABLES = {
     'pill.off': 'DESLIGADO',
 
     'foot.prefix_mode': 'Ctrl+A',
-    'foot.goal_mode': 'OBJETIVO DO SYSOP',
+    'foot.goal_mode': 'OBJETIVO: {BOT}',
     'foot.goal_hints': 'Enter envia · Esc volta ao terminal · ←/→ move · Ctrl+U limpa',
     'foot.scroll': 'Histórico +{n} linhas · Shift+PgUp/PgDn ou a roda · qualquer tecla volta ao vivo',
     'foot.prefix': 'prefixo',
@@ -189,15 +189,15 @@ export const TABLES = {
     'key.close_short': 'fechar',
     'key.sidebar': 'Mostrar ou esconder a lista de abas',
     'key.sidebar_short': 'abas',
-    'key.sysop': 'Mostrar ou esconder o painel do Sysop',
-    'key.sysop_short': 'sysop',
-    'key.goal': 'Pedir ao Sysop (caixa de objetivo)',
+    'key.sysop': 'Mostrar ou esconder o painel de {bot}',
+    'key.sysop_short': 'bot',
+    'key.goal': 'Pedir a {bot} (caixa de objetivo)',
     'key.goal_short': 'objetivo',
-    'key.allow': 'Permitir o que o Sysop espera',
+    'key.allow': 'Permitir o que {bot} espera',
     'key.allow_short': 'permitir',
     'key.veto': 'Vetar (ou negar) o que espera',
     'key.veto_short': 'vetar',
-    'key.stop': 'Parar o objetivo em andamento do Sysop',
+    'key.stop': 'Parar o objetivo em andamento de {bot}',
     'key.stop_short': 'parar',
     'key.theme': 'Próximo tema (o mesmo do Studio)',
     'key.theme_short': 'tema',
@@ -215,7 +215,7 @@ export const TABLES = {
     'help.close': 'Qualquer tecla fecha esta ajuda',
     'help.more': '… mais {n}: aumente a altura do terminal',
 
-    'panel.title': 'SYSOP',
+    'panel.title': '{BOT}',
     'panel.allow_q': 'PERMITIR?',
     'panel.sending': 'ENVIANDO',
     'panel.secs': '{n}s',
@@ -224,12 +224,12 @@ export const TABLES = {
     'panel.allow': 'Permitir',
     'panel.veto': 'Vetar',
     'panel.deny': 'Negar',
-    'panel.offline': 'O Sysop não está rodando.',
+    'panel.offline': '{bot} não está rodando.',
     'panel.offline_install': 'Instale com:',
     'panel.ready': 'Pronto para objetivos.',
-    'panel.ready_hint': 'Tecle {keys} para pedir ao Sysop que trabalhe na aba ativa ou passe ao seu agente.',
+    'panel.ready_hint': 'Tecle {keys} para pedir a {bot} que trabalhe na aba ativa ou passe ao seu agente.',
     'goal.label_focus': 'Objetivo',
-    'goal.label': 'Pedir ao Sysop',
+    'goal.label': 'Pedir a {bot}',
     'goal.placeholder': 'Digite um objetivo…',
     'goal.hint_focus': '↵ envia · Esc',
 
@@ -238,13 +238,13 @@ export const TABLES = {
     'toast.closed': '{name} fechada',
     'toast.last_tab': 'Esta é a última aba: Ctrl+A d desanexa',
     'toast.theme': 'Tema: {name}',
-    'toast.goal_sending': 'Enviando o objetivo ao Sysop…',
-    'toast.goal_queued': 'Objetivo na fila do Sysop',
+    'toast.goal_sending': 'Enviando o objetivo a {bot}…',
+    'toast.goal_queued': 'Objetivo na fila de {bot}',
     'toast.allowed': '{name} permitida',
     'toast.denied': '{name} negada',
-    'toast.sysop_approve': 'Sysop: permitido',
-    'toast.sysop_veto': 'Sysop: vetado, não será enviado',
-    'toast.sysop_stop': 'Sysop: parada recebida',
+    'toast.sysop_approve': '{bot}: permitido',
+    'toast.sysop_veto': '{bot}: vetado, não será enviado',
+    'toast.sysop_stop': '{bot}: parada recebida',
     'toast.reconnected': 'Reconectado aos terminais',
     'toast.refused': 'Não enviado: os terminais estão reconectando. Digite de novo quando voltarem.',
 
@@ -253,12 +253,12 @@ export const TABLES = {
     'fail.new_tab': 'Não deu para abrir a nova aba.',
     'fail.close': 'Não deu para fechar a aba.',
     'fail.goal': 'O objetivo não foi enviado.',
-    'fail.sysop': 'O Sysop não aceitou.',
+    'fail.sysop': '{bot} não aceitou.',
     'cause.daemon': 'Os terminais não respondem; o cockpit está reconectando, tente de novo em instantes.',
     'cause.tab_gone': 'Essa aba não existe mais; escolha outra na lista de abas.',
     'cause.tabs_cmd': 'O swarmbox-tabs falhou; o swarmbox doctor diz por quê.',
-    'cause.sysop_missing': 'O Sysop não está instalado: swarmbox addon install sysop.',
-    'cause.sysop_down': 'O Sysop não está rodando; o swarmbox-sysop status diz por quê.',
+    'cause.sysop_missing': '{bot} não está instalado; o swarmbox addon list diz o que está.',
+    'cause.sysop_down': '{bot} não está rodando agora; tente de novo em instantes.',
     'cause.nothing_waiting': 'Nada está esperando uma decisão.',
     'cause.expired': 'Essa ação não está mais esperando.',
     'cause.timeout': 'Não respondeu a tempo; tente de novo.',
@@ -292,15 +292,20 @@ export function setLocale(locale) {
 // The keys asked for that no table has (shown as themselves): the tests render every state and expect this empty.
 export const missingKeys = new Set();
 
+// The name of the bot of the panel: every text says it as {bot}, a title as {BOT}.
+let bot = 'Bot';
+export function setBotName(name) { bot = name || 'Bot'; }
+
 export function t(key, vars = null) {
   const table = TABLES[current] || TABLES['en-US'];
   if (!(key in TABLES['en-US'])) missingKeys.add(key);
   let s = table[key] ?? TABLES['en-US'][key] ?? key;
-  if (vars) s = s.replace(/\{(\w+)\}/g, (m, k) => (vars[k] !== undefined && vars[k] !== null ? String(vars[k]) : m));
+  const all = { bot, BOT: bot.toUpperCase(), ...vars };
+  s = s.replace(/\{(\w+)\}/g, (m, k) => (all[k] !== undefined && all[k] !== null ? String(all[k]) : m));
   return s;
 }
 
-// The Sysop's state as its pill says it.
+// The bot's state as its pill says it.
 const PILL_KEYS = {
   working: 'pill.working',
   queued: 'pill.queued',

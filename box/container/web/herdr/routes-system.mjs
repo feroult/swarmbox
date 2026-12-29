@@ -19,16 +19,10 @@ import {
   HOME,
   SB_RUN_DIR,
   SB_STATE_DIR,
-  SYSOP_BIN,
-  contextRepoTop,
   readBoxConfigSnapshot,
-  readContextText,
-  readSysopSnapshot,
   runCommand,
   runCommandEnv,
   saveTheme,
-  startNewConversation,
-  writeActiveTab,
 } from './hc-client.mjs';
 import {
   decodeRawPath,
@@ -49,6 +43,7 @@ import {
   validateOpenUrl,
 } from './http-utils.mjs';
 
+import { botsOf } from './bots-link.mjs';
 import { cancelJob, getJob, listJobs, sendJob } from './jobs.mjs';
 import { voiceEventLine, voiceEventLog } from './voice-events.mjs';
 import {
@@ -87,29 +82,6 @@ import { detectTerminalAgent, terminalCwd } from './hc-client.mjs';
 import { readPins, runWorktreeCmd } from './pins-store.mjs';
 import { discoverProjects, stackParts } from './repo-discovery.mjs';
 
-const SYSOP_SOURCE_RE = /^[a-z][a-z0-9_-]{0,31}$/;
-const BCP47_LANG_RE = /^[A-Za-z]{2,3}(?:-[A-Za-z0-9]{2,8})*$/;
-
-// boxLocale: the box's language for agents (agent-language.mjs), which wins over the browser's `lang` of the button.
-export function formatSysopGoalPayload(body, boxLocale = null) {
-  const goal = String((body && body.goal) || '').trim();
-  const rawSource = typeof (body && body.source) === 'string' ? body.source.trim() : '';
-  const source = SYSOP_SOURCE_RE.test(rawSource) ? rawSource : 'web';
-  if (!goal) return { goal: '', source, text: '' };
-  if (source === 'ui') {
-    const label = typeof body.label === 'string'
-      ? body.label.replace(/[\r\n]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 200).trim()
-      : '';
-    if (label) {
-      const rawLang = boxLocale || (typeof body.lang === 'string' ? body.lang.trim() : '');
-      const lang = BCP47_LANG_RE.test(rawLang) ? rawLang : '';
-      const header = lang ? `[ui-action lang=${lang}: ${label}]` : `[ui-action: ${label}]`;
-      return { goal, source, text: `${header}\n${goal}` };
-    }
-  }
-  return { goal, source, text: goal };
-}
-
 // The usage page (/usage): `swarmbox-usage --json --timeline` (the agents' tokens and estimated cost per worktree, from its ledger of
 // their transcripts); USAGE_SWEEP_MS: how often the Web Studio copies what is new into that ledger (server.mjs)
 const USAGE_BIN = process.env.SWARMBOX_TEST_USAGE_BIN || 'swarmbox-usage';
@@ -141,52 +113,6 @@ function sendOpError(res, e) {
   return true;
 }
 
-/** A goal for the sysop, as the Studio sends it: `terminal` first becomes the active tab. */
-export function runSysopGoal(text, source, terminal = '', clientId = '', session = '') {
-  if (terminal) writeActiveTab(terminal, { by: 'studio', reason: 'goal' });
-  const args = ['goal', '--source', source];
-  if (clientId) args.push('--client-id', clientId);
-  if (session && session !== 'default' && /^[a-z0-9][a-z0-9_-]{0,31}$/.test(session)) args.push('--session', session);
-  args.push('--', '-');
-  return runCommand(SYSOP_BIN, args, text + '\n');
-}
-
-/** Why swarmbox-sysop refused a goal, in one line a person can read: a traceback's last line, otherwise the first line it printed,
- * without the program's prefix, cut short, and with anything shaped like a secret masked. Never its whole stderr. */
-export function sysopFailureReason(r) {
-  const lines = String(r.stderr || r.stdout || '').split('\n').map((l) => l.trim()).filter(Boolean);
-  let line = (lines.some((l) => l.startsWith('Traceback ')) ? lines[lines.length - 1] : lines[0]) || `swarmbox-sysop exited ${r.code}`;
-  line = line.replace(/^swarmbox-sysop:\s*/, '').replace(/^error:\s*/i, '')
-    .replace(/\b(sk-[\w-]{8,}|gh[pousr]_\w{8,}|xox[a-z]-[\w-]{8,}|AKIA[0-9A-Z]{12,})/g, '***')
-    .replace(/\b(bearer\s+)\S+/gi, '$1***')
-    .replace(/\b([\w-]*(?:token|secret|password|passwd|api[_-]?key)[\w-]*\s*[=:]\s*)\S+/gi, '$1***');
-  return line.length > 200 ? `${line.slice(0, 199)}…` : line;
-}
-
-/** The answer to the sysop's question `qid` (q<N>; another id answers the open question), as the Studio sends it. */
-export function runSysopAnswer(answer, qid, session = '') {
-  const args = ['answer'];
-  if (/^q\d{1,6}$/.test(qid)) args.push('--id', qid);
-  if (session && session !== 'default' && /^[a-z0-9][a-z0-9_-]{0,31}$/.test(session)) args.push('--session', session);
-  args.push('--', answer);
-  return runCommand(SYSOP_BIN, args);
-}
-
-export const AUTOMATION_ID_RE = /^a\d{1,6}$/;
-export const AUTOMATION_ACTIONS = ['pause', 'resume', 'cancel', 'restore'];   // restore: a cancel undone within 10 minutes (the Studio's Undo)
-export const NOTE_NAME_RE = /^[a-z0-9][a-z0-9_-]{0,39}$/;
-
-/** Pause, resume, cancel or restore the sysop's automation `id` (a<N>), as the Studio does it; the mobile API's with by 'phone'
- * (its Events line says "from the phone"). */
-export function runSysopAutomation(id, action, by = 'user') {
-  return runCommand(SYSOP_BIN, ['automation', action, ...(by === 'phone' ? ['--by', 'phone'] : []), id]);
-}
-
-/** Remove the sysop's note `name`, as the Studio does it. */
-export function runSysopNoteRemove(name) {
-  return runCommand(SYSOP_BIN, ['notes', 'rm', name]);
-}
-
 export async function handleSystemRoutes(req, res, url, pathname, { hc, hub, runWt = runWorktreeCmd }) {
   // Health & state
   if (pathname === '/api/health' && req.method === 'GET') {
@@ -196,7 +122,7 @@ export async function handleSystemRoutes(req, res, url, pathname, { hc, hub, run
       mux: 'herdr',
       herdr: Boolean(hc.proc),
       tabs: snap.terminals.length,
-      sysop_up: snap.sysop.up,
+      bot_up: snap.sysop.up,
       theme: hub.getTheme(),
       home: HOME,
     });
@@ -204,7 +130,7 @@ export async function handleSystemRoutes(req, res, url, pathname, { hc, hub, run
   }
 
   if (pathname === '/api/language' && req.method === 'GET') {
-    sendJson(res, 200, languageSnapshot());
+    sendJson(res, 200, { ...languageSnapshot(), bot: botsOf(hc).panel().bot.name }); // the page says the bot's name in its first words already
     return true;
   }
   // PATCH { ui?, agent?: 'auto' | 'en-US' | 'pt-BR', detected?: navigator.languages }: the page reports its browser's languages at
@@ -333,7 +259,7 @@ export async function handleSystemRoutes(req, res, url, pathname, { hc, hub, run
 
   if (pathname === '/api/config' && req.method === 'GET') {
     const theme = hub.refreshTheme();
-    const cfg = readBoxConfigSnapshot(hc.listSnapshot());
+    const cfg = readBoxConfigSnapshot(botsOf(hc));
     cfg.theme = theme;
     sendJson(res, 200, cfg);
     return true;
@@ -705,238 +631,6 @@ export async function handleSystemRoutes(req, res, url, pathname, { hc, hub, run
     return true;
   }
 
-  // Real swarmbox-sysop controls
-  if (pathname === '/api/sysop/goal' && req.method === 'POST') {
-    const body = await readBody(req);
-    const { goal, source, text } = formatSysopGoalPayload(body, resolveAgentLocale());
-    if (!goal) { sendJson(res, 400, { error: 'empty_goal', message: 'goal cannot be empty' }); return true; }
-    const rawSess = typeof (body && body.session) === 'string' ? body.session.trim().toLowerCase() : '';
-    const session = /^[a-z0-9][a-z0-9_-]{0,31}$/.test(rawSess) ? rawSess : '';
-    const r = await runSysopGoal(text, source, body.terminal ? String(body.terminal) : '', '', session);
-    if (!r.ok) {
-      if (r.code === 127) sendJson(res, 503, { error: 'sysop_not_installed', message: 'the Sysop is not installed' });
-      else sendJson(res, 502, { error: 'sysop_goal_failed', message: `the Sysop could not take the goal: ${sysopFailureReason(r)}` });
-      return true;
-    }
-    hub.broadcast(hub.buildSnapshot({ type: 'sysop' }));
-    sendJson(res, 200, { ok: true, goal_id: r.stdout, sysop: readSysopSnapshot(hc.listSnapshot()) });
-    return true;
-  }
-
-  if (pathname === '/api/sysop/approve' && req.method === 'POST') {
-    const body = await readBody(req).catch(() => ({}));
-    const rawId = body && typeof body.id === 'string' ? body.id.trim() : '';
-    const approvalId = /^[A-Za-z0-9._:-]{1,128}$/.test(rawId) ? rawId : '';
-    const rawSess = body && typeof body.session === 'string' ? body.session.trim().toLowerCase() : '';
-    const session = /^[a-z0-9][a-z0-9_-]{0,31}$/.test(rawSess) ? rawSess : '';
-    const args = ['approve'];
-    if (approvalId) args.push('--id', approvalId);
-    if (session && session !== 'default') args.push('--session', session);
-    args.push('--by', 'web');
-    const r = await runCommand(SYSOP_BIN, args);
-    hub.broadcast(hub.buildSnapshot({ type: 'sysop' }));
-    if (!r.ok) {
-      const msg = r.stderr || r.stdout || 'nothing waiting';
-      const expired = r.code === 8 || /\bapproval_expired\b/.test(msg);
-      sendJson(res, 409, { error: expired ? 'approval_expired' : 'approve_failed', message: msg });
-      return true;
-    }
-    sendJson(res, 200, { ok: true, message: r.stdout || 'allowed' });
-    return true;
-  }
-
-  if (pathname === '/api/sysop/veto' && req.method === 'POST') {
-    const body = await readBody(req).catch(() => ({}));
-    const rawId = body && typeof body.id === 'string' ? body.id.trim() : '';
-    const approvalId = /^[A-Za-z0-9._:-]{1,128}$/.test(rawId) ? rawId : '';
-    const rawSess = body && typeof body.session === 'string' ? body.session.trim().toLowerCase() : '';
-    const session = /^[a-z0-9][a-z0-9_-]{0,31}$/.test(rawSess) ? rawSess : '';
-    const args = ['veto'];
-    if (approvalId) args.push('--id', approvalId);
-    if (session && session !== 'default') args.push('--session', session);
-    args.push('--by', 'web');
-    const r = await runCommand(SYSOP_BIN, args);
-    hub.broadcast(hub.buildSnapshot({ type: 'sysop' }));
-    if (!r.ok) {
-      const msg = r.stderr || r.stdout || 'nothing waiting';
-      const expired = r.code === 8 || /\bapproval_expired\b/.test(msg);
-      sendJson(res, 409, { error: expired ? 'approval_expired' : 'veto_failed', message: msg });
-      return true;
-    }
-    sendJson(res, 200, { ok: true, message: r.stdout || 'cancelled' });
-    return true;
-  }
-
-  // Repository context (sysop.autocontext): the text a session started with, or the current digest of a repository
-  if (pathname === '/api/sysop/context' && req.method === 'GET') {
-    const got = readContextText({ tab: url.searchParams.get('tab') || '', key: url.searchParams.get('key') || '' });
-    if (!got) { sendJson(res, 404, { error: 'no_context', message: 'no repository context for that' }); return true; }
-    sendJson(res, 200, { ok: true, ...got });
-    return true;
-  }
-
-  // How far the digest is from a folder's commit (the New agent box says whether the session waits for a new one); writes nothing
-  if (pathname === '/api/sysop/context/check' && req.method === 'GET') {
-    const cwd = url.searchParams.get('cwd') || '';
-    if (!cwd.startsWith('/') || !fs.existsSync(cwd)) { sendJson(res, 400, { error: 'bad_arg', message: 'an absolute folder is required' }); return true; }
-    const r = await runCommand(SYSOP_BIN, ['context', '--check', cwd], null, 8000);
-    let info = null;
-    try { info = r.ok ? JSON.parse(r.stdout) : null; } catch (_) { info = null; }
-    if (!info || typeof info !== 'object') { sendJson(res, 200, { ok: false }); return true; }
-    sendJson(res, 200, {
-      ok: true,
-      need: typeof info.need === 'string' ? info.need : null,
-      wait: info.wait === true,
-      changes: Number.isFinite(info.changes) ? info.changes : null,
-      at: Number.isFinite(info.at) ? info.at * 1000 : 0,
-    });
-    return true;
-  }
-
-  // Rewrite: the sysop writes the digest of the repository again now (the panel shows the call)
-  if (pathname === '/api/sysop/context/rewrite' && req.method === 'POST') {
-    const body = await readBody(req);
-    const top = contextRepoTop(String(body.key || ''));
-    if (!top) { sendJson(res, 404, { error: 'no_repo', message: 'no repository with that digest' }); return true; }
-    // the tab that asked rides in the environment: an older sysop ignores it instead of refusing an unknown option
-    const tab = String(body.tab || '');
-    const env = { ...process.env, SWARMBOX_SYSOP_CONTEXT_TAB: /^[A-Za-z0-9_.:@-]{1,64}$/.test(tab) ? tab : '' };
-    runCommandEnv(SYSOP_BIN, ['context', '--force', top], env, 180000).then(() => hub.broadcast(hub.buildSnapshot({ type: 'sysop' })));
-    sendJson(res, 202, { ok: true });
-    return true;
-  }
-
-  // The answer to the question the running goal asks (its brain's `ask`): swarmbox-sysop answer writes it where the goal waits for it
-  if (pathname === '/api/sysop/answer' && req.method === 'POST') {
-    const body = await readBody(req).catch(() => ({}));
-    const answer = String((body && body.answer) || '').trim().slice(0, 1000);
-    const qid = String((body && body.id) || '');
-    const rawSess = body && typeof body.session === 'string' ? body.session.trim().toLowerCase() : '';
-    const session = /^[a-z0-9][a-z0-9_-]{0,31}$/.test(rawSess) ? rawSess : '';
-    if (!answer) { sendJson(res, 400, { error: 'empty_answer', message: 'the answer is empty' }); return true; }
-    const r = await runSysopAnswer(answer, qid, session);
-    hub.broadcast(hub.buildSnapshot({ type: 'sysop' }));
-    if (!r.ok) { sendJson(res, 409, { error: 'answer_failed', message: r.stderr || r.stdout || 'no question is waiting' }); return true; }
-    sendJson(res, 200, { ok: true });
-    return true;
-  }
-
-  // Pause, resume or cancel a schedule or a trigger of the sysop
-  if (pathname === '/api/sysop/automation' && req.method === 'POST') {
-    const body = await readBody(req).catch(() => ({}));
-    const id = String((body && body.id) || '');
-    const action = String((body && body.action) || '');
-    if (!AUTOMATION_ID_RE.test(id) || !AUTOMATION_ACTIONS.includes(action)) {
-      sendJson(res, 400, { error: 'bad_arg', message: 'id a<N> and action pause, resume, cancel or restore are required' });
-      return true;
-    }
-    const r = await runSysopAutomation(id, action);
-    hub.broadcast(hub.buildSnapshot({ type: 'sysop' }));
-    if (!r.ok) { sendJson(res, 409, { error: 'automation_failed', message: r.stderr || r.stdout || 'it could not be changed' }); return true; }
-    sendJson(res, 200, { ok: true, message: r.stdout });
-    return true;
-  }
-
-  // Remove a note the sysop keeps (swarmbox-sysop notes rm NAME)
-  if (pathname === '/api/sysop/note' && req.method === 'POST') {
-    const body = await readBody(req).catch(() => ({}));
-    const name = String((body && body.name) || '');
-    if (!NOTE_NAME_RE.test(name) || (body && body.action) !== 'delete') {
-      sendJson(res, 400, { error: 'bad_arg', message: 'a note name and action delete are required' });
-      return true;
-    }
-    const r = await runSysopNoteRemove(name);
-    hub.broadcast(hub.buildSnapshot({ type: 'sysop' }));
-    if (!r.ok) { sendJson(res, 409, { error: 'note_failed', message: r.stderr || r.stdout || 'no such note' }); return true; }
-    sendJson(res, 200, { ok: true });
-    return true;
-  }
-
-  if (pathname === '/api/sysop/new' && req.method === 'POST') {
-    const body = await readBody(req).catch(() => ({}));
-    const rawSess = body && typeof body.session === 'string' ? body.session.trim().toLowerCase() : '';
-    const session = /^[a-z0-9][a-z0-9_-]{0,31}$/.test(rawSess) ? rawSess : 'default';
-    startNewConversation(Date.now() / 1000, session);
-    hub.broadcast(hub.buildSnapshot({ type: 'sysop' }));
-    sendJson(res, 200, { ok: true, session });
-    return true;
-  }
-
-  // Parallel sysop sessions CRUD (swarmbox-sysop sessions ...)
-  if (pathname === '/api/sysop/sessions' && req.method === 'POST') {
-    const body = await readBody(req).catch(() => ({}));
-    const name = String((body && body.name) || '').trim().slice(0, 40);
-    if (!name) { sendJson(res, 400, { error: 'bad_arg', message: 'session name is required' }); return true; }
-    const scope = typeof (body && body.scope) === 'string' && body.scope.trim() ? body.scope.trim().slice(0, 240) : 'all';
-    const autonomy = typeof (body && body.autonomy) === 'string' && body.autonomy.trim() ? body.autonomy.trim() : '';
-    const args = ['sessions', 'new', name, '--scope', scope, '--json'];
-    if (autonomy && autonomy !== 'inherit') args.push('--autonomy', autonomy);
-    const r = await runCommand(SYSOP_BIN, args);
-    if (!r.ok) { sendJson(res, 400, { error: 'session_create_failed', message: sysopFailureReason(r) }); return true; }
-    let entry = null;
-    try { entry = JSON.parse(r.stdout); } catch (_) {}
-    hub.broadcast(hub.buildSnapshot({ type: 'sysop' }));
-    sendJson(res, 200, { ok: true, session: entry, sysop: readSysopSnapshot(hc.listSnapshot()) });
-    return true;
-  }
-
-  const sessActMatch = pathname.match(/^\/api\/sysop\/sessions\/([a-z0-9][a-z0-9_-]{0,31})\/(archive|update)$/);
-  if (sessActMatch && req.method === 'POST') {
-    const [, sid, act] = sessActMatch;
-    const body = await readBody(req).catch(() => ({}));
-    let args;
-    if (act === 'archive') {
-      const archived = body && body.archived === false ? false : true;
-      args = ['sessions', archived ? 'archive' : 'unarchive', sid, '--json'];
-    } else {
-      args = ['sessions', 'update', sid, '--json'];
-      if (typeof (body && body.name) === 'string' && body.name.trim()) args.push('--name', body.name.trim().slice(0, 40));
-      if (typeof (body && body.scope) === 'string') args.push('--scope', body.scope.trim().slice(0, 240) || 'all');
-      if (body && body.autonomy !== undefined) args.push('--autonomy', body.autonomy ? String(body.autonomy) : 'inherit');
-    }
-    const r = await runCommand(SYSOP_BIN, args);
-    if (!r.ok) { sendJson(res, 400, { error: 'session_update_failed', message: sysopFailureReason(r) }); return true; }
-    let entry = null;
-    try { entry = JSON.parse(r.stdout); } catch (_) {}
-    hub.broadcast(hub.buildSnapshot({ type: 'sysop' }));
-    sendJson(res, 200, { ok: true, session: entry, sysop: readSysopSnapshot(hc.listSnapshot()) });
-    return true;
-  }
-
-  // Sysop › Connect (connect.py): start a session, hand it the code the user pasted (on standard input, never an argument), cancel it, or
-  // forget the saved login. Answers with the sysop's login as the snapshot has it, so the dialog moves on without waiting for the next one.
-  if (pathname === '/api/sysop/connect' && req.method === 'POST') {
-    const body = await readBody(req, 4096).catch(() => ({}));
-    const action = body && typeof body.action === 'string' ? body.action : '';
-    const code = body && typeof body.code === 'string' ? body.code.trim() : '';
-    let r;
-    if (action === 'start') r = await runCommand(SYSOP_BIN, ['connect', 'start']);
-    else if (action === 'cancel') r = await runCommand(SYSOP_BIN, ['connect', 'cancel']);
-    else if (action === 'disconnect') r = await runCommand(SYSOP_BIN, ['disconnect']);
-    else if (action === 'code') {
-      // a code is one line of printable text (the provider's: letters, digits, # _ -), at most 512 characters
-      if (!code || code.length > 512 || /[\u0000-\u001f\u007f]/.test(code)) {
-        sendJson(res, 400, { error: 'bad_code', message: 'that is not a code' });
-        return true;
-      }
-      r = await runCommand(SYSOP_BIN, ['connect', 'code'], code + '\n');
-    } else {
-      sendJson(res, 400, { error: 'bad_action', message: 'action is start, code, cancel or disconnect' });
-      return true;
-    }
-    const snap = readSysopSnapshot(hc.listSnapshot());
-    hub.broadcast(hub.buildSnapshot({ type: 'sysop' }));
-    if (!r.ok) {
-      if (r.code === 127) sendJson(res, 503, { error: 'sysop_not_installed', message: 'the Sysop is not installed' });
-      else if (action === 'code') sendJson(res, 409, { error: 'connect_not_waiting', message: 'no connect waits for a code', login: snap.login });
-      else if (action === 'cancel' || action === 'disconnect') sendJson(res, 200, { ok: true, login: snap.login });
-      else sendJson(res, 409, { error: 'connect_failed', message: (r.stderr || r.stdout || '').trim().slice(0, 300), login: snap.login });
-      return true;
-    }
-    sendJson(res, 200, { ok: true, login: snap.login });
-    return true;
-  }
-
   // Unified per-agent authentication (swarmbox-agent-auth): status for all declared agents, plus start/code/cancel/apikey/disconnect.
   if (pathname === '/api/agents/auth' && req.method === 'GET') {
     const r = await runCommand(agentAuthBin(), ['status']);
@@ -1025,22 +719,6 @@ export async function handleSystemRoutes(req, res, url, pathname, { hc, hub, run
       return true;
     }
     sendJson(res, 200, { ok: true, ...data });
-    return true;
-  }
-
-  if (pathname === '/api/sysop/stop' && req.method === 'POST') {
-    const body = await readBody(req).catch(() => ({}));
-    const rawId = body && body.goal_id ? String(body.goal_id).trim() : '';
-    const goalId = /^[A-Za-z0-9._-]{1,64}$/.test(rawId) ? rawId : '';
-    const rawSess = body && typeof body.session === 'string' ? body.session.trim().toLowerCase() : '';
-    const session = /^[a-z0-9][a-z0-9_-]{0,31}$/.test(rawSess) ? rawSess : '';
-    const args = ['stop'];
-    if (session && session !== 'default') args.push('--session', session);
-    if (goalId) args.push(goalId);
-    const r = await runCommand(SYSOP_BIN, args);
-    hub.broadcast(hub.buildSnapshot({ type: 'sysop' }));
-    if (!r.ok) { sendJson(res, 409, { error: 'stop_failed', message: r.stderr || r.stdout || 'nothing to stop' }); return true; }
-    sendJson(res, 200, { ok: true, message: r.stdout || 'stopped' });
     return true;
   }
 

@@ -2,7 +2,7 @@
 // provider's link and authorize, then paste the code it shows. The box runs the agent's connect command (its BRAIN_CONNECT: Claude
 // Code's setup-token) and keeps the token; the page never sees it.
 //
-// The dialog follows the session the snapshot carries (sysop.login.session, sysop-store.mjs readSysopLogin): starting (the link is on
+// The dialog follows the session the snapshot carries (sysop.login.session, bots-view.mjs): starting (the link is on
 // its way), waiting (the link is there: open it, paste the code), checking (the code went), done, failed (why, and a new link). It
 // opens on the session it started; one already running (another page started it) is taken over. Closing it while a session runs
 // cancels that session: nothing is left waiting in the box.
@@ -29,7 +29,7 @@ let localError = '';  // an error of the request itself (the Studio did not answ
 let lastSession = null;
 
 async function post(body) {
-  const r = await boxFetch('/api/sysop/connect', {
+  const r = await boxFetch('/api/bot/connect', {
     method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body),
   });
   let j = null;

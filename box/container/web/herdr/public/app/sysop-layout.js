@@ -45,9 +45,8 @@ export function saveSysopWidth(storage, width) {
   } catch (_) {}
 }
 
-// The Sysop panel's situation, from what the page already has: the sysop snapshot's `up` (its service runs) and `bus` (its goal stream:
-// connected, down while it reconnects, stopped while it ends) and the box config's install state of the addon (true, false, or null
-// while the config is not loaded yet). Each situation says what the panel shows, as catalog keys: the empty conversation's title,
+// The Sysop panel's situation, from what the page already has: the snapshot's `up` (it can take goals), `down` (why not) and
+// `bot.installed` (true, false, or null while nobody says). Each situation says what the panel shows, as catalog keys: the empty conversation's title,
 // body and button, whether the composer takes a goal (and why not: its placeholder and the accessible description of Send and Speak),
 // whether the suggestion chips show, the word of the phone capsule and the header dot, and the Events tab's empty state.
 const PANEL_STATES = {
@@ -58,11 +57,6 @@ const PANEL_STATES = {
     canSend: false, chips: false, action: 'connect',
     title: 'sysop.panel_connect_title', body: 'sysop.panel_connect_body',
     reason: 'sysop.composer_connect', word: 'sysop.word_connect', eventsEmpty: '',
-  },
-  reconnecting: {
-    canSend: false, chips: false, action: '',
-    title: 'sysop.panel_reconnecting_title', body: 'sysop.panel_reconnecting_body',
-    reason: 'sysop.composer_reconnecting', word: 'sysop.word_reconnecting', eventsEmpty: '',
   },
   stopped: {
     canSend: false, chips: false, action: 'settings',
@@ -97,7 +91,7 @@ const PANEL_STATES = {
 // the situations of a Sysop that is installed but cannot work (down, or its brain not connected): the header dot and the session dots are --warn (G30)
 export const DOWN_PANELS = new Set(['stopped', 'restarting', 'crashloop', 'connect']);
 
-// the brain has no login and Connect would give it one (the snapshot's `login`, sysop-store.mjs readSysopLogin)
+// the brain has no login and Connect would give it one (the snapshot's `login`, bots-view.mjs)
 export function needsConnect(sysop) {
   const login = sysop && sysop.login;
   return Boolean(login && login.connect && login.via === 'none');
@@ -105,16 +99,14 @@ export function needsConnect(sysop) {
 
 export function sysopPanelState(sysop, installed) {
   const up = Boolean(sysop && sysop.up);
-  const bus = up ? String((sysop && sysop.bus) || '') : '';
   let name;
   // (a watcher or its crashloop file is there only when the addon is: neither is ever "not installed")
   const down = up ? '' : String((sysop && sysop.down) || '');
-  if (up && bus === 'down') name = 'reconnecting';
-  else if (up && bus !== 'stopped') name = needsConnect(sysop) ? 'connect' : 'running';
+  if (up) name = needsConnect(sysop) ? 'connect' : 'running';
   else if (down === 'crashloop') name = 'crashloop';
   else if (down === 'restarting') name = 'restarting';
   else if (installed === false) name = 'absent';
-  else if (installed === true || up) name = 'stopped';
+  else if (installed === true) name = 'stopped';
   else name = 'offline';
   return { name, ...PANEL_STATES[name] };
 }

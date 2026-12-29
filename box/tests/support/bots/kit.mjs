@@ -101,10 +101,12 @@ export async function serve(t, E, { env = {}, listening, ...options } = {}) {
   const bots = createBots({ env: { ...E.env, ...env }, log, lookMs: 100000, ...options });
   const server = createServer(bots, { check: checker(path.join(BOTS, 'contract')), log, listening: { togetherMs: 0, ...listening } });
   const sock = path.join(E.dir, `b-${randomBytes(3).toString('hex')}.sock`);
+  const open = new Set();
+  server.on('connection', (s) => { open.add(s); s.on('close', () => open.delete(s)); });
   await new Promise((ok) => { server.listen(sock, ok); });
   bots.start();
   let up = true;
-  const end = (f) => () => { if (!up) return; up = false; server.closeAllConnections(); server.close(); f(); bots.stop(); };
+  const end = (f) => () => { if (!up) return; up = false; for (const s of open) s.destroy(); server.close(); f(); bots.stop(); };
   const stop = end(() => {});
   t.after(end(() => { bots.journal.close = () => {}; })); // its folder may be gone by now
   const listen = async () => { const ws = await api.listen(); t.after(() => ws.close()); return ws; };
@@ -118,3 +120,6 @@ export async function world(t, make, dir, options) {
   if (make) await make(E);
   return { E, ...await serve(t, E, options) };
 }
+
+/** A bot of the engine of goals under another name. */
+export const definition = (id, name, more = {}) => ({ id, name, about: '', engine: 'goals', service: id, blocks: ['conversation'], ...more });

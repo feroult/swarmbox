@@ -12,6 +12,7 @@ import time
 import unittest
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "support"))
+from waiting import wait_until  # noqa: E402
 import sysop_support as ss  # noqa: E402
 
 from swarmbox_sysop import automations, connect, control, ipc, notes, service, sessions  # noqa: E402
@@ -164,7 +165,8 @@ class ControlSocket(unittest.TestCase):
                 self.svc.poll_stop()
         threading.Thread(target=loop, daemon=True).start()
         self.assertTrue(self.ask("stop", session="default", goal=gid, all=False)["ok"])
-        self.assertEqual(ipc.read_json(os.path.join(self.paths.goal_dir(gid), "state.json"))["state"], "stopped")
+        # taken is not yet written down: the state follows
+        self.assertTrue(wait_until(lambda: ipc.read_json(os.path.join(self.paths.goal_dir(gid), "state.json"))["state"] == "stopped", 10))
 
 
 if __name__ == "__main__":

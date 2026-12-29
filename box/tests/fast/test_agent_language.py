@@ -128,8 +128,9 @@ class LanguageRoute(unittest.TestCase):
         env = dict(os.environ, HOME=home, XDG_CONFIG_HOME=os.path.join(home, "config"))
         js = r"""
 import http from 'node:http';
-import { handleSystemRoutes, formatSysopGoalPayload } from %s;
+import { handleSystemRoutes } from %s;
 import { resolveAgentLocale } from %s;
+import { messageOf } from %s;
 const hub = { buildSnapshot: () => ({}), broadcast: () => {}, eventClients: new Set() };
 const server = http.createServer(async (req, res) => {
   const url = new URL(req.url, 'http://x');
@@ -144,10 +145,10 @@ out.reported = await patch({ detected: ['pt-BR', 'en-US'] });
 out.ui = await patch({ ui: 'en-US' });
 out.chosen = await patch({ agent: 'en-US' });
 out.bad = (await patch({ agent: 'xx' }))[0];
-out.header = formatSysopGoalPayload({ goal: 'g', source: 'ui', label: 'Merge', lang: 'pt-BR' }, resolveAgentLocale()).text.split('\n')[0];
+out.command = messageOf({ goal: 'g', source: 'ui', label: 'Merge', lang: 'pt-BR' }, resolveAgentLocale()).command;
 server.close();
 console.log(JSON.stringify(out));
-""" % (json.dumps(ROUTES_MJS), json.dumps(LANG_MJS))
+""" % (json.dumps(ROUTES_MJS), json.dumps(LANG_MJS), json.dumps(ROUTES_MJS.replace("routes-system", "routes-bot")))
         r = subprocess.run(["node", "--input-type=module", "-e", js], capture_output=True, text=True, env=env, timeout=30)
         self.assertEqual(r.returncode, 0, r.stderr)
         out = json.loads(r.stdout)
@@ -157,7 +158,7 @@ console.log(JSON.stringify(out));
         self.assertEqual((out["ui"][1]["ui"], out["ui"][1]["agent"], out["ui"][1]["resolved"]), ("en-US", "auto", "en-US"))
         self.assertEqual((out["chosen"][1]["agent"], out["chosen"][1]["resolved"]), ("en-US", "en-US"))
         self.assertEqual(out["bad"], 400)
-        self.assertEqual(out["header"], "[ui-action lang=en-US: Merge]", "the box's choice wins over the browser of the button")
+        self.assertEqual(out["command"], {"label": "Merge", "language": "en-US"}, "the box's choice wins over the browser of the button")
 
 
 class SysopLanguage(unittest.TestCase):

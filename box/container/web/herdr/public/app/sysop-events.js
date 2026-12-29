@@ -30,6 +30,17 @@ let sysopEventsInitialized = false;
 export const SYSOP_VIEWS = ['chat', 'now', 'events'];
 const viewTabs = () => [dom.sysopTabChatEl, dom.sysopTabNowEl, dom.sysopTabEventsEl];
 
+// The views a bot has something for (its blocks); one it has nothing for has no tab.
+const NEEDS = { chat: ['conversation'], now: ['routines'], events: ['history', 'memory'] };
+let shownBlocks = '';
+export function syncSysopViews(blocks) {
+  if (!Array.isArray(blocks) || !blocks.length || blocks.join() === shownBlocks) return;
+  shownBlocks = blocks.join();
+  const has = SYSOP_VIEWS.filter((v) => NEEDS[v].some((b) => blocks.includes(b)));
+  viewTabs().forEach((tab, i) => { if (tab) tab.classList.toggle('hidden', !has.includes(SYSOP_VIEWS[i])); });
+  if (has.length && !has.includes(state.sysopView || 'chat')) setSysopView(has[0]);
+}
+
 export function setSysopView(view) {
   state.sysopView = SYSOP_VIEWS.includes(view) ? view : 'chat';
   try { localStorage.setItem('sb.sysopView', state.sysopView); } catch (_) {}
@@ -344,7 +355,7 @@ export function renderSysopNotes(list, items) {
     const meta = document.createElement('div');
     meta.className = 'sysop-sysev-meta';
     meta.appendChild(evButton(t('sysop.ev_note_delete'), t('sysop.ev_note_delete_title'), async () => {
-      const r = await boxFetch('/api/sysop/note', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name: n.name, action: 'delete' }) });
+      const r = await boxFetch('/api/bot/note', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name: n.name, action: 'delete' }) });
       const data = await r.json().catch(() => ({}));
       showTermToast(r.ok ? t('sysop.ev_note_forgot', { name: noteTitle(n.name) }) : errorText(data, t('sysop.ev_note_not_deleted')), r.ok ? 'ok' : 'error', 2200);
     }));

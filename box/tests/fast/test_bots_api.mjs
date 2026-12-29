@@ -209,8 +209,6 @@ test('settings: chosen here over the host over the default, by who read the last
   await change(n.revision, { countdown: null });
   assert.deepEqual([(await read()).of('countdown'), JSON.parse(fs.readFileSync(path.join(E.state, 'config.json'))).autoname], [[9, 'host'], false]);
   E.write('config.json', '{"countdown":');
-  assert.equal(await wrong((await read()).revision, { countdown: 3 }), 'changed_meanwhile');
-  await until(async () => (await read()).of('autoname')[1] === 'default');
   assert.equal(await wrong((await read()).revision, { countdown: 3 }), 'damaged_file');
 });
 

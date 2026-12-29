@@ -166,6 +166,7 @@ LEGIT_FILES = [
     ("box/tests/fast/test_core_*.mjs", "tests of the core: the tool calls of an agent"),
     ("box/container/bots/goals/**", "the records of the sysop's engine: what its brain called"),
     ("box/tests/*/test_bots_*", "tests of the bots service over those records"),
+    ("box/tests/support/bots/**", "support of those tests"),
     ("box/docs/bots.md", "the closed profile of the Sysop: the few tools of its brain"),
     ("contracts/bots-v1/README.md", "which tools a bot has is not decided there"),
     ("contracts/box-v1/**", "the contract of the box: an agent's tool calls are items of a conversation"),

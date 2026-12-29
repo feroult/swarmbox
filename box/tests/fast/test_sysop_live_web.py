@@ -1,9 +1,8 @@
-"""Fast tests of the sysop's live events in the Web Studio gateway (docs/sysop-design.md, "Streaming"): the incremental tail of a goal's
-events.jsonl (GoalEventsTail), the compaction of a replay, the labels an action gets, and the gateway's relay: a line the service appends
-reaches every page as a `sysop_events` message at once (inotify), a page that connects gets the goal's events so far, an event that changes
-the snapshot brings the snapshot, and a slow page gets its events held and coalesced.
+"""Fast tests of a turn being written, from the gateway to the page (docs/bots.md): the gateway's relay (each piece reaches every page at once,
+a page that connects gets the turn so far, a change of the bot brings the snapshot, a slow page gets its pieces held and joined), and what the
+page draws of them (public/sysoplive.js).
 
-The real hc-client.mjs and createGateway() with an in-memory fake HerdrClient and fake event sockets; run and state folders in a mktemp.
+The real createGateway() with an in-memory fake HerdrClient, fake event sockets and a fake link to the bots; everything in a mktemp.
 
 Run: python3 tests/fast/test_sysop_live_web.py
 """
@@ -23,23 +22,31 @@ WEB = os.path.join(ROOT, "container", "web", "herdr")
 
 PRELUDE = r"""
 import assert from 'node:assert/strict';
-import fs from 'node:fs';
-import path from 'node:path';
 import { EventEmitter } from 'node:events';
-import { GoalEventsTail, compactEvents, sysopLiveTail } from './hc-client.mjs';
+import { createGateway } from './server.mjs';
+import { botsOf, joined } from './bots-link.mjs';
 
-const goalsDir = path.join(process.env.XDG_STATE_HOME, 'swarmbox', 'sysop', 'goals');
-let seq = 0;
-const line = (type, fields = {}) => JSON.stringify({ seq: ++seq, t: Date.now() / 1000, type, ...fields }) + '\n';
-function goal(gid) {
-  const d = path.join(goalsDir, gid);
-  fs.mkdirSync(d, { recursive: true });
-  fs.writeFileSync(path.join(d, 'state.json'), JSON.stringify({ id: gid, source: 'web', text: 'oi', state: 'running', started: Date.now() / 1000 }));
-  fs.writeFileSync(path.join(d, 'events.jsonl'), '');
-  fs.mkdirSync(path.join(process.env.SB_RUN_DIR, 'sysop'), { recursive: true });
-  fs.writeFileSync(path.join(process.env.SB_RUN_DIR, 'sysop', 'status.json'), JSON.stringify({ pid: process.pid, current: gid, queue: [] }));
-  return path.join(d, 'events.jsonl');
+class FakeHc extends EventEmitter {
+  constructor() { super(); this.proc = {}; }
+  listSnapshot() { return []; }
+  async call() { return { terminals: [] }; }
+  close() {}
 }
+class FakeWs extends EventEmitter {
+  constructor() { super(); this.readyState = 1; this.sent = []; this.bufferedAmount = 0; }
+  send(raw) { this.sent.push(JSON.parse(raw)); }
+  ping() {}
+  close() { this.readyState = 3; }
+}
+// the link to the bots (bots-link.mjs), told by the test what the service says
+const bots = { ...botsOf({}), start() {}, watched: false, watch(on) { this.watched = on; }, notes: [], written: [],
+  panel() { return { ...botsOf({}).panel([]), up: true, notes: this.notes }; },
+  begun() { return this.written.length ? [{ turn: 'g7', events: this.written }] : []; },
+  writes(...events) { const mine = events.map((e) => ({ seq: (this.seq = (this.seq || 0) + 1), ...e })); this.written = joined([...this.written, ...mine]); this.live({ turn: 'g7', events: mine, whole: false }); } };
+const gw = createGateway({ hc: new FakeHc(), bots, sysopPollMs: 60000 });   // the timer of the snapshot is not waited for
+const page = (id) => { const ws = new FakeWs(); gw.wss.emit('connection', ws, {}, new URL(`http://127.0.0.1:7681/ws/events?clientId=${id}`)); return ws; };
+const live = (ws) => ws.sent.filter((m) => m.type === 'sysop_events');
+const until = async (ok, what) => { for (let i = 0; i < 300 && !ok(); i++) await new Promise((r) => setTimeout(r, 10)); assert.ok(ok(), what); };
 """
 
 
@@ -68,70 +75,6 @@ def run_node(test, js):
            "SWARMBOX_IMAGE_ADDONS_DIR": os.path.join(ROOT, "container", "addons")}
     p = subprocess.run(["node", "run.mjs"], cwd=web, capture_output=True, text=True, env=env, timeout=30)
     test.assertEqual(p.returncode, 0, p.stderr)
-
-
-class Tail(unittest.TestCase):
-    def test_new_lines_once_each_even_cut_in_the_middle_and_actions_get_labels(self):
-        run_node(self, r"""
-const f = goal('g1');
-const t = new GoalEventsTail(f, 'g1');
-assert.deepEqual(t.poll(), []);
-fs.appendFileSync(f, line('state', { state: 'running' }) + line('action.start', { block: 'toolu_1', fn: 'run' }));
-const half = line('action.args', { block: 'toolu_1', fn: 'run', args: { tab: 't1', command: 'pytest -q' } });
-fs.appendFileSync(f, half.slice(0, 20));
-let got = t.poll();
-assert.deepEqual(got.map((e) => e.type), ['state', 'action.start'], 'half a line waits');
-assert.ok(got[1].live.startsWith('run'), got[1].live);
-fs.appendFileSync(f, half.slice(20) + 'not json\n' + line('say.delta', { block: 'toolu_2', text: 'olá' }));
-got = t.poll();
-assert.deepEqual(got.map((e) => e.type), ['action.args', 'say.delta']);
-assert.equal(got[0].label, 'run: pytest -q', 'the same labels the snapshot turns use');
-assert.ok(got[0].live.includes('t1'));
-assert.deepEqual(t.poll(), []);
-// a gateway that starts in the middle of a goal gets it all from the file
-const t2 = new GoalEventsTail(f, 'g1');
-t2.poll();
-assert.equal(t2.events.length, 4);
-""")
-
-    def test_a_replay_merges_the_deltas_of_one_block_without_losing_text(self):
-        run_node(self, r"""
-const ev = [{ seq: 1, type: 'say.delta', block: 'a', text: 'Ol' }, { seq: 2, type: 'say.delta', block: 'a', text: 'á ' },
-            { seq: 3, type: 'call', id: 'a', fn: 'say' }, { seq: 4, type: 'text.delta', block: 'b', text: 'x' },
-            { seq: 5, type: 'text.delta', block: 'c', text: 'y' }, { seq: 6, type: 'text.delta', block: 'c', text: 'z' }];
-assert.deepEqual(compactEvents(ev).map((e) => [e.seq, e.type, e.text]), [[2, 'say.delta', 'Olá '], [3, 'call', undefined],
-  [4, 'text.delta', 'x'], [6, 'text.delta', 'yz']]);
-""")
-
-    def test_poll_compacts_deltas_incrementally_and_tail_read_handles_large_jsonl(self):
-        run_node(self, r"""
-import { readJsonlSafe } from './sysop-store.mjs';
-const f = goal('g_compact');
-const t = new GoalEventsTail(f, 'g_compact');
-fs.appendFileSync(f, line('text.delta', { block: 'm1', text: 'Hel' }) + line('text.delta', { block: 'm1', text: 'lo ' }));
-let fresh = t.poll();
-assert.equal(fresh.length, 2, 'live stream still gets raw deltas');
-assert.equal(t.events.length, 1, 'stored events are compacted incrementally');
-assert.equal(t.events[0].text, 'Hello ');
-fs.appendFileSync(f, line('text.delta', { block: 'm1', text: 'world' }));
-fresh = t.poll();
-assert.equal(fresh.length, 1);
-assert.equal(t.events.length, 1, 'subsequent poll merges into the existing delta');
-assert.equal(t.events[0].text, 'Hello world');
-
-// Large (>256 KB) JSONL file: chunked backward tail-read returns exact last N records and invalidates on append.
-const big = path.join(process.env.TEST_TMP, 'big.jsonl');
-const pad = 'x'.repeat(300);
-const lines = [];
-for (let i = 1; i <= 1000; i++) lines.push(JSON.stringify({ idx: i, pad }));
-fs.writeFileSync(big, lines.join('\n') + '\n');
-assert.ok(fs.statSync(big).size > 256 * 1024);
-const tail10 = readJsonlSafe(big, 10);
-assert.deepEqual(tail10.map((r) => r.idx), [991, 992, 993, 994, 995, 996, 997, 998, 999, 1000]);
-fs.appendFileSync(big, JSON.stringify({ idx: 1001, pad }) + '\n');
-const tail5 = readJsonlSafe(big, 5);
-assert.deepEqual(tail5.map((r) => r.idx), [997, 998, 999, 1000, 1001]);
-""")
 
 
 class PageReducer(unittest.TestCase):
@@ -264,107 +207,54 @@ assert.deepEqual([p.notes.map((n) => n.text), p.reply], [['Now the tests of g09.
 
 
 class Gateway(unittest.TestCase):
-    def test_appended_events_reach_every_page_at_once_and_a_new_page_gets_the_goal_so_far(self):
+    def test_a_turn_being_written_reaches_every_page_at_once_and_a_new_page_gets_it_so_far(self):
         run_node(self, r"""
-import { createGateway } from './server.mjs';
-class FakeHc extends EventEmitter {
-  constructor() { super(); this.proc = {}; }
-  listSnapshot() { return []; }
-  async call() { return { terminals: [] }; }
-  close() {}
-}
-class FakeWs extends EventEmitter {
-  constructor() { super(); this.readyState = 1; this.sent = []; this.bufferedAmount = 0; }
-  send(raw) { this.sent.push(JSON.parse(raw)); }
-  ping() {}
-  close() { this.readyState = 3; }
-}
-const f = goal('g7');
-fs.appendFileSync(f, line('state', { state: 'running' }));
-// no fallback timer and no 600 ms snapshot timer in this test: inotify and the events must do it all
-const gw = createGateway({ hc: new FakeHc(), liveFallbackMs: 60000, sysopPollMs: 60000 });
-const a = new FakeWs();
-gw.wss.emit('connection', a, {}, new URL('http://127.0.0.1:7681/ws/events?clientId=a'));
-const live = (ws) => ws.sent.filter((m) => m.type === 'sysop_events');
-const until = async (ok, what) => { for (let i = 0; i < 300 && !ok(); i++) await new Promise((r) => setTimeout(r, 10)); assert.ok(ok(), what); };
+bots.written = [{ seq: 0, type: 'state', state: 'running' }];
+const a = page('a');
 try {
-  assert.equal(live(a)[0].replay, true, 'a page that connects gets the events so far');
-  assert.deepEqual(live(a)[0].events.map((e) => e.type), ['state']);
-  const t0 = Date.now();
-  fs.appendFileSync(f, line('say.delta', { block: 'toolu_1', text: 'Tu' }) + line('say.delta', { block: 'toolu_1', text: 'do' }));
-  await until(() => live(a).some((m) => !m.replay && m.events.some((e) => e.text === 'do')), 'inotify woke the pump');
-  assert.ok(Date.now() - t0 < 1500, 'well before any fallback timer');
+  assert.deepEqual([live(a).length, live(a)[0].gid, live(a)[0].replay, live(a)[0].events.map((e) => e.type)], [1, 'g7', true, ['state']], 'a page that connects gets the turn so far');
+  bots.writes({ type: 'say.delta', block: 't1', text: 'Tu' });
+  bots.writes({ type: 'say.delta', block: 't1', text: 'do' });
+  assert.deepEqual(live(a).slice(1).map((m) => [m.replay, m.events[0].text]), [[undefined, 'Tu'], [undefined, 'do']], 'at once, each piece');
+  const b = page('b');
+  assert.deepEqual(live(b).map((m) => m.events.map((e) => e.text)), [[undefined, 'Tudo']], 'one replay, joined');
+  // a change of the view brings one snapshot for a burst of them, and none when nothing in it changed
   const snaps = () => a.sent.filter((m) => m.type === 'sysop').length;
   const before = snaps();
-  // the MCP server writes say.jsonl as it emits `say`: the snapshot's notes change, and the event brings that snapshot at once
-  fs.writeFileSync(path.join(path.dirname(f), 'say.jsonl'), JSON.stringify({ t: Date.now() / 1000, text: 'Tudo' }) + '\n');
-  fs.appendFileSync(f, line('call', { id: 'toolu_1', fn: 'say', args: { text: 'Tudo' } }) + line('say', { text: 'Tudo' }));
-  await until(() => snaps() > before, 'a say brings the snapshot (the 600 ms timer is not waited for)');
-  const snap = a.sent.filter((m) => m.type === 'sysop').at(-1);
-  assert.deepEqual(snap.sysop.turns.at(-1).notes, ['Tudo']);
-  // a second page now gets one compacted replay
-  const b = new FakeWs();
-  gw.wss.emit('connection', b, {}, new URL('http://127.0.0.1:7681/ws/events?clientId=b'));
-  const r = live(b).find((m) => m.replay);
-  assert.deepEqual(r.events.map((e) => e.type), ['state', 'say.delta', 'call', 'say']);
-  assert.equal(r.events[1].text, 'Tudo');
-  // a slow page: its events are held and come coalesced once its buffer drains
+  bots.notes = [{ name: 'n', preview: 'x', at: 1 }];
+  bots.changed(); bots.changed(); bots.changed();
+  await until(() => snaps() > before, 'the snapshot comes');
+  assert.deepEqual(a.sent.filter((m) => m.type === 'sysop').at(-1).sysop.notes, bots.notes);
+  bots.changed();
+  await new Promise((r) => setTimeout(r, 80));
+  assert.equal(snaps(), before + 1);
+  // a slow page: its pieces are held and come joined once its buffer drains; the others do not wait for it
   a.bufferedAmount = 5 << 20;
   const n = live(a).length;
-  fs.appendFileSync(f, line('text.delta', { block: 'm1.0', text: 'a' }));
-  await until(() => live(b).some((m) => m.events.some((e) => e.text === 'a')), 'the fast page is not held back');
-  fs.appendFileSync(f, line('text.delta', { block: 'm1.0', text: 'b' }));
-  await until(() => live(b).some((m) => m.events.some((e) => e.text === 'b')), 'the fast page gets the next one');
-  assert.equal(live(a).length, n, 'nothing is sent to a page whose buffer is full');
+  bots.writes({ type: 'text.delta', block: 'm1', text: 'a' });
+  bots.writes({ type: 'text.delta', block: 'm1', text: 'b' });
+  assert.deepEqual([live(a).length, live(b).slice(-2).map((m) => m.events[0].text)], [n, ['a', 'b']]);
   a.bufferedAmount = 0;
-  await until(() => live(a).length > n, 'the held events go once the buffer drains');
-  const held = live(a).slice(n).flatMap((m) => m.events).filter((e) => e.type === 'text.delta');
-  assert.deepEqual(held.map((e) => e.text), ['ab'], 'coalesced into one delta');
-  const seqs = live(a).filter((m) => !m.replay).flatMap((m) => m.events).map((e) => e.seq);
-  assert.deepEqual(seqs, [...seqs].sort((x, y) => x - y));
+  await until(() => live(a).length > n, 'what was held goes once the buffer drains');
+  assert.deepEqual(live(a).slice(n).flatMap((m) => m.events).map((e) => e.text), ['ab']);
 } finally {
   gw.shutdown();
 }
 """)
 
-    def test_idle_goal_releases_live_tail_and_close_clears_pending_retry(self):
+    def test_the_bot_is_told_that_somebody_watches_only_while_a_page_is_open_and_a_closed_page_leaves_nothing_behind(self):
         run_node(self, r"""
-import { createGateway } from './server.mjs';
-class FakeHc extends EventEmitter {
-  constructor() { super(); this.proc = {}; }
-  listSnapshot() { return []; }
-  async call() { return { terminals: [] }; }
-  close() {}
-}
-class FakeWs extends EventEmitter {
-  constructor() { super(); this.readyState = 1; this.sent = []; this.bufferedAmount = 0; }
-  send(raw) { this.sent.push(JSON.parse(raw)); }
-  ping() {}
-  close() { this.readyState = 3; }
-}
-const f = goal('g_idle');
-fs.appendFileSync(f, line('state', { state: 'running' }));
-const gw = createGateway({ hc: new FakeHc(), liveFallbackMs: 40, sysopPollMs: 60000 });
-const ws = new FakeWs();
-gw.wss.emit('connection', ws, {}, new URL('http://127.0.0.1:7681/ws/events?clientId=idle'));
-const until = async (ok, what) => { for (let i = 0; i < 200 && !ok(); i++) await new Promise((r) => setTimeout(r, 10)); assert.ok(ok(), what); };
+assert.equal(bots.watched, false);
+const [a, slow] = [page('a'), page('slow')];
 try {
-  assert.ok(sysopLiveTail(), 'live tail exists while goal runs');
-  // Simulate slow client so _liveRetry and _livePending are populated, then close socket.
-  const slow = new FakeWs();
+  assert.equal(bots.watched, true);
   slow.bufferedAmount = 5 << 20;
-  gw.wss.emit('connection', slow, {}, new URL('http://127.0.0.1:7681/ws/events?clientId=slow'));
-  fs.appendFileSync(f, line('text.delta', { block: 'm1', text: 'hi' }));
-  await until(() => slow._liveRetry && slow._livePending, 'slow client queued pending events');
+  bots.writes({ type: 'text.delta', block: 'm1', text: 'hi' });
+  assert.ok(slow._drain && slow._held);
   slow.emit('close');
-  assert.equal(slow._liveRetry, null, 'close clears _liveRetry timer');
-  assert.equal(slow._livePending, null, 'close clears _livePending array');
-
-  // Goal finishes: final event is delivered, then trailing idle poll releases liveTail.
-  fs.appendFileSync(f, line('done', { summary: 'all set' }));
-  fs.writeFileSync(path.join(process.env.SB_RUN_DIR, 'sysop', 'status.json'), JSON.stringify({ pid: process.pid, current: '', queue: [] }));
-  await until(() => ws.sent.some((m) => m.type === 'sysop_events' && m.events.some((e) => e.type === 'done')), 'final done event delivered');
-  await until(() => sysopLiveTail() === null, 'liveTail released after idle trailing poll');
+  assert.deepEqual([slow._drain, slow._held, bots.watched], [null, null, true]);
+  a.emit('close');
+  assert.equal(bots.watched, false);
 } finally {
   gw.shutdown();
 }

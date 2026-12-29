@@ -1,7 +1,7 @@
 """A box that runs for weeks: what the Studio and the sysop keep per tab, per repository and per goal follows what is live (100 come and
 go, the size is the live count), a command's output is kept to its last 256 KB, and a herdr-core that stays down writes a few log lines.
 
-Real programs: the gateway's modules under Node (sysop-store.mjs runCommandEnv, worktree-ops.mjs, session-hub.mjs, hc-client.mjs) with
+Real programs: the gateway's modules under Node (commands.mjs, worktree-ops.mjs, session-hub.mjs, hc-client.mjs) with
 fakes for hc, the worktree script and the bus; the Sysop panel (public/app/sysop-chat.js) over the small fake document of
 test_sysop_labels.py; the sysop's autoname.py and summary.py with fake tabs. HOME, XDG_*, SB_RUN_DIR and SB_BUS_SOCKET are a temporary
 folder (helpers.isolated_child_env), so nothing reaches a live box.
@@ -75,7 +75,7 @@ const ac = new AbortController();
 const r = await runCommandEnv(%s, [], process.env, 60000, null, (c) => { seen += c.length; }, ac.signal);
 console.log(JSON.stringify({ ok: r.ok, cut: r.cut, stdout: r.stdout, len: r.stderr.length, end: r.stderr.endsWith('xEND'), seen,
   tail: OUTPUT_TAIL, listeners: getEventListeners(ac.signal, 'abort').length }));
-""" % (mod("sysop-store.mjs"), json.dumps(noisy)))
+""" % (mod("commands.mjs"), json.dumps(noisy)))
         self.assertEqual((got["ok"], got["cut"], got["stdout"]), (True, True, "done"))
         self.assertLessEqual(got["len"], got["tail"])
         self.assertTrue(got["end"], "the end of the output is what is kept")

@@ -6,8 +6,8 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { chatsOf } from './chat-link.mjs';
-import { BOX_KEYS, SYSOP_FILE_KEYS, appliesOf, applyToEnv, writeBoxSettings } from './box-settings.mjs';
-import { SYSOP_FILE_CHECKS, clearSysopConfigKeys, writeSysopConfig } from './sysop-store.mjs';
+import { BotRefusal, botsOf } from './bots-link.mjs';
+import { BOX_KEYS, appliesOf, applyToEnv, writeBoxSettings } from './box-settings.mjs';
 import { ADDON_BIN, detectTerminalAgent, readBoxConfigSnapshot, runCommand, runCommandEnv, terminalCwd } from './hc-client.mjs';
 import { startJob } from './jobs.mjs';
 import { readPins } from './pins-store.mjs';
@@ -284,7 +284,7 @@ export function startStorageCleanJob(target) {
 // which is that update: its data kept, the old version deleted. One that updates itself is not offered. Refused at once: 404
 // unknown_addon, 409 addon_update_refused or addon_remove_refused; the rest is the addon's job.
 export function startAddonJob(addonName, action, { hc, hub }) {
-  const addon = readBoxConfigSnapshot(hc.listSnapshot()).addons.find((a) => a.name === addonName);
+  const addon = readBoxConfigSnapshot(botsOf(hc)).addons.find((a) => a.name === addonName);
   if (!addon) throw new OpError(404, 'unknown_addon', `addon "${addonName}" not found`);
   if ((action === 'update' && !addon.canUpdate) || (action === 'remove' && !addon.canRemove)) {
     throw new OpError(409, `addon_${action}_refused`, `${addonName} cannot be ${action === 'update' ? 'updated' : 'removed'} here`);
@@ -302,7 +302,7 @@ export function startAddonJob(addonName, action, { hc, hub }) {
       await runCommand(ADDON_BIN, ['prepare'], null, 60000);
     }
     hub.broadcast(hub.buildSnapshot({ type: 'sysop' }));
-    return { ok: true, message: r.stdout || `${addonName}: ${action} done`, result: { addon: addonName, config: readBoxConfigSnapshot(hc.listSnapshot()) } };
+    return { ok: true, message: r.stdout || `${addonName}: ${action} done`, result: { addon: addonName, config: readBoxConfigSnapshot(botsOf(hc)) } };
   });
 }
 
@@ -462,23 +462,22 @@ export async function startModelJob(name, action, { then = null, jobAction = act
 
 // ---- settings chosen in the box (box-settings.mjs): applied at once, no host command
 
-const RUN_DIR = process.env.SB_RUN_DIR || process.env.SWARMBOX_TEST_RUN_DIR || '/tmp/swarmbox';
-const IMAGE_ADDONS = process.env.SWARMBOX_IMAGE_ADDONS_DIR || '/usr/local/lib/swarmbox/addons';
 const WEB_BIN = process.env.SWARMBOX_TEST_WEB_BIN || 'swarmbox-web';
-const alive = (pid) => { try { process.kill(pid, 0); return true; } catch (e) { return e.code === 'EPERM'; } };
-const readPid = (file) => { try { const n = Number(fs.readFileSync(file, 'utf8').trim()); return Number.isInteger(n) && n > 1 ? n : 0; } catch (_) { return 0; } };
 
-// The sysop again, with the box's values: its watcher ends (it stops the service first), then the addon's prepare.sh starts both, from
-// this server's environment (the box's values laid over it). Nothing when the sysop is not installed or not running.
-export async function restartSysop({ runDir = RUN_DIR, addonsDir = IMAGE_ADDONS } = {}) {
-  const pid = readPid(path.join(runDir, 'sysop', 'watch.pid')) || readPid(path.join(runDir, 'sysop', 'serve.pid'));
-  if (!pid || !alive(pid)) return { ok: true, restarted: false };
-  try { process.kill(pid, 'SIGTERM'); } catch (_) {}
-  for (let i = 0; i < 150 && alive(pid); i += 1) await new Promise((r) => setTimeout(r, 100));
-  const script = path.join(addonsDir, 'sysop', 'prepare.sh');
-  if (!fs.existsSync(script)) return { ok: false, restarted: false, message: `no ${script}` };
-  const r = await runCommandEnv('bash', [script], { ...process.env, SWARMBOX_ADDON_DIR: path.dirname(script) }, 30000);
-  return { ok: r.ok, restarted: r.ok, message: (r.stderr || '').trim().split('\n').slice(-2).join('\n') };
+/** A value of the page, which is text, as the setting `item` of the bot takes it; undefined when it takes no such value. */
+export function botValue(item, text) {
+  if (text === '') return null;
+  if (item.type === 'toggle') return { 1: true, 0: false }[text];
+  if (item.type === 'number') return /^-?\d+$/.test(text) ? Number(text) : undefined;
+  return text;
+}
+
+// The bot's settings are its own (bots-v1). Another change since they were read is no conflict here: each key is set by itself.
+async function setBotSettings(bots, values) {
+  for (let left = 2; ; left -= 1) {
+    const { revision } = (await bots.read('')).blocks.settings;
+    try { await bots.ask('PATCH', '/settings', { revision, values }); return; } catch (err) { if (err.code !== 'changed_meanwhile' || !left) throw err; }
+  }
 }
 
 // The engine of the Chat with the settings of now: on, off, or other days (scripts/swarmbox-chat.sh). Its agents go on working.
@@ -512,25 +511,25 @@ export async function startVoiceModelJob(name) {
 
 /**
  * POST /api/box-settings {settings: {KEY: value, or null to go back to the host's}}: every value checked before anything is written; the
- * sysop's keys of its config.json go there, the others to box-settings.json; then what reads them starts again (the sysop now, the Web
- * Studio just after the answer) and the addons a new WITH names are installed. Answers { config, applied, jobs, restart_web }.
+ * bot's (bot.*) go to it, the others to box-settings.json; then what reads them starts again (the Web Studio just after the answer) and the
+ * addons a new WITH names are installed. Answers { config, applied, jobs, restart_web }.
  */
 export async function applyBoxSettings(body, { hc, hub }, deps = {}) {
   const given = body && typeof body.settings === 'object' && body.settings && !Array.isArray(body.settings) ? body.settings : null;
   if (!given || Object.keys(given).length === 0) throw new OpError(400, 'bad_box_settings', 'settings takes at least one key');
-  const sysopPatch = {};
-  const sysopClear = [];
+  const bots = botsOf(hc);
+  const ofBot = new Map(((bots.settings() || {}).items || []).map((i) => [`bot.${i.id}`, i]));
+  const botChanges = {};
   const boxChanges = {};
   for (const [k, raw] of Object.entries(given)) {
     const v = raw === null || raw === undefined ? '' : String(raw).trim();
-    if (SYSOP_FILE_KEYS[k]) {
-      const { file, to } = SYSOP_FILE_KEYS[k];
-      if (v === '') { sysopClear.push(file); continue; }
-      const val = to(v);
-      if (val === null || Number.isNaN(val) || !SYSOP_FILE_CHECKS[file](val)) {
-        throw new OpError(400, 'bad_box_settings', `${k}: not a value the sysop takes: ${v}`, { key: k });
-      }
-      sysopPatch[file] = val;
+    if (k === 'bots.main') {
+      if (v && !bots.bots.some((b) => b.id === v)) throw new OpError(400, 'bad_box_settings', `${k}: no bot ${v}`, { key: k });
+    } else if (k.startsWith('bot.')) {
+      if (!bots.settings()) throw new OpError(503, 'bot_unavailable', 'the bots of the box do not answer');
+      const value = ofBot.has(k) ? botValue(ofBot.get(k), v) : undefined;
+      if (value === undefined) throw new OpError(400, 'bad_box_settings', `${k}: not a value the bot takes: ${v}`, { key: k });
+      botChanges[k.slice(4)] = value;
     } else if (BOX_KEYS[k]) {
       boxChanges[k] = raw === null || raw === undefined ? null : v;   // null forgets the box's value; '' is held by a single key
       const rule = v === '' ? null : BOX_KEYS[k].check(v);
@@ -542,10 +541,12 @@ export async function applyBoxSettings(body, { hc, hub }, deps = {}) {
   // what the programs read now (the box's value over the host's): a change is what alters it, as clearing a single key the host had set
   const before = Object.fromEntries(Object.keys(boxChanges).map((k) => [k, process.env[BOX_KEYS[k].env] || '']));
   try {
-    if (Object.keys(sysopPatch).length) writeSysopConfig(sysopPatch, { by: 'studio' });
-    if (sysopClear.length) clearSysopConfigKeys(sysopClear, { by: 'studio' });
+    if (Object.keys(botChanges).length) await setBotSettings(bots, botChanges);
+    if (given['bots.main'] !== undefined) await bots.setMain(given['bots.main'] || null);
   } catch (e) {
-    throw new OpError(409, 'sysop_config_damaged', `the sysop's config.json could not be updated: ${e.message}`);
+    if (!(e instanceof BotRefusal)) throw e;
+    const [status, code] = e.status === 503 ? [503, 'bot_unavailable'] : e.code === 'damaged_file' ? [409, 'bot_settings_damaged'] : [400, 'bad_box_settings'];
+    throw new OpError(status, code, e.message, code === 'bad_box_settings' ? { key: `bot.${Object.keys(botChanges)[0]}` } : {});
   }
   const applied = [];
   const jobs = [];
@@ -555,17 +556,13 @@ export async function applyBoxSettings(body, { hc, hub }, deps = {}) {
     applyToEnv(process.env);
     const changed = Object.keys(boxChanges).filter((k) => before[k] !== (process.env[BOX_KEYS[k].env] || ''));
     const needs = appliesOf(changed);
-    if (needs.includes('sysop')) {
-      const r = await (deps.restartSysop || restartSysop)();
-      applied.push({ what: 'sysop', ok: r.ok, restarted: r.restarted, message: r.message || '' });
-    }
     if (needs.includes('chat-view')) chatsOf(hc).refresh();
     if (needs.includes('chat')) {
       const r = await (deps.restartChat || restartChat)();
       applied.push({ what: 'chat', ok: r.ok, restarted: r.ok, message: r.message || '' });
     }
     if (needs.includes('with')) {
-      const installed = new Set(readBoxConfigSnapshot(hc.listSnapshot()).addons.filter((a) => a.installed).map((a) => a.name));
+      const installed = new Set(readBoxConfigSnapshot(botsOf(hc)).addons.filter((a) => a.installed).map((a) => a.name));
       for (const name of (process.env.SWARMBOX_WITH || '').split(',').filter(Boolean)) {
         if (installed.has(name)) continue;
         try { jobs.push(startAddonJob(name, 'install', { hc, hub }).job); } catch (e) { applied.push({ what: `addon:${name}`, ok: false, message: e.message }); }
@@ -580,5 +577,5 @@ export async function applyBoxSettings(body, { hc, hub }, deps = {}) {
       else restartWeb = true;
     }
   }
-  return { config: readBoxConfigSnapshot(hc.listSnapshot()), applied, jobs, restart_web: restartWeb };
+  return { config: readBoxConfigSnapshot(botsOf(hc)), applied, jobs, restart_web: restartWeb };
 }

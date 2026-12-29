@@ -23,6 +23,7 @@ import { handleBoxRoutes } from './routes-box.mjs';
 import { handleBrowserRoutes } from './routes-browser.mjs';
 import { handleMcpRoutes } from './routes-mcp.mjs';
 import { handlePreviewsRoutes } from './previews-gallery.mjs';
+import { handleBotRoutes } from './routes-bot.mjs';
 import { handleSystemRoutes } from './routes-system.mjs';
 import { handleChatRoutes } from './routes-chat.mjs';
 import { handleTabAndPinRoutes } from './routes-tabs.mjs';
@@ -64,6 +65,7 @@ export function createHttpHandler(ctx) {
       if (await handleMcpRoutes(req, res, url, pathname)) return;
       if (await handleBrowserRoutes(req, res, url, pathname)) return;
       if (await handlePreviewsRoutes(req, res, pathname, ctx)) return;
+      if (await handleBotRoutes(req, res, url, pathname, ctx)) return;
       if (await handleSystemRoutes(req, res, url, pathname, ctx)) return;
       if (await handleTabAndPinRoutes(req, res, url, pathname, ctx)) return;
       if (handleChatRoutes(req, res, url, pathname, ctx)) return;
