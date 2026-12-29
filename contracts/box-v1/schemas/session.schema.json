@@ -88,7 +88,7 @@
     },
     "asks": { "description": "How many answers it waits for.", "type": "integer", "minimum": 0 },
     "last_reply": {
-      "description": "The beginning of the agent's last answer, for a list.",
+      "description": "The beginning of the agent's last answer, for a list. null: none yet, or the agent works in a terminal (its last answer is `replied` in the group `screens`).",
       "anyOf": [{ "type": "string", "maxLength": 280 }, { "type": "null" }]
     },
     "opened_by": { "description": "null: by something that did not come through this API.", "anyOf": [{ "$ref": "common.schema.json#/$defs/author" }, { "type": "null" }] },
