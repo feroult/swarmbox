@@ -1,4 +1,4 @@
-"""public/app/touch-scroll.js through node: the zoom and pinch thresholds, and the drag and flick physics driven by fake touch events
+"""studio/app/touch-scroll.js through node: the zoom and pinch thresholds, and the drag and flick physics driven by fake touch events
 on a fake terminal (a fake clock and a hand-driven requestAnimationFrame, so no frame depends on the machine's speed).
 
 One node process answers every case; each test reads its own part.

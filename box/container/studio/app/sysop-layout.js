@@ -91,7 +91,7 @@ const PANEL_STATES = {
 // the situations of a Sysop that is installed but cannot work (down, or its brain not connected): the header dot and the session dots are --warn (G30)
 export const DOWN_PANELS = new Set(['stopped', 'restarting', 'crashloop', 'connect']);
 
-// the brain has no login and Connect would give it one (the snapshot's `login`, bots-view.mjs)
+// the brain has no login and Connect would give it one (the snapshot's `login`, bot-view.js)
 export function needsConnect(sysop) {
   const login = sysop && sysop.login;
   return Boolean(login && login.connect && login.via === 'none');

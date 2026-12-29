@@ -61,7 +61,7 @@
       if (!segs.length) return false;
       return segs.every((seg) => /^[A-Za-z0-9._-]+$/.test(seg) && !/^\d+$/.test(seg));
     }
-    // Relative path with slash: docs/img/foo.png, container/web/herdr/server.mjs
+    // Relative path with slash: docs/img/foo.png, container/core/main.mjs
     if (base.includes('/')) {
       const segs = base.split('/').filter(Boolean);
       if (segs.length < 2) return false;

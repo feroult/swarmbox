@@ -996,7 +996,7 @@ export function renderBoxSection() {
   return frag;
 }
 
-// The brain's login, from the last sysop snapshot (bots-view.mjs): a host token (nothing to do here), a saved one
+// The brain's login, from the last sysop snapshot (bot-view.js): a host token (nothing to do here), a saved one
 // (Connect again, Disconnect after one more word), or none (Connect). Nothing while the service does not say.
 let askDisconnect = false;
 function renderSysopLogin() {

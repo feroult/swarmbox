@@ -1087,7 +1087,7 @@ class HerdrBackend(TabsBackend):
         self._write_active(tab.id)
 
     def close_tab(self, tab):
-        # as the web studio closes a tab (DELETE /api/tabs/:id): end the program, then remove the finished terminal so it leaves no row behind
+        # end the program, then remove the finished terminal so it leaves no row behind
         self.hc("kill", tab.id)
         self.hc("rm", tab.id, check=False)
 

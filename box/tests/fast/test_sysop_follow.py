@@ -1,4 +1,4 @@
-"""The Studio goes to the tab the Sysop types into (public/app/sysop-follow.js, wired in sysop-chat.js onSysopEvents): a live `typing`,
+"""The Studio goes to the tab the Sysop types into (studio/app/sysop-follow.js, wired in sysop-chat.js onSysopEvents): a live `typing`,
 sent just before the text, closes the phone's Sysop sheet, shows that agent or shell and its newest lines. A desktop
 never moves, whatever its panel and focus. Nor does a phone for a timer's run, a replay, a hidden page, a closed sheet or a tab the page
 does not list.

@@ -195,8 +195,8 @@ export function tabSummaryText(t) {
   return s && typeof s.text === 'string' ? cleanStatusText(s.text) : '';
 }
 
-// how many things an agent's turn left running (a dev server): an idle tab with them says so, the turn is still over (agents.mjs
-// effectiveStatus reads `background` from what the agent reports)
+// how many things an agent's turn left running (a dev server): an idle tab with them says so, the turn is still over (the core
+// reads `background` from what the agent reports)
 export function tabBackground(t) {
   const n = t && t.status && t.status.state === 'idle' ? t.status.background : 0;
   return Number.isInteger(n) && n > 0 ? n : 0;

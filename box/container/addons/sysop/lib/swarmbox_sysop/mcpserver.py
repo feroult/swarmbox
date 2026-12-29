@@ -254,7 +254,7 @@ def named_in(prompt, t):
 
 
 def display_name(t):
-    """The name of a tab as the web studio shows it (tabTitleParts in public/app.js), so the user and the sysop call a tab the same: a tab with
+    """The name of a tab as the web studio shows it (tabTitleParts in studio/app.js), so the user and the sysop call a tab the same: a tab with
     a custom or auto title uses it; a name of its own keeps it; a generic one (shell, shell-4) is called by its folder, else by the program it runs."""
     title = str(t.get("title") or "").strip()
     if title:

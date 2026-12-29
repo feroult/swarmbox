@@ -1,21 +1,48 @@
 # tests/e2e
 
-The manual harnesses with the real `claude` and the long soak (`sh tests/run.sh e2e` runs every `*.sh` here). The first ones (`e2e_sysop`,
-`e2e_voice`, `soak_v1`) drove a real tmux and ttyd and went away with tmux: herdr is the only multiplexer of the box. New harnesses for herdr-core
-and the Herdr Web Studio go here.
+The box as a person has it: the image of this checkout in nested Podman, the real programs, the real agents with their real logins, and a real
+model behind each. They cost minutes and tokens, so they run by hand, one at a time, on a quiet machine: beside another heavy job they fail for
+want of time.
 
-## A Web Studio beside the box: use `tests/support/studio_support.py`
+```sh
+sh dev/dev-build.sh --tag swarmbox-test-NAME
+E2E_IMAGE=swarmbox-test-NAME sh tests/e2e/core_agents.sh claude codex
+```
 
-To see the worktree's Web Studio in a browser (a smoke test, a screenshot, a harness), start it with `StudioStack` and do not
-put one together by hand: a stack that only changes `HOME` and `XDG_*` still reaches the **live** box. Its server talks to the live
-sysop through the default bus socket `/tmp/swarmbox/bus.sock` and the `swarmbox-sysop` shim on `PATH`, and its `hc` follows the
-caller's `HC_TERMINAL_SOCKET` to the live herdr-core. A click on a Sysop suggestion then sends a real goal to the live sysop.
+| Harness | What it drives |
+|---|---|
+| `core_agents.sh [AGENT...]` | the core with each agent, in the Chat and in a terminal ([core.md](../../docs/core.md)) |
+| `restart.sh [AGENT...]` | the sessions over two restarts of the box ([sessions-design.md](../../docs/sessions-design.md)) |
+| `power.sh [AGENT...]` | what keeps the box awake, messages at a time, a box that was frozen ([power.md](../../docs/power.md)) |
+| `worktrees.sh [AGENT AGENT]` | worktrees, merges, a conflict ([worktrees-design.md](../../docs/worktrees-design.md)) |
+| `box_admin.sh` | the administration of the box: addons, stacks, containers, settings ([core.md](../../docs/core.md)) |
+| `bots_sysop.sh` | the Sysop with a real model, by its API and in the Web Studio ([bots.md](../../docs/bots.md)) |
+| `gateway.sh` | a telephone that has only the port ([gateway.md](../../docs/gateway.md)) |
+| `previews.sh [AGENT]` | the previews ([previews.md](../../docs/previews.md)) |
+| `command.sh [AGENT]` | the command `swarmbox` in the box ([commands.md](../../docs/commands.md)) |
+| `cockpit.sh [AGENT]` | the terminal cockpit on a real pty ([cockpit.md](../../docs/cockpit.md)) |
+| `t3.sh` | T3 Code on the box ([t3.md](../../docs/t3.md)) |
+
+Each is a shell file that brings the box up and a `.mjs` that drives it by its APIs. `sh tests/run.sh e2e` runs them all, one after the other.
+
+## The box of a harness: `tests/support/e2e_box.sh`
+
+- It is a container `swarmbox-test-e2e-*` with a workspace of `mktemp -d`, removed by name at the end. `KEEP=1` leaves both, to look inside.
+- The logins are copied from the box the harness runs in, into that workspace. They are never printed. What renews a login is left out where using
+  it would end the login of the box we are in.
+- `E2E_ONLY=words` runs only the steps whose name holds them. `E2E_OUT=1` gives the web port a free port of `127.0.0.1` on this side.
+- A box is never frozen with `podman pause` here (nested Podman has no cgroup of its own): its processes are stopped by signals, inside it.
+
+## A Web Studio beside the box: `tests/support/studio_support.py`
+
+To see the pages of this checkout without a whole box (a smoke test, a screenshot), start them with `StudioStack` and do not put a stack together
+by hand: one that only changes `HOME` and `XDG_*` still reaches the **live** box, by the sockets in `/tmp/swarmbox` and by `HC_TERMINAL_SOCKET`.
 
 ```python
 import sys; sys.path.insert(0, "tests/support")
 import studio_support
 
-print(studio_support.missing())          # None, or what to install (hc, node, chromium, the Studio's node_modules)
+print(studio_support.missing())          # None, or what to install
 stack = studio_support.StudioStack(tabs=("alpha", "beta")).start()
 try:
     page = stack.browser.new_page(390, 844, mobile=True)     # or 1280, 860
@@ -27,29 +54,6 @@ finally:
     stack.stop()                          # raises if a process of the stack outlived it
 ```
 
-What it does, so that a harness that needs more (a real sysop, an agent) keeps the same rules:
-
-- One short folder from `mktemp -d` (herdr-core's socket, `$XDG_RUNTIME_DIR/herdr-core/default.sock`, must stay under 107 bytes:
-  the Claude Code scratchpad path is too long).
-- An environment built from nothing, never a copy of the caller's: `HOME`, every `XDG_*`, `SB_RUN_DIR`, `SB_BUS_SOCKET` and
-  `SB_STATE_DIR` (`$XDG_STATE_HOME/swarmbox`: the Studio derives its state folder from `XDG_STATE_HOME`) inside the folder; no
-  `HC_TERMINAL_SOCKET`, `HC_SCOPE` or `HC_TERMINAL_ID`; `PATH` is a private folder, then `/usr/bin:/bin`.
-- Every `swarmbox-*` program the Studio runs is a fake that exits 127, by name on that `PATH` and through each
-  `SWARMBOX_TEST_*_BIN` (`SWARMBOX_TEST_SYSOP_BIN` first of all). The usage ledger and the box status are the worktree's own scripts,
-  pointed at the stack's empty folders; local models are "not installed".
-- A private `hc server start` in that environment, checked through `/proc/<pid>/environ` (its `XDG_RUNTIME_DIR` is the stack's);
-  the tabs are plain `bash --noprofile --norc` terminals.
-- The worktree's `container/web/herdr/server.mjs` from a folder of links (the `.mjs` files and `public` of the worktree; `node_modules`,
-  `fonts` and `vendor` from the worktree after `npm ci`, else the image's `/usr/local/share/swarmbox/herdr-web`), run with
-  `node --preserve-symlinks --preserve-symlinks-main ... -p <free port> -i 127.0.0.1`. Its environment is checked the same way and
-  must not name `/tmp/swarmbox`.
-- Headless Chromium driven over `--remote-debugging-pipe`: no debugging port, no websocket library, and every host but 127.0.0.1
-  resolves to nothing. Never the personal browser behind the Chrome DevTools MCP server.
-- `stop()` ends Chromium and the server by PID, runs `hc server stop` in the stack's environment, kills what is left whose
-  environment names the folder (`hc server stop` can leave the core behind; the live core is never named there) and fails when
-  anything survives.
-
-`tests/slow/test_studio_browser.py` is the smoke test built on it (a desk and a phone size, every Settings section, Ctrl+K, Alt+U,
-Alt+P, `/usage`, `/previews`). It starts a real herdr-core and a browser, so it runs only with `SWARMBOX_TEST_REAL=1`:
-`sh dev/test-slow.sh` sets it, and on a development box `SWARMBOX_TEST_REAL=1 python3 tests/slow/test_studio_browser.py`. A failed
-check keeps a screenshot (in `$SWARMBOX_TEST_SHOTS`, else a temporary folder named in the failure).
+It is one short folder of `mktemp -d` (a socket's path must stay under 107 bytes) with an environment made from nothing, a private herdr-core, the
+blocks of this checkout on sockets of that folder, fakes for the other `swarmbox-*` programs, and a headless Chromium that reaches nothing but
+`127.0.0.1`. `stop()` ends each process by its PID and fails when one is left. `tests/slow/test_studio_browser.py` is the smoke test built on it.

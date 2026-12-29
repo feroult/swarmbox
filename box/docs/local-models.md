@@ -231,7 +231,7 @@ Logs: `~/.local/state/swarmbox/local-models/serve.log` (loads and unloads) and `
 
 ## Why it is built this way
 
-- **Separate from voice.** Voice is an input (a goal on the bus) that holds a model only while a recording is transcribed; this addon
+- **Separate from voice.** Voice is an input (words in, text out) that holds a model only while a recording is transcribed; this addon
   is a provider (an endpoint other programs call) whose model stays in memory while in use. Merged, voice would need a multi-gigabyte
   install to hear a sentence. The two never name each other; they share only the box's `swarmbox_gpu.py` and the GPU's free memory.
 - **llama.cpp, not Ollama.** Ollama manages models more comfortably, but it adds a second daemon with its own registry and storage and

@@ -33,7 +33,7 @@ Hosts: Linux, WSL2 with the workspace on the Linux filesystem, macOS through a P
             |  127.0.0.1:7681                           +----------------------------------------------+
             +------------------------------------------>| serve  (the box's main process, PID 1)       |
                                                         |  +- herdr-core daemon (`hc`)     <- every tab |
- WORKSPACE  host:~/swarmbox   ===== mounted as =======> |  +- Herdr Web Studio (the web terminal)      |
+ WORKSPACE  host:~/swarmbox   ===== mounted as =======> |  +- the blocks: core, bots, Chat, gateway    |
  (projects, .ssh, .claude, addons, in-box config)        |  +- nested Podman service                     |
                   /home/agent  (the home)               |  +- addons, reached through shims, installed   |
                                                         |     into the workspace on first use           |
@@ -62,14 +62,14 @@ host:~/swarmbox/                       # the workspace = /home/agent in the box 
 ├── .ssh/, .claude/, my-project/ ...   # the box's SSH key, Claude Code's login, your projects
 ├── .config/swarmbox/                  # you edit: user-level addon manifests, mcp/<name>/config.json, settings.json
 ├── .local/share/swarmbox/             # installed: addons/<name>/..., shims/, index, worktrees/
-├── .local/state/swarmbox/             # logs (serve.log, bus.log, podman-service.log, web-terminal.log, chat.log, core.log, bots.log, t3.log), health, core/ (core.md), bots/ (bots.md), t3/ (t3.md), podman.sock
+├── .local/state/swarmbox/             # logs (serve.log, podman-service.log, gateway.log, chat.log, core.log, bots.log, speech.log, t3.log), health, core/ (core.md), bots/ (bots.md), gateway/ (gateway.md), t3/ (t3.md), podman.sock
 └── .local/share/containers/           # empty here: the nested Podman storage is a volume
 host:~/.config/swarmbox/config                 # host configuration (second box: <name>/config); cloudflare.json
 host:~/.local/bin/swarmbox                     # the script ($SWARMBOX_BIN_DIR to change the folder)
 host:~/.local/share/swarmbox/host/             # the support files, extracted from the image
 host:~/.local/state/swarmbox/                  # lock folders, `notices`, <name>.sock-dir, warden/<name>
 host:~/.cache/swarmbox/addons/                 # optional: the addon cache of `swarmbox addon prefetch` (section 8)
-box:/tmp/swarmbox/                             # tmpfs, empty at every start: ready, addons.json, agents.json, locks, bus.sock
+box:/tmp/swarmbox/                             # tmpfs, empty at every start: ready, addons.json, agents.json, locks, the sockets of the blocks (core/, bots/, chat/, voice/)
 volume <name>-containers                       # nested Podman storage, at <workspace>/.local/share/containers
 volume <name>-nix                              # the stack store, at /nix (stacks-design.md)
 ```
@@ -136,10 +136,10 @@ and must be your choice.
 ## 5. The shared session
 
 The multiplexer is herdr-core (`hc`, pinned in the `Dockerfile`). Its one backend, `container/scripts/mux/herdr.sh`, is loaded by
-`container/scripts/mux/mux.sh`, so `serve`, `swarmbox-attach` and `swarmbox-web` call `hc` in one place. `SWARMBOX_MUX` (with
+`container/scripts/mux/mux.sh`, so `serve` and `swarmbox-attach` call `hc` in one place. `SWARMBOX_MUX` (with
 `SWARMBOX_TEST_MUX_DIR`, a folder of synthetic backends) and `SB_TABS_BACKEND` (for `swarmbox-tabs`, whose one driver is `HerdrBackend`)
 are test seams, not settings. `tests/fast/test_guard_mux.py` keeps tmux and ttyd out of `container/` and the `Dockerfile`;
-`tests/fast/test_mux_isolation.py` runs `serve`, `swarmbox-attach`, `swarmbox-web`, `swarmbox-tabs` and the sysop's UI host against
+`tests/fast/test_mux_isolation.py` runs `serve`, `swarmbox-attach` and `swarmbox-tabs` against
 synthetic backends; `tests/fast/test_herdr_backend.py` covers `herdr.sh`, `HerdrBackend`, the Studio and the cockpit against a fake `hc`.
 
 - `serve` starts the daemon and, when it has no terminal, opens a login shell named `shell`, so there is always a tab.
@@ -165,23 +165,22 @@ and continue (a line in `serve.log` and `health`, counted in the ready marker). 
 | 5 | ensure the SSH key (`swarmbox-pubkey`) | W |
 | 6 | `swarmbox-addon link --user` (shims and index of the user level) | W |
 | 6c | the agent registry, `/tmp/swarmbox/agents.json` (`swarmbox-agents generate`); an `AGENT` that names no agent is a W line | W |
-| 6b | start and supervise the bus broker, wait up to 2 s for it | W |
 | 6d | the host's GPU (`swarmbox-gpu setup`, [gpu.md](gpu.md)) | W per part |
 | 7 | `swarmbox-mcp generate`, then `swarmbox-addon prepare` (each agent's `agent/mcp.sh` and `settings.json`, each addon's `prepare.sh`) | W per addon |
 | 8 | clear the previous nested Podman's runtime state and a stale `fuse-overlayfs` marker; start and supervise the nested Podman service on `<state>/podman.sock`, socket-activated by `swarmbox-sockact` (ends after 120 s idle) or always on when `<config>/podman.json` says `"api": "always"`; check that it answers | W |
 | 9 | start the herdr-core daemon and its first terminal | W |
-| 10 | start and supervise the web server when `WEB=1` | W |
+| 10 | start and supervise the gateway when `WEB=1`: the port, and the pages of the Web Studio ([gateway.md](gateway.md)) | W |
 | 10b | start and supervise the Chat engine ([chat-mode.md](chat-mode.md)) | W |
 | 10c | start and supervise the core, which every client can talk to ([core.md](core.md)) | W |
 | 10d | start and supervise the bots service, which answers for the Sysop ([bots.md](bots.md)) | W |
-| 10e | start and supervise T3 Code and its bridge, which wait for the addon `t3` ([t3.md](t3.md)) | W |
+| 10e | start and supervise what waits for its addon: T3 Code and its bridge ([t3.md](t3.md)), speech to text ([voice.md](voice.md)) | W |
 | 11 | write the record of step 12 with every addon of `WITH` queued; then the ready marker: `ok` or `warnings=<n>` | W |
 | 12 | in the background: `sync`, then install the addons of `WITH` side by side, then update the addons that follow the newest release (`addons.auto_update`) | W per addon |
 
-A log trimmer looks every 5 minutes at the logs of `serve`, the bus, the web server, the Chat, the core, the bots, T3's bridge, the Podman service and the local models, and cuts one
-past 4 MiB to its last quarter. `supervise_one` supervises the bus broker, the nested Podman service and the web server: it restarts the
-child after 1, 2, 4 ... 30 s, and after 5 exits within 60 s records a health line and waits for `swarmbox-bus restart`, `swarmbox-podman
-api` or `swarmbox-web restart`. The box does not stop when a child does. The box has no `--restart`: after a host reboot the next
+A log trimmer looks every 5 minutes at the logs of `serve`, of each block (the gateway, the Chat, the core, the bots, T3's bridge, speech), of the
+Podman service and of the local models, and cuts one past 4 MiB to its last quarter. `supervise_one` supervises the blocks and the nested Podman
+service: it restarts the child after 1, 2, 4 ... 30 s, and after 5 exits within 60 s records a health line and waits for `swarmbox-<block> restart`
+or `swarmbox-podman api`. The box does not stop when a child does. The box has no `--restart`: after a host reboot the next
 `swarmbox` starts it. `SWARMBOX_TEST_*` variables are test switches, not settings.
 
 ### Step 12 and its record
@@ -210,31 +209,31 @@ the lock of each addon makes this safe ([addons.md](addons.md)). Measured on one
 against 6 s side by side with a full cache, 32 s against 25 s (2 slots) or 21 s (4) with none. No setting delays `ready` until the addons
 are in: a host that needs them waits for the record.
 
-### The bus
+### The blocks
 
-`swarmbox-bus` (`container/scripts/swarmbox-bus.py`, standard library only; the full contract is its docstring) is a plain publish and
-subscribe broker on `box:/tmp/swarmbox/bus.sock` (mode 0600; other uids than its own and root refused with `SO_PEERCRED`; one broker per
-socket by `flock`). It knows nothing about tabs or what a message means, keeps no state, and nothing of the box depends on it.
+The box is made of blocks, each a process with its API on a unix socket of `box:/tmp/swarmbox/` (mode 0600), and of clients:
 
-- Commands: `pub [--source S] [--allow-none] TOPIC [MESSAGE|-]`, `sub [--group NAME] [--raw] TOPIC`, `topics`, `watch`, `ping`,
-  `restart`, `serve`. Exit codes: 0 ok, 1 error, 2 usage, 3 nobody received the message, 4 broker not running, 5 too large, 6 bad topic,
-  group or request, 7 busy, 8 already running.
-- Topics are free names (1 to 64 of `A-Za-z0-9_.:-`); the sysop takes its own from `sysop.topic` (`goal`).
-- Delivery: to every subscriber listening at that moment; members of one `--group` share the messages round robin. Nothing is buffered,
-  acknowledged or replayed; a subscriber that does not read is skipped (`busy` when a whole group is).
-- Protocol: one JSON line per request, at most 1 MiB; replies `{"ok":true,...}` or `{"ok":false,"err":CODE,"msg":TEXT}`. The envelope
-  `{v,id,topic,source,peer,time,body}` has `id`, `time` and `peer` set by the broker; `source` is for display, never for authorization.
+| Block | What it answers for |
+|---|---|
+| core ([core.md](core.md)) | the sessions, the terminals, the conversations, the events, and what the box is made of |
+| bots ([bots.md](bots.md)) | the bots, the Sysop first |
+| Chat ([chat-mode.md](chat-mode.md)) | the agents that speak a protocol instead of drawing a terminal; only the core asks it |
+| voice ([voice.md](voice.md)) | speech to text |
+| gateway ([gateway.md](gateway.md)) | the port: who asks from outside, and what of the above they reach |
+
+The Web Studio, the cockpit, the command `swarmbox`, the app and T3 are clients, with no private way in. A client asks over HTTP and listens on
+a WebSocket to numbered events, so it goes on from where it was after any fall. A block reaches another by its API only
+(`tests/fast/test_guard_blocks.py`). The contracts are in [`contracts/`](../../contracts/README.md).
 
 ### The tabs
 
-`swarmbox-tabs` (`container/scripts/swarmbox-tabs.py`; the full contract is its docstring) is a **capability of the host**, never a bus
-topic, with no daemon. Commands: `list`, `active`, `stuck` ([stuck-detector.md](stuck-detector.md)), `screen TAB [--lines N]`,
+`swarmbox-tabs` (`container/scripts/swarmbox-tabs.py`; the full contract is its docstring) is a **capability of the host**, with no daemon. Commands: `list`, `active`, `stuck` ([stuck-detector.md](stuck-detector.md)), `screen TAB [--lines N]`,
 `send TAB (--run TEXT | --input TEXT) [--queue] [--slash]`, `open`, `focus`, `close`, `rename`, `redact`. JSON on stdout, a failure too
 (`{"err":CODE,"msg":TEXT}`). Exit codes: 0 ok; 1 refused or failed (`no_such_tab`, `ambiguous_tab`, `dialog_open`, `busy_tab`,
 `slash_refused`, `not_submitted`, `backend_error`, `lock_error`, `unsupported`); 2 usage or a text that cannot be typed; 4 herdr-core is
 not there; 5 `timeout`.
 
-A tab's address (`t3`) is never reused; terminals labelled `swarmbox.role=sysop` are never listed or targeted. A screen has its secrets
+A tab's address (`t3`) is never reused. A screen has its secrets
 removed on whole lines before its `[sel]`, `[bg]` and `[err]` markers are written (`tests/fast/test_tabs.py`). Text is typed as literal
 UTF-8 and each key as a separate `hc keys` call, never one burst (a program takes a burst for a paste). Text submitted to an agent is
 refused on a dialog, on a busy agent without `--queue`, or with a reserved prefix such as `/` without `--slash`, and checked to have left
@@ -242,10 +241,9 @@ the input box. A send holds an `flock` per tab. An addon runs the command rather
 
 ### The sysop and the voice addon
 
-The `sysop` addon ([sysop.md](sysop.md), [sysop-design.md](sysop-design.md)) takes goals from the bus topic `sysop.topic` and runs a
+The `sysop` addon ([sysop.md](sysop.md), [sysop-design.md](sysop-design.md)) is the first of the [bots](bots.md): it takes goals from the bots service and runs a
 **brain** (a closed agent, in the engine of the Chat) with a few tools served by `swarmbox-sysop mcp`. The tools call `swarmbox-tabs` as a child process, so everything it does is typed in a tab you can see; each action is
-routed by `sysop.autonomy` (default `full-auto`). Its panel is in the Studio and the cockpit; its own terminal is hidden from the tab
-lists ([cockpit.md](cockpit.md)). Its `prepare.sh` starts it under a watcher; the entrypoint knows nothing of it.
+routed by `sysop.autonomy` (default `full-auto`). Its panel is in the Studio and the cockpit. Its `prepare.sh` starts it under a watcher; the entrypoint knows nothing of it.
 
 The `voice` addon ([voice.md](voice.md)) is a recognizer only: a recording goes in and its words come out, with Parakeet (the default, on the CPU) or
 Whisper (whisper.cpp, on the GPU when there is one). Who asked decides what the words are for. It is a block of the box, `swarmbox-speech`, with no port.
@@ -253,12 +251,12 @@ Whisper (whisper.cpp, on the GPU when there is one). Who asked decides what the 
 ## 7. Web terminal and remote access
 
 ```
-browser -> https://swarmbox.example.com -> Cloudflare Access (e-mail code) -> cloudflared (host) -> 127.0.0.1:7681 -> gateway -> Web Studio -> herdr-core (box)
+browser -> https://swarmbox.example.com -> Cloudflare Access (e-mail code) -> cloudflared (host) -> 127.0.0.1:7681 -> gateway -> core -> herdr-core (box)
 ```
 
-The Herdr Web Studio (`container/web/herdr/server.mjs`) is a client of herdr-core over one `hc connect`, on a socket of the box. The port,
+The Web Studio (`container/studio/`) is a folder of pages, a client of the APIs of the box. The port,
 `127.0.0.1:<WEB_PORT>` of the host, is the **gateway**'s ([gateway.md](gateway.md)): it refuses cross-origin websockets and mutating calls, knows the
-paired devices and what each may do, serves the previews and passes the rest to the APIs of the blocks and to the Studio. There is no login of its own
+paired devices and what each may do, serves the previews, gives the Studio's pages and passes the rest to the APIs of the blocks. There is no login of its own
 on that port ([web-terminal.md](web-terminal.md)). `swarmbox remote` runs `cloudflare-setup.py` on the host: the Access application with
 the one-time-code login, a tunnel, the DNS record, and the connector, a Podman container **on the host** (`<default name>-cloudflared`,
 `--restart=always`). The tunnel token is read on the host only (`SWARMBOX_CLOUDFLARE_TUNNEL_TOKEN`, or the config key when the file has
@@ -279,7 +277,7 @@ and the addon cache: [addons.md](addons.md).
 - **The addon cache.** `swarmbox addon prefetch` keeps downloads in `host:~/.cache/swarmbox/addons/`; a box sees it read-only at
   `box:/run/swarmbox-addon-cache` and installs from it when version, architecture and checksums match. It accelerates, it pins nothing.
 - **Agents.** An addon is an agent if and only if it has `agent/agent.conf`, read without running it by `swarmbox_agents.py` and
-  `container/web/herdr/agents.mjs`; nothing else names an agent (`tests/fast/test_guard_agents.py`). `yolo` runs `AGENT`, else the first
+  `container/api/agents.mjs`; nothing else names an agent (`tests/fast/test_guard_agents.py`). `yolo` runs `AGENT`, else the first
   agent of `WITH`, else the first installed one.
 - **MCP.** `swarmbox-mcp generate` writes the box's list, `<workspace>/.local/share/swarmbox/mcp-servers.json`; the shipped server is
   `chrome-devtools-mcp`, pinned in the image and started lazily. Each agent's `agent/mcp.sh` gives the list to it ([mcp.md](mcp.md)):
@@ -327,8 +325,6 @@ default. The file is never sourced. `NAME` comes only from `SWARMBOX_NAME`. The 
 | `sysop.countdown` | `4` | seconds an action waits for a veto, 0 to 30; `SWARMBOX_SYSOP_COUNTDOWN` |
 | `sysop.max_steps` | `0` | tool calls of one goal: `0` (unlimited) or 1 to 500; `SWARMBOX_SYSOP_MAX_STEPS` |
 | `sysop.max_seconds` | `0` | seconds of one goal: `0` (unlimited) or 10 to 3600; `SWARMBOX_SYSOP_MAX_SECONDS` |
-| `sysop.topic` | `goal` | the bus topic the sysop listens on; `SWARMBOX_SYSOP_TOPIC` |
-| `sysop.group` | `sysop` | the group it subscribes with, so several sysops share the goals; `SWARMBOX_SYSOP_GROUP` |
 | `models.model` | `auto` | the `local-models` model: `auto` or a name of `swarmbox model list` ([local-models.md](local-models.md)); `SWARMBOX_MODELS_MODEL` |
 | `models.device` | `auto` | `auto`, `gpu` or `cpu`; `SWARMBOX_MODELS_DEVICE` |
 | `models.context` | `auto` | `auto` or 2048 to 131072 tokens; `SWARMBOX_MODELS_CONTEXT` |
@@ -436,7 +432,8 @@ host's warden for `swarmbox update --latest` and a reset with rollback ([warden-
 
 ## 14. Repository layout
 
-`box/` holds `Dockerfile`, `container/` (`entrypoint.sh`, `scripts/`, `host/`, `addons/`, `mcp/`, `config/`, `web/herdr/`, `stack/`),
+`box/` holds `Dockerfile`, `container/` (`entrypoint.sh`, `scripts/`, `host/`, `addons/`, `mcp/`, `config/`, `stack/`, and a folder
+for each block and client: `api/` (what they share), `core/`, `bots/`, `chat/`, `gateway/`, `speech/`, `t3/`, `studio/`, `cockpit/`, `cli/`),
 `install.sh`, `cloudflare-setup.py`, `dev/`, `tests/` (`sh tests/run.sh`), `changelog.d/` and `docs/`. The workflows are in
 `.github/workflows/` at the repository root.
 

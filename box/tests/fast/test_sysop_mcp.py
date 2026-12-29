@@ -350,7 +350,7 @@ class Typing(Rig):
         self.assertIn("$ make test\nok", t)
 
     def test_a_run_names_its_tab_before_it_types_into_an_agent_or_a_shell(self):
-        # a phone goes to the tab the sysop types into (public/app/sysop-follow.js), without the wait for the settled screen
+        # a phone goes to the tab the sysop types into (studio/app/sysop-follow.js), without the wait for the settled screen
         from swarmbox_sysop import events
         sent = []
         self.srv.emit = lambda type_, **f: sent.append(dict(f, type=type_))

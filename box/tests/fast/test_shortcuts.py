@@ -1,4 +1,4 @@
-"""The Web Studio's keyboard shortcuts: the one table of public/app/shortcuts.js that matches the Alt keys (app.js), draws the cheat
+"""The Web Studio's keyboard shortcuts: the one table of studio/app/shortcuts.js that matches the Alt keys (app.js), draws the cheat
 sheet of Settings › System and the status hint, and fills the {keys_<id>} placeholders of the catalogs, printed per platform.
 
 Real programs: the page modules under node, with no page. Run with: python3 -W error tests/fast/test_shortcuts.py

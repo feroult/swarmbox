@@ -71,8 +71,8 @@ pixel ratio when HiDPI is on), and agents see that viewport too; the override go
 A tab has one size for everybody who watches it, and the last viewer to connect sets it. "Fit to this screen", in the page's options
 menu (⋯), takes the size again for this window.
 
-`<workspace>/.local/state/swarmbox/browser-size.log` says what happened, one line per change (2 MiB and one older file, as
-`pty-size.log`). `fit` is a size set by the page, `change` one that nobody asked this viewer for, `refit` a press of "Fit to this
+`<workspace>/.local/state/swarmbox/core/traces/browser.log` says what happened, one line per change (2 MiB and one older file, as
+`terminal.log` beside it). `fit` is a size set by the page, `change` one that nobody asked this viewer for, `refit` a press of "Fit to this
 screen" (so the line, and those before it, show what was wrong) and `refitted` the result. The fields:
 
 | Field | What it is |
@@ -153,7 +153,7 @@ browser; `profile` applies from the next start (`running-profile` in the runtime
 
 ### Settings > Browser
 
-The Studio's Settings has a Browser section (`public/app/settings-browser.js`):
+The Studio's Settings has a Browser section (`studio/app/settings-browser.js`):
 
 - **Mode**: isolated or shared. The change runs `swarmbox-mcp sync`, so the control shows a spinner until the agents have the new
   list. When the host sets a remote browser, a note says it wins over the mode.

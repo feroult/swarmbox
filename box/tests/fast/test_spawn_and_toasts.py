@@ -1,6 +1,6 @@
 """A tab that fails to launch says why, an error toast is not replaced by a confirmation, and the new-agent dialog tells a folder it
 can't read from an empty one, drops a result that comes back after it closed, and makes a New folder only when the agent starts
-(public/app/ui-chrome.js, public/app/new-agent.js).
+(studio/app/ui-chrome.js, studio/app/new-agent.js).
 
 Real programs: the page modules under node, on a stub page (elements with attributes, children, listeners and simple selectors) and a
 fake fetch that answers from `globalThis.answer(method, url)`: a status and a body, a promise of one (a slow answer), or null when the

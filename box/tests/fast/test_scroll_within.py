@@ -1,4 +1,4 @@
-"""Bringing a row into view without moving the page: scrollWithin of public/app/ui-chrome.js, the one way the app scrolls a list to
+"""Bringing a row into view without moving the page: scrollWithin of studio/app/ui-chrome.js, the one way the app scrolls a list to
 its selection. scrollIntoView scrolls every scrollable ancestor too: from a list inside the phone's sheet it moved #app and left a
 black band under the sheet (G67, G70).
 
@@ -49,7 +49,7 @@ console.log(JSON.stringify(out));
                                                 [200, 90, 0, 0]], "a row outside the box moves nothing")
 
     def test_no_code_of_the_page_calls_scroll_into_view(self):
-        # the page's own code; public/viewer is the file viewer's own page, with no sheet around it
+        # the page's own code; studio/viewer is the file viewer's own page, with no sheet around it
         files = [os.path.join(PUBLIC, "app.js")] + [os.path.join(d, f) for d, _, fs in os.walk(APP) for f in fs if f.endswith(".js")]
         found = []
         for path in files:

@@ -1,4 +1,4 @@
-"""The order and folding of the Studio's agent list, as rules (public/app/sidebar-order.js, docs/sidebar-order.md).
+"""The order and folding of the Studio's agent list, as rules (studio/app/sidebar-order.js, docs/sidebar-order.md).
 
 The page draws the list with these functions and the server keeps the order with the same group keys: the tabs in the user's order
 (groups, then cards, then shells), a group's colour from its key, a move, the tide (a quiet card dozes, then docks), and what waits on

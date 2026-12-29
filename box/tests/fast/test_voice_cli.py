@@ -1,8 +1,7 @@
 """`swarmbox-voice` answers --help, -h, help and an unknown option as the box's other commands do (tests/fast/test_cli_help.py).
 
 The convention: `--help`, `-h` and `help` print the help on stdout and exit 0; an unknown option prints one line and
-"try: swarmbox-voice --help" on stderr and exits 2; no arguments prints the help on stderr and exits 2 (as swarmbox-box and
-swarmbox-bus). Real program: python3 -m swarmbox_voice, with a temporary HOME and its own run folder.
+"try: swarmbox-voice --help" on stderr and exits 2; no arguments prints the help on stderr and exits 2 (as swarmbox-box). Real program: python3 -m swarmbox_voice, with a temporary HOME and its own run folder.
 Run with: python3 -W error tests/fast/test_voice_cli.py
 """
 import os

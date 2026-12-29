@@ -1,4 +1,4 @@
-"""The Sysop panel's situations (public/app/sysop-layout.js sysopPanelState): from the sysop snapshot's `up`/`bus`/`down` and the box
+"""The Sysop panel's situations (studio/app/sysop-layout.js sysopPanelState): from the sysop snapshot's `up`/`down` and the box
 config's install state of the addon, which situation the panel is in and what it shows (title, body, whether the composer takes a goal,
 the suggestion chips, the capsule word, the Events tab's empty state). The Sysop down (G30): the store still reads the conversation
 (the bots service) and says why it is down, and the panel keeps the turns, says so after them, and keeps the composer's text and focus.

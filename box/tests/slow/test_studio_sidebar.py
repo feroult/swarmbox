@@ -1,4 +1,4 @@
-"""The agent list in the user's order, in the browser (docs/sidebar-order.md, public/app/sidebar-layout.js, tabs.js).
+"""The agent list in the user's order, in the browser (docs/sidebar-order.md, studio/app/sidebar-layout.js, tabs.js).
 
 Agents in three git repositories, each a fake `claude` that reports the state the test writes to a file (OSC 7501). The page is driven
 through Chromium's own input events: a group dragged by its header and a card moved with Alt+↑ keep their place after a reload and on

@@ -2,7 +2,7 @@
 row's line, its news sub-line, its opened list), in Now (the last run, the opened runs) and in Events (the notify's run line), never the
 time it started; and the sentence it sent the user with notify reads the same in the chat, in Now and in Events.
 
-Real programs: the gateway's store (the bots service and bots-view.mjs) over a sysop state folder, then the panel's three modules under Node,
+Real programs: the bots service and the page's bot-view.js over a sysop state folder, then the panel's three modules under Node,
 over the small fake document of test_sysop_labels.py, fed that one snapshot.
 Run with: python3 -W error tests/fast/test_sysop_one_time.py
 """

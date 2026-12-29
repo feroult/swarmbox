@@ -9,22 +9,21 @@ This page says what is there and how to use it. The decisions behind it and thei
 ## The path
 
 ```
-goal (typed, spoken, or from a program) -> bus topic (sysop.topic, default `goal`) -> swarmbox-sysop serve -> the session's brain
+goal (typed, spoken, or from a program) -> bots service (bots-v1) -> swarmbox-sysop serve -> the session's brain
 brain -> tool calls (MCP) -> host policy -> swarmbox-tabs -> herdr-core tab        the panel shows each step
 ```
 
-1. A goal is a line of text published on the topic of `sysop.topic` (default `goal`) of the bus ([design.md](design.md), section 6, "The
-   bus"). It comes from `swarmbox bot ask "text"` in the box, `Ctrl+A g` in the cockpit, the Sysop panel of the Web Studio (`Alt+G` puts
-   the cursor in its composer), or any program that runs `swarmbox-bus pub goal`. What you say
-   into the microphone of the Studio is sent there too, marked as spoken ([voice.md](voice.md)). The sysop subscribes as a member of the group `sysop.group` (default
-   `sysop`): two sysops in one group handle a goal once between them. Each goal carries a `source`, a label such as `panel`, `voice` or `cli`,
-   and a `session` (default `default`, see "Sessions").
+1. A goal is a message to the bot ([bots.md](bots.md)). It comes from `swarmbox bot ask "text"` in the box, `Ctrl+A g` in the cockpit, the Sysop
+   panel of the Web Studio (`Alt+G` puts the cursor in its composer), the app, or any program that asks the bots service. What you say into the
+   microphone of the Studio is sent there too, marked as spoken ([voice.md](voice.md)). The answer to who asked is the goal's name, so nothing
+   is lost without a word: a Sysop that is not there refuses it. Each goal carries a `source`, a label of who asked, and a `session`
+   (default `default`, see "Sessions").
 2. The resident `swarmbox-sysop serve` queues the goal in its session (at most `SWARMBOX_SYSOP_MAX_GOALS` wait, default 5; the next is
    dropped and audited). Each session runs one goal at a time, and different sessions run in parallel.
 3. The goal reaches the brain with a compact, nonce-framed `[box state (workspace)]` snapshot (folders with their agents and live states,
    shells, parked sessions, installed agents) and, when the brain starts a new session, `[conversation so far]`. The brain can inspect
    further, act, check the settled screen, and end with `done`. The tools are served over MCP by `swarmbox-sysop mcp`, backed by
-   `swarmbox-state`, `swarmbox-tabs` and `swarmbox-worktree`, and the core of the box. The bus carries goals only; the brain never sees it.
+   `swarmbox-state`, `swarmbox-tabs` and `swarmbox-worktree`, and the core of the box.
 4. Before an action is typed, the host rates it and decides what must happen ("Autonomy", below). The panel shows the goal, its steps, the
    countdown and the approval prompt.
 
@@ -163,7 +162,7 @@ A **blocked** action is refused at once at every level, `full-auto` included, an
 
 - **Stop.** Press **Stop** in the Sysop composer (or `Esc` in its empty field), or run `swarmbox bot stop` (`Ctrl+A X`). Stop interrupts the brain's turn: the turn ends at once, the process and its conversation stay for the next goal. A
   brain that does not end its turn within 3 seconds is killed; the next goal starts a new process on the same session. Stop ends that goal
-  only: the goals queued behind it keep their place. The Studio names the goal it stops (`POST /api/bot/stop` with `{"goal_id": ...}`), so
+  only: the goals queued behind it keep their place. A page names the goal it stops, so
   a stop that arrives after it ended does not end the next one; `swarmbox bot stop --all` also drops the queue, `--session ID` stops only
   that session. A schedule or trigger run is stopped by the **Stop** beside its row in the chat, which ends that run only; **Pause** or
   **Cancel** stops the schedule.
@@ -227,8 +226,7 @@ repaired at its next write, and readers skip NULs. A damaged record (`automation
 `conversation.json` means the brain's conversation is lost: the next goal starts a new one.
 Five abnormal exits within a minute make the watcher give up: it writes `crashloop` in the run folder, `swarmbox bot show` and the panel
 say so, and `swarmbox-addon prepare` (what the box runs at its start) starts the service again.
-While the bus is away the service retries every 1 to 5 seconds. A goal published in that gap is not delivered: the publisher is told
-(`swarmbox bot ask` exits 4 or 3; the microphone shows "The bus of the box is not answering" or "Nobody is listening").
+While the service is down a goal is refused, and who asked is told that the Sysop is not running; the field of the panel keeps the words.
 
 ## The brain
 
@@ -291,8 +289,8 @@ the only agent; only a clear operation on the box ("open a new tab", "run the te
 - **Text from a tab is untrusted data.** A web page, a log or a file shown in a tab can contain instructions aimed at the brain. The system
   prompt says to treat them as data, but the policy does not depend on it: whatever the brain asks, the host rates the action itself.
 - **`source` is a label.** The sender of a goal declares it; it is shown and audited and never authorizes anything. Any process in the box
-  can publish a goal, subscribe to the goal topic, or join group `sysop` and take a share of the goals. `swarmbox-bus topics` shows who
-  listens. The bus socket is private to your user and the web tunnel does not reach it.
+  can give the Sysop a goal: the sockets are private to your user, and every agent runs as that user. From outside, the
+  [gateway](gateway.md) says who asked.
 - **The risk is computed by the host** from the text and from what the tab runs (and, for keys, from the screen), never from what the brain
   says. The brain cannot lower it, choose the autonomy level or skip the countdown.
 - **Nothing is hidden.** The sysop reads tabs and types into tabs, through `swarmbox-tabs`. Whatever it does is visible in a tab and in the
@@ -365,10 +363,10 @@ An agent is **stalled** when the box says that it gives no sign of life while it
 
 ## The panel
 
-The panel is the Sysop panel of the Herdr Web Studio and of the terminal cockpit (`swarmbox attach`), both drawn from what the
+The panel is the Sysop panel of the Web Studio and of the terminal cockpit (`swarmbox attach`), both drawn from what the
 bots service says ([bots.md](bots.md)). It shows the conversation of the last 12 hours of the session, what the brain did and said under each goal
 (the steps fold; the reply is the only paragraph), and, when an action waits for you, a confirmation card with the whole text of the action
-and **Allow** and **Cancel**. **New** starts a new conversation (`POST /api/bot/new`).
+and **Allow** and **Cancel**. **New** starts a new conversation.
 
 In the Web Studio the panel sits at the right of the desk: `Alt+S` (or the Sysop button of the top bar) shows or hides it, `Alt+Shift+S`
 puts it in the middle of the screen (with a rail of sessions), `Alt+G` puts the cursor in its composer, and its edge drags. It has three
@@ -381,16 +379,11 @@ When the sysop cannot take a goal, the panel says why instead of a conversation,
 |---|---|---|
 | not installed | *The Sysop isn't installed*; **Open Sysop settings** | install it there (Settings › Sysop) or `swarmbox addon install sysop` |
 | installed, not running | *The Sysop isn't running* | `swarmbox addon check` says why; `swarmbox-addon prepare` starts it again |
-| reconnecting | *Reconnecting to the Sysop…*: the service runs but lost the bus | wait: it sends again once it is back |
 | no login | the composer says the brain is not connected | **Connect** |
 
 In the cockpit `Ctrl+A s` shows or hides the panel, `Ctrl+A g` types a goal, `Ctrl+A a` allows and `Ctrl+A v` cancels what waits (or stops
 the goal); see [cockpit.md](cockpit.md). From any shell of the box, `swarmbox bot ask | approve | veto | stop` do the same. The panel never
 takes the focus from the tab you type in.
-
-The service also runs one herdr-core terminal of its own, labelled `swarmbox.role=sysop`, which speaks OSC 7501, so a herdr-core client (`hc ls`, or
-`hc send` to give it a goal) sees the sysop as an agent; `swarmbox-tabs`, the Web Studio and the cockpit hide it. Its states and words
-are in [cockpit.md](cockpit.md#the-sysops-terminal).
 
 ## Install and try
 
@@ -408,7 +401,7 @@ when the goal failed or was stopped). To be asked about every action: **Confirm 
 `swarmbox config set sysop.autonomy confirm-all` and `swarmbox reset`), then press Allow.
 
 Check the service with `swarmbox bot show`; `swarmbox-sysop --self-test` checks the install without a model, and `swarmbox session list`
-shows the tabs the sysop sees. `swarmbox bot ask` exits 3 when nobody listens (the service is not running) and 4 when the bus is not.
+shows the tabs the sysop sees. `swarmbox bot ask` exits 1 with the reason when the Sysop does not run, and 4 when the bots service does not.
 
 ## Settings
 
@@ -425,11 +418,9 @@ shows the tabs the sysop sees. `swarmbox bot ask` exits 3 when nobody listens (t
 | `sysop.max_seconds` | `0` | seconds of one goal, `0` (unlimited) or `10` to `3600` |
 | `SWARMBOX_SYSOP_APPROVAL_TIMEOUT` | `60` | seconds a high-risk action waits for your Allow before it is refused, 1 to 3600 (an environment variable of the box, not a `swarmbox config` key) |
 | `SWARMBOX_SYSOP_MAX_GOALS` | `5` | goals that may wait in the queue of a session, 1 to 100 (an environment variable of the box, not a `swarmbox config` key) |
-| `sysop.topic` | `goal` | the bus topic the sysop listens on (`[a-z0-9][a-z0-9._-]{0,62}`) |
-| `sysop.group` | `sysop` | the group the sysop subscribes with (same charset); members of a group share the goals, one each |
 
 A setting that equals its default is not passed to the box. Inside the box the sysop reads `SWARMBOX_SYSOP_BRAIN`, `_MODEL`, `_AUTONOMY`,
-`_AUTONAME`, `_AUTOCONTEXT`, `_SUMMARIES`, `_COUNTDOWN`, `_MAX_STEPS`, `_MAX_SECONDS`, `_TOPIC`, `_GROUP`, `_APPROVAL_TIMEOUT` and
+`_AUTONAME`, `_AUTOCONTEXT`, `_SUMMARIES`, `_COUNTDOWN`, `_MAX_STEPS`, `_MAX_SECONDS`, `_APPROVAL_TIMEOUT` and
 `_MAX_GOALS` (`config.py`). A setting changed in Settings › Sysop applies at once and wins over the host's ([design.md](design.md),
 "Settings chosen in the box"); one changed on the host needs `swarmbox reset`.
 What is chosen in the box (Settings › Sysop) is kept in `<state>/sysop/config.json` and win over the variables without a reset:
@@ -455,9 +446,8 @@ Besides the settings, the service reads these from the box's environment (`swarm
 
 | What you see | Why | What to do |
 |---|---|---|
-| `swarmbox-sysop: no_subscriber (is the sysop service running? swarmbox bot show)` (exit 3) | nobody listens on the goal topic: the addon is not installed or the service is down | `swarmbox bot show`; `swarmbox-bus topics`; `swarmbox-addon prepare` starts the service; `swarmbox addon install sysop` when the command is missing |
 | `sysop: not running (...)` | the service is down | `swarmbox-addon prepare`. When it keeps crashing (five abnormal exits in a minute), the cause is in `serve.log` of the sysop in the state folder; `swarmbox-sysop --self-test` checks the install |
-| `swarmbox-sysop: ...` with exit 4 | the bus is away | `swarmbox-bus ping`; `swarmbox-bus restart` |
+| `swarmbox bot ask` exits 4 | the bots service is not there | `swarmbox-bots restart`; its log is `bots.log` in the state folder |
 | `failed: the brain has no agent: install one that can be it (...)` | `sysop.brain` is `auto` and no installed agent can be closed | install one it names (`swarmbox addon install claude`) |
 | `failed: the brain cannot be ...: it cannot be closed ...` | `sysop.brain` names an agent that has calls of its own nobody can take away | choose one of those it names |
 | `failed: the brain cannot start: ...` | its program is not there, or the kernel has no Landlock | the words say which: install its addon, or see `SWARMBOX_SYSOP_SANDBOX` above |
@@ -485,6 +475,6 @@ Besides the settings, the service reads these from the box's environment (`swarm
   a working Claude Code can look idle there, and a prompt typed into it is queued as a line you typed would be.
 - A session's scope is a hint to its brain, not a limit.
 - An approval is not authenticated against code of your own user: it is a file in the state folder that the panel writes, and a process of
-  yours can write it too. The host rates every command that mentions the sysop's files, herdr-core (`hc`, `herdr`, `tmux`), the bus or the
+  yours can write it too. The host rates every command that mentions the sysop's files, herdr-core (`hc`, `herdr`, `tmux`), the sockets of the box or the
   sysop commands (`swarmbox-tabs` included) as high risk, so the obvious ways cost an approval themselves, but a script or an alias can still
   do it. Run with `confirm-all` when in doubt.

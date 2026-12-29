@@ -1,4 +1,4 @@
-"""The main page's title (public/app/doc-title.js): "<active tab> · SwarmBox", led by "(n)" while n agents are blocked or in error,
+"""The main page's title (studio/app/doc-title.js): "<active tab> · SwarmBox", led by "(n)" while n agents are blocked or in error,
 never a path, and written at most once a second.
 
 Real program: the ES module run directly under Node, with the real catalog (app/i18n.js, en-US off a page).

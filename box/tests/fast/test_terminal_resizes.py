@@ -1,4 +1,4 @@
-"""What does not resize the PTY in the Web Studio (public/app/terminal.js, themes.js; docs/web-terminal.md, "Terminal sizes"): every resize
+"""What does not resize the PTY in the Web Studio (studio/app/terminal.js, themes.js; docs/web-terminal.md, "Terminal sizes"): every resize
 makes the agent redraw its screen (Claude Code prints its conversation again), so the page sends one only for a real change of the
 room the terminal has.
 

@@ -1,5 +1,5 @@
-"""The Web Studio's words in the interface language: public/app/i18n.js (t(), plurals, errorText, data-i18n, the boot that settles the
-locale from the box's settings) and the catalogs in public/app/i18n/<ns>.js.
+"""The Web Studio's words in the interface language: studio/app/i18n.js (t(), plurals, errorText, data-i18n, the boot that settles the
+locale from the box's settings) and the catalogs in studio/app/i18n/<ns>.js.
 
 Real programs: the page modules under node, with a stub page (location, fetch, document) where the boot needs one. The catalog checks
 read the sources: every locale has the same keys and placeholders, every key the code names exists, and every key is
@@ -15,6 +15,7 @@ import unittest
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "support"))
+import repo_scan  # noqa: E402
 from helpers import ROOT  # noqa: E402
 
 PUBLIC = os.path.join(ROOT, "container", "studio")
@@ -295,6 +296,11 @@ class ServerErrors(unittest.TestCase):
         worded = set(out["C"]["en-US"])
         self.assertEqual(sorted(sent - worded - set(out["U"])), [], "error codes with no words in errors.js (nor a reason in UNWORDED)")
         self.assertEqual(sorted(set(out["U"]) & worded), [], "a code both worded and unworded")
+        said = set()
+        for path in repo_scan.repo_files():
+            if path.startswith("container/") and path.endswith((".mjs", ".js", ".py", ".sh")) and not path.endswith(("i18n/errors.js", "app/i18n.js")):
+                said.update(re.findall(r"[a-z0-9_]+", repo_scan.read(path) or ""))
+        self.assertEqual(sorted((worded | set(out["U"])) - said), [], "words in errors.js for a code nothing sends")
 
 
 # Words for people written straight into the page instead of through t(): a literal that starts like English prose, given to a property
@@ -327,7 +333,7 @@ class NoLiteralWords(unittest.TestCase):
                     hits += [m.group(3).strip() for m in SHOWN_HTML_TEXT_RE.finditer(line)
                              if m.group(1) not in ("script", "style", "title") and "data-i18n=" not in m.group(2)]
                 found += ["%s:%d: %s" % (path, n, h) for h in hits if not NAMES.match(h)]
-        self.assertEqual(found, [], "words for people outside public/app/i18n/ (use t('ns.key') or data-i18n)")
+        self.assertEqual(found, [], "words for people outside studio/app/i18n/ (use t('ns.key') or data-i18n)")
 
 
 if __name__ == "__main__":

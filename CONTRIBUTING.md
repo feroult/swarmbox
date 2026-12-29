@@ -26,7 +26,7 @@ behaviour or branch, no copies of the same case, no tests of wording in docs. Th
 
 - `tests/fast/`: no real herdr-core, browser, Podman or network, no long waits; fakes and a `mktemp` world. The default, and what `dev/check.sh` and the pre-push hook run.
 - `tests/slow/`: integration tests with a pty, Podman or the image. They skip with a message when a program is missing. `sh dev/test-slow.sh` runs them in Podman.
-- `tests/e2e/`: harnesses with the real `claude`. Manual, never in a default run (empty since the tmux removal; see its README).
+- `tests/e2e/`: whole boxes in nested Podman with the real agents and their logins. Manual, never in a default run (see its README).
 
 ```
 python3 tests/fast/test_host_up.py   # one file

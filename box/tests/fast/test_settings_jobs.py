@@ -1,4 +1,4 @@
-"""A job that runs in Settings does not take the form away (public/app/settings.js, settings-box.js, settings-packages.js, jobs.js):
+"""A job that runs in Settings does not take the form away (studio/app/settings.js, settings-box.js, settings-packages.js, jobs.js):
 its progress lines change their own text in place and the section is redrawn only when the job starts or ends; a redraw that does
 happen gives the focus (and a text field's caret) back; Build from a checkout asks twice; the results are status rows; a running
 job of the packages is followed as it is, not as the button just pressed.

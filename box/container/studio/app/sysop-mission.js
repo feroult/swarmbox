@@ -12,7 +12,7 @@
 //   come first. An idle agent and a shell have no row. An agent that needs you has Answer (its tab, on this tap only), a stuck one
 //   Ask sysop (the question in the composer). Where the sidebar shows the agents, only those that need you, failed or are stuck have
 //   a row, and the rest is a count ("2 working").
-// Built from the sysop snapshot (automations with their history, bots-view.mjs) and the tabs (state.terminals, the
+// Built from the sysop snapshot (automations with their history, bot-view.js) and the tabs (state.terminals, the
 // stuck detector). It is drawn again only when what it shows changes; the relative times move in place.
 
 import { state, dom, actions } from './state.js';
@@ -381,7 +381,7 @@ function autoMeta(a, events) {
 
 // runRanges(history) -> the runs, newest first, the ones that say the same as the run before them folded into one range: the quiet
 // runs in a row are one ("runs 4–9 · nothing new"), and so are the runs that repeat a reply (same_as_prev, from G43's runReplyKey in
-// bots-view.mjs: "runs 1–5 · pulse ok"). A failed or stopped run is always its own. [{ runs: [oldest … newest], last }]
+// bot-view.js: "runs 1–5 · pulse ok"). A failed or stopped run is always its own. [{ runs: [oldest … newest], last }]
 export function runRanges(history) {
   const out = [];
   for (const r of history || []) {

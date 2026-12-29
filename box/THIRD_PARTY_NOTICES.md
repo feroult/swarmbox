@@ -232,9 +232,9 @@ in the image, where they were installed.
 - Version: 0.28.2 (`container/studio/package.json`, pinned)
 - License: MIT
 - Source: https://github.com/evanw/esbuild
-- Used only while the image is built: it bundles the Web Studio's own ES modules into `public/dist/app.js` and
-  `public/dist/viewer.js`, and is removed (`npm prune --omit=dev`) in the same layer. The bundles are SwarmBox code plus
-  the few module helpers esbuild writes into its output.
+- Used only while the image is built, in a stage of its own: it bundles the Web Studio's own ES modules into the finished files of
+  `/usr/local/share/swarmbox/studio`, and stays out of the image. The bundles are SwarmBox code plus the few module helpers esbuild
+  writes into its output.
 - [verified: "license" and "repository" fields of the npm registry entry for esbuild 0.28.2 (`npm view`); 2026-11-27]
 
 ### cloudflared (connector image, not in the SwarmBox image)

@@ -1,4 +1,4 @@
-"""Settings > System > Box (public/app/settings-box.js) and the signs of a newer release outside Settings (box-update.js): the version
+"""Settings > System > Box (studio/app/settings-box.js) and the signs of a newer release outside Settings (box-update.js): the version
 and its check, the update on offer as the card's main action with its changelog, Skip and Show it again, the ⋯ menu (each action
 says what it does; arrows and Esc), the steps of an update, an update that switched nothing, and the host's command without the
 warden.

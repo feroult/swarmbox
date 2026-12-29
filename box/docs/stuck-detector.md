@@ -46,7 +46,7 @@ settles it.
   kept, with the question under it. The other action, **Open tab**, is in the card's `⋯` menu (and a tap or `Enter` on the card does
   the same). Neither runs by itself: the stuck state never moves the user's view. In the Sessions sheet the pill and the place
   (folder or summary) are on lines of their own, so the place is never cut to "…" by the pill; a long path is shortened in the
-  middle (`~/swarmbox/…/web`, `midElidePath` in `public/app/icons.js`).
+  middle (`~/swarmbox/…/web`, `midElidePath` in `studio/app/icons.js`).
 
   The Studio reads it from the core (`stuck_since` of a session, `sessions-view.mjs`) and gives the pages only `stuck: {<tab>: {since_ms}}` and
   `stuck_minutes`.
@@ -57,8 +57,8 @@ settles it.
 
 ## Code
 
-`stuckBadge` in `container/studio/app/icons.js` and `wireStuckBadge` in `public/app/tabs.js` draw the pill;
-`stuckAskButton` in `public/app/tabs.js` and `askSysop` in `public/app.js` the action (tests: `tests/fast/test_tabs.py` `TestStudioRows`;
+`stuckBadge` in `container/studio/app/icons.js` and `wireStuckBadge` in `studio/app/tabs.js` draw the pill;
+`stuckAskButton` in `studio/app/tabs.js` and `askSysop` in `studio/app.js` the action (tests: `tests/fast/test_tabs.py` `TestStudioRows`;
 the colours are guarded by `tests/fast/test_theme_tokens.py`).
 `stuck_threshold_ms`, `transcript_mtime_ms`, `next_seen`, `status_seen` and `stuck_of` in `container/scripts/swarmbox_agents.py` are the rule, which
 `swarmbox-tabs` applies; they meet `tests/support/fixtures/stuck/cases.json` (`tests/fast/test_stuck_detector.py`), whose `activity` table replays

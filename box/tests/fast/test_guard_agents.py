@@ -1,7 +1,7 @@
 """Guard: no coding agent is named in the generic code of SwarmBox (docs/addons.md, "Agent addons").
 
 An agent is declared once, in its addon (container/addons/<addon>/, with agent/agent.conf), and every other part of the box reads that
-declaration through the registry (swarmbox_agents.py, agents.mjs). So the id, the command and every alias of every agent of the registry
+declaration through the registry (swarmbox_agents.py, api/agents.mjs). So the id, the command and every alias of every agent of the registry
 (claude, claude-code, agy, antigravity, opencode today: the list is read from the registry, not written here) must not appear in a product
 file outside the folder of its addon: the Dockerfile, install.sh, cloudflare-setup.py and everything under container/. Documentation, tests
 and dev/ may name agents. A name counts as a word in lower case, not inside a path or a longer name: `claude-code` counts, `~/.claude/`,

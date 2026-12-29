@@ -44,8 +44,8 @@ marked, so the front door need not wake the VM for them.
 
 With no blocker the box is quiet. After 2 minutes of quiet it is `suspendable`. Any blocker ends the quiet.
 
-A client says that somebody is there on the socket it listens on (`here`), and is forgotten with that socket. The Studio's server says
-it for all its pages and previews (`container/web/herdr/presence.mjs`), with nothing about who or what.
+A client says that somebody is there on the socket it listens on (`here`), and is forgotten with that socket. Each page of the Studio
+says it for itself (`studio/app/feed.js`), with nothing about who or what.
 
 ## Background requests: what an open page sends by itself
 
@@ -55,7 +55,7 @@ from ever sleeping (seen on a hosted box: a visible tab nobody used polled the p
 
 The pages mark them ([power-v1, Background requests](../../contracts/power-v1/README.md#background-requests-since-12)):
 the header `X-SwarmBox-Background: 1` on a fetch, the query parameter `swarmbox_background=1` on a WebSocket (a browser cannot add
-a header to one). A click, a key, a page load or a tab that shows again never sends the mark. `public/app/background.js` holds the
+a header to one). A click, a key, a page load or a tab that shows again never sends the mark. `studio/app/background.js` holds the
 helpers; what sends the mark:
 
 | Page | Request | When |
@@ -335,7 +335,7 @@ A front door that holds the requests of a waking VM (7.3 s on one hosted box) ho
 its own shows nothing meanwhile: no "reconnecting", no echo of the keys.
 
 The Studio checks, when it comes back into view, gets the focus, or gets its first key or click after a minute without
-input, that the box answers: a ping on the events socket, which the gateway answers at once (`public/app/conn-probe.js`). Any
+input, that the box answers: a ping on the events socket, which the gateway answers at once (`studio/app/conn-probe.js`). Any
 message from the socket counts as an answer.
 
 - **3 s without one** (6 s just after the page comes back into view): the [connection card](web-terminal.md#when-the-box-does-not-answer) shows, neutral. The page cannot know why

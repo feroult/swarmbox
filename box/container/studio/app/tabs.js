@@ -1171,7 +1171,7 @@ function axisOf(t) {
   return agentAxis(tabState(t), { stuck: Boolean(tabStuck(t)), starting: Boolean(stackLoad || (ctxSess && ctxSess.waiting)) });
 }
 
-// replyLine(t, axis) -> the line with a quiet agent's last answer (last-reply.mjs), or null: its first line, as text (the whole answer
+// replyLine(t, axis) -> the line with a quiet agent's last answer (replies.mjs), or null: its first line, as text (the whole answer
 // is in its terminal: a press on the card opens it)
 function replyLine(t, axis) {
   const reply = isQuiet(axis) && state.replies ? state.replies[t.address] : null;
@@ -2226,7 +2226,7 @@ export function renderTabs(force = false) {
         cStep.appendChild(cardStep(cs));
         cLine.appendChild(cStep);
       }
-      // a quiet agent's last answer (last-reply.mjs) takes the line
+      // a quiet agent's last answer (replies.mjs) takes the line
       const rb = !ctxWaiting ? replyLine(t, cs.agent) : null;
       if (rb) {
         cLine.dataset.mode = 'reply';

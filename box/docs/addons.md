@@ -54,9 +54,7 @@ SwarmBox installs it again; `UPDATE=self` means the program updates itself with 
   (OpenCode's adds `--auto` only for `opencode` and `opencode run`). An agent declares how it starts in its `agent/agent.conf` instead,
   and the box generates its function (below).
 - **Services, and MCP servers an addon offers:** the addon starts or installs them in `prepare.sh`.
-- **Which topics of the bus an addon uses:** it just uses them, each topic name taken from its own settings (below, "The bus and the
-  tabs").
-- **A `REQUIRES` key, or any handler declaration:** with the bus no addon needs to name another.
+- **Which other addon it needs:** an addon asks the APIs of the box ([core.md](core.md), [bots.md](bots.md)), never another addon.
 
 **In the Web Studio** an addon is installed where it is used: a coding agent in Settings > Agents; `local-models`, `sysop` and `voice` on
 their own page (a card at the top: state, version and policy, Install / Update now / Remove); any other addon under Settings > System.
@@ -181,10 +179,10 @@ Adding an agent is one folder: see "Adding an agent" in [CONTRIBUTING.md](../../
 The principles:
 
 1. **Terminal signals first, identity second.** Whether a tab is a full-screen program, busy, blocked or in a dialog comes from the
-   terminal: the alternate screen and mouse modes the program sets (`createTermModeTracker` in `pty-bridge.mjs`), and the state it reports
+   terminal: the alternate screen and mouse modes the program sets (`container/core/terminals/output.mjs`), and the state it reports
    with OSC 7501. The declaration only tunes (timings) and fills gaps (a screen adapter when there is no OSC 7501).
 2. **Declared once, read everywhere.** `agent.conf` is the only source.
-3. **One resolver per language** (`swarmbox_agents.py`, `agents.mjs`), fed by the same files and checked against the same vectors
+3. **One resolver per language** (`swarmbox_agents.py`, `container/api/agents.mjs`), fed by the same files and checked against the same vectors
    (`tests/support/fixtures/agents/cases.json`).
 4. **Unknown degrades safely:** a generic icon and colour, state `unknown`, and a conservative sysop policy (a prompt to an agent whose
    state cannot be read may answer a dialog, so it is a medium risk).
@@ -200,8 +198,8 @@ settings seeding, and the box's MCP list (`swarmbox-mcp`).
   `generate`, `sh`, `check DIR`, `seed DIR`). `generate` writes `/tmp/swarmbox/agents.json` at the `serve` addon step and after an install
   or a remove; the readers compute the registry from the manifests on every read (cached while no manifest changes, at most 5 s for
   `installed`), so `agents.json` is a convenience for people and shells, never a cache that can be stale.
-- `agents.mjs` in `container/web/herdr/`, its twin in Node, for the Web Studio's server and the cockpit. The browser never runs addon code: it gets data from
-  `/agents.js`, `GET /api/agents` and the icons at `/agents/<id>/icon.svg`.
+- `container/api/agents.mjs`, its twin in Node, for the core, the Chat and the bots. A client never runs addon code: it gets the agents, what each
+  one can do and its icon from the core's group `agents`.
 - `swarmbox-agents sh` prints one shell function per installed agent, which `bashrc.sh` evaluates; each goes through `_sb_agent_run`
   (passthrough subcommands get no words, a one-shot call gets no worktree guard, then the guard, the auto-approve words and variables,
   the MCP words, the repository context). An addon `shell.sh` that defines the function wins (OpenCode's).
@@ -335,20 +333,19 @@ typed `y`/`n` and Enter would allow a request on Cancel. In its dialogs the sele
   addon's `COMMANDS`, templates with known placeholders only, `HISTORY=jsonl` with its file and four fields, `icon.svg` small and
   script-free, each Python hook defining its functions, `settings.json` a JSON object with a `SETTINGS_FILE`.
 
-## The bus and the tabs
+## What an addon asks of the box
 
-A small **bus** (`swarmbox-bus`, publish and subscribe on a unix socket) lets addons talk without knowing each other: a topic is a free
-name an addon takes from its own settings (`sysop.topic`, `goal` by default), subscribers that share a `--group`
-share the work, and the bus has no policy and no state. The **tabs** (`swarmbox-tabs`) are a capability of the host an addon calls
-directly, never through a topic. Both are described in [design.md](design.md#the-bus); what is risky and what to refuse belongs to the
-addon that acts (the sysop: [sysop.md](sysop.md)).
+An addon that acts on the box is a client of it, as the pages are: it asks the core by its socket (`swarmbox_core.py` for Python) for the
+sessions and their events, and the command `swarmbox-tabs` types and reads a terminal ([design.md](design.md#the-tabs)). A bot is asked for
+something by the [bots service](bots.md), never by its addon's name. What is risky and what to refuse belongs to the addon that acts (the
+Sysop: [sysop.md](sysop.md)).
 
 ## Typing into a tab
 
 Text and its Enter are sent as **separate steps with a 150 ms pause**: a terminal program such as Claude Code takes a fast burst for a
 paste, and an Enter in the same burst becomes a line break. Measured with Claude Code: text and Enter in one burst submitted 0 of 4
 prompts of 600 characters (short prompts hide it); 50 ms was the smallest pause that passed, and 150 ms is three times that.
-`swarmbox session send` (`PAUSE`) and the Studio's buttons that type a prompt (`PROMPT_ENTER_GAP_MS` in `pty-bridge.mjs`) both follow it.
+There is one place that types, `swarmbox-tabs` (`PAUSE`), and everything goes through it: `swarmbox session send`, a button of a page, the Sysop.
 
 A tab is **read as filtered text**: the text of the terminal with the secrets removed, then markers for what it shows highlighted
 (`[sel]` reverse video, `[bg]` a coloured background, `[err]` red), each line cut at 1000 characters. Text comes first because it is exact

@@ -268,7 +268,7 @@ def outcome(verb, reply):
     if last == "done":
         if verb in ("release", "update", "load") and "switch" not in phases:
             # the warden ended without recreating the box (already on that image): this line tells the Web Studio, which
-            # otherwise waits for the box to come back (routes-box.mjs reads it)
+            # otherwise waits for the box to come back (core/groups/box.mjs reads it)
             say("unchanged: %s" % (reply.lines[-1].get("message") or "nothing to do"))
         return 0
     if last in ("failed", "rolled-back"):

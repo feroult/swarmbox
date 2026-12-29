@@ -1,5 +1,5 @@
-"""Speak's engines in the Web Studio: which way the words are made for THIS browser (public/app/speech.js) and the browser's own recognition
-(public/app/voice.js): on the device (processLocally) or through the browser's service, after a consent asked once per browser.
+"""Speak's engines in the Web Studio: which way the words are made for THIS browser (studio/app/speech.js) and the browser's own recognition
+(studio/app/voice.js): on the device (processLocally) or through the browser's service, after a consent asked once per browser.
 
 The client runs under node with the fake page, microphone and fetch of test_voice_web.py, plus a fake SpeechRecognition (its static
 available() and install(), its runs driven by the test), a localStorage and a fake feed of the Sysop's conversation where the voice bubble

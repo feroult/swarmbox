@@ -45,11 +45,22 @@ it, so the last conversation is there when it is off. What changes something goe
 
 ## The Web Studio and the cockpit
 
-They know a bot only by this service. `bots-link.mjs` (in `container/web/herdr/`) follows the main bot, or the first one that talks when nobody was chosen, and
-asks for things; an answer to a page waits until the view shows what was done. `bots-view.mjs` turns the view into what the panel draws, and
-`routes-bot.mjs` is what a page asks (`/api/bot/*`). A page draws only the blocks the bot has, calls it by its name, and gets a turn being written only while
-it is open. While the service starts again the last view stays, as off. Settings has a row for each setting the bot has, also for one the page has no words
-for, and the choice of the main bot when there is more than one.
+They know a bot only by this service. `studio/app/bot-link.js` and `cockpit/bot.mjs` follow the main bot, or the first one that talks when nobody was chosen,
+and draw what it has. A page calls it by its name, and gets a turn being written only while it is open. While the service starts again the last view
+stays, as off. Settings has a row for each setting the bot has, also for one the page has no words for, and the choice of the main bot when there is more
+than one.
+
+## What an agent reads first
+
+A bot may write what an agent that begins in a repository should know (the Sysop's orientations, [sysop.md](sysop.md)). Who starts an agent, a terminal or
+the Chat, does not know which bot that is:
+
+1. The shell function of the agent runs `swarmbox-context AGENT COMMIT`, which asks `POST /v1/contexts`: the answer is `ready` with a file, `writing`, or `none`.
+2. While it is `writing`, a terminal shows one line with the bot's name, and Enter begins at once: without the file, or with the one before when there
+   is one. It waits at most 30 seconds. Where there is no terminal it does not wait.
+3. It tells the bot how the agent began (`POST /v1/contexts/began`): with the file, without it, skipped, or asked to begin without (`SWARMBOX_CONTEXT=0`).
+
+A box with no bots, or whose service does not answer, starts its agents all the same, without a word.
 
 ## The rules that keep it correct
 

@@ -1,4 +1,4 @@
-"""Settings > Browser (public/app/settings-browser.js): the mode, the shared browser's state with Start and Stop, its idle stop and kept
+"""Settings > Browser (studio/app/settings-browser.js): the mode, the shared browser's state with Start and Stop, its idle stop and kept
 logins, the note when the running browser has the other profile, a remote browser that wins over the mode, and the host's
 BROWSER_URL, moved here from Settings > SwarmBox.
 

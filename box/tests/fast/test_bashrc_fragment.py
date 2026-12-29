@@ -309,10 +309,10 @@ class CommandMode(Base):
 
 class HealthAndPrompt(Base):
     def test_the_health_lines_are_shown_cleanly(self):
-        self.health("step 5 failed: ssh key\nweb terminal keeps crashing; see web-terminal.log\n")
+        self.health("step 5 failed: ssh key\nthe core of the box keeps crashing; see core.log\n")
         out = self.interactive("true").stdout
         self.assertIn("step 5 failed: ssh key", out)
-        self.assertIn("web terminal keeps crashing; see web-terminal.log", out)
+        self.assertIn("the core of the box keeps crashing; see core.log", out)
 
     def test_the_stale_image_line_is_shown(self):
         line = "the local image has been replaced since this box was created; run `swarmbox reset`"

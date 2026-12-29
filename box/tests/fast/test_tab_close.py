@@ -1,4 +1,4 @@
-"""Closing a tab in the Web Studio (public/app/tabs.js closeTab, public/app/worktrees.js requestCloseTab): a tab mid-turn arms its ✕
+"""Closing a tab in the Web Studio (studio/app/tabs.js closeTab, studio/app/worktrees.js requestCloseTab): a tab mid-turn arms its ✕
 first and a second press ends it; an idle tab closes at once; a worktree with work to keep opens its popover before any arming.
 
 Real programs: the page modules under node, with no page drawn and a fake fetch that records the calls.

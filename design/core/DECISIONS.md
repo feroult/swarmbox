@@ -252,3 +252,5 @@ Not in the owner's request: each one can be changed. To be shown at the end, wit
 | 246 | A free topic between scripts has no replacement | A channel of messages in box-v1 | Nobody asked for one; the events of the box are there for who follows it |
 | 247 | A goal the Sysop cannot write on a full disk is refused to who sent it | Taken and failed later, as with the bus | Who sends it is there to be told |
 | 248 | `swarmbox-open` prints the path or the URL and exits 1 when nobody has the box before them, also when a page is open behind | Exit 0 when any page is open | The agent then still says the address |
+| 249 | `last_reply` of a session stays null for an agent in a terminal; who draws a list takes `replied` of the group `screens` | read every agent's transcript at each change and put it in the session | an agent's transcript is read only while somebody looks; in the session it would be read all the time, for nobody |
+| 250 | A word of the Studio for an error code nothing sends is an error of the tests | leave the old words | sixteen were left from the server that is gone, and nobody would ever have seen it |

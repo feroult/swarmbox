@@ -1,4 +1,4 @@
-"""Settings > MCP, the page's own rules (public/app/settings-mcp.js): a result of the registry becomes the config it adds, with what must be asked, and
+"""Settings > MCP, the page's own rules (studio/app/settings-mcp.js): a result of the registry becomes the config it adds, with what must be asked, and
 a server on this computer its host.containers.internal URL. What the box does with them is the core's group `mcp` (test_core_groups.mjs).
 
 Run: python3 -W error tests/fast/test_settings_mcp.py

@@ -11,7 +11,7 @@ import { judge, mustBeInside } from './rights.mjs';
 const API = /^\/(box|bots|voice|gateway)\/v1(?=[/?]|$)/;
 const DEVICE = /^\/device(?=[/?]|$)/;
 const BLOCK = new Set(['box', 'bots', 'voice', 'gateway']);
-// "The box answered, and not something before it": what a page waits for after a silence (public/app/box-call.js)
+// "The box answered, and not something before it": what a page waits for after a silence (studio/app/box-call.js)
 const INSTANCE = 'gateway';
 const isRead = (method) => method === 'GET' || method === 'HEAD';
 const FILE_HEADERS = ['content-type', 'content-length', 'content-range', 'accept-ranges', 'content-security-policy', 'x-frame-options', 'content-disposition'];

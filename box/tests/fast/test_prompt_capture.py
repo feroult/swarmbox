@@ -1,4 +1,4 @@
-"""What the user sends to an agent from its terminal, and where it is in the history (public/app/prompt-capture.js, docs/last-prompt.md).
+"""What the user sends to an agent from its terminal, and where it is in the history (studio/app/prompt-capture.js, docs/last-prompt.md).
 
 The keys the page sends give the prompt as typed; when a key makes that unsure (an arrow, Esc, a recalled prompt) the agent's input
 box on the screen gives it. The screens are the six agents' input lines as the PoC measured them (Claude Code, Codex, OpenCode,

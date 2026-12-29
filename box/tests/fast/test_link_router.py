@@ -1,4 +1,4 @@
-"""Where a web link of the Studio opens (public/app/link-router.js). In a browser tab every web link keeps its new browser tab. In the
+"""Where a web link of the Studio opens (studio/app/link-router.js). In a browser tab every web link keeps its new browser tab. In the
 installed app (display-mode standalone, iOS's navigator.standalone) a preview of the box opens in the link sheet, a loopback address of a
 shared port opens as that port's preview, a page of the Studio opens in its viewer or panel, and any other site still opens outside; a
 modified click always keeps the new tab.

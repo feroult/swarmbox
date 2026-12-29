@@ -6,7 +6,7 @@ and gets is the contract [gateway-v1](../../contracts/gateway-v1/README.md), sti
 ```
 a browser  ──> 127.0.0.1:<WEB_PORT> of the host, or Cloudflare ──> 7681 ──> gateway ──> /box, /bots, /voice   the API of each block (a socket)
 the app    ──> Cloudflare ──> /device/... , signed               ──> 7681 ──>         ──> a preview            127.0.0.1:<port>
-                                                                                      ──> everything else       the Web Studio (a socket)
+                                                                                      ──> everything else       the pages of the Web Studio (a folder)
 ```
 
 It runs with the box (`swarmbox-gateway`, step 10 of `serve`) unless `WEB=0`, which leaves the box with no port at all. `swarmbox-gateway restart` starts it
@@ -17,7 +17,8 @@ again: pages and telephones come back by themselves, and no block or agent notic
 1. **The name it was asked at.** `3030.example.com` is a preview, whatever the address says ([previews.md](previews.md)).
 2. **`/device/...`** is a paired device. Everything there is signed.
 3. **`/box/v1`, `/bots/v1`, `/voice/v1`, `/gateway/v1`** are the APIs of the box for its own pages. A page of another origin is refused.
-4. **Anything else** is the Web Studio's. While it starts, the gateway says so and the page opens by itself.
+4. **Anything else** is a page of the Web Studio: a finished file of `container/studio/`, which the gateway gives with the rules of what a page may load
+   ([web-terminal.md](web-terminal.md)).
 
 An API is passed on as it is: the gateway keeps no answer, retries nothing and reads only what it needs to judge. It writes the author of a request
 (`studio`, or `app` with the device), whatever was sent. A session that only a service of the box may open is refused to everybody at the port.
@@ -73,7 +74,7 @@ told and the place in the journals of the core and of the bots. A `devices.json`
 | `door.mjs` | the port: which of the four a request is, and who asks |
 | `keys.mjs`, `devices.mjs` | the signature, the paired devices |
 | `rights.mjs` | the permission each call needs, and which need the person |
-| `blocks.mjs` | the sockets of the blocks and of the Studio, asked and joined |
+| `blocks.mjs` | the sockets of the blocks, asked and joined |
 | `api.mjs`, `contract/` | what the gateway itself answers; copies of its schemas |
 | `previews.mjs`, `routes.mjs` | the previews |
 | `notices.mjs` | what is told, when and to whom |

@@ -1,4 +1,4 @@
-"""Settings › Local models and Voice keep the form while a job runs (public/app/settings-models.js, settings.js, voice.js): a download,
+"""Settings › Local models and Voice keep the form while a job runs (studio/app/settings-models.js, settings.js, voice.js): a download,
 tuning or engine update changes only its own text and bar, a redraw gives the focus back by id, an addon install on the Voice page does
 not take the field typed in; every failure is worded (never "Failed to fetch" or "HTTP 500"); Unload and Basalt Remove ask twice; the
 engine update's Cancel says it waits and words a failure; sizes and speeds are in the page's language; the voice probe follows the

@@ -343,7 +343,7 @@ export function beginResizeCycle(sess) {
   sess.resizeFallbackTimer = setTimeout(() => finishResizeCycle(sess), fallbackMs);
 }
 
-// What this window looks like when it asks for a size, for the server's size log (pty-size.log): the window, its pixel
+// What this window looks like when it asks for a size, for the core's log of sizes (traces/terminal.log): the window, its pixel
 // ratio, the terminal's box and its font. A wrong column count then shows which of them was off.
 function viewTag(sess) {
   try {

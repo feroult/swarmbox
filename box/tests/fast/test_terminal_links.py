@@ -1,4 +1,4 @@
-"""Multi-line terminal URL and path link reassembly (public/app/terminal-links.js).
+"""Multi-line terminal URL and path link reassembly (studio/app/terminal-links.js).
 
 Covers xterm soft-wraps, herdr-core attach hydration hard-wraps, and coding-agent TUI
 hard-wraps (Antigravity, Claude Code, Codex, OpenCode): indented paragraphs, bullet and
@@ -7,7 +7,7 @@ extensions (`.ht` + `ml`), wide Unicode prefixes, wrapped `file:///` and local p
 and false-positive guards (consecutive URLs, prose after a complete URL, list items,
 horizontal rules).
 
-Runs public/app/terminal-links.js under Node against the real @xterm/headless package.
+Runs studio/app/terminal-links.js under Node against the real @xterm/headless package.
 Run: python3 tests/fast/test_terminal_links.py
 """
 import json

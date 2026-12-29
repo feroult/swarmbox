@@ -1,4 +1,4 @@
-"""The Web Studio's first-run tour: public/app/tour.js (when it starts on its own, where its card goes, its steps and how it ends).
+"""The Web Studio's first-run tour: studio/app/tour.js (when it starts on its own, where its card goes, its steps and how it ends).
 
 Real program: the module under node, with a small stub page (document, elements, keyboard events) and a stub localStorage. The steps'
 words are checked by tests/fast/test_ui_i18n.py (every key exists in every locale). Run with: python3 -W error tests/fast/test_ui_tour.py

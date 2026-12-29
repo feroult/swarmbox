@@ -170,7 +170,7 @@ def _installed_agents(env, data_dir=None):
 
 
 def _discover_workspace_repos(home):
-    """Scan HOME (depth 1..2) for git repositories, matching server.mjs discoverProjects."""
+    """Scan HOME (depth 1..2) for git repositories, as the core's repos.mjs does."""
     repos = {}
     if not home or not os.path.isdir(home):
         return repos

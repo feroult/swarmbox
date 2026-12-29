@@ -1,4 +1,4 @@
-"""The storage notice of the sidebar (public/app/storage-notice.js): when the disk is worth a word, and that asking never keeps a sleeping box awake.
+"""The storage notice of the sidebar (studio/app/storage-notice.js): when the disk is worth a word, and that asking never keeps a sleeping box awake.
 
 Run: python3 -W error tests/fast/test_storage_notice.py
 """

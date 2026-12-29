@@ -52,7 +52,7 @@
     b.final = true;
   }
   // the first line of a note, without its Markdown marks: what the live line shows of it
-  // a note the reply already says: its words inside the reply, or most of them in it (bots-view.mjs `repeats`, the same rule: the fold
+  // a note the reply already says: its words inside the reply, or most of them in it (bot-view.js `repeats`, the same rule: the fold
   // of a finished turn is the same live and after a reload)
   const wordsOf = (s) => String(s || '').toLowerCase().replace(/[`*_#>\[\]()]/g, ' ').split(/[^\p{L}\p{N}]+/u).filter((w) => w.length > 2);
   function repeats(reply, note) {
@@ -65,7 +65,7 @@
     return nw.length >= 4 && nw.filter((w) => rw.has(w)).length / nw.length >= 0.7;
   }
   const firstLine = (s) => String(s || '').trim().split('\n')[0].replace(/[`*_#>]+/g, '').replace(/\s+/g, ' ').trim();
-  // the words of the live line in the interface's language (public/app/i18n.js sets SwarmBoxI18n), read when drawn; English without it
+  // the words of the live line in the interface's language (studio/app/i18n.js sets SwarmBoxI18n), read when drawn; English without it
   const tr = (key, en) => {
     const I = root.SwarmBoxI18n;
     return I && I.has(key) ? I.t(key) : en;

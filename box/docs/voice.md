@@ -140,12 +140,12 @@ recording, red dot and clock, when the microphone is really heard. An iPhone can
 
 ## Troubleshooting
 
-Each start of Speak and each failure of the microphone or the recognition is also one line of `<workspace>/.local/state/swarmbox/voice-client.log`
-(`voice.js` posts it to `/api/voice/event`): the event (`start`, `mic_ask`, `mic_error`, `mic_silent`, `mic_check`, `speech_error`, `no_engine`,
+Each start of Speak and each failure of the microphone or the recognition is also one line of `<workspace>/.local/state/swarmbox/core/traces/voice.log`
+(`voice.js` tells it to the core): the event (`start`, `mic_ask`, `mic_error`, `mic_silent`, `mic_check`, `speech_error`, `no_engine`,
 `upload_error`), the engine, the error's name, what the browser's Permissions API said (`permission=`), whether it was an iPhone's Home
 Screen app (`app=yes`), how long a start of the box's way took (`mic_ms=` until the system gave the microphone, `audio_ms=` for the
 page's audio after it), whether the box had answered `/voice/v1` yet (`health=`), and the device (`ua=`). Never the words or the audio.
-When Speak failed on a phone, read the last lines there. It moves to `voice-client.log.1` at 256 KB.
+When Speak failed on a phone, read the last lines there. It moves to `voice.log.1` at 2 MiB.
 
 What you see in the Web Studio, why, and what to do. The Studio says each of these in its own language (Settings › Box › Language), and a screen reader hears them, with *Listening*, *Transcribing* and *Sent*.
 

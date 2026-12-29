@@ -1,4 +1,4 @@
-"""A replayed terminal's links (public/app/answer-links.js) and what a tap is for (public/app/terminal-tap.js), under node against the
+"""A replayed terminal's links (studio/app/answer-links.js) and what a tap is for (studio/app/terminal-tap.js), under node against the
 real @xterm/headless. The taps themselves, in a browser: tests/slow/test_studio_links.py.
 
 Run: python3 tests/fast/test_answer_links.py

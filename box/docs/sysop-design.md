@@ -3,8 +3,8 @@
 Status: implemented; this page keeps the decisions that hold in the code today and why. How to use the sysop: [sysop.md](sysop.md).
 
 The code is `container/addons/sysop/lib/swarmbox_sysop/` (the service, the MCP server, the model, automations, sessions, the
-feed of the sessions, summaries), the agents' `agent/chat.mjs` (how each one is closed and read) and `agent/agent.conf`, and the Web Studio's
-`container/web/herdr/` (`bots-link.mjs`, `bots-view.mjs`, `public/app/sysop-chat.js`), which knows it only by the bots service ([bots.md](bots.md)).
+feed of the sessions, summaries), the agents' `agent/chat.mjs` (how each one is closed and read) and `agent/agent.conf`, and `container/bots/goals/`,
+its side of the bots service ([bots.md](bots.md)), by which every client knows it (in the Web Studio, `studio/app/sysop-chat.js`).
 
 ## Why a CLI brain behind MCP
 
@@ -83,13 +83,13 @@ happens, in order and resumable, with no polling hop between the model and the s
   for parallel calls. The item of the call has the same id. Antigravity passes no id.
 - **inotify and replay.** `events.jsonl` is the broker: the bots service watches it with inotify (a slow poll is the fallback) and tells whoever listens, and a page that
   connects gets the goal's events so far, compacted (consecutive deltas of one block merged, which loses nothing), then the live ones. A
-  reloaded page, a phone, a restarted service lose nothing. The bus is not the transport: one connection per publish, no replay.
+  reloaded page, a phone, a restarted service lose nothing.
   Under backpressure a block's deltas are joined for that client; nobody blocks or buffers without bound.
-- **Pacing** (`paceLive` in `public/app/sysop-chat.js`). The deltas come unevenly: free text in a steady ~30 chunks a second, a call's
+- **Pacing** (`paceLive` in `studio/app/sysop-chat.js`). The deltas come unevenly: free text in a steady ~30 chunks a second, a call's
   arguments smoothly with one model and in bursts with another (a whole reply in 0.1 s), thinking as a hidden block that can last seconds. So
   the page reveals a burst at a steady rate that catches up within a few hundred milliseconds, and shows "thinking" from a thinking block's
   start.
-- **Following a run** (`public/app/sysop-follow.js`). A `run` that is allowed sends `typing` (the tab, an agent or a shell) just before it
+- **Following a run** (`studio/app/sysop-follow.js`). A `run` that is allowed sends `typing` (the tab, an agent or a shell) just before it
   types: the send's check and the settled screen that `call.end` waits for take up to several seconds. On a phone, a page that gets it live
   with the Sysop's sheet up closes the sheet and shows that tab, its newest lines. A desktop never moves (its panel sits beside the
   terminal), nor does a replay, a schedule's or trigger's run, or a hidden page.
@@ -120,7 +120,7 @@ data with a nonce.
 The Sysop does not watch the tabs: the core of the box does ([core.md](core.md)). `feed.py`, a thread of the service, asks the core for its events
 one held page after another (`GET /v1/events?after=…&wait_s=50`), finds the tab of each session (`swarmbox session list`, by the session it names) and
 gives each part what concerns a tab: `start`, `status`, `blocked`, `resumed`, `stalled`, `cwd`, `gone`. The triggers and the follow-ups, the names, the
-summaries and the digests follow it in the same process; a shell is told only to the triggers. No model, no Web Studio and no bus are in the way.
+summaries and the digests follow it in the same process; a shell is told only to the triggers. No model and no Web Studio are in the way.
 
 - **Nothing is missed over a restart of the service**: the cursor and what was known of each session are in `<SB_RUN_DIR>/sysop/feed.json`.
 - **When the core cannot go on from there** (another journal) the sessions of now are compared with the known ones, and what changed is told once.

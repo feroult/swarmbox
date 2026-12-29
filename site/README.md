@@ -7,7 +7,7 @@ animate in when `main.js` runs.
 
 **Through the Web Studio** (inside the box). Print the path in any Studio terminal (`realpath index.html`) and click it: a click
 opens the side drawer, and Ctrl/Cmd-click opens the full-page viewer in a new tab. `swarmbox-open "$PWD/index.html"` opens it for
-you. This works at home and through the tunnel alike; do not build `127.0.0.1:7681/api/files/...` URLs by hand.
+you. This works at home and through the tunnel alike; do not build `127.0.0.1:7681/...` URLs by hand.
 
 **With any static server:**
 

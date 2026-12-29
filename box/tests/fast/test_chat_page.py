@@ -1,5 +1,5 @@
 """The page of the Chat without a browser (docs/chat-mode.md, "The page"): the fold of a conversation and the blocks it is drawn in
-(public/app/chat-model.js), the text that is still being written (chat-text.js), and the catalogue (public/chat-catalog.js), which must have
+(studio/app/chat-model.js), the text that is still being written (chat-text.js), and the catalogue (studio/chat-catalog.js), which must have
 every card there is. What needs a browser is in tests/slow/test_chat_browser.py.
 
 Run: python3 tests/fast/test_chat_page.py

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""The Previews page (public/previews.js) and the Studio toolbar's Previews badge (public/app/studio-dock.js).
+"""The Previews page (studio/previews.js) and the Studio toolbar's Previews badge (studio/app/studio-dock.js).
 
 Tests theme syncing from the box's settings, status dot accessible names and command titles, and the dock button's accessible name.
 Run with: python3 -W error tests/fast/test_previews_page.py

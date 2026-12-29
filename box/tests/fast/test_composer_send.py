@@ -1,7 +1,7 @@
-"""A failed send keeps what the user typed (public/app/composer-send.js composerSender, G52): the composer is cleared only after the
+"""A failed send keeps what the user typed (studio/app/composer-send.js composerSender, G52): the composer is cleared only after the
 Sysop took the goal; a failure keeps the text with the cursor at its end and shows "Not sent · <reason>" with Retry until a send works
 or the text changes; one request at a time. And the Sysop's header dot turns --warn, titled Offline, while the events socket is down
-(public/app/connection.js syncConnection).
+(studio/app/connection.js syncConnection).
 
 Real programs: the page modules under node, with plain objects for the elements and a fetch-like stub.
 Run with: python3 -W error tests/fast/test_composer_send.py

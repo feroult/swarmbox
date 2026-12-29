@@ -1,4 +1,4 @@
-"""Links in the Studio's terminal under a finger, in headless Chromium at a phone's size: the worktree's server.mjs over a private
+"""Links in the Studio's terminal under a finger, in headless Chromium at a phone's size: the worktree's blocks over a private
 herdr-core (tests/support/studio_support.py, which says why nothing of it reaches the box it runs in).
 
 An agent's tab prints what Claude Code prints: a Markdown link as an OSC 8 hyperlink in blue, a bare path, an https address, and its

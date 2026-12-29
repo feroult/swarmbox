@@ -17,7 +17,7 @@ from helpers import ROOT  # noqa: E402
 WEB = os.path.join(ROOT, "container", "studio")
 
 class PageReducer(unittest.TestCase):
-    """public/sysoplive.js: what the panel draws of the running goal from its events"""
+    """studio/sysoplive.js: what the panel draws of the running goal from its events"""
 
     def test_a_goal_as_the_panel_sees_it_and_the_paced_reveal(self):
         if not shutil.which("node"):
@@ -26,7 +26,7 @@ class PageReducer(unittest.TestCase):
 const assert = require('node:assert/strict');
 const fs = require('fs'), vm = require('vm');
 const ctx = { module: { exports: {} } };
-vm.runInNewContext(fs.readFileSync(%s, 'utf8'), ctx);     // as public/tabrefs.js is tested: the file as the page loads it
+vm.runInNewContext(fs.readFileSync(%s, 'utf8'), ctx);     // as studio/tabrefs.js is tested: the file as the page loads it
 const R = ctx.module.exports;
 const plain = (x) => JSON.parse(JSON.stringify(x));      // objects of the vm's realm, compared by value
 const L = { ...R, parts: (g, f) => plain(R.parts(g, f)) };

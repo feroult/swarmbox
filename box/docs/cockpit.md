@@ -1,53 +1,50 @@
 # The terminal cockpit
 
-`swarmbox` (or `sx`) opens the terminal cockpit in your host terminal: a sidebar with the tabs and their OSC 7501 state, the active
-terminal in 24-bit colour, and the panel of the sysop, with nothing installed on the host. It is `container/web/herdr/cockpit.mjs`, run in
-the box by `mux_attach_interactive` of `container/scripts/mux/herdr.sh`; `SWARMBOX_HERDR_RAW=1`, or a missing `cockpit.mjs`, gives
-`hc attach` instead. `swarmbox <command>` does not use it: it attaches to the command's own terminal with `hc attach`, so exit codes and
-detaching stay exact. The cockpit, the Web Studio ([web-terminal.md](web-terminal.md)), `swarmbox-tabs` and the sysop are clients of the
-same herdr-core daemon and see the same terminals.
+`swarmbox` (or `sx`) opens the terminal cockpit in your host terminal: a sidebar with the terminals of the box and their state, the active
+one in 24-bit colour, and the panel of the main bot, with nothing installed on the host. It is `container/cockpit/main.mjs`, run in
+the box by `mux_attach_interactive` of `container/scripts/mux/herdr.sh`; `SWARMBOX_HERDR_RAW=1` gives `hc attach` instead.
+`swarmbox run <command>` does not use it: it attaches to the command's own terminal with `hc attach`, so exit codes and detaching stay
+exact.
 
-## Shared code
+The cockpit is a client of the box, as the Web Studio and the app are: what it shows and asks goes through [box-v1](core.md) and
+[bots-v1](bots.md), on their sockets. So a terminal has the same name, state and size rule everywhere, and the panel is that of the main
+bot, whatever it is called, or of the first that talks when nobody was chosen.
 
-`container/web/herdr/hc-client.mjs` is shared by the Studio (`server.mjs`) and the cockpit:
-
-- `HerdrClient`: the framed JSON-RPC client over `hc connect` (`FRAME_DATA`, `FRAME_CREDIT`, `FRAME_CLOSE`, `FRAME_RESIZE`,
-  `FRAME_FOCUS`), with `CREDIT` flow control and a reconnect backoff.
-- `isHiddenTerminal(term)`: true for a terminal labelled `swarmbox.role=sysop`, so neither client lists it as a tab.
-- `readActiveTab()` / `writeActiveTab()`: `$SB_RUN_DIR/herdr-active-tab`.
-- It re-exports the themes (`HERDR_THEMES`, `THEME_ORDER`, `DEFAULT_THEME`, `readSavedTheme`, `saveTheme` from `themes.mjs`).
-
-The panel of the bot is shared too: `bots-link.mjs` follows the main bot on the socket of the bots service ([bots.md](bots.md)) and `bots-view.mjs`
-turns what it says into what both of them draw, with the terminals that wait for an answer (OSC 7501 `blocked`). Its name comes from the service.
-
-The eight themes (five dark, three light; [theme.md](theme.md)) are the setting `theme` of the box, so the Studio and the
-cockpit show the same one.
+| File (`container/cockpit/`) | What it does |
+|---|---|
+| `main.mjs` | the program: the terminal of the person, its keys and its size |
+| `box.mjs` | the box, through its API: the terminals, the settings, what is typed and drawn |
+| `bot.mjs` | the bot of the panel, through its API |
+| `session.mjs` | what the cockpit does: it follows, opens, closes and asks |
+| `keys.mjs`, `input.mjs` | the keys, and what each does |
+| `pane.mjs`, `chrome.mjs`, `ansi.mjs` | the drawing |
+| `themes.mjs`, `words.mjs` | the colours of the eight themes ([theme.md](theme.md)); the words |
 
 ## Layout
 
 The screen is drawn from an `@xterm/headless` buffer per terminal, as rows of 24-bit ANSI; only the rows that changed are written,
 inside synchronized output (`\x1b[?2026h` ... `\x1b[?2026l`). Below 40×12 the frame is one line, "Terminal too small: needs 40×12, now
-W×H". `computeLayout` in `cockpit-ansi.mjs` places the panes:
+W×H". `computeLayout` in `ansi.mjs` places the panes:
 
-- **Top bar** (1 row): the brand, the active tab and its state or folder, from 96 columns the sysop's state (when its panel is closed or
+- **Top bar** (1 row): the brand, the active tab and its state or folder, from 96 columns the bot's state (when its panel is closed or
   an action waits) and the theme, from 112 the
-  clock, and `^A ?`. A click on its left end toggles the tab list, on its right part the sysop panel.
+  clock, and `^A ?`. A click on its left end toggles the tab list, on its right part the panel of the bot.
 - **Tab list** (19 to 25 columns, a fifth of the width; shown from 100 columns, never under 72): the numbered tabs with their state dots
   (green idle or done, accent working, amber blocked, red error), a progress or blocked line when there is room, "+ New tab" and the theme
   row.
 - **Terminal**: the active buffer, with scrollback by `Shift+PgUp`/`PgDn` or the wheel. It keeps at least 30 columns; when both side
   panels do not fit, the one toggled last stays.
-- **Sysop panel** (26 to 36 columns, 28% of the width; shown from 124 columns, from 80 while an action waits, and while the goal box has
+- **Panel of the bot** (26 to 36 columns, 28% of the width; shown from 124 columns, from 80 while an action waits, and while the goal box has
   focus; never under 78): the state, the activity, a pending action with a countdown and **Allow** / **Veto**, a tab blocked on a dialog
   with **Allow** / **Deny** (they type `y` or `n` into that tab), and the goal box. Stopping a running goal is `Ctrl+A X`.
 
 ## Keys
 
-Every binding is in `cockpit-keys.mjs`; the footer and the help are built from it, and `tests/fast/test_cockpit_words.py` feeds each
-key through `cockpit-input.mjs`. Any other key goes to the active terminal.
+Every binding is in `keys.mjs`; the footer and the help are built from it, and `tests/fast/test_cockpit_keys.mjs` feeds each
+key through `input.mjs`. Any other key goes to the active terminal.
 
 - **`Ctrl+A`, then:** `1`..`9` a tab; `n` / `p` next / previous; `c` a new shell tab; `C` a new tab of the default agent; `x` close the
-  active tab (not the last); `b` the tab list; `s` the sysop panel; `g` the goal box; `a` allow what the sysop waits on (or `y` to a
+  active tab (not the last); `b` the tab list; `s` the panel of the bot; `g` the goal box; `a` allow what the bot waits on (or `y` to a
   blocked tab); `v` veto it (or `n` to a blocked tab; it does not stop a running goal); `X` stop the running goal; `t` the next theme;
   `Ctrl+A` a literal `Ctrl+A`; `?` the help (any key closes it); `d` or `q` detach (every terminal keeps running).
 - **`Alt` layer** (any case): `Alt+1..9`, `Alt+N` (new shell), `Alt+B`, `Alt+S`, `Alt+G`, `Alt+T`. The cockpit always takes Alt+B, Alt+T
@@ -61,35 +58,13 @@ key through `cockpit-input.mjs`. Any other key goes to the active terminal.
 
 ## Languages
 
-Every word of the cockpit comes from `cockpit-i18n.mjs`, in en-US and pt-BR. The language is the box's setting `language.people`
+Every word of the cockpit comes from `words.mjs`, in en-US and pt-BR. The language is the box's setting `language.people`
 (the Studio's too, [web-terminal.md](web-terminal.md)); with `auto`, `LC_ALL`, else `LC_MESSAGES`, else `LANG` decides (`pt*` gives
 pt-BR). It is read once, at start.
 
 ## Failures
 
-- A failed action is a sentence that says what happened and what to do (the daemon gone, a tab that no longer exists, `swarmbox-tabs`
-  failing, the sysop missing or not running, nothing waiting, a timeout); anything else keeps the last 48 characters of the raw error.
-- When the `hc connect` connection drops, `HerdrClient` reconnects with its backoff. Meanwhile the pane shows "Reconnecting to the
-  terminals…" over the last output, a key typed is refused with one toast, and when the connection is back a toast says so and the active
-  tab is attached again.
-
-## The sysop's terminal
-
-`swarmbox-sysop serve --dock` starts `HerdrBridge` (`container/addons/sysop/lib/swarmbox_sysop/agent.py`, through `ui_host.py`). It seeds
-`~/.config/herdr-core/templates/sysop.md` once, and when herdr-core has no terminal labelled `swarmbox.role=sysop` it starts one:
-`hc run --bg --keep --no-parent --name sysop --label swarmbox.role=sysop -- swarmbox-sysop agent`. The Studio, the cockpit and
-`swarmbox-tabs` hide that terminal; `hc ls` shows it.
-
-The terminal reports the sysop's state with OSC 7501 (`state.line_of`), checked against herdr-core 0.1.21:
-
-| Sysop state | OSC 7501 | Title (OSC 0) |
-| --- | --- | --- |
-| `idle` | `\x1b]7501;state=idle\x07` | `sysop · idle` |
-| `working` / `queued` | `\x1b]7501;state=working\x07` | `sysop · <sentence>` |
-| `allow?` / `sending` | `\x1b]7501;state=blocked:kind=permission\x07` | `sysop · allow? <sentence>` |
-| `done` | `\x1b]7501;state=done\x07` | `sysop · done` |
-| `failed` / `stopped` | `\x1b]7501;state=error\x07` | `sysop · <state>` |
-
-It prints the goal's steps as text and reads lines typed into it (or `hc send sysop "..."`): while an action waits, `y`, `yes`, `allow`,
-`approve`, `ok` approve and `n`, `no`, `veto`, `deny`, `reject`, `cancel` refuse; `/stop` (or `stop`) stops the goal and the queue; `/status` prints the state and recent goals;
-any other text is published as a goal on the bus (source `agent`).
+- A failed action is a sentence that says what happened and what to do; what the box answers in its own words is shown as it is, cut to one line.
+- When the box does not answer, the pane shows "Reconnecting…" over the last output, a key typed is refused with one line, and after 10
+  seconds it says how to leave and what to run on the host. When the box is back, the terminal is drawn again and keys go to it.
+- What is typed before a new terminal is there is kept for it. It never goes to the one that was active before.

@@ -69,7 +69,7 @@ export function archivedSessionsOf(rawSysop) {
   return all.filter((s) => s && s.archived && s.id !== 'default');
 }
 
-// a session's turns: the snapshot sends each turn once (bots-view.mjs, G36), the default session's as the top-level `turns`
+// a session's turns: the snapshot sends each turn once (bot-view.js, G36), the default session's as the top-level `turns`
 export function turnsOf(rawSysop, s) {
   if (s && Array.isArray(s.turns)) return s.turns;
   return s && s.id === 'default' && rawSysop && Array.isArray(rawSysop.turns) ? rawSysop.turns : [];

@@ -1,4 +1,4 @@
-// The Web Studio's words of the `usage` namespace (the /usage page and the Studio's Usage panel, public/usage.js): t('usage.<key>').
+// The Web Studio's words of the `usage` namespace (the /usage page and the Studio's Usage panel, studio/usage.js): t('usage.<key>').
 // Every locale has the same keys, placeholders and plural forms (tests/fast/test_ui_i18n.py); en-US is the fallback of a missing key.
 // The kinds of token keep the vendors' own words (input, output, cache read, cache write, cache hit): the people reading are developers.
 export default {

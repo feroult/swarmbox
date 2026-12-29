@@ -1,7 +1,5 @@
 // The engine's door: HTTP with JSON on a unix socket of the run folder, which only the box's own user can open. No port, so no web page
-// can reach it; the Web Studio (routes-chat.mjs) and swarmbox-tabs are its clients. A stream is one JSON object per line.
-import { execFile } from 'node:child_process';
-import fs from 'node:fs';
+// can reach it; the core of the box and swarmbox-tabs are its clients. A stream is one JSON object per line.
 import http from 'node:http';
 import path from 'node:path';
 import { ChatError } from './engine.mjs';
@@ -23,32 +21,6 @@ async function bodyOf(req) {
   try { o = JSON.parse(Buffer.concat(parts).toString('utf8')); } catch (_) {}
   if (!o || typeof o !== 'object') throw new ChatError('bad_body', 'JSON, please', 400);
   return o;
-}
-
-// The files under a folder Git does not know, the nearest first, up to a number that is read in a moment
-async function walk(root, max = 5000) {
-  const out = [];
-  for (const queue = ['']; queue.length && out.length < max;) {
-    const dir = queue.shift();
-    const list = await fs.promises.readdir(path.join(root, dir), { withFileTypes: true }).catch(() => []);
-    for (const f of list) {
-      if (f.name.startsWith('.') || f.name === 'node_modules') continue;
-      if (f.isDirectory()) queue.push(path.join(dir, f.name)); else out.push(path.join(dir, f.name));
-    }
-  }
-  return out;
-}
-
-// The files of a folder that match some letters, the shortest paths first.
-function filesOf(cwd, query) {
-  const words = query.toLowerCase();
-  const pick = (list) => list.filter((f) => f && f.toLowerCase().includes(words)).sort((a, b) => a.length - b.length || a.localeCompare(b)).slice(0, 20);
-  return new Promise((resolve) => {
-    execFile('git', ['-C', cwd, 'ls-files', '-co', '--exclude-standard'], { maxBuffer: 64 << 20, timeout: 5000 }, (err, out) => {
-      if (!err) { resolve(pick(out.split('\n'))); return; }
-      walk(cwd).then((list) => resolve(pick(list)));
-    });
-  });
 }
 
 export function createApi(engine) {
@@ -88,7 +60,6 @@ export function createApi(engine) {
         if (kind === 'health') { json(res, 200, { ok: true, boot: engine.boot, chats: engine.chats.size }); return; }
         if (kind === 'agents') { json(res, 200, { agents: await engine.agents() }); return; }
         if (kind === 'past') { json(res, 200, { past: await engine.past(url.searchParams.get('agent'), url.searchParams.get('cwd') || engine.env.HOME) }); return; }
-        if (kind === 'files') { json(res, 200, { files: await filesOf(url.searchParams.get('cwd') || engine.env.HOME, url.searchParams.get('q') || '') }); return; }
         if (kind === 'stream') {
           stream(req, res, (say) => {
             const is = shown(url.searchParams);

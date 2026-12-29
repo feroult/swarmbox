@@ -56,7 +56,7 @@ export function restoreFocus(root, spot) {
   if (found) found.focus({ preventScroll: true });
 }
 
-// ---- The words of a step: `act` ({fn, args}, bots-view.mjs) in the interface's language, what it did (the list of a turn)
+// ---- The words of a step: `act` ({fn, args}, bot-view.js) in the interface's language, what it did (the list of a turn)
 // or, with `live`, what it is doing. Empty for a step the page has no words for (the server's English label is shown then).
 export function actWords(act, live = false) {
   if (!act || typeof act.fn !== 'string' || !act.fn) return '';
@@ -546,7 +546,7 @@ export function renderReplyText(text, streaming = false) {
 // ---- The running goal, live (docs/sysop-design.md, "Streaming"): a reducer over the goal's events (sysop_events from the gateway, in seq
 // order), drawn into the running turn only. What the model chose, typed, waits for and wrote shows as it happens; a burst of text is
 // revealed at a steady pace that catches up within a few hundred milliseconds. The snapshot keeps the finished turns.
-const Live = typeof window !== 'undefined' ? window.SbSysopLive : null;          // public/sysoplive.js: the reducer (pure, tested in Node)
+const Live = typeof window !== 'undefined' ? window.SbSysopLive : null;          // studio/sysoplive.js: the reducer (pure, tested in Node)
 const liveGoals = new Map();     // gid -> the reducer's state of that goal
 const lastTurns = new Map();     // gid -> the snapshot's turn (prompt, started) for a redraw between snapshots
 const liveActs = new Map();      // gid -> the last step of its live events ({fn, args}): the phone capsule names its target
@@ -886,7 +886,7 @@ const runCount = (turns) => turns.reduce((n, r) => n + 1 + (Number(r.folded) || 
 // a run with news: it notified the user (G72). Nothing else makes a news sub-line: a run that ended with words and no notify (a first
 // run's "Baseline saved…", "pulse ok", a reply unlike the last one) is a plain run of its row, which reads its words
 const isNews = (turn) => Boolean(turn && plainRun(turn) && notified(turn));
-// a run's one time (G75): when it ended (bots-view.mjs `t`, the time Now and Events show for it), while it goes when it started
+// a run's one time (G75): when it ended (bot-view.js `t`, the time Now and Events show for it), while it goes when it started
 const runAt = (turn) => Number(turn && (turn.t || turn.ended || turn.started)) || 0;
 
 // The run numbers of these runs, as the row says them: "run 4", "runs 1–5", "runs 2–3, 5" (never a range across a run that is not
@@ -1932,7 +1932,7 @@ function markResent(id) {
 // one request per turn: a second tap while the first is out does nothing (as the composer's own send, G52)
 const resending = new Set();
 
-// The sysop's login as the last snapshot said it (bots-view.mjs), and the newest goal of the user that failed for want
+// The sysop's login as the last snapshot said it (bot-view.js), and the newest goal of the user that failed for want
 // of one: Connect offers it again once connected (sysop-connect.js)
 let currentLogin = null;
 const LOGIN_CODES = new Set(['brain_login', 'brain_paused_login']);

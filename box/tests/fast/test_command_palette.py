@@ -1,5 +1,5 @@
-"""The Web Studio's command palette (Ctrl/Cmd+K): the fuzzy search of public/app/palette-match.js, and the commands, the key and the
-Park of public/app/palette.js over a state the test sets.
+"""The Web Studio's command palette (Ctrl/Cmd+K): the fuzzy search of studio/app/palette-match.js, and the commands, the key and the
+Park of studio/app/palette.js over a state the test sets.
 
 Real programs: the page modules under node, with no page (the palette's box is not drawn) and a fake fetch that records the calls.
 Run with: python3 -W error tests/fast/test_command_palette.py

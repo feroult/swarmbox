@@ -10,10 +10,10 @@
 // when the port is shared and the parent is `localhost` or a domain of the previews, and refused otherwise. A request whose first
 // label is the name of a shared port is proxied to it; any other name is the Studio's, as are the hosts the pages of the box are
 // reached at, which no preview can take. A preview is
-// another origin than the Studio, so its scripts cannot call /api/* with the Studio's origin, nor open its websockets.
+// another origin than the Studio, so its scripts cannot call the APIs of the box with the Studio's origin, nor open its websockets.
 //
 // Two paths of a served preview are the box's, not its app's, for the login that may stand in front of the box (Cloudflare Access, a
-// cloud's own), which is kept per address and which no frame can show (public/app/preview-signin.js):
+// cloud's own), which is kept per address and which no frame can show (studio/app/preview-signin.js):
 //   /__swarmbox/frame                 a page that tells the Studio framing it that this address answers in a frame
 //   /__swarmbox/return?studio=<host>  back to the Studio at <host>, one that may frame this preview: the window came here to sign in
 //

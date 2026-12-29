@@ -20,7 +20,7 @@ Code: `container/chat/`, in Node, with no dependency.
 | Part | File | What it does |
 |---|---|---|
 | Holder | `holder.mjs` | one small process per live agent. It owns the agent's stdin and stdout, writes every message to `log.jsonl` and offers a socket. It understands nothing, so it almost never changes |
-| Engine | `engine.mjs`, `main.mjs` | the conversations, their processes, the terminal and back. A service of its own (`swarmbox-chat`, step 10b of `serve`), not a part of the Studio's server: it works with no page open |
+| Engine | `engine.mjs`, `main.mjs` | the conversations, their processes, the terminal and back. A service of its own (`swarmbox-chat`, step 10b of `serve`): it works with no page open |
 | State | `session.mjs` | one conversation in the common format: a **fold of its log**, so an engine that crashes or is updated reads the log again and reconnects; the agent never notices |
 | Adapter | `agent/chat.mjs` of the addon | one agent's protocol to the common format. No drawing, no storage, no network |
 | ACP | `acp.mjs` | the adapter of any agent that speaks the Agent Client Protocol; the addon adds its command and its names |
@@ -112,7 +112,7 @@ What differs, on purpose:
 Plain JavaScript, like the rest of the Studio. New agent asks **Open as: Terminal or Chat** for an agent that has both (Terminal until somebody
 chooses, then the last choice), and always starts a new conversation. The top bar moves an open conversation from one to the other.
 
-| File (`public/`) | What it does |
+| File (`container/studio/`) | What it does |
 |---|---|
 | `app/chat-model.js` | one conversation as the page knows it: a fold of the numbered changes, what must be drawn again, the blocks it is drawn in. No DOM |
 | `app/chat-text.js` | Markdown that is still being written |

@@ -1,4 +1,4 @@
-"""The file viewer's renderers (public/viewer/controller.js, renderers.js) in Node, on a small fake DOM and a fake fetch.
+"""The file viewer's renderers (studio/viewer/controller.js, renderers.js) in Node, on a small fake DOM and a fake fetch.
 
 Covers what the viewer draws when a file is binary whatever its name, long, or does not load: the binary card, the code table built in
 chunks and capped at CODE_LINE_LIMIT lines, Wrap and Formatted, HTML › Source failing or answering late, media that fail to load, zoom

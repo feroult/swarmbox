@@ -1,4 +1,4 @@
-"""The Web Studio's background requests (public/app/background.js, docs/power.md "Background requests"): what a timer of the page
+"""The Web Studio's background requests (studio/app/background.js, docs/power.md "Background requests"): what a timer of the page
 sends carries X-SwarmBox-Background: 1 (a WebSocket, swarmbox_background=1), what a person or the page's load causes does not; the
 hourly update check skips a hidden tab and reads when it shows again (box-update.js); the previews badge polls every 30 s, every
 5 minutes after 10 minutes without input, and at once on the next input (studio-dock.js); and a 503 a host answers keeps what shows,

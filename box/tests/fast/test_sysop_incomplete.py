@@ -1,7 +1,7 @@
 """A turn that did not finish never reads "Done" (G74): a goal the sysop ended as incomplete (no accepted `done`: the brain stopped, or the
 CLI refused every call it made by a bare name) keeps its code in the snapshot beside its last words, and its refused calls are failed steps
 (bots/goals/shape.mjs). The panel draws a warn foot "Didn't finish" with one "Try again" (G59's guard: one request), and
-the phone's strip never says how a turn ended while that turn's own foot is on screen (public/app/sysop-chat.js syncLiveStrip).
+the phone's strip never says how a turn ended while that turn's own foot is on screen (studio/app/sysop-chat.js syncLiveStrip).
 
 Real programs: the store and the panel's modules under Node, over the small fake document of test_sysop_labels.py.
 Run with: python3 -W error tests/fast/test_sysop_incomplete.py

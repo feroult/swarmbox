@@ -8,7 +8,7 @@ tests/
   run.sh              the one runner (sh tests/run.sh [loop|commit|smoke|fast|slow|all|e2e|macos] ...)
   fast/               no real herdr-core, browser, Podman or network, no long waits. The default. dev/check.sh and the pre-push hook run it.
   slow/               integration: a pty, Podman, the image. Skips with a message when a program is missing.
-  e2e/                harnesses with the real `claude` (manual, never in a default run; empty since the tmux removal)
+  e2e/                whole boxes in nested Podman with the real agents (manual, never in a default run; its README)
   support/            helpers.py (FakePodman and friends), *_support.py, areas.py, fixtures/, reap_run.py, runner.py, macos.list
 ```
 
@@ -23,15 +23,15 @@ sh tests/run.sh                         # fast, in parallel (-j: the CPUs up to 
 sh tests/run.sh slow                    # slow (3 files at a time): in a container, see below
 sh tests/run.sh all                     # fast, then slow
 sh tests/run.sh macos                   # the fast files of support/macos.list: what the macOS job runs
-sh tests/run.sh --only test_bus.py      # one file, wherever it is (a name that does not exist is an error)
+sh tests/run.sh --only test_tabs.py      # one file, wherever it is (a name that does not exist is an error)
 sh tests/run.sh --list | --fail-fast | --repeat 3 | --werror | -j 16 | --timing 25 | --timeout 600 | --durations 10
-python3 tests/fast/test_bus.py          # one file directly (the usual way when you work on it)
+python3 tests/fast/test_tabs.py          # one file directly (the usual way when you work on it)
 sh dev/test-slow.sh                     # slow, in Podman, in the image of dev/test-image/Containerfile (built when missing)
 sh dev/test-slow.sh fast                # fast in the same offline, read-only container: the world of a CI runner
 sh dev/check.sh                         # shellcheck + the fast tests in a clean environment (also run by the pre-push hook)
 ```
 
-`loop` maps uncommitted changes (or `--since <ref>`) through `support/areas.py` to matching `fast/` tests plus the static guards; edits to shared infrastructure or unmapped files fall back to the full `fast` suite, and a clean tree runs only the guards. Pass `--no-fail-fast` to keep running after a failure. `--area` accepts `guards`, `herdr`, `sysop`, `studio-sysop` (the Studio's sysop chat, CSS and words), `voice`, `host`, `tabs`, `bus`, `worktree`, `addons`, `chat`, `core`, `stack`, `release`, and `runner`. `--fail-fast` stops scheduling and terminates running jobs on the first failing file.
+`loop` maps uncommitted changes (or `--since <ref>`) through `support/areas.py` to matching `fast/` tests plus the static guards; edits to shared infrastructure or unmapped files fall back to the full `fast` suite, and a clean tree runs only the guards. Pass `--no-fail-fast` to keep running after a failure. `--area` accepts `guards`, `herdr`, `sysop`, `studio-sysop` (the Studio's sysop chat, CSS and words), `voice`, `host`, `tabs`, `start`, `worktree`, `addons`, `chat`, `core`, `stack`, `release`, and `runner`. `--fail-fast` stops scheduling and terminates running jobs on the first failing file.
 
 On Linux the runner splits the fast files into units (a file, a group of its classes, or the methods of one long class) and starts the longest first. It plans them from the
 durations of the last runs, which every forked file reports per class and per test: they are kept in `$XDG_CACHE_HOME/swarmbox-tests/timings.json`
@@ -73,8 +73,8 @@ a wait that cannot be injected. The rules:
   Shared code goes to `support/`.
 - `slow/smoke_image.py` is the image smoke test (not a unittest file, so the runner does not collect it): `SWARMBOX_IMAGE_BUILD=1 python3 tests/slow/smoke_image.py`.
 
-**e2e** is for what costs money or minutes and needs a login or a soak. The harnesses of version 1 drove tmux and went with it; a new one
-starts the container itself, passes the Claude login without printing it, and is never part of `all`.
+**e2e** is for what costs money or minutes and needs a login: a harness starts its own box, passes the logins without printing them, and is
+never part of `all` ([e2e/README.md](e2e/README.md)).
 
 ## Adding a test
 
@@ -102,8 +102,7 @@ A test that passes on a quiet machine and fails on a loaded one is a bug of the 
 - Wait for the effect, not for a duration: `support/waiting.py` `wait_until(fn, seconds)`. Where a service writes two things one after the other (the
   state file of a goal, then its audit line), wait for the LAST one. A supervisor that starts a child in the background is not started yet when its readiness
   marker appears.
-- Do not assert an exact split of work between threads that read a socket (`5` and `5`): the bus does not give a message to a member that has not read the last one,
-  so a slow reader changes the split. Wait for each read before the next publish, or assert the sum.
+- Do not assert an exact split of work between threads or readers of a socket (`5` and `5`): a slow one changes it. Assert the sum.
 - A file that is cut and rewritten (the log trimmer) is empty for a moment: wait for the finished content, not for the size.
 - End what the test starts in `addCleanup`, with the same environment that started it.
 - Check a new test the way a loaded CI runner would: `taskset -c 0,1 sh tests/run.sh --only test_x.py --repeat 20` while four `python3 -c 'while True: pass'`

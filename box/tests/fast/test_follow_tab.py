@@ -1,5 +1,5 @@
-"""Which switches of the box's active tab a Web Studio page follows (public/app/follow-tab.js), and what the server says of each one
-(hc-client.mjs activeTab): who moved it, for the pages and the size log.
+"""Which switches of the box's active tab a Web Studio page follows (studio/app/follow-tab.js), and what the server says of each one
+(core/front.mjs): who moved it, for the pages and the size log.
 
 Real programs: the modules under node.
 Run with: python3 -W error tests/fast/test_follow_tab.py

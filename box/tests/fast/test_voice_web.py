@@ -2,7 +2,7 @@
 
 Real programs: the real swarmbox-addon.sh (its `where` command and `prepare`) over the real manifests of container/addons, and the real voice
 prepare.sh, with a fake `swarmbox-speech` that records its arguments. Everything lives in a mktemp tree; nothing is served. The client
-(public/app/voice.js) runs under node with a fake page, microphone and fetch. Run with: python3 -W error tests/fast/test_voice_web.py
+(studio/app/voice.js) runs under node with a fake page, microphone and fetch. Run with: python3 -W error tests/fast/test_voice_web.py
 """
 import ast
 import json
@@ -20,7 +20,6 @@ import voice_support  # noqa: E402
 from helpers import ROOT  # noqa: E402
 
 ADDON_SH = os.path.join(ROOT, "container", "scripts", "swarmbox-addon.sh")
-WEB = os.path.join(ROOT, "container", "scripts", "swarmbox-web.sh")
 DIRS_SH = os.path.join(ROOT, "container", "scripts", "dirs.sh")
 MUX_DIR = os.path.join(ROOT, "container", "scripts", "mux")
 ADDONS = os.path.join(ROOT, "container", "addons")
@@ -40,9 +39,8 @@ def write_exec(path, text):
     os.chmod(path, 0o755)
 
 
-# a herdr-core that is up with one live terminal, and a web server that records its arguments
+# a herdr-core that is up with one live terminal
 FAKE_HC = '#!/bin/sh\ncase "$1" in server) exit 0 ;; ls) echo \'[{"address":"t1","state":"live"}]\' ;; *) echo \'{"address":"t1"}\' ;; esac\n'
-FAKE_SERVER = '#!/bin/sh\nprintf "%s\\n" "$@" > "$FAKE_DIR/server.argv"\n'
 
 
 class Base(unittest.TestCase):
@@ -56,25 +54,19 @@ class Base(unittest.TestCase):
         os.symlink(DIRS_SH, os.path.join(self.lib, "dirs.sh"))
         os.symlink(MUX_DIR, os.path.join(self.lib, "mux"))
         write_exec(os.path.join(self.fake, "hc"), FAKE_HC)
-        self.server = os.path.join(self.fake, "server.mjs")
-        write_exec(self.server, FAKE_SERVER)
         write_exec(os.path.join(self.fake, "swarmbox-addon"), '#!/bin/sh\nexec bash "%s" "$@"\n' % ADDON_SH)
         self.addons = os.path.join(self.home, ".local", "share", "swarmbox", "addons")
         self.prefix = os.path.join(self.addons, "voice", "1.9.5")
 
     def env(self, **extra):
         e = {"PATH": self.fake + ":/usr/bin:/bin", "HOME": self.home, "FAKE_DIR": self.tmp, "SWARMBOX_TEST_LIB": self.lib,
-             "SWARMBOX_TEST_RUN_DIR": self.run_dir, "SWARMBOX_TEST_WEB_PORT": "29541",
-             "SWARMBOX_TEST_WEB_IFACE": "127.0.0.1", "LANG": "C.UTF-8", "SWARMBOX_TEST_IMAGE_ADDONS": ADDONS,
-             "SWARMBOX_TEST_HC_BIN": os.path.join(self.fake, "hc"), "SWARMBOX_TEST_HERDR_WEB": self.server,
+             "SWARMBOX_TEST_RUN_DIR": self.run_dir, "LANG": "C.UTF-8", "SWARMBOX_TEST_IMAGE_ADDONS": ADDONS,
+             "SWARMBOX_TEST_HC_BIN": os.path.join(self.fake, "hc"),
              "SWARMBOX_TEST_IMAGE_STATE": os.path.join(self.tmp, "image-state"), "SWARMBOX_TEST_HOST_DIR": os.path.join(self.tmp, "host"),
              "SWARMBOX_TEST_USER_ADDONS": os.path.join(self.tmp, "user-addons"), "SWARMBOX_TEST_LOCK": os.path.join(self.tmp, "addons.lock"),
              "SWARMBOX_TEST_ARCH": "amd64", "TMPDIR": self.tmp, **voice_support.NO_DOWNLOADS}
         e.update(extra)
         return e
-
-    def web(self, mode, **extra):
-        return subprocess.run(["bash", WEB, mode], env=self.env(**extra), capture_output=True, text=True, timeout=60, cwd=self.tmp)
 
     def addon(self, *args, **extra):
         return subprocess.run(["bash", ADDON_SH, *args], env=self.env(**extra), capture_output=True, text=True, timeout=60, cwd=self.tmp)
@@ -89,9 +81,6 @@ class Base(unittest.TestCase):
             f.write("ARCH=amd64\nVERSION=1.9.5\n")
         os.symlink("1.9.5", os.path.join(os.path.dirname(prefix), "current"))
         return prefix
-
-    def server_argv(self):
-        return read(os.path.join(self.tmp, "server.argv")).splitlines()
 
 
 class WhereTests(Base):
@@ -513,7 +502,7 @@ HEALTH_PENDING = "globalThis.healthGate = new Promise((r) => { globalThis.openHe
 @unittest.skipUnless(shutil.which("node"), "node not on PATH")
 class FirstUse(unittest.TestCase):
     """The first Speak of a page or of an iPhone's Home Screen app: the box's answer waited for, the system's prompt explained first,
-    a microphone that gives nothing caught, and a trace of each start and failure for the box's voice-client.log."""
+    a microphone that gives nothing caught, and a trace of each start and failure for the box's log of Speak."""
 
     def test_a_tap_before_the_box_answered_waits_for_it_and_then_records_the_box_s_way(self):
         # an app just opened through a slow tunnel: the plan would leave the box out and take the browser's service

@@ -1,4 +1,4 @@
-// The Previews page's first script (previews.html loads it in <head>, so the CSP of http-utils.mjs needs no inline script):
+// The Previews page's first script (previews.html loads it in <head>, so the CSP of the pages (gateway/studio.mjs) needs no inline script):
 // - the Studio's theme from localStorage, before the first paint, with the matching theme-color;
 // - in the Studio's Previews panel (?embed=1 inside a frame), body.embed, set once <body> exists and before previews.js runs
 //   (the document turns "interactive" before its module scripts run).

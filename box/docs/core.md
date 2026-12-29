@@ -3,7 +3,7 @@
 A design record: the one service every client can talk to, what it is made of and the rules that keep it correct. What a client asks and gets is the
 contract [box-v1](../../contracts/box-v1/README.md), still a draft. It serves events, sessions, conversations and what the box is made of: addons, logins,
 stacks, packages, containers, storage, local models, MCP servers, the browser, the settings, the usage, and the restart and update of the box itself.
-The Settings of the Web Studio go through it; its terminals and chats do not yet.
+The Web Studio, the [cockpit](cockpit.md), the command `swarmbox`, the app and [T3](t3.md) are its clients.
 
 It runs with the box (`swarmbox-core`, step 10c of `serve`), with the Web Studio off too. Try it from a terminal of the box:
 
@@ -26,7 +26,7 @@ clients --- box-v1 ---> core ---> Chat engine (its socket)      the conversation
 ```
 
 A block reaches another one by its API only: it does not import its files, open what it keeps on disk or, but for the terminals' block, speak to the
-multiplexer. `tests/fast/test_guard_blocks.py` checks it, and lists what still does not obey. This isolates the design, not the security: everything in
+multiplexer. `tests/fast/test_guard_blocks.py` checks it. This isolates the design, not the security: everything in
 the box runs as one user, and an agent can open any socket.
 
 | File (`container/core/`) | What it does |

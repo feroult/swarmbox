@@ -1,5 +1,5 @@
 """swarmbox_settings: the settings of the box as its core keeps them (docs/core.md, "Settings"), for the programs that only read them. The
-twin of settings-file.mjs. Changing one is asked of the core, which alone writes the file."""
+twin of core/settings.mjs. Changing one is asked of the core, which alone writes the file."""
 import json
 import os
 

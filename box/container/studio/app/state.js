@@ -276,7 +276,7 @@ export const state = {
   visualOrder: [],
 };
 
-// Late-bound cross-domain callbacks wired by public/app.js so modules form a strict DAG with zero circular imports.
+// Late-bound cross-domain callbacks wired by studio/app.js so modules form a strict DAG with zero circular imports.
 export const actions = {};
 
 export function registerActions(map) {

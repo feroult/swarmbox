@@ -2,7 +2,7 @@
 `swarmbox-sysop connect start` runs it detached in a pseudo-terminal with a home of its own, the link it shows is in the session, the code
 the user pastes goes to it (its Enter a moment later, alone), and the token it prints is saved (0600) and given to a hermetic brain only
 when the host gives none. A refused code, a cancel, a dead runner: the session says why and nothing is saved. The Studio reads the login
-and the session (bots-view.mjs) and the panel offers Connect (sysop-layout.js, sysop-chat.js).
+and the session (bot-view.js) and the panel offers Connect (sysop-layout.js, sysop-chat.js).
 
 Real programs: the sysop's command and its runner, the claude addon's agent.conf from the tree, and a fake `claude setup-token` that
 prints the way Claude Code 2.1.337 does (an OSC 8 link, words placed by cursor moves, the token between colour codes) and records what it

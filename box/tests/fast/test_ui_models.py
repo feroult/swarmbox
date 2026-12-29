@@ -1,4 +1,4 @@
-"""Settings › Local models in the Web Studio (public/app/settings-models.js): a failure reads as one sentence, what happened and what to
+"""Settings › Local models in the Web Studio (studio/app/settings-models.js): a failure reads as one sentence, what happened and what to
 do next, with the service's own words as its detail: never the `swarmbox-models: ` prefix or a Python exception's class name, an
 error code the catalogue knows keeps its own sentence, and a failure with no words says so.
 

@@ -1,4 +1,4 @@
-"""The terminal view's own words and timing (public/app/terminal.js): the lines the server's control messages write into xterm,
+"""The terminal view's own words and timing (studio/app/terminal.js): the lines the server's control messages write into xterm,
 in the interface language and reduced to printable text, the reconnect wait with full jitter, staggered per session, its slow pace
 once a session has been down for a minute, and the events socket's doubling wait.
 

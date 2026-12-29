@@ -82,11 +82,11 @@ bar with the preview's name and address, reload, `↗` (the system browser) and 
 terminal, opened by an agent (`swarmbox open`, `$BROWSER`) or linked from a Markdown file in the viewer, and a loopback address of a
 shared port (`http://localhost:5173/docs`, as a dev server prints it) opens as that port's preview. The system's Back, `Esc` and `×`
 close it; a Ctrl/Cmd or middle click keeps the browser tab. In a browser tab nothing changes: links open a new tab, as before. Where
-the link goes is `public/app/link-router.js`.
+the link goes is `studio/app/link-router.js`.
 
 Who may frame what is decided by who answers, and nothing changes it on the way:
 
-- A page of the Studio (every route, the API, the files, a 404): the Studio only (`frame-ancestors 'self'`,
+- A page of the Studio (every file, the APIs, a 404): the Studio only (`frame-ancestors 'self'`,
   `X-Frame-Options: SAMEORIGIN`), set before any route runs.
 - A preview: itself and the Studio. The proxy adds `Content-Security-Policy: frame-ancestors 'self' <the Studio's origins>` beside
   the app's own policy, which stays (a browser applies each one). The Studio's origins are, at home, `http://localhost:<web port>` and
@@ -113,7 +113,7 @@ a hidden frame, whether the box answers there. When something else does, a card 
   open in the frame.
 
 At home (`*.localhost`) no login stands in front of the box, and nothing is asked. Two paths of a shared preview are the box's own, never
-its app's, whether or not its server is up (`container/gateway/previews.mjs`; the page's side is `public/app/preview-signin.js`):
+its app's, whether or not its server is up (`container/gateway/previews.mjs`; the page's side is `studio/app/preview-signin.js`):
 
 - `/__swarmbox/frame`: a page that only tells the Studio framing it that this address answers. The same `frame-ancestors` as the preview.
 - `/__swarmbox/return?studio=<host>`: a redirect to `https://<host>/?preview=signed-in`, for a Studio that may frame this preview; 404
@@ -205,7 +205,7 @@ port the same way; any other name, the Studio's own hosts and the box's name are
   public name in `X-Forwarded-Host`, and `X-Forwarded-Proto` / `-For`. A redirect to `http://127.0.0.1:<N>/...` comes back relative.
 - The login of the box stays with the box: the `CF_Authorization` cookie and `Cf-Access-Jwt-Assertion` are not forwarded.
 - `/__swarmbox/frame` and `/__swarmbox/return` are answered by the gateway ([Signing in to a preview](#signing-in-to-a-preview)).
-- A preview is a different origin from the Studio: its scripts cannot call the Studio's `/api/*` or open its terminals.
+- A preview is a different origin from the Studio: its scripts cannot call the APIs of the box or open its terminals.
 - Websockets (hot reload, HMR) are piped both ways after the same-origin check of the Studio.
 - With the voice addon, its front sits on the web port and handles `/voice/*` itself, for every name: an app's own `/voice/...`
   paths do not reach it; it passes every other answer on untouched, frame headers included.

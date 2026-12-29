@@ -1,7 +1,7 @@
-"""The Studio's pages in a side panel (public/app/page-panel.js): the toolbar's buttons and the palette open /usage or /previews with
+"""The Studio's pages in a side panel (studio/app/page-panel.js): the toolbar's buttons and the palette open /usage or /previews with
 ?embed=1 in a side panel (a sheet on a phone) instead of a new browser tab, and the page closes it. A preview opened from /previews
 shows in the panel one level down, and a link to a preview in the installed app opens the link sheet (the same frame with no gallery,
-a slim head, one history entry the system's Back takes), and the toolbar's badge counts the shared previews that answer (public/app/studio-dock.js). A frame
+a slim head, one history entry the system's Back takes), and the toolbar's badge counts the shared previews that answer (studio/app/studio-dock.js). A frame
 that fails to load says so, with Retry.
 
 Real programs: the page modules under node, over a fake document of the few elements the panel touches.

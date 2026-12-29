@@ -103,8 +103,8 @@ As the MCP authorization specification (2025-06-18, 2025-11-25) asks of a client
    other one obtained. `swarmbox mcp logout` revokes the refresh and access tokens (RFC 7009) when the server offers revocation.
 
 **The redirect.** The person's browser is not on the box (a laptop or a phone through the tunnel), so the box cannot listen on a
-loopback port of that browser. The Web Studio registers its own address, `https://<studio>/api/mcp/oauth/callback` (the origin of
-the page that pressed Connect, checked against the request's Host), and that route finishes the authorization. In a terminal,
+loopback port of that browser. The Web Studio registers its own address, `https://<studio>/mcp-login` (the origin of
+the page that pressed Connect), and that page gives the answer to the core, which finishes the authorization. In a terminal,
 `swarmbox mcp login NAME` uses `http://127.0.0.1:33418/callback` (accepted by servers for native apps): the browser lands on a page that
 does not load, and the person pastes its address back; the `state` ties it to the authorization that was started.
 
@@ -165,4 +165,4 @@ argument.
 | M6 | Per-agent lists beside the common one | each agent's `agent/mcp.sh` stays a plain format conversion of one file |
 | M7 | Settings searches the MCP Registry, not a list kept in the box | a hand-picked list was arbitrary and went stale; the registry is the ecosystem's own index. `swarmbox mcp list` keeps a short hand-kept list (`CATALOG` in `swarmbox_mcp.py`: GitHub, Linear, Notion, Sentry, Stripe, Context7, DeepWiki, Cloudflare Docs) for `swarmbox mcp add <id>` in a terminal |
 | M8 | "Verified" is the publisher's proven domain (or GitHub account), not a curated list | the registry has no popularity or review; the namespace is what it checks |
-| M9 | The search goes through the Studio's server | the browser may be on a phone behind a tunnel; one cache and one timeout for every page |
+| M9 | The search goes through the core of the box | the browser may be on a phone behind a tunnel; one cache and one timeout for every page |

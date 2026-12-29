@@ -1,4 +1,4 @@
-"""Desktop Sysop panel layout helpers (public/app/sysop-layout.js): width clamping and storage persistence.
+"""Desktop Sysop panel layout helpers (studio/app/sysop-layout.js): width clamping and storage persistence.
 
 Real program: the ES module run directly under Node.
 Run with: python3 -W error tests/fast/test_sysop_layout.py

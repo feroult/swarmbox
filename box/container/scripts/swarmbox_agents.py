@@ -121,8 +121,8 @@ PLACEHOLDERS = {"NAMER": ("prompt", "system_prompt", "model"),
                 "CONTEXT_ARGS": ("context_file", "context_dir", "context_toml"),
                 "MCP_ARGS": ("mcp_file", "home")}
 # {mcp_file} in MCP_ARGS: the box's list of MCP servers, $SB_DATA_DIR/mcp-servers.json (swarmbox-mcp)
-# {context_file} in CONTEXT_ARGS: the repository digest of the commit the agent starts on ($SB_STATE_DIR/sysop/digests/<commit>.md, written by the
-# sysop's autocontext, digest.py); {context_dir}: a folder holding it as AGENTS.md (digests/dirs/<commit>); {context_toml}: its text as a TOML
+# {context_file} in CONTEXT_ARGS: the repository digest of the commit the agent starts on (written by a bot; swarmbox-context asks which
+# file); {context_dir}: a folder holding it as AGENTS.md ($SB_RUN_DIR/agent-context/dirs/<commit>); {context_toml}: its text as a TOML
 # basic string. The words are passed only when that file exists
 HOOKS = {"screen": "screen.py", "history": "history.py", "usage": "usage.py", "shell": "shell.sh", "mcp": "mcp.sh", "statusline": "statusline.sh", "chat": "chat.mjs",
          "terminal": "terminal.mjs", "icon": "icon.svg", "settings": "settings.json", "trust": "trust.sh", "power": "power.py"}
@@ -428,7 +428,7 @@ def ids(env=None, installed_only=False):
 
 def box_default_agent(env=None):
     """The box's own choice of default agent (Settings > This box), honoured while it names an installed agent; '' otherwise (then the
-    host's AGENT decides). The twin of agents.mjs boxDefaultAgent."""
+    host's AGENT decides). The twin of api/agents.mjs boxDefaultAgent."""
     name = setting("AGENT", "", env)
     a = resolve(name, env) if isinstance(name, str) else ""
     return a if a and a in ids(env, installed_only=True) else ""
@@ -514,7 +514,7 @@ def effective_status(status, env=None):
 # An agent is "possibly stuck" when it says `working` and nothing it does has moved for SWARMBOX_STUCK_MINUTES (default 10, 0 turns it
 # off): neither its OSC 7501 status (its state, progress or message: the status fingerprint, see status_seen) nor its transcript (the file
 # of <run>/tabs/<tab>.session.json, written by the statusline). Only a badge and a field: nothing is ever done to the tab. The JS twin is
-# in agents.mjs; both meet tests/support/fixtures/stuck/cases.json.
+# in api/agents.mjs; both meet tests/support/fixtures/stuck/cases.json.
 
 DEFAULT_STUCK_MINUTES = 10
 TAB_ID_RE = re.compile(r"^[A-Za-z0-9_.:@-]{1,64}$")
@@ -622,7 +622,7 @@ def launch_script(aid, resume=True, env=None, context=True):
     and RESUME_ARGS, it first tries to continue; when that fails within RESUME_FAST_FAIL_S seconds (no conversation here, or a failure
     such as a login that expired), it says so in the tab and starts fresh. A login shell takes the agent's place when it exits. Without
     `context` the session starts without the sysop's repository context (SWARMBOX_CONTEXT=0, read by _sb_agent_run). The JS twin is
-    launchScript in agents.mjs."""
+    launchScript in api/agents.mjs."""
     a = get(aid, env)
     if not a:
         return "exec /bin/bash -l"

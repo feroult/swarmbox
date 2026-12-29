@@ -23,7 +23,7 @@ sys.path.insert(0, os.path.join(ROOT, "container", "scripts"))
 import swarmbox_mcp_remote as remote  # noqa: E402
 
 MCP = os.path.join(ROOT, "container", "scripts", "swarmbox-mcp.py")
-STUDIO = "https://studio.example/api/mcp/oauth/callback"
+STUDIO = "https://studio.example/mcp-login"
 
 
 class Base(unittest.TestCase):

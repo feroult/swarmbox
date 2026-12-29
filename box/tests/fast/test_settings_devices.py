@@ -1,4 +1,4 @@
-"""Settings > Devices (public/app/settings-devices.js): who is paired, what each may do, a name, a notice tried and a device taken out.
+"""Settings > Devices (studio/app/settings-devices.js): who is paired, what each may do, a name, a notice tried and a device taken out.
 
 Real programs: the page modules under node, on the stub page of test_settings_jobs.py. Run: python3 -W error tests/fast/test_settings_devices.py
 """

@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """Usage (docs/usage.md): swarmbox-usage copies what the agents' usage adapters read from their transcripts (Claude Code's projects,
 Codex's rollouts, agy's conversations, OpenCode's database) into its ledger and reports their tokens and estimated cost per worktree
-and agent, with an hourly timeline; GET /api/usage hands its JSON to the usage page (/usage, the Studio's Usage panel), whose
-reshaping of it (public/usage.js) is tested here too.
+and agent, with an hourly timeline; the core hands its JSON to the usage page (/usage, the Studio's Usage panel), whose
+reshaping of it (studio/usage.js) is tested here too.
 
 The transcripts are fixtures written into a temporary HOME; the gateway test runs the real createGateway() on 127.0.0.1:0 with a
 fake HerdrClient and SWARMBOX_TEST_USAGE_BIN pointing at the real script. Nothing here reads the user's own transcripts.
@@ -432,7 +432,7 @@ def page_js(test, body):
 
 @unittest.skipUnless(shutil.which("node"), "node not installed")
 class UsagePage(unittest.TestCase):
-    """public/usage.js: the numbers it shows and how it reshapes the report (the page itself is not drawn here)."""
+    """studio/usage.js: the numbers it shows and how it reshapes the report (the page itself is not drawn here)."""
 
     def test_tokens_dollars_and_changes_read_short_and_a_cost_without_a_price_is_a_dash(self):
         got = page_js(self, "console.log(JSON.stringify([m.formatTokens(5.51e9), m.formatTokens(516679), m.formatTokens(312), "

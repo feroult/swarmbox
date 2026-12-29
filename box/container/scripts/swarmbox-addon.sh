@@ -1336,7 +1336,7 @@ cmd_run() {
 }
 
 # where NAME COMMAND: prints the path of the real program of an install that is complete, without installing anything. Exit 1 when the
-# addon is not installed (the shim does not count). Used by swarmbox-web to know whether the voice addon is really there.
+# addon is not installed (the shim does not count). For who must know whether an addon is really there (the blocks that wait for theirs).
 cmd_where() {
     local name cmd found=0 c
     [ $# -eq 2 ] || usage

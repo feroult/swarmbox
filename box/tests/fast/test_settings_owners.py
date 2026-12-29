@@ -1,4 +1,4 @@
-"""Settings, each changed at its owner (public/app/box-config.js): the core for the box's, the bots' service for the main bot's and for which bot is the main
+"""Settings, each changed at its owner (studio/app/box-config.js): the core for the box's, the bots' service for the main bot's and for which bot is the main
 one; the text of a row as its setting takes it; and a change made elsewhere at the same time, which is no conflict for another setting.
 
 Real programs: the page modules under node, on the stub page of test_settings_jobs.py and its stand-in for the core.

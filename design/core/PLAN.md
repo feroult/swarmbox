@@ -45,6 +45,6 @@ On hold since 2026-12-29, by the owner: nothing more is done in `mobile/` until 
 - [x] The Studio asks only the API, and is a folder of finished pages that the gateway gives; its server is gone
 - [x] The cockpit on the API, in a folder of its own; one agent registry in Node
 - [x] The Sysop and the commands of the box on the API; the bus leaves; the list of violations is empty
-- [ ] The guides say what is there
+- [x] The guides say what is there
 
 For the parked app: show the `ask.input` and the `context.parts` of a conversation.

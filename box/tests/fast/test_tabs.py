@@ -1136,7 +1136,7 @@ class TestCommand(Base):
         self.assertNotIn(b"tmux", r.stdout)
 
 
-# The Studio's session lists (public/app/tabs.js renderTabs) under Node, on a small DOM of plain objects: enough for the rows, their
+# The Studio's session lists (studio/app/tabs.js renderTabs) under Node, on a small DOM of plain objects: enough for the rows, their
 # classes, attributes and text, and a focus.
 STUDIO_APP = os.path.join(ROOT, "container", "studio", "app")
 STUDIO_DOM = r"""

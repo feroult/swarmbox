@@ -1,4 +1,4 @@
-"""The Web Studio's connection to the box (public/app/connection.js): what shows, by what is up and since when (connView,
+"""The Web Studio's connection to the box (studio/app/connection.js): what shows, by what is up and since when (connView,
 connNextChangeIn), and the one card that says it, with the steps of an outage, the probe, Retry now and a box that restarts.
 
 Real program: the ES module run directly under Node.

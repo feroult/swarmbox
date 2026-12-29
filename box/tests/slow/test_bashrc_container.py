@@ -96,9 +96,9 @@ class FragmentInContainer(unittest.TestCase):
         state = os.path.join(self.ws, ".local", "state", "swarmbox")
         os.makedirs(state, exist_ok=True)
         with open(os.path.join(state, "health"), "w") as f:
-            f.write("web terminal keeps crashing; see web-terminal.log\nthe local image has been replaced; run swarmbox reset\n")
+            f.write("the core of the box keeps crashing; see core.log\nthe local image has been replaced; run swarmbox reset\n")
         out = self.interactive("true")
-        self.assertIn("web terminal keeps crashing", out)
+        self.assertIn("the core of the box keeps crashing", out)
         self.assertIn("the local image has been replaced", out)
 
     def test_the_shipped_agent_addons_give_functions_and_an_unknown_default_agent_is_reported(self):

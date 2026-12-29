@@ -1,5 +1,5 @@
 """The Web Studio says when a request fails, and a hidden tab does not poll: a refused language save keeps the choice and says why
-(public/app/language.js, settings.js), a refused rename, unpin or close shows the error as a toast (ui-chrome.js), and followJob
+(studio/app/language.js, settings.js), a refused rename, unpin or close shows the error as a toast (ui-chrome.js), and followJob
 (jobs.js) and the "preparing context" counter (sysop-context.js) stop while the tab is hidden and go on when it shows.
 
 Real programs: the page modules under node, on a stub page (elements with attributes, children and listeners) and a fake fetch that

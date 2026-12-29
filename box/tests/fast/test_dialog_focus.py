@@ -1,4 +1,4 @@
-"""Focus of the Web Studio's modal dialogs (public/app/dialog-focus.js): opening one moves the focus in, Tab cycles inside the top one,
+"""Focus of the Web Studio's modal dialogs (studio/app/dialog-focus.js): opening one moves the focus in, Tab cycles inside the top one,
 closing gives the focus back to the opener (or the dialog below, or the terminal) and leaves the dialog inert and hidden.
 
 Real programs: the page module under node, over a fake document of nested elements that can take the focus.

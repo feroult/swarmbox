@@ -1,4 +1,4 @@
-"""What an agent card says (public/app/card-status.js): the agent axis, the work axis, the next step, and when a worktree tab's status
+"""What an agent card says (studio/app/card-status.js): the agent axis, the work axis, the next step, and when a worktree tab's status
 is read again. Table-driven over the matrix of ~/cards-taxonomy.md: one test per function, one subTest per row.
 
 Real program: the ES module run directly under Node.

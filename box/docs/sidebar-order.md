@@ -19,7 +19,7 @@ nothing. It is saved to `$XDG_STATE_HOME/swarmbox/layout.json` and holds:
   list's density (`density`: `all`, `tide` or `focus`; `tide` by default);
 - the tide's clocks, by card: when the user was last on it (`seen`) and when they last woke it (`woke`), in milliseconds of the page
   that told it. `seen` only goes forward, so a page a step behind never takes it back; `woke` is set, or put back by an undo. A time
-  an hour or more ahead of the server's is refused, and a closed card's clocks are forgotten.
+  an hour or more ahead of this one's is refused, and a closed card's clocks are forgotten.
 
 **What goes where:**
 
@@ -44,8 +44,8 @@ nothing. It is saved to `$XDG_STATE_HOME/swarmbox/layout.json` and holds:
 - On a phone, the drawer keeps the same order; a row's ⋯ menu moves the agent and its repository (the drawer has no drag).
 
 Every move shows a toast with *Undo*, and Ctrl+Z in the list undoes the last move or fold. The page applies a move at once, then sends
-it (PATCH `/api/layout`). The server mends a list that names keys it does not know or leaves some out, so a page a step behind never
-loses a card. Every page gets the new layout in a `layout` message.
+it to the box, which keeps one layout for every page. A list that names keys nobody knows or leaves some out is mended (`studio/app/layout.js`),
+so a page a step behind never loses a card: when another page changed the layout meanwhile, the move is made again on the new one.
 
 ## A group's head
 
@@ -172,7 +172,7 @@ When an agent is quiet (done or idle), its card (and its row in the phone's shee
 `↳` and one line, instead of its status line. It is text: a press on it opens the tab, as anywhere on the card, and the whole answer is
 in the terminal. A card and a row keep their height.
 
-The server reads it from the agent's own transcript (`last-reply.mjs`) and sends it in each snapshot (`replies`).
+The core reads it from the agent's own transcript (`container/core/replies.mjs`) and says it in the picture the page draws from (`replied` of the view `screens`).
 
 The registry says which agents have one, in `agent.conf` (see [addons.md](addons.md)):
 

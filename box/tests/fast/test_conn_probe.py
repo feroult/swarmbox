@@ -1,4 +1,4 @@
-"""The Web Studio's probe as it comes back into view (public/app/conn-probe.js, docs/power.md "What the person sees while the front
+"""The Web Studio's probe as it comes back into view (studio/app/conn-probe.js, docs/power.md "What the person sees while the front
 door holds"): a ping on the open events socket, ended by any message; none on a socket that is not open, nor two at once; no answer
 in GIVE_UP_MS lets that socket go, and when a terminal's is let go (socketStalled); an input is worth a probe only after a minute without input. Keys typed meanwhile go into the
 terminal's open socket, which the browser keeps (terminal.js sendPtyInput).

@@ -1,4 +1,4 @@
-"""public/app/sysop-zoom.js through node: the Sysop chat's own text size on a touch screen, driven by fake touch events on a fake feed
+"""studio/app/sysop-zoom.js through node: the Sysop chat's own text size on a touch screen, driven by fake touch events on a fake feed
 (rows whose height follows the scale, a fake clock and a fake localStorage).
 
 A two-finger pinch over the feed sets its --sysop-text (in 5% steps, 85% to 200%), keeps it on the device and keeps the row under the

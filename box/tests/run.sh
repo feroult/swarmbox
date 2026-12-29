@@ -8,7 +8,7 @@
 #   sh tests/run.sh slow             the integration tests (tests/slow): pty, Chromium (dev/test-slow.sh); Podman and the image run
 #                                    on a host with Podman only, with the variables of docs/nested-podman.md
 #   sh tests/run.sh all              fast, then slow
-#   sh tests/run.sh e2e              the harnesses with the real claude and the soak (manual)
+#   sh tests/run.sh e2e              the harnesses with the real agents, each in a box of its own (manual)
 #   sh tests/run.sh macos            the fast files of tests/support/macos.list (the macOS job)
 #   options: -j N  --area NAME  --only a.py,b.py  --since REF  --fail-fast  --no-fail-fast  --list  --repeat N  --werror  --timeout S  --timing N  --durations N  --github  --help
 # See tests/README.md. Exit status: 0 all passed, 1 a file failed, 2 usage.

@@ -450,7 +450,7 @@ export default {
     ev_rename: 'Rename',
     ev_rename_title: 'Rename this tab',
     ev_rename_aria: 'Rename {name}',
-    // what a step of a goal did (bots-view.mjs: the call and its arguments), and what it is doing while it runs
+    // what a step of a goal did (bot-view.js: the call and its arguments), and what it is doing while it runs
     act_box_state: 'checked workspace state',
     act_box_state_system: 'checked system state',
     act_read_tab: 'read tab {tab}',

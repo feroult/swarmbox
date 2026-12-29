@@ -1,9 +1,9 @@
-"""The Sysop panel's Now view (public/app/sysop-mission.js, G13, G47): what runs, without asking the chat. From a snapshot fixture: a row
+"""The Sysop panel's Now view (studio/app/sysop-mission.js, G13, G47): what runs, without asking the chat. From a snapshot fixture: a row
 per schedule with its cadence in words, its last run and its next one, opening to what it does and its last runs folded into ranges (its
 prompt behind a closed Instructions disclosure), with
 one quiet action (Pause or Resume) and Cancel in its ⋯ menu; a failed last run with its mark and reason; the ended schedules in a dim
 Ended group; a row per agent that needs you (Answer), is stuck (Ask Sysop), works or is done (the ones that need you first), only the
-ones that ask for something where the sidebar lists them; "Nothing running" when there is nothing. The store gives the page an automation's name, cadence and last runs (bots-view.mjs). The Events list is not
+ones that ask for something where the sidebar lists them; "Nothing running" when there is nothing. The store gives the page an automation's name, cadence and last runs (bot-view.js). The Events list is not
 drawn again on the clock: its times move in place and it keeps its scroll.
 
 Real programs: the panel's modules and the gateway's store under Node, over the small fake document of test_sysop_labels.py.

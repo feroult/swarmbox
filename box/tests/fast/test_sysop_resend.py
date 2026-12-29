@@ -1,4 +1,4 @@
-"""A user's goal the box dropped can be sent again in one tap (public/app/sysop-chat.js renderResendRow, G59): a turn that failed as
+"""A user's goal the box dropped can be sent again in one tap (studio/app/sysop-chat.js renderResendRow, G59): a turn that failed as
 lost, queue_full or service_stopped has "Send again" (its words, once, to its session) and "Edit" (into the composer, not sent); once
 sent again it stays as a dim record that says so. A timer run cut short has neither, and its row reads "cut short by a restart" (G80).
 

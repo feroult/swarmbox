@@ -1,6 +1,6 @@
-"""The terminal on a phone, through node: the keyboard that goes over the terminal (public/app/kb-overlay.js: the size kept, how far the
-terminal slides) and the selection view's mapping back to the buffer (public/app/term-select.js: columns of wide characters, the cells
-selected for the smart copy), and Backspace held on its keyboard (public/app/hold-backspace.js). The pinned row of terminal keys takes the same freeze. The browser side (no resize reaches the PTY, Paste, a long press, the
+"""The terminal on a phone, through node: the keyboard that goes over the terminal (studio/app/kb-overlay.js: the size kept, how far the
+terminal slides) and the selection view's mapping back to the buffer (studio/app/term-select.js: columns of wide characters, the cells
+selected for the smart copy), and Backspace held on its keyboard (studio/app/hold-backspace.js). The pinned row of terminal keys takes the same freeze. The browser side (no resize reaches the PTY, Paste, a long press, the
 system's selection) is in
 tests/slow/test_studio_browser.py.
 

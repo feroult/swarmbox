@@ -1,8 +1,8 @@
-"""A browser smoke test of the Web Studio: the worktree's server.mjs over a private herdr-core, in headless Chromium, at a desk and a
+"""A browser smoke test of the Web Studio: the worktree's blocks over a private herdr-core, in headless Chromium, at a desk and a
 phone size. It catches what no fast test sees: an exception at boot, a missing tab list, a dead Settings section, a shortcut that opens
 nothing, a page that does not render.
 
-The stack (tests/support/studio_support.py) shares nothing with the box it runs in: its own HOME, XDG_*, SB_RUN_DIR and bus socket, a
+The stack (tests/support/studio_support.py) shares nothing with the box it runs in: its own HOME, XDG_*, SB_RUN_DIR, a
 fake for every swarmbox-* program (the sysop included), no HC_* variable. Like every test that starts a real herdr-core or a browser it
 needs SWARMBOX_TEST_REAL=1 (sh dev/test-slow.sh sets it; on a development box: SWARMBOX_TEST_REAL=1 python3 tests/slow/test_studio_browser.py)
 and skips with a reason when hc, node, chromium or the Studio's node_modules are missing. Screenshots are taken only when a check fails,

@@ -1,4 +1,4 @@
-"""The Sysop panel's words and focus (public/app/sysop-chat.js, sysop-events.js; bots/goals/shape.mjs): every step of a goal is worded
+"""The Sysop panel's words and focus (studio/app/sysop-chat.js, sysop-events.js; bots/goals/shape.mjs): every step of a goal is worded
 in both languages from its structured {fn, args} (the old tool names of stored goals as the new ones), a control you are on keeps the focus
 while a goal runs and across the queue's and the Events filters' redraws, and the end of a turn is read once.
 

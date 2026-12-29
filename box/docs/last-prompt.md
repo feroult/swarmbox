@@ -12,27 +12,23 @@ fills it, with or without a prompt; a shell tab leaves it blank.
 
 The same for every agent, with nothing asked of it:
 
-- **Typed or pasted in the Studio's terminal** (`public/app/prompt-capture.js`, fed by `sendPtyInput`): the page sees every key it
+- **Typed or pasted in the Studio's terminal** (`studio/app/prompt-capture.js`, fed by `sendPtyInput`): the page sees every key it
   sends. Printable text and pastes are the prompt; Backspace, Ctrl+U, Ctrl+C, `\` then Enter, Alt+Enter and Ctrl+J edit it. A key
   that makes it unsure (Esc, an arrow, Home, Tab, a recalled prompt) makes the page read the agent's input box on the screen at Enter
   instead: the cursor is in it, so its line, and the lines of the same box above, are the prompt once the frame and the prompt mark
   are taken off. Nothing typed since the last Enter (a menu answered with the arrows) is no prompt; neither is a `/` command, a `!`
   shell line (the agent's RESERVED_PREFIXES) or a one-character answer.
-- **A Studio button** that types a prompt (`typePrompt`, POST `/api/tabs/<t>/send`): the server has the exact text.
-- **The sysop** (its `run` into an agent tab): it types through `swarmbox-tabs`, straight into herdr-core, so the Studio sees none of
-  it; after the text is submitted the sysop posts it to POST `/api/tabs/<t>/prompts` (`{text, src: "sysop"}`, loopback only;
-  `tabsclient.record_prompt`), best effort: a Studio that is not running records nothing and the run goes on.
+- **Typed by the box**: a button of a page, `swarmbox session send`, the app, the Sysop's `run`. It goes through the core
+  ([core.md](core.md)), which has the exact text and writes it down itself.
 
-The page sends what it captured as `{type: 'prompt', text}` on the tab's PTY socket, the way its keys go: while that socket
-reconnects, both wait in the same queue and go when it opens (so a prompt the agent gets is never one the server misses), and while
+The page sends what it captured as `{type: 'asked', text}` on the terminal's own socket, the way its keys go: while that socket
+reconnects, both wait in the same queue and go when it opens (so a prompt the agent gets is never one the box misses), and while
 the terminal is shown offline the keys are dropped, so nothing is captured (the bar never shows a prompt the agent did not get). The
-prompts live on the server, never in the browser: a page opened anywhere shows the same ones. The server (`prompt-store.mjs`, through
-`session-hub.mjs recordPrompt`) keeps them for an agent tab only: the newest 20 of each tab, saved to
-`$XDG_STATE_HOME/swarmbox/prompts.json`. A tab is its session (the label `swarmbox.session`) once the core has named it: the same session parked and
-woken, or brought back after a restart, is a new terminal that goes on with the same conversation and keeps its prompts. Else it is
-its address and its `created_ms` (herdr-core may give an old address to a new terminal, which starts with none). Every snapshot
-carries the newest of each live tab (`prompts`), a `prompts` message goes to every page at once, and GET `/api/tabs/<t>/prompts`
-lists them.
+prompts live in the box, never in the browser: a page opened anywhere shows the same ones. The core (`container/core/asked.mjs`) keeps the
+newest 20 of each session, for the 80 sessions told something last, in `<state>/core/asked.json`. They belong to the session, not to the
+terminal: one that was parked and woken, or brought back after a restart, keeps its prompts. The same words within two seconds, typed by the
+box and seen by a page, are one prompt. Each page gets the newest one with the session, and reads the others from the core's view
+`screens/asked`.
 
 ## The way back
 
@@ -52,10 +48,9 @@ draws a full screen (the alternate screen): its history is inside the program, n
 
 ## Over a chat
 
-The bar is the same over a conversation of the Chat (`docs/chat-mode.md`), and nothing is captured: the chat has its own messages. The
-engine gives the newest one, with its id and how many there are, in the chat's summary, and the newest 50 at
-GET `/api/tabs/<cN>/prompts`. The way back goes by the id (`reveal` of `tab-views.js`), so it always leads to the message itself: the page
-asks for the older ones when it does not have it, puts it at the top and lights it for a moment.
+The bar is the same over a conversation of the Chat ([chat-mode.md](chat-mode.md)), and nothing is captured: the chat has its own
+messages, and the page reads them from the conversation. The way back goes by the id of the message (`reveal` of `tab-views.js`), so it
+always leads to the message itself: the page asks for the older ones when it does not have it, puts it at the top and lights it for a moment.
 
 ## Why the way back needs the normal screen
 
@@ -79,6 +74,6 @@ typed text comes first and the screen only when the keys are unsure.
   keys typed, an Enter cannot be told from the answer to a menu.
 - After an arrow, Esc or Tab, the text comes from the screen at Enter. Keys sent faster than the agent redraws (a script, not a person)
   can leave the last edit out.
-- Only what goes through the box's server is seen: a prompt typed in the Terminal Cockpit (`swarmbox` in a terminal) or in an
+- Only what a page sees typed, or the core types, is known: a prompt typed in the Terminal Cockpit (`swarmbox` in a terminal) or in an
   `hc attach` reaches the agent without passing by a page, and is not recorded.
 - The phone app records its prompts but does not show the bar yet (that is a contract change, `contracts/`).

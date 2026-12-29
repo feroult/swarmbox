@@ -62,8 +62,8 @@ An agent typed into a shell makes that shell the agent's session from then on. A
 ### 4.2 What the sysop hears
 
 The sysop follows the events of the core of the box ([sysop-design.md](sysop-design.md), "Events and stalls"): a tab began a turn, ended it, waits,
-is in another folder, is gone. They carry **never terminal screen text**. The launcher of an agent adds `prepare` and `session` on the topic
-`tab.events` of the bus, for the sysop's repository context.
+is in another folder, is gone. They carry **never terminal screen text**. What an agent should read as it begins is asked by its
+launcher ([bots.md](bots.md), "What an agent reads first").
 
 ### 4.3 The auto-namer
 
@@ -91,8 +91,8 @@ per request, only when the requests can be read), and once at the end of the tur
 requests. In that review, when no request came since the name, any title other than `KEEP` counts as a fix, marked or not. In the other calls the
 gates would have skipped, only a `FIX` changes the name.
 
-The gates and the call run on a worker thread, never on the one that reads the bus: the bus drops an event for a subscriber that is not
-reading, and a lost `start` leaves a tab unnamed until its turn ends. After the call the tab is listed once more, and a name the user or
+The gates and the call run on a worker thread, never on the one that follows the events, so a slow model holds back no other part
+of the Sysop. After the call the tab is listed once more, and a name the user or
 a goal gave it meanwhile stays.
 
 **Input: the user's requests first, the screen as the fallback.** `usermsgs.recent(agent, cwd)` reads the last 4 requests the user typed in

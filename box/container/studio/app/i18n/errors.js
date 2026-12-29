@@ -1,19 +1,17 @@
 // The Web Studio's words of the `errors` namespace: t('errors.<key>'). Every locale has the same keys, placeholders and plural forms
 // (tests/fast/test_ui_i18n.py); en-US is the fallback of a missing key.
 //
-// The keys are the `error` codes a failed call returns (errorText(d, fallback) in i18n.js): every code a server module sends
-// (`error: '<code>'` in box/container/web/herdr/*.mjs), and every one of the core's groups (box/container/core), is here, or in UNWORDED below with the reason it is not
+// The keys are the `error` codes a failed call returns (errorText(d, fallback) in i18n.js): every code a block of the box sends
+// (the core's groups, the Chat, the bots, the gateway) is here, or in UNWORDED below with the reason it is not
 // (tests/fast/test_ui_i18n.py). A code whose server message carries the detail that matters (git_error, timeout...) is sent
 // another way and left out, so its message shows.
 
 // Codes no person sees, so they need no words.
 export const UNWORDED = {
-  no_icon: 'an agent icon an <img> asks for: a missing one shows no icon, not a message',
   // what only the command `swarmbox` and the bots ask: the message of the program shows there
   addon_create_failed: 'swarmbox addon new', addon_repair_failed: 'swarmbox addon repair', addon_use_failed: 'swarmbox addon use', overview_failed: 'swarmbox status',
   stack_check_failed: 'swarmbox stack check', stack_info_failed: 'swarmbox stack info', stack_init_failed: 'swarmbox stack init', terminal_failed: 'swarmbox session screen, keys',
-  bad_event: 'the trace of Speak (voice.js reportVoice) is sent without waiting for the answer: nobody reads it',
-  // Settings > MCP (routes-mcp.mjs): swarmbox-mcp's own message says what is wrong (which field, which value) and shows as it is
+  // Settings > MCP: swarmbox-mcp's own message says what is wrong (which field, which value) and shows as it is
   bad_name: 'swarmbox-mcp names what is wrong with the server name',
   bad_config: "swarmbox-mcp names the field of the server's settings it refuses",
   bad_secret: 'swarmbox-mcp names the secret it refuses',
@@ -27,10 +25,9 @@ export const UNWORDED = {
   not_shared: 'only the command asks for the address of one port',
   port_of_the_box: 'the page never offers it',
   bad_domain: 'only the command changes the domains',
-  // Settings > Browser sends only the choices it offers (routes-browser.mjs)
+  // Settings > Browser sends only the choices it offers
   bad_idle_minutes: 'Settings > Browser offers only whole minutes from its own list',
   bad_profile: 'Settings > Browser sends only fresh or kept',
-  bad_layout: 'the Studio sends only the moves and folds it builds itself (PATCH /api/layout)',
   no_setting: 'Settings > Browser always sends one setting',
   // The core's groups (container/core)
   bad_setting: "the rule of the setting shows (applyBoxSettings)",
@@ -40,7 +37,7 @@ export const UNWORDED = {
   unsupported: 'the page stops only a job that says it can be stopped',
   checks_failed: 'how a check of a repository ended: the page draws it with its output (repo-job.js)',
   push_failed: 'how a push of a repository ended: the page draws it with its output (repo-job.js)',
-  bad_state: 'the page of the sign-in to an MCP server shows the message itself (routes-mcp.mjs)',
+  bad_state: 'the page of the sign-in to an MCP server shows the message itself',
   // What the page of the Chat never sends (chat/engine.mjs, chat/api.mjs)
   bad_option: 'the page offers only the options of the request, and asks for every answer',
   bad_label: 'the page sets no label of its own',
@@ -48,8 +45,6 @@ export const UNWORDED = {
   no_such_call: 'the page calls only what is there',
   no_such_image: 'an <img> asks for it',
   no_such_item: 'the page asks for what comes before an item it has',
-  not_a_terminal: 'the page sends a chat no keys (chat-link.mjs)',
-  bad_prompt: 'only the sysop records a prompt it typed (POST /api/tabs/<t>/prompts), from the box, never a page',
 };
 
 export default {
@@ -59,12 +54,9 @@ export default {
     no_such_session: 'That session no longer exists.',
     folder_gone: 'Its folder is gone.',
     parked: 'This session is parked: wake it first.',
-    bad_title: 'The title cannot be empty.',
     missing_cwd: 'The folder of this session no longer exists: {detail}',
-    worktree_collision: 'Another agent is already using this folder.',
     no_answer_keys: 'This agent does not say how its dialog is answered: answer it in its terminal.',
-    // The Chat (chat/engine.mjs, chat-link.mjs)
-    chat_off: 'The Chat does not answer. It may be starting: try again.',
+    // The Chat (chat/engine.mjs)
     no_such_chat: 'This chat was closed.',
     no_chat: 'This agent has no Chat.',
     in_use: 'This conversation is already open in another chat.',
@@ -111,26 +103,20 @@ export default {
     outcome_unknown: 'The box restarted in the middle of it: look at how it ended before asking again.',
 
     // Folders and files
-    not_a_directory: 'That is not a folder.',
     not_a_folder: 'That folder cannot be read.',
     bad_path: 'Give the whole path of a folder, from /.',
     folder_exists: 'That folder is already there: {detail}',
     folder_failed: 'The folder could not be made: {detail}',
     git_init_failed: 'git init failed, so the folder was not kept: {detail}',
-    not_a_file: 'That is a folder, not a file.',
     not_found: 'File or folder not found.',
     outside: 'Only the files of your home folder and of /tmp are shown.',
     secret: 'This file has a key or a login: it is not shown.',
-    invalid_path: 'An absolute path of an existing file is required.',
     invalid_url: 'Only http:// and https:// links are supported.',
 
     // Images
-    empty_image: 'No image data was received.',
-    unsupported_image: 'Unsupported image: use PNG, JPEG, WebP, GIF or BMP.',
 
     // Sysop and the box
     empty_goal: 'The goal cannot be empty.',
-    empty_answer: 'The answer is empty.',
     approval_expired: 'That action is no longer waiting.',
     approve_failed: 'The action could not be approved.',
     veto_failed: 'The action could not be vetoed.',
@@ -179,8 +165,6 @@ export default {
     damaged_file: 'A settings file is damaged, so nothing was changed: {detail}',
     set_on_the_host: 'This one is chosen on the host, when the box is made.',
     job_busy: 'That is running already: wait for it to finish.',
-    upload_failed: 'The image was not received: it may be larger than 20 MB.',
-    missing_path: 'That folder or file no longer exists.',
 
     // More of the Sysop
     bot_goal_failed: "{bot} couldn't take the goal: {detail}",
@@ -220,7 +204,7 @@ export default {
     engine_update_failed: 'The engine could not be updated: {detail}',
     engine_reset_failed: 'The engine could not be reset: {detail}',
 
-    // The Browser page (routes-browser.mjs)
+    // The Browser page
     browser_unavailable: 'The box browser is not answering.',
     no_notices: 'This device has its notices off: turn them on in the app.',
     notice_failed: 'The notice did not go: the service that carries it refused it or did not answer.',
@@ -242,12 +226,9 @@ export default {
     no_such_session: 'Essa sessão não existe mais.',
     folder_gone: 'A pasta dela sumiu.',
     parked: 'Essa sessão está pausada: retome-a primeiro.',
-    bad_title: 'O título não pode ficar vazio.',
     missing_cwd: 'A pasta desta sessão não existe mais: {detail}',
-    worktree_collision: 'Outro agente já está usando esta pasta.',
     no_answer_keys: 'Este agente não diz como responder ao diálogo dele: responda no terminal.',
-    // The Chat (chat/engine.mjs, chat-link.mjs)
-    chat_off: 'O Chat não responde. Ele pode estar iniciando: tente de novo.',
+    // The Chat (chat/engine.mjs)
     no_such_chat: 'Este chat foi fechado.',
     no_chat: 'Este agente não tem Chat.',
     in_use: 'Esta conversa já está aberta em outro chat.',
@@ -294,26 +275,20 @@ export default {
     outcome_unknown: 'A box reiniciou no meio disso: veja como ficou antes de pedir de novo.',
 
     // Folders and files
-    not_a_directory: 'Isso não é uma pasta.',
     not_a_folder: 'Não deu para ler essa pasta.',
     bad_path: 'Dê o caminho inteiro de uma pasta, a partir de /.',
     folder_exists: 'Essa pasta já existe: {detail}',
     folder_failed: 'Não foi possível criar a pasta: {detail}',
     git_init_failed: 'O git init falhou, então a pasta não ficou: {detail}',
-    not_a_file: 'Isso é uma pasta, não um arquivo.',
     not_found: 'Arquivo ou pasta não encontrado.',
     outside: 'Só os arquivos da sua pasta pessoal e do /tmp são mostrados.',
     secret: 'Este arquivo tem uma chave ou um login: não é mostrado.',
-    invalid_path: 'É preciso o caminho absoluto de um arquivo existente.',
     invalid_url: 'Só links http:// e https:// são suportados.',
 
     // Images
-    empty_image: 'Nenhum dado de imagem foi recebido.',
-    unsupported_image: 'Imagem não suportada: use PNG, JPEG, WebP, GIF ou BMP.',
 
     // Sysop and the box
     empty_goal: 'O objetivo não pode ficar vazio.',
-    empty_answer: 'A resposta está vazia.',
     approval_expired: 'Essa ação não está mais esperando.',
     approve_failed: 'Não deu para aprovar a ação.',
     veto_failed: 'Não deu para vetar a ação.',
@@ -362,8 +337,6 @@ export default {
     damaged_file: 'Um arquivo de configurações está danificado, então nada foi alterado: {detail}',
     set_on_the_host: 'Isso é escolhido no host, quando a box é criada.',
     job_busy: 'Isso já está rodando: espere terminar.',
-    upload_failed: 'A imagem não foi recebida: talvez passe de 20 MB.',
-    missing_path: 'Essa pasta ou arquivo não existe mais.',
 
     // More of the Sysop
     bot_goal_failed: '{bot} não conseguiu receber o objetivo: {detail}',
@@ -403,7 +376,7 @@ export default {
     engine_update_failed: 'Não deu para atualizar o motor: {detail}',
     engine_reset_failed: 'Não deu para voltar ao motor fixado: {detail}',
 
-    // The Browser page (routes-browser.mjs)
+    // The Browser page
     browser_unavailable: 'O browser da box não está respondendo.',
     no_notices: 'Este aparelho está com os avisos desligados: ligue no app.',
     notice_failed: 'O aviso não foi: o serviço que o entrega recusou ou não respondeu.',

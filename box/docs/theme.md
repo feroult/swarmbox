@@ -28,7 +28,7 @@ palette below.
 The Starship prompt follows the Web Studio's default theme, Catppuccin Mocha, rather than the purple glow, and speaks in the voice of the Claude Code status line below:
 
 ```
-╭─ …/box/container/web ─ main !2?1 ─ node 24.22 ─ 4s
+╭─ …/box/container/core ─ main !2?1 ─ node 24.22 ─ 4s
 ╰─ 1 ❯
 ```
 
@@ -52,7 +52,7 @@ them as full cells (the Web Studio, Windows Terminal, Ghostty).
 | The welcome of `swarmbox setup`, its cube (the favicon in half blocks) and its glow sweep | `welcome_ui_setup` and `w_cube` in `container/host/swarmbox-host` |
 | The prompt | `container/config/starship.toml` |
 | The themes of the Web Studio (page colors and terminal palette of each) | `THEMES` and `DEFAULT_THEME` in `container/studio/app/themes.js` |
-| The themes of the cockpit, and the saved choice | `HERDR_THEMES`, `DEFAULT_THEME` and `THEME_FILE` in `container/web/herdr/themes.mjs` |
+| The themes of the cockpit, and the saved choice | `HERDR_THEMES`, `DEFAULT_THEME` and `THEME_FILE` in `container/cockpit/themes.mjs` |
 | The line of a pull (`swarmbox update`) | `ui_c` in `container/host/swarmbox-host` |
 | The 16 colors, the cursor and the selection of the browser terminal | the `xterm` block of the chosen theme in `container/studio/app/themes.js` (the table above is Purple Glow's) |
 | `ls` and `grep` | `LS_COLORS` and `GREP_COLORS` in `container/config/bashrc.sh`, in 256-colour numbers so they look the same in any terminal scheme |

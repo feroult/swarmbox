@@ -1,4 +1,4 @@
-"""A tab switch resizes nothing in the Web Studio (docs/last-prompt.md): the last-prompt bar's row (public/app/ask-bar.js) is there for
+"""A tab switch resizes nothing in the Web Studio (docs/last-prompt.md): the last-prompt bar's row (studio/app/ask-bar.js) is there for
 every tab, filled for an agent, blank for a shell or no tab, so the terminal under it has one size. A row that came and went made each
 switch between a shell and an agent send the PTY two resizes (the claim, measured before the row changed, then the fit after it), and the
 agent redrew its screen twice (Claude Code printed its conversation again).

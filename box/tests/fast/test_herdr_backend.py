@@ -703,7 +703,7 @@ assert.equal(n[0].preview, 'quota resets at 14:00 / then tell it to go on');
         self.assertEqual(p.returncode, 0, p.stderr)
 
     def test_tab_references_in_a_reply_are_one_chip_each(self):
-        """public/tabrefs.js: every way a reply names a tab resolves to the same tab, with its name as the page shows it (the replies of a real
+        """studio/tabrefs.js: every way a reply names a tab resolves to the same tab, with its name as the page shows it (the replies of a real
         session wrote `t2`, t3, `1:shell` and "`escritorio` (t8)" in one conversation, and only some of them were highlighted)"""
         if not shutil.which("node"):
             self.skipTest("node is not installed")

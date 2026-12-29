@@ -1,5 +1,5 @@
 // A page of the Studio under Node, joined to real services of the box on their unix sockets: `joinPage({ bots: SOCKET, box: SOCKET })` gives the modules
-// of public/app the fetch and the WebSocket of a browser. A block whose socket is not there does not answer, as through the gateway.
+// of studio/app the fetch and the WebSocket of a browser. A block whose socket is not there does not answer, as through the gateway.
 import http from 'node:http';
 import { connect } from '../../container/api/ws.mjs';
 
