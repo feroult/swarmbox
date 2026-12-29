@@ -1243,7 +1243,7 @@
       "then": {
         "properties": {
           "state": {
-            "description": "The last messages of the person in a chat, oldest first, the secrets removed.",
+            "description": "The last messages of a person to the agent, oldest first, the secrets removed.",
             "type": "object",
             "required": [
               "session",
@@ -1256,7 +1256,39 @@
               "requests": {
                 "type": "array",
                 "items": {
-                  "type": "string"
+                  "type": "object",
+                  "required": [
+                    "text",
+                    "at",
+                    "by",
+                    "item_id"
+                  ],
+                  "properties": {
+                    "text": {
+                      "type": "string"
+                    },
+                    "at": {
+                      "$ref": "common.schema.json#/$defs/timestamp"
+                    },
+                    "by": {
+                      "enum": [
+                        "person",
+                        "program"
+                      ]
+                    },
+                    "item_id": {
+                      "description": "Its place in the conversation of a chat.",
+                      "anyOf": [
+                        {
+                          "$ref": "common.schema.json#/$defs/item_id"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    }
+                  },
+                  "additionalProperties": false
                 }
               }
             }

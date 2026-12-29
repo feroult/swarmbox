@@ -57,7 +57,7 @@ export interface BoxGroups {
   'previews/routes': { ports: Array<{ port: number; name: string | null }>; domains: Array<string>; hosts: Array<string>; flat: Array<string> };
   'screens': { screens: Array<BoxScreen>; front: BoxToldFront };
   'screens/text': { session: BoxCommonSessionId; text: string; lines?: number | null };
-  'screens/asked': { session: BoxCommonSessionId; requests: Array<string> };
+  'screens/asked': { session: BoxCommonSessionId; requests: Array<{ text: string; at: BoxCommonTimestamp; by: "person" | "program"; item_id: BoxCommonItemId | null }> };
   'overview': { folders: Array<{ name: string; path: string; git: boolean; branch?: string; agents: Array<Record<string, any>>; pending_worktrees?: Array<Record<string, any>> }>; shells?: Array<Record<string, any>>; parked?: Array<Record<string, any>>; active?: string };
   'overview/system': { health: { ready: string; warnings?: Array<string> }; resources?: Record<string, any>; addons: Array<string>; containers: Array<Record<string, any>> };
   'stacks/info': { path: string };
