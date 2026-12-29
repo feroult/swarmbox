@@ -1,0 +1,10 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://swarmbox.dev/contracts/gateway-v1/done.schema.json",
+  "title": "It was done",
+  "description": "The answer to a change of a device.",
+  "type": "object",
+  "required": ["device"],
+  "properties": { "device": { "description": "As it was left; null when it was revoked.", "anyOf": [{ "$ref": "device.schema.json" }, { "type": "null" }] } },
+  "additionalProperties": false
+}

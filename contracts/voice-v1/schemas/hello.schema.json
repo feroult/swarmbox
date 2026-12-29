@@ -1,0 +1,21 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://swarmbox.dev/contracts/voice-v1/hello.schema.json",
+  "title": "What this box does with speech",
+  "description": "GET /v1.",
+  "type": "object",
+  "required": ["api", "version", "draft", "ready", "recognizer", "runs_on", "language", "vocabulary", "max_seconds", "now"],
+  "properties": {
+    "api": { "const": "voice-v1" },
+    "version": { "type": "string", "pattern": "^1\\.(0|[1-9][0-9]*)$" },
+    "draft": { "type": "boolean" },
+    "ready": { "description": "false: its model is not here yet; a recording would be refused.", "type": "boolean" },
+    "recognizer": { "description": "parakeet, whisper... An open word. null: none.", "anyOf": [{ "type": "string", "pattern": "^[a-z][a-z0-9_-]{0,31}$" }, { "type": "null" }] },
+    "runs_on": { "anyOf": [{ "enum": ["cpu", "gpu"] }, { "type": "null" }] },
+    "language": { "description": "auto, or the one it expects.", "type": "string", "pattern": "^(auto|[a-z]{2,3})$" },
+    "vocabulary": { "description": "Words it is told to expect: for a client that recognizes by itself.", "type": "string", "maxLength": 500 },
+    "max_seconds": { "description": "The longest recording it takes.", "type": "integer", "minimum": 1 },
+    "now": { "$ref": "common.schema.json#/$defs/timestamp" }
+  },
+  "additionalProperties": false
+}

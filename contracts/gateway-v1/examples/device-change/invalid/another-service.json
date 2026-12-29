@@ -1,0 +1,18 @@
+{
+  "request": {
+    "id": "req_01JGA7Z3K4M5N6P7Q8R9S0T1V2",
+    "author": {
+      "client": "app",
+      "device": null,
+      "actor": null
+    }
+  },
+  "notices": {
+    "service": "mail",
+    "token": "ExponentPushToken[xxxxxxxxxxxxxxxxxxxxxx]",
+    "about": [
+      "needs"
+    ],
+    "language": "en"
+  }
+}

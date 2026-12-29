@@ -1,0 +1,10 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://swarmbox.dev/contracts/gateway-v1/paired.schema.json",
+  "title": "It is let in",
+  "description": "The answer to pairing. The same key asked again gets the device it already is.",
+  "type": "object",
+  "required": ["device", "box_id"],
+  "properties": { "device": { "$ref": "device.schema.json" }, "box_id": { "$ref": "common.schema.json#/$defs/box_id" } },
+  "additionalProperties": false
+}

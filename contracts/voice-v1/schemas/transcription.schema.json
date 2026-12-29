@@ -1,0 +1,13 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://swarmbox.dev/contracts/voice-v1/transcription.schema.json",
+  "title": "What was said",
+  "description": "POST /v1/transcriptions. The body is the audio: WAV, 16 kHz, mono, 16 bits (Content-Type: audio/wav). The text goes back to who asked and nowhere else; the audio is not kept.",
+  "type": "object",
+  "required": ["text", "confidence"],
+  "properties": {
+    "text": { "description": "Empty: nobody said anything.", "type": "string", "maxLength": 20000 },
+    "confidence": { "description": "How sure the recognizer is. null: it does not say.", "anyOf": [{ "type": "number", "minimum": 0, "maximum": 1 }, { "type": "null" }] }
+  },
+  "additionalProperties": false
+}

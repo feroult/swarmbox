@@ -1,0 +1,8 @@
+{
+  "public_key": "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+  "name": "Ana's phone",
+  "platform": "ios",
+  "permissions": [
+    "manage"
+  ]
+}

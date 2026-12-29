@@ -1,0 +1,39 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://swarmbox.dev/contracts/gateway-v1/hello.schema.json",
+  "title": "Who answers at this address, and who it takes you for",
+  "description": "GET /v1. The first thing a client asks. It is the only answer a device that is not paired gets.",
+  "type": "object",
+  "required": ["api", "version", "draft", "box", "blocks", "you", "now"],
+  "properties": {
+    "api": { "const": "gateway-v1" },
+    "version": { "description": "The minor grows with every addition.", "type": "string", "pattern": "^1\\.(0|[1-9][0-9]*)$" },
+    "draft": { "description": "true while the contract may still change without a new major.", "type": "boolean" },
+    "box": {
+      "type": "object",
+      "required": ["id", "name"],
+      "properties": { "id": { "$ref": "common.schema.json#/$defs/box_id" }, "name": { "type": "string", "minLength": 1 } },
+      "additionalProperties": false
+    },
+    "blocks": {
+      "description": "The APIs behind this address and whether each one answers now: box, bots, voice. One that is not here is not in the box; one a client does not know is ignored.",
+      "type": "object",
+      "propertyNames": { "pattern": "^[a-z][a-z0-9-]{0,31}$" },
+      "additionalProperties": { "type": "boolean" }
+    },
+    "you": {
+      "type": "object",
+      "required": ["as", "device"],
+      "properties": {
+        "as": {
+          "description": "owner: a page of the box, or a program in it. device: a paired one. nobody: a device that is not paired.",
+          "enum": ["owner", "device", "nobody"]
+        },
+        "device": { "anyOf": [{ "$ref": "device.schema.json" }, { "type": "null" }] }
+      },
+      "additionalProperties": false
+    },
+    "now": { "$ref": "common.schema.json#/$defs/timestamp" }
+  },
+  "additionalProperties": false
+}

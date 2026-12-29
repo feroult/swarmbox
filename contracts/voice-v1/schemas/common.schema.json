@@ -1,0 +1,14 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://swarmbox.dev/contracts/voice-v1/common.schema.json",
+  "title": "Shared definitions of voice-v1",
+  "description": "Types the other voice-v1 schemas refer to.",
+  "$defs": {
+    "timestamp": { "description": "RFC 3339, UTC, with a Z.", "type": "string", "format": "date-time", "pattern": "Z$" },
+    "request_id": {
+      "description": "Made by the client, one for each thing it asks. The same id asked again gets the first answer again and does nothing twice.",
+      "type": "string",
+      "pattern": "^req_[0-9A-HJKMNP-TV-Z]{10,26}$"
+    }
+  }
+}

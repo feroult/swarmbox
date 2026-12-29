@@ -1,0 +1,42 @@
+{
+  "api": "gateway-v1",
+  "version": "1.0",
+  "draft": true,
+  "box": {
+    "id": "box_01JG9M7T2X4V6B8D1F3H5K7N9Q",
+    "name": "swarmbox"
+  },
+  "blocks": {
+    "box": true,
+    "bots": true,
+    "voice": false
+  },
+  "you": {
+    "as": "device",
+    "device": {
+      "id": "dev_01JGA6QD2V8X4T5B7C9E1F3H5K",
+      "name": "Ana's phone",
+      "platform": "ios",
+      "permissions": [
+        "see",
+        "talk",
+        "approve",
+        "files",
+        "terminals",
+        "manage"
+      ],
+      "paired_at": "2026-12-29T10:00:00Z",
+      "seen_at": "2026-12-29T12:10:31.120Z",
+      "online": true,
+      "notices": {
+        "about": [
+          "needs",
+          "ended"
+        ],
+        "language": "pt-BR"
+      },
+      "public_key": "MFkw"
+    }
+  },
+  "now": "2026-12-29T12:10:31.120Z"
+}

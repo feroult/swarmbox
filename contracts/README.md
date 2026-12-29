@@ -7,6 +7,8 @@ line, T3 Code, a bot.
 |---|---|---|
 | [box-v1/](box-v1/README.md) (draft) | the core of the box | sessions, conversations and what happened in the box |
 | [bots-v1/](bots-v1/README.md) (draft) | the bots service | the bots of the box, the Sysop first: threads, approvals, routines, memory, settings |
+| [gateway-v1/](gateway-v1/README.md) (draft) | the gateway | the box from outside: who asks, the paired devices, how one is told that it is needed |
+| [voice-v1/](voice-v1/README.md) (draft) | the addon `voice` | speech to text |
 | [power-v1/](power-v1/README.md) | `swarmbox power` | may the box sleep now: what a host asks before it suspends the machine |
 
 ```

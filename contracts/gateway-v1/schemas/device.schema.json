@@ -1,0 +1,19 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://swarmbox.dev/contracts/gateway-v1/device.schema.json",
+  "title": "A paired device",
+  "description": "A telephone or a tablet that holds a key of its own and was let in once.",
+  "type": "object",
+  "required": ["id", "name", "platform", "permissions", "paired_at", "seen_at", "online", "notices"],
+  "properties": {
+    "id": { "$ref": "common.schema.json#/$defs/device_id" },
+    "name": { "$ref": "common.schema.json#/$defs/device_name" },
+    "platform": { "description": "ios, android... An open word.", "type": "string", "pattern": "^[a-z][a-z0-9_-]{0,31}$" },
+    "permissions": { "type": "array", "items": { "$ref": "common.schema.json#/$defs/permission" }, "uniqueItems": true },
+    "paired_at": { "$ref": "common.schema.json#/$defs/timestamp" },
+    "seen_at": { "description": "Its last request. null: none since it was paired.", "anyOf": [{ "$ref": "common.schema.json#/$defs/timestamp" }, { "type": "null" }] },
+    "online": { "description": "It is listening now.", "type": "boolean" },
+    "notices": { "description": "null: it gets none.", "anyOf": [{ "$ref": "common.schema.json#/$defs/notices" }, { "type": "null" }] }
+  },
+  "additionalProperties": false
+}

@@ -1,0 +1,10 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://swarmbox.dev/contracts/gateway-v1/device-list.schema.json",
+  "title": "The paired devices",
+  "description": "GET /v1/devices. For the owner: a device sees only itself, in hello.",
+  "type": "object",
+  "required": ["devices"],
+  "properties": { "devices": { "type": "array", "items": { "$ref": "device.schema.json" } } },
+  "additionalProperties": false
+}

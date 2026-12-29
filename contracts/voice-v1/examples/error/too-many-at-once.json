@@ -1,0 +1,8 @@
+{
+  "error": {
+    "code": "busy",
+    "message": "the recognizer is busy: try again in a moment",
+    "retryable": true,
+    "request_id": null
+  }
+}

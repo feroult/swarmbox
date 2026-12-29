@@ -1,0 +1,31 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://swarmbox.dev/contracts/gateway-v1/error.schema.json",
+  "title": "A refusal",
+  "description": "The body of every answer that is not 2xx, and of an error on a WebSocket. A client acts on code and shows message only when it does not know the code.",
+  "type": "object",
+  "required": ["error"],
+  "properties": {
+    "error": {
+      "type": "object",
+      "required": ["code", "message", "retryable", "request_id"],
+      "properties": {
+        "code": {
+          "description": "bad_request, not_found, unsigned, stale, forbidden, unpaired, confirmation_needed, too_many, unavailable... An open word.",
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_]{1,63}$"
+        },
+        "message": { "description": "In English, for the log and the terminal.", "type": "string", "minLength": 1 },
+        "retryable": { "description": "Whether the same request may work later with nothing changed.", "type": "boolean" },
+        "request_id": { "anyOf": [{ "$ref": "common.schema.json#/$defs/request_id" }, { "type": "null" }] },
+        "fields": {
+          "description": "The facts of a sentence a client words in its own language: which job is busy, which setting is wrong.",
+          "type": "object",
+          "additionalProperties": { "anyOf": [{ "type": ["string", "number", "boolean", "null"] }, { "type": "array", "items": { "type": "string" } }] }
+        }
+      },
+      "additionalProperties": false
+    }
+  },
+  "additionalProperties": false
+}
