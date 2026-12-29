@@ -141,6 +141,23 @@ if cmd == "ls":
     answer({"hidden_finished": 0, "terminals": out})
 elif cmd == "get":
     answer(public(find(args[-1]), True))
+elif cmd == "events":
+    # one line whenever another call changed the state
+    save()
+    fcntl.flock(fd, fcntl.LOCK_UN)
+    def seen():
+        with open(ST) as f:
+            try:
+                return json.dumps(json.load(f)["terminals"], sort_keys=True)
+            except ValueError:
+                return None
+    last = seen()
+    while os.getppid() != 1:
+        time.sleep(0.02)
+        now = seen()
+        if now is not None and now != last:
+            last = now
+            print("{}", flush=True)
 elif cmd == "read":
     t = find(args[-1])
     rows = render(t).split("\n")

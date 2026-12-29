@@ -80,6 +80,14 @@ class TabsBackend:
         """Optional: the name of the program in the foreground of `tab` right now, when the backend already knows it, or None."""
         return None
 
+    def tab_more(self, tab):
+        """What `watch` adds to the row of `tab`."""
+        return {}
+
+    def doorbell(self):
+        """A process (subprocess.Popen) that writes something whenever a tab may have changed."""
+        raise TabsError("unsupported", "backend %s cannot be watched" % self.name)
+
     def rename_tab(self, tab, title, source="user"):
         """Set display title metadata on `tab`."""
         raise TabsError("unsupported", "backend %s cannot rename tabs" % self.name)

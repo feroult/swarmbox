@@ -7,6 +7,10 @@ command line and, at the same time, the library the addons can import by path. N
   swarmbox-tabs stuck [--minutes N]                      the tabs of `list` whose agent is possibly stuck: working, and neither its
                                                          status nor its transcript moved for N minutes (default SWARMBOX_STUCK_MINUTES,
                                                          else 10). Read only: nothing is done to them (docs/stuck-detector.md)
+  swarmbox-tabs watch [--once]                           {"at": MS, "tabs": [the rows of `list`]} now and again at every change, one line each,
+                                                         until its input ends (--once: one line). A terminal's row also has created_ms, argv
+                                                         (its program in the foreground), session and chat (the labels swarmbox.session and
+                                                         swarmbox.chat). at grows: the line with the higher one is the newer
   swarmbox-tabs screen TAB [--lines N]                   the text on the tab now (JSON object, see below)
   swarmbox-tabs requests TAB                             the user's last messages in a chat, oldest first, the secrets removed
   swarmbox-tabs send TAB (--run TEXT | --input TEXT) [--queue] [--slash]
@@ -86,6 +90,7 @@ import fcntl
 import json
 import os
 import re
+import select
 import struct
 import subprocess
 import sys
@@ -107,6 +112,7 @@ LOCK_KEEP = 64           # lock files of tabs that are gone are deleted past thi
 MAX_STDIN = 1 << 20      # bytes of a text read from stdin
 CHUNK = 1024             # bytes of one DATA frame of `hc connect` when text is typed
 INPUT_DATA, INPUT_AUTOMATIC = 0, 6      # the frame kinds of `hc connect` that carry input
+WATCH_EVERY = 60.0       # seconds after which `watch` looks again although nothing rang
 TIMEOUT = 5.0            # seconds of one hc call
 MAX_LINE = 1000          # characters of one line of a screen, cut after the secrets filter (see _render)
 VERIFY_TIMEOUT = 5.0     # seconds to see the text leave the input box after an Enter
@@ -942,6 +948,23 @@ class HerdrBackend(TabsBackend):
         lbls = full.get("labels") if isinstance(full, dict) else None
         return lbls if isinstance(lbls, dict) else {}
 
+    def tab_more(self, tab):
+        meta = self._meta.get(tab.id)
+        meta = meta if isinstance(meta, dict) else {}
+        lbls = meta.get("labels") or {}
+        fg = meta.get("foreground")
+        argv = fg.get("argv") if isinstance(fg, dict) else None
+        out = {"created_ms": int(meta.get("created_ms") or 0), "argv": [str(a) for a in argv] if isinstance(argv, list) else []}
+        out.update({k: str(lbls["swarmbox." + k]) for k in ("session", "chat") if lbls.get("swarmbox." + k)})
+        return out
+
+    def doorbell(self):
+        """The process whose output says that something changed."""
+        try:
+            return subprocess.Popen([self.binary, "events", "--json"], stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
+        except OSError as e:
+            raise TabsError("no_backend", "cannot run hc: %s" % (e.strerror or e))
+
     def rename_tab(self, tab, title, source="user"):
         self.set_labels(tab, {"swarmbox.title": title, "swarmbox.title_source": source})
 
@@ -1077,7 +1100,7 @@ class Tabs:
         shown = self._shown([t.id for t in tabs]) if tabs else None
         return [t._replace(active=t.id == shown) for t in tabs]
 
-    def list_tabs(self, stuck_minutes=None):
+    def list_tabs(self, stuck_minutes=None, more=False):
         out = []
         threshold = swarmbox_agents.stuck_threshold_ms(minutes=stuck_minutes)
         now_ms = int(time.time() * 1000)
@@ -1122,8 +1145,46 @@ class Tabs:
                                                  swarmbox_agents.status_seen(t.id, st, sms, now_ms, renv))
                 if stuck:
                     row["stuck"] = stuck
+            if more:
+                row.update(self.backend.tab_more(t))
             out.append(row)
         return out
+
+    def watch(self, say, once=False, stdin=None):
+        """Give `say` the tabs now and whenever they change, until `stdin` ends. herdr-core's events are only the doorbell: they come in bursts, so
+        the tabs are read again at most every few of its own durations, and once a minute for what only the clock changes (a stuck agent)."""
+        bell = None if once else self.backend.doorbell()
+        try:
+            last, soon = None, time.monotonic() + 1.0       # the doorbell may not be connected yet at the first look
+            while True:
+                began = time.monotonic()
+                rows = self.list_tabs(more=True)
+                if rows != last:
+                    say({"at": int(began * 1000), "tabs": rows})
+                    last = rows
+                if once:
+                    return
+                took = time.monotonic() - began
+                rung, quiet_until = False, time.monotonic() + max(0.05, 5 * took)
+                while True:
+                    now = time.monotonic()
+                    end = quiet_until if rung else min(began + WATCH_EVERY, soon if soon else began + WATCH_EVERY)
+                    if now >= end:
+                        break
+                    ready = select.select([stdin, bell.stdout] if not rung else [stdin], [], [], end - now)[0]
+                    if stdin in ready and not os.read(stdin.fileno(), 65536):
+                        return
+                    if bell.stdout in ready:
+                        if not os.read(bell.stdout.fileno(), 65536):
+                            raise TabsError("no_session", "herdr-core stopped telling its events")
+                        rung = True
+                if soon and time.monotonic() >= soon:
+                    soon = None
+        finally:
+            if bell is not None:
+                bell.kill()
+                bell.wait()
+                bell.stdout.close()
 
     @staticmethod
     def _sibling_bin(name, script_name):
@@ -1647,6 +1708,16 @@ def run(argv, tabs=None):
             except ValueError:
                 raise usage_error("--minutes takes a number greater than 0")
         return [r for r in tabs.list_tabs(stuck_minutes=minutes) if "stuck" in r]
+    if cmd == "watch":
+        opts, rest = parse_args(a, (), ("--once",))
+        if rest:
+            raise usage_error("usage: watch [--once]")
+        lines = []
+        if "--once" in opts:
+            tabs.watch(lines.append, once=True)
+            return lines[0]
+        tabs.watch(lambda o: print(json.dumps(o), flush=True), stdin=sys.stdin)
+        return None
     if cmd in ("list", "active"):
         opts, rest = parse_args(a, (), ())
         if rest:
@@ -1749,6 +1820,8 @@ def main(argv):
         out, rc = run(argv), 0
     except TabsError as e:
         out, rc = {"err": e.code, "msg": e.message}, EXIT.get(e.code, 1)
+    if out is None:
+        return rc
     try:
         print(json.dumps(out, ensure_ascii=False))
         sys.stdout.flush()
