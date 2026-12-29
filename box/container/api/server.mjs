@@ -26,6 +26,14 @@ export const wordsOf = (pathname) => pathname.split('/').map((p) => { try { retu
 export const nameOf = (o) => (REQUEST.test(o?.request?.id) ? o.request.id : null);
 
 export function give(res, o) {
+  if (o && o.stream !== undefined) { // { status, headers, stream }: a file, sent once it is open
+    if (!o.stream) { res.writeHead(o.status, o.headers); res.end(); return; }
+    const from = o.stream();
+    from.on('error', (err) => { if (res.headersSent) res.destroy(); else { res.writeHead(['EACCES', 'EPERM'].includes(err.code) ? 403 : 404, { 'Content-Length': 0 }); res.end(); } });
+    from.once('open', () => { res.writeHead(o.status, o.headers); from.pipe(res); });
+    res.on('close', () => from.destroy());
+    return;
+  }
   if (o && o.raw) {
     res.writeHead(200, { 'Content-Type': o.type, 'Content-Length': o.raw.length });
     res.end(o.raw);
@@ -45,7 +53,8 @@ export function refuse(req, res, err, { request = null, log = () => {} } = {}) {
 
 /**
  * `answer({ method, parts, query, body })`: `parts` are the words of the address after /v1; `body(schema)` is what was sent, checked. It gives an
- * object, or { type, raw } for bytes. `sockets({ parts, query, req })`: what an upgraded connection at another address is given to, `(ws) => …`, or null.
+ * object, { type, raw } for bytes, or { status, headers, stream } for a file. `sockets({ parts, query, req })`: what an upgraded connection at another address is given to: `(ws) => …`,
+ * { joins } for one that is joined as it is to another server, or null.
  * `channels`: what the WebSocket gives besides the events of `journal` (listen.mjs); without a journal there is no WebSocket.
  */
 export function createServer({ answer, journal, check, channels = {}, listening = {}, sockets = () => null, log = () => {} }) {
@@ -60,7 +69,7 @@ export function createServer({ answer, journal, check, channels = {}, listening 
       if (wrong) throw badRequest(wrong);
       return o;
     };
-    return answer({ method: req.method, parts, query: url.searchParams, body });
+    return answer({ method: req.method, parts, query: url.searchParams, body, headers: req.headers });
   }
 
   const server = http.createServer(async (req, res) => {
@@ -78,13 +87,14 @@ export function createServer({ answer, journal, check, channels = {}, listening 
   server.on('upgrade', (req, socket, head) => {
     socket.on('error', () => {});
     let to;
-    try { to = upgraded(req); } catch (err) {
+    const failed = (err) => {
       const { code, message, status, retryable } = refusalOf(err);
       if (code === 'internal') log(err.stack || String(err));
       const body = JSON.stringify({ error: { code, message, retryable, request_id: null } });
       socket.end(`HTTP/1.1 ${status} ${http.STATUS_CODES[status]}\r\nConnection: close\r\nContent-Type: application/json\r\nContent-Length: ${Buffer.byteLength(body)}\r\n\r\n${body}`);
-      return;
-    }
+    };
+    try { to = upgraded(req); } catch (err) { failed(err); return; }
+    if (to.joins) { to.joins({ req, socket, head, failed }); return; }
     if (head.length) socket.unshift(head);
     const ws = accept(req, socket, { bytes: to.bytes });
     if (ws) to(ws);

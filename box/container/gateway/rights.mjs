@@ -3,6 +3,7 @@
 import { Refusal } from '../api/refusal.mjs';
 
 const OF_BOT = new Set(['threads', 'routines', 'memory', 'repositories', 'summaries']);
+const OWN = { files: 'talk', clients: 'talk', traces: 'see' }; // a picture for an agent, how this client is arranged, what it says of itself
 const FILES = new Set(['worktrees/diff', 'stacks/review']); // they show what is in the files
 
 /** A word to the agent of a worktree, and no more: a commit that is also merged is not one. */
@@ -12,11 +13,13 @@ const toldToAgent = (b) => Boolean(b) && ((b.action === 'commit' && !(b.args && 
  * `parts`: the words of the address after /v1. `ask`: what a bot asks, whose risk must be known before it is allowed: [bot, ask]. `shell`: the session to
  * look at: to write in a plain shell is to type in a terminal.
  */
-export function rightOf({ block, method, parts: [kind = '', id = '', what = ''], body }) {
+export function rightOf({ block, method: asked, parts: [kind = '', id = '', what = ''], body }) {
+  const method = asked === 'HEAD' ? 'GET' : asked;
   if (block === 'voice') return { permission: method === 'GET' ? 'see' : 'talk' };
-  if (block === 'box' && kind === 'sessions' && what === 'terminal') return { permission: 'terminals' }; // its socket types too
-  if (method === 'GET') return { permission: block === 'box' && FILES.has(`${kind}/${id}`) ? 'files' : 'see' };
+  if (block === 'box' && kind === 'sessions' && what === 'terminal' || block === 'box' && kind === 'browser' && id === 'picture') return { permission: 'terminals' }; // their sockets type too
+  if (method === 'GET') return { permission: block === 'box' && (kind === 'files' || FILES.has(`${kind}/${id}`)) ? 'files' : 'see' };
   if (block === 'box') {
+    if (Object.hasOwn(OWN, kind)) return { permission: OWN[kind] };
     if (kind === 'screens') return { permission: 'terminals' };
     if (kind === 'worktrees' && id === 'actions' && toldToAgent(body)) return { permission: 'talk' };
     if (kind !== 'sessions') return { permission: 'manage' };

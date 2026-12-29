@@ -21,8 +21,12 @@ export function createServer(core, options) {
     'POST messages': ['message', 'message'], 'POST answers': ['answer', 'answer'], 'POST actions': ['action', 'action'], 'PATCH ': ['session-settings', 'settings'],
   };
 
-  async function answer({ method, parts: [kind = '', id = '', what = '', more = '', rest], query, body }) {
-    if (rest !== undefined) throw notFound('address');
+  async function answer({ method, parts: [kind = '', id = '', what = '', more = '', ...rest], query, body, headers }) {
+    if ((method === 'GET' || method === 'HEAD') && kind === 'files' && id === 'raw' && ['home', 'box'].includes(what)) {
+      const o = core.raw(what, [more, ...rest], { range: headers.range, download: query.get('download') === '1' });
+      return method === 'HEAD' ? { ...o, stream: null } : o;
+    }
+    if (rest.length) throw notFound('address');
     if (method === 'GET') {
       if (!id && Object.hasOwn(read, kind)) return read[kind](query);
       if (kind === 'jobs' && !what) return id ? core.job(id) : core.jobs();
@@ -49,6 +53,7 @@ export function createServer(core, options) {
     },
   };
   function sockets({ parts: [kind, id, what, more], query, req }) {
+    if (kind === 'browser' && id === 'picture' && /^[A-Za-z0-9-]{8,64}$/.test(what || '') && more === undefined) return { joins: (o) => core.picture({ tab: what, ...o }) };
     if (kind !== 'sessions' || what !== 'terminal' || more !== undefined) return null;
     const mode = query.get('mode') || 'active';
     if (!['active', 'background', 'again'].includes(mode)) throw badRequest('mode is active, background or again');

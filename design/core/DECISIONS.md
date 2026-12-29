@@ -199,3 +199,7 @@ Not in the owner's request: each one can be changed. To be shown at the end, wit
 | 193 | Who types in a terminal is not shown the loader when that changes its size, the other clients are | hide the redraw from all | the person would not see what they type for up to 3.5 s |
 | 194 | The log of the sizes of the terminals is a trace of the core (`traces/terminal.log`), one writer for all traces | keep `pty-size.log` as it was | the page and the voice write the same kind of lines |
 | 195 | The socket of a terminal needs the permission `terminals` of a device, though it is a GET | `see`, as every other read | its keys go by the same socket |
+| 196 | The files shown are those of the home folder and of /tmp, and never a login, a key or the devices of the gateway; a link is judged by where it leads | show whatever the user of the box can read | the same address answers a phone outside |
+| 197 | The viewer finds a line (`file.py:12`) by itself; the API takes only paths | the API reads `:12` and `#L3`, as the Studio's server did | a file may be called so, and only a viewer has lines |
+| 198 | A device needs `terminals` to see the browser of the box | `see` | its picture takes the mouse and the keys too, with the logins of the person |
+| 199 | A trace takes only words and numbers of at most 48 characters, whatever the client sends | a list of known events for each kind, as before | no text of the person can enter, and a new event needs no change of the box |

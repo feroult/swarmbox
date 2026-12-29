@@ -13,6 +13,8 @@ const DEVICE = /^\/device(?=[/?]|$)/;
 const BLOCK = new Set(['box', 'bots', 'voice', 'gateway']);
 // "The box answered, and not something before it": what a page waits for after a silence (public/app/box-call.js)
 const INSTANCE = 'gateway';
+const isRead = (method) => method === 'GET' || method === 'HEAD';
+const FILE_HEADERS = ['content-type', 'content-length', 'content-range', 'accept-ranges', 'content-security-policy', 'x-frame-options', 'content-disposition'];
 const CLIENT = 'x-swarmbox-client'; // where a request to the Studio came from: a unix socket does not say it
 
 /** A page of another place may not ask here with the person's browser. The scheme is not looked at: a tunnel changes it. */
@@ -36,7 +38,7 @@ export function createDoor({ blocks, devices, api, check, previews, visited = ()
 
   /** What was sent, with its author as the gateway knows it. */
   function signed(call, by) {
-    if (call.method === 'GET' || call.block === 'voice') return call;
+    if (isRead(call.method) || call.block === 'voice') return call;
     const body = jsonOf(call.bytes);
     if (body && body.request && typeof body.request === 'object') {
       const actor = by.device ? null : (body.request.author || {}).actor ?? null;
@@ -63,9 +65,10 @@ export function createDoor({ blocks, devices, api, check, previews, visited = ()
     mustBeInside(call);
     if (by.device) await judge(call, { device: by.device, confirmed }, blocks);
     const type = req.headers['content-type'];
-    const up = blocks.send(call.block, req, { url: call.url, headers: { ...(type ? { 'Content-Type': type } : {}), 'Content-Length': call.bytes.length }, body: call.bytes });
+    const up = blocks.send(call.block, req, { url: call.url, headers: { ...(type ? { 'Content-Type': type } : {}), ...(req.headers.range ? { Range: req.headers.range } : {}), 'Content-Length': call.bytes.length }, body: call.bytes });
     pass(up, res, {
-      kept: (h) => ({ ...PAGE_HEADERS, 'Content-Type': h['content-type'] || 'application/json', ...(h['content-length'] ? { 'Content-Length': h['content-length'] } : {}) }),
+      // a file says itself how a browser may treat it: a page made by an agent runs in a sandbox
+      kept: (h) => (h['content-security-policy'] ? { ...PAGE_HEADERS, ...Object.fromEntries(Object.entries(h).filter(([k]) => FILE_HEADERS.includes(k))) } : { ...PAGE_HEADERS, 'Content-Type': h['content-type'] || 'application/json', ...(h['content-length'] ? { 'Content-Length': h['content-length'] } : {}) }),
       failed: () => refuse(req, res, missing(call.block), given),
     });
   }

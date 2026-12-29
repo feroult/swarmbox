@@ -10,6 +10,7 @@ import { hashOf, idOf, messageOf, newId, uuidOf } from '../api/ids.mjs';
 import { groupsOf } from './groups/index.mjs';
 import { hands } from './groups/programs.mjs';
 import { Jobs, bornAt } from './jobs.mjs';
+import { Files } from './files.mjs';
 import { Front } from './front.mjs';
 import { Kept } from './kept.mjs';
 import { Journal, machine } from '../api/journal.mjs';
@@ -21,6 +22,7 @@ import { Screens } from './screens.mjs';
 import { Sessions } from './sessions.mjs';
 import { Settings } from './settings.mjs';
 import { agentOf, askId, itemOf, parkedView } from './shape.mjs';
+import { joinPicture } from './picture.mjs';
 import { partsOf, projectsOf } from './repos.mjs';
 import { pathOf, time } from '../api/words.mjs';
 import { Tabs } from './tabs.mjs';
@@ -54,6 +56,8 @@ export function createCore({ env = { ...process.env }, stateDir = stateDirOf(env
   });
   sessions.shown = (o) => (o ? screens.sawTabs(o) : screens.soon());
   const traces = new Traces({ dir: path.join(stateDir, 'traces'), now });
+  const files = new Files({ home, run: runDir, now });
+  const watching = new Set(); // the sockets of the clients that have the box before a person
   const front = new Front({ tabs, screens });
   const rooms = new Rooms({
     wire: wire || new Wire({ env, log }), check, now, trace: (event, fields) => traces.write('terminal', event, fields),
@@ -129,7 +133,7 @@ export function createCore({ env = { ...process.env }, stateDir = stateDirOf(env
     const o = asked.work ? asked : await groups.act(name, asked, { request, begin: beginFor(request) });
     return o && o.work ? { job: begun(name, asked, o, request), result: null } : { job: null, result: o || null };
   };
-  const groups = groupsOf(hands({ env, settings, home, stateDir, boxRun, repos, liveFolders, people, tabs, screens, front, traces, registry, agentNames: async () => (await agents()).names, told, changed, beginFor, now, log, crash, jobs: () => jobs.list(), power }));
+  const groups = groupsOf(hands({ env, settings, home, stateDir, boxRun, repos, liveFolders, people, tabs, screens, front, traces, files, watching: () => watching.size, registry, agentNames: async () => (await agents()).names, told, changed, beginFor, now, log, crash, jobs: () => jobs.list(), power }));
   journal.watchers.add((e) => {
     groups.heard(e);
     const [group] = e.type === 'job.ended' ? e.data.kind.split('.') : [];
@@ -383,7 +387,7 @@ export function createCore({ env = { ...process.env }, stateDir = stateDirOf(env
   }
 
   return {
-    journal, sessions, screens, front, works: jobs, requests, once,
+    journal, sessions, screens, front, traces, works: jobs, requests, once,
 
     async hello() {
       return {
@@ -447,7 +451,15 @@ export function createCore({ env = { ...process.env }, stateDir = stateDirOf(env
     jobs: () => ({ jobs: jobs.list(), cursor: journal.cursor() }),
     job: (id) => jobs.get(id),
     act,
-    here: (client, m) => groups.here(client, m),
+    here(client, m) {
+      if (m && m.what !== 'preview' && m.state === 'foreground') watching.add(client); else if (!m || m.what !== 'preview') watching.delete(client);
+      groups.here(client, m);
+    },
+    picture: ({ failed, ...o }) => joinPicture({
+      ...o, failed: () => failed(unavailable('the browser of the box does not answer')),
+      browser: async () => { const s = await groups.read('browser'); return s.running ? s : groups.act('browser', { action: 'start', target: null, args: {} }, {}); }, // somebody looks
+    }),
+    raw: (root, words, how) => files.bytes(path.join(root === 'home' ? home : '/', ...words), how),
 
     start() { jobs.start(); groups.start(); sessions.start(); },
     stop() {

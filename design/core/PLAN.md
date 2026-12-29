@@ -39,5 +39,7 @@ A stage is closed only when its fast tests, its slow tests in nested Podman and 
 ## New app
 - [x] On the API: agents, bots and the box from the phone (`mobile/`)
 
+On hold since 2026-12-29, by the owner: nothing more is done in `mobile/` until they ask. A change of a contract only regenerates its types.
+
 ## 5. Clean-up
 - [ ] Terminals and cockpit through the core; one agent registry; folders; the bus leaves; the list of violations is empty
