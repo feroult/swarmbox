@@ -86,12 +86,35 @@ function copyButton(text, label = t('chat.copy')) {
 }
 
 // A block of plain text that scrolls inside itself, with its copy button
-function outputEl(text, { cls = '', label = '', lang = '' } = {}) {
+function outputEl(text, { cls = '', label = '' } = {}) {
   const all = plain(text);
   const pre = el('pre', { class: 'c-pre', tabindex: '0', ...(label ? { 'aria-label': label } : {}) });
   const cut = all.length > MAX_TEXT ? `${all.slice(0, MAX_TEXT)}\n…` : all;
-  if (lang) pre.innerHTML = highlightCode(cut, lang); else pre.textContent = cut; // escaped by it
+  pre.textContent = cut;
   return el('div', { class: `c-out ${cls}` }, pre, copyButton(all));
+}
+
+// What an agent is writing, piece by piece: only the lines that changed are drawn again, and it shows the last one until its reader scrolls up
+function typingEl() {
+  let all = '';
+  let stuck = true;
+  const drawn = [];
+  const pre = el('pre', { class: 'c-pre', tabindex: '0' });
+  pre.addEventListener('scroll', () => { stuck = pre.scrollHeight - pre.scrollTop - pre.clientHeight < 8; }, { passive: true });
+  return {
+    el: el('div', { class: 'c-out is-typing' }, pre, copyButton(() => all)),
+    draw({ text, lang }) {
+      all = plain(text);
+      const lines = highlightLines(all, all.length > MAX_TEXT ? '' : lang); // escaped by it
+      while (pre.children.length > lines.length) { pre.lastChild.remove(); drawn.pop(); }
+      lines.forEach((html, i) => {
+        if (drawn[i] === html) return;
+        drawn[i] = html;
+        (pre.children[i] || pre.appendChild(el('span', { class: 'c-typed' }))).innerHTML = `${html}\n`;
+      });
+      if (stuck) pre.scrollTop = pre.scrollHeight;
+    },
+  };
 }
 
 // One terminal frame holding a command ($ ...) and its output together
@@ -273,11 +296,14 @@ const picturesEl = (images, ctx) => el('div', { class: 'c-pics' }, images.map((i
 // How far a long file is, while it is written
 const linesOf = (it) => { const n = it.kind === 'edit' ? typedOf(it.typing).text.split('\n').length : 0; return n > 3 ? t('chat.n_lines', { n }) : null; };
 
+// A step is redrawn at each piece of its output, faster than the spinner turns: a new one goes on from the angle of the one it replaces
+export const spinEl = () => el('span', { class: 'c-spin', 'aria-hidden': 'true', style: { animationDelay: `${-Math.round(performance.now())}ms` } });
+
 function stepMeta(it) {
-  if (it.type === 'thought') return it.live ? el('span', { class: 'c-spin', 'aria-hidden': 'true' }) : null;
+  if (it.type === 'thought') return it.live ? spinEl() : null;
   switch (it.status) {
     case 'writing': case 'running':
-      return el('span', { class: 'c-meta' }, it.back ? t('chat.in_background') : null, it.status === 'writing' ? linesOf(it) : null, it.seconds ? seconds(it.seconds) : null, el('span', { class: 'c-spin', 'aria-hidden': 'true' }));
+      return el('span', { class: 'c-meta' }, it.back ? t('chat.in_background') : null, it.status === 'writing' ? linesOf(it) : null, it.seconds ? seconds(it.seconds) : null, spinEl());
     case 'pending': return el('span', { class: 'c-meta is-ask', text: t('chat.status_pending') });
     case 'failed': return el('span', { class: 'c-meta is-bad', text: it.exit ? t('chat.exit_code', { n: it.exit }) : t('chat.status_failed') });
     case 'denied': return el('span', { class: 'c-meta is-off', text: t('chat.status_denied') });
@@ -297,10 +323,6 @@ function stepBody(it, ctx) {
   }
   const out = [];
   const input = it.input || {};
-  if (it.status === 'writing') {
-    const w = typedOf(it.typing);
-    return w.text ? [outputEl(w.text.slice(-4000), { cls: 'is-typing', lang: w.lang })] : [];
-  }
   if (it.about && it.about !== it.title && it.kind !== 'execute') out.push(el('p', { class: 'c-about', text: it.about }));
   const command = it.kind === 'execute' ? input.command || input.CommandLine || it.title || '' : '';
   if (it.kind === 'execute') {
@@ -363,10 +385,16 @@ function drawStep(e, it, ctx) {
   head.replaceChildren(...[icon(e.dataset.kind), el('span', { class: 'c-verb', text: verb }), target ? el('code', { class: `c-target${about ? ' is-more' : ''}`, text: target.split('\n')[0], title: target }) : null, peek ? el('span', { class: 'c-peek', text: peek }) : null,
     right.length ? el('span', { class: 'c-step-right' }, right) : null].filter(Boolean));
   if (can) { head.removeAttribute('aria-disabled'); head.setAttribute('aria-expanded', open ? 'true' : 'false'); } else { head.setAttribute('aria-disabled', 'true'); head.removeAttribute('aria-expanded'); }
-  if (!(open && can)) { e.__body.replaceChildren(); e.__sig = ''; return; }
+  if (!(open && can)) { e.__body.replaceChildren(); e.__sig = ''; e.__typing = null; return; }
   if (it.type === 'thought' && e.__body.firstChild) { drawText(e.__body.firstChild, it.text || '', { cwd: ctx.cwd, live: it.live }); return; }
+  if (it.status === 'writing') {
+    if (!e.__typing) { e.__typing = typingEl(); e.__body.replaceChildren(e.__typing.el); }
+    e.__typing.draw(typedOf(it.typing));
+    return;
+  }
+  e.__typing = null;
   // the same body is not made twice: it may be scrolled, or have text selected
-  const sig = JSON.stringify([it.status, it.typing, it.output, it.links, it.created, it.diffs, it.input, it.about, (it.images || []).length, Boolean(kids)]);
+  const sig = JSON.stringify([it.status, it.output, it.links, it.created, it.diffs, it.input, it.about, (it.images || []).length, Boolean(kids)]);
   if (e.__sig === sig) return;
   e.__sig = sig;
   const body = stepBody(it, ctx);
@@ -440,7 +468,7 @@ const DRAW = {
   text(e, it, ctx) {
     e.className = 'c-answer';
     if (it.looking) { // the answer to a command, on its way
-      e.replaceChildren(el('div', { class: 'c-looking', role: 'status' }, el('span', { class: 'c-spin', 'aria-hidden': 'true' }), el('span', { text: t('chat.looking') })));
+      e.replaceChildren(el('div', { class: 'c-looking', role: 'status' }, spinEl(), el('span', { text: t('chat.looking') })));
       return;
     }
     if (!e.__md) {

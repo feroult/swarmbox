@@ -406,6 +406,40 @@ class TheChatPage(unittest.TestCase):
         self.assertEqual(len(set(seen)), 1, seen)
         self.assertTrue(page.eval(AT_END))
 
+    def test_the_spinner_of_a_command_that_prints_all_the_time_turns_all_the_way(self):
+        a = self.chat("hello")
+        page = self.open()
+        self.ready(page, a)
+        self.write(page, "noisy")
+        self.click(page, ".c-send")
+        page.wait_for(one(".c-feed .c-spin"))
+        # each quarter of the turn is seen, though no one spinner lives for a quarter of it
+        page.eval("(() => { window.__quarters = new Set(); window.__spins = new Set(); const look = () => { const e = %s.querySelector('.c-feed .c-spin'); if (e) { __spins.add(e);"
+                  " const m = new DOMMatrix(getComputedStyle(e).transform); __quarters.add(Math.floor((Math.atan2(m.b, m.a) / Math.PI + 1) * 2) %% 4); }"
+                  " requestAnimationFrame(look); }; look(); })()" % PANE)
+        page.wait_for("window.__spins.size > 20")
+        self.assertEqual(page.eval("window.__quarters.size"), 4)
+
+    def test_what_an_agent_is_writing_keeps_its_lines_and_the_place_of_its_reader(self):
+        page = self.open()
+        page.navigate(self.stack.url + "/chat-catalog")
+        got = page.eval("""(async () => {
+          const { drawItem } = await import(document.querySelector('script[type=module][src]').src.replace(/[^/]*$/, 'app/chat-cards.js'));
+          const e = document.createElement('div'); document.body.append(e);
+          const ctx = { cwd: '/w', home: '/h', redraw: () => draw(60) };
+          const draw = (n) => drawItem(e, { id: 'w', type: 'tool', kind: 'execute', status: 'writing', created: 1,
+            typing: '{"command":' + JSON.stringify(Array.from({ length: n }, (_, i) => `echo "line ${i} of a long command, with some more words in it to fill it"`).join('\\n')).slice(0, -1) }, ctx);
+          const tick = () => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+          draw(60); e.querySelector('.c-step-head').click(); await tick();
+          const pre = e.querySelector('.c-pre'); const first = pre.firstChild; const end = () => pre.scrollHeight - pre.scrollTop - pre.clientHeight < 3;
+          const out = { opened: end() };
+          draw(200); await tick(); out.followed = end();
+          pre.scrollTop = 0; await tick(); draw(300); await tick();
+          out.same = e.querySelector('.c-pre') === pre && pre.firstChild === first; out.place = pre.scrollTop;
+          out.words = [first.textContent.slice(0, 13), pre.textContent.trimEnd().split('\\n').length];
+          return out; })()""")
+        self.assertEqual(got, {"opened": True, "followed": True, "same": True, "place": 0, "words": ['echo "line 0 ', 300]})
+
     def test_a_slow_wheel_leaves_the_end_and_the_keys_move_the_conversation(self):
         a = self.chat("many 40")
         page = self.open()
