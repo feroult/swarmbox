@@ -1,0 +1,15 @@
+{
+  "request": {
+    "id": "req_01JGF6Z8M3",
+    "author": {
+      "client": "cli",
+      "device": null,
+      "actor": null
+    }
+  },
+  "action": "keys",
+  "target": "ses_01JGF6Z8M20000000000000001",
+  "args": {
+    "text": "{C-c}npm test{Enter}"
+  }
+}

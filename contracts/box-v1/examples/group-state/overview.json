@@ -1,0 +1,32 @@
+{
+  "group": "overview",
+  "view": null,
+  "state": {
+    "folders": [
+      {
+        "name": "shop",
+        "path": "/home/agent/shop",
+        "git": true,
+        "branch": "main",
+        "agents": [
+          {
+            "id": "t3",
+            "session": "ses_01JGF6Z8M20000000000000001",
+            "agent": "claude",
+            "state": "working"
+          }
+        ],
+        "pending_worktrees": [
+          {
+            "id": "sb-wt-1",
+            "path": "/home/agent/.local/share/swarmbox/worktrees/shop/sb-wt-1",
+            "branch": "sb/wt-1",
+            "base": "main"
+          }
+        ]
+      }
+    ],
+    "shells": [],
+    "parked": []
+  }
+}

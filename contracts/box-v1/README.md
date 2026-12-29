@@ -59,9 +59,9 @@ either is done at once (`result`, the state after it) or begins a job (`job`). `
 
 | Group | Views | Actions (`target`; `args`) |
 |---|---|---|
-| `addons` | | `install`, `update`, `remove` (the addon) |
+| `addons` | `check?folder=` (what is installed, or the addons written in a folder) | `install`, `update`, `remove`, `use` (`version`), `create` (`folder`) (the addon); `repair`: what `check` found broken |
 | `logins` | | `start`, `cancel`, `disconnect` (the agent); `code` (`code`); `api_key` (`key`, `variable`); `endpoint` (`url`, `model`, `key`) |
-| `stacks` | `review?project=` | `setup`, `gc`; `trust`, `untrust`, `build`, `upgrade` (the project); `remove_orphan` (the folder) |
+| `stacks` | `review?project=`, `info?folder=`, `recipes`, `check` | `setup`, `gc`; `init` (the folder; `recipe`), `add_packages`, `remove_packages` (the project; `packages`, `build`); `trust`, `untrust`, `build`, `upgrade` (the project); `remove_orphan` (the folder) |
 | `packages` | `search?q=` | `add`, `remove`, `update`, `refresh` (`packages`) |
 | `containers` | | `prune` (`stopped`, `dangling`, `unused`, `volumes`, `all`); `remove` (`image`, `container`, `volume`; `names`); `service` (`on-demand`, `always`) |
 | `storage` | | `clean` (`containers`, `nix`, `worktrees`, `caches`, `agents`, `safe`) |
@@ -70,8 +70,10 @@ either is done at once (`result`, the state after it) or begins a job (`job`). `
 | `browser` | `activity?since=` | `start`, `stop`; `mode` (`shared`, `isolated`); `settings` (`idle_minutes`, `profile`); `open_tab` (the address), `close_tab` (the tab) |
 | `power` | `host?mode=&min_sleep_s=` | `hold` (`for_s`, `why`), `wake` (`at` or `in_s`; `session`, `text`), `wait` (`for_s`, `every_s`, `pid`, `session`, `why`), `release`: the target is the name of what is asked, null for a new one or, to release, for all; `agent` (a session; what its hooks say); `prepare`, `abort`, `resumed` (for the machine that runs the box) |
 | `previews` | `address?port=`, `routes` (for the gateway) | `share` (the port; `name`), `stop` (the port, or null for all), `prune` (those nobody listens on); `domain_add`, `domain_remove` (the domain) |
-| `worktrees` | `status?worktree=`, `diff?worktree=&file=` | `commit` (`session`; `then`: merge it after, with the options of `merge`), `resolve` (`session`), `cancel_merge`; `merge` (`squash`, `clean`, `verify`, `push`), `sync` (`rebase`), `remove` (`force`), `tidy` (the worktree, by its path or its `worktree_id`) |
+| `worktrees` | `status?worktree=`, `diff?worktree=&file=`, `old?days=` | `create` (the repository; `base`, `branch`); `commit` (`session`; `then`: merge it after, with the options of `merge`), `resolve` (`session`), `cancel_merge`; `merge` (`squash`, `clean`, `verify`, `push`), `sync` (`rebase`), `remove` (`force`), `tidy` (the worktree, by its path or its `worktree_id`) |
 | `repositories` | `status?path=`, `check?path=` | `merge_all` (as `merge`), `verify` (`push`), `push`, `fix_push`, `commit`, `pull`, `undo_merge` (the main checkout) |
+| `screens` | `text?session=&lines=`, `asked?session=` | `keys` (`text`), `focus` (the session); `redact` (`text`) |
+| `overview` | `system` | |
 | `folders` | `in?path=` | `create` (`git`), `used` (the folder) |
 | `box` | `updates`, `about` | `restart`, `reset`, `release`, `update`, `rebuild` (`from`, `no_cache`); `check`; `updates` (`auto`, `skip`) |
 | `settings` | | `set` (`revision`, `values`) |
@@ -91,6 +93,11 @@ waits for its agent (`waiting`) is made once a turn of it ends with everything c
 `worktree.merge_failed`. What comes after a merge (`verify`, `push`) says in `after.by` who does it: `agent` (the one at work in the main checkout), `box`
 (a job) or `nobody` (the project says no check). `repositories/check` says who is at work where a new agent would start (`here`), and in the other checkouts of
 that repository (`beside`).
+
+**Screens.** What a session shows, for who reads and does not look: a program, a bot, a command. `text` gives it as text and `asked` the last messages of the person in a chat, both with
+the secrets removed; `redact` removes them from any other text by the same rule. `keys` types as at the keyboard, with `{Enter}`, `{Esc}`, `{C-c}`, `{Up}` for the keys that are no letters: a message to an
+agent goes by `messages`, which knows whether it can listen. `overview` is the box in one look: the folders with work in them, who works in each, and the worktrees nobody is in.
+A program that names a session after its work says so (`title_by`), and a name a person gave stays.
 
 **Sleep.** A box in a machine of its own may be suspended while nobody needs it. `power` says what keeps it awake and what it must wake for. Who works without a session
 of an agent says so (`hold`) and says it again before `for_s` is over: a hold of somebody who died ends by itself, and the same name takes the place of the one before.

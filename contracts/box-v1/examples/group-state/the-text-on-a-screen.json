@@ -1,0 +1,17 @@
+{
+  "group": "screens",
+  "view": "text",
+  "state": {
+    "session": "ses_01JGF6Z8M20000000000000001",
+    "text": "$ npm test\n42 passed\n$",
+    "lines": 40,
+    "cursor": [
+      2,
+      2
+    ],
+    "size": [
+      120,
+      40
+    ]
+  }
+}

@@ -1145,6 +1145,324 @@
           }
         }
       }
+    },
+    {
+      "if": {
+        "properties": {
+          "group": {
+            "const": "screens"
+          },
+          "view": {
+            "const": null
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "state": {
+            "type": "object",
+            "required": [
+              "screens"
+            ],
+            "properties": {
+              "screens": {
+                "type": "array",
+                "items": {
+                  "description": "A session as it is on the screen, at work or parked in no list: only what runs has a screen.",
+                  "type": "object",
+                  "required": [
+                    "session",
+                    "tab",
+                    "kind",
+                    "label",
+                    "dir",
+                    "active"
+                  ],
+                  "properties": {
+                    "session": {
+                      "anyOf": [
+                        {
+                          "$ref": "common.schema.json#/$defs/session_id"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "tab": {
+                      "type": "string",
+                      "description": "The address of its terminal (t3) or of its chat (c3), as a person says it.",
+                      "pattern": "^[a-z][a-z0-9]*$"
+                    },
+                    "kind": {
+                      "enum": [
+                        "terminal",
+                        "chat"
+                      ]
+                    },
+                    "label": {
+                      "type": "string",
+                      "description": "Its number and name."
+                    },
+                    "dir": {
+                      "type": "string",
+                      "description": "Where it works now, ~ for the home folder."
+                    },
+                    "active": {
+                      "description": "Whether it is the one in front of the person.",
+                      "type": "boolean"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "group": {
+            "const": "screens"
+          },
+          "view": {
+            "const": "text"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "state": {
+            "description": "What is on it now, for who reads instead of looking. The secrets are removed; a conversation is written as text, what it asks with its options numbered.",
+            "type": "object",
+            "required": [
+              "session",
+              "text"
+            ],
+            "properties": {
+              "session": {
+                "$ref": "common.schema.json#/$defs/session_id"
+              },
+              "text": {
+                "type": "string"
+              },
+              "lines": {
+                "anyOf": [
+                  {
+                    "type": "integer",
+                    "minimum": 1
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "group": {
+            "const": "screens"
+          },
+          "view": {
+            "const": "asked"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "state": {
+            "description": "The last messages of the person in a chat, oldest first, the secrets removed.",
+            "type": "object",
+            "required": [
+              "session",
+              "requests"
+            ],
+            "properties": {
+              "session": {
+                "$ref": "common.schema.json#/$defs/session_id"
+              },
+              "requests": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "group": {
+            "const": "overview"
+          },
+          "view": {
+            "const": null
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "state": {
+            "description": "The box in one look: the folders with work in them, who works in each, and the worktrees nobody is in.",
+            "type": "object",
+            "required": [
+              "folders"
+            ],
+            "properties": {
+              "folders": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "required": [
+                    "name",
+                    "path",
+                    "git",
+                    "agents"
+                  ],
+                  "properties": {
+                    "name": {
+                      "type": "string"
+                    },
+                    "path": {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    "git": {
+                      "type": "boolean"
+                    },
+                    "branch": {
+                      "type": "string"
+                    },
+                    "agents": {
+                      "type": "array",
+                      "items": {
+                        "type": "object"
+                      }
+                    },
+                    "pending_worktrees": {
+                      "type": "array",
+                      "items": {
+                        "type": "object"
+                      }
+                    }
+                  }
+                }
+              },
+              "shells": {
+                "type": "array",
+                "items": {
+                  "type": "object"
+                }
+              },
+              "parked": {
+                "type": "array",
+                "items": {
+                  "type": "object"
+                }
+              },
+              "active": {
+                "type": "string"
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "group": {
+            "const": "overview"
+          },
+          "view": {
+            "const": "system"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "state": {
+            "type": "object",
+            "required": [
+              "health",
+              "addons",
+              "containers"
+            ],
+            "properties": {
+              "health": {
+                "type": "object",
+                "required": [
+                  "ready"
+                ],
+                "properties": {
+                  "ready": {
+                    "type": "string"
+                  },
+                  "warnings": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
+                  }
+                }
+              },
+              "resources": {
+                "type": "object"
+              },
+              "addons": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "containers": {
+                "type": "array",
+                "items": {
+                  "type": "object"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "group": {
+            "const": "stacks"
+          },
+          "view": {
+            "const": "info"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "state": {
+            "description": "What the environment of one project is: declared, trusted, built.",
+            "type": "object",
+            "required": [
+              "path"
+            ],
+            "properties": {
+              "path": {
+                "type": "string",
+                "minLength": 1
+              }
+            }
+          }
+        }
+      }
     }
   ]
 }
