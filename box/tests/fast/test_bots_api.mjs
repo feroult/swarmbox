@@ -171,14 +171,15 @@ test('a bot that is off says why, keeps what it said, and takes nothing', async 
 
 test('no code knows a bot by its name: another name, another folder, two of them, and which one is the main', async (t) => {
   const dir = tempDir(t);
-  const definitions = [{ id: 'major', name: 'Major Tom', engine: 'goals', service: 'major', blocks: ['conversation', 'approvals'] }, { id: 'ground', name: 'Ground', engine: 'goals', service: 'ground', blocks: ['conversation', 'memory'] }];
+  const major = { id: 'major', name: 'Major Tom', engine: 'goals', service: 'major', blocks: ['conversation', 'approvals'] };
+  const definitions = [{ id: 'ground', name: 'Ground', engine: 'goals', service: 'ground', blocks: ['conversation', 'memory'] }, { ...major, main: true }];
   const [A, B] = [await engine(dir, 'major'), await engine(dir, 'ground')];
   t.after(() => Promise.all([A.close(), B.close()]));
   A.goal({ id: 'a1' });
   B.write('notes/x.md', 'x');
   let s = await serve(t, A, { definitions });
   const hello = await s.api.get('/v1');
-  assert.deepEqual([hello.main_bot, hello.bots.map((b) => b.name)], ['major', ['Major Tom', 'Ground']]);
+  assert.deepEqual([hello.main_bot, hello.bots.map((b) => b.name)], ['major', ['Ground', 'Major Tom']]);
   const [a, b] = [await s.api.get('/v1/bots/major'), await s.api.get('/v1/bots/ground')];
   assert.deepEqual([a.turns.length, Object.keys(a.blocks), b.turns.length, Object.keys(b.blocks)], [1, [], 0, ['memory']]);
   assert.equal((await s.api.bad('POST', '/v1/bots/ground/routines/a1', ask({ action: 'pause' }))).code, 'unsupported');
@@ -191,7 +192,12 @@ test('no code knows a bot by its name: another name, another folder, two of them
   await s.api.patch('/v1', ask({ main_bot: null }));
   assert.equal((await s.api.get('/v1')).main_bot, null);
   s.stop();
-  assert.equal((await (await serve(t, A, { definitions: [] })).api.get('/v1')).main_bot, null);
+  fs.rmSync(path.join(A.dir, 'state', 'swarmbox', 'bots', 'main.json'));
+  for (const [list, main] of [[[], null], [[major, definitions[0]], 'major']]) {
+    s = await serve(t, A, { definitions: list });
+    assert.equal((await s.api.get('/v1')).main_bot, main);
+    s.stop();
+  }
 });
 
 test('settings: chosen here over the host over the default, by who read the last ones', async (t) => {

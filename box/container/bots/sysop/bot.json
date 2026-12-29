@@ -2,6 +2,7 @@
   "id": "sysop",
   "name": "Sysop",
   "about": "Operates the box from what you ask: its tabs, its agents, its projects",
+  "main": true,
   "engine": "goals",
   "service": "sysop",
   "blocks": ["conversation", "approvals", "routines", "memory", "history", "settings", "login", "repositories", "summaries"]

@@ -139,7 +139,7 @@ def wait_until(fn, seconds, step=0.05):
 
 
 class StudioStack:
-    def __init__(self, tabs=("alpha", "beta"), real_worktree=False, shared_browser=False, hover=False, browser_args=(), chat=False):
+    def __init__(self, tabs=("alpha", "beta"), real_worktree=False, shared_browser=False, hover=False, browser_args=(), chat=False, bots=False):
         """real_worktree: run the worktree's own swarmbox-worktree.py (by python3, on the stack's SB_DATA_DIR) in place of the fake, for
         tests that drive real git worktrees; off by default.
         shared_browser: run the worktree's own swarmbox-browser.py, in shared mode on a free port of 127.0.0.1 (self.browser_port),
@@ -148,6 +148,8 @@ class StudioStack:
         hover: the stack's Chromium has a mouse that hovers, so that the page's (hover: hover) rules apply (headless Chromium has
         none).
         chat: the engine of the Chat runs in the stack, with the fake agent `demo` of tests/support/chat (off by default, as in a box).
+        bots: the bots service runs in the stack; start_sysop() starts the real engine of the Sysop beside it, with the scripted brain of
+        tests/support/fixtures/sysop.
         browser_args: more flags for that Chromium (a fake microphone, for instance)."""
         self.tabs = tuple(tabs)
         self.real_worktree = bool(real_worktree)
@@ -156,6 +158,8 @@ class StudioStack:
         self.browser_args = tuple(browser_args)
         self.chat = bool(chat)
         self.engine = None
+        self.bots = bool(bots)
+        self.services = {}
         self.browser_port = None
         self.dir = None
         self.env = None
@@ -359,6 +363,47 @@ class StudioStack:
         self.engine.stdout.close()
         self.engine = None
 
+    def _service(self, name, args, env):
+        with open(os.path.join(self.dir, name + ".log"), "ab") as log:
+            self.services[name] = subprocess.Popen(args, env=env, cwd=self.dir, stdin=subprocess.DEVNULL, stdout=log, stderr=subprocess.STDOUT)
+
+    def start_bots(self, definitions=None):
+        """The worktree's bots service. definitions: a folder with one folder for each bot, in place of the ones of the box."""
+        env = dict(self.env, **({"SWARMBOX_TEST_BOTS_DEFINITIONS": definitions} if definitions else {}))
+        self._service("bots", ["node", os.path.join(ROOT, "container", "bots", "main.mjs")], env)
+        sock = os.path.join(self.env["SB_RUN_DIR"], "bots", "bots.sock")
+        if not wait_until(lambda: os.path.exists(sock) or self.services["bots"].poll() is not None, 15) or self.services["bots"].poll() is not None:
+            raise StackError("the bots service did not start")
+
+    def start_sysop(self, **env):
+        """The worktree's engine of the Sysop, whose brain is the scripted `claude`: `script` says what it does."""
+        lib = os.path.join(ROOT, "container", "addons", "sysop", "lib")
+        fakes = os.path.join(ROOT, "tests", "support", "fixtures", "sysop", "bin")
+        self.brain_script = os.path.join(self.dir, "brain.json")
+        env = dict(self.env, PATH=fakes + ":" + self.env["PATH"], PYTHONPATH=lib + ":" + SCRIPTS, PYTHONDONTWRITEBYTECODE="1", SWARMBOX_AGENT="claude", CLAUDE_CODE_OAUTH_TOKEN="fake",
+                   SWARMBOX_MUX="none", SWARMBOX_TEST_SANDBOX_DIRS=self.dir, SWARMBOX_TEST_FAKE_CLAUDE_SCRIPT=self.brain_script,
+                   SWARMBOX_SYSOP_PRESEED="0", SWARMBOX_SYSOP_COUNTDOWN="0", SWARMBOX_SYSOP_AUTOCONTEXT="0", SWARMBOX_SYSOP_AUTONAME="0", **env)
+        self._service("sysop", ["python3", "-m", "swarmbox_sysop", "serve", "--log"], env)
+        sock = os.path.join(self.env["SB_RUN_DIR"], "sysop", "control.sock")
+        if not wait_until(lambda: os.path.exists(sock) or self.services["sysop"].poll() is not None, 15) or self.services["sysop"].poll() is not None:
+            with open(os.path.join(self.dir, "sysop.log")) as f:
+                raise StackError("the engine of the Sysop did not start: %s" % f.read()[-2000:])
+
+    def script(self, *steps):
+        with open(self.brain_script, "w") as f:
+            json.dump(list(steps), f)
+
+    def end(self, name, kill=False):
+        """One of the services ends: asked to, or as in a crash."""
+        p = self.services.pop(name)
+        if p.poll() is None:
+            (p.kill if kill else p.terminate)()
+            try:
+                p.wait(10)
+            except subprocess.TimeoutExpired:
+                p.kill()
+                p.wait(5)
+
     def server_log(self):
         try:
             with open(os.path.join(self.dir, "server.log"), "rb") as f:
@@ -376,6 +421,8 @@ class StudioStack:
             self._start_core()
             if self.chat:
                 self.start_engine()
+            if self.bots:
+                self.start_bots()
             self._start_server()
             self.browser = Browser(self.env, os.path.join(self.dir, "chromium"), cwd=self.dir, hover=self.hover, extra_args=self.browser_args)
         except BaseException:
@@ -411,6 +458,8 @@ class StudioStack:
                     self.server.wait(5)
             self._server_log.close()
             self.server = None
+        for name in list(self.services):
+            self.end(name)
         if self.engine is not None:
             self.engine.stdin.close()
             try:

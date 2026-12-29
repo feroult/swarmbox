@@ -63,11 +63,12 @@ export function createBots({
   const need = (id) => { const b = bots.get(id); if (!b) throw notFound('bot'); return b; };
   const has = (b, block) => { if (!b.def.blocks.includes(block)) throw unsupported(`${b.def.id} has no ${block}`); return b; };
 
-  /** Who takes what is said when no conversation is open: what a person chose, or the first bot there is. */
+  /** Who takes what is said when no conversation is open: what a person chose, or the one whose definition says `main`, or the first there is. */
   function mainBot() {
     const chosen = readJson(mainFile);
     if (chosen && (chosen.main_bot === null || bots.has(chosen.main_bot))) return chosen.main_bot;
-    return bots.keys().next().value ?? null;
+    const all = [...bots.values()].map((b) => b.def);
+    return (all.find((d) => d.main === true) || all[0] || { id: null }).id;
   }
 
   return {

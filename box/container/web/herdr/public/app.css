@@ -2960,6 +2960,7 @@ button.brand:focus-visible { outline: 1px solid var(--accent); outline-offset: 1
   font-size: var(--fs-sm);
   font-weight: 700;
   letter-spacing: 0.1em;
+  text-transform: uppercase;
   color: var(--text);
 }
 .sysop-head-actions { display: flex; gap: 4px; align-items: center; flex-shrink: 0; }

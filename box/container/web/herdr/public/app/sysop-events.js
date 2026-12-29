@@ -37,7 +37,7 @@ export function syncSysopViews(blocks) {
   if (!Array.isArray(blocks) || !blocks.length || blocks.join() === shownBlocks) return;
   shownBlocks = blocks.join();
   const has = SYSOP_VIEWS.filter((v) => NEEDS[v].some((b) => blocks.includes(b)));
-  viewTabs().forEach((tab, i) => { if (tab) tab.classList.toggle('hidden', !has.includes(SYSOP_VIEWS[i])); });
+  viewTabs().forEach((tab, i) => { if (tab) tab.classList.toggle('hidden', !has.includes(SYSOP_VIEWS[i]) || has.length < 2); });   // one view needs no switch
   if (has.length && !has.includes(state.sysopView || 'chat')) setSysopView(has[0]);
 }
 

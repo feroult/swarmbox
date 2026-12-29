@@ -19,7 +19,7 @@ A folder with a `bot.json`: its `id`, its `name`, a line about it, the engine th
 routines, memory, history, settings, login, repositories, summaries). A client draws the blocks it finds and never asks which bot it is. With another
 name, turned off, or with another main bot, everything works with no change of code; `tests/fast/test_bots_api.mjs` runs two other bots to prove it.
 
-The **main bot** takes what is said when no conversation is open. It is a setting of the box: the first bot until somebody chooses, and may be nobody.
+The **main bot** takes what is said when no conversation is open. It is a setting of the box: the bot whose definition says `main` until somebody chooses (the Sysop), and may be nobody.
 
 What a person will be able to put in a bot of their own is not decided. The closed profile of the Sysop (no shell, a few tools) is its own choice, not a rule.
 
