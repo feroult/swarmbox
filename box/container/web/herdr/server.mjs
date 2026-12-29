@@ -30,10 +30,7 @@ import {
   isLoopbackAddress,
   validateOpenUrl,
 } from './http-routes.mjs';
-import {
-  discoverProjects,
-  resolveGitRepoInfo,
-} from './repo-discovery.mjs';
+import { resolveGitRepoInfo } from './repo-discovery.mjs';
 import {
   createPtyBridge,
   createSyncOutputCoalescer,
@@ -42,7 +39,9 @@ import {
   tuiTimings,
 } from './pty-bridge.mjs';
 import { createSizeLog } from './size-log.mjs';
-import { createWorktreeHub } from './worktree-ops.mjs';
+import { act, group } from './blocks.mjs';
+import { CoreLink } from './core-link.mjs';
+import { createWorktreesView } from './worktrees-view.mjs';
 import { createSessionHub } from './session-hub.mjs';
 import { createPreviewProxy } from './preview-proxy.mjs';
 import { createPowerPresence } from './power-presence.mjs';
@@ -62,7 +61,6 @@ export {
   validateOpenUrl,
   detectImageFormat,
   resolveGitRepoInfo,
-  discoverProjects,
   createSyncOutputCoalescer,
   createTermModeTracker,
   isTuiTerminal,
@@ -121,21 +119,25 @@ export function createGateway(options = {}) {
   setActiveTabLog(sizeLog);
   const ptyBridge = createPtyBridge({ hc, eventClients, writeActiveTab, sizeLog, recordPrompt });
 
-  const worktreeHub = createWorktreeHub({
-    hc,
-    runWt,
+  const worktrees = createWorktreesView({
+    core: options.core || { group, act },
     eventClients,
     broadcast: (payload) => hub.broadcast(payload),
     buildSnapshot: (extra) => hub.buildSnapshot(extra),
-    typePrompt: ptyBridge.typePrompt,
   });
+  const coreLink = options.hc ? null : new CoreLink({
+    types: ['worktree.merged', 'worktree.merge_failed', 'job.started', 'job.ended', 'group.changed'],
+    told: (e) => worktrees.told(e, hc.listSnapshot()),
+    lost: () => { worktrees.refresh(); worktrees.refreshRepositories(hc.listSnapshot()); },
+  });
+  if (coreLink) coreLink.start();
   // What swarmbox-power reads: a client in the foreground, a preview visited (power-presence.mjs, docs/power.md)
   const power = options.power || createPowerPresence();
 
   hub = createSessionHub({
     hc,
     eventClients,
-    worktreeHub,
+    worktrees,
     ptyBridge,
     options: {
       ...options,
@@ -151,7 +153,7 @@ export function createGateway(options = {}) {
   const reservedPorts = [7681, ...(options.reservedPorts || [])];
   // The previews gallery (/previews, /api/previews: previews-gallery.mjs)
   const previewsGallery = options.previewsGallery || createPreviewsGallery({ registryFile: options.previewRegistry, reservedPorts });
-  const httpHandler = createHttpHandler({ hc, hub, worktreeHub, ptyBridge, runWt, previewsGallery });
+  const httpHandler = createHttpHandler({ hc, hub, worktrees, ptyBridge, runWt, previewsGallery });
   // Previews (<N>.localhost, <N>.<domain>, <name>.<domain>): a port of the box by its own name, checked before any route of the Studio
   const previews = options.previews || createPreviewProxy({ registryFile: options.previewRegistry, reservedPorts });
   const server = http.createServer((req, res) => {

@@ -1,0 +1,320 @@
+// The worktrees, the repositories and the folders of the box over its API (container/core/groups/{worktrees,repositories,folders}.mjs), with real git and
+// the real swarmbox-worktree; the agents are terminals in memory, and "an agent commits" is the test that commits.
+import { execFileSync } from 'node:child_process';
+import { describe, test } from 'node:test';
+import { fileURLToPath } from 'node:url';
+import { ask, assert, fakeTabs, fs, path, programs, serve, tempDir, until } from '../support/core/kit.mjs';
+
+const PROGRAM = fileURLToPath(new URL('../../container/scripts/swarmbox-worktree.py', import.meta.url));
+const WHO = { GIT_AUTHOR_NAME: 't', GIT_AUTHOR_EMAIL: 't@t', GIT_COMMITTER_NAME: 't', GIT_COMMITTER_EMAIL: 't@t', GIT_CONFIG_GLOBAL: '/dev/null', GIT_CONFIG_NOSYSTEM: '1' };
+const git = (dir, ...a) => execFileSync('git', ['-C', dir, ...a], { encoding: 'utf8', env: { ...process.env, ...WHO }, stdio: ['ignore', 'pipe', 'pipe'] }).trim();
+
+async function world(t, { options } = {}) {
+  const dir = fs.realpathSync(tempDir(t));
+  const home = path.join(dir, 'home');
+  const repo = path.join(home, 'shop');
+  fs.mkdirSync(repo, { recursive: true });
+  git(repo, 'init', '-q', '-b', 'main');
+  fs.writeFileSync(path.join(repo, 'a.txt'), 'one\n');
+  git(repo, 'add', '.');
+  git(repo, 'commit', '-qm', 'first');
+  const p = programs(dir, { 'swarmbox-worktree': `exec python3 ${PROGRAM} "$@"` });
+  const tabs = fakeTabs();
+  const env = { ...WHO, ...p.env, SB_DATA_DIR: path.join(dir, 'data'), XDG_CONFIG_HOME: path.join(home, '.config') };
+  const again = () => serve(t, dir, { env, tabs, ...options });
+  const s = await again();
+  const w = { ...s, dir, home, repo, tabs, p, again, env };
+  w.made = (name) => JSON.parse(execFileSync(p.file('swarmbox-worktree'), ['create', repo, '--branch', name], { env: { ...process.env, ...env, HOME: home }, encoding: 'utf8' }));
+  /** A worktree with an agent in it: { path, tab, session } */
+  w.agent = async (name, at) => {
+    const wt = at ? null : w.made(name);
+    const row = tabs.row({ agent: 'demo', dir: at || wt.path, title: name, status: { state: 'idle' }, ...(wt ? { worktree: { path: wt.path, branch: wt.branch, base: wt.base } } : {}) });
+    tabs.change();
+    const session = await until(async () => (await w.api.get('/v1/sessions')).sessions.find((x) => x.title === name), `the session ${name}`);
+    return { path: at || wt.path, tab: row.tab, session: session.id };
+  };
+  w.write = (where, text, commit) => { fs.writeFileSync(path.join(where, 'a.txt'), text); if (commit) git(where, 'commit', '-qam', commit); };
+  w.turn = (a) => { tabs.set(a.tab, { state: 'working' }); tabs.set(a.tab, { state: 'idle' }); };
+  w.sent = (a) => tabs.ran.filter((r) => r[0] === 'send' && r[1] === a.tab).map((r) => r.at(-1));
+  w.act = async (...what) => { const o = await w.api.does(...what); return o.job || o.result; };
+  w.told = async (type) => (await w.api.get('/v1/events?limit=1000&after=' + `${w.cursor}`)).events.filter((e) => e.type === type);
+  w.cursor = (await s.api.get('/v1/sessions')).cursor;
+  return w;
+}
+const over = (w, job) => until(async () => { const j = await w.api.get(`/v1/jobs/${job.id}`); return j.state !== 'running' && j; }, 'the end of the job');
+
+describe('worktrees', { concurrency: 8 }, () => {
+  test('a worktree shows what it holds, who is in it and the name its session gives it', async (t) => {
+    const w = await world(t);
+    const a = await w.agent('calc');
+    w.write(a.path, 'two\n');
+    const { worktrees: [one] } = await w.api.group('worktrees');
+    assert.deepEqual([one.path, one.branch, one.dirty, one.waiting, one.agents.map((x) => x.session)], [a.path, 'calc', true, null, [a.session]]);
+    assert.equal((await w.api.session(a.session)).worktree.id, one.worktree);
+    assert.equal((await w.api.group(`worktrees/status?worktree=${one.worktree}`)).path, a.path);
+    assert.equal((await w.api.bad('GET', '/v1/worktrees/status?worktree=wt_0000000000')).code, 'not_a_worktree');
+    assert.equal((await w.api.bad('GET', '/v1/worktrees/status?worktree=relative')).code, 'bad_path');
+    assert.match((await w.api.group(`worktrees/diff?worktree=${one.worktree}`)).diff, /^$|a\.txt/);
+  });
+
+  test('merging tells the world, and with clean the worktree, its branch and its agent go', async (t) => {
+    const w = await world(t);
+    const a = await w.agent('calc');
+    w.write(a.path, 'two\n', 'two');
+    const r = await w.act('worktrees', 'merge', a.path, { clean: true });
+    assert.deepEqual([r.branch, r.base, r.cleaned, r.after], ['calc', 'main', true, null]);
+    assert.equal(fs.readFileSync(path.join(w.repo, 'a.txt'), 'utf8'), 'two\n');
+    assert.equal(fs.existsSync(a.path), false);
+    assert.deepEqual((await w.told('worktree.merged')).map((e) => [e.data.branch, e.data.into, e.data.commit]), [['calc', 'main', git(w.repo, 'rev-parse', 'HEAD')]]);
+    assert.equal((await w.told('session.closed')).length, 1);
+    assert.equal(w.tabs.rows.length, 0);
+  });
+
+  test('a merge that conflicts is refused with its files, and nothing changes', async (t) => {
+    const w = await world(t);
+    const a = await w.agent('calc');
+    w.write(a.path, 'two\n', 'two');
+    w.write(w.repo, 'three\n', 'three');
+    const no = await w.api.refuses('worktrees', 'merge', a.path, { clean: true });
+    assert.deepEqual([no.code, no.fields.conflict_files], ['merge_conflict', ['a.txt']]);
+    assert.equal(w.tabs.rows.length, 1);
+    assert.deepEqual(await w.told('worktree.merged'), []);
+    assert.equal((await w.api.refuses('worktrees', 'sync', a.path)).code, 'sync_conflict');
+  });
+
+  test('commit and merge: the box merges once a turn ends with everything committed, and not before', async (t) => {
+    const w = await world(t);
+    const a = await w.agent('calc');
+    w.write(a.path, 'two\n');
+    const r = await w.act('worktrees', 'commit', a.path, { then: { clean: true } });
+    assert.equal(r.agent.session, a.session);
+    assert.equal(r.waiting.options.clean, true);
+    assert.match(w.sent(a)[0], /^\[UI action\] Review our uncommitted changes/);
+    w.turn(a); // a question: nothing committed
+    await until(async () => (await w.told('session.turn_ended')).length === 1);
+    assert.deepEqual([(await w.told('worktree.merged')).length, (await w.api.group('worktrees')).worktrees.length], [0, 1]);
+    git(a.path, 'commit', '-qam', 'two');
+    w.turn(a);
+    await until(async () => (await w.told('worktree.merged')).length === 1);
+    await until(() => !fs.existsSync(a.path));
+    await until(() => w.tabs.rows.length === 0);
+    assert.deepEqual(await w.told('worktree.merge_failed'), []);
+  });
+
+  test('a conflict is given to the agent once, and is then told as a merge that will not be made', async (t) => {
+    const w = await world(t);
+    const a = await w.agent('calc');
+    w.write(a.path, 'two\n', 'two');
+    await w.act('worktrees', 'commit', a.path, { then: {} });
+    w.write(w.repo, 'three\n', 'three');
+    w.turn(a);
+    await until(() => w.sent(a).length === 2);
+    assert.match(w.sent(a)[1], /git merge main/);
+    assert.equal((await w.api.group(`worktrees/status?worktree=${a.path}`)).waiting.resolving, true);
+    w.turn(a);
+    const [e] = await until(async () => { const l = await w.told('worktree.merge_failed'); return l.length && l; });
+    assert.deepEqual([e.data.reason, e.data.files, e.session_id], ['conflict', [{ root: 'session', path: 'a.txt' }], a.session]);
+    assert.equal((await w.api.group(`worktrees/status?worktree=${a.path}`)).waiting, null);
+  });
+
+  test('a merge that waited is not made into a base with changes of its own, nor when it landed by another way', async (t) => {
+    const w = await world(t);
+    const [a, b, c] = [await w.agent('calc'), await w.agent('docs'), await w.agent('none')];
+    git(w.repo, 'init', '-q', '--bare', path.join(w.dir, 'origin'));
+    git(w.repo, 'remote', 'add', 'origin', path.join(w.dir, 'origin'));
+    git(w.repo, 'push', '-qu', 'origin', 'main');
+    w.write(b.path, 'by pull request\n', 'two');
+    git(b.path, 'push', '-q', 'origin', 'HEAD:main');
+    for (const x of [a, b, c]) await w.act('worktrees', 'commit', x.path, { then: {} });
+    w.turn(b);
+    w.turn(c);
+    await until(async () => (await w.told('worktree.merge_failed')).length === 2);
+    w.write(a.path, 'two\n', 'two');
+    fs.writeFileSync(path.join(w.repo, 'a.txt'), 'mine\n');
+    w.turn(a);
+    const failed = await until(async () => { const l = await w.told('worktree.merge_failed'); return l.length === 3 && l; });
+    assert.deepEqual(Object.fromEntries(failed.map((e) => [e.session_id, e.data.reason])), { [a.session]: 'base_dirty', [b.session]: 'landed', [c.session]: 'nothing' });
+    assert.equal(fs.readFileSync(path.join(w.repo, 'a.txt'), 'utf8'), 'mine\n');
+  });
+
+  test('whoever looks at a repository has it fetched, at most once a minute', async (t) => {
+    let now = Date.now();
+    const w = await world(t, { options: { now: () => now } });
+    const fetches = () => w.p.calls('swarmbox-worktree').filter((c) => c.startsWith('fetch ')).length;
+    const look = () => w.api.group(`repositories/status?path=${w.repo}`);
+    await look();
+    await look();
+    await until(() => fetches() === 1);
+    now += 61000;
+    await look();
+    await until(() => fetches() === 2);
+  });
+
+  test('what waits is given up on demand, when its agent closes, and when nothing is committed in time', async (t) => {
+    let now = Date.now();
+    const w = await world(t, { options: { now: () => now } });
+    const a = await w.agent('calc');
+    w.write(a.path, 'two\n');
+    await w.act('worktrees', 'commit', a.path, { then: {} });
+    assert.deepEqual(await w.act('worktrees', 'cancel_merge', a.path), { cancelled: true });
+    assert.deepEqual(await w.act('worktrees', 'cancel_merge', a.path), { cancelled: false });
+    await w.act('worktrees', 'commit', a.path, { then: {} });
+    now += 2 * 3600000;
+    w.turn(a);
+    await until(async () => (await w.told('worktree.merge_failed')).length === 1);
+    await w.act('worktrees', 'commit', a.path, { then: {} });
+    w.tabs.rows = [];
+    w.tabs.change();
+    await until(async () => (await w.told('worktree.merge_failed')).length === 2);
+    assert.deepEqual((await w.told('worktree.merge_failed')).map((e) => e.data.reason), ['expired', 'closed']);
+    assert.equal((await w.api.refuses('worktrees', 'commit', a.path)).code, 'no_agent_here');
+  });
+
+  test('a merge that waited is made after the core fell, once, also when it fell between the merge and telling it', async (t) => {
+    const w = await world(t);
+    const a = await w.agent('calc');
+    const b = await w.agent('other');
+    w.write(a.path, 'two\n');
+    await w.act('worktrees', 'commit', a.path, { then: { clean: true } });
+    w.kill();
+    git(a.path, 'commit', '-qam', 'two'); // its turn ended while nobody looked
+    const two = await w.again();
+    await until(() => !fs.existsSync(a.path));
+    await until(async () => (await two.api.get('/v1/sessions')).sessions.length === 1);
+    two.kill();
+    // merged, and the core fell before it told
+    fs.writeFileSync(path.join(b.path, 'b.txt'), 'b\n');
+    git(b.path, 'add', '.');
+    git(b.path, 'commit', '-qm', 'b');
+    execFileSync(w.p.file('swarmbox-worktree'), ['merge', b.path], { env: { ...process.env, ...w.env, HOME: w.home } });
+    const file = path.join(w.dir, 'state', 'swarmbox', 'core', 'merges.json');
+    const session = b.session;
+    fs.writeFileSync(file, JSON.stringify({ waiting: [{ path: b.path, since: Date.now(), resolving: false, merging: true, session, request: ask().request, options: {}, branch: 'other', base: 'main', repo: w.repo }] }));
+    const head = git(w.repo, 'rev-parse', 'HEAD');
+    const three = await w.again();
+    const told = async (type) => (await three.api.get(`/v1/events?limit=1000&after=${w.cursor}`)).events.filter((e) => e.type === type);
+    await until(async () => (await told('worktree.merged')).length === 2);
+    assert.deepEqual((await told('worktree.merged')).map((e) => e.data.branch), ['calc', 'other']);
+    assert.equal(git(w.repo, 'rev-parse', 'HEAD'), head);
+    assert.deepEqual(await told('worktree.merge_failed'), []);
+    assert.deepEqual(JSON.parse(fs.readFileSync(file)).waiting, []);
+  });
+
+  test('an empty worktree nobody is in is tidied away; one with work, or with somebody in it, stays', async (t) => {
+    const w = await world(t);
+    const a = await w.agent('busy');
+    const [empty, work] = [w.made('empty'), w.made('work')];
+    w.write(work.path, 'two\n');
+    assert.deepEqual(await Promise.all([a, empty, work].map((x) => w.act('worktrees', 'tidy', x.path))), [{ removed: false }, { removed: true }, { removed: false }]);
+    assert.equal((await w.api.refuses('worktrees', 'remove', work.path)).code, 'dirty_worktree');
+    await w.act('worktrees', 'remove', work.path, { force: true });
+    await w.act('worktrees', 'remove', a.path);
+    assert.equal(w.tabs.rows.length, 0);
+  });
+
+  test('all that is ready is merged; the rest is left with its reason, and nothing is tried after a failure', async (t) => {
+    const w = await world(t);
+    const file = (dir, name) => { fs.writeFileSync(path.join(dir, name), name); git(dir, 'add', '.'); git(dir, 'commit', '-qm', name); };
+    const [one, two, dirty, bad] = ['one', 'two', 'dirty', 'bad'].map((n) => w.made(n));
+    w.made('empty');
+    file(one.path, '1');
+    w.write(bad.path, 'bad\n', 'bad');
+    w.write(two.path, 'two\n', 'two');
+    w.write(dirty.path, 'x\n');
+    w.write(w.repo, 'main\n', 'main');
+    const r = await w.act('repositories', 'merge_all', w.repo, { clean: true, verify: true });
+    assert.deepEqual(r.merged.map((m) => m.branch), ['one']);
+    assert.deepEqual(Object.fromEntries(r.left.map((x) => [x.branch, x.reason])), { two: 'blocked', bad: 'blocked', dirty: 'uncommitted', empty: 'nothing_to_merge' });
+    assert.deepEqual(r.after, { by: 'nobody', push: false, problem: null });
+  });
+
+  test('after a merge the agent of the main checkout checks; without one the box does, as a job, and pushes what passed', async (t) => {
+    const w = await world(t);
+    const origin = path.join(w.dir, 'origin.git');
+    git(w.repo, 'init', '-q', '--bare', origin);
+    fs.writeFileSync(path.join(w.repo, 'Makefile'), 'test:\n\t@grep -q ok a.txt\n');
+    git(w.repo, 'add', '.');
+    git(w.repo, 'remote', 'add', 'origin', origin);
+    git(w.repo, 'commit', '-qm', 'make');
+    git(w.repo, 'push', '-qu', 'origin', 'main');
+    const one = w.made('one');
+    w.write(one.path, 'ok\n', 'ok');
+    const r = await w.act('worktrees', 'merge', one.path, { clean: true, verify: true, push: true });
+    assert.deepEqual([r.after.by, r.after.push], ['box', true]);
+    const j = await over(w, { id: r.after.job });
+    assert.deepEqual([j.kind, j.state, j.result, j.detail.exit_code], ['repositories.verify', 'done', { pushed: true }, 0]);
+    assert.equal(git(origin, 'rev-parse', 'main'), git(w.repo, 'rev-parse', 'main'));
+    w.write(w.repo, 'no\n', 'breaks');
+    const bad = await over(w, await w.act('repositories', 'verify', w.repo, { push: true }));
+    assert.deepEqual([bad.state, bad.problem.code], ['failed', 'checks_failed']);
+    assert.notEqual(git(origin, 'rev-parse', 'main'), git(w.repo, 'rev-parse', 'main'));
+    const a = await w.agent('main', w.repo);
+    const o = await w.act('repositories', 'verify', w.repo, { push: true });
+    assert.deepEqual([o.by, o.agent.session], ['agent', a.session]);
+    assert.match(w.sent(a)[0], /`make test`.*push main to origin/);
+  });
+
+  test('a push shows its hook and what it said; refused, the agent of the main checkout is asked to fix it', async (t) => {
+    const w = await world(t);
+    const origin = path.join(w.dir, 'origin.git');
+    git(w.repo, 'init', '-q', '--bare', origin);
+    git(w.repo, 'remote', 'add', 'origin', origin);
+    const hook = path.join(w.repo, '.git', 'hooks', 'pre-push');
+    fs.writeFileSync(hook, '#!/bin/sh\necho "2 tests failed" >&2\nexit 1\n', { mode: 0o755 });
+    assert.equal((await w.api.refuses('repositories', 'fix_push', w.repo)).code, 'no_failed_push');
+    const no = await over(w, await w.act('repositories', 'push', w.repo));
+    assert.deepEqual([no.state, no.problem.code, no.detail.phase], ['failed', 'push_failed', 'hook']);
+    assert.match(no.detail.output, /2 tests failed/);
+    assert.equal((await w.api.refuses('repositories', 'fix_push', w.repo)).code, 'no_main_agent');
+    const a = await w.agent('main', w.repo);
+    await w.act('repositories', 'fix_push', w.repo);
+    assert.match(w.sent(a)[0], /refused by the pre-push hook/);
+    assert.equal((await w.api.group(`repositories/status?path=${w.repo}`)).job.id, no.id);
+    fs.writeFileSync(hook, '#!/bin/sh\nexit 0\n', { mode: 0o755 });
+    const yes = await over(w, await w.act('repositories', 'push', w.repo));
+    assert.deepEqual([yes.state, yes.result.up_to_date, yes.detail.phase], ['done', false, 'send']);
+    assert.ok(yes.detail.hook_ms >= 0);
+  });
+
+  test('where a new agent would start says who is there and who is beside it', async (t) => {
+    const w = await world(t);
+    const here = (p) => w.api.group(`repositories/check?path=${encodeURIComponent(p)}`);
+    assert.deepEqual([(await here(w.home)).repository, (await here(w.repo)).here, (await here(w.repo)).when], [null, [], 'ask']);
+    const a = await w.agent('calc');
+    const m = await w.agent('main', w.repo);
+    const o = await here(w.repo);
+    assert.deepEqual([o.repository.root, o.branch, o.here.map((x) => x.session), o.beside.map((x) => x.session)], [w.repo, 'main', [m.session], [a.session]]);
+    const inside = await here(a.path);
+    assert.deepEqual([inside.here.map((x) => x.session), inside.beside], [[a.session], []]);
+    const { repositories } = await w.api.group('repositories');
+    assert.deepEqual(repositories.map((r) => [r.path, r.branch]), [[w.repo, 'main']]);
+  });
+
+  test('folders: what is in one, the last used, and a new one made whole or not at all', async (t) => {
+    const w = await world(t);
+    const o = await w.api.group('folders/in');
+    assert.deepEqual([o.path, o.folders.map((f) => [f.name, f.repository])], [w.home, [['shop', true]]]);
+    assert.equal((await w.api.bad('GET', '/v1/folders/in?path=/nowhere/at/all')).code, 'not_a_folder');
+    const made = path.join(w.home, 'deep', 'new');
+    assert.equal((await w.act('folders', 'create', made, { git: true })).repository, true);
+    assert.equal((await w.api.refuses('folders', 'create', made)).code, 'folder_exists');
+    assert.equal((await w.api.refuses('folders', 'create', path.join(w.repo, 'a.txt', 'x'))).code, 'folder_failed');
+    fs.mkdirSync(path.join(w.home, 'locked'), { mode: 0o500 });
+    if (process.getuid() !== 0) assert.equal((await w.api.refuses('folders', 'create', path.join(w.home, 'locked', 'x'))).code, 'folder_failed');
+    fs.writeFileSync(w.p.file('git'), '#!/bin/sh\necho "fatal: cannot write the repository" >&2\nexit 128\n', { mode: 0o755 });
+    assert.match((await w.api.refuses('folders', 'create', path.join(w.home, 'teams', 'red'), { git: true })).message, /cannot write the repository/);
+    assert.equal(fs.existsSync(path.join(w.home, 'teams')), false);
+    await w.act('folders', 'used', w.repo);
+    await w.act('folders', 'used', made);
+    assert.deepEqual((await w.api.group('folders')).recent.map((f) => f.path), [made, w.repo]);
+  });
+
+  test('the agents are written to in their language', async (t) => {
+    const w = await world(t);
+    const a = await w.agent('calc');
+    const { revision } = await w.api.group('settings');
+    await w.act('settings', 'set', null, { revision, values: { 'language.agents': 'pt-BR' } });
+    await w.act('worktrees', 'resolve', a.path);
+    assert.match(w.sent(a)[0], /Traga a main .*responda em português/s);
+  });
+});

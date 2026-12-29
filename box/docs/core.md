@@ -37,10 +37,11 @@ the box runs as one user, and an agent can open any socket.
 | `talk.mjs` | a conversation, folded once for all who follow it |
 | `chats.mjs`, `tabs.mjs` | the two neighbours |
 | `shape.mjs` | the words of box-v1 |
-| `groups/` | the administration: one file for each group, with how it is read, its views and its actions |
+| `groups/` | the administration, the worktrees and the repositories: one file for each group, with how it is read, its views and its actions |
 | `jobs.mjs` | the long works, one at a time in each lane |
 | `settings.mjs` | the settings of the box: what each one is, and their one file |
-| `repos.mjs` | the folders where the projects of the box are looked for |
+| `repos.mjs` | the repositories and the folders of the box, read from git's files |
+| `prompts.mjs` | what the box writes to an agent for a person who pressed a button, in the language of the agents |
 
 What every block with an API needs is one library, `container/api/`: the door (HTTP and one WebSocket on `<run>/core/box.sock`, mode 0600), the numbered
 events, the requests done once by name, the names, the check against the schemas. The [bots service](bots.md) is made of it too.
@@ -64,12 +65,15 @@ Node, with no dependency.
    one that restarts the box is told as done when the box is back.
 8. **A setting has one owner and one place.** Only the core writes the settings of the box, after checking the version the writer had read; the programs read
    the file where they start, and a change starts again only the part that needs it. The settings of a bot are the bot's.
-9. **A session is the same one in a terminal and in a chat.** The label `swarmbox.session` carries its name across.
+9. **What waits for an agent waits on disk.** A "commit and merge" is made when a turn of its agent ends with everything committed, once, also when the core
+   fell in between.
+10. **A session is the same one in a terminal and in a chat.** The label `swarmbox.session` carries its name across.
 
 ## Files
 
 In `<state>/core/`: `journal.json` and `events.jsonl` (the last 5000 events), `requests.jsonl` (the last 5000 requests), `sessions.json`, `box.json` (the name of
-this box in the world), `jobs.json` (the last 50 jobs), `updates.json` (whether the box looks for releases by itself, and the one that was skipped). Without this folder the core begins again: new names for the sessions and a new journal, and clients are told to take a new
+this box in the world), `jobs.json` (the last 50 jobs), `updates.json` (whether the box looks for releases by itself, and the one that was skipped),
+`merges.json` (the merges that wait for their agent), `folders.json` (the folders used last to start an agent). Without this folder the core begins again: new names for the sessions and a new journal, and clients are told to take a new
 snapshot. The same happens to the journal when the machine stopped without warning, for its last lines may be lost.
 
 In `<config>/swarmbox/`: `settings.json` (what was chosen in the box) and `settings.env`, the same for a shell. See [design.md](design.md), "Settings chosen in

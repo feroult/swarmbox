@@ -6,7 +6,7 @@ import path from 'node:path';
 import zlib from 'node:zlib';
 import { fileURLToPath } from 'node:url';
 import { detectLocale, readLanguagePrefs } from './agent-language.mjs';
-import { SB_RUN_DIR, terminalCwd } from './hc-client.mjs';
+import { SB_RUN_DIR } from './hc-client.mjs';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 export const PUBLIC_DIR = path.join(__dirname, 'public');
@@ -216,13 +216,6 @@ export class ApiError extends Error {
     this.status = status;
     this.code = code;
   }
-}
-
-// The reply body of a failed worktree command (runWorktreeCmd in pins-store.mjs): its code and message once, as {error, message},
-// with the rest of what the script said (conflict files, the branch...). The script's own {err, msg} are those two again, left out.
-export function worktreeErrorBody(err, fallbackCode) {
-  const { err: _code, msg: _msg, ...data } = (err && err.data) || {};
-  return { error: (err && err.code) || fallbackCode, message: err && err.message, ...data };
 }
 
 // A JSON body of at most `limit` bytes ({} when empty). Malformed JSON is 400 bad_json; a larger body is 413 too_large, and the
@@ -640,17 +633,4 @@ export function serveFile(res, filePath, cacheable = false) {
       streamFile(res, filePath, headers, makeCompressor);
     });
   });
-}
-
-export function resolveWorktreeTarget(reqPath, tid, hc) {
-  const explicit = String(reqPath || '');
-  const terminal = tid ? hc.terminals.get(tid) : null;
-  if (explicit) return { target: explicit, terminal };
-  if (terminal) {
-    return {
-      target: (terminal.labels && terminal.labels['swarmbox.worktree']) || terminalCwd(terminal),
-      terminal,
-    };
-  }
-  return { target: '', terminal };
 }

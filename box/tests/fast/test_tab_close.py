@@ -28,7 +28,7 @@ const calls = [];
 globalThis.wt = { dirty: false, ahead: 0 };
 globalThis.fetch = async (url, opts = {}) => {
   calls.push(`${opts.method || 'GET'} ${url}`);
-  return { ok: true, json: async () => globalThis.wt };
+  return { ok: true, json: async () => (url.startsWith('/box/') ? { state: globalThis.wt } : {}) };
 };
 const { state } = await import('./state.js');
 const tabs = await import('./tabs.js');
@@ -101,9 +101,9 @@ await press('wt');
 const confirmed = take();
 console.log(JSON.stringify({ dirty, clean, confirmed }));
 """)
-        self.assertEqual(got["dirty"], {"calls": ["GET /api/tabs/wt/worktree"], "armed": ""})
-        self.assertEqual(got["clean"], {"calls": ["GET /api/tabs/wt/worktree"], "armed": "wt"})
-        self.assertEqual(got["confirmed"], ["GET /api/tabs/wt/worktree", "DELETE /api/tabs/wt"])
+        self.assertEqual(got["dirty"], {"calls": ["GET /box/v1/worktrees/status?worktree=%2Fw%2Fshop-x"], "armed": ""})
+        self.assertEqual(got["clean"], {"calls": ["GET /box/v1/worktrees/status?worktree=%2Fw%2Fshop-x"], "armed": "wt"})
+        self.assertEqual(got["confirmed"], ["GET /box/v1/worktrees/status?worktree=%2Fw%2Fshop-x", "DELETE /api/tabs/wt"])
 
 
 if __name__ == "__main__":

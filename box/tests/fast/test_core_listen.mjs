@@ -43,6 +43,7 @@ test('a cursor that cannot be gone on from is a reset', async (t) => {
 
 test('a client that does not read holds nobody, and catches up or is told that it cannot', async (t) => {
   const { core, make, listen } = await world(t, { journal: { limit: 400 }, listening: { room: 20000, togetherMs: 0 } });
+  const own = core.journal.watchers.size; // the core listens to itself
   const [slow, quick] = [await listen(), await listen()];
   slow.events();
   quick.events();
@@ -60,7 +61,7 @@ test('a client that does not read holds nobody, and catches up or is told that i
   slow.socket.resume();
   await slow.until((h) => h.op === 'reset');
   assert.equal(slow.heard.at(-1).reason, 'too_slow');
-  assert.equal(core.journal.watchers.size, 1);
+  assert.equal(core.journal.watchers.size, own + 1);
 });
 
 test('what is not the protocol closes the socket or is refused by name', async (t) => {
@@ -89,11 +90,12 @@ test('what is not the protocol closes the socket or is refused by name', async (
 
 test('a client that says nothing, not even a pong, is let go', async (t) => {
   const { listen, core } = await world(t, { listening: { pingMs: 20, lostMs: 80 } });
+  const own = core.journal.watchers.size;
   const [dead, alive] = [await listen(), await listen()];
   dead.events(); alive.events();
-  await until(() => core.journal.watchers.size === 2);
+  await until(() => core.journal.watchers.size === own + 2);
   dead.frame = () => {};
-  await until(() => core.journal.watchers.size === 1);
+  await until(() => core.journal.watchers.size === own + 1);
   await sleep(100);
   assert.deepEqual([dead.closed !== null, alive.closed, alive.pings > 2], [true, null, true]);
 });

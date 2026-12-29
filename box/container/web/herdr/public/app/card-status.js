@@ -29,7 +29,7 @@ export const WORK_GLYPH = { dirty: '●', conflict: '⚠', unmerged: '↑', merg
 
 const count = (n) => (Number.isInteger(n) && n > 0 ? n : 0);
 
-// workAxis(st) -> where a worktree's work stands, from `swarmbox-worktree status` (GET /api/tabs/:id/worktree), or null when
+// workAxis(st) -> where a worktree's work stands, as the box says it (`worktrees/status`), or null when
 // there is no status (not a worktree, not read yet, an error). Merged and "nothing was done" are one git fact (clean, 0 ahead):
 // one value, "in {base}". behind and a dirty base are details of the value, not values of their own.
 export function workAxis(st) {
@@ -69,7 +69,7 @@ export function nextStep(agent, work) {
 }
 
 // --- the worktree status of live worktree tabs -------------------------------------------------------------------------------
-// The snapshot does not carry it: it is read with the route the close flow already uses, per tab, when its card first shows,
+// The snapshot does not carry it: it is read from the box, per tab, when its card first shows,
 // when its agent ends a turn (leaves working), after WT_STATUS_TTL_MS otherwise, and when the worktree popover reads it anyway;
 // at most WT_STATUS_PARALLEL at a time. A card shows nothing on the work axis until its status is known.
 
@@ -96,17 +96,16 @@ export function wtStatusDue(entry, agent, now) {
   return now - entry.at >= WT_STATUS_TTL_MS;
 }
 
-function pump(fetchFn, onChange) {
+function pump(read, onChange) {
   while (wtRunning < WT_STATUS_PARALLEL && wtQueue.length > 0) {
     const addr = wtQueue.shift();
     const entry = wtCache.get(addr);
     if (!entry) continue;
     wtRunning += 1;
     Promise.resolve()
-      .then(() => fetchFn(`/api/tabs/${encodeURIComponent(addr)}/worktree`, { cache: 'no-store' }))
+      .then(() => read(addr))
       // a 404 means the tab or its worktree is gone: its chip clears; any other failure keeps the last known status
-      .then(async (r) => (r && r.ok ? r.json() : (r && r.status === 404 ? GONE : null)))
-      .catch(() => null)
+      .catch((err) => (err && err.status === 404 ? GONE : null))
       .then((st) => {
         wtRunning -= 1;
         const cur = wtCache.get(addr);
@@ -120,22 +119,22 @@ function pump(fetchFn, onChange) {
             if (typeof onChange === 'function') onChange();
           }
         }
-        pump(fetchFn, onChange);
+        pump(read, onChange);
       });
   }
 }
 
-// wtStatusOf(addr, agent, { fetchFn, onChange, now }) -> the last known status of worktree tab addr (or null), reading it again in
+// wtStatusOf(addr, agent, { read, onChange, now }) (read(addr) -> its status, or an error with `status`) -> the last known status of worktree tab addr (or null), reading it again in
 // the background when due; onChange runs when what the card would show changes
-export function wtStatusOf(addr, agent, { fetchFn, onChange, now = Date.now() } = {}) {
+export function wtStatusOf(addr, agent, { read, onChange, now = Date.now() } = {}) {
   if (!addr) return null;
   let entry = wtCache.get(addr);
-  if (typeof fetchFn === 'function' && wtStatusDue(entry, agent, now)) {
+  if (typeof read === 'function' && wtStatusDue(entry, agent, now)) {
     if (!entry) { entry = { st: null, at: 0, agent, pending: false }; wtCache.set(addr, entry); }
     entry.pending = true;
     entry.stale = false; // this read starts after the change; one marked stale while it runs reads again after it
     wtQueue.push(addr);
-    pump(fetchFn, onChange);
+    pump(read, onChange);
   }
   if (entry) entry.agent = agent;
   return entry ? entry.st : null;

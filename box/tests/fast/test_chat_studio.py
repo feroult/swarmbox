@@ -28,8 +28,10 @@ const link = new ChatLink({ retryMs: 20 });
 const opened = [];
 const gw = createGateway({ hc, chats: link, promptsFile: '', layoutFile: '', sysopPollMs: 60000, burstMs: 5, runWorktreeCmd: async (a) => {
   opened.push(a.join(' '));
-  if (a[0] === 'create') return { path: `${W}/work`, branch: 'sb/x', base: 'main', repo_root: W };
-  return { ok: true, managed: true, empty: true };
+  return a[0] === 'create' ? { path: `${W}/work`, branch: 'sb/x', base: 'main', repo_root: W } : { ok: true };
+}, core: {
+  group: async (name) => ({ worktrees: [], repositories: [], here: [], beside: [] }),
+  act: async (name, action, dir) => { if (action !== 'used') opened.push(`${action} ${dir}`); return { result: { removed: true } }; },
 } });
 await new Promise((ok) => gw.server.listen(0, '127.0.0.1', ok));
 const base = `http://127.0.0.1:${gw.server.address().port}`;
@@ -208,13 +210,13 @@ class Studio(unittest.TestCase):
         await until(() => row(id));
         assert.equal(row(id).labels['swarmbox.branch'], 'sb/x');
         await api('DELETE', `/api/tabs/${id}`);
-        assert.ok(opened.includes(`remove ${W}/work`));
+        assert.ok(opened.includes(`tidy ${W}/work`));
         opened.length = 0;
         const open = await make();
         const resume_id = await until(() => link.chat(open)?.native_id);
         const r = await api('POST', '/api/tabs', { preset: 'agent', agent: 'demo', view: 'chat', cwd: `${W}/work`, worktree_choice: 'new', resume_id });
         assert.deepEqual([r.status, r.body.error, r.body.chat], [409, 'in_use', open]);
-        assert.deepEqual(opened.filter((o) => !o.startsWith('inspect')), [`create ${W}/work`, `remove ${W}/work`]);
+        assert.deepEqual(opened, [`create ${W}/work`, `remove ${W}/work`]);
         """)
 
     def test_no_engine_no_chats_and_they_come_back_with_it(self):

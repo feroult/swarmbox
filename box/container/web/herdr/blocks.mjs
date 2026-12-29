@@ -7,7 +7,7 @@ import { INSTANCE } from './box-actions.mjs';
 import { SECURITY_HEADERS, checkSameOrigin, sendJson } from './http-utils.mjs';
 
 const BLOCKS = { box: ['core', 'box.sock'], bots: ['bots', 'bots.sock'] };
-const socketOf = (block, env = process.env) => path.join(env.SB_RUN_DIR || env.SWARMBOX_TEST_RUN_DIR || '/tmp/swarmbox', ...BLOCKS[block]);
+export const socketOf = (block, env = process.env) => path.join(env.SB_RUN_DIR || env.SWARMBOX_TEST_RUN_DIR || '/tmp/swarmbox', ...BLOCKS[block]);
 const NAMES = { box: 'core of the box', bots: 'bots of the box' };
 const no = (res, status, code, message) => sendJson(res, status, { error: { code, message, retryable: status === 503, request_id: null } });
 

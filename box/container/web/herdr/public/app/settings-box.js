@@ -11,7 +11,7 @@ import { setBoxRestarting } from './connection.js';
 import { t, errorText, relativeTime } from './i18n.js';
 import { kindOf, lineOf, problemOf, readJob, runningJobs, startJob } from './jobs.js';
 import {
-  copyTextWithFeedback, el, flashSettingsFeedback, makeBusyBtn, makeGroup, makeSettingRow, makeSkeleton, makeSwitch, renderSettingsBody,
+  copyTextWithFeedback, el, flashSettingsFeedback, makeGroup, makeSettingRow, makeSkeleton, makeSwitch, renderSettingsBody,
 } from './settings.js';
 import { applyBoxUpdate, updateShown } from './box-update.js';
 import { scrollWithin } from './ui-chrome.js';

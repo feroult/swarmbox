@@ -72,6 +72,7 @@ import {
   openWorktreePopover,
   openPendingWorktreesPopover,
   requestCloseTab,
+  tellMerge,
 } from './app/worktrees.js';
 import { initTabs, renderTabs as renderTabCards, goToNextAttention, revealTab, wakeAll, openMobileSessionSheet, drawerOpening } from './app/tabs.js';
 import { layoutPending, skippedRemoteLayout } from './app/sidebar-layout.js';
@@ -163,8 +164,6 @@ const {
   mobileSwitcherBtn,
   mobileSessionBtn,
   sessionsSheetEl,
-  sessionsSheetHandleEl,
-  sessionsSheetHeadEl,
   btnSessionsClose,
   btnMobileNewAgent,
   btnMobileNewShell,
@@ -433,8 +432,7 @@ function connectEvents({ background = false } = {}) {
     if (msg && msg.type === 'pong') return;
     if (msg && msg.type === 'sysop_events') { onSysopEvents(msg); return; }
     if (msg && msg.type === 'open_url') { onOpenUrlEvent(msg.url); return; }
-    // A notice from the box (the outcome of a Commit & merge, worktree-ops.mjs)
-    if (msg && msg.type === 'toast') { if (typeof msg.message === 'string') showTermToast(msg.message, msg.kind === 'error' ? 'error' : 'ok', 4200); return; }
+    if (msg && msg.type === 'merge') { tellMerge(msg.event); return; } // how a Commit & merge that waited for its agent ended
     // swarmbox-open <file>: the file in the drawer of the Studio (the same viewer a click on a path opens)
     if (msg && msg.type === 'open_file') { if (typeof msg.path === 'string' && msg.path.startsWith('/') && document.visibilityState !== 'hidden') openFilePreview(msg.path, {}); return; }
     if (msg.theme && THEMES[msg.theme] && msg.theme !== state.currentThemeKey) {

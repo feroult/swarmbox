@@ -64,7 +64,7 @@ export function reader({ run, state, home, files, settings, installed, now = Dat
 
   function turnsOf(thread, mine, { current, asks, routines, seconds }) {
     const from = since(thread.id);
-    const { repeated, changed } = compare(mine);
+    const { changed } = compare(mine);
     const shown = mine.filter((g) => g.id === current
       || (seconds - (g.ended || g.started || g.created || seconds) <= SHOWN_FOR && (g.created || g.started || 0) >= from));
     const said = compare(shown).repeated;

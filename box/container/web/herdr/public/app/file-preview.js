@@ -3,8 +3,9 @@
 import { state, dom } from './state.js';
 import { showTermToast } from './ui-chrome.js';
 import { openLink } from './link-router.js';
-import { t, errorText } from './i18n.js';
-import { boxFetch, boxNow } from './box-call.js';
+import { t } from './i18n.js';
+import { readGroup } from './box-api.js';
+import { boxNow } from './box-call.js';
 import { openDialog, closeDialog, isDialogOpen } from './dialog-focus.js';
 import { findWrappedUrlLinks, buildWrappedPathRun } from './terminal-links.js';
 
@@ -125,20 +126,7 @@ export async function openDiffInDrawer(wtPath, title, file) {
     kind: 'log',
   });
   try {
-    const qs = new URLSearchParams();
-    qs.set('path', wtPath);
-    if (file) qs.set('file', file);
-    const r = await boxFetch(`/api/worktrees/diff?${qs.toString()}`, { cache: 'no-store' });
-    const d = (await r.json().catch(() => null)) || {};
-    if (!r.ok || !d.ok) {
-      openFileDrawerInline({
-        title: baseTitle,
-        subtitle: t('preview.error'),
-        content: errorText(d, t('preview.diff_failed')),
-        kind: 'log',
-      });
-      return;
-    }
+    const d = await readGroup('worktrees', { view: 'diff', query: { worktree: wtPath, file }, fallback: t('preview.diff_failed') });
     const subParts = [];
     if (d.branch && d.base) subParts.push(t('preview.branch_vs_base', { branch: d.branch, base: d.base }));
     if (d.file) subParts.push(d.file);
@@ -149,11 +137,11 @@ export async function openDiffInDrawer(wtPath, title, file) {
       content: d.diff || '',
       kind: 'diff',
     });
-  } catch (_) {
+  } catch (err) {
     openFileDrawerInline({
       title: baseTitle,
       subtitle: t('preview.error'),
-      content: t('preview.fetch_failed'),
+      content: err.status === 0 ? t('preview.fetch_failed') : err.message,
       kind: 'log',
     });
   }

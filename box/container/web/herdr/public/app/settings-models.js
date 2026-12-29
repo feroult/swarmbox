@@ -546,8 +546,6 @@ function renderAdd() {
   return makeGroup(t('settings.models_add_title'), null, card);
 }
 
-const PARAM_KEYS = ['context', 'n_cpu_moe', 'ubatch', 'kv', 'mtp'];
-
 const saveParams = (name, reset = false) => keepFocus(() => saveParamsNow(name, reset));
 async function saveParamsNow(name, reset) {
   if (state.modelsBusy) return;

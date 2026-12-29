@@ -1,8 +1,7 @@
 """The Web Studio API's error replies at the edges: the right status, one {error, message} shape, and one status per `error` code.
 
 Real code: the HTTP handler (container/web/herdr/*.mjs, copied to a scratch folder) served by node on 127.0.0.1 at a random port, over a
-fake herdr-core that knows no terminal (it refuses as the real one does, kind not_found) and a fake worktree command that refuses a merge
-as swarmbox-worktree.py does ({err, msg, ...}). HOME, the run folder and every XDG folder are a mktemp directory; every swarmbox-* program
+fake herdr-core that knows no terminal (it refuses as the real one does, kind not_found). HOME, the run folder and every XDG folder are a mktemp directory; every swarmbox-* program
 the handler could start is /bin/false. Run with: python3 -W error tests/fast/test_api_errors.py
 """
 import json
@@ -32,12 +31,8 @@ const hc = {
     throw noTerminal(params && params.terminal);
   },
 };
-const runWt = async () => {
-  throw Object.assign(new Error('merge conflict with main in: a.js'),
-    { code: 'merge_conflict', data: { err: 'merge_conflict', msg: 'merge conflict with main in: a.js', files: ['a.js'] } });
-};
 const hub = { broadcast() {}, buildSnapshot: () => ({}) };
-const server = http.createServer(createHttpHandler({ hc, hub, runWt, worktreeHub: {} }));
+const server = http.createServer(createHttpHandler({ hc, hub, worktrees: {} }));
 await new Promise((ok) => server.listen(0, '127.0.0.1', ok));
 const { port } = server.address();
 const asks = JSON.parse(await new Response(process.stdin).text());
@@ -64,8 +59,6 @@ ROWS = [
     ("POST", "/api/tabs/zzz/keys", '{"keys": ["Enter"]}', 404, "no_such_tab"),
     ("POST", "/api/tabs/zzz/interrupt", None, 404, "no_such_tab"),
     ("POST", "/api/tabs/zzz/focus", None, 404, "no_such_tab"),
-    ("GET", "/api/tabs/zzz/worktree", None, 404, "no_such_tab"),
-    ("POST", "/api/worktrees/merge", '{"path": "/w"}', 409, "merge_conflict"),
     ("GET", "/api/tabs", None, 500, "internal"),
 ]
 

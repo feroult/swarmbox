@@ -180,12 +180,15 @@ state.installedAgents = [{ id: 'claude', name: 'Claude Code', default: true }];
 let release = null;
 const held = new Promise((r) => { release = r; });
 let dirs = () => null;
+const said = (state) => ({ status: 200, body: { state } });
+const refused = (status, code, message = '') => ({ status, body: { error: { code, message } } });
 globalThis.answer = (method, url) => {
-  if (url === '/api/projects') return { status: 200, body: { projects: [{ path: '/srv/home/shop', name: 'shop' }], recent: [], home: '/srv/home' } };
-  if (url.startsWith('/api/dirs')) return dirs(url);
-  if (url.includes('cwd=%2Fsrv%2Fhome%2Fshop')) return held.then(() => ({ status: 200, body: { is_git: true, worktree_path: '/srv/home/shop', branch: 'main' } }));
-  if (url.startsWith('/api/worktrees/check')) return { status: 200, body: { is_git: false } };
-  return { status: 404, body: {} };
+  if (url === '/box/v1/repositories') return said({ repositories: [{ path: '/srv/home/shop', name: 'shop', branch: 'main', parts: [] }] });
+  if (url === '/box/v1/folders') return said({ home: '/srv/home', recent: [] });
+  if (url.startsWith('/box/v1/folders/in')) return dirs(url);
+  if (url.includes('path=%2Fsrv%2Fhome%2Fshop')) return held.then(() => said({ repository: { root: '/srv/home/shop', name: 'shop' }, worktree: '/srv/home/shop', branch: 'main', here: [], beside: [], when: 'ask' }));
+  if (url.startsWith('/box/v1/repositories/check')) return said({ repository: null, here: [], beside: [], when: 'ask' });
+  return refused(404, 'not_found');
 };
 const { openNewAgentPopover } = await import('./new-agent.js');
 const nag = () => dom.popoverEl.querySelector('.nag');
@@ -219,13 +222,13 @@ const out = {};
 await openNewAgentPopover(false, '', { showProjectPicker: true, browseFrom: '/srv/home/locked' });
 await tick(10);
 out.failed = notes();
-dirs = () => ({ status: 200, body: { path: '/srv/home/locked', entries: [], home: '/srv/home', self: null } });
+dirs = () => said({ path: '/srv/home/locked', folders: [], self: null });
 nag().querySelector('.nag-link').click();
 await tick(10);
 out.retried = notes();
 out.listHasOnlyOptions = nag().querySelector('[role="listbox"]').children.every((c) => c.getAttribute('role') === 'option' || c.getAttribute('role') === 'group');
 // back to the palette, then a typed path that is not there
-dirs = () => ({ status: 404, body: { error: 'not_a_dir', message: 'not a readable folder: /srv/home/nope' } });
+dirs = () => refused(404, 'not_a_folder');
 // up to ~, and up from ~ to the palette
 for (let i = 0; i < 2; i += 1) { await nag().querySelector('.nag-crumb.is-back').click(); await tick(10); }
 const field = nag().querySelector('.nag-input');
@@ -242,20 +245,19 @@ console.log(JSON.stringify(out));
         self.assertEqual(got["notFound"], ["Not found: ~/nope", "where"])
 
 
-# New folder: POST /api/dirs answered by `made` (its bodies kept), the launches kept instead of started
+# New folder: `create` of the box's folders answered by `made` (its bodies kept), the launches kept instead of started
 NEW_FOLDER = r"""
 const { actions } = await import('./state.js');
 const spawned = [];
 actions.spawnTab = (preset, o) => { spawned.push([preset, o.cwd, o.agent]); };
 const bodies = [];
 const pageFetch = globalThis.fetch;
-globalThis.fetch = (url, opts = {}) => { if (opts.body) bodies.push(JSON.parse(opts.body)); return pageFetch(url, opts); };
-let made = () => ({ status: 201, body: { created: true } });
+globalThis.fetch = (url, opts = {}) => { if (opts.body) { const { action, target, args } = JSON.parse(opts.body); bodies.push([action, target, args]); } return pageFetch(url, opts); };
+let made = () => ({ status: 200, body: { result: {} } });
 const dialogAnswer = globalThis.answer;
-globalThis.answer = (method, url) => (method === 'POST' && url === '/api/dirs' ? made() : dialogAnswer(method, url));
-// /api/dirs: the shop is there, nothing else is
-dirs = (url) => (url.includes('shop') ? { status: 200, body: { path: '/srv/home/shop', entries: [], home: '/srv/home', self: null } }
-  : { status: 404, body: { error: 'not_a_dir', message: 'not a readable folder' } });
+globalThis.answer = (method, url) => (url === '/box/v1/folders/actions' ? made() : dialogAnswer(method, url));
+// the shop is there, nothing else is
+dirs = (url) => (url.includes('shop') ? said({ path: '/srv/home/shop', folders: [], self: null }) : refused(404, 'not_a_folder'));
 const nameField = () => nag().querySelector('.nag-new-input');
 const newRows = () => nag().querySelectorAll('.nag-row').filter((r) => r.classList.contains('is-new'));
 """
@@ -294,14 +296,14 @@ console.log(JSON.stringify(out));
         self.assertEqual(got["there"], ["~/shop is already there · Open it git init", "where"])
         self.assertEqual(got["launch"], ["launch", "freshnew~/ · created when it startsEdit", "Create the folder and start Claude Code↵"])
         self.assertEqual(got["madeBefore"], 0)
-        self.assertEqual(got["made"], [{"path": "/srv/home/fresh", "git_init": True}])
+        self.assertEqual(got["made"], [["create", "/srv/home/fresh", {"git": True}]])
         self.assertEqual(got["spawned"], [["agent", "/srv/home/fresh", "claude"]])
         self.assertTrue(got["closed"])
 
     def test_a_typed_path_that_is_not_there_becomes_create_and_a_folder_that_cannot_be_made_keeps_the_dialog_with_why(self):
         got = run_node(self, DIALOG + NEW_FOLDER + r"""
 const out = {};
-made = () => ({ status: 403, body: { error: 'folder_failed', message: "the folder could not be made: EACCES: permission denied, mkdir '/srv/home/locked'" } });
+made = () => refused(403, 'folder_failed', "the folder could not be made: EACCES: permission denied, mkdir '/srv/home/locked'");
 await openNewAgentPopover(false, '', { showProjectPicker: true });
 const field = nag().querySelector('.nag-input');
 field.value = '~/locked/app';
@@ -326,16 +328,15 @@ console.log(JSON.stringify(out));
         self.assertEqual(got["failed"], ["launch", "The folder could not be made: permission denied, mkdir '/srv/home/locked'"])
         self.assertEqual(got["spawned"], [])
 
-# The + of a repository group: the check says an agent works in another checkout of it (repo_agents), with a mode and a set of agents.
+# The + of a repository group: the check says an agent works in another checkout of it (`beside`), with a mode and a set of agents.
 PARALLEL = r"""
 const { actions } = await import('./state.js');
 const spawned = [];
 actions.spawnTab = (kind, o) => { spawned.push(o.worktree_choice || null); };
 let mode = 'ask';
-let others = [{ address: 't1', name: 'wt agent', agent: 'claude' }];
-globalThis.answer = (method, url) => (url.startsWith('/api/worktrees/check')
-  ? { status: 200, body: { is_git: true, worktree_path: '/srv/shop', repo_root: '/srv/shop', branch: 'main', collision: null,
-      repo_agents: others, prefs: { mode, copy_env: true } } }
+let others = [{ session: 'ses_1', tab: 't1', title: 'wt agent', agent: 'claude', state: 'working' }];
+globalThis.answer = (method, url) => (url.startsWith('/box/v1/repositories/check')
+  ? { status: 200, body: { state: { repository: { root: '/srv/shop', name: 'shop' }, worktree: '/srv/shop', branch: 'main', parts: [], here: [], beside: others, when: mode } } }
   : { status: 404, body: {} });
 const { openNewAgentPopover } = await import('./new-agent.js');
 const choice = async () => {

@@ -95,10 +95,12 @@ import {
   openWorktreePopover,
   requestCloseTab,
   openRepoWorktreesPopover,
+  placeOf,
   shownPushJob,
+  shownCheckJob,
   wakePin,
 } from './worktrees.js';
-import { backgroundFetch } from './background.js';
+import { readGroup } from './box-api.js';
 
 // Never wipe sidebar/tab DOM mid-click: defer background snapshot re-renders while a pointer
 // is pressed on any tab bar so a live status tick between mousedown and mouseup never swallows clicks.
@@ -1191,7 +1193,7 @@ function queueCardsRender() {
 }
 // a card's worktree status is read when a render finds it due (a turn that ended, the minute's timer): never a person's request, so
 // a background one (background.js); a failure keeps the last status (card-status.js)
-const cardsFetch = (url, opts) => backgroundFetch(url, opts);
+const readWork = (addr) => readGroup('worktrees', { view: 'status', query: { worktree: placeOf(state.terminals.find((x) => x.address === addr)) }, background: true });
 const escHtml = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 
 // cardStatus(t, tState, starting) -> the two axes of tab t, its next step and their words; a worktree tab's status is read in the
@@ -1199,7 +1201,7 @@ const escHtml = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<'
 export function cardStatus(t, tState = tabState(t), starting = false) {
   const agent = agentAxis(tState, { stuck: Boolean(tabStuck(t)), starting });
   const isWt = Boolean(t && t.labels && t.labels['swarmbox.worktree']);
-  const work = isWt ? workAxis(wtStatusOf(t.address, agent, { fetchFn: cardsFetch, onChange: queueCardsRender })) : null;
+  const work = isWt ? workAxis(wtStatusOf(t.address, agent, { read: readWork, onChange: queueCardsRender })) : null;
   const step = nextStep(agent, work);
   let workLabel = '';
   let workTitle = '';
@@ -2693,6 +2695,7 @@ export function renderTabs(force = false) {
         let mainPillTitle = '';
         const brName = rs.branch || 'main';
         const pj = shownPushJob(rs);
+        const check = shownCheckJob(rs);
         if (pj && pj.state === 'pushing') {
           mainPillText = '↑…';
           mainPillCls = 'is-running';
@@ -2701,11 +2704,11 @@ export function renderTabs(force = false) {
           mainPillText = '✕';
           mainPillCls = 'is-failed';
           mainPillTitle = tr('tabs.push_refused_title', { branch: brName });
-        } else if (rs.verify_job && rs.verify_job.state === 'running') {
+        } else if (check && check.state === 'running') {
           mainPillText = '◌';
           mainPillCls = 'is-running';
-          mainPillTitle = tr('tabs.check_running_title', { cmd: rs.verify_job.cmd || tr('tabs.checks'), branch: brName });
-        } else if (rs.verify_job && rs.verify_job.state === 'failed') {
+          mainPillTitle = tr('tabs.check_running_title', { cmd: check.cmd || tr('tabs.checks'), branch: brName });
+        } else if (check && check.state === 'failed') {
           mainPillText = '✕';
           mainPillCls = 'is-failed';
           mainPillTitle = tr('tabs.check_failed_title', { branch: brName });

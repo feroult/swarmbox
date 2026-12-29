@@ -38,13 +38,16 @@ export function reader({ line, detail }) {
 /** When a process began, as the kernel counts it: with its number it names one process for good. */
 export const bornAt = (pid) => { try { const s = fs.readFileSync(`/proc/${pid}/stat`, 'utf8'); return s.slice(s.lastIndexOf(')') + 2).split(' ')[19]; } catch (_) { return null; } };
 
+/** How long it has run, by the clock of the box: the one of who looks may differ. */
+const clocked = (view, now) => Object.defineProperty(view, 'ran_ms', { enumerable: true, configurable: true, get: () => Math.max(0, (view.ended_at ? Date.parse(view.ended_at) : now()) - Date.parse(view.started_at)) });
+
 export class Jobs {
   /** `told(event)`: into the journal of the box. */
   constructor({ dir, told, boxRun = '', now = Date.now, log = () => {} }) {
     Object.assign(this, { file: path.join(dir, 'jobs.json'), told, boxRun, now, log, byId: new Map() });
     const was = readJson(this.file) || {};
     this.another = was.run !== boxRun; // the box itself restarted, not only the core
-    for (const j of was.jobs || []) this.byId.set(j.view.id, j);
+    for (const j of was.jobs || []) { clocked(j.view, now); this.byId.set(j.view.id, j); }
   }
 
   /** After a fall: what ran then runs no more. */
@@ -72,23 +75,24 @@ export class Jobs {
   running(lane) { return [...this.byId.values()].find((j) => j.lane === lane && j.view.state === 'running')?.view || null; }
 
   /**
-   * `work({ said, signal, began })` does it and gives { message, result }, or throws a refusal, whose code and words the job then ends with. `said`
-   * takes what the program says; `began(pid)` is told of the program. `id`: the job a request that was cut had begun. `outlives`: it is done when the
+   * `work({ said, tell, signal, began })` does it and gives { message, result }, or throws a refusal, whose code and words the job then ends with. `said`
+   * takes what the program says, `tell` what a page draws of it; `began(pid)` is told of the program. `id`: the job a request that was cut had begun. `outlives`: it is done when the
    * box comes back.
    */
-  begin({ id = newId('job'), lane, kind, target = '', stoppable = false, outlives = false, request, work }) {
+  begin({ id = newId('job'), lane, kind, target = '', stoppable = false, outlives = false, detail = null, request, work }) {
     if (this.byId.has(id)) return this.byId.get(id).view;
     const busy = this.running(lane);
     if (busy) throw new Refusal('job_busy', `${busy.kind} is running already`, 409, true, { job: busy.id });
     const stop = new AbortController();
-    const view = { id, kind, target, state: 'running', stoppable, progress: '', detail: null, message: '', problem: null, result: null, by: request.author, request_id: request.id, started_at: time(this.now()), ended_at: null };
+    const view = { id, kind, target, state: 'running', stoppable, progress: '', detail, message: '', problem: null, result: null, by: request.author, request_id: request.id, started_at: time(this.now()), ended_at: null };
+    clocked(view, this.now);
     const j = { view, lane, stop, outlives, pid: null, born: null };
     this.byId.set(id, j);
     this.save();
     this.told({ type: 'job.started', request_id: request.id, data: { job: id, kind, target } });
     const said = reader({ line: (l) => { view.progress = l; }, detail: (o) => { view.detail = o; } });
     const began = (pid) => { Object.assign(j, { pid, born: bornAt(pid) }); this.save(); };
-    j.over = Promise.resolve().then(() => work({ said, signal: stop.signal, began })).then(
+    j.over = Promise.resolve().then(() => work({ said, tell: (o) => { view.detail = o; }, signal: stop.signal, began })).then(
       (o) => this.end(j, { ...o, stopped: stop.signal.aborted }),
       (err) => {
         if (!(err instanceof Refusal)) this.log(`${kind}: ${err.stack || err}`);

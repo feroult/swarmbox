@@ -82,27 +82,6 @@ console.log(JSON.stringify({ ok: r.ok, cut: r.cut, stdout: r.stdout, len: r.stde
         self.assertEqual(got["seen"], 52428800 + 3)
         self.assertEqual(got["listeners"], 0, "the abort listener goes with the process")
 
-    def test_repositories_no_longer_seen_leave_the_status_and_job_maps_unless_a_job_runs(self):
-        got = self.node(UNTIL + r"""
-import { createWorktreeHub } from %s;
-const hub = createWorktreeHub({
-  hc: { listSnapshot: () => [] }, runWt: async (args) => ({ repo_root: args[1], branch: 'main' }), eventClients: new Set(),
-  broadcast() {}, buildSnapshot: () => ({}), typePrompt: async () => {},
-});
-const size = () => Object.keys(hub.buildRepoStatusesSnapshot([])).length;
-const pins = (n) => Array.from({ length: n }, (_, i) => ({ worktree: { repo: `/r/${i}` } }));
-hub.refreshAllRepoStatuses([], pins(100));
-await until(() => size() === 100);
-hub.verifyJobs.set('/r/50', { state: 'running' });     // a check still running for a repository that goes
-hub.verifyJobs.set('/r/60', { state: 'passed' });      // a finished one
-hub.refreshAllRepoStatuses([], pins(3));
-await until(() => size() < 100);
-const kept = Object.keys(hub.buildRepoStatusesSnapshot([])).sort();
-console.log(JSON.stringify({ kept, jobs: [...hub.verifyJobs.keys()] }));
-""" % mod("worktree-ops.mjs"))
-        self.assertEqual(got["kept"], ["/r/0", "/r/1", "/r/2", "/r/50"])
-        self.assertEqual(got["jobs"], ["/r/50"])
-
     def test_the_last_cwd_and_state_of_closed_tabs_are_dropped(self):
         got = self.node(r"""
 import { EventEmitter } from 'node:events';
@@ -112,11 +91,8 @@ let terminals = Array.from({ length: 100 }, (_, i) => ({
 }));
 class FakeHc extends EventEmitter { listSnapshot() { return terminals; } async call() { return {}; } }
 const hc = new FakeHc();
-const worktreeHub = {
-  pendingWorktreesFor: () => [], buildRepoStatusesSnapshot: () => ({}), refreshPendingWorktrees() {}, refreshAllRepoStatuses() {},
-  onAgentTurnEnded: async () => {},
-};
-const hub = createSessionHub({ hc, worktreeHub, options: { sysopPollMs: 600000, liveFallbackMs: 600000 } });
+const worktrees = { closing: new Set(), pending: () => [], repositories: () => ({}), refresh() {}, refreshRepositories() {}, told() {}, used() {} };
+const hub = createSessionHub({ hc, worktrees, options: { sysopPollMs: 600000, liveFallbackMs: 600000 } });
 hc.emit('snapshot');
 for (const t of terminals) hc.emit('hc-event', { event: { type: 'status', terminal: t.address } });
 const before = hub.tabMemory();

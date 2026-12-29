@@ -4,7 +4,6 @@ import fs from 'node:fs';
 import path from 'node:path';
 import {
   ApiError,
-  MIME,
   BUNDLED_ENTRIES,
   PUBLIC_DIR,
   SECURITY_HEADERS,
@@ -27,7 +26,6 @@ import { handleBotRoutes } from './routes-bot.mjs';
 import { handleSystemRoutes } from './routes-system.mjs';
 import { handleChatRoutes } from './routes-chat.mjs';
 import { handleTabAndPinRoutes } from './routes-tabs.mjs';
-import { handleWorktreeRoutes } from './routes-worktrees.mjs';
 
 export {
   checkSameOrigin,
@@ -69,7 +67,6 @@ export function createHttpHandler(ctx) {
       if (await handleSystemRoutes(req, res, url, pathname, ctx)) return;
       if (await handleTabAndPinRoutes(req, res, url, pathname, ctx)) return;
       if (handleChatRoutes(req, res, url, pathname, ctx)) return;
-      if (await handleWorktreeRoutes(req, res, url, pathname, ctx)) return;
 
       // The usage page (/usage): the agents' tokens over time and per worktree, agent or model, from GET /box/v1/usage
       if (pathname === '/usage' && (req.method === 'GET' || req.method === 'HEAD')) {

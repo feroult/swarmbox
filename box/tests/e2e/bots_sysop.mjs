@@ -145,8 +145,7 @@ await step('the panel of the Web Studio asks and shows it', async () => {
   const o = await r.json();
   assert.equal(r.status, 200, JSON.stringify(o));
   assert.match((await over(o.goal_id)).reply, /studio/i);
-  const { bot } = await get('/api/config');
-  assert.deepEqual([bot.id, bot.up], ['sysop', true]);
+  assert.equal((await get('/bots/v1/bots/sysop')).bot.id, 'sysop');
   return port;
 });
 

@@ -1,12 +1,11 @@
-"""The box's language for agents: container/web/herdr/agent-language.mjs (the setting, the prompts of the Studio's buttons in en-US and
-pt-BR, GET /api/language) and swarmbox_sysop/language.py (the same settings, read by the sysop at each goal).
+"""The box's language for agents: container/web/herdr/agent-language.mjs (the settings,
+GET /api/language) and swarmbox_sysop/language.py (the same settings, read by the sysop at each goal).
 
 Real programs: the modules under node with a mktemp HOME and XDG_CONFIG_HOME, the real HTTP handler on 127.0.0.1 at a random port, and
 the sysop's Python. Run with: python3 -W error tests/fast/test_agent_language.py
 """
 import json
 import os
-import re
 import shutil
 import subprocess
 import sys
@@ -39,60 +38,14 @@ class Prompts(unittest.TestCase):
         self.assertEqual(r.returncode, 0, r.stderr)
         return json.loads(r.stdout)
 
-    def prompts(self, locale_js):
-        return self.node(
-            "const loc = %s;\n"
-            "console.log(JSON.stringify({\n"
-            "  commitMain: L.buildCommitPrompt('main', loc),\n"
-            "  commitWt: L.buildCommitPrompt('worktree', loc),\n"
-            "  resolve: L.buildResolveConflictPrompt('develop', loc),\n"
-            "  verifyPush: L.buildVerifyHandoffPrompt({ mergedBranches: ['sb/wt-1'], base: 'develop', push: true }, 'npm test', loc),\n"
-            "  verifyLocal: L.buildVerifyHandoffPrompt({ push: false, files: Array.from({ length: 10 }, (_, i) => 'f' + i) }, '', loc),\n"
-            "  fixPushHook: L.buildFixPushPrompt({ branch: 'develop', reason: 'tests failed', hook: '.githooks/pre-push' }, loc),\n"
-            "  fixPush: L.buildFixPushPrompt({ branch: 'develop', reason: 'rejected' }, loc),\n"
-            "}));\n" % locale_js)
-
-    def test_every_locale_has_every_key_with_the_same_placeholders(self):
-        cat = self.node("console.log(JSON.stringify(L.promptCatalog()));")
-        self.assertEqual(sorted(cat), ["en-US", "pt-BR"])
-        holes = lambda s: sorted(set(re.findall(r"\{(\w+)\}", s)))  # noqa: E731
-        for loc, table in cat.items():
-            self.assertEqual(sorted(table), sorted(cat["en-US"]), loc)
-            for key, text in table.items():
-                self.assertEqual(holes(text), holes(cat["en-US"][key]), "%s %s" % (loc, key))
-
-    def test_each_prompt_says_swarmbox_sent_it_and_ends_with_the_reply_language(self):
-        cat = self.node("console.log(JSON.stringify(L.promptCatalog()));")
-        for loc in ("en-US", "pt-BR"):
-            tail = cat[loc]["reply"]
-            for key, text in self.prompts(json.dumps(loc)).items():
-                self.assertTrue(text.startswith(cat[loc]["origin"] + " "), "%s %s: %s" % (loc, key, text))
-                self.assertTrue(text.endswith(tail), "%s %s: %s" % (loc, key, text))
-                self.assertNotIn("{", text.replace("`", ""), "%s %s: a placeholder left" % (loc, key))
-
-    def test_a_portuguese_box_types_portuguese_prompts(self):
-        en, pt = self.prompts("'en-US'"), self.prompts("'pt-BR'")
-        for key in en:
-            self.assertNotEqual(en[key], pt[key], key)
-        self.assertIn("git merge develop", pt["resolve"])
-        self.assertIn("`npm test`", pt["verifyPush"])
-        self.assertIn("sb/wt-1", pt["verifyPush"])
-        self.assertIn("(+2 outros)", pt["verifyLocal"])
-
-    def test_an_unknown_language_keeps_the_conversation_s_language(self):
-        out = self.prompts("null")
-        for key, text in out.items():
-            self.assertTrue(text.endswith("Respond in the conversation's current language."), key)
-
     def test_the_settings_choose_the_language_the_browser_s_then_the_interface_s_then_the_agents_own(self):
-        ask = "const p = L.readLanguagePrefs(); console.log(JSON.stringify([L.resolveAgentLocale(), L.buildCommitPrompt('main'), p.ui]));"
-        self.assertEqual(self.node(ask)[0::2], [None, "auto"])
-        for chosen, want, words in (({"language.seen": "pt-BR"}, "pt-BR", "português"), ({"language.people": "en-US"}, "en-US", "otherwise, reply in English."),
-                                    ({"language.agents": "pt-BR"}, "pt-BR", "português")):
+        ask = "const p = L.readLanguagePrefs(); console.log(JSON.stringify([L.resolveAgentLocale(), p.ui]));"
+        self.assertEqual(self.node(ask), [None, "auto"])
+        for chosen, want in (({"language.seen": "pt-BR"}, "pt-BR"), ({"language.people": "en-US"}, "en-US"),
+                                    ({"language.agents": "pt-BR"}, "pt-BR")):
             choose(self.env, chosen)
             got = self.node(ask)
             self.assertEqual(got[0], want, chosen)
-            self.assertIn(words, got[1])
 
 
 @unittest.skipUnless(shutil.which("node"), "node not on PATH")

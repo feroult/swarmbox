@@ -54,20 +54,45 @@ export function createCore({ env = { ...process.env }, stateDir = stateDirOf(env
       return { worktrees, orphans, folders: [...new Set([...roots, ...[...worktrees, ...orphans].flatMap(partsOf)].map((p) => p.path))] };
     },
   };
-  const groups = groupsOf(hands({ env, settings, home, stateDir, boxRun, repos, liveFolders }));
+  /** The agents of the open sessions, for a group that asks one of them for something. */
+  const people = {
+    list: () => [...sessions.byId.values()].filter((r) => r.session.agent).map((r) => ({
+      session: r.session.id, tab: isChat(r) ? r.address : tabOf(r), title: r.session.title, agent: r.session.agent, state: r.session.state, changed_at: r.session.changed_at, path: pathOf(r.session.folder, { home }),
+    })),
+    /** Once for a request, whatever falls: its name comes from that request's. */
+    say: (session, text, request, about) => once({ name: 'message', session, body: { request: { ...request, id: idOf('req', `${request.id} ${session} ${about}`) }, content: { text, images: [] }, when: 'now' } }),
+    close: (session, request) => once({ name: 'action', session, body: { request: { ...request, id: idOf('req', `${request.id} ${session} close`) }, action: 'close', message_id: null } }),
+    /** Once the sessions are those of now. */
+    known: async () => { const o = await tabs.now().catch(() => null); await sessions.then(() => o && sessions.sawTabs(o)); },
+  };
+  const soon = new Map();
+  /** A group is to be read again: told once for what changes together. */
+  function changed(group) {
+    if (soon.has(group)) return;
+    soon.set(group, setTimeout(() => { soon.delete(group); told({ type: 'group.changed', request_id: null, data: { group } }); }, 50));
+  }
+  const begun = (name, asked, o, request, job = newId('job')) => jobs.begin({ lane: name, target: asked.target || '', kind: `${name}.${asked.action}`, ...o, id: job, request });
+  /** What an action begins besides: an action of another group, or a work of its own. */
+  const beginFor = (request) => async (name, asked) => {
+    const o = asked.work ? asked : await groups.act(name, asked, { request, begin: beginFor(request) });
+    return o && o.work ? { job: begun(name, asked, o, request), result: null } : { job: null, result: o || null };
+  };
+  const groups = groupsOf(hands({ env, settings, home, stateDir, boxRun, repos, liveFolders, people, told, changed, beginFor, now, log, crash, pinned: () => false, jobs: () => jobs.list() }));
+  journal.watchers.add((e) => {
+    groups.heard(e);
+    const [group] = e.type === 'job.ended' ? e.data.kind.split('.') : [];
+    if (group && groups.has(group)) changed(group);
+  });
 
   /** Every action of a group, and what is asked of a job. */
   function act({ group, id, body }) {
     const { request } = body;
-    return requested.do(request, [group, id, { ...body, request: null }], () => ({ job: newId('job') }), async (kept) => {
+    return requested.do(request, [group, id, { ...body, request: null }], () => ({ job: newId('job') }), async (kept, again) => {
       if (group === 'jobs') return { job: jobs.stop(id), result: null };
       const had = jobs.byId.get(kept.job);
       if (had) return { job: had.view, result: null }; // begun before the core fell
-      const begun = (name, asked, o, job = newId('job')) => jobs.begin({ lane: name, target: asked.target || '', kind: `${name}.${asked.action}`, ...o, id: job, request });
-      /** What an action begins besides: an action of another group, or a work of its own. */
-      const begin = async (name, asked) => begun(name, asked, asked.work ? asked : await groups.act(name, asked));
-      const o = await groups.act(group, body, { begin });
-      if (o && o.work) return { job: begun(group, body, o, kept.job), result: null };
+      const o = await groups.act(group, body, { request, again, begin: beginFor(request) });
+      if (o && o.work) return { job: begun(group, body, o, request, kept.job), result: null };
       told({ type: 'group.changed', request_id: request.id, data: { group } });
       return { job: null, result: o || null };
     });
@@ -159,6 +184,7 @@ export function createCore({ env = { ...process.env }, stateDir = stateDirOf(env
         if (w && !sessions.get(asked.session)) await w.undo();
         throw err;
       } finally { sessions.coming.delete(asked.session); }
+      groups.note(pathOf(body.folder, { home }));
       return { session: r.session, message: message && view === 'chat' ? asked.about : null };
     },
 
@@ -332,6 +358,7 @@ export function createCore({ env = { ...process.env }, stateDir = stateDirOf(env
     start() { jobs.start(); groups.start(); sessions.start(); },
     stop() {
       groups.stop();
+      for (const t of soon.values()) clearTimeout(t);
       jobs.close();
       chats.stop();
       const gone = tabs.stop();

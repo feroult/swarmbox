@@ -30,6 +30,8 @@ export const UNWORDED = {
   remove_orphan_failed: 'the message of the worktree program shows',
   bad_request: 'a page asks only what the contract has',
   unsupported: 'the page stops only a job that says it can be stopped',
+  checks_failed: 'how a check of a repository ended: the page draws it with its output (repo-job.js)',
+  push_failed: 'how a push of a repository ended: the page draws it with its output (repo-job.js)',
   bad_state: 'the page of the sign-in to an MCP server shows the message itself (routes-mcp.mjs)',
   // What the page of the Chat never sends (chat/engine.mjs, chat/api.mjs)
   bad_option: 'the page offers only the options of the request, and asks for every answer',
@@ -93,11 +95,14 @@ export default {
     no_remote: 'There is no upstream branch or origin remote.',
     no_verify_cmd: 'No verification command was found for this repository.',
     no_main_agent: 'No agent is open on main for this repository.',
-    push_running: 'This repository is already being pushed.',
+    no_agent_here: 'No agent is open in this worktree.',
+    worktree_failed: 'The worktree command failed: {detail}',
+    outcome_unknown: 'The box restarted in the middle of it: look at how it ended before asking again.',
 
     // Folders and files
-    not_a_dir: 'That folder cannot be read: {detail}',
     not_a_directory: 'That is not a folder.',
+    not_a_folder: 'That folder cannot be read.',
+    bad_path: 'Give the whole path of a folder, from /.',
     folder_exists: 'That folder is already there: {detail}',
     folder_failed: 'The folder could not be made: {detail}',
     git_init_failed: 'git init failed, so the folder was not kept: {detail}',
@@ -154,7 +159,6 @@ export default {
     bad_json: 'The request could not be read: reload the page and try again.',
     too_large: 'That is too large to send in one go.',
     bad_action: 'That action is not known: reload the page and try again.',
-    unknown_action: 'That action is not known: reload the page and try again.',
     bad_usage_query: 'That usage filter is not valid: reload the page and try again.',
     bad_origin: 'The call came from another site and was refused: open the Web Studio from its own address.',
     forbidden: 'Only a program inside the box can do that.',
@@ -193,7 +197,6 @@ export default {
     usage_failed: 'The usage could not be read: try again in a moment.',
     orphan_project: 'That folder is no longer a worktree: remove the folder instead.',
     not_an_orphan: 'That folder is not a leftover worktree any more: refresh the list.',
-    no_push_job: 'There is no push of this repository.',
     no_failed_push: 'There is no refused push to fix for this repository.',
 
     // More of the local models
@@ -273,11 +276,14 @@ export default {
     no_remote: 'Não há branch upstream nem remote origin.',
     no_verify_cmd: 'Nenhum comando de verificação foi encontrado para este repositório.',
     no_main_agent: 'Nenhum agente aberto na main deste repositório.',
-    push_running: 'Já há um push deste repositório em andamento.',
+    no_agent_here: 'Nenhum agente aberto nesta worktree.',
+    worktree_failed: 'O comando de worktree falhou: {detail}',
+    outcome_unknown: 'A box reiniciou no meio disso: veja como ficou antes de pedir de novo.',
 
     // Folders and files
-    not_a_dir: 'Não dá para ler essa pasta: {detail}',
     not_a_directory: 'Isso não é uma pasta.',
+    not_a_folder: 'Não deu para ler essa pasta.',
+    bad_path: 'Dê o caminho inteiro de uma pasta, a partir de /.',
     folder_exists: 'Essa pasta já existe: {detail}',
     folder_failed: 'Não foi possível criar a pasta: {detail}',
     git_init_failed: 'O git init falhou, então a pasta não ficou: {detail}',
@@ -334,7 +340,6 @@ export default {
     bad_json: 'Não deu para ler o pedido: recarregue a página e tente de novo.',
     too_large: 'Isso é grande demais para enviar de uma vez.',
     bad_action: 'Essa ação não é conhecida: recarregue a página e tente de novo.',
-    unknown_action: 'Essa ação não é conhecida: recarregue a página e tente de novo.',
     bad_usage_query: 'Esse filtro de uso não é válido: recarregue a página e tente de novo.',
     bad_origin: 'A chamada veio de outro site e foi recusada: abra o Web Studio pelo endereço dele.',
     forbidden: 'Só um programa dentro da box pode fazer isso.',
@@ -373,7 +378,6 @@ export default {
     usage_failed: 'Não deu para ler o uso: tente de novo daqui a pouco.',
     orphan_project: 'Essa pasta não é mais uma worktree: remova a pasta.',
     not_an_orphan: 'Essa pasta não é mais uma worktree abandonada: atualize a lista.',
-    no_push_job: 'Não há push deste repositório.',
     no_failed_push: 'Não há push recusado para corrigir neste repositório.',
 
     // More of the local models

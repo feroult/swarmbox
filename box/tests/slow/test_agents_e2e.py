@@ -141,8 +141,8 @@ class DeclaredAgentInABox(unittest.TestCase):
         self.assertIn(("proj", "robo"), [(r["name"], a.get("agent")) for r in state["folders"] for a in r.get("agents", [])])
 
         # a second agent in the same repository: the collision is seen, and the new one gets a worktree
-        chk = self.api("GET", "/api/worktrees/check?cwd=/home/agent/proj")
-        self.assertEqual([x["agent"] for x in chk["collision"]["active_tabs"]], ["robo"])
+        chk = self.api("GET", "/box/v1/repositories/check?path=/home/agent/proj")["state"]
+        self.assertEqual([x["agent"] for x in chk["here"]], ["robo"])
         t2 = self.api("POST", "/api/tabs", {"preset": "agent", "agent": "robo", "cwd": "/home/agent/proj", "worktree_choice": "new"})
         self.assertIn("/worktrees/proj/", t2["worktree"]["path"])
 

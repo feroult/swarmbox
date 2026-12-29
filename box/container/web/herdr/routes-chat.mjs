@@ -4,7 +4,7 @@
 // createChat here makes it.
 import http from 'node:http';
 import { CHAT_ID_RE, chatsOf } from './chat-link.mjs';
-import { noteRecentDir, writeActiveTab } from './hc-client.mjs';
+import { writeActiveTab } from './hc-client.mjs';
 import { SECURITY_HEADERS, sendJson } from './http-utils.mjs';
 
 const READS = /^(agents|past|files|chats\/c\d+(\/(items|text|images\/[0-9a-f]{16}))?)$/;
@@ -38,7 +38,7 @@ export function handleChatRoutes(req, res, url, pathname, { hc }) {
 }
 
 /** The agent in a chat instead of a terminal (docs/chat-mode.md): the folder and the worktree were chosen as for a tab. */
-export async function createChat(body, { agent, cwd, requestedCwd, labels, createdWorktree }, { hc, worktreeHub, runWt }) {
+export async function createChat(body, { agent, cwd, requestedCwd, labels, createdWorktree }, { hc, worktrees, runWt }) {
   delete labels['swarmbox.persist'];
   const own = Object.fromEntries(['mode', 'model', 'effort', 'resume_id', 'context', 'text', 'images'].filter((k) => body[k] !== undefined).map((k) => [k, body[k]]));
   if (own.resume_id) own.resume = own.resume_id;
@@ -51,8 +51,8 @@ export async function createChat(body, { agent, cwd, requestedCwd, labels, creat
     throw err;
   }
   writeActiveTab(made.id, { by: 'studio', reason: 'open' });
-  if (body.cwd) noteRecentDir(requestedCwd);
-  if (createdWorktree) worktreeHub.refreshPendingWorktrees();
+  if (body.cwd) worktrees.used(requestedCwd);
+  if (createdWorktree) worktrees.refresh();
   const row = { address: made.id, kind: 'chat', cwd, labels };
   return { status: 201, body: { ...row, terminal: row, ...(made.refused ? { refused: made.refused } : {}), ...(createdWorktree ? { worktree: createdWorktree } : {}) } };
 }

@@ -32,15 +32,14 @@ export class Tabs {
       const p = spawn(this.bin, ['watch'], { env: this.env, stdio: ['pipe', 'pipe', 'ignore'] }); // it ends with its input, so never outlives the core
       this.child = p;
       p.stdin.on('error', () => {});
-      let why = 'it ended';
       createInterface({ input: p.stdout }).on('line', (line) => {
         let o = null;
         try { o = JSON.parse(line); } catch (_) { return; }
-        if (o.err) { why = o.msg || o.err; return; }
+        if (o.err) { this.log(`the terminals are not followed: ${o.msg || o.err}`); return; }
         tries = 0;
         told(o);
       });
-      p.on('error', (err) => { why = err.message; again(); });
+      p.on('error', (err) => { this.log(`the terminals cannot be followed: ${err.message}`); again(); });
       p.on('exit', () => again());
     };
     let due = false;

@@ -33,12 +33,12 @@ export default (box) => {
         if (effects.has('addons')) {
           const { addons } = await box.read('addons');
           for (const name of settings.get('WITH').split(',').filter((n) => n && !addons.some((a) => a.name === n && a.installed))) {
-            try { jobs.push(await begin('addons', { action: 'install', target: name, args: {} })); } catch (err) { failed.push({ what: name, message: err.message }); }
+            try { jobs.push((await begin('addons', { action: 'install', target: name, args: {} })).job); } catch (err) { failed.push({ what: name, message: err.message }); }
           }
         }
         if (effects.has('voice')) {
           const first = changed.some((s) => s.id === 'voice.stt.model') && await voiceModel(settings.get('voice.stt.model'));
-          if (first) jobs.push(await begin('settings', first)); else failed.push(...await again('swarmbox-web', 'voice'));
+          if (first) jobs.push((await begin('settings', first)).job); else failed.push(...await again('swarmbox-web', 'voice'));
         }
         return { ...settings.shown(), jobs, failed };
       },

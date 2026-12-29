@@ -1,0 +1,3 @@
+- Changed: "Commit & merge" waits in the box, not in the Web Studio: it is done with no page open and with the Web Studio off, and after a restart of the box, once.
+- Changed: a push, a check or a merge begun in the Web Studio goes on when the page goes away, and says how it ended when it is opened again.
+- Removed: the addresses of the Web Studio's server for worktrees and folders (`/api/worktrees/...` but `open`, `/api/projects`, `/api/dirs`): `/box/v1/worktrees`, `/box/v1/repositories` and `/box/v1/folders` take their place.

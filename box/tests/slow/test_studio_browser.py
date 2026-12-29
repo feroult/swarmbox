@@ -911,25 +911,12 @@ class StudioInTheBrowser(unittest.TestCase):
             self.assertIn("execuções 261–300", rows[1]["text"])
             self.assert_no_errors(page)
 
-class RealWorktreeStack(studio_support.StudioStack):
-    """The stack with the worktree's real swarmbox-worktree.py (its own SB_DATA_DIR) in place of the fake."""
-
-    def _make_env(self):
-        env = super()._make_env()
-        wrapper = os.path.join(self.dir, "bin", "sb-swarmbox-worktree")
-        with open(wrapper, "w") as f:
-            f.write("#!/bin/sh\nexec python3 %s \"$@\"\n" % os.path.join(studio_support.SCRIPTS, "swarmbox-worktree.py"))
-        os.chmod(wrapper, 0o755)
-        env["SWARMBOX_TEST_WORKTREE_BIN"] = wrapper
-        env["SB_DATA_DIR"] = os.path.join(env["XDG_DATA_HOME"], "swarmbox")
-        return env
-
 
 @unittest.skipUnless(REAL, "starts a real herdr-core and Chromium: set SWARMBOX_TEST_REAL=1 (sh dev/test-slow.sh does)")
 @unittest.skipIf(MISSING, MISSING or "")
 class TheMergeFlow(unittest.TestCase):
     def setUp(self):
-        self.stack = RealWorktreeStack(tabs=("alpha",))
+        self.stack = studio_support.StudioStack(tabs=("alpha",), real_worktree=True)
         try:
             self.stack.start()
         except BaseException:
@@ -969,7 +956,7 @@ class TheMergeFlow(unittest.TestCase):
         tab = studio_support.wait_until(lambda: next((t for t in self.api("GET", "/api/tabs")["terminals"]
                                                       if (t.get("labels") or {}).get("swarmbox.worktree")), None), 15)
         self.assertTrue(tab, "a worktree tab")
-        st = self.api("GET", "/api/tabs/%s/worktree" % tab["address"])
+        st = {"path": tab["labels"]["swarmbox.worktree"], "branch": tab["labels"]["swarmbox.branch"]}
         self.commit(st["path"], "feature.txt", "work\n")   # one commit to merge, before the page reads the status
         main_before = self.git(self.repo, "rev-parse", "main")
 

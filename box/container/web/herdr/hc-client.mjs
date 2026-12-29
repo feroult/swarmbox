@@ -700,8 +700,6 @@ export {
   terminalCwd,
   detectTerminalAgent,
   detectLiveAgent,
-  readRecentDirs,
-  noteRecentDir,
   buildAgentArgv,
   readPins,
   writePins,

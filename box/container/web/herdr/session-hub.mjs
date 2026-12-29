@@ -50,7 +50,7 @@ export function stuckTerminals(terms, now = Date.now(), env = process.env, mtime
 
 const withAgent = (t) => ({ ...t, agent: detectTerminalAgent(t) || (t.labels && t.labels['swarmbox.agent']) || '' });
 
-export function createSessionHub({ hc, eventClients = new Set(), worktreeHub, ptyBridge, options = {} }) {
+export function createSessionHub({ hc, eventClients = new Set(), worktrees, ptyBridge, options = {} }) {
   let currentTheme = readSavedTheme();
   let lastBroadcastHash = '';
   let lastSentHash = '';
@@ -94,11 +94,11 @@ export function createSessionHub({ hc, eventClients = new Set(), worktreeHub, pt
     const terminals = enrichTerminalsWithRepo(rawTerminals);
     const sysop = botsOf(hc).panel(rawTerminals);
     const pins = buildPinsSnapshot(rawTerminals);
-    const worktrees = worktreeHub.pendingWorktreesFor(rawTerminals, pins);
+    const pending = worktrees.pending(rawTerminals, pins);
     const worktree_prefs = readWorktreePrefs();
     const session_prefs = readSessionPrefs();
     const installed_agents = listInstalledAgents();
-    const repo_statuses = worktreeHub.buildRepoStatusesSnapshot(rawTerminals);
+    const repo_statuses = worktrees.repositories();
     // The bot's line about each tab and the sentinel's state (dialogs, stalled, pulses).
     const summaries = botsOf(hc).summaries();
     const sentinel = readSentinel();
@@ -121,7 +121,7 @@ export function createSessionHub({ hc, eventClients = new Set(), worktreeHub, pt
       sysop,
       theme: currentTheme,
       pins,
-      worktrees,
+      worktrees: pending,
       repo_statuses,
       worktree_prefs,
       session_prefs,
@@ -207,10 +207,6 @@ export function createSessionHub({ hc, eventClients = new Set(), worktreeHub, pt
           title: lbls['swarmbox.title'] || '',
           title_source: lbls['swarmbox.title_source'] || '',
         });
-      }
-      // A Commit & merge waits for the end of the agent's turn (worktree-ops.mjs queueMergeAfterCommit).
-      if ((isTurn || isFinishedWork) && worktreeHub.onAgentTurnEnded) {
-        worktreeHub.onAgentTurnEnded(addr).catch(() => {});
       }
       if (isTurn || isFinishedWork || isStart) {
         publishTabEvent({
@@ -413,8 +409,8 @@ export function createSessionHub({ hc, eventClients = new Set(), worktreeHub, pt
       hc.refreshTerminals();
     }
     if (pollTick === 0) {
-      worktreeHub.refreshPendingWorktrees();
-      worktreeHub.refreshAllRepoStatuses(hc.listSnapshot(), readPins());
+      worktrees.refresh();
+      worktrees.refreshRepositories(hc.listSnapshot());
     }
     const snap = buildSnapshot({ type: themeChanged ? 'theme' : 'sysop' });
     const h = snapshotHash(snap);

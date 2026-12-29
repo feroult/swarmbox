@@ -398,39 +398,29 @@ try { w.openPendingWorktreesPopover(); } catch (_) {}
 const btn = button(i18n.t('worktrees.discard_remove'));
 await click(btn);
 const armed = { calls: calls.splice(0), text: btn.textContent };
-globalThis.reply = { status: 409, body: { error: 'worktree_has_submodules', message: 'fatal: ...' } };
+globalThis.reply = { status: 409, body: { error: { code: 'worktree_has_submodules', message: 'fatal: ...' } } };
 await click(btn).catch(() => {});
-console.log(JSON.stringify({ armed, second: calls.splice(0), words: w.wtErrorText(globalThis.reply.body, '') }));
+const [url, sent] = calls.splice(0)[0].split(/ (?={)/);
+const { action, target, args } = JSON.parse(sent);
+console.log(JSON.stringify({ armed, second: [url, action, target, args], words: w.wtErrorText({ error: 'worktree_has_submodules' }, '') }));
 """)
         self.assertEqual(got["armed"], {"calls": [], "text": "Discard & remove (3 commits)"})
-        self.assertEqual(got["second"], ['POST /api/worktrees/remove {"path":"/w/a","force":true}'])
+        self.assertEqual(got["second"], ["POST /box/v1/worktrees/actions", "remove", "/w/a", {"force": True}])
         self.assertIn("submodule deinit", got["words"])
-
-    def test_a_refused_push_goes_once_its_upstream_has_the_head_as_a_terminal_push_leaves_it(self):
-        got = run_node(self, NODE_SETUP + r"""
-const job = { kind: 'push', state: 'push_failed', head_start: 'abc', error: 'refused', output: '' };
-const cases = { refused: { head: 'abc', upstream: 'origin/main', ahead_origin: 1 },
-  pushed_elsewhere: { head: 'abc', upstream: 'origin/main', ahead_origin: 0 },
-  no_upstream: { head: 'abc', upstream: '', ahead_origin: 0 },
-  moved_on: { head: 'def', upstream: 'origin/main', ahead_origin: 2 } };
-const out = {};
-for (const [k, rs] of Object.entries(cases)) out[k] = !!w.shownPushJob({ ...rs, verify_job: job });
-console.log(JSON.stringify(out));
-""")
-        self.assertEqual(got, {"refused": True, "pushed_elsewhere": False, "no_upstream": True, "moved_on": False})
 
     def test_a_branch_merged_upstream_offers_pulling_main_in_place_of_a_merge(self):
         got = run_node(self, NODE_SETUP + r"""
 const st = { ok: true, path: '/w/a', repo_root: '/r', branch: 'sb/wt-a', base: 'main', ahead: 1, behind: 0, dirty: false,
   can_merge: true, main_dirty: false, landed_upstream: true, base_upstream: 'origin/main', main_branch: 'main',
   main_upstream: 'origin/main', main_ahead_origin: 0, main_behind_origin: 2, commits: [], files: [] };
-const answers = { '/api/tabs/': st, '/api/worktrees/repo-status': { ok: true }, '/api/worktrees/main/action': { ok: true, commits: 2 } };
+const answers = { '/box/v1/repositories/status': { state: {} }, '/box/v1/repositories/actions': { result: { commits: 2 } }, '/box/v1/worktrees/actions': { result: {} } };
 globalThis.fetch = async (url, opts = {}) => {
-  calls.push(`${opts.method || 'GET'} ${url}${opts.body ? ' ' + opts.body : ''}`);
+  const { action, target, args } = JSON.parse(opts.body || '{}');
+  calls.push([opts.method || 'GET', url, action, target, args]);
   const body = Object.entries(answers).find(([k]) => url.startsWith(k))[1];
   return { ok: true, status: 200, json: async () => body };
 };
-state.terminals = [{ address: 't1', labels: {} }];
+state.terminals = [{ address: 't1', labels: { 'swarmbox.worktree': '/w/a' } }];
 const mk = document.createElement;
 document.createElement = (tag) => { const n = mk(tag); n.querySelector = () => mk('span'); return n; };   // the popover fills its parts
 const out = {};
@@ -443,11 +433,11 @@ for (const [name, extra] of Object.entries({ landed: {}, diverged: { main_ahead_
     note: (made.find((n) => n.attrs.role === 'note') || {}).textContent || '' };
   const rm = made.find((n) => n.tag === 'button' && label(n).includes('Close & remove worktree'));
   (out.removable = out.removable || []).push(Boolean(rm));
-  if (name === 'diverged' && rm) { calls.length = 0; await click(rm); out.removed = calls.filter((c) => c.startsWith('POST')); }
+  if (name === 'diverged' && rm) { calls.length = 0; await click(rm); out.removed = calls.filter((c) => c[0] === 'POST').map((c) => c.slice(1)); }
   if (name === 'landed') {
     calls.length = 0;
     await click(made.find((n) => n.tag === 'button' && label(n).includes('Pull main from origin/main')));
-    out.posted = calls.filter((c) => c.startsWith('POST'));
+    out.posted = calls.filter((c) => c[0] === 'POST').map((c) => c.slice(1));
   }
 }
 console.log(JSON.stringify(out));
@@ -455,27 +445,11 @@ console.log(JSON.stringify(out));
         self.assertEqual(len(got["landed"]["buttons"]), 1, got)
         self.assertIn("Pull main from origin/main", got["landed"]["buttons"][0])
         self.assertIn("2 commits", got["landed"]["buttons"][0])
-        self.assertEqual(got["posted"], ['POST /api/worktrees/main/action {"repo":"/r","action":"pull"}'])
+        self.assertEqual(got["posted"], [["/box/v1/repositories/actions", "pull", "/r", {}]])
         self.assertEqual(got["diverged"]["buttons"], [], "no merge, which would fork main from origin, and no pull")
         self.assertIn("rebase", got["diverged"]["note"])
         self.assertEqual(got["removable"], [True, True], "nothing to lose: close & remove is offered, pull or not")
-        self.assertEqual(got["removed"], ['POST /api/worktrees/remove {"path":"/w/a","terminal":"t1"}'], "unforced")
-
-    def test_the_repository_status_fetches_in_the_background_at_most_once_a_minute(self):
-        got = run_node(self, r"""
-const { createWorktreeHub } = await import('./worktree-ops.mjs');
-const ran = [];
-let fetched = 0;
-const hub = createWorktreeHub({ hc: { listSnapshot: () => [] }, eventClients: new Set(), buildSnapshot: () => ({}), broadcast() {},
-  typePrompt: async () => {},
-  runWt: async (args) => { ran.push(args[0]); if (args[0] === 'fetch') fetched += 1; return args[0] === 'fetch' ? { changed: true } : { repo_root: '/r' }; } });
-await hub.fetchSoon('/r/');
-await hub.fetchSoon('/r');
-await hub.fetchSoon('/other');
-console.log(JSON.stringify({ ran, fetched }));
-""", cwd=HERDR)
-        self.assertEqual(got["fetched"], 2, "once for /r (with or without its slash), once for /other")
-        self.assertEqual(got["ran"], ["fetch", "repo-status", "fetch", "repo-status"], "a fetch that changed refs reads the status again")
+        self.assertEqual(got["removed"], [["/box/v1/worktrees/actions", "remove", "/w/a", {}]], "unforced")
 
     def test_codes_are_worded_in_both_languages_with_their_parameters(self):
         got = run_node(self, NODE_SETUP + r"""
@@ -487,7 +461,8 @@ for (const loc of ['en-US', 'pt-BR']) {
     busy: w.wtErrorText({ error: 'operation_in_progress', operation: 'cherry-pick' }),
     block: w.mergeBlockText({ base: 'dev', merge_block: { code: 'base_checked_out_elsewhere', base: 'dev', worktree: '/w/dev' } }),
     detached: w.mergeBlockText({ merge_block: { code: 'detached_head', head: '0123456789' } }),
-    handoff: w.formatHandoffToast({ handoff: { mode: 'manual_push', push: true, code: 'no_verifier' } }, 'fallback'),
+    handoff: w.afterText({ by: 'nobody', push: true, problem: null }),
+    waited: w.mergeEventText({ type: 'worktree.merge_failed', data: { branch: 'sb/wt-1', into: 'main', reason: 'conflict', files: [{ root: 'session', path: 'a.txt' }], message: 'x' } }),
     untracked: w.wtErrorText({ error: 'untracked_in_the_way', files: ['notes.md', 'build'] }),
     diverged: w.wtErrorText({ error: 'diverged', base: 'main', upstream: 'origin/main' }),
   };
@@ -501,7 +476,9 @@ console.log(JSON.stringify(out));
             self.assertIn("/w/dev", words["block"], loc)
             self.assertIn("0123456", words["detached"], loc)
             self.assertNotIn("89", words["detached"], loc)
-            self.assertNotEqual(words["handoff"], "fallback", loc)
+            self.assertNotIn("handoff_", words["handoff"], loc)
+            self.assertIn("wt-1", words["waited"], loc)
+            self.assertIn("a.txt", words["waited"], loc)
             self.assertIn("notes.md, build", words["untracked"], loc)
             self.assertIn("origin/main", words["diverged"], loc)
         self.assertNotEqual(got["en-US"]["handoff"], got["pt-BR"]["handoff"])
@@ -514,30 +491,6 @@ const elsewhere = c.workAxis({ base: 'dev', ahead: 2, can_merge: false, merge_bl
 console.log(JSON.stringify({ gone: gone.key, step: c.nextStep('idle', gone), glyph: c.WORK_GLYPH.base_missing, elsewhere: elsewhere.key }));
 """)
         self.assertEqual(got, {"gone": "base_missing", "step": None, "glyph": "?", "elsewhere": "unmerged"})
-
-    def test_closing_a_tab_removes_only_a_truly_empty_worktree(self):
-        got = run_node(self, r"""
-const { closeTabSession } = await import('./routes-tabs.mjs');
-const out = {};
-for (const [name, st] of Object.entries({
-  empty: { ok: true, managed: true, empty: true },
-  gone: { ok: true, managed: true, empty: false, base_missing: true },
-  unknown: { ok: true, managed: true },
-})) {
-  const ran = [];
-  const hc = { terminals: new Map([['t1', { address: 't1', labels: { 'swarmbox.worktree': '/w/a' } }]]), call: async () => ({}) };
-  const worktreeHub = { closingWorktrees: new Set(), closeTerminalCleanly: async () => {}, forgetCachedWorktree() {},
-    refreshPendingWorktrees() {} };
-  const hub = { broadcast() {}, buildSnapshot: () => ({}) };
-  const runWt = async (args) => { ran.push(args[0]); return args[0] === 'status' ? st : { ok: true }; };
-  const r = await closeTabSession('t1', {}, { hc, hub, worktreeHub, runWt });
-  out[name] = { ran, cleaned: r.body.auto_cleaned_worktree };
-}
-console.log(JSON.stringify(out));
-""", cwd=HERDR)
-        self.assertEqual(got["empty"], {"ran": ["status", "remove"], "cleaned": True})
-        self.assertEqual(got["gone"], {"ran": ["status"], "cleaned": False})
-        self.assertEqual(got["unknown"], {"ran": ["status"], "cleaned": False})
 
 
 if __name__ == "__main__":

@@ -68,3 +68,13 @@ Not in the owner's request: each one can be changed. To be shown at the end, wit
 | 62 | Resetting the parameters of a local model is an action of its own | an empty `parameters` | clearing by accident is not possible |
 | 63 | The default agent is one setting, `AGENT` | a second choice of the Studio, as before | two answers to one question |
 | 64 | The values chosen before in the old files are not brought over | a one-time migration | you asked for no compatibility |
+| 65 | Worktrees are three groups: `worktrees`, `repositories` (the main checkout) and `folders` | one group `git`; the addresses of the Studio as they were | each one has its own things and actions; a client that only starts agents needs `folders` alone |
+| 66 | A "commit and merge" that waits is on disk, in the core | in memory of the Studio, as it was | it is done with no page open, with WEB=0 and after a restart |
+| 67 | A merge cut by a fall between git and its answer says `outcome_unknown` | merge again; say it failed | neither would be true; the branch tells |
+| 68 | A conflict is given to the agent once; the second one is told to the person | try until it passes; never try | as it was: it ends, and nobody waits for nothing |
+| 69 | Why a merge did not happen is a word of a closed list (`conflict`, `nothing`, `landed`, `base_dirty`, `closed`, `expired`, `error`), worded by each client | a sentence in English from the box | each device in its own language |
+| 70 | When nobody says which agent, the box picks one that is free in that checkout, the last to have changed first | ask always; the first one found | one press is enough, and an agent at work is not interrupted when another is free |
+| 71 | The prompts of the buttons belong to the core | each client has its own | the app and T3 send the same words, in the language of the agents |
+| 72 | A job says how long it has run by the clock of the box (`ran_ms`) | the page subtracts dates | the clock of a phone may differ |
+| 73 | A new tab opens also while the core is starting again, without the check of who is there | refuse until it is back | a second of the core must not hold a person |
+| 74 | What a push prints is not in what every page hears, only in the job | send it to all | 16 kB a second to every device that looks at the list |

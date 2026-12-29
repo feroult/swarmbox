@@ -1,6 +1,7 @@
 // HTTP routes for tabs (/api/tabs*) and pinned sessions (/api/pins*).
 
 import fs from 'node:fs';
+import path from 'node:path';
 import { getAgent } from './agents.mjs';
 import {
   HOME,
@@ -13,7 +14,6 @@ import {
   listInstalledAgents,
   makePinId,
   normalizeAgentName,
-  noteRecentDir,
   readActiveTab,
   readPins,
   readSessionPrefs,
@@ -28,7 +28,8 @@ import { botsOf } from './bots-link.mjs';
 import { chatsOf } from './chat-link.mjs';
 import { createChat } from './routes-chat.mjs';
 import { enrichTerminalsWithRepo, normRealPath } from './repo-discovery.mjs';
-import { isLoopbackAddress, readBody, resolveWorktreeTarget, sendJson } from './http-utils.mjs';
+import { isLoopbackAddress, readBody, sendJson } from './http-utils.mjs';
+import { settingOf } from './settings-file.mjs';
 
 // The older titles of a tab (swarmbox.past_titles, a JSON list, newest first), as swarmbox-tabs keeps them (past_titles there): a rename
 // from the page records the title it replaces, so a name the Sysop's conversation still uses resolves to the renamed tab.
@@ -57,15 +58,48 @@ export function nextPastTitles(raw, oldTitle, newTitle) {
 }
 
 // The names of the tabs being created, not in the list yet: two launches at once must not take the same one
+/** Who works where an agent would start (the core's `repositories/check`), or null when nobody does. */
+async function collisionAt(cwd, worktrees) {
+  const o = await worktrees.check(cwd).catch(() => null); // the core is starting again: a tab does not wait for it
+  return o && o.here.length ? o : null;
+}
+
+async function closeTerminal(hc, tid) {
+  await hc.call('terminal.keep', { terminal: tid, keep: false }).catch(() => {});
+  await hc.call('terminal.kill', { terminal: tid }).catch(() => {});
+  hc.call('terminal.rm', { terminal: tid }).catch(() => {});
+  hc.terminals.delete(tid);
+}
+
+/** An agent (the one asked for, the default one, else a shell) in a worktree that has no tab. */
+async function openWorktree(body, { hc, hub, worktrees, runWt }) {
+  const dir = String(body.path || '');
+  if (!dir || !fs.existsSync(dir)) return { status: 404, body: { error: 'missing_path', message: 'worktree folder does not exist' } };
+  const st = await runWt(['status', dir]).catch(() => null);
+  const asked = String(body.agent || '').trim().toLowerCase();
+  const agent = normalizeAgentName(asked) || resolveDefaultAgent() || (asked === 'yolo' ? 'yolo' : '') || 'shell';
+  const labels = { 'swarmbox.agent': agent, 'swarmbox.worktree': dir };
+  for (const [k, v] of Object.entries({ branch: st?.branch, base: st?.base, repo: st?.repo_root })) if (v) labels[`swarmbox.${k}`] = v;
+  const name = uniqueTabName(st?.branch ? st.branch.replace(/^sb\//, '') : path.basename(dir), agent, Array.from(hc.terminals.values()));
+  const made = await hc.call('terminal.run', { argv: buildAgentArgv(agent, 'continue'), name, cwd: dir, keep: true, no_parent: true, labels });
+  const terminal = (made && made.terminal) || made;
+  if (terminal && terminal.address) {
+    writeActiveTab(terminal.address, { by: 'studio', reason: 'open' });
+    hc.terminals.set(terminal.address, terminal);
+  }
+  worktrees.refresh();
+  hub.broadcast(hub.buildSnapshot({ type: 'snapshot' }));
+  return { status: 201, body: { ...(terminal || {}), terminal } };
+}
+
 const namesOnTheirWay = new Set();
 
 /** Shared deterministic tab/agent creation handler of POST /api/tabs. */
-export async function createTabSession(body, { hc, hub, worktreeHub, runWt }) {
+export async function createTabSession(body, { hc, hub, worktrees, runWt }) {
   const preset = String(body.preset || 'shell');
   let cwd = typeof body.cwd === 'string' && body.cwd.startsWith('/') ? body.cwd : HOME;
   const worktreeChoice = String(body.worktree_choice || '').trim().toLowerCase(); // '' | 'new' | 'same'
-  const prefs = readWorktreePrefs();
-  const liveTerms = hc.listSnapshot();
+  const when = settingOf('worktrees.when', 'ask');
 
   let argv = ['/bin/bash', '-l'];
   let prefix = 'shell';
@@ -88,8 +122,8 @@ export async function createTabSession(body, { hc, hub, worktreeHub, runWt }) {
   const requestedCwd = cwd;
 
   if (preset === 'agent' && worktreeChoice !== 'same') {
-    const collision = await worktreeHub.detectWorkingTreeCollision(cwd, liveTerms);
-    if (worktreeChoice === 'new' || (collision && prefs.mode === 'auto')) {
+    const collision = await collisionAt(cwd, worktrees);
+    if (worktreeChoice === 'new' || (collision && when === 'auto')) {
       try {
         const wtRes = await runWt(['create', cwd]);
         // a part of the repository (mobile/): the agent starts in the same folder of the new worktree
@@ -102,17 +136,16 @@ export async function createTabSession(body, { hc, hub, worktreeHub, runWt }) {
       } catch (err) {
         return { status: 409, body: { error: err.code || 'worktree_failed', message: err.message } };
       }
-    } else if (collision && prefs.mode === 'ask') {
+    } else if (collision && when === 'ask') {
       return {
         status: 409,
         body: {
           error: 'worktree_collision',
-          message: `${collision.repo_name} already has an active agent on ${collision.branch}`,
+          message: `${collision.repository.name} already has an active agent on ${collision.branch}`,
           cwd,
           preset,
           agent: agentKind,
           collision,
-          prefs,
         },
       };
     }
@@ -128,7 +161,7 @@ export async function createTabSession(body, { hc, hub, worktreeHub, runWt }) {
   // according to the global boot_mode setting (autostart by default; closing with X removes them).
   let autoPin = null;
   const asChat = preset === 'agent' && body.view === 'chat';
-  if (asChat) return createChat(body, { agent: agentKind, cwd, requestedCwd, labels, createdWorktree }, { hc, worktreeHub, runWt });
+  if (asChat) return createChat(body, { agent: agentKind, cwd, requestedCwd, labels, createdWorktree }, { hc, worktrees, runWt });
   if (preset === 'agent' && body.persist !== false) {
     const curPins = readPins();
     const pinId = makePinId(curPins);
@@ -187,8 +220,8 @@ export async function createTabSession(body, { hc, hub, worktreeHub, runWt }) {
   } finally {
     namesOnTheirWay.delete(reserved);
   }
-  if (body.cwd) noteRecentDir(requestedCwd);
-  if (createdWorktree) worktreeHub.refreshPendingWorktrees();
+  if (body.cwd) worktrees.used(requestedCwd);
+  if (createdWorktree) worktrees.refresh();
   hub.broadcast(hub.buildSnapshot({ type: 'snapshot' }));
   const resp = { ...(createdTerm || {}), terminal: createdTerm };
   if (createdWorktree) resp.worktree = createdWorktree;
@@ -228,7 +261,7 @@ export async function renameTabSession(termId, body, { hc, hub }) {
 
 /** Shared deterministic tab close handler of DELETE /api/tabs/:id.
  *  park: an auto pin is kept as a manual one, so the session is parked (with its worktree) instead of forgotten. */
-export async function closeTabSession(termId, { dropPin = false, park = false } = {}, { hc, hub, worktreeHub, runWt }) {
+export async function closeTabSession(termId, { dropPin = false, park = false } = {}, { hc, hub, worktrees, runWt }) {
   const t = hc.terminals.get(termId);
   const lbls = (t && t.labels) || {};
   const pinId = lbls['swarmbox.pin_id'] || '';
@@ -250,26 +283,16 @@ export async function closeTabSession(termId, { dropPin = false, park = false } 
     }
   }
   const wtHold = wtPath ? normRealPath(wtPath) : '';
-  if (wtHold) worktreeHub.closingWorktrees.add(wtHold);
+  if (wtHold) worktrees.closing.add(wtHold);
   let autoCleaned = false;
   try {
-    await worktreeHub.closeTerminalCleanly(termId);
-    // Auto-clean empty managed worktrees on close when no parked pin holds them
-    if (!pinKept && wtPath) {
-      try {
-        const st = await runWt(['status', wtPath]);
-        // only a true "empty" (its status read, its base there, nothing ahead or uncommitted): a missing base is not empty
-        if (st && st.ok !== false && st.managed && st.empty === true && !st.base_missing) {
-          await runWt(['remove', wtPath]);
-          autoCleaned = true;
-          worktreeHub.forgetCachedWorktree(wtPath, wtHold);
-        }
-      } catch (_) {}
-    }
+    await closeTerminal(hc, termId);
+    // one with nothing in it goes with its tab, when no parked pin holds it
+    if (!pinKept && wtPath) autoCleaned = await worktrees.tidy(wtPath).catch(() => false);
   } finally {
-    if (wtHold) worktreeHub.closingWorktrees.delete(wtHold);
+    if (wtHold) worktrees.closing.delete(wtHold);
   }
-  worktreeHub.refreshPendingWorktrees();
+  worktrees.refresh();
   hub.broadcast(hub.buildSnapshot({ type: 'snapshot' }));
   return { status: 200, body: { ok: true, pinned: pinKept, auto_cleaned_worktree: autoCleaned } };
 }
@@ -281,7 +304,7 @@ export async function interruptTabSession(termId, { hc }) {
 }
 
 /** Shared deterministic parked-pin wake handler of POST /api/pins/:id/wake. */
-export async function wakePinSession(pinId, body, { hc, hub, worktreeHub, runWt }) {
+export async function wakePinSession(pinId, body, { hc, hub, worktrees, runWt }) {
   const pins = readPins();
   const pin = pins.find((p) => p.id === pinId);
   if (!pin) return { status: 404, body: { error: 'no_such_pin', message: 'pin not found' } };
@@ -296,7 +319,7 @@ export async function wakePinSession(pinId, body, { hc, hub, worktreeHub, runWt 
     return { status: 409, body: { error: 'missing_cwd', message: `directory no longer exists: ${cwd}` } };
   }
   const worktreeChoice = String((body && body.worktree_choice) || '').trim().toLowerCase();
-  const prefs = readWorktreePrefs();
+  const when = settingOf('worktrees.when', 'ask');
   let resumeMode = pin.resume || 'continue';
   let createdWorktree = null;
   const labels = {
@@ -313,8 +336,8 @@ export async function wakePinSession(pinId, body, { hc, hub, worktreeHub, runWt 
   }
 
   if (pin.agent && pin.agent !== 'shell' && worktreeChoice !== 'same') {
-    const collision = await worktreeHub.detectWorkingTreeCollision(cwd, liveTerms);
-    if (worktreeChoice === 'new' || (collision && prefs.mode === 'auto')) {
+    const collision = await collisionAt(cwd, worktrees);
+    if (worktreeChoice === 'new' || (collision && when === 'auto')) {
       try {
         const wtRes = await runWt(['create', cwd]);
         cwd = wtRes.start_path || wtRes.path;   // a pin of a part of the repository restarts in that part
@@ -330,16 +353,15 @@ export async function wakePinSession(pinId, body, { hc, hub, worktreeHub, runWt 
       } catch (err) {
         return { status: 409, body: { error: err.code || 'worktree_failed', message: err.message } };
       }
-    } else if (collision && prefs.mode === 'ask') {
+    } else if (collision && when === 'ask') {
       return {
         status: 409,
         body: {
           error: 'worktree_collision',
-          message: `${collision.repo_name} already has an active agent on ${collision.branch}`,
+          message: `${collision.repository.name} already has an active agent on ${collision.branch}`,
           pin_id: pin.id,
           cwd,
           collision,
-          prefs,
         },
       };
     }
@@ -361,7 +383,7 @@ export async function wakePinSession(pinId, body, { hc, hub, worktreeHub, runWt 
     writeActiveTab(addr, { by: 'studio', reason: 'wake' });
     hc.terminals.set(addr, createdTerm);
   }
-  if (createdWorktree) worktreeHub.refreshPendingWorktrees();
+  if (createdWorktree) worktrees.refresh();
   hub.broadcast(hub.buildSnapshot({ type: 'snapshot' }));
   const resp = { ...(createdTerm || {}), terminal: createdTerm };
   if (createdWorktree) resp.worktree = createdWorktree;
@@ -376,7 +398,7 @@ function isNoSuchTerminal(err) {
   return kind === 'not_found' || kind === 'finished' || /\bno terminal\b|has finished/i.test(String((err && err.message) || ''));
 }
 
-export async function handleTabAndPinRoutes(req, res, url, pathname, { hc, hub, worktreeHub, runWt }) {
+export async function handleTabAndPinRoutes(req, res, url, pathname, { hc, hub, worktrees, runWt }) {
   if (pathname === '/api/tabs' && req.method === 'GET') {
     const resList = await hc.call('terminal.list', { all: false });
     const rawTerminals = [...(resList.terminals || []).filter((t) => t.state === 'live' && !isHiddenTerminal(t)), ...chatsOf(hc).rows()];
@@ -388,7 +410,7 @@ export async function handleTabAndPinRoutes(req, res, url, pathname, { hc, hub, 
       sysop: botsOf(hc).panel(rawTerminals),
       theme: hub.getTheme(),
       pins,
-      worktrees: worktreeHub.pendingWorktreesFor(rawTerminals, pins),
+      worktrees: worktrees.pending(rawTerminals, pins),
       worktree_prefs: readWorktreePrefs(),
       session_prefs: readSessionPrefs(),
       installed_agents: listInstalledAgents(),
@@ -416,12 +438,18 @@ export async function handleTabAndPinRoutes(req, res, url, pathname, { hc, hub, 
 
   if (pathname === '/api/tabs' && req.method === 'POST') {
     const body = await readBody(req);
-    const out = await createTabSession(body, { hc, hub, worktreeHub, runWt });
+    const out = await createTabSession(body, { hc, hub, worktrees, runWt });
     sendJson(res, out.status, out.body);
     return true;
   }
 
-  const tabMatch = pathname.match(/^\/api\/tabs\/([^/]+)(?:\/(focus|send|keys|interrupt|answer|worktree|prompts|links))?$/);
+  if (pathname === '/api/worktrees/open' && req.method === 'POST') {
+    const out = await openWorktree(await readBody(req), { hc, hub, worktrees, runWt });
+    sendJson(res, out.status, out.body);
+    return true;
+  }
+
+  const tabMatch = pathname.match(/^\/api\/tabs\/([^/]+)(?:\/(focus|send|keys|interrupt|answer|prompts|links))?$/);
   if (tabMatch) {
     try {
       const termId = decodeURIComponent(tabMatch[1]);
@@ -443,20 +471,8 @@ export async function handleTabAndPinRoutes(req, res, url, pathname, { hc, hub, 
       if (!action && req.method === 'DELETE') {
         const dropPin = url.searchParams.get('drop_pin') === '1';
         const park = url.searchParams.get('park') === '1';
-        const out = await closeTabSession(termId, { dropPin, park }, { hc, hub, worktreeHub, runWt });
+        const out = await closeTabSession(termId, { dropPin, park }, { hc, hub, worktrees, runWt });
         sendJson(res, out.status, out.body);
-        return true;
-      }
-
-      if (action === 'worktree' && req.method === 'GET') {
-        const { target, terminal: t } = resolveWorktreeTarget('', termId, hc);
-        if (!t) { sendJson(res, 404, NO_SUCH_TAB); return true; }
-        try {
-          const st = await runWt(['status', target]);
-          sendJson(res, 200, { ...st, merge_queued: Boolean(worktreeHub.isMergeQueued && worktreeHub.isMergeQueued(termId)) });
-        } catch (err) {
-          sendJson(res, 404, { error: err.code || 'not_a_worktree', message: err.message });
-        }
         return true;
       }
 
@@ -708,7 +724,7 @@ export async function handleTabAndPinRoutes(req, res, url, pathname, { hc, hub, 
 
     if (pinAction === 'wake' && req.method === 'POST') {
       const body = await readBody(req);
-      const out = await wakePinSession(pinId, body, { hc, hub, worktreeHub, runWt });
+      const out = await wakePinSession(pinId, body, { hc, hub, worktrees, runWt });
       sendJson(res, out.status, out.body);
       return true;
     }

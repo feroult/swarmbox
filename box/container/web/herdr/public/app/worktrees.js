@@ -1,5 +1,6 @@
 // Git worktree status, repo grouping, collision/worktree/pending/repo popovers, merge/verify/push actions, and pin wake.
 
+import { actGroup, api, readGroup } from './box-api.js';
 import { boxFetch } from './box-call.js';
 import { state, dom, actions } from './state.js';
 import { ICO_BRANCH_SVG, tabDisplayName } from './icons.js';
@@ -8,7 +9,9 @@ import { agentLocale } from './language.js';
 import { t, has, errorText, relativeTime } from './i18n.js';
 import { noteWtStatus, expireWtStatus } from './card-status.js';
 import { repoGroupInfo } from './sidebar-order.js';
-import { backgroundFetch } from './background.js';
+import { jobOf, shownCheckJob, shownPushJob } from './repo-job.js';
+
+export { shownPushJob, shownCheckJob };
 
 const esc = (v) => String(v == null ? '' : v).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 // ' → Verify' / ' → Verify & Push' / '' for an after-merge choice.
@@ -28,6 +31,21 @@ export function wtErrorText(d, fallback = '') {
   }
   return errorText(d, fallback);
 }
+
+// Where a tab works: the worktree it was opened in, else its folder.
+export const placeOf = (term) => (term && ((term.labels && term.labels['swarmbox.worktree']) || term.cwd)) || '';
+
+// One action of the box on a worktree (or a repository): what it gave ({ job } when it runs on), or null after a toast with why not.
+async function act(group, action, target, args, failed) {
+  try {
+    const o = await actGroup(group, action, target, args);
+    return o.result || { job: o.job };
+  } catch (err) {
+    showTermToast(wtErrorText(err.data, failed), 'error', 8000);
+    return null;
+  }
+}
+const askResolve = (term, done) => act('worktrees', 'resolve', placeOf(term), { session: term.address }, t('worktrees.resolve_failed')).then((d) => { if (d) showTermToast(done); });
 
 // Why Merge is not offered (status merge_block: detached, base gone, base checked out in another worktree), in words; '' when it is
 export function mergeBlockText(st) {
@@ -96,10 +114,10 @@ export function openCollisionPopover(ctx) {
   const frag = document.createDocumentFragment();
   const head = document.createElement('div');
   head.className = 'spop-head';
-  head.innerHTML = `<span style="display:inline-flex;align-items:center;gap:6px">${ICO_BRANCH_SVG}<span>${esc(t('worktrees.collision_title', { repo: col.repo_name || t('worktrees.repo_fallback') }))}</span></span><span class="spop-badge">${esc(col.branch || 'HEAD')}</span>`;
+  head.innerHTML = `<span style="display:inline-flex;align-items:center;gap:6px">${ICO_BRANCH_SVG}<span>${esc(t('worktrees.collision_title', { repo: (col.repository && col.repository.name) || t('worktrees.repo_fallback') }))}</span></span><span class="spop-badge">${esc(col.branch || 'HEAD')}</span>`;
   const sub = document.createElement('div');
   sub.className = 'spop-sub';
-  const n = (col.active_tabs && col.active_tabs.length) || 1;
+  const n = (col.here && col.here.length) || 1;
   sub.textContent = t('worktrees.collision_sub', { n });
 
   const btnWt = document.createElement('button');
@@ -221,22 +239,25 @@ export function buildAfterMergeSeg(initialVal, onChange) {
   return { row, getVal: () => cur };
 }
 
-export function formatHandoffToast(data, fallback) {
-  const h = data && data.handoff;
-  if (!h) return fallback;
-  const willPush = h.push !== false;
-  if (h.mode === 'agent') {
-    const title = h.title || t('worktrees.main_agent');
-    return t(willPush ? 'worktrees.handoff_agent_push' : 'worktrees.handoff_agent_verify', { title });
-  }
-  if (h.mode === 'backend_verify') {
-    const cmd = h.cmd || t('worktrees.checks');
-    return t(willPush ? 'worktrees.handoff_backend_push' : 'worktrees.handoff_backend_verify', { cmd });
-  }
-  if (h.mode === 'manual_push') {
-    return t(willPush ? 'worktrees.handoff_manual_push' : 'worktrees.handoff_manual_verify');
-  }
-  return fallback;
+// What happens to a merge now (`after` of the core): its agent checks it, the box does, or nobody; '' when nothing was asked.
+export function afterText(after) {
+  if (!after) return '';
+  const which = after.push ? 'push' : 'verify';
+  if (after.by === 'agent') return t(`worktrees.handoff_agent_${which}`, { title: (after.agent && after.agent.title) || t('worktrees.main_agent') });
+  if (after.by === 'box') return t(`worktrees.handoff_backend_${which}`, { cmd: after.cmd || t('worktrees.checks') });
+  return t(`worktrees.handoff_manual_${which}`);
+}
+
+// A "commit and merge" that waited for its agent ended: what came of it, from the event of the box.
+export function mergeEventText({ type, data: d }) {
+  if (type === 'worktree.merged') return t('worktrees.merged', { branch: d.branch, base: d.into });
+  const why = has(`worktrees.waited_${d.reason}`) ? t(`worktrees.waited_${d.reason}`, { branch: d.branch, base: d.into }) : d.message;
+  const files = (d.files || []).map((f) => f.path).join(', ');
+  return `${t('worktrees.merge_failed')}: ${why}${files ? ` (${files})` : ''}`;
+}
+export function tellMerge(event) {
+  const ok = event.type === 'worktree.merged';
+  showTermToast(mergeEventText(event), ok ? 'ok' : 'error', ok ? 4200 : 8000);
 }
 
 // Main brought up to its upstream by the box (fetch, then fast-forward only): no agent, nothing to resolve. The popover stays open
@@ -257,35 +278,14 @@ function pullMainButton(repoRoot, base, upstream, n, cls) {
   return b;
 }
 
-export async function runMainRepoAction(repoRoot, action, okMsg) {
-  const r = await boxFetch('/api/worktrees/main/action', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ repo: repoRoot, action }),
-  });
-  const d = await r.json().catch(() => ({}));
-  if (!r.ok) {
-    showTermToast(wtErrorText(d, t('worktrees.action_failed', { action })), 'error', 8000);
-    return null;
-  }
-  const msg = typeof okMsg === 'function' ? okMsg(d) : okMsg;
+export async function runMainRepoAction(repoRoot, action, okMsg, args = {}) {
+  const d = await act('repositories', action, repoRoot, args, t('worktrees.action_failed', { action }));
+  const msg = d && (typeof okMsg === 'function' ? okMsg(d) : okMsg);
   if (msg) showTermToast(msg, 'ok');
   return d;
 }
 
 // ---- Push now: the job the server runs (phase, live output, result), shown on the main card and in the sidebar pill ----
-
-// The push job of a repository status worth showing: a running push; a refused one while HEAD is still what was refused and
-// its upstream does not have it yet (a push from a terminal that landed ends it); a done one while the branch is still level with what
-// was pushed. null otherwise (or when the job is a check).
-export function shownPushJob(rs) {
-  const j = rs && rs.verify_job;
-  if (!j || j.kind !== 'push') return null;
-  if (j.state === 'pushing') return j;
-  if (j.state === 'push_failed') return (!(rs.upstream && rs.ahead_origin === 0) && (!j.head_start || !rs.head || rs.head === j.head_start)) ? j : null;
-  if (j.state === 'pushed') return (!(rs.ahead_origin > 0) && (!j.head || !rs.head || rs.head === j.head)) ? j : null;
-  return null;
-}
 
 // 1:07, 0:05
 function fmtDur(ms) {
@@ -300,10 +300,10 @@ function pushTail(job, n = 4) {
   return useful.slice(-n);
 }
 
-// The box's elapsed time of a job: the push-job route gives it (the viewer's clock may differ from the box's)
+// The box's elapsed time of a job, and what passed here since it was read
 function pushElapsed(job) {
-  if (job.elapsed_ms != null) return job.elapsed_ms + (job.state === 'pushing' && job._seenAt ? Date.now() - job._seenAt : 0);
-  return job.finished_at ? job.finished_at - job.started_at : null;
+  if (job.elapsed_ms == null) return null;
+  return job.elapsed_ms + (job.state === 'pushing' && job._seenAt ? Date.now() - job._seenAt : 0);
 }
 
 const pushWatch = new Map(); // repo root -> { job, toast }
@@ -316,7 +316,7 @@ function pushSectionFor(root) {
 
 // Follows a running push each second: refreshes its section of the popover in place, and when it ends re-renders the popover or,
 // if the popover no longer shows it, says how it ended in a toast (toast: the person started it here).
-export function followPush(root, { toast = false } = {}) {
+export function followPush(root, id, { toast = false } = {}) {
   const live = pushWatch.get(root);
   if (live) { if (toast) live.toast = true; return; }
   const w = { job: null, toast };
@@ -324,9 +324,7 @@ export function followPush(root, { toast = false } = {}) {
   const tick = async (timed = false) => {
     let job = null;
     try {
-      const url = `/api/worktrees/push-job?repo=${encodeURIComponent(root)}`;
-      const r = await (timed ? backgroundFetch(url, { cache: 'no-store' }) : boxFetch(url, { cache: 'no-store' }));
-      if (r.ok) job = await r.json();
+      job = jobOf({ job: await api('GET', `/box/v1/jobs/${id}`, undefined, { background: timed }) });
     } catch (_) {}
     if (job) { job._seenAt = Date.now(); w.job = job; }
     const sec = pushSectionFor(root);
@@ -431,7 +429,7 @@ function renderPushSection(job, rs, group) {
     const steps = document.createElement('div');
     steps.className = 'spop-push-steps';
     const hookMs = job.hook_ms;
-    const sendMs = hookMs != null && job.finished_at ? job.finished_at - job.started_at - hookMs : null;
+    const sendMs = hookMs != null && job.elapsed_ms != null ? job.elapsed_ms - hookMs : null;
     const n = rs.ahead_origin > 0 ? rs.ahead_origin : (job.commits || 0);
     if (job.state === 'pushing' && job.phase === 'hook') {
       steps.append(pushStep('now', '●', t('worktrees.push_step_hook', { hook: job.hook })),
@@ -465,7 +463,7 @@ function renderPushSection(job, rs, group) {
     }
   }
 
-  if (job.state === 'push_failed' && rs.main_agent) {
+  if (job.state === 'push_failed' && rs.agent) {
     const fix = document.createElement('button');
     fix.type = 'button';
     fix.className = 'spop-btn primary spop-btn-sm';
@@ -494,10 +492,7 @@ export async function requestCloseTab(termId, opts = {}) {
   const pin = pinId ? (state.pins || []).find((p) => p.id === pinId) : null;
   if (pin && !pin.auto) return close(); // a manual pin parks and keeps its worktree
   let st = null;
-  try {
-    const r = await boxFetch(`/api/tabs/${encodeURIComponent(termId)}/worktree`);
-    if (r.ok) st = await r.json();
-  } catch (_) {}
+  try { st = await readGroup('worktrees', { view: 'status', query: { worktree: placeOf(term) } }); } catch (_) {}
   if (!st || (!st.dirty && !(st.ahead > 0))) return close();
   return openWorktreePopover(termId, { closing: true, status: st });
 }
@@ -542,7 +537,7 @@ function buildMergeOptionRows(mPrefs, closing, onChange) {
   return [segCtrl.row, checksRow, hint];
 }
 
-// The merge request body for the merge preferences (POST /api/worktrees/merge, then_merge of /api/worktrees/commit).
+// How to merge, for the merge preferences (`merge` of the core's worktrees, `then` of its `commit`).
 function mergeRequestOpts(mPrefs, closing) {
   return {
     clean: Boolean(mPrefs.clean || closing),
@@ -567,10 +562,7 @@ export async function openWorktreePopover(termId, opts = {}) {
   let st = opts.status || null;
   if (!st) try {
     // the 4-s refresh of an open popover is a timer's: a background request (background.js); a failure of it keeps what shows
-    const url = `/api/tabs/${encodeURIComponent(termId)}/worktree`;
-    const r = await (refresh ? backgroundFetch(url) : boxFetch(url));
-    st = await r.json();
-    if (!r.ok) throw new Error(errorText(st, t('worktrees.not_a_worktree')));
+    st = await readGroup('worktrees', { view: 'status', query: { worktree: placeOf(term) }, background: Boolean(refresh), fallback: t('worktrees.not_a_worktree') });
   } catch (err) {
     if (refresh) return;
     const box = document.createDocumentFragment();
@@ -593,14 +585,11 @@ export async function openWorktreePopover(termId, opts = {}) {
   noteWtStatus(termId, st); // the card's work chip follows what the popover read
   let repoSt = (st.repo_root && state.repoStatuses[st.repo_root]) || null;
   if (st.repo_root) {
-    try {
-      const rr = await boxFetch(`/api/worktrees/repo-status?repo=${encodeURIComponent(st.repo_root)}`, { cache: 'no-store' });
-      if (rr.ok) repoSt = await rr.json();
-    } catch (_) {}
+    try { repoSt = await readGroup('repositories', { view: 'status', query: { path: st.repo_root }, background: Boolean(refresh) }); } catch (_) {}
   }
   const sig = gitPopSig([st, repoSt]);
   if (refresh && (state.gitPopRefresh !== refresh || !state.popoverOpen || refresh.sig === sig)) return;
-  const mainAgent = (repoSt && repoSt.main_agent) || null;
+  const mainAgent = (repoSt && repoSt.agent) || null;
   const verifyCmd = st.verify_cmd || (repoSt && repoSt.verify_cmd) || '';
   const behindSuffix = (!st.dirty && st.behind > 0) ? ` · ${t('worktrees.behind_base', { n: st.behind, base: st.base })}` : '';
   // main can be brought up to its upstream by fast-forward: on the base, no tracked change, no commit of its own, behind it
@@ -718,7 +707,7 @@ export async function openWorktreePopover(termId, opts = {}) {
     frag.appendChild(preview);
   }
 
-  if (st.merge_queued) {
+  if (st.waiting) {
     const queued = document.createElement('div');
     queued.className = 'spop-sub spop-queued-note';
     queued.textContent = t('worktrees.merge_queued', { base: st.base });
@@ -728,8 +717,7 @@ export async function openWorktreePopover(termId, opts = {}) {
     cancelQ.textContent = t('worktrees.cancel_merge');
     cancelQ.addEventListener('click', async () => {
       closePopover();
-      await boxFetch(`/api/worktrees/queued-merge?terminal=${encodeURIComponent(termId)}`, { method: 'DELETE' }).catch(() => {});
-      showTermToast(t('worktrees.queued_cancelled'));
+      if (await act('worktrees', 'cancel_merge', st.path, {}, t('worktrees.action_failed', { action: 'cancel' }))) showTermToast(t('worktrees.queued_cancelled'));
     });
     queued.append(' ', cancelQ);
     frag.appendChild(queued);
@@ -738,19 +726,13 @@ export async function openWorktreePopover(termId, opts = {}) {
   if (st.dirty) {
     const askCommit = async (thenMerge) => {
       closePopover();
-      const r = await boxFetch('/api/worktrees/commit', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(thenMerge ? { terminal: termId, then_merge: thenMerge } : { terminal: termId }),
-      });
-      const d = await r.json().catch(() => ({}));
-      if (!r.ok) { showTermToast(wtErrorText(d, t('worktrees.commit_failed')), 'error'); return; }
+      if (!await act('worktrees', 'commit', st.path, { session: termId, ...(thenMerge ? { then: thenMerge } : {}) }, t('worktrees.commit_failed'))) return;
       showTermToast(thenMerge
         ? t('worktrees.asked_commit_then_merge', { base: st.base })
         : t('worktrees.asked_commit'), 'ok', thenMerge ? 3600 : 2600);
     };
     // Commit & merge: the agent commits, the box merges once its turn ends (not offered while the base is dirty).
-    if (!st.main_dirty && !st.merge_queued && !st.merge_block) {
+    if (!st.main_dirty && !st.waiting && !st.merge_block) {
       const mPrefs = loadMergePrefs();
       const optsBox = document.createElement('div');
       optsBox.className = 'spop-merge-opts';
@@ -771,7 +753,7 @@ export async function openWorktreePopover(termId, opts = {}) {
     }
     const btn = document.createElement('button');
     btn.type = 'button';
-    btn.className = (st.main_dirty || st.merge_queued || st.merge_block) ? 'spop-btn primary' : 'spop-btn secondary';
+    btn.className = (st.main_dirty || st.waiting || st.merge_block) ? 'spop-btn primary' : 'spop-btn secondary';
     btn.innerHTML = `<span>${esc(t('worktrees.ask_commit'))}</span><span class="spop-hint">${esc(t('worktrees.hint_commit_only'))}</span>`;
     btn.addEventListener('click', () => askCommit(null));
     frag.appendChild(btn);
@@ -797,7 +779,7 @@ export async function openWorktreePopover(termId, opts = {}) {
       frag.appendChild(note);
     }
     // its changes are all in the upstream already: the worktree holds nothing to lose, whatever state main is in here
-    if (!st.dirty) frag.appendChild(removeWorktreeButton(termId, st.path, t('worktrees.removed_landed', { upstream: st.base_upstream })));
+    if (!st.dirty) frag.appendChild(removeWorktreeButton(st.path, t('worktrees.removed_landed', { upstream: st.base_upstream })));
   } else if (st.ahead > 0 && !st.can_merge) {
     const btn = document.createElement('button');
     btn.type = 'button';
@@ -805,12 +787,7 @@ export async function openWorktreePopover(termId, opts = {}) {
     btn.innerHTML = `<span>${esc(t('worktrees.resolve_with_agent'))}</span><span class="spop-hint">${esc(t('worktrees.hint_in_worktree'))}</span>`;
     btn.addEventListener('click', async () => {
       closePopover();
-      await boxFetch('/api/worktrees/resolve-conflict', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ terminal: termId, base: st.base }),
-      });
-      showTermToast(t('worktrees.asked_resolve', { base: st.base }));
+      await askResolve(term, t('worktrees.asked_resolve', { base: st.base }));
     });
     frag.appendChild(btn);
   } else if (st.ahead > 0 && st.main_dirty) {
@@ -830,8 +807,8 @@ export async function openWorktreePopover(termId, opts = {}) {
       btnFocusMain.innerHTML = `<span>${esc(t('worktrees.focus_base', { base: st.base }))}</span><span class="spop-hint">${esc(t('worktrees.hint_switch_tab'))}</span>`;
       btnFocusMain.addEventListener('click', () => {
         closePopover();
-        if (state.activeId !== mainAgent.address) {
-          if (typeof actions.connectPty === 'function') actions.connectPty(mainAgent.address);
+        if (state.activeId !== mainAgent.tab) {
+          if (typeof actions.connectPty === 'function') actions.connectPty(mainAgent.tab);
         } else if (typeof actions.focusTerminalIfDesktop === 'function') {
           actions.focusTerminalIfDesktop();
         }
@@ -890,16 +867,8 @@ export async function openWorktreePopover(termId, opts = {}) {
     btnExec.addEventListener('click', async () => {
       const cardOrder = [...document.querySelectorAll('[data-row-for][data-place="card"]')].map((c) => c.dataset.rowFor);
       closePopover();
-      const r = await boxFetch('/api/worktrees/merge', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ terminal: termId, path: st.path, ...mergeRequestOpts(mPrefs, closing) }),
-      });
-      const d = await r.json().catch(() => ({}));
-      if (!r.ok) {
-        showTermToast(wtErrorText(d, t('worktrees.merge_failed')), 'error', 8000);
-        return;
-      }
+      const d = await act('worktrees', 'merge', st.path, mergeRequestOpts(mPrefs, closing), t('worktrees.merge_failed'));
+      if (!d) return;
       // one toast says what happened: merged, whether the worktree went with its tab, and what the verification step does next
       const removed = d.cleaned === undefined ? Boolean(mPrefs.clean || closing) : Boolean(d.cleaned);
       const merged = t(removed ? 'worktrees.merged_cleaned' : 'worktrees.merged', { branch: st.branch, base: st.base });
@@ -911,14 +880,14 @@ export async function openWorktreePopover(termId, opts = {}) {
         showTermToast(`${merged} · ${wtErrorText({ error: d.clean_error.err, message: d.clean_error.msg }, t('worktrees.remove_failed'))}`, 'error', 8000);
         return;
       }
-      const next = formatHandoffToast(d, '');
+      const next = afterText(d.after);
       showTermToast(next ? `${merged} · ${next}` : merged, 'ok', 3600);
       if (removed) focusAfterTabClosed(termId, cardOrder);
     });
 
     frag.append(optsBox, btnExec);
   } else if (st.ahead === 0 && !st.dirty) {
-    frag.appendChild(removeWorktreeButton(termId, st.path, t('worktrees.removed_empty')));
+    frag.appendChild(removeWorktreeButton(st.path, t('worktrees.removed_empty')));
   }
 
   // main behind its upstream: pull it first (what the worktree is measured, merged and synced against), unless the pull is the
@@ -940,44 +909,25 @@ export async function openWorktreePopover(termId, opts = {}) {
       btnSync.disabled = true;
       btnSync.querySelector('.spop-hint').textContent = t('worktrees.syncing');
       try {
-        const r = await boxFetch('/api/worktrees/sync', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ path: st.path, terminal: termId }),
-        });
-        const d = await r.json().catch(() => ({}));
-        if (r.status === 409 && d.error === 'sync_conflict') {
-          const cFiles = (d.conflict_files || []).join(', ');
+        await actGroup('worktrees', 'sync', st.path);
+        showTermToast(t('worktrees.synced', { branch: st.branch, base: st.base }), 'ok');
+        openWorktreePopover(termId, { closing });
+      } catch (err) {
+        if (err.data && err.data.error === 'sync_conflict') {
+          const cFiles = (err.data.conflict_files || []).join(', ');
           showTermToast(cFiles ? t('worktrees.sync_conflict_in', { files: cFiles }) : t('worktrees.sync_conflict'), 'error', 3600);
           syncSlot.innerHTML = '';
           const btnRes = document.createElement('button');
           btnRes.type = 'button';
           btnRes.className = 'spop-btn amber';
           btnRes.innerHTML = `<span>${esc(t('worktrees.resolve_with_agent'))}</span><span class="spop-hint">${esc(t('worktrees.hint_in_worktree'))}</span>`;
-          btnRes.addEventListener('click', async () => {
-            closePopover();
-            await boxFetch('/api/worktrees/resolve-conflict', {
-              method: 'POST',
-              headers: { 'Content-Type': 'application/json' },
-              body: JSON.stringify({ terminal: termId, base: st.base }),
-            });
-            showTermToast(t('worktrees.asked_resolve', { base: st.base }));
-          });
+          btnRes.addEventListener('click', () => { closePopover(); askResolve(term, t('worktrees.asked_resolve', { base: st.base })); });
           syncSlot.appendChild(btnRes);
           return;
         }
-        if (!r.ok) {
-          btnSync.disabled = false;
-          btnSync.querySelector('.spop-hint').textContent = behindHint;
-          showTermToast(wtErrorText(d, t('worktrees.sync_failed')), 'error', 8000);
-          return;
-        }
-        showTermToast(t('worktrees.synced', { branch: st.branch, base: st.base }), 'ok');
-        openWorktreePopover(termId, { closing });
-      } catch (_) {
         btnSync.disabled = false;
         btnSync.querySelector('.spop-hint').textContent = behindHint;
-        showTermToast(t('worktrees.sync_failed'), 'error');
+        showTermToast(wtErrorText(err.data, t('worktrees.sync_failed')), 'error', 8000);
       }
     });
     syncSlot.appendChild(btnSync);
@@ -1026,25 +976,14 @@ export async function openWorktreePopover(termId, opts = {}) {
 
 // Close the tab and remove its worktree, unforced: the server refuses one that still holds work (uncommitted, or commits that are
 // neither in the base nor in its upstream), and the toast says why.
-function removeWorktreeButton(termId, wtPath, doneText) {
+function removeWorktreeButton(wtPath, doneText) {
   const btn = document.createElement('button');
   btn.type = 'button';
   btn.className = 'spop-btn secondary';
   btn.textContent = t('worktrees.close_remove_worktree');
   btn.addEventListener('click', async () => {
     closePopover();
-    try {
-      const r = await boxFetch('/api/worktrees/remove', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ path: wtPath, terminal: termId }),
-      });
-      const d = await r.json().catch(() => ({}));
-      if (r.ok) showTermToast(doneText, 'ok');
-      else showTermToast(wtErrorText(d, t('worktrees.remove_failed')), 'error', 8000);
-    } catch (_) {
-      showTermToast(t('worktrees.remove_failed'), 'error');
-    }
+    if (await act('worktrees', 'remove', wtPath, {}, t('worktrees.remove_failed'))) showTermToast(doneText, 'ok');
   });
   return btn;
 }
@@ -1090,19 +1029,9 @@ export function openPendingWorktreesPopover() {
       : w.dirty ? t('worktrees.discard_armed_changes', { n: w.uncommitted_count || 1 }) : t('worktrees.discard_armed');
     armTwice(bRm, armedText, async () => {
       bRm.disabled = true;
-      let r = null;
-      let d = {};
-      try {
-        r = await boxFetch('/api/worktrees/remove', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ path: w.path, force: true }),
-        });
-        d = await r.json().catch(() => ({}));
-      } catch (_) {}
+      const gone = await act('worktrees', 'remove', w.path, { force: true }, t('worktrees.remove_failed'));
       closePopover();
-      if (r && r.ok) showTermToast(t('worktrees.removed_worktree', { branch: w.branch || t('worktrees.detached') }), 'ok');
-      else showTermToast(wtErrorText(d, t('worktrees.remove_failed')), 'error', 8000);
+      if (gone) showTermToast(t('worktrees.removed_worktree', { branch: w.branch || t('worktrees.detached') }), 'ok');
     });
     btns.append(bOpen, bRm);
     row.append(top, btns);
@@ -1219,25 +1148,11 @@ export async function openRepoWorktreesPopover(group, opts = {}) {
   if (!refresh) openPopover(loading);
 
   // the 4-s refresh of an open popover is a timer's: background requests (background.js), and one that fails keeps what shows
-  const get = (url) => (refresh ? backgroundFetch(url, { cache: 'no-store' }) : boxFetch(url, { cache: 'no-store' }));
+  const read = (group_, view, query) => readGroup(group_, { view, query, background: Boolean(refresh) }).catch(() => { failed = true; return null; });
   let failed = false;
   const [fetchedRs, statuses] = await Promise.all([
-    group.root
-      ? get(`/api/worktrees/repo-status?repo=${encodeURIComponent(group.root)}`)
-          .then((r) => (r.ok ? r.json() : null))
-          .catch(() => null)
-          .then((v) => { if (!v) failed = true; return v; })
-      : Promise.resolve(null),
-    Promise.all(activeWts.map(async (t) => {
-      try {
-        const r = await get(`/api/worktrees/status?terminal=${encodeURIComponent(t.address)}`);
-        if (!r.ok) { failed = true; return { t, st: null }; }
-        return { t, st: await r.json() };
-      } catch (_) {
-        failed = true;
-        return { t, st: null };
-      }
-    })),
+    group.root ? read('repositories', 'status', { path: group.root }) : null,
+    Promise.all(activeWts.map(async (term) => ({ t: term, st: await read('worktrees', 'status', { worktree: placeOf(term) }) }))),
   ]);
   if (refresh && failed) return;
   const rs = fetchedRs || cachedRs;
@@ -1270,11 +1185,11 @@ export async function openRepoWorktreesPopover(group, opts = {}) {
     mLeft.className = 'spop-main-branch';
     mLeft.textContent = rs.branch || 'main';
 
-    const vj = rs.verify_job || null;
+    const vj = shownCheckJob(rs);
     // A running push: the follower's copy is a second old at most, the status's up to 4 seconds
     let pj = shownPushJob(rs);
     const livePj = pj && pushWatch.get(group.root) && pushWatch.get(group.root).job;
-    if (livePj && livePj.started_at === pj.started_at && pj.state === 'pushing' && livePj.state === 'pushing') pj = livePj;
+    if (livePj && livePj.id === pj.id && pj.state === 'pushing' && livePj.state === 'pushing') pj = livePj;
     const pushing = Boolean(pj && pj.state === 'pushing');
     const mBadge = document.createElement('span');
     if (pushing) {
@@ -1283,10 +1198,10 @@ export async function openRepoWorktreesPopover(group, opts = {}) {
     } else if (pj && pj.state === 'push_failed') {
       mBadge.className = 'spop-badge err';
       mBadge.textContent = t('worktrees.badge_push_refused');
-    } else if (vj && vj.kind !== 'push' && vj.state === 'running') {
+    } else if (vj && vj.state === 'running') {
       mBadge.className = 'spop-badge checking';
       mBadge.textContent = t('worktrees.badge_checking');
-    } else if (vj && vj.kind !== 'push' && vj.state === 'failed') {
+    } else if (vj && vj.state === 'failed') {
       mBadge.className = 'spop-badge err';
       mBadge.textContent = t('worktrees.badge_check_failed');
     } else if (rs.dirty) {
@@ -1321,8 +1236,8 @@ export async function openRepoWorktreesPopover(group, opts = {}) {
 
     if (pj) {
       mainCard.appendChild(renderPushSection(pj, rs, group));
-      if (pushing) followPush(group.root);
-    } else if (vj && vj.kind !== 'push' && (vj.state === 'running' || vj.state === 'failed' || vj.state === 'pushed' || vj.state === 'passed')) {
+      if (pushing) followPush(group.root, pj.id);
+    } else if (vj) {
       const strip = document.createElement('div');
       strip.className = `spop-verify-strip is-${vj.state}`;
       const stripTxt = document.createElement('span');
@@ -1358,7 +1273,7 @@ export async function openRepoWorktreesPopover(group, opts = {}) {
 
     const mActs = document.createElement('div');
     mActs.className = 'spop-main-acts';
-    if (rs.dirty && rs.main_agent) {
+    if (rs.dirty && rs.agent) {
       const bCommit = document.createElement('button');
       bCommit.type = 'button';
       bCommit.className = 'spop-btn primary spop-btn-sm';
@@ -1373,8 +1288,8 @@ export async function openRepoWorktreesPopover(group, opts = {}) {
       bFocus.textContent = t('worktrees.focus');
       bFocus.addEventListener('click', () => {
         closePopover();
-        if (state.activeId !== rs.main_agent.address) {
-          if (typeof actions.connectPty === 'function') actions.connectPty(rs.main_agent.address);
+        if (state.activeId !== rs.agent.tab) {
+          if (typeof actions.connectPty === 'function') actions.connectPty(rs.agent.tab);
         } else if (typeof actions.focusTerminalIfDesktop === 'function') {
           actions.focusTerminalIfDesktop();
         }
@@ -1384,11 +1299,11 @@ export async function openRepoWorktreesPopover(group, opts = {}) {
       const bTestPush = document.createElement('button');
       bTestPush.type = 'button';
       bTestPush.className = 'spop-btn green spop-btn-sm';
-      const hint = t(rs.main_agent ? 'worktrees.hint_via_main' : (rs.verify_cmd ? 'worktrees.hint_check_push' : 'worktrees.hint_push'));
+      const hint = t(rs.agent ? 'worktrees.hint_via_main' : (rs.verify_cmd ? 'worktrees.hint_check_push' : 'worktrees.hint_push'));
       bTestPush.innerHTML = `<span>${esc(t('worktrees.test_push'))}</span><span class="spop-hint">${esc(hint)}</span>`;
       bTestPush.addEventListener('click', async () => {
         closePopover();
-        await runMainRepoAction(group.root, 'verify_and_push', (d) => formatHandoffToast(d, t('worktrees.started_verify_push')));
+        await runMainRepoAction(group.root, 'verify', (d) => (d.job ? afterText({ by: 'box', push: true, cmd: d.job.detail && d.job.detail.cmd }) : afterText(d)), { push: true });
       });
       const bPush = document.createElement('button');
       bPush.type = 'button';
@@ -1408,7 +1323,7 @@ export async function openRepoWorktreesPopover(group, opts = {}) {
           bPush.textContent = t('worktrees.push_now');
           return;
         }
-        followPush(group.root, { toast: true });
+        followPush(group.root, d.job.id, { toast: true });
         refreshGitPopover();
       });
       mActs.append(bTestPush, bPush);
@@ -1483,20 +1398,12 @@ export async function openRepoWorktreesPopover(group, opts = {}) {
         const doVerify = repoMergePrefs.afterMerge === 'verify' || repoMergePrefs.afterMerge === 'verify_push';
         const doPush = repoMergePrefs.afterMerge === 'verify_push';
         closePopover();
-        const r = await boxFetch('/api/worktrees/merge-all', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ repo: group.root, clean: true, verify: doVerify, push: doPush }),
-        });
-        const d = await r.json().catch(() => ({}));
-        if (!r.ok) {
-          showTermToast(wtErrorText(d, t('worktrees.batch_failed')), 'error');
-          return;
-        }
-        const mLen = Array.isArray(d.merged) ? d.merged.length : readyCount;
-        const fLen = Array.isArray(d.failed) ? d.failed.length : 0;
-        const baseMsg = `${t('worktrees.merged_n', { n: mLen })}${fLen ? ` (${t('worktrees.n_failed', { n: fLen })})` : ''}`;
-        showTermToast(formatHandoffToast(d, baseMsg), fLen ? '' : 'ok', 3800);
+        const d = await act('repositories', 'merge_all', group.root, { clean: true, verify: doVerify, push: doPush }, t('worktrees.batch_failed'));
+        if (!d) return;
+        const failedOnes = d.left.filter((x) => x.reason === 'failed').length;
+        const said = `${t('worktrees.merged_n', { n: d.merged.length })}${failedOnes ? ` (${t('worktrees.n_failed', { n: failedOnes })})` : ''}`;
+        const next = afterText(d.after);
+        showTermToast(next ? `${said} · ${next}` : said, failedOnes ? '' : 'ok', 3800);
       });
       batchBox.appendChild(mergeAllBtn);
     }
@@ -1603,12 +1510,7 @@ export async function openRepoWorktreesPopover(group, opts = {}) {
         actBtn.textContent = t('worktrees.ask_to_commit');
         actBtn.addEventListener('click', async () => {
           closePopover();
-          await boxFetch('/api/worktrees/commit', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ terminal: term.address }),
-          });
-          showTermToast(t('worktrees.asked_agent_on_commit', { branch: shortBr }));
+          if (await act('worktrees', 'commit', st.path, { session: term.address }, t('worktrees.commit_failed'))) showTermToast(t('worktrees.asked_agent_on_commit', { branch: shortBr }));
         });
       } else if (st.merge_block && (st.ahead > 0 || st.base_missing)) {
         // not mergeable from here (detached, base gone, base checked out elsewhere): the reason, and Inspect
@@ -1627,12 +1529,7 @@ export async function openRepoWorktreesPopover(group, opts = {}) {
         actBtn.textContent = t('worktrees.resolve');
         actBtn.addEventListener('click', async () => {
           closePopover();
-          await boxFetch('/api/worktrees/resolve-conflict', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ terminal: term.address, base }),
-          });
-          showTermToast(t('worktrees.asked_agent_on_resolve', { branch: shortBr }));
+          await askResolve(term, t('worktrees.asked_agent_on_resolve', { branch: shortBr }));
         });
       } else if (st.ahead > 0 && st.can_merge && !st.main_dirty) {
         meta.textContent = `${t('worktrees.n_ahead', { n: st.ahead })}${behindTxt} · ${t('worktrees.word_clean')}`;
@@ -1645,17 +1542,11 @@ export async function openRepoWorktreesPopover(group, opts = {}) {
           const doVerify = repoMergePrefs.afterMerge === 'verify' || repoMergePrefs.afterMerge === 'verify_push';
           const doPush = repoMergePrefs.afterMerge === 'verify_push';
           closePopover();
-          const r = await boxFetch('/api/worktrees/merge', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ terminal: term.address, path: st.path, clean: true, verify: doVerify, push: doPush }),
-          });
-          const d = await r.json().catch(() => ({}));
-          if (!r.ok) {
-            showTermToast(wtErrorText(d, t('worktrees.merge_failed')), 'error', 8000);
-            return;
-          }
-          showTermToast(formatHandoffToast(d, t('worktrees.merged_closed', { branch: shortBr, base })), 'ok', 3600);
+          const d = await act('worktrees', 'merge', st.path, { clean: true, verify: doVerify, push: doPush }, t('worktrees.merge_failed'));
+          if (!d) return;
+          const said = t('worktrees.merged_closed', { branch: shortBr, base });
+          const next = afterText(d.after);
+          showTermToast(next ? `${said} · ${next}` : said, 'ok', 3600);
         });
       } else if (st.ahead > 0 && st.main_dirty) {
         meta.textContent = `${t('worktrees.n_ahead', { n: st.ahead })}${behindTxt} · ${t('worktrees.base_dirty', { base })}`;
@@ -1672,13 +1563,7 @@ export async function openRepoWorktreesPopover(group, opts = {}) {
         actBtn.title = t('worktrees.close_clean_title', { branch: shortBr });
         actBtn.addEventListener('click', async () => {
           closePopover();
-          const r = await boxFetch('/api/worktrees/remove', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ path: st.path, terminal: term.address }),
-          });
-          const d = await r.json().catch(() => ({}));
-          showTermToast(r.ok ? t('worktrees.closed_removed', { branch: shortBr }) : wtErrorText(d, t('worktrees.remove_failed')), r.ok ? 'ok' : 'error');
+          if (await act('worktrees', 'remove', st.path, {}, t('worktrees.remove_failed'))) showTermToast(t('worktrees.closed_removed', { branch: shortBr }), 'ok');
         });
       }
 

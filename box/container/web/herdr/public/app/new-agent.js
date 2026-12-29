@@ -3,7 +3,7 @@
 // (the default one selected), the workspace and context options, and one button that says what happens.
 // The + of a repository group opens B at once; the top button (and Alt+A) opens A.
 // New folder: a row of A (its own name typed, or a typed path that is not there) opens a form under the list, a parent and a name; B
-// then shows the folder as new, with git init or not, and the folder is made only when the agent starts (POST /api/dirs).
+// then shows the folder as new, with git init or not, and the folder is made only when the agent starts (the box's `folders`).
 
 import { state, dom, actions, isAgentId, agentLabel } from './state.js';
 import {
@@ -16,25 +16,27 @@ import {
 } from './icons.js';
 import { openPopover, closePopover, scrollWithin } from './ui-chrome.js';
 import { t as tr, errorText } from './i18n.js';
-import { boxFetch } from './box-call.js';
+import { actGroup, readGroup } from './box-api.js';
 import { chatAgents, preferredView, rememberView } from './chat-agents.js';
 
 const MAX_TAGS = 3;
 const MAX_RECENT = 5;
 
-// { ok, status, data } of a GET: status 0 and data null when the network failed, so a failure is never taken for an empty answer
-const fetchJson = (url) => boxFetch(url, { cache: 'no-store' })
-  .then(async (r) => ({ ok: r.ok, status: r.status, data: await r.json().catch(() => null) }))
-  .catch(() => ({ ok: false, status: 0, data: null }));
-const getJson = (url) => fetchJson(url).then((a) => (a.ok ? a.data : null));
+// { ok, status, data } of what the box says: status 0 and data null when the network failed, so a failure is never taken for an empty answer
+const asked = (group, options) => readGroup(group, options).then((data) => ({ ok: true, status: 200, data }), (err) => ({ ok: false, status: err.status || 0, data: null }));
 // the Git facts of a folder, or { failed: true } when they could not be read (the dialog says so, it does not guess)
-const checkCwd = (cwd) => fetchJson(cwd ? `/api/worktrees/check?cwd=${encodeURIComponent(cwd)}` : '/api/worktrees/check')
-  .then((a) => (a.ok && a.data ? a.data : { failed: true }));
-const dirsUrl = (dir) => `/api/dirs?path=${encodeURIComponent(dir)}`;
+const checkCwd = (cwd) => asked('repositories', { view: 'check', query: { path: cwd } }).then((a) => (a.ok ? a.data : { failed: true }));
+const lookIn = (dir) => asked('folders', { view: 'in', query: { path: dir } });
+/** The repositories and the folders used last, or null. */
+const places = async () => {
+  const [r, f] = await Promise.all([asked('repositories'), asked('folders')]);
+  return r.ok && f.ok ? { projects: r.data.repositories.map((d) => ({ ...d, repository: true })), recent: f.data.recent, home: f.data.home } : null;
+};
 const homeOf = (h) => (h ? String(h).replace(/\/+$/, '') || '/' : '');
 const MODES = ['ask', 'auto', 'off'];
-// agents live in the repository's other checkouts (its main folder or another worktree), as /api/worktrees/check says
-const repoBusy = (info) => Boolean(info && info.is_git && Array.isArray(info.repo_agents) && info.repo_agents.length);
+// agents are in this checkout, or in the repository's others (its main folder or another worktree)
+const taken = (info) => Boolean(info && info.here && info.here.length);
+const repoBusy = (info) => Boolean(info && info.beside && info.beside.length);
 // the open that is current: a slow load of an older one does nothing
 let openGen = 0;
 const el = (tag, cls, text) => {
@@ -100,23 +102,22 @@ export async function openNewAgentPopover(includeShell = false, targetCwd = '', 
   const agents = Array.isArray(state.installedAgents) ? state.installedAgents : [];
   const [firstInfo, projData, chats] = await Promise.all([
     checkCwd(selectedCwd),
-    startWhere ? getJson('/api/projects') : Promise.resolve(null),
+    startWhere ? places() : Promise.resolve(null),
     chatAgents(),
   ]);
   clearTimeout(busyTimer);
   // closed (Esc) while it loaded, or opened again since
   if (my !== openGen || (opened && !alive())) return;
-  if (firstInfo && firstInfo.prefs) state.worktreePrefs = firstInfo.prefs;
 
   let wtInfo = firstInfo;
-  const prefsOf = (info) => (info && info.prefs) || state.worktreePrefs || { mode: 'ask', copy_env: true };
+  const modeOf = (info) => (info && info.when) || state.worktreePrefs.mode;
 
   // The + of a repository group with one agent, nothing to choose and nothing to warn about starts it at once (a folder whose
   // check failed opens the dialog, which says so).
   if (!startWhere && !(wtInfo && wtInfo.failed)) {
     const hasParts = Boolean(wtInfo && Array.isArray(wtInfo.parts) && wtInfo.parts.length);
-    const collision = Boolean(wtInfo && wtInfo.collision);
-    const mode = prefsOf(wtInfo).mode;
+    const collision = taken(wtInfo);
+    const mode = modeOf(wtInfo);
     if (agents.length === 0 && !includeShell) {
       if (opened) closePopover();
       if (typeof actions.spawnTab === 'function') actions.spawnTab('agent', { cwd: selectedCwd || undefined });
@@ -161,8 +162,8 @@ export async function openNewAgentPopover(includeShell = false, targetCwd = '', 
 
   const resetChoicesFor = (info) => {
     // an agent already in this folder, or in another checkout of its repository: the new one goes to a worktree, unless worktrees are off
-    const parallel = Boolean(info && info.collision) || repoBusy(info);
-    wtChoice = parallel && prefsOf(info).mode !== 'off' ? 'new' : 'same';
+    const parallel = taken(info) || repoBusy(info);
+    wtChoice = parallel && modeOf(info) !== 'off' ? 'new' : 'same';
     ctxChoice = true;
   };
   resetChoicesFor(wtInfo);
@@ -206,7 +207,7 @@ export async function openNewAgentPopover(includeShell = false, targetCwd = '', 
 
   async function ensureProjects() {
     if (projectsLoaded) return;
-    const d = await getJson('/api/projects');
+    const d = await places();
     projectsLoaded = true;
     projectsFailed = !d;
     if (!d) return;
@@ -359,7 +360,7 @@ export async function openNewAgentPopover(includeShell = false, targetCwd = '', 
   }
 
   const repoRow = (d, sub) => ({
-    kind: d.is_git === false ? 'folder' : 'repo',
+    kind: d.repository ? 'repo' : 'folder',
     name: d.name || baseName(d.path),
     sub,
     path: d.path,
@@ -398,7 +399,7 @@ export async function openNewAgentPopover(includeShell = false, targetCwd = '', 
     if (typedMissing.has(p)) return;
     clearTimeout(typedTimer);
     typedTimer = setTimeout(async () => {
-      const a = await fetchJson(dirsUrl(p));
+      const a = await lookIn(p);
       if (!alive()) return;
       if (a.status === 404) typedMissing.set(p, true);
       else if (a.ok) typedMissing.set(p, false);
@@ -444,7 +445,7 @@ export async function openNewAgentPopover(includeShell = false, targetCwd = '', 
     const recSet = new Set(rec.map((d) => d.path));
     if (rec.length) groups.push({ label: tr('newagent.recent'), rows: rec.map((d) => repoRow(d, shortDisplayPath(parentOf(d.path)))) });
     const repos = projects.filter((p) => !recSet.has(p.path));
-    if (repos.length) groups.push({ label: tr('newagent.repositories', { n: projects.length }), rows: repos.map((d) => repoRow({ ...d, is_git: true }, shortDisplayPath(parentOf(d.path)))) });
+    if (repos.length) groups.push({ label: tr('newagent.repositories', { n: projects.length }), rows: repos.map((d) => repoRow(d, shortDisplayPath(parentOf(d.path)))) });
     if (projectsFailed) groups.push({ empty: tr('newagent.projects_failed'), retry: retryProjects });
     const from = homeDir || '/';
     groups.push({
@@ -461,20 +462,20 @@ export async function openNewAgentPopover(includeShell = false, targetCwd = '', 
     const self = data && data.self;
     const stackSet = partPaths();
     // inside a repository a plain folder is a place to start (site/); elsewhere it is a folder to go into (~/clients)
-    const inRepo = Boolean((self && self.is_git) || projects.some((p) => browseDir === p.path || browseDir.startsWith(`${p.path}/`)));
+    const inRepo = Boolean((self && self.repository) || projects.some((p) => browseDir === p.path || browseDir.startsWith(`${p.path}/`)));
     const q = query.trim().toLowerCase();
     const rows = [{
       kind: 'here',
       name: baseName(browseDir),
-      nameDim: ` · ${self && self.is_git ? tr('newagent.whole_checkout_dim') : tr('newagent.this_folder')}`,
+      nameDim: ` · ${self && self.repository ? tr('newagent.whole_checkout_dim') : tr('newagent.this_folder')}`,
       stack: stackSet.has(browseDir),
       path: browseDir,
       choose: () => choose(browseDir),
     }];
-    for (const d of (data ? data.entries : [])) {
+    for (const d of (data ? data.folders : [])) {
       if (q && !d.name.toLowerCase().includes(q)) continue;
       const stack = stackSet.has(d.path);
-      if (d.is_git) {
+      if (d.repository) {
         rows.push(repoRow(d, ''));
       } else {
         rows.push({
@@ -487,12 +488,12 @@ export async function openNewAgentPopover(includeShell = false, targetCwd = '', 
     // a New folder here, last; a name typed in the filter that no subfolder has is its name
     if (data && !data.failed) {
       const typedName = plainName(query.trim());
-      rows.push(newRow(browseDir, typedName && !data.entries.some((d) => d.name === typedName) ? typedName : ''));
+      rows.push(newRow(browseDir, typedName && !data.folders.some((d) => d.name === typedName) ? typedName : ''));
     }
     const groups = [{ rows }];
     if (!data) groups.push({ empty: tr('newagent.loading') });
     else if (data.failed) groups.push({ empty: tr('newagent.cant_read'), retry: () => { browseData = null; renderRows(); loadBrowse(browseDir); } });
-    else if (data.entries.length === 0) groups.push({ empty: tr('newagent.no_subfolders') });
+    else if (data.folders.length === 0) groups.push({ empty: tr('newagent.no_subfolders') });
     return groups;
   }
 
@@ -581,16 +582,15 @@ export async function openNewAgentPopover(includeShell = false, targetCwd = '', 
 
   async function loadBrowse(dir) {
     const gen = ++browseGen;
-    const a = await fetchJson(dirsUrl(dir));
+    const a = await lookIn(dir);
     if (gen !== browseGen || !alive() || stage !== 'where' || browseDir !== dir) return;
     const data = a.ok ? a.data : null;
-    if (data && Array.isArray(data.entries)) {
+    if (data && Array.isArray(data.folders)) {
       browseData = data;
       browseDir = data.path;
-      if (data.home) homeDir = homeOf(data.home);
     } else {
       // not "No subfolders": the folder could not be read (gone, no permission, the server down), and Retry tries again
-      browseData = { path: dir, entries: [], self: null, failed: true };
+      browseData = { path: dir, folders: [], self: null, failed: true };
     }
     renderRows();
   }
@@ -760,7 +760,7 @@ export async function openNewAgentPopover(includeShell = false, targetCwd = '', 
     const c = creating;
     if (!c || !checkName(c).ok) return;
     const full = joinPath(c.parent, c.name.trim());
-    const a = await fetchJson(dirsUrl(full));
+    const a = await lookIn(full);
     if (!alive() || creating !== c) return;
     if (a.ok) {
       createExists = full;
@@ -771,7 +771,7 @@ export async function openNewAgentPopover(includeShell = false, targetCwd = '', 
     closeCreate();
     newDir = full;
     selectedCwd = full;
-    wtInfo = { is_git: false };
+    wtInfo = { repository: null };
     launchError = '';
     resetChoicesFor(wtInfo);
     stage = 'launch';
@@ -805,7 +805,7 @@ export async function openNewAgentPopover(includeShell = false, targetCwd = '', 
     const gen = ++checkGen;
     whereNote = '';
     markChecking(dir);
-    const [info, found] = await Promise.all([checkCwd(dir), typed ? fetchJson(dirsUrl(dir)) : null]);
+    const [info, found] = await Promise.all([checkCwd(dir), typed ? lookIn(dir) : null]);
     if (gen !== checkGen || !alive()) return;
     if (found && found.status === 404) {
       root.removeAttribute('aria-busy');
@@ -842,9 +842,9 @@ export async function openNewAgentPopover(includeShell = false, targetCwd = '', 
 
   function placeLabel() {
     const info = wtInfo;
-    if (info && info.is_git && info.worktree_path) {
-      const repo = info.repo_name || baseName(info.worktree_path);
-      const rel = selectedCwd.startsWith(`${info.worktree_path}/`) ? selectedCwd.slice(info.worktree_path.length + 1) : '';
+    if (info && info.repository) {
+      const repo = info.repository.name;
+      const rel = selectedCwd.startsWith(`${info.worktree}/`) ? selectedCwd.slice(info.worktree.length + 1) : '';
       return { name: repo, part: rel };
     }
     return { name: shortDisplayPath(selectedCwd) || '~', part: '' };
@@ -852,12 +852,11 @@ export async function openNewAgentPopover(includeShell = false, targetCwd = '', 
 
   function renderLaunch() {
     const info = wtInfo;
-    const isGit = Boolean(info && info.is_git);
-    const col = (info && info.collision) || null;
-    const prefs = prefsOf(info);
-    const branch = (info && info.branch) || (col && col.branch) || 'HEAD';
+    const isGit = Boolean(info && info.repository);
+    const col = taken(info) ? info : null;
+      const branch = (info && info.branch) || 'HEAD';
     const parts = (info && Array.isArray(info.parts)) ? info.parts : [];
-    const top = (info && info.worktree_path) || selectedCwd;
+    const top = (info && info.worktree) || selectedCwd;
     const isNew = Boolean(newDir) && newDir === selectedCwd;
 
     // where: the summary, with Change back to A (a new folder: its name, new, and Edit back to its form)
@@ -893,7 +892,7 @@ export async function openNewAgentPopover(includeShell = false, targetCwd = '', 
     if (parts.length) {
       const bar = el('div', 'nag-startin');
       bar.appendChild(el('span', 'nag-startin-label', tr('newagent.start_in')));
-      const options = [{ label: (info && info.repo_name) || baseName(top), path: top, title: tr('newagent.whole_checkout') }]
+      const options = [{ label: info.repository ? info.repository.name : baseName(top), path: top, title: tr('newagent.whole_checkout') }]
         .concat(parts.map((p) => ({ label: p.name, path: p.path, title: p.summary })));
       // a folder picked through Other… (site/, no stack of its own) shows as the chosen one too
       if (!options.some((o) => o.path === selectedCwd) && selectedCwd.startsWith(`${top}/`)) {
@@ -935,7 +934,7 @@ export async function openNewAgentPopover(includeShell = false, targetCwd = '', 
     }
 
     if (col) {
-      const n = (col.active_tabs && col.active_tabs.length) || 0;
+      const n = col.here.length;
       const warn = el('div', 'nag-warn');
       warn.appendChild(el('span', 'nag-warn-dot'));
       const t = el('span');
@@ -1085,7 +1084,7 @@ export async function openNewAgentPopover(includeShell = false, targetCwd = '', 
       if (typeof actions.spawnTab === 'function') actions.spawnTab('shell', { cwd: selectedCwd || undefined });
     });
     const settings = button('nag-link', tr('newagent.settings'));
-    settings.title = tr('newagent.settings_title', { mode: tr(`settings.worktree_mode_${MODES.includes(prefs.mode) ? prefs.mode : 'ask'}`) });
+    settings.title = tr('newagent.settings_title', { mode: tr(`settings.worktree_mode_${MODES.includes(modeOf(info)) ? modeOf(info) : 'ask'}`) });
     settings.addEventListener('click', () => {
       closePopover();
       if (typeof actions.openSettings === 'function') actions.openSettings('box');
@@ -1106,9 +1105,9 @@ export async function openNewAgentPopover(includeShell = false, targetCwd = '', 
         }
       }
       if (wtSub) {
-        const n = (col && col.active_tabs && col.active_tabs.length) || 0;
+        const n = col ? col.here.length : 0;
         wtSub.textContent = wtChoice === 'new'
-          ? `${tr('newagent.own_branch', { branch })}${prefs.copy_env ? ` · ${tr('newagent.copies_env')}` : ''}`
+          ? `${tr('newagent.own_branch', { branch })}${state.worktreePrefs.copy_env ? ` · ${tr('newagent.copies_env')}` : ''}`
           : (col ? tr('newagent.shares_files', { n }) : tr('newagent.opens_in', { path: shortDisplayPath(selectedCwd) || '~' }));
         wtSub.classList.toggle('is-warn', Boolean(col) && wtChoice === 'same');
       }
@@ -1149,24 +1148,15 @@ export async function openNewAgentPopover(includeShell = false, targetCwd = '', 
       if (cta.firstChild) cta.firstChild.textContent = tr('newagent.creating');
     }
     root.setAttribute('aria-busy', 'true');
-    let a;
-    try {
-      const r = await boxFetch('/api/dirs', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ path: dir, git_init: gitInit }),
-      });
-      a = { ok: r.ok, status: r.status, data: await r.json().catch(() => null) };
-    } catch (_) {
-      a = { ok: false, status: 0, data: null };
-    }
+    let failed = null;
+    try { await actGroup('folders', 'create', dir, { git: gitInit }); } catch (err) { failed = err; }
     making = false;
     if (!alive() || newDir !== dir) return false;
-    if (!a.ok) {
+    if (failed) {
       // already there (made since it was checked), or the box's reason in the page's words (errors.js); nothing was left behind
-      if (a.status === 409) launchError = tr('newagent.new_exists', { path: shortDisplayPath(dir) || dir });
-      else if (a.status === 0) launchError = tr('newagent.create_failed', { message: tr('newagent.network_error') });
-      else launchError = errorText(a.data, tr('newagent.create_failed', { message: (a.data && a.data.message) || '' }));
+      if (failed.data.error === 'folder_exists') launchError = tr('newagent.new_exists', { path: shortDisplayPath(dir) || dir });
+      else if (!failed.status) launchError = tr('newagent.create_failed', { message: tr('newagent.network_error') });
+      else launchError = errorText(failed.data, tr('newagent.create_failed', { message: failed.data.message || '' }));
       show();
       return false;
     }
@@ -1176,7 +1166,7 @@ export async function openNewAgentPopover(includeShell = false, targetCwd = '', 
 
   async function launch() {
     const ag = agents[agentIdx];
-    const isGit = Boolean(wtInfo && wtInfo.is_git);
+    const isGit = Boolean(wtInfo && wtInfo.repository);
     const noCtx = Boolean(ctxUpdate) && !ctxChoice;
     if (newDir && newDir === selectedCwd && !(await makeNewDir())) return;
     closePopover();
@@ -1260,7 +1250,7 @@ export async function openNewAgentPopover(includeShell = false, targetCwd = '', 
       updateLaunch();
       return true;
     }
-    if ((e.key === 'w' || e.key === 'W') && wtInfo && wtInfo.is_git && agents.length) {
+    if ((e.key === 'w' || e.key === 'W') && wtInfo && wtInfo.repository && agents.length) {
       e.preventDefault();
       wtChoice = wtChoice === 'new' ? 'same' : 'new';
       updateLaunch();

@@ -179,7 +179,7 @@ const hc = { terminals: new Map(), listSnapshot: () => [], call: async (_m, p) =
   await new Promise((ok) => setTimeout(ok, 20));
   return { address: `t${names.length}`, name: p.name };
 } };
-const ctx = { hc, hub: { broadcast() {}, buildSnapshot: () => ({}) }, worktreeHub: {}, runWt: async () => ({}) };
+const ctx = { hc, hub: { broadcast() {}, buildSnapshot: () => ({}) }, worktrees: {} };
 await Promise.all([1, 2, 3].map(() => createTabSession({ preset: 'shell' }, ctx)));
 console.log(JSON.stringify(names));
 process.exit(0);

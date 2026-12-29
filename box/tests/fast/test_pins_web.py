@@ -110,7 +110,20 @@ class FakeHc extends EventEmitter {
 const repo = process.env.TEST_REPO;
 const proj2 = process.env.TEST_PROJ2;
 const hc = new FakeHc();
-const gw = createGateway({ hc });
+// what the core answers the Studio, by the real swarmbox-worktree
+const wt = (...a) => { try { return JSON.parse(execFileSync(process.env.SWARMBOX_TEST_WORKTREE_BIN, a, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] })); } catch (_) { return null; } };
+const core = {
+  async group(name, view = '') {
+    if (name === 'worktrees') return { worktrees: wt('list') || [] };
+    if (!view.startsWith('check')) return { repo_root: '/' };
+    const o = wt('inspect', decodeURIComponent(view.split('path=')[1]));
+    if (!o || !o.is_git) return { repository: null, here: [], beside: [] };
+    const here = hc.listSnapshot().filter((t) => t.labels['swarmbox.agent'] && (t.cwd === o.worktree_path || t.foreground.cwd === o.worktree_path));
+    return { repository: { root: o.repo_root, name: o.repo_name }, branch: o.branch, worktree: o.worktree_path, here: here.map((t) => ({ tab: t.address })), beside: [] };
+  },
+  async act(name, action, target) { return { result: action === 'tidy' ? { removed: Boolean((wt('remove', target) || {}).ok) } : null }; },
+};
+const gw = createGateway({ hc, core });
 
 await new Promise((resolve) => gw.server.listen(0, '127.0.0.1', resolve));
 const { port } = gw.server.address();
@@ -127,20 +140,6 @@ async function api(method, p, body) {
 }
 
 try {
-  // 0. Pre-flight /api/worktrees/check: non-Git folder vs clean Git repo (no collision)
-  const chkNonGit = await api('GET', `/api/worktrees/check?cwd=${encodeURIComponent(proj2)}`);
-  assert.equal(chkNonGit.status, 200);
-  assert.equal(chkNonGit.data.is_git, false);
-  assert.equal(chkNonGit.data.collision, null);
-  assert.equal(chkNonGit.data.prefs.mode, 'ask');
-
-  const chkClean = await api('GET', `/api/worktrees/check?cwd=${encodeURIComponent(repo)}`);
-  assert.equal(chkClean.status, 200);
-  assert.equal(chkClean.data.is_git, true);
-  assert.equal(chkClean.data.repo_name, 'shop-api');
-  assert.equal(chkClean.data.branch, 'main');
-  assert.equal(chkClean.data.collision, null);
-
   // 0b. Proactive worktree creation even when there is NO collision (unified New Agent popover)
   const proactiveWt = await api('POST', '/api/tabs', { preset: 'agent', agent: 'claude', cwd: repo, worktree_choice: 'new', persist: false });
   assert.equal(proactiveWt.status, 201);
@@ -150,13 +149,7 @@ try {
   assert.equal(delProactive.status, 200);
   assert.equal(delProactive.data.auto_cleaned_worktree, true);
 
-  // 0c. A part of the repository with its own stack (app/): the picker lists it, and an agent asked there with a new worktree
-  //     starts in the same part of the worktree, not at its root
-  const projs = await api('GET', '/api/projects');
-  const shop = projs.data.projects.find((p) => p.name === 'shop-api');
-  assert.deepEqual(shop.parts.map((x) => [x.name, x.summary]), [['app', 'a test stack']]);
-  const chkParts = await api('GET', `/api/worktrees/check?cwd=${encodeURIComponent(repo)}`);
-  assert.deepEqual(chkParts.data.parts.map((x) => x.name), ['app'], "the + of the repository's group offers its parts");
+  // 0c. An agent asked in a part of the repository with a new worktree starts in the same part of the worktree, not at its root
   const partWt = await api('POST', '/api/tabs', { preset: 'agent', agent: 'claude', cwd: `${repo}/app`, worktree_choice: 'new', persist: false });
   assert.equal(partWt.status, 201);
   assert.equal(partWt.data.worktree.start_path, `${partWt.data.worktree.path}/app`);
@@ -225,19 +218,12 @@ try {
   liveT1.foreground = { name: 'claude', cwd: repo };
   syncPinsFromTerminals(hc.listSnapshot());
 
-  // 3. /api/worktrees/check reports live collision upfront, and POST /api/tabs still enforces 409 in `ask` mode
-  const chkCol = await api('GET', `/api/worktrees/check?cwd=${encodeURIComponent(repo)}`);
-  assert.equal(chkCol.status, 200);
-  assert.equal(chkCol.data.is_git, true);
-  assert.ok(chkCol.data.collision, 'expected live collision in check response');
-  assert.equal(chkCol.data.collision.repo_name, 'shop-api');
-  assert.equal(chkCol.data.collision.branch, 'main');
-  assert.equal(chkCol.data.collision.active_tabs.length, 1);
-
+  // 3. Where an agent works already, another is refused in `ask` mode, with who is there
   const col = await api('POST', '/api/tabs', { preset: 'agent', agent: 'agy', cwd: repo });
   assert.equal(col.status, 409);
   assert.equal(col.data.error, 'worktree_collision');
-  assert.equal(col.data.collision.repo_name, 'shop-api');
+  assert.equal(col.data.collision.repository.name, 'shop-api');
+  assert.equal(col.data.collision.here.length, 1);
 
   // Choosing `new` creates a real isolated Git worktree
   const wtTab = await api('POST', '/api/tabs', { preset: 'agent', agent: 'agy', cwd: repo, worktree_choice: 'new' });
@@ -249,8 +235,6 @@ try {
 
   // Closing an empty unpinned worktree auto-removes the worktree, and no snapshot broadcast during the close reports it as
   // pending: that showed the Pending worktrees pill for a moment and made the sidebar jump.
-  const listed = await api('GET', '/api/worktrees');
-  assert.ok(listed.data.worktrees.some((w) => w.path === wtPath), 'the worktree is in the cached list before the close');
   // An events client (the fake ws module records what it is sent in globalThis.__wsSent).
   const wsUpgraded = new Promise((resolve) => { globalThis.__onWsUpgrade = resolve; });
   const upReq = http.request({ host: '127.0.0.1', port, path: '/ws/events', headers: { Connection: 'Upgrade', Upgrade: 'websocket' } });
@@ -270,27 +254,6 @@ try {
     assert.ok(!m.worktrees.some((w) => w.path === wtPath), `a ${m.type} broadcast listed the closing worktree as pending`);
   }
 
-  // 4. Create another worktree, commit inside it, merge cleanly with clean=true
-  const wtTab2 = await api('POST', '/api/tabs', { preset: 'agent', agent: 'claude', cwd: repo, worktree_choice: 'new' });
-  assert.equal(wtTab2.status, 201);
-  const t3 = wtTab2.data.terminal.address;
-  const wtPath2 = wtTab2.data.worktree.path;
-  fs.writeFileSync(path.join(wtPath2, 'cache.py'), 'TTL = 60\n');
-  const gitEnv = { ...process.env, GIT_AUTHOR_NAME: 'T', GIT_AUTHOR_EMAIL: 't@e', GIT_COMMITTER_NAME: 'T', GIT_COMMITTER_EMAIL: 't@e' };
-  execFileSync('git', ['add', 'cache.py'], { cwd: wtPath2, env: gitEnv });
-  execFileSync('git', ['commit', '-m', 'add cache'], { cwd: wtPath2, env: gitEnv });
-
-  const wtSt = await api('GET', `/api/tabs/${t3}/worktree`);
-  assert.equal(wtSt.status, 200);
-  assert.equal(wtSt.data.ahead, 1);
-  assert.equal(wtSt.data.can_merge, true);
-
-  const mrg = await api('POST', '/api/worktrees/merge', { terminal: t3, clean: true });
-  assert.equal(mrg.status, 200);
-  assert.equal(mrg.data.cleaned, true);
-  assert.ok(fs.existsSync(path.join(repo, 'cache.py')));
-  assert.equal(fs.existsSync(wtPath2), false);
-
   // 5. Close manually pinned tab t1m -> stays PARKED; wake it -> launches with --continue
   const delPinTab = await api('DELETE', `/api/tabs/${t1m}`);
   assert.equal(delPinTab.status, 200);
@@ -301,10 +264,6 @@ try {
   const woken = await api('POST', `/api/pins/${pinId}/wake`, {});
   assert.equal(woken.status, 201);
   assert.ok(woken.data.terminal.argv.join(' ').includes('claude --continue'));
-
-  // 6. The settings of worktrees go with what the dialog asks
-  chosen({ 'worktrees.when': 'off', 'worktrees.copy_env': false });
-  assert.deepEqual((await api('GET', `/api/worktrees/check?cwd=${encodeURIComponent(repo)}`)).data.prefs, { mode: 'off', copy_env: false });
 
   // 6b. Installed agents + session_prefs surfaced in /api/tabs
   const tabsSnap = await api('GET', '/api/tabs');
@@ -391,34 +350,6 @@ try {
   assert.ok(!hc.terminals.get(withCtx.data.address).argv.join(' ').includes('SWARMBOX_CONTEXT'), 'ticked (the default): with it');
   for (const t of hc.listSnapshot().filter((x) => x.cwd === proj2)) await api('DELETE', `/api/tabs/${t.address}`);
   for (const p of readPins().filter((x) => x.cwd === proj2)) await api('DELETE', `/api/pins/${p.id}`);
-
-  // 10. The New agent picker: recent folders (launches first) and a folder browser that flags repos
-  const projs = await api('GET', '/api/projects');
-  assert.equal(projs.status, 200);
-  assert.equal(projs.data.recent[0].path, proj2);
-  assert.equal(projs.data.recent[0].is_git, false);
-  const dirs = await api('GET', `/api/dirs?path=${encodeURIComponent(process.env.HOME)}`);
-  assert.equal(dirs.status, 200);
-  const byName = Object.fromEntries(dirs.data.entries.map((d) => [d.name, d]));
-  assert.equal(byName['shop-api'].is_git, true);
-  assert.equal(byName['shop-api'].branch, 'main');
-  assert.equal(byName['other-proj'].is_git, false);
-  assert.ok(!dirs.data.entries.some((d) => d.name.startsWith('.')), 'hidden folders are skipped');
-  const noDir = await api('GET', `/api/dirs?path=${encodeURIComponent(path.join(proj2, 'missing'))}`);
-  assert.equal(noDir.status, 404);
-  // New folder: made with the folders on its way and git init in it; a folder already there is refused and left alone
-  const fresh = path.join(process.env.HOME, 'clients', 'fresh-app');
-  const made = await api('POST', '/api/dirs', { path: fresh, git_init: true });
-  assert.equal(made.status, 201, JSON.stringify(made.data));
-  assert.equal(made.data.is_git, true);
-  assert.ok(fs.statSync(path.join(fresh, '.git')).isDirectory());
-  const plain = await api('POST', '/api/dirs', { path: path.join(process.env.HOME, 'notes') });
-  assert.equal(plain.status, 201);
-  assert.equal(plain.data.is_git, false);
-  const again = await api('POST', '/api/dirs', { path: proj2, git_init: true });
-  assert.equal(again.data.error, 'folder_exists');
-  assert.ok(!fs.existsSync(path.join(proj2, '.git')), 'a folder already there is not touched');
-  assert.equal((await api('POST', '/api/dirs', { path: 'relative/x' })).status, 400);
 
   // 11. The default agent: one answer for New agent and worktree open, whatever name the box's AGENT setting uses
   const killAll = async () => { for (const t of hc.listSnapshot()) await api('DELETE', `/api/tabs/${t.address}`); };

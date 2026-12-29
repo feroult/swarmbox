@@ -15,7 +15,6 @@ import {
   resolveAgent,
 } from './agents.mjs';
 import { runCommandEnv } from './commands.mjs';
-import { readJsonSafe } from './state-file.mjs';
 import { readStateJson, withFlock, writeJsonAtomic } from './state-file.mjs';
 import { installStates } from './addons-status.mjs';
 import { settingOf } from './settings-file.mjs';
@@ -28,7 +27,6 @@ function resolveXdg(xdgVar, fallback, sub) {
   return path.join(base, sub);
 }
 
-const SB_STATE_DIR = resolveXdg(process.env.XDG_STATE_HOME, path.join(HOME, '.local', 'state'), 'swarmbox');
 const SB_CONFIG_DIR = resolveXdg(process.env.XDG_CONFIG_HOME, path.join(HOME, '.config'), 'swarmbox');
 const BUS_BIN = process.env.SWARMBOX_TEST_BUS_BIN || 'swarmbox-bus';
 const WORKTREE_BIN = process.env.SWARMBOX_TEST_WORKTREE_BIN || '';
@@ -125,30 +123,6 @@ export function detectTerminalAgent(term) {
 // `swarmbox.agent` label is not mistaken for a running agent.
 export function detectLiveAgent(term) {
   return detectAgent(term, { live: true });
-}
-
-// Folders recently used to launch a tab from the Web Studio, newest first (state, not config).
-export const RECENT_DIRS_FILE = path.join(SB_STATE_DIR, 'recent-dirs.json');
-const RECENT_DIRS_MAX = 12;
-
-export function readRecentDirs() {
-  const d = readJsonSafe(RECENT_DIRS_FILE);
-  if (!d || !Array.isArray(d.dirs)) return [];
-  return d.dirs.filter((x) => x && typeof x.path === 'string' && x.path.startsWith('/'));
-}
-
-export function noteRecentDir(dir) {
-  if (typeof dir !== 'string' || !dir.startsWith('/')) return;
-  const clean = dir.replace(/\/+$/, '') || '/';
-  try {
-    const dirs = [{ path: clean, ts: Math.floor(Date.now() / 1000) }]
-      .concat(readRecentDirs().filter((x) => x.path !== clean))
-      .slice(0, RECENT_DIRS_MAX);
-    fs.mkdirSync(SB_STATE_DIR, { recursive: true, mode: 0o700 });
-    const tmp = `${RECENT_DIRS_FILE}.tmp.${process.pid}.${crypto.randomBytes(2).toString('hex')}`;
-    fs.writeFileSync(tmp, JSON.stringify({ dirs }, null, 2) + '\n', { mode: 0o600 });
-    fs.renameSync(tmp, RECENT_DIRS_FILE);
-  } catch (_) {}
 }
 
 // The argv of a terminal that runs `agent` (shell, yolo or an agent): the registry's, the twin of build_argv in swarmbox_agents.py.

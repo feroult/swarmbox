@@ -58,9 +58,9 @@ helpers; what sends the mark:
 |---|---|---|
 | Studio | `GET /api/previews` (the Previews badge) | every 30 s while the page shows; see below |
 | Studio | `GET /box/v1/box/updates` | every hour while the page shows (a hidden tab skips the hour, and reads when it shows again if the last read is an hour old) |
-| Studio | `GET /api/tabs/<id>/worktree` (a worktree card's work) | when a card's status is due: a minute old, or an agent's turn ended |
+| Studio | `GET /box/v1/worktrees/status` (a worktree card's work) | when a card's status is due: a minute old, or an agent's turn ended |
 | Studio | the git and worktree popovers' reads | every 4 s while one is open and the page shows |
-| Studio | `GET /box/v1/jobs/<id>`, `GET /api/worktrees/push-job` | while a job or a push the person started runs |
+| Studio | `GET /box/v1/jobs/<id>` | while a job or a push the person started runs |
 | Studio | `GET /box/v1/browser`, `/box/v1/mcp`, `/box/v1/logins` | while Settings › Browser, an MCP login or an agent's sign-in is open |
 | Studio | `/ws/events`, `/ws/pty/<id>` | a reconnect a timer sends, after the socket closed |
 | Previews, Browser, Usage pages | their polls, the Browser page's reconnect | every 5 s, 1.5 to 10 s, a minute, while the page shows |

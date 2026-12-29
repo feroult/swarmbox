@@ -60,7 +60,7 @@ class TheAgentCard(unittest.TestCase):
                                                           if (t.get("labels") or {}).get("swarmbox.worktree")), None), 15)
         if not cls.tab:
             raise AssertionError("no worktree tab")
-        cls.wt = cls.api("GET", "/api/tabs/%s/worktree" % cls.tab["address"])["path"]
+        cls.wt = cls.tab["labels"]["swarmbox.worktree"]
 
     @classmethod
     def git(cls, cwd, *args):

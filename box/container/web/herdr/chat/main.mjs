@@ -2,7 +2,6 @@
 // The engine of the Chat as a service of the box (docs/chat-mode.md): `swarmbox-chat run` starts it, under the supervisor of entrypoint.sh.
 import fs from 'node:fs';
 import http from 'node:http';
-import path from 'node:path';
 import { createApi, socketOf } from './api.mjs';
 import { createEngine } from './engine.mjs';
 

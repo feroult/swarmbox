@@ -8,6 +8,7 @@
 // typing pauses, and the focus goes back where it was on close. The search words of each command are in the catalogs (kw_*):
 // those of the interface language and the English ones both match.
 
+import { readGroup } from './box-api.js';
 import { boxFetch } from './box-call.js';
 import { state, actions, agentLabel } from './state.js';
 import { t, errorText } from './i18n.js';
@@ -98,7 +99,7 @@ function tabRepo(term) {
 }
 
 // Every command, in the order an empty search shows them. A command: { id, kind, title, sub, keywords, hint, icon, run }.
-// projects: GET /api/projects' `projects` ([{ path, name }]), or [] before it answered.
+// projects: the box's `repositories` ([{ path, name }]), or [] before it answered.
 export function buildCommands(projects = []) {
   const out = [];
   const active = state.terminals.find((x) => x.address === state.activeId) || null;
@@ -409,11 +410,9 @@ export function openCommandPalette() {
   requestAnimationFrame(() => input.focus());
 
   // The repositories come from the box; the rows grow when they arrive, keeping what was typed and selected.
-  boxFetch('/api/projects', { cache: 'no-store' })
-    .then((r) => (r.ok ? r.json() : null))
+  readGroup('repositories')
     .then((d) => {
-      if (!d || !Array.isArray(d.projects)) return;
-      projectsCache = d.projects;
+      projectsCache = d.repositories;
       if (token !== openToken || !isCommandPaletteOpen()) return;
       const keep = shown[sel] && shown[sel].item.id;
       commands = buildCommands(projectsCache);
