@@ -35,14 +35,15 @@ function worktreeOf({ worktree, branch, base }) {
 }
 
 const TAB_STATES = { working: 'working', blocked: 'waiting', error: 'failed' };
-const stateOfTab = (row) => TAB_STATES[(row.status || {}).state] || 'idle';
+// an agent says its state as soon as it can be spoken to: one that said nothing yet is starting, or stands at a screen of its first run
+const stateOfTab = (row) => TAB_STATES[(row.status || {}).state] || (row.agent && !(row.status || {}).state ? 'starting' : 'idle');
 
 /** What a session shows, but for its name, its revision and who opened it. `was`: what it showed before; `row`: its terminal, when it is in one. */
 export function chatView(chat, was, { home, row, stuck }) {
   const labels = chat.labels || {};
   const inTerminal = chat.place === 'terminal';
   let state;
-  if (inTerminal) state = row ? stateOfTab(row) : was ? (was.state === 'starting' ? 'idle' : was.state) : 'idle';
+  if (inTerminal) state = row ? stateOfTab(row) : was && was.view === 'terminal' ? was.state : 'starting';
   else state = { needs: 'waiting', working: 'working', login: 'login_needed', error: 'failed' }[chat.status] || (!chat.proc && !chat.native_id && !chat.fact ? 'starting' : 'idle');
   const busy = inTerminal || state === 'working' || state === 'waiting';
   return {

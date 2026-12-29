@@ -1,9 +1,8 @@
 #!/bin/bash
 # swarmbox-chat (installed as /usr/local/bin/swarmbox-chat): the engine of the Chat (docs/chat-mode.md).
 #
-#   swarmbox-chat run       what the chat supervisor of `serve` runs: the engine (container/web/herdr/chat/main.mjs) when the setting
-#                           chat.enabled is 1; else it ends the agents that still run in a chat and waits, so that the setting can be
-#                           turned on without restarting the box
+#   swarmbox-chat run       what the chat supervisor of `serve` runs: the engine (container/web/herdr/chat/main.mjs). Every client of the box
+#                           needs it, so it runs always: the setting chat.enabled only says whether the Web Studio shows its Chat
 #   swarmbox-chat restart   make the supervisor start it again, with the settings of now (SIGUSR1 to the PID in chat-supervisor.pid).
 #                           The agents go on working meanwhile: each belongs to a process of its own (chat/holder.mjs)
 #
@@ -13,7 +12,7 @@ SB_LIB=${SWARMBOX_TEST_LIB:-/usr/local/lib/swarmbox}
 CHAT_DIR=${SWARMBOX_TEST_CHAT_DIR:-/usr/local/share/swarmbox/herdr-web/chat}
 
 USAGE='usage: swarmbox-chat run | restart
-  run       run the engine of the Chat (what the chat supervisor of `serve` runs); it waits when chat.enabled is 0
+  run       run the engine of the Chat (what the chat supervisor of `serve` runs)
   restart   make the supervisor start it again with the settings of now; the agents go on working'
 usage_error() { printf 'swarmbox-chat: %s\ntry: swarmbox-chat --help\n' "$1" >&2; exit 2; }
 die() { echo "swarmbox-chat: $*" >&2; exit "${2:-1}"; }
@@ -45,12 +44,4 @@ fi
 # shellcheck source=/dev/null
 [ -r "$SB_CONFIG_DIR/box-settings.env" ] && . "$SB_CONFIG_DIR/box-settings.env"
 
-if [ "${SWARMBOX_CHAT_ENABLED:-0}" != 1 ]; then
-    for s in "$SB_RUN_DIR"/chat/c*.sock; do
-        [ -S "$s" ] || continue
-        node "$CHAT_DIR/main.mjs" stop-agents
-        break
-    done
-    exec sleep infinity
-fi
 exec node "$CHAT_DIR/main.mjs"

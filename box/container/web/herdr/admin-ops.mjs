@@ -6,6 +6,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { chatsOf } from './chat-link.mjs';
 import { BOX_KEYS, SYSOP_FILE_KEYS, appliesOf, applyToEnv, writeBoxSettings } from './box-settings.mjs';
 import { SYSOP_FILE_CHECKS, clearSysopConfigKeys, writeSysopConfig } from './sysop-store.mjs';
 import { ADDON_BIN, detectTerminalAgent, readBoxConfigSnapshot, runCommand, runCommandEnv, terminalCwd } from './hc-client.mjs';
@@ -559,6 +560,7 @@ export async function applyBoxSettings(body, { hc, hub }, deps = {}) {
       const r = await (deps.restartSysop || restartSysop)();
       applied.push({ what: 'sysop', ok: r.ok, restarted: r.restarted, message: r.message || '' });
     }
+    if (needs.includes('chat-view')) chatsOf(hc).refresh();
     if (needs.includes('chat')) {
       const r = await (deps.restartChat || restartChat)();
       applied.push({ what: 'chat', ok: r.ok, restarted: r.ok, message: r.message || '' });

@@ -59,6 +59,10 @@ class Watch(unittest.TestCase):
         self.assertEqual(len(json.loads(p.stdout.readline())["tabs"]), 1)
         self.assertEqual(self.ft.cli("open", "--name", "two")[0], 0)
         self.assertEqual([t["name"] for t in json.loads(p.stdout.readline())["tabs"]], ["one", "two"])
+        self.ft.load()
+        self.ft.state["passing"] = [["t1", {"state": "working"}], ["t1", {"state": "idle"}]]
+        self.ft.save()
+        self.assertEqual([[x["tab"], x["status"]["state"]] for x in json.loads(p.stdout.readline())["passed"]], [["t1", "working"], ["t1", "idle"]])
         p.stdin.close()
         self.assertEqual(p.wait(10), 0)
 
@@ -142,6 +146,7 @@ class Service(unittest.TestCase):
         self.ft.load()
         row = next(x for x in self.ft.state["terminals"] if x["labels"].get("swarmbox.session") == t["id"])
         row.update(reported=True, status={"state": "working", "app": "demo"})
+        self.ft.state["passing"] = [[row["address"], row["status"]]]
         self.ft.save()
         self.until(t["id"], "working")
         page = self.get("/events?after=%s" % hello["journal"]["oldest"], "event-page")

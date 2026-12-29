@@ -234,6 +234,22 @@ class Studio(unittest.TestCase):
         await until(() => row(id));
         """)
 
+    def test_the_setting_hides_the_chat_and_ends_nothing(self):
+        self.run_js(r"""
+        const id = await make();
+        await until(() => row(id));
+        const { shown } = link;
+        link.shown = () => false;
+        link.refresh();
+        await until(() => !link.up && !row(id));
+        await sleep(60); // it does not look for the engine again
+        assert.equal(link.up, false);
+        assert.equal((await api('POST', '/api/tabs', { preset: 'agent', agent: 'demo', view: 'chat', cwd: `${W}/work`, worktree_choice: 'same' })).body.error, 'chat_off');
+        link.shown = shown;
+        link.refresh();
+        await until(() => link.up && row(id));
+        """)
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)

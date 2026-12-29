@@ -171,8 +171,8 @@ export function fakeTabs() {
     rows: [], ran: [], made: 0,
     async now() { return structuredClone({ at: (at += 1), tabs: t.rows }); },
     follow(f) { told = f; t.change(); },
-    change() { told(structuredClone({ at: (at += 1), tabs: t.rows })); },
-    set(tab, status) { Object.assign(t.rows.find((r) => r.tab === tab), { status }); t.change(); },
+    change(passed = []) { told(structuredClone({ at: (at += 1), tabs: t.rows, passed })); },
+    set(tab, status, ...before) { Object.assign(t.rows.find((r) => r.tab === tab), { status }); t.change([...before, status].map((s) => ({ tab, status: s }))); },
     row(more) { t.made += 1; const row = { tab: `t${t.made}`, name: `n${t.made}`, dir: '~', cmd: 'bash', created_ms: Date.now(), argv: [], ...more }; t.rows.push(row); return row; },
     async run(args, stdin) {
       t.ran.push([...args, ...(stdin ? [stdin] : [])]);

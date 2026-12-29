@@ -635,8 +635,8 @@ GPUEOF
         SUP=$!
     fi
 
-    # step 10b [W]: the engine of the Chat (docs/chat-mode.md), supervised even while the setting is off: `swarmbox-chat run` then only
-    # waits, and Settings turns the Chat on without a new box. Its agents belong to processes of their own and outlive its restarts.
+    # step 10b [W]: the engine of the Chat (docs/chat-mode.md), also when the Web Studio does not show its Chat: the core needs it.
+    # Its agents belong to processes of their own and outlive its restarts.
     if command -v swarmbox-chat > /dev/null 2>&1; then
         log "step 10b: starting the chat supervisor"
         SUP_PIDFILE="$SB_RUN_DIR/chat-supervisor.pid" supervise_one chat "the chat engine keeps crashing; see chat.log" "$SB_STATE_DIR/chat.log" \

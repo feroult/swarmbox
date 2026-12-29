@@ -1,10 +1,7 @@
 #!/usr/bin/env node
 // The engine of the Chat as a service of the box (docs/chat-mode.md): `swarmbox-chat run` starts it, under the supervisor of entrypoint.sh.
-//   main.mjs               the engine and its API
-//   main.mjs stop-agents   the Chat was turned off: end the agents its engine left running
 import fs from 'node:fs';
 import http from 'node:http';
-import net from 'node:net';
 import path from 'node:path';
 import { createApi, socketOf } from './api.mjs';
 import { createEngine } from './engine.mjs';
@@ -17,17 +14,6 @@ const say = (line) => {
 
 process.umask(0o077);
 const sock = socketOf();
-
-if (process.argv[2] === 'stop-agents') {
-  const dir = path.dirname(sock);
-  const names = fs.existsSync(dir) ? fs.readdirSync(dir).filter((f) => /^c\d+\.sock$/.test(f)) : [];
-  await Promise.all(names.map((f) => new Promise((ok) => {
-    const c = net.connect(path.join(dir, f), () => { c.write('{"from":0}\n{"stop":true}\n'); c.resume(); });
-    c.on('close', ok);
-    c.on('error', () => {});
-  })));
-  process.exit(0);
-}
 
 const engine = createEngine({ log: say });
 

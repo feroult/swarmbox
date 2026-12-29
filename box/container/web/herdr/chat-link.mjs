@@ -4,7 +4,7 @@
 //   HerdrClient asks `rows()` for its snapshot, `get(address)` for one, and gives `call(method, params)` what is meant for a chat
 //   `changed(event)` is told of every change: the shape of an hc event, or null when the list itself changed
 //
-// Without an engine (the Chat is off, or it restarts) there are no rows, and the link looks for it again.
+// Without an engine (it restarts) there are no rows, and the link looks for it again. With the Chat off in the Studio (`shown`) it does not look.
 import http from 'node:http';
 import path from 'node:path';
 import { ApiError } from './http-utils.mjs';
@@ -26,6 +26,8 @@ export class ChatRefusal extends ApiError {
 }
 
 const askWords = (ask) => (ask.kind === 'question' ? ask.questions[0]?.text : ask.title) || '';
+
+const off = () => new ChatRefusal(409, { error: 'chat_off', message: 'the Chat is off in this box' });
 
 export function rowOf(c) {
   const ask = c.asks[0];
@@ -53,7 +55,8 @@ export function rowOf(c) {
 }
 
 export class ChatLink {
-  constructor({ env = process.env, socketPath = path.join(env.SB_RUN_DIR || '/tmp/swarmbox', 'chat', 'engine.sock'), retryMs = RETRY_MS } = {}) {
+  constructor({ env = process.env, socketPath = path.join(env.SB_RUN_DIR || '/tmp/swarmbox', 'chat', 'engine.sock'), retryMs = RETRY_MS, shown = () => true } = {}) {
+    this.shown = shown;
     this.socketPath = socketPath;
     this.retryMs = retryMs;
     this.wait = retryMs;
@@ -66,7 +69,14 @@ export class ChatLink {
     this.req = null;
   }
 
-  start() { if (!this.req && !this.closed) this._follow(); return this; }
+  start() { if (!this.req && !this.closed && this.shown()) this._follow(); return this; }
+
+  /** The setting may have changed: the Chat comes or goes. */
+  refresh() {
+    clearTimeout(this.timer);
+    if (this.shown()) this.start();
+    else if (this.req) this.req.destroy(new Error('the Chat was turned off'));
+  }
 
   close() {
     this.closed = true;
@@ -84,7 +94,7 @@ export class ChatLink {
       req.destroy();
       this.req = null;
       if (this.up) { this.up = false; this.chats.clear(); this.byId.clear(); this.changed(null); }
-      if (this.closed) return;
+      if (this.closed || !this.shown()) return;
       this.timer = setTimeout(() => this._follow(), this.wait);
       if (this.timer.unref) this.timer.unref();
       this.wait = Math.min(this.wait * 1.5, RETRY_MAX_MS);
@@ -162,7 +172,8 @@ export class ChatLink {
   /** The messages the person sent to a chat, oldest first. */
   async promptList(id) { return (await this.request('GET', `chats/${id}/prompts`)).prompts; }
 
-  request(method, where, body) {
+  async request(method, where, body) {
+    if (!this.shown()) throw off();
     return new Promise((resolve, reject) => {
       const data = body === undefined ? null : JSON.stringify(body);
       const req = http.request({
@@ -209,6 +220,6 @@ export class ChatLink {
 }
 
 // A Studio with no way to the engine (a test's, or a client of its own): no chats, and every question about them has an answer.
-const NONE = { up: false, socketPath: '', rows: () => [], get: () => undefined, chat: () => undefined, prompts: () => ({}), replies: () => ({}), close() {}, request: async () => { throw new ChatRefusal(409, { error: 'chat_off', message: 'the Chat is off in this box' }); } };
+const NONE = { up: false, socketPath: '', rows: () => [], get: () => undefined, chat: () => undefined, prompts: () => ({}), replies: () => ({}), refresh() {}, close() {}, request: async () => { throw off(); } };
 /** The chats beside the terminals of a client (hc-client.mjs setChats). */
 export const chatsOf = (hc) => hc.chats || NONE;

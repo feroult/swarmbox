@@ -197,7 +197,7 @@ test('to the terminal and back it is one session', async () => {
   const s = await open();
   await api.act(s.id, 'messages', say('first'));
   await idle(s.id);
-  assert.deepEqual((({ view, state }) => [view, state])((await api.act(s.id, 'actions', doing('to_terminal'))).session), ['terminal', 'idle']);
+  assert.deepEqual((({ view, state }) => [view, state])((await api.act(s.id, 'actions', doing('to_terminal'))).session), ['terminal', 'starting']);
   assert.equal((await api.bad('PATCH', `/v1/sessions/${s.id}`, ask({ model: 'm1' }))).code, 'unsupported');
   assert.equal((await api.get(`/v1/sessions/${s.id}/conversation`)).items[0].text, 'first');
   assert.equal((await api.act(s.id, 'actions', doing('to_chat'))).session.view, 'chat');

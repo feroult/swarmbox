@@ -88,6 +88,10 @@ class TabsBackend:
         """A process (subprocess.Popen) that writes something whenever a tab may have changed."""
         raise TabsError("unsupported", "backend %s cannot be watched" % self.name)
 
+    def heard(self, line):
+        """(is it a list of all there is, [(address, status)]) of one line of the doorbell."""
+        return False, []
+
     def rename_tab(self, tab, title, source="user"):
         """Set display title metadata on `tab`."""
         raise TabsError("unsupported", "backend %s cannot rename tabs" % self.name)
@@ -126,4 +130,4 @@ class TabsBackend:
 
     def open_chat(self, agent, cwd, labels):
         """Open `agent` in a chat instead of a terminal and return its address."""
-        raise TabsError("unsupported", "the Chat is off in this box (chat.enabled)")
+        raise TabsError("unsupported", "the chat engine does not answer (swarmbox-chat restart)")

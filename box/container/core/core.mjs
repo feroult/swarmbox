@@ -126,10 +126,12 @@ export function createCore({ env = process.env, stateDir = stateDirOf(env), runD
         return { message: asked.about };
       }
       if (content.images.length) throw unsupported('a terminal takes no pictures');
+      if (r.session.state === 'starting') throw new Refusal('busy', 'it is still starting: send the message when it is idle', 409, true);
       const busy = r.session.state === 'working' || r.session.state === 'waiting';
       if (when === 'idle' && busy) throw unsupported('a terminal cannot keep a message for the end of the turn: send it after session.turn_ended');
       r.sent = { message: asked.about, request: request.id, at: now() };
-      await tabs.run(['send', tab, '--run', '-', '--slash', ...(when === 'now' ? ['--queue'] : [])], content.text);
+      const { verified } = await tabs.run(['send', tab, '--run', '-', '--slash', ...(when === 'now' ? ['--queue'] : [])], content.text);
+      if (verified === false) throw new Refusal('outcome_unknown', 'it was typed, but the agent did not begin: look at the terminal before sending it again');
       return { message: asked.about };
     },
 
@@ -166,7 +168,8 @@ export function createCore({ env = process.env, stateDir = stateDirOf(env), runD
           if (tab) await tabs.run(['send', tab, '--input', r.session.agent ? '{Esc}' : '{C-c}']); else await chats.post(`chats/${r.address}/stop`);
           return {};
         case 'close':
-          if (isChat(r)) await chats.post(`chats/${r.address}/close`); else await tabs.run(['close', tab]);
+          r.closing = true; // what ends with it is no news of its own
+          try { if (isChat(r)) await chats.post(`chats/${r.address}/close`); else await tabs.run(['close', tab]); } catch (err) { r.closing = false; throw err; }
           return {};
         case 'to_terminal':
           if (!tab) await chats.post(`chats/${r.address}/terminal`);

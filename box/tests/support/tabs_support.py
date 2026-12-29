@@ -142,19 +142,25 @@ if cmd == "ls":
 elif cmd == "get":
     answer(public(find(args[-1]), True))
 elif cmd == "events":
-    # one line whenever another call changed the state
+    # the statuses there are, then one line whenever another call changed the state, and each status of `passing` that a test adds
     save()
+    print(json.dumps({"terminals": [{"address": t["address"], "status": t.get("status")} for t in st["terminals"]]}), flush=True)
+    done = len(st.get("passing", []))
     fcntl.flock(fd, fcntl.LOCK_UN)
     def seen():
         with open(ST) as f:
             try:
-                return json.dumps(json.load(f)["terminals"], sort_keys=True)
+                o = json.load(f)
             except ValueError:
-                return None
-    last = seen()
+                return None, []
+            return json.dumps(o["terminals"], sort_keys=True), o.get("passing", [])
+    last = seen()[0]
     while os.getppid() != 1:
         time.sleep(0.02)
-        now = seen()
+        now, passing = seen()
+        for tab, status in passing[done:]:
+            print(json.dumps({"method": "event", "params": {"type": "status", "terminal": tab, "data": {"status": status}}}), flush=True)
+        done = max(done, len(passing))
         if now is not None and now != last:
             last = now
             print("{}", flush=True)

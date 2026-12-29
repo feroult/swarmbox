@@ -133,12 +133,23 @@ export class Sessions {
 
   // ---- the terminals
 
-  async sawTabs({ at, tabs }) {
-    if (at < this.tabsAt) return; // a list taken before one that is already here
-    this.tabsAt = at;
+  /**
+   * `passed`: the states the agents went through since the last list, in order; only who follows the terminals has them. A list taken by the way
+   * (`Tabs.now`) says what there is, and leaves the state of a known one to them: told by both, a turn would begin twice.
+   */
+  async sawTabs({ at, tabs, passed = null }) {
+    if (at < this.tabsAt && !passed) return; // taken before one that is already here
+    const old = at < this.tabsAt;
+    if (!old) this.tabsAt = at;
     const there = new Set();
     const inTab = new Map();
     const stuck = new Map();
+    const steps = (r, row) => {
+      const known = r.row && r.row.tab === row.tab;
+      if (!passed) return [known ? { ...row, status: r.row.status || row.status } : row];
+      const by = passed.filter((p) => p.tab === row.tab).map((p) => ({ ...row, status: p.status }));
+      return old ? by : [...by, row];
+    };
     for (const row of tabs) {
       if (row.kind === 'chat') { if (row.stuck) stuck.set(row.tab, row.stuck); continue; }
       if (row.chat && this.byAddress.has(row.chat)) { inTab.set(row.chat, row); continue; } // the terminal of a chat is that chat
@@ -146,29 +157,35 @@ export class Sessions {
       there.add(address);
       let r = this.byAddress.get(address);
       if (!r) {
+        if (old) continue;
         const claimed = this.labelled(row.session);
         r = this.made(address, claimed && !claimed.r ? claimed.id : null, row.created_ms);
       }
-      r.row = row;
-      const view = tabView(row, { home: this.home });
-      this.tell(r, view, this.factsOfTab(r, view));
+      for (const now of steps(r, row)) {
+        r.row = now;
+        const view = tabView(now, { home: this.home });
+        this.tell(r, view, this.factsOfTab(r, view));
+      }
     }
     for (const r of [...this.byAddress.values()]) {
       if (/^c\d+$/.test(r.address)) {
         const row = inTab.get(r.address) || null;
         const now = stuck.get(r.address) || (row && row.stuck) || null;
-        const changed = JSON.stringify([r.row || null, r.stuck || null]) !== JSON.stringify([row, now]);
-        Object.assign(r, { row, stuck: now });
-        if (!changed || !r.told) continue;
-        const view = chatView(r.told, r.session, this.seen(r));
-        if (r.told.place === 'terminal' || now) this.tell(r, view, r.told.place === 'terminal' ? this.factsOfTab(r, view) : []);
-      } else if (!there.has(r.address) && !r.moving) this.close(r);
+        for (const step of row ? steps(r, row) : old ? [] : [null]) {
+          const changed = JSON.stringify([r.row || null, r.stuck || null]) !== JSON.stringify([step, now]);
+          Object.assign(r, { row: step, stuck: now });
+          if (!changed || !r.told) continue;
+          const view = chatView(r.told, r.session, this.seen(r));
+          if (r.told.place === 'terminal' || now) this.tell(r, view, r.told.place === 'terminal' ? this.factsOfTab(r, view) : []);
+        }
+      } else if (!old && !there.has(r.address) && !r.moving) this.close(r);
     }
   }
 
   // ---- the events
 
   tell(r, view, facts) {
+    if (r.closing) return;
     for (const e of eventsOf(r.session, view, facts)) {
       const at = time(e.at || this.now());
       const s = r.session;

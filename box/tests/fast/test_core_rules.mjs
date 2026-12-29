@@ -136,10 +136,11 @@ test('every state of a chat, of a terminal, and of a chat in a terminal', () => 
   assert.deepEqual(state(chat({ status: 'error', error: null })), ['chat', 'failed', 0, 'the agent stopped with an error']);
   const inTab = (row, was = null) => state(chatView({ agent: 'demo', cwd: home, place: 'terminal', status: 'terminal' }, was, { home, row }));
   assert.deepEqual(inTab({ status: { state: 'blocked' } }), ['terminal', 'waiting', 1, null]);
-  assert.deepEqual(inTab(null, S({ state: 'starting' })), ['terminal', 'idle', 0, null]);
-  assert.deepEqual(inTab(undefined, S({ state: 'working' })), ['terminal', 'working', 0, null]); // its row is not here yet
+  assert.deepEqual(inTab(null, S()), ['terminal', 'starting', 0, null]);
+  assert.deepEqual(inTab(undefined, S({ view: 'terminal', state: 'working' })), ['terminal', 'working', 0, null]); // its row is not here yet
   assert.deepEqual(state(tabView({ dir: '~', name: 'x', status: { state: 'error', msg: 'bad' } }, { home })), ['terminal', 'failed', 0, 'bad']);
   assert.deepEqual(state(tabView({ dir: '~', name: 'x' }, { home })), ['terminal', 'idle', 0, null]);
+  assert.deepEqual(state(tabView({ agent: 'demo', dir: '~', name: 'x' }, { home })), ['terminal', 'starting', 0, null]); // it said nothing yet
   // the last words are told when the turn ends, not with each piece
   assert.equal(chatView({ agent: 'd', cwd: home, status: 'working', last: 'grow' }, S({ last_reply: 'old' }), { home }).last_reply, 'old');
   assert.equal(start('ab\u{1F600}', 3), 'ab');

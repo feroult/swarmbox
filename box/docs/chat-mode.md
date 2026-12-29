@@ -1,7 +1,7 @@
 # The Chat: how it works
 
-A design record: what the Chat of the Web Studio is made of, the rules that keep it correct, and why. It is off by default:
-`swarmbox config set chat.enabled 1`, or Settings.
+A design record: what the Chat of the Web Studio is made of, the rules that keep it correct, and why. Its engine always runs, for
+every client of the box ([core.md](core.md)). The Web Studio shows its Chat after `swarmbox config set chat.enabled 1`, or in Settings.
 
 An agent runs in its **program mode**: a process that exchanges structured messages, not a screen. The same conversation has two views, **Chat**
 (ours, the same for every agent) and **Terminal** (the agent's own). All six coding agents of the box — Claude Code, Antigravity, Codex,

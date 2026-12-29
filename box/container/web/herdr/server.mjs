@@ -98,7 +98,7 @@ export function parseCliArgs(argv) {
 export function createGateway(options = {}) {
   const hc = options.hc || new HerdrClient(options.hcBin || HC_BIN);
   // The conversations of the Chat, beside the terminals (chat-link.mjs, docs/chat-mode.md)
-  const chats = options.chats || (options.hc ? null : new ChatLink());
+  const chats = options.chats || (options.hc ? null : new ChatLink({ shown: () => process.env.SWARMBOX_CHAT_ENABLED === '1' }));
   if (chats && hc.setChats) { hc.setChats(chats); chats.start(); }
   const runWt = options.runWorktreeCmd || runWorktreeCmd;
   const eventClients = new Set();

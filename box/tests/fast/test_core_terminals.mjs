@@ -21,6 +21,9 @@ test('a terminal is opened, told, renamed, written to and closed', async (t) => 
   const id = r.session.id;
   assert.deepEqual([r.session.agent, r.session.view, r.session.title, r.session.opened_by.client], ['demo', 'terminal', 'Mine', 'cli']);
   assert.deepEqual(tabs.ran[0], ['open', '--cwd', home, '--agent', 'demo', '--title', 'Mine', '--label', `swarmbox.session=${id}`]);
+  assert.equal(r.session.state, 'starting');
+  assert.equal((await api.bad('POST', `/v1/sessions/${id}/messages`, say('too soon'))).code, 'busy');
+  tabs.set('t1', { state: 'idle' });
   const m = await api.act(id, 'messages', say('/clear'));
   assert.deepEqual(tabs.ran.at(-1), ['send', 't1', '--run', '-', '--slash', '--queue', '/clear']);
   tabs.set('t1', { state: 'working' });
@@ -30,8 +33,8 @@ test('a terminal is opened, told, renamed, written to and closed', async (t) => 
   assert.equal((await api.good('PATCH', `/v1/sessions/${id}`, ask({ title: 'Other' }))).session.title, 'Other');
   await api.act(id, 'actions', doing('close'));
   const l = await all(api, c);
-  assert.deepEqual(names(l), ['opened', 'turn_started', 'waiting', 'answered', 'turn_ended', 'changed', 'closed']);
-  assert.deepEqual([l[1].data.message, l[2].data.ask.title, l[3].data.ask_id], [m.message_id, 'Allow?', l[2].data.ask.id]);
+  assert.deepEqual(names(l), ['opened', 'changed', 'turn_started', 'waiting', 'answered', 'turn_ended', 'changed', 'closed']);
+  assert.deepEqual([l[2].data.message, l[3].data.ask.title, l[4].data.ask_id], [m.message_id, 'Allow?', l[3].data.ask.id]);
   assert.deepEqual(await list(api), []);
 });
 
@@ -90,7 +93,7 @@ test('a list taken before a newer one changes nothing', async (t) => {
   const { session: { id } } = await api.post('/v1/sessions', terminal());
   core.sessions.then(() => core.sessions.sawTabs(old));
   await core.sessions.queue;
-  assert.equal((await api.session(id)).state, 'idle');
+  assert.equal((await api.session(id)).state, 'starting');
 });
 
 test('a stuck agent is said once, and that it moves again', async (t) => {
@@ -132,6 +135,7 @@ test('without the Chat engine the terminals work and a chat is unavailable', asy
 test('a message typed when the box fell is not typed again: nobody knows whether it arrived', async (t) => {
   const w = await world(t);
   const { session: { id } } = await w.api.post('/v1/sessions', terminal());
+  w.tabs.set('t1', { state: 'idle' });
   const body = say('once');
   w.tabs.run = () => new Promise(() => {}); // it never comes back
   const lost = w.api.act(id, 'messages', body).catch(() => 'cut');
@@ -154,4 +158,37 @@ test('the list comes in pages that name one moment', async (t) => {
   const b = await api.get(`/v1/sessions?page=${encodeURIComponent(a.next)}`);
   assert.deepEqual([b.cursor, b.next, new Set([...a.sessions, ...b.sessions].map((s) => s.id)).size], [a.cursor, null, 205]);
   assert.equal((await api.bad('GET', '/v1/sessions?page=x')).code, 'bad_request');
+});
+
+test('a terminal closed while it waited for an answer says that it closed, not that somebody answered', async (t) => {
+  const { api, tabs } = await world(t);
+  const { session: { id } } = await api.post('/v1/sessions', terminal());
+  tabs.set('t1', { state: 'blocked', msg: 'Allow?' });
+  const c = (await api.get('/v1/sessions')).cursor;
+  const run = tabs.run;
+  tabs.run = async (args, stdin) => { if (args[0] === 'close') tabs.set('t1', { state: 'idle' }); return run(args, stdin); };
+  await api.act(id, 'actions', doing('close'));
+  assert.deepEqual(names(await all(api, c)), ['closed']);
+});
+
+test('a message the agent did not take is not said to be delivered', async (t) => {
+  const { api, tabs } = await world(t);
+  const { session: { id } } = await api.post('/v1/sessions', terminal());
+  tabs.set('t1', { state: 'idle' });
+  const run = tabs.run;
+  tabs.run = async (args, stdin) => ({ ...await run(args, stdin), verified: false }); // a question of the agent's own is on the screen
+  assert.equal((await api.bad('POST', `/v1/sessions/${id}/messages`, say('hi'))).code, 'outcome_unknown');
+});
+
+test('a turn shorter than the time between two looks is told, and a look by the way does not tell it twice', async (t) => {
+  const { api, tabs, core } = await world(t);
+  const { session: { id } } = await api.post('/v1/sessions', terminal());
+  tabs.set('t1', { state: 'idle' });
+  const c = (await api.get('/v1/sessions')).cursor;
+  tabs.set('t1', { state: 'idle' }, { state: 'working' });
+  // two looks see it begin and end before who follows the terminals says so
+  for (const state of ['working', 'idle']) { tabs.rows[0].status = { state }; const o = await tabs.now(); await core.sessions.then(() => core.sessions.sawTabs(o)); }
+  const late = { at: 0, tabs: tabs.rows, passed: [{ tab: 't1', status: { state: 'working' } }, { tab: 't1', status: { state: 'idle' } }] };
+  await core.sessions.then(() => core.sessions.sawTabs(late));
+  assert.deepEqual(names(await all(api, c)), ['turn_started', 'turn_ended', 'turn_started', 'turn_ended']);
 });

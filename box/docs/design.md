@@ -319,7 +319,7 @@ default. The file is never sourced. `NAME` comes only from `SWARMBOX_NAME`. The 
 | `voice.topic` | `goal` | the bus topic the voice addon publishes to; `SWARMBOX_VOICE_TOPIC` |
 | `previews.flat` | empty | the Studio's own hosts whose previews are flat (`3030-mybox.example.com`, [previews.md](previews.md)); `SWARMBOX_PREVIEWS_FLAT` |
 | `mobile.enabled` | `1` | `0` turns the mobile API `/m/v1` off; `SWARMBOX_MOBILE_ENABLED` |
-| `chat.enabled` | `0` | `1` turns on the Chat of the Web Studio ([chat-mode.md](chat-mode.md)); `SWARMBOX_CHAT_ENABLED` |
+| `chat.enabled` | `0` | `1` shows the Chat in the Web Studio ([chat-mode.md](chat-mode.md)); its engine runs always; `SWARMBOX_CHAT_ENABLED` |
 | `chat.keep_days` | `30` | days the box keeps its log of a closed chat, 0 (deleted when closed) to 3650; the agent's own history is not touched; `SWARMBOX_CHAT_KEEP_DAYS` |
 | `sysop.brain` | `auto` | the sysop's brain: `auto`, an agent's name or a command template ([sysop.md](sysop.md)); `SWARMBOX_SYSOP_BRAIN` |
 | `sysop.model` | `auto` | the brain's model (`auto`: its agent's `MODEL`); `SWARMBOX_SYSOP_MODEL` |
