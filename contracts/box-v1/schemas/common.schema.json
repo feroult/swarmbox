@@ -36,16 +36,20 @@
     "author": {
       "description": "Who asked. It says who claims to ask, for the record: it is not a permission, because everything in the box runs as one user.",
       "type": "object",
-      "required": ["client", "device"],
+      "required": ["client", "device", "actor"],
       "properties": {
         "client": {
-          "description": "Which program asks: studio, mobile, cli, sysop, t3. An open word.",
+          "description": "Which program asks: studio, mobile, cli, bots, t3. An open word.",
           "type": "string",
           "pattern": "^[a-z][a-z0-9-]{0,31}$"
         },
         "device": {
           "description": "The paired device, written by the gateway for what comes from outside; null inside the box.",
           "anyOf": [{ "type": "string", "minLength": 1, "maxLength": 128 }, { "type": "null" }]
+        },
+        "actor": {
+          "description": "Which one inside the client, when it has several: a bot's id. null: the client itself, or the person who uses it.",
+          "anyOf": [{ "type": "string", "pattern": "^[A-Za-z][A-Za-z0-9_-]{0,63}$" }, { "type": "null" }]
         }
       },
       "additionalProperties": false

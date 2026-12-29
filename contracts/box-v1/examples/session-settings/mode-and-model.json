@@ -1,5 +1,5 @@
 {
-  "request": { "id": "req_01JG90000D", "author": { "client": "studio", "device": null } },
+  "request": { "id": "req_01JG90000D", "author": { "client": "studio", "device": null, "actor": null } },
   "mode": "plan",
   "model": "opus"
 }

@@ -1,5 +1,5 @@
 {
-  "request": { "id": "req_01JG900000", "author": { "client": "studio", "device": null } },
+  "request": { "id": "req_01JG900000", "author": { "client": "studio", "device": null, "actor": null } },
   "agent": null,
   "view": "chat",
   "folder": { "root": "home", "path": "shop-api" },

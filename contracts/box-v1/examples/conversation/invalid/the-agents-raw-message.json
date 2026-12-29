@@ -9,7 +9,7 @@
       "type": "user",
       "text": "Now run the tests.",
       "images": [],
-      "by": { "client": "studio", "device": null },
+      "by": { "client": "studio", "device": null, "actor": null },
       "message_id": "msg_01JG8ZZ9C1"
     },
     {

@@ -9,7 +9,7 @@
       "type": "user",
       "text": "Now run the tests.",
       "images": [],
-      "by": { "client": "studio", "device": null },
+      "by": { "client": "studio", "device": null, "actor": null },
       "message_id": "msg_01JG8ZZ9C1"
     },
     {
@@ -53,7 +53,7 @@
     {
       "message_id": "msg_01JG8ZZ9C2",
       "text": "Then update the README.",
-      "by": { "client": "mobile", "device": "dev_8c1f" },
+      "by": { "client": "mobile", "device": "dev_8c1f", "actor": null },
       "at": "2026-12-28T22:09:00Z"
     }
   ],

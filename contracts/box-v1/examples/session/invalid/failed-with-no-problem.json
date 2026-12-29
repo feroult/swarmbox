@@ -11,9 +11,10 @@
   "folder": { "root": "home", "path": "shop-api" },
   "worktree": null,
   "owner": null,
+  "listed": true,
   "asks": 0,
   "last_reply": null,
-  "opened_by": { "client": "t3", "device": null },
+  "opened_by": { "client": "t3", "device": null, "actor": null },
   "created_at": "2026-12-28T21:58:40Z",
   "changed_at": "2026-12-28T22:10:03Z"
 }

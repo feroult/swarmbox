@@ -1,5 +1,0 @@
-{
-  "request": { "id": "req_01JG90000B", "author": { "client": "sysop", "device": null } },
-  "content": { "text": "Now run the tests.", "images": [] },
-  "when": "if_idle"
-}

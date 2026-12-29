@@ -1,5 +1,5 @@
 {
-  "request": { "id": "req_01JG90000C", "author": { "client": "studio", "device": null } },
+  "request": { "id": "req_01JG90000C", "author": { "client": "studio", "device": null, "actor": null } },
   "action": "unqueue",
   "message_id": "msg_01JG8ZZ9C2"
 }

@@ -1,5 +1,5 @@
 {
-  "request": { "id": "req_01JG900001", "author": { "client": "studio", "device": null } },
+  "request": { "id": "req_01JG900001", "author": { "client": "studio", "device": null, "actor": null } },
   "content": { "text": "Now run the tests.", "images": [] },
   "when": "now"
 }

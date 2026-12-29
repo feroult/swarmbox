@@ -1,5 +1,5 @@
 {
-  "request": { "id": "req_01JG900001", "author": { "client": "studio", "device": null } },
+  "request": { "id": "req_01JG900001", "author": { "client": "studio", "device": null, "actor": null } },
   "content": { "text": "see", "images": [{ "mime": "image/svg+xml", "data": "PHN2Zz4=" }] },
   "when": "now"
 }
