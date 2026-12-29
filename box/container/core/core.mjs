@@ -130,7 +130,8 @@ export function createCore({ env = process.env, stateDir = stateDirOf(env), runD
       const busy = r.session.state === 'working' || r.session.state === 'waiting';
       if (when === 'idle' && busy) throw unsupported('a terminal cannot keep a message for the end of the turn: send it after session.turn_ended');
       r.sent = { message: asked.about, request: request.id, at: now() };
-      const { verified } = await tabs.run(['send', tab, '--run', '-', '--slash', ...(when === 'now' ? ['--queue'] : [])], content.text);
+      const { verified } = await tabs.run(['send', tab, '--run', '-', '--slash', ...(when === 'now' ? ['--queue'] : [])], content.text)
+        .catch((err) => { if (err.code === 'timeout' || err.code === 'not_submitted') return { verified: false }; throw err; });
       if (verified === false) throw new Refusal('outcome_unknown', 'it was typed, but the agent did not begin: look at the terminal before sending it again');
       return { message: asked.about };
     },

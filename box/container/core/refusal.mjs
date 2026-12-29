@@ -15,7 +15,7 @@ const KNOWN = {
   bad_body: ['bad_request', 400], bad_mode: ['bad_request', 400], bad_option: ['bad_request', 400], bad_image: ['bad_request', 400], bad_label: ['bad_request', 400],
   empty: ['bad_request', 400], no_folder: ['bad_request', 400], usage: ['bad_request', 400], too_big: ['too_big', 413],
   no_chat: ['unsupported', 409], unsupported: ['unsupported', 409], in_terminal: ['in_terminal', 409], in_use: ['in_use', 409], in_use_tab: ['in_use', 409],
-  no_backend: ['unavailable', 503, true], no_session: ['unavailable', 503, true], lock_error: ['unavailable', 503, true],
+  no_backend: ['unavailable', 503, true], no_session: ['unavailable', 503, true], lock_error: ['unavailable', 503, true], timeout: ['unavailable', 503, true],
 };
 
 export function refusalOf(err) {

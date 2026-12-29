@@ -117,7 +117,7 @@ export class Sessions {
     r.told = chat;
     const view = chatView(chat, r.session, this.seen(r));
     this.tell(r, view, [...got.facts, ...(chat.place === 'terminal' ? this.factsOfTab(r, view) : [])]);
-    if (chat.fact && r.fact !== chat.fact) r.fact = chat.fact;
+    r.fact = chat.fact || r.fact;
   }
 
   factsOfTab(r, view) { return tabFacts(r.session, view, r.open, this.now(), text(((r.row || {}).status || {}).msg)); }
@@ -176,7 +176,7 @@ export class Sessions {
           Object.assign(r, { row: step, stuck: now });
           if (!changed || !r.told) continue;
           const view = chatView(r.told, r.session, this.seen(r));
-          if (r.told.place === 'terminal' || now) this.tell(r, view, r.told.place === 'terminal' ? this.factsOfTab(r, view) : []);
+          this.tell(r, view, r.told.place === 'terminal' ? this.factsOfTab(r, view) : []);
         }
       } else if (!old && !there.has(r.address) && !r.moving) this.close(r);
     }

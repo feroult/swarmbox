@@ -22,7 +22,7 @@ test('a terminal is opened, told, renamed, written to and closed', async (t) => 
   assert.deepEqual([r.session.agent, r.session.view, r.session.title, r.session.opened_by.client], ['demo', 'terminal', 'Mine', 'cli']);
   assert.deepEqual(tabs.ran[0], ['open', '--cwd', home, '--agent', 'demo', '--title', 'Mine', '--label', `swarmbox.session=${id}`]);
   assert.equal(r.session.state, 'starting');
-  assert.equal((await api.bad('POST', `/v1/sessions/${id}/messages`, say('too soon'))).code, 'busy');
+  assert.deepEqual((({ code, retryable }) => [code, retryable])(await api.bad('POST', `/v1/sessions/${id}/messages`, say('too soon'))), ['busy', true]);
   tabs.set('t1', { state: 'idle' });
   const m = await api.act(id, 'messages', say('/clear'));
   assert.deepEqual(tabs.ran.at(-1), ['send', 't1', '--run', '-', '--slash', '--queue', '/clear']);
@@ -34,6 +34,7 @@ test('a terminal is opened, told, renamed, written to and closed', async (t) => 
   await api.act(id, 'actions', doing('close'));
   const l = await all(api, c);
   assert.deepEqual(names(l), ['opened', 'changed', 'turn_started', 'waiting', 'answered', 'turn_ended', 'changed', 'closed']);
+  assert.deepEqual((({ state, asks, revision }) => [state, asks, revision])(l.at(-1).data.session), ['closed', 0, l.length]);
   assert.deepEqual([l[2].data.message, l[3].data.ask.title, l[4].data.ask_id], [m.message_id, 'Allow?', l[3].data.ask.id]);
   assert.deepEqual(await list(api), []);
 });
@@ -47,6 +48,9 @@ test('a message to a terminal: only when idle, at once, or not at all', async (t
   await api.act(id, 'actions', doing('stop'));
   assert.deepEqual(tabs.ran.at(-1), ['send', 't1', '--input', '{Esc}']);
   tabs.set('t1', { state: 'idle' });
+  const n = tabs.ran.length;
+  await api.act(id, 'actions', doing('stop')); // nothing to stop: no key is sent to a prompt
+  assert.equal(tabs.ran.length, n);
   await api.act(id, 'messages', say('x', { when: 'idle' }));
   const pictures = ask({ content: { text: 'x', images: [{ mime: 'image/png', data: 'AAAA' }] }, when: 'now' });
   assert.equal((await api.bad('POST', `/v1/sessions/${id}/messages`, pictures)).code, 'unsupported');
@@ -58,7 +62,8 @@ test('a message to a terminal: only when idle, at once, or not at all', async (t
 
 test('a plain shell is a session: a command begins it, stop is ctrl-c, it has no chat', async (t) => {
   const { api, tabs } = await world(t);
-  const { session: s } = await api.post('/v1/sessions', terminal({ agent: null, message: { text: 'make', images: [] } }));
+  const { session: s, message_id: none } = await api.post('/v1/sessions', terminal({ agent: null, message: { text: 'make', images: [] } }));
+  assert.equal(none, null); // a command is no message: nothing will name it again
   assert.deepEqual([s.agent, tabs.ran.at(-1)], [null, ['send', 't1', '--run', '-', 'make']]);
   await api.act(s.id, 'actions', doing('stop'));
   assert.deepEqual(tabs.ran.at(-1), ['send', 't1', '--input', '{C-c}']);
@@ -84,7 +89,7 @@ test('a terminal nobody opened here is a session too, and its name stays across 
   w.tabs.change();
   const [n] = await until(async () => { const l = await list(again.api); return l.length === 1 && l[0].id !== s.id && l; });
   assert.deepEqual(names(await all(again.api, cursor)), ['opened', 'closed']);
-  assert.notEqual(n.id, s.id);
+  assert.deepEqual([n.id === s.id, n.created_at], [false, '1970-01-01T00:00:00.005Z']);
 });
 
 test('a list taken before a newer one changes nothing', async (t) => {
@@ -122,7 +127,12 @@ test('opened in a worktree of its own; a worktree nobody uses does not stay', as
   assert.equal((await api.bad('POST', '/v1/sessions', terminal({ worktree: { base: 'nowhere' } }))).message, 'no such base');
   tabs.fails = Object.assign(new Error('no'), { code: 'no_session' });
   assert.equal((await api.bad('POST', '/v1/sessions', terminal({ worktree: { base: 'main' } }))).code, 'unavailable');
-  assert.deepEqual(fs.readFileSync(log, 'utf8').trim().split('\n'), [`create ${home}`, `create ${home} --base nowhere`, `create ${home} --base main`, `remove ${home}`]);
+  // the terminal is there, though its command did not arrive: it keeps its folder
+  tabs.fails = null;
+  const run = tabs.run;
+  tabs.run = async (args, stdin) => { if (args[0] === 'send') throw Object.assign(new Error('no'), { code: 'no_session' }); return run(args, stdin); };
+  assert.equal((await api.bad('POST', '/v1/sessions', terminal({ agent: null, message: { text: 'make', images: [] }, worktree: { base: 'last' } }))).code, 'unavailable');
+  assert.deepEqual(fs.readFileSync(log, 'utf8').trim().split('\n'), [`create ${home}`, `create ${home} --base nowhere`, `create ${home} --base main`, `remove ${home}`, `create ${home} --base last`]);
 });
 
 test('without the Chat engine the terminals work and a chat is unavailable', async (t) => {
@@ -146,6 +156,39 @@ test('a message typed when the box fell is not typed again: nobody knows whether
   assert.equal((await again.api.bad('POST', `/v1/sessions/${id}/messages`, body)).code, 'outcome_unknown');
 });
 
+test('a terminal opened or closed when the box fell is found again: asked again, nothing is done twice', async (t) => {
+  let w = await world(t);
+  const fall = async (cmd, call) => { // what was asked is done, and the core falls before it hears so
+    const { run } = w.tabs;
+    let did;
+    const done = new Promise((ok) => { did = ok; });
+    w.tabs.run = async (args, stdin) => { await run(args, stdin); if (args[0] !== cmd) return {}; did(); return new Promise(() => {}); };
+    const lost = call().catch(() => 'cut');
+    await done;
+    w.kill();
+    assert.equal(await lost, 'cut');
+    w = await world(t, { dir: w.dir, tabs: Object.assign(fakeTabs(), { rows: w.tabs.rows, made: w.tabs.made }) });
+  };
+  const opens = terminal({ agent: null, message: { text: 'make', images: [] } });
+  await fall('open', () => w.api.post('/v1/sessions', opens));
+  const r = await w.api.post('/v1/sessions', opens);
+  assert.deepEqual([r.message_id, r.repeated, w.tabs.ran, (await list(w.api)).map((s) => s.id)], [null, false, [], [r.session.id]]);
+  const closes = doing('close');
+  await fall('close', () => w.api.act(r.session.id, 'actions', closes));
+  await until(async () => !(await list(w.api)).length, 'the end of the session');
+  const c = await w.api.act(r.session.id, 'actions', closes);
+  assert.deepEqual([c.session.id, c.repeated, w.tabs.ran], [r.session.id, false, []]);
+});
+
+test('a terminal that could not be closed goes on being told', async (t) => {
+  const { api, tabs } = await world(t);
+  const { session: { id } } = await api.post('/v1/sessions', terminal());
+  tabs.fails = Object.assign(new Error('no'), { code: 'no_session' });
+  assert.equal((await api.bad('POST', `/v1/sessions/${id}/actions`, doing('close'))).code, 'unavailable');
+  tabs.set('t1', { state: 'working' });
+  assert.equal((await api.session(id)).state, 'working');
+});
+
 test('the list comes in pages that name one moment', async (t) => {
   const { api, tabs } = await world(t);
   for (let i = 0; i < 205; i++) tabs.row({ created_ms: 1767000000000 + (i % 7) });
@@ -156,7 +199,15 @@ test('the list comes in pages that name one moment', async (t) => {
   tabs.change();
   await until(async () => (await api.get('/v1/events?after=' + a.cursor)).events.length === 1);
   const b = await api.get(`/v1/sessions?page=${encodeURIComponent(a.next)}`);
-  assert.deepEqual([b.cursor, b.next, new Set([...a.sessions, ...b.sessions].map((s) => s.id)).size], [a.cursor, null, 205]);
+  assert.deepEqual([b.cursor, b.next, b.sessions.length, new Set([...a.sessions, ...b.sessions].map((s) => s.id)).size], [a.cursor, null, 5, 205]);
+  tabs.rows = [];
+  tabs.change();
+  await until(async () => (await list(api)).length === 0);
+  assert.deepEqual((await api.get(`/v1/sessions?page=${encodeURIComponent(a.next)}`)).sessions, []);
+  const first = await api.get(`/v1/events?after=${a.cursor}&limit=1`);
+  const rest = await api.get(`/v1/events?after=${first.cursor}`);
+  assert.deepEqual([first.events.length, first.more, rest.events.length, rest.more], [1, true, 204, false]);
+  assert.deepEqual((({ events, more, reset }) => [events, more, reset])(await api.get('/v1/events?after=zzz:1')), [[], false, 'other_journal']);
   assert.equal((await api.bad('GET', '/v1/sessions?page=x')).code, 'bad_request');
 });
 
@@ -177,6 +228,8 @@ test('a message the agent did not take is not said to be delivered', async (t) =
   tabs.set('t1', { state: 'idle' });
   const run = tabs.run;
   tabs.run = async (args, stdin) => ({ ...await run(args, stdin), verified: false }); // a question of the agent's own is on the screen
+  assert.equal((await api.bad('POST', `/v1/sessions/${id}/messages`, say('hi'))).code, 'outcome_unknown');
+  tabs.fails = Object.assign(new Error('hc connect did not finish'), { code: 'timeout' });
   assert.equal((await api.bad('POST', `/v1/sessions/${id}/messages`, say('hi'))).code, 'outcome_unknown');
 });
 

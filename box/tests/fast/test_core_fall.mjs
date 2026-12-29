@@ -80,12 +80,14 @@ test('what the agent did while the core was away is told when it is back, in ord
   await until(() => !chat.info.turn);
   await E.engine.call(chat.id, 'prompt', { text: 'from the Studio' });
   await until(() => !chat.info.turn && !chat.wants.size);
+  const back = new Date().toISOString();
   c = await start(t, name);
   const all = await until(async () => { const l = await events(c.api, cursor); return names(l).filter((x) => x === 'turn_ended').length === 2 && l; }, 'both ends');
   assert.deepEqual(names(all), ['turn_started', 'waiting', 'answered', 'turn_ended', 'turn_started', 'turn_ended']);
   assert.equal(all[0].request_id, first.request.id);
   assert.equal(all.find((e) => e.type === 'session.answered').data.by, null);
   assert.deepEqual(all.map((e) => e.at), all.map((e) => e.at).sort());
+  assert.ok(all.at(-1).at < back, 'told late, with the time it happened');
   assert.match(all.findLast((e) => e.type === 'session.turn_ended').data.session.last_reply, /from the Studio/);
 });
 

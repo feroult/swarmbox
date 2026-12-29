@@ -43,9 +43,11 @@ Node, with no dependency.
 2. **An event is written with what the core must find again.** The state on disk is a snapshot and the journal after it, so a crash between two writes
    repeats nothing and loses nothing.
 3. **What happened while the core was away is still told.** The Chat engine keeps its last facts (a turn began, it ended, an agent waits) and the core reads
-   on from the last one it knows. A terminal keeps none: a turn that began and ended there while the core was away is not told.
+   on from the last one it knows. A terminal keeps none: a turn that began and ended there while the core was away is not told. While the core is there,
+   `swarmbox-tabs watch` passes every state on, however short.
 4. **A request is written down before it is done.** The same name again gets the first answer. One that was cut by a crash is finished when it is asked
-   again. Text typed in a terminal leaves no trace to check, so that one is answered `outcome_unknown`.
+   again. Text typed in a terminal leaves no trace to check: when the core fell meanwhile, or the agent did not begin after it, the answer is
+   `outcome_unknown`, and who asked looks at the terminal before sending it again.
 5. **Who changed something reads it back changed.** An answer waits until the session shows it, and a conversation is read up to where the engine is.
 6. **A slow client holds nobody.** The core keeps only its place, and gives it what came since, or the whole again.
 7. **A session is the same one in a terminal and in a chat.** The label `swarmbox.session` carries its name across.
