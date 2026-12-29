@@ -803,6 +803,43 @@ class TestApi(Base):
                 mod.Tabs(backend=be, pause=0.001, verify_timeout=0, run_dir=self.ft.dir).send_body("codex", {"run": "fix the build"})
                 self.assertTrue(want(be.at_enter), be.at_enter)
 
+    def test_enter_is_not_pressed_when_something_over_the_box_took_the_text(self):
+        """OpenCode's "What's new" took the message, its Enter closed the notice, and the message was told as sent"""
+        class Covered(mod.TabsBackend):
+            name = "mem"
+
+            def __init__(self, notice):
+                self.notice, self.box, self.keys = notice, "", []
+
+            def list_tabs_raw(self):
+                return [mod.Tab("m1", 1, "opencode", "/", "opencode", "m1", ["m1"], False, "1:opencode")]
+
+            def active_tab_id(self, ids):
+                return ids[0]
+
+            def capture_plain_rows(self, tab):
+                over = "   compaction checkpoints" if self.notice else ""
+                return ["┃" + over, "┃  " + (over or self.box[:9]), "┃  " + self.box[9:], "┃  Build auto", "╹▀▀▀▀▀▀▀▀▀▀▀" + ("  jobs.  ok enter" if self.notice else "▀" * 9)]
+
+            def tab_state(self, tab):
+                return True, "idle"
+
+            def send_text(self, tab, text):
+                self.box = "" if self.notice else text
+
+            def send_key(self, tab, key):
+                self.keys.append(key)
+                self.box = ""
+        with mock.patch.multiple(mod, DRAWN_S=0.01, DRAWN_MAX_S=0.05):
+            for notice in (True, False):    # a text the box breaks in the middle of a word is still found there
+                be = Covered(notice)
+                d = mod.Tabs(backend=be, pause=0.001, verify_timeout=0, run_dir=self.ft.dir)
+                if notice:
+                    self.assertEqual(self.code(d.send_body, "opencode", {"run": "fix the build now"})[0], "dialog_open")
+                else:
+                    self.assertIs(d.send_body("opencode", {"run": "fix the build now"})["verified"], True)
+                self.assertEqual(be.keys, [] if notice else ["Enter"])
+
     def test_any_tabs_backend_can_be_given(self):
         """Tabs(backend=...) is the contract between the facade and the multiplexer: a backend in memory gets the same rules"""
         class Mem(mod.TabsBackend):

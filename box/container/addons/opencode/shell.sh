@@ -1,6 +1,9 @@
 # OpenCode. Sourced by every interactive shell. It renders nothing: prepare.sh writes the file at every start.
 # OpenCode merges this file with, and never instead of, the user's own opencode.json.
 export OPENCODE_CONFIG=/tmp/swarmbox/opencode.json
+# The first session of a new version shows "What's new" over its input box, and that takes the keys of a message: the text is lost, and its Enter
+# closes the notice. Merged with the user's own cli.json (measured with 2.7.0).
+[ -n "${OPENCODE_CLI_CONFIG_CONTENT:-}" ] || export OPENCODE_CLI_CONFIG_CONTENT='{"highlights":false}'
 
 # Auto-approve: --auto is accepted by `opencode` and `opencode run` and refused before any other subcommand, so the function adds it
 # only for those two (and for the options and the project folder of the plain form), never for `opencode mcp ...`, `opencode auth ...`

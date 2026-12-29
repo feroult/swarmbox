@@ -237,6 +237,14 @@ class OpencodeShell(Base):
                                    env=self.env(), capture_output=True, text=True, timeout=30, cwd=self.d)
                 self.assertEqual(r.stdout.strip(), "/tmp/swarmbox/opencode.json")
 
+    def test_no_notice_of_a_new_version_covers_the_input_box_and_what_the_person_set_stays(self):
+        for sh in SHELLS:
+            for own, want in (("", '{"highlights":false}'), ('{"tabs":{"mode":"on"}}', '{"tabs":{"mode":"on"}}')):
+                with self.subTest(shell=sh, own=own):
+                    r = subprocess.run([sh, "-c", '. %s; printenv OPENCODE_CLI_CONFIG_CONTENT' % os.path.join(REAL_ADDONS, "opencode", "shell.sh")],
+                                       env={**self.env(), "OPENCODE_CLI_CONFIG_CONTENT": own}, capture_output=True, text=True, timeout=30, cwd=self.d)
+                    self.assertEqual(r.stdout.strip(), want)
+
 
 class ThroughTheFragment(Base):
     """The real bashrc.sh over the real addons: the functions are there, `yolo` runs the default agent, and no alias is built."""

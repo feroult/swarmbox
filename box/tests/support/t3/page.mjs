@@ -42,7 +42,7 @@ export class Page {
   text() { return this.eval('document.body ? document.body.innerText : ""'); }
   sees(what, ms = 30000) { return until(async () => { const t = await this.text().catch(() => ''); return what.test(t) && t; }, `${what} on the page`, ms); }
   async press(words, ms = 15000) {
-    const at = await until(() => this.eval(`(() => { const b = (${RUN})(${JSON.stringify(words)}); if (!b) return null; b.scrollIntoView({ block: 'nearest' }); const r = b.getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; })()`), `the button ${words}`, ms);
+    const at = await until(() => this.eval(`(() => { const b = (${RUN})(${JSON.stringify(words)}); if (!b) return null; b.scrollIntoView({ block: 'nearest' }); const r = b.getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; })()`).catch(() => null), `the button ${words}`, ms);
     for (const type of ['mousePressed', 'mouseReleased']) await this.call('Input.dispatchMouseEvent', { type, x: at[0], y: at[1], button: 'left', clickCount: 1 });
   }
 

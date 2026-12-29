@@ -350,6 +350,9 @@ line break at its end. So the Enter to an agent also waits until its screen has 
 characters goes to it as one paste (mode 2004), when its program asked for pastes and the text is not a command of it. Measured with Claude Code,
 Codex, grok, Copilot and Antigravity, texts of 6 to 6000 characters, one line and thirteen: 100 of 100 sent, each in less than 4 s.
 
+An agent whose `screen.py` reads its input box is also looked at before the Enter: when the text is not in the box, a notice is over it (OpenCode's
+"What's new" was one) and took the keys, so Enter is not pressed and the send is refused as `dialog_open`.
+
 There is one place that types, `swarmbox-tabs` (`PAUSE`, `DRAWN_S`, `PASTE_OVER`), and everything goes through it: `swarmbox session send`, a button of a page, the Sysop.
 
 A tab is **read as filtered text**: the text of the terminal with the secrets removed, then markers for what it shows highlighted

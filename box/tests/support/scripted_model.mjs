@@ -18,6 +18,7 @@ function answer(messages) {
   if (run) return { run: run[1].trim() };
   if (of(/Write the word (\w+) in capital/i)) return { text: of(/Write the word (\w+) in capital/i)[1].toUpperCase() };
   if (of(/Say ok/i)) return { text: 'ok' };
+  if (of(/Say only: (.+)/)) return { text: of(/Say only: (.+)/)[1] };
   if (of(/favourite fruit/i)) {
     const fruit = messages.map((m) => wordsOf(m.content).match(FRUIT)).find(Boolean);
     if (!fruit) return { text: 'You did not tell me.' };
@@ -28,7 +29,9 @@ function answer(messages) {
   if (long) return { text: `${some(Number(long[1]), long[2])}${of(/New Zealand/) ? ' Kiwi.' : ''}`, ms: 25 };
   if (of(/letters MAN/)) return { text: 'Mango' };
   if (of(/letters PAP/)) return { text: 'Papaya' };
-  if (of(/capital of France/i)) return { text: 'Paris' };
+  const capital = Object.entries({ France: 'Paris', Italy: 'Rome', Portugal: 'Lisbon' }).find(([land]) => asked.includes(land));
+  if (capital) return { text: capital[1] };
+  if (of(/6 times 7/)) return { text: '42' };
   return { text: 'ok' };
 }
 

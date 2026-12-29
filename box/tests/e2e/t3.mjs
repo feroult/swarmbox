@@ -57,7 +57,7 @@ if (!fs.existsSync(`${HOME}/.local/share/swarmbox/addons/sysop/current`)) sh('sw
 const link = () => sh('sh', '-c', 'swarmbox-t3 pair 2>/dev/null').trim();
 const page = await Page.open(link(), { dir: `/tmp/cr-${Date.now()}` });
 await step('the link of pair opens T3 through the preview, and is good for one browser', async () => {
-  await until(async () => !/\/pair/.test(await page.eval('location.pathname')), 'T3 to let it in', 30000);
+  await until(async () => !/\/pair/.test(await page.eval('location.pathname').catch(() => '/pair')), 'T3 to let it in', 30000);
   await page.sees(/project|New thread/i);
   return page.eval('location.host');
 });
@@ -265,7 +265,7 @@ await step('T3 lets go of an agent at rest, and what comes next wakes the same t
 });
 await step('a phone opens it too', async () => {
   const phone = await Page.open(link(), { dir: `/tmp/cr-${Date.now()}`, width: 390, height: 844, mobile: true });
-  await until(async () => !/\/pair/.test(await phone.eval('location.pathname')), 'T3 to let it in', 30000);
+  await until(async () => !/\/pair/.test(await phone.eval('location.pathname').catch(() => '/pair')), 'T3 to let it in', 30000);
   await sleep(2000);
   await phone.shot(`${SHOTS}/phone.png`);
   phone.close();

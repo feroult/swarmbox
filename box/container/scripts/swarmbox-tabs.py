@@ -68,6 +68,7 @@ PAUSE seconds, each key (the Enter of --run too) as its own `hc keys` call: neve
 Enter in one burst treats it as a paste and the Enter becomes a line break (docs/addons.md, "Typing into a tab": 0 of 4 at 600 characters).
 An Enter to an agent also waits until its screen has stood still since the text (DRAWN_S), and a text of more than PASTE_OVER characters goes to
 it as one paste when its program takes pastes, unless it is a command: an agent that takes in keys slowly reads an early Enter as a line break.
+When the input box can be read and the text is not in it, something is open over it: dialog_open, and Enter is not pressed.
 When the tab runs an agent (the state it reports with OSC 7501; else what its addon's screen adapter reads on the screen; or the command is
 an agent of the registry) and the message submits text (text followed by Enter): a dialog is refused (dialog_open), a
 busy agent is refused unless --queue, a text that starts with one of the agent's reserved prefixes (its RESERVED_PREFIXES: "/" and "!" by
@@ -1704,6 +1705,8 @@ class Tabs:
                     time.sleep(self.pause)
                     if agent and kind == "key" and val == "Enter" and steps[i - 1][0] == "text":
                         self._drawn(t)
+                        if self._covered(t, self._tail(steps, i), adapter):
+                            raise TabsError("dialog_open", "the text did not reach the input box of the agent, something is open over it; Enter was not pressed")
                 if kind == "text":
                     (self.backend.paste_text if agent and len(val) > PASTE_OVER and not val.startswith(reserved) else self.backend.send_text)(t, val)
                 else:
@@ -1736,6 +1739,22 @@ class Tabs:
             if now != rows:
                 rows, still = now, time.monotonic()
             time.sleep(0.05)
+
+    def _covered(self, tab, tail, adapter):
+        """The input box can be read and the text just typed is not in it: a notice over it took the keys, and an Enter would answer that notice."""
+        reader, end = getattr(adapter, "input_box", None), time.monotonic() + DRAWN_MAX_S
+        want = "".join(tail.split())    # the box may break the line anywhere
+        while reader is not None and want:
+            try:
+                box = reader(self._plain_rows(tab), lenient=True)
+            except Exception:  # noqa: BLE001  - a broken adapter reads nothing
+                return False
+            if box is None or want in "".join(box.split()) or "[Pasted" in box:
+                return False
+            if time.monotonic() >= end:
+                return True
+            time.sleep(0.05)
+        return False
 
     def answer(self, tab, text):
         """Answer the open request of a chat."""
