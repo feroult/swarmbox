@@ -95,7 +95,7 @@
       "description": "The beginning of the agent's last answer, for a list.",
       "anyOf": [{ "type": "string", "maxLength": 280 }, { "type": "null" }]
     },
-    "opened_by": { "$ref": "common.schema.json#/$defs/author" },
+    "opened_by": { "description": "null: by something that did not come through this API.", "anyOf": [{ "$ref": "common.schema.json#/$defs/author" }, { "type": "null" }] },
     "created_at": { "$ref": "common.schema.json#/$defs/timestamp" },
     "changed_at": { "$ref": "common.schema.json#/$defs/timestamp" }
   },

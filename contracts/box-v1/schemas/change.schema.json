@@ -11,6 +11,13 @@
       "properties": { "n": { "type": "integer", "minimum": 1 }, "op": { "const": "item" }, "item": { "$ref": "item.schema.json" } },
       "additionalProperties": false
     },
+    "item_gone": {
+      "description": "An item that is no longer shown.",
+      "type": "object",
+      "required": ["n", "op", "item_id"],
+      "properties": { "n": { "type": "integer", "minimum": 1 }, "op": { "const": "item_gone" }, "item_id": { "$ref": "common.schema.json#/$defs/item_id" } },
+      "additionalProperties": false
+    },
     "append": {
       "description": "More text at the end of a field.",
       "type": "object",
@@ -85,6 +92,7 @@
   "required": ["n", "op"],
   "oneOf": [
     { "$ref": "#/$defs/item" },
+    { "$ref": "#/$defs/item_gone" },
     { "$ref": "#/$defs/append" },
     { "$ref": "#/$defs/ask" },
     { "$ref": "#/$defs/ask_gone" },

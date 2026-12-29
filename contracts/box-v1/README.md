@@ -1,6 +1,6 @@
 # box-v1: the box, for every client
 
-**Draft.** Nothing serves it yet. It may change freely until T3 Code has worked on it ([design/core](../../design/core/README.md)); `hello.draft` says so on the
+**Draft.** The core of the box serves it ([box/docs/core.md](../../box/docs/core.md)). It may change freely until T3 Code has worked on it ([design/core](../../design/core/README.md)); `hello.draft` says so on the
 wire. It begins with what every client needs: events, sessions and conversations.
 
 The Web Studio, the mobile app, the command line, the bots service and T3 Code are equal clients of this one API. A client uses the part it needs.
@@ -32,7 +32,7 @@ Anything that is not 2xx carries `error`.
 An event is a fact that happened (`event`): a turn began or ended, an agent waits for an answer, a branch was merged, the box woke up. The box
 keeps them in a numbered journal on disk.
 
-1. **No silent gap.** The journal has a limit. Who returns too late is told (`reset`), takes `GET /v1/sessions` and goes on from its cursor.
+1. **No silent gap.** The journal has a limit (5000 events). Who returns too late is told (`reset`), takes `GET /v1/sessions` and goes on from its cursor.
 2. **The numbers survive a restart.** A cursor is `<journal>:<n>`. Another journal means that the count began again: also a `reset`.
 3. **A repeated event does not repeat the action.** An event may arrive twice. Who acts on events saves the cursor with what it did.
 4. **An old event does not start an old action.** `at` says when it happened; who acts on it decides whether it is too late.
@@ -69,4 +69,4 @@ Those of [../README.md](../README.md), and:
 - How a service opens a session for itself (`owner`) and says what the agent may do in it, from a closed profile to that of any agent of the
   box: `agent-v1`, inside the box only.
 - How a client learns that the Sysop is still preparing the context of a repository, and the bots themselves: `bots-v1`.
-- How long the journal is. To be measured with the first server.
+- Some events have no source yet: those of worktrees and jobs, and `box.resumed`. They come with their groups.

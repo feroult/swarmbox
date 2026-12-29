@@ -95,7 +95,7 @@
       "additionalProperties": false
     },
     "agent_id": {
-      "description": "claude, codex, copilot... An open word: agents come as addons.",
+      "description": "The id of the addon. An open word: agents come as addons.",
       "type": "string",
       "pattern": "^[a-z][a-z0-9-]{0,31}$"
     },

@@ -27,7 +27,7 @@
           }
         },
         "by": {
-          "description": "null when it was typed in the agent's own terminal.",
+          "description": "null when it did not come through this API: typed in the agent's own terminal, for one.",
           "anyOf": [{ "$ref": "common.schema.json#/$defs/author" }, { "type": "null" }]
         },
         "message_id": { "anyOf": [{ "$ref": "common.schema.json#/$defs/message_id" }, { "type": "null" }] }

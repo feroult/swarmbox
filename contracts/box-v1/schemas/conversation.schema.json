@@ -69,7 +69,7 @@
       "properties": {
         "message_id": { "$ref": "common.schema.json#/$defs/message_id" },
         "text": { "type": "string" },
-        "by": { "$ref": "common.schema.json#/$defs/author" },
+        "by": { "description": "null: written by something that did not come through this API.", "anyOf": [{ "$ref": "common.schema.json#/$defs/author" }, { "type": "null" }] },
         "at": { "$ref": "common.schema.json#/$defs/timestamp" }
       },
       "additionalProperties": false
