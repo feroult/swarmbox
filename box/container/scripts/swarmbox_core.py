@@ -30,9 +30,12 @@ class _Connection(http.client.HTTPConnection):
 
 
 class Core:
-    def __init__(self, env=None, client="cli", timeout=30.0):
+    """`part`: the API that is asked, the core or the bots service: both speak the same way."""
+
+    def __init__(self, env=None, client="cli", timeout=30.0, part="core"):
         e = os.environ if env is None else env
-        self.path = e.get("SWARMBOX_TEST_CORE_SOCKET") or os.path.join(e.get("SB_RUN_DIR") or "/tmp/swarmbox", "core", "box.sock")
+        where, self.name = {"core": ("core/box.sock", "the core of the box"), "bots": ("bots/bots.sock", "the bots service")}[part]
+        self.path = (part == "core" and e.get("SWARMBOX_TEST_CORE_SOCKET")) or os.path.join(e.get("SB_RUN_DIR") or "/tmp/swarmbox", where)
         self.client, self.timeout = client, timeout
 
     def request(self):
@@ -47,7 +50,7 @@ class Core:
             res = conn.getresponse()
             status, obj = res.status, json.loads(res.read().decode("utf-8", "replace"))
         except (OSError, http.client.HTTPException, ValueError) as e:
-            raise CoreError("unavailable", "the core of the box does not answer (%s)" % (e or type(e).__name__))
+            raise CoreError("unavailable", "%s does not answer (%s)" % (self.name, e or type(e).__name__))
         finally:
             conn.close()
         if status >= 300:

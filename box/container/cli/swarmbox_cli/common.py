@@ -6,8 +6,11 @@ Exit codes: 0 done, 1 refused, 2 the command line is wrong, 3 the box does not r
 import argparse
 import datetime
 import json
+import os
 import re
+import sys
 import time
+import urllib.parse
 
 import swarmbox_core
 
@@ -61,10 +64,131 @@ def core(args, method, where, body=None, timeout=None):
         raise Failure(e.code, e.message)
 
 
+def bots(args, method, where, body=None, timeout=None):
+    """Asks the bots service, as `core` asks the core."""
+    try:
+        return swarmbox_core.Core(args.env, part="bots").call(method, where, body, timeout)
+    except swarmbox_core.CoreError as e:
+        raise Failure(e.code, e.message)
+
+
+def query(where, **given):
+    given = {k: v for k, v in given.items() if v is not None}
+    return where + ("?" + urllib.parse.urlencode(given) if given else "")
+
+
+def read(args, where, timeout=120, **given):
+    """How a group is, or one of its views."""
+    return core(args, "GET", query("/" + where, **given), timeout=timeout)["state"]
+
+
 def act(args, group, name, target=None, /, *, timeout=None, **given):
     """An action of a group of the core: what it gives. What was not given is not sent."""
     given = {k: v for k, v in given.items() if v is not None}
     return core(args, "POST", "/%s/actions" % group, {"action": name, "target": target, "args": given}, timeout)["result"]
+
+
+def job(args, group, name, target=None, /, **given):
+    """An action that takes its time: what it says goes to standard error as it comes, and its end is the command's. It goes on when the command is cut."""
+    given = {k: v for k, v in given.items() if v is not None}
+    o = core(args, "POST", "/%s/actions" % group, {"action": name, "target": target, "args": given}, 120)
+    if not o["job"]:
+        show(args, o["result"], (o["result"] or {}).get("message") or "done")
+        return None
+    if args.no_wait:
+        show(args, o["job"], o["job"]["id"])
+        return None
+    return finish(args, o["job"])
+
+
+def finish(args, j):
+    said, away = "", 0
+    while j["state"] == "running":
+        if j["progress"] and j["progress"] != said:
+            said = j["progress"]
+            sys.stderr.write(said + "\n")
+            sys.stderr.flush()
+        time.sleep(0.3)
+        try:
+            j = core(args, "GET", "/jobs/" + j["id"])
+            away = 0
+        except Failure as e:
+            away += 1
+            if e.code != "unavailable" or away > 400:        # the box or its core may start again under it
+                raise
+    if j["state"] == "failed":
+        raise Failure(j["problem"]["code"], j["problem"]["message"])
+    if j["state"] == "stopped":
+        raise Failure("stopped", "it was stopped")
+    show(args, j, j["message"] or "done")
+    return None
+
+
+def work(sub, name, about, run, **kw):
+    """An action that may become a job."""
+    p = action(sub, name, about, run, **kw)
+    p.add_argument("--no-wait", action="store_true", help="only begin it, and print the name of its job (`swarmbox job`)")
+    return p
+
+
+def table(rows):
+    """Lines with their columns one under the other; the last one as long as it is."""
+    rows = [["" if c is None else str(c) for c in r] for r in rows]
+    widths = [max(len(r[i]) for r in rows) for i in range(len(rows[0]) - 1)] if rows else []
+    return "\n".join("  ".join([c.ljust(w) for c, w in zip(r, widths)] + r[-1:]).rstrip() for r in rows)
+
+
+def path(args, given):
+    """A path as it is typed, as the box says it."""
+    return os.path.realpath(os.path.join(os.getcwd(), os.path.expanduser(given or ".")))
+
+
+def typed(words):
+    """The text of an argument; - reads it from standard input."""
+    text = " ".join(words)
+    return sys.stdin.read().rstrip("\n") if text == "-" else text
+
+
+def secret(what):
+    """A secret, never on the command line: typed unseen, or from standard input."""
+    if sys.stdin.isatty():
+        import getpass
+        return getpass.getpass("%s: " % what).strip()
+    return sys.stdin.readline().strip()
+
+
+def sure(args, what):
+    """Asks a person before what cannot be taken back; a program says --yes."""
+    if args.yes:
+        return
+    if not sys.stdin.isatty():
+        raise Usage("%s: say --yes" % what)
+    sys.stderr.write("%s? [y/N] " % what)
+    sys.stderr.flush()
+    if sys.stdin.readline().strip().lower() not in ("y", "yes", "s", "sim"):
+        raise Failure("not_confirmed", "nothing was done")
+
+
+def session_of(args, ref):
+    """A session by its id, its address on the screen (t3, c3), its number or its title. Nothing given: the one this command runs in."""
+    ref = ref or args.env.get("HC_TERMINAL_ID")
+    if not ref:
+        raise Usage("say which session: swarmbox session list shows them")
+    everyone = swarmbox_core.Core(args.env)
+    try:
+        sessions = everyone.sessions()
+    except swarmbox_core.CoreError as e:
+        raise Failure(e.code, e.message)
+    hit = [s for s in sessions if s["id"] == ref]
+    if not hit and re.fullmatch(r"[a-z]?\d+", ref):
+        rows = read(args, "screens")["screens"]
+        hit = [s for r in rows if ref in (r["tab"], str(r.get("index"))) for s in sessions if s["id"] == r.get("session")]
+    hit = hit or [s for s in sessions if s["title"].lower() == ref.lower()] or [s for s in sessions if s["title"].lower().startswith(ref.lower())]
+    if len(hit) == 1:
+        return hit[0]
+    if hit:
+        raise Failure("ambiguous", "%d sessions have that name: %s" % (len(hit), ", ".join(s["id"] for s in hit)))
+    raise Failure("not_found", "no session %s" % ref)
 
 
 def show(args, value, text):
@@ -110,3 +234,37 @@ def here(t):
 def ago(t):
     s = int(max(0, time.time() - epoch(t)))
     return "%ds" % s if s < 120 else "%dm" % (s // 60) if s < 7200 else "%dh" % (s // 3600)
+
+
+def facts(o, names=None):
+    """What an answer says, one line for each thing it says plainly."""
+    rows = []
+    for k in names or o:
+        v = o.get(k)
+        if v is None or v == "" or v == [] or v == {}:
+            continue
+        if isinstance(v, bool):
+            v = "yes" if v else "no"
+        elif isinstance(v, list):
+            v = ", ".join(str(x) for x in v if not isinstance(x, (dict, list))) or "%d" % len(v)
+        elif isinstance(v, dict):
+            v = ", ".join("%s: %s" % (a, b) for a, b in v.items() if not isinstance(b, (dict, list)) and b not in (None, ""))
+        rows.append([k.replace("_", " "), v])
+    return table(rows)
+
+
+def size(n):
+    for unit in ("B", "KB", "MB", "GB"):
+        if n < 1024:
+            return "%d %s" % (n, unit) if unit == "B" else "%.1f %s" % (n, unit)
+        n /= 1024.0
+    return "%.1f TB" % n
+
+
+def program(name, argv, env):
+    """One of the box's own programs in the place of this one: only for `open` and `doctor`, and for the group an addon brings for itself."""
+    where = os.path.join(env.get("SWARMBOX_BIN_DIR") or "/usr/local/lib/swarmbox/bin", name)
+    try:
+        os.execve(where, [where] + argv, env)
+    except OSError as e:
+        raise Failure("unavailable", "%s cannot run: %s" % (name, e.strerror))

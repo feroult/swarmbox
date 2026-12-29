@@ -8,15 +8,22 @@ import sys
 from . import common
 
 
-def groups():
+def groups(env):
+    """The groups of the box, and the one each addon brings in its folder `cli`: {name: its module}."""
     here = os.path.dirname(os.path.abspath(__file__))
-    return sorted(m.name for m in pkgutil.iter_modules([here]) if m.name not in ("common", "main"))
+    addons = env.get("SWARMBOX_IMAGE_ADDONS_DIR") or next(p for p in (os.path.join(here, "..", "..", "addons"), "/usr/local/lib/swarmbox/addons") if os.path.isdir(p) or p[0] == "/")
+    try:
+        brought = [os.path.join(addons, a, "cli") for a in sorted(os.listdir(addons))]
+    except OSError:
+        brought = []
+    sys.modules["swarmbox_cli"].__path__[1:] = [d for d in brought if os.path.isdir(d)]
+    return sorted(m.name for m in pkgutil.iter_modules(sys.modules["swarmbox_cli"].__path__) if m.name not in ("common", "main"))
 
 
 def run(argv, env=None, out=None, err=None):
     env = dict(os.environ) if env is None else env
     out, err = out or sys.stdout, err or sys.stderr
-    names = groups()
+    names = groups(env)
     word = argv[0] if argv else "help"
     if word in ("help", "-h", "--help"):
         out.write("usage: swarmbox GROUP ACTION ...\n\n" + "".join("  %-10s %s\n" % (n, importlib.import_module("swarmbox_cli." + n).ABOUT) for n in names))

@@ -231,6 +231,9 @@ AREAS = {
         "test_studio_blocks.mjs",
         "test_core_service.py",
         "test_command.py",
+        "test_command_admin.py",
+        "test_command_bot.py",
+        "test_command_session.py",
         "test_contracts.py",
     ),
     # The bots of the box (docs/bots.md): bots-v1, over the engine of the sysop.
@@ -312,7 +315,7 @@ PATH_RULES = (
     ("container/addons/antigravity/agent/chat.mjs", "areas", ("chat",)),
     ("container/addons/", "areas", ("addons",)),
     ("container/core/", "areas", ("core",)),
-    ("container/cli/", "tests", ("test_command.py", "test_host_power.py")),
+    ("container/cli/", "tests", ("test_command.py", "test_command_admin.py", "test_command_bot.py", "test_command_session.py", "test_host_power.py")),
     ("container/bots/", "areas", ("bots",)),
     ("container/t3/", "areas", ("t3",)),
     ("container/api/", "areas", ("core", "bots", "t3")),

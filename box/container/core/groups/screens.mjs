@@ -16,7 +16,7 @@ export default (box) => {
   return {
     async read() {
       const { tabs: rows } = await tabs.now().catch(() => refuse(503, 'unavailable', 'the terminals do not answer'));
-      return { screens: rows.map((r) => ({ kind: 'terminal', session: null, ...r })) };
+      return { screens: rows.map((r) => ({ kind: 'terminal', ...r, session: (box.people.screen(r.tab) || {}).session || r.session || null })) };
     },
     views: {
       async text(q) {

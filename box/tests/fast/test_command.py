@@ -1,8 +1,6 @@
 """The command of the box, `swarmbox GROUP ACTION` (container/cli): what all groups share, and the group `power` against the real core with no agent. An agent
 that gets its message, and Claude Code's own hooks, are in tests/e2e/power.sh."""
-import contextlib
 import http.server
-import io
 import json
 import os
 import shutil
@@ -19,17 +17,8 @@ from api_support import launcher  # noqa: E402
 from helpers import ROOT  # noqa: E402
 from waiting import wait_until  # noqa: E402
 
-for d in ("scripts", "cli"):
-    sys.path.insert(0, os.path.join(ROOT, "container", d))
-from swarmbox_cli import common, main, power  # noqa: E402
-
-
-def cli(*argv, env=None, stdin=""):
-    """(exit code, standard output, standard error)"""
-    out, err = io.StringIO(), io.StringIO()
-    with mock.patch.object(sys, "stdin", io.StringIO(stdin)), contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
-        rc = main.run(list(argv), env or {}, out, err)
-    return rc, out.getvalue(), err.getvalue()
+from command_support import cli  # noqa: E402
+from swarmbox_cli import common, power  # noqa: E402
 
 
 class Shared(unittest.TestCase):
