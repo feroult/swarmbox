@@ -1,0 +1,1 @@
+- Changed: in the Chat, how a step went (ok, failed, not allowed, the spinner) and the arrow that opens it stand right after its words, not at the far end of the line.
