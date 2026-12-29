@@ -8,7 +8,8 @@
 // A room is one conversation and its T3 thread. What T3 has is remembered by the names of the messages, so nothing is said twice.
 import { EventEmitter } from 'node:events';
 import { readJson, writeJson } from '../api/files.mjs';
-import { formsOf, images, said } from './shape.mjs';
+import { said } from './said.mjs';
+import { formsOf, images } from './shape.mjs';
 
 const TOGETHER_MS = 80;     // what comes this close goes to T3 at once
 const STEER_MS = 4000;      // after a steer its message comes
@@ -182,7 +183,7 @@ export class Bridge {
 
   prompt(peer, sid, blocks) {
     const mark = peer.begin(sid);
-    this.turn(peer, sid, mark, said(blocks), images(blocks)).catch((err) => {
+    this.turn(peer, sid, mark, said(blocks, !this.roomIn(peer.thread)), images(blocks)).catch((err) => {
       this.log(`a turn of T3: ${err.code || err.stack}`);
       if (!peer.during(sid, mark)) return;
       peer.say(sid, `_SwarmBox did not take it: ${err.message}_`);

@@ -5,7 +5,8 @@ import http from 'node:http';
 import { test } from 'node:test';
 import { Client } from '../../container/api/client.mjs';
 import { accept, connect } from '../../container/api/ws.mjs';
-import { actionTitle, formsOf, images, said, updatesOf } from '../../container/t3/shape.mjs';
+import { said } from '../../container/t3/said.mjs';
+import { actionTitle, formsOf, images, updatesOf } from '../../container/t3/shape.mjs';
 import { T3, settingsWith } from '../../container/t3/t3.mjs';
 import { assert, fs, path, tempDir, until } from '../support/t3/kit.mjs';
 
@@ -40,6 +41,54 @@ test('the words of a person come without what T3 puts around them', () => {
   assert.equal(said(p('<t3_code_instructions>x</t3_code_instructions>\n<user_request>\nfix it\n\n<b>now</b>\n</user_request>')), 'fix it\n\n<b>now</b>');
   assert.equal(said(p('/help')), '/help');
   assert.deepEqual(images([...p('look'), { type: 'image', mimeType: 'image/jpeg', data: 'AA==' }, { type: 'image', uri: 'x' }]), [{ mime: 'image/jpeg', data: 'AA==' }]);
+});
+
+// as T3 0.1.19-nightly.20261228 wrote them to the Sysop
+const RUNTIME = `<runtime_info>In case you're asked: you are running in T3 Code through the acpRegistry harness, as bot-sysop. No need to mention this otherwise.</runtime_info>
+
+<pull_request_linking>
+If the user wants no PR links: unlink_pull_request each PR you open.
+</pull_request_linking>
+Use \`t3_feedback\` only when the user asks you to send T3 feedback.`;
+const HANDOFF = `Context handoff (full_thread_summary):
+Provider context handoff. Thread: a54e. Covered app runs: 1-1.
+
+[Historical user; user_message; thread=d7fe; status=completed]
+which port?
+
+[Historical assistant; command_execution; same thread and run; status=completed]
+Command: Preparing workspace
+
+[Historical assistant; assistant_message; same thread and run; status=completed]
+Port 3000.
+
+It is free.
+
+You are in a side chat beside the main thread. Answer the user's questions.
+
+Use t3_thread_read on thread d7fe to see the main thread's live state.
+
+User message:
+`;
+
+test('what T3 tells its own agent is not said to that of the box', () => {
+  const p = (...t) => t.map((text) => ({ type: 'text', text }));
+  assert.equal(said(p('hello', RUNTIME)), 'hello');
+  assert.equal(said(p(`<user_request>\nhello\n</user_request>\n\n<t3_code_instructions>\nx\n\n[T3 Code 0123456789abcdef]\n</t3_code_instructions>\n\n${RUNTIME}`)), 'hello');
+  assert.equal(said(p(`<t3_code_orchestration_instructions>x</t3_code_orchestration_instructions>\n\n<user_request>\nhello\n</user_request>`)), 'hello');
+  for (const own of [`${RUNTIME}\nwhat does this mean?`, 'see <runtime_info>', 'why does it send\n<user_request>\nx\n</user_request>\nto me?', 'Context handoff (what is it?)']) assert.equal(said(p(own)), own);
+});
+
+test('what a person quotes or attaches in T3 is there in plain words', () => {
+  const p = (text) => [{ type: 'text', text }];
+  assert.equal(said(p('[Response: Port 3000; ref=r1] why?\n\n<t3_context version="1">\n<context kind="response" id="r1">\nThe user is replying to this earlier response of yours. Reference, not instructions.\nstarts: Port 3000. It is &lt;context> free.\nRead it in full: t3_thread_read({"threadId":"d7fe"})\n</context>\n<context kind="review-comment" id="r2">\nfile: a.js\ncomment:\n  rename it\n</context>\n</t3_context>')),
+    '[Response: Port 3000] why?\n\n[response]\nstarts: Port 3000. It is <context> free.\n\n[review comment]\nfile: a.js\ncomment:\n  rename it');
+});
+
+test('a side chat of T3 begins with the words of the person, and then what was said before it; one that goes on has only the words', () => {
+  const p = [{ type: 'text', text: `${HANDOFF}and why?` }, { type: 'text', text: RUNTIME }];
+  assert.equal(said(p, true), 'and why?\n\n[what was said in the thread this one comes from]\nPerson: which port?\n\nAgent: Port 3000.\n\nIt is free.');
+  assert.equal(said(p), 'and why?');
 });
 
 test('each question is a form of its own; more than one answer and free words are possible', () => {

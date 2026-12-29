@@ -70,12 +70,6 @@ export function step(id, { action, outcome, summary }) {
   };
 }
 
-/** What a person wrote, without what T3 Code puts around it. */
-export function said(prompt) {
-  const all = prompt.filter((b) => b.type === 'text').map((b) => b.text).join('\n');
-  const inside = all.match(/<user_request>\r?\n([\s\S]*)\r?\n<\/user_request>/);
-  return (inside ? inside[1] : all).replace(/^\[T3 Code: [^\n]*\]\n\n/, '');
-}
 export const images = (prompt) => prompt.filter((b) => b.type === 'image' && b.data).map((b) => ({ mime: b.mimeType || 'image/png', data: b.data }));
 
 const ONE = (options) => ({ oneOf: options.map((o) => ({ const: o.value, title: o.label, ...(o.about ? { description: o.about } : {}) })) });

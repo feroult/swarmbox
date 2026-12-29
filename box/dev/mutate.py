@@ -86,7 +86,7 @@ TARGETS = [
     (API + "client.mjs", 4),
     (BOTS + "bots.mjs", 8), (BOTS + "view.mjs", 8), (BOTS + "facts.mjs", 8), (BOTS + "goals/state.mjs", 10), (BOTS + "goals/runs.mjs", 4),
     (GATEWAY + "door.mjs", 6), (GATEWAY + "rights.mjs", 6), (GATEWAY + "keys.mjs", 4), (GATEWAY + "devices.mjs", 6), (GATEWAY + "previews.mjs", 8), (GATEWAY + "notices.mjs", 6),
-    (T3 + "bridge.mjs", 14), (T3 + "box.mjs", 8), (T3 + "bots.mjs", 8), (T3 + "acp.mjs", 4), (T3 + "shape.mjs", 6), (T3 + "t3.mjs", 5),
+    (T3 + "bridge.mjs", 14), (T3 + "box.mjs", 8), (T3 + "bots.mjs", 8), (T3 + "acp.mjs", 4), (T3 + "shape.mjs", 6), (T3 + "said.mjs", 4), (T3 + "t3.mjs", 5),
 ]
 
 # How likely each kind of mutation is chosen among the sites of a file.
